@@ -67,6 +67,26 @@ class MergePlanTest :
                 plan.toMeetingMs(8_000) shouldBe 500L
             }
 
+            // 전사는 첫 조각으로 원점을 잡았는데 그 조각이 S3 에 끝내 안 남으면, 남은 첫 조각으로 다시 유도한 원점이
+            // 늦어져 화자 구간이 빠진 길이만큼 앞당겨졌다
+            it("세션에 적힌 원점이 있으면 남은 첫 조각이 아니라 그 원점에서 센다") {
+                val plan = MergePlan.of(
+                    listOf(MergePlan.Part("s1", 0, listOf(piece(16_000, 16_000)), captureOriginSamples = 0)),
+                )
+
+                plan.toMeetingMs(0) shouldBe 1_000L
+                plan.toMeetingMs(8_000) shouldBe 1_500L
+            }
+
+            it("적힌 원점보다 앞 조각은 세션 시작 자리에 붙는다") {
+                val plan = MergePlan.of(
+                    listOf(MergePlan.Part("s1", 5_000, listOf(piece(0, 32_000)), captureOriginSamples = 16_000)),
+                )
+
+                plan.toMeetingMs(0) shouldBe 5_000L
+                plan.toMeetingMs(24_000) shouldBe 5_500L
+            }
+
             it("앞선 세션의 길이가 회의 축에 더해진다") {
                 val plan = MergePlan.of(
                     listOf(part("s1", 0, piece(0, 16_000)), part("s2", 1_000, piece(0, 16_000))),

@@ -112,11 +112,16 @@ class AudioObject private constructor(
         fun retain(objects: List<AudioObject>): List<Retained> =
             objects.groupBy { it.transcriptionSessionId }.values.flatMap(::retainSession)
 
-        /** 봉인이 세는 두 길이. 소리가 있는 샘플(겹침은 한 번)과 첫 오브젝트 시작부터 끝 오브젝트 끝까지의 캡처 폭. */
-        fun measure(objects: List<AudioObject>): Pair<Long, Long> {
+        /**
+         * 봉인이 세는 두 길이. 소리가 있는 샘플(겹침은 한 번)과 원점부터 끝 오브젝트 끝까지의 캡처 폭. 원점은 세션에 적힌
+         * [captureOriginSamples] 이고, 없으면(APP-693 전 세션) 첫 오브젝트 시작이다. 첫 조각이 S3 에 안 남아도 전사는
+         * 적힌 원점에서 셌으므로 폭도 거기서 재야 다음 세션이 이 세션의 발화와 안 겹친다.
+         */
+        fun measure(objects: List<AudioObject>, captureOriginSamples: Long? = null): Pair<Long, Long> {
             val samples = retain(objects).sumOf { it.samples }
             if (objects.isEmpty()) return samples to 0
-            return samples to objects.maxOf { it.captureEndSamples } - objects.minOf { it.captureStartSamples }
+            val origin = captureOriginSamples ?: objects.minOf { it.captureStartSamples }
+            return samples to (objects.maxOf { it.captureEndSamples } - origin).coerceAtLeast(0)
         }
 
         private fun retainSession(objects: List<AudioObject>): List<Retained> {

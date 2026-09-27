@@ -85,6 +85,15 @@ class TranscriptionSession private constructor(
     var captureSpanSamples: Long? = null
         protected set
 
+    /**
+     * 이 세션의 캡처 원점(`currentFrame` 은 0 에서 시작하지 않는다). 전사·화자 분리·공백이 **모두 이것에서** 센다.
+     * 처음 정해질 때 조건부 UPDATE 로 한 번만 적힌다 — 엔티티가 쓰면 잠그지 않고 실은 스냅샷이 null 로 덮는다.
+     * null 이면 APP-693 전 세션이고, 읽는 쪽이 남은 첫 오브젝트로 유도한다.
+     */
+    @Column(insertable = false, updatable = false)
+    var captureOriginSamples: Long? = null
+        protected set
+
     /** 정상 종료 때 클라이언트가 준 값. 조각을 하나도 못 보냈으면 -1. */
     @Column
     var finalChunkSeq: Int? = null

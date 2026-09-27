@@ -45,12 +45,14 @@ object AudioGaps {
         val objects: List<ObjectView>,
         /** 끊겨 버려진 세션이 회의 축에서 끝나는 자리. 마지막 소리부터 여기까지가 잃은 구간이다. 아니면 null. */
         val lostUntilMs: Long? = null,
+        /** 세션에 적힌 원점. APP-693 전 세션은 null 이라 첫 오브젝트에서 유도한다. */
+        val recordedOriginSamples: Long? = null,
     ) {
         /**
          * 캡처 축의 원점. **0 이 아니다** — AudioWorklet 의 `currentFrame` 은 컨텍스트가 만들어진
          * 뒤로 계속 오르는 값이라 첫 조각이 이미 큰 수를 싣고 온다.
          */
-        val captureOriginSamples: Long? get() = objects.firstOrNull()?.captureStartSamples
+        val captureOriginSamples: Long? get() = recordedOriginSamples ?: objects.firstOrNull()?.captureStartSamples
     }
 
     data class ObjectView(
@@ -95,8 +97,10 @@ object AudioGaps {
             // 번호가 유실 판정의 **유일한** 근거다. 이어져 있는데 위치가 뛰었다면 브라우저가
             // 소리를 못 잡은 것이고, 번호에 구멍이 있다면 그 조각이 서버까지 못 온 것이다.
             val kind = if (next.firstChunkSeq > previous.lastChunkSeq + 1) Kind.UPLOAD else Kind.CAPTURE
-            val startSamples = previous.captureEndSamples - origin
-            val endSamples = next.captureStartSamples - origin
+            val startSamples = (previous.captureEndSamples - origin).coerceAtLeast(0)
+            val endSamples = (next.captureStartSamples - origin).coerceAtLeast(0)
+            // 적힌 원점보다 앞 공백은 회의 축에서 점이다
+            if (endSamples == startSamples) return@mapNotNull null
             Gap(
                 gapId = gapId(kind, session.sessionId, startSamples),
                 kind = kind,
@@ -112,7 +116,9 @@ object AudioGaps {
     private fun lostTail(session: SessionView): Gap? {
         val lostUntilMs = session.lostUntilMs ?: return null
         val origin = session.captureOriginSamples
-        val startSamples = if (origin == null) 0 else session.objects.maxOf { it.captureEndSamples } - origin
+        val startSamples = session.objects.maxOfOrNull { it.captureEndSamples }
+            ?.let { (it - (origin ?: it)).coerceAtLeast(0) }
+            ?: 0
         val startedAtMs = MeetingAxis.toMeetingMs(startSamples, session.sampleRate, session.noteOffsetMs)
         if (lostUntilMs <= startedAtMs) return null
         return Gap(

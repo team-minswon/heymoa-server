@@ -21,6 +21,12 @@ interface TranscriptionSessionRepository {
 
     fun isActive(id: String): Boolean
 
+    /**
+     * 세션의 캡처 원점을 **비어 있을 때만** 적고 적힌 값을 돌려준다. 여럿이 겨루면 먼저 쓴 쪽이 이기고 진 쪽은 이긴 값을 받는다.
+     * 세션이 없으면 null.
+     */
+    fun fixCaptureOrigin(id: String, captureOriginSamples: Long): Long?
+
     fun findOpenByNoteId(noteId: String): TranscriptionSession?
 
     fun findOpenByNoteIdForUpdate(noteId: String): TranscriptionSession?

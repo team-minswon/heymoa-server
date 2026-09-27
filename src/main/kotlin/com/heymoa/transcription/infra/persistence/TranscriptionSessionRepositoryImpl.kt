@@ -26,6 +26,11 @@ class TranscriptionSessionRepositoryImpl(
 
     override fun isActive(id: String): Boolean = transcriptionSessionJpaRepository.isActive(id)
 
+    override fun fixCaptureOrigin(id: String, captureOriginSamples: Long): Long? {
+        transcriptionSessionJpaRepository.recordCaptureOriginIfAbsent(id, captureOriginSamples)
+        return transcriptionSessionJpaRepository.findCaptureOriginSamples(id)
+    }
+
     override fun findOpenByNoteId(noteId: String): TranscriptionSession? =
         transcriptionSessionJpaRepository.findFirstByNoteIdAndStatusIn(
             noteId,

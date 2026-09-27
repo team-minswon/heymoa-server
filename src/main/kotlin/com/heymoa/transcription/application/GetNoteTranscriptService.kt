@@ -45,6 +45,7 @@ class GetNoteTranscriptService(
                         lastChunkSeq = it.source.lastChunkSeq,
                     )
                 },
+                recordedOriginSamples = session.captureOriginSamples,
                 lostUntilMs = MeetingAxis.abandonedUntil(session.endReason, session.endedAt, session.leaseUntil)
                     ?.let { (session.noteOffsetMs ?: 0) + axisLengthMs(session) },
             )

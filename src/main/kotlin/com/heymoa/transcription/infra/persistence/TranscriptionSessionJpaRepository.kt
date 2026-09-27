@@ -32,6 +32,18 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     )
     fun isActive(id: String): Boolean
 
+    // 엔티티 매핑이 updatable = false 라 SQL 로 쓴다. 영속성 컨텍스트를 비우지 않는다 — 부착이 같은 트랜잭션에서 고친 세션을 잃는다
+    @Modifying
+    @Query(
+        value = "update transcription_sessions set capture_origin_samples = :origin " +
+            "where id = :id and capture_origin_samples is null",
+        nativeQuery = true,
+    )
+    fun recordCaptureOriginIfAbsent(id: String, origin: Long): Int
+
+    @Query("select s.captureOriginSamples from TranscriptionSession s where s.id = :id")
+    fun findCaptureOriginSamples(id: String): Long?
+
     fun findFirstByNoteIdAndStatusIn(
         noteId: String,
         statuses: Collection<TranscriptionSessionStatus>,

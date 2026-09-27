@@ -174,6 +174,11 @@ class TranscriptionStreamHandlerTest :
             every { lifecycle.complete(sessionId, any()) } returns true
             every { lifecycle.interrupt(any(), any(), any()) } just Runs
             every { lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
+            // 행의 조건부 UPDATE 처럼 먼저 적은 값이 이기고, 진 쪽은 이긴 값을 돌려받는다
+            val storedOrigin = java.util.concurrent.atomic.AtomicReference<Long?>()
+            every { lifecycle.fixCaptureOrigin(sessionId, any()) } answers {
+                storedOrigin.updateAndGet { it ?: secondArg() }!!
+            }
             every { ingest.enabled } returns true
             every { ingest.retryPendingRows() } just Runs
             every { ingest.reconcileSession(any()) } just Runs
@@ -1921,6 +1926,9 @@ class TranscriptionStreamHandlerTest :
                 /** 업체가 [failOnceAt] 에서 죽기 전에 기다린다. 줄에 설 조각이 다 오기 전에 죽으면 따라잡기가 자르는 자리가 흔들린다. */
                 val failGate = CountDownLatch(1)
 
+                /** `transcription_sessions.capture_origin_samples`. 인스턴스들이 같은 행을 본다. */
+                val storedOrigin = java.util.concurrent.atomic.AtomicReference<Long?>()
+
                 fun send(seq: Int, capture: Long, socketId: String = "socket-1", on: Fixture = fixture) {
                     captureOf[seq] = capture
                     on.handler.receiveAudio(sessionId, socketId, seq, capture, frameOf(seq))
@@ -1930,10 +1938,11 @@ class TranscriptionStreamHandlerTest :
                  * `audio_objects` 행으로 합본 계획을 세우고 발화마다 두 축을 대조한다. 합본 좌표는 브라우저가
                  * 찍은 캡처 좌표와도 같아야 한다 — 둘이 같이 틀리면 대조만으로는 안 보인다.
                  */
-                fun assertAligned() {
+                fun assertAligned(lost: Set<Int> = emptySet(), onCapture: Boolean = true) {
                     val session = mockk<com.heymoa.transcription.domain.TranscriptionSession>()
                     every { session.id } returns sessionId
                     every { session.noteOffsetMs } returns 0L
+                    every { session.captureOriginSamples } returns storedOrigin.get()
                     val sessions = mockk<TranscriptionSessionRepository>()
                     every { sessions.findAllByNoteIdOrderByStartedAt(noteId) } returns listOf(session)
                     val objects = mockk<AudioObjectRepository>()
@@ -1959,22 +1968,32 @@ class TranscriptionStreamHandlerTest :
                         merged += piece.samples
                     }
 
-                    // 보낸 조각은 전부, 한 번씩, 브라우저가 찍은 자리에 있어야 한다
-                    mergedSeqs.sorted() shouldContainExactly captureOf.keys.sorted()
-                    captureOf.forEach { (seq, capture) ->
+                    // 보낸 조각은 [lost] 말고 전부, 한 번씩, 브라우저가 찍은 자리에 있어야 한다
+                    mergedSeqs.sorted() shouldContainExactly (captureOf.keys - lost).sorted()
+                    if (!onCapture) {
+                        // 원점이 캡처 0번이 아니어도 두 축은 같아야 한다
+                        segments.forEach { segment ->
+                            val seq = segment.text.removePrefix("f").toInt()
+                            withClue("f$seq") {
+                                segment.startedAtMs shouldBe plan.toMeetingMs(mergedAt.getValue(seq))
+                            }
+                        }
+                        return
+                    }
+                    captureOf.filterKeys { it !in lost }.forEach { (seq, capture) ->
                         withClue("c$seq") {
                             plan.toMeetingMs(mergedAt.getValue(seq)) shouldBe
                                 (capture - captureBase) / 16
                         }
                     }
 
+                    // 합본에 없는 조각의 발화도 같은 축이어야 한다 — 옆 발화의 화자 구간이 그 축에 선다
                     segments.forEach { segment ->
                         val seq = segment.text.removePrefix("f").toInt()
-                        val capture = captureOf.getValue(seq)
-                        val diarizationMs = plan.toMeetingMs(mergedAt.getValue(seq))
+                        val captureMs = (captureOf.getValue(seq) - captureBase) / 16
                         withClue("f$seq") {
-                            diarizationMs shouldBe (capture - captureBase) / 16
-                            kotlin.math.abs(segment.startedAtMs - diarizationMs) shouldBeLessThan 100L
+                            mergedAt[seq]?.let { plan.toMeetingMs(it) shouldBe captureMs }
+                            kotlin.math.abs(segment.startedAtMs - captureMs) shouldBeLessThan 100L
                         }
                     }
                 }
@@ -1987,6 +2006,9 @@ class TranscriptionStreamHandlerTest :
                 every { fixture.ingest.retryPendingRows() } answers {
                     probe.rows += staged
                     staged.clear()
+                }
+                every { fixture.lifecycle.fixCaptureOrigin(sessionId, any()) } answers {
+                    probe.storedOrigin.updateAndGet { it ?: secondArg() }!!
                 }
                 every { fixture.ingest.newBuffer() } answers {
                     SessionAudioBuffer(1_000_000, Duration.ofSeconds(5))
@@ -2222,6 +2244,146 @@ class TranscriptionStreamHandlerTest :
                 probe.fixture.handler.stop(sessionId, "socket-2", 6)
 
                 probe.segments.single { it.text == "f6" }.startedAtMs shouldBe 600
+            }
+
+            // 원점은 한 번 적히면 안 바뀐다. 그래서 브라우저가 가진 가장 앞 조각이 오기 전에 온 실시간 조각으로 정하지 않는다
+            it("행에 원점이 없을 때 실시간이 먼저 오면 밀린 첫 조각으로 원점을 적는다") {
+                val probe = probe()
+                probe.fixture.handler.detach(sessionId, "socket-1")
+                every { probe.fixture.lifecycle.attach(userId, sessionId, any()) } returns
+                    AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, null)
+                probe.fixture.attach("socket-2", resendFromSeq = 0)
+
+                probe.send(5, captureBase + 5 * 1_600L, "socket-2")
+                (0..4).forEach { probe.send(it, captureBase + it * 1_600L, "socket-2") }
+                (6..9).forEach { probe.send(it, captureBase + it * 1_600L, "socket-2") }
+                probe.fixture.handler.stop(sessionId, "socket-2", 9)
+
+                probe.assertAligned()
+                probe.storedOrigin.get() shouldBe captureBase
+                probe.segments.map { it.text } shouldContainAll listOf("f5", "f9")
+            }
+
+            // codex APP-693 #4. 원점을 적는 동안 든 조각이 있는데 stop 이 업체 갈래를 먼저 닫아, 풀려난 조각을 갈래가 거절했다
+            it("원점을 정하는 중에 stop 이 와도 든 조각을 업체에 보낸 뒤 닫는다") {
+                val probe = probe()
+                probe.fixture.handler.detach(sessionId, "socket-1")
+                every { probe.fixture.lifecycle.attach(userId, sessionId, any()) } returns
+                    AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, null)
+                val storing = CountDownLatch(1)
+                every { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) } answers {
+                    storing.await(5, TimeUnit.SECONDS)
+                    probe.storedOrigin.updateAndGet { it ?: secondArg() }!!
+                }
+                probe.fixture.attach("socket-2", resendFromSeq = 0)
+
+                probe.send(5, captureBase + 5 * 1_600L, "socket-2")
+                (0..4).forEach { probe.send(it, captureBase + it * 1_600L, "socket-2") }
+                (6..9).forEach { probe.send(it, captureBase + it * 1_600L, "socket-2") }
+                verify(timeout = 2_000) { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) }
+                val stopping = Thread.ofVirtual().start { probe.fixture.handler.stop(sessionId, "socket-2", 9) }
+                // S3 마무리(폴링 250ms)가 끝나 업체 갈래를 닫을 자리까지 가게 둔다
+                Thread.sleep(1_500)
+                stopping.isAlive shouldBe true
+                storing.countDown()
+
+                stopping.join(Duration.ofSeconds(10)) shouldBe true
+                probe.segments.map { it.text } shouldContainAll listOf("f5", "f9")
+            }
+
+            // codex APP-693 2차 #2. 첫 조각의 원점을 받는 스레드에서 적는 동안 드레인이 업체 갈래를 먼저 닫아 그 조각이 NOT_SENT 가 됐다
+            it("첫 조각의 원점을 적는 중에 드레인이 와도 그 조각을 업체에 보낸 뒤 닫는다") {
+                val probe = probe()
+                val storing = CountDownLatch(1)
+                every { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) } answers {
+                    storing.await(5, TimeUnit.SECONDS)
+                    probe.storedOrigin.updateAndGet { it ?: secondArg() }!!
+                }
+                val receiving = Thread.ofVirtual().start { probe.send(0, captureBase) }
+                verify(timeout = 2_000) { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) }
+                val draining = Thread.ofVirtual().start { probe.fixture.handler.drainAll() }
+                Thread.sleep(1_500)
+                draining.isAlive shouldBe true
+                storing.countDown()
+
+                receiving.join(Duration.ofSeconds(10)) shouldBe true
+                draining.join(Duration.ofSeconds(20)) shouldBe true
+                probe.segments.map { it.text } shouldContain "f0"
+                probe.fixture.gaps shouldBe emptyList()
+            }
+
+            // codex APP-693 #1. 원점을 행에 못 적은 부착이 그 값으로 계속 세는데, 다음 부착은 남은 첫 오브젝트로 다른 원점을 적었다
+            it("원점을 행에 못 적었으면 리스를 밀 때 같은 값으로 다시 적는다") {
+                val probe = probe()
+                every { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) } throws
+                    CannotCreateTransactionException("db down")
+                probe.send(0, captureBase)
+                probe.send(1, captureBase + 1_600L)
+                probe.storedOrigin.get() shouldBe null
+                every { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) } answers {
+                    probe.storedOrigin.updateAndGet { it ?: secondArg() }!!
+                }
+
+                probe.fixture.handler.renewLeases()
+
+                eventually { probe.storedOrigin.get() == captureBase }
+            }
+
+            // APP-693 ②. 행에 원점이 없고(PRO-51 전 서버가 연 세션) 밀린 첫 조각이 보류 상한보다 늦게 왔다. 전사는 30번으로 원점을
+            // 정해 발화를 냈다가 0번이 오자 원점을 옮겼고, 합본은 S3 에 남은 0번에서 셌다 — 같은 소리가 두 축에서 3초 갈렸다
+            it("밀린 첫 조각이 원점 보류보다 늦게 와도 발화와 화자 구간이 같은 회의 축에 선다") {
+                val probe = probe()
+                probe.fixture.handler.detach(sessionId, "socket-1")
+                every { probe.fixture.lifecycle.attach(userId, sessionId, any()) } returns
+                    AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, null, transcribedThroughMs = 3_000)
+                probe.fixture.attach("socket-2", resendFromSeq = 0)
+                fun send(seqs: IntRange) = seqs.forEach { probe.send(it, captureBase + it * 1_600L, "socket-2") }
+
+                send(30..89)
+                Thread.sleep(2_500) // 원점 보류 상한(2초)을 넘긴다
+                eventually { probe.streams.last().contains(89) }
+                send(0..29)
+                send(90..99)
+                probe.fixture.handler.stop(sessionId, "socket-2", 99)
+
+                probe.assertAligned(onCapture = false)
+                probe.segments.map { it.text } shouldContainAll listOf("f60", "f95")
+            }
+
+            // APP-693 ①. 첫 서버가 0~29번을 전사했지만 S3 에 못 올리고 죽었고, 브라우저는 앞 20조각을 이미 지웠다. 합본의 첫 조각이
+            // 20번이 되어 화자 구간이 2초 앞당겨졌다 — 전사는 0번을 원점으로 이미 저장했다
+            it("첫 조각들이 전사된 뒤 S3 에 끝내 안 남아도 발화와 화자 구간이 같은 회의 축에 선다") {
+                val probe = probe()
+                every { probe.fixture.ingest.put(noteId, sessionId, any(), any()) } returns false
+                probe.send(0, captureBase)
+                eventually { probe.streams.isNotEmpty() }
+                (1..29).forEach { probe.send(it, captureBase + it * 1_600L) }
+                eventually { probe.streams.first().contains(29) }
+                probe.fixture.handler.detach(sessionId, "socket-1")
+                eventually { probe.segments.size == 30 }
+
+                val other = fixture(flushBytes = 1_000_000).also { probe.wire(it) }
+                every { other.lifecycle.attach(userId, sessionId, any()) } answers {
+                    AttachedTranscriptionSession(
+                        sessionId,
+                        noteId,
+                        epoch = 2,
+                        noteOffsetMs = 0,
+                        durableThroughSeq = ChunkSeqCoverage.throughSeqOf(probe.rows),
+                        captureOriginSamples = probe.storedOrigin.get(),
+                        transcribedThroughMs = probe.segments.maxOf { it.endedAtMs },
+                    )
+                }
+                every { other.ingest.captureOriginSamples(sessionId) } answers {
+                    probe.rows.minOfOrNull { it.captureStartSamples }
+                }
+                other.attach("socket-2", resendFromSeq = 20)
+                (20..49).forEach { probe.send(it, captureBase + it * 1_600L, "socket-2", other) }
+                other.handler.stop(sessionId, "socket-2", 49)
+
+                probe.stored.minOf { it.firstChunkSeq } shouldBe 20
+                probe.assertAligned(lost = (0..19).toSet())
+                probe.segments.map { it.text } shouldContainAll listOf("f0", "f25", "f45")
             }
 
             // 실측(망 전환 재현): 망 전환 RST 뒤 옛 인스턴스가 꼬리(408..417)를 올리고 1초 뒤
