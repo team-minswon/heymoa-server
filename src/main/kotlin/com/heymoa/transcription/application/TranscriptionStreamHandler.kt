@@ -1129,11 +1129,17 @@ class TranscriptionStreamHandler(
 
         private fun trimOverlap(
             tokens: List<SonioxRealtimeTranscriptionEvent.Token>,
+            cutMs: Long,
+            toMeetingMs: (Long) -> Long,
         ): List<SonioxRealtimeTranscriptionEvent.Token> {
             val pending = overlap ?: return tokens
             for ((index, token) in tokens.withIndex()) {
                 if (token.isEndMarker && pending.isNotEmpty()) return settleOverlap("end") + tokens.drop(index)
                 if (token.isMarker || !token.isFinal) continue
+                // 다시 찍힌 말끝은 자른 자리 바로 뒤다. 한참 뒤에 같은 말이 오면 사람이 다시 한 말이다
+                if (toMeetingMs(token.startMs) >= cutMs + OVERLAP_WINDOW_MS) {
+                    return settleOverlap("window") + tokens.drop(index)
+                }
                 pending += token
                 if (!overlapCanGrow(comparable(pending.joinToString("") { it.text }))) {
                     return settleOverlap("diverged") + tokens.drop(index + 1)
@@ -1305,8 +1311,11 @@ class TranscriptionStreamHandler(
                 if (endpointCutMs != null) afterEndpointStartMs = minOf(afterEndpointStartMs ?: startMs, startMs)
                 if (utteranceStartMs == null) utteranceStartMs = startMs
                 lastFinalEndMs = spanEndMs(token, toMeetingMs)
-                recentFinals.addLast(token.text to spanEndMs(token, toMeetingMs))
-                if (recentFinals.size > CUT_TAIL_CHARS) recentFinals.removeFirst()
+                // `<end>` 뒤 말은 옛 서버가 안 남긴다. 끝 글자에 들면 새 서버가 다시 들은 그 말을 뗀다
+                if (endpointCutMs == null) {
+                    recentFinals.addLast(token.text to spanEndMs(token, toMeetingMs))
+                    if (recentFinals.size > CUT_TAIL_CHARS) recentFinals.removeFirst()
+                }
             }
         }
 
@@ -1485,9 +1494,17 @@ class TranscriptionStreamHandler(
                 droppedAfterCut += tokens.count { it.isFinal && !it.isMarker }
                 return
             }
-            // 앞 문맥으로 겹쳐 들은 소리 중 자른 자리 앞에서 끝난 말은 옛 서버가 들은 소리다. 걸친 말은 끝 글자와 대 본다
+            // 앞 문맥으로 겹쳐 들은 소리 중 자른 자리 앞에서 끝난 말은 옛 서버가 들은 소리다. 걸친 말은 끝 글자와 대 본다.
+            // 자른 자리에 길이 0 으로 찍힌 말도 대 본다 — 옛 서버는 자른 뒤 온 그런 토큰을 안 받았다
             val passed = replayCutMs?.let { cutMs ->
-                trimOverlap(tokens.filter { it.isMarker || spanEndMs(it, toMeetingMs) > cutMs })
+                trimOverlap(
+                    tokens.filter {
+                        val startMs = toMeetingMs(it.startMs)
+                        it.isMarker || spanEndMs(it, toMeetingMs) > cutMs || startMs >= cutMs
+                    },
+                    cutMs,
+                    toMeetingMs,
+                )
             } ?: tokens
             if (passed.isEmpty()) return
             val waiting = endpoint
@@ -1532,8 +1549,10 @@ class TranscriptionStreamHandler(
             providerSentThrough[sessionId]?.filterKeys { it < epoch }?.values?.maxOrNull() ?: -1
 
         override fun onStreamEnded(toMeetingMs: (Long) -> Long) {
-            settleOverlap("stream_end").takeIf { it.isNotEmpty() }
-                ?.let { accumulator.accept(it, toMeetingMs).completed.forEach(::persist) }
+            // 든 것이 없으면 거름을 남긴다. 다시 연 스트림이 남은 다시 듣기의 말끝을 또 찍는다
+            if (overlap?.isNotEmpty() == true) {
+                accumulator.accept(settleOverlap("stream_end"), toMeetingMs).completed.forEach(::persist)
+            }
             // `<end>` 없이 끊긴 스트림의 확정 토큰을 옛 시계로 낸다. 버리면 이어 말한 사람의 말이 통째로 사라진다
             accumulator.drain(toMeetingMs)?.let(::persist)
         }
@@ -1712,6 +1731,9 @@ class TranscriptionStreamHandler(
 
         /** 이보다 짧게 겹치면 우연일 수 있어 안 뗀다 — 「다」로 끝난 뒤 「다음」 을 말하면 한 글자가 겹친다. */
         const val MIN_OVERLAP_CHARS = 2
+
+        /** 다시 찍힌 말끝이 자른 자리 뒤로 오는 폭(판에서 0.12초). 넘어 시작한 말은 대 보지 않는다. */
+        const val OVERLAP_WINDOW_MS = 1_000L
 
         private val NOT_COMPARED = Regex("[\\s\\p{P}\\p{S}]")
 

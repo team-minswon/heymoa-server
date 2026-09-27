@@ -2203,6 +2203,25 @@ class TranscriptionStreamHandlerTest :
                 verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 56_000, 8_000, "긴말") }
             }
 
+            // codex 3차 #3. `<end>` 뒤 다음 말은 옛 서버가 안 남긴다. 그 말이 끝 글자에 들면 새 서버가 다시 들은 그 말을 뗀다
+            it("넘기는 끝 글자에는 `<end>` 뒤에 온 말을 넣지 않는다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(5)))
+                fixture.attach()
+                (0..9).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
+
+                val draining = Thread.ofVirtual().start { fixture.handler.drainAll() }
+                Thread.sleep(300)
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(token("앞말", 0, 400), end(400), token("네네", 400, 400), end(400)),
+                    ),
+                )
+                draining.join(Duration.ofSeconds(10)) shouldBe true
+
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_400, 0, "앞말") }
+            }
+
             // 자른 자리를 못 남기면 새 서버는 그 뒤를 다시 전사하지 않는다. 그때 옛 서버까지 버리면 글자가 빈다
             it("자른 자리를 세션에 못 남기면 자르지 않고 지금처럼 끝까지 남긴다") {
                 val fixture = fixture(waits = endpointWaits(Duration.ofMillis(500)))
@@ -2547,6 +2566,41 @@ class TranscriptionStreamHandlerTest :
 
                 eventually { replay.segments.size == 1 }
                 replay.segments.single().text shouldBe "새말f9f10f11"
+            }
+
+            // codex 3차 #4. 옛 끝 글자와 같은 말을 사람이 한참 뒤에 다시 하면 그 말까지 뗐다
+            it("옛 끝 글자와 같은 말이라도 자른 자리 1초 뒤에 시작하면 새 말이라 뗄 것이 없다") {
+                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L, tail = "감사.", respond = { seq, ms ->
+                    when (seq) {
+                        5, 6 -> listOf(spoken("앞", ms))
+                        7 -> listOf(spoken("감사", ms, ms + 50), endAt(ms + 50))
+                        18 -> listOf(spoken("감사", ms), endAt(ms + 100))
+                        else -> emptyList()
+                    }
+                }) { storedBytes }
+                replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
+                (10..18).forEach { replay.live(it) }
+
+                eventually { replay.segments.size == 1 }
+                replay.segments.single().startedAtMs shouldBe 1_800L
+            }
+
+            // codex 3차 #2. 옛 서버는 자른 뒤 온 토큰을 안 받는다. 자른 자리에 길이 0 으로 찍힌 새 음절을 새 서버도 시각으로 버리면
+            // 양쪽 다 안 남긴다
+            it("자른 자리에 길이 0 으로 찍힌 토큰은 옛 끝 글자와 다르면 낸다") {
+                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L, tail = "좋겠습니다.", respond = { seq, ms ->
+                    when (seq) {
+                        5, 6 -> listOf(spoken("앞", ms))
+                        7 -> listOf(spoken("겠", ms, ms + 50), spoken("음", ms + 50, ms + 50), endAt(ms + 50))
+                        else -> listOf(spoken("f$seq", ms), endAt(ms + 100))
+                    }
+                }) { storedBytes }
+                replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
+                replay.live(10)
+                replay.live(11)
+
+                eventually { replay.segments.size == 5 }
+                replay.segments.map { it.text } shouldContainExactly listOf("음", "f8", "f9", "f10", "f11")
             }
 
             // APP-728 (d). S3 가 안 되면 다시 전사 없이 지금처럼 붙는다. 옛 서버가 자른 뒤는 글자가 비므로 공백으로 알린다
