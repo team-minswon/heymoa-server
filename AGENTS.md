@@ -32,7 +32,7 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 ```
 
 **CI가 2026-09-01에 되살아났습니다**(APP-532). PR과 `dev`·`main` push에서
-`spotlessCheck build`가 돕니다. 그래도 **로컬에서 먼저 돌리세요** — CI는 그물이지
+`spotlessCheck build`가 돕니다 — **단, 2026-09-27부터 저장소 변수 `CI_TESTS=true`일 때만 테스트를 돌고 평소엔 `bootJar`만 합니다**(APP-718). 그래서 **로컬에서 먼저 돌리는 것이 유일한 테스트입니다** — CI는 그물이지
 게이트가 아닙니다. asyncapi 검증은 여전히 수동입니다.
 
 `cd.yml`이 `dev`·`main` push에서 이미지를 구워 ECR에 올립니다. 배포는 아직 손입니다.

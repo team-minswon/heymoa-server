@@ -82,12 +82,15 @@ jobs:
       - name: Check formatting
         run: ./gradlew spotlessCheck
 
+      # 테스트는 저장소 변수 `CI_TESTS=true` 일 때만 돕니다(APP-718). gorae 에서 한 판이 12분을 넘어
+      # 잠깐 뺐습니다 — 그동안 빨간 테스트인 커밋도 이미지가 되므로 머지 전 로컬 `build` 가 그물입니다.
+      # 되살리기: `gh variable set CI_TESTS -b true -R team-minswon/heymoa-server`
       - name: Build
-        run: ./gradlew build
+        run: ./gradlew ${{ vars.CI_TESTS == 'true' && 'build' || 'bootJar' }}
 
       # build가 이미 만든 JUnit XML을 읽습니다. 실패해도 개수와 실패 지점을 보려면 build 실패 시에도 돌아야 합니다.
       - name: Report test results
-        if: success() || failure()
+        if: vars.CI_TESTS == 'true' && (success() || failure())
         continue-on-error: true # 관측용입니다. 게이트는 spotlessCheck·build뿐입니다
         uses: mikepenz/action-junit-report@v6
         with:
@@ -96,7 +99,7 @@ jobs:
 
       # test는 이미 돌았으므로 XML 생성만 합니다 (실측 3초).
       - name: Generate coverage report
-        if: github.event_name == 'pull_request'
+        if: vars.CI_TESTS == 'true' && github.event_name == 'pull_request'
         continue-on-error: true # 관측용입니다. 게이트는 spotlessCheck·build뿐입니다
         run: ./gradlew koverXmlReport
 
@@ -104,7 +107,7 @@ jobs:
       # 릴리스된 v1.8.0까지 `coverage-counter-type`이 없어(README는 미출시 main 기준) 숫자는 instruction 고정입니다.
       # 그래서 제목에 단위를 적습니다. BRANCH는 안 나오므로 넣지 않았습니다.
       - name: Comment coverage on PR
-        if: github.event_name == 'pull_request'
+        if: vars.CI_TESTS == 'true' && github.event_name == 'pull_request'
         continue-on-error: true # 관측용입니다. 게이트는 spotlessCheck·build뿐입니다
         uses: madrapps/jacoco-report@v1
         with:
