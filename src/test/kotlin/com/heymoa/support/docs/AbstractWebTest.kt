@@ -24,6 +24,7 @@ import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.analysis.application.GetMeetingReviewSummaryService
 import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
 import com.heymoa.analysis.application.ReceiveMeetingAnalysisCallbackService
+import com.heymoa.analysis.application.RecordMeetingAnalysisRejectionHandler
 import com.heymoa.analysis.application.ReplacementTargetHandler
 import com.heymoa.analysis.application.RequestMeetingAnalysisService
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
@@ -251,7 +252,7 @@ import tools.jackson.databind.ObjectMapper
         UpdateWorkspaceService::class,
     ],
 )
-@MockkBean(types = [AgentChatTurnRepository::class], relaxed = true)
+@MockkBean(types = [AgentChatTurnRepository::class, RecordMeetingAnalysisRejectionHandler::class], relaxed = true)
 @MockkBean(name = "agentChatSubscriptionExecutor", types = [TaskExecutor::class])
 @MockkSpyBean(types = [MeetingAnalysisCallbackReader::class])
 @ActiveProfiles("test")

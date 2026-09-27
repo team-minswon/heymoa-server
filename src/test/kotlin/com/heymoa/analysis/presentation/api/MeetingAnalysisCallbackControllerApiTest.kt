@@ -2,6 +2,8 @@ package com.heymoa.analysis.presentation.api
 
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
+import com.heymoa.analysis.application.ReadMeetingAnalysisFlowHandler
+import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
@@ -10,12 +12,14 @@ import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ObjectNode
 
 class MeetingAnalysisCallbackControllerApiTest(
     private val capture: CaptureMeetingAnalysisRequestHandler,
     private val requests: MeetingAnalysisRequestRepository,
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,
+    private val flow: ReadMeetingAnalysisFlowHandler,
 ) : AbstractApiTest() {
     @Test
     fun `종결 저장 후 204로 확인하고 중복은 같은 결과로 수렴합니다`() {
@@ -44,4 +48,52 @@ class MeetingAnalysisCallbackControllerApiTest(
             .post("/internal/v1/callbacks/meeting-analyses/$id").then().statusCode(400)
         assertThat(requests.findById(id)?.callbackBody).isNull()
     }
+
+    @Test
+    fun `요청 밖 명제를 가리켜 거절한 콜백 뒤 흐름은 곧바로 분석 실패이고 다시 요청할 수 있습니다`() {
+        val fixture = fixtures.memberWithNote()
+        val id = TestTsid.of("rejected-rule-callback")
+        val outsider = """{"proposalId":"${TestTsid.of("outsider-proposal")}","revision":1}"""
+
+        post(id, relations(capture(fixture.userId, fixture.noteId, id), listOf(assignment(outsider))), 400)
+
+        assertThat(requests.findById(id)?.callbackBody).isNull()
+        assertThat(flow(fixture.noteId)).isEqualTo(MeetingAnalysisFlowStatus.ANALYSIS_FAILED)
+        capture.retryable(fixture.userId, fixture.noteId, TestTsid.of("retry-after-rejection"))
+        assertThat(flow(fixture.noteId)).isEqualTo(MeetingAnalysisFlowStatus.ANALYZING)
+    }
+
+    @Test
+    fun `모양이 깨져 거절한 콜백 뒤에도 흐름은 곧바로 분석 실패입니다`() {
+        val fixture = fixtures.memberWithNote()
+        val id = TestTsid.of("rejected-field-callback")
+        val outsider = """{"proposalId":"${TestTsid.of("twice-proposal")}","revision":1}"""
+
+        post(id, relations(capture(fixture.userId, fixture.noteId, id), List(2) { assignment(outsider) }), 400)
+
+        assertThat(flow(fixture.noteId)).isEqualTo(MeetingAnalysisFlowStatus.ANALYSIS_FAILED)
+    }
+
+    private fun post(id: String, body: String, status: Int) {
+        given().header("X-Internal-Token", "test-internal-token").body(body)
+            .post("/internal/v1/callbacks/meeting-analyses/$id").then().statusCode(status)
+    }
+
+    private fun relations(requestBody: String, assignments: List<String>): String {
+        val callback = meetingAnalysisResponse(mapper, requestBody, true)
+        val region = callback["regions"].single { it["region"].stringValue() == "RELATIONS" } as ObjectNode
+        region.remove("error")
+        region.put("status", "SUCCEEDED").put("resultVersion", TestTsid.of("relations-version"))
+        region.set(
+            "result",
+            mapper.readTree(
+                """{"contexts":[],"relations":[],"assignments":[${assignments.joinToString(",")}],""" +
+                    """"projectRelations":[],"taskChanges":[]}""",
+            ),
+        )
+        return callback.toString()
+    }
+
+    private fun assignment(proposal: String) =
+        """{"proposal":$proposal,"assignee":null,"assigneeCandidates":[],"due":null,"dueCandidates":[],"citations":[]}"""
 }
