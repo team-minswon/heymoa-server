@@ -88,6 +88,35 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(handler.attach(userId, sessionId, null).handoverFromEpoch).isNull()
     }
 
+    // 넘겨받는 중 브라우저가 또 붙으면(에포크 둘 오름) 새 부착도 아직 안 자른 넘기기를 넘겨받는다. 들은 끝은 지금 주인만 적는다
+    @Test
+    fun `안 자른 넘기기는 다음 부착들이 넘겨받고, 들은 끝은 지금 주인만 적으며, 거두면 더는 안 넘겨받는다`() {
+        val fixture = saveStartedFixture()
+        val userId = requireNotNull(fixture.user.id)
+        val session = saveActiveSession(fixture.note, ownerId = userId, attachedEpochs = 1)
+        val sessionId = requireNotNull(session.id)
+        assertThat(handler.openHandover(sessionId, 1)).isTrue()
+
+        val second = handler.attach(userId, sessionId, null)
+        handler.recordHandoverHeard(sessionId, 1, second.epoch, 5_000)
+        assertThat(handler.handoverHeard(sessionId, 1)).isEqualTo(5_000)
+
+        val third = handler.attach(userId, sessionId, null)
+        handler.recordHandoverHeard(sessionId, 1, second.epoch, 6_000)
+        assertThat(handler.handoverHeard(sessionId, 1)).isEqualTo(5_000)
+        handler.recordHandoverHeard(sessionId, 1, third.epoch, 7_000)
+        assertThat(handler.handoverHeard(sessionId, 1)).isEqualTo(7_000)
+
+        handler.abandonHandover(sessionId, 1)
+
+        assertThat(second.handoverFromEpoch).isEqualTo(1)
+        assertThat(third.handoverFromEpoch).isEqualTo(1)
+        assertThat(handler.handoverHeard(sessionId, 1)).isNull()
+        assertThat(handler.attach(userId, sessionId, null).handoverFromEpoch).isNull()
+        assertThat(handler.openHandover(sessionId, 4)).isTrue()
+        assertThat(handler.handoverHeard(sessionId, 4)).isNull()
+    }
+
     // codex 적대적 리뷰 2차 P2: 프로토콜 오류로 끝나는 옛 부착이 주인 확인 뒤 봉인까지 가는 사이 새 부착이 붙으면, 옛 부착이
     // 노트에 TRUNCATED 를 찍었다. 봉인이 되돌리지 않으므로 새 부착이 정상 stop 해도 남는다. 주인만 봉인한다
     @Test

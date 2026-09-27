@@ -83,7 +83,10 @@ class TranscriptionSessionLifecycleHandler(
             captureOriginSamples = captureOriginAtAttach(session),
             transcribedThroughMs = segmentRepository.maxEndedAtMs(sessionId),
             startedAt = session.startedAt,
-            handoverFromEpoch = session.handoverFromEpoch?.takeIf { it == session.ownerEpoch - 1 },
+            // 안 자른 넘기기는 에포크가 둘 올라도(넘겨받는 중 또 다시 붙음) 넘겨받는다. 옛 스트림은 새 주인이 따라올 때까지 안 자른다
+            handoverFromEpoch = session.handoverFromEpoch?.takeIf {
+                it == session.ownerEpoch - 1 || session.handoverCutMs == null
+            },
         )
     }
 
@@ -345,6 +348,18 @@ class TranscriptionSessionLifecycleHandler(
         val cutMs = session.handoverCutMs ?: return null
         return HandoverCut(cutMs, session.handoverTail.orEmpty())
     }
+
+    /** [fromEpoch] 의 넘기기를 넘겨받은 새 스트림이 들은 끝(회의 축). 아직 안 알렸으면 null. */
+    @Transactional(readOnly = true)
+    fun handoverHeard(sessionId: String, fromEpoch: Int): Long? =
+        sessionRepository.findById(sessionId)?.takeIf { it.handoverFromEpoch == fromEpoch }?.handoverHeardMs
+
+    @Transactional
+    fun recordHandoverHeard(sessionId: String, fromEpoch: Int, epoch: Int, heardMs: Long) =
+        sessionRepository.recordHandoverHeard(sessionId, fromEpoch, epoch, heardMs)
+
+    @Transactional
+    fun abandonHandover(sessionId: String, fromEpoch: Int) = sessionRepository.abandonHandover(sessionId, fromEpoch)
 
     /** 닫힌 세션의 종료 사유. 부착이 접힐 때 왜 접히는지 화면과 지표에 말하려고 읽는다. */
     @Transactional(readOnly = true)

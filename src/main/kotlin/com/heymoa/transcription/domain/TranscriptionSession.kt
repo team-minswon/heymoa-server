@@ -109,6 +109,11 @@ class TranscriptionSession private constructor(
     var handoverTail: String? = null
         protected set
 
+    /** 넘겨받는 새 스트림이 들은 끝(회의 축). 옛 스트림은 이것이 발화 끝을 따라왔을 때만 자른다. */
+    @Column(insertable = false, updatable = false)
+    var handoverHeardMs: Long? = null
+        protected set
+
     /** 정상 종료 때 클라이언트가 준 값. 조각을 하나도 못 보냈으면 -1. */
     @Column
     var finalChunkSeq: Int? = null
