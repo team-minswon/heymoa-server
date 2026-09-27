@@ -64,7 +64,20 @@ jobs:
           distribution: temurin
           java-version: "25"
 
+      # 🔴 **호스티드에서만 씁니다.** 이 액션은 post-job 에서 `~/.gradle` 을 캐시로 올리려고
+      # **데몬을 죽입니다** (`Daemon is stopping immediately stop command received`). 호스티드는
+      # 머신이 job 과 함께 사라지니 손해가 없지만, self-hosted 에서는 다음 job 이 쓸 수 있는
+      # 데몬을 일부러 죽이는 셈이고 `~/.gradle` 도 이미 박스에 남아 있어 캐시가 중복입니다.
+      #
+      # 실측(2026-09-27, gorae 2코어): `Starting a Gradle Daemon` 부터 첫 spotless 출력까지
+      # **79.6초**. 같은 구간이 맥 15코어에서 6초(Startup 2.1 + Configuring 3.9)입니다.
+      # spotless 태스크 넷 자체는 0.1초, 배포판 내려받기는 4초였습니다 —
+      # `Check formatting` 84초의 거의 전부가 이 데몬 기동입니다.
+      #
+      # 데몬이 살아남으면 JVM 기동과 빌드 스크립트 컴파일이 사라집니다. 설정 단계는 그래도
+      # 매번 돌지만 데몬 안에 캐시가 남아 훨씬 짧습니다. 얼마나 줄지는 한 판 돌려 봐야 압니다.
       - name: Set up Gradle
+        if: vars.RUNNER == ''
         uses: gradle/actions/setup-gradle@v6
 
       # 같은 버전의 마이그레이션이 둘이면 Flyway 는 기동 때 죽습니다. 여기서 먼저 끊습니다.
