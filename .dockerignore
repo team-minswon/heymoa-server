@@ -4,6 +4,8 @@
 .idea
 .kotlin
 build
+# Dockerfile 의 `prebuilt` 타깃이 CI 가 받은 jar 를 COPY 합니다(APP-745).
+!build/libs/heymoa-server-0.0.1-SNAPSHOT.jar
 docs
 
 .env
