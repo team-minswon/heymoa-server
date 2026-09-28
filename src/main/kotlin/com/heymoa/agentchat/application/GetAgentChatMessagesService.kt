@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.application.dto.PendingApproval
@@ -26,7 +27,7 @@ class GetAgentChatMessagesService(
     private val scopeRefResolver: ScopeRefResolver,
     private val reader: AgentChatStreamReader,
     private val toolApprovalRepository: ToolApprovalRepository,
-    private val toolApprovalEventHandler: ToolApprovalEventHandler,
+    private val parser: AgentChatEventParser,
     private val turnRows: TurnRows,
     private val userNameHandler: UserNameHandler,
 ) {
@@ -106,7 +107,7 @@ class GetAgentChatMessagesService(
 
             turn.status == AgentChatTurnStatus.WAITING_APPROVAL -> Live(
                 emptyList(),
-                frames.lastOrNull { it.name == ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST }?.id,
+                frames.lastOrNull { it.name == AgentChatEventNames.TOOL_APPROVAL_REQUEST }?.id,
             )
 
             else -> Live(rowsOf(chatId, ownerId, turnId, frames), frames.last().id)
@@ -127,8 +128,9 @@ class GetAgentChatMessagesService(
         turnId: String,
         frames: List<StreamFrame>,
     ): List<AgentChatMessageResult> {
-        val segment = TurnFrames.segmentOf(frames, AgentChatTurnStatus.IN_PROGRESS)
-        val context = toolApprovalEventHandler.contextOf(chatId, frames, segment)
+        val events = parser.parse(frames)
+        val segment = TurnFrames.segmentOf(events, AgentChatTurnStatus.IN_PROGRESS)
+        val context = turnRows.contextOf(chatId, events, segment)
         // 답은 아직 자라는 중이다. 완료의 `message_end.content` 는 정산만 본다.
         val answer = TurnFrames.partialAnswerOf(segment)
         return turnRows.of(chatId, segment, context, answer) { userNameHandler.requireName(ownerId) }

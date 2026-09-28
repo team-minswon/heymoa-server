@@ -1,0 +1,138 @@
+package com.heymoa.agentchat.application
+
+import com.heymoa.agentchat.application.dto.AgentChatEvent
+import com.heymoa.agentchat.application.dto.AgentChatEventNames
+import com.heymoa.agentchat.application.dto.StreamFrame
+import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
+import com.heymoa.agentchat.domain.ToolApprovalStatus
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Component
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.MissingNode
+
+/**
+ * ai 가 쓴 프레임을 [AgentChatEvent] 로 읽는다. 스트림 payload 를 해석하는 곳은 여기 하나다.
+ *
+ * 아무것도 던지지 않는다. 계약이 어긋나도 중계와 정산은 계속돼야 한다 — 굳히기가 하나 비는 것보다
+ * 답이 통째로 안 가는 쪽이 나쁘다. 대신 못 읽은 것은 WARN 으로 남긴다.
+ *
+ * 문자열 필드는 문자열 노드인지 먼저 본다. `asString()` 은 숫자·불리언을 "123"·"true" 로 바꿔 주고,
+ * 그 값은 공백이 아니라 엔티티 불변식과 TSID 정규식까지 통과한다.
+ */
+@Component
+class AgentChatEventParser(private val objectMapper: ObjectMapper) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    fun parse(frames: List<StreamFrame>): List<AgentChatEvent> = frames.map(::parse)
+
+    fun parse(frame: StreamFrame): AgentChatEvent = when (frame.name) {
+        AgentChatEventNames.THINKING_DELTA -> AgentChatEvent.ThinkingDelta(frame, payloadOf(frame).nonBlank("text"))
+
+        AgentChatEventNames.TOKEN -> AgentChatEvent.Token(frame, payloadOf(frame).string("delta"))
+
+        AgentChatEventNames.MESSAGE_END -> payloadOf(frame).let {
+            AgentChatEvent.MessageEnd(frame, it.nonBlank("content"), refsOf(it.path("refs")))
+        }
+
+        AgentChatEventNames.TOOL_CALL_START -> payloadOf(frame).let {
+            AgentChatEvent.ToolCallStart(
+                frame,
+                toolCallId = it.nonBlank("toolCallId"),
+                tool = it.nonBlank("tool"),
+                args = it.path("args").takeIf { args -> args.isObject }?.toString(),
+                label = it.nonBlank("summary"),
+                target = targetOf(it.path("target")),
+            )
+        }
+
+        AgentChatEventNames.TOOL_APPROVAL_REQUEST -> payloadOf(frame).let {
+            AgentChatEvent.ApprovalRequest(
+                frame,
+                approvalId = it.nonBlank("approvalId"),
+                toolCallId = it.nonBlank("toolCallId"),
+                tool = it.nonBlank("tool"),
+                summary = it.nonBlank("summary"),
+            )
+        }
+
+        AgentChatEventNames.TOOL_APPROVAL_RESOLVED -> payloadOf(frame).let {
+            AgentChatEvent.ApprovalResolved(frame, it.nonBlank("approvalId"), decisionOf(it.nonBlank("decision")))
+        }
+
+        AgentChatEventNames.TOOL_CALL_RESULT -> payloadOf(frame).let {
+            AgentChatEvent.CallResult(
+                frame,
+                toolCallId = it.nonBlank("toolCallId"),
+                status = it.nonBlank("status"),
+                summary = it.nonBlank("summary"),
+                url = it.nonBlank("url"),
+            )
+        }
+
+        else -> AgentChatEvent.Other(frame)
+    }
+
+    /** JSON 객체가 아니면 빈 노드다. 그 뒤 필드는 전부 없는 것으로 읽힌다. */
+    private fun payloadOf(frame: StreamFrame): JsonNode =
+        runCatching { objectMapper.readTree(frame.data) }.getOrNull()?.takeIf { it.isObject }
+            ?: run {
+                log.warn("이벤트 payload 파싱 실패 — 무시: event={}", frame.name)
+                MissingNode.getInstance()
+            }
+
+    private fun JsonNode.string(field: String): String? = path(field).takeIf { it.isString }?.asString()
+
+    private fun JsonNode.nonBlank(field: String): String? = string(field)?.takeIf { it.isNotBlank() }
+
+    private fun decisionOf(raw: String?): ToolApprovalStatus? = when (raw) {
+        ToolApprovalStatus.APPROVED.name -> ToolApprovalStatus.APPROVED
+        ToolApprovalStatus.REJECTED.name -> ToolApprovalStatus.REJECTED
+        else -> null
+    }
+
+    /** 이 단계가 향한 곳. `query` 는 버린다 — id 가 없어 링크가 안 되고, 질의 글자는 이미 라벨에 있다. */
+    private fun targetOf(target: JsonNode): ScopeRef? {
+        if (!target.isObject) return null
+        val kind = when (target.path("kind").asString()) {
+            "note" -> ScopeRefKind.NOTE
+            "project" -> ScopeRefKind.PROJECT
+            else -> return null
+        }
+        return target.nonBlank("id")?.let { ScopeRef(kind, it, null) }
+    }
+
+    /**
+     * `message_end.refs`. 에이전트가 실제로 본 회의록이다.
+     *
+     * 모르는 `kind` 는 버린다 — ai 가 종류를 늘려도 server 배포가 안 묶인다. 제목은 안 굳힌다 —
+     * 조회할 때 지금 제목으로 덮는다.
+     */
+    private fun refsOf(node: JsonNode): List<ScopeRef> {
+        if (node.isMissingNode || node.isNull) return emptyList()
+        if (!node.isArray) {
+            // 버린 것을 알리는 유일한 신호라 조용히 비우지 않는다. payload 원문은 안 싣는다.
+            log.warn("message_end.refs 가 배열이 아닙니다: type={}", node.nodeType)
+            return emptyList()
+        }
+        return node.mapNotNull(::refOf)
+    }
+
+    /** 우리가 public edge 라 여기서 안 거르면 ai 가 준 값이 공개 응답에 실린다. 외부 식별자는 13자리 TSID 다. */
+    private fun refOf(each: JsonNode): ScopeRef? {
+        val kind = ScopeRefKind.entries.firstOrNull {
+            it.name.equals(each.path("kind").asString(null), ignoreCase = true)
+        }
+        val id = each.string("id")
+        if (kind == null || id == null || !TSID.matches(id)) {
+            log.warn("message_end.refs 항목을 버립니다: kind={}, idLength={}", each.path("kind").asString(null), id?.length)
+            return null
+        }
+        return ScopeRef(kind, id)
+    }
+
+    private companion object {
+        val TSID = Regex("^[0-9A-HJKMNP-TV-Z]{13}$")
+    }
+}

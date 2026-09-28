@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.AnnotationTransactionAttribute
 import org.springframework.transaction.interceptor.TransactionInterceptor
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.Callable
@@ -56,11 +57,12 @@ class SettleAgentChatTurnHandlerIT(
     private val writer: AgentChatStreamWriter,
     private val agentChatRepository: AgentChatRepository,
     private val userNameHandler: UserNameHandler,
-    private val toolApprovalEventHandler: ToolApprovalEventHandler,
+    private val parser: AgentChatEventParser,
     private val turnRows: TurnRows,
+    private val toolApprovals: ToolApprovals,
     private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
-    private val payloads: AgentChatEventPayloads,
     private val metrics: AgentChatMetrics,
+    private val objectMapper: ObjectMapper,
     private val clock: Clock,
     private val transactionManager: PlatformTransactionManager,
     private val transactionTemplate: TransactionTemplate,
@@ -436,11 +438,12 @@ class SettleAgentChatTurnHandlerIT(
             turnRepository,
             agentChatRepository,
             userNameHandler,
-            toolApprovalEventHandler,
+            parser,
             turnRows,
+            toolApprovals,
             appendAgentChatMessageHandler,
-            payloads,
             metrics,
+            objectMapper,
             clock,
             transactionTemplate,
         )

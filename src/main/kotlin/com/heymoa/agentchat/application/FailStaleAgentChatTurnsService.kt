@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
+import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
@@ -121,6 +122,6 @@ class FailStaleAgentChatTurnsService(
          */
         val STALE_WINDOW: Duration = Duration.ofMinutes(5)
 
-        private val SERVER_TERMINAL_EVENTS = setOf(TurnFrames.EVENT_TURN_FAILED, TurnFrames.EVENT_TURN_CANCELLED)
+        private val SERVER_TERMINAL_EVENTS = setOf(AgentChatEventNames.TURN_FAILED, AgentChatEventNames.TURN_CANCELLED)
     }
 }

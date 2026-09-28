@@ -1,22 +1,47 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
+import com.heymoa.agentchat.application.dto.AgentChatEvent
+import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
-import tools.jackson.databind.ObjectMapper
+import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.TurnFailureCode
 
 /**
- * 정산이 스트림을 읽는 규칙 셋. 상태가 없어 순수 함수로 둔다 — 구간 경계가 틀리면 승인 있는
- * 턴의 행이 두 번 생기는데, 그것을 DB 없이 검사할 수 있어야 한다.
+ * 정산이 스트림을 읽는 규칙. 상태가 없는 순수 함수다 — 구간 경계가 틀리면 승인 있는 턴의 행이
+ * 두 번 생기는데, 그것을 DB 없이 검사할 수 있어야 한다.
  */
 object TurnFrames {
-    private val json = ObjectMapper()
-
     /** 종료 프레임이 정하는 상태. 아직 도는 턴이면 null. */
     fun terminalStatusOf(frame: StreamFrame): AgentChatTurnStatus? = when (frame.name) {
-        EVENT_MESSAGE_END -> AgentChatTurnStatus.COMPLETED
-        EVENT_ERROR -> AgentChatTurnStatus.FAILED
-        ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST -> AgentChatTurnStatus.WAITING_APPROVAL
+        AgentChatEventNames.MESSAGE_END -> AgentChatTurnStatus.COMPLETED
+        AgentChatEventNames.ERROR -> AgentChatTurnStatus.FAILED
+        AgentChatEventNames.TOOL_APPROVAL_REQUEST -> AgentChatTurnStatus.WAITING_APPROVAL
         else -> null
+    }
+
+    /**
+     * 이번 정산이 굳힐 상태. 스트림 꼬리가 정하고, [forced] 가 있으면 그것이 이긴다. 아직 도는 턴이면 null.
+     *
+     * 완료인데 답이 비었으면 실패로 접는다 — 답 없는 완료가 남으면 화면이 그릴 것이 없다.
+     */
+    fun outcomeOf(tail: AgentChatEvent?, forced: Forced?): TurnOutcome? = when (forced) {
+        Forced.Cancelled -> TurnOutcome(AgentChatTurnStatus.CANCELLED)
+
+        is Forced.Failed -> TurnOutcome(AgentChatTurnStatus.FAILED, forced.code)
+
+        null -> when (tail) {
+            is AgentChatEvent.MessageEnd ->
+                tail.content?.let { TurnOutcome(AgentChatTurnStatus.COMPLETED, content = it, refs = tail.refs) }
+                    ?: TurnOutcome(AgentChatTurnStatus.FAILED, TurnFailureCode.UPSTREAM_ERROR)
+
+            else -> when (val status = tail?.frame?.let(::terminalStatusOf)) {
+                null -> null
+                AgentChatTurnStatus.FAILED -> TurnOutcome(status, TurnFailureCode.UPSTREAM_ERROR)
+                else -> TurnOutcome(status)
+            }
+        }
     }
 
     /**
@@ -25,32 +50,28 @@ object TurnFrames {
      * - `WAITING_APPROVAL`(꼬리가 카드): 직전 카드 다음부터 이번 카드까지
      * - 그 밖: 마지막 카드 다음부터 끝까지. 카드가 없으면 처음부터
      */
-    fun segmentOf(frames: List<StreamFrame>, status: AgentChatTurnStatus): List<StreamFrame> {
-        val cards = frames.indices.filter { frames[it].name == ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST }
+    fun segmentOf(events: List<AgentChatEvent>, status: AgentChatTurnStatus): List<AgentChatEvent> {
+        val cards = events.indices.filter { events[it] is AgentChatEvent.ApprovalRequest }
         return if (status == AgentChatTurnStatus.WAITING_APPROVAL) {
             val previous = cards.getOrNull(cards.size - 2) ?: -1
-            frames.subList(previous + 1, frames.size)
+            events.subList(previous + 1, events.size)
         } else {
-            frames.subList((cards.lastOrNull() ?: -1) + 1, frames.size)
+            events.subList((cards.lastOrNull() ?: -1) + 1, events.size)
         }
     }
 
     /** 구간 안 `token` 델타를 이어 붙인 것. 공백만이면 null — 행을 만들지 않는다. */
-    fun partialAnswerOf(segment: List<StreamFrame>): String? = segment
-        .filter { it.name == EVENT_TOKEN }
-        .mapNotNull { deltaOf(it.data) }
+    fun partialAnswerOf(segment: List<AgentChatEvent>): String? = segment
+        .filterIsInstance<AgentChatEvent.Token>()
+        .mapNotNull { it.delta }
         .joinToString("")
         .takeIf { it.isNotBlank() }
-
-    private fun deltaOf(data: String): String? = runCatching { json.readTree(data).path("delta") }
-        .getOrNull()
-        ?.takeIf { it.isString }
-        ?.asString()
-
-    const val EVENT_MESSAGE_END = "message_end"
-    const val EVENT_ERROR = "error"
-    const val EVENT_TOKEN = "token"
-    const val EVENT_THINKING_DELTA = "thinking_delta"
-    const val EVENT_TURN_FAILED = "turn_failed"
-    const val EVENT_TURN_CANCELLED = "turn_cancelled"
 }
+
+/** 정산이 굳힐 것. [content]·[refs] 는 완료일 때만 있다. */
+data class TurnOutcome(
+    val status: AgentChatTurnStatus,
+    val code: TurnFailureCode? = null,
+    val content: String? = null,
+    val refs: List<ScopeRef> = emptyList(),
+)

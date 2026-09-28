@@ -2,8 +2,7 @@ package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
-import com.heymoa.agentchat.application.dto.SETTLING_EVENTS
-import com.heymoa.agentchat.application.dto.STREAM_CLOSING_EVENTS
+import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import jakarta.servlet.http.HttpServletResponse
@@ -55,7 +54,7 @@ class AgentChatStreamPump(
                 return
             }
             for (frame in frames) {
-                if (frame.name in SETTLING_EVENTS) {
+                if (frame.name in AgentChatEventNames.SETTLING) {
                     runCatching { settleAgentChatTurnHandler.settle(chatId, turnId) }
                         .onFailure {
                             log.warn(
@@ -69,7 +68,7 @@ class AgentChatStreamPump(
                 if (!send(emitter, frameOf(frame))) return
                 cursor = frame.id
                 lastSentAt = System.nanoTime()
-                if (frame.name in STREAM_CLOSING_EVENTS) {
+                if (frame.name in AgentChatEventNames.STREAM_CLOSING) {
                     runCatching { emitter.complete() }
                     return
                 }
@@ -110,7 +109,7 @@ class AgentChatStreamPump(
             log.warn("턴이 굳었는지 못 봤습니다: chatId={}, turnId={}, reason={}", chatId, turnId, e.javaClass.simpleName)
             return false
         }
-        tail?.takeIf { it.name in STREAM_CLOSING_EVENTS }?.let { send(emitter, frameOf(it)) }
+        tail?.takeIf { it.name in AgentChatEventNames.STREAM_CLOSING }?.let { send(emitter, frameOf(it)) }
         runCatching { emitter.complete() }
         return true
     }

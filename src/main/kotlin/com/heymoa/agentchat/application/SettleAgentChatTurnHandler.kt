@@ -1,9 +1,10 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.application.dto.AgentChatEvent
+import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
-import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
@@ -14,12 +15,13 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Duration
 
 /**
  * 정산 — 스트림을 한 번 읽어 행을 만들고 턴을 굳힌다. 부르는 곳이 셋(리더·중지·워치독)이고
- * 두 인스턴스가 같은 순간 불러도 **조건부 UPDATE 가 한 쪽만 통과시킨다.** 진 쪽은 행을 하나도 안 쓴다.
+ * 두 인스턴스가 같은 순간 불러도 조건부 UPDATE 가 한 쪽만 통과시킨다. 진 쪽은 행을 하나도 안 쓴다.
  *
  * Redis 예외는 그대로 올린다. 부르는 쪽이 자기 실패 모드로 접는다.
  */
@@ -30,11 +32,12 @@ class SettleAgentChatTurnHandler(
     private val turnRepository: AgentChatTurnRepository,
     private val agentChatRepository: AgentChatRepository,
     private val userNameHandler: UserNameHandler,
-    private val toolApprovalEventHandler: ToolApprovalEventHandler,
+    private val parser: AgentChatEventParser,
     private val turnRows: TurnRows,
+    private val toolApprovals: ToolApprovals,
     private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
-    private val payloads: AgentChatEventPayloads,
     private val metrics: AgentChatMetrics,
+    private val objectMapper: ObjectMapper,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -50,7 +53,7 @@ class SettleAgentChatTurnHandler(
     /**
      * 실제로 굳혔으면 true. 아직 도는 턴이거나 남이 먼저 굳혔으면 false.
      *
-     * 스트림은 트랜잭션 **밖**에서 읽는다. Redis 왕복이 커넥션을 쥔 채 돌면 풀이 SSE 펌프 수만큼 잠긴다.
+     * 스트림은 트랜잭션 밖에서 읽는다. Redis 왕복이 커넥션을 쥔 채 돌면 풀이 SSE 펌프 수만큼 잠긴다.
      */
     fun settle(chatId: String, turnId: String, forced: Forced? = null): Boolean {
         val frames = reader.readAll(turnId)
@@ -75,54 +78,32 @@ class SettleAgentChatTurnHandler(
         forced: Forced?,
         writeTerminalFrame: Boolean = true,
     ): Boolean {
-        val tail = frames.lastOrNull()
-        var status = when (forced) {
-            null -> tail?.let(TurnFrames::terminalStatusOf) ?: return false
-            Forced.Cancelled -> AgentChatTurnStatus.CANCELLED
-            is Forced.Failed -> AgentChatTurnStatus.FAILED
-        }
-        var code = (forced as? Forced.Failed)?.code
-        var content: String? = null
-        var refs: List<ScopeRef> = emptyList()
-        when (status) {
-            AgentChatTurnStatus.COMPLETED -> {
-                content = payloads.content(requireNotNull(tail).data)
-                // 계약상 content 는 비어 있지 않은 문자열이다. 아니면 답 없는 완료가 되므로 실패로 접는다.
-                if (content == null) {
-                    status = AgentChatTurnStatus.FAILED
-                    code = TurnFailureCode.UPSTREAM_ERROR
-                } else {
-                    refs = payloads.refs(tail.data)
-                }
-            }
-
-            AgentChatTurnStatus.FAILED -> code = code ?: TurnFailureCode.UPSTREAM_ERROR
-
-            else -> Unit
-        }
+        // 꼬리만 먼저 읽어 상태를 정한다. 진 쪽은 나머지 프레임을 읽지도 않는다.
+        val tail = frames.lastOrNull()?.let(parser::parse)
+        val outcome = TurnFrames.outcomeOf(tail, forced) ?: return false
 
         // UPDATE 가 먼저다. 0행이면 남이 먼저 굳혔다 — 행을 하나도 안 쓴다.
         val now = clock.instant()
-        if (!turnRepository.settle(turnId, status, code, now)) return false
+        if (!turnRepository.settle(turnId, outcome.status, outcome.code, now)) return false
 
-        val segment = TurnFrames.segmentOf(frames, status)
-        if (!writeRows(chatId, turnId, frames, segment, status, content, refs)) {
+        val events = parser.parse(frames.dropLast(1)) + listOfNotNull(tail)
+        if (!writeRows(chatId, turnId, events, outcome)) {
             // 승인 등록에 실패했다. 카드를 안 세우므로 UPDATE 도 되돌린다 — 턴은 IN_PROGRESS 로 남는다.
             tx.setRollbackOnly()
             return false
         }
         if (writeTerminalFrame) {
-            terminalFrameOf(turnId, status, code)?.let { (name, data) -> appendAfterCommit(turnId, name, data) }
+            terminalFrameOf(turnId, outcome)?.let { (name, data) -> appendAfterCommit(turnId, name, data) }
         }
 
         val elapsed = turnRepository.findById(turnId)?.let { Duration.between(it.createdAt, now) } ?: Duration.ZERO
-        metrics.relayFinished(outcomeOf(status, code), elapsed)
+        metrics.relayFinished(metricOutcomeOf(outcome), elapsed)
         log.info(
             "agent 채팅 턴을 굳혔습니다: chatId={}, turnId={}, status={}, code={}, frameCount={}, durationMs={}",
             chatId,
             turnId,
-            status,
-            code,
+            outcome.status,
+            outcome.code,
             frames.size,
             elapsed.toMillis(),
         )
@@ -130,40 +111,29 @@ class SettleAgentChatTurnHandler(
     }
 
     /** 맵은 전체에서, 행은 구간에서. 승인 등록이 실패한 `WAITING_APPROVAL` 이면 false. */
-    private fun writeRows(
-        chatId: String,
-        turnId: String,
-        frames: List<StreamFrame>,
-        segment: List<StreamFrame>,
-        status: AgentChatTurnStatus,
-        content: String?,
-        refs: List<ScopeRef>,
-    ): Boolean {
-        // 도구 귀속은 **턴 전체**에서 걷는다 — 재개 구간에는 `tool_call_start` 가 안 온다.
-        // 히스토리 GET 이 도는 턴을 재구성할 때 같은 것을 쓴다 (`GetAgentChatMessagesService`).
-        val context = toolApprovalEventHandler.contextOf(chatId, frames, segment)
+    private fun writeRows(chatId: String, turnId: String, events: List<AgentChatEvent>, outcome: TurnOutcome): Boolean {
+        val segment = TurnFrames.segmentOf(events, outcome.status)
+        val context = turnRows.contextOf(chatId, events, segment)
         val requesterId by lazy {
             requireNotNull(agentChatRepository.findById(chatId)) { "대화가 없습니다: $chatId" }.userId
         }
         val requesterName by lazy { userNameHandler.requireName(requesterId) }
-        val answer = when (status) {
-            AgentChatTurnStatus.COMPLETED -> content
+        val answer = when (outcome.status) {
+            AgentChatTurnStatus.COMPLETED -> outcome.content
             AgentChatTurnStatus.CANCELLED, AgentChatTurnStatus.FAILED -> TurnFrames.partialAnswerOf(segment)
             else -> null
         }
+        val rows = turnRows.of(chatId, segment, context, answer, outcome.refs) { requesterName }
 
-        // **행을 먼저 만든다.** 아래 확정이 먼저 돌면 [TurnRows] 가 그것을 재수신으로 보고 건너뛴다.
-        val rows = turnRows.of(chatId, segment, context, answer, refs) { requesterName }
-
-        if (status == AgentChatTurnStatus.WAITING_APPROVAL) {
+        if (outcome.status == AgentChatTurnStatus.WAITING_APPROVAL) {
             // 구간의 꼬리가 그 카드다 — `segmentOf` 가 카드를 경계로 자른다.
-            if (toolApprovalEventHandler.register(chatId, turnId, requesterId, segment.last(), context) == null) {
+            val card = segment.last() as AgentChatEvent.ApprovalRequest
+            if (toolApprovals.register(chatId, turnId, requesterId, card, context) == null) {
                 log.warn("승인 등록에 실패해 카드를 안 세웁니다: chatId={}, turnId={}", chatId, turnId)
                 return false
             }
         }
-        segment.filter { it.name == ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED }
-            .forEach { toolApprovalEventHandler.resolve(chatId, it) }
+        toolApprovals.resolve(rows)
 
         rows.forEach { row ->
             when (row) {
@@ -178,18 +148,16 @@ class SettleAgentChatTurnHandler(
         return true
     }
 
-    private fun terminalFrameOf(
-        turnId: String,
-        status: AgentChatTurnStatus,
-        code: TurnFailureCode?,
-    ): Pair<String, String>? = when (status) {
+    private fun terminalFrameOf(turnId: String, outcome: TurnOutcome): Pair<String, String>? = when (outcome.status) {
         AgentChatTurnStatus.FAILED -> {
-            val failure = requireNotNull(code)
-            TurnFrames.EVENT_TURN_FAILED to
-                """{"turnId":"$turnId","code":"${failure.name}","retryable":${failure.retryable}}"""
+            val failure = requireNotNull(outcome.code)
+            AgentChatEventNames.TURN_FAILED to objectMapper.writeValueAsString(
+                mapOf("turnId" to turnId, "code" to failure.name, "retryable" to failure.retryable),
+            )
         }
 
-        AgentChatTurnStatus.CANCELLED -> TurnFrames.EVENT_TURN_CANCELLED to """{"turnId":"$turnId"}"""
+        AgentChatTurnStatus.CANCELLED ->
+            AgentChatEventNames.TURN_CANCELLED to objectMapper.writeValueAsString(mapOf("turnId" to turnId))
 
         else -> null
     }
@@ -202,7 +170,7 @@ class SettleAgentChatTurnHandler(
             }
     }
 
-    private fun outcomeOf(status: AgentChatTurnStatus, code: TurnFailureCode?): String = when (status) {
+    private fun metricOutcomeOf(outcome: TurnOutcome): String = when (outcome.status) {
         AgentChatTurnStatus.COMPLETED -> AgentChatMetrics.OUTCOME_COMPLETED
 
         AgentChatTurnStatus.WAITING_APPROVAL -> AgentChatMetrics.OUTCOME_WAITING_APPROVAL
@@ -210,9 +178,7 @@ class SettleAgentChatTurnHandler(
         AgentChatTurnStatus.CANCELLED -> AgentChatMetrics.OUTCOME_CANCELLED
 
         AgentChatTurnStatus.FAILED ->
-            if (code ==
-                TurnFailureCode.UPSTREAM_ERROR
-            ) {
+            if (outcome.code == TurnFailureCode.UPSTREAM_ERROR) {
                 AgentChatMetrics.OUTCOME_UPSTREAM_ERROR
             } else {
                 AgentChatMetrics.OUTCOME_FAILED

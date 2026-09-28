@@ -64,17 +64,18 @@ class ToolApproval private constructor(
         require(tool.isNotBlank() && tool.length <= 100) { "도구 이름은 1~100자여야 합니다." }
     }
 
+    /** 사람이 답을 끝낸 승인. `RESOLVING` 은 재개가 도는 중이라 아직 아니다. */
+    val isResolved: Boolean
+        get() = status == ToolApprovalStatus.APPROVED || status == ToolApprovalStatus.REJECTED
+
     /**
-     * 확정한다. `PENDING`·`RESOLVING` 에서만 간다 — 이미 `APPROVED`/`REJECTED` 면 재수신이므로
-     * 호출자가 걸러낸다.
+     * 확정한다. `PENDING`·`RESOLVING` 에서만 간다 — 이미 확정됐으면 재수신이므로 호출자가 걸러낸다.
      *
-     * **만료 상태가 없다.** 승인은 사람이 답할 때까지 살고, 답 없는 대기를 끝내는 것은 「중지」다
-     * (APP-487).
+     * 만료 상태가 없다. 승인은 사람이 답할 때까지 살고, 답 없는 대기를 끝내는 것은 「중지」다.
      */
     fun resolve(decision: ToolApprovalStatus, now: Instant) {
         val isValidDecision = decision == ToolApprovalStatus.APPROVED || decision == ToolApprovalStatus.REJECTED
-        val isResolvable = status != ToolApprovalStatus.APPROVED && status != ToolApprovalStatus.REJECTED
-        check(isResolvable && isValidDecision) {
+        check(!isResolved && isValidDecision) {
             "PENDING·RESOLVING 상태에서만 APPROVED/REJECTED로 확정할 수 있습니다."
         }
         status = decision
