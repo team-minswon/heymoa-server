@@ -24,6 +24,7 @@ class NoteTopicEventListenerFailureTest :
                 val listener = NoteTopicEventListener(
                     relay,
                     NoteTopicMessageMapper(),
+                    Runnable::run,
                 )
 
                 shouldNotThrowAny {

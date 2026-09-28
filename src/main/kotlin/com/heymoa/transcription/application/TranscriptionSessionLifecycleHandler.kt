@@ -311,6 +311,7 @@ class TranscriptionSessionLifecycleHandler(
         if (session.ownerEpoch != epoch) return false
         val completedAt = clock.instant()
         session.complete(completedAt)
+        sessionRepository.deleteHandoverAlive(sessionId)
         note.pauseMeeting()
         eventPublisher.publishEvent(
             NoteRecordingStoppedEvent(
@@ -379,6 +380,10 @@ class TranscriptionSessionLifecycleHandler(
     fun handoverFromStalledMs(sessionId: String, fromEpoch: Int): Long? =
         sessionRepository.findHandoverFromStalledMs(sessionId, fromEpoch)
 
+    /** 넘기기를 마친 옛 부착이 살아 있다고 적기를 그친 뒤 부른다. 아직 열린 넘기기의 행은 남긴다 — 새 부착이 옛 서버가 멎었는지 잰다. */
+    @Transactional
+    fun clearHandoverAlive(sessionId: String) = sessionRepository.clearHandoverAlive(sessionId)
+
     @Transactional
     fun abandonHandover(sessionId: String, fromEpoch: Int) = sessionRepository.abandonHandover(sessionId, fromEpoch)
 
@@ -410,6 +415,7 @@ class TranscriptionSessionLifecycleHandler(
             val wasActive = session.status == TranscriptionSessionStatus.ACTIVE
             val interruptedAt = clock.instant()
             session.interrupt(reason, interruptedAt)
+            sessionRepository.deleteHandoverAlive(sessionId)
             note.pauseMeeting()
             if (wasActive) {
                 eventPublisher.publishEvent(

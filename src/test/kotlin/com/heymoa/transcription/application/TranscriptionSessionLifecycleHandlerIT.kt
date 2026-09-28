@@ -29,6 +29,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.transaction.PlatformTransactionManager
@@ -46,6 +47,7 @@ class TranscriptionSessionLifecycleHandlerIT(
     private val transactionManager: PlatformTransactionManager,
     private val getNoteTranscript: GetNoteTranscriptService,
     private val closeStale: CloseStaleTranscriptionSessionsService,
+    private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Autowired
     private lateinit var applicationEvents: ApplicationEvents
@@ -110,6 +112,39 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(handler.openHandover(sessionId, 1)).isTrue()
         handler.abandonHandover(sessionId, 1)
         assertThat(handler.handoverFromStalledMs(sessionId, 1)).isNull()
+    }
+
+    // APP-743. 지우지 않으면 넘김을 겪은 세션마다 한 줄이 영구히 남는다
+    @Test
+    fun `넘기기를 자르거나 거두거나 세션이 끝나면 살아 있음 행이 남지 않고, 안 자른 넘기기의 행은 남는다`() {
+        val fixture = saveStartedFixture()
+        val sessionId = requireNotNull(saveActiveSession(fixture.note, attachedEpochs = 1).id)
+
+        assertThat(handler.openHandover(sessionId, 1)).isTrue()
+        handler.markHandoverAlive(sessionId, 1)
+        handler.clearHandoverAlive(sessionId)
+        assertThat(aliveRows(sessionId)).describedAs("안 자른 넘기기").isEqualTo(1)
+
+        handler.closeHandover(sessionId, 1, cutMs = 1_000, tail = "네", atEnd = true)
+        handler.clearHandoverAlive(sessionId)
+        assertThat(aliveRows(sessionId)).describedAs("자른 뒤").isZero()
+
+        assertThat(handler.openHandover(sessionId, 1)).isTrue()
+        handler.markHandoverAlive(sessionId, 1)
+        handler.abandonHandover(sessionId, 1)
+        assertThat(aliveRows(sessionId)).describedAs("거둔 뒤").isZero()
+
+        assertThat(handler.openHandover(sessionId, 1)).isTrue()
+        handler.markHandoverAlive(sessionId, 1)
+        handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+        assertThat(aliveRows(sessionId)).describedAs("끊겨 끝난 뒤").isZero()
+
+        val next = saveActiveSession(fixture.note, attachedEpochs = 1)
+        val nextId = requireNotNull(next.id)
+        assertThat(handler.openHandover(nextId, 1)).isTrue()
+        handler.markHandoverAlive(nextId, 1)
+        handler.complete(nextId, 1)
+        assertThat(aliveRows(nextId)).describedAs("완료한 뒤").isZero()
     }
 
     // codex 적대 리뷰(APP-728 옛 서버 죽음) P1·P2. 발화 저장이 세션 행을 잠근 동안 살아 있음이 그 뒤에 줄 서면, 새 부착이 산 옛 서버를
@@ -718,6 +753,12 @@ class TranscriptionSessionLifecycleHandlerIT(
             clock.instant().plusSeconds(60),
         ),
     )
+
+    private fun aliveRows(sessionId: String): Int = jdbcTemplate.queryForObject(
+        "select count(*) from transcription_handover_alive where session_id = ?",
+        Int::class.java,
+        sessionId,
+    )!!
 
     private fun findNote(note: Note): Note = noteJpaRepository.findById(requireNotNull(note.id)).orElseThrow()
 

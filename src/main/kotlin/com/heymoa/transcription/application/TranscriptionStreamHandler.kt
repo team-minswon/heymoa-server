@@ -538,6 +538,8 @@ class TranscriptionStreamHandler(
             do {
                 runCatching { lifecycleHandler.markHandoverAlive(attachment.sessionId, attachment.epoch) }
             } while (!done.await(waits.poll.toMillis(), TimeUnit.MILLISECONDS))
+            // 적는 이 스레드에서 치워야 마지막 적기가 행을 되살리지 않는다. 못 자른 넘기기의 행은 남는다 — 새 부착이 멎은 것을 본다
+            runCatching { lifecycleHandler.clearHandoverAlive(attachment.sessionId) }
         }
         return try {
             block()

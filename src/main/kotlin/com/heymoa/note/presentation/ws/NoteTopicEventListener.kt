@@ -14,17 +14,53 @@ import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 import com.heymoa.proposal.presentation.api.dto.formatContextTimestamp
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Executor
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
+/**
+ * 발행은 [publisher] 에서 한다. 전사 partial·final 은 업체 이벤트를 받는 스레드가 녹음 잠금을 쥔 채 부르는데, Valkey 가 멎으면 그
+ * 자리에서 명령 시한만큼 붙들려 같은 잠금을 쓰는 업체 전송이 밀린다(APP-743).
+ *
+ * ★ **발행 스레드는 하나다.** 같은 노트의 partial·final 은 녹음 잠금 아래에서 차례로 들어오므로 줄 하나를 한 스레드가 비우면 Valkey 에
+ * 닿는 순서도 같다. 풀을 물리면 화면에서 글자가 뒤로 간다. 줄이 차면 버린다 — 팬아웃은 원래 잃어도 되는 Pub/Sub 이다.
+ */
 @Component
-class NoteTopicEventListener(private val relay: NoteTopicRelay, private val mapper: NoteTopicMessageMapper) {
+class NoteTopicEventListener internal constructor(
+    private val relay: NoteTopicRelay,
+    private val mapper: NoteTopicMessageMapper,
+    private val publisher: Executor,
+) {
+    @Autowired
+    constructor(relay: NoteTopicRelay, mapper: NoteTopicMessageMapper) : this(relay, mapper, singlePublisher())
+
     private val log = LoggerFactory.getLogger(javaClass)
+    private val dropped = AtomicLong()
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     fun publish(event: NoteTopicEvent) {
         val message = mapper.from(event)
+        try {
+            publisher.execute { send(event, message) }
+        } catch (_: RejectedExecutionException) {
+            // Valkey 가 멎으면 토큰마다 여기에 온다. 로그가 소음이 되지 않게 접는다
+            val count = dropped.incrementAndGet()
+            if (count % DROP_LOG_EVERY ==
+                1L
+            ) {
+                log.warn("노트 토픽 발행 줄이 차서 버립니다: noteId={}, dropped={}", event.noteId, count)
+            }
+        }
+    }
+
+    private fun send(event: NoteTopicEvent, message: NoteTopicMessage) {
         runCatching {
             relay.publish(event.noteId, message)
         }.onFailure {
@@ -56,6 +92,22 @@ class NoteTopicEventListener(private val relay: NoteTopicRelay, private val mapp
                 )
             }
         }
+    }
+
+    private companion object {
+        const val QUEUE_CAPACITY = 1_024
+        const val DROP_LOG_EVERY = 1_000L
+
+        // ponytail: 한 스레드라 처리량이 Valkey 왕복 하나에 묶인다. 노트별 순서만 지키면 되므로 모자라면 noteId 로 나눈 단일 스레드 여럿
+        fun singlePublisher(): Executor = ThreadPoolExecutor(
+            1,
+            1,
+            0,
+            TimeUnit.MILLISECONDS,
+            ArrayBlockingQueue(QUEUE_CAPACITY),
+            Thread.ofPlatform().name("note-topic-publish").daemon().factory(),
+            ThreadPoolExecutor.AbortPolicy(),
+        )
     }
 }
 

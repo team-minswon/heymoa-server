@@ -2,6 +2,10 @@ package com.heymoa.transcription.application
 
 import ch.qos.logback.classic.Level
 import com.heymoa.diarization.application.MergePlanFactory
+import com.heymoa.note.application.event.NoteTopicEvent
+import com.heymoa.note.presentation.ws.NoteTopicEventListener
+import com.heymoa.note.presentation.ws.NoteTopicMessageMapper
+import com.heymoa.note.presentation.ws.NoteTopicRelay
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
@@ -43,6 +47,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.dao.QueryTimeoutException
 import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.util.unit.DataSize
 import java.net.URI
@@ -166,6 +171,7 @@ class TranscriptionStreamHandlerTest :
             reconcileBeforeAttach: Duration = Duration.ofSeconds(2),
             waits: TranscriptionWaits = periodsShortened,
             finalDrainTimeout: Duration = Duration.ofSeconds(2),
+            eventPublisher: ApplicationEventPublisher = mockk(relaxed = true),
         ): Fixture {
             val lifecycle = mockk<TranscriptionSessionLifecycleHandler>()
             val persistence = mockk<PersistTranscriptSegmentHandler>()
@@ -195,6 +201,7 @@ class TranscriptionStreamHandlerTest :
             every { lifecycle.recordHandoverHeard(any(), any(), any(), any()) } just Runs
             every { lifecycle.abandonHandover(any(), any()) } just Runs
             every { lifecycle.markHandoverAlive(any(), any()) } just Runs
+            every { lifecycle.clearHandoverAlive(any()) } just Runs
             every { lifecycle.handoverFromStalledMs(any(), any()) } returns null
             every { lifecycle.lastTranscribed(any(), any()) } returns null
             // 행의 조건부 UPDATE 처럼 먼저 적은 값이 이기고, 진 쪽은 이긴 값을 돌려받는다
@@ -233,7 +240,7 @@ class TranscriptionStreamHandlerTest :
                 client,
                 props,
                 TranscriptionMetrics(),
-                mockk<ApplicationEventPublisher>(relaxed = true),
+                eventPublisher,
                 ingest,
                 clock,
                 mockk<EcsTaskMetadataClient> { every { taskId } returns "task-1" },
@@ -1025,6 +1032,42 @@ class TranscriptionStreamHandlerTest :
                 )
                 verify(timeout = 1_000) { second.sendAudio(any()) }
                 verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
+            }
+
+            // APP-743. 노트 토픽 발행은 업체 이벤트를 받는 스레드가 갈래 잠금을 쥔 채 부른다. Valkey 가 멎으면 명령 시한까지 붙들려 같은
+            // 잠금을 쓰는 업체 전송이 밀린다
+            it("노트 토픽 발행이 Valkey 에서 멎어도 업체 전송은 기다리지 않는다") {
+                val valkeyBack = CountDownLatch(1)
+                val publishing = CountDownLatch(1)
+                val relay = mockk<NoteTopicRelay> {
+                    every { publish(any(), any()) } answers {
+                        publishing.countDown()
+                        // 멎은 Valkey 처럼 명령 시한까지 붙들고 있다가 던진다
+                        if (!valkeyBack.await(5, TimeUnit.SECONDS)) throw QueryTimeoutException("valkey stalled")
+                    }
+                }
+                val listener = NoteTopicEventListener(relay, NoteTopicMessageMapper())
+                val fixture = fixture(eventPublisher = { (it as? NoteTopicEvent)?.let(listener::publish) })
+                fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000, exactly = 1) { fixture.connection.sendAudio(any()) }
+
+                val callback = Thread.ofVirtual().start {
+                    fixture.onProvider.captured(
+                        SonioxRealtimeTranscriptionEvent.Tokens(
+                            listOf(SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 400, false, null, null)),
+                        ),
+                    )
+                }
+                try {
+                    publishing.await(1, TimeUnit.SECONDS) shouldBe true
+                    fixture.frame(1)
+
+                    verify(timeout = 1_000, exactly = 2) { fixture.connection.sendAudio(any()) }
+                } finally {
+                    valkeyBack.countDown()
+                    callback.join()
+                }
             }
 
             it("업체에 붙지 못해도 소리는 저장되고 ACK 가 나간다") {
@@ -2434,6 +2477,31 @@ class TranscriptionStreamHandlerTest :
                 val after = alive.get()
                 Thread.sleep(100)
                 alive.get() shouldBe after
+            }
+
+            // APP-743. 적기를 그치기 전에 지우면 마지막 적기가 행을 되살린다
+            it("옛 서버는 살아 있다고 적기를 그친 뒤에 그 행을 치운다") {
+                val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ofMillis(200)))
+                fixture.saved()
+                every { fixture.lifecycle.openHandover(sessionId, 1) } returns true
+                val calls = CopyOnWriteArrayList<String>()
+                every { fixture.lifecycle.markHandoverAlive(sessionId, 1) } answers { calls += "mark" }
+                every { fixture.lifecycle.closeHandover(sessionId, 1, any(), any(), any()) } answers {
+                    calls += "close"
+                    true
+                }
+                every { fixture.lifecycle.clearHandoverAlive(sessionId) } answers { calls += "clear" }
+                fixture.attach()
+                fixture.sendAll(0..4)
+                fixture.tokens(tok("안녕", 0, 400))
+
+                fixture.handler.drainAll(drainWithin)
+
+                eventually { "clear" in calls }
+                Thread.sleep(100)
+                calls.last() shouldBe "clear"
+                calls.count { it == "clear" } shouldBe 1
+                (calls.indexOf("close") < calls.indexOf("clear")) shouldBe true
             }
 
             it("옛 서버는 자를 때마다 까닭과 자른 자리를 남겼는지를 센다") {

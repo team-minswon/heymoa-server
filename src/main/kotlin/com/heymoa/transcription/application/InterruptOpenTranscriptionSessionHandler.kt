@@ -38,6 +38,7 @@ class InterruptOpenTranscriptionSessionHandler(
             sealFromLeftovers(session)
         }
         session.interrupt(reason, closedAt)
+        sessionRepository.deleteHandoverAlive(requireNotNull(session.id))
         note.pauseMeeting()
         if (wasActive) {
             val noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." }

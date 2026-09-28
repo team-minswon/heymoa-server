@@ -42,7 +42,13 @@ interface TranscriptionSessionRepository {
     /** 아직 안 자른 [fromEpoch] 의 넘기기에서 옛 주인이 살아 있다고 마지막으로 적은 뒤 지난 ms(DB 시각). 없으면 null. */
     fun findHandoverFromStalledMs(id: String, fromEpoch: Int): Long?
 
-    /** 옛 스트림이 끝내 안 자른 넘기기를 거둔다. 다음 부착들이 넘겨받지 않는다. */
+    /** 열린 채 안 자른 넘기기가 아니면 그 세션의 살아 있음 행을 지운다. 새 부착은 행이 없으면 옛 서버가 죽었다고 보지 않는다. */
+    fun clearHandoverAlive(id: String)
+
+    /** 세션이 끝날 때 그 세션의 살아 있음 행을 지운다. */
+    fun deleteHandoverAlive(id: String)
+
+    /** 옛 스트림이 끝내 안 자른 넘기기를 거두고 그 살아 있음 행을 지운다. 다음 부착들이 넘겨받지 않는다. */
     fun abandonHandover(id: String, fromEpoch: Int)
 
     /** 아직 안 자른 넘기기를 [epoch] 가 넘겨받았다고 적고, 옛 주인이 적은 들은 끝을 지운다. */

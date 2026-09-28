@@ -48,8 +48,17 @@ class TranscriptionSessionRepositoryImpl(
     override fun findHandoverFromStalledMs(id: String, fromEpoch: Int): Long? =
         transcriptionSessionJpaRepository.findHandoverFromStalledMs(id, fromEpoch)
 
+    override fun clearHandoverAlive(id: String) {
+        transcriptionSessionJpaRepository.clearHandoverAlive(id)
+    }
+
+    override fun deleteHandoverAlive(id: String) {
+        transcriptionSessionJpaRepository.deleteHandoverAlive(id)
+    }
+
     override fun abandonHandover(id: String, fromEpoch: Int) {
         transcriptionSessionJpaRepository.abandonHandover(id, fromEpoch)
+        transcriptionSessionJpaRepository.clearHandoverAlive(id)
     }
 
     override fun acceptHandover(id: String, epoch: Int) {

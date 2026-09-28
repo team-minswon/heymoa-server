@@ -84,6 +84,20 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     )
     fun markHandoverAlive(id: String, fromEpoch: Int): Int
 
+    // 세션 행을 잠그지 않는다. 읽는 쪽(findHandoverFromStalledMs)이 보는 행만 남긴다
+    @Modifying
+    @Query(
+        value = "delete from transcription_handover_alive a where a.session_id = :id and not exists (" +
+            "select 1 from transcription_sessions s where s.id = a.session_id and s.status = 'ACTIVE' " +
+            "and s.handover_from_epoch = a.from_epoch and s.handover_cut_ms is null)",
+        nativeQuery = true,
+    )
+    fun clearHandoverAlive(id: String): Int
+
+    @Modifying
+    @Query(value = "delete from transcription_handover_alive where session_id = :id", nativeQuery = true)
+    fun deleteHandoverAlive(id: String): Int
+
     @Query(
         value = "select (extract(epoch from (now() - a.alive_at)) * 1000)::bigint " +
             "from transcription_sessions s join transcription_handover_alive a " +

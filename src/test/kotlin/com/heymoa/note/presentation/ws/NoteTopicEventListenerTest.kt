@@ -3,6 +3,7 @@ package com.heymoa.note.presentation.ws
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
+import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
 import com.heymoa.proposal.application.dto.ProposalChangedEvent
 import com.heymoa.proposal.application.dto.ProposalCitationProjection
@@ -17,6 +18,8 @@ import com.heymoa.proposal.domain.ProposalStatus
 import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.mockk.Runs
 import io.mockk.every
@@ -26,6 +29,8 @@ import io.mockk.verify
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 
 class NoteTopicEventListenerTest :
     DescribeSpec({
@@ -101,7 +106,7 @@ class NoteTopicEventListenerTest :
             it("노트 id를 실어 릴레이로 보내고 발행 실패를 원래 흐름에 전파하지 않는다") {
                 val relay = mockk<NoteTopicRelay>()
                 every { relay.publish(any(), any()) } just Runs
-                val listener = NoteTopicEventListener(relay, mapper)
+                val listener = NoteTopicEventListener(relay, mapper, Runnable::run)
 
                 listener.publish(NoteMeetingEndedEvent(NOTE_ID))
 
@@ -109,6 +114,31 @@ class NoteTopicEventListenerTest :
 
                 every { relay.publish(any(), any()) } throws IllegalStateException("valkey down")
                 listener.publish(NoteMeetingEndedEvent(NOTE_ID))
+            }
+
+            // APP-743. 발행을 녹음 잠금 밖 스레드로 넘겨도 한 노트의 partial·final 은 들어온 순서대로 Valkey 에 닿아야 한다
+            it("릴레이가 느려도 기다리지 않고, 들어온 순서대로 발행한다") {
+                val sent = CopyOnWriteArrayList<NoteTopicMessage>()
+                val relay = mockk<NoteTopicRelay>()
+                every { relay.publish(any(), any()) } answers {
+                    Thread.sleep(50)
+                    sent += secondArg<NoteTopicMessage>()
+                }
+                val listener = NoteTopicEventListener(relay, mapper)
+                val events = listOf(
+                    NoteTranscriptPartialEvent(NOTE_ID, SESSION_ID, UTTERANCE_ID, "", "안"),
+                    NoteTranscriptPartialEvent(NOTE_ID, SESSION_ID, UTTERANCE_ID, "", "안녕"),
+                    NoteTranscriptFinalEvent(NOTE_ID, SESSION_ID, SEGMENT_ID, UTTERANCE_ID, 1, "안녕", 0, 400),
+                    NoteTranscriptPartialEvent(NOTE_ID, SESSION_ID, "0HZX2K7M9Q4AF", "", "다음"),
+                )
+
+                val startedAt = System.nanoTime()
+                events.forEach(listener::publish)
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt) shouldBeLessThan 50L
+
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+                while (sent.size < events.size && System.nanoTime() < deadline) Thread.sleep(10)
+                sent shouldContainExactly events.map(mapper::from)
             }
 
             it("AFTER_COMMIT이며 트랜잭션 없는 실시간 이벤트도 받는다") {
@@ -123,7 +153,7 @@ class NoteTopicEventListenerTest :
             it("후보 context event 전송 실패도 원래 relay 흐름에 전파하지 않는다") {
                 val relay = mockk<NoteTopicRelay>()
                 every { relay.publish(any(), any()) } throws IllegalStateException("valkey down")
-                val listener = NoteTopicEventListener(relay, mapper)
+                val listener = NoteTopicEventListener(relay, mapper, Runnable::run)
 
                 listener.publish(
                     ProposalChangedEvent(
@@ -136,7 +166,7 @@ class NoteTopicEventListenerTest :
 
             it("batch 저장 시각 불변식 위반은 broker 장애처럼 삼키지 않는다") {
                 val relay = mockk<NoteTopicRelay>()
-                val listener = NoteTopicEventListener(relay, mapper)
+                val listener = NoteTopicEventListener(relay, mapper, Runnable::run)
                 val event = TranscriptAnalysisRunAppliedEvent(
                     noteId = NOTE_ID,
                     occurredAt = OCCURRED_AT,
