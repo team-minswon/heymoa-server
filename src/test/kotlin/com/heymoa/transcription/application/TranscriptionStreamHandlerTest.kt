@@ -25,6 +25,7 @@ import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionException
+import io.hypersistence.tsid.TSID
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContain
@@ -59,7 +60,10 @@ import java.util.concurrent.TimeUnit
 class TranscriptionStreamHandlerTest :
     DescribeSpec({
         val userId = "0HZX2K7M9Q4AA"
-        val sessionId = "0HZX2K7M9Q4AB"
+
+        // 테스트마다 다른 세션이다. 앞 테스트의 부착 스레드가 늦게 남긴 줄·호출이 뒤 테스트의 것으로 안 잡힌다
+        var sessionId = TSID.fast().toString()
+        beforeEach { sessionId = TSID.fast().toString() }
         val noteId = "0HZX2K7M9Q4AN"
         val frameBytes = 3_200
 
@@ -79,6 +83,10 @@ class TranscriptionStreamHandlerTest :
 
             inline fun <reified T : TranscriptionStreamEvent> all(): List<T> = events.filterIsInstance<T>()
         }
+
+        /** 이 테스트 세션의 줄. 세션을 안 싣는 줄은 핸들러 하나의 줄이라 그대로 둔다. */
+        fun LogCapture.of(event: String, level: Level? = null): List<String> =
+            lines(event, level).filter { "sessionId=" !in it || "sessionId=$sessionId" in it }
 
         fun eventually(timeout: Duration = Duration.ofSeconds(3), condition: () -> Boolean) {
             val deadline = System.nanoTime() + timeout.toNanos()
@@ -336,7 +344,7 @@ class TranscriptionStreamHandlerTest :
 
                 val startedAt = System.nanoTime()
                 val (sink, warns) = LogCapture(TranscriptionStreamHandler::class).use { logs ->
-                    fixture.attach() to logs.lines("부착 전 오디오 대조가 늦어 뒤로 미룹니다", Level.WARN)
+                    fixture.attach() to logs.of("부착 전 오디오 대조가 늦어 뒤로 미룹니다", Level.WARN)
                 }
                 val attachMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
 
@@ -401,7 +409,7 @@ class TranscriptionStreamHandlerTest :
                 val startedAt = System.nanoTime()
                 val (sink, warns) = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.attach(report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 0, 0)) to
-                        logs.lines("부착 전 오디오 대조가 늦어 뒤로 미룹니다", Level.WARN)
+                        logs.of("부착 전 오디오 대조가 늦어 뒤로 미룹니다", Level.WARN)
                 }
                 val attachMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
                 listed.countDown()
@@ -765,7 +773,7 @@ class TranscriptionStreamHandlerTest :
                     eventually { sink.closed }
                     Thread.sleep(300)
                     val event = "S3 에 못 올린 오디오가 상한을 넘어 이 오브젝트를 버리고 다시 붙게 합니다"
-                    logs.lines(event, Level.WARN) to logs.lines(event, Level.ERROR)
+                    logs.of(event, Level.WARN) to logs.of(event, Level.ERROR)
                 }
 
                 errors shouldBe emptyList()
@@ -901,7 +909,7 @@ class TranscriptionStreamHandlerTest :
                 val startedAt = System.nanoTime()
                 val warns = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.stop(sessionId, "socket-1", finalChunkSeq = 0)
-                    logs.lines("봉인 전 오디오 대조가 늦어 뒤로 미룹니다", Level.WARN)
+                    logs.of("봉인 전 오디오 대조가 늦어 뒤로 미룹니다", Level.WARN)
                 }
                 val stopMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
                 listed.countDown()
@@ -949,8 +957,8 @@ class TranscriptionStreamHandlerTest :
                 // p51final3s3 stop-s3-slow. 다시 붙어 이어 가는 길이라 아직 유실이 아니다. 재부착마다 ERROR 였다
                 val (warns, errors) = LogCapture(DurableAudioWriter::class).use { logs ->
                     fixture.handler.stop(sessionId, "socket-1", finalChunkSeq = 0)
-                    logs.lines("종료 전에 오디오를 다 올리지 못했습니다", Level.WARN) to
-                        logs.lines("종료 전에 오디오를 다 올리지 못했습니다", Level.ERROR)
+                    logs.of("종료 전에 오디오를 다 올리지 못했습니다", Level.WARN) to
+                        logs.of("종료 전에 오디오를 다 올리지 못했습니다", Level.ERROR)
                 }
 
                 errors shouldBe emptyList()
@@ -1205,7 +1213,7 @@ class TranscriptionStreamHandlerTest :
                 LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.detach(sessionId, "socket-1")
                     // 고아 줄에 넣은 **뒤에** 찍는 줄이다. 「전사 부착 끝」은 넣기 전이라 리스 주기가 빈 줄을 볼 수 있다
-                    eventually(Duration.ofSeconds(5)) { logs.lines("못 쓴 발화를 남기고 전사 부착이 끝납니다").isNotEmpty() }
+                    eventually(Duration.ofSeconds(5)) { logs.of("못 쓴 발화를 남기고 전사 부착이 끝납니다").isNotEmpty() }
                 }
 
                 down = false
@@ -1306,7 +1314,7 @@ class TranscriptionStreamHandlerTest :
                         resendFromSeq = 3,
                         report = ReconnectReport(ReconnectReason.SOCKET_CLOSED, 1_200, 7),
                     )
-                    logs.lines("전사 부착")
+                    logs.of("전사 부착")
                 }
 
                 lines.single().let { line ->
@@ -1333,8 +1341,8 @@ class TranscriptionStreamHandlerTest :
 
                 val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.detach(sessionId, "socket-1")
-                    eventually { logs.lines("전사 부착 끝").isNotEmpty() }
-                    logs.lines("전사 부착 끝")
+                    eventually { logs.of("전사 부착 끝").isNotEmpty() }
+                    logs.of("전사 부착 끝")
                 }
 
                 lines.single().let { line ->
@@ -1352,8 +1360,8 @@ class TranscriptionStreamHandlerTest :
                     fixture.attach("socket-2")
                     fixture.handler.stop(sessionId, "socket-2", -1)
                     // 밀려난 부착은 업체를 마무리한 뒤에 끝난다 (D-11)
-                    eventually(Duration.ofSeconds(5)) { logs.lines("전사 부착 끝").size == 2 }
-                    logs.lines("전사 부착 끝")
+                    eventually(Duration.ofSeconds(5)) { logs.of("전사 부착 끝").size == 2 }
+                    logs.of("전사 부착 끝")
                 }
 
                 lines.map { Regex("cause=([a-z_]+)").find(it)?.groupValues?.get(1) } shouldContainExactlyInAnyOrder
@@ -1378,8 +1386,8 @@ class TranscriptionStreamHandlerTest :
 
                 val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.detach(sessionId, "socket-1")
-                    eventually { logs.lines("못 쓴 발화를 남기고 전사 부착이 끝납니다", Level.WARN).isNotEmpty() }
-                    logs.lines("못 쓴 발화를 남기고 전사 부착이 끝납니다", Level.WARN)
+                    eventually { logs.of("못 쓴 발화를 남기고 전사 부착이 끝납니다", Level.WARN).isNotEmpty() }
+                    logs.of("못 쓴 발화를 남기고 전사 부착이 끝납니다", Level.WARN)
                 }
 
                 lines.single().let { line ->
@@ -1483,7 +1491,7 @@ class TranscriptionStreamHandlerTest :
                     probe.fixture.frame(2)
                     probe.tick(1)
                     probe.tick(1)
-                    logs.lines("전사 리스 연장 멈춤") to logs.lines("전사 리스 연장 재개")
+                    logs.of("전사 리스 연장 멈춤") to logs.of("전사 리스 연장 재개")
                 }
 
                 listOf("sessionId=$sessionId", "epoch=1", "lastChunkAgeMs=10000")
@@ -1521,7 +1529,7 @@ class TranscriptionStreamHandlerTest :
                     fixture.frame(1)
                     fixture.frame(2)
                     eventually { idle.sink.closed }
-                    logs.lines("쉬던 전사 부착이 닫힌 세션을 알고 끊습니다", Level.INFO)
+                    logs.of("쉬던 전사 부착이 닫힌 세션을 알고 끊습니다", Level.INFO)
                 }
 
                 Thread.sleep(200)
@@ -1544,8 +1552,8 @@ class TranscriptionStreamHandlerTest :
                     fixture.frame(1)
                     fixture.frame(2)
                     eventually { idle.sink.closed }
-                    logs.lines("쉬던 전사 부착이 닫힌 세션을 알고 끊습니다", Level.INFO) to
-                        logs.lines("세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다", Level.ERROR)
+                    logs.of("쉬던 전사 부착이 닫힌 세션을 알고 끊습니다", Level.INFO) to
+                        logs.of("세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다", Level.ERROR)
                 }
 
                 infos.size shouldBe 1
@@ -1564,7 +1572,7 @@ class TranscriptionStreamHandlerTest :
                 val errors = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.frame(2)
                     eventually { idle.sink.closed }
-                    logs.lines("세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다", Level.ERROR)
+                    logs.of("세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다", Level.ERROR)
                 }
 
                 errors shouldBe emptyList()
@@ -1583,7 +1591,7 @@ class TranscriptionStreamHandlerTest :
                 val errors = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.frame(3)
                     eventually { sink.closed }
-                    logs.lines("세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다", Level.ERROR)
+                    logs.of("세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다", Level.ERROR)
                 }
 
                 errors.size shouldBe 1
@@ -1754,11 +1762,11 @@ class TranscriptionStreamHandlerTest :
 
                 val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.detach(sessionId, "socket-1")
-                    eventually(Duration.ofSeconds(5)) { logs.lines("전사 부착 끝").isNotEmpty() }
-                    logs.lines("전사 부착 끝")
+                    verify(timeout = 5_000) { fixture.persistence(match { it.utterance.text == "마무리" }) }
+                    eventually(Duration.ofSeconds(5)) { logs.of("전사 부착 끝").isNotEmpty() }
+                    logs.of("전사 부착 끝")
                 }
 
-                verify { fixture.persistence(match { it.utterance.text == "마무리" }) }
                 val finishMs = Regex("providerFinishMs=(\\d+)").find(lines.single())?.groupValues?.get(1)?.toLong()
                 withClue(lines.single()) { (finishMs ?: -1) shouldBeInRange 400L..3_000L }
             }
@@ -1851,8 +1859,8 @@ class TranscriptionStreamHandlerTest :
                 val lines = LogCapture(TranscriptGapRecorder::class).use { logs ->
                     listOf(10, 5, 6, 11, 7, 8, 12, 9).forEach { fixture.frame(it) }
                     fixture.handler.renewLeases()
-                    eventually { logs.lines("전사 공백 기록").isNotEmpty() }
-                    logs.lines("전사 공백 기록")
+                    eventually { logs.of("전사 공백 기록").isNotEmpty() }
+                    logs.of("전사 공백 기록")
                 }
 
                 fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
@@ -1941,7 +1949,7 @@ class TranscriptionStreamHandlerTest :
 
                 val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.drainAll(drainWithin)
-                    logs.lines("서버가 내려가 못 쓴 발화를 잃습니다", Level.ERROR)
+                    logs.of("서버가 내려가 못 쓴 발화를 잃습니다", Level.ERROR)
                 }
 
                 lines.single().let { line ->
@@ -2507,7 +2515,7 @@ class TranscriptionStreamHandlerTest :
                 }
             }
 
-            val taking = AttachedTranscriptionSession(
+            fun taking() = AttachedTranscriptionSession(
                 sessionId,
                 noteId,
                 epoch = 2,
@@ -2519,7 +2527,7 @@ class TranscriptionStreamHandlerTest :
 
             // 흉내 run1 script H=42.9 를 줄였다. 새 스트림은 옛 스트림이 맺은 「보입니다.」를 자른 자리 뒤 시각으로 다시 적는다
             it("새 부착은 옛 스트림이 자를 때까지 확정도 화면 글자도 안 내고, 자른 자리에 글자를 맞춰 그 뒤부터 낸다") {
-                val fixture = fixture(attached = taking)
+                val fixture = fixture(attached = taking())
                 val saved = fixture.saved()
                 val cut = java.util.concurrent.atomic.AtomicReference<HandoverCut?>()
                 every { fixture.handover.handoverCut(sessionId, 1) } answers { cut.get() }
@@ -2540,7 +2548,7 @@ class TranscriptionStreamHandlerTest :
             // astra 적대 리뷰(APP-728 4회차) P1. 옛 스트림이 상한에서 「오늘」만 내고 「취소」를 넘겼는데, 발화 끝 규칙이 자른 자리를
             // 가로지른 발화를 통째로 버렸다
             it("새 부착은 옛 스트림이 발화 가운데서 잘랐으면 넘긴 어절부터 낸다") {
-                val fixture = fixture(attached = taking)
+                val fixture = fixture(attached = taking())
                 val saved = fixture.saved()
                 every { fixture.handover.handoverCut(sessionId, 1) } returns
                     HandoverCut(1_000, "회의는 오늘", atEnd = false)
@@ -2556,7 +2564,7 @@ class TranscriptionStreamHandlerTest :
             // astra 적대 리뷰(APP-728 4회차) P2. 자른 자리를 안 지 12초가 지나 이음매 근거 없이 풀었더니, 뒤늦게 온 겹친 확정이 이음매
             // 검사를 건너뛰어 두 번 남았다
             it("새 부착은 새 스트림이 이음매 너머를 확정하기 전에는 오래 걸려도 풀지 않아, 뒤늦게 온 겹친 확정도 이음매에서 뗀다") {
-                val fixture = fixture(attached = taking)
+                val fixture = fixture(attached = taking())
                 val saved = fixture.saved()
                 every { fixture.handover.handoverCut(sessionId, 1) } returns
                     HandoverCut(1_000, "문제로 보입니다.", atEnd = true)
@@ -2574,7 +2582,7 @@ class TranscriptionStreamHandlerTest :
 
             // 재현기 nopause H=70. 자른 자리를 안 뒤 3초에 이었더니 새 스트림이 옛 끝 글자를 다시 적은 확정이 그 뒤에 와 두 번 남았다
             it("새 부착은 새 스트림이 이음매 너머를 확정할 때까지 확정을 들되, 그동안 이음매 뒤를 화면에 먼저 보인다") {
-                val fixture = fixture(attached = taking)
+                val fixture = fixture(attached = taking())
                 val saved = fixture.saved()
                 every { fixture.handover.handoverCut(sessionId, 1) } returns HandoverCut(1_320, "지난달보다 조금 좋아졌습니다.")
                 val sink = fixture.attach()
@@ -2602,7 +2610,10 @@ class TranscriptionStreamHandlerTest :
             it("새 부착은 자른 자리를 안 뒤 상한까지 새 스트림이 이음매 너머를 확정하지 않으면 그때 잇는다") {
                 MeterCapture().use { meters ->
                     val fixture =
-                        fixture(attached = taking, waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
+                        fixture(
+                            attached = taking(),
+                            waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)),
+                        )
                     every { fixture.handover.handoverCut(sessionId, 1) } returns
                         HandoverCut(1_000, "회의는 오늘", atEnd = false)
                     fixture.attach()
@@ -2619,7 +2630,7 @@ class TranscriptionStreamHandlerTest :
             // 재현기 nopause-r1 이음매 77.3초. 새 스트림이 이음매 앞을 확정하기 전에는 그 앞 말이 확정 전 글자로 와서, 옛 스트림이 이미 낸
             // 두 문장이 4.1초 동안 화면에 한 번 더 보였다. 시각으로만 떼면 자른 자리 뒤로 밀려 찍힌 끝 음절(「졌습니다.」)이 남았다(r3)
             it("새 부착은 확정을 드는 동안 새 스트림의 확정 전 글자도 이음매 뒤만 화면에 보인다") {
-                val fixture = fixture(attached = taking)
+                val fixture = fixture(attached = taking())
                 every { fixture.handover.handoverCut(sessionId, 1) } returns HandoverCut(1_320, "지난달보다 조금 좋아졌습니다.")
                 val sink = fixture.attach()
                 fixture.sendAll(0..29)
@@ -2641,7 +2652,7 @@ class TranscriptionStreamHandlerTest :
             // 재현기 nopause r1~r3 이음매 77.3초. 이은 순간 확정만 담은 partial 을 내 화면의 확정 전 글자가 한 번 사라졌다가 다음 응답에
             // 돌아왔다(4.6초 앞 글자까지 줄었다)
             it("새 부착은 이은 순간에도 새 스트림의 확정 전 글자를 화면에서 지우지 않는다") {
-                val fixture = fixture(attached = taking)
+                val fixture = fixture(attached = taking())
                 every { fixture.handover.handoverCut(sessionId, 1) } returns
                     HandoverCut(1_000, "문제로 보입니다.", atEnd = true)
                 val sink = fixture.attach()
@@ -2662,7 +2673,7 @@ class TranscriptionStreamHandlerTest :
 
             it("새 부착은 옛 스트림이 끝내 자른 자리를 안 남기면 상한 뒤 든 것을 다 낸다") {
                 val fixture =
-                    fixture(attached = taking, waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
+                    fixture(attached = taking(), waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
                 val saved = fixture.saved()
                 fixture.attach()
                 fixture.sendAll(0..9)
@@ -2676,7 +2687,7 @@ class TranscriptionStreamHandlerTest :
             // 새 web 은 겹치는 동안 옛 소켓에도 보내 밀린 조각은 옛 스트림이 들었다. 옛 web 은 옛 소켓을 곧바로 닫아, 자른 자리 뒤의
             // 밀린 조각은 아무도 안 들었다
             it("새 부착은 밀린 조각 중 옛 스트림이 자른 자리 뒤만 NOT_SENT 로 남긴다") {
-                val fixture = fixture(attached = taking.copy(durableThroughSeq = 4))
+                val fixture = fixture(attached = taking().copy(durableThroughSeq = 4))
                 every { fixture.handover.handoverCut(sessionId, 1) } returns HandoverCut(800, "")
                 fixture.attach()
 
@@ -2691,7 +2702,10 @@ class TranscriptionStreamHandlerTest :
 
             it("새 부착은 새 스트림이 문맥만큼 들은 뒤부터 들은 끝을 세션 행에 알리고, 스트림을 다시 열면 문맥을 다시 센다") {
                 val fixture =
-                    fixture(attached = taking, waits = periodsShortened.copy(handoverContext = Duration.ofMillis(300)))
+                    fixture(
+                        attached = taking(),
+                        waits = periodsShortened.copy(handoverContext = Duration.ofMillis(300)),
+                    )
                 val heard = CopyOnWriteArrayList<Long>()
                 every { fixture.handover.recordHandoverHeard(sessionId, 1, 2, any()) } answers
                     { heard += arg<Long>(3) }
@@ -2720,7 +2734,7 @@ class TranscriptionStreamHandlerTest :
             }
 
             it("새 부착은 새 스트림이 못 들은 구간 중 옛 스트림이 자른 자리 앞은 공백으로 남기지 않는다") {
-                val fixture = fixture(attached = taking)
+                val fixture = fixture(attached = taking())
                 every { fixture.handover.handoverCut(sessionId, 1) } returns HandoverCut(500, "")
                 every { fixture.connection.sentAudioBytes() } returns 32_000L
                 fixture.attach()
@@ -2737,7 +2751,7 @@ class TranscriptionStreamHandlerTest :
 
             it("새 부착은 옛 스트림이 끝내 자른 자리를 안 남기면 미뤄 둔 공백을 다 남기고 넘기기를 거둔다") {
                 val fixture = fixture(
-                    attached = taking.copy(durableThroughSeq = 4),
+                    attached = taking().copy(durableThroughSeq = 4),
                     waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)),
                 )
                 fixture.attach()
@@ -2755,7 +2769,7 @@ class TranscriptionStreamHandlerTest :
             // codex 적대 리뷰(APP-728 3회차) P2. 자른 자리 없이 다 내면 새 스트림이 옛 끝 글자를 늦게 다시 찍은 것이 시간으로 안 빠진다
             it("새 부착은 옛 스트림이 끝내 자른 자리를 안 남기면 가장 늦게 저장된 발화를 자른 자리로 보고 잇는다") {
                 val fixture =
-                    fixture(attached = taking, waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
+                    fixture(attached = taking(), waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
                 val saved = fixture.saved()
                 every { fixture.handover.lastTranscribed(sessionId, any()) } returns HandoverCut(250, "기다린 탓으로 보입니다.")
                 fixture.attach()
@@ -2773,7 +2787,7 @@ class TranscriptionStreamHandlerTest :
                 MeterCapture().use { meters ->
                     val fixture =
                         fixture(
-                            attached = taking,
+                            attached = taking(),
                             waits = periodsShortened.copy(handoverStall = Duration.ofMillis(300)),
                         )
                     val saved = fixture.saved()
@@ -2799,7 +2813,7 @@ class TranscriptionStreamHandlerTest :
 
             it("새 부착은 옛 서버가 살아 있다고 계속 적으면 느려도 자른 자리를 기다린다") {
                 val fixture =
-                    fixture(attached = taking, waits = periodsShortened.copy(handoverStall = Duration.ofMillis(300)))
+                    fixture(attached = taking(), waits = periodsShortened.copy(handoverStall = Duration.ofMillis(300)))
                 val saved = fixture.saved()
                 val cut = java.util.concurrent.atomic.AtomicReference<HandoverCut?>()
                 every { fixture.handover.handoverCut(sessionId, 1) } answers { cut.get() }
@@ -2823,7 +2837,10 @@ class TranscriptionStreamHandlerTest :
             // codex 적대 리뷰(APP-728 3회차) P1. 늦게 이으면 닫힌 세션이 유예(10초) 밖 발화로 버린다
             it("새 부착은 stop 에서 자른 자리를 끝내 못 받으면 가장 늦게 저장된 발화로 이어 완료 전에 낸다") {
                 val fixture =
-                    fixture(attached = taking, waits = periodsShortened.copy(handoverReserve = Duration.ofMillis(300)))
+                    fixture(
+                        attached = taking(),
+                        waits = periodsShortened.copy(handoverReserve = Duration.ofMillis(300)),
+                    )
                 val saved = fixture.saved()
                 every { fixture.handover.lastTranscribed(sessionId, any()) } returns HandoverCut(250, "기다린 탓으로 보입니다.")
                 val sink = fixture.attach()
@@ -2839,7 +2856,7 @@ class TranscriptionStreamHandlerTest :
 
             // codex 적대 리뷰(APP-728 3회차) P1. 업체 오류로 스트림이 끝난 뒤 새 소리 없이 stop 하면 스트림 끝 알림이 다시 안 온다
             it("새 부착은 업체 오류로 스트림이 끊긴 뒤 stop 해도 `<end>` 없는 확정을 낸다") {
-                val fixture = fixture(attached = taking)
+                val fixture = fixture(attached = taking())
                 val saved = fixture.saved()
                 every { fixture.handover.handoverCut(sessionId, 1) } returns HandoverCut(250, "기다린 탓으로 보입니다.")
                 fixture.attach()
@@ -2858,7 +2875,7 @@ class TranscriptionStreamHandlerTest :
             // astra 적대 리뷰(APP-728 5회차) P1. 든 채로 업체 오류(408)로 스트림이 끝났다. 자른 자리를 안 뒤 이을 때 `<end>` 없는 확정이
             // 누산기에 남았고, 새 소리 없이 stop 하면 스트림 끝 알림이 다시 안 와 저장되지 않았다
             it("새 부착은 든 채로 업체 오류로 스트림이 끝나면 그 자리를 발화 끝으로 잇는다") {
-                val fixture = fixture(attached = taking)
+                val fixture = fixture(attached = taking())
                 val saved = fixture.saved()
                 val cut = java.util.concurrent.atomic.AtomicReference<HandoverCut?>()
                 every { fixture.handover.handoverCut(sessionId, 1) } answers { cut.get() }
@@ -2879,7 +2896,7 @@ class TranscriptionStreamHandlerTest :
             // SIGTERM 경로에서는 프로세스와 함께 사라졌다
             it("새 부착은 넘겨받는 중 드레인되면 자른 자리를 시한까지 기다려 든 것을 낸 뒤 끝낸다") {
                 val fixture = fixture(
-                    attached = taking,
+                    attached = taking(),
                     waits = periodsShortened.copy(
                         drainEndpoint = Duration.ofMillis(100),
                         handoverReserve = Duration.ofMillis(300),
@@ -2900,7 +2917,7 @@ class TranscriptionStreamHandlerTest :
             // astra 적대 리뷰(APP-728 5회차) P2. 세션이 끝나는 길은 업체 스트림을 닫자마자 든 것을 이었다. 닫기는 기다리지 않아, 닫히는
             // 동안 온 겹친 확정이 이음매를 안 거치고 두 번 남았다
             it("새 부착은 끝나는 길에서 업체 스트림이 다 닫힌 뒤에 이어, 닫히는 동안 온 겹친 확정도 이음매에서 뗀다") {
-                val fixture = fixture(attached = taking)
+                val fixture = fixture(attached = taking())
                 val saved = fixture.saved()
                 every { fixture.handover.handoverCut(sessionId, 1) } returns
                     HandoverCut(1_000, "문제로 보입니다.", atEnd = true)
@@ -2939,7 +2956,7 @@ class TranscriptionStreamHandlerTest :
 
             it("새 부착은 이을 때마다 이음 규칙과 억지로 이었는지를 센다") {
                 MeterCapture().use { meters ->
-                    val fixture = fixture(attached = taking)
+                    val fixture = fixture(attached = taking())
                     val saved = fixture.saved()
                     every { fixture.handover.handoverCut(sessionId, 1) } returns
                         HandoverCut(250, "기다린 탓으로 보입니다.", atEnd = true)
@@ -2957,7 +2974,7 @@ class TranscriptionStreamHandlerTest :
             // astra 적대 리뷰(APP-728 6회차) P1. 옛 web 은 옛 소켓을 곧바로 닫아 새 스트림은 자른 자리 뒤 소리부터 듣는다. 그때 곧바로 다시
             // 한 「네」가 옛 끝 글자와 같다고 발화 끝 규칙이 버렸다. 새 스트림이 옛 소리를 안 들었으면 겹친 말이 있을 수 없다
             it("새 부착은 새 스트림이 자른 자리 뒤 소리부터 들었으면 아무것도 떼지 않는다") {
-                val fixture = fixture(attached = taking.copy(durableThroughSeq = 9))
+                val fixture = fixture(attached = taking().copy(durableThroughSeq = 9))
                 val saved = fixture.saved()
                 every { fixture.handover.handoverCut(sessionId, 1) } returns HandoverCut(1_000, "네", atEnd = false)
                 fixture.attach()
@@ -2975,7 +2992,7 @@ class TranscriptionStreamHandlerTest :
             // 발화가 잡혀 이 부착만 들은 말을 통째로 버렸다. 이 부착이 든 말보다 뒤에 끝난 발화는 이음매가 아니다
             it("새 부착은 대신 쓸 이음매를 든 말의 끝보다 앞에 끝난 발화에서 고른다") {
                 val fixture =
-                    fixture(attached = taking, waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
+                    fixture(attached = taking(), waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
                 val saved = fixture.saved()
                 val latest = listOf(HandoverCut(250, "기다린 탓으로 보입니다."), HandoverCut(9_000, "다음 부착이 적은 말"))
                 every { fixture.handover.lastTranscribed(sessionId, any()) } answers {
@@ -2994,7 +3011,7 @@ class TranscriptionStreamHandlerTest :
 
             // 새 web 은 stop 을 보내기 전에 옛 소켓을 닫는다. 옛 서버는 옛 스트림을 마무리해 자르고, 새 부착은 그 자리를 기다려 잇는다
             it("새 부착은 겹치는 중 stop 을 받으면 옛 스트림이 자를 때까지 기다려 그 뒤만 내고 끝낸다") {
-                val fixture = fixture(attached = taking)
+                val fixture = fixture(attached = taking())
                 val saved = fixture.saved()
                 val cut = java.util.concurrent.atomic.AtomicReference<HandoverCut?>()
                 every { fixture.handover.handoverCut(sessionId, 1) } answers { cut.get() }
@@ -3015,7 +3032,7 @@ class TranscriptionStreamHandlerTest :
 
             // 넘겨받는 중 브라우저가 또 다시 붙어 에포크가 둘 올랐다. 밀려난 부착이 든 것을 그대로 내면 옛 스트림이 낸 말과 겹친다
             it("새 부착은 넘겨받는 중 밀려나도 든 것을 곧바로 내지 않고, 옛 스트림이 자른 자리를 기다려 그 뒤만 낸다") {
-                val fixture = fixture(attached = taking)
+                val fixture = fixture(attached = taking())
                 val saved = fixture.saved()
                 val cut = java.util.concurrent.atomic.AtomicReference<HandoverCut?>()
                 every { fixture.handover.handoverCut(sessionId, 1) } answers { cut.get() }
