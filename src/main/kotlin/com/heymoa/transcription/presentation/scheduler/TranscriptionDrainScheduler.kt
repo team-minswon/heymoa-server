@@ -7,25 +7,40 @@ import org.springframework.context.event.ContextClosedEvent
 import org.springframework.context.event.EventListener
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
+import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 /**
  * 이 태스크가 내려간다는 것을 알면 전사 부착을 다른 태스크로 옮긴다.
  *
  * **먼저 ECS 제어면에 묻는다.** 배포에서 ALB 가 해제 지연(60초) 끝에 소켓을 끊고 SIGTERM 은 그 뒤에 와서,
- * SIGTERM 에 기대면 브라우저가 소켓이 끊긴 뒤에야 안다. 제어면은 해제를 시작할 때 이미 알아 5초 주기로도 55초가 남는다.
- * ECS 밖이거나 그걸 놓쳤으면 **컨텍스트 종료가 받는다** — 웹소켓 브로커가 멈추기 전에 발행되는 이벤트다.
+ * SIGTERM 에 기대면 브라우저가 소켓이 끊긴 뒤에야 안다. ECS 밖이거나 그걸 놓쳤으면 **컨텍스트 종료가 받는다** —
+ * 웹소켓 브로커가 멈추기 전에 발행되는 이벤트다.
+ *
+ * **제어면이 멈추기로 해도 ALB 가 나를 뺄 때까지 기다린다(APP-738).** 제어면 `STOPPED` 뒤 ALB 가 대상을 draining 으로
+ * 돌리기까지 운영에서 11~32초였고, 그 전에 옮기면 새 소켓이 아직 이 태스크로 와서 튕긴다. draining 부터 해제 지연 60초 뒤에
+ * ALB 가 끊고 그 뒤 SIGTERM·stopTimeout 30초라, draining 을 보고 옮겨도 55초가 남는다. draining 을 [ALB_WAIT] 안에 못 보거나
+ * 못 물으면 기다리지 않고 옮긴다 — 32초보다 늦게 빠졌다면 옮긴 뒤 한 번 더 튕길 뿐이고, 못 옮기면 녹음이 잘린다.
  */
 @Component
 class TranscriptionDrainScheduler(
     private val metadata: EcsTaskMetadataClient,
     private val streamHandler: TranscriptionStreamHandler,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 5초 주기라 실패가 이어지면 하루 17,280줄이다. 유형이 바뀔 때만 적는다 — 권한이 빠지면 첫 줄로 안다. */
     @Volatile
     private var lastFailure: String? = null
+
+    /** 제어면이 멈추기로 한 것을 처음 본 때. `STOPPED` 는 되돌아가지 않는다. */
+    @Volatile
+    private var stoppingSince: Instant? = null
+
+    @Volatile
+    private var warnedAlb = false
 
     @Scheduled(fixedDelayString = "PT5S")
     fun run() {
@@ -37,12 +52,29 @@ class TranscriptionDrainScheduler(
                 lastFailure = type
             }
             .getOrDefault(false)
+        if (!stopping || !leftLoadBalancer()) return
         // 옮긴 뒤 밀린 행·발화를 DB 에 쓰는 데는 마감이 없다. 공용 스케줄러 스레드를 거기 묶지 않는다. 두 번째부터는 곧바로 끝난다
-        if (stopping) {
-            Thread.ofVirtual().name("transcription-drain").start {
-                streamHandler.drainAll(CONTROL_PLANE_NOTICE)
-            }
+        Thread.ofVirtual().name("transcription-drain").start {
+            streamHandler.drainAll(CONTROL_PLANE_NOTICE)
         }
+    }
+
+    private fun leftLoadBalancer(): Boolean {
+        val since = stoppingSince ?: clock.instant().also { stoppingSince = it }
+        val out = runCatching { metadata.isOutOfLoadBalancer() }.getOrElse {
+            warnAlbOnce("ALB 에서 빠졌는지 묻지 못해 기다리지 않고 옮깁니다: errorType={}", it.javaClass.simpleName, it)
+            return true
+        }
+        if (out) return true
+        if (Duration.between(since, clock.instant()) < ALB_WAIT) return false
+        warnAlbOnce("ALB 가 빼는 것을 시한 안에 못 봐 옮깁니다: waitedSeconds={}", ALB_WAIT.seconds)
+        return true
+    }
+
+    private fun warnAlbOnce(message: String, vararg args: Any) {
+        if (warnedAlb) return
+        warnedAlb = true
+        log.warn(message, *args)
     }
 
     @EventListener(ContextClosedEvent::class)
@@ -51,7 +83,13 @@ class TranscriptionDrainScheduler(
     }
 
     private companion object {
-        /** 제어면이 알린 뒤 ALB 가 소켓을 끊기까지(해제 지연 60초 − 묻는 주기 5초). */
+        /** 제어면 `STOPPED` 뒤 ALB draining 까지 운영 실측 최대 32초 + 여유. 넘겨 옮겨도 draining 이 그 뒤라 ALB 가 끊기(draining+60초)까지 55초 넘게 남는다. */
+        val ALB_WAIT: Duration = Duration.ofSeconds(40)
+
+        /**
+         * ALB 가 나를 draining 으로 돌린 뒤 소켓을 끊기까지(해제 지연 60초 − 묻는 주기 5초). 대상 목록에서 아예 빠진 것을 처음 봤다면
+         * 해제 지연이 이미 끝난 뒤라 이만큼 남지 않는다 — draining 60초를 통째로 놓쳤을 때만 그렇다.
+         */
         val CONTROL_PLANE_NOTICE: Duration = Duration.ofSeconds(55)
 
         /**

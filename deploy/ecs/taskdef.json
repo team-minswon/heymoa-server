@@ -25,6 +25,10 @@
           "value": "8080"
         },
         {
+          "name": "ALB_TARGET_GROUP_ARN",
+          "value": "arn:aws:elasticloadbalancing:ap-northeast-2:110080810555:targetgroup/heymoa-app-fargate-tg/d72d6e2b8b84df7b"
+        },
+        {
           "name": "REDIS_HOST",
           "value": "master.heymoa-valkey.d1trbd.apn2.cache.amazonaws.com"
         },
