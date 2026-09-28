@@ -7,6 +7,7 @@ import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import org.slf4j.LoggerFactory
+import java.time.Duration
 import kotlin.concurrent.withLock
 
 /**
@@ -85,8 +86,8 @@ internal class HandoverReceiver(
             } else {
                 null
             }
-            val fromDead = fromStalledMs != null && fromStalledMs > waits.handoverStall.toMillis()
-            val expired = uncut && (fromDead || System.nanoTime() > deadline)
+            val (expired, fromDead) =
+                holdVerdict(uncut, fromStalledMs, waits.handoverStall, pastDeadline = System.nanoTime() > deadline)
             if (expired && fromDead) {
                 metrics.handoverCut(HandoverCutCause.FROM_DEAD, published = false)
                 log.info(
@@ -103,7 +104,7 @@ internal class HandoverReceiver(
                 val cut = cut
                 if (cut != null && settleBy == null) settleBy = System.nanoTime() + waits.handoverHold.toNanos()
                 val overdue = settleBy?.let { System.nanoTime() > it } == true
-                release(force = if (cut == null) expired else streamOver || overdue)
+                release(force = forceRelease(cut != null, expired, streamOver, overdue))
                 released
             }
             if (expired) runCatching { handoverHandler.abandonHandover(sessionId, fromEpoch) }
@@ -279,3 +280,19 @@ internal class HandoverReceiver(
         val STREAM_END = TranscriptToken(TranscriptToken.END_MARKER, 0, 0, true, null, null)
     }
 }
+
+/** 넘겨받기를 거둘 때다. 옛 서버가 살아 있다고 적기를 멈춰서라면 [fromDead] 다. */
+internal data class HoldVerdict(val expired: Boolean, val fromDead: Boolean)
+
+/**
+ * 자른 자리를 모르는 채([uncut]) 시한이 지났거나, 옛 서버가 살아 있다고 적기를 [stall] 넘게 멈췄으면 거둔다. 자른 자리를 알면 거두지
+ * 않는다.
+ */
+internal fun holdVerdict(uncut: Boolean, fromStalledMs: Long?, stall: Duration, pastDeadline: Boolean): HoldVerdict {
+    val fromDead = fromStalledMs != null && fromStalledMs > stall.toMillis()
+    return HoldVerdict(expired = uncut && (fromDead || pastDeadline), fromDead = fromDead)
+}
+
+/** 자른 자리를 모르면 거둘 때만, 알면 스트림이 끝났거나 새 스트림의 확정을 기다리는 상한이 지났을 때 든 것을 억지로 잇는다. */
+internal fun forceRelease(cutKnown: Boolean, expired: Boolean, streamOver: Boolean, overdue: Boolean): Boolean =
+    if (cutKnown) streamOver || overdue else expired
