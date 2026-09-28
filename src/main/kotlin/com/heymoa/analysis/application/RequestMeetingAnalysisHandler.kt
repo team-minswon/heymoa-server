@@ -2,7 +2,7 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
 import com.heymoa.common.application.exception.AiResultInvalidException
-import com.heymoa.diarization.application.DiarizationJobRepository
+import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
@@ -24,7 +24,7 @@ class RequestMeetingAnalysisHandler(
     private val notes: NoteRepository,
     private val legacy: AnalysisJobQueryDao,
     private val requests: MeetingAnalysisRequestRepository,
-    private val diarizations: DiarizationJobRepository,
+    private val diarizations: DiarizationViewQueryDao,
     private val sources: MeetingAnalysisSourceQueryDao,
     private val sessions: TranscriptionSessionRepository,
     private val capture: CaptureMeetingAnalysisRequestHandler,
@@ -45,7 +45,7 @@ class RequestMeetingAnalysisHandler(
         // 종료가 스트림의 메모리 버퍼보다 먼저 커밋됐으면, 화자 분리 여부가 아직 결정되지 않았다.
         if (sessions.hasUnsealedMeetingEndedSession(noteId)) return decline(noteId, "UNSEALED_SESSION", quiet = true)
         if (requests.findLatestByNoteId(noteId) != null) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
-        val job = diarizations.findByNoteId(noteId)
+        val job = diarizations.jobStatus(noteId)
         if (job != null && job.outcome == null) return decline(noteId, "DIARIZING", quiet = true)
         if (job != null && job.outcome != DiarizationOutcome.SUCCEEDED) {
             return decline(noteId, "DIARIZATION_NOT_SUCCEEDED(${job.outcome})")

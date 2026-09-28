@@ -20,6 +20,8 @@ import io.restassured.http.ContentType
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Instant
@@ -41,6 +43,7 @@ class PyannoteWebhookApiTest(
     private val segmentRepository: TranscriptSegmentRepository,
     @Value("\${diarization.pyannote.webhook-secret}") private val secret: String,
     private val objectMapper: ObjectMapper,
+    private val transactionManager: PlatformTransactionManager,
 ) : AbstractApiTest() {
     /**
      * 제출까지 끝난 잡. **소리 조각을 같이 남긴다** — 없으면 결과가 와도 합본 계획을 못 만들어
@@ -153,7 +156,7 @@ class PyannoteWebhookApiTest(
         assertThat(reloaded.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
         assertThat(reloaded.outcome).isEqualTo(DiarizationOutcome.SUCCEEDED)
         assertThat(turnRepository.countByJobId(requireNotNull(job.id))).isZero()
-        assertThat(reloaded.mappingResult).isEmpty()
+        assertThat(mappingsOf(job.noteId)).isEmpty()
     }
 
     @Test
@@ -179,13 +182,13 @@ class PyannoteWebhookApiTest(
             """"output":{"diarization":[{"speaker":"SPEAKER_00","start":0.0,"end":3.0}]}}"""
 
         send(body).statusCode(200)
-        val original = requireNotNull(jobRepository.findByNoteId(job.noteId)?.mappingResult)
+        val original = requireNotNull(mappingsOf(job.noteId))
         assertThat(original).containsExactly(DiarizationSegmentMapping(requireNotNull(first.id), "A"))
         val later = segmentRepository.save(TranscriptSegment.create(sessionId, job.noteId, 2, "늦은 발화", 1_000, 2_000))
 
         send(body).statusCode(200)
 
-        assertThat(jobRepository.findByNoteId(job.noteId)?.mappingResult).isEqualTo(original)
+        assertThat(mappingsOf(job.noteId)).isEqualTo(original)
         assertThat(segmentRepository.findByNoteIdAndId(job.noteId, requireNotNull(later.id))?.speakerLabel).isNull()
     }
 
@@ -197,7 +200,7 @@ class PyannoteWebhookApiTest(
 
         send("""{"jobId":"p-empty-source","status":"succeeded","output":{"diarization":[]}}""").statusCode(200)
 
-        assertThat(jobRepository.findByNoteId(job.noteId)?.mappingResult)
+        assertThat(mappingsOf(job.noteId))
             .containsExactly(DiarizationSegmentMapping(requireNotNull(segment.id), null))
     }
 
@@ -249,4 +252,7 @@ class PyannoteWebhookApiTest(
         val raw = requireNotNull(jobRepository.findByNoteId(job.noteId)?.rawResult)
         assertThat(objectMapper.readTree(raw)).isEqualTo(objectMapper.readTree(failedBody("p-raw-failed")))
     }
+
+    private fun mappingsOf(noteId: String): List<DiarizationSegmentMapping>? =
+        TransactionTemplate(transactionManager).execute { jobRepository.findByNoteId(noteId)?.mappingResult }
 }

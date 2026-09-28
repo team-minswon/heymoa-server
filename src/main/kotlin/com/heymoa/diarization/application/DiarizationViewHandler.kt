@@ -31,7 +31,7 @@ class DiarizationViewHandler(
         // 문장이 몇 개인가」다. 둘이 다를 수 있고 화면이 쓰는 것은 뒤쪽이다
         //
         // **셋 다 엔티티로 읽지 않는다.** 발화는 `text`(TEXT)·`tokens`(jsonb) 를, 잡은
-        // `@EntityGraph` 가 붙인 `mappings` 를 같이 끌고 온다. 화면은 어느 것도 안 쓴다
+        // `raw_result`(jsonb, 최대 2MB) 를 같이 끌고 온다. 화면은 어느 것도 안 쓴다
         // (APP-680 · APP-682).
         //
         // **얼마나 빨라지는지는 안 적는다.** repository 스팬과 JDBC 자식 스팬의 차이를 변환
