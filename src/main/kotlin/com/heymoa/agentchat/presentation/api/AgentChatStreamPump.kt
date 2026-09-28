@@ -31,7 +31,8 @@ class AgentChatStreamPump(
     private val reader: AgentChatStreamReader,
     private val settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
-    @Value("\${agent-chat.turn-stream.heartbeat-interval:PT10S}") private val heartbeatInterval: Duration,
+    @Value("\${agent-chat.turn-stream.heartbeat-interval:$DEFAULT_HEARTBEAT_INTERVAL}") private val heartbeatInterval:
+    Duration,
     @Value("\${agent-chat.turn-stream.poll-interval:PT0.2S}") private val pollInterval: Duration,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -123,8 +124,8 @@ class AgentChatStreamPump(
         SseEmitter.event().id(frame.id).name(frame.name).data(frame.data)
 
     companion object {
-        /** 계약이 요구하는 것은 **20초 이하**다. */
-        val DEFAULT_HEARTBEAT_INTERVAL: Duration = Duration.ofSeconds(10)
+        /** 계약이 요구하는 것은 20초 이하다. */
+        const val DEFAULT_HEARTBEAT_INTERVAL = "PT10S"
     }
 }
 

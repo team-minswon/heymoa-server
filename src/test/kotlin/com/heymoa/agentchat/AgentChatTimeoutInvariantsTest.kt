@@ -3,6 +3,7 @@ package com.heymoa.agentchat
 import com.heymoa.agentchat.presentation.api.AgentChatStreamPump
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.time.Duration
 
 /**
  * 한 흐름에 걸린 값들의 **관계**를 못박는다. 하나만 바꾸면 다른 값의 전제가 조용히 깨진다.
@@ -14,7 +15,7 @@ class AgentChatTimeoutInvariantsTest {
     fun `heartbeat 주기는 web 계약 상한보다 짧다`() {
         // 넘으면 프록시·로드 밸런서의 유휴 타임아웃이 정상 스트림을 끊는다.
         assertThat(
-            AgentChatStreamPump.DEFAULT_HEARTBEAT_INTERVAL.seconds,
+            Duration.parse(AgentChatStreamPump.DEFAULT_HEARTBEAT_INTERVAL).seconds,
         ).isLessThan(WEB_HEARTBEAT_CONTRACT_MAX_SECONDS)
     }
 

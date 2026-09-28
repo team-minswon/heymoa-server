@@ -66,7 +66,7 @@ class ToolApprovalResolutionHandlerIT(
         val f = fixtures.memberWithNote()
         val chatId = saveChat(f)
         val scope = listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, null))
-        val turnId = startHandler.start(f.userId, chatId, "배포 게이트를 만들어줘", scope).turnId
+        val turnId = startHandler.start(f.userId, chatId, "배포 게이트를 만들어줘", scope)
         savePendingApproval(f.userId, chatId, turnId)
         turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
 
@@ -146,7 +146,7 @@ class ToolApprovalResolutionHandlerIT(
     fun `턴이 승인 대기가 아니면 404 이고 claim 도 롤백된다`() {
         val f = fixtures.memberWithNote()
         val chatId = saveChat(f)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList())
         savePendingApproval(f.userId, chatId, turnId)
         // 승인 대기로 안 세운다 — 턴은 여전히 IN_PROGRESS 다.
 
@@ -206,7 +206,7 @@ class ToolApprovalResolutionHandlerIT(
     private fun waitingApproval(): Triple<MemberWithNote, String, String> {
         val f = fixtures.memberWithNote()
         val chatId = saveChat(f)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList())
         savePendingApproval(f.userId, chatId, turnId)
         turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
         return Triple(f, chatId, turnId)
@@ -243,7 +243,7 @@ class ToolApprovalResolutionHandlerIT(
 
         val next = startHandler.start(f.userId, chatId, "다른 질문", emptyList())
 
-        assertThat(next.turnId).isNotEqualTo(turnId)
+        assertThat(next).isNotEqualTo(turnId)
         // 고아 카드는 남지만 게이트 4번이 접는다.
         assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
             .isInstanceOf(ApprovalNotFoundException::class.java)

@@ -344,7 +344,7 @@ class Fixtures(
     fun liveTurn(message: String = "질문", scope: List<ScopeRef> = emptyList()): LiveTurn {
         val f = memberWithNote()
         val chatId = requireNotNull(agentChat(f.userId, f.workspaceId).id)
-        return LiveTurn(f, chatId, startAgentChatTurn.start(f.userId, chatId, message, scope).turnId)
+        return LiveTurn(f, chatId, startAgentChatTurn.start(f.userId, chatId, message, scope))
     }
 
     /**

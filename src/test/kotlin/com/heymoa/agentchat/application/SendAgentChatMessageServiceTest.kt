@@ -4,7 +4,6 @@ import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.user.application.UserNameHandler
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -66,9 +65,7 @@ private fun settledCodeWhenDispatchThrows(failure: Throwable): TurnFailureCode {
     val dispatch = mockk<DispatchAgentChatHandler>()
     val chat = mockk<AgentChat>(relaxed = true)
     every { chat.workspaceId } returns WORKSPACE_ID
-    every {
-        dispatch.start(any(), any(), any(), any(), any(), any(), any(), any())
-    } throws failure
+    every { dispatch.start(any(), any(), any(), any(), any(), any()) } throws failure
 
     val service = SendAgentChatMessageService(
         agentChatAccessHandler = mockk {
@@ -76,10 +73,8 @@ private fun settledCodeWhenDispatchThrows(failure: Throwable): TurnFailureCode {
         },
         scopeAccessHandler = mockk(relaxed = true),
         startAgentChatTurnHandler = mockk {
-            every { start(any(), any(), any(), any()) } returns mockk { every { turnId } returns TURN_ID }
+            every { start(any(), any(), any(), any()) } returns TURN_ID
         },
-        toolCredentialsHandler = mockk(relaxed = true),
-        userNameHandler = mockk<UserNameHandler> { every { requireName(USER_ID) } returns "테스터" },
         dispatchAgentChatHandler = dispatch,
         settleAgentChatTurnHandler = settle,
     )

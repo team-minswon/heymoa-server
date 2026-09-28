@@ -52,8 +52,8 @@ class ToolApprovalResolutionHandler(
         if (approval.requestedByUserId != userId) {
             throw NotApprovalOwnerException("승인 입력자가 아닙니다: chatId=$chatId, approvalId=$approvalId")
         }
-        // 3) **지금도** 멤버인가.
-        requireCurrentAccess(userId, chatId)
+        // 3) 지금도 멤버인가. 승인은 스트림 밖 별도 요청이라 그 사이 워크스페이스에서 빠졌을 수 있다.
+        val chat = agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
 
         // 4) **저 턴의 것인가.** 좀비 카드를 막는 두 겹 중 첫째다 — 만료가 없어서 중지된 턴의
         //    PENDING 행은 상태만 보면 영원히 눌러도 되는 것처럼 보인다. `turn_id` 가 비어 있는
@@ -80,7 +80,7 @@ class ToolApprovalResolutionHandler(
         // 보낸 값을 믿으면 **승인 한 번으로 다른 질문·다른 범위를 실행시킬 수 있다.**
         val question = messageRepository.findUserMessageByTurnId(turnId)
             ?: throw ApprovalNotFoundException("그 턴의 질문을 찾을 수 없습니다: $approvalId")
-        return ClaimedApproval(turnId, question.content, question.scope ?: emptyList(), approval.tool)
+        return ClaimedApproval(turnId, chat.workspaceId, question.content, question.scope ?: emptyList())
     }
 
     /**
@@ -91,15 +91,5 @@ class ToolApprovalResolutionHandler(
     fun releaseClaim(approvalId: String, turnId: String) {
         toolApprovalRepository.releaseClaim(approvalId)
         turnRepository.backToApproval(turnId, clock.instant())
-    }
-
-    /**
-     * 대화가 하나뿐이라 갈래도 하나다 — 소유권 + 현재 워크스페이스 멤버십.
-     *
-     * **승인 요청 시점의 권한을 안 믿는다.** 승인은 스트림 밖 별도 요청이라 그 사이에 유저가
-     * 워크스페이스에서 빠질 수 있고, 그러면 남의 워크스페이스에 쓰기 도구를 실행시키게 된다.
-     */
-    private fun requireCurrentAccess(userId: String, chatId: String) {
-        agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
     }
 }

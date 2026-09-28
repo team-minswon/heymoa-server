@@ -79,7 +79,7 @@ class CancelAgentChatTurnServiceIT(
         val f = fixtures.memberWithNote()
         val chatId = newChat(f)
         val other = fixtures.memberWithNote()
-        val otherTurnId = startHandler.start(other.userId, newChat(other), "질문", emptyList()).turnId
+        val otherTurnId = startHandler.start(other.userId, newChat(other), "질문", emptyList())
 
         assertThrows<AgentChatTurnNotFoundException> { service(f.userId, chatId, otherTurnId) }
     }
@@ -89,7 +89,7 @@ class CancelAgentChatTurnServiceIT(
         val mine = fixtures.memberWithNote()
         val theirs = fixtures.memberWithNote()
         val theirChatId = newChat(theirs)
-        val theirTurnId = startHandler.start(theirs.userId, theirChatId, "질문", emptyList()).turnId
+        val theirTurnId = startHandler.start(theirs.userId, theirChatId, "질문", emptyList())
 
         assertThrows<AgentChatNotFoundException> { service(mine.userId, theirChatId, theirTurnId) }
     }

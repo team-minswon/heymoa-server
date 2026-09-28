@@ -7,9 +7,6 @@ import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
 
-/** 시작된 턴. [turnId]는 화면의 중지 버튼이 기다리는 값이다. */
-data class StartedTurn(val turnId: String)
-
 /**
  * 질문 하나를 **행으로** 세운다. 턴 행과 질문 행이 함께 들어가고, 첫 질문이면 대화 제목도 채운다.
  *
@@ -27,7 +24,7 @@ class StartAgentChatTurnHandler(
     private val creationHandler: AgentChatTurnCreationHandler,
     private val turnRepository: AgentChatTurnRepository,
 ) {
-    fun start(userId: String, chatId: String, message: String, scope: List<ScopeRef>): StartedTurn = try {
+    fun start(userId: String, chatId: String, message: String, scope: List<ScopeRef>): String = try {
         creationHandler.create(userId, chatId, message, scope)
     } catch (e: DataIntegrityViolationException) {
         // 사전 확인을 지나온 경합이다. 그 사이 턴이 끝났으면 activeTurnId 가 null 이고,

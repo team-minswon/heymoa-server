@@ -29,7 +29,7 @@ class AgentChatTurnCreationHandler(
      * 인덱스 조회 하나 값이다.
      */
     @Transactional
-    fun create(userId: String, chatId: String, message: String, scope: List<ScopeRef>): StartedTurn {
+    fun create(userId: String, chatId: String, message: String, scope: List<ScopeRef>): String {
         val chat = agentChatRepository.findByIdAndUserId(chatId, userId) ?: throw AgentChatNotFoundException()
 
         // 흔한 쪽을 여기서 거른다 — 답이 도는 중에 또 보낸 경우다. DB 제약을 예외로 받으면
@@ -44,6 +44,6 @@ class AgentChatTurnCreationHandler(
         // 없으면 정렬이 조용히 생성 역순이 되고, 그 거짓이 **화면상 멀쩡하다.**
         agentChatRepository.touch(chatId, clock.instant())
 
-        return StartedTurn(turnId)
+        return turnId
     }
 }

@@ -52,7 +52,7 @@ class AgentChatControllerApiTest(
     private fun chat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
 
     private fun turn(f: MemberWithNote, chatId: String): String =
-        startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        startHandler.start(f.userId, chatId, "질문", emptyList())
 
     private fun row(turnId: String) = requireNotNull(turnRepository.findById(turnId))
 
