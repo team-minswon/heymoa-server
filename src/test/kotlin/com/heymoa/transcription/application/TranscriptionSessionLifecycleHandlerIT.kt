@@ -89,13 +89,15 @@ class TranscriptionSessionLifecycleHandlerIT(
     }
 
     @Test
-    fun `옛 부착이 살아 있다고 적은 뒤 지난 시간은 DB 시각으로 재고, 자르거나 거두면 안 읽힌다`() {
+    fun `옛 부착이 살아 있다고 적은 뒤 지난 시간은 DB 시각으로 재고, 적기 전이거나 자르거나 거두면 안 읽힌다`() {
         val fixture = saveStartedFixture()
         val session = saveActiveSession(fixture.note, attachedEpochs = 1)
         val sessionId = requireNotNull(session.id)
         assertThat(handler.handoverFromStalledMs(sessionId, 1)).isNull()
 
         assertThat(handler.openHandover(sessionId, 1)).isTrue()
+        assertThat(handler.handoverFromStalledMs(sessionId, 1)).isNull()
+        handler.markHandoverAlive(sessionId, 1)
         Thread.sleep(300)
         assertThat(handler.handoverFromStalledMs(sessionId, 1)).isGreaterThanOrEqualTo(250L)
         handler.markHandoverAlive(sessionId, 1)
@@ -108,6 +110,30 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(handler.openHandover(sessionId, 1)).isTrue()
         handler.abandonHandover(sessionId, 1)
         assertThat(handler.handoverFromStalledMs(sessionId, 1)).isNull()
+    }
+
+    // codex 적대 리뷰(APP-728 옛 서버 죽음) P1·P2. 발화 저장이 세션 행을 잠근 동안 살아 있음이 그 뒤에 줄 서면, 새 부착이 산 옛 서버를
+    // 죽은 것으로 보고 이음매를 거둔다
+    @Test
+    fun `발화 저장이 세션 행을 잠그고 있어도 옛 부착의 살아 있음은 줄 서지 않고 적힌다`() {
+        val fixture = saveStartedFixture()
+        val session = saveActiveSession(fixture.note, attachedEpochs = 1)
+        val sessionId = requireNotNull(session.id)
+        assertThat(handler.openHandover(sessionId, 1)).isTrue()
+        handler.markHandoverAlive(sessionId, 1)
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            org.springframework.transaction.support.TransactionTemplate(transactionManager).execute {
+                sessionJpaRepository.findByIdForUpdate(sessionId)
+                Thread.sleep(400)
+                pool.submit { handler.markHandoverAlive(sessionId, 1) }.get(1, java.util.concurrent.TimeUnit.SECONDS)
+                val stalled = pool.submit<Long?> { handler.handoverFromStalledMs(sessionId, 1) }
+                    .get(1, java.util.concurrent.TimeUnit.SECONDS)
+                assertThat(stalled).isBetween(0L, 200L)
+            }
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     // codex 적대 리뷰(gpt-6-sol) P1. 대신 쓰는 이음매는 저장된 발화의 끝이다. 발화 가운데서 자른 것으로 보면 그 뒤로 밀려 찍힌 옛 끝

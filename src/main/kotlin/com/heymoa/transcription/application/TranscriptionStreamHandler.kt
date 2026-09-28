@@ -535,9 +535,9 @@ class TranscriptionStreamHandler(
         val done = CountDownLatch(1)
         // 인터럽트로 멈추지 않는다 — 가상 스레드는 소켓 입출력 중 인터럽트되면 그 JDBC 연결을 닫는다
         Thread.ofVirtual().name("transcription-handover-alive-${attachment.sessionId}").start {
-            while (!done.await(waits.poll.toMillis(), TimeUnit.MILLISECONDS)) {
+            do {
                 runCatching { lifecycleHandler.markHandoverAlive(attachment.sessionId, attachment.epoch) }
-            }
+            } while (!done.await(waits.poll.toMillis(), TimeUnit.MILLISECONDS))
         }
         return try {
             block()
