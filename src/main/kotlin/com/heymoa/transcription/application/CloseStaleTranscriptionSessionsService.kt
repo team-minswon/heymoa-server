@@ -78,8 +78,8 @@ class CloseStaleTranscriptionSessionsService(
         val stale = sessionRepository.findActiveAbandoned(now.minus(window)).sortedBy { it.noteId }
         stale.forEach { ref ->
             val sessionId = ref.sessionId
-            val note = noteRepository.findByIdForUpdate(ref.noteId) ?: return@forEach
-            val session = sessionRepository.findByIdForUpdate(sessionId) ?: return@forEach
+            val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, sessionId, ref.noteId)
+                ?: return@forEach
             if (note.meetingStatus == MeetingStatus.ENDED) return@forEach
             // **판정을 잠금 아래에서 다시 한다.** 목록은 잠그기 전에 떴다 — 그 사이 브라우저가 다시 붙으면
             // 리스가 갱신되는데, 상태만 다시 보면 여전히 `ACTIVE` 라 **정상 녹음을 끊는다.**

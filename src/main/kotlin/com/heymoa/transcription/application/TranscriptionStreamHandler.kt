@@ -50,6 +50,7 @@ import kotlin.concurrent.withLock
 @Component
 class TranscriptionStreamHandler(
     private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
+    private val handoverHandler: TranscriptionHandoverHandler,
     private val persistTranscriptSegmentHandler: PersistTranscriptSegmentHandler,
     private val sonioxClient: SonioxRealtimeTranscriptionClient,
     private val properties: TranscriptionProperties,
@@ -517,7 +518,7 @@ class TranscriptionStreamHandler(
     }
 
     private fun openHandover(attachment: Attachment): Boolean = try {
-        lifecycleHandler.openHandover(attachment.sessionId, attachment.epoch)
+        handoverHandler.openHandover(attachment.sessionId, attachment.epoch)
     } catch (exception: Exception) {
         log.warn(
             "겹쳐서 넘기기를 못 열어 한 스트림으로 넘깁니다: sessionId={}, exception={}",
@@ -536,7 +537,7 @@ class TranscriptionStreamHandler(
         // 인터럽트로 멈추지 않는다 — 가상 스레드는 소켓 입출력 중 인터럽트되면 그 JDBC 연결을 닫는다
         Thread.ofVirtual().name("transcription-handover-alive-${attachment.sessionId}").start {
             do {
-                runCatching { lifecycleHandler.markHandoverAlive(attachment.sessionId, attachment.epoch) }
+                runCatching { handoverHandler.markHandoverAlive(attachment.sessionId, attachment.epoch) }
             } while (!done.await(waits.poll.toMillis(), TimeUnit.MILLISECONDS))
         }
         return try {
@@ -586,7 +587,7 @@ class TranscriptionStreamHandler(
         // 겹치기를 모르는 서버(롤백·섞인 배포)도 에포크를 올린다. 확정을 안 들어 겹치는 동안 둘이 같은 말을 적으므로 곧바로 끝낸다
         val accepted = succeeded &&
             runCatching {
-                lifecycleHandler.handoverAccepted(attachment.sessionId, attachment.epoch)
+                handoverHandler.handoverAccepted(attachment.sessionId, attachment.epoch)
             }.getOrDefault(false)
         val overlapStartedAt = System.nanoTime()
         if (accepted) {
@@ -595,7 +596,7 @@ class TranscriptionStreamHandler(
             while (!out.socketClosed && System.nanoTime() < capAt) {
                 // DB 가 안 되면 멈춘 것으로 본다 — 자르지 않고 받아 적는 쪽이 안 잃는다
                 out.successorHeardMs =
-                    runCatching { lifecycleHandler.handoverHeard(attachment.sessionId, attachment.epoch) }.getOrNull()
+                    runCatching { handoverHandler.handoverHeard(attachment.sessionId, attachment.epoch) }.getOrNull()
                 if (out.cut.await(waits.poll.toMillis(), TimeUnit.MILLISECONDS)) break
             }
         }
@@ -644,7 +645,7 @@ class TranscriptionStreamHandler(
         }
         val published = publishable &&
             runCatching {
-                lifecycleHandler.closeHandover(
+                handoverHandler.closeHandover(
                     attachment.sessionId,
                     attachment.epoch,
                     cutMs,
@@ -1556,20 +1557,20 @@ class TranscriptionStreamHandler(
                 var reportedHeardMs: Long? = null
                 while (true) {
                     if (branch.lock.withLock { incoming.cut == null }) {
-                        runCatching { lifecycleHandler.handoverCut(sessionId, incoming.fromEpoch) }.getOrNull()
+                        runCatching { handoverHandler.handoverCut(sessionId, incoming.fromEpoch) }.getOrNull()
                             ?.let(incoming::cutKnown)
                     }
                     val heardMs = incoming.heardMs
                     if (heardMs != null && heardMs != reportedHeardMs && !claimed.get()) {
                         runCatching {
-                            lifecycleHandler.recordHandoverHeard(sessionId, incoming.fromEpoch, epoch, heardMs)
+                            handoverHandler.recordHandoverHeard(sessionId, incoming.fromEpoch, epoch, heardMs)
                         }
                             .onSuccess { reportedHeardMs = heardMs }
                     }
                     val uncut = branch.lock.withLock { incoming.cut == null }
                     val fromStalledMs = if (uncut) {
                         runCatching {
-                            lifecycleHandler.handoverFromStalledMs(sessionId, incoming.fromEpoch)
+                            handoverHandler.handoverFromStalledMs(sessionId, incoming.fromEpoch)
                         }.getOrNull()
                     } else {
                         null
@@ -1595,7 +1596,7 @@ class TranscriptionStreamHandler(
                         incoming.release(force = if (cut == null) expired else incoming.streamOver || overdue)
                         incoming.released
                     }
-                    if (expired) runCatching { lifecycleHandler.abandonHandover(sessionId, incoming.fromEpoch) }
+                    if (expired) runCatching { handoverHandler.abandonHandover(sessionId, incoming.fromEpoch) }
                     if (released) return@start
                     Thread.sleep(waits.poll.toMillis())
                 }
@@ -1619,7 +1620,7 @@ class TranscriptionStreamHandler(
         /** 옛 스트림이 자른 자리를 끝내 모를 때 대신 쓰는 이음매. 가장 늦게 저장된 발화다. */
         private fun lastTranscribed(): HandoverCut? = runCatching {
             // 이 부착이 든 말보다 뒤에 끝난 발화는 다음 부착이 낸 것이다. 그걸 이음매로 쓰면 이 부착만 들은 말을 버린다
-            lifecycleHandler.lastTranscribed(sessionId, branch.lock.withLock { incoming?.heldEndMs() })
+            handoverHandler.lastTranscribed(sessionId, branch.lock.withLock { incoming?.heldEndMs() })
         }.getOrNull()
 
         /** stop 이 넘겨받는 중이면 옛 스트림이 자르기를 [until] 까지 기다린다. */
@@ -1627,7 +1628,7 @@ class TranscriptionStreamHandler(
             val incoming = incoming ?: return
             while (System.nanoTime() < until) {
                 if (branch.lock.withLock { incoming.cut != null || incoming.released }) return
-                runCatching { lifecycleHandler.handoverCut(sessionId, incoming.fromEpoch) }.getOrNull()?.let {
+                runCatching { handoverHandler.handoverCut(sessionId, incoming.fromEpoch) }.getOrNull()?.let {
                     incoming.cutKnown(it)
                     return
                 }
@@ -1984,4 +1985,3 @@ class TranscriptionStreamHandler(
         }
     }
 }
-

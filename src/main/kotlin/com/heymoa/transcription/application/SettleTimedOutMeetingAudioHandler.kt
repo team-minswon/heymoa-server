@@ -26,8 +26,7 @@ class SettleTimedOutMeetingAudioHandler(
 ) {
     @Transactional
     fun settle(noteId: String, sessionId: String, deadline: Instant) {
-        val note = notes.findByIdForUpdate(noteId) ?: return
-        val session = sessions.findByIdForUpdate(sessionId) ?: return
+        val (note, session) = sessions.lockNoteThenSession(notes, sessionId, noteId) ?: return
         if (note.meetingStatus != MeetingStatus.ENDED ||
             session.noteId != noteId ||
             session.endReason != TranscriptionSessionEndReason.MEETING_ENDED ||

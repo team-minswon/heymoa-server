@@ -37,12 +37,8 @@ class PersistTranscriptSegmentHandler(
      */
     @Transactional
     operator fun invoke(command: PersistTranscriptSegmentCommand): TranscriptSegmentResult? {
-        // 번호가 노트 안에서 매겨지고, 유예 안에 닫힌 세션의 늦은 발화는 새 세션과 같은 노트에 쓴다. 그래서 노트를 잠근다.
-        // 순서는 `회의 → 세션` 이다. 엔티티를 먼저 실으면 잠근 뒤 재조회가 그 스냅샷을 돌려준다
-        val noteId = sessionRepository.findNoteIdById(command.sessionId)
-            ?: throw TranscriptionSessionNotFoundException()
-        val note = noteRepository.findByIdForUpdate(noteId) ?: throw TranscriptionSessionNotFoundException()
-        val session = sessionRepository.findByIdForUpdate(command.sessionId)
+        // 번호가 노트 안에서 매겨지고, 유예 안에 닫힌 세션의 늦은 발화는 새 세션과 같은 노트에 쓴다. 그래서 노트를 잠근다
+        val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, command.sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         if (!session.acceptsLateUtterance()) {
             // 회의가 끝났으면 받은 시각과 상관없이 거절한다 — ai 가 경계를 본 뒤 행이 붙으면 안 된다 (D-10)
