@@ -5,7 +5,7 @@ import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
-import com.heymoa.diarization.application.DiarizationJobRepository
+import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
@@ -24,7 +24,7 @@ class ReadMeetingAnalysisFlowHandler(
     private val reviews: MeetingReviewRepository,
     private val requests: MeetingAnalysisRequestRepository,
     private val receipts: MeetingAnalysisResponseReader,
-    private val diarizations: DiarizationJobRepository,
+    private val diarizations: DiarizationViewQueryDao,
     private val sessions: TranscriptionSessionRepository,
     private val properties: AnalysisProperties,
     private val clock: Clock,
@@ -47,7 +47,7 @@ class ReadMeetingAnalysisFlowHandler(
             return if (expired) MeetingAnalysisFlowStatus.ANALYSIS_FAILED else MeetingAnalysisFlowStatus.ANALYZING
         }
         if (sessions.hasUnsealedMeetingEndedSession(noteId)) return MeetingAnalysisFlowStatus.DIARIZING
-        val job = diarizations.findByNoteId(noteId)
+        val job = diarizations.jobStatus(noteId)
         if (job?.outcome == DiarizationOutcome.FAILED) return MeetingAnalysisFlowStatus.ANALYSIS_FAILED
         val ended = notes.findById(noteId)?.meetingStatus == MeetingStatus.ENDED
         val diarized = job == null || job.outcome == DiarizationOutcome.SUCCEEDED

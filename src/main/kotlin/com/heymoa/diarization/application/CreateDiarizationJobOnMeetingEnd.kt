@@ -45,7 +45,7 @@ class CreateDiarizationJobOnMeetingEnd(
             log.info("소리가 없어 화자 분리를 건너뜁니다: noteId={}", noteId)
             return
         }
-        if (jobRepository.findByNoteId(noteId) != null) return
+        if (jobRepository.existsByNoteId(noteId)) return
 
         val participantCount = noteParticipantRepository.findAllByNoteId(noteId).size
         val job = jobRepository.save(DiarizationJob.create(noteId, participantCount))

@@ -10,7 +10,10 @@ interface DiarizationJobRepository {
 
     fun findByIdForUpdate(id: String): DiarizationJob?
 
+    /** 매핑은 지연 로딩이다. [DiarizationJob.mappingResult] 는 트랜잭션 안에서만 읽는다. */
     fun findByNoteId(noteId: String): DiarizationJob?
+
+    fun existsByNoteId(noteId: String): Boolean
 
     fun findByProviderJobIdForUpdate(providerJobId: String): DiarizationJob?
 

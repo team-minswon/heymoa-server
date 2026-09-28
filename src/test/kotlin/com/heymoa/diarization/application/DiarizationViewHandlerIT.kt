@@ -81,8 +81,7 @@ class DiarizationViewHandlerIT(
             fun loaded(type: Class<*>) = statistics.getEntityStatistics(type.name).loadCount
             assertThat(loaded(TranscriptSegment::class.java)).isEqualTo(0L)
             assertThat(loaded(DiarizationTurn::class.java)).isEqualTo(0L)
-            // 잡을 엔티티로 읽으면 `@EntityGraph` 가 `mappings` 까지 끌고 와, 화면이 안 쓰는
-            // collection 때문에 발화 수만큼 잡 행이 반복된다 (APP-682)
+            // 잡을 엔티티로 읽으면 화면이 안 쓰는 `raw_result`(최대 2MB)까지 딸려 온다 (APP-682)
             assertThat(loaded(DiarizationJob::class.java)).isEqualTo(0L)
         } finally {
             statistics.isStatisticsEnabled = enabled

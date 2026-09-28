@@ -3,7 +3,6 @@ package com.heymoa.diarization.infra.persistence
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationTurn
 import jakarta.persistence.LockModeType
-import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
@@ -16,8 +15,10 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJob, String> {
     @Query("select j from DiarizationJob j where j.id = :id")
     fun findByIdForUpdate(@Param("id") id: String): DiarizationJob?
 
-    @EntityGraph(attributePaths = ["mappings"])
+    /** 매핑을 JOIN 으로 싣지 않는다. 잡 행의 `raw_result`(최대 2MB)가 매핑 줄 수만큼 복제된다 (APP-744). */
     fun findByNoteId(noteId: String): DiarizationJob?
+
+    fun existsByNoteId(noteId: String): Boolean
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select j from DiarizationJob j where j.providerJobId = :providerJobId")
