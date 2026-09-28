@@ -12,10 +12,9 @@ import java.time.Clock
 class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepository, private val clock: Clock) :
     ToolApprovalRepository {
     /**
-     * **정산과 한 트랜잭션이다.** 예전엔 `REQUIRES_NEW` 였다 — 노트 FK 위반을 호출부가 잡으려고.
-     * 그 FK 는 V36 에서 사라졌고, 남은 `chat_id` FK 는 정산이 턴 행을 먼저 잠그므로 대화 삭제가
-     * 커밋까지 기다린다. 따로 커밋하면 둘이 깨진다: 정산 트랜잭션 안에서 커넥션을 하나 더 쥐어
-     * 풀이 SSE 펌프 수만큼 잠기고, 롤백된 정산이 남긴 승인 행 때문에 재시도가 전부 「중복」으로 죽는다.
+     * 정산과 한 트랜잭션이다(`REQUIRES_NEW` 가 아니다). `chat_id` FK 는 정산이 턴 행을 먼저 잠그므로
+     * 대화 삭제가 커밋까지 기다린다. 따로 커밋하면 둘이 깨진다: 정산 트랜잭션 안에서 커넥션을 하나 더
+     * 쥐어 풀이 SSE 펌프 수만큼 잠기고, 롤백된 정산이 남긴 승인 행 때문에 재시도가 전부 「중복」으로 죽는다.
      */
     @Transactional
     override fun insertIfAbsent(approval: ToolApproval): Boolean {

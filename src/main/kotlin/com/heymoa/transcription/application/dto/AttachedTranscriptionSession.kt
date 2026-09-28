@@ -21,6 +21,6 @@ data class AttachedTranscriptionSession(
     val transcribedThroughMs: Long? = null,
     /** 세션이 녹음을 시작한 시각. 지표가 부착이 아니라 세션 길이를 잰다. */
     val startedAt: Instant? = null,
-    /** 바로 앞 에포크가 넘기기를 열었으면 그 에포크(APP-728). 새 부착은 옛 스트림이 자른 자리까지 확정을 든다. */
+    /** 바로 앞 에포크가 넘기기를 열었으면 그 에포크. 새 부착은 옛 스트림이 자른 자리까지 확정을 든다. */
     val handoverFromEpoch: Int? = null,
 )

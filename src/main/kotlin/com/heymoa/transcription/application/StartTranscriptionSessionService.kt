@@ -76,7 +76,7 @@ class StartTranscriptionSessionService(
                     TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
 
                 // 자기 세션은 재개 창을 기다리지 않는다. 리스가 살아 있어도 그 세션을 연 탭이 다시 누른 것이면 그 탭은
-                // 이미 떠났다 — detach 는 리스를 안 지워서, 기다리면 새로고침 뒤 10~15초 동안 409 다 (D-16)
+                // 이미 떠났다 — detach 는 리스를 안 지워서, 기다리면 새로고침 뒤 10~15초 동안 409 다
                 it.startedByUserId == command.userId &&
                     (!it.leaseHeld(now) || it.openedBy(command.clientInstanceId)) ->
                     TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT

@@ -7,9 +7,9 @@ import java.time.Instant
 
 data class AgentChatMessageProjection @QueryProjection constructor(
     /**
-     * 이 행을 만든 턴. **화면이 두 벌을 접는 열쇠다.**
+     * 이 행을 만든 턴. 화면이 두 벌을 접는 열쇠다.
      *
-     * 진행 중인 턴의 `TOOL`·`THINKING` 행은 히스토리와 스트림 백로그 **양쪽에서** 온다.
+     * 진행 중인 턴의 `TOOL`·`THINKING` 행은 히스토리와 스트림 백로그 양쪽에서 온다.
      * 이 값이 없으면 같은 도구 카드가 두 개 그려지고, `toolEvent` 에 `toolCallId` 가 없어
      * 대신 쓸 열쇠도 없다.
      *
@@ -18,9 +18,9 @@ data class AgentChatMessageProjection @QueryProjection constructor(
     val turnId: String?,
     val role: AgentChatMessageRole,
     val content: String,
-    /** USER 행이 그때 **붙인** 것. 죽은 id 가 섞여 있을 수 있어 읽을 때 재검증한다. */
+    /** USER 행이 그때 붙인 것. 죽은 id 가 섞여 있을 수 있어 읽을 때 재검증한다. */
     val scope: List<ScopeRef>?,
-    /** ASSISTANT 행이 **실제로 본** 것. 같은 이유로 재검증한다. */
+    /** ASSISTANT 행이 실제로 본 것. 같은 이유로 재검증한다. */
     val refs: List<ScopeRef>?,
     val toolName: String?,
     val toolDecision: String?,

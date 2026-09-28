@@ -1,7 +1,7 @@
 package com.heymoa.transcription.application
 
 /**
- * 소리를 내구 저장소에 올린다 (APP-416). S3 를 이 인터페이스 뒤에 둔다 — 적재를 끈 환경에서는
+ * 소리를 내구 저장소에 올린다. S3 를 이 인터페이스 뒤에 둔다 — 적재를 끈 환경에서는
  * 아무것도 안 하는 구현이 들어가고, 도메인은 어느 쪽인지 모른다.
  */
 interface AudioObjectStore {
@@ -9,13 +9,13 @@ interface AudioObjectStore {
     val enabled: Boolean
 
     /**
-     * **이미 있으면 안 덮는다** (`If-None-Match: *` → 412).
+     * 이미 있으면 안 덮는다 (`If-None-Match: *` → 412).
      * https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html
      *
      * 재시도가 남의 것을 뭉개지 않게 하는 장치다.
      *
      * 세션당 이 키를 쓰는 사람은 하나뿐이라 [PutOutcome.CONFLICT] 는 정상 흐름에 없다.
-     * 재시도가 아닌 충돌이 나오면 그것은 **버그 신호**다.
+     * 재시도가 아닌 충돌이 나오면 그것은 버그 신호다.
      */
     fun put(key: String, audio: ByteArray, checksum: String, metadata: Map<String, String> = emptyMap()): PutOutcome
 

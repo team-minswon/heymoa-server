@@ -13,7 +13,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 @Configuration
 class AgentChatExecutorConfig {
     /**
-     * **붙어 있는 연결**을 센다. `queue=0` 이라 65번째는 기다리지 않고 즉시 거부되고 503 이 된다 — 큐에서
+     * 붙어 있는 연결을 센다. `queue=0` 이라 65번째는 기다리지 않고 즉시 거부되고 503 이 된다 — 큐에서
      * 기다리면 브라우저는 열린 줄 알고 아무것도 못 받는다. 거부돼도 턴은 계속 돈다.
      *
      * 64는 안 잰 값이다. 「사람당 탭 몇 개」를 재고 다시 정해야 한다.
@@ -50,7 +50,7 @@ class AgentChatExecutorConfig {
     companion object {
         const val AGENT_CHAT_SUBSCRIPTION_EXECUTOR = "agentChatSubscriptionExecutor"
 
-        /** 동시에 **붙어 있는 연결**. 여기서 거부되면 503이고 턴은 계속 돈다. */
+        /** 동시에 붙어 있는 연결. 여기서 거부되면 503이고 턴은 계속 돈다. */
         const val MAX_CONCURRENT_SUBSCRIPTIONS = 64
     }
 }

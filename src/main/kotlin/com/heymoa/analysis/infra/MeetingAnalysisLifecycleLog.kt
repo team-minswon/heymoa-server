@@ -1,9 +1,8 @@
 package com.heymoa.analysis.infra
 
+import com.heymoa.common.infra.persistence.afterCommit
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
-import org.springframework.transaction.support.TransactionSynchronization
-import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /** 회의 분석 요청의 상태 전이. 커밋 뒤에만 남기고 식별자·개수만 적는다. 본문과 사유 원문은 넣지 않는다. */
 @Component
@@ -31,11 +30,5 @@ class MeetingAnalysisLifecycleLog {
 
     fun rejected(requestId: String, noteId: String) = afterCommit {
         log.info("회의 분석 콜백 거절 기록 완료: analysisRequestId={}, noteId={}", requestId, noteId)
-    }
-
-    private fun afterCommit(write: () -> Unit) {
-        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
-            override fun afterCommit() = write()
-        })
     }
 }

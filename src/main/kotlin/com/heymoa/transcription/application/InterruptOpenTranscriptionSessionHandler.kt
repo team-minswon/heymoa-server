@@ -32,7 +32,7 @@ class InterruptOpenTranscriptionSessionHandler(
     ): Boolean {
         val wasActive = session.status == TranscriptionSessionStatus.ACTIVE
         // 리스를 쥔 스트림은 곧 스스로 봉인하므로 기다린다. 버려졌거나 리스가 식은 세션(회의 종료가 끊긴 녹음을
-        // 닫는 경우, D-10)은 봉인할 스트림이 없을 수 있다. 스트림이 늦게 돌아와 봉인하면 그 값이 덮는다
+        // 닫는 경우)은 봉인할 스트림이 없을 수 있다. 스트림이 늦게 돌아와 봉인하면 그 값이 덮는다
         val streamGone = reason == TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT || !session.leaseHeld(closedAt)
         if (wasActive && streamGone && session.audioSamples == null) {
             sealFromLeftovers(session)
@@ -62,7 +62,7 @@ class InterruptOpenTranscriptionSessionHandler(
     }
 
     /**
-     * **스트림이 봉인을 못 하고 죽었다** (SIGKILL·호스트 장애). 길이를 비워 두면 다음 세션의
+     * 스트림이 봉인을 못 하고 죽었다 (SIGKILL·호스트 장애). 길이를 비워 두면 다음 세션의
      * 원점이 벽시계(시작 → 지금)로 떨어져, 죽은 뒤 이 워치독이나 다음 시작이 걷기까지의 1~2분이 소리 없이
      * 회의 축에 끼어든다.
      *

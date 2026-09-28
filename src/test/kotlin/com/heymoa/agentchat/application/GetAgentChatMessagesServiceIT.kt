@@ -347,7 +347,7 @@ class GetAgentChatMessagesServiceIT(
     fun `중지된 옛 턴의 카드는 새 턴 위에 안 뜬다`() {
         val f = fixtures.memberWithNote()
         val chatId = newChatId(f.userId, f.workspaceId)
-        val oldTurn = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val oldTurn = startHandler.start(f.userId, chatId, "질문", emptyList())
         saveApproval(chatId, oldTurn, f.userId, args = null)
         turnRepository.settle(oldTurn, AgentChatTurnStatus.CANCELLED, null, Instant.now())
         startHandler.start(f.userId, chatId, "다른 질문", emptyList())

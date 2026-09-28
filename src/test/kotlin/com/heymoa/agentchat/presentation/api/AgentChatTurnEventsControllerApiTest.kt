@@ -37,7 +37,7 @@ class AgentChatTurnEventsControllerApiTest(
         val f = fixtures.memberWithNote()
         val chatId =
             requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
-        return Turn(f, chatId, startHandler.start(f.userId, chatId, "질문", emptyList()).turnId)
+        return Turn(f, chatId, startHandler.start(f.userId, chatId, "질문", emptyList()))
     }
 
     private fun three(t: Turn): List<String> = streams.xadd(

@@ -1,6 +1,6 @@
 package com.heymoa.agentchat.infra.ai
 
-import com.heymoa.agentchat.application.exception.AgentChatStreamException
+import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedException
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
@@ -41,7 +41,7 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
     )
 
     private fun failureCodeOf(block: () -> Unit): TurnFailureCode =
-        runCatching(block).exceptionOrNull().let { (it as AgentChatStreamException).failureCode }
+        runCatching(block).exceptionOrNull().let { (it as AgentChatDispatchException).failureCode }
 
     /** 응답만 enqueue 하고 넘어가면 본문이 통째로 비어도 초록이다. 도착한 요청을 연다. */
     @Test

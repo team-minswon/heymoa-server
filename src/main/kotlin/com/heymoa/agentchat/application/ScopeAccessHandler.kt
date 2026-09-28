@@ -7,9 +7,9 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 스코프가 이 워크스페이스 것인지만 본다. **무엇을 볼지는 ai가 정한다.**
+ * 스코프가 이 워크스페이스 것인지만 본다. 무엇을 볼지는 ai가 정한다.
  *
- * 없는 id와 남의 워크스페이스 id를 **같은 오류로 접는다** — 갈라 답하면 존재가 샌다
+ * 없는 id와 남의 워크스페이스 id를 같은 오류로 접는다 — 갈라 답하면 존재가 샌다
  * (`product/definition`: "권한 밖 자료가 있었다는 사실도 드러내지 않는다").
  */
 @Component
@@ -36,7 +36,7 @@ class ScopeAccessHandler(private val scopeQueryDao: ScopeQueryDao) {
     private fun requireAllFound(requested: Set<String>, found: Set<String>, label: String) {
         val missing = requested - found
         if (missing.isNotEmpty()) {
-            // 어느 id가 빠졌는지는 **로그·메시지에 싣지 않는다.** 요청자가 이미 아는 값이고,
+            // 어느 id가 빠졌는지는 로그·메시지에 싣지 않는다. 요청자가 이미 아는 값이고,
             // 존재 여부를 되돌려주면 남의 워크스페이스를 훑을 수 있다.
             throw ScopeOutOfWorkspaceException("이 워크스페이스에 없는 ${label}이 포함됐습니다.")
         }

@@ -25,6 +25,7 @@ import org.springframework.data.redis.RedisConnectionFailureException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.ObjectMapper
 import java.sql.Timestamp
 import java.time.Clock
 import java.time.Duration
@@ -51,11 +52,12 @@ class FailStaleAgentChatTurnsServiceIT(
     private val writer: AgentChatStreamWriter,
     private val agentChatRepository: AgentChatRepository,
     private val userNameHandler: UserNameHandler,
-    private val toolApprovalEventHandler: ToolApprovalEventHandler,
+    private val parser: AgentChatEventParser,
     private val turnRows: TurnRows,
+    private val toolApprovals: ToolApprovals,
     private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
-    private val payloads: AgentChatEventPayloads,
     private val metrics: AgentChatMetrics,
+    private val objectMapper: ObjectMapper,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
 ) : AbstractIntegrationTest() {
@@ -83,11 +85,12 @@ class FailStaleAgentChatTurnsServiceIT(
             turnRepository,
             agentChatRepository,
             userNameHandler,
-            toolApprovalEventHandler,
+            parser,
             turnRows,
+            toolApprovals,
             appendAgentChatMessageHandler,
-            payloads,
             metrics,
+            objectMapper,
             clock,
             transactionTemplate,
         )

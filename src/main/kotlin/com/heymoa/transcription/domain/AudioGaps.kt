@@ -4,22 +4,21 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * 소리가 빈 구간을 **유도한다** (APP-416).
+ * 소리가 빈 구간을 유도한다.
  *
- * **표가 없다.** 셋 다 세션과 오브젝트에서 나온다 — 저장하면 두 곳이 갈리고, 갈리면 어느 쪽이
+ * 표가 없다. 셋 다 세션과 오브젝트에서 나온다 — 저장하면 두 곳이 갈리고, 갈리면 어느 쪽이
  * 맞는지 아무도 모른다.
  *
- * **예외는 전사 공백 하나다**([TranscriptGap], D-15). 소리는 있는데 글자가 빈 자리는 침묵과 구분되지 않아
- * 오브젝트에서도 발화에서도 유도할 수 없으므로 그것만 표로 남긴다.
+ * 예외는 유도할 수 없는 전사 공백([TranscriptGap]) 하나다.
  *
  * ```
  * PAUSE    세션 사이                       회의 축에서 제외라 점이다
  * CAPTURE  chunk_seq 는 이어지는데 위치가 뛰었다   브라우저가 소리를 못 잡았다
  * UPLOAD   chunk_seq 에 구멍이 있다           서버까지 못 왔다
- *          끊겨 버려진 세션의 꼬리               마지막 소리 뒤 리스가 식을 때까지 (D-25)
+ *          끊겨 버려진 세션의 꼬리               마지막 소리 뒤 리스가 식을 때까지
  * ```
  *
- * **겹침을 허용한다.** 캡처가 끊기면 업로드도 끊긴다 — 서버가 미리 합치면 어느 원인이었는지가
+ * 겹침을 허용한다. 캡처가 끊기면 업로드도 끊긴다 — 서버가 미리 합치면 어느 원인이었는지가
  * 사라진다. 합치는 것은 화면의 몫이다.
  */
 object AudioGaps {
@@ -45,11 +44,11 @@ object AudioGaps {
         val objects: List<ObjectView>,
         /** 끊겨 버려진 세션이 회의 축에서 끝나는 자리. 마지막 소리부터 여기까지가 잃은 구간이다. 아니면 null. */
         val lostUntilMs: Long? = null,
-        /** 세션에 적힌 원점. APP-693 전 세션은 null 이라 첫 오브젝트에서 유도한다. */
+        /** 세션에 적힌 원점. 원점을 적기 전에 만든 세션은 null 이라 첫 오브젝트에서 유도한다. */
         val recordedOriginSamples: Long? = null,
     ) {
         /**
-         * 캡처 축의 원점. **0 이 아니다** — AudioWorklet 의 `currentFrame` 은 컨텍스트가 만들어진
+         * 캡처 축의 원점. 0 이 아니다 — AudioWorklet 의 `currentFrame` 은 컨텍스트가 만들어진
          * 뒤로 계속 오르는 값이라 첫 조각이 이미 큰 수를 싣고 온다.
          */
         val captureOriginSamples: Long? get() = recordedOriginSamples ?: objects.firstOrNull()?.captureStartSamples
@@ -73,7 +72,7 @@ object AudioGaps {
     }
 
     /**
-     * 중지는 **회의 축에서 점**이다. 앞뒤 발화가 같은 좌표를 갖는다 — 오타가 아니라 「제외」의
+     * 중지는 회의 축에서 점이다. 앞뒤 발화가 같은 좌표를 갖는다 — 오타가 아니라 「제외」의
      * 뜻이다. 벽시계로는 길이가 있으므로 그쪽만 구간으로 남긴다.
      */
     private fun pauseGap(previous: SessionView, current: SessionView): Gap? {
@@ -94,7 +93,7 @@ object AudioGaps {
         return session.objects.zipWithNext().mapNotNull { (previous, next) ->
             val gapSamples = next.captureStartSamples - previous.captureEndSamples
             if (gapSamples <= 0) return@mapNotNull null
-            // 번호가 유실 판정의 **유일한** 근거다. 이어져 있는데 위치가 뛰었다면 브라우저가
+            // 번호가 유실 판정의 유일한 근거다. 이어져 있는데 위치가 뛰었다면 브라우저가
             // 소리를 못 잡은 것이고, 번호에 구멍이 있다면 그 조각이 서버까지 못 온 것이다.
             val kind = if (next.firstChunkSeq > previous.lastChunkSeq + 1) Kind.UPLOAD else Kind.CAPTURE
             val startSamples = (previous.captureEndSamples - origin).coerceAtLeast(0)
@@ -135,7 +134,7 @@ object AudioGaps {
         Duration.ofNanos(samples * 1_000_000_000L / sampleRate)
 
     /**
-     * **저장된 행이 없으므로 유도한 구간에서 결정적으로 만든다.** 같은 회의를 두 번 조회하면
+     * 저장된 행이 없으므로 유도한 구간에서 결정적으로 만든다. 같은 회의를 두 번 조회하면
      * 같은 값이어야 화면의 key 가 안 흔들린다.
      *
      * TSID 가 아니라 13자 제약을 안 건다. 해시도 안 쓴다 — 사람이 읽을 수 있는 편이 낫고,

@@ -1,5 +1,6 @@
 package com.heymoa.transcription.infra
 
+import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.ReconnectReason
@@ -8,8 +9,6 @@ import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import io.micrometer.core.instrument.Metrics
 import org.springframework.stereotype.Component
-import org.springframework.transaction.support.TransactionSynchronization
-import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -158,18 +157,6 @@ class TranscriptionMetrics {
     fun providerStreamOpened() = OPEN_PROVIDER_STREAMS.incrementAndGet()
 
     fun providerStreamClosed() = OPEN_PROVIDER_STREAMS.decrementAndGet()
-
-    private fun afterCommit(record: () -> Unit) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            record()
-            return
-        }
-        TransactionSynchronizationManager.registerSynchronization(
-            object : TransactionSynchronization {
-                override fun afterCommit() = record()
-            },
-        )
-    }
 
     companion object {
         /** SLO 「재연결 ≤3초」(PRO-51 observability). */

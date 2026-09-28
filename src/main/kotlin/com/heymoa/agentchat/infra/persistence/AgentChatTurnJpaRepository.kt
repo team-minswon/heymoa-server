@@ -19,7 +19,8 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
     fun findFirstByChatIdOrderByCreatedAtDescIdDesc(chatId: String): AgentChatTurn?
 
     /**
-     * 확정 전이. **`where`에 「아직 안 끝났다」를 함께 건다** — 그 조건이 이 이슈의 핵심 한 줄이다.
+     * 확정 전이. `where`에 「아직 안 끝났다」를 함께 건다 — 셋(중지·워치독·리더)이 같은 행을 노려도
+     * 한 번만 통과하는 것이 이 조건이다.
      *
      * `live` 를 인자로 받는 이유: 값을 쿼리 문자열에 적으면
      * [AgentChatTurnStatus.LIVE]의 여집합 정의와 갈릴 자리가 하나 더 생긴다. 언제나
@@ -39,11 +40,10 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
     ): Int
 
     /**
-     * 승인 대기에서 실행으로 되돌린다. **`WAITING_APPROVAL` 일 때만 돈다** — 이미 끝난 턴에
+     * 승인 대기에서 실행으로 되돌린다. `WAITING_APPROVAL` 일 때만 돈다 — 이미 끝난 턴에
      * 도구를 실행시키지 않으려는 조건이고, 반환 행수가 그대로 그 판정이다.
      *
-     * **좀비 카드를 막는 두 겹 중 둘째다.** 첫째는 승인의 `turn_id` 가 지금 도는 턴을 가리키는가,
-     * 둘째가 이것이다 — 만료가 없어서 상태만으로는 「눌러도 되는가」를 못 가린다.
+     * 좀비 카드를 막는 두 겹 중 둘째다. 첫째는 승인의 `turn_id` 가 지금 도는 턴을 가리키는가다.
      */
     @Modifying(clearAutomatically = true)
     @Query(
@@ -54,8 +54,8 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
     fun resumeFromApproval(id: String, now: Instant): Int
 
     /**
-     * 되돌린 것을 다시 승인 대기로. **재개할 자리가 없을 때만 부른다** — 여기서 실패로 굳히면
-     * **답을 절반 받은 턴이 죽는다.** `IN_PROGRESS` 일 때만 도는 조건부 UPDATE라, 그 사이
+     * 되돌린 것을 다시 승인 대기로. 재개할 자리가 없을 때만 부른다 — 여기서 실패로 굳히면
+     * 답을 절반 받은 턴이 죽는다. `IN_PROGRESS` 일 때만 도는 조건부 UPDATE라, 그 사이
      * 취소나 워치독이 굳힌 턴을 되살리지 않는다.
      */
     @Modifying(clearAutomatically = true)

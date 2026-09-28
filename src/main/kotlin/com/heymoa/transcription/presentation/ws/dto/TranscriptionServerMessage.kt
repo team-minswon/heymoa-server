@@ -4,11 +4,10 @@ import com.fasterxml.jackson.annotation.JsonInclude
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 
 /**
- * 이벤트마다 **자기 필드만** 싣는다.
+ * 이벤트마다 자기 필드만 싣는다.
  *
- * 예전에는 모든 필드를 가진 평평한 클래스 하나에 `@JsonInclude(NON_NULL)` 을 걸어 안 쓰는 것을
- * 지웠다. 그 방식으로는 **값이 `null` 인 것과 그 이벤트에 없는 것을 구분할 수 없다** —
- * `final` 의 `speakerLabel` 은 화자가 아직 없다는 뜻으로 `null` 이 **나가야** 하는데
+ * 평평한 클래스 하나에 `@JsonInclude(NON_NULL)` 을 거는 방식으로는 값이 `null` 인 것과 그 이벤트에 없는 것을
+ * 구분할 수 없다 — `final` 의 `speakerLabel` 은 화자가 아직 없다는 뜻으로 `null` 이 나가야 하는데
  * 같은 규칙에 걸려 사라진다. web 은 `z.strictObject` 로 받아서 없으면 거절한다.
  */
 sealed interface TranscriptionServerMessage {

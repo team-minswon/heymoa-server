@@ -316,8 +316,8 @@ operations:
     action: receive
     title: 노트 토픽 구독 거절 수신
     description: |
-      거절은 재시도로 풀리지 않는 것이 둘(NOT_MEMBER·ALREADY_SUBSCRIBED)이고 하나는 시간이
-      지나면 풀린다(TOO_MANY_SUBSCRIBERS). 화면은 셋을 다르게 다뤄야 한다.
+      거절은 재시도로 풀리지 않는 것이 둘(NOT_MEMBER·ALREADY_SUBSCRIBED)이고 둘은 시간이
+      지나면 풀린다(TOO_MANY_SUBSCRIBERS·UNAVAILABLE). 화면은 넷을 다르게 다뤄야 한다.
     channel:
       $ref: '#/channels/noteSubscriptionFeedback'
     messages:
@@ -846,11 +846,12 @@ components:
             $ref: '#/components/schemas/Tsid'
           reason:
             type: string
-            enum: [NOT_MEMBER, ALREADY_SUBSCRIBED, TOO_MANY_SUBSCRIBERS]
+            enum: [NOT_MEMBER, ALREADY_SUBSCRIBED, TOO_MANY_SUBSCRIBERS, UNAVAILABLE]
             description: |
               NOT_MEMBER — 이 노트를 볼 권한이 없다. 목록으로 돌려보낸다
               ALREADY_SUBSCRIBED — 이 연결에서 이미 구독 중이다. 화면의 버그다
               TOO_MANY_SUBSCRIBERS — 동시 구독자 상한. 잠시 뒤 다시 시도할 수 있다
+              UNAVAILABLE — 서버가 멤버십을 잠시 확인하지 못했다. 잠시 뒤 다시 시도할 수 있다
       examples:
         - name: notMember
           payload:

@@ -1,6 +1,6 @@
 package com.heymoa.transcription.domain
 
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
+import com.heymoa.transcription.domain.TranscriptToken
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
@@ -10,7 +10,7 @@ import io.kotest.matchers.shouldBe
 class UtteranceAccumulatorTest :
     DescribeSpec({
         fun token(text: String, startMs: Long, endMs: Long, isFinal: Boolean) =
-            Token(text, startMs, endMs, isFinal, confidence = null, language = null)
+            TranscriptToken(text, startMs, endMs, isFinal, confidence = null, language = null)
 
         describe("발화 누적기는") {
             it("발화 끝 표시가 오기 전에는 발화를 안 낸다") {
@@ -27,7 +27,7 @@ class UtteranceAccumulatorTest :
                 val accumulator = UtteranceAccumulator()
                 accumulator.accept(listOf(token("오늘", 0, 400, true))) { it }
 
-                val result = accumulator.accept(listOf(token(Token.END_MARKER, 400, 400, true))) { it }
+                val result = accumulator.accept(listOf(token(TranscriptToken.END_MARKER, 400, 400, true))) { it }
 
                 val utterance = result.completed.single()
                 utterance.text shouldBe "오늘"
@@ -47,7 +47,7 @@ class UtteranceAccumulatorTest :
                 val accumulator = UtteranceAccumulator()
                 accumulator.accept(listOf(token("오늘", 0, 100, true)), toMeetingMs)
 
-                val result = accumulator.accept(listOf(token(Token.END_MARKER, 100, 100, true)), toMeetingMs)
+                val result = accumulator.accept(listOf(token(TranscriptToken.END_MARKER, 100, 100, true)), toMeetingMs)
 
                 val utterance = result.completed.single()
                 utterance.startedAtMs shouldBe 0
@@ -95,7 +95,7 @@ class UtteranceAccumulatorTest :
                 accumulator.accept(listOf(token("이어서", 0, 500, true))) { 600_000 + it }
 
                 val utterance =
-                    accumulator.accept(listOf(token(Token.END_MARKER, 500, 500, true))) {
+                    accumulator.accept(listOf(token(TranscriptToken.END_MARKER, 500, 500, true))) {
                         600_000 + it
                     }.completed.single()
                 utterance.startedAtMs shouldBe 600_000
@@ -105,7 +105,9 @@ class UtteranceAccumulatorTest :
             it("빈 발화는 안 낸다") {
                 val accumulator = UtteranceAccumulator()
 
-                accumulator.accept(listOf(token(Token.END_MARKER, 0, 0, true))) { it }.completed.shouldBeEmpty()
+                accumulator.accept(listOf(token(TranscriptToken.END_MARKER, 0, 0, true))) {
+                    it
+                }.completed.shouldBeEmpty()
             }
 
             // finalize 는 「여기까지가 끝」이라 남은 확정 토큰이 발화로 나와야 한다.
@@ -113,7 +115,7 @@ class UtteranceAccumulatorTest :
                 val accumulator = UtteranceAccumulator()
                 accumulator.accept(listOf(token("마지막", 0, 300, true))) { it }
 
-                val result = accumulator.accept(listOf(token(Token.FINALIZE_MARKER, 300, 300, true))) { it }
+                val result = accumulator.accept(listOf(token(TranscriptToken.FINALIZE_MARKER, 300, 300, true))) { it }
 
                 result.completed.single().text shouldBe "마지막"
             }
@@ -125,7 +127,7 @@ class UtteranceAccumulatorTest :
                     listOf(
                         token("안녕", 0, 300, true),
                         token("하세요", 300, 700, true),
-                        token(Token.END_MARKER, 700, 700, true),
+                        token(TranscriptToken.END_MARKER, 700, 700, true),
                     ),
                 ) { it }
 
@@ -177,9 +179,9 @@ class UtteranceAccumulatorTest :
                     listOf(
                         token("지식 그래프 ", 0, 1_200, true),
                         token("좋네요", 1_200, 2_000, true),
-                        token(Token.END_MARKER, 2_000, 2_000, true),
+                        token(TranscriptToken.END_MARKER, 2_000, 2_000, true),
                         token("네", 2_100, 2_300, true),
-                        token(Token.END_MARKER, 2_300, 2_300, true),
+                        token(TranscriptToken.END_MARKER, 2_300, 2_300, true),
                     ),
                 ) { it }
 
@@ -197,11 +199,11 @@ class UtteranceAccumulatorTest :
                 val result = accumulator.accept(
                     listOf(
                         token("하나", 0, 300, true),
-                        token(Token.END_MARKER, 300, 300, true),
+                        token(TranscriptToken.END_MARKER, 300, 300, true),
                         token("둘", 400, 700, true),
-                        token(Token.END_MARKER, 700, 700, true),
+                        token(TranscriptToken.END_MARKER, 700, 700, true),
                         token("셋", 800, 1_100, true),
-                        token(Token.END_MARKER, 1_100, 1_100, true),
+                        token(TranscriptToken.END_MARKER, 1_100, 1_100, true),
                     ),
                 ) { it }
 
@@ -215,10 +217,10 @@ class UtteranceAccumulatorTest :
                 val result = accumulator.accept(
                     listOf(
                         token("앞말", 0, 300, true),
-                        token(Token.END_MARKER, 300, 300, true),
-                        token(Token.END_MARKER, 300, 300, true),
+                        token(TranscriptToken.END_MARKER, 300, 300, true),
+                        token(TranscriptToken.END_MARKER, 300, 300, true),
                         token("뒷말", 400, 700, true),
-                        token(Token.END_MARKER, 700, 700, true),
+                        token(TranscriptToken.END_MARKER, 700, 700, true),
                     ),
                 ) { it }
 
@@ -234,9 +236,9 @@ class UtteranceAccumulatorTest :
                 val result = accumulator.accept(
                     listOf(
                         token("앞말", 0, 300, true),
-                        token(Token.END_MARKER, 300, 300, true),
+                        token(TranscriptToken.END_MARKER, 300, 300, true),
                         token("네", 400, 600, true),
-                        token(Token.END_MARKER, 600, 600, true),
+                        token(TranscriptToken.END_MARKER, 600, 600, true),
                         token("이어서", 700, 900, true),
                         token(" 말하면", 900, 1_200, false),
                     ),
@@ -258,10 +260,10 @@ class UtteranceAccumulatorTest :
 
                 val result = acc.accept(
                     listOf(
-                        token(Token.END_MARKER, 400, 400, true),
-                        token(Token.END_MARKER, 400, 400, true),
+                        token(TranscriptToken.END_MARKER, 400, 400, true),
+                        token(TranscriptToken.END_MARKER, 400, 400, true),
                         token("뒷말", 500, 700, true),
-                        token(Token.END_MARKER, 700, 700, true),
+                        token(TranscriptToken.END_MARKER, 700, 700, true),
                     ),
                 ) { it }
 
@@ -288,7 +290,7 @@ class UtteranceAccumulatorTest :
                 accumulator.accept(
                     listOf(token("하나", 0, 400, true), token(" 둘", 400, 800, true), token(" 셋", 800, 1_200, true)),
                 ) { 60_000 + it }
-                return accumulator.accept(listOf(token(Token.END_MARKER, 1_200, 1_200, true))) { 60_000 + it }
+                return accumulator.accept(listOf(token(TranscriptToken.END_MARKER, 1_200, 1_200, true))) { 60_000 + it }
                     .completed.single()
             }
 

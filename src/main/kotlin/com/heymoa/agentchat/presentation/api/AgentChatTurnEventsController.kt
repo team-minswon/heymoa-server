@@ -28,7 +28,7 @@ class AgentChatTurnEventsController(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * **검증이 스트림보다 먼저다.** 핸들러가 돌아온 뒤에야 emitter 를 만든다 — 헤더를 쓴 뒤에는 상태 코드를 못 낸다.
+     * 검증이 스트림보다 먼저다. 핸들러가 돌아온 뒤에야 emitter 를 만든다 — 헤더를 쓴 뒤에는 상태 코드를 못 낸다.
      * `Last-Event-ID` 는 `after` 와 같은 뜻이고 둘 다 있으면 `after` 다.
      */
     @GetMapping("/v1/agent-chats/{chatId}/turns/{turnId}/events", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
@@ -56,7 +56,7 @@ class AgentChatTurnEventsController(
     }
 
     companion object {
-        /** 좀비 스트림 회수용 **절대 상한**이다. keepalive 로 리셋되지 않는다. 정상 수명은 종료 프레임이 정한다. */
+        /** 좀비 스트림 회수용 절대 상한이다. keepalive 로 리셋되지 않는다. 정상 수명은 종료 프레임이 정한다. */
         internal const val SSE_TIMEOUT_MS = 30 * 60 * 1000L
     }
 }

@@ -23,7 +23,7 @@ class SonioxRealtimeTranscriptionClient(
         .build()
 
     /**
-     * [sampleRate] 와 [channelCount] 는 **그 세션이 실제로 연 값**이다. 계약 상수를 여기 박으면
+     * [sampleRate] 와 [channelCount] 는 그 세션이 실제로 연 값이다. 계약 상수를 여기 박으면
      * 기기가 다른 값을 열었을 때 업체가 다른 속도로 읽는다.
      */
     fun connect(
@@ -58,7 +58,7 @@ class SonioxRealtimeTranscriptionClient(
             )
         }
 
-        // 설정이 **첫 메시지**다. 이것이 나가야 세션이 열린다.
+        // 설정이 첫 메시지다. 이것이 나가야 세션이 열린다.
         try {
             webSocket.sendText(
                 codec.configure(soniox, sampleRate, channelCount),
@@ -69,10 +69,10 @@ class SonioxRealtimeTranscriptionClient(
             throw SonioxRealtimeTranscriptionException.Connection("Soniox 세션 설정 전송에 실패했습니다.", exception)
         }
 
-        // **업체가 「열렸다」를 안 보낸다.** 오디오가 흐르기 전에는 응답이 없으므로 첫 메시지를
+        // 업체가 「열렸다」를 안 보낸다. 오디오가 흐르기 전에는 응답이 없으므로 첫 메시지를
         // 기다리면 connect 가 오디오를 기다리게 된다. 설정이 나간 것을 준비로 본다.
         //
-        // 대가는 잘못된 키 같은 오류가 connect 실패가 아니라 **런타임 Error 이벤트**로 온다는
+        // 대가는 잘못된 키 같은 오류가 connect 실패가 아니라 런타임 Error 이벤트로 온다는
         // 것이다. 스트림 핸들러의 재연결·실패 경로가 그것을 받는다.
         ready.complete(Unit)
         return SonioxRealtimeTranscriptionConnection(webSocket, soniox.sendTimeout, ledger)
@@ -92,7 +92,7 @@ class SonioxRealtimeTranscriptionClient(
         }
 
         override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
-            // **이벤트가 안 되는 메시지도 센다.** 토큰 없는 진행 보고도 「업체가 살아 있다」는 뜻이다
+            // 이벤트가 안 되는 메시지도 센다. 토큰 없는 진행 보고도 「업체가 살아 있다」는 뜻이다
             ledger.alive()
             fragments.append(data)
             if (last) {

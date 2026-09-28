@@ -6,12 +6,12 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 히스토리의 `scope`·`refs`를 **읽을 때 다시 확인한다.**
+ * 히스토리의 `scope`·`refs`를 읽을 때 다시 확인한다.
  *
  * 대화가 노트를 참조하지 않게 되면서 노트 삭제가 채팅에 닿지 않는다. 그래서 JSONB에 죽은 id가
  * 남는다. 존재·권한을 다시 보고 제목을 지운다.
  *
- * **삭제와 권한 상실을 같은 값으로 접는다** — 갈라 표시하면 존재가 샌다
+ * 삭제와 권한 상실을 같은 값으로 접는다 — 갈라 표시하면 존재가 샌다
  * (`product/definition`: "권한 밖 자료가 있었다는 사실도 빈자리나 오류로 드러내지 않는다").
  */
 @Component

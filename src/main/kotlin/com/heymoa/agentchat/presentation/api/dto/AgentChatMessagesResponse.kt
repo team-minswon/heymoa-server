@@ -17,13 +17,13 @@ data class AgentChatMessagesResponse(
     val activeTurn: AgentChatTurnResponse?,
     /**
      * 이 대화의 마지막 턴(확정 여부 무관). 화면이 「앞 답이 실패했다」 배너를 그리는 근거다.
-     * 도는 턴이 있으면 [activeTurn]과 **같은 행**을 가리킨다 — 브라우저는 `turnId`로 겹쳐 읽는다.
+     * 도는 턴이 있으면 [activeTurn]과 같은 행을 가리킨다 — 브라우저는 `turnId`로 겹쳐 읽는다.
      */
     val lastTurn: AgentChatTurnResponse?,
     /**
-     * 도는 턴의 스트림에 붙을 때 `GET …/turns/{turnId}/events?after=` 에 **그대로** 넣는 재생 시작점.
+     * 도는 턴의 스트림에 붙을 때 `GET …/turns/{turnId}/events?after=` 에 그대로 넣는 재생 시작점.
      *
-     * **[messages] 가 어디까지 실렸는지와 한 몸이다.** 도는 턴의 안 굳은 구간은 이미 [messages] 에
+     * [messages] 가 어디까지 실렸는지와 한 몸이다. 도는 턴의 안 굳은 구간은 이미 [messages] 에
      * 실려 있으므로 커서가 그 구간의 마지막 프레임이고, 스트림은 그 뒤 새 것만 준다. 승인 대기 중이면
      * 마지막 카드의 id 다. 도는 턴이 없으면 `null`(처음부터). 불투명한 문자열이라 크기 비교를 하지 않는다.
      */
@@ -32,7 +32,7 @@ data class AgentChatMessagesResponse(
     companion object {
         fun from(result: AgentChatHistoryResult): AgentChatMessagesResponse = AgentChatMessagesResponse(
             messages = result.messages.map(AgentChatMessageResponse::from),
-            // **카드는 `activeTurn` 안에 산다.** 형제로 두면 승인 대기 중 새로고침한 화면이
+            // 카드는 `activeTurn` 안에 산다. 형제로 두면 승인 대기 중 새로고침한 화면이
             // 카드를 못 찾고, 그러면 사용자가 중지할 때까지 그 턴이 잠긴다.
             activeTurn = result.activeTurn?.let { AgentChatTurnResponse.from(it, result.pendingApproval) },
             // `lastTurn` 에는 카드를 안 싣는다 — 이미 끝난 턴의 카드는 눌러도 404 다.
@@ -45,8 +45,8 @@ data class AgentChatMessagesResponse(
 /**
  * 턴 하나의 겉모습.
  *
- * **[retryable]을 저장하지 않는다.** 정책이 바뀌면 옛 행의 배너도 같이 바뀌어야 한다 —
- * 배너가 알고 싶은 것은 언제나 「**지금** 다시 눌러도 되나」다. DB 에는 코드 이름만 남고
+ * [retryable]을 저장하지 않는다. 정책이 바뀌면 옛 행의 배너도 같이 바뀌어야 한다 —
+ * 배너가 알고 싶은 것은 언제나 「지금 다시 눌러도 되나」다. DB 에는 코드 이름만 남고
  * 이 값은 여기서 파생한다.
  */
 data class AgentChatTurnResponse(
@@ -56,10 +56,9 @@ data class AgentChatTurnResponse(
     val failureCode: TurnFailureCode?,
     val retryable: Boolean,
     /**
-     * 돌아온 화면이 다시 그릴 승인 카드. **`status` 가 `WAITING_APPROVAL` 일 때만 있다.**
+     * 돌아온 화면이 다시 그릴 승인 카드. `status` 가 `WAITING_APPROVAL` 일 때만 있다.
      *
-     * **`expiresAt` 이 없다** — 만료를 안 두므로 「이 시각을 넘기면 눌러도 404」가 거짓이 되고,
-     * 필드를 남기면 화면이 없는 시계를 그린다. 답 없는 대기를 끝내는 것은 「중지」다.
+     * `expiresAt` 이 없다 — 승인에는 만료가 없다.
      */
     val pendingApproval: PendingApprovalResponse?,
 ) {
@@ -100,7 +99,7 @@ data class AgentChatMessageResponse(
 /**
  * 범위 한 조각.
  *
- * **`unavailable` 이 참이면 `title` 이 null 이다** — 지워졌거나 권한을 잃었다. 둘을 갈라
+ * `unavailable` 이 참이면 `title` 이 null 이다 — 지워졌거나 권한을 잃었다. 둘을 갈라
  * 말하지 않는다: 갈라 답하면 「거기 무언가 있었다」가 샌다. 화면도 같은 값으로 접는다.
  */
 data class ScopeRefResponse(val kind: ScopeRefKind, val id: String, val title: String?, val unavailable: Boolean) {
@@ -113,7 +112,7 @@ data class ScopeRefResponse(val kind: ScopeRefKind, val id: String, val title: S
 /**
  * 승인 카드 하나의 겉모습.
  *
- * [args]는 **서버가 해석하지 않은 값 그대로**다 — 도구마다 모양이 달라서, 안에 무엇이 들었든
+ * [args]는 서버가 해석하지 않은 값 그대로다 — 도구마다 모양이 달라서, 안에 무엇이 들었든
  * 화면에서는 글자다. 인자 없는 도구와 옛 행은 null 이고 그때 카드는 요약만으로 묻는다.
  */
 data class PendingApprovalResponse(val approvalId: String, val tool: String, val summary: String?, val args: String?) {

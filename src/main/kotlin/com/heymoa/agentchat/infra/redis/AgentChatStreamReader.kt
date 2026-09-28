@@ -12,13 +12,13 @@ import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Component
 
 /**
- * 턴 스트림을 읽는다. Redis 예외는 **그대로 올린다** — 부르는 쪽이 자기 실패 모드로 접는다.
+ * 턴 스트림을 읽는다. Redis 예외는 그대로 올린다 — 부르는 쪽이 자기 실패 모드로 접는다.
  */
 @Component
 class AgentChatStreamReader(private val redis: StringRedisTemplate) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** `XREAD COUNT n STREAMS key after`. **[after] 는 안 주고 그 뒤부터**다. 없으면 처음부터. */
+    /** `XREAD COUNT n STREAMS key after`. [after] 는 안 주고 그 뒤부터다. 없으면 처음부터. */
     fun range(turnId: String, after: String?, count: Int = DEFAULT_COUNT): List<StreamFrame> =
         redis.opsForStream<String, String>()
             .read(

@@ -49,12 +49,12 @@ class StartAgentChatTurnHandlerIT(
 
         val started = handler.start(f.userId, chatId, "질문", emptyList())
 
-        assertThat(turnRepository.findById(started.turnId)?.status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
+        assertThat(turnRepository.findById(started)?.status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
         val message = messagesOf(chatId).single()
         assertThat(message.role).isEqualTo(AgentChatMessageRole.USER)
         assertThat(message.content).isEqualTo("질문")
         // 실패한 턴의 행이 어디 소속인지 알아야 화면을 그리고, 재시도가 앞 시도와 안 섞인다.
-        assertThat(message.turnId).isEqualTo(started.turnId)
+        assertThat(message.turnId).isEqualTo(started)
     }
 
     @Test
@@ -84,7 +84,7 @@ class StartAgentChatTurnHandlerIT(
         }
 
         // 없으면 409 를 받은 화면이 곧바로 히스토리를 한 번 더 쳐서 같은 것을 알아낸다.
-        assertThat(thrown.activeTurnId).isEqualTo(first.turnId)
+        assertThat(thrown.activeTurnId).isEqualTo(first)
     }
 
     @Test
@@ -102,11 +102,11 @@ class StartAgentChatTurnHandlerIT(
     fun `앞 턴이 끝났으면 다음 질문이 통과한다`() {
         val f = fixtures.memberWithNote()
         val chatId = newChat(f)
-        settle(handler.start(f.userId, chatId, "첫 질문", emptyList()).turnId)
+        settle(handler.start(f.userId, chatId, "첫 질문", emptyList()))
 
         val second = handler.start(f.userId, chatId, "두 번째", emptyList())
 
-        assertThat(turnRepository.findLiveByChatId(chatId)?.id).isEqualTo(second.turnId)
+        assertThat(turnRepository.findLiveByChatId(chatId)?.id).isEqualTo(second)
     }
 
     @Test

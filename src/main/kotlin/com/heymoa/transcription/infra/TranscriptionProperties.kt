@@ -14,8 +14,8 @@ data class TranscriptionProperties(
     val audio: AudioProperties,
     val lease: LeaseProperties = LeaseProperties(),
     /**
-     * 같은 탭의 새 시작(D-16)이 옛 세션을 닫은 뒤에도 그 세션의 발화를 받는 창. 옛 부착은 다른 서버에서 업체 마무리(3초)를
-     * 하는 중일 수 있다. 회의가 끝났으면 창 안이어도 안 받는다(D-10).
+     * 같은 탭의 새 시작이 옛 세션을 닫은 뒤에도 그 세션의 발화를 받는 창. 옛 부착은 다른 서버에서 업체 마무리(3초)를
+     * 하는 중일 수 있다. 회의가 끝났으면 창 안이어도 안 받는다.
      */
     val lateUtteranceGrace: Duration = Duration.ofSeconds(10),
 ) {
@@ -28,24 +28,22 @@ data class TranscriptionProperties(
     )
 
     /**
-     * 소리를 S3 에 남기는 설정 (APP-416).
-     *
-     * `bucket` 이 비어 있으면 적재를 아예 안 한다. 로컬 기본값이 그렇다 — 개발 중에 운영
-     * 버킷으로 오디오가 새는 것보다 안 남는 쪽이 낫다.
+     * 소리를 S3 에 남기는 설정. `bucket` 이 비어 있으면 적재를 아예 안 한다(`S3AudioObjectStore`).
      */
     data class AudioProperties(
         val bucket: String,
         val region: String,
         /**
-         * 이 간격마다 버퍼를 S3 에 올린다. **ACK 가 이만큼 늦고, 서버가 죽으면 브라우저가 이만큼을 다시 보낸다.**
+         * 이 간격마다 버퍼를 S3 에 올린다. ACK 가 이만큼 늦고, 서버가 죽으면 브라우저가 이만큼을 다시 보낸다.
          * 5초면 시간당 PUT 720개다.
          */
         val flushInterval: Duration,
         /** 간격 전이라도 이만큼 모이면 올린다. 오브젝트 하나가 너무 커지지 않게 한다. */
         val flushBytes: DataSize,
         /**
-         * 부착 하나가 아직 못 올린 오브젝트의 상한. S3 가 죽으면 여기에 쌓인다. 넘으면 **가장 오래된 것부터 버리고
-         * ERROR 를 남긴다** — 그 구간은 ACK 를 건너뛰므로 브라우저도 버린다. 브라우저 버퍼(10MiB)와 같게 둔다.
+         * 부착 하나가 아직 못 올린 오브젝트의 상한. S3 가 죽으면 여기에 쌓인다. 넘으면 들어온 오브젝트를 버리고 WARN 을
+         * 남긴 뒤 브라우저를 다시 붙게 한다 — ACK 가 버린 구간을 안 건너므로 브라우저가 들고 있다가 다시 보낸다.
+         * 브라우저 버퍼(10MiB)와 같게 둔다.
          */
         val bufferLimit: DataSize,
         /**
@@ -58,7 +56,7 @@ data class TranscriptionProperties(
     /**
      * 부착 없이 버려진 세션을 닫는 주기 작업.
      *
-     * [abandonAfter] 는 **리스가 끝난 뒤** 같은 세션으로 돌아올 수 있는 창이다(D-14). 브라우저는 끊김을 알아챈 뒤
+     * [abandonAfter] 는 리스가 끝난 뒤 같은 세션으로 돌아올 수 있는 창이다. 브라우저는 끊김을 알아챈 뒤
      * 30초에 포기하고, server 는 조용한 끊김이면 끊긴 뒤 36~43초에야 안다. 60초면 브라우저의 마지막 시도보다 늦게
      * 닫는다. 더 길면 다른 참가자의 새 녹음이 그만큼 409 로 막힌다.
      */
@@ -68,15 +66,12 @@ data class TranscriptionProperties(
      * 부착이 리스를 미는 조건.
      *
      * 조각이 [audioIdleAfter] 넘게 안 오면 부착이 남아 있어도 안 민다. 망이 먹통이면 소켓은 STOMP 하트비트로 끊길
-     * 때까지 남고, 그동안 민 리스가 남의 회의 종료를 약 56초 막았다(lab Q8). 조각은 무음에도 약 100ms 마다 온다.
+     * 때까지 1분 가까이 남고, 그동안 민 리스가 남의 회의 종료를 막는다. 조각은 무음에도 약 100ms 마다 온다.
      */
     data class LeaseProperties(val audioIdleAfter: Duration = Duration.ofSeconds(5))
 
     /**
-     * 받아쓰기 업체 (APP-417).
-     *
-     * `sampleRate`·`channelCount` 가 여기 없다 — **세션 열에서 읽는다.** 기기가 계약값을 못 열 수
-     * 있고, 나중에 계약을 바꿔도 옛 세션의 좌표가 안 밀려야 한다.
+     * 받아쓰기 업체. `sampleRate`·`channelCount` 는 여기 없고 세션 열에서 읽는다(`SonioxRealtimeMessageCodec`).
      */
     data class SonioxProperties(
         val apiKey: String,
@@ -96,10 +91,10 @@ data class TranscriptionProperties(
          */
         val sendTimeout: Duration = Duration.ofSeconds(2),
         /**
-         * 오디오를 이만큼 보냈는데 업체가 **아무것도** 안 보냈으면 죽은 것으로 보고 재연결한다.
-         * 벽시계가 아니라 **보낸 오디오 길이**로 잰다 — 브라우저가 끊겨 소리가 안 가는 동안은 안 센다.
+         * 오디오를 이만큼 보냈는데 업체가 아무것도 안 보냈으면 죽은 것으로 보고 재연결한다.
+         * 벽시계가 아니라 보낸 오디오 길이로 잰다 — 브라우저가 끊겨 소리가 안 가는 동안은 안 센다.
          *
-         * 말하는 동안의 응답 간격은 수백 ms 다. **조용한 구간에 업체가 무엇을 보내는지는 모른다.**
+         * 말하는 동안의 응답 간격은 수백 ms 다. 조용한 구간에 업체가 무엇을 보내는지는 모른다.
          * 아무것도 안 보낸다면 긴 침묵마다 헛재연결이 난다. 진짜 업체로 재기 전까지 넉넉히 둔다.
          */
         val responseTimeout: Duration = Duration.ofSeconds(15),
@@ -107,8 +102,8 @@ data class TranscriptionProperties(
         val languageHintsStrict: Boolean? = null,
         val enableLanguageIdentification: Boolean = true,
         /**
-         * 켜도 토큰의 `speaker` 를 읽지 않는다. 화자는 PRO-32 가 회의 뒤에 채운다. 켜는 이유는 확정
-         * 속도다 — 쉼 없는 발화에서 단어 확정이 p50 5.8초 → 2.1초로 당겨졌다 (APP-720).
+         * 켜도 토큰의 `speaker` 를 읽지 않는다. 화자는 회의 뒤 화자 분리가 채운다. 켜는 이유는 확정
+         * 속도다 — 쉼 없는 발화에서 단어 확정이 p50 5.8초 → 2.1초로 당겨진다.
          */
         val enableSpeakerDiarization: Boolean = true,
         val context: ContextProperties = ContextProperties(),
@@ -126,35 +121,31 @@ data class TranscriptionProperties(
     data class ContextProperties(val text: String? = null, val terms: List<String> = emptyList())
 
     /**
-     * 소리가 안 갈 때 업체 연결을 붙잡는 설정 (APP-479).
-     *
-     * 업체는 오디오도 keepalive 도 **20초** 넘게 안 오면 연결을 닫는다. 브라우저 망이 끊기면
-     * 우리 쪽은 멀쩡한데 보낼 소리만 없어지므로, 그때 이것이 없으면 세션이 죽는다.
-     *
-     * https://soniox.com/docs/stt/rt/connection-keepalive
+     * 소리가 안 갈 때 업체 연결을 붙잡는 설정. 업체는 오디오도 keepalive 도 20초 넘게 안 오면 연결을 닫는다
+     * (`SonioxRealtimeTranscriptionConnection.keepalive`).
      */
     data class KeepaliveProperties(
         /**
-         * **이만큼 소리가 안 오면 보낸다.** 전사 갈래가 1초마다 본다. 최악의 간격 `idleAfter + 1s` 가
+         * 이만큼 소리가 안 오면 보낸다. 전사 갈래가 1초마다 본다. 최악의 간격 `idleAfter + 1s` 가
          * 업체 상한(20초) 안에 들어가야 한다.
          */
         val idleAfter: Duration,
         /**
-         * 이만큼 지나도 소리가 안 오면 **그만 보낸다.**
+         * 이만큼 지나도 소리가 안 오면 그만 보낸다.
          *
-         * 업체는 **스트림 전체 길이로 과금한다** — 처리한 오디오 기준이 아니다. 끊긴 회의를
+         * 업체는 스트림 전체 길이로 과금한다 — 처리한 오디오 기준이 아니다. 끊긴 회의를
          * 영영 붙잡고 있으면 그만큼 돈이 나간다. 업체가 닫은 뒤 소리가 다시 오면 그때 새로 연다.
          */
         val maxIdle: Duration,
     )
 
     /**
-     * 발화를 어디서 끊을지 (PRO-31).
+     * 발화를 어디서 끊을지.
      *
-     * 업체는 **침묵이 아니라 의미로 끊는다** — 쉬지 않고 말하면 끊을 이유를 못 찾아서 발화가
-     * 끝없이 길어진다. 실측에서 131초·2,045자짜리 한 발화가 나왔다.
+     * 업체는 침묵이 아니라 의미로 끊는다 — 쉬지 않고 말하면 끊을 이유를 못 찾아서 발화가
+     * 끝없이 길어진다. 131초·2,045자짜리 한 발화도 나온다.
      *
-     * **[maxDelay] 는 발화 길이 상한이 아니다.** 「말이 멈춘 뒤」 기다리는 상한이라 쉬지 않고
+     * [maxDelay] 는 발화 길이 상한이 아니다. 「말이 멈춘 뒤」 기다리는 상한이라 쉬지 않고
      * 말하는 동안에는 관여하지 않는다. 길이를 보장하려면 `finalize` 를 직접 보내야 한다.
      *
      * https://soniox.com/docs/stt/rt/endpoint-detection
@@ -167,7 +158,7 @@ data class TranscriptionProperties(
         val latencyAdjustmentLevel: Int?,
         /** `-1.0`~`1.0`, v5 전용. 올릴수록 끊을 확률이 오른다. */
         val sensitivity: Double?,
-        /** `500ms`~`3s`. 말이 **멈춘 뒤** 기다리는 상한. null 이면 업체 기본(2s). */
+        /** `500ms`~`3s`. 말이 멈춘 뒤 기다리는 상한. null 이면 업체 기본(2s). */
         val maxDelay: Duration?,
         /** 끄면 `<end>` 가 안 와서 발화가 `finalize` 전까지 안 끊긴다. 실험용이다. */
         val enabled: Boolean = true,

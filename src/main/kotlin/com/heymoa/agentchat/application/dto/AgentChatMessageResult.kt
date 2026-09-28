@@ -10,9 +10,9 @@ data class AgentChatMessageResult(
     val role: AgentChatMessageRole,
     val content: String,
     /**
-     * 이 행이 가리키는 범위. USER 행은 붙인 것, ASSISTANT 행은 본 것이고 **둘이 같은 모양**이다.
+     * 이 행이 가리키는 범위. USER 행은 붙인 것, ASSISTANT 행은 본 것이고 둘이 같은 모양이다.
      *
-     * `title` 이 null 인 항목은 **지금은 못 보는 것**이다 — 지워졌거나 권한을 잃었다.
+     * `title` 이 null 인 항목은 지금은 못 보는 것이다 — 지워졌거나 권한을 잃었다.
      * 둘을 갈라 표시하지 않는다: 갈라 답하면 존재가 샌다.
      */
     val scope: List<ScopeRef>,

@@ -9,7 +9,7 @@ data class TranscriptResponse(
     val recording: RecordingResponse,
     val diarization: DiarizationResponse,
     val segments: List<TranscriptSegmentResponse>,
-    /** 소리가 빈 구간. **겹칠 수 있고** 셋 다 유도값이다 — 저장된 표가 없다. */
+    /** 소리가 빈 구간. 겹칠 수 있고 셋 다 유도값이다 — 저장된 표가 없다. */
     val gaps: List<GapResponse>,
     /**
      * 소리는 저장됐는데 받아쓰지 못한 구간. [gaps] 와 따로 둔다 — 옛 화면은 `PAUSE` 아닌 공백을 모두 「소리 유실」로
@@ -39,13 +39,13 @@ data class TranscriptResponse(
         /** 붙은 참여 기록. 계정 여부와 상관없이 붙은 사람을 가리키는 값이다 */
         val assignedParticipantId: String?,
         /**
-         * **지정 당시의 이름 사본이다. 없앨 값이다.**
+         * 지정 당시의 이름 사본이다. 없앨 값이다.
          *
          * 원본은 같은 응답이 아니라 `GET /v1/notes/{noteId}` 의 참여자 목록이고, FK 가
          * `ON DELETE CASCADE` 라 [assignedParticipantId] 는 예외 없이 그 목록 안에 있다.
-         * 사본이라 사람이 개명하면 낡고, web 의 화자 통계가 주석으로 이미 그렇게 적어 뒀다.
+         * 사본이라 사람이 개명하면 낡는다.
          *
-         * **이번에 안 지운다.** web 이 표시 이름·통계 대체·아카이브 판정 세 곳에서 읽고 있어
+         * 아직 안 지운다. web 이 표시 이름·통계 대체·아카이브 판정 세 곳에서 읽고 있어
          * 지금 빼면 화면이 깨진다. web 이 참여자 목록으로 옮겨간 뒤에 지운다.
          */
         val assignedName: String?,
@@ -58,10 +58,10 @@ data class TranscriptResponse(
         val text: String,
         val startedAtMs: Long,
         val endedAtMs: Long,
-        /** 겹침이 0이면 `null`. PRO-32 가 채운다. */
+        /** 겹침이 0이면 `null`. 회의 뒤 화자 분리가 채운다. */
         val speakerLabel: String?,
         /**
-         * **이 발화에만** 사람이 붙인 참여 기록. `null` 이면 [speakerLabel] 의 지정을 따른다.
+         * 이 발화에만 사람이 붙인 참여 기록. `null` 이면 [speakerLabel] 의 지정을 따른다.
          *
          * 라벨은 맞는데 그 줄 하나만 남의 말로 붙은 경우를 위한 값이다. 값이 있으면 화면은
          * `diarization.speakers[]` 의 이름 대신 이쪽을 쓴다 — 더 좁은 범위를 사람이 나중에

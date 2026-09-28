@@ -24,10 +24,10 @@ class AgentChatQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentCh
             .fetch()
         if (chats.isEmpty()) return emptyList()
 
-        // **한 번에 당긴다.** 대화마다 조회하면 50 왕복이 난다.
+        // 한 번에 당긴다. 대화마다 조회하면 50 왕복이 난다.
         //
         // 집합이 [AgentChatTurnStatus.LIVE] 인 것이 요점이다 — `uq_agent_chat_turns_live` 의
-        // 조건과 **같아야** 배지가 끝난 턴을 도는 것으로 그리거나 도는 턴을 놓치지 않는다.
+        // 조건과 같아야 배지가 끝난 턴을 도는 것으로 그리거나 도는 턴을 놓치지 않는다.
         val running = queryFactory
             .select(QRunningTurnRow(agentChatTurn.chatId, agentChatTurn.id, agentChatTurn.status))
             .from(agentChatTurn)

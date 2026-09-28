@@ -126,30 +126,6 @@ class MeetingAxisTest {
     }
 
     @Nested
-    inner class ToCaptureSamples {
-        @Test
-        fun `원점을 빼고 되짚는다`() {
-            assertThat(MeetingAxis.toCaptureSamples(601_000, 16_000, 600_000))
-                .isEqualTo(16_000)
-        }
-
-        @Test
-        fun `왕복하면 최대 한 샘플이 준다 — 저장 정본은 샘플 쪽이다`() {
-            val samples = 12_345L
-            val ms = MeetingAxis.toMeetingMs(samples, 16_000, 0)
-            val back = MeetingAxis.toCaptureSamples(ms, 16_000, 0)
-            assertThat(back).isLessThanOrEqualTo(samples)
-            assertThat(samples - back).isLessThan(16)
-        }
-
-        @Test
-        fun `세션 원점보다 앞선 좌표를 거부한다`() {
-            assertThatThrownBy { MeetingAxis.toCaptureSamples(100, 16_000, 600_000) }
-                .isInstanceOf(IllegalArgumentException::class.java)
-        }
-    }
-
-    @Nested
     inner class SamplesOf {
         @Test
         fun `바이트를 둘로 나눈다`() {

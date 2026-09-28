@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application.dto
 
 import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ToolApprovalStatus
 import java.time.Instant
 
 /**
@@ -13,6 +14,7 @@ sealed interface TurnRow {
 
     data class Thinking(val content: String, override val at: Instant) : TurnRow
 
+    /** [resolves] 는 이 행이 확정하는 승인이다. 행을 만들 때 아직 확정되지 않은 이 대화의 승인일 때만 있다. */
     data class Tool(
         val content: String,
         val tool: String,
@@ -21,7 +23,10 @@ sealed interface TurnRow {
         val url: String?,
         val refs: List<ScopeRef>?,
         override val at: Instant,
+        val resolves: Resolution? = null,
     ) : TurnRow
 
     data class Assistant(val content: String, val refs: List<ScopeRef>, override val at: Instant) : TurnRow
+
+    data class Resolution(val approvalId: String, val decision: ToolApprovalStatus)
 }

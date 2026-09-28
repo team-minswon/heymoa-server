@@ -1,14 +1,15 @@
 package com.heymoa.transcription.domain
 
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
+import com.heymoa.transcription.domain.TranscriptToken
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
 class HandoverSpliceTest :
     DescribeSpec({
-        fun t(text: String, startMs: Long, endMs: Long = startMs + 60) = Token(text, startMs, endMs, true, null, null)
-        fun end() = Token(Token.END_MARKER, 0, 0, true, null, null)
-        fun List<Token>.from(index: Int) = drop(index).filterNot { it.isMarker }.joinToString("") { it.text }
+        fun t(text: String, startMs: Long, endMs: Long = startMs + 60) =
+            TranscriptToken(text, startMs, endMs, true, null, null)
+        fun end() = TranscriptToken(TranscriptToken.END_MARKER, 0, 0, true, null, null)
+        fun List<TranscriptToken>.from(index: Int) = drop(index).filterNot { it.isMarker }.joinToString("") { it.text }
 
         describe("두 스트림 이음매는") {
             // 흉내 run1 script H=42.9: 새 스트림은 옛 스트림이 45.60 에 맺은 「보입니다.」를 45.80~46.02 로 다시 적었다.

@@ -18,9 +18,9 @@ class TranscriptSegment private constructor(
     @Column(length = 13, nullable = false)
     val transcriptionSessionId: String,
     /**
-     * 소속이 세션 → 노트로 옮겨졌다. `sequence` 의 범위도 노트 안이다.
+     * 소속은 노트다. `sequence` 의 범위도 노트 안이다.
      *
-     * 세션 id 는 남는다 — 좌표를 역산할 수 있어야 마이그레이션을 되돌릴 수 있다.
+     * 세션 id 도 남긴다 — 좌표를 역산할 수 있어야 노트 이관 마이그레이션을 되돌릴 수 있다.
      */
     @Column(length = 13, nullable = false)
     val noteId: String,
@@ -40,16 +40,16 @@ class TranscriptSegment private constructor(
     @Column(nullable = false, columnDefinition = "TEXT")
     val text: String = text.trim()
 
-    /** PRO-32 가 회의 뒤에 채운다. 겹침이 0이면 붙지 않는다. */
+    /** 회의 뒤 화자 분리가 채운다. 겹침이 0이면 붙지 않는다. */
     @Column(length = 8)
     var speakerLabel: String? = null
         protected set
 
     /**
-     * 화자를 붙인다 (APP-420).
+     * 화자를 붙인다.
      *
-     * **다시 붙일 수 있다.** 재분석하면 turn 이 새로 오고 그때 답이 달라질 수 있는데,
-     * 사람이 붙인 **이름**은 이 값이 아니라 `speaker_assignments` 가 갖는다 — 그래서
+     * 다시 붙일 수 있다. 재분석하면 turn 이 새로 오고 그때 답이 달라질 수 있는데,
+     * 사람이 붙인 이름은 이 값이 아니라 `speaker_assignments` 가 갖는다 — 그래서
      * 여기를 덮어도 사람 정정이 안 사라진다.
      */
     fun assignSpeaker(label: String) {
@@ -59,9 +59,9 @@ class TranscriptSegment private constructor(
     }
 
     /**
-     * 토큰 원본 (APP-417). 단어별 시각과 confidence 가 여기 있다.
+     * 토큰 원본. 단어별 시각과 confidence 가 여기 있다.
      *
-     * **별도 표를 안 만든다.** 행마다 토큰 수십 개를 쓰면 쓰기가 그만큼 늘고 읽을 때 조립해야
+     * 별도 표를 안 만든다. 행마다 토큰 수십 개를 쓰면 쓰기가 그만큼 늘고 읽을 때 조립해야
      * 한다. 발화 행 안의 jsonb 면 한 번에 같이 온다.
      */
     @Column(columnDefinition = "jsonb")

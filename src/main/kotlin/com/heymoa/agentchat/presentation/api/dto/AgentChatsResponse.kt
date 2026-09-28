@@ -15,9 +15,9 @@ data class AgentChatsResponse(val chats: List<AgentChatSummaryResponse>) {
 /**
  * 목록 한 줄.
  *
- * [title]은 **절대 `null` 이 아니다** — 빈 값이면 `"새 대화"` 다.
+ * [title]은 절대 `null` 이 아니다 — 빈 값이면 `"새 대화"` 다.
  *
- * **열려 있는 대화의 상태는 스트림이 이긴다.** 목록은 폴링 주기만큼 늦다 — 어긋나면 턴 id 로
+ * 열려 있는 대화의 상태는 스트림이 이긴다. 목록은 폴링 주기만큼 늦다 — 어긋나면 턴 id 로
  * 맞추고, 그 규칙을 화면이 진다.
  */
 data class AgentChatSummaryResponse(
@@ -38,9 +38,9 @@ data class AgentChatSummaryResponse(
 }
 
 /**
- * 배지가 읽는 값. **`activeTurn` 이 아니다** — 본문도 대기 중인 승인도 안 싣는다.
+ * 배지가 읽는 값. `activeTurn` 이 아니다 — 본문도 대기 중인 승인도 안 싣는다.
  *
- * `status` 에 오는 값은 **둘뿐이다** — `IN_PROGRESS` 와 `WAITING_APPROVAL`. 확정된 턴은
+ * `status` 에 오는 값은 둘뿐이다 — `IN_PROGRESS` 와 `WAITING_APPROVAL`. 확정된 턴은
  * 여기 안 들어온다.
  */
 data class RunningTurnResponse(val turnId: String, val status: AgentChatTurnStatus) {

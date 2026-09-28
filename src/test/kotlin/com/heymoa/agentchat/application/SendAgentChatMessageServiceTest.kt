@@ -1,10 +1,9 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
-import com.heymoa.agentchat.application.exception.AgentChatStreamException
+import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.user.application.UserNameHandler
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -20,7 +19,7 @@ import io.mockk.verify
  * **차단기가 열렸을 때 무엇으로 굳는가**가 사용자에게 바로 보인다.
  *
  * 회로가 열리면 애스펙트가 메서드 앞에서 끊으므로 클라이언트가 만드는
- * [AgentChatStreamException] 이 아니라 `CallNotPermittedException` 이 올라온다. 그것을 안 가르면
+ * [AgentChatDispatchException] 이 아니라 `CallNotPermittedException` 이 올라온다. 그것을 안 가르면
  * 실제 upstream 장애가 `INTERNAL_ERROR`(재시도 불가)로 굳어, **30초 뒤면 될 일**을 화면이
  * 영구 실패로 그린다.
  */
@@ -33,7 +32,7 @@ class SendAgentChatMessageServiceTest :
             }
 
             it("클라이언트가 4xx 로 번역한 거절은 재시도 불가로 굳는다") {
-                val rejected = AgentChatStreamException(failureCode = TurnFailureCode.UPSTREAM_REJECTED)
+                val rejected = AgentChatDispatchException(failureCode = TurnFailureCode.UPSTREAM_REJECTED)
 
                 settledCodeWhenDispatchThrows(rejected) shouldBe TurnFailureCode.UPSTREAM_REJECTED
                 TurnFailureCode.UPSTREAM_REJECTED.retryable shouldBe false
@@ -66,9 +65,7 @@ private fun settledCodeWhenDispatchThrows(failure: Throwable): TurnFailureCode {
     val dispatch = mockk<DispatchAgentChatHandler>()
     val chat = mockk<AgentChat>(relaxed = true)
     every { chat.workspaceId } returns WORKSPACE_ID
-    every {
-        dispatch.start(any(), any(), any(), any(), any(), any(), any(), any())
-    } throws failure
+    every { dispatch.start(any(), any(), any(), any(), any(), any()) } throws failure
 
     val service = SendAgentChatMessageService(
         agentChatAccessHandler = mockk {
@@ -76,10 +73,8 @@ private fun settledCodeWhenDispatchThrows(failure: Throwable): TurnFailureCode {
         },
         scopeAccessHandler = mockk(relaxed = true),
         startAgentChatTurnHandler = mockk {
-            every { start(any(), any(), any(), any()) } returns mockk { every { turnId } returns TURN_ID }
+            every { start(any(), any(), any(), any()) } returns TURN_ID
         },
-        toolCredentialsHandler = mockk(relaxed = true),
-        userNameHandler = mockk<UserNameHandler> { every { requireName(USER_ID) } returns "테스터" },
         dispatchAgentChatHandler = dispatch,
         settleAgentChatTurnHandler = settle,
     )

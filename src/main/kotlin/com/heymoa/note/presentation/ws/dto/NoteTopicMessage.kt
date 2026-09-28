@@ -8,8 +8,8 @@ import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeRespon
 import java.time.Instant
 
 /**
- * 이제 이 타입이 Valkey 채널을 지나므로 **역직렬화도 된다**(APP-533). `EXISTING_PROPERTY` 라
- * 이미 있는 `type` 을 그대로 쓴다 — **브라우저가 받는 JSON 은 한 글자도 안 바뀐다.**
+ * 이 타입은 Valkey 채널을 지나므로 역직렬화도 된다. `EXISTING_PROPERTY` 라 이미 있는 `type` 을
+ * 그대로 쓴다 — 브라우저가 받는 JSON 에 판별 필드가 따로 붙지 않는다.
  */
 @JsonTypeInfo(
     use = JsonTypeInfo.Id.NAME,
@@ -58,10 +58,10 @@ sealed interface NoteTopicMessage {
     ) : NoteTopicMessage
 
     /**
-     * 회의 생애 프레임이 **바뀐 상태를 같이 싣는다.** 전에는 「무언가 바뀌었다」만 말해서 노트를
-     * 연 멤버 전원이 그 신호를 REST 왕복으로 번역했다.
+     * 회의 생애 프레임이 바뀐 상태를 같이 싣는다. 「무언가 바뀌었다」만 말하면 노트를 연 멤버
+     * 전원이 그 신호를 REST 왕복으로 번역한다.
      *
-     * **새 필드에는 기본값이 있다.** 이 타입은 Valkey 채널을 지나 다른 인스턴스가 되읽는데,
+     * 새 필드에는 기본값이 있다. 이 타입은 Valkey 채널을 지나 다른 인스턴스가 되읽는데,
      * 롤링 배포 중에는 구 버전이 실어 보낸 JSON 을 신 버전이 읽는 창이 반드시 생긴다. 기본값이
      * 없으면 그 창에서 배달이 통째로 실패한다 — `NoteTopicSubscriber` 가 warn 한 줄만 남기고
      * 그 노트의 실시간이 조용히 멈춘다.

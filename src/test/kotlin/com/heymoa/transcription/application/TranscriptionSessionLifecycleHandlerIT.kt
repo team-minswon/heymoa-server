@@ -37,6 +37,7 @@ import java.time.Clock
 @RecordApplicationEvents
 class TranscriptionSessionLifecycleHandlerIT(
     private val handler: TranscriptionSessionLifecycleHandler,
+    private val handoverHandler: TranscriptionHandoverHandler,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val audioObjectJpaRepository: AudioObjectJpaRepository,
     private val segmentJpaRepository: TranscriptSegmentJpaRepository,
@@ -74,17 +75,17 @@ class TranscriptionSessionLifecycleHandlerIT(
         val session = saveActiveSession(fixture.note, ownerId = userId, attachedEpochs = 2)
         val sessionId = requireNotNull(session.id)
 
-        assertThat(handler.openHandover(sessionId, 1)).isFalse()
-        assertThat(handler.openHandover(sessionId, 2)).isTrue()
-        assertThat(handler.handoverCut(sessionId, 2)).isNull()
+        assertThat(handoverHandler.openHandover(sessionId, 1)).isFalse()
+        assertThat(handoverHandler.openHandover(sessionId, 2)).isTrue()
+        assertThat(handoverHandler.handoverCut(sessionId, 2)).isNull()
 
         val attached = handler.attach(userId, sessionId, null)
-        handler.closeHandover(sessionId, 2, cutMs = 45_600, tail = "보입니다.", atEnd = true)
+        handoverHandler.closeHandover(sessionId, 2, cutMs = 45_600, tail = "보입니다.", atEnd = true)
 
         assertThat(attached.epoch).isEqualTo(3)
         assertThat(attached.handoverFromEpoch).isEqualTo(2)
-        assertThat(handler.handoverCut(sessionId, 2)).isEqualTo(HandoverCut(45_600, "보입니다.", atEnd = true))
-        assertThat(handler.handoverCut(sessionId, 1)).isNull()
+        assertThat(handoverHandler.handoverCut(sessionId, 2)).isEqualTo(HandoverCut(45_600, "보입니다.", atEnd = true))
+        assertThat(handoverHandler.handoverCut(sessionId, 1)).isNull()
         assertThat(handler.attach(userId, sessionId, null).handoverFromEpoch).isNull()
     }
 
@@ -93,23 +94,23 @@ class TranscriptionSessionLifecycleHandlerIT(
         val fixture = saveStartedFixture()
         val session = saveActiveSession(fixture.note, attachedEpochs = 1)
         val sessionId = requireNotNull(session.id)
-        assertThat(handler.handoverFromStalledMs(sessionId, 1)).isNull()
+        assertThat(handoverHandler.handoverFromStalledMs(sessionId, 1)).isNull()
 
-        assertThat(handler.openHandover(sessionId, 1)).isTrue()
-        assertThat(handler.handoverFromStalledMs(sessionId, 1)).isNull()
-        handler.markHandoverAlive(sessionId, 1)
+        assertThat(handoverHandler.openHandover(sessionId, 1)).isTrue()
+        assertThat(handoverHandler.handoverFromStalledMs(sessionId, 1)).isNull()
+        handoverHandler.markHandoverAlive(sessionId, 1)
         Thread.sleep(300)
-        assertThat(handler.handoverFromStalledMs(sessionId, 1)).isGreaterThanOrEqualTo(250L)
-        handler.markHandoverAlive(sessionId, 1)
-        assertThat(handler.handoverFromStalledMs(sessionId, 1)).isBetween(0L, 200L)
-        assertThat(handler.handoverFromStalledMs(sessionId, 2)).isNull()
+        assertThat(handoverHandler.handoverFromStalledMs(sessionId, 1)).isGreaterThanOrEqualTo(250L)
+        handoverHandler.markHandoverAlive(sessionId, 1)
+        assertThat(handoverHandler.handoverFromStalledMs(sessionId, 1)).isBetween(0L, 200L)
+        assertThat(handoverHandler.handoverFromStalledMs(sessionId, 2)).isNull()
 
-        handler.closeHandover(sessionId, 1, cutMs = 1_000, tail = "네", atEnd = true)
-        assertThat(handler.handoverFromStalledMs(sessionId, 1)).isNull()
+        handoverHandler.closeHandover(sessionId, 1, cutMs = 1_000, tail = "네", atEnd = true)
+        assertThat(handoverHandler.handoverFromStalledMs(sessionId, 1)).isNull()
 
-        assertThat(handler.openHandover(sessionId, 1)).isTrue()
-        handler.abandonHandover(sessionId, 1)
-        assertThat(handler.handoverFromStalledMs(sessionId, 1)).isNull()
+        assertThat(handoverHandler.openHandover(sessionId, 1)).isTrue()
+        handoverHandler.abandonHandover(sessionId, 1)
+        assertThat(handoverHandler.handoverFromStalledMs(sessionId, 1)).isNull()
     }
 
     // codex 적대 리뷰(APP-728 옛 서버 죽음) P1·P2. 발화 저장이 세션 행을 잠근 동안 살아 있음이 그 뒤에 줄 서면, 새 부착이 산 옛 서버를
@@ -119,15 +120,17 @@ class TranscriptionSessionLifecycleHandlerIT(
         val fixture = saveStartedFixture()
         val session = saveActiveSession(fixture.note, attachedEpochs = 1)
         val sessionId = requireNotNull(session.id)
-        assertThat(handler.openHandover(sessionId, 1)).isTrue()
-        handler.markHandoverAlive(sessionId, 1)
+        assertThat(handoverHandler.openHandover(sessionId, 1)).isTrue()
+        handoverHandler.markHandoverAlive(sessionId, 1)
         val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
         try {
             org.springframework.transaction.support.TransactionTemplate(transactionManager).execute {
                 sessionJpaRepository.findByIdForUpdate(sessionId)
                 Thread.sleep(400)
-                pool.submit { handler.markHandoverAlive(sessionId, 1) }.get(1, java.util.concurrent.TimeUnit.SECONDS)
-                val stalled = pool.submit<Long?> { handler.handoverFromStalledMs(sessionId, 1) }
+                pool.submit {
+                    handoverHandler.markHandoverAlive(sessionId, 1)
+                }.get(1, java.util.concurrent.TimeUnit.SECONDS)
+                val stalled = pool.submit<Long?> { handoverHandler.handoverFromStalledMs(sessionId, 1) }
                     .get(1, java.util.concurrent.TimeUnit.SECONDS)
                 assertThat(stalled).isBetween(0L, 200L)
             }
@@ -147,7 +150,7 @@ class TranscriptionSessionLifecycleHandlerIT(
         segmentJpaRepository.saveAndFlush(TranscriptSegment.create(sessionId, session.noteId, 2, "네", 2_500, 2_700))
         segmentJpaRepository.saveAndFlush(TranscriptSegment.create(sessionId, session.noteId, 3, "다음 말", 9_000, 9_500))
 
-        assertThat(handler.lastTranscribed(sessionId, 5_000)).isEqualTo(HandoverCut(2_700, "네", atEnd = true))
+        assertThat(handoverHandler.lastTranscribed(sessionId, 5_000)).isEqualTo(HandoverCut(2_700, "네", atEnd = true))
     }
 
     // 넘겨받는 중 브라우저가 또 붙으면(에포크 둘 오름) 새 부착도 아직 안 자른 넘기기를 넘겨받는다. 들은 끝은 지금 주인만 적는다
@@ -157,28 +160,28 @@ class TranscriptionSessionLifecycleHandlerIT(
         val userId = requireNotNull(fixture.user.id)
         val session = saveActiveSession(fixture.note, ownerId = userId, attachedEpochs = 1)
         val sessionId = requireNotNull(session.id)
-        assertThat(handler.openHandover(sessionId, 1)).isTrue()
+        assertThat(handoverHandler.openHandover(sessionId, 1)).isTrue()
 
         val second = handler.attach(userId, sessionId, null)
-        handler.recordHandoverHeard(sessionId, 1, second.epoch, 5_000)
-        assertThat(handler.handoverHeard(sessionId, 1)).isEqualTo(5_000)
+        handoverHandler.recordHandoverHeard(sessionId, 1, second.epoch, 5_000)
+        assertThat(handoverHandler.handoverHeard(sessionId, 1)).isEqualTo(5_000)
 
         // 옛 주인이 적은 들은 끝으로 자르면 새 주인이 아무것도 안 들었어도 자른다(codex 적대 리뷰 APP-728 3회차 P2)
         val third = handler.attach(userId, sessionId, null)
-        assertThat(handler.handoverHeard(sessionId, 1)).isNull()
-        handler.recordHandoverHeard(sessionId, 1, second.epoch, 6_000)
-        assertThat(handler.handoverHeard(sessionId, 1)).isNull()
-        handler.recordHandoverHeard(sessionId, 1, third.epoch, 7_000)
-        assertThat(handler.handoverHeard(sessionId, 1)).isEqualTo(7_000)
+        assertThat(handoverHandler.handoverHeard(sessionId, 1)).isNull()
+        handoverHandler.recordHandoverHeard(sessionId, 1, second.epoch, 6_000)
+        assertThat(handoverHandler.handoverHeard(sessionId, 1)).isNull()
+        handoverHandler.recordHandoverHeard(sessionId, 1, third.epoch, 7_000)
+        assertThat(handoverHandler.handoverHeard(sessionId, 1)).isEqualTo(7_000)
 
-        handler.abandonHandover(sessionId, 1)
+        handoverHandler.abandonHandover(sessionId, 1)
 
         assertThat(second.handoverFromEpoch).isEqualTo(1)
         assertThat(third.handoverFromEpoch).isEqualTo(1)
-        assertThat(handler.handoverHeard(sessionId, 1)).isNull()
+        assertThat(handoverHandler.handoverHeard(sessionId, 1)).isNull()
         assertThat(handler.attach(userId, sessionId, null).handoverFromEpoch).isNull()
-        assertThat(handler.openHandover(sessionId, 4)).isTrue()
-        assertThat(handler.handoverHeard(sessionId, 4)).isNull()
+        assertThat(handoverHandler.openHandover(sessionId, 4)).isTrue()
+        assertThat(handoverHandler.handoverHeard(sessionId, 4)).isNull()
     }
 
     // astra 적대 리뷰(APP-728 4회차) P2. 겹치기를 모르는 서버도 에포크를 올린다. 넘겨받았다는 표시는 겹치기를 아는 부착만 적는다
@@ -188,19 +191,19 @@ class TranscriptionSessionLifecycleHandlerIT(
         val userId = requireNotNull(fixture.user.id)
         val session = saveActiveSession(fixture.note, ownerId = userId, attachedEpochs = 1)
         val sessionId = requireNotNull(session.id)
-        assertThat(handler.openHandover(sessionId, 1)).isTrue()
-        assertThat(handler.handoverAccepted(sessionId, 1)).isFalse()
+        assertThat(handoverHandler.openHandover(sessionId, 1)).isTrue()
+        assertThat(handoverHandler.handoverAccepted(sessionId, 1)).isFalse()
 
         val second = handler.attach(userId, sessionId, null)
-        handler.recordHandoverHeard(sessionId, 1, second.epoch, 5_000)
-        assertThat(handler.handoverAccepted(sessionId, 1)).isTrue()
+        handoverHandler.recordHandoverHeard(sessionId, 1, second.epoch, 5_000)
+        assertThat(handoverHandler.handoverAccepted(sessionId, 1)).isTrue()
 
         val legacy = findSession(session)
         legacy.attach(null, clock.instant())
         sessionJpaRepository.saveAndFlush(legacy)
 
-        assertThat(handler.handoverAccepted(sessionId, 1)).isFalse()
-        assertThat(handler.handoverHeard(sessionId, 1)).isNull()
+        assertThat(handoverHandler.handoverAccepted(sessionId, 1)).isFalse()
+        assertThat(handoverHandler.handoverHeard(sessionId, 1)).isNull()
     }
 
     // codex 적대적 리뷰 2차 P2: 프로토콜 오류로 끝나는 옛 부착이 주인 확인 뒤 봉인까지 가는 사이 새 부착이 붙으면, 옛 부착이

@@ -11,17 +11,17 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
- * 버퍼가 낸 오브젝트를 S3 에 올리고 행으로 남긴다 (APP-416).
+ * 버퍼가 낸 오브젝트를 S3 에 올리고 행으로 남긴다.
  *
- * **ACK 의 근거는 S3 뿐이다.** 행은 뒤에서 남긴다 — DB 가 90초 페일오버하는 동안에도 소리는 올라가고
+ * ACK 의 근거는 S3 뿐이다. 행은 뒤에서 남긴다 — DB 가 90초 페일오버하는 동안에도 소리는 올라가고
  * ACK 가 나가야 브라우저가 버퍼를 비운다. 못 남긴 행은 줄에 두고 [retryPendingRows] 가 다시 남긴다.
  * 줄은 메모리라 프로세스와 같이 죽는다. 그래서 행이 될 값을 오브젝트 메타데이터에 같이 싣고, [reconcileSession]·
  * [reconcileNote] 가 S3 목록에서 되살린다.
  *
- * **주인 확인을 안 한다.** 키에 에포크가 들어가 있어 밀려난 부착의 쓰기가 새 부착의 것과 안 겹치고,
+ * 주인 확인을 안 한다. 키에 에포크가 들어가 있어 밀려난 부착의 쓰기가 새 부착의 것과 안 겹치고,
  * 조립은 겹친 조각만 큰 에포크에서 쓴다([AudioObject.retain]).
  *
- * **행이 생기는 길은 여기 둘뿐이다**([retryPendingRows]·S3 대조). 그래서 세션이 봉인된 뒤 들어온 행을 봉인에 더하는
+ * 행이 생기는 길은 여기 둘뿐이다([retryPendingRows]·S3 대조). 그래서 세션이 봉인된 뒤 들어온 행을 봉인에 더하는
  * 일([TranscriptionSessionLifecycleHandler.resealClosed])도 여기서 부른다 — 행을 남기는 쪽이 봉인을 부르는지에 기대면
  * 봉인을 안 부르는 길(detach·드레인)에서 빠진다.
  */
@@ -100,7 +100,7 @@ class AudioIngestHandler(
     /**
      * S3 에는 있는데 행이 없는 오브젝트를 행으로 남긴다. ACK 는 S3 만 보고 나가므로 행을 남기기 전에 프로세스가
      * 죽으면 그 소리는 합본에서 빠진다 — 좌표를 오브젝트 메타데이터에 같이 실어 두는 이유다.
-     * 부착·봉인·조립 전에 부른다. **트랜잭션 밖에서** 부른다(S3 호출이다). 실패는 삼킨다 — 부르는 쪽은 행만으로 간다.
+     * 부착·봉인·조립 전에 부른다. 트랜잭션 밖에서 부른다(S3 호출이다). 실패는 삼킨다 — 부르는 쪽은 행만으로 간다.
      */
     fun reconcileSession(sessionId: String) {
         if (!enabled) return
@@ -261,7 +261,7 @@ class AudioIngestHandler(
         )
 
         companion object {
-            /** 메타데이터가 없거나(이 규약 전에 올린 것) 크기가 목록과 다르면 null. */
+            /** 메타데이터가 없거나 크기가 목록과 다르면 null. */
             fun of(listed: AudioObjectStore.Listed, metadata: Map<String, String>?): RowDraft? {
                 metadata ?: return null
                 val bytes = metadata[BYTES]?.toLongOrNull() ?: return null

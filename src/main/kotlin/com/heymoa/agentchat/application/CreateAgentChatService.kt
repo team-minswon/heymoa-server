@@ -2,21 +2,29 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.AgentChatResult
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
+import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.common.infra.persistence.afterCommit
+import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 /**
- * **동시 생성이 대화를 여러 개 만드는 것이 정답이다.** 예전에는 「워크스페이스당 활성 대화
- * 하나」를 지키는 부분 유니크 인덱스 때문에 3회 재시도 루프가 있었는데, 그 인덱스가 사라지면서
- * 경합 자체가 없어졌다 (APP-488).
+ * 대화는 언제나 워크스페이스 아래 생긴다. 회의록 안에서 열어도 그 회의록은 소유자가 아니라 첫 질문의 범위로 붙는다.
+ * 동시에 만들면 대화가 여럿 생기는 것이 정답이다.
  */
 @Service
-class CreateAgentChatService(private val createAgentChatHandler: CreateAgentChatHandler) {
+class CreateAgentChatService(
+    private val agentChatRepository: AgentChatRepository,
+    private val workspaceAccessHandler: WorkspaceAccessHandler,
+) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    @Transactional
     operator fun invoke(userId: String, workspaceId: String, command: CreateAgentChatCommand): AgentChatResult {
-        val chat = createAgentChatHandler.create(userId, workspaceId, command)
-        log.info("에이전트 챗 생성: userId={}, workspaceId={}, chatId={}", userId, workspaceId, chat.chatId)
+        workspaceAccessHandler.requireMember(workspaceId, userId)
+        val chat = AgentChatResult.from(agentChatRepository.save(AgentChat.create(userId, workspaceId, command.title)))
+        afterCommit { log.info("에이전트 챗 생성: userId={}, workspaceId={}, chatId={}", userId, workspaceId, chat.chatId) }
         return chat
     }
 }
