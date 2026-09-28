@@ -83,6 +83,38 @@ class TurnRowsTest :
             }
         }
 
+        describe("같은 승인의 resolved 가 두 번 오면") {
+            it("행 하나가 승인을 확정한다") {
+                every { repository.findById(approvalId) } returns approval(ToolApprovalStatus.PENDING)
+                val resolved = """{"approvalId":"$approvalId","decision":"APPROVED"}"""
+
+                val rows = turnRows.of(
+                    chatId,
+                    listOf(event("tool_approval_resolved", resolved), event("tool_approval_resolved", resolved)),
+                    ToolContext.EMPTY,
+                ) { "테스트" }
+
+                (rows.single() as TurnRow.Tool).resolves shouldBe
+                    TurnRow.Resolution(approvalId, ToolApprovalStatus.APPROVED)
+            }
+
+            it("앞 프레임의 decision 이 계약 밖이어도 뒤의 성한 프레임이 확정한다") {
+                every { repository.findById(approvalId) } returns approval(ToolApprovalStatus.PENDING)
+
+                val rows = turnRows.of(
+                    chatId,
+                    listOf(
+                        event("tool_approval_resolved", """{"approvalId":"$approvalId","decision":"YES"}"""),
+                        event("tool_approval_resolved", """{"approvalId":"$approvalId","decision":"REJECTED"}"""),
+                    ),
+                    ToolContext.EMPTY,
+                ) { "테스트" }
+
+                (rows.single() as TurnRow.Tool).resolves shouldBe
+                    TurnRow.Resolution(approvalId, ToolApprovalStatus.REJECTED)
+            }
+        }
+
         describe("이미 REJECTED 인 승인의 resolved 재수신은") {
             it("행을 다시 만들지 않는다") {
                 every { repository.findById(approvalId) } returns approval(ToolApprovalStatus.REJECTED)

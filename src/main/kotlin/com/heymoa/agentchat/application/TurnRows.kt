@@ -76,11 +76,14 @@ class TurnRows(private val toolApprovalRepository: ToolApprovalRepository) {
     /**
      * 같은 승인의 확정 프레임이 한 구간에 두 번 올 수 있다 — ai 가 그것을 쓴 뒤 재개 응답이
      * 유실되면 claim 이 되돌려지고 사용자가 다시 누른다. 행은 하나다.
+     *
+     * 행을 못 만드는 프레임(decision 이 계약 밖)은 세지 않는다. 세면 뒤의 성한 프레임이 걸러져
+     * 승인이 확정되지 않는다.
      */
     private fun deduped(segment: List<AgentChatEvent>): List<AgentChatEvent> {
         val resolved = mutableSetOf<String>()
         return segment.filter { event ->
-            if (event !is AgentChatEvent.ApprovalResolved) return@filter true
+            if (event !is AgentChatEvent.ApprovalResolved || event.decision == null) return@filter true
             val approvalId = event.approvalId ?: return@filter true
             resolved.add(approvalId)
         }

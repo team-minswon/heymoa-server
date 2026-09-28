@@ -850,7 +850,7 @@ components:
             description: |
               NOT_MEMBER — 이 노트를 볼 권한이 없다. 목록으로 돌려보낸다
               ALREADY_SUBSCRIBED — 이 연결에서 이미 구독 중이다. 화면의 버그다
-              TOO_MANY_SUBSCRIBERS — 동시 구독자 상한. 잠시 뒤 다시 시도할 수 있다
+              TOO_MANY_SUBSCRIBERS — 동시 구독자 상한이거나 서버가 멤버십을 잠시 확인하지 못했다. 잠시 뒤 다시 시도할 수 있다
       examples:
         - name: notMember
           payload:
