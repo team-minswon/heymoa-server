@@ -1649,14 +1649,15 @@ class TranscriptionStreamHandler(
 
             /**
              * 자른 자리를 알면 확정을 들고 있는 동안에도 이음매 뒤를 화면에 먼저 보인다. 옛 스트림은 이미 멈췄고, 새 스트림이 이음매
-             * 너머를 확정하기까지 몇 초가 걸린다 — 그동안 화면이 멈추지 않게.
+             * 너머를 확정하기까지 몇 초가 걸린다 — 그동안 화면이 멈추지 않게. 확정 전 글자도 자른 자리 뒤만 보인다 — 새 스트림이 이음매
+             * 앞을 확정하기 전에는 옛 스트림이 이미 낸 말이 확정 전 글자로 온다.
              */
             private fun show(pending: List<SonioxRealtimeTranscriptionEvent.Token>) {
                 val cut = cut ?: return
                 val shown = held.drop(spliceAt(cut).startIndex)
                 val current = shown.drop(shown.indexOfLast { it.isMarker } + 1)
                 val confirmedText = current.joinToString("") { it.text }.trimStart()
-                val pendingText = pending.joinToString("") { it.text }
+                val pendingText = pending.filter { it.startMs >= cut.cutMs }.joinToString("") { it.text }
                 emitPartial(confirmedText, if (confirmedText.isEmpty()) pendingText.trimStart() else pendingText)
             }
 

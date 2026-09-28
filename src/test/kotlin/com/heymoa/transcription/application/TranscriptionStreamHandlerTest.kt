@@ -2571,6 +2571,27 @@ class TranscriptionStreamHandlerTest :
                 }
             }
 
+            // 재현기 nopause-r1 이음매 77.3초. 새 스트림이 이음매 앞을 확정하기 전에는 그 앞 말이 확정 전 글자로 와서, 옛 스트림이 이미 낸
+            // 두 문장이 4.1초 동안 화면에 한 번 더 보였다
+            it("새 부착은 확정을 드는 동안 새 스트림의 확정 전 글자도 자른 자리 뒤만 화면에 보인다") {
+                val fixture = fixture(attached = taking)
+                every { fixture.lifecycle.handoverCut(sessionId, 1) } returns HandoverCut(1_320, "지난달보다 조금 좋아졌습니다.")
+                val sink = fixture.attach()
+                fixture.sendAll(0..29)
+                Thread.sleep(200)
+
+                fixture.tokens(
+                    tok(" 조금", 500, 700, final = false),
+                    tok(" 좋아", 800, 1_200, final = false),
+                    tok("졌습니다.", 1_200, 1_300, final = false),
+                    tok(" 20번", 2_000, 2_300, final = false),
+                )
+
+                eventually { sink.all<TranscriptionStreamEvent.Partial>().isNotEmpty() }
+                sink.all<TranscriptionStreamEvent.Partial>().last().let { it.confirmedText to it.pendingText } shouldBe
+                    ("" to "20번")
+            }
+
             it("새 부착은 옛 스트림이 끝내 자른 자리를 안 남기면 상한 뒤 든 것을 다 낸다") {
                 val fixture =
                     fixture(attached = taking, waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
