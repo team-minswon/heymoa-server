@@ -7,8 +7,11 @@ sealed interface TranscriptionStreamEvent {
      */
     data class Connected(val sessionId: String, val epoch: Int, val durableThroughSeq: Int) : TranscriptionStreamEvent
 
-    /** 이 서버가 곧 내려간다. 브라우저는 [delayMs] 뒤 같은 세션에 다시 붙는다. */
-    data class Reattach(val delayMs: Int, val reason: String) : TranscriptionStreamEvent
+    /**
+     * 이 서버가 곧 내려간다. 브라우저는 [delayMs] 뒤 같은 세션에 다시 붙는다. [overlap] 이면 이 소켓을 닫지 말고 서버가 닫을
+     * 때까지 새 소켓과 둘 다에 보낸다(APP-728).
+     */
+    data class Reattach(val delayMs: Int, val reason: String, val overlap: Boolean = false) : TranscriptionStreamEvent
 
     /** 이 세션에 더 새 부착이 붙었다. 이 소켓은 이 말 뒤에 닫힌다. 브라우저는 다시 붙지 않는다. */
     data class Superseded(val sessionId: String) : TranscriptionStreamEvent

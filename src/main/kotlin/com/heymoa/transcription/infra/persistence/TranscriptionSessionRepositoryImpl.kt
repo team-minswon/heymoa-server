@@ -31,6 +31,31 @@ class TranscriptionSessionRepositoryImpl(
         return transcriptionSessionJpaRepository.findCaptureOriginSamples(id)
     }
 
+    override fun openHandover(id: String, epoch: Int): Boolean =
+        transcriptionSessionJpaRepository.openHandover(id, epoch) > 0
+
+    override fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String, atEnd: Boolean): Boolean =
+        transcriptionSessionJpaRepository.closeHandover(id, fromEpoch, cutMs, tail, atEnd) > 0
+
+    override fun recordHandoverHeard(id: String, fromEpoch: Int, epoch: Int, heardMs: Long) {
+        transcriptionSessionJpaRepository.recordHandoverHeard(id, fromEpoch, epoch, heardMs)
+    }
+
+    override fun markHandoverAlive(id: String, fromEpoch: Int) {
+        transcriptionSessionJpaRepository.markHandoverAlive(id, fromEpoch)
+    }
+
+    override fun findHandoverFromStalledMs(id: String, fromEpoch: Int): Long? =
+        transcriptionSessionJpaRepository.findHandoverFromStalledMs(id, fromEpoch)
+
+    override fun abandonHandover(id: String, fromEpoch: Int) {
+        transcriptionSessionJpaRepository.abandonHandover(id, fromEpoch)
+    }
+
+    override fun acceptHandover(id: String, epoch: Int) {
+        transcriptionSessionJpaRepository.acceptHandover(id, epoch)
+    }
+
     override fun findOpenByNoteId(noteId: String): TranscriptionSession? =
         transcriptionSessionJpaRepository.findFirstByNoteIdAndStatusIn(
             noteId,

@@ -19,7 +19,8 @@ sealed interface TranscriptionServerMessage {
         override val type = TranscriptionServerMessageType.CONNECTED
     }
 
-    data class Reattach(val delayMs: Int, val reason: String) : TranscriptionServerMessage {
+    data class Reattach(val delayMs: Int, val reason: String, val overlap: Boolean = false) :
+        TranscriptionServerMessage {
         override val type = TranscriptionServerMessageType.REATTACH
     }
 
@@ -69,7 +70,7 @@ sealed interface TranscriptionServerMessage {
         fun from(event: TranscriptionStreamEvent): TranscriptionServerMessage = when (event) {
             is TranscriptionStreamEvent.Connected -> Connected(event.sessionId, event.epoch, event.durableThroughSeq)
 
-            is TranscriptionStreamEvent.Reattach -> Reattach(event.delayMs, event.reason)
+            is TranscriptionStreamEvent.Reattach -> Reattach(event.delayMs, event.reason, event.overlap)
 
             is TranscriptionStreamEvent.Superseded -> Superseded(event.sessionId)
 

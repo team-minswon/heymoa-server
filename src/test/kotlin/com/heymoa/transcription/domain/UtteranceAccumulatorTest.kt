@@ -318,5 +318,63 @@ class UtteranceAccumulatorTest :
 
                 original.outside(listOf(50_000L until 60_000L)) shouldBe original
             }
+
+            // astra 적대 리뷰(APP-728 6회차) P1. 가운데까지 보면 다른 스트림이 반대로 밀어 찍은 다른 어절까지 뺀다. 같은 말인지 모르는
+            // 자리에서는 두 번 남는 쪽이 사라지는 쪽보다 낫다
+            it("어절의 시작이 먼저 저장된 구간 밖이면 가운데가 들어도 남긴다") {
+                val kept = utterance().outside(listOf(60_150L until 60_450L)).shouldNotBeNull()
+
+                kept.text shouldBe "하나 셋"
+            }
+        }
+
+        // APP-728 두 스트림 겹치기. 옛 스트림이 `<end>` 없이 상한에 닿으면 확정된 말의 마지막 어절 앞에서 자른다 —
+        // 그 어절이 끝났는지 모르므로 새 스트림이 다시 적는다
+        describe("마지막 어절 앞에서 자르면") {
+            it("그 앞 확정 토큰을 발화로 내고 어절 시작을 자른 자리로 돌려주고 비운다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(
+                    listOf(
+                        token(" 오늘", 0, 300, true),
+                        token(" 회의", 400, 600, true),
+                        token("는", 600, 700, true),
+                        token(" 다", 800, 900, false),
+                    ),
+                ) { 10_000 + it }
+
+                val (utterance, cutMs) = accumulator.cutBeforeLastWord({ 10_000 + it }, notBeforeMs = 0)
+
+                utterance.shouldNotBeNull().text shouldBe "오늘"
+                cutMs shouldBe 10_400
+                accumulator.accept(emptyList()) { it }.confirmedText shouldBe ""
+            }
+
+            it("어절이 하나뿐이면 발화 없이 그 어절 시작에서 자른다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token(" 오늘", 200, 300, true))) { it }
+
+                val (utterance, cutMs) = accumulator.cutBeforeLastWord({ it }, notBeforeMs = 0)
+
+                utterance.shouldBeNull()
+                cutMs shouldBe 200
+            }
+
+            // codex 적대 리뷰(APP-728 3회차) P1. 새 스트림은 겹치기 시작부터 듣는다. 그 앞 어절 앞에서 자르면 아무도 안 적는다
+            it("마지막 어절이 주어진 자리보다 앞이면 다 내고 그 끝에서 자른다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token(" 오늘", 0, 300, true), token(" 회의는", 400, 700, true))) { it }
+
+                val (utterance, cutMs) = accumulator.cutBeforeLastWord({ it }, notBeforeMs = 1_000)
+
+                utterance.shouldNotBeNull().text shouldBe "오늘 회의는"
+                cutMs shouldBe 700
+            }
+
+            it("확정된 말이 없으면 자를 자리도 없다") {
+                val (utterance, cutMs) = UtteranceAccumulator().cutBeforeLastWord({ it }, notBeforeMs = 0)
+
+                utterance.shouldBeNull()
+                cutMs.shouldBeNull()
+            }
         }
     })

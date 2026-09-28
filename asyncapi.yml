@@ -478,6 +478,12 @@ components:
           reason:
             type: string
             enum: [SERVER_DRAINING, BUFFER_FULL, STORE_INCOMPLETE]
+          overlap:
+            type: boolean
+            description: |
+              `true` 면 두 스트림 겹치기다(APP-728, 실험). **이 소켓을 곧바로 닫지 않는다** — reattach 직후부터 조각을 두 소켓
+              모두에 보내고, 서버가 닫을 때까지 이 소켓의 partial·final 도 받는다. 이 소켓이 조각을 거절하거나 겹치기 시작 때
+              못 보낸 조각이 있으면 곧바로 닫는다(서버는 받은 끝에서 자른다). 없거나 `false` 면 지금처럼 이 소켓을 버린다.
       examples:
         - name: reattach
           payload:

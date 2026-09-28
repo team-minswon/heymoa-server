@@ -10,6 +10,7 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
+import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
@@ -73,6 +74,14 @@ class TranscriptionSessionLifecycleHandler(
             else -> throw TranscriptionSessionNotActiveException()
         }
         session.attach(clientInstanceId, now)
+        // 안 자른 넘기기는 에포크가 둘 올라도(넘겨받는 중 또 다시 붙음) 넘겨받는다. 넘겨받았다고 적는다 — 겹치기를 모르는 서버는 안
+        // 적어 옛 스트림이 겹치지 않고 끝낸다. 옛 스트림은 새 주인이 따라올 때까지 안 자르므로 옛 주인이 적은 들은 끝은 지운다
+        val handoverFromEpoch = session.handoverFromEpoch?.takeIf {
+            it == session.ownerEpoch - 1 || session.handoverCutMs == null
+        }
+        if (handoverFromEpoch != null && session.handoverCutMs == null) {
+            sessionRepository.acceptHandover(sessionId, session.ownerEpoch)
+        }
         return AttachedTranscriptionSession(
             sessionId = sessionId,
             noteId = noteId,
@@ -82,6 +91,7 @@ class TranscriptionSessionLifecycleHandler(
             captureOriginSamples = captureOriginAtAttach(session),
             transcribedThroughMs = segmentRepository.maxEndedAtMs(sessionId),
             startedAt = session.startedAt,
+            handoverFromEpoch = handoverFromEpoch,
         )
     }
 
@@ -324,6 +334,63 @@ class TranscriptionSessionLifecycleHandler(
     fun fixCaptureOrigin(sessionId: String, candidate: Long): Long =
         sessionRepository.fixCaptureOrigin(sessionId, candidate) ?: throw TranscriptionSessionNotFoundException()
 
+    /**
+     * 두 스트림 겹치기(APP-728). 드레인하는 옛 부착이 reattach 를 보내기 전에 연다. 이 [epoch] 가 아직 주인일 때만 열린다 —
+     * 다음 에포크로 붙는 새 부착이 이것을 보고 옛 스트림이 자를 때까지 확정을 든다.
+     */
+    @Transactional
+    fun openHandover(sessionId: String, epoch: Int): Boolean = sessionRepository.openHandover(sessionId, epoch)
+
+    /** 옛 스트림이 [cutMs](회의 축)에서 잘랐고 그때까지 낸 끝 글자가 [tail] 이다. */
+    @Transactional
+    fun closeHandover(sessionId: String, fromEpoch: Int, cutMs: Long, tail: String, atEnd: Boolean): Boolean =
+        sessionRepository.closeHandover(sessionId, fromEpoch, cutMs, tail.takeLast(HANDOVER_TAIL_CHARS), atEnd)
+
+    /** [fromEpoch] 가 연 넘기기의 이음매. 아직 안 잘랐으면 null. */
+    @Transactional(readOnly = true)
+    fun handoverCut(sessionId: String, fromEpoch: Int): HandoverCut? {
+        val session = sessionRepository.findById(sessionId)?.takeIf { it.handoverFromEpoch == fromEpoch } ?: return null
+        val cutMs = session.handoverCutMs ?: return null
+        return HandoverCut(cutMs, session.handoverTail.orEmpty(), session.handoverCutAtEnd == true)
+    }
+
+    /** [fromEpoch] 의 넘기기를 넘겨받은 새 스트림이 들은 끝(회의 축). 아직 안 알렸거나 지금 주인이 안 넘겨받았으면 null. */
+    @Transactional(readOnly = true)
+    fun handoverHeard(sessionId: String, fromEpoch: Int): Long? = sessionRepository.findById(sessionId)
+        ?.takeIf { it.handoverFromEpoch == fromEpoch && it.acceptedHandover() }
+        ?.handoverHeardMs
+
+    /** 지금 주인이 [fromEpoch] 의 넘기기를 넘겨받았다고 적었다. 겹치기를 모르는 서버가 붙었으면 false. */
+    @Transactional(readOnly = true)
+    fun handoverAccepted(sessionId: String, fromEpoch: Int): Boolean =
+        sessionRepository.findById(sessionId)?.let { it.handoverFromEpoch == fromEpoch && it.acceptedHandover() } ==
+            true
+
+    @Transactional
+    fun recordHandoverHeard(sessionId: String, fromEpoch: Int, epoch: Int, heardMs: Long) =
+        sessionRepository.recordHandoverHeard(sessionId, fromEpoch, epoch, heardMs)
+
+    /** 겹치는 동안 옛 부착이 살아 있다고 적는다. 새 부착은 이것이 멎으면 옛 서버가 자른 자리를 기다리지 않는다. */
+    @Transactional
+    fun markHandoverAlive(sessionId: String, fromEpoch: Int) = sessionRepository.markHandoverAlive(sessionId, fromEpoch)
+
+    /** [fromEpoch] 의 옛 부착이 살아 있다고 마지막으로 적은 뒤 지난 ms. 잘랐거나 거뒀거나 적은 적이 없으면 null. */
+    @Transactional(readOnly = true)
+    fun handoverFromStalledMs(sessionId: String, fromEpoch: Int): Long? =
+        sessionRepository.findHandoverFromStalledMs(sessionId, fromEpoch)
+
+    @Transactional
+    fun abandonHandover(sessionId: String, fromEpoch: Int) = sessionRepository.abandonHandover(sessionId, fromEpoch)
+
+    /**
+     * 옛 스트림이 끝내 자른 자리를 안 남겼을 때 대신 쓰는 이음매 — 이 세션에서 가장 늦게 끝난 발화의 끝과 글자. 넘겨받는 부착은
+     * 아직 아무것도 안 냈으므로 옛 부착들이 낸 것이다. 저장된 발화의 끝은 발화 끝이다 — 발화 가운데서 자른 것으로 보면 그 뒤로
+     * 밀려 찍힌 옛 끝 발화를 새 말로 보고 한 번 더 남긴다.
+     */
+    @Transactional(readOnly = true)
+    fun lastTranscribed(sessionId: String, untilMs: Long?): HandoverCut? =
+        segmentRepository.findLatest(sessionId, untilMs)?.let { HandoverCut(it.endedAtMs, it.text, atEnd = true) }
+
     /** 닫힌 세션의 종료 사유. 부착이 접힐 때 왜 접히는지 화면과 지표에 말하려고 읽는다. */
     @Transactional(readOnly = true)
     fun closedReason(sessionId: String): TranscriptionSessionEndReason? =
@@ -357,5 +424,10 @@ class TranscriptionSessionLifecycleHandler(
                 )
             }
         }
+    }
+
+    private companion object {
+        /** `handover_tail` 열 길이. 이음매는 끝 12자만 본다. */
+        const val HANDOVER_TAIL_CHARS = 64
     }
 }

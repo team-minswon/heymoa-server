@@ -14,6 +14,13 @@ interface TranscriptSegmentJpaRepository : JpaRepository<TranscriptSegment, Stri
     @Query("select max(g.endedAtMs) from TranscriptSegment g where g.transcriptionSessionId = :transcriptionSessionId")
     fun maxEndedAtMs(transcriptionSessionId: String): Long?
 
+    fun findFirstByTranscriptionSessionIdOrderByEndedAtMsDesc(transcriptionSessionId: String): TranscriptSegment?
+
+    fun findFirstByTranscriptionSessionIdAndEndedAtMsLessThanEqualOrderByEndedAtMsDesc(
+        transcriptionSessionId: String,
+        endedAtMs: Long,
+    ): TranscriptSegment?
+
     @Query(
         "select g from TranscriptSegment g where g.noteId = :noteId " +
             "and g.transcriptionSessionId = :transcriptionSessionId " +

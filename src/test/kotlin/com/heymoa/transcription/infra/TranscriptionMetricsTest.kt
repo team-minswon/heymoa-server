@@ -2,7 +2,9 @@ package com.heymoa.transcription.infra
 
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.support.metrics.MeterCapture
+import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.ReconnectReason
+import com.heymoa.transcription.domain.HandoverSplice
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import io.kotest.assertions.withClue
@@ -93,6 +95,16 @@ class TranscriptionMetricsTest :
                         ReconnectReason.entries.filter { it != ReconnectReason.INITIAL }.flatMap { reason ->
                             listOf("met", "missed").map {
                                 "transcription.reattach.completed" to mapOf("reason" to reason.wire, "slo" to it)
+                            }
+                        } +
+                        HandoverCutCause.entries.flatMap { cause ->
+                            listOf("true", "false").map {
+                                "transcription.handover.cut" to mapOf("cause" to cause.wire, "published" to it)
+                            }
+                        } +
+                        (HandoverSplice.Rule.entries.map { it.name.lowercase() } + "none").flatMap { rule ->
+                            listOf("true", "false").map {
+                                "transcription.handover.splice" to mapOf("rule" to rule, "forced" to it)
                             }
                         }
 

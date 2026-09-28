@@ -1,7 +1,9 @@
 package com.heymoa.transcription.infra
 
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.ReconnectReason
+import com.heymoa.transcription.domain.HandoverSplice
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import io.micrometer.core.instrument.Metrics
@@ -62,7 +64,29 @@ class TranscriptionMetrics {
                 registry.counter("transcription.reattach.completed", "reason", reason.wire, "slo", it).increment(0.0)
             }
         }
+        HandoverCutCause.entries.forEach { cause ->
+            listOf(true, false).forEach { handoverCut(cause, it, 0.0) }
+        }
+        (HandoverSplice.Rule.entries + null).forEach { rule ->
+            listOf(true, false).forEach { handoverSpliced(rule, it, 0.0) }
+        }
     }
+
+    /** 두 스트림 겹치기(APP-728)에서 옛 스트림을 잘랐다. [published] 는 자른 자리를 세션 행에 남겼나. */
+    fun handoverCut(cause: HandoverCutCause, published: Boolean, amount: Double = 1.0) = registry
+        .counter("transcription.handover.cut", "cause", cause.wire, "published", published.toString())
+        .increment(amount)
+
+    /** 넘겨받은 스트림을 이었다. 자른 자리를 모르고 이었으면 [rule] 이 null(`none`)이다. */
+    fun handoverSpliced(rule: HandoverSplice.Rule?, forced: Boolean, amount: Double = 1.0) = registry
+        .counter(
+            "transcription.handover.splice",
+            "rule",
+            rule?.name?.lowercase() ?: "none",
+            "forced",
+            forced.toString(),
+        )
+        .increment(amount)
 
     fun providerConnectSucceeded() = registry.counter("transcription.provider.connect.success").increment()
 
