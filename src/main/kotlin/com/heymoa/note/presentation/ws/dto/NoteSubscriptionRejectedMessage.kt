@@ -22,11 +22,11 @@ data class NoteSubscriptionRejectedMessage(
         /** 같은 노트를 이 연결에서 이미 구독하고 있다. 화면의 버그이지 사용자의 문제가 아니다. */
         ALREADY_SUBSCRIBED,
 
-        /**
-         * 이 노트의 동시 구독자 상한에 닿았거나, 멤버십을 잠시 확인하지 못했다. 잠시 뒤 다시 시도할 수 있다.
-         * 화면이 다시 시도하는 사유는 이것 하나라 인프라 장애도 여기로 보낸다.
-         */
+        /** 이 노트의 동시 구독자 상한에 닿았다. 잠시 뒤 다시 시도할 수 있다. */
         TOO_MANY_SUBSCRIBERS,
+
+        /** 서버가 멤버십을 잠시 확인하지 못했다(DB 장애 등). 권한 문제가 아니라 잠시 뒤 다시 된다. */
+        UNAVAILABLE,
     }
 
     companion object {

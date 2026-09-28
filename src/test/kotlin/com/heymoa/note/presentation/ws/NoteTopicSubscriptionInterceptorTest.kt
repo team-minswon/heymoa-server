@@ -264,7 +264,7 @@ class NoteTopicSubscriptionInterceptorTest :
                         NoteSubscriptionRejectedMessage.DESTINATION,
                         NoteSubscriptionRejectedMessage(
                             noteId = noteId,
-                            reason = NoteSubscriptionRejectedMessage.Reason.TOO_MANY_SUBSCRIBERS,
+                            reason = NoteSubscriptionRejectedMessage.Reason.UNAVAILABLE,
                         ),
                         match<Map<String, Any>> { it["simpSessionId"] == "session-1" },
                     )

@@ -102,10 +102,9 @@ class NoteTopicSubscriptionInterceptor(
         val member = try {
             isMember(userId, noteId)
         } catch (e: Exception) {
-            // 권한 없음으로 알리면 화면이 목록으로 쫓겨난다. 계약의 거절 사유 가운데 화면이 다시
-            // 시도하는 것은 상한 초과 하나뿐이라 그것으로 답한다.
+            // 권한 없음으로 알리면 화면이 목록으로 쫓겨난다. 판정을 못 했을 뿐이라 다시 되는 사유로 답한다.
             log.warn("노트 토픽 구독 순간 멤버십을 확인하지 못함 — 재시도 사유로 거절: noteId={}", noteId, e)
-            return reject(userId, sessionId, noteId, Reason.TOO_MANY_SUBSCRIBERS)
+            return reject(userId, sessionId, noteId, Reason.UNAVAILABLE)
         }
         if (!member) return reject(userId, sessionId, noteId, Reason.NOT_MEMBER)
 
