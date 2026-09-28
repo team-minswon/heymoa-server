@@ -481,9 +481,9 @@ components:
           overlap:
             type: boolean
             description: |
-              `true` 면 두 스트림 겹치기다(APP-728, 실험). **이 소켓을 닫지 않는다** — 새 소켓을 열어 connected 를 받은 뒤로
-              조각을 두 소켓 모두에 보내고, 이 소켓은 서버가 닫을 때까지 둔다. 서버가 닫기 전까지 이 소켓의 partial·final 도
-              받는다. 없거나 `false` 면 지금처럼 이 소켓을 버린다.
+              `true` 면 두 스트림 겹치기다(APP-728, 실험). **이 소켓을 곧바로 닫지 않는다** — reattach 직후부터 조각을 두 소켓
+              모두에 보내고, 서버가 닫을 때까지 이 소켓의 partial·final 도 받는다. 이 소켓이 조각을 거절하거나 겹치기 시작 때
+              못 보낸 조각이 있으면 곧바로 닫는다(서버는 받은 끝에서 자른다). 없거나 `false` 면 지금처럼 이 소켓을 버린다.
       examples:
         - name: reattach
           payload:
