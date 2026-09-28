@@ -5,6 +5,7 @@ import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import org.slf4j.LoggerFactory
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.withLock
@@ -99,17 +100,15 @@ internal class HandoverSender(
      * 브라우저가 이 소켓을 먼저 닫아도(옛 web, stop) 마무리하고 그 끝에서 자른다.
      */
     fun cut(reattachedAt: Long, stopAt: Long) {
-        val lastCutAt = stopAt - waits.handoverReserve.toNanos()
-        val succeeded = awaitSuccessor(
-            minOf(reattachedAt + waits.handoverAttach.toNanos(), lastCutAt - waits.handoverContext.toNanos()),
-        )
+        val deadlines = cutDeadlines(reattachedAt, stopAt, waits)
+        val succeeded = awaitSuccessor(deadlines.successorBy)
         // 겹치기를 모르는 서버(롤백·섞인 배포)도 에포크를 올린다. 확정을 안 들어 겹치는 동안 둘이 같은 말을 적으므로 곧바로 끝낸다
         val accepted = succeeded &&
             runCatching { handoverHandler.handoverAccepted(sessionId, epoch) }.getOrDefault(false)
         val overlapStartedAt = System.nanoTime()
         if (accepted) {
             beginOverlap()
-            val capAt = minOf(overlapStartedAt + waits.handoverCap.toNanos(), lastCutAt)
+            val capAt = deadlines.capAt(overlapStartedAt)
             while (!socketClosed && System.nanoTime() < capAt) {
                 // DB 가 안 되면 멈춘 것으로 본다 — 자르지 않고 받아 적는 쪽이 안 잃는다
                 successorHeardMs = runCatching { handoverHandler.handoverHeard(sessionId, epoch) }.getOrNull()
@@ -119,29 +118,18 @@ internal class HandoverSender(
         val keepsUp = accepted && !socketClosed && successorHeard(attachment.chunks.receivedEndMs())
         // 새 스트림이 듣기 전부터 확정 전인 말은 옛 스트림만 들었다. 마무리해 확정을 받는다
         val unconfirmed = keepsUp && unconfirmedBeforeOverlap()
-        val how = when {
-            cutMs != null -> HandoverCutCause.ENDPOINT
+        val facts = CutFacts(cutMs != null, succeeded, accepted, keepsUp, unconfirmed, socketClosed)
+        var how = decideCut(facts)
+        when (how) {
+            HandoverCutCause.ENDPOINT -> Unit
 
-            keepsUp && !unconfirmed -> {
-                cutAtCap()
-                HandoverCutCause.CAP
-            }
+            HandoverCutCause.CAP -> cutAtCap()
 
             else -> {
                 attachment.finishProvider()
                 cutAtEnd()
-                when {
-                    socketClosed -> HandoverCutCause.SOCKET_CLOSED
-
-                    !succeeded -> HandoverCutCause.NO_SUCCESSOR
-
-                    !accepted -> HandoverCutCause.LEGACY
-
-                    unconfirmed -> HandoverCutCause.UNCONFIRMED
-
-                    // 새 스트림이 멈췄거나, 조용해서 따라온 것을 못 봤다
-                    else -> HandoverCutCause.UNHEARD
-                }
+                // 마무리하는 동안 브라우저가 옛 소켓을 닫았을 수 있다. 까닭은 마무리 뒤의 소켓으로 정한다
+                how = decideCut(facts.copy(socketClosed = socketClosed))
             }
         }
         val published = publish(checkNotNull(cutMs), atEnd = how == HandoverCutCause.ENDPOINT)
@@ -207,25 +195,16 @@ internal class HandoverSender(
         cutFromMs = fromMs + waits.handoverContext.toMillis()
     }
 
-    /** 새 스트림이 들은 끝이 [atMs] 에서 [TranscriptionWaits.handoverStall] 안이다. */
-    private fun successorHeard(atMs: Long): Boolean =
-        successorHeardMs?.let { it >= atMs - waits.handoverStall.toMillis() } == true
+    private fun successorHeard(atMs: Long): Boolean = successorHeard(successorHeardMs, atMs, waits.handoverStall)
 
     /**
      * 겹치는 중 새 스트림이 문맥을 들은 뒤의 `<end>` 자리. 그 자리는 바로 앞 확정 토큰의 끝이다. 새 스트림이 거기까지 따라오지
      * 않았으면 건너뛴다. `branch.lock` 안에서 부른다.
      */
     fun cutIndex(tokens: List<TranscriptToken>, axis: (Long) -> Long): Int? {
-        val from = cutFromMs
-        tokens.forEachIndexed { index, token ->
-            if (token.isEndMarker) {
-                val at = lastFinalEndMs
-                if (from != null && at != null && at >= from && successorHeard(at)) return index
-            } else if (token.isFinal && !token.isMarker) {
-                lastFinalEndMs = token.onMeetingAxis(axis).endMs
-            }
-        }
-        return null
+        val scan = scanForCut(tokens, axis, lastFinalEndMs, cutFromMs, ::successorHeard)
+        lastFinalEndMs = scan.lastFinalEndMs
+        return scan.index
     }
 
     /** [cutIndex] 가 찾은 `<end>` 에서 자른다. `branch.lock` 안에서 부른다. */
@@ -261,4 +240,82 @@ internal class HandoverSender(
         cutMs = at
         cutLatch.countDown()
     }
+}
+
+/** [HandoverSender.cut] 이 자른 까닭을 고를 때 본 것. */
+internal data class CutFacts(
+    /** 업체 갈래가 `<end>` 에서 이미 잘랐다. */
+    val cutAtEndpoint: Boolean,
+    /** 새 부착이 시한 안에 붙었다. */
+    val succeeded: Boolean,
+    /** 새 부착이 넘겨받았다고 세션 행에 적었다. */
+    val accepted: Boolean,
+    /** 새 스트림이 받은 끝까지 따라왔다. */
+    val keepsUp: Boolean,
+    /** 새 스트림이 듣기 전부터 확정 전인 말이 있다. */
+    val unconfirmed: Boolean,
+    val socketClosed: Boolean,
+)
+
+/** 상한까지 기다린 뒤의 자르는 법. [HandoverCutCause.ENDPOINT]·[HandoverCutCause.CAP] 이 아니면 옛 스트림을 마무리한 끝에서 자른다. */
+internal fun decideCut(f: CutFacts): HandoverCutCause = when {
+    f.cutAtEndpoint -> HandoverCutCause.ENDPOINT
+
+    f.keepsUp && !f.unconfirmed -> HandoverCutCause.CAP
+
+    f.socketClosed -> HandoverCutCause.SOCKET_CLOSED
+
+    !f.succeeded -> HandoverCutCause.NO_SUCCESSOR
+
+    !f.accepted -> HandoverCutCause.LEGACY
+
+    f.unconfirmed -> HandoverCutCause.UNCONFIRMED
+
+    // 새 스트림이 멈췄거나, 조용해서 따라온 것을 못 봤다
+    else -> HandoverCutCause.UNHEARD
+}
+
+/** 겹쳐서 넘기기의 시한([System.nanoTime]). 드레인 시한 앞 [TranscriptionWaits.handoverReserve] 안에서 자른다. */
+internal data class CutDeadlines(val successorBy: Long, val lastCutAt: Long, private val capNanos: Long) {
+    fun capAt(overlapStartedAt: Long): Long = minOf(overlapStartedAt + capNanos, lastCutAt)
+}
+
+/** 새 부착은 자르기 전에 문맥([TranscriptionWaits.handoverContext])을 들을 수 있을 때까지만 기다린다. */
+internal fun cutDeadlines(reattachedAt: Long, stopAt: Long, waits: TranscriptionWaits): CutDeadlines {
+    val lastCutAt = stopAt - waits.handoverReserve.toNanos()
+    return CutDeadlines(
+        successorBy = minOf(reattachedAt + waits.handoverAttach.toNanos(), lastCutAt - waits.handoverContext.toNanos()),
+        lastCutAt = lastCutAt,
+        capNanos = waits.handoverCap.toNanos(),
+    )
+}
+
+/** 새 스트림이 들은 끝([heardMs])이 [atMs] 에서 [stall] 안이다. 모르면 안 따라온 것이다. */
+internal fun successorHeard(heardMs: Long?, atMs: Long, stall: Duration): Boolean =
+    heardMs?.let { it >= atMs - stall.toMillis() } == true
+
+/** 자를 `<end>` 의 자리와, 거기까지 본 마지막 확정 토큰의 끝(회의 축). */
+internal data class EndpointScan(val index: Int?, val lastFinalEndMs: Long?)
+
+/**
+ * [cutFromMs] 뒤에 끝난 확정 바로 다음 `<end>` 를 찾는다. 그 확정의 끝을 새 스트림이 [heard] 로 못 따라왔으면 건너뛴다. `<end>` 자리는
+ * 바로 앞 확정 토큰의 끝이라 앞 응답에서 본 [lastFinalEndMs] 를 이어 받는다.
+ */
+internal fun scanForCut(
+    tokens: List<TranscriptToken>,
+    axis: (Long) -> Long,
+    lastFinalEndMs: Long?,
+    cutFromMs: Long?,
+    heard: (atMs: Long) -> Boolean,
+): EndpointScan {
+    var last = lastFinalEndMs
+    tokens.forEachIndexed { index, token ->
+        if (token.isEndMarker) {
+            val at = last
+            if (cutFromMs != null && at != null && at >= cutFromMs && heard(at)) return EndpointScan(index, last)
+        } else if (token.isFinal && !token.isMarker) {
+            last = token.onMeetingAxis(axis).endMs
+        }
+    }
+    return EndpointScan(null, last)
 }
