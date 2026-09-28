@@ -161,5 +161,14 @@ class HandoverSpliceTest :
 
                 tokens.from(splice.startIndex) shouldBe " 다음"
             }
+
+            // astra 적대 리뷰(APP-728 6회차) P1. 옛 끝 어절이 길어 시작이 창 밖이면 맞춤 후보에서 빠져, 넘긴 같은 말을 옛 끝으로 잡았다
+            it("시작이 창 밖이어도 끝이 창 안인 토큰은 글자 맞춤 후보다") {
+                val tokens = listOf(t(" 취소", 8_160, 9_960), t(" 취소", 10_060, 10_360), end())
+
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "취소", atEnd = false)
+
+                tokens.from(splice.startIndex) shouldBe " 취소"
+            }
         }
     })

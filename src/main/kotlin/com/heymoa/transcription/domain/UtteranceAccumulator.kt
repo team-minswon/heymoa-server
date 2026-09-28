@@ -37,12 +37,7 @@ class UtteranceAccumulator {
          * 다른 부착이 같은 소리를 먼저 저장한 것이다.
          */
         fun outside(covered: List<LongRange>): Utterance? {
-            // 시작만 보면 다른 스트림이 조금 앞당겨 찍은 어절이 남는다. 가운데까지 본다
-            val keep = spans.indices.filter { i ->
-                val span = spans[i]
-                val middle = (span.startedAtMs + span.endedAtMs) / 2
-                covered.none { span.startedAtMs in it || middle in it }
-            }
+            val keep = spans.indices.filter { i -> covered.none { spans[i].startedAtMs in it } }
             if (keep.size == tokens.size) return this
             val kept = keep.map(tokens::get)
             val text = kept.joinToString("") { it.text }.trim()
@@ -146,6 +141,10 @@ class UtteranceAccumulator {
      * 끊기면 그 발화가 사라진다.
      */
     fun drain(toMeetingMs: (Long) -> Long): Utterance? = take(toMeetingMs)
+
+    /** 아직 확정 전인 말이 시작한 자리(회의 축). 없으면 null. */
+    fun unconfirmedFromMs(toMeetingMs: (Long) -> Long): Long? =
+        partial.filterNot { it.isMarker }.minOfOrNull { toMeetingMs(it.startMs) }
 
     /**
      * 확정된 말의 **마지막 어절 앞**에서 자른다(APP-728). 그 앞은 발화로 내고, 어절 시작을 회의 축으로 돌려준 뒤 둘 다 비운다.

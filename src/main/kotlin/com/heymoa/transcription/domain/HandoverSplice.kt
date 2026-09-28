@@ -18,12 +18,15 @@ import kotlin.math.abs
  *    잘랐으면(상한·마무리·대신 쓴 이음매) 자른 자리를 가로지른 발화의 뒤쪽은 새 스트림 몫이다.
  * 3. **시각** — [cutMs] 뒤에 시작한 첫 토큰부터.
  *
+ * 새 스트림이 [cutMs] 뒤 소리부터 들었으면([heardFromMs]) 겹친 말이 있을 수 없어 아무것도 떼지 않는다(**뒤**) — 옛 web 은 옛 소켓을
+ * 곧바로 닫아 새 스트림이 자른 자리 뒤부터 듣는다. 그때 곧바로 다시 한 같은 말을 글자로 떼면 새 말을 잃는다.
+ *
  * 2·3 이면 [tail] 끝과 겹치는 머리(2자 이상, [cutMs] 1초 안)를 뗀다. 끝으로 앞머리에 남은 문장부호·표시를 버린다.
  *
  * [tokens] 는 확정 토큰과 `<end>` 표시를 받은 순서대로, 시각은 회의 축이다. 표시의 자리는 바로 앞 확정 토큰의 끝이다.
  */
 object HandoverSplice {
-    enum class Rule { ALIGN, END, TIME }
+    enum class Rule { ALIGN, END, TIME, AFTER }
 
     data class Result(val startIndex: Int, val rule: Rule)
 
@@ -53,23 +56,47 @@ object HandoverSplice {
         return false
     }
 
-    fun startIndex(tokens: List<Token>, cutMs: Long, tail: String, atEnd: Boolean): Result {
+    fun startIndex(
+        tokens: List<Token>,
+        cutMs: Long,
+        tail: String,
+        atEnd: Boolean,
+        heardFromMs: Long = Long.MIN_VALUE,
+    ): Result {
+        if (heardFromMs >= cutMs) return Result(skipLeading(tokens, 0), Rule.AFTER)
         val tailChars = normalize(tail).takeLast(TAIL_CHARS)
         val (start, rule) = align(tokens, cutMs, tailChars, minLength = if (atEnd) 3 else 2)?.let { it to Rule.ALIGN }
             ?: afterEnd(tokens, cutMs, tailChars, atEnd)?.let { it to Rule.END }
             ?: (tokens.indexOfFirst { !it.isMarker && it.startMs >= cutMs }.takeIf { it >= 0 } ?: tokens.size) to
             Rule.TIME
         // 글자 맞춤은 끝 글자를 이미 건넜다. 또 떼면 되풀이한 말(「50회, 50회면」)의 뒤엣것을 잃는다
-        var index = if (rule == Rule.ALIGN) start else dedupe(tokens, start, cutMs, tailChars)
+        return Result(
+            skipLeading(
+                tokens,
+                if (rule ==
+                    Rule.ALIGN
+                ) {
+                    start
+                } else {
+                    dedupe(tokens, start, cutMs, tailChars)
+                },
+            ),
+            rule,
+        )
+    }
+
+    private fun skipLeading(tokens: List<Token>, from: Int): Int {
+        var index = from
         while (index < tokens.size && (tokens[index].isMarker || normalize(tokens[index].text).isEmpty())) index++
-        return Result(index, rule)
+        return index
     }
 
     private fun align(tokens: List<Token>, cutMs: Long, tailChars: String, minLength: Int): Int? {
         val owners = ArrayList<Int>()
         val text = StringBuilder()
         tokens.forEachIndexed { index, token ->
-            if (token.isMarker || abs(token.startMs - cutMs) > ALIGN_WINDOW_MS) return@forEachIndexed
+            val outside = abs(token.startMs - cutMs) > ALIGN_WINDOW_MS && abs(token.endMs - cutMs) > ALIGN_WINDOW_MS
+            if (token.isMarker || outside) return@forEachIndexed
             normalize(token.text).forEach {
                 text.append(it)
                 owners += index

@@ -130,7 +130,10 @@ class SonioxBranch(
     fun close(await: Duration = Duration.ZERO) {
         closing = true
         thread.interrupt()
-        if (!await.isZero) done.await(await.toMillis(), TimeUnit.MILLISECONDS)
+        if (!await.isZero && !done.await(await.toMillis(), TimeUnit.MILLISECONDS)) {
+            // 그 뒤로 온 업체 응답은 이음매를 안 거친다. 드문 일이라 알리기만 한다
+            log.warn("전사 갈래가 시한 안에 안 닫혔습니다: sessionId={}, timeoutMs={}", sessionId, await.toMillis())
+        }
     }
 
     private fun run() {

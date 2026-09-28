@@ -343,7 +343,7 @@ class TranscriptionSessionLifecycleHandler(
 
     /** 옛 스트림이 [cutMs](회의 축)에서 잘랐고 그때까지 낸 끝 글자가 [tail] 이다. */
     @Transactional
-    fun closeHandover(sessionId: String, fromEpoch: Int, cutMs: Long, tail: String, atEnd: Boolean) =
+    fun closeHandover(sessionId: String, fromEpoch: Int, cutMs: Long, tail: String, atEnd: Boolean): Boolean =
         sessionRepository.closeHandover(sessionId, fromEpoch, cutMs, tail.takeLast(HANDOVER_TAIL_CHARS), atEnd)
 
     /** [fromEpoch] 가 연 넘기기의 이음매. 아직 안 잘랐으면 null. */
@@ -378,8 +378,8 @@ class TranscriptionSessionLifecycleHandler(
      * 아직 아무것도 안 냈으므로 옛 부착들이 낸 것이다.
      */
     @Transactional(readOnly = true)
-    fun lastTranscribed(sessionId: String): HandoverCut? =
-        segmentRepository.findLatest(sessionId)?.let { HandoverCut(it.endedAtMs, it.text) }
+    fun lastTranscribed(sessionId: String, untilMs: Long?): HandoverCut? =
+        segmentRepository.findLatest(sessionId, untilMs)?.let { HandoverCut(it.endedAtMs, it.text) }
 
     /** 닫힌 세션의 종료 사유. 부착이 접힐 때 왜 접히는지 화면과 지표에 말하려고 읽는다. */
     @Transactional(readOnly = true)

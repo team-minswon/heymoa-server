@@ -187,13 +187,13 @@ class TranscriptionStreamHandlerTest :
             every { lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
             // 두 스트림 겹치기(APP-728)는 시험이 켤 때만. 안 열리면 드레인은 한 스트림으로 넘긴다
             every { lifecycle.openHandover(any(), any()) } returns false
-            every { lifecycle.closeHandover(any(), any(), any(), any(), any()) } just Runs
+            every { lifecycle.closeHandover(any(), any(), any(), any(), any()) } returns true
             every { lifecycle.handoverAccepted(any(), any()) } returns true
             every { lifecycle.handoverCut(any(), any()) } returns null
             every { lifecycle.handoverHeard(any(), any()) } returns null
             every { lifecycle.recordHandoverHeard(any(), any(), any(), any()) } just Runs
             every { lifecycle.abandonHandover(any(), any()) } just Runs
-            every { lifecycle.lastTranscribed(any()) } returns null
+            every { lifecycle.lastTranscribed(any(), any()) } returns null
             // 행의 조건부 UPDATE 처럼 먼저 적은 값이 이기고, 진 쪽은 이긴 값을 돌려받는다
             val storedOrigin = java.util.concurrent.atomic.AtomicReference<Long?>()
             every { lifecycle.fixCaptureOrigin(sessionId, any()) } answers {
@@ -2422,6 +2422,46 @@ class TranscriptionStreamHandlerTest :
                 }
             }
 
+            // astra 적대 리뷰(APP-728 6회차) P1. 상한에서 옛 스트림에 새 스트림이 듣기 전부터 확정 전인 말(「안녕」)만 있었는데, 새 스트림이
+            // 듣기 시작한 자리를 자른 자리로 남겨 새 부착이 그 앞을 버렸다
+            it("옛 서버는 상한에서 새 스트림이 듣기 전부터 확정 전인 말이 있으면 옛 스트림을 마무리해 그 끝에서 자른다") {
+                val fixture = fixture(waits = handoverWaits.copy(handoverCap = Duration.ofMillis(300)))
+                val saved = fixture.saved()
+                every { fixture.lifecycle.openHandover(sessionId, 1) } returns true
+                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.SUPERSEDED
+                every { fixture.lifecycle.handoverHeard(sessionId, 1) } returns Long.MAX_VALUE
+                every { fixture.connection.finish() } answers {
+                    fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Tokens(listOf(tok("안녕", 760, 960))))
+                    fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                }
+                fixture.attach()
+                fixture.sendAll(0..9)
+                fixture.tokens(tok("안녕", 760, 960, final = false))
+
+                fixture.handler.drainAll(drainWithin)
+
+                saved shouldContainExactly listOf("안녕")
+                verify { fixture.lifecycle.closeHandover(sessionId, 1, 960, match { it.endsWith("안녕") }, false) }
+            }
+
+            // astra 적대 리뷰(APP-728 6회차) P2. 자른 자리를 못 남겨도 남긴 것으로 셌다
+            it("옛 서버는 자른 자리를 세션 행에 못 남기면 남기지 못한 것으로 센다") {
+                MeterCapture().use { meters ->
+                    val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ofMillis(200)))
+                    fixture.saved()
+                    every { fixture.lifecycle.openHandover(sessionId, 1) } returns true
+                    every { fixture.lifecycle.closeHandover(any(), any(), any(), any(), any()) } returns false
+                    fixture.attach()
+                    fixture.sendAll(0..4)
+                    fixture.tokens(tok("안녕", 0, 400))
+
+                    fixture.handler.drainAll(drainWithin)
+
+                    meters.counter("transcription.handover.cut", "cause", "no_successor", "published", "false") shouldBe
+                        1.0
+                }
+            }
+
             val taking = AttachedTranscriptionSession(
                 sessionId,
                 noteId,
@@ -2609,7 +2649,7 @@ class TranscriptionStreamHandlerTest :
                 val fixture =
                     fixture(attached = taking, waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
                 val saved = fixture.saved()
-                every { fixture.lifecycle.lastTranscribed(sessionId) } returns HandoverCut(250, "기다린 탓으로 보입니다.")
+                every { fixture.lifecycle.lastTranscribed(sessionId, any()) } returns HandoverCut(250, "기다린 탓으로 보입니다.")
                 fixture.attach()
                 fixture.sendAll(0..19)
 
@@ -2625,7 +2665,7 @@ class TranscriptionStreamHandlerTest :
                 val fixture =
                     fixture(attached = taking, waits = periodsShortened.copy(handoverReserve = Duration.ofMillis(300)))
                 val saved = fixture.saved()
-                every { fixture.lifecycle.lastTranscribed(sessionId) } returns HandoverCut(250, "기다린 탓으로 보입니다.")
+                every { fixture.lifecycle.lastTranscribed(sessionId, any()) } returns HandoverCut(250, "기다린 탓으로 보입니다.")
                 val sink = fixture.attach()
                 fixture.sendAll(0..19)
                 fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
@@ -2686,7 +2726,7 @@ class TranscriptionStreamHandlerTest :
                     ),
                 )
                 val saved = fixture.saved()
-                every { fixture.lifecycle.lastTranscribed(sessionId) } returns HandoverCut(250, "기다린 탓으로 보입니다.")
+                every { fixture.lifecycle.lastTranscribed(sessionId, any()) } returns HandoverCut(250, "기다린 탓으로 보입니다.")
                 fixture.attach()
                 fixture.sendAll(0..19)
                 fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
@@ -2752,6 +2792,44 @@ class TranscriptionStreamHandlerTest :
                     eventually { saved.isNotEmpty() }
                     meters.counter("transcription.handover.splice", "rule", "align", "forced", "false") shouldBe 1.0
                 }
+            }
+
+            // astra 적대 리뷰(APP-728 6회차) P1. 옛 web 은 옛 소켓을 곧바로 닫아 새 스트림은 자른 자리 뒤 소리부터 듣는다. 그때 곧바로 다시
+            // 한 「네」가 옛 끝 글자와 같다고 발화 끝 규칙이 버렸다. 새 스트림이 옛 소리를 안 들었으면 겹친 말이 있을 수 없다
+            it("새 부착은 새 스트림이 자른 자리 뒤 소리부터 들었으면 아무것도 떼지 않는다") {
+                val fixture = fixture(attached = taking.copy(durableThroughSeq = 9))
+                val saved = fixture.saved()
+                every { fixture.lifecycle.handoverCut(sessionId, 1) } returns HandoverCut(1_000, "네", atEnd = false)
+                fixture.attach()
+                (10..29).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 20) { fixture.connection.sendAudio(any()) }
+
+                // 새 스트림의 0ms 는 조각 10(회의 축 1,000ms)이다
+                fixture.tokens(tok(" 네", 60, 360), end, tok(" 다음", 1_800, 2_000), end)
+
+                eventually { saved.size == 2 }
+                saved shouldContainExactly listOf("네", "다음")
+            }
+
+            // astra 적대 리뷰(APP-728 6회차) P1. 자른 자리를 끝내 모를 때 가장 늦게 저장된 발화를 이음매로 썼는데, 그새 다음 부착이 저장한
+            // 발화가 잡혀 이 부착만 들은 말을 통째로 버렸다. 이 부착이 든 말보다 뒤에 끝난 발화는 이음매가 아니다
+            it("새 부착은 대신 쓸 이음매를 든 말의 끝보다 앞에 끝난 발화에서 고른다") {
+                val fixture =
+                    fixture(attached = taking, waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
+                val saved = fixture.saved()
+                val latest = listOf(HandoverCut(250, "기다린 탓으로 보입니다."), HandoverCut(9_000, "다음 부착이 적은 말"))
+                every { fixture.lifecycle.lastTranscribed(sessionId, any()) } answers {
+                    val until = secondArg<Long?>()
+                    latest.filter { until == null || it.cutMs <= until }.maxByOrNull { it.cutMs }
+                }
+                fixture.attach()
+                fixture.sendAll(0..19)
+                fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
+                fixture.tokens(tok(" 1", 1_600, 1_660), tok("0", 1_660, 1_700), tok("번", 1_700, 1_760), end)
+                fixture.tokens(tok(" 다음", 3_200, 3_400), end)
+
+                eventually { saved.isNotEmpty() }
+                saved shouldContainExactly listOf("10번", "다음")
             }
 
             // 새 web 은 stop 을 보내기 전에 옛 소켓을 닫는다. 옛 서버는 옛 스트림을 마무리해 자르고, 새 부착은 그 자리를 기다려 잇는다

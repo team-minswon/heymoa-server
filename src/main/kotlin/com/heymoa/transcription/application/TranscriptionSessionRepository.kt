@@ -31,7 +31,7 @@ interface TranscriptionSessionRepository {
     fun openHandover(id: String, epoch: Int): Boolean
 
     /** [fromEpoch] 가 연 넘기기에 옛 스트림이 자른 자리를 적는다. */
-    fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String, atEnd: Boolean)
+    fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String, atEnd: Boolean): Boolean
 
     /** 아직 안 자른 [fromEpoch] 의 넘기기에 새 스트림이 들은 끝을 적는다. 지금 주인([epoch])만 적는다. */
     fun recordHandoverHeard(id: String, fromEpoch: Int, epoch: Int, heardMs: Long)

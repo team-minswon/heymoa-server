@@ -11,8 +11,8 @@ interface TranscriptSegmentRepository {
     /** 이 세션에 저장된 발화의 끝 중 가장 늦은 것. 봉인 못 하고 죽은 세션의 길이를 되짚는다. */
     fun maxEndedAtMs(transcriptionSessionId: String): Long?
 
-    /** 세션에서 가장 늦게 끝난 발화. */
-    fun findLatest(transcriptionSessionId: String): TranscriptSegment?
+    /** 세션에서 [untilMs] 까지 끝난 발화 중 가장 늦게 끝난 것. [untilMs] 가 null 이면 전부에서. */
+    fun findLatest(transcriptionSessionId: String, untilMs: Long?): TranscriptSegment?
 
     /** 이 세션에서 `[fromMs, toMs]` 와 겹치는 발화. */
     fun findOverlapping(

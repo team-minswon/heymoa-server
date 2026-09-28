@@ -580,10 +580,13 @@ class TranscriptionStreamHandler(
                 if (out.cut.await(waits.poll.toMillis(), TimeUnit.MILLISECONDS)) break
             }
         }
+        val keepsUp = accepted && !out.socketClosed && attachment.successorKeepsUp()
+        // 새 스트림이 듣기 전부터 확정 전인 말은 옛 스트림만 들었다. 마무리해 확정을 받는다
+        val unconfirmed = keepsUp && attachment.unconfirmedBeforeOverlap()
         val how = when {
             out.cutMs != null -> HandoverCutCause.ENDPOINT
 
-            accepted && !out.socketClosed && attachment.successorKeepsUp() -> {
+            keepsUp && !unconfirmed -> {
                 attachment.cutAtCap()
                 HandoverCutCause.CAP
             }
@@ -598,6 +601,8 @@ class TranscriptionStreamHandler(
 
                     !accepted -> HandoverCutCause.LEGACY
 
+                    unconfirmed -> HandoverCutCause.UNCONFIRMED
+
                     // 새 스트림이 멈췄거나, 조용해서 따라온 것을 못 봤다
                     else -> HandoverCutCause.UNHEARD
                 }
@@ -608,8 +613,8 @@ class TranscriptionStreamHandler(
         // 채 내려가면 아무도 안 적는다. 안 남기면 새 부착은 기다리다 가장 늦게 저장된 발화에서 잇는다
         attachment.flushPendingUtterances()
         val unsaved = attachment.pendingUtteranceCount()
-        val published = unsaved == 0 && !out.blind
-        if (!published) {
+        val publishable = unsaved == 0 && !out.blind
+        if (!publishable) {
             log.warn(
                 "겹친 옛 스트림의 자른 자리 앞을 다 적지 못해 자른 자리를 안 남깁니다: sessionId={}, epoch={}, unsaved={}, blind={}",
                 attachment.sessionId,
@@ -617,7 +622,8 @@ class TranscriptionStreamHandler(
                 unsaved,
                 out.blind,
             )
-        } else {
+        }
+        val published = publishable &&
             runCatching {
                 lifecycleHandler.closeHandover(
                     attachment.sessionId,
@@ -634,8 +640,7 @@ class TranscriptionStreamHandler(
                     attachment.epoch,
                     it.javaClass.simpleName,
                 )
-            }
-        }
+            }.getOrDefault(false)
         metrics.handoverCut(how, published)
         log.info(
             "겹친 옛 스트림을 잘랐습니다: sessionId={}, epoch={}, cutMs={}, cause={}, successor={}, successorHeardMs={}, " +
@@ -1081,6 +1086,10 @@ class TranscriptionStreamHandler(
 
         /** 업체가 말을 하나라도 답했다(확정이 아니어도). */
         private var heardWords = false
+
+        /** 이 부착이 업체에 처음 보낸 소리의 자리(캡처 샘플). 새 스트림이 어디부터 들었나. */
+        @Volatile
+        private var providerFromSamples: Long? = null
         private var lastFinalEndMs: Long? = null
         private var emittedTail = ""
         private var lastEmittedEndMs: Long? = null
@@ -1193,7 +1202,10 @@ class TranscriptionStreamHandler(
 
         /** 갈래가 끝내는 중이라 안 받으면 그 소리는 S3 에만 있다. */
         private fun offerToProvider(chunk: HeldChunk) {
-            if (branch.offer(chunk.chunkSeq, chunk.captureSamples, chunk.audio)) return
+            if (branch.offer(chunk.chunkSeq, chunk.captureSamples, chunk.audio)) {
+                if (providerFromSamples == null) providerFromSamples = chunk.captureSamples
+                return
+            }
             val startMs = meetingMsOf(chunk.captureSamples)
             val endMs = meetingMsOf(chunk.captureSamples + MeetingAxis.samplesOf(chunk.audio.size.toLong()))
             onGap(TranscriptGap.Kind.NOT_SENT, startMs, endMs)
@@ -1465,6 +1477,12 @@ class TranscriptionStreamHandler(
         private fun successorHeard(atMs: Long): Boolean =
             outgoing?.successorHeardMs?.let { it >= atMs - waits.handoverStall.toMillis() } == true
 
+        /** 새 스트림이 듣기 시작한 자리 앞에서 시작한 말이 아직 확정 전이다. */
+        fun unconfirmedBeforeOverlap(): Boolean = branch.lock.withLock {
+            val from = outgoing?.overlapFromMs ?: return@withLock false
+            accumulator.unconfirmedFromMs(lastAxis)?.let { it < from } == true
+        }
+
         /** 상한에서 새 스트림이 지금 받은 소리를 따라오고 있다. */
         fun successorKeepsUp(): Boolean = successorHeard(meetingMsOf(captureEndSamples))
 
@@ -1557,7 +1575,8 @@ class TranscriptionStreamHandler(
 
         /** 옛 스트림이 자른 자리를 끝내 모를 때 대신 쓰는 이음매. 가장 늦게 저장된 발화다. */
         private fun lastTranscribed(): HandoverCut? = runCatching {
-            lifecycleHandler.lastTranscribed(sessionId)
+            // 이 부착이 든 말보다 뒤에 끝난 발화는 다음 부착이 낸 것이다. 그걸 이음매로 쓰면 이 부착만 들은 말을 버린다
+            lifecycleHandler.lastTranscribed(sessionId, branch.lock.withLock { incoming?.heldEndMs() })
         }.getOrNull()
 
         /** stop 이 넘겨받는 중이면 옛 스트림이 자르기를 [until] 까지 기다린다. */
@@ -1569,7 +1588,7 @@ class TranscriptionStreamHandler(
                     incoming.cutKnown(it)
                     return
                 }
-                Thread.sleep(waits.poll.toMillis())
+                Thread.sleep(minOf(waits.poll.toNanos(), until - System.nanoTime()).coerceAtLeast(0) / 1_000_000)
             }
         }
 
@@ -1630,12 +1649,23 @@ class TranscriptionStreamHandler(
              */
             private fun show(pending: List<SonioxRealtimeTranscriptionEvent.Token>) {
                 val cut = cut ?: return
-                val shown = held.drop(HandoverSplice.startIndex(held, cut.cutMs, cut.tail, cut.atEnd).startIndex)
+                val shown = held.drop(spliceAt(cut).startIndex)
                 val current = shown.drop(shown.indexOfLast { it.isMarker } + 1)
                 val confirmedText = current.joinToString("") { it.text }.trimStart()
                 val pendingText = pending.joinToString("") { it.text }
                 emitPartial(confirmedText, if (confirmedText.isEmpty()) pendingText.trimStart() else pendingText)
             }
+
+            private fun spliceAt(cut: HandoverCut) = HandoverSplice.startIndex(
+                held,
+                cut.cutMs,
+                cut.tail,
+                cut.atEnd,
+                providerFromSamples?.let(::meetingMsOf) ?: Long.MIN_VALUE,
+            )
+
+            /** 든 확정 중 가장 늦게 끝난 자리(회의 축). */
+            fun heldEndMs(): Long? = held.lastOrNull { !it.isMarker }?.endMs
 
             fun cutKnown(cut: HandoverCut) {
                 branch.lock.withLock {
@@ -1675,7 +1705,7 @@ class TranscriptionStreamHandler(
                 val cut = cut
                 val settled = cut != null && HandoverSplice.settled(held, cut.cutMs)
                 if (!settled && !force) return
-                val splice = cut?.let { HandoverSplice.startIndex(held, it.cutMs, it.tail, it.atEnd) }
+                val splice = cut?.let(::spliceAt)
                 val start = splice?.startIndex ?: 0
                 val rest = held.drop(start)
                 val droppedTokens = held.take(start).count { !it.isMarker }

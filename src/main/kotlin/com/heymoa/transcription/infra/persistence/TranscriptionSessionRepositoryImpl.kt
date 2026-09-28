@@ -34,9 +34,8 @@ class TranscriptionSessionRepositoryImpl(
     override fun openHandover(id: String, epoch: Int): Boolean =
         transcriptionSessionJpaRepository.openHandover(id, epoch) > 0
 
-    override fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String, atEnd: Boolean) {
-        transcriptionSessionJpaRepository.closeHandover(id, fromEpoch, cutMs, tail, atEnd)
-    }
+    override fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String, atEnd: Boolean): Boolean =
+        transcriptionSessionJpaRepository.closeHandover(id, fromEpoch, cutMs, tail, atEnd) > 0
 
     override fun recordHandoverHeard(id: String, fromEpoch: Int, epoch: Int, heardMs: Long) {
         transcriptionSessionJpaRepository.recordHandoverHeard(id, fromEpoch, epoch, heardMs)
