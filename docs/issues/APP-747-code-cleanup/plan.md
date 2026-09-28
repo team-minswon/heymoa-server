@@ -99,3 +99,14 @@
 - 발화 저장이 `branch.lock` 을 쥔 채 DB 를 부르는 구조 — 동작을 바꾸는 판단
 - `HandoverCutCause.LEGACY` 이름 — 롤백 창이 닫힌 뒤
 - `TranscriptionMetrics` 의 커밋 뒤 실행 부분 — 공용 헬퍼 작업자 몫
+
+## 채팅·노트 토픽 (같은 PR, 브랜치 refactor/app-747/agentchat-part 에서 옮겨 옴)
+
+1. 노트 토픽 멤버십 판정을 하나로 합치고, 구독 순간 인프라 장애는 `UNAVAILABLE` 로 거절한다(asyncapi 사유 추가). 구독 등록부는 `NoteSubscriptionRegistry` 로 뗀다. 테스트 먼저.
+2. common `afterCommit` 하나를 여섯 곳이 쓴다.
+3. Dispatch 가 크리덴셜·표시 이름을 꺼낸다. `ClaimedApproval.workspaceId`, Create 합침, `StartedTurn` → String, heartbeat 상수 하나.
+4. `AgentChatEventParser` + sealed `AgentChatEvent` 로 프레임을 한 번만 읽는다. 행은 `TurnRows`, 승인 row 는 `ToolApprovals`, 확정은 행이 실어 온 `resolves` 로만.
+5. `TurnFrames.outcomeOf`, 종료 프레임은 ObjectMapper.
+6. 주석 정리.
+
+검증: `./gradlew spotlessCheck build`
