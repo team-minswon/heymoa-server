@@ -2370,6 +2370,23 @@ class TranscriptionStreamHandlerTest :
                 }
             }
 
+            it("옛 서버는 겹치는 중에 드레인 시한이 겹침 상한보다 먼저 오면 시한 안에 자르고 끝낸다") {
+                MeterCapture().use { meters ->
+                    // 남기는 몫(1초)을 뺀 자르는 시한은 드레인 시작 0.5초 뒤, 겹침 상한은 붙은 뒤 3초다
+                    val fixture = fixture(waits = handoverWaits.copy(handoverReserve = Duration.ofSeconds(1)))
+                    every { fixture.handover.openHandover(sessionId, 1) } returns true
+                    every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.SUPERSEDED
+                    every { fixture.handover.handoverHeard(sessionId, 1) } returns Long.MAX_VALUE
+                    fixture.attach()
+                    fixture.sendAll(0..9)
+
+                    // 드레인은 받은 시한(1.5초)에 돌아온다. 겹침 상한까지 끌면 그때 아직 안 잘랐다
+                    fixture.handler.drainAll(Duration.ofMillis(1_500))
+
+                    meters.counter("transcription.handover.cut", "cause", "cap", "published", "true") shouldBe 1.0
+                }
+            }
+
             // astra 적대 리뷰(APP-728 4회차) P1. 자른 자리까지의 발화를 못 저장했는데 자른 자리를 남기면, 새 부착은 그 말을 옛 스트림
             // 몫으로 버리고 옛 서버는 줄에 둔 채 내려가 아무도 안 적는다
             it("옛 서버는 자른 자리 앞 발화를 저장하지 못했으면 자른 자리를 남기지 않는다") {

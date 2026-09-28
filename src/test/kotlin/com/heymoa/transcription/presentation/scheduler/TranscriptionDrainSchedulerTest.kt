@@ -19,8 +19,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class TranscriptionDrainSchedulerTest {
     private val metadata = mockk<EcsTaskMetadataClient>()
@@ -120,21 +119,13 @@ class TranscriptionDrainSchedulerTest {
     fun `옮기기가 오래 걸려도 스케줄러 스레드를 붙잡지 않는다`() {
         every { metadata.isStopping() } returns true
         every { metadata.isOutOfLoadBalancer() } returns true
-        val release = CountDownLatch(1)
-        val moved = CountDownLatch(1)
-        every { handler.drainAll(any()) } answers {
-            release.await(5, TimeUnit.SECONDS)
-            moved.countDown()
-        }
+        val mover = AtomicReference<Thread>()
+        every { handler.drainAll(any()) } answers { mover.set(Thread.currentThread()) }
 
-        try {
-            scheduler.run()
+        scheduler.run()
 
-            verify(timeout = 1_000) { handler.drainAll(any()) }
-            assertThat(moved.count).isEqualTo(1)
-        } finally {
-            release.countDown()
-        }
+        verify(timeout = 1_000) { handler.drainAll(any()) }
+        assertThat(mover.get()).isNotSameAs(Thread.currentThread())
     }
 
     @Test
