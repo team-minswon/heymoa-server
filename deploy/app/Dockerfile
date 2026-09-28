@@ -81,6 +81,18 @@ ENV OTEL_INSTRUMENTATION_SPRING_SCHEDULING_ENABLED=false
 # JDBC 를 끄면 요청의 쿼리까지 사라지므로 그쪽은 안 건드린다.
 ENV OTEL_INSTRUMENTATION_HIBERNATE_ENABLED=false
 #
+# 남은 겹은 Spring Data 다 (APP-741). 리포지토리 호출마다 `NoteJpaRepository.findById` 같은
+# INTERNAL 스팬이 대개 그 아래 JDBC 스팬 하나를 감쌀 뿐이라, server 스팬의 1/3(290/s 중 98/s)이었다.
+# 끄면 JDBC 스팬이 HTTP 스팬 바로 아래 붙는다. 실패한 **SQL** 의 ERROR·문장·exception 은 JDBC 스팬에
+# 그대로 남는다 — 로컬에서 에이전트를 붙여 봤다. 전사 조회 한 건 16 → 9~10 스팬.
+# 잃는 것: SQL 을 내기 전에 끝나는 호출(`save()` 가 flush 전에 돌아오는 경우 등)의 시간과 그 안의
+# 예외. 그런 예외는 HTTP 스팬의 ERROR 와 로그로 본다.
+#
+# 이름이 `postgres` 뿐인 스팬도 JDBC 문장이다 — 커넥션 스팬이 아니다. 빈 문장("")은 Hikari 가
+# 꺼낼 때 부르는 pgjdbc `isValid()`, `SHOW`/`SET SESSION CHARACTERISTICS …` 은 REPEATABLE_READ
+# 트랜잭션의 격리수준 전환이다. 둘 다 실제 왕복이고 끄는 환경변수가 없어서 남긴다.
+ENV OTEL_INSTRUMENTATION_SPRING_DATA_ENABLED=false
+#
 # **헬스체크(`/actuator/health`)는 여기서 못 뺀다.** 자바 에이전트에는 URL 제외 환경변수가
 # 없고, 유일한 길이 `OTEL_EXPERIMENTAL_CONFIG_FILE` 의 `rule_based_routing` 샘플러다.
 # 그런데 그 파일을 켜면 **환경변수 설정을 전부 대체**하는데, OTLP 헤더가 Secrets Manager 에서
