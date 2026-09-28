@@ -19,6 +19,7 @@ import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.mockk.Runs
@@ -30,6 +31,7 @@ import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class NoteTopicEventListenerTest :
@@ -139,6 +141,30 @@ class NoteTopicEventListenerTest :
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
                 while (sent.size < events.size && System.nanoTime() < deadline) Thread.sleep(10)
                 sent shouldContainExactly events.map(mapper::from)
+            }
+
+            // codex 적대 리뷰 P2. 줄이 밀릴 때 종류를 안 가리고 버리면 final·녹음 종료까지 잃는다
+            it("발행이 밀리면 partial 만 버리고 final 과 상태는 줄에 둔다") {
+                val valkeyBack = CountDownLatch(1)
+                val sent = CopyOnWriteArrayList<NoteTopicMessage>()
+                val relay = mockk<NoteTopicRelay>()
+                every { relay.publish(any(), any()) } answers {
+                    valkeyBack.await(5, TimeUnit.SECONDS)
+                    sent += secondArg<NoteTopicMessage>()
+                }
+                val listener = NoteTopicEventListener(relay, mapper)
+                val final = NoteTranscriptFinalEvent(NOTE_ID, SESSION_ID, SEGMENT_ID, UTTERANCE_ID, 1, "안녕", 0, 400)
+
+                repeat(2_000) {
+                    listener.publish(NoteTranscriptPartialEvent(NOTE_ID, SESSION_ID, UTTERANCE_ID, "", "안"))
+                }
+                listener.publish(final)
+                listener.publish(NoteMeetingEndedEvent(NOTE_ID))
+                valkeyBack.countDown()
+                listener.close()
+
+                sent.filterIsInstance<NoteTopicMessage.TranscriptPartial>().size shouldBeLessThan 2_000
+                sent.takeLast(2) shouldContainExactly listOf(mapper.from(final), NoteTopicMessage.MeetingEnded())
             }
 
             it("AFTER_COMMIT이며 트랜잭션 없는 실시간 이벤트도 받는다") {

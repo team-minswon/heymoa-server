@@ -13,16 +13,20 @@ import com.heymoa.proposal.application.dto.TranscriptAnalysisRunAppliedEvent
 import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 import com.heymoa.proposal.presentation.api.dto.formatContextTimestamp
+import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
+import java.time.Duration
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -30,7 +34,8 @@ import java.util.concurrent.atomic.AtomicLong
  * 자리에서 명령 시한만큼 붙들려 같은 잠금을 쓰는 업체 전송이 밀린다(APP-743).
  *
  * ★ **발행 스레드는 하나다.** 같은 노트의 partial·final 은 녹음 잠금 아래에서 차례로 들어오므로 줄 하나를 한 스레드가 비우면 Valkey 에
- * 닿는 순서도 같다. 풀을 물리면 화면에서 글자가 뒤로 간다. 줄이 차면 버린다 — 팬아웃은 원래 잃어도 되는 Pub/Sub 이다.
+ * 닿는 순서도 같다. 풀을 물리면 화면에서 글자가 뒤로 간다. 줄이 밀리면 partial 부터 버린다 — 다음 partial·final 이 덮는다. 팬아웃은
+ * 원래 잃어도 되는 Pub/Sub 이다.
  */
 @Component
 class NoteTopicEventListener internal constructor(
@@ -43,20 +48,47 @@ class NoteTopicEventListener internal constructor(
 
     private val log = LoggerFactory.getLogger(javaClass)
     private val dropped = AtomicLong()
+    private val pending = AtomicInteger()
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     fun publish(event: NoteTopicEvent) {
         val message = mapper.from(event)
+        if (event is NoteTranscriptPartialEvent && pending.get() >= PARTIAL_BACKLOG) return drop(event)
+        pending.incrementAndGet()
         try {
-            publisher.execute { send(event, message) }
-        } catch (_: RejectedExecutionException) {
-            // Valkey 가 멎으면 토큰마다 여기에 온다. 로그가 소음이 되지 않게 접는다
-            val count = dropped.incrementAndGet()
-            if (count % DROP_LOG_EVERY ==
-                1L
-            ) {
-                log.warn("노트 토픽 발행 줄이 차서 버립니다: noteId={}, dropped={}", event.noteId, count)
+            publisher.execute {
+                try {
+                    send(event, message)
+                } finally {
+                    pending.decrementAndGet()
+                }
             }
+        } catch (_: RejectedExecutionException) {
+            pending.decrementAndGet()
+            drop(event)
+        }
+    }
+
+    /** 내려가기 전에 받아 둔 발행을 [SHUTDOWN_WAIT] 까지 마저 보낸다. 커밋된 final·녹음 종료가 줄에 남은 채 사라지지 않게. */
+    @PreDestroy
+    fun close() {
+        val service = publisher as? ExecutorService ?: return
+        service.shutdown()
+        if (!service.awaitTermination(SHUTDOWN_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+            log.warn("노트 토픽 발행을 다 못 보내고 내려갑니다: pending={}", pending.get())
+        }
+    }
+
+    private fun drop(event: NoteTopicEvent) {
+        // Valkey 가 멎으면 토큰마다 여기에 온다. 로그가 소음이 되지 않게 접는다
+        val count = dropped.incrementAndGet()
+        if (count % DROP_LOG_EVERY == 1L) {
+            log.warn(
+                "노트 토픽 발행이 밀려 버립니다: noteId={}, event={}, dropped={}",
+                event.noteId,
+                event.javaClass.simpleName,
+                count,
+            )
         }
     }
 
@@ -95,11 +127,13 @@ class NoteTopicEventListener internal constructor(
     }
 
     private companion object {
-        const val QUEUE_CAPACITY = 1_024
+        const val PARTIAL_BACKLOG = 1_024
+        const val QUEUE_CAPACITY = 8_192
         const val DROP_LOG_EVERY = 1_000L
+        val SHUTDOWN_WAIT: Duration = Duration.ofSeconds(3)
 
         // ponytail: 한 스레드라 처리량이 Valkey 왕복 하나에 묶인다. 노트별 순서만 지키면 되므로 모자라면 noteId 로 나눈 단일 스레드 여럿
-        fun singlePublisher(): Executor = ThreadPoolExecutor(
+        fun singlePublisher(): ExecutorService = ThreadPoolExecutor(
             1,
             1,
             0,
