@@ -375,11 +375,12 @@ class TranscriptionSessionLifecycleHandler(
 
     /**
      * 옛 스트림이 끝내 자른 자리를 안 남겼을 때 대신 쓰는 이음매 — 이 세션에서 가장 늦게 끝난 발화의 끝과 글자. 넘겨받는 부착은
-     * 아직 아무것도 안 냈으므로 옛 부착들이 낸 것이다.
+     * 아직 아무것도 안 냈으므로 옛 부착들이 낸 것이다. 저장된 발화의 끝은 발화 끝이다 — 발화 가운데서 자른 것으로 보면 그 뒤로
+     * 밀려 찍힌 옛 끝 발화를 새 말로 보고 한 번 더 남긴다.
      */
     @Transactional(readOnly = true)
     fun lastTranscribed(sessionId: String, untilMs: Long?): HandoverCut? =
-        segmentRepository.findLatest(sessionId, untilMs)?.let { HandoverCut(it.endedAtMs, it.text) }
+        segmentRepository.findLatest(sessionId, untilMs)?.let { HandoverCut(it.endedAtMs, it.text, atEnd = true) }
 
     /** 닫힌 세션의 종료 사유. 부착이 접힐 때 왜 접히는지 화면과 지표에 말하려고 읽는다. */
     @Transactional(readOnly = true)

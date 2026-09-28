@@ -1526,11 +1526,13 @@ class TranscriptionStreamHandler(
         /**
          * 넘겨받는 동안 세션 행을 본다. 새 스트림이 들은 끝을 알리고, 옛 스트림이 자른 자리를 읽고, 든 것을 이을 수 있는지 본다. 부착이
          * 끝나도 자른 자리를 알 때까지는 계속한다 — 든 것은 옛 스트림이 낸 말과 겹쳐서 자른 자리 없이는 못 낸다.
-         * [TranscriptionWaits.handoverHold] 까지 모르면 가장 늦게 저장된 발화를 자른 자리로 보고 이은 뒤 넘기기를 거둔다.
+         * [TranscriptionWaits.handoverHold] 까지 모르면 가장 늦게 저장된 발화를 자른 자리로 보고 이은 뒤 넘기기를 거둔다. 자른 자리를
+         * 안 뒤로도 그만큼 새 스트림이 이음매 너머를 확정하지 않으면 그때 잇는다 — 들고 있는 동안은 이 부착을 겹쳐서 넘기지 못한다.
          */
         private fun watchHandover(incoming: Incoming) =
             Thread.ofVirtual().name("transcription-handover-$sessionId").start {
                 val deadline = System.nanoTime() + waits.handoverHold.toNanos()
+                var settleBy: Long? = null
                 var reportedHeardMs: Long? = null
                 while (true) {
                     if (branch.lock.withLock { incoming.cut == null }) {
@@ -1549,7 +1551,9 @@ class TranscriptionStreamHandler(
                     val released = branch.lock.withLock {
                         // 대신 쓸 이음매도 없으면 다 낸다. 있으면 그 이음매로 새 스트림이 너머를 확정하기를 기다린다
                         val cut = incoming.cut
-                        incoming.release(force = if (cut == null) expired else incoming.streamOver)
+                        if (cut != null && settleBy == null) settleBy = System.nanoTime() + waits.handoverHold.toNanos()
+                        val overdue = settleBy?.let { System.nanoTime() > it } == true
+                        incoming.release(force = if (cut == null) expired else incoming.streamOver || overdue)
                         incoming.released
                     }
                     if (expired) runCatching { lifecycleHandler.abandonHandover(sessionId, incoming.fromEpoch) }
@@ -1695,7 +1699,7 @@ class TranscriptionStreamHandler(
             }
 
             /**
-             * 새 스트림이 이음매가 걸린 구간을 다 확정했으면([HandoverSplice.settled]) 이음매 뒤를 발화로 넘긴다. 시간으로는 안 푼다 — 푼
+             * 새 스트림이 이음매가 걸린 구간을 다 확정했으면([HandoverSplice.settled]) 이음매 뒤를 발화로 넘긴다. 몇 초로는 안 푼다 — 푼
              * 뒤에 온 확정은 이음매를 안 거치므로, 늦게 온 겹친 확정이 두 번 남는다. 조용해서 확정이 안 오면 낼 것도 없다. [force] 면
              * 곧바로 넘긴다(스트림이 끝나 더 올 토큰이 없다). 자른 자리를 모르고(저장된 발화도 없으면) 다 넘기면 겹친 말은 저장이
              * 시간으로 빼지만, 밀려 찍힌 끝 음절은 안 빠질 수 있다.
@@ -1973,7 +1977,8 @@ data class TranscriptionWaits(
     val handoverCap: Duration = Duration.ofSeconds(16),
     /**
      * 새 부착이 옛 스트림의 자른 자리를 모른 채 기다리는 상한. 옛 서버가 자르기까지 최악은 새 부착 대기 + [handoverCap] + 마무리
-     * [providerFinish] 다. 넘으면 옛 서버가 죽은 것으로 보고 가장 늦게 저장된 발화를 이음매로 쓰고 넘기기를 거둔다.
+     * [providerFinish] 다. 넘으면 옛 서버가 죽은 것으로 보고 가장 늦게 저장된 발화를 이음매로 쓰고 넘기기를 거둔다. 자른 자리를 안 뒤
+     * 새 스트림이 이음매 너머를 확정하기를 기다리는 상한이기도 하다 — 흉내에서 최대 9초였다.
      */
     val handoverHold: Duration = Duration.ofSeconds(30),
     /**

@@ -2552,6 +2552,25 @@ class TranscriptionStreamHandlerTest :
                 saved shouldContainExactly listOf("20번.")
             }
 
+            // codex 적대 리뷰(gpt-6-sol) P2. 자른 자리를 안 뒤로는 시한이 없어, 새 스트림이 이음매 너머를 확정하지 않으면 지키는 스레드가
+            // 안 끝났고 그동안 이 부착은 겹쳐서 넘기지도 못했다
+            it("새 부착은 자른 자리를 안 뒤 상한까지 새 스트림이 이음매 너머를 확정하지 않으면 그때 잇는다") {
+                MeterCapture().use { meters ->
+                    val fixture =
+                        fixture(attached = taking, waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
+                    every { fixture.lifecycle.handoverCut(sessionId, 1) } returns
+                        HandoverCut(1_000, "회의는 오늘", atEnd = false)
+                    fixture.attach()
+                    fixture.sendAll(0..19)
+
+                    fixture.tokens(tok(" 오늘", 600, 900), tok(" 취소", 1_000, 1_300))
+
+                    eventually {
+                        meters.counter("transcription.handover.splice", "rule", "align", "forced", "true") == 1.0
+                    }
+                }
+            }
+
             it("새 부착은 옛 스트림이 끝내 자른 자리를 안 남기면 상한 뒤 든 것을 다 낸다") {
                 val fixture =
                     fixture(attached = taking, waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))

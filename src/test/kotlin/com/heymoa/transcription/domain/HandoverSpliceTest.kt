@@ -152,14 +152,30 @@ class HandoverSpliceTest :
                 tokens.from(splice.startIndex) shouldBe " 취소"
             }
 
-            // astra 적대 리뷰(APP-728 5회차) P2. 자른 자리를 모를 때는 가장 늦게 저장된 발화로 잇는데, 그 끝이 한 글자(「네」)면 글자 맞춤도
-            // 머리 떼기도 못 하고 발화 끝 규칙도 꺼져 한 번 더 남았다
-            it("발화 가운데서 잘랐어도 옛 끝 글자와 같은 말만인 발화는 발화 끝 규칙으로 뗀다") {
+            // codex 적대 리뷰(gpt-6-sol) P1. 발화 가운데서 잘랐으면 자른 자리 뒤에 시작한 말은 넘긴 말이다. 옛 끝 글자와 같은 말(「네」 뒤
+            // 「네」)이어도 버리면 잃는다. 자른 자리를 모를 때 대신 쓰는 이음매는 발화 끝이라 밀려 찍힌 옛 끝 발화는 위 규칙이 뗀다
+            it("발화 가운데서 잘랐으면 자른 자리 뒤에 시작한 발화는 옛 끝 글자와 같은 말만이어도 버리지 않는다") {
                 val tokens = listOf(t(" 네", 10_100, 10_200), end(), t(" 다음", 10_600, 10_900))
 
                 val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "네", atEnd = false)
 
-                tokens.from(splice.startIndex) shouldBe " 다음"
+                tokens.from(splice.startIndex) shouldBe " 네 다음"
+            }
+
+            // codex 적대 리뷰(gpt-6-sol) P1. 앞 말을 달리 적어 짧은 끝 글자로만 맞으면, 쉬었다 되풀이한 넘긴 말이 자른 자리에 더 가까이 끝나
+            // 그걸 옛 끝 글자로 잡고 버렸다. 넘긴 말은 자른 자리 뒤에 시작한다
+            it("같은 말이 되풀이돼도 자른 자리 뒤에 시작한 것은 옛 끝 글자로 잡지 않는다") {
+                val tokens = listOf(
+                    t(" 주문", 3_600, 3_950),
+                    t(" 취소", 4_050, 4_400),
+                    t(" 취소", 5_100, 5_450),
+                    t(" 합니다", 5_500, 5_900),
+                    end(),
+                )
+
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 5_000, tail = "주문을 취소", atEnd = false)
+
+                tokens.from(splice.startIndex) shouldBe " 취소 합니다"
             }
 
             // astra 적대 리뷰(APP-728 6회차) P1. 옛 끝 어절이 길어 시작이 창 밖이면 맞춤 후보에서 빠져, 넘긴 같은 말을 옛 끝으로 잡았다

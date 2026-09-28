@@ -12,10 +12,11 @@ import kotlin.math.abs
  * 그래서 차례로 본다.
  *
  * 1. **글자 맞춤** — [tail] 의 끝(3자 이상, 발화 가운데서 잘랐으면 2자 이상)을 [cutMs] ±1.5초에 시작한 새 토큰에서 토큰 경계에
- *    맞춰 찾고 그 뒤부터. 같은 말이 되풀이되면 [cutMs] 에 가장 가까이 끝난 것.
- * 2. **발화 끝** — 새 스트림의 `<end>` 가 [cutMs] ±0.6초 안에 있고, 그 발화가 [tail] 끝과 같은 말(밀려 찍힌 짧은 옛 끝 발화)이면 그
- *    뒤부터. 옛 스트림이 발화 끝에서 잘랐으면([atEnd]) [cutMs] 앞에 시작한 발화도 — 옛 스트림이 다 냈다. 발화 가운데서
- *    잘랐으면(상한·마무리·대신 쓴 이음매) 자른 자리를 가로지른 발화의 뒤쪽은 새 스트림 몫이다.
+ *    맞춰 찾고 그 뒤부터. 같은 말이 되풀이되면 [cutMs] 앞에 시작한 것 중 [cutMs] 에 가장 가까이 끝난 것 — 넘긴 말은 [cutMs] 뒤에
+ *    시작한다. 그런 것이 없으면(옛 끝 글자가 밀려 찍혔다) 가장 앞의 것.
+ * 2. **발화 끝** — 새 스트림의 `<end>` 가 [cutMs] ±0.6초 안에 있으면 그 뒤부터. 옛 스트림이 발화 끝에서 잘랐으면([atEnd]) 그
+ *    발화가 [cutMs] 앞에 시작했거나 [tail] 끝과 같은 말(밀려 찍힌 짧은 옛 끝 발화)일 때 — 옛 스트림이 다 냈다. 발화 가운데서
+ *    잘랐으면(상한·마무리) 둘 다일 때만이다. 자른 자리를 가로지른 발화의 뒤쪽과 자른 자리 뒤에 시작한 말은 같은 말이어도 넘긴 말이다.
  * 3. **시각** — [cutMs] 뒤에 시작한 첫 토큰부터.
  *
  * 새 스트림이 [cutMs] 뒤 소리부터 들었으면([heardFromMs]) 겹친 말이 있을 수 없어 아무것도 떼지 않는다(**뒤**) — 옛 web 은 옛 소켓을
@@ -111,7 +112,8 @@ object HandoverSplice {
                 if (end == owners.size || owners[end] != owners[end - 1]) hits += owners[end - 1]
                 at = text.indexOf(suffix, at + 1)
             }
-            hits.minByOrNull { abs(tokens[it].endMs - cutMs) }?.let { return it + 1 }
+            val beforeCut = hits.filter { tokens[it].startMs < cutMs }
+            (beforeCut.minByOrNull { abs(tokens[it].endMs - cutMs) } ?: hits.minOrNull())?.let { return it + 1 }
         }
         return null
     }
@@ -129,8 +131,9 @@ object HandoverSplice {
                 return@forEachIndexed
             }
             val at = lastEndMs
-            val sameAsTail =
-                (atEnd && startMs?.let { it < cutMs } == true) || (text.isNotEmpty() && tailChars.endsWith(text))
+            val startedBefore = startMs?.let { it < cutMs } == true
+            val tailAgain = text.isNotEmpty() && tailChars.endsWith(text)
+            val sameAsTail = if (atEnd) startedBefore || tailAgain else startedBefore && tailAgain
             startMs = null
             text.setLength(0)
             if (at == null || !token.isEndMarker || !sameAsTail) return@forEachIndexed

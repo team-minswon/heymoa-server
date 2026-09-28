@@ -88,6 +88,20 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(handler.attach(userId, sessionId, null).handoverFromEpoch).isNull()
     }
 
+    // codex 적대 리뷰(gpt-6-sol) P1. 대신 쓰는 이음매는 저장된 발화의 끝이다. 발화 가운데서 자른 것으로 보면 그 뒤로 밀려 찍힌 옛 끝
+    // 발화를 새 말로 보고 한 번 더 남긴다
+    @Test
+    fun `옛 스트림이 자른 자리를 끝내 모를 때 대신 쓰는 이음매는 든 말 앞에 끝난 가장 늦은 발화의 끝이다`() {
+        val fixture = saveStartedFixture()
+        val session = saveActiveSession(fixture.note, attachedEpochs = 2)
+        val sessionId = requireNotNull(session.id)
+        segmentJpaRepository.saveAndFlush(TranscriptSegment.create(sessionId, session.noteId, 1, "알겠습니다", 1_000, 2_000))
+        segmentJpaRepository.saveAndFlush(TranscriptSegment.create(sessionId, session.noteId, 2, "네", 2_500, 2_700))
+        segmentJpaRepository.saveAndFlush(TranscriptSegment.create(sessionId, session.noteId, 3, "다음 말", 9_000, 9_500))
+
+        assertThat(handler.lastTranscribed(sessionId, 5_000)).isEqualTo(HandoverCut(2_700, "네", atEnd = true))
+    }
+
     // 넘겨받는 중 브라우저가 또 붙으면(에포크 둘 오름) 새 부착도 아직 안 자른 넘기기를 넘겨받는다. 들은 끝은 지금 주인만 적는다
     @Test
     fun `안 자른 넘기기는 다음 부착들이 넘겨받고, 들은 끝은 지금 주인만 적고 주인이 바뀌면 지우며, 거두면 더는 안 넘겨받는다`() {
