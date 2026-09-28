@@ -441,11 +441,7 @@ class TranscriptionStreamHandler(
      */
     fun drainAll(within: Duration) {
         val stopAt = System.nanoTime() + within.toNanos()
-        val handover = waits.handoverAttach.plus(waits.handoverCap)
-        val budget = minOf(
-            waits.drainSpread.plus(maxOf(waits.drainEndpoint, handover)).plus(waits.flush).plus(waits.providerFinish),
-            within,
-        )
+        val budget = waits.drainBudget(within)
         if (!draining.compareAndSet(false, true)) {
             drained.await(budget.toMillis(), TimeUnit.MILLISECONDS)
             return
@@ -464,7 +460,7 @@ class TranscriptionStreamHandler(
         val results = ConcurrentHashMap.newKeySet<Pair<Long, Long>>()
         val deadline = startedAt + budget.toNanos()
         all.mapIndexed { index, attachment ->
-            val spreadMs = waits.drainSpread.toMillis() * index / all.size
+            val spreadMs = waits.drainSpreadMs(index, all.size)
             Thread.ofVirtual().name("transcription-drain-${attachment.sessionId}").start {
                 Thread.sleep(spreadMs)
                 drain(attachment, spreadMs, waits.drainEndpoint, stopAt)?.let(results::add)
