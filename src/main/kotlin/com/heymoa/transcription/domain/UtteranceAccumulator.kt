@@ -37,7 +37,12 @@ class UtteranceAccumulator {
          * 다른 부착이 같은 소리를 먼저 저장한 것이다.
          */
         fun outside(covered: List<LongRange>): Utterance? {
-            val keep = spans.indices.filter { i -> covered.none { spans[i].startedAtMs in it } }
+            // 시작만 보면 다른 스트림이 조금 앞당겨 찍은 어절이 남는다. 가운데까지 본다
+            val keep = spans.indices.filter { i ->
+                val span = spans[i]
+                val middle = (span.startedAtMs + span.endedAtMs) / 2
+                covered.none { span.startedAtMs in it || middle in it }
+            }
             if (keep.size == tokens.size) return this
             val kept = keep.map(tokens::get)
             val text = kept.joinToString("") { it.text }.trim()

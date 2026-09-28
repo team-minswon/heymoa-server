@@ -2392,6 +2392,20 @@ class TranscriptionStreamHandlerTest :
                 verify { fixture.lifecycle.closeHandover(sessionId, 1, 400, match { it.endsWith("안녕") }, false) }
             }
 
+            // astra 적대 리뷰(APP-728 5회차) P1. 옛 스트림이 마무리 시한까지 확정을 못 내 낸 말이 없는데, 받은 소리의 끝을 자른 자리로
+            // 남겨 새 부착이 그 앞을 옛 스트림 몫으로 버렸다
+            it("옛 서버는 들은 말을 하나도 못 내고 끝내면 자른 자리를 남기지 않는다") {
+                val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ofMillis(200)))
+                every { fixture.lifecycle.openHandover(sessionId, 1) } returns true
+                fixture.attach()
+                fixture.sendAll(0..4)
+                fixture.tokens(tok("안녕", 0, 400, final = false))
+
+                fixture.handler.drainAll(drainWithin)
+
+                verify(exactly = 0) { fixture.lifecycle.closeHandover(any(), any(), any(), any(), any()) }
+            }
+
             val taking = AttachedTranscriptionSession(
                 sessionId,
                 noteId,
@@ -2623,6 +2637,88 @@ class TranscriptionStreamHandlerTest :
 
                 eventually { saved.isNotEmpty() }
                 saved shouldContainExactly listOf("10번")
+            }
+
+            // astra 적대 리뷰(APP-728 5회차) P1. 든 채로 업체 오류(408)로 스트림이 끝났다. 자른 자리를 안 뒤 이을 때 `<end>` 없는 확정이
+            // 누산기에 남았고, 새 소리 없이 stop 하면 스트림 끝 알림이 다시 안 와 저장되지 않았다
+            it("새 부착은 든 채로 업체 오류로 스트림이 끝나면 그 자리를 발화 끝으로 잇는다") {
+                val fixture = fixture(attached = taking)
+                val saved = fixture.saved()
+                val cut = java.util.concurrent.atomic.AtomicReference<HandoverCut?>()
+                every { fixture.lifecycle.handoverCut(sessionId, 1) } answers { cut.get() }
+                fixture.attach()
+                fixture.sendAll(0..19)
+                fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
+                fixture.tokens(tok(" 1", 1_800, 1_860), tok("0", 1_860, 1_900), tok("번", 1_900, 1_920))
+                fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
+                Thread.sleep(100)
+
+                cut.set(HandoverCut(250, "기다린 탓으로 보입니다.", atEnd = true))
+
+                eventually { saved.isNotEmpty() }
+                saved shouldContainExactly listOf("10번")
+            }
+
+            // astra 적대 리뷰(APP-728 5회차) P1. 넘겨받던 서버가 자른 자리를 모른 채 또 드레인되면 든 것을 지키는 스레드에 맡기고 돌아와,
+            // SIGTERM 경로에서는 프로세스와 함께 사라졌다
+            it("새 부착은 넘겨받는 중 드레인되면 자른 자리를 시한까지 기다려 든 것을 낸 뒤 끝낸다") {
+                val fixture = fixture(
+                    attached = taking,
+                    waits = periodsShortened.copy(
+                        drainEndpoint = Duration.ofMillis(100),
+                        handoverReserve = Duration.ofMillis(300),
+                    ),
+                )
+                val saved = fixture.saved()
+                every { fixture.lifecycle.lastTranscribed(sessionId) } returns HandoverCut(250, "기다린 탓으로 보입니다.")
+                fixture.attach()
+                fixture.sendAll(0..19)
+                fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
+                fixture.tokens(tok(" 1", 1_600, 1_660), tok("0", 1_660, 1_700), tok("번", 1_700, 1_720), end)
+
+                fixture.handler.drainAll(Duration.ofSeconds(1))
+
+                saved shouldContainExactly listOf("10번")
+            }
+
+            // astra 적대 리뷰(APP-728 5회차) P2. 세션이 끝나는 길은 업체 스트림을 닫자마자 든 것을 이었다. 닫기는 기다리지 않아, 닫히는
+            // 동안 온 겹친 확정이 이음매를 안 거치고 두 번 남았다
+            it("새 부착은 끝나는 길에서 업체 스트림이 다 닫힌 뒤에 이어, 닫히는 동안 온 겹친 확정도 이음매에서 뗀다") {
+                val fixture = fixture(attached = taking)
+                val saved = fixture.saved()
+                every { fixture.lifecycle.handoverCut(sessionId, 1) } returns
+                    HandoverCut(1_000, "문제로 보입니다.", atEnd = true)
+                val sending = CountDownLatch(1)
+                val unblock = CountDownLatch(1)
+                val sent = java.util.concurrent.atomic.AtomicInteger()
+                every { fixture.connection.sendAudio(any()) } answers {
+                    if (sent.incrementAndGet() == 21) {
+                        sending.countDown()
+                        // 망에 걸린 보내기는 깨워도 곧바로 안 풀린다
+                        while (true) {
+                            try {
+                                if (unblock.await(5, TimeUnit.SECONDS)) break
+                            } catch (_: InterruptedException) {
+                                continue
+                            }
+                        }
+                        Thread.currentThread().interrupt()
+                    }
+                }
+                fixture.attach()
+                (0..20).forEach { fixture.frame(it) }
+                fixture.tokens(tok(" 보입", 1_100, 1_300, final = false))
+                sending.await(2, TimeUnit.SECONDS) shouldBe true
+
+                val ending = Thread.ofVirtual().start { fixture.handler.clientProtocolError(sessionId, "socket-1") }
+                Thread.sleep(200)
+                fixture.tokens(tok(" 보입니다.", 1_100, 1_400), end, tok(" 다음", 2_800, 3_000), end)
+                unblock.countDown()
+                ending.join(Duration.ofSeconds(10)) shouldBe true
+
+                eventually { saved.isNotEmpty() }
+                Thread.sleep(200)
+                saved shouldContainExactly listOf("다음")
             }
 
             // 새 web 은 stop 을 보내기 전에 옛 소켓을 닫는다. 옛 서버는 옛 스트림을 마무리해 자르고, 새 부착은 그 자리를 기다려 잇는다

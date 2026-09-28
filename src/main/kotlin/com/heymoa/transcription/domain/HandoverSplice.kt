@@ -11,11 +11,11 @@ import kotlin.math.abs
  * 음절이 새 스트림에서는 [cutMs] 뒤로 간다 — 진짜 업체 흉내에서 시각 규칙만으로는 합성 원고 12곳 중 11곳이 겹쳤다.
  * 그래서 차례로 본다.
  *
- * 1. **글자 맞춤** — [tail] 의 끝(3자 이상)을 [cutMs] ±1.5초에 시작한 새 토큰에서 토큰 경계에 맞춰 찾고 그 뒤부터.
- *    같은 말이 되풀이되면 [cutMs] 에 가장 가까이 끝난 것.
- * 2. **발화 끝** — 옛 스트림이 발화 끝에서 잘랐을 때([atEnd])만. 새 스트림의 `<end>` 가 [cutMs] ±0.6초 안에 있으면 그 뒤부터. 그
- *    발화가 [cutMs] 뒤에 시작했으면 [tail] 끝과 같은 말(밀려 찍힌 짧은 옛 끝 발화)일 때만 — 아니면 옛 스트림이 안 들은 새 발화다.
- *    옛 스트림이 발화 가운데서 잘랐으면(상한·마무리) 자른 자리를 가로지른 발화의 뒤쪽은 새 스트림 몫이라 이 규칙을 안 쓴다.
+ * 1. **글자 맞춤** — [tail] 의 끝(3자 이상, 발화 가운데서 잘랐으면 2자 이상)을 [cutMs] ±1.5초에 시작한 새 토큰에서 토큰 경계에
+ *    맞춰 찾고 그 뒤부터. 같은 말이 되풀이되면 [cutMs] 에 가장 가까이 끝난 것.
+ * 2. **발화 끝** — 새 스트림의 `<end>` 가 [cutMs] ±0.6초 안에 있고, 그 발화가 [tail] 끝과 같은 말(밀려 찍힌 짧은 옛 끝 발화)이면 그
+ *    뒤부터. 옛 스트림이 발화 끝에서 잘랐으면([atEnd]) [cutMs] 앞에 시작한 발화도 — 옛 스트림이 다 냈다. 발화 가운데서
+ *    잘랐으면(상한·마무리·대신 쓴 이음매) 자른 자리를 가로지른 발화의 뒤쪽은 새 스트림 몫이다.
  * 3. **시각** — [cutMs] 뒤에 시작한 첫 토큰부터.
  *
  * 2·3 이면 [tail] 끝과 겹치는 머리(2자 이상, [cutMs] 1초 안)를 뗀다. 끝으로 앞머리에 남은 문장부호·표시를 버린다.
@@ -55,8 +55,8 @@ object HandoverSplice {
 
     fun startIndex(tokens: List<Token>, cutMs: Long, tail: String, atEnd: Boolean): Result {
         val tailChars = normalize(tail).takeLast(TAIL_CHARS)
-        val (start, rule) = align(tokens, cutMs, tailChars)?.let { it to Rule.ALIGN }
-            ?: afterEnd(tokens, cutMs, tailChars)?.takeIf { atEnd }?.let { it to Rule.END }
+        val (start, rule) = align(tokens, cutMs, tailChars, minLength = if (atEnd) 3 else 2)?.let { it to Rule.ALIGN }
+            ?: afterEnd(tokens, cutMs, tailChars, atEnd)?.let { it to Rule.END }
             ?: (tokens.indexOfFirst { !it.isMarker && it.startMs >= cutMs }.takeIf { it >= 0 } ?: tokens.size) to
             Rule.TIME
         // 글자 맞춤은 끝 글자를 이미 건넜다. 또 떼면 되풀이한 말(「50회, 50회면」)의 뒤엣것을 잃는다
@@ -65,7 +65,7 @@ object HandoverSplice {
         return Result(index, rule)
     }
 
-    private fun align(tokens: List<Token>, cutMs: Long, tailChars: String): Int? {
+    private fun align(tokens: List<Token>, cutMs: Long, tailChars: String, minLength: Int): Int? {
         val owners = ArrayList<Int>()
         val text = StringBuilder()
         tokens.forEachIndexed { index, token ->
@@ -75,7 +75,7 @@ object HandoverSplice {
                 owners += index
             }
         }
-        for (length in tailChars.length downTo 3) {
+        for (length in tailChars.length downTo minLength) {
             val suffix = tailChars.takeLast(length)
             val hits = ArrayList<Int>()
             var at = text.indexOf(suffix)
@@ -89,7 +89,7 @@ object HandoverSplice {
         return null
     }
 
-    private fun afterEnd(tokens: List<Token>, cutMs: Long, tailChars: String): Int? {
+    private fun afterEnd(tokens: List<Token>, cutMs: Long, tailChars: String, atEnd: Boolean): Int? {
         var lastEndMs: Long? = null
         var startMs: Long? = null
         val text = StringBuilder()
@@ -102,7 +102,8 @@ object HandoverSplice {
                 return@forEachIndexed
             }
             val at = lastEndMs
-            val sameAsTail = startMs?.let { it < cutMs } == true || (text.isNotEmpty() && tailChars.endsWith(text))
+            val sameAsTail =
+                (atEnd && startMs?.let { it < cutMs } == true) || (text.isNotEmpty() && tailChars.endsWith(text))
             startMs = null
             text.setLength(0)
             if (at == null || !token.isEndMarker || !sameAsTail) return@forEachIndexed

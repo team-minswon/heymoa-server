@@ -141,5 +141,25 @@ class HandoverSpliceTest :
 
                 utterance.text + tokens.from(splice.startIndex) shouldBe "오늘 취소"
             }
+
+            // astra 적대 리뷰(APP-728 5회차) P1. 옛 스트림이 「취소」만 내고 같은 말 「취소」를 넘겼다. 끝 글자가 두 자라 글자 맞춤을 못 하고
+            // 시각 규칙 뒤 머리 떼기가 넘긴 「취소」를 옛 끝 글자로 보고 버렸다
+            it("옛 스트림이 발화 가운데서 잘랐으면 넘긴 어절이 옛 끝 어절과 같아도 버리지 않는다") {
+                val tokens = listOf(t(" 취소", 9_660, 9_960), t(" 취소", 10_060, 10_360), end())
+
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "취소", atEnd = false)
+
+                tokens.from(splice.startIndex) shouldBe " 취소"
+            }
+
+            // astra 적대 리뷰(APP-728 5회차) P2. 자른 자리를 모를 때는 가장 늦게 저장된 발화로 잇는데, 그 끝이 한 글자(「네」)면 글자 맞춤도
+            // 머리 떼기도 못 하고 발화 끝 규칙도 꺼져 한 번 더 남았다
+            it("발화 가운데서 잘랐어도 옛 끝 글자와 같은 말만인 발화는 발화 끝 규칙으로 뗀다") {
+                val tokens = listOf(t(" 네", 10_100, 10_200), end(), t(" 다음", 10_600, 10_900))
+
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "네", atEnd = false)
+
+                tokens.from(splice.startIndex) shouldBe " 다음"
+            }
         }
     })

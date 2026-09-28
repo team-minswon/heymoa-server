@@ -263,7 +263,7 @@ class TranscriptionStreamHandler(
         attachment.durable?.finish(waits.flush)
         if (!attachment.storedThrough(finalChunkSeq)) {
             audioIngestHandler.retryPendingRows()
-            attachment.branch.close()
+            attachment.branch.close(waits.providerFinish)
             attachment.endHandover(terminal = false)
             attachment.flushPendingUtterances()
             log.warn(
@@ -505,7 +505,9 @@ class TranscriptionStreamHandler(
         )
         // 브라우저는 reattach 를 받자마자 이 소켓을 버린다. 그 뒤로 올 조각이 없으니 여기서 마무리한다
         attachment.finishProvider()
-        attachment.endHandover(terminal = false)
+        // 넘겨받는 중이었으면 자른 자리를 시한까지 기다려 든 것을 낸다. 지키는 스레드에 맡기면 프로세스와 함께 사라진다
+        attachment.awaitHandoverCut(stopAt - waits.handoverReserve.toNanos())
+        attachment.endHandover(terminal = true)
         attachments.remove(attachment.sessionId, attachment)
         attachment.flushPendingUtterances()
         attachment.sink.close()
@@ -603,12 +605,13 @@ class TranscriptionStreamHandler(
         // 채 내려가면 아무도 안 적는다. 안 남기면 새 부착은 기다리다 가장 늦게 저장된 발화에서 잇는다
         attachment.flushPendingUtterances()
         val unsaved = attachment.pendingUtteranceCount()
-        if (unsaved > 0) {
+        if (unsaved > 0 || out.blind) {
             log.warn(
-                "겹친 옛 스트림의 자른 자리 앞 발화를 못 저장해 자른 자리를 안 남깁니다: sessionId={}, epoch={}, unsaved={}",
+                "겹친 옛 스트림의 자른 자리 앞을 다 적지 못해 자른 자리를 안 남깁니다: sessionId={}, epoch={}, unsaved={}, blind={}",
                 attachment.sessionId,
                 attachment.epoch,
                 unsaved,
+                out.blind,
             )
         } else {
             runCatching {
@@ -733,7 +736,7 @@ class TranscriptionStreamHandler(
         attachments.remove(attachment.sessionId, attachment)
         Thread.ofVirtual().name("transcription-fold-${attachment.sessionId}").start {
             attachment.durable?.finish(waits.flush)
-            attachment.branch.close()
+            attachment.branch.close(waits.providerFinish)
             attachment.endHandover(terminal = true)
             attachment.flushPendingUtterances()
             seal(attachment, finalChunkSeq = null, "fold")
@@ -838,7 +841,7 @@ class TranscriptionStreamHandler(
         if (!attachment.claim()) return
         attachments.remove(attachment.sessionId, attachment)
         attachment.durable?.finish(waits.flush)
-        attachment.branch.close()
+        attachment.branch.close(waits.providerFinish)
         attachment.endHandover(terminal = true)
         attachment.flushPendingUtterances()
         seal(attachment, finalChunkSeq = null, "protocol_error")
@@ -1070,6 +1073,9 @@ class TranscriptionStreamHandler(
 
         // 아래 넷은 branch.lock 안에서만 만진다
         private var lastAxis: (Long) -> Long = SAME_AXIS
+
+        /** 업체가 말을 하나라도 답했다(확정이 아니어도). */
+        private var heardWords = false
         private var lastFinalEndMs: Long? = null
         private var emittedTail = ""
         private var lastEmittedEndMs: Long? = null
@@ -1366,6 +1372,7 @@ class TranscriptionStreamHandler(
             val axis = if (meetingAxisTokens) SAME_AXIS else toMeetingMs
             val received = if (meetingAxisTokens) tokens.map { it.onMeetingAxis(toMeetingMs) } else tokens
             lastAxis = axis
+            if (received.any { !it.isMarker }) heardWords = true
             if (incoming != null && !incoming.released) {
                 incoming.hear(received)
                 incoming.hold(received)
@@ -1473,11 +1480,15 @@ class TranscriptionStreamHandler(
             cut(cutMs ?: lastEmittedEndMs ?: checkNotNull(out.overlapFromMs))
         }
 
-        /** 옛 스트림을 마무리했다. 새 스트림은 그 뒤에 열렸으니 낸 말의 끝에서 자른다. 낸 말이 없으면 받은 소리의 끝이다. */
+        /**
+         * 옛 스트림을 마무리했다. 새 스트림은 그 뒤에 열렸으니 낸 말의 끝에서 자른다. 낸 말이 없으면 받은 소리의 끝이다 — 들은 말이
+         * 있었는데 하나도 못 냈으면 그 자리는 남기지 않는다. 받은 소리의 끝을 남기면 새 부착이 그 앞을 옛 스트림 몫으로 버린다.
+         */
         fun cutAtEnd() = branch.lock.withLock {
             val out = outgoing ?: return@withLock
             if (out.cutMs != null) return@withLock
             accumulator.drain(lastAxis)?.let(::persist)
+            out.blind = lastEmittedEndMs == null && heardWords
             cut(lastEmittedEndMs ?: meetingMsOf(captureEndSamples))
         }
 
@@ -1595,9 +1606,11 @@ class TranscriptionStreamHandler(
                 }
             }
 
+            /** 스트림이 끝난 자리는 발화 끝이다. 표시를 들어 둔다 — 이을 때 `<end>` 없는 확정이 다음 스트림의 말과 붙거나 누산기에 남는다. */
             fun streamEnded(over: Boolean) {
                 streamFromMs = null
                 if (over) streamOver = true
+                if (held.lastOrNull()?.isMarker == false) held += STREAM_END
             }
 
             fun hold(tokens: List<SonioxRealtimeTranscriptionEvent.Token>) {
@@ -1807,6 +1820,10 @@ class TranscriptionStreamHandler(
         @Volatile
         var successorHeardMs: Long? = null
 
+        /** 들은 말을 하나도 못 내고 잘랐다. 자른 자리를 남기지 않는다. */
+        @Volatile
+        var blind = false
+
         val cut = CountDownLatch(1)
 
         @Volatile
@@ -1858,6 +1875,16 @@ class TranscriptionStreamHandler(
         const val TAIL_CHARS = 64
 
         val SAME_AXIS: (Long) -> Long = { it }
+
+        /** 넘겨받는 동안 스트림이 끝난 자리에 들어 두는 발화 끝 표시. */
+        val STREAM_END = SonioxRealtimeTranscriptionEvent.Token(
+            SonioxRealtimeTranscriptionEvent.Token.END_MARKER,
+            0,
+            0,
+            true,
+            null,
+            null,
+        )
 
         /** 스트림 시각을 회의 축으로. 끝은 배타적이라 마지막 1ms 가 속한 구간으로 되짚는다(`UtteranceAccumulator` 와 같다). */
         fun SonioxRealtimeTranscriptionEvent.Token.onMeetingAxis(

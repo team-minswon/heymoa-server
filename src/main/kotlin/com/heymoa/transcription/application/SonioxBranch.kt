@@ -126,10 +126,11 @@ class SonioxBranch(
         return true
     }
 
-    /** 남은 확정 토큰만 내고 닫는다. 기다리지 않는다. */
-    fun close() {
+    /** 남은 확정 토큰만 내고 닫는다. [await] 까지 스트림이 다 닫히기를 기다린다 — 그 뒤로는 업체 응답이 안 온다. */
+    fun close(await: Duration = Duration.ZERO) {
         closing = true
         thread.interrupt()
+        if (!await.isZero) done.await(await.toMillis(), TimeUnit.MILLISECONDS)
     }
 
     private fun run() {

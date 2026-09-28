@@ -318,6 +318,14 @@ class UtteranceAccumulatorTest :
 
                 original.outside(listOf(50_000L until 60_000L)) shouldBe original
             }
+
+            // astra 적대 리뷰(APP-728 5회차) P2. 옛 서버가 늦게 저장한 「취소해[6000,6400]」는 새 서버가 먼저 저장한 [6060,7060) 과 대부분
+            // 겹치는데 시작이 그 앞이라 남아 두 번 적혔다. 스트림마다 같은 음절을 60~400ms 다르게 찍는다
+            it("어절의 가운데가 먼저 저장된 구간에 들면 시작이 그 앞이어도 뺀다") {
+                val kept = utterance().outside(listOf(60_150L until 60_800L)).shouldNotBeNull()
+
+                kept.text shouldBe "셋"
+            }
         }
 
         // APP-728 두 스트림 겹치기. 옛 스트림이 `<end>` 없이 상한에 닿으면 확정된 말의 마지막 어절 앞에서 자른다 —
