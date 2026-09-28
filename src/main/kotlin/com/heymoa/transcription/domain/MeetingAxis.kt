@@ -29,17 +29,6 @@ object MeetingAxis {
     }
 
     /**
-     * 역변환. 항상 내림이라 왕복하면 최대 한 샘플이 줄어든다 — 이 방향은 표시·탐색용이고
-     * 저장 좌표의 정본은 항상 샘플 쪽이다.
-     */
-    fun toCaptureSamples(meetingMs: Long, sampleRate: Int, noteOffsetMs: Long): Long {
-        require(sampleRate > 0) { "샘플레이트는 양수여야 합니다." }
-        val relative = meetingMs - noteOffsetMs
-        require(relative >= 0) { "회의 축 좌표가 세션 원점보다 앞설 수 없습니다." }
-        return Math.floorDiv(relative * sampleRate.toLong(), 1_000L)
-    }
-
-    /**
      * 끝난 세션이 회의 축에서 차지하는 길이. **다음 세션의 원점이 이 값들의 합이다.**
      *
      * 봉인된 캡처 길이가 정본이다. 벽시계에는 연결 전후의 틈이 들어가서 그만큼 다음 세션이 소리 없이 밀린다.
