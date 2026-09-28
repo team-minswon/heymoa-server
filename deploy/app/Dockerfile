@@ -13,7 +13,8 @@ RUN chmod +x gradlew
 RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew bootJar --no-daemon
 
-FROM eclipse-temurin:25-jre AS runtime
+# 런타임 공통입니다. 여기서 아래 두 타깃이 갈리며, 다른 것은 jar 를 어디서 가져오느냐뿐입니다.
+FROM eclipse-temurin:25-jre AS runtime-base
 
 WORKDIR /app
 
@@ -29,7 +30,10 @@ WORKDIR /app
 # 조용히 빠져서 새 태스크가 전부 `failed container health checks` 로 죽었다 (APP-659).
 # 앱은 정상 기동했고 헬스체크 명령만 실패한 것이라 로그에 아무 단서도 없었다.
 # wget 도 없으므로 대체재가 아니다.
-RUN apt-get update \
+# CI 가 주 단위 값을 넣어 레이어 캐시에 옛 패키지가 눌러앉지 않게 합니다(APP-745). 로컬은 비어 있습니다.
+ARG APT_REFRESH=
+RUN echo "apt refresh: ${APT_REFRESH}" \
+    && apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -56,10 +60,6 @@ ADD --chmod=644 \
 
 # 검증을 빌드 단계에서 끊는다. 런타임에 확인하면 이미 기동에 실패한 뒤다.
 RUN echo "${OTEL_AGENT_SHA256}  /opt/otel/javaagent.jar" | sha256sum -c -
-
-COPY --from=builder \
-    /workspace/build/libs/heymoa-server-0.0.1-SNAPSHOT.jar \
-    /app/app.jar
 
 # 관측 소음 기본값 (APP-648). 태스크 정의의 환경변수가 이것을 덮으므로 운영에서 조정할
 # 여지는 남는다. **여기 두는 이유는 지금 서버의 OTel 설정이 git 에 하나도 없기 때문이다** —
@@ -102,3 +102,17 @@ ENV OTEL_INSTRUMENTATION_SPRING_DATA_ENABLED=false
 # `-javaagent`를 JAVA_OPTS가 아니라 여기에 박는다. JAVA_OPTS로 넘기면 누군가 그 변수를
 # 덮어쓰는 순간 계측이 조용히 사라지고, 관측이 멈춘 것을 관측할 방법이 없다.
 ENTRYPOINT ["sh", "-c", "exec java -javaagent:/opt/otel/javaagent.jar ${JAVA_OPTS} -jar /app/app.jar"]
+
+# CI 용입니다(APP-745). `build` 잡이 만든 jar 를 컨텍스트에서 받아 COPY 만 합니다.
+# 도커 안에서 다시 컴파일하던 것이 이미지 잡 6분 중 318초였습니다.
+# 🔴 CI 체크아웃에는 `build/` 가 없으므로 artifact 를 못 받으면 여기서 죽습니다. 로컬에서 이 타깃을
+# 부르면 작업 트리에 남은 jar 를 그대로 씁니다 — 방금 `bootJar` 한 것인지는 부르는 쪽 몫입니다.
+FROM runtime-base AS prebuilt
+COPY build/libs/heymoa-server-0.0.1-SNAPSHOT.jar /app/app.jar
+
+# 소스에서 굽습니다. **마지막 단계라 `--target` 없이 부르면 이것입니다** — 로컬·lab·compose.pair
+# 와 장애복구 배치가 전부 `--target` 없이 부르므로 기본값을 바꾸면 그쪽이 깨집니다.
+FROM runtime-base AS runtime
+COPY --from=builder \
+    /workspace/build/libs/heymoa-server-0.0.1-SNAPSHOT.jar \
+    /app/app.jar

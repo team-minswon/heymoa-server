@@ -27,7 +27,9 @@ Actions → Deploy → Run workflow → sha: <커밋 SHA>
 APP-541 뒤에 `100/200` 으로 되돌려야 한다. 전문은
 `docs/projects/PRO-43-서버-이중화/spec/APP-534/spec.md`(docs 레포).
 
-`Dockerfile` 은 이 디렉터리에 그대로 있다 — `ci.yml` 이 그것으로 이미지를 굽는다.
+`Dockerfile` 은 이 디렉터리에 그대로 있다 — `ci.yml` 이 그것으로 이미지를 굽는다. 타깃이 둘이다.
+`--target` 없이 부르면 소스에서 굽고(`runtime`), CI 는 `build` 잡의 jar 를 COPY 만 하는
+`prebuilt` 를 부른다(APP-745).
 
 ### 러너가 없을 때
 
