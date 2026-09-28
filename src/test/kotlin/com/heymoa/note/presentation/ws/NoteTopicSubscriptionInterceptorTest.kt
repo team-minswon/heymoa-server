@@ -231,11 +231,6 @@ class NoteTopicSubscriptionInterceptorTest :
                 fixture.interceptor.preSend(otherSession, fixture.channel) shouldBe otherSession
             }
 
-            // **거절이 무음이었다.** 프레임만 버리면 클라이언트는 성공한 줄 알고, 그 침묵을
-            // 메우려고 화면에 30초 안전 폴링이 셋 깔렸다.
-            //
-            // ERROR 프레임은 못 쓴다 — Spring 이 그것을 쓴 뒤 세션을 닫아서, 노트 구독 하나가
-            // 거절되면 그 탭의 녹음까지 끊긴다.
             it("멤버가 아니면 거절을 사용자 queue 로 알린다") {
                 val fixture = fixture()
                 every { fixture.noteAccessHandler.requireNoteMember(userId, noteId) } throws
@@ -250,6 +245,26 @@ class NoteTopicSubscriptionInterceptorTest :
                         NoteSubscriptionRejectedMessage(
                             noteId = noteId,
                             reason = NoteSubscriptionRejectedMessage.Reason.NOT_MEMBER,
+                        ),
+                        match<Map<String, Any>> { it["simpSessionId"] == "session-1" },
+                    )
+                }
+            }
+
+            it("구독 순간 멤버십을 못 확인하면 권한 없음이 아니라 다시 되는 거절로 알린다") {
+                val fixture = fixture()
+                every { fixture.noteAccessHandler.requireNoteMember(userId, noteId) } throws
+                    IllegalStateException("database unavailable")
+
+                fixture.interceptor.preSend(subscribe("session-1", "subscription-1"), fixture.channel) shouldBe null
+
+                verify(exactly = 1) {
+                    fixture.messagingTemplate.convertAndSendToUser(
+                        userId,
+                        NoteSubscriptionRejectedMessage.DESTINATION,
+                        NoteSubscriptionRejectedMessage(
+                            noteId = noteId,
+                            reason = NoteSubscriptionRejectedMessage.Reason.TOO_MANY_SUBSCRIBERS,
                         ),
                         match<Map<String, Any>> { it["simpSessionId"] == "session-1" },
                     )
@@ -492,9 +507,8 @@ class NoteTopicSubscriptionInterceptorTest :
             }
 
             it("같은 session·subscription 키로 다른 노트를 SUBSCRIBE하면 드롭한다") {
-                // 노트를 **바꿔야** 키 중복 가드가 하중을 받는다. 같은 노트로 다시 부르면
-                // 바로 다음 줄(같은 noteId + 같은 sessionId)이 먼저 막아, 키 가드를 지워도
-                // 전체 스위트가 초록이었다 — 리뷰가 짚었고 재현했다.
+                // 노트를 바꿔야 키 중복 가드가 하중을 받는다. 같은 노트면 다음 가드(같은 noteId + 같은
+                // sessionId)가 먼저 막는다.
                 val fixture = fixture()
                 val first = subscribe(sessionId = "session-1", subscriptionId = "subscription-1")
                 fixture.interceptor.preSend(first, fixture.channel) shouldBe first
