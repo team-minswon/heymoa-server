@@ -2406,6 +2406,22 @@ class TranscriptionStreamHandlerTest :
                 verify(exactly = 0) { fixture.lifecycle.closeHandover(any(), any(), any(), any(), any()) }
             }
 
+            it("옛 서버는 자를 때마다 까닭과 자른 자리를 남겼는지를 센다") {
+                MeterCapture().use { meters ->
+                    val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ofMillis(200)))
+                    fixture.saved()
+                    every { fixture.lifecycle.openHandover(sessionId, 1) } returns true
+                    fixture.attach()
+                    fixture.sendAll(0..4)
+                    fixture.tokens(tok("안녕", 0, 400))
+
+                    fixture.handler.drainAll(drainWithin)
+
+                    meters.counter("transcription.handover.cut", "cause", "no_successor", "published", "true") shouldBe
+                        1.0
+                }
+            }
+
             val taking = AttachedTranscriptionSession(
                 sessionId,
                 noteId,
@@ -2707,8 +2723,8 @@ class TranscriptionStreamHandlerTest :
                 }
                 fixture.attach()
                 (0..20).forEach { fixture.frame(it) }
-                fixture.tokens(tok(" 보입", 1_100, 1_300, final = false))
                 sending.await(2, TimeUnit.SECONDS) shouldBe true
+                fixture.tokens(tok(" 보입", 1_100, 1_300, final = false))
 
                 val ending = Thread.ofVirtual().start { fixture.handler.clientProtocolError(sessionId, "socket-1") }
                 Thread.sleep(200)
@@ -2719,6 +2735,23 @@ class TranscriptionStreamHandlerTest :
                 eventually { saved.isNotEmpty() }
                 Thread.sleep(200)
                 saved shouldContainExactly listOf("다음")
+            }
+
+            it("새 부착은 이을 때마다 이음 규칙과 억지로 이었는지를 센다") {
+                MeterCapture().use { meters ->
+                    val fixture = fixture(attached = taking)
+                    val saved = fixture.saved()
+                    every { fixture.lifecycle.handoverCut(sessionId, 1) } returns
+                        HandoverCut(250, "기다린 탓으로 보입니다.", atEnd = true)
+                    fixture.attach()
+                    fixture.sendAll(0..19)
+
+                    fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
+                    fixture.tokens(tok(" 1", 1_600, 1_660), tok("0", 1_660, 1_700), tok("번", 1_700, 1_760), end)
+
+                    eventually { saved.isNotEmpty() }
+                    meters.counter("transcription.handover.splice", "rule", "align", "forced", "false") shouldBe 1.0
+                }
             }
 
             // 새 web 은 stop 을 보내기 전에 옛 소켓을 닫는다. 옛 서버는 옛 스트림을 마무리해 자르고, 새 부착은 그 자리를 기다려 잇는다

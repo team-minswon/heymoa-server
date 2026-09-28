@@ -6,6 +6,7 @@ import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.HandoverCut
+import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.ReconnectReason
@@ -580,23 +581,25 @@ class TranscriptionStreamHandler(
             }
         }
         val how = when {
-            out.cutMs != null -> "endpoint"
+            out.cutMs != null -> HandoverCutCause.ENDPOINT
 
             accepted && !out.socketClosed && attachment.successorKeepsUp() -> {
                 attachment.cutAtCap()
-                "cap"
+                HandoverCutCause.CAP
             }
 
             else -> {
                 attachment.finishProvider()
                 attachment.cutAtEnd()
                 when {
-                    !succeeded || out.socketClosed -> "end"
+                    out.socketClosed -> HandoverCutCause.SOCKET_CLOSED
 
-                    !accepted -> "legacy"
+                    !succeeded -> HandoverCutCause.NO_SUCCESSOR
+
+                    !accepted -> HandoverCutCause.LEGACY
 
                     // 새 스트림이 멈췄거나, 조용해서 따라온 것을 못 봤다
-                    else -> "unheard"
+                    else -> HandoverCutCause.UNHEARD
                 }
             }
         }
@@ -605,7 +608,8 @@ class TranscriptionStreamHandler(
         // 채 내려가면 아무도 안 적는다. 안 남기면 새 부착은 기다리다 가장 늦게 저장된 발화에서 잇는다
         attachment.flushPendingUtterances()
         val unsaved = attachment.pendingUtteranceCount()
-        if (unsaved > 0 || out.blind) {
+        val published = unsaved == 0 && !out.blind
+        if (!published) {
             log.warn(
                 "겹친 옛 스트림의 자른 자리 앞을 다 적지 못해 자른 자리를 안 남깁니다: sessionId={}, epoch={}, unsaved={}, blind={}",
                 attachment.sessionId,
@@ -620,7 +624,7 @@ class TranscriptionStreamHandler(
                     attachment.epoch,
                     cutMs,
                     attachment.tail(),
-                    how == "endpoint",
+                    how == HandoverCutCause.ENDPOINT,
                 )
             }.onFailure {
                 // 새 부착은 기다리다 가장 늦게 저장된 발화에서 잇는다
@@ -632,13 +636,14 @@ class TranscriptionStreamHandler(
                 )
             }
         }
+        metrics.handoverCut(how, published)
         log.info(
             "겹친 옛 스트림을 잘랐습니다: sessionId={}, epoch={}, cutMs={}, cause={}, successor={}, successorHeardMs={}, " +
                 "overlapMs={}, reattachToCutMs={}",
             attachment.sessionId,
             attachment.epoch,
             cutMs,
-            how,
+            how.wire,
             succeeded,
             out.successorHeardMs,
             if (succeeded) TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - overlapStartedAt) else null,
@@ -1676,6 +1681,7 @@ class TranscriptionStreamHandler(
                 val droppedTokens = held.take(start).count { !it.isMarker }
                 held.clear()
                 released = true
+                metrics.handoverSpliced(splice?.rule, forced = !settled)
                 if (cut == null) gapsFrom(Long.MIN_VALUE)
                 log.info(
                     "넘겨받은 스트림을 옛 스트림이 자른 자리에 이었습니다: sessionId={}, epoch={}, fromEpoch={}, cutMs={}, rule={}, " +
