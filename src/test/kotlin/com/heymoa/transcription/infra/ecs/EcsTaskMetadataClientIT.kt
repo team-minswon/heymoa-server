@@ -163,6 +163,7 @@ class EcsTaskMetadataClientIT {
         elb.enqueue(MockResponse().setResponseCode(403))
 
         assertThatThrownBy { client().isOutOfLoadBalancer() }
+        assertThat(elb.requestCount).isEqualTo(1)
     }
 
     @Test

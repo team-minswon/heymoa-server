@@ -86,7 +86,10 @@ class TranscriptionDrainScheduler(
         /** 제어면 `STOPPED` 뒤 ALB draining 까지 운영 실측 최대 32초 + 여유. 넘겨 옮겨도 draining 이 그 뒤라 ALB 가 끊기(draining+60초)까지 55초 넘게 남는다. */
         val ALB_WAIT: Duration = Duration.ofSeconds(40)
 
-        /** ALB 가 나를 뺀 뒤 소켓을 끊기까지(해제 지연 60초 − 묻는 주기 5초). */
+        /**
+         * ALB 가 나를 draining 으로 돌린 뒤 소켓을 끊기까지(해제 지연 60초 − 묻는 주기 5초). 대상 목록에서 아예 빠진 것을 처음 봤다면
+         * 해제 지연이 이미 끝난 뒤라 이만큼 남지 않는다 — draining 60초를 통째로 놓쳤을 때만 그렇다.
+         */
         val CONTROL_PLANE_NOTICE: Duration = Duration.ofSeconds(55)
 
         /**
