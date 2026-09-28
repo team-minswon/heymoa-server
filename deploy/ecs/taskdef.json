@@ -91,6 +91,10 @@
         {
           "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
           "value": "https://otlp-gateway-prod-ap-northeast-0.grafana.net/otlp"
+        },
+        {
+          "name": "JAVA_OPTS",
+          "value": "-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError"
         }
       ],
       "mountPoints": [],
