@@ -8,12 +8,11 @@ import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
+import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.TransactionStatus
-import org.springframework.transaction.support.TransactionSynchronization
-import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
@@ -196,22 +195,11 @@ class SettleAgentChatTurnHandler(
     }
 
     /** 롤백된 정산이 프레임을 남기면 안 된다. 쓰기 실패는 warn 만 — DB 가 정본이고 리더는 재접속으로 닫힌다. */
-    private fun appendAfterCommit(turnId: String, name: String, data: String) {
-        TransactionSynchronizationManager.registerSynchronization(
-            object : TransactionSynchronization {
-                override fun afterCommit() {
-                    runCatching { writer.append(turnId, name, data) }
-                        .onFailure {
-                            log.warn(
-                                "종료 프레임을 못 썼습니다: turnId={}, event={}, reason={}",
-                                turnId,
-                                name,
-                                it.javaClass.simpleName,
-                            )
-                        }
-                }
-            },
-        )
+    private fun appendAfterCommit(turnId: String, name: String, data: String) = afterCommit {
+        runCatching { writer.append(turnId, name, data) }
+            .onFailure {
+                log.warn("종료 프레임을 못 썼습니다: turnId={}, event={}, reason={}", turnId, name, it.javaClass.simpleName)
+            }
     }
 
     private fun outcomeOf(status: AgentChatTurnStatus, code: TurnFailureCode?): String = when (status) {

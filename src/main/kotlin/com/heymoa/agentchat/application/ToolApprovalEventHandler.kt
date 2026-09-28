@@ -7,11 +7,10 @@ import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.AgentChatMetrics
+import com.heymoa.common.infra.persistence.afterCommit
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.transaction.support.TransactionSynchronization
-import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
@@ -114,7 +113,8 @@ class ToolApprovalEventHandler(
         //
         // **커밋 뒤에 기록한다.** 정산은 승인 등록이 실패하면 통째로 롤백한다. 여기서 바로 세면
         // 롤백된 승인까지 확정 표본으로 남아, 관측을 믿게 하려고 넣은 지표가 스스로 거짓말을 한다.
-        recordAfterCommit(decision, Duration.between(approval.createdAt, now))
+        val waited = Duration.between(approval.createdAt, now)
+        afterCommit { metrics.approvalResolved(decision, waited) }
     }
 
     /**
@@ -284,22 +284,6 @@ class ToolApprovalEventHandler(
             log.warn("tool_approval_resolved 의 decision 이 계약 밖 — 무시: chatId={}", chatId)
             null
         }
-
-    /**
-     * 트랜잭션이 커밋된 뒤에만 계측한다. 동기화가 없는 상황(트랜잭션 밖 호출)에서는 그냥 기록한다 —
-     * 롤백될 것이 없기 때문이다.
-     */
-    private fun recordAfterCommit(decision: ToolApprovalStatus, waited: Duration) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            metrics.approvalResolved(decision, waited)
-            return
-        }
-        TransactionSynchronizationManager.registerSynchronization(
-            object : TransactionSynchronization {
-                override fun afterCommit() = metrics.approvalResolved(decision, waited)
-            },
-        )
-    }
 
     private fun parse(eventName: String, dataJson: String): JsonNode? =
         runCatching { objectMapper.readTree(dataJson) }.getOrNull()?.takeIf { it.isObject }

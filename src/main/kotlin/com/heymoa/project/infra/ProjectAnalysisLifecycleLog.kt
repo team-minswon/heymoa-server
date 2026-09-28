@@ -1,11 +1,10 @@
 package com.heymoa.project.infra
 
+import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
-import org.springframework.transaction.support.TransactionSynchronization
-import org.springframework.transaction.support.TransactionSynchronizationManager
 
 @Component
 class ProjectAnalysisLifecycleLog {
@@ -43,11 +42,5 @@ class ProjectAnalysisLifecycleLog {
             status,
             active,
         )
-    }
-
-    private fun afterCommit(write: () -> Unit) {
-        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
-            override fun afterCommit() = write()
-        })
     }
 }
