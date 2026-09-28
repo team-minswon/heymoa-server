@@ -11,6 +11,11 @@ import io.mockk.every
 import io.mockk.mockk
 import org.springframework.dao.DataIntegrityViolationException
 import java.security.MessageDigest
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 /**
  * ACK 의 근거는 S3 하나다. 그래서 이 클래스의 계약은 「S3 에 올라갔는가를 참·거짓으로 답하고 던지지 않는다」와
@@ -209,6 +214,105 @@ class AudioIngestHandlerTest :
                 val store = FakeStore().apply { listFailure = IllegalStateException("S3 죽음") }
 
                 handler(store, FakeRepository()).reconcileSession(sessionId)
+            }
+        }
+
+        /**
+         * 저장이 느린 저장소. 첫 저장은 두 번째 스레드가 잠금 앞에 서거나 저장에 들어올 때까지 붙잡힌다 — 시간이 아니라
+         * 상태로 겹치므로 잠금이 없으면 반드시 두 번 저장한다.
+         */
+        class SlowRepository(private val failure: RuntimeException? = null) :
+            AudioObjectRepository by FakeRepository() {
+            val keys: MutableList<String> = Collections.synchronizedList(mutableListOf())
+            val entered = CountDownLatch(1)
+            val second = AtomicReference<Thread>()
+
+            override fun save(audioObject: AudioObject): AudioObject {
+                keys += audioObject.s3Key
+                if (keys.size == 1) {
+                    entered.countDown()
+                    awaitOverlap()
+                }
+                failure?.let { throw it }
+                return audioObject
+            }
+
+            private fun awaitOverlap() {
+                val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (System.nanoTime() < until) {
+                    val other = second.get()
+                    if (keys.size > 1 ||
+                        (other != null && (other.state == Thread.State.BLOCKED || !other.isAlive))
+                    ) {
+                        return
+                    }
+                    Thread.sleep(5)
+                }
+            }
+        }
+
+        fun overlap(handler: AudioIngestHandler, repository: SlowRepository) {
+            val first = thread { handler.retryPendingRows() }
+            repository.entered.await(5, TimeUnit.SECONDS) shouldBe true
+            val second = thread(start = false) { handler.retryPendingRows() }
+            repository.second.set(second)
+            second.start()
+            first.join()
+            second.join()
+        }
+
+        // 드레인은 세션마다 스레드를 띄우고 각자 줄을 비운다. 줄은 프로세스에 하나다
+        describe("여러 스레드가 한꺼번에 줄을 비우면") {
+            it("같은 행을 한 번만 남기고, 기다린 쪽은 남긴 뒤의 줄을 본다") {
+                val repository = SlowRepository()
+                val handler = handler(FakeStore(), repository)
+                handler.put(noteId, sessionId, 0, pending())
+
+                overlap(handler, repository)
+
+                repository.keys shouldBe listOf("notes/$noteId/sessions/$sessionId/0-3.pcm")
+            }
+
+            // DB 가 죽으면 저장 하나가 연결 대기(5초)를 다 쓴다. 기다린 스레드마다 다시 쓰면 드레인 예산을 줄 서서 넘긴다
+            it("기다리는 동안 앞선 스레드가 DB 에 못 닿았으면 다시 두드리지 않는다") {
+                val repository = SlowRepository(IllegalStateException("DB 죽음"))
+                val handler = handler(FakeStore(), repository)
+                handler.put(noteId, sessionId, 0, pending())
+
+                overlap(handler, repository)
+
+                repository.keys.size shouldBe 1
+            }
+
+            it("재봉인이 느려도 다른 스레드의 비우기를 막지 않는다") {
+                val resealing = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                val lifecycle = mockk<TranscriptionSessionLifecycleHandler> {
+                    every { resealClosed(any(), any(), any()) } answers {
+                        resealing.countDown()
+                        release.await(5, TimeUnit.SECONDS)
+                    }
+                }
+                val handler = AudioIngestHandler(
+                    FakeStore(),
+                    FakeRepository(),
+                    sessions,
+                    lifecycle,
+                    mockk(),
+                    TranscriptionMetrics(),
+                )
+                handler.put(noteId, sessionId, 0, pending())
+                val first = thread { handler.retryPendingRows() }
+                resealing.await(5, TimeUnit.SECONDS) shouldBe true
+
+                val second = thread { handler.retryPendingRows() }
+                second.join(2_000)
+                val secondReturned = !second.isAlive
+                release.countDown()
+                first.join()
+                second.join()
+
+                secondReturned shouldBe true
             }
         }
 

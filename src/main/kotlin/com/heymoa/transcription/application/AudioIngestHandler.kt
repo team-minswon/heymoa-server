@@ -157,14 +157,29 @@ class AudioIngestHandler(
         resealClosed(saved)
     }
 
-    /** 줄에 든 행을 남긴다. 하나라도 DB 에 못 닿으면 거기서 멈춘다 — 장애 중에 줄 길이만큼 기다리지 않는다. */
+    /** 줄을 비우다 DB 에 못 닿은 마지막 시각(nanoTime). [pendingRows] 잠금 안에서만 읽고 쓴다. */
+    private var lastRowFailureAt: Long? = null
+
+    /**
+     * 줄에 든 행을 남긴다. 하나라도 DB 에 못 닿으면 거기서 멈춘다 — 장애 중에 줄 길이만큼 기다리지 않는다.
+     *
+     * 한 번에 한 스레드만 비운다(드레인은 세션마다 스레드로 부른다). 건너뛰지 않고 기다린다 — 부르는 쪽은 돌아온 뒤
+     * 행이 남아 있다고 믿고 넘긴다. 기다리는 사이 앞선 스레드가 DB 에 못 닿았으면 제가 실패한 것으로 치고 돌아간다.
+     */
     fun retryPendingRows() {
+        val calledAt = System.nanoTime()
         val saved = ArrayList<RowDraft>()
-        for (i in 0 until pendingRows.size) {
-            val draft = pendingRows.peek() ?: break
-            if (!save(draft)) break
-            pendingRows.remove(draft)
-            saved += draft
+        synchronized(pendingRows) {
+            if (lastRowFailureAt?.let { it - calledAt > 0 } == true) return
+            for (i in 0 until pendingRows.size) {
+                val draft = pendingRows.peek() ?: break
+                if (!save(draft)) {
+                    lastRowFailureAt = System.nanoTime()
+                    break
+                }
+                pendingRows.remove(draft)
+                saved += draft
+            }
         }
         resealClosed(saved)
     }
@@ -192,7 +207,7 @@ class AudioIngestHandler(
         repository.save(draft.toEntity())
         true
     } catch (exception: DataIntegrityViolationException) {
-        // 커밋은 됐는데 응답 전에 끊긴 재시도다. 키가 유일하므로 같은 행이 이미 있다.
+        // 같은 행이 이미 있다 — 커밋 뒤 응답 전에 끊긴 재시도거나, S3 대조가 줄과 같은 오브젝트를 먼저 남겼다.
         log.warn("오디오 오브젝트 행이 이미 있습니다: sessionId={}, key={}", draft.sessionId, draft.key)
         true
     } catch (exception: Exception) {
