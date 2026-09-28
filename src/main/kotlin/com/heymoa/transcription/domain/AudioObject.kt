@@ -9,11 +9,9 @@ import jakarta.persistence.Table
 import java.util.TreeMap
 
 /**
- * S3 에 올라간 소리 조각 하나 (APP-416).
+ * S3 에 올라간 소리 조각 하나.
  *
- * **어디서 잘라도 유효한 PCM 이다.** 오브젝트 하나를 그대로 들으면 소리가 나야 하고, 그래서
- * 캡처가 끊긴 자리에서는 오브젝트도 끊는다 — 안쪽에 공백을 품으면 `bytes ÷ 2` 가 그 오브젝트의
- * 길이라는 전제가 깨지고, 공백 유도가 통째로 어긋난다.
+ * 어디서 잘라도 유효한 PCM 이고 안쪽에 공백을 품지 않는다 — `bytes ÷ 2` 가 곧 길이다([SessionAudioBuffer]).
  */
 @Entity
 @Table(name = "audio_objects")
@@ -33,7 +31,7 @@ class AudioObject private constructor(
     val firstChunkSeq: Int,
     @Column(nullable = false)
     val lastChunkSeq: Int,
-    /** 캡처 축에서 이 오브젝트가 시작한 자리. 오브젝트 **사이의 빈칸**이 공백이다. */
+    /** 캡처 축에서 이 오브젝트가 시작한 자리. 오브젝트 사이의 빈칸이 공백이다. */
     @Column(nullable = false)
     val captureStartSamples: Long,
     /** 이 오브젝트를 쓴 부착의 에포크. 조각 번호 범위가 겹치면 큰 쪽이 이긴다. */
@@ -102,7 +100,7 @@ class AudioObject private constructor(
         )
 
         /**
-         * 합본이 쓸 구간. 두 부착이 같은 조각을 올렸으면 **그 조각만** 큰 에포크에서 쓰고, 옛 오브젝트의 나머지 앞·뒤는
+         * 합본이 쓸 구간. 두 부착이 같은 조각을 올렸으면 그 조각만 큰 에포크에서 쓰고, 옛 오브젝트의 나머지 앞·뒤는
          * 남긴다. 세션은 들어온 순서, 세션 안은 캡처 순서다.
          *
          * 적재가 DB 로 주인을 확인하지 않으므로 밀려난 부착도 S3 에 쓴다. 겹침을 캡처 구간으로 가르는 것은 같은 조각이
@@ -114,7 +112,7 @@ class AudioObject private constructor(
 
         /**
          * 봉인이 세는 두 길이. 소리가 있는 샘플(겹침은 한 번)과 원점부터 끝 오브젝트 끝까지의 캡처 폭. 원점은 세션에 적힌
-         * [captureOriginSamples] 이고, 없으면(APP-693 전 세션) 첫 오브젝트 시작이다. 첫 조각이 S3 에 안 남아도 전사는
+         * [captureOriginSamples] 이고, 없으면(원점을 적기 전 세션) 첫 오브젝트 시작이다. 첫 조각이 S3 에 안 남아도 전사는
          * 적힌 원점에서 셌으므로 폭도 거기서 재야 다음 세션이 이 세션의 발화와 안 겹친다.
          */
         fun measure(objects: List<AudioObject>, captureOriginSamples: Long? = null): Pair<Long, Long> {

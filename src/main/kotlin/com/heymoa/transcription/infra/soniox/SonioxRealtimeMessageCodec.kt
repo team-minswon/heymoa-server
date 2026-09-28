@@ -7,17 +7,16 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 
 /**
- * Soniox 는 **URL 쿼리가 아니라 연결 직후 JSON 한 통**으로 설정을 받는다.
- * ElevenLabs 와 다른 자리가 여기 하나다.
+ * Soniox 는 URL 쿼리가 아니라 연결 직후 JSON 한 통으로 설정을 받는다.
  */
 class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * [sampleRate] 와 [channelCount] 를 **세션 열에서 받는다.** 상수로 박지 않는 이유는
+     * [sampleRate] 와 [channelCount] 를 세션 열에서 받는다. 상수로 박지 않는 이유는
      * 기기가 계약값을 못 열 수 있고, 나중에 계약을 바꿔도 옛 세션의 좌표가 안 밀려야 하기 때문이다.
      *
-     * 키 순서와 기본값은 `SonioxConfigMessageSnapshotTest` 가 설정화 전 운영 메시지로 고정한다.
+     * 키 순서와 기본값은 `SonioxConfigMessageSnapshotTest` 가 고정한다.
      * null 인 옵션은 키째 안 싣는다.
      */
     // 설정 필드: https://soniox.com/docs/api-reference/stt/websocket-api
@@ -55,9 +54,9 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
     }
 
     /**
-     * **한 메시지가 이벤트 둘일 수 있다.** 종료 메시지가 `{"tokens":[…], "finished":true}` 로
+     * 한 메시지가 이벤트 둘일 수 있다. 종료 메시지가 `{"tokens":[…], "finished":true}` 로
      * 오기 때문이다 — `tokens` 를 먼저 보고 거기서 끊으면 `finished` 에 영영 도달하지 못하고,
-     * 그러면 종료를 기다리는 `stop` 이 **매번 시간 초과로 죽는다.** 실제로 그랬다.
+     * 그러면 종료를 기다리는 `stop` 이 매번 시간 초과로 죽는다.
      */
     fun decode(payload: String): List<SonioxRealtimeTranscriptionEvent> {
         val root = try {
@@ -70,7 +69,7 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
                 SonioxRealtimeTranscriptionEvent.Error(
                     code = root.path("error_code").asString(),
                     message = root.path("error_message").asString("알 수 없는 오류"),
-                    // **분기는 이 값으로 한다.** 업체가 릴리스 간 안정적이라고 보증한 필드다
+                    // 분기는 이 값으로 한다. 업체가 릴리스 간 안정적이라고 보증한 필드다
                     type = root.path("error_type").asString(""),
                 ),
             )
@@ -82,7 +81,7 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
         if (tokens.isArray && !tokens.isEmpty) {
             events += SonioxRealtimeTranscriptionEvent.Tokens(tokens.values().map(::decodeToken))
         }
-        // **토큰 다음이다.** 남은 확정 토큰이 종료보다 먼저 발화로 나가야 한다
+        // 토큰 다음이다. 남은 확정 토큰이 종료보다 먼저 발화로 나가야 한다
         if (root.path("finished").asBoolean(false)) {
             events += SonioxRealtimeTranscriptionEvent.Finished
         }

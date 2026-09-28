@@ -3,12 +3,12 @@ package com.heymoa.transcription.domain
 /**
  * 업체 스트림 하나의 시계를 캡처 좌표로 옮긴다.
  *
- * 업체의 `start_ms` 는 **그 스트림이 받은 바이트**로 센 시간이다. 보낸 조각이 캡처에서 이어져 있을 때만
+ * 업체의 `start_ms` 는 그 스트림이 받은 바이트로 센 시간이다. 보낸 조각이 캡처에서 이어져 있을 때만
  * 「첫 조각의 캡처 위치 + start_ms」가 캡처 위치다. 조각이 빠지면(브라우저 캡처 구멍, 따라잡기에서 버린
  * 앞부분) 업체 시계는 그 길이만큼 캡처보다 뒤처지고, 합본은 오브젝트마다 `capture_start_samples` 로
  * 되짚으므로 화자 라벨이 그만큼 다른 발화에 붙는다.
  *
- * 그래서 **이어지지 않는 조각마다 닻을 새로 내린다.** 합본이 오브젝트 경계에서 하는 것과 같은 셈이다.
+ * 그래서 이어지지 않는 조각마다 닻을 새로 내린다. 합본이 오브젝트 경계에서 하는 것과 같은 셈이다.
  */
 class StreamClock {
     private class Anchor(val streamSamples: Long, val captureSamples: Long)

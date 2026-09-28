@@ -30,12 +30,7 @@ internal class AttachmentContext(
     val persistTranscriptSegmentHandler: PersistTranscriptSegmentHandler,
     val eventPublisher: ApplicationEventPublisher,
     val gapRepository: TranscriptGapRepository,
-    /**
-     * 세션마다, 에포크마다 이 인스턴스의 업체 갈래가 보낸 가장 큰 조각 번호. 부착이 떨어져도 남는다 — 옛 갈래는 finish 로 그 소리를
-     * 마무리하거나 못 답한 구간을 UNANSWERED 로 남기므로, 새 부착이 다시 보내면 같은 말이 두 번 저장된다. 에포크로 나누는 까닭은
-     * 부착 자신이 보낸 번호를 빼기 위해서다 — 넣으면 자기 실시간 조각보다 앞선 밀린 조각이 NOT_SENT 없이 사라진다. 부착 시점
-     * 스냅샷이 아닌 까닭은 옛 갈래가 새 부착 뒤에도 finish 로 줄을 마저 보내서다. 세션이 이 인스턴스에서 끝날 때 지운다.
-     */
+    /** 이 인스턴스의 업체 갈래가 세션·에포크마다 보낸 가장 큰 조각 번호. 규칙은 핸들러의 같은 이름 필드에 있다. */
     val providerSentThrough: ConcurrentHashMap<String, ConcurrentHashMap<Int, Int>>,
     /** 끝났는데 DB 에 못 쓴 발화·공백이 남은 부착. 리스 주기가 계속 다시 쓴다. */
     val orphans: MutableSet<TranscriptionAttachment>,

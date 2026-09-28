@@ -40,11 +40,11 @@ import kotlin.concurrent.withLock
 /**
  * 실시간 전사의 받는 쪽.
  *
- * **세션은 녹음 한 번이고, 연결은 거기 붙는 부착이다.** 연결이 끊겨도 세션은 ACTIVE 로 남는다. 끝나는 길은
+ * 세션은 녹음 한 번이고, 연결은 거기 붙는 부착이다. 연결이 끊겨도 세션은 ACTIVE 로 남는다. 끝나는 길은
  * 셋뿐이다 — stop, 회의 종료, 재개 창 동안 아무도 안 붙음(워치독).
  *
- * 부착마다 갈래가 둘이다. **정본**([DurableAudioWriter])은 S3 로 가고 ACK 를 낸다. **전사**([SonioxBranch])는
- * 업체로 간다. 둘은 스레드도 줄도 따로라 업체가 매달려도 정본이 안 멈춘다. 프레임 경로는 DB 를 묻지 않는다 —
+ * 이 클래스는 세션마다 부착([TranscriptionAttachment]) 하나를 맵에 두고, 부착을 끝내는 길(stop·해제·밀려남·접힘·드레인·
+ * 프로토콜 오류)을 고른다. 길마다 순서가 다르다 — 공통 세 단계만 [windDown] 이 묶는다. 프레임 경로는 DB 를 묻지 않는다 —
  * 주인 확인은 5초마다 리스를 밀 때([renewLeases]) 한다.
  */
 @Component
@@ -178,7 +178,7 @@ class TranscriptionStreamHandler(
         val connected = attachment.emit(
             TranscriptionStreamEvent.Connected(sessionId, attachment.epoch, attachment.durableThroughAtAttach),
         )
-        // reason 이하 셋은 브라우저가 connect 헤더로 알린 값이다. 끊김 분포를 운영에서 다시 볼 유일한 길이다 (D-17)
+        // reason 이하 셋은 브라우저가 connect 헤더로 알린 값이다. 끊김 분포를 운영에서 다시 볼 유일한 길이다
         log.info(
             "전사 부착: userId={}, noteId={}, sessionId={}, epoch={}, clientInstanceId={}, durableThroughSeq={}, " +
                 "resendFromSeq={}, reason={}, disconnectedMs={}, pendingChunks={}, taskId={}",
@@ -268,15 +268,15 @@ class TranscriptionStreamHandler(
      * 사용자가 멈췄다. 남은 소리를 올리고, 업체의 마지막 응답을 기다리고, 봉인하고, 완료한다.
      * 업체가 끝내 답하지 않아도 완료한다 — 그 뒤 발화만 못 받는다.
      *
-     * **[finalChunkSeq] 까지 빈칸 없이 저장됐을 때만 완료한다.** 브라우저는 completed 를 받으면 들고 있던 것을
+     * [finalChunkSeq] 까지 빈칸 없이 저장됐을 때만 완료한다. 브라우저는 completed 를 받으면 들고 있던 것을
      * 놓는다. 못 올렸거나 빈칸이 있으면 세션을 열어 둔 채 다시 붙으라고 한다 — 브라우저가 이어진 끝 다음부터 다시
      * 보내고 stop 을 다시 보낸다.
      */
     fun stop(sessionId: String, socketId: String, finalChunkSeq: Int) {
         val attachment = find(sessionId, socketId) ?: return
         if (!attachment.claim()) return
-        // **끝날 때까지 맵에 둔다** — 리스 갱신이 계속 민다. stop 은 최대 20초(S3 10초 + 업체 10초)이고, 그 사이 리스가
-        // 식으면 남이 회의를 끝내 마지막 발화가 거절된다 (D-10)
+        // 끝날 때까지 맵에 둔다 — 리스 갱신이 계속 민다. stop 은 최대 20초(S3 10초 + 업체 10초)이고, 그 사이 리스가
+        // 식으면 남이 회의를 끝내 마지막 발화가 거절된다
         try {
             complete(attachment, finalChunkSeq)
         } finally {
@@ -345,8 +345,8 @@ class TranscriptionStreamHandler(
     }
 
     /**
-     * 소켓이 끊겼다. **세션은 안 끝낸다** — 브라우저가 같은 세션에 다시 붙어 버퍼를 이어 보낸다.
-     * 남은 소리를 올리고, 업체는 걸친 문장을 마무리하게 finish 로 닫는다 (D-11).
+     * 소켓이 끊겼다. 세션은 안 끝낸다 — 브라우저가 같은 세션에 다시 붙어 버퍼를 이어 보낸다.
+     * 남은 소리를 올리고, 업체는 걸친 문장을 마무리하게 finish 로 닫는다.
      */
     fun detach(sessionId: String, socketId: String) {
         val attachment = find(sessionId, socketId) ?: return
@@ -383,9 +383,9 @@ class TranscriptionStreamHandler(
 
     /**
      * 5초마다 리스를 민다. 이 인스턴스의 부착이 아직 주인인지를 여기서 안다 — 다른 인스턴스의 새 부착에
-     * 밀렸으면 superseded, 회의가 끝났으면 접는다. DB 가 안 되면 **주인이라고 보고** 다음 주기에 다시 묻는다.
+     * 밀렸으면 superseded, 회의가 끝났으면 접는다. DB 가 안 되면 주인이라고 보고 다음 주기에 다시 묻는다.
      *
-     * 뒤에 미뤄 둔 행·발화·공백은 **리스를 다 민 뒤 따로** 쓴다. 한 회의의 발화가 노트 잠금에 걸려 기다리는 동안
+     * 뒤에 미뤄 둔 행·발화·공백은 리스를 다 민 뒤 따로 쓴다. 한 회의의 발화가 노트 잠금에 걸려 기다리는 동안
      * 다른 회의의 리스가 식으면 남이 그 회의를 끝낸다. 앞 쓰기가 아직 돌면 이번은 건너뛴다.
      */
     fun renewLeases() {
@@ -431,10 +431,10 @@ class TranscriptionStreamHandler(
      * 이 서버가 내려간다. 부착마다 남은 소리를 올리고 행을 남긴 뒤 [TranscriptionStreamEvent.Reattach] 를 보내 다른
      * 서버로 옮기게 하고 닫는다. 세션은 안 끝낸다. 한 번만 돈다 — 두 번째 부름은 첫 부름이 끝날 때까지 기다린다.
      *
-     * **흩는 것은 여기서, 소켓을 살린 채 한다.** 부착들이 [TranscriptionWaits.drainSpread] 안에서 차례로 옮겨 새 서버로 한꺼번에 몰리지 않는다.
-     * 브라우저에게 기다리라고 하면 소켓을 버린 채 기다려 끊김이 실시간 복구 창(3초)을 넘고 그만큼 글자가 빈다.
+     * 흩는 것은 여기서, 소켓을 살린 채 한다. 부착들이 [TranscriptionWaits.drainSpread] 안에서 차례로 옮겨 새 서버로 한꺼번에
+     * 몰리지 않는다. 브라우저에게 기다리라고 하면 소켓을 버린 채 기다려 끊김이 실시간 복구 창(3초)을 넘고 그만큼 글자가 빈다.
      *
-     * 올리는 동안 들어온 조각은 S3 로 안 가고 옛 업체 갈래에만 간다(D-12) — 브라우저가 새 부착에 다시 보내므로
+     * 올리는 동안 들어온 조각은 S3 로 안 가고 옛 업체 갈래에만 간다 — 브라우저가 새 부착에 다시 보내므로
      * S3 에는 거기서 남고, 업체에는 새 부착이 가장 새 3초만 보내므로 여기서 안 들으면 글자가 빈다.
      *
      * [within] 은 이 서버가 소켓을 잃기까지 남은 시간이다. 겹쳐서 넘기기는 그 안에 자른다.
@@ -474,7 +474,7 @@ class TranscriptionStreamHandler(
         flushOrphans()
         val lost = orphans.sumOf { it.utterances.pendingCount() }
         if (lost > 0) {
-            // 줄은 이 인스턴스 메모리다. 내려가면 다시 쓸 주기가 없다 — 사람이 봐야 하는 유실이다 (D-17)
+            // 줄은 이 인스턴스 메모리다. 내려가면 다시 쓸 주기가 없다 — 사람이 봐야 하는 유실이다
             log.error("서버가 내려가 못 쓴 발화를 잃습니다: orphans={}, pendingUtterances={}", orphans.size, lost)
         }
         log.info(
@@ -490,7 +490,7 @@ class TranscriptionStreamHandler(
     /**
      * 부착 하나를 옮긴다. 올린 시간과 차례를 기다린 시간을 돌려준다. 다른 길이 먼저 끝냈으면 null.
      *
-     * 말 도중에 넘기면 옛 스트림이 반쪽 단어를 강제로 확정하고 새 스트림은 나머지 반쪽부터 듣는다(APP-725). 그래서 먼저
+     * 말 도중에 넘기면 옛 스트림이 반쪽 단어를 강제로 확정하고 새 스트림은 나머지 반쪽부터 듣는다. 그래서 먼저
      * 발화 끝(`<end>`)을 [endpointWait] 까지 기다린다. 기다리는 동안은 드레인 표시 전이라 조각이 여느 때처럼 S3 와 업체 둘
      * 다로 간다 — 올리기는 그 뒤라 기다린 소리까지 올리고 ACK 한다.
      */
@@ -605,7 +605,7 @@ class TranscriptionStreamHandler(
 
     /**
      * 더 새 부착에 밀렸다. 올리지 않는다 — 브라우저가 새 부착에 다시 보낸다. 업체는 걸친 문장을 마무리하게
-     * finish 로 닫되 새 부착의 시작을 막지 않게 스레드에서 한다 (D-11). [started] 가 아니면 경합에 져 아무것도
+     * finish 로 닫되 새 부착의 시작을 막지 않게 스레드에서 한다. [started] 가 아니면 경합에 져 아무것도
      * 안 보낸 부착이라 닫기만 한다.
      */
     private fun supersede(attachment: TranscriptionAttachment, started: Boolean = true) {

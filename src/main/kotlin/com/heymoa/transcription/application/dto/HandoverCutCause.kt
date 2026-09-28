@@ -1,6 +1,6 @@
 package com.heymoa.transcription.application.dto
 
-/** 두 스트림 겹치기(APP-728)에서 옛 스트림을 자른 까닭. 로그의 `cause=` 와 지표 태그는 소문자 이름이다. */
+/** 두 스트림 겹치기에서 옛 스트림을 자른 까닭. 로그의 `cause=` 와 지표 태그는 소문자 이름이다. */
 enum class HandoverCutCause {
     /** 새 스트림이 문맥을 들은 뒤의 발화 끝. */
     ENDPOINT,

@@ -13,7 +13,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception
 import java.time.Duration
 
 /**
- * 버킷 이름이 비어 있으면 **client 를 아예 안 만든다.** 로컬 기본값이 그렇다 — 개발 중에
+ * 버킷 이름이 비어 있으면 client 를 아예 안 만든다. 로컬 기본값이 그렇다 — 개발 중에
  * 운영 버킷으로 오디오가 새는 것보다 안 남는 쪽이 낫다.
  *
  * 조건부 빈으로 가르지 않는다. 빈이 없는 것과 꺼진 것을 둘 다 다루면 호출부가 `null` 검사와
@@ -32,9 +32,7 @@ class S3AudioObjectStore(properties: TranscriptionProperties) : AudioObjectStore
     } else {
         S3Client.builder()
             .region(Region.of(properties.audio.region))
-            // 자격 증명은 SDK 기본 체인에 맡긴다 — 프로덕션에서는 EC2 인스턴스 Role(IMDS)이
-            // heymoa-ec2-role 의 임시 자격증명을 준다. 액세스 키를 만들지 않는다.
-            //
+            // 자격 증명은 SDK 기본 체인에 맡긴다. 액세스 키를 만들지 않는다.
             // 상한을 박는다. S3 가 응답을 안 주면 STOMP inbound thread 가 붙잡히고, 그 스레드는
             // 다른 세션의 오디오도 나른다.
             .overrideConfiguration { config ->

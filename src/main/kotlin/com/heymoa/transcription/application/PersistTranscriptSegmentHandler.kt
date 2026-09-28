@@ -29,7 +29,7 @@ class PersistTranscriptSegmentHandler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * **좌표를 안 더한다** (APP-417). 토큰이 시각을 들고 오고 스트림 원점이 거기 더해진 뒤라,
+     * 좌표를 안 더한다. 토큰이 시각을 들고 오고 스트림 원점이 거기 더해진 뒤라,
      * 여기서 `note_offset_ms` 를 또 더하면 두 번 더해진다.
      *
      * 부착이 바뀌는 동안 옛 부착과 새 부착이 같은 소리를 전사한다. 세션 잠금 안에서 먼저 저장된 발화와 겹친 말을
@@ -41,7 +41,7 @@ class PersistTranscriptSegmentHandler(
         val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, command.sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         if (!session.acceptsLateUtterance()) {
-            // 회의가 끝났으면 받은 시각과 상관없이 거절한다 — ai 가 경계를 본 뒤 행이 붙으면 안 된다 (D-10)
+            // 회의가 끝났으면 받은 시각과 상관없이 거절한다 — ai 가 경계를 본 뒤 행이 붙으면 안 된다
             if (note.meetingStatus != MeetingStatus.ENDED &&
                 session.inLateUtteranceGrace(
                     command.receivedAt,
@@ -59,7 +59,7 @@ class PersistTranscriptSegmentHandler(
                     command.utterance.startedAtMs,
                 )
             } else {
-                // 회의가 끝나 버리는 것은 D-10 이 의도한 결과라 WARN 이다(소리는 S3 에 남고 화면이 「못 올린 N초」로 알린다).
+                // 회의가 끝나 버리는 것은 의도한 결과라 WARN 이다(소리는 S3 에 남고 화면이 「못 올린 N초」로 알린다).
                 // 세션이 회의 종료로 닫혔든, 유예 안에 닫혔는데 그새 회의가 끝났든 같다. 나머지는 사람이 봐야 할 유실이라 ERROR
                 val level = if (session.endReason == TranscriptionSessionEndReason.MEETING_ENDED ||
                     note.meetingStatus == MeetingStatus.ENDED

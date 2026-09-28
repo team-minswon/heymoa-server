@@ -151,20 +151,19 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     fun findUnsealedMeetingEndedBefore(deadline: Instant): List<TranscriptionSessionRef>
 
     /**
-     * 이 노트에서 이미 끝난 세션들의 **길이 합**. 다음 세션의 회의 축 원점이다.
+     * 이 노트에서 이미 끝난 세션들의 길이 합. 다음 세션의 회의 축 원점이다.
      *
      * 세션 길이만 더하고 사이는 안 더한다 — 중지는 회의 축에서 제외다.
      *
-     * **세션별로 밀리초로 자르고 음수는 0으로 보정한다.** 전에는 양 끝을 각각 `cast(... as long)` 으로 **초 단위로
-     * 버린 뒤** 1000 을 곱해서, 세션마다 최대 ~2초가 어긋났다. 같은 노트의 길이를
-     * `NoteQueryDaoImpl` 은 `Duration.between` 으로 ms 까지 재므로 두 값이 서로 달랐다 —
-     * 그 위에 이벤트를 세우면 **새로고침할 때마다 녹음 시계가 튄다.**
+     * 세션별로 밀리초로 자르고 음수는 0으로 보정한다. 초 단위로 자르면 세션마다 최대 ~2초가 어긋나,
+     * 같은 노트의 길이를 `Duration.between` 으로 ms 까지 재는 `NoteQueryDaoImpl` 과 값이 달라진다 —
+     * 그 위에 이벤트를 세우면 새로고침할 때마다 녹음 시계가 튄다.
      */
     @Query(
-        // **네이티브다.** HQL 로는 `date_part` 의 반환 타입을 Hibernate 가 몰라 뺄셈이
+        // 네이티브다. HQL 로는 `date_part` 의 반환 타입을 Hibernate 가 몰라 뺄셈이
         // 타입 검사에서 막힌다. 두 열의 차를 ms 로 재는 것이 요점이라 DB 에 맡긴다.
         // `MeetingAxis.sessionLengthMs` 와 같은 규칙이다. 봉인된 캡처 길이가 정본이고, 없거나 0 이면 벽시계.
-        // 끊겨 버려진 세션은 리스가 식은 자리(종료보다 늦으면 종료)까지와 비교해 긴 쪽이다 (D-25)
+        // 끊겨 버려진 세션은 리스가 식은 자리(종료보다 늦으면 종료)까지와 비교해 긴 쪽이다
         value = """
         select coalesce(sum(
             greatest(

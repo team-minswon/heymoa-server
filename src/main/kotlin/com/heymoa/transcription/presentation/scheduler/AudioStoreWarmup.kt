@@ -9,7 +9,7 @@ import java.time.Duration
 import java.util.concurrent.TimeUnit
 
 /**
- * 새 태스크의 첫 S3 호출은 SDK·자격 증명·TLS 비용으로 300~500ms 다 (APP-726). 그 첫 호출이 재부착의 대조에 걸리면
+ * 새 태스크의 첫 S3 호출은 SDK·자격 증명·TLS 비용으로 300~500ms 다. 그 첫 호출이 재부착의 대조에 걸리면
  * 옮겨 온 회의가 그만큼 늦게 붙는다. 기동 때 한 번 불러 그 비용을 미리 치른다.
  *
  * `ApplicationRunner` 는 readiness 가 ACCEPTING_TRAFFIC 으로 바뀌기 전에 돈다 — ALB 가 붙이기 전에 끝난다.

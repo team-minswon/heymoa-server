@@ -3,7 +3,7 @@ package com.heymoa.transcription.domain
 import java.util.TreeMap
 
 /**
- * 조각 번호 구간들의 합집합과, 앞에서부터 **빈칸 없이** 이어진 끝([throughSeq]).
+ * 조각 번호 구간들의 합집합과, 앞에서부터 빈칸 없이 이어진 끝([throughSeq]).
  *
  * 브라우저는 다시 붙으면 실시간 조각을 먼저, 밀린 조각을 뒤에 보낸다. 번호가 거꾸로 오므로 「받은 최대」나
  * 「올린 최대」는 확정이 아니다. 브라우저는 ACK·durable 이하를 지우므로, 그 값은 빈칸을 건너면 안 된다.

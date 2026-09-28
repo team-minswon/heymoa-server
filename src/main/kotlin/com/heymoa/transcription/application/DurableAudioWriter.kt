@@ -10,15 +10,15 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * 부착 하나의 **정본 경로**. 조각을 모아 5초(또는 1MB)마다 S3 에 올리고 올라간 만큼 ACK 한다.
+ * 부착 하나의 정본 경로. 조각을 모아 5초(또는 1MB)마다 S3 에 올리고 올라간 만큼 ACK 한다.
  *
  * 자기 스레드에서 돈다 — 조각을 받는 스레드는 줄에 넣기만 하고 돌아간다. 전사 갈래와 DB 를 기다리지 않는다.
  *
- * **ACK 는 [durableThroughSeq] 뒤로 빈칸 없이 이어진 것만 한다.** 번호가 거꾸로 와서 뒤 오브젝트가 먼저
+ * ACK 는 [durableThroughSeq] 뒤로 빈칸 없이 이어진 것만 한다. 번호가 거꾸로 와서 뒤 오브젝트가 먼저
  * 올라가도 빈칸이 메워질 때까지 ACK 를 넘기지 않는다 — 넘기면 브라우저가 아직 안 보낸 밀린 조각을 지운다.
  * 못 올라간 것은 1초 뒤 다시 올린다.
  *
- * 밀린 조각(`late`)은 실시간 조각과 **다른 버퍼**에 모은다. 둘이 번갈아 오므로 한 버퍼면 조각마다 캡처가 뛰어
+ * 밀린 조각(`late`)은 실시간 조각과 다른 버퍼에 모은다. 둘이 번갈아 오므로 한 버퍼면 조각마다 캡처가 뛰어
  * 오브젝트가 조각 하나씩으로 쪼개진다.
  *
  * 줄이 [pendingLimitBytes] 를 넘으면 들어온 오브젝트를 버리고 [onOverflow] 를 한 번 부른다. ACK 는 버린 구간을
@@ -97,7 +97,7 @@ class DurableAudioWriter(
     private fun run() {
         try {
             while (!abandoned) {
-                // 한 번만 읽는다. 올리는 사이에 finish() 가 오면 비우지 않은 버퍼를 두고 끝나 꼬리를 잃었다
+                // 한 번만 읽는다. 올리는 사이에 finish() 가 오면 비우지 않은 버퍼를 두고 끝나 꼬리를 잃는다
                 val draining = finishing
                 inbox.poll(waits.poll.toMillis(), TimeUnit.MILLISECONDS)?.let(::append)
                 while (true) append(inbox.poll() ?: break)

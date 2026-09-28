@@ -4,12 +4,12 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * 한 세션의 조각을 모아 S3 오브젝트 하나로 만든다 (APP-416).
+ * 한 세션의 조각을 모아 S3 오브젝트 하나로 만든다.
  *
- * **순수 계산이다** — S3 도 DB 도 시계도 모른다. 시각은 인자로 받는다. 적재의 판단(언제 자르나,
+ * 순수 계산이다 — S3 도 DB 도 시계도 모른다. 시각은 인자로 받는다. 적재의 판단(언제 자르나,
  * 무엇을 버리나)이 전부 여기 있고 네트워크가 섞이지 않아야 그 판단을 테스트할 수 있다.
  *
- * 자르는 이유가 둘이다.
+ * 자르는 이유가 셋이다.
  *
  * ```
  * 시간이 됐다      flushInterval 이 지났다        → 크래시 유실이 이 간격에 묶인다
@@ -17,7 +17,7 @@ import java.time.Instant
  * 소리가 끊겼다    captureSamples 가 뛰었다        → 오브젝트가 공백을 안 품는다
  * ```
  *
- * 둘째가 없으면 오브젝트 하나에 「10초 소리 + 20초 공백 + 10초 소리」가 들어가고, 그러면
+ * 셋째가 없으면 오브젝트 하나에 「10초 소리 + 20초 공백 + 10초 소리」가 들어가고, 그러면
  * `bytes ÷ 2` 가 그 오브젝트의 길이라는 전제가 깨진다. 공백 유도가 통째로 그 전제 위에 있다.
  */
 class SessionAudioBuffer(private val flushBytes: Long, private val flushInterval: Duration) {
@@ -64,7 +64,7 @@ class SessionAudioBuffer(private val flushBytes: Long, private val flushInterval
     fun append(chunkSeq: Int, captureSamples: Long, audio: ByteArray, now: Instant): AppendResult {
         require(audio.isNotEmpty()) { "빈 조각은 버퍼에 넣지 않습니다." }
 
-        // 캡처가 끊겼으면 **이 조각을 넣기 전에** 자른다. 넣고 자르면 공백이 오브젝트 안에 들어간다.
+        // 캡처가 끊겼으면 이 조각을 넣기 전에 자른다. 넣고 자르면 공백이 오브젝트 안에 들어간다.
         // 한 샘플도 봐주지 않는다 — 브라우저는 좌표를 정확히 나르므로 어긋남은 곧 빈 소리이고, 합본이 그만큼 당긴다
         // 번호가 건너뛰어도 자른다. 오브젝트의 [first..last] 가 그 사이 번호를 전부 담는다는 것을 ACK 가 믿는다
         val jumped = chunks.isNotEmpty() &&
@@ -95,11 +95,7 @@ class SessionAudioBuffer(private val flushBytes: Long, private val flushInterval
     /** 남은 것을 강제로 낸다. 종료·중단 경로가 쓴다. 없으면 `null`. */
     fun drain(): PendingObject? = if (chunks.isEmpty()) null else take()
 
-    /**
-     * 다음 조각이 이어진다면 있어야 할 캡처 위치. 마지막 조각의 시작 + 그 조각의 샘플 수다.
-     *
-     * **바이트에서 센다** — 조각이 몇 샘플인지는 길이가 말해 준다.
-     */
+    /** 다음 조각이 이어진다면 있어야 할 캡처 위치. */
     private fun expectedNextCaptureSamples(): Long {
         val last = chunks.last()
         return last.captureSamples + MeetingAxis.samplesOf(last.audio.size.toLong())

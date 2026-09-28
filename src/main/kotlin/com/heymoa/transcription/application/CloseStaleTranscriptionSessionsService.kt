@@ -17,11 +17,11 @@ import java.time.Instant
  * 부착 없이 버려진 세션을 닫는다.
  *
  * 연결이 끊겨도 세션은 ACTIVE 로 남는다 — 브라우저가 같은 세션에 다시 붙어 버퍼의 소리를 이어 보내야 하기
- * 때문이다. 그래서 **아무도 안 돌아오는 세션을 닫는 자리가 여기 하나다.** 리스가 끝난 뒤 `abandonAfter`(60초,
- * D-14)가 지나면 닫는다. 브라우저는 끊김을 알아챈 뒤 30초에 포기하므로, 그보다 늦게 닫아야 돌아온 브라우저가
- * 받을 세션이 있다. 그동안 다른 참가자의 새 녹음은 막힌다(`RecorderDisconnectedException`).
+ * 때문이다. 그래서 아무도 안 돌아오는 세션을 닫는 자리가 여기 하나다. 리스가 끝난 뒤 `abandonAfter` 가 지나면
+ * 닫는다(값의 근거는 `TranscriptionProperties.WatchdogProperties`). 그동안 다른 참가자의 새 녹음은
+ * 막힌다(`RecorderDisconnectedException`).
  *
- * 닫은 세션은 **항상 `TRUNCATED`** 다 — `stop` 을 못 받았다는 뜻이기 때문이다.
+ * 닫은 세션은 항상 `TRUNCATED` 다 — `stop` 을 못 받았다는 뜻이기 때문이다.
  */
 @Service
 class CloseStaleTranscriptionSessionsService(
@@ -37,7 +37,7 @@ class CloseStaleTranscriptionSessionsService(
 
     /**
      * 지난 판이 DB 때문에 실패했나. DB 가 멎은 동안은 어느 부착도 리스를 못 밀어 살아 있는 녹음도 식어 보인다.
-     * **DB 가 돌아온 것을 본 판**은 닫지 않고 건너뛰어 부착들이 다음 판까지(1분) 리스를 다시 밀게 한다. 아직 죽어 있는
+     * DB 가 돌아온 것을 본 판은 닫지 않고 건너뛰어 부착들이 다음 판까지(1분) 리스를 다시 밀게 한다. 아직 죽어 있는
      * 판에 표시를 지우면 그다음 판이 복구 직후라도 닫는다.
      */
     @Volatile
@@ -72,7 +72,7 @@ class CloseStaleTranscriptionSessionsService(
     }
 
     private fun closeAbandoned(now: Instant, window: Duration) {
-        // **회의 id 순으로 돈다.** 한 트랜잭션에서 회의를 여럿 잠그는 자리라, 순서가 없으면
+        // 회의 id 순으로 돈다. 한 트랜잭션에서 회의를 여럿 잠그는 자리라, 순서가 없으면
         // 같은 회의 둘을 다른 순서로 잡는 다른 경로(연동)와 서로 물린다. 조회가 순서를
         // 보장하지 않으므로 여기서 정렬한다 — 전역 순서는 한 곳만 지켜서는 성립하지 않는다.
         val stale = sessionRepository.findActiveAbandoned(now.minus(window)).sortedBy { it.noteId }
@@ -81,8 +81,8 @@ class CloseStaleTranscriptionSessionsService(
             val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, sessionId, ref.noteId)
                 ?: return@forEach
             if (note.meetingStatus == MeetingStatus.ENDED) return@forEach
-            // **판정을 잠금 아래에서 다시 한다.** 목록은 잠그기 전에 떴다 — 그 사이 브라우저가 다시 붙으면
-            // 리스가 갱신되는데, 상태만 다시 보면 여전히 `ACTIVE` 라 **정상 녹음을 끊는다.**
+            // 판정을 잠금 아래에서 다시 한다. 목록은 잠그기 전에 떴다 — 그 사이 브라우저가 다시 붙으면
+            // 리스가 갱신되는데, 상태만 다시 보면 여전히 `ACTIVE` 라 정상 녹음을 끊는다.
             if (!session.isAbandoned(now, window)) return@forEach
 
             val leaseAgeMs = session.leaseAgeMs(now) ?: session.startedAt?.let { Duration.between(it, now).toMillis() }

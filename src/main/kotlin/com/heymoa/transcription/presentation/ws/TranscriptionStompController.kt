@@ -41,7 +41,7 @@ class TranscriptionStompController(
      *
      * `clientInstanceId` 는 이 SEND 프레임의 헤더다. 다른 기기가 녹음 중인지 가르는 데만 쓴다.
      * `resendFromSeq` 는 브라우저가 아직 들고 있는 가장 앞 번호다. 그 앞은 브라우저가 이미 지웠다.
-     * `reconnectReason`·`disconnectedMs`·`pendingChunks` 는 **로그에만** 싣는다 (D-17). 신뢰 경계라 여기서 거른다.
+     * `reconnectReason`·`disconnectedMs`·`pendingChunks` 는 로그에만 싣는다. 신뢰 경계라 여기서 거른다.
      */
     @MessageMapping("/transcription-sessions/{sessionId}/connect")
     fun connect(
@@ -146,7 +146,7 @@ class TranscriptionStompController(
             TranscriptionStreamEvent.Reason.SESSION_CLOSED,
         )
 
-        // 노트 접근이 막힌 경우도 여기다. **무엇이 없는지는 말하지 않는다** — 존재를 숨기는
+        // 노트 접근이 막힌 경우도 여기다. 무엇이 없는지는 말하지 않는다 — 존재를 숨기는
         // REST 쪽 판단과 같다. 화면에게 필요한 것은 「재시도해도 같다」 하나다.
         is BaseException -> TranscriptionStreamEvent.Error(
             TranscriptionStreamEvent.Code.SESSION_NOT_CONNECTABLE,
@@ -160,7 +160,7 @@ class TranscriptionStompController(
     }
 
     /**
-     * 조각이 **자기 자리를 싣는다** (APP-415·416).
+     * 조각이 자기 자리를 싣는다.
      *
      * ```
      * chunkSeq        몇 번째인가   번호가 유실 판정의 유일한 근거다
@@ -199,7 +199,7 @@ class TranscriptionStompController(
     }
 
     /**
-     * `commit` 이 사라졌다 — 커밋 단위가 없어졌다. 종료는 이것 하나이고, 브라우저가 보낸
+     * 종료는 이것 하나이고, 브라우저가 보낸
      * 마지막 조각 번호를 함께 싣는다. 서버가 받은 것과 대조해 봉인을 가른다.
      *
      * 하나도 못 보냈으면 `-1` 이다.

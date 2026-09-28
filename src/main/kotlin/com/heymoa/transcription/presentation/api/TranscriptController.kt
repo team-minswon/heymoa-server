@@ -30,10 +30,7 @@ class TranscriptController(
         return ResponseEntity.ok(AppResponse.success(TranscriptResponse.from(transcript)))
     }
 
-    /**
-     * 커서 뒤에 새로 붙은 발화만. **덧붙기 전용이다** — 이미 내려간 발화의 화자 지정이 바뀌는
-     * 것은 이 경로로 안 보이고, 그 수렴은 전체 조회가 맡는다.
-     */
+    /** 커서 뒤에 새로 붙은 발화만. 수렴하지 않는 것은 [GetTranscriptSegmentsAfterService] 에 적었다. */
     @GetMapping("/v1/notes/{noteId}/transcript/segments")
     fun getSegments(
         @AuthenticationPrincipal principal: UserPrincipal,

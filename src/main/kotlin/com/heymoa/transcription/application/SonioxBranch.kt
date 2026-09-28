@@ -20,16 +20,16 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /**
- * 부착 하나의 **전사 갈래**. 정본(S3) 옆에 붙어 있고 정본을 절대 막지 않는다.
+ * 부착 하나의 전사 갈래. 정본(S3) 옆에 붙어 있고 정본을 절대 막지 않는다.
  *
  * 자기 스레드와 자기 줄을 가진다. 업체가 매달리면 이 스레드만 멈추고(전송 2초 제한), 끊기거나 거부하면
- * 녹음이 끝날 때까지 1→30초 백오프(지터 포함)로 다시 연다. 줄에는 **마지막 3초**만 남기고(붙어 있어도 보내기가
+ * 녹음이 끝날 때까지 1→30초 백오프(지터 포함)로 다시 연다. 줄에는 마지막 3초만 남기고(붙어 있어도 보내기가
  * 밀리면 같다), 넘친 앞부분과 끝날 때 못 보낸 줄은 전사 공백([TranscriptGap.Kind.TRIM])으로 알린다 — 소리는 S3 에 있다.
  *
- * 업체 오류는 세션을 끝내지 않는다. [Listener.onState] 로 DEGRADED 를 알릴 뿐이다. **LIVE 는 새 스트림이 처음
- * 답했을 때다** — 연결만 열리고 아무 답이 없는 먹통을 LIVE 로 보지 않는다 (D-13).
+ * 업체 오류는 세션을 끝내지 않는다. [Listener.onState] 로 DEGRADED 를 알릴 뿐이다. LIVE 는 새 스트림이 처음
+ * 답했을 때다 — 연결만 열리고 아무 답이 없는 먹통을 LIVE 로 보지 않는다.
  *
- * **토큰 좌표.** 업체의 `start_ms` 는 스트림마다 0 부터이고 그 스트림이 받은 바이트로 센다. 보낸 조각의 캡처
+ * 토큰 좌표. 업체의 `start_ms` 는 스트림마다 0 부터이고 그 스트림이 받은 바이트로 센다. 보낸 조각의 캡처
  * 위치를 [StreamClock] 에 적어 되짚는다 — 따라잡기로 앞을 버렸거나 캡처가 끊긴 조각을 보냈어도 좌표가 안 밀린다.
  * 스트림을 바꾸기 전에 옛 시계로 남은 발화를 먼저 낸다([Listener.onStreamEnded]).
  */
@@ -243,7 +243,7 @@ class SonioxBranch(
         }
         lastSentAtNanos = nanoTime()
         listener.onSent(frame.chunkSeq)
-        // 벽시계가 아니라 **보낸 소리의 길이**로 잰다. 업체가 받기만 하고 아무것도 안 보내는 먹통을 잡는다
+        // 벽시계가 아니라 보낸 소리의 길이로 잰다. 업체가 받기만 하고 아무것도 안 보내는 먹통을 잡는다
         if (current.unansweredAudioBytes() > responseTimeoutBytes()) dropStream("noResponse")
     }
 
@@ -269,7 +269,7 @@ class SonioxBranch(
 
     /**
      * 지금 스트림을 버린다. [reason] 이 있으면 장애다 — DEGRADED 를 알리고 백오프 뒤 다시 연다.
-     * 버리기 **전에** 옛 원점으로 남은 발화를 내고, 업체가 답하지 않은 꼬리를 공백으로 알린다.
+     * 버리기 전에 옛 원점으로 남은 발화를 내고, 업체가 답하지 않은 꼬리를 공백으로 알린다.
      * 그 뒤에 온 옛 스트림의 이벤트는 번호가 달라 버려진다.
      */
     private fun dropStream(reason: String?) {
@@ -328,8 +328,8 @@ class SonioxBranch(
     }
 
     /**
-     * 끊긴 동안 쌓인 줄에서 **마지막 3초만** 남긴다. 새 스트림에 몰아 보내면 따라잡는다.
-     * 다시 붙은 브라우저가 가장 새 3초만 실시간으로 보내는 것과 같은 규칙이다 (D-09·D-13) — 업체는 몰아 보낸
+     * 끊긴 동안 쌓인 줄에서 마지막 3초만 남긴다. 새 스트림에 몰아 보내면 따라잡는다.
+     * 다시 붙은 브라우저가 가장 새 3초만 실시간으로 보내는 것과 같은 규칙이다 — 업체는 몰아 보낸
      * 소리를 약 1.2배속으로만 처리해 밀린 양의 약 5배 동안 자막이 늦는다.
      */
     private fun trimToCatchUp() {
@@ -402,7 +402,7 @@ class SonioxBranch(
         listener.onState(false)
     }
 
-    /** 재연결을 넘겨 오래 멈췄다. 받아쓰기가 없는 회의가 이어지고 있다 — 사람이 봐야 한다 (D-17). */
+    /** 재연결을 넘겨 오래 멈췄다. 받아쓰기가 없는 회의가 이어지고 있다 — 사람이 봐야 한다. */
     private fun alertIfDegradedTooLong() {
         if (live || degradedReported) return
         val degradedNanos = nanoTime() - degradedSinceNanos
@@ -423,7 +423,7 @@ class SonioxBranch(
 
     companion object {
         /**
-         * 백오프 × [0.5, 1.0). 전면 장애 뒤 모든 회의가 같은 박자로 두드리면 업체 분당 연결 상한(100회)에 닿는다 (D-13).
+         * 백오프 × [0.5, 1.0). 전면 장애 뒤 모든 회의가 같은 박자로 두드리면 업체 분당 연결 상한(100회)에 닿는다.
          */
         fun reconnectDelay(backoff: Duration): Duration =
             Duration.ofNanos((backoff.toNanos() * ThreadLocalRandom.current().nextDouble(0.5, 1.0)).toLong())

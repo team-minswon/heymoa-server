@@ -45,10 +45,10 @@ class TranscriptionSessionLifecycleHandler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * 세션에 부착한다. READY 면 활성화하고, ACTIVE 면 **에포크를 올려 옛 부착을 밀어낸다** — 옛 주인이
+     * 세션에 부착한다. READY 면 활성화하고, ACTIVE 면 에포크를 올려 옛 부착을 밀어낸다 — 옛 주인이
      * 살았든 죽었든 즉시다. 다른 기기가 리스를 쥐고 있을 때만 거절한다.
      *
-     * 잠그는 순서는 다른 경로와 같은 `회의 → 세션` 이다.
+     * 잠그는 순서는 [lockNoteThenSession] 과 같다. 회의를 잠그며 멤버인지도 본다.
      */
     @Transactional(noRollbackFor = [TranscriptionSessionNotActiveException::class])
     fun attach(userId: String, sessionId: String, clientInstanceId: String?): AttachedTranscriptionSession {
@@ -95,8 +95,8 @@ class TranscriptionSessionLifecycleHandler(
     }
 
     /**
-     * 적힌 원점. 없으면 APP-693 전 서버가 연 세션일 수 있어 남은 첫 오브젝트로 유도하고 **그 값을 적는다** — 그 뒤 첫 조각이
-     * 늦게 S3 에 들어와도 합본이 원점을 옮기지 않는다. 세션을 잠근 채라 겨룰 쓰기가 없다.
+     * 적힌 원점. 없으면(원점을 적기 전에 시작한 세션, 원점 저장에 실패한 세션) 남은 첫 오브젝트로 유도하고 그 값을 적는다 —
+     * 그 뒤 첫 조각이 늦게 S3 에 들어와도 합본이 원점을 옮기지 않는다. 세션을 잠근 채라 겨룰 쓰기가 없다.
      */
     private fun captureOriginAtAttach(session: TranscriptionSession): Long? {
         session.captureOriginSamples?.let { return it }
@@ -149,16 +149,11 @@ class TranscriptionSessionLifecycleHandler(
     }
 
     /**
-     * 이 세션의 오디오를 보내는 기기의 주인만 그 스트림을 연결하고 활성화한다.
+     * 이 세션의 오디오를 보내는 기기의 주인만 그 스트림을 연결하고 활성화한다. 남의 마이크를 못 끄는 것이 제약이라 노트가
+     * 아니라 세션에 적힌 주인을 본다.
      *
-     * **근거가 세션으로 옮겨왔다.** 전에는 노트의 회의 시작자를 봤는데, 그 한 컬럼이 마이크
-     * 소유·재개 권한·회의록 관리를 한꺼번에 뜻해서 「회의를 끝낼 사람이 없다」가 됐다.
-     * 남의 마이크를 못 끄는 것만이 진짜 제약이고, 그것은 세션에 적혀 있어야 한다.
-     *
-     * **소유자가 null 이면 막지 않는다.** 배포 창에서 구 버전 인스턴스가 만든 세션이 그렇다 —
-     * 컬럼은 이미 있는데 그 코드는 안 채운다. 막으면 **그 창에 시작한 녹음이 전부 연결에
-     * 실패한다.** 노트 멤버 검사는 이미 위에서 지났으므로, 그 창의 세션은 예전과 같은 수준의
-     * 보호(= 멤버면 연결)를 받는다. READY 는 분 단위로 만료하니 창이 닫히면 같이 사라진다.
+     * 소유자가 null 이면 막지 않는다. 소유자를 안 채우는 옛 인스턴스와 섞여 도는 배포 창의 세션이 그렇다 — 막으면 그 창에
+     * 시작한 녹음이 전부 연결에 실패한다. 노트 멤버 검사는 이미 지났으므로 멤버면 연결된다.
      */
     private fun requireSessionOwner(session: TranscriptionSession, userId: String) {
         val owner = session.startedByUserId ?: return
@@ -168,7 +163,7 @@ class TranscriptionSessionLifecycleHandler(
     }
 
     /**
-     * 부착이 5초마다 부른다. 잠그지 않고 **이 에포크가 주인인 ACTIVE 행만** 민다 — 엔티티를 읽어 쓰면
+     * 부착이 5초마다 부른다. 잠그지 않고 이 에포크가 주인인 ACTIVE 행만 민다 — 엔티티를 읽어 쓰면
      * 그 사이 닫힌 세션을 되살린다. 못 밀었으면 왜 못 밀었는지를 가른다.
      */
     @Transactional
@@ -181,11 +176,11 @@ class TranscriptionSessionLifecycleHandler(
     }
 
     /**
-     * 세션의 소리 길이와 **봉인 도장**을 굳힌다 (APP-416·417). **종료 직전에** 부른다.
+     * 세션의 소리 길이와 봉인 도장을 굳힌다. 종료 직전에 부른다.
      *
-     * 소리 길이는 **행에서 센다.** 한 세션에 부착이 여럿일 수 있어 스트림 하나의 셈으로는 모자란다.
+     * 소리 길이는 행에서 센다. 한 세션에 부착이 여럿일 수 있어 스트림 하나의 셈으로는 모자란다.
      * [captureSpanHint] 는 부르는 부착이 받은 캡처 길이다 — 적재가 꺼졌거나 행이 늦을 때 길이를 지킨다.
-     * 행과 [durableThroughSeq](부르는 부착이 확인한 저장 끝)로 센 **빈칸 없이 이어진 끝**이 브라우저가 말한
+     * 행과 [durableThroughSeq](부르는 부착이 확인한 저장 끝)로 센 빈칸 없이 이어진 끝이 브라우저가 말한
      * [finalChunkSeq] 에 닿았으면 `COMPLETE` 다. 받은 최대로 세면 빈칸을 건넌다.
      *
      * 상태를 안 바꾼다 — 종료는 [complete]·[interrupt] 가 한다. 이미 끝난 세션이면 길이만 적는다. [epoch] 를 주면 그 부착이
@@ -228,10 +223,10 @@ class TranscriptionSessionLifecycleHandler(
             metrics.sessionSealed(seal, MeetingAxis.msOf(lost))
         }
         if (finalChunkSeq != null) session.recordFinalChunkSeq(finalChunkSeq)
-        // 소리가 하나라도 남았으면 노트에 표시한다. 이 값이 false 면 PRO-32 가 조립할 것이 없다.
+        // 소리가 하나라도 남았으면 노트에 표시한다. 이 값이 false 면 화자 분리가 조립할 것이 없다
         if (audioSamples > 0) note.markAudioRetained()
         note.seal(seal)
-        // TRUNCATED 는 stop 까지 다 받지 못했다는 뜻이다. 되돌릴 수 있는 이상이라 WARN 으로 올린다 (D-17)
+        // TRUNCATED 는 stop 까지 다 받지 못했다는 뜻이다. 되돌릴 수 있는 이상이라 WARN 으로 올린다
         log.atLevel(if (seal == RecordingSeal.TRUNCATED) Level.WARN else Level.INFO).log(
             "전사 세션 봉인: sessionId={}, seal={}, finalChunkSeq={}, throughSeq={}, audioSamples={}, objectCount={}",
             sessionId,
@@ -318,7 +313,7 @@ class TranscriptionSessionLifecycleHandler(
     }
 
     /**
-     * 세션의 캡처 원점을 한 번만 적는다(APP-693). 이미 적혀 있으면 [candidate] 를 버리고 적힌 값을 돌려준다 — 부르는 쪽은
+     * 세션의 캡처 원점을 한 번만 적는다. 이미 적혀 있으면 [candidate] 를 버리고 적힌 값을 돌려준다 — 부르는 쪽은
      * 돌려받은 값으로 센다. 부착 여럿·다른 서버가 겨뤄도 원점은 하나다.
      */
     @Transactional

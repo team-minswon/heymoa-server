@@ -18,13 +18,13 @@ import java.time.Duration
 /**
  * 이 태스크가 곧 내려가나 — ECS 제어면(`DescribeTasks`)의 `desiredStatus`.
  *
- * 태스크 메타데이터 v4 의 `DesiredStatus` 는 쓰지 않는다. 운영에서 재 보니 에이전트가 멈춤을 받는 SIGTERM 무렵에야
- * 바뀌어, ALB 가 해제 지연(60초) 끝에 소켓을 끊은 뒤 18~29초였다. 제어면은 대상 해제를 시작할 때 이미 `STOPPED` 다
- * (docs PRO-51 qa.md 「드레인 신호 실측」). 메타데이터는 자기 클러스터와 태스크 ARN 을 알아내는 데만 쓴다.
+ * 태스크 메타데이터 v4 의 `DesiredStatus` 는 쓰지 않는다. 에이전트가 멈춤을 받는 SIGTERM 무렵에야 바뀌어, ALB 가
+ * 해제 지연(60초) 끝에 소켓을 끊은 뒤다. 제어면은 대상 해제를 시작할 때 이미 `STOPPED` 다. 메타데이터는 자기
+ * 클러스터와 태스크 ARN 을 알아내는 데만 쓴다.
  *
  * 주소가 없으면(ECS 밖) 항상 `false` 다.
  *
- * 곧 내려가도 ALB 가 아직 이 태스크로 새 소켓을 보내는 11~32초가 있다(APP-738). 그래서 [isOutOfLoadBalancer] 로
+ * 곧 내려가도 ALB 가 아직 이 태스크로 새 소켓을 보내는 11~32초가 있다. 그래서 [isOutOfLoadBalancer] 로
  * 대상 그룹(`ALB_TARGET_GROUP_ARN`)에서 내가 빠졌는지도 본다.
  */
 @Component

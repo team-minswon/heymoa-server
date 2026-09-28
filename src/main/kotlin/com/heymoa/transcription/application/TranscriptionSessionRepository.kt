@@ -22,12 +22,12 @@ interface TranscriptionSessionRepository {
     fun isActive(id: String): Boolean
 
     /**
-     * 세션의 캡처 원점을 **비어 있을 때만** 적고 적힌 값을 돌려준다. 여럿이 겨루면 먼저 쓴 쪽이 이기고 진 쪽은 이긴 값을 받는다.
+     * 세션의 캡처 원점을 비어 있을 때만 적고 적힌 값을 돌려준다. 여럿이 겨루면 먼저 쓴 쪽이 이기고 진 쪽은 이긴 값을 받는다.
      * 세션이 없으면 null.
      */
     fun fixCaptureOrigin(id: String, captureOriginSamples: Long): Long?
 
-    /** [epoch] 가 주인인 ACTIVE 세션에 넘기기를 열고 지난 이음매를 지운다(APP-728). 열었으면 true. */
+    /** [epoch] 가 주인인 ACTIVE 세션에 넘기기를 열고 지난 이음매를 지운다. 열었으면 true. */
     fun openHandover(id: String, epoch: Int): Boolean
 
     /** [fromEpoch] 가 연 넘기기에 옛 스트림이 자른 자리를 적는다. */
