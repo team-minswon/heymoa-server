@@ -8,7 +8,6 @@ import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.util.concurrent.TimeUnit
 
 /**
  * 회의 종료 전 열린 전사 세션을 닫는다. 호출자는 `EndMeeting` 하나이고 그 트랜잭션에 참여한다.
@@ -76,7 +75,7 @@ class OpenTranscriptionSessionCleanupHandler(
             caller,
             noteId,
             sessionId,
-            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),
+            millisSince(startedAt),
         )
     }
 

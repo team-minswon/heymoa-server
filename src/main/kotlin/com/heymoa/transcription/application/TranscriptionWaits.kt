@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 
 /**
  * 전사가 기다리는 상한과 주기. 기본값이 운영 값이다 — 시험만 줄여 넣는다. 기다림을 지우지 않고 짧게 할 뿐이라 시한을 넘는
@@ -52,3 +53,6 @@ data class TranscriptionWaits(
     /** 드레인 시한 앞에 남기는 몫. 겹침은 이만큼 앞에서 자른다 — 멈춘 새 스트림 대신 옛 스트림을 마무리하는 [providerFinish] 가 들어간다. */
     val handoverReserve: Duration = providerFinish.plusSeconds(2),
 )
+
+/** [startedAtNanos]([System.nanoTime]) 뒤로 지난 ms. */
+internal fun millisSince(startedAtNanos: Long): Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNanos)

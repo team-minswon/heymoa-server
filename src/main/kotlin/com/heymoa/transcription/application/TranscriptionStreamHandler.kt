@@ -193,7 +193,7 @@ class TranscriptionStreamHandler(
             .start { audioIngestHandler.reconcileSession(sessionId) }
         if (wait.isZero) return reconcile
         if (!reconcile.join(wait)) {
-            onLate(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt))
+            onLate(millisSince(startedAt))
         }
         return reconcile
     }
@@ -265,9 +265,7 @@ class TranscriptionStreamHandler(
         attachment.durable?.finish(waits.flush)
         if (!attachment.storedThrough(finalChunkSeq)) {
             audioIngestHandler.retryPendingRows()
-            attachment.branch.close(waits.providerFinish)
-            attachment.endHandover(terminal = false)
-            attachment.flushPendingUtterances()
+            windDown(attachment, terminal = false) { attachment.branch.close(waits.providerFinish) }
             log.warn(
                 "저장이 끝나지 않아 세션을 완료하지 않고 다시 붙게 합니다: sessionId={}, epoch={}, finalChunkSeq={}, " +
                     "ackedThroughSeq={}",
@@ -281,10 +279,10 @@ class TranscriptionStreamHandler(
             return
         }
         // 넘겨받는 중이면 옛 스트림이 자르기를 기다린다. 새 web 은 stop 전에 옛 소켓을 닫아 옛 서버가 곧바로 마무리한다
-        attachment.awaitHandoverCut(stoppedAt + waits.handoverReserve.toNanos())
-        attachment.finishProvider(properties.soniox.finalDrainTimeout)
-        attachment.endHandover(terminal = true)
-        attachment.flushPendingUtterances()
+        windDown(attachment, terminal = true) {
+            attachment.awaitHandoverCut(stoppedAt + waits.handoverReserve.toNanos())
+            attachment.finishProvider(properties.soniox.finalDrainTimeout)
+        }
         seal(attachment, finalChunkSeq, "stop")
         try {
             if (!lifecycleHandler.complete(sessionId, attachment.epoch)) {
@@ -345,9 +343,7 @@ class TranscriptionStreamHandler(
             // 행을 곧바로 남긴다. 브라우저는 1초 안에 다른 인스턴스로 다시 붙고, 그쪽 durable 은 행에서 센다.
             // 리스 주기(5초)를 기다리면 이미 올린 꼬리를 다시 받아 S3 에 두 번, 업체에도 두 번 간다
             audioIngestHandler.retryPendingRows()
-            provider.join()
-            attachment.endHandover(terminal = false)
-            attachment.flushPendingUtterances()
+            windDown(attachment, terminal = false, provider::join)
             ended(attachment, cause)
         }
     }
@@ -363,17 +359,11 @@ class TranscriptionStreamHandler(
         var dbReachable = true
         attachments.values.forEach { attachment ->
             if (!attachment.wantsLease() || !dbReachable) return@forEach
-            val state = try {
-                lifecycleHandler.renewLease(attachment.sessionId, attachment.epoch)
-            } catch (exception: Exception) {
+            val state = leaseOrHeld(attachment) {
                 dbReachable = false
-                log.warn(
-                    "전사 리스 갱신 실패, 주인으로 보고 계속합니다: sessionId={}, exception={}",
-                    attachment.sessionId,
-                    exception.javaClass.simpleName,
-                )
-                return@forEach
+                logLeaseFailure(attachment, it)
             }
+            if (!dbReachable) return@forEach
             when (state) {
                 LeaseState.HELD -> Unit
                 LeaseState.SUPERSEDED -> supersede(attachment)
@@ -457,7 +447,7 @@ class TranscriptionStreamHandler(
         log.info(
             "전사 부착 옮기기 끝: attachments={}, elapsedMs={}, flushMs={}, spreadMs={}, providerFinishMs={}",
             all.size,
-            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),
+            millisSince(startedAt),
             results.maxOfOrNull { it.first },
             results.maxOfOrNull { it.second },
             all.mapNotNull { it.providerFinishMs }.maxOrNull(),
@@ -484,14 +474,14 @@ class TranscriptionStreamHandler(
         }
         val endpointStartedAt = System.nanoTime()
         val atEndpoint = !endpointWait.isZero && attachment.awaitEndpoint(endpointWait)
-        val endpointWaitMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - endpointStartedAt)
+        val endpointWaitMs = millisSince(endpointStartedAt)
         // 끝날 때까지 맵에 둔다 — 올리는 동안 오는 조각을 받아 업체로 넘겨야 한다
         attachment.draining = true
         val flushStartedAt = System.nanoTime()
         attachment.durable?.finish(waits.flush)
         // 올리고 행까지 남긴 뒤에 옮기라고 한다. 먼저 말하면 다른 인스턴스의 durable 이 꼬리를 모른다
         audioIngestHandler.retryPendingRows()
-        val flushedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - flushStartedAt)
+        val flushedMs = millisSince(flushStartedAt)
         val event = reattach()
         attachment.emit(event)
         log.info(
@@ -507,7 +497,8 @@ class TranscriptionStreamHandler(
         )
         // 브라우저는 reattach 를 받자마자 이 소켓을 버린다. 그 뒤로 올 조각이 없으니 여기서 마무리한다
         attachment.finishProvider()
-        // 넘겨받는 중이었으면 자른 자리를 시한까지 기다려 든 것을 낸다. 지키는 스레드에 맡기면 프로세스와 함께 사라진다
+        // 넘겨받는 중이었으면 자른 자리를 시한까지 기다려 든 것을 낸다. 지키는 스레드에 맡기면 프로세스와 함께 사라진다.
+        // windDown 과 달리 맵에서 빼는 것이 이음 뒤·저장 앞이다
         attachment.awaitHandoverCut(stopAt - waits.handoverReserve.toNanos())
         attachment.endHandover(terminal = true)
         attachments.remove(attachment.sessionId, attachment)
@@ -567,7 +558,7 @@ class TranscriptionStreamHandler(
         val flushStartedAt = System.nanoTime()
         attachment.durable?.finish(waits.flush)
         audioIngestHandler.retryPendingRows()
-        val flushedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - flushStartedAt)
+        val flushedMs = millisSince(flushStartedAt)
         attachment.emit(reattach(overlap = true))
         val reattachedAt = System.nanoTime()
         log.info(
@@ -671,8 +662,8 @@ class TranscriptionStreamHandler(
             how.wire,
             succeeded,
             out.successorHeardMs,
-            if (succeeded) TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - overlapStartedAt) else null,
-            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - reattachedAt),
+            if (succeeded) millisSince(overlapStartedAt) else null,
+            millisSince(reattachedAt),
         )
         attachment.branch.close()
         attachments.remove(attachment.sessionId, attachment)
@@ -685,13 +676,38 @@ class TranscriptionStreamHandler(
     /** 새 부착이 [deadline] 전에 붙으면 true. DB 가 안 되면 아직 안 붙은 것으로 본다. */
     private fun awaitSuccessor(attachment: Attachment, out: Outgoing, deadline: Long): Boolean {
         while (!out.socketClosed && System.nanoTime() < deadline) {
-            val lease = runCatching { lifecycleHandler.renewLease(attachment.sessionId, attachment.epoch) }
-                .getOrDefault(LeaseState.HELD)
+            val lease = leaseOrHeld(attachment)
             if (lease == LeaseState.SUPERSEDED) return true
             if (lease == LeaseState.CLOSED) return false
             Thread.sleep(waits.poll.toMillis())
         }
         return false
+    }
+
+    /**
+     * 리스를 민다. DB 가 안 되면 [onFailure] 를 부르고 주인이라고 본다 — 세션을 끊는 쪽도 에포크를 보므로 새 부착은 안 다친다.
+     */
+    private fun leaseOrHeld(attachment: Attachment, onFailure: (Exception) -> Unit = {}): LeaseState = try {
+        lifecycleHandler.renewLease(attachment.sessionId, attachment.epoch)
+    } catch (exception: Exception) {
+        onFailure(exception)
+        LeaseState.HELD
+    }
+
+    private fun logLeaseFailure(attachment: Attachment, exception: Exception) = log.warn(
+        "전사 리스 갱신 실패, 주인으로 보고 계속합니다: sessionId={}, exception={}",
+        attachment.sessionId,
+        exception.javaClass.simpleName,
+    )
+
+    /**
+     * 끝내는 길이 공통으로 밟는 세 단계. 업체를 마무리해야 마지막 발화가 나오고, 넘겨받던 것을 이어야 그 발화가 이음매를 거치며,
+     * 그 뒤에 밀린 발화를 저장해야 둘 다 줄에 든다. 무엇을 먼저 올리고 무엇을 봉인할지는 길마다 달라 부르는 쪽에 둔다.
+     */
+    private fun windDown(attachment: Attachment, terminal: Boolean, finishProvider: () -> Unit) {
+        finishProvider()
+        attachment.endHandover(terminal)
+        attachment.flushPendingUtterances()
     }
 
     private fun reattach(reason: String = REATTACH_REASON, maxDelayMs: Int = 0, overlap: Boolean = false) =
@@ -721,9 +737,7 @@ class TranscriptionStreamHandler(
             return
         }
         Thread.ofVirtual().name("transcription-supersede-${attachment.sessionId}").start {
-            attachment.finishProvider()
-            attachment.endHandover(terminal = false)
-            attachment.flushPendingUtterances()
+            windDown(attachment, terminal = false) { attachment.finishProvider() }
             ended(attachment, EndCause.SUPERSEDED)
         }
     }
@@ -733,16 +747,7 @@ class TranscriptionStreamHandler(
      * 민다. 망이 먹통인 사이 회의가 끝났으면 밀린 조각이 업체로 가 발화가 전부 닫힌 세션에 버려진다.
      */
     private fun confirmOwnerOnResume(attachment: Attachment, idleMs: Long) {
-        val state = try {
-            lifecycleHandler.renewLease(attachment.sessionId, attachment.epoch)
-        } catch (exception: Exception) {
-            log.warn(
-                "전사 리스 갱신 실패, 주인으로 보고 계속합니다: sessionId={}, exception={}",
-                attachment.sessionId,
-                exception.javaClass.simpleName,
-            )
-            LeaseState.HELD
-        }
+        val state = leaseOrHeld(attachment) { logLeaseFailure(attachment, it) }
         if (state == LeaseState.HELD) {
             attachment.releaseHeld()
             return
@@ -766,9 +771,7 @@ class TranscriptionStreamHandler(
         attachments.remove(attachment.sessionId, attachment)
         Thread.ofVirtual().name("transcription-fold-${attachment.sessionId}").start {
             attachment.durable?.finish(waits.flush)
-            attachment.branch.close(waits.providerFinish)
-            attachment.endHandover(terminal = true)
-            attachment.flushPendingUtterances()
+            windDown(attachment, terminal = true) { attachment.branch.close(waits.providerFinish) }
             seal(attachment, finalChunkSeq = null, "fold")
             providerSentThrough.remove(attachment.sessionId)
             // 누가 닫았는지는 행에 있다. 워치독·새 시작·회의 종료가 모두 이 길로 온다
@@ -853,11 +856,8 @@ class TranscriptionStreamHandler(
         message: String,
         detail: String,
     ) {
-        // 다른 서버의 새 부착에 밀린 것을 다음 리스 갱신 전까지 모를 수 있다. 그 세션은 새 부착 것이라 끊지 않는다.
-        // DB 가 안 되면 주인으로 본다 — 끊는 쪽도 에포크를 보므로 새 부착은 안 끊긴다
-        val lease = runCatching { lifecycleHandler.renewLease(attachment.sessionId, attachment.epoch) }
-            .getOrDefault(LeaseState.HELD)
-        if (lease == LeaseState.SUPERSEDED) {
+        // 다른 서버의 새 부착에 밀린 것을 다음 리스 갱신 전까지 모를 수 있다. 그 세션은 새 부착 것이라 끊지 않는다
+        if (leaseOrHeld(attachment) == LeaseState.SUPERSEDED) {
             log.info(
                 "밀려난 전사 부착의 프로토콜 오류라 세션은 두고 이 부착만 끝냅니다: sessionId={}, epoch={}, errorCode={}, detail={}",
                 attachment.sessionId,
@@ -871,9 +871,7 @@ class TranscriptionStreamHandler(
         if (!attachment.claim()) return
         attachments.remove(attachment.sessionId, attachment)
         attachment.durable?.finish(waits.flush)
-        attachment.branch.close(waits.providerFinish)
-        attachment.endHandover(terminal = true)
-        attachment.flushPendingUtterances()
+        windDown(attachment, terminal = true) { attachment.branch.close(waits.providerFinish) }
         seal(attachment, finalChunkSeq = null, "protocol_error")
         providerSentThrough.remove(attachment.sessionId)
         val reason = TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR
@@ -1375,7 +1373,7 @@ class TranscriptionStreamHandler(
             val startedAt = System.nanoTime()
             awaitOrigin()
             branch.finish(timeout)
-            providerFinishMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+            providerFinishMs = millisSince(startedAt)
         }
 
         fun emit(event: TranscriptionStreamEvent): Boolean = runCatching { sink.emit(event) }
