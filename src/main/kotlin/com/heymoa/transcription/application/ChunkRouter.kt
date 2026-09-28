@@ -323,9 +323,8 @@ internal class ChunkRouter(
 
     /** 발화 끝 소리가 이 부착에 들어온 뒤 지금까지. 이 부착이 그 소리를 안 받았으면(옛 갈래의 발화) 잴 수 없다. */
     fun finalLatency(endedAtMs: Long): Duration? {
-        val arrived = synchronized(arrivals) { arrivals.firstOrNull { meetingMsOf(it.endSamples) >= endedAtMs } }
-            ?: return null
-        return Duration.ofNanos(System.nanoTime() - arrived.atNanos)
+        val arrivedAt = synchronized(arrivals) { arrivedAtNanos(arrivals, endedAtMs, ::meetingMsOf) } ?: return null
+        return Duration.ofNanos(System.nanoTime() - arrivedAt)
     }
 
     fun meetingMsOf(captureSamples: Long): Long {
@@ -339,8 +338,6 @@ internal class ChunkRouter(
 
     private class Chunk(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray, val late: Boolean)
 
-    private class Arrival(val endSamples: Long, val atNanos: Long)
-
     private companion object {
         const val ORIGIN_POLL_MILLIS = 20L
 
@@ -348,3 +345,10 @@ internal class ChunkRouter(
         const val MAX_ARRIVALS = 600
     }
 }
+
+/** 받은 끝을 [endSamples] 까지 늘린 조각이 [atNanos]([System.nanoTime]) 에 들어왔다. */
+internal class Arrival(val endSamples: Long, val atNanos: Long)
+
+/** 발화 끝 [endedAtMs] 소리를 처음 실은 조각이 들어온 때. 뒤 조각이 늦게 와도 앞 발화의 지연은 안 줄어든다. */
+internal fun arrivedAtNanos(arrivals: Iterable<Arrival>, endedAtMs: Long, meetingMsOf: (Long) -> Long): Long? =
+    arrivals.firstOrNull { meetingMsOf(it.endSamples) >= endedAtMs }?.atNanos
