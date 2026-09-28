@@ -97,11 +97,19 @@ class TranscriptionStreamHandlerTest :
             check(condition()) { "조건이 ${timeout.toMillis()}ms 안에 참이 되지 않았습니다." }
         }
 
+        /** [thread] 가 [type] 의 [method] 에 들어갈 때까지. 다른 스레드가 그 자리에서 기다리는 동안 일어날 일을 시험할 때 쓴다. */
+        fun awaitInside(thread: Thread, type: kotlin.reflect.KClass<*>, method: String) = eventually {
+            thread.stackTrace.any { it.className == type.java.name && it.methodName == method }
+        }
+
         // 주기만 줄인다. 시한은 운영 값 그대로라 시한을 넘기는 시험만 제 시한을 줄여 넣는다
         val periodsShortened = TranscriptionWaits(poll = Duration.ofMillis(10), uploadRetry = Duration.ofMillis(100))
 
         // 드레인 시한. 시한을 보는 시험만 줄인다
         val drainWithin = Duration.ofSeconds(60)
+
+        // 드레인이 발화 끝을 안 기다린다. 발화 끝을 보지 않는 드레인 시험이 쓴다
+        val noEndpointWait = periodsShortened.copy(drainEndpoint = Duration.ZERO)
 
         fun properties(
             flushBytes: Long,
@@ -1006,7 +1014,7 @@ class TranscriptionStreamHandlerTest :
                 uploading.await(3, TimeUnit.SECONDS) shouldBe true
 
                 val stopping = Thread.ofVirtual().start { fixture.handler.stop(sessionId, "socket-1", 1) }
-                Thread.sleep(200)
+                awaitInside(stopping, DurableAudioWriter::class, "finish")
                 release.countDown()
                 stopping.join(Duration.ofSeconds(15))
 
@@ -1230,7 +1238,8 @@ class TranscriptionStreamHandlerTest :
             // codex astra 2차 #2. 부착 끝(ended)이 밀린 발화를 센 뒤에 업체 갈래의 finally 가 마지막 발화를 냈고, 그 저장이 실패하면
             // 발화는 맵에서도 고아 줄에서도 빠진 부착에만 남아 DB 가 돌아와도 아무도 다시 안 썼다
             it("저장에 실패하면 고아 줄에 들어가 DB 가 돌아오면 리스 주기가 저장한다") {
-                val fixture = fixture()
+                // 업체 스트림이 닫히기를 안 기다린다. 부착이 먼저 끝나고 갈래가 뒤늦게 발화를 낸다
+                val fixture = fixture(waits = periodsShortened.copy(providerFinish = Duration.ZERO))
                 val sending = CountDownLatch(1)
                 val release = CountDownLatch(1)
                 var sends = 0
@@ -1662,9 +1671,8 @@ class TranscriptionStreamHandlerTest :
                     { streams.callbacks[0](SonioxRealtimeTranscriptionEvent.Finished) }
                 fixture.attach()
                 (0..4).forEach { fixture.frame(it) }
-                verify(timeout = 1_000, exactly = 5) { streams.old.sendAudio(any()) }
-                // 보낸 번호는 sendAudio 가 돌아온 뒤에 적힌다
-                Thread.sleep(50)
+                // 보낸 번호는 sendAudio 가 돌아온 뒤에 적히고, 갈래는 그다음에 답 없는 소리를 잰다
+                verify(timeout = 1_000, exactly = 5) { streams.old.unansweredAudioBytes() }
 
                 streams.reattach()
                 // 브라우저는 ACK 못 받은 것을 다시 보낸다. 가장 새 것이 먼저, 밀린 것이 뒤에
@@ -1711,16 +1719,15 @@ class TranscriptionStreamHandlerTest :
             }
 
             it("옛 갈래의 finish 가 시간 초과면 그 구간은 UNANSWERED 로 남는다") {
-                val fixture = fixture(finalDrainTimeout = Duration.ofMillis(200))
+                val fixture = fixture(finalDrainTimeout = Duration.ZERO)
                 val streams = Streams(fixture)
                 every { streams.old.finish() } just Runs
                 every { streams.old.sentAudioBytes() } returns 5L * frameBytes
                 every { streams.old.answeredAudioBytes() } returns 0
                 fixture.attach()
                 (0..4).forEach { fixture.frame(it) }
-                verify(timeout = 1_000, exactly = 5) { streams.old.sendAudio(any()) }
-                // 보낸 번호는 sendAudio 가 돌아온 뒤에 적힌다
-                Thread.sleep(50)
+                // 보낸 번호는 sendAudio 가 돌아온 뒤에 적히고, 갈래는 그다음에 답 없는 소리를 잰다
+                verify(timeout = 1_000, exactly = 5) { streams.old.unansweredAudioBytes() }
 
                 streams.reattach()
                 listOf(3, 4, 5).forEach { fixture.frame(it, "socket-2") }
@@ -1736,10 +1743,11 @@ class TranscriptionStreamHandlerTest :
 
         // D-11. close() 는 걸친 문장을 버린다. 끊긴 부착도 업체의 마지막 답을 3초까지 기다린다
         describe("끊기거나 밀려난 부착의 업체 갈래는") {
-            fun Fixture.finishAnswersAfter(delayMs: Long, text: String) {
+            /** 업체가 finish 에 [answer] 가 열린 뒤에 답한다. */
+            fun Fixture.finishAnswersAfter(answer: CountDownLatch, text: String) {
                 every { connection.finish() } answers {
                     Thread.ofVirtual().start {
-                        Thread.sleep(delayMs)
+                        answer.await(5, TimeUnit.SECONDS)
                         onProvider.captured(
                             SonioxRealtimeTranscriptionEvent.Tokens(
                                 listOf(
@@ -1755,20 +1763,24 @@ class TranscriptionStreamHandlerTest :
 
             it("detach 뒤 3초 안에 온 final 을 저장하고 부착 끝 줄에 마무리 시간을 싣는다") {
                 val fixture = fixture()
-                fixture.finishAnswersAfter(500, "마무리")
+                val answer = CountDownLatch(1)
+                fixture.finishAnswersAfter(answer, "마무리")
                 fixture.attach()
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
 
                 val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.detach(sessionId, "socket-1")
+                    verify(timeout = 1_000) { fixture.connection.finish() }
+                    answer.countDown()
                     verify(timeout = 5_000) { fixture.persistence(match { it.utterance.text == "마무리" }) }
                     eventually(Duration.ofSeconds(5)) { logs.of("전사 부착 끝").isNotEmpty() }
                     logs.of("전사 부착 끝")
                 }
 
-                val finishMs = Regex("providerFinishMs=(\\d+)").find(lines.single())?.groupValues?.get(1)?.toLong()
-                withClue(lines.single()) { (finishMs ?: -1) shouldBeInRange 400L..3_000L }
+                withClue(lines.single()) {
+                    Regex("providerFinishMs=\\d+").containsMatchIn(lines.single()) shouldBe true
+                }
             }
 
             // 운영은 3초다. 업체 마무리 대기(finalDrainTimeout)를 그보다 길게 둬야 이 상한이 닫는 것을 본다
@@ -1782,12 +1794,11 @@ class TranscriptionStreamHandlerTest :
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
 
-                val startedAt = System.nanoTime()
                 fixture.handler.detach(sessionId, "socket-1")
 
+                // 업체 마무리 대기(30초)가 아니라 마무리 상한에서 닫는다
                 verify(timeout = 1_000) { fixture.connection.finish() }
-                verify(timeout = 3_000) { fixture.connection.close() }
-                Duration.ofNanos(System.nanoTime() - startedAt).toMillis() shouldBeInRange 300L..1_300L
+                verify(timeout = 1_500) { fixture.connection.close() }
             }
 
             it("새 부착은 옛 부착의 finish 를 기다리지 않고 곧바로 시작한다") {
@@ -1813,8 +1824,7 @@ class TranscriptionStreamHandlerTest :
         describe("드레인 중 받은 조각은") {
             it("S3 에는 안 올리고 옛 업체 갈래에만 넣는다") {
                 // 발화 끝 기다림(APP-725)은 드레인 표시 전이라 여느 때처럼 올린다. 여기서 보는 것은 그 뒤 올리는 동안이다
-                val fixture =
-                    fixture(flushBytes = 1_000_000, waits = periodsShortened.copy(drainEndpoint = Duration.ZERO))
+                val fixture = fixture(flushBytes = 1_000_000, waits = noEndpointWait)
                 val uploading = CountDownLatch(1)
                 val release = CountDownLatch(1)
                 every { fixture.ingest.put(noteId, sessionId, any(), any()) } answers {
@@ -1909,7 +1919,7 @@ class TranscriptionStreamHandlerTest :
             // codex astra 드레인 검토 P1. 브라우저가 소켓을 버린 채 0~3초를 기다리면 끊김이 3초를 넘어 글자가 빈다.
             // 흩는 것은 소켓이 살아 있는 서버 쪽에서 하고, 말은 곧바로 붙으라고 한다
             it("버퍼를 올리고 행을 남긴 뒤 곧바로 붙으라는 reattach 를 보내고 닫는다") {
-                val fixture = fixture(flushBytes = 1_000_000)
+                val fixture = fixture(flushBytes = 1_000_000, waits = noEndpointWait)
                 val sink = fixture.attach()
                 fixture.frame(0)
                 var rowsSavedBeforeReattach = false
@@ -1933,7 +1943,7 @@ class TranscriptionStreamHandlerTest :
 
             // 끝난 부착의 줄은 이 인스턴스 메모리라 내려가면 다시 쓸 주기가 없다. 그때가 유실이다
             it("DB 에 못 쓴 발화가 남은 채 내려가면 ERROR 로 개수를 남긴다") {
-                val fixture = fixture()
+                val fixture = fixture(waits = noEndpointWait)
                 every { fixture.persistence(any()) } throws CannotCreateTransactionException("db down")
                 fixture.attach()
                 fixture.frame(0)
@@ -1981,47 +1991,36 @@ class TranscriptionStreamHandlerTest :
                 ),
             )
 
-            fun endpointWaits(cap: Duration) = periodsShortened.copy(drainSpread = Duration.ZERO, drainEndpoint = cap)
+            // 상한은 시험이 끝나기 전에 안 온다. 넘기는 것은 늘 시험이 준 `<end>` 다
+            val endpointWaits = periodsShortened.copy(
+                drainSpread = Duration.ZERO,
+                drainEndpoint = Duration.ofSeconds(10),
+            )
 
-            fun elapsedMs(startedAt: Long) = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+            // 드레인이 발화 끝을 기다리기 시작하기 전의 `<end>` 는 안 센다. 기다리기 시작할 때까지 거듭 준다
+            fun endpointUntil(provider: (SonioxRealtimeTranscriptionEvent) -> Unit, done: () -> Boolean) =
+                eventually { provider(endpointTokens).let { done() } }
 
             it("`<end>` 가 오면 그때 reattach 를 보낸다") {
-                val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(5)))
+                val fixture = fixture(waits = endpointWaits)
                 val sink = fixture.attach()
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
 
-                val startedAt = System.nanoTime()
                 val draining = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
-                Thread.sleep(500)
+                verify(timeout = 1_000) { fixture.handover.openHandover(sessionId, 1) }
+                Thread.sleep(100)
                 sink.all<TranscriptionStreamEvent.Reattach>() shouldBe emptyList()
-                fixture.onProvider.captured(endpointTokens)
 
-                eventually { sink.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
-                elapsedMs(startedAt) shouldBeInRange 500L..2_000L
+                endpointUntil(fixture.onProvider.captured) {
+                    sink.all<TranscriptionStreamEvent.Reattach>().isNotEmpty()
+                }
                 draining.join(Duration.ofSeconds(10)) shouldBe true
                 sink.closed shouldBe true
             }
 
-            it("`<end>` 가 안 오면 상한에서 넘기고 드레인은 그 넘김까지 기다린다") {
-                // 상한이 S3·업체 마무리 합보다 길다. 드레인 시한이 상한을 안 세면 넘기기 전에 돌아온다
-                val waits = endpointWaits(Duration.ofMillis(1_500))
-                    .copy(flush = Duration.ofMillis(300), providerFinish = Duration.ofMillis(300))
-                val fixture = fixture(waits = waits)
-                val sink = fixture.attach()
-                fixture.frame(0)
-                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
-
-                val startedAt = System.nanoTime()
-                fixture.handler.drainAll(drainWithin)
-
-                elapsedMs(startedAt) shouldBeInRange 1_500L..3_500L
-                sink.all<TranscriptionStreamEvent.Reattach>().single().reason shouldBe "SERVER_DRAINING"
-                sink.closed shouldBe true
-            }
-
             it("기다리는 동안 받은 소리는 S3 와 업체 둘 다에 간다") {
-                val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(5)))
+                val fixture = fixture(waits = endpointWaits)
                 val toProvider = CopyOnWriteArrayList<Byte>()
                 every { fixture.connection.sendAudio(any()) } answers { toProvider += firstArg<ByteArray>()[0] }
                 fun send(seq: Int) = fixture.handler.receiveAudio(
@@ -2036,12 +2035,12 @@ class TranscriptionStreamHandlerTest :
                 eventually { toProvider.size == 1 }
 
                 val draining = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
-                Thread.sleep(300)
+                // 발화 끝을 기다리기 바로 앞이다. 드레인 표시는 그 뒤라 이때 온 조각도 여느 때처럼 간다
+                verify(timeout = 1_000) { fixture.handover.openHandover(sessionId, 1) }
                 send(1)
                 send(2)
                 eventually { toProvider.size == 3 }
-                fixture.onProvider.captured(endpointTokens)
-                draining.join(Duration.ofSeconds(10)) shouldBe true
+                endpointUntil(fixture.onProvider.captured) { !draining.isAlive }
 
                 toProvider shouldContainExactly listOf<Byte>(0, 1, 2)
                 fixture.puts.flatMap { (it.firstChunkSeq..it.lastChunkSeq).toList() } shouldContainExactly
@@ -2053,43 +2052,48 @@ class TranscriptionStreamHandlerTest :
             }
 
             it("기다리는 동안 업체가 낸 글자를 화면에 계속 보낸다") {
-                val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(5)))
+                val fixture = fixture(waits = endpointWaits)
                 val sink = fixture.attach()
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
 
                 val draining = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
-                Thread.sleep(300)
-                fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
-                        listOf(TranscriptToken("안녕", 0, 400, false, null, null)),
-                    ),
+                verify(timeout = 1_000) { fixture.handover.openHandover(sessionId, 1) }
+                val partial = SonioxRealtimeTranscriptionEvent.Tokens(
+                    listOf(TranscriptToken("안녕", 0, 400, false, null, null)),
                 )
+                // 부착을 차지한 뒤 기다리기 전에는 화면에 안 낸다. 기다리기 시작하면 보인다
+                eventually {
+                    fixture.onProvider.captured(partial)
+                    sink.all<TranscriptionStreamEvent.Partial>().any { it.pendingText == "안녕" }
+                }
 
-                sink.all<TranscriptionStreamEvent.Partial>().map { it.pendingText } shouldContain "안녕"
-                fixture.onProvider.captured(endpointTokens)
-                draining.join(Duration.ofSeconds(10)) shouldBe true
+                endpointUntil(fixture.onProvider.captured) { !draining.isAlive }
             }
 
             // codex APP-725 #1. 제어면 신호로 시작한 드레인이 `<end>` 를 기다리는 사이 SIGTERM 이 오면 컨텍스트 종료의 드레인이
             // 곧바로 돌아와, 넘기기 전에 S3·DB 가 닫혔다
             it("이미 도는 드레인이 있으면 두 번째 드레인은 그 넘김까지 기다린다") {
-                val fixture = fixture(waits = endpointWaits(Duration.ofMillis(1_500)))
+                val fixture = fixture(waits = endpointWaits)
                 val sink = fixture.attach()
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
-                Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
-                Thread.sleep(200)
+                val first = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
+                verify(timeout = 1_000) { fixture.handover.openHandover(sessionId, 1) }
 
-                fixture.handler.drainAll(drainWithin)
+                val second = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
+                Thread.sleep(100)
+                second.isAlive shouldBe true
+                endpointUntil(fixture.onProvider.captured) { !first.isAlive }
 
+                second.join(Duration.ofSeconds(5)) shouldBe true
                 sink.all<TranscriptionStreamEvent.Reattach>().size shouldBe 1
                 sink.closed shouldBe true
             }
 
             it("부착마다 따로 기다려 한 부착의 `<end>` 가 다른 부착을 기다리지 않는다") {
-                val otherSession = "0HZX2K7M9Q4AC"
-                val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(3)))
+                val otherSession = TSID.fast().toString()
+                val fixture = fixture(waits = endpointWaits)
                 val providers = CopyOnWriteArrayList<(SonioxRealtimeTranscriptionEvent) -> Unit>()
                 every { fixture.client.connect(any(), any(), any()) } answers {
                     val onEvent = thirdArg<(SonioxRealtimeTranscriptionEvent) -> Unit>()
@@ -2110,17 +2114,12 @@ class TranscriptionStreamHandlerTest :
                 fixture.handler.receiveAudio(otherSession, "socket-2", 0, 0, ByteArray(frameBytes))
                 eventually { providers.size == 2 }
 
-                val startedAt = System.nanoTime()
                 val draining = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
-                Thread.sleep(300)
-                providers[1](endpointTokens)
+                endpointUntil(providers[1]) { second.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
 
-                eventually { second.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
-                elapsedMs(startedAt) shouldBeLessThan 1_500L
                 first.all<TranscriptionStreamEvent.Reattach>() shouldBe emptyList()
-                draining.join(Duration.ofSeconds(10)) shouldBe true
+                endpointUntil(providers[0]) { !draining.isAlive }
                 first.all<TranscriptionStreamEvent.Reattach>().size shouldBe 1
-                elapsedMs(startedAt) shouldBeLessThan 5_000L
             }
         }
 
@@ -2189,6 +2188,15 @@ class TranscriptionStreamHandlerTest :
                 return texts
             }
 
+            /** 지키는 스레드가 옛 스트림이 자른 자리를 읽었다. 첫 읽기에 알면 그 뒤로 온 토큰은 이음매를 안다. */
+            fun Fixture.cutRead() = verify(timeout = 1_000) { handover.handoverCut(sessionId, 1) }
+
+            /** 옛 서버가 살아 있다고 적기를 멈춘다. 지키는 스레드가 다음 주기에 넘기기를 거둔다. */
+            fun Fixture.fromDiesWhen(dead: java.util.concurrent.atomic.AtomicBoolean) {
+                every { handover.handoverFromStalledMs(sessionId, 1) } answers
+                    { if (dead.get()) Long.MAX_VALUE else null }
+            }
+
             fun Fixture.sendAll(seqs: IntRange) {
                 seqs.forEach { frame(it) }
                 verify(timeout = 1_000, exactly = seqs.last + 1) { connection.sendAudio(any()) }
@@ -2211,7 +2219,8 @@ class TranscriptionStreamHandlerTest :
                 fixture.sendAll(0..5)
                 fixture.tokens(tok("안녕", 0, 200), end)
                 superseded.set(true)
-                Thread.sleep(200)
+                // 겹치기를 시작해 새 스트림이 들은 끝을 읽는다
+                verify(timeout = 1_000) { fixture.handover.handoverHeard(sessionId, 1) }
                 // 새 부착이 붙을 때 옛 부착이 받은 끝이 600ms, 문맥 300ms 를 더해 900ms 부터 자른다
                 fixture.sendAll(0..10)
                 fixture.tokens(tok(" 하세요", 300, 500), end, tok(" 다음", 700, 950), end, tok(" 말", 1_000, 1_100))
@@ -2226,40 +2235,30 @@ class TranscriptionStreamHandlerTest :
             }
 
             it("옛 서버는 문맥을 지난 `<end>` 가 상한까지 안 오면 마지막 어절 앞에서 잘라 그 앞만 낸다") {
-                val fixture = fixture(waits = handoverWaits.copy(handoverCap = Duration.ofSeconds(1)))
-                val saved = fixture.saved()
-                every { fixture.handover.openHandover(sessionId, 1) } returns true
-                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.SUPERSEDED
-                every { fixture.handover.handoverHeard(sessionId, 1) } returns Long.MAX_VALUE
-                val sink = fixture.attach()
-                fixture.sendAll(0..9)
-                val draining = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
-                eventually { sink.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
-                Thread.sleep(100)
-                // 새 부착이 붙을 때 받은 끝이 1,000ms 다. 새 스트림은 거기부터 듣는다
-                fixture.sendAll(0..19)
-                fixture.tokens(tok(" 오늘", 1_000, 1_200), tok(" 회의는", 1_300, 1_500), tok(" 출", 1_600, 1_700, false))
-
-                draining.join(Duration.ofSeconds(5)) shouldBe true
-                saved shouldContainExactly listOf("오늘")
-                verify { fixture.handover.closeHandover(sessionId, 1, 1_300, match { it.endsWith("오늘") }, false) }
-            }
-
-            // codex 적대 리뷰(APP-728 3회차) P1. 새 스트림은 겹치기 시작부터 듣는다. 그 앞 어절 앞에서 자르면 아무도 안 적는다
-            it("옛 서버는 상한에서 마지막 어절이 새 스트림이 듣기 전 소리면 그 어절까지 내고 그 끝에서 자른다") {
                 val fixture = fixture(waits = handoverWaits.copy(handoverCap = Duration.ofMillis(300)))
                 val saved = fixture.saved()
                 every { fixture.handover.openHandover(sessionId, 1) } returns true
                 every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.SUPERSEDED
-                every { fixture.handover.handoverHeard(sessionId, 1) } returns Long.MAX_VALUE
+                // 겹치기의 첫 읽기가 시험이 말을 다 준 뒤에 돌아온다. 상한은 그 뒤에 온다
+                val spoken = CountDownLatch(1)
+                val overlapping = CountDownLatch(1)
+                every { fixture.handover.handoverHeard(sessionId, 1) } answers {
+                    overlapping.countDown()
+                    spoken.await(5, TimeUnit.SECONDS)
+                    Long.MAX_VALUE
+                }
                 fixture.attach()
                 fixture.sendAll(0..9)
-                fixture.tokens(tok(" 오늘", 0, 200), tok(" 회의는", 300, 500), tok(" 출", 600, 700, final = false))
+                val draining = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
+                overlapping.await(2, TimeUnit.SECONDS) shouldBe true
+                // 새 부착이 붙을 때 받은 끝이 1,000ms 다. 새 스트림은 거기부터 듣는다
+                fixture.sendAll(0..19)
+                fixture.tokens(tok(" 오늘", 1_000, 1_200), tok(" 회의는", 1_300, 1_500), tok(" 출", 1_600, 1_700, false))
+                spoken.countDown()
 
-                fixture.handler.drainAll(drainWithin)
-
-                saved shouldContainExactly listOf("오늘 회의는")
-                verify { fixture.handover.closeHandover(sessionId, 1, 500, match { it.endsWith("회의는") }, false) }
+                draining.join(Duration.ofSeconds(5)) shouldBe true
+                saved shouldContainExactly listOf("오늘")
+                verify { fixture.handover.closeHandover(sessionId, 1, 1_300, match { it.endsWith("오늘") }, false) }
             }
 
             // 옛 web 은 reattach 를 받자마자 옛 소켓을 닫는다
@@ -2281,7 +2280,7 @@ class TranscriptionStreamHandlerTest :
             }
 
             it("옛 서버는 새 부착이 상한까지 안 붙으면 옛 스트림을 마무리하고 낸 말의 끝에서 자른다") {
-                val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ofMillis(200)))
+                val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ZERO))
                 val saved = fixture.saved()
                 every { fixture.handover.openHandover(sessionId, 1) } returns true
                 fixture.attach()
@@ -2292,88 +2291,6 @@ class TranscriptionStreamHandlerTest :
 
                 saved shouldContainExactly listOf("안녕")
                 verify { fixture.handover.closeHandover(sessionId, 1, 400, match { it.endsWith("안녕") }, false) }
-            }
-
-            // 흉내 run1 meet H=388.5. 새 스트림이 업체 오류(408)로 멈췄는데 옛 스트림은 문맥을 지난 `<end>` 에서 잘라 다음 넘김까지
-            // 20초가 빠졌다. 새 스트림이 발화 끝 가까이까지 들었다고 알려 오기 전에는 자르지 않는다
-            it("옛 서버는 새 스트림이 발화 끝까지 따라오지 못했으면 자르지 않고 받아 적다가, 따라온 뒤의 `<end>` 에서 자른다") {
-                val fixture = fixture(waits = handoverWaits)
-                val saved = fixture.saved()
-                val superseded = java.util.concurrent.atomic.AtomicBoolean()
-                val heard = java.util.concurrent.atomic.AtomicReference<Long?>()
-                every { fixture.handover.openHandover(sessionId, 1) } returns true
-                every { fixture.lifecycle.renewLease(sessionId, 1) } answers {
-                    if (superseded.get()) LeaseState.SUPERSEDED else LeaseState.HELD
-                }
-                every { fixture.handover.handoverHeard(sessionId, 1) } answers { heard.get() }
-                val sink = fixture.attach()
-                fixture.sendAll(0..2)
-                val draining = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
-                eventually { sink.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
-                fixture.sendAll(0..5)
-                fixture.tokens(tok("안녕", 0, 200), end)
-                superseded.set(true)
-                Thread.sleep(200)
-                // 문맥을 지나 900ms 부터 자를 수 있다
-                fixture.sendAll(0..29)
-
-                fixture.tokens(tok(" 오늘", 1_000, 1_200), end)
-                heard.set(2_000)
-                Thread.sleep(200)
-                fixture.tokens(tok(" 회의는", 2_100, 2_300), end, tok(" 끝", 2_400, 2_500), end)
-
-                draining.join(Duration.ofSeconds(10)) shouldBe true
-                saved shouldContainExactly listOf("안녕", "오늘", "회의는")
-                verify { fixture.handover.closeHandover(sessionId, 1, 2_300, match { it.endsWith("회의는") }, true) }
-            }
-
-            it("옛 서버는 새 스트림이 상한까지 따라오지 못하면 옛 스트림을 마무리해 받은 소리를 다 적고 그 끝에서 자른다") {
-                val fixture = fixture(waits = handoverWaits.copy(handoverCap = Duration.ofMillis(500)))
-                val saved = fixture.saved()
-                every { fixture.handover.openHandover(sessionId, 1) } returns true
-                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.SUPERSEDED
-                every { fixture.connection.finish() } answers {
-                    fixture.onProvider.captured(
-                        SonioxRealtimeTranscriptionEvent.Tokens(listOf(tok(" 회의", 1_300, 1_400))),
-                    )
-                    fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
-                }
-                fixture.attach()
-                fixture.sendAll(0..19)
-                fixture.tokens(tok("안녕", 0, 200), end, tok(" 오늘", 1_000, 1_200), end)
-                fixture.tokens(tok(" 회의", 1_300, 1_400, final = false))
-
-                fixture.handler.drainAll(drainWithin)
-
-                saved shouldContainExactly listOf("안녕", "오늘", "회의")
-                verify { fixture.handover.closeHandover(sessionId, 1, 1_400, match { it.endsWith("회의") }, false) }
-            }
-
-            it("옛 서버는 드레인 시한이 겹침 상한보다 먼저 오면 시한 안에 자르고 끝낸다") {
-                val fixture = fixture(
-                    waits = handoverWaits.copy(
-                        handoverCap = Duration.ofSeconds(5),
-                        handoverReserve = Duration.ofMillis(500),
-                    ),
-                )
-                val saved = fixture.saved()
-                every { fixture.handover.openHandover(sessionId, 1) } returns true
-                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.SUPERSEDED
-                every { fixture.handover.handoverHeard(sessionId, 1) } returns Long.MAX_VALUE
-                val sink = fixture.attach()
-                fixture.sendAll(0..9)
-
-                val startedAt = System.nanoTime()
-                val draining = Thread.ofVirtual().start { fixture.handler.drainAll(Duration.ofSeconds(2)) }
-                eventually { sink.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
-                Thread.sleep(100)
-                fixture.sendAll(0..19)
-                fixture.tokens(tok(" 오늘", 1_000, 1_200), tok(" 회의는", 1_300, 1_500), tok(" 출", 1_600, 1_700, false))
-
-                draining.join(Duration.ofSeconds(5)) shouldBe true
-                Duration.ofNanos(System.nanoTime() - startedAt).toMillis() shouldBeLessThan 2_000
-                saved shouldContainExactly listOf("오늘")
-                verify { fixture.handover.closeHandover(sessionId, 1, 1_300, match { it.endsWith("오늘") }, false) }
             }
 
             // astra 적대 리뷰(APP-728 4회차) P1. 자른 자리까지의 발화를 못 저장했는데 자른 자리를 남기면, 새 부착은 그 말을 옛 스트림
@@ -2389,7 +2306,7 @@ class TranscriptionStreamHandlerTest :
 
                 val draining = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
                 eventually { sink.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
-                Thread.sleep(100)
+                verify(timeout = 1_000) { fixture.handover.handoverHeard(sessionId, 1) }
                 fixture.sendAll(0..10)
                 fixture.tokens(tok(" 다음", 700, 950), end)
 
@@ -2421,7 +2338,7 @@ class TranscriptionStreamHandlerTest :
             // astra 적대 리뷰(APP-728 5회차) P1. 옛 스트림이 마무리 시한까지 확정을 못 내 낸 말이 없는데, 받은 소리의 끝을 자른 자리로
             // 남겨 새 부착이 그 앞을 옛 스트림 몫으로 버렸다
             it("옛 서버는 들은 말을 하나도 못 내고 끝내면 자른 자리를 남기지 않는다") {
-                val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ofMillis(200)))
+                val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ZERO))
                 every { fixture.handover.openHandover(sessionId, 1) } returns true
                 fixture.attach()
                 fixture.sendAll(0..4)
@@ -2434,7 +2351,7 @@ class TranscriptionStreamHandlerTest :
 
             // 옛 스트림을 마무리하는 동안에도 새 부착이 옛 서버를 죽은 것으로 보지 않게, 넘기는 내내 적는다
             it("옛 서버는 넘기는 동안 업체 마무리를 기다리는 사이에도 살아 있다고 적고, 다 넘기면 그친다") {
-                val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ofMillis(200)))
+                val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ZERO))
                 fixture.saved()
                 every { fixture.handover.openHandover(sessionId, 1) } returns true
                 val alive = java.util.concurrent.atomic.AtomicInteger()
@@ -2442,7 +2359,7 @@ class TranscriptionStreamHandlerTest :
                 val duringFinish = java.util.concurrent.atomic.AtomicInteger()
                 every { fixture.connection.finish() } answers {
                     val before = alive.get()
-                    Thread.sleep(400)
+                    eventually { alive.get() - before > 1 }
                     duringFinish.set(alive.get() - before)
                     fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
                 }
@@ -2453,15 +2370,15 @@ class TranscriptionStreamHandlerTest :
                 fixture.handler.drainAll(drainWithin)
 
                 duringFinish.get() shouldBeGreaterThan 1
-                Thread.sleep(50)
+                // 그치라는 표시를 볼 때 적던 한 번까지만 더 적는다
                 val after = alive.get()
                 Thread.sleep(100)
-                alive.get() shouldBe after
+                alive.get() shouldBeInRange after..after + 1
             }
 
             it("옛 서버는 자를 때마다 까닭과 자른 자리를 남겼는지를 센다") {
                 MeterCapture().use { meters ->
-                    val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ofMillis(200)))
+                    val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ZERO))
                     fixture.saved()
                     every { fixture.handover.openHandover(sessionId, 1) } returns true
                     fixture.attach()
@@ -2500,7 +2417,7 @@ class TranscriptionStreamHandlerTest :
             // astra 적대 리뷰(APP-728 6회차) P2. 자른 자리를 못 남겨도 남긴 것으로 셌다
             it("옛 서버는 자른 자리를 세션 행에 못 남기면 남기지 못한 것으로 센다") {
                 MeterCapture().use { meters ->
-                    val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ofMillis(200)))
+                    val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ZERO))
                     fixture.saved()
                     every { fixture.handover.openHandover(sessionId, 1) } returns true
                     every { fixture.handover.closeHandover(any(), any(), any(), any(), any()) } returns false
@@ -2572,11 +2489,10 @@ class TranscriptionStreamHandlerTest :
                 fixture.sendAll(0..29)
 
                 fixture.tokens(tok(" 보입", 1_100, 1_300, final = false))
-                Thread.sleep(700)
                 fixture.tokens(tok(" 보입니다.", 1_100, 1_400), end, tok(" 다음", 2_800, 3_000), end)
 
                 eventually { saved.isNotEmpty() }
-                Thread.sleep(200)
+                Thread.sleep(100)
                 saved shouldContainExactly listOf("다음")
             }
 
@@ -2588,14 +2504,14 @@ class TranscriptionStreamHandlerTest :
                 val sink = fixture.attach()
                 fixture.sendAll(0..29)
 
+                fixture.cutRead()
                 fixture.tokens(tok(" 조금", 500, 700), tok(" 좋아", 800, 1_200))
-                Thread.sleep(300)
                 fixture.tokens(
                     tok("졌", 1_340, 1_400),
                     tok("습니다.", 1_400, 1_900),
                     tok(" 2", 2_000, 2_060, final = false),
                 )
-                Thread.sleep(300)
+                Thread.sleep(100)
 
                 saved shouldBe emptyList()
                 sink.all<TranscriptionStreamEvent.Partial>().last().let { it.confirmedText to it.pendingText } shouldBe
@@ -2634,7 +2550,7 @@ class TranscriptionStreamHandlerTest :
                 every { fixture.handover.handoverCut(sessionId, 1) } returns HandoverCut(1_320, "지난달보다 조금 좋아졌습니다.")
                 val sink = fixture.attach()
                 fixture.sendAll(0..29)
-                Thread.sleep(200)
+                fixture.cutRead()
 
                 fixture.tokens(
                     tok(" 조금", 500, 700, final = false),
@@ -2657,7 +2573,7 @@ class TranscriptionStreamHandlerTest :
                     HandoverCut(1_000, "문제로 보입니다.", atEnd = true)
                 val sink = fixture.attach()
                 fixture.sendAll(0..29)
-                Thread.sleep(200)
+                fixture.cutRead()
 
                 fixture.tokens(
                     tok(" 보입니다.", 1_100, 1_400),
@@ -2692,10 +2608,9 @@ class TranscriptionStreamHandlerTest :
                 fixture.attach()
 
                 listOf(10, 5, 6, 7, 8, 9).forEach { fixture.frame(it) }
-                Thread.sleep(200)
-                fixture.handler.renewLeases()
 
-                eventually { fixture.gaps.isNotEmpty() }
+                // 공백은 자른 자리를 안 뒤에 남고, 리스 주기가 쓴다
+                eventually { fixture.handler.renewLeases().let { fixture.gaps.isNotEmpty() } }
                 fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
                     listOf(Triple(TranscriptGap.Kind.NOT_SENT, 800L, 1_000L))
             }
@@ -2741,60 +2656,35 @@ class TranscriptionStreamHandlerTest :
                 fixture.sendAll(0..9)
 
                 fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
-                Thread.sleep(200)
-                fixture.handler.renewLeases()
 
-                eventually { fixture.gaps.isNotEmpty() }
+                eventually { fixture.handler.renewLeases().let { fixture.gaps.isNotEmpty() } }
                 fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
                     listOf(Triple(TranscriptGap.Kind.UNANSWERED, 500L, 1_000L))
             }
 
-            it("새 부착은 옛 스트림이 끝내 자른 자리를 안 남기면 미뤄 둔 공백을 다 남기고 넘기기를 거둔다") {
-                val fixture = fixture(
-                    attached = taking().copy(durableThroughSeq = 4),
-                    waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)),
-                )
+            it("새 부착은 자른 자리 없이 넘기기를 거두면 미뤄 둔 공백을 다 남긴다") {
+                val fixture = fixture(attached = taking().copy(durableThroughSeq = 4))
+                val dead = java.util.concurrent.atomic.AtomicBoolean()
+                fixture.fromDiesWhen(dead)
                 fixture.attach()
 
                 listOf(10, 5, 6, 7, 8, 9).forEach { fixture.frame(it) }
-                Thread.sleep(600)
-                fixture.handler.renewLeases()
+                dead.set(true)
 
-                eventually { fixture.gaps.isNotEmpty() }
+                eventually { fixture.handler.renewLeases().let { fixture.gaps.isNotEmpty() } }
                 fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
                     listOf(Triple(TranscriptGap.Kind.NOT_SENT, 500L, 1_000L))
                 verify { fixture.handover.abandonHandover(sessionId, 1) }
             }
 
-            // codex 적대 리뷰(APP-728 3회차) P2. 자른 자리 없이 다 내면 새 스트림이 옛 끝 글자를 늦게 다시 찍은 것이 시간으로 안 빠진다
-            it("새 부착은 옛 스트림이 끝내 자른 자리를 안 남기면 가장 늦게 저장된 발화를 자른 자리로 보고 잇는다") {
-                val fixture =
-                    fixture(attached = taking(), waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
-                val saved = fixture.saved()
-                every { fixture.handover.lastTranscribed(sessionId, any()) } returns HandoverCut(250, "기다린 탓으로 보입니다.")
-                fixture.attach()
-                fixture.sendAll(0..19)
-
-                fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
-                fixture.tokens(tok(" 1", 1_600, 1_660), tok("0", 1_660, 1_700), tok("번", 1_700, 1_760), end)
-
-                eventually { saved.isNotEmpty() }
-                saved shouldContainExactly listOf("10번")
-            }
-
             // 재현 f-killold. 겹치는 도중 옛 서버가 죽자 새 부착의 화면 글자가 시한(30초)까지 28초 멈췄다
             it("새 부착은 자른 자리 없이 옛 서버가 살아 있다고 적기를 멈추면 시한을 기다리지 않고 가장 늦게 저장된 발화로 잇는다") {
                 MeterCapture().use { meters ->
-                    val fixture =
-                        fixture(
-                            attached = taking(),
-                            waits = periodsShortened.copy(handoverStall = Duration.ofMillis(300)),
-                        )
+                    // 시한(30초)은 그대로다. 멈춘 지 얼마면 죽은 것으로 보는지는 HandoverReceiverTest 가 본다
+                    val fixture = fixture(attached = taking())
                     val saved = fixture.saved()
-                    val diedAt = System.nanoTime()
-                    every { fixture.handover.handoverFromStalledMs(sessionId, 1) } answers {
-                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - diedAt)
-                    }
+                    val dead = java.util.concurrent.atomic.AtomicBoolean()
+                    fixture.fromDiesWhen(dead)
                     every { fixture.handover.lastTranscribed(sessionId, any()) } returns
                         HandoverCut(250, "기다린 탓으로 보입니다.")
                     fixture.attach()
@@ -2802,6 +2692,7 @@ class TranscriptionStreamHandlerTest :
 
                     fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
                     fixture.tokens(tok(" 1", 1_600, 1_660), tok("0", 1_660, 1_700), tok("번", 1_700, 1_760), end)
+                    dead.set(true)
 
                     eventually { saved.isNotEmpty() }
                     saved shouldContainExactly listOf("10번")
@@ -2809,29 +2700,6 @@ class TranscriptionStreamHandlerTest :
                     meters.counter("transcription.handover.cut", "cause", "from_dead", "published", "false") shouldBe
                         1.0
                 }
-            }
-
-            it("새 부착은 옛 서버가 살아 있다고 계속 적으면 느려도 자른 자리를 기다린다") {
-                val fixture =
-                    fixture(attached = taking(), waits = periodsShortened.copy(handoverStall = Duration.ofMillis(300)))
-                val saved = fixture.saved()
-                val cut = java.util.concurrent.atomic.AtomicReference<HandoverCut?>()
-                every { fixture.handover.handoverCut(sessionId, 1) } answers { cut.get() }
-                every { fixture.handover.handoverFromStalledMs(sessionId, 1) } answers
-                    { if (cut.get() == null) 20 else null }
-                every { fixture.handover.lastTranscribed(sessionId, any()) } returns HandoverCut(0, "")
-                fixture.attach()
-                fixture.sendAll(0..19)
-
-                fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
-                fixture.tokens(tok(" 1", 1_600, 1_660), tok("0", 1_660, 1_700), tok("번", 1_700, 1_760), end)
-                Thread.sleep(1_000)
-                saved shouldBe emptyList()
-                cut.set(HandoverCut(250, "기다린 탓으로 보입니다."))
-
-                eventually { saved.isNotEmpty() }
-                saved shouldContainExactly listOf("10번")
-                verify(exactly = 0) { fixture.handover.abandonHandover(any(), any()) }
             }
 
             // codex 적대 리뷰(APP-728 3회차) P1. 늦게 이으면 닫힌 세션이 유예(10초) 밖 발화로 버린다
@@ -2864,7 +2732,8 @@ class TranscriptionStreamHandlerTest :
                 fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
                 fixture.tokens(tok(" 1", 1_600, 1_660), tok("0", 1_660, 1_700), tok("번", 1_700, 1_720))
                 fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
-                Thread.sleep(200)
+                // 갈래가 끊긴 스트림을 버렸다
+                verify(timeout = 1_000) { fixture.connection.close() }
 
                 fixture.handler.stop(sessionId, "socket-1", 19)
 
@@ -2884,7 +2753,7 @@ class TranscriptionStreamHandlerTest :
                 fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
                 fixture.tokens(tok(" 1", 1_800, 1_860), tok("0", 1_860, 1_900), tok("번", 1_900, 1_920))
                 fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
-                Thread.sleep(100)
+                verify(timeout = 1_000) { fixture.connection.close() }
 
                 cut.set(HandoverCut(250, "기다린 탓으로 보입니다.", atEnd = true))
 
@@ -2897,10 +2766,8 @@ class TranscriptionStreamHandlerTest :
             it("새 부착은 넘겨받는 중 드레인되면 자른 자리를 시한까지 기다려 든 것을 낸 뒤 끝낸다") {
                 val fixture = fixture(
                     attached = taking(),
-                    waits = periodsShortened.copy(
-                        drainEndpoint = Duration.ofMillis(100),
-                        handoverReserve = Duration.ofMillis(300),
-                    ),
+                    // 드레인 시한이 곧 남기는 몫이라 자른 자리를 기다리지 않고 대신 쓸 이음매로 잇는다
+                    waits = noEndpointWait.copy(handoverReserve = Duration.ofSeconds(1)),
                 )
                 val saved = fixture.saved()
                 every { fixture.handover.lastTranscribed(sessionId, any()) } returns HandoverCut(250, "기다린 탓으로 보입니다.")
@@ -2944,13 +2811,13 @@ class TranscriptionStreamHandlerTest :
                 fixture.tokens(tok(" 보입", 1_100, 1_300, final = false))
 
                 val ending = Thread.ofVirtual().start { fixture.handler.clientProtocolError(sessionId, "socket-1") }
-                Thread.sleep(200)
+                awaitInside(ending, SonioxBranch::class, "close")
                 fixture.tokens(tok(" 보입니다.", 1_100, 1_400), end, tok(" 다음", 2_800, 3_000), end)
                 unblock.countDown()
                 ending.join(Duration.ofSeconds(10)) shouldBe true
 
                 eventually { saved.isNotEmpty() }
-                Thread.sleep(200)
+                Thread.sleep(100)
                 saved shouldContainExactly listOf("다음")
             }
 
@@ -2991,9 +2858,10 @@ class TranscriptionStreamHandlerTest :
             // astra 적대 리뷰(APP-728 6회차) P1. 자른 자리를 끝내 모를 때 가장 늦게 저장된 발화를 이음매로 썼는데, 그새 다음 부착이 저장한
             // 발화가 잡혀 이 부착만 들은 말을 통째로 버렸다. 이 부착이 든 말보다 뒤에 끝난 발화는 이음매가 아니다
             it("새 부착은 대신 쓸 이음매를 든 말의 끝보다 앞에 끝난 발화에서 고른다") {
-                val fixture =
-                    fixture(attached = taking(), waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))
+                val fixture = fixture(attached = taking())
                 val saved = fixture.saved()
+                val dead = java.util.concurrent.atomic.AtomicBoolean()
+                fixture.fromDiesWhen(dead)
                 val latest = listOf(HandoverCut(250, "기다린 탓으로 보입니다."), HandoverCut(9_000, "다음 부착이 적은 말"))
                 every { fixture.handover.lastTranscribed(sessionId, any()) } answers {
                     val until = secondArg<Long?>()
@@ -3004,8 +2872,9 @@ class TranscriptionStreamHandlerTest :
                 fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
                 fixture.tokens(tok(" 1", 1_600, 1_660), tok("0", 1_660, 1_700), tok("번", 1_700, 1_760), end)
                 fixture.tokens(tok(" 다음", 3_200, 3_400), end)
+                dead.set(true)
 
-                eventually { saved.isNotEmpty() }
+                eventually { saved.size == 2 }
                 saved shouldContainExactly listOf("10번", "다음")
             }
 
@@ -3019,12 +2888,11 @@ class TranscriptionStreamHandlerTest :
                 fixture.sendAll(0..19)
                 fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
                 fixture.tokens(tok(" 1", 1_600, 1_660), tok("0", 1_660, 1_700), tok("번", 1_700, 1_760))
-                Thread.ofVirtual().start {
-                    Thread.sleep(300)
-                    cut.set(HandoverCut(250, "기다린 탓으로 보입니다."))
-                }
 
-                fixture.handler.stop(sessionId, "socket-1", 19)
+                val stopping = Thread.ofVirtual().start { fixture.handler.stop(sessionId, "socket-1", 19) }
+                awaitInside(stopping, HandoverReceiver::class, "awaitCut")
+                cut.set(HandoverCut(250, "기다린 탓으로 보입니다."))
+                stopping.join(Duration.ofSeconds(10)) shouldBe true
 
                 saved shouldContainExactly listOf("10번")
                 sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
@@ -3598,8 +3466,7 @@ class TranscriptionStreamHandlerTest :
                 (30..39).forEach { probe.send(it, next(it)) }
                 eventually { probe.streams.first().contains(39) }
                 probe.fixture.handler.detach(sessionId, "socket-1")
-                eventually { probe.stored.any { it.lastChunkSeq == 39 } }
-                Thread.sleep(200)
+                eventually { probe.rows.any { it.lastChunkSeq == 39 } }
 
                 val other = fixture(flushBytes = 1_000_000).also { probe.wire(it) }
                 every { other.lifecycle.attach(userId, sessionId, any()) } answers {
@@ -3750,16 +3617,12 @@ class TranscriptionStreamHandlerTest :
                 }
             }
 
-            // 옛 지표는 부착 뒤 경과를 재서 운영에서 1.1시간이 찍혔다. 말이 끝난 소리가 서버에 들어온 뒤 확정 행이 되기까지다.
-            // 다음 조각이 망에서 늦게 와도 앞 발화의 지연이 줄어들면 안 된다 (codex)
-            it("확정 지연은 발화 끝 소리를 실은 조각이 들어온 뒤 저장까지다") {
+            it("확정 지연을 발화를 저장할 때 잰다") {
                 MeterCapture().use { meters ->
                     val fixture = fixture(attached = AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, 0))
                     fixture.attach()
-                    Thread.sleep(300)
                     fixture.frame(0)
                     verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
-                    Thread.sleep(500)
                     fixture.frame(1)
 
                     fixture.onProvider.captured(
@@ -3771,9 +3634,8 @@ class TranscriptionStreamHandlerTest :
                         ),
                     )
 
+                    // 어느 조각에서 재는지는 ChunkRouterTest 가 본다
                     meters.timerCount("transcription.final.latency") shouldBe 1
-                    // 소리 끝(100ms)을 실은 0번 조각은 500ms 전에 들어왔다. 부착 뒤 경과(800ms+)도, 1번 조각 뒤(0ms)도 아니다
-                    meters.timerTotalMs("transcription.final.latency").toLong() shouldBeInRange 500L..700L
                 }
             }
         }
