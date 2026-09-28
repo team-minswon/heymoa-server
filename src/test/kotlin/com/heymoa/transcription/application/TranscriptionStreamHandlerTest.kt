@@ -2019,6 +2019,26 @@ class TranscriptionStreamHandlerTest :
                 sink.closed shouldBe true
             }
 
+            it("`<end>` 가 안 오면 상한에서 넘기고 드레인은 그 넘김까지 기다린다") {
+                // 상한이 S3·업체 마무리 합보다 길다. 드레인 시한이 상한을 안 세면 넘기기 전에 돌아온다. 겹치기 몫은 빼 둔다
+                val waits = endpointWaits.copy(
+                    drainEndpoint = Duration.ofMillis(600),
+                    flush = Duration.ofMillis(150),
+                    providerFinish = Duration.ofMillis(150),
+                    handoverAttach = Duration.ZERO,
+                    handoverCap = Duration.ZERO,
+                )
+                val fixture = fixture(waits = waits)
+                val sink = fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+
+                fixture.handler.drainAll(drainWithin)
+
+                sink.all<TranscriptionStreamEvent.Reattach>().single().reason shouldBe "SERVER_DRAINING"
+                sink.closed shouldBe true
+            }
+
             it("기다리는 동안 받은 소리는 S3 와 업체 둘 다에 간다") {
                 val fixture = fixture(waits = endpointWaits)
                 val toProvider = CopyOnWriteArrayList<Byte>()
@@ -2232,6 +2252,45 @@ class TranscriptionStreamHandlerTest :
                 fixture.puts.flatMap { (it.firstChunkSeq..it.lastChunkSeq).toList() } shouldContainExactly
                     listOf(0, 1, 2)
                 sink.closed shouldBe true
+            }
+
+            // 흉내 run1 meet H=388.5. 새 스트림이 업체 오류(408)로 멈췄는데 옛 스트림은 문맥을 지난 `<end>` 에서 잘라 다음 넘김까지
+            // 20초가 빠졌다. 겹치는 동안 새 스트림이 들은 끝을 거듭 읽어 따라온 뒤의 `<end>` 에서 자른다
+            it("옛 서버는 새 스트림이 발화 끝까지 따라오지 못했으면 자르지 않고 받아 적다가, 따라온 뒤의 `<end>` 에서 자른다") {
+                val fixture = fixture(waits = handoverWaits)
+                val saved = fixture.saved()
+                val superseded = java.util.concurrent.atomic.AtomicBoolean()
+                val heard = java.util.concurrent.atomic.AtomicReference<Long?>()
+                val reads = java.util.concurrent.atomic.AtomicInteger()
+                every { fixture.handover.openHandover(sessionId, 1) } returns true
+                every { fixture.lifecycle.renewLease(sessionId, 1) } answers {
+                    if (superseded.get()) LeaseState.SUPERSEDED else LeaseState.HELD
+                }
+                every { fixture.handover.handoverHeard(sessionId, 1) } answers {
+                    reads.incrementAndGet()
+                    heard.get()
+                }
+                val sink = fixture.attach()
+                fixture.sendAll(0..2)
+                val draining = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
+                eventually { sink.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
+                fixture.sendAll(0..5)
+                fixture.tokens(tok("안녕", 0, 200), end)
+                superseded.set(true)
+                eventually { reads.get() > 0 }
+                // 문맥을 지나 900ms 부터 자를 수 있다
+                fixture.sendAll(0..29)
+
+                fixture.tokens(tok(" 오늘", 1_000, 1_200), end)
+                heard.set(2_000)
+                // 옛 서버가 바뀐 값을 읽었다
+                val before = reads.get()
+                eventually { reads.get() > before + 1 }
+                fixture.tokens(tok(" 회의는", 2_100, 2_300), end, tok(" 끝", 2_400, 2_500), end)
+
+                draining.join(Duration.ofSeconds(10)) shouldBe true
+                saved shouldContainExactly listOf("안녕", "오늘", "회의는")
+                verify { fixture.handover.closeHandover(sessionId, 1, 2_300, match { it.endsWith("회의는") }, true) }
             }
 
             it("옛 서버는 문맥을 지난 `<end>` 가 상한까지 안 오면 마지막 어절 앞에서 잘라 그 앞만 낸다") {
@@ -3625,16 +3684,18 @@ class TranscriptionStreamHandlerTest :
                     verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
                     fixture.frame(1)
 
-                    fixture.onProvider.captured(
+                    fun utterance(endMs: Long) = fixture.onProvider.captured(
                         SonioxRealtimeTranscriptionEvent.Tokens(
                             listOf(
-                                TranscriptToken("안녕", 0, 100, true, null, null),
-                                TranscriptToken("<end>", 100, 100, true, null, null),
+                                TranscriptToken("안녕", endMs - 100, endMs, true, null, null),
+                                TranscriptToken("<end>", endMs, endMs, true, null, null),
                             ),
                         ),
                     )
+                    utterance(100)
+                    // 받은 소리(200ms) 뒤에 끝난 발화는 그 끝을 실은 조각이 없어 안 잰다. 어느 조각에서 재는지는 ChunkRouterTest 가 본다
+                    utterance(5_000)
 
-                    // 어느 조각에서 재는지는 ChunkRouterTest 가 본다
                     meters.timerCount("transcription.final.latency") shouldBe 1
                 }
             }
