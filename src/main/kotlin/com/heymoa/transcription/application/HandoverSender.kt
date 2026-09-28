@@ -2,8 +2,8 @@ package com.heymoa.transcription.application
 
 import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.LeaseState
+import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.infra.TranscriptionMetrics
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
 import org.slf4j.LoggerFactory
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -215,7 +215,7 @@ internal class HandoverSender(
      * 겹치는 중 새 스트림이 문맥을 들은 뒤의 `<end>` 자리. 그 자리는 바로 앞 확정 토큰의 끝이다. 새 스트림이 거기까지 따라오지
      * 않았으면 건너뛴다. `branch.lock` 안에서 부른다.
      */
-    fun cutIndex(tokens: List<Token>, axis: (Long) -> Long): Int? {
+    fun cutIndex(tokens: List<TranscriptToken>, axis: (Long) -> Long): Int? {
         val from = cutFromMs
         tokens.forEachIndexed { index, token ->
             if (token.isEndMarker) {

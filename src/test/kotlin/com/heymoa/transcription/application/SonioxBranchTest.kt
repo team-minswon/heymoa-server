@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.domain.TranscriptGap
+import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
@@ -106,8 +107,7 @@ class SonioxBranchTest :
 
             override fun meetingMsOf(captureSamples: Long): Long = captureSamples / 16
 
-            override fun onTokens(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long) =
-                Unit
+            override fun onTokens(tokens: List<TranscriptToken>, toMeetingMs: (Long) -> Long) = Unit
 
             override fun onStreamEnded(toMeetingMs: (Long) -> Long) = Unit
 

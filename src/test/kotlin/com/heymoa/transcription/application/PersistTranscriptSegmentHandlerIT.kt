@@ -9,12 +9,12 @@ import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.UtteranceAccumulator
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -315,9 +315,10 @@ class PersistTranscriptSegmentHandlerIT(
             receivedAt,
         )
 
-    private fun token(text: String, startMs: Long, endMs: Long) = Token(text, startMs, endMs, true, null, null)
+    private fun token(text: String, startMs: Long, endMs: Long) =
+        TranscriptToken(text, startMs, endMs, true, null, null)
 
-    private fun utterance(vararg tokens: Token, toMeetingMs: (Long) -> Long): UtteranceAccumulator.Utterance {
+    private fun utterance(vararg tokens: TranscriptToken, toMeetingMs: (Long) -> Long): UtteranceAccumulator.Utterance {
         val accumulator = UtteranceAccumulator()
         accumulator.accept(tokens.toList(), toMeetingMs)
         return requireNotNull(accumulator.drain(toMeetingMs))

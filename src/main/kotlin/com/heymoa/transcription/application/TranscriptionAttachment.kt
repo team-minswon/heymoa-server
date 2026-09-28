@@ -4,10 +4,10 @@ import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.TranscriptGap
+import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import java.time.Clock
@@ -307,7 +307,7 @@ internal class TranscriptionAttachment(
         emit(TranscriptionStreamEvent.CaptureState(state))
     }
 
-    override fun onTokens(tokens: List<Token>, toMeetingMs: (Long) -> Long) {
+    override fun onTokens(tokens: List<TranscriptToken>, toMeetingMs: (Long) -> Long) {
         if (tokens.any { it.isEndMarker }) endpoint?.countDown()
         val sender = sender
         // 옛 스트림을 잘랐다. 그 뒤는 새 스트림 몫이다
@@ -352,11 +352,3 @@ internal class TranscriptionAttachment(
 
 /** 이미 회의 축인 토큰의 시계. */
 internal val SAME_AXIS: (Long) -> Long = { it }
-
-/** 스트림 시각을 회의 축으로. 끝은 배타적이라 마지막 1ms 가 속한 구간으로 되짚는다(`UtteranceAccumulator` 와 같다). */
-internal fun Token.onMeetingAxis(toMeetingMs: (Long) -> Long): Token {
-    if (isMarker) return this
-    val start = toMeetingMs(startMs)
-    val end = if (endMs > startMs) maxOf(start, toMeetingMs(endMs - 1) + 1) else start
-    return copy(startMs = start, endMs = end)
-}

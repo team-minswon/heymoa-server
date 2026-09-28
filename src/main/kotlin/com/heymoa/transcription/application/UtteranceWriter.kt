@@ -6,9 +6,9 @@ import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
+import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.domain.UtteranceAccumulator
 import com.heymoa.transcription.infra.TranscriptionMetrics
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
@@ -57,7 +57,7 @@ internal class UtteranceWriter(
     var lastEmittedEndMs: Long? = null
         private set
 
-    fun accept(tokens: List<Token>, axis: (Long) -> Long) {
+    fun accept(tokens: List<TranscriptToken>, axis: (Long) -> Long) {
         lastAxis = axis
         val result = accumulator.accept(tokens, axis)
         if (result.discardedPartials > 0) {

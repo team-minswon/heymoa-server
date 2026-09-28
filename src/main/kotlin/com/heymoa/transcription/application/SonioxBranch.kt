@@ -4,6 +4,7 @@ import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.StreamClock
 import com.heymoa.transcription.domain.TranscriptGap
+import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
@@ -47,7 +48,7 @@ class SonioxBranch(
         fun meetingMsOf(captureSamples: Long): Long
 
         /** [toMeetingMs] 는 이 스트림의 시각을 회의 축으로 옮긴다. [lock] 안에서 불린다. */
-        fun onTokens(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long)
+        fun onTokens(tokens: List<TranscriptToken>, toMeetingMs: (Long) -> Long)
 
         /** 스트림 하나가 끝났다. 남은 확정 토큰을 [toMeetingMs] 로 낸다. [lock] 안에서 불린다. */
         fun onStreamEnded(toMeetingMs: (Long) -> Long)

@@ -1,5 +1,6 @@
 package com.heymoa.transcription.infra.soniox
 
+import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import tools.jackson.databind.JsonNode
@@ -92,15 +93,14 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
         return events
     }
 
-    private fun decodeToken(node: JsonNode): SonioxRealtimeTranscriptionEvent.Token =
-        SonioxRealtimeTranscriptionEvent.Token(
-            text = node.path("text").asString(""),
-            startMs = node.path("start_ms").asLong(0),
-            endMs = node.path("end_ms").asLong(0),
-            isFinal = node.path("is_final").asBoolean(false),
-            confidence = node.path("confidence").takeIf { it.isNumber }?.asDouble(),
-            language = node.path("language").takeIf { it.isString }?.asString(),
-        )
+    private fun decodeToken(node: JsonNode): TranscriptToken = TranscriptToken(
+        text = node.path("text").asString(""),
+        startMs = node.path("start_ms").asLong(0),
+        endMs = node.path("end_ms").asLong(0),
+        isFinal = node.path("is_final").asBoolean(false),
+        confidence = node.path("confidence").takeIf { it.isNumber }?.asDouble(),
+        language = node.path("language").takeIf { it.isString }?.asString(),
+    )
 
     companion object {
         /** 브라우저가 보내는 그대로다. 바꾸려면 `CaptureContract` 와 web 을 같이 고쳐야 한다. */

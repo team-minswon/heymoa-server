@@ -1,6 +1,5 @@
 package com.heymoa.transcription.domain
 
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
 import kotlin.math.abs
 
 /**
@@ -44,7 +43,7 @@ object HandoverSplice {
      * 확정은 순서대로 오므로 그 앞은 더 안 바뀐다. 흉내 157곳에서 여기서 이은 자리가 모든 토큰을 보고 고른 자리와 모두 같았고,
      * 옛 스트림이 자른 뒤 여기까지 중앙값 0.1초, p90 5.0초, 최대 9.0초였다.
      */
-    fun settled(tokens: List<Token>, cutMs: Long): Boolean {
+    fun settled(tokens: List<TranscriptToken>, cutMs: Long): Boolean {
         var lastEndMs = Long.MIN_VALUE
         for (token in tokens) {
             if (token.isMarker) {
@@ -58,7 +57,7 @@ object HandoverSplice {
     }
 
     fun startIndex(
-        tokens: List<Token>,
+        tokens: List<TranscriptToken>,
         cutMs: Long,
         tail: String,
         atEnd: Boolean,
@@ -86,13 +85,13 @@ object HandoverSplice {
         )
     }
 
-    private fun skipLeading(tokens: List<Token>, from: Int): Int {
+    private fun skipLeading(tokens: List<TranscriptToken>, from: Int): Int {
         var index = from
         while (index < tokens.size && (tokens[index].isMarker || normalize(tokens[index].text).isEmpty())) index++
         return index
     }
 
-    private fun align(tokens: List<Token>, cutMs: Long, tailChars: String, minLength: Int): Int? {
+    private fun align(tokens: List<TranscriptToken>, cutMs: Long, tailChars: String, minLength: Int): Int? {
         val owners = ArrayList<Int>()
         val text = StringBuilder()
         tokens.forEachIndexed { index, token ->
@@ -118,7 +117,7 @@ object HandoverSplice {
         return null
     }
 
-    private fun afterEnd(tokens: List<Token>, cutMs: Long, tailChars: String, atEnd: Boolean): Int? {
+    private fun afterEnd(tokens: List<TranscriptToken>, cutMs: Long, tailChars: String, atEnd: Boolean): Int? {
         var lastEndMs: Long? = null
         var startMs: Long? = null
         val text = StringBuilder()
@@ -143,7 +142,7 @@ object HandoverSplice {
         return best?.second
     }
 
-    private fun dedupe(tokens: List<Token>, start: Int, cutMs: Long, tailChars: String): Int {
+    private fun dedupe(tokens: List<TranscriptToken>, start: Int, cutMs: Long, tailChars: String): Int {
         var head = ""
         var best = start
         for (index in start until tokens.size) {

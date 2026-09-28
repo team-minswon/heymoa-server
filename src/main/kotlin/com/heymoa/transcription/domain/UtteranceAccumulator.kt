@@ -1,7 +1,5 @@
 package com.heymoa.transcription.domain
 
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
-
 /**
  * 토큰을 모아 **발화**로 만든다 (APP-417).
  *
@@ -28,7 +26,7 @@ class UtteranceAccumulator {
         val startedAtMs: Long,
         val endedAtMs: Long,
         /** 토큰 원본. 단어별 시각이 남아 있어야 나중에 행을 쪼갤 수 있다. */
-        val tokens: List<Token>,
+        val tokens: List<TranscriptToken>,
         /** [tokens] 와 같은 순서로, 토큰마다 회의 축 시각. */
         val spans: List<Span>,
     ) {
@@ -90,17 +88,17 @@ class UtteranceAccumulator {
         val discardedPartials: Int = 0,
     )
 
-    private val confirmed = mutableListOf<Token>()
-    private var partial: List<Token> = emptyList()
+    private val confirmed = mutableListOf<TranscriptToken>()
+    private var partial: List<TranscriptToken> = emptyList()
 
     /**
      * [toMeetingMs] 는 **그 스트림의 시각을 회의 축으로** 옮긴다. 토큰의 `start_ms` 는 스트림마다 0부터이고,
      * 스트림에 보낸 조각이 캡처에서 끊겼으면 원점 하나를 더하는 것으로는 안 된다([StreamClock]).
      */
-    fun accept(tokens: List<Token>, toMeetingMs: (Long) -> Long): AcceptResult {
+    fun accept(tokens: List<TranscriptToken>, toMeetingMs: (Long) -> Long): AcceptResult {
         val completed = mutableListOf<Utterance>()
         var discarded = 0
-        val nextPartial = mutableListOf<Token>()
+        val nextPartial = mutableListOf<TranscriptToken>()
 
         for (token in tokens) {
             when {
@@ -194,10 +192,7 @@ class UtteranceAccumulator {
             // 구멍 뒤 닻에 붙어 구멍 길이만큼 늘어난다
             endedAtMs = if (endMs > startMs) maxOf(startedAtMs, toMeetingMs(endMs - 1) + 1) else startedAtMs,
             tokens = confirmed.toList(),
-            spans = confirmed.map {
-                val start = toMeetingMs(it.startMs)
-                Span(start, if (it.endMs > it.startMs) maxOf(start, toMeetingMs(it.endMs - 1) + 1) else start)
-            },
+            spans = confirmed.map { token -> token.onMeetingAxis(toMeetingMs).let { Span(it.startMs, it.endMs) } },
         )
         confirmed.clear()
         partial = emptyList()

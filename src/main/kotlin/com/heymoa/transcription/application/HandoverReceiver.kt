@@ -4,8 +4,8 @@ import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.domain.HandoverSplice
 import com.heymoa.transcription.domain.TranscriptGap
+import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.infra.TranscriptionMetrics
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
 import org.slf4j.LoggerFactory
 import kotlin.concurrent.withLock
 
@@ -31,7 +31,7 @@ internal class HandoverReceiver(
     private val epoch = attachment.epoch
     private val lock = attachment.branch.lock
 
-    private val held = ArrayList<Token>()
+    private val held = ArrayList<TranscriptToken>()
     private var cut: HandoverCut? = null
 
     /** 이었다. 그 뒤 토큰은 곧바로 발화로 간다. */
@@ -46,7 +46,7 @@ internal class HandoverReceiver(
     private var streamOver = false
 
     /** 마지막 응답의 확정 전 글자. 이을 때 같이 넘긴다 — 확정만 넘기면 이은 순간 화면에서 한 번 사라진다. */
-    private var pending: List<Token> = emptyList()
+    private var pending: List<TranscriptToken> = emptyList()
 
     /** 새 스트림이 문맥을 들은 뒤로 답한 끝(회의 축). 지키는 스레드가 세션 행에 알린다. */
     @Volatile
@@ -145,7 +145,7 @@ internal class HandoverReceiver(
     }.getOrNull()
 
     /** 회의 축 토큰을 든다. `branch.lock` 안에서 부른다. */
-    fun take(tokens: List<Token>) {
+    fun take(tokens: List<TranscriptToken>) {
         hear(tokens)
         pending = tokens.filterNot { it.isMarker || it.isFinal }
         tokens.filterTo(held) { it.isMarker || it.isFinal }
@@ -154,7 +154,7 @@ internal class HandoverReceiver(
     }
 
     /** 확정이 아니어도 답은 답이다. 갓 연 스트림은 첫 말을 뭉개므로 문맥만큼 들은 뒤부터 센다. */
-    private fun hear(tokens: List<Token>) {
+    private fun hear(tokens: List<TranscriptToken>) {
         tokens.forEach { token ->
             if (token.isMarker) return@forEach
             val from = streamFromMs ?: token.startMs.also { streamFromMs = it }
@@ -203,7 +203,7 @@ internal class HandoverReceiver(
         )
     }
 
-    private fun spliceAt(cut: HandoverCut, tokens: List<Token> = held) = HandoverSplice.startIndex(
+    private fun spliceAt(cut: HandoverCut, tokens: List<TranscriptToken> = held) = HandoverSplice.startIndex(
         tokens,
         cut.cutMs,
         cut.tail,
@@ -276,6 +276,6 @@ internal class HandoverReceiver(
 
     private companion object {
         /** 넘겨받는 동안 스트림이 끝난 자리에 들어 두는 발화 끝 표시. */
-        val STREAM_END = Token(Token.END_MARKER, 0, 0, true, null, null)
+        val STREAM_END = TranscriptToken(TranscriptToken.END_MARKER, 0, 0, true, null, null)
     }
 }
