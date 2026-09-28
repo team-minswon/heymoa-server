@@ -2102,8 +2102,7 @@ class TranscriptionStreamHandlerTest :
                 verify(timeout = 1_000) { fixture.handover.openHandover(sessionId, 1) }
 
                 val second = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
-                Thread.sleep(100)
-                second.isAlive shouldBe true
+                awaitInside(second, CountDownLatch::class, "await")
                 endpointUntil(fixture.onProvider.captured) { !first.isAlive }
 
                 second.join(Duration.ofSeconds(5)) shouldBe true
@@ -2350,6 +2349,25 @@ class TranscriptionStreamHandlerTest :
 
                 saved shouldContainExactly listOf("안녕")
                 verify { fixture.handover.closeHandover(sessionId, 1, 400, match { it.endsWith("안녕") }, false) }
+            }
+
+            // 시한을 가르는 식은 HandoverSenderTest 가 본다. 여기서는 드레인이 받은 시한이 그 식까지 가는지 본다
+            it("옛 서버는 드레인 시한에 남기는 몫밖에 없으면 새 부착을 기다리지 않고 곧바로 마무리해 자른다") {
+                MeterCapture().use { meters ->
+                    val fixture = fixture(waits = handoverWaits.copy(handoverReserve = Duration.ofSeconds(1)))
+                    val saved = fixture.saved()
+                    every { fixture.handover.openHandover(sessionId, 1) } returns true
+                    fixture.attach()
+                    fixture.sendAll(0..4)
+                    fixture.tokens(tok("안녕", 0, 400))
+
+                    // 새 부착 상한(2초)까지 기다리면 드레인이 먼저 돌아와 아직 안 잘랐다
+                    fixture.handler.drainAll(Duration.ofSeconds(1))
+
+                    saved shouldContainExactly listOf("안녕")
+                    meters.counter("transcription.handover.cut", "cause", "no_successor", "published", "true") shouldBe
+                        1.0
+                }
             }
 
             // astra 적대 리뷰(APP-728 4회차) P1. 자른 자리까지의 발화를 못 저장했는데 자른 자리를 남기면, 새 부착은 그 말을 옛 스트림
