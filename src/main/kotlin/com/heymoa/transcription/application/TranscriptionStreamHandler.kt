@@ -479,7 +479,7 @@ class TranscriptionStreamHandler(
         if (!attachment.claim()) return null
         // 아직 넘겨받는 중이면 자기 확정을 들고 있어 발화 끝에서 자를 수 없다. 한 스트림으로 넘긴다
         if (!endpointWait.isZero && !attachment.takingOver && openHandover(attachment)) {
-            return handOver(attachment, spreadMs, stopAt)
+            return keepingHandoverAlive(attachment) { handOver(attachment, spreadMs, stopAt) }
         }
         val endpointStartedAt = System.nanoTime()
         val atEndpoint = !endpointWait.isZero && attachment.awaitEndpoint(endpointWait)
@@ -525,6 +525,25 @@ class TranscriptionStreamHandler(
             exception.javaClass.simpleName,
         )
         false
+    }
+
+    /**
+     * 넘기는 내내 옛 서버가 살아 있다고 세션 행에 적는다. 새 부착은 이것이 [TranscriptionWaits.handoverStall] 넘게 멎으면 자른 자리를
+     * 기다리지 않는다. 업체 마무리·발화 저장처럼 한 번에 몇 초 걸리는 자리도 덮도록 따로 돈다.
+     */
+    private fun <T> keepingHandoverAlive(attachment: Attachment, block: () -> T): T {
+        val done = CountDownLatch(1)
+        // 인터럽트로 멈추지 않는다 — 가상 스레드는 소켓 입출력 중 인터럽트되면 그 JDBC 연결을 닫는다
+        Thread.ofVirtual().name("transcription-handover-alive-${attachment.sessionId}").start {
+            while (!done.await(waits.poll.toMillis(), TimeUnit.MILLISECONDS)) {
+                runCatching { lifecycleHandler.markHandoverAlive(attachment.sessionId, attachment.epoch) }
+            }
+        }
+        return try {
+            block()
+        } finally {
+            done.countDown()
+        }
     }
 
     /**
@@ -1526,7 +1545,8 @@ class TranscriptionStreamHandler(
         /**
          * 넘겨받는 동안 세션 행을 본다. 새 스트림이 들은 끝을 알리고, 옛 스트림이 자른 자리를 읽고, 든 것을 이을 수 있는지 본다. 부착이
          * 끝나도 자른 자리를 알 때까지는 계속한다 — 든 것은 옛 스트림이 낸 말과 겹쳐서 자른 자리 없이는 못 낸다.
-         * [TranscriptionWaits.handoverHold] 까지 모르면 가장 늦게 저장된 발화를 자른 자리로 보고 이은 뒤 넘기기를 거둔다. 자른 자리를
+         * [TranscriptionWaits.handoverHold] 까지 모르거나, 옛 서버가 살아 있다고 적기를 [TranscriptionWaits.handoverStall] 넘게 멈췄으면
+         * 가장 늦게 저장된 발화를 자른 자리로 보고 이은 뒤 넘기기를 거둔다. 자른 자리를
          * 안 뒤로도 그만큼 새 스트림이 이음매 너머를 확정하지 않으면 그때 잇는다 — 들고 있는 동안은 이 부착을 겹쳐서 넘기지 못한다.
          */
         private fun watchHandover(incoming: Incoming) =
@@ -1546,7 +1566,26 @@ class TranscriptionStreamHandler(
                         }
                             .onSuccess { reportedHeardMs = heardMs }
                     }
-                    val expired = branch.lock.withLock { incoming.cut == null } && System.nanoTime() > deadline
+                    val uncut = branch.lock.withLock { incoming.cut == null }
+                    val fromStalledMs = if (uncut) {
+                        runCatching {
+                            lifecycleHandler.handoverFromStalledMs(sessionId, incoming.fromEpoch)
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
+                    val fromDead = fromStalledMs != null && fromStalledMs > waits.handoverStall.toMillis()
+                    val expired = uncut && (fromDead || System.nanoTime() > deadline)
+                    if (expired && fromDead) {
+                        metrics.handoverCut(HandoverCutCause.FROM_DEAD, published = false)
+                        log.info(
+                            "옛 서버가 자른 자리 없이 멎어 가장 늦게 저장된 발화로 잇습니다: sessionId={}, epoch={}, fromEpoch={}, stalledMs={}",
+                            sessionId,
+                            epoch,
+                            incoming.fromEpoch,
+                            fromStalledMs,
+                        )
+                    }
                     if (expired) lastTranscribed()?.let(incoming::cutKnown)
                     val released = branch.lock.withLock {
                         // 대신 쓸 이음매도 없으면 다 낸다. 있으면 그 이음매로 새 스트림이 너머를 확정하기를 기다린다

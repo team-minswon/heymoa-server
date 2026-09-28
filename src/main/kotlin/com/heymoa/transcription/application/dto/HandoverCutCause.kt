@@ -22,6 +22,9 @@ enum class HandoverCutCause {
 
     /** 브라우저가 옛 소켓을 먼저 닫아(옛 web·stop) 마무리한 끝에서. */
     SOCKET_CLOSED,
+
+    /** 새 부착 쪽에서 센다. 자른 자리 없이 옛 서버가 살아 있다고 적기를 멈춰 가장 늦게 저장된 발화로 이었다. 행에 남기는 것이 없어 늘 published=false. */
+    FROM_DEAD,
     ;
 
     val wire: String get() = name.lowercase()

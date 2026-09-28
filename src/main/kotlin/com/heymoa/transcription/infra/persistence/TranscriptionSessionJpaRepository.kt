@@ -44,7 +44,8 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     @Modifying
     @Query(
         value = "update transcription_sessions set handover_from_epoch = :epoch, handover_cut_ms = null, " +
-            "handover_tail = null, handover_cut_at_end = null, handover_heard_ms = null, handover_to_epoch = null " +
+            "handover_tail = null, handover_cut_at_end = null, handover_heard_ms = null, handover_to_epoch = null, " +
+            "handover_from_alive_at = now() " +
             "where id = :id and owner_epoch = :epoch and status = 'ACTIVE'",
         nativeQuery = true,
     )
@@ -53,7 +54,7 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     @Modifying
     @Query(
         value = "update transcription_sessions set handover_cut_ms = :cutMs, handover_tail = :tail, " +
-            "handover_cut_at_end = :atEnd where id = :id and handover_from_epoch = :fromEpoch",
+            "handover_cut_at_end = :atEnd, handover_from_alive_at = null where id = :id and handover_from_epoch = :fromEpoch",
         nativeQuery = true,
     )
     fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String, atEnd: Boolean): Int
@@ -69,11 +70,27 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     @Modifying
     @Query(
         value =
-        "update transcription_sessions set handover_from_epoch = null, handover_heard_ms = null where id = :id " +
+        "update transcription_sessions set handover_from_epoch = null, handover_heard_ms = null, " +
+            "handover_from_alive_at = null where id = :id " +
             "and handover_from_epoch = :fromEpoch and handover_cut_ms is null",
         nativeQuery = true,
     )
     fun abandonHandover(id: String, fromEpoch: Int): Int
+
+    @Modifying
+    @Query(
+        value = "update transcription_sessions set handover_from_alive_at = now() where id = :id " +
+            "and handover_from_epoch = :fromEpoch and handover_cut_ms is null",
+        nativeQuery = true,
+    )
+    fun markHandoverAlive(id: String, fromEpoch: Int): Int
+
+    @Query(
+        value = "select (extract(epoch from (now() - handover_from_alive_at)) * 1000)::bigint " +
+            "from transcription_sessions where id = :id and handover_from_epoch = :fromEpoch and handover_cut_ms is null",
+        nativeQuery = true,
+    )
+    fun findHandoverFromStalledMs(id: String, fromEpoch: Int): Long?
 
     @Modifying
     @Query(

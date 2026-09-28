@@ -88,6 +88,28 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(handler.attach(userId, sessionId, null).handoverFromEpoch).isNull()
     }
 
+    @Test
+    fun `옛 부착이 살아 있다고 적은 뒤 지난 시간은 DB 시각으로 재고, 자르거나 거두면 안 읽힌다`() {
+        val fixture = saveStartedFixture()
+        val session = saveActiveSession(fixture.note, attachedEpochs = 1)
+        val sessionId = requireNotNull(session.id)
+        assertThat(handler.handoverFromStalledMs(sessionId, 1)).isNull()
+
+        assertThat(handler.openHandover(sessionId, 1)).isTrue()
+        Thread.sleep(300)
+        assertThat(handler.handoverFromStalledMs(sessionId, 1)).isGreaterThanOrEqualTo(250L)
+        handler.markHandoverAlive(sessionId, 1)
+        assertThat(handler.handoverFromStalledMs(sessionId, 1)).isBetween(0L, 200L)
+        assertThat(handler.handoverFromStalledMs(sessionId, 2)).isNull()
+
+        handler.closeHandover(sessionId, 1, cutMs = 1_000, tail = "네", atEnd = true)
+        assertThat(handler.handoverFromStalledMs(sessionId, 1)).isNull()
+
+        assertThat(handler.openHandover(sessionId, 1)).isTrue()
+        handler.abandonHandover(sessionId, 1)
+        assertThat(handler.handoverFromStalledMs(sessionId, 1)).isNull()
+    }
+
     // codex 적대 리뷰(gpt-6-sol) P1. 대신 쓰는 이음매는 저장된 발화의 끝이다. 발화 가운데서 자른 것으로 보면 그 뒤로 밀려 찍힌 옛 끝
     // 발화를 새 말로 보고 한 번 더 남긴다
     @Test

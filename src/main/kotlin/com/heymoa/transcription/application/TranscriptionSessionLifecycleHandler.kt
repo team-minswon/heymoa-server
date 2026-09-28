@@ -370,6 +370,15 @@ class TranscriptionSessionLifecycleHandler(
     fun recordHandoverHeard(sessionId: String, fromEpoch: Int, epoch: Int, heardMs: Long) =
         sessionRepository.recordHandoverHeard(sessionId, fromEpoch, epoch, heardMs)
 
+    /** 겹치는 동안 옛 부착이 살아 있다고 적는다. 새 부착은 이것이 멎으면 옛 서버가 자른 자리를 기다리지 않는다. */
+    @Transactional
+    fun markHandoverAlive(sessionId: String, fromEpoch: Int) = sessionRepository.markHandoverAlive(sessionId, fromEpoch)
+
+    /** [fromEpoch] 의 옛 부착이 살아 있다고 마지막으로 적은 뒤 지난 ms. 잘랐거나 거뒀거나 적은 적이 없으면 null. */
+    @Transactional(readOnly = true)
+    fun handoverFromStalledMs(sessionId: String, fromEpoch: Int): Long? =
+        sessionRepository.findHandoverFromStalledMs(sessionId, fromEpoch)
+
     @Transactional
     fun abandonHandover(sessionId: String, fromEpoch: Int) = sessionRepository.abandonHandover(sessionId, fromEpoch)
 

@@ -31,6 +31,7 @@ import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.longs.shouldBeInRange
 import io.kotest.matchers.longs.shouldBeLessThan
@@ -193,6 +194,8 @@ class TranscriptionStreamHandlerTest :
             every { lifecycle.handoverHeard(any(), any()) } returns null
             every { lifecycle.recordHandoverHeard(any(), any(), any(), any()) } just Runs
             every { lifecycle.abandonHandover(any(), any()) } just Runs
+            every { lifecycle.markHandoverAlive(any(), any()) } just Runs
+            every { lifecycle.handoverFromStalledMs(any(), any()) } returns null
             every { lifecycle.lastTranscribed(any(), any()) } returns null
             // 행의 조건부 UPDATE 처럼 먼저 적은 값이 이기고, 진 쪽은 이긴 값을 돌려받는다
             val storedOrigin = java.util.concurrent.atomic.AtomicReference<Long?>()
@@ -2406,6 +2409,33 @@ class TranscriptionStreamHandlerTest :
                 verify(exactly = 0) { fixture.lifecycle.closeHandover(any(), any(), any(), any(), any()) }
             }
 
+            // 옛 스트림을 마무리하는 동안에도 새 부착이 옛 서버를 죽은 것으로 보지 않게, 넘기는 내내 적는다
+            it("옛 서버는 넘기는 동안 업체 마무리를 기다리는 사이에도 살아 있다고 적고, 다 넘기면 그친다") {
+                val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ofMillis(200)))
+                fixture.saved()
+                every { fixture.lifecycle.openHandover(sessionId, 1) } returns true
+                val alive = java.util.concurrent.atomic.AtomicInteger()
+                every { fixture.lifecycle.markHandoverAlive(sessionId, 1) } answers { alive.incrementAndGet() }
+                val duringFinish = java.util.concurrent.atomic.AtomicInteger()
+                every { fixture.connection.finish() } answers {
+                    val before = alive.get()
+                    Thread.sleep(400)
+                    duringFinish.set(alive.get() - before)
+                    fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                }
+                fixture.attach()
+                fixture.sendAll(0..4)
+                fixture.tokens(tok("안녕", 0, 400))
+
+                fixture.handler.drainAll(drainWithin)
+
+                duringFinish.get() shouldBeGreaterThan 1
+                Thread.sleep(50)
+                val after = alive.get()
+                Thread.sleep(100)
+                alive.get() shouldBe after
+            }
+
             it("옛 서버는 자를 때마다 까닭과 자른 자리를 남겼는지를 센다") {
                 MeterCapture().use { meters ->
                     val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ofMillis(200)))
@@ -2721,6 +2751,58 @@ class TranscriptionStreamHandlerTest :
 
                 eventually { saved.isNotEmpty() }
                 saved shouldContainExactly listOf("10번")
+            }
+
+            // 재현 f-killold. 겹치는 도중 옛 서버가 죽자 새 부착의 화면 글자가 시한(30초)까지 28초 멈췄다
+            it("새 부착은 자른 자리 없이 옛 서버가 살아 있다고 적기를 멈추면 시한을 기다리지 않고 가장 늦게 저장된 발화로 잇는다") {
+                MeterCapture().use { meters ->
+                    val fixture =
+                        fixture(
+                            attached = taking,
+                            waits = periodsShortened.copy(handoverStall = Duration.ofMillis(300)),
+                        )
+                    val saved = fixture.saved()
+                    val diedAt = System.nanoTime()
+                    every { fixture.lifecycle.handoverFromStalledMs(sessionId, 1) } answers {
+                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - diedAt)
+                    }
+                    every { fixture.lifecycle.lastTranscribed(sessionId, any()) } returns
+                        HandoverCut(250, "기다린 탓으로 보입니다.")
+                    fixture.attach()
+                    fixture.sendAll(0..19)
+
+                    fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
+                    fixture.tokens(tok(" 1", 1_600, 1_660), tok("0", 1_660, 1_700), tok("번", 1_700, 1_760), end)
+
+                    eventually { saved.isNotEmpty() }
+                    saved shouldContainExactly listOf("10번")
+                    verify { fixture.lifecycle.abandonHandover(sessionId, 1) }
+                    meters.counter("transcription.handover.cut", "cause", "from_dead", "published", "false") shouldBe
+                        1.0
+                }
+            }
+
+            it("새 부착은 옛 서버가 살아 있다고 계속 적으면 느려도 자른 자리를 기다린다") {
+                val fixture =
+                    fixture(attached = taking, waits = periodsShortened.copy(handoverStall = Duration.ofMillis(300)))
+                val saved = fixture.saved()
+                val cut = java.util.concurrent.atomic.AtomicReference<HandoverCut?>()
+                every { fixture.lifecycle.handoverCut(sessionId, 1) } answers { cut.get() }
+                every { fixture.lifecycle.handoverFromStalledMs(sessionId, 1) } answers
+                    { if (cut.get() == null) 20 else null }
+                every { fixture.lifecycle.lastTranscribed(sessionId, any()) } returns HandoverCut(0, "")
+                fixture.attach()
+                fixture.sendAll(0..19)
+
+                fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
+                fixture.tokens(tok(" 1", 1_600, 1_660), tok("0", 1_660, 1_700), tok("번", 1_700, 1_760), end)
+                Thread.sleep(1_000)
+                saved shouldBe emptyList()
+                cut.set(HandoverCut(250, "기다린 탓으로 보입니다."))
+
+                eventually { saved.isNotEmpty() }
+                saved shouldContainExactly listOf("10번")
+                verify(exactly = 0) { fixture.lifecycle.abandonHandover(any(), any()) }
             }
 
             // codex 적대 리뷰(APP-728 3회차) P1. 늦게 이으면 닫힌 세션이 유예(10초) 밖 발화로 버린다

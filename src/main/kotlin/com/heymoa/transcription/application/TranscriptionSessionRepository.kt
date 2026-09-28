@@ -36,6 +36,12 @@ interface TranscriptionSessionRepository {
     /** 아직 안 자른 [fromEpoch] 의 넘기기에 새 스트림이 들은 끝을 적는다. 지금 주인([epoch])만 적는다. */
     fun recordHandoverHeard(id: String, fromEpoch: Int, epoch: Int, heardMs: Long)
 
+    /** 아직 안 자른 [fromEpoch] 의 넘기기에 옛 주인이 살아 있다고 DB 시각으로 적는다. */
+    fun markHandoverAlive(id: String, fromEpoch: Int)
+
+    /** 아직 안 자른 [fromEpoch] 의 넘기기에서 옛 주인이 살아 있다고 마지막으로 적은 뒤 지난 ms(DB 시각). 없으면 null. */
+    fun findHandoverFromStalledMs(id: String, fromEpoch: Int): Long?
+
     /** 옛 스트림이 끝내 안 자른 넘기기를 거둔다. 다음 부착들이 넘겨받지 않는다. */
     fun abandonHandover(id: String, fromEpoch: Int)
 
