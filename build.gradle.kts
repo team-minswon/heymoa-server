@@ -79,12 +79,14 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
 
-    // ── AWS (S3 · SES · SQS · ECS) ───────────────────────────────────────────────
+    // ── AWS (S3 · SES · SQS · ECS · ELB) ───────────────────────────────────────────────
     implementation(platform("software.amazon.awssdk:bom:$awsSdkVersion"))
     implementation("software.amazon.awssdk:s3")
     implementation("software.amazon.awssdk:sesv2")
     // 태스크가 내려가는지를 제어면에 묻는다 — 메타데이터는 SIGTERM 무렵에야 안다
     implementation("software.amazon.awssdk:ecs")
+    // 그리고 ALB 가 나를 뺐는지를 묻는다 — 빼기 전에 옮기면 새 소켓이 옛 태스크로 온다(APP-738)
+    implementation("software.amazon.awssdk:elasticloadbalancingv2")
     implementation(platform("io.awspring.cloud:spring-cloud-aws-dependencies:$springCloudAwsVersion"))
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
 
