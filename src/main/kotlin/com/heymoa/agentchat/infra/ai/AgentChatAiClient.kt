@@ -1,6 +1,6 @@
 package com.heymoa.agentchat.infra.ai
 
-import com.heymoa.agentchat.application.exception.AgentChatStreamException
+import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedException
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
@@ -16,7 +16,7 @@ import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 
 /**
- * heymoa-ai 에 턴 시작·승인 재개를 넘긴다. **`202` 만 본다** — 프레임은 응답이 아니라 Valkey Stream 으로 온다.
+ * heymoa-ai 에 턴 시작·승인 재개를 넘긴다. `202` 만 본다 — 프레임은 응답이 아니라 Valkey Stream 으로 온다.
  * heymoa-ai 는 analysis 와 같은 서비스라 base-url 은 [AnalysisProperties.ai] 를 공유한다.
  */
 @Component
@@ -27,7 +27,7 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
         .build()
 
     /**
-     * 차단기를 **여기에 겁니다.** [post] 에 걸면 같은 객체 안의 호출이라 프록시를 안 거쳐
+     * 차단기를 여기에 겁니다. [post] 에 걸면 같은 객체 안의 호출이라 프록시를 안 거쳐
      * 조용히 아무 일도 안 합니다.
      */
     @CircuitBreaker(name = CIRCUIT_BREAKER)
@@ -54,7 +54,7 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
             requireNotNull(spec.exchange { _, response -> response.statusCode })
         } catch (e: ResourceAccessException) {
             // 연결 거부·DNS 실패·타임아웃. 일시적인 upstream 장애라 재시도 가능으로 굳힌다.
-            throw AgentChatStreamException("heymoa-ai 에 닿지 못했습니다.", e, TurnFailureCode.UPSTREAM_ERROR)
+            throw AgentChatDispatchException("heymoa-ai 에 닿지 못했습니다.", e, TurnFailureCode.UPSTREAM_ERROR)
         }
         when {
             status.is2xxSuccessful -> Unit
@@ -64,12 +64,12 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
 
             // 같은 요청은 또 거절된다 — 화면이 「다시 시도」를 안 그린다.
             status.is4xxClientError ->
-                throw AgentChatStreamException(
+                throw AgentChatDispatchException(
                     "heymoa-ai 가 거절했습니다: $status",
                     failureCode = TurnFailureCode.UPSTREAM_REJECTED,
                 )
 
-            else -> throw AgentChatStreamException(
+            else -> throw AgentChatDispatchException(
                 "heymoa-ai 가 $status 를 반환했습니다.",
                 failureCode = TurnFailureCode.UPSTREAM_ERROR,
             )
@@ -77,7 +77,7 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
     }
 
     /**
-     * **[SimpleClientHttpRequestFactory] 가 HTTP/1.1 전용이라는 점이 여기서는 필수 조건이다 (APP-217).**
+     * [SimpleClientHttpRequestFactory] 가 HTTP/1.1 전용이라는 점이 여기서는 필수 조건이다.
      * heymoa-ai 는 uvicorn(h11)이라 HTTP/2 를 못 받는데, JDK `HttpClient` 의 기본값은 HTTP/2 여서 평문 대상에
      * h2c 업그레이드를 시도하며 요청 본문을 빠뜨린다. 되돌리면 [AgentChatAiClientIT] 가 깨진다.
      */
@@ -89,7 +89,7 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
 
     companion object {
         /**
-         * 분석 디스패치와 **같은 호스트인데 회로를 가릅니다.** 합치면 배경 작업이 느려져 열린
+         * 분석 디스패치와 같은 호스트인데 회로를 가릅니다. 합치면 배경 작업이 느려져 열린
          * 회로가 사용자가 기다리는 채팅까지 끊습니다 — 해가 비대칭입니다.
          */
         const val CIRCUIT_BREAKER = "heymoa-ai-chat"

@@ -1,7 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
-import com.heymoa.agentchat.application.exception.AgentChatStreamException
+import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.domain.TurnFailureCode
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service
 /**
  * 질문 하나를 접수한다 — 검증 · 턴 행 · ai 에 `202` — 하고 턴 id 를 돌려준다.
  *
- * **ai 호출이 실패해도 던지지 않는다.** 턴 행은 이미 서 있으므로 실패로 굳혀야 화면이 스피너에서
+ * ai 호출이 실패해도 던지지 않는다. 턴 행은 이미 서 있으므로 실패로 굳혀야 화면이 스피너에서
  * 빠져나온다. 정산이 `turn_failed` 를 쓰고, 브라우저는 그것을 스트림의 첫 프레임으로 받는다.
  */
 @Service
@@ -38,7 +38,7 @@ class SendAgentChatMessageService(
             dispatchAgentChatHandler.start(chatId, chat.workspaceId, turnId, userId, message, scope)
         } catch (e: Exception) {
             val code = when (e) {
-                is AgentChatStreamException -> e.failureCode
+                is AgentChatDispatchException -> e.failureCode
 
                 // 회로가 열리면 애스펙트가 메서드 앞에서 끊어서 클라이언트 예외가 아니라 이 타입이 온다.
                 // 놓치면 upstream 장애가 재시도 불가(INTERNAL_ERROR)로 굳는다.

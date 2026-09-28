@@ -13,7 +13,7 @@ import java.time.Instant
 
 /**
  * id는 AI(에이전트 서버)가 발급하는 approvalId다. 승인 API path와 히스토리 응답에 노출되는
- * 공개 식별자이고, **발급 주체가 AI라 서버가 채번하지 않는다** — 그래서 `@Tsid` 를 안 쓴다.
+ * 공개 식별자이고, 발급 주체가 AI라 서버가 채번하지 않는다 — 그래서 `@Tsid` 를 안 쓴다.
  */
 @Entity
 @Table(name = "agent_chat_approvals")
@@ -24,10 +24,10 @@ class ToolApproval private constructor(
     @Column(name = "chat_id", length = 13, nullable = false)
     val chatId: String,
     /**
-     * 이 승인이 되돌아갈 자리. **승인은 대화가 아니라 실행에 속한다** — 대화에만 매달면
-     * 중지된 턴의 고아 카드가 **남의 턴을 재개시킨다.**
+     * 이 승인이 되돌아갈 자리. 승인은 대화가 아니라 실행에 속한다 — 대화에만 매달면
+     * 중지된 턴의 고아 카드가 남의 턴을 재개시킨다.
      *
-     * nullable 인 것은 `V33` 전에 만들어진 행 때문이고 **백필하지 않는다.** 비어 있는 행은
+     * nullable 인 것은 `V33` 전에 만들어진 행 때문이고 백필하지 않는다. 비어 있는 행은
      * 되돌아갈 자리를 모르는 카드라 승인 게이트가 404 로 접는다.
      */
     @Column(name = "turn_id", length = 13)
@@ -39,10 +39,10 @@ class ToolApproval private constructor(
     @Column(columnDefinition = "TEXT")
     val summary: String?,
     /**
-     * 승인 카드가 「무엇을 승인하나」를 말하는 값. **서버는 해석하지 않는다** — 받아서 저장하고
+     * 승인 카드가 「무엇을 승인하나」를 말하는 값. 서버는 해석하지 않는다 — 받아서 저장하고
      * 그대로 돌려준다. 안에 무엇이 들었든 화면에서는 글자다.
      *
-     * 프레임이 아니라 행에 있는 이유는 **재진입**이다 — 카드를 띄운 채 나갔다 돌아오면 인자를
+     * 프레임이 아니라 행에 있는 이유는 재진입이다 — 카드를 띄운 채 나갔다 돌아오면 인자를
      * 나른 `tool_call_start` 는 이미 버퍼에서 밀려났다.
      *
      * 인자 없는 도구와 옛 행은 비어 있고, 그때 카드는 요약만으로 묻는다.
@@ -70,8 +70,6 @@ class ToolApproval private constructor(
 
     /**
      * 확정한다. `PENDING`·`RESOLVING` 에서만 간다 — 이미 확정됐으면 재수신이므로 호출자가 걸러낸다.
-     *
-     * 만료 상태가 없다. 승인은 사람이 답할 때까지 살고, 답 없는 대기를 끝내는 것은 「중지」다.
      */
     fun resolve(decision: ToolApprovalStatus, now: Instant) {
         val isValidDecision = decision == ToolApprovalStatus.APPROVED || decision == ToolApprovalStatus.REJECTED

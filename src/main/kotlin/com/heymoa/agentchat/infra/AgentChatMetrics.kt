@@ -13,7 +13,7 @@ import java.time.Duration
  * agent 채팅의 계측입니다. 레지스트리를 [Metrics.globalRegistry]에서 잡는 이유는
  * [com.heymoa.transcription.infra.TranscriptionMetrics]의 주석에 있습니다.
  *
- * **태그는 저카디널리티만 씁니다.** `chatId`·`userId`를 태그로 넣으면 활성 시리즈가 사용자 수에 비례해 늡니다.
+ * 태그는 저카디널리티만 씁니다. `chatId`·`userId`를 태그로 넣으면 활성 시리즈가 사용자 수에 비례해 늡니다.
  */
 @Component
 class AgentChatMetrics(@Qualifier(AGENT_CHAT_SUBSCRIPTION_EXECUTOR) subscriptionExecutor: ThreadPoolTaskExecutor) {
@@ -27,8 +27,8 @@ class AgentChatMetrics(@Qualifier(AGENT_CHAT_SUBSCRIPTION_EXECUTOR) subscription
     }
 
     /**
-     * 턴 하나의 수명 — 턴 행이 선 때부터 정산이 굳힌 때까지. 이름은 릴레이 시절 그대로 둡니다.
-     * 대시보드가 이 이름을 봅니다.
+     * 턴 하나의 수명 — 턴 행이 선 때부터 정산이 굳힌 때까지. 메트릭 이름은 대시보드가 보고 있어
+     * 바꾸지 않습니다.
      */
     fun relayFinished(outcome: String, duration: Duration) = registry.timer(
         "agentchat.relay.duration",

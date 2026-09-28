@@ -3,7 +3,7 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.dto.ScopeTitleProjection
 
 /**
- * 스코프 경계 조회. **원소별로 부르지 않는다** — 스트림을 열기 전 동기 구간이라 왕복 지연이
+ * 스코프 경계 조회. 원소별로 부르지 않는다 — 스트림을 열기 전 동기 구간이라 왕복 지연이
  * 그대로 첫 토큰에 실린다. 목록 하나에 쿼리 하나다.
  */
 interface ScopeQueryDao {

@@ -7,7 +7,7 @@ import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import org.springframework.stereotype.Component
 
 /**
- * 턴 스트림을 열기 **전** 동기 검증. 헤더를 쓴 뒤에는 상태 코드를 못 내므로 emitter 를 만들기 전에 끝나야 한다.
+ * 턴 스트림을 열기 전 동기 검증. 헤더를 쓴 뒤에는 상태 코드를 못 내므로 emitter 를 만들기 전에 끝나야 한다.
  *
  * 소유권 판정이 턴 판정보다 먼저다 — 뒤집으면 남의 대화의 턴 존재가 404 와 다른 응답으로 샌다.
  */

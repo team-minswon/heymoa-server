@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service
 /**
  * 「중지」. 정산(취소)이 부분 답을 남기고 `turn_cancelled` 를 쓴다. 여기서 더하는 것은 ai 가 보는 취소 키 하나다.
  *
- * **멱등이다.** 이미 끝난 턴에 눌러도 성공이다 — 답이 막 끝난 순간에 누른 것은 경합이지 오류가 아니다.
+ * 멱등이다. 이미 끝난 턴에 눌러도 성공이다 — 답이 막 끝난 순간에 누른 것은 경합이지 오류가 아니다.
  * `DELETE` 로 쓰지 않는다. 턴 행은 `CANCELLED` 로 남고 `lastTurn` 이 그것을 읽는다.
  */
 @Service

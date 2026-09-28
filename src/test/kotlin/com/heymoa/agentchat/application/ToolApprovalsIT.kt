@@ -187,10 +187,10 @@ class ToolApprovalsIT(
     }
 
     /**
-     * ★ **승인 대기에는 상한이 없는데 스트림 TTL 은 600초다.**
+     * 승인 대기에는 상한이 없는데 스트림 TTL 은 600초다.
      *
      * 10분 넘게 기다린 승인은 앞 구간이 통째로 걷힌 뒤에 재개된다 — 카드 프레임도
-     * `tool_call_start` 도 없다. 승인 row 를 안 보면 그 도구 행이 `unknown` 으로 **영구히 굳는다.**
+     * `tool_call_start` 도 없다. 승인 row 를 안 보면 그 도구 행이 `unknown` 으로 영구히 굳는다.
      */
     @Test
     fun `카드가 TTL 로 걷혀도 승인 row 에서 도구 이름을 찾는다`() {
@@ -221,11 +221,7 @@ class ToolApprovalsIT(
             .isEqualTo("unknown")
     }
 
-    /**
-     * ★ **스트림이 끝났다고 승인을 만료시키지 않는다.** 1차 스트림이 승인 카드로 **정상 종료**
-     * 하므로, 예전처럼 끝날 때 잔존 PENDING 을 걷으면 **방금 만든 카드를 스스로 죽인다.**
-     * 승인은 사람이 답할 때까지 살고 탈출구는 「중지」 하나다 (APP-487).
-     */
+    /** 1차 스트림이 승인 카드로 정상 종료하므로, 끝날 때 남은 PENDING 을 걷으면 방금 만든 카드를 죽인다. */
     @Test
     fun `등록한 승인은 스트림이 끝나도 PENDING 으로 남는다`() {
         val userId = saveUserId()
@@ -253,7 +249,7 @@ class ToolApprovalsIT(
     fun `사라진 채팅의 승인 요청은 등록하지 않는다`() {
         val userId = saveUserId()
         // 대화가 지워진 뒤 도착한 요청을 넣으면, 아무도 안 가리키는 고아 행이 요청자 ID와
-        // summary 를 담은 채 남는다. **이제 chat_id 에 진짜 FK 가 걸려 있어** 넣으려 해도
+        // summary 를 담은 채 남는다. chat_id FK 가 있어 넣으려 해도
         // DB 가 막지만, 그 앞에서 거르는 것이 이 검사의 주제다.
         agentChatJpaRepository.deleteById(chatId)
         agentChatJpaRepository.flush()
@@ -264,11 +260,7 @@ class ToolApprovalsIT(
         assertThat(toolApprovalJpaRepository.count()).isZero()
     }
 
-    /**
-     * V18은 `note_id` 컬럼에 FK를 따로 달아 **노트 삭제 cascade를 흉내 냈다** — `chat_id`가
-     * `agent_chats`와 `note_shared_chats` 둘 중 하나를 가리키는 다형 참조라 FK를 못 걸었기 때문이다.
-     * 공유챗이 사라지면서 그 흉내가 진짜 FK 하나로 대체됐고, 이 검사가 그 대체를 붙든다.
-     */
+    /** 대화를 지우면 FK cascade 로 승인도 같이 지워진다. */
     @Test
     fun `대화를 지우면 승인도 같이 지워진다`() {
         val userId = saveUserId()
@@ -283,7 +275,7 @@ class ToolApprovalsIT(
 
     /**
      * 등록 경로(`insertIfAbsent`)는 `SELECT ... FROM agent_chats`로 먼저 거르지만, 그 앞을 지나
-     * 들어오는 값이 있으면 **DB가 마지막으로 막는다.** 고아 행이 남을 자리가 없다는 뜻이다.
+     * 들어오는 값이 있으면 DB가 마지막으로 막는다. 고아 행이 남을 자리가 없다는 뜻이다.
      */
     @Test
     fun `없는 대화를 가리키는 승인은 DB 가 거절한다`() {

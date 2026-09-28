@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * 명령 셋(질문·승인·중지)과 조회. **프레임은 여기서 안 나간다** — `202` 가 준 turnId 로
+ * 명령 셋(질문·승인·중지)과 조회. 프레임은 여기서 안 나간다 — `202` 가 준 turnId 로
  * [AgentChatTurnEventsController] 에 붙는다.
  */
 @RestController
@@ -38,7 +38,7 @@ class AgentChatController(
     private val resolveToolApprovalService: ResolveToolApprovalService,
     private val cancelAgentChatTurnService: CancelAgentChatTurnService,
 ) {
-    /** **컬렉션은 소유자 아래 중첩한다.** 요청 본문에 `workspaceId` 가 없다 — 경로가 말한다. */
+    /** 컬렉션은 소유자 아래 중첩한다. 요청 본문에 `workspaceId` 가 없다 — 경로가 말한다. */
     @PostMapping("/v1/workspaces/{workspaceId}/agent-chats")
     fun create(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -49,7 +49,7 @@ class AgentChatController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(AgentChatResponse.from(result)))
     }
 
-    /** 그 워크스페이스의 **내** 대화 목록. 대화는 개인 것이라 첫 축이 유저다. 권한은 404 다. */
+    /** 그 워크스페이스의 내 대화 목록. 대화는 개인 것이라 첫 축이 유저다. 권한은 404 다. */
     @GetMapping("/v1/workspaces/{workspaceId}/agent-chats")
     fun chats(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -83,9 +83,8 @@ class AgentChatController(
     }
 
     /**
-     * **본문은 `decision` 한 필드뿐이다.** 질문도 범위도 그 턴의 `USER` 행에서 다시 읽는다 — 브라우저가
-     * 보낸 값을 믿으면 승인 한 번으로 다른 질문·다른 범위를 실행시킬 수 있다. 경로 끝이 `resolve` 인 것은
-     * 이 저장소가 상태 전이를 마지막 세그먼트에 적기 때문이다.
+     * 본문은 `decision` 한 필드뿐이다. 질문도 범위도 그 턴의 `USER` 행에서 다시 읽는다. 경로 끝이
+     * `resolve` 인 것은 이 저장소가 상태 전이를 마지막 세그먼트에 적기 때문이다.
      */
     @PostMapping("/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve")
     fun resolveApproval(

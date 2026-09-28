@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service
 /**
  * 승인 카드에 답한다 — 게이트 넷 + claim → ai 에 재개 `202` — 하고 턴 id 를 돌려준다.
  *
- * **ai 가 못 받으면 claim 을 되돌린다.** 여기서 턴을 실패로 굳히면 답을 절반 받은 턴이 죽는다.
+ * ai 가 못 받으면 claim 을 되돌린다. 여기서 턴을 실패로 굳히면 답을 절반 받은 턴이 죽는다.
  * 카드는 살아 있고 사용자는 잠시 뒤 다시 누른다.
  */
 @Service

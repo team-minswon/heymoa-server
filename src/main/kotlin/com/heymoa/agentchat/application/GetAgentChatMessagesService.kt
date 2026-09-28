@@ -34,12 +34,12 @@ class GetAgentChatMessagesService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * **범위를 읽을 때 다시 확인한다.** 대화가 회의록을 참조하지 않게 되면서 노트 삭제가
+     * 범위를 읽을 때 다시 확인한다. 대화가 회의록을 참조하지 않게 되면서 노트 삭제가
      * 채팅에 안 닿는다 — JSONB 에 죽은 id 가 남고, 그것을 화면이 못 그리게 여기서 제목을 지운다.
      *
-     * 재검증은 **대화 하나에 쿼리 한 벌**이다. 행마다 부르면 메시지 수만큼 왕복이 난다.
+     * 재검증은 대화 하나에 쿼리 한 벌이다. 행마다 부르면 메시지 수만큼 왕복이 난다.
      *
-     * ★ **소유권이 아니라 현재 멤버십을 본다.** 재검증이 노트·프로젝트의 **지금 제목**을 다시
+     * 소유권이 아니라 현재 멤버십을 본다. 재검증이 노트·프로젝트의 지금 제목을 다시
      * 당기므로, 소유권만 보면 워크스페이스에서 제거된 사람이 자기 옛 대화를 통해 그 뒤의 제목
      * 변경까지 계속 읽는다. 중계(`requireOwnedChatWithScope`)가 이미 같은 검사를 하고 있었고,
      * 여기만 빠져 있었다.
@@ -49,9 +49,9 @@ class GetAgentChatMessagesService(
     operator fun invoke(userId: String, chatId: String): AgentChatHistoryResult {
         val chat = agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
         val messages = agentChatMessageQueryDao.findByChatId(chatId)
-        // ★ **한 번만 읽고 둘을 파생한다.** 두 번 읽으면 READ_COMMITTED 에서 서로 다른
+        // 한 번만 읽고 둘을 파생한다. 두 번 읽으면 READ_COMMITTED 에서 서로 다른
         // 스냅샷을 봐서, 그 사이 새 턴이 시작되면 `activeTurn=null` 인데
-        // `lastTurn=IN_PROGRESS` 같은 **자기모순 응답**이 나간다.
+        // `lastTurn=IN_PROGRESS` 같은 자기모순 응답이 나간다.
         //
         // 「도는 턴」은 마지막 턴이 안 끝났을 때뿐이다 — `uq_agent_chat_turns_live` 가 대화당
         // 도는 턴을 하나로 묶어 두므로, 도는 턴이 있으면 그것이 곧 마지막 턴이다.
@@ -60,7 +60,7 @@ class GetAgentChatMessagesService(
         val live = activeTurn?.let { liveOf(chatId, chat.userId, it) } ?: Live.NONE
         // USER 행은 `scope`, ASSISTANT 행은 `refs` 를 든다. 밖에서는 같은 필드 하나로 보인다.
         //
-        // **굳은 행과 재구성한 행을 한 번에 푼다.** 재검증은 대화 하나에 쿼리 한 벌이어야 한다 —
+        // 굳은 행과 재구성한 행을 한 번에 푼다. 재검증은 대화 하나에 쿼리 한 벌이어야 한다 —
         // 두 벌로 나누면 도는 턴이 있을 때마다 왕복이 배가 된다.
         val resolved = scopeRefResolver.resolveAll(
             chat.workspaceId,
@@ -72,9 +72,8 @@ class GetAgentChatMessagesService(
             activeTurn = activeTurn,
             lastTurn = lastTurn,
             cursor = live.cursor,
-            // **승인 대기일 때만 카드를 싣는다.** 만료를 안 두므로 중지된 옛 턴의 `PENDING`
-            // 행이 저절로 사라지지 않고, 상태로 안 가르면 그것이 새 턴 위에 「눌러도 404 인
-            // 카드」로 뜬다.
+            // 승인 대기일 때만 카드를 싣는다. 상태로 안 가르면 중지된 옛 턴의 `PENDING` 행이
+            // 새 턴 위에 「눌러도 404 인 카드」로 뜬다.
             pendingApproval = activeTurn
                 ?.takeIf { it.status == AgentChatTurnStatus.WAITING_APPROVAL }
                 ?.let { toolApprovalRepository.findPendingByTurnId(requireNotNull(it.id)) }
@@ -82,7 +81,7 @@ class GetAgentChatMessagesService(
         )
     }
 
-    /** 재구성한 행과 그 뒤를 가리키는 커서. **둘은 한 몸이다** — 따로 움직이면 한쪽이 비거나 두 벌이 된다. */
+    /** 재구성한 행과 그 뒤를 가리키는 커서. 둘은 한 몸이다 — 따로 움직이면 한쪽이 비거나 두 벌이 된다. */
     private data class Live(val rows: List<AgentChatMessageResult>, val cursor: String?) {
         companion object {
             val NONE = Live(emptyList(), null)
@@ -90,10 +89,10 @@ class GetAgentChatMessagesService(
     }
 
     /**
-     * 도는 턴의 **아직 안 굳은 구간**을 행으로 만들고, 커서를 그 구간이 끝난 자리로 준다.
+     * 도는 턴의 아직 안 굳은 구간을 행으로 만들고, 커서를 그 구간이 끝난 자리로 준다.
      * 밀린 것을 여기서 한 덩어리로 줘야 브라우저가 재접속마다 프레임을 하나씩 다시 안 받는다.
      *
-     * `WAITING_APPROVAL` 은 **재구성하지 않는다.** 카드가 그 구간의 마지막 프레임이고 카드까지의
+     * `WAITING_APPROVAL` 은 재구성하지 않는다. 카드가 그 구간의 마지막 프레임이고 카드까지의
      * 행은 정산이 이미 넣었다 — 다시 만들면 두 벌이 된다. 커서는 그 카드다.
      *
      * Redis 예외면 행도 커서도 없다. 처음부터 재생하고 겹치면 web 이 히스토리로 접는다 —
@@ -118,7 +117,7 @@ class GetAgentChatMessagesService(
     }
 
     /**
-     * 정산이 행을 만드는 규칙과 **같은 것을 쓴다** — 구간 경계는 [TurnFrames.segmentOf], 행은
+     * 정산이 행을 만드는 규칙과 같은 것을 쓴다 — 구간 경계는 [TurnFrames.segmentOf], 행은
      * [TurnRows.of]. 여기서 규칙을 다시 적으면 정산 전에 보던 화면과 새로고침한 화면이 갈리고,
      * 그 어긋남은 오류를 안 낸다.
      */
