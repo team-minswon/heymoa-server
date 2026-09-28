@@ -2572,8 +2572,8 @@ class TranscriptionStreamHandlerTest :
             }
 
             // 재현기 nopause-r1 이음매 77.3초. 새 스트림이 이음매 앞을 확정하기 전에는 그 앞 말이 확정 전 글자로 와서, 옛 스트림이 이미 낸
-            // 두 문장이 4.1초 동안 화면에 한 번 더 보였다
-            it("새 부착은 확정을 드는 동안 새 스트림의 확정 전 글자도 자른 자리 뒤만 화면에 보인다") {
+            // 두 문장이 4.1초 동안 화면에 한 번 더 보였다. 시각으로만 떼면 자른 자리 뒤로 밀려 찍힌 끝 음절(「졌습니다.」)이 남았다(r3)
+            it("새 부착은 확정을 드는 동안 새 스트림의 확정 전 글자도 이음매 뒤만 화면에 보인다") {
                 val fixture = fixture(attached = taking)
                 every { fixture.lifecycle.handoverCut(sessionId, 1) } returns HandoverCut(1_320, "지난달보다 조금 좋아졌습니다.")
                 val sink = fixture.attach()
@@ -2583,13 +2583,36 @@ class TranscriptionStreamHandlerTest :
                 fixture.tokens(
                     tok(" 조금", 500, 700, final = false),
                     tok(" 좋아", 800, 1_200, final = false),
-                    tok("졌습니다.", 1_200, 1_300, final = false),
+                    tok("졌", 1_340, 1_400, final = false),
+                    tok("습니다.", 1_400, 1_500, final = false),
                     tok(" 20번", 2_000, 2_300, final = false),
                 )
 
                 eventually { sink.all<TranscriptionStreamEvent.Partial>().isNotEmpty() }
                 sink.all<TranscriptionStreamEvent.Partial>().last().let { it.confirmedText to it.pendingText } shouldBe
                     ("" to "20번")
+            }
+
+            // 재현기 nopause r1~r3 이음매 77.3초. 이은 순간 확정만 담은 partial 을 내 화면의 확정 전 글자가 한 번 사라졌다가 다음 응답에
+            // 돌아왔다(4.6초 앞 글자까지 줄었다)
+            it("새 부착은 이은 순간에도 새 스트림의 확정 전 글자를 화면에서 지우지 않는다") {
+                val fixture = fixture(attached = taking)
+                every { fixture.lifecycle.handoverCut(sessionId, 1) } returns
+                    HandoverCut(1_000, "문제로 보입니다.", atEnd = true)
+                val sink = fixture.attach()
+                fixture.sendAll(0..29)
+                Thread.sleep(200)
+
+                fixture.tokens(
+                    tok(" 보입니다.", 1_100, 1_400),
+                    end,
+                    tok(" 다음", 2_800, 3_000),
+                    tok(" 안건", 3_000, 3_300, final = false),
+                )
+
+                eventually { sink.all<TranscriptionStreamEvent.Partial>().any { it.confirmedText == "다음" } }
+                sink.all<TranscriptionStreamEvent.Partial>().last().let { it.confirmedText to it.pendingText } shouldBe
+                    ("다음" to " 안건")
             }
 
             it("새 부착은 옛 스트림이 끝내 자른 자리를 안 남기면 상한 뒤 든 것을 다 낸다") {

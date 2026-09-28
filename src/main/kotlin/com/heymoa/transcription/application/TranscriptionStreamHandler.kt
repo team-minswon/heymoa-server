@@ -1611,6 +1611,9 @@ class TranscriptionStreamHandler(
             var streamOver = false
                 private set
 
+            /** 마지막 응답의 확정 전 글자. 이을 때 같이 넘긴다 — 확정만 넘기면 이은 순간 화면에서 한 번 사라진다. */
+            private var pending: List<SonioxRealtimeTranscriptionEvent.Token> = emptyList()
+
             /** 새 스트림이 문맥을 들은 뒤로 답한 끝(회의 축). 지키는 스레드가 세션 행에 알린다. */
             @Volatile
             var heardMs: Long? = null
@@ -1637,37 +1640,41 @@ class TranscriptionStreamHandler(
             /** 스트림이 끝난 자리는 발화 끝이다. 표시를 들어 둔다 — 이을 때 `<end>` 없는 확정이 다음 스트림의 말과 붙거나 누산기에 남는다. */
             fun streamEnded(over: Boolean) {
                 streamFromMs = null
+                pending = emptyList()
                 if (over) streamOver = true
                 if (held.lastOrNull()?.isMarker == false) held += STREAM_END
             }
 
             fun hold(tokens: List<SonioxRealtimeTranscriptionEvent.Token>) {
+                pending = tokens.filterNot { it.isMarker || it.isFinal }
                 tokens.filterTo(held) { it.isMarker || it.isFinal }
                 release(force = false)
-                if (!released) show(tokens.filterNot { it.isMarker || it.isFinal })
+                if (!released) show()
             }
 
             /**
              * 자른 자리를 알면 확정을 들고 있는 동안에도 이음매 뒤를 화면에 먼저 보인다. 옛 스트림은 이미 멈췄고, 새 스트림이 이음매
-             * 너머를 확정하기까지 몇 초가 걸린다 — 그동안 화면이 멈추지 않게. 확정 전 글자도 자른 자리 뒤만 보인다 — 새 스트림이 이음매
-             * 앞을 확정하기 전에는 옛 스트림이 이미 낸 말이 확정 전 글자로 온다.
+             * 너머를 확정하기까지 몇 초가 걸린다 — 그동안 화면이 멈추지 않게. 확정 전 글자도 같은 이음매로 뗀다 — 새 스트림이 이음매 앞을
+             * 확정하기 전에는 옛 스트림이 이미 낸 말이 확정 전 글자로 온다.
              */
-            private fun show(pending: List<SonioxRealtimeTranscriptionEvent.Token>) {
+            private fun show() {
                 val cut = cut ?: return
-                val shown = held.drop(spliceAt(cut).startIndex)
+                val all = held + pending
+                val shown = all.drop(spliceAt(cut, all).startIndex)
                 val current = shown.drop(shown.indexOfLast { it.isMarker } + 1)
-                val confirmedText = current.joinToString("") { it.text }.trimStart()
-                val pendingText = pending.filter { it.startMs >= cut.cutMs }.joinToString("") { it.text }
+                val confirmedText = current.filter { it.isFinal }.joinToString("") { it.text }.trimStart()
+                val pendingText = current.filterNot { it.isFinal }.joinToString("") { it.text }
                 emitPartial(confirmedText, if (confirmedText.isEmpty()) pendingText.trimStart() else pendingText)
             }
 
-            private fun spliceAt(cut: HandoverCut) = HandoverSplice.startIndex(
-                held,
-                cut.cutMs,
-                cut.tail,
-                cut.atEnd,
-                providerFromSamples?.let(::meetingMsOf) ?: Long.MIN_VALUE,
-            )
+            private fun spliceAt(cut: HandoverCut, tokens: List<SonioxRealtimeTranscriptionEvent.Token> = held) =
+                HandoverSplice.startIndex(
+                    tokens,
+                    cut.cutMs,
+                    cut.tail,
+                    cut.atEnd,
+                    providerFromSamples?.let(::meetingMsOf) ?: Long.MIN_VALUE,
+                )
 
             /** 든 확정 중 가장 늦게 끝난 자리(회의 축). */
             fun heldEndMs(): Long? = held.lastOrNull { !it.isMarker }?.endMs
@@ -1729,7 +1736,7 @@ class TranscriptionStreamHandler(
                     droppedTokens,
                     !settled,
                 )
-                accept(rest, SAME_AXIS)
+                accept(rest + pending, SAME_AXIS)
                 // 스트림이 끝난 뒤에 이었으면 `<end>` 없이 남은 확정을 낸다
                 if (streamOver) accumulator.drain(SAME_AXIS)?.let(::persist)
             }
