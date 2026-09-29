@@ -1,5 +1,6 @@
 package com.heymoa.diarization.application
 
+import ch.qos.logback.classic.Level
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationStage
@@ -11,6 +12,7 @@ import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.log.LogCapture
 import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.application.AudioObjectRepository
@@ -71,8 +73,13 @@ class AssembleDiarizationJobServiceIT(
 
     private var sourceFailure: RuntimeException? = null
 
+    /** 조각을 읽기 직전·합본을 올린 직후. 노트 삭제가 끼어드는 자리다. */
+    private var beforeOpen: (() -> Unit)? = null
+    private var afterUpload: (() -> Unit)? = null
+
     private val source = object : MergedAudioSource {
         override fun open(key: String): InputStream {
+            beforeOpen?.invoke()
             sourceFailure?.let { throw it }
             return ByteArrayInputStream(requireNotNull(pieces[key]) { "없는 조각을 읽으려 했습니다: $key" })
         }
@@ -98,6 +105,8 @@ class AssembleDiarizationJobServiceIT(
             pieces.filterKeys { it.startsWith(prefix) }.map { AudioObjectStore.Listed(it.key, it.value.size.toLong()) }
 
         override fun metadata(key: String) = metadata[key]
+
+        override fun delete(keys: List<String>) = throw UnsupportedOperationException()
     }
 
     private fun audioIngest() = AudioIngestHandler(
@@ -111,12 +120,18 @@ class AssembleDiarizationJobServiceIT(
 
     /** 업로드된 키와, **제출 직전에 DB 가 무엇을 알고 있었나**를 남긴다. */
     private val uploaded = mutableListOf<String>()
+    private val deleted = mutableListOf<String>()
     private var jobAtPresign: DiarizationJob? = null
 
     private val store = object : MergedAudioStore {
         override fun upload(key: String, file: Path): String {
             uploaded += key
+            afterUpload?.invoke()
             return key
+        }
+
+        override fun delete(key: String) {
+            deleted += key
         }
 
         /**
@@ -414,6 +429,38 @@ class AssembleDiarizationJobServiceIT(
         assertThat(job.failureReason).contains("조각을 못 읽었습니다")
         assertThat(job.leaseOwner).isNull()
         assertThat(noRequestArrived()).isTrue()
+    }
+
+    private fun deleteNote(noteId: String) = jdbcTemplate.update("DELETE FROM notes WHERE id = ?", noteId)
+
+    @Test
+    fun `합본을 올리는 사이 노트가 지워졌으면 올린 합본을 지우고 제출하지 않는다`() {
+        val noteId = noteWithAudio()
+        afterUpload = { deleteNote(noteId) }
+
+        LogCapture(AssembleDiarizationJobService::class).use { log ->
+            service()()
+
+            assertThat(log.lines("노트가 지워져 합본을 지웠습니다", Level.INFO)).hasSize(1)
+            assertThat(log.lines("lease 를 잃어 제출하지 않습니다")).isEmpty()
+        }
+        assertThat(deleted).containsExactlyElementsOf(uploaded)
+        assertThat(noRequestArrived()).isTrue()
+    }
+
+    @Test
+    fun `조립 중 노트가 지워져 조각을 못 읽으면 ERROR 없이 끝내고 합본 자리를 지운다`() {
+        val noteId = noteWithAudio()
+        beforeOpen = { deleteNote(noteId) }
+        sourceFailure = IllegalStateException("NoSuchKey")
+
+        LogCapture(AssembleDiarizationJobService::class).use { log ->
+            assertThat(service()()).isTrue()
+
+            assertThat(log.lines("화자 분리 조립 실패")).isEmpty()
+            assertThat(log.lines("노트가 지워져 조립을 멈춥니다", Level.INFO)).hasSize(1)
+        }
+        assertThat(deleted).containsExactly("notes/$noteId/merged/${requireNotNull(jobId)}.flac")
     }
 
     /** 조립은 됐는데 제출에서 깨졌다. **합본은 남는다** — 다시 만들 이유가 없다. */

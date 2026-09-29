@@ -7,6 +7,7 @@ interface MeetingAnalysisRequestRepository {
 
     /** 그 노트의 가장 최근 요청. 종결 전이어도 돌려준다. */
     fun findLatestByNoteId(noteId: String): MeetingAnalysisRequest?
+    fun findIdsByNoteId(noteId: String): List<String>
     fun findByIdForUpdate(id: String): MeetingAnalysisRequest?
     fun matchesCallback(id: String, body: String): Boolean
     fun save(request: MeetingAnalysisRequest): MeetingAnalysisRequest

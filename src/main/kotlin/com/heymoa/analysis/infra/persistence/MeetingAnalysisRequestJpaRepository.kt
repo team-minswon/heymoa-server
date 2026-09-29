@@ -16,6 +16,9 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
 
     fun findFirstByNoteIdOrderByCreatedAtDescIdDesc(noteId: String): MeetingAnalysisRequest?
 
+    @Query("select r.id from MeetingAnalysisRequest r where r.noteId = :noteId")
+    fun findIdsByNoteId(noteId: String): List<String>
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from MeetingAnalysisRequest r where r.id = :id")
     fun findByIdForUpdate(id: String): MeetingAnalysisRequest?

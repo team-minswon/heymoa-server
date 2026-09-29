@@ -20,4 +20,7 @@ interface MergedAudioStore {
      * 그 자격증명이 만료되면 **서명한 URL 도 같이 죽는다.**
      */
     fun presignedGetUrl(key: String, ttl: Duration): String
+
+    /** 없는 키도 성공이다. */
+    fun delete(key: String)
 }

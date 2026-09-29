@@ -62,6 +62,9 @@ class DiarizationJobStateHandler(
     fun recordMerged(jobId: String, owner: String, key: String, samples: Long): Boolean =
         jobRepository.recordMerged(jobId, owner, key, samples, clock.instant())
 
+    /** 노트가 지워지면 잡도 CASCADE 로 사라진다. 조립 도중 그것을 알아챌 자리다. */
+    fun exists(jobId: String): Boolean = jobRepository.findById(jobId) != null
+
     /**
      * 업체가 받았다. **가장 급한 쓰기다** — 이 전에 죽으면 잡이 도는데 우리가 모르고,
      * 재개하면 다시 제출해서 **중복 과금**이 난다.

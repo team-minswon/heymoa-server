@@ -72,6 +72,8 @@ class AudioIngestHandlerTest :
             }
 
             override fun metadata(key: String): Map<String, String>? = objects[key]?.second
+
+            override fun delete(keys: List<String>) = throw UnsupportedOperationException()
         }
 
         class FakeRepository(var failure: RuntimeException? = null) : AudioObjectRepository {

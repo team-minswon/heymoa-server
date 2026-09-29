@@ -86,6 +86,12 @@ class AssembleDiarizationJobService(
                     deferred = true
                     return@onFailure
                 }
+                // 즉시 정리가 조각을 먼저 지워 읽기가 깨진 것이다. 마감할 행도 없다
+                if (!state.exists(claimed.jobId)) {
+                    log.info("노트가 지워져 조립을 멈춥니다: jobId={}, noteId={}", claimed.jobId, claimed.noteId)
+                    discardMerged(claimed)
+                    return@onFailure
+                }
                 log.error("화자 분리 조립 실패: jobId={}", claimed.jobId, failure)
                 // **실패해도 확인 대기까지 보낸다.** 안 그러면 그 회의가 영영 멈춘다. lease 주인일 때만 --
                 // 남이 다시 집은 뒤 늦게 실패한 작업자가 새 작업자의 잡을 덮지 못하게 한다
@@ -130,6 +136,12 @@ class AssembleDiarizationJobService(
             use = { flac -> store.upload(key, flac) },
         )
         if (!state.recordMerged(claimed.jobId, claimed.owner, key, samples)) {
+            // 조립 중 노트가 지워졌다. 두 번째 정리보다 늦게 올린 합본이면 여기서 안 지우면 고아로 남는다
+            if (!state.exists(claimed.jobId)) {
+                store.delete(key)
+                log.info("노트가 지워져 합본을 지웠습니다: jobId={}, noteId={}, key={}", claimed.jobId, claimed.noteId, key)
+                return
+            }
             // 조립이 lease 를 넘겨 남이 다시 집었다. 여기서 제출하면 같은 회의를 두 번 낸다
             log.warn("lease 를 잃어 제출하지 않습니다: jobId={}, owner={}", claimed.jobId, claimed.owner)
             return
@@ -169,6 +181,12 @@ class AssembleDiarizationJobService(
             options.maxSpeakers,
             Duration.between(submittedAt, clock.instant()).toMillis(),
         )
+    }
+
+    /** 올렸는지 모르므로 무조건 지운다(없는 키도 성공). 못 지우면 두 번째 정리가 줍는다. */
+    private fun discardMerged(claimed: DiarizationJobStateHandler.Claimed) {
+        runCatching { store.delete(mergedKey(claimed.noteId, claimed.jobId)) }
+            .onFailure { log.warn("지운 노트의 합본을 못 지웠습니다: jobId={}, noteId={}", claimed.jobId, claimed.noteId, it) }
     }
 
     /** `notes/{noteId}/` 하나가 삭제 뿌리다 — 노트를 지울 때 그 접두어만 쓸면 된다. */
