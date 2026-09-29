@@ -21,10 +21,15 @@ import java.time.Duration
 @Repository
 class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFactory, private val clock: Clock) :
     InternalTranscriptSyncQueryDao {
-    override fun findActiveAndRecentlyEnded(endedWithin: Duration): List<InternalTranscriptUpdateProjection> =
-        updateQuery()
-            .where(stillRecording().or(recentlyEnded(endedWithin)))
+    override fun findActiveAndRecentlyEnded(
+        endedWithin: Duration,
+        followedNoteIds: Collection<String>,
+    ): List<InternalTranscriptUpdateProjection> {
+        val listed = stillRecording().or(recentlyEnded(endedWithin))
+        return updateQuery()
+            .where(if (followedNoteIds.isEmpty()) listed else listed.or(note.id.`in`(followedNoteIds)))
             .fetch()
+    }
 
     override fun findSegmentsAfter(
         noteId: String,

@@ -29,7 +29,7 @@ class InternalTranscriptSyncQueryDaoImplIT(
         val longEnded = ended(Instant.now().minus(Duration.ofHours(2)), sequences = listOf(1))
         val paused = paused(sequences = listOf(1))
 
-        val rows = dao.findActiveAndRecentlyEnded(window)
+        val rows = dao.findActiveAndRecentlyEnded(window, emptyList())
         val found = rows.associateBy { it.noteId }
 
         assertThat(rows.map { it.noteId }).doesNotHaveDuplicates()
