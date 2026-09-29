@@ -3,6 +3,7 @@ package com.heymoa.note.application
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.note.application.exception.MeetingInProgressException
+import com.heymoa.note.application.exception.NoteAnalyzedException
 import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
@@ -25,13 +26,14 @@ private const val NOTE_ID = "0HZX2K7M9Q4AB"
 private fun service(
     accessHandler: NoteAccessHandler,
     noteRepository: NoteRepository,
+    outboxEvents: OutboxEventRepository = mockk(relaxed = true),
     guard: NoteDeletionGuard = NoteDeletionGuard {},
 ) = DeleteNoteService(
     accessHandler,
     noteRepository,
-    guard,
+    listOf(guard),
     mockk<MeetingAnalysisRequestRepository> { every { findIdsByNoteId(NOTE_ID) } returns emptyList() },
-    mockk<OutboxEventRepository>(relaxed = true),
+    outboxEvents,
     mockk<DiarizationProperties> { every { leaseDuration } returns Duration.ofMinutes(15) },
     Clock.fixed(Instant.parse("2026-09-29T00:00:00Z"), ZoneOffset.UTC),
 )
@@ -77,6 +79,21 @@ class DeleteNoteServiceTest :
                 shouldThrow<NoteApprovedException> { service(USER_ID, NOTE_ID) }
 
                 verify(exactly = 0) { noteRepository.delete(any()) }
+            }
+
+            it("분석이 끝난 회의면 권한을 본 뒤 막고 지우지도 정리를 남기지도 않는다") {
+                val accessHandler = mockk<NoteAccessHandler>()
+                val noteRepository = mockk<NoteRepository>()
+                val outboxEvents = mockk<OutboxEventRepository>(relaxed = true)
+                val service = service(accessHandler, noteRepository, outboxEvents) { throw NoteAnalyzedException() }
+                val note = mockk<Note> { every { meetingStatus } returns MeetingStatus.ENDED }
+                every { accessHandler.requireNoteMemberForUpdate(USER_ID, NOTE_ID) } returns note
+
+                shouldThrow<NoteAnalyzedException> { service(USER_ID, NOTE_ID) }
+
+                verify(exactly = 1) { accessHandler.requireNoteMemberForUpdate(USER_ID, NOTE_ID) }
+                verify(exactly = 0) { noteRepository.delete(any()) }
+                verify(exactly = 0) { outboxEvents.save(any()) }
             }
         }
     })

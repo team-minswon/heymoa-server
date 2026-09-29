@@ -15,6 +15,7 @@ import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewDecision
 import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.exception.NoteAnalyzedException
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.ProposalViewerQueryDao
@@ -288,18 +289,18 @@ class MeetingReviewServiceIT(
     }
 
     @Test
-    fun `검토본과 분석 요청이 있는 노트도 삭제되고 자식이 같이 지워집니다`() {
+    fun `검토본이 있는 노트는 삭제를 거부하고 검토본과 분석 요청을 남깁니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
         notes.save(f.note)
-        val review = fixtures.meetingReview(f.noteId)
+        fixtures.meetingReview(f.noteId)
         val requestId = TSID.Factory.getTsid().toString()
         capture(f.userId, f.noteId, requestId)
-        deleteNote(f.userId, f.noteId)
-        assertThat(notes.findById(f.noteId)).isNull()
-        assertThat(reviews.findByNoteId(f.noteId)).isNull()
-        assertThat(requests.findById(requestId)).isNull()
+        assertThatThrownBy { deleteNote(f.userId, f.noteId) }.isInstanceOf(NoteAnalyzedException::class.java)
+        assertThat(notes.findById(f.noteId)).isNotNull()
+        assertThat(reviews.findByNoteId(f.noteId)).isNotNull()
+        assertThat(requests.findById(requestId)).isNotNull()
     }
 
     private data class SuggestedMeeting(
