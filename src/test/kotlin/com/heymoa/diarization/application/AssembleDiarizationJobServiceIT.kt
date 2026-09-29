@@ -123,6 +123,9 @@ class AssembleDiarizationJobServiceIT(
     private val deleted = mutableListOf<String>()
     private var jobAtPresign: DiarizationJob? = null
 
+    /** 합본을 기록한 뒤, 업체에 보내기 전. 서명 URL 을 만드는 자리가 그 사이에 있다. */
+    private var presignFailure: RuntimeException? = null
+
     private val store = object : MergedAudioStore {
         override fun upload(key: String, file: Path): String {
             uploaded += key
@@ -140,6 +143,7 @@ class AssembleDiarizationJobServiceIT(
          */
         override fun presignedGetUrl(key: String, ttl: Duration): String {
             jobAtPresign = jobRepository.findById(requireNotNull(jobId))
+            presignFailure?.let { throw it }
             return "https://example.test/$key?sig=1"
         }
     }
@@ -506,6 +510,28 @@ class AssembleDiarizationJobServiceIT(
         // 다음 주기가 집을 것이 없어야 한다. 집으면 같은 회의를 두 번 낸다
         enqueueSubmitOk("p-second")
         assertThat(service()()).isFalse()
+        assertThat(noRequestArrived()).isTrue()
+    }
+
+    /** 합본은 기록했지만 업체에는 아무것도 안 갔다. 실패로 굳히면 결과를 잃는다 — 조립만 다시 하면 된다. */
+    @Test
+    fun `합본 기록 뒤 제출 전에 종료 인터럽트를 맞으면 lease 를 놓고 다시 집혀 한 번만 제출한다`() {
+        noteWithAudio()
+        presignFailure = RuntimeException("자격증명 조회 중단", InterruptedException())
+
+        assertThat(service()()).isFalse()
+        assertThat(Thread.interrupted()).isTrue()
+
+        assertThat(requireNotNull(jobAtPresign).mergedS3Key).isNotNull()
+        assertThat(reloaded().stage).isEqualTo(DiarizationStage.READY)
+        assertThat(noRequestArrived()).isTrue()
+
+        presignFailure = null
+        enqueueSubmitOk("p-after-presign")
+        assertThat(service()()).isTrue()
+
+        assertThat(reloaded().providerJobId).isEqualTo("p-after-presign")
+        assertThat(MockServers.pyannote.takeRequest(1, TimeUnit.SECONDS)).isNotNull()
         assertThat(noRequestArrived()).isTrue()
     }
 

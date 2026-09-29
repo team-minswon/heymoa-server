@@ -27,8 +27,7 @@ import java.time.Duration
  * lease 를 건다          여기서 죽으면 → 만료 뒤 다시 집힌다
  * 조각 → FLAC → S3
  * merged_s3_key 저장     여기서 죽으면 → 조립만 다시. 입력이 불변이라 같은 결과
- *                       이 뒤의 종료 인터럽트는 lease 를 안 놓고 실패로 마감한다 (APP-757)
- * 업체에 제출
+ * 업체에 제출            이 호출에 들어간 뒤의 종료 인터럽트는 lease 를 안 놓고 실패로 마감한다 (APP-757)
  * provider_job_id 저장   여기 전에 죽으면 → **가장 나쁘다.** 잡이 도는데 우리가 모른다
  * ```
  *
@@ -59,8 +58,9 @@ class AssembleDiarizationJobService(
         // 디스크만 쓰고 아무것도 안 남는다
         if (!properties.pyannote.enabled) return false
         val claimed = state.claim() ?: return false
+        val attempt = Attempt()
         var deferred = false
-        runCatching { process(claimed) }
+        runCatching { process(claimed, attempt) }
             .onFailure { failure ->
                 // **차단기가 막은 것은 실패가 아니라 「지금은 그만」이다.** 영구 실패로 마감하면
                 // 방금 만든 합본을 버리고 그 회의를 끝내 버린다 -- 30초 뒤면 될 일을. 잡을
@@ -84,7 +84,14 @@ class AssembleDiarizationJobService(
                     // 인터럽트 표시가 남으면 커넥션을 기다리다 또 끊겨 제출 뒤 잡이 lease 만료로 다시 집힌다
                     Thread.interrupted()
                     // 종료 중이라 DB 가 이미 닫혔을 수 있다. 못 써도 lease 만료에 다시 집히니 ERROR 알람을 울리지 않는다
-                    runCatching { state.interrupted(claimed.jobId, claimed.owner, SUBMIT_INTERRUPTED_REASON) }
+                    runCatching {
+                        state.interrupted(
+                            claimed.jobId,
+                            claimed.owner,
+                            SUBMIT_INTERRUPTED_REASON,
+                            attempt.submitStarted,
+                        )
+                    }
                         .onSuccess { logInterrupted(claimed, it) }
                         .onFailure { log.warn("종료 중이라 잡 상태를 못 남겼습니다. 만료 뒤 다시 집힙니다: jobId={}", claimed.jobId) }
                     Thread.currentThread().interrupt()
@@ -135,7 +142,12 @@ class AssembleDiarizationJobService(
             (it is InterruptedIOException && it !is SocketTimeoutException)
     }
 
-    private fun process(claimed: DiarizationJobStateHandler.Claimed) {
+    /** 이번 시도가 어디까지 갔나. 종료 인터럽트가 같은 스레드에서 오므로 메모리 표시로 충분하다. */
+    private class Attempt {
+        var submitStarted = false
+    }
+
+    private fun process(claimed: DiarizationJobStateHandler.Claimed, attempt: Attempt) {
         // 실시간 적재가 S3 에 올리고 행을 남기기 전에 죽었으면 그 소리는 S3 에만 있다
         audioIngest.reconcileNote(claimed.noteId)
         val plan = planFactory.of(claimed.noteId)
@@ -175,14 +187,15 @@ class AssembleDiarizationJobService(
 
         val options = properties.pyannote.options.forMeeting(claimed.participantCount)
         val submittedAt = clock.instant()
-        val response = api.diarize(
-            DiarizeApiRequest(
-                url = store.presignedGetUrl(key, PRESIGN_TTL),
-                // 인프라에 등록하는 값이 아니라 **요청 본문의 필드**다
-                webhook = properties.pyannote.webhookUrl,
-                options = options,
-            ),
+        val request = DiarizeApiRequest(
+            url = store.presignedGetUrl(key, PRESIGN_TTL),
+            // 인프라에 등록하는 값이 아니라 **요청 본문의 필드**다
+            webhook = properties.pyannote.webhookUrl,
+            options = options,
         )
+        // 여기부터는 업체가 받았을 수 있다. 끊겨도 다시 내지 않는다
+        attempt.submitStarted = true
+        val response = api.diarize(request)
         // **응답을 받은 다음 줄에서 쓴다.**
         if (!state.recordSubmitted(claimed.jobId, claimed.owner, response.jobId)) {
             // 업체는 이미 받았다. 이 제출의 결과는 받을 곳이 없고 과금은 나간다 -- 사람이 봐야 한다

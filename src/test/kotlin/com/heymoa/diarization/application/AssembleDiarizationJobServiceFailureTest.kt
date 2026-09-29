@@ -63,7 +63,7 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 service() shouldBe false
 
-                verify { state.interrupted("job-1", "owner-1", any()) }
+                verify { state.interrupted("job-1", "owner-1", any(), false) }
                 verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
                 // 종료 신호를 삼키면 드레이너가 멈추지 않는다
                 Thread.interrupted() shouldBe true
@@ -75,7 +75,7 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 service() shouldBe false
 
-                verify { state.interrupted("job-1", "owner-1", any()) }
+                verify { state.interrupted("job-1", "owner-1", any(), false) }
                 verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
                 Thread.interrupted() shouldBe true
             }
@@ -104,7 +104,7 @@ class AssembleDiarizationJobServiceFailureTest :
                 service() shouldBe false
 
                 verify(exactly = 1) { api.diarize(any()) }
-                verify { state.interrupted("job-1", "owner-1", any()) }
+                verify { state.interrupted("job-1", "owner-1", any(), true) }
                 verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
                 verify(exactly = 0) { state.releaseLease(any(), any()) }
                 Thread.interrupted() shouldBe true
@@ -122,7 +122,7 @@ class AssembleDiarizationJobServiceFailureTest :
                 service() shouldBe true
 
                 verify { state.finish("job-1", DiarizationOutcome.FAILED, "읽기 실패", "owner-1") }
-                verify(exactly = 0) { state.interrupted(any(), any(), any()) }
+                verify(exactly = 0) { state.interrupted(any(), any(), any(), any()) }
                 Thread.interrupted() shouldBe false
             }
         }
@@ -130,7 +130,7 @@ class AssembleDiarizationJobServiceFailureTest :
         describe("종료 신호로 끊긴 뒤 잡 상태를 못 남겨도") {
             it("배포마다 ERROR 를 내지 않고 다음 주기(lease 만료)에 다시 집히도록 둔다") {
                 val state = mockk<DiarizationJobStateHandler>(relaxed = true)
-                every { state.interrupted(any(), any(), any()) } throws IllegalStateException("커넥션 없음")
+                every { state.interrupted(any(), any(), any(), any()) } throws IllegalStateException("커넥션 없음")
                 val service = serviceFailingWith(state, InterruptedException())
 
                 service() shouldBe false
@@ -148,7 +148,7 @@ class AssembleDiarizationJobServiceFailureTest :
                 service() shouldBe true
 
                 verify { state.finish("job-1", DiarizationOutcome.FAILED, "boom", "owner-1") }
-                verify(exactly = 0) { state.interrupted(any(), any(), any()) }
+                verify(exactly = 0) { state.interrupted(any(), any(), any(), any()) }
             }
         }
     })

@@ -61,8 +61,12 @@ class DiarizationJobStateHandler(
      * @return 잡이 사라졌으면 `null`
      */
     @Transactional
-    fun interrupted(jobId: String, owner: String, reason: String): DiarizationJob.Interruption? =
-        jobRepository.findByIdForUpdate(jobId)?.interrupt(owner, reason)
+    fun interrupted(
+        jobId: String,
+        owner: String,
+        reason: String,
+        submitStarted: Boolean,
+    ): DiarizationJob.Interruption? = jobRepository.findByIdForUpdate(jobId)?.interrupt(owner, reason, submitStarted)
 
     /**
      * 합본이 S3 에 올라갔다. **여기서 죽으면 조립만 다시 한다** — 입력이 불변이라 같은 결과다.
