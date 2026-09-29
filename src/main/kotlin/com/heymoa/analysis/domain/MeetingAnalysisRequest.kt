@@ -6,6 +6,7 @@ import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.time.Duration
 import java.time.Instant
 
 @Entity
@@ -59,6 +60,9 @@ class MeetingAnalysisRequest private constructor(
         this.rejection = rejection
         return true
     }
+
+    /** 흐름 상태와 본문 되받기가 같은 판정을 쓴다. 상한과 정확히 같은 시각은 아직 분석 중이다. */
+    fun expired(timeout: Duration, now: Instant): Boolean = createdAt.plus(timeout).isBefore(now)
 
     companion object {
         fun create(id: String, noteId: String, requestedBy: String, body: String) =

@@ -43,7 +43,7 @@ class ReadMeetingAnalysisFlowHandler(
         }
         if (latest?.rejectedAt != null) return MeetingAnalysisFlowStatus.ANALYSIS_FAILED
         if (latest != null) {
-            val expired = latest.createdAt.plus(properties.requestTimeout).isBefore(clock.instant())
+            val expired = latest.expired(properties.requestTimeout, clock.instant())
             return if (expired) MeetingAnalysisFlowStatus.ANALYSIS_FAILED else MeetingAnalysisFlowStatus.ANALYZING
         }
         if (sessions.hasUnsealedMeetingEndedSession(noteId)) return MeetingAnalysisFlowStatus.DIARIZING

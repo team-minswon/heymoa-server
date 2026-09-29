@@ -32,6 +32,19 @@ class InternalMeetingAnalysisControllerApiTest(
     }
 
     @Test
+    fun `같은 노트에 새 요청이 보관되면 옛 요청 본문은 404이고 새 요청 본문은 준다`() {
+        val fixture = fixtures.memberWithNote()
+        val old = TestTsid.of("body-superseded")
+        val new = TestTsid.of("body-superseding")
+        capture(fixture.userId, fixture.noteId, old)
+        val newBody = capture(fixture.userId, fixture.noteId, new)
+
+        get(old).then().statusCode(404)
+            .extract().path<String>("error.code").let { assertThat(it).isEqualTo("MEETING_ANALYSIS_REQUEST_NOT_FOUND") }
+        assertThat(get(new).then().statusCode(200).extract().asString()).isEqualTo(newBody)
+    }
+
+    @Test
     fun `노트를 지우면 그 노트의 요청 본문은 404다`() {
         val fixture = fixtures.memberWithNote()
         val id = TestTsid.of("body-deleted")
