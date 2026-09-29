@@ -38,6 +38,7 @@ import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteAgendaFrozenException
 import com.heymoa.note.application.exception.NoteAgendaNotFoundException
+import com.heymoa.note.application.exception.NoteAnalyzedException
 import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
@@ -198,6 +199,8 @@ class GlobalExceptionHandler {
             is MeetingInProgressException -> AppErrorType.MEETING_IN_PROGRESS
 
             is NoteApprovedException -> AppErrorType.NOTE_APPROVED
+
+            is NoteAnalyzedException -> AppErrorType.NOTE_ANALYZED
 
             is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
 

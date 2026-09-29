@@ -1,12 +1,32 @@
 package com.heymoa.note.presentation.api
 
+import com.heymoa.analysis.application.AddMeetingReviewItemService
+import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.analysis.domain.ReviewCitation
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.domain.NoteOutboxEvent
+import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
+import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.application.TranscriptSegmentRepository
+import com.heymoa.transcription.domain.TranscriptSegment
 import io.restassured.RestAssured.given
+import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
+import java.time.Instant
 
-class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() {
+class NoteControllerApiTest(
+    private val fixtures: Fixtures,
+    private val segments: TranscriptSegmentRepository,
+    private val addReviewItem: AddMeetingReviewItemService,
+    private val reviews: MeetingReviewRepository,
+    private val outboxEvents: OutboxEventJpaRepository,
+    private val notes: NoteRepository,
+) : AbstractApiTest() {
     @Test
     fun `워크스페이스 노트 목록은 프로젝트를 가로질러 멤버에게만 보인다`() {
         val fixture = fixtures.memberWithNote(title = "출시 회의")
@@ -46,6 +66,7 @@ class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() 
     @Test
     fun `승인 근거가 된 회의는 삭제를 거부하고 노트를 남긴다`() {
         val f = fixtures.memberWithNote()
+        fixtures.meetingReview(f.noteId)
         val approved = fixtures.meetingApproval(f)
 
         given().cookie(cookieName(), accessToken(f.user))
@@ -56,6 +77,67 @@ class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() 
         given().cookie(cookieName(), accessToken(f.user))
             .get("/v1/notes/${approved.noteId}")
             .then().statusCode(200)
+    }
+
+    @Test
+    fun `분석이 끝나 인용이 있는 노트는 삭제를 거부하고 노트와 검토본을 남긴다`() {
+        val f = fixtures.memberWithNote()
+        f.note.startMeetingBy(f.userId)
+        f.note.endMeeting(Instant.now())
+        notes.save(f.note)
+        val session = fixtures.session(f.noteId)
+        val segment = segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "발화", 0, 1_000))
+        val review = fixtures.meetingReview(f.noteId)
+        addReviewItem(
+            f.userId,
+            f.noteId,
+            review.revision,
+            ProposalKind.DECISION,
+            "결정",
+            listOf(ReviewCitation(requireNotNull(segment.id), CitationRole.SUPPORTS)),
+        )
+
+        given().cookie(cookieName(), accessToken(f.user))
+            .delete("/v1/notes/${f.noteId}")
+            .then().statusCode(409)
+            .body("error.code", equalTo("NOTE_ANALYZED"))
+
+        given().cookie(cookieName(), accessToken(f.user))
+            .get("/v1/notes/${f.noteId}")
+            .then().statusCode(200)
+        assertThat(requireNotNull(reviews.findByNoteId(f.noteId)).items.single().citations).hasSize(1)
+        assertThat(
+            outboxEvents.findAll().map {
+                it.eventType
+            },
+        ).doesNotContainAnyElementsOf(NoteOutboxEvent.entries.map { it.name })
+    }
+
+    @Test
+    fun `분석이 끝난 노트라도 워크스페이스 밖 사용자에게는 기존 권한 오류를 낸다`() {
+        val f = fixtures.memberWithNote()
+        fixtures.meetingReview(f.noteId)
+        val outsider = fixtures.user("외부인")
+
+        given().cookie(cookieName(), accessToken(outsider))
+            .delete("/v1/notes/${f.noteId}")
+            .then().statusCode(404)
+            .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
+    }
+
+    @Test
+    fun `분석을 요청만 했거나 분석이 실패한 노트는 지운다`() {
+        val f = fixtures.memberWithNote()
+        fixtures.meetingAnalysis(f.note, f.userId, callback = false)
+        fixtures.meetingAnalysis(f.note, f.userId, relations = MeetingRegionStatus.FAILED)
+
+        given().cookie(cookieName(), accessToken(f.user))
+            .delete("/v1/notes/${f.noteId}")
+            .then().statusCode(204)
+
+        given().cookie(cookieName(), accessToken(f.user))
+            .get("/v1/notes/${f.noteId}")
+            .then().statusCode(404)
     }
 
     @Test

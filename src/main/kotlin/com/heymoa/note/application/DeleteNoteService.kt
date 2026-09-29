@@ -22,7 +22,7 @@ import java.time.Duration
 class DeleteNoteService(
     private val noteAccessHandler: NoteAccessHandler,
     private val noteRepository: NoteRepository,
-    private val guard: NoteDeletionGuard,
+    private val guards: List<NoteDeletionGuard>,
     private val analysisRequests: MeetingAnalysisRequestRepository,
     private val outboxEvents: OutboxEventRepository,
     private val diarization: DiarizationProperties,
@@ -36,7 +36,7 @@ class DeleteNoteService(
         // 상태 확인과 삭제 사이에 회의가 시작되는 경합이 직렬화된다.
         val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)
         if (note.meetingStatus == MeetingStatus.IN_PROGRESS) throw MeetingInProgressException()
-        guard.check(noteId)
+        guards.forEach { it.check(noteId) }
         // 요청 행은 CASCADE 로 같이 사라진다. 지우기 전에 모아야 ai 가 요청 ID 로만 찾는 행을 지운다
         writeOutbox(noteId, analysisRequests.findIdsByNoteId(noteId))
         noteRepository.delete(note)
