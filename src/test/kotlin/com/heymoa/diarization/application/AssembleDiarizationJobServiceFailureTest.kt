@@ -31,6 +31,7 @@ class AssembleDiarizationJobServiceFailureTest :
             val encoder = mockk<MergedAudioEncoder>()
             every { properties.pyannote.enabled } returns true
             every { state.claim() } returns claimed
+            every { state.exists(any()) } returns true
             every { planFactory.of("note-1") } returns mockk<MergePlan> { every { expectedBytes } returns 320L }
             every { encoder.encode<Unit>(any(), any()) } throws failure
             return AssembleDiarizationJobService(

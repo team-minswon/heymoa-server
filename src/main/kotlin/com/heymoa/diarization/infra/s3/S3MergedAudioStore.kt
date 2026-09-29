@@ -38,6 +38,10 @@ class S3MergedAudioStore(private val properties: TranscriptionProperties) : Merg
             .getObjectRequest(GetObjectRequest.builder().bucket(properties.audio.bucket).key(key).build())
     }.url().toExternalForm()
 
+    override fun delete(key: String) {
+        client.deleteObject { it.bucket(properties.audio.bucket).key(key) }
+    }
+
     private companion object {
         const val FLAC_CONTENT_TYPE = "audio/flac"
     }
