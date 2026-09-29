@@ -20,6 +20,7 @@ import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.EndMeetingService
 import com.heymoa.analysis.application.GetLatestAnalysisService
 import com.heymoa.analysis.application.GetMeetingAnalysisFlowService
+import com.heymoa.analysis.application.GetMeetingAnalysisRequestBodyService
 import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.analysis.application.GetMeetingReviewSummaryService
 import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
@@ -196,6 +197,7 @@ import tools.jackson.databind.ObjectMapper
         GetInternalWorkspaceNotesService::class,
         GetLatestAnalysisService::class,
         GetMeetingAnalysisFlowService::class,
+        GetMeetingAnalysisRequestBodyService::class,
         GetMeetingReviewService::class,
         GetMeetingReviewSummaryService::class,
         GetNoteAgendasService::class,

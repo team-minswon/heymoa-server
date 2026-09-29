@@ -1,7 +1,6 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
-import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
@@ -13,11 +12,10 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
 /**
- * 회의 분석 요청 행을 보관하고 heymoa-ai 로 보냅니다. 회의 종료·화자 분리 완료·전사 반영 완료의 커밋 뒤 계기가 [request] 를,
- * 재요청이 [requestNow] 를 부릅니다.
+ * 회의 분석 요청 행을 보관합니다. 회의 종료·화자 분리 완료·전사 반영 완료의 커밋 뒤 계기가 [request] 를,
+ * 재요청이 [requestNowRetryable] 을 부릅니다. heymoa-ai 로 보내는 것은 같은 트랜잭션에 쓴 아웃박스 행입니다.
  *
- * 전송이 실패하면 요청 행이 콜백 없이 남아 분석 상한이 지나면 흐름 상태가 분석 실패가 되고, 회의 시작자가 재요청합니다.
- * 스위퍼는 없습니다.
+ * 콜백이 분석 상한 안에 안 오면 흐름 상태가 분석 실패가 되고, 멤버가 재요청합니다.
  */
 @Component
 class RequestMeetingAnalysisHandler(
@@ -28,7 +26,6 @@ class RequestMeetingAnalysisHandler(
     private val sources: MeetingAnalysisSourceQueryDao,
     private val sessions: TranscriptionSessionRepository,
     private val capture: CaptureMeetingAnalysisRequestHandler,
-    private val dispatch: DispatchMeetingAnalysisRequestHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -58,7 +55,7 @@ class RequestMeetingAnalysisHandler(
         val requestId = TSID.Factory.getTsid().toString()
         val captured = capture.automatic(requestedBy, noteId, requestId)
         if (!captured) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
-        return dispatchCaptured(noteId, requestId)
+        return requestId
     }
 
     private fun decline(noteId: String, reason: String, quiet: Boolean = false): String? {
@@ -74,23 +71,6 @@ class RequestMeetingAnalysisHandler(
     fun requestNowRetryable(requestedBy: String, noteId: String): String {
         val requestId = TSID.Factory.getTsid().toString()
         capture.retryable(requestedBy, noteId, requestId)
-        return dispatchCaptured(noteId, requestId)
-    }
-
-    private fun dispatchCaptured(noteId: String, requestId: String): String {
-        try {
-            dispatch(requestId)
-        } catch (error: AiResultInvalidException) {
-            log.warn(
-                "회의 분석 접수 응답 거절: noteId={}, requestId={}, rules={}, fields={}",
-                noteId,
-                requestId,
-                error.rules,
-                error.fields,
-            )
-        } catch (error: RuntimeException) {
-            log.warn("회의 분석 전송 실패: noteId={}, requestId={}, reason={}", noteId, requestId, error.javaClass.simpleName)
-        }
         return requestId
     }
 

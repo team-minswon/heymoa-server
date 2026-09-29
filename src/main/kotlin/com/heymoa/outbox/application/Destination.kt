@@ -10,4 +10,5 @@ object Destination {
     const val OUTBOUND = "outbound"
     const val MEDIA = "media"
     const val AI = "ai"
+    const val ANALYSIS = "analysis"
 }

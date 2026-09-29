@@ -1,0 +1,47 @@
+package com.heymoa.analysis.presentation.api
+
+import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
+import com.heymoa.note.application.DeleteNoteService
+import com.heymoa.support.AbstractApiTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
+import io.restassured.RestAssured.given
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+
+class InternalMeetingAnalysisControllerApiTest(
+    private val capture: CaptureMeetingAnalysisRequestHandler,
+    private val deleteNote: DeleteNoteService,
+    private val fixtures: Fixtures,
+) : AbstractApiTest() {
+    @Test
+    fun `보관한 요청 본문을 한 글자도 바꾸지 않고 돌려준다`() {
+        val fixture = fixtures.memberWithNote()
+        val id = TestTsid.of("body-get")
+        val body = capture(fixture.userId, fixture.noteId, id)
+
+        val response = get(id).then().statusCode(200).contentType("application/json").extract().asString()
+
+        assertThat(response).isEqualTo(body)
+    }
+
+    @Test
+    fun `없는 요청은 404다`() {
+        get(TestTsid.of("missing")).then().statusCode(404)
+            .extract().path<String>("error.code").let { assertThat(it).isEqualTo("MEETING_ANALYSIS_REQUEST_NOT_FOUND") }
+    }
+
+    @Test
+    fun `노트를 지우면 그 노트의 요청 본문은 404다`() {
+        val fixture = fixtures.memberWithNote()
+        val id = TestTsid.of("body-deleted")
+        capture(fixture.userId, fixture.noteId, id)
+
+        deleteNote(fixture.userId, fixture.noteId)
+
+        get(id).then().statusCode(404)
+    }
+
+    private fun get(requestId: String) = given().header("X-Internal-Token", "test-internal-token")
+        .get("/internal/v1/meeting-analyses/$requestId")
+}

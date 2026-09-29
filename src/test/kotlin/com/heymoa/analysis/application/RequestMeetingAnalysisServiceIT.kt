@@ -4,12 +4,12 @@ import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictE
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.mockserver.MockServers
-import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -21,20 +21,22 @@ class RequestMeetingAnalysisServiceIT(
     private val requests: MeetingAnalysisRequestRepository,
     private val notes: NoteRepository,
     private val fixtures: Fixtures,
+    private val outboxEvents: OutboxEventJpaRepository,
 ) : AbstractIntegrationTest() {
     @Test
-    fun `분석이 실패한 노트는 멤버가 다시 요청하면 새 요청 행을 보관하고 보낸다`() {
+    fun `분석이 실패한 노트는 멤버가 다시 요청하면 새 요청 행과 발행 이벤트를 남긴다`() {
         val f = endedMeeting()
         fixtures.meetingAnalysis(f.note, f.userId, relations = MeetingRegionStatus.FAILED)
-        MockServers.ai.enqueue(MockResponse().setResponseCode(500))
 
         val result = service(f.userId, f.noteId)
 
         assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(result.requestId)
         // **요청을 보낸 뒤**의 상태다. 화면이 이 값을 스스로 정하지 않게 서버가 싣는다.
         assertThat(result.flowStatus).isEqualTo(MeetingAnalysisFlowStatus.ANALYZING)
-        val sent = requireNotNull(MockServers.ai.takeRequest(5, TimeUnit.SECONDS))
-        assertThat(sent.path).isEqualTo("/internal/v1/meeting-analyses")
+        val event = outboxEvents.findAll().single()
+        assertThat(event.eventType).isEqualTo("MEETING_ANALYSIS_REQUESTED")
+        assertThat(event.aggregateId).isEqualTo(result.requestId)
+        assertThat(MockServers.ai.takeRequest(200, TimeUnit.MILLISECONDS)).isNull()
     }
 
     @Test
@@ -42,13 +44,12 @@ class RequestMeetingAnalysisServiceIT(
         val f = endedMeeting()
         fixtures.meetingAnalysis(f.note, f.userId, relations = MeetingRegionStatus.FAILED)
         val peer = requireNotNull(fixtures.addMember(f.workspace).id)
-        MockServers.ai.enqueue(MockResponse().setResponseCode(500))
 
         val result = service(peer, f.noteId)
 
         assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(result.requestId)
         assertThat(result.flowStatus).isEqualTo(MeetingAnalysisFlowStatus.ANALYZING)
-        assertThat(MockServers.ai.takeRequest(5, TimeUnit.SECONDS)).isNotNull()
+        assertThat(outboxEvents.findAll().map { it.aggregateId }).containsExactly(result.requestId)
     }
 
     /**
@@ -67,13 +68,13 @@ class RequestMeetingAnalysisServiceIT(
             .isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
 
         assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(reviewable.id)
+        assertThat(outboxEvents.findAll()).isEmpty()
     }
 
     @Test
     fun `동시 재요청은 새 요청을 하나만 보관한다`() {
         val f = endedMeeting()
         fixtures.meetingAnalysis(f.note, f.userId, relations = MeetingRegionStatus.FAILED)
-        repeat(2) { MockServers.ai.enqueue(MockResponse().setResponseCode(500)) }
 
         val results = runConcurrently(
             { service(f.userId, f.noteId) },
@@ -85,8 +86,8 @@ class RequestMeetingAnalysisServiceIT(
             .allMatch { it is MeetingAnalysisRequestConflictException }
         assertThat(requests.findLatestByNoteId(f.noteId)?.id)
             .isEqualTo(results.single { it.isSuccess }.getOrThrow().requestId)
-        assertThat(MockServers.ai.takeRequest(5, TimeUnit.SECONDS)).isNotNull()
-        assertThat(MockServers.ai.takeRequest(100, TimeUnit.MILLISECONDS)).isNull()
+        assertThat(outboxEvents.findAll().map { it.aggregateId })
+            .containsExactly(results.single { it.isSuccess }.getOrThrow().requestId)
     }
 
     private fun endedMeeting(): MemberWithNote {

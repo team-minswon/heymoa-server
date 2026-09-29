@@ -60,6 +60,7 @@ class ReceiveMeetingAnalysisCallbackService(
             command.receipt.runId,
             command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED },
             command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED },
+            request.createdAt,
         )
     }
 
