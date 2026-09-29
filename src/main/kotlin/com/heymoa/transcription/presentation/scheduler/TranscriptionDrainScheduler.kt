@@ -1,8 +1,10 @@
 package com.heymoa.transcription.presentation.scheduler
 
+import com.heymoa.common.application.LoadBalancerDrainingEvent
 import com.heymoa.transcription.application.TranscriptionStreamHandler
 import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.event.ContextClosedEvent
 import org.springframework.context.event.EventListener
 import org.springframework.scheduling.annotation.Scheduled
@@ -28,6 +30,7 @@ class TranscriptionDrainScheduler(
     private val metadata: EcsTaskMetadataClient,
     private val streamHandler: TranscriptionStreamHandler,
     private val clock: Clock,
+    private val events: ApplicationEventPublisher,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -42,6 +45,9 @@ class TranscriptionDrainScheduler(
     @Volatile
     private var warnedAlb = false
 
+    @Volatile
+    private var announcedDraining = false
+
     @Scheduled(fixedDelayString = "PT5S")
     fun run() {
         val stopping = runCatching { metadata.isStopping() }
@@ -52,24 +58,33 @@ class TranscriptionDrainScheduler(
                 lastFailure = type
             }
             .getOrDefault(false)
-        if (!stopping || !leftLoadBalancer()) return
+        if (!stopping) return
+        val exit = leftLoadBalancer() ?: return
+        if (exit == AlbExit.CONFIRMED && !announcedDraining) {
+            announcedDraining = true
+            events.publishEvent(LoadBalancerDrainingEvent)
+        }
         // 옮긴 뒤 밀린 행·발화를 DB 에 쓰는 데는 마감이 없다. 공용 스케줄러 스레드를 거기 묶지 않는다. 두 번째부터는 곧바로 끝난다
         Thread.ofVirtual().name("transcription-drain").start {
             streamHandler.drainAll(CONTROL_PLANE_NOTICE)
         }
     }
 
-    private fun leftLoadBalancer(): Boolean {
+    /** 아직 ALB 가 나를 보내는 중이면 null. */
+    private fun leftLoadBalancer(): AlbExit? {
         val since = stoppingSince ?: clock.instant().also { stoppingSince = it }
         val out = runCatching { metadata.isOutOfLoadBalancer() }.getOrElse {
             warnAlbOnce("ALB 에서 빠졌는지 묻지 못해 기다리지 않고 옮깁니다: errorType={}", it.javaClass.simpleName, it)
-            return true
+            return AlbExit.UNKNOWN
         }
-        if (out) return true
-        if (Duration.between(since, clock.instant()) < ALB_WAIT) return false
+        if (out) return AlbExit.CONFIRMED
+        if (Duration.between(since, clock.instant()) < ALB_WAIT) return null
         warnAlbOnce("ALB 가 빼는 것을 시한 안에 못 봐 옮깁니다: waitedSeconds={}", ALB_WAIT.seconds)
-        return true
+        return AlbExit.TIMED_OUT
     }
+
+    /** 녹음은 셋 다에서 옮긴다. 노트 토픽·채팅을 먼저 닫는 것은 [CONFIRMED] 에서만이다. */
+    private enum class AlbExit { CONFIRMED, UNKNOWN, TIMED_OUT }
 
     private fun warnAlbOnce(message: String, vararg args: Any) {
         if (warnedAlb) return

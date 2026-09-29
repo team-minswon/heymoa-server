@@ -5,9 +5,12 @@ import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.Note
 import com.heymoa.note.presentation.ws.dto.NoteSubscriptionRejectedMessage
 import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.transcription.presentation.ws.TranscriptionSocketRegistry
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
+import io.kotest.matchers.comparables.shouldBeLessThanOrEqualTo
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
@@ -22,6 +25,7 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.web.socket.messaging.SessionDisconnectEvent
 import java.security.Principal
 import java.time.Duration
+import kotlin.random.Random
 
 class NoteTopicSubscriptionInterceptorTest :
     DescribeSpec({
@@ -45,11 +49,22 @@ class NoteTopicSubscriptionInterceptorTest :
                 ),
             )
             val messagingTemplate = mockk<SimpMessagingTemplate>(relaxed = true)
+            val socketRegistry = mockk<TranscriptionSocketRegistry>(relaxed = true)
+            val scheduled = mutableListOf<Pair<Duration, () -> Unit>>()
             return Fixture(
-                NoteTopicSubscriptionInterceptor(noteAccessHandler, properties, channel, messagingTemplate),
+                NoteTopicSubscriptionInterceptor(
+                    noteAccessHandler,
+                    properties,
+                    channel,
+                    messagingTemplate,
+                    socketRegistry,
+                    Random(7),
+                ) { delay, task -> scheduled += delay to task },
                 noteAccessHandler,
                 channel,
                 messagingTemplate,
+                socketRegistry,
+                scheduled,
             )
         }
 
@@ -536,6 +551,47 @@ class NoteTopicSubscriptionInterceptorTest :
             }
         }
 
+        // APP-750 ALB 가 60초에 한꺼번에 끊으면 모든 화면이 같은 순간 다시 붙는다. draining 을 보면 먼저 흩어 닫는다
+        describe("ALB 가 나를 뺀 것을 보면") {
+            it("노트 토픽을 구독한 세션만 10초 창 안에 흩어 닫고 녹음 소켓은 안 닫는다") {
+                val fixture = fixture()
+                fixture.interceptor.preSend(subscribe("viewer-1", "s-1"), fixture.channel)
+                fixture.interceptor.preSend(subscribe("viewer-2", "s-1"), fixture.channel)
+                fixture.interceptor.preSend(
+                    stompMessage(
+                        StompCommand.SUBSCRIBE,
+                        sessionId = "viewer-2",
+                        subscriptionId = "s-2",
+                        destination = "/topic/notes/$otherNoteId",
+                        userId = userId,
+                    ),
+                    fixture.channel,
+                )
+                fixture.interceptor.preSend(
+                    stompMessage(
+                        StompCommand.SUBSCRIBE,
+                        sessionId = "recorder",
+                        subscriptionId = "q-1",
+                        destination = "/user/queue/transcription-sessions/550e8400-e29b-41d4-a716-446655440000/events",
+                        userId = userId,
+                    ),
+                    fixture.channel,
+                )
+
+                fixture.interceptor.closeSubscribersSpread()
+
+                fixture.scheduled.map { it.first }.forEach {
+                    it shouldBeGreaterThanOrEqualTo Duration.ZERO
+                    it shouldBeLessThanOrEqualTo Duration.ofSeconds(10)
+                }
+                verify(exactly = 0) { fixture.socketRegistry.close(any()) }
+                fixture.scheduled.forEach { it.second() }
+                verify(exactly = 1) { fixture.socketRegistry.close("viewer-1") }
+                verify(exactly = 1) { fixture.socketRegistry.close("viewer-2") }
+                verify(exactly = 0) { fixture.socketRegistry.close("recorder") }
+            }
+        }
+
         describe("빈 식별자는") {
             it("userId·sessionId·subscriptionId 중 하나라도 빈 문자열이면 드롭한다") {
                 listOf(
@@ -562,6 +618,8 @@ class NoteTopicSubscriptionInterceptorTest :
         val noteAccessHandler: NoteAccessHandler,
         val channel: CapturingChannel,
         val messagingTemplate: SimpMessagingTemplate,
+        val socketRegistry: TranscriptionSocketRegistry,
+        val scheduled: MutableList<Pair<Duration, () -> Unit>>,
     )
 
     private class CapturingChannel : MessageChannel {

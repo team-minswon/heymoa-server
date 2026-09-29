@@ -34,6 +34,7 @@ import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.presentation.api.AuthCookieWriter
 import com.heymoa.common.infra.AuthProperties
+import com.heymoa.common.infra.clock.ClockConfig
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
@@ -265,6 +266,7 @@ import tools.jackson.databind.ObjectMapper
     RestAccessDeniedHandler::class,
     CookieBearerTokenResolver::class,
     AgentChatStreamPump::class,
+    ClockConfig::class,
     AuthCookieWriter::class,
     MeetingAnalysisCallbackReader::class,
     MeetingAnalysisResponseReader::class,

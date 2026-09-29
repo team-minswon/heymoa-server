@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.heymoa.common.application.LoadBalancerDrainingEvent
 import com.heymoa.transcription.application.TranscriptionStreamHandler
 import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
 import io.mockk.every
@@ -13,6 +14,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import software.amazon.awssdk.services.ecs.model.AccessDeniedException
 import java.time.Clock
 import java.time.Duration
@@ -25,7 +27,8 @@ class TranscriptionDrainSchedulerTest {
     private val metadata = mockk<EcsTaskMetadataClient>()
     private val handler = mockk<TranscriptionStreamHandler>(relaxed = true)
     private val clock = MovableClock()
-    private val scheduler = TranscriptionDrainScheduler(metadata, handler, clock)
+    private val events = mockk<ApplicationEventPublisher>(relaxed = true)
+    private val scheduler = TranscriptionDrainScheduler(metadata, handler, clock, events)
 
     private val logger = LoggerFactory.getLogger(TranscriptionDrainScheduler::class.java) as Logger
     private val appender = ListAppender<ILoggingEvent>().apply { start() }.also { logger.addAppender(it) }
@@ -85,6 +88,31 @@ class TranscriptionDrainSchedulerTest {
 
         verify(timeout = 1_000, atLeast = 1) { handler.drainAll(any()) }
         assertThat(appender.list.filter { it.level == Level.WARN }).hasSize(1)
+    }
+
+    // APP-750 노트 토픽·채팅 SSE 를 먼저 흩어 닫는 것은 draining 을 실제로 봤을 때만이다. 한 번만 알린다
+    @Test
+    fun `ALB 가 나를 뺀 것을 보면 먼저 닫으라고 한 번만 알린다`() {
+        every { metadata.isStopping() } returns true
+        every { metadata.isOutOfLoadBalancer() } returns true
+
+        repeat(3) { scheduler.run() }
+
+        verify(exactly = 1) { events.publishEvent(LoadBalancerDrainingEvent) }
+    }
+
+    // 못 물었는데 닫으면 다시 붙는 연결이 아직 이 태스크로 와서 튕긴다. 녹음은 옮기되 노트 토픽·채팅은 ALB 에 맡긴다
+    @Test
+    fun `ALB 를 못 물었거나 시한이 지나 옮길 때는 먼저 닫으라고 알리지 않는다`() {
+        every { metadata.isStopping() } returns true
+        every { metadata.isOutOfLoadBalancer() } throws IllegalStateException("no permission")
+        scheduler.run()
+        every { metadata.isOutOfLoadBalancer() } returns false
+        clock.advance(Duration.ofSeconds(40))
+        scheduler.run()
+
+        verify(timeout = 1_000, atLeast = 2) { handler.drainAll(any()) }
+        verify(exactly = 0) { events.publishEvent(any<Any>()) }
     }
 
     @Test

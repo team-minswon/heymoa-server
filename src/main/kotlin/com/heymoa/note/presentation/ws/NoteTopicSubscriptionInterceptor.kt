@@ -1,12 +1,15 @@
 package com.heymoa.note.presentation.ws
 
+import com.heymoa.common.application.LoadBalancerDrainingEvent
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.presentation.ws.dto.NoteSubscriptionRejectedMessage
 import com.heymoa.note.presentation.ws.dto.NoteSubscriptionRejectedMessage.Reason
 import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.transcription.presentation.ws.TranscriptionSocketRegistry
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.context.annotation.Lazy
 import org.springframework.context.event.EventListener
@@ -23,6 +26,8 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import org.springframework.web.socket.messaging.SessionDisconnectEvent
 import java.security.Principal
+import java.time.Duration
+import kotlin.random.Random
 
 /**
  * 노트 토픽 STOMP 프레임의 문지기. 클라이언트가 보낼 수 있는 명령을 거르고, 노트 토픽 구독을
@@ -32,9 +37,29 @@ import java.security.Principal
 class NoteTopicSubscriptionInterceptor(
     private val noteAccessHandler: NoteAccessHandler,
     properties: NoteTopicProperties,
-    @Lazy @Qualifier("clientInboundChannel") private val clientInboundChannel: MessageChannel,
-    @Lazy private val messagingTemplate: SimpMessagingTemplate,
+    private val clientInboundChannel: MessageChannel,
+    private val messagingTemplate: SimpMessagingTemplate,
+    private val socketRegistry: TranscriptionSocketRegistry,
+    private val random: Random,
+    private val schedule: (delay: Duration, task: () -> Unit) -> Unit,
 ) : ChannelInterceptor {
+    @Autowired
+    constructor(
+        noteAccessHandler: NoteAccessHandler,
+        properties: NoteTopicProperties,
+        @Lazy @Qualifier("clientInboundChannel") clientInboundChannel: MessageChannel,
+        @Lazy messagingTemplate: SimpMessagingTemplate,
+        socketRegistry: TranscriptionSocketRegistry,
+    ) : this(
+        noteAccessHandler,
+        properties,
+        clientInboundChannel,
+        messagingTemplate,
+        socketRegistry,
+        Random.Default,
+        ::startAfter,
+    )
+
     private val log = LoggerFactory.getLogger(javaClass)
     private val subscriptions = NoteSubscriptionRegistry(properties.maxSubscribersPerNote)
 
@@ -77,6 +102,20 @@ class NoteTopicSubscriptionInterceptor(
                 true
             }
             if (!stillMember) userSubscriptions.forEach(::unsubscribeIfCurrent)
+        }
+    }
+
+    /**
+     * ALB 가 60초 뒤 한꺼번에 끊으면 모든 화면이 같은 순간 다시 붙는다. 그 전에 세션마다 [PRECLOSE_WINDOW] 안 난수 뒤
+     * 소켓을 닫아 새 태스크로 흩어 붙게 한다. 녹음 소켓은 노트 토픽을 구독하지 않아 여기 없다 — 녹음은 드레인이 따로 옮긴다.
+     */
+    @EventListener(LoadBalancerDrainingEvent::class)
+    fun closeSubscribersSpread() {
+        val sessionIds = subscriptions.snapshot().mapTo(linkedSetOf()) { it.key.sessionId }
+        log.info("노트 구독 선제 종료: count={}, sessionIds={}", sessionIds.size, sessionIds)
+        sessionIds.forEach { sessionId ->
+            val delay = Duration.ofMillis(random.nextLong(PRECLOSE_WINDOW.toMillis() + 1))
+            schedule(delay) { socketRegistry.close(sessionId) }
         }
     }
 
@@ -180,11 +219,20 @@ class NoteTopicSubscriptionInterceptor(
     }
 
     private companion object {
+        /** ALB 해제 지연 60초 안에서 드레인 주기(5초)와 소켓 닫기 유예(0.5초)를 빼고도 넉넉하다. */
+        val PRECLOSE_WINDOW: Duration = Duration.ofSeconds(10)
         const val INTERNAL_REVALIDATION_HEADER = "noteTopicInternalRevalidation"
         val NOTE_TOPIC = Regex("^/topic/notes/([0-9A-HJKMNP-TV-Z]{13})$")
         val PRIVATE_TRANSCRIPTION_QUEUE = Regex(
             "^/user/queue/transcription-sessions/" +
                 "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/events$",
         )
+    }
+}
+
+private fun startAfter(delay: Duration, task: () -> Unit) {
+    Thread.ofVirtual().name("note-topic-preclose").start {
+        Thread.sleep(delay)
+        task()
     }
 }
