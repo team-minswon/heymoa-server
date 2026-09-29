@@ -29,8 +29,10 @@ class InternalTranscriptSyncQueryDaoImplIT(
         val longEnded = ended(Instant.now().minus(Duration.ofHours(2)), sequences = listOf(1))
         val paused = paused(sequences = listOf(1))
 
-        val found = dao.findActiveAndRecentlyEnded(window).associateBy { it.noteId }
+        val rows = dao.findActiveAndRecentlyEnded(window)
+        val found = rows.associateBy { it.noteId }
 
+        assertThat(rows.map { it.noteId }).doesNotHaveDuplicates()
         assertThat(found[recording]).isEqualTo(InternalTranscriptUpdateProjection(recording, 3, false))
         assertThat(found[silent]).isEqualTo(InternalTranscriptUpdateProjection(silent, 0, false))
         assertThat(found[justEnded]).isEqualTo(InternalTranscriptUpdateProjection(justEnded, 2, true))
