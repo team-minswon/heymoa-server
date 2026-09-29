@@ -11,6 +11,7 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.support.metrics.MeterCapture
+import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
@@ -187,7 +188,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
-                handler.complete(sessionId, 1) shouldBe true
+                handler.complete(sessionId, 1) shouldBe CompleteResult.COMPLETED
 
                 verify { session.complete(now) }
                 val stopped = slot<NoteRecordingStoppedEvent>()
@@ -209,7 +210,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
-                handler.complete(sessionId, 1) shouldBe false
+                handler.complete(sessionId, 1) shouldBe CompleteResult.SUPERSEDED
 
                 verify(exactly = 0) { session.complete(any()) }
                 verify(exactly = 0) { eventPublisher.publishEvent(any<NoteRecordingStoppedEvent>()) }
@@ -227,7 +228,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
-                handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED) shouldBe true
 
                 val interrupted = slot<NoteRecordingStoppedEvent>()
                 verify(exactly = 1) { eventPublisher.publishEvent(capture(interrupted)) }
@@ -247,7 +248,8 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
-                handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR, epoch = 1)
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR, epoch = 1) shouldBe
+                    false
 
                 verify(exactly = 0) { session.interrupt(any(), any()) }
                 verify(exactly = 0) { eventPublisher.publishEvent(any<NoteRecordingStoppedEvent>()) }
@@ -287,9 +289,21 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
-                handler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR)
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR) shouldBe false
 
                 verify(exactly = 0) { session.interrupt(any(), any()) }
+            }
+
+            // APP-755. 그 사이 워치독·회의 종료가 닫고 중단을 셌다. stop 이 완료로 또 세면 한 세션이 두 번 끝난다
+            it("이미 끝난 세션 완료는 바꾼 것이 없다고 알린다") {
+                every { repository.findNoteIdById(sessionId) } returns noteId
+                every { repository.findByIdForUpdate(sessionId) } returns mockk {
+                    every { status } returns TranscriptionSessionStatus.INTERRUPTED
+                    every { this@mockk.noteId } returns noteId
+                }
+                every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
+
+                handler.complete(sessionId, 1) shouldBe CompleteResult.ALREADY_CLOSED
             }
         }
 

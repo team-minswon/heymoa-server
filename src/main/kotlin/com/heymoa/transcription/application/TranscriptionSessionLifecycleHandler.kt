@@ -10,6 +10,7 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
+import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
@@ -285,20 +286,20 @@ class TranscriptionSessionLifecycleHandler(
     }
 
     /**
-     * [epoch] 의 부착이 아직 주인일 때만 완료한다. 아니면 false — 더 새 부착이 있고, 그쪽이 못 올린 소리를 두고
-     * 끝내면 안 된다. 이미 끝난 세션이면 할 일이 없으니 true 다.
+     * [epoch] 의 부착이 아직 주인일 때만 완료한다. 아니면 [CompleteResult.SUPERSEDED] — 더 새 부착이 있고, 그쪽이 못 올린
+     * 소리를 두고 끝내면 안 된다. 이미 끝난 세션이면 할 일이 없으니 [CompleteResult.ALREADY_CLOSED] 다.
      */
     @Transactional
-    fun complete(sessionId: String, epoch: Int): Boolean {
+    fun complete(sessionId: String, epoch: Int): CompleteResult {
         val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) {
-            return true
+            return CompleteResult.ALREADY_CLOSED
         }
         if (session.status != TranscriptionSessionStatus.ACTIVE) {
             throw TranscriptionSessionNotActiveException()
         }
-        if (session.ownerEpoch != epoch) return false
+        if (session.ownerEpoch != epoch) return CompleteResult.SUPERSEDED
         val completedAt = clock.instant()
         session.complete(completedAt)
         note.pauseMeeting()
@@ -313,7 +314,7 @@ class TranscriptionSessionLifecycleHandler(
                 activeSessionStartedAt = null,
             ),
         )
-        return true
+        return CompleteResult.COMPLETED
     }
 
     /**
@@ -329,12 +330,15 @@ class TranscriptionSessionLifecycleHandler(
     fun closedReason(sessionId: String): TranscriptionSessionEndReason? =
         sessionRepository.findById(sessionId)?.endReason
 
-    /** [epoch] 를 주면 그 부착이 아직 주인일 때만 끊는다 — 밀려난 부착이 새 부착의 녹음을 끊지 않게. */
+    /**
+     * [epoch] 를 주면 그 부착이 아직 주인일 때만 끊는다 — 밀려난 부착이 새 부착의 녹음을 끊지 않게. 이번 호출이 세션을 끊었으면
+     * true 다. 이미 닫혔으면 닫은 쪽이 중단을 셌으므로 부르는 쪽은 세지 않는다.
+     */
     @Transactional
-    fun interrupt(sessionId: String, reason: TranscriptionSessionEndReason, epoch: Int? = null) {
-        val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, sessionId) ?: return
-        if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) return
-        if (epoch != null && session.ownerEpoch != epoch) return
+    fun interrupt(sessionId: String, reason: TranscriptionSessionEndReason, epoch: Int? = null): Boolean {
+        val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, sessionId) ?: return false
+        if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) return false
+        if (epoch != null && session.ownerEpoch != epoch) return false
         if (session.status == TranscriptionSessionStatus.READY ||
             session.status == TranscriptionSessionStatus.ACTIVE
         ) {
@@ -354,6 +358,8 @@ class TranscriptionSessionLifecycleHandler(
                     ),
                 )
             }
+            return true
         }
+        return false
     }
 }

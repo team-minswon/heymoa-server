@@ -5,6 +5,7 @@ import com.heymoa.note.application.event.NoteTopicEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
+import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.LeaseState
@@ -316,14 +317,20 @@ class TranscriptionStreamHandler(
         }
         seal(attachment, finalChunkSeq, "stop", SealCause.STOPPED)
         try {
-            if (!lifecycleHandler.complete(sessionId, attachment.epoch)) {
+            val result = lifecycleHandler.complete(sessionId, attachment.epoch)
+            if (result == CompleteResult.SUPERSEDED) {
                 log.info("더 새 부착이 있어 옛 부착의 stop 으로 끝내지 않습니다: sessionId={}, epoch={}", sessionId, attachment.epoch)
                 attachment.emit(TranscriptionStreamEvent.Superseded(sessionId))
                 attachment.sink.close()
                 return
             }
             providerSentThrough.remove(sessionId)
-            metrics.sessionCompleted(attachment.sessionElapsed(), attachment.traffic)
+            // 이미 닫혔으면 닫은 쪽(워치독·회의 종료)이 중단으로 셌다
+            if (result ==
+                CompleteResult.COMPLETED
+            ) {
+                metrics.sessionCompleted(attachment.sessionElapsed(), attachment.traffic)
+            }
             log.info(
                 "전사 세션 완료: userId={}, sessionId={}, epoch={}, heldMs={}, audioBytes={}, segmentCount={}, " +
                     "pendingUtterances={}",
@@ -338,15 +345,18 @@ class TranscriptionStreamHandler(
             attachment.emit(TranscriptionStreamEvent.Completed(sessionId))
         } catch (exception: Exception) {
             log.error("전사 세션 완료 상태 저장 실패: sessionId={}", sessionId, exception)
-            runCatching {
+            val interrupted = runCatching {
                 lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR, attachment.epoch)
             }
                 .onFailure { log.error("전사 세션 중단 상태 저장 실패: sessionId={}", sessionId, it) }
-            metrics.sessionInterrupted(
-                TranscriptionSessionEndReason.INTERNAL_ERROR,
-                attachment.sessionElapsed(),
-                attachment.traffic,
-            )
+            // 저장에 실패했으면 세션은 ACTIVE 로 남고 워치독이 닫으며 센다
+            if (interrupted.getOrDefault(false)) {
+                metrics.sessionInterrupted(
+                    TranscriptionSessionEndReason.INTERNAL_ERROR,
+                    attachment.sessionElapsed(),
+                    attachment.traffic,
+                )
+            }
             attachment.emit(
                 TranscriptionStreamEvent.Error(TranscriptionStreamEvent.Code.INTERNAL_ERROR, "전사 세션을 완료하지 못했습니다."),
             )
@@ -771,9 +781,12 @@ class TranscriptionStreamHandler(
             code,
             detail,
         )
-        runCatching { lifecycleHandler.interrupt(attachment.sessionId, reason, attachment.epoch) }
+        val interrupted = runCatching { lifecycleHandler.interrupt(attachment.sessionId, reason, attachment.epoch) }
             .onFailure { log.error("전사 세션 중단 상태 저장 실패: sessionId={}", attachment.sessionId, it) }
-        metrics.sessionInterrupted(reason, attachment.sessionElapsed(), attachment.traffic)
+        // 이미 닫혔으면 닫은 쪽이 셌다. 저장에 실패했으면 세션은 ACTIVE 로 남고 워치독이 닫으며 센다
+        if (interrupted.getOrDefault(false)) {
+            metrics.sessionInterrupted(reason, attachment.sessionElapsed(), attachment.traffic)
+        }
         attachment.emit(TranscriptionStreamEvent.Error(code, message))
         ended(attachment, EndCause.PROTOCOL_ERROR)
     }

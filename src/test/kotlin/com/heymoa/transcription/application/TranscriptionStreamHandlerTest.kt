@@ -6,6 +6,7 @@ import com.heymoa.diarization.application.MergePlanFactory
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
+import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
@@ -204,8 +205,8 @@ class TranscriptionStreamHandlerTest :
             every { lifecycle.attach(userId, sessionId, any()) } returns attached
             every { lifecycle.renewLease(sessionId, any()) } returns LeaseState.HELD
             every { lifecycle.sealAudio(any(), any(), any(), any(), any(), any(), any()) } just Runs
-            every { lifecycle.complete(sessionId, any()) } returns true
-            every { lifecycle.interrupt(any(), any(), any()) } just Runs
+            every { lifecycle.complete(sessionId, any()) } returns CompleteResult.COMPLETED
+            every { lifecycle.interrupt(any(), any(), any()) } returns true
             every { lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
             // 두 스트림 겹치기(APP-728)는 시험이 켤 때만. 안 열리면 드레인은 한 스트림으로 넘긴다
             every { handover.openHandover(any(), any()) } returns false
@@ -948,6 +949,60 @@ class TranscriptionStreamHandlerTest :
             }
         }
 
+        // APP-755 codex. 닫은 쪽(워치독·회의 종료)이 이미 중단을 셌다. 스트림이 바꾼 것이 없으면 세지 않는다
+        describe("이미 닫힌 세션에서") {
+            it("stop 은 completed 를 보내지만 완료를 세지 않는다") {
+                MeterCapture().use { meters ->
+                    val fixture = fixture(flushBytes = 1_000_000)
+                    every { fixture.lifecycle.complete(sessionId, 1) } returns CompleteResult.ALREADY_CLOSED
+                    val sink = fixture.attach()
+                    fixture.frame(0)
+
+                    fixture.handler.stop(sessionId, "socket-1", finalChunkSeq = 0)
+
+                    sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
+                    meters.counter("transcription.session.completed") shouldBe 0.0
+                }
+            }
+
+            it("프로토콜 오류는 중단을 세지 않는다") {
+                MeterCapture().use { meters ->
+                    val fixture = fixture()
+                    every { fixture.lifecycle.interrupt(any(), any(), any()) } returns false
+                    fixture.attach()
+
+                    fixture.handler.receiveAudio(sessionId, "socket-1", 0, 0, byteArrayOf(0))
+
+                    meters.counter("transcription.session.interrupted") shouldBe 0.0
+                }
+            }
+
+            it("완료 저장이 실패해 중단하려 했는데 이미 닫혔으면 중단을 세지 않는다") {
+                MeterCapture().use { meters ->
+                    val fixture = fixture(flushBytes = 1_000_000)
+                    every { fixture.lifecycle.complete(sessionId, 1) } throws IllegalStateException("db")
+                    every { fixture.lifecycle.interrupt(any(), any(), any()) } returns false
+                    fixture.attach()
+                    fixture.frame(0)
+
+                    fixture.handler.stop(sessionId, "socket-1", finalChunkSeq = 0)
+
+                    meters.counter("transcription.session.interrupted") shouldBe 0.0
+                }
+            }
+        }
+
+        it("프로토콜 오류로 세션을 끊었으면 중단을 한 번 센다") {
+            MeterCapture().use { meters ->
+                val fixture = fixture()
+                fixture.attach()
+
+                fixture.handler.receiveAudio(sessionId, "socket-1", 0, 0, byteArrayOf(0))
+
+                meters.counter("transcription.session.interrupted", "reason", "CLIENT_PROTOCOL_ERROR") shouldBe 1.0
+            }
+        }
+
         describe("stop 은") {
             it("남은 소리를 올리고 업체 응답을 기다린 뒤 봉인하고 완료한다") {
                 val fixture = fixture(flushBytes = 1_000_000)
@@ -1044,7 +1099,7 @@ class TranscriptionStreamHandlerTest :
 
             it("다른 부착이 주인이 된 뒤 옛 소켓에서 온 stop 은 세션을 끝내지 않고 밀려났다고 답한다") {
                 val fixture = fixture()
-                every { fixture.lifecycle.complete(sessionId, 1) } returns false
+                every { fixture.lifecycle.complete(sessionId, 1) } returns CompleteResult.SUPERSEDED
                 val sink = fixture.attach()
                 fixture.frame(0)
 
