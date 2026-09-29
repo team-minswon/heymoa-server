@@ -171,6 +171,28 @@ class DiarizationJobStateHandlerIT(
         assertThat(reloaded.leaseOwner).isEqualTo(second.owner)
     }
 
+    /** 15분을 넘겨 남이 다시 집은 뒤 늦게 실패한 작업자가 새 작업자의 잡을 확인 대기로 바꾸면 정상 제출이 사라진다. */
+    @Test
+    fun `lease 를 잃은 작업자의 늦은 실패는 남이 집은 잡을 확인 대기로 안 바꾼다`() {
+        readyJob()
+        val first = requireNotNull(handler.claim())
+        expireLease(first.jobId)
+        val second = requireNotNull(handler.claim())
+
+        handler.finish(first.jobId, DiarizationOutcome.FAILED, "늦은 실패", first.owner)
+
+        val kept = requireNotNull(jobRepository.findById(first.jobId))
+        assertThat(kept.stage).isEqualTo(DiarizationStage.ASSEMBLING)
+        assertThat(kept.leaseOwner).isEqualTo(second.owner)
+        assertThat(kept.outcome).isNull()
+
+        handler.finish(first.jobId, DiarizationOutcome.FAILED, "현재 주인의 실패", second.owner)
+
+        val finished = requireNotNull(jobRepository.findById(first.jobId))
+        assertThat(finished.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
+        assertThat(finished.outcome).isEqualTo(DiarizationOutcome.FAILED)
+    }
+
     @Test
     fun `확인 대기로 보내면 lease 를 놓는다`() {
         readyJob()

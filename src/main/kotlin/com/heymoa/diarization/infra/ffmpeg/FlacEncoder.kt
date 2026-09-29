@@ -66,7 +66,14 @@ class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) : Mer
                     throw it
                 }
 
-            if (!process.waitFor(timeout.toSeconds(), TimeUnit.SECONDS)) {
+            val finished = try {
+                process.waitFor(timeout.toSeconds(), TimeUnit.SECONDS)
+            } catch (interrupted: InterruptedException) {
+                // 종료 신호로 끊겼다. 자식 프로세스를 남기면 태스크가 내려가도 ffmpeg 이 디스크를 쓴다
+                process.destroyForcibly()
+                throw interrupted
+            }
+            if (!finished) {
                 process.destroyForcibly()
                 throw FlacEncodingException("FLAC 인코딩이 ${timeout.toSeconds()}초 안에 안 끝났습니다.")
             }
@@ -93,7 +100,7 @@ class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) : Mer
          * 인코딩 상한. **한 시간짜리 회의가 몇 분**이라 넉넉히 잡는다 — 여기 걸리는 것은
          * 느린 것이 아니라 ffmpeg 이 멈춘 것이다.
          */
-        val ENCODE_TIMEOUT: Duration = Duration.ofMinutes(20)
+        val ENCODE_TIMEOUT: Duration = Duration.ofMinutes(10)
 
         /** ffmpeg 이 있나. 없는 환경의 테스트는 이것으로 건너뛴다. */
         fun available(): Boolean = runCatching {

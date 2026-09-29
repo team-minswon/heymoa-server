@@ -80,6 +80,8 @@ diarization:
     api-key: test-pyannote-key
     webhook-secret: test-pyannote-webhook-secret
     webhook-url: http://localhost:8080/v1/webhooks/pyannote
+  # 커밋 직후 배경 조립이 돌면 잡 상태를 단언하는 검사와 부딪힌다
+  assemble-kick: false
 
 aws:
   sqs:

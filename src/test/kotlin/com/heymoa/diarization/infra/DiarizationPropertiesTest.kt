@@ -79,6 +79,29 @@ class DiarizationPropertiesTest :
             }
         }
 
+        describe("조립 동시 수는") {
+            fun concurrencyOf(vararg env: String): Int {
+                var value = 0
+                runner(*env).run { value = it.getBean(DiarizationProperties::class.java).assembleConcurrency }
+                return value
+            }
+
+            it("서버당 2건이 기본이다") {
+                concurrencyOf() shouldBe 2
+            }
+
+            it("1..4 를 벗어나면 기동에서 실패한다 — 조립은 ffmpeg 라 API 와 CPU 를 나눈다") {
+                startupFailureOf("diarization.assemble-concurrency=0").shouldNotBeNull()
+                startupFailureOf("diarization.assemble-concurrency=5").shouldNotBeNull()
+            }
+
+            // lease 가 인코딩 상한보다 짧으면 멀쩡히 인코딩하는 잡을 남이 다시 집어 둘이 조립·제출한다
+            it("lease 가 인코딩 상한보다 짧으면 기동에서 실패한다") {
+                startupFailureOf("diarization.lease-duration=PT5M").shouldNotBeNull()
+                startupFailureOf().shouldBeNull()
+            }
+        }
+
         describe("업체가 거절하는 조합은 기동에서 실패한다") {
             it("precision-3 전용 옵션을 다른 모델에 준다") {
                 startupFailureOf("PYANNOTE_VAD_SENSITIVITY=1").shouldNotBeNull()

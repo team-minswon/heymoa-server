@@ -1,6 +1,7 @@
 package com.heymoa.diarization.infra
 
 import com.fasterxml.jackson.annotation.JsonInclude
+import com.heymoa.diarization.infra.ffmpeg.FlacEncoder
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.net.URI
 import java.time.Duration
@@ -27,10 +28,20 @@ data class DiarizationProperties(
     val leaseDuration: Duration,
     /** 합본 조립이 미리 받아 두는 조각 수 (APP-733). 곧 동시 GET 수다. */
     val assemblePrefetch: Int,
+    /**
+     * 서버 한 대가 동시에 조립하는 잡 수 (APP-749). 조립은 ffmpeg 인코딩이라 server CPU 를 API 와 나눠 쓴다.
+     * 긴 회의(2시간 넘게)는 한 건이 CPU 한 코어를 30초쯤 문다.
+     */
+    val assembleConcurrency: Int,
     val watchdog: WatchdogProperties,
 ) {
     init {
         // S3 client 연결 풀 기본 상한이 50 이다. 넘기면 남는 GET 은 연결을 기다리다 타임아웃으로 죽는다
+        require(assembleConcurrency in 1..4) { "diarization.assemble-concurrency 는 1..4 이어야 합니다: $assembleConcurrency" }
+        // 인코딩이 lease 보다 길면 멀쩡히 인코딩하는 잡을 남이 다시 집어 둘이 조립·제출한다
+        require(leaseDuration > FlacEncoder.ENCODE_TIMEOUT) {
+            "diarization.lease-duration 은 인코딩 상한(${FlacEncoder.ENCODE_TIMEOUT})보다 길어야 합니다: $leaseDuration"
+        }
         require(assemblePrefetch in 1..50) { "diarization.assemble-prefetch 는 1..50 이어야 합니다: $assemblePrefetch" }
     }
 
