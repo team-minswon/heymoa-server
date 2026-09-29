@@ -11,6 +11,7 @@ import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSe
 import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.querydsl.core.types.dsl.BooleanExpression
+import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -23,7 +24,6 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
     override fun findActiveAndRecentlyEnded(endedWithin: Duration): List<InternalTranscriptUpdateProjection> =
         updateQuery()
             .where(stillRecording().or(recentlyEnded(endedWithin)))
-            .groupBy(note.id, note.meetingStatus)
             .fetch()
 
     override fun findSegmentsAfter(
@@ -50,19 +50,24 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
 
     override fun findUpdate(noteId: String): InternalTranscriptUpdateProjection? = updateQuery()
         .where(note.id.eq(noteId))
-        .groupBy(note.id, note.meetingStatus)
         .fetchFirst()
 
     private fun updateQuery() = queryFactory
         .select(
             QInternalTranscriptUpdateProjection(
                 note.id,
-                transcriptSegment.sequence.max().coalesce(0L),
+                Expressions.asNumber(lastSequence()).coalesce(0L),
                 note.meetingStatus.eq(MeetingStatus.ENDED),
             ),
         )
         .from(note)
-        .leftJoin(transcriptSegment).on(transcriptSegment.noteId.eq(note.id))
+
+    // 회의마다 따로 묻는다. (note_id, sequence) 유일 인덱스의 끝 한 칸만 읽어서 회의 길이와 무관하다.
+    // 발화를 JOIN 해 GROUP BY 로 max 를 구하면 녹음 중인 회의의 발화를 전부 훑는다.
+    private fun lastSequence() = JPAExpressions
+        .select(transcriptSegment.sequence.max())
+        .from(transcriptSegment)
+        .where(transcriptSegment.noteId.eq(note.id))
 
     private fun stillRecording(): BooleanExpression = note.meetingStatus.eq(MeetingStatus.IN_PROGRESS)
         .and(
