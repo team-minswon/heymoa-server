@@ -211,6 +211,27 @@ class DiarizationJob private constructor(
         leaseExpiresAt = null
     }
 
+    /**
+     * 종료(배포) 인터럽트로 조립이 끊겼다 (APP-757).
+     *
+     * **업체 제출 호출에 들어갔으면 놓지 않고 실패로 확인 대기에 보낸다.** 업체가 이미 받았을 수 있다 — 놓으면 남이 다시
+     * 조립해 **두 번 내고**, 첫 업체 잡 번호는 영영 모른다. 들어가기 전(조립·업로드·URL 서명)이면 조립만 다시 하면 되므로
+     * 놓아서 다시 집히게 한다.
+     *
+     * @param submitStarted 이번 시도가 업체 제출 호출에 들어갔나. 같은 프로세스 안의 판정이라 조립 작업자가 들고 있다
+     */
+    fun interrupt(owner: String, reason: String, submitStarted: Boolean): Interruption {
+        if (leaseOwner != owner) return Interruption.NOT_OWNER
+        if (submitStarted) {
+            awaitReview(DiarizationOutcome.FAILED, reason)
+            return Interruption.FAILED
+        }
+        releaseLease(owner)
+        return Interruption.RELEASED
+    }
+
+    enum class Interruption { RELEASED, FAILED, NOT_OWNER }
+
     /** 이미 결과를 받은 잡인가. webhook 이 두 번 와도 turn 을 다시 안 쓰게 가른다. */
     fun hasResult(): Boolean = outcome != null
 

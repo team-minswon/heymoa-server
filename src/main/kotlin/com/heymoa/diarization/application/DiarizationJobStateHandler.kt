@@ -1,5 +1,6 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.infra.DiarizationProperties
 import org.slf4j.LoggerFactory
@@ -52,6 +53,20 @@ class DiarizationJobStateHandler(
             log.warn("이미 다른 작업자가 집은 잡이라 lease 를 그대로 둡니다: jobId={}, owner={}", jobId, owner)
         }
     }
+
+    /**
+     * 종료 인터럽트로 끊긴 조립을 잡의 잠금 아래에서 가른다. 제출 전이면 lease 를 놓고, 제출이 시작됐으면 실패로
+     * 마감한다. 판정은 [DiarizationJob.interrupt] 에 있다.
+     *
+     * @return 잡이 사라졌으면 `null`
+     */
+    @Transactional
+    fun interrupted(
+        jobId: String,
+        owner: String,
+        reason: String,
+        submitStarted: Boolean,
+    ): DiarizationJob.Interruption? = jobRepository.findByIdForUpdate(jobId)?.interrupt(owner, reason, submitStarted)
 
     /**
      * 합본이 S3 에 올라갔다. **여기서 죽으면 조립만 다시 한다** — 입력이 불변이라 같은 결과다.
