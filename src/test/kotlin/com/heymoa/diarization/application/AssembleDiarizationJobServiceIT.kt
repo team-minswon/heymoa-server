@@ -98,6 +98,8 @@ class AssembleDiarizationJobServiceIT(
             pieces.filterKeys { it.startsWith(prefix) }.map { AudioObjectStore.Listed(it.key, it.value.size.toLong()) }
 
         override fun metadata(key: String) = metadata[key]
+
+        override fun delete(keys: List<String>) = throw UnsupportedOperationException()
     }
 
     private fun audioIngest() = AudioIngestHandler(

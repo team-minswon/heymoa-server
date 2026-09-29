@@ -4,11 +4,13 @@ import com.heymoa.transcription.application.AudioObjectStore
 import com.heymoa.transcription.infra.TranscriptionProperties
 import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException
+import software.amazon.awssdk.services.s3.model.ObjectIdentifier
 import software.amazon.awssdk.services.s3.model.S3Exception
 import java.time.Duration
 
@@ -20,27 +22,12 @@ import java.time.Duration
  * `enabled` 검사를 함께 하게 되고, 그 둘이 어긋나는 조합이 생긴다.
  */
 @Component
-class S3AudioObjectStore(properties: TranscriptionProperties) : AudioObjectStore {
-    private val log = LoggerFactory.getLogger(javaClass)
-    private val bucket = properties.audio.bucket
+class S3AudioObjectStore internal constructor(private val bucket: String, private val client: S3Client?) :
+    AudioObjectStore {
+    @Autowired
+    constructor(properties: TranscriptionProperties) : this(properties.audio.bucket, clientFor(properties))
 
     override val enabled: Boolean = bucket.isNotBlank()
-
-    private val client: S3Client? = if (!enabled) {
-        log.info("오디오 S3 적재 꺼짐 — transcription.audio.bucket 이 비어 있습니다.")
-        null
-    } else {
-        S3Client.builder()
-            .region(Region.of(properties.audio.region))
-            // 자격 증명은 SDK 기본 체인에 맡긴다. 액세스 키를 만들지 않는다.
-            // 상한을 박는다. S3 가 응답을 안 주면 STOMP inbound thread 가 붙잡히고, 그 스레드는
-            // 다른 세션의 오디오도 나른다.
-            .overrideConfiguration { config ->
-                config.apiCallAttemptTimeout(Duration.ofSeconds(5))
-                    .apiCallTimeout(Duration.ofSeconds(15))
-            }
-            .build()
-    }
 
     @PreDestroy
     fun close() {
@@ -95,6 +82,22 @@ class S3AudioObjectStore(properties: TranscriptionProperties) : AudioObjectStore
         }
     }
 
+    override fun delete(keys: List<String>) {
+        if (keys.isEmpty()) return
+        require(keys.size <= AudioObjectStore.MAX_DELETE_BATCH) { "한 번에 지울 수 있는 수를 넘었습니다: ${keys.size}" }
+        val s3 = requireNotNull(client) { "적재가 꺼진 상태에서 오디오 오브젝트를 지울 수 없습니다." }
+        val response = s3.deleteObjects { request ->
+            request.bucket(bucket).delete {
+                it.objects(keys.map { key -> ObjectIdentifier.builder().key(key).build() }).quiet(true)
+            }
+        }
+        // 키 하나가 실패해도 응답은 200 이다. 안 보면 남은 것을 모른 채 성공으로 친다
+        check(response.errors().isEmpty()) {
+            val first = response.errors().first()
+            "오디오 오브젝트 삭제 실패: failed=${response.errors().size}, code=${first.code()}, key=${first.key()}"
+        }
+    }
+
     private fun storedChecksum(s3: S3Client, key: String): String? = try {
         s3.headObject { it.bucket(bucket).key(key) }.metadata()[AudioObjectStore.CHECKSUM_METADATA_KEY]
     } catch (exception: NoSuchKeyException) {
@@ -104,6 +107,25 @@ class S3AudioObjectStore(properties: TranscriptionProperties) : AudioObjectStore
     }
 
     companion object {
+        private val log = LoggerFactory.getLogger(S3AudioObjectStore::class.java)
+
+        private fun clientFor(properties: TranscriptionProperties): S3Client? {
+            if (properties.audio.bucket.isBlank()) {
+                log.info("오디오 S3 적재 꺼짐 — transcription.audio.bucket 이 비어 있습니다.")
+                return null
+            }
+            return S3Client.builder()
+                .region(Region.of(properties.audio.region))
+                // 자격 증명은 SDK 기본 체인에 맡긴다. 액세스 키를 만들지 않는다.
+                // 상한을 박는다. S3 가 응답을 안 주면 STOMP inbound thread 가 붙잡히고, 그 스레드는
+                // 다른 세션의 오디오도 나른다.
+                .overrideConfiguration { config ->
+                    config.apiCallAttemptTimeout(Duration.ofSeconds(5))
+                        .apiCallTimeout(Duration.ofSeconds(15))
+                }
+                .build()
+        }
+
         private const val PCM_CONTENT_TYPE = "audio/L16"
         private const val HTTP_PRECONDITION_FAILED = 412
     }

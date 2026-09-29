@@ -387,6 +387,8 @@ class EndMeetingServiceIT(
             objects.filterKeys { it.startsWith(prefix) }.map { AudioObjectStore.Listed(it.key, it.value.first) }
 
         override fun metadata(key: String) = objects[key]?.second
+
+        override fun delete(keys: List<String>) = throw UnsupportedOperationException()
     }
 
     private fun audioIngest(store: AudioObjectStore) = AudioIngestHandler(

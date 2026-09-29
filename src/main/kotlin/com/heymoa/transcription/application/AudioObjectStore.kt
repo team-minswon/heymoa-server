@@ -25,10 +25,16 @@ interface AudioObjectStore {
     /** 올릴 때 실은 메타데이터([CHECKSUM_METADATA_KEY] 포함). 없는 키면 null. */
     fun metadata(key: String): Map<String, String>?
 
+    /** [keys] 를 지운다. 한 번에 [MAX_DELETE_BATCH] 개까지다. 없는 키는 성공이다. 하나라도 실패하면 던진다. */
+    fun delete(keys: List<String>)
+
     data class Listed(val key: String, val bytes: Long)
 
     companion object {
         const val CHECKSUM_METADATA_KEY = "sha256"
+
+        /** S3 `DeleteObjects` 한 번의 상한. */
+        const val MAX_DELETE_BATCH = 1_000
     }
 
     enum class PutOutcome {

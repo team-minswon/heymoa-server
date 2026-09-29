@@ -409,6 +409,7 @@ aws:
     queues:
       outbound: ${SQS_QUEUE_OUTBOUND:heymoa-outbound}
       media: ${SQS_QUEUE_MEDIA:heymoa-media}
+      ai: ${SQS_QUEUE_AI:heymoa-ai}
     listener:
       # 끄면 리스너만 떼고 뜬다. SQS 가 안 닿을 때의 탈출구라 placeholder 를 안 건다 — 빈 문자열이
       # 들어오면 조용히 꺼진다. 끌 때는 환경변수 AWS_SQS_LISTENER_ENABLED 로 덮는다
