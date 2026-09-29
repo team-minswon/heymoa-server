@@ -5,13 +5,21 @@ import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
 import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
+import com.heymoa.common.application.LoadBalancerDrainingEvent
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.context.event.ContextClosedEvent
+import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
 
 /**
  * 턴 스트림을 폴링해 emitter 로 옮긴다. 스레드 하나가 emitter 하나만 쓴다 — 그래서 락이 없다.
@@ -30,13 +38,56 @@ class AgentChatStreamPump(
     private val reader: AgentChatStreamReader,
     private val settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
-    @Value("\${agent-chat.turn-stream.heartbeat-interval:$DEFAULT_HEARTBEAT_INTERVAL}") private val heartbeatInterval:
-    Duration,
-    @Value("\${agent-chat.turn-stream.poll-interval:PT0.2S}") private val pollInterval: Duration,
+    private val heartbeatInterval: Duration,
+    private val pollInterval: Duration,
+    private val clock: Clock,
+    private val random: Random,
 ) {
+    @Autowired
+    constructor(
+        reader: AgentChatStreamReader,
+        settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
+        turnRepository: AgentChatTurnRepository,
+        @Value("\${agent-chat.turn-stream.heartbeat-interval:$DEFAULT_HEARTBEAT_INTERVAL}") heartbeatInterval: Duration,
+        @Value("\${agent-chat.turn-stream.poll-interval:PT0.2S}") pollInterval: Duration,
+        clock: Clock,
+    ) : this(reader, settleAgentChatTurnHandler, turnRepository, heartbeatInterval, pollInterval, clock, Random.Default)
+
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** 먼저 닫을 창. 펌프마다 이 창 안에서 제 기한을 뽑아 스스로 닫는다 — 다른 스레드가 닫으면 send 와 겹친다. */
+    @Volatile
+    private var closeWindow: CloseWindow? = null
+
+    private val open = AtomicInteger()
+
+    private class CloseWindow(val from: Instant, val width: Duration)
+
+    /** ALB 가 60초 뒤 한꺼번에 끊기 전에 흩어 닫는다. 끝 프레임이 없으면 web 이 곧바로 다시 붙고 ALB 가 새 태스크로 보낸다. */
+    @EventListener(LoadBalancerDrainingEvent::class)
+    fun onDraining() {
+        if (closeWindow != null) return
+        closeWindow = CloseWindow(clock.instant(), DRAINING_WINDOW)
+        log.info("채팅 스트림 선제 종료를 시작합니다: count={}, windowSeconds={}", open.get(), DRAINING_WINDOW.seconds)
+    }
+
+    /** draining 을 못 봤거나 아직 남은 스트림. graceful shutdown 이 한꺼번에 끊기 전에 짧은 창으로 흩는다. */
+    @EventListener(ContextClosedEvent::class)
+    fun onShutdown() {
+        closeWindow = CloseWindow(clock.instant(), SHUTDOWN_WINDOW)
+        log.info("채팅 스트림 선제 종료를 시작합니다: count={}, windowSeconds={}", open.get(), SHUTDOWN_WINDOW.seconds)
+    }
+
     fun run(chatId: String, turnId: String, after: String?, emitter: SseEmitter) {
+        open.incrementAndGet()
+        try {
+            pump(chatId, turnId, after, emitter)
+        } finally {
+            open.decrementAndGet()
+        }
+    }
+
+    private fun pump(chatId: String, turnId: String, after: String?, emitter: SseEmitter) {
         val closed = AtomicBoolean(false)
         emitter.onCompletion { closed.set(true) }
         emitter.onTimeout { closed.set(true) }
@@ -44,7 +95,20 @@ class AgentChatStreamPump(
 
         var cursor = after
         var lastSentAt = System.nanoTime()
+        var window: CloseWindow? = null
+        var deadline: Instant? = null
         while (!closed.get()) {
+            val latest = closeWindow
+            if (latest != null && latest !== window) {
+                window = latest
+                val mine = latest.from.plusMillis(random.nextLong(latest.width.toMillis() + 1))
+                deadline = if (deadline == null || mine < deadline) mine else deadline
+            }
+            if (deadline != null && !clock.instant().isBefore(deadline)) {
+                log.info("채팅 스트림 선제 종료: chatId={}, turnId={}", chatId, turnId)
+                runCatching { emitter.complete() }
+                return
+            }
             val frames = try {
                 reader.range(turnId, cursor)
             } catch (e: Exception) {
@@ -123,6 +187,11 @@ class AgentChatStreamPump(
         SseEmitter.event().id(frame.id).name(frame.name).data(frame.data)
 
     companion object {
+        private val DRAINING_WINDOW: Duration = Duration.ofSeconds(10)
+
+        /** SIGTERM 뒤 graceful shutdown(열린 SSE 가 있으면 20초) 안에서 끝나야 한다. */
+        private val SHUTDOWN_WINDOW: Duration = Duration.ofSeconds(2)
+
         /** 계약이 요구하는 것은 20초 이하다. */
         const val DEFAULT_HEARTBEAT_INTERVAL = "PT10S"
     }

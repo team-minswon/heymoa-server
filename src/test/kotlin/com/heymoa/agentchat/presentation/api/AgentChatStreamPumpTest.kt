@@ -17,7 +17,12 @@ import org.junit.jupiter.api.Test
 import org.springframework.data.redis.RedisSystemException
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.io.IOException
+import java.time.Clock
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlin.random.Random
 
 /** 펌프 하나가 스트림을 폴링해 emitter 로 옮긴다. 순서 — 정산이 전송보다 먼저 — 가 여기서 굳는다. */
 class AgentChatStreamPumpTest {
@@ -26,8 +31,23 @@ class AgentChatStreamPumpTest {
 
     private val turnRepository = mockk<AgentChatTurnRepository>()
     private val emitter = mockk<SseEmitter>(relaxed = true)
-    private val pump =
-        AgentChatStreamPump(reader, settle, turnRepository, Duration.ofMillis(100), Duration.ofMillis(10))
+    private val clock = MovableClock()
+
+    /** 창의 한가운데를 고른다 — 10초 창이면 5초, 2초 창이면 1초. */
+    private val middle = object : Random() {
+        override fun nextBits(bitCount: Int): Int = 0
+
+        override fun nextLong(until: Long): Long = until / 2
+    }
+    private val pump = AgentChatStreamPump(
+        reader,
+        settle,
+        turnRepository,
+        Duration.ofMillis(100),
+        Duration.ofMillis(10),
+        clock,
+        middle,
+    )
     private val sent = mutableListOf<String>()
 
     /** 펌프가 도는 동안 턴 행은 **늘 있다** — 구독을 열기 전 검증이 이미 찾았다. 상태만 갈린다. */
@@ -172,6 +192,70 @@ class AgentChatStreamPumpTest {
         assertThat(sent.first()).contains("id:1-0")
         assertThat(sent.last()).contains("id:2-0")
         verify(exactly = 0) { reader.range(TURN, null) }
+    }
+
+    /** 한 번 읽을 때마다 1초가 가고 토큰이 하나 온다. 20초째에 턴이 끝난다 — 먼저 닫지 않으면 거기까지 간다. */
+    private fun tokensEverySecond() {
+        var n = 0
+        every { settle.settle(CHAT, TURN) } returns true
+        every { reader.range(TURN, any()) } answers {
+            clock.advance(Duration.ofSeconds(1))
+            n++
+            listOf(frame("$n-0", if (n < 20) "token" else "message_end"))
+        }
+    }
+
+    private fun recordCompletion(): () -> Instant? {
+        var at: Instant? = null
+        every { emitter.complete() } answers { at = clock.instant() }
+        return { at }
+    }
+
+    // APP-750 ALB 가 60초에 한꺼번에 끊지 않게 스트림마다 제 기한에 먼저 닫는다. 끝 프레임이 없어야 web 이 곧바로 다시 붙는다
+    @Test
+    fun `ALB 가 나를 빼면 제 기한에 끝 프레임 없이 닫는다`() {
+        tokensEverySecond()
+        val completedAt = recordCompletion()
+        recordSends()
+        val drainedAt = clock.instant()
+
+        pump.onDraining()
+        pump.run(CHAT, TURN, null, emitter)
+
+        assertThat(completedAt()).isEqualTo(drainedAt.plusSeconds(5))
+        assertThat(sent).hasSize(5).allMatch { it.contains("event:token") }
+        verify(exactly = 1) { emitter.complete() }
+        verify(exactly = 0) { settle.settle(any(), any()) }
+    }
+
+    // ECS 밖이거나 draining 을 못 봤으면 SIGTERM 에서 graceful 이 한꺼번에 끊는다. 그 전에 2초 창에 흩는다
+    @Test
+    fun `컨텍스트가 닫히면 2초 창 안에 끝 프레임 없이 닫는다`() {
+        tokensEverySecond()
+        val completedAt = recordCompletion()
+        recordSends()
+        val closedAt = clock.instant()
+
+        pump.onDraining()
+        pump.onShutdown()
+        pump.run(CHAT, TURN, null, emitter)
+
+        assertThat(completedAt()).isEqualTo(closedAt.plusSeconds(1))
+        assertThat(sent).hasSize(1).allMatch { it.contains("event:token") }
+    }
+
+    private class MovableClock : Clock() {
+        private var now = Instant.parse("2026-09-29T08:00:00Z")
+
+        fun advance(by: Duration) {
+            now = now.plus(by)
+        }
+
+        override fun instant(): Instant = now
+
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+
+        override fun withZone(zone: ZoneId): Clock = this
     }
 
     companion object {
