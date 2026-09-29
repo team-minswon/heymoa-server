@@ -4,6 +4,7 @@ import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.domain.CitationRole
@@ -22,7 +23,6 @@ import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import io.hypersistence.tsid.TSID
-import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -40,6 +40,7 @@ class RequestMeetingAnalysisHandlerIT(
     private val sessions: TranscriptionSessionJpaRepository,
     private val diarizations: DiarizationJobRepository,
     private val sources: MeetingAnalysisSourceQueryDao,
+    private val outboxEvents: OutboxEventJpaRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `한 번도 연결하지 않은 READY 세션을 종료해도 분석을 이분간 기다리지 않는다`() {
@@ -47,24 +48,31 @@ class RequestMeetingAnalysisHandlerIT(
         val ready = fixtures.session(f.noteId)
         ready.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, Instant.now())
         sessions.saveAndFlush(ready)
-        MockServers.ai.enqueue(MockResponse().setResponseCode(500))
 
         assertThat(handler.request(f.noteId)).isNotNull()
     }
 
     @Test
-    fun `회의 시작자로 요청 행을 보관하고 보내며 전송이 실패해도 요청 행은 남는다`() {
+    fun `회의 시작자로 요청 행을 보관하고 같은 트랜잭션에 발행 이벤트를 남기며 ai 를 직접 부르지 않는다`() {
         val f = endedMeeting()
-        MockServers.ai.enqueue(MockResponse().setResponseCode(500))
 
-        val requestId = handler.request(f.noteId)
+        val requestId = requireNotNull(handler.request(f.noteId))
 
-        val stored = requireNotNull(requests.findById(requireNotNull(requestId)))
+        val stored = requireNotNull(requests.findById(requestId))
         assertThat(stored.requestedBy).isEqualTo(f.userId)
         assertThat(stored.runId).isNull()
-        val sent = requireNotNull(MockServers.ai.takeRequest(5, TimeUnit.SECONDS))
-        assertThat(sent.path).isEqualTo("/internal/v1/meeting-analyses")
-        assertThat(sent.body.readUtf8()).isEqualTo(stored.requestBody)
+        val event = outboxEvents.findAll().single()
+        assertThat(event.eventType).isEqualTo("MEETING_ANALYSIS_REQUESTED")
+        assertThat(event.aggregateId).isEqualTo(requestId)
+        // 본문(전사)은 큐에 안 싣는다. ai 가 요청 ID 로 되받아 간다
+        assertThat(event.payload.keys).containsExactlyInAnyOrder("requestId", "noteId", "requestedAt")
+        assertThat(event.payload["requestId"]).isEqualTo(requestId)
+        assertThat(event.payload["noteId"]).isEqualTo(f.noteId)
+        // ai 는 오프셋 없는 시각을 거절한다. DB jsonb 를 거쳐 나온 값도 오프셋을 달고 있어야 한다
+        val requestedAt = event.payload["requestedAt"] as String
+        assertThat(requestedAt).matches(".+(Z|[+-]\\d{2}:\\d{2})$")
+        assertThat(Instant.parse(requestedAt)).isBeforeOrEqualTo(Instant.now())
+        assertThat(MockServers.ai.takeRequest(200, TimeUnit.MILLISECONDS)).isNull()
     }
 
     @Test
@@ -80,7 +88,6 @@ class RequestMeetingAnalysisHandlerIT(
     @Test
     fun `자동 계기 둘이 동시에 와도 요청 행은 하나만 보관한다`() {
         val f = endedMeeting()
-        MockServers.ai.enqueue(MockResponse().setResponseCode(500))
         val barrier = CyclicBarrier(2)
         val executor = Executors.newFixedThreadPool(2)
         try {
@@ -93,8 +100,7 @@ class RequestMeetingAnalysisHandlerIT(
 
             assertThat(results.filterNotNull()).hasSize(1)
             assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(results.filterNotNull().single())
-            assertThat(MockServers.ai.takeRequest(5, TimeUnit.SECONDS)).isNotNull()
-            assertThat(MockServers.ai.takeRequest(200, TimeUnit.MILLISECONDS)).isNull()
+            assertThat(outboxEvents.findAll().map { it.aggregateId }).containsExactly(results.filterNotNull().single())
         } finally {
             executor.shutdownNow()
         }
@@ -110,23 +116,18 @@ class RequestMeetingAnalysisHandlerIT(
 
         val runId = TSID.Factory.getTsid().toString()
         apply(ApplyTranscriptAnalysisRunCommand(f.noteId, runId, 1, 1, emptyList(), emptyList()))
-        MockServers.ai.enqueue(MockResponse().setResponseCode(500))
         assertThat(handler.request(f.noteId)).isNotNull()
     }
 
     @Test
     fun `실시간 분석이 항목 일부를 버린 구간도 반영된 것으로 보고 요청한다`() {
         val noteId = coveredWith(TranscriptAnalysisRunStatus.PARTIAL_RECORDED)
-        MockServers.ai.enqueue(MockResponse().setResponseCode(500))
-
         assertThat(handler.request(noteId)).isNotNull()
     }
 
     @Test
     fun `실시간 분석이 항목을 모두 버린 구간도 반영된 것으로 보고 요청한다`() {
         val noteId = coveredWith(TranscriptAnalysisRunStatus.REJECTED_OUTPUT)
-        MockServers.ai.enqueue(MockResponse().setResponseCode(500))
-
         assertThat(handler.request(noteId)).isNotNull()
     }
 

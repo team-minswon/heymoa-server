@@ -16,11 +16,9 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
 import com.heymoa.support.fixture.meetingAnalysisResponse
-import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -30,7 +28,6 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.ObjectNode
 import java.time.Instant
-import java.util.concurrent.TimeUnit
 
 class MeetingAnalysisRequestIT(
     private val noteAgendas: com.heymoa.note.application.NoteAgendaRepository,
@@ -38,11 +35,8 @@ class MeetingAnalysisRequestIT(
     private val speakerLabels: com.heymoa.diarization.application.SpeakerAssignmentRepository,
     private val projectRepository: com.heymoa.project.application.ProjectRepository,
     private val capture: CaptureMeetingAnalysisRequestHandler,
-    private val dispatch: DispatchMeetingAnalysisRequestHandler,
     private val receiver: ReceiveMeetingAnalysisCallbackService,
     private val callbackReader: com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader,
-    private val recorder: RecordMeetingAnalysisResponseHandler,
-    private val responseReader: com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader,
     private val requests: MeetingAnalysisRequestRepository,
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
@@ -54,28 +48,6 @@ class MeetingAnalysisRequestIT(
     private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     private fun receive(id: String, body: JsonNode) = receiver(id, callbackReader.read(id, body.toString()))
-
-    private fun record(id: String, body: JsonNode) =
-        recorder(id, responseReader.received(id, body.toString()).toReceipt())
-
-    @Test
-    fun `HTTP 재전달은 처음 저장한 본문을 그대로 보냅니다`() {
-        val fixture = fixtures.memberWithNote()
-        val id = TestTsid.of("request")
-        val first = capture(fixture.userId, fixture.noteId, id)
-        repeat(2) {
-            MockServers.ai.enqueue(
-                MockResponse().setResponseCode(
-                    202,
-                ).setHeader("Content-Type", "application/json").setBody(response(first, false).toString()),
-            )
-            dispatch(id)
-            val sent = requireNotNull(MockServers.ai.takeRequest(5, TimeUnit.SECONDS))
-            assertThat(sent.path).isEqualTo("/internal/v1/meeting-analyses")
-            assertThat(sent.body.readUtf8()).isEqualTo(first)
-        }
-        assertThat(requests.findById(id)?.callbackBody).isNull()
-    }
 
     @Test
     fun `빈 종료 이력과 과거 null 종결의 순서 출처를 명시하며 원본을 누락하지 않습니다`() {
@@ -107,30 +79,13 @@ class MeetingAnalysisRequestIT(
     }
 
     @Test
-    fun `HTTP 종결 200은 callback 본문 수신을 대신하지 않습니다`() {
-        val fixture = fixtures.memberWithNote()
-        val id = TestTsid.of("terminal")
-        val body = capture(fixture.userId, fixture.noteId, id)
-        MockServers.ai.enqueue(
-            MockResponse().setResponseCode(
-                200,
-            ).setHeader("Content-Type", "application/json").setBody(response(body, true).toString()),
-        )
-        dispatch(id)
-        assertThat(requireNotNull(MockServers.ai.takeRequest(5, TimeUnit.SECONDS)).body.readUtf8()).isEqualTo(body)
-        assertThat(requests.findById(id)?.runId).isEqualTo(TestTsid.of("ai-run"))
-        assertThat(requests.findById(id)?.callbackBody).isNull()
-    }
-
-    @Test
-    fun `선행 callback의 실패 본문을 중복과 늦은 접수 응답이 덮지 않습니다`() {
+    fun `선행 callback의 실패 본문을 중복이 덮지 않습니다`() {
         val fixture = fixtures.memberWithNote()
         val id = TestTsid.of("callback-first")
         val body = capture(fixture.userId, fixture.noteId, id)
         val callback = response(body, true)
         receive(id, callback)
         receive(id, callback.deepCopy())
-        record(id, response(body, false))
         assertThat(mapper.readTree(requests.findById(id)?.callbackBody)).isEqualTo(callback)
         callback.put("inputVersion", "different")
         assertThatThrownBy { receive(id, callback) }.isInstanceOf(MeetingAnalysisRequestConflictException::class.java)

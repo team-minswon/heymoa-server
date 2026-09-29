@@ -5,8 +5,8 @@ import com.heymoa.note.application.NoteAccessHandler
 import org.springframework.stereotype.Service
 
 /**
- * 회의 시작자가 분석을 다시 요청합니다. 흐름 상태가 분석 실패·요청 전일 때만 받습니다. 요청 행을 보관하고 이 스레드에서 보내며,
- * 전송이 실패해도 요청 행이 남아 상한이 지나면 다시 분석 실패로 보입니다. 화자 분리 복구는 여기서 하지 않습니다.
+ * 노트 멤버가 분석을 다시 요청합니다. 흐름 상태가 분석 실패·요청 전일 때만 받습니다. 요청 행과 발행 이벤트를 보관하고,
+ * 콜백이 상한 안에 안 오면 다시 분석 실패로 보입니다. 화자 분리 복구는 여기서 하지 않습니다.
  */
 @Service
 class RequestMeetingAnalysisService(

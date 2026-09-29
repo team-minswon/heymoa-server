@@ -1,11 +1,13 @@
 package com.heymoa.note.application
 
+import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
@@ -20,6 +22,7 @@ class DeleteNoteServiceIT(
     private val diarization: DiarizationProperties,
     private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
+    private val capture: CaptureMeetingAnalysisRequestHandler,
 ) : AbstractIntegrationTest() {
     @Test
     fun `노트를 지우면 녹음 정리 둘과 ai 삭제 알림 하나가 아웃박스에 남는다`() {
@@ -44,6 +47,24 @@ class DeleteNoteServiceIT(
         assertThat(purges[0].nextAttemptAt).isEqualTo(deletedAt)
         // 둘째는 삭제 순간 조립 중이던 잡이 lease 안에 올린 고아 합본을 줍는다
         assertThat(Duration.between(deletedAt, purges[1].nextAttemptAt)).isGreaterThan(diarization.leaseDuration)
+    }
+
+    @Test
+    fun `아직 큐에 있는 분석 요청이 있어도 노트를 지우고 ai 삭제 알림에 그 요청 ID 를 싣는다`() {
+        val f = fixtures.memberWithNote()
+        val noteId = requireNotNull(f.note.id)
+        val userId = requireNotNull(f.user.id)
+        val requestId = TestTsid.of("queued")
+        capture(userId, noteId, requestId)
+
+        deleteNote(userId, noteId)
+
+        assertThat(notes.existsById(noteId)).isFalse()
+        val rows = outboxEvents.findAll()
+        val deleted = rows.single { it.eventType == NoteOutboxEvent.NOTE_DELETED.name }
+        assertThat(deleted.payload["analysisRequestIds"] as List<*>).containsExactly(requestId)
+        // 요청 발행은 그대로 나간다. ai 가 본문을 되받으려 하면 404 를 받고 버린다
+        assertThat(rows.single { it.aggregateId == requestId }.eventType).isEqualTo("MEETING_ANALYSIS_REQUESTED")
     }
 
     @Test

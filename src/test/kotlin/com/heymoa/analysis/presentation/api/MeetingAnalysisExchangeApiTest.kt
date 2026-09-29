@@ -1,7 +1,6 @@
 package com.heymoa.analysis.presentation.api
 
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
-import com.heymoa.analysis.application.RecordMeetingAnalysisResponseHandler
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
@@ -14,8 +13,6 @@ import tools.jackson.databind.ObjectMapper
 
 class MeetingAnalysisExchangeApiTest(
     private val requests: MeetingAnalysisRequestRepository,
-    private val record: RecordMeetingAnalysisResponseHandler,
-    private val responseReader: com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader,
     private val fixtures: Fixtures,
     private val jdbc: JdbcTemplate,
     private val mapper: ObjectMapper,
@@ -50,7 +47,6 @@ class MeetingAnalysisExchangeApiTest(
             given().header("X-Internal-Token", "test-internal-token").body(callbackBody)
                 .post("/internal/v1/callbacks/meeting-analyses/$requestId").then().statusCode(204)
         }
-        record(requestId, responseReader.received(requestId, receipt.toString()).toReceipt())
         val stored = requireNotNull(requests.findById(requestId))
         assertThat(stored.requestBody).isEqualTo(requestBody)
         assertThat(stored.callbackBody).isEqualTo(callbackBody)

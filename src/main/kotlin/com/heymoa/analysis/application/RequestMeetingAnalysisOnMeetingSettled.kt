@@ -19,8 +19,8 @@ import org.springframework.transaction.event.TransactionalEventListener
 
 /**
  * 회의 뒤 분석의 계기입니다. 회의 종료·화자 분리 완료·전사 반영 완료의 커밋 뒤에 요청을 시도하고, 요청할지는
- * [RequestMeetingAnalysisHandler.request] 가 원본을 보고 정합니다. heymoa-ai 왕복을 이벤트를 낸 스레드가 기다리지 않게
- * 분석 전송 executor 로 넘깁니다.
+ * [RequestMeetingAnalysisHandler.request] 가 원본을 보고 정합니다. 원본 전체를 읽어 본문을 굳히는 일을 이벤트를 낸
+ * 스레드가 기다리지 않게 분석 전송 executor 로 넘깁니다.
  */
 @Component
 class RequestMeetingAnalysisOnMeetingSettled(

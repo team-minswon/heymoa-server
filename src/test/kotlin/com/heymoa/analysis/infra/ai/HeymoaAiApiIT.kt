@@ -51,10 +51,10 @@ class HeymoaAiApiIT {
                 .setBody("""{"requestId":"0K9GVJT2C4Q1Z"}"""),
         )
 
-        api().createMeetingAnalysis("""{"requestId":"0K9GVJT2C4Q1Z"}""")
+        api().createProjectAnalysis("""{"requestId":"0K9GVJT2C4Q1Z"}""")
 
         val recorded = server.takeRequest()
-        assertThat(recorded.path).isEqualTo("/internal/v1/meeting-analyses")
+        assertThat(recorded.path).isEqualTo("/internal/v1/project-analyses")
         // 이 셋이 APP-217의 회귀 감시다. HTTP/2 기본값으로 되돌리면 JDK 클라이언트가 본문 없는
         // 업그레이드 요청을 보내고, 상대가 101이 아닌 정상 응답을 주므로 재시도하지 않는다 —
         // 프로덕션에서 벌어진 일 그대로다.
