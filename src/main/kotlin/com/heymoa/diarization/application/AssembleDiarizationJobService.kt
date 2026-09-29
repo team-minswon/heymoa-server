@@ -1,5 +1,6 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
@@ -26,6 +27,7 @@ import java.time.Duration
  * lease 를 건다          여기서 죽으면 → 만료 뒤 다시 집힌다
  * 조각 → FLAC → S3
  * merged_s3_key 저장     여기서 죽으면 → 조립만 다시. 입력이 불변이라 같은 결과
+ *                       이 뒤의 종료 인터럽트는 lease 를 안 놓고 실패로 마감한다 (APP-757)
  * 업체에 제출
  * provider_job_id 저장   여기 전에 죽으면 → **가장 나쁘다.** 잡이 도는데 우리가 모른다
  * ```
@@ -75,13 +77,16 @@ class AssembleDiarizationJobService(
                     deferred = true
                     return@onFailure
                 }
-                // **종료(배포)로 끊긴 것도 실패가 아니다.** 확인 대기로 굳히면 재시도되지 않고 사람이 손으로 화자를
-                // 단다. lease 를 놓아 다른 태스크가 다시 집게 하고, 종료 신호는 되살려 드레이너가 멈추게 한다.
+                // **종료(배포)로 끊긴 조립은 제출 전이면 실패가 아니다.** 확인 대기로 굳히면 재시도되지 않고 사람이 손으로
+                // 화자를 단다. 제출이 시작됐으면 다시 내면 두 번 과금이라 실패로 마감한다(APP-757). 판정은 잡의 잠금 아래에서.
+                // 종료 신호는 되살려 드레이너가 멈추게 한다.
                 if (failure.isInterruption()) {
-                    log.warn("종료 신호로 화자 분리 조립이 끊겨 다시 집히게 둡니다: jobId={}", claimed.jobId)
-                    // 종료 중이라 DB 가 이미 닫혔을 수 있다. 못 놓아도 lease 만료에 다시 집히니 ERROR 알람을 울리지 않는다
-                    runCatching { state.releaseLease(claimed.jobId, claimed.owner) }
-                        .onFailure { log.warn("종료 중이라 lease 를 못 놓았습니다. 만료 뒤 다시 집힙니다: jobId={}", claimed.jobId) }
+                    // 인터럽트 표시가 남으면 커넥션을 기다리다 또 끊겨 제출 뒤 잡이 lease 만료로 다시 집힌다
+                    Thread.interrupted()
+                    // 종료 중이라 DB 가 이미 닫혔을 수 있다. 못 써도 lease 만료에 다시 집히니 ERROR 알람을 울리지 않는다
+                    runCatching { state.interrupted(claimed.jobId, claimed.owner, SUBMIT_INTERRUPTED_REASON) }
+                        .onSuccess { logInterrupted(claimed, it) }
+                        .onFailure { log.warn("종료 중이라 잡 상태를 못 남겼습니다. 만료 뒤 다시 집힙니다: jobId={}", claimed.jobId) }
                     Thread.currentThread().interrupt()
                     deferred = true
                     return@onFailure
@@ -103,6 +108,20 @@ class AssembleDiarizationJobService(
                 )
             }
         return !deferred
+    }
+
+    private fun logInterrupted(claimed: DiarizationJobStateHandler.Claimed, result: DiarizationJob.Interruption?) {
+        when (result) {
+            DiarizationJob.Interruption.RELEASED ->
+                log.warn("종료 신호로 화자 분리 조립이 끊겨 다시 집히게 둡니다: jobId={}", claimed.jobId)
+
+            // 업체가 받았다면 결과를 받을 곳이 없고 과금은 나간다 -- recordSubmitted 실패와 같이 사람이 봐야 한다
+            DiarizationJob.Interruption.FAILED ->
+                log.error("업체 제출 도중 종료 신호로 끊겨 다시 내지 않고 실패로 마감합니다: jobId={}", claimed.jobId)
+
+            DiarizationJob.Interruption.NOT_OWNER, null ->
+                log.warn("종료 신호로 끊겼지만 이미 남이 집었거나 잡이 없습니다: jobId={}, owner={}", claimed.jobId, claimed.owner)
+        }
     }
 
     /**
@@ -194,6 +213,7 @@ class AssembleDiarizationJobService(
 
     private companion object {
         const val MAX_CAUSE_DEPTH = 10
+        const val SUBMIT_INTERRUPTED_REASON = "업체 제출 도중 종료 신호로 끊김"
 
         /**
          * 업체가 받아 가는 데 필요한 시간만. **자격증명 수명보다 짧아야 한다** —

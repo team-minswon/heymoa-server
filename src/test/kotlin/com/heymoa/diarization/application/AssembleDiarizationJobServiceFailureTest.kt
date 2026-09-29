@@ -10,14 +10,18 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.springframework.web.client.ResourceAccessException
+import java.io.IOException
+import java.io.OutputStream
 import java.net.SocketTimeoutException
+import java.nio.file.Path
 import java.time.Clock
 
 /**
  * 조립이 왜 멈췄는지에 따라 잡의 운명이 갈린다.
  *
- * - **종료(배포)로 끊긴 것은 실패가 아니다.** `AWAITING_REVIEW` 로 굳히면 재시도되지 않고 사람이 손으로 화자를 단다.
- *   lease 를 놓아 다른 태스크가 다시 집게 한다.
+ * - **종료(배포)로 끊긴 것은 일반 실패로 굳히지 않는다.** 제출 전인지 뒤인지는 잡의 잠금 아래에서 가른다 —
+ *   그 판정 자체는 `DiarizationJobInterruptTest`, 실제 소켓·인터럽트로는 `AssembleDiarizationJobServiceIT` 가 본다.
  * - **진짜 실패는 확인 대기로 보내되 lease 주인만** 보낸다. 15분을 넘겨 남이 다시 집은 뒤 늦게 실패한 작업자가
  *   새 작업자의 잡을 덮으면 정상 제출이 사라진다.
  */
@@ -25,15 +29,17 @@ class AssembleDiarizationJobServiceFailureTest :
     DescribeSpec({
         val claimed = DiarizationJobStateHandler.Claimed("job-1", "note-1", "owner-1")
 
-        fun serviceFailingWith(state: DiarizationJobStateHandler, failure: Throwable): AssembleDiarizationJobService {
+        fun service(
+            state: DiarizationJobStateHandler,
+            encoder: MergedAudioEncoder,
+            api: PyannoteApi = mockk(),
+        ): AssembleDiarizationJobService {
             val properties = mockk<DiarizationProperties>(relaxed = true)
             val planFactory = mockk<MergePlanFactory>()
-            val encoder = mockk<MergedAudioEncoder>()
             every { properties.pyannote.enabled } returns true
             every { state.claim() } returns claimed
             every { state.exists(any()) } returns true
             every { planFactory.of("note-1") } returns mockk<MergePlan> { every { expectedBytes } returns 320L }
-            every { encoder.encode<Unit>(any(), any()) } throws failure
             return AssembleDiarizationJobService(
                 state,
                 mockk<AudioIngestHandler>(relaxed = true),
@@ -41,11 +47,14 @@ class AssembleDiarizationJobServiceFailureTest :
                 mockk(relaxed = true),
                 mockk(relaxed = true),
                 encoder,
-                mockk<PyannoteApi>(),
+                api,
                 properties,
                 Clock.systemUTC(),
             )
         }
+
+        fun serviceFailingWith(state: DiarizationJobStateHandler, failure: Throwable) =
+            service(state, mockk { every { encode<Unit>(any(), any()) } throws failure })
 
         describe("조립 도중 스레드가 인터럽트되면") {
             it("실패로 확정하지 않고 lease 를 놓아 다시 집히게 한다") {
@@ -54,7 +63,7 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 service() shouldBe false
 
-                verify { state.releaseLease("job-1", "owner-1") }
+                verify { state.interrupted("job-1", "owner-1", any()) }
                 verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
                 // 종료 신호를 삼키면 드레이너가 멈추지 않는다
                 Thread.interrupted() shouldBe true
@@ -66,8 +75,38 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 service() shouldBe false
 
-                verify { state.releaseLease("job-1", "owner-1") }
+                verify { state.interrupted("job-1", "owner-1", any()) }
                 verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
+                Thread.interrupted() shouldBe true
+            }
+        }
+
+        describe("업체 제출 호출 도중 스레드가 인터럽트되면") {
+            // Spring 의 JDK 클라이언트는 인터럽트를 IOException 으로 감싸고 인터럽트 표시를 다시 세운 채 던진다.
+            // 이것을 일반 실패로 보면 종료 신호를 삼키고, 판정을 잡에 안 맡기면 제출 뒤인지 모른다
+            it("종료로 보고 잡의 잠금 아래 판정에 맡긴 뒤 종료 신호를 되살린다. 다시 제출하지 않는다") {
+                val state = mockk<DiarizationJobStateHandler>(relaxed = true)
+                every { state.recordMerged(any(), any(), any(), any()) } returns true
+                val api = mockk<PyannoteApi>()
+                every { api.diarize(any()) } answers {
+                    Thread.currentThread().interrupt()
+                    throw ResourceAccessException(
+                        "I/O error",
+                        IOException("Request was interrupted", InterruptedException()),
+                    )
+                }
+                val encoder = object : MergedAudioEncoder {
+                    override fun <T> encode(feed: (OutputStream) -> Unit, use: (Path) -> T): T =
+                        use(Path.of("merged.flac"))
+                }
+                val service = service(state, encoder, api)
+
+                service() shouldBe false
+
+                verify(exactly = 1) { api.diarize(any()) }
+                verify { state.interrupted("job-1", "owner-1", any()) }
+                verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
+                verify(exactly = 0) { state.releaseLease(any(), any()) }
                 Thread.interrupted() shouldBe true
             }
         }
@@ -83,15 +122,15 @@ class AssembleDiarizationJobServiceFailureTest :
                 service() shouldBe true
 
                 verify { state.finish("job-1", DiarizationOutcome.FAILED, "읽기 실패", "owner-1") }
-                verify(exactly = 0) { state.releaseLease(any(), any()) }
+                verify(exactly = 0) { state.interrupted(any(), any(), any()) }
                 Thread.interrupted() shouldBe false
             }
         }
 
-        describe("종료 신호로 끊긴 뒤 lease 를 못 놓아도") {
+        describe("종료 신호로 끊긴 뒤 잡 상태를 못 남겨도") {
             it("배포마다 ERROR 를 내지 않고 다음 주기(lease 만료)에 다시 집히도록 둔다") {
                 val state = mockk<DiarizationJobStateHandler>(relaxed = true)
-                every { state.releaseLease(any(), any()) } throws IllegalStateException("커넥션 없음")
+                every { state.interrupted(any(), any(), any()) } throws IllegalStateException("커넥션 없음")
                 val service = serviceFailingWith(state, InterruptedException())
 
                 service() shouldBe false
@@ -109,7 +148,7 @@ class AssembleDiarizationJobServiceFailureTest :
                 service() shouldBe true
 
                 verify { state.finish("job-1", DiarizationOutcome.FAILED, "boom", "owner-1") }
-                verify(exactly = 0) { state.releaseLease(any(), any()) }
+                verify(exactly = 0) { state.interrupted(any(), any(), any()) }
             }
         }
     })

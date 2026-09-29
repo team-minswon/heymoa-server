@@ -129,11 +129,19 @@ class DiarizationJob private constructor(
         mappedAt = at
     }
 
-    /** 조립을 시작한다. lease 는 CAS 로 이미 잡혀 있다. */
+    /**
+     * 조립을 시작한다. lease 는 CAS 로 이미 잡혀 있다.
+     *
+     * **앞선 시도의 합본 기록을 지운다.** 그것이 [interrupt] 가 보는 제출 시작 표시라, 남겨 두면 차단기가 미뤄 놓은
+     * 잡의 다음 조립이 끊겼을 때 제출 뒤로 오인해 실패로 굳힌다. 조립은 매번 처음부터 하고 같은 키에 다시 올린다.
+     */
     fun startAssembling(owner: String, expiresAt: Instant) {
         stage = DiarizationStage.ASSEMBLING
         leaseOwner = owner
         leaseExpiresAt = expiresAt
+        mergedS3Key = null
+        mergedSamples = null
+        mergedResampled = false
     }
 
     /**
@@ -210,6 +218,28 @@ class DiarizationJob private constructor(
         leaseOwner = null
         leaseExpiresAt = null
     }
+
+    /**
+     * 종료(배포) 인터럽트로 조립이 끊겼다 (APP-757).
+     *
+     * **이번 시도가 합본을 기록했으면 놓지 않고 실패로 확인 대기에 보낸다.** 합본 기록 바로 다음이 업체 제출이라 업체가
+     * 이미 받았을 수 있다 — 놓으면 남이 다시 조립해 **두 번 내고**, 첫 업체 잡 번호는 영영 모른다. 합본 기록 전이면
+     * 조립만 다시 하면 되므로 놓아서 다시 집히게 한다.
+     */
+    fun interrupt(owner: String, reason: String): Interruption {
+        if (leaseOwner != owner) return Interruption.NOT_OWNER
+        if (submitStarted()) {
+            awaitReview(DiarizationOutcome.FAILED, reason)
+            return Interruption.FAILED
+        }
+        releaseLease(owner)
+        return Interruption.RELEASED
+    }
+
+    /** 합본 기록이 곧 제출 시작 표시다. [startAssembling] 이 비우므로 이번 lease 의 것만 센다. */
+    private fun submitStarted(): Boolean = mergedS3Key != null
+
+    enum class Interruption { RELEASED, FAILED, NOT_OWNER }
 
     /** 이미 결과를 받은 잡인가. webhook 이 두 번 와도 turn 을 다시 안 쓰게 가른다. */
     fun hasResult(): Boolean = outcome != null

@@ -479,6 +479,64 @@ class AssembleDiarizationJobServiceIT(
     }
 
     /**
+     * 배포 종료가 업체 제출 HTTP 호출 도중 조립 스레드를 끊었다. 업체는 이미 받았을 수 있으므로 다시 내면 과금이
+     * 두 번 나가고 첫 업체 잡 번호는 영영 모른다. 실제 소켓과 실제 인터럽트로 본다.
+     */
+    @Test
+    fun `제출 호출 도중 종료 인터럽트를 맞으면 다시 제출하지 않고 실패로 마감한다`() {
+        noteWithAudio()
+        MockServers.pyannote.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"jobId":"p-lost","status":"pending"}""")
+                .setHeadersDelay(30, TimeUnit.SECONDS),
+        )
+        val worker = Thread { service()() }
+        worker.start()
+        requireNotNull(MockServers.pyannote.takeRequest(10, TimeUnit.SECONDS)) { "제출 요청이 안 왔습니다" }
+
+        worker.interrupt()
+        worker.join(10_000)
+        assertThat(worker.isAlive).isFalse()
+
+        val job = reloaded()
+        assertThat(job.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
+        assertThat(job.outcome).isEqualTo(DiarizationOutcome.FAILED)
+        assertThat(job.leaseOwner).isNull()
+        // 다음 주기가 집을 것이 없어야 한다. 집으면 같은 회의를 두 번 낸다
+        enqueueSubmitOk("p-second")
+        assertThat(service()()).isFalse()
+        assertThat(noRequestArrived()).isTrue()
+    }
+
+    /**
+     * 앞선 시도가 합본을 남긴 채 lease 를 놓았다(차단기가 제출을 막음). 다음 시도가 조립 중에 끊기면 그것은 제출 전이라
+     * 놓아서 다시 집혀야 하고, 다시 집힌 시도는 한 번만 낸다.
+     */
+    @Test
+    fun `조립 중 종료 인터럽트는 앞선 시도가 합본을 남겼어도 lease 를 놓고 다시 집혀 한 번만 제출한다`() {
+        noteWithAudio()
+        val earlier = requireNotNull(state.claim())
+        assertThat(state.recordMerged(earlier.jobId, earlier.owner, "notes/earlier.flac", 8_000)).isTrue()
+        state.releaseLease(earlier.jobId, earlier.owner)
+        sourceFailure = RuntimeException("읽기 중단", InterruptedException())
+
+        assertThat(service()()).isFalse()
+        assertThat(Thread.interrupted()).isTrue()
+
+        assertThat(reloaded().stage).isEqualTo(DiarizationStage.READY)
+        assertThat(reloaded().leaseOwner).isNull()
+
+        sourceFailure = null
+        enqueueSubmitOk("p-resumed")
+        assertThat(service()()).isTrue()
+
+        assertThat(reloaded().providerJobId).isEqualTo("p-resumed")
+        assertThat(MockServers.pyannote.takeRequest(1, TimeUnit.SECONDS)).isNotNull()
+        assertThat(noRequestArrived()).isTrue()
+    }
+
+    /**
      * **키가 없으면 시작조차 안 한다.** 조립까지 하고 제출에서 실패하면 디스크만 쓰고
      * 아무것도 안 남는다 — 잡을 집지도 않아야 다음 주기에 그대로 있다.
      */
