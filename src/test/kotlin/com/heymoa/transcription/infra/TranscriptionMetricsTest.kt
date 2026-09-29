@@ -1,9 +1,12 @@
 package com.heymoa.transcription.infra
 
-import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.common.infra.TestTraffic
+import com.heymoa.common.infra.Traffic
+import com.heymoa.project.application.ProjectRepository
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.ReconnectReason
+import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.domain.HandoverSplice
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
@@ -16,8 +19,12 @@ import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.Meter
 import io.micrometer.core.instrument.Metrics
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -72,8 +79,6 @@ class TranscriptionMetricsTest :
                     TranscriptionMetrics()
 
                     val expected = listOf<Pair<String, Map<String, String>>>(
-                        "transcription.session.completed" to emptyMap(),
-                        "transcription.audio.lost" to emptyMap(),
                         "transcription.transcript.failed" to emptyMap(),
                         "transcription.provider.connect.success" to emptyMap(),
                         "transcription.provider.connect.failure" to emptyMap(),
@@ -85,17 +90,28 @@ class TranscriptionMetricsTest :
                         "transcription.audio.bytes" to emptyMap(),
                         "transcription.audio.estimated_cost_usd" to emptyMap(),
                     ) +
-                        TranscriptionSessionEndReason.entries.map {
-                            "transcription.session.interrupted" to mapOf("reason" to it.name)
-                        } +
-                        RecordingSeal.entries.map { "transcription.session.sealed" to mapOf("seal" to it.name) } +
-                        TranscriptGap.Kind.entries.map {
-                            "transcription.gap.duration" to mapOf("kind" to it.name.lowercase())
-                        } +
-                        ReconnectReason.entries.filter { it != ReconnectReason.INITIAL }.flatMap { reason ->
-                            listOf("met", "missed").map {
-                                "transcription.reattach.completed" to mapOf("reason" to reason.wire, "slo" to it)
-                            }
+                        // 사용자 SLI 는 시험 트래픽과 갈라 센다. 두 값 모두 0 으로 태어나야 한다 (APP-755)
+                        listOf("test", "user").flatMap { traffic ->
+                            listOf("transcription.session.completed" to mapOf("traffic" to traffic)) +
+                                TranscriptionSessionEndReason.entries.map {
+                                    "transcription.session.interrupted" to
+                                        mapOf("reason" to it.name, "traffic" to traffic)
+                                } +
+                                SealCause.entries.map {
+                                    "transcription.session.sealed" to
+                                        mapOf("seal" to it.seal.name, "cause" to it.wire, "traffic" to traffic)
+                                } +
+                                ("transcription.audio.lost" to mapOf("traffic" to traffic)) +
+                                TranscriptGap.Kind.entries.map {
+                                    "transcription.gap.duration" to
+                                        mapOf("kind" to it.name.lowercase(), "traffic" to traffic)
+                                } +
+                                ReconnectReason.entries.filter { it != ReconnectReason.INITIAL }.flatMap { reason ->
+                                    listOf("met", "missed").map {
+                                        "transcription.reattach.completed" to
+                                            mapOf("reason" to reason.wire, "slo" to it, "traffic" to traffic)
+                                    }
+                                }
                         } +
                         HandoverCutCause.entries.flatMap { cause ->
                             listOf("true", "false").map {
@@ -133,7 +149,7 @@ class TranscriptionMetricsTest :
                     fun inTransaction(status: Int) {
                         TransactionSynchronizationManager.initSynchronization()
                         try {
-                            TranscriptionMetrics().sessionSealed(RecordingSeal.TRUNCATED, lostMs = 500)
+                            TranscriptionMetrics().sessionSealed(SealCause.ABANDONED, lostMs = 500, Traffic.USER)
                             meters.counter("transcription.session.sealed", "seal", "TRUNCATED") shouldBe 0.0
                             TransactionSynchronizationManager.getSynchronizations().forEach {
                                 it.afterCompletion(status)
@@ -152,6 +168,109 @@ class TranscriptionMetricsTest :
                     inTransaction(TransactionSynchronization.STATUS_COMMITTED)
                     meters.counter("transcription.session.sealed", "seal", "TRUNCATED") shouldBe 1.0
                     meters.counter("transcription.audio.lost") shouldBe 500.0
+                }
+            }
+
+            // 7일 전사 부착 305줄 중 301줄이 검증 판 계정이었다. 시험 워크스페이스에서 난 것은 따로 센다 (APP-755)
+            it("프로젝트의 워크스페이스가 시험 목록에 있으면 test, 아니면 user 다") {
+                val projects = mockk<ProjectRepository> {
+                    every { findById("P-TEST") } returns mockk { every { workspaceId } returns "W-TEST" }
+                    every { findById("P-USER") } returns mockk { every { workspaceId } returns "W-USER" }
+                    every { findById("P-GONE") } returns null
+                }
+                val metrics = TranscriptionMetrics(TestTraffic(setOf("W-TEST")), projects)
+
+                metrics.trafficOf("P-TEST") shouldBe Traffic.TEST
+                metrics.trafficOf("P-USER") shouldBe Traffic.USER
+                metrics.trafficOf("P-GONE") shouldBe Traffic.USER
+            }
+
+            it("시험 워크스페이스가 비어 있으면 프로젝트를 읽지 않고 user 다") {
+                val projects = mockk<ProjectRepository>()
+
+                TranscriptionMetrics(TestTraffic(emptySet()), projects).trafficOf("P") shouldBe Traffic.USER
+
+                verify(exactly = 0) { projects.findById(any()) }
+            }
+
+            it("사용자 SLI 를 먹이는 계측은 모두 traffic 태그를 단다") {
+                MeterCapture().use { meters ->
+                    val metrics = TranscriptionMetrics()
+                    val test = Traffic.TEST
+
+                    metrics.sessionCompleted(Duration.ofSeconds(1), test)
+                    metrics.sessionInterrupted(
+                        TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT,
+                        Duration.ofSeconds(1),
+                        test,
+                    )
+                    metrics.sessionSealed(SealCause.STOP_INCOMPLETE, lostMs = 300, test)
+                    metrics.transcriptGap(TranscriptGap.Kind.NOT_SENT, 100, test)
+                    metrics.reattachGap(ReconnectReason.SOCKET_CLOSED, Duration.ofMillis(100), test)
+                    metrics.reattachDuration(ReconnectReason.SOCKET_CLOSED, Duration.ofMillis(200), test)
+
+                    listOf(
+                        meters.counter("transcription.session.completed", "traffic", "test"),
+                        meters.timerCount("transcription.session.duration", "result", "completed", "traffic", "test")
+                            .toDouble(),
+                        meters.counter(
+                            "transcription.session.interrupted",
+                            "reason",
+                            "HEARTBEAT_TIMEOUT",
+                            "traffic",
+                            "test",
+                        ),
+                        meters.timerCount("transcription.session.duration", "result", "interrupted", "traffic", "test")
+                            .toDouble(),
+                        meters.counter(
+                            "transcription.session.sealed",
+                            "seal",
+                            "TRUNCATED",
+                            "cause",
+                            "stop_incomplete",
+                            "traffic",
+                            "test",
+                        ),
+                        meters.counter("transcription.audio.lost", "traffic", "test") / 300,
+                        meters.counter("transcription.gap.duration", "kind", "not_sent", "traffic", "test") / 100,
+                        meters.timerCount("transcription.reattach.gap", "reason", "socket_closed", "traffic", "test")
+                            .toDouble(),
+                        meters.timerCount(
+                            "transcription.reattach.duration",
+                            "reason",
+                            "socket_closed",
+                            "traffic",
+                            "test",
+                        )
+                            .toDouble(),
+                        meters.counter(
+                            "transcription.reattach.completed",
+                            "reason",
+                            "socket_closed",
+                            "traffic",
+                            "test",
+                        ),
+                    ) shouldBe List(10) { 1.0 }
+                    meters.counter("transcription.session.completed", "traffic", "user") shouldBe 0.0
+                }
+            }
+
+            // 워치독·회의 종료의 중단은 잠금 트랜잭션 안에서 센다. 롤백되면 다음 워치독이 다시 닫는다
+            it("트랜잭션 안의 중단은 커밋된 뒤에만 센다") {
+                MeterCapture().use { meters ->
+                    TransactionSynchronizationManager.initSynchronization()
+                    try {
+                        TranscriptionMetrics().sessionInterrupted(
+                            TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT,
+                            Duration.ofSeconds(1),
+                            Traffic.USER,
+                        )
+                        meters.counter("transcription.session.interrupted", "reason", "HEARTBEAT_TIMEOUT") shouldBe 0.0
+                        TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+                    } finally {
+                        TransactionSynchronizationManager.clearSynchronization()
+                    }
+                    meters.counter("transcription.session.interrupted", "reason", "HEARTBEAT_TIMEOUT") shouldBe 1.0
                 }
             }
         }

@@ -10,7 +10,9 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
+import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.LeaseState
+import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
@@ -91,6 +93,7 @@ class TranscriptionSessionLifecycleHandler(
             transcribedThroughMs = segmentRepository.maxEndedAtMs(sessionId),
             startedAt = session.startedAt,
             handoverFromEpoch = handoverFromEpoch,
+            traffic = metrics.trafficOf(note.projectId),
         )
     }
 
@@ -184,7 +187,8 @@ class TranscriptionSessionLifecycleHandler(
      * [finalChunkSeq] 에 닿았으면 `COMPLETE` 다. 받은 최대로 세면 빈칸을 건넌다.
      *
      * 상태를 안 바꾼다 — 종료는 [complete]·[interrupt] 가 한다. 이미 끝난 세션이면 길이만 적는다. [epoch] 를 주면 그 부착이
-     * 아직 주인일 때만 봉인한다.
+     * 아직 주인일 때만 봉인한다. [cause] 는 부르는 쪽이 아는 까닭이다 — stop 이면 [SealCause.STOPPED] 를 주고, 판정이
+     * TRUNCATED 면 [SealCause.STOP_INCOMPLETE] 로 센다.
      */
     @Transactional
     fun sealAudio(
@@ -194,6 +198,7 @@ class TranscriptionSessionLifecycleHandler(
         captureSpanHint: Long,
         epoch: Int? = null,
         receivedSpanSamples: Long = captureSpanHint,
+        cause: SealCause,
     ) {
         val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, sessionId) ?: return
         val noteId = session.noteId
@@ -220,7 +225,7 @@ class TranscriptionSessionLifecycleHandler(
                     receivedSpanSamples,
                     durableThroughSeq,
                 )
-            metrics.sessionSealed(seal, MeetingAxis.msOf(lost))
+            metrics.sessionSealed(cause.judged(seal), MeetingAxis.msOf(lost), metrics.trafficOf(note.projectId))
         }
         if (finalChunkSeq != null) session.recordFinalChunkSeq(finalChunkSeq)
         // 소리가 하나라도 남았으면 노트에 표시한다. 이 값이 false 면 화자 분리가 조립할 것이 없다
@@ -281,20 +286,20 @@ class TranscriptionSessionLifecycleHandler(
     }
 
     /**
-     * [epoch] 의 부착이 아직 주인일 때만 완료한다. 아니면 false — 더 새 부착이 있고, 그쪽이 못 올린 소리를 두고
-     * 끝내면 안 된다. 이미 끝난 세션이면 할 일이 없으니 true 다.
+     * [epoch] 의 부착이 아직 주인일 때만 완료한다. 아니면 [CompleteResult.SUPERSEDED] — 더 새 부착이 있고, 그쪽이 못 올린
+     * 소리를 두고 끝내면 안 된다. 이미 끝난 세션이면 할 일이 없으니 [CompleteResult.ALREADY_CLOSED] 다.
      */
     @Transactional
-    fun complete(sessionId: String, epoch: Int): Boolean {
+    fun complete(sessionId: String, epoch: Int): CompleteResult {
         val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) {
-            return true
+            return CompleteResult.ALREADY_CLOSED
         }
         if (session.status != TranscriptionSessionStatus.ACTIVE) {
             throw TranscriptionSessionNotActiveException()
         }
-        if (session.ownerEpoch != epoch) return false
+        if (session.ownerEpoch != epoch) return CompleteResult.SUPERSEDED
         val completedAt = clock.instant()
         session.complete(completedAt)
         note.pauseMeeting()
@@ -309,7 +314,7 @@ class TranscriptionSessionLifecycleHandler(
                 activeSessionStartedAt = null,
             ),
         )
-        return true
+        return CompleteResult.COMPLETED
     }
 
     /**
@@ -325,12 +330,15 @@ class TranscriptionSessionLifecycleHandler(
     fun closedReason(sessionId: String): TranscriptionSessionEndReason? =
         sessionRepository.findById(sessionId)?.endReason
 
-    /** [epoch] 를 주면 그 부착이 아직 주인일 때만 끊는다 — 밀려난 부착이 새 부착의 녹음을 끊지 않게. */
+    /**
+     * [epoch] 를 주면 그 부착이 아직 주인일 때만 끊는다 — 밀려난 부착이 새 부착의 녹음을 끊지 않게. 이번 호출이 세션을 끊었으면
+     * true 다. 이미 닫혔으면 닫은 쪽이 중단을 셌으므로 부르는 쪽은 세지 않는다.
+     */
     @Transactional
-    fun interrupt(sessionId: String, reason: TranscriptionSessionEndReason, epoch: Int? = null) {
-        val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, sessionId) ?: return
-        if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) return
-        if (epoch != null && session.ownerEpoch != epoch) return
+    fun interrupt(sessionId: String, reason: TranscriptionSessionEndReason, epoch: Int? = null): Boolean {
+        val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, sessionId) ?: return false
+        if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) return false
+        if (epoch != null && session.ownerEpoch != epoch) return false
         if (session.status == TranscriptionSessionStatus.READY ||
             session.status == TranscriptionSessionStatus.ACTIVE
         ) {
@@ -350,6 +358,8 @@ class TranscriptionSessionLifecycleHandler(
                     ),
                 )
             }
+            return true
         }
+        return false
     }
 }

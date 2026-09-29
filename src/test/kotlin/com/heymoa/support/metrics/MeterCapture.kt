@@ -12,12 +12,16 @@ import java.util.concurrent.TimeUnit
 class MeterCapture : AutoCloseable {
     val registry = SimpleMeterRegistry().also(Metrics::addRegistry)
 
-    fun counter(name: String, vararg tags: String): Double = registry.find(name).tags(*tags).counter()?.count() ?: 0.0
+    // 주지 않은 태그는 더한다 — PromQL 의 `sum` 과 같다
+    fun counter(name: String, vararg tags: String): Double =
+        registry.find(name).tags(*tags).counters().sumOf { it.count() }
 
-    fun timerCount(name: String, vararg tags: String): Long = registry.find(name).tags(*tags).timer()?.count() ?: 0
+    fun timerCount(name: String, vararg tags: String): Long = registry.find(name).tags(*tags).timers().sumOf {
+        it.count()
+    }
 
     fun timerTotalMs(name: String, vararg tags: String): Double =
-        registry.find(name).tags(*tags).timer()?.totalTime(TimeUnit.MILLISECONDS) ?: 0.0
+        registry.find(name).tags(*tags).timers().sumOf { it.totalTime(TimeUnit.MILLISECONDS) }
 
     fun gauge(name: String): Double = registry.find(name).gauge()?.value() ?: Double.NaN
 

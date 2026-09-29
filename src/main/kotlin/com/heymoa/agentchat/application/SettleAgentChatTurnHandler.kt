@@ -9,6 +9,7 @@ import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
+import com.heymoa.common.infra.Traffic
 import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
@@ -87,7 +88,8 @@ class SettleAgentChatTurnHandler(
         if (!turnRepository.settle(turnId, outcome.status, outcome.code, now)) return false
 
         val events = parser.parse(frames.dropLast(1)) + listOfNotNull(tail)
-        if (!writeRows(chatId, turnId, events, outcome)) {
+        val traffic = metrics.trafficOf { agentChatRepository.findById(chatId)?.workspaceId }
+        if (!writeRows(chatId, turnId, events, outcome, traffic)) {
             // 승인 등록에 실패했다. 카드를 안 세우므로 UPDATE 도 되돌린다 — 턴은 IN_PROGRESS 로 남는다.
             tx.setRollbackOnly()
             return false
@@ -97,7 +99,8 @@ class SettleAgentChatTurnHandler(
         }
 
         val elapsed = turnRepository.findById(turnId)?.let { Duration.between(it.createdAt, now) } ?: Duration.ZERO
-        metrics.relayFinished(metricOutcomeOf(outcome), elapsed)
+        // 커밋에 실패하면 턴은 미정산으로 남고 다시 정산된다. 그때 한 번만 센다
+        afterCommit { metrics.relayFinished(metricOutcomeOf(outcome), elapsed, traffic) }
         log.info(
             "agent 채팅 턴을 굳혔습니다: chatId={}, turnId={}, status={}, code={}, frameCount={}, durationMs={}",
             chatId,
@@ -111,7 +114,13 @@ class SettleAgentChatTurnHandler(
     }
 
     /** 맵은 전체에서, 행은 구간에서. 승인 등록이 실패한 `WAITING_APPROVAL` 이면 false. */
-    private fun writeRows(chatId: String, turnId: String, events: List<AgentChatEvent>, outcome: TurnOutcome): Boolean {
+    private fun writeRows(
+        chatId: String,
+        turnId: String,
+        events: List<AgentChatEvent>,
+        outcome: TurnOutcome,
+        traffic: Traffic,
+    ): Boolean {
         val segment = TurnFrames.segmentOf(events, outcome.status)
         val context = turnRows.contextOf(chatId, events, segment)
         val requesterId by lazy {
@@ -133,7 +142,7 @@ class SettleAgentChatTurnHandler(
                 return false
             }
         }
-        toolApprovals.resolve(rows)
+        toolApprovals.resolve(rows, traffic)
 
         rows.forEach { row ->
             when (row) {

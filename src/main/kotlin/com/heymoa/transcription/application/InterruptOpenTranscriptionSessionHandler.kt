@@ -1,8 +1,10 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.common.infra.Traffic
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
@@ -12,6 +14,7 @@ import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
+import java.time.Duration
 import java.time.Instant
 
 /** 호출자가 노트와 열린 세션을 이 순서로 잠근 트랜잭션에서 부른다. */
@@ -34,8 +37,9 @@ class InterruptOpenTranscriptionSessionHandler(
         // 리스를 쥔 스트림은 곧 스스로 봉인하므로 기다린다. 버려졌거나 리스가 식은 세션(회의 종료가 끊긴 녹음을
         // 닫는 경우)은 봉인할 스트림이 없을 수 있다. 스트림이 늦게 돌아와 봉인하면 그 값이 덮는다
         val streamGone = reason == TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT || !session.leaseHeld(closedAt)
+        val traffic = if (wasActive) metrics.trafficOf(note.projectId) else Traffic.USER
         if (wasActive && streamGone && session.audioSamples == null) {
-            sealFromLeftovers(session)
+            sealFromLeftovers(session, reason, traffic)
         }
         session.interrupt(reason, closedAt)
         note.pauseMeeting()
@@ -45,6 +49,8 @@ class InterruptOpenTranscriptionSessionHandler(
                 sessionRepository.findEarliestStartedAt(noteId)?.let(note::markMeetingStartedAt)
             }
             note.seal(RecordingSeal.TRUNCATED)
+            // 닫은 쪽이 센다. 스트림이 사라졌으면 달리 셀 곳이 없고, 살아 있어 접는 부착은 세지 않는다
+            metrics.sessionInterrupted(reason, Duration.between(session.startedAt ?: closedAt, closedAt), traffic)
             // 스트림이 나중에 봉인하거나 이미 사라졌어도, 종료 소비자는 이 트랜잭션에서 값을 본다.
             if (audioObjectRepository.existsByNoteId(noteId)) note.markAudioRetained()
             eventPublisher.publishEvent(
@@ -69,7 +75,11 @@ class InterruptOpenTranscriptionSessionHandler(
      * 남은 것으로 정한다. S3 에 올라간 소리는 마지막 flush 까지라 짧고, 발화는 그보다 뒤까지
      * 저장돼 있다 — 둘 중 긴 쪽이다. 발화가 다음 세션과 겹치지 않는 최소 길이다.
      */
-    private fun sealFromLeftovers(session: TranscriptionSession) {
+    private fun sealFromLeftovers(
+        session: TranscriptionSession,
+        reason: TranscriptionSessionEndReason,
+        traffic: Traffic,
+    ) {
         val sessionId = requireNotNull(session.id)
         val objects = audioObjectRepository.findAllBySessionId(sessionId)
         val (audioSamples, objectSpan) = AudioObject.measure(objects, session.captureOriginSamples)
@@ -80,6 +90,6 @@ class InterruptOpenTranscriptionSessionHandler(
         session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan, segmentSpan))
         // 전사된 곳까지는 서버가 받은 소리다
         val lost = AudioObject.missingSamples(objects, session.captureOriginSamples, segmentSpan)
-        metrics.sessionSealed(RecordingSeal.TRUNCATED, MeetingAxis.msOf(lost))
+        metrics.sessionSealed(SealCause.closedBy(reason), MeetingAxis.msOf(lost), traffic)
     }
 }

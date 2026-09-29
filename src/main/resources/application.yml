@@ -561,6 +561,9 @@ app:
     base-url: https://heymoa.app
   api:
     base-url: https://api.heymoa.app
+  metrics:
+    # 검증 판 워크스페이스. 운영검증 스크립트·수동 시험이 사용자 SLI 에 섞이지 않게 한다
+    test-workspace-ids: ${METRICS_TEST_WORKSPACE_IDS:0R1Q3TMN6P4QY}
 
 analysis:
   ai:

@@ -5,12 +5,14 @@ import com.heymoa.note.application.event.NoteTopicEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
+import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.ReconnectReason
 import com.heymoa.transcription.application.dto.ReconnectReport
+import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.ChunkSeqCoverage
@@ -196,11 +198,15 @@ class TranscriptionStreamHandler(
         )
         val disconnectedMs = report.disconnectedMs
         if (report.reason != ReconnectReason.INITIAL && disconnectedMs != null && disconnectedMs >= 0) {
-            metrics.reattachGap(report.reason, Duration.ofMillis(disconnectedMs))
+            metrics.reattachGap(report.reason, Duration.ofMillis(disconnectedMs), attachment.traffic)
             // connected 를 못 넘겼으면 브라우저는 다시 두드린다. 그 시도가 이어진 끊김을 한 표본으로 잰다
             report.socketOpenedAt?.takeIf { connected }?.let { opened ->
                 val serverSide = Duration.between(opened, clock.instant()).coerceAtLeast(Duration.ZERO)
-                metrics.reattachDuration(report.reason, Duration.ofMillis(disconnectedMs) + serverSide)
+                metrics.reattachDuration(
+                    report.reason,
+                    Duration.ofMillis(disconnectedMs) + serverSide,
+                    attachment.traffic,
+                )
             }
         }
     }
@@ -309,16 +315,22 @@ class TranscriptionStreamHandler(
             attachment.awaitHandoverCut(stoppedAt + waits.handoverReserve.toNanos())
             attachment.finishProvider(properties.soniox.finalDrainTimeout)
         }
-        seal(attachment, finalChunkSeq, "stop")
+        seal(attachment, finalChunkSeq, "stop", SealCause.STOPPED)
         try {
-            if (!lifecycleHandler.complete(sessionId, attachment.epoch)) {
+            val result = lifecycleHandler.complete(sessionId, attachment.epoch)
+            if (result == CompleteResult.SUPERSEDED) {
                 log.info("더 새 부착이 있어 옛 부착의 stop 으로 끝내지 않습니다: sessionId={}, epoch={}", sessionId, attachment.epoch)
                 attachment.emit(TranscriptionStreamEvent.Superseded(sessionId))
                 attachment.sink.close()
                 return
             }
             providerSentThrough.remove(sessionId)
-            metrics.sessionCompleted(attachment.sessionElapsed())
+            // 이미 닫혔으면 닫은 쪽(워치독·회의 종료)이 중단으로 셌다
+            if (result ==
+                CompleteResult.COMPLETED
+            ) {
+                metrics.sessionCompleted(attachment.sessionElapsed(), attachment.traffic)
+            }
             log.info(
                 "전사 세션 완료: userId={}, sessionId={}, epoch={}, heldMs={}, audioBytes={}, segmentCount={}, " +
                     "pendingUtterances={}",
@@ -333,11 +345,18 @@ class TranscriptionStreamHandler(
             attachment.emit(TranscriptionStreamEvent.Completed(sessionId))
         } catch (exception: Exception) {
             log.error("전사 세션 완료 상태 저장 실패: sessionId={}", sessionId, exception)
-            runCatching {
+            val interrupted = runCatching {
                 lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR, attachment.epoch)
             }
                 .onFailure { log.error("전사 세션 중단 상태 저장 실패: sessionId={}", sessionId, it) }
-            metrics.sessionInterrupted(TranscriptionSessionEndReason.INTERNAL_ERROR, attachment.sessionElapsed())
+            // 저장에 실패했으면 세션은 ACTIVE 로 남고 워치독이 닫으며 센다
+            if (interrupted.getOrDefault(false)) {
+                metrics.sessionInterrupted(
+                    TranscriptionSessionEndReason.INTERNAL_ERROR,
+                    attachment.sessionElapsed(),
+                    attachment.traffic,
+                )
+            }
             attachment.emit(
                 TranscriptionStreamEvent.Error(TranscriptionStreamEvent.Code.INTERNAL_ERROR, "전사 세션을 완료하지 못했습니다."),
             )
@@ -651,11 +670,10 @@ class TranscriptionStreamHandler(
         Thread.ofVirtual().name("transcription-fold-${attachment.sessionId}").start {
             attachment.durable?.finish(waits.flush)
             windDown(attachment, terminal = true) { attachment.branch.close(waits.providerFinish) }
-            seal(attachment, finalChunkSeq = null, "fold")
-            providerSentThrough.remove(attachment.sessionId)
-            // 누가 닫았는지는 행에 있다. 워치독·새 시작·회의 종료가 모두 이 길로 온다
+            // 누가 닫았는지는 행에 있다. 워치독·새 시작·회의 종료가 모두 이 길로 온다. 중단은 닫은 쪽이 이미 셌다
             val endReason = runCatching { lifecycleHandler.closedReason(attachment.sessionId) }.getOrNull()
-            endReason?.let { metrics.sessionInterrupted(it, attachment.sessionElapsed()) }
+            seal(attachment, finalChunkSeq = null, "fold", SealCause.closedBy(endReason))
+            providerSentThrough.remove(attachment.sessionId)
             // 확인 스레드는 쉬다 온 조각이 S3 줄에 서기 전에 접을 수 있다. 그 조각은 닫힌 세션 몫이라 빼고 센다
             val chunks = attachment.chunks
             val stored = attachment.storedThrough(
@@ -752,7 +770,7 @@ class TranscriptionStreamHandler(
         attachments.remove(attachment.sessionId, attachment)
         attachment.durable?.finish(waits.flush)
         windDown(attachment, terminal = true) { attachment.branch.close(waits.providerFinish) }
-        seal(attachment, finalChunkSeq = null, "protocol_error")
+        seal(attachment, finalChunkSeq = null, "protocol_error", SealCause.PROTOCOL_ERROR)
         providerSentThrough.remove(attachment.sessionId)
         val reason = TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR
         log.warn(
@@ -763,9 +781,12 @@ class TranscriptionStreamHandler(
             code,
             detail,
         )
-        runCatching { lifecycleHandler.interrupt(attachment.sessionId, reason, attachment.epoch) }
+        val interrupted = runCatching { lifecycleHandler.interrupt(attachment.sessionId, reason, attachment.epoch) }
             .onFailure { log.error("전사 세션 중단 상태 저장 실패: sessionId={}", attachment.sessionId, it) }
-        metrics.sessionInterrupted(reason, attachment.sessionElapsed())
+        // 이미 닫혔으면 닫은 쪽이 셌다. 저장에 실패했으면 세션은 ACTIVE 로 남고 워치독이 닫으며 센다
+        if (interrupted.getOrDefault(false)) {
+            metrics.sessionInterrupted(reason, attachment.sessionElapsed(), attachment.traffic)
+        }
         attachment.emit(TranscriptionStreamEvent.Error(code, message))
         ended(attachment, EndCause.PROTOCOL_ERROR)
     }
@@ -775,7 +796,7 @@ class TranscriptionStreamHandler(
      * 브라우저가 녹음이 끝났는지 모른다. 대조를 건너뛰어도 봉인 판정은 부풀지 않는다: COMPLETE 는 이 부착의 ACK 로
      * 세고, 행은 더할 뿐이다. 소리 길이는 행만큼만 센다. 실패는 삼킨다 — 봉인 못 한 세션은 워치독이 봉인한다.
      */
-    private fun seal(attachment: TranscriptionAttachment, finalChunkSeq: Int?, caller: String) {
+    private fun seal(attachment: TranscriptionAttachment, finalChunkSeq: Int?, caller: String, cause: SealCause) {
         audioIngestHandler.retryPendingRows()
         reconcileWithin(attachment.sessionId) { elapsedMs ->
             log.warn(
@@ -798,6 +819,7 @@ class TranscriptionStreamHandler(
                 } else {
                     attachment.chunks.captureSpanSamples()
                 },
+                cause = cause,
             )
         }.onFailure { log.error("세션 오디오 봉인 실패: sessionId={}", attachment.sessionId, it) }
     }

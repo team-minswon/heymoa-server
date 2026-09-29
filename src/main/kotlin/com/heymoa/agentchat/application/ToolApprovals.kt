@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.infra.AgentChatMetrics
+import com.heymoa.common.infra.Traffic
 import com.heymoa.common.infra.persistence.afterCommit
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -64,14 +65,14 @@ class ToolApprovals(
      * 롤백된 확정까지 표본으로 남는다.
      */
     @Transactional
-    fun resolve(rows: List<TurnRow>) {
+    fun resolve(rows: List<TurnRow>, traffic: Traffic) {
         rows.forEach { row ->
             val (approvalId, decision) = (row as? TurnRow.Tool)?.resolves ?: return@forEach
             val approval = toolApprovalRepository.findById(approvalId)?.takeUnless { it.isResolved } ?: return@forEach
             val now = clock.instant()
             approval.resolve(decision, now)
             val waited = Duration.between(approval.createdAt, now)
-            afterCommit { metrics.approvalResolved(decision, waited) }
+            afterCommit { metrics.approvalResolved(decision, waited, traffic) }
         }
     }
 }

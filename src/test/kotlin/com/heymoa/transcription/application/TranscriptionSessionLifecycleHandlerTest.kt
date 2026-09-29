@@ -1,6 +1,8 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
+import com.heymoa.common.infra.TestTraffic
+import com.heymoa.common.infra.Traffic
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
@@ -9,6 +11,8 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.support.metrics.MeterCapture
+import com.heymoa.transcription.application.dto.CompleteResult
+import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
@@ -184,7 +188,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
-                handler.complete(sessionId, 1) shouldBe true
+                handler.complete(sessionId, 1) shouldBe CompleteResult.COMPLETED
 
                 verify { session.complete(now) }
                 val stopped = slot<NoteRecordingStoppedEvent>()
@@ -206,7 +210,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
-                handler.complete(sessionId, 1) shouldBe false
+                handler.complete(sessionId, 1) shouldBe CompleteResult.SUPERSEDED
 
                 verify(exactly = 0) { session.complete(any()) }
                 verify(exactly = 0) { eventPublisher.publishEvent(any<NoteRecordingStoppedEvent>()) }
@@ -224,7 +228,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
-                handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED) shouldBe true
 
                 val interrupted = slot<NoteRecordingStoppedEvent>()
                 verify(exactly = 1) { eventPublisher.publishEvent(capture(interrupted)) }
@@ -244,7 +248,8 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
-                handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR, epoch = 1)
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR, epoch = 1) shouldBe
+                    false
 
                 verify(exactly = 0) { session.interrupt(any(), any()) }
                 verify(exactly = 0) { eventPublisher.publishEvent(any<NoteRecordingStoppedEvent>()) }
@@ -284,9 +289,21 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
-                handler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR)
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR) shouldBe false
 
                 verify(exactly = 0) { session.interrupt(any(), any()) }
+            }
+
+            // APP-755. 그 사이 워치독·회의 종료가 닫고 중단을 셌다. stop 이 완료로 또 세면 한 세션이 두 번 끝난다
+            it("이미 끝난 세션 완료는 바꾼 것이 없다고 알린다") {
+                every { repository.findNoteIdById(sessionId) } returns noteId
+                every { repository.findByIdForUpdate(sessionId) } returns mockk {
+                    every { status } returns TranscriptionSessionStatus.INTERRUPTED
+                    every { this@mockk.noteId } returns noteId
+                }
+                every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
+
+                handler.complete(sessionId, 1) shouldBe CompleteResult.ALREADY_CLOSED
             }
         }
 
@@ -312,7 +329,13 @@ class TranscriptionSessionLifecycleHandlerTest :
                 }
                 every { audioObjectRepository.findAllBySessionId(sessionId) } returns listOf(stored(0, 0), stored(2, 2))
 
-                handler.sealAudio(sessionId, finalChunkSeq = 2, durableThroughSeq = 0, captureSpanHint = 0)
+                handler.sealAudio(
+                    sessionId,
+                    finalChunkSeq = 2,
+                    durableThroughSeq = 0,
+                    captureSpanHint = 0,
+                    cause = SealCause.STOPPED,
+                )
 
                 verify { note.seal(RecordingSeal.TRUNCATED) }
             }
@@ -332,14 +355,91 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { audioObjectRepository.findAllBySessionId(sessionId) } returns
                         listOf(stored(0, 0), stored(2, 2))
 
-                    handler.sealAudio(sessionId, finalChunkSeq = 2, durableThroughSeq = 0, captureSpanHint = 3 * 1_600)
-                    handler.sealAudio(sessionId, finalChunkSeq = 2, durableThroughSeq = 0, captureSpanHint = 3 * 1_600)
+                    repeat(2) {
+                        handler.sealAudio(
+                            sessionId,
+                            finalChunkSeq = 2,
+                            durableThroughSeq = 0,
+                            captureSpanHint = 3 * 1_600,
+                            cause = SealCause.STOPPED,
+                        )
+                    }
 
                     meters.counter("transcription.session.sealed", "seal", "TRUNCATED") shouldBe 1.0
                     meters.counter("transcription.session.sealed", "seal", "COMPLETE") shouldBe 0.0
                     meters.counter("transcription.audio.lost") shouldBe 100.0
                 }
             }
+
+            // APP-755. TRUNCATED 한 줄에 네 까닭이 섞여 있었다. stop 을 받고도 못 받은 것만이 0 이어야 한다
+            describe("까닭은") {
+                fun sealOnce(finalChunkSeq: Int?, cause: SealCause, meters: MeterCapture): Map<String, Double> {
+                    every { repository.findNoteIdById(sessionId) } returns noteId
+                    every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
+                    every { repository.findByIdForUpdate(sessionId) } returns mockk(relaxed = true) {
+                        every { audioSamples } returns null
+                        every { captureOriginSamples } returns 0L
+                    }
+                    every { audioObjectRepository.findAllBySessionId(sessionId) } returns
+                        listOf(stored(0, 0), stored(2, 2))
+                    handler.sealAudio(sessionId, finalChunkSeq, 0, 3 * 1_600, cause = cause)
+                    return SealCause.entries.associate {
+                        "${it.seal}/${it.wire}" to
+                            meters.counter("transcription.session.sealed", "seal", it.seal.name, "cause", it.wire)
+                    }.filterValues { it > 0 }
+                }
+
+                it("stop 이 마지막 조각까지 받았으면 stopped 다") {
+                    MeterCapture().use { meters ->
+                        sealOnce(finalChunkSeq = 0, SealCause.STOPPED, meters) shouldBe mapOf("COMPLETE/stopped" to 1.0)
+                    }
+                }
+
+                it("stop 을 받았는데 마지막 조각까지 못 받았으면 stop_incomplete 다") {
+                    MeterCapture().use { meters ->
+                        sealOnce(finalChunkSeq = 2, SealCause.STOPPED, meters) shouldBe
+                            mapOf("TRUNCATED/stop_incomplete" to 1.0)
+                    }
+                }
+
+                it("stop 없이 닫힌 세션은 부른 쪽이 준 까닭 그대로다") {
+                    MeterCapture().use { meters ->
+                        sealOnce(finalChunkSeq = null, SealCause.ABANDONED, meters) shouldBe
+                            mapOf("TRUNCATED/abandoned" to 1.0)
+                    }
+                }
+            }
+        }
+
+        // APP-755. 부착 때 한 번 정한 traffic 을 그 부착의 SLI 계측이 모두 쓴다
+        it("시험 워크스페이스의 회의에 붙으면 부착이 traffic=test 를 든다") {
+            val projects = mockk<com.heymoa.project.application.ProjectRepository> {
+                every { findById("P-TEST") } returns mockk { every { workspaceId } returns "W-TEST" }
+            }
+            val tested = TranscriptionSessionLifecycleHandler(
+                repository,
+                noteAccessHandler,
+                Clock.fixed(now, ZoneOffset.UTC),
+                eventPublisher,
+                noteRepository,
+                audioObjectRepository,
+                segmentRepository,
+                TranscriptionMetrics(TestTraffic(setOf("W-TEST")), projects),
+            )
+            every { repository.findNoteIdById(sessionId) } returns noteId
+            every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns inProgressNote().also {
+                every { it.projectId } returns "P-TEST"
+            }
+            every { repository.findByIdForUpdate(sessionId) } returns mockk(relaxed = true) {
+                every { startedByUserId } returns userId
+                every { status } returns TranscriptionSessionStatus.ACTIVE
+                every { heldByAnotherDevice(any(), any()) } returns false
+                every { handoverFromEpoch } returns null
+                every { captureOriginSamples } returns 0L
+            }
+            every { audioObjectRepository.findAllBySessionId(sessionId) } returns emptyList()
+
+            tested.attach(userId, sessionId, null).traffic shouldBe Traffic.TEST
         }
 
         describe("락 재조회 사이에 대상이 사라지면") {
