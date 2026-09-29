@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application.dto
 
+import com.heymoa.common.infra.Traffic
 import java.time.Instant
 
 /**
@@ -23,4 +24,6 @@ data class AttachedTranscriptionSession(
     val startedAt: Instant? = null,
     /** 바로 앞 에포크가 넘기기를 열었으면 그 에포크. 새 부착은 옛 스트림이 자른 자리까지 확정을 든다. */
     val handoverFromEpoch: Int? = null,
+    /** 이 부착이 내는 지표의 `traffic`. 부착 때 한 번 정한다. */
+    val traffic: Traffic = Traffic.USER,
 )

@@ -500,6 +500,32 @@ histogram_count(sum(rate(http_server_request_duration_seconds[5m])))
 count by (__name__) ({__name__=~"transcription_.*|agentchat_.*", job="heymoa/heymoa-server"})
 ```
 
+### 시험 트래픽과 봉인 까닭 (APP-755)
+
+사용자 SLI 를 먹이는 계측에 `traffic` 태그(`test`·`user`)가 붙는다. 운영검증 스크립트가 쓰는 워크스페이스를
+`app.metrics.test-workspace-ids`(env `METRICS_TEST_WORKSPACE_IDS`, 쉼표 구분)에 두면 거기서 난 것이 `test` 다.
+prod 프로필 기본값이 `0R1Q3TMN6P4QY` 라 태스크 정의에 따로 넣을 것은 없다. 목록이 비면 전부 `user` 이고 워크스페이스를 찾는
+조회도 안 한다. 사용자 패널은 `traffic="user"` 로 거른다 — 태그를 안 거는 `sum` 은 전처럼 둘을 합친다.
+
+| 계측 | 태그 |
+|---|---|
+| `transcription_session_completed_total` | `traffic` |
+| `transcription_session_interrupted_total` | `reason` `traffic` |
+| `transcription_session_sealed_total` | `seal` `cause` `traffic` |
+| `transcription_audio_lost_total` | `traffic` |
+| `transcription_gap_duration_total` | `kind` `traffic` |
+| `transcription_reattach_completed_total` | `reason` `slo` `traffic` |
+| `transcription_session_duration` · `transcription_reattach_gap` · `transcription_reattach_duration` | 기존 태그 + `traffic` |
+| `agentchat_relay_finished_total` (새 카운터) | `outcome` `traffic` |
+| `agentchat_relay_duration` · `agentchat_approval_wait` | 기존 태그 + `traffic` |
+
+`cause` 는 봉인한 까닭이다. `stopped`(COMPLETE) · `stop_incomplete` · `abandoned` · `protocol_error` ·
+`ended_while_recording` · `settle_timeout`. **0 이 목표인 것은 `stop_incomplete` 하나다** — 나머지 TRUNCATED 는
+사용자가 stop 없이 떠났거나 회의를 끝낸 것이다.
+
+`transcription_session_interrupted_total` 은 세션을 닫은 쪽이 한 번 센다. 워치독·새 시작·회의 종료가 닫은 녹음은
+그 자리(`InterruptOpenTranscriptionSessionHandler`)가 세고, 스트림이 뒤늦게 접을 때는 세지 않는다.
+
 ### 비용과 한도
 
 무료 티어는 **활성 시리즈 10k**이고 넘으면 초과분이 **조용히 버려진다.** 알림이 없어 나중에

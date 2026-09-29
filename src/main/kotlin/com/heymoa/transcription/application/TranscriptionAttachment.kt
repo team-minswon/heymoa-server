@@ -69,6 +69,7 @@ internal class TranscriptionAttachment(
     val sessionId = attached.sessionId
     val noteId = attached.noteId
     val epoch = attached.epoch
+    val traffic = attached.traffic
     private val sessionStartedAt = attached.startedAt
     private val attachedAtNanos = System.nanoTime()
     val gaps = TranscriptGapRecorder(sessionId, epoch, context.gapRepository)
@@ -326,7 +327,7 @@ internal class TranscriptionAttachment(
     private fun recordGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) {
         // 자른 뒤 옛 스트림이 못 들은 것은 새 스트림이 들었다
         val cutMs = sender?.cutMs ?: Long.MAX_VALUE
-        metrics.transcriptGap(kind, gaps.add(kind, fromMs, minOf(toMs, cutMs)))
+        metrics.transcriptGap(kind, gaps.add(kind, fromMs, minOf(toMs, cutMs)), traffic)
         if (ended) keepIfUnsaved()
     }
 

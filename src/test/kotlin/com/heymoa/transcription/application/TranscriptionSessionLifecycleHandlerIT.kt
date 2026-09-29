@@ -13,6 +13,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.LeaseState
+import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.domain.AudioGaps
@@ -214,12 +215,26 @@ class TranscriptionSessionLifecycleHandlerIT(
         val session = saveActiveSession(fixture.note, attachedEpochs = 2)
         val sessionId = requireNotNull(session.id)
 
-        handler.sealAudio(sessionId, finalChunkSeq = null, durableThroughSeq = 0, captureSpanHint = 16_000, epoch = 1)
+        handler.sealAudio(
+            sessionId,
+            finalChunkSeq = null,
+            durableThroughSeq = 0,
+            captureSpanHint = 16_000,
+            epoch = 1,
+            cause = SealCause.PROTOCOL_ERROR,
+        )
 
         assertThat(findNote(fixture.note).recordingSeal).isNull()
         assertThat(findSession(session).audioSamples).isNull()
 
-        handler.sealAudio(sessionId, finalChunkSeq = null, durableThroughSeq = 0, captureSpanHint = 16_000, epoch = 2)
+        handler.sealAudio(
+            sessionId,
+            finalChunkSeq = null,
+            durableThroughSeq = 0,
+            captureSpanHint = 16_000,
+            epoch = 2,
+            cause = SealCause.PROTOCOL_ERROR,
+        )
 
         assertThat(findNote(fixture.note).recordingSeal).isEqualTo(RecordingSeal.TRUNCATED)
     }
@@ -604,7 +619,7 @@ class TranscriptionSessionLifecycleHandlerIT(
                 lockNoteThenSession(fixture.note, session)
                     .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
             },
-            blocked = { handler.sealAudio(requireNotNull(session.id), 3, 3, 16_000) },
+            blocked = { handler.sealAudio(requireNotNull(session.id), 3, 3, 16_000, cause = SealCause.STOPPED) },
         )
 
         val sealed = findSession(session)
@@ -659,7 +674,7 @@ class TranscriptionSessionLifecycleHandlerIT(
         val fixture = saveStartedFixture()
         val userId = requireNotNull(fixture.user.id)
         val stopped = saveAbandonedWithAudio(fixture, clock.instant().minusSeconds(300))
-        handler.sealAudio(requireNotNull(stopped.id), 499, 499, 800_000)
+        handler.sealAudio(requireNotNull(stopped.id), 499, 499, 800_000, cause = SealCause.STOPPED)
         handler.complete(requireNotNull(stopped.id), stopped.ownerEpoch)
 
         val next = saveReadySession(fixture)

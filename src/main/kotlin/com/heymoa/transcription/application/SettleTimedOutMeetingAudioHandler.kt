@@ -4,6 +4,7 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
@@ -48,7 +49,7 @@ class SettleTimedOutMeetingAudioHandler(
             ?.let { (it - (session.noteOffsetMs ?: 0)).coerceAtLeast(0) * CaptureContract.SAMPLE_RATE / 1_000L }
             ?: 0
         val lost = AudioObject.missingSamples(objects, session.captureOriginSamples, transcribedSpan)
-        metrics.sessionSealed(RecordingSeal.TRUNCATED, MeetingAxis.msOf(lost))
+        metrics.sessionSealed(SealCause.SETTLE_TIMEOUT, MeetingAxis.msOf(lost), metrics.trafficOf(note.projectId))
         if (audioObjects.existsByNoteId(noteId)) note.markAudioRetained()
         events.publishEvent(NoteAudioSealedAfterMeetingEndEvent(noteId))
     }

@@ -31,6 +31,7 @@ import com.heymoa.transcription.application.SettleTimedOutMeetingAudioHandler
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
@@ -479,7 +480,7 @@ class EndMeetingServiceIT(
         val sessionId = requireNotNull(session.id)
         val other = fixtures.addMember(fixture.workspace, "참여자")
         // 스트림이 `stop` 을 받으면 봉인하고 완료한다.
-        lifecycleHandler.sealAudio(sessionId, 0, 0, 16_000)
+        lifecycleHandler.sealAudio(sessionId, 0, 0, 16_000, cause = SealCause.STOPPED)
         lifecycleHandler.complete(sessionId, session.ownerEpoch)
 
         val ended = service(requireNotNull(other.id), requireNotNull(fixture.note.id))
@@ -617,11 +618,11 @@ class EndMeetingServiceIT(
                 captureStartSamples = 0,
             ),
         )
-        lifecycleHandler.sealAudio(sessionId, null, 1, 16_000)
+        lifecycleHandler.sealAudio(sessionId, null, 1, 16_000, cause = SealCause.ENDED_WHILE_RECORDING)
 
         assertThat(findNote(fixture).audioRetained).isTrue()
         val jobId = requireNotNull(diarizationJobRepository.findByNoteId(noteId)?.id)
-        lifecycleHandler.sealAudio(sessionId, null, 1, 16_000)
+        lifecycleHandler.sealAudio(sessionId, null, 1, 16_000, cause = SealCause.ENDED_WHILE_RECORDING)
         assertThat(diarizationJobRepository.findByNoteId(noteId)?.id).isEqualTo(jobId)
     }
 
@@ -667,7 +668,7 @@ class EndMeetingServiceIT(
                 captureStartSamples = 0,
             ),
         )
-        lifecycleHandler.sealAudio(sessionId, null, 1, 16_000)
+        lifecycleHandler.sealAudio(sessionId, null, 1, 16_000, cause = SealCause.ENDED_WHILE_RECORDING)
         assertThat(findNote(fixture).audioRetained).isTrue()
         assertThat(diarizationJobRepository.findByNoteId(noteId)).isNotNull()
     }

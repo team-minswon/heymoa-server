@@ -10,6 +10,7 @@ import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
+import com.heymoa.common.infra.Traffic
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
@@ -56,7 +57,7 @@ class ToolApprovalsIT(
     /** 정산이 하는 대로 — 행을 만들고 그 행이 실어 온 승인을 확정한다. */
     private fun resolved(json: String): TurnRow.Tool? {
         val rows = turnRows.of(chatId, listOf(event("tool_approval_resolved", json)), ToolContext.EMPTY) { "테스트" }
-        toolApprovals.resolve(rows)
+        toolApprovals.resolve(rows, Traffic.USER)
         return rows.singleOrNull() as TurnRow.Tool?
     }
 

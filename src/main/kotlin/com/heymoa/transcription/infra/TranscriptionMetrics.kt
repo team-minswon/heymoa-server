@@ -1,9 +1,12 @@
 package com.heymoa.transcription.infra
 
+import com.heymoa.common.infra.TestTraffic
+import com.heymoa.common.infra.Traffic
 import com.heymoa.common.infra.persistence.afterCommit
-import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.project.application.ProjectRepository
 import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.ReconnectReason
+import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.domain.HandoverSplice
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
@@ -13,7 +16,10 @@ import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 
 @Component
-class TranscriptionMetrics {
+class TranscriptionMetrics(
+    private val testTraffic: TestTraffic = TestTraffic.NONE,
+    private val projects: ProjectRepository? = null,
+) {
     /**
      * **주입받은 `MeterRegistry` 빈이 아니라 `Metrics.globalRegistry`입니다 (APP-405).**
      *
@@ -36,31 +42,25 @@ class TranscriptionMetrics {
     // OTel 브릿지는 add 할 때 계열을 낸다. 타이머는 표본 없이 계열을 못 내므로 SLO 비율은 카운터(reattach.completed)로 본다
     init {
         listOf(
-            "transcription.session.completed",
             "transcription.transcript.failed",
             "transcription.audio.bytes",
             "transcription.audio.estimated_cost_usd",
             "transcription.audio.object.stored",
             "transcription.audio.object.bytes",
             "transcription.audio.object.failure",
-            "transcription.audio.lost",
             "transcription.provider.connect.success",
             "transcription.provider.connect.failure",
             "transcription.provider.reconnect.success",
             "transcription.provider.reconnect.failure",
         ).forEach { registry.counter(it).increment(0.0) }
-        TranscriptionSessionEndReason.entries.forEach {
-            registry.counter("transcription.session.interrupted", "reason", it.name).increment(0.0)
-        }
-        RecordingSeal.entries.forEach {
-            registry.counter("transcription.session.sealed", "seal", it.name).increment(0.0)
-        }
-        TranscriptGap.Kind.entries.forEach {
-            registry.counter("transcription.gap.duration", "kind", it.name.lowercase()).increment(0.0)
-        }
-        ReconnectReason.entries.filter { it != ReconnectReason.INITIAL }.forEach { reason ->
-            listOf(SLO_MET, SLO_MISSED).forEach {
-                registry.counter("transcription.reattach.completed", "reason", reason.wire, "slo", it).increment(0.0)
+        Traffic.entries.forEach { traffic ->
+            completed(traffic).increment(0.0)
+            TranscriptionSessionEndReason.entries.forEach { interrupted(it, traffic).increment(0.0) }
+            SealCause.entries.forEach { sealed(it, traffic).increment(0.0) }
+            lost(traffic).increment(0.0)
+            TranscriptGap.Kind.entries.forEach { gap(it, traffic).increment(0.0) }
+            ReconnectReason.entries.filter { it != ReconnectReason.INITIAL }.forEach { reason ->
+                listOf(SLO_MET, SLO_MISSED).forEach { reattachCompleted(reason, it, traffic).increment(0.0) }
             }
         }
         HandoverCutCause.entries.forEach { cause ->
@@ -91,14 +91,25 @@ class TranscriptionMetrics {
 
     fun providerConnectFailed() = registry.counter("transcription.provider.connect.failure").increment()
 
-    fun sessionCompleted(duration: Duration) {
-        registry.counter("transcription.session.completed").increment()
-        registry.timer("transcription.session.duration", "result", "completed").record(duration)
+    /** 이 프로젝트의 회의에서 난 지표의 `traffic`. 시험 워크스페이스가 없으면 프로젝트를 안 읽는다. 트랜잭션 안에서 부른다. */
+    fun trafficOf(projectId: String): Traffic = testTraffic.of { projects?.findById(projectId)?.workspaceId }
+
+    fun sessionCompleted(duration: Duration, traffic: Traffic) {
+        completed(traffic).increment()
+        registry.timer(
+            "transcription.session.duration",
+            "result",
+            "completed",
+            "traffic",
+            traffic.wire,
+        ).record(duration)
     }
 
-    fun sessionInterrupted(reason: TranscriptionSessionEndReason, duration: Duration) {
-        registry.counter("transcription.session.interrupted", "reason", reason.name).increment()
-        registry.timer("transcription.session.duration", "result", "interrupted").record(duration)
+    /** 녹음 세션이 완료 없이 닫혔다. 세션마다 한 번, 닫은 쪽이 센다. 트랜잭션 안이면 커밋된 뒤에 센다. */
+    fun sessionInterrupted(reason: TranscriptionSessionEndReason, duration: Duration, traffic: Traffic) = afterCommit {
+        interrupted(reason, traffic).increment()
+        registry.timer("transcription.session.duration", "result", "interrupted", "traffic", traffic.wire)
+            .record(duration)
     }
 
     fun transcriptFailed() = registry.counter("transcription.transcript.failed").increment()
@@ -126,33 +137,67 @@ class TranscriptionMetrics {
     fun finalLatency(duration: Duration) = registry.timer("transcription.final.latency").record(duration)
 
     /** 브라우저가 알린 재부착 끊김 — 알아챈 뒤 새 connect 를 시작하기까지. 서버가 옮기라고 한 재부착은 거의 0 이다. */
-    fun reattachGap(reason: ReconnectReason, gap: Duration) =
-        registry.timer("transcription.reattach.gap", "reason", reason.wire).record(gap)
+    fun reattachGap(reason: ReconnectReason, gap: Duration, traffic: Traffic) =
+        registry.timer("transcription.reattach.gap", "reason", reason.wire, "traffic", traffic.wire).record(gap)
 
     /**
      * 사용자가 겪은 재부착 — [reattachGap] 에 이 서버에서 새 소켓이 열린 뒤 connected 를 넘기기까지를 더한 것. 새 소켓의
      * TCP·TLS·업그레이드 왕복과 connected 가 아웃바운드 줄을 지나 브라우저에 닿기까지는 빠진다(과소 추정).
      */
-    fun reattachDuration(reason: ReconnectReason, duration: Duration) {
-        registry.timer("transcription.reattach.duration", "reason", reason.wire).record(duration)
-        val slo = if (duration <= REATTACH_SLO) SLO_MET else SLO_MISSED
-        registry.counter("transcription.reattach.completed", "reason", reason.wire, "slo", slo).increment()
+    fun reattachDuration(reason: ReconnectReason, duration: Duration, traffic: Traffic) {
+        registry.timer("transcription.reattach.duration", "reason", reason.wire, "traffic", traffic.wire)
+            .record(duration)
+        reattachCompleted(reason, if (duration <= REATTACH_SLO) SLO_MET else SLO_MISSED, traffic).increment()
     }
 
     /** 업체가 못 들은 구간이 새로 늘어난 만큼. 밀리초 누적이다. */
-    fun transcriptGap(kind: TranscriptGap.Kind, ms: Long) {
+    fun transcriptGap(kind: TranscriptGap.Kind, ms: Long, traffic: Traffic) {
         if (ms <= 0) return
-        registry.counter("transcription.gap.duration", "kind", kind.name.lowercase()).increment(ms.toDouble())
+        gap(kind, traffic).increment(ms.toDouble())
     }
 
     /**
-     * 세션 하나의 첫 봉인. [lostMs] 는 서버가 받았는데(번호가 매겨졌거나 전사됐는데) 봉인 때 S3 에 없는 소리(밀리초)다.
+     * 세션 하나의 첫 봉인. [cause] 가 `seal`·`cause` 태그를 정한다. [lostMs] 는 서버가 받았는데(번호가 매겨졌거나
+     * 전사됐는데) 봉인 때 S3 에 없는 소리(밀리초)다.
      * 커밋된 뒤에만 센다 — 봉인은 잠금 트랜잭션 안에서 판정되고 롤백되면 다음 봉인이 다시 판정한다.
      */
-    fun sessionSealed(seal: RecordingSeal, lostMs: Long) = afterCommit {
-        registry.counter("transcription.session.sealed", "seal", seal.name).increment()
-        if (lostMs > 0) registry.counter("transcription.audio.lost").increment(lostMs.toDouble())
+    fun sessionSealed(cause: SealCause, lostMs: Long, traffic: Traffic) {
+        afterCommit {
+            sealed(cause, traffic).increment()
+            if (lostMs > 0) lost(traffic).increment(lostMs.toDouble())
+        }
     }
+
+    private fun sealed(cause: SealCause, traffic: Traffic) = registry.counter(
+        "transcription.session.sealed",
+        "seal",
+        cause.seal.name,
+        "cause",
+        cause.wire,
+        "traffic",
+        traffic.wire,
+    )
+
+    private fun lost(traffic: Traffic) = registry.counter("transcription.audio.lost", "traffic", traffic.wire)
+
+    private fun completed(traffic: Traffic) =
+        registry.counter("transcription.session.completed", "traffic", traffic.wire)
+
+    private fun interrupted(reason: TranscriptionSessionEndReason, traffic: Traffic) =
+        registry.counter("transcription.session.interrupted", "reason", reason.name, "traffic", traffic.wire)
+
+    private fun gap(kind: TranscriptGap.Kind, traffic: Traffic) =
+        registry.counter("transcription.gap.duration", "kind", kind.name.lowercase(), "traffic", traffic.wire)
+
+    private fun reattachCompleted(reason: ReconnectReason, slo: String, traffic: Traffic) = registry.counter(
+        "transcription.reattach.completed",
+        "reason",
+        reason.wire,
+        "slo",
+        slo,
+        "traffic",
+        traffic.wire,
+    )
 
     fun providerStreamOpened() = OPEN_PROVIDER_STREAMS.incrementAndGet()
 

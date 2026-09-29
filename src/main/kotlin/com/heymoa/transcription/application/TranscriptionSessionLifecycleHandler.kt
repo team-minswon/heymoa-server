@@ -11,6 +11,7 @@ import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.LeaseState
+import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
@@ -91,6 +92,7 @@ class TranscriptionSessionLifecycleHandler(
             transcribedThroughMs = segmentRepository.maxEndedAtMs(sessionId),
             startedAt = session.startedAt,
             handoverFromEpoch = handoverFromEpoch,
+            traffic = metrics.trafficOf(note.projectId),
         )
     }
 
@@ -184,7 +186,8 @@ class TranscriptionSessionLifecycleHandler(
      * [finalChunkSeq] 에 닿았으면 `COMPLETE` 다. 받은 최대로 세면 빈칸을 건넌다.
      *
      * 상태를 안 바꾼다 — 종료는 [complete]·[interrupt] 가 한다. 이미 끝난 세션이면 길이만 적는다. [epoch] 를 주면 그 부착이
-     * 아직 주인일 때만 봉인한다.
+     * 아직 주인일 때만 봉인한다. [cause] 는 부르는 쪽이 아는 까닭이다 — stop 이면 [SealCause.STOPPED] 를 주고, 판정이
+     * TRUNCATED 면 [SealCause.STOP_INCOMPLETE] 로 센다.
      */
     @Transactional
     fun sealAudio(
@@ -194,6 +197,7 @@ class TranscriptionSessionLifecycleHandler(
         captureSpanHint: Long,
         epoch: Int? = null,
         receivedSpanSamples: Long = captureSpanHint,
+        cause: SealCause,
     ) {
         val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, sessionId) ?: return
         val noteId = session.noteId
@@ -220,7 +224,7 @@ class TranscriptionSessionLifecycleHandler(
                     receivedSpanSamples,
                     durableThroughSeq,
                 )
-            metrics.sessionSealed(seal, MeetingAxis.msOf(lost))
+            metrics.sessionSealed(cause.judged(seal), MeetingAxis.msOf(lost), metrics.trafficOf(note.projectId))
         }
         if (finalChunkSeq != null) session.recordFinalChunkSeq(finalChunkSeq)
         // 소리가 하나라도 남았으면 노트에 표시한다. 이 값이 false 면 화자 분리가 조립할 것이 없다
