@@ -9,6 +9,9 @@ import com.heymoa.transcription.domain.CaptureContract
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
+import java.nio.channels.ClosedByInterruptException
 import java.time.Clock
 import java.time.Duration
 
@@ -44,12 +47,17 @@ class AssembleDiarizationJobService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** @return 집어서 처리한 잡이 있었나. 없으면 스케줄러가 다음 주기까지 쉰다. */
+    /**
+     * @return 집어서 끝까지 처리한 잡이 있었나. **없거나 이번엔 미뤘으면 `false`** 라 드레이너가 멈추고
+     *   스케줄러가 다음 주기에 다시 깨운다. 미뤘는데 `true` 를 주면 lease 를 놓은 그 잡을 바로 되집어
+     *   차단기가 열린 동안 쉼 없이 돈다.
+     */
     operator fun invoke(): Boolean {
         // 키가 없으면 조립을 아예 시작하지 않는다. 조립까지 하고 제출에서 실패하면
         // 디스크만 쓰고 아무것도 안 남는다
         if (!properties.pyannote.enabled) return false
         val claimed = state.claim() ?: return false
+        var deferred = false
         runCatching { process(claimed) }
             .onFailure { failure ->
                 // **차단기가 막은 것은 실패가 아니라 「지금은 그만」이다.** 영구 실패로 마감하면
@@ -64,13 +72,42 @@ class AssembleDiarizationJobService(
                     // **lease 를 놓아야 다음 주기가 집는다.** 안 놓으면 회로가 30초 뒤 열려도
                     // lease 만료(기본 15분)까지 이 잡만 멈춰 선다.
                     state.releaseLease(claimed.jobId, claimed.owner)
+                    deferred = true
+                    return@onFailure
+                }
+                // **종료(배포)로 끊긴 것도 실패가 아니다.** 확인 대기로 굳히면 재시도되지 않고 사람이 손으로 화자를
+                // 단다. lease 를 놓아 다른 태스크가 다시 집게 하고, 종료 신호는 되살려 드레이너가 멈추게 한다.
+                if (failure.isInterruption()) {
+                    log.warn("종료 신호로 화자 분리 조립이 끊겨 다시 집히게 둡니다: jobId={}", claimed.jobId)
+                    // 종료 중이라 DB 가 이미 닫혔을 수 있다. 못 놓아도 lease 만료에 다시 집히니 ERROR 알람을 울리지 않는다
+                    runCatching { state.releaseLease(claimed.jobId, claimed.owner) }
+                        .onFailure { log.warn("종료 중이라 lease 를 못 놓았습니다. 만료 뒤 다시 집힙니다: jobId={}", claimed.jobId) }
+                    Thread.currentThread().interrupt()
+                    deferred = true
                     return@onFailure
                 }
                 log.error("화자 분리 조립 실패: jobId={}", claimed.jobId, failure)
-                // **실패해도 확인 대기까지 보낸다.** 안 그러면 그 회의가 영영 멈춘다
-                state.finish(claimed.jobId, DiarizationOutcome.FAILED, failure.message ?: failure::class.simpleName)
+                // **실패해도 확인 대기까지 보낸다.** 안 그러면 그 회의가 영영 멈춘다. lease 주인일 때만 --
+                // 남이 다시 집은 뒤 늦게 실패한 작업자가 새 작업자의 잡을 덮지 못하게 한다
+                state.finish(
+                    claimed.jobId,
+                    DiarizationOutcome.FAILED,
+                    failure.message ?: failure::class.simpleName,
+                    claimed.owner,
+                )
             }
-        return true
+        return !deferred
+    }
+
+    /**
+     * S3·파이프 읽기는 인터럽트를 자기 예외로 감싸 던지므로 원인 사슬 전체를 본다.
+     * **[SocketTimeoutException] 은 [InterruptedIOException] 의 하위 클래스지만 종료 신호가 아니다.** 종료로 오인하면
+     * 업체가 받은 뒤 응답만 늦은 제출을 lease 를 놓고 다시 제출해 중복 과금한다.
+     */
+    private fun Throwable.isInterruption(): Boolean = generateSequence(this) { it.cause }.take(MAX_CAUSE_DEPTH).any {
+        it is InterruptedException ||
+            it is ClosedByInterruptException ||
+            (it is InterruptedIOException && it !is SocketTimeoutException)
     }
 
     private fun process(claimed: DiarizationJobStateHandler.Claimed) {
@@ -80,7 +117,7 @@ class AssembleDiarizationJobService(
         if (plan == null) {
             // 소리가 없다. **실패가 아니라** 「조립할 것이 없다」이고, 확인 대기로 보낸다
             log.info("조립할 소리가 없습니다: jobId={}", claimed.jobId)
-            state.finish(claimed.jobId, DiarizationOutcome.SUCCEEDED)
+            state.finish(claimed.jobId, DiarizationOutcome.SUCCEEDED, owner = claimed.owner)
             return
         }
 
@@ -138,6 +175,8 @@ class AssembleDiarizationJobService(
     private fun mergedKey(noteId: String, jobId: String) = "notes/$noteId/merged/$jobId.flac"
 
     private companion object {
+        const val MAX_CAUSE_DEPTH = 10
+
         /**
          * 업체가 받아 가는 데 필요한 시간만. **자격증명 수명보다 짧아야 한다** —
          * EC2 Role 의 임시 자격증명이 만료되면 서명한 URL 도 같이 죽는다.

@@ -1,5 +1,6 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.application.event.DiarizationJobCreatedEvent
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.note.application.NoteParticipantRepository
@@ -7,6 +8,7 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 
@@ -25,6 +27,7 @@ class CreateDiarizationJobOnMeetingEnd(
     private val noteRepository: NoteRepository,
     private val noteParticipantRepository: NoteParticipantRepository,
     private val properties: DiarizationProperties,
+    private val events: ApplicationEventPublisher,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -50,5 +53,7 @@ class CreateDiarizationJobOnMeetingEnd(
         val participantCount = noteParticipantRepository.findAllByNoteId(noteId).size
         val job = jobRepository.save(DiarizationJob.create(noteId, participantCount))
         log.info("화자 분리 잡 생성: noteId={}, jobId={}, participantCount={}", noteId, job.id, participantCount)
+        // 커밋된 뒤에 조립을 깨운다 (`DiarizationAssemblyKick`). 여기서 직접 깨우면 행이 아직 안 보인다
+        events.publishEvent(DiarizationJobCreatedEvent(noteId, requireNotNull(job.id)))
     }
 }

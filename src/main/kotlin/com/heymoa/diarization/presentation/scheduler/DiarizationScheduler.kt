@@ -1,6 +1,6 @@
 package com.heymoa.diarization.presentation.scheduler
 
-import com.heymoa.diarization.application.AssembleDiarizationJobService
+import com.heymoa.diarization.application.DiarizationAssemblyDrainer
 import com.heymoa.diarization.application.RecoverStaleDiarizationJobsService
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -8,16 +8,17 @@ import org.springframework.stereotype.Component
 /** 조립 유스케이스를 주기 실행하는 어댑터. */
 @Component
 class DiarizationScheduler(
-    private val assembleDiarizationJob: AssembleDiarizationJobService,
+    private val assemblyDrainer: DiarizationAssemblyDrainer,
     private val recoverStaleDiarizationJobs: RecoverStaleDiarizationJobsService,
 ) {
     /**
-     * **한 주기에 하나만 집는다.** 여럿을 돌리면 조립 하나가 몇 분인데 그동안 스케줄러
-     * 스레드가 묶이고, 다음 주기가 밀려 lease 갱신까지 늦어진다.
+     * 조립을 직접 하지 않고 조립 실행기를 깨운다. 조립은 전용 실행기에서 밀린 잡이 없어질 때까지 이어
+     * 돌므로 스케줄러 스레드가 몇십 초씩 묶이지 않는다 (APP-749). 이 주기는 커밋 직후 깨움이 놓친 잡과,
+     * 회의 종료 요청을 받지 않은 다른 서버가 밀린 잡을 집는 통로다.
      */
     @Scheduled(fixedDelayString = "\${diarization.assemble-interval}")
     fun run() {
-        assembleDiarizationJob()
+        assemblyDrainer.wake()
     }
 
     /**
