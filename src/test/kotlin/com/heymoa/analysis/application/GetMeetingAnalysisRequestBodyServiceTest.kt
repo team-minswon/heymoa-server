@@ -20,8 +20,8 @@ private const val NEWER_ID = "0HZX2K7M9Q4AS"
 private const val BODY = """{"requestId":"0HZX2K7M9Q4AR","inputs":{"utterances":[]}}"""
 
 /**
- * 흐름 상태가 분석 실패로 보는 요청은 ai 가 돌리지 않아야 한다. 저장 전 요청의 생성 시각은 EPOCH 이므로 시계를 거기서부터 민다.
- * 최신 행을 고르는 쿼리는 [com.heymoa.analysis.presentation.api.InternalMeetingAnalysisControllerApiTest] 가 본다.
+ * 흐름 상태가 분석 실패로 보는 요청은 ai 가 돌리지 않아야 한다. 판정은 진짜 [ReadMeetingAnalysisFlowHandler.statusOf] 를 지난다. 저장 전 요청의 생성 시각은 EPOCH 이므로 시계를 거기서부터 민다.
+ * 실패 콜백·거절과 최신 행을 고르는 쿼리는 [com.heymoa.analysis.presentation.api.InternalMeetingAnalysisControllerApiTest] 가 본다.
  */
 class GetMeetingAnalysisRequestBodyServiceTest :
     DescribeSpec({
@@ -34,14 +34,21 @@ class GetMeetingAnalysisRequestBodyServiceTest :
                 every { findById(REQUEST_ID) } returns request
                 every { findLatestByNoteId(NOTE_ID) } returns latest
             }
-            return GetMeetingAnalysisRequestBodyService(
+            val flow = ReadMeetingAnalysisFlowHandler(
+                notes = mockk(),
+                legacy = mockk(),
+                reviews = mockk(),
                 requests = requests,
+                receipts = mockk(),
+                diarizations = mockk(),
+                sessions = mockk(),
                 properties = AnalysisProperties(
                     ai = AnalysisProperties.AiProperties(URI.create("http://ai"), URI.create("http://server")),
                     requestTimeout = timeout,
                 ),
                 clock = Clock.fixed(Instant.EPOCH.plus(elapsed), ZoneOffset.UTC),
             )
+            return GetMeetingAnalysisRequestBodyService(requests, flow)
         }
 
         it("최신이고 상한 안이면 보관한 본문을 그대로 준다") {
