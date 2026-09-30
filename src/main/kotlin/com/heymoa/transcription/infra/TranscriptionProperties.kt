@@ -102,8 +102,8 @@ data class TranscriptionProperties(
         val languageHintsStrict: Boolean? = null,
         val enableLanguageIdentification: Boolean = true,
         /**
-         * 켜도 토큰의 `speaker` 를 읽지 않는다. 화자는 회의 뒤 화자 분리가 채운다. 켜는 이유는 확정
-         * 속도다 — 쉼 없는 발화에서 단어 확정이 p50 5.8초 → 2.1초로 당겨진다.
+         * 토큰의 `speaker` 는 쓰지 않고 발화 행 `tokens` 에 원문으로만 남긴다(`TranscriptToken.extra`).
+         * 화자는 회의 뒤 화자 분리가 채운다. 켜는 이유는 확정 속도다 — 쉼 없는 발화에서 단어 확정이 p50 5.8초 → 2.1초로 당겨진다.
          */
         val enableSpeakerDiarization: Boolean = true,
         val context: ContextProperties = ContextProperties(),

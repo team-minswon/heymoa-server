@@ -99,9 +99,13 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
         isFinal = node.path("is_final").asBoolean(false),
         confidence = node.path("confidence").takeIf { it.isNumber }?.asDouble(),
         language = node.path("language").takeIf { it.isString }?.asString(),
+        extra = node.properties().filter { it.key !in TOKEN_FIELDS }
+            .associate { it.key to objectMapper.treeToValue(it.value, Any::class.java) },
     )
 
     companion object {
+        private val TOKEN_FIELDS = setOf("text", "start_ms", "end_ms", "is_final", "confidence", "language")
+
         /** 브라우저가 보내는 그대로다. 바꾸려면 `CaptureContract` 와 web 을 같이 고쳐야 한다. */
         const val AUDIO_FORMAT = "pcm_s16le"
     }
