@@ -306,7 +306,7 @@ class AssembleDiarizationJobServiceIT(
         // 참석자 수 힌트를 안 준다 — 틀리면 결과가 더 나빠진다
         assertThat(body).doesNotContain("numSpeakers\":1")
         // 기본 설정은 출력만 늘리는 둘을 켜고, 비운 옵션은 키째 안 보낸다 -- 업체가 null 을 거절할 수 있다
-        assertThat(body).contains(""""model":"precision-2"""", """"exclusive":true""", """"turnLevelConfidence":true""")
+        assertThat(body).contains(""""model":"precision-3"""", """"exclusive":true""", """"turnLevelConfidence":true""")
         assertThat(body).doesNotContain("null", "vadSensitivity", "confidence\"", "minSpeakers", "numSpeakers")
     }
 
