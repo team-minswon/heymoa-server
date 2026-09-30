@@ -42,7 +42,7 @@ class DiarizationPropertiesTest :
             it("출력만 늘리는 exclusive·turnLevelConfidence 만 켜고 나머지는 비운다") {
                 val options = optionsOf()
 
-                options.model shouldBe "precision-2"
+                options.model shouldBe "precision-3"
                 options.exclusive shouldBe true
                 options.turnLevelConfidence shouldBe true
                 options.numSpeakers.shouldBeNull()
@@ -104,8 +104,8 @@ class DiarizationPropertiesTest :
 
         describe("업체가 거절하는 조합은 기동에서 실패한다") {
             it("precision-3 전용 옵션을 다른 모델에 준다") {
-                startupFailureOf("PYANNOTE_VAD_SENSITIVITY=1").shouldNotBeNull()
-                startupFailureOf("PYANNOTE_SPEECH_PROBABILITY=true").shouldNotBeNull()
+                startupFailureOf("PYANNOTE_MODEL=precision-2", "PYANNOTE_VAD_SENSITIVITY=1").shouldNotBeNull()
+                startupFailureOf("PYANNOTE_MODEL=precision-2", "PYANNOTE_SPEECH_PROBABILITY=true").shouldNotBeNull()
             }
 
             it("confidence 를 precision-3 에 준다") {

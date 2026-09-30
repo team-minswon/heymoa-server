@@ -254,7 +254,7 @@ diarization:
     # confidence 는 precision-3 이 거절, numSpeakers 는 min/max 와 같이 못 쓴다, 민감도는 -5..5
     options:
       # precision-2 · community-1 · precision-3
-      model: ${PYANNOTE_MODEL:precision-2}
+      model: ${PYANNOTE_MODEL:precision-3}
       # 화자 수 힌트. 비어 있으면 회의 참여자 수(2명 이상)를 maxSpeakers 로 싣고, 셋 중 하나라도 있으면
       # 회의별 값은 안 싣는다 (APP-720). 여기 넣은 값은 모든 회의에 똑같이 간다
       num-speakers: ${PYANNOTE_NUM_SPEAKERS:}
