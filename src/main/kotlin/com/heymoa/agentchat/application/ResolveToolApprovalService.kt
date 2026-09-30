@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
+import com.heymoa.agentchat.infra.AgentChatMetrics
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service
 class ResolveToolApprovalService(
     private val toolApprovalResolutionHandler: ToolApprovalResolutionHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
+    private val metrics: AgentChatMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -29,6 +31,7 @@ class ResolveToolApprovalService(
             throw ApprovalNotFoundException("heymoa-ai 가 멈춰 선 자리가 이 승인이 아닙니다: $approvalId", e)
         } catch (e: AgentChatAiBusyException) {
             toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId)
+            metrics.sendRejected(AgentChatMetrics.REJECTED_AI_BUSY, metrics.trafficOf { claimed.workspaceId })
             throw AgentChatBusyException(e.retryAfterSeconds)
         } catch (e: Exception) {
             toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId)

@@ -25,6 +25,23 @@ private fun events(vararg names: String): List<AgentChatEvent> = parser.parse(fr
 
 class TurnFramesTest :
     DescribeSpec({
+        describe("시작 지연") {
+            val created = java.time.Instant.ofEpochMilli(1735689600000)
+
+            it("턴 행이 선 때부터 첫 프레임까지다") {
+                TurnFrames.startDelayOf(frames("message_start", "token"), created) shouldBe
+                    java.time.Duration.ZERO
+                TurnFrames.startDelayOf(
+                    listOf(StreamFrame("1735689600750-0", "message_start", "{}")),
+                    created,
+                ) shouldBe java.time.Duration.ofMillis(750)
+            }
+
+            it("프레임이 없으면 시작하지 못한 턴이라 재지 않는다") {
+                TurnFrames.startDelayOf(emptyList(), created).shouldBeNull()
+            }
+        }
+
         describe("종료 판정") {
             it("message_end 는 COMPLETED") {
                 TurnFrames.terminalStatusOf(frames("message_end").single()) shouldBe AgentChatTurnStatus.COMPLETED

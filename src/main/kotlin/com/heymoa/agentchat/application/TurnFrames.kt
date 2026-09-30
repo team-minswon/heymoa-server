@@ -7,12 +7,18 @@ import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.TurnFailureCode
+import java.time.Duration
+import java.time.Instant
 
 /**
  * 정산이 스트림을 읽는 규칙. 상태가 없는 순수 함수다 — 구간 경계가 틀리면 승인 있는 턴의 행이
  * 두 번 생기는데, 그것을 DB 없이 검사할 수 있어야 한다.
  */
 object TurnFrames {
+    /** 턴 행이 선 때부터 첫 프레임까지. 프레임이 없으면 시작하지 못한 턴이라 null. */
+    fun startDelayOf(frames: List<StreamFrame>, createdAt: Instant): Duration? =
+        frames.firstOrNull()?.let { Duration.between(createdAt, it.at).coerceAtLeast(Duration.ZERO) }
+
     /** 종료 프레임이 정하는 상태. 아직 도는 턴이면 null. */
     fun terminalStatusOf(frame: StreamFrame): AgentChatTurnStatus? = when (frame.name) {
         AgentChatEventNames.MESSAGE_END -> AgentChatTurnStatus.COMPLETED

@@ -6,7 +6,9 @@ import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
+import com.heymoa.common.infra.TestTraffic
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -135,6 +137,7 @@ private class Fixture(failure: Throwable) {
         dispatchAgentChatHandler = dispatch,
         settleAgentChatTurnHandler = settle,
         streamWriter = writer,
+        metrics = AgentChatMetrics(TestTraffic(emptySet())),
     )
 
     fun send(): String = service(USER_ID, CHAT_ID, "안녕", emptyList(), emptyList())

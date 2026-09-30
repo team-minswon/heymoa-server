@@ -73,6 +73,18 @@ class AgentChatMetricsTest :
             }
         }
 
+        it("접수 전 거절은 사유별로 세고, 시작 지연은 traffic 별 타이머에 잰다") {
+            MeterCapture().use { meters ->
+                val metrics = metrics()
+
+                metrics.sendRejected(AgentChatMetrics.REJECTED_AI_BUSY, Traffic.USER)
+                metrics.turnStarted(Duration.ofMillis(300), Traffic.USER)
+
+                meters.counter("agentchat.send.rejected", "reason", "ai_busy", "traffic", "user") shouldBe 1.0
+                meters.timerCount("agentchat.turn.start_delay", "traffic", "user") shouldBe 1
+            }
+        }
+
         it("대화의 워크스페이스가 시험 목록에 있으면 test 다. 목록이 비면 워크스페이스를 찾지 않는다") {
             metrics(setOf("W-TEST")).trafficOf { "W-TEST" } shouldBe Traffic.TEST
             metrics(setOf("W-TEST")).trafficOf { "W-USER" } shouldBe Traffic.USER
