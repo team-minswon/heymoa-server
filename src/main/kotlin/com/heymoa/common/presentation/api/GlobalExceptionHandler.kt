@@ -1,5 +1,6 @@
 package com.heymoa.common.presentation.api
 
+import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.AgentChatStreamGoneException
 import com.heymoa.agentchat.application.exception.AgentChatSubscriptionRejectedException
@@ -21,6 +22,7 @@ import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.common.domain.BaseException
+import com.heymoa.common.domain.RetryLater
 import com.heymoa.common.presentation.api.response.AppErrorDetail
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
@@ -84,6 +86,7 @@ import org.springframework.beans.TypeMismatchException
 import org.springframework.core.NestedExceptionUtils
 import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.dao.TransientDataAccessException
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
@@ -244,6 +247,8 @@ class GlobalExceptionHandler {
 
             is AgentChatSubscriptionRejectedException -> AppErrorType.AGENT_CHAT_CAPACITY_EXCEEDED
 
+            is AgentChatBusyException -> AppErrorType.AGENT_CHAT_AI_BUSY
+
             is AgentChatStreamGoneException -> AppErrorType.AGENT_CHAT_STREAM_GONE
 
             is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
@@ -311,7 +316,10 @@ class GlobalExceptionHandler {
 
             else -> AppResponse.error(errorType)
         }
-        return ResponseEntity(response, errorType.status)
+        // 「잠시 뒤엔 된다」는 거절에만 싣는다. 화면과 클라이언트가 언제 다시 보낼지를 여기서 안다.
+        val headers = HttpHeaders()
+        (e as? RetryLater)?.let { headers.set(HttpHeaders.RETRY_AFTER, it.retryAfterSeconds.toString()) }
+        return ResponseEntity(response, headers, errorType.status)
     }
 
     /**

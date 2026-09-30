@@ -1,16 +1,22 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
+import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
+import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.springframework.web.client.ResourceAccessException
+import java.net.SocketTimeoutException
 
 /**
  * ai 호출이 실패했을 때 **턴이 어떤 실패 코드로 굳는지** 본다.
@@ -43,6 +49,56 @@ class SendAgentChatMessageServiceTest :
                     TurnFailureCode.INTERNAL_ERROR
             }
         }
+
+        describe("ai 가 자리가 없다고 하면 (몰림)") {
+            it("턴을 지우고 다시 시도 시각과 함께 거절한다 — 202 를 주지 않는다") {
+                val f = Fixture(AgentChatAiBusyException(retryAfterSeconds = 10))
+
+                val busy = shouldThrow<AgentChatBusyException> { f.send() }
+
+                busy.retryAfterSeconds shouldBe 10
+                verify { f.start.discard(TURN_ID) }
+                verify(exactly = 0) { f.settle.settle(any(), any(), any()) }
+            }
+
+            it("턴을 못 지우면 재시도 가능한 실패로 굳히고 턴 id 를 준다 — 안 그러면 대화가 워치독까지 막힌다") {
+                val f = Fixture(AgentChatAiBusyException(retryAfterSeconds = 10))
+                every { f.start.discard(TURN_ID) } throws IllegalStateException("DB 연결이 끊겼다")
+
+                f.send() shouldBe TURN_ID
+
+                verify { f.settle.settle(CHAT_ID, TURN_ID, Forced.Failed(TurnFailureCode.UPSTREAM_ERROR)) }
+            }
+        }
+
+        describe("ai 호출이 시간을 넘기면") {
+            it("실패로 굳히고 ai 에 중지를 알린다 — 아니면 ai 가 아무도 안 보는 턴을 끝까지 돌린다") {
+                val timeout = AgentChatDispatchException(
+                    "heymoa-ai 에 닿지 못했습니다.",
+                    ResourceAccessException("read timed out", SocketTimeoutException("Read timed out")),
+                    TurnFailureCode.UPSTREAM_ERROR,
+                )
+                val f = Fixture(timeout)
+
+                f.send() shouldBe TURN_ID
+
+                verify { f.settle.settle(CHAT_ID, TURN_ID, Forced.Failed(TurnFailureCode.UPSTREAM_ERROR)) }
+                verify { f.writer.markCancelled(TURN_ID) }
+            }
+
+            it("닿지도 못한 실패(연결 거부)에는 중지를 안 세운다 — ai 에 턴이 없다") {
+                val refused = AgentChatDispatchException(
+                    "heymoa-ai 에 닿지 못했습니다.",
+                    ResourceAccessException("Connection refused", java.net.ConnectException("Connection refused")),
+                    TurnFailureCode.UPSTREAM_ERROR,
+                )
+                val f = Fixture(refused)
+
+                f.send()
+
+                verify(exactly = 0) { f.writer.markCancelled(any()) }
+            }
+        }
     })
 
 /**
@@ -59,29 +115,36 @@ private const val USER_ID = "0RN0G92Y51MY1"
 private const val TURN_ID = "0RN0G92Y51MY2"
 private const val WORKSPACE_ID = "0RN0G92Y51MY3"
 
-/** 실제 [SendAgentChatMessageService] 를 돌려 정산에 넘어간 코드를 꺼낸다. */
-private fun settledCodeWhenDispatchThrows(failure: Throwable): TurnFailureCode {
+/** 실제 [SendAgentChatMessageService] 를 돌린다. 디스패치만 [failure] 로 실패한다. */
+private class Fixture(failure: Throwable) {
     val settle = mockk<SettleAgentChatTurnHandler>(relaxed = true)
-    val dispatch = mockk<DispatchAgentChatHandler>()
-    val chat = mockk<AgentChat>(relaxed = true)
-    every { chat.workspaceId } returns WORKSPACE_ID
-    every { dispatch.start(any(), any(), any(), any(), any(), any()) } throws failure
-
-    val service = SendAgentChatMessageService(
+    val writer = mockk<AgentChatStreamWriter>(relaxed = true)
+    val start = mockk<StartAgentChatTurnHandler>(relaxed = true) {
+        every { start(any(), any(), any(), any()) } returns TURN_ID
+    }
+    private val dispatch = mockk<DispatchAgentChatHandler> {
+        every { start(any(), any(), any(), any(), any(), any()) } throws failure
+    }
+    private val chat = mockk<AgentChat>(relaxed = true) { every { workspaceId } returns WORKSPACE_ID }
+    private val service = SendAgentChatMessageService(
         agentChatAccessHandler = mockk {
             every { requireOwnedChatWithCurrentMembership(USER_ID, CHAT_ID) } returns chat
         },
         scopeAccessHandler = mockk(relaxed = true),
-        startAgentChatTurnHandler = mockk {
-            every { start(any(), any(), any(), any()) } returns TURN_ID
-        },
+        startAgentChatTurnHandler = start,
         dispatchAgentChatHandler = dispatch,
         settleAgentChatTurnHandler = settle,
+        streamWriter = writer,
     )
 
-    service(USER_ID, CHAT_ID, "안녕", emptyList(), emptyList())
+    fun send(): String = service(USER_ID, CHAT_ID, "안녕", emptyList(), emptyList())
+}
 
+/** 정산에 넘어간 코드를 꺼낸다. */
+private fun settledCodeWhenDispatchThrows(failure: Throwable): TurnFailureCode {
+    val f = Fixture(failure)
+    f.send()
     val forced = slot<Forced>()
-    verify { settle.settle(CHAT_ID, TURN_ID, capture(forced)) }
+    verify { f.settle.settle(CHAT_ID, TURN_ID, capture(forced)) }
     return (forced.captured as Forced.Failed).code
 }

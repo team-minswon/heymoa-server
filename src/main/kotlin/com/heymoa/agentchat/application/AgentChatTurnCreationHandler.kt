@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
 import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatTurn
+import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -45,5 +46,16 @@ class AgentChatTurnCreationHandler(
         agentChatRepository.touch(chatId, clock.instant())
 
         return turnId
+    }
+
+    /**
+     * 질문 행이 먼저다. 턴을 먼저 지우면 외래키가 질문의 `turn_id` 를 비워 「턴 없는 질문」이 남는다.
+     * 그 사이 중지 · 워치독이 굳혔으면 그 기록이 참이라 안 지운다 — 행을 잠그고 본다.
+     */
+    @Transactional
+    fun discard(turnId: String) {
+        if (turnRepository.findByIdForUpdate(turnId)?.status != AgentChatTurnStatus.IN_PROGRESS) return
+        messageRepository.deleteByTurnId(turnId)
+        turnRepository.delete(turnId)
     }
 }

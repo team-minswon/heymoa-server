@@ -119,6 +119,23 @@ class StartAgentChatTurnHandlerIT(
         assertThat(chatOf(chatId).title).isEqualTo("이번 분기 목표가 뭐였지")
     }
 
+    /**
+     * 자리가 없어 되돌리는 사이 중지 · 워치독이 턴을 굳혔으면 그 기록이 참이다. 지우면 성공한
+     * 중지가 없던 일이 되고, 그 id 로 연 스트림은 「턴 없음」으로 끝난다.
+     */
+    @Test
+    fun `이미 굳은 턴은 되돌리기가 지우지 않는다`() {
+        val f = fixtures.memberWithNote()
+        val chatId = newChat(f)
+        val turnId = handler.start(f.userId, chatId, "질문", emptyList())
+        turnRepository.settle(turnId, AgentChatTurnStatus.CANCELLED, null, Instant.now())
+
+        handler.discard(turnId)
+
+        assertThat(turnRepository.findById(turnId)?.status).isEqualTo(AgentChatTurnStatus.CANCELLED)
+        assertThat(messagesOf(chatId)).hasSize(1)
+    }
+
     /** 규칙은 `AgentChatTest` 가 본다. 여기서는 턴 시작이 덮지 않는 쪽(titleFromFirstQuestion)을 부르는지 본다. */
     @Test
     fun `직접 지은 제목은 첫 질문이 안 덮는다`() {

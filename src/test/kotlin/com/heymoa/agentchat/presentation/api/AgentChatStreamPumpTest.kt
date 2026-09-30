@@ -60,6 +60,15 @@ class AgentChatStreamPumpTest {
 
     private fun turnOf(state: AgentChatTurnStatus) = mockk<AgentChatTurn> { every { status } returns state }
 
+    /** 하트비트를 보내려 하면 끊긴 것으로 친다. 안 닫고 버티는 펌프가 시험을 영영 붙잡지 않게 한다. */
+    private fun recordSendsUntilKeepalive() {
+        every { emitter.send(any<SseEmitter.SseEventBuilder>()) } answers {
+            val data = firstArg<SseEmitter.SseEventBuilder>().build().joinToString("") { it.data.toString() }
+            sent += data
+            if (data.startsWith(":keepalive")) throw IOException("closed")
+        }
+    }
+
     private fun recordSends() {
         every { emitter.send(any<SseEmitter.SseEventBuilder>()) } answers {
             sent += firstArg<SseEmitter.SseEventBuilder>().build().joinToString("") { it.data.toString() }
@@ -151,6 +160,36 @@ class AgentChatStreamPumpTest {
         pump.run(CHAT, TURN, "9-0", emitter)
 
         assertThat(sent).isEmpty()
+        verify(exactly = 1) { emitter.complete() }
+    }
+
+    /**
+     * ai 가 두 번 다 자리 없음이면 server 가 턴을 지운다. 그 사이 다른 탭이 구독을 열었으면 행이 없는 채로
+     * 조용하다. 행이 없으면 더 올 것이 없다 — 안 닫으면 절대 상한 30분까지 하트비트만 보낸다.
+     */
+    @Test
+    fun `구독 중 턴 행이 지워지면 하트비트 한 번 안에 닫는다`() {
+        every { reader.range(TURN, null) } returns emptyList()
+        every { turnRepository.findById(TURN) } returns null
+        recordSendsUntilKeepalive()
+
+        pump.run(CHAT, TURN, null, emitter)
+
+        assertThat(sent).isEmpty()
+        verify(exactly = 1) { emitter.complete() }
+    }
+
+    /** 승인 카드 뒤의 커서로 다시 붙은 구독이다. 사람이 답할 때까지 더 올 것이 없다. */
+    @Test
+    fun `승인 대기인데 꼬리가 승인 카드면 카드를 다시 보내고 닫는다`() {
+        every { reader.range(TURN, "9-0") } returns emptyList()
+        every { turnRepository.findById(TURN) } returns turnOf(AgentChatTurnStatus.WAITING_APPROVAL)
+        every { reader.tail(TURN) } returns frame("9-0", "tool_approval_request")
+        recordSendsUntilKeepalive()
+
+        pump.run(CHAT, TURN, "9-0", emitter)
+
+        assertThat(sent.single()).contains("id:9-0").contains("event:tool_approval_request")
         verify(exactly = 1) { emitter.complete() }
     }
 

@@ -3,7 +3,9 @@ package com.heymoa.agentchat.infra.persistence
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
@@ -14,6 +16,10 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
 
     /** `uq_agent_chat_turns_live` 의 조건과 같은 집합을 넘기면 그 부분 인덱스를 탄다. */
     fun findAllByStatusIn(statuses: Collection<AgentChatTurnStatus>): List<AgentChatTurn>
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from AgentChatTurn t where t.id = :id")
+    fun findForUpdate(id: String): AgentChatTurn?
 
     /** `ix_agent_chat_turns_chat_created`를 탄다. */
     fun findFirstByChatIdOrderByCreatedAtDescIdDesc(chatId: String): AgentChatTurn?

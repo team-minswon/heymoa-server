@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.infra.ai
 
+import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedException
 import com.heymoa.agentchat.domain.TurnFailureCode
@@ -7,6 +8,7 @@ import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
 import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.client.ClientHttpRequestFactory
@@ -51,7 +53,14 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
 
     private fun post(spec: RestClient.RequestBodySpec, notFoundIsRejection: Boolean) {
         val status = try {
-            requireNotNull(spec.exchange { _, response -> response.statusCode })
+            requireNotNull(
+                spec.exchange { _, response ->
+                    if (response.isRefusedBeforeStart()) {
+                        throw AgentChatAiBusyException(response.headers.retryAfterSeconds())
+                    }
+                    response.statusCode
+                },
+            )
         } catch (e: ResourceAccessException) {
             // 연결 거부·DNS 실패·타임아웃. 일시적인 upstream 장애라 재시도 가능으로 굳힌다.
             throw AgentChatDispatchException("heymoa-ai 에 닿지 못했습니다.", e, TurnFailureCode.UPSTREAM_ERROR)
@@ -77,6 +86,27 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
     }
 
     /**
+     * ai 가 턴을 시작하기 전에 거절한 둘이다 — 자리가 찼다(429 `CAPACITY`), 내려가는 중이다(503 `DRAINING`).
+     * 둘 다 다른 태스크에 같은 `turnId` 로 다시 보낼 수 있다.
+     *
+     * 자리 없음이 429 인 것은 5xx 면 Service Connect 프록시가 30초에 다섯 번 만에 멀쩡한 태스크를 30~300초
+     * 빼 버려서다. 내려가는 태스크는 빠지는 게 맞으니 503 그대로다.
+     */
+    private fun RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse.isRefusedBeforeStart(): Boolean {
+        val expected = when (statusCode.value()) {
+            HttpStatus.TOO_MANY_REQUESTS.value() -> CAPACITY
+            HttpStatus.SERVICE_UNAVAILABLE.value() -> DRAINING
+            else -> return false
+        }
+        return runCatching { bodyTo(AiError::class.java)?.code == expected }.getOrDefault(false)
+    }
+
+    private fun HttpHeaders.retryAfterSeconds() =
+        getFirst(HttpHeaders.RETRY_AFTER)?.toIntOrNull() ?: DEFAULT_RETRY_AFTER_SECONDS
+
+    private data class AiError(val code: String? = null)
+
+    /**
      * [SimpleClientHttpRequestFactory] 가 HTTP/1.1 전용이라는 점이 여기서는 필수 조건이다.
      * heymoa-ai 는 uvicorn(h11)이라 HTTP/2 를 못 받는데, JDK `HttpClient` 의 기본값은 HTTP/2 여서 평문 대상에
      * h2c 업그레이드를 시도하며 요청 본문을 빠뜨린다. 되돌리면 [AgentChatAiClientIT] 가 깨진다.
@@ -95,5 +125,11 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
         const val CIRCUIT_BREAKER = "heymoa-ai-chat"
 
         private const val TIMEOUT_MS = 5_000
+
+        private const val CAPACITY = "CAPACITY"
+
+        private const val DRAINING = "DRAINING"
+
+        private const val DEFAULT_RETRY_AFTER_SECONDS = 10
     }
 }

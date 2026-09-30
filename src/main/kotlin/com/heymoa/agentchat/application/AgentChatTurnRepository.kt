@@ -27,6 +27,12 @@ interface AgentChatTurnRepository {
     /** 워치독이 매 tick 보는 것. `uq_agent_chat_turns_live` 의 부분 인덱스 조건과 같은 집합이다. */
     fun findAllLive(): List<AgentChatTurn>
 
+    /** 되돌리기가 중지 · 워치독과 같은 행을 두고 줄 선다. 트랜잭션 안에서만 부른다. */
+    fun findByIdForUpdate(id: String): AgentChatTurn?
+
+    /** 접수 전에 거절된 턴만 지운다. 확정된 턴은 `lastTurn` 이 읽으므로 지우지 않는다. */
+    fun delete(id: String)
+
     /**
      * 확정 전이. 실제로 굳혔으면 `true`, 이미 확정돼 있었으면 `false`.
      *

@@ -6,4 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository
 
 interface AgentChatMessageJpaRepository : JpaRepository<AgentChatMessage, String> {
     fun findFirstByTurnIdAndRoleOrderByCreatedAtAsc(turnId: String, role: AgentChatMessageRole): AgentChatMessage?
+
+    fun deleteByTurnId(turnId: String)
 }

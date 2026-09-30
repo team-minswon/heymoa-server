@@ -35,4 +35,7 @@ class StartAgentChatTurnHandler(
         if (!e.violates(DbConstraint.AGENT_CHAT_TURN_LIVE)) throw e
         throw AgentChatTurnInProgressException(turnRepository.findLiveByChatId(chatId)?.id)
     }
+
+    /** 접수 전에 거절된 턴을 지운다. ai 가 시작하지 않은 턴만 넘긴다 — 프레임이 하나라도 났으면 정산이 맞다. */
+    fun discard(turnId: String) = creationHandler.discard(turnId)
 }

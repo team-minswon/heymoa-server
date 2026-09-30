@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.infra.ai
 
+import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedException
 import com.heymoa.agentchat.domain.TurnFailureCode
@@ -63,6 +64,45 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
             .contains("\"requestedBy\":\"테스트\"")
             .contains("\"requestedByUserId\":\"0K9USER00001Z\"")
             .contains("\"toolCredentials\":{\"linear\":\"lin-at-1\"}")
+    }
+
+    /** 기본값(10초)과 다른 값이라야 헤더를 읽었는지 가려진다. */
+    @Test
+    fun `429 CAPACITY 는 바쁨이고 다시 시도 시각을 싣는다`() {
+        server.enqueue(
+            MockResponse().setResponseCode(429).setHeader("Retry-After", "7")
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"code":"CAPACITY","message":"동시 턴 자리가 다 찼습니다"}"""),
+        )
+
+        val busy = runCatching { client.start("0HZX2K7M9Q4AB", request()) }.exceptionOrNull()
+
+        assertThat(busy).isInstanceOf(AgentChatAiBusyException::class.java)
+        assertThat((busy as AgentChatAiBusyException).retryAfterSeconds).isEqualTo(7)
+    }
+
+    @Test
+    fun `CAPACITY 가 아닌 429 는 바쁨이 아니라 재시도 불가 거절이다`() {
+        server.enqueue(
+            MockResponse().setResponseCode(429).setHeader("Content-Type", "application/json")
+                .setBody("""{"code":"RATE_LIMITED","message":"너무 많이 불렀습니다"}"""),
+        )
+
+        assertThat(failureCodeOf { client.start("0HZX2K7M9Q4AB", request()) })
+            .isEqualTo(TurnFailureCode.UPSTREAM_REJECTED)
+    }
+
+    /** ai 는 내려가는 중이면 턴을 시작하기 전에 거절한다. 같은 `turnId` 로 다른 태스크에 다시 보내도 두 벌이 안 된다. */
+    @Test
+    fun `503 DRAINING 도 받기 전 거절이라 바쁨이다`() {
+        server.enqueue(
+            MockResponse().setResponseCode(503).setHeader("Content-Type", "application/json")
+                .setBody("""{"code":"DRAINING","message":"종료 중"}"""),
+        )
+
+        val busy = runCatching { client.start("0HZX2K7M9Q4AB", request()) }.exceptionOrNull()
+
+        assertThat(busy).isInstanceOf(AgentChatAiBusyException::class.java)
     }
 
     @Test

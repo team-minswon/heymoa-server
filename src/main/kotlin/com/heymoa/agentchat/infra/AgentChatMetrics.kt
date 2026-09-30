@@ -1,13 +1,9 @@
 package com.heymoa.agentchat.infra
 
 import com.heymoa.agentchat.domain.ToolApprovalStatus
-import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SUBSCRIPTION_EXECUTOR
 import com.heymoa.common.infra.TestTraffic
 import com.heymoa.common.infra.Traffic
-import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.Metrics
-import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import org.springframework.stereotype.Component
 import java.time.Duration
 
@@ -18,17 +14,11 @@ import java.time.Duration
  * 태그는 저카디널리티만 씁니다. `chatId`·`userId`를 태그로 넣으면 활성 시리즈가 사용자 수에 비례해 늡니다.
  */
 @Component
-class AgentChatMetrics(
-    @Qualifier(AGENT_CHAT_SUBSCRIPTION_EXECUTOR) subscriptionExecutor: ThreadPoolTaskExecutor,
-    private val testTraffic: TestTraffic,
-) {
+class AgentChatMetrics(private val testTraffic: TestTraffic) {
     private val registry = Metrics.globalRegistry
 
     init {
-        // 붙어 있는 연결. 여기가 차서 거부되는 것은 503일 뿐 턴은 계속 돕니다.
-        Gauge.builder("agentchat.stream.active") { subscriptionExecutor.activeCount.toDouble() }
-            .description("붙어 있는 agent 채팅 구독 수")
-            .register(registry)
+        // 붙어 있는 연결 수(agentchat.stream.active)는 펌프가 셉니다 — AgentChatStreamPump
         // 첫 실패에서 계열이 태어나면 increase() 가 그 실패를 못 센다. 타이머는 표본 없이 계열을 못 내 카운터를 따로 둔다 (APP-755)
         Traffic.entries.forEach { traffic -> OUTCOMES.forEach { finished(it, traffic).increment(0.0) } }
     }

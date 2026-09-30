@@ -14,7 +14,9 @@ import org.springframework.messaging.simp.config.MessageBrokerRegistry
 import org.springframework.messaging.simp.config.SimpleBrokerRegistration
 import java.time.Clock
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 class TranscriptionStompConfigTest {
     @Test
@@ -40,6 +42,19 @@ class TranscriptionStompConfigTest {
                 .isInstanceOf(ThreadPoolExecutor.CallerRunsPolicy::class.java)
         } finally {
             executor.shutdown()
+        }
+    }
+
+    @Test
+    fun `inbound 처리는 가상 스레드에서 돌아 블로킹 호출이 스레드 풀을 고갈시키지 않는다`() {
+        val executor = config().stompInboundExecutor()
+        val virtual = CompletableFuture<Boolean>()
+        try {
+            executor.execute { virtual.complete(Thread.currentThread().isVirtual) }
+
+            assertThat(virtual.get(5, TimeUnit.SECONDS)).isTrue()
+        } finally {
+            executor.close()
         }
     }
 

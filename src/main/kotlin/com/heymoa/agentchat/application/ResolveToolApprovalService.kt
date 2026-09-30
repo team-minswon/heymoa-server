@@ -1,5 +1,7 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
+import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import org.slf4j.LoggerFactory
@@ -25,6 +27,9 @@ class ResolveToolApprovalService(
         } catch (e: AgentChatUpstreamRejectedException) {
             toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId)
             throw ApprovalNotFoundException("heymoa-ai 가 멈춰 선 자리가 이 승인이 아닙니다: $approvalId", e)
+        } catch (e: AgentChatAiBusyException) {
+            toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId)
+            throw AgentChatBusyException(e.retryAfterSeconds)
         } catch (e: Exception) {
             toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId)
             log.warn(

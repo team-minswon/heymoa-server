@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.web.server.servlet.ServletWebServerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.task.SimpleAsyncTaskExecutor
 import org.springframework.messaging.simp.config.ChannelRegistration
 import org.springframework.messaging.simp.config.MessageBrokerRegistry
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
@@ -45,6 +46,7 @@ class TranscriptionStompConfig(
 
     override fun configureClientInboundChannel(registration: ChannelRegistration) {
         registration.interceptors(noteTopicSubscriptionInterceptor)
+        registration.executor(stompInboundExecutor())
     }
 
     override fun configureClientOutboundChannel(registration: ChannelRegistration) {
@@ -70,6 +72,12 @@ class TranscriptionStompConfig(
     fun noteTopicRevalidationScheduler(): ThreadPoolTaskScheduler = ThreadPoolTaskScheduler().apply {
         poolSize = 1
         setThreadNamePrefix("note-topic-revalidation-")
+    }
+
+    /** 구독 인가처럼 DB 를 기다리는 처리가 플랫폼 스레드를 쥐고 오디오 프레임을 막지 않게 가상 스레드로 돌린다. */
+    @Bean(destroyMethod = "close")
+    fun stompInboundExecutor(): SimpleAsyncTaskExecutor = SimpleAsyncTaskExecutor("stomp-inbound-").apply {
+        setVirtualThreads(true)
     }
 
     @Bean
