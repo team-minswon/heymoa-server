@@ -41,6 +41,23 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(segmentJpaRepository.findById(result.segmentId)).isPresent
     }
 
+    @Test
+    fun `업체가 토큰에 붙인 화자 같은 필드도 tokens 열에 남긴다`() {
+        val session = saveSession(active = true)
+        val spoken = TranscriptToken(" 안녕 ", 0, 400, true, null, null, mapOf("speaker" to "2"))
+        val command = PersistTranscriptSegmentCommand(
+            requireNotNull(session.id),
+            utterance(spoken) { it },
+            clock.instant(),
+        )
+
+        val result = requireNotNull(handler(command))
+
+        val tokens = requireNotNull(segmentJpaRepository.findById(result.segmentId).get().tokens)
+        // jsonb 가 `"키": 값` 으로 다시 쓴다
+        assertThat(tokens).contains("\"speaker\": \"2\"", "\"text\": \" 안녕 \"")
+    }
+
     // 옛 부착은 밀려난 걸 알기 전까지 업체 응답을 저장하고, 새 부착은 같은 소리를 다시 받아 전사한다.
     // 둘 다 사는 발화는 먼저 저장된 것 하나다(docker 실측 re/0925-201730-web-reset)
     @Test

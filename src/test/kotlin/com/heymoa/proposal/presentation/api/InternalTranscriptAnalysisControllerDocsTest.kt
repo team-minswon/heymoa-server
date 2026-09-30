@@ -10,6 +10,7 @@ import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
+import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.dto.ProposalHeadProjection
 import com.heymoa.proposal.application.dto.TranscriptAnalysisRunResult
 import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshot
@@ -30,6 +31,8 @@ import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.tsidParameter
 import io.mockk.every
+import io.mockk.slot
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -319,6 +322,37 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
             "CONTEXT_APPLY_INVALID",
             VALID_BODY,
         )
+    }
+
+    @Test
+    fun `ai 가 거른 새 명제의 버림 사유를 받는다`() {
+        val command = slot<ApplyTranscriptAnalysisRunCommand>()
+        every { applyService(capture(command)) } returns result(TranscriptAnalysisRunStatus.PARTIAL_RECORDED)
+
+        mockMvc.perform(
+            put("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}", DocsFixtures.NOTE_ID, RUN_ID)
+                .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_BODY.replace("\"SEMANTIC_UNIT_LIMIT\"", "\"SCREENED_ANSWER\",\"SCREENED_JUDGE\"")),
+        )
+            .andExpect(status().isOk)
+        assertThat(command.captured.drops.map { it.name }).containsExactly("SCREENED_ANSWER", "SCREENED_JUDGE")
+    }
+
+    // ai 가 버림 사유를 늘릴 때마다 server 가 요청 전체를 400 으로 거절하면 lane 이 멈춘다. 사유는 기록용이다.
+    @Test
+    fun `모르는 버림 사유는 UNKNOWN 으로 받는다`() {
+        val command = slot<ApplyTranscriptAnalysisRunCommand>()
+        every { applyService(capture(command)) } returns result(TranscriptAnalysisRunStatus.PARTIAL_RECORDED)
+
+        mockMvc.perform(
+            put("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}", DocsFixtures.NOTE_ID, RUN_ID)
+                .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_BODY.replace("\"SEMANTIC_UNIT_LIMIT\"", "\"SEMANTIC_UNIT_LIMIT\",\"NOT_YET_KNOWN\"")),
+        )
+            .andExpect(status().isOk)
+        assertThat(command.captured.drops.map { it.name }).containsExactly("SEMANTIC_UNIT_LIMIT", "UNKNOWN")
     }
 
     @Test

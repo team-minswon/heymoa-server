@@ -4,6 +4,7 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNoteMismatchException
+import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.TranscriptAnalysisRun
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -41,6 +42,14 @@ class StartTranscriptAnalysisRunHandler(
                 run.endSequence,
                 run.dropReasons.size,
             )
+            if (TranscriptAnalysisDropReason.UNKNOWN.name in run.dropReasons) {
+                log.warn(
+                    "모르는 버림 사유를 UNKNOWN 으로 기록: noteId={}, runId={}, unknownCount={}",
+                    run.noteId,
+                    run.id,
+                    run.dropReasons.count { it == TranscriptAnalysisDropReason.UNKNOWN.name },
+                )
+            }
         }
         return run
     }

@@ -1,5 +1,7 @@
 package com.heymoa.transcription.domain
 
+import com.fasterxml.jackson.annotation.JsonAnyGetter
+
 /**
  * 전사 업체가 내는 토큰 하나.
  *
@@ -21,6 +23,8 @@ data class TranscriptToken(
     val isFinal: Boolean,
     val confidence: Double?,
     val language: String?,
+    /** 위 필드에 없는 업체 필드(화자 등). 읽지도 쓰지도 않고, 발화 행 `tokens` 에 다른 필드와 같은 층으로 남기기만 한다. */
+    @get:JsonAnyGetter val extra: Map<String, Any?> = emptyMap(),
 ) {
     /** 발화가 여기서 끝났다. 텍스트에 안 넣는다. */
     val isEndMarker: Boolean get() = text == END_MARKER
