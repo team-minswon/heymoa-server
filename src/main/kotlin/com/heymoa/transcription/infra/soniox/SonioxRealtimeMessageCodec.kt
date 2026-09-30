@@ -99,12 +99,20 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
         isFinal = node.path("is_final").asBoolean(false),
         confidence = node.path("confidence").takeIf { it.isNumber }?.asDouble(),
         language = node.path("language").takeIf { it.isString }?.asString(),
-        extra = node.properties().filter { it.key !in TOKEN_FIELDS }
+        extra = node.properties()
+            .filter { it.key !in RESERVED_KEYS && it.value.isValueNode && !it.value.isTooLong() }
             .associate { it.key to objectMapper.treeToValue(it.value, Any::class.java) },
     )
 
+    private fun JsonNode.isTooLong() = isString && asString().length > MAX_EXTRA_STRING
+
     companion object {
-        private val TOKEN_FIELDS = setOf("text", "start_ms", "end_ms", "is_final", "confidence", "language")
+        // 업체가 읽는 여섯 필드와, 그 값을 tokens 열에 쓸 때 쓰는 이름. 겹치면 JSON 에 같은 키가 둘 나간다
+        private val RESERVED_KEYS = setOf(
+            "text", "start_ms", "end_ms", "is_final", "confidence", "language",
+            "startMs", "endMs", "isFinal", "isMarker", "isEndMarker", "isFinalizeMarker", "extra",
+        )
+        private const val MAX_EXTRA_STRING = 200
 
         /** 브라우저가 보내는 그대로다. 바꾸려면 `CaptureContract` 와 web 을 같이 고쳐야 한다. */
         const val AUDIO_FORMAT = "pcm_s16le"

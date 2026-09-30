@@ -74,6 +74,18 @@ class SonioxRealtimeMessageCodecTest :
                 token.text shouldBe "안녕"
             }
 
+            // extra 는 tokens 열에 모델 필드와 같은 층으로 쓰여, 같은 이름이면 시각·확정 여부를 덮는다. 크기도 묶어 둔다.
+            it("extra 는 우리 필드 이름과 겹치거나 스칼라가 아니거나 긴 값을 싣지 않는다") {
+                val long = "x".repeat(201)
+                val event = codec.single(
+                    """{"tokens":[{"text":"안녕","start_ms":0,"end_ms":400,"is_final":true,"startMs":9,"isFinal":false,"speaker":"2","nested":{"a":1},"list":[1],"long":"$long","score":0.5,"flag":true}]}""",
+                )
+
+                val token = (event as SonioxRealtimeTranscriptionEvent.Tokens).tokens.single()
+                token.extra shouldBe mapOf("speaker" to "2", "score" to 0.5, "flag" to true)
+                token.startMs shouldBe 0
+            }
+
             // isFinal 과 <end> 는 다른 질문이다. 같은 것으로 보면 저장 구조가 틀어진다.
             it("발화 끝 표시를 토큰으로 읽는다") {
                 val event = codec.single(
