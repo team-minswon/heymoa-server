@@ -1,10 +1,11 @@
 package com.heymoa.agentchat.infra
 
 import org.slf4j.MDC
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.task.SimpleAsyncTaskExecutor
 import org.springframework.core.task.TaskDecorator
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 
 /**
  * 구독 전용 executor. 일반 `applicationTaskExecutor`·STOMP 스케줄러와 분리해, 오래 도는 스트림이 공용
@@ -13,21 +14,21 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 @Configuration
 class AgentChatExecutorConfig {
     /**
-     * 붙어 있는 연결을 센다. `queue=0` 이라 65번째는 기다리지 않고 즉시 거부되고 503 이 된다 — 큐에서
-     * 기다리면 브라우저는 열린 줄 알고 아무것도 못 받는다. 거부돼도 턴은 계속 돈다.
+     * 구독 하나가 가상 스레드 하나다. 펌프는 200ms 마다 자는 루프라 플랫폼 스레드를 쥐면 상한이 스레드 수가
+     * 된다 — 몰림 시험에서 64 에 막혀 `202` 를 받은 턴의 구독이 503 이었다.
      *
-     * 64는 안 잰 값이다. 「사람당 탭 몇 개」를 재고 다시 정해야 한다.
+     * 상한을 넘으면 기다리지 않고 즉시 거부되고 503 이 된다 — 큐에서 기다리면 브라우저는 열린 줄 알고
+     * 아무것도 못 받는다. 거부돼도 턴은 계속 돈다. 구독 하나가 드는 것은 Valkey 폴링 초당 5번과 하트비트마다
+     * 턴 행 조회 하나다.
      */
-    @Bean(AGENT_CHAT_SUBSCRIPTION_EXECUTOR, destroyMethod = "shutdown")
-    fun agentChatSubscriptionExecutor(): ThreadPoolTaskExecutor = ThreadPoolTaskExecutor().apply {
-        corePoolSize = MAX_CONCURRENT_SUBSCRIPTIONS
-        maxPoolSize = MAX_CONCURRENT_SUBSCRIPTIONS
-        queueCapacity = 0
-        setAllowCoreThreadTimeOut(true)
-        keepAliveSeconds = 60
-        setThreadNamePrefix("agent-chat-sub-")
+    @Bean(AGENT_CHAT_SUBSCRIPTION_EXECUTOR, destroyMethod = "close")
+    fun agentChatSubscriptionExecutor(
+        @Value("\${agent-chat.turn-stream.max-subscriptions:$DEFAULT_MAX_SUBSCRIPTIONS}") maxSubscriptions: Int,
+    ): SimpleAsyncTaskExecutor = SimpleAsyncTaskExecutor("agent-chat-sub-").apply {
+        setVirtualThreads(true)
+        concurrencyLimit = maxSubscriptions
+        setRejectTasksWhenLimitReached(true)
         setTaskDecorator(mdcPropagating())
-        initialize()
     }
 
     /**
@@ -50,7 +51,7 @@ class AgentChatExecutorConfig {
     companion object {
         const val AGENT_CHAT_SUBSCRIPTION_EXECUTOR = "agentChatSubscriptionExecutor"
 
-        /** 동시에 붙어 있는 연결. 여기서 거부되면 503이고 턴은 계속 돈다. */
-        const val MAX_CONCURRENT_SUBSCRIPTIONS = 64
+        /** 동시에 붙어 있는 연결. 여기서 거부되면 503이고 턴은 계속 돈다. 몰림 시험이 잰 값은 docs 몰림 절에 있다. */
+        const val DEFAULT_MAX_SUBSCRIPTIONS = 512
     }
 }

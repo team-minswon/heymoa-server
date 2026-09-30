@@ -23,6 +23,10 @@ class AgentChatTurnRepositoryImpl(private val jpaRepository: AgentChatTurnJpaRep
 
     override fun findAllLive(): List<AgentChatTurn> = jpaRepository.findAllByStatusIn(AgentChatTurnStatus.LIVE)
 
+    override fun findByIdForUpdate(id: String): AgentChatTurn? = jpaRepository.findForUpdate(id)
+
+    override fun delete(id: String) = jpaRepository.deleteById(id)
+
     @Transactional
     override fun resumeFromApproval(id: String, now: Instant): Boolean = jpaRepository.resumeFromApproval(id, now) > 0
 

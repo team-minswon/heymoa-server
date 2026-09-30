@@ -4,8 +4,11 @@ import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
 import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
+import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.common.application.LoadBalancerDrainingEvent
+import io.micrometer.core.instrument.Gauge
+import io.micrometer.core.instrument.Metrics
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
@@ -60,6 +63,16 @@ class AgentChatStreamPump(
     private var closeWindow: CloseWindow? = null
 
     private val open = AtomicInteger()
+
+    /** 붙어 있는 구독 수. 여기가 차서 거부되는 것은 503일 뿐 턴은 계속 돈다. */
+    val openStreams: Int
+        get() = open.get()
+
+    init {
+        Gauge.builder("agentchat.stream.active") { open.get().toDouble() }
+            .description("붙어 있는 agent 채팅 구독 수")
+            .register(Metrics.globalRegistry)
+    }
 
     private class CloseWindow(val from: Instant, val width: Duration)
 
@@ -162,18 +175,24 @@ class AgentChatStreamPump(
      * 꼬리가 종료 프레임이면 커서 앞이라도 한 번 더 보낸다 — web 은 그것을 봐야 히스토리를 다시 읽는다.
      * 없으면 그냥 닫고, web 이 재접속했다가 `reconcile` 로 푼다.
      *
+     * 굳은 것과 같은 자리가 둘 더 있다 — 승인 카드가 꼬리인 승인 대기(사람이 답할 때까지 더 올 것이 없다)와,
+     * 행이 없는 턴(ai 가 두 번 다 자리 없음이라 server 가 지웠다). 둘 다 안 닫으면 절대 상한 30분까지 매달린다.
+     *
      * 하트비트 주기에만 본다. 그 시각이 곧 「이만큼 조용했다」라 노브를 하나 더 두지 않는다.
      * 굳은 것을 못 봤으면 계속 연다 — 조회 한 번 실패로 도는 스트림을 닫으면 답이 화면에서 사라진다.
      */
     private fun closeIfSettled(chatId: String, turnId: String, emitter: SseEmitter): Boolean {
-        val tail = try {
-            if (turnRepository.findById(turnId)?.status?.terminal != true) return false
-            reader.tail(turnId)
+        val (status, tail) = try {
+            val status = turnRepository.findById(turnId)?.status
+            if (status != null && !status.terminal && status != AgentChatTurnStatus.WAITING_APPROVAL) return false
+            status to status?.let { reader.tail(turnId) }
         } catch (e: Exception) {
             log.warn("턴이 굳었는지 못 봤습니다: chatId={}, turnId={}, reason={}", chatId, turnId, e.javaClass.simpleName)
             return false
         }
-        tail?.takeIf { it.name in AgentChatEventNames.STREAM_CLOSING }?.let { send(emitter, frameOf(it)) }
+        val closing = tail?.takeIf { it.name in AgentChatEventNames.STREAM_CLOSING }
+        if (status == AgentChatTurnStatus.WAITING_APPROVAL && closing == null) return false
+        closing?.let { send(emitter, frameOf(it)) }
         runCatching { emitter.complete() }
         return true
     }

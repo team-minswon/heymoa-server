@@ -3,7 +3,6 @@ package com.heymoa.agentchat.presentation.api
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
-import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SUBSCRIPTION_EXECUTOR
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
@@ -14,9 +13,7 @@ import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.http.HttpStatus
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import java.time.Duration
 import java.time.Instant
 
@@ -29,7 +26,7 @@ class AgentChatTurnEventsControllerApiTest(
     private val startHandler: StartAgentChatTurnHandler,
     private val streams: TurnStreams,
     private val fixtures: Fixtures,
-    @Qualifier(AGENT_CHAT_SUBSCRIPTION_EXECUTOR) private val subscriptionExecutor: ThreadPoolTaskExecutor,
+    private val pump: AgentChatStreamPump,
 ) : AbstractApiTest() {
     private data class Turn(val f: MemberWithNote, val chatId: String, val turnId: String)
 
@@ -58,8 +55,8 @@ class AgentChatTurnEventsControllerApiTest(
 
     private fun awaitNoActiveStreams() {
         val deadline = Instant.now().plusSeconds(15)
-        while (subscriptionExecutor.activeCount > 0 && Instant.now().isBefore(deadline)) Thread.sleep(100)
-        assertThat(subscriptionExecutor.activeCount).isZero()
+        while (pump.openStreams > 0 && Instant.now().isBefore(deadline)) Thread.sleep(100)
+        assertThat(pump.openStreams).isZero()
     }
 
     /** 1 */
@@ -258,7 +255,7 @@ class AgentChatTurnEventsControllerApiTest(
         val t = turn()
         val stream = open(t)
         assertThat(stream.next(Duration.ofSeconds(5))).isNotNull()
-        assertThat(subscriptionExecutor.activeCount).isEqualTo(1)
+        assertThat(pump.openStreams).isEqualTo(1)
 
         stream.close()
 

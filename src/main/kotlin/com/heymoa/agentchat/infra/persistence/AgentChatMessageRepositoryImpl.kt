@@ -12,4 +12,6 @@ class AgentChatMessageRepositoryImpl(private val jpaRepository: AgentChatMessage
 
     override fun findUserMessageByTurnId(turnId: String): AgentChatMessage? =
         jpaRepository.findFirstByTurnIdAndRoleOrderByCreatedAtAsc(turnId, AgentChatMessageRole.USER)
+
+    override fun deleteByTurnId(turnId: String) = jpaRepository.deleteByTurnId(turnId)
 }

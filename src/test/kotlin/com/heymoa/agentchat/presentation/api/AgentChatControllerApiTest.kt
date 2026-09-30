@@ -189,6 +189,63 @@ class AgentChatControllerApiTest(
         assertThat(ai.takeRequest(300, TimeUnit.MILLISECONDS)).isNull()
     }
 
+    /** ai 의 자리 없음은 429 다 — 5xx 면 Service Connect 가 바쁜 태스크를 빼 버린다. 사용자에게는 503 으로 바뀐다. */
+    private fun busy() = MockResponse()
+        .setResponseCode(429)
+        .setHeader("Content-Type", "application/json")
+        .setHeader("Retry-After", "10")
+        .setBody("""{"code":"CAPACITY","message":"동시 턴 자리가 다 찼습니다"}""")
+
+    /** 몰림 1 — 거절은 202 전이다. 받아 놓고 30초 뒤 실패로 알리지 않는다. */
+    @Test
+    fun `ai 가 두 번 다 자리가 없으면 503 과 Retry-After 이고 턴·질문 행이 안 남는다`() {
+        val f = fixtures.memberWithNote()
+        val chatId = chat(f)
+        repeat(2) { ai.enqueue(busy()) }
+
+        sendMessage(f, chatId)
+            .statusCode(HttpStatus.SERVICE_UNAVAILABLE.value())
+            .header("Retry-After", "10")
+            .body("error.code", equalTo("AGENT_CHAT_AI_BUSY"))
+
+        assertThat(turnRepository.findLatestByChatId(chatId)).isNull()
+        assertThat(contents(chatId, AgentChatMessageRole.USER)).isEmpty()
+    }
+
+    /** 몰림 2 — 한 태스크가 찼다고 전체가 찬 것은 아니다. */
+    @Test
+    fun `첫 태스크만 차 있으면 한 번 더 보내 202 다`() {
+        val f = fixtures.memberWithNote()
+        val chatId = chat(f)
+        ai.enqueue(busy())
+        ai.enqueue(accepted())
+
+        val turnId: String = sendMessage(f, chatId)
+            .statusCode(HttpStatus.ACCEPTED.value()).extract().path("data.turnId")
+
+        assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
+        assertThat(ai.takeRequest(1, TimeUnit.SECONDS)).isNotNull
+        assertThat(ai.takeRequest(1, TimeUnit.SECONDS)).isNotNull
+    }
+
+    /** 몰림 3 — 바쁜 것은 아픈 것이 아니다. 회로가 열리면 30초 동안 전원이 실패한다. */
+    @Test
+    fun `자리 없음은 회로를 안 연다`() {
+        val f = fixtures.memberWithNote()
+        repeat(6) {
+            val chatId = chat(f)
+            repeat(2) { ai.enqueue(busy()) }
+            sendMessage(f, chatId).statusCode(HttpStatus.SERVICE_UNAVAILABLE.value())
+        }
+        val chatId = chat(f)
+        ai.enqueue(accepted())
+
+        val turnId: String = sendMessage(f, chatId)
+            .statusCode(HttpStatus.ACCEPTED.value()).extract().path("data.turnId")
+
+        assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
+    }
+
     /** 6 */
     @Test
     fun `남의 대화에는 404 이고 ai 를 안 부른다`() {
@@ -232,6 +289,23 @@ class AgentChatControllerApiTest(
         ai.enqueue(MockResponse().setResponseCode(404))
 
         resolve(f, chatId).statusCode(HttpStatus.NOT_FOUND.value()).body("error.code", equalTo("APPROVAL_NOT_FOUND"))
+
+        assertThat(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
+    }
+
+    /** 몰림 6 — 승인 재개도 자리가 없으면 202 전에 돌려준다. 카드는 살아 있고 잠시 뒤 다시 누른다. */
+    @Test
+    fun `승인 재개도 두 번 다 자리가 없으면 503 과 Retry-After 이고 카드는 살아 있다`() {
+        val f = fixtures.memberWithNote()
+        val chatId = chat(f)
+        val turnId = waitingApproval(f, chatId)
+        repeat(2) { ai.enqueue(busy()) }
+
+        resolve(f, chatId)
+            .statusCode(HttpStatus.SERVICE_UNAVAILABLE.value())
+            .header("Retry-After", "10")
+            .body("error.code", equalTo("AGENT_CHAT_AI_BUSY"))
 
         assertThat(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)

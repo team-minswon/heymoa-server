@@ -1,17 +1,24 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
+import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
+import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import java.net.SocketTimeoutException
 
 /**
  * 질문 하나를 접수한다 — 검증 · 턴 행 · ai 에 `202` — 하고 턴 id 를 돌려준다.
  *
  * ai 호출이 실패해도 던지지 않는다. 턴 행은 이미 서 있으므로 실패로 굳혀야 화면이 스피너에서
  * 빠져나온다. 정산이 `turn_failed` 를 쓰고, 브라우저는 그것을 스트림의 첫 프레임으로 받는다.
+ *
+ * 하나만 던진다 — ai 가 턴을 시작하기 전에 거절한 것(자리 없음 429 `CAPACITY` · 내려가는 중 503 `DRAINING`).
+ * 그때는 행을 지우고 `202` 대신 「잠시 뒤」를 돌려준다. 받아 놓고 실패로 알리면 사용자는 더 늦게, 더 모호한 실패를 본다.
  */
 @Service
 class SendAgentChatMessageService(
@@ -20,6 +27,7 @@ class SendAgentChatMessageService(
     private val startAgentChatTurnHandler: StartAgentChatTurnHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
     private val settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
+    private val streamWriter: AgentChatStreamWriter,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -36,6 +44,16 @@ class SendAgentChatMessageService(
         val turnId = startAgentChatTurnHandler.start(userId, chatId, message, scope)
         try {
             dispatchAgentChatHandler.start(chatId, chat.workspaceId, turnId, userId, message, scope)
+        } catch (e: AgentChatAiBusyException) {
+            // 지워야 대화가 풀린다(대화당 도는 턴 하나). 질문 행도 같이 가야 히스토리에 답 없는 질문이 안 남는다.
+            // 못 지우면 굳혀서 푼다 — 그대로 두면 워치독이 걷을 때까지 그 대화에 새 질문이 409 다.
+            runCatching { startAgentChatTurnHandler.discard(turnId) }.onFailure {
+                log.warn("ai 가 받지 않은 턴을 못 지워 실패로 굳힙니다: chatId={}, turnId={}", chatId, turnId, it)
+                settleAgentChatTurnHandler.settle(chatId, turnId, Forced.Failed(TurnFailureCode.UPSTREAM_ERROR))
+                return turnId
+            }
+            log.info("ai 가 턴을 받지 않았습니다(자리 없음 · 내려가는 중): chatId={}, turnId={}", chatId, turnId)
+            throw AgentChatBusyException(e.retryAfterSeconds)
         } catch (e: Exception) {
             val code = when (e) {
                 is AgentChatDispatchException -> e.failureCode
@@ -54,7 +72,16 @@ class SendAgentChatMessageService(
                 e.javaClass.simpleName,
             )
             settleAgentChatTurnHandler.settle(chatId, turnId, Forced.Failed(code))
+            // 시간 초과는 ai 가 받았는지 모르는 실패다. 받았다면 아무도 안 보는 턴이 자리를 쥐고 끝까지 돈다.
+            if (e.timedOut()) cancelOnAi(chatId, turnId)
         }
         return turnId
     }
+
+    private fun Throwable.timedOut() = generateSequence(this) { it.cause }.any { it is SocketTimeoutException }
+
+    private fun cancelOnAi(chatId: String, turnId: String) = runCatching { streamWriter.markCancelled(turnId) }
+        .onFailure {
+            log.warn("취소 키를 못 세웠습니다: chatId={}, turnId={}, reason={}", chatId, turnId, it.javaClass.simpleName)
+        }
 }

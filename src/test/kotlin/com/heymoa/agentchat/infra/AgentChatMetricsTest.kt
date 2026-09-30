@@ -11,7 +11,6 @@ import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.Meter
 import io.micrometer.core.instrument.Metrics
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 
@@ -25,8 +24,7 @@ class AgentChatMetricsTest :
             AgentChatMetrics.OUTCOME_FAILED,
         )
 
-        fun metrics(testWorkspaceIds: Set<String> = emptySet()) =
-            AgentChatMetrics(ThreadPoolTaskExecutor(), TestTraffic(testWorkspaceIds))
+        fun metrics(testWorkspaceIds: Set<String> = emptySet()) = AgentChatMetrics(TestTraffic(testWorkspaceIds))
 
         // 채팅 실패는 원값 10건인데 증분은 4건이었다. 계열이 첫 실패에서 태어나 increase() 가 그 실패를 못 센다 (APP-755)
         it("턴 결과 카운터를 결과·traffic 조합마다 0 으로 미리 낸다") {

@@ -16,6 +16,7 @@ import com.heymoa.agentchat.application.dto.AgentChatSummary
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.application.dto.RunningTurn
 import com.heymoa.agentchat.application.dto.ToolEventResult
+import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
 import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
@@ -49,7 +50,10 @@ import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
+import org.springframework.restdocs.headers.HeaderDocumentation.headerWithName
+import org.springframework.restdocs.headers.HeaderDocumentation.responseHeaders
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
 import org.springframework.restdocs.payload.JsonFieldType
@@ -58,6 +62,7 @@ import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
@@ -151,7 +156,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             "GET /v1/agent-chats/{chatId}/turns/{turnId}/events 로 붙어 받는다 (이벤트 계약은 asyncapi-web-server.yml). " +
             "heymoa-ai 호출이 실패해도 202 다: 턴은 FAILED 로 굳고 스트림의 첫 프레임이 turn_failed 다. " +
             "검증은 접수 전에 끝난다 — 없거나 소유하지 않은 채팅은 404, 범위 상한(20) 초과·잘못된 TSID·워크스페이스 밖 id는 400. " +
-            "409는 실패가 아니라 재진입 신호다: 이미 도는 턴이 있으면 details[0] 의 activeTurnId 로 그 턴을 이어받는다."
+            "409는 실패가 아니라 재진입 신호다: 이미 도는 턴이 있으면 details[0] 의 activeTurnId 로 그 턴을 이어받는다. " +
+            "**몰리면 접수 전에 거절한다** — heymoa-ai 에 자리가 없거나 내려가는 중이면 503 AGENT_CHAT_AI_BUSY. " +
+            "턴 행을 남기지 않고 Retry-After(초) 뒤 같은 질문을 다시 보내면 된다."
 
     private val cancelTurnDescription =
         "도는 턴을 세운다. **멱등이다** — 이미 끝난 턴에 눌러도 204다. " +
@@ -170,7 +177,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             "본문은 decision 한 필드뿐이고 질문과 범위는 그 턴의 USER 행에서 다시 읽는다. " +
             "그 승인을 부른 본인만 호출할 수 있다 — 아니면 403. " +
             "승인 요청이 없거나 이미 처리됐거나 heymoa-ai 가 멈춰 선 자리가 그 승인이 아니면 404, " +
-            "decision 이 APPROVED/REJECTED 가 아니면 400이다."
+            "decision 이 APPROVED/REJECTED 가 아니면 400이다. " +
+            "몰리면 전송과 같이 접수 전에 거절하고 승인은 다시 누를 수 있게 되돌린다 — " +
+            "503 AGENT_CHAT_AI_BUSY, Retry-After(초)."
 
     private val chatsDescription =
         "그 워크스페이스의 **내** 대화 목록. updatedAt 내림차순 최근 50개이고, 첫 번째가 마지막으로 쓴 대화다. " +
@@ -454,6 +463,38 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     ),
                     snippets = arrayOf(
                         pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    /** 몰림의 두 거절. 턴 행이 안 남고 `Retry-After` 가 실린다 — 화면은 입력을 되살리고 그 뒤에 다시 보낸다. */
+    @Test
+    @WithMockMember
+    fun `ai 에 자리가 없으면 접수 전에 503 이고 다시 보낼 시각이 실린다`() {
+        every { sendAgentChatMessageService(any(), any(), any(), any(), any()) } throws AgentChatBusyException(10)
+
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/messages", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"message":"안녕"}"""),
+        )
+            .andExpect(status().isServiceUnavailable)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_AI_BUSY"))
+            .andExpect(header().string(HttpHeaders.RETRY_AFTER, "10"))
+            .andDo(
+                document(
+                    identifier = "sendAgentChatMessage_AgentChatBusyException",
+                    resourceDetails = agentChatResource(
+                        "메시지 전송 (턴 접수)",
+                        sendMessageDescription,
+                        requestSchema = "SendAgentChatMessageRequest",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseHeaders(headerWithName(HttpHeaders.RETRY_AFTER).description("다시 보내도 되는 때까지 초")),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
                 ),
@@ -784,6 +825,37 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     ),
                     snippets = arrayOf(
                         pathParameters(*approvalPathParameters().toTypedArray()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `승인을 이을 ai 자리가 없으면 503 이고 다시 보낼 시각이 실린다`() {
+        every { resolveToolApprovalService(any(), any(), any(), any()) } throws AgentChatBusyException(10)
+
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve", chatId, approvalId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"decision":"APPROVED"}"""),
+        )
+            .andExpect(status().isServiceUnavailable)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_AI_BUSY"))
+            .andExpect(header().string(HttpHeaders.RETRY_AFTER, "10"))
+            .andDo(
+                document(
+                    identifier = "resolveToolApproval_AgentChatBusyException",
+                    resourceDetails = agentChatResource(
+                        "도구 승인/거절",
+                        approvalDescription,
+                        "ResolveToolApprovalRequest",
+                        "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(*approvalPathParameters().toTypedArray()),
+                        responseHeaders(headerWithName(HttpHeaders.RETRY_AFTER).description("다시 눌러도 되는 때까지 초")),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
                 ),

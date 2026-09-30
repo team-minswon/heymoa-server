@@ -7,7 +7,6 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
@@ -40,7 +39,7 @@ class SettleAgentChatTurnHandlerTest :
                 mockk(relaxed = true) { every { of(any(), any(), any(), any(), any(), any()) } returns emptyList() },
                 mockk(relaxed = true),
                 mockk(relaxed = true),
-                AgentChatMetrics(ThreadPoolTaskExecutor(), TestTraffic(emptySet())),
+                AgentChatMetrics(TestTraffic(emptySet())),
                 mockk(relaxed = true),
                 Clock.systemUTC(),
                 transactions,
