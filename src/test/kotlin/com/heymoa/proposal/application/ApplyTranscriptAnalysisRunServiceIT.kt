@@ -322,6 +322,29 @@ class ApplyTranscriptAnalysisRunServiceIT(
     }
 
     @Test
+    fun `ai 가 거른 새 명제의 사유 SCREENED_ANSWER · SCREENED_JUDGE 를 drop_reasons 에 남긴다`() {
+        val (noteId, segments) = note()
+        val result = applyService(
+            command(
+                noteId,
+                "run-screened",
+                1,
+                1,
+                delta(
+                    CreateOperation,
+                    kind = ProposalKind.DECISION,
+                    content = "남은 명제",
+                    citations = supports(segments[0]),
+                ),
+                drops = listOf("SCREENED_ANSWER", "SCREENED_JUDGE").map(TranscriptAnalysisDropReason::valueOf),
+            ),
+        )
+        assertThat(result.status).isEqualTo(TranscriptAnalysisRunStatus.PARTIAL_RECORDED)
+        assertThat(runRepository.findById(result.runId)?.dropReasons)
+            .containsExactly("SCREENED_ANSWER", "SCREENED_JUDGE")
+    }
+
+    @Test
     fun `배치 밖 줄을 SUPPORTS 로 인용하면 거절하고 REFERENCES 는 앞 줄을 허용한다`() {
         val (noteId, segments) = note()
         assertThatThrownBy {

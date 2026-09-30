@@ -1,5 +1,8 @@
 package com.heymoa.proposal.domain
 
+import com.fasterxml.jackson.annotation.JsonEnumDefaultValue
+
+/** 기록용이다. ai 가 값을 늘려도 요청 전체를 거절하지 않고 [UNKNOWN] 으로 받는다(요청 DTO 의 `@JsonFormat`). */
 enum class TranscriptAnalysisDropReason {
     SCHEMA_INVALID,
     UNKNOWN_LINE,
@@ -13,4 +16,9 @@ enum class TranscriptAnalysisDropReason {
     OPERATION_INVARIANT,
     SEMANTIC_UNIT_LIMIT,
     AGENDA_OUT_OF_WINDOW,
+    SCREENED_ANSWER,
+    SCREENED_JUDGE,
+
+    @JsonEnumDefaultValue
+    UNKNOWN,
 }
