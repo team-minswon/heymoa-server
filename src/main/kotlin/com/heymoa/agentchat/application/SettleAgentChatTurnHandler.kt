@@ -98,9 +98,14 @@ class SettleAgentChatTurnHandler(
             terminalFrameOf(turnId, outcome)?.let { (name, data) -> appendAfterCommit(turnId, name, data) }
         }
 
-        val elapsed = turnRepository.findById(turnId)?.let { Duration.between(it.createdAt, now) } ?: Duration.ZERO
+        val turn = turnRepository.findById(turnId)
+        val elapsed = turn?.let { Duration.between(it.createdAt, now) } ?: Duration.ZERO
+        val startDelay = turn?.let { TurnFrames.startDelayOf(frames, it.createdAt) }
         // 커밋에 실패하면 턴은 미정산으로 남고 다시 정산된다. 그때 한 번만 센다
-        afterCommit { metrics.relayFinished(metricOutcomeOf(outcome), elapsed, traffic) }
+        afterCommit {
+            metrics.relayFinished(metricOutcomeOf(outcome), elapsed, traffic)
+            startDelay?.let { metrics.turnStarted(it, traffic) }
+        }
         log.info(
             "agent 채팅 턴을 굳혔습니다: chatId={}, turnId={}, status={}, code={}, frameCount={}, durationMs={}",
             chatId,

@@ -5,6 +5,7 @@ import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
@@ -28,6 +29,7 @@ class SendAgentChatMessageService(
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
     private val settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
     private val streamWriter: AgentChatStreamWriter,
+    private val metrics: AgentChatMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -52,6 +54,7 @@ class SendAgentChatMessageService(
                 settleAgentChatTurnHandler.settle(chatId, turnId, Forced.Failed(TurnFailureCode.UPSTREAM_ERROR))
                 return turnId
             }
+            metrics.sendRejected(AgentChatMetrics.REJECTED_AI_BUSY, metrics.trafficOf { chat.workspaceId })
             log.info("ai 가 턴을 받지 않았습니다(자리 없음 · 내려가는 중): chatId={}, turnId={}", chatId, turnId)
             throw AgentChatBusyException(e.retryAfterSeconds)
         } catch (e: Exception) {
