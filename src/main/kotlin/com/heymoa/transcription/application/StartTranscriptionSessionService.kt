@@ -12,8 +12,6 @@ import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.RecorderDisconnectedException
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
@@ -50,56 +48,50 @@ class StartTranscriptionSessionService(
         val meetingStarts = note.meetingStartedById == null
         val now = clock.instant()
         val open = transcriptionSessionRepository.findOpenByNoteIdForUpdate(command.noteId)
-        // 같은 사람의 READY 는 아직 소리가 없으니 그대로 준다. ACTIVE 는 돌려주지 않는다 — 시작은 늘 새 캡처 시계
-        // (조각 번호 0, 새 AudioContext)라 이어 붙이면 번호가 확정분 아래로 버려지고 캡처 좌표가 옛 소리와 겹친다.
-        // 끊긴 녹음을 잇는 길은 같은 세션으로의 부착(STOMP)이다.
-        if (open != null && open.startedByUserId == command.userId && open.status == TranscriptionSessionStatus.READY &&
-            !open.isReadyExpired(now)
-        ) {
-            log.info(
-                "열린 전사 세션을 다시 돌려줍니다: userId={}, noteId={}, sessionId={}, status={}",
-                command.userId,
-                command.noteId,
-                open.id,
-                open.status,
-            )
-            return StartedTranscriptionSession(TranscriptionSessionResult.from(open), created = false)
-        }
         // 남이 버린 세션은 여기서 걷는다. 워치독도 같은 판정으로 닫지만 주기가 있어서, 누가 바로 시작하면
         // 이 자리가 먼저 걷는다.
-        open?.let {
-            val previousStatus = it.status
-            val reason = when {
-                it.isReadyExpired(now) -> TranscriptionSessionEndReason.READY_TIMEOUT
+        if (open != null) {
+            when (
+                val verdict = OpenSessionTakeover.judge(
+                    open,
+                    command.userId,
+                    command.clientInstanceId,
+                    now,
+                    transcriptionProperties.watchdog.abandonAfter,
+                )
+            ) {
+                OpenSessionVerdict.Reuse -> {
+                    log.info(
+                        "열린 전사 세션을 다시 돌려줍니다: userId={}, noteId={}, sessionId={}, status={}",
+                        command.userId,
+                        command.noteId,
+                        open.id,
+                        open.status,
+                    )
+                    return StartedTranscriptionSession(TranscriptionSessionResult.from(open), created = false)
+                }
 
-                it.isAbandoned(now, transcriptionProperties.watchdog.abandonAfter) ->
-                    TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
+                OpenSessionVerdict.RecorderDisconnected -> throw RecorderDisconnectedException()
 
-                // 자기 세션은 재개 창을 기다리지 않는다. 리스가 살아 있어도 그 세션을 연 탭이 다시 누른 것이면 그 탭은
-                // 이미 떠났다 — detach 는 리스를 안 지워서, 기다리면 새로고침 뒤 10~15초 동안 409 다
-                it.startedByUserId == command.userId &&
-                    (!it.leaseHeld(now) || it.openedBy(command.clientInstanceId)) ->
-                    TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
+                OpenSessionVerdict.AlreadyRecording -> throw ActiveTranscriptionSessionException()
 
-                // 남의 녹음인데 그 기기가 끊겨 있다. 워치독이 곧 닫는다 — 「녹음 중」과 화면이 할 말이 다르다
-                it.status == TranscriptionSessionStatus.ACTIVE && !it.leaseHeld(now) ->
-                    throw RecorderDisconnectedException()
-
-                else -> throw ActiveTranscriptionSessionException()
+                is OpenSessionVerdict.Interrupt -> {
+                    val previousStatus = open.status
+                    interruptHandler.interrupt(note, open, verdict.reason, now)
+                    transcriptionSessionRepository.flush()
+                    log.info(
+                        "버려진 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}, " +
+                            "clientInstanceId={}, sameClient={}",
+                        command.userId,
+                        command.noteId,
+                        open.id,
+                        previousStatus,
+                        verdict.reason,
+                        command.clientInstanceId,
+                        open.openedBy(command.clientInstanceId),
+                    )
+                }
             }
-            interruptHandler.interrupt(note, it, reason, now)
-            transcriptionSessionRepository.flush()
-            log.info(
-                "버려진 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}, " +
-                    "clientInstanceId={}, sameClient={}",
-                command.userId,
-                command.noteId,
-                it.id,
-                previousStatus,
-                reason,
-                command.clientInstanceId,
-                it.openedBy(command.clientInstanceId),
-            )
         }
         note.startMeetingBy(command.userId)
         val session = TranscriptionSession.create(

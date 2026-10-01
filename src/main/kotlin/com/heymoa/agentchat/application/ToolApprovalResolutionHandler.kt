@@ -3,7 +3,6 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.dto.ClaimedApproval
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
-import com.heymoa.agentchat.domain.ToolApprovalStatus
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -38,24 +37,33 @@ class ToolApprovalResolutionHandler(
     @Transactional
     fun validateAndClaim(userId: String, chatId: String, approvalId: String): ClaimedApproval {
         val approval = toolApprovalRepository.findById(approvalId)
-        // 1) 있고 · 이 대화 것이고 · 아직 안 눌렸는가.
+        // 1) 있고 · 이 대화 것이고 · 아직 안 눌렸는가. 2) 부른 사람인가.
         // 404 판정이 403보다 먼저다 — 존재하지 않는 approval에 403을 주면 존재가 새어 나간다.
-        if (approval == null || approval.chatId != chatId || approval.status != ToolApprovalStatus.PENDING) {
-            throw ApprovalNotFoundException("승인 요청이 없거나 이미 처리됐습니다: $approvalId")
+        when (ToolApprovalGate.checkApproval(approval, chatId, userId)) {
+            ToolApprovalGate.Verdict.NOT_FOUND ->
+                throw ApprovalNotFoundException("승인 요청이 없거나 이미 처리됐습니다: $approvalId")
+
+            ToolApprovalGate.Verdict.NOT_OWNER ->
+                throw NotApprovalOwnerException("승인 입력자가 아닙니다: chatId=$chatId, approvalId=$approvalId")
+
+            ToolApprovalGate.Verdict.OK -> Unit
         }
-        // 2) 부른 사람인가.
-        if (approval.requestedByUserId != userId) {
-            throw NotApprovalOwnerException("승인 입력자가 아닙니다: chatId=$chatId, approvalId=$approvalId")
-        }
+        requireNotNull(approval)
         // 3) 지금도 멤버인가. 승인은 스트림 밖 별도 요청이라 그 사이 워크스페이스에서 빠졌을 수 있다.
         val chat = agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
 
         // 4) 저 턴의 것인가. 중지된 턴의 PENDING 행(좀비 카드)을 막는 두 겹 중 첫째다.
         //    `turn_id` 가 비어 있는 옛 행도 여기서 걸린다: 되돌아갈 자리를 모르는 카드다.
-        val turnId = approval.turnId
-            ?: throw ApprovalNotFoundException("되돌아갈 턴이 없는 승인입니다: $approvalId")
-        if (turnRepository.findLiveByChatId(chatId)?.id != turnId) {
-            throw ApprovalNotFoundException("지금 도는 턴의 승인이 아닙니다: $approvalId")
+        val approvalTurnId = approval.turnId
+        val liveTurnId = approvalTurnId?.let { turnRepository.findLiveByChatId(chatId)?.id }
+        val turnId = when (val verdict = ToolApprovalGate.checkTurn(approvalTurnId, liveTurnId)) {
+            is ToolApprovalGate.TurnVerdict.Live -> verdict.turnId
+
+            ToolApprovalGate.TurnVerdict.NoTurn ->
+                throw ApprovalNotFoundException("되돌아갈 턴이 없는 승인입니다: $approvalId")
+
+            ToolApprovalGate.TurnVerdict.NotLive ->
+                throw ApprovalNotFoundException("지금 도는 턴의 승인이 아닙니다: $approvalId")
         }
 
         // 위 검사는 읽은 스냅샷이다. 아무 락도 이 row를 지켜 주지 않으므로, 같은 조건을

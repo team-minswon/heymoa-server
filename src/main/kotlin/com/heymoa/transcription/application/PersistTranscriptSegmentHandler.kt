@@ -7,10 +7,8 @@ import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
-import org.slf4j.event.Level
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.ObjectMapper
@@ -40,35 +38,29 @@ class PersistTranscriptSegmentHandler(
         // 번호가 노트 안에서 매겨지고, 유예 안에 닫힌 세션의 늦은 발화는 새 세션과 같은 노트에 쓴다. 그래서 노트를 잠근다
         val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, command.sessionId)
             ?: throw TranscriptionSessionNotFoundException()
-        if (!session.acceptsLateUtterance()) {
-            // 회의가 끝났으면 받은 시각과 상관없이 거절한다 — ai 가 경계를 본 뒤 행이 붙으면 안 된다
-            if (note.meetingStatus != MeetingStatus.ENDED &&
-                session.inLateUtteranceGrace(
-                    command.receivedAt,
-                    properties.watchdog.abandonAfter,
-                    properties.lateUtteranceGrace,
-                )
-            ) {
-                log.info(
-                    "닫힌 지 유예 안인 세션의 늦은 발화를 저장합니다: sessionId={}, sessionStatus={}, closedAgoMs={}, " +
-                        "receivedAfterCloseMs={}, startedAtMs={}",
-                    command.sessionId,
-                    session.status,
-                    Duration.between(session.endedAt, clock.instant()).toMillis(),
-                    Duration.between(session.endedAt, command.receivedAt).toMillis(),
-                    command.utterance.startedAtMs,
-                )
-            } else {
-                // 회의가 끝나 버리는 것은 의도한 결과라 WARN 이다(소리는 S3 에 남고 화면이 「못 올린 N초」로 알린다).
-                // 세션이 회의 종료로 닫혔든, 유예 안에 닫혔는데 그새 회의가 끝났든 같다. 나머지는 사람이 봐야 할 유실이라 ERROR
-                val level = if (session.endReason == TranscriptionSessionEndReason.MEETING_ENDED ||
-                    note.meetingStatus == MeetingStatus.ENDED
-                ) {
-                    Level.WARN
-                } else {
-                    Level.ERROR
-                }
-                log.atLevel(level).log(
+        when (
+            val verdict = LateUtterancePolicy.judge(
+                session,
+                note.meetingStatus == MeetingStatus.ENDED,
+                command.receivedAt,
+                properties.watchdog.abandonAfter,
+                properties.lateUtteranceGrace,
+            )
+        ) {
+            LateUtteranceVerdict.Accept -> Unit
+
+            LateUtteranceVerdict.AcceptInGrace -> log.info(
+                "닫힌 지 유예 안인 세션의 늦은 발화를 저장합니다: sessionId={}, sessionStatus={}, closedAgoMs={}, " +
+                    "receivedAfterCloseMs={}, startedAtMs={}",
+                command.sessionId,
+                session.status,
+                Duration.between(session.endedAt, clock.instant()).toMillis(),
+                Duration.between(session.endedAt, command.receivedAt).toMillis(),
+                command.utterance.startedAtMs,
+            )
+
+            is LateUtteranceVerdict.Reject -> {
+                log.atLevel(verdict.level).log(
                     "종료된 세션에 온 발화를 버립니다: sessionId={}, sessionStatus={}, endReason={}, startedAtMs={}",
                     command.sessionId,
                     session.status,

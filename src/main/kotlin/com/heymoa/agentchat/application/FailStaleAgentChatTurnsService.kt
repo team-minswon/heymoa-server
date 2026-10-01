@@ -1,7 +1,6 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
-import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
@@ -76,8 +75,7 @@ class FailStaleAgentChatTurnsService(
         val turnId = requireNotNull(turn.id)
         val tail = read.getOrElse { e ->
             // Valkey 가 죽으면 ai 도 못 쓴다 — 진행은 마지막으로 본 때 멈췄다. 막 뜬 인스턴스는 본 적이 없어 `updated_at` 만 쓴다.
-            val lastSeen = maxOf(lastSeenByTurn[turnId] ?: Instant.MIN, turn.updatedAt)
-            if (turn.status == AgentChatTurnStatus.IN_PROGRESS && lastSeen.isBefore(threshold) &&
+            if (StaleTurns.isUnreadTimeout(turn.status, lastSeenByTurn[turnId], turn.updatedAt, threshold) &&
                 timeOut(turn, unread = true)
             ) {
                 log.warn("스트림을 못 읽어 마지막으로 본 시각으로 굳혔습니다: turnId={}, reason={}", turnId, e.javaClass.simpleName)
@@ -86,17 +84,12 @@ class FailStaleAgentChatTurnsService(
             throw e
         }
         // 꼬리가 정하는 상태가 지금 상태면 이미 굳힌 것이다 — 승인 대기 턴의 꼬리가 그 카드인 경우.
-        val terminal = tail?.let(TurnFrames::terminalStatusOf)
-        if (terminal != null && terminal != turn.status) {
-            if (settleAgentChatTurnHandler.settle(turn.chatId, turnId)) return true
+        if (StaleTurns.settlesFirst(turn.status, tail) && settleAgentChatTurnHandler.settle(turn.chatId, turnId)) {
+            return true
         }
-        if (turn.status != AgentChatTurnStatus.IN_PROGRESS) return false
-        // `turn_failed` · `turn_cancelled` 가 꼬리면 이미 굳은 턴이 아직 IN_PROGRESS 로 보이는 틈이다. 건너뛴다.
-        if (tail != null && tail.name in SERVER_TERMINAL_EVENTS) return false
-        // 승인 직후는 ai 가 첫 프레임을 쓰기 전이라 꼬리가 옛 카드다. 재개가 `updated_at` 을 찍으므로 둘 중 최근 것을 본다.
-        val lastSeen = maxOf(tail?.at ?: Instant.MIN, turn.updatedAt)
-        lastSeenByTurn[turnId] = lastSeen
-        return lastSeen.isBefore(threshold) && timeOut(turn, unread = false)
+        val staleness = StaleTurns.stalenessOf(turn.status, tail, turn.updatedAt, threshold)
+        staleness.lastSeen?.let { lastSeenByTurn[turnId] = it }
+        return staleness.stale && timeOut(turn, unread = false)
     }
 
     private fun timeOut(turn: AgentChatTurn, unread: Boolean): Boolean {
@@ -121,7 +114,5 @@ class FailStaleAgentChatTurnsService(
          * 길어진다.
          */
         val STALE_WINDOW: Duration = Duration.ofMinutes(5)
-
-        private val SERVER_TERMINAL_EVENTS = setOf(AgentChatEventNames.TURN_FAILED, AgentChatEventNames.TURN_CANCELLED)
     }
 }
