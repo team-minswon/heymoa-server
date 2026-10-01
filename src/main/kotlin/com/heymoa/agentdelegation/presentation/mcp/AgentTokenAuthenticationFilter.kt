@@ -56,10 +56,7 @@ class AgentTokenAuthenticationFilter(
         val now = clock.instant()
         val delegation = bearerToken(request)?.let { resolveHandler.resolve(it, now) }
         if (delegation == null) {
-            // 정상 흐름이라 DEBUG — 쿠키 인증의 401 과 같은 판단(RestAuthenticationEntryPoint)
-            log.debug("외부 에이전트 인증 거절: uri={}", request.requestURI)
-            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
-            responseWriter.writeError(response, AppErrorType.UNAUTHORIZED)
+            rejectUnauthorized(request, response)
             return
         }
         val retryAfter = usageHandler.retryAfter(delegation.delegationId, now)
@@ -74,8 +71,12 @@ class AgentTokenAuthenticationFilter(
             return
         }
 
-        // 상한을 통과한 요청만 사용으로 센다 — 429 만 받는 에이전트가 유휴 만료를 미루지 못하게
-        resolveHandler.markUsed(delegation.delegationId, now)
+        // 상한을 통과한 요청만 사용으로 센다 — 429 만 받는 에이전트가 유휴 만료를 미루지 못하게.
+        // 판정 뒤에 회수됐으면 잠근 채 다시 본 여기서 같은 401 로 끝난다
+        if (!resolveHandler.markUsed(delegation.delegationId, now)) {
+            rejectUnauthorized(request, response)
+            return
+        }
         authenticate(request, response, delegation)
         val usage = McpRequestUsage()
         request.setAttribute(McpRequestUsage.ACTIVE_DELEGATION_ATTRIBUTE, delegation)
@@ -87,16 +88,27 @@ class AgentTokenAuthenticationFilter(
             filterChain.doFilter(request, cached)
         } finally {
             val failed = usage.toolFailed || cached.status >= 400 || hasJsonRpcError(cached)
-            cached.copyBodyToResponse()
-            usageHandler.record(
-                delegationId = delegation.delegationId,
-                toolName = usage.toolName,
-                outcome = if (failed) AgentDelegationUsageOutcome.FAILED else AgentDelegationUsageOutcome.SUCCEEDED,
-                resultCount = usage.resultCount,
-                durationMs = Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
-                occurredAt = now,
-            )
+            // 클라이언트가 응답 전에 끊으면 복사가 실패한다 — 그래도 상한에 들도록 기록은 남긴다
+            try {
+                cached.copyBodyToResponse()
+            } finally {
+                usageHandler.record(
+                    delegationId = delegation.delegationId,
+                    toolName = usage.toolName,
+                    outcome = if (failed) AgentDelegationUsageOutcome.FAILED else AgentDelegationUsageOutcome.SUCCEEDED,
+                    resultCount = usage.resultCount,
+                    durationMs = Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
+                    occurredAt = now,
+                )
+            }
         }
+    }
+
+    private fun rejectUnauthorized(request: HttpServletRequest, response: HttpServletResponse) {
+        // 정상 흐름이라 DEBUG — 쿠키 인증의 401 과 같은 판단(RestAuthenticationEntryPoint)
+        log.debug("외부 에이전트 인증 거절: uri={}", request.requestURI)
+        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+        responseWriter.writeError(response, AppErrorType.UNAUTHORIZED)
     }
 
     private fun authenticate(

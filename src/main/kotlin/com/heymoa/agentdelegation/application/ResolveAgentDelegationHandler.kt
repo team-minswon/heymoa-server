@@ -40,10 +40,16 @@ class ResolveAgentDelegationHandler(
      *
      * **위임 행을 잠그고 쓴다.** 잠그지 않으면 이 기록이 위임을 읽은 뒤 회수가 커밋되고 그다음 이 기록이 커밋될 때 행
      * 전체가 다시 쓰여 회수가 지워진다 — 회수한 토큰이 되살아난다. 잠그면 회수가 이 기록 뒤에 줄 서거나, 먼저 끝난
-     * 회수를 이 기록이 읽어 그대로 남긴다.
+     * 회수를 이 기록이 읽는다.
+     *
+     * 그래서 잠근 채 **다시 본다.** [resolve] 와 이 기록 사이에 회수가 커밋됐으면 false 이고 아무것도 쓰지 않는다 —
+     * 부르는 쪽은 그 요청을 거절한다. 회수가 이 기록 뒤에 줄 섰다면 이 요청까지는 회수 전의 것이다.
      */
     @Transactional
-    fun markUsed(delegationId: String, now: Instant) {
-        checkNotNull(delegationRepository.findByIdForUpdate(delegationId)).touch(now)
+    fun markUsed(delegationId: String, now: Instant): Boolean {
+        val delegation = checkNotNull(delegationRepository.findByIdForUpdate(delegationId))
+        if (!delegation.isActive(now)) return false
+        delegation.touch(now)
+        return true
     }
 }

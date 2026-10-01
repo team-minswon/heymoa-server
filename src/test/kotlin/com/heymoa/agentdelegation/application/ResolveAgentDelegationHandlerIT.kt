@@ -34,9 +34,23 @@ class ResolveAgentDelegationHandlerIT(
         assertThat(active.workspaceId).isEqualTo(workspace.id)
         assertThat(stored(created.delegation.delegationId).lastUsedAt).isNull()
 
-        resolveAgentDelegationHandler.markUsed(active.delegationId, now)
+        assertThat(resolveAgentDelegationHandler.markUsed(active.delegationId, now)).isTrue()
 
         assertThat(stored(created.delegation.delegationId).lastUsedAt).isNotNull()
+    }
+
+    /** 판정은 잠그지 않으므로 판정과 사용 기록 사이에 회수가 끼어들 수 있다. 기록이 잠근 채 다시 봐야 그 요청이 막힌다. */
+    @Test
+    fun `판정 뒤 회수되면 사용 기록이 거절하고 사용으로 세지 않는다`() {
+        val workspace = fixtures.workspace()
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+        val active = requireNotNull(resolveAgentDelegationHandler.resolve(created.token, Instant.now()))
+
+        revokeAgentDelegationService(member.id!!, active.delegationId)
+
+        assertThat(resolveAgentDelegationHandler.markUsed(active.delegationId, Instant.now())).isFalse()
+        assertThat(stored(active.delegationId).lastUsedAt).isNull()
     }
 
     @Test
