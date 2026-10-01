@@ -11,7 +11,14 @@ interface AgentDelegationJpaRepository : JpaRepository<AgentDelegation, String> 
     @Query("select d from AgentDelegation d where d.id = :id")
     fun findByIdForUpdate(id: String): AgentDelegation?
 
-    fun findByIdAndUserId(id: String, userId: String): AgentDelegation?
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from AgentDelegation d where d.id = :id and d.userId = :userId")
+    fun findByIdAndUserIdForUpdate(id: String, userId: String): AgentDelegation?
 
-    fun findByWorkspaceIdAndUserIdAndRevokedAtIsNull(workspaceId: String, userId: String): List<AgentDelegation>
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+        "select d from AgentDelegation d " +
+            "where d.workspaceId = :workspaceId and d.userId = :userId and d.revokedAt is null",
+    )
+    fun findUnrevokedByWorkspaceIdAndUserIdForUpdate(workspaceId: String, userId: String): List<AgentDelegation>
 }

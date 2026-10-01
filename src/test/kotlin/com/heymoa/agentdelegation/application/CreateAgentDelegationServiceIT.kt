@@ -79,7 +79,12 @@ class CreateAgentDelegationServiceIT(
         )
 
         assertThat(rejected).isInstanceOf(WorkspaceNotFoundException::class.java)
-        assertThat(delegationJpaRepository.findByWorkspaceIdAndUserIdAndRevokedAtIsNull(workspaceId, leaver.id!!))
+        assertThat(
+            delegationJpaRepository.findAll().filter {
+                it.workspaceId == workspaceId && it.userId == leaver.id &&
+                    it.revokedAt == null
+            },
+        )
             .isEmpty()
     }
 }

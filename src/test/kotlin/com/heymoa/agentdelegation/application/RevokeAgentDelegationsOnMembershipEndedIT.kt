@@ -3,6 +3,7 @@ package com.heymoa.agentdelegation.application
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.LeaveWorkspaceService
 import com.heymoa.workspace.application.RemoveWorkspaceMemberService
@@ -10,6 +11,7 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.transaction.PlatformTransactionManager
 import java.time.Instant
 
 class RevokeAgentDelegationsOnMembershipEndedIT(
@@ -19,6 +21,7 @@ class RevokeAgentDelegationsOnMembershipEndedIT(
     private val removeWorkspaceMemberService: RemoveWorkspaceMemberService,
     private val leaveWorkspaceService: LeaveWorkspaceService,
     private val delegationJpaRepository: AgentDelegationJpaRepository,
+    private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
@@ -70,6 +73,23 @@ class RevokeAgentDelegationsOnMembershipEndedIT(
         revokeAgentDelegationService(member.id!!, created.delegation.delegationId)
 
         leaveWorkspaceService(workspace.id!!, member.id!!)
+
+        assertThat(reasonOf(created.delegation.delegationId)).isEqualTo(AgentDelegationRevokeReason.USER)
+    }
+
+    /** 본인 회수가 커밋되기 전에 떠나기가 들어오면, 떠나기의 회수는 그 뒤에 줄 서서 처음 사유를 덮지 않아야 한다. */
+    @Test
+    fun `본인 회수와 떠나기가 겹쳐도 먼저 남은 사유가 지워지지 않는다`() {
+        val workspace = fixtures.workspace()
+        fixtures.addMember(workspace, role = WorkspaceMemberRole.ADMIN)
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+
+        commitBehind(
+            transactionManager,
+            held = { revokeAgentDelegationService(member.id!!, created.delegation.delegationId) },
+            blocked = { leaveWorkspaceService(workspace.id!!, member.id!!) },
+        )
 
         assertThat(reasonOf(created.delegation.delegationId)).isEqualTo(AgentDelegationRevokeReason.USER)
     }

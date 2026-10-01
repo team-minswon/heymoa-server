@@ -11,9 +11,11 @@ class AgentDelegationRepositoryImpl(private val jpaRepository: AgentDelegationJp
 
     override fun findByIdForUpdate(id: String): AgentDelegation? = jpaRepository.findByIdForUpdate(id)
 
-    override fun findByIdAndUserId(id: String, userId: String): AgentDelegation? =
-        jpaRepository.findByIdAndUserId(id, userId)
+    override fun findByIdAndUserIdForUpdate(id: String, userId: String): AgentDelegation? =
+        jpaRepository.findByIdAndUserIdForUpdate(id, userId)
 
-    override fun findUnrevokedByWorkspaceIdAndUserId(workspaceId: String, userId: String): List<AgentDelegation> =
-        jpaRepository.findByWorkspaceIdAndUserIdAndRevokedAtIsNull(workspaceId, userId)
+    override fun findUnrevokedByWorkspaceIdAndUserIdForUpdate(
+        workspaceId: String,
+        userId: String,
+    ): List<AgentDelegation> = jpaRepository.findUnrevokedByWorkspaceIdAndUserIdForUpdate(workspaceId, userId)
 }

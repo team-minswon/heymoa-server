@@ -14,7 +14,8 @@ class RevokeAgentDelegationService(private val repository: AgentDelegationReposi
     /** 이미 회수된 것을 다시 회수해도 성공이다 — 두 번 누른 사용자에게 오류를 보일 이유가 없다. */
     @Transactional
     operator fun invoke(userId: String, delegationId: String) {
-        val delegation = repository.findByIdAndUserId(delegationId, userId) ?: throw AgentDelegationNotFoundException()
+        val delegation =
+            repository.findByIdAndUserIdForUpdate(delegationId, userId) ?: throw AgentDelegationNotFoundException()
         delegation.revoke(AgentDelegationRevokeReason.USER, clock.instant())
         log.info("외부 에이전트 위임 회수: userId={}, delegationId={}, reason=user", userId, delegationId)
     }
