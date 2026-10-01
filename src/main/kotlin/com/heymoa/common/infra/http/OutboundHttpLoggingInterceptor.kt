@@ -13,10 +13,10 @@ import java.util.concurrent.TimeUnit
 /**
  * 외부 HTTP 호출의 경계를 남깁니다.
  *
- * 프로덕션이 깨진 자리가 전부 외부 호출이었습니다 — APP-217은 `HeymoaAiApi`가 10시간 동안 100%
+ * 프로덕션이 깨진 자리가 전부 외부 호출이었습니다 — APP-217은 분석 디스패치가 10시간 동안 100%
  * 실패하는 내내 로그가 0줄이었습니다.
  *
- * **클라이언트마다 로거를 두지 않고 인터셉터 하나로 모읍니다.** `HeymoaAiApi`는 Spring HTTP
+ * **클라이언트마다 로거를 두지 않고 인터셉터 하나로 모읍니다.** `PyannoteApi`는 Spring HTTP
  * Interface(선언형)라 구현 본문이 없어 로거를 넣을 자리가 아예 없고, 나머지 셋도 같은
  * auto-config된 `RestClient.Builder`를 받으므로 여기 한 곳이면 넷이 덮입니다. 앞으로 생기는
  * 클라이언트도 공짜로 걸립니다.

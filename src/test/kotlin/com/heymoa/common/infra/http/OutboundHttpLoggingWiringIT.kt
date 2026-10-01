@@ -51,7 +51,7 @@ class OutboundHttpLoggingWiringIT {
 
     @Test
     fun `requestFactory를 갈아끼워도 경계 로그가 남는다`() {
-        // 실제 클라이언트 셋 중 둘(HeymoaAiApi·AgentChatAiClient)이
+        // 실제 클라이언트 셋 중 둘이
         // factory를 교체한다. 교체가 인터셉터를 날린다면 이 IT만 빨간불이고 프로덕션은 2/3가 0줄이다.
         assertBoundaryLogged { it.requestFactory(SimpleClientHttpRequestFactory()) }
     }

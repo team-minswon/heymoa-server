@@ -10,7 +10,6 @@ import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
-import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import com.heymoa.project.infra.ai.ProjectSummaryRequestReader
 import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
 import com.heymoa.proposal.domain.CitationRole
@@ -37,8 +36,6 @@ import java.util.concurrent.TimeUnit
 class ReceiveProjectSummaryCallbackServiceIT(
     private val capture: CaptureProjectSummaryRequestService,
     private val receive: ReceiveProjectSummaryCallbackService,
-    private val record: RecordProjectAnalysisResponseHandler,
-    private val receipts: ProjectAnalysisResponseReader,
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
     private val summaryViews: ProjectConceptSummaryQueryDao,
@@ -115,7 +112,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
     }
 
     @Test
-    fun `접수 응답보다 먼저 온 성공과 재전달은 같은 결과를 보존합니다`() {
+    fun `첫 콜백이 실행을 처음 묶고 재전달은 같은 결과를 보존합니다`() {
         val f = fixtures.memberWithNote()
         fixtures.description(f.projectId)
         val id = TSID.Factory.getTsid().toString()
@@ -123,13 +120,8 @@ class ReceiveProjectSummaryCallbackServiceIT(
         val callback = success(id, f.projectId)
         receive(id, callback)
         receive(id, mapper.readTree(mapper.writeValueAsString(callback)))
-        val receipt = callback.deepCopy().apply {
-            remove("result")
-            put("status", "ACCEPTED")
-            put("outcome", "PENDING")
-            putNull("resultVersion")
-        }
-        record(id, receipts.read(id, receipt.toString()))
+        assertThat(requests.findById(id)?.runId).isEqualTo(callback["runId"].stringValue())
+        assertThat(requests.findById(id)?.inputVersion).isEqualTo(callback["inputVersion"].stringValue())
         assertThat(summaries.findByProjectId(f.projectId)?.status).isEqualTo(ProjectConceptSummaryStatus.SUCCEEDED)
         assertThat(summaryViews.find(f.projectId)?.lastSuccess?.runId).isEqualTo(callback["runId"].stringValue())
         assertThat(mapper.readTree(requests.findById(id)?.callbackBody)).isEqualTo(callback)

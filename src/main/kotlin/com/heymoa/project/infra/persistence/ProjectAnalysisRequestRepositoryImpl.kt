@@ -1,6 +1,7 @@
 package com.heymoa.project.infra.persistence
 
 import com.heymoa.project.application.ProjectAnalysisRequestRepository
+import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectAnalysisRequest
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
@@ -10,6 +11,11 @@ import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 
 interface ProjectAnalysisRequestJpaRepository : JpaRepository<ProjectAnalysisRequest, String> {
+    fun findFirstByProjectIdAndPurposeOrderByCreatedAtDescIdDesc(
+        projectId: String,
+        purpose: ProjectAnalysisPurpose,
+    ): ProjectAnalysisRequest?
+
     @Query("select r.projectId from ProjectAnalysisRequest r where r.id = :id")
     fun findProjectIdById(id: String): String?
 
@@ -32,6 +38,9 @@ class ProjectAnalysisRequestRepositoryImpl(private val jpa: ProjectAnalysisReque
     ProjectAnalysisRequestRepository {
     override fun findProjectIdById(id: String): String? = jpa.findProjectIdById(id)
     override fun findById(id: String): ProjectAnalysisRequest? = jpa.findByIdOrNull(id)
+    override fun findLatestByProjectIdAndPurpose(projectId: String, purpose: ProjectAnalysisPurpose) =
+        jpa.findFirstByProjectIdAndPurposeOrderByCreatedAtDescIdDesc(projectId, purpose)
+
     override fun findByIdForUpdate(id: String): ProjectAnalysisRequest? = jpa.findByIdForUpdate(id)
     override fun matchesCallback(id: String, body: String): Boolean = jpa.matchesCallback(id, body) == true
     override fun save(request: ProjectAnalysisRequest): ProjectAnalysisRequest = jpa.save(request)

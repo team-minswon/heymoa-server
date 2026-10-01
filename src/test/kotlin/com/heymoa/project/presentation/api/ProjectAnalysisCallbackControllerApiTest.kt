@@ -3,13 +3,11 @@ package com.heymoa.project.presentation.api
 import com.heymoa.project.application.ProjectAnalysisRequestRepository
 import com.heymoa.project.application.ProjectConceptSummaryQueryDao
 import com.heymoa.project.application.ProjectConceptSummaryRepository
-import com.heymoa.project.application.RecordProjectAnalysisResponseHandler
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectAnalysisRequest
 import com.heymoa.project.domain.ProjectConceptSummary
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import com.heymoa.project.domain.ProjectSummaryGeneration
-import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import com.heymoa.project.infra.ai.ProjectSummaryAnalysisApiRequest
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
@@ -24,8 +22,6 @@ import java.nio.file.Path
 import java.security.MessageDigest
 
 class ProjectAnalysisCallbackControllerApiTest(
-    private val record: RecordProjectAnalysisResponseHandler,
-    private val receipts: ProjectAnalysisResponseReader,
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
     private val summaryViews: ProjectConceptSummaryQueryDao,
@@ -80,10 +76,6 @@ class ProjectAnalysisCallbackControllerApiTest(
                 begin(input.requestId)
             },
         )
-        record(
-            input.requestId,
-            receipts.read(input.requestId, fixture("receipt")),
-        )
         val callback = fixture("callback")
         val invalid = mapper.readTree(callback).deepCopy()
         (invalid["result"]["statements"][0]["sources"][0] as tools.jackson.databind.node.ObjectNode)
@@ -99,10 +91,6 @@ class ProjectAnalysisCallbackControllerApiTest(
                 .post("/internal/v1/callbacks/project-analyses/${input.requestId}")
                 .then().statusCode(204).body(org.hamcrest.Matchers.emptyString()).extract().response()
         }
-        record(
-            input.requestId,
-            receipts.read(input.requestId, fixture("terminal-receipt")),
-        )
         assertThat(requests.findById(input.requestId)?.requestBody).isEqualTo(body)
         assertThat(requests.findById(input.requestId)?.callbackBody).isEqualTo(callback)
         val stored = summaryViews.find(project.projectId)

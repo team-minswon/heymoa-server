@@ -12,7 +12,7 @@ import jakarta.validation.constraints.NotBlank
 import tools.jackson.databind.JsonNode
 
 /**
- * 프로젝트 분석 실행 영수증의 전송 형태. AI 접수 응답, 종결 callback, 보관한 callback 원문이 같은 모양이라 한 벌만 둔다.
+ * 프로젝트 분석 실행 영수증의 전송 형태. 종결 callback 과 보관한 callback 원문이 같은 모양이라 한 벌만 둔다.
  * 형식 규칙은 validator 애노테이션이고, 깨지면 그 필드 경로가 거절 로그에 남는다.
  * 성공 결과 본문([result])의 모양은 목적별 결과 DTO 가 본다.
  */

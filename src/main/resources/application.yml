@@ -346,10 +346,6 @@ resilience4j:
           - org.springframework.web.client.ResourceAccessException
 
     instances:
-      # 분석 디스패치와 에이전트 채팅이 **같은 호스트**를 보지만 회로를 가른다. 합치면 배경
-      # 작업이 느려져 열린 회로가 사용자가 기다리는 채팅까지 끊는다 -- 해가 비대칭이다.
-      heymoa-ai-analysis:
-        base-config: default
       # 실패 판정을 예외 **타입**으로 못 한다. 이 클라이언트는 상태 코드를 자기 예외로 번역해서
       # 던지므로 5xx 와 4xx 가 같은 타입으로 나온다 -- `AgentChatCircuitBreakerConfig` 가 술어로 가른다.
       heymoa-ai-chat:
@@ -411,6 +407,7 @@ aws:
       media: ${SQS_QUEUE_MEDIA:heymoa-media}
       ai: ${SQS_QUEUE_AI:heymoa-ai}
       analysis: ${SQS_QUEUE_ANALYSIS:heymoa-meeting-analysis}
+      project-analysis: ${SQS_QUEUE_PROJECT_ANALYSIS:heymoa-project-analysis}
     listener:
       # 끄면 리스너만 떼고 뜬다. SQS 가 안 닿을 때의 탈출구라 placeholder 를 안 건다 — 빈 문자열이
       # 들어오면 조용히 꺼진다. 끌 때는 환경변수 AWS_SQS_LISTENER_ENABLED 로 덮는다

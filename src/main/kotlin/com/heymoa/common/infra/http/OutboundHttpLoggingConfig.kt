@@ -9,7 +9,7 @@ import org.springframework.web.client.RestClient
  * 로깅 인터셉터를 auto-config된 `RestClient.Builder`에 걸어, 그것을 주입받는 모든 외부
  * 클라이언트가 자동으로 덮이게 합니다.
  *
- * 지금 걸리는 것 — `HeymoaAiApi`(선언형), `PyannoteApi`(선언형), `AgentChatAiClient`,
+ * 지금 걸리는 것 — `PyannoteApi`(선언형), `AgentChatAiClient`,
  * `OAuthTokenClient`, 그리고 Google 로그인의 토큰 교환(`OAuth2LoginHttpClientConfig` 가
  * 주입 빌더로 다시 만듭니다).
  *
