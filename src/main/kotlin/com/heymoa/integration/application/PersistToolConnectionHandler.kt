@@ -4,6 +4,8 @@ import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.TokenEncryptor
 import com.heymoa.integration.infra.dto.TokenResponse
+import com.heymoa.workspace.application.WorkspaceAccessHandler
+import com.heymoa.workspace.application.WorkspaceMemberChangeHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -15,11 +17,18 @@ class PersistToolConnectionHandler(
     private val repository: ToolConnectionRepository,
     private val tokenEncryptor: TokenEncryptor,
     private val clock: Clock,
+    private val workspaceMemberChangeHandler: WorkspaceMemberChangeHandler,
+    private val workspaceAccessHandler: WorkspaceAccessHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
     fun upsert(workspaceId: String, provider: ToolProvider, connectedByUserId: String, token: TokenResponse) {
+        // 콜백은 ADMIN 을 토큰 교환(외부 HTTP) **전에** 확인했다. 그 사이 추방·강등됐으면 여기서 막아야 떠난 사람의
+        // 연동이 남지 않는다(APP-782). 나가기·추방과 같은 워크스페이스 락을 먼저 잡아 순서를 세운다 — 락 순서도
+        // 그쪽과 같게 워크스페이스 → 연동 행이다
+        workspaceMemberChangeHandler.lock(workspaceId)
+        workspaceAccessHandler.requireAdmin(workspaceId, connectedByUserId)
         val expiresAt = token.expiresInSeconds?.let { clock.instant().plusSeconds(it) }
         val encryptedAccessToken = tokenEncryptor.encrypt(token.accessToken)
         val existing = repository.findByWorkspaceIdAndProviderForUpdate(workspaceId, provider)
