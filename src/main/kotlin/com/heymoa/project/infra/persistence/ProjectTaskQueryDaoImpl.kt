@@ -4,6 +4,7 @@ import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.project.application.ProjectTaskQueryDao
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
+import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.project.domain.QProjectTask.Companion.projectTask
 import com.heymoa.project.domain.QProjectTaskRevision.Companion.projectTaskRevision
@@ -27,13 +28,31 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
     override fun workspaceTasks(workspaceId: String): List<ProjectTaskResult> =
         tasksWhere(project.workspaceId.eq(workspaceId))
 
-    private fun tasksWhere(condition: BooleanExpression): List<ProjectTaskResult> {
-        val rows = query.select(task, project.name)
+    override fun openTasks(
+        workspaceId: String,
+        projectId: String?,
+        after: String?,
+        limit: Int,
+    ): List<ProjectTaskResult> = tasksWhere(
+        project.workspaceId.eq(workspaceId),
+        projectId?.let { task.projectId.eq(it) },
+        task.taskStatus.eq(KnowledgeTaskStatus.OPEN),
+        after?.let { task.id.gt(it) },
+        limit = limit,
+    )
+
+    override fun taskInScope(workspaceId: String, projectId: String?, taskId: String): Boolean =
+        query.selectOne().from(task).join(project).on(project.id.eq(task.projectId))
+            .where(project.workspaceId.eq(workspaceId), projectId?.let { task.projectId.eq(it) }, task.id.eq(taskId))
+            .fetchFirst() != null
+
+    private fun tasksWhere(vararg condition: BooleanExpression?, limit: Int? = null): List<ProjectTaskResult> {
+        val select = query.select(task, project.name)
             .from(task)
             .join(project).on(project.id.eq(task.projectId))
-            .where(condition)
+            .where(*condition)
             .orderBy(task.id.asc())
-            .fetch()
+        val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
         val tasks = rows.mapNotNull { it.get(task) }
         val resolved = assignees.resolve(tasks.mapNotNull { it.assignee })
         return rows.mapNotNull { row ->

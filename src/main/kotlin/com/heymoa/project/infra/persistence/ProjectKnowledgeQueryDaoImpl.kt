@@ -8,6 +8,7 @@ import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
 import com.heymoa.project.application.dto.KnowledgeNodeOrigin
 import com.heymoa.project.application.dto.KnowledgeRelationRow
+import com.heymoa.project.application.dto.KnowledgeSources
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
@@ -21,7 +22,9 @@ import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.QKnowledgeRelation.Companion.knowledgeRelation
 import com.heymoa.project.domain.QMeetingApproval.Companion.meetingApproval
+import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.project.domain.QProjectTask.Companion.projectTask
+import com.heymoa.project.domain.QProjectTaskRevision.Companion.projectTaskRevision
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.core.types.dsl.BooleanExpression
@@ -231,6 +234,68 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
             .where(node.taskId.`in`(taskIds)).fetch()
             .groupBy({ requireNotNull(it.get(node.taskId)) }, { requireNotNull(it.get(citation.segmentId)) })
             .mapValues { (_, segments) -> segments.distinct().sorted() }
+
+    override fun sources(
+        workspaceId: String,
+        items: Collection<KnowledgeReference>,
+        relationIds: Collection<String>,
+        noteIds: Collection<String>,
+    ): KnowledgeSources {
+        val inWorkspace = project.workspaceId.eq(workspaceId)
+        val itemIds = items.map { it.itemId }.toSet()
+        val nodeMeetings = if (itemIds.isEmpty()) {
+            emptyList()
+        } else {
+            query.select(node.itemId, meetingReview.noteId).from(meetingReview).join(meetingReview.records, node)
+                .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+                .join(note).on(note.id.eq(meetingReview.noteId)).join(project).on(project.id.eq(note.projectId))
+                .where(inWorkspace, node.included.isTrue, node.itemId.`in`(itemIds)).fetch()
+                .map { requireNotNull(it.get(node.itemId)) to requireNotNull(it.get(meetingReview.noteId)) }
+        }
+        // 할 일은 편입된 검토 항목의 회의들이다. 근거([taskEvidence])와 같은 연결을 탄다
+        val taskMeetings = if (itemIds.isEmpty()) {
+            emptyList()
+        } else {
+            query.select(node.taskId, meetingReview.noteId).from(meetingReview).join(meetingReview.records, node)
+                .join(note).on(note.id.eq(meetingReview.noteId)).join(project).on(project.id.eq(note.projectId))
+                .where(inWorkspace, node.taskId.`in`(itemIds)).fetch()
+                .map { requireNotNull(it.get(node.taskId)) to requireNotNull(it.get(meetingReview.noteId)) }
+        }
+        val relationMeetings = if (relationIds.isEmpty()) {
+            emptyMap()
+        } else {
+            query.select(relation.id, meetingApproval.noteId).from(relation)
+                .join(meetingApproval).on(meetingApproval.id.eq(relation.approvalId))
+                .join(note).on(note.id.eq(meetingApproval.noteId)).join(project).on(project.id.eq(note.projectId))
+                .where(inWorkspace, relation.id.`in`(relationIds)).fetch()
+                .associate { requireNotNull(it.get(relation.id)) to requireNotNull(it.get(meetingApproval.noteId)) }
+        }
+        val itemMeetings = (nodeMeetings + taskMeetings)
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, meetings) -> meetings.distinct().sorted() }
+        val meetings = itemMeetings.values.flatten() + relationMeetings.values + noteIds
+        val titles = if (meetings.isEmpty()) {
+            emptyMap()
+        } else {
+            query.select(note.id, note.title).from(note).join(project).on(project.id.eq(note.projectId))
+                .where(inWorkspace, note.id.`in`(meetings.toSet())).fetch()
+                .associate { requireNotNull(it.get(note.id)) to requireNotNull(it.get(note.title)) }
+        }
+        // 준 판을 누가 썼나. 그 판의 이력 행이 확정 기록이 아니면 멤버가 쓴 것이다. 노드 ID 는 이력 표에 없어 걸리지 않는다
+        val revision = projectTaskRevision
+        val memberRevised = if (items.isEmpty()) {
+            emptySet()
+        } else {
+            val asked = items.map { revision.taskId.eq(it.itemId).and(revision.revision.eq(it.revision)) }
+                .reduce(BooleanExpression::or)
+            query.select(revision.taskId).from(revision)
+                .join(task).on(task.id.eq(revision.taskId))
+                .join(project).on(project.id.eq(task.projectId))
+                .where(inWorkspace, asked, revision.approvalId.isNull).fetch()
+                .filterNotNull().toSet()
+        }
+        return KnowledgeSources(itemMeetings, relationMeetings, titles, memberRevised)
+    }
 
     override fun relationsTouching(
         projectId: String,
