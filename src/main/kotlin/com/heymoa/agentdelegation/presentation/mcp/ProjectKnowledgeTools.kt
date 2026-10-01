@@ -88,7 +88,7 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
             ),
         )
         val items = result.page.items
-        val found = sources(delegation.userId, delegation.workspaceId, items.map { it.reference.itemId })
+        val found = sources(delegation.userId, delegation.workspaceId, items.map { it.reference })
         val structured = buildMap<String, Any?> {
             put("projectId", projectId)
             put("approvalVersion", result.approvalVersion)
@@ -140,7 +140,7 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
         val found = sources(
             delegation.userId,
             delegation.workspaceId,
-            listOf(result.item.reference.itemId),
+            listOf(result.item.reference),
             relations.map { it.id },
             evidence.map { it.noteId },
         )
@@ -226,7 +226,7 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
             val found = sources(
                 delegation.userId,
                 delegation.workspaceId,
-                result.items.map { it.reference.itemId },
+                result.items.map { it.reference },
                 result.relations.map { it.relation.id },
             )
             val structured = buildMap<String, Any?> {
@@ -261,7 +261,11 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
             args.optString("cursor"),
             args.limit(),
         )
-        val found = sources(delegation.userId, delegation.workspaceId, page.items.map { it.taskId })
+        val found = sources(
+            delegation.userId,
+            delegation.workspaceId,
+            page.items.map { KnowledgeReference(it.taskId, it.revision) },
+        )
         val structured = buildMap<String, Any?> {
             put("tasks", page.items.map { task(it, found) })
             put("meetings", meetings(found))

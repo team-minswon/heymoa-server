@@ -1,6 +1,7 @@
 package com.heymoa.project.application
 
 import com.heymoa.project.application.dto.KnowledgeSources
+import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -20,11 +21,11 @@ class GetKnowledgeSourcesService(
     operator fun invoke(
         requestedBy: String,
         workspaceId: String,
-        itemIds: Collection<String>,
+        items: Collection<KnowledgeReference>,
         relationIds: Collection<String> = emptyList(),
         noteIds: Collection<String> = emptyList(),
     ): KnowledgeSources {
         access.requireMember(workspaceId, requestedBy)
-        return dao.sources(workspaceId, itemIds, relationIds, noteIds)
+        return dao.sources(workspaceId, items, relationIds, noteIds)
     }
 }

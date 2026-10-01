@@ -6,6 +6,7 @@ import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
 import com.heymoa.project.application.dto.RelationDirection
+import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.proposal.domain.ProposalKind
 
 interface ProjectKnowledgeQueryDao {
@@ -66,12 +67,13 @@ interface ProjectKnowledgeQueryDao {
     ): List<ProjectKnowledgeItem>
 
     /**
-     * 준 항목·관계가 나온 회의와, 그 회의들과 [noteIds] 의 제목. **워크스페이스로 묶는다** — 모든 회의를 노트의
+     * 준 항목·관계가 나온 회의와, 그 회의들과 [noteIds] 의 제목. 할 일은 **준 판**을 누가 썼는지도 본다 — 최신 판을 보면
+     * 조회와 이 호출 사이에 멤버가 고쳤을 때 응답의 판과 작성자가 어긋난다. **워크스페이스로 묶는다** — 모든 회의를 노트의
      * 프로젝트로 걸러, 남의 워크스페이스 ID 가 섞여 와도 그 회의는 나오지 않는다.
      */
     fun sources(
         workspaceId: String,
-        itemIds: Collection<String>,
+        items: Collection<KnowledgeReference>,
         relationIds: Collection<String>,
         noteIds: Collection<String>,
     ): KnowledgeSources

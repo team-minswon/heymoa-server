@@ -237,11 +237,12 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
 
     override fun sources(
         workspaceId: String,
-        itemIds: Collection<String>,
+        items: Collection<KnowledgeReference>,
         relationIds: Collection<String>,
         noteIds: Collection<String>,
     ): KnowledgeSources {
         val inWorkspace = project.workspaceId.eq(workspaceId)
+        val itemIds = items.map { it.itemId }.toSet()
         val nodeMeetings = if (itemIds.isEmpty()) {
             emptyList()
         } else {
@@ -280,15 +281,17 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
                 .where(inWorkspace, note.id.`in`(meetings.toSet())).fetch()
                 .associate { requireNotNull(it.get(note.id)) to requireNotNull(it.get(note.title)) }
         }
-        // 할 일의 지금 판을 누가 썼나. 판 이력에서 지금 판 행이 확정 기록이 아니면 멤버가 쓴 것이다
+        // 준 판을 누가 썼나. 그 판의 이력 행이 확정 기록이 아니면 멤버가 쓴 것이다. 노드 ID 는 이력 표에 없어 걸리지 않는다
         val revision = projectTaskRevision
-        val memberRevised = if (itemIds.isEmpty()) {
+        val memberRevised = if (items.isEmpty()) {
             emptySet()
         } else {
-            query.select(task.id).from(task)
-                .join(revision).on(revision.taskId.eq(task.id).and(revision.revision.eq(task.revision)))
+            val asked = items.map { revision.taskId.eq(it.itemId).and(revision.revision.eq(it.revision)) }
+                .reduce(BooleanExpression::or)
+            query.select(revision.taskId).from(revision)
+                .join(task).on(task.id.eq(revision.taskId))
                 .join(project).on(project.id.eq(task.projectId))
-                .where(inWorkspace, task.id.`in`(itemIds), revision.approvalId.isNull).fetch()
+                .where(inWorkspace, asked, revision.approvalId.isNull).fetch()
                 .filterNotNull().toSet()
         }
         return KnowledgeSources(itemMeetings, relationMeetings, titles, memberRevised)

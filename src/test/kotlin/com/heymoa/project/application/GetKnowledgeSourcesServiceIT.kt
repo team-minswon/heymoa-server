@@ -3,6 +3,7 @@ package com.heymoa.project.application
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
+import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
@@ -17,7 +18,7 @@ class GetKnowledgeSourcesServiceIT(
 ) : AbstractIntegrationTest() {
     /** 회의에서 승격된 할 일도 멤버가 고치면 지금 판은 그 회의가 승인한 내용이 아니다. */
     @Test
-    fun `지금 판을 멤버가 쓴 할 일을 가려낸다`() {
+    fun `준 판을 멤버가 쓴 할 일을 가려낸다`() {
         val f = fixtures.memberWithNote()
         val approval = fixtures.meetingApproval(f)
         val approved = fixtures.task(f.projectId, "회의에서 정한 일", approvalId = approval.id)
@@ -37,10 +38,18 @@ class GetKnowledgeSourcesServiceIT(
             ),
         )
 
-        val sources =
-            getKnowledgeSourcesService(f.userId, f.workspaceId, listOf(approved, edited, typed).map { it.id!! })
+        fun ref(id: String?, revision: Long) = KnowledgeReference(requireNotNull(id), revision)
 
-        assertThat(sources.memberRevisedTaskIds).containsExactlyInAnyOrder(edited.id, typed.id)
+        val current = getKnowledgeSourcesService(
+            f.userId,
+            f.workspaceId,
+            listOf(ref(approved.id, 1), ref(edited.id, 2), ref(typed.id, 1)),
+        )
+        // 1판을 읽은 뒤 멤버가 2판을 쓴 경우 — 응답에 실린 1판은 여전히 회의가 승인한 것이다
+        val readBeforeEdit = getKnowledgeSourcesService(f.userId, f.workspaceId, listOf(ref(edited.id, 1)))
+
+        assertThat(current.memberRevisedTaskIds).containsExactlyInAnyOrder(edited.id, typed.id)
+        assertThat(readBeforeEdit.memberRevisedTaskIds).isEmpty()
     }
 
     @Test
@@ -61,7 +70,7 @@ class GetKnowledgeSourcesServiceIT(
         )
         val relationId = requireNotNull(relation.id)
 
-        val sources = getKnowledgeSourcesService(f.userId, f.workspaceId, listOf(decision.itemId), listOf(relationId))
+        val sources = getKnowledgeSourcesService(f.userId, f.workspaceId, listOf(decision), listOf(relationId))
 
         assertThat(sources.itemMeetings).isEqualTo(mapOf(decision.itemId to listOf(f.noteId)))
         assertThat(sources.relationMeetings).isEqualTo(mapOf(relationId to f.noteId))
@@ -78,7 +87,7 @@ class GetKnowledgeSourcesServiceIT(
         val sources = getKnowledgeSourcesService(
             f.userId,
             f.workspaceId,
-            listOf(theirs.itemId),
+            listOf(theirs),
             noteIds = listOf(other.noteId),
         )
 
