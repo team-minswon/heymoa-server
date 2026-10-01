@@ -13,6 +13,10 @@ import java.time.Instant
  *
  * 멤버십을 여기서 **다시** 본다. 떠나면 리스너가 위임을 회수하지만, 위임은 새 권한을 만들지 않으므로 그 시점 권한을
  * 직접 확인하는 쪽이 정의에 맞고, 회수가 어떤 이유로 빠져도 여기서 막힌다.
+ *
+ * **위임 행을 잠그고 읽는다.** 잠그지 않으면, 이 판정이 위임을 읽은 뒤 회수가 커밋되고 그다음 사용 기록(`touch`)이
+ * 커밋될 때 행 전체가 다시 쓰여 회수가 지워진다 — 회수한 토큰이 되살아난다. 잠그면 회수가 이 판정 뒤에 줄 서거나,
+ * 먼저 끝난 회수를 이 판정이 본다.
  */
 @Component
 class ResolveAgentDelegationHandler(
@@ -25,7 +29,7 @@ class ResolveAgentDelegationHandler(
     @Transactional
     fun resolve(rawToken: String, now: Instant): ActiveAgentDelegation? {
         val credential = credentialRepository.findByTokenDigest(tokenCodec.digest(rawToken)) ?: return null
-        val delegation = checkNotNull(delegationRepository.findById(credential.delegationId))
+        val delegation = checkNotNull(delegationRepository.findByIdForUpdate(credential.delegationId))
         if (!delegation.isActive(now)) return null
         workspaceMemberRepository.findByWorkspaceIdAndUserId(delegation.workspaceId, delegation.userId) ?: return null
         delegation.touch(now)

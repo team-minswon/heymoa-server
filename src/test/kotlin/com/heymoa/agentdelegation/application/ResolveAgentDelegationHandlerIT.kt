@@ -3,18 +3,22 @@ package com.heymoa.agentdelegation.application
 import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.transaction.PlatformTransactionManager
 import java.time.Instant
 
 class ResolveAgentDelegationHandlerIT(
     private val createAgentDelegationService: CreateAgentDelegationService,
     private val resolveAgentDelegationHandler: ResolveAgentDelegationHandler,
+    private val revokeAgentDelegationService: RevokeAgentDelegationService,
     private val delegationJpaRepository: AgentDelegationJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
@@ -68,6 +72,27 @@ class ResolveAgentDelegationHandlerIT(
             requireNotNull(workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(workspace.id!!, member.id!!)),
         )
 
+        assertThat(resolveAgentDelegationHandler.resolve(created.token, Instant.now())).isNull()
+    }
+
+    /**
+     * 사용 판정이 위임을 읽은 뒤 회수가 커밋되고, 그다음 사용 기록이 커밋되면 행 전체가 다시 쓰여 회수가 지워질 수 있다.
+     * 판정이 행을 잠근 채 커밋하기 전에 회수를 들이밀어 그 순서를 만든다 — 회수는 판정 뒤에 줄 서야 하고, 끝나면 회수가
+     * 남아 있어야 한다.
+     */
+    @Test
+    fun `사용을 판정하는 동안 회수하면 판정 뒤에 회수가 남는다`() {
+        val workspace = fixtures.workspace()
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+
+        commitBehind(
+            transactionManager,
+            held = { requireNotNull(resolveAgentDelegationHandler.resolve(created.token, Instant.now())) },
+            blocked = { revokeAgentDelegationService(member.id!!, created.delegation.delegationId) },
+        )
+
+        assertThat(stored(created.delegation.delegationId).revokedAt).isNotNull()
         assertThat(resolveAgentDelegationHandler.resolve(created.token, Instant.now())).isNull()
     }
 
