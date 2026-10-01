@@ -17,4 +17,10 @@ class ToolConnectionRepositoryImpl(private val jpaRepository: ToolConnectionJpaR
 
     override fun deleteByWorkspaceIdAndProvider(workspaceId: String, provider: ToolProvider): Boolean =
         jpaRepository.deleteByWorkspaceIdAndProvider(workspaceId, provider) > 0
+
+    override fun deleteByWorkspaceIdAndConnectedByUserId(
+        workspaceId: String,
+        connectedByUserId: String,
+    ): List<ToolProvider> =
+        jpaRepository.deleteByWorkspaceIdAndConnectedByUserId(workspaceId, connectedByUserId).map { it.provider }
 }

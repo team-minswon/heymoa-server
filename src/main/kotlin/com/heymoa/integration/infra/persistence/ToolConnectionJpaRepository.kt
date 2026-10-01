@@ -15,4 +15,6 @@ interface ToolConnectionJpaRepository : JpaRepository<ToolConnection, String> {
     fun findByWorkspaceIdAndProviderForUpdate(workspaceId: String, provider: ToolProvider): ToolConnection?
 
     fun deleteByWorkspaceIdAndProvider(workspaceId: String, provider: ToolProvider): Long
+
+    fun deleteByWorkspaceIdAndConnectedByUserId(workspaceId: String, connectedByUserId: String): List<ToolConnection>
 }

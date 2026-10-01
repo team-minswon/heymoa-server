@@ -11,4 +11,7 @@ interface ToolConnectionRepository {
     fun findByWorkspaceIdAndProviderForUpdate(workspaceId: String, provider: ToolProvider): ToolConnection?
 
     fun deleteByWorkspaceIdAndProvider(workspaceId: String, provider: ToolProvider): Boolean
+
+    /** 이 사람이 이 워크스페이스에 연결한 연동을 지우고 그 제공자들을 돌려준다. */
+    fun deleteByWorkspaceIdAndConnectedByUserId(workspaceId: String, connectedByUserId: String): List<ToolProvider>
 }

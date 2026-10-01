@@ -1,7 +1,9 @@
 package com.heymoa.workspace.application
 
+import com.heymoa.workspace.application.event.WorkspaceMembershipEndedEvent
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -9,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional
 class LeaveWorkspaceService(
     private val workspaceMemberChangeHandler: WorkspaceMemberChangeHandler,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -21,6 +24,9 @@ class LeaveWorkspaceService(
 
         workspaceMemberChangeHandler.requireAdminRemains(member)
         workspaceMemberRepository.delete(member)
+        eventPublisher.publishEvent(
+            WorkspaceMembershipEndedEvent(workspaceId, userId, WorkspaceMembershipEndedEvent.Cause.LEAVE),
+        )
         log.info("워크스페이스 나가기 완료: workspaceId={}, userId={}", workspaceId, userId)
     }
 }

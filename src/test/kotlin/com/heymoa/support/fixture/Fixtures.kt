@@ -12,6 +12,9 @@ import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.infra.persistence.MeetingAnalysisRequestJpaRepository
+import com.heymoa.integration.domain.ToolConnection
+import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.application.ProjectKnowledgeRepository
@@ -109,6 +112,7 @@ class Fixtures(
     private val createMeetingReview: CreateMeetingReviewHandler,
     private val transactionManager: PlatformTransactionManager,
     private val projectKnowledgeRepository: ProjectKnowledgeRepository,
+    private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
@@ -124,6 +128,23 @@ class Fixtures(
         role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER,
     ): WorkspaceMember = workspaceMemberJpaRepository.saveAndFlush(
         WorkspaceMember(requireNotNull(workspace.id), requireNotNull(user.id), role),
+    )
+
+    /** 토큰 값은 암호문 자리에 아무 문자열이나 둔다 — 읽는 검사는 행이 있는지만 본다. */
+    fun toolConnection(
+        workspace: Workspace,
+        connectedBy: User,
+        provider: ToolProvider = ToolProvider.LINEAR,
+    ): ToolConnection = toolConnectionJpaRepository.saveAndFlush(
+        ToolConnection.create(
+            requireNotNull(workspace.id),
+            provider,
+            requireNotNull(connectedBy.id),
+            "enc-access",
+            "enc-refresh",
+            null,
+            "read",
+        ),
     )
 
     fun project(workspace: Workspace, name: String = "출시"): Project =
