@@ -13,4 +13,10 @@ interface OutboxEventRepository {
      * 중인 것은 안 걸린다.
      */
     fun claimPending(now: Instant, limit: Int): List<OutboxEvent>
+
+    /**
+     * 행 하나를 집는다. [claimPending] 과 같은 조건이라 **미룬 행과 이미 나간 행, 남이 쥔 행은
+     * `null`** 이다. 부르는 쪽이 트랜잭션을 열어야 잠금이 유지된다.
+     */
+    fun claimPendingById(id: Long, now: Instant): OutboxEvent?
 }

@@ -24,4 +24,16 @@ interface OutboxEventJpaRepository : JpaRepository<OutboxEvent, Long> {
         nativeQuery = true,
     )
     fun claimPendingIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<Long>
+
+    @Query(
+        value = """
+            SELECT id FROM outbox_events
+             WHERE id = :id
+               AND status = 'PENDING'
+               AND next_attempt_at <= :now
+               FOR UPDATE SKIP LOCKED
+        """,
+        nativeQuery = true,
+    )
+    fun claimPendingId(@Param("id") id: Long, @Param("now") now: Instant): List<Long>
 }

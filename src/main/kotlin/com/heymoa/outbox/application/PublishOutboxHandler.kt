@@ -1,11 +1,13 @@
 package com.heymoa.outbox.application
 
+import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.outbox.domain.OutboxEventStatus
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 @Component
 class PublishOutboxHandler(
@@ -44,15 +46,33 @@ class PublishOutboxHandler(
     fun publishNext(): Boolean {
         val now = clock.instant()
         val event = repository.claimPending(now, 1).firstOrNull() ?: return false
+        publish(event, now)
+        return true
+    }
 
+    /**
+     * 커밋 직후 그 행만 보낸다 ([OutboxCommitKick]). poller 와 **같은 조건·같은 잠금**으로 집으므로
+     * poller 가 쥐었거나 이미 나갔거나 아직 미룬 행은 `false` 로 조용히 끝난다.
+     *
+     * @return 집어서 시도했으면 true
+     */
+    @Transactional
+    fun publishById(id: Long): Boolean {
+        val now = clock.instant()
+        val event = repository.claimPendingById(id, now) ?: return false
+        publish(event, now)
+        return true
+    }
+
+    private fun publish(event: OutboxEvent, now: Instant) {
         val dispatcher = byType[event.eventType]
         if (dispatcher == null) {
             // 배포 중에 옛 인스턴스가 모르는 이벤트를 만날 수 있다. **재시도로 세지 않는다** --
             // 잘못된 행이 아니라 이 인스턴스가 모를 뿐이고 새 인스턴스가 집으면 된다.
-            // 미루기만 하고 true 를 돌려 뒤에 밀린 것들이 같이 막히지 않게 한다
+            // 미루기만 하고 뒤에 밀린 것들이 같이 막히지 않게 한다
             event.deferUntil(now.plus(UNKNOWN_EVENT_BACKOFF))
             log.warn("아웃박스 디스패처 없음: id={}, eventType={}", event.id, event.eventType)
-            return true
+            return
         }
 
         try {
@@ -84,7 +104,6 @@ class PublishOutboxHandler(
                 )
             }
         }
-        return true
     }
 
     private companion object {
