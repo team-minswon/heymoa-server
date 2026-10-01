@@ -21,8 +21,8 @@ import org.springframework.web.client.RestClient
  *
  * **APP-217(h2c 업그레이드로 첫 요청 본문 유실)의 재발 방지는 여기서 하지 않는다.** 이 테스트는
  * 프로덕션의 request factory를 태우지 않고(생짜 `RestClient.builder()`를 쓴다), 실제 상대인
- * Linear·GitHub는 HTTPS라 ALPN으로 협상하므로 h2c 대상이 아니다. 그 보증은 평문 대상인
- * heymoa-ai 쪽 `HeymoaAiApiIT`가 프로덕션 factory를 명시적으로 끼워 진다.
+ * Linear·GitHub는 HTTPS라 ALPN으로 협상하므로 h2c 대상이 아니다. 평문 대상인 heymoa-ai 는
+ * `HeymoaAiClientConfig` 의 HTTP/1.1 고정 factory 를 쓴다.
  */
 class OAuthTokenClientIT {
     private lateinit var server: MockWebServer

@@ -90,6 +90,7 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     MEETING_NOT_ENDED(HttpStatus.CONFLICT, "회의가 아직 종료되지 않았습니다."),
     ANALYSIS_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "분석 잡을 찾을 수 없습니다."),
     MEETING_ANALYSIS_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "보관한 분석 요청을 찾을 수 없습니다."),
+    PROJECT_ANALYSIS_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "보관한 프로젝트 분석 요청을 찾을 수 없습니다."),
     MEETING_ANALYSIS_CONFLICT(HttpStatus.CONFLICT, "저장된 분석 요청 또는 결과와 일치하지 않습니다."),
 
     // integration

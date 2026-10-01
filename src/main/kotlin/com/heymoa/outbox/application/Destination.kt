@@ -11,4 +11,5 @@ object Destination {
     const val MEDIA = "media"
     const val AI = "ai"
     const val ANALYSIS = "analysis"
+    const val PROJECT_ANALYSIS = "project-analysis"
 }

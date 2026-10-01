@@ -1,27 +1,22 @@
 package com.heymoa.project.application
 
+import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.support.mockserver.MockServers
 import io.hypersistence.tsid.TSID
-import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 class CaptureProjectSummaryRequestServiceIT(
     private val capture: CaptureProjectSummaryRequestService,
-    private val dispatch: DispatchProjectAnalysisRequestHandler,
+    private val outboxEvents: OutboxEventJpaRepository,
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
     private val summaryViews: ProjectConceptSummaryQueryDao,
@@ -29,51 +24,18 @@ class CaptureProjectSummaryRequestServiceIT(
     private val mapper: ObjectMapper,
 ) : AbstractIntegrationTest() {
     @Test
-    fun `외부 오류 본문과 잘못된 접수 JSON은 상위 예외로 유출하지 않습니다`() {
-        val f = fixtures.memberWithNote()
-        val id = TSID.Factory.getTsid().toString()
-        val body = capture(f.userId, f.workspaceId, f.projectId, id, 0, 0)
-        for (status in listOf(500, 200)) {
-            MockServers.ai.enqueue(
-                MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json")
-                    .setBody("{\"private\":\"SENSITIVE_SYNTHETIC_BODY\"}"),
-            )
-            assertThatThrownBy { dispatch(id) }
-                .isInstanceOf(ProjectKnowledgeUnavailableException::class.java)
-                .hasNoCause()
-                .hasMessage(null)
-            assertThat(requireNotNull(MockServers.ai.takeRequest(5, TimeUnit.SECONDS)).body.readUtf8()).isEqualTo(body)
-        }
-        assertThat(requests.findById(id)?.runId).isNull()
-        assertThat(summaries.findByProjectId(f.projectId)?.status).isEqualTo(ProjectConceptSummaryStatus.GENERATING)
-    }
-
-    @Test
-    fun `보관한 원본을 그대로 전송하고 종결 접수 응답만으로 요약을 성공 처리하지 않습니다`() {
+    fun `보관한 원본을 응답으로 돌려주고 요청 행·생성 중 표시·발행 이벤트를 함께 남깁니다`() {
         val f = fixtures.memberWithNote()
         fixtures.description(f.projectId, "회의에서 합의한 업무를 추적합니다.")
         val id = TSID.Factory.getTsid().toString()
         val body = capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
         assertThat(mapper.readTree(body)["inputs"].propertyNames().asSequence().toList()).containsExactly("project")
-        val runId = TSID.Factory.getTsid().toString()
-        val receipt = mapper.writeValueAsString(
-            mapOf(
-                "requestId" to id, "runId" to runId, "projectId" to f.projectId, "noteId" to null,
-                "inputVersion" to "synthetic-input", "purpose" to "CONCEPT_SUMMARY",
-                "status" to "TERMINAL", "outcome" to "SUCCEEDED",
-                "resultVersion" to TSID.Factory.getTsid().toString(), "error" to null,
-            ),
-        )
-        MockServers.ai.enqueue(
-            MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(receipt),
-        )
-        dispatch(id)
-        val sent = requireNotNull(MockServers.ai.takeRequest(5, TimeUnit.SECONDS))
-        assertThat(sent.path).isEqualTo("/internal/v1/project-analyses")
-        assertThat(sent.body.readUtf8()).isEqualTo(body)
-        assertThat(requests.findById(id)?.runId).isEqualTo(runId)
+        assertThat(requests.findById(id)?.requestBody).isEqualTo(body)
+        assertThat(requests.findById(id)?.runId).isNull()
         assertThat(requests.findById(id)?.callbackBody).isNull()
         assertThat(summaries.findByProjectId(f.projectId)?.status).isEqualTo(ProjectConceptSummaryStatus.GENERATING)
+        assertThat(outboxEvents.findAll().map { it.eventType to it.aggregateId })
+            .containsExactly("PROJECT_ANALYSIS_REQUESTED" to id)
         System.getenv("APP462_SUMMARY_EXPORT_DIR")?.let {
             val dir = Files.createDirectories(Path.of(it))
             Files.writeString(dir.resolve("description-summary.request.json"), body)
@@ -96,6 +58,8 @@ class CaptureProjectSummaryRequestServiceIT(
         assertThatThrownBy { capture(f.userId, f.workspaceId, f.projectId, stale, 0, 0) }
             .isInstanceOf(ProjectKnowledgeConflictException::class.java)
         assertThat(requests.findById(stale)).isNull()
+        // 같은 요청의 재접수와 거절된 요청은 발행 이벤트를 늘리지 않는다
+        assertThat(outboxEvents.findAll().map { it.aggregateId }).containsExactlyInAnyOrder(first, next)
     }
 
     @Test
@@ -109,5 +73,6 @@ class CaptureProjectSummaryRequestServiceIT(
         assertThat(bodies[0]).isEqualTo(bodies[1])
         assertThat(requests.findById(id)?.requestBody).isEqualTo(bodies[0])
         assertThat(summaryViews.find(f.projectId)?.generation?.requestId).isEqualTo(id)
+        assertThat(outboxEvents.findAll().map { it.aggregateId }).containsExactly(id)
     }
 }

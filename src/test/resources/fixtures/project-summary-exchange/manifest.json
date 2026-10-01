@@ -6,13 +6,5 @@
   "callback.json": {
     "source": "/tmp/pro-34-ai-summary-exchange/description-summary.callback.json",
     "sha256": "cce5d78b4fc88bb244729ebf3e5f9b0ca89a186481d73a87f7b7e140eef9f02b"
-  },
-  "receipt.json": {
-    "source": "/tmp/pro-34-ai-summary-exchange/description-summary.receipt.json",
-    "sha256": "bed5d752773a7bb0f1f9b7a3852bd9748b56132056dbbd23a3b2f3ad7a4f91c8"
-  },
-  "terminal-receipt.json": {
-    "source": "/tmp/pro-34-ai-summary-exchange/description-summary.terminal-receipt.json",
-    "sha256": "c0bd3a8fbc958a4570a97213b7f2ccec7b2f073f7ce48449621faf4ba86406b3"
   }
 }

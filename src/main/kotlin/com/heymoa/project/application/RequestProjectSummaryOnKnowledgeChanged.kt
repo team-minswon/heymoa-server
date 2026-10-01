@@ -14,7 +14,7 @@ import org.springframework.transaction.event.TransactionalEventListener
 /**
  * 개념 요약의 계기입니다. 근거가 바뀐 커밋 뒤에 요청을 시도하고, 요청할지는 [RequestProjectSummaryHandler.request] 가 정합니다.
  *
- * heymoa-ai 왕복을 이벤트를 낸 스레드가 기다리지 않게 분석 전송 executor 로 넘깁니다. 회의 분석 요청 보관과 같은 풀을
+ * 원본 읽기와 요청 보관을 이벤트를 낸 스레드가 기다리지 않게 분석 전송 executor 로 넘깁니다. 회의 분석 요청 보관과 같은 풀을
  * 씁니다 — 둘 다 커밋 뒤의 배경 일이고 서로 순서가 없습니다.
  */
 @Component

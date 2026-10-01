@@ -45,6 +45,7 @@ import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
+import com.heymoa.project.application.exception.ProjectAnalysisRequestNotFoundException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
@@ -230,6 +231,8 @@ class GlobalExceptionHandler {
             is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
 
             is MeetingAnalysisRequestNotFoundException -> AppErrorType.MEETING_ANALYSIS_REQUEST_NOT_FOUND
+
+            is ProjectAnalysisRequestNotFoundException -> AppErrorType.PROJECT_ANALYSIS_REQUEST_NOT_FOUND
 
             is MeetingAnalysisRequestConflictException -> AppErrorType.MEETING_ANALYSIS_CONFLICT
 

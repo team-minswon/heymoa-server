@@ -23,10 +23,6 @@ class ProjectAnalysisLifecycleLog {
         )
     }
 
-    fun bound(analysisRequestId: String, projectId: String, runId: String) = afterCommit {
-        log.info("프로젝트 분석 실행 연결 완료: analysisRequestId={}, projectId={}, runId={}", analysisRequestId, projectId, runId)
-    }
-
     fun completed(
         analysisRequestId: String,
         projectId: String,
