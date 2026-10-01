@@ -15,8 +15,8 @@ class OutboxPublishScheduler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * 커밋 직후 깨우는 경로를 두지 않는다. 그 경로는 executor 하나이거나 요청 스레드에서
-     * 외부 왕복을 기다리는 것 둘 중 하나인데, 주기를 짧게 잡으면 둘 다 없이 끝난다.
+     * 정본 발행 경로다. 커밋 직후 시도([com.heymoa.outbox.application.OutboxCommitKick])가 놓친
+     * 행(풀 가득, 프로세스 종료)을 이 주기가 줍는다.
      *
      * `initialDelay` 가 없어 **기동 직후 한 번 바로 돈다.** 재시작으로 밀린 것을 기다리지 않고
      * 비운다. 예전에는 이 tick 이 검사와 부딪혀 미뤄 뒀는데, 이제 검사에는 시계가 없다

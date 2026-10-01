@@ -4,6 +4,7 @@ import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
+import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeEndpoint
@@ -17,8 +18,10 @@ import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.workspace.application.WorkspaceAccessHandler
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -28,7 +31,9 @@ import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.ObjectNode
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -49,6 +54,8 @@ class ReceiveProjectSummaryCallbackServiceIT(
     private val transactions: PlatformTransactionManager,
     private val inputReader: ProjectSummaryRequestReader,
     private val readKnowledge: ReadProjectKnowledgeService,
+    private val access: WorkspaceAccessHandler,
+    private val properties: AnalysisProperties,
 ) : AbstractIntegrationTest() {
     @Test
     fun `승인 항목과 근거는 보관한 판으로 검증하며 외부 근거를 섞은 결과를 거절합니다`() {
@@ -212,6 +219,48 @@ class ReceiveProjectSummaryCallbackServiceIT(
             callback.toString(),
         )
         receive.invoke(requestId, command)
+    }
+
+    private fun readAt(f: MemberWithNote, instant: Instant) = ReadProjectConceptSummaryService(
+        access,
+        projects,
+        summaryViews,
+        Clock.fixed(instant, ZoneOffset.UTC),
+        properties,
+    )(f.userId, f.workspaceId, f.projectId)
+
+    private fun createdAt(requestId: String) = requireNotNull(requests.findById(requestId)).createdAt
+
+    @Test
+    fun `생성 중인 요약은 시한까지 GENERATING 이고 시한을 넘기면 실패로 읽힙니다 - 행은 그대로입니다`() {
+        val f = fixtures.memberWithNote()
+        fixtures.description(f.projectId)
+        val id = TSID.Factory.getTsid().toString()
+        capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
+        val deadline = createdAt(id).plus(properties.projectSummaryTimeout)
+
+        assertThat(readAt(f, deadline).status).isEqualTo(ProjectConceptSummaryStatus.GENERATING)
+        val expired = readAt(f, deadline.plusSeconds(1))
+        assertThat(expired.status).isEqualTo(ProjectConceptSummaryStatus.FAILED)
+        assertThat(expired.generation?.requestId).isEqualTo(id)
+        assertThat(expired.generation?.errorCode).isNotBlank()
+        assertThat(summaries.findByProjectId(f.projectId)?.status).isEqualTo(ProjectConceptSummaryStatus.GENERATING)
+    }
+
+    @Test
+    fun `시한 뒤 늦게 온 정상 콜백도 행이 GENERATING 이라 SUCCEEDED 가 됩니다`() {
+        val f = fixtures.memberWithNote()
+        fixtures.description(f.projectId)
+        val id = TSID.Factory.getTsid().toString()
+        capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
+        val late = createdAt(id).plus(properties.projectSummaryTimeout).plusSeconds(1)
+        assertThat(readAt(f, late).status).isEqualTo(ProjectConceptSummaryStatus.FAILED)
+
+        receive(id, success(id, f.projectId))
+
+        val read = readAt(f, late)
+        assertThat(read.status).isEqualTo(ProjectConceptSummaryStatus.SUCCEEDED)
+        assertThat(read.result?.requestId).isEqualTo(id)
     }
 
     private fun success(requestId: String, projectId: String): ObjectNode = mapper.valueToTree(
