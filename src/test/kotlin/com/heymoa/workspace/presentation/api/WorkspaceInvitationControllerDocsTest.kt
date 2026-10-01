@@ -27,6 +27,7 @@ import com.heymoa.workspace.application.exception.InvitationEmailMismatchExcepti
 import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
+import com.heymoa.workspace.application.exception.InvitationRateLimitedException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
@@ -246,6 +247,32 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "createWorkspaceInvitation_DuplicatePendingInvitationException",
+                    resourceDetails = createInvitationResource("AppErrorResponse"),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { createWorkspaceInvitationService(createCommand()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `초대 발송 상한을 넘으면 초대 생성을 거부한다`() {
+        every { createWorkspaceInvitationService(createCommand()) } throws InvitationRateLimitedException()
+
+        mockMvc.perform(
+            post("/v1/workspaces/{workspaceId}/invitations", DocsFixtures.WORKSPACE_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createRequestBody())
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isTooManyRequests)
+            .andExpect(jsonPath("$.error.code").value("INVITATION_RATE_LIMITED"))
+            .andDo(
+                document(
+                    identifier = "createWorkspaceInvitation_InvitationRateLimitedException",
                     resourceDetails = createInvitationResource("AppErrorResponse"),
                     snippets = arrayOf(
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),

@@ -74,6 +74,7 @@ import com.heymoa.workspace.application.exception.InvitationEmailMismatchExcepti
 import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
+import com.heymoa.workspace.application.exception.InvitationRateLimitedException
 import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
 import com.heymoa.workspace.application.exception.SelfRemovalNotAllowedException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
@@ -155,6 +156,8 @@ class GlobalExceptionHandler {
             is AlreadyWorkspaceMemberException -> AppErrorType.ALREADY_WORKSPACE_MEMBER
 
             is DuplicatePendingInvitationException -> AppErrorType.DUPLICATE_PENDING_INVITATION
+
+            is InvitationRateLimitedException -> AppErrorType.INVITATION_RATE_LIMITED
 
             is InvitationNotFoundException -> AppErrorType.INVITATION_NOT_FOUND
 

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
+import java.time.Instant
 
 interface WorkspaceInvitationJpaRepository : JpaRepository<WorkspaceInvitation, String> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -27,4 +28,14 @@ interface WorkspaceInvitationJpaRepository : JpaRepository<WorkspaceInvitation, 
         @Param("inviteeEmail") inviteeEmail: String,
         @Param("status") status: WorkspaceInvitationStatus,
     ): WorkspaceInvitation?
+
+    fun countByInviterUserIdAndCreatedAtGreaterThanEqual(inviterUserId: String, since: Instant): Long
+
+    fun countByInviterUserIdAndInviteeEmailAndCreatedAtGreaterThanEqual(
+        inviterUserId: String,
+        inviteeEmail: String,
+        since: Instant,
+    ): Long
+
+    fun countByInviteeEmailAndCreatedAtGreaterThanEqual(inviteeEmail: String, since: Instant): Long
 }

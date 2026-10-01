@@ -124,6 +124,13 @@ invitation:
     enabled: ${INVITATION_EMAIL_ENABLED:false}
     from: no-reply@heymoa.app
     region: ap-northeast-2
+  # 초대 하나가 메일 한 통이다(APP-776). 같은 사람 → 같은 주소는 좁게, 주소 하나가 받는 전체는 넉넉하게 —
+  # 전체를 좁게 두면 남이 취소 몇 번으로 그 주소를 막는다. 막히는지는 WARN 「초대 발송 상한 초과」로 본다
+  rate-limit:
+    per-inviter: 30
+    per-inviter-invitee: 3
+    per-invitee: 10
+    window: 1d
 
 outbox:
   publish:

@@ -10,17 +10,20 @@ import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
+import com.heymoa.workspace.application.exception.InvitationRateLimitedException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
+import com.heymoa.workspace.infra.InvitationRateLimitProperties
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import java.time.Duration
 
 class CreateWorkspaceInvitationServiceIT(
     private val createWorkspaceInvitationService: CreateWorkspaceInvitationService,
@@ -31,6 +34,7 @@ class CreateWorkspaceInvitationServiceIT(
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
+    private val rateLimit: InvitationRateLimitProperties,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun resetRecorder() {
@@ -189,6 +193,64 @@ class CreateWorkspaceInvitationServiceIT(
         assertThat(second.invitationId).isNotEqualTo(first.invitationId)
     }
 
+    @Test
+    fun `같은 주소에 취소하고 다시 초대하기를 되풀이하면 상한에서 막고 메일을 더 쌓지 않는다`() {
+        // 부분 유니크 인덱스는 동시에 PENDING 두 개만 막는다 — 취소하면 다시 만들 수 있어 매번 새 메일이 나갔다
+        val f = fixture()
+        repeat(rateLimit.perInviterInvitee) {
+            cancel(createWorkspaceInvitationService(f.command(email = "loop@heymoa.com")).invitationId)
+        }
+
+        assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "loop@heymoa.com")) }
+            .isInstanceOf(InvitationRateLimitedException::class.java)
+        assertThat(pendingOutboxCount()).isEqualTo(rateLimit.perInviterInvitee)
+    }
+
+    @Test
+    fun `남이 같은 주소에 취소를 되풀이해도 그 주소를 초대하는 다른 사람은 막히지 않는다`() {
+        // 주소 하나의 전체 상한만 좁게 두면, 아무나 워크스페이스를 만들어 취소 몇 번으로 그 사람의 진짜 팀을 막는다
+        val other = newAdmin()
+        repeat(rateLimit.perInviterInvitee) {
+            cancel(createWorkspaceInvitationService(other.invite("victim@heymoa.com")).invitationId)
+        }
+
+        val result = createWorkspaceInvitationService(newAdmin().invite("victim@heymoa.com"))
+
+        assertThat(result.status).isEqualTo(WorkspaceInvitationStatus.PENDING)
+    }
+
+    @Test
+    fun `한 사람이 하루 상한보다 많이 초대하면 막는다`() {
+        val f = fixture()
+        repeat(rateLimit.perInviter) { createWorkspaceInvitationService(f.command(email = "bulk$it@heymoa.com")) }
+
+        assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "one-more@heymoa.com")) }
+            .isInstanceOf(InvitationRateLimitedException::class.java)
+    }
+
+    @Test
+    fun `한 주소가 받는 초대는 워크스페이스와 초대자를 바꿔도 합산해 넉넉한 상한에서 막는다`() {
+        // 계정을 여럿 만들어 한 사람에게 몰아 보내는 것을 막는다. 대소문자만 바꿔도 같은 주소다
+        repeat(rateLimit.perInvitee) { createWorkspaceInvitationService(newAdmin().invite("target@heymoa.com")) }
+
+        assertThatThrownBy { createWorkspaceInvitationService(newAdmin().invite("Target@HeyMoa.com")) }
+            .isInstanceOf(InvitationRateLimitedException::class.java)
+    }
+
+    @Test
+    fun `창보다 오래된 초대는 세지 않는다`() {
+        val f = fixture()
+        repeat(rateLimit.perInviterInvitee) {
+            val invitationId = createWorkspaceInvitationService(f.command(email = "old@heymoa.com")).invitationId
+            cancel(invitationId)
+            age(invitationId, rateLimit.window.plusMinutes(1))
+        }
+
+        val result = createWorkspaceInvitationService(f.command(email = "old@heymoa.com"))
+
+        assertThat(result.status).isEqualTo(WorkspaceInvitationStatus.PENDING)
+    }
+
     // 피초대자 이메일은 `command(email = ...)`가 그 값으로 사용자를 찾으므로 기본값(UUID)에 맡길 수 없다.
     private fun fixture(inviterRole: WorkspaceMemberRole = WorkspaceMemberRole.ADMIN): Fixture {
         val workspace = fixtures.workspace()
@@ -201,6 +263,43 @@ class CreateWorkspaceInvitationServiceIT(
         outboxDrain()
         return requireNotNull(recordingSender.lastEmail) { "발송 핸들러가 호출되지 않았습니다" }
     }
+
+    /** 새 워크스페이스와 그 ADMIN 하나. 상한 검사는 미가입 주소로 보내므로 피초대자 유저를 만들지 않는다. */
+    private fun newAdmin(): Admin {
+        val workspace = fixtures.workspace()
+        return Admin(
+            requireNotNull(workspace.id),
+            requireNotNull(fixtures.addMember(workspace, "초대자", WorkspaceMemberRole.ADMIN).id),
+        )
+    }
+
+    private data class Admin(val workspaceId: String, val userId: String) {
+        fun invite(email: String) = CreateWorkspaceInvitationCommand(
+            workspaceId = workspaceId,
+            inviterUserId = userId,
+            email = email,
+            role = WorkspaceMemberRole.MEMBER,
+        )
+    }
+
+    private fun cancel(invitationId: String) {
+        requireNotNull(workspaceInvitationRepository.findById(invitationId)).also {
+            it.cancel()
+            workspaceInvitationRepository.save(it)
+        }
+    }
+
+    private fun age(invitationId: String, by: Duration) {
+        jdbcTemplate.update(
+            "UPDATE workspace_invitations SET created_at = created_at - make_interval(secs => ?) WHERE id = ?",
+            by.seconds.toDouble(),
+            invitationId,
+        )
+    }
+
+    private fun pendingOutboxCount(): Int = requireNotNull(
+        jdbcTemplate.queryForObject("SELECT count(*) FROM outbox_events WHERE status = 'PENDING'", Int::class.java),
+    )
 
     private fun forceExpire(invitationId: String) {
         jdbcTemplate.update(

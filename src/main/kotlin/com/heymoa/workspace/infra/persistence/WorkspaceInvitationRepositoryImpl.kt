@@ -5,6 +5,7 @@ import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
+import java.time.Instant
 
 @Repository
 class WorkspaceInvitationRepositoryImpl(
@@ -27,4 +28,20 @@ class WorkspaceInvitationRepositoryImpl(
             inviteeEmail,
             WorkspaceInvitationStatus.PENDING,
         )
+
+    override fun countCreatedByInviterSince(inviterUserId: String, since: Instant): Long =
+        workspaceInvitationJpaRepository.countByInviterUserIdAndCreatedAtGreaterThanEqual(inviterUserId, since)
+
+    override fun countCreatedByInviterForInviteeSince(
+        inviterUserId: String,
+        inviteeEmail: String,
+        since: Instant,
+    ): Long = workspaceInvitationJpaRepository.countByInviterUserIdAndInviteeEmailAndCreatedAtGreaterThanEqual(
+        inviterUserId,
+        inviteeEmail,
+        since,
+    )
+
+    override fun countCreatedForInviteeSince(inviteeEmail: String, since: Instant): Long =
+        workspaceInvitationJpaRepository.countByInviteeEmailAndCreatedAtGreaterThanEqual(inviteeEmail, since)
 }
