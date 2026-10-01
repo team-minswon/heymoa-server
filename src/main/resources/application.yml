@@ -124,6 +124,12 @@ invitation:
     enabled: ${INVITATION_EMAIL_ENABLED:false}
     from: no-reply@heymoa.app
     region: ap-northeast-2
+  # 초대 하나가 메일 한 통이다(APP-776). 워크스페이스별로는 안 센다 — 누구나 새로 만들어 우회한다.
+  # 운영에서 막히는지는 WARN 「초대 발송 상한 초과」로 본다
+  rate-limit:
+    per-inviter: 30
+    per-invitee: 3
+    window: 1d
 
 outbox:
   publish:

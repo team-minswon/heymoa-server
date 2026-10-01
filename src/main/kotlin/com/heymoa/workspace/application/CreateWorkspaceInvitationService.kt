@@ -10,8 +10,10 @@ import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.dto.WorkspaceInvitationResult
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
+import com.heymoa.workspace.application.exception.InvitationRateLimitedException
 import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceOutboxEvent
+import com.heymoa.workspace.infra.InvitationRateLimitProperties
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
@@ -28,6 +30,7 @@ class CreateWorkspaceInvitationService(
     private val appendNotificationHandler: AppendNotificationHandler,
     private val invitationTokenCodec: InvitationTokenCodec,
     private val outboxEventRepository: OutboxEventRepository,
+    private val rateLimit: InvitationRateLimitProperties,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -38,6 +41,7 @@ class CreateWorkspaceInvitationService(
 
         // 저장 값은 엔티티가 정규화한다 — 여기서는 조회 키를 같은 규칙으로 맞춘다
         val email = WorkspaceInvitation.normalizeEmail(command.email)
+        requireWithinRateLimit(command.inviterUserId, email)
         // 미가입 이메일은 정상 경로다 — 유저 연결 없이 초대만 저장하고 이메일 링크로 합류한다
         val invitee = userRepository.findByEmail(email)
         if (invitee != null &&
@@ -105,6 +109,28 @@ class CreateWorkspaceInvitationService(
 
         log.info("워크스페이스 초대 생성: workspaceId={}, invitationId={}", command.workspaceId, invitationId)
         return WorkspaceInvitationResult.from(invitation)
+    }
+
+    /**
+     * 초대 하나가 메일 한 통이다. 부분 유니크 인덱스는 「동시에 PENDING 두 개」만 막아서 취소 → 재초대를
+     * 되풀이하면 매번 새 메일이 나갔다. 상태를 가리지 않고 만든 수를 세므로 그 반복도 여기서 막힌다.
+     *
+     * ponytail: 검사와 저장 사이에 잠금이 없어 동시에 들어온 요청 몇 개는 상한을 넘을 수 있다. 상한은
+     * 남용을 막는 둑이지 정확한 쿼터가 아니라 그만큼은 받아들인다 — 정확해야 하면 주소별 advisory lock 을 건다
+     */
+    private fun requireWithinRateLimit(inviterUserId: String, email: String) {
+        val since = clock.instant().minus(rateLimit.window)
+        val byInviter = workspaceInvitationRepository.countCreatedByInviterSince(inviterUserId, since)
+        val forInvitee = workspaceInvitationRepository.countCreatedForInviteeSince(email, since)
+        if (byInviter < rateLimit.perInviter && forInvitee < rateLimit.perInvitee) return
+        // 주소는 안 남긴다 — 누가 얼마나 보냈는지가 남용 추적에 필요한 전부다
+        log.warn(
+            "초대 발송 상한 초과: inviterUserId={}, byInviter={}, forInvitee={}",
+            inviterUserId,
+            byInviter,
+            forInvitee,
+        )
+        throw InvitationRateLimitedException()
     }
 
     companion object {
