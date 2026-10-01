@@ -1,5 +1,8 @@
-package com.heymoa.analysis.application
+package com.heymoa.analysis.domain
 
+import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
+import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
+import com.heymoa.analysis.application.ReceiveMeetingAnalysisCallbackService
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.note.application.NoteRepository

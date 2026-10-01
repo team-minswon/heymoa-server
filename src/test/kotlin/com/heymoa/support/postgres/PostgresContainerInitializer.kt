@@ -3,7 +3,7 @@ package com.heymoa.support.postgres
 import org.springframework.boot.test.util.TestPropertyValues
 import org.springframework.context.ApplicationContextInitializer
 import org.springframework.context.ConfigurableApplicationContext
-import org.testcontainers.postgresql.PostgreSQLContainer
+import com.heymoa.support.TestContainers.POSTGRES as POSTGRES_CONTAINER
 
 class PostgresContainerInitializer : ApplicationContextInitializer<ConfigurableApplicationContext> {
     override fun initialize(context: ConfigurableApplicationContext) {
@@ -13,13 +13,5 @@ class PostgresContainerInitializer : ApplicationContextInitializer<ConfigurableA
             "spring.datasource.password" to POSTGRES_CONTAINER.password,
         )
         TestPropertyValues.of(properties).applyTo(context)
-    }
-
-    companion object {
-        private val POSTGRES_CONTAINER = PostgreSQLContainer("postgres:18.4")
-
-        init {
-            POSTGRES_CONTAINER.start()
-        }
     }
 }

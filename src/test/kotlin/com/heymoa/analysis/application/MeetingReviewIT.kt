@@ -39,7 +39,7 @@ import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.time.LocalDate
 
-class MeetingReviewServiceIT(
+class MeetingReviewIT(
     private val add: AddMeetingReviewItemService,
     private val update: UpdateMeetingReviewItemService,
     private val get: GetMeetingReviewService,

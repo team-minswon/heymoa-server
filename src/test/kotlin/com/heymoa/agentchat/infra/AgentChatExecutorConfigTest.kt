@@ -1,11 +1,10 @@
 package com.heymoa.agentchat.infra
 
-import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SUBSCRIPTION_EXECUTOR
-import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.DEFAULT_MAX_SUBSCRIPTIONS
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.SimpleAsyncTaskExecutor
 import org.springframework.core.task.TaskRejectedException
 import java.util.concurrent.CompletableFuture
@@ -21,9 +20,14 @@ import java.util.concurrent.TimeUnit
  * 「구독 하나가 플랫폼 스레드 하나를 쥐지 않는다」 — 펌프는 200ms 마다 자는 루프라 스레드를 쥐면 상한이
  * 스레드 수가 된다. 몰림 시험에서 64 에 막혔다.
  */
-class AgentChatExecutorConfigIT(
-    @Qualifier(AGENT_CHAT_SUBSCRIPTION_EXECUTOR) private val subscriptionExecutor: SimpleAsyncTaskExecutor,
-) : AbstractIntegrationTest() {
+class AgentChatExecutorConfigTest {
+    private val subscriptionExecutor = AgentChatExecutorConfig().agentChatSubscriptionExecutor(
+        DEFAULT_MAX_SUBSCRIPTIONS,
+    )
+
+    @AfterEach
+    fun tearDown() = subscriptionExecutor.close()
+
     @Test
     fun `구독 상한이 차면 큐에 안 쌓고 즉시 거부한다`() {
         val release = CountDownLatch(1)

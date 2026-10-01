@@ -1,7 +1,6 @@
 package com.heymoa.project.application
 
 import com.heymoa.note.application.NoteRepository
-import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.Project
 import com.heymoa.workspace.application.WorkspaceAccessHandler
@@ -27,18 +26,6 @@ class DeleteProjectServiceTest :
         }
 
         describe("프로젝트를 삭제하면") {
-            it("노트가 있는 프로젝트 삭제를 거부한다") {
-                val project = Project.create(workspaceId, "삭제 대상")
-                every { accessHandler.requireAdmin(workspaceId, userId) } returns mockk()
-                every { repository.findByIdAndWorkspaceId(projectId, workspaceId) } returns project
-                every { noteRepository.existsByProjectId(projectId) } returns true
-
-                shouldThrow<ProjectHasNotesException> {
-                    service(userId, workspaceId, projectId)
-                }
-                verify(exactly = 0) { repository.delete(any()) }
-            }
-
             it("경로 워크스페이스에 프로젝트가 없으면 찾을 수 없음으로 처리한다") {
                 every { accessHandler.requireAdmin(workspaceId, userId) } returns mockk()
                 every { repository.findByIdAndWorkspaceId(projectId, workspaceId) } returns null

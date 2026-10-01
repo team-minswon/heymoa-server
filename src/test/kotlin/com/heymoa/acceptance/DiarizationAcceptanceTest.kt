@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test
  * 전사한 발화에 **업체가 준 화자가 붙고, 사람이 거기에 이름을 다는 것**까지.
  *
  * STOMP 전사 · pyannote webhook · REST 전사문 조회 · 화자 지정 넷을 잇는다. 각각은
- * `TranscriptionStompControllerApiTest` · `PyannoteWebhookApiTest` ·
+ * `TranscriptionStompControllerApiTest` · `PyannoteWebhookControllerApiTest` ·
  * `TranscriptControllerDocsTest` · `SpeakerControllerApiTest` 가 따로 본다.
  *
  * 여기서만 보이는 것은 **좌표가 끝까지 맞는가**다. 업체는 합본 기준 초로 주고 전사는 회의
