@@ -22,7 +22,7 @@ class ProjectConceptSummaryQueryDaoImpl(private val query: JPAQueryFactory) : Pr
         val succeeded = QProjectAnalysisRequest("succeeded")
         val row = query.select(
             s.status, s.generationRequestId, s.generationErrorCode, s.generationUnavailableReason,
-            generating.descriptionRevision, generating.approvalVersion,
+            generating.descriptionRevision, generating.approvalVersion, generating.createdAt,
             s.successRequestId, s.successResultVersion, s.successCriteria,
             succeeded.runId, succeeded.inputVersion, succeeded.descriptionRevision, succeeded.approvalVersion,
         ).from(s)
@@ -49,7 +49,12 @@ class ProjectConceptSummaryQueryDaoImpl(private val query: JPAQueryFactory) : Pr
                 ProjectSummaryContent(statements(id), requireNotNull(row.get(s.successCriteria)), null),
             )
         }
-        return ProjectConceptSummaryView(requireNotNull(row.get(s.status)), generation, success)
+        return ProjectConceptSummaryView(
+            requireNotNull(row.get(s.status)),
+            generation,
+            success,
+            row.get(generating.createdAt),
+        )
     }
 
     private fun statements(requestId: String): List<ProjectSummaryContent.Statement> {

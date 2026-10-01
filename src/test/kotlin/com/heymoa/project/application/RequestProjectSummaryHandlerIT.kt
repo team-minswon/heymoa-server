@@ -1,5 +1,6 @@
 package com.heymoa.project.application
 
+import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.project.application.dto.UpdateProjectCommand
 import com.heymoa.project.domain.ProjectAnalysisPurpose
@@ -9,8 +10,10 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.mockserver.MockServers
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
 class RequestProjectSummaryHandlerIT(
@@ -18,6 +21,9 @@ class RequestProjectSummaryHandlerIT(
     private val update: UpdateProjectService,
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
+    private val projects: ProjectRepository,
+    private val capture: CaptureProjectSummaryRequestService,
+    private val properties: AnalysisProperties,
     private val outboxEvents: OutboxEventJpaRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
@@ -60,6 +66,30 @@ class RequestProjectSummaryHandlerIT(
         assertThat(second).isNotEqualTo(first)
         assertThat(requests.findById(second)?.descriptionRevision).isEqualTo(1)
         assertThat(outboxEvents.findAll().map { it.aggregateId }).containsExactlyInAnyOrder(first, second)
+    }
+
+    @Test
+    fun `같은 판이 시한 넘게 생성 중이면 다시 요청하고 시한 전에는 요청하지 않습니다`() {
+        val f = fixtures.memberWithNote()
+        val first = requireNotNull(handler.request(f.projectId, f.userId))
+        val deadline = requireNotNull(requests.findById(first)).createdAt.plus(properties.projectSummaryTimeout)
+        fun handlerAt(now: Instant) = RequestProjectSummaryHandler(
+            projects,
+            summaries,
+            requests,
+            capture,
+            Clock.fixed(now, ZoneOffset.UTC),
+            properties,
+        )
+
+        assertThat(handlerAt(deadline).request(f.projectId, f.userId)).isNull()
+        val second = requireNotNull(handlerAt(deadline.plusSeconds(1)).request(f.projectId, f.userId))
+
+        assertThat(second).isNotEqualTo(first)
+        assertThat(summaries.findByProjectId(f.projectId)?.generationRequestId).isEqualTo(second)
+        assertThat(
+            requests.findById(second)?.descriptionRevision,
+        ).isEqualTo(requests.findById(first)?.descriptionRevision)
     }
 
     /** 서비스 → 이벤트 → executor → 요청 보관까지를 잇습니다. 이 배선이 끊기면 어느 단위 검사도 못 잡습니다. */
