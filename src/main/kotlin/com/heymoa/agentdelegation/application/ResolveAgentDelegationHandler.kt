@@ -7,16 +7,11 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
 /**
- * 외부 에이전트가 들고 온 토큰이 지금 살아 있는 위임을 가리키는지 판정한다. APP-803 의 MCP 인증이 요청마다 부른다.
+ * 외부 에이전트가 들고 온 토큰이 지금 살아 있는 위임을 가리키는지 판정하고([resolve]), 받아들인 요청을 사용으로
+ * 기록한다([markUsed]). MCP 인증 필터가 요청마다 부른다.
  *
- * 거절은 전부 null 이다 — 없는 토큰·회수·만료·멤버 아님을 부르는 쪽이 가르면 응답이 그 차이를 흘린다.
- *
- * 멤버십을 여기서 **다시** 본다. 떠나면 리스너가 위임을 회수하지만, 위임은 새 권한을 만들지 않으므로 그 시점 권한을
- * 직접 확인하는 쪽이 정의에 맞고, 회수가 어떤 이유로 빠져도 여기서 막힌다.
- *
- * **위임 행을 잠그고 읽는다.** 잠그지 않으면, 이 판정이 위임을 읽은 뒤 회수가 커밋되고 그다음 사용 기록(`touch`)이
- * 커밋될 때 행 전체가 다시 쓰여 회수가 지워진다 — 회수한 토큰이 되살아난다. 잠그면 회수가 이 판정 뒤에 줄 서거나,
- * 먼저 끝난 회수를 이 판정이 본다.
+ * 판정과 기록을 나눈 이유: 요청 상한은 판정한 위임으로 세는데, 상한에 걸려 거절된 요청까지 사용으로 세면 429 만
+ * 받는 에이전트가 유휴 만료를 계속 미룬다 — 새어 나간 토큰이 상한에 막히면서도 영원히 산다.
  */
 @Component
 class ResolveAgentDelegationHandler(
@@ -25,14 +20,30 @@ class ResolveAgentDelegationHandler(
     private val workspaceMemberRepository: WorkspaceMemberRepository,
     private val tokenCodec: AgentTokenCodec,
 ) {
-    /** 통과하면 그 요청을 「사용」으로 센다 — 만료가 뒤로 밀린다([com.heymoa.agentdelegation.domain.AgentDelegation.touch]). */
-    @Transactional
+    /**
+     * 거절은 전부 null 이다 — 없는 토큰·회수·만료·멤버 아님을 부르는 쪽이 가르면 응답이 그 차이를 흘린다.
+     *
+     * 멤버십을 여기서 **다시** 본다. 떠나면 리스너가 위임을 회수하지만, 위임은 새 권한을 만들지 않으므로 그 시점 권한을
+     * 직접 확인하는 쪽이 정의에 맞고, 회수가 어떤 이유로 빠져도 여기서 막힌다. 읽기만 하므로 잠그지 않는다.
+     */
+    @Transactional(readOnly = true)
     fun resolve(rawToken: String, now: Instant): ActiveAgentDelegation? {
         val credential = credentialRepository.findByTokenDigest(tokenCodec.digest(rawToken)) ?: return null
-        val delegation = checkNotNull(delegationRepository.findByIdForUpdate(credential.delegationId))
+        val delegation = checkNotNull(delegationRepository.findById(credential.delegationId))
         if (!delegation.isActive(now)) return null
         workspaceMemberRepository.findByWorkspaceIdAndUserId(delegation.workspaceId, delegation.userId) ?: return null
-        delegation.touch(now)
         return ActiveAgentDelegation(requireNotNull(delegation.id), delegation.userId, delegation.workspaceId)
+    }
+
+    /**
+     * 받아들인 요청을 사용으로 센다 — 만료가 뒤로 밀린다([com.heymoa.agentdelegation.domain.AgentDelegation.touch]).
+     *
+     * **위임 행을 잠그고 쓴다.** 잠그지 않으면 이 기록이 위임을 읽은 뒤 회수가 커밋되고 그다음 이 기록이 커밋될 때 행
+     * 전체가 다시 쓰여 회수가 지워진다 — 회수한 토큰이 되살아난다. 잠그면 회수가 이 기록 뒤에 줄 서거나, 먼저 끝난
+     * 회수를 이 기록이 읽어 그대로 남긴다.
+     */
+    @Transactional
+    fun markUsed(delegationId: String, now: Instant) {
+        checkNotNull(delegationRepository.findByIdForUpdate(delegationId)).touch(now)
     }
 }

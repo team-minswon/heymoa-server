@@ -67,6 +67,8 @@ class AgentTokenAuthenticationFilter(
             return
         }
 
+        // 상한을 통과한 요청만 사용으로 센다 — 429 만 받는 에이전트가 유휴 만료를 미루지 못하게
+        resolveHandler.markUsed(delegation.delegationId, now)
         authenticate(request, response, delegation)
         val usage = McpRequestUsage()
         request.setAttribute(McpRequestUsage.ACTIVE_DELEGATION_ATTRIBUTE, delegation)

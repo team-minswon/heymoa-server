@@ -64,6 +64,24 @@ class AgentTokenAuthenticationFilterIT(
         assertThat(mcp.post("tools/list", token = other.token).status).isEqualTo(200)
     }
 
+    /** 상한에 막힌 요청까지 사용으로 세면 새어 나간 토큰이 429 를 받으면서도 유휴 만료를 계속 미룬다. */
+    @Test
+    fun `상한에 걸린 요청은 사용으로 세지 않아 만료를 미루지 않는다`() {
+        val busy = delegation("바쁜 연결")
+        repeat(AgentDelegationUsageHandler.LIMIT_PER_WINDOW) { mcp.post("tools/list", token = busy.token) }
+        // 다음 사용이 기록될 수 있게(1시간 간격) 마지막 사용을 두 시간 전으로 돌려 둔다
+        jdbcTemplate.update(
+            "update agent_delegations set last_used_at = now() - interval '2 hours', " +
+                "expires_at = now() + interval '1 day' where id = ?",
+            busy.delegationId,
+        )
+        val before = lastUsedAndExpiry(busy.delegationId)
+
+        assertThat(mcp.post("tools/list", token = busy.token).status).isEqualTo(429)
+
+        assertThat(lastUsedAndExpiry(busy.delegationId)).isEqualTo(before)
+    }
+
     @Test
     fun `사용 내역에는 도구 이름과 건수만 남고 인자와 결과 본문은 남지 않는다`() {
         val workspace = fixtures.workspace(name = "비밀 프로젝트실")
@@ -103,6 +121,11 @@ class AgentTokenAuthenticationFilterIT(
         assertThat(usages.map { it.outcome }).containsOnly(AgentDelegationUsageOutcome.FAILED)
         assertThat(usages).hasSize(2)
     }
+
+    private fun lastUsedAndExpiry(delegationId: String) = jdbcTemplate.queryForMap(
+        "select last_used_at, expires_at from agent_delegations where id = ?",
+        delegationId,
+    )
 
     private fun delegation(name: String): CreatedDelegation {
         val workspace = fixtures.workspace()
