@@ -1,15 +1,26 @@
 package com.heymoa.outbox.infra.persistence
 
 import com.heymoa.outbox.application.OutboxEventRepository
+import com.heymoa.outbox.application.OutboxEventSaved
 import com.heymoa.outbox.domain.OutboxEvent
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
 @Repository
-class OutboxEventRepositoryImpl(private val jpa: OutboxEventJpaRepository) : OutboxEventRepository {
-    override fun save(event: OutboxEvent): OutboxEvent = jpa.save(event)
+class OutboxEventRepositoryImpl(
+    private val jpa: OutboxEventJpaRepository,
+    private val events: ApplicationEventPublisher,
+) : OutboxEventRepository {
+    /**
+     * 저장한 행을 알린다. **호출한 쪽 트랜잭션이 커밋돼야 받는 쪽이 움직인다**
+     * (`@TransactionalEventListener`) -- 트랜잭션 밖에서 저장하면 알림이 버려지고 poller 가 보낸다.
+     */
+    override fun save(event: OutboxEvent): OutboxEvent = jpa.save(event).also {
+        events.publishEvent(OutboxEventSaved(requireNotNull(it.id)))
+    }
 
     /**
      * id 를 native 로 집고 엔티티를 다시 읽는다. `findAllById` 가 순서를 안 지켜 다시 정렬한다 --
@@ -21,4 +32,8 @@ class OutboxEventRepositoryImpl(private val jpa: OutboxEventJpaRepository) : Out
     @Transactional(propagation = Propagation.MANDATORY)
     override fun claimPending(now: Instant, limit: Int): List<OutboxEvent> =
         jpa.findAllById(jpa.claimPendingIds(now, limit)).sortedWith(compareBy({ it.nextAttemptAt }, { it.id }))
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun claimPendingById(id: Long, now: Instant): OutboxEvent? =
+        jpa.claimPendingId(id, now).firstOrNull()?.let { jpa.findById(it).orElse(null) }
 }

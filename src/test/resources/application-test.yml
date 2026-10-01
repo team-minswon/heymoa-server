@@ -94,3 +94,8 @@ aws:
     listener:
       # 컨텍스트마다 큐를 폴링하면 AWS 를 실제로 부른다. 왕복은 컨테이너 IT 가 본다
       enabled: false
+
+outbox:
+  kick:
+    # 검사에는 시계가 없고 발행은 OutboxDrain 이 결정적으로 비운다. 커밋 직후 경로가 끼면 그 순서가 깨진다
+    enabled: false
