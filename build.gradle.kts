@@ -41,6 +41,9 @@ val mockWebServerVersion = "5.5.0"
 // 고르므로 눈에 안 보이게 올라간다 -- 여기서 맞춰 둔다
 val awsSdkVersion = "2.54.3"
 val springCloudAwsVersion = "4.1.1"
+// MCP Java SDK. `mcp` 는 `mcp-core` + Jackson 3 매퍼라 Boot 4 의 `tools.jackson` 과 같은 줄이다.
+// Spring AI 스타터를 쓰지 않는 이유는 ADR(PRO-54) — 코어의 상태 없는 서블릿 전송만으로 충분하다
+val mcpSdkVersion = "2.0.1"
 
 dependencies {
     // ── 웹·HTTP ──────────────────────────────────────────────────────────────────
@@ -52,6 +55,9 @@ dependencies {
     implementation("tools.jackson.module:jackson-module-kotlin")
     // 초대 메일 본문 템플릿 (`resources/templates/email/`)
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
+
+    // ── 외부 에이전트 연결 (MCP, PRO-54) ───────────────────────────────────────────
+    implementation("io.modelcontextprotocol.sdk:mcp:$mcpSdkVersion")
 
     // ── 나가는 호출의 회복력 ──────────────────────────────────────────────────────
     // 차단기는 `@CircuitBreaker` 애노테이션으로 겁니다. 그 애스펙트와 설정 바인딩, Micrometer

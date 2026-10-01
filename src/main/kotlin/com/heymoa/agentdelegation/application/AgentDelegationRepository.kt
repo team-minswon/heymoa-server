@@ -8,6 +8,8 @@ interface AgentDelegationRepository {
     // 위임 행을 바꾸는 세 길(사용 판정·본인 회수·떠날 때 회수)은 모두 잠그고 읽는다. 잠그지 않으면 행 전체를 다시
     // 쓰는 쪽이 먼저 끝난 변경을 지운다 — 사용 기록이 회수를, 늦은 회수가 먼저 남은 사유를.
 
+    fun findById(id: String): AgentDelegation?
+
     /** 사용 판정이 쓴다([ResolveAgentDelegationHandler]). */
     fun findByIdForUpdate(id: String): AgentDelegation?
 

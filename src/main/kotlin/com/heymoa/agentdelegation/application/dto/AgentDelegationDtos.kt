@@ -70,3 +70,6 @@ data class CreatedAgentDelegationResult(val delegation: AgentDelegationResult, v
 
 /** 요청을 들고 온 토큰이 지금 가리키는 살아 있는 위임. APP-803 의 MCP 인증이 이것으로 요청자를 정한다. */
 data class ActiveAgentDelegation(val delegationId: String, val userId: String, val workspaceId: String)
+
+/** 연결 정보 도구가 돌려주는 것. 연결 이름은 맡긴 사람이 붙인 것이다. */
+data class AgentConnectionResult(val connectionName: String, val workspaceId: String, val workspaceName: String)

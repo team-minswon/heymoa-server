@@ -111,8 +111,9 @@ class SecurityConfig(
         return http.build()
     }
 
+    // 1 은 `/internal`, 2 는 외부 에이전트 `/mcp`(`McpSecurityConfig`). 경로를 가리지 않는 이 체인이 맨 끝이어야 한다
     @Bean
-    @Order(2)
+    @Order(3)
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
         http {
             httpBasic { disable() }
