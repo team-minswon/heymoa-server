@@ -1,10 +1,9 @@
 package com.heymoa.support.valkey
 
-import com.heymoa.support.TestContainers.REDIS_PORT
 import org.springframework.boot.test.util.TestPropertyValues
 import org.springframework.context.ApplicationContextInitializer
 import org.springframework.context.ConfigurableApplicationContext
-import com.heymoa.support.TestContainers.VALKEY as VALKEY_CONTAINER
+import org.testcontainers.containers.GenericContainer
 
 /**
  * 프로덕션이 ElastiCache **Valkey 9.1** 이라 판을 맞춘다. 목으로는 이 이슈의 핵심인
@@ -17,5 +16,14 @@ class ValkeyContainerInitializer : ApplicationContextInitializer<ConfigurableApp
             "spring.data.redis.port" to VALKEY_CONTAINER.getMappedPort(REDIS_PORT).toString(),
         )
         TestPropertyValues.of(properties).applyTo(context)
+    }
+
+    companion object {
+        private const val REDIS_PORT = 6379
+        private val VALKEY_CONTAINER = GenericContainer("valkey/valkey:9.1").withExposedPorts(REDIS_PORT)
+
+        init {
+            VALKEY_CONTAINER.start()
+        }
     }
 }
