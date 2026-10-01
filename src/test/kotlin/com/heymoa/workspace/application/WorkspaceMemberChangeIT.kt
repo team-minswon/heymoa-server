@@ -2,6 +2,7 @@ package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
 import com.heymoa.workspace.application.exception.SelfRemovalNotAllowedException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
@@ -38,6 +39,22 @@ class WorkspaceMemberChangeIT(
             requireNotNull(target.id),
         )
         assertThat(updated?.role).isEqualTo(WorkspaceMemberRole.ADMIN)
+    }
+
+    @Test
+    fun `마지막 관리자는 강등할 수 없다`() {
+        val workspace = fixtures.workspace()
+        val admin = fixtures.user()
+        fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
+
+        assertThatThrownBy {
+            changeWorkspaceMemberRoleService(
+                workspaceId = requireNotNull(workspace.id),
+                actorUserId = requireNotNull(admin.id),
+                targetUserId = requireNotNull(admin.id),
+                role = WorkspaceMemberRole.MEMBER,
+            )
+        }.isInstanceOf(LastWorkspaceAdminException::class.java)
     }
 
     @Test
@@ -152,5 +169,16 @@ class WorkspaceMemberChangeIT(
                 requireNotNull(leaver.id),
             ),
         ).isNull()
+    }
+
+    @Test
+    fun `마지막 관리자는 나갈 수 없다`() {
+        val workspace = fixtures.workspace()
+        val admin = fixtures.user()
+        fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
+
+        assertThatThrownBy {
+            leaveWorkspaceService(requireNotNull(workspace.id), requireNotNull(admin.id))
+        }.isInstanceOf(LastWorkspaceAdminException::class.java)
     }
 }

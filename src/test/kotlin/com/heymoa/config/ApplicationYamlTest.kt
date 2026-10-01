@@ -50,6 +50,8 @@ class ApplicationYamlTest :
         }
 
         // 기본값이면 풀 고갈이 30초 뒤에야 예외로 드러나고, 새는 커넥션은 영영 안 보인다.
+        // Redis 는 60초를 기다리며 그동안 DB 트랜잭션이 커넥션을 쥔다. 키 이름을 하나 잘못 적으면
+        // 스프링은 조용히 무시하므로 경로째로 못 박는다.
         describe("공통 문서는") {
             val common = documents().single { it[ON_PROFILE] == null }
 
@@ -71,6 +73,10 @@ class ApplicationYamlTest :
                 config.leakDetectionThreshold shouldNotBe 0L
                 // 기본값 30초로 되돌아갔으면 풀 고갈이 그만큼 늦게 드러난다
                 config.connectionTimeout shouldBeLessThan 30_000L
+            }
+
+            it("Redis 명령 타임아웃을 둔다") {
+                common["spring.data.redis.timeout"] shouldBe "2s"
             }
         }
 
@@ -122,7 +128,12 @@ class ApplicationYamlTest :
         describe("dev 프로필은") {
             val dev = documentOf("dev")
 
-            it("환경변수와 설정 값은 노출하지 않는다") {
+            it("actuator 를 앱 포트에서 뗀다") {
+                dev["management.server.port"] shouldBe 8081
+            }
+
+            it("이름이 죽은 환경변수를 잡을 만큼만 열고 값은 안 연다") {
+                dev["management.endpoints.web.exposure.include"] shouldBe "health,info,env,configprops"
                 dev.keys shouldNotContain "management.endpoint.env.show-values"
                 dev.keys shouldNotContain "management.endpoint.configprops.show-values"
             }
