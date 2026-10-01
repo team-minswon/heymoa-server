@@ -55,9 +55,14 @@ class ReplaceNoteParticipantsService(
 
         // **노트를 잠근 뒤에 본다.** 전체 교체라 요청 목록이 곧 결과인데, 그 목록을 만든 화면이 낡았으면
         // 남이 방금 넣은 사람이 빠지고 그 화자 연결이 CASCADE 로 같이 지워진다. 잠그기 전에 비교하면
-        // 줄 선 두 요청이 같은 옛 목록을 보고 둘 다 통과한다 (APP-777)
+        // 줄 선 두 요청이 같은 옛 목록을 보고 둘 다 통과한다 (APP-777).
+        // 결과가 지금과 같으면 덮을 것이 없으므로 통과시킨다 — 응답을 잃고 같은 요청을 다시 보낸 경우다
         val expected = command.expectedUserIds?.toSet()
-        if (expected != null && expected != currentUserIds) throw NoteParticipantsConflictException()
+        if (expected != null && expected != currentUserIds && requested != currentUserIds) {
+            throw NoteParticipantsConflictException(
+                "참여자 목록이 요청 기준과 다릅니다: expectedCount=${expected.size}, currentCount=${currentUserIds.size}",
+            )
+        }
 
         // **이미 이 회의의 참여자면 멤버가 아니어도 남길 수 있다.**
         //

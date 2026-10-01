@@ -250,8 +250,6 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
             maxLength = WorkspaceGuest.MAX_DISPLAY_NAME_LENGTH,
         )
 
-    // 요소 타입과 maxItems를 계약에 못 박지 못한다 — REST Docs가 스칼라 배열의 요소 경로를
-    // 배열 자체로 해석해 거절한다. NoteParticipantControllerDocsTest의 userIds와 같은 제약이다.
     private fun expectedGuestIdsRequestField(): FieldDescriptor = fieldWithPath("expectedGuestIds")
         .description(
             "이 목록을 만들 때 화면이 본 임시 참여자 식별자 목록(13자리 TSID, 최대 200개). 지금과 다르면 409 로 거절한다. " +
@@ -259,6 +257,8 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
         )
         .docsField(JsonFieldType.ARRAY, optional = true, example = listOf(DocsFixtures.GUEST_ID))
 
+    // 요소 타입과 maxItems를 계약에 못 박지 못한다 — REST Docs가 스칼라 배열의 요소 경로를
+    // 배열 자체로 해석해 거절한다. NoteParticipantControllerDocsTest의 userIds와 같은 제약이다.
     private fun guestIdsRequestField(): FieldDescriptor = fieldWithPath("guestIds")
         .description("이 회의의 임시 참여자로 둘 임시 참여자 식별자 목록(13자리 TSID). 빈 배열이면 전원 뺀다. 최대 200개")
         .docsField(JsonFieldType.ARRAY, example = listOf(DocsFixtures.GUEST_ID))

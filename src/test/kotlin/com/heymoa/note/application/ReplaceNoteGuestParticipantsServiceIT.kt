@@ -7,9 +7,11 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.workspace.application.DeleteWorkspaceGuestService
 import com.heymoa.workspace.application.WorkspaceGuestRepository
 import com.heymoa.workspace.application.exception.WorkspaceGuestNotFoundException
 import com.heymoa.workspace.domain.WorkspaceGuest
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -34,6 +36,7 @@ class ReplaceNoteGuestParticipantsServiceIT(
     private val workspaceGuestRepository: WorkspaceGuestRepository,
     private val fixtures: Fixtures,
     private val transactionManager: PlatformTransactionManager,
+    private val deleteWorkspaceGuest: DeleteWorkspaceGuestService,
 ) : AbstractIntegrationTest() {
     private lateinit var fixture: MemberWithNote
 
@@ -155,5 +158,42 @@ class ReplaceNoteGuestParticipantsServiceIT(
 
         assertThat(laterFailure).isInstanceOf(NoteParticipantsConflictException::class.java)
         assertThat(guestsOnNote()).containsOnlyKeys(kept, other)
+    }
+
+    @Test
+    fun `본 임시 참여자 목록이 지금과 같으면 그대로 바꾼다`() {
+        val kept = addGuest("남는 손님")
+        val leaving = addGuest("빠질 손님")
+
+        replaceSeen(listOf(leaving, kept), kept)
+
+        assertThat(guestsOnNote()).containsOnlyKeys(kept)
+    }
+
+    /** 응답을 잃고 같은 본문을 다시 보낸 경우다. 결과가 지금과 같으면 덮을 것이 없다. */
+    @Test
+    fun `같은 교체를 다시 보내면 충돌하지 않는다`() {
+        val kept = addGuest("남는 손님")
+        val leaving = addGuest("빠질 손님")
+        replaceSeen(listOf(kept, leaving), kept)
+
+        replaceSeen(listOf(kept, leaving), kept)
+
+        assertThat(guestsOnNote()).containsOnlyKeys(kept)
+    }
+
+    /**
+     * 낡은 화면이 그 사이 **삭제된** 임시 참여자를 실어 보낸 경우다. 원인이 낡은 화면이므로 「다시 읽고 맞추기」로
+     * 갈 수 있게 404 가 아니라 409 여야 한다.
+     */
+    @Test
+    fun `그 사이 삭제된 임시 참여자를 실어 보내면 없음이 아니라 충돌로 알린다`() {
+        val kept = addGuest("남는 손님")
+        val gone = addGuest("지워질 손님")
+        val admin = requireNotNull(fixtures.addMember(fixture.workspace, "관리자", WorkspaceMemberRole.ADMIN).id)
+        deleteWorkspaceGuest(fixture.workspaceId, admin, gone)
+
+        assertThatThrownBy { replaceSeen(listOf(kept, gone), kept, gone) }
+            .isInstanceOf(NoteParticipantsConflictException::class.java)
     }
 }

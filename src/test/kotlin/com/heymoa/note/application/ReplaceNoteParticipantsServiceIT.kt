@@ -362,4 +362,15 @@ class ReplaceNoteParticipantsServiceIT(
         assertThat(participantHandler.resolve(noteId).mapNotNull { it.userId })
             .containsExactlyInAnyOrder(callerId, secondId, thirdId)
     }
+
+    /** 응답을 잃고 같은 본문을 다시 보낸 경우다. 결과가 지금과 같으면 덮을 것이 없다. */
+    @Test
+    fun `같은 교체를 다시 보내면 충돌하지 않는다`() {
+        replaceSeen(listOf(callerId, secondId), callerId, thirdId)
+
+        replaceSeen(listOf(callerId, secondId), callerId, thirdId)
+
+        assertThat(participantHandler.resolve(noteId).mapNotNull { it.userId })
+            .containsExactlyInAnyOrder(callerId, thirdId)
+    }
 }

@@ -59,7 +59,7 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     NOT_WORKSPACE_MEMBER(HttpStatus.BAD_REQUEST, "워크스페이스 멤버만 참여자로 등록할 수 있습니다."),
 
     // 전체 교체의 기준 목록이 지금과 다르다. 화면은 다시 읽어 내 변경만 얹고 한 번 더 보낸다 (APP-777)
-    NOTE_PARTICIPANTS_CONFLICT(HttpStatus.CONFLICT, "다른 사람이 먼저 참여자를 바꿨습니다. 다시 읽은 뒤 저장해 주세요."),
+    NOTE_PARTICIPANTS_CONFLICT(HttpStatus.CONFLICT, "참여자 목록이 그 사이 바뀌었습니다. 다시 읽은 뒤 저장해 주세요."),
 
     // diarization
     // 그 라벨이 이 회의의 화자 분리 결과에 없다. 부르는 사람의 참석 여부와는 무관하다
