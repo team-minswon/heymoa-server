@@ -128,12 +128,7 @@ class CreateWorkspaceInvitationService(
         val byInviterForInvitee =
             workspaceInvitationRepository.countCreatedByInviterForInviteeSince(inviterUserId, email, since)
         val forInvitee = workspaceInvitationRepository.countCreatedForInviteeSince(email, since)
-        if (byInviter < rateLimit.perInviter &&
-            byInviterForInvitee < rateLimit.perInviterInvitee &&
-            forInvitee < rateLimit.perInvitee
-        ) {
-            return
-        }
+        if (!rateLimit.isExceeded(byInviter, byInviterForInvitee, forInvitee)) return
         // 주소는 안 남긴다 — 누가 어디서 얼마나 보냈는지가 남용 추적에 필요한 전부다
         log.warn(
             "초대 발송 상한 초과: workspaceId={}, inviterUserId={}, byInviter={}, byInviterForInvitee={}, forInvitee={}",

@@ -7,12 +7,8 @@ import com.heymoa.diarization.infra.pyannote.PyannoteApi
 import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiRequest
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.domain.CaptureContract
-import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import java.io.InterruptedIOException
-import java.net.SocketTimeoutException
-import java.nio.channels.ClosedByInterruptException
 import java.time.Clock
 import java.time.Duration
 
@@ -65,11 +61,12 @@ class AssembleDiarizationJobService(
                 // **차단기가 막은 것은 실패가 아니라 「지금은 그만」이다.** 영구 실패로 마감하면
                 // 방금 만든 합본을 버리고 그 회의를 끝내 버린다 -- 30초 뒤면 될 일을. 잡을
                 // 그대로 두면 lease 가 만료되어 워치독이 다시 집는다.
-                if (failure is CallNotPermittedException) {
+                val kind = AssemblyFailure.classify(failure)
+                if (kind is AssemblyFailure.CircuitOpen) {
                     log.warn(
                         "화자 분리 제출이 차단되어 다음 주기로 미룹니다: jobId={}, target={}",
                         claimed.jobId,
-                        failure.causingCircuitBreakerName,
+                        kind.breakerName,
                     )
                     // **lease 를 놓아야 다음 주기가 집는다.** 안 놓으면 회로가 30초 뒤 열려도
                     // lease 만료(기본 15분)까지 이 잡만 멈춰 선다.
@@ -80,7 +77,7 @@ class AssembleDiarizationJobService(
                 // **종료(배포)로 끊긴 조립은 제출 전이면 실패가 아니다.** 확인 대기로 굳히면 재시도되지 않고 사람이 손으로
                 // 화자를 단다. 제출이 시작됐으면 다시 내면 두 번 과금이라 실패로 마감한다(APP-757). 판정은 잡의 잠금 아래에서.
                 // 종료 신호는 되살려 드레이너가 멈추게 한다.
-                if (failure.isInterruption()) {
+                if (kind is AssemblyFailure.Interrupted) {
                     // 인터럽트 표시가 남으면 커넥션을 기다리다 또 끊겨 제출 뒤 잡이 lease 만료로 다시 집힌다
                     Thread.interrupted()
                     // 종료 중이라 DB 가 이미 닫혔을 수 있다. 못 써도 lease 만료에 다시 집히니 ERROR 알람을 울리지 않는다
@@ -129,17 +126,6 @@ class AssembleDiarizationJobService(
             DiarizationJob.Interruption.NOT_OWNER, null ->
                 log.warn("종료 신호로 끊겼지만 이미 남이 집었거나 잡이 없습니다: jobId={}, owner={}", claimed.jobId, claimed.owner)
         }
-    }
-
-    /**
-     * S3·파이프 읽기는 인터럽트를 자기 예외로 감싸 던지므로 원인 사슬 전체를 본다.
-     * **[SocketTimeoutException] 은 [InterruptedIOException] 의 하위 클래스지만 종료 신호가 아니다.** 종료로 오인하면
-     * 업체가 받은 뒤 응답만 늦은 제출을 lease 를 놓고 다시 제출해 중복 과금한다.
-     */
-    private fun Throwable.isInterruption(): Boolean = generateSequence(this) { it.cause }.take(MAX_CAUSE_DEPTH).any {
-        it is InterruptedException ||
-            it is ClosedByInterruptException ||
-            (it is InterruptedIOException && it !is SocketTimeoutException)
     }
 
     /** 이번 시도가 어디까지 갔나. 종료 인터럽트가 같은 스레드에서 오므로 메모리 표시로 충분하다. */
@@ -225,7 +211,6 @@ class AssembleDiarizationJobService(
     private fun mergedKey(noteId: String, jobId: String) = "notes/$noteId/merged/$jobId.flac"
 
     private companion object {
-        const val MAX_CAUSE_DEPTH = 10
         const val SUBMIT_INTERRUPTED_REASON = "업체 제출 도중 종료 신호로 끊김"
 
         /**

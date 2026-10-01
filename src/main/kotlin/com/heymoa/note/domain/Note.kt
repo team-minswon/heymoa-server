@@ -132,6 +132,18 @@ class Note private constructor(
         }
     }
 
+    /**
+     * 종료 가드. **녹음 중 종료는 녹음자 브라우저가 아직 못 보낸 마지막 조각을 잘라 TRUNCATED 로 봉인한다.**
+     * 중지는 세션 주인만 하므로, 녹음을 멈출 수 있는 사람을 녹음자 하나로 남긴다.
+     * [isRecording] 은 IN_PROGRESS 일 때만 부른다 -- 조회가 비싸고 다른 상태에선 답이 필요 없다.
+     */
+    fun endBlock(isRecording: () -> Boolean): EndBlock? = when (meetingStatus) {
+        MeetingStatus.ENDED -> EndBlock.ALREADY_ENDED
+        MeetingStatus.NOT_STARTED -> EndBlock.NOT_STARTED
+        MeetingStatus.IN_PROGRESS -> if (isRecording()) EndBlock.RECORDING else null
+        MeetingStatus.PAUSED -> null
+    }
+
     /** **멤버 누구나 종료한다.** 「회의를 끝낼 사람이 없다」가 실사용에서 가장 자주 나온 말이었다. */
     fun endMeeting(endedAt: Instant) {
         check(meetingStatus == MeetingStatus.IN_PROGRESS || meetingStatus == MeetingStatus.PAUSED) {
