@@ -2,6 +2,7 @@ package com.heymoa.agentdelegation.presentation.mcp
 
 import com.heymoa.agentdelegation.application.dto.ActiveAgentDelegation
 import com.heymoa.common.domain.BaseException
+import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
@@ -14,8 +15,15 @@ import io.modelcontextprotocol.spec.McpSchema
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
 
-/** 도구 하나의 결과. [structured] 가 그대로 응답이 되고, 사용 내역에는 [resultCount] 만 남는다. */
-data class ToolOutput(val structured: Any, val resultCount: Int)
+/**
+ * 도구 하나의 결과. [structured] 가 그대로 응답이 되고, 사용 내역에는 [resultCount] 만 남는다.
+ * [refusal] 이 있으면 그 문구로 도구 오류를 낸다 — 대상은 있지만 지금 할 수 없는 것을 「했다」고 답하지 않게.
+ */
+data class ToolOutput(val structured: Any, val resultCount: Int, val refusal: String? = null) {
+    companion object {
+        fun refused(message: String) = ToolOutput(emptyMap<String, Any>(), 0, message)
+    }
+}
 
 /**
  * 읽기 도구를 만든다. 위임을 맥락에서 꺼내 넘기고, 사용 내역 상자에 도구 이름·건수·실패 여부만 적는다 —
@@ -71,6 +79,10 @@ class McpToolFactory(private val objectMapper: ObjectMapper) {
                 usage.toolFailed = true
                 throw e
             }
+            if (output.refusal != null) {
+                usage.toolFailed = true
+                return@SyncToolSpecification failure(output.refusal)
+            }
             usage.resultCount = output.resultCount
             McpSchema.CallToolResult.builder()
                 .structuredContent(output.structured)
@@ -89,11 +101,15 @@ class McpToolFactory(private val objectMapper: ObjectMapper) {
      * 에이전트가 고쳐 다시 부를 수 있는 거절을 고정 문구로 옮긴다. 예외 메시지는 싣지 않는다. 여기 없는 업무 예외는
      * 그대로 던져 SDK 의 내부 오류로 끝난다 — 조용히 삼키면 빠진 분기를 아무도 모른다.
      *
-     * **「없음」은 하나로 묶는다.** 프로젝트가 없거나 남의 워크스페이스 것이거나, 항목이 없거나 남의 프로젝트 것이면
+     * **「없음」은 하나로 묶는다.** 프로젝트·회의가 없거나 남의 워크스페이스 것이거나, 항목·발화가 없거나 남의 것이면
      * 모두 같은 문구다 — 갈라 답하면 남의 ID 가 있는지 떠볼 수 있다.
      */
     private fun rejection(e: BaseException): String? = when (e) {
-        is ProjectNotFoundException, is ProjectKnowledgeItemNotFoundException, is WorkspaceNotFoundException ->
+        is ProjectNotFoundException,
+        is ProjectKnowledgeItemNotFoundException,
+        is NoteNotFoundException,
+        is WorkspaceNotFoundException,
+        ->
             "찾을 수 없습니다. 목록 도구로 다시 고르세요."
 
         is ProjectKnowledgePageInvalidException ->

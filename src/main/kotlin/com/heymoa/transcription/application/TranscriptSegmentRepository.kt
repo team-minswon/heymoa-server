@@ -5,6 +5,9 @@ import com.heymoa.transcription.domain.TranscriptSegment
 interface TranscriptSegmentRepository {
     fun save(segment: TranscriptSegment): TranscriptSegment
 
+    /** 그 발화가 이 노트의 것인가. 외부 에이전트가 넘긴 발화 ID 를 노트에 묶어 확인한다. */
+    fun existsByIdAndNoteId(id: String, noteId: String): Boolean
+
     /** 노트 안에서 다음 순서. 세션이 바뀌어도 이어진다. */
     fun nextSequence(noteId: String): Long
 
