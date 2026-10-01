@@ -21,6 +21,7 @@ import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
@@ -248,10 +249,18 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
                         queryParameters(
                             parameterWithName("afterOccurredAt")
                                 .description("이 시각보다 **오래된** 것부터. 직전 응답의 `nextOccurredAt` 을 그대로 싣는다")
-                                .optional(),
+                                .docsParameter(
+                                    optional = true,
+                                    format = "date-time",
+                                    example = LAST_USED_AT.toString(),
+                                ),
                             parameterWithName("afterUsageId")
-                                .description("커서의 짝. 같은 시각 안에서 이 id 보다 작은 것부터")
-                                .optional(),
+                                .description("커서의 짝. 직전 응답의 `nextUsageId`. 같은 시각 안에서 이 id 보다 작은 것부터")
+                                .docsParameter(
+                                    optional = true,
+                                    example = USAGE_ID,
+                                    pattern = DocsFixtures.TSID_PATTERN,
+                                ),
                         ),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
