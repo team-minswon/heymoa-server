@@ -87,7 +87,6 @@ aws:
   sqs:
     queues:
       outbound: test-outbound
-      media: test-media
       ai: test-ai
       analysis: test-analysis
       project-analysis: test-project-analysis

@@ -411,7 +411,6 @@ aws:
     # 논리 이름 → 실제 큐 이름. 큐·DLQ·IAM 은 APP-589 가 만들어 두었다
     queues:
       outbound: ${SQS_QUEUE_OUTBOUND:heymoa-outbound}
-      media: ${SQS_QUEUE_MEDIA:heymoa-media}
       ai: ${SQS_QUEUE_AI:heymoa-ai}
       analysis: ${SQS_QUEUE_ANALYSIS:heymoa-meeting-analysis}
       project-analysis: ${SQS_QUEUE_PROJECT_ANALYSIS:heymoa-project-analysis}

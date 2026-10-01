@@ -50,11 +50,11 @@ class SqsMessageListenerTest :
             }
 
             it("다른 큐의 소비자는 안 쓴다") {
-                val media = Recording(Destination.MEDIA, "MEMBER_INVITED")
-                val listener = SqsMessageListener(listOf(media))
+                val other = Recording(Destination.AI, "MEMBER_INVITED")
+                val listener = SqsMessageListener(listOf(other))
 
                 shouldThrow<UnknownEventTypeException> { listener.outbound(message("MEMBER_INVITED")) }
-                media.seen shouldBe emptyList()
+                other.seen shouldBe emptyList()
             }
         }
 

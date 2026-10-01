@@ -33,7 +33,7 @@ class SqsMessageListener(consumers: List<MessageConsumer>) {
         }
 
     // 큐를 더 받으려면 메서드를 더한다 -- `@SqsListener` 가 컴파일 시점 애너테이션이라
-    // 설정을 돌며 만들 수가 없다. `heymoa-media` 는 소비자가 생기는 APP-591 이 연다
+    // 설정을 돌며 만들 수가 없다.
     // 소비자가 행 잠금과 Hikari 커넥션을 SES 왕복 내내 쥔다. 기본 10 = 풀 10 이라 이 큐 하나가
     // DB 를 통째로 비울 수 있다.
     //
