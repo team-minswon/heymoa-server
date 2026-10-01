@@ -7,6 +7,7 @@ import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.common.infra.Traffic
+import com.heymoa.common.infra.persistence.AuditableEntity
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -131,8 +132,10 @@ class ToolApprovalsTest :
                 verify(exactly = 0) { metrics.approvalResolved(any(), any(), any()) }
             }
 
-            it("대기 중인 승인을 확정하고 대기 시간을 잰다") {
+            it("대기 중인 승인을 확정하고 만든 시각부터 확정까지의 대기 시간을 잰다") {
                 val approval = pending()
+                AuditableEntity::class.java.getDeclaredField("createdAt").apply { isAccessible = true }
+                    .set(approval, now.minusSeconds(30))
                 every { repository.findById(APPROVAL_ID) } returns approval
                 toolApprovals.resolve(
                     listOf(toolRow(TurnRow.Resolution(APPROVAL_ID, ToolApprovalStatus.APPROVED))),
@@ -142,7 +145,7 @@ class ToolApprovalsTest :
                 verify(exactly = 1) {
                     metrics.approvalResolved(
                         ToolApprovalStatus.APPROVED,
-                        Duration.between(approval.createdAt, now),
+                        Duration.ofSeconds(30),
                         Traffic.USER,
                     )
                 }

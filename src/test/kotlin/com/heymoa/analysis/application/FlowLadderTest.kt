@@ -85,11 +85,13 @@ class FlowLadderTest :
             }
 
             it("화자 분리가 성공했고 회의가 끝났으면 요청 전이다") {
-                Facts(diarization = DiarizationProgress.SUCCEEDED, ended = true).decide() shouldBe NOT_REQUESTED
+                decided(Facts(diarization = DiarizationProgress.SUCCEEDED, ended = true)) shouldBe
+                    (NOT_REQUESTED to listOf("legacy", "confirmed", "request", "unsealed", "diarization", "ended"))
             }
 
-            it("화자 분리가 아직 도는 중이면 회의가 끝났어도 화자 분리 중이다") {
-                Facts(diarization = DiarizationProgress.RUNNING, ended = true).decide() shouldBe DIARIZING
+            it("화자 분리가 아직 도는 중이면 회의가 끝났어도 화자 분리 중이고 노트를 한 번 읽는다") {
+                decided(Facts(diarization = DiarizationProgress.RUNNING, ended = true)) shouldBe
+                    (DIARIZING to listOf("legacy", "confirmed", "request", "unsealed", "diarization", "ended"))
             }
 
             it("회의가 끝나지 않았으면 잡이 없어도 화자 분리 중이다") {
