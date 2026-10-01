@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 
 interface TranscriptSegmentJpaRepository : JpaRepository<TranscriptSegment, String> {
+    fun existsByIdAndNoteId(id: String, noteId: String): Boolean
+
     @Query("select coalesce(max(g.sequence), 0) from TranscriptSegment g where g.noteId = :noteId")
     fun maxSequence(noteId: String): Long
 

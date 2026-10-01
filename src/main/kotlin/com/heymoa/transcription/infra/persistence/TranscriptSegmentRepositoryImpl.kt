@@ -9,6 +9,9 @@ class TranscriptSegmentRepositoryImpl(private val transcriptSegmentJpaRepository
     TranscriptSegmentRepository {
     override fun save(segment: TranscriptSegment): TranscriptSegment = transcriptSegmentJpaRepository.save(segment)
 
+    override fun existsByIdAndNoteId(id: String, noteId: String): Boolean =
+        transcriptSegmentJpaRepository.existsByIdAndNoteId(id, noteId)
+
     override fun nextSequence(noteId: String): Long = transcriptSegmentJpaRepository.maxSequence(noteId) + 1
 
     override fun maxEndedAtMs(transcriptionSessionId: String): Long? =
