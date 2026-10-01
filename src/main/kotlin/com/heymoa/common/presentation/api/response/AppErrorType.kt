@@ -35,7 +35,7 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     LAST_WORKSPACE_ADMIN(HttpStatus.CONFLICT, "워크스페이스에는 관리자가 최소 한 명 있어야 합니다."),
     ALREADY_WORKSPACE_MEMBER(HttpStatus.CONFLICT, "이미 워크스페이스 멤버입니다."),
     DUPLICATE_PENDING_INVITATION(HttpStatus.CONFLICT, "이미 대기 중인 초대가 있습니다."),
-    INVITATION_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "보낼 수 있는 초대 수를 넘었습니다. 내일 다시 시도해 주세요."),
+    INVITATION_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "지금은 초대를 보낼 수 없습니다. 잠시 후 다시 시도해 주세요."),
     INVITATION_NOT_FOUND(HttpStatus.NOT_FOUND, "초대를 찾을 수 없습니다."),
     INVITATION_NOT_PENDING(HttpStatus.CONFLICT, "이미 처리된 초대입니다."),
     INVITATION_ACCESS_DENIED(HttpStatus.FORBIDDEN, "초대를 처리할 권한이 없습니다."),

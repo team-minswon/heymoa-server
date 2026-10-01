@@ -31,5 +31,11 @@ interface WorkspaceInvitationJpaRepository : JpaRepository<WorkspaceInvitation, 
 
     fun countByInviterUserIdAndCreatedAtGreaterThanEqual(inviterUserId: String, since: Instant): Long
 
+    fun countByInviterUserIdAndInviteeEmailAndCreatedAtGreaterThanEqual(
+        inviterUserId: String,
+        inviteeEmail: String,
+        since: Instant,
+    ): Long
+
     fun countByInviteeEmailAndCreatedAtGreaterThanEqual(inviteeEmail: String, since: Instant): Long
 }

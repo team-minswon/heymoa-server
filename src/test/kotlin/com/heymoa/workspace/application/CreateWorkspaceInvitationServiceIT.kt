@@ -194,16 +194,29 @@ class CreateWorkspaceInvitationServiceIT(
     }
 
     @Test
-    fun `같은 주소에 취소하고 다시 초대하기를 되풀이하면 하루 상한에서 막고 메일을 더 쌓지 않는다`() {
+    fun `같은 주소에 취소하고 다시 초대하기를 되풀이하면 상한에서 막고 메일을 더 쌓지 않는다`() {
         // 부분 유니크 인덱스는 동시에 PENDING 두 개만 막는다 — 취소하면 다시 만들 수 있어 매번 새 메일이 나갔다
         val f = fixture()
-        repeat(rateLimit.perInvitee) {
+        repeat(rateLimit.perInviterInvitee) {
             cancel(createWorkspaceInvitationService(f.command(email = "loop@heymoa.com")).invitationId)
         }
 
         assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "loop@heymoa.com")) }
             .isInstanceOf(InvitationRateLimitedException::class.java)
-        assertThat(pendingOutboxCount()).isEqualTo(rateLimit.perInvitee)
+        assertThat(pendingOutboxCount()).isEqualTo(rateLimit.perInviterInvitee)
+    }
+
+    @Test
+    fun `남이 같은 주소에 취소를 되풀이해도 그 주소를 초대하는 다른 사람은 막히지 않는다`() {
+        // 주소 하나의 전체 상한만 좁게 두면, 아무나 워크스페이스를 만들어 취소 몇 번으로 그 사람의 진짜 팀을 막는다
+        val other = newAdmin()
+        repeat(rateLimit.perInviterInvitee) {
+            cancel(createWorkspaceInvitationService(other.invite("victim@heymoa.com")).invitationId)
+        }
+
+        val result = createWorkspaceInvitationService(newAdmin().invite("victim@heymoa.com"))
+
+        assertThat(result.status).isEqualTo(WorkspaceInvitationStatus.PENDING)
     }
 
     @Test
@@ -216,23 +229,18 @@ class CreateWorkspaceInvitationServiceIT(
     }
 
     @Test
-    fun `워크스페이스와 초대자를 바꿔도 같은 주소가 받는 초대는 합산한다`() {
-        // 워크스페이스는 누구나 만들 수 있고 만든 사람이 ADMIN 이다 — 워크스페이스별로 세면 새로 만들어 우회된다
-        repeat(rateLimit.perInvitee) {
-            createWorkspaceInvitationService(
-                fixture(inviteeEmail = "invitee$it@heymoa.com").command(email = "target@heymoa.com"),
-            )
-        }
+    fun `한 주소가 받는 초대는 워크스페이스와 초대자를 바꿔도 합산해 넉넉한 상한에서 막는다`() {
+        // 계정을 여럿 만들어 한 사람에게 몰아 보내는 것을 막는다. 대소문자만 바꿔도 같은 주소다
+        repeat(rateLimit.perInvitee) { createWorkspaceInvitationService(newAdmin().invite("target@heymoa.com")) }
 
-        val another = fixture(inviteeEmail = "invitee-last@heymoa.com")
-        assertThatThrownBy { createWorkspaceInvitationService(another.command(email = "Target@HeyMoa.com")) }
+        assertThatThrownBy { createWorkspaceInvitationService(newAdmin().invite("Target@HeyMoa.com")) }
             .isInstanceOf(InvitationRateLimitedException::class.java)
     }
 
     @Test
     fun `창보다 오래된 초대는 세지 않는다`() {
         val f = fixture()
-        repeat(rateLimit.perInvitee) {
+        repeat(rateLimit.perInviterInvitee) {
             val invitationId = createWorkspaceInvitationService(f.command(email = "old@heymoa.com")).invitationId
             cancel(invitationId)
             age(invitationId, rateLimit.window.plusMinutes(1))
@@ -244,19 +252,34 @@ class CreateWorkspaceInvitationServiceIT(
     }
 
     // 피초대자 이메일은 `command(email = ...)`가 그 값으로 사용자를 찾으므로 기본값(UUID)에 맡길 수 없다.
-    private fun fixture(
-        inviterRole: WorkspaceMemberRole = WorkspaceMemberRole.ADMIN,
-        inviteeEmail: String = "invitee@heymoa.com",
-    ): Fixture {
+    private fun fixture(inviterRole: WorkspaceMemberRole = WorkspaceMemberRole.ADMIN): Fixture {
         val workspace = fixtures.workspace()
         val inviterId = requireNotNull(fixtures.addMember(workspace, "초대자", inviterRole).id)
-        val inviteeId = requireNotNull(fixtures.user("피초대자", inviteeEmail).id)
+        val inviteeId = requireNotNull(fixtures.user("피초대자", "invitee@heymoa.com").id)
         return Fixture(workspace, inviterId, inviteeId)
     }
 
     private fun awaitSentEmail(): InvitationEmail {
         outboxDrain()
         return requireNotNull(recordingSender.lastEmail) { "발송 핸들러가 호출되지 않았습니다" }
+    }
+
+    /** 새 워크스페이스와 그 ADMIN 하나. 상한 검사는 미가입 주소로 보내므로 피초대자 유저를 만들지 않는다. */
+    private fun newAdmin(): Admin {
+        val workspace = fixtures.workspace()
+        return Admin(
+            requireNotNull(workspace.id),
+            requireNotNull(fixtures.addMember(workspace, "초대자", WorkspaceMemberRole.ADMIN).id),
+        )
+    }
+
+    private data class Admin(val workspaceId: String, val userId: String) {
+        fun invite(email: String) = CreateWorkspaceInvitationCommand(
+            workspaceId = workspaceId,
+            inviterUserId = userId,
+            email = email,
+            role = WorkspaceMemberRole.MEMBER,
+        )
     }
 
     private fun cancel(invitationId: String) {

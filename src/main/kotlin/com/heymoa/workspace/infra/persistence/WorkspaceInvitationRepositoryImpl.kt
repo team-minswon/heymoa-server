@@ -32,6 +32,16 @@ class WorkspaceInvitationRepositoryImpl(
     override fun countCreatedByInviterSince(inviterUserId: String, since: Instant): Long =
         workspaceInvitationJpaRepository.countByInviterUserIdAndCreatedAtGreaterThanEqual(inviterUserId, since)
 
+    override fun countCreatedByInviterForInviteeSince(
+        inviterUserId: String,
+        inviteeEmail: String,
+        since: Instant,
+    ): Long = workspaceInvitationJpaRepository.countByInviterUserIdAndInviteeEmailAndCreatedAtGreaterThanEqual(
+        inviterUserId,
+        inviteeEmail,
+        since,
+    )
+
     override fun countCreatedForInviteeSince(inviteeEmail: String, since: Instant): Long =
         workspaceInvitationJpaRepository.countByInviteeEmailAndCreatedAtGreaterThanEqual(inviteeEmail, since)
 }
