@@ -88,10 +88,9 @@ class AgentTokenAuthenticationFilter(
             filterChain.doFilter(request, cached)
         } finally {
             val failed = usage.toolFailed || cached.status >= 400 || hasJsonRpcError(cached)
-            // 클라이언트가 응답 전에 끊으면 복사가 실패한다 — 그래도 상한에 들도록 기록은 남긴다
+            // 기록을 먼저 남기고 응답을 보낸다. 응답을 먼저 보내면 클라이언트가 그것을 받고 보낸 다음 요청이 이 기록보다
+            // 먼저 상한을 세어 상한이 한 박자 늦는다. 기록이 실패해도 응답은 보낸다
             try {
-                cached.copyBodyToResponse()
-            } finally {
                 usageHandler.record(
                     delegationId = delegation.delegationId,
                     toolName = usage.toolName,
@@ -100,6 +99,8 @@ class AgentTokenAuthenticationFilter(
                     durationMs = Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
                     occurredAt = now,
                 )
+            } finally {
+                cached.copyBodyToResponse()
             }
         }
     }

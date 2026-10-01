@@ -6,6 +6,7 @@ import com.heymoa.agentdelegation.application.dto.ActiveAgentDelegation
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -27,23 +28,31 @@ class AgentTokenAuthenticationFilterTest :
 
         afterEach { SecurityContextHolder.clearContext() }
 
-        it("클라이언트가 응답 전에 끊어도 사용 내역은 남아 상한에 든다") {
-            val delegation = ActiveAgentDelegation("0DELEGATION01", "0USER0000001", "0WORKSPACE01")
-            val resolveHandler = mockk<ResolveAgentDelegationHandler> {
+        val delegation = ActiveAgentDelegation("0DELEGATION01", "0USER0000001", "0WORKSPACE01")
+
+        fun usageHandler() = mockk<AgentDelegationUsageHandler>(relaxed = true) {
+            every { retryAfter(delegation.delegationId, any()) } returns null
+        }
+
+        fun filter(usageHandler: AgentDelegationUsageHandler) = AgentTokenAuthenticationFilter(
+            mockk<ResolveAgentDelegationHandler> {
                 every { resolve("hm_token", any()) } returns delegation
                 every { markUsed(delegation.delegationId, any()) } returns true
-            }
-            val usageHandler = mockk<AgentDelegationUsageHandler>(relaxed = true) {
-                every { retryAfter(delegation.delegationId, any()) } returns null
-            }
-            val filter = AgentTokenAuthenticationFilter(
-                resolveHandler,
-                usageHandler,
-                mockk<AppResponseWriter>(relaxed = true),
-                JsonMapper.builder().build(),
-                Clock.fixed(Instant.parse("2026-10-01T00:00:00Z"), ZoneOffset.UTC),
-            )
-            val request = MockHttpServletRequest("POST", "/mcp").apply { addHeader("Authorization", "Bearer hm_token") }
+            },
+            usageHandler,
+            mockk<AppResponseWriter>(relaxed = true),
+            JsonMapper.builder().build(),
+            Clock.fixed(Instant.parse("2026-10-01T00:00:00Z"), ZoneOffset.UTC),
+        )
+
+        fun request() = MockHttpServletRequest("POST", "/mcp").apply { addHeader("Authorization", "Bearer hm_token") }
+
+        val chain = FilterChain { _, res -> res.outputStream.write("{}".toByteArray()) }
+
+        it("클라이언트가 응답 전에 끊어도 사용 내역은 남아 상한에 든다") {
+            val usageHandler = usageHandler()
+            val filter = filter(usageHandler)
+            val request = request()
             val disconnected = object : MockHttpServletResponse() {
                 override fun getOutputStream(): ServletOutputStream = object : ServletOutputStream() {
                     override fun write(b: Int): Unit = throw IOException("클라이언트가 끊었다")
@@ -53,10 +62,25 @@ class AgentTokenAuthenticationFilterTest :
                     override fun setWriteListener(listener: WriteListener?) = Unit
                 }
             }
-            val chain = FilterChain { _, res -> res.outputStream.write("{}".toByteArray()) }
 
             shouldThrow<IOException> { filter.doFilter(request, disconnected, chain) }
 
             verify(exactly = 1) { usageHandler.record(delegation.delegationId, any(), any(), any(), any(), any()) }
+        }
+
+        // 응답을 먼저 보내면 클라이언트가 받고 보낸 다음 요청이 이 기록보다 먼저 상한을 셀 수 있다
+        it("사용 내역을 남긴 뒤에 응답을 보낸다") {
+            val response = MockHttpServletResponse()
+            var committedWhenRecorded: Boolean? = null
+            val usageHandler = usageHandler().apply {
+                every { record(any(), any(), any(), any(), any(), any()) } answers {
+                    committedWhenRecorded = response.isCommitted
+                }
+            }
+
+            filter(usageHandler).doFilter(request(), response, chain)
+
+            committedWhenRecorded shouldBe false
+            response.contentAsString shouldBe "{}"
         }
     })
