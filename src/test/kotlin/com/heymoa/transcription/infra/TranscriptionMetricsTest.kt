@@ -135,10 +135,11 @@ class TranscriptionMetricsTest :
                 }
             }
 
-            // 업체를 ElevenLabs 에서 Soniox 로 바꾼 뒤에도 옛 단가($0.0065/분)로 세어 비용이 3배로 보였다
+            // 업체를 ElevenLabs 에서 Soniox 로 바꾼 뒤에도 옛 단가($0.0065/분)로 세어 비용이 3배로 보였다.
+            // 1분은 16kHz·16bit·모노 1,920,000 byte 다. 24kHz 시절 초당 48,000 byte 로 세던 동안은 2/3 로 나왔다 (APP-779)
             it("받은 소리 1분의 예상 비용은 Soniox 실시간 단가 시간당 0.12달러의 1/60 이다") {
                 MeterCapture().use { meters ->
-                    TranscriptionMetrics().audioReceived(48_000 * 60)
+                    TranscriptionMetrics().audioReceived(1_920_000)
 
                     meters.counter("transcription.audio.estimated_cost_usd") shouldBe (0.002 plusOrMinus 1e-9)
                 }

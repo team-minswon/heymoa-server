@@ -7,6 +7,7 @@ import com.heymoa.project.application.ProjectRepository
 import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.ReconnectReason
 import com.heymoa.transcription.application.dto.SealCause
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.HandoverSplice
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
@@ -208,8 +209,14 @@ class TranscriptionMetrics(
         private val REATTACH_SLO: Duration = Duration.ofSeconds(3)
         private const val SLO_MET = "met"
         private const val SLO_MISSED = "missed"
-        private const val PCM_BYTES_PER_SECOND = 48_000L
-        private const val BYTES_PER_MINUTE = PCM_BYTES_PER_SECOND * 60
+
+        /**
+         * 받은 바이트를 녹음 시간으로 바꾸는 값. 녹음 계약에서 계산한다 — 24kHz 시절 48,000 을 박아 둔 채
+         * 16kHz 로 바뀌어 비용이 2/3 로 나왔다 (APP-779)
+         */
+        private const val PCM_BYTES_PER_SECOND =
+            CaptureContract.SAMPLE_RATE * CaptureContract.CHANNEL_COUNT * CaptureContract.BYTES_PER_SAMPLE
+        private const val BYTES_PER_MINUTE = PCM_BYTES_PER_SECOND * 60L
 
         /** Soniox 실시간 시간당 $0.12. */
         private const val SONIOX_REALTIME_USD_PER_MINUTE = 0.12 / 60
