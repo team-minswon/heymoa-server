@@ -7,6 +7,8 @@ import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentchat.infra.AgentChatMetrics
+import tools.jackson.databind.ObjectMapper
 import java.time.Duration
 import java.time.Instant
 
@@ -66,6 +68,29 @@ object TurnFrames {
         }
     }
 
+    /** 정산이 쓸 답. 완료는 본문, 취소·실패는 쌓인 토큰, 그 밖은 없다. */
+    fun answerOf(outcome: TurnOutcome, segment: List<AgentChatEvent>): String? = when (outcome.status) {
+        AgentChatTurnStatus.COMPLETED -> outcome.content
+        AgentChatTurnStatus.CANCELLED, AgentChatTurnStatus.FAILED -> partialAnswerOf(segment)
+        else -> null
+    }
+
+    /** 리더에게 보낼 종료 프레임 (이름, 본문). 스트림이 이미 닫힌 완료·승인 대기는 null. */
+    fun terminalFrameOf(turnId: String, outcome: TurnOutcome, objectMapper: ObjectMapper): Pair<String, String>? =
+        when (outcome.status) {
+            AgentChatTurnStatus.FAILED -> {
+                val failure = requireNotNull(outcome.code)
+                AgentChatEventNames.TURN_FAILED to objectMapper.writeValueAsString(
+                    mapOf("turnId" to turnId, "code" to failure.name, "retryable" to failure.retryable),
+                )
+            }
+
+            AgentChatTurnStatus.CANCELLED ->
+                AgentChatEventNames.TURN_CANCELLED to objectMapper.writeValueAsString(mapOf("turnId" to turnId))
+
+            else -> null
+        }
+
     /** 구간 안 `token` 델타를 이어 붙인 것. 공백만이면 null — 행을 만들지 않는다. */
     fun partialAnswerOf(segment: List<AgentChatEvent>): String? = segment
         .filterIsInstance<AgentChatEvent.Token>()
@@ -80,4 +105,21 @@ data class TurnOutcome(
     val code: TurnFailureCode? = null,
     val content: String? = null,
     val refs: List<ScopeRef> = emptyList(),
-)
+) {
+    fun metricLabel(): String = when (status) {
+        AgentChatTurnStatus.COMPLETED -> AgentChatMetrics.OUTCOME_COMPLETED
+
+        AgentChatTurnStatus.WAITING_APPROVAL -> AgentChatMetrics.OUTCOME_WAITING_APPROVAL
+
+        AgentChatTurnStatus.CANCELLED -> AgentChatMetrics.OUTCOME_CANCELLED
+
+        AgentChatTurnStatus.FAILED ->
+            if (code == TurnFailureCode.UPSTREAM_ERROR) {
+                AgentChatMetrics.OUTCOME_UPSTREAM_ERROR
+            } else {
+                AgentChatMetrics.OUTCOME_FAILED
+            }
+
+        AgentChatTurnStatus.IN_PROGRESS -> AgentChatMetrics.OUTCOME_FAILED
+    }
+}

@@ -1,7 +1,6 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.AgentChatEvent
-import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
@@ -95,7 +94,9 @@ class SettleAgentChatTurnHandler(
             return false
         }
         if (writeTerminalFrame) {
-            terminalFrameOf(turnId, outcome)?.let { (name, data) -> appendAfterCommit(turnId, name, data) }
+            TurnFrames.terminalFrameOf(turnId, outcome, objectMapper)?.let { (name, data) ->
+                appendAfterCommit(turnId, name, data)
+            }
         }
 
         val turn = turnRepository.findById(turnId)
@@ -103,7 +104,7 @@ class SettleAgentChatTurnHandler(
         val startDelay = turn?.let { TurnFrames.startDelayOf(frames, it.createdAt) }
         // 커밋에 실패하면 턴은 미정산으로 남고 다시 정산된다. 그때 한 번만 센다
         afterCommit {
-            metrics.relayFinished(metricOutcomeOf(outcome), elapsed, traffic)
+            metrics.relayFinished(outcome.metricLabel(), elapsed, traffic)
             startDelay?.let { metrics.turnStarted(it, traffic) }
         }
         log.info(
@@ -132,11 +133,7 @@ class SettleAgentChatTurnHandler(
             requireNotNull(agentChatRepository.findById(chatId)) { "대화가 없습니다: $chatId" }.userId
         }
         val requesterName by lazy { userNameHandler.requireName(requesterId) }
-        val answer = when (outcome.status) {
-            AgentChatTurnStatus.COMPLETED -> outcome.content
-            AgentChatTurnStatus.CANCELLED, AgentChatTurnStatus.FAILED -> TurnFrames.partialAnswerOf(segment)
-            else -> null
-        }
+        val answer = TurnFrames.answerOf(outcome, segment)
         val rows = turnRows.of(chatId, segment, context, answer, outcome.refs) { requesterName }
 
         if (outcome.status == AgentChatTurnStatus.WAITING_APPROVAL) {
@@ -162,42 +159,11 @@ class SettleAgentChatTurnHandler(
         return true
     }
 
-    private fun terminalFrameOf(turnId: String, outcome: TurnOutcome): Pair<String, String>? = when (outcome.status) {
-        AgentChatTurnStatus.FAILED -> {
-            val failure = requireNotNull(outcome.code)
-            AgentChatEventNames.TURN_FAILED to objectMapper.writeValueAsString(
-                mapOf("turnId" to turnId, "code" to failure.name, "retryable" to failure.retryable),
-            )
-        }
-
-        AgentChatTurnStatus.CANCELLED ->
-            AgentChatEventNames.TURN_CANCELLED to objectMapper.writeValueAsString(mapOf("turnId" to turnId))
-
-        else -> null
-    }
-
     /** 롤백된 정산이 프레임을 남기면 안 된다. 쓰기 실패는 warn 만 — DB 가 정본이고 리더는 재접속으로 닫힌다. */
     private fun appendAfterCommit(turnId: String, name: String, data: String) = afterCommit {
         runCatching { writer.append(turnId, name, data) }
             .onFailure {
                 log.warn("종료 프레임을 못 썼습니다: turnId={}, event={}, reason={}", turnId, name, it.javaClass.simpleName)
             }
-    }
-
-    private fun metricOutcomeOf(outcome: TurnOutcome): String = when (outcome.status) {
-        AgentChatTurnStatus.COMPLETED -> AgentChatMetrics.OUTCOME_COMPLETED
-
-        AgentChatTurnStatus.WAITING_APPROVAL -> AgentChatMetrics.OUTCOME_WAITING_APPROVAL
-
-        AgentChatTurnStatus.CANCELLED -> AgentChatMetrics.OUTCOME_CANCELLED
-
-        AgentChatTurnStatus.FAILED ->
-            if (outcome.code == TurnFailureCode.UPSTREAM_ERROR) {
-                AgentChatMetrics.OUTCOME_UPSTREAM_ERROR
-            } else {
-                AgentChatMetrics.OUTCOME_FAILED
-            }
-
-        AgentChatTurnStatus.IN_PROGRESS -> AgentChatMetrics.OUTCOME_FAILED
     }
 }

@@ -19,4 +19,7 @@ data class InvitationRateLimitProperties(
     /** 한 주소가 [window] 안에 받을 수 있는 초대 수. 모든 워크스페이스·초대자를 합산한다. */
     val perInvitee: Int = 10,
     val window: Duration = Duration.ofDays(1),
-)
+) {
+    fun isExceeded(byInviter: Long, byInviterForInvitee: Long, forInvitee: Long): Boolean =
+        byInviter >= perInviter || byInviterForInvitee >= perInviterInvitee || forInvitee >= perInvitee
+}

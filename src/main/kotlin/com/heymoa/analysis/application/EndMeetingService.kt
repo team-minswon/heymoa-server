@@ -10,7 +10,7 @@ import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
-import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.note.domain.EndBlock
 import com.heymoa.transcription.application.OpenTranscriptionSessionCleanupHandler
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import org.slf4j.LoggerFactory
@@ -50,16 +50,11 @@ class EndMeetingService(
 
     private fun end(userId: String, noteId: String): NoteResult {
         val (note, project) = noteAccessHandler.requireNoteWithProjectForUpdate(userId, noteId)
-        if (note.meetingStatus == MeetingStatus.ENDED) {
-            throw MeetingAlreadyEndedException()
-        }
-        if (note.meetingStatus == MeetingStatus.NOT_STARTED) {
-            throw MeetingNotStartedException()
-        }
-        // 녹음 중 종료는 녹음자 브라우저가 아직 못 보낸 마지막 조각을 잘라 TRUNCATED 로 봉인한다.
-        // 중지는 세션 주인만 하므로, 녹음을 멈출 수 있는 사람을 녹음자 하나로 남긴다.
-        if (note.meetingStatus == MeetingStatus.IN_PROGRESS && openSessionCleanupHandler.isRecording(noteId)) {
-            throw MeetingRecordingException()
+        when (note.endBlock { openSessionCleanupHandler.isRecording(noteId) }) {
+            EndBlock.ALREADY_ENDED -> throw MeetingAlreadyEndedException()
+            EndBlock.NOT_STARTED -> throw MeetingNotStartedException()
+            EndBlock.RECORDING -> throw MeetingRecordingException()
+            null -> Unit
         }
         note.endMeeting(clock.instant())
         // 여기 남은 열린 세션은 만료된 READY 뿐이다. 열린 세션 정리는 ENDED 에서 pause 하지 않는다.

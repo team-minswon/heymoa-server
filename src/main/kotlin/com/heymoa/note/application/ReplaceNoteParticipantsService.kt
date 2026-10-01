@@ -5,6 +5,7 @@ import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.note.domain.NoteParticipant
+import com.heymoa.note.domain.ParticipantReplacement
 import com.heymoa.workspace.application.WorkspaceMemberQueryDao
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -57,10 +58,11 @@ class ReplaceNoteParticipantsService(
         // 남이 방금 넣은 사람이 빠지고 그 화자 연결이 CASCADE 로 같이 지워진다. 잠그기 전에 비교하면
         // 줄 선 두 요청이 같은 옛 목록을 보고 둘 다 통과한다 (APP-777).
         // 결과가 지금과 같으면 덮을 것이 없으므로 통과시킨다 — 응답을 잃고 같은 요청을 다시 보낸 경우다
+        val replacement = ParticipantReplacement(requested, currentUserIds)
         val expected = command.expectedUserIds?.toSet()
-        if (expected != null && expected != currentUserIds && requested != currentUserIds) {
+        if (replacement.isStale(expected)) {
             throw NoteParticipantsConflictException(
-                "참여자 목록이 요청 기준과 다릅니다: expectedCount=${expected.size}, currentCount=${currentUserIds.size}",
+                "참여자 목록이 요청 기준과 다릅니다: expectedCount=${expected?.size}, currentCount=${currentUserIds.size}",
             )
         }
 
@@ -73,13 +75,12 @@ class ReplaceNoteParticipantsService(
         //
         // **새로 붙이는 길은 여전히 막혀 있다.** 조건이 「이미 참여자」라, 참여자가 아니었던
         // 회의록에는 나간 사람을 넣을 수 없다.
-        val allowed = memberIds + currentUserIds
-        val notAllowed = requested.filterNot { it in allowed }
+        val notAllowed = replacement.notAllowed(memberIds)
         if (notAllowed.isNotEmpty()) {
             throw NotWorkspaceMemberException("워크스페이스 멤버도 참여자도 아닌 대상: $notAllowed")
         }
-        val removed = currentUserIds - requested
-        val added = requested - currentUserIds
+        val removed = replacement.removed
+        val added = replacement.added
 
         // 삭제 집합과 삽입 집합이 겹치지 않으므로 uk_note_participants_note_user 와 부딪히지
         // 않는다. 전체 교체 시절 필요했던 flush 가 여기서 사라진 이유다.
