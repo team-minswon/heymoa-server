@@ -1,6 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.domain.AgentChat
@@ -14,6 +13,7 @@ import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -107,7 +107,7 @@ class ToolApprovalResolutionHandlerIT(
         memberJpaRepository.deleteAll(memberJpaRepository.findAll().filter { it.userId == f.userId })
 
         assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
-            .isInstanceOfAny(AgentChatNotFoundException::class.java, RuntimeException::class.java)
+            .isInstanceOf(WorkspaceNotFoundException::class.java)
 
         assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
     }

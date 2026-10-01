@@ -147,4 +147,24 @@ class TurnFramesTest :
                 TurnFrames.partialAnswerOf(TurnFrames.segmentOf(all, AgentChatTurnStatus.CANCELLED)) shouldBe "t2"
             }
         }
+
+        describe("도는 턴의 재구성 계획") {
+            it("프레임이 없으면 아무것도 없다") {
+                TurnFrames.planLive(AgentChatTurnStatus.IN_PROGRESS, emptyList()) shouldBe LivePlan.None
+                TurnFrames.planLive(AgentChatTurnStatus.WAITING_APPROVAL, emptyList()) shouldBe LivePlan.None
+            }
+            it("승인 대기는 행을 만들지 않고 마지막 카드를 커서로 준다") {
+                val all = frames("token", "tool_approval_request", "tool_approval_resolved", "tool_approval_request")
+                TurnFrames.planLive(AgentChatTurnStatus.WAITING_APPROVAL, all) shouldBe
+                    LivePlan.CardOnly(all[3].id)
+            }
+            it("승인 대기인데 카드 프레임이 없으면 커서가 없다") {
+                TurnFrames.planLive(AgentChatTurnStatus.WAITING_APPROVAL, frames("token")) shouldBe
+                    LivePlan.CardOnly(null)
+            }
+            it("그 밖은 재구성하고 마지막 프레임을 커서로 준다") {
+                val all = frames("message_start", "token", "token")
+                TurnFrames.planLive(AgentChatTurnStatus.IN_PROGRESS, all) shouldBe LivePlan.Rebuild(all.last().id)
+            }
+        }
     })

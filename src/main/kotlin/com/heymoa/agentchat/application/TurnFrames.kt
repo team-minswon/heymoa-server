@@ -68,6 +68,16 @@ object TurnFrames {
         }
     }
 
+    /** 도는 턴을 새로고침할 때의 계획. 승인 카드까지의 행은 정산이 이미 넣었으므로 카드 대기는 다시 만들지 않는다. */
+    fun planLive(status: AgentChatTurnStatus, frames: List<StreamFrame>): LivePlan = when {
+        frames.isEmpty() -> LivePlan.None
+
+        status == AgentChatTurnStatus.WAITING_APPROVAL ->
+            LivePlan.CardOnly(frames.lastOrNull { it.name == AgentChatEventNames.TOOL_APPROVAL_REQUEST }?.id)
+
+        else -> LivePlan.Rebuild(frames.last().id)
+    }
+
     /** 정산이 쓸 답. 완료는 본문, 취소·실패는 쌓인 토큰, 그 밖은 없다. */
     fun answerOf(outcome: TurnOutcome, segment: List<AgentChatEvent>): String? = when (outcome.status) {
         AgentChatTurnStatus.COMPLETED -> outcome.content
@@ -97,6 +107,14 @@ object TurnFrames {
         .mapNotNull { it.delta }
         .joinToString("")
         .takeIf { it.isNotBlank() }
+}
+
+sealed interface LivePlan {
+    data object None : LivePlan
+
+    data class CardOnly(val cursor: String?) : LivePlan
+
+    data class Rebuild(val cursor: String) : LivePlan
 }
 
 /** 정산이 굳힐 것. [content]·[refs] 는 완료일 때만 있다. */

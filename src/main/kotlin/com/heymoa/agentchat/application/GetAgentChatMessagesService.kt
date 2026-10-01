@@ -1,6 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.application.dto.PendingApproval
@@ -101,15 +100,10 @@ class GetAgentChatMessagesService(
     private fun liveOf(chatId: String, ownerId: String, turn: AgentChatTurn): Live = runCatching {
         val turnId = requireNotNull(turn.id)
         val frames = reader.readAll(turnId)
-        when {
-            frames.isEmpty() -> Live.NONE
-
-            turn.status == AgentChatTurnStatus.WAITING_APPROVAL -> Live(
-                emptyList(),
-                frames.lastOrNull { it.name == AgentChatEventNames.TOOL_APPROVAL_REQUEST }?.id,
-            )
-
-            else -> Live(rowsOf(chatId, ownerId, turnId, frames), frames.last().id)
+        when (val plan = TurnFrames.planLive(turn.status, frames)) {
+            LivePlan.None -> Live.NONE
+            is LivePlan.CardOnly -> Live(emptyList(), plan.cursor)
+            is LivePlan.Rebuild -> Live(rowsOf(chatId, ownerId, turnId, frames), plan.cursor)
         }
     }.getOrElse {
         log.warn("턴 스트림을 읽지 못해 도는 턴 없이 답합니다: turnId={}, reason={}", turn.id, it.javaClass.simpleName)
