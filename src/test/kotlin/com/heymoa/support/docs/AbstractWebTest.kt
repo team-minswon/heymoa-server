@@ -16,6 +16,7 @@ import com.heymoa.agentcontext.application.GetInternalTranscriptSegmentsService
 import com.heymoa.agentcontext.application.GetInternalTranscriptUpdatesService
 import com.heymoa.agentcontext.application.GetInternalWorkspaceNotesService
 import com.heymoa.agentdelegation.application.CreateAgentDelegationService
+import com.heymoa.agentdelegation.application.GetAgentDelegationUsagesService
 import com.heymoa.agentdelegation.application.GetAgentDelegationsService
 import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
 import com.heymoa.analysis.application.AddMeetingReviewItemService
@@ -195,6 +196,7 @@ import tools.jackson.databind.ObjectMapper
         GetAgentChatMessagesService::class,
         GetAgentChatsService::class,
         GetAgentDelegationsService::class,
+        GetAgentDelegationUsagesService::class,
         GetCurrentTranscriptionSessionService::class,
         GetCurrentUserInfoService::class,
         GetInternalNoteContextService::class,

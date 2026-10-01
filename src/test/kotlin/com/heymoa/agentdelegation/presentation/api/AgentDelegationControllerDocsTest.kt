@@ -4,19 +4,24 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.agentdelegation.application.CreateAgentDelegationService
+import com.heymoa.agentdelegation.application.GetAgentDelegationUsagesService
 import com.heymoa.agentdelegation.application.GetAgentDelegationsService
 import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
 import com.heymoa.agentdelegation.application.dto.AgentDelegationResult
+import com.heymoa.agentdelegation.application.dto.AgentDelegationUsageProjection
+import com.heymoa.agentdelegation.application.dto.AgentDelegationUsagesResult
 import com.heymoa.agentdelegation.application.dto.CreatedAgentDelegationResult
 import com.heymoa.agentdelegation.application.exception.AgentDelegationNotFoundException
 import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.domain.AgentDelegationStatus
+import com.heymoa.agentdelegation.domain.AgentDelegationUsageOutcome
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
@@ -31,7 +36,9 @@ import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.request.RequestDocumentation.parameterWithName
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -49,6 +56,9 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
 
     @Autowired
     private lateinit var revokeAgentDelegationService: RevokeAgentDelegationService
+
+    @Autowired
+    private lateinit var getAgentDelegationUsagesService: GetAgentDelegationUsagesService
 
     @Test
     @WithMockMember
@@ -203,6 +213,130 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
             )
     }
 
+    @Test
+    @WithMockMember
+    fun `내 외부 에이전트 연결의 사용 내역을 최근 것부터 조회한다`() {
+        every {
+            getAgentDelegationUsagesService(DocsFixtures.MEMBER_ID, DELEGATION_ID, LAST_USED_AT, USAGE_ID)
+        } returns AgentDelegationUsagesResult(
+            listOf(
+                AgentDelegationUsageProjection(
+                    usageId = OLDER_USAGE_ID,
+                    toolName = "list_project_items",
+                    outcome = AgentDelegationUsageOutcome.SUCCEEDED,
+                    resultCount = 12,
+                    occurredAt = LAST_USED_AT.minusSeconds(30),
+                ),
+            ),
+            hasMore = true,
+        )
+
+        mockMvc.perform(
+            get("/v1/agent-delegations/{delegationId}/usages", DELEGATION_ID)
+                .param("afterOccurredAt", LAST_USED_AT.toString())
+                .param("afterUsageId", USAGE_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.usages[0].toolName").value("list_project_items"))
+            .andExpect(jsonPath("$.data.nextUsageId").value(OLDER_USAGE_ID))
+            .andDo(
+                document(
+                    identifier = "getAgentDelegationUsages_Success",
+                    resourceDetails = usagesResource().responseSchema(Schema("AgentDelegationUsagesResponse")),
+                    snippets = arrayOf(
+                        pathParameters(usagesDelegationIdParameter()),
+                        queryParameters(
+                            parameterWithName("afterOccurredAt")
+                                .description("이 시각보다 **오래된** 것부터. 직전 응답의 `nextOccurredAt` 을 그대로 싣는다")
+                                .docsParameter(
+                                    optional = true,
+                                    format = "date-time",
+                                    example = LAST_USED_AT.toString(),
+                                ),
+                            parameterWithName("afterUsageId")
+                                .description("커서의 짝. 직전 응답의 `nextUsageId`. 같은 시각 안에서 이 id 보다 작은 것부터")
+                                .docsParameter(
+                                    optional = true,
+                                    example = USAGE_ID,
+                                    pattern = DocsFixtures.TSID_PATTERN,
+                                ),
+                        ),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                fieldWithPath("data.usages")
+                                    .description("도구 호출 내역. 최근 것부터 한 쪽 최대 20개")
+                                    .docsField(JsonFieldType.ARRAY),
+                                tsidField("data.usages[].usageId", "내역 한 줄의 13자리 TSID", OLDER_USAGE_ID),
+                                fieldWithPath("data.usages[].toolName")
+                                    .description("에이전트가 부른 MCP 도구 이름")
+                                    .docsField(JsonFieldType.STRING, example = "list_project_items"),
+                                fieldWithPath("data.usages[].outcome")
+                                    .description("SUCCEEDED 는 결과를 돌려줌, FAILED 는 도구가 오류로 끝남")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        enumValues = AgentDelegationUsageOutcome.entries.map { it.name },
+                                        example = AgentDelegationUsageOutcome.SUCCEEDED.name,
+                                    ),
+                                fieldWithPath("data.usages[].resultCount")
+                                    .description("돌려준 결과 건수. 건수로 셀 수 없는 도구나 실패면 null")
+                                    .docsField(JsonFieldType.NUMBER, nullable = true, example = 12, format = "int32"),
+                                instantField("data.usages[].occurredAt", "요청 시각"),
+                                fieldWithPath("data.hasMore")
+                                    .description("커서 뒤에 더 있나. 총 개수를 세지 않고 한 건 더 읽어 정한다")
+                                    .docsField(JsonFieldType.BOOLEAN, example = true),
+                                fieldWithPath("data.nextOccurredAt")
+                                    .description("다음 요청에 그대로 실을 커서. 더 없으면 null")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        nullable = true,
+                                        format = "date-time",
+                                        example = LAST_USED_AT.minusSeconds(30).toString(),
+                                    ),
+                                tsidField(
+                                    "data.nextUsageId",
+                                    "커서의 짝. 시각만으로는 같은 시각의 내역이 빠진다. 더 없으면 null",
+                                    OLDER_USAGE_ID,
+                                    nullable = true,
+                                ),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `없거나 남의 연결의 사용 내역은 찾을 수 없다고 응답한다`() {
+        every { getAgentDelegationUsagesService(any(), any(), any(), any()) } throws AgentDelegationNotFoundException()
+
+        mockMvc.perform(get("/v1/agent-delegations/{delegationId}/usages", DELEGATION_ID))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("AGENT_DELEGATION_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "getAgentDelegationUsages_AgentDelegationNotFoundException",
+                    resourceDetails = usagesResource().responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        pathParameters(usagesDelegationIdParameter()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    private fun usagesResource() = resourceDetails()
+        .tag(TAG)
+        .summary("외부 에이전트 연결의 사용 내역")
+        .description(
+            "내 연결로 에이전트가 부른 도구를 최근 것부터 돌려준다. 도구 인자·결과 본문은 남기지 않아 나가지 않는다. " +
+                "회수·만료된 연결도 볼 수 있다. 남의 연결은 같은 워크스페이스의 관리자에게도 없는 것과 같다. " +
+                "커서는 (occurredAt, usageId) 복합이고 둘을 함께 보낸다.",
+        )
+
+    private fun usagesDelegationIdParameter() = tsidParameter("delegationId", "내역을 볼 연결의 13자리 TSID", DELEGATION_ID)
+
     private fun performCreate(name: String) = mockMvc.perform(
         post("/v1/agent-delegations")
             .contentType(MediaType.APPLICATION_JSON)
@@ -322,6 +456,8 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
     companion object {
         private const val TAG = "AgentDelegation"
         private const val DELEGATION_ID = "0HZX2K7M9Q4BD"
+        private const val USAGE_ID = "0HZX2K7M9Q4BF"
+        private const val OLDER_USAGE_ID = "0HZX2K7M9Q4BE"
         private const val CONNECTION_NAME = "노트북 Claude Code"
         private const val TOKEN = "hm_4f9Qz8LmT2vXc7Rb1NkYp0Hs6JdWe3UaGi5OtCyB2"
         private const val TOKEN_HINT = "hm_4f9Qz8L"

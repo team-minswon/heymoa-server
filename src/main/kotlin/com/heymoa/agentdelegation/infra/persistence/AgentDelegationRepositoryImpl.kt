@@ -12,6 +12,9 @@ class AgentDelegationRepositoryImpl(private val jpaRepository: AgentDelegationJp
 
     override fun findById(id: String): AgentDelegation? = jpaRepository.findByIdOrNull(id)
 
+    override fun existsByIdAndUserId(id: String, userId: String): Boolean =
+        jpaRepository.existsByIdAndUserId(id, userId)
+
     override fun findByIdForUpdate(id: String): AgentDelegation? = jpaRepository.findByIdForUpdate(id)
 
     override fun findByIdAndUserIdForUpdate(id: String, userId: String): AgentDelegation? =
