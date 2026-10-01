@@ -2,6 +2,7 @@ package com.heymoa.note.application
 
 import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.ReplaceNoteGuestParticipantsCommand
+import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.workspace.application.WorkspaceGuestRepository
 import com.heymoa.workspace.application.exception.WorkspaceGuestNotFoundException
@@ -62,6 +63,10 @@ class ReplaceNoteGuestParticipantsService(
         // 잠그기 전에 읽은 값이라 다시 본다. 그 사이 연동이 참여 기록을 옮겼을 수 있다.
         val currentGuestIds = noteParticipantRepository.findAllByNoteId(command.noteId)
             .mapNotNullTo(mutableSetOf()) { it.guestId }
+
+        // 계정 참여자 교체와 같은 이유로 잠근 뒤의 값과 견준다 (APP-777). 연동·삭제가 그 사이 바꾼 것도 여기서 잡힌다
+        val expected = command.expectedGuestIds?.toSet()
+        if (expected != null && expected != currentGuestIds) throw NoteParticipantsConflictException()
         val removed = currentGuestIds - requested
         val added = requested - currentGuestIds
 

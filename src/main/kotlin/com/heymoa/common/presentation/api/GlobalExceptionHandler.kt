@@ -43,6 +43,7 @@ import com.heymoa.note.application.exception.NoteAgendaNotFoundException
 import com.heymoa.note.application.exception.NoteAnalyzedException
 import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
 import com.heymoa.project.application.exception.ProjectHasNotesException
@@ -206,6 +207,8 @@ class GlobalExceptionHandler {
             is NoteAnalyzedException -> AppErrorType.NOTE_ANALYZED
 
             is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
+
+            is NoteParticipantsConflictException -> AppErrorType.NOTE_PARTICIPANTS_CONFLICT
 
             is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
 

@@ -3,6 +3,7 @@ package com.heymoa.note.application
 import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
+import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.workspace.application.WorkspaceMemberQueryDao
 import org.slf4j.LoggerFactory
@@ -51,6 +52,12 @@ class ReplaceNoteParticipantsService(
         // 전부 removed 로 잡혀 매 저장마다 지워진다.
         val currentUserIds = noteParticipantRepository.findAllByNoteId(command.noteId)
             .mapNotNullTo(mutableSetOf()) { it.userId }
+
+        // **노트를 잠근 뒤에 본다.** 전체 교체라 요청 목록이 곧 결과인데, 그 목록을 만든 화면이 낡았으면
+        // 남이 방금 넣은 사람이 빠지고 그 화자 연결이 CASCADE 로 같이 지워진다. 잠그기 전에 비교하면
+        // 줄 선 두 요청이 같은 옛 목록을 보고 둘 다 통과한다 (APP-777)
+        val expected = command.expectedUserIds?.toSet()
+        if (expected != null && expected != currentUserIds) throw NoteParticipantsConflictException()
 
         // **이미 이 회의의 참여자면 멤버가 아니어도 남길 수 있다.**
         //

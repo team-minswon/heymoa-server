@@ -10,8 +10,10 @@ import com.heymoa.diarization.domain.DiarizationTurn
 import com.heymoa.note.application.dto.CreateNoteGuestParticipantCommand
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
+import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
@@ -24,6 +26,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.springframework.transaction.PlatformTransactionManager
 import java.time.Instant
 
 /**
@@ -50,6 +53,7 @@ class ReplaceNoteParticipantsServiceIT(
     private val removeWorkspaceMember: RemoveWorkspaceMemberService,
     private val participantHandler: NoteParticipantHandler,
     private val fixtures: Fixtures,
+    private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     private lateinit var fixture: com.heymoa.support.fixture.MemberWithNote
     private lateinit var noteId: String
@@ -305,5 +309,57 @@ class ReplaceNoteParticipantsServiceIT(
         assertThat(assignedUserOf("A")).isEqualTo(callerId)
         assertThat(assignedUserOf("B")).isEqualTo(secondId)
         assertThat(speakers.getValue("C").confirmed).isTrue()
+    }
+
+    // ── 본 목록이 그 사이 바뀌었을 때 (APP-777) ────────────────────────────────────
+    //
+    // 전체 교체라 요청에 실린 목록이 곧 결과다. 그 목록을 만든 화면이 낡았으면 남이 방금 넣은
+    // 사람이 빠지고, 그 사람의 화자 연결이 `ON DELETE CASCADE` 로 같이 사라진다. 그래서 요청이
+    // 「무엇을 보고 고쳤는지」를 싣게 하고, 지금과 다르면 저장하지 않는다.
+
+    private fun replaceSeen(seen: List<String>, vararg userIds: String) = replaceParticipants(
+        ReplaceNoteParticipantsCommand(callerId, noteId, userIds.toList(), expectedUserIds = seen),
+    )
+
+    @Test
+    fun `본 목록이 그 사이 바뀌었으면 저장하지 않고 충돌을 알린다`() {
+        // 남이 셋을 넣었다. 나는 그 전 화면(caller, 둘)을 보고 둘을 빼려 한다
+        replaceWith(callerId, secondId, thirdId)
+
+        assertThatThrownBy { replaceSeen(listOf(callerId, secondId), callerId) }
+            .isInstanceOf(NoteParticipantsConflictException::class.java)
+
+        assertThat(participantHandler.resolve(noteId).mapNotNull { it.userId })
+            .containsExactlyInAnyOrder(callerId, secondId, thirdId)
+        assertThat(assignedUserOf("B")).isEqualTo(secondId)
+    }
+
+    @Test
+    fun `본 목록이 지금과 같으면 그대로 바꾼다`() {
+        replaceSeen(listOf(secondId, callerId), callerId, thirdId)
+
+        assertThat(participantHandler.resolve(noteId).mapNotNull { it.userId })
+            .containsExactlyInAnyOrder(callerId, thirdId)
+    }
+
+    /**
+     * **두 요청이 노트 잠금에서 겹치는 경우.** 비교를 잠그기 전에 하면 둘 다 같은 옛 목록을 보고
+     * 통과한다. 뒤 요청이 앞 요청의 커밋 **뒤에** 판정해야 한다 — 비교를 빼거나 잠금 밖으로
+     * 옮기면 뒤 요청이 셋을 지워 이 검사가 빨개진다.
+     */
+    @Test
+    fun `앞 요청이 잠금을 쥔 동안 줄 선 요청은 앞 요청의 변경을 보고 충돌한다`() {
+        val seen = listOf(callerId, secondId)
+        var laterFailure: Throwable? = null
+
+        commitBehind(
+            transactionManager,
+            held = { replaceSeen(seen, callerId, secondId, thirdId) },
+            blocked = { laterFailure = runCatching { replaceSeen(seen, callerId) }.exceptionOrNull() },
+        )
+
+        assertThat(laterFailure).isInstanceOf(NoteParticipantsConflictException::class.java)
+        assertThat(participantHandler.resolve(noteId).mapNotNull { it.userId })
+            .containsExactlyInAnyOrder(callerId, secondId, thirdId)
     }
 }
