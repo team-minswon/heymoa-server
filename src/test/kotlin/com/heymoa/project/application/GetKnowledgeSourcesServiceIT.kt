@@ -1,0 +1,57 @@
+package com.heymoa.project.application
+
+import com.heymoa.project.domain.KnowledgeEndpoint
+import com.heymoa.project.domain.KnowledgeEndpointKind
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+
+class GetKnowledgeSourcesServiceIT(
+    private val getKnowledgeSourcesService: GetKnowledgeSourcesService,
+    private val fixtures: Fixtures,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `항목과 관계가 나온 회의와 그 제목을 읽는다`() {
+        val f = fixtures.memberWithNote(title = "결제 회의")
+        val approval = fixtures.meetingApproval(f)
+        val (decision, previous) = fixtures.approvedNodes(
+            f,
+            ProposalKind.DECISION to "3회",
+            ProposalKind.DECISION to "5회",
+            approval = approval,
+        )
+        val relation = fixtures.knowledgeRelation(
+            f.projectId,
+            approval.id,
+            KnowledgeEndpoint(KnowledgeEndpointKind.NODE, decision.itemId),
+            KnowledgeEndpoint(KnowledgeEndpointKind.NODE, previous.itemId),
+        )
+        val relationId = requireNotNull(relation.id)
+
+        val sources = getKnowledgeSourcesService(f.userId, f.workspaceId, listOf(decision.itemId), listOf(relationId))
+
+        assertThat(sources.itemMeetings).isEqualTo(mapOf(decision.itemId to listOf(f.noteId)))
+        assertThat(sources.relationMeetings).isEqualTo(mapOf(relationId to f.noteId))
+        assertThat(sources.meetingTitles).isEqualTo(mapOf(f.noteId to "결제 회의"))
+    }
+
+    /** 결과의 ID 는 앞선 조회가 이미 걸렀지만, 이 조회도 스스로 워크스페이스로 묶는다 — 남의 회의 제목이 새지 않게. */
+    @Test
+    fun `남의 워크스페이스 항목과 회의는 섞여 와도 나오지 않는다`() {
+        val f = fixtures.memberWithNote()
+        val other = fixtures.memberWithNote(title = "남의 회의")
+        val (theirs) = fixtures.approvedNodes(other, ProposalKind.DECISION to "남의 결정")
+
+        val sources = getKnowledgeSourcesService(
+            f.userId,
+            f.workspaceId,
+            listOf(theirs.itemId),
+            noteIds = listOf(other.noteId),
+        )
+
+        assertThat(sources.itemMeetings).isEmpty()
+        assertThat(sources.meetingTitles).isEmpty()
+    }
+}
