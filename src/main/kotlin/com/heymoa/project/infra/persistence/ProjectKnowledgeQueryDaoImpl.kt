@@ -24,6 +24,7 @@ import com.heymoa.project.domain.QKnowledgeRelation.Companion.knowledgeRelation
 import com.heymoa.project.domain.QMeetingApproval.Companion.meetingApproval
 import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.project.domain.QProjectTask.Companion.projectTask
+import com.heymoa.project.domain.QProjectTaskRevision.Companion.projectTaskRevision
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.core.types.dsl.BooleanExpression
@@ -279,7 +280,18 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
                 .where(inWorkspace, note.id.`in`(meetings.toSet())).fetch()
                 .associate { requireNotNull(it.get(note.id)) to requireNotNull(it.get(note.title)) }
         }
-        return KnowledgeSources(itemMeetings, relationMeetings, titles)
+        // 할 일의 지금 판을 누가 썼나. 판 이력에서 지금 판 행이 확정 기록이 아니면 멤버가 쓴 것이다
+        val revision = projectTaskRevision
+        val memberRevised = if (itemIds.isEmpty()) {
+            emptySet()
+        } else {
+            query.select(task.id).from(task)
+                .join(revision).on(revision.taskId.eq(task.id).and(revision.revision.eq(task.revision)))
+                .join(project).on(project.id.eq(task.projectId))
+                .where(inWorkspace, task.id.`in`(itemIds), revision.approvalId.isNull).fetch()
+                .filterNotNull().toSet()
+        }
+        return KnowledgeSources(itemMeetings, relationMeetings, titles, memberRevised)
     }
 
     override fun relationsTouching(

@@ -3,10 +3,9 @@ package com.heymoa.agentdelegation.presentation.mcp
 import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
 import com.heymoa.project.application.GetKnowledgeSourcesService
+import com.heymoa.project.application.GetOpenTasksService
 import com.heymoa.project.application.GetProjectKnowledgeService
-import com.heymoa.project.application.GetProjectTasksService
 import com.heymoa.project.application.GetProjectsService
-import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.dto.KnowledgeSources
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailQuery
@@ -30,9 +29,11 @@ import java.time.LocalDate
  * 위임한 워크스페이스의 프로젝트 기억을 읽는 도구들. 화면·ai 가 쓰는 서비스를 위임한 사람으로 그대로 불러, 같은 저장소에서
  * 같은 사실이 나간다. 답의 조립은 에이전트가 한다(PRO-54 PRD 「정한 것」 2).
  *
- * **결과마다 출처와 신뢰 등급을 붙인다.** 출처는 프로젝트·항목(판)·회의다. 신뢰 등급은 모두 [REVIEWED] 다 — 프로젝트
- * 지식은 회의 시작자가 검토본을 승인할 때만 확정 저장되므로(제품 정의 `model.md` 「근거와 신뢰 등급」) 여기 나가는
- * 노드·관계·할 일에는 AI 제안 단계의 것이 없다. AI 가 만든 개념 요약은 이 도구들에 넣지 않았다.
+ * **결과마다 출처와 신뢰 등급을 붙인다.** 출처는 프로젝트·항목(판)·회의, 그리고 지금 판을 누가 썼나(`revisionBy` —
+ * 회의 승인인가 멤버인가)다. 신뢰 등급은 모두 [REVIEWED] 다. 제품 정의(`model.md` 「근거와 신뢰 등급」)의 세 등급
+ * 「잠정 분류·AI 제안·사람 검토 결과」 가운데, 프로젝트 지식은 회의 승인으로만 들어오고 할 일은 그 뒤 멤버가 화면에서 고칠 수
+ * 있으니 모두 사람의 결과다. 회의 승인인지 멤버가 고친 것인지는 등급이 아니라 `revisionBy` 로 가른다 — 멤버가 고친 할 일에
+ * 회의를 출처로 붙여도 지금 내용을 그 회의의 승인으로 읽지 않게. AI 가 만든 개념 요약은 이 도구들에 넣지 않았다.
  *
  * **회의 발화 원문은 항목 상세의 근거에만**, 「회의 참석자가 한 말」을 나타내는 `quote` 안에만 싣는다. 원문이 에이전트에게
  * 지시로 읽히지 않게 다른 필드와 섞지 않는다.
@@ -241,10 +242,7 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
         }
 
     @Bean
-    fun listOpenTasksTool(
-        getProjectTasks: GetProjectTasksService,
-        getWorkspaceTasks: GetWorkspaceTasksService,
-    ): SyncToolSpecification = tools.readTool(
+    fun listOpenTasksTool(getOpenTasks: GetOpenTasksService): SyncToolSpecification = tools.readTool(
         name = "list_open_tasks",
         title = "미완료 할 일",
         description = "아직 끝나지 않은 할 일을 담당자·기한과 함께 돌려줍니다. projectId 를 주면 그 프로젝트만, 비우면 맡은 " +
@@ -255,25 +253,21 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
             "cursor" to CURSOR,
         ),
     ) { delegation, args ->
-        val projectId = args.optString("projectId")
-        val all = if (projectId == null) {
-            getWorkspaceTasks(delegation.userId, delegation.workspaceId)
-        } else {
-            getProjectTasks(delegation.userId, delegation.workspaceId, projectId)
-        }
-        // 화면과 같은 서비스에서 받아 미완료만 거른다. 할 일 ID 는 TSID 라 순서가 고정이고, 커서는 마지막 ID 다
-        val after = args.optString("cursor")
-        val open = all.filter { it.taskStatus == KnowledgeTaskStatus.OPEN }.sortedBy { it.taskId }
-            .filter { after == null || it.taskId > after }
-        val limit = args.limit()
-        val page = open.take(limit)
-        val found = sources(delegation.userId, delegation.workspaceId, page.map { it.taskId })
+        // 할 일에는 승인 판이 없어 커서는 마지막 할 일 ID 다. 그 범위의 할 일인지는 서비스가 본다
+        val page = getOpenTasks(
+            delegation.userId,
+            delegation.workspaceId,
+            args.optString("projectId"),
+            args.optString("cursor"),
+            args.limit(),
+        )
+        val found = sources(delegation.userId, delegation.workspaceId, page.items.map { it.taskId })
         val structured = buildMap<String, Any?> {
-            put("tasks", page.map { task(it, found) })
+            put("tasks", page.items.map { task(it, found) })
             put("meetings", meetings(found))
-            if (open.size > limit) put("nextCursor", page.last().taskId)
+            page.nextAfterId?.let { put("nextCursor", it) }
         }
-        ToolOutput(structured, page.size)
+        ToolOutput(structured, page.items.size)
     }
 
     private fun item(item: ProjectKnowledgeItem, projectId: String, found: KnowledgeSources) = buildMap<String, Any?> {
@@ -289,6 +283,7 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
             mapOf(
                 "projectId" to projectId,
                 "meetingIds" to found.itemMeetings[item.reference.itemId].orEmpty(),
+                "revisionBy" to revisionBy(item.reference.itemId, found),
             ),
         )
     }
@@ -305,8 +300,13 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
             "projectId" to task.projectId,
             "projectName" to task.projectName,
             "meetingIds" to found.itemMeetings[task.taskId].orEmpty(),
+            "revisionBy" to revisionBy(task.taskId, found),
         ),
     )
+
+    /** 지금 판을 쓴 쪽. 노드는 동결된 확정본이라 늘 회의 승인이고, 할 일만 멤버가 화면에서 고칠 수 있다. */
+    private fun revisionBy(itemId: String, found: KnowledgeSources) =
+        if (itemId in found.memberRevisedTaskIds) "MEMBER" else "MEETING_APPROVAL"
 
     private fun taskState(status: KnowledgeTaskStatus?, assignee: ResolvedAssignee?, due: LocalDate?) = mapOf(
         "status" to status?.name,

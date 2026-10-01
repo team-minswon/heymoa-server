@@ -1,7 +1,9 @@
 package com.heymoa.project.application
 
+import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
+import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -10,8 +12,37 @@ import org.junit.jupiter.api.Test
 
 class GetKnowledgeSourcesServiceIT(
     private val getKnowledgeSourcesService: GetKnowledgeSourcesService,
+    private val updateProjectTaskService: UpdateProjectTaskService,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
+    /** 회의에서 승격된 할 일도 멤버가 고치면 지금 판은 그 회의가 승인한 내용이 아니다. */
+    @Test
+    fun `지금 판을 멤버가 쓴 할 일을 가려낸다`() {
+        val f = fixtures.memberWithNote()
+        val approval = fixtures.meetingApproval(f)
+        val approved = fixtures.task(f.projectId, "회의에서 정한 일", approvalId = approval.id)
+        val edited = fixtures.task(f.projectId, "회의에서 정했다가 고친 일", approvalId = approval.id)
+        val typed = fixtures.task(f.projectId, "멤버가 적은 일")
+        updateProjectTaskService(
+            UpdateProjectTaskCommand(
+                f.userId,
+                f.workspaceId,
+                f.projectId,
+                requireNotNull(edited.id),
+                edited.revision,
+                "고친 내용",
+                KnowledgeTaskStatus.OPEN,
+                null,
+                null,
+            ),
+        )
+
+        val sources =
+            getKnowledgeSourcesService(f.userId, f.workspaceId, listOf(approved, edited, typed).map { it.id!! })
+
+        assertThat(sources.memberRevisedTaskIds).containsExactlyInAnyOrder(edited.id, typed.id)
+    }
+
     @Test
     fun `항목과 관계가 나온 회의와 그 제목을 읽는다`() {
         val f = fixtures.memberWithNote(title = "결제 회의")

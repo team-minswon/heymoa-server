@@ -49,6 +49,7 @@ class ProjectKnowledgeToolsApiTest(
         assertThat(byId.getValue(seeded.decisionId).at("/source/meetingIds/0").asString()).isEqualTo(later.noteId)
         assertThat(byId.getValue(seeded.taskId).at("/source/meetingIds/0").asString()).isEqualTo(later.noteId)
         assertThat(byId.getValue(seeded.taskId).at("/task/status").asString()).isEqualTo("OPEN")
+        assertThat(byId.values.map { it.at("/source/revisionBy").asString() }).containsOnly("MEETING_APPROVAL")
         assertThat(items.at("/meetings/0/title").asString()).isEqualTo("결제 회의")
         // 발화 원문은 목록에 싣지 않는다
         assertThat(items.toString()).doesNotContain(QUOTE)
@@ -89,6 +90,7 @@ class ProjectKnowledgeToolsApiTest(
         val f = fixtures.memberWithNote()
         val seeded = seed(f)
         fixtures.task(f.projectId, "끝난 일", KnowledgeTaskStatus.COMPLETED)
+        val typed = requireNotNull(fixtures.task(f.projectId, "멤버가 적은 일").id)
 
         val tasks = call(token(f), "list_open_tasks")
         val screen = given().cookie(cookieName(), accessToken(f.user))
@@ -96,14 +98,41 @@ class ProjectKnowledgeToolsApiTest(
             .then().statusCode(200).extract().jsonPath()
 
         val open = screen.getList<String>("data.tasks.findAll { it.taskStatus == 'OPEN' }.taskId")
-        assertThat(tasks.at("/tasks").toList().map { it["itemId"].asString() }).isEqualTo(open.sorted())
-        val task = tasks.at("/tasks/0")
-        assertThat(task["itemId"].asString()).isEqualTo(seeded.taskId)
-        assertThat(task["content"].asString())
-            .isEqualTo(screen.getString("data.tasks.find { it.taskId == '${seeded.taskId}' }.content"))
-        assertThat(task.at("/source/projectName").asString())
-            .isEqualTo(screen.getString("data.tasks.find { it.taskId == '${seeded.taskId}' }.projectName"))
-        assertThat(task["trust"].asString()).isEqualTo("REVIEWED")
+        val byId = tasks.at("/tasks").toList().associateBy { it["itemId"].asString() }
+        assertThat(byId.keys.toList()).isEqualTo(open.sorted())
+        for ((taskId, task) in byId) {
+            assertThat(task["content"].asString())
+                .isEqualTo(screen.getString("data.tasks.find { it.taskId == '$taskId' }.content"))
+            assertThat(task.at("/source/projectName").asString())
+                .isEqualTo(screen.getString("data.tasks.find { it.taskId == '$taskId' }.projectName"))
+            assertThat(task["trust"].asString()).isEqualTo("REVIEWED")
+        }
+        // 회의에서 승격된 할 일과 멤버가 화면에서 적은 할 일은 출처의 「지금 판을 누가 썼나」로 갈린다
+        assertThat(byId.getValue(seeded.taskId).at("/source/revisionBy").asString()).isEqualTo("MEETING_APPROVAL")
+        assertThat(byId.getValue(seeded.taskId).at("/source/meetingIds/0").asString()).isEqualTo(f.noteId)
+        assertThat(byId.getValue(typed).at("/source/revisionBy").asString()).isEqualTo("MEMBER")
+        assertThat(byId.getValue(typed).at("/source/meetingIds").toList()).isEmpty()
+    }
+
+    @Test
+    fun `미완료 할 일은 페이지로 이어 읽고 다른 프로젝트의 커서는 거절한다`() {
+        val f = fixtures.memberWithNote()
+        val ids = (1..3).map { requireNotNull(fixtures.task(f.projectId, "할 일 $it").id) }.sorted()
+        val elsewhere = requireNotNull(fixtures.task(fixtures.project(f.workspace, "다른 프로젝트").id!!, "다른 일").id)
+        val token = token(f)
+
+        val first = call(token, "list_open_tasks", "projectId" to f.projectId, "limit" to 2)
+        val rest =
+            call(token, "list_open_tasks", "projectId" to f.projectId, "cursor" to first["nextCursor"].asString())
+        val foreign = mcp.json(
+            mcp.callTool(token, "list_open_tasks", mapOf("projectId" to f.projectId, "cursor" to elsewhere)),
+        )
+
+        val read = (first.at("/tasks").toList() + rest.at("/tasks").toList()).map { it["itemId"].asString() }
+        assertThat(read).isEqualTo(ids)
+        assertThat(rest.has("nextCursor")).isFalse()
+        assertThat(foreign.at("/result/isError").asBoolean()).isTrue()
+        assertThat(foreign.at("/result/content/0/text").asString()).contains("처음부터 다시")
     }
 
     /** 남의 ID 를 넣었을 때의 응답이 없는 ID 와 한 글자라도 다르면, 그 차이로 남의 프로젝트·항목이 있는지 떠볼 수 있다. */
