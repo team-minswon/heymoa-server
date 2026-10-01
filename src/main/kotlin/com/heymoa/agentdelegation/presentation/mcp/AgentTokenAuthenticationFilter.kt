@@ -89,7 +89,9 @@ class AgentTokenAuthenticationFilter(
         } finally {
             val failed = usage.toolFailed || cached.status >= 400 || hasJsonRpcError(cached)
             // 기록을 먼저 남기고 응답을 보낸다. 응답을 먼저 보내면 클라이언트가 그것을 받고 보낸 다음 요청이 이 기록보다
-            // 먼저 상한을 세어 상한이 한 박자 늦는다. 기록이 실패해도 응답은 보낸다
+            // 먼저 상한을 세어 상한이 한 박자 늦는다.
+            // 기록이 실패해도 도구 결과는 그대로 보낸다 — 예외를 올리면 이미 끝난 읽기가 기록 장애 때문에 오류로 바뀐다.
+            // 그 요청은 상한에 안 든다(기록이 안 되는 동안은 상한이 느슨해진다)
             try {
                 usageHandler.record(
                     delegationId = delegation.delegationId,
@@ -99,9 +101,10 @@ class AgentTokenAuthenticationFilter(
                     durationMs = Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
                     occurredAt = now,
                 )
-            } finally {
-                cached.copyBodyToResponse()
+            } catch (e: RuntimeException) {
+                log.error("외부 에이전트 사용 내역 기록 실패: delegationId={}", delegation.delegationId, e)
             }
+            cached.copyBodyToResponse()
         }
     }
 

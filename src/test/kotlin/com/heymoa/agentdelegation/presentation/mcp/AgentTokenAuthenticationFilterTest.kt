@@ -68,6 +68,18 @@ class AgentTokenAuthenticationFilterTest :
             verify(exactly = 1) { usageHandler.record(delegation.delegationId, any(), any(), any(), any(), any()) }
         }
 
+        it("사용 내역 기록이 실패해도 도구 결과는 그대로 보낸다") {
+            val response = MockHttpServletResponse()
+            val usageHandler = usageHandler().apply {
+                every { record(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("DB 가 끊겼다")
+            }
+
+            filter(usageHandler).doFilter(request(), response, chain)
+
+            response.status shouldBe 200
+            response.contentAsString shouldBe "{}"
+        }
+
         // 응답을 먼저 보내면 클라이언트가 받고 보낸 다음 요청이 이 기록보다 먼저 상한을 셀 수 있다
         it("사용 내역을 남긴 뒤에 응답을 보낸다") {
             val response = MockHttpServletResponse()
