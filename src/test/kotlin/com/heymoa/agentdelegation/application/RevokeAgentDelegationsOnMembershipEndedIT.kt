@@ -1,0 +1,79 @@
+package com.heymoa.agentdelegation.application
+
+import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
+import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.workspace.application.LeaveWorkspaceService
+import com.heymoa.workspace.application.RemoveWorkspaceMemberService
+import com.heymoa.workspace.domain.WorkspaceMemberRole
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.data.repository.findByIdOrNull
+import java.time.Instant
+
+class RevokeAgentDelegationsOnMembershipEndedIT(
+    private val createAgentDelegationService: CreateAgentDelegationService,
+    private val revokeAgentDelegationService: RevokeAgentDelegationService,
+    private val resolveAgentDelegationHandler: ResolveAgentDelegationHandler,
+    private val removeWorkspaceMemberService: RemoveWorkspaceMemberService,
+    private val leaveWorkspaceService: LeaveWorkspaceService,
+    private val delegationJpaRepository: AgentDelegationJpaRepository,
+    private val fixtures: Fixtures,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `내보내면 그 사람이 그 워크스페이스에 맡긴 위임이 회수된다`() {
+        val workspace = fixtures.workspace()
+        val admin = fixtures.addMember(workspace, role = WorkspaceMemberRole.ADMIN)
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+
+        removeWorkspaceMemberService(workspace.id!!, requireNotNull(admin.id), member.id!!)
+
+        assertThat(resolveAgentDelegationHandler.resolve(created.token, Instant.now())).isNull()
+        assertThat(reasonOf(created.delegation.delegationId)).isEqualTo(AgentDelegationRevokeReason.MEMBERSHIP_ENDED)
+    }
+
+    @Test
+    fun `스스로 나가도 회수된다`() {
+        val workspace = fixtures.workspace()
+        fixtures.addMember(workspace, role = WorkspaceMemberRole.ADMIN)
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+
+        leaveWorkspaceService(workspace.id!!, member.id!!)
+
+        assertThat(resolveAgentDelegationHandler.resolve(created.token, Instant.now())).isNull()
+    }
+
+    @Test
+    fun `같은 사람이 다른 워크스페이스에 맡긴 위임은 남는다`() {
+        val left = fixtures.workspace()
+        val other = fixtures.workspace()
+        fixtures.addMember(left, role = WorkspaceMemberRole.ADMIN)
+        val member = fixtures.addMember(left)
+        fixtures.member(other, member, WorkspaceMemberRole.MEMBER)
+        val kept = createAgentDelegationService(requireNotNull(member.id), requireNotNull(other.id), "노트북")
+        createAgentDelegationService(member.id!!, requireNotNull(left.id), "노트북")
+
+        leaveWorkspaceService(left.id!!, member.id!!)
+
+        assertThat(resolveAgentDelegationHandler.resolve(kept.token, Instant.now())).isNotNull()
+    }
+
+    @Test
+    fun `본인이 먼저 회수한 위임은 떠나도 본인 회수로 남는다`() {
+        val workspace = fixtures.workspace()
+        fixtures.addMember(workspace, role = WorkspaceMemberRole.ADMIN)
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+        revokeAgentDelegationService(member.id!!, created.delegation.delegationId)
+
+        leaveWorkspaceService(workspace.id!!, member.id!!)
+
+        assertThat(reasonOf(created.delegation.delegationId)).isEqualTo(AgentDelegationRevokeReason.USER)
+    }
+
+    private fun reasonOf(delegationId: String) =
+        requireNotNull(delegationJpaRepository.findByIdOrNull(delegationId)).revokeReason
+}

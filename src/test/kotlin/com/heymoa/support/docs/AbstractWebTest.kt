@@ -15,6 +15,9 @@ import com.heymoa.agentcontext.application.GetInternalNoteContextService
 import com.heymoa.agentcontext.application.GetInternalTranscriptSegmentsService
 import com.heymoa.agentcontext.application.GetInternalTranscriptUpdatesService
 import com.heymoa.agentcontext.application.GetInternalWorkspaceNotesService
+import com.heymoa.agentdelegation.application.CreateAgentDelegationService
+import com.heymoa.agentdelegation.application.GetAgentDelegationsService
+import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.EndMeetingService
@@ -173,6 +176,7 @@ import tools.jackson.databind.ObjectMapper
         ChangeWorkspaceMemberRoleService::class,
         CompleteToolConnectionService::class,
         CreateAgentChatService::class,
+        CreateAgentDelegationService::class,
         CreateNoteAgendaService::class,
         CreateNoteGuestParticipantService::class,
         CreateNoteService::class,
@@ -190,6 +194,7 @@ import tools.jackson.databind.ObjectMapper
         ExpandProjectKnowledgeRelationsService::class,
         GetAgentChatMessagesService::class,
         GetAgentChatsService::class,
+        GetAgentDelegationsService::class,
         GetCurrentTranscriptionSessionService::class,
         GetCurrentUserInfoService::class,
         GetInternalNoteContextService::class,
@@ -245,6 +250,7 @@ import tools.jackson.databind.ObjectMapper
         ReplacementTargetHandler::class,
         RequestMeetingAnalysisService::class,
         ResolveToolApprovalService::class,
+        RevokeAgentDelegationService::class,
         SendAgentChatMessageService::class,
         SettleAgentChatTurnHandler::class,
         StartToolConnectionService::class,

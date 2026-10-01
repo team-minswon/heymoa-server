@@ -1,0 +1,75 @@
+package com.heymoa.agentdelegation.application
+
+import com.heymoa.agentdelegation.domain.AgentDelegation
+import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.data.repository.findByIdOrNull
+import java.time.Instant
+
+class ResolveAgentDelegationHandlerIT(
+    private val createAgentDelegationService: CreateAgentDelegationService,
+    private val resolveAgentDelegationHandler: ResolveAgentDelegationHandler,
+    private val delegationJpaRepository: AgentDelegationJpaRepository,
+    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val fixtures: Fixtures,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `살아 있는 위임은 맡긴 사람과 워크스페이스를 돌려주고 사용으로 센다`() {
+        val workspace = fixtures.workspace()
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+        val now = Instant.now()
+
+        val active = requireNotNull(resolveAgentDelegationHandler.resolve(created.token, now))
+
+        assertThat(active.userId).isEqualTo(member.id)
+        assertThat(active.workspaceId).isEqualTo(workspace.id)
+        assertThat(stored(created.delegation.delegationId).lastUsedAt).isNotNull()
+    }
+
+    @Test
+    fun `모르는 토큰은 거절된다`() {
+        assertThat(resolveAgentDelegationHandler.resolve("hm_모르는토큰", Instant.now())).isNull()
+    }
+
+    @Test
+    fun `마지막 사용 뒤 90일이 지나면 거절된다`() {
+        val workspace = fixtures.workspace()
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+        val expiresAt = stored(created.delegation.delegationId).expiresAt
+
+        assertThat(resolveAgentDelegationHandler.resolve(created.token, expiresAt)).isNull()
+    }
+
+    @Test
+    fun `쓰고 있으면 처음 만료 시각이 지나도 끊기지 않는다`() {
+        val workspace = fixtures.workspace()
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+        val firstExpiry = stored(created.delegation.delegationId).expiresAt
+        val usedBeforeExpiry = firstExpiry.minus(AgentDelegation.IDLE_EXPIRY.dividedBy(2))
+        resolveAgentDelegationHandler.resolve(created.token, usedBeforeExpiry)
+
+        assertThat(resolveAgentDelegationHandler.resolve(created.token, firstExpiry.plusSeconds(1))).isNotNull()
+    }
+
+    /** 떠나면 리스너가 회수하지만, 회수가 빠져도 그 시점 멤버십으로 다시 막혀야 한다. 멤버 행만 직접 지워 그 경우를 만든다. */
+    @Test
+    fun `회수가 빠져도 지금 멤버가 아니면 거절된다`() {
+        val workspace = fixtures.workspace()
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+        workspaceMemberJpaRepository.delete(
+            requireNotNull(workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(workspace.id!!, member.id!!)),
+        )
+
+        assertThat(resolveAgentDelegationHandler.resolve(created.token, Instant.now())).isNull()
+    }
+
+    private fun stored(delegationId: String) = requireNotNull(delegationJpaRepository.findByIdOrNull(delegationId))
+}
