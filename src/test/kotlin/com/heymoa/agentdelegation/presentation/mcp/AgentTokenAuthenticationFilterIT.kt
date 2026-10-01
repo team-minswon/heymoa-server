@@ -88,6 +88,22 @@ class AgentTokenAuthenticationFilterIT(
         assertThat(stored).noneMatch { it.contains("출시일") || it.contains("비밀 프로젝트실") || it.contains("노트북") }
     }
 
+    /**
+     * 없는 메서드·없는 도구는 MCP 가 HTTP 200 에 JSON-RPC 오류를 실어 답한다. 상태 코드만 보면 성공으로 남는다.
+     */
+    @Test
+    fun `HTTP 200 에 실린 JSON-RPC 오류도 실패로 남는다`() {
+        val created = delegation("노트북")
+
+        val unknownMethod = mcp.post("nope/nothing", token = created.token)
+        val unknownTool = mcp.callTool(created.token, "no_such_tool")
+
+        assertThat(listOf(unknownMethod.status, unknownTool.status)).containsOnly(200)
+        val usages = usageJpaRepository.findAll().filter { it.delegationId == created.delegationId }
+        assertThat(usages.map { it.outcome }).containsOnly(AgentDelegationUsageOutcome.FAILED)
+        assertThat(usages).hasSize(2)
+    }
+
     private fun delegation(name: String): CreatedDelegation {
         val workspace = fixtures.workspace()
         fixtures.addMember(workspace, name = "다른 멤버")

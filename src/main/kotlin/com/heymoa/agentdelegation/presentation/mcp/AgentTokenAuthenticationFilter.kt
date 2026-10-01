@@ -11,10 +11,13 @@ import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository
 import org.springframework.web.filter.OncePerRequestFilter
+import org.springframework.web.util.ContentCachingResponseWrapper
+import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Duration
 
@@ -32,6 +35,7 @@ class AgentTokenAuthenticationFilter(
     private val resolveHandler: ResolveAgentDelegationHandler,
     private val usageHandler: AgentDelegationUsageHandler,
     private val responseWriter: AppResponseWriter,
+    private val objectMapper: ObjectMapper,
     private val clock: Clock,
 ) : OncePerRequestFilter() {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -67,11 +71,14 @@ class AgentTokenAuthenticationFilter(
         val usage = McpRequestUsage()
         request.setAttribute(McpRequestUsage.ACTIVE_DELEGATION_ATTRIBUTE, delegation)
         request.setAttribute(McpRequestUsage.ATTRIBUTE, usage)
+        // MCP 는 없는 메서드·없는 도구를 HTTP 200 에 JSON-RPC 오류로 답한다 — 상태 코드만 보면 성공으로 남아서 본문도 본다
+        val cached = ContentCachingResponseWrapper(response)
         val startedAt = System.nanoTime()
         try {
-            filterChain.doFilter(request, response)
+            filterChain.doFilter(request, cached)
         } finally {
-            val failed = usage.toolFailed || response.status >= 400
+            val failed = usage.toolFailed || cached.status >= 400 || hasJsonRpcError(cached)
+            cached.copyBodyToResponse()
             usageHandler.record(
                 delegationId = delegation.delegationId,
                 toolName = usage.toolName,
@@ -92,6 +99,19 @@ class AgentTokenAuthenticationFilter(
         context.authentication = UsernamePasswordAuthenticationToken(delegation, null, emptyList())
         SecurityContextHolder.setContext(context)
         securityContextRepository.saveContext(context, request, response)
+    }
+
+    /**
+     * ponytail: 응답을 한 번 더 읽는다. 도구 결과가 커지면 그만큼 비싸진다 — 그때는 SDK 의 요청 처리기를 감싸
+     * JSON-RPC 응답 객체를 직접 본다.
+     */
+    private fun hasJsonRpcError(response: ContentCachingResponseWrapper): Boolean {
+        if (response.contentType?.startsWith(MediaType.APPLICATION_JSON_VALUE) != true) return false
+        val body = response.contentAsByteArray
+        if (body.isEmpty()) return false
+        val node = runCatching { objectMapper.readTree(body) }.getOrNull() ?: return false
+        // Jackson 3 의 `JsonNode.map`·`any` 류는 원소가 아니라 노드에 붙는 것이 있어 `toList()` 로 원소를 돈다
+        return if (node.isArray) node.toList().any { it.has("error") } else node.has("error")
     }
 
     private fun bearerToken(request: HttpServletRequest): String? = request.getHeader(HttpHeaders.AUTHORIZATION)

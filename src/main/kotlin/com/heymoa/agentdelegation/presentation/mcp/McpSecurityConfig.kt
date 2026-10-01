@@ -14,6 +14,7 @@ import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.security.web.savedrequest.NullRequestCache
+import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 
 /**
@@ -29,6 +30,7 @@ class McpSecurityConfig(
     private val responseWriter: AppResponseWriter,
     private val authenticationEntryPoint: RestAuthenticationEntryPoint,
     private val accessDeniedHandler: RestAccessDeniedHandler,
+    private val objectMapper: ObjectMapper,
     private val clock: Clock,
 ) {
     @Bean
@@ -48,7 +50,7 @@ class McpSecurityConfig(
                 accessDeniedHandler = this@McpSecurityConfig.accessDeniedHandler
             }
             addFilterBefore<UsernamePasswordAuthenticationFilter>(
-                AgentTokenAuthenticationFilter(resolveHandler, usageHandler, responseWriter, clock),
+                AgentTokenAuthenticationFilter(resolveHandler, usageHandler, responseWriter, objectMapper, clock),
             )
             authorizeHttpRequests {
                 authorize(anyRequest, authenticated)
