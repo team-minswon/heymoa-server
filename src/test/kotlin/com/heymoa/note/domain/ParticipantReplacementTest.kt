@@ -5,7 +5,7 @@ import io.kotest.matchers.shouldBe
 
 class ParticipantReplacementTest :
     DescribeSpec({
-        describe("added / removed") {
+        describe("더해지고 빠지는 사람을 가를 때") {
             it("현재에 없는 요청은 추가하고 요청에 없는 현재는 제거한다") {
                 val replacement = ParticipantReplacement(requested = setOf("a", "b"), current = setOf("b", "c"))
 
@@ -21,7 +21,7 @@ class ParticipantReplacementTest :
             }
         }
 
-        describe("isStale") {
+        describe("호출자가 본 목록이 낡았는지 볼 때") {
             val replacement = ParticipantReplacement(requested = setOf("a", "b"), current = setOf("b", "c"))
 
             it("expected 가 없으면 충돌이 아니다") {
@@ -43,7 +43,7 @@ class ParticipantReplacementTest :
             }
         }
 
-        describe("notAllowed") {
+        describe("허용되지 않는 사람을 가를 때") {
             val replacement = ParticipantReplacement(requested = setOf("m", "p", "x"), current = setOf("p", "q"))
 
             it("멤버도 현재 참여자도 아닌 요청만 돌려준다") {
