@@ -11,6 +11,7 @@ import com.heymoa.note.application.dto.CreatedNoteGuestParticipant
 import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.ReplaceNoteGuestParticipantsCommand
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -51,7 +52,9 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
         const val REPLACE_DESCRIPTION =
             "이 회의의 **임시 참여자만** 요청한 목록으로 통째로 교체한다. 빈 배열이면 임시 참여자를 전원 뺀다. " +
                 "계정 참여자는 이 요청이 건드리지 않으므로 응답에 그대로 남는다 - 그쪽은 /v1/notes/{noteId}/participants 가 맡는다. " +
-                "다른 워크스페이스의 임시 참여자를 넣으려 하면 거절한다."
+                "다른 워크스페이스의 임시 참여자를 넣으려 하면 거절한다. " +
+                "expectedGuestIds 를 보내면 그 목록이 지금의 임시 참여자와 같을 때만 바꾸고, 다르면 409 NOTE_PARTICIPANTS_CONFLICT 로 " +
+                "거절한다 - 다른 사람이 그 사이 바꾼 것을 덮지 않기 위해서다."
     }
 
     @Autowired
@@ -146,7 +149,7 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = replaceResource(Schema("NoteParticipantListResponse")),
                     snippets = arrayOf(
                         pathParameters(noteIdParameter()),
-                        requestFields(guestIdsRequestField()),
+                        requestFields(guestIdsRequestField(), expectedGuestIdsRequestField()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(*participantFields().toTypedArray())
                                 .toTypedArray(),
@@ -164,6 +167,18 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
         every { replaceNoteGuestParticipantsService(any()) } throws WorkspaceGuestNotFoundException()
 
         performReplace().andDocumentReplaceError(404, "WORKSPACE_GUEST_NOT_FOUND", "WorkspaceGuestNotFoundException")
+    }
+
+    @Test
+    @WithMockMember
+    fun `본 임시 참여자 목록이 그 사이 바뀌었으면 충돌로 거절한다`() {
+        every { replaceNoteGuestParticipantsService(any()) } throws NoteParticipantsConflictException()
+
+        performReplace().andDocumentReplaceError(
+            409,
+            "NOTE_PARTICIPANTS_CONFLICT",
+            "NoteParticipantsConflictException",
+        )
     }
 
     private fun performCreate(body: String = createBody(DocsFixtures.GUEST_NAME)): ResultActions = mockMvc.perform(
@@ -204,7 +219,7 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = replaceResource(Schema("AppErrorResponse")),
                     snippets = arrayOf(
                         pathParameters(noteIdParameter()),
-                        requestFields(guestIdsRequestField()),
+                        requestFields(guestIdsRequestField(), expectedGuestIdsRequestField()),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
                 ),
@@ -235,6 +250,13 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
             maxLength = WorkspaceGuest.MAX_DISPLAY_NAME_LENGTH,
         )
 
+    private fun expectedGuestIdsRequestField(): FieldDescriptor = fieldWithPath("expectedGuestIds")
+        .description(
+            "이 목록을 만들 때 화면이 본 임시 참여자 식별자 목록(13자리 TSID, 최대 200개). 지금과 다르면 409 로 거절한다. " +
+                "생략하면 비교하지 않는다",
+        )
+        .docsField(JsonFieldType.ARRAY, optional = true, example = listOf(DocsFixtures.GUEST_ID))
+
     // 요소 타입과 maxItems를 계약에 못 박지 못한다 — REST Docs가 스칼라 배열의 요소 경로를
     // 배열 자체로 해석해 거절한다. NoteParticipantControllerDocsTest의 userIds와 같은 제약이다.
     private fun guestIdsRequestField(): FieldDescriptor = fieldWithPath("guestIds")
@@ -244,8 +266,9 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
     private fun createBody(displayName: String): String =
         objectMapper.writeValueAsString(mapOf("displayName" to displayName))
 
-    private fun replaceBody(): String =
-        objectMapper.writeValueAsString(mapOf("guestIds" to listOf(DocsFixtures.GUEST_ID)))
+    private fun replaceBody(): String = objectMapper.writeValueAsString(
+        mapOf("guestIds" to listOf(DocsFixtures.GUEST_ID), "expectedGuestIds" to listOf(DocsFixtures.GUEST_ID)),
+    )
 
     private fun createCommand() = CreateNoteGuestParticipantCommand(
         DocsFixtures.MEMBER_ID,
@@ -257,6 +280,7 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.MEMBER_ID,
         DocsFixtures.NOTE_ID,
         listOf(DocsFixtures.GUEST_ID),
+        expectedGuestIds = listOf(DocsFixtures.GUEST_ID),
     )
 
     /** 만들기 응답. **방금 만든 참여 기록을 함께 짚어 준다** — 동명이인 때문에 목록만으로는 못 가린다. */

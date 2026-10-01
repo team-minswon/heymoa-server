@@ -8,6 +8,7 @@ import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -42,7 +43,9 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
                 "워크스페이스 멤버 또는 이미 이 회의의 참여자만 이 목록에 들어갈 수 있다 - 멤버를 내보내도 참여 기록은 " +
                 "남으므로, 전체 교체에서 그 사람을 함께 실어 유지할 수 있다. 참여자가 아니었던 사람은 넣을 수 없다. " +
                 "회의 상태와 무관하게 언제나 호출할 수 있다. " +
-                "계정 없는 임시 참여자는 이 요청이 건드리지 않으므로 응답에 그대로 남는다 - 그쪽은 /v1/notes/{noteId}/participants/guests 가 맡는다."
+                "계정 없는 임시 참여자는 이 요청이 건드리지 않으므로 응답에 그대로 남는다 - 그쪽은 /v1/notes/{noteId}/participants/guests 가 맡는다. " +
+                "expectedUserIds 를 보내면 그 목록이 지금의 계정 참여자와 같을 때만 바꾸고, 다르면 409 NOTE_PARTICIPANTS_CONFLICT 로 " +
+                "거절한다 - 다른 사람이 그 사이 바꾼 것을 덮지 않기 위해서다. 거절을 받으면 다시 읽어 내 변경만 얹어 보낸다."
     }
 
     @Autowired
@@ -72,7 +75,7 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
                         .responseSchema(Schema("NoteParticipantListResponse")),
                     snippets = arrayOf(
                         pathParameters(noteIdParameter()),
-                        requestFields(userIdsRequestField()),
+                        requestFields(userIdsRequestField(), expectedUserIdsRequestField()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(*participantFields().toTypedArray())
                                 .toTypedArray(),
@@ -90,6 +93,14 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
         every { replaceNoteParticipantsService(any()) } throws NotWorkspaceMemberException()
 
         performReplace().andDocumentError(400, "NOT_WORKSPACE_MEMBER", "NotWorkspaceMemberException")
+    }
+
+    @Test
+    @WithMockMember
+    fun `본 목록이 그 사이 바뀌었으면 충돌로 거절한다`() {
+        every { replaceNoteParticipantsService(any()) } throws NoteParticipantsConflictException()
+
+        performReplace().andDocumentError(409, "NOTE_PARTICIPANTS_CONFLICT", "NoteParticipantsConflictException")
     }
 
     @Test
@@ -137,19 +148,21 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
                         .responseSchema(Schema("AppErrorResponse")),
                     snippets = arrayOf(
                         pathParameters(noteIdParameter()),
-                        requestFields(userIdsRequestField()),
+                        requestFields(userIdsRequestField(), expectedUserIdsRequestField()),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
                 ),
             )
 
-    private fun validRequest(): String =
-        objectMapper.writeValueAsString(mapOf("userIds" to listOf(DocsFixtures.MEMBER_ID)))
+    private fun validRequest(): String = objectMapper.writeValueAsString(
+        mapOf("userIds" to listOf(DocsFixtures.MEMBER_ID), "expectedUserIds" to listOf(DocsFixtures.MEMBER_ID)),
+    )
 
     private fun command() = ReplaceNoteParticipantsCommand(
         DocsFixtures.MEMBER_ID,
         DocsFixtures.NOTE_ID,
         listOf(DocsFixtures.MEMBER_ID),
+        expectedUserIds = listOf(DocsFixtures.MEMBER_ID),
     )
 
     /** 교체된 계정 참여자와, 이 요청이 안 건드린 임시 참여자. */
@@ -181,6 +194,13 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
     private fun userIdsRequestField(): FieldDescriptor = fieldWithPath("userIds")
         .description("참여자로 남길 유저의 13자리 TSID 목록(최대 200개). 이 목록이 곧 최종 상태이며 여기 없는 참여자는 지워진다")
         .docsField(JsonFieldType.ARRAY)
+
+    private fun expectedUserIdsRequestField(): FieldDescriptor = fieldWithPath("expectedUserIds")
+        .description(
+            "이 목록을 만들 때 화면이 본 계정 참여자의 13자리 TSID 목록(최대 200개). 지금과 다르면 409 로 거절한다. " +
+                "생략하면 비교하지 않는다",
+        )
+        .docsField(JsonFieldType.ARRAY, optional = true)
 
     private fun participantFields(): List<FieldDescriptor> = listOf(
         fieldWithPath("data.participants")

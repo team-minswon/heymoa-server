@@ -2,6 +2,7 @@ package com.heymoa.note.application
 
 import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.ReplaceNoteGuestParticipantsCommand
+import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.workspace.application.WorkspaceGuestRepository
 import com.heymoa.workspace.application.exception.WorkspaceGuestNotFoundException
@@ -52,16 +53,26 @@ class ReplaceNoteGuestParticipantsService(
                 .mapNotNullTo(mutableSetOf()) { it.id }
         }
 
+        // 잠그기 전에 읽은 값이라 다시 본다. 그 사이 연동이 참여 기록을 옮겼을 수 있다.
+        val currentGuestIds = noteParticipantRepository.findAllByNoteId(command.noteId)
+            .mapNotNullTo(mutableSetOf()) { it.guestId }
+
+        // 계정 참여자 교체와 같은 이유로 잠근 뒤의 값과 견준다 (APP-777). 연동·삭제가 그 사이 바꾼 것도 여기서 잡힌다.
+        // **아래 「모르는 임시 참여자」 검사보다 먼저다** — 낡은 화면이 그 사이 삭제된 사람을 실어 보내면 404 가 아니라
+        // 409 를 받아야 다시 읽고 맞출 수 있다
+        val expected = command.expectedGuestIds?.toSet()
+        if (expected != null && expected != currentGuestIds && requested != currentGuestIds) {
+            throw NoteParticipantsConflictException(
+                "임시 참여자 목록이 요청 기준과 다릅니다: expectedCount=${expected.size}, currentCount=${currentGuestIds.size}",
+            )
+        }
+
         // **다른 워크스페이스의 임시 참여자를 넣지 못하게 막는다.** 식별자만 있으면 부를 수 있는
         // 자리라 신뢰 경계다. 조회를 워크스페이스로 걸러 개수가 모자라면 거절한다.
         val unknown = requested - found
         if (unknown.isNotEmpty()) {
             throw WorkspaceGuestNotFoundException("워크스페이스의 임시 참여자가 아닙니다: $unknown")
         }
-
-        // 잠그기 전에 읽은 값이라 다시 본다. 그 사이 연동이 참여 기록을 옮겼을 수 있다.
-        val currentGuestIds = noteParticipantRepository.findAllByNoteId(command.noteId)
-            .mapNotNullTo(mutableSetOf()) { it.guestId }
         val removed = currentGuestIds - requested
         val added = requested - currentGuestIds
 

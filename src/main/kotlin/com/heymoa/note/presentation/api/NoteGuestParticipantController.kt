@@ -55,7 +55,8 @@ class NoteGuestParticipantController(
         @PathVariable noteId: String,
         @Valid @RequestBody request: NoteGuestParticipantsRequest,
     ): ResponseEntity<AppResponse<NoteParticipantListResponse>> {
-        val command = ReplaceNoteGuestParticipantsCommand(principal.userId, noteId, request.guestIds)
+        val command =
+            ReplaceNoteGuestParticipantsCommand(principal.userId, noteId, request.guestIds, request.expectedGuestIds)
         val participants = replaceNoteGuestParticipantsService(command)
         val response = NoteParticipantListResponse(participants.map(NoteParticipantResponse::from))
 
