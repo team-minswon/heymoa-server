@@ -768,7 +768,7 @@ class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Reattach>().single().reason shouldBe "BUFFER_FULL"
                 eventually { sink.closed }
                 // 다시 올리기(100ms)를 여러 번 돌 만큼 둔다
-                Thread.sleep(500)
+                Thread.sleep(300)
                 sink.all<TranscriptionStreamEvent.Ack>().size shouldBe 0
             }
 

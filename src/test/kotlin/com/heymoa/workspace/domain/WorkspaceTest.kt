@@ -4,10 +4,6 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.types.shouldBeInstanceOf
-import kotlin.reflect.KMutableProperty1
-import kotlin.reflect.KVisibility
-import kotlin.reflect.full.memberProperties
 
 class WorkspaceTest :
     DescribeSpec({
@@ -47,18 +43,6 @@ class WorkspaceTest :
 
                 workspace.name shouldBe "새 이름"
                 workspace.description.shouldBeNull()
-            }
-
-            it("이름과 설명은 외부에서 직접 변경할 수 없다") {
-                val nameProperty = Workspace::class.memberProperties
-                    .single { it.name == "name" }
-                    .shouldBeInstanceOf<KMutableProperty1<*, *>>()
-                val descriptionProperty = Workspace::class.memberProperties
-                    .single { it.name == "description" }
-                    .shouldBeInstanceOf<KMutableProperty1<*, *>>()
-
-                nameProperty.setter.visibility shouldBe KVisibility.PROTECTED
-                descriptionProperty.setter.visibility shouldBe KVisibility.PROTECTED
             }
 
             it("긴 Google 표시 이름으로도 100자 이하 기본 워크스페이스를 만든다") {

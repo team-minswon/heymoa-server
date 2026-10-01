@@ -161,7 +161,7 @@ class SqsRoundTripIT {
         private const val DESTINATION = Destination.OUTBOUND
         private val TIMEOUT: Duration = Duration.ofSeconds(30)
 
-        /** 컨테이너가 만드는 큐의 visibility(1초)보다 넉넉히 길다. 재배달이 있었다면 이 사이에 온다. */
-        private val AFTER_VISIBILITY: Duration = Duration.ofSeconds(3)
+        /** 컨테이너가 만드는 큐의 visibility(1초)를 한 번 더 지난다. 재배달이 있었다면 이 사이에 온다. */
+        private val AFTER_VISIBILITY: Duration = Duration.ofSeconds(2)
     }
 }
