@@ -1,0 +1,105 @@
+package com.heymoa.agentdelegation.presentation.mcp
+
+import com.heymoa.agentdelegation.application.AgentDelegationUsageHandler
+import com.heymoa.agentdelegation.application.CreateAgentDelegationService
+import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
+import com.heymoa.agentdelegation.domain.AgentDelegationUsageOutcome
+import com.heymoa.agentdelegation.infra.persistence.AgentDelegationUsageJpaRepository
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.mcp.McpTestClient
+import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
+
+class AgentTokenAuthenticationFilterIT(
+    private val createAgentDelegationService: CreateAgentDelegationService,
+    private val revokeAgentDelegationService: RevokeAgentDelegationService,
+    private val usageJpaRepository: AgentDelegationUsageJpaRepository,
+    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val jdbcTemplate: JdbcTemplate,
+    private val mcp: McpTestClient,
+    private val fixtures: Fixtures,
+) : AbstractIntegrationTest() {
+    /**
+     * 거절 다섯 가지가 응답에서 서로 구분되면 남의 토큰이 살아 있는지(회수됐는지·주인이 떠났는지) 떠볼 수 있다.
+     * 만료는 시계를 돌릴 수 없어 만료 시각을 지난 값으로 바꿔 만든다 — 판정 대상은 만료 시각이지 행이 만들어진 경위가 아니다.
+     */
+    @Test
+    fun `토큰이 없거나 틀리거나 회수·만료됐거나 멤버가 아니면 모두 같은 401 이다`() {
+        val revoked = delegation("회수")
+        revokeAgentDelegationService(revoked.userId, revoked.delegationId)
+        val expired = delegation("만료")
+        jdbcTemplate.update(
+            "update agent_delegations set expires_at = now() - interval '1 minute' where id = ?",
+            expired.delegationId,
+        )
+        val departed = delegation("떠남")
+        workspaceMemberJpaRepository.delete(
+            requireNotNull(
+                workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(departed.workspaceId, departed.userId),
+            ),
+        )
+
+        val responses = listOf(null, "hm_unknown-token", revoked.token, expired.token, departed.token)
+            .map { mcp.post("tools/list", token = it) }
+
+        assertThat(responses.map { it.status }).containsOnly(401)
+        assertThat(responses.map { it.body }.distinct()).hasSize(1)
+    }
+
+    @Test
+    fun `분당 상한을 넘으면 429 와 다시 시도 시각을 주고 다른 위임은 영향받지 않는다`() {
+        val busy = delegation("바쁜 연결")
+        val other = delegation("다른 연결")
+        repeat(AgentDelegationUsageHandler.LIMIT_PER_WINDOW) {
+            assertThat(mcp.post("tools/list", token = busy.token).status).isEqualTo(200)
+        }
+
+        val limited = mcp.post("tools/list", token = busy.token)
+
+        assertThat(limited.status).isEqualTo(429)
+        assertThat(limited.retryAfter!!.toLong()).isBetween(1, 60)
+        assertThat(mcp.post("tools/list", token = other.token).status).isEqualTo(200)
+    }
+
+    @Test
+    fun `사용 내역에는 도구 이름과 건수만 남고 인자와 결과 본문은 남지 않는다`() {
+        val workspace = fixtures.workspace(name = "비밀 프로젝트실")
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+
+        // 형식에 없는 인자라 도구가 거절한다 — 그래도 어느 도구였는지와 실패는 남고, 인자 값은 남지 않아야 한다
+        mcp.callTool(created.token, "get_connection", mapOf("질문" to "지난주 결정된 출시일 알려줘"))
+        mcp.callTool(created.token, "get_connection")
+
+        val usages = usageJpaRepository.findAll().filter { it.delegationId == created.delegation.delegationId }
+        assertThat(usages.map { it.toolName }).containsOnly("get_connection")
+        assertThat(usages.map { it.outcome })
+            .containsExactlyInAnyOrder(AgentDelegationUsageOutcome.FAILED, AgentDelegationUsageOutcome.SUCCEEDED)
+        assertThat(usages.filter { it.outcome == AgentDelegationUsageOutcome.SUCCEEDED }.map { it.resultCount })
+            .containsOnly(1)
+        // 표의 모든 열을 글자로 바꿔 인자와 결과가 어디에도 없는지 본다 — 열이 늘어도 이 검사가 따라간다
+        val stored = jdbcTemplate.queryForList(
+            "select * from agent_delegation_usages where delegation_id = ?",
+            created.delegation.delegationId,
+        ).flatMap { row -> row.values.map { it.toString() } }
+        assertThat(stored).noneMatch { it.contains("출시일") || it.contains("비밀 프로젝트실") || it.contains("노트북") }
+    }
+
+    private fun delegation(name: String): CreatedDelegation {
+        val workspace = fixtures.workspace()
+        fixtures.addMember(workspace, name = "다른 멤버")
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), name)
+        return CreatedDelegation(created.delegation.delegationId, member.id!!, workspace.id!!, created.token)
+    }
+
+    private data class CreatedDelegation(
+        val delegationId: String,
+        val userId: String,
+        val workspaceId: String,
+        val token: String,
+    )
+}
