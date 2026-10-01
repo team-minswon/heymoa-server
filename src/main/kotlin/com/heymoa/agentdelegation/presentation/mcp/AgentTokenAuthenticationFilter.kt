@@ -24,8 +24,10 @@ import java.time.Duration
 /**
  * 외부 에이전트의 `Authorization: Bearer <개인 토큰>` 을 위임으로 바꾸고, 요청 상한을 보고, 끝에 사용 내역을 남긴다.
  *
- * 거절은 둘이다. 토큰이 없거나 틀리거나 회수·만료됐거나 맡긴 사람이 더는 멤버가 아니면 **모두 같은 401** —
- * 차이를 응답에 실으면 남의 토큰이 살아 있는지 떠볼 수 있다. 상한을 넘으면 429 와 `Retry-After`.
+ * 거절은 셋이다. 브라우저 `Origin` 이 실리면 토큰을 보기 전에 403 — 에이전트는 Origin 을 싣지 않으니 웹 페이지가
+ * 사용자 몰래 보낸 요청이다(표준이 요구하는 DNS 리바인딩 방어). 토큰이 없거나 틀리거나 회수·만료됐거나 맡긴 사람이
+ * 더는 멤버가 아니면 **모두 같은 401** — 차이를 응답에 실으면 남의 토큰이 살아 있는지 떠볼 수 있다. 상한을 넘으면
+ * 429 와 `Retry-After`. 셋 다 사용으로 세지 않고 상한에도 들지 않는다.
  *
  * **스프링 빈이 아니다.** Boot 는 빈으로 등록된 Filter 를 모든 요청의 서블릿 필터로도 등록한다 —
  * [com.heymoa.common.presentation.api.security.InternalTokenAuthenticationFilter] 와 같은 이유로
@@ -46,6 +48,11 @@ class AgentTokenAuthenticationFilter(
         response: HttpServletResponse,
         filterChain: FilterChain,
     ) {
+        if (request.getHeader(HttpHeaders.ORIGIN) != null) {
+            log.debug("외부 에이전트 요청에 브라우저 Origin 이 실려 거절: uri={}", request.requestURI)
+            responseWriter.writeError(response, AppErrorType.FORBIDDEN)
+            return
+        }
         val now = clock.instant()
         val delegation = bearerToken(request)?.let { resolveHandler.resolve(it, now) }
         if (delegation == null) {

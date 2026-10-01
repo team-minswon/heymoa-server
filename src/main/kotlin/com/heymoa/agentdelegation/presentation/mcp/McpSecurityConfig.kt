@@ -42,7 +42,7 @@ class McpSecurityConfig(
             formLogin { disable() }
             logout { disable() }
             requestCache { NullRequestCache() }
-            // 쿠키를 보지 않으므로 CSRF 가 성립하지 않는다. 브라우저에서 오는 요청은 SDK 의 Origin 검사가 막는다
+            // 쿠키를 보지 않으므로 CSRF 가 성립하지 않는다. 브라우저에서 오는 요청은 토큰 필터가 Origin 으로 먼저 막는다
             csrf { disable() }
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             exceptionHandling {

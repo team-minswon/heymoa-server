@@ -4,7 +4,6 @@ import io.modelcontextprotocol.common.McpTransportContext
 import io.modelcontextprotocol.server.McpServer
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification
 import io.modelcontextprotocol.server.McpStatelessSyncServer
-import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator
 import io.modelcontextprotocol.server.transport.HttpServletStatelessServerTransport
 import io.modelcontextprotocol.spec.McpSchema
 import org.springframework.boot.web.servlet.ServletRegistrationBean
@@ -34,9 +33,8 @@ class McpServerConfig {
                 },
             )
         }
-        // 허용 Origin 을 두지 않는다 — 에이전트는 브라우저가 아니라 Origin 을 싣지 않고, 실은 요청은 웹 페이지가
-        // 사용자 몰래 보낸 것이다. 표준이 요구하는 Origin 검사(DNS 리바인딩 방어)를 SDK 검사기가 한다
-        .securityValidator(DefaultServerTransportSecurityValidator.builder().build())
+        // Origin 검사는 SDK 검사기가 아니라 토큰 필터가 맨 앞에서 한다 — SDK 에서 거절하면 그 전에 사용 기록과 상한
+        // 집계가 끝나 있다. 그래서 전송의 검사기는 기본값(검사 없음)이다
         .maxRequestSize(MAX_REQUEST_BYTES)
         .build()
 

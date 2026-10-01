@@ -29,16 +29,4 @@ class McpToolsIT(
         assertThat(called.at("/result/structuredContent/connectionName").asString()).isEqualTo("노트북")
         assertThat(called.at("/result/isError").asBoolean()).isFalse()
     }
-
-    /** 웹 페이지가 사용자 몰래 보낸 요청은 토큰이 맞아도 거절된다(DNS 리바인딩 방어). 에이전트는 Origin 을 싣지 않는다. */
-    @Test
-    fun `브라우저 Origin 이 실린 요청은 토큰이 맞아도 거절된다`() {
-        val workspace = fixtures.workspace()
-        val member = fixtures.addMember(workspace)
-        val token = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북").token
-
-        val response = mcp.post("tools/list", token = token, origin = "https://evil.example")
-
-        assertThat(response.status).isEqualTo(403)
-    }
 }

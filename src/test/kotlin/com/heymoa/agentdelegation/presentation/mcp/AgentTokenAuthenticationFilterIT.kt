@@ -64,6 +64,21 @@ class AgentTokenAuthenticationFilterIT(
         assertThat(mcp.post("tools/list", token = other.token).status).isEqualTo(200)
     }
 
+    /**
+     * 웹 페이지가 사용자 몰래 보낸 요청은 토큰이 맞아도 거절된다(DNS 리바인딩 방어). 에이전트는 Origin 을 싣지 않는다.
+     * 거절이 SDK 까지 가면 그 전에 사용 기록·상한 집계가 끝나 있어, 이런 요청 60번이 정상 호출을 429 로 막는다.
+     */
+    @Test
+    fun `브라우저 Origin 이 실린 요청은 토큰이 맞아도 거절되고 사용으로 세지 않는다`() {
+        val created = delegation("노트북")
+
+        val response = mcp.post("tools/list", token = created.token, origin = "https://evil.example")
+
+        assertThat(response.status).isEqualTo(403)
+        assertThat(usageJpaRepository.findAll().filter { it.delegationId == created.delegationId }).isEmpty()
+        assertThat(lastUsedAndExpiry(created.delegationId)["last_used_at"]).isNull()
+    }
+
     /** 상한에 막힌 요청까지 사용으로 세면 새어 나간 토큰이 429 를 받으면서도 유휴 만료를 계속 미룬다. */
     @Test
     fun `상한에 걸린 요청은 사용으로 세지 않아 만료를 미루지 않는다`() {
