@@ -19,7 +19,7 @@ data class ProjectKnowledgeDetailQuery(
 )
 
 data class ProjectKnowledgeRelationsQuery(
-    val approvalVersion: Long,
+    val approvalVersion: Long?,
     val itemIds: List<String>,
     val direction: RelationDirection,
     val kinds: List<String>,
