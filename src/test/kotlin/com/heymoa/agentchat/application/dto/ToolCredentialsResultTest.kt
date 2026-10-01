@@ -1,6 +1,5 @@
-package com.heymoa.agentchat.application
+package com.heymoa.agentchat.application.dto
 
-import com.heymoa.agentchat.application.dto.ToolCredentialsResult
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain

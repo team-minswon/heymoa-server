@@ -10,7 +10,9 @@
 | 통합 (소켓만, DB 불필요) | JUnit 5 | — | **`IT`** |
 | API | JUnit 5 | `AbstractApiTest` | **`ApiTest`** |
 | **인수** | JUnit 5 | `AbstractAcceptanceTest` | **`AcceptanceTest`** |
+| 슬라이스 (`AbstractWebTest`) | JUnit 5 | `AbstractWebTest` | 문서 스니펫을 만들면 **`DocsTest`**, 그 밖의 MVC 배선(예외 핸들러·필터)은 **`IT`** |
 
+- 테스트 이름은 `~한다` 체로 씁니다.
 - 통합 테스트는 대상 클래스명 + **`IT`**입니다. 예를 들어 `SendInviteService`의 통합 테스트는 `SendInviteServiceIT`입니다.
 - API는 대상 클래스명 + **`ApiTest`**입니다. 예를 들어 `ArticleController`면 `ArticleControllerApiTest`입니다.
 - 인수 테스트는 **흐름 이름** + `AcceptanceTest`입니다. 예를 들어 주문 취소 흐름이면 `OrderCancelAcceptanceTest`입니다. 대상이 클래스가 아니라 시나리오라 컨트롤러명을 붙이지 않습니다.

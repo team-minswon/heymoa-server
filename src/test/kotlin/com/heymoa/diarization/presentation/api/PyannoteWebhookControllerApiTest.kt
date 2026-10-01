@@ -33,7 +33,7 @@ import javax.crypto.spec.SecretKeySpec
  * webhook 은 **외부가 부른다.** internal 체인 밖에 있고, 경로가 공개라
  * **서명 검증이 유일한 문지기다.**
  */
-class PyannoteWebhookApiTest(
+class PyannoteWebhookControllerApiTest(
     private val fixtures: Fixtures,
     private val jobRepository: DiarizationJobRepository,
     private val turnRepository: DiarizationTurnRepository,

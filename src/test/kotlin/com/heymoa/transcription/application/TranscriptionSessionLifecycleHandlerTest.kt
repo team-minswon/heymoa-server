@@ -82,17 +82,22 @@ class TranscriptionSessionLifecycleHandlerTest :
                 }
                 every { repository.findNoteIdById(sessionId) } returns noteId
                 every { repository.findByIdForUpdate(sessionId) } returns session
-                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns
-                    mockk(relaxUnitFun = true) {
-                        every { meetingStatus } returns MeetingStatus.IN_PROGRESS
-                        every { meetingStartedAt } returns now
-                    }
+                val note = mockk<Note>(relaxUnitFun = true) {
+                    every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+                    every { meetingStartedAt } returns now
+                }
+                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns note
 
                 shouldThrow<TranscriptionSessionNotActiveException> {
                     handler.attach(userId, sessionId, null)
                 }
 
                 verify { session.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) }
+                verify(exactly = 1) { note.pauseMeeting() }
+                val stopped = slot<NoteRecordingStoppedEvent>()
+                verify(exactly = 1) { eventPublisher.publishEvent(capture(stopped)) }
+                stopped.captured.transcriptionSessionId shouldBe sessionId
+                stopped.captured.activeSessionStartedAt shouldBe null
             }
 
             it("회의가 이미 종료된 노트의 세션은 부착을 거부한다") {
@@ -186,11 +191,13 @@ class TranscriptionSessionLifecycleHandlerTest :
                 }
                 every { repository.findNoteIdById(sessionId) } returns noteId
                 every { repository.findByIdForUpdate(sessionId) } returns session
-                every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
+                val note = inProgressNote()
+                every { noteRepository.findByIdForUpdate(noteId) } returns note
 
                 handler.complete(sessionId, 1) shouldBe CompleteResult.COMPLETED
 
                 verify { session.complete(now) }
+                verify(exactly = 1) { note.pauseMeeting() }
                 val stopped = slot<NoteRecordingStoppedEvent>()
                 verify(exactly = 1) { eventPublisher.publishEvent(capture(stopped)) }
                 stopped.captured.noteId shouldBe noteId
@@ -226,10 +233,12 @@ class TranscriptionSessionLifecycleHandlerTest :
                 }
                 every { repository.findNoteIdById(sessionId) } returns noteId
                 every { repository.findByIdForUpdate(sessionId) } returns session
-                every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
+                val note = inProgressNote()
+                every { noteRepository.findByIdForUpdate(noteId) } returns note
 
                 handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED) shouldBe true
 
+                verify(exactly = 1) { note.pauseMeeting() }
                 val interrupted = slot<NoteRecordingStoppedEvent>()
                 verify(exactly = 1) { eventPublisher.publishEvent(capture(interrupted)) }
                 interrupted.captured.noteId shouldBe noteId
@@ -301,9 +310,29 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { status } returns TranscriptionSessionStatus.INTERRUPTED
                     every { this@mockk.noteId } returns noteId
                 }
-                every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
+                val resumed = inProgressNote()
+                every { noteRepository.findByIdForUpdate(noteId) } returns resumed
 
                 handler.complete(sessionId, 1) shouldBe CompleteResult.ALREADY_CLOSED
+
+                verify(exactly = 0) { resumed.pauseMeeting() }
+            }
+
+            it("종료된 회의의 늦은 중단 콜백은 세션과 회의를 변경하지 않는다") {
+                val session = mockk<TranscriptionSession> {
+                    every { status } returns TranscriptionSessionStatus.ACTIVE
+                    every { this@mockk.noteId } returns noteId
+                }
+                val ended = mockk<Note> { every { meetingStatus } returns MeetingStatus.ENDED }
+                every { repository.findNoteIdById(sessionId) } returns noteId
+                every { repository.findByIdForUpdate(sessionId) } returns session
+                every { noteRepository.findByIdForUpdate(noteId) } returns ended
+
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR) shouldBe false
+
+                verify(exactly = 0) { session.interrupt(any(), any()) }
+                verify(exactly = 0) { ended.pauseMeeting() }
+                verify(exactly = 0) { eventPublisher.publishEvent(any<NoteRecordingStoppedEvent>()) }
             }
         }
 

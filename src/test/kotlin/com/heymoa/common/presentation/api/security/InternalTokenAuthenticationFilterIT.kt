@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
  * `/internal` 하위 전 경로의 기본값이 **차단**인지 봅니다. 분석 콜백 컨트롤러는 검증을 직접 부르지 않으므로,
  * 필터가 빠지면 이 경로가 그대로 열립니다.
  */
-class InternalTokenAuthenticationFilterTest : AbstractWebTest() {
+class InternalTokenAuthenticationFilterIT : AbstractWebTest() {
     @Autowired
     private lateinit var service: ReceiveMeetingAnalysisCallbackService
 
