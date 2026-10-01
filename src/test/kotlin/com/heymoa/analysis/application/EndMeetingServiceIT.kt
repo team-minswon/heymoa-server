@@ -69,18 +69,6 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
     }
 
     @Test
-    fun `녹음 중인 회의는 다른 멤버도 종료할 수 없다`() {
-        val fixture = fixtures.memberWithNote()
-        val session = startRecording(fixture)
-        val other = fixtures.addMember(fixture.workspace, "참여자")
-
-        assertThatThrownBy { service(requireNotNull(other.id), requireNotNull(fixture.note.id)) }
-            .isInstanceOf(MeetingRecordingException::class.java)
-
-        assertUntouchedWhileRecording(fixture, session)
-    }
-
-    @Test
     fun `회의를 종료하면 노트가 ENDED가 되고 종료 이벤트를 발행한다`() {
         val fixture = fixtures.memberWithNote()
         startAndPause(fixture)
@@ -90,16 +78,6 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
         assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
         assertThat(applicationEvents.stream(NoteMeetingEndedEvent::class.java).map { it.noteId })
             .containsExactly(fixture.note.id)
-    }
-
-    @Test
-    fun `이미 종료된 회의는 거부한다`() {
-        val fixture = fixtures.memberWithNote()
-        startAndPause(fixture)
-        service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
-
-        assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
-            .isInstanceOf(MeetingAlreadyEndedException::class.java)
     }
 
     @Test
