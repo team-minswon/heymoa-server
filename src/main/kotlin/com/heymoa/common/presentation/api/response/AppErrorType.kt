@@ -101,6 +101,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     INTEGRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "연동을 찾을 수 없습니다."),
     OAUTH_REAUTH_REQUIRED(HttpStatus.CONFLICT, "연동 재인증이 필요합니다."),
 
+    // agent delegation (APP-801). 없는 위임과 남의 위임을 가르지 않는다
+    AGENT_DELEGATION_NOT_FOUND(HttpStatus.NOT_FOUND, "연결을 찾을 수 없습니다."),
+
     // notification
     NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다."),
 

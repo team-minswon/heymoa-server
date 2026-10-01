@@ -82,7 +82,7 @@ src/main/kotlin/com/heymoa/<도메인>/
 `PackageLayoutTest`가 애너테이션으로 이 배치를 지킵니다. 테스트 패키지도 같은 자리를 씁니다.
 
 도메인은 `note` `analysis` `transcription` `auth` `notification` `integration` `agentchat`
-`agentcontext` `proposal` `workspace` `user` `project`이고, 가로지르는 것은 `common`입니다.
+`agentcontext` `agentdelegation` `proposal` `workspace` `user` `project`이고, 가로지르는 것은 `common`입니다.
 
 | 경로 | 무엇 |
 |---|---|
