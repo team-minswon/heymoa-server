@@ -30,16 +30,22 @@ class ReadMeetingAnalysisFlowHandler(
     private val properties: AnalysisProperties,
     private val clock: Clock,
 ) {
-    operator fun invoke(noteId: String): MeetingAnalysisFlowStatus {
-        if (legacy.findLatestResultByNoteId(noteId) != null) return MeetingAnalysisFlowStatus.NOT_APPLICABLE
-        if (reviews.findByNoteId(noteId)?.approvalId != null) return MeetingAnalysisFlowStatus.CONFIRMED
-        requests.findLatestByNoteId(noteId)?.let { return statusOf(it) }
-        if (sessions.hasUnsealedMeetingEndedSession(noteId)) return MeetingAnalysisFlowStatus.DIARIZING
-        val job = diarizations.jobStatus(noteId)
-        if (job?.outcome == DiarizationOutcome.FAILED) return MeetingAnalysisFlowStatus.ANALYSIS_FAILED
-        val ended = notes.findById(noteId)?.meetingStatus == MeetingStatus.ENDED
-        val diarized = job == null || job.outcome == DiarizationOutcome.SUCCEEDED
-        return if (ended && diarized) MeetingAnalysisFlowStatus.NOT_REQUESTED else MeetingAnalysisFlowStatus.DIARIZING
+    operator fun invoke(noteId: String): MeetingAnalysisFlowStatus = FlowLadder.decide(
+        hasLegacyResult = { legacy.findLatestResultByNoteId(noteId) != null },
+        confirmed = { reviews.findByNoteId(noteId)?.approvalId != null },
+        latestRequestStatus = { requests.findLatestByNoteId(noteId)?.let(::statusOf) },
+        hasUnsealedEndedSession = { sessions.hasUnsealedMeetingEndedSession(noteId) },
+        diarization = { diarizationProgress(noteId) },
+        noteEnded = { notes.findById(noteId)?.meetingStatus == MeetingStatus.ENDED },
+    )
+
+    private fun diarizationProgress(noteId: String): DiarizationProgress {
+        val job = diarizations.jobStatus(noteId) ?: return DiarizationProgress.ABSENT
+        return when (job.outcome) {
+            null -> DiarizationProgress.RUNNING
+            DiarizationOutcome.SUCCEEDED -> DiarizationProgress.SUCCEEDED
+            DiarizationOutcome.FAILED -> DiarizationProgress.FAILED
+        }
     }
 
     /**
