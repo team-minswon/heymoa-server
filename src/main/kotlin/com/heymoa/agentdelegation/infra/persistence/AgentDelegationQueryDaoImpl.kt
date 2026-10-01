@@ -2,13 +2,18 @@ package com.heymoa.agentdelegation.infra.persistence
 
 import com.heymoa.agentdelegation.application.AgentDelegationQueryDao
 import com.heymoa.agentdelegation.application.dto.AgentDelegationProjection
+import com.heymoa.agentdelegation.application.dto.AgentDelegationUsageProjection
 import com.heymoa.agentdelegation.application.dto.QAgentDelegationProjection
+import com.heymoa.agentdelegation.application.dto.QAgentDelegationUsageProjection
 import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.QAgentCredential.Companion.agentCredential
 import com.heymoa.agentdelegation.domain.QAgentDelegation.Companion.agentDelegation
+import com.heymoa.agentdelegation.domain.QAgentDelegationUsage.Companion.agentDelegationUsage
 import com.heymoa.workspace.domain.QWorkspace.Companion.workspace
+import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import java.time.Instant
 
 @Repository
 class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentDelegationQueryDao {
@@ -37,4 +42,36 @@ class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : A
         .where(agentDelegation.userId.eq(userId))
         .orderBy(agentDelegation.createdAt.desc(), agentDelegation.id.desc())
         .fetch()
+
+    override fun findUsages(
+        delegationId: String,
+        limit: Long,
+        afterOccurredAt: Instant?,
+        afterUsageId: String?,
+    ): List<AgentDelegationUsageProjection> = queryFactory
+        .select(
+            QAgentDelegationUsageProjection(
+                agentDelegationUsage.id,
+                agentDelegationUsage.toolName,
+                agentDelegationUsage.outcome,
+                agentDelegationUsage.resultCount,
+                agentDelegationUsage.occurredAt,
+            ),
+        )
+        .from(agentDelegationUsage)
+        .where(
+            agentDelegationUsage.delegationId.eq(delegationId),
+            agentDelegationUsage.toolName.isNotNull,
+            olderThan(afterOccurredAt, afterUsageId),
+        )
+        .orderBy(agentDelegationUsage.occurredAt.desc(), agentDelegationUsage.id.desc())
+        .limit(limit)
+        .fetch()
+
+    // 같은 시각에 여러 요청이 남을 수 있어 (occurredAt, id) 를 함께 비교한다. 내림차순이라 「뒤」가 과거다.
+    private fun olderThan(afterOccurredAt: Instant?, afterUsageId: String?): BooleanExpression? {
+        if (afterOccurredAt == null || afterUsageId == null) return null
+        return agentDelegationUsage.occurredAt.lt(afterOccurredAt)
+            .or(agentDelegationUsage.occurredAt.eq(afterOccurredAt).and(agentDelegationUsage.id.lt(afterUsageId)))
+    }
 }

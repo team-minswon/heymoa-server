@@ -10,6 +10,9 @@ interface AgentDelegationRepository {
 
     fun findById(id: String): AgentDelegation?
 
+    /** 본인 것인지만 본다. 읽기만 하는 길이라 잠그지 않는다. */
+    fun existsByIdAndUserId(id: String, userId: String): Boolean
+
     /** 사용 판정이 쓴다([ResolveAgentDelegationHandler]). */
     fun findByIdForUpdate(id: String): AgentDelegation?
 

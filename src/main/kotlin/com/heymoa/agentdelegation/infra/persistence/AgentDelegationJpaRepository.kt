@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 
 interface AgentDelegationJpaRepository : JpaRepository<AgentDelegation, String> {
+    fun existsByIdAndUserId(id: String, userId: String): Boolean
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from AgentDelegation d where d.id = :id")
     fun findByIdForUpdate(id: String): AgentDelegation?

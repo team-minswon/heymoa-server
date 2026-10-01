@@ -1,9 +1,11 @@
 package com.heymoa.agentdelegation.presentation.api.dto
 
 import com.heymoa.agentdelegation.application.dto.AgentDelegationResult
+import com.heymoa.agentdelegation.application.dto.AgentDelegationUsagesResult
 import com.heymoa.agentdelegation.application.dto.CreatedAgentDelegationResult
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.domain.AgentDelegationStatus
+import com.heymoa.agentdelegation.domain.AgentDelegationUsageOutcome
 import java.time.Instant
 
 data class AgentDelegationResponse(
@@ -43,5 +45,32 @@ data class CreatedAgentDelegationResponse(val delegation: AgentDelegationRespons
     companion object {
         fun from(result: CreatedAgentDelegationResult) =
             CreatedAgentDelegationResponse(AgentDelegationResponse.from(result.delegation), result.token)
+    }
+}
+
+/** 본문(인자·결과)은 없다 — 표에도 없다. 어느 도구를 몇 건 돌려줬는지만 나간다. */
+data class AgentDelegationUsageResponse(
+    val usageId: String,
+    val toolName: String,
+    val outcome: AgentDelegationUsageOutcome,
+    val resultCount: Int?,
+    val occurredAt: Instant,
+)
+
+data class AgentDelegationUsagesResponse(
+    val usages: List<AgentDelegationUsageResponse>,
+    val hasMore: Boolean,
+    val nextOccurredAt: Instant?,
+    val nextUsageId: String?,
+) {
+    companion object {
+        fun from(result: AgentDelegationUsagesResult) = AgentDelegationUsagesResponse(
+            usages = result.items.map {
+                AgentDelegationUsageResponse(it.usageId, it.toolName, it.outcome, it.resultCount, it.occurredAt)
+            },
+            hasMore = result.hasMore,
+            nextOccurredAt = result.nextOccurredAt,
+            nextUsageId = result.nextUsageId,
+        )
     }
 }
