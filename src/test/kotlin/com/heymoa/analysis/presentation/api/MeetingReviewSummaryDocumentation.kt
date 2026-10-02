@@ -53,7 +53,9 @@ internal object MeetingReviewSummaryDocumentation {
             DocsFixtures.MEETING_ITEM_ID,
             nullable = true,
         ),
-        fieldWithPath("$TOPIC.members").description("이 주제에 소속된 검토 항목").type(JsonFieldType.ARRAY),
+        fieldWithPath(
+            "$TOPIC.members",
+        ).description("이 주제에 소속된 검토 항목. 분석이 묶은 항목 뒤에 사람이 이 주제에서 추가한 항목이 붙습니다").type(JsonFieldType.ARRAY),
         tsidField("$TOPIC.members[].itemId", "검토 항목 ID", DocsFixtures.MEETING_ITEM_ID),
         fieldWithPath("$TOPIC.members[].kind").description("항목 종류")
             .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),

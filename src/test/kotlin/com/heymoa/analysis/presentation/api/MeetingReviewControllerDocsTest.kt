@@ -98,7 +98,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
     )
     private val addBody = """{"expectedReviewVersion":1,"kind":"ACTION_ITEM","content":"검토한 업무",
         "assignee":{"type":"USER","id":"${DocsFixtures.MEMBER_ID}"},"due":"2026-09-18",
-        "citations":[{"segmentId":"${DocsFixtures.SEGMENT_ID}","role":"SUPPORTS"}]}"""
+        "citations":[{"segmentId":"${DocsFixtures.SEGMENT_ID}","role":"SUPPORTS"}],"topicOrdinal":1}"""
     private val updateBody = """{"expectedReviewVersion":1,"expectedItemRevision":1,"content":"검토한 업무",
         "included":true,"assignee":null,"due":"2026-09-18",
         "decisions":[{"targetId":"${DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID}","decision":"KEEP"}]}"""
@@ -181,6 +181,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                 listOf(ReviewCitation(DocsFixtures.SEGMENT_ID, CitationRole.SUPPORTS)),
                 Assignee.user(DocsFixtures.MEMBER_ID),
                 due,
+                1,
             )
         } returns snapshot
         perform("createMeetingReviewItem", HttpMethod.POST, "/items", addBody, 201)
@@ -194,6 +195,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                 listOf(ReviewCitation(DocsFixtures.SEGMENT_ID, CitationRole.SUPPORTS)),
                 Assignee.user(DocsFixtures.MEMBER_ID),
                 due,
+                1,
             )
         }
     }
@@ -214,7 +216,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test fun `추가의 오래된 검토본 버전은 충돌로 응답합니다`() {
-        every { add(any(), any(), any(), any(), any(), any(), any(), any()) } throws MeetingReviewConflictException()
+        every { add(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws
+            MeetingReviewConflictException()
         perform("createMeetingReviewItem", HttpMethod.POST, "/items", addBody, 409, "MeetingReviewConflictException")
     }
 
@@ -239,7 +242,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
             400,
             "BadRequest",
         )
-        verify(exactly = 0) { add(any(), any(), any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { add(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test fun `멤버의 회의 요약 조회를 문서화합니다`() {

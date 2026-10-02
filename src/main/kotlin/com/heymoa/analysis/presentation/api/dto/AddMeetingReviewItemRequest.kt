@@ -17,6 +17,7 @@ data class AddMeetingReviewItemRequest(
     val citations: List<@Valid CitationRequest> = emptyList(),
     @field:Valid val assignee: AssigneeRequest? = null,
     val due: LocalDate? = null,
+    val topicOrdinal: Int? = null,
 ) {
     @JsonIgnore
     @AssertTrue(message = "같은 발화를 두 번 인용할 수 없습니다.")

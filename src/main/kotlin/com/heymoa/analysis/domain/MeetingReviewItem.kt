@@ -23,6 +23,8 @@ data class MeetingReviewItem(
     val due: LocalDate? = null,
     /** 이 항목에 붙은 분석 제안에 사람이 고른 선택. 대상 ID 순이다. */
     val decisions: List<ReviewDecision> = emptyList(),
+    /** 사람이 주제 안에서 추가한 항목의 소속 주제 번호(SUMMARY 클러스터 `ordinal`). 만들 때만 정해진다. */
+    val topicOrdinal: Int? = null,
 ) {
     init {
         // 사용자 입력은 DTO 가 먼저 막는다. 여기는 코드가 잘못 만든 항목을 잡는 가드다.

@@ -131,6 +131,12 @@ internal object MeetingReviewDocumentation {
             keys = listOf("id", "label"),
         ),
         dueField("due", "기한 날짜. 할 일·이슈·질문만 받고 그 밖의 kind 에 주면 400 입니다", request = true),
+        fieldWithPath("topicOrdinal")
+            .description(
+                "주제 안에서 추가하는 항목의 요약 주제 번호. 주면 그 주제의 요약 members 에 합쳐지고, " +
+                    "최신 요약에 없는 번호이거나 요약이 성공하지 않았으면 400 입니다. 생략하면 주제에 속하지 않습니다",
+            )
+            .docsField(JsonFieldType.NUMBER, optional = true, format = "int32"),
         fieldWithPath("citations").description("선택한 같은 회의 전사. 생략 시 빈 목록")
             .docsField(JsonFieldType.ARRAY, optional = true),
         tsidField(

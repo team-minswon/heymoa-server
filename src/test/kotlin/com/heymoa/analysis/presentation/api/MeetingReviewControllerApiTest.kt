@@ -180,6 +180,41 @@ class MeetingReviewControllerApiTest(
     }
 
     @Test
+    fun `주제 번호를 실어 추가하면 요약의 그 주제 members 에 서고 없는 번호는 400 이며 번호 없이 추가하면 요약이 그대로입니다`() {
+        val f = fixtures.memberWithNote()
+        f.note.startMeetingBy(f.userId)
+        f.note.endMeeting(Instant.now())
+        notes.save(f.note)
+        val review = fixtures.meetingReview(f.noteId)
+        fixtures.meetingAnalysis(f.note, f.userId, relationsResult = RELATIONS, summaryResult = SUMMARY)
+        val items = "/v1/notes/${f.noteId}/meeting-review/items"
+        val summary = "/v1/notes/${f.noteId}/meeting-review/summary"
+        fun body(version: Long, topic: String) =
+            """{"expectedReviewVersion":$version,"kind":"DECISION","content":"직접 추가"$topic}"""
+
+        given().cookie(
+            cookieName(),
+            accessToken(f.user),
+        ).body(body(review.revision, ""","topicOrdinal":9""")).post(items)
+            .then().statusCode(400)
+        given().cookie(cookieName(), accessToken(f.user)).get(summary).then().statusCode(200)
+            .body("data.topics[0].members.size()", org.hamcrest.Matchers.equalTo(0))
+
+        given().cookie(cookieName(), accessToken(f.user)).body(body(review.revision, "")).post(items)
+            .then().statusCode(201)
+        given().cookie(cookieName(), accessToken(f.user)).get(summary).then().statusCode(200)
+            .body("data.topics[0].members.size()", org.hamcrest.Matchers.equalTo(0))
+
+        given().cookie(cookieName(), accessToken(f.user))
+            .body(body(review.revision + 1, ""","topicOrdinal":1""")).post(items).then().statusCode(201)
+        val added = get(f.userId, f.noteId).items.last().itemId
+        given().cookie(cookieName(), accessToken(f.user)).get(summary).then().statusCode(200)
+            .body("data.topics[0].members.size()", org.hamcrest.Matchers.equalTo(1))
+            .body("data.topics[0].members[0].itemId", org.hamcrest.Matchers.equalTo(added))
+            .body("data.topics[0].members[0].uncertain", org.hamcrest.Matchers.equalTo(false))
+    }
+
+    @Test
     fun `수정은 담당 기한 생략과 해제를 구분하고 잘못된 입력과 판 충돌을 보존합니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
