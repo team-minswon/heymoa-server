@@ -1,6 +1,7 @@
 package com.heymoa.project.application
 
 import com.heymoa.project.application.exception.ProjectAnalysisRequestNotFoundException
+import com.heymoa.project.application.exception.ProjectAnalysisRequestSupersededException
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectAnalysisRequest
 import io.kotest.assertions.throwables.shouldThrow
@@ -42,8 +43,8 @@ class GetProjectAnalysisRequestBodyServiceTest :
             service(REQUEST_ID)(REQUEST_ID) shouldBe BODY
         }
 
-        it("같은 프로젝트·목적에 더 새 요청이 있으면 404 다") {
-            shouldThrow<ProjectAnalysisRequestNotFoundException> { service(NEWER_ID)(REQUEST_ID) }
+        it("같은 프로젝트·목적에 더 새 요청이 있으면 요청 없음과 다른 밀림 예외다") {
+            shouldThrow<ProjectAnalysisRequestSupersededException> { service(NEWER_ID)(REQUEST_ID) }
         }
 
         it("요청 행이 없으면 404 다") {

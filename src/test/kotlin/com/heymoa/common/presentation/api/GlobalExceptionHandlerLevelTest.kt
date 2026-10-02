@@ -7,6 +7,8 @@ import ch.qos.logback.core.read.ListAppender
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.integration.application.exception.OAuthExchangeException
+import com.heymoa.project.application.exception.ProjectAnalysisRequestNotFoundException
+import com.heymoa.project.application.exception.ProjectAnalysisRequestSupersededException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldHaveSize
@@ -75,6 +77,37 @@ class GlobalExceptionHandlerLevelTest :
                 message shouldContain "InvalidRefreshTokenException"
                 message shouldContain "401"
                 message shouldContain "POST /v1/auth/refresh"
+            }
+        }
+
+        describe("프로젝트 분석 요청 본문 조회가 404 일 때") {
+            val internal = MockHttpServletRequest("GET", "/internal/v1/project-analyses/0HZX2K7M9Q4AR")
+
+            it("밀림과 요청 없음은 같은 응답 코드를 주되 로그 줄의 예외 이름과 메시지가 다르다") {
+                val superseded = handler.handleBaseException(ProjectAnalysisRequestSupersededException(), internal)
+                val supersededLine = appender.list.single().formattedMessage
+                appender.list.clear()
+                val missing = handler.handleBaseException(ProjectAnalysisRequestNotFoundException(), internal)
+                val missingLine = appender.list.single().formattedMessage
+
+                superseded.statusCode shouldBe HttpStatus.NOT_FOUND
+                missing.statusCode shouldBe HttpStatus.NOT_FOUND
+                superseded.body.shouldNotBeNull().error.shouldNotBeNull().code shouldBe
+                    AppErrorType.PROJECT_ANALYSIS_REQUEST_NOT_FOUND.name
+                missing.body.shouldNotBeNull().error.shouldNotBeNull().code shouldBe
+                    AppErrorType.PROJECT_ANALYSIS_REQUEST_NOT_FOUND.name
+                supersededLine shouldContain "ProjectAnalysisRequestSupersededException 404 GET"
+                supersededLine shouldContain "더 새 요청에 밀려"
+                missingLine shouldContain "ProjectAnalysisRequestNotFoundException 404 GET"
+                missingLine shouldContain "찾을 수 없습니다"
+            }
+
+            it("밀림도 예상된 4xx 라 INFO 이고 스택이 없다") {
+                handler.handleBaseException(ProjectAnalysisRequestSupersededException(), internal)
+
+                appender.list shouldHaveSize 1
+                appender.list[0].level shouldBe Level.INFO
+                appender.list[0].throwableProxy.shouldBeNull()
             }
         }
 
