@@ -89,6 +89,16 @@ class CaptureProjectSummaryRequestServiceTest :
                 verify(exactly = 1) { capture(any(), any(), any(), any(), any(), any()) }
             }
 
+            it("최초 저장 경합과 동시성 실패가 섞여도 전체 시도는 상한을 넘지 않습니다") {
+                val capture = mockk<CaptureProjectSummaryRequestHandler>()
+                val cause = ConstraintViolationException("duplicate", SQLException(), "pk_project_analysis_requests")
+                val duplicate = DataIntegrityViolationException("duplicate", cause)
+                every { capture(any(), any(), any(), any(), any(), any()) } throws duplicate andThenThrows
+                    lockFailure andThenThrows lockFailure
+                shouldThrow<CannotAcquireLockException> { submit(capture) } shouldBe lockFailure
+                verify(exactly = 3) { capture(any(), any(), any(), any(), any(), any()) }
+            }
+
             it("동시성 실패가 아닌 예외는 다시 시도하지 않습니다") {
                 val capture = mockk<CaptureProjectSummaryRequestHandler>()
                 val failure = IllegalStateException("경합이 아닌 다른 문제")

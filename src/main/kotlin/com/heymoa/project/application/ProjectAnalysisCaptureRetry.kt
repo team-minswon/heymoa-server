@@ -15,7 +15,8 @@ import java.util.concurrent.ThreadLocalRandom
  *
  * 한 프로젝트에 요청이 몰리면(할 일을 연달아 완료하는 버스트) 두 번째 시도도 다른 접수와 겹친다. 상한까지 풀리지 않으면
  * 마지막 예외를 그대로 올리고, 부른 쪽이 로그 수준을 정한다. 최초 저장 경합(기본 키 중복)은 한 번만 다시 시도한다 — 같은
- * 요청 ID 를 먼저 저장한 쪽이 있다는 뜻이라 두 번째 시도에서 그 본문을 읽으면 끝난다.
+ * 요청 ID 를 먼저 저장한 쪽이 있다는 뜻이라 두 번째 시도에서 그 본문을 읽으면 끝난다. 두 종류의 실패가 섞여도 [capture] 를
+ * 부르는 전체 횟수는 [attempts] 를 넘지 않는다.
  */
 fun <T> retryOnCaptureRace(
     log: Logger,
@@ -25,19 +26,18 @@ fun <T> retryOnCaptureRace(
     backoff: Duration,
     capture: () -> T,
 ): T {
-    var failures = 0
+    var tries = 0
     var firstSaveRetried = false
     while (true) {
         try {
             return capture()
         } catch (error: ConcurrencyFailureException) {
-            failures++
-            if (failures >= attempts) throw error
+            if (++tries >= attempts) throw error
             log.warn(
                 "프로젝트 {} 접수 경합 재시도: projectId={}, attempt={}, reason={}",
                 purpose,
                 projectId,
-                failures,
+                tries,
                 error.javaClass.simpleName,
             )
             if (!pauseBeforeRetry(backoff)) throw error
@@ -47,6 +47,7 @@ fun <T> retryOnCaptureRace(
             ) {
                 throw error
             }
+            if (++tries >= attempts) throw error
             firstSaveRetried = true
             log.warn("프로젝트 {} 최초 저장 경합 재시도: projectId={}", purpose, projectId)
         }
