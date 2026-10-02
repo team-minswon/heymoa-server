@@ -25,7 +25,7 @@
 | `src/main/kotlin/com/heymoa/project/application/GetProjectAnalysisRequestBodyService.kt` | 요청 없음과 밀림이 같은 예외 | 밀림(`findLatestByProjectIdAndPurpose` 판정)만 새 예외, 요청 없음은 기존 예외 |
 | `src/main/kotlin/com/heymoa/common/presentation/api/GlobalExceptionHandler.kt` | `ProjectAnalysisRequestNotFoundException` 만 `PROJECT_ANALYSIS_REQUEST_NOT_FOUND` 로 매핑 | 새 예외를 같은 `AppErrorType` 으로 매핑하는 줄 하나 추가 |
 | `src/test/kotlin/com/heymoa/project/application/GetProjectAnalysisRequestBodyServiceTest.kt` | 밀림과 요청 없음 모두 `ProjectAnalysisRequestNotFoundException` 을 기대 | 밀림은 새 예외, 요청 없음은 기존 예외를 기대 |
-| `src/test/kotlin/com/heymoa/project/presentation/api/InternalProjectAnalysisControllerApiTest.kt` | 최신 행을 고르는 쿼리와 404 응답을 본다 | 밀린 요청의 404 가 같은 오류 코드를 주는 것을 추가 확인 |
+| `src/test/kotlin/com/heymoa/project/presentation/api/InternalProjectAnalysisControllerApiTest.kt` | 최신 행을 고르는 쿼리와 404 응답을 실제 DB 로 본다. 밀린 요청의 404 가 `PROJECT_ANALYSIS_REQUEST_NOT_FOUND` 인 것을 이미 고정한다 | 바꾸지 않는다. 같은 응답 코드를 이 시험이 그대로 지키는 것이 변경의 안전망이다 |
 | `src/test/kotlin/com/heymoa/common/presentation/api/GlobalExceptionHandlerLevelTest.kt` | 예외 종류별 로그 수준 시험 | 새 예외가 INFO 이고 로그 줄에 예외 이름과 메시지가 실리는 것을 추가 |
 
 `BaseExceptionMappingTest` 는 소스를 훑어 자동으로 새 예외를 대상에 넣으므로 고치지 않는다. 매핑을 빼먹으면 이 시험이 빨갛게 된다.
@@ -40,7 +40,7 @@
 
 ### 2. 핸들러 매핑과 응답·로그 시험
 
-- 바꾸는 것: `GlobalExceptionHandlerLevelTest` 와 `InternalProjectAnalysisControllerApiTest` 에 기대를 먼저 쓰고 빨간 것을 본 뒤 `GlobalExceptionHandler` 에 매핑 한 줄을 추가한다
+- 바꾸는 것: `GlobalExceptionHandlerLevelTest` 에 기대를 먼저 쓰고 빨간 것을 본 뒤 `GlobalExceptionHandler` 에 매핑 한 줄을 추가한다
 - 검증: `./gradlew test --tests 'com.heymoa.common.presentation.api.BaseExceptionMappingTest' --tests 'com.heymoa.common.presentation.api.GlobalExceptionHandlerLevelTest' --tests 'com.heymoa.project.presentation.api.InternalProjectAnalysisControllerApiTest' --tests 'com.heymoa.project.presentation.api.InternalProjectAnalysisControllerDocsTest'`
 - 되돌리기: 1·2단계를 같이 revert 한다
 
