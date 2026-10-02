@@ -57,6 +57,14 @@ class MeetingToolsIT(
         assertThat(ended.at("/status").asString()).isEqualTo("ENDED")
         assertThat(ended.at("/startedAt").asString()).isEqualTo("2026-09-15T01:00:00Z")
         assertThat(ended.at("/endedAt").asString()).isNotEmpty()
+        // 시작하지 않은 회의에 정렬용 만든 시각을 시작 시각처럼 내보내지 않는다
+        val waiting = first.at("/result/structuredContent/meetings").values().single {
+            it.at("/meetingId").asString() ==
+                notStarted
+        }
+        assertThat(waiting.at("/status").asString()).isEqualTo("NOT_STARTED")
+        assertThat(waiting.at("/startedAt").isMissingNode).isTrue()
+        assertThat(waiting.at("/createdAt").asString()).isNotEmpty()
     }
 
     @Test

@@ -26,7 +26,17 @@ class AgentMeetingQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Agen
         afterSortedAt: Instant?,
         afterId: String?,
     ): List<AgentMeeting> = queryFactory
-        .select(QAgentMeeting(note.id, note.title, note.meetingStatus, sortedAt, note.meetingEndedAt))
+        .select(
+            QAgentMeeting(
+                note.id,
+                note.title,
+                note.meetingStatus,
+                sortedAt,
+                note.meetingStartedAt,
+                note.createdAt,
+                note.meetingEndedAt,
+            ),
+        )
         .from(note)
         .where(note.projectId.eq(projectId), olderThan(afterSortedAt, afterId))
         .orderBy(sortedAt.desc(), note.id.desc())

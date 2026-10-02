@@ -8,7 +8,6 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.ProjectRepository
 import com.heymoa.transcription.application.TranscriptQueryDao
-import com.heymoa.transcription.application.dto.NoteTranscript
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Service
@@ -45,12 +44,7 @@ class GetAgentMeetingTranscriptService(
         // 커서가 없으면 처음부터다. 회의 축은 0 부터라 (-1, -1) 뒤는 전부다
         val page = transcripts.findAfter(meetingId, afterStartedAtMs ?: -1, afterSequence ?: -1, PAGE_SIZE + 1L)
         val names = participants.resolve(meetingId).associate { it.participantId to it.name }
-        val view = diarization.of(meetingId)
-        val labels = if (view.status == NoteTranscript.Diarization.Status.MAPPED) {
-            view.speakers.associate { it.label to it.assignedParticipantId }
-        } else {
-            null
-        }
+        val labels = diarization.labelAssignments(meetingId)
         val lines = page.take(PAGE_SIZE).map {
             AgentTranscriptLine(it.segmentId, it.startedAtMs, it.sequence, speakerOf(it, labels, names), it.text)
         }

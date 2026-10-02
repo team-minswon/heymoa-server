@@ -9,8 +9,10 @@ import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.transcription.application.dto.NoteTranscript.Diarization.Status
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 
 /**
  * 화자 패널의 값이 무엇에서 나오는지. DB 가 주는 행 순서를 목이 정하므로, 「행 순서와 무관하게
@@ -124,6 +126,33 @@ class DiarizationViewHandlerTest :
 
                 handler.of(noteId).speakers.map { Triple(it.label, it.assignedName, it.confirmed) } shouldBe
                     listOf(Triple("A", "홍길동", true), Triple("B", null, true), Triple("C", null, false))
+            }
+        }
+
+        // 외부 에이전트가 전사를 한 쪽씩 읽을 때 쓴다(APP-843). 쪽마다 화자 패널을 다시 조립하면 긴 회의에서 이어 읽기가 부하를 못 줄인다
+        describe("라벨 지정만 읽을 때") {
+            it("화자 분리가 끝났으면 라벨 → 참석자이고 turn 과 라벨 붙은 발화는 읽지 않는다") {
+                mapped(
+                    turns = emptyList(),
+                    segments = emptyList(),
+                    assigned = listOf(
+                        AssignedSpeakerProjection("A", "P1", "홍길동"),
+                        AssignedSpeakerProjection("B", null, null),
+                    ),
+                )
+                // 목은 스펙 전체가 같이 쓴다 — 앞 시험이 남긴 호출 기록만 비운다
+                clearMocks(viewQuery, answers = false, recordedCalls = true, childMocks = false, exclusionRules = false)
+
+                handler.labelAssignments(noteId) shouldBe mapOf("A" to "P1", "B" to null)
+                verify(exactly = 0) { viewQuery.turns(any()) }
+                verify(exactly = 0) { viewQuery.labeledSegments(any()) }
+            }
+
+            it("화자 분리가 끝나지 않았으면 없다") {
+                every { viewQuery.jobStatus(noteId) } returns
+                    DiarizationJobStatusProjection(jobId, DiarizationStage.SUBMITTED, null)
+
+                handler.labelAssignments(noteId) shouldBe null
             }
         }
     })

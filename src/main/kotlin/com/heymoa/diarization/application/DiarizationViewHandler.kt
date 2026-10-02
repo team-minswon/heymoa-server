@@ -68,6 +68,20 @@ class DiarizationViewHandler(
     }
 
     /**
+     * 라벨 → 지정 참석자만. 화면과 같은 「화자 분리가 `MAPPED` 일 때만」 조건이고, 아니면 `null` 이다.
+     *
+     * **화자 패널을 조립하지 않는다.** [of] 는 turn 전체와 라벨 붙은 발화 전체를 읽는데, 전사를 한 쪽씩 읽는
+     * 외부 에이전트 도구(APP-843)가 쪽마다 그것을 다시 읽으면 긴 회의에서 이어 읽기가 부하를 줄이지 못한다.
+     * `null` 지정(「참석자 중에 없다」)도 그대로 싣는다 — 이름이 없는 화자다.
+     */
+    @Transactional(readOnly = true)
+    fun labelAssignments(noteId: String): Map<String, String?>? {
+        val job = viewQuery.jobStatus(noteId) ?: return null
+        if (statusOf(job.stage, job.outcome) != NoteTranscript.Diarization.Status.MAPPED) return null
+        return assignmentRepository.findAssignedByNoteId(noteId).associate { it.speakerLabel to it.participantId }
+    }
+
+    /**
      * 진행 단계와 결과 **두 열**을 화면이 쓰는 한 값으로 접는다.
      *
      * `AWAITING_REVIEW + FAILED` 가 정상 조합이라, 단계만 보면 실패한 회의가 성공으로 보인다.
