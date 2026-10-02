@@ -4,7 +4,7 @@ import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
-import com.heymoa.analysis.application.exception.MeetingReviewConflictException
+import com.heymoa.analysis.application.exception.MeetingReviewConfirmedException
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.dto.MeetingApprovalResult
@@ -85,7 +85,7 @@ class MeetingApprovalStorageIT(
     fun `확정한 검토본은 항목 추가와 기존 항목 수정을 모두 거절합니다`() {
         save()
         assertThatThrownBy { add(f.userId, f.noteId, command.reviewRevision, ProposalKind.INSIGHT, "추가") }
-            .isInstanceOf(MeetingReviewConflictException::class.java)
+            .isInstanceOf(MeetingReviewConfirmedException::class.java)
         assertThatThrownBy {
             update(
                 f.userId,
@@ -93,7 +93,7 @@ class MeetingApprovalStorageIT(
                 reviewItem.itemId,
                 UpdateMeetingReviewItemCommand(command.reviewRevision, 1, content = "확정 뒤 변경"),
             )
-        }.isInstanceOf(MeetingReviewConflictException::class.java)
+        }.isInstanceOf(MeetingReviewConfirmedException::class.java)
         assertThat(reviews.findByNoteId(f.noteId)?.items?.single()?.content).isEqualTo("사람의 검토 항목")
     }
 
