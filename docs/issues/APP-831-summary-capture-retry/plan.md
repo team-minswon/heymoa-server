@@ -21,8 +21,9 @@
 
 | 파일 | 지금 무엇인가 | 무엇으로 바뀌나 |
 |---|---|---|
-| `src/main/kotlin/com/heymoa/project/application/ProjectAnalysisCaptureRetry.kt` | `ConcurrencyFailureException` 을 한 번만 다시 하는 `inline fun` | 시도 상한까지 다시 하는 일반 함수. 시도 사이 `pause` 인자(기본은 짧은 무작위 대기)를 받아 시험이 대기를 건너뛴다. 최초 저장 경합 경로는 한 번 재시도 그대로 |
+| `src/main/kotlin/com/heymoa/project/application/ProjectAnalysisCaptureRetry.kt` | `ConcurrencyFailureException` 을 한 번만 다시 하는 `inline fun` | 시도 상한과 시도 사이 대기를 인자로 받아 상한까지 다시 하는 일반 함수. 상한·대기는 `AnalysisProperties` 의 `captureRetryAttempts`·`captureRetryBackoff` 에서 오고(아키텍처 규칙: 대기는 코드에 박지 않고 Properties 로 받는다. `Sleeper` 래퍼는 쓰지 않는다), 시험은 대기를 `Duration.ZERO` 로 준다. 최초 저장 경합 경로는 한 번 재시도 그대로 |
 | `src/main/kotlin/com/heymoa/project/application/RequestProjectSummaryOnKnowledgeChanged.kt` | `BaseException` 은 WARN, 나머지 `RuntimeException` 은 ERROR | `ConcurrencyFailureException` 을 `BaseException` 과 같이 WARN 으로 남긴다. ERROR 분기는 그 밖의 예외에만 남는다 |
+| `src/main/kotlin/com/heymoa/analysis/infra/ai/AnalysisProperties.kt`, `src/main/kotlin/com/heymoa/project/application/CaptureProjectSummaryRequestService.kt`, `src/main/resources/application.yml` | 접수 서비스는 핸들러만 받고, 요약 만료 판정만 `AnalysisProperties` 에 있다 | `AnalysisProperties` 에 상한·대기 두 값을 더하고 접수 서비스가 그것을 받아 재시도 함수에 넘긴다. `application.yml` 에 같은 값과 이유를 적는다 |
 | `src/test/kotlin/com/heymoa/project/application/CaptureProjectSummaryRequestServiceTest.kt` | 최초 저장 경합 시험만 있다 | `ConcurrencyFailureException` 이 상한 안에서 풀리는 경우, 소진되는 경우, 대기를 시도 사이에만 두는 경우를 추가 |
 | `src/test/kotlin/com/heymoa/project/application/RequestProjectSummaryOnKnowledgeChangedTest.kt` | (신규) | 리스너가 `ConcurrencyFailureException` 에는 ERROR 를 남기지 않고 다른 `RuntimeException` 에는 ERROR 를 남기는 것을 logback `ListAppender` 로 확인(`GlobalExceptionHandlerLevelTest` 와 같은 방식) |
 | `src/test/kotlin/com/heymoa/project/application/CaptureProjectSummaryRequestServiceIT.kt` | 최초 접수 동시 시험 한 건 | 같은 프로젝트에 서로 다른 요청을 동시에 접수하는 시험과, 최신 판 접수가 실패해도 앞 요청의 요약 생성 상태가 유지되는 시험을 추가 |
@@ -33,7 +34,7 @@
 
 ### 1. 재시도 확대
 
-- 바꾸는 것: `CaptureProjectSummaryRequestServiceTest` 에 `ConcurrencyFailureException` 시험을 먼저 쓰고(상한 안에서 풀림, 소진되면 마지막 예외를 그대로 올림, 대기는 시도 사이에만) 빨간 것을 본 뒤 `ProjectAnalysisCaptureRetry.kt` 를 바꾼다. 상한은 3회(최초 1 + 재시도 2)로, 시도 사이 대기는 10ms 이상 50ms 미만의 무작위로 시작한다. dispatch 스레드가 둘뿐이라 접수 한 건의 대기가 100ms 를 넘기지 않게 하려는 선이고, 3단계의 동시 시험에서 소진이 남으면 올린다
+- 바꾸는 것: `CaptureProjectSummaryRequestServiceTest` 에 `ConcurrencyFailureException` 시험을 먼저 쓰고(상한 안에서 풀림, 소진되면 마지막 예외를 그대로 올림, 대기는 시도 사이에만) 빨간 것을 본 뒤 `ProjectAnalysisCaptureRetry.kt` 를 바꾼다. 상한은 3회(최초 1 + 재시도 2)로, 시도 사이 대기는 40ms 의 절반에서 40ms 사이 무작위로 시작한다(값은 `AnalysisProperties` 기본값과 `application.yml`). dispatch 스레드가 둘뿐이라 접수 한 건의 대기가 100ms 를 넘기지 않게 하려는 선이고, 3단계의 동시 시험에서 소진이 남으면 올린다
 - 검증: `./gradlew test --tests 'com.heymoa.project.application.CaptureProjectSummaryRequestServiceTest'`
 - 되돌리기: 이 커밋만 revert 하면 한 번 재시도로 돌아간다
 
