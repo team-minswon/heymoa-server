@@ -176,6 +176,27 @@ class MeetingReviewSummaryFactoryTest :
                 topic.signals shouldBe MeetingReviewSummary.Signals(9, 3, 1, 4)
             }
 
+            it("사람이 추가한 항목은 번호가 맞는 주제의 members 에서 AI 멤버 뒤에 uncertain=false 로 붙는다") {
+                val human = "0K9GVJT2C4H01"
+                val items = reviewItems + humanItem(human, ProposalKind.ACTION_ITEM, 1)
+
+                val topic = factory.create(succeeded(summary()), items).topics.single()
+
+                topic.members.map { it.itemId } shouldContainExactly listOf(decisionItem, insightItem, human)
+                topic.members.last() shouldBe MeetingReviewSummary.Member(human, ProposalKind.ACTION_ITEM, false)
+                topic.outline.actionItems.shouldBeEmpty()
+                topic.signals shouldBe MeetingReviewSummary.Signals(2, 1, 0, null)
+            }
+
+            it("번호가 없거나 요약에 없는 주제를 가리키는 사람 항목은 어느 members 에도 붙지 않는다") {
+                val items = reviewItems + humanItem("0K9GVJT2C4H01", ProposalKind.DECISION, null) +
+                    humanItem("0K9GVJT2C4H02", ProposalKind.DECISION, 7)
+
+                val topic = factory.create(succeeded(summary()), items).topics.single()
+
+                topic.members.map { it.itemId } shouldContainExactly listOf(decisionItem, insightItem)
+            }
+
             it("RELATIONS 결과에 없는 관계 키와 대기 중인 영역은 불변식 위반이다") {
                 shouldThrow<IllegalStateException> {
                     factory.create(succeeded(summary(), MeetingRelationsResult(emptyList(), emptyList())), reviewItems)
@@ -211,3 +232,6 @@ private fun reviewItem(itemId: String, reference: MeetingAnalysisReference, kind
     ReviewOriginalProposalRef(reference.proposalId, reference.revision),
     null,
 )
+
+private fun humanItem(itemId: String, kind: ProposalKind, topicOrdinal: Int?) =
+    MeetingReviewItem(itemId, 1, kind, "내용", true, emptyList(), null, "0K9GVJT2C4U01", topicOrdinal = topicOrdinal)

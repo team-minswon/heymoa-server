@@ -43,6 +43,9 @@ class MeetingReviewSummaryFactory {
     ): MeetingReviewSummary {
         val itemIds = reviewItems.mapNotNull { item -> item.originalProposalRef?.let { it.proposalId to item.itemId } }
             .toMap()
+        // 사람이 추가한 항목은 명제 참조가 없어 item() 을 거치지 않고, 저장된 주제 번호로 그 주제 members 끝에 붙인다.
+        val addedByTopic = reviewItems.filter { it.originalProposalRef == null && it.topicOrdinal != null }
+            .groupBy { it.topicOrdinal }
         val relationByKey = relations.relations.associateBy { MeetingRelationKey(it.source, it.target, it.kind) }
         val paragraphs = summary.paragraphs.associateBy { it.ordinal }
 
@@ -76,7 +79,10 @@ class MeetingReviewSummaryFactory {
                 paragraph.topic,
                 cluster.agenda?.let(::item),
                 cluster.center?.let(::item),
-                cluster.members.map { MeetingReviewSummary.Member(item(it.proposal), it.kind, it.uncertain) },
+                cluster.members.map { MeetingReviewSummary.Member(item(it.proposal), it.kind, it.uncertain) } +
+                    addedByTopic[cluster.ordinal].orEmpty().map {
+                        MeetingReviewSummary.Member(it.itemId, it.kind, false)
+                    },
                 items(cluster.also),
                 cluster.relations.map(::relation),
                 paragraph.sentences.map {
