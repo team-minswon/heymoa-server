@@ -46,7 +46,8 @@ class AddMeetingReviewItemService(
         if (assignee != null && !assignees.assignableOnNote(userId, noteId, assignee)) {
             throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_UNKNOWN)
         }
-        // 락을 쥔 채 읽는다. 검토본이 생긴 뒤에는 분석 요청이 다시 생기지 않아 그 사이 요약이 바뀔 틈이 없다.
+        // 락을 쥔 채 읽는다. 요약 조회와 같은 전제(최신 요청의 callback)를 쓴다. 재요청과 늦은 옛 callback 이 겹치는
+        // 좁은 경주에서는 검토본과 최신 요약의 출처가 갈릴 수 있고, 그때는 조회도 같이 어긋나므로 여기서만 막지 않는다.
         if (topicOrdinal != null && !hasTopic(noteId, topicOrdinal)) {
             throw MeetingReviewInvalidException(MeetingReviewRejectReason.TOPIC_UNKNOWN)
         }
