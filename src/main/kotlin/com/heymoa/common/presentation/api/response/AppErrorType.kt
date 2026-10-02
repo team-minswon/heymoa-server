@@ -90,6 +90,7 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     MEETING_NOT_STARTED(HttpStatus.CONFLICT, "아직 시작하지 않은 회의입니다."),
     MEETING_RECORDING(HttpStatus.CONFLICT, "기록 중인 회의는 중지한 뒤 종료할 수 있습니다."),
     MEETING_REVIEW_CONFLICT(HttpStatus.CONFLICT, "검토본이 변경되었습니다. 다시 읽은 뒤 저장해 주세요."),
+    MEETING_REVIEW_CONFIRMED(HttpStatus.CONFLICT, "확정된 검토본은 고칠 수 없습니다."),
     MEETING_REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "검토본 또는 항목을 찾을 수 없습니다."),
     MEETING_NOT_ENDED(HttpStatus.CONFLICT, "회의가 아직 종료되지 않았습니다."),
     ANALYSIS_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "분석 잡을 찾을 수 없습니다."),

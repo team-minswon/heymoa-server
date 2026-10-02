@@ -1,5 +1,6 @@
 package com.heymoa.analysis.domain
 
+import com.heymoa.analysis.application.exception.MeetingReviewConfirmedException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.common.infra.persistence.AuditableEntity
 import io.hypersistence.utils.hibernate.id.Tsid
@@ -75,7 +76,7 @@ class MeetingReview private constructor(
     }
 
     private fun requireEditable() {
-        if (approvalId != null) throw MeetingReviewConflictException()
+        if (approvalId != null) throw MeetingReviewConfirmedException()
     }
 
     companion object {

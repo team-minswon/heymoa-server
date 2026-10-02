@@ -21,6 +21,7 @@ import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
 import com.heymoa.analysis.application.dto.MeetingReviewSummary
 import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
+import com.heymoa.analysis.application.exception.MeetingReviewConfirmedException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.analysis.domain.Assignee
@@ -230,6 +231,24 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
             updateBody,
             409,
             "MeetingReviewConflictException",
+        )
+    }
+
+    @Test fun `확정된 검토본의 추가는 충돌과 다른 코드로 응답합니다`() {
+        every { add(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws
+            MeetingReviewConfirmedException()
+        perform("createMeetingReviewItem", HttpMethod.POST, "/items", addBody, 409, "MeetingReviewConfirmedException")
+    }
+
+    @Test fun `확정된 검토본의 편집은 충돌과 다른 코드로 응답합니다`() {
+        every { update(any(), any(), any(), any()) } throws MeetingReviewConfirmedException()
+        perform(
+            "updateMeetingReviewItem",
+            HttpMethod.PATCH,
+            "/items/{itemId}",
+            updateBody,
+            409,
+            "MeetingReviewConfirmedException",
         )
     }
 
