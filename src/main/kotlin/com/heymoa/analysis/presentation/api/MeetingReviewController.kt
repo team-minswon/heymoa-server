@@ -70,6 +70,7 @@ class MeetingReviewController(
             request.citations.map { it.toCitation() },
             request.assignee?.toAssignee(noteId),
             request.due,
+            request.topicOrdinal,
         )
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response(noteId, snapshot)))
     }
