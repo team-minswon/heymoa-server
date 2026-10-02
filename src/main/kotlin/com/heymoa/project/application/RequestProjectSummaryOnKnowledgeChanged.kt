@@ -1,16 +1,20 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.infra.AnalysisDispatchExecutorConfig.Companion.ANALYSIS_DISPATCH_EXECUTOR
+import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.common.domain.BaseException
 import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
+import com.heymoa.project.infra.SummaryRedispatchSchedulerConfig.Companion.SUMMARY_REDISPATCH_SCHEDULER
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.TaskExecutor
 import org.springframework.core.task.TaskRejectedException
 import org.springframework.dao.ConcurrencyFailureException
+import org.springframework.scheduling.TaskScheduler
 import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
+import java.time.Clock
 
 /**
  * 개념 요약의 계기입니다. 근거가 바뀐 커밋 뒤에 요청을 시도하고, 요청할지는 [RequestProjectSummaryHandler.request] 가 정합니다.
@@ -22,33 +26,59 @@ import org.springframework.transaction.event.TransactionalEventListener
 class RequestProjectSummaryOnKnowledgeChanged(
     private val handler: RequestProjectSummaryHandler,
     @Qualifier(ANALYSIS_DISPATCH_EXECUTOR) private val executor: TaskExecutor,
+    @Qualifier(SUMMARY_REDISPATCH_SCHEDULER) private val scheduler: TaskScheduler,
+    private val properties: AnalysisProperties,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     fun on(event: ProjectKnowledgeChangedEvent) {
+        dispatch(event, 0)
+    }
+
+    private fun dispatch(event: ProjectKnowledgeChangedEvent, round: Int) {
         try {
-            executor.execute { request(event) }
+            executor.execute { request(event, round) }
         } catch (error: TaskRejectedException) {
-            log.warn("개념 요약 요청을 넘기지 못했습니다: projectId={}, reason={}", event.projectId, error.javaClass.simpleName)
+            retryLater(event, round, error)
         }
     }
 
     /** executor 스레드에서 난 예외는 기본 핸들러가 stderr 로만 찍어 로그 수집에 남지 않으므로 여기서 남깁니다. */
-    private fun request(event: ProjectKnowledgeChangedEvent) {
+    private fun request(event: ProjectKnowledgeChangedEvent, round: Int) {
         try {
             handler.request(event.projectId, event.requestedBy)
         } catch (error: BaseException) {
             log.warn("개념 요약 요청 실패: projectId={}, reason={}", event.projectId, error.javaClass.simpleName)
         } catch (error: ConcurrencyFailureException) {
-            // 접수가 재시도 상한까지 락 경합에 졌다. 요약은 파생 설명이고 다음 변경 계기가 다시 요청하므로 사람을 부르지 않는다
-            log.warn(
-                "개념 요약 접수 경합이 재시도 뒤에도 풀리지 않았습니다: projectId={}, reason={}",
-                event.projectId,
-                error.javaClass.simpleName,
-            )
+            retryLater(event, round, error)
         } catch (error: RuntimeException) {
             log.error("개념 요약 요청 실패: projectId={}", event.projectId, error)
         }
+    }
+
+    /**
+     * 접수가 락 경합으로 소진됐거나 접수 큐가 거부했다. 요약 요청은 실행 시점의 최신 판을 읽고 이미 그 판으로 요청했으면
+     * 아무것도 하지 않아서, 같은 이벤트로 시간을 두고 다시 불러도 안전하다. 마지막 변경의 요청 하나만 살아남으면 요약은 변경이
+     * 멈춘 뒤 최신으로 간다. 기다리는 일은 전용 스케줄러가 하고 이 스레드는 쉬지 않는다.
+     */
+    private fun retryLater(event: ProjectKnowledgeChangedEvent, round: Int, error: RuntimeException) {
+        if (round >= properties.summaryRedispatchRounds) {
+            log.warn(
+                "개념 요약 재요청을 포기했습니다: projectId={}, rounds={}, reason={}",
+                event.projectId,
+                round,
+                error.javaClass.simpleName,
+            )
+            return
+        }
+        log.warn(
+            "개념 요약 접수를 다시 요청합니다: projectId={}, round={}, reason={}",
+            event.projectId,
+            round + 1,
+            error.javaClass.simpleName,
+        )
+        scheduler.schedule({ dispatch(event, round + 1) }, clock.instant().plus(properties.summaryRedispatchDelay))
     }
 }

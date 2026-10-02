@@ -11,6 +11,8 @@ import java.time.Instant
  * [projectSummaryTimeout] 은 프로젝트 개념 요약이 같은 상한으로 시작하는 별도 키이고, 넘으면 읽을 때 실패로 보인다. 큐 대기가 들어 있다.
  * [captureRetryAttempts] 는 같은 프로젝트의 요약 접수가 락 경합으로 거부될 때 최초 시도를 포함해 시도하는 횟수의 상한이고,
  * [captureRetryBackoff] 는 시도 사이에 쉬는 시간의 상한이다(실제로는 그 절반에서 상한 사이를 무작위로 쉰다).
+ * [summaryRedispatchRounds] 는 접수가 경합으로 소진되거나 접수 큐가 거부했을 때 [summaryRedispatchDelay] 간격으로 요약을 다시
+ * 요청하는 횟수의 상한이다(0 이면 다시 요청하지 않는다).
  */
 @ConfigurationProperties(prefix = "analysis")
 data class AnalysisProperties(
@@ -20,9 +22,12 @@ data class AnalysisProperties(
     val projectSummaryTimeout: Duration = Duration.ofMinutes(12),
     val captureRetryAttempts: Int = 3,
     val captureRetryBackoff: Duration = Duration.ofMillis(40),
+    val summaryRedispatchDelay: Duration = Duration.ofSeconds(2),
+    val summaryRedispatchRounds: Int = 3,
 ) {
     init {
         require(captureRetryAttempts >= 1) { "captureRetryAttempts 는 1 이상이어야 합니다." }
+        require(summaryRedispatchRounds >= 0) { "summaryRedispatchRounds 는 0 이상이어야 합니다." }
     }
 
     fun projectSummaryExpired(requestedAt: Instant, now: Instant): Boolean =

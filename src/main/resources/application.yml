@@ -171,6 +171,11 @@ analysis:
   # 무작위로 쉰다. 쉬는 동안 analysis-dispatch 스레드(둘)를 잡으므로 backoff 를 키우면 접수 큐가 길어진다
   capture-retry-attempts: 3
   capture-retry-backoff: PT0.04S
+  # 접수가 위 재시도를 다 쓰고도 경합에 지거나 접수 큐가 차서 거부되면 이 간격으로 요약을 다시 요청한다(APP-833). 다시 요청하는 일은
+  # 실행 시점의 최신 판으로 접수하고 이미 그 판으로 요청했으면 아무것도 안 해서, 마지막 변경의 요청 하나만 살아남으면 요약은
+  # 변경이 멈춘 뒤 최신으로 간다. 간격은 버스트가 몇 초 이어져도 한 바퀴를 넘기는 길이로 잡았다
+  summary-redispatch-delay: PT2S
+  summary-redispatch-rounds: 3
 
 project-knowledge:
   # 승인 관계 확장 조회의 예산. 홉 하나가 질의 하나라 지연이 홉 수에 비례한다.
