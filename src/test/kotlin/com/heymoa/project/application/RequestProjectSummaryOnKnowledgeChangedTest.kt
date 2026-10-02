@@ -52,13 +52,14 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
         )
         val event = ProjectKnowledgeChangedEvent("0HZX2K7M9Q4AE", "0HZX2K7M9Q4AU")
 
-        class Rig(failures: List<Throwable?>, rejectFirst: Int = 0) {
+        class Rig(failures: List<Throwable?>, rejectFirst: Int = 0, schedulerRejects: Boolean = false) {
             val scheduled = mutableListOf<Pair<Runnable, Instant>>()
             val handler = mockk<RequestProjectSummaryHandler>()
             private var rejects = rejectFirst
             private val queue = ArrayDeque(failures)
             private val scheduler = mockk<TaskScheduler> {
                 every { schedule(any<Runnable>(), any<Instant>()) } answers {
+                    if (schedulerRejects) throw TaskRejectedException("scheduler shut down")
                     scheduled += firstArg<Runnable>() to secondArg<Instant>()
                     mockk<ScheduledFuture<*>>()
                 }
@@ -135,6 +136,18 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
 
                 verify(exactly = 1) { rig.handler.request(event.projectId, event.requestedBy) }
                 appender.list.filter { it.level == Level.ERROR }.shouldBeEmpty()
+            }
+        }
+
+        describe("스케줄러가 예약을 거부하면(종료 중)") {
+            it("예외를 밖으로 내보내지 않고 포기 WARN 을 남긴다") {
+                val rig = Rig(listOf(lockFailure()), schedulerRejects = true)
+
+                rig.listener.on(event)
+
+                rig.scheduled.shouldBeEmpty()
+                appender.list.filter { it.level == Level.ERROR }.shouldBeEmpty()
+                appender.list.last { it.level == Level.WARN }.formattedMessage shouldContain "예약하지 못"
             }
         }
 

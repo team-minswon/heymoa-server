@@ -79,6 +79,11 @@ class RequestProjectSummaryOnKnowledgeChanged(
             round + 1,
             error.javaClass.simpleName,
         )
-        scheduler.schedule({ dispatch(event, round + 1) }, clock.instant().plus(properties.summaryRedispatchDelay))
+        try {
+            scheduler.schedule({ dispatch(event, round + 1) }, clock.instant().plus(properties.summaryRedispatchDelay))
+        } catch (rejected: TaskRejectedException) {
+            // 종료 중인 스케줄러는 예약을 거부한다. 던지면 이 스레드의 호출자가 모르는 실패가 되므로 여기서 남기고 끝낸다
+            log.warn("개념 요약 재요청을 예약하지 못했습니다: projectId={}, round={}", event.projectId, round + 1)
+        }
     }
 }
