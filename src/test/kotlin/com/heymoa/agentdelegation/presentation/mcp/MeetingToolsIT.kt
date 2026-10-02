@@ -67,6 +67,26 @@ class MeetingToolsIT(
         assertThat(waiting.at("/createdAt").asString()).isNotEmpty()
     }
 
+    /** 롤링 중 구 인스턴스가 시작한 회의는 시작 시각 열이 비어 있다 — 화면 목록과 같은 세션 fallback 을 쓴다. */
+    @Test
+    fun `시작 시각 열이 비어 있는 회의는 첫 세션 시작 시각으로 나오고 그 순서에 선다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val older = meeting(f, MeetingStatus.ENDED, startedAt = Instant.parse("2026-08-01T01:00:00Z"))
+        val rolling = meeting(f, MeetingStatus.IN_PROGRESS, startedAt = null)
+        jdbcTemplate.update(
+            "update transcription_sessions set started_at = ? where id = ?",
+            Timestamp.from(Instant.parse("2026-09-01T01:00:00Z")),
+            requireNotNull(fixtures.session(rolling).id),
+        )
+
+        val response = call(token, "list_meetings", "projectId" to f.projectId)
+
+        assertThat(meetingIds(response)).containsExactly(f.noteId, rolling, older)
+        assertThat(response.at("/result/structuredContent/meetings/1/startedAt").asString())
+            .isEqualTo("2026-09-01T01:00:00Z")
+    }
+
     @Test
     fun `회의 하나의 확정 전사가 시간 순서로 화자와 함께 나오고 참석자 발화로 묶여 있다`() {
         val f = fixtures.memberWithNote()

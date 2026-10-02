@@ -4,19 +4,31 @@ import com.heymoa.agentdelegation.application.AgentMeetingQueryDao
 import com.heymoa.agentdelegation.application.dto.AgentMeeting
 import com.heymoa.agentdelegation.application.dto.QAgentMeeting
 import com.heymoa.note.domain.QNote.Companion.note
+import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
+import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
 class AgentMeetingQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentMeetingQueryDao {
+    // 롤링 중 구 인스턴스가 시작한 회의는 열이 비어 있다 — 화면 목록처럼 첫 세션 시작 시각으로 채운다
+    private val startedAt = Expressions.dateTimeTemplate(
+        Instant::class.java,
+        "coalesce({0}, {1})",
+        note.meetingStartedAt,
+        JPAExpressions.select(transcriptionSession.startedAt.min())
+            .from(transcriptionSession)
+            .where(transcriptionSession.noteId.eq(note.id)),
+    )
+
     // 화면 목록(`NoteQueryDaoImpl`)과 같은 정렬 축. 저쪽은 메모리에서 정렬하지만 여기는 이어 읽기라 쿼리가 정렬한다
     private val sortedAt = Expressions.dateTimeTemplate(
         Instant::class.java,
         "coalesce({0}, {1})",
-        note.meetingStartedAt,
+        startedAt,
         note.createdAt,
     )
 
@@ -32,7 +44,7 @@ class AgentMeetingQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Agen
                 note.title,
                 note.meetingStatus,
                 sortedAt,
-                note.meetingStartedAt,
+                startedAt,
                 note.createdAt,
                 note.meetingEndedAt,
             ),
