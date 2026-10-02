@@ -180,6 +180,47 @@ class MeetingReviewControllerApiTest(
     }
 
     @Test
+    fun `확정된 검토본의 추가와 수정은 판 충돌과 다른 코드로 거절하고 확정 전 낡은 판은 판 충돌 코드를 유지합니다`() {
+        val stale = fixtures.memberWithNote()
+        stale.note.startMeetingBy(stale.userId)
+        stale.note.endMeeting(Instant.now())
+        notes.save(stale.note)
+        val open = fixtures.meetingReview(stale.noteId)
+        val staleItems = "/v1/notes/${stale.noteId}/meeting-review/items"
+        val staleAdd = """{"expectedReviewVersion":${open.revision},"kind":"DECISION","content":"직접 추가"}"""
+        given().cookie(cookieName(), accessToken(stale.user)).body(staleAdd).post(staleItems).then().statusCode(201)
+        given().cookie(cookieName(), accessToken(stale.user)).body(staleAdd).post(staleItems).then().statusCode(409)
+            .body("error.code", org.hamcrest.Matchers.equalTo("MEETING_REVIEW_CONFLICT"))
+        val added = get(stale.userId, stale.noteId).items.single()
+        given().cookie(cookieName(), accessToken(stale.user))
+            .body(
+                """{"expectedReviewVersion":${open.revision},"expectedItemRevision":${added.revision},"content":"고침"}""",
+            )
+            .patch("$staleItems/${added.itemId}").then().statusCode(409)
+            .body("error.code", org.hamcrest.Matchers.equalTo("MEETING_REVIEW_CONFLICT"))
+
+        val f = fixtures.memberWithNote()
+        f.note.startMeetingBy(f.userId)
+        f.note.endMeeting(Instant.now())
+        notes.save(f.note)
+        fixtures.approvedNodes(f, ProposalKind.DECISION to "확정된 결정")
+        val review = get(f.userId, f.noteId)
+        val items = "/v1/notes/${f.noteId}/meeting-review/items"
+        given().cookie(cookieName(), accessToken(f.user))
+            .body("""{"expectedReviewVersion":${review.revision},"kind":"DECISION","content":"직접 추가"}""")
+            .post(items).then().statusCode(409)
+            .body("error.code", org.hamcrest.Matchers.equalTo("MEETING_REVIEW_CONFIRMED"))
+        val item = review.items.single()
+        given().cookie(cookieName(), accessToken(f.user))
+            .body(
+                """{"expectedReviewVersion":${review.revision},"expectedItemRevision":${item.revision},"content":"고침"}""",
+            )
+            .patch("$items/${item.itemId}").then().statusCode(409)
+            .body("error.code", org.hamcrest.Matchers.equalTo("MEETING_REVIEW_CONFIRMED"))
+        assertThat(get(f.userId, f.noteId).items).hasSize(1)
+    }
+
+    @Test
     fun `주제 번호를 실어 추가하면 요약의 그 주제 members 에 서고 없는 번호는 400 이며 번호 없이 추가하면 요약이 그대로입니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
