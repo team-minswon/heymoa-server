@@ -8,6 +8,7 @@ import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
@@ -43,6 +44,7 @@ class MeetingReviewIT(
     private val add: AddMeetingReviewItemService,
     private val update: UpdateMeetingReviewItemService,
     private val get: GetMeetingReviewService,
+    private val getSummary: GetMeetingReviewSummaryService,
     private val capture: CaptureMeetingAnalysisRequestHandler,
     private val requests: MeetingAnalysisRequestRepository,
     private val fixtures: Fixtures,
@@ -164,6 +166,75 @@ class MeetingReviewIT(
         assertThat(cleared.items.single().assignee).isNull()
         assertThat(cleared.items.single().due).isEqualTo(LocalDate.parse("2026-09-18"))
         assertThat(proposals.findAllByNoteId(f.noteId).proposals).isEmpty()
+    }
+
+    @Test
+    fun `요약에 있는 주제 번호로 추가하면 저장되고 그 주제의 members 에만 합쳐지며 번호 없이 추가한 항목은 합쳐지지 않습니다`() {
+        val f = endedMeetingWithSummary()
+        val review = fixtures.meetingReview(f.noteId)
+
+        val added = add(f.userId, f.noteId, review.revision, ProposalKind.DECISION, "주제 안 결정", topicOrdinal = 2)
+        val plain = add(f.userId, f.noteId, added.revision, ProposalKind.QUESTION, "주제 밖 질문")
+
+        val stored = plain.items.single { it.content == "주제 안 결정" }
+        assertThat(stored.topicOrdinal).isEqualTo(2)
+        assertThat(plain.items.single { it.content == "주제 밖 질문" }.topicOrdinal).isNull()
+        val topics = getSummary(f.userId, f.noteId).topics.associateBy { it.ordinal }
+        assertThat(topics.getValue(1).members).isEmpty()
+        assertThat(topics.getValue(2).members.map { it.itemId }).containsExactly(stored.itemId)
+        assertThat(topics.getValue(2).members.single().uncertain).isFalse()
+    }
+
+    @Test
+    fun `요약에 없는 번호와 성공하지 않은 요약과 요약 없는 노트의 주제 번호는 TOPIC_UNKNOWN 으로 거절하고 저장하지 않습니다`() {
+        val f = endedMeetingWithSummary()
+        val review = fixtures.meetingReview(f.noteId)
+        val failed = fixtures.memberWithNote().also { endMeeting(it) }
+        val failedReview = fixtures.meetingReview(failed.noteId)
+        fixtures.meetingAnalysis(
+            failed.note,
+            failed.userId,
+            relationsResult = RELATIONS,
+            summary = MeetingRegionStatus.FAILED,
+        )
+        val none = fixtures.memberWithNote().also { endMeeting(it) }
+        val noneReview = fixtures.meetingReview(none.noteId)
+
+        listOf(Triple(f, review, 3), Triple(failed, failedReview, 1), Triple(none, noneReview, 1))
+            .forEach { (m, r, ordinal) ->
+                assertThatThrownBy {
+                    add(m.userId, m.noteId, r.revision, ProposalKind.DECISION, "결정", topicOrdinal = ordinal)
+                }.isInstanceOfSatisfying(MeetingReviewInvalidException::class.java) {
+                    assertThat(it.reasons).containsExactly(MeetingReviewRejectReason.TOPIC_UNKNOWN)
+                }
+                assertThat(get(m.userId, m.noteId).items).isEmpty()
+                assertThat(get(m.userId, m.noteId).revision).isEqualTo(r.revision)
+            }
+    }
+
+    private fun endMeeting(f: MemberWithNote) {
+        f.note.startMeetingBy(f.userId)
+        f.note.endMeeting(Instant.now())
+        notes.save(f.note)
+    }
+
+    /** 주제 1·2 가 있는 성공한 SUMMARY 를 가진 종료 회의. 클러스터는 멤버가 없다. */
+    private fun endedMeetingWithSummary(): MemberWithNote {
+        val f = fixtures.memberWithNote()
+        endMeeting(f)
+        val signals = """{"proposals":0,"conclusions":0,"open":0,"agendaSequence":null}"""
+        fun cluster(n: Int) =
+            """{"ordinal":$n,"agenda":null,"center":null,"members":[],"relations":[],"also":[],"signals":$signals}"""
+        fun paragraph(n: Int) = """{"ordinal":$n,"topic":"주제$n","slots":{"decisions":[],"actions":[],"issues":[],""" +
+            """"observations":[]},"sentences":[],"open":[]}"""
+        fixtures.meetingAnalysis(
+            f.note,
+            f.userId,
+            relationsResult = RELATIONS,
+            summaryResult = """{"clusters":[${cluster(1)},${cluster(2)}],"headline":null,"lead":[],""" +
+                """"paragraphs":[${paragraph(1)},${paragraph(2)}]}""",
+        )
+        return f
     }
 
     @Test
@@ -367,4 +438,8 @@ class MeetingReviewIT(
     private fun taskChange(proposal: ProposalRevisionProjection, target: String, segmentId: String) =
         """{"proposal":${reference(proposal)},"target":{"type":"APPROVED","itemId":"$target","revision":1},""" +
             """"status":"COMPLETED","reason":"끝났다고 말함","citations":["$segmentId"]}"""
+
+    private companion object {
+        const val RELATIONS = """{"contexts":[],"relations":[]}"""
+    }
 }

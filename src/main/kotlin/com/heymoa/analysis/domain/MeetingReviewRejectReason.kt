@@ -7,4 +7,5 @@ enum class MeetingReviewRejectReason {
     ASSIGNEE_NOT_ALLOWED,
     DECISION_TARGET_UNKNOWN,
     DECISION_NOT_ALLOWED,
+    TOPIC_UNKNOWN,
 }

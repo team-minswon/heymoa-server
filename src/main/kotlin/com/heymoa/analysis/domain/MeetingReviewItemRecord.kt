@@ -25,6 +25,7 @@ class MeetingReviewItemRecord private constructor(
     @Enumerated(EnumType.STRING) @Column(length = 24, nullable = false, updatable = false) val kind: ProposalKind,
     @Embedded val originalProposalRef: ReviewOriginalProposalRef?,
     @Column(length = 13, updatable = false) val authoredByUserId: String?,
+    @Column(updatable = false) val topicOrdinal: Int?,
     item: MeetingReviewItem,
 ) : AuditableEntity() {
     @Column(nullable = false)
@@ -103,6 +104,7 @@ class MeetingReviewItemRecord private constructor(
         assignee,
         due,
         decisions.sortedBy { it.targetId },
+        topicOrdinal,
     )
 
     fun update(next: MeetingReviewItem) {
@@ -122,7 +124,13 @@ class MeetingReviewItemRecord private constructor(
     }
 
     companion object {
-        fun of(item: MeetingReviewItem) =
-            MeetingReviewItemRecord(item.itemId, item.kind, item.originalProposalRef, item.authoredByUserId, item)
+        fun of(item: MeetingReviewItem) = MeetingReviewItemRecord(
+            item.itemId,
+            item.kind,
+            item.originalProposalRef,
+            item.authoredByUserId,
+            item.topicOrdinal,
+            item,
+        )
     }
 }

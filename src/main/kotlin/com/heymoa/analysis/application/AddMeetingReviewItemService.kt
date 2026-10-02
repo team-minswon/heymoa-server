@@ -3,6 +3,7 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.analysis.domain.ReviewCitation
@@ -20,6 +21,8 @@ class AddMeetingReviewItemService(
     private val segments: TranscriptSegmentRepository,
     private val assignees: AssigneeHandler,
     private val lifecycle: MeetingReviewLifecycleLog,
+    private val requests: MeetingAnalysisRequestRepository,
+    private val summaries: MeetingSummaryReader,
 ) {
     @Transactional
     operator fun invoke(
@@ -31,6 +34,7 @@ class AddMeetingReviewItemService(
         citations: List<ReviewCitation> = emptyList(),
         assignee: Assignee? = null,
         due: LocalDate? = null,
+        topicOrdinal: Int? = null,
     ): MeetingReviewSnapshot {
         val review = access.lockReview(userId, noteId)
         if (citations.any { segments.findByNoteIdAndId(noteId, it.segmentId) == null }) {
@@ -41,6 +45,10 @@ class AddMeetingReviewItemService(
         }
         if (assignee != null && !assignees.assignableOnNote(userId, noteId, assignee)) {
             throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_UNKNOWN)
+        }
+        // 락을 쥔 채 읽는다. 검토본이 생긴 뒤에는 분석 요청이 다시 생기지 않아 그 사이 요약이 바뀔 틈이 없다.
+        if (topicOrdinal != null && !hasTopic(noteId, topicOrdinal)) {
+            throw MeetingReviewInvalidException(MeetingReviewRejectReason.TOPIC_UNKNOWN)
         }
         review.add(
             expectedReviewVersion,
@@ -55,10 +63,17 @@ class AddMeetingReviewItemService(
                 userId,
                 assignee = assignee,
                 due = due,
+                topicOrdinal = topicOrdinal,
             ),
         )
         val snapshot = MeetingReviewSnapshot.of(review)
         lifecycle.saved(noteId, snapshot.id, snapshot.revision)
         return snapshot
+    }
+
+    private fun hasTopic(noteId: String, ordinal: Int): Boolean {
+        val region = requests.findLatestByNoteId(noteId)?.callbackBody?.let(summaries::summary)
+        return region?.status == MeetingRegionStatus.SUCCEEDED &&
+            region.result?.clusters?.any { it.ordinal == ordinal } == true
     }
 }
