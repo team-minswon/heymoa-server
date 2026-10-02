@@ -39,6 +39,7 @@ class TranscriptQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Transc
         noteId: String,
         afterStartedAtMs: Long,
         afterSequence: Long,
+        limit: Long?,
     ): List<TranscriptSegmentProjection> = queryFactory
         .select(projection)
         .from(transcriptSegment)
@@ -54,6 +55,7 @@ class TranscriptQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Transc
             ),
         )
         .orderBy(transcriptSegment.startedAtMs.asc(), transcriptSegment.sequence.asc())
+        .apply { if (limit != null) limit(limit) }
         .fetch()
 
     override fun findSegmentIdsByNoteId(noteId: String): List<String> = queryFactory

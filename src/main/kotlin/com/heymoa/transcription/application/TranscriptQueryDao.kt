@@ -10,7 +10,13 @@ interface TranscriptQueryDao {
      * 공개 전사의 정렬이 그 둘이고, `startedAtMs` 단독은 유일하지 않다. `segmentId`(TSID)는
      * 삽입 시각이고 `sequence` 는 도착 순서라 둘 다 이 정렬 축이 아니다.
      */
-    fun findAfter(noteId: String, afterStartedAtMs: Long, afterSequence: Long): List<TranscriptSegmentProjection>
+    fun findAfter(
+        noteId: String,
+        afterStartedAtMs: Long,
+        afterSequence: Long,
+        /** `null` 이면 끝까지. 외부 에이전트의 전사 읽기(APP-843)는 한 쪽씩 끊는다. */
+        limit: Long? = null,
+    ): List<TranscriptSegmentProjection>
 
     /**
      * 노트에 속한 세그먼트 id만. 근거(evidence)의 소속 검증용이다 —
