@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.TaskExecutor
 import org.springframework.core.task.TaskRejectedException
+import org.springframework.dao.ConcurrencyFailureException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
@@ -39,6 +40,13 @@ class RequestProjectSummaryOnKnowledgeChanged(
             handler.request(event.projectId, event.requestedBy)
         } catch (error: BaseException) {
             log.warn("개념 요약 요청 실패: projectId={}, reason={}", event.projectId, error.javaClass.simpleName)
+        } catch (error: ConcurrencyFailureException) {
+            // 접수가 재시도 상한까지 락 경합에 졌다. 요약은 파생 설명이고 다음 변경 계기가 다시 요청하므로 사람을 부르지 않는다
+            log.warn(
+                "개념 요약 접수 경합이 재시도 뒤에도 풀리지 않았습니다: projectId={}, reason={}",
+                event.projectId,
+                error.javaClass.simpleName,
+            )
         } catch (error: RuntimeException) {
             log.error("개념 요약 요청 실패: projectId={}", event.projectId, error)
         }
