@@ -165,6 +165,34 @@ class MeetingToolsIT(
         assertThat(badCursor.at("/result/content/0/text").asString()).contains("커서 없이 처음부터")
     }
 
+    /** 다른 범위의 커서를 받으면 그 위치보다 앞선 것이 전부 빠져 「비었다」로 읽힌다 — 형식 오류로 거절한다. */
+    @Test
+    fun `다른 회의나 프로젝트에서 받은 커서는 거절한다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        repeat(GetAgentMeetingTranscriptService.PAGE_SIZE + 1) {
+            segment(session, f.noteId, it + 1L, "발화", 1_000L + it)
+        }
+        val otherMeeting = requireNotNull(fixtures.note(f.project).id)
+        segment(requireNotNull(fixtures.session(otherMeeting).id), otherMeeting, 1, "앞선 발화", 0)
+        val transcriptCursor = call(token, "get_meeting_transcript", "meetingId" to f.noteId)
+            .at("/result/structuredContent/nextCursor").asString()
+        val listCursor = call(token, "list_meetings", "projectId" to f.projectId, "limit" to 1)
+            .at("/result/structuredContent/nextCursor").asString()
+        val otherProject = fixtures.project(f.workspace, "다른 프로젝트")
+        fixtures.note(otherProject)
+
+        val transcript =
+            call(token, "get_meeting_transcript", "meetingId" to otherMeeting, "cursor" to transcriptCursor)
+        val list = call(token, "list_meetings", "projectId" to requireNotNull(otherProject.id), "cursor" to listCursor)
+
+        listOf(transcript, list).forEach {
+            assertThat(it.at("/result/isError").asBoolean()).`as`(it.toString()).isTrue()
+            assertThat(it.at("/result/content/0/text").asString()).contains("커서 없이 처음부터")
+        }
+    }
+
     /** 사용 내역에는 도구 이름과 건수만 — 표에 본문 열이 없다(APP-803). 건수는 이번 응답의 발화 수다. */
     @Test
     fun `사용 내역에는 전사 도구 이름과 발화 수만 남는다`() {

@@ -32,18 +32,19 @@ class MeetingTools(private val tools: McpToolFactory) {
             required = listOf("projectId"),
         ),
     ) { delegation, arguments ->
-        val cursor = (arguments["cursor"] as String?)?.let(MeetingCursor::parse)
+        val projectId = arguments["projectId"] as String
+        val cursor = (arguments["cursor"] as String?)?.let { MeetingCursor.parse(it, projectId) }
         val limit = (arguments["limit"] as Number?)?.toInt() ?: 20
         val page = getMeetings(
             delegation.userId,
             delegation.workspaceId,
-            arguments["projectId"] as String,
+            projectId,
             limit,
             cursor?.sortedAt,
             cursor?.meetingId,
         )
         val structured = buildMap {
-            put("projectId", arguments["projectId"])
+            put("projectId", projectId)
             put(
                 "meetings",
                 page.meetings.map {
@@ -60,7 +61,7 @@ class MeetingTools(private val tools: McpToolFactory) {
             )
             if (page.hasMore) {
                 val last = page.meetings.last()
-                put("nextCursor", MeetingCursor(last.sortedAt, last.meetingId).encode())
+                put("nextCursor", MeetingCursor(projectId, last.sortedAt, last.meetingId).encode())
             }
         }
         ToolOutput(structured, page.meetings.size)
@@ -77,11 +78,12 @@ class MeetingTools(private val tools: McpToolFactory) {
                 "evidenceId 로 쓸 수 있습니다.",
             inputSchema = schema("meetingId" to ID, "cursor" to CURSOR, required = listOf("meetingId")),
         ) { delegation, arguments ->
-            val cursor = (arguments["cursor"] as String?)?.let(SegmentCursor::parse)
+            val meetingId = arguments["meetingId"] as String
+            val cursor = (arguments["cursor"] as String?)?.let { SegmentCursor.parse(it, meetingId) }
             val page = getTranscript(
                 delegation.userId,
                 delegation.workspaceId,
-                arguments["meetingId"] as String,
+                meetingId,
                 cursor?.startedAtMs,
                 cursor?.sequence,
             )
@@ -107,23 +109,27 @@ class MeetingTools(private val tools: McpToolFactory) {
                 )
                 if (page.hasMore) {
                     val last = page.lines.last()
-                    put("nextCursor", SegmentCursor(last.startedAtMs, last.sequence).encode())
+                    put("nextCursor", SegmentCursor(page.meetingId, last.startedAtMs, last.sequence).encode())
                 }
             }
             ToolOutput(structured, page.lines.size)
         }
 
-    /** 회의 목록의 이어 읽기 자리 — 정렬 축 (시각, ID). 시각은 µs 까지 저장돼 ISO 문자열 그대로 주고받는다. */
-    private data class MeetingCursor(val sortedAt: Instant, val meetingId: String) {
-        fun encode() = "$sortedAt,$meetingId"
+    /**
+     * 회의 목록의 이어 읽기 자리 — 정렬 축 (시각, ID). 시각은 µs 까지 저장돼 ISO 문자열 그대로 주고받는다.
+     * 프로젝트에 묶는다 — 다른 프로젝트의 커서는 그 시각보다 최근 회의를 조용히 빼므로 형식 오류로 거절한다.
+     */
+    private data class MeetingCursor(val projectId: String, val sortedAt: Instant, val meetingId: String) {
+        fun encode() = "$projectId,$sortedAt,$meetingId"
 
         companion object {
-            fun parse(value: String): MeetingCursor {
-                val at = value.substringBeforeLast(',', "")
-                val id = value.substringAfterLast(',', "")
-                if (at.isEmpty() || id.isEmpty()) throw ProjectKnowledgePageInvalidException()
+            fun parse(value: String, projectId: String): MeetingCursor {
+                val parts = value.split(',')
+                if (parts.size != 3 || parts[0] != projectId || parts[2].isEmpty()) {
+                    throw ProjectKnowledgePageInvalidException()
+                }
                 return try {
-                    MeetingCursor(Instant.parse(at), id)
+                    MeetingCursor(projectId, Instant.parse(parts[1]), parts[2])
                 } catch (_: DateTimeParseException) {
                     throw ProjectKnowledgePageInvalidException()
                 }
@@ -131,17 +137,22 @@ class MeetingTools(private val tools: McpToolFactory) {
         }
     }
 
-    /** 전사의 이어 읽기 자리 — 정렬 축 `(startedAtMs, sequence)`. 시각만으로는 같은 ms 발화가 쪽 경계에서 빠진다. */
-    private data class SegmentCursor(val startedAtMs: Long, val sequence: Long) {
-        fun encode() = "$startedAtMs:$sequence"
+    /**
+     * 전사의 이어 읽기 자리 — 정렬 축 `(startedAtMs, sequence)`. 시각만으로는 같은 ms 발화가 쪽 경계에서 빠진다.
+     * 회의에 묶는다 — 다른 회의의 커서는 빈 전사를 성공으로 돌려줘 그 회의가 비었다고 읽히므로 거절한다.
+     */
+    private data class SegmentCursor(val meetingId: String, val startedAtMs: Long, val sequence: Long) {
+        fun encode() = "$meetingId:$startedAtMs:$sequence"
 
         companion object {
-            fun parse(value: String): SegmentCursor {
+            fun parse(value: String, meetingId: String): SegmentCursor {
                 val parts = value.split(':')
-                val at = parts.getOrNull(0)?.toLongOrNull()?.takeIf { it >= 0 }
-                val sequence = parts.getOrNull(1)?.toLongOrNull()?.takeIf { it >= 0 }
-                if (parts.size != 2 || at == null || sequence == null) throw ProjectKnowledgePageInvalidException()
-                return SegmentCursor(at, sequence)
+                val at = parts.getOrNull(1)?.toLongOrNull()?.takeIf { it >= 0 }
+                val sequence = parts.getOrNull(2)?.toLongOrNull()?.takeIf { it >= 0 }
+                if (parts.size != 3 || parts[0] != meetingId || at == null || sequence == null) {
+                    throw ProjectKnowledgePageInvalidException()
+                }
+                return SegmentCursor(meetingId, at, sequence)
             }
         }
     }
