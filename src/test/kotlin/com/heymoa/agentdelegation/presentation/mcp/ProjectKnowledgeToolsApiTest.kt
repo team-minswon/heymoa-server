@@ -85,6 +85,29 @@ class ProjectKnowledgeToolsApiTest(
         assertThat(relation.at("/source/meetingId").asString()).isEqualTo(f.noteId)
     }
 
+    /** 근거 시각은 그 발화가 나온 회의의 축이다 — 두 회의에서 이어진 할 일도 발화마다 자기 회의의 `atMs` 다(APP-853). */
+    @Test
+    fun `근거 발화마다 자기 회의의 atMs 가 붙고 그 값을 fromMs 로 넘겨 근거 앞뒤를 읽는다`() {
+        val f = fixtures.memberWithNote(title = "결제 회의")
+        val later = fixtures.note(f.project, "후속 회의")
+        val first = fixtures.meetingApproval(f)
+        val second = fixtures.meetingApproval(f, note = later, approvalVersion = 2)
+        val task = fixtures.task(f.projectId, "결제 재시도 로그 정리", approvalId = first.id)
+        val taskId = requireNotNull(task.id)
+        val early = citeForTask(f.noteId, first.id, taskId, task.revision, startedAtMs = 4_210_000)
+        val late = citeForTask(requireNotNull(later.id), second.id, taskId, task.revision, startedAtMs = 600_000)
+        val token = token(f)
+
+        val evidence = call(token, "get_project_item", "projectId" to f.projectId, "itemId" to taskId)
+            .at("/evidence/items").values().associate { it.at("/evidenceId").asString() to it.at("/atMs").asLong() }
+        // 근거 시각에서 2분을 뺀 자리부터 읽으면 그 근거 발화가 같은 atMs 로 그 쪽에 있다
+        val around = call(token, "get_meeting_transcript", "meetingId" to f.noteId, "fromMs" to 4_210_000 - 120_000)
+            .at("/transcript/segments").values().single { it.at("/segmentId").asString() == early }
+
+        assertThat(evidence).containsExactlyInAnyOrderEntriesOf(mapOf(early to 4_210_000L, late to 600_000L))
+        assertThat(around.at("/atMs").asLong()).isEqualTo(evidence.getValue(early))
+    }
+
     @Test
     fun `미완료 할 일은 화면의 할 일 API 와 같은 항목을 같은 출처로 낸다`() {
         val f = fixtures.memberWithNote()
@@ -264,6 +287,30 @@ class ProjectKnowledgeToolsApiTest(
             kind = "SUPERSEDES",
         )
         return Seeded(decision.itemId, previous.itemId, requireNotNull(task.id), requireNotNull(relation.id))
+    }
+
+    /** 회의 하나에서 [startedAtMs] 에 나온 발화를 인용한 할 일 항목을 그 회의 승인본으로 남긴다. 인용한 발화 ID 를 돌려준다. */
+    private fun citeForTask(
+        noteId: String,
+        approvalId: String,
+        taskId: String,
+        taskRevision: Long,
+        startedAtMs: Long,
+    ): String {
+        val session = requireNotNull(fixtures.session(noteId).id)
+        val segment = requireNotNull(
+            segments.save(
+                TranscriptSegment.create(session, noteId, 1, "재시도 로그부터 정리하죠", startedAtMs, startedAtMs + 2_000),
+            ).id,
+        )
+        val action = item(ProposalKind.ACTION_ITEM, "결제 재시도 로그 정리", segment)
+        reviews.save(
+            MeetingReview.create(noteId, listOf(action)).apply {
+                linkTask(action.itemId, taskId, taskRevision)
+                approve(approvalId)
+            },
+        )
+        return segment
     }
 
     private fun item(kind: ProposalKind, content: String, cited: String? = null) = MeetingReviewItem(

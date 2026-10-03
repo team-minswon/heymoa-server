@@ -90,9 +90,11 @@ class ReceiveProjectSummaryCallbackServiceIT(
         )
         val id = TSID.Factory.getTsid().toString()
         val requestBody = capture(f.userId, f.workspaceId, f.projectId, id, 0, 1)
-        assertThat(
-            inputReader.read(requestBody),
-        ).isEqualTo(readKnowledge(f.userId, f.workspaceId, f.projectId).current())
+        // 근거의 회의 안 시각(atMs)은 외부 에이전트에게만 내보내고 ai 요청에는 싣지 않는다(APP-853) — 보관한 판에 없는 게 맞다
+        assertThat(inputReader.read(requestBody))
+            .usingRecursiveComparison()
+            .ignoringFields("evidence.atMs")
+            .isEqualTo(readKnowledge(f.userId, f.workspaceId, f.projectId).current())
         val callback = success(id, f.projectId)
         val statement = callback["result"]["statements"][0] as ObjectNode
         val source = mapper.createObjectNode().put("type", "APPROVED").apply {

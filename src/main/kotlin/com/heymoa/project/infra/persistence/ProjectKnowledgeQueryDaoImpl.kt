@@ -471,11 +471,13 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
     ): List<ProjectKnowledgeEvidence> {
         if (segmentIds.isEmpty()) return emptyList()
         val s = transcriptSegment
-        val select = query.select(QKnowledgeEvidenceRow(s.id, s.noteId, s.text))
+        val select = query.select(QKnowledgeEvidenceRow(s.id, s.noteId, s.text, s.startedAtMs))
             .from(s).join(note).on(note.id.eq(s.noteId))
             .where(note.projectId.eq(projectId), s.id.`in`(segmentIds), after?.let { s.id.gt(it) })
             .orderBy(s.id.asc())
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
-        return rows.map { ProjectKnowledgeEvidence(it.segmentId, it.noteId, it.segmentId, it.text, null) }
+        return rows.map {
+            ProjectKnowledgeEvidence(it.segmentId, it.noteId, it.segmentId, it.text, null, atMs = it.startedAtMs)
+        }
     }
 }

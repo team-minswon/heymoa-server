@@ -51,4 +51,5 @@ data class KnowledgeEvidenceRow @QueryProjection constructor(
     val segmentId: String,
     val noteId: String,
     val text: String,
+    val startedAtMs: Long,
 )
