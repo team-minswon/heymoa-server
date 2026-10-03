@@ -54,7 +54,13 @@ sealed interface AgentChatEvent {
         val url: String?,
     ) : AgentChatEvent
 
-    /** 행을 만들지 않는 프레임. `message_start`·`error`·`turn_failed`·`turn_cancelled` 와 모르는 이름이다. */
+    /**
+     * ai 의 `error`. [code] 는 ai 의 문자열 그대로이고 `[A-Z][A-Z0-9_]{0,63}` 형식일 때만 든다 —
+     * 그 밖(없음·문자열이 아님·형식 위반)은 null. 턴의 실패 코드는 이 값을 근거로 server 가 정한다.
+     */
+    data class Error(override val frame: StreamFrame, val code: String?) : AgentChatEvent
+
+    /** 행을 만들지 않는 프레임. `message_start`·`turn_failed`·`turn_cancelled` 와 모르는 이름이다. */
     data class Other(override val frame: StreamFrame) : AgentChatEvent
 }
 

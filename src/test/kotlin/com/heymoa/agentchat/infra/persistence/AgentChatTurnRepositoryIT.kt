@@ -160,4 +160,14 @@ class AgentChatTurnRepositoryIT(
 
         assertThat(repository.findById(turnId)).isNull()
     }
+
+    /** 새 server 가 쓴 코드를 구 server 로 롤백해 읽어도 조회가 터지지 않는다(APP-857). */
+    @Test
+    fun `모르는 실패 코드는 UPSTREAM_ERROR 로 읽는다`() {
+        val turnId = startTurn(newChatId())
+        repository.settle(turnId, AgentChatTurnStatus.FAILED, TurnFailureCode.UPSTREAM_ERROR, Instant.now())
+        jdbcTemplate.update("update agent_chat_turns set failure_code = ? where id = ?", "FROM_THE_FUTURE", turnId)
+
+        assertThat(requireNotNull(repository.findById(turnId)).failureCode).isEqualTo(TurnFailureCode.UPSTREAM_ERROR)
+    }
 }

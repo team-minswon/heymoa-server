@@ -176,6 +176,8 @@ class ExposedEnumContractTest {
             "APPROVAL_EXPIRED",
             "STREAM_INTERRUPTED",
             "CAPACITY_EXCEEDED",
+            // ai 가 배포·재시작으로 턴을 멈춘다고 알렸다(APP-857). 같은 요청을 다시 보내도 된다.
+            "SERVICE_RESTARTING",
             "INTERNAL_ERROR",
         )
     }

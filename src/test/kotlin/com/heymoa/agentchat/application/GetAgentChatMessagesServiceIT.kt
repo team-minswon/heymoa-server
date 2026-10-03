@@ -194,6 +194,16 @@ class GetAgentChatMessagesServiceIT(
     }
 
     @Test
+    fun `SERVICE_RESTARTING 으로 끝난 턴은 lastTurn 에 그 코드로 나간다`() {
+        val (f, chatId, turnId) = fixtures.liveTurn()
+        turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, TurnFailureCode.SERVICE_RESTARTING, Instant.now())
+
+        val history = service(f.userId, chatId)
+
+        assertThat(history.lastTurn?.failureCode).isEqualTo(TurnFailureCode.SERVICE_RESTARTING)
+    }
+
+    @Test
     fun `턴이 하나도 없으면 둘 다 null 이다`() {
         val f = fixtures.memberWithNote()
         val chatId = newChatId(f.userId, f.workspaceId)

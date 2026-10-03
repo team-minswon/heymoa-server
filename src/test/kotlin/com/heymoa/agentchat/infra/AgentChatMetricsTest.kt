@@ -22,6 +22,7 @@ class AgentChatMetricsTest :
             AgentChatMetrics.OUTCOME_CANCELLED,
             AgentChatMetrics.OUTCOME_WAITING_APPROVAL,
             AgentChatMetrics.OUTCOME_FAILED,
+            AgentChatMetrics.OUTCOME_SERVICE_RESTARTING,
         )
 
         fun metrics(testWorkspaceIds: Set<String> = emptySet()) = AgentChatMetrics(TestTraffic(testWorkspaceIds))
