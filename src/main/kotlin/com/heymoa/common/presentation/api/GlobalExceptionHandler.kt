@@ -128,8 +128,13 @@ class GlobalExceptionHandler {
      * | 누가 | 레벨 |
      * |---|---|
      * | 화면. 예상된 4xx | INFO, 스택 없음 |
-     * | 화면, 그러나 외부 연동 실패를 안고 왔다 (`logsStackTrace`) | WARN + 스택 |
-     * | 인프라. 5xx 로 매핑된 업무 예외 | WARN |
+     * | 화면, 그러나 외부 연동 실패를 안고 왔다 (`logsStackTrace`) | WARN, 스택 없음 |
+     * | 인프라. 5xx 로 매핑된 업무 예외 | WARN, 스택 없음 |
+     * | 우리. 매핑 누락 500 | ERROR + 스택 |
+     *
+     * 줄에는 예외 이름·상태·메서드·경로만 key=value 로 싣는다. 예외 메시지는 사용자 값이나 외부
+     * 응답을 물고 올 수 있어 싣지 않고, 어느 예외인지는 이름이 가른다. 외부 연동 실패는 cause 가
+     * 외부 응답을 안고 올 수 있어 스택 대신 cause 의 이름만 남긴다.
      *
      * 4xx 전부를 WARN 으로 찍던 시절엔 재로그인과 봇의 경로 스캔이 WARN 의 70% 였다.
      * 정상 흐름이 WARN 을 채우면 진짜 WARN 이 안 보인다.
@@ -308,18 +313,47 @@ class GlobalExceptionHandler {
             // 아무도 몰랐다. 500 으로 보내고, 아래 공통 경로가 5xx 라서 ERROR 로 남긴다.
             else -> AppErrorType.INTERNAL_SERVER_ERROR
         }
-        // 업무 예외의 메시지는 우리가 쓴 것이라 싣는다. 메시지 없이 던지는 예외가 있어서
-        // (`BaseException: null`) 예외 이름이 없으면 어느 예외인지조차 알 수 없다.
-        val line = "${line(e, errorType.status, request)}: ${e.message}"
+        val status = errorType.status.value()
+        val exception = e.javaClass.simpleName
         when {
             // 매핑에서 빠진 예외는 우리 실수다. 사람이 봐야 한다
-            errorType == AppErrorType.INTERNAL_SERVER_ERROR -> log.error(line, e)
+            errorType == AppErrorType.INTERNAL_SERVER_ERROR ->
+                log.error(
+                    "업무 예외 매핑 실패: exception={}, status={}, method={}, uri={}",
+                    exception,
+                    status,
+                    request.method,
+                    request.requestURI,
+                    e,
+                )
 
-            e.logsStackTrace -> log.warn(line, e)
+            e.logsStackTrace ->
+                log.warn(
+                    "업무 예외 거절: exception={}, causeException={}, status={}, method={}, uri={}",
+                    exception,
+                    e.cause?.javaClass?.simpleName,
+                    status,
+                    request.method,
+                    request.requestURI,
+                )
 
-            errorType.status.is5xxServerError -> log.warn(line)
+            errorType.status.is5xxServerError ->
+                log.warn(
+                    "업무 예외 거절: exception={}, status={}, method={}, uri={}",
+                    exception,
+                    status,
+                    request.method,
+                    request.requestURI,
+                )
 
-            else -> log.info(line)
+            else ->
+                log.info(
+                    "업무 예외 거절: exception={}, status={}, method={}, uri={}",
+                    exception,
+                    status,
+                    request.method,
+                    request.requestURI,
+                )
         }
 
         val response = when (e) {
@@ -362,8 +396,7 @@ class GlobalExceptionHandler {
     )
     fun handleErrorResponse(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
         val status = (e as ErrorResponse).statusCode
-        val line = line(e, status, request)
-        if (status.is5xxServerError) log.warn(line) else log.info(line)
+        logRejected(e, status, request)
         val errorType = AppErrorType.fromStatus(status)
         val details = fieldErrorsOf(e)
         // 코드는 범용으로 접어도 상태는 Spring 이 정한 것을 그대로 낸다 — 406·422·429 를 400 으로
@@ -428,12 +461,12 @@ class GlobalExceptionHandler {
     )
     fun handleBadRequest(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
         val errorType = AppErrorType.BAD_REQUEST
-        log.info(line(e, errorType.status, request))
+        logRejected(e, errorType.status, request)
         return ResponseEntity(AppResponse.error(errorType), errorType.status)
     }
 
     /**
-     * 다른 요청이 먼저 썼다 — 409 이고 스택은 남긴다. `TransientDataAccessException` 계층 아래라
+     * 다른 요청이 먼저 썼다 — 409 이고 WARN 이다. 재시도로 풀리는 이상이라 스택은 안 붙인다. `TransientDataAccessException` 계층 아래라
      * 이 핸들러가 더 구체적이어야 503 에 안 먹힌다.
      *
      * `DataIntegrityViolationException` 은 **여기서 받지 않는다.** 유일 제약의 경합은 발생 지점이
@@ -446,13 +479,13 @@ class GlobalExceptionHandler {
         request: HttpServletRequest,
     ): ResponseEntity<AppResponse<Unit>> {
         val errorType = AppErrorType.CONFLICT
-        log.warn(line(e, errorType.status, request), e)
+        logRejected(e, errorType.status, request, warn = true)
         return ResponseEntity(AppResponse.error(errorType), errorType.status)
     }
 
     /**
      * Spring 이 「다시 하면 될 수 있다」로 정의한 계층 — 락 대기 실패, 쿼리 타임아웃, 일시적 연결
-     * 문제. 500 은 「우리 버그」라는 뜻이라 틀리다. 503 으로 보내고 WARN + 스택.
+     * 문제. 500 은 「우리 버그」라는 뜻이라 틀리다. 503 으로 보내고 WARN 이다. 스택은 안 붙인다.
      */
     @ExceptionHandler(TransientDataAccessException::class)
     fun handleTransient(
@@ -460,7 +493,7 @@ class GlobalExceptionHandler {
         request: HttpServletRequest,
     ): ResponseEntity<AppResponse<Unit>> {
         val errorType = AppErrorType.SERVICE_UNAVAILABLE
-        log.warn(line(e, errorType.status, request), e)
+        logRejected(e, errorType.status, request)
         return ResponseEntity(AppResponse.error(errorType), errorType.status)
     }
 
@@ -498,18 +531,26 @@ class GlobalExceptionHandler {
     }
 
     /**
-     * 한 줄 모양을 통일한다. Loki 에서 `exception_type` 없이도 예외·상태·요청이 한 줄로 읽힌다.
+     * 거절 한 줄. 4xx 는 INFO, 5xx 는 WARN(낙관적 락 409 는 [warn] 으로 WARN)이고 스택은 안 붙인다 — 예상된 이상이다.
      *
      * **`e.message` 를 안 싣는다.** 프레임워크 예외의 메시지는 거부된 값을 그대로 물고 온다 —
      * `MethodArgumentTypeMismatchException` 은 변환에 실패한 경로·쿼리 값을, `MethodArgumentNotValid`
      * 는 `rejected value [...]` 를, `HttpMessageNotReadable` 은 본문 조각을 담는다. 경로 파라미터
      * 자리에 토큰이 잘못 실려 와도 그대로 Loki 에 남는다(rule `logging`).
-     *
-     * 우리가 쓴 메시지(`BaseException`)만 부르는 쪽이 따로 붙이고, 스택을 다는 자리는 스택이
-     * 이미 같은 것을 담고 있어 줄에 또 적지 않는다.
      */
-    private fun line(e: Exception, status: HttpStatusCode, request: HttpServletRequest): String =
-        "${e.javaClass.simpleName} ${status.value()} ${request.method} ${request.requestURI}"
+    private fun logRejected(
+        e: Exception,
+        status: HttpStatusCode,
+        request: HttpServletRequest,
+        warn: Boolean = status.is5xxServerError,
+    ) {
+        val message = "요청 거절: exception={}, status={}, method={}, uri={}"
+        if (warn) {
+            log.warn(message, e.javaClass.simpleName, status.value(), request.method, request.requestURI)
+        } else {
+            log.info(message, e.javaClass.simpleName, status.value(), request.method, request.requestURI)
+        }
+    }
 
     /**
      * ★ **끊김은 맨 앞에서 한 번만 가른다.** 브라우저가 끊은 것은 서버 고장이 아닌데, 응답
@@ -537,29 +578,46 @@ class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception::class)
     fun handleException(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>>? {
-        val where = "${request.method} ${request.requestURI}"
         if (e is AsyncRequestNotUsableException) {
             val cause = e.cause
             if (cause != null && DisconnectedClientHelper.isClientDisconnectedException(cause)) {
-                log.info("클라이언트가 끊었습니다: {} - {}", where, cause.message)
+                logDisconnected(cause, request)
             } else {
-                log.warn("비동기 응답을 쓸 수 없습니다: {} - {}", where, e.message, e)
+                // 원인을 모르는 WARN 이다. 스택 대신 원인 이름을 남긴다.
+                log.warn(
+                    "비동기 응답 쓰기 실패: exception={}, causeException={}, method={}, uri={}",
+                    e.javaClass.simpleName,
+                    cause?.javaClass?.simpleName,
+                    request.method,
+                    request.requestURI,
+                )
             }
             return null
         }
         if (isClientDisconnect(e)) {
-            log.info("클라이언트가 끊었습니다: {} - {}", where, NestedExceptionUtils.getMostSpecificCause(e).message)
+            logDisconnected(e, request)
             return null
         }
         val errorType = AppErrorType.INTERNAL_SERVER_ERROR
-        if (e is HttpMessageNotWritableException) {
-            log.error("응답 직렬화 실패: {}", line(e, errorType.status, request), e)
+        val message = if (e is HttpMessageNotWritableException) {
+            "응답 직렬화 실패: exception={}, status={}, method={}, uri={}"
         } else {
-            log.error(line(e, errorType.status, request), e)
+            "요청 처리 실패: exception={}, status={}, method={}, uri={}"
         }
+        log.error(message, e.javaClass.simpleName, errorType.status.value(), request.method, request.requestURI, e)
 
         val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
+    }
+
+    /**
+     * 끊김 원인 문구를 코드로 접어 싣는다 — 원인 예외의 메시지를 그대로 싣지 않는다. 문구가
+     * 없으면 `unknown` 이다.
+     */
+    private fun logDisconnected(e: Throwable, request: HttpServletRequest) {
+        val cause = NestedExceptionUtils.getMostSpecificCause(e).message?.lowercase().orEmpty()
+        val reason = DISCONNECT_PHRASES.firstOrNull { it in cause }?.replace(' ', '_') ?: "unknown"
+        log.info("클라이언트 연결 끊김 무시: reason={}, method={}, uri={}", reason, request.method, request.requestURI)
     }
 
     private companion object {

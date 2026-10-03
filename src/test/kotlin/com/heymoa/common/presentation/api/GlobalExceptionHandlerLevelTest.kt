@@ -5,6 +5,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
+import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.integration.application.exception.OAuthExchangeException
 import com.heymoa.project.application.exception.ProjectAnalysisRequestNotFoundException
@@ -70,20 +71,21 @@ class GlobalExceptionHandlerLevelTest :
                 appender.list[0].throwableProxy.shouldBeNull()
             }
 
-            it("한 줄에 예외 이름·상태·메서드와 경로가 있다 — Loki 에서 exception_type 없이도 읽힌다") {
+            it("한 줄에 예외 이름·상태·메서드와 경로가 key=value 로 있다 — Loki 에서 바로 뽑힌다") {
                 handler.handleBaseException(InvalidRefreshTokenException(), request)
 
                 val message = appender.list[0].formattedMessage
-                message shouldContain "InvalidRefreshTokenException"
-                message shouldContain "401"
-                message shouldContain "POST /v1/auth/refresh"
+                message shouldContain "exception=InvalidRefreshTokenException"
+                message shouldContain "status=401"
+                message shouldContain "method=POST"
+                message shouldContain "uri=/v1/auth/refresh"
             }
         }
 
         describe("프로젝트 분석 요청 본문 조회가 404 일 때") {
             val internal = MockHttpServletRequest("GET", "/internal/v1/project-analyses/0HZX2K7M9Q4AR")
 
-            it("밀림과 요청 없음은 같은 응답 코드를 주되 로그 줄의 예외 이름과 메시지가 다르다") {
+            it("밀림과 요청 없음은 같은 응답 코드를 주되 로그 줄의 예외 이름이 다르다") {
                 val superseded = handler.handleBaseException(ProjectAnalysisRequestSupersededException(), internal)
                 val supersededLine = appender.list.single().formattedMessage
                 appender.list.clear()
@@ -96,10 +98,10 @@ class GlobalExceptionHandlerLevelTest :
                     AppErrorType.PROJECT_ANALYSIS_REQUEST_NOT_FOUND.name
                 missing.body.shouldNotBeNull().error.shouldNotBeNull().code shouldBe
                     AppErrorType.PROJECT_ANALYSIS_REQUEST_NOT_FOUND.name
-                supersededLine shouldContain "ProjectAnalysisRequestSupersededException 404 GET"
-                supersededLine shouldContain "더 새 요청에 밀려"
-                missingLine shouldContain "ProjectAnalysisRequestNotFoundException 404 GET"
-                missingLine shouldContain "찾을 수 없습니다"
+                supersededLine shouldContain "exception=ProjectAnalysisRequestSupersededException"
+                supersededLine shouldContain "status=404"
+                missingLine shouldContain "exception=ProjectAnalysisRequestNotFoundException"
+                missingLine shouldContain "status=404"
             }
 
             it("밀림도 예상된 4xx 라 INFO 이고 스택이 없다") {
@@ -112,11 +114,17 @@ class GlobalExceptionHandlerLevelTest :
         }
 
         describe("외부 연동 실패를 안고 온 업무 예외는") {
-            it("logsStackTrace 선언대로 WARN + 스택이다") {
-                handler.handleBaseException(OAuthExchangeException("토큰 교환 실패", RuntimeException("upstream")), request)
+            it("WARN 이고 스택이 없다 — 외부 응답이 cause 에 실려 올 수 있어 예외 이름만 남긴다") {
+                handler.handleBaseException(
+                    OAuthExchangeException("토큰 교환 실패", RuntimeException("upstream-secret")),
+                    request,
+                )
 
                 appender.list[0].level shouldBe Level.WARN
-                appender.list[0].throwableProxy.shouldNotBeNull()
+                appender.list[0].throwableProxy.shouldBeNull()
+                appender.list[0].formattedMessage shouldContain "exception=OAuthExchangeException"
+                appender.list[0].formattedMessage shouldContain "causeException=RuntimeException"
+                appender.list[0].formattedMessage shouldNotContain "upstream-secret"
             }
         }
 
@@ -159,14 +167,14 @@ class GlobalExceptionHandlerLevelTest :
         }
 
         describe("일시적 인프라 실패는") {
-            it("락 대기 실패가 503 WARN + 스택이다 — 다시 하면 되는데 500 은 「우리 버그」라는 뜻이다") {
+            it("락 대기 실패가 503 WARN 이고 스택이 없다 — 다시 하면 되는데 500 은 「우리 버그」라는 뜻이다") {
                 val response = handler.handleTransient(PessimisticLockingFailureException("lock wait"), request)
 
                 response.statusCode shouldBe HttpStatus.SERVICE_UNAVAILABLE
                 response.body.shouldNotBeNull().error.shouldNotBeNull().code shouldBe
                     AppErrorType.SERVICE_UNAVAILABLE.name
                 appender.list[0].level shouldBe Level.WARN
-                appender.list[0].throwableProxy.shouldNotBeNull()
+                appender.list[0].throwableProxy.shouldBeNull()
             }
 
             it("쿼리 타임아웃도 503 이다") {
@@ -176,13 +184,13 @@ class GlobalExceptionHandlerLevelTest :
         }
 
         describe("상태 충돌은") {
-            it("낙관적 락 실패가 409 WARN + 스택이다 — TransientDataAccessException 아래 있지만 503 이 아니다") {
+            it("낙관적 락 실패가 409 WARN 이고 스택이 없다 — TransientDataAccessException 아래 있지만 503 이 아니다") {
                 val response = handler.handleConflict(OptimisticLockingFailureException("stale"), request)
 
                 response.statusCode shouldBe HttpStatus.CONFLICT
                 response.body.shouldNotBeNull().error.shouldNotBeNull().code shouldBe AppErrorType.CONFLICT.name
                 appender.list[0].level shouldBe Level.WARN
-                appender.list[0].throwableProxy.shouldNotBeNull()
+                appender.list[0].throwableProxy.shouldBeNull()
             }
 
             it("캐치올까지 온 제약 위반은 500 ERROR 다 — 경합은 발생 지점이 업무 예외로 바꾸고, 여기 온 것은 데이터 결함이다") {
@@ -218,15 +226,28 @@ class GlobalExceptionHandlerLevelTest :
 
                 val message = appender.list[0].formattedMessage
                 message shouldNotContain rejected
-                message shouldContain "HttpMessageNotReadableException"
-                message shouldContain "400"
-                message shouldContain "POST /v1/auth/refresh"
+                message shouldContain "exception=HttpMessageNotReadableException"
+                message shouldContain "status=400"
+                message shouldContain "method=POST"
+                message shouldContain "uri=/v1/auth/refresh"
             }
 
-            it("업무 예외는 우리가 쓴 메시지를 싣는다 — 그건 우리 문장이다") {
-                handler.handleBaseException(InvalidRefreshTokenException("세션이 만료되었습니다"), request)
+            it("★ 업무 예외의 메시지도 안 싣는다 — 메시지에 사용자 값이 실려 올 수 있다. 예외 이름이 구분한다") {
+                handler.handleBaseException(InvalidRefreshTokenException("세션이 만료되었습니다 user-secret"), request)
 
-                appender.list[0].formattedMessage shouldContain "세션이 만료되었습니다"
+                appender.list[0].formattedMessage shouldNotContain "user-secret"
+                appender.list[0].formattedMessage shouldNotContain "세션이 만료되었습니다"
+            }
+
+            it("★ 5xx 매핑 누락의 ERROR 는 스택을 붙이고 줄에는 예외 이름과 상태가 있다") {
+                handler.handleBaseException(UnmappedTestException(), request)
+
+                appender.list[0].level shouldBe Level.ERROR
+                appender.list[0].throwableProxy.shouldNotBeNull()
+                appender.list[0].formattedMessage shouldContain "exception=UnmappedTestException"
+                appender.list[0].formattedMessage shouldContain "status=500"
             }
         }
     })
+
+private class UnmappedTestException : BaseException("매핑에 없는 예외")
