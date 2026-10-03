@@ -42,7 +42,7 @@ class CreateAgentDelegationService(
         // 락이 방금 읽어 영속성 컨텍스트에 있다 — 다시 질의하지 않는다
         val workspaceName = requireNotNull(workspaceRepository.findById(workspaceId)).name
         log.info(
-            "외부 에이전트 위임 생성: userId={}, workspaceId={}, delegationId={}",
+            "외부 에이전트 위임 생성 완료: userId={}, workspaceId={}, delegationId={}",
             userId,
             workspaceId,
             delegationId,

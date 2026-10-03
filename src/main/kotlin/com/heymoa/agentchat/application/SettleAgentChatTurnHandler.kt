@@ -108,7 +108,7 @@ class SettleAgentChatTurnHandler(
             startDelay?.let { metrics.turnStarted(it, traffic) }
         }
         log.info(
-            "agent 채팅 턴을 굳혔습니다: chatId={}, turnId={}, status={}, code={}, frameCount={}, durationMs={}",
+            "agent 채팅 턴 정산 완료: chatId={}, turnId={}, status={}, code={}, frameCount={}, elapsedMs={}",
             chatId,
             turnId,
             outcome.status,
@@ -140,7 +140,7 @@ class SettleAgentChatTurnHandler(
             // 구간의 꼬리가 그 카드다 — `segmentOf` 가 카드를 경계로 자른다.
             val card = segment.last() as AgentChatEvent.ApprovalRequest
             if (toolApprovals.register(chatId, turnId, requesterId, card, context) == null) {
-                log.warn("승인 등록에 실패해 카드를 안 세웁니다: chatId={}, turnId={}", chatId, turnId)
+                log.warn("승인 카드 등록 실패: chatId={}, turnId={}", chatId, turnId)
                 return false
             }
         }
@@ -163,7 +163,7 @@ class SettleAgentChatTurnHandler(
     private fun appendAfterCommit(turnId: String, name: String, data: String) = afterCommit {
         runCatching { writer.append(turnId, name, data) }
             .onFailure {
-                log.warn("종료 프레임을 못 썼습니다: turnId={}, event={}, reason={}", turnId, name, it.javaClass.simpleName)
+                log.warn("종료 프레임 기록 실패: turnId={}, event={}, exception={}", turnId, name, it.javaClass.simpleName)
             }
     }
 }

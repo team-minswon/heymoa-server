@@ -56,7 +56,7 @@ class SendAgentChatMessageService(
                 return turnId
             }
             metrics.sendRejected(AgentChatMetrics.REJECTED_AI_BUSY, metrics.trafficOf { chat.workspaceId })
-            log.info("ai 가 턴을 받지 않았습니다(자리 없음 · 내려가는 중): chatId={}, turnId={}", chatId, turnId)
+            log.info("턴 접수 거절: chatId={}, turnId={}, reason=ai_busy", chatId, turnId)
             throw AgentChatBusyException(e.retryAfterSeconds)
         } catch (e: Exception) {
             val code = when (e) {
@@ -69,7 +69,7 @@ class SendAgentChatMessageService(
                 else -> TurnFailureCode.INTERNAL_ERROR
             }
             log.warn(
-                "agent 채팅 턴을 시작하지 못해 실패로 굳힙니다: chatId={}, turnId={}, code={}, reason={}",
+                "agent 채팅 턴 시작 실패: chatId={}, turnId={}, code={}, exception={}",
                 chatId,
                 turnId,
                 code,
@@ -86,6 +86,11 @@ class SendAgentChatMessageService(
 
     private fun cancelOnAi(chatId: String, turnId: String) = runCatching { streamWriter.markCancelled(turnId) }
         .onFailure {
-            log.warn("취소 키를 못 세웠습니다: chatId={}, turnId={}, reason={}", chatId, turnId, it.javaClass.simpleName)
+            log.warn(
+                "취소 키 설정 실패: chatId={}, turnId={}, reason=send_timeout, exception={}",
+                chatId,
+                turnId,
+                it.javaClass.simpleName,
+            )
         }
 }

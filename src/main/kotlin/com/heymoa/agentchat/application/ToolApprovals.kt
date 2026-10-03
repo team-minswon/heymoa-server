@@ -44,7 +44,7 @@ class ToolApprovals(
         val approvalId = card.approvalId
         val tool = card.tool
         if (approvalId == null || tool == null) {
-            log.warn("tool_approval_request 필수 필드 누락 — 무시: chatId={}", chatId)
+            log.warn("승인 카드 요청 프레임 무시: chatId={}, reason=invalid_payload", chatId)
             return null
         }
         val args = card.toolCallId?.let { context.args[it] }

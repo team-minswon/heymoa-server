@@ -106,7 +106,8 @@ class GetAgentChatMessagesService(
             is LivePlan.Rebuild -> Live(rowsOf(chatId, ownerId, turnId, frames), plan.cursor)
         }
     }.getOrElse {
-        log.warn("턴 스트림을 읽지 못해 도는 턴 없이 답합니다: turnId={}, reason={}", turn.id, it.javaClass.simpleName)
+        // 읽기 실패는 도는 턴 없이 답한다.
+        log.warn("턴 스트림 읽기 실패: turnId={}, exception={}", turn.id, it.javaClass.simpleName)
         Live.NONE
     }
 

@@ -41,7 +41,7 @@ class PersistToolConnectionHandler(
             existing.reconnect(connectedByUserId, encryptedAccessToken, encryptedRefreshToken, expiresAt, scope)
             // 토큰과 scope 값은 남기지 않는다 (rule logging). 만료 시각만 운영에 필요하다.
             log.info(
-                "도구 재연동: workspaceId={}, provider={}, connectedByUserId={}, expiresAt={}",
+                "도구 재연동 완료: workspaceId={}, provider={}, userId={}, expiresAt={}",
                 workspaceId,
                 provider,
                 connectedByUserId,
@@ -60,7 +60,7 @@ class PersistToolConnectionHandler(
                 ),
             )
             log.info(
-                "도구 연동: workspaceId={}, provider={}, connectedByUserId={}, expiresAt={}",
+                "도구 연동 완료: workspaceId={}, provider={}, userId={}, expiresAt={}",
                 workspaceId,
                 provider,
                 connectedByUserId,

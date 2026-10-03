@@ -81,14 +81,14 @@ class AgentChatStreamPump(
     fun onDraining() {
         if (closeWindow != null) return
         closeWindow = CloseWindow(clock.instant(), DRAINING_WINDOW)
-        log.info("채팅 스트림 선제 종료를 시작합니다: count={}, windowSeconds={}", open.get(), DRAINING_WINDOW.seconds)
+        log.info("채팅 스트림 선제 종료 예약 완료: count={}, windowSeconds={}", open.get(), DRAINING_WINDOW.seconds)
     }
 
     /** draining 을 못 봤거나 아직 남은 스트림. graceful shutdown 이 한꺼번에 끊기 전에 짧은 창으로 흩는다. */
     @EventListener(ContextClosedEvent::class)
     fun onShutdown() {
         closeWindow = CloseWindow(clock.instant(), SHUTDOWN_WINDOW)
-        log.info("채팅 스트림 선제 종료를 시작합니다: count={}, windowSeconds={}", open.get(), SHUTDOWN_WINDOW.seconds)
+        log.info("채팅 스트림 선제 종료 예약 완료: count={}, windowSeconds={}", open.get(), SHUTDOWN_WINDOW.seconds)
     }
 
     fun run(chatId: String, turnId: String, after: String?, emitter: SseEmitter) {
@@ -118,7 +118,7 @@ class AgentChatStreamPump(
                 deadline = if (deadline == null || mine < deadline) mine else deadline
             }
             if (deadline != null && !clock.instant().isBefore(deadline)) {
-                log.info("채팅 스트림 선제 종료: chatId={}, turnId={}", chatId, turnId)
+                log.info("채팅 스트림 선제 종료 완료: chatId={}, turnId={}", chatId, turnId)
                 runCatching { emitter.complete() }
                 return
             }
@@ -126,7 +126,7 @@ class AgentChatStreamPump(
                 reader.range(turnId, cursor)
             } catch (e: Exception) {
                 // web 이 재접속한다. 붙들고 있어 봐야 같은 예외다.
-                log.warn("턴 스트림을 읽지 못해 닫습니다: chatId={}, turnId={}, reason={}", chatId, turnId, e.javaClass.simpleName)
+                log.warn("턴 스트림 읽기 실패: chatId={}, turnId={}, exception={}", chatId, turnId, e.javaClass.simpleName)
                 runCatching { emitter.complete() }
                 return
             }
@@ -135,7 +135,7 @@ class AgentChatStreamPump(
                     runCatching { settleAgentChatTurnHandler.settle(chatId, turnId) }
                         .onFailure {
                             log.warn(
-                                "정산에 실패했지만 프레임은 보냅니다: chatId={}, turnId={}, reason={}",
+                                "턴 정산 실패: chatId={}, turnId={}, exception={}",
                                 chatId,
                                 turnId,
                                 it.javaClass.simpleName,
@@ -187,7 +187,7 @@ class AgentChatStreamPump(
             if (status != null && !status.terminal && status != AgentChatTurnStatus.WAITING_APPROVAL) return false
             status to status?.let { reader.tail(turnId) }
         } catch (e: Exception) {
-            log.warn("턴이 굳었는지 못 봤습니다: chatId={}, turnId={}, reason={}", chatId, turnId, e.javaClass.simpleName)
+            log.warn("턴 상태 조회 실패: chatId={}, turnId={}, exception={}", chatId, turnId, e.javaClass.simpleName)
             return false
         }
         val closing = tail?.takeIf { it.name in AgentChatEventNames.STREAM_CLOSING }

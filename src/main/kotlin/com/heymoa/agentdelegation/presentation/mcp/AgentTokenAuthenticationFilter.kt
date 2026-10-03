@@ -49,7 +49,7 @@ class AgentTokenAuthenticationFilter(
         filterChain: FilterChain,
     ) {
         if (request.getHeader(HttpHeaders.ORIGIN) != null) {
-            log.debug("외부 에이전트 요청에 브라우저 Origin 이 실려 거절: uri={}", request.requestURI)
+            log.debug("외부 에이전트 요청 거절: uri={}, reason=browser_origin", request.requestURI)
             responseWriter.writeError(response, AppErrorType.FORBIDDEN)
             return
         }
@@ -62,7 +62,7 @@ class AgentTokenAuthenticationFilter(
         val retryAfter = usageHandler.retryAfter(delegation.delegationId, now)
         if (retryAfter != null) {
             log.warn(
-                "외부 에이전트 요청 상한 초과: delegationId={}, retryAfterSeconds={}",
+                "외부 에이전트 요청 거절: delegationId={}, reason=rate_limited, retryAfterSeconds={}",
                 delegation.delegationId,
                 ceilSeconds(retryAfter),
             )
@@ -110,7 +110,7 @@ class AgentTokenAuthenticationFilter(
 
     private fun rejectUnauthorized(request: HttpServletRequest, response: HttpServletResponse) {
         // 정상 흐름이라 DEBUG — 쿠키 인증의 401 과 같은 판단(RestAuthenticationEntryPoint)
-        log.debug("외부 에이전트 인증 거절: uri={}", request.requestURI)
+        log.debug("외부 에이전트 요청 거절: uri={}, reason=unauthorized", request.requestURI)
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
         responseWriter.writeError(response, AppErrorType.UNAUTHORIZED)
     }

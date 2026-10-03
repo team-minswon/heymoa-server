@@ -104,16 +104,16 @@ class TurnRows(private val toolApprovalRepository: ToolApprovalRepository) {
         val approvalId = event.approvalId
         val decision = event.decision
         if (approvalId == null || decision == null) {
-            log.warn("tool_approval_resolved 필수 필드 누락 또는 계약 밖 decision — 무시: chatId={}", chatId)
+            log.warn("승인 확정 프레임 무시: chatId={}, reason=invalid_payload", chatId)
             return null
         }
         val approval = approvalOf(chatId, approvalId)
         if (approval != null && approval.isResolved) {
-            log.warn("이미 확정된 승인의 resolved 재수신 — 무시: chatId={}, approvalId={}", chatId, approvalId)
+            log.warn("승인 확정 프레임 무시: chatId={}, approvalId={}, reason=already_resolved", chatId, approvalId)
             return null
         }
         if (approval == null) {
-            log.warn("tool_approval_resolved 인데 승인 row 가 없음 — 행만 만듭니다: chatId={}, approvalId={}", chatId, approvalId)
+            log.warn("승인 확정 프레임 행만 생성: chatId={}, approvalId={}, reason=approval_missing", chatId, approvalId)
         }
         val verb = if (decision == ToolApprovalStatus.APPROVED) "승인" else "거절"
         return TurnRow.Tool(
@@ -131,7 +131,7 @@ class TurnRows(private val toolApprovalRepository: ToolApprovalRepository) {
     private fun resultRow(chatId: String, event: AgentChatEvent.CallResult, context: ToolContext): TurnRow.Tool? {
         val status = event.status
         if (status == null) {
-            log.warn("tool_call_result 필수 필드 누락 — 무시: chatId={}", chatId)
+            log.warn("도구 결과 프레임 무시: chatId={}, reason=invalid_payload", chatId)
             return null
         }
         val toolCallId = event.toolCallId
