@@ -51,7 +51,7 @@ class RequestMeetingAnalysisOnMeetingSettled(
         try {
             executor.execute { request(noteId) }
         } catch (error: TaskRejectedException) {
-            log.warn("회의 분석 요청을 넘기지 못했습니다: noteId={}, reason={}", noteId, error.javaClass.simpleName)
+            log.warn("회의 분석 요청 전달 거절: noteId={}, exception={}", noteId, error.javaClass.simpleName)
         }
     }
 
@@ -60,7 +60,7 @@ class RequestMeetingAnalysisOnMeetingSettled(
         try {
             handler.request(noteId)
         } catch (error: BaseException) {
-            log.warn("회의 분석 자동 요청 실패: noteId={}, reason={}", noteId, error.javaClass.simpleName)
+            log.warn("회의 분석 자동 요청 거절: noteId={}, exception={}", noteId, error.javaClass.simpleName)
         } catch (error: RuntimeException) {
             log.error("회의 분석 자동 요청 실패: noteId={}", noteId, error)
         }

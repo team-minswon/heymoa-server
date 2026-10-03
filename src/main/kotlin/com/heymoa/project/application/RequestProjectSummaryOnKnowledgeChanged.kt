@@ -50,7 +50,7 @@ class RequestProjectSummaryOnKnowledgeChanged(
         try {
             handler.request(event.projectId, event.requestedBy)
         } catch (error: BaseException) {
-            log.warn("개념 요약 요청 실패: projectId={}, reason={}", event.projectId, error.javaClass.simpleName)
+            log.warn("개념 요약 요청 거절: projectId={}, exception={}", event.projectId, error.javaClass.simpleName)
         } catch (error: ConcurrencyFailureException) {
             retryLater(event, round, error)
         } catch (error: RuntimeException) {
@@ -66,7 +66,7 @@ class RequestProjectSummaryOnKnowledgeChanged(
     private fun retryLater(event: ProjectKnowledgeChangedEvent, round: Int, error: RuntimeException) {
         if (round >= properties.summaryRedispatchRounds) {
             log.warn(
-                "개념 요약 재요청을 포기했습니다: projectId={}, rounds={}, reason={}",
+                "개념 요약 재요청 포기: projectId={}, round={}, exception={}",
                 event.projectId,
                 round,
                 error.javaClass.simpleName,
@@ -74,7 +74,7 @@ class RequestProjectSummaryOnKnowledgeChanged(
             return
         }
         log.warn(
-            "개념 요약 접수를 다시 요청합니다: projectId={}, round={}, reason={}",
+            "개념 요약 재요청 예약 완료: projectId={}, round={}, exception={}",
             event.projectId,
             round + 1,
             error.javaClass.simpleName,
@@ -83,7 +83,12 @@ class RequestProjectSummaryOnKnowledgeChanged(
             scheduler.schedule({ dispatch(event, round + 1) }, clock.instant().plus(properties.summaryRedispatchDelay))
         } catch (rejected: TaskRejectedException) {
             // 종료 중인 스케줄러는 예약을 거부한다. 던지면 이 스레드의 호출자가 모르는 실패가 되므로 여기서 남기고 끝낸다
-            log.warn("개념 요약 재요청을 예약하지 못했습니다: projectId={}, round={}", event.projectId, round + 1)
+            log.warn(
+                "개념 요약 재요청 예약 실패: projectId={}, round={}, exception={}",
+                event.projectId,
+                round + 1,
+                rejected.javaClass.simpleName,
+            )
         }
     }
 }

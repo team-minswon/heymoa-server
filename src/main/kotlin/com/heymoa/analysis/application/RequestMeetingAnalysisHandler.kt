@@ -61,11 +61,11 @@ class RequestMeetingAnalysisHandler(
     /** [detail] 은 사유 코드에 딸린 값(결과 종류, 비는 구간의 시작 번호)이다. 코드 문자열에 섞지 않고 따로 싣는다. */
     private fun decline(noteId: String, reason: String, quiet: Boolean = false, detail: Any? = null): String? {
         if (quiet) {
-            log.debug("회의 분석 자동 요청 보류: noteId={}, reason={}", noteId, reason)
+            log.debug("회의 분석 자동 요청 건너뜀: noteId={}, reason={}", noteId, reason)
         } else if (detail == null) {
-            log.info("회의 분석 자동 요청 보류: noteId={}, reason={}", noteId, reason)
+            log.info("회의 분석 자동 요청 건너뜀: noteId={}, reason={}", noteId, reason)
         } else {
-            log.info("회의 분석 자동 요청 보류: noteId={}, reason={}, detail={}", noteId, reason, detail)
+            log.info("회의 분석 자동 요청 건너뜀: noteId={}, reason={}, detail={}", noteId, reason, detail)
         }
         return null
     }

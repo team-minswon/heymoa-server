@@ -64,7 +64,7 @@ class ApproveMeetingReviewHandler(
         // 개념 요약은 승인 사실의 파생 설명이라 확정 조건이 아닙니다. 커밋 뒤 계기가 다시 요청합니다
         events.publishEvent(ProjectKnowledgeChangedEvent(projectId, command.requestedBy))
         log.info(
-            "회의 확정 완료: noteId={}, projectId={}, approvalVersion={}, items={}, endedNodes={}, relations={}",
+            "회의 확정 완료: noteId={}, projectId={}, approvalVersion={}, itemCount={}, endedNodeCount={}, relationCount={}",
             command.noteId,
             projectId,
             result.approvalVersion,

@@ -74,7 +74,7 @@ class EndMeetingService(
                 activeSessionStartedAt = null,
             ),
         )
-        log.info("회의 종료: userId={}, noteId={}", userId, noteId)
+        log.info("회의 종료 완료: userId={}, noteId={}", userId, noteId)
         return NoteResult.from(
             note,
             project,

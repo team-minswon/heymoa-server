@@ -23,8 +23,8 @@ class MeetingAnalysisLifecycleLog(private val clock: Clock) {
     fun completed(requestId: String, noteId: String, runId: String, succeeded: Int, failed: Int, requestedAt: Instant) =
         afterCommit {
             log.info(
-                "회의 분석 종결 저장 완료: analysisRequestId={}, noteId={}, runId={}, succeededRegions={}, failedRegions={}, " +
-                    "elapsedSeconds={}",
+                "회의 분석 종결 저장 완료: analysisRequestId={}, noteId={}, runId={}, " +
+                    "succeededRegionCount={}, failedRegionCount={}, elapsedSeconds={}",
                 requestId,
                 noteId,
                 runId,
