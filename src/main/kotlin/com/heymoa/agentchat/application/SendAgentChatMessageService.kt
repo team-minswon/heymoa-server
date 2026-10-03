@@ -50,7 +50,8 @@ class SendAgentChatMessageService(
             // 지워야 대화가 풀린다(대화당 도는 턴 하나). 질문 행도 같이 가야 히스토리에 답 없는 질문이 안 남는다.
             // 못 지우면 굳혀서 푼다 — 그대로 두면 워치독이 걷을 때까지 그 대화에 새 질문이 409 다.
             runCatching { startAgentChatTurnHandler.discard(turnId) }.onFailure {
-                log.warn("ai 가 받지 않은 턴을 못 지워 실패로 굳힙니다: chatId={}, turnId={}", chatId, turnId, it)
+                // 삭제 실패로 실패 정산으로 넘어간다. 스택은 DB 예외라 붙이지 않는다.
+                log.warn("턴 삭제 실패: chatId={}, turnId={}, exception={}", chatId, turnId, it.javaClass.simpleName)
                 settleAgentChatTurnHandler.settle(chatId, turnId, Forced.Failed(TurnFailureCode.UPSTREAM_ERROR))
                 return turnId
             }

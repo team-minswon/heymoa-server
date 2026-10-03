@@ -67,7 +67,14 @@ class IntegrationController(
         val (status, providerName) = outcome.fold(
             onSuccess = { "connected" to it.name },
             onFailure = {
-                log.warn("도구 연동 콜백 실패 (provider={}): {}", provider, it.message)
+                // provider 가 보낸 error 문자열과 경로의 provider 원문은 외부 입력이라 싣지 않는다. 알려진 provider 이름만 남긴다.
+                val known = ToolProvider.entries.firstOrNull { p -> p.name.equals(provider, ignoreCase = true) }
+                log.warn(
+                    "도구 연동 콜백 실패: provider={}, reason={}, exception={}",
+                    known?.name ?: "unknown",
+                    if (error != null) "provider_error" else "callback_failed",
+                    it.javaClass.simpleName,
+                )
                 "error" to provider.uppercase()
             },
         )
