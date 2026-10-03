@@ -45,24 +45,27 @@ class RequestMeetingAnalysisHandler(
         val job = diarizations.jobStatus(noteId)
         if (job != null && job.outcome == null) return decline(noteId, "DIARIZING", quiet = true)
         if (job != null && job.outcome != DiarizationOutcome.SUCCEEDED) {
-            return decline(noteId, "DIARIZATION_NOT_SUCCEEDED(${job.outcome})")
+            return decline(noteId, "DIARIZATION_NOT_SUCCEEDED", detail = job.outcome)
         }
         val contents = sources.findByNoteId(noteId)
         if (contents.runs.any { it.status == TranscriptAnalysisRunStatus.IN_PROGRESS }) {
             return decline(noteId, "RUN_IN_PROGRESS")
         }
-        firstUncovered(contents)?.let { return decline(noteId, "UNCOVERED($it)") }
+        firstUncovered(contents)?.let { return decline(noteId, "UNCOVERED", detail = it) }
         val requestId = TSID.Factory.getTsid().toString()
         val captured = capture.automatic(requestedBy, noteId, requestId)
         if (!captured) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
         return requestId
     }
 
-    private fun decline(noteId: String, reason: String, quiet: Boolean = false): String? {
+    /** [detail] 은 사유 코드에 딸린 값(결과 종류, 비는 구간의 시작 번호)이다. 코드 문자열에 섞지 않고 따로 싣는다. */
+    private fun decline(noteId: String, reason: String, quiet: Boolean = false, detail: Any? = null): String? {
         if (quiet) {
             log.debug("회의 분석 자동 요청 보류: noteId={}, reason={}", noteId, reason)
-        } else {
+        } else if (detail == null) {
             log.info("회의 분석 자동 요청 보류: noteId={}, reason={}", noteId, reason)
+        } else {
+            log.info("회의 분석 자동 요청 보류: noteId={}, reason={}, detail={}", noteId, reason, detail)
         }
         return null
     }
