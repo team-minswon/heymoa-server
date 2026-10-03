@@ -50,7 +50,7 @@ class SqsMessageListener(consumers: List<MessageConsumer>) {
 
         consumer.consume(message)
         log.info(
-            "큐 메시지를 처리했습니다: destination={}, eventType={}, eventId={}",
+            "큐 메시지 처리 완료: destination={}, eventType={}, eventId={}",
             destination,
             message.eventType,
             message.eventId,

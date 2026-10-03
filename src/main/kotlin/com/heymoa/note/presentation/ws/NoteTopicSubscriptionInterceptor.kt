@@ -43,6 +43,8 @@ class NoteTopicSubscriptionInterceptor(
     private val random: Random,
     private val schedule: (delay: Duration, task: () -> Unit) -> Unit,
 ) : ChannelInterceptor {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Autowired
     constructor(
         noteAccessHandler: NoteAccessHandler,
@@ -60,7 +62,6 @@ class NoteTopicSubscriptionInterceptor(
         ::startAfter,
     )
 
-    private val log = LoggerFactory.getLogger(javaClass)
     private val subscriptions = NoteSubscriptionRegistry(properties.maxSubscribersPerNote)
 
     /** 재검증 실패가 같은 유형으로 이어지면 처음 한 줄만 남긴다. 성공하면 지운다. */
@@ -157,8 +158,8 @@ class NoteTopicSubscriptionInterceptor(
         val member = try {
             isMember(userId, noteId)
         } catch (e: Exception) {
-            // 권한 없음으로 알리면 화면이 목록으로 쫓겨난다. 판정을 못 했을 뿐이라 다시 되는 사유로 답한다.
-            log.warn("노트 토픽 구독 순간 멤버십을 확인하지 못함 — 재시도 사유로 거절: noteId={}, exception={}", noteId, e.javaClass.simpleName)
+            // 재시도 사유(UNAVAILABLE)로 거절한다. 권한 없음으로 알리면 화면이 목록으로 쫓겨난다. 판정을 못 했을 뿐이라 다시 되는 사유로 답한다.
+            log.warn("노트 토픽 구독 멤버십 확인 실패: noteId={}, exception={}", noteId, e.javaClass.simpleName)
             return reject(userId, sessionId, noteId, Reason.UNAVAILABLE)
         }
         if (!member) return reject(userId, sessionId, noteId, Reason.NOT_MEMBER)

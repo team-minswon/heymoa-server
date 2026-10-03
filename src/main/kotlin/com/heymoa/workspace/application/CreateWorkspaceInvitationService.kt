@@ -107,7 +107,7 @@ class CreateWorkspaceInvitationService(
             ),
         )
 
-        log.info("워크스페이스 초대 생성: workspaceId={}, invitationId={}", command.workspaceId, invitationId)
+        log.info("워크스페이스 초대 생성 완료: workspaceId={}, invitationId={}", command.workspaceId, invitationId)
         return WorkspaceInvitationResult.from(invitation)
     }
 
@@ -131,7 +131,7 @@ class CreateWorkspaceInvitationService(
         if (!rateLimit.isExceeded(byInviter, byInviterForInvitee, forInvitee)) return
         // 주소는 안 남긴다 — 누가 어디서 얼마나 보냈는지가 남용 추적에 필요한 전부다
         log.warn(
-            "초대 발송 상한 초과: workspaceId={}, inviterUserId={}, byInviter={}, byInviterForInvitee={}, forInvitee={}",
+            "초대 발송 상한 거절: workspaceId={}, userId={}, byInviter={}, byInviterForInvitee={}, forInvitee={}",
             workspaceId,
             inviterUserId,
             byInviter,

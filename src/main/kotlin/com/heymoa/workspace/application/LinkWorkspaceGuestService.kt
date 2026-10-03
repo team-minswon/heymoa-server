@@ -77,7 +77,7 @@ class LinkWorkspaceGuestService(
         // **개수가 아니라 어느 회의였는지를 남긴다.** 잘못 이었을 때 복구의 유일한 근거다 —
         // 되돌리기가 없어서 사람이 그 회의들을 열어 화자를 다시 지정하는 수밖에 없다.
         log.info(
-            "임시 참여자 연동 완료: workspaceId={}, actorUserId={}, guestId={}, targetUserId={}, " +
+            "임시 참여자 연동 완료: workspaceId={}, userId={}, guestId={}, targetUserId={}, " +
                 "changedNoteIds={}, movedSpeakers={}",
             workspaceId,
             actorUserId,

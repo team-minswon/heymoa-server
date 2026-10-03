@@ -58,7 +58,8 @@ class GetInternalNoteContextService(
         val candidateLedger = runCatching {
             candidateLedgerSnapshotFactory(noteId, candidateLedgerQueryDao.findCurrentByNoteId(noteId))
         }.onFailure { e ->
-            log.warn("챗 컨텍스트 후보 원장 조회 실패, 원장 없이 반환한다: noteId={}, exception={}", noteId, e.javaClass.simpleName)
+            // 원장 없이 반환한다. 폴백이 있는 실패라 스택은 남기지 않는다.
+            log.warn("챗 컨텍스트 후보 원장 조회 실패: noteId={}, exception={}", noteId, e.javaClass.simpleName)
         }.getOrNull()
         return InternalNoteContextResult(
             noteId = noteId,

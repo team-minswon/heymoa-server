@@ -51,7 +51,7 @@ class TranscriptAnalysisPublishScheduler(
         } catch (exception: RejectedExecutionException) {
             // 셧다운 중이다. 플래그를 내려 둬야 다음 기동이 아니라 다음 apply 가 다시 얹을 수 있다.
             kickPending.set(false)
-            log.warn("발행 kick 을 얹지 못했다, 다음 tick 이 줍는다: noteId={}, runId={}", event.noteId, event.runId)
+            log.warn("전사 분석 발행 kick 거절: noteId={}, runId={}", event.noteId, event.runId)
         }
     }
 
@@ -60,11 +60,11 @@ class TranscriptAnalysisPublishScheduler(
             publishService(properties.batchSize)
             lastFailure = null
         } catch (exception: RuntimeException) {
-            // 다음 tick 이 다시 시도하는 실패라 WARN 이다. 스택은 외부 연결 예외의 cause 를 끌고 와서 붙이지 않는다.
+            // 다음 tick 이 다시 시도하므로 WARN 이다. 스택은 외부 연결 예외의 cause 를 끌고 와서 붙이지 않는다.
             val type = exception.javaClass.simpleName
             if (type != lastFailure) {
                 log.warn(
-                    "전사 분석 run 발행 실패, 다음 tick 에 다시 시도한다: batchSize={}, exception={}",
+                    "전사 분석 run 발행 실패: batchSize={}, exception={}",
                     properties.batchSize,
                     type,
                 )
