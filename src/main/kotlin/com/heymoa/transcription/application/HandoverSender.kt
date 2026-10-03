@@ -62,7 +62,7 @@ internal class HandoverSender(
         handoverHandler.openHandover(sessionId, epoch)
     } catch (exception: Exception) {
         log.warn(
-            "겹쳐서 넘기기를 못 열어 한 스트림으로 넘깁니다: sessionId={}, exception={}",
+            "겹쳐 넘기기 열기 실패: sessionId={}, exception={}",
             sessionId,
             exception.javaClass.simpleName,
         )
@@ -135,8 +135,8 @@ internal class HandoverSender(
         val published = publish(checkNotNull(cutMs), atEnd = how == HandoverCutCause.ENDPOINT)
         metrics.handoverCut(how, published)
         log.info(
-            "겹친 옛 스트림을 잘랐습니다: sessionId={}, epoch={}, cutMs={}, cause={}, successor={}, successorHeardMs={}, " +
-                "overlapMs={}, reattachToCutMs={}",
+            "겹친 옛 스트림 자르기 완료: sessionId={}, epoch={}, cutMs={}, cause={}, successor={}, successorHeardMs={}, " +
+                "overlapElapsedMs={}, reattachToCutElapsedMs={}",
             sessionId,
             epoch,
             cutMs,
@@ -169,7 +169,7 @@ internal class HandoverSender(
         val unsaved = utterances.pendingCount()
         if (unsaved > 0 || blind) {
             log.warn(
-                "겹친 옛 스트림의 자른 자리 앞을 다 적지 못해 자른 자리를 안 남깁니다: sessionId={}, epoch={}, unsaved={}, blind={}",
+                "겹친 옛 스트림 자른 자리 기록 건너뜀: sessionId={}, epoch={}, unsaved={}, blind={}, reason=unsaved_before_cut",
                 sessionId,
                 epoch,
                 unsaved,
@@ -180,7 +180,7 @@ internal class HandoverSender(
         return runCatching { handoverHandler.closeHandover(sessionId, epoch, cutMs, utterances.tail(), atEnd) }
             .onFailure {
                 log.warn(
-                    "겹친 옛 스트림의 자른 자리를 못 남겼습니다: sessionId={}, epoch={}, exception={}",
+                    "겹친 옛 스트림 자른 자리 기록 실패: sessionId={}, epoch={}, exception={}",
                     sessionId,
                     epoch,
                     it.javaClass.simpleName,

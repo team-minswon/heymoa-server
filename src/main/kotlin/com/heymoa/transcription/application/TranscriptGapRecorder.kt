@@ -56,7 +56,7 @@ class TranscriptGapRecorder(
                 repository.save(gap)
             } catch (exception: Exception) {
                 log.warn(
-                    "전사 공백 기록 실패, 들고 있다가 다시 씁니다: sessionId={}, exception={}",
+                    "전사 공백 기록 실패: sessionId={}, exception={}",
                     sessionId,
                     exception.javaClass.simpleName,
                 )

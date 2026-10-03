@@ -65,7 +65,7 @@ class AssembleDiarizationJobService(
                 val kind = AssemblyFailure.classify(failure)
                 if (kind is AssemblyFailure.CircuitOpen) {
                     log.warn(
-                        "화자 분리 제출이 차단되어 다음 주기로 미룹니다: jobId={}, target={}",
+                        "화자 분리 제출 건너뜀: jobId={}, target={}, reason=circuit_open",
                         claimed.jobId,
                         kind.breakerName,
                     )
@@ -91,14 +91,14 @@ class AssembleDiarizationJobService(
                         )
                     }
                         .onSuccess { logInterrupted(claimed, it) }
-                        .onFailure { log.warn("종료 중이라 잡 상태를 못 남겼습니다. 만료 뒤 다시 집힙니다: jobId={}", claimed.jobId) }
+                        .onFailure { log.warn("화자 분리 잡 상태 기록 실패: jobId={}, reason=shutdown", claimed.jobId) }
                     Thread.currentThread().interrupt()
                     deferred = true
                     return@onFailure
                 }
                 // 즉시 정리가 조각을 먼저 지워 읽기가 깨진 것이다. 마감할 행도 없다
                 if (!state.exists(claimed.jobId)) {
-                    log.info("노트가 지워져 조립을 멈춥니다: jobId={}, noteId={}", claimed.jobId, claimed.noteId)
+                    log.info("화자 분리 조립 건너뜀: jobId={}, noteId={}, reason=note_deleted", claimed.jobId, claimed.noteId)
                     discardMerged(claimed)
                     return@onFailure
                 }
@@ -132,14 +132,14 @@ class AssembleDiarizationJobService(
     private fun logInterrupted(claimed: DiarizationJobStateHandler.Claimed, result: DiarizationJob.Interruption?) {
         when (result) {
             DiarizationJob.Interruption.RELEASED ->
-                log.warn("종료 신호로 화자 분리 조립이 끊겨 다시 집히게 둡니다: jobId={}", claimed.jobId)
+                log.warn("화자 분리 조립 중단: jobId={}, reason=shutdown_released", claimed.jobId)
 
             // 업체가 받았다면 결과를 받을 곳이 없고 과금은 나간다 -- recordSubmitted 실패와 같이 사람이 봐야 한다
             DiarizationJob.Interruption.FAILED ->
                 log.error("업체 제출 도중 종료 신호로 끊겨 다시 내지 않고 실패로 마감합니다: jobId={}", claimed.jobId)
 
             DiarizationJob.Interruption.NOT_OWNER, null ->
-                log.warn("종료 신호로 끊겼지만 이미 남이 집었거나 잡이 없습니다: jobId={}, owner={}", claimed.jobId, claimed.owner)
+                log.warn("화자 분리 조립 중단: jobId={}, owner={}, reason=shutdown_not_owner", claimed.jobId, claimed.owner)
         }
     }
 
@@ -154,7 +154,7 @@ class AssembleDiarizationJobService(
         val plan = planFactory.of(claimed.noteId)
         if (plan == null) {
             // 소리가 없다. **실패가 아니라** 「조립할 것이 없다」이고, 확인 대기로 보낸다
-            log.info("조립할 소리가 없습니다: jobId={}", claimed.jobId)
+            log.info("화자 분리 조립 건너뜀: jobId={}, reason=no_audio", claimed.jobId)
             state.finish(claimed.jobId, DiarizationOutcome.SUCCEEDED, owner = claimed.owner)
             return
         }
@@ -171,11 +171,16 @@ class AssembleDiarizationJobService(
             // 조립 중 노트가 지워졌다. 두 번째 정리보다 늦게 올린 합본이면 여기서 안 지우면 고아로 남는다
             if (!state.exists(claimed.jobId)) {
                 store.delete(key)
-                log.info("노트가 지워져 합본을 지웠습니다: jobId={}, noteId={}, key={}", claimed.jobId, claimed.noteId, key)
+                log.info(
+                    "합본 삭제 완료: jobId={}, noteId={}, key={}, reason=note_deleted",
+                    claimed.jobId,
+                    claimed.noteId,
+                    key,
+                )
                 return
             }
             // 조립이 lease 를 넘겨 남이 다시 집었다. 여기서 제출하면 같은 회의를 두 번 낸다
-            log.warn("lease 를 잃어 제출하지 않습니다: jobId={}, owner={}", claimed.jobId, claimed.owner)
+            log.warn("화자 분리 제출 건너뜀: jobId={}, owner={}, reason=lease_lost", claimed.jobId, claimed.owner)
             return
         }
         log.info(
@@ -201,7 +206,7 @@ class AssembleDiarizationJobService(
         if (!state.recordSubmitted(claimed.jobId, claimed.owner, response.jobId)) {
             // 업체는 이미 받았다. 이 제출의 결과는 받을 곳이 없고 과금은 나간다 -- 사람이 봐야 한다
             log.error(
-                "제출을 기록하지 못했습니다 -- 남이 먼저 제출했거나 lease 를 가져갔습니다: jobId={}, owner={}, providerJobId={}",
+                "화자 분리 제출 기록 실패: jobId={}, owner={}, providerJobId={}",
                 claimed.jobId,
                 claimed.owner,
                 response.jobId,
@@ -221,7 +226,7 @@ class AssembleDiarizationJobService(
         runCatching { store.delete(mergedKey(claimed.noteId, claimed.jobId)) }
             .onFailure {
                 log.warn(
-                    "지운 노트의 합본을 못 지웠습니다: jobId={}, noteId={}, exception={}",
+                    "합본 삭제 실패: jobId={}, noteId={}, exception={}",
                     claimed.jobId,
                     claimed.noteId,
                     it.javaClass.simpleName,

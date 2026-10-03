@@ -45,14 +45,14 @@ class CreateDiarizationJobOnMeetingEnd(
         val note = noteRepository.findById(noteId) ?: return
         // 소리가 하나도 안 남았으면 조립할 것이 없다. PRO-31 이전 회의가 전부 여기다
         if (!note.audioRetained) {
-            log.info("소리가 없어 화자 분리를 건너뜁니다: noteId={}", noteId)
+            log.info("화자 분리 잡 생성 건너뜀: noteId={}, reason=no_audio", noteId)
             return
         }
         if (jobRepository.existsByNoteId(noteId)) return
 
         val participantCount = noteParticipantRepository.findAllByNoteId(noteId).size
         val job = jobRepository.save(DiarizationJob.create(noteId, participantCount))
-        log.info("화자 분리 잡 생성: noteId={}, jobId={}, participantCount={}", noteId, job.id, participantCount)
+        log.info("화자 분리 잡 생성 완료: noteId={}, jobId={}, participantCount={}", noteId, job.id, participantCount)
         // 커밋된 뒤에 조립을 깨운다 (`DiarizationAssemblyKick`). 여기서 직접 깨우면 행이 아직 안 보인다
         events.publishEvent(DiarizationJobCreatedEvent(noteId, requireNotNull(job.id)))
     }

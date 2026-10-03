@@ -52,7 +52,7 @@ class AssignNoteSpeakersService(
                 targetGuestId = it.guestId,
             )
         }
-        log.info("화자를 한 번에 연결했습니다: noteId={}, count={}, editedBy={}", noteId, assignments.size, userId)
+        log.info("화자 일괄 연결 완료: noteId={}, count={}, userId={}", noteId, assignments.size, userId)
         return diarizationView.of(noteId)
     }
 }

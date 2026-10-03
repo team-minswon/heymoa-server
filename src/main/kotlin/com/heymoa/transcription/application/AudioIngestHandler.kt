@@ -68,7 +68,7 @@ class AudioIngestHandler(
                 AudioObjectStore.PutOutcome.CONFLICT
             ) {
                 // 키에 에포크와 첫 조각 번호가 들어간다. 같은 부착이 같은 번호로 다른 바이트를 썼다는 뜻이다.
-                log.error("오디오 오브젝트 충돌 — 같은 키에 다른 내용이 있습니다: sessionId={}, key={}", sessionId, key)
+                log.error("오디오 오브젝트 충돌: sessionId={}, key={}", sessionId, key)
                 metrics.audioObjectFailed()
                 return false
             }
@@ -86,7 +86,7 @@ class AudioIngestHandler(
         }
         metrics.audioObjectStored(pending.audio.size)
         log.debug(
-            "오디오 오브젝트 적재: sessionId={}, epoch={}, bytes={}, chunkSeq={}..{}",
+            "오디오 오브젝트 적재 완료: sessionId={}, epoch={}, bytes={}, fromSeq={}, toSeq={}",
             sessionId,
             epoch,
             pending.audio.size,
@@ -130,7 +130,8 @@ class AudioIngestHandler(
         try {
             action()
         } catch (exception: Exception) {
-            log.warn("S3 와 오디오 행 맞추기 실패, 행만으로 계속합니다: target={}, exception={}", target, exception.javaClass.simpleName)
+            // 실패해도 행만으로 계속한다
+            log.warn("S3 오디오 행 대조 실패: target={}, exception={}", target, exception.javaClass.simpleName)
         }
     }
 
@@ -209,11 +210,11 @@ class AudioIngestHandler(
         true
     } catch (exception: DataIntegrityViolationException) {
         // 같은 행이 이미 있다 — 커밋 뒤 응답 전에 끊긴 재시도거나, S3 대조가 줄과 같은 오브젝트를 먼저 남겼다.
-        log.warn("오디오 오브젝트 행이 이미 있습니다: sessionId={}, key={}", draft.sessionId, draft.key)
+        log.warn("오디오 오브젝트 행 저장 무시: sessionId={}, key={}, reason=already_exists", draft.sessionId, draft.key)
         true
     } catch (exception: Exception) {
         log.warn(
-            "오디오 오브젝트 행 저장 실패, 다시 남깁니다: sessionId={}, key={}, exception={}",
+            "오디오 오브젝트 행 저장 실패: sessionId={}, key={}, exception={}",
             draft.sessionId,
             draft.key,
             exception.javaClass.simpleName,

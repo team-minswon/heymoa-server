@@ -78,7 +78,7 @@ class AssignSegmentSpeakerService(
         if (targetParticipantId == null && targetUserId == null && targetGuestId == null) {
             existing?.let(assignmentRepository::delete)
             log.info(
-                "발화의 개별 화자 지정을 해제했습니다: noteId={}, segmentId={}, had={}, editedBy={}",
+                "발화 화자 지정 해제 완료: noteId={}, segmentId={}, had={}, userId={}",
                 noteId,
                 segmentId,
                 existing != null,
@@ -109,7 +109,7 @@ class AssignSegmentSpeakerService(
         }
 
         log.info(
-            "발화에 화자를 연결했습니다: noteId={}, segmentId={}, participantId={}, editedBy={}",
+            "발화 화자 연결 완료: noteId={}, segmentId={}, participantId={}, userId={}",
             noteId,
             segmentId,
             participantId,

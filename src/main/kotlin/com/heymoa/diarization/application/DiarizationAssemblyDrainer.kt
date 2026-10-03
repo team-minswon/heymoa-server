@@ -39,7 +39,7 @@ class DiarizationAssemblyDrainer(
         } catch (exception: RejectedExecutionException) {
             // 셧다운 중이다. 자리를 돌려 둬야 다음 깨움이 얹을 수 있다.
             running.decrementAndGet()
-            log.warn("화자 분리 조립을 얹지 못했다, 스케줄러가 다음 주기에 줍는다")
+            log.warn("화자 분리 조립 예약 거절: reason=executor_rejected")
         }
     }
 

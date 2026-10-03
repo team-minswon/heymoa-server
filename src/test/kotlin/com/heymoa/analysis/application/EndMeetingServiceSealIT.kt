@@ -152,7 +152,7 @@ class EndMeetingServiceSealIT : EndMeetingServiceITBase() {
         val lines = LogCapture(TranscriptionSessionLifecycleHandler::class).use { logs ->
             ingest.put(noteId, sessionId, 1, pcm(captureStart = 16_000, first = 383, last = 551, samples = 8_000))
             ingest.retryPendingRows()
-            logs.lines("닫힌 세션에 늦게 들어온 소리를 봉인에 더합니다")
+            logs.lines("닫힌 세션의 늦은 오디오 봉인 추가 완료")
         }
 
         val resealed = sessionJpaRepository.findById(sessionId).orElseThrow()

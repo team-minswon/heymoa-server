@@ -269,7 +269,7 @@ class TranscriptionSessionLifecycleHandler(
         session.recordAudio(audioSamples, captureSpan)
         if (audioSamples > 0) note.markAudioRetained()
         log.info(
-            "닫힌 세션에 늦게 들어온 소리를 봉인에 더합니다: sessionId={}, noteId={}, fromSeq={}, toSeq={}, " +
+            "닫힌 세션의 늦은 오디오 봉인 추가 완료: sessionId={}, noteId={}, fromSeq={}, toSeq={}, " +
                 "audioSamples={}, previousAudioSamples={}, captureSpanSamples={}, meetingStatus={}",
             sessionId,
             noteId,

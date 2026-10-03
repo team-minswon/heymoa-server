@@ -133,7 +133,7 @@ class PersistTranscriptSegmentHandlerIT(
                 assertThatThrownBy { handler(command(requireNotNull(session.id), startMs = 7_000)) }
                     .describedAs("종료 사유: $reason")
                     .isInstanceOf(TranscriptionSessionNotActiveException::class.java)
-                logs.lines("종료된 세션에 온 발화를 버립니다", level)
+                logs.lines("종료된 세션의 발화 거절", level)
             }
             assertThat(lines.single()).contains(
                 "sessionId=${session.id}",
@@ -153,7 +153,7 @@ class PersistTranscriptSegmentHandlerIT(
 
         val (result, lines) = LogCapture(PersistTranscriptSegmentHandler::class).use { logs ->
             handler(command(requireNotNull(session.id), startMs = 40_000)) to
-                logs.lines("닫힌 지 유예 안인 세션의 늦은 발화를 저장합니다", Level.INFO)
+                logs.lines("늦은 발화 저장 완료", Level.INFO)
         }
 
         assertThat(result).isNotNull
@@ -169,7 +169,7 @@ class PersistTranscriptSegmentHandlerIT(
 
         val (result, lines) = LogCapture(PersistTranscriptSegmentHandler::class).use { logs ->
             handler(command(requireNotNull(session.id), startMs = 40_000)) to
-                logs.lines("닫힌 지 유예 안인 세션의 늦은 발화를 저장합니다", Level.INFO)
+                logs.lines("늦은 발화 저장 완료", Level.INFO)
         }
 
         assertThat(result).isNotNull
@@ -319,7 +319,7 @@ class PersistTranscriptSegmentHandlerIT(
         val lines = LogCapture(PersistTranscriptSegmentHandler::class).use { logs ->
             assertThatThrownBy { handler(command(requireNotNull(session.id), startMs = 40_000)) }
                 .isInstanceOf(TranscriptionSessionNotActiveException::class.java)
-            logs.lines("종료된 세션에 온 발화를 버립니다", level)
+            logs.lines("종료된 세션의 발화 거절", level)
         }
         assertThat(lines.single()).contains("sessionId=${session.id}", "endReason=${session.endReason}")
         assertThat(segmentJpaRepository.count()).isZero()

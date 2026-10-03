@@ -54,7 +54,7 @@ class TranscriptionDrainScheduler(
             .onSuccess { lastFailure = null }
             .onFailure {
                 val type = it.javaClass.simpleName
-                if (type != lastFailure) log.warn("태스크가 내려가는지 ECS 에 묻지 못했습니다: errorType={}", type)
+                if (type != lastFailure) log.warn("ECS 태스크 종료 조회 실패: exception={}", type)
                 lastFailure = type
             }
             .getOrDefault(false)
@@ -74,12 +74,12 @@ class TranscriptionDrainScheduler(
     private fun leftLoadBalancer(): AlbExit? {
         val since = stoppingSince ?: clock.instant().also { stoppingSince = it }
         val out = runCatching { metadata.isOutOfLoadBalancer() }.getOrElse {
-            warnAlbOnce("ALB 에서 빠졌는지 묻지 못해 기다리지 않고 옮깁니다: errorType={}", it.javaClass.simpleName)
+            warnAlbOnce("ALB 이탈 조회 실패: exception={}", it.javaClass.simpleName)
             return AlbExit.UNKNOWN
         }
         if (out) return AlbExit.CONFIRMED
         if (Duration.between(since, clock.instant()) < ALB_WAIT) return null
-        warnAlbOnce("ALB 가 빼는 것을 시한 안에 못 봐 옮깁니다: waitedSeconds={}", ALB_WAIT.seconds)
+        warnAlbOnce("ALB 이탈 확인 실패: reason=timeout, elapsedMs={}", ALB_WAIT.toMillis())
         return AlbExit.TIMED_OUT
     }
 

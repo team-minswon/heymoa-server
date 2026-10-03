@@ -60,7 +60,7 @@ class TranscriptionStompController(
         val existing = connections.putIfAbsent(stompSessionId, connection)
         if (existing != null) {
             log.warn(
-                "전사 STOMP 중복 connect 거절: userId={}, stompSessionId={}, boundSessionId={}, requestedSessionId={}",
+                "전사 STOMP 중복 접속 거절: userId={}, stompSessionId={}, boundSessionId={}, requestedSessionId={}",
                 principal.name,
                 stompSessionId,
                 existing.transcriptionSessionId,
@@ -182,7 +182,7 @@ class TranscriptionStompController(
             val position = parsePosition(chunkSeq, captureSamples)
             if (position == null) {
                 log.warn(
-                    "전사 STOMP 조각 좌표 누락: sessionId={}, chunkSeq={}, captureSamples={}",
+                    "전사 STOMP 조각 거절: sessionId={}, chunkSeq={}, captureSamples={}, reason=missing_coordinates",
                     sessionId,
                     chunkSeq,
                     captureSamples,
@@ -231,7 +231,7 @@ class TranscriptionStompController(
         val stompSessionId = event.sessionId
         val connection = connections.remove(stompSessionId) ?: return
         log.debug(
-            "전사 STOMP session 해제: sessionId={}, stompSessionId={}",
+            "전사 STOMP 세션 해제: sessionId={}, stompSessionId={}",
             connection.transcriptionSessionId,
             stompSessionId,
         )
@@ -242,7 +242,7 @@ class TranscriptionStompController(
         val connection = connections[stompSessionId] ?: return
         if (connection.transcriptionSessionId != transcriptionSessionId) {
             log.warn(
-                "전사 STOMP session 불일치: stompSessionId={}, boundSessionId={}, requestedSessionId={}",
+                "전사 STOMP 세션 불일치 거절: stompSessionId={}, boundSessionId={}, requestedSessionId={}",
                 stompSessionId,
                 connection.transcriptionSessionId,
                 transcriptionSessionId,

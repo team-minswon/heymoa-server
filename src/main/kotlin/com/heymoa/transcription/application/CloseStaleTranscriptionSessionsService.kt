@@ -48,7 +48,7 @@ class CloseStaleTranscriptionSessionsService(
             if (dbFailedLastRun) {
                 sessionRepository.findActiveAbandoned(clock.instant().minus(properties.watchdog.abandonAfter))
                 dbFailedLastRun = false
-                log.info("DB 가 돌아온 첫 판이라 워치독을 한 번 건너뜁니다")
+                log.info("전사 세션 워치독 건너뜀: reason=db_recovered")
                 return
             }
             sweep()
@@ -88,7 +88,7 @@ class CloseStaleTranscriptionSessionsService(
             val leaseAgeMs = session.leaseAgeMs(now) ?: session.startedAt?.let { Duration.between(it, now).toMillis() }
             interruptHandler.interrupt(note, session, TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
             log.warn(
-                "버려진 전사 세션을 닫습니다: sessionId={}, noteId={}, leaseAgeMs={}, abandonAfterMs={}, seal={}",
+                "버려진 전사 세션 종료 완료: sessionId={}, noteId={}, leaseAgeMs={}, abandonAfterMs={}, seal={}",
                 sessionId,
                 session.noteId,
                 leaseAgeMs,

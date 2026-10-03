@@ -25,11 +25,11 @@ import kotlin.io.path.fileSize
  */
 @Component
 class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) : MergedAudioEncoder {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     /** 운영 경로. 임시 디렉터리와 상한은 설정이 정한다. */
     @Autowired
     constructor(properties: DiarizationProperties) : this(Path.of(properties.tmpDir), ENCODE_TIMEOUT)
-
-    private val log = LoggerFactory.getLogger(javaClass)
 
     /**
      * [feed] 가 쓰는 PCM 을 FLAC 으로 인코딩해 임시 파일에 남기고 [use] 에 넘긴다.

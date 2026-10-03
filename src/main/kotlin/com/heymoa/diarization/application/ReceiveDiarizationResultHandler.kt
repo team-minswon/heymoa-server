@@ -43,12 +43,12 @@ class ReceiveDiarizationResultHandler(
             ?.let { jobRepository.findByProviderJobIdForUpdate(result.jobId) }
             ?: run {
                 // 우리가 모르는 잡이다. 200 으로 답해 재전송을 멈춘다 — 재시도해도 결과가 같다
-                log.warn("모르는 화자 분리 잡의 결과입니다: providerJobId={}", result.jobId)
+                log.warn("화자 분리 결과 무시: providerJobId={}, reason=unknown_job", result.jobId)
                 return false
             }
         // **두 번째 도착은 정상이다.** 업체가 재전송하고, 워치독과 webhook 이 겹칠 수도 있다
         if (job.hasResult()) {
-            log.info("이미 처리한 화자 분리 결과입니다: providerJobId={}, jobId={}", result.jobId, job.id)
+            log.info("화자 분리 결과 무시: providerJobId={}, jobId={}, reason=already_received", result.jobId, job.id)
             return true
         }
         if (!result.isTerminal()) return false
@@ -57,7 +57,7 @@ class ReceiveDiarizationResultHandler(
         if (result.succeeded() && turns == null) return false
 
         if (!job.keepRawResult(raw, origin, clock.instant())) {
-            log.warn("화자 분리 원문이 상한을 넘어 남기지 않습니다: jobId={}, bytes={}", job.id, raw.toByteArray().size)
+            log.warn("화자 분리 원문 저장 건너뜀: jobId={}, bytes={}, reason=too_large", job.id, raw.toByteArray().size)
         }
 
         if (!result.succeeded()) {
@@ -71,7 +71,7 @@ class ReceiveDiarizationResultHandler(
             val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
             job.completeMapping(mapped.segments, clock.instant())
             events.publishEvent(DiarizationCompletedEvent(job.noteId))
-            log.info("화자 분리 완료 (turn 없음): jobId={}", job.id)
+            log.info("화자 분리 완료: jobId={}, turnCount=0", job.id)
             return true
         }
 
@@ -103,7 +103,7 @@ class ReceiveDiarizationResultHandler(
         job.completeMapping(mapped.segments, clock.instant())
         events.publishEvent(DiarizationCompletedEvent(job.noteId))
         log.info(
-            "화자 분리 완료: jobId={}, turns={}/{}, mappedSegments={}",
+            "화자 분리 완료: jobId={}, savedTurnCount={}, turnCount={}, mappedCount={}",
             job.id,
             saved.size,
             turns.size,
