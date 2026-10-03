@@ -84,8 +84,10 @@ class GlobalExceptionHandlerApiTest(private val fixtures: Fixtures) : AbstractAp
                 .isEmpty()
             val info = events.filter { it.level == Level.INFO }
             assertThat(info).isNotEmpty()
-            assertThat(info.first().formattedMessage).contains("GET /v1/test/large-json")
-            assertThat(info.first().formattedMessage).containsAnyOf("Broken pipe", "Connection reset")
+            assertThat(info.first().formattedMessage).contains("method=GET", "uri=/v1/test/large-json")
+            assertThat(
+                info.first().formattedMessage,
+            ).containsAnyOf("reason=broken_pipe", "reason=connection_reset_by_peer")
             assertThat(info.first().throwableProxy).isNull()
         }
     }
