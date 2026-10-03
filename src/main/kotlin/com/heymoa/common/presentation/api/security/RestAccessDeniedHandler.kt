@@ -20,10 +20,10 @@ class RestAccessDeniedHandler(private val appResponseWriter: AppResponseWriter) 
         // 권한 거절도 정상 흐름입니다. 다만 인증은 됐는데 막힌 것이라 인증 거절보다 드물고,
         // 권한 설계가 어긋났을 때의 단서라 INFO로 둡니다.
         log.info(
-            "권한 거절: uri={} method={} reason={}",
+            "권한 거절: uri={}, method={}, exception={}",
             request.requestURI,
             request.method,
-            accessDeniedException.message,
+            accessDeniedException.javaClass.simpleName,
         )
 
         appResponseWriter.writeError(response, AppErrorType.FORBIDDEN)
