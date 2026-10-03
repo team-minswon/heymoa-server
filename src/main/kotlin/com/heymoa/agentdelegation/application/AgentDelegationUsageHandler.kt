@@ -38,8 +38,11 @@ class AgentDelegationUsageHandler(private val repository: AgentDelegationUsageRe
     }
 
     companion object {
-        /** 위임 하나당 분당 60회(APP-803, 사용자 결정). 한 질문에 도구를 여러 번 불러도 넉넉하다. */
-        const val LIMIT_PER_WINDOW = 60
+        /**
+         * 위임 하나당 분당 150회(APP-852). 처음엔 60회였는데(APP-803) 회의 전사를 쪽마다 이어 읽게 된 뒤로 회의 여러 개를
+         * 훑으면 모자랐다. 호출마다 드는 외부 비용은 없고, 막을 것은 새어 나간 토큰과 폭주하는 에이전트다.
+         */
+        const val LIMIT_PER_WINDOW = 150
         val WINDOW: Duration = Duration.ofMinutes(1)
     }
 }
