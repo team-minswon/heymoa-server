@@ -3,6 +3,7 @@ package com.heymoa.agentchat.domain
 import com.heymoa.common.infra.persistence.AuditableEntity
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
+import jakarta.persistence.Convert
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
@@ -42,7 +43,7 @@ class AgentChatTurn private constructor(
         protected set
 
     /** `FAILED`일 때만 채워진다. */
-    @Enumerated(EnumType.STRING)
+    @Convert(converter = TurnFailureCodeConverter::class)
     @Column(name = "failure_code", length = 40)
     var failureCode: TurnFailureCode? = null
         protected set
