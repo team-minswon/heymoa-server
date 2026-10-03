@@ -43,12 +43,12 @@ class ReceiveDiarizationResultHandler(
             ?.let { jobRepository.findByProviderJobIdForUpdate(result.jobId) }
             ?: run {
                 // 우리가 모르는 잡이다. 200 으로 답해 재전송을 멈춘다 — 재시도해도 결과가 같다
-                log.warn("모르는 화자 분리 잡의 결과입니다: providerJobId={}", result.jobId)
+                log.warn("화자 분리 결과 무시: providerJobId={}, reason=unknown_job", result.jobId)
                 return false
             }
         // **두 번째 도착은 정상이다.** 업체가 재전송하고, 워치독과 webhook 이 겹칠 수도 있다
         if (job.hasResult()) {
-            log.info("이미 처리한 화자 분리 결과입니다: providerJobId={}, jobId={}", result.jobId, job.id)
+            log.info("화자 분리 결과 무시: providerJobId={}, jobId={}, reason=already_received", result.jobId, job.id)
             return true
         }
         if (!result.isTerminal()) return false
@@ -57,7 +57,7 @@ class ReceiveDiarizationResultHandler(
         if (result.succeeded() && turns == null) return false
 
         if (!job.keepRawResult(raw, origin, clock.instant())) {
-            log.warn("화자 분리 원문이 상한을 넘어 남기지 않습니다: jobId={}, bytes={}", job.id, raw.toByteArray().size)
+            log.warn("화자 분리 원문 저장 건너뜀: jobId={}, bytes={}, reason=too_large", job.id, raw.toByteArray().size)
         }
 
         if (!result.succeeded()) {
@@ -71,7 +71,7 @@ class ReceiveDiarizationResultHandler(
             val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
             job.completeMapping(mapped.segments, clock.instant())
             events.publishEvent(DiarizationCompletedEvent(job.noteId))
-            log.info("화자 분리 완료 (turn 없음): jobId={}", job.id)
+            log.info("화자 분리 완료: jobId={}, turnCount=0", job.id)
             return true
         }
 
@@ -81,6 +81,7 @@ class ReceiveDiarizationResultHandler(
             return true
         }
 
+        var ignoredTurns = 0
         val saved = turnRepository.saveAll(
             turns.mapNotNull { turn ->
                 // 업체가 합본 밖을 가리키면 그 turn 만 버린다. 하나 때문에 회의를 잃지 않는다
@@ -92,17 +93,17 @@ class ReceiveDiarizationResultHandler(
                         startedAtMs = plan.toMeetingMs(toSamples(turn.start)),
                         endedAtMs = plan.toMeetingMsAtEnd(toSamples(turn.end).coerceAtLeast(toSamples(turn.start))),
                     )
-                }.onFailure {
-                    log.warn("합본 밖을 가리키는 turn 을 버립니다: jobId={}, start={}, end={}", job.id, turn.start, turn.end)
-                }.getOrNull()
+                }.onFailure { ignoredTurns++ }.getOrNull()
             },
         )
+        // turn 마다 남기면 업체가 어긋난 결과를 줄 때 줄이 turn 수만큼 는다. 개수만 한 줄로 남긴다
+        if (ignoredTurns > 0) log.warn("합본 밖을 가리키는 turn 무시: jobId={}, count={}", job.id, ignoredTurns)
         // **저장한 다음에 붙인다.** 매핑이 turn 을 다시 읽으므로 순서가 뒤바뀌면 0건이 나온다
         val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
         job.completeMapping(mapped.segments, clock.instant())
         events.publishEvent(DiarizationCompletedEvent(job.noteId))
         log.info(
-            "화자 분리 완료: jobId={}, turns={}/{}, mappedSegments={}",
+            "화자 분리 완료: jobId={}, savedTurnCount={}, turnCount={}, mappedCount={}",
             job.id,
             saved.size,
             turns.size,

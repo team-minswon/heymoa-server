@@ -33,7 +33,7 @@ class DiarizationJobStateHandler(
         val owner = "$OWNER_PREFIX${UUID.randomUUID()}"
         val now = clock.instant()
         val job = jobRepository.claimNext(owner, now, now.plus(properties.leaseDuration)) ?: return null
-        log.info("화자 분리 잡을 집었습니다: jobId={}, noteId={}, owner={}", job.id, job.noteId, owner)
+        log.info("화자 분리 잡 점유 완료: jobId={}, noteId={}, owner={}", job.id, job.noteId, owner)
         return Claimed(requireNotNull(job.id), job.noteId, owner, job.participantCount)
     }
 
@@ -50,7 +50,7 @@ class DiarizationJobStateHandler(
     fun releaseLease(jobId: String, owner: String) {
         val job = jobRepository.findByIdForUpdate(jobId) ?: return
         if (!job.releaseLease(owner)) {
-            log.warn("이미 다른 작업자가 집은 잡이라 lease 를 그대로 둡니다: jobId={}, owner={}", jobId, owner)
+            log.warn("화자 분리 잡 리스 반납 건너뜀: jobId={}, owner={}, reason=other_owner", jobId, owner)
         }
     }
 
@@ -100,7 +100,7 @@ class DiarizationJobStateHandler(
     fun finish(jobId: String, outcome: DiarizationOutcome, reason: String? = null, owner: String? = null) {
         val job = jobRepository.findByIdForUpdate(jobId) ?: return
         if (owner != null && job.leaseOwner != owner) {
-            log.warn("lease 를 잃은 작업자라 잡을 끝내지 않습니다: jobId={}, owner={}", jobId, owner)
+            log.warn("화자 분리 잡 마감 건너뜀: jobId={}, owner={}, reason=lease_lost", jobId, owner)
             return
         }
         // 수신 성공과 같은 잠금 아래 재확인합니다. 늦은 실패로 처리 출처를 지우지 않습니다.

@@ -221,7 +221,7 @@ internal class ChunkRouter(
                 audioIngestHandler.captureOriginSamples(sessionId)
             } catch (exception: Exception) {
                 log.warn(
-                    "전사 원점을 행에서 못 읽어 받은 조각으로 정합니다: sessionId={}, exception={}",
+                    "전사 원점 조회 실패: sessionId={}, exception={}",
                     sessionId,
                     exception.javaClass.simpleName,
                 )
@@ -231,7 +231,7 @@ internal class ChunkRouter(
                 !firstResentArrived.await(waits.originChunkWait.toMillis(), TimeUnit.MILLISECONDS)
             ) {
                 log.warn(
-                    "가장 앞 조각이 안 와서 받은 것으로 전사 원점을 정합니다: sessionId={}, epoch={}, firstSeq={}",
+                    "전사 원점 폴백: sessionId={}, epoch={}, firstSeq={}, reason=first_chunk_missing",
                     sessionId,
                     epoch,
                     durableThroughAtAttach + 1,
@@ -252,7 +252,7 @@ internal class ChunkRouter(
                 awaitingOrigin.size.also { awaitingOrigin.clear() }
             }
             log.info(
-                "전사 원점을 정했습니다: sessionId={}, epoch={}, captureOriginSamples={}, heldChunks={}",
+                "전사 원점 결정 완료: sessionId={}, epoch={}, captureOriginSamples={}, heldChunkCount={}",
                 sessionId,
                 epoch,
                 captureOriginSamples,
@@ -269,7 +269,7 @@ internal class ChunkRouter(
         lifecycleHandler.fixCaptureOrigin(sessionId, candidate)
     } catch (exception: Exception) {
         log.warn(
-            "전사 원점을 행에 못 적어 이 부착만 받은 조각으로 셉니다: sessionId={}, epoch={}, exception={}",
+            "전사 원점 기록 실패: sessionId={}, epoch={}, exception={}",
             sessionId,
             epoch,
             exception.javaClass.simpleName,
@@ -293,8 +293,8 @@ internal class ChunkRouter(
         originUnstored = false
         if (stored != origin) {
             log.warn(
-                "다른 부착이 다른 전사 원점을 먼저 적었습니다: sessionId={}, epoch={}, captureOriginSamples={}, " +
-                    "storedOriginSamples={}",
+                "전사 원점 기록 무시: sessionId={}, epoch={}, captureOriginSamples={}, " +
+                    "storedOriginSamples={}, reason=already_stored",
                 sessionId,
                 epoch,
                 origin,

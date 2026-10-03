@@ -36,9 +36,10 @@ class DurableAudioWriter(
     private val onAck: (Int) -> Unit,
     private val onOverflow: () -> Unit,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     private class Frame(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray, val late: Boolean)
 
-    private val log = LoggerFactory.getLogger(javaClass)
     private val inbox = LinkedBlockingQueue<Frame>()
     private val liveBuffer = ingest.newBuffer()
     private val lateBuffer = ingest.newBuffer()
@@ -78,7 +79,7 @@ class DurableAudioWriter(
         if (!done.await(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
             abandoned = true
             log.warn(
-                "종료 전에 오디오를 다 올리지 못했습니다: sessionId={}, epoch={}, ackedThroughSeq={}",
+                "종료 전 오디오 업로드 실패: sessionId={}, epoch={}, ackedThroughSeq={}",
                 sessionId,
                 epoch,
                 ackedThroughSeq,
@@ -132,8 +133,8 @@ class DurableAudioWriter(
             if (overflowed) return
             overflowed = true
             log.warn(
-                "S3 에 못 올린 오디오가 상한을 넘어 이 오브젝트를 버리고 다시 붙게 합니다: sessionId={}, epoch={}, " +
-                    "chunkSeq={}..{}, ackedThroughSeq={}",
+                "S3 미적재 오디오 상한 초과로 오브젝트 무시: sessionId={}, epoch={}, " +
+                    "fromSeq={}, toSeq={}, ackedThroughSeq={}",
                 sessionId,
                 epoch,
                 pending.firstChunkSeq,

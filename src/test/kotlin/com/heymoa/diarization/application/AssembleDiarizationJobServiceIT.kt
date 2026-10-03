@@ -445,8 +445,8 @@ class AssembleDiarizationJobServiceIT(
         LogCapture(AssembleDiarizationJobService::class).use { log ->
             service()()
 
-            assertThat(log.lines("노트가 지워져 합본을 지웠습니다", Level.INFO)).hasSize(1)
-            assertThat(log.lines("lease 를 잃어 제출하지 않습니다")).isEmpty()
+            assertThat(log.lines("합본 삭제 완료", Level.INFO)).hasSize(1)
+            assertThat(log.lines("화자 분리 제출 건너뜀")).isEmpty()
         }
         assertThat(deleted).containsExactlyElementsOf(uploaded)
         assertThat(noRequestArrived()).isTrue()
@@ -462,7 +462,7 @@ class AssembleDiarizationJobServiceIT(
             assertThat(service()()).isTrue()
 
             assertThat(log.lines("화자 분리 조립 실패")).isEmpty()
-            assertThat(log.lines("노트가 지워져 조립을 멈춥니다", Level.INFO)).hasSize(1)
+            assertThat(log.lines("화자 분리 조립 건너뜀", Level.INFO)).hasSize(1)
         }
         assertThat(deleted).containsExactly("notes/$noteId/merged/${requireNotNull(jobId)}.flac")
     }

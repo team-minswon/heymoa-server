@@ -52,7 +52,7 @@ class PyannoteWebhookController(
             // **모양만 남긴다** — 「형식이 다르다」와 「비밀이 다르다」를 가르는 데 이것이
             // 필요하다. 서명도 본문도 안 싣는다
             log.warn(
-                "pyannote webhook 서명 검증에 실패했습니다: signatureLength={}, timestamp={}, nowEpochSec={}, bodyLength={}",
+                "화자 분리 웹훅 서명 검증 거절: signatureLength={}, timestamp={}, nowEpochSec={}, bodyLength={}",
                 signature?.length ?: -1,
                 timestamp ?: "없음",
                 clock.instant().epochSecond,
@@ -63,7 +63,8 @@ class PyannoteWebhookController(
 
         val result = runCatching { objectMapper.readValue(rawBody, DiarizationApiResult::class.java) }
             .getOrElse {
-                log.warn("pyannote webhook 본문을 읽지 못했습니다: reason={}", it.message)
+                // Jackson 오류 메시지는 본문 조각을 싣는다. 예외 이름만 남긴다
+                log.warn("화자 분리 웹훅 본문 거절: exception={}", it.javaClass.simpleName)
                 return ResponseEntity.badRequest().build()
             }
 

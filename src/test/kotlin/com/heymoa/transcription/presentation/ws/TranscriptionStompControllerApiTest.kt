@@ -151,7 +151,10 @@ class TranscriptionStompControllerApiTest(
         LogCapture(TranscriptionStreamHandler::class).use { logs ->
             socket.close()
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
-            while (logs.lines("전사 부착 끝").none { it.contains("sessionId=$sessionId") && it.contains("cause=detach") }) {
+            while (logs.lines("전사 부착 종료 완료").none {
+                    it.contains("sessionId=$sessionId") && it.contains("cause=detach")
+                }
+            ) {
                 check(System.nanoTime() < deadline) { "끊긴 부착이 15초 안에 끝나지 않았습니다." }
                 Thread.sleep(20)
             }

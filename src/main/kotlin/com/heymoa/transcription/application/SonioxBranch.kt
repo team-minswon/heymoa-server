@@ -43,6 +43,8 @@ class SonioxBranch(
     private val nanoTime: () -> Long = System::nanoTime,
     private val pollMillis: Long = POLL_MILLIS,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     interface Listener {
         /** 캡처 위치를 회의 축 ms 로. */
         fun meetingMsOf(captureSamples: Long): Long
@@ -63,8 +65,6 @@ class SonioxBranch(
     }
 
     private class Frame(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray)
-
-    private val log = LoggerFactory.getLogger(javaClass)
 
     /** 토큰 처리와 스트림 교체를 한 줄로 세운다. 부착이 발화 상태를 이 잠금으로 지킨다. */
     val lock = ReentrantLock()
@@ -120,7 +120,7 @@ class SonioxBranch(
     fun finish(timeout: Duration): Boolean {
         finishing = true
         if (!done.await(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-            log.warn("전사 갈래가 종료 응답을 못 받고 닫습니다: sessionId={}, timeoutMs={}", sessionId, timeout.toMillis())
+            log.warn("전사 갈래 종료 응답 실패: sessionId={}, reason=timeout, timeoutMs={}", sessionId, timeout.toMillis())
             close()
             return false
         }
@@ -133,7 +133,7 @@ class SonioxBranch(
         thread.interrupt()
         if (!await.isZero && !done.await(await.toMillis(), TimeUnit.MILLISECONDS)) {
             // 그 뒤로 온 업체 응답은 이음매를 안 거친다. 드문 일이라 알리기만 한다
-            log.warn("전사 갈래가 시한 안에 안 닫혔습니다: sessionId={}, timeoutMs={}", sessionId, await.toMillis())
+            log.warn("전사 갈래 종료 실패: sessionId={}, reason=timeout, timeoutMs={}", sessionId, await.toMillis())
         }
     }
 
@@ -371,7 +371,7 @@ class SonioxBranch(
         live = true
         degradedReported = false
         log.info(
-            "전사 업체 상태: sessionId={}, epoch={}, from={}, to={}, cause={}, attempt={}, degradedMs={}",
+            "전사 업체 상태: sessionId={}, epoch={}, from={}, to={}, cause={}, attempt={}, degradedElapsedMs={}",
             sessionId,
             epoch,
             DEGRADED,

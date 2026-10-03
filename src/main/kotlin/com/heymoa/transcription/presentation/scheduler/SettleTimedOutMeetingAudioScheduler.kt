@@ -17,13 +17,28 @@ class SettleTimedOutMeetingAudioScheduler(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** 1분 주기라 같은 실패가 이어지면 하루 1,440줄이다. 유형이 바뀔 때만 적는다. 다음 주기에 다시 집으므로 WARN 이다. */
+    @Volatile
+    private var lastFailure: String? = null
+
     @Scheduled(fixedDelayString = "PT1M")
     fun run() {
         val deadline = clock.instant().minus(MAX_FINALIZATION_WAIT)
+        var failed = false
         sessions.findUnsealedMeetingEndedBefore(deadline).forEach { ref ->
             runCatching { settle.settle(ref.noteId, ref.sessionId, deadline) }
-                .onFailure { log.error("종료 세션 오디오 정산 실패: sessionId={}", ref.sessionId, it) }
+                .onFailure {
+                    failed = true
+                    val type = it.javaClass.simpleName
+                    if (type !=
+                        lastFailure
+                    ) {
+                        log.warn("종료 세션 오디오 정산 실패: sessionId={}, exception={}", ref.sessionId, type)
+                    }
+                    lastFailure = type
+                }
         }
+        if (!failed) lastFailure = null
     }
 
     private companion object {

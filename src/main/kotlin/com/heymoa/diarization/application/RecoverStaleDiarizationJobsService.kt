@@ -8,6 +8,7 @@ import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.web.client.RestClientResponseException
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Duration
@@ -41,7 +42,7 @@ class RecoverStaleDiarizationJobsService(
         if (stale.isEmpty()) return
 
         // **0 이 아니면 webhook 이 새고 있다는 신호다.** 관측에서 이 수를 본다
-        log.info("결과가 안 온 화자 분리 잡 {}건을 조회로 확인합니다.", stale.size)
+        log.info("화자 분리 결과 조회 시작: count={}", stale.size)
         stale.forEach { job ->
             val jobId = job.id ?: return@forEach
             val providerJobId = job.providerJobId ?: return@forEach
@@ -50,7 +51,7 @@ class RecoverStaleDiarizationJobsService(
             // **보존 한도를 넘겼으면 물어봐야 소용없다.** 결과가 이미 지워졌다
             if (Duration.between(submittedAt, now) > properties.watchdog.resultTtl) {
                 log.warn(
-                    "화자 분리 결과 보존 한도를 넘겨 실패로 마감합니다: jobId={}, providerJobId={}",
+                    "화자 분리 잡 실패 마감 완료: jobId={}, providerJobId={}, reason=result_expired",
                     jobId,
                     providerJobId,
                 )
@@ -69,10 +70,16 @@ class RecoverStaleDiarizationJobsService(
                     // 계속 돌면 ①예상된 실패에 스택트레이스를 최대 20벌 남기고(rule `logging`)
                     // ②차단기 창(10)을 워치독 혼자 갈아엎어 **사용자 요청의 판정을 밀어낸다.**
                     if (failure is CallNotPermittedException) {
-                        log.warn("화자 분리 조회가 차단되어 이번 주기를 접습니다: target={}", failure.causingCircuitBreakerName)
+                        log.warn("화자 분리 조회 건너뜀: target={}, reason=circuit_open", failure.causingCircuitBreakerName)
                         return
                     }
-                    log.warn("화자 분리 결과 조회 실패: providerJobId={}", providerJobId, failure)
+                    // 업체 응답 본문이 예외에 실려 온다. 스택 없이 예외 이름과 상태 코드만 남긴다
+                    log.warn(
+                        "화자 분리 결과 조회 실패: providerJobId={}, exception={}, status={}",
+                        providerJobId,
+                        failure.javaClass.simpleName,
+                        (failure as? RestClientResponseException)?.statusCode?.value(),
+                    )
                 }
                 .onSuccess { (result, raw) ->
                     // 아직 도는 중이면 다음 주기에 다시 본다

@@ -1,5 +1,7 @@
 package com.heymoa.diarization.application
 
+import ch.qos.logback.classic.Level
+import com.heymoa.support.log.StackLogCapture
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -101,6 +103,26 @@ class DiarizationAssemblyDrainerTest :
                 drainer.wake()
 
                 executor.pending.size shouldBe 1
+            }
+        }
+
+        describe("조립 루프가 같은 이유로 계속 터지면") {
+            it("주기마다 ERROR 를 쌓지 않고 처음 한 번만 WARN 으로 남긴다") {
+                val executor = ManualExecutor()
+                val drainer = DiarizationAssemblyDrainer(executor, 2) { error("민감한예외메시지") }
+
+                StackLogCapture(DiarizationAssemblyDrainer::class).use { logs ->
+                    repeat(3) {
+                        drainer.wake()
+                        executor.runNext()
+                    }
+
+                    logs.events.size shouldBe 1
+                    logs.events.single().level shouldBe Level.WARN
+                    logs.events.single().throwableProxy shouldBe null
+                    logs.rendered().contains("exception=IllegalStateException") shouldBe true
+                    logs.rendered().contains("민감한예외메시지") shouldBe false
+                }
             }
         }
     })

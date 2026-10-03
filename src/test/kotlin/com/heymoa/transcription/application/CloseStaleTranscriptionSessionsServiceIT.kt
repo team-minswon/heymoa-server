@@ -191,7 +191,7 @@ class CloseStaleTranscriptionSessionsServiceIT(
 
         val lines = LogCapture(CloseStaleTranscriptionSessionsService::class).use { logs ->
             service()
-            logs.lines("버려진 전사 세션을 닫습니다", Level.WARN)
+            logs.lines("버려진 전사 세션 종료 완료", Level.WARN)
         }
 
         val closed = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()

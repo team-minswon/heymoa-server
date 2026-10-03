@@ -32,16 +32,15 @@ class AudioStoreWarmup(private val store: AudioObjectStore, private val limit: D
         val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
         val error = failure
         when {
-            !finished -> log.warn("오디오 S3 데우기가 상한을 넘어 기다리지 않고 기동합니다: elapsedMs={}", elapsedMs)
+            !finished -> log.warn("오디오 S3 데우기 실패: reason=timeout, elapsedMs={}", elapsedMs)
 
             error != null -> log.warn(
-                "오디오 S3 데우기 실패, 그대로 기동합니다: errorType={}, elapsedMs={}",
+                "오디오 S3 데우기 실패: exception={}, elapsedMs={}",
                 error.javaClass.simpleName,
                 elapsedMs,
-                error,
             )
 
-            else -> log.info("오디오 S3 연결을 데웠습니다: elapsedMs={}", elapsedMs)
+            else -> log.info("오디오 S3 데우기 완료: elapsedMs={}", elapsedMs)
         }
     }
 

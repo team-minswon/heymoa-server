@@ -141,7 +141,7 @@ class TranscriptionStreamHandler(
             properties.audio.reconcileBeforeAttach
         }
         val reconcile = reconcileWithin(sessionId, wait) { elapsedMs ->
-            log.warn("부착 전 오디오 대조가 늦어 뒤로 미룹니다: sessionId={}, elapsedMs={}", sessionId, elapsedMs)
+            log.warn("부착 전 오디오 대조 실패: sessionId={}, reason=timeout, elapsedMs={}", sessionId, elapsedMs)
         }
         val attached = lifecycleHandler.attach(userId, sessionId, clientInstanceId)
         val attachment = TranscriptionAttachment(
@@ -299,7 +299,7 @@ class TranscriptionStreamHandler(
             audioIngestHandler.retryPendingRows()
             windDown(attachment, terminal = false) { attachment.branch.close(waits.providerFinish) }
             log.warn(
-                "저장이 끝나지 않아 세션을 완료하지 않고 다시 붙게 합니다: sessionId={}, epoch={}, finalChunkSeq={}, " +
+                "전사 세션 완료 거절: sessionId={}, epoch={}, finalChunkSeq={}, reason=unsaved_audio, " +
                     "ackedThroughSeq={}",
                 sessionId,
                 attachment.epoch,
@@ -319,7 +319,7 @@ class TranscriptionStreamHandler(
         try {
             val result = lifecycleHandler.complete(sessionId, attachment.epoch)
             if (result == CompleteResult.SUPERSEDED) {
-                log.info("더 새 부착이 있어 옛 부착의 stop 으로 끝내지 않습니다: sessionId={}, epoch={}", sessionId, attachment.epoch)
+                log.info("전사 세션 완료 무시: sessionId={}, epoch={}, reason=superseded", sessionId, attachment.epoch)
                 attachment.emit(TranscriptionStreamEvent.Superseded(sessionId))
                 attachment.sink.close()
                 return
@@ -332,8 +332,8 @@ class TranscriptionStreamHandler(
                 metrics.sessionCompleted(attachment.sessionElapsed(), attachment.traffic)
             }
             log.info(
-                "전사 세션 완료: userId={}, sessionId={}, epoch={}, heldMs={}, audioBytes={}, segmentCount={}, " +
-                    "pendingUtterances={}",
+                "전사 세션 완료: userId={}, sessionId={}, epoch={}, elapsedMs={}, audioBytes={}, segmentCount={}, " +
+                    "pendingUtteranceCount={}",
                 attachment.userId,
                 sessionId,
                 attachment.epoch,
@@ -442,7 +442,7 @@ class TranscriptionStreamHandler(
                 orphans += orphan
                 return@forEach
             }
-            log.info("끝난 전사 부착의 밀린 발화를 저장했습니다: sessionId={}, epoch={}", orphan.sessionId, orphan.epoch)
+            log.info("끝난 전사 부착의 밀린 발화 저장 완료: sessionId={}, epoch={}", orphan.sessionId, orphan.epoch)
         }
     }
 
@@ -475,7 +475,7 @@ class TranscriptionStreamHandler(
     private fun moveAll(budget: Duration, stopAt: Long) {
         val all = attachments.values.toList()
         val startedAt = System.nanoTime()
-        log.info("서버가 내려가 전사 부착을 옮깁니다: attachments={}", all.size)
+        log.info("전사 부착 옮기기 시작: attachmentCount={}", all.size)
         val results = ConcurrentHashMap.newKeySet<Pair<Long, Long>>()
         val deadline = startedAt + budget.toNanos()
         all.mapIndexed { index, attachment ->
@@ -493,7 +493,7 @@ class TranscriptionStreamHandler(
             log.error("서버가 내려가 못 쓴 발화를 잃습니다: orphans={}, pendingUtterances={}", orphans.size, lost)
         }
         log.info(
-            "전사 부착 옮기기 끝: attachments={}, elapsedMs={}, flushMs={}, spreadMs={}, providerFinishMs={}",
+            "전사 부착 옮기기 완료: attachmentCount={}, elapsedMs={}, flushElapsedMs={}, spreadElapsedMs={}, providerFinishElapsedMs={}",
             all.size,
             millisSince(startedAt),
             results.maxOfOrNull { it.first },
@@ -534,8 +534,8 @@ class TranscriptionStreamHandler(
         val event = reattach()
         attachment.emit(event)
         log.info(
-            "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, spreadMs={}, " +
-                "atEndpoint={}, endpointWaitMs={}",
+            "전사 부착 넘기기 완료: sessionId={}, epoch={}, ackedThroughSeq={}, flushElapsedMs={}, spreadElapsedMs={}, " +
+                "atEndpoint={}, endpointWaitElapsedMs={}",
             attachment.sessionId,
             attachment.epoch,
             attachment.durable?.ackedThroughSeq,
@@ -576,7 +576,7 @@ class TranscriptionStreamHandler(
         attachment.emit(reattach(overlap = true))
         val reattachedAt = System.nanoTime()
         log.info(
-            "전사 부착을 겹쳐서 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, spreadMs={}",
+            "전사 부착 겹쳐 넘기기 완료: sessionId={}, epoch={}, ackedThroughSeq={}, flushElapsedMs={}, spreadElapsedMs={}",
             attachment.sessionId,
             attachment.epoch,
             attachment.durable?.ackedThroughSeq,
@@ -593,7 +593,7 @@ class TranscriptionStreamHandler(
     }
 
     private fun logLeaseFailure(attachment: TranscriptionAttachment, exception: Exception) = log.warn(
-        "전사 리스 갱신 실패, 주인으로 보고 계속합니다: sessionId={}, exception={}",
+        "전사 리스 갱신 실패: sessionId={}, exception={}",
         attachment.sessionId,
         exception.javaClass.simpleName,
     )
@@ -651,7 +651,7 @@ class TranscriptionStreamHandler(
             return
         }
         log.info(
-            "쉬던 전사 부착이 닫힌 세션을 알고 끊습니다: sessionId={}, epoch={}, sessionStatus={}, idleMs={}",
+            "쉬던 전사 부착 종료 완료: sessionId={}, epoch={}, sessionStatus={}, idleMs={}",
             attachment.sessionId,
             attachment.epoch,
             state,
@@ -727,7 +727,7 @@ class TranscriptionStreamHandler(
         attachment.ended = true
         attachment.gaps.close()
         log.info(
-            "전사 부착 끝: sessionId={}, epoch={}, cause={}, heldMs={}, lastAckSeq={}, providerFinishMs={}",
+            "전사 부착 종료 완료: sessionId={}, epoch={}, cause={}, elapsedMs={}, lastAckSeq={}, providerFinishElapsedMs={}",
             attachment.sessionId,
             attachment.epoch,
             cause.wire,
@@ -739,7 +739,7 @@ class TranscriptionStreamHandler(
         val pending = attachment.utterances.pendingCount()
         if (pending > 0) {
             log.warn(
-                "못 쓴 발화를 남기고 전사 부착이 끝납니다: sessionId={}, epoch={}, pendingUtterances={}, cause={}",
+                "미저장 발화를 남기고 전사 부착 종료: sessionId={}, epoch={}, pendingUtteranceCount={}, cause={}",
                 attachment.sessionId,
                 attachment.epoch,
                 pending,
@@ -757,7 +757,7 @@ class TranscriptionStreamHandler(
         // 다른 서버의 새 부착에 밀린 것을 다음 리스 갱신 전까지 모를 수 있다. 그 세션은 새 부착 것이라 끊지 않는다
         if (attachment.renewLeaseOrHeld() == LeaseState.SUPERSEDED) {
             log.info(
-                "밀려난 전사 부착의 프로토콜 오류라 세션은 두고 이 부착만 끝냅니다: sessionId={}, epoch={}, errorCode={}, detail={}",
+                "전사 프로토콜 오류 무시: sessionId={}, epoch={}, errorCode={}, detail={}, reason=superseded",
                 attachment.sessionId,
                 attachment.epoch,
                 code,
@@ -800,7 +800,7 @@ class TranscriptionStreamHandler(
         audioIngestHandler.retryPendingRows()
         reconcileWithin(attachment.sessionId) { elapsedMs ->
             log.warn(
-                "봉인 전 오디오 대조가 늦어 뒤로 미룹니다: caller={}, noteId={}, sessionId={}, elapsedMs={}",
+                "봉인 전 오디오 대조 실패: caller={}, noteId={}, sessionId={}, reason=timeout, elapsedMs={}",
                 caller,
                 attachment.noteId,
                 attachment.sessionId,

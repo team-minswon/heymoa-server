@@ -55,7 +55,7 @@ class MapSpeakersToSegmentsHandler(
         // **여기서 재면 공짜다.** 이 비율이 크면 발화를 쪼갤 근거가 된다 — 지금은 이긴 쪽
         // 하나만 붙고 진 쪽의 말이 남의 이름 아래 남는다
         log.info(
-            "화자 매핑 완료: jobId={}, noteId={}, turns={}, segments={}, mapped={}, contested={}, widened={}",
+            "화자 매핑 완료: jobId={}, noteId={}, turnCount={}, segmentCount={}, mappedCount={}, contestedCount={}, widenedCount={}",
             diarizationJobId,
             noteId,
             turns.size,

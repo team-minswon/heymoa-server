@@ -143,7 +143,7 @@ internal class UtteranceWriter(
             ) ?: return true
         } catch (exception: BaseException) {
             log.warn(
-                "발화를 받지 않는 세션이라 버립니다: sessionId={}, exception={}",
+                "발화 저장 거절: sessionId={}, exception={}",
                 sessionId,
                 exception.javaClass.simpleName,
             )
@@ -151,7 +151,7 @@ internal class UtteranceWriter(
         } catch (exception: Exception) {
             metrics.transcriptFailed()
             log.warn(
-                "발화 저장 실패, 줄에 두고 다시 저장합니다: sessionId={}, exception={}",
+                "발화 저장 실패: sessionId={}, exception={}",
                 sessionId,
                 exception.javaClass.simpleName,
             )
