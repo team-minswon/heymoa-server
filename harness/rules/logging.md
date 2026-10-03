@@ -69,3 +69,91 @@ log.info("전사 세션 생성 완료: userId={}, noteId={}, sessionId={}", user
 
 안고 있는 것이 위 표의 "안 남깁니다"면 예외를 통째로 넘기지 말고 필요한 것만 뽑습니다 —
 상태 코드, 예외 이름, 소요 시간.
+
+## 키 이름
+
+로그 키만 통일합니다. 도메인 필드명·변수명은 바꾸지 않습니다.
+
+| 개념 | 키 | 비고 |
+|---|---|---|
+| 예외 | `exception` | `it.javaClass.simpleName`. `errorType`을 쓰지 않습니다 |
+| 사유 코드·enum | `reason` | 예외 메시지(`e.message`)를 `reason`으로 쓰지 않습니다 |
+| 행위자 사용자 | `userId` | `actorUserId`·`adminUserId`·`inviterUserId`·`by`·`connectedByUserId`를 쓰지 않습니다 |
+| 대상 사용자·게스트 | `targetUserId`·`targetGuestId` | |
+| 소요 시간 | `elapsedMs` | 구간은 `xxxElapsedMs`. `durationMs`·`totalMs`를 쓰지 않습니다. 시험이 `elapsedSeconds`를 단언하는 곳은 그대로 둡니다 |
+| 재시도 회차 | `attempt` | 1부터 |
+| 개수 | `count`·`xxxCount` | 목록 전체를 찍지 않습니다 |
+| 구간 | `fromSeq`·`toSeq` | 쌍으로 |
+| 스트림 레코드 | `recordId` | |
+| outbox 이벤트 | `eventId` | |
+| 요청 경로 | `uri` | |
+| 저장소 객체 | `objectKey` | |
+| 원인 예외 | `cause` | cause의 클래스 단순명 |
+| 외부 응답 구조 필드 | `statusCode`·`errorCode` | 외부 요청 ID는 `awsRequestId`처럼 출처를 붙입니다. 우리 `requestId`는 MDC입니다 |
+
+## 메시지 어휘
+
+`<대상> <동작> 완료`(상태 전이), `<대상> <동작> 실패`(실패), `건너뜀`(스킵) + `: key={}`의 명사형입니다.
+예상된 이상(도메인 예외·거절)은 `… 거절`·`… 무시`, 예상 못 한 것은 `… 실패`입니다. 같은 사건에는 같은 동사를 씁니다.
+후속 조치 설명은 로그가 아니라 코드 주석에 둡니다.
+
+| 안티패턴 | 이렇게 |
+|---|---|
+| `"초대를 보냈습니다 — 재시도 예정"` (합쇼체·대시·후속 설명) | `"초대 이메일 발송 완료: invitationId={}"` |
+| `"세션 만료한다"` (해라체) | `"세션 만료 완료: sessionId={}"` |
+| `"요약 실패 (재시도)"` (괄호 부연) | `"요약 실패: noteId={}, attempt={}"` |
+| `"Sync failed: noteId={}"` (영어 필드명·문장 섞기) | `"동기화 실패: noteId={}"` |
+| `"실패: {}"`, `e.message` (보간·메시지 전달) | `"… 실패: exception={}"`, `e.javaClass.simpleName` |
+
+## 예외 로그
+
+| 상황 | 레벨 | 형태 |
+|---|---|---|
+| 예상된 이상 (폴백·재시도·도메인 거절) | `WARN`·`INFO` | `exception=클래스명`만. 예외 객체를 넘기지 않습니다 (스택 없음) |
+| 외부 연동·SDK 예외 | `WARN` | `statusCode`·`errorCode`·`awsRequestId` 같은 구조 필드만 뽑습니다 |
+| 예상 못 한 실패 | `ERROR` | 예외 객체를 마지막 인자로 넘겨 스택을 붙입니다. 외부 응답·요청 본문을 안고 오는 예외면 넘기지 않습니다 |
+| 로그하고 다시 던짐 | | 한 지점만 로그합니다 (중복 금지) |
+
+표준 예는 `InvitationEmailConsumer.logSendFailure`입니다. `AwsServiceException`은 `statusCode`·`errorCode`·`awsRequestId`,
+`SdkException`은 `exception`·`cause`만 `WARN`으로 남기고, 그 밖의 예외만 `ERROR`에 스택을 붙입니다.
+SES 거부 메시지에 수신자 이메일이 들어갈 수 있어 예외를 통째로 넘기지 않는 것입니다.
+
+## 폴링·스케줄러
+
+| 대상 | 규칙 |
+|---|---|
+| 성공 | 처리 건수가 0이 아닐 때만 `INFO` 한 줄 요약(`count`). 항목별 루프 `INFO` 금지 |
+| 실패 | 같은 실패가 반복되면 억제합니다. `TranscriptionDrainScheduler`·`FailStaleAgentChatTurnsService`의 `lastFailure` 방식을 같은 형태로 각 지점에 적용합니다 (공통 헬퍼를 만들지 않습니다) |
+| 레벨 | 매 tick 반복되는 재시도 가능한 실패는 `ERROR`가 아니라 `WARN` |
+
+## 레벨표 (HTTP 오류 응답)
+
+| 경우 | 레벨 | 스택 |
+|---|---|---|
+| 인증·권한 거절 | `INFO` | 없음 |
+| 예상된 4xx 도메인 예외 | `INFO` | 없음 |
+| 5xx로 매핑한 예외 | `WARN` | 없음 |
+| 매핑 누락으로 떨어진 500 | `ERROR` | 있음 |
+
+## 로거 선언·공유
+
+- `private val log = LoggerFactory.getLogger(javaClass)`를 클래스 본문 최상단에 둡니다. companion에 있으면 옮기며 로거 이름은 같게 유지합니다.
+- `TranscriptionStreamHandler`의 로거를 5개 분할 클래스가 공유하는 것은 허용된 예외입니다. 로거 이름을 유지합니다.
+- 동적 `atLevel`은 값으로 레벨이 갈릴 때만 씁니다.
+
+## 운영 대시보드·알림이 의존하는 로그
+
+**아래는 문구·키·로거 이름·레벨을 바꾸려면 Grafana 대시보드·알림을 먼저 확인하세요.**
+
+| 대상 | 의존 |
+|---|---|
+| 로그 메시지 `전사 공백 기록`과 키 `kind=` | 대시보드가 `\|= "전사 공백 기록"`과 `regexp kind=(?P<kind>[a-z_]+)`로 읽습니다 |
+| 로그 메시지 접두 `전사 부착: `과 키 `reason=`(소문자·밑줄 값)·`disconnectedMs=`(숫자) | 대시보드가 `\|= "전사 부착: " != "reason=initial"`과 regexp로 읽습니다. 문구·키·값 형식 모두 유지합니다 |
+| 로거 이름 (`scope_name` = 클래스 정규화 이름, 예 `com.heymoa.transcription.*`)과 위 두 줄의 레벨 | 대시보드 쿼리 |
+| `OutboundHttpLoggingInterceptor`의 외부 호출 시작·응답 줄 (`INFO`) | 시험 2개가 2줄을 단언합니다. 수정 금지 |
+| `TranscriptionStreamHandler` 로거를 공유하는 5개 분할 클래스의 로거 이름 | 공유 유지 |
+| 알림 규칙 `heymoa error logs` | `ERROR` 줄을 숫자·ID를 `*`로 치환한 메시지로 묶어 알립니다. `ERROR`→`WARN`으로 내리면 알림 대상이 줄고, `ERROR` 문구를 바꾸면 같은 오류가 새 묶음으로 한 번 더 울립니다. `ERROR` 문구는 민감정보·규약 위반일 때만 바꾸고 레벨을 바꾸면 보고합니다 |
+
+## 현황: IP·User-Agent
+
+IP와 User-Agent는 `MdcRequestFilter`가 MDC에 넣고 로그 패턴에는 없습니다. 정책 변경은 별도 결정이며 이 문서의 규약이 아닙니다.
