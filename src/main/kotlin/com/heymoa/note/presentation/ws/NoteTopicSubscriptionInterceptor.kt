@@ -98,7 +98,7 @@ class NoteTopicSubscriptionInterceptor(
             val stillMember = try {
                 isMember(userId, noteId)
             } catch (e: Exception) {
-                log.warn("노트 토픽 멤버십 재검증 실패 — 기존 구독 유지: noteId={}", noteId, e)
+                log.warn("노트 토픽 멤버십 재검증 실패 — 기존 구독 유지: noteId={}, exception={}", noteId, e.javaClass.simpleName)
                 true
             }
             if (!stillMember) userSubscriptions.forEach(::unsubscribeIfCurrent)
@@ -142,7 +142,7 @@ class NoteTopicSubscriptionInterceptor(
             isMember(userId, noteId)
         } catch (e: Exception) {
             // 권한 없음으로 알리면 화면이 목록으로 쫓겨난다. 판정을 못 했을 뿐이라 다시 되는 사유로 답한다.
-            log.warn("노트 토픽 구독 순간 멤버십을 확인하지 못함 — 재시도 사유로 거절: noteId={}", noteId, e)
+            log.warn("노트 토픽 구독 순간 멤버십을 확인하지 못함 — 재시도 사유로 거절: noteId={}, exception={}", noteId, e.javaClass.simpleName)
             return reject(userId, sessionId, noteId, Reason.UNAVAILABLE)
         }
         if (!member) return reject(userId, sessionId, noteId, Reason.NOT_MEMBER)
@@ -190,7 +190,7 @@ class NoteTopicSubscriptionInterceptor(
                 headers,
             )
         }.onFailure {
-            log.warn("노트 토픽 구독 거절 통지 실패: noteId={}, reason={}", noteId, reason, it)
+            log.warn("노트 토픽 구독 거절 통지 실패: noteId={}, reason={}, exception={}", noteId, reason, it.javaClass.simpleName)
         }
         log.info("노트 토픽 구독 거절: noteId={}, reason={}", noteId, reason)
         return null
@@ -207,10 +207,10 @@ class NoteTopicSubscriptionInterceptor(
                 clientInboundChannel.send(MessageBuilder.createMessage(byteArrayOf(), accessor.messageHeaders))
             } catch (exception: Exception) {
                 log.warn(
-                    "노트 토픽 구독 해제 전송 실패: noteId={}, sessionId={}",
+                    "노트 토픽 구독 해제 전송 실패: noteId={}, sessionId={}, exception={}",
                     subscription.noteId,
                     subscription.key.sessionId,
-                    exception,
+                    exception.javaClass.simpleName,
                 )
                 false
             }

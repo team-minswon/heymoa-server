@@ -49,10 +49,10 @@ class NoteTopicEventListener(private val relay: NoteTopicRelay, private val mapp
                     )
 
                 else -> log.warn(
-                    "노트 토픽 발행 실패: noteId={}, event={}",
+                    "노트 토픽 발행 실패: noteId={}, event={}, exception={}",
                     event.noteId,
                     event.javaClass.simpleName,
-                    it,
+                    it.javaClass.simpleName,
                 )
             }
         }

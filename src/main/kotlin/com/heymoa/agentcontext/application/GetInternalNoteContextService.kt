@@ -58,7 +58,7 @@ class GetInternalNoteContextService(
         val candidateLedger = runCatching {
             candidateLedgerSnapshotFactory(noteId, candidateLedgerQueryDao.findCurrentByNoteId(noteId))
         }.onFailure { e ->
-            log.warn("챗 컨텍스트 후보 원장 조회 실패, 원장 없이 반환한다: noteId={}", noteId, e)
+            log.warn("챗 컨텍스트 후보 원장 조회 실패, 원장 없이 반환한다: noteId={}, exception={}", noteId, e.javaClass.simpleName)
         }.getOrNull()
         return InternalNoteContextResult(
             noteId = noteId,

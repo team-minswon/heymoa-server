@@ -55,7 +55,11 @@ class TranscriptAnalysisPublishScheduler(
         try {
             publishService(properties.batchSize)
         } catch (exception: RuntimeException) {
-            log.error("전사 분석 run 발행 실패, 다음 tick 에 다시 시도한다: batchSize={}", properties.batchSize, exception)
+            log.error(
+                "전사 분석 run 발행 실패, 다음 tick 에 다시 시도한다: batchSize={}, exception={}",
+                properties.batchSize,
+                exception.javaClass.simpleName,
+            )
         }
     }
 }
