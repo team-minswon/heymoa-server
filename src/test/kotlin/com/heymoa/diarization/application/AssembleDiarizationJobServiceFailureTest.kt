@@ -4,16 +4,21 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.MergePlan
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
+import com.heymoa.support.log.StackLogCapture
 import com.heymoa.transcription.application.AudioIngestHandler
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
+import org.springframework.web.client.HttpServerErrorException
 import org.springframework.web.client.ResourceAccessException
 import java.io.IOException
 import java.io.OutputStream
 import java.net.SocketTimeoutException
+import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import java.time.Clock
 
@@ -149,6 +154,28 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 verify { state.finish("job-1", DiarizationOutcome.FAILED, "boom", "owner-1") }
                 verify(exactly = 0) { state.interrupted(any(), any(), any(), any()) }
+            }
+
+            it("업체 응답 본문이 담긴 예외는 스택 없이 예외 이름과 상태 코드만 로그에 남긴다") {
+                val leak = "민감한응답본문"
+                val failure = HttpServerErrorException.create(
+                    HttpStatus.BAD_GATEWAY,
+                    "Bad Gateway",
+                    HttpHeaders.EMPTY,
+                    leak.toByteArray(),
+                    StandardCharsets.UTF_8,
+                )
+                val state = mockk<DiarizationJobStateHandler>(relaxed = true)
+
+                StackLogCapture(AssembleDiarizationJobService::class).use { logs ->
+                    serviceFailingWith(state, failure)()
+
+                    val rendered = logs.rendered()
+                    rendered.contains("화자 분리 조립 실패") shouldBe true
+                    rendered.contains("exception=BadGateway") shouldBe true
+                    rendered.contains("status=502") shouldBe true
+                    rendered.contains(leak) shouldBe false
+                }
             }
         }
     })

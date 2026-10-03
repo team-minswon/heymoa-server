@@ -63,7 +63,8 @@ class PyannoteWebhookController(
 
         val result = runCatching { objectMapper.readValue(rawBody, DiarizationApiResult::class.java) }
             .getOrElse {
-                log.warn("pyannote webhook 본문을 읽지 못했습니다: reason={}", it.message)
+                // Jackson 오류 메시지는 본문 조각을 싣는다. 예외 이름만 남긴다
+                log.warn("pyannote webhook 본문을 읽지 못했습니다: exception={}", it.javaClass.simpleName)
                 return ResponseEntity.badRequest().build()
             }
 

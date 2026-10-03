@@ -8,6 +8,7 @@ import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.web.client.RestClientResponseException
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Duration
@@ -72,7 +73,13 @@ class RecoverStaleDiarizationJobsService(
                         log.warn("화자 분리 조회가 차단되어 이번 주기를 접습니다: target={}", failure.causingCircuitBreakerName)
                         return
                     }
-                    log.warn("화자 분리 결과 조회 실패: providerJobId={}", providerJobId, failure)
+                    // 업체 응답 본문이 예외에 실려 온다. 스택 없이 예외 이름과 상태 코드만 남긴다
+                    log.warn(
+                        "화자 분리 결과 조회 실패: providerJobId={}, exception={}, status={}",
+                        providerJobId,
+                        failure.javaClass.simpleName,
+                        (failure as? RestClientResponseException)?.statusCode?.value(),
+                    )
                 }
                 .onSuccess { (result, raw) ->
                     // 아직 도는 중이면 다음 주기에 다시 본다

@@ -48,13 +48,10 @@ class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) : Mer
                 "-y", output.toString(),
             ).start()
 
-            // **stderr 를 반드시 읽는다.** 안 읽으면 파이프가 차서 ffmpeg 이 멈추고,
-            // 실패했을 때 남는 것이 「exit 1」 하나뿐이라 원인을 못 찾는다.
-            val stderr = StringBuilder()
+            // **stderr 를 반드시 읽는다.** 안 읽으면 파이프가 차서 ffmpeg 이 멈춘다.
+            // 내용은 예외 메시지로 옮기지 않고 버린다. 로그로 나가는 글에 외부 프로세스 출력을 섞지 않는다
             val drain = Thread {
-                process.errorStream.bufferedReader().forEachLine { line ->
-                    if (stderr.length < STDERR_LIMIT) stderr.appendLine(line)
-                }
+                process.errorStream.transferTo(OutputStream.nullOutputStream())
             }.apply {
                 isDaemon = true
                 start()
@@ -79,7 +76,7 @@ class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) : Mer
             }
             drain.join(DRAIN_JOIN_MILLIS)
             if (process.exitValue() != 0) {
-                throw FlacEncodingException("FLAC 인코딩 실패 (exit=${process.exitValue()}): $stderr")
+                throw FlacEncodingException("FLAC 인코딩 실패: exitCode=${process.exitValue()}")
             }
 
             log.info("FLAC 인코딩 완료: bytes={}", output.fileSize())
@@ -93,7 +90,6 @@ class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) : Mer
     companion object {
         /** 캡처 계약값이다. 세션이 다른 값을 열었으면 부르는 쪽이 리샘플을 붙인다. */
         const val SAMPLE_RATE = 16_000
-        private const val STDERR_LIMIT = 8_192
         private const val DRAIN_JOIN_MILLIS = 2_000L
 
         /**

@@ -9,6 +9,7 @@ import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.web.client.RestClientResponseException
 import java.time.Clock
 import java.time.Duration
 
@@ -101,7 +102,7 @@ class AssembleDiarizationJobService(
                     discardMerged(claimed)
                     return@onFailure
                 }
-                log.error("화자 분리 조립 실패: jobId={}", claimed.jobId, failure)
+                logAssemblyFailure(claimed.jobId, failure)
                 // **실패해도 확인 대기까지 보낸다.** 안 그러면 그 회의가 영영 멈춘다. lease 주인일 때만 --
                 // 남이 다시 집은 뒤 늦게 실패한 작업자가 새 작업자의 잡을 덮지 못하게 한다
                 state.finish(
@@ -112,6 +113,20 @@ class AssembleDiarizationJobService(
                 )
             }
         return !deferred
+    }
+
+    /** 업체 응답 본문을 안고 오는 예외는 스택 없이 상태 코드만 남긴다. 그 밖의 예상 못 한 실패는 스택을 붙인다. */
+    private fun logAssemblyFailure(jobId: String, failure: Throwable) {
+        if (failure is RestClientResponseException) {
+            log.error(
+                "화자 분리 조립 실패: jobId={}, exception={}, status={}",
+                jobId,
+                failure.javaClass.simpleName,
+                failure.statusCode.value(),
+            )
+        } else {
+            log.error("화자 분리 조립 실패: jobId={}", jobId, failure)
+        }
     }
 
     private fun logInterrupted(claimed: DiarizationJobStateHandler.Claimed, result: DiarizationJob.Interruption?) {
@@ -204,7 +219,14 @@ class AssembleDiarizationJobService(
     /** 올렸는지 모르므로 무조건 지운다(없는 키도 성공). 못 지우면 두 번째 정리가 줍는다. */
     private fun discardMerged(claimed: DiarizationJobStateHandler.Claimed) {
         runCatching { store.delete(mergedKey(claimed.noteId, claimed.jobId)) }
-            .onFailure { log.warn("지운 노트의 합본을 못 지웠습니다: jobId={}, noteId={}", claimed.jobId, claimed.noteId, it) }
+            .onFailure {
+                log.warn(
+                    "지운 노트의 합본을 못 지웠습니다: jobId={}, noteId={}, exception={}",
+                    claimed.jobId,
+                    claimed.noteId,
+                    it.javaClass.simpleName,
+                )
+            }
     }
 
     /** `notes/{noteId}/` 하나가 삭제 뿌리다 — 노트를 지울 때 그 접두어만 쓸면 된다. */

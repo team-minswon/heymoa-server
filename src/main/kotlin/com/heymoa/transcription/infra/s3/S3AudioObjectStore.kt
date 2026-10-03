@@ -102,7 +102,7 @@ class S3AudioObjectStore internal constructor(private val bucket: String, privat
         s3.headObject { it.bucket(bucket).key(key) }.metadata()[AudioObjectStore.CHECKSUM_METADATA_KEY]
     } catch (exception: NoSuchKeyException) {
         // 412 를 받고 곧바로 조회했는데 없다 — 그 사이에 지워졌다. 다른 내용으로 친다.
-        log.warn("오디오 오브젝트 412 뒤 조회 실패: key={}", key, exception)
+        log.warn("오디오 오브젝트 412 뒤 조회 실패: key={}, exception={}", key, exception.javaClass.simpleName)
         null
     }
 
