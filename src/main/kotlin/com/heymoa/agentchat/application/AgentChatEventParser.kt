@@ -83,7 +83,7 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
     private fun payloadOf(frame: StreamFrame): JsonNode =
         runCatching { objectMapper.readTree(frame.data) }.getOrNull()?.takeIf { it.isObject }
             ?: run {
-                log.warn("이벤트 payload 파싱 실패 — 무시: event={}", frame.name)
+                log.warn("이벤트 페이로드 무시: event={}, reason=invalid_payload", frame.name)
                 MissingNode.getInstance()
             }
 
@@ -118,7 +118,7 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
         if (node.isMissingNode || node.isNull) return emptyList()
         if (!node.isArray) {
             // 버린 것을 알리는 유일한 신호라 조용히 비우지 않는다. payload 원문은 안 싣는다.
-            log.warn("message_end.refs 가 배열이 아닙니다: type={}", node.nodeType)
+            log.warn("메시지 종료 참조 무시: reason=not_array, nodeType={}", node.nodeType)
             return emptyList()
         }
         return node.mapNotNull(::refOf)
@@ -131,7 +131,7 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
         }
         val id = each.string("id")
         if (kind == null || id == null || !TSID.matches(id)) {
-            log.warn("message_end.refs 항목을 버립니다: kind={}, idLength={}", each.path("kind").asString(null), id?.length)
+            log.warn("메시지 종료 참조 항목 무시: kind={}, idLength={}", each.path("kind").asString(null), id?.length)
             return null
         }
         return ScopeRef(kind, id)

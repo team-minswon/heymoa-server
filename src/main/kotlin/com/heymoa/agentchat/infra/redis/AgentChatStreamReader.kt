@@ -10,6 +10,7 @@ import org.springframework.data.redis.connection.stream.StreamOffset
 import org.springframework.data.redis.connection.stream.StreamReadOptions
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Component
+import java.util.Collections
 
 /**
  * 턴 스트림을 읽는다. Redis 예외는 그대로 올린다 — 부르는 쪽이 자기 실패 모드로 접는다.
@@ -17,6 +18,16 @@ import org.springframework.stereotype.Component
 @Component
 class AgentChatStreamReader(private val redis: StringRedisTemplate) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    /** 이미 알린 계약 밖 엔트리. 정산·재생·펌프가 같은 엔트리를 되읽으므로 한 번만 알린다. 오래된 것부터 밀려난다. */
+    private val reported: MutableSet<String> = Collections.synchronizedSet(
+        Collections.newSetFromMap(
+            object : LinkedHashMap<String, Boolean>() {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>) =
+                    size > REPORTED_CAPACITY
+            },
+        ),
+    )
 
     /** `XREAD COUNT n STREAMS key after`. [after] 는 안 주고 그 뒤부터다. 없으면 처음부터. */
     fun range(turnId: String, after: String?, count: Int = DEFAULT_COUNT): List<StreamFrame> =
@@ -47,7 +58,9 @@ class AgentChatStreamReader(private val redis: StringRedisTemplate) {
         val name = record.value["event"]
         val data = record.value["data"]
         if (name == null || data == null) {
-            log.warn("계약 밖 스트림 엔트리를 버립니다: stream={}, id={}", record.stream, record.id)
+            if (reported.add("${record.stream}/${record.id.value}")) {
+                log.warn("계약 밖 스트림 엔트리 무시: stream={}, recordId={}", record.stream, record.id.value)
+            }
             return null
         }
         return StreamFrame(record.id.value, name, data)
@@ -55,6 +68,7 @@ class AgentChatStreamReader(private val redis: StringRedisTemplate) {
 
     companion object {
         private const val DEFAULT_COUNT = 200
+        private const val REPORTED_CAPACITY = 256
 
         /** 어떤 entry id 보다도 작다 — 최소 유효 id 가 `0-1` 이다. */
         private const val BEGINNING = "0-0"

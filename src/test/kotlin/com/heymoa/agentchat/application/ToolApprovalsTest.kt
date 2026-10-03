@@ -1,5 +1,9 @@
 package com.heymoa.agentchat.application
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.application.dto.TurnRow
@@ -10,10 +14,13 @@ import com.heymoa.common.infra.Traffic
 import com.heymoa.common.infra.persistence.AuditableEntity
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -60,6 +67,23 @@ class ToolApprovalsTest :
                 register(card(tool = " ")) shouldBe null
                 register(card(tool = "t".repeat(101))) shouldBe null
                 verify(exactly = 0) { repository.insertIfAbsent(any()) }
+            }
+
+            it("계약을 벗어난 값은 WARN 한 줄로 남기되 스택과 값은 싣지 않는다") {
+                val logger = LoggerFactory.getLogger(ToolApprovals::class.java) as Logger
+                val appender = ListAppender<ILoggingEvent>().apply { start() }
+                logger.addAppender(appender)
+                try {
+                    register(card(tool = "secret-tool-name-" + "t".repeat(101))) shouldBe null
+                } finally {
+                    logger.detachAppender(appender)
+                }
+
+                val event = appender.list.single()
+                event.level shouldBe Level.WARN
+                event.throwableProxy shouldBe null
+                event.formattedMessage shouldContain "exception=IllegalArgumentException"
+                event.formattedMessage shouldNotContain "secret-tool-name"
             }
 
             it("새로 저장했으면 approvalId 를 돌려준다") {

@@ -44,13 +44,21 @@ class ToolApprovals(
         val approvalId = card.approvalId
         val tool = card.tool
         if (approvalId == null || tool == null) {
-            log.warn("tool_approval_request 필수 필드 누락 — 무시: chatId={}", chatId)
+            log.warn("승인 카드 요청 프레임 무시: chatId={}, reason=invalid_payload", chatId)
             return null
         }
         val args = card.toolCallId?.let { context.args[it] }
         val approval = runCatching {
             ToolApproval.create(approvalId, chatId, turnId, requestedByUserId, tool, card.summary, args)
-        }.onFailure { log.warn("승인 등록 값이 계약을 벗어남 — 무시: chatId={}, approvalId={}", chatId, approvalId, it) }
+        }.onFailure {
+            // 계약 밖 값이다. 예외 메시지에 도구 이름과 요약 같은 원문이 실릴 수 있어 이름만 남긴다.
+            log.warn(
+                "승인 카드 값 무시: chatId={}, approvalId={}, reason=invalid_contract, exception={}",
+                chatId,
+                approvalId,
+                it.javaClass.simpleName,
+            )
+        }
             .getOrNull() ?: return null
         // 같은 approvalId 재수신과 동시 도착은 DB 가 한 건으로 거른다. 대화가 사라진 뒤의 등록도 0행이다.
         // FK 위반을 잡지 않는다 — 정산과 한 트랜잭션이라 잡아도 이미 abort 된 트랜잭션이다.

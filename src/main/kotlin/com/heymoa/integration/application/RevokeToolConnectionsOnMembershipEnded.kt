@@ -22,7 +22,7 @@ class RevokeToolConnectionsOnMembershipEnded(private val repository: ToolConnect
     fun on(event: WorkspaceMembershipEndedEvent) {
         repository.deleteByWorkspaceIdAndConnectedByUserId(event.workspaceId, event.userId).forEach { provider ->
             log.info(
-                "떠난 멤버의 도구 연동 해제: workspaceId={}, provider={}, connectedByUserId={}, cause={}",
+                "떠난 멤버 도구 연동 해제 완료: workspaceId={}, provider={}, targetUserId={}, reason={}",
                 event.workspaceId,
                 provider,
                 event.userId,

@@ -26,7 +26,7 @@ class RevokeAgentDelegationsOnMembershipEnded(
         repository.findUnrevokedByWorkspaceIdAndUserIdForUpdate(event.workspaceId, event.userId).forEach { delegation ->
             delegation.revoke(AgentDelegationRevokeReason.MEMBERSHIP_ENDED, now)
             log.info(
-                "떠난 멤버의 외부 에이전트 위임 회수: workspaceId={}, userId={}, delegationId={}, cause={}",
+                "떠난 멤버 외부 에이전트 위임 회수 완료: workspaceId={}, targetUserId={}, delegationId={}, reason={}",
                 event.workspaceId,
                 event.userId,
                 delegation.id,

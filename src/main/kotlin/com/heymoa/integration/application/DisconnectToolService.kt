@@ -20,6 +20,6 @@ class DisconnectToolService(
         if (!repository.deleteByWorkspaceIdAndProvider(workspaceId, provider)) {
             throw IntegrationNotFoundException("$provider 연동이 존재하지 않습니다.")
         }
-        log.info("도구 연동 해제: workspaceId={}, provider={}, userId={}", workspaceId, provider, userId)
+        log.info("도구 연동 해제 완료: workspaceId={}, provider={}, userId={}", workspaceId, provider, userId)
     }
 }
