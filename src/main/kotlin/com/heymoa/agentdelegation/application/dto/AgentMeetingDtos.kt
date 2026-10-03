@@ -16,9 +16,16 @@ data class AgentMeeting @QueryProjection constructor(
     val startedAt: Instant?,
     val createdAt: Instant,
     val endedAt: Instant?,
+    /** 저장된 발화 수. 저장된 발화는 모두 확정본이다. */
+    val segmentCount: Long,
 )
 
-data class AgentMeetingsPage(val meetings: List<AgentMeeting>, val hasMore: Boolean)
+/** [recordedDurationMs] 는 회의 ID → 화면 노트 목록과 같은 녹음 길이(ms). 녹음하지 않은 회의는 0 이다. */
+data class AgentMeetingsPage(
+    val meetings: List<AgentMeeting>,
+    val recordedDurationMs: Map<String, Long>,
+    val hasMore: Boolean,
+)
 
 /** 확정 발화 한 줄. [speaker] 는 화면과 같은 규칙으로 정한 이름이고, 정할 수 없으면 `null` 이다. */
 data class AgentTranscriptLine(

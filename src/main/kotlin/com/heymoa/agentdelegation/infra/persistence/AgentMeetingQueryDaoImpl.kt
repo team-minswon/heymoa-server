@@ -4,6 +4,7 @@ import com.heymoa.agentdelegation.application.AgentMeetingQueryDao
 import com.heymoa.agentdelegation.application.dto.AgentMeeting
 import com.heymoa.agentdelegation.application.dto.QAgentMeeting
 import com.heymoa.note.domain.QNote.Companion.note
+import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
@@ -47,6 +48,9 @@ class AgentMeetingQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Agen
                 startedAt,
                 note.createdAt,
                 note.meetingEndedAt,
+                JPAExpressions.select(transcriptSegment.count())
+                    .from(transcriptSegment)
+                    .where(transcriptSegment.noteId.eq(note.id)),
             ),
         )
         .from(note)

@@ -23,8 +23,10 @@ class MeetingTools(private val tools: McpToolFactory) {
         name = "list_meetings",
         title = "회의 목록",
         description = "프로젝트의 회의를 최근 것부터 돌려줍니다(시작하지 않은 회의는 만든 시각 기준). 항목이 하나도 뽑히지 않은 " +
-            "회의도 나옵니다. startedAt 은 시작한 회의에만 있습니다. get_meeting_transcript 에 넘길 meetingId 는 " +
-            "여기서 고릅니다. 결과가 더 있으면 nextCursor 를 cursor 로 넘겨 이어 읽습니다.",
+            "회의도 나옵니다. startedAt 은 시작한 회의에만 있습니다. 회의 길이는 recordedDurationMs(실제 녹음한 ms, 진행 중이면 " +
+            "끝난 구간만)로 봅니다 — endedAt 은 종료를 누른 시각이라 늦게 누르면 길어 보입니다. segmentCount 는 확정 발화 수로, " +
+            "get_meeting_transcript 가 몇 쪽인지 알려 줍니다. get_meeting_transcript 에 넘길 meetingId 는 여기서 고릅니다. " +
+            "결과가 더 있으면 nextCursor 를 cursor 로 넘겨 이어 읽습니다.",
         inputSchema = schema(
             "projectId" to ID,
             "limit" to LIMIT,
@@ -56,6 +58,8 @@ class MeetingTools(private val tools: McpToolFactory) {
                         // 시작하지 않은 회의는 시작 시각이 없다 — 정렬용 시각을 시작 시각처럼 내보내지 않는다
                         it.startedAt?.let { startedAt -> put("startedAt", startedAt.toString()) }
                         it.endedAt?.let { endedAt -> put("endedAt", endedAt.toString()) }
+                        put("recordedDurationMs", page.recordedDurationMs.getValue(it.meetingId))
+                        put("segmentCount", it.segmentCount)
                     }
                 },
             )
