@@ -1,5 +1,7 @@
 package com.heymoa.analysis.application
 
+import ch.qos.logback.classic.Level
+import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.diarization.application.event.DiarizationCompletedEvent
 import com.heymoa.note.application.NoteRepository
@@ -7,7 +9,11 @@ import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.proposal.application.dto.TranscriptAnalysisRunCompletedEvent
+import com.heymoa.support.log.LogCapture
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
@@ -98,15 +104,37 @@ class RequestMeetingAnalysisOnMeetingSettledTest :
                 val executor = mockk<TaskExecutor>()
                 every { executor.execute(any()) } throws TaskRejectedException("가득 찼다")
 
-                listener(executor = executor).onMeetingEnded(NoteMeetingEndedEvent(NOTE_ID))
+                LogCapture(RequestMeetingAnalysisOnMeetingSettled::class).use { logs ->
+                    listener(executor = executor).onMeetingEnded(NoteMeetingEndedEvent(NOTE_ID))
+
+                    val line = logs.lines("회의 분석 요청 전달 거절", Level.WARN).single()
+                    line shouldContain "noteId=$NOTE_ID"
+                    line shouldContain "exception=TaskRejectedException"
+                }
 
                 verify(exactly = 1) { executor.execute(any()) }
+            }
+
+            it("도메인 거절은 WARN 한 줄이고 스택과 예외 메시지를 싣지 않는다") {
+                every { handler.request(NOTE_ID) } throws MeetingReviewNotFoundException()
+
+                LogCapture(RequestMeetingAnalysisOnMeetingSettled::class).use { logs ->
+                    listener().onMeetingEnded(NoteMeetingEndedEvent(NOTE_ID))
+
+                    val line = logs.lines("회의 분석 자동 요청 거절", Level.WARN).single()
+                    line shouldContain "exception=MeetingReviewNotFoundException"
+                    line shouldNotContain "찾을 수 없습니다"
+                }
             }
 
             it("요청이 터져도 이벤트 스레드로 안 올라온다") {
                 every { handler.request(NOTE_ID) } throws IllegalStateException("ai 가 안 받는다")
 
-                listener().onMeetingEnded(NoteMeetingEndedEvent(NOTE_ID))
+                LogCapture(RequestMeetingAnalysisOnMeetingSettled::class).use { logs ->
+                    listener().onMeetingEnded(NoteMeetingEndedEvent(NOTE_ID))
+
+                    logs.lines("회의 분석 자동 요청 실패", Level.ERROR) shouldHaveSize 1
+                }
 
                 verify(exactly = 1) { handler.request(NOTE_ID) }
             }
