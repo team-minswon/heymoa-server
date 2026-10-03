@@ -46,11 +46,19 @@ object TurnFrames {
 
             else -> when (val status = tail?.frame?.let(::terminalStatusOf)) {
                 null -> null
-                AgentChatTurnStatus.FAILED -> TurnOutcome(status, TurnFailureCode.UPSTREAM_ERROR)
+                AgentChatTurnStatus.FAILED -> TurnOutcome(status, failureCodeOf(tail))
                 else -> TurnOutcome(status)
             }
         }
     }
+
+    /** ai 의 `error.code` 는 입력이다. server 가 아는 하나(배포 중단)만 옮기고 나머지는 `UPSTREAM_ERROR`. */
+    private fun failureCodeOf(tail: AgentChatEvent): TurnFailureCode =
+        if ((tail as? AgentChatEvent.Error)?.code == TurnFailureCode.SERVICE_RESTARTING.name) {
+            TurnFailureCode.SERVICE_RESTARTING
+        } else {
+            TurnFailureCode.UPSTREAM_ERROR
+        }
 
     /**
      * 이번 정산이 행을 만드는 구간. 승인 카드가 경계다.
@@ -131,12 +139,11 @@ data class TurnOutcome(
 
         AgentChatTurnStatus.CANCELLED -> AgentChatMetrics.OUTCOME_CANCELLED
 
-        AgentChatTurnStatus.FAILED ->
-            if (code == TurnFailureCode.UPSTREAM_ERROR) {
-                AgentChatMetrics.OUTCOME_UPSTREAM_ERROR
-            } else {
-                AgentChatMetrics.OUTCOME_FAILED
-            }
+        AgentChatTurnStatus.FAILED -> when (code) {
+            TurnFailureCode.UPSTREAM_ERROR -> AgentChatMetrics.OUTCOME_UPSTREAM_ERROR
+            TurnFailureCode.SERVICE_RESTARTING -> AgentChatMetrics.OUTCOME_SERVICE_RESTARTING
+            else -> AgentChatMetrics.OUTCOME_FAILED
+        }
 
         AgentChatTurnStatus.IN_PROGRESS -> AgentChatMetrics.OUTCOME_FAILED
     }

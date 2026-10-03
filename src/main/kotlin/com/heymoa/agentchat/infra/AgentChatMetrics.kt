@@ -75,6 +75,9 @@ class AgentChatMetrics(private val testTraffic: TestTraffic) {
         /** 승인 카드를 내고 멈췄습니다. 실패가 아닙니다 — 나머지 절반은 재개가 나릅니다. */
         const val OUTCOME_WAITING_APPROVAL = "waiting_approval"
 
+        /** heymoa-ai 가 배포·재시작으로 턴을 멈췄다고 알렸습니다. 진짜 장애인 `upstream_error` 와 가릅니다. */
+        const val OUTCOME_SERVICE_RESTARTING = "service_restarting"
+
         /** 워치독 타임아웃 · 거절 · 그 밖의 실패 전부입니다. */
         const val OUTCOME_FAILED = "failed"
 
@@ -84,6 +87,7 @@ class AgentChatMetrics(private val testTraffic: TestTraffic) {
             OUTCOME_CANCELLED,
             OUTCOME_WAITING_APPROVAL,
             OUTCOME_FAILED,
+            OUTCOME_SERVICE_RESTARTING,
         )
     }
 }

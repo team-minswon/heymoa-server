@@ -87,6 +87,29 @@ class TurnFramesTest :
                 TurnFrames.outcomeOf(tail("error"), null) shouldBe
                     TurnOutcome(AgentChatTurnStatus.FAILED, TurnFailureCode.UPSTREAM_ERROR)
             }
+            it("error 의 code 가 SERVICE_RESTARTING 이면 서비스 재시작 실패다") {
+                val outcome = TurnFrames.outcomeOf(tail("error", """{"code":"SERVICE_RESTARTING"}"""), null)
+                outcome shouldBe TurnOutcome(AgentChatTurnStatus.FAILED, TurnFailureCode.SERVICE_RESTARTING)
+                outcome?.metricLabel() shouldBe "service_restarting"
+            }
+            listOf(
+                "모르는 코드" to """{"code":"LLM_PROVIDER_ERROR"}""",
+                "소문자" to """{"code":"service_restarting"}""",
+                "숫자 타입" to """{"code":123}""",
+                "객체 타입" to """{"code":{"a":1}}""",
+                "code 없음" to """{"message":"x"}""",
+                "잘못된 JSON" to "not json",
+            ).forEach { (name, data) ->
+                it("error 의 $name 는 기존대로 upstream 실패다") {
+                    val outcome = TurnFrames.outcomeOf(tail("error", data), null)
+                    outcome shouldBe TurnOutcome(AgentChatTurnStatus.FAILED, TurnFailureCode.UPSTREAM_ERROR)
+                    outcome?.metricLabel() shouldBe "upstream_error"
+                }
+            }
+            it("정해 준 상태는 error code 보다 우선한다") {
+                TurnFrames.outcomeOf(tail("error", """{"code":"SERVICE_RESTARTING"}"""), Forced.Cancelled) shouldBe
+                    TurnOutcome(AgentChatTurnStatus.CANCELLED)
+            }
             it("카드는 승인 대기다") {
                 TurnFrames.outcomeOf(tail("tool_approval_request"), null) shouldBe
                     TurnOutcome(AgentChatTurnStatus.WAITING_APPROVAL)

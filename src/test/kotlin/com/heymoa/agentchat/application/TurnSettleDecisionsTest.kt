@@ -30,10 +30,12 @@ class TurnSettleDecisionsTest :
             }
 
             it("그 밖의 실패 코드는 failed 로 센다") {
-                TurnFailureCode.entries.filter { it != TurnFailureCode.UPSTREAM_ERROR }.forEach {
-                    TurnOutcome(AgentChatTurnStatus.FAILED, it).metricLabel() shouldBe
-                        AgentChatMetrics.OUTCOME_FAILED
-                }
+                TurnFailureCode.entries
+                    .filter { it != TurnFailureCode.UPSTREAM_ERROR && it != TurnFailureCode.SERVICE_RESTARTING }
+                    .forEach {
+                        TurnOutcome(AgentChatTurnStatus.FAILED, it).metricLabel() shouldBe
+                            AgentChatMetrics.OUTCOME_FAILED
+                    }
             }
 
             it("도는 중 상태가 들어와도 failed 로 센다") {

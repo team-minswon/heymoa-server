@@ -206,6 +206,51 @@ class SettleAgentChatTurnHandlerIT(
             .contains("\"retryable\":${TurnFailureCode.UPSTREAM_ERROR.retryable}")
     }
 
+    @Test
+    fun `꼬리가 SERVICE_RESTARTING error 면 그 코드로 굳히고 turn_failed 에 재시도 가능으로 싣는다`() {
+        val t = fixtures.liveTurn()
+        streams.xadd(t.turnId, AgentChatFrames.token("부분"), AgentChatFrames.error(code = "SERVICE_RESTARTING"))
+
+        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+
+        val row = status(t.turnId)
+        assertThat(row.status).isEqualTo(AgentChatTurnStatus.FAILED)
+        assertThat(row.failureCode).isEqualTo(TurnFailureCode.SERVICE_RESTARTING)
+        val tail = requireNotNull(streams.last(t.turnId))
+        assertThat(tail.name).isEqualTo("turn_failed")
+        assertThat(tail.data).contains("\"code\":\"SERVICE_RESTARTING\"").contains("\"retryable\":true")
+    }
+
+    /** error 가 스트림에 와 있어도 중지가 먼저 정산하면 취소가 이긴다. terminal 은 turn_cancelled 하나. */
+    @Test
+    fun `error 가 와 있어도 중지가 먼저 정산하면 CANCELLED 이고 종료 프레임은 하나다`() {
+        val t = fixtures.liveTurn()
+        streams.xadd(t.turnId, AgentChatFrames.token("안"), AgentChatFrames.error(code = "SERVICE_RESTARTING"))
+
+        assertThat(handler.settle(t.chatId, t.turnId, Forced.Cancelled)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId)).isFalse()
+
+        assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.CANCELLED)
+        assertThat(status(t.turnId).failureCode).isNull()
+        assertThat(streams.names(t.turnId).filter { it in setOf("turn_cancelled", "turn_failed") })
+            .containsExactly("turn_cancelled")
+    }
+
+    /** 중지 뒤에 ai 의 error 가 늦게 도착해 리더가 정산을 부르는 순서. */
+    @Test
+    fun `중지가 먼저 굳힌 뒤 error 가 도착해도 CANCELLED 이고 turn_failed 는 없다`() {
+        val t = fixtures.liveTurn()
+        streams.xadd(t.turnId, AgentChatFrames.token("안"))
+        assertThat(handler.settle(t.chatId, t.turnId, Forced.Cancelled)).isTrue()
+
+        streams.xadd(t.turnId, AgentChatFrames.error(code = "SERVICE_RESTARTING"))
+        assertThat(handler.settle(t.chatId, t.turnId)).isFalse()
+
+        assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.CANCELLED)
+        assertThat(streams.names(t.turnId).filter { it in setOf("turn_cancelled", "turn_failed") })
+            .containsExactly("turn_cancelled")
+    }
+
     /** 8 */
     @Test
     fun `message_end 의 content 가 공백이면 실패로 굳힌다`() {

@@ -71,6 +71,11 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
             )
         }
 
+        AgentChatEventNames.ERROR -> AgentChatEvent.Error(
+            frame,
+            payloadOf(frame).string("code")?.takeIf(ERROR_CODE::matches),
+        )
+
         else -> AgentChatEvent.Other(frame)
     }
 
@@ -133,6 +138,7 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
     }
 
     private companion object {
+        val ERROR_CODE = Regex("^[A-Z][A-Z0-9_]{0,63}$")
         val TSID = Regex("^[0-9A-HJKMNP-TV-Z]{13}$")
     }
 }

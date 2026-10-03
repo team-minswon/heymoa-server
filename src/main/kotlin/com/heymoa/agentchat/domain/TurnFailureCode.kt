@@ -38,6 +38,14 @@ enum class TurnFailureCode(val retryable: Boolean) {
     /** 턴 실행이 거부됐다. 자리가 나면 된다. */
     CAPACITY_EXCEEDED(true),
 
+    /**
+     * 배포·재시작으로 ai 가 도는 턴을 멈췄다. 같은 요청을 다시 보내도 된다.
+     *
+     * ai 의 `error.code == "SERVICE_RESTARTING"` 일 때만 이 코드로 굳힌다. 사용자가 다시 보내야 하므로
+     * 자동 재전송은 하지 않는다 — 승인된 외부 쓰기가 두 번 나가면 안 된다.
+     */
+    SERVICE_RESTARTING(true),
+
     /** 나머지 전부. 정체를 모르는 실패를 재시도로 안내하면 같은 실패를 반복하게 만든다. */
     INTERNAL_ERROR(false),
 }
