@@ -31,7 +31,7 @@ class NoteTopicEventListener(private val relay: NoteTopicRelay, private val mapp
             when (event) {
                 is ProposalChangedEvent ->
                     log.warn(
-                        "노트 명제 event 발행 실패: noteId={}, type={}, proposalId={}, revision={}, errorType={}",
+                        "노트 명제 이벤트 발행 실패: noteId={}, type={}, proposalId={}, revision={}, exception={}",
                         event.noteId,
                         "proposal.changed",
                         event.proposal.proposalId,
@@ -41,7 +41,7 @@ class NoteTopicEventListener(private val relay: NoteTopicRelay, private val mapp
 
                 is TranscriptAnalysisRunAppliedEvent ->
                     log.warn(
-                        "노트 명제 event 발행 실패: noteId={}, type={}, runId={}, errorType={}",
+                        "노트 명제 이벤트 발행 실패: noteId={}, type={}, runId={}, exception={}",
                         event.noteId,
                         "transcript-analysis-run.applied",
                         event.range.runId,
@@ -49,10 +49,10 @@ class NoteTopicEventListener(private val relay: NoteTopicRelay, private val mapp
                     )
 
                 else -> log.warn(
-                    "노트 토픽 발행 실패: noteId={}, event={}",
+                    "노트 토픽 이벤트 발행 실패: noteId={}, event={}, exception={}",
                     event.noteId,
                     event.javaClass.simpleName,
-                    it,
+                    it.javaClass.simpleName,
                 )
             }
         }

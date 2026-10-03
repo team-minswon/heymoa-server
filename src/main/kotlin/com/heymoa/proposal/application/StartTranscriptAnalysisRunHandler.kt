@@ -35,7 +35,7 @@ class StartTranscriptAnalysisRunHandler(
         if (run.noteId != command.noteId) throw TranscriptAnalysisRunNoteMismatchException()
         if (started) {
             log.info(
-                "전사 분석 run 접수: noteId={}, runId={}, startSequence={}, endSequence={}, dropCount={}",
+                "전사 분석 run 접수: noteId={}, runId={}, fromSeq={}, toSeq={}, dropCount={}",
                 run.noteId,
                 run.id,
                 run.startSequence,
@@ -44,7 +44,7 @@ class StartTranscriptAnalysisRunHandler(
             )
             if (TranscriptAnalysisDropReason.UNKNOWN.name in run.dropReasons) {
                 log.warn(
-                    "모르는 버림 사유를 UNKNOWN 으로 기록: noteId={}, runId={}, unknownCount={}",
+                    "모르는 버림 사유 대체 완료: noteId={}, runId={}, unknownCount={}",
                     run.noteId,
                     run.id,
                     run.dropReasons.count { it == TranscriptAnalysisDropReason.UNKNOWN.name },

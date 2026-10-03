@@ -61,7 +61,7 @@ class NoteTopicSubscriber(
         }.onFailure {
             // 컨테이너 기본 오류 처리는 노트를 모른 채 스택만 남긴다. 어느 노트가 조용해졌는지가
             // 이 실패에서 유일하게 쓸모 있는 정보라 여기서 잡는다.
-            log.warn("노트 토픽 배달 실패: noteId={}, errorType={}", noteId, it.javaClass.simpleName)
+            log.warn("노트 토픽 배달 실패: noteId={}, exception={}", noteId, it.javaClass.simpleName)
         }
     }
 }

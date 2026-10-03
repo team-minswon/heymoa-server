@@ -34,7 +34,7 @@ class OutboxCommitKick(private val handler: PublishOutboxHandler) {
             handler.publishById(saved.id)
         } catch (e: Exception) {
             // `@Async` 의 기본 예외 처리는 메시지에 id 가 없다. 집는 쿼리가 막히는 정도이고 행은 PENDING 이라 poller 가 보낸다
-            log.warn("아웃박스 즉시 발행 실패, poller 가 보낸다: id={}, exception={}", saved.id, e.javaClass.simpleName)
+            log.warn("아웃박스 즉시 발행 실패: eventId={}, exception={}", saved.id, e.javaClass.simpleName)
         }
     }
 }

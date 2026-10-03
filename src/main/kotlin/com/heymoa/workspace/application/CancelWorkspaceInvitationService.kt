@@ -28,7 +28,7 @@ class CancelWorkspaceInvitationService(
         invitation.requirePendingAt(clock.instant())
         invitation.cancel()
 
-        log.info("워크스페이스 초대 취소: invitationId={}, adminUserId={}", invitationId, userId)
+        log.info("워크스페이스 초대 취소 완료: invitationId={}, userId={}", invitationId, userId)
         return WorkspaceInvitationResult.from(invitation)
     }
 }

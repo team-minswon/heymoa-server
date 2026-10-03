@@ -45,25 +45,25 @@ class InvitationEmailConsumer(
         // 읽어둔 PENDING 까지 되살려 취소한 초대의 링크가 산다
         val invitation = workspaceInvitationRepository.findByIdForUpdate(invitationId)
         if (invitation == null) {
-            log.warn("초대가 없어 메일을 건너뛴다: invitationId={}", invitationId)
+            log.warn("초대 이메일 발송 건너뜀: invitationId={}, reason=INVITATION_NOT_FOUND", invitationId)
             return
         }
         // 또 보내면 토큰을 다시 발급해서 **먼저 간 메일의 링크가 죽는다** -- 사용자는 두 통을
         // 받고 첫 통이 안 열린다. Standard 큐에서 중복 수신은 정상이다
         if (invitation.emailSentAt != null) {
-            log.info("이미 보낸 초대다: invitationId={}, eventId={}", invitationId, message.eventId)
+            log.info("초대 이메일 발송 건너뜀: invitationId={}, eventId={}, reason=ALREADY_SENT", invitationId, message.eventId)
             return
         }
         // 발행이 밀린 사이 취소·수락됐을 수 있다. 죽은 초대의 링크를 보내지 않는다
         if (invitation.status != WorkspaceInvitationStatus.PENDING) {
-            log.info("PENDING 이 아니라 메일을 건너뛴다: invitationId={}, status={}", invitationId, invitation.status)
+            log.info("초대 이메일 발송 건너뜀: invitationId={}, status={}, reason=NOT_PENDING", invitationId, invitation.status)
             return
         }
         // 초대는 시간이 지났다고 스스로 EXPIRED 가 되지 않고 누가 건드릴 때만 전이한다.
         // PENDING 만 보면 이미 죽은 링크를 보낸다
         val now = clock.instant()
         if (invitation.isExpired(now)) {
-            log.info("만료돼 메일을 건너뛴다: invitationId={}", invitationId)
+            log.info("초대 이메일 발송 건너뜀: invitationId={}, reason=EXPIRED", invitationId)
             return
         }
 

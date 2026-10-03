@@ -94,7 +94,7 @@ class ApplyTranscriptAnalysisRunHandler(
         val result = runQueryDao.findResult(run)
         metrics.applied(System.nanoTime() - startedNanos)
         log.info(
-            "전사 분석 적용 완료: noteId={}, runId={}, status={}, appliedCount={}, dropCount={}, noteLockMs={}, totalMs={}",
+            "전사 분석 적용 완료: noteId={}, runId={}, status={}, appliedCount={}, dropCount={}, noteLockElapsedMs={}, elapsedMs={}",
             command.noteId,
             command.runId,
             result.status,

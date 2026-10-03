@@ -43,6 +43,8 @@ class NoteTopicSubscriptionInterceptor(
     private val random: Random,
     private val schedule: (delay: Duration, task: () -> Unit) -> Unit,
 ) : ChannelInterceptor {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Autowired
     constructor(
         noteAccessHandler: NoteAccessHandler,
@@ -60,8 +62,11 @@ class NoteTopicSubscriptionInterceptor(
         ::startAfter,
     )
 
-    private val log = LoggerFactory.getLogger(javaClass)
     private val subscriptions = NoteSubscriptionRegistry(properties.maxSubscribersPerNote)
+
+    /** 재검증 실패가 같은 유형으로 이어지면 처음 한 줄만 남긴다. 성공하면 지운다. */
+    @Volatile
+    private var lastRevalidationFailure: String? = null
 
     override fun preSend(message: Message<*>, channel: MessageChannel): Message<*>? {
         val accessor = StompHeaderAccessor.wrap(message)
@@ -93,15 +98,27 @@ class NoteTopicSubscriptionInterceptor(
         fixedDelayString = "\${note-topic.subscription-revalidation-interval:PT30S}",
     )
     fun revalidateSubscriptions() {
+        var failureCount = 0
+        var failureType: String? = null
         subscriptions.snapshot().groupBy { it.userId to it.noteId }.forEach { (member, userSubscriptions) ->
             val (userId, noteId) = member
             val stillMember = try {
                 isMember(userId, noteId)
             } catch (e: Exception) {
-                log.warn("노트 토픽 멤버십 재검증 실패 — 기존 구독 유지: noteId={}", noteId, e)
+                // 판정을 못 했으면 기존 구독을 유지한다. 구독마다 줄을 남기면 DB 장애 동안 주기마다 쌓이므로 tick 당 한 줄로 모은다.
+                failureCount++
+                failureType = e.javaClass.simpleName
                 true
             }
             if (!stillMember) userSubscriptions.forEach(::unsubscribeIfCurrent)
+        }
+        if (failureCount == 0) {
+            lastRevalidationFailure = null
+        } else {
+            if (failureType != lastRevalidationFailure) {
+                log.warn("노트 토픽 멤버십 재검증 실패: count={}, exception={}", failureCount, failureType)
+            }
+            lastRevalidationFailure = failureType
         }
     }
 
@@ -112,7 +129,7 @@ class NoteTopicSubscriptionInterceptor(
     @EventListener(LoadBalancerDrainingEvent::class)
     fun closeSubscribersSpread() {
         val sessionIds = subscriptions.snapshot().mapTo(linkedSetOf()) { it.key.sessionId }
-        log.info("노트 구독 선제 종료: count={}, sessionIds={}", sessionIds.size, sessionIds)
+        log.info("노트 구독 선제 종료: count={}", sessionIds.size)
         sessionIds.forEach { sessionId ->
             val delay = Duration.ofMillis(random.nextLong(PRECLOSE_WINDOW.toMillis() + 1))
             schedule(delay) { socketRegistry.close(sessionId) }
@@ -141,8 +158,8 @@ class NoteTopicSubscriptionInterceptor(
         val member = try {
             isMember(userId, noteId)
         } catch (e: Exception) {
-            // 권한 없음으로 알리면 화면이 목록으로 쫓겨난다. 판정을 못 했을 뿐이라 다시 되는 사유로 답한다.
-            log.warn("노트 토픽 구독 순간 멤버십을 확인하지 못함 — 재시도 사유로 거절: noteId={}", noteId, e)
+            // 재시도 사유(UNAVAILABLE)로 거절한다. 권한 없음으로 알리면 화면이 목록으로 쫓겨난다. 판정을 못 했을 뿐이라 다시 되는 사유로 답한다.
+            log.warn("노트 토픽 구독 멤버십 확인 실패: noteId={}, exception={}", noteId, e.javaClass.simpleName)
             return reject(userId, sessionId, noteId, Reason.UNAVAILABLE)
         }
         if (!member) return reject(userId, sessionId, noteId, Reason.NOT_MEMBER)
@@ -190,7 +207,7 @@ class NoteTopicSubscriptionInterceptor(
                 headers,
             )
         }.onFailure {
-            log.warn("노트 토픽 구독 거절 통지 실패: noteId={}, reason={}", noteId, reason, it)
+            log.warn("노트 토픽 구독 거절 통지 실패: noteId={}, reason={}, exception={}", noteId, reason, it.javaClass.simpleName)
         }
         log.info("노트 토픽 구독 거절: noteId={}, reason={}", noteId, reason)
         return null
@@ -207,10 +224,10 @@ class NoteTopicSubscriptionInterceptor(
                 clientInboundChannel.send(MessageBuilder.createMessage(byteArrayOf(), accessor.messageHeaders))
             } catch (exception: Exception) {
                 log.warn(
-                    "노트 토픽 구독 해제 전송 실패: noteId={}, sessionId={}",
+                    "노트 토픽 구독 해제 전송 실패: noteId={}, sessionId={}, exception={}",
                     subscription.noteId,
                     subscription.key.sessionId,
-                    exception,
+                    exception.javaClass.simpleName,
                 )
                 false
             }

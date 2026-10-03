@@ -42,7 +42,7 @@ class AcceptWorkspaceInvitationService(
         )
         invitation.accept()
 
-        log.info("워크스페이스 초대 수락: invitationId={}, userId={}", invitationId, userId)
+        log.info("워크스페이스 초대 수락 완료: invitationId={}, userId={}", invitationId, userId)
         return WorkspaceInvitationResult.from(invitation)
     }
 }

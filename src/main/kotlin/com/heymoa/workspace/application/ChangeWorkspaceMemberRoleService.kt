@@ -24,7 +24,7 @@ class ChangeWorkspaceMemberRoleService(
             ?: throw WorkspaceMemberNotFoundException()
         if (target.role == role) {
             log.debug(
-                "워크스페이스 멤버 역할 변경 생략: workspaceId={}, actorUserId={}, targetUserId={}, role={}, reason=ALREADY_SAME_ROLE",
+                "워크스페이스 멤버 역할 변경 건너뜀: workspaceId={}, userId={}, targetUserId={}, role={}, reason=ALREADY_SAME_ROLE",
                 workspaceId,
                 actorUserId,
                 targetUserId,
@@ -38,7 +38,7 @@ class ChangeWorkspaceMemberRoleService(
         }
         target.changeRole(role)
         log.info(
-            "워크스페이스 멤버 역할 변경 완료: workspaceId={}, actorUserId={}, targetUserId={}, role={}",
+            "워크스페이스 멤버 역할 변경 완료: workspaceId={}, userId={}, targetUserId={}, role={}",
             workspaceId,
             actorUserId,
             targetUserId,

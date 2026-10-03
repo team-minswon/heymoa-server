@@ -71,7 +71,7 @@ class PublishOutboxHandler(
             // 잘못된 행이 아니라 이 인스턴스가 모를 뿐이고 새 인스턴스가 집으면 된다.
             // 미루기만 하고 뒤에 밀린 것들이 같이 막히지 않게 한다
             event.deferUntil(now.plus(UNKNOWN_EVENT_BACKOFF))
-            log.warn("아웃박스 디스패처 없음: id={}, eventType={}", event.id, event.eventType)
+            log.warn("아웃박스 발행 건너뜀: eventId={}, eventType={}, reason=NO_DISPATCHER", event.id, event.eventType)
             return
         }
 
@@ -87,7 +87,7 @@ class PublishOutboxHandler(
             event.markFailed(e.javaClass.simpleName, now)
             if (event.status == OutboxEventStatus.FAILED) {
                 log.error(
-                    "아웃박스 발행을 격리한다: id={}, eventType={}, retryCount={}, exception={}",
+                    "아웃박스 이벤트 격리 완료: eventId={}, eventType={}, attempt={}, exception={}",
                     event.id,
                     event.eventType,
                     event.retryCount,
@@ -95,7 +95,7 @@ class PublishOutboxHandler(
                 )
             } else {
                 log.warn(
-                    "아웃박스 발행 실패, 재시도 예정: id={}, eventType={}, retryCount={}, nextAttemptAt={}, exception={}",
+                    "아웃박스 발행 실패: eventId={}, eventType={}, attempt={}, nextAttemptAt={}, exception={}",
                     event.id,
                     event.eventType,
                     event.retryCount,
