@@ -38,7 +38,6 @@ class AudioStoreWarmup(private val store: AudioObjectStore, private val limit: D
                 "오디오 S3 데우기 실패, 그대로 기동합니다: errorType={}, elapsedMs={}",
                 error.javaClass.simpleName,
                 elapsedMs,
-                error,
             )
 
             else -> log.info("오디오 S3 연결을 데웠습니다: elapsedMs={}", elapsedMs)

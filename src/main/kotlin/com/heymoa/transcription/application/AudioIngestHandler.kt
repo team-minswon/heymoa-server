@@ -136,23 +136,24 @@ class AudioIngestHandler(
 
     private fun reconcile(prefix: String, known: Set<String>) {
         val saved = ArrayList<RowDraft>()
+        var noMetadataCount = 0
         for (listed in store.list(prefix)) {
             if (listed.key in known || !listed.key.endsWith(PCM_SUFFIX)) continue
             val draft = RowDraft.of(listed, store.metadata(listed.key))
             if (draft == null) {
-                log.warn("행이 없는데 좌표 메타데이터도 없는 오디오 오브젝트: key={}", listed.key)
+                noMetadataCount++
                 continue
             }
-            if (save(draft)) {
-                saved += draft
-                log.warn(
-                    "S3 에만 있던 오디오 오브젝트를 행으로 되살렸습니다: sessionId={}, epoch={}, chunkSeq={}..{}",
-                    draft.sessionId,
-                    draft.epoch,
-                    draft.firstChunkSeq,
-                    draft.lastChunkSeq,
-                )
-            }
+            if (save(draft)) saved += draft
+        }
+        // 오브젝트마다 남기면 장애 뒤 한 번에 수백 줄이다. 개수만 한 줄로 남긴다
+        if (saved.isNotEmpty() || noMetadataCount > 0) {
+            log.warn(
+                "S3 오디오 오브젝트 행 복구 완료: prefix={}, restoredCount={}, noMetadataCount={}",
+                prefix,
+                saved.size,
+                noMetadataCount,
+            )
         }
         resealClosed(saved)
     }

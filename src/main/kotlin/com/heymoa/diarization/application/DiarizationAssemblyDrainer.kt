@@ -28,6 +28,10 @@ class DiarizationAssemblyDrainer(
     private val log = LoggerFactory.getLogger(javaClass)
     private val running = AtomicInteger()
 
+    /** 스케줄러가 주기마다 깨우므로 같은 실패가 이어지면 주기마다 한 줄이다. 유형이 바뀔 때만 적는다. */
+    @Volatile
+    private var lastFailure: String? = null
+
     fun wake() {
         if (!reserve()) return
         try {
@@ -52,9 +56,13 @@ class DiarizationAssemblyDrainer(
             while (!Thread.currentThread().isInterrupted && assemble()) {
                 // 밀린 잡이 남아 있는 동안 쉬지 않는다
             }
+            lastFailure = null
         } catch (exception: Exception) {
             // 잡을 집는 자리(DB)가 아프다. 던지면 실행기 스레드의 처리 안 된 예외로 남는다.
-            log.error("화자 분리 조립 루프가 멈춘다, 다음 깨움에 다시 돈다", exception)
+            // 다음 깨움에 다시 도는 재시도 가능한 실패라 WARN 이고, 같은 유형은 한 번만 적는다
+            val type = exception.javaClass.simpleName
+            if (type != lastFailure) log.warn("화자 분리 조립 루프 중단: exception={}", type)
+            lastFailure = type
         } finally {
             running.decrementAndGet()
         }

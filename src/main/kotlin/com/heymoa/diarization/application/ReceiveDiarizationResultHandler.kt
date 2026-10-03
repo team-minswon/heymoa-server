@@ -81,6 +81,7 @@ class ReceiveDiarizationResultHandler(
             return true
         }
 
+        var ignoredTurns = 0
         val saved = turnRepository.saveAll(
             turns.mapNotNull { turn ->
                 // 업체가 합본 밖을 가리키면 그 turn 만 버린다. 하나 때문에 회의를 잃지 않는다
@@ -92,11 +93,11 @@ class ReceiveDiarizationResultHandler(
                         startedAtMs = plan.toMeetingMs(toSamples(turn.start)),
                         endedAtMs = plan.toMeetingMsAtEnd(toSamples(turn.end).coerceAtLeast(toSamples(turn.start))),
                     )
-                }.onFailure {
-                    log.warn("합본 밖을 가리키는 turn 을 버립니다: jobId={}, start={}, end={}", job.id, turn.start, turn.end)
-                }.getOrNull()
+                }.onFailure { ignoredTurns++ }.getOrNull()
             },
         )
+        // turn 마다 남기면 업체가 어긋난 결과를 줄 때 줄이 turn 수만큼 는다. 개수만 한 줄로 남긴다
+        if (ignoredTurns > 0) log.warn("합본 밖을 가리키는 turn 무시: jobId={}, count={}", job.id, ignoredTurns)
         // **저장한 다음에 붙인다.** 매핑이 turn 을 다시 읽으므로 순서가 뒤바뀌면 0건이 나온다
         val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
         job.completeMapping(mapped.segments, clock.instant())
