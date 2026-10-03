@@ -145,6 +145,13 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
     override fun findTimingSnapshotByNoteId(noteId: String): NoteTimingSnapshot =
         findRecordingMetrics(listOf(noteId)).toTimingSnapshot()
 
+    override fun findTimingSnapshotsByNoteIds(noteIds: List<String>): Map<String, NoteTimingSnapshot> {
+        if (noteIds.isEmpty()) return emptyMap()
+        return findRecordingMetrics(noteIds).groupBy {
+            it.noteId
+        }.mapValues { (_, metrics) -> metrics.toTimingSnapshot() }
+    }
+
     private fun List<NoteRecordingMetricProjection>.toTimingSnapshot() = NoteTimingSnapshot(
         meetingStartedAt = mapNotNull { it.startedAt }.minOrNull(),
         recordedDurationMs = terminalMetrics().sumOf { it.recordedDurationMs() },

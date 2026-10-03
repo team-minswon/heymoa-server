@@ -5,6 +5,7 @@ import com.heymoa.agentdelegation.application.GetAgentMeetingTranscriptService
 import com.heymoa.diarization.application.SegmentSpeakerAssignmentRepository
 import com.heymoa.diarization.domain.SegmentSpeakerAssignment
 import com.heymoa.note.application.NoteParticipantRepository
+import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import tools.jackson.databind.JsonNode
 import java.sql.Timestamp
+import java.time.Duration
 import java.time.Instant
 
 class MeetingToolsIT(
@@ -29,6 +31,7 @@ class MeetingToolsIT(
     private val participants: NoteParticipantRepository,
     private val segmentSpeakers: SegmentSpeakerAssignmentRepository,
     private val jdbcTemplate: JdbcTemplate,
+    private val noteQueryDao: NoteQueryDao,
 ) : AbstractIntegrationTest() {
     /** 항목이 하나도 없는 회의·시작하지 않은 회의도 고를 수 있어야 전사에 닿는다. 순서는 화면 목록과 같다. */
     @Test
@@ -65,6 +68,40 @@ class MeetingToolsIT(
         assertThat(waiting.at("/status").asString()).isEqualTo("NOT_STARTED")
         assertThat(waiting.at("/startedAt").isMissingNode).isTrue()
         assertThat(waiting.at("/createdAt").asString()).isNotEmpty()
+    }
+
+    /** 종료를 늦게 누르면 `endedAt` 이 길어 보인다(9/6 회의를 「69시간」으로 읽었다) — 길이는 화면 목록과 같은 녹음 길이로 준다. */
+    @Test
+    fun `회의 한 줄에 화면 목록과 같은 녹음 길이와 발화 수가 실리고 녹음하지 않은 회의는 0 이다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val started = Instant.parse("2026-09-06T07:07:00Z")
+        val late = meeting(f, MeetingStatus.ENDED, startedAt = started)
+        jdbcTemplate.update(
+            "update notes set meeting_ended_at = ? where id = ?",
+            Timestamp.from(started.plus(Duration.ofDays(3))),
+            late,
+        )
+        val session = requireNotNull(fixtures.session(late).id)
+        jdbcTemplate.update(
+            "update transcription_sessions set status = 'COMPLETED', started_at = ?, ended_at = ? where id = ?",
+            Timestamp.from(started),
+            Timestamp.from(started.plus(Duration.ofMinutes(64))),
+            session,
+        )
+        repeat(3) { segment(session, late, it + 1L, "발화", it * 10L) }
+
+        val meetings = call(token, "list_meetings", "projectId" to f.projectId)
+            .at("/result/structuredContent/meetings").values()
+
+        val recorded = meetings.single { it.at("/meetingId").asString() == late }
+        assertThat(recorded.at("/recordedDurationMs").asLong())
+            .isEqualTo(Duration.ofMinutes(64).toMillis())
+            .isEqualTo(noteQueryDao.findAllByProjectId(f.projectId).single { it.noteId == late }.recordedDurationMs)
+        assertThat(recorded.at("/segmentCount").asLong()).isEqualTo(3)
+        val untouched = meetings.single { it.at("/meetingId").asString() == f.noteId }
+        assertThat(untouched.at("/recordedDurationMs").asLong()).isZero()
+        assertThat(untouched.at("/segmentCount").asLong()).isZero()
     }
 
     /** 롤링 중 구 인스턴스가 시작한 회의는 시작 시각 열이 비어 있다 — 화면 목록과 같은 세션 fallback 을 쓴다. */
