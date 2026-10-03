@@ -23,12 +23,12 @@ class RestAuthenticationEntryPoint(private val appResponseWriter: AppResponseWri
         // 이 경로를 지납니다 — 요청마다 WARN을 남길 사안이 아닙니다. 공격 탐지가 필요하면
         // 개별 로그가 아니라 401 비율·출처별 급증을 지표로 봅니다.
         log.debug(
-            "인증 거절: uri={} method={} ip={} ua={} reason={}",
+            "인증 거절: uri={}, method={}, ip={}, ua={}, exception={}",
             request.requestURI,
             request.method,
             MDC.get(MdcRequestFilter.CLIENT_IP),
             MDC.get(MdcRequestFilter.USER_AGENT),
-            authException.message,
+            authException.javaClass.simpleName,
         )
 
         appResponseWriter.writeError(response, AppErrorType.UNAUTHORIZED)

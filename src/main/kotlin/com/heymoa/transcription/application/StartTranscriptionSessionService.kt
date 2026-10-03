@@ -62,7 +62,7 @@ class StartTranscriptionSessionService(
             ) {
                 OpenSessionVerdict.Reuse -> {
                     log.info(
-                        "열린 전사 세션을 다시 돌려줍니다: userId={}, noteId={}, sessionId={}, status={}",
+                        "열린 전사 세션 재사용 완료: userId={}, noteId={}, sessionId={}, status={}",
                         command.userId,
                         command.noteId,
                         open.id,
@@ -80,7 +80,7 @@ class StartTranscriptionSessionService(
                     interruptHandler.interrupt(note, open, verdict.reason, now)
                     transcriptionSessionRepository.flush()
                     log.info(
-                        "버려진 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}, " +
+                        "버려진 전사 세션 정리 완료: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}, " +
                             "clientInstanceId={}, sameClient={}",
                         command.userId,
                         command.noteId,

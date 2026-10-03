@@ -50,7 +50,7 @@ class PersistTranscriptSegmentHandler(
             LateUtteranceVerdict.Accept -> Unit
 
             LateUtteranceVerdict.AcceptInGrace -> log.info(
-                "닫힌 지 유예 안인 세션의 늦은 발화를 저장합니다: sessionId={}, sessionStatus={}, closedAgoMs={}, " +
+                "늦은 발화 저장 완료: sessionId={}, sessionStatus={}, closedAgoMs={}, " +
                     "receivedAfterCloseMs={}, startedAtMs={}",
                 command.sessionId,
                 session.status,
@@ -61,7 +61,7 @@ class PersistTranscriptSegmentHandler(
 
             is LateUtteranceVerdict.Reject -> {
                 log.atLevel(verdict.level).log(
-                    "종료된 세션에 온 발화를 버립니다: sessionId={}, sessionStatus={}, endReason={}, startedAtMs={}",
+                    "종료된 세션의 발화 거절: sessionId={}, sessionStatus={}, endReason={}, startedAtMs={}",
                     command.sessionId,
                     session.status,
                     session.endReason,
@@ -77,7 +77,7 @@ class PersistTranscriptSegmentHandler(
         val utterance = received.outside(covered)
         if (utterance !== received) {
             log.info(
-                "먼저 저장된 발화와 겹친 말을 뺍니다: sessionId={}, receivedTokens={}, keptTokens={}",
+                "겹친 발화 토큰 제거 완료: sessionId={}, receivedTokenCount={}, keptTokenCount={}",
                 command.sessionId,
                 received.tokens.size,
                 utterance?.tokens?.size ?: 0,

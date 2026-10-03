@@ -23,14 +23,14 @@ class NoteAudioPurgeDispatcher(private val store: AudioObjectStore, private val 
     override fun dispatch(event: OutboxEvent) {
         val noteId = event.aggregateId
         if (!store.enabled) {
-            log.info("노트 오디오 정리 건너뜀 — 적재가 꺼져 있습니다: noteId={}", noteId)
+            log.info("노트 오디오 정리 건너뜀: noteId={}, reason=store_disabled", noteId)
             return
         }
         val keys = store.list("notes/$noteId/").map { it.key }
         keys.chunked(AudioObjectStore.MAX_DELETE_BATCH).forEach(store::delete)
         val deletedAt = Instant.parse(event.payload.getValue("deletedAt") as String)
         log.info(
-            "노트 오디오 정리 완료: noteId={}, objects={}, lagMs={}",
+            "노트 오디오 정리 완료: noteId={}, objectCount={}, lagMs={}",
             noteId,
             keys.size,
             Duration.between(deletedAt, clock.instant()).toMillis(),

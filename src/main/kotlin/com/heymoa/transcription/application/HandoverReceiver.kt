@@ -91,7 +91,7 @@ internal class HandoverReceiver(
             if (expired && fromDead) {
                 metrics.handoverCut(HandoverCutCause.FROM_DEAD, published = false)
                 log.info(
-                    "옛 서버가 자른 자리 없이 멎어 가장 늦게 저장된 발화로 잇습니다: sessionId={}, epoch={}, fromEpoch={}, stalledMs={}",
+                    "넘겨받은 스트림 이음 폴백: sessionId={}, epoch={}, fromEpoch={}, stalledMs={}",
                     sessionId,
                     epoch,
                     fromEpoch,
@@ -259,8 +259,8 @@ internal class HandoverReceiver(
         metrics.handoverSpliced(splice?.rule, forced = !settled)
         if (cut == null) gapsFrom(Long.MIN_VALUE)
         log.info(
-            "넘겨받은 스트림을 옛 스트림이 자른 자리에 이었습니다: sessionId={}, epoch={}, fromEpoch={}, cutMs={}, rule={}, " +
-                "droppedTokens={}, forced={}",
+            "넘겨받은 스트림 이음 완료: sessionId={}, epoch={}, fromEpoch={}, cutMs={}, rule={}, " +
+                "droppedTokenCount={}, forced={}",
             sessionId,
             epoch,
             fromEpoch,

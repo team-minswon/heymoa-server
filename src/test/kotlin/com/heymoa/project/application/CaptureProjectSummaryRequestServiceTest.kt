@@ -1,9 +1,13 @@
 package com.heymoa.project.application
 
+import ch.qos.logback.classic.Level
 import com.heymoa.analysis.infra.ai.AnalysisProperties
+import com.heymoa.support.log.LogCapture
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -62,6 +66,35 @@ class CaptureProjectSummaryRequestServiceTest :
                 submit(capture) shouldBe
                     "saved-body"
                 verify(exactly = 3) { capture(any(), any(), any(), any(), any(), any()) }
+            }
+
+            it("재시도 WARN 은 purpose 를 키로, 회차를 attempt 로 싣고 예외 메시지는 싣지 않습니다") {
+                val capture = mockk<CaptureProjectSummaryRequestHandler>()
+                every { capture(any(), any(), any(), any(), any(), any()) } throws lockFailure andThenThrows
+                    lockFailure andThen "saved-body"
+                LogCapture(CaptureProjectSummaryRequestService::class).use { logs ->
+                    submit(capture)
+
+                    val lines = logs.lines("프로젝트 분석 접수 경합 재시도", Level.WARN)
+                    lines.size shouldBe 2
+                    lines[0] shouldContain
+                        "projectId=project, purpose=요약, attempt=1, exception=CannotAcquireLockException"
+                    lines[1] shouldContain "attempt=2"
+                    lines[0] shouldNotContain "concurrent update"
+                }
+            }
+
+            it("최초 저장 경합 WARN 도 attempt 를 싣습니다") {
+                val capture = mockk<CaptureProjectSummaryRequestHandler>()
+                val cause = ConstraintViolationException("duplicate", SQLException(), "pk_project_analysis_requests")
+                every { capture(any(), any(), any(), any(), any(), any()) } throws
+                    DataIntegrityViolationException("duplicate", cause) andThen "saved-body"
+                LogCapture(CaptureProjectSummaryRequestService::class).use { logs ->
+                    submit(capture)
+
+                    logs.lines("프로젝트 분석 최초 저장 경합 재시도", Level.WARN).single() shouldContain
+                        "purpose=요약, attempt=1, exception=DataIntegrityViolationException"
+                }
             }
 
             it("상한까지 풀리지 않으면 마지막 예외를 그대로 올립니다") {

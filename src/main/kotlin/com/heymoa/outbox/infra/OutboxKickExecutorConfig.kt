@@ -34,7 +34,7 @@ class OutboxKickExecutorConfig {
         setThreadNamePrefix("outbox-kick-")
         setTaskDecorator(MdcTaskDecorator())
         setRejectedExecutionHandler(
-            RejectedExecutionHandler { _, _ -> log.warn("아웃박스 즉시 발행을 버립니다. poller 가 보냅니다: queue={}", QUEUE) },
+            RejectedExecutionHandler { _, _ -> log.warn("아웃박스 즉시 발행 거절: queue={}", QUEUE) },
         )
         // 종료 때 대기열은 버린다. poller 가 이어받는다
         setWaitForTasksToCompleteOnShutdown(false)

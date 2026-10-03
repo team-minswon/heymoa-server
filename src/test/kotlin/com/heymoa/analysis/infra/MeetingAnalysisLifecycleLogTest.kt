@@ -34,6 +34,7 @@ class MeetingAnalysisLifecycleLogTest :
                 val message = appender.list.single().formattedMessage
                 message shouldContain "elapsedSeconds=318"
                 message shouldContain "analysisRequestId=0HZX2K7M9Q4AC"
+                message shouldContain "succeededRegionCount=2, failedRegionCount=1"
             }
 
             it("콜백 거절 로그에도 싣는다") {

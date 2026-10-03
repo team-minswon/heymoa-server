@@ -49,7 +49,12 @@ class AgentChatTurnEventsController(
             subscriptionExecutor.execute { pump.run(chatId, turnId, cursor, emitter) }
         } catch (e: TaskRejectedException) {
             // 거부되는 것은 연결이다. 턴은 계속 돌고 브라우저가 다시 붙으면 이어받는다.
-            log.warn("agent 채팅 구독 상한 초과로 거부: chatId={}, turnId={}, reason={}", chatId, turnId, e.message)
+            log.warn(
+                "agent 채팅 구독 거절: chatId={}, turnId={}, reason=subscription_limit, exception={}",
+                chatId,
+                turnId,
+                e.javaClass.simpleName,
+            )
             throw AgentChatSubscriptionRejectedException()
         }
         return emitter

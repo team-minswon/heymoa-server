@@ -8,6 +8,7 @@ import com.heymoa.diarization.domain.DiarizationSegmentMapping
 import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.log.StackLogCapture
 import com.heymoa.transcription.application.AudioObjectRepository
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
@@ -121,6 +122,20 @@ class PyannoteWebhookControllerApiTest(
 
         post(""" $signed""", sign("${clock.instant().epochSecond}.$signed"), clock.instant().epochSecond.toString())
             .statusCode(401)
+    }
+
+    @Test
+    fun `읽지 못한 본문은 400 이고 로그에는 본문 조각이 아니라 예외 이름만 남는다`() {
+        // Jackson 오류 메시지는 본문 조각을 싣는다. 로그에 reason 으로 옮기면 그 조각이 Loki 로 간다
+        val leak = "민감한본문조각"
+
+        StackLogCapture(PyannoteWebhookController::class).use { logs ->
+            send("""{"jobId":"$leak",""").statusCode(400)
+
+            val rendered = logs.rendered()
+            assertThat(rendered).contains("exception=")
+            assertThat(rendered).doesNotContain(leak)
+        }
     }
 
     @Test

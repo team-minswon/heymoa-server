@@ -30,6 +30,6 @@ class OutboxPublishScheduler(
         repeat(batch) {
             if (!publishOutboxHandler.publishNext()) return
         }
-        log.info("아웃박스 발행 배치가 찼다: batch={}", batch)
+        log.info("아웃박스 발행 배치 처리 완료: count={}", batch)
     }
 }

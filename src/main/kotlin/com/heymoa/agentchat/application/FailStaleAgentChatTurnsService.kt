@@ -62,10 +62,10 @@ class FailStaleAgentChatTurnsService(
             }.onFailure { failure = it.javaClass.simpleName }
         }
         if (failure != null && failure != lastFailure) {
-            log.warn("워치독 tick 에서 턴 정산이 실패했습니다: reason={}", failure)
+            log.warn("워치독 턴 정산 실패: exception={}", failure)
         }
         lastFailure = failure
-        if (settled > 0) log.info("워치독이 턴을 굳혔습니다: count={}", settled)
+        if (settled > 0) log.info("워치독 턴 정산 완료: count={}", settled)
         return settled
     }
 
@@ -78,7 +78,7 @@ class FailStaleAgentChatTurnsService(
             if (StaleTurns.isUnreadTimeout(turn.status, lastSeenByTurn[turnId], turn.updatedAt, threshold) &&
                 timeOut(turn, unread = true)
             ) {
-                log.warn("스트림을 못 읽어 마지막으로 본 시각으로 굳혔습니다: turnId={}, reason={}", turnId, e.javaClass.simpleName)
+                log.warn("워치독 턴 정산 완료: turnId={}, reason=stream_unread, exception={}", turnId, e.javaClass.simpleName)
                 return true
             }
             throw e
@@ -104,7 +104,13 @@ class FailStaleAgentChatTurnsService(
         if (unread) return true
         // 정산이 커밋된 뒤다. 실패해도 DB 는 굳었다 — ai 만 몇 프레임 더 쓴다.
         runCatching { writer.markCancelled(turnId) }
-            .onFailure { log.warn("취소 키를 못 세웠습니다: turnId={}, reason={}", turnId, it.javaClass.simpleName) }
+            .onFailure {
+                log.warn(
+                    "취소 키 설정 실패: turnId={}, reason=watchdog_timeout, exception={}",
+                    turnId,
+                    it.javaClass.simpleName,
+                )
+            }
         return true
     }
 

@@ -50,12 +50,13 @@ class SendAgentChatMessageService(
             // 지워야 대화가 풀린다(대화당 도는 턴 하나). 질문 행도 같이 가야 히스토리에 답 없는 질문이 안 남는다.
             // 못 지우면 굳혀서 푼다 — 그대로 두면 워치독이 걷을 때까지 그 대화에 새 질문이 409 다.
             runCatching { startAgentChatTurnHandler.discard(turnId) }.onFailure {
-                log.warn("ai 가 받지 않은 턴을 못 지워 실패로 굳힙니다: chatId={}, turnId={}", chatId, turnId, it)
+                // 삭제 실패로 실패 정산으로 넘어간다. 스택은 DB 예외라 붙이지 않는다.
+                log.warn("턴 삭제 실패: chatId={}, turnId={}, exception={}", chatId, turnId, it.javaClass.simpleName)
                 settleAgentChatTurnHandler.settle(chatId, turnId, Forced.Failed(TurnFailureCode.UPSTREAM_ERROR))
                 return turnId
             }
             metrics.sendRejected(AgentChatMetrics.REJECTED_AI_BUSY, metrics.trafficOf { chat.workspaceId })
-            log.info("ai 가 턴을 받지 않았습니다(자리 없음 · 내려가는 중): chatId={}, turnId={}", chatId, turnId)
+            log.info("턴 접수 거절: chatId={}, turnId={}, reason=ai_busy", chatId, turnId)
             throw AgentChatBusyException(e.retryAfterSeconds)
         } catch (e: Exception) {
             val code = when (e) {
@@ -68,7 +69,7 @@ class SendAgentChatMessageService(
                 else -> TurnFailureCode.INTERNAL_ERROR
             }
             log.warn(
-                "agent 채팅 턴을 시작하지 못해 실패로 굳힙니다: chatId={}, turnId={}, code={}, reason={}",
+                "agent 채팅 턴 시작 실패: chatId={}, turnId={}, code={}, exception={}",
                 chatId,
                 turnId,
                 code,
@@ -85,6 +86,11 @@ class SendAgentChatMessageService(
 
     private fun cancelOnAi(chatId: String, turnId: String) = runCatching { streamWriter.markCancelled(turnId) }
         .onFailure {
-            log.warn("취소 키를 못 세웠습니다: chatId={}, turnId={}, reason={}", chatId, turnId, it.javaClass.simpleName)
+            log.warn(
+                "취소 키 설정 실패: chatId={}, turnId={}, reason=send_timeout, exception={}",
+                chatId,
+                turnId,
+                it.javaClass.simpleName,
+            )
         }
 }

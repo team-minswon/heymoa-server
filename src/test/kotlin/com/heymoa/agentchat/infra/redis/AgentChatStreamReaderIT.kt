@@ -1,5 +1,8 @@
 package com.heymoa.agentchat.infra.redis
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.TestTsid
@@ -7,6 +10,7 @@ import com.heymoa.support.fixture.TurnStreams
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessException
 import java.util.UUID
 
@@ -94,6 +98,24 @@ class AgentChatStreamReaderIT(private val reader: AgentChatStreamReader, private
         streams.xadd(turnId, AgentChatFrames.token("뒤"))
 
         assertThat(reader.readAll(turnId).map { it.data }).containsExactly("""{"delta":"앞"}""", """{"delta":"뒤"}""")
+    }
+
+    /** 정산·재생·펌프가 같은 엔트리를 되읽는다. 읽을 때마다 WARN 을 찍으면 한 엔트리가 줄을 계속 만든다. */
+    @Test
+    fun `같은 계약 밖 엔트리는 몇 번을 읽어도 WARN 한 줄이다`() {
+        val turnId = turnId()
+        streams.xaddRaw(turnId, mapOf("data" to "{}"))
+        val logger = LoggerFactory.getLogger(AgentChatStreamReader::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        try {
+            repeat(3) { reader.readAll(turnId) }
+        } finally {
+            logger.detachAppender(appender)
+        }
+
+        assertThat(appender.list).hasSize(1)
+        assertThat(appender.list.single().formattedMessage).contains("recordId=")
     }
 
     /** 삼키지 않는다. 부르는 쪽이 자기 실패 모드로 접는다. */

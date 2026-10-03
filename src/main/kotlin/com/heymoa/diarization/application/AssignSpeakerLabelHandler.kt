@@ -84,7 +84,7 @@ class AssignSpeakerLabelHandler(
         }
 
         log.info(
-            "화자를 연결했습니다: noteId={}, label={}, participantId={}, clearedOverrides={}, editedBy={}",
+            "화자 연결 완료: noteId={}, label={}, participantId={}, clearedOverrides={}, userId={}",
             noteId,
             label,
             participantId,

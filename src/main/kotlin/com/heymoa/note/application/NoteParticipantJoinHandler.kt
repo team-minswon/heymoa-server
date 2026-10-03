@@ -80,10 +80,10 @@ class NoteParticipantJoinHandler(
             .saveAll(listOf(NoteParticipant.member(noteId, targetUserId)))
             .single()
         log.info(
-            "화자 지정이 참여자를 함께 등록했습니다: noteId={}, targetUserId={}, by={}",
+            "화자 지정 참여자 등록 완료: noteId={}, userId={}, targetUserId={}",
             noteId,
-            targetUserId,
             callerId,
+            targetUserId,
         )
         return requireNotNull(joined.id) { "저장된 참여 기록 ID가 없습니다." }
     }
@@ -111,10 +111,10 @@ class NoteParticipantJoinHandler(
             .saveAll(listOf(NoteParticipant.guest(noteId, targetGuestId)))
             .single()
         log.info(
-            "화자 지정이 임시 참여자를 함께 등록했습니다: noteId={}, targetGuestId={}, by={}",
+            "화자 지정 임시 참여자 등록 완료: noteId={}, userId={}, targetGuestId={}",
             noteId,
-            targetGuestId,
             callerId,
+            targetGuestId,
         )
         return requireNotNull(joined.id) { "저장된 참여 기록 ID가 없습니다." }
     }

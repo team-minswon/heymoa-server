@@ -94,14 +94,14 @@ class GlobalExceptionHandlerDisconnectTest :
                 handler.handleException(jsonDisconnected(), request("GET", "/v1/notes/n1/meeting-review"))
 
                 val message = appender.list[0].formattedMessage
-                message shouldContain "GET"
-                message shouldContain "/v1/notes/n1/meeting-review"
-                message shouldContain "Broken pipe"
+                message shouldContain "method=GET"
+                message shouldContain "uri=/v1/notes/n1/meeting-review"
+                message shouldContain "reason=broken_pipe"
             }
         }
 
         describe("끊긴 것인지 모르면") {
-            it("★ AsyncRequestNotUsable 의 원인이 끊김이 아니면 WARN 으로 스택째 — 모르는 것을 안다고 적으면 다음 사람이 속는다") {
+            it("★ AsyncRequestNotUsable 의 원인이 끊김이 아니면 WARN 으로 — 모르는 것을 안다고 적으면 다음 사람이 속는다") {
                 val unknown = AsyncRequestNotUsableException(
                     "ServletOutputStream failed to write",
                     IllegalStateException("응답이 이미 커밋됐습니다"),
@@ -111,7 +111,9 @@ class GlobalExceptionHandlerDisconnectTest :
 
                 appender.list shouldHaveSize 1
                 appender.list[0].level shouldBe Level.WARN
-                appender.list[0].throwableProxy.shouldNotBeNull()
+                appender.list[0].throwableProxy.shouldBeNull()
+                appender.list[0].formattedMessage shouldContain "exception=AsyncRequestNotUsableException"
+                appender.list[0].formattedMessage shouldContain "causeException=IllegalStateException"
             }
 
             it("원인이 아예 없어도 WARN 이다") {
@@ -139,6 +141,7 @@ class GlobalExceptionHandlerDisconnectTest :
                 handler.handleException(broken, request("GET", "/v1/notes/n1"))
 
                 appender.list[0].formattedMessage shouldContain "직렬화"
+                appender.list[0].formattedMessage shouldContain "exception=HttpMessageNotWritableException"
             }
         }
 

@@ -24,7 +24,7 @@ class CreateAgentChatService(
     operator fun invoke(userId: String, workspaceId: String, command: CreateAgentChatCommand): AgentChatResult {
         workspaceAccessHandler.requireMember(workspaceId, userId)
         val chat = AgentChatResult.from(agentChatRepository.save(AgentChat.create(userId, workspaceId, command.title)))
-        afterCommit { log.info("에이전트 챗 생성: userId={}, workspaceId={}, chatId={}", userId, workspaceId, chat.chatId) }
+        afterCommit { log.info("에이전트 챗 생성 완료: userId={}, workspaceId={}, chatId={}", userId, workspaceId, chat.chatId) }
         return chat
     }
 }

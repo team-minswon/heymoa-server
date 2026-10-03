@@ -133,7 +133,7 @@ internal class TranscriptionStreamHandlerReattachTest :
         }
 
         // docker p51final2 drop-final2. 조용한 망 끊김 동안 회의가 끝났고, 망이 풀리자 밀린 조각이 업체로 가 발화 9건이
-        // 「종료된 세션에 온 발화를 버립니다」 ERROR 로 버려졌다
+        // 「종료된 세션의 발화 거절」 ERROR 로 버려졌다
         describe("쉬던 부착에 조각이 다시 오면") {
             class Idle(val fixture: Fixture, val sink: RecordingSink)
 
@@ -160,7 +160,7 @@ internal class TranscriptionStreamHandlerReattachTest :
                     fixture.frame(1)
                     fixture.frame(2)
                     eventually { idle.sink.closed }
-                    logs.of("쉬던 전사 부착이 닫힌 세션을 알고 끊습니다", Level.INFO)
+                    logs.of("쉬던 전사 부착 종료 완료", Level.INFO)
                 }
 
                 Thread.sleep(200)
@@ -183,7 +183,7 @@ internal class TranscriptionStreamHandlerReattachTest :
                     fixture.frame(1)
                     fixture.frame(2)
                     eventually { idle.sink.closed }
-                    logs.of("쉬던 전사 부착이 닫힌 세션을 알고 끊습니다", Level.INFO) to
+                    logs.of("쉬던 전사 부착 종료 완료", Level.INFO) to
                         logs.of("세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다", Level.ERROR)
                 }
 
@@ -396,12 +396,12 @@ internal class TranscriptionStreamHandlerReattachTest :
                     verify(timeout = 1_000) { fixture.connection.finish() }
                     answer.countDown()
                     verify(timeout = 5_000) { fixture.persistence(match { it.utterance.text == "마무리" }) }
-                    eventually(Duration.ofSeconds(5)) { logs.of("전사 부착 끝").isNotEmpty() }
-                    logs.of("전사 부착 끝")
+                    eventually(Duration.ofSeconds(5)) { logs.of("전사 부착 종료 완료").isNotEmpty() }
+                    logs.of("전사 부착 종료 완료")
                 }
 
                 withClue(lines.single()) {
-                    Regex("providerFinishMs=\\d+").containsMatchIn(lines.single()) shouldBe true
+                    Regex("providerFinishElapsedMs=\\d+").containsMatchIn(lines.single()) shouldBe true
                 }
             }
 

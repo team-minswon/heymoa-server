@@ -32,6 +32,10 @@ class TranscriptAnalysisPublishScheduler(
     /** 얹혀서 아직 시작하지 않은 kick 이 있으면 또 얹지 않는다. 그 kick 이 이 run 도 집는다. */
     private val kickPending = AtomicBoolean(false)
 
+    /** tick 주기마다 같은 실패가 이어지면 줄이 쌓인다. 유형이 바뀔 때만 적고 성공하면 지운다. */
+    @Volatile
+    private var lastFailure: String? = null
+
     @Scheduled(fixedDelayString = "\${transcript-analysis.publish.interval}")
     fun tick() = publish()
 
@@ -47,15 +51,25 @@ class TranscriptAnalysisPublishScheduler(
         } catch (exception: RejectedExecutionException) {
             // 셧다운 중이다. 플래그를 내려 둬야 다음 기동이 아니라 다음 apply 가 다시 얹을 수 있다.
             kickPending.set(false)
-            log.warn("발행 kick 을 얹지 못했다, 다음 tick 이 줍는다: noteId={}, runId={}", event.noteId, event.runId)
+            log.warn("전사 분석 발행 kick 거절: noteId={}, runId={}", event.noteId, event.runId)
         }
     }
 
     private fun publish() {
         try {
             publishService(properties.batchSize)
+            lastFailure = null
         } catch (exception: RuntimeException) {
-            log.error("전사 분석 run 발행 실패, 다음 tick 에 다시 시도한다: batchSize={}", properties.batchSize, exception)
+            // 다음 tick 이 다시 시도하므로 WARN 이다. 스택은 외부 연결 예외의 cause 를 끌고 와서 붙이지 않는다.
+            val type = exception.javaClass.simpleName
+            if (type != lastFailure) {
+                log.warn(
+                    "전사 분석 run 발행 실패: batchSize={}, exception={}",
+                    properties.batchSize,
+                    type,
+                )
+            }
+            lastFailure = type
         }
     }
 }

@@ -68,7 +68,7 @@ class AudioIngestHandler(
                 AudioObjectStore.PutOutcome.CONFLICT
             ) {
                 // 키에 에포크와 첫 조각 번호가 들어간다. 같은 부착이 같은 번호로 다른 바이트를 썼다는 뜻이다.
-                log.error("오디오 오브젝트 충돌 — 같은 키에 다른 내용이 있습니다: sessionId={}, key={}", sessionId, key)
+                log.error("오디오 오브젝트 충돌: sessionId={}, key={}", sessionId, key)
                 metrics.audioObjectFailed()
                 return false
             }
@@ -86,7 +86,7 @@ class AudioIngestHandler(
         }
         metrics.audioObjectStored(pending.audio.size)
         log.debug(
-            "오디오 오브젝트 적재: sessionId={}, epoch={}, bytes={}, chunkSeq={}..{}",
+            "오디오 오브젝트 적재 완료: sessionId={}, epoch={}, bytes={}, fromSeq={}, toSeq={}",
             sessionId,
             epoch,
             pending.audio.size,
@@ -130,29 +130,31 @@ class AudioIngestHandler(
         try {
             action()
         } catch (exception: Exception) {
-            log.warn("S3 와 오디오 행 맞추기 실패, 행만으로 계속합니다: target={}, exception={}", target, exception.javaClass.simpleName)
+            // 실패해도 행만으로 계속한다
+            log.warn("S3 오디오 행 대조 실패: target={}, exception={}", target, exception.javaClass.simpleName)
         }
     }
 
     private fun reconcile(prefix: String, known: Set<String>) {
         val saved = ArrayList<RowDraft>()
+        var noMetadataCount = 0
         for (listed in store.list(prefix)) {
             if (listed.key in known || !listed.key.endsWith(PCM_SUFFIX)) continue
             val draft = RowDraft.of(listed, store.metadata(listed.key))
             if (draft == null) {
-                log.warn("행이 없는데 좌표 메타데이터도 없는 오디오 오브젝트: key={}", listed.key)
+                noMetadataCount++
                 continue
             }
-            if (save(draft)) {
-                saved += draft
-                log.warn(
-                    "S3 에만 있던 오디오 오브젝트를 행으로 되살렸습니다: sessionId={}, epoch={}, chunkSeq={}..{}",
-                    draft.sessionId,
-                    draft.epoch,
-                    draft.firstChunkSeq,
-                    draft.lastChunkSeq,
-                )
-            }
+            if (save(draft)) saved += draft
+        }
+        // 오브젝트마다 남기면 장애 뒤 한 번에 수백 줄이다. 개수만 한 줄로 남긴다
+        if (saved.isNotEmpty() || noMetadataCount > 0) {
+            log.warn(
+                "S3 오디오 오브젝트 행 복구 완료: prefix={}, restoredCount={}, noMetadataCount={}",
+                prefix,
+                saved.size,
+                noMetadataCount,
+            )
         }
         resealClosed(saved)
     }
@@ -208,11 +210,11 @@ class AudioIngestHandler(
         true
     } catch (exception: DataIntegrityViolationException) {
         // 같은 행이 이미 있다 — 커밋 뒤 응답 전에 끊긴 재시도거나, S3 대조가 줄과 같은 오브젝트를 먼저 남겼다.
-        log.warn("오디오 오브젝트 행이 이미 있습니다: sessionId={}, key={}", draft.sessionId, draft.key)
+        log.warn("오디오 오브젝트 행 저장 무시: sessionId={}, key={}, reason=already_exists", draft.sessionId, draft.key)
         true
     } catch (exception: Exception) {
         log.warn(
-            "오디오 오브젝트 행 저장 실패, 다시 남깁니다: sessionId={}, key={}, exception={}",
+            "오디오 오브젝트 행 저장 실패: sessionId={}, key={}, exception={}",
             draft.sessionId,
             draft.key,
             exception.javaClass.simpleName,

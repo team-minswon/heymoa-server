@@ -178,7 +178,7 @@ class OutboundHttpLoggingInterceptorTest :
 
                 appender.list.last().level shouldBe Level.WARN
                 messages().last() shouldContain "외부 호출 실패"
-                messages().last() shouldContain "reason=IOException"
+                messages().last() shouldContain "exception=IOException"
             }
 
             it("스택트레이스를 붙이지 않는다") {

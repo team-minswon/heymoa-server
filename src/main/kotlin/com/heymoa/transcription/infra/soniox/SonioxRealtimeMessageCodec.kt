@@ -87,7 +87,7 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
         }
         if (events.isEmpty()) {
             // 업체가 필드를 늘릴 때마다 죽으면 안 된다. 관측용 값(total_audio_proc_ms 등)이 여기 온다
-            log.debug("사용하지 않는 Soniox event 무시: keys={}", root.propertyNames().toList())
+            log.debug("Soniox 이벤트 무시: keyCount={}", root.propertyNames().toList().size)
         }
         return events
     }

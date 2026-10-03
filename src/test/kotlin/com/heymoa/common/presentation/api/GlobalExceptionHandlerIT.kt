@@ -58,7 +58,12 @@ class GlobalExceptionHandlerIT : AbstractWebTest() {
         assertThat(appender.list[0].level).isEqualTo(Level.INFO)
         assertThat(
             appender.list[0].formattedMessage,
-        ).contains("HttpRequestMethodNotSupportedException 405 PUT /v1/test/large-json")
+        ).contains(
+            "exception=HttpRequestMethodNotSupportedException",
+            "status=405",
+            "method=PUT",
+            "uri=/v1/test/large-json",
+        )
     }
 
     @Test

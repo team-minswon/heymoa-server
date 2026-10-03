@@ -71,7 +71,7 @@ class OpenTranscriptionSessionCleanupHandler(
             .start { audioIngestHandler.reconcileSession(sessionId) }
         if (reconcile.join(properties.audio.reconcileBeforeAttach)) return
         log.warn(
-            "봉인 전 오디오 대조가 늦어 뒤로 미룹니다: caller={}, noteId={}, sessionId={}, elapsedMs={}",
+            "봉인 전 오디오 대조 실패: caller={}, noteId={}, sessionId={}, reason=timeout, elapsedMs={}",
             caller,
             noteId,
             sessionId,
@@ -85,7 +85,7 @@ class OpenTranscriptionSessionCleanupHandler(
         val closedAt = clock.instant()
         val wasActive = interruptHandler.interrupt(note, open, endReason, closedAt)
         log.info(
-            "회의 종료로 전사 세션을 닫습니다: noteId={}, sessionId={}, wasActive={}, endReason={}",
+            "전사 세션 종료 완료: noteId={}, sessionId={}, wasActive={}, endReason={}",
             noteId,
             open.id,
             wasActive,

@@ -28,13 +28,18 @@ class CancelAgentChatTurnService(
         if (turn == null || turn.chatId != chatId) throw AgentChatTurnNotFoundException()
 
         if (!settleAgentChatTurnHandler.settle(chatId, turnId, Forced.Cancelled)) {
-            log.info("이미 확정된 턴에 중지가 들어왔습니다: chatId={}, turnId={}", chatId, turnId)
+            log.info("턴 중지 무시: chatId={}, turnId={}, reason=already_settled", chatId, turnId)
             return
         }
         // 정산이 커밋된 뒤다. 실패해도 DB 는 굳었고 리더는 turn_cancelled 로 닫힌다 — ai 만 몇 프레임 더 쓴다.
         runCatching { writer.markCancelled(turnId) }
             .onFailure {
-                log.warn("취소 키를 못 세웠습니다: chatId={}, turnId={}, reason={}", chatId, turnId, it.javaClass.simpleName)
+                log.warn(
+                    "취소 키 설정 실패: chatId={}, turnId={}, reason=user_cancel, exception={}",
+                    chatId,
+                    turnId,
+                    it.javaClass.simpleName,
+                )
             }
     }
 }

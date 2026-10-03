@@ -76,7 +76,7 @@ class MergedAudioAssembler(private val source: MergedAudioSource, private val pr
                 "합본 크기가 기대와 다릅니다: 기대=${plan.expectedBytes}, 실제=$written",
             )
         }
-        log.info("합본 조립 완료: sessions={}, objects={}, bytes={}", plan.parts.size, pieces.size, written)
+        log.info("합본 조립 완료: sessionCount={}, objectCount={}, bytes={}", plan.parts.size, pieces.size, written)
         return written
     }
 

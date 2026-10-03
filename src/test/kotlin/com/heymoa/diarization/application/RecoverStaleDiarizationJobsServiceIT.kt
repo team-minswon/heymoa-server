@@ -5,6 +5,7 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.log.StackLogCapture
 import com.heymoa.support.mockserver.MockServers
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import okhttp3.mockwebserver.MockResponse
@@ -115,6 +116,23 @@ class RecoverStaleDiarizationJobsServiceIT(
         assertThat(reloaded.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
         assertThat(reloaded.outcome).isEqualTo(DiarizationOutcome.FAILED)
         assertThat(noRequestArrived()).isTrue()
+    }
+
+    @Test
+    fun `조회가 실패해도 업체 응답 본문은 로그에 안 남고 스택도 안 붙는다`() {
+        val leak = "민감한응답본문"
+        submitted("p-fail-log", clock.instant().minus(Duration.ofHours(2)))
+        MockServers.pyannote.enqueue(MockResponse().setResponseCode(500).setBody(leak))
+
+        StackLogCapture(RecoverStaleDiarizationJobsService::class).use { logs ->
+            recover()
+
+            val failures = logs.events.filter { it.formattedMessage.startsWith("화자 분리 결과 조회 실패") }
+            assertThat(failures).hasSize(1)
+            assertThat(failures.single().formattedMessage).contains("exception=").contains("status=500")
+            assertThat(logs.rendered()).doesNotContain(leak)
+            assertThat(failures.single().throwableProxy).isNull()
+        }
     }
 
     /**

@@ -35,8 +35,9 @@ class ResolveToolApprovalService(
             throw AgentChatBusyException(e.retryAfterSeconds)
         } catch (e: Exception) {
             toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId)
+            // claim 은 되돌렸다. 던지는 예외는 전역 핸들러가 로그하고 여기는 승인 id 를 잇는 한 줄만 남긴다.
             log.warn(
-                "승인 재개를 넘기지 못해 claim 을 되돌립니다: chatId={}, approvalId={}, reason={}",
+                "승인 재개 전달 실패: chatId={}, approvalId={}, exception={}",
                 chatId,
                 approvalId,
                 e.javaClass.simpleName,

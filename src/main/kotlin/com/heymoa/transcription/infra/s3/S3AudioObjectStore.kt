@@ -24,10 +24,16 @@ import java.time.Duration
 @Component
 class S3AudioObjectStore internal constructor(private val bucket: String, private val client: S3Client?) :
     AudioObjectStore {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Autowired
     constructor(properties: TranscriptionProperties) : this(properties.audio.bucket, clientFor(properties))
 
     override val enabled: Boolean = bucket.isNotBlank()
+
+    init {
+        if (!enabled) log.info("오디오 S3 적재 건너뜀: reason=bucket_empty")
+    }
 
     @PreDestroy
     fun close() {
@@ -102,18 +108,13 @@ class S3AudioObjectStore internal constructor(private val bucket: String, privat
         s3.headObject { it.bucket(bucket).key(key) }.metadata()[AudioObjectStore.CHECKSUM_METADATA_KEY]
     } catch (exception: NoSuchKeyException) {
         // 412 를 받고 곧바로 조회했는데 없다 — 그 사이에 지워졌다. 다른 내용으로 친다.
-        log.warn("오디오 오브젝트 412 뒤 조회 실패: key={}", key, exception)
+        log.warn("오디오 오브젝트 412 뒤 조회 실패: key={}, exception={}", key, exception.javaClass.simpleName)
         null
     }
 
     companion object {
-        private val log = LoggerFactory.getLogger(S3AudioObjectStore::class.java)
-
         private fun clientFor(properties: TranscriptionProperties): S3Client? {
-            if (properties.audio.bucket.isBlank()) {
-                log.info("오디오 S3 적재 꺼짐 — transcription.audio.bucket 이 비어 있습니다.")
-                return null
-            }
+            if (properties.audio.bucket.isBlank()) return null
             return S3Client.builder()
                 .region(Region.of(properties.audio.region))
                 // 자격 증명은 SDK 기본 체인에 맡긴다. 액세스 키를 만들지 않는다.

@@ -33,7 +33,7 @@ class RemoveWorkspaceMemberService(
             WorkspaceMembershipEndedEvent(workspaceId, targetUserId, WorkspaceMembershipEndedEvent.Cause.REMOVE),
         )
         log.info(
-            "워크스페이스 멤버 추방 완료: workspaceId={}, actorUserId={}, targetUserId={}",
+            "워크스페이스 멤버 추방 완료: workspaceId={}, userId={}, targetUserId={}",
             workspaceId,
             actorUserId,
             targetUserId,

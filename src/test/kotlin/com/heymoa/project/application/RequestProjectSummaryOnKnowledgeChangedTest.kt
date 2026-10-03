@@ -12,6 +12,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -98,7 +99,9 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
                 appender.list.filter { it.level == Level.ERROR }.shouldBeEmpty()
                 val warn = appender.list.single { it.level == Level.WARN }
                 warn.formattedMessage shouldContain event.projectId
-                warn.formattedMessage shouldContain "CannotAcquireLockException"
+                warn.formattedMessage shouldContain "exception=CannotAcquireLockException"
+                warn.formattedMessage shouldContain "round=1"
+                warn.formattedMessage shouldNotContain "reason="
             }
 
             it("예약된 재요청이 돌면 같은 이벤트로 접수를 다시 부른다") {
@@ -121,7 +124,8 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
                 rig.scheduled.shouldBeEmpty()
                 verify(exactly = 3) { rig.handler.request(event.projectId, event.requestedBy) }
                 appender.list.filter { it.level == Level.ERROR }.shouldBeEmpty()
-                appender.list.last { it.level == Level.WARN }.formattedMessage shouldContain "포기"
+                appender.list.last { it.level == Level.WARN }.formattedMessage shouldContain
+                    "개념 요약 재요청 포기: projectId=0HZX2K7M9Q4AE, round=2, exception=CannotAcquireLockException"
             }
         }
 
@@ -147,7 +151,8 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
 
                 rig.scheduled.shouldBeEmpty()
                 appender.list.filter { it.level == Level.ERROR }.shouldBeEmpty()
-                appender.list.last { it.level == Level.WARN }.formattedMessage shouldContain "예약하지 못"
+                appender.list.last { it.level == Level.WARN }.formattedMessage shouldContain
+                    "개념 요약 재요청 예약 실패: projectId=0HZX2K7M9Q4AE, round=1, exception=TaskRejectedException"
             }
         }
 

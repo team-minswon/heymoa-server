@@ -106,7 +106,7 @@ internal class TranscriptionStreamHandlerTest :
 
                 val startedAt = System.nanoTime()
                 val (sink, warns) = LogCapture(TranscriptionStreamHandler::class).use { logs ->
-                    fixture.attach() to logs.of("부착 전 오디오 대조가 늦어 뒤로 미룹니다", Level.WARN)
+                    fixture.attach() to logs.of("부착 전 오디오 대조 실패", Level.WARN)
                 }
                 val attachMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
 
@@ -171,7 +171,7 @@ internal class TranscriptionStreamHandlerTest :
                 val startedAt = System.nanoTime()
                 val (sink, warns) = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.attach(report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 0, 0)) to
-                        logs.of("부착 전 오디오 대조가 늦어 뒤로 미룹니다", Level.WARN)
+                        logs.of("부착 전 오디오 대조 실패", Level.WARN)
                 }
                 val attachMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
                 listed.countDown()
@@ -534,7 +534,7 @@ internal class TranscriptionStreamHandlerTest :
                     repeat(10) { fixture.frame(it) }
                     eventually { sink.closed }
                     Thread.sleep(300)
-                    val event = "S3 에 못 올린 오디오가 상한을 넘어 이 오브젝트를 버리고 다시 붙게 합니다"
+                    val event = "S3 미적재 오디오 상한 초과로 오브젝트 무시"
                     logs.of(event, Level.WARN) to logs.of(event, Level.ERROR)
                 }
 
@@ -787,7 +787,7 @@ internal class TranscriptionStreamHandlerTest :
                 val startedAt = System.nanoTime()
                 val warns = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.stop(sessionId, "socket-1", finalChunkSeq = 0)
-                    logs.of("봉인 전 오디오 대조가 늦어 뒤로 미룹니다", Level.WARN)
+                    logs.of("봉인 전 오디오 대조 실패", Level.WARN)
                 }
                 val stopMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
                 listed.countDown()
@@ -835,8 +835,8 @@ internal class TranscriptionStreamHandlerTest :
                 // p51final3s3 stop-s3-slow. 다시 붙어 이어 가는 길이라 아직 유실이 아니다. 재부착마다 ERROR 였다
                 val (warns, errors) = LogCapture(DurableAudioWriter::class).use { logs ->
                     fixture.handler.stop(sessionId, "socket-1", finalChunkSeq = 0)
-                    logs.of("종료 전에 오디오를 다 올리지 못했습니다", Level.WARN) to
-                        logs.of("종료 전에 오디오를 다 올리지 못했습니다", Level.ERROR)
+                    logs.of("종료 전 오디오 업로드 실패", Level.WARN) to
+                        logs.of("종료 전 오디오 업로드 실패", Level.ERROR)
                 }
 
                 errors shouldBe emptyList()
@@ -1091,7 +1091,7 @@ internal class TranscriptionStreamHandlerTest :
                 LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.detach(sessionId, "socket-1")
                     // 고아 줄에 넣은 **뒤에** 찍는 줄이다. 「전사 부착 끝」은 넣기 전이라 리스 주기가 빈 줄을 볼 수 있다
-                    eventually(Duration.ofSeconds(5)) { logs.of("못 쓴 발화를 남기고 전사 부착이 끝납니다").isNotEmpty() }
+                    eventually(Duration.ofSeconds(5)) { logs.of("미저장 발화를 남기고 전사 부착 종료").isNotEmpty() }
                 }
 
                 down = false
@@ -1220,12 +1220,12 @@ internal class TranscriptionStreamHandlerTest :
 
                 val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.detach(sessionId, "socket-1")
-                    eventually { logs.of("전사 부착 끝").isNotEmpty() }
-                    logs.of("전사 부착 끝")
+                    eventually { logs.of("전사 부착 종료 완료").isNotEmpty() }
+                    logs.of("전사 부착 종료 완료")
                 }
 
                 lines.single().let { line ->
-                    listOf("sessionId=$sessionId", "epoch=1", "cause=detach", "heldMs=", "lastAckSeq=0")
+                    listOf("sessionId=$sessionId", "epoch=1", "cause=detach", "elapsedMs=", "lastAckSeq=0")
                         .forEach { key -> withClue(line) { line.contains(key) shouldBe true } }
                 }
             }
@@ -1239,8 +1239,8 @@ internal class TranscriptionStreamHandlerTest :
                     fixture.attach("socket-2")
                     fixture.handler.stop(sessionId, "socket-2", -1)
                     // 밀려난 부착은 업체를 마무리한 뒤에 끝난다 (D-11)
-                    eventually(Duration.ofSeconds(5)) { logs.of("전사 부착 끝").size == 2 }
-                    logs.of("전사 부착 끝")
+                    eventually(Duration.ofSeconds(5)) { logs.of("전사 부착 종료 완료").size == 2 }
+                    logs.of("전사 부착 종료 완료")
                 }
 
                 lines.map { Regex("cause=([a-z_]+)").find(it)?.groupValues?.get(1) } shouldContainExactlyInAnyOrder
@@ -1265,12 +1265,12 @@ internal class TranscriptionStreamHandlerTest :
 
                 val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.detach(sessionId, "socket-1")
-                    eventually { logs.of("못 쓴 발화를 남기고 전사 부착이 끝납니다", Level.WARN).isNotEmpty() }
-                    logs.of("못 쓴 발화를 남기고 전사 부착이 끝납니다", Level.WARN)
+                    eventually { logs.of("미저장 발화를 남기고 전사 부착 종료", Level.WARN).isNotEmpty() }
+                    logs.of("미저장 발화를 남기고 전사 부착 종료", Level.WARN)
                 }
 
                 lines.single().let { line ->
-                    listOf("sessionId=$sessionId", "epoch=1", "pendingUtterances=1", "cause=detach")
+                    listOf("sessionId=$sessionId", "epoch=1", "pendingUtteranceCount=1", "cause=detach")
                         .forEach { key -> withClue(line) { line.contains(key) shouldBe true } }
                 }
             }

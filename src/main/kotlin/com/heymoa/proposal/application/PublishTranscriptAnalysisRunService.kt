@@ -40,7 +40,7 @@ class PublishTranscriptAnalysisRunService(
                 run.publish(clock.instant())
             }
             if (runs.isNotEmpty()) {
-                log.info("전사 분석 run 발행 완료: published={}, batchSize={}", runs.size, limit)
+                log.info("전사 분석 run 발행 완료: count={}, batchSize={}", runs.size, limit)
             }
         }
     }

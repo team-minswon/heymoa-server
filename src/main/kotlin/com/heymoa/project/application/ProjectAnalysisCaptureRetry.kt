@@ -34,9 +34,9 @@ fun <T> retryOnCaptureRace(
         } catch (error: ConcurrencyFailureException) {
             if (++tries >= attempts) throw error
             log.warn(
-                "프로젝트 {} 접수 경합 재시도: projectId={}, attempt={}, reason={}",
-                purpose,
+                "프로젝트 분석 접수 경합 재시도: projectId={}, purpose={}, attempt={}, exception={}",
                 projectId,
+                purpose,
                 tries,
                 error.javaClass.simpleName,
             )
@@ -49,7 +49,13 @@ fun <T> retryOnCaptureRace(
             }
             if (++tries >= attempts) throw error
             firstSaveRetried = true
-            log.warn("프로젝트 {} 최초 저장 경합 재시도: projectId={}", purpose, projectId)
+            log.warn(
+                "프로젝트 분석 최초 저장 경합 재시도: projectId={}, purpose={}, attempt={}, exception={}",
+                projectId,
+                purpose,
+                tries,
+                error.javaClass.simpleName,
+            )
         }
     }
 }

@@ -26,7 +26,7 @@ class DeclineWorkspaceInvitationService(
         invitation.requirePendingAt(clock.instant())
         invitation.decline()
 
-        log.info("워크스페이스 초대 거절: invitationId={}, userId={}", invitationId, userId)
+        log.info("워크스페이스 초대 거절 완료: invitationId={}, userId={}", invitationId, userId)
         return WorkspaceInvitationResult.from(invitation)
     }
 }

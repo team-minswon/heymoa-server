@@ -45,7 +45,13 @@ class OutboundHttpLoggingInterceptor(private val metrics: OutboundCallMetrics) :
             // 예상 못 한 실패가 아니라 외부 장애라 WARN이고, 스택은 붙이지 않습니다 —
             // 호출부가 감싼 예외에서 이미 나옵니다 (APP-206).
             metrics.record(request.uri, exception)
-            warnFailure("외부 호출 실패", request, target, startedAt, exception)
+            log.warn(
+                "외부 호출 실패: method={}, target={}, elapsedMs={}, exception={}",
+                request.method,
+                target,
+                elapsedMs(startedAt),
+                exception.javaClass.simpleName,
+            )
             throw exception
         }
 
@@ -58,7 +64,13 @@ class OutboundHttpLoggingInterceptor(private val metrics: OutboundCallMetrics) :
         } catch (exception: Exception) {
             response.close()
             metrics.record(request.uri, exception)
-            warnFailure("외부 호출 상태 줄 수신 실패", request, target, startedAt, exception)
+            log.warn(
+                "외부 호출 상태 줄 수신 실패: method={}, target={}, elapsedMs={}, exception={}",
+                request.method,
+                target,
+                elapsedMs(startedAt),
+                exception.javaClass.simpleName,
+            )
             throw exception
         }
 
@@ -78,20 +90,6 @@ class OutboundHttpLoggingInterceptor(private val metrics: OutboundCallMetrics) :
         }
         return response
     }
-
-    private fun warnFailure(
-        what: String,
-        request: HttpRequest,
-        target: String,
-        startedAt: Long,
-        exception: Exception,
-    ) = log.warn(
-        "$what: method={}, target={}, elapsedMs={}, reason={}",
-        request.method,
-        target,
-        elapsedMs(startedAt),
-        exception.javaClass.simpleName,
-    )
 
     private fun elapsedMs(startedAt: Long): Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
 

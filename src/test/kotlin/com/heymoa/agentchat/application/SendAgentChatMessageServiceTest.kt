@@ -1,5 +1,8 @@
 package com.heymoa.agentchat.application
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
 import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.application.exception.AgentChatBusyException
@@ -17,6 +20,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.slf4j.LoggerFactory
 import org.springframework.web.client.ResourceAccessException
 import java.net.SocketTimeoutException
 
@@ -70,6 +74,24 @@ class SendAgentChatMessageServiceTest :
                 f.send() shouldBe TURN_ID
 
                 verify { f.settle.settle(CHAT_ID, TURN_ID, Forced.Failed(TurnFailureCode.UPSTREAM_ERROR)) }
+            }
+
+            it("턴을 못 지운 WARN 은 스택 없이 예외 이름만 남긴다 — 예외 메시지가 로그로 새면 안 된다") {
+                val f = Fixture(AgentChatAiBusyException(retryAfterSeconds = 10))
+                every { f.start.discard(TURN_ID) } throws IllegalStateException("secret-db-detail")
+                val logger = LoggerFactory.getLogger(SendAgentChatMessageService::class.java) as Logger
+                val appender = ListAppender<ILoggingEvent>().apply { start() }
+                logger.addAppender(appender)
+                try {
+                    f.send()
+                } finally {
+                    logger.detachAppender(appender)
+                }
+
+                val event = appender.list.single()
+                event.throwableProxy shouldBe null
+                event.formattedMessage shouldBe
+                    "턴 삭제 실패: chatId=$CHAT_ID, turnId=$TURN_ID, exception=IllegalStateException"
             }
         }
 

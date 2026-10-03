@@ -48,7 +48,7 @@ class AcceptWorkspaceInvitationByTokenService(
         )
         invitation.accept()
 
-        log.info("토큰으로 초대 수락: invitationId={}, userId={}", invitation.id, userId)
+        log.info("워크스페이스 초대 토큰 수락 완료: invitationId={}, userId={}", invitation.id, userId)
         return WorkspaceInvitationResult.from(invitation)
     }
 }

@@ -41,7 +41,7 @@ class SonioxRealtimeTranscriptionClient(
         val ledger = AudioLedger()
         val listener = Listener(codec, ready, ledger, onEvent)
         log.debug(
-            "Soniox realtime WebSocket 연결 시작: endpointHost={}, model={}, sampleRate={}",
+            "Soniox 실시간 연결 시작: endpointHost={}, model={}, sampleRate={}",
             soniox.endpoint.host,
             soniox.model,
             sampleRate,
