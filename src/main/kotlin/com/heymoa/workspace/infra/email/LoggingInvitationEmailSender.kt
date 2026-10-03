@@ -13,6 +13,6 @@ class LoggingInvitationEmailSender : SendInvitationEmailHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
     override fun send(email: InvitationEmail) {
-        log.info("초대 이메일 발송 건너뜀: invitationId={}, reason=SENDER_DISABLED", email.invitationId)
+        log.info("초대 이메일 발송 건너뜀: invitationId={}, reason=sender_disabled", email.invitationId)
     }
 }

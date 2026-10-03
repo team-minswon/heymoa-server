@@ -71,7 +71,7 @@ class PublishOutboxHandler(
             // 잘못된 행이 아니라 이 인스턴스가 모를 뿐이고 새 인스턴스가 집으면 된다.
             // 미루기만 하고 뒤에 밀린 것들이 같이 막히지 않게 한다
             event.deferUntil(now.plus(UNKNOWN_EVENT_BACKOFF))
-            log.warn("아웃박스 발행 건너뜀: eventId={}, eventType={}, reason=NO_DISPATCHER", event.id, event.eventType)
+            log.warn("아웃박스 발행 건너뜀: eventId={}, eventType={}, reason=no_dispatcher", event.id, event.eventType)
             return
         }
 

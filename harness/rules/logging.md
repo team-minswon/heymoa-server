@@ -88,7 +88,7 @@ log.info("전사 세션 생성 완료: userId={}, noteId={}, sessionId={}", user
 | outbox 이벤트 | `eventId` | |
 | 요청 경로 | `uri` | |
 | 저장소 객체 | `objectKey` | |
-| 원인 예외 | `cause` | cause의 클래스 단순명 |
+| 원인 예외 | `causeException` | cause의 클래스 단순명 |
 | 외부 응답 구조 필드 | `statusCode`·`errorCode` | 외부 요청 ID는 `awsRequestId`처럼 출처를 붙입니다. 우리 `requestId`는 MDC입니다 |
 
 ## 메시지 어휘

@@ -23,7 +23,7 @@ class NoteAudioPurgeDispatcher(private val store: AudioObjectStore, private val 
     override fun dispatch(event: OutboxEvent) {
         val noteId = event.aggregateId
         if (!store.enabled) {
-            log.info("노트 오디오 정리 건너뜀: noteId={}, reason=STORE_DISABLED", noteId)
+            log.info("노트 오디오 정리 건너뜀: noteId={}, reason=store_disabled", noteId)
             return
         }
         val keys = store.list("notes/$noteId/").map { it.key }
