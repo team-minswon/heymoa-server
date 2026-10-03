@@ -178,6 +178,58 @@ class MeetingToolsIT(
         assertThat(read).containsExactlyElementsOf(saved)
     }
 
+    /** 「1시간 30분부터」를 커서를 지어내지 않고 읽는다(APP-851). 같은 ms 에 시작한 발화가 시작점에 걸려도 그 ms 의 첫 발화부터다. */
+    @Test
+    fun `fromMs 로 그 시각 이후 첫 발화부터 읽고 이어 읽기로 끝까지 빠짐도 겹침도 없다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        val saved = (1..GetAgentMeetingTranscriptService.PAGE_SIZE + 10).map { seq ->
+            // 3·4번째 발화가 같은 ms(30)에 시작한다
+            val at = if (seq == 4) 30L else seq * 10L
+            segment(session, f.noteId, seq.toLong(), "발화 $seq", at)
+        }
+
+        val pages = generateSequence(call(token, "get_meeting_transcript", "meetingId" to f.noteId, "fromMs" to 30)) {
+            it.at("/result/structuredContent/nextCursor").takeUnless { c -> c.isMissingNode }?.let { cursor ->
+                call(token, "get_meeting_transcript", "meetingId" to f.noteId, "cursor" to cursor.asString())
+            }
+        }.toList()
+
+        val read = pages.flatMap { page ->
+            page.at("/result/structuredContent/transcript/segments").values().map { it.at("/segmentId").asString() }
+        }
+        assertThat(pages).hasSize(2)
+        assertThat(read).containsExactlyElementsOf(saved.drop(2))
+    }
+
+    @Test
+    fun `마지막 발화 뒤의 fromMs 는 빈 전사로 끝나고 음수나 커서와 함께 넘긴 fromMs 는 고칠 길을 알려 준다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        segment(session, f.noteId, 1, "처음", 0)
+        segment(session, f.noteId, 2, "끝", 1_000)
+
+        val beyond = call(token, "get_meeting_transcript", "meetingId" to f.noteId, "fromMs" to 1_001)
+        val negative = call(token, "get_meeting_transcript", "meetingId" to f.noteId, "fromMs" to -1)
+        val both = call(
+            token,
+            "get_meeting_transcript",
+            "meetingId" to f.noteId,
+            "fromMs" to 0,
+            "cursor" to "${f.noteId}:0:1",
+        )
+
+        assertThat(beyond.at("/result/isError").asBoolean()).isFalse()
+        assertThat(beyond.at("/result/structuredContent/transcript/segments").isEmpty).isTrue()
+        assertThat(beyond.at("/result/structuredContent/nextCursor").isMissingNode).isTrue()
+        assertThat(negative.at("/result/isError").asBoolean()).isTrue()
+        assertThat(negative.at("/result/content/0/text").asString()).startsWith("입력이 도구 형식과 다릅니다")
+        assertThat(both.at("/result/isError").asBoolean()).isTrue()
+        assertThat(both.at("/result/content/0/text").asString()).contains("함께 넘길 수 없습니다")
+    }
+
     /** 같은 사람이 속한 다른 워크스페이스도 위임 밖이다 — 노트 접근 확인은 멤버인지만 보므로 도구가 따로 묶는다. */
     @Test
     fun `위임 밖 회의와 프로젝트는 없는 대상과 같은 응답이다`() {
