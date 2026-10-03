@@ -63,6 +63,10 @@ class NoteTopicSubscriptionInterceptor(
     private val log = LoggerFactory.getLogger(javaClass)
     private val subscriptions = NoteSubscriptionRegistry(properties.maxSubscribersPerNote)
 
+    /** 재검증 실패가 같은 유형으로 이어지면 처음 한 줄만 남긴다. 성공하면 지운다. */
+    @Volatile
+    private var lastRevalidationFailure: String? = null
+
     override fun preSend(message: Message<*>, channel: MessageChannel): Message<*>? {
         val accessor = StompHeaderAccessor.wrap(message)
         return when (accessor.command) {
@@ -93,15 +97,27 @@ class NoteTopicSubscriptionInterceptor(
         fixedDelayString = "\${note-topic.subscription-revalidation-interval:PT30S}",
     )
     fun revalidateSubscriptions() {
+        var failureCount = 0
+        var failureType: String? = null
         subscriptions.snapshot().groupBy { it.userId to it.noteId }.forEach { (member, userSubscriptions) ->
             val (userId, noteId) = member
             val stillMember = try {
                 isMember(userId, noteId)
             } catch (e: Exception) {
-                log.warn("노트 토픽 멤버십 재검증 실패 — 기존 구독 유지: noteId={}, exception={}", noteId, e.javaClass.simpleName)
+                // 판정을 못 했으면 기존 구독을 유지한다. 구독마다 줄을 남기면 DB 장애 동안 주기마다 쌓이므로 tick 당 한 줄로 모은다.
+                failureCount++
+                failureType = e.javaClass.simpleName
                 true
             }
             if (!stillMember) userSubscriptions.forEach(::unsubscribeIfCurrent)
+        }
+        if (failureCount == 0) {
+            lastRevalidationFailure = null
+        } else {
+            if (failureType != lastRevalidationFailure) {
+                log.warn("노트 토픽 멤버십 재검증 실패: count={}, exception={}", failureCount, failureType)
+            }
+            lastRevalidationFailure = failureType
         }
     }
 
@@ -112,7 +128,7 @@ class NoteTopicSubscriptionInterceptor(
     @EventListener(LoadBalancerDrainingEvent::class)
     fun closeSubscribersSpread() {
         val sessionIds = subscriptions.snapshot().mapTo(linkedSetOf()) { it.key.sessionId }
-        log.info("노트 구독 선제 종료: count={}, sessionIds={}", sessionIds.size, sessionIds)
+        log.info("노트 구독 선제 종료: count={}", sessionIds.size)
         sessionIds.forEach { sessionId ->
             val delay = Duration.ofMillis(random.nextLong(PRECLOSE_WINDOW.toMillis() + 1))
             schedule(delay) { socketRegistry.close(sessionId) }

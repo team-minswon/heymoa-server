@@ -14,7 +14,6 @@ class SqsMessageProducer(private val sqsTemplate: SqsTemplate, private val prope
     override fun send(command: ProduceMessageCommand) {
         val queue = properties.queueName(command.destination)
         val message = command.message
-        log.info("큐 발행 시작: queue={}, eventType={}, eventId={}", queue, message.eventType, message.eventId)
         val startedAt = System.currentTimeMillis()
 
         val result = sqsTemplate.send { to ->
@@ -28,8 +27,9 @@ class SqsMessageProducer(private val sqsTemplate: SqsTemplate, private val prope
         }
 
         log.info(
-            "큐 발행 완료: queue={}, eventId={}, messageId={}, elapsedMs={}",
+            "큐 발행 완료: queue={}, eventType={}, eventId={}, messageId={}, elapsedMs={}",
             queue,
+            message.eventType,
             message.eventId,
             result.messageId(),
             System.currentTimeMillis() - startedAt,
