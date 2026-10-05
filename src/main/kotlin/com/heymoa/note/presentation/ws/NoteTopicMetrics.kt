@@ -12,7 +12,7 @@ import org.springframework.dao.QueryTimeoutException
 import org.springframework.data.redis.RedisConnectionFailureException
 import org.springframework.stereotype.Component
 import java.net.SocketAddress
-import java.time.Instant
+import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicLong
  * `increase()` 에서 사라지지 않게 한다(APP-716). 의존이 없는 빈이라 릴레이·구독자·설정이 모두 받아도 순환이 없다.
  */
 @Component
-class NoteTopicMetrics {
+class NoteTopicMetrics(private val clock: Clock) {
     private val registry = Metrics.globalRegistry
 
     init {
@@ -43,18 +43,19 @@ class NoteTopicMetrics {
     /** 역직렬화부터 실패하면 `type` 을 모른다. */
     fun deliveryFailed(type: String?) = delivery(type ?: UNKNOWN_TYPE, FAILURE).increment()
 
-    /** Pub/Sub 연결만 센다. 기동 때 첫 연결은 재구독이 아니다. */
+    /** Pub/Sub 연결만 센다. 단절 뒤에 붙은 연결만 재구독이다(기동 때 첫 연결은 아니다). */
     fun subscriptionListener(): RedisConnectionStateListener = object : RedisConnectionStateListener {
-        private val everConnected = AtomicBoolean()
+        private val disconnected = AtomicBoolean()
 
         override fun onRedisConnected(connection: RedisChannelHandler<*, *>, socketAddress: SocketAddress) {
             if (connection !is StatefulRedisPubSubConnection<*, *>) return
-            if (everConnected.getAndSet(true)) registry.counter(RESUBSCRIBE).increment()
+            if (disconnected.getAndSet(false)) registry.counter(RESUBSCRIBE).increment()
         }
 
         override fun onRedisDisconnected(connection: RedisChannelHandler<*, *>) {
             if (connection !is StatefulRedisPubSubConnection<*, *>) return
-            LAST_DISCONNECT_SECONDS.set(Instant.now().epochSecond)
+            disconnected.set(true)
+            LAST_DISCONNECT_SECONDS.set(clock.instant().epochSecond)
             registry.counter(DISCONNECT).increment()
         }
     }
