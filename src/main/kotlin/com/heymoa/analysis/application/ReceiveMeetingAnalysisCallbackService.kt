@@ -8,12 +8,15 @@ import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.analysis.infra.AnalysisRequestMetrics
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
+import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.common.application.reject
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
 
 @Service
 class ReceiveMeetingAnalysisCallbackService(
@@ -22,6 +25,9 @@ class ReceiveMeetingAnalysisCallbackService(
     private val lifecycle: MeetingAnalysisLifecycleLog,
     private val reviews: CreateMeetingReviewHandler,
     private val knowledge: ProjectKnowledgeRepository,
+    private val properties: AnalysisProperties,
+    private val metrics: AnalysisRequestMetrics,
+    private val clock: Clock,
 ) {
     @Transactional
     operator fun invoke(requestId: String, command: ReceiveMeetingAnalysisCommand) {
@@ -46,6 +52,11 @@ class ReceiveMeetingAnalysisCallbackService(
                 throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.CALLBACK_BODY_DIFFERENT)
             }
             return
+        }
+        // 한도를 넘긴 콜백도 그대로 수락한다 — 기록만 남긴다. 지각 판정은 스윕과 무관하게 여기서 직접 한다.
+        if (request.recordLateCallback(properties.requestTimeout, clock.instant())) {
+            metrics.lateCallback(AnalysisRequestMetrics.KIND_MEETING)
+            lifecycle.lateCallback(requestId, request.noteId, request.expiredAt != null, request.createdAt)
         }
         request.storeCallback(command.callbackBody)
         // 검토 가능해지는 순간 검토본이 있어야 한다. RELATIONS 가 실패한 콜백은 분석 실패라 만들지 않고,
