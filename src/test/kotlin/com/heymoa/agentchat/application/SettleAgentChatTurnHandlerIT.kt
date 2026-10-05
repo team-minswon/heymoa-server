@@ -9,6 +9,7 @@ import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.AgentChatMetrics
+import com.heymoa.agentchat.infra.AgentChatTurnMetrics
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
@@ -20,6 +21,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.LiveTurn
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.fixture.TurnStreams
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.user.application.UserNameHandler
 import io.mockk.every
 import io.mockk.spyk
@@ -62,6 +64,7 @@ class SettleAgentChatTurnHandlerIT(
     private val toolApprovals: ToolApprovals,
     private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
     private val metrics: AgentChatMetrics,
+    private val turnMetrics: AgentChatTurnMetrics,
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
     private val transactionManager: PlatformTransactionManager,
@@ -98,7 +101,7 @@ class SettleAgentChatTurnHandlerIT(
             AgentChatFrames.messageEnd("안녕하세요", refs = listOf("note" to t.f.noteId)),
         )
 
-        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.COMPLETED)
         val assistant = rows(t.chatId, AgentChatMessageRole.ASSISTANT).single()
@@ -118,10 +121,10 @@ class SettleAgentChatTurnHandlerIT(
     fun `같은 스트림에 두 번 부르면 둘째는 false 이고 행이 안 는다`() {
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.thinking("생각"), AgentChatFrames.messageEnd("답"))
-        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
         val before = rows(t.chatId).size
 
-        assertThat(handler.settle(t.chatId, t.turnId)).isFalse()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isFalse()
 
         assertThat(rows(t.chatId)).hasSize(before)
     }
@@ -136,7 +139,7 @@ class SettleAgentChatTurnHandlerIT(
             AgentChatFrames.token("안"),
             AgentChatFrames.messageEnd("답"),
         )
-        val settle = { handler.settle(t.chatId, t.turnId) }
+        val settle = { handler.settle(t.chatId, t.turnId, Settler.PUMP) }
 
         assertThat(runConcurrently(settle, settle).map { it.getOrThrow() })
             .containsExactlyInAnyOrder(true, false)
@@ -153,7 +156,7 @@ class SettleAgentChatTurnHandlerIT(
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("안"))
 
-        assertThat(handler.settle(t.chatId, t.turnId)).isFalse()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isFalse()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
         assertThat(rows(t.chatId).map { it.role }).containsExactly(AgentChatMessageRole.USER)
@@ -165,7 +168,7 @@ class SettleAgentChatTurnHandlerIT(
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("안"), AgentChatFrames.token("녕"), AgentChatFrames.token("하"))
 
-        assertThat(handler.settle(t.chatId, t.turnId, Forced.Cancelled)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.STOP, Forced.Cancelled)).isTrue()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.CANCELLED)
         val assistant = rows(t.chatId, AgentChatMessageRole.ASSISTANT).single()
@@ -180,7 +183,7 @@ class SettleAgentChatTurnHandlerIT(
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.messageStart(), AgentChatFrames.thinking("생각"))
 
-        assertThat(handler.settle(t.chatId, t.turnId, Forced.Cancelled)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.STOP, Forced.Cancelled)).isTrue()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.CANCELLED)
         assertThat(rows(t.chatId, AgentChatMessageRole.ASSISTANT)).isEmpty()
@@ -192,7 +195,7 @@ class SettleAgentChatTurnHandlerIT(
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("부분"), AgentChatFrames.error())
 
-        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
 
         val row = status(t.turnId)
         assertThat(row.status).isEqualTo(AgentChatTurnStatus.FAILED)
@@ -211,7 +214,7 @@ class SettleAgentChatTurnHandlerIT(
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("부분"), AgentChatFrames.error(code = "SERVICE_RESTARTING"))
 
-        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
 
         val row = status(t.turnId)
         assertThat(row.status).isEqualTo(AgentChatTurnStatus.FAILED)
@@ -227,8 +230,8 @@ class SettleAgentChatTurnHandlerIT(
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("안"), AgentChatFrames.error(code = "SERVICE_RESTARTING"))
 
-        assertThat(handler.settle(t.chatId, t.turnId, Forced.Cancelled)).isTrue()
-        assertThat(handler.settle(t.chatId, t.turnId)).isFalse()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.STOP, Forced.Cancelled)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isFalse()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.CANCELLED)
         assertThat(status(t.turnId).failureCode).isNull()
@@ -241,10 +244,10 @@ class SettleAgentChatTurnHandlerIT(
     fun `중지가 먼저 굳힌 뒤 error 가 도착해도 CANCELLED 이고 turn_failed 는 없다`() {
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("안"))
-        assertThat(handler.settle(t.chatId, t.turnId, Forced.Cancelled)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.STOP, Forced.Cancelled)).isTrue()
 
         streams.xadd(t.turnId, AgentChatFrames.error(code = "SERVICE_RESTARTING"))
-        assertThat(handler.settle(t.chatId, t.turnId)).isFalse()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isFalse()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.CANCELLED)
         assertThat(streams.names(t.turnId).filter { it in setOf("turn_cancelled", "turn_failed") })
@@ -257,7 +260,7 @@ class SettleAgentChatTurnHandlerIT(
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("안"), AgentChatFrames.messageEnd("   "))
 
-        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
 
         val row = status(t.turnId)
         assertThat(row.status).isEqualTo(AgentChatTurnStatus.FAILED)
@@ -271,7 +274,7 @@ class SettleAgentChatTurnHandlerIT(
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, *firstSegment(t))
 
-        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
         val approval = requireNotNull(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID))
@@ -288,7 +291,7 @@ class SettleAgentChatTurnHandlerIT(
     fun `재개 프레임을 붙여 다시 정산하면 카드 뒤 구간만 행이 되고 결과의 도구는 첫 구간 것이다`() {
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, *firstSegment(t))
-        handler.settle(t.chatId, t.turnId)
+        handler.settle(t.chatId, t.turnId, Settler.PUMP)
         turnRepository.resumeFromApproval(t.turnId, Instant.now())
         streams.xadd(
             t.turnId,
@@ -298,7 +301,7 @@ class SettleAgentChatTurnHandlerIT(
             AgentChatFrames.messageEnd("만들었습니다"),
         )
 
-        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.COMPLETED)
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID)).status)
@@ -320,7 +323,7 @@ class SettleAgentChatTurnHandlerIT(
     fun `같은 승인의 확정이 두 번 와도 행은 한 번만 만든다`() {
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, *firstSegment(t))
-        handler.settle(t.chatId, t.turnId)
+        handler.settle(t.chatId, t.turnId, Settler.PUMP)
         turnRepository.resumeFromApproval(t.turnId, Instant.now())
         // ai 가 확정 프레임을 쓴 뒤 재개 응답이 유실되면 claim 이 풀리고 사용자가 다시 누른다.
         streams.xadd(
@@ -330,7 +333,7 @@ class SettleAgentChatTurnHandlerIT(
             AgentChatFrames.messageEnd("만들었습니다"),
         )
 
-        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
 
         assertThat(rows(t.chatId, AgentChatMessageRole.TOOL).map { it.toolDecision }).containsExactly("APPROVED")
     }
@@ -340,7 +343,7 @@ class SettleAgentChatTurnHandlerIT(
     fun `승인이 둘이면 카드마다 WAITING 이고 마지막이 COMPLETED 이며 각 구간의 행이 한 번씩이다`() {
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, *firstSegment(t))
-        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
 
         turnRepository.resumeFromApproval(t.turnId, Instant.now())
@@ -352,7 +355,7 @@ class SettleAgentChatTurnHandlerIT(
             AgentChatFrames.toolCallStart("tc-w2", "linear.create_issue", args = mapOf("title" to "둘째")),
             AgentChatFrames.toolApprovalRequest(APPROVAL_ID_2, "tc-w2", "linear.create_issue", "둘째 이슈"),
         )
-        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
         assertThat(
             toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID_2)?.status,
@@ -365,7 +368,7 @@ class SettleAgentChatTurnHandlerIT(
             AgentChatFrames.token("하나만"),
             AgentChatFrames.messageEnd("하나만 만들었습니다"),
         )
-        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.COMPLETED)
         assertThat(rows(t.chatId, AgentChatMessageRole.THINKING).map { it.content })
@@ -385,7 +388,7 @@ class SettleAgentChatTurnHandlerIT(
             AgentChatFrames.toolApprovalRequest(null, "tc-w", "linear.create_issue"),
         )
 
-        assertThat(handler.settle(t.chatId, t.turnId)).isFalse()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isFalse()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
         assertThat(toolApprovalJpaRepository.count()).isZero()
@@ -397,10 +400,10 @@ class SettleAgentChatTurnHandlerIT(
     fun `이미 CANCELLED 인 턴에 message_end 가 와도 답을 안 쓴다`() {
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("안"))
-        handler.settle(t.chatId, t.turnId, Forced.Cancelled)
+        handler.settle(t.chatId, t.turnId, Settler.STOP, Forced.Cancelled)
         streams.xadd(t.turnId, AgentChatFrames.token("녕"), AgentChatFrames.messageEnd("안녕"))
 
-        assertThat(handler.settle(t.chatId, t.turnId)).isFalse()
+        assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isFalse()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.CANCELLED)
         assertThat(rows(t.chatId, AgentChatMessageRole.ASSISTANT).map { it.content }).containsExactly("안")
@@ -422,7 +425,7 @@ class SettleAgentChatTurnHandlerIT(
             AgentChatFrames.error(),
         )
 
-        assertThatThrownBy { handler.settle(t.chatId, t.turnId) }.isInstanceOf(Exception::class.java)
+        assertThatThrownBy { handler.settle(t.chatId, t.turnId, Settler.PUMP) }.isInstanceOf(Exception::class.java)
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
         assertThat(rows(t.chatId).map { it.role }).containsExactly(AgentChatMessageRole.USER)
@@ -443,7 +446,7 @@ class SettleAgentChatTurnHandlerIT(
             *firstSegment(t),
         )
 
-        assertThatThrownBy { handler.settle(t.chatId, t.turnId) }.isInstanceOf(Exception::class.java)
+        assertThatThrownBy { handler.settle(t.chatId, t.turnId, Settler.PUMP) }.isInstanceOf(Exception::class.java)
 
         assertThat(toolApprovalJpaRepository.count()).isZero()
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
@@ -454,7 +457,9 @@ class SettleAgentChatTurnHandlerIT(
     fun `키가 없어도 강제 실패는 굳히고 turn_failed 로 키가 생긴다`() {
         val t = fixtures.liveTurn()
 
-        assertThat(handler.settle(t.chatId, t.turnId, Forced.Failed(TurnFailureCode.TURN_TIMEOUT))).isTrue()
+        assertThat(
+            handler.settle(t.chatId, t.turnId, Settler.SEND, Forced.Failed(TurnFailureCode.TURN_TIMEOUT)),
+        ).isTrue()
 
         val row = status(t.turnId)
         assertThat(row.status).isEqualTo(AgentChatTurnStatus.FAILED)
@@ -488,6 +493,7 @@ class SettleAgentChatTurnHandlerIT(
             toolApprovals,
             appendAgentChatMessageHandler,
             metrics,
+            turnMetrics,
             objectMapper,
             clock,
             transactionTemplate,
@@ -497,9 +503,104 @@ class SettleAgentChatTurnHandlerIT(
             addAdvice(TransactionInterceptor(transactionManager, AnnotationTransactionAttributeSource()))
         }.proxy as SettleAgentChatTurnHandler
 
-        assertThat(proxied.settle(t.chatId, t.turnId)).isTrue()
+        assertThat(proxied.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
 
         assertThat(inTransaction).isFalse()
+    }
+
+    /** APP-879. 첫 내용·첫 본문은 턴 행에서, 종결 공백은 마지막 내용 프레임에서 종료 프레임까지다 */
+    @Test
+    fun `가짜 모델 턴이 첫 내용 첫 본문 종결 공백 히스토그램에 값을 넣고 settler 라벨이 붙는다`() {
+        val t = fixtures.liveTurn()
+        val base = System.currentTimeMillis() + 60_000
+        streams.xaddAt(t.turnId, base, AgentChatFrames.messageStart())
+        streams.xaddAt(t.turnId, base + 1, AgentChatFrames.thinking("고정 진행 줄"))
+        streams.xaddAt(t.turnId, base + 2, AgentChatFrames.token("안녕"))
+        streams.xaddAt(t.turnId, base + 7_002, AgentChatFrames.messageEnd("안녕하세요"))
+
+        MeterCapture().use { meters ->
+            assertThat(handler.settle(t.chatId, t.turnId, Settler.WATCHDOG)).isTrue()
+
+            assertThat(meters.timerCount("agentchat.turn.first_content", "outcome", "completed")).isEqualTo(1)
+            assertThat(meters.timerCount("agentchat.turn.first_body", "outcome", "completed")).isEqualTo(1)
+            assertThat(meters.timerTotalMs("agentchat.turn.terminal_gap", "outcome", "completed")).isEqualTo(7_000.0)
+            assertThat(meters.counter("agentchat.turn.content_missed")).isEqualTo(0.0)
+            assertThat(
+                meters.counter(
+                    "agentchat.relay.finished",
+                    "outcome",
+                    "completed",
+                    "code",
+                    "none",
+                    "settler",
+                    "watchdog",
+                ),
+            )
+                .isEqualTo(1.0)
+            assertThat(meters.counter("agentchat.relay.finished", "settler", "pump")).isEqualTo(0.0)
+        }
+    }
+
+    @Test
+    fun `내용 프레임 없이 취소된 턴은 content_missed 로 분모에 들어간다`() {
+        val t = fixtures.liveTurn()
+        streams.xadd(t.turnId, AgentChatFrames.messageStart(), AgentChatFrames.thinking("생각만 한다"))
+
+        MeterCapture().use { meters ->
+            assertThat(handler.settle(t.chatId, t.turnId, Settler.STOP, Forced.Cancelled)).isTrue()
+
+            assertThat(meters.timerCount("agentchat.turn.first_content")).isEqualTo(0)
+            for (kind in listOf("first_content", "first_body", "terminal_gap")) {
+                assertThat(meters.counter("agentchat.turn.content_missed", "kind", kind, "outcome", "cancelled"))
+                    .describedAs(kind)
+                    .isEqualTo(1.0)
+            }
+            assertThat(meters.counter("agentchat.relay.finished", "outcome", "cancelled", "settler", "stop"))
+                .isEqualTo(1.0)
+        }
+    }
+
+    @Test
+    fun `강제로 실패시킨 턴은 실패 코드 라벨이 붙고 종결 시각은 정산 시각이다`() {
+        val t = fixtures.liveTurn()
+        streams.xadd(t.turnId, AgentChatFrames.messageStart(), AgentChatFrames.token("부분"))
+
+        MeterCapture().use { meters ->
+            assertThat(
+                handler.settle(t.chatId, t.turnId, Settler.WATCHDOG, Forced.Failed(TurnFailureCode.TURN_TIMEOUT)),
+            ).isTrue()
+
+            assertThat(
+                meters.counter(
+                    "agentchat.relay.finished",
+                    "outcome",
+                    "failed",
+                    "code",
+                    "TURN_TIMEOUT",
+                    "settler",
+                    "watchdog",
+                ),
+            ).isEqualTo(1.0)
+            assertThat(meters.timerCount("agentchat.turn.terminal_gap", "outcome", "failed")).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `승인 대기 턴은 첫 내용 시리즈에 안 센다`() {
+        val t = fixtures.liveTurn()
+        streams.xadd(
+            t.turnId,
+            AgentChatFrames.token("먼저"),
+            AgentChatFrames.toolApprovalRequest("ap-1", "tc-1", "notes.write", "쓰기"),
+        )
+
+        MeterCapture().use { meters ->
+            assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
+
+            assertThat(meters.timerCount("agentchat.turn.first_content")).isEqualTo(0)
+            assertThat(meters.counter("agentchat.turn.content_missed")).isEqualTo(0.0)
+            assertThat(meters.counter("agentchat.relay.finished", "outcome", "waiting_approval")).isEqualTo(1.0)
+        }
     }
 
     private fun firstSegment(t: LiveTurn) = arrayOf(

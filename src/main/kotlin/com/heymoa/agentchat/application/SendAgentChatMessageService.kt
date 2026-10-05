@@ -52,7 +52,12 @@ class SendAgentChatMessageService(
             runCatching { startAgentChatTurnHandler.discard(turnId) }.onFailure {
                 // 삭제 실패로 실패 정산으로 넘어간다. 스택은 DB 예외라 붙이지 않는다.
                 log.warn("턴 삭제 실패: chatId={}, turnId={}, exception={}", chatId, turnId, it.javaClass.simpleName)
-                settleAgentChatTurnHandler.settle(chatId, turnId, Forced.Failed(TurnFailureCode.UPSTREAM_ERROR))
+                settleAgentChatTurnHandler.settle(
+                    chatId,
+                    turnId,
+                    Settler.SEND,
+                    Forced.Failed(TurnFailureCode.UPSTREAM_ERROR),
+                )
                 return turnId
             }
             metrics.sendRejected(AgentChatMetrics.REJECTED_AI_BUSY, metrics.trafficOf { chat.workspaceId })
@@ -75,7 +80,7 @@ class SendAgentChatMessageService(
                 code,
                 e.javaClass.simpleName,
             )
-            settleAgentChatTurnHandler.settle(chatId, turnId, Forced.Failed(code))
+            settleAgentChatTurnHandler.settle(chatId, turnId, Settler.SEND, Forced.Failed(code))
             // 시간 초과는 ai 가 받았는지 모르는 실패다. 받았다면 아무도 안 보는 턴이 자리를 쥐고 끝까지 돈다.
             if (e.timedOut()) cancelOnAi(chatId, turnId)
         }

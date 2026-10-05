@@ -27,7 +27,7 @@ class CancelAgentChatTurnService(
         val turn = turnRepository.findById(turnId)
         if (turn == null || turn.chatId != chatId) throw AgentChatTurnNotFoundException()
 
-        if (!settleAgentChatTurnHandler.settle(chatId, turnId, Forced.Cancelled)) {
+        if (!settleAgentChatTurnHandler.settle(chatId, turnId, Settler.STOP, Forced.Cancelled)) {
             log.info("턴 중지 무시: chatId={}, turnId={}, reason=already_settled", chatId, turnId)
             return
         }

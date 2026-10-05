@@ -2,6 +2,7 @@ package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
+import com.heymoa.agentchat.application.Settler
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
@@ -79,7 +80,7 @@ class AgentChatStreamPumpTest {
     fun `message_end 는 정산한 뒤에 보내고 닫는다`() {
         val order = mutableListOf<String>()
         every { reader.range(TURN, null) } returns listOf(frame("1-0", "token"), frame("2-0", "message_end"))
-        every { settle.settle(CHAT, TURN) } answers {
+        every { settle.settle(CHAT, TURN, Settler.PUMP) } answers {
             order += "settle"
             true
         }
@@ -95,7 +96,7 @@ class AgentChatStreamPumpTest {
     fun `error 는 정산하지만 닫지 않고 뒤따르는 turn_failed 에서 닫는다`() {
         every { reader.range(TURN, null) } returns listOf(frame("1-0", "error"))
         every { reader.range(TURN, "1-0") } returns listOf(frame("2-0", "turn_failed"))
-        every { settle.settle(CHAT, TURN) } returns true
+        every { settle.settle(CHAT, TURN, Settler.PUMP) } returns true
         recordSends()
 
         pump.run(CHAT, TURN, null, emitter)
@@ -109,7 +110,7 @@ class AgentChatStreamPumpTest {
     @Test
     fun `정산이 던져도 프레임은 보낸다`() {
         every { reader.range(TURN, null) } returns listOf(frame("1-0", "message_end"))
-        every { settle.settle(CHAT, TURN) } throws IllegalStateException("db down")
+        every { settle.settle(CHAT, TURN, Settler.PUMP) } throws IllegalStateException("db down")
         recordSends()
 
         pump.run(CHAT, TURN, null, emitter)
@@ -223,7 +224,7 @@ class AgentChatStreamPumpTest {
         every { reader.range(TURN, "0-0") } returns listOf(frame("1-0", "token"))
         every { reader.range(TURN, "1-0") } returnsMany
             listOf(emptyList(), emptyList(), listOf(frame("2-0", "message_end")))
-        every { settle.settle(CHAT, TURN) } returns true
+        every { settle.settle(CHAT, TURN, Settler.PUMP) } returns true
         recordSends()
 
         pump.run(CHAT, TURN, "0-0", emitter)
@@ -236,7 +237,7 @@ class AgentChatStreamPumpTest {
     /** 한 번 읽을 때마다 1초가 가고 토큰이 하나 온다. 20초째에 턴이 끝난다 — 먼저 닫지 않으면 거기까지 간다. */
     private fun tokensEverySecond() {
         var n = 0
-        every { settle.settle(CHAT, TURN) } returns true
+        every { settle.settle(CHAT, TURN, Settler.PUMP) } returns true
         every { reader.range(TURN, any()) } answers {
             clock.advance(Duration.ofSeconds(1))
             n++
@@ -264,7 +265,7 @@ class AgentChatStreamPumpTest {
         assertThat(completedAt()).isEqualTo(drainedAt.plusSeconds(5))
         assertThat(sent).hasSize(5).allMatch { it.contains("event:token") }
         verify(exactly = 1) { emitter.complete() }
-        verify(exactly = 0) { settle.settle(any(), any()) }
+        verify(exactly = 0) { settle.settle(any(), any(), Settler.PUMP) }
     }
 
     // ECS 밖이거나 draining 을 못 봤으면 SIGTERM 에서 graceful 이 한꺼번에 끊는다. 그 전에 2초 창에 흩는다

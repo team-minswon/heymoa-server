@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.infra.AgentChatMetrics
+import com.heymoa.agentchat.infra.AgentChatTurnMetrics
 import com.heymoa.common.infra.TestTraffic
 import com.heymoa.support.metrics.MeterCapture
 import io.kotest.core.spec.style.DescribeSpec
@@ -40,13 +41,14 @@ class SettleAgentChatTurnHandlerTest :
                 mockk(relaxed = true),
                 mockk(relaxed = true),
                 AgentChatMetrics(TestTraffic(emptySet())),
+                AgentChatTurnMetrics(Clock.systemUTC()),
                 mockk(relaxed = true),
                 Clock.systemUTC(),
                 transactions,
             )
 
             MeterCapture().use { meters ->
-                handler.settle("C", "T", SettleAgentChatTurnHandler.Forced.Cancelled) shouldBe true
+                handler.settle("C", "T", Settler.STOP, SettleAgentChatTurnHandler.Forced.Cancelled) shouldBe true
 
                 meters.counter("agentchat.relay.finished", "outcome", "cancelled") shouldBe 0.0
                 meters.timerCount("agentchat.relay.duration", "outcome", "cancelled") shouldBe 0

@@ -268,7 +268,7 @@ class GetAgentChatMessagesServiceIT(
         val live = liveRows(f.userId, chatId)
 
         streams.xadd(turnId, AgentChatFrames.messageEnd("끝났습니다"))
-        settleHandler.settle(chatId, turnId)
+        settleHandler.settle(chatId, turnId, Settler.PUMP)
 
         val settled = liveRows(f.userId, chatId)
         // 답 행 하나가 는다. 그 앞은 글자 하나 안 달라져야 한다.

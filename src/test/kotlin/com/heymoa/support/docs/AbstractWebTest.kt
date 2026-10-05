@@ -9,6 +9,7 @@ import com.heymoa.agentchat.application.GetAgentChatsService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.SendAgentChatMessageService
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
+import com.heymoa.agentchat.infra.AgentChatTurnMetrics
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.presentation.api.AgentChatStreamPump
 import com.heymoa.agentcontext.application.GetInternalNoteContextService
@@ -278,6 +279,7 @@ import tools.jackson.databind.ObjectMapper
     RestAccessDeniedHandler::class,
     CookieBearerTokenResolver::class,
     AgentChatStreamPump::class,
+    AgentChatTurnMetrics::class,
     ClockConfig::class,
     AuthCookieWriter::class,
     MeetingAnalysisCallbackReader::class,

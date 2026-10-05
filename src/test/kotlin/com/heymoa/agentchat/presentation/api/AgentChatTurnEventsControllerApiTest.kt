@@ -8,6 +8,7 @@ import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.fixture.TurnStreams
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.support.sse.SseStream
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
@@ -57,6 +58,24 @@ class AgentChatTurnEventsControllerApiTest(
         val deadline = Instant.now().plusSeconds(15)
         while (pump.openStreams > 0 && Instant.now().isBefore(deadline)) Thread.sleep(100)
         assertThat(pump.openStreams).isZero()
+    }
+
+    /** APP-879 */
+    @Test
+    fun `커서를 어디로 줬는지가 attach 카운터의 cursor 라벨로 갈린다`() {
+        val t = turn()
+        val ids = three(t)
+
+        MeterCapture().use { meters ->
+            open(t).use { it.events(3) }
+            open(t, after = ids[0]).use { it.nextEvent() }
+            open(t, lastEventId = ids[0]).use { it.nextEvent() }
+            open(t, after = ids[0], lastEventId = ids[1]).use { it.nextEvent() }
+
+            assertThat(meters.counter("agentchat.stream.attach", "cursor", "none")).isEqualTo(1.0)
+            assertThat(meters.counter("agentchat.stream.attach", "cursor", "after")).isEqualTo(2.0)
+            assertThat(meters.counter("agentchat.stream.attach", "cursor", "last_event_id")).isEqualTo(1.0)
+        }
     }
 
     /** 1 */

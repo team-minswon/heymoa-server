@@ -3,6 +3,7 @@ package com.heymoa.agentchat.presentation.api
 import com.heymoa.agentchat.application.AgentChatTurnStreamAccessHandler
 import com.heymoa.agentchat.application.exception.AgentChatSubscriptionRejectedException
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SUBSCRIPTION_EXECUTOR
+import com.heymoa.agentchat.infra.AgentChatTurnMetrics
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
@@ -23,6 +24,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 class AgentChatTurnEventsController(
     private val streamAccessHandler: AgentChatTurnStreamAccessHandler,
     private val pump: AgentChatStreamPump,
+    private val metrics: AgentChatTurnMetrics,
     @Qualifier(AGENT_CHAT_SUBSCRIPTION_EXECUTOR) private val subscriptionExecutor: TaskExecutor,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -41,12 +43,21 @@ class AgentChatTurnEventsController(
         response: HttpServletResponse,
     ): SseEmitter {
         streamAccessHandler.require(principal.userId, chatId, turnId)
-        val cursor = after?.takeIf { it.isNotBlank() } ?: lastEventId?.takeIf { it.isNotBlank() }
+        val afterCursor = after?.takeIf { it.isNotBlank() }
+        val lastEventCursor = lastEventId?.takeIf { it.isNotBlank() }
+        val cursor = afterCursor ?: lastEventCursor
 
         response.disableProxyBuffering()
         val emitter = SseEmitter(SSE_TIMEOUT_MS)
         try {
             subscriptionExecutor.execute { pump.run(chatId, turnId, cursor, emitter) }
+            metrics.streamAttached(
+                when {
+                    afterCursor != null -> AgentChatTurnMetrics.CURSOR_AFTER
+                    lastEventCursor != null -> AgentChatTurnMetrics.CURSOR_LAST_EVENT_ID
+                    else -> AgentChatTurnMetrics.CURSOR_NONE
+                },
+            )
         } catch (e: TaskRejectedException) {
             // 거부되는 것은 연결이다. 턴은 계속 돌고 브라우저가 다시 붙으면 이어받는다.
             log.warn(
