@@ -427,6 +427,12 @@ aws:
       ai: ${SQS_QUEUE_AI:heymoa-ai}
       analysis: ${SQS_QUEUE_ANALYSIS:heymoa-meeting-analysis}
       project-analysis: ${SQS_QUEUE_PROJECT_ANALYSIS:heymoa-project-analysis}
+    # 아웃박스 `SendMessage` 한 건의 시한 (APP-875, SqsSendTimeoutConfig). 전송이 DB 트랜잭션을 쥔 채 단일
+    # poller 에서 나가 한 건이 매달리면 뒤가 다 선다. call-timeout 은 outbox.publish.interval 보다 짧아야
+    # 뜬다. 잰 값이 아니다 -- outbox_send_duration 이 쌓이면 다시 본다
+    send:
+      call-timeout: ${AWS_SQS_SEND_CALL_TIMEOUT:5s}
+      attempt-timeout: ${AWS_SQS_SEND_ATTEMPT_TIMEOUT:2s}
     listener:
       # 끄면 리스너만 떼고 뜬다. SQS 가 안 닿을 때의 탈출구라 placeholder 를 안 건다 — 빈 문자열이
       # 들어오면 조용히 꺼진다. 끌 때는 환경변수 AWS_SQS_LISTENER_ENABLED 로 덮는다
