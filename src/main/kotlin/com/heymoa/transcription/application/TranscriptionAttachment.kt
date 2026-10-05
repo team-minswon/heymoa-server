@@ -155,6 +155,7 @@ internal class TranscriptionAttachment(
         branch.lock,
         context.persistTranscriptSegmentHandler,
         metrics,
+        traffic,
         context.eventPublisher,
         clock,
         emit = ::emit,

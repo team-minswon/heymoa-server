@@ -106,12 +106,19 @@ class TranscriptionMetricsTest :
                                     "transcription.gap.duration" to
                                         mapOf("kind" to it.name.lowercase(), "traffic" to traffic)
                                 } +
+                                TranscriptionMetrics.DroppedText.entries.map {
+                                    "transcription.gap.duration" to mapOf("kind" to it.wire, "traffic" to traffic)
+                                } +
                                 ReconnectReason.entries.filter { it != ReconnectReason.INITIAL }.flatMap { reason ->
                                     listOf("met", "missed").map {
                                         "transcription.reattach.completed" to
                                             mapOf("reason" to reason.wire, "slo" to it, "traffic" to traffic)
                                     }
-                                }
+                                } +
+                                (
+                                    "transcription.reattach.completed" to
+                                        mapOf("reason" to "abandoned", "slo" to "missed", "traffic" to traffic)
+                                    )
                         } +
                         HandoverCutCause.entries.flatMap { cause ->
                             listOf("true", "false").map {
@@ -132,6 +139,40 @@ class TranscriptionMetricsTest :
                     }
                 } finally {
                     Metrics.removeRegistry(exported)
+                }
+            }
+
+            // 글자 보존·재연결 SLI 가 서버가 버린 것을 센다 (APP-877)
+            it("버려진 발화는 gap.duration 의 새 kind 로, 포기한 재연결은 reattach.completed 의 missed 로 센다") {
+                MeterCapture().use { meters ->
+                    val metrics = TranscriptionMetrics()
+
+                    metrics.droppedText(TranscriptionMetrics.DroppedText.QUEUE_OVERFLOW, 1_500, Traffic.USER)
+                    metrics.droppedText(TranscriptionMetrics.DroppedText.DISCARDED_PARTIAL, 400, Traffic.USER)
+                    metrics.droppedText(TranscriptionMetrics.DroppedText.DISCARDED_PARTIAL, 0, Traffic.USER)
+                    metrics.reattachAbandoned(Traffic.USER)
+
+                    meters.counter("transcription.gap.duration", "kind", "queue_overflow", "traffic", "user") shouldBe
+                        1_500.0
+                    meters.counter(
+                        "transcription.gap.duration",
+                        "kind",
+                        "discarded_partial",
+                        "traffic",
+                        "user",
+                    ) shouldBe
+                        400.0
+                    meters.counter(
+                        "transcription.reattach.completed",
+                        "reason",
+                        "abandoned",
+                        "slo",
+                        "missed",
+                        "traffic",
+                        "user",
+                    ) shouldBe 1.0
+                    // 기존 값은 그대로다
+                    meters.counter("transcription.reattach.completed", "slo", "met") shouldBe 0.0
                 }
             }
 

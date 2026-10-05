@@ -81,6 +81,8 @@ class UtteranceAccumulator {
          * 전이가 전부 유실로 신고되고, 그러면 이 신호를 아무도 안 보게 된다.
          */
         val discardedPartials: Int = 0,
+        /** [discardedPartials] 가 덮은 시간(회의 축 ms). 버린 것이 없으면 0. */
+        val discardedPartialMs: Long = 0,
     )
 
     private val confirmed = mutableListOf<TranscriptToken>()
@@ -93,6 +95,7 @@ class UtteranceAccumulator {
     fun accept(tokens: List<TranscriptToken>, toMeetingMs: (Long) -> Long): AcceptResult {
         val completed = mutableListOf<Utterance>()
         var discarded = 0
+        var discardedMs = 0L
         val nextPartial = mutableListOf<TranscriptToken>()
 
         for (token in tokens) {
@@ -100,9 +103,15 @@ class UtteranceAccumulator {
                 // 표시는 텍스트에도 토큰 원본에도 안 들어간다. 경계만 알린다
                 token.isMarker -> {
                     val pending = partial.size
+                    val pendingMs = partialSpanMs(toMeetingMs)
                     val utterance = take(toMeetingMs)
                     // 낼 발화가 있으면 비확정이던 말은 같은 응답에서 확정으로 다시 와 있다. 유실은 낼 것이 없을 때만 센다
-                    if (utterance == null) discarded += pending else completed += utterance
+                    if (utterance == null) {
+                        discarded += pending
+                        discardedMs += pendingMs
+                    } else {
+                        completed += utterance
+                    }
                 }
 
                 token.isFinal -> confirmed += token
@@ -121,7 +130,17 @@ class UtteranceAccumulator {
         val confirmedText = confirmed.joinToString("") { it.text }.trimStart()
         val rawPending = partial.joinToString("") { it.text }
         val pendingText = if (confirmedText.isEmpty()) rawPending.trimStart() else rawPending
-        return AcceptResult(confirmedText, pendingText, completed, discarded)
+        return AcceptResult(confirmedText, pendingText, completed, discarded, discardedMs)
+    }
+
+    /** 확정 전 토큰이 덮은 시간. 끝은 [take] 와 같이 마지막 1ms 가 속한 구간으로 되짚는다. */
+    private fun partialSpanMs(toMeetingMs: (Long) -> Long): Long {
+        val words = partial.filterNot { it.isMarker }
+        if (words.isEmpty()) return 0
+        val start = toMeetingMs(words.minOf { it.startMs })
+        val endMs = words.maxOf { it.endMs }
+        val end = if (endMs > words.minOf { it.startMs }) toMeetingMs(endMs - 1) + 1 else start
+        return maxOf(0L, end - start)
     }
 
     /**

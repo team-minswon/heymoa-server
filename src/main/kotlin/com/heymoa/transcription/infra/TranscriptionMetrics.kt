@@ -59,10 +59,12 @@ class TranscriptionMetrics(
             TranscriptionSessionEndReason.entries.forEach { interrupted(it, traffic).increment(0.0) }
             SealCause.entries.forEach { sealed(it, traffic).increment(0.0) }
             lost(traffic).increment(0.0)
-            TranscriptGap.Kind.entries.forEach { gap(it, traffic).increment(0.0) }
+            TranscriptGap.Kind.entries.forEach { gap(it.name.lowercase(), traffic).increment(0.0) }
+            DroppedText.entries.forEach { gap(it.wire, traffic).increment(0.0) }
             ReconnectReason.entries.filter { it != ReconnectReason.INITIAL }.forEach { reason ->
-                listOf(SLO_MET, SLO_MISSED).forEach { reattachCompleted(reason, it, traffic).increment(0.0) }
+                listOf(SLO_MET, SLO_MISSED).forEach { reattachCompleted(reason.wire, it, traffic).increment(0.0) }
             }
+            reattachCompleted(ABANDONED, SLO_MISSED, traffic).increment(0.0)
         }
         HandoverCutCause.entries.forEach { cause ->
             listOf(true, false).forEach { handoverCut(cause, it, 0.0) }
@@ -148,13 +150,41 @@ class TranscriptionMetrics(
     fun reattachDuration(reason: ReconnectReason, duration: Duration, traffic: Traffic) {
         registry.timer("transcription.reattach.duration", "reason", reason.wire, "traffic", traffic.wire)
             .record(duration)
-        reattachCompleted(reason, if (duration <= REATTACH_SLO) SLO_MET else SLO_MISSED, traffic).increment()
+        reattachCompleted(reason.wire, if (duration <= REATTACH_SLO) SLO_MET else SLO_MISSED, traffic).increment()
     }
+
+    /**
+     * 30초 창이 끝나도록 다시 붙지 못해 워치독이 닫은 세션 하나(APP-877). `reattach.completed` 의 분모에 missed 로 들어간다.
+     * `reason=abandoned` 는 브라우저가 보내는 값이 아니라 [ReconnectReason] 에 없다. 트랜잭션 안이면 커밋된 뒤에 센다.
+     */
+    fun reattachAbandoned(traffic: Traffic) =
+        afterCommit { reattachCompleted(ABANDONED, SLO_MISSED, traffic).increment() }
 
     /** 업체가 못 들은 구간이 새로 늘어난 만큼. 밀리초 누적이다. */
     fun transcriptGap(kind: TranscriptGap.Kind, ms: Long, traffic: Traffic) {
         if (ms <= 0) return
-        gap(kind, traffic).increment(ms.toDouble())
+        gap(kind.name.lowercase(), traffic).increment(ms.toDouble())
+    }
+
+    /**
+     * 서버가 받은 글자를 확정 전에 버렸다(APP-877). 길이는 그 발화의 시간이다. 행(`transcript_gaps`)은 만들지 않고
+     * `gap.duration` 의 `kind` 라벨로만 센다 — 글자 보존 SLI 의 분자가 한 지표에 모이게 한다.
+     */
+    fun droppedText(kind: DroppedText, ms: Long, traffic: Traffic) {
+        if (ms <= 0) return
+        gap(kind.wire, traffic).increment(ms.toDouble())
+    }
+
+    /** `gap.duration` 의 `kind` 중 [TranscriptGap.Kind](영속·응답에 쓰임)에 없는 값. 지표 라벨에만 있다. */
+    enum class DroppedText {
+        /** DB 에 못 닿아 줄에 쌓인 발화가 상한을 넘어 버려졌다. */
+        QUEUE_OVERFLOW,
+
+        /** 발화 끝 표시에서 낼 발화 없이 확정 전 말만 버려졌다. */
+        DISCARDED_PARTIAL,
+        ;
+
+        val wire: String get() = name.lowercase()
     }
 
     /**
@@ -187,13 +217,13 @@ class TranscriptionMetrics(
     private fun interrupted(reason: TranscriptionSessionEndReason, traffic: Traffic) =
         registry.counter("transcription.session.interrupted", "reason", reason.name, "traffic", traffic.wire)
 
-    private fun gap(kind: TranscriptGap.Kind, traffic: Traffic) =
-        registry.counter("transcription.gap.duration", "kind", kind.name.lowercase(), "traffic", traffic.wire)
+    private fun gap(kind: String, traffic: Traffic) =
+        registry.counter("transcription.gap.duration", "kind", kind, "traffic", traffic.wire)
 
-    private fun reattachCompleted(reason: ReconnectReason, slo: String, traffic: Traffic) = registry.counter(
+    private fun reattachCompleted(reason: String, slo: String, traffic: Traffic) = registry.counter(
         "transcription.reattach.completed",
         "reason",
-        reason.wire,
+        reason,
         "slo",
         slo,
         "traffic",
@@ -209,6 +239,7 @@ class TranscriptionMetrics(
         private val REATTACH_SLO: Duration = Duration.ofSeconds(3)
         private const val SLO_MET = "met"
         private const val SLO_MISSED = "missed"
+        private const val ABANDONED = "abandoned"
 
         /**
          * 받은 바이트를 녹음 시간으로 바꾸는 값. 녹음 계약에서 계산한다 — 24kHz 시절 48,000 을 박아 둔 채

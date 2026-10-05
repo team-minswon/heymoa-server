@@ -3,12 +3,15 @@ package com.heymoa.transcription.application
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.TranscriptionSessionRef
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -41,6 +44,7 @@ class CloseStaleTranscriptionSessionsServiceTest :
             val note = mockk<com.heymoa.note.domain.Note> {
                 every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                 every { recordingSeal } returns RecordingSeal.TRUNCATED
+                every { projectId } returns "0HZX2K7M9Q4AD"
             }
             every { sessions.findActiveAbandoned(any()) } returns listOf(TranscriptionSessionRef(sessionId, noteId))
             every { sessions.findByIdForUpdate(sessionId) } returns session
@@ -62,6 +66,7 @@ class CloseStaleTranscriptionSessionsServiceTest :
                 interrupt,
                 ingest,
                 TransactionTemplate(mockk<PlatformTransactionManager>(relaxed = true)),
+                mockk<TranscriptionMetrics>(relaxed = true),
             )
 
             service()
@@ -86,6 +91,7 @@ class CloseStaleTranscriptionSessionsServiceTest :
             val note = mockk<com.heymoa.note.domain.Note> {
                 every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                 every { recordingSeal } returns RecordingSeal.TRUNCATED
+                every { projectId } returns "0HZX2K7M9Q4AD"
             }
             val properties = mockk<TranscriptionProperties> {
                 every { watchdog } returns TranscriptionProperties.WatchdogProperties(
@@ -109,6 +115,7 @@ class CloseStaleTranscriptionSessionsServiceTest :
                 interrupt,
                 ingest,
                 TransactionTemplate(mockk<PlatformTransactionManager>(relaxed = true)),
+                mockk<TranscriptionMetrics>(relaxed = true),
             )
 
             shouldThrow<org.springframework.dao.DataAccessResourceFailureException> { service() }
@@ -121,6 +128,55 @@ class CloseStaleTranscriptionSessionsServiceTest :
             service()
             verify(exactly = 1) {
                 interrupt.interrupt(note, session, TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
+            }
+        }
+
+        // 창이 끝나도록 못 붙은 세션은 재연결 SLI 의 missed 다 (APP-877)
+        describe("워치독이 세션을 닫으면") {
+            fun run(closed: Boolean, meters: MeterCapture): Double {
+                val sessions = mockk<TranscriptionSessionRepository>()
+                val notes = mockk<NoteRepository>()
+                val interrupt = mockk<InterruptOpenTranscriptionSessionHandler>()
+                val session = mockk<TranscriptionSession>(relaxed = true) {
+                    every { isAbandoned(now, any()) } returns true
+                }
+                val note = mockk<com.heymoa.note.domain.Note>(relaxed = true) {
+                    every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+                    every { projectId } returns "0HZX2K7M9Q4AD"
+                }
+                every { sessions.findActiveAbandoned(any()) } returns
+                    listOf(TranscriptionSessionRef(sessionId, noteId))
+                every { sessions.findByIdForUpdate(sessionId) } returns session
+                every { notes.findByIdForUpdate(noteId) } returns note
+                every {
+                    interrupt.interrupt(note, session, TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
+                } returns
+                    closed
+                val properties = mockk<TranscriptionProperties> {
+                    every { watchdog } returns TranscriptionProperties.WatchdogProperties(
+                        Duration.ofSeconds(30),
+                        Duration.ofSeconds(60),
+                    )
+                }
+                CloseStaleTranscriptionSessionsService(
+                    sessions,
+                    notes,
+                    properties,
+                    Clock.fixed(now, ZoneOffset.UTC),
+                    interrupt,
+                    mockk<AudioIngestHandler>(relaxed = true),
+                    TransactionTemplate(mockk<PlatformTransactionManager>(relaxed = true)),
+                    TranscriptionMetrics(),
+                )()
+                return meters.counter("transcription.reattach.completed", "reason", "abandoned", "slo", "missed")
+            }
+
+            it("실제로 닫은 세션을 reattach.completed 의 missed 로 한 번 센다") {
+                MeterCapture().use { meters -> run(closed = true, meters) shouldBe 1.0 }
+            }
+
+            it("이미 닫혀 있었으면 세지 않는다") {
+                MeterCapture().use { meters -> run(closed = false, meters) shouldBe 0.0 }
             }
         }
     })
