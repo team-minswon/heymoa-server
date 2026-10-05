@@ -36,6 +36,8 @@ import com.heymoa.analysis.application.RequestMeetingAnalysisService
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
+import com.heymoa.auth.application.DesktopAuthHandler
+import com.heymoa.auth.application.GetAuthSessionService
 import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.presentation.api.AuthCookieWriter
@@ -57,6 +59,7 @@ import com.heymoa.diarization.presentation.api.PyannoteWebhookController
 import com.heymoa.integration.application.CompleteToolConnectionService
 import com.heymoa.integration.application.DisconnectToolService
 import com.heymoa.integration.application.GetToolConnectionsService
+import com.heymoa.integration.application.OAuthStateHandler
 import com.heymoa.integration.application.StartToolConnectionService
 import com.heymoa.integration.infra.IntegrationProperties
 import com.heymoa.note.application.CreateNoteAgendaService
@@ -198,6 +201,7 @@ import tools.jackson.databind.ObjectMapper
         GetAgentChatsService::class,
         GetAgentDelegationsService::class,
         GetAgentDelegationUsagesService::class,
+        GetAuthSessionService::class,
         GetCurrentTranscriptionSessionService::class,
         GetCurrentUserInfoService::class,
         GetInternalNoteContextService::class,
@@ -266,7 +270,15 @@ import tools.jackson.databind.ObjectMapper
         UpdateWorkspaceService::class,
     ],
 )
-@MockkBean(types = [AgentChatTurnRepository::class, RecordMeetingAnalysisRejectionHandler::class], relaxed = true)
+@MockkBean(
+    types = [
+        DesktopAuthHandler::class,
+        OAuthStateHandler::class,
+        AgentChatTurnRepository::class,
+        RecordMeetingAnalysisRejectionHandler::class,
+    ],
+    relaxed = true,
+)
 @MockkBean(name = "agentChatSubscriptionExecutor", types = [TaskExecutor::class])
 @MockkSpyBean(types = [MeetingAnalysisCallbackReader::class])
 @ActiveProfiles("test")

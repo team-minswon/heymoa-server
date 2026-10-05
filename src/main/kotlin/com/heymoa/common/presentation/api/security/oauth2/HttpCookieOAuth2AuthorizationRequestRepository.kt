@@ -14,8 +14,15 @@ import java.util.*
 class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: ObjectMapper) :
     AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
     override fun loadAuthorizationRequest(request: HttpServletRequest): OAuth2AuthorizationRequest? {
-        val cookie = request.cookies?.firstOrNull { it.name == OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME }
-        return cookie?.let { deserialize(it) }
+        val state = request.getParameter("state")
+        val candidates = request.cookies.orEmpty().filter {
+            it.name == OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME || it.name == DESKTOP_AUTHORIZATION_REQUEST_COOKIE_NAME
+        }
+        if (state == null) {
+            val web = candidates.firstOrNull { it.name == OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME }
+            return web?.let { deserialize(it) }
+        }
+        return candidates.firstNotNullOfOrNull { cookie -> deserialize(cookie)?.takeIf { it.state == state } }
     }
 
     override fun saveAuthorizationRequest(
@@ -23,8 +30,20 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
         request: HttpServletRequest,
         response: HttpServletResponse,
     ) {
-        val cookieValue = serialize(authorizationRequest)
-        val cookie = Cookie(OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME, cookieValue).apply {
+        val ticket = request.getParameter("desktopTicket")
+        val scopedRequest = if (ticket != null && Regex("[A-Za-z0-9_-]{43}").matches(ticket)) {
+            OAuth2AuthorizationRequest.from(authorizationRequest).attributes { it["desktopTicket"] = ticket }.build()
+        } else {
+            authorizationRequest
+        }
+        val cookieValue = serialize(scopedRequest)
+        val desktop = scopedRequest.attributes["desktopTicket"] != null
+        val cookieName = if (desktop) {
+            DESKTOP_AUTHORIZATION_REQUEST_COOKIE_NAME
+        } else {
+            OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME
+        }
+        val cookie = Cookie(cookieName, cookieValue).apply {
             path = "/"
             isHttpOnly = true
             maxAge = OAUTH2_COOKIE_EXPIRE_SECONDS
@@ -32,6 +51,7 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
         }
         response.addCookie(cookie)
 
+        if (desktop) return
         val normalizedReturnTo = normalizeReturnTo(request.getParameter(RETURN_TO))
         val returnToCookie = Cookie(OAUTH2_RETURN_TO_COOKIE_NAME, normalizedReturnTo).apply {
             path = "/"
@@ -47,9 +67,14 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
         response: HttpServletResponse,
     ): OAuth2AuthorizationRequest? {
         val authorizationRequest = this.loadAuthorizationRequest(request)
-        if (authorizationRequest != null) {
-            deleteCookie(request, response, OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME)
-            deleteCookie(request, response, OAUTH2_RETURN_TO_COOKIE_NAME)
+        if (authorizationRequest != null && authorizationRequest.state == request.getParameter("state")) {
+            request.setAttribute(DESKTOP_REQUEST_ATTRIBUTE, authorizationRequest)
+            if (authorizationRequest.attributes["desktopTicket"] != null) {
+                deleteCookie(request, response, DESKTOP_AUTHORIZATION_REQUEST_COOKIE_NAME)
+            } else {
+                deleteCookie(request, response, OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME)
+                deleteCookie(request, response, OAUTH2_RETURN_TO_COOKIE_NAME)
+            }
         }
         return authorizationRequest
     }
@@ -64,10 +89,14 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
     private fun deleteCookie(request: HttpServletRequest, response: HttpServletResponse, name: String) {
         request.cookies?.forEach { cookie ->
             if (cookie.name == name) {
-                cookie.value = ""
-                cookie.path = "/"
-                cookie.maxAge = 0
-                response.addCookie(cookie)
+                response.addCookie(
+                    Cookie(name, "").apply {
+                        path = "/"
+                        maxAge = 0
+                        isHttpOnly = true
+                        secure = request.isSecure
+                    },
+                )
             }
         }
     }
@@ -143,6 +172,8 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
     }
 
     companion object {
+        const val DESKTOP_REQUEST_ATTRIBUTE = "desktopOAuthAuthorizationRequest"
+        private const val DESKTOP_AUTHORIZATION_REQUEST_COOKIE_NAME = "oauth2_desktop_auth_request"
         private const val OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME = "oauth2_auth_request"
         private const val OAUTH2_RETURN_TO_COOKIE_NAME = "oauth2_return_to"
         private const val OAUTH2_COOKIE_EXPIRE_SECONDS = 180

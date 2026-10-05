@@ -18,6 +18,7 @@ import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
+import com.heymoa.auth.presentation.api.dto.AuthSessionState
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
@@ -60,6 +61,8 @@ import org.junit.jupiter.api.Test
 class ExposedEnumContractTest {
     @Test
     fun `외부에 노출되는 도메인 enum의 값 집합은 계약이다`() {
+        assertThat(AuthSessionState.entries.map { it.value })
+            .containsExactly("authenticated", "anonymous", "refresh_required")
         assertThat(names<MeetingAnalysisRegion>()).containsExactly("RELATIONS", "EVALUATION", "SUMMARY")
         assertThat(names<MeetingAnalysisStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
         assertThat(names<MeetingRegionStatus>()).containsExactly("PENDING", "SUCCEEDED", "FAILED")

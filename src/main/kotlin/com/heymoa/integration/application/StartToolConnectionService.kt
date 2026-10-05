@@ -13,10 +13,19 @@ class StartToolConnectionService(
     private val oAuthStateHandler: OAuthStateHandler,
     private val properties: IntegrationProperties,
 ) {
-    operator fun invoke(workspaceId: String, userId: String, provider: ToolProvider): ToolConnectionStartResult {
+    operator fun invoke(
+        workspaceId: String,
+        userId: String,
+        provider: ToolProvider,
+        desktop: Boolean = false,
+    ): ToolConnectionStartResult {
         workspaceAccessHandler.requireAdmin(workspaceId, userId)
         val config = properties.provider(provider)
-        val issued = oAuthStateHandler.issue(workspaceId, userId, provider)
+        val issued = if (desktop) {
+            oAuthStateHandler.issueDesktop(workspaceId, userId, provider)
+        } else {
+            oAuthStateHandler.issue(workspaceId, userId, provider)
+        }
         val authorizeUrl = UriComponentsBuilder.fromUriString(config.authorizeUri)
             .queryParam("client_id", config.clientId)
             .queryParam("redirect_uri", config.redirectUri)

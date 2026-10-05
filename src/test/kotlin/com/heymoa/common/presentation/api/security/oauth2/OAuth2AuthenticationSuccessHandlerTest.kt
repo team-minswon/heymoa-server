@@ -1,18 +1,22 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
 import com.heymoa.auth.application.OAuth2LoginService
+import com.heymoa.auth.application.ResolveOAuthUserHandler
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.application.dto.OAuth2LoginResult
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.presentation.api.AuthCookieWriter
+import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.common.infra.AuthProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseCookie
 import org.springframework.mock.web.MockHttpServletRequest
@@ -27,11 +31,15 @@ class OAuth2AuthenticationSuccessHandlerTest :
         val authCookieWriter = mockk<AuthCookieWriter>()
         val authProperties = mockk<AuthProperties>()
         val cookieRepository = mockk<HttpCookieOAuth2AuthorizationRequestRepository>()
+        val desktopBrowser = mockk<DesktopBrowserAuthHandler>()
+        val resolveUser = mockk<ResolveOAuthUserHandler>()
         val handler = OAuth2AuthenticationSuccessHandler(
             oauth2LoginService,
             authCookieWriter,
             authProperties,
             cookieRepository,
+            desktopBrowser,
+            resolveUser,
         )
 
         fun authentication(attributes: Map<String, Any>): OAuth2AuthenticationToken {
@@ -47,7 +55,9 @@ class OAuth2AuthenticationSuccessHandlerTest :
         )
 
         beforeEach {
-            every { oauth2LoginService(any()) } returns OAuth2LoginResult("access-token", "refresh-token")
+            clearMocks(oauth2LoginService, recordedCalls = true, answers = false)
+            every { desktopBrowser.ticket(any()) } returns null
+            every { oauth2LoginService(any()) } returns OAuth2LoginResult("access-token", "refresh-token", "user-id")
             every { authCookieWriter.createAccessTokenCookie(any()) } returns
                 ResponseCookie.from("access_token", "access-token").path("/").build()
             every { authCookieWriter.createRefreshTokenCookie(any()) } returns
@@ -73,7 +83,7 @@ class OAuth2AuthenticationSuccessHandlerTest :
 
             it("provider·email·name을 로그인 커맨드로 전달한다") {
                 val command = slot<OAuth2LoginCommand>()
-                every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r")
+                every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r", "user-id")
 
                 handler.onAuthenticationSuccess(
                     MockHttpServletRequest(),
@@ -87,10 +97,24 @@ class OAuth2AuthenticationSuccessHandlerTest :
             }
         }
 
+        describe("Desktop 로그인이 성공하면") {
+            it("브라우저 세션을 발급하지 않고 인증된 userId만 일회용 교환 흐름으로 보낸다") {
+                every { desktopBrowser.ticket(any()) } returns "ticket"
+                every { resolveUser.resolve(any()) } returns "user-id"
+                every { desktopBrowser.success("ticket", "user-id", any()) } returns
+                    "app.heymoa:/auth/callback?code=one-use&state=state"
+                val response = MockHttpServletResponse()
+                handler.onAuthenticationSuccess(MockHttpServletRequest(), response, authentication(fullAttributes))
+                response.redirectedUrl shouldBe "app.heymoa:/auth/callback?code=one-use&state=state"
+                response.getHeaders(HttpHeaders.SET_COOKIE).size shouldBe 0
+                verify(exactly = 0) { oauth2LoginService(any()) }
+            }
+        }
+
         describe("클라이언트 IP를 판별할 때") {
             it("위조된 X-Forwarded-For 가 있어도 컨테이너가 복원한 remoteAddr 를 쓴다") {
                 val command = slot<OAuth2LoginCommand>()
-                every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r")
+                every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r", "user-id")
                 val request = MockHttpServletRequest().apply {
                     addHeader("X-Forwarded-For", "1.2.3.4, 10.0.0.1")
                     remoteAddr = "203.0.113.7"
@@ -103,7 +127,7 @@ class OAuth2AuthenticationSuccessHandlerTest :
 
             it("X-Forwarded-For가 없으면 remoteAddr를 쓴다") {
                 val command = slot<OAuth2LoginCommand>()
-                every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r")
+                every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r", "user-id")
                 val request = MockHttpServletRequest().apply { remoteAddr = "198.51.100.5" }
 
                 handler.onAuthenticationSuccess(request, MockHttpServletResponse(), authentication(fullAttributes))
@@ -127,7 +151,7 @@ class OAuth2AuthenticationSuccessHandlerTest :
 
             it("name이 없으면 기본값 Anonymous User를 쓴다") {
                 val command = slot<OAuth2LoginCommand>()
-                every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r")
+                every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r", "user-id")
                 val attributes = mapOf<String, Any>("sub" to "google-sub", "email" to "hong@example.com")
 
                 handler.onAuthenticationSuccess(

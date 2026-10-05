@@ -25,6 +25,11 @@ class CookieBearerTokenResolverTest :
         }
 
         describe("access 쿠키가 있으면") {
+            it("세션 읽기의 정확한 GET만 직접 검증하게 넘기지 않습니다") {
+                resolver.resolve(request("GET", "/v1/auth/session")).shouldBeNull()
+                resolver.resolve(request("POST", "/v1/auth/session")) shouldBe "x.y.z"
+                resolver.resolve(request("GET", "/v1/auth/session/")) shouldBe "x.y.z"
+            }
             it("일반 요청에서는 그 값을 bearer 토큰으로 넘긴다") {
                 resolver.resolve(request("GET", "/v1/users/me")) shouldBe "x.y.z"
             }

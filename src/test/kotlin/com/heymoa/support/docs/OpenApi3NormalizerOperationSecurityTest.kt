@@ -11,6 +11,40 @@ class OpenApi3NormalizerOperationSecurityTest {
     lateinit var tempDir: Path
 
     @Test
+    fun `세션 탐침은 GET만 공개 계약이며 다른 메서드는 보호 계약입니다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets)
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /v1/auth/session:
+                get:
+                  operationId: getAuthSession_Success
+                  responses:
+                    '200': {description: '200'}
+                post:
+                  operationId: protectedSession_Success
+                  responses:
+                    '200': {description: '200'}
+            components: {schemas: {}}
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val path = openApiYamlMapper.readTree(target.toFile()).at("/paths/~1v1~1auth~1session")
+        assertThat(path.at("/get/security")).isEmpty()
+        assertThat(path.at("/get/responses").has("401")).isFalse()
+        assertThat(path.at("/post/security/0/accessCookie").isArray).isTrue()
+        assertThat(path.at("/post/responses").has("401")).isTrue()
+    }
+
+    @Test
     fun `보호 operation의 식별자 보안 공통 401과 오류 예시를 정규화한다`() {
         val source = tempDir.resolve("openapi3.yaml")
         val snippets = tempDir.resolve("snippets")

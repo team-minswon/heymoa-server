@@ -3,6 +3,7 @@ package com.heymoa.auth.application
 import com.heymoa.auth.application.dto.RefreshTokensCommand
 import com.heymoa.auth.application.dto.RefreshTokensResult
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
+import com.heymoa.auth.application.exception.RefreshTokenFailureReason
 import com.heymoa.auth.domain.Session
 import com.heymoa.common.infra.AuthProperties
 import org.slf4j.LoggerFactory
@@ -33,7 +34,10 @@ class RefreshTokensService(
     @Transactional
     operator fun invoke(command: RefreshTokensCommand): RefreshTokensResult {
         val rawRefreshToken = command.refreshToken
-            ?: throw InvalidRefreshTokenException("리프레시 요청 쿠키에 리프레시 토큰이 없습니다.")
+            ?: throw InvalidRefreshTokenException(
+                "리프레시 요청 쿠키에 리프레시 토큰이 없습니다.",
+                reason = RefreshTokenFailureReason.MISSING_TOKEN,
+            )
         val now = clock.instant()
         val hashedRefreshToken = refreshTokenGenerator.hash(rawRefreshToken)
 
@@ -41,7 +45,10 @@ class RefreshTokensService(
         // 세션이 사는 동안 거두지 않는다 (Session.previousToken).
         val session = sessionRepository.findByTokenForUpdate(hashedRefreshToken)
             ?: sessionRepository.findByPreviousTokenForUpdate(hashedRefreshToken)
-            ?: throw InvalidRefreshTokenException("리프레시 토큰에 해당하는 세션을 찾을 수 없습니다.")
+            ?: throw InvalidRefreshTokenException(
+                "리프레시 토큰에 해당하는 세션을 찾을 수 없습니다.",
+                reason = RefreshTokenFailureReason.SESSION_NOT_FOUND,
+            )
 
         session.requireUsable(now)
 
@@ -60,13 +67,15 @@ class RefreshTokensService(
     private fun Session.requireUsable(now: Instant) {
         if (revokedAt != null) {
             throw InvalidRefreshTokenException(
-                "폐기된 리프레시 토큰으로 재발급을 시도했습니다. userId=$userId sessionId=$id revokedAt=$revokedAt",
+                "폐기된 리프레시 토큰으로 재발급을 시도했습니다.",
+                reason = RefreshTokenFailureReason.REVOKED,
             )
         }
 
         if (expiresAt <= now) {
             throw InvalidRefreshTokenException(
-                "만료된 리프레시 토큰으로 재발급을 시도했습니다. userId=$userId sessionId=$id expiresAt=$expiresAt",
+                "만료된 리프레시 토큰으로 재발급을 시도했습니다.",
+                reason = RefreshTokenFailureReason.EXPIRED,
             )
         }
     }
