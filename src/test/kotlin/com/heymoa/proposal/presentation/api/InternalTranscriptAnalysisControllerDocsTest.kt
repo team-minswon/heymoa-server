@@ -333,10 +333,16 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
             put("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}", DocsFixtures.NOTE_ID, RUN_ID)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(VALID_BODY.replace("\"SEMANTIC_UNIT_LIMIT\"", "\"SCREENED_ANSWER\",\"SCREENED_JUDGE\"")),
+                .content(
+                    VALID_BODY.replace(
+                        "\"SEMANTIC_UNIT_LIMIT\"",
+                        "\"SCREENED_ANSWER\",\"SCREENED_JUDGE\",\"SCREENED_PRECISION\"",
+                    ),
+                ),
         )
             .andExpect(status().isOk)
-        assertThat(command.captured.drops.map { it.name }).containsExactly("SCREENED_ANSWER", "SCREENED_JUDGE")
+        assertThat(command.captured.drops.map { it.name })
+            .containsExactly("SCREENED_ANSWER", "SCREENED_JUDGE", "SCREENED_PRECISION")
     }
 
     // ai 가 버림 사유를 늘릴 때마다 server 가 요청 전체를 400 으로 거절하면 lane 이 멈춘다. 사유는 기록용이다.
