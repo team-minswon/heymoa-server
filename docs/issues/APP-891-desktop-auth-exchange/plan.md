@@ -1,9 +1,9 @@
 # 데스크톱 인증 교환 구현 순서
 
 - 이슈: [APP-891](https://linear.app/minswon/issue/APP-891)
-- spec: docs `docs/app-891/desktop-auth-exchange:projects/PRO-55-데스크톱-회의-사운드-캡처/spec/APP-891/spec.md` @ `e9070f6`
+- spec: docs `docs/app-891/public-oauth-callback:projects/PRO-55-데스크톱-회의-사운드-캡처/spec/APP-891/spec.md` @ `8fba547`
 - 프로젝트 브랜치: `pro-55/desktop-audio` ← `dev`
-- APP 브랜치: `feat/app-891/desktop-auth-exchange` ← `pro-55/desktop-audio`
+- APP 브랜치: `fix/app-891/public-oauth-callback` ← `pro-55/desktop-audio` (`dda89f74`)
 - 병합: APP → PRO squash, PRO → dev rebase PR; 부모와 조율 후 수행
 - 검증: `./gradlew spotlessCheck build`
 
@@ -86,3 +86,14 @@ Electron callback 수신·remote web UI는 APP-893에서 처리한다. 부모 �
 서버 dev `9f2b703` 위에 APP-891을 올린 로컬 후보에서 웹과 Desktop이 동일 provider nonce 쿠키를 공유하는 경계를 발견했다. LINEAR/GITHUB의 웹-first·Desktop-first callback 회귀 네 개를 먼저 실패시킨 뒤 Desktop 쿠키를 별도 채널로 분리했다. 서명을 검증한 state가 채널을 결정하고, 해당 채널 nonce만 검증·삭제하며 다른 채널 쿠키로 대체하지 않는다. Google OAuth authorization cookie 분리는 그대로다. REST 계약은 바뀌지 않는다.
 
 설계 반영은 `docs/app-891/provider-nonce-isolation` @ `81cab3d`, 기존 APP-891 spec의 연결 설계 절이다. 수정 후 관련 callback·OAuth 순서·DB flow 집중 29개가 통과했다. 최종 후보의 전체 `spotlessCheck build` 결과와 실제 provider E2E는 Linear에 기록한다. 로컬 후보는 부모가 PRO 반영과 배포를 조율하기 전까지 원격으로 올리지 않는다.
+
+### 공개 provider callback과 실패 관측 후속 구현
+
+- spec: `docs/app-891/public-oauth-callback` @ `8fba547`, 기존 APP-891 spec 경로를 사용합니다.
+- APP 브랜치: `fix/app-891/public-oauth-callback` ← 부모 통합 PRO `dda89f74`. 원격 코드 push와 병합은 부모가 조율합니다.
+- 계약: 기존 callback의 공개 의미와 signed state·nonce·code 검증을 유지합니다. DTO와 DB 스키마 변경이 없습니다.
+- 재현: 실제 HTTP API 검사에서 broken access 쿠키를 함께 보낸 LINEAR/GITHUB 웹·Desktop callback이 먼저 401이 되는 것을 증명합니다.
+- 수정: CookieBearerTokenResolver에서 지원 provider의 정확한 GET callback만 access 쿠키를 무시합니다. 다른 메서드와 알 수 없는 provider·제품 보호 API·MCP의 인증은 유지합니다.
+- 실패 관측: IntegrationController의 Desktop preclaim 분기는 알려진 입력 거절을 제외한 예외만 고정 operation/provider/exception class로 WARN 기록합니다. 원문·메시지·stack은 넣지 않습니다.
+- 검증: 새 HTTP 회귀와 callback privacy 로그 검사를 먼저 실행하고, `./gradlew spotlessCheck build --max-workers=2`를 전체 실행합니다. 변경은 새로운 API나 field를 만들지 않아 생성 계약 미러는 필요하지 않습니다. 테스트·리뷰 기록은 Linear에 남깁니다.
+- 되돌리기: resolver 조건과 preclaim 로그를 함께 revert할 수 있으며 데이터 마이그레이션이 없습니다.

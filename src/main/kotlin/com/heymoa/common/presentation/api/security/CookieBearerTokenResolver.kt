@@ -1,6 +1,7 @@
 package com.heymoa.common.presentation.api.security
 
 import com.heymoa.common.infra.AuthProperties
+import com.heymoa.integration.domain.ToolProvider
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver
 import org.springframework.stereotype.Component
@@ -10,6 +11,7 @@ class CookieBearerTokenResolver(private val authProperties: AuthProperties) : Be
     override fun resolve(request: HttpServletRequest): String? {
         if (request.requestURI == "/v1/auth/desktop/authorize" ||
             (request.method == "GET" && request.requestURI == "/v1/auth/session") ||
+            isPublicIntegrationCallback(request) ||
             (request.method == "POST" && request.requestURI in ACCESS_TOKEN_FREE_PATHS)
         ) {
             return null
@@ -19,6 +21,14 @@ class CookieBearerTokenResolver(private val authProperties: AuthProperties) : Be
             ?.firstOrNull { it.name == authProperties.accessToken.cookie.name }
             ?.value
             ?.takeIf { it.isNotBlank() }
+    }
+
+    private fun isPublicIntegrationCallback(request: HttpServletRequest): Boolean {
+        if (request.method != "GET") return false
+        val path = request.requestURI
+        if (!path.startsWith("/v1/integrations/") || !path.endsWith("/callback")) return false
+        val provider = path.removePrefix("/v1/integrations/").removeSuffix("/callback")
+        return ToolProvider.entries.any { it.name.equals(provider, ignoreCase = true) }
     }
 
     companion object {
