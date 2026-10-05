@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.common.domain.BaseException
+import com.heymoa.common.infra.Traffic
 import com.heymoa.note.application.event.NoteTopicEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
@@ -31,6 +32,7 @@ internal class UtteranceWriter(
     private val lock: ReentrantLock,
     private val persistTranscriptSegmentHandler: PersistTranscriptSegmentHandler,
     private val metrics: TranscriptionMetrics,
+    private val traffic: Traffic,
     private val eventPublisher: ApplicationEventPublisher,
     private val clock: Clock,
     private val emit: (TranscriptionStreamEvent) -> Boolean,
@@ -68,6 +70,7 @@ internal class UtteranceWriter(
                 result.discardedPartials,
             )
         }
+        metrics.droppedText(TranscriptionMetrics.DroppedText.DISCARDED_PARTIAL, result.discardedPartialMs, traffic)
         result.completed.forEach(::persist)
         // 저장보다 뒤다. 표시 뒤에 남은 토큰은 다음 발화의 첫 글자라, final 앞에 보내면
         // 클라이언트가 final 을 받으며 지운다(heymoa-web `transcript-reducer`)
@@ -127,7 +130,12 @@ internal class UtteranceWriter(
         // 순번이 저장할 때 매겨지므로 앞선 것이 줄에 있으면 뒤에 선다
         if (pendingUtterances.isEmpty() && save(pending)) return
         if (pendingUtterances.size >= MAX_PENDING_UTTERANCES) {
-            pendingUtterances.removeFirst()
+            val dropped = pendingUtterances.removeFirst().utterance
+            metrics.droppedText(
+                TranscriptionMetrics.DroppedText.QUEUE_OVERFLOW,
+                dropped.endedAtMs - dropped.startedAtMs,
+                traffic,
+            )
             log.error("DB 에 닿지 못한 발화가 상한을 넘어 가장 오래된 것을 버립니다: sessionId={}", sessionId)
         }
         pendingUtterances.addLast(pending)

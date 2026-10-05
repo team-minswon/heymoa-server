@@ -145,6 +145,28 @@ class UtteranceAccumulatorTest :
 
                 result.completed.shouldBeEmpty()
                 result.discardedPartials shouldBe 1
+                // 버린 말이 덮은 시간. 회의 축 ms 다 (APP-877)
+                result.discardedPartialMs shouldBe 400
+            }
+
+            it("버린 비확정의 시간은 스트림 시계를 회의 축으로 옮겨 센다") {
+                val acc = UtteranceAccumulator()
+                acc.accept(listOf(token("안녕", 100, 500, false), token("하세요", 500, 900, false))) { it + 1_000 }
+
+                val result = acc.accept(listOf(token("<end>", 900, 900, true))) { it + 1_000 }
+
+                result.discardedPartialMs shouldBe 800
+            }
+
+            it("발화가 나오면 버린 시간도 0 이다") {
+                val acc = UtteranceAccumulator()
+                acc.accept(listOf(token("안녕", 0, 400, false))) { it }
+
+                val result = acc.accept(
+                    listOf(token("안녕", 0, 400, true), token("<end>", 400, 400, true)),
+                ) { it }
+
+                result.discardedPartialMs shouldBe 0
             }
 
             // **여기가 급소다.** 업체는 비확정을 다음 응답에서 확정으로 다시 보낸다.

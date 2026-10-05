@@ -3,6 +3,7 @@ package com.heymoa.transcription.application
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessException
@@ -32,6 +33,7 @@ class CloseStaleTranscriptionSessionsService(
     private val interruptHandler: InterruptOpenTranscriptionSessionHandler,
     private val audioIngestHandler: AudioIngestHandler,
     private val transactionTemplate: TransactionTemplate,
+    private val metrics: TranscriptionMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -86,7 +88,9 @@ class CloseStaleTranscriptionSessionsService(
             if (!session.isAbandoned(now, window)) return@forEach
 
             val leaseAgeMs = session.leaseAgeMs(now) ?: session.startedAt?.let { Duration.between(it, now).toMillis() }
-            interruptHandler.interrupt(note, session, TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
+            val closed = interruptHandler.interrupt(note, session, TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
+            // 창이 끝나도록 못 붙은 세션은 재연결 SLI 의 missed 다 (APP-877). 실제로 닫은 한 번만 센다
+            if (closed) metrics.reattachAbandoned(metrics.trafficOf(note.projectId))
             log.warn(
                 "버려진 전사 세션 종료 완료: sessionId={}, noteId={}, leaseAgeMs={}, abandonAfterMs={}, seal={}",
                 sessionId,
