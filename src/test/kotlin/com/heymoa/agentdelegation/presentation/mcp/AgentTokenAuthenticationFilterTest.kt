@@ -68,6 +68,32 @@ class AgentTokenAuthenticationFilterTest :
             verify(exactly = 1) { usageHandler.record(delegation.delegationId, any(), any(), any(), any(), any()) }
         }
 
+        describe("토큰이 없을 때 401 의 WWW-Authenticate 는") {
+            fun reject(resourceMetadataUrl: String?): MockHttpServletResponse {
+                val filter = AgentTokenAuthenticationFilter(
+                    mockk<ResolveAgentDelegationHandler>(),
+                    usageHandler(),
+                    mockk<AppResponseWriter>(relaxed = true),
+                    JsonMapper.builder().build(),
+                    Clock.fixed(Instant.parse("2026-10-01T00:00:00Z"), ZoneOffset.UTC),
+                    resourceMetadataUrl,
+                )
+                return MockHttpServletResponse().also {
+                    filter.doFilter(MockHttpServletRequest("POST", "/mcp"), it, chain)
+                }
+            }
+
+            it("OAuth 가 꺼져 있으면 지금처럼 Bearer 만이다") {
+                reject(null).getHeader("WWW-Authenticate") shouldBe "Bearer"
+            }
+
+            it("켜져 있으면 보호 리소스 메타데이터 위치를 싣는다") {
+                reject("https://api.heymoa.app/.well-known/oauth-protected-resource/mcp")
+                    .getHeader("WWW-Authenticate") shouldBe
+                    "Bearer resource_metadata=\"https://api.heymoa.app/.well-known/oauth-protected-resource/mcp\""
+            }
+        }
+
         it("사용 내역 기록이 실패해도 도구 결과는 그대로 보낸다") {
             val response = MockHttpServletResponse()
             val usageHandler = usageHandler().apply {

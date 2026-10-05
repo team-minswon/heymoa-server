@@ -20,6 +20,8 @@ import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User
+import org.springframework.web.util.UriComponentsBuilder
+import java.net.URLDecoder
 
 class OAuth2AuthenticationSuccessHandlerTest :
     DescribeSpec({
@@ -65,10 +67,35 @@ class OAuth2AuthenticationSuccessHandlerTest :
                 handler.onAuthenticationSuccess(request, response, authentication(fullAttributes))
 
                 response.redirectedUrl shouldBe
-                    "https://app.heymoa.com/auth/callback?returnTo=/workspaces/1"
+                    "https://app.heymoa.com/auth/callback?returnTo=%2Fworkspaces%2F1"
                 response.getHeaders(HttpHeaders.SET_COOKIE).size shouldBe 2
                 response.getHeaders(HttpHeaders.SET_COOKIE).joinToString() shouldContain "access_token"
                 response.getHeaders(HttpHeaders.SET_COOKIE).joinToString() shouldContain "refresh_token"
+            }
+
+            it("쿼리를 품은 returnTo 를 잘리지 않게 인코딩해 붙인다 — web 콜백이 디코딩하면 원문이다") {
+                val returnTo =
+                    "/oauth/authorize?response_type=code&client_id=c1&redirect_uri=http%3A%2F%2F127.0.0.1%3A5%2Fcb" +
+                        "&code_challenge=abc&state=s+1"
+                every { cookieRepository.loadReturnTo(any()) } returns returnTo
+                val response = MockHttpServletResponse()
+
+                handler.onAuthenticationSuccess(MockHttpServletRequest(), response, authentication(fullAttributes))
+
+                val callback = UriComponentsBuilder.fromUriString(requireNotNull(response.redirectedUrl)).build()
+                callback.queryParams.keys shouldBe setOf("returnTo")
+                URLDecoder.decode(callback.queryParams.getFirst("returnTo"), Charsets.UTF_8) shouldBe returnTo
+            }
+
+            it("파라미터가 하나인 기존 returnTo 는 디코딩하면 같은 값이다") {
+                every { cookieRepository.loadReturnTo(any()) } returns "/invite?token=abc"
+                val response = MockHttpServletResponse()
+
+                handler.onAuthenticationSuccess(MockHttpServletRequest(), response, authentication(fullAttributes))
+
+                val callback = UriComponentsBuilder.fromUriString(requireNotNull(response.redirectedUrl)).build()
+                URLDecoder.decode(callback.queryParams.getFirst("returnTo"), Charsets.UTF_8) shouldBe
+                    "/invite?token=abc"
             }
 
             it("provider·email·name을 로그인 커맨드로 전달한다") {

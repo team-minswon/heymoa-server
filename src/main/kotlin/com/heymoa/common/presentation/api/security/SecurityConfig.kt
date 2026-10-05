@@ -111,9 +111,10 @@ class SecurityConfig(
         return http.build()
     }
 
-    // 1 은 `/internal`, 2 는 외부 에이전트 `/mcp`(`McpSecurityConfig`). 경로를 가리지 않는 이 체인이 맨 끝이어야 한다
+    // 1 은 `/internal`, 2 는 외부 에이전트 `/mcp`(`McpSecurityConfig`), 3 은 외부 에이전트 OAuth 인가 서버
+    // (`AgentOAuthSecurityConfig`, 켜졌을 때만). 경로를 가리지 않는 이 체인이 맨 끝이어야 한다
     @Bean
-    @Order(3)
+    @Order(4)
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
         http {
             httpBasic { disable() }
