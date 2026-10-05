@@ -18,6 +18,7 @@ enum class TranscriptAnalysisDropReason {
     AGENDA_OUT_OF_WINDOW,
     SCREENED_ANSWER,
     SCREENED_JUDGE,
+    SCREENED_PRECISION,
 
     @JsonEnumDefaultValue
     UNKNOWN,

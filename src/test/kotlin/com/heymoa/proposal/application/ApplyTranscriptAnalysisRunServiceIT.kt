@@ -322,7 +322,7 @@ class ApplyTranscriptAnalysisRunServiceIT(
     }
 
     @Test
-    fun `ai 가 거른 새 명제의 사유 SCREENED_ANSWER · SCREENED_JUDGE 를 drop_reasons 에 남긴다`() {
+    fun `ai 가 거른 새 명제의 사유를 drop_reasons 에 남긴다`() {
         val (noteId, segments) = note()
         val result = applyService(
             command(
@@ -336,12 +336,13 @@ class ApplyTranscriptAnalysisRunServiceIT(
                     content = "남은 명제",
                     citations = supports(segments[0]),
                 ),
-                drops = listOf("SCREENED_ANSWER", "SCREENED_JUDGE").map(TranscriptAnalysisDropReason::valueOf),
+                drops = listOf("SCREENED_ANSWER", "SCREENED_JUDGE", "SCREENED_PRECISION")
+                    .map(TranscriptAnalysisDropReason::valueOf),
             ),
         )
         assertThat(result.status).isEqualTo(TranscriptAnalysisRunStatus.PARTIAL_RECORDED)
         assertThat(runRepository.findById(result.runId)?.dropReasons)
-            .containsExactly("SCREENED_ANSWER", "SCREENED_JUDGE")
+            .containsExactly("SCREENED_ANSWER", "SCREENED_JUDGE", "SCREENED_PRECISION")
     }
 
     @Test

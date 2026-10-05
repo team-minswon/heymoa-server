@@ -1,7 +1,7 @@
 # 정밀 판정 버림 사유 기록 구현 계획
 
 - 이슈: [APP-904](https://linear.app/minswon/issue/APP-904)
-- spec: docs `docs/app-904/screened-precision:projects/_미분류/APP-904/spec.md` @ `f9ff3b2`
+- spec: docs `docs/app-904/screened-precision:projects/_미분류/spec/APP-904/spec.md` @ `e25256e`
 - 프로젝트 브랜치: 없음. 독립 운영 수정이며 레포 AGENTS.md의 dev PR 절차를 따른다.
 - APP 브랜치: `feature/app-904-screened-precision` ← `origin/dev`
 - 병합: 검증·리뷰·계약 미러 반영 후 dev로 squash PR 병합
