@@ -5,6 +5,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
+import com.heymoa.auth.application.exception.RefreshTokenFailureReason
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.integration.application.exception.OAuthExchangeException
@@ -233,8 +234,18 @@ class GlobalExceptionHandlerLevelTest :
             }
 
             it("★ 업무 예외의 메시지도 안 싣는다 — 메시지에 사용자 값이 실려 올 수 있다. 예외 이름이 구분한다") {
-                handler.handleBaseException(InvalidRefreshTokenException("세션이 만료되었습니다 user-secret"), request)
+                handler.handleBaseException(
+                    InvalidRefreshTokenException(
+                        "세션이 만료되었습니다 user-secret",
+                        RuntimeException("token-secret"),
+                        RefreshTokenFailureReason.EXPIRED,
+                    ),
+                    request,
+                )
 
+                appender.list[0].formattedMessage shouldContain "reason=EXPIRED"
+                appender.list[0].formattedMessage shouldNotContain "token-secret"
+                appender.list[0].throwableProxy.shouldBeNull()
                 appender.list[0].formattedMessage shouldNotContain "user-secret"
                 appender.list[0].formattedMessage shouldNotContain "세션이 만료되었습니다"
             }

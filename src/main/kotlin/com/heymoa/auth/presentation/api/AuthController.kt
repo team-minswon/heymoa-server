@@ -1,9 +1,11 @@
 package com.heymoa.auth.presentation.api
 
+import com.heymoa.auth.application.GetAuthSessionService
 import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.application.dto.LogoutCommand
 import com.heymoa.auth.application.dto.RefreshTokensCommand
+import com.heymoa.auth.presentation.api.dto.AuthSessionResponse
 import com.heymoa.auth.presentation.api.dto.LogoutResponse
 import com.heymoa.auth.presentation.api.dto.RefreshTokensResponse
 import com.heymoa.common.presentation.api.clientIpOf
@@ -13,16 +15,29 @@ import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.CookieValue
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
 class AuthController(
+    private val getAuthSessionService: GetAuthSessionService,
     private val refreshTokensService: RefreshTokensService,
     private val logoutService: LogoutService,
     private val authCookieWriter: AuthCookieWriter,
 ) {
+
+    @GetMapping("/v1/auth/session")
+    fun getAuthSession(
+        @CookieValue(name = "\${auth.access-token.cookie.name}", required = false) accessToken: String?,
+        @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
+    ): ResponseEntity<AppResponse<AuthSessionResponse>> {
+        val response = AuthSessionResponse.from(getAuthSessionService(accessToken, refreshToken))
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CACHE_CONTROL, "no-store")
+            .body(AppResponse.success(response))
+    }
 
     @PostMapping("/v1/auth/refresh")
     fun refreshTokens(

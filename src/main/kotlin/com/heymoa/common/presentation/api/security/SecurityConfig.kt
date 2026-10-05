@@ -144,6 +144,7 @@ class SecurityConfig(
                 authorize(HttpMethod.POST, "/v1/auth/desktop/start", permitAll)
                 authorize(HttpMethod.POST, "/v1/auth/desktop/exchange", permitAll)
                 authorize(HttpMethod.GET, "/v1/auth/desktop/authorize", permitAll)
+                authorize(HttpMethod.GET, "/v1/auth/session", permitAll)
                 authorize(HttpMethod.POST, "/v1/auth/refresh", permitAll)
                 authorize(HttpMethod.POST, "/v1/auth/logout", permitAll)
                 authorize("/v1/auth/oauth2/**", permitAll)

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component
 class CookieBearerTokenResolver(private val authProperties: AuthProperties) : BearerTokenResolver {
     override fun resolve(request: HttpServletRequest): String? {
         if (request.requestURI == "/v1/auth/desktop/authorize" ||
+            (request.method == "GET" && request.requestURI == "/v1/auth/session") ||
             (request.method == "POST" && request.requestURI in ACCESS_TOKEN_FREE_PATHS)
         ) {
             return null

@@ -37,6 +37,7 @@ import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
 import com.heymoa.auth.application.DesktopAuthHandler
+import com.heymoa.auth.application.GetAuthSessionService
 import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.presentation.api.AuthCookieWriter
@@ -200,6 +201,7 @@ import tools.jackson.databind.ObjectMapper
         GetAgentChatsService::class,
         GetAgentDelegationsService::class,
         GetAgentDelegationUsagesService::class,
+        GetAuthSessionService::class,
         GetCurrentTranscriptionSessionService::class,
         GetCurrentUserInfoService::class,
         GetInternalNoteContextService::class,

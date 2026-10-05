@@ -349,6 +349,16 @@ class GlobalExceptionHandler {
                     request.requestURI,
                 )
 
+            e is InvalidRefreshTokenException ->
+                log.info(
+                    "업무 예외 거절: exception={}, reason={}, status={}, method={}, uri={}",
+                    exception,
+                    e.reason,
+                    status,
+                    request.method,
+                    request.requestURI,
+                )
+
             else ->
                 log.info(
                     "업무 예외 거절: exception={}, status={}, method={}, uri={}",

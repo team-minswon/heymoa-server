@@ -3,16 +3,20 @@ package com.heymoa.auth.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.auth.application.GetAuthSessionService
 import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
+import com.heymoa.auth.application.dto.AuthSessionResult
 import com.heymoa.auth.application.dto.LogoutCommand
 import com.heymoa.auth.application.dto.RefreshTokensCommand
 import com.heymoa.auth.application.dto.RefreshTokensResult
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
+import com.heymoa.auth.presentation.api.dto.AuthSessionState
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.docsField
+import com.heymoa.user.application.dto.CurrentUserInfoProjection
 import io.mockk.every
 import io.mockk.just
 import io.mockk.runs
@@ -26,6 +30,7 @@ import org.springframework.http.MediaType
 import org.springframework.restdocs.headers.HeaderDocumentation.headerWithName
 import org.springframework.restdocs.headers.HeaderDocumentation.requestHeaders
 import org.springframework.restdocs.headers.HeaderDocumentation.responseHeaders
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
@@ -36,6 +41,75 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Duration
 
 class AuthControllerDocsTest : AbstractDocsTest() {
+    @Autowired
+    private lateinit var getAuthSessionService: GetAuthSessionService
+
+    @Test
+    fun `세션 읽기 응답의 세 상태를 문서화합니다`() {
+        val user = CurrentUserInfoProjection(DocsFixtures.MEMBER_ID, "문서 사용자", "user@example.com", null)
+        for ((state, result) in listOf(
+            AuthSessionState.AUTHENTICATED to AuthSessionResult.Authenticated(user),
+            AuthSessionState.ANONYMOUS to AuthSessionResult.Anonymous,
+            AuthSessionState.REFRESH_REQUIRED to AuthSessionResult.RefreshRequired,
+        )) {
+            every { getAuthSessionService(any(), any()) } returns result
+            mockMvc.perform(get("/v1/auth/session").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.data.state").value(state.value))
+                .andDo(
+                    document(
+                        identifier = "getAuthSession_${state.name}",
+                        resourceDetails = resourceDetails().tag("Auth").summary("로그인 세션 상태 조회")
+                            .description(
+                                "access 쿠키를 검증합니다. refresh_required는 refresh 쿠키 존재 후보이며 인증 권한이 아닙니다. " +
+                                    "읽기 요청은 토큰을 갱신하지 않습니다.",
+                            )
+                            .responseSchema(Schema("AuthSessionResponse")),
+                        snippets = arrayOf(
+                            responseHeaders(headerWithName(HttpHeaders.CACHE_CONTROL).description("개인정보 응답 캐시 금지")),
+                            responseFields(
+                                *AppResponseDocumentation.successResponseFields(
+                                    fieldWithPath("data.state").description("세션 상태").docsField(
+                                        JsonFieldType.STRING,
+                                        example = state.value,
+                                        enumValues = AuthSessionState.entries.map { it.value },
+                                    ),
+                                    fieldWithPath("data.user").description("authenticated일 때만 현재 사용자").docsField(
+                                        JsonFieldType.OBJECT,
+                                        optional = true,
+                                    ),
+                                    fieldWithPath("data.user.userId").description("사용자 ID").docsField(
+                                        JsonFieldType.STRING,
+                                        optional = true,
+                                        contractRequired = true,
+                                        example = DocsFixtures.MEMBER_ID,
+                                    ),
+                                    fieldWithPath("data.user.name").description("이름").docsField(
+                                        JsonFieldType.STRING,
+                                        optional = true,
+                                        contractRequired = true,
+                                        example = "문서 사용자",
+                                    ),
+                                    fieldWithPath("data.user.email").description("이메일").docsField(
+                                        JsonFieldType.STRING,
+                                        optional = true,
+                                        contractRequired = true,
+                                        example = "user@example.com",
+                                    ),
+                                    fieldWithPath("data.user.image").description("프로필 이미지").docsField(
+                                        JsonFieldType.STRING,
+                                        optional = true,
+                                        nullable = true,
+                                        contractRequired = true,
+                                    ),
+                                ).toTypedArray(),
+                            ),
+                        ),
+                    ),
+                )
+        }
+    }
+
     @Autowired
     private lateinit var refreshTokensService: RefreshTokensService
 

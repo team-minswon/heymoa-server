@@ -2,11 +2,11 @@ package com.heymoa.auth.application
 
 import com.heymoa.auth.application.dto.RefreshTokensCommand
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
+import com.heymoa.auth.application.exception.RefreshTokenFailureReason
 import com.heymoa.auth.domain.Session
 import com.heymoa.common.infra.AuthProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
-import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.mockk.clearMocks
 import io.mockk.every
@@ -16,6 +16,7 @@ import org.springframework.test.util.ReflectionTestUtils
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 
 class RefreshTokensServiceTest :
     DescribeSpec({
@@ -24,12 +25,13 @@ class RefreshTokensServiceTest :
         val refreshTokenGenerator = mockk<RefreshTokenGenerator>()
         val authProperties = mockk<AuthProperties>()
         val refreshProperties = mockk<AuthProperties.RefreshTokenProperties>()
+        val now = Instant.parse("2026-10-05T08:00:00Z")
         val service = RefreshTokensService(
             sessionRepository,
             tokenProvider,
             refreshTokenGenerator,
             authProperties,
-            Clock.systemUTC(),
+            Clock.fixed(now, ZoneOffset.UTC),
         )
 
         beforeEach {
@@ -41,8 +43,8 @@ class RefreshTokensServiceTest :
         // createdAt 은 저장될 때 채워진다. 여기서는 저장이 없으니 직접 둔다.
         fun session(
             previousToken: String? = null,
-            createdAt: Instant = Instant.now().minus(Duration.ofDays(1)),
-            expiresAt: Instant = Instant.now().plusSeconds(3_600),
+            createdAt: Instant = now.minus(Duration.ofDays(1)),
+            expiresAt: Instant = now.plusSeconds(3_600),
         ) = Session(
             userId = "0HZX2K7M9Q4AC",
             token = "current-hash",
@@ -77,7 +79,7 @@ class RefreshTokensServiceTest :
                 session.token shouldBe "current-hash"
                 session.ipAddress shouldBe "127.0.0.1"
                 session.userAgent shouldBe "test-agent"
-                session.expiresAt shouldBeGreaterThan Instant.now().plus(Duration.ofDays(29))
+                session.expiresAt shouldBe now.plus(Duration.ofDays(30))
                 result.refreshTokenMaxAge shouldBe Duration.ofDays(30)
                 verify(exactly = 0) { refreshTokenGenerator.generate() }
             }
@@ -93,12 +95,12 @@ class RefreshTokensServiceTest :
             }
 
             it("로그인한 지 아무리 오래됐어도 연장한다") {
-                val session = session(createdAt = Instant.now().minus(Duration.ofDays(400)))
+                val session = session(createdAt = now.minus(Duration.ofDays(400)))
                 presentsCurrentToken(session)
 
                 service(RefreshTokensCommand("raw-token", null, null))
 
-                session.expiresAt shouldBeGreaterThan Instant.now().plus(Duration.ofDays(29))
+                session.expiresAt shouldBe now.plus(Duration.ofDays(30))
             }
         }
 
@@ -114,17 +116,17 @@ class RefreshTokensServiceTest :
                 session.token shouldBe "current-hash"
                 // 이 브라우저가 든 것은 직전 값이다. 이 응답이 사라져도 같은 값으로 다시 온다.
                 session.previousToken shouldBe "previous-hash"
-                session.expiresAt shouldBeGreaterThan Instant.now().plus(Duration.ofDays(29))
+                session.expiresAt shouldBe now.plus(Duration.ofDays(30))
                 verify(exactly = 0) { refreshTokenGenerator.generate() }
             }
 
             it("폐기된 세션이면 거부한다") {
-                val session = session(previousToken = "previous-hash").apply { revoke(Instant.now()) }
+                val session = session(previousToken = "previous-hash").apply { revoke(now) }
                 presentsPreviousToken(session)
 
                 shouldThrow<InvalidRefreshTokenException> {
                     service(RefreshTokensCommand("stale-token", null, null))
-                }
+                }.reason shouldBe RefreshTokenFailureReason.REVOKED
             }
         }
 
@@ -132,7 +134,7 @@ class RefreshTokensServiceTest :
             it("쿠키가 없으면 거부한다") {
                 shouldThrow<InvalidRefreshTokenException> {
                     service(RefreshTokensCommand(null, null, null))
-                }
+                }.reason shouldBe RefreshTokenFailureReason.MISSING_TOKEN
                 verify(exactly = 0) { sessionRepository.findByTokenForUpdate(any()) }
             }
 
@@ -143,25 +145,25 @@ class RefreshTokensServiceTest :
 
                 shouldThrow<InvalidRefreshTokenException> {
                     service(RefreshTokensCommand("unknown", null, null))
-                }
+                }.reason shouldBe RefreshTokenFailureReason.SESSION_NOT_FOUND
             }
 
             it("폐기된 세션이면 거부한다") {
-                val session = session().apply { revoke(Instant.now()) }
+                val session = session().apply { revoke(now) }
                 presentsCurrentToken(session)
 
                 shouldThrow<InvalidRefreshTokenException> {
                     service(RefreshTokensCommand("raw-token", null, null))
-                }
+                }.reason shouldBe RefreshTokenFailureReason.REVOKED
             }
 
-            it("만료된 세션이면 거부한다") {
-                val session = session(expiresAt = Instant.now().minusSeconds(1))
+            it("만료 시각과 현재 시각이 같아도 거부한다") {
+                val session = session(expiresAt = now)
                 presentsCurrentToken(session)
 
                 shouldThrow<InvalidRefreshTokenException> {
                     service(RefreshTokensCommand("raw-token", null, null))
-                }
+                }.reason shouldBe RefreshTokenFailureReason.EXPIRED
             }
         }
     })
