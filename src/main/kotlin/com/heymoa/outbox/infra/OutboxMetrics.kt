@@ -27,7 +27,7 @@ class OutboxMetrics(private val clock: Clock) {
         // poller 가 멈추면 기준값이 그대로라 읽는 시각만큼 나이가 자란다 -- 정체가 그대로 보인다
         Gauge.builder(PENDING_OLDEST_AGE) {
             oldestPendingCreatedAt.get()?.let { Duration.between(it, clock.instant()).toMillis() / 1000.0 } ?: 0.0
-        }.baseUnit("seconds").register(registry)
+        }.description("아직 안 나간 아웃박스 행 중 가장 오래된 것의 나이(초)").register(registry)
     }
 
     /**
@@ -68,7 +68,7 @@ class OutboxMetrics(private val clock: Clock) {
 
         /** 앞선 시도가 실패로 남은 행을 이번에 보냈다. 앞선 시도가 시한 초과였다면 실제로는 두 번 나갔을 수 있다. */
         const val REPUBLISHED = "outbox.republished"
-        const val PENDING_OLDEST_AGE = "outbox.pending.oldest_age"
+        const val PENDING_OLDEST_AGE = "outbox.pending.oldest_age_seconds"
 
         const val OUTCOME_PUBLISHED = "published"
         const val OUTCOME_FAILED = "failed"
