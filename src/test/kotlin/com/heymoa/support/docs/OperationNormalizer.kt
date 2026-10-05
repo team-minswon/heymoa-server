@@ -9,6 +9,9 @@ internal data class OperationKey(val path: String, val method: String)
 
 internal object OperationNormalizer {
     private val publicOperations = setOf(
+        OperationKey("/v1/auth/desktop/start", "post"),
+        OperationKey("/v1/auth/desktop/exchange", "post"),
+        OperationKey("/v1/auth/desktop/authorize", "get"),
         OperationKey("/v1/auth/refresh", "post"),
         OperationKey("/v1/auth/logout", "post"),
         OperationKey("/v1/integrations/{provider}/callback", "get"),

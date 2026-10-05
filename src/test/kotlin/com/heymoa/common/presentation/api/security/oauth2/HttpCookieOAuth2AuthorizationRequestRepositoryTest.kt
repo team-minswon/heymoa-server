@@ -62,6 +62,29 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest :
             }
         }
 
+        describe("Desktop 요청을 분리할 때") {
+            it("일반 웹 로그인은 버려진 Desktop ticket을 다시 사용하지 않는다") {
+                val desktopResponse = MockHttpServletResponse()
+                repository.saveAuthorizationRequest(
+                    sampleRequest(),
+                    MockHttpServletRequest().apply {
+                        setParameter("desktopTicket", "t".repeat(43))
+                    },
+                    desktopResponse,
+                )
+                val desktopRequest = MockHttpServletRequest().apply {
+                    setCookies(desktopResponse.cookie("oauth2_desktop_auth_request")!!)
+                    setParameter("state", "state-123")
+                }
+                repository.loadAuthorizationRequest(desktopRequest)!!.attributes["desktopTicket"] shouldBe
+                    "t".repeat(43)
+                val webResponse = MockHttpServletResponse()
+                repository.saveAuthorizationRequest(sampleRequest(), desktopRequest, webResponse)
+                val webCallback = MockHttpServletRequest().apply { setCookies(webResponse.cookie(AUTH_COOKIE)!!) }
+                repository.loadAuthorizationRequest(webCallback)!!.attributes["desktopTicket"].shouldBeNull()
+            }
+        }
+
         describe("returnTo를 정규화할 때 (오픈 리다이렉트 방지)") {
             // save가 request의 returnTo 파라미터를 정규화해 쿠키로 쓰므로, 그 쿠키 값으로 분기를 검증한다.
             fun normalizedFrom(raw: String?): String {
@@ -124,6 +147,7 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest :
                 repository.saveAuthorizationRequest(sampleRequest(), MockHttpServletRequest(), saveResponse)
                 val request = MockHttpServletRequest().apply {
                     setCookies(saveResponse.cookie(AUTH_COOKIE)!!, saveResponse.cookie(RETURN_TO_COOKIE)!!)
+                    setParameter("state", "state-123")
                 }
                 val response = MockHttpServletResponse()
 
@@ -132,6 +156,21 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest :
                 removed!!.clientId shouldBe "client-id"
                 response.cookie(AUTH_COOKIE)!!.maxAge shouldBe 0
                 response.cookie(RETURN_TO_COOKIE)!!.maxAge shouldBe 0
+            }
+
+            it("Spring 제거 이후 success handler가 읽는 returnTo를 유지한다") {
+                val saved = MockHttpServletResponse()
+                repository.saveAuthorizationRequest(
+                    sampleRequest(),
+                    MockHttpServletRequest().apply { setParameter("returnTo", "/workspaces/1") },
+                    saved,
+                )
+                val callback = MockHttpServletRequest().apply {
+                    setCookies(*saved.cookies)
+                    setParameter("state", "state-123")
+                }
+                repository.removeAuthorizationRequest(callback, MockHttpServletResponse())
+                repository.loadReturnTo(callback) shouldBe "/workspaces/1"
             }
 
             it("없으면 null을 반환하고 아무 쿠키도 만료시키지 않는다") {

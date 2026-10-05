@@ -38,14 +38,14 @@ class OAuth2LoginServiceTest :
             val refreshTokenProperties = mockk<AuthProperties.RefreshTokenProperties>()
             val savedSession = mockk<Session> { every { id } returns "01SESSION0001" }
             val service = OAuth2LoginService(
-                userRepository = userRepository,
-                accountRepository = accountRepository,
-                sessionRepository = sessionRepository,
-                authProperties = authProperties,
-                tokenProvider = tokenProvider,
-                refreshTokenGenerator = refreshTokenGenerator,
-                provisionGoogleUserHandler = provisionGoogleUserHandler,
-                clock = Clock.systemUTC(),
+                ResolveOAuthUserHandler(userRepository, accountRepository, provisionGoogleUserHandler),
+                IssueSessionHandler(
+                    sessionRepository,
+                    tokenProvider,
+                    refreshTokenGenerator,
+                    authProperties,
+                    Clock.systemUTC(),
+                ),
             )
 
             beforeEach {

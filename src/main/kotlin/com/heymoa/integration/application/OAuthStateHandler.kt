@@ -20,6 +20,13 @@ class OAuthStateHandler(private val stateCodec: OAuthStateCodec) {
         return IssuedState(state = stateCodec.encode(workspaceId, userId, provider, nonce), nonce = nonce)
     }
 
+    fun issueDesktop(workspaceId: String, userId: String, provider: ToolProvider): IssuedState {
+        val nonce = "desktop_" + randomNonce()
+        return IssuedState(stateCodec.encode(workspaceId, userId, provider, nonce), nonce)
+    }
+
+    fun isDesktop(state: String): Boolean = stateCodec.decode(state).nonce.startsWith("desktop_")
+
     fun verify(state: String, expectedNonce: String?): OAuthState {
         val decoded = stateCodec.decode(state)
         if (expectedNonce.isNullOrBlank() || decoded.nonce != expectedNonce) {

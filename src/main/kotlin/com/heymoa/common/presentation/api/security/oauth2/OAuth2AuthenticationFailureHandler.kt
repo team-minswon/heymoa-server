@@ -1,5 +1,6 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
+import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.common.infra.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component
 class OAuth2AuthenticationFailureHandler(
     private val authProperties: AuthProperties,
     private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
+    private val desktopBrowserAuthHandler: DesktopBrowserAuthHandler,
 ) : SimpleUrlAuthenticationFailureHandler() {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -35,6 +37,11 @@ class OAuth2AuthenticationFailureHandler(
         )
 
         cookieAuthorizationRequestRepository.removeAuthorizationRequest(request, response)
+        val ticket = desktopBrowserAuthHandler.ticket(request)
+        if (ticket != null) {
+            redirectStrategy.sendRedirect(request, response, desktopBrowserAuthHandler.failure(ticket))
+            return
+        }
         redirectStrategy.sendRedirect(request, response, authProperties.google.failureRedirectUri)
     }
 }

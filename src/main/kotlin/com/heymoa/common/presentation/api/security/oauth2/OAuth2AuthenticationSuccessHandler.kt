@@ -1,9 +1,11 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
 import com.heymoa.auth.application.OAuth2LoginService
+import com.heymoa.auth.application.ResolveOAuthUserHandler
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.presentation.api.AuthCookieWriter
+import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.common.infra.AuthProperties
 import com.heymoa.common.presentation.api.clientIpOf
 import jakarta.servlet.http.HttpServletRequest
@@ -21,6 +23,8 @@ class OAuth2AuthenticationSuccessHandler(
     private val authCookieWriter: AuthCookieWriter,
     private val authProperties: AuthProperties,
     private val cookieOAuth2AuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
+    private val desktopBrowserAuthHandler: DesktopBrowserAuthHandler,
+    private val resolveOAuthUserHandler: ResolveOAuthUserHandler,
 ) : SimpleUrlAuthenticationSuccessHandler() {
     override fun onAuthenticationSuccess(
         request: HttpServletRequest,
@@ -44,8 +48,17 @@ class OAuth2AuthenticationSuccessHandler(
             ipAddress = ipAddress,
             userAgent = userAgent,
         )
-        val result = oauth2LoginService(command)
+        val desktopTicket = desktopBrowserAuthHandler.ticket(request)
+        if (desktopTicket != null) {
+            redirectStrategy.sendRedirect(
+                request,
+                response,
+                desktopBrowserAuthHandler.success(desktopTicket, resolveOAuthUserHandler.resolve(command), response),
+            )
+            return
+        }
 
+        val result = oauth2LoginService(command)
         val returnTo = cookieOAuth2AuthorizationRequestRepository.loadReturnTo(request)
         val redirectUri = UriComponentsBuilder
             .fromUriString(authProperties.google.successRedirectUri)

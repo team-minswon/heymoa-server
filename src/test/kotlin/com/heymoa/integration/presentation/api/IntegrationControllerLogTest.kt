@@ -18,7 +18,17 @@ class IntegrationControllerLogTest :
     DescribeSpec({
         val properties =
             mockk<IntegrationProperties> { every { webRedirectUri } returns "https://web.test/integrations" }
-        val controller = IntegrationController(mockk(), mockk(), mockk(), mockk(), properties)
+        val controller =
+            IntegrationController(
+                mockk(),
+                mockk(),
+                mockk(),
+                mockk(),
+                properties,
+                mockk(relaxed = true),
+                mockk(relaxed = true),
+                "https://api.test",
+            )
 
         describe("콜백이 실패하면") {
             it("provider 가 보낸 오류 문자열과 경로의 원문을 로그에 싣지 않는다") {

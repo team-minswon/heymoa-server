@@ -1,17 +1,24 @@
 package com.heymoa.integration.presentation.api
 
+import com.heymoa.auth.application.DesktopAuthHandler
+import com.heymoa.auth.presentation.api.dto.DesktopAuthorizeResponse
+import com.heymoa.auth.presentation.api.dto.DesktopConnectionTicketRequest
+import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.integration.application.CompleteToolConnectionService
 import com.heymoa.integration.application.DisconnectToolService
 import com.heymoa.integration.application.GetToolConnectionsService
+import com.heymoa.integration.application.OAuthStateHandler
 import com.heymoa.integration.application.StartToolConnectionService
 import com.heymoa.integration.application.exception.UnsupportedToolProviderException
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.IntegrationProperties
 import com.heymoa.integration.presentation.api.dto.ToolConnectionsResponse
 import jakarta.servlet.http.HttpServletRequest
+import jakarta.validation.Valid
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseCookie
@@ -20,6 +27,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.util.UriComponentsBuilder
@@ -33,8 +42,24 @@ class IntegrationController(
     private val disconnectToolService: DisconnectToolService,
     private val getToolConnectionsService: GetToolConnectionsService,
     private val properties: IntegrationProperties,
+    private val desktopAuthHandler: DesktopAuthHandler,
+    private val oAuthStateHandler: OAuthStateHandler,
+    @Value("\${app.api.base-url}") private val apiBaseUrl: String,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    @PostMapping("/v1/workspaces/{workspaceId}/integrations/{provider}/desktop-ticket")
+    fun desktopTicket(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable workspaceId: String,
+        @PathVariable provider: String,
+        @Valid @RequestBody body: DesktopConnectionTicketRequest,
+    ): ResponseEntity<AppResponse<DesktopAuthorizeResponse>> {
+        val ticket = desktopAuthHandler.start(body.state, null, principal.userId, workspaceId, parseProvider(provider))
+        return ResponseEntity.ok(
+            AppResponse.success(DesktopAuthorizeResponse("$apiBaseUrl/v1/auth/desktop/authorize?ticket=$ticket")),
+        )
+    }
 
     @GetMapping("/v1/workspaces/{workspaceId}/integrations/{provider}/authorize")
     fun authorize(
@@ -59,6 +84,26 @@ class IntegrationController(
         request: HttpServletRequest,
     ): ResponseEntity<Void> {
         val nonce = request.cookies?.firstOrNull { it.name == nonceCookieName(provider) }?.value
+        val desktopResult = if (!state.isNullOrBlank() && (
+                runCatching { oAuthStateHandler.isDesktop(state) }.getOrDefault(false)
+                )
+        ) {
+            // 쿠키 nonce 검증 뒤에만 Desktop flow를 소비한다. 임의 콜백으로 정상 흐름을 지울 수 없다.
+            runCatching {
+                val decoded = oAuthStateHandler.verify(state, nonce)
+                if (decoded.provider !=
+                    parseProvider(provider)
+                ) {
+                    throw com.heymoa.auth.application.exception.InvalidDesktopAuthException()
+                }
+                desktopAuthHandler.claimProvider(state, decoded.provider)
+                    ?: throw com.heymoa.auth.application.exception.InvalidDesktopAuthException()
+            }.getOrElse {
+                return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(properties.webRedirectUri)).build()
+            }
+        } else {
+            null
+        }
         val outcome = runCatching {
             require(error == null) { "provider가 오류를 반환했습니다: $error" }
             require(!code.isNullOrBlank() && !state.isNullOrBlank()) { "code/state가 없습니다." }
@@ -78,6 +123,19 @@ class IntegrationController(
                 "error" to provider.uppercase()
             },
         )
+        if (desktopResult != null) {
+            return ResponseEntity.status(HttpStatus.FOUND)
+                .header(HttpHeaders.SET_COOKIE, nonceCookie(nonceCookieName(provider), "", Duration.ZERO).toString())
+                .location(
+                    URI.create(
+                        DesktopBrowserAuthHandler.callback(
+                            desktopResult,
+                            if (outcome.isSuccess) "success" else "error",
+                        ),
+                    ),
+                )
+                .build()
+        }
         val redirect = UriComponentsBuilder.fromUriString(properties.webRedirectUri)
             .queryParam("provider", providerName)
             .queryParam("status", status)

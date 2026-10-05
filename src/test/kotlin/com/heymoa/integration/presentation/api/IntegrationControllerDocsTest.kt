@@ -3,6 +3,7 @@ package com.heymoa.integration.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.integration.application.CompleteToolConnectionService
 import com.heymoa.integration.application.DisconnectToolService
 import com.heymoa.integration.application.GetToolConnectionsService
@@ -36,8 +37,10 @@ import org.springframework.restdocs.headers.HeaderDocumentation.requestHeaders
 import org.springframework.restdocs.headers.HeaderDocumentation.responseHeaders
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
+import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
 import org.springframework.restdocs.request.ParameterDescriptor
 import org.springframework.restdocs.request.RequestDocumentation.parameterWithName
@@ -49,6 +52,9 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 
 class IntegrationControllerDocsTest : AbstractDocsTest() {
+    @Autowired
+    private lateinit var desktopAuthHandler: DesktopAuthHandler
+
     @Autowired
     private lateinit var startToolConnectionService: StartToolConnectionService
 
@@ -63,6 +69,75 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
 
     @Autowired
     private lateinit var integrationProperties: IntegrationProperties
+
+    @Test
+    @WithMockMember
+    fun `Desktop 연결 ticket을 앱 계정과 workspace에 결합한다`() {
+        val state = "s".repeat(43)
+        val ticket = "t".repeat(43)
+        every {
+            desktopAuthHandler.start(
+                state,
+                null,
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.WORKSPACE_ID,
+                ToolProvider.LINEAR,
+            )
+        } returns ticket
+        mockMvc.perform(
+            post(
+                "/v1/workspaces/{workspaceId}/integrations/{provider}/desktop-ticket",
+                DocsFixtures.WORKSPACE_ID,
+                "LINEAR",
+            )
+                .contentType(MediaType.APPLICATION_JSON).content("""{"state":"$state"}"""),
+        )
+            .andExpect(
+                status().isOk,
+            ).andExpect(
+                jsonPath("$.data.authorizeUrl").value("http://localhost:8080/v1/auth/desktop/authorize?ticket=$ticket"),
+            )
+            .andDo(
+                document(
+                    "createDesktopIntegrationTicket_Success",
+                    resourceDetails().tag(
+                        "Integration",
+                    ).summary(
+                        "데스크톱 도구 연결 ticket",
+                    ).description(
+                        "앱 ADMIN 계정과 workspace·provider에 결합한 일회용 ticket을 발급한다. 브라우저 Google 계정이 일치해야 연결된다.",
+                    ).requestSchema(
+                        Schema("DesktopConnectionTicketRequest"),
+                    ).responseSchema(Schema("DesktopAuthorizeResponse")),
+                    snippets = arrayOf(
+                        pathParameters(workspaceIdParameter(), providerParameter()),
+                        requestFields(
+                            fieldWithPath(
+                                "state",
+                            ).description(
+                                "앱이 생성한 callback state",
+                            ).docsField(JsonFieldType.STRING, minLength = 32, maxLength = 128),
+                        ),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                fieldWithPath(
+                                    "data.authorizeUrl",
+                                ).description("시스템 브라우저에서 열 URL").docsField(JsonFieldType.STRING),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+        verify(exactly = 1) {
+            desktopAuthHandler.start(
+                state,
+                null,
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.WORKSPACE_ID,
+                ToolProvider.LINEAR,
+            )
+        }
+    }
 
     @Test
     @WithMockMember

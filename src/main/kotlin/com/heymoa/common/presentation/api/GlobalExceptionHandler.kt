@@ -21,6 +21,7 @@ import com.heymoa.analysis.application.exception.MeetingReviewConfirmedException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
+import com.heymoa.auth.application.exception.InvalidDesktopAuthException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.common.domain.BaseException
@@ -146,6 +147,8 @@ class GlobalExceptionHandler {
     @ExceptionHandler(BaseException::class)
     fun handleBaseException(e: BaseException, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
         val errorType = when (e) {
+            is InvalidDesktopAuthException -> AppErrorType.BAD_REQUEST
+
             is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
 
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND

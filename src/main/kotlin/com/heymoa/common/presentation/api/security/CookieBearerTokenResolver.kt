@@ -8,7 +8,9 @@ import org.springframework.stereotype.Component
 @Component
 class CookieBearerTokenResolver(private val authProperties: AuthProperties) : BearerTokenResolver {
     override fun resolve(request: HttpServletRequest): String? {
-        if (request.method == "POST" && request.requestURI in ACCESS_TOKEN_FREE_PATHS) {
+        if (request.requestURI == "/v1/auth/desktop/authorize" ||
+            (request.method == "POST" && request.requestURI in ACCESS_TOKEN_FREE_PATHS)
+        ) {
             return null
         }
 
@@ -21,6 +23,7 @@ class CookieBearerTokenResolver(private val authProperties: AuthProperties) : Be
     companion object {
         // 재발급·로그아웃은 access 토큰을 쓰지 않는다. 그런데 쿠키가 있기만 하면 resource server
         // 필터가 검증하고, 깨졌거나 만료돼 있으면 컨트롤러 전에 401을 내 재발급 자체가 막힌다 (APP-599).
-        private val ACCESS_TOKEN_FREE_PATHS = setOf("/v1/auth/refresh", "/v1/auth/logout")
+        private val ACCESS_TOKEN_FREE_PATHS =
+            setOf("/v1/auth/refresh", "/v1/auth/logout", "/v1/auth/desktop/start", "/v1/auth/desktop/exchange")
     }
 }

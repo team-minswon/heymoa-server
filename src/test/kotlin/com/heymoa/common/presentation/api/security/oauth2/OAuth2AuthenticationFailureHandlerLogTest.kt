@@ -1,6 +1,7 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
 import ch.qos.logback.classic.Level
+import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.common.infra.AuthProperties
 import com.heymoa.support.log.LogCapture
 import io.kotest.core.spec.style.DescribeSpec
@@ -18,7 +19,12 @@ import org.springframework.security.oauth2.core.OAuth2Error
 class OAuth2AuthenticationFailureHandlerLogTest :
     DescribeSpec({
         val authProperties = mockk<AuthProperties>(relaxed = true)
-        val handler = OAuth2AuthenticationFailureHandler(authProperties, mockk(relaxed = true))
+        val handler =
+            OAuth2AuthenticationFailureHandler(
+                authProperties,
+                mockk(relaxed = true),
+                mockk<DesktopBrowserAuthHandler>(relaxed = true),
+            )
         val request = MockHttpServletRequest("GET", "/login/oauth2/code/google")
 
         fun failureLines(exception: OAuth2AuthenticationException) =
