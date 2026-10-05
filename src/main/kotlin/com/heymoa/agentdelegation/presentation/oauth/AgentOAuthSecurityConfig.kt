@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationServerConfigurer
 import org.springframework.security.config.http.SessionCreationPolicy
+import org.springframework.security.core.Authentication
 import org.springframework.security.oauth2.core.AuthorizationGrantType
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
@@ -32,9 +33,11 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient
 import org.springframework.security.oauth2.server.authorization.converter.OAuth2ClientRegistrationRegisteredClientConverter
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings
+import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2AuthorizationCodeRequestAuthenticationConverter
 import org.springframework.security.oauth2.server.resource.web.OAuth2ProtectedResourceMetadataFilter
 import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.authentication.AuthenticationConverter
 import org.springframework.security.web.authentication.HttpStatusEntryPoint
 import org.springframework.security.web.authentication.preauth.AbstractPreAuthenticatedProcessingFilter
 import org.springframework.security.web.savedrequest.NullRequestCache
@@ -75,6 +78,11 @@ class AgentOAuthSecurityConfig(
                 server.authorizationEndpoint { endpoint ->
                     endpoint.consentPage(endpoints.webConsent)
                     endpoint.errorResponseHandler(AgentOAuthAuthorizationErrorHandler())
+                    endpoint.authorizationRequestConverters { converters ->
+                        converters.replaceAll {
+                            if (it is OAuth2AuthorizationCodeRequestAuthenticationConverter) defaultScope(it) else it
+                        }
+                    }
                     endpoint.authenticationProviders { providers ->
                         providers.filterIsInstance<OAuth2AuthorizationCodeRequestAuthenticationProvider>()
                             .forEach { it.setAuthenticationValidator(REDIRECT_URI_VALIDATOR.andThen(SCOPE_VALIDATOR)) }
@@ -135,6 +143,9 @@ class AgentOAuthSecurityConfig(
                     .getAuthentication<OAuth2ClientRegistrationAuthenticationToken>()
                     .clientRegistration
                 val redirectUris = registration.redirectUris.orEmpty()
+                if (!AgentOAuthClientRules.fitsStorage(registration.clientName, redirectUris)) {
+                    throw registrationError("invalid_client_metadata", "client_name·redirect_uris 길이")
+                }
                 if (redirectUris.isEmpty() ||
                     redirectUris.any { !AgentOAuthClientRules.isRegistrable(it, properties.allowedRedirectHosts) }
                 ) {
@@ -151,6 +162,27 @@ class AgentOAuthSecurityConfig(
                     throw registrationError("invalid_client_metadata", "grant_types")
                 }
             }
+
+    /**
+     * 인가 요청에 scope 가 없으면 `mcp:read` 로 채운다. scope 는 선택 파라미터인데, SAS 는 비어 있으면 빈 채로 저장하고
+     * 동의 화면에도 빈 scope 를 넘긴다. 받을 수 있는 scope 가 이것 하나라 클라이언트마다 등록 값을 찾지 않는다.
+     */
+    private fun defaultScope(delegate: AuthenticationConverter) = AuthenticationConverter { request ->
+        val converted = delegate.convert(request)
+        if (converted is OAuth2AuthorizationCodeRequestAuthenticationToken && converted.scopes.isEmpty()) {
+            OAuth2AuthorizationCodeRequestAuthenticationToken(
+                converted.authorizationUri,
+                converted.clientId,
+                converted.principal as Authentication,
+                converted.redirectUri,
+                converted.state,
+                setOf(AgentOAuthEndpoints.SCOPE),
+                converted.additionalParameters,
+            )
+        } else {
+            converted
+        }
+    }
 
     /** 등록한 클라이언트는 scope `mcp:read` 하나, PKCE 필수, 동의 필수다. 토큰 수명·형식은 APP-886·887 이 정한다. */
     private fun toRegisteredClient(registration: OAuth2ClientRegistration): RegisteredClient {

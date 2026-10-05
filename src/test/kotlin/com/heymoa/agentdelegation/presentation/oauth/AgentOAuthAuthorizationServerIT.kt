@@ -100,6 +100,28 @@ class AgentOAuthAuthorizationServerIT(
     }
 
     @Test
+    fun `scope 를 빼고 인가를 요청하면 mcp_read 로 채워 동의 화면에 넘긴다`() {
+        val client = client("http://127.0.0.1/callback")
+
+        val response =
+            get(
+                "/oauth2/authorize?${authorizeQuery(client.clientId, "http://127.0.0.1:53682/callback", scope = null)}",
+                USER,
+            )
+
+        val consent = UriComponentsBuilder.fromUriString(location(response)).build()
+        assertThat(decode(requireNotNull(consent.queryParams.getFirst("scope")))).isEqualTo(AgentOAuthEndpoints.SCOPE)
+        val stored = jdbcTemplate.queryForObject(
+            "select authorized_scopes from oauth2_authorization where state = ?",
+            String::class.java,
+            decode(requireNotNull(consent.queryParams.getFirst("state"))),
+        )
+        assertThat(stored).isNull()
+        assertThat(jdbcTemplate.queryForObject("select attributes from oauth2_authorization", String::class.java))
+            .contains(AgentOAuthEndpoints.SCOPE)
+    }
+
+    @Test
     fun `loopback 은 포트만 다르면 받는다 — localhost 도`() {
         val ip = client("http://127.0.0.1/callback")
         val named = client("http://localhost:3118/callback")
@@ -182,6 +204,9 @@ class AgentOAuthAuthorizationServerIT(
             register(listOf("javascript:alert(1)")),
             register(listOf("http://127.0.0.1/callback"), scope = "mcp:read openid"),
             register(listOf("http://127.0.0.1/callback"), grantTypes = listOf("client_credentials")),
+            register(listOf("http://127.0.0.1/cb,https://evil.example/callback")),
+            register(listOf("http://127.0.0.1/callback"), clientName = "a".repeat(201)),
+            register(List(60) { "http://127.0.0.1/callback/$it" }),
         )
 
         rejected.forEach { assertThat(it.statusCode()).isEqualTo(400) }
@@ -217,9 +242,10 @@ class AgentOAuthAuthorizationServerIT(
         redirectUris: List<String>,
         scope: String? = AgentOAuthEndpoints.SCOPE,
         grantTypes: List<String> = listOf("authorization_code", "refresh_token"),
+        clientName: String = "Codex",
     ): HttpResponse<String> {
         val body = buildMap {
-            put("client_name", "Codex")
+            put("client_name", clientName)
             put("redirect_uris", redirectUris)
             put("grant_types", grantTypes)
             put("response_types", listOf("code"))
@@ -257,11 +283,12 @@ class AgentOAuthAuthorizationServerIT(
         redirectUri: String,
         challenge: String? = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
         method: String = "S256",
+        scope: String? = AgentOAuthEndpoints.SCOPE,
     ): String = buildList {
         add("response_type" to "code")
         add("client_id" to clientId)
         add("redirect_uri" to redirectUri)
-        add("scope" to AgentOAuthEndpoints.SCOPE)
+        scope?.let { add("scope" to it) }
         add("state" to "agent-state")
         add("resource" to "$API/mcp")
         challenge?.let {

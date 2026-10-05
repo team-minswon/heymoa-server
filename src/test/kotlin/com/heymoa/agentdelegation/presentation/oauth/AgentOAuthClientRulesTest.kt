@@ -33,6 +33,8 @@ class AgentOAuthClientRulesTest :
                     "https://claude.ai@evil.example/cb",
                     "http://127.0.0.1/cb#frag",
                     "not a uri",
+                    // SAS JDBC 저장소가 쉼표로 나눠 읽어, 저장 뒤 https://evil.example 이 따로 등록된다
+                    "http://127.0.0.1/cb,https://evil.example/callback",
                 ).forEach { AgentOAuthClientRules.isRegistrable(it, allowed) shouldBe false }
             }
         }
@@ -62,6 +64,14 @@ class AgentOAuthClientRulesTest :
                     "https://claude.ai:8443/cb",
                     setOf("https://claude.ai/cb"),
                 ) shouldBe false
+            }
+        }
+
+        describe("저장 열 길이는") {
+            it("이름 200자·쉼표로 이은 주소 1,000자까지 받는다") {
+                AgentOAuthClientRules.fitsStorage("a".repeat(200), listOf("http://127.0.0.1/cb")) shouldBe true
+                AgentOAuthClientRules.fitsStorage("a".repeat(201), listOf("http://127.0.0.1/cb")) shouldBe false
+                AgentOAuthClientRules.fitsStorage(null, List(60) { "http://127.0.0.1/callback/$it" }) shouldBe false
             }
         }
 
