@@ -1,0 +1,33 @@
+package com.heymoa.agentdelegation.infra.oauth
+
+import org.springframework.boot.context.properties.ConfigurationProperties
+import java.time.Duration
+
+/**
+ * 외부 에이전트 OAuth 인가 서버(APP-885). **꺼져 있으면 인가 서버 체인·저장소·정리 스케줄러가 등록되지 않아** `/mcp` 와
+ * 나머지 경로가 지금과 같다. 운영은 동의 화면·토큰 발급·갱신(APP-886·887·888)이 나간 뒤 켠다 — 먼저 켜면 개인 토큰이
+ * 만료된 Claude Code 가 401 안내를 보고 아직 없는 동의 화면으로 사용자를 데려간다.
+ */
+@ConfigurationProperties(prefix = "agent-oauth")
+data class AgentOAuthProperties(
+    val enabled: Boolean = false,
+    /**
+     * 돌아갈 주소로 받을 https 호스트. loopback(`127.0.0.1`·`localhost`·`[::1]`)의 http 는 이 목록과 상관없이 받는다.
+     * 아무 https 나 받으면 공격자가 자기 사이트를 등록하고 피해자의 「허락」 한 번으로 토큰을 가져간다.
+     */
+    val allowedRedirectHosts: Set<String> = setOf("claude.ai", "chatgpt.com"),
+    val registration: Registration = Registration(),
+    /** 등록한 지 이만큼 지났는데 인가 기록이 하나도 없는 클라이언트는 지운다. 클라이언트는 다시 등록하면 된다. */
+    val unusedClientTtl: Duration = Duration.ofHours(24),
+) {
+    /**
+     * 자체 등록 상한. claude.ai·ChatGPT 는 자기 서버 IP 로 등록해 사용자들이 IP 를 공유하므로 IP 상한을 넉넉히 두고, 한 곳이
+     * 예산을 다 쓰지 못하게 전체 상한을 따로 둔다.
+     */
+    data class Registration(
+        val perIp: Int = 60,
+        val perIpWindow: Duration = Duration.ofHours(1),
+        val total: Int = 1000,
+        val totalWindow: Duration = Duration.ofDays(1),
+    )
+}
