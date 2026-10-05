@@ -4,6 +4,7 @@ import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
+import java.time.Instant
 
 @Repository
 class MeetingAnalysisRequestRepositoryImpl(private val jpa: MeetingAnalysisRequestJpaRepository) :
@@ -15,4 +16,6 @@ class MeetingAnalysisRequestRepositoryImpl(private val jpa: MeetingAnalysisReque
     override fun findByIdForUpdate(id: String): MeetingAnalysisRequest? = jpa.findByIdForUpdate(id)
     override fun matchesCallback(id: String, body: String): Boolean = jpa.matchesCallback(id, body)
     override fun save(request: MeetingAnalysisRequest): MeetingAnalysisRequest = jpa.save(request)
+    override fun findExpiryCandidateIds(deadline: Instant): List<String> = jpa.findExpiryCandidateIds(deadline)
+    override fun markExpired(id: String, now: Instant): Int = jpa.markExpired(id, now)
 }
