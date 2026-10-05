@@ -1,6 +1,7 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthStorageConfig
+import com.heymoa.agentdelegation.presentation.scheduler.AgentOAuthCleanupScheduler
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.maps.shouldBeEmpty
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
@@ -15,14 +16,19 @@ import org.springframework.security.web.SecurityFilterChain
 class AgentOAuthDisabledTest :
     DescribeSpec({
         val runner = ApplicationContextRunner()
-            .withUserConfiguration(AgentOAuthStorageConfig::class.java, AgentOAuthSecurityConfig::class.java)
+            .withUserConfiguration(
+                AgentOAuthStorageConfig::class.java,
+                AgentOAuthSecurityConfig::class.java,
+                AgentOAuthCleanupScheduler::class.java,
+            )
 
         listOf("agent-oauth.enabled=false", null).forEach { property ->
-            it("${property ?: "값이 없으면"} 인가 서버 체인과 저장소가 올라오지 않는다") {
+            it("${property ?: "값이 없으면"} 인가 서버 체인·저장소·정리 스케줄러가 올라오지 않는다") {
                 (property?.let { runner.withPropertyValues(it) } ?: runner).run { context ->
                     context.getBeansOfType(SecurityFilterChain::class.java).shouldBeEmpty()
                     context.getBeansOfType(RegisteredClientRepository::class.java).shouldBeEmpty()
                     context.getBeansOfType(OAuth2AuthorizationService::class.java).shouldBeEmpty()
+                    context.getBeansOfType(AgentOAuthCleanupScheduler::class.java).shouldBeEmpty()
                 }
             }
         }
