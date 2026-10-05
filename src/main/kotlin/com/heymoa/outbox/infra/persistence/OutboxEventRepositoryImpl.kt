@@ -36,4 +36,6 @@ class OutboxEventRepositoryImpl(
     @Transactional(propagation = Propagation.MANDATORY)
     override fun claimPendingById(id: Long, now: Instant): OutboxEvent? =
         jpa.claimPendingId(id, now).firstOrNull()?.let { jpa.findById(it).orElse(null) }
+
+    override fun findOldestPendingCreatedAt(): Instant? = jpa.findOldestPendingCreatedAt()
 }

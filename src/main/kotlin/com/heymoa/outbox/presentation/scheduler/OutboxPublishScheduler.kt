@@ -27,6 +27,15 @@ class OutboxPublishScheduler(
         scheduler = OUTBOX_SCHEDULER,
     )
     fun publish() {
+        try {
+            drain()
+        } finally {
+            // 발행이 실패해도 정체는 재야 한다 -- 그때가 이 지표가 필요한 때다
+            publishOutboxHandler.observeOldestPending()
+        }
+    }
+
+    private fun drain() {
         repeat(batch) {
             if (!publishOutboxHandler.publishNext()) return
         }

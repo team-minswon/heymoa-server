@@ -19,4 +19,7 @@ interface OutboxEventRepository {
      * `null`** 이다. 부르는 쪽이 트랜잭션을 열어야 잠금이 유지된다.
      */
     fun claimPendingById(id: Long, now: Instant): OutboxEvent?
+
+    /** 아직 안 나간(`PENDING`) 행 중 가장 이른 생성 시각. 백오프 중인 것도 든다 -- 안 나간 것은 안 나간 것이다. */
+    fun findOldestPendingCreatedAt(): Instant?
 }

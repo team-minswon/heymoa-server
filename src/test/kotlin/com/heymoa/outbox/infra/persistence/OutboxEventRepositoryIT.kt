@@ -105,6 +105,22 @@ class OutboxEventRepositoryIT(
      * 없으면 둘째는 **막혀서 기다리다 타임아웃**하거나 같은 행을 준다.
      */
     @Test
+    fun `아직 안 나간 행 중 가장 이른 생성 시각을 준다`() {
+        assertThat(repository.findOldestPendingCreatedAt()).isNull()
+        val first = save("AGG0000000001")
+        val second = save("AGG0000000002")
+        val secondCreatedAt = inTx { repository.claimPendingById(second, Instant.now())!!.createdAt }
+
+        inTx { repository.claimPendingById(first, Instant.now())!!.markPublished(Instant.now()) }
+
+        // 나간 행은 빠진다 -- 남은 것의 생성 시각이다
+        assertThat(repository.findOldestPendingCreatedAt()).isEqualTo(secondCreatedAt)
+
+        inTx { repository.claimPendingById(second, Instant.now())!!.markPublished(Instant.now()) }
+        assertThat(repository.findOldestPendingCreatedAt()).isNull()
+    }
+
+    @Test
     fun `동시에 집으면 같은 행을 두 번 안 준다`() {
         save("AGG0000000001")
         save("AGG0000000002")

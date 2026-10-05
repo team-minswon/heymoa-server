@@ -1,7 +1,9 @@
 package com.heymoa.outbox.application
 
+import com.heymoa.outbox.application.exception.OutboxSendTimeoutException
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.outbox.domain.OutboxEventStatus
+import com.heymoa.outbox.infra.OutboxMetrics
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -14,6 +16,7 @@ class PublishOutboxHandler(
     private val repository: OutboxEventRepository,
     dispatchers: List<OutboxDispatcher>,
     private val clock: Clock,
+    private val metrics: OutboxMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -31,6 +34,7 @@ class PublishOutboxHandler(
             }
         }
         .mapValues { (_, ds) -> ds.single() }
+        .also { metrics.prime(it.keys) }
 
     /**
      * **한 트랜잭션에 한 건**이다. 집기와 내보내기가 같은 트랜잭션 안에 있어야 `SKIP LOCKED` 의
@@ -64,6 +68,12 @@ class PublishOutboxHandler(
         return true
     }
 
+    /**
+     * 아직 안 나간 행 중 가장 오래된 것의 나이를 지표에 둔다. 발행 poller 가 주기마다 부른다 --
+     * 지표를 내보내는 스레드가 DB 를 부르면 풀이 마를 때 그 스레드까지 선다.
+     */
+    fun observeOldestPending() = metrics.oldestPending(repository.findOldestPendingCreatedAt())
+
     private fun publish(event: OutboxEvent, now: Instant) {
         val dispatcher = byType[event.eventType]
         if (dispatcher == null) {
@@ -75,10 +85,14 @@ class PublishOutboxHandler(
             return
         }
 
+        val startedAt = System.nanoTime()
         try {
             dispatcher.dispatch(event)
+            // 앞선 시도가 실패로 남은 행이다. 그 시도가 시한 초과였다면 실제로는 두 번 나갔을 수 있다
+            metrics.published(event.eventType, elapsedSince(startedAt), retried = event.retryCount > 0)
             event.markPublished(now)
         } catch (e: Exception) {
+            metrics.failed(event.eventType, elapsedSince(startedAt), timedOut = e is OutboxSendTimeoutException)
             // **롤백하지 않는다.** 롤백하면 retryCount 도 같이 날아가 실패가 안 남는다
             //
             // **예외를 통째로 안 남긴다.** 여기는 모든 도메인의 실패가 지나는 자리라 그 예외가
@@ -105,6 +119,8 @@ class PublishOutboxHandler(
             }
         }
     }
+
+    private fun elapsedSince(startedAt: Long) = Duration.ofNanos(System.nanoTime() - startedAt)
 
     private companion object {
         val UNKNOWN_EVENT_BACKOFF: Duration = Duration.ofMinutes(1)
