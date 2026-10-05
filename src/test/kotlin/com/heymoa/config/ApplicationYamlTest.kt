@@ -1,5 +1,7 @@
 package com.heymoa.config
 
+import com.heymoa.common.infra.TestTraffic
+import com.heymoa.common.infra.Traffic
 import com.zaxxer.hikari.HikariConfig
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -9,6 +11,7 @@ import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.springframework.boot.env.YamlPropertySourceLoader
+import org.springframework.core.convert.support.DefaultConversionService
 import org.springframework.core.env.EnumerablePropertySource
 import org.springframework.core.io.ClassPathResource
 import tools.jackson.databind.ObjectMapper
@@ -145,6 +148,22 @@ class ApplicationYamlTest :
                         "management.server.port",
                         "management.endpoints.web.exposure.include",
                     )
+            }
+        }
+
+        // 목록 밖 시험 워크스페이스는 전부 user 로 잡혀 사용자 SLI 를 채운다 (APP-875). 운영 값은 이 기본값이다 --
+        // 커밋된 태스크 정의에 METRICS_TEST_WORKSPACE_IDS 가 없다. 쉼표 문자열이 집합으로 갈리는 것까지 본다
+        describe("prod 프로필은") {
+            it("시험 워크스페이스 목록의 기본값을 TestTraffic 이 시험으로 가른다") {
+                val raw = documentOf("prod")["app.metrics.test-workspace-ids"].toString()
+                val ids = DefaultConversionService().convert(
+                    raw.replace(Regex(Regex.escape("\u0024{") + "[A-Z_]+:([^}]*)}"), "$1"),
+                    Set::class.java,
+                )!!.map { it.toString() }.toSet()
+                val traffic = TestTraffic(ids)
+
+                listOf("0R1Q3TMN6P4QY", "0RSQB39CHT4ZV").forEach { traffic.of { it } shouldBe Traffic.TEST }
+                traffic.of { "0R1Q2CDBEP4NP" } shouldBe Traffic.USER
             }
         }
     })

@@ -504,8 +504,12 @@ count by (__name__) ({__name__=~"transcription_.*|agentchat_.*", job="heymoa/hey
 
 사용자 SLI 를 먹이는 계측에 `traffic` 태그(`test`·`user`)가 붙는다. 운영검증 스크립트가 쓰는 워크스페이스를
 `app.metrics.test-workspace-ids`(env `METRICS_TEST_WORKSPACE_IDS`, 쉼표 구분)에 두면 거기서 난 것이 `test` 다.
-prod 프로필 기본값이 `0R1Q3TMN6P4QY` 라 태스크 정의에 따로 넣을 것은 없다. 목록이 비면 전부 `user` 이고 워크스페이스를 찾는
-조회도 안 한다. 사용자 패널은 `traffic="user"` 로 거른다 — 태그를 안 거는 `sum` 은 전처럼 둘을 합친다.
+
+**운영 목록은 `application.yml` prod 문서의 기본값이 정본이다.** `deploy/ecs/taskdef.json` 에 이 환경변수가 없고, 배포가
+그 파일로 라이브 리비전을 덮으므로 콘솔에서 넣은 값도 다음 배포에 사라진다. 시험 워크스페이스를 더하거나 뺄 때는 그 기본값을
+고친다(검증 판과 시험 보조 둘, APP-875). 태스크 정의에 환경변수를 두면 그것이 기본값을 이긴다. 목록이 비면 전부 `user` 이고
+워크스페이스를 찾는 조회도 안 한다. 목록에 없는 시험·개발 워크스페이스는 `user` 로 잡힌다 — 분류는 목록뿐이다.
+사용자 패널은 `traffic="user"` 로 거른다 — 태그를 안 거는 `sum` 은 전처럼 둘을 합친다.
 
 | 계측 | 태그 |
 |---|---|
@@ -525,6 +529,20 @@ prod 프로필 기본값이 `0R1Q3TMN6P4QY` 라 태스크 정의에 따로 넣�
 
 `transcription_session_interrupted_total` 은 세션을 닫은 쪽이 한 번 센다. 워치독·새 시작·회의 종료가 닫은 녹음은
 그 자리(`InterruptOpenTranscriptionSessionHandler`)가 세고, 스트림이 뒤늦게 접을 때는 세지 않는다.
+
+### 아웃박스 발행 (APP-875)
+
+발행은 DB 트랜잭션을 쥔 채 단일 poller 에서 나가므로 SQS 한 건이 매달리면 뒤가 다 선다. `SendMessage` 에만 시한
+(`aws.sqs.send.*`, env `AWS_SQS_SEND_CALL_TIMEOUT`·`AWS_SQS_SEND_ATTEMPT_TIMEOUT`)을 건다. 값은 `application.yml` 이
+정본이고, 전체 시한이 `outbox.publish.interval` 보다 짧지 않으면 기동이 실패한다. 시한을 넘긴 행은 실패로 남고 백오프 뒤
+재시도된다 — 로그 `아웃박스 발행 실패` 의 `exception=OutboxSendTimeoutException`.
+
+| 계측 | 태그 | 볼 것 |
+|---|---|---|
+| `outbox_send_failed_total` | `event_type` `reason`(`timeout`·`error`) | 0 선등록. 늘면 SQS 지연·오류 |
+| `outbox_republished_total` | `event_type` | 앞선 시도가 실패로 남은 행을 다시 보냄. 중복 발행 가능성의 상한 |
+| `outbox_pending_oldest_age_seconds` | 없음 | 안 나간 행 중 가장 오래된 것의 나이. poller 가 멈추면 계속 자란다 |
+| `outbox_send_duration` | `event_type` `outcome` | 디스패처 호출 소요. 표본이 있어야 계열이 생긴다 |
 
 ### 비용과 한도
 

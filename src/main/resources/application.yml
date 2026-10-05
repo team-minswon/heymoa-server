@@ -584,8 +584,10 @@ app:
   api:
     base-url: https://api.heymoa.app
   metrics:
-    # 검증 판 워크스페이스. 운영검증 스크립트·수동 시험이 사용자 SLI 에 섞이지 않게 한다
-    test-workspace-ids: ${METRICS_TEST_WORKSPACE_IDS:0R1Q3TMN6P4QY}
+    # 시험 워크스페이스(쉼표 구분). 운영검증 스크립트·수동 시험이 사용자 SLI 에 섞이지 않게 한다. 운영 값은 이
+    # 기본값이다 -- deploy/ecs/taskdef.json 에 METRICS_TEST_WORKSPACE_IDS 가 없다. 0R1Q3TMN6P4QY 검증 판,
+    # 0RSQB39CHT4ZV 시험 보조 (APP-875)
+    test-workspace-ids: ${METRICS_TEST_WORKSPACE_IDS:0R1Q3TMN6P4QY,0RSQB39CHT4ZV}
 
 analysis:
   ai:
