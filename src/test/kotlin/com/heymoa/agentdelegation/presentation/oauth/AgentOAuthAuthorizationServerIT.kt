@@ -167,8 +167,12 @@ class AgentOAuthAuthorizationServerIT(
         val consent = post("/oauth2/authorize", "client_id=${client.clientId}&state=x&scope=mcp%3Aread", USER)
         val token = post("/oauth2/token", "grant_type=authorization_code&client_id=${client.clientId}&code=x")
 
+        // 인코딩한 경로도 SAS 는 같은 엔드포인트로 읽는다 — 닫는 필터가 같은 매처로 봐야 한다
+        val encoded = post("/oauth2/%61uthorize", "client_id=${client.clientId}&state=x&scope=mcp%3Aread", USER)
+
         assertThat(consent.statusCode()).isEqualTo(403)
         assertThat(token.statusCode()).isEqualTo(403)
+        assertThat(encoded.statusCode()).isEqualTo(403)
     }
 
     @Test
@@ -207,6 +211,11 @@ class AgentOAuthAuthorizationServerIT(
             register(listOf("http://127.0.0.1/cb,https://evil.example/callback")),
             register(listOf("http://127.0.0.1/callback"), clientName = "a".repeat(201)),
             register(List(60) { "http://127.0.0.1/callback/$it" }),
+            register(
+                listOf("http://127.0.0.1/callback"),
+                extra = mapOf("jwks_uri" to "https://claude.ai/" + "a".repeat(2100)),
+            ),
+            register(listOf("http://127.0.0.1/callback"), authMethod = "private_key_jwt"),
         )
 
         rejected.forEach { assertThat(it.statusCode()).isEqualTo(400) }
@@ -232,10 +241,12 @@ class AgentOAuthAuthorizationServerIT(
     }
 
     @Test
-    fun `모든 IP 를 합친 1일 상한을 넘으면 429 다`() {
+    fun `모든 IP 를 합친 1일 상한을 넘으면 429 다 — 인코딩한 경로로 와도`() {
         seedAttempts("203.0.113.7", count = 1000)
 
         assertThat(register(listOf("http://127.0.0.1/callback")).statusCode()).isEqualTo(429)
+        assertThat(register(listOf("http://127.0.0.1/callback"), path = "/oauth2/%72egister").statusCode())
+            .isEqualTo(429)
     }
 
     private fun register(
@@ -243,17 +254,21 @@ class AgentOAuthAuthorizationServerIT(
         scope: String? = AgentOAuthEndpoints.SCOPE,
         grantTypes: List<String> = listOf("authorization_code", "refresh_token"),
         clientName: String = "Codex",
+        authMethod: String = "none",
+        extra: Map<String, Any> = emptyMap(),
+        path: String = "/oauth2/register",
     ): HttpResponse<String> {
         val body = buildMap {
             put("client_name", clientName)
             put("redirect_uris", redirectUris)
             put("grant_types", grantTypes)
             put("response_types", listOf("code"))
-            put("token_endpoint_auth_method", "none")
+            put("token_endpoint_auth_method", authMethod)
             scope?.let { put("scope", it) }
+            putAll(extra)
         }
         return send(
-            HttpRequest.newBuilder(uri("/oauth2/register"))
+            HttpRequest.newBuilder(uri(path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))),
             null,

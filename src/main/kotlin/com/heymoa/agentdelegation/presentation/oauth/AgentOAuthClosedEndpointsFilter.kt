@@ -5,6 +5,9 @@ import com.heymoa.common.presentation.api.security.AppResponseWriter
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.springframework.http.HttpMethod
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
+import org.springframework.security.web.util.matcher.OrRequestMatcher
 import org.springframework.web.filter.OncePerRequestFilter
 
 /**
@@ -15,24 +18,27 @@ import org.springframework.web.filter.OncePerRequestFilter
  *   로는 막히지 않는다 — 그래서 그 필터 앞에서 막는다
  * - 토큰 조회·철회·device 엔드포인트는 MCP 클라이언트 흐름에 쓰이지 않는다. 끊기는 위임 회수로 한다
  *
+ * 경로는 SAS 와 같은 [PathPatternRequestMatcher] 로 본다. `requestURI` 를 문자열로 비교하면 `/oauth2/%61uthorize` 처럼
+ * 인코딩한 경로가 이 필터를 지나 SAS 에는 같은 엔드포인트로 닿는다.
+ *
  * **스프링 빈이 아니다.** [AgentOAuthSecurityConfig] 가 만든다.
  */
 class AgentOAuthClosedEndpointsFilter(private val responseWriter: AppResponseWriter) : OncePerRequestFilter() {
+    private val closed = OrRequestMatcher(
+        listOf(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, AUTHORIZE_PATH)) +
+            CLOSED_PATHS.map { PathPatternRequestMatcher.withDefaults().matcher(it) },
+    )
+
     override fun doFilterInternal(
         request: HttpServletRequest,
         response: HttpServletResponse,
         filterChain: FilterChain,
     ) {
-        if (isClosed(request)) {
+        if (closed.matches(request)) {
             responseWriter.writeError(response, AppErrorType.FORBIDDEN)
             return
         }
         filterChain.doFilter(request, response)
-    }
-
-    private fun isClosed(request: HttpServletRequest): Boolean {
-        val path = request.requestURI.removePrefix(request.contextPath)
-        return (request.method == "POST" && path == AUTHORIZE_PATH) || path in CLOSED_PATHS
     }
 
     companion object {

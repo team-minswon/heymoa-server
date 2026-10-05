@@ -83,6 +83,9 @@ class AgentOAuthClientRulesTest :
                 AgentOAuthClientRules.isRegistrableGrantTypes(listOf("authorization_code", "refresh_token")) shouldBe
                     true
                 AgentOAuthClientRules.isRegistrableGrantTypes(listOf("client_credentials")) shouldBe false
+                AgentOAuthClientRules.isRegistrableAuthMethod("none") shouldBe true
+                AgentOAuthClientRules.isRegistrableAuthMethod(null) shouldBe true
+                AgentOAuthClientRules.isRegistrableAuthMethod("private_key_jwt") shouldBe false
             }
         }
     })

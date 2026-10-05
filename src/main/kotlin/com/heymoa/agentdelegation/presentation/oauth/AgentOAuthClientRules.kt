@@ -49,6 +49,10 @@ object AgentOAuthClientRules {
     /** 등록에서 받는 scope 는 `mcp:read` 하나뿐이다. 비어 있으면 서버가 `mcp:read` 를 준다. */
     fun isRegistrableScope(scopes: Collection<String>, allowed: String): Boolean = scopes.all { it == allowed }
 
+    /** 공개 클라이언트(`none`)와 client secret 방식만 받는다. 비어 있으면 SAS 가 `client_secret_basic` 으로 채운다. */
+    fun isRegistrableAuthMethod(method: String?): Boolean =
+        method == null || method in setOf("none", "client_secret_basic", "client_secret_post")
+
     /** 인가 코드와 그 갱신만 쓴다. 비어 있으면 SAS 가 인가 코드로 채운다. */
     fun isRegistrableGrantTypes(grantTypes: Collection<String>): Boolean =
         grantTypes.all { it == "authorization_code" || it == "refresh_token" }

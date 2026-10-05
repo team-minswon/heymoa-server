@@ -161,6 +161,13 @@ class AgentOAuthSecurityConfig(
                 if (!AgentOAuthClientRules.isRegistrableGrantTypes(registration.grantTypes.orEmpty())) {
                     throw registrationError("invalid_client_metadata", "grant_types")
                 }
+                // 서명 키로 클라이언트를 인증하는 방식은 받지 않는다. 쓰지 않는 jwks_uri 를 받으면 길이 제한 없이
+                // client_settings 에 실려 저장에서 터진다
+                if (registration.jwkSetUrl != null ||
+                    !AgentOAuthClientRules.isRegistrableAuthMethod(registration.tokenEndpointAuthenticationMethod)
+                ) {
+                    throw registrationError("invalid_client_metadata", "token_endpoint_auth_method·jwks_uri")
+                }
             }
 
     /**
