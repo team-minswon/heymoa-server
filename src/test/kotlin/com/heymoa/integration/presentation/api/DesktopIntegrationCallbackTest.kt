@@ -37,8 +37,8 @@ class DesktopIntegrationCallbackTest :
             "https://api.test",
         )
         beforeEach { clearMocks(flows, complete) }
-        fun request(nonce: String) = MockHttpServletRequest().apply {
-            setCookies(Cookie("integration_oauth_nonce_LINEAR", nonce))
+        fun request(nonce: String, desktop: Boolean = true) = MockHttpServletRequest().apply {
+            setCookies(Cookie("integration_${if (desktop) "desktop_" else ""}oauth_nonce_LINEAR", nonce))
         }
         describe("Desktop provider callback") {
             listOf("없는", "거부된").forEach { reason ->
@@ -61,10 +61,29 @@ class DesktopIntegrationCallbackTest :
                 verify(exactly = 0) { flows.claimProvider(any(), any()) }
                 verify(exactly = 0) { complete(any(), any(), any()) }
             }
+            it("Desktop state는 웹 nonce 쿠키가 일치해도 채널을 바꾸지 않는다") {
+                val issued = states.issueDesktop("workspace", "user", ToolProvider.LINEAR)
+                val result = controller.callback(
+                    "LINEAR",
+                    "code",
+                    issued.state,
+                    null,
+                    request(issued.nonce, desktop = false),
+                )
+                result.headers["Set-Cookie"].isNullOrEmpty() shouldBe true
+                verify(exactly = 0) { flows.claimProvider(any(), any()) }
+                verify(exactly = 0) { complete(any(), any(), any()) }
+            }
             it("일반 웹 state는 기존 연결 서비스에서 처리한다") {
                 val issued = states.issue("workspace", "user", ToolProvider.LINEAR)
                 every { complete(issued.state, issued.nonce, "code") } returns ToolProvider.LINEAR
-                val result = controller.callback("LINEAR", "code", issued.state, null, request(issued.nonce))
+                val result = controller.callback(
+                    "LINEAR",
+                    "code",
+                    issued.state,
+                    null,
+                    request(issued.nonce, desktop = false),
+                )
                 result.headers.location.toString() shouldBe
                     "${properties.webRedirectUri}?provider=LINEAR&status=connected"
                 verify(exactly = 0) { flows.claimProvider(any(), any()) }

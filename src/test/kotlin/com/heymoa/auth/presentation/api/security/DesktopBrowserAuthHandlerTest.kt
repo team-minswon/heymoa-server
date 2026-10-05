@@ -96,7 +96,8 @@ class DesktopBrowserAuthHandlerTest :
                 val response = MockHttpServletResponse()
                 handler.success(ticket, "user", response) shouldBe
                     "https://linear.app/oauth/authorize?state=provider-state"
-                response.getHeader("Set-Cookie")!!.contains("integration_oauth_nonce_LINEAR=nonce") shouldBe true
+                response.getHeader("Set-Cookie")!!.contains("integration_desktop_oauth_nonce_LINEAR=nonce") shouldBe
+                    true
                 response.getHeader("Set-Cookie")!!.contains("HttpOnly") shouldBe true
                 verify(exactly = 1) { flows.awaitProvider(ticket, "provider-state") }
             }

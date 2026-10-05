@@ -49,7 +49,7 @@ class DesktopBrowserAuthHandler(
                 handler.awaitProvider(ticket, state)
                 response.addHeader(
                     HttpHeaders.SET_COOKIE,
-                    ResponseCookie.from("integration_oauth_nonce_${result.provider.name}", started.nonce)
+                    ResponseCookie.from("$PROVIDER_NONCE_COOKIE_PREFIX${result.provider.name}", started.nonce)
                         .httpOnly(
                             true,
                         ).secure(
@@ -79,6 +79,8 @@ class DesktopBrowserAuthHandler(
     }
 
     companion object {
+        const val PROVIDER_NONCE_COOKIE_PREFIX = "integration_desktop_oauth_nonce_"
+
         fun callback(result: DesktopAuthHandler.BrowserResult, status: String): String {
             val builder = UriComponentsBuilder.fromUri(
                 URI.create(

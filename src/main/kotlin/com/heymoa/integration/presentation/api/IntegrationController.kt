@@ -83,11 +83,11 @@ class IntegrationController(
         @RequestParam(required = false) error: String?,
         request: HttpServletRequest,
     ): ResponseEntity<Void> {
-        val nonce = request.cookies?.firstOrNull { it.name == nonceCookieName(provider) }?.value
-        val desktopResult = if (!state.isNullOrBlank() && (
-                runCatching { oAuthStateHandler.isDesktop(state) }.getOrDefault(false)
-                )
-        ) {
+        val desktop = !state.isNullOrBlank() && (
+            runCatching { oAuthStateHandler.isDesktop(state) }.getOrDefault(false)
+            )
+        val nonce = request.cookies?.firstOrNull { it.name == nonceCookieName(provider, desktop) }?.value
+        val desktopResult = if (desktop) {
             // 쿠키 nonce 검증 뒤에만 Desktop flow를 소비한다. 임의 콜백으로 정상 흐름을 지울 수 없다.
             runCatching {
                 val decoded = oAuthStateHandler.verify(state, nonce)
@@ -125,7 +125,10 @@ class IntegrationController(
         )
         if (desktopResult != null) {
             return ResponseEntity.status(HttpStatus.FOUND)
-                .header(HttpHeaders.SET_COOKIE, nonceCookie(nonceCookieName(provider), "", Duration.ZERO).toString())
+                .header(
+                    HttpHeaders.SET_COOKIE,
+                    nonceCookie(nonceCookieName(provider, desktop), "", Duration.ZERO).toString(),
+                )
                 .location(
                     URI.create(
                         DesktopBrowserAuthHandler.callback(
@@ -177,7 +180,8 @@ class IntegrationController(
         .getOrElse { throw UnsupportedToolProviderException() }
 
     // provider별로 쿠키를 분리해 동시 연동(여러 탭/여러 provider)이 서로의 nonce를 덮어쓰지 않게 한다.
-    private fun nonceCookieName(provider: String): String = "$NONCE_COOKIE_PREFIX${provider.uppercase()}"
+    private fun nonceCookieName(provider: String, desktop: Boolean = false): String =
+        "${if (desktop) DesktopBrowserAuthHandler.PROVIDER_NONCE_COOKIE_PREFIX else NONCE_COOKIE_PREFIX}${provider.uppercase()}"
 
     private fun nonceCookie(name: String, value: String, maxAge: Duration): ResponseCookie =
         ResponseCookie.from(name, value)

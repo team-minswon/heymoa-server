@@ -178,7 +178,7 @@ class DesktopAuthHandlerIT(
         }
         repository.saveAndFlush(flow)
         val request = MockHttpServletRequest().apply {
-            setCookies(Cookie("integration_oauth_nonce_LINEAR", issued.nonce))
+            setCookies(Cookie("integration_desktop_oauth_nonce_LINEAR", issued.nonce))
         }
         val expired = controller.callback("LINEAR", "code", issued.state, null, request)
         assertThat(expired.headers.location.toString()).isEqualTo(properties.webRedirectUri)

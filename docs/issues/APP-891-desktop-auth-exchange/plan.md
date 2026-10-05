@@ -80,3 +80,9 @@ Electron callback 수신·remote web UI는 APP-893에서 처리한다. 부모 �
 ### RFC 8252 URI 문법 보정
 
 전체 2,703개 통과 뒤 private callback URI와 그 기대값만 naming authority 없는 `app.heymoa:/auth/callback`·`app.heymoa:/integrations/callback`으로 보정했다. REST/DB/Google callback은 바뀌지 않았다. Desktop/OAuth scoped 51개가 통과했고 연결 callback의 실제 single-slash 직렬화 assertion을 포함한 callback 단위 6개도 통과했다. 추가 `spotlessCheck`가 통과했다. 생성 REST에는 private URI 설명이 없으며 기존 exact mirror는 그대로다. 최종 spec checkpoint는 `e9070f6`이다.
+
+### 최신 dev와 provider nonce 경계 검토
+
+서버 dev `9f2b703` 위에 APP-891을 올린 로컬 후보에서 웹과 Desktop이 동일 provider nonce 쿠키를 공유하는 경계를 발견했다. LINEAR/GITHUB의 웹-first·Desktop-first callback 회귀 네 개를 먼저 실패시킨 뒤 Desktop 쿠키를 별도 채널로 분리했다. 서명을 검증한 state가 채널을 결정하고, 해당 채널 nonce만 검증·삭제하며 다른 채널 쿠키로 대체하지 않는다. Google OAuth authorization cookie 분리는 그대로다. REST 계약은 바뀌지 않는다.
+
+설계 반영은 `docs/app-891/provider-nonce-isolation` @ `81cab3d`, 기존 APP-891 spec의 연결 설계 절이다. 수정 후 관련 callback·OAuth 순서·DB flow 집중 29개가 통과했다. 최종 후보의 전체 `spotlessCheck build` 결과와 실제 provider E2E는 Linear에 기록한다. 로컬 후보는 부모가 PRO 반영과 배포를 조율하기 전까지 원격으로 올리지 않는다.
