@@ -21,7 +21,7 @@ import java.time.Clock
  * 외부 에이전트가 붙는 `/mcp`. 쿠키 인증과 섞지 않는다 — 에이전트는 쿠키가 아니라 개인 토큰을 들고 오고,
  * 섞으면 브라우저에 로그인된 쿠키만으로 MCP 를 부를 수 있게 된다.
  *
- * 순서는 `/internal`(1) 다음, 경로를 가리지 않는 쿠키 체인(3) 앞이다.
+ * 순서는 `/internal`(1) 다음, 외부 에이전트 OAuth 인가 서버(3)와 경로를 가리지 않는 쿠키 체인(4) 앞이다.
  */
 @Configuration
 class McpSecurityConfig(
