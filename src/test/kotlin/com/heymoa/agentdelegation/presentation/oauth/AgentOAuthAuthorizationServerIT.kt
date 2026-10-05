@@ -47,7 +47,7 @@ class AgentOAuthAuthorizationServerIT(
 
         assertThat(metadata["issuer"]).isEqualTo(API)
         assertThat(metadata["authorization_endpoint"]).isEqualTo("$API/oauth2/authorize")
-        assertThat(metadata["registration_endpoint"]).isNull()
+        assertThat(metadata["registration_endpoint"]).isEqualTo("$API/oauth2/register")
         assertThat(metadata["code_challenge_methods_supported"]).isEqualTo(listOf("S256"))
         assertThat(metadata["grant_types_supported"]).isEqualTo(listOf("authorization_code", "refresh_token"))
         assertThat(metadata["token_endpoint_auth_methods_supported"] as List<*>).contains("none")
@@ -147,6 +147,98 @@ class AgentOAuthAuthorizationServerIT(
 
         assertThat(consent.statusCode()).isEqualTo(403)
         assertThat(token.statusCode()).isEqualTo(403)
+    }
+
+    @Test
+    fun `공개 등록한 클라이언트는 mcp_read 와 PKCE·동의 필수를 받고 그대로 인가 요청까지 간다`() {
+        val response =
+            register(redirectUris = listOf("http://127.0.0.1:53682/callback"), scope = AgentOAuthEndpoints.SCOPE)
+
+        assertThat(response.statusCode()).isEqualTo(201)
+        val body = mapper.readValue(response.body(), Map::class.java)
+        assertThat(body["scope"]).isEqualTo(AgentOAuthEndpoints.SCOPE)
+        assertThat(body["token_endpoint_auth_method"]).isEqualTo("none")
+        val clientId = body["client_id"] as String
+        val saved = requireNotNull(clients.findByClientId(clientId))
+        assertThat(saved.clientSettings.isRequireProofKey).isTrue()
+        assertThat(saved.clientSettings.isRequireAuthorizationConsent).isTrue()
+        val authorize = get("/oauth2/authorize?${authorizeQuery(clientId, "http://127.0.0.1:61000/callback")}", USER)
+        assertThat(location(authorize)).startsWith("$WEB/oauth/consent?")
+    }
+
+    @Test
+    fun `scope 없이 등록해도 mcp_read 를 준다`() {
+        val response = register(redirectUris = listOf("http://localhost:3118/callback"), scope = null)
+
+        assertThat(response.statusCode()).isEqualTo(201)
+        assertThat(mapper.readValue(response.body(), Map::class.java)["scope"]).isEqualTo(AgentOAuthEndpoints.SCOPE)
+    }
+
+    @Test
+    fun `허용 밖 돌아갈 주소·다른 scope·다른 grant type 은 등록을 거절한다`() {
+        val rejected = listOf(
+            register(listOf("https://evil.example/callback")),
+            register(listOf("http://evil.example/callback")),
+            register(listOf("javascript:alert(1)")),
+            register(listOf("http://127.0.0.1/callback"), scope = "mcp:read openid"),
+            register(listOf("http://127.0.0.1/callback"), grantTypes = listOf("client_credentials")),
+        )
+
+        rejected.forEach { assertThat(it.statusCode()).isEqualTo(400) }
+        assertThat(json(rejected[0], 400)["error"]).isEqualTo("invalid_redirect_uri")
+        assertThat(json(rejected[3], 400)["error"]).isEqualTo("invalid_client_metadata")
+        assertThat(jdbcTemplate.queryForObject("select count(*) from oauth2_registered_client", Long::class.java))
+            .isZero()
+    }
+
+    @Test
+    fun `같은 IP 에서 1시간 상한을 넘으면 429 와 다시 시도 시각을 준다`() {
+        assertThat(register(listOf("http://127.0.0.1/callback")).statusCode()).isEqualTo(201)
+        val ip =
+            requireNotNull(
+                jdbcTemplate.queryForObject("select ip from agent_oauth_registration_attempts", String::class.java),
+            )
+        seedAttempts(ip, count = 59)
+
+        val limited = register(listOf("http://127.0.0.1/callback"))
+
+        assertThat(limited.statusCode()).isEqualTo(429)
+        assertThat(limited.headers().firstValue("Retry-After").orElseThrow().toLong()).isPositive()
+    }
+
+    @Test
+    fun `모든 IP 를 합친 1일 상한을 넘으면 429 다`() {
+        seedAttempts("203.0.113.7", count = 1000)
+
+        assertThat(register(listOf("http://127.0.0.1/callback")).statusCode()).isEqualTo(429)
+    }
+
+    private fun register(
+        redirectUris: List<String>,
+        scope: String? = AgentOAuthEndpoints.SCOPE,
+        grantTypes: List<String> = listOf("authorization_code", "refresh_token"),
+    ): HttpResponse<String> {
+        val body = buildMap {
+            put("client_name", "Codex")
+            put("redirect_uris", redirectUris)
+            put("grant_types", grantTypes)
+            put("response_types", listOf("code"))
+            put("token_endpoint_auth_method", "none")
+            scope?.let { put("scope", it) }
+        }
+        return send(
+            HttpRequest.newBuilder(uri("/oauth2/register"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))),
+            null,
+        )
+    }
+
+    private fun seedAttempts(ip: String, count: Int) {
+        jdbcTemplate.batchUpdate(
+            "insert into agent_oauth_registration_attempts (id, ip, attempted_at) values (?, ?, now() - interval '1 minute')",
+            (1..count).map { arrayOf<Any>(UUID.randomUUID().toString().take(13), ip) },
+        )
     }
 
     private fun client(redirectUri: String): RegisteredClient = RegisteredClient.withId(UUID.randomUUID().toString())

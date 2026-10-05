@@ -1,6 +1,8 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
+import com.heymoa.agentdelegation.application.AgentOAuthRegistrationLimitHandler
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
+import com.heymoa.agentdelegation.infra.oauth.AgentOAuthProperties
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
@@ -14,12 +16,22 @@ import org.springframework.security.config.annotation.web.configurers.oauth2.ser
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.core.AuthorizationGrantType
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException
+import org.springframework.security.oauth2.core.OAuth2Error
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadataClaimNames
+import org.springframework.security.oauth2.server.authorization.OAuth2ClientRegistration
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationContext
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationValidator
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationContext
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationProvider
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationToken
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationValidator
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient
+import org.springframework.security.oauth2.server.authorization.converter.OAuth2ClientRegistrationRegisteredClientConverter
+import org.springframework.security.oauth2.server.authorization.settings.ClientSettings
 import org.springframework.security.oauth2.server.resource.web.OAuth2ProtectedResourceMetadataFilter
 import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
@@ -28,6 +40,7 @@ import org.springframework.security.web.authentication.preauth.AbstractPreAuthen
 import org.springframework.security.web.savedrequest.NullRequestCache
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.security.web.util.matcher.OrRequestMatcher
+import java.time.Clock
 import java.util.function.Consumer
 
 /**
@@ -40,9 +53,12 @@ import java.util.function.Consumer
 @ConditionalOnBooleanProperty("agent-oauth.enabled")
 class AgentOAuthSecurityConfig(
     private val endpoints: AgentOAuthEndpoints,
+    private val properties: AgentOAuthProperties,
     private val jwtDecoder: JwtDecoder,
     private val cookieBearerTokenResolver: CookieBearerTokenResolver,
     private val responseWriter: AppResponseWriter,
+    private val registrationLimitHandler: AgentOAuthRegistrationLimitHandler,
+    private val clock: Clock,
 ) {
     @Bean
     @Order(3)
@@ -64,12 +80,23 @@ class AgentOAuthSecurityConfig(
                             .forEach { it.setAuthenticationValidator(REDIRECT_URI_VALIDATOR.andThen(SCOPE_VALIDATOR)) }
                     }
                 }
+                server.clientRegistrationEndpoint { endpoint ->
+                    // 인증 없는 공개 등록(RFC 7591). 상한은 [AgentOAuthRegistrationLimitFilter] 가 본다
+                    endpoint.openRegistrationAllowed(true)
+                    endpoint.authenticationProviders { providers ->
+                        providers.filterIsInstance<OAuth2ClientRegistrationAuthenticationProvider>().forEach {
+                            it.setAuthenticationValidator(registrationValidator())
+                            it.setRegisteredClientConverter(::toRegisteredClient)
+                        }
+                    }
+                }
                 server.authorizationServerMetadataEndpoint { endpoint ->
                     endpoint.authorizationServerMetadataCustomizer { metadata -> metadata.claims(::trimMetadata) }
                 }
             }
             .authorizeHttpRequests {
                 it.requestMatchers(resourceMetadata).permitAll()
+                it.requestMatchers(HttpMethod.POST, AgentOAuthRegistrationLimitFilter.REGISTER_PATH).permitAll()
                 it.anyRequest().authenticated()
             }
             // 쿠키로 상태를 바꾸는 요청이 이 체인에 없다 — 동의 제출은 닫혀 있고, APP-886 에서 열 때 state 가 CSRF 토큰 노릇을 한다
@@ -78,6 +105,10 @@ class AgentOAuthSecurityConfig(
             .requestCache { it.requestCache(NullRequestCache()) }
             .addFilterBefore(
                 AgentOAuthClosedEndpointsFilter(responseWriter),
+                AbstractPreAuthenticatedProcessingFilter::class.java,
+            )
+            .addFilterBefore(
+                AgentOAuthRegistrationLimitFilter(registrationLimitHandler, responseWriter, clock),
                 AbstractPreAuthenticatedProcessingFilter::class.java,
             )
             .addFilterBefore(
@@ -91,6 +122,56 @@ class AgentOAuthSecurityConfig(
             }
         return http.build()
     }
+
+    /**
+     * 등록 요청 검증. SAS 기본 redirect·JWK 검증(위험한 scheme·fragment 거절)을 지난 뒤 우리 규칙을 본다. SAS 기본 scope
+     * 검증기는 공개 등록에서 scope 를 전부 거절해, scope 를 넣어 등록하는 Codex 가 붙지 못한다(2026-10-05 실측) — 쓰지 않는다.
+     */
+    private fun registrationValidator(): Consumer<OAuth2ClientRegistrationAuthenticationContext> =
+        OAuth2ClientRegistrationAuthenticationValidator.DEFAULT_REDIRECT_URI_VALIDATOR
+            .andThen(OAuth2ClientRegistrationAuthenticationValidator.DEFAULT_JWK_SET_URI_VALIDATOR)
+            .andThen { context ->
+                val registration = context
+                    .getAuthentication<OAuth2ClientRegistrationAuthenticationToken>()
+                    .clientRegistration
+                val redirectUris = registration.redirectUris.orEmpty()
+                if (redirectUris.isEmpty() ||
+                    redirectUris.any { !AgentOAuthClientRules.isRegistrable(it, properties.allowedRedirectHosts) }
+                ) {
+                    throw registrationError("invalid_redirect_uri", "redirect_uris")
+                }
+                if (!AgentOAuthClientRules.isRegistrableScope(
+                        registration.scopes.orEmpty(),
+                        AgentOAuthEndpoints.SCOPE,
+                    )
+                ) {
+                    throw registrationError("invalid_client_metadata", "scope")
+                }
+                if (!AgentOAuthClientRules.isRegistrableGrantTypes(registration.grantTypes.orEmpty())) {
+                    throw registrationError("invalid_client_metadata", "grant_types")
+                }
+            }
+
+    /** 등록한 클라이언트는 scope `mcp:read` 하나, PKCE 필수, 동의 필수다. 토큰 수명·형식은 APP-886·887 이 정한다. */
+    private fun toRegisteredClient(registration: OAuth2ClientRegistration): RegisteredClient {
+        val base = requireNotNull(REGISTRATION_CONVERTER.convert(registration))
+        return RegisteredClient.from(base)
+            .scopes {
+                it.clear()
+                it.add(AgentOAuthEndpoints.SCOPE)
+            }
+            .clientSettings(
+                ClientSettings.withSettings(base.clientSettings.settings)
+                    .requireProofKey(true)
+                    .requireAuthorizationConsent(true)
+                    .build(),
+            )
+            .build()
+    }
+
+    private fun registrationError(code: String, field: String) = OAuth2AuthenticationException(
+        OAuth2Error(code, "외부 에이전트 클라이언트 등록 거절: $field", RFC7591_ERROR_URI),
+    )
 
     /**
      * 로그인 안 된 인가 요청은 web 입구로 보낸다. 쿼리는 **받은 그대로**(인코딩된 원문) 넘긴다 — web 이 로그인을 확인한 뒤 같은
@@ -116,6 +197,9 @@ class AgentOAuthSecurityConfig(
     }
 
     private companion object {
+        val REGISTRATION_CONVERTER = OAuth2ClientRegistrationRegisteredClientConverter()
+        const val RFC7591_ERROR_URI = "https://datatracker.ietf.org/doc/html/rfc7591#section-3.2.2"
+
         /** loopback 은 포트만 달라도 받고, 그 밖은 SAS 기본 검증(정확히 일치)에 맡긴다. */
         val REDIRECT_URI_VALIDATOR = Consumer<OAuth2AuthorizationCodeRequestAuthenticationContext> { context ->
             val requested = context.getAuthentication<OAuth2AuthorizationCodeRequestAuthenticationToken>().redirectUri

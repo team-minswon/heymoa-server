@@ -21,6 +21,24 @@ object AgentOAuthClientRules {
         return registered.mapNotNull(::parse).any { isLoopback(it) && sameExceptPort(it, req) }
     }
 
+    /**
+     * 등록할 수 있는 돌아갈 주소인가. loopback 의 http 는 포트·경로와 상관없이 받고, https 는 허용 호스트와 정확히 같을 때만
+     * 받는다. 그 밖(원격 http, `javascript:`·`data:`, 사용자 정보가 든 주소)은 거절한다.
+     */
+    fun isRegistrable(redirectUri: String, allowedHosts: Set<String>): Boolean {
+        val uri = parse(redirectUri) ?: return false
+        if (uri.rawUserInfo != null) return false
+        if (isLoopback(uri)) return true
+        return uri.scheme == "https" && uri.host?.lowercase() in allowedHosts.map { it.lowercase() }
+    }
+
+    /** 등록에서 받는 scope 는 `mcp:read` 하나뿐이다. 비어 있으면 서버가 `mcp:read` 를 준다. */
+    fun isRegistrableScope(scopes: Collection<String>, allowed: String): Boolean = scopes.all { it == allowed }
+
+    /** 인가 코드와 그 갱신만 쓴다. 비어 있으면 SAS 가 인가 코드로 채운다. */
+    fun isRegistrableGrantTypes(grantTypes: Collection<String>): Boolean =
+        grantTypes.all { it == "authorization_code" || it == "refresh_token" }
+
     private fun sameExceptPort(a: URI, b: URI): Boolean = a.scheme == b.scheme &&
         a.host.equals(b.host, ignoreCase = true) &&
         a.rawPath.orEmpty() == b.rawPath.orEmpty() &&
