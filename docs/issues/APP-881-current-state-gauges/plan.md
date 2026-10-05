@@ -3,7 +3,7 @@
 - 이슈: [APP-881](https://linear.app/minswon/issue/APP-881)
 - spec: docs `docs/app-881/current-state-gauges:projects/_미분류/APP-881/spec.md` @ `1f2e1b2`
 - APP 브랜치: `feat/app-881/current-state-gauges` ← `dev @ 98870112`
-- 병합: 부모 작업에서 리뷰 후 결정. 사용자 지시로 코드·문서 모두 로컬 커밋만 준비한다.
+- 병합: 구현 담당은 로컬 검증과 커밋을 전달하고, 주 담당자가 검토 후 서버 PR을 브라우저로 생성·병합한다. web의 로컬 squash 규칙은 서버에 적용하지 않는다.
 - 검증: `./gradlew spotlessCheck build`
 
 ## spec 검토 결과
@@ -20,7 +20,7 @@
 
 1. FAILED 종류별 집계 조회와 기존 관측 주기의 스냅샷 게이지를 연결한다. 저장소 IT로 FAILED만 집계하는지 확인한다. 별도 PostgreSQL EXPLAIN 표본에서 전체 순차 조회를 확인했으므로 FAILED(event_type) 부분 인덱스를 추가하고 기동 잠금·실행 시간 상한을 둔다. 운영 행 수나 지연을 표본으로 추정하지 않는다.
 2. 업체 갈래에 DEGRADED 소유권 등록·해제를 연결한다. 같은 회의의 중복 부착, 복구, 종료를 지표 테스트와 실제 갈래 테스트로 확인한다.
-3. 필수 전체 관문과 독립 `codex exec review --base dev`를 실행한다. 원격 push·PR 없이 로컬 커밋과 로그를 전달한다.
+3. 필수 전체 관문과 독립 `codex exec review --base dev`를 실행하고 주 담당자에게 커밋과 로그를 전달한다. 문서를 먼저 게시하고 서버 PR을 생성·병합한다.
 
 ## 마지막 관문
 
