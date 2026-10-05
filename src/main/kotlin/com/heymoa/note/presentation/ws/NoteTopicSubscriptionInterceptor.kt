@@ -64,6 +64,9 @@ class NoteTopicSubscriptionInterceptor(
 
     private val subscriptions = NoteSubscriptionRegistry(properties.maxSubscribersPerNote)
 
+    /** 이 인스턴스가 허락한 노트 토픽 구독 수. 게이지가 읽는다. */
+    val activeSubscriptions: Int get() = subscriptions.size()
+
     /** 재검증 실패가 같은 유형으로 이어지면 처음 한 줄만 남긴다. 성공하면 지운다. */
     @Volatile
     private var lastRevalidationFailure: String? = null
