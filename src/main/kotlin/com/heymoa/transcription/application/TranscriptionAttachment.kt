@@ -132,6 +132,7 @@ internal class TranscriptionAttachment(
         metrics,
         this,
         pollMillis = waits.poll.toMillis(),
+        noteId = noteId,
     )
 
     val chunks = ChunkRouter(

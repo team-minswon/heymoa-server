@@ -42,6 +42,7 @@ class SonioxBranch(
     private val listener: Listener,
     private val nanoTime: () -> Long = System::nanoTime,
     private val pollMillis: Long = POLL_MILLIS,
+    private val noteId: String = sessionId,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -146,12 +147,16 @@ class SonioxBranch(
             log.error("전사 갈래가 예기치 않게 멈췄습니다: sessionId={}", sessionId, exception)
         } finally {
             // 깨운 표시를 지운다. 남은 발화 저장이 인터럽트된 스레드에서 DB 커넥션을 못 받는다
-            Thread.interrupted()
-            // 백오프 중 끝났거나 finish 가 시한을 넘었다. 한 번도 안 보낸 소리도 버린 줄이다 — 소리는 S3 에 있다
-            while (true) trim(queue.pollFirst() ?: break)
-            reportTrimmed()
-            dropStream(reason = null)
-            done.countDown()
+            try {
+                Thread.interrupted()
+                // 백오프 중 끝났거나 finish 가 시한을 넘었다. 한 번도 안 보낸 소리도 버린 줄이다 — 소리는 S3 에 있다
+                while (true) trim(queue.pollFirst() ?: break)
+                reportTrimmed()
+                dropStream(reason = null)
+            } finally {
+                metrics.providerRecoveredOrClosed(this)
+                done.countDown()
+            }
         }
     }
 
@@ -369,6 +374,7 @@ class SonioxBranch(
         attempts = 0
         if (live) return
         live = true
+        metrics.providerRecoveredOrClosed(this)
         degradedReported = false
         log.info(
             "전사 업체 상태: sessionId={}, epoch={}, from={}, to={}, cause={}, attempt={}, degradedElapsedMs={}",
@@ -388,6 +394,7 @@ class SonioxBranch(
         lastCause = cause
         if (!live) return
         live = false
+        metrics.providerDegraded(this, noteId)
         degradedSinceNanos = nanoTime()
         log.warn(
             "전사 업체 상태: sessionId={}, epoch={}, from={}, to={}, cause={}, attempt={}, backoffMs={}",

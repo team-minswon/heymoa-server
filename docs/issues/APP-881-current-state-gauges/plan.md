@@ -1,7 +1,7 @@
 # 현재 장애 대상 수 관측 구현 순서
 
 - 이슈: [APP-881](https://linear.app/minswon/issue/APP-881)
-- spec: docs `docs/app-881/current-state-gauges:projects/_미분류/APP-881/spec.md` @ `84e9cec`
+- spec: docs `docs/app-881/current-state-gauges:projects/_미분류/APP-881/spec.md` @ `1f2e1b2`
 - APP 브랜치: `feat/app-881/current-state-gauges` ← `dev @ 98870112`
 - 병합: 부모 작업에서 리뷰 후 결정. 사용자 지시로 코드·문서 모두 로컬 커밋만 준비한다.
 - 검증: `./gradlew spotlessCheck build`
@@ -10,7 +10,7 @@
 
 | 관점 | 확인 결과 |
 |---|---|
-| 계약 | 기존 Micrometer 지표만 확장하며 REST·STOMP와 DB 스키마는 바꾸지 않는다 |
+| 계약 | Micrometer 지표 및 FAILED 부분 인덱스를 추가하며 REST·STOMP와 저장 행·열은 바꾸지 않는다 |
 | 실측 | 실패 횟수가 현재 FAILED 행 수가 아니고 DEGRADED는 업체 갈래의 런타임 상태임을 코드에서 확인했다 |
 | 경계 | 발행 poller의 기존 관측, 업체 갈래의 실패·응답·finally와 겹친 부착이 영향을 받는다 |
 | 되돌리기 | 관측만 추가하므로 저장 데이터를 되돌릴 필요가 없다 |
@@ -18,7 +18,7 @@
 
 ## 구현 순서
 
-1. FAILED 종류별 집계 조회와 기존 관측 주기의 스냅샷 게이지를 연결한다. 저장소 IT로 FAILED만 집계하는지 확인한다.
+1. FAILED 종류별 집계 조회와 기존 관측 주기의 스냅샷 게이지를 연결한다. 저장소 IT로 FAILED만 집계하는지 확인한다. 별도 PostgreSQL EXPLAIN 표본에서 전체 순차 조회를 확인했으므로 FAILED(event_type) 부분 인덱스를 추가하고 기동 잠금·실행 시간 상한을 둔다. 운영 행 수나 지연을 표본으로 추정하지 않는다.
 2. 업체 갈래에 DEGRADED 소유권 등록·해제를 연결한다. 같은 회의의 중복 부착, 복구, 종료를 지표 테스트와 실제 갈래 테스트로 확인한다.
 3. 필수 전체 관문과 독립 `codex exec review --base dev`를 실행한다. 원격 push·PR 없이 로컬 커밋과 로그를 전달한다.
 

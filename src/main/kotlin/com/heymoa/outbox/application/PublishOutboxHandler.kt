@@ -72,7 +72,10 @@ class PublishOutboxHandler(
      * 아직 안 나간 행 중 가장 오래된 것의 나이를 지표에 둔다. 발행 poller 가 주기마다 부른다 --
      * 지표를 내보내는 스레드가 DB 를 부르면 풀이 마를 때 그 스레드까지 선다.
      */
-    fun observeOldestPending() = metrics.oldestPending(repository.findOldestPendingCreatedAt())
+    fun observeOldestPending() {
+        metrics.oldestPending(repository.findOldestPendingCreatedAt())
+        metrics.failedRows(repository.countFailedByEventType())
+    }
 
     private fun publish(event: OutboxEvent, now: Instant) {
         val dispatcher = byType[event.eventType]

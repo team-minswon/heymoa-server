@@ -42,6 +42,33 @@ import java.util.concurrent.ConcurrentHashMap
 class TranscriptionMetricsTest :
     DescribeSpec({
         describe("TranscriptionMetrics") {
+            it("겹친 DEGRADED 갈래는 회의 하나로 세고 마지막 복구나 종료에서 빠진다") {
+                MeterCapture().use { meters ->
+                    val metrics = TranscriptionMetrics()
+                    val name = TranscriptionMetrics.DEGRADED_MEETING_COUNT
+                    val before = meters.gauge(name)
+                    val first = Any()
+                    val overlapping = Any()
+                    val otherMeeting = Any()
+                    try {
+                        metrics.providerDegraded(first, "MEETING-A")
+                        metrics.providerDegraded(first, "MEETING-A")
+                        metrics.providerDegraded(overlapping, "MEETING-A")
+                        metrics.providerDegraded(otherMeeting, "MEETING-B")
+                        meters.gauge(name) shouldBe before + 2
+                        metrics.providerRecoveredOrClosed(first)
+                        metrics.providerRecoveredOrClosed(first)
+                        meters.gauge(name) shouldBe before + 2
+                        metrics.providerRecoveredOrClosed(overlapping)
+                        meters.gauge(name) shouldBe before + 1
+                        metrics.providerRecoveredOrClosed(otherMeeting)
+                        meters.gauge(name) shouldBe before
+                        meters.registry.find(name).gauge()!!.id.tags shouldBe emptyList()
+                    } finally {
+                        listOf(first, overlapping, otherMeeting).forEach(metrics::providerRecoveredOrClosed)
+                    }
+                }
+            }
             it("계측을 globalRegistry에 등록해 OTel 브릿지가 가져갈 수 있게 한다") {
                 // globalRegistry에 붙인 자식은 부모에 만들어진 meter를 그대로 받습니다.
                 // OTel agent의 OpenTelemetryMeterRegistry가 붙는 자리와 같은 자리입니다.
