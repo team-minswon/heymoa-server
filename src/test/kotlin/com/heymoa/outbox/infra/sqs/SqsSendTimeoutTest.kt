@@ -90,6 +90,12 @@ class SqsSendTimeoutTest :
                 }
             }
 
+            it("시한이 0 이면 뜨지 않는다 -- SDK 는 0 을 시한 없음으로 읽는다") {
+                shouldThrow<IllegalArgumentException> {
+                    SendMessageTimeoutInterceptor(SqsProperties.Send(Duration.ZERO, Duration.ZERO), PUBLISH_INTERVAL)
+                }
+            }
+
             it("시도 시한이 전체 시한보다 길면 뜨지 않는다") {
                 shouldThrow<IllegalArgumentException> {
                     SendMessageTimeoutInterceptor(

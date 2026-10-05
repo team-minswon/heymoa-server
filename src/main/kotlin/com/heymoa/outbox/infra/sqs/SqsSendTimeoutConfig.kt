@@ -44,6 +44,10 @@ class SendMessageTimeoutInterceptor(private val send: SqsProperties.Send, publis
         require(send.callTimeout < publishInterval) {
             "aws.sqs.send.call-timeout(${send.callTimeout})은 outbox.publish.interval($publishInterval)보다 짧아야 합니다."
         }
+        // SDK 는 밀리초가 0 이하인 시한을 "시한 없음"으로 읽는다 -- 0s 를 주면 조용히 꺼진다
+        require(send.attemptTimeout.toMillis() > 0) {
+            "aws.sqs.send.attempt-timeout(${send.attemptTimeout})은 1ms 이상이어야 합니다."
+        }
         require(send.attemptTimeout <= send.callTimeout) {
             "aws.sqs.send.attempt-timeout(${send.attemptTimeout})은 call-timeout(${send.callTimeout}) 이하여야 합니다."
         }
