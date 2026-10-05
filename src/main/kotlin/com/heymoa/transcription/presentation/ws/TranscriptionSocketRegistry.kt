@@ -21,6 +21,9 @@ class TranscriptionSocketRegistry(private val clock: Clock) {
     private val sessions = ConcurrentHashMap<String, WebSocketSession>()
     private val openedAt = ConcurrentHashMap<String, Instant>()
 
+    /** 이 인스턴스에 열린 소켓 수. 게이지가 읽는다. */
+    val openCount: Int get() = sessions.size
+
     fun decorate(handler: WebSocketHandler): WebSocketHandler = object : WebSocketHandlerDecorator(handler) {
         override fun afterConnectionEstablished(session: WebSocketSession) {
             openedAt[session.id] = clock.instant()

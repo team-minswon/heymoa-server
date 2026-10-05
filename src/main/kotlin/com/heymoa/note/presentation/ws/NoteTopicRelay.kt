@@ -8,6 +8,7 @@ import org.springframework.core.task.SimpleAsyncTaskExecutor
 import org.springframework.data.redis.connection.Message
 import org.springframework.data.redis.connection.MessageListener
 import org.springframework.data.redis.connection.RedisConnectionFactory
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.listener.PatternTopic
 import org.springframework.data.redis.listener.RedisMessageListenerContainer
@@ -31,9 +32,19 @@ import java.util.concurrent.Executors
  * 녹음하는 사람은 어느 쪽이든 무사하다(`/user/queue` 는 여기를 안 탄다).
  */
 @Component
-class NoteTopicRelay(private val redisTemplate: StringRedisTemplate, private val objectMapper: ObjectMapper) {
+class NoteTopicRelay(
+    private val redisTemplate: StringRedisTemplate,
+    private val objectMapper: ObjectMapper,
+    private val metrics: NoteTopicMetrics,
+) {
+    /** 실패는 세고 그대로 다시 던진다. 삼킬지는 호출처가 정한다. */
     fun publish(noteId: String, message: NoteTopicMessage) {
-        redisTemplate.convertAndSend(channel(noteId), objectMapper.writeValueAsString(message))
+        try {
+            redisTemplate.convertAndSend(channel(noteId), objectMapper.writeValueAsString(message))
+        } catch (e: Exception) {
+            metrics.publishFailed(e)
+            throw e
+        }
     }
 
     companion object {
@@ -48,17 +59,21 @@ class NoteTopicRelay(private val redisTemplate: StringRedisTemplate, private val
 class NoteTopicSubscriber(
     private val messagingTemplate: SimpMessagingTemplate,
     private val objectMapper: ObjectMapper,
+    private val metrics: NoteTopicMetrics,
 ) : MessageListener {
     private val log = LoggerFactory.getLogger(javaClass)
 
     override fun onMessage(message: Message, pattern: ByteArray?) {
         val noteId = String(message.channel).removePrefix(NoteTopicRelay.CHANNEL_PREFIX)
+        var type: String? = null
         runCatching {
-            messagingTemplate.convertAndSend(
-                "/topic/notes/$noteId",
-                objectMapper.readValue(message.body, NoteTopicMessage::class.java),
-            )
+            val frame = objectMapper.readValue(message.body, NoteTopicMessage::class.java)
+            type = frame.type
+            messagingTemplate.convertAndSend("/topic/notes/$noteId", frame)
+        }.onSuccess {
+            metrics.delivered(type!!)
         }.onFailure {
+            metrics.deliveryFailed(type)
             // 컨테이너 기본 오류 처리는 노트를 모른 채 스택만 남긴다. 어느 노트가 조용해졌는지가
             // 이 실패에서 유일하게 쓸모 있는 정보라 여기서 잡는다.
             log.warn("노트 토픽 배달 실패: noteId={}, exception={}", noteId, it.javaClass.simpleName)
@@ -82,7 +97,12 @@ class NoteTopicRelayConfig {
     fun noteTopicListenerContainer(
         connectionFactory: RedisConnectionFactory,
         subscriber: NoteTopicSubscriber,
+        metrics: NoteTopicMetrics,
     ): RedisMessageListenerContainer = RedisMessageListenerContainer().apply {
+        // Lettuce 가 구독 연결을 스스로 다시 붙이고 구독을 복구하므로 컨테이너에서는 단절이 안 보인다.
+        // 시험 컨텍스트처럼 Lettuce 가 아니면 달 곳이 없다.
+        (connectionFactory as? LettuceConnectionFactory)?.requiredNativeClient
+            ?.addListener(metrics.subscriptionListener())
         setConnectionFactory(connectionFactory)
         setTaskExecutor(Executors.newSingleThreadExecutor { Thread(it, "note-topic-relay") })
         setSubscriptionExecutor(SimpleAsyncTaskExecutor("note-topic-subscribe-"))

@@ -32,6 +32,8 @@ internal class NoteSubscriptionRegistry(private val maxSubscribersPerNote: Int) 
         }
     }
 
+    fun size(): Int = synchronized(lock) { subscriptions.size }
+
     fun snapshot(): List<Subscription> = synchronized(lock) { subscriptions.values.toList() }
 
     fun remove(sessionId: String?, subscriptionId: String?) {
