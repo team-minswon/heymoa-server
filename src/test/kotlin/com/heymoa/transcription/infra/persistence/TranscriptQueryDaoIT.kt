@@ -75,6 +75,38 @@ class TranscriptQueryDaoIT(
         assertThat(transcriptQueryDao.findAfter(noteId, 2_000, 4)).isEmpty()
     }
 
+    @Test
+    fun `같은 시각이 쪽 경계와 세션 경계에 걸려도 전사를 중복 없이 끝까지 읽는다`() {
+        val note = fixtures.note(fixtures.project(fixtures.workspace()))
+        val noteId = requireNotNull(note.id)
+        val first = saveCompletedSession(noteId, Instant.parse("2026-07-13T00:00:00Z"))
+        val second = saveCompletedSession(noteId, Instant.parse("2026-07-13T00:01:00Z"))
+        val times = listOf(0L, 1_000L, 1_000L, 1_000L, 2_000L)
+        times.forEachIndexed { index, at ->
+            val session = if (index < 2) first else second
+            segmentJpaRepository.saveAndFlush(
+                TranscriptSegment.create(requireNotNull(session.id), noteId, index + 1L, "발화 $index", at, at + 10),
+            )
+        }
+
+        val expected = transcriptQueryDao.findAllByNoteId(noteId)
+        val seen = mutableListOf<String>()
+        var at = -1L
+        var sequence = -1L
+        repeat(4) {
+            val page = transcriptQueryDao.findAfter(noteId, at, sequence, 2)
+            seen += page.map { it.segmentId }
+            page.lastOrNull()?.let {
+                at = it.startedAtMs
+                sequence = it.sequence
+            }
+        }
+
+        assertThat(seen).containsExactlyElementsOf(expected.map { it.segmentId })
+        assertThat(transcriptQueryDao.findAfter(noteId, 1_000, -1, 2).map { it.sequence })
+            .containsExactly(2L, 3L)
+    }
+
     /** 근거(evidence)의 소속 검증이 이 조회에 걸린다 — 다른 노트의 id가 섞이면 검증이 무의미해진다. */
     @Test
     fun `세그먼트 id만 뽑을 때 다른 노트의 것은 섞이지 않는다`() {
