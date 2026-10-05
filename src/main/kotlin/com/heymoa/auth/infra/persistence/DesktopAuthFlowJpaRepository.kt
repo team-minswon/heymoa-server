@@ -11,10 +11,17 @@ interface DesktopAuthFlowJpaRepository : JpaRepository<DesktopAuthFlow, String> 
     @Modifying
     @Query(
         value = "DELETE FROM desktop_auth_flows WHERE id IN " +
-            "(SELECT id FROM desktop_auth_flows WHERE expires_at <= :now ORDER BY expires_at LIMIT :batchSize)",
+            "(SELECT id FROM desktop_auth_flows WHERE expires_at <= :now ORDER BY expires_at, id " +
+            "LIMIT :batchSize FOR UPDATE SKIP LOCKED)",
         nativeQuery = true,
     )
     fun deleteExpired(now: java.time.Instant, batchSize: Int): Int
+
+    @Query(value = "SELECT count(*) FROM desktop_auth_flows WHERE expires_at <= :now", nativeQuery = true)
+    fun countExpired(now: java.time.Instant): Long
+
+    @Query(value = "SELECT min(expires_at) FROM desktop_auth_flows WHERE expires_at <= :now", nativeQuery = true)
+    fun oldestExpired(now: java.time.Instant): java.time.Instant?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select f from DesktopAuthFlow f where f.ticketHash = :hash")

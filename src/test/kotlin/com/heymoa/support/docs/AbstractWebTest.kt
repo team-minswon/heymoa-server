@@ -40,6 +40,7 @@ import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.auth.application.GetAuthSessionService
 import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
+import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.auth.presentation.api.AuthCookieWriter
 import com.heymoa.common.infra.AuthProperties
 import com.heymoa.common.infra.clock.ClockConfig
@@ -273,6 +274,7 @@ import tools.jackson.databind.ObjectMapper
 @MockkBean(
     types = [
         DesktopAuthHandler::class,
+        DesktopLoginAdmission::class,
         OAuthStateHandler::class,
         AgentChatTurnRepository::class,
         RecordMeetingAnalysisRejectionHandler::class,

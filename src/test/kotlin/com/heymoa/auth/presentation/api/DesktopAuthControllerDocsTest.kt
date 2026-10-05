@@ -5,7 +5,10 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetai
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.auth.application.dto.OAuth2LoginResult
+import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableException
+import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
 import com.heymoa.auth.application.exception.InvalidDesktopAuthException
+import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.docsField
@@ -31,6 +34,8 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 class DesktopAuthControllerDocsTest : AbstractDocsTest() {
     @Autowired private lateinit var handler: DesktopAuthHandler
+
+    @Autowired private lateinit var admission: DesktopLoginAdmission
     private val state = "s".repeat(43)
     private val secret = "v".repeat(43)
     private val startDescription = "PKCE challenge와 앱 state에 결합한 브라우저 로그인 URL을 발급한다. 임의 redirect는 받지 않는다."
@@ -188,5 +193,45 @@ class DesktopAuthControllerDocsTest : AbstractDocsTest() {
                 ),
             )
         verify(exactly = 1) { handler.launch(secret) }
+    }
+
+    @Test
+    fun `로그인 유입 초과는 재시도 시간과 429를 반환한다`() {
+        every { admission.admit(any()) } throws DesktopLoginRateLimitedException(30)
+        mockMvc.perform(post("/v1/auth/desktop/start").contentType(MediaType.APPLICATION_JSON).content(startBody()))
+            .andExpect(status().isTooManyRequests)
+            .andExpect(jsonPath("$.error.code").value("DESKTOP_LOGIN_RATE_LIMITED"))
+            .andExpect { assertThat(it.response.getHeader(HttpHeaders.RETRY_AFTER)).isEqualTo("30") }
+            .andDo(
+                document(
+                    "startDesktopLogin_DesktopLoginRateLimitedException",
+                    startResource().responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        startFields(),
+                        responseHeaders(headerWithName(HttpHeaders.RETRY_AFTER).description("다시 시도하기 전 기다릴 초")),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+        verify(exactly = 0) { handler.start(any(), any()) }
+    }
+
+    @Test
+    fun `로그인 제한 저장소 장애는 503으로 저장 전에 거부한다`() {
+        every { admission.admit(any()) } throws
+            DesktopLoginAdmissionUnavailableException(IllegalStateException("offline"))
+        mockMvc.perform(post("/v1/auth/desktop/start").contentType(MediaType.APPLICATION_JSON).content(startBody()))
+            .andExpect(status().isServiceUnavailable)
+            .andDo(
+                document(
+                    "startDesktopLogin_DesktopLoginAdmissionUnavailableException",
+                    startResource().responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        startFields(),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+        verify(exactly = 0) { handler.start(any(), any()) }
     }
 }

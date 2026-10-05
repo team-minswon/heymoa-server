@@ -1,6 +1,7 @@
 package com.heymoa.auth.presentation.api
 
 import com.heymoa.auth.application.DesktopAuthHandler
+import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.auth.presentation.api.dto.DesktopAuthorizeResponse
 import com.heymoa.auth.presentation.api.dto.DesktopLoginExchangeRequest
 import com.heymoa.auth.presentation.api.dto.DesktopLoginStartRequest
@@ -24,13 +25,16 @@ import java.net.URI
 @RestController
 class DesktopAuthController(
     private val handler: DesktopAuthHandler,
+    private val admission: DesktopLoginAdmission,
     private val cookies: AuthCookieWriter,
     @Value("\${app.api.base-url}") private val apiBaseUrl: String,
 ) {
     @PostMapping("/v1/auth/desktop/start")
     fun start(
         @Valid @RequestBody body: DesktopLoginStartRequest,
+        request: HttpServletRequest,
     ): ResponseEntity<AppResponse<DesktopAuthorizeResponse>> {
+        admission.admit(clientIpOf(request))
         val ticket = handler.start(body.state, body.codeChallenge)
         return ResponseEntity.ok(
             AppResponse.success(DesktopAuthorizeResponse("$apiBaseUrl/v1/auth/desktop/authorize?ticket=$ticket")),

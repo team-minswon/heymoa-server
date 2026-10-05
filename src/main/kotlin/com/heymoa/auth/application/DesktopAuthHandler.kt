@@ -25,6 +25,9 @@ class DesktopAuthHandler(
     fun deleteExpired(): Int = repository.deleteExpired(clock.instant(), properties.cleanupBatchSize)
 
     @Transactional
+    fun deleteExpiredBatch(batchSize: Int): Int = repository.deleteExpired(clock.instant(), batchSize)
+
+    @Transactional
     fun start(
         state: String,
         challenge: String?,
