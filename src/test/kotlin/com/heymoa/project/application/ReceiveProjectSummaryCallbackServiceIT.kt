@@ -26,6 +26,7 @@ import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import io.hypersistence.tsid.TSID
+import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -276,6 +277,32 @@ class ReceiveProjectSummaryCallbackServiceIT(
         val stored = requireNotNull(requests.findById(id))
         assertThat(stored.expiredAt).isEqualTo(late)
         assertThat(stored.lateCallbackAt).isEqualTo(late)
+    }
+
+    @Test
+    fun `늦은 콜백의 트랜잭션이 롤백되면 지각 카운터는 오르지 않고 재시도에서 한 번만 오릅니다`() {
+        val f = fixtures.memberWithNote()
+        fixtures.description(f.projectId)
+        val id = TSID.Factory.getTsid().toString()
+        capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
+        val late = createdAt(id).plus(properties.projectSummaryTimeout).plusSeconds(1)
+        val command = callbackReader.read(id, success(id, f.projectId).toString())
+        val counter = Metrics.globalRegistry
+            .counter(AnalysisRequestMetrics.CALLBACK_LATE, "kind", AnalysisRequestMetrics.KIND_PROJECT)
+        val before = counter.count()
+
+        TransactionTemplate(transactions).executeWithoutResult {
+            receiveAt(late).invoke(id, command)
+            it.setRollbackOnly()
+        }
+
+        assertThat(requests.findById(id)?.lateCallbackAt).isNull()
+        assertThat(counter.count()).isEqualTo(before)
+
+        TransactionTemplate(transactions).executeWithoutResult { receiveAt(late).invoke(id, command) }
+
+        assertThat(requests.findById(id)?.lateCallbackAt).isEqualTo(late)
+        assertThat(counter.count()).isEqualTo(before + 1)
     }
 
     @Test

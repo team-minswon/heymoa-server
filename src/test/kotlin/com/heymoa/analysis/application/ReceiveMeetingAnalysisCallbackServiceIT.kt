@@ -27,6 +27,7 @@ import com.heymoa.support.fixture.meetingAnalysisResponse
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import io.hypersistence.tsid.TSID
+import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -94,8 +95,32 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         assertThat(stored.lateCallbackAt).isEqualTo(late)
     }
 
+    @Test
+    fun `늦은 콜백의 트랜잭션이 롤백되면 지각 카운터는 오르지 않고 재시도에서 한 번만 오릅니다`() {
+        val meeting = meeting()
+        val body = callback(meeting)
+        val late = requireNotNull(requests.findById(meeting.requestId)).createdAt
+            .plus(properties.requestTimeout).plusSeconds(1)
+        val counter = Metrics.globalRegistry
+            .counter(AnalysisRequestMetrics.CALLBACK_LATE, "kind", AnalysisRequestMetrics.KIND_MEETING)
+        val before = counter.count()
+
+        receiveAt(late, rollback = true)(meeting.requestId, callbackReader.read(meeting.requestId, body))
+
+        assertThat(requests.findById(meeting.requestId)?.lateCallbackAt).isNull()
+        assertThat(counter.count()).isEqualTo(before)
+
+        receiveAt(late)(meeting.requestId, callbackReader.read(meeting.requestId, body))
+
+        assertThat(requests.findById(meeting.requestId)?.lateCallbackAt).isEqualTo(late)
+        assertThat(counter.count()).isEqualTo(before + 1)
+    }
+
     /** 시계를 바꾼 서비스는 Spring 프록시가 아니라 `@Transactional` 이 안 걸린다 — 행 잠금을 위해 트랜잭션을 밖에서 연다. */
-    private fun receiveAt(instant: Instant): (String, ReceiveMeetingAnalysisCommand) -> Unit {
+    private fun receiveAt(
+        instant: Instant,
+        rollback: Boolean = false,
+    ): (String, ReceiveMeetingAnalysisCommand) -> Unit {
         val service = ReceiveMeetingAnalysisCallbackService(
             requests,
             source,
@@ -106,7 +131,12 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             metrics,
             Clock.fixed(instant, ZoneOffset.UTC),
         )
-        return { id, command -> TransactionTemplate(transactions).executeWithoutResult { service(id, command) } }
+        return { id, command ->
+            TransactionTemplate(transactions).executeWithoutResult {
+                service(id, command)
+                if (rollback) it.setRollbackOnly()
+            }
+        }
     }
 
     @Test

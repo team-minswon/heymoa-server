@@ -3,6 +3,7 @@ package com.heymoa.project.application
 import com.heymoa.analysis.infra.AnalysisRequestMetrics
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.common.application.exception.AiResultInvalidException
+import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.dto.ReceiveProjectSummaryCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
@@ -66,7 +67,7 @@ class ReceiveProjectSummaryCallbackService(
         val summary = summaries.findByProjectId(projectId) ?: throw ProjectKnowledgeUnavailableException()
         // 한도를 넘긴 콜백도 그대로 수락한다 — 기록만 남긴다. 지각 판정은 스윕과 무관하게 여기서 직접 한다.
         if (request.recordLateCallback(properties.projectSummaryTimeout, clock.instant())) {
-            metrics.lateCallback(AnalysisRequestMetrics.KIND_PROJECT)
+            afterCommit { metrics.lateCallback(AnalysisRequestMetrics.KIND_PROJECT) } // 롤백·재시도에 두 번 세지 않게
             lifecycle.lateCallback(requestId, projectId, request.expiredAt != null)
         }
         request.storeCallback(command.callbackBody)

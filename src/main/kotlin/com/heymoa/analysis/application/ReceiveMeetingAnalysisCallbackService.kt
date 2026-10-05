@@ -13,6 +13,7 @@ import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.common.application.reject
+import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -55,7 +56,7 @@ class ReceiveMeetingAnalysisCallbackService(
         }
         // 한도를 넘긴 콜백도 그대로 수락한다 — 기록만 남긴다. 지각 판정은 스윕과 무관하게 여기서 직접 한다.
         if (request.recordLateCallback(properties.requestTimeout, clock.instant())) {
-            metrics.lateCallback(AnalysisRequestMetrics.KIND_MEETING)
+            afterCommit { metrics.lateCallback(AnalysisRequestMetrics.KIND_MEETING) } // 롤백·재시도에 두 번 세지 않게
             lifecycle.lateCallback(requestId, request.noteId, request.expiredAt != null, request.createdAt)
         }
         request.storeCallback(command.callbackBody)

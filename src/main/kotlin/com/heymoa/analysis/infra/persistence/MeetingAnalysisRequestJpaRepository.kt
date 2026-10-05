@@ -32,6 +32,9 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
     fun findExpiryCandidateIds(deadline: Instant): List<String>
 
     @Modifying(clearAutomatically = true)
-    @Query("update MeetingAnalysisRequest r set r.expiredAt = :now where r.id = :id and r.expiredAt is null")
+    @Query(
+        "update MeetingAnalysisRequest r set r.expiredAt = :now where r.id = :id and r.expiredAt is null " +
+            "and r.callbackBody is null and r.rejectedAt is null",
+    )
     fun markExpired(id: String, now: Instant): Int
 }

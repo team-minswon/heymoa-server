@@ -3,6 +3,7 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.infra.AnalysisRequestMetrics
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.AnalysisProperties
+import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.ProjectAnalysisRequestRepository
 import com.heymoa.project.infra.ProjectAnalysisLifecycleLog
 import org.springframework.stereotype.Component
@@ -13,8 +14,8 @@ import java.time.Instant
  * 한도를 넘겼는데 콜백이 없는 분석 요청에 `expired_at` 을 한 번 적는다. 기록 전용이다 — 흐름 판정은 읽는 시점 계산
  * 그대로이고, 늦게 온 콜백은 여전히 수락된다(그쪽은 `late_callback_at` 을 스스로 적는다).
  *
- * 후보를 읽은 뒤 행마다 `expired_at is null` 조건부 UPDATE 를 돌리고 바뀐 행만 센다. server 가 여러 대라도 같은 행을
- * 두 번 세지 않는다 — ShedLock 류 없이 행 잠금이 가른다.
+ * 후보를 읽은 뒤 행마다 「만료 기록·콜백·거절이 아직 없음」 조건부 UPDATE 를 돌리고 바뀐 행만 센다. server 가 여러
+ * 대라도 같은 행을 두 번 세지 않고, 후보를 읽은 뒤 콜백이 먼저 커밋된 행도 적지 않는다 — ShedLock 류 없이 행 잠금이 가른다.
  */
 @Component
 class RecordExpiredAnalysisRequestsHandler(
@@ -32,12 +33,13 @@ class RecordExpiredAnalysisRequestsHandler(
             .count { meetings.markExpired(it, now) == 1 }
         val project = projects.findExpiryCandidateIds(now.minus(properties.projectSummaryTimeout))
             .count { projects.markExpired(it, now) == 1 }
+        // 카운터는 커밋 뒤에만 올린다 — 롤백되면 행에 남는 것이 없는데 수만 늘면 다음 주기가 같은 행을 또 센다
         if (meeting > 0) {
-            metrics.expired(AnalysisRequestMetrics.KIND_MEETING, meeting)
+            afterCommit { metrics.expired(AnalysisRequestMetrics.KIND_MEETING, meeting) }
             meetingLog.expired(meeting)
         }
         if (project > 0) {
-            metrics.expired(AnalysisRequestMetrics.KIND_PROJECT, project)
+            afterCommit { metrics.expired(AnalysisRequestMetrics.KIND_PROJECT, project) }
             projectLog.expired(project)
         }
         return meeting + project
