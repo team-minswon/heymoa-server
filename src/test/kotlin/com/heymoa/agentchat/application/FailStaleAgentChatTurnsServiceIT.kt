@@ -6,8 +6,10 @@ import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.agentchat.infra.AgentChatTurnMetrics
+import com.heymoa.agentchat.infra.AgentChatTurnWatchdogProperties
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
+import com.heymoa.agentchat.infra.redis.AgentChatStreamKeys
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import com.heymoa.support.AbstractIntegrationTest
@@ -23,6 +25,7 @@ import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.data.redis.RedisConnectionFailureException
+import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
@@ -42,6 +45,8 @@ import java.util.concurrent.TimeUnit
  */
 class FailStaleAgentChatTurnsServiceIT(
     private val service: FailStaleAgentChatTurnsService,
+    private val settleHandler: SettleAgentChatTurnHandler,
+    private val redis: StringRedisTemplate,
     private val startHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val messageJpaRepository: AgentChatMessageJpaRepository,
@@ -340,6 +345,77 @@ class FailStaleAgentChatTurnsServiceIT(
         verify(exactly = 1) { downableReader.tail(any()) }
         verify(exactly = 0) { downableWriter.append(any(), any(), any()) }
         verify(exactly = 0) { downableWriter.markCancelled(any()) }
+    }
+
+    private fun heartbeatWatchdog(now: Instant) = FailStaleAgentChatTurnsService(
+        turnRepository,
+        reader,
+        writer,
+        settleHandler,
+        Clock.fixed(now, clock.zone),
+        turnMetrics,
+        AgentChatTurnWatchdogProperties(heartbeatEnabled = true),
+    )
+
+    @Test
+    fun `실제 Valkey token 과 DB 지원 기록은 다른 watchdog 인스턴스에서도 생존을 확인한다`() {
+        val (_, _, turnId) = fixtures.liveTurn()
+        val now = clock.instant()
+        val token = "17c8a692-5d24-4a1d-a893-934889623e68"
+        turnRepository.recordHeartbeatToken(turnId, token, row(turnId).updatedAt, now.minusSeconds(120))
+        redis.opsForValue().set(AgentChatStreamKeys.heartbeatKey(turnId), token, Duration.ofSeconds(45))
+        assertThat(redis.getExpire(AgentChatStreamKeys.heartbeatKey(turnId))).isBetween(1L, 45L)
+        assertThat(heartbeatWatchdog(now)()).isZero()
+        assertThat(heartbeatWatchdog(now)()).isZero()
+        assertThat(row(turnId).heartbeatToken).isEqualTo(token)
+        assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
+        redis.delete(AgentChatStreamKeys.heartbeatKey(turnId))
+        assertThat(heartbeatWatchdog(now)()).isEqualTo(1)
+        assertThat(row(turnId).failureCode).isEqualTo(TurnFailureCode.TURN_TIMEOUT)
+        assertThat(heartbeatWatchdog(now)()).isZero()
+    }
+
+    @Test
+    fun `승인 재개는 이전 실행 지원을 비우고 새 접수 token 만 인정한다`() {
+        val (_, _, turnId) = fixtures.liveTurn()
+        val now = clock.instant()
+        val old = "17c8a692-5d24-4a1d-a893-934889623e68"
+        val current = "4eaa9020-4f62-4b1c-a5c9-fb83bdb72459"
+        turnRepository.recordHeartbeatToken(turnId, old, row(turnId).updatedAt, now.minusSeconds(120))
+        turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, now.minusSeconds(100))
+        assertThat(heartbeatWatchdog(now)()).isZero()
+        turnRepository.resumeFromApproval(turnId, now)
+        assertThat(row(turnId).heartbeatToken).isNull()
+        redis.opsForValue().set(AgentChatStreamKeys.heartbeatKey(turnId), old, Duration.ofSeconds(45))
+        turnRepository.recordHeartbeatToken(turnId, current, row(turnId).updatedAt, now)
+        assertThat(heartbeatWatchdog(now.plusSeconds(59))()).isZero()
+        redis.opsForValue().set(AgentChatStreamKeys.heartbeatKey(turnId), current, Duration.ofSeconds(45))
+        assertThat(heartbeatWatchdog(now.plusSeconds(61))()).isZero()
+        assertThat(row(turnId).heartbeatToken).isEqualTo(current)
+    }
+
+    @Test
+    fun `오래된 watchdog snapshot 은 승인 대기와 새 재개를 timeout 으로 덮어쓰지 못한다`() {
+        val (_, _, turnId) = fixtures.liveTurn()
+        val now = clock.instant()
+        val old = "17c8a692-5d24-4a1d-a893-934889623e68"
+        val current = "4eaa9020-4f62-4b1c-a5c9-fb83bdb72459"
+        turnRepository.recordHeartbeatToken(turnId, old, row(turnId).updatedAt, now.minusSeconds(120))
+        val observed = row(turnId)
+        turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, now)
+        assertThat(
+            turnRepository.settleTimeoutIfCurrent(turnId, observed.updatedAt, observed.heartbeatToken, now),
+        ).isFalse()
+        assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
+        assertThat(turnRepository.recordHeartbeatToken(turnId, current, row(turnId).updatedAt, now)).isFalse()
+        turnRepository.resumeFromApproval(turnId, now)
+        turnRepository.recordHeartbeatToken(turnId, current, row(turnId).updatedAt, now)
+        assertThat(turnRepository.recordHeartbeatToken(turnId, old, observed.updatedAt, now.plusSeconds(1))).isFalse()
+        assertThat(
+            turnRepository.settleTimeoutIfCurrent(turnId, observed.updatedAt, observed.heartbeatToken, now),
+        ).isFalse()
+        assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
+        assertThat(row(turnId).heartbeatToken).isEqualTo(current)
     }
 
     companion object {

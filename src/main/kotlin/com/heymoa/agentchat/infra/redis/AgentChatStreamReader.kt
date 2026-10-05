@@ -51,6 +51,9 @@ class AgentChatStreamReader(private val redis: StringRedisTemplate) {
         .orEmpty()
         .firstNotNullOfOrNull(::frameOf)
 
+    /** AI202가 반환한 실행 token입니다. TTL·갱신·삭제는 AI가 소유합니다. */
+    fun heartbeatToken(turnId: String): String? = redis.opsForValue().get(AgentChatStreamKeys.heartbeatKey(turnId))
+
     fun exists(turnId: String): Boolean = redis.hasKey(AgentChatStreamKeys.streamKey(turnId))
 
     /** 계약 밖 엔트리는 버리고 warn 한다. 프레임 하나 때문에 리더가 죽으면 그 턴이 통째로 안 흐른다. */

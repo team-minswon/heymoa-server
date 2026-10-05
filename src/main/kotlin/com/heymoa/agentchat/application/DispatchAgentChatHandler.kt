@@ -8,7 +8,10 @@ import com.heymoa.agentchat.infra.ai.AgentChatAiClient
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
 import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
 import com.heymoa.user.application.UserNameHandler
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import java.time.Clock
+import java.time.Instant
 
 /**
  * ai 에 턴 시작·승인 재개를 넘긴다. 범위는 요청마다 실린다 — 같은 대화에서 질문마다 범위가 다를 수 있다.
@@ -23,7 +26,11 @@ class DispatchAgentChatHandler(
     private val agentChatAiClient: AgentChatAiClient,
     private val toolCredentialsHandler: ToolCredentialsHandler,
     private val userNameHandler: UserNameHandler,
+    private val turnRepository: AgentChatTurnRepository,
+    private val clock: Clock,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     fun start(
         chatId: String,
         workspaceId: String,
@@ -32,6 +39,7 @@ class DispatchAgentChatHandler(
         question: String,
         scope: List<ScopeRef>,
     ) {
+        val observedAt = turnRepository.findById(turnId)?.updatedAt
         val credentials = toolCredentialsHandler.buildForWorkspace(workspaceId).credentials
         val request = AgentChatMessageApiRequest(
             message = question,
@@ -43,11 +51,13 @@ class DispatchAgentChatHandler(
             turnId = turnId,
             toolCredentials = credentials,
         )
-        onceMoreIfBusy { agentChatAiClient.start(chatId, request) }
+        val token = onceMoreIfBusy { agentChatAiClient.start(chatId, request) }
+        recordHeartbeatToken(turnId, token, observedAt)
     }
 
     /** ai 가 1차에서 붙들어 둔 것이 없어서, 메시지 요청이 싣는 것을 전부 다시 싣는다. */
     fun resume(chatId: String, approvalId: String, decision: String, userId: String, claimed: ClaimedApproval) {
+        val observedAt = turnRepository.findById(claimed.turnId)?.updatedAt
         val credentials = toolCredentialsHandler.buildForWorkspace(claimed.workspaceId).credentials
         val request = ResumeApprovalApiRequest(
             decision = decision,
@@ -60,10 +70,20 @@ class DispatchAgentChatHandler(
             turnId = claimed.turnId,
             toolCredentials = credentials,
         )
-        onceMoreIfBusy { agentChatAiClient.resume(chatId, approvalId, request) }
+        val token = onceMoreIfBusy { agentChatAiClient.resume(chatId, approvalId, request) }
+        recordHeartbeatToken(claimed.turnId, token, observedAt)
     }
 
-    private fun onceMoreIfBusy(call: () -> Unit) = try {
+    private fun recordHeartbeatToken(turnId: String, token: String?, observedAt: Instant?) {
+        if (token == null || observedAt == null) return
+        // AI는 이미 접수했습니다. 지원 기록 실패는 legacy 창으로 돌아가며 실행을 허위 실패로 굳히지 않습니다.
+        runCatching { turnRepository.recordHeartbeatToken(turnId, token, observedAt, clock.instant()) }
+            .onFailure {
+                log.warn("AI 생존 지원 기록 실패: turnId={}, exception={}", turnId, it.javaClass.simpleName)
+            }
+    }
+
+    private fun onceMoreIfBusy(call: () -> String?) = try {
         call()
     } catch (_: AgentChatAiBusyException) {
         call()

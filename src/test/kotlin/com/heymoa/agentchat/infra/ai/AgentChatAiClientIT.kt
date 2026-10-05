@@ -66,6 +66,37 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
             .contains("\"toolCredentials\":{\"linear\":\"lin-at-1\"}")
     }
 
+    @Test
+    fun `202 의 optional 생존 지원 token 을 시작과 재개마다 읽고 구 AI 는 null 로 둔다`() {
+        val tokens = listOf("17c8a692-5d24-4a1d-a893-934889623e68", "4eaa9020-4f62-4b1c-a5c9-fb83bdb72459")
+        for ((index, token) in tokens.withIndex()) {
+            server.enqueue(
+                MockResponse().setResponseCode(202).setHeader("Content-Type", "application/json")
+                    .setBody("""{"heartbeatSupported":true,"heartbeatToken":"$token"}"""),
+            )
+            val accepted = if (index == 0) {
+                client.start("0HZX2K7M9Q4AB", request())
+            } else {
+                client.resume("0HZX2K7M9Q4AB", "0K9GVJT2C4Q1Z", resumeRequest())
+            }
+            assertThat(accepted).isEqualTo(token)
+            server.takeRequest()
+        }
+        for (body in listOf(
+            "",
+            "{}",
+            """{"heartbeatSupported":false,"heartbeatToken":"${tokens[0]}"}""",
+            """{"heartbeatSupported":true}""",
+            """{"heartbeatSupported":true,"heartbeatToken":"invalid"}""",
+        )) {
+            server.enqueue(
+                MockResponse().setResponseCode(202).setHeader("Content-Type", "application/json").setBody(body),
+            )
+            assertThat(client.start("0HZX2K7M9Q4AB", request())).isNull()
+            server.takeRequest()
+        }
+    }
+
     /** 기본값(10초)과 다른 값이라야 헤더를 읽었는지 가려진다. */
     @Test
     fun `429 CAPACITY 는 바쁨이고 다시 시도 시각을 싣는다`() {
