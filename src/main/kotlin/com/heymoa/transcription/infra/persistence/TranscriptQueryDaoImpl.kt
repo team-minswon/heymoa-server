@@ -5,6 +5,7 @@ import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.application.dto.QTranscriptSegmentProjection
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
+import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 
@@ -47,11 +48,14 @@ class TranscriptQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Transc
         .on(segmentSpeakerAssignment.segmentId.eq(transcriptSegment.id))
         .where(
             transcriptSegment.noteId.eq(noteId),
-            // 정렬 축과 같은 모양의 사전식 비교다. `startedAtMs` 만 보면 같은 ms 에 들어온
-            // 발화가 조용히 빠지고, `sequence` 만 보면 회의 축 순서와 어긋난다.
-            transcriptSegment.startedAtMs.gt(afterStartedAtMs).or(
-                transcriptSegment.startedAtMs.eq(afterStartedAtMs)
-                    .and(transcriptSegment.sequence.gt(afterSequence)),
+            // OR 필터 대신 정렬 축 전체를 범위로 비교해 커서 앞의 발화를 다시 읽지 않습니다.
+            // 같은 ms의 뒤 순번도 포함하며 PostgreSQL 복합 인덱스의 시작점으로 내려갑니다.
+            Expressions.booleanTemplate(
+                "({0}, {1}) > ({2}, {3})",
+                transcriptSegment.startedAtMs,
+                transcriptSegment.sequence,
+                afterStartedAtMs,
+                afterSequence,
             ),
         )
         .orderBy(transcriptSegment.startedAtMs.asc(), transcriptSegment.sequence.asc())
