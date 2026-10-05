@@ -74,6 +74,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+    // 외부 에이전트 OAuth 인가 서버(APP-885). 자동 구성은 application.yml 에서 빼고 켜졌을 때만 직접 올린다
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server")
 
     // ── 데이터 ───────────────────────────────────────────────────────────────────
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")

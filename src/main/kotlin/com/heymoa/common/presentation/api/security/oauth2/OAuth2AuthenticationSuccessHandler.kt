@@ -16,6 +16,7 @@ import org.springframework.security.oauth2.client.authentication.OAuth2Authentic
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler
 import org.springframework.stereotype.Component
 import org.springframework.web.util.UriComponentsBuilder
+import java.net.URLEncoder
 
 @Component
 class OAuth2AuthenticationSuccessHandler(
@@ -60,11 +61,14 @@ class OAuth2AuthenticationSuccessHandler(
 
         val result = oauth2LoginService(command)
         val returnTo = cookieOAuth2AuthorizationRequestRepository.loadReturnTo(request)
+        // returnTo 는 쿼리를 품은 주소일 수 있다(외부 에이전트 인가 요청 `/oauth/authorize?a=…&b=…`, APP-885).
+        // 인코딩 없이 붙이면 `&` 뒤가 콜백의 다른 파라미터로 갈라져 잘린다. 쿼리 값 인코딩(UriUtils)은 `+` 를 남기는데
+        // web(URLSearchParams)은 `+` 를 공백으로 읽으므로 폼 인코딩으로 전부 감싼다
         val redirectUri = UriComponentsBuilder
             .fromUriString(authProperties.google.successRedirectUri)
             .path("/auth/callback")
-            .queryParam("returnTo", returnTo)
-            .build()
+            .queryParam("returnTo", URLEncoder.encode(returnTo, Charsets.UTF_8))
+            .build(true)
             .toUriString()
 
         response.addHeader(

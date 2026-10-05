@@ -29,6 +29,9 @@ import java.time.Duration
  * 더는 멤버가 아니면 **모두 같은 401** — 차이를 응답에 실으면 남의 토큰이 살아 있는지 떠볼 수 있다. 상한을 넘으면
  * 429 와 `Retry-After`. 셋 다 사용으로 세지 않고 상한에도 들지 않는다.
  *
+ * OAuth 가 켜져 있으면([resourceMetadataUrl]) 401 의 `WWW-Authenticate` 가 보호 리소스 메타데이터 위치를 알린다(RFC 9728,
+ * APP-885). 에이전트는 그 주소에서 인가 서버를 찾는다. 꺼져 있으면 지금처럼 `Bearer` 만이다.
+ *
  * **스프링 빈이 아니다.** Boot 는 빈으로 등록된 Filter 를 모든 요청의 서블릿 필터로도 등록한다 —
  * [com.heymoa.common.presentation.api.security.InternalTokenAuthenticationFilter] 와 같은 이유로
  * [McpSecurityConfig] 가 `/mcp` 체인에서만 직접 만들어 끼운다.
@@ -39,6 +42,7 @@ class AgentTokenAuthenticationFilter(
     private val responseWriter: AppResponseWriter,
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
+    private val resourceMetadataUrl: String? = null,
 ) : OncePerRequestFilter() {
     private val log = LoggerFactory.getLogger(javaClass)
     private val securityContextRepository = RequestAttributeSecurityContextRepository()
@@ -111,7 +115,10 @@ class AgentTokenAuthenticationFilter(
     private fun rejectUnauthorized(request: HttpServletRequest, response: HttpServletResponse) {
         // 정상 흐름이라 DEBUG — 쿠키 인증의 401 과 같은 판단(RestAuthenticationEntryPoint)
         log.debug("외부 에이전트 요청 거절: uri={}, reason=unauthorized", request.requestURI)
-        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+        response.setHeader(
+            HttpHeaders.WWW_AUTHENTICATE,
+            resourceMetadataUrl?.let { "Bearer resource_metadata=\"$it\"" } ?: "Bearer",
+        )
         responseWriter.writeError(response, AppErrorType.UNAUTHORIZED)
     }
 

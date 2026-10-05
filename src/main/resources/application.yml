@@ -10,6 +10,12 @@
 spring:
   profiles:
     active: local
+  # 외부 에이전트 OAuth 인가 서버(APP-885)의 Boot 자동 구성을 뺀다. 의존만 있어도 서명 키를 만들고 빈을 올려
+  # `agent-oauth.enabled: false` 인 운영이 지금과 달라진다. 켜졌을 때는 `AgentOAuthStorageConfig` 가 직접 올린다
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.security.oauth2.server.authorization.autoconfigure.servlet.OAuth2AuthorizationServerAutoConfiguration
+      - org.springframework.boot.security.oauth2.server.authorization.autoconfigure.servlet.OAuth2AuthorizationServerJwtAutoConfiguration
   # `spring-cloud-aws-starter-sqs` 는 core · sqs · autoconfigure · starter 넷만 끌고 온다.
   # S3·SES 자동설정은 autoconfigure jar 안에 있지만 각자 모듈(`-s3` · `-ses`)의 클래스를
   # 조건으로 걸어서 안 뜬다 -- 그 모듈을 넣기 전까지는 막을 것이 없다
@@ -201,6 +207,12 @@ agent-chat:
 
 internal-transcript-sync:
   recently-ended-window: 30m
+
+agent-oauth:
+  # 외부 에이전트 OAuth 인가 서버(APP-885). 운영은 동의 화면·토큰 발급·갱신(APP-886·887·888)이 나간 뒤 켠다 --
+  # 먼저 켜면 개인 토큰이 만료된 Claude Code 가 401 안내를 보고 아직 없는 동의 화면으로 사용자를 데려간다.
+  # 허용 호스트·상한·정리 기준의 기본값은 `AgentOAuthProperties` 에 있다
+  enabled: false
 
 transcription:
   ready-timeout: 1m
@@ -483,6 +495,9 @@ app:
     base-url: http://localhost:3000
   api:
     base-url: http://localhost:8080
+
+agent-oauth:
+  enabled: true
 
 analysis:
   ai:

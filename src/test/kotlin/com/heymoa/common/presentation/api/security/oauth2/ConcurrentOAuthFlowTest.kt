@@ -103,7 +103,7 @@ class ConcurrentOAuthFlowTest :
                         app.redirectedUrl shouldBe "app.heymoa:/auth/callback?state=$nativeState&code=code"
                         app.cookies.map { it.name } shouldBe listOf("oauth2_desktop_auth_request")
                         app.getHeaders("Set-Cookie").none { it.startsWith("access_token=") } shouldBe true
-                        web.redirectedUrl shouldBe "https://web.test/auth/callback?returnTo=/workspaces/1"
+                        web.redirectedUrl shouldBe "https://web.test/auth/callback?returnTo=%2Fworkspaces%2F1"
                         web.cookies.filter { it.name.startsWith("oauth2_") }.map { it.name }.toSet() shouldBe
                             setOf("oauth2_auth_request", "oauth2_return_to")
                         verify(exactly = 1) { login(any()) }
@@ -128,7 +128,7 @@ class ConcurrentOAuthFlowTest :
                 response.cookies.map { it.name }.toSet() shouldBe setOf("oauth2_desktop_auth_request")
                 applyCookies(jar, response)
                 complete("web-state", jar).redirectedUrl shouldBe
-                    "https://web.test/auth/callback?returnTo=/workspaces/1"
+                    "https://web.test/auth/callback?returnTo=%2Fworkspaces%2F1"
             }
 
             it("위조 또는 이전 state는 filter와 failure의 두 번 제거에서도 활성 요청을 보존한다") {
@@ -146,7 +146,7 @@ class ConcurrentOAuthFlowTest :
                 response.cookies.size shouldBe 0
                 verify(exactly = 0) { flows.fail(any()) }
                 complete("web-state", jar).redirectedUrl shouldBe
-                    "https://web.test/auth/callback?returnTo=/workspaces/1"
+                    "https://web.test/auth/callback?returnTo=%2Fworkspaces%2F1"
                 complete("desktop-state", jar).redirectedUrl shouldBe
                     "app.heymoa:/auth/callback?state=$nativeState&code=code"
             }
