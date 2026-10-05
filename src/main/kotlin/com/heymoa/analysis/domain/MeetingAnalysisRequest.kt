@@ -38,6 +38,14 @@ class MeetingAnalysisRequest private constructor(
     var rejection: String? = null
         protected set
 
+    /** 1분 스윕이 한도를 넘겼는데 콜백이 없는 행에 한 번 적는다. 기록이지 상태가 아니다 — 흐름 판정은 [expired] 를 그대로 쓴다. */
+    var expiredAt: Instant? = null
+        protected set
+
+    /** 한도를 넘긴 뒤 수락한 콜백의 시각. [expiredAt] 과 둘 다 있으면 만료로 보였다가 되돌아간 요청이다. */
+    var lateCallbackAt: Instant? = null
+        protected set
+
     fun bindExecution(runId: String, inputVersion: String) {
         if ((this.runId != null && this.runId != runId) ||
             (this.inputVersion != null && this.inputVersion != inputVersion)
@@ -63,6 +71,16 @@ class MeetingAnalysisRequest private constructor(
 
     /** 흐름 상태와 본문 되받기가 같은 판정을 쓴다. 상한과 정확히 같은 시각은 아직 분석 중이다. */
     fun expired(timeout: Duration, now: Instant): Boolean = createdAt.plus(timeout).isBefore(now)
+
+    /**
+     * 수락하는 콜백이 지각이면 그 시각을 적는다. 스윕이 아직 안 지나갔어도 한도를 넘겼으면 지각이다 — 스윕과 콜백이
+     * 경합해도 콜백 쪽이 스스로 판정하므로 놓치지 않는다. 만료 전 콜백에는 아무것도 남기지 않는다.
+     */
+    fun recordLateCallback(timeout: Duration, now: Instant): Boolean {
+        if (expiredAt == null && !expired(timeout, now)) return false
+        lateCallbackAt = now
+        return true
+    }
 
     companion object {
         fun create(id: String, noteId: String, requestedBy: String, body: String) =
