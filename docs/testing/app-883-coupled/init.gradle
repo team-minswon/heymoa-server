@@ -1,0 +1,5 @@
+allprojects {
+    plugins.withId('org.jetbrains.kotlin.jvm') {
+        kotlin.sourceSets.getByName('test').kotlin.srcDir(System.getenv('APP883_QA_DIR') + '/src')
+    }
+}

@@ -18,5 +18,7 @@ object AgentChatStreamKeys {
 
     fun streamKey(turnId: String): String = PREFIX + turnId
 
+    fun heartbeatKey(turnId: String): String = PREFIX + turnId + ":heartbeat"
+
     fun cancelKey(turnId: String): String = PREFIX + turnId + CANCEL_SUFFIX
 }

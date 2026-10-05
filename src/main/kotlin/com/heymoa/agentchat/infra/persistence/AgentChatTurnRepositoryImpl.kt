@@ -28,6 +28,19 @@ class AgentChatTurnRepositoryImpl(private val jpaRepository: AgentChatTurnJpaRep
     override fun delete(id: String) = jpaRepository.deleteById(id)
 
     @Transactional
+    override fun settleTimeoutIfCurrent(
+        id: String,
+        updatedAt: Instant,
+        heartbeatToken: String?,
+        now: Instant,
+    ): Boolean =
+        jpaRepository.settleTimeoutIfCurrent(id, updatedAt, heartbeatToken, TurnFailureCode.TURN_TIMEOUT, now) > 0
+
+    @Transactional
+    override fun recordHeartbeatToken(id: String, token: String?, observedAt: Instant, now: Instant): Boolean =
+        jpaRepository.recordHeartbeatToken(id, token, observedAt, now) > 0
+
+    @Transactional
     override fun resumeFromApproval(id: String, now: Instant): Boolean = jpaRepository.resumeFromApproval(id, now) > 0
 
     @Transactional

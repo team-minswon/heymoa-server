@@ -119,6 +119,7 @@ class AgentChatTurnMetrics(private val clock: Clock) {
         const val KIND_TERMINAL_GAP = "terminal_gap"
 
         const val REASON_NO_PROGRESS = "no_progress"
+        const val REASON_NO_HEARTBEAT = "no_heartbeat"
         const val REASON_STREAM_UNREAD = "stream_unread"
 
         const val CURSOR_NONE = "none"
@@ -127,7 +128,7 @@ class AgentChatTurnMetrics(private val clock: Clock) {
 
         private val KINDS = listOf(KIND_FIRST_CONTENT, KIND_FIRST_BODY, KIND_TERMINAL_GAP)
 
-        private val REASONS = listOf(REASON_NO_PROGRESS, REASON_STREAM_UNREAD)
+        private val REASONS = listOf(REASON_NO_PROGRESS, REASON_STREAM_UNREAD, REASON_NO_HEARTBEAT)
         private val CURSORS = listOf(CURSOR_NONE, CURSOR_AFTER, CURSOR_LAST_EVENT_ID)
 
         private val OUTCOMES = listOf(

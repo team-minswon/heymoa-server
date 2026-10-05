@@ -45,6 +45,30 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
         live: Collection<AgentChatTurnStatus>,
     ): Int
 
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "update AgentChatTurn t set t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.FAILED, " +
+            "t.failureCode = :failureCode, t.updatedAt = :now where t.id = :id " +
+            "and t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS " +
+            "and t.updatedAt = :observedAt " +
+            "and (t.heartbeatToken = :token or (t.heartbeatToken is null and :token is null))",
+    )
+    fun settleTimeoutIfCurrent(
+        id: String,
+        observedAt: Instant,
+        token: String?,
+        failureCode: TurnFailureCode,
+        now: Instant,
+    ): Int
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "update AgentChatTurn t set t.heartbeatToken = :token, t.updatedAt = :now " +
+            "where t.id = :id and t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS " +
+            "and t.updatedAt = :observedAt",
+    )
+    fun recordHeartbeatToken(id: String, token: String?, observedAt: Instant, now: Instant): Int
+
     /**
      * 승인 대기에서 실행으로 되돌린다. `WAITING_APPROVAL` 일 때만 돈다 — 이미 끝난 턴에
      * 도구를 실행시키지 않으려는 조건이고, 반환 행수가 그대로 그 판정이다.
@@ -54,7 +78,7 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
     @Modifying(clearAutomatically = true)
     @Query(
         "update AgentChatTurn t set t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS, " +
-            "t.updatedAt = :now where t.id = :id and t.status = " +
+            "t.updatedAt = :now, t.heartbeatToken = null where t.id = :id and t.status = " +
             "com.heymoa.agentchat.domain.AgentChatTurnStatus.WAITING_APPROVAL",
     )
     fun resumeFromApproval(id: String, now: Instant): Int

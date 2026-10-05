@@ -51,14 +51,20 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
         notFoundIsRejection = true,
     )
 
-    private fun post(spec: RestClient.RequestBodySpec, notFoundIsRejection: Boolean) {
-        val status = try {
+    private fun post(spec: RestClient.RequestBodySpec, notFoundIsRejection: Boolean): String? {
+        val (status, heartbeatToken) = try {
             requireNotNull(
                 spec.exchange { _, response ->
                     if (response.isRefusedBeforeStart()) {
                         throw AgentChatAiBusyException(response.headers.retryAfterSeconds())
                     }
-                    response.statusCode
+                    val token = if (response.statusCode.is2xxSuccessful) {
+                        // 구 AI의 빈 202와 지원 없는 응답은 기존 300초 경로로 돌아갑니다.
+                        runCatching { response.bodyTo(AiAcceptance::class.java)?.supportedToken() }.getOrNull()
+                    } else {
+                        null
+                    }
+                    response.statusCode to token
                 },
             )
         } catch (e: ResourceAccessException) {
@@ -66,7 +72,7 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
             throw AgentChatDispatchException("heymoa-ai 에 닿지 못했습니다.", e, TurnFailureCode.UPSTREAM_ERROR)
         }
         when {
-            status.is2xxSuccessful -> Unit
+            status.is2xxSuccessful -> return heartbeatToken
 
             notFoundIsRejection && status.value() == HttpStatus.NOT_FOUND.value() ->
                 throw AgentChatUpstreamRejectedException()
@@ -104,6 +110,10 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
     private fun HttpHeaders.retryAfterSeconds() =
         getFirst(HttpHeaders.RETRY_AFTER)?.toIntOrNull() ?: DEFAULT_RETRY_AFTER_SECONDS
 
+    private data class AiAcceptance(val heartbeatSupported: Boolean = false, val heartbeatToken: String? = null) {
+        fun supportedToken(): String? = heartbeatToken?.takeIf { heartbeatSupported && UUID_TOKEN.matches(it) }
+    }
+
     private data class AiError(val code: String? = null)
 
     /**
@@ -123,6 +133,8 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
          * 회로가 사용자가 기다리는 채팅까지 끊습니다 — 해가 비대칭입니다.
          */
         const val CIRCUIT_BREAKER = "heymoa-ai-chat"
+
+        private val UUID_TOKEN = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
         private const val TIMEOUT_MS = 5_000
 

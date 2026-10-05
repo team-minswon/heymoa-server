@@ -19,6 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 /**
  * 정산 — 스트림을 한 번 읽어 행을 만들고 턴을 굳힌다. 부르는 곳이 셋(리더·중지·워치독)이고
@@ -46,10 +47,12 @@ class SettleAgentChatTurnHandler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 스트림 꼬리 대신 상태를 정해 준다. 중지와 워치독 타임아웃이 쓴다. */
+    data class TimeoutGuard(val updatedAt: Instant, val heartbeatToken: String?)
+
     sealed interface Forced {
         data object Cancelled : Forced
 
-        data class Failed(val code: TurnFailureCode) : Forced
+        data class Failed(val code: TurnFailureCode, val timeoutGuard: TimeoutGuard? = null) : Forced
     }
 
     /**
@@ -87,7 +90,13 @@ class SettleAgentChatTurnHandler(
 
         // UPDATE 가 먼저다. 0행이면 남이 먼저 굳혔다 — 행을 하나도 안 쓴다.
         val now = clock.instant()
-        if (!turnRepository.settle(turnId, outcome.status, outcome.code, now)) return false
+        val guard = (forced as? Forced.Failed)?.timeoutGuard
+        val settled = if (guard != null) {
+            turnRepository.settleTimeoutIfCurrent(turnId, guard.updatedAt, guard.heartbeatToken, now)
+        } else {
+            turnRepository.settle(turnId, outcome.status, outcome.code, now)
+        }
+        if (!settled) return false
 
         val events = parser.parse(frames.dropLast(1)) + listOfNotNull(tail)
         val traffic = metrics.trafficOf { agentChatRepository.findById(chatId)?.workspaceId }

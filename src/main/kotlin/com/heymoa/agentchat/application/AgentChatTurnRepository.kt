@@ -41,6 +41,12 @@ interface AgentChatTurnRepository {
      */
     fun settle(id: String, status: AgentChatTurnStatus, failureCode: TurnFailureCode?, now: Instant): Boolean
 
+    /** 읽은 실행과 시각이 그대로이고 승인 대기가 아닌 턴만 timeout으로 굳힙니다. */
+    fun settleTimeoutIfCurrent(id: String, updatedAt: Instant, heartbeatToken: String?, now: Instant): Boolean
+
+    /** 접수 전에 읽은 실행 시각이 그대로인 턴에만 생존 token을 저장합니다. */
+    fun recordHeartbeatToken(id: String, token: String?, observedAt: Instant, now: Instant): Boolean
+
     /**
      * 승인 대기 → 실행. `WAITING_APPROVAL` 일 때만 돈다 — 반환값이 곧 「지금 눌러도 되는가」다.
      */

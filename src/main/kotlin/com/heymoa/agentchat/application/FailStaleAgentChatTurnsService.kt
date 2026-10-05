@@ -1,11 +1,13 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
+import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.TimeoutGuard
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.AgentChatTurnMetrics
+import com.heymoa.agentchat.infra.AgentChatTurnWatchdogProperties
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import org.slf4j.LoggerFactory
@@ -35,6 +37,7 @@ class FailStaleAgentChatTurnsService(
     private val settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
     private val clock: Clock,
     private val turnMetrics: AgentChatTurnMetrics,
+    private val properties: AgentChatTurnWatchdogProperties = AgentChatTurnWatchdogProperties(),
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -45,13 +48,20 @@ class FailStaleAgentChatTurnsService(
     /** 턴별로 마지막에 본 `max(꼬리, updated_at)`. 꼬리를 못 읽는 tick 에 이것으로 잰다. */
     private val lastSeenByTurn = ConcurrentHashMap<String, Instant>()
 
+    /** progress와 분리합니다. heartbeat를 읽어도 마지막 내용 시각은 바꾸지 않습니다. */
+    private val lastLivenessByToken = ConcurrentHashMap<String, Instant>()
+
     /** 굳힌 턴 수를 돌려준다. */
     operator fun invoke(): Int {
-        val threshold = clock.instant().minus(STALE_WINDOW)
+        val now = clock.instant()
+        val threshold = now.minus(STALE_WINDOW)
         var settled = 0
         var failure: String? = null
         val live = turnRepository.findAllLive()
         lastSeenByTurn.keys.retainAll(live.mapTo(HashSet()) { it.id })
+        if (properties.heartbeatEnabled) {
+            lastLivenessByToken.keys.retainAll(live.mapNotNullTo(HashSet()) { it.heartbeatToken })
+        }
         // 멈춘 Valkey 는 부를 때마다 명령 타임아웃만큼 붙잡는다. 한 번 안 닿으면 이 tick 에는 다시 부르지 않는다.
         var unreachable: Throwable? = null
         for (turn in live) {
@@ -60,7 +70,19 @@ class FailStaleAgentChatTurnsService(
                 val tail =
                     unreachable?.let { Result.failure(it) } ?: runCatching { reader.tail(requireNotNull(turn.id)) }
                 tail.exceptionOrNull()?.takeIf(::isUnreachable)?.let { unreachable = it }
-                if (inspect(turn, tail, threshold)) settled++
+                val heartbeat = {
+                    if (properties.heartbeatEnabled &&
+                        turn.status == AgentChatTurnStatus.IN_PROGRESS && turn.heartbeatToken != null
+                    ) {
+                        val read = unreachable?.let { Result.failure<String?>(it) }
+                            ?: runCatching { reader.heartbeatToken(requireNotNull(turn.id)) }
+                        read.exceptionOrNull()?.takeIf(::isUnreachable)?.let { unreachable = it }
+                        read
+                    } else {
+                        null
+                    }
+                }
+                if (inspect(turn, tail, threshold, heartbeat, now)) settled++
             }.onFailure { failure = it.javaClass.simpleName }
         }
         if (failure != null && failure != lastFailure) {
@@ -78,11 +100,20 @@ class FailStaleAgentChatTurnsService(
 
     private fun isUnreachable(e: Throwable) = e is DataAccessResourceFailureException || e is QueryTimeoutException
 
-    private fun inspect(turn: AgentChatTurn, read: Result<StreamFrame?>, threshold: Instant): Boolean {
+    private fun inspect(
+        turn: AgentChatTurn,
+        read: Result<StreamFrame?>,
+        threshold: Instant,
+        heartbeat: () -> Result<String?>?,
+        now: Instant,
+    ): Boolean {
         val turnId = requireNotNull(turn.id)
         val tail = read.getOrElse { e ->
             // Valkey 가 죽으면 ai 도 못 쓴다 — 진행은 마지막으로 본 때 멈췄다. 막 뜬 인스턴스는 본 적이 없어 `updated_at` 만 쓴다.
-            if (StaleTurns.isUnreadTimeout(turn.status, lastSeenByTurn[turnId], turn.updatedAt, threshold) &&
+            if ((
+                    StaleTurns.isUnreadTimeout(turn.status, lastSeenByTurn[turnId], turn.updatedAt, threshold) ||
+                        livenessExpired(turn, heartbeat(), now)
+                    ) &&
                 timeOut(turn, unread = true)
             ) {
                 log.warn("워치독 턴 정산 완료: turnId={}, reason=stream_unread, exception={}", turnId, e.javaClass.simpleName)
@@ -98,21 +129,46 @@ class FailStaleAgentChatTurnsService(
         }
         val staleness = StaleTurns.stalenessOf(turn.status, tail, turn.updatedAt, threshold)
         staleness.lastSeen?.let { lastSeenByTurn[turnId] = it }
-        return staleness.stale && timeOut(turn, unread = false)
+        if (staleness.stale) return timeOut(turn, unread = false)
+        return livenessExpired(turn, heartbeat(), now) &&
+            timeOut(turn, unread = false, reason = AgentChatTurnMetrics.REASON_NO_HEARTBEAT)
     }
 
-    private fun timeOut(turn: AgentChatTurn, unread: Boolean): Boolean {
+    private fun livenessExpired(turn: AgentChatTurn, read: Result<String?>?, now: Instant): Boolean {
+        if (read == null) return false
+        val token = turn.heartbeatToken ?: return false
+        if (read.isSuccess && read.getOrNull() == token) {
+            lastLivenessByToken[token] = now
+            return false
+        }
+        val baseline = if (read.isFailure) {
+            // 새 인스턴스에서 Redis 상태를 모르면 최초 unknown부터 유예합니다.
+            maxOf(turn.updatedAt, lastLivenessByToken.getOrPut(token) { now })
+        } else {
+            // 없는/다른 실행의 키는 생존 증거가 아닙니다. TTL45 뒤 60초를 다시 기다리지 않습니다.
+            turn.updatedAt
+        }
+        return baseline.isBefore(now.minus(properties.livenessWindow))
+    }
+
+    private fun timeOut(
+        turn: AgentChatTurn,
+        unread: Boolean,
+        reason: String = if (unread) {
+            AgentChatTurnMetrics.REASON_STREAM_UNREAD
+        } else {
+            AgentChatTurnMetrics.REASON_NO_PROGRESS
+        },
+    ): Boolean {
         val turnId = requireNotNull(turn.id)
-        val forced = Forced.Failed(TurnFailureCode.TURN_TIMEOUT)
+        val forced = Forced.Failed(TurnFailureCode.TURN_TIMEOUT, TimeoutGuard(turn.updatedAt, turn.heartbeatToken))
         val settled = if (unread) {
             settleAgentChatTurnHandler.settleUnread(turn.chatId, turnId, Settler.WATCHDOG, forced)
         } else {
             settleAgentChatTurnHandler.settle(turn.chatId, turnId, Settler.WATCHDOG, forced)
         }
         if (!settled) return false
-        turnMetrics.watchdogTimedOut(
-            if (unread) AgentChatTurnMetrics.REASON_STREAM_UNREAD else AgentChatTurnMetrics.REASON_NO_PROGRESS,
-        )
+        turnMetrics.watchdogTimedOut(reason)
         if (unread) return true
         // 정산이 커밋된 뒤다. 실패해도 DB 는 굳었다 — ai 만 몇 프레임 더 쓴다.
         runCatching { writer.markCancelled(turnId) }

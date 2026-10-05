@@ -48,6 +48,11 @@ class AgentChatTurn private constructor(
     var failureCode: TurnFailureCode? = null
         protected set
 
+    /** 현재 AI 실행의 생존 키 값. null은 구 AI 또는 새 접수 응답을 기다리는 실행입니다. */
+    @Column(name = "heartbeat_token", length = 36)
+    var heartbeatToken: String? = null
+        protected set
+
     companion object {
         fun start(chatId: String): AgentChatTurn = AgentChatTurn(chatId)
     }
