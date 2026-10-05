@@ -2,6 +2,8 @@ package com.heymoa.agentdelegation.presentation.mcp
 
 import com.heymoa.agentdelegation.application.AgentDelegationUsageHandler
 import com.heymoa.agentdelegation.application.ResolveAgentDelegationHandler
+import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
+import com.heymoa.agentdelegation.infra.oauth.AgentOAuthProperties
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.RestAccessDeniedHandler
 import com.heymoa.common.presentation.api.security.RestAuthenticationEntryPoint
@@ -32,6 +34,8 @@ class McpSecurityConfig(
     private val accessDeniedHandler: RestAccessDeniedHandler,
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
+    private val oauthProperties: AgentOAuthProperties,
+    private val oauthEndpoints: AgentOAuthEndpoints,
 ) {
     @Bean
     @Order(2)
@@ -50,7 +54,14 @@ class McpSecurityConfig(
                 accessDeniedHandler = this@McpSecurityConfig.accessDeniedHandler
             }
             addFilterBefore<UsernamePasswordAuthenticationFilter>(
-                AgentTokenAuthenticationFilter(resolveHandler, usageHandler, responseWriter, objectMapper, clock),
+                AgentTokenAuthenticationFilter(
+                    resolveHandler,
+                    usageHandler,
+                    responseWriter,
+                    objectMapper,
+                    clock,
+                    resourceMetadataUrl = oauthEndpoints.resourceMetadata.takeIf { oauthProperties.enabled },
+                ),
             )
             authorizeHttpRequests {
                 authorize(anyRequest, authenticated)

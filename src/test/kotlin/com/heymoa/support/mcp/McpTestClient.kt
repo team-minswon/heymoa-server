@@ -42,6 +42,7 @@ class McpTestClient(private val mapper: JsonMapper, private val environment: Env
             response.statusCode(),
             response.headers().firstValue("Retry-After").orElse(null),
             response.body(),
+            response.headers().firstValue("WWW-Authenticate").orElse(null),
         )
     }
 
@@ -61,4 +62,4 @@ class McpTestClient(private val mapper: JsonMapper, private val environment: Env
     fun json(response: McpResponse): JsonNode = mapper.readTree(response.body)
 }
 
-data class McpResponse(val status: Int, val retryAfter: String?, val body: String)
+data class McpResponse(val status: Int, val retryAfter: String?, val body: String, val wwwAuthenticate: String? = null)

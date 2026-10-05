@@ -49,6 +49,16 @@ class AgentTokenAuthenticationFilterIT(
         assertThat(responses.map { it.body }.distinct()).hasSize(1)
     }
 
+    /** 시험 프로필은 OAuth 가 켜져 있다. 꺼진 상태(`Bearer` 만)는 `AgentTokenAuthenticationFilterTest` 가 본다. */
+    @Test
+    fun `OAuth 가 켜져 있으면 401 이 보호 리소스 메타데이터 위치를 알린다`() {
+        val response = mcp.post("tools/list", token = null)
+
+        assertThat(response.status).isEqualTo(401)
+        assertThat(response.wwwAuthenticate)
+            .isEqualTo("Bearer resource_metadata=\"http://localhost:8080/.well-known/oauth-protected-resource/mcp\"")
+    }
+
     @Test
     fun `분당 상한을 넘으면 429 와 다시 시도 시각을 주고 다른 위임은 영향받지 않는다`() {
         val busy = delegation("바쁜 연결")
