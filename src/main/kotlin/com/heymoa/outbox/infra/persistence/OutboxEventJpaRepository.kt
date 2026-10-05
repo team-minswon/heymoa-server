@@ -36,4 +36,10 @@ interface OutboxEventJpaRepository : JpaRepository<OutboxEvent, Long> {
         nativeQuery = true,
     )
     fun claimPendingId(@Param("id") id: Long, @Param("now") now: Instant): List<Long>
+
+    /** enum 을 리터럴로 둔다 -- SQL 에 `'PENDING'` 이 박혀야 부분 인덱스 `idx_outbox_events_pending` 을 탄다. */
+    @Query(
+        "SELECT MIN(e.createdAt) FROM OutboxEvent e WHERE e.status = com.heymoa.outbox.domain.OutboxEventStatus.PENDING",
+    )
+    fun findOldestPendingCreatedAt(): Instant?
 }
