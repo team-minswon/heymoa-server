@@ -1,7 +1,12 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
 import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
+import com.heymoa.analysis.infra.AnalysisRequestMetrics
+import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
+import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.note.application.NoteRepository
@@ -22,14 +27,19 @@ import com.heymoa.support.fixture.meetingAnalysisResponse
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import io.hypersistence.tsid.TSID
+import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.ObjectNode
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 class ReceiveMeetingAnalysisCallbackServiceIT(
     private val receive: ReceiveMeetingAnalysisCallbackService,
@@ -43,7 +53,92 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private val apply: ApplyTranscriptAnalysisRunService,
     private val mapper: ObjectMapper,
     private val knowledge: ProjectKnowledgeRepository,
+    private val source: MeetingAnalysisSourceMatchHandler,
+    private val lifecycle: MeetingAnalysisLifecycleLog,
+    private val createReview: CreateMeetingReviewHandler,
+    private val properties: AnalysisProperties,
+    private val metrics: AnalysisRequestMetrics,
+    private val expiry: RecordExpiredAnalysisRequestsHandler,
+    private val flow: ReadMeetingAnalysisFlowHandler,
+    private val transactions: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
+    @Test
+    fun `한도를 넘긴 뒤 온 콜백은 그대로 수락하고 지각 시각만 적으며 흐름 판정은 검토 가능입니다`() {
+        val meeting = meeting()
+        val speaker = """{"type":"SPEAKER","speakerId":"label:S1"}"""
+        val body = callback(meeting, listOf(assignment(meeting.action, speaker, "null")))
+        val late = requireNotNull(requests.findById(meeting.requestId)).createdAt
+            .plus(properties.requestTimeout).plusSeconds(1)
+        expiry.record(late)
+
+        receiveAt(late)(meeting.requestId, callbackReader.read(meeting.requestId, body))
+
+        val stored = requireNotNull(requests.findById(meeting.requestId))
+        assertThat(stored.callbackBody).isNotNull()
+        assertThat(stored.expiredAt).isEqualTo(late)
+        assertThat(stored.lateCallbackAt).isEqualTo(late)
+        assertThat(flow.statusOf(stored)).isEqualTo(MeetingAnalysisFlowStatus.REVIEWABLE)
+        assertThat(reviews.findByNoteId(meeting.noteId)).isNotNull()
+    }
+
+    @Test
+    fun `스윕이 아직 안 지나간 요청이라도 한도를 넘긴 콜백이면 지각 시각을 적습니다`() {
+        val meeting = meeting()
+        val body = callback(meeting)
+        val late = requireNotNull(requests.findById(meeting.requestId)).createdAt
+            .plus(properties.requestTimeout).plusSeconds(1)
+
+        receiveAt(late)(meeting.requestId, callbackReader.read(meeting.requestId, body))
+
+        val stored = requireNotNull(requests.findById(meeting.requestId))
+        assertThat(stored.expiredAt).isNull()
+        assertThat(stored.lateCallbackAt).isEqualTo(late)
+    }
+
+    @Test
+    fun `늦은 콜백의 트랜잭션이 롤백되면 지각 카운터는 오르지 않고 재시도에서 한 번만 오릅니다`() {
+        val meeting = meeting()
+        val body = callback(meeting)
+        val late = requireNotNull(requests.findById(meeting.requestId)).createdAt
+            .plus(properties.requestTimeout).plusSeconds(1)
+        val counter = Metrics.globalRegistry
+            .counter(AnalysisRequestMetrics.CALLBACK_LATE, "kind", AnalysisRequestMetrics.KIND_MEETING)
+        val before = counter.count()
+
+        receiveAt(late, rollback = true)(meeting.requestId, callbackReader.read(meeting.requestId, body))
+
+        assertThat(requests.findById(meeting.requestId)?.lateCallbackAt).isNull()
+        assertThat(counter.count()).isEqualTo(before)
+
+        receiveAt(late)(meeting.requestId, callbackReader.read(meeting.requestId, body))
+
+        assertThat(requests.findById(meeting.requestId)?.lateCallbackAt).isEqualTo(late)
+        assertThat(counter.count()).isEqualTo(before + 1)
+    }
+
+    /** 시계를 바꾼 서비스는 Spring 프록시가 아니라 `@Transactional` 이 안 걸린다 — 행 잠금을 위해 트랜잭션을 밖에서 연다. */
+    private fun receiveAt(
+        instant: Instant,
+        rollback: Boolean = false,
+    ): (String, ReceiveMeetingAnalysisCommand) -> Unit {
+        val service = ReceiveMeetingAnalysisCallbackService(
+            requests,
+            source,
+            lifecycle,
+            createReview,
+            knowledge,
+            properties,
+            metrics,
+            Clock.fixed(instant, ZoneOffset.UTC),
+        )
+        return { id, command ->
+            TransactionTemplate(transactions).executeWithoutResult {
+                service(id, command)
+                if (rollback) it.setRollbackOnly()
+            }
+        }
+    }
+
     @Test
     fun `대체 제안이 할 일을 가리키면 콜백을 거절합니다`() {
         val meeting = meeting()
@@ -89,6 +184,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         assertThat(action.assignee).isEqualTo(Assignee.speaker(meeting.noteId, "S1"))
         assertThat(action.due).isEqualTo(LocalDate.parse("2026-09-18"))
         assertThat(items.single { it.kind == ProposalKind.DECISION }.assignee).isNull()
+        assertThat(requests.findById(meeting.requestId)?.lateCallbackAt).isNull()
     }
 
     @Test

@@ -1,9 +1,11 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.application.RecordExpiredAnalysisRequestsHandler
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
+import com.heymoa.analysis.infra.AnalysisRequestMetrics
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
@@ -11,6 +13,7 @@ import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
+import com.heymoa.project.infra.ProjectAnalysisLifecycleLog
 import com.heymoa.project.infra.ai.ProjectSummaryRequestReader
 import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
 import com.heymoa.proposal.domain.CitationRole
@@ -23,6 +26,7 @@ import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import io.hypersistence.tsid.TSID
+import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -56,6 +60,10 @@ class ReceiveProjectSummaryCallbackServiceIT(
     private val readKnowledge: ReadProjectKnowledgeService,
     private val access: WorkspaceAccessHandler,
     private val properties: AnalysisProperties,
+    private val statements: ProjectSummaryStatementRepository,
+    private val lifecycle: ProjectAnalysisLifecycleLog,
+    private val metrics: AnalysisRequestMetrics,
+    private val expiry: RecordExpiredAnalysisRequestsHandler,
 ) : AbstractIntegrationTest() {
     @Test
     fun `승인 항목과 근거는 보관한 판으로 검증하며 외부 근거를 섞은 결과를 거절합니다`() {
@@ -250,20 +258,78 @@ class ReceiveProjectSummaryCallbackServiceIT(
     }
 
     @Test
-    fun `시한 뒤 늦게 온 정상 콜백도 행이 GENERATING 이라 SUCCEEDED 가 됩니다`() {
+    fun `시한 뒤 늦게 온 정상 콜백도 행이 GENERATING 이라 SUCCEEDED 가 되고 지각 시각만 남습니다`() {
         val f = fixtures.memberWithNote()
         fixtures.description(f.projectId)
         val id = TSID.Factory.getTsid().toString()
         capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
         val late = createdAt(id).plus(properties.projectSummaryTimeout).plusSeconds(1)
         assertThat(readAt(f, late).status).isEqualTo(ProjectConceptSummaryStatus.FAILED)
+        expiry.record(late)
 
-        receive(id, success(id, f.projectId))
+        val command = callbackReader.read(id, success(id, f.projectId).toString())
+        // 시계를 바꾼 서비스는 Spring 프록시가 아니라 @Transactional 이 안 걸린다 — 행 잠금을 위해 트랜잭션을 밖에서 연다
+        TransactionTemplate(transactions).executeWithoutResult { receiveAt(late).invoke(id, command) }
 
         val read = readAt(f, late)
         assertThat(read.status).isEqualTo(ProjectConceptSummaryStatus.SUCCEEDED)
         assertThat(read.result?.requestId).isEqualTo(id)
+        val stored = requireNotNull(requests.findById(id))
+        assertThat(stored.expiredAt).isEqualTo(late)
+        assertThat(stored.lateCallbackAt).isEqualTo(late)
     }
+
+    @Test
+    fun `늦은 콜백의 트랜잭션이 롤백되면 지각 카운터는 오르지 않고 재시도에서 한 번만 오릅니다`() {
+        val f = fixtures.memberWithNote()
+        fixtures.description(f.projectId)
+        val id = TSID.Factory.getTsid().toString()
+        capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
+        val late = createdAt(id).plus(properties.projectSummaryTimeout).plusSeconds(1)
+        val command = callbackReader.read(id, success(id, f.projectId).toString())
+        val counter = Metrics.globalRegistry
+            .counter(AnalysisRequestMetrics.CALLBACK_LATE, "kind", AnalysisRequestMetrics.KIND_PROJECT)
+        val before = counter.count()
+
+        TransactionTemplate(transactions).executeWithoutResult {
+            receiveAt(late).invoke(id, command)
+            it.setRollbackOnly()
+        }
+
+        assertThat(requests.findById(id)?.lateCallbackAt).isNull()
+        assertThat(counter.count()).isEqualTo(before)
+
+        TransactionTemplate(transactions).executeWithoutResult { receiveAt(late).invoke(id, command) }
+
+        assertThat(requests.findById(id)?.lateCallbackAt).isEqualTo(late)
+        assertThat(counter.count()).isEqualTo(before + 1)
+    }
+
+    @Test
+    fun `시한 안에 온 콜백에는 지각 시각을 남기지 않습니다`() {
+        val f = fixtures.memberWithNote()
+        fixtures.description(f.projectId)
+        val id = TSID.Factory.getTsid().toString()
+        capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
+
+        receive(id, success(id, f.projectId))
+
+        val stored = requireNotNull(requests.findById(id))
+        assertThat(stored.callbackBody).isNotNull()
+        assertThat(stored.lateCallbackAt).isNull()
+    }
+
+    private fun receiveAt(instant: Instant) = ReceiveProjectSummaryCallbackService(
+        requests,
+        projects,
+        summaries,
+        statements,
+        inputReader,
+        lifecycle,
+        properties,
+        metrics,
+        Clock.fixed(instant, ZoneOffset.UTC),
+    )
 
     private fun success(requestId: String, projectId: String): ObjectNode = mapper.valueToTree(
         mapOf(
