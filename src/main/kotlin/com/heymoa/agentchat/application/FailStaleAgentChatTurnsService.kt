@@ -5,6 +5,7 @@ import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentchat.infra.AgentChatTurnMetrics
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import org.slf4j.LoggerFactory
@@ -33,6 +34,7 @@ class FailStaleAgentChatTurnsService(
     private val writer: AgentChatStreamWriter,
     private val settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
     private val clock: Clock,
+    private val turnMetrics: AgentChatTurnMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -66,6 +68,11 @@ class FailStaleAgentChatTurnsService(
         }
         lastFailure = failure
         if (settled > 0) log.info("워치독 턴 정산 완료: count={}", settled)
+        // 목록을 읽지 못해 위에서 던졌으면 여기 못 온다 — 그때 마지막 틱 시각이 그대로 남는다
+        turnMetrics.watchdogTicked(
+            live.count { it.status == AgentChatTurnStatus.IN_PROGRESS },
+            live.count { it.status == AgentChatTurnStatus.WAITING_APPROVAL },
+        )
         return settled
     }
 
@@ -84,7 +91,9 @@ class FailStaleAgentChatTurnsService(
             throw e
         }
         // 꼬리가 정하는 상태가 지금 상태면 이미 굳힌 것이다 — 승인 대기 턴의 꼬리가 그 카드인 경우.
-        if (StaleTurns.settlesFirst(turn.status, tail) && settleAgentChatTurnHandler.settle(turn.chatId, turnId)) {
+        if (StaleTurns.settlesFirst(turn.status, tail) &&
+            settleAgentChatTurnHandler.settle(turn.chatId, turnId, Settler.WATCHDOG)
+        ) {
             return true
         }
         val staleness = StaleTurns.stalenessOf(turn.status, tail, turn.updatedAt, threshold)
@@ -96,11 +105,14 @@ class FailStaleAgentChatTurnsService(
         val turnId = requireNotNull(turn.id)
         val forced = Forced.Failed(TurnFailureCode.TURN_TIMEOUT)
         val settled = if (unread) {
-            settleAgentChatTurnHandler.settleUnread(turn.chatId, turnId, forced)
+            settleAgentChatTurnHandler.settleUnread(turn.chatId, turnId, Settler.WATCHDOG, forced)
         } else {
-            settleAgentChatTurnHandler.settle(turn.chatId, turnId, forced)
+            settleAgentChatTurnHandler.settle(turn.chatId, turnId, Settler.WATCHDOG, forced)
         }
         if (!settled) return false
+        turnMetrics.watchdogTimedOut(
+            if (unread) AgentChatTurnMetrics.REASON_STREAM_UNREAD else AgentChatTurnMetrics.REASON_NO_PROGRESS,
+        )
         if (unread) return true
         // 정산이 커밋된 뒤다. 실패해도 DB 는 굳었다 — ai 만 몇 프레임 더 쓴다.
         runCatching { writer.markCancelled(turnId) }

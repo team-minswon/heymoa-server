@@ -1,6 +1,8 @@
 package com.heymoa.agentchat.infra
 
+import com.heymoa.agentchat.application.Settler
 import com.heymoa.agentchat.domain.ToolApprovalStatus
+import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.common.infra.TestTraffic
 import com.heymoa.common.infra.Traffic
 import io.micrometer.core.instrument.Metrics
@@ -20,7 +22,12 @@ class AgentChatMetrics(private val testTraffic: TestTraffic) {
     init {
         // 붙어 있는 연결 수(agentchat.stream.active)는 펌프가 셉니다 — AgentChatStreamPump
         // 첫 실패에서 계열이 태어나면 increase() 가 그 실패를 못 센다. 타이머는 표본 없이 계열을 못 내 카운터를 따로 둔다 (APP-755)
-        Traffic.entries.forEach { traffic -> OUTCOMES.forEach { finished(it, traffic).increment(0.0) } }
+        // 실패 코드는 실패 계열 outcome 에만 붙는다 — 모든 곱을 등록하지 않는다(저카디널리티)
+        Traffic.entries.forEach { traffic ->
+            Settler.entries.forEach { settler ->
+                OUTCOME_CODES.forEach { (outcome, code) -> finished(outcome, code, settler, traffic).increment(0.0) }
+            }
+        }
         Traffic.entries.forEach { traffic ->
             registry.counter(
                 "agentchat.send.rejected",
@@ -36,13 +43,28 @@ class AgentChatMetrics(private val testTraffic: TestTraffic) {
      * 턴 하나의 수명 — 턴 행이 선 때부터 정산이 굳힌 때까지. 메트릭 이름은 대시보드가 보고 있어
      * 바꾸지 않습니다.
      */
-    fun relayFinished(outcome: String, duration: Duration, traffic: Traffic) {
+    fun relayFinished(
+        outcome: String,
+        duration: Duration,
+        traffic: Traffic,
+        code: TurnFailureCode?,
+        settler: Settler,
+    ) {
         registry.timer("agentchat.relay.duration", "outcome", outcome, "traffic", traffic.wire).record(duration)
-        finished(outcome, traffic).increment()
+        finished(outcome, code?.name ?: CODE_NONE, settler, traffic).increment()
     }
 
-    private fun finished(outcome: String, traffic: Traffic) =
-        registry.counter("agentchat.relay.finished", "outcome", outcome, "traffic", traffic.wire)
+    private fun finished(outcome: String, code: String, settler: Settler, traffic: Traffic) = registry.counter(
+        "agentchat.relay.finished",
+        "outcome",
+        outcome,
+        "code",
+        code,
+        "settler",
+        settler.wire,
+        "traffic",
+        traffic.wire,
+    )
 
     /** 이 대화의 워크스페이스로 `traffic` 을 정한다. 시험 워크스페이스가 없으면 [workspaceId] 를 안 부른다. */
     fun trafficOf(workspaceId: () -> String?): Traffic = testTraffic.of(workspaceId)
@@ -81,13 +103,15 @@ class AgentChatMetrics(private val testTraffic: TestTraffic) {
         /** 워치독 타임아웃 · 거절 · 그 밖의 실패 전부입니다. */
         const val OUTCOME_FAILED = "failed"
 
-        private val OUTCOMES = listOf(
-            OUTCOME_COMPLETED,
-            OUTCOME_UPSTREAM_ERROR,
-            OUTCOME_CANCELLED,
-            OUTCOME_WAITING_APPROVAL,
-            OUTCOME_FAILED,
-            OUTCOME_SERVICE_RESTARTING,
-        )
+        /** 실패가 아닌 턴의 `code` 라벨 값. */
+        const val CODE_NONE = "none"
+
+        /** `relay.finished` 에 실제로 나올 수 있는 (outcome, code) 조합. 0 등록의 기준이다. */
+        private val OUTCOME_CODES: List<Pair<String, String>> =
+            listOf(OUTCOME_COMPLETED, OUTCOME_CANCELLED, OUTCOME_WAITING_APPROVAL).map { it to CODE_NONE } +
+                (OUTCOME_UPSTREAM_ERROR to TurnFailureCode.UPSTREAM_ERROR.name) +
+                (OUTCOME_SERVICE_RESTARTING to TurnFailureCode.SERVICE_RESTARTING.name) +
+                (TurnFailureCode.entries - TurnFailureCode.UPSTREAM_ERROR - TurnFailureCode.SERVICE_RESTARTING)
+                    .map { OUTCOME_FAILED to it.name }
     }
 }

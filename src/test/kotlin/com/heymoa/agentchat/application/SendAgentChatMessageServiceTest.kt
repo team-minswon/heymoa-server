@@ -64,7 +64,7 @@ class SendAgentChatMessageServiceTest :
 
                 busy.retryAfterSeconds shouldBe 10
                 verify { f.start.discard(TURN_ID) }
-                verify(exactly = 0) { f.settle.settle(any(), any(), any()) }
+                verify(exactly = 0) { f.settle.settle(any(), any(), Settler.SEND, any()) }
             }
 
             it("턴을 못 지우면 재시도 가능한 실패로 굳히고 턴 id 를 준다 — 안 그러면 대화가 워치독까지 막힌다") {
@@ -73,7 +73,9 @@ class SendAgentChatMessageServiceTest :
 
                 f.send() shouldBe TURN_ID
 
-                verify { f.settle.settle(CHAT_ID, TURN_ID, Forced.Failed(TurnFailureCode.UPSTREAM_ERROR)) }
+                verify {
+                    f.settle.settle(CHAT_ID, TURN_ID, Settler.SEND, Forced.Failed(TurnFailureCode.UPSTREAM_ERROR))
+                }
             }
 
             it("턴을 못 지운 WARN 은 스택 없이 예외 이름만 남긴다 — 예외 메시지가 로그로 새면 안 된다") {
@@ -106,7 +108,9 @@ class SendAgentChatMessageServiceTest :
 
                 f.send() shouldBe TURN_ID
 
-                verify { f.settle.settle(CHAT_ID, TURN_ID, Forced.Failed(TurnFailureCode.UPSTREAM_ERROR)) }
+                verify {
+                    f.settle.settle(CHAT_ID, TURN_ID, Settler.SEND, Forced.Failed(TurnFailureCode.UPSTREAM_ERROR))
+                }
                 verify { f.writer.markCancelled(TURN_ID) }
             }
 
@@ -170,6 +174,6 @@ private fun settledCodeWhenDispatchThrows(failure: Throwable): TurnFailureCode {
     val f = Fixture(failure)
     f.send()
     val forced = slot<Forced>()
-    verify { f.settle.settle(CHAT_ID, TURN_ID, capture(forced)) }
+    verify { f.settle.settle(CHAT_ID, TURN_ID, Settler.SEND, capture(forced)) }
     return (forced.captured as Forced.Failed).code
 }

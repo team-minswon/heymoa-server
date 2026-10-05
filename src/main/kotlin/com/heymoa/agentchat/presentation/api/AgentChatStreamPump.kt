@@ -2,6 +2,7 @@ package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
+import com.heymoa.agentchat.application.Settler
 import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
@@ -132,7 +133,7 @@ class AgentChatStreamPump(
             }
             for (frame in frames) {
                 if (frame.name in AgentChatEventNames.SETTLING) {
-                    runCatching { settleAgentChatTurnHandler.settle(chatId, turnId) }
+                    runCatching { settleAgentChatTurnHandler.settle(chatId, turnId, Settler.PUMP) }
                         .onFailure {
                             log.warn(
                                 "턴 정산 실패: chatId={}, turnId={}, exception={}",

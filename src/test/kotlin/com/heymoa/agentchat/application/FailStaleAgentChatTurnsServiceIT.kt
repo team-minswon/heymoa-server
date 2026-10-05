@@ -5,6 +5,7 @@ import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.AgentChatMetrics
+import com.heymoa.agentchat.infra.AgentChatTurnMetrics
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
@@ -57,6 +58,7 @@ class FailStaleAgentChatTurnsServiceIT(
     private val toolApprovals: ToolApprovals,
     private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
     private val metrics: AgentChatMetrics,
+    private val turnMetrics: AgentChatTurnMetrics,
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
@@ -90,11 +92,12 @@ class FailStaleAgentChatTurnsServiceIT(
             toolApprovals,
             appendAgentChatMessageHandler,
             metrics,
+            turnMetrics,
             objectMapper,
             clock,
             transactionTemplate,
         )
-        FailStaleAgentChatTurnsService(turnRepository, downableReader, downableWriter, settle, clock)
+        FailStaleAgentChatTurnsService(turnRepository, downableReader, downableWriter, settle, clock, turnMetrics)
     }
 
     private fun row(turnId: String) = requireNotNull(turnRepository.findById(turnId))

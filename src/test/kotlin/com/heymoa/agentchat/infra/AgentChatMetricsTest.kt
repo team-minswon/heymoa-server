@@ -1,6 +1,8 @@
 package com.heymoa.agentchat.infra
 
+import com.heymoa.agentchat.application.Settler
 import com.heymoa.agentchat.domain.ToolApprovalStatus
+import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.common.infra.TestTraffic
 import com.heymoa.common.infra.Traffic
 import com.heymoa.support.metrics.MeterCapture
@@ -64,10 +66,26 @@ class AgentChatMetricsTest :
             MeterCapture().use { meters ->
                 val metrics = metrics()
 
-                metrics.relayFinished(AgentChatMetrics.OUTCOME_FAILED, Duration.ofMillis(100), Traffic.TEST)
+                metrics.relayFinished(
+                    AgentChatMetrics.OUTCOME_FAILED,
+                    Duration.ofMillis(100),
+                    Traffic.TEST,
+                    TurnFailureCode.TURN_TIMEOUT,
+                    Settler.WATCHDOG,
+                )
                 metrics.approvalResolved(ToolApprovalStatus.APPROVED, Duration.ofSeconds(1), Traffic.TEST)
 
                 meters.counter("agentchat.relay.finished", "outcome", "failed", "traffic", "test") shouldBe 1.0
+                meters.counter(
+                    "agentchat.relay.finished",
+                    "outcome",
+                    "failed",
+                    "code",
+                    "TURN_TIMEOUT",
+                    "settler",
+                    "watchdog",
+                ) shouldBe 1.0
+                meters.counter("agentchat.relay.finished", "settler", "pump") shouldBe 0.0
                 meters.timerCount("agentchat.relay.duration", "outcome", "failed", "traffic", "test") shouldBe 1
                 meters.timerCount("agentchat.approval.wait", "decision", "APPROVED", "traffic", "test") shouldBe 1
                 meters.counter("agentchat.relay.finished", "traffic", "user") shouldBe 0.0

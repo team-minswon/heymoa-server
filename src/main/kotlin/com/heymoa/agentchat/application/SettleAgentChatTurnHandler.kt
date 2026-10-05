@@ -6,6 +6,7 @@ import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.AgentChatMetrics
+import com.heymoa.agentchat.infra.AgentChatTurnMetrics
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import com.heymoa.common.infra.Traffic
@@ -37,6 +38,7 @@ class SettleAgentChatTurnHandler(
     private val toolApprovals: ToolApprovals,
     private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
     private val metrics: AgentChatMetrics,
+    private val turnMetrics: AgentChatTurnMetrics,
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
@@ -55,18 +57,18 @@ class SettleAgentChatTurnHandler(
      *
      * 스트림은 트랜잭션 밖에서 읽는다. Redis 왕복이 커넥션을 쥔 채 돌면 풀이 SSE 펌프 수만큼 잠긴다.
      */
-    fun settle(chatId: String, turnId: String, forced: Forced? = null): Boolean {
+    fun settle(chatId: String, turnId: String, settler: Settler, forced: Forced? = null): Boolean {
         val frames = reader.readAll(turnId)
-        return requireNotNull(transactionTemplate.execute { tx -> settle(tx, chatId, turnId, frames, forced) })
+        return requireNotNull(transactionTemplate.execute { tx -> settle(tx, chatId, turnId, frames, forced, settler) })
     }
 
     /**
      * 스트림에 닿지 않을 때(Valkey 다운). 행 없이 상태만 굳히고 종료 프레임도 안 쓴다 — 부분 답은 잃는다.
      * 리더는 재접속으로 DB 상태를 받는다.
      */
-    fun settleUnread(chatId: String, turnId: String, forced: Forced): Boolean = requireNotNull(
+    fun settleUnread(chatId: String, turnId: String, settler: Settler, forced: Forced): Boolean = requireNotNull(
         transactionTemplate.execute { tx ->
-            settle(tx, chatId, turnId, emptyList(), forced, writeTerminalFrame = false)
+            settle(tx, chatId, turnId, emptyList(), forced, settler, writeTerminalFrame = false)
         },
     )
 
@@ -76,6 +78,7 @@ class SettleAgentChatTurnHandler(
         turnId: String,
         frames: List<StreamFrame>,
         forced: Forced?,
+        settler: Settler,
         writeTerminalFrame: Boolean = true,
     ): Boolean {
         // 꼬리만 먼저 읽어 상태를 정한다. 진 쪽은 나머지 프레임을 읽지도 않는다.
@@ -103,9 +106,16 @@ class SettleAgentChatTurnHandler(
         val elapsed = turn?.let { Duration.between(it.createdAt, now) } ?: Duration.ZERO
         val startDelay = turn?.let { TurnFrames.startDelayOf(frames, it.createdAt) }
         // 커밋에 실패하면 턴은 미정산으로 남고 다시 정산된다. 그때 한 번만 센다
+        val label = outcome.metricLabel()
+        // 강제로 굳힌 턴은 종료 프레임이 없다 — 정산 시각이 종결이다. 종료 프레임이 꼬리면 그 시각이다.
+        val terminalAt =
+            tail?.takeIf { forced == null && (it is AgentChatEvent.MessageEnd || it is AgentChatEvent.Error) }
+                ?.at ?: now
+        val timings = TurnObservation.of(events)
         afterCommit {
-            metrics.relayFinished(outcome.metricLabel(), elapsed, traffic)
+            metrics.relayFinished(label, elapsed, traffic, outcome.code, settler)
             startDelay?.let { metrics.turnStarted(it, traffic) }
+            turn?.let { turnMetrics.contentObserved(label, outcome.status, traffic, it.createdAt, timings, terminalAt) }
         }
         log.info(
             "agent 채팅 턴 정산 완료: chatId={}, turnId={}, status={}, code={}, frameCount={}, elapsedMs={}",

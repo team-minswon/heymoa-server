@@ -6,6 +6,7 @@ import com.epages.restdocs.apispec.Schema
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.AgentChatTurnStreamAccessHandler
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
+import com.heymoa.agentchat.application.Settler
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.AgentChatStreamGoneException
@@ -88,7 +89,7 @@ class AgentChatTurnEventsControllerDocsTest : AbstractDocsTest() {
             StreamFrame("1735689600001-0", "token", """{"delta":"안"}"""),
             StreamFrame("1735689600002-0", "message_end", """{"messageId":"m1","content":"안녕하세요"}"""),
         )
-        every { settleAgentChatTurnHandler.settle(chatId, turnId) } returns true
+        every { settleAgentChatTurnHandler.settle(chatId, turnId, Settler.PUMP) } returns true
         // 그 자리에서 돌린다 — 이 검사가 보는 것은 선에 나가는 프레임이지 스레드가 아니다.
         every { subscriptionExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
 
@@ -131,7 +132,7 @@ class AgentChatTurnEventsControllerDocsTest : AbstractDocsTest() {
             )
 
         // 정산이 전송보다 먼저다 — web 은 message_end 를 받자마자 히스토리를 다시 읽는다.
-        verify(exactly = 1) { settleAgentChatTurnHandler.settle(chatId, turnId) }
+        verify(exactly = 1) { settleAgentChatTurnHandler.settle(chatId, turnId, Settler.PUMP) }
     }
 
     /** 헤더를 쓴 뒤에는 상태 코드를 못 낸다 — 남의 대화도 반쯤 열린 SSE 로 답하게 된다. */
