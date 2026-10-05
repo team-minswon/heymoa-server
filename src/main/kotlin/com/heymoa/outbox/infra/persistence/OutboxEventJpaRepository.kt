@@ -42,4 +42,15 @@ interface OutboxEventJpaRepository : JpaRepository<OutboxEvent, Long> {
         "SELECT MIN(e.createdAt) FROM OutboxEvent e WHERE e.status = com.heymoa.outbox.domain.OutboxEventStatus.PENDING",
     )
     fun findOldestPendingCreatedAt(): Instant?
+
+    @Query(
+        "SELECT e.eventType AS eventType, COUNT(e) AS amount FROM OutboxEvent e " +
+            "WHERE e.status = com.heymoa.outbox.domain.OutboxEventStatus.FAILED GROUP BY e.eventType",
+    )
+    fun countFailedByEventType(): List<FailedCount>
+
+    interface FailedCount {
+        val eventType: String
+        val amount: Long
+    }
 }

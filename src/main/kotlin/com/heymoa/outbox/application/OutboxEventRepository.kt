@@ -22,4 +22,6 @@ interface OutboxEventRepository {
 
     /** 아직 안 나간(`PENDING`) 행 중 가장 이른 생성 시각. 백오프 중인 것도 든다 -- 안 나간 것은 안 나간 것이다. */
     fun findOldestPendingCreatedAt(): Instant?
+
+    fun countFailedByEventType(): Map<String, Long>
 }

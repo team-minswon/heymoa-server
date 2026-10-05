@@ -133,27 +133,55 @@ class SonioxBranchTest :
         ) = SonioxBranch(sessionId, epoch, provider.client, properties, TranscriptionMetrics(), listener, nanoTime, 10)
 
         describe("상태는") {
+            it("연결 실패로 DEGRADED인 갈래가 종료되면 현재 장애 회의 수에서 빠진다") {
+                MeterCapture().use { meters ->
+                    val name = TranscriptionMetrics.DEGRADED_MEETING_COUNT
+                    TranscriptionMetrics()
+                    val before = meters.gauge(name)
+                    val provider = FakeProvider().apply { failConnects = Int.MAX_VALUE }
+                    val listener = RecordingListener()
+                    val branch = branch(provider, listener)
+                    try {
+                        branch.start()
+                        branch.frame(0)
+                        eventually { listener.states == listOf(false) }
+                        meters.gauge(name) shouldBe before + 1
+                        branch.close(Duration.ofSeconds(3))
+                        meters.gauge(name) shouldBe before
+                    } finally {
+                        branch.close(Duration.ofSeconds(3))
+                        provider.scheduler.shutdownNow()
+                    }
+                }
+            }
             // D-13. 연결 성공에서 LIVE 가 되면 무응답 먹통이 1초짜리 DEGRADED 로 사라진다
             it("다시 연 스트림이 답하기 전에는 DEGRADED 를 유지하고 첫 응답에서 LIVE 로 돌아온다") {
                 val now = AtomicLong(System.nanoTime())
                 val provider = FakeProvider().apply { failConnects = 1 }
                 val listener = RecordingListener()
-                val branch = branch(provider, listener, nanoTime = now::get)
-                branch.start()
-
-                repeat(5) { branch.frame(it) }
-                eventually { listener.states == listOf(false) }
-                now.addAndGet(Duration.ofSeconds(1).toNanos())
-                eventually { provider.streams.size == 1 && provider.streams[0].sent.get() > 0 }
-                Thread.sleep(100)
-
-                listener.states shouldContainExactly listOf(false)
-
-                provider.streams[0].answer()
-
-                eventually { listener.states.size == 2 }
-                listener.states shouldContainExactly listOf(false, true)
-                branch.close()
+                MeterCapture().use { meters ->
+                    val name = TranscriptionMetrics.DEGRADED_MEETING_COUNT
+                    TranscriptionMetrics()
+                    val before = meters.gauge(name)
+                    val branch = branch(provider, listener, nanoTime = now::get)
+                    try {
+                        branch.start()
+                        repeat(5) { branch.frame(it) }
+                        eventually { listener.states == listOf(false) }
+                        meters.gauge(name) shouldBe before + 1
+                        now.addAndGet(Duration.ofSeconds(1).toNanos())
+                        eventually { provider.streams.size == 1 && provider.streams[0].sent.get() > 0 }
+                        Thread.sleep(100)
+                        listener.states shouldContainExactly listOf(false)
+                        provider.streams[0].answer()
+                        eventually { listener.states.size == 2 }
+                        listener.states shouldContainExactly listOf(false, true)
+                        meters.gauge(name) shouldBe before
+                    } finally {
+                        branch.close(Duration.ofSeconds(3))
+                        provider.scheduler.shutdownNow()
+                    }
+                }
             }
 
             it("상태 줄은 바뀔 때만 남긴다") {

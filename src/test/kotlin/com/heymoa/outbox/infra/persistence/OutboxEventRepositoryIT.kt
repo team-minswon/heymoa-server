@@ -76,6 +76,29 @@ class OutboxEventRepositoryIT(
         assertThat(inTx { repository.claimPending(far, 10) }).isEmpty()
     }
 
+    @Test
+    fun `FAILED 현재 행만 종류별로 집계하고 재시도 실패와 발행 완료는 제외한다`() {
+        val now = Instant.now()
+        assertThat(repository.countFailedByEventType()).isEmpty()
+        val first = save(type = "FAILED_A", now = now)
+        val second = save(type = "FAILED_A", now = now)
+        val other = save(type = "FAILED_B", now = now)
+        val retrying = save(type = "FAILED_A", now = now)
+        val published = save(type = "FAILED_A", now = now)
+        inTx {
+            repository.claimPending(now, 10).forEach { event ->
+                when (event.id) {
+                    first, second, other -> repeat(OutboxEvent.MAX_RETRY) { event.markFailed("Boom", now) }
+                    retrying -> event.markFailed("Boom", now)
+                    published -> event.markPublished(now)
+                }
+            }
+        }
+        assertThat(repository.countFailedByEventType()).containsExactlyInAnyOrderEntriesOf(
+            mapOf("FAILED_A" to 2L, "FAILED_B" to 1L),
+        )
+    }
+
     /**
      * 백오프가 끝난 행은 **그 사이 들어온 신규 행보다 먼저** 집힌다. `nextAttemptAt` 이 정렬
      * 키라, 만들 때 넣는 값이 실제 시각이 아니면 신규가 늘 앞에 서서 밀린 행이 굶는다.

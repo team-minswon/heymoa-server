@@ -20,6 +20,7 @@ class OutboxMetrics(private val clock: Clock) {
 
     /** 주기마다 [oldestPending] 이 갈아 끼운다. 내보내기 스레드가 DB 를 안 부르게 값만 둔다. */
     private val oldestPendingCreatedAt = AtomicReference<Instant?>(null)
+    private val failedRows = AtomicReference<Map<String, Long>>(emptyMap())
 
     init {
         // 같은 이름의 게이지는 처음 것이 남는다. 검사처럼 빈이 다시 뜨면 앞 인스턴스의 값을 읽게 되니 갈아 끼운다
@@ -34,9 +35,23 @@ class OutboxMetrics(private val clock: Clock) {
      * 첫 사건에서 계열이 태어나면 `increase()` 가 그 사건을 못 센다. 알려진 종류마다 0 으로 미리 낸다 (APP-755).
      * 타이머는 표본 없이 계열을 못 내므로 실패의 수는 카운터가 정본이다.
      */
-    fun prime(eventTypes: Collection<String>) = eventTypes.forEach { type ->
-        FAILURE_REASONS.forEach { failed(type, it).increment(0.0) }
-        republished(type).increment(0.0)
+    fun prime(eventTypes: Collection<String>) {
+        val knownTypes = eventTypes.toSet()
+        knownTypes.forEach { type ->
+            FAILURE_REASONS.forEach { failed(type, it).increment(0.0) }
+            republished(type).increment(0.0)
+        }
+        (knownTypes + UNKNOWN_EVENT_TYPE).forEach { type ->
+            registry.find(FAILED_ROWS).tag("event_type", type).gauge()?.let(registry::remove)
+            Gauge.builder(FAILED_ROWS) {
+                val counts = failedRows.get()
+                if (type == UNKNOWN_EVENT_TYPE) {
+                    counts.filterKeys { it !in knownTypes }.values.sum().toDouble()
+                } else {
+                    (counts[type] ?: 0L).toDouble()
+                }
+            }.tag("event_type", type).description("현재 FAILED 상태로 격리된 아웃박스 행 수").register(registry)
+        }
     }
 
     fun published(eventType: String, elapsed: Duration, retried: Boolean) {
@@ -51,6 +66,8 @@ class OutboxMetrics(private val clock: Clock) {
     }
 
     fun oldestPending(createdAt: Instant?) = oldestPendingCreatedAt.set(createdAt)
+
+    fun failedRows(counts: Map<String, Long>) = failedRows.set(counts.toMap())
 
     private fun timer(eventType: String, outcome: String) =
         registry.timer(SEND_DURATION, "event_type", eventType, "outcome", outcome)
@@ -69,6 +86,8 @@ class OutboxMetrics(private val clock: Clock) {
         /** 앞선 시도가 실패로 남은 행을 이번에 보냈다. 앞선 시도가 시한 초과였다면 실제로는 두 번 나갔을 수 있다. */
         const val REPUBLISHED = "outbox.republished"
         const val PENDING_OLDEST_AGE = "outbox.pending.oldest_age_seconds"
+        const val FAILED_ROWS = "outbox.failed.rows"
+        const val UNKNOWN_EVENT_TYPE = "unknown"
 
         const val OUTCOME_PUBLISHED = "published"
         const val OUTCOME_FAILED = "failed"

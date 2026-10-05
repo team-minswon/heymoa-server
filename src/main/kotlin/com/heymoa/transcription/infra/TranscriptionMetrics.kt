@@ -14,6 +14,7 @@ import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import io.micrometer.core.instrument.Metrics
 import org.springframework.stereotype.Component
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 @Component
@@ -234,7 +235,23 @@ class TranscriptionMetrics(
 
     fun providerStreamClosed() = OPEN_PROVIDER_STREAMS.decrementAndGet()
 
+    /** 같은 회의의 겹친 갈래는 하나로 셉니다. 식별자는 지표 태그에 내보내지 않습니다. */
+    fun providerDegraded(owner: Any, noteId: String) {
+        DEGRADED_MEETINGS[owner] = noteId
+    }
+
+    fun providerRecoveredOrClosed(owner: Any) {
+        DEGRADED_MEETINGS.remove(owner)
+    }
+
     companion object {
+        const val DEGRADED_MEETING_COUNT = "transcription.meeting.degraded"
+        private val DEGRADED_MEETINGS = ConcurrentHashMap<Any, String>().also { owners ->
+            Metrics.globalRegistry.gauge(DEGRADED_MEETING_COUNT, owners) {
+                it.values.toSet().size.toDouble()
+            }
+        }
+
         /** SLO 「재연결 ≤3초」(PRO-51 observability). */
         private val REATTACH_SLO: Duration = Duration.ofSeconds(3)
         private const val SLO_MET = "met"

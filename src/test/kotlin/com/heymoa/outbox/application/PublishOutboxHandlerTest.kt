@@ -36,6 +36,9 @@ class PublishOutboxHandlerTest :
                 }
                 every { findOldestPendingCreatedAt() } answers
                     { t0.takeIf { event.status == OutboxEventStatus.PENDING } }
+                every { countFailedByEventType() } answers {
+                    if (event.status == OutboxEventStatus.FAILED) mapOf(type to 1L) else emptyMap()
+                }
             }
             val dispatcher = object : OutboxDispatcher {
                 override val eventType = type
@@ -119,6 +122,42 @@ class PublishOutboxHandlerTest :
                 fixture.handler(t0).observeOldestPending()
 
                 capture.gauge(OutboxMetrics.PENDING_OLDEST_AGE) shouldBe 90.0
+            }
+        }
+
+        it("재시도 실패와 격리된 현재 행 수를 구분하고 사라진 행 수는 0으로 돌아간다") {
+            MeterCapture().use { capture ->
+                val fixture = Fixture(clockAt(t0), mutableListOf())
+                val handler = fixture.handler(t0)
+                val gauge = capture.registry.find(OutboxMetrics.FAILED_ROWS).tag("event_type", type)
+                    .gauge().shouldNotBeNull()
+                gauge.value() shouldBe 0.0
+                fixture.event.markFailed("Boom", t0)
+                handler.observeOldestPending()
+                gauge.value() shouldBe 0.0
+                repeat(OutboxEvent.MAX_RETRY - 1) { fixture.event.markFailed("Boom", t0) }
+                handler.observeOldestPending()
+                gauge.value() shouldBe 1.0
+                every { fixture.repository.countFailedByEventType() } returns emptyMap()
+                handler.observeOldestPending()
+                gauge.value() shouldBe 0.0
+            }
+        }
+
+        it("미등록 이벤트 종류는 고정 unknown 계열에 합치고 동적 태그를 만들지 않는다") {
+            MeterCapture().use { capture ->
+                val fixture = Fixture(clockAt(t0), mutableListOf())
+                val handler = fixture.handler(t0)
+                every { fixture.repository.countFailedByEventType() } returns
+                    mapOf(type to 2L, "FUTURE_A" to 3L, "FUTURE_B" to 4L)
+                handler.observeOldestPending()
+                capture.registry.find(OutboxMetrics.FAILED_ROWS).tag("event_type", type)
+                    .gauge().shouldNotBeNull().value() shouldBe 2.0
+                capture.registry.find(OutboxMetrics.FAILED_ROWS).tag("event_type", "unknown")
+                    .gauge().shouldNotBeNull().value() shouldBe 7.0
+                listOf("FUTURE_A", "FUTURE_B").forEach { future ->
+                    capture.registry.find(OutboxMetrics.FAILED_ROWS).tag("event_type", future).gauge() shouldBe null
+                }
             }
         }
     })
