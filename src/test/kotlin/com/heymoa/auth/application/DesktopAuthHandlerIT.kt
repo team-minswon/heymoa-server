@@ -2,6 +2,7 @@ package com.heymoa.auth.application
 
 import com.heymoa.auth.application.exception.InvalidDesktopAuthException
 import com.heymoa.auth.domain.DesktopAuthFlow
+import com.heymoa.auth.infra.DesktopAuthProperties
 import com.heymoa.auth.infra.persistence.DesktopAuthFlowJpaRepository
 import com.heymoa.auth.infra.persistence.SessionJpaRepository
 import com.heymoa.integration.application.CompleteToolConnectionService
@@ -13,12 +14,14 @@ import com.heymoa.integration.presentation.api.IntegrationController
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.domain.WorkspaceMemberRole
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.mockk
 import io.mockk.verify
 import jakarta.servlet.http.Cookie
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -36,6 +39,7 @@ class DesktopAuthHandlerIT(
     private val fixtures: Fixtures,
     private val sessions: SessionJpaRepository,
     private val transactionManager: PlatformTransactionManager,
+    private val jdbc: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     private val state = "s".repeat(43)
 
@@ -194,5 +198,73 @@ class DesktopAuthHandlerIT(
         val ticket = handler.start(state, challenge)
         handler.launch(ticket)
         assertThatThrownBy { handler.launch(ticket) }.isInstanceOf(InvalidDesktopAuthException::class.java)
+    }
+
+    @Test
+    fun `다른 worker가 잠근 만료 flow를 기다리지 않고 나머지만 정리한다`() {
+        val rows = List(2) { index ->
+            repository.saveAndFlush(
+                DesktopAuthFlow(
+                    DesktopAuthHandler.hash("locked-$index"),
+                    state,
+                    challenge,
+                    expiresAt = Instant.EPOCH,
+                ),
+            )
+        }
+        val locked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val locker = executor.submit(
+                Callable {
+                    TransactionTemplate(transactionManager).execute {
+                        jdbc.queryForObject(
+                            "select id from desktop_auth_flows where id = ? for update",
+                            String::class.java,
+                            rows[0].id,
+                        )
+                        locked.countDown()
+                        check(release.await(10, TimeUnit.SECONDS))
+                    }
+                },
+            )
+            assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue()
+            val cleanup = executor.submit(Callable { handler.deleteExpired() })
+            assertThat(cleanup.get(3, TimeUnit.SECONDS)).isEqualTo(1)
+            assertThat(repository.existsById(rows[0].id!!)).isTrue()
+            assertThat(repository.existsById(rows[1].id!!)).isFalse()
+            release.countDown()
+            locker.get(10, TimeUnit.SECONDS)
+            assertThat(handler.deleteExpired()).isEqualTo(1)
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `정리는 여러 배치를 커밋하되 실행당 배치 상한을 지키고 backlog를 보고한다`() {
+        repeat(5) { index ->
+            repository.saveAndFlush(
+                DesktopAuthFlow(
+                    DesktopAuthHandler.hash("batch-$index"),
+                    state,
+                    challenge,
+                    expiresAt = Instant.EPOCH,
+                ),
+            )
+        }
+        val properties = DesktopAuthProperties(cleanupBatchSize = 2, cleanupMaxBatches = 2)
+        val meters = SimpleMeterRegistry()
+        val service = CleanupDesktopAuthService(handler, repository, properties, meters, Clock.systemUTC())
+        assertThat(service()).isEqualTo(4)
+        assertThat(repository.count()).isEqualTo(1)
+        assertThat(meters.get("heymoa.desktop.login.cleanup.deleted").counter().count()).isEqualTo(4.0)
+        assertThat(meters.get("heymoa.desktop.login.expired.backlog").gauge().value()).isEqualTo(1.0)
+        assertThat(meters.get("heymoa.desktop.login.expired.oldest.seconds").gauge().value()).isPositive()
+        assertThat(
+            meters.get("heymoa.desktop.login.cleanup.runs").tag("result", "success").counter().count(),
+        ).isEqualTo(1.0)
     }
 }
