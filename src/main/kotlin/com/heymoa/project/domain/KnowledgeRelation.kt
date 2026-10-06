@@ -34,7 +34,7 @@ class KnowledgeRelation private constructor(
     @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val kind: String,
     @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val label: String,
     @Column(nullable = false, updatable = false) val definitionVersion: Long,
-    @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val reason: String,
+    @Column(columnDefinition = "TEXT", updatable = false) val reason: String?,
     @Column(columnDefinition = "TEXT", updatable = false) val conditions: String?,
     evidenceSegmentIds: List<String>,
 ) : AuditableEntity() {
@@ -51,7 +51,9 @@ class KnowledgeRelation private constructor(
         get() = evidence.sorted()
 
     init {
-        require(kind.isNotBlank() && label.isNotBlank() && reason.isNotBlank()) { "관계 종류·이름·이유는 비울 수 없습니다." }
+        require(kind.isNotBlank() && label.isNotBlank()) { "관계 종류·이름은 비울 수 없습니다." }
+        // 회의 원장에서 온 관계는 이유가 없다(null). 있으면 공백이 아니다
+        require(reason?.isBlank() != true) { "관계 이유는 공백일 수 없습니다." }
         require(definitionVersion > 0) { "정의 버전은 1 이상입니다." }
         require(conditions?.isBlank() != true) { "조건은 공백일 수 없습니다." }
         require(evidenceSegmentIds.distinct().size == evidenceSegmentIds.size) { "근거 발화가 중복됩니다." }
@@ -67,7 +69,7 @@ class KnowledgeRelation private constructor(
             kind: String,
             label: String,
             definitionVersion: Long,
-            reason: String,
+            reason: String?,
             conditions: String? = null,
             evidenceSegmentIds: List<String> = emptyList(),
         ) = KnowledgeRelation(

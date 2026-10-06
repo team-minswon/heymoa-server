@@ -313,7 +313,8 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
                                 ),
                                 string(
                                     "data.relations.items[].reason",
-                                    "승인 이유",
+                                    REASON_DESCRIPTION,
+                                    true,
                                 ),
 
                                 string(
@@ -326,7 +327,11 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
                                     "현재 유효성",
                                 ),
 
-                                ids("data.relations.items[].evidence", "관계 근거 ID"), *pageFields("data.relations"),
+                                ids(
+                                    "data.relations.items[].evidence",
+                                    "관계 근거 ID. 회의 안 관계는 빈 목록 — 근거는 양 끝 항목의 근거를 본다",
+                                ),
+                                *pageFields("data.relations"),
                                 obj("data.evidence", "근거 페이지. 생략 시 null", true),
                                 fieldWithPath("data.evidence.items")
                                     .description("전체 직접 근거 중 이 페이지")
@@ -893,7 +898,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
         string("$prefix.kind", "관계 종류. 열린 문자열입니다"),
         string("$prefix.label", "생성 당시 관계 이름"),
         number("$prefix.definitionVersion", "관계 정의 판", 1),
-        string("$prefix.reason", "관계 이유"),
+        string("$prefix.reason", REASON_DESCRIPTION, true),
         string("$prefix.conditions", "관계 조건", true),
         bool("$prefix.current", "현재 유효 여부"),
     )
@@ -1020,3 +1025,6 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
             itemExample = DocsFixtures.SEGMENT_ID,
         )
 }
+
+private const val REASON_DESCRIPTION =
+    "관계 이유. 회의에서 온 관계(실시간 판정)는 null 일 수 있다 — 빈 값을 오류로 다루지 말고 양 끝 항목의 근거를 본다"

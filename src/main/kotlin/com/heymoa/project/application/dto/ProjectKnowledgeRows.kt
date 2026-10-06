@@ -43,7 +43,7 @@ data class KnowledgeRelationRow @QueryProjection constructor(
     val kind: String,
     val label: String,
     val definitionVersion: Long,
-    val reason: String,
+    val reason: String?,
     val conditions: String?,
 )
 

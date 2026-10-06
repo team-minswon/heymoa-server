@@ -19,6 +19,7 @@ import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
+import com.heymoa.proposal.application.ReadNoteRelationsHandler
 import com.heymoa.proposal.domain.ProposalKind
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
@@ -42,6 +43,7 @@ class ApproveMeetingReviewHandler(
     private val knowledge: ProjectKnowledgeRepository,
     private val suggestions: MeetingReviewSuggestionHandler,
     private val record: RecordMeetingApprovalHandler,
+    private val ledger: ReadNoteRelationsHandler,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
@@ -59,7 +61,7 @@ class ApproveMeetingReviewHandler(
             val now = clock.instant()
             val endpoints = included.associate { item -> item.itemId to promote(projectId, review, item, it) }
             ends.forEach { node -> node.end(now, it) }
-            saveRelations(projectId, it, basis.relations, included, endpoints)
+            saveRelations(command.noteId, projectId, it, basis.relations, included, endpoints)
         }
         // 개념 요약은 승인 사실의 파생 설명이라 확정 조건이 아닙니다. 커밋 뒤 계기가 다시 요청합니다
         events.publishEvent(ProjectKnowledgeChangedEvent(projectId, command.requestedBy))
@@ -117,11 +119,15 @@ class ApproveMeetingReviewHandler(
     }
 
     /**
-     * 분석이 제안한(PROPOSED) 관계 중 끝점이 풀리는 것만 저장합니다. 회의 안 관계는 두 끝점이 포함된 검토 항목이어야 하고, 프로젝트
-     * 관계는 출발이 포함된 검토 항목이고 도착이 이 프로젝트의 노드나 할 일이어야 합니다. 원장 명제 참조는 검토 항목이 기억한 원장 판으로
-     * 찾습니다. 사람이 뺐거나 판이 달라진 항목에 닿는 관계는 버립니다.
+     * 끝점이 풀리는 관계만 저장합니다. 회의 안 관계는 두 끝점이 포함된 검토 항목이어야 하고, 프로젝트 관계는 출발이 포함된 검토 항목이고
+     * 도착이 이 프로젝트의 노드나 할 일이어야 합니다. 사람이 뺀 항목에 닿는 관계는 버립니다.
+     *
+     * 회의 안 관계는 노트에 관계 원장 사건이 있으면 지금 열린 원장 관계를 판과 무관하게 `proposalId` 로 붙이고 이유 · 근거 없이
+     * 저장합니다 — 원장 사건에는 판정 이유가 없고 값을 지어내지 않습니다. 확정 뒤 원장에 온 사건은 이미 저장한 관계를 바꾸지 않습니다.
+     * 원장 사건이 없는 옛 노트는 분석이 제안한(PROPOSED) 관계를 검토 항목이 기억한 원장 판으로 찾습니다.
      */
     private fun saveRelations(
+        noteId: String,
         projectId: String,
         approvalId: String,
         result: MeetingRelationsResult,
@@ -132,7 +138,31 @@ class ApproveMeetingReviewHandler(
             it.originalProposalRef == ReviewOriginalProposalRef(reference.proposalId, reference.revision)
         }?.let { endpoints[it.itemId] }
 
-        result.relations.filter { it.judgment == MeetingRelationJudgment.PROPOSED }.forEach { relation ->
+        val fromLedger = ledger.hasEvents(noteId)
+        if (fromLedger) {
+            fun byProposal(proposalId: String): KnowledgeEndpoint? =
+                included.singleOrNull { it.originalProposalRef?.proposalId == proposalId }?.let { endpoints[it.itemId] }
+
+            ledger.open(noteId).forEach { relation ->
+                val source = byProposal(relation.source.proposalId) ?: return@forEach
+                val target = byProposal(relation.target.proposalId) ?: return@forEach
+                if (source == target) return@forEach
+                knowledge.saveRelation(
+                    KnowledgeRelation.create(
+                        projectId,
+                        approvalId,
+                        source,
+                        target,
+                        relation.kind,
+                        relation.label,
+                        relation.definitionVersion,
+                        reason = null,
+                    ),
+                )
+            }
+        }
+        val legacy = result.relations.takeUnless { fromLedger }.orEmpty()
+        legacy.filter { it.judgment == MeetingRelationJudgment.PROPOSED }.forEach { relation ->
             val source = endpoint(relation.source) ?: return@forEach
             val target = endpoint(relation.target) ?: return@forEach
             if (source == target) return@forEach
