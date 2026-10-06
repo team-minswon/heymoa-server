@@ -7,7 +7,10 @@ import com.heymoa.proposal.domain.RelationEventType
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 
-/** 관계 본문 `{source, target, kind, definitionVersion, label}` 에 사건 종류 · 행위자를 더한 것. [reason] 은 heymoa-ai 가 남긴 그대로 담는다. */
+/**
+ * 관계 본문 `{source, target, kind, definitionVersion, label}` 에 사건 종류와 행위자를 더한 것입니다.
+ * [reason] 은 heymoa-ai 가 남긴 값을 그대로 담습니다.
+ */
 data class RelationEventRequest(
     val type: RelationEventType,
     val actor: RelationEventActor,

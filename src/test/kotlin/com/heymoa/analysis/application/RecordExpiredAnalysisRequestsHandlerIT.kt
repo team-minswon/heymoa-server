@@ -50,7 +50,7 @@ class RecordExpiredAnalysisRequestsHandlerIT(
         // 상한과 정확히 같은 시각은 아직 분석 중이다 — expired() 와 같은 경계
         assertThat(handler.record(deadline)).isZero()
 
-        // DB 는 마이크로초까지 저장한다. 나노초 시계에서 만든 시각을 그대로 비교하면 저장 정밀도만큼 어긋난다
+        // DB 는 마이크로초까지 저장합니다. 나노초 시계로 만든 시각을 그대로 비교하면 저장 정밀도만큼 어긋납니다
         val first = deadline.plusSeconds(1).truncatedTo(ChronoUnit.MICROS)
         assertThat(handler.record(first)).isEqualTo(2)
         assertThat(meetings.findById(meeting.id)?.expiredAt).isEqualTo(first)
@@ -127,7 +127,7 @@ class RecordExpiredAnalysisRequestsHandlerIT(
     }
 }
 
-/** 세 영역이 모두 실패한 종결 원문. 흐름 판정이 원문을 읽으므로 수신이 받는 모양이어야 한다. */
+/** 세 영역이 모두 실패한 종결 원문입니다. 흐름 판정이 원문을 읽으므로 수신이 받아 주는 모양이어야 합니다. */
 private val FAILED_CALLBACK = run {
     val failed = { region: String ->
         """{"region":"$region","status":"FAILED","error":{"code":"MODEL","message":"x"}}"""

@@ -95,7 +95,7 @@ class MeetingReviewSummaryFactory {
             .mapNotNull { item -> item.originalProposalRef?.let { it.proposalId to item } }
             .toMap()
 
-        // 사람이 추가한 항목은 명제 참조가 없어 저장된 주제 번호로 그 주제 끝에 붙는다
+        // 사람이 추가한 항목은 명제 참조가 없으므로, 저장된 주제 번호를 따라 그 주제 끝에 붙습니다
         private val addedByTopic = reviewItems.filter { it.originalProposalRef == null && it.topicOrdinal != null }
             .groupBy { it.topicOrdinal }
 

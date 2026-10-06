@@ -53,8 +53,9 @@ class CaptureMeetingAnalysisRequestHandler(
         capture(userId, noteId, requestId, MeetingAnalysisStage.LEGACY)
 
     /**
-     * 종료 · 봉인 · 화자 · 발화 완료 계기가 겹쳐도 자동 요청은 단계마다 노트당 한 번만 보관한다. 요청 B 는 판 2 요청 A 가 있고
-     * 요청 B 가 아직 없을 때만이다 — 화자 분리 완료와 요청 A 보관 중 어느 쪽이 먼저 커밋돼도 이 잠금 안의 재확인이 한 번으로 만든다.
+     * 회의 종료, 녹음 봉인, 화자 분리 완료, 발화 반영 완료가 겹쳐 들어와도 자동 요청은 단계마다 노트당 한 번만 보관합니다.
+     * 요청 B 는 판 2 요청 A 가 있고 요청 B 가 아직 없을 때만 보관합니다. 화자 분리 완료와 요청 A 보관 중 어느 쪽이 먼저
+     * 커밋되더라도, 이 잠금 안에서 다시 확인하므로 한 번만 보관됩니다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun automatic(userId: String, noteId: String, requestId: String, stage: MeetingAnalysisStage): Boolean {
@@ -73,8 +74,9 @@ class CaptureMeetingAnalysisRequestHandler(
     }
 
     /**
-     * 두 재요청이 같은 이전 상태를 읽지 않도록 노트를 잠그고 READ_COMMITTED 에서 다시 판정한다. 분석 실패 · 요청 전이면 요청 A
-     * (플래그가 꺼져 있으면 옛 요청)를, 검토 가능인데 담당 영역이 실패했거나 화자 분리가 끝났는데 요청 B 가 없으면 요청 B 를 보낸다.
+     * 두 재요청이 같은 이전 상태를 읽지 않도록 노트를 잠그고 READ_COMMITTED 에서 다시 판정합니다. 분석 실패이거나 요청 전이면
+     * 요청 A(플래그가 꺼져 있으면 옛 요청)를 보냅니다. 검토 가능 상태에서 담당 영역이 실패했거나, 화자 분리가 끝났는데 요청 B 가
+     * 없으면 요청 B 를 보냅니다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun retryable(userId: String, noteId: String, requestId: String): String {

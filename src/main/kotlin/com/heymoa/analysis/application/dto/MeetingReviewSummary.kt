@@ -4,8 +4,8 @@ import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.proposal.domain.ProposalKind
 
 /**
- * 화면 어휘로 다시 조립한 회의 요약. 판 2 의 안건 섹션과 옛 원문의 클러스터 · 문단이 같은 주제 모양이 되고, 명제 참조는 전부
- * 검토 항목 ID 로 풀려 있다. 성공이 아니면 헤드라인 · 리드 · 주제가 비어 있다.
+ * 화면 어휘로 다시 조립한 회의 요약입니다. 판 2 의 안건 섹션과 옛 원문의 클러스터 · 문단이 같은 주제 모양이 되고, 명제 참조는
+ * 모두 검토 항목 ID 로 풀려 있습니다. 성공이 아니면 헤드라인, 리드, 주제가 비어 있습니다.
  */
 data class MeetingReviewSummary(
     val status: MeetingReviewSummaryStatus,

@@ -31,7 +31,7 @@ class InternalRelationEventController(
         return ResponseEntity.ok(AppResponse.success(RelationAppendResultsResponse.from(results)))
     }
 
-    /** [since] 는 그 순번을 빼고 뒤부터다. 처음 읽을 때는 0. */
+    /** [since] 는 그 순번을 빼고 그 뒤부터 읽습니다. 처음 읽을 때는 0 을 줍니다. */
     @GetMapping("/internal/v1/notes/{noteId}/relation-events")
     fun list(
         @PathVariable noteId: String,

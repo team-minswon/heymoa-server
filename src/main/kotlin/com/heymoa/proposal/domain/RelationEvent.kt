@@ -14,9 +14,9 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 
 /**
- * 회의 안 관계에 일어난 사건 하나. 덧붙이기만 하고 고치지 않는다. [sequence] 는 노트마다 1부터이고 노트 잠금 안에서 매긴다.
+ * 회의 안 관계에 일어난 사건 하나입니다. 덧붙이기만 하고 고치지 않습니다. [sequence] 는 노트마다 1부터이고 노트 잠금 안에서 매깁니다.
  *
- * 끝점은 판정 당시의 명제 판이다. 그 뒤 명제가 고쳐져도 사건은 그대로이고, 관계는 [ProposalKey.proposalId] 로 이어진다.
+ * 끝점은 판정 당시의 명제 판입니다. 그 뒤 명제가 고쳐져도 사건은 그대로이고, 관계는 [ProposalKey.proposalId] 로 이어집니다.
  */
 @Entity
 @Table(name = "relation_events")
@@ -74,7 +74,7 @@ class RelationEvent private constructor(
         require(source.proposalId != target.proposalId) { "관계의 두 끝점이 같은 명제입니다." }
     }
 
-    /** 관계 키. 판과 무관하게 양 끝 명제와 종류로 같은 관계를 가린다. */
+    /** 관계 키입니다. 판과 무관하게 양 끝 명제와 종류로 같은 관계인지 가립니다. */
     val relationKey: RelationKey get() = RelationKey(source.proposalId, target.proposalId, kind)
 
     companion object {

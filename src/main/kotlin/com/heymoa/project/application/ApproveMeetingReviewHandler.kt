@@ -113,7 +113,7 @@ class ApproveMeetingReviewHandler(
         val task = knowledge.saveTask(
             ProjectTask.create(requireNotNull(project.id), item.content, assignee = item.assignee, due = item.due),
         )
-        // 확정 기록이 판을 먼저 올리고 이 블록을 부른다(RecordMeetingApprovalHandler)
+        // 확정 기록(RecordMeetingApprovalHandler)이 판을 먼저 올린 뒤 이 블록을 부릅니다
         knowledge.saveTaskRevision(ProjectTaskRevision.byApproval(task, approvalId, project.approvalVersion))
         val taskId = requireNotNull(task.id)
         review.linkTask(item.itemId, taskId, task.revision)
@@ -124,8 +124,8 @@ class ApproveMeetingReviewHandler(
      * 끝점이 풀리는 관계만 저장합니다. 회의 안 관계는 두 끝점이 포함된 검토 항목이어야 하고, 프로젝트 관계는 출발이 포함된 검토 항목이고
      * 도착이 이 프로젝트의 노드나 할 일이어야 합니다. 사람이 뺀 항목에 닿는 관계는 버립니다.
      *
-     * 회의 안 관계는 노트에 관계 원장 사건이 있으면 지금 열린 원장 관계를 판과 무관하게 `proposalId` 로 붙이고 이유 · 근거 없이
-     * 저장합니다 — 원장 사건에는 판정 이유가 없고 값을 지어내지 않습니다. 확정 뒤 원장에 온 사건은 이미 저장한 관계를 바꾸지 않습니다.
+     * 노트에 관계 원장 사건이 있으면, 회의 안 관계는 지금 열린 원장 관계를 판과 무관하게 `proposalId` 로 붙여 이유와 근거 없이
+     * 저장합니다. 원장 사건에는 판정 이유가 없고, 값을 지어내지 않습니다. 확정 뒤 원장에 온 사건은 이미 저장한 관계를 바꾸지 않습니다.
      * 원장 사건이 없는 옛 노트는 분석이 제안한(PROPOSED) 관계를 검토 항목이 기억한 원장 판으로 찾습니다.
      */
     private fun saveRelations(

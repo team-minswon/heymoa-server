@@ -2,7 +2,7 @@ package com.heymoa.project.presentation.api.dto
 
 import com.heymoa.project.application.dto.ProjectKnowledgeChangesResult
 
-/** [hasMore] 면 [nextCursor] 로 다음 쪽을 읽는다. 마지막 쪽의 [approvalVersion] 이 다음 따라잡기의 `since` 다. */
+/** [hasMore] 면 [nextCursor] 로 다음 쪽을 읽습니다. 마지막 쪽의 [approvalVersion] 이 다음 따라잡기의 `since` 입니다. */
 data class ProjectKnowledgeChangesResponse(
     val approvalVersion: Long,
     val items: List<ProjectKnowledgeItemResponse>,

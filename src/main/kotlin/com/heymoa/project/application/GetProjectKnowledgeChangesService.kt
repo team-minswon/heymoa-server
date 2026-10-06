@@ -7,10 +7,10 @@ import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 승인 판 `since` 뒤에 바뀐 승인 지식. heymoa-ai 가 색인을 바뀐 것만 따라잡는 데 쓴다.
+ * 승인 판 `since` 뒤에 바뀐 승인 지식입니다. heymoa-ai 가 색인에서 바뀐 것만 따라잡을 때 씁니다.
  *
- * 이어 읽기는 첫 쪽이 본 판에 고정한다 — 그 사이 판이 오르면 충돌이고 처음부터 다시 읽는다. 승인 판 칼럼이 없던 때의 사람 할 일 판보다
- * 앞선 `since` 는 무엇이 바뀌었는지 알 수 없어 전체를 돌려준다.
+ * 이어 읽기는 첫 쪽이 본 판에 고정됩니다. 그 사이 판이 오르면 충돌이고, 처음부터 다시 읽어야 합니다. 승인 판 칼럼이 없던 때의
+ * 사람 할 일 판보다 앞선 `since` 는 무엇이 바뀌었는지 알 수 없으므로 전체를 돌려줍니다.
  */
 @Service
 class GetProjectKnowledgeChangesService(

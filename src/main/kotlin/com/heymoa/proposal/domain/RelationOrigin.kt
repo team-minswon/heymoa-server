@@ -6,7 +6,7 @@ import jakarta.persistence.Column
 import jakarta.persistence.Embeddable
 import jakarta.persistence.Embedded
 
-/** 병합으로 옮겨 온 관계의 원래 끝점. 기록으로만 담고 대조하지 않는다. */
+/** 병합으로 옮겨 온 관계의 원래 끝점입니다. 기록으로만 담고 대조하지 않습니다. */
 @Embeddable
 data class RelationOrigin(
     @Embedded

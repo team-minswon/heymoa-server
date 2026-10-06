@@ -67,13 +67,13 @@ class ReceiveMeetingAnalysisCallbackService(
         } else {
             return
         }
-        // 한도는 종결 기준이다. 한도를 넘긴 종결도 그대로 수락하고 기록만 남긴다. 지각 판정은 스윕과 무관하게 여기서 직접 한다.
+        // 한도는 종결 콜백 기준입니다. 한도를 넘긴 종결도 그대로 받고 기록만 남깁니다. 지각 판정은 스윕과 무관하게 여기서 합니다.
         if (terminal && request.recordLateCallback(properties.requestTimeout, clock.instant())) {
             afterCommit { metrics.lateCallback(AnalysisRequestMetrics.KIND_MEETING) } // 롤백·재시도에 두 번 세지 않게
             lifecycle.lateCallback(requestId, request.noteId, request.expiredAt != null, request.createdAt)
         }
-        // 요약이 검토 항목 ID 를 가리키므로 처음 저장된 콜백 때 원장 명제로 검토본을 만든다(있으면 그대로). 재요청 뒤 늦게 온
-        // 옛 요청의 콜백은 흐름 상태가 보지 않으므로 이력으로만 남긴다
+        // 요약이 검토 항목 ID 를 가리키므로, 처음 저장된 콜백 때 원장 명제로 검토본을 만듭니다(이미 있으면 그대로 둡니다).
+        // 재요청 뒤 늦게 온 옛 요청의 콜백은 흐름 상태가 보지 않으므로 이력으로만 남깁니다
         val latest = request.requestedRegions.all {
             requests.findLatestByNoteIdRequesting(request.noteId, it)?.id == requestId
         }
@@ -89,9 +89,9 @@ class ReceiveMeetingAnalysisCallbackService(
     }
 
     /**
-     * 누적 콜백이 저장한 것보다 앞섰는지. 겹치는 정해진 영역은 같아야 하고(다르면 409), 정해진 영역이 늘었거나 같은 영역에서
-     * 중간이 종결이 되면 앞선 것이다. 같거나 줄었거나 종결 뒤 중간이면 늦게 온 콜백이라 아무것도 바꾸지 않는다.
-     * 두 원문을 같은 리더로 읽어 영역 본문을 같은 노드 타입으로 비교한다.
+     * 누적 콜백이 저장된 것보다 앞섰는지 봅니다. 양쪽에서 정해진 영역은 내용이 같아야 하고(다르면 409), 정해진 영역이 늘었거나
+     * 같은 영역에서 중간이 종결로 바뀌었으면 앞선 것입니다. 같거나 줄었거나 종결 뒤의 중간 콜백이면 늦게 온 것이라 아무것도
+     * 바꾸지 않습니다. 두 원문을 같은 리더로 읽어 영역 본문을 같은 노드 타입으로 비교합니다.
      */
     private fun grows(stored: String, incoming: String): Boolean {
         val before = responses.stored(stored)

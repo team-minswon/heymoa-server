@@ -8,9 +8,9 @@ import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
 
 /**
- * 확장 조회의 질의. **홉·한도가 필수다** — 상한 없는 탐색을 열지 않는다. 승인 판은 형제 조회처럼 선택이고, 주면 그 판이
- * 아닐 때 충돌이다. 확장은 한 번에 끝나 커서가 없으므로 판을 고정할 이유가 없다. 상한의 실제 값은 `application.yml` 이
- * 정본이라 여기서는 형식만 본다.
+ * 확장 조회의 질의입니다. **홉과 한도는 필수입니다** — 상한 없는 탐색을 열지 않습니다. 승인 판은 형제 조회처럼 선택이고,
+ * 주었는데 그 판이 아니면 충돌입니다. 확장은 한 번에 끝나 커서가 없으므로 판을 고정할 이유가 없습니다. 상한의 실제 값은
+ * `application.yml` 이 정본이라 여기서는 형식만 봅니다.
  */
 data class ProjectKnowledgeRelationsRequest(
     @field:Min(0) val approvalVersion: Long? = null,

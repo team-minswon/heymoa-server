@@ -15,11 +15,11 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
     private val analysisZone = ZoneId.of("Asia/Seoul")
 
     /**
-     * [stage] 의 영역을 요청하고 이전 실행을 재사용하지 않는다. nullable 필드는 부재와 구분해 null 을 그대로 둔다.
+     * [stage] 의 영역을 요청하고 이전 실행을 재사용하지 않습니다. nullable 필드는 부재와 구분하려고 null 을 그대로 둡니다.
      * [requestedBy] 와 `workspaceId` 는 AI 가 서버 내부 지식 조회에 쓰는 권한 문맥이라 결과를 바꾸지 않아 `inputs` 밖에 둔다.
      *
-     * 판 2 는 `schemaVersion` 을 싣고 늘 같던 `read` 칸 다섯을 뺀다. 화자 없는 요청 A 는 화자 처리 전으로 보낸다 — 화자 칸을
-     * 비우고 `speakerSourceSegmentIds` 도 null 이다(값이 있으면 heymoa-ai 가 모순으로 거절한다).
+     * 판 2 는 `schemaVersion` 을 싣고 늘 같은 값이던 `read` 칸 다섯을 뺍니다. 화자 없는 요청 A 는 화자 처리 전 상태로
+     * 보냅니다. 화자 칸을 비우고 `speakerSourceSegmentIds` 도 null 로 둡니다(값이 있으면 heymoa-ai 가 모순으로 거절합니다).
      */
     fun create(
         requestId: String,

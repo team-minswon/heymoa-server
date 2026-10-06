@@ -33,7 +33,7 @@ class RecordExpiredAnalysisRequestsHandler(
         val expired = meetings.findExpiryCandidateIds(now.minus(properties.requestTimeout))
             .filter { meetings.markExpired(it, now) == 1 }
         val meeting = expired.size
-        // 만료는 커밋이 아니라 시간이 바꾸는 상태라, 기록하는 이때 알린다
+        // 만료는 커밋이 아니라 시간이 바꾸는 상태이므로 기록하는 이 시점에 알립니다
         expired.mapNotNull { meetings.findById(it)?.noteId }.distinct().forEach(changed::invoke)
         val project = projects.findExpiryCandidateIds(now.minus(properties.projectSummaryTimeout))
             .count { projects.markExpired(it, now) == 1 }

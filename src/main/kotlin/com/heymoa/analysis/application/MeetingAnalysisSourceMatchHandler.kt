@@ -25,7 +25,7 @@ class MeetingAnalysisSourceMatchHandler(private val reader: MeetingAnalysisReque
         return scope
     }
 
-    /** 옛 봉투는 요청 영역 칸을, 판 2 종결은 영역 목록 전부를, 판 2 중간은 요청 순서를 지킨 일부를 대조한다. */
+    /** 옛 봉투는 요청 영역 칸과, 판 2 종결 콜백은 영역 목록 전체와, 판 2 중간 콜백은 요청 순서를 지킨 일부인지 대조합니다. */
     private fun regionsMatch(receipt: MeetingAnalysisReceipt, requested: List<MeetingAnalysisRegion>): Boolean {
         receipt.requestedRegions?.let { return it == requested }
         val regions = receipt.regions.map { it.region }

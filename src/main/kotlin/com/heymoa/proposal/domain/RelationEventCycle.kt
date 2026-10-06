@@ -10,7 +10,7 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.io.Serializable
 
-/** 판정 바퀴 하나에 처음 돌려준 응답. 같은 바퀴가 다시 오면 이것을 그대로 돌려준다. */
+/** 판정 바퀴 하나에 처음 돌려준 응답입니다. 같은 바퀴가 다시 오면 이것을 그대로 돌려줍니다. */
 @Entity
 @Table(name = "relation_event_cycles")
 class RelationEventCycle(

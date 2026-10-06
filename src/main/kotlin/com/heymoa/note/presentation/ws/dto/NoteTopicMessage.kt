@@ -116,7 +116,7 @@ sealed interface NoteTopicMessage {
         val range: TranscriptAnalysisRunRangeResponse,
     ) : NoteTopicMessage
 
-    /** 회의 뒤 분석의 흐름이나 영역 진행이 바뀌었다. 결과 본문은 없고, 화면은 받으면 필요한 조회를 부른다. */
+    /** 회의 뒤 분석의 흐름이나 영역 진행이 바뀌었습니다. 결과 본문은 없으며, 화면은 받으면 필요한 조회를 부릅니다. */
     data class MeetingAnalysisChanged(
         override val type: String = "meeting-analysis.changed",
         val occurredAt: String,
@@ -124,7 +124,10 @@ sealed interface NoteTopicMessage {
         val regions: List<MeetingAnalysisFlowResponse.RegionResponse>,
     ) : NoteTopicMessage
 
-    /** 회의 안 관계가 열리거나 닫혔다. 바뀐 관계 키와 열림 여부만 싣고, 화면은 받으면 `GET /v1/notes/{noteId}/relations` 를 다시 읽는다. */
+    /**
+     * 회의 안 관계가 열리거나 닫혔습니다. 바뀐 관계 키와 열림 여부만 싣고, 화면은 받으면
+     * `GET /v1/notes/{noteId}/relations` 를 다시 읽습니다.
+     */
     data class RelationChanged(
         override val type: String = "relation.changed",
         val occurredAt: String,

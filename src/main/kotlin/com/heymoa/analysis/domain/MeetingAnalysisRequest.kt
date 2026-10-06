@@ -16,14 +16,14 @@ class MeetingAnalysisRequest private constructor(
     @Column(length = 13, nullable = false, updatable = false) val noteId: String,
     @Column(length = 13, nullable = false, updatable = false) val requestedBy: String,
     @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val requestBody: String,
-    /** 본문의 `requestedRegions` 와 같은 값. 영역을 요청한 최신 요청을 본문을 읽지 않고 고르려고 따로 둔다. */
+    /** 본문의 `requestedRegions` 와 같은 값입니다. 영역을 요청한 최신 요청을 본문을 읽지 않고 고르려고 따로 둡니다. */
     @Column(name = "requested_regions", columnDefinition = "TEXT", nullable = false, updatable = false)
     protected val requestedRegionNames: String,
 ) : AuditableEntity() {
     val requestedRegions: List<MeetingAnalysisRegion>
         get() = requestedRegionNames.split(REGION_SEPARATOR).map(MeetingAnalysisRegion::valueOf)
 
-    /** 옛 모양(판 없음) 요청만 평가를 요청했다. 판 2 요청은 평가를 요청하지 않는다. */
+    /** 평가를 요청한 것은 옛 모양(판 없음) 요청뿐입니다. 판 2 요청은 평가를 요청하지 않습니다. */
     val legacy: Boolean
         get() = MeetingAnalysisRegion.EVALUATION in requestedRegions
 
@@ -71,13 +71,13 @@ class MeetingAnalysisRequest private constructor(
         callbackBody = body
     }
 
-    /** 정해진 영역이 늘어난 누적 콜백으로 바꾼다. 늘었는지와 겹친 영역이 같은지는 수신 경계가 본다. */
+    /** 정해진 영역이 늘어난 누적 콜백으로 바꿉니다. 영역이 늘었는지, 겹친 영역이 같은지는 수신 경계에서 확인합니다. */
     fun replaceCallback(body: String) {
         check(callbackBody != null && rejectedAt == null) { "저장한 본문이 있고 거절되지 않은 요청만 바꿉니다." }
         callbackBody = body
     }
 
-    /** 저장한 본문은 지우지 않는다 — 이미 화면에 나간 영역이 뒤 콜백의 위반으로 사라지지 않게. 여러 번 거절되면 처음 것을 남긴다. */
+    /** 저장한 본문은 지우지 않습니다. 이미 화면에 나간 영역이 뒤 콜백의 위반 때문에 사라지면 안 됩니다. 여러 번 거절되면 처음 것을 남깁니다. */
     fun reject(at: Instant, rejection: String): Boolean {
         if (rejectedAt != null) return false
         rejectedAt = at

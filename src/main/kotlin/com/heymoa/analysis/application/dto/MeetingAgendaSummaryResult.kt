@@ -1,6 +1,6 @@
 package com.heymoa.analysis.application.dto
 
-/** 판 2 SUMMARY. 안건마다 섹션이 있고 문장은 명제를 가리킨다. 관계와 인용 발화는 싣지 않는다. */
+/** 판 2 SUMMARY 입니다. 안건마다 섹션이 있고 문장은 명제를 가리킵니다. 관계와 인용 발화는 싣지 않습니다. */
 data class MeetingAgendaSummaryResult(
     val headline: String?,
     val decisions: List<Sentence>,

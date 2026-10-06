@@ -45,8 +45,8 @@ class ReadMeetingAnalysisFlowHandler(
     )
 
     /**
-     * 흐름 상태와 영역별 진행. 요청 A 가 요청한 영역은 그 원문에서, 판 2 요청 A 면 담당 영역을 요청 B 와 화자 분리에서 읽는다.
-     * 요청 A 가 없으면 영역이 없다.
+     * 흐름 상태와 영역별 진행입니다. 요청 A 가 요청한 영역은 그 원문에서 읽고, 판 2 요청 A 라면 담당 영역을 요청 B 와 화자
+     * 분리에서 읽습니다. 요청 A 가 없으면 영역도 없습니다.
      */
     fun flow(noteId: String): MeetingAnalysisFlow {
         val primary = primary(noteId) ?: return MeetingAnalysisFlow(invoke(noteId), emptyList())
@@ -59,7 +59,7 @@ class ReadMeetingAnalysisFlowHandler(
         return MeetingAnalysisFlow(invoke(noteId), regions + enrichment)
     }
 
-    /** 흐름 상태를 정하는 요청 — RELATIONS 를 요청한 최신 요청. 옛 요청과 판 2 요청 A 가 여기 해당한다. */
+    /** 흐름 상태를 정하는 요청, 곧 RELATIONS 를 요청한 최신 요청입니다. 옛 요청과 판 2 요청 A 가 여기에 해당합니다. */
     private fun primary(noteId: String) = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.RELATIONS)
 
     private fun enrichmentState(noteId: String): MeetingAnalysisRegionState {
@@ -93,11 +93,11 @@ class ReadMeetingAnalysisFlowHandler(
     }
 
     /**
-     * 요청 행 하나만 보고 정하는 상태 — 검토 가능 · 분석 실패 · 분석 중. 최신 요청일 때 흐름 상태가 이것이고, ai 가 본문을
-     * 되받을 때([GetMeetingAnalysisRequestBodyService])도 이것이 분석 실패면 404 다. 한 함수라 둘이 어긋나지 않는다.
+     * 요청 행 하나만 보고 정하는 상태(검토 가능, 분석 실패, 분석 중)입니다. 최신 요청이면 이것이 곧 흐름 상태이고, ai 가 본문을
+     * 되받을 때([GetMeetingAnalysisRequestBodyService])도 이것이 분석 실패면 404 입니다. 한 함수로 두어 둘이 어긋나지 않습니다.
      *
-     * 종결이면 검토 가능이고, 요청한 SUMMARY · RELATIONS 가 모두 실패했을 때만 분석 실패다. 종결 전에 거절 · 상한을 넘겼으면
-     * SUMMARY 가 이미 정해졌을 때만 검토 가능이다 — 화면에 나간 요약을 실패로 되돌리지 않는다.
+     * 종결이면 검토 가능이고, 요청한 SUMMARY 와 RELATIONS 가 모두 실패했을 때만 분석 실패입니다. 종결 전에 거절되었거나 상한을
+     * 넘겼다면 SUMMARY 가 이미 정해졌을 때만 검토 가능입니다. 화면에 나간 요약을 실패로 되돌리지 않기 위해서입니다.
      */
     fun statusOf(request: MeetingAnalysisRequest): MeetingAnalysisFlowStatus {
         val receipt = request.callbackBody?.let { receipts.stored(it).toReceipt() }

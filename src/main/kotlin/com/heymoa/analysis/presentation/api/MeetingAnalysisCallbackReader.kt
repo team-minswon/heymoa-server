@@ -60,7 +60,7 @@ class MeetingAnalysisCallbackReader(
             storedAiResult { itemEnrichment.readValue<MeetingItemEnrichmentResultRequest>(node) }.toResult()
         }
 
-    /** 원문을 한 번 읽는다. 옛 원문의 SUMMARY 가 성공했으면 같은 callback 의 회의 안 관계도 함께 담는다. */
+    /** 원문을 한 번 읽습니다. 옛 원문의 SUMMARY 가 성공했으면 같은 callback 의 회의 안 관계도 함께 담습니다. */
     override fun summary(callbackBody: String): MeetingSummaryRegion? {
         val payload = receipts.stored(callbackBody)
         val region = payload.regions.singleOrNull { it.region == MeetingAnalysisRegion.SUMMARY } ?: return null

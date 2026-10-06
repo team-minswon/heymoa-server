@@ -17,8 +17,8 @@ import tools.jackson.databind.JsonNode
  * 형식 규칙은 validator 애노테이션이고, 깨지면 그 필드 경로가 거절 로그에 남는다.
  * 성공 결과 본문([result])의 모양은 목적별 결과 DTO 가 본다.
  *
- * `requestId` · `noteId` 는 옛 heymoa-ai 가 싣던 칸이라 받기만 하고 읽지 않는다 — 요청 ID 는 경로가 정본이고 노트는 늘 없다.
- * 모르는 칸은 거절하는 읽기라 이 둘만 이름으로 버린다.
+ * `requestId` 와 `noteId` 는 옛 heymoa-ai 가 싣던 칸이라 받기만 하고 읽지 않습니다. 요청 ID 는 경로가 정본이고 노트는 늘
+ * 없습니다. 모르는 칸을 거절하는 읽기이므로 이 둘만 이름으로 지정해 버립니다.
  */
 @JsonIgnoreProperties("requestId", "noteId")
 data class ProjectAnalysisReceiptPayload(

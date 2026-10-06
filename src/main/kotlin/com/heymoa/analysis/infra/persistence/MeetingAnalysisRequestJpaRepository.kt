@@ -11,7 +11,7 @@ import java.time.Instant
 interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisRequest, String> {
     fun findFirstByNoteIdOrderByCreatedAtDescIdDesc(noteId: String): MeetingAnalysisRequest?
 
-    /** 정렬은 [findFirstByNoteIdOrderByCreatedAtDescIdDesc] 와 같다. 영역 목록은 쉼표로 이은 enum 이름이다. */
+    /** 정렬은 [findFirstByNoteIdOrderByCreatedAtDescIdDesc] 와 같습니다. 영역 목록은 enum 이름을 쉼표로 이은 값입니다. */
     @Query(
         value = "SELECT * FROM meeting_analysis_requests WHERE note_id = :noteId " +
             "AND :region = ANY(string_to_array(requested_regions, ',')) " +

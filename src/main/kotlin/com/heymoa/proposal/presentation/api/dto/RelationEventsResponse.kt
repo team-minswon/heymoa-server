@@ -5,7 +5,7 @@ import com.heymoa.proposal.domain.RelationEvent
 import com.heymoa.proposal.domain.RelationEventActor
 import com.heymoa.proposal.domain.RelationEventType
 
-/** [nextSince] 가 있으면 그 값을 `since` 로 다음 쪽을 읽는다. 비면 마지막 쪽이다. */
+/** [nextSince] 가 있으면 그 값을 `since` 로 주어 다음 쪽을 읽습니다. 비어 있으면 마지막 쪽입니다. */
 data class RelationEventsResponse(val events: List<Event>, val nextSince: Long?) {
     data class Event(
         val sequence: Long,

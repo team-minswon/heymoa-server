@@ -19,10 +19,10 @@ import tools.jackson.module.kotlin.readValue
 import java.time.Clock
 
 /**
- * 판정 바퀴 하나의 사건 묶음을 원장에 덧붙인다. 사건마다 받거나 거절하고 묶음 전체를 거절하지 않는다.
+ * 판정 바퀴 하나의 사건 묶음을 원장에 덧붙입니다. 사건마다 받거나 거절하며, 묶음 전체를 거절하지는 않습니다.
  *
- * 노트를 잠근 채 바퀴 기록 확인 · 순번 · 저장을 한다. 같은 바퀴가 다시 오면 처음 응답을 그대로 돌려준다 — 거절한 사건은
- * 원장에 없어 응답을 다시 만들 수 없으므로 응답 자체를 보관한다.
+ * 노트를 잠근 채 바퀴 기록 확인, 순번 매기기, 저장을 합니다. 같은 바퀴가 다시 오면 처음 응답을 그대로 돌려줍니다. 거절한
+ * 사건은 원장에 없어 응답을 다시 만들 수 없으므로 응답 자체를 보관합니다.
  */
 @Service
 class AppendRelationEventsService(
@@ -81,7 +81,7 @@ class AppendRelationEventsService(
         else -> null
     }
 
-    /** 바퀴 안에서 같은 관계를 여러 번 여닫았으면 마지막 것이 그 관계의 지금 상태다. */
+    /** 바퀴 안에서 같은 관계를 여러 번 여닫았으면 마지막 사건이 그 관계의 지금 상태입니다. */
     private fun publish(noteId: String, applied: List<RelationEvent>) {
         val changes = applied.filter { it.type.opens != null }
             .associate { it.relationKey to checkNotNull(it.type.opens) }

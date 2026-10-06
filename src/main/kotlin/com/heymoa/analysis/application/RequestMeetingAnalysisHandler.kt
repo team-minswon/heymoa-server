@@ -67,8 +67,9 @@ class RequestMeetingAnalysisHandler(
     }
 
     /**
-     * 요청 B 의 자동 계기. 화자 분리 성공과 판 2 요청 A 보관이 모두 있으면 담당 · 기한 요청을 한 번 보관한다. 둘 중 늦게 커밋된
-     * 쪽의 계기에서 갖춰지고, 한 번만 보관하는 것은 [CaptureMeetingAnalysisRequestHandler.automatic] 의 잠금이 정한다.
+     * 요청 B 의 자동 계기입니다. 화자 분리 성공과 판 2 요청 A 보관이 모두 있으면 담당 · 기한 요청을 한 번 보관합니다. 조건은
+     * 둘 중 늦게 커밋된 쪽의 계기에서 갖춰지고, 한 번만 보관하는 것은 [CaptureMeetingAnalysisRequestHandler.automatic] 의
+     * 잠금이 보장합니다.
      */
     fun requestEnrichment(noteId: String): String? {
         if (!properties.twoPhase) return null

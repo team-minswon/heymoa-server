@@ -24,7 +24,7 @@ object FlowLadder {
         if (confirmed()) return MeetingAnalysisFlowStatus.CONFIRMED
         latestRequestStatus()?.let { return it }
         if (hasUnsealedEndedSession()) return MeetingAnalysisFlowStatus.DIARIZING
-        // 두 단계 요청에서는 요청 A 가 화자 분리를 기다리지 않는다 — 화자 분리는 담당 영역 진행으로만 보인다
+        // 두 단계 요청에서는 요청 A 가 화자 분리를 기다리지 않습니다. 화자 분리는 담당 영역의 진행으로만 드러납니다
         if (!waitsForDiarization) {
             return if (noteEnded()) MeetingAnalysisFlowStatus.NOT_REQUESTED else MeetingAnalysisFlowStatus.DIARIZING
         }

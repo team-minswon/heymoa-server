@@ -17,11 +17,11 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 
 /**
- * 회의 뒤 분석에 관한 인수 테스트 단계. heymoa-ai 쪽 호출(요청 본문 받기 · 콜백 · 관계 원장 덧붙이기)은 실제 내부 경로를
- * 내부 토큰으로 부른다.
+ * 회의 뒤 분석에 관한 인수 테스트 단계입니다. heymoa-ai 쪽 호출(요청 본문 받기, 콜백, 관계 원장 덧붙이기)은 실제 내부 경로를
+ * 내부 토큰으로 부릅니다.
  *
- * 회의 명제와 화자 분리 결과는 **전제라 DB 에 직접 넣는다.** 명제는 실시간 적용 흐름이, 화자 분리는 `DiarizationAcceptanceTest`
- * 가 따로 본다.
+ * 회의 명제와 화자 분리 결과는 **전제라 DB 에 직접 넣습니다.** 명제는 실시간 적용 흐름이, 화자 분리는
+ * `DiarizationAcceptanceTest` 가 따로 봅니다.
  */
 @Component
 class AnalysisSteps(
@@ -34,7 +34,7 @@ class AnalysisSteps(
 ) {
     // ── 준비 ──────────────────────────────────────────────
 
-    /** 명제 둘(할 일 · 결정)을 남기고 끝난 회의. */
+    /** 명제 둘(할 일, 결정)을 남기고 끝난 회의입니다. */
     fun 명제를_남기고_끝난_회의를_만든다(): Pair<MemberWithNote, List<ProposalRevisionProjection>> {
         val f = fixtures.memberWithNote()
         val proposals = fixtures.proposals(
@@ -48,7 +48,7 @@ class AnalysisSteps(
         return f to proposals
     }
 
-    /** 화자 분리가 성공으로 끝난 잡. 화자 지정은 이 흐름의 주제가 아니라 비어 있다. */
+    /** 화자 분리가 성공으로 끝난 잡입니다. 화자 지정은 이 흐름의 주제가 아니라 비워 둡니다. */
     fun 화자_분리를_마친_잡을_만든다(노트ID: String) {
         diarizationJobs.save(
             DiarizationJob.create(노트ID).apply {
@@ -60,7 +60,7 @@ class AnalysisSteps(
 
     // ── 실행 ──────────────────────────────────────────────
 
-    /** 분석을 요청하고 요청 ID 를 돌려준다. */
+    /** 분석을 요청하고 요청 ID 를 돌려줍니다. */
     fun 분석을_요청한다(f: MemberWithNote): String = auth.로그인한(f.user)
         .post("/v1/notes/${f.noteId}/analyses")
         .then()

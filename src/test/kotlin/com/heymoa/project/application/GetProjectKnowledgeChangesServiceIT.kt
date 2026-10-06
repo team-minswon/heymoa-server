@@ -31,7 +31,7 @@ class GetProjectKnowledgeChangesServiceIT(
     private lateinit var later: String
     private lateinit var task: String
 
-    /** 판 1 확정이 노드 둘, 판 2 확정이 노드 하나를 만들고 판 1 노드 하나를 끝낸다. 판 3 은 사람이 만든 할 일이다. */
+    /** 판 1 확정이 노드 둘을, 판 2 확정이 노드 하나를 만들고 판 1 노드 하나를 끝냅니다. 판 3 은 사람이 만든 할 일입니다. */
     @BeforeEach
     fun prepare() {
         f = fixtures.memberWithNote()

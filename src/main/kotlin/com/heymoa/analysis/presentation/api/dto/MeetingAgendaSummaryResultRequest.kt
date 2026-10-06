@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotEmpty
 
 /**
- * 판 2 SUMMARY 결과. 글과 개수의 품질 규칙은 두지 않는다. 섹션 번호가 겹치지 않는 것만 본다 — 화면이 주제를 번호로 가리킨다.
+ * 판 2 SUMMARY 결과입니다. 글과 개수에 품질 규칙은 두지 않고, 섹션 번호가 겹치지 않는지만 봅니다. 화면이 주제를 번호로 가리킵니다.
  */
 data class MeetingAgendaSummaryResultRequest(
     @param:JsonProperty(required = true) val headline: String?,

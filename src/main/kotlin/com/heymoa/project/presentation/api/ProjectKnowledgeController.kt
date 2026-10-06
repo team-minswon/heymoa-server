@@ -79,7 +79,7 @@ class ProjectKnowledgeController(
         return ResponseEntity.ok(AppResponse.success(ProjectConceptSummaryResponse.from(result)))
     }
 
-    /** 승인 판 [since] 뒤에 바뀐 항목. 첫 따라잡기는 0 이다. */
+    /** 승인 판 [since] 뒤에 바뀐 항목입니다. 처음 따라잡을 때는 0 을 줍니다. */
     @GetMapping("/internal/v1/projects/{projectId}/knowledge/changes")
     fun changes(
         @PathVariable projectId: String,
