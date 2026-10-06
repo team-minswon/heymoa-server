@@ -6,10 +6,12 @@ import com.epages.restdocs.apispec.Schema
 import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
+import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.ReadProjectConceptSummaryService
 import com.heymoa.project.application.dto.ProjectConceptSummaryResult
+import com.heymoa.project.application.dto.ProjectKnowledgeChangesResult
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailQuery
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailResult
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
@@ -32,6 +34,7 @@ import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import com.heymoa.project.domain.ProjectSummaryContent
 import com.heymoa.project.domain.ProjectSummaryGeneration
 import com.heymoa.project.domain.ProjectSummarySuccess
+import com.heymoa.project.presentation.api.dto.ProjectKnowledgeChangeCursorCodec
 import com.heymoa.proposal.domain.ProposalKey
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.docs.ASSIGNEE_IMAGE
@@ -70,6 +73,8 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
     @Autowired private lateinit var expand: ExpandProjectKnowledgeRelationsService
 
     @Autowired private lateinit var summary: ReadProjectConceptSummaryService
+
+    @Autowired private lateinit var changes: GetProjectKnowledgeChangesService
 
     private val project = DocsFixtures.PROJECT_ID
     private val workspace = DocsFixtures.WORKSPACE_ID
@@ -603,6 +608,91 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
+    fun `승인 판 뒤 변경분과 이어 읽기 계약을 생성합니다`() {
+        val cursor = ProjectKnowledgeChangeCursorCodec.encode(4, DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID)
+        every { changes(user, workspace, project, 2, null, 100) } returns
+            ProjectKnowledgeChangesResult(4, listOf(item), listOf(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID), itemId)
+        every { changes(user, workspace, project, 2, 3L to itemId, 100) } throws ProjectKnowledgeConflictException()
+
+        mockMvc.perform(
+            get("$base/changes", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user).param("since", "2"),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.items[0].reference.itemId").value(itemId))
+            .andExpect(jsonPath("$.data.endedItemIds[0]").value(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID))
+            .andExpect(jsonPath("$.data.nextCursor").value("4:$itemId"))
+            .andDo(
+                document(
+                    "getProjectKnowledgeChanges_Success",
+                    resourceDetails = operationDetails("getProjectKnowledgeChanges")
+                        .responseSchema(Schema("ProjectKnowledgeChangesResponse")),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("projectId", "선택 프로젝트", project)),
+                        queryParameters(
+                            tsidParameter("workspaceId", "runtime workspace. 실제 소속을 서버에서 대조합니다", workspace),
+                            tsidParameter("requestedBy", "runtime 요청자. 현재 멤버 권한을 서버에서 대조합니다", user),
+                            parameterWithName("since").description("이 승인 판 뒤의 변경. 첫 따라잡기는 0")
+                                .docsParameter(minimum = 0, example = 2, format = "int64"),
+                            parameterWithName("cursor").description("앞 쪽의 nextCursor 그대로. 첫 쪽은 생략")
+                                .docsParameter(
+                                    optional = true,
+                                    pattern = ProjectKnowledgeChangeCursorCodec.PATTERN,
+                                    example = cursor,
+                                ),
+                            parameterWithName("limit").description("쪽 크기. 1..500, 기본 100")
+                                .docsParameter(
+                                    optional = true,
+                                    minimum = 1,
+                                    maximum = 500,
+                                    format = "int32",
+                                    example = 100,
+                                ),
+                        ),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                number("data.approvalVersion", "이 응답이 본 승인 판. 마지막 쪽의 값이 다음 since", 0),
+                                fieldWithPath("data.items").description("생기거나 바뀐 항목. 목록 조회와 같은 모양")
+                                    .type(JsonFieldType.ARRAY),
+                                *itemFields("data.items[]"),
+                                ids("data.endedItemIds", "끝난 노드 ID. 색인에서 지운다"),
+                                bool("data.hasMore", "다음 쪽이 있으면 true"),
+                                fieldWithPath("data.nextCursor").optional().description("다음 쪽 커서. 마지막 쪽이면 null")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        nullable = true,
+                                        contractRequired = true,
+                                        pattern = ProjectKnowledgeChangeCursorCodec.PATTERN,
+                                        example = cursor,
+                                    ),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+
+        mockMvc.perform(
+            get("$base/changes", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user).param("since", "2")
+                .param("cursor", "3:$itemId"),
+        )
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("PROJECT_KNOWLEDGE_CONFLICT"))
+            .andDo(
+                document(
+                    "getProjectKnowledgeChanges_ProjectKnowledgeConflictException",
+                    resourceDetails = operationDetails(
+                        "getProjectKnowledgeChanges",
+                    ).responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("projectId", "선택 프로젝트", project)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
     fun `목록 승인 판 충돌과 원본 불일치의 오류 계약을 생성합니다`() {
         every { list(user, workspace, project, ProjectKnowledgeListQuery(approvalVersion = 3)) } throws
             ProjectKnowledgeConflictException()
@@ -799,7 +889,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `관계 확장의 필수 값 누락과 중복 항목은 저장 조회를 호출하지 않습니다`() {
-        for (missing in listOf("approvalVersion", "itemId", "hops", "limit")) {
+        for (missing in listOf("itemId", "hops", "limit")) {
             val parameters = mutableMapOf(
                 "approvalVersion" to "4",
                 "itemId" to itemId,
@@ -857,8 +947,8 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
         tsidParameter("workspaceId", "runtime workspace. 실제 소속을 서버에서 대조합니다", workspace),
         tsidParameter("requestedBy", "runtime 요청자. 현재 멤버 권한을 서버에서 대조합니다", user),
         parameterWithName("approvalVersion")
-            .description("필수입니다. 판 고정이 이 조회의 계약이고 변경은 409")
-            .docsParameter(minimum = 0, example = 4, format = "int64"),
+            .description("선택입니다. 주면 그 판이 아닐 때 409, 생략하면 현재 판으로 읽습니다")
+            .docsParameter(optional = true, minimum = 0, example = 4, format = "int64"),
         parameterWithName("itemId")
             .description("확장을 시작할 항목. `itemId=A&itemId=B` 로 반복합니다. 판은 안 받습니다")
             .docsParameter(
@@ -929,8 +1019,17 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
         .summary(
             when (operation) {
                 "listProjectKnowledge" -> "프로젝트 승인 항목 목록"
+
                 "getProjectKnowledge" -> "승인 항목과 직접 관계·근거 조회"
+
+                "getProjectKnowledgeChanges" ->
+                    "since 판 뒤에 생기거나 바뀐 항목과 끝난 항목 ID 를 ID 오름차순으로 냅니다. 바뀐 뒤 끝난 항목은 끝난 쪽에만 있습니다. " +
+                        "이어 읽기는 첫 쪽의 판에 고정되고 판이 오르면 409 입니다. 할 일 판에 승인 판을 적기 전의 사람 변경보다 앞선 since 는 전체를 돌려줍니다."
+
                 "expandProjectKnowledgeRelations" -> "승인 관계 홉 제한 확장 조회"
+
+                "getProjectKnowledgeChanges" -> "승인 판 뒤 바뀐 승인 항목 조회"
+
                 else -> "프로젝트 개념 요약 조회"
             },
         )

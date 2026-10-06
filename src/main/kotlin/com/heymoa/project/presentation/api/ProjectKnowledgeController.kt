@@ -2,10 +2,13 @@ package com.heymoa.project.presentation.api
 
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
+import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.ReadProjectConceptSummaryService
 import com.heymoa.project.presentation.api.dto.ProjectConceptSummaryResponse
+import com.heymoa.project.presentation.api.dto.ProjectKnowledgeChangeCursorCodec
+import com.heymoa.project.presentation.api.dto.ProjectKnowledgeChangesResponse
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeDetailRequest
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeDetailResponse
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeListRequest
@@ -13,7 +16,9 @@ import com.heymoa.project.presentation.api.dto.ProjectKnowledgeListResponse
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeRelationsRequest
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeRelationsResponse
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.Pattern
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.ModelAttribute
@@ -27,6 +32,7 @@ class ProjectKnowledgeController(
     private val getKnowledge: GetProjectKnowledgeService,
     private val expandRelations: ExpandProjectKnowledgeRelationsService,
     private val readSummary: ReadProjectConceptSummaryService,
+    private val getChanges: GetProjectKnowledgeChangesService,
 ) {
     @GetMapping("/internal/v1/projects/{projectId}/knowledge/items")
     fun list(
@@ -71,5 +77,26 @@ class ProjectKnowledgeController(
     ): ResponseEntity<AppResponse<ProjectConceptSummaryResponse>> {
         val result = readSummary(requestedBy, workspaceId, projectId, approvalVersion)
         return ResponseEntity.ok(AppResponse.success(ProjectConceptSummaryResponse.from(result)))
+    }
+
+    /** 승인 판 [since] 뒤에 바뀐 항목. 첫 따라잡기는 0 이다. */
+    @GetMapping("/internal/v1/projects/{projectId}/knowledge/changes")
+    fun changes(
+        @PathVariable projectId: String,
+        @RequestParam workspaceId: String,
+        @RequestParam requestedBy: String,
+        @RequestParam @Min(0) since: Long,
+        @RequestParam(required = false) @Pattern(regexp = ProjectKnowledgeChangeCursorCodec.PATTERN) cursor: String?,
+        @RequestParam(defaultValue = "100") @Min(1) @Max(500) limit: Int,
+    ): ResponseEntity<AppResponse<ProjectKnowledgeChangesResponse>> {
+        val result = getChanges(
+            requestedBy,
+            workspaceId,
+            projectId,
+            since,
+            cursor?.let(ProjectKnowledgeChangeCursorCodec::decode),
+            limit,
+        )
+        return ResponseEntity.ok(AppResponse.success(ProjectKnowledgeChangesResponse.from(result)))
     }
 }

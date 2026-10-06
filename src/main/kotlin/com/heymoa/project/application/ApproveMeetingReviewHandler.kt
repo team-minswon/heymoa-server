@@ -17,6 +17,7 @@ import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
+import com.heymoa.project.domain.Project
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.proposal.application.ReadNoteRelationsHandler
@@ -59,7 +60,7 @@ class ApproveMeetingReviewHandler(
         val ends = endTargets(projectId, included, basis.relations)
         val result = record(basis.project, review, command.requestId, command.requestedBy, command.requestBody) {
             val now = clock.instant()
-            val endpoints = included.associate { item -> item.itemId to promote(projectId, review, item, it) }
+            val endpoints = included.associate { item -> item.itemId to promote(basis.project, review, item, it) }
             ends.forEach { node -> node.end(now, it) }
             saveRelations(command.noteId, projectId, it, basis.relations, included, endpoints)
         }
@@ -103,16 +104,17 @@ class ApproveMeetingReviewHandler(
 
     /** 할 일 항목은 할 일로 승격해 그 할 일이, 나머지는 검토 항목 자신이 관계 끝점이 됩니다. */
     private fun promote(
-        projectId: String,
+        project: Project,
         review: MeetingReview,
         item: MeetingReviewItem,
         approvalId: String,
     ): KnowledgeEndpoint {
         if (item.kind != ProposalKind.ACTION_ITEM) return KnowledgeEndpoint(KnowledgeEndpointKind.NODE, item.itemId)
         val task = knowledge.saveTask(
-            ProjectTask.create(projectId, item.content, assignee = item.assignee, due = item.due),
+            ProjectTask.create(requireNotNull(project.id), item.content, assignee = item.assignee, due = item.due),
         )
-        knowledge.saveTaskRevision(ProjectTaskRevision.byApproval(task, approvalId))
+        // 확정 기록이 판을 먼저 올리고 이 블록을 부른다(RecordMeetingApprovalHandler)
+        knowledge.saveTaskRevision(ProjectTaskRevision.byApproval(task, approvalId, project.approvalVersion))
         val taskId = requireNotNull(task.id)
         review.linkTask(item.itemId, taskId, task.revision)
         return KnowledgeEndpoint(KnowledgeEndpointKind.TASK, taskId)

@@ -8,12 +8,12 @@ import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
 
 /**
- * 확장 조회의 질의. **승인 판·홉·한도가 전부 필수다** — 형제 조회는 판이 선택이지만 여기서는 판
- * 고정이 계약이고, 상한 없는 탐색을 열지 않는다. 상한의 실제 값은 `application.yml` 이 정본이라
- * 여기서는 형식만 본다.
+ * 확장 조회의 질의. **홉·한도가 필수다** — 상한 없는 탐색을 열지 않는다. 승인 판은 형제 조회처럼 선택이고, 주면 그 판이
+ * 아닐 때 충돌이다. 확장은 한 번에 끝나 커서가 없으므로 판을 고정할 이유가 없다. 상한의 실제 값은 `application.yml` 이
+ * 정본이라 여기서는 형식만 본다.
  */
 data class ProjectKnowledgeRelationsRequest(
-    @field:NotNull @field:Min(0) val approvalVersion: Long? = null,
+    @field:Min(0) val approvalVersion: Long? = null,
     @field:Size(min = 1, message = "확장할 항목이 필요합니다.") val itemId: List<String> = emptyList(),
     val direction: RelationDirection = RelationDirection.BOTH,
     val kind: List<String> = emptyList(),
@@ -28,7 +28,7 @@ data class ProjectKnowledgeRelationsRequest(
     fun isKindPresent() = kind.none { it.isBlank() }
 
     fun toQuery() = ProjectKnowledgeRelationsQuery(
-        checkNotNull(approvalVersion),
+        approvalVersion,
         itemId,
         direction,
         kind,

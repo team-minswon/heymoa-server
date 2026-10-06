@@ -84,6 +84,7 @@ import com.heymoa.project.application.CreateProjectTaskService
 import com.heymoa.project.application.DeleteProjectService
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
 import com.heymoa.project.application.GetProjectAnalysisRequestBodyService
+import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.GetProjectService
 import com.heymoa.project.application.GetProjectTaskRevisionsService
@@ -231,6 +232,7 @@ import tools.jackson.databind.ObjectMapper
         GetProposalChangesService::class,
         GetProposalRevisionsService::class,
         GetProposalsService::class,
+        GetProjectKnowledgeChangesService::class,
         GetNoteRelationsService::class,
         GetRelationEventsService::class,
         AppendRelationEventsService::class,

@@ -342,7 +342,10 @@ class Fixtures(
         return reviewItems.map { KnowledgeReference(it.itemId, it.revision) }
     }
 
-    /** 프로젝트 할 일 하나. 판 1 이력도 함께 남긴다. 확정 기록이 없으면 사람이 만든 할 일이다. */
+    /**
+     * 프로젝트 할 일 하나. 판 1 이력도 함께 남긴다. 확정 기록이 없으면 사람이 만든 할 일이다. 프로젝트 승인 판은 올리지 않으므로
+     * [approvalVersion] 은 변경분 조회를 보는 검사만 값을 준다.
+     */
     fun task(
         projectId: String,
         content: String = "할 일",
@@ -350,10 +353,11 @@ class Fixtures(
         approvalId: String? = null,
         changedBy: String = io.hypersistence.tsid.TSID.Factory.getTsid().toString(),
         assignee: com.heymoa.analysis.domain.Assignee? = null,
+        approvalVersion: Long = 1,
     ): ProjectTask {
         val task = projectKnowledgeRepository.saveTask(ProjectTask.create(projectId, content, taskStatus, assignee))
-        val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it) }
-            ?: ProjectTaskRevision.byMember(task, changedBy)
+        val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it, approvalVersion) }
+            ?: ProjectTaskRevision.byMember(task, changedBy, approvalVersion)
         projectKnowledgeRepository.saveTaskRevision(revision)
         return task
     }

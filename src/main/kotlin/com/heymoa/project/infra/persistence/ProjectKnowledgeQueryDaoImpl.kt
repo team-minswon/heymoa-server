@@ -6,6 +6,7 @@ import com.heymoa.analysis.domain.QMeetingReviewItemRecord
 import com.heymoa.analysis.domain.QReviewCitation
 import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
+import com.heymoa.project.application.dto.KnowledgeChange
 import com.heymoa.project.application.dto.KnowledgeNodeOrigin
 import com.heymoa.project.application.dto.KnowledgeRelationRow
 import com.heymoa.project.application.dto.KnowledgeSources
@@ -21,6 +22,7 @@ import com.heymoa.project.application.dto.RelationDirection
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.QKnowledgeRelation.Companion.knowledgeRelation
+import com.heymoa.project.domain.QMeetingApproval
 import com.heymoa.project.domain.QMeetingApproval.Companion.meetingApproval
 import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.project.domain.QProjectTask.Companion.projectTask
@@ -58,6 +60,51 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         val nodes = if (kind.readsNodes()) nodes(projectId, currentOnly, after, limit, kind = kind) else emptyList()
         val tasks = if (kind.readsTasks()) tasks(projectId, currentOnly, after, limit) else emptyList()
         return merge(nodes, tasks, limit)
+    }
+
+    override fun changes(projectId: String, since: Long?, after: String?, limit: Int): List<KnowledgeChange> {
+        val ender = QMeetingApproval("ender")
+        val revision = projectTaskRevision
+        val nodes = query.select(node.itemId, node.endedAt).from(meetingReview).join(meetingReview.records, node)
+            .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+            .where(
+                nodeScope(projectId),
+                after?.let { node.itemId.gt(it) },
+                since?.let {
+                    meetingApproval.approvalVersion.gt(it).or(
+                        node.endedByApprovalId.`in`(
+                            JPAExpressions.select(ender.id).from(ender)
+                                .where(ender.projectId.eq(projectId), ender.approvalVersion.gt(it)),
+                        ),
+                    )
+                },
+            )
+            .orderBy(node.itemId.asc()).limit(limit.toLong()).fetch()
+            .map { KnowledgeChange(requireNotNull(it.get(node.itemId)), it.get(node.endedAt) != null) }
+        val tasks = query.select(task.id).from(task)
+            .where(
+                task.projectId.eq(projectId),
+                after?.let { task.id.gt(it) },
+                since?.let {
+                    JPAExpressions.selectOne().from(revision)
+                        .where(revision.taskId.eq(task.id), revision.approvalVersion.gt(it)).exists()
+                },
+            )
+            .orderBy(task.id.asc()).limit(limit.toLong()).fetch()
+            .map { KnowledgeChange(requireNotNull(it), false) }
+        return (nodes + tasks).sortedBy { it.itemId }.take(limit)
+    }
+
+    override fun unversionedCeiling(projectId: String, current: Long): Long {
+        val revision = projectTaskRevision
+        val member = revision.changedBy.isNotNull.and(
+            revision.taskId.`in`(JPAExpressions.select(task.id).from(task).where(task.projectId.eq(projectId))),
+        )
+        val unversioned = query.selectOne().from(revision).where(member, revision.approvalVersion.isNull).fetchFirst()
+        if (unversioned == null) return 0
+        val firstVersioned = query.select(revision.approvalVersion.min()).from(revision)
+            .where(member, revision.approvalVersion.isNotNull).fetchOne()
+        return firstVersioned?.let { it - 1 } ?: current
     }
 
     override fun itemExists(projectId: String, itemId: String, currentOnly: Boolean, kind: ProposalKind?): Boolean =
