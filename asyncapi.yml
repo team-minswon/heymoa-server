@@ -231,6 +231,8 @@ channels:
         $ref: '#/components/messages/ProposalChanged'
       TranscriptAnalysisRunApplied:
         $ref: '#/components/messages/TranscriptAnalysisRunApplied'
+      MeetingAnalysisChanged:
+        $ref: '#/components/messages/MeetingAnalysisChanged'
 operations:
   connectTranscription:
     action: receive
@@ -312,6 +314,7 @@ operations:
       - $ref: '#/channels/noteTopic/messages/NoteRecordingStoppedEvent'
       - $ref: '#/channels/noteTopic/messages/ProposalChanged'
       - $ref: '#/channels/noteTopic/messages/TranscriptAnalysisRunApplied'
+      - $ref: '#/channels/noteTopic/messages/MeetingAnalysisChanged'
   receiveNoteSubscriptionFeedback:
     action: receive
     title: 노트 토픽 구독 거절 수신
@@ -1062,6 +1065,28 @@ components:
               rawDeltaSaturated: true
               semanticUnitSaturated: false
               appliedAt: '2026-08-25T01:02:03.456Z'
+    MeetingAnalysisChanged:
+      name: MeetingAnalysisChanged
+      title: 회의 뒤 분석 흐름 변경
+      summary: 요청 보관 · 콜백 저장 · 거절 커밋 뒤와 만료 기록 때 흐름 상태와 영역 진행을 알린다
+      description: |
+        결과 본문은 싣지 않는다. 화면은 받으면 필요한 조회(흐름 · 요약 · 검토본)를 부른다. 이벤트는 신호이고 정본이 아니라,
+        유실되면 화면은 GET /v1/notes/{noteId}/analyses/flow 로 다시 맞춘다. DIARIZING 은 이름만 옛 것이고 분석 전을 뜻한다.
+      payload:
+        $ref: '#/components/schemas/MeetingAnalysisChangedPayload'
+      examples:
+        - name: summaryReady
+          payload:
+            type: meeting-analysis.changed
+            occurredAt: '2026-08-25T01:02:03.456Z'
+            status: ANALYZING
+            regions:
+              - region: SUMMARY
+                status: SUCCEEDED
+              - region: RELATIONS
+                status: PENDING
+              - region: ITEM_ENRICHMENT
+                status: PENDING
   schemas:
     Tsid:
       type: string
@@ -1095,6 +1120,32 @@ components:
           $ref: '#/components/schemas/UtcMillisTimestamp'
         proposal:
           $ref: '#/components/schemas/ProposalRevision'
+    MeetingAnalysisChangedPayload:
+      type: object
+      additionalProperties: false
+      required: [type, occurredAt, status, regions]
+      properties:
+        type:
+          type: string
+          const: meeting-analysis.changed
+        occurredAt:
+          $ref: '#/components/schemas/UtcMillisTimestamp'
+        status:
+          type: string
+          enum: [NOT_APPLICABLE, DIARIZING, NOT_REQUESTED, ANALYZING, ANALYSIS_FAILED, REVIEWABLE, CONFIRMED]
+        regions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [region, status]
+            properties:
+              region:
+                type: string
+                enum: [RELATIONS, EVALUATION, SUMMARY, ITEM_ENRICHMENT]
+              status:
+                type: string
+                enum: [PENDING, SUCCEEDED, FAILED, SKIPPED]
     TranscriptAnalysisRunAppliedPayload:
       type: object
       additionalProperties: false

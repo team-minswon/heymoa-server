@@ -1,5 +1,7 @@
 package com.heymoa.note.presentation.ws
 
+import com.heymoa.analysis.application.dto.MeetingAnalysisChangedEvent
+import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
@@ -124,6 +126,12 @@ class NoteTopicMessageMapper {
                 range = range,
             )
         }
+
+        is MeetingAnalysisChangedEvent -> NoteTopicMessage.MeetingAnalysisChanged(
+            occurredAt = formatContextTimestamp(event.occurredAt),
+            status = event.flow.status,
+            regions = event.flow.regions.map { MeetingAnalysisFlowResponse.RegionResponse(it.region, it.state) },
+        )
 
         else -> error("지원하지 않는 노트 토픽 이벤트입니다: ${event.javaClass.simpleName}")
     }

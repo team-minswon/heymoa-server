@@ -67,6 +67,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private val transactions: PlatformTransactionManager,
     private val responses: MeetingAnalysisResponseReader,
     private val rejection: RecordMeetingAnalysisRejectionHandler,
+    private val changed: PublishMeetingAnalysisChangedHandler,
 ) : AbstractIntegrationTest() {
     @Test
     fun `한도를 넘긴 뒤 온 콜백은 그대로 수락하고 지각 시각만 적으며 흐름 판정은 검토 가능입니다`() {
@@ -136,6 +137,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             properties,
             metrics,
             responses,
+            changed,
             Clock.fixed(instant, ZoneOffset.UTC),
         )
         return { id, command ->

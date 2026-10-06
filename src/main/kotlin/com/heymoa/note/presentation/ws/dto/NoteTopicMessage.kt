@@ -2,6 +2,8 @@ package com.heymoa.note.presentation.ws.dto
 
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
+import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
@@ -26,6 +28,7 @@ import java.time.Instant
     JsonSubTypes.Type(NoteTopicMessage.RecordingStopped::class, name = "recording.stopped"),
     JsonSubTypes.Type(NoteTopicMessage.ProposalChanged::class, name = "proposal.changed"),
     JsonSubTypes.Type(NoteTopicMessage.TranscriptAnalysisRunApplied::class, name = "transcript-analysis-run.applied"),
+    JsonSubTypes.Type(NoteTopicMessage.MeetingAnalysisChanged::class, name = "meeting-analysis.changed"),
 )
 sealed interface NoteTopicMessage {
     val type: String
@@ -110,5 +113,13 @@ sealed interface NoteTopicMessage {
         override val type: String = "transcript-analysis-run.applied",
         val occurredAt: String,
         val range: TranscriptAnalysisRunRangeResponse,
+    ) : NoteTopicMessage
+
+    /** 회의 뒤 분석의 흐름이나 영역 진행이 바뀌었다. 결과 본문은 없고, 화면은 받으면 필요한 조회를 부른다. */
+    data class MeetingAnalysisChanged(
+        override val type: String = "meeting-analysis.changed",
+        val occurredAt: String,
+        val status: MeetingAnalysisFlowStatus,
+        val regions: List<MeetingAnalysisFlowResponse.RegionResponse>,
     ) : NoteTopicMessage
 }

@@ -41,6 +41,7 @@ class CaptureMeetingAnalysisRequestHandlerTest :
             notes,
             flow,
             outbox,
+            mockk<PublishMeetingAnalysisChangedHandler>(relaxed = true),
             Clock.fixed(NOW, ZoneOffset.UTC),
         )
 

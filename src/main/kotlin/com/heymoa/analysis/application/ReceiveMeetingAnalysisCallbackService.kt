@@ -32,6 +32,7 @@ class ReceiveMeetingAnalysisCallbackService(
     private val properties: AnalysisProperties,
     private val metrics: AnalysisRequestMetrics,
     private val responses: MeetingAnalysisResponseReader,
+    private val changed: PublishMeetingAnalysisChangedHandler,
     private val clock: Clock,
 ) {
     @Transactional
@@ -77,6 +78,7 @@ class ReceiveMeetingAnalysisCallbackService(
             requests.findLatestByNoteIdRequesting(request.noteId, it)?.id == requestId
         }
         if (latest) reviews.ensure(request.noteId, relations?.assignments.orEmpty())
+        changed(request.noteId)
         val succeeded = command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED }
         val failed = command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED }
         if (terminal) {

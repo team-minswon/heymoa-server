@@ -43,7 +43,7 @@ class RecordExpiredAnalysisRequestsHandlerIT(
         )
         val answered = meetings.save(
             MeetingAnalysisRequest.create(TSID.Factory.getTsid().toString(), f.noteId, f.userId, "{}")
-                .apply { storeCallback("{}") },
+                .apply { storeCallback(FAILED_CALLBACK) },
         )
         val deadline = meeting.createdAt.plus(properties.requestTimeout)
 
@@ -87,7 +87,7 @@ class RecordExpiredAnalysisRequestsHandlerIT(
         // 스윕이 후보로 읽었다고 치고, UPDATE 전에 콜백·거절이 커밋된다
         assertThat(meetings.findExpiryCandidateIds(late)).contains(meeting.id, rejected.id)
         assertThat(projects.findExpiryCandidateIds(late)).contains(project.id)
-        meetings.save(meeting.apply { storeCallback("{}") })
+        meetings.save(meeting.apply { storeCallback(FAILED_CALLBACK) })
         meetings.save(rejected.apply { reject(late, "{}") })
         projects.save(project.apply { storeCallback("{}") })
 
@@ -125,4 +125,14 @@ class RecordExpiredAnalysisRequestsHandlerIT(
         assertThat(handler.record(late)).isEqualTo(1)
         assertThat(counter.count()).isEqualTo(before + 1)
     }
+}
+
+/** 세 영역이 모두 실패한 종결 원문. 흐름 판정이 원문을 읽으므로 수신이 받는 모양이어야 한다. */
+private val FAILED_CALLBACK = run {
+    val failed = { region: String ->
+        """{"region":"$region","status":"FAILED","error":{"code":"MODEL","message":"x"}}"""
+    }
+    """{"requestId":"0HZX2K7M9Q4AR","runId":"0HZX2K7M9Q4AX","noteId":"0HZX2K7M9Q4AB","projectId":"0HZX2K7M9Q4AP",""" +
+        """"inputVersion":"v","status":"TERMINAL","requestedRegions":["RELATIONS","EVALUATION","SUMMARY"],""" +
+        """"regions":[${failed("RELATIONS")},${failed("EVALUATION")},${failed("SUMMARY")}]}"""
 }

@@ -33,6 +33,7 @@ class CaptureMeetingAnalysisRequestHandler(
     private val notes: NoteRepository,
     private val flow: ReadMeetingAnalysisFlowHandler,
     private val outbox: OutboxEventRepository,
+    private val changed: PublishMeetingAnalysisChangedHandler,
     private val clock: Clock,
 ) {
     @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
@@ -71,6 +72,7 @@ class CaptureMeetingAnalysisRequestHandler(
             ),
         )
         lifecycle.captured(requestId, noteId)
+        changed(noteId)
         return body
     }
 
