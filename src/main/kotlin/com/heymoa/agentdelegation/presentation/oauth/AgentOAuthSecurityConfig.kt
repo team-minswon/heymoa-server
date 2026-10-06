@@ -1,11 +1,12 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
+import com.heymoa.agentdelegation.application.AgentOAuthRefreshHandler
 import com.heymoa.agentdelegation.application.AgentOAuthRegistrationLimitHandler
 import com.heymoa.agentdelegation.application.AgentOAuthStorageRepository
 import com.heymoa.agentdelegation.application.AgentTokenCodec
-import com.heymoa.agentdelegation.infra.oauth.AgentOAuthAccessTokenGenerator
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthProperties
+import com.heymoa.agentdelegation.infra.oauth.AgentOAuthTokenGenerator
 import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
@@ -35,11 +36,14 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationProvider
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationToken
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationValidator
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2RefreshTokenAuthenticationProvider
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository
 import org.springframework.security.oauth2.server.authorization.converter.OAuth2ClientRegistrationRegisteredClientConverter
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings
 import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2AuthorizationCodeAuthenticationConverter
 import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2AuthorizationCodeRequestAuthenticationConverter
+import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2RefreshTokenAuthenticationConverter
 import org.springframework.security.oauth2.server.resource.web.OAuth2ProtectedResourceMetadataFilter
 import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
@@ -73,6 +77,8 @@ class AgentOAuthSecurityConfig(
     private val tokenCodec: AgentTokenCodec,
     private val authorizationStore: DigestOAuth2AuthorizationStore,
     private val storageRepository: AgentOAuthStorageRepository,
+    private val registeredClients: RegisteredClientRepository,
+    private val refreshHandler: AgentOAuthRefreshHandler,
     private val transactionManager: PlatformTransactionManager,
     private val clock: Clock,
 ) {
@@ -120,30 +126,48 @@ class AgentOAuthSecurityConfig(
                         }
                     }
                 }
-                server.tokenGenerator(AgentOAuthAccessTokenGenerator(tokenCodec, properties, clock))
+                server.tokenGenerator(AgentOAuthTokenGenerator(tokenCodec, properties, clock))
+                // 공개 클라이언트의 갱신 요청(client_id 만)을 받는다(APP-887). SAS 는 code_verifier 가 있을 때만 받는다
+                server.clientAuthentication { clientAuthentication ->
+                    clientAuthentication.authenticationConverter(PublicClientRefreshAuthenticationConverter())
+                    clientAuthentication.authenticationProvider(
+                        PublicClientRefreshAuthenticationProvider(registeredClients),
+                    )
+                }
                 server.tokenEndpoint { endpoint ->
                     endpoint.accessTokenRequestConverters { converters ->
+                        // 코드 교환과 갱신 모두 resource 를 본다 — SAS 는 둘 다 검사하지 않는다
                         converters.replaceAll {
-                            if (it is OAuth2AuthorizationCodeAuthenticationConverter) {
-                                resourceChecks.tokenRequest(
-                                    it,
-                                )
-                            } else {
-                                it
+                            when (it) {
+                                is OAuth2AuthorizationCodeAuthenticationConverter,
+                                is OAuth2RefreshTokenAuthenticationConverter,
+                                -> resourceChecks.tokenRequest(it)
+
+                                else -> it
                             }
                         }
                     }
                     endpoint.authenticationProviders { providers ->
+                        val transactionTemplate = TransactionTemplate(transactionManager)
                         providers.replaceAll {
-                            if (it is OAuth2AuthorizationCodeAuthenticationProvider) {
-                                SerializedAuthorizationCodeProvider(
+                            when (it) {
+                                is OAuth2AuthorizationCodeAuthenticationProvider -> SerializedAuthorizationCodeProvider(
                                     it,
                                     authorizationStore,
                                     storageRepository,
-                                    TransactionTemplate(transactionManager),
+                                    transactionTemplate,
                                 )
-                            } else {
-                                it
+
+                                is OAuth2RefreshTokenAuthenticationProvider -> SerializedRefreshTokenProvider(
+                                    it,
+                                    authorizationStore,
+                                    storageRepository,
+                                    refreshHandler,
+                                    transactionTemplate,
+                                    clock,
+                                )
+
+                                else -> it
                             }
                         }
                     }

@@ -33,8 +33,18 @@ class ResolveAgentDelegationHandler(
      * 직접 확인하는 쪽이 정의에 맞고, 회수가 어떤 이유로 빠져도 여기서 막힌다. 읽기만 하므로 잠그지 않는다.
      */
     @Transactional(readOnly = true)
-    fun resolve(rawToken: String, now: Instant): ActiveAgentDelegation? {
-        val credential = credentialOf(rawToken, now) ?: return null
+    fun resolve(rawToken: String, now: Instant): ActiveAgentDelegation? =
+        credentialOf(rawToken, now)?.let { activeDelegationOf(it, now) }
+
+    /**
+     * OAuth 인가 기록이 가리키는 위임을 같은 기준으로 판정한다(APP-887). refresh 갱신은 토큰 원문이 아니라 refresh 로 찾은
+     * 인가 기록에서 시작하므로, 회수·유휴 만료·멤버십 판정을 refresh 수명보다 앞세우려고 이 길로 부른다.
+     */
+    @Transactional(readOnly = true)
+    fun resolveByOAuthAuthorization(authorizationId: String, now: Instant): ActiveAgentDelegation? =
+        credentialRepository.findByOauthAuthorizationId(authorizationId)?.let { activeDelegationOf(it, now) }
+
+    private fun activeDelegationOf(credential: AgentCredential, now: Instant): ActiveAgentDelegation? {
         val delegation = checkNotNull(delegationRepository.findById(credential.delegationId))
         if (!delegation.isActive(now)) return null
         workspaceMemberRepository.findByWorkspaceIdAndUserId(delegation.workspaceId, delegation.userId) ?: return null

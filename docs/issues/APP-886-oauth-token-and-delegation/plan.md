@@ -31,7 +31,7 @@
 | `ad/infra/persistence/AgentDelegationQueryDaoImpl.kt` · `application/dto/AgentDelegationDtos.kt` · `presentation/api/dto/AgentDelegationResponses.kt` | 개인 토큰 자격만 조인, 종류 없음 | 종류를 가리지 않고 조인, `credentialKind` 를 Projection·Result·Response 에 싣는다 |
 | `ad/infra/oauth/DigestOAuth2AuthorizationStore.kt` | (신규) | `JdbcOAuth2AuthorizationService` 를 감싸 코드·토큰 값을 `sha256:` 표지 + hex 로 저장하고 찾는다. 표지가 있으면 다시 바꾸지 않는다. state 는 원문 |
 | `ad/infra/oauth/AgentOAuthStorageConfig.kt` | JDBC 저장소 그대로 | 인가 저장소 빈을 위 감싼 것으로, 저장하지 않는 동의 저장소 빈(`OAuth2AuthorizationConsentService`), 토큰 생성기 빈을 더한다 |
-| `ad/infra/oauth/AgentOAuthAccessTokenGenerator.kt` | (신규) | access 토큰만 만든다 — `hmo_` + 32바이트 base64url, 수명은 설정. 그 밖의 종류(refresh 포함)는 null |
+| `ad/infra/oauth/AgentOAuthTokenGenerator.kt` | (신규) | access 토큰만 만든다 — `hmo_` + 32바이트 base64url, 수명은 설정. 그 밖의 종류(refresh 포함)는 null |
 | `ad/infra/oauth/AgentOAuthProperties.kt` | `enabled`·등록 상한·정리 | `accessTokenTtl`(1시간), `authorizationRetention`(1일) 추가 |
 | `ad/application/AgentOAuthAuthorizations.kt` | (신규) | application 이 SAS 를 모르게 두는 인터페이스: 진행 중 동의 조회, 허락, 거절, access 토큰으로 살아 있는 인가 기록 id 찾기. 결과 DTO 는 같은 파일 |
 | `ad/infra/oauth/SasAgentOAuthAuthorizations.kt` | (신규) | 위 인터페이스의 SAS 구현. `OAuth2AuthorizationConsentAuthenticationProvider` 를 직접 만들어 부르고, 호출 동안 인가 서버 문맥을 세운다. 돌아갈 주소는 SAS `sendAuthorizationResponse` 와 같은 방식(`code`, 인코딩한 `state`, `build(true)`)으로 만든다 |
@@ -94,7 +94,7 @@
 
 ### 5. 토큰 발급과 `resource` 검사
 
-- 바꾸는 것: `AgentOAuthAccessTokenGenerator`, `accessTokenTtl`, `/oauth2/token` 열기, `AgentOAuthResourceChecks`(인가 요청 검증·토큰 요청 변환기), `AgentOAuthTokenEndpointHandler`(로그)
+- 바꾸는 것: `AgentOAuthTokenGenerator`, `accessTokenTtl`, `/oauth2/token` 열기, `AgentOAuthResourceChecks`(인가 요청 검증·토큰 요청 변환기), `AgentOAuthTokenEndpointHandler`(로그)
 - 시험(`AgentOAuthTokenFlowIT` 신규, 실제 HTTP)
   - 허락으로 받은 코드 + `code_verifier` 로 `hmo_` 토큰, `expires_in=3600`, refresh 없음
   - 같은 코드를 다시 쓰면 `invalid_grant`

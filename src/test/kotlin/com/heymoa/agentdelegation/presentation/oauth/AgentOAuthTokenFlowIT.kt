@@ -1,5 +1,8 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
+import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
+import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
+import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
 import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
@@ -8,6 +11,7 @@ import com.heymoa.support.mcp.McpTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.AGENT_STATE
 import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.CALLBACK
+import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -26,6 +30,9 @@ class AgentOAuthTokenFlowIT(
     private val mcp: McpTestClient,
     private val delegations: AgentDelegationJpaRepository,
     private val jdbcTemplate: JdbcTemplate,
+    private val store: DigestOAuth2AuthorizationStore,
+    private val revokeAgentDelegationService: RevokeAgentDelegationService,
+    private val workspaceMembers: WorkspaceMemberJpaRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `받은 토큰으로 MCP 도구를 부르면 성공하고 그 위임의 사용 내역에 남는다 — 서버 세션 없이`() {
@@ -60,7 +67,7 @@ class AgentOAuthTokenFlowIT(
     }
 
     @Test
-    fun `허락으로 받은 코드를 한 시간짜리 hmo_ access 토큰으로 바꾸고 refresh 토큰은 주지 않는다`() {
+    fun `허락으로 받은 코드를 한 시간짜리 hmo_ access 토큰과 hmr_ refresh 토큰으로 바꾼다`() {
         val approved = approve()
 
         val token = json(oauth.exchange(approved.client.clientId, approved.code))
@@ -69,7 +76,185 @@ class AgentOAuthTokenFlowIT(
         assertThat(token["token_type"]).isEqualTo("Bearer")
         assertThat((token["expires_in"] as Number).toLong()).isBetween(3_590L, 3_600L)
         assertThat(token["scope"]).isEqualTo("mcp:read")
-        assertThat(token.keys).doesNotContain("refresh_token")
+        assertThat(token["refresh_token"] as String).startsWith("hmr_")
+    }
+
+    // ── 갱신(APP-887) ──────────────────────────────────────────────
+
+    /**
+     * 공개 클라이언트가 `client_id` 만 실어 갱신한다. 등록은 SAS 기본 토큰 설정(`reuseRefreshTokens=true`)이라, 서버가 늘
+     * 교체하게 정하지 않으면 refresh 가 그대로 남는다.
+     */
+    @Test
+    fun `refresh 로 갱신하면 access 와 refresh 가 모두 바뀌고 이전 access 는 MCP 에서 401 이다`() {
+        val approved = approve()
+        val first = json(oauth.exchange(approved.client.clientId, approved.code))
+        val firstAccess = first["access_token"] as String
+        val firstRefresh = first["refresh_token"] as String
+
+        val second = json(oauth.refresh(approved.client.clientId, firstRefresh))
+
+        val secondAccess = second["access_token"] as String
+        val secondRefresh = second["refresh_token"] as String
+        assertThat(secondAccess).startsWith("hmo_").isNotEqualTo(firstAccess)
+        assertThat(secondRefresh).startsWith("hmr_").isNotEqualTo(firstRefresh)
+        assertThat(mcp.callTool(firstAccess, "list_projects").status).isEqualTo(401)
+        assertThat(mcp.callTool(secondAccess, "list_projects").status).isEqualTo(200)
+    }
+
+    /** 유예(10초)를 지난 것으로 만들려고 「바뀐 refresh」 행의 바뀐 시각을 당긴다. */
+    @Test
+    fun `바뀐 refresh 를 유예 뒤 다시 쓰면 위임이 재사용으로 회수되고 그 위임의 토큰이 모두 거절된다`() {
+        val approved = approve()
+        val first = json(oauth.exchange(approved.client.clientId, approved.code))
+        val firstRefresh = first["refresh_token"] as String
+        val second = json(oauth.refresh(approved.client.clientId, firstRefresh))
+        ageRetired(firstRefresh)
+
+        val reused = oauth.refresh(approved.client.clientId, firstRefresh)
+
+        assertThat(json(reused, status = 400)["error"]).isEqualTo("invalid_grant")
+        val delegation = delegationOf(approved)
+        assertThat(delegation.revokeReason).isEqualTo(AgentDelegationRevokeReason.REFRESH_TOKEN_REUSED)
+        assertThat(mcp.callTool(second["access_token"] as String, "list_projects").status).isEqualTo(401)
+        assertThat(
+            oauth.refresh(approved.client.clientId, second["refresh_token"] as String).statusCode(),
+        ).isEqualTo(400)
+    }
+
+    /** 다른 클라이언트의 `client_id` 로 남의 바뀐 refresh 를 보내 그 연결을 끊게 할 수 없어야 한다. */
+    @Test
+    fun `다른 클라이언트가 남의 바뀐 refresh 를 보내면 거절만 하고 그 위임은 회수하지 않는다`() {
+        val approved = approve()
+        val firstRefresh = json(oauth.exchange(approved.client.clientId, approved.code))["refresh_token"] as String
+        val second = json(oauth.refresh(approved.client.clientId, firstRefresh))
+        ageRetired(firstRefresh)
+        val other = oauth.client()
+
+        val forged = oauth.refresh(other.clientId, firstRefresh)
+
+        assertThat(json(forged, status = 400)["error"]).isEqualTo("invalid_grant")
+        assertThat(delegationOf(approved).revokedAt).isNull()
+        assertThat(mcp.callTool(second["access_token"] as String, "list_projects").status).isEqualTo(200)
+    }
+
+    @Test
+    fun `갱신 요청의 resource 가 MCP 주소가 아니면 invalid_target 이고 refresh 는 바뀌지 않는다`() {
+        val approved = approve()
+        val refresh = json(oauth.exchange(approved.client.clientId, approved.code))["refresh_token"] as String
+
+        val rejected = oauth.refresh(approved.client.clientId, refresh, resource = "https://evil.example/mcp")
+        val accepted = oauth.refresh(approved.client.clientId, refresh)
+
+        assertThat(json(rejected, status = 400)["error"]).isEqualTo("invalid_target")
+        assertThat(json(accepted)["refresh_token"] as String).startsWith("hmr_")
+    }
+
+    @Test
+    fun `바뀐 refresh 를 유예 안에 다시 쓰면 거절만 하고 위임과 새 토큰은 살아 있다`() {
+        val approved = approve()
+        val firstRefresh = json(oauth.exchange(approved.client.clientId, approved.code))["refresh_token"] as String
+        val second = json(oauth.refresh(approved.client.clientId, firstRefresh))
+
+        val retried = oauth.refresh(approved.client.clientId, firstRefresh)
+
+        assertThat(json(retried, status = 400)["error"]).isEqualTo("invalid_grant")
+        assertThat(delegationOf(approved).revokedAt).isNull()
+        assertThat(mcp.callTool(second["access_token"] as String, "list_projects").status).isEqualTo(200)
+        assertThat(
+            oauth.refresh(approved.client.clientId, second["refresh_token"] as String).statusCode(),
+        ).isEqualTo(200)
+    }
+
+    @Test
+    fun `같은 refresh 를 동시에 두 번 보내면 하나만 새 토큰을 받고 위임은 살아 있다`() {
+        val approved = approve()
+        val refresh = json(oauth.exchange(approved.client.clientId, approved.code))["refresh_token"] as String
+
+        val results = runConcurrently(
+            { oauth.refresh(approved.client.clientId, refresh) },
+            { oauth.refresh(approved.client.clientId, refresh) },
+        ).map { it.getOrThrow() }
+
+        assertThat(results.map { it.statusCode() }).containsExactlyInAnyOrder(200, 400)
+        assertThat(delegationOf(approved).revokedAt).isNull()
+    }
+
+    @Test
+    fun `회수·유휴 만료·멤버십 종료된 위임의 refresh 는 거절된다`() {
+        val revoked = approve()
+        val expired = approve()
+        val left = approve()
+        val refreshes = listOf(revoked, expired, left).associateWith {
+            json(oauth.exchange(it.client.clientId, it.code))["refresh_token"] as String
+        }
+        revokeAgentDelegationService(revoked.userId, requireNotNull(delegationOf(revoked).id))
+        jdbcTemplate.update(
+            "update agent_delegations set expires_at = now() - interval '1 second' where id = ?",
+            delegationOf(expired).id,
+        )
+        val leftDelegation = delegationOf(left)
+        workspaceMembers.delete(
+            requireNotNull(workspaceMembers.findByWorkspaceIdAndUserId(leftDelegation.workspaceId, left.userId)),
+        )
+
+        refreshes.forEach { (approved, refresh) ->
+            val response = oauth.refresh(approved.client.clientId, refresh)
+            assertThat(json(response, status = 400)["error"]).isEqualTo("invalid_grant")
+        }
+    }
+
+    @Test
+    fun `refresh 원문은 인가 기록에도 바뀐 refresh 표에도 남지 않는다`() {
+        val approved = approve()
+        val firstRefresh = json(oauth.exchange(approved.client.clientId, approved.code))["refresh_token"] as String
+        val secondRefresh = json(oauth.refresh(approved.client.clientId, firstRefresh))["refresh_token"] as String
+
+        val leaked = jdbcTemplate.queryForObject(
+            """
+                select (select count(*) from oauth2_authorization where refresh_token_value in (?, ?))
+                     + (select count(*) from agent_oauth_retired_refresh_tokens where token_digest in (?, ?))
+            """.trimIndent(),
+            Int::class.java,
+            firstRefresh,
+            secondRefresh,
+            firstRefresh,
+            secondRefresh,
+        )
+        assertThat(leaked).isZero()
+        val retired = jdbcTemplate.queryForObject(
+            "select count(*) from agent_oauth_retired_refresh_tokens where token_digest = ?",
+            Int::class.java,
+            store.digestOf(firstRefresh),
+        )
+        assertThat(retired).isEqualTo(1)
+    }
+
+    @Test
+    fun `등록되지 않은 client_id 와 기밀 클라이언트의 client_id 만 실은 갱신은 401 이다`() {
+        val approved = approve()
+        val refresh = json(oauth.exchange(approved.client.clientId, approved.code))["refresh_token"] as String
+        val confidential = oauth.client(confidential = true)
+
+        val unknown = oauth.refresh("no-such-client", refresh)
+        val impersonated = oauth.refresh(confidential.clientId, refresh)
+
+        assertThat(unknown.statusCode()).isEqualTo(401)
+        assertThat(impersonated.statusCode()).isEqualTo(401)
+    }
+
+    @Test
+    fun `client_id 없이 로그인 쿠키만 실은 갱신은 invalid_client 다`() {
+        val approved = approve()
+
+        val response = oauth.post(
+            "/oauth2/token",
+            "grant_type=refresh_token&refresh_token=unknown",
+            userId = approved.userId,
+        )
+
+        // 클라이언트 인증 필터가 아니라 토큰 엔드포인트가 거절해 400 이다 — SAS 갱신 처리의 같은 거절과 같다
+        assertThat(json(response, status = 400)["error"]).isEqualTo("invalid_client")
     }
 
     @Test
@@ -166,6 +351,15 @@ class AgentOAuthTokenFlowIT(
             requireNotNull(oauth.queryParam(redirectUri, "code")),
             userId,
             response.headers().allValues("Set-Cookie"),
+        )
+    }
+
+    private fun delegationOf(approved: Approved) = delegations.findAll().single { it.userId == approved.userId }
+
+    private fun ageRetired(refreshToken: String) {
+        jdbcTemplate.update(
+            "update agent_oauth_retired_refresh_tokens set retired_at = now() - interval '1 minute' where token_digest = ?",
+            store.digestOf(refreshToken),
         )
     }
 
