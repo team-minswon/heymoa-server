@@ -19,6 +19,7 @@ private class Facts(
     val unsealed: Boolean = false,
     val diarization: DiarizationProgress = DiarizationProgress.ABSENT,
     val ended: Boolean = false,
+    val waitsForDiarization: Boolean = true,
 ) {
     val asked = mutableListOf<String>()
 
@@ -47,6 +48,7 @@ private class Facts(
             asked += "ended"
             ended
         },
+        waitsForDiarization = waitsForDiarization,
     )
 }
 
@@ -124,6 +126,17 @@ class FlowLadderTest :
 
             it("미봉인 세션이 있으면 화자 분리 실패보다 화자 분리 중이다") {
                 Facts(unsealed = true, diarization = DiarizationProgress.FAILED).decide() shouldBe DIARIZING
+            }
+        }
+
+        describe("두 단계 요청에서는") {
+            it("화자 분리를 묻지 않고 회의가 끝났으면 요청 전, 아니면 분석 전이다") {
+                decided(
+                    Facts(diarization = DiarizationProgress.FAILED, ended = true, waitsForDiarization = false),
+                ) shouldBe
+                    (NOT_REQUESTED to listOf("legacy", "confirmed", "request", "unsealed", "ended"))
+                decided(Facts(diarization = DiarizationProgress.RUNNING, waitsForDiarization = false)).first shouldBe
+                    DIARIZING
             }
         }
 

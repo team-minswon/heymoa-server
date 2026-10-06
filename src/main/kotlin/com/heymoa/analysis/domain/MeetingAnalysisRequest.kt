@@ -23,6 +23,10 @@ class MeetingAnalysisRequest private constructor(
     val requestedRegions: List<MeetingAnalysisRegion>
         get() = requestedRegionNames.split(REGION_SEPARATOR).map(MeetingAnalysisRegion::valueOf)
 
+    /** 옛 모양(판 없음) 요청만 평가를 요청했다. 판 2 요청은 평가를 요청하지 않는다. */
+    val legacy: Boolean
+        get() = MeetingAnalysisRegion.EVALUATION in requestedRegions
+
     @Column(length = 13)
     var runId: String? = null
         protected set

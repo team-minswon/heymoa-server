@@ -11,6 +11,7 @@ import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisRegionState
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingEvaluationAxis
 import com.heymoa.analysis.domain.MeetingItemKind
@@ -68,6 +69,7 @@ class ExposedEnumContractTest {
         ).containsExactly("RELATIONS", "EVALUATION", "SUMMARY", "ITEM_ENRICHMENT")
         assertThat(names<MeetingAnalysisStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
         assertThat(names<MeetingRegionStatus>()).containsExactly("PENDING", "SUCCEEDED", "FAILED")
+        assertThat(names<MeetingAnalysisRegionState>()).containsExactly("PENDING", "SUCCEEDED", "FAILED", "SKIPPED")
         assertThat(names<MeetingRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")
         assertThat(names<MeetingEvaluationAxis>())
             .containsExactly("DECISION_CLARITY", "ACTION_SPECIFICITY", "REMAINING_QUESTIONS")
