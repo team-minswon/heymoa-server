@@ -6,6 +6,7 @@ import com.heymoa.analysis.application.MeetingReviewAccessHandler
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.common.application.reject
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
@@ -58,7 +59,10 @@ class ReadMeetingApprovalBasisHandler(
         val current = reviews.findByNoteIdForUpdate(command.noteId) ?: throw MeetingReviewNotFoundException()
         current.requireVersion(command.reviewRevision)
         val review = MeetingReviewSnapshot.of(current)
-        val relations = analyses.findLatestByNoteId(command.noteId)?.callbackBody?.let(results::relations)
+        val relations = analyses.findLatestByNoteIdRequesting(
+            command.noteId,
+            MeetingAnalysisRegion.RELATIONS,
+        )?.callbackBody?.let(results::relations)
         reject(
             MeetingApprovalConflictReason.REVIEW_ID_MISMATCH to (review.id != command.reviewId),
             MeetingApprovalConflictReason.ANALYSIS_NOT_READY to (relations == null),

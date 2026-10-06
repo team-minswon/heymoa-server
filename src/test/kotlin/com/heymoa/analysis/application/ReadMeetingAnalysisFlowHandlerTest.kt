@@ -1,6 +1,7 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import io.kotest.core.spec.style.DescribeSpec
@@ -28,7 +29,7 @@ class ReadMeetingAnalysisFlowHandlerTest :
             val legacy = mockk<AnalysisJobQueryDao> { every { findLatestResultByNoteId(NOTE_ID) } returns null }
             val reviews = mockk<MeetingReviewRepository> { every { findByNoteId(NOTE_ID) } returns null }
             val requests = mockk<MeetingAnalysisRequestRepository> {
-                every { findLatestByNoteId(NOTE_ID) } returns
+                every { findLatestByNoteIdRequesting(NOTE_ID, MeetingAnalysisRegion.RELATIONS) } returns
                     MeetingAnalysisRequest.create("0HZX2K7M9Q4AR", NOTE_ID, "0HZX2K7M9Q4AU", "{}")
             }
             val handler = ReadMeetingAnalysisFlowHandler(

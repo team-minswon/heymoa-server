@@ -18,6 +18,15 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
 
     fun findFirstByNoteIdOrderByCreatedAtDescIdDesc(noteId: String): MeetingAnalysisRequest?
 
+    /** 정렬은 [findFirstByNoteIdOrderByCreatedAtDescIdDesc] 와 같다. 영역 목록은 쉼표로 이은 enum 이름이다. */
+    @Query(
+        value = "SELECT * FROM meeting_analysis_requests WHERE note_id = :noteId " +
+            "AND :region = ANY(string_to_array(requested_regions, ',')) " +
+            "ORDER BY created_at DESC, id DESC LIMIT 1",
+        nativeQuery = true,
+    )
+    fun findLatestByNoteIdRequesting(noteId: String, region: String): MeetingAnalysisRequest?
+
     @Query("select r.id from MeetingAnalysisRequest r where r.noteId = :noteId")
     fun findIdsByNoteId(noteId: String): List<String>
 

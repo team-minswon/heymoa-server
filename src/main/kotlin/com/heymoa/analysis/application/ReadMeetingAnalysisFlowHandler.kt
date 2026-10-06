@@ -33,7 +33,9 @@ class ReadMeetingAnalysisFlowHandler(
     operator fun invoke(noteId: String): MeetingAnalysisFlowStatus = FlowLadder.decide(
         hasLegacyResult = { legacy.findLatestResultByNoteId(noteId) != null },
         confirmed = { reviews.findByNoteId(noteId)?.approvalId != null },
-        latestRequestStatus = { requests.findLatestByNoteId(noteId)?.let(::statusOf) },
+        latestRequestStatus = {
+            requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.RELATIONS)?.let(::statusOf)
+        },
         hasUnsealedEndedSession = { sessions.hasUnsealedMeetingEndedSession(noteId) },
         diarization = { diarizationProgress(noteId) },
         noteEnded = { notes.findById(noteId)?.meetingStatus == MeetingStatus.ENDED },

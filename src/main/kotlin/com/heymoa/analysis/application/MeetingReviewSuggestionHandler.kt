@@ -2,6 +2,7 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewItem
 import org.springframework.stereotype.Component
@@ -17,7 +18,12 @@ class MeetingReviewSuggestionHandler(
 ) {
     /** 노트의 최신 분석 요청으로 [suggestionsOf] 를 계산합니다. RELATIONS 가 성공하지 않았으면 제안이 없습니다. */
     fun suggestions(noteId: String, items: List<MeetingReviewItem>): Map<String, MeetingReviewSuggestions> {
-        val result = requests.findLatestByNoteId(noteId)?.callbackBody?.let(results::relations) ?: return emptyMap()
+        val result =
+            requests.findLatestByNoteIdRequesting(
+                noteId,
+                MeetingAnalysisRegion.RELATIONS,
+            )?.callbackBody?.let(results::relations)
+                ?: return emptyMap()
         return suggestionsOf(result, items)
     }
 

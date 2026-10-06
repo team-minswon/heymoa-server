@@ -16,7 +16,13 @@ class MeetingAnalysisRequest private constructor(
     @Column(length = 13, nullable = false, updatable = false) val noteId: String,
     @Column(length = 13, nullable = false, updatable = false) val requestedBy: String,
     @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val requestBody: String,
+    /** 본문의 `requestedRegions` 와 같은 값. 영역을 요청한 최신 요청을 본문을 읽지 않고 고르려고 따로 둔다. */
+    @Column(name = "requested_regions", columnDefinition = "TEXT", nullable = false, updatable = false)
+    protected val requestedRegionNames: String,
 ) : AuditableEntity() {
+    val requestedRegions: List<MeetingAnalysisRegion>
+        get() = requestedRegionNames.split(REGION_SEPARATOR).map(MeetingAnalysisRegion::valueOf)
+
     @Column(length = 13)
     var runId: String? = null
         protected set
@@ -83,7 +89,23 @@ class MeetingAnalysisRequest private constructor(
     }
 
     companion object {
-        fun create(id: String, noteId: String, requestedBy: String, body: String) =
-            MeetingAnalysisRequest(id, noteId, requestedBy, body)
+        private const val REGION_SEPARATOR = ","
+
+        fun create(
+            id: String,
+            noteId: String,
+            requestedBy: String,
+            body: String,
+            requestedRegions: List<MeetingAnalysisRegion> = MeetingAnalysisRegion.entries,
+        ): MeetingAnalysisRequest {
+            require(requestedRegions.isNotEmpty()) { "요청 영역이 비었습니다." }
+            return MeetingAnalysisRequest(
+                id,
+                noteId,
+                requestedBy,
+                body,
+                requestedRegions.joinToString(REGION_SEPARATOR),
+            )
+        }
     }
 }

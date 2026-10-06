@@ -10,6 +10,7 @@ import com.heymoa.analysis.application.MeetingSummaryReader
 import com.heymoa.analysis.application.dto.AnalysisResultView
 import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.diarization.application.SpeakerAssignmentRepository
 import com.heymoa.note.application.NoteParticipantRepository
@@ -105,7 +106,10 @@ class GetInternalNoteContextService(
             if (details.isEmpty()) "- ${line.content}" else "- ${line.content} (${details.joinToString(", ")})"
         }
         return InternalNoteContextResult.AnalysisSummary(
-            overview = requests.findLatestByNoteId(noteId)?.callbackBody?.let(summaries::overview).orEmpty(),
+            overview = requests.findLatestByNoteIdRequesting(
+                noteId,
+                MeetingAnalysisRegion.SUMMARY,
+            )?.callbackBody?.let(summaries::overview).orEmpty(),
             actionItems = actionItems,
             decisions = included.filter { it.kind == ProposalKind.DECISION }.joinToString("\n") { "- ${it.content}" },
             pendingApproval = approvalId == null,

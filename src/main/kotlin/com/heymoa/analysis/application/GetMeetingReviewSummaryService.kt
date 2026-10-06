@@ -1,6 +1,7 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingReviewSummary
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteAccessHandler
 import org.springframework.stereotype.Service
@@ -21,7 +22,9 @@ class GetMeetingReviewSummaryService(
     @Transactional(readOnly = true)
     operator fun invoke(userId: String, noteId: String): MeetingReviewSummary {
         access.requireNoteMember(userId, noteId)
-        val callback = requests.findLatestByNoteId(noteId)?.callbackBody ?: return factory.create(null, emptyList())
+        val callback =
+            requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.SUMMARY)?.callbackBody
+                ?: return factory.create(null, emptyList())
         val region = summaries.summary(callback)
         if (region?.status != MeetingRegionStatus.SUCCEEDED) return factory.create(region, emptyList())
         val review = checkNotNull(reviews.findByNoteId(noteId)) { "SUMMARY 가 성공한 노트에 검토본이 없습니다: noteId=$noteId" }

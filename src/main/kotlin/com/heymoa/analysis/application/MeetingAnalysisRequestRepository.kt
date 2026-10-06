@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import java.time.Instant
 
@@ -8,6 +9,9 @@ interface MeetingAnalysisRequestRepository {
 
     /** 그 노트의 가장 최근 요청. 종결 전이어도 돌려준다. */
     fun findLatestByNoteId(noteId: String): MeetingAnalysisRequest?
+
+    /** 그 노트에서 [region] 을 요청한 가장 최근 요청. 영역마다 결과를 읽는 곳은 이것을 쓴다. */
+    fun findLatestByNoteIdRequesting(noteId: String, region: MeetingAnalysisRegion): MeetingAnalysisRequest?
     fun findIdsByNoteId(noteId: String): List<String>
     fun findByIdForUpdate(id: String): MeetingAnalysisRequest?
     fun matchesCallback(id: String, body: String): Boolean

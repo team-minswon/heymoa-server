@@ -62,7 +62,8 @@ class ReceiveMeetingAnalysisCallbackService(
         request.storeCallback(command.callbackBody)
         // 검토 가능해지는 순간 검토본이 있어야 한다. RELATIONS 가 실패한 콜백은 분석 실패라 만들지 않고,
         // 재요청 뒤 늦게 온 옛 요청의 콜백은 흐름 상태가 보지 않으므로 이력으로만 남긴다
-        val latest = requests.findLatestByNoteId(request.noteId)?.id == requestId
+        val latest =
+            requests.findLatestByNoteIdRequesting(request.noteId, MeetingAnalysisRegion.RELATIONS)?.id == requestId
         if (command.receipt.relationsSucceeded && latest) {
             reviews.ensure(request.noteId, relations?.assignments.orEmpty())
         }

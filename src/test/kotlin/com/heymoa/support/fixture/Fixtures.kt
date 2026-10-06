@@ -7,6 +7,7 @@ import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
@@ -237,11 +238,12 @@ class Fixtures(
     ): MeetingAnalysisRequest {
         val noteId = requireNotNull(note.id)
         val requestId = TSID.Factory.getTsid().toString()
-        val regions = if (summary == null) {
-            """["RELATIONS","EVALUATION"]"""
-        } else {
-            """["RELATIONS","EVALUATION","SUMMARY"]"""
-        }
+        val requested = listOfNotNull(
+            MeetingAnalysisRegion.RELATIONS,
+            MeetingAnalysisRegion.EVALUATION,
+            summary?.let { MeetingAnalysisRegion.SUMMARY },
+        )
+        val regions = requested.joinToString(",", "[", "]") { "\"${it.name}\"" }
         val summaryRegion = when (summary) {
             null -> ""
 
@@ -265,7 +267,7 @@ class Fixtures(
                 """"inputVersion":"fixture-input","status":"TERMINAL",""" +
                 """"requestedRegions":$regions,"regions":[$relationsRegion,""" +
                 """{"region":"EVALUATION","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}$summaryRegion]}"""
-        val request = MeetingAnalysisRequest.create(requestId, noteId, userId, body)
+        val request = MeetingAnalysisRequest.create(requestId, noteId, userId, body, requested)
         if (callback) {
             request.bindExecution(runId, "fixture-input")
             request.storeCallback(receipt)

@@ -14,6 +14,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.temporal.ChronoUnit
 
 class RecordExpiredAnalysisRequestsHandlerIT(
     private val handler: RecordExpiredAnalysisRequestsHandler,
@@ -49,7 +50,8 @@ class RecordExpiredAnalysisRequestsHandlerIT(
         // 상한과 정확히 같은 시각은 아직 분석 중이다 — expired() 와 같은 경계
         assertThat(handler.record(deadline)).isZero()
 
-        val first = deadline.plusSeconds(1)
+        // DB 는 마이크로초까지 저장한다. 나노초 시계에서 만든 시각을 그대로 비교하면 저장 정밀도만큼 어긋난다
+        val first = deadline.plusSeconds(1).truncatedTo(ChronoUnit.MICROS)
         assertThat(handler.record(first)).isEqualTo(2)
         assertThat(meetings.findById(meeting.id)?.expiredAt).isEqualTo(first)
         assertThat(projects.findById(project.id)?.expiredAt).isEqualTo(first)

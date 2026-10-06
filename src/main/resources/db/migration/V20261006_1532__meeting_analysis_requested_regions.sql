@@ -1,0 +1,7 @@
+-- 옛 요청은 늘 영역 셋 전부를 요청했다(MeetingAnalysisRegion.entries 순서). 그 값을 기본값으로 더해 표를 다시 쓰지 않고 채우고,
+-- 새 행은 코드가 값을 넣으므로 기본값은 바로 지운다.
+ALTER TABLE meeting_analysis_requests
+    ADD COLUMN requested_regions TEXT NOT NULL DEFAULT 'RELATIONS,EVALUATION,SUMMARY';
+
+ALTER TABLE meeting_analysis_requests
+    ALTER COLUMN requested_regions DROP DEFAULT;
