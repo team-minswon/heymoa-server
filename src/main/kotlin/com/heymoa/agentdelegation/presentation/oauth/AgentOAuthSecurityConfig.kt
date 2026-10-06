@@ -1,5 +1,6 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
+import com.heymoa.agentdelegation.application.AgentOAuthRefreshHandler
 import com.heymoa.agentdelegation.application.AgentOAuthRegistrationLimitHandler
 import com.heymoa.agentdelegation.application.AgentOAuthStorageRepository
 import com.heymoa.agentdelegation.application.AgentTokenCodec
@@ -35,6 +36,7 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationProvider
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationToken
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationValidator
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2RefreshTokenAuthenticationProvider
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository
 import org.springframework.security.oauth2.server.authorization.converter.OAuth2ClientRegistrationRegisteredClientConverter
@@ -75,6 +77,7 @@ class AgentOAuthSecurityConfig(
     private val authorizationStore: DigestOAuth2AuthorizationStore,
     private val storageRepository: AgentOAuthStorageRepository,
     private val registeredClients: RegisteredClientRepository,
+    private val refreshHandler: AgentOAuthRefreshHandler,
     private val transactionManager: PlatformTransactionManager,
     private val clock: Clock,
 ) {
@@ -143,16 +146,26 @@ class AgentOAuthSecurityConfig(
                         }
                     }
                     endpoint.authenticationProviders { providers ->
+                        val transactionTemplate = TransactionTemplate(transactionManager)
                         providers.replaceAll {
-                            if (it is OAuth2AuthorizationCodeAuthenticationProvider) {
-                                SerializedAuthorizationCodeProvider(
+                            when (it) {
+                                is OAuth2AuthorizationCodeAuthenticationProvider -> SerializedAuthorizationCodeProvider(
                                     it,
                                     authorizationStore,
                                     storageRepository,
-                                    TransactionTemplate(transactionManager),
+                                    transactionTemplate,
                                 )
-                            } else {
-                                it
+
+                                is OAuth2RefreshTokenAuthenticationProvider -> SerializedRefreshTokenProvider(
+                                    it,
+                                    authorizationStore,
+                                    storageRepository,
+                                    refreshHandler,
+                                    transactionTemplate,
+                                    clock,
+                                )
+
+                                else -> it
                             }
                         }
                     }

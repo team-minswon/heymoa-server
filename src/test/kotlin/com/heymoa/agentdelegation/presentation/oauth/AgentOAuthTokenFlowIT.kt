@@ -1,5 +1,8 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
+import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
+import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
+import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
 import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
@@ -8,6 +11,7 @@ import com.heymoa.support.mcp.McpTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.AGENT_STATE
 import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.CALLBACK
+import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -26,6 +30,9 @@ class AgentOAuthTokenFlowIT(
     private val mcp: McpTestClient,
     private val delegations: AgentDelegationJpaRepository,
     private val jdbcTemplate: JdbcTemplate,
+    private val store: DigestOAuth2AuthorizationStore,
+    private val revokeAgentDelegationService: RevokeAgentDelegationService,
+    private val workspaceMembers: WorkspaceMemberJpaRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `받은 토큰으로 MCP 도구를 부르면 성공하고 그 위임의 사용 내역에 남는다 — 서버 세션 없이`() {
@@ -93,6 +100,106 @@ class AgentOAuthTokenFlowIT(
         assertThat(secondRefresh).startsWith("hmr_").isNotEqualTo(firstRefresh)
         assertThat(mcp.callTool(firstAccess, "list_projects").status).isEqualTo(401)
         assertThat(mcp.callTool(secondAccess, "list_projects").status).isEqualTo(200)
+    }
+
+    /** 유예(10초)를 지난 것으로 만들려고 「바뀐 refresh」 행의 바뀐 시각을 당긴다. */
+    @Test
+    fun `바뀐 refresh 를 유예 뒤 다시 쓰면 위임이 재사용으로 회수되고 그 위임의 토큰이 모두 거절된다`() {
+        val approved = approve()
+        val first = json(oauth.exchange(approved.client.clientId, approved.code))
+        val firstRefresh = first["refresh_token"] as String
+        val second = json(oauth.refresh(approved.client.clientId, firstRefresh))
+        ageRetired(firstRefresh)
+
+        val reused = oauth.refresh(approved.client.clientId, firstRefresh)
+
+        assertThat(json(reused, status = 400)["error"]).isEqualTo("invalid_grant")
+        val delegation = delegationOf(approved)
+        assertThat(delegation.revokeReason).isEqualTo(AgentDelegationRevokeReason.REFRESH_TOKEN_REUSED)
+        assertThat(mcp.callTool(second["access_token"] as String, "list_projects").status).isEqualTo(401)
+        assertThat(
+            oauth.refresh(approved.client.clientId, second["refresh_token"] as String).statusCode(),
+        ).isEqualTo(400)
+    }
+
+    @Test
+    fun `바뀐 refresh 를 유예 안에 다시 쓰면 거절만 하고 위임과 새 토큰은 살아 있다`() {
+        val approved = approve()
+        val firstRefresh = json(oauth.exchange(approved.client.clientId, approved.code))["refresh_token"] as String
+        val second = json(oauth.refresh(approved.client.clientId, firstRefresh))
+
+        val retried = oauth.refresh(approved.client.clientId, firstRefresh)
+
+        assertThat(json(retried, status = 400)["error"]).isEqualTo("invalid_grant")
+        assertThat(delegationOf(approved).revokedAt).isNull()
+        assertThat(mcp.callTool(second["access_token"] as String, "list_projects").status).isEqualTo(200)
+        assertThat(
+            oauth.refresh(approved.client.clientId, second["refresh_token"] as String).statusCode(),
+        ).isEqualTo(200)
+    }
+
+    @Test
+    fun `같은 refresh 를 동시에 두 번 보내면 하나만 새 토큰을 받고 위임은 살아 있다`() {
+        val approved = approve()
+        val refresh = json(oauth.exchange(approved.client.clientId, approved.code))["refresh_token"] as String
+
+        val results = runConcurrently(
+            { oauth.refresh(approved.client.clientId, refresh) },
+            { oauth.refresh(approved.client.clientId, refresh) },
+        ).map { it.getOrThrow() }
+
+        assertThat(results.map { it.statusCode() }).containsExactlyInAnyOrder(200, 400)
+        assertThat(delegationOf(approved).revokedAt).isNull()
+    }
+
+    @Test
+    fun `회수·유휴 만료·멤버십 종료된 위임의 refresh 는 거절된다`() {
+        val revoked = approve()
+        val expired = approve()
+        val left = approve()
+        val refreshes = listOf(revoked, expired, left).associateWith {
+            json(oauth.exchange(it.client.clientId, it.code))["refresh_token"] as String
+        }
+        revokeAgentDelegationService(revoked.userId, requireNotNull(delegationOf(revoked).id))
+        jdbcTemplate.update(
+            "update agent_delegations set expires_at = now() - interval '1 second' where id = ?",
+            delegationOf(expired).id,
+        )
+        val leftDelegation = delegationOf(left)
+        workspaceMembers.delete(
+            requireNotNull(workspaceMembers.findByWorkspaceIdAndUserId(leftDelegation.workspaceId, left.userId)),
+        )
+
+        refreshes.forEach { (approved, refresh) ->
+            val response = oauth.refresh(approved.client.clientId, refresh)
+            assertThat(json(response, status = 400)["error"]).isEqualTo("invalid_grant")
+        }
+    }
+
+    @Test
+    fun `refresh 원문은 인가 기록에도 바뀐 refresh 표에도 남지 않는다`() {
+        val approved = approve()
+        val firstRefresh = json(oauth.exchange(approved.client.clientId, approved.code))["refresh_token"] as String
+        val secondRefresh = json(oauth.refresh(approved.client.clientId, firstRefresh))["refresh_token"] as String
+
+        val leaked = jdbcTemplate.queryForObject(
+            """
+                select (select count(*) from oauth2_authorization where refresh_token_value in (?, ?))
+                     + (select count(*) from agent_oauth_retired_refresh_tokens where token_digest in (?, ?))
+            """.trimIndent(),
+            Int::class.java,
+            firstRefresh,
+            secondRefresh,
+            firstRefresh,
+            secondRefresh,
+        )
+        assertThat(leaked).isZero()
+        val retired = jdbcTemplate.queryForObject(
+            "select count(*) from agent_oauth_retired_refresh_tokens where token_digest = ?",
+            Int::class.java,
+            store.digestOf(firstRefresh),
+        )
+        assertThat(retired).isEqualTo(1)
     }
 
     @Test
@@ -202,6 +309,15 @@ class AgentOAuthTokenFlowIT(
             requireNotNull(oauth.queryParam(redirectUri, "code")),
             userId,
             response.headers().allValues("Set-Cookie"),
+        )
+    }
+
+    private fun delegationOf(approved: Approved) = delegations.findAll().single { it.userId == approved.userId }
+
+    private fun ageRetired(refreshToken: String) {
+        jdbcTemplate.update(
+            "update agent_oauth_retired_refresh_tokens set retired_at = now() - interval '1 minute' where token_digest = ?",
+            store.digestOf(refreshToken),
         )
     }
 

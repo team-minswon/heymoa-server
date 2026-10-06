@@ -44,9 +44,10 @@ class AgentOAuthTokenEndpointHandler(private val authorizationService: OAuth2Aut
             OAuth2TokenType.ACCESS_TOKEN,
         )
         log.info(
-            "외부 에이전트 OAuth 토큰 발급 완료: clientId={}, authorizationId={}",
+            "외부 에이전트 OAuth 토큰 발급 완료: clientId={}, authorizationId={}, grantType={}",
             issued.registeredClient.clientId,
             authorization?.id,
+            request.getParameter(OAuth2ParameterNames.GRANT_TYPE),
         )
         success.onAuthenticationSuccess(request, response, authentication)
     }

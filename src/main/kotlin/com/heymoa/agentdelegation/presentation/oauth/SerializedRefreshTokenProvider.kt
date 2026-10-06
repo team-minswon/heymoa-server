@@ -1,0 +1,68 @@
+package com.heymoa.agentdelegation.presentation.oauth
+
+import com.heymoa.agentdelegation.application.AgentOAuthRefreshHandler
+import com.heymoa.agentdelegation.application.AgentOAuthStorageRepository
+import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
+import org.springframework.security.authentication.AuthenticationProvider
+import org.springframework.security.core.Authentication
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2RefreshTokenAuthenticationToken
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Clock
+
+/**
+ * SAS 의 refresh 갱신을 인가 기록 행 잠금 아래 한 트랜잭션에서 돌리고, 재사용을 감지한다(APP-887).
+ *
+ * 1. 받은 refresh 의 digest 로 인가 기록을 잠근다. SAS 는 잠그지 않아, 같은 refresh 가 동시에 두 번 오면 둘 다 현재
+ *    값으로 읽고 각자 새 토큰을 만든다 — 잠그면 늦은 쪽은 바뀐 refresh 를 들고 온 것이 된다
+ * 2. 현재 refresh 면 위임 판정을 먼저 하고(회수·유휴 만료·멤버십), SAS 갱신 뒤 옛 refresh 를 「바뀐 refresh」로 남긴다
+ * 3. 현재 refresh 가 아니면 [AgentOAuthRefreshHandler.onStaleRefreshToken] 이 재사용을 판정한다. 어느 경우든 `invalid_grant`
+ *
+ * **거절도 커밋한다.** 재사용 회수는 오류를 돌려주기 전에 저장돼야 하므로, 트랜잭션 안에서 받아 두었다가 커밋한 뒤 다시
+ * 던진다 — 코드 교환([SerializedAuthorizationCodeProvider])과 같다.
+ *
+ * **스프링 빈이 아니다.** [AgentOAuthSecurityConfig] 가 SAS 의 갱신 처리를 감싸 끼운다.
+ */
+class SerializedRefreshTokenProvider(
+    private val delegate: AuthenticationProvider,
+    private val store: DigestOAuth2AuthorizationStore,
+    private val storageRepository: AgentOAuthStorageRepository,
+    private val refreshHandler: AgentOAuthRefreshHandler,
+    private val transactionTemplate: TransactionTemplate,
+    private val clock: Clock,
+) : AuthenticationProvider {
+    override fun supports(authentication: Class<*>): Boolean = delegate.supports(authentication)
+
+    override fun authenticate(authentication: Authentication): Authentication? {
+        val stored = store.digestOf((authentication as OAuth2RefreshTokenAuthenticationToken).refreshToken)
+        var rejected: OAuth2AuthenticationException? = null
+        val result = transactionTemplate.execute {
+            try {
+                refresh(authentication, stored)
+            } catch (e: OAuth2AuthenticationException) {
+                rejected = e
+                null
+            }
+        }
+        rejected?.let { throw it }
+        return result
+    }
+
+    private fun refresh(authentication: Authentication, stored: String): Authentication? {
+        val now = clock.instant()
+        val authorizationId = storageRepository.lockAuthorizationByRefreshToken(stored)
+        if (authorizationId == null) {
+            refreshHandler.onStaleRefreshToken(stored, now)
+            throw OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT)
+        }
+        if (!refreshHandler.isDelegationActive(authorizationId, now)) {
+            throw OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT)
+        }
+        val expiresAt = store.findById(authorizationId)?.refreshToken?.token?.expiresAt
+            ?: throw OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT)
+        val refreshed = delegate.authenticate(authentication)
+        refreshHandler.retire(stored, authorizationId, expiresAt, now)
+        return refreshed
+    }
+}
