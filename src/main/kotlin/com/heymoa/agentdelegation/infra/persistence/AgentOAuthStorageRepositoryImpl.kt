@@ -12,6 +12,22 @@ import java.time.Instant
  */
 @Repository
 class AgentOAuthStorageRepositoryImpl(private val jdbcTemplate: JdbcTemplate) : AgentOAuthStorageRepository {
+    override fun lockAuthorizationByState(state: String) {
+        jdbcTemplate.queryForList(
+            "select id from oauth2_authorization where state = ? for update",
+            String::class.java,
+            state,
+        )
+    }
+
+    override fun lockAuthorizationByCode(storedCode: String) {
+        jdbcTemplate.queryForList(
+            "select id from oauth2_authorization where authorization_code_value = ? for update",
+            String::class.java,
+            storedCode,
+        )
+    }
+
     override fun deleteUnusedClientsIssuedBefore(issuedBefore: Instant): Int = jdbcTemplate.update(
         """
             delete from oauth2_registered_client c
@@ -30,26 +46,35 @@ class AgentOAuthStorageRepositoryImpl(private val jdbcTemplate: JdbcTemplate) : 
         Timestamp.from(createdBefore),
     )
 
+    /**
+     * 후보를 먼저 잠근다 — 코드 교환이 같은 행을 잠그고 있으면 끝나기를 기다리고, PostgreSQL 이 끝난 행으로 조건을 다시
+     * 보아 그사이 토큰이 저장된 기록은 빠진다. 잠그지 않으면 교환이 검증을 마치고 토큰을 저장하기 전에 자격·위임을 지워,
+     * 토큰은 나갔는데 `/mcp` 에서 401 이 된다.
+     */
     override fun deleteUnexchangedAuthorizations(now: Instant): Int {
-        val at = Timestamp.from(now)
-        val delegationIds = jdbcTemplate.queryForList(
-            """
-                delete from agent_credentials cr
-                using oauth2_authorization a
-                where cr.oauth_authorization_id = a.id
-                  and $UNEXCHANGED
-                returning cr.delegation_id
-            """.trimIndent(),
+        val ids = jdbcTemplate.queryForList(
+            "select a.id from oauth2_authorization a where $UNEXCHANGED for update",
             String::class.java,
-            at,
+            Timestamp.from(now),
+        )
+        if (ids.isEmpty()) return 0
+        val delegationIds = jdbcTemplate.queryForList(
+            "delete from agent_credentials where oauth_authorization_id in (${placeholders(
+                ids,
+            )}) returning delegation_id",
+            String::class.java,
+            *ids.toTypedArray(),
         )
         if (delegationIds.isNotEmpty()) {
             jdbcTemplate.update(
-                "delete from agent_delegations where id in (${delegationIds.joinToString { "?" }})",
+                "delete from agent_delegations where id in (${placeholders(delegationIds)})",
                 *delegationIds.toTypedArray(),
             )
         }
-        return jdbcTemplate.update("delete from oauth2_authorization a where $UNEXCHANGED", at)
+        return jdbcTemplate.update(
+            "delete from oauth2_authorization where id in (${placeholders(ids)})",
+            *ids.toTypedArray(),
+        )
     }
 
     override fun deleteFinishedAuthorizations(expiredBefore: Instant): Int = jdbcTemplate.update(
@@ -59,6 +84,8 @@ class AgentOAuthStorageRepositoryImpl(private val jdbcTemplate: JdbcTemplate) : 
         """.trimIndent(),
         Timestamp.from(expiredBefore),
     )
+
+    private fun placeholders(values: List<*>) = values.joinToString { "?" }
 
     private companion object {
         /** 코드는 있는데 토큰으로 바뀌지 않았고 코드가 만료됐다. 자리표시자 하나(지금)를 받는다. */

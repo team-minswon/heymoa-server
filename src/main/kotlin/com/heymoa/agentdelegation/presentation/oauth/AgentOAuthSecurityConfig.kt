@@ -1,10 +1,12 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
 import com.heymoa.agentdelegation.application.AgentOAuthRegistrationLimitHandler
+import com.heymoa.agentdelegation.application.AgentOAuthStorageRepository
 import com.heymoa.agentdelegation.application.AgentTokenCodec
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthAccessTokenGenerator
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthProperties
+import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
@@ -23,8 +25,8 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException
 import org.springframework.security.oauth2.core.OAuth2Error
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadataClaimNames
-import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService
 import org.springframework.security.oauth2.server.authorization.OAuth2ClientRegistration
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeAuthenticationProvider
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationContext
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken
@@ -47,6 +49,8 @@ import org.springframework.security.web.authentication.preauth.AbstractPreAuthen
 import org.springframework.security.web.savedrequest.NullRequestCache
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.security.web.util.matcher.OrRequestMatcher
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.util.function.Consumer
 
@@ -67,7 +71,9 @@ class AgentOAuthSecurityConfig(
     private val responseWriter: AppResponseWriter,
     private val registrationLimitHandler: AgentOAuthRegistrationLimitHandler,
     private val tokenCodec: AgentTokenCodec,
-    private val authorizationService: OAuth2AuthorizationService,
+    private val authorizationStore: DigestOAuth2AuthorizationStore,
+    private val storageRepository: AgentOAuthStorageRepository,
+    private val transactionManager: PlatformTransactionManager,
     private val clock: Clock,
 ) {
     @Bean
@@ -75,7 +81,7 @@ class AgentOAuthSecurityConfig(
     fun agentOAuthSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
         val authorizationServer = OAuth2AuthorizationServerConfigurer()
         val resourceChecks = AgentOAuthResourceChecks(endpoints.resource)
-        val tokenEndpointHandler = AgentOAuthTokenEndpointHandler(authorizationService)
+        val tokenEndpointHandler = AgentOAuthTokenEndpointHandler(authorizationStore)
         val resourceMetadata = PathPatternRequestMatcher.withDefaults()
             .matcher("${AgentOAuthEndpoints.RESOURCE_METADATA_PATH}/**")
         val authorize = PathPatternRequestMatcher.withDefaults()
@@ -121,6 +127,20 @@ class AgentOAuthSecurityConfig(
                             if (it is OAuth2AuthorizationCodeAuthenticationConverter) {
                                 resourceChecks.tokenRequest(
                                     it,
+                                )
+                            } else {
+                                it
+                            }
+                        }
+                    }
+                    endpoint.authenticationProviders { providers ->
+                        providers.replaceAll {
+                            if (it is OAuth2AuthorizationCodeAuthenticationProvider) {
+                                SerializedAuthorizationCodeProvider(
+                                    it,
+                                    authorizationStore,
+                                    storageRepository,
+                                    TransactionTemplate(transactionManager),
                                 )
                             } else {
                                 it

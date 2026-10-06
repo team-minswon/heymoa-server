@@ -31,7 +31,10 @@ class DigestOAuth2AuthorizationStore(
     override fun findById(id: String): OAuth2Authorization? = delegate.findById(id)
 
     override fun findByToken(token: String, tokenType: OAuth2TokenType?): OAuth2Authorization? =
-        delegate.findByToken(if (tokenType == STATE) token else PREFIX + tokenCodec.digest(token), tokenType)
+        delegate.findByToken(if (tokenType == STATE) token else digestOf(token), tokenType)
+
+    /** 코드·토큰 원문이 저장되는 값. 행을 잠그려고 값으로 찾는 쪽(코드 교환)이 같은 값을 쓴다. */
+    fun digestOf(raw: String): String = PREFIX + tokenCodec.digest(raw)
 
     private fun digested(authorization: OAuth2Authorization): OAuth2Authorization {
         val builder = OAuth2Authorization.from(authorization)
@@ -65,8 +68,7 @@ class DigestOAuth2AuthorizationStore(
     }
 
     /** 이미 digest 인 값(읽어 온 기록)은 그대로 둔다. 찾을 때는 이 예외가 없다 — 샌 digest 를 토큰처럼 보내도 맞지 않는다. */
-    private fun stored(value: String): String =
-        if (value.startsWith(PREFIX)) value else PREFIX + tokenCodec.digest(value)
+    private fun stored(value: String): String = if (value.startsWith(PREFIX)) value else digestOf(value)
 
     companion object {
         const val PREFIX = "sha256:"

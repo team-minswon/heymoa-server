@@ -2,6 +2,7 @@ package com.heymoa.agentdelegation.presentation.oauth
 
 import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.mcp.McpTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient
@@ -79,6 +80,24 @@ class AgentOAuthTokenFlowIT(
         val again = oauth.exchange(approved.client.clientId, approved.code)
 
         assertThat(json(again, status = 400)["error"]).isEqualTo("invalid_grant")
+    }
+
+    /**
+     * 같은 코드가 동시에 두 번 오면 SAS 는 둘 다 안 쓰인 코드로 읽는다. 행을 잠가 줄 세우면 하나만 토큰을 받고, 늦은 쪽이
+     * 재사용으로 처리돼 앞서 나간 토큰까지 무효가 된다(코드가 새어 나간 상황이라 둘 다 믿지 않는다).
+     */
+    @Test
+    fun `같은 인가 코드를 동시에 두 번 바꾸면 하나만 토큰을 받고 그 토큰도 무효가 된다`() {
+        val approved = approve()
+
+        val results = runConcurrently(
+            { oauth.exchange(approved.client.clientId, approved.code) },
+            { oauth.exchange(approved.client.clientId, approved.code) },
+        ).map { it.getOrThrow() }
+
+        assertThat(results.map { it.statusCode() }).containsExactlyInAnyOrder(200, 400)
+        val token = json(results.single { it.statusCode() == 200 })["access_token"] as String
+        assertThat(mcp.callTool(token, "list_projects").status).isEqualTo(401)
     }
 
     @Test

@@ -8,7 +8,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationService
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsent
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService
-import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService
 import org.springframework.security.oauth2.server.authorization.client.JdbcRegisteredClientRepository
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings
@@ -32,7 +31,7 @@ class AgentOAuthStorageConfig {
         jdbcTemplate: JdbcTemplate,
         registeredClientRepository: RegisteredClientRepository,
         tokenCodec: AgentTokenCodec,
-    ): OAuth2AuthorizationService = DigestOAuth2AuthorizationStore(
+    ): DigestOAuth2AuthorizationStore = DigestOAuth2AuthorizationStore(
         JdbcOAuth2AuthorizationService(jdbcTemplate, registeredClientRepository),
         tokenCodec,
     )

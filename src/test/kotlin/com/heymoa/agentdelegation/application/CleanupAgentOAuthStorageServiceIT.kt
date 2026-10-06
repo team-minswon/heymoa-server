@@ -1,9 +1,11 @@
 package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
+import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
 import com.heymoa.agentdelegation.infra.persistence.AgentCredentialJpaRepository
 import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.oauth.AgentOAuthTestClient
 import org.assertj.core.api.Assertions.assertThat
@@ -11,11 +13,13 @@ import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.oauth2.core.AuthorizationGrantType
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod
+import org.springframework.security.oauth2.core.OAuth2AccessToken
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationCode
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository
+import org.springframework.transaction.PlatformTransactionManager
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -29,6 +33,9 @@ class CleanupAgentOAuthStorageServiceIT(
     private val oauth: AgentOAuthTestClient,
     private val delegations: AgentDelegationJpaRepository,
     private val credentials: AgentCredentialJpaRepository,
+    private val storage: AgentOAuthStorageRepository,
+    private val store: DigestOAuth2AuthorizationStore,
+    private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     @Test
     fun `하루 넘게 인가 기록이 없는 등록만 지우고 쓰인 등록과 새 등록은 남긴다`() {
@@ -95,6 +102,51 @@ class CleanupAgentOAuthStorageServiceIT(
         assertThat(credentials.findByOauthAuthorizationId(expired.id)).isNull()
         assertThat(authorizations.findById(live.id)).isNotNull()
         assertThat(delegations.findById(requireNotNull(waiting.id))).isPresent()
+    }
+
+    /**
+     * 코드 교환이 기록을 잠그고 토큰을 저장하는 동안(코드는 그사이 만료) 정리가 돈다. 정리는 교환을 기다려야 하고, 토큰이
+     * 저장된 기록의 자격·위임을 지우면 안 된다 — 지우면 토큰은 나갔는데 `/mcp` 에서 401 이다.
+     */
+    @Test
+    fun `교환 중인 기록은 정리가 기다렸다가 토큰이 저장됐으면 지우지 않는다`() {
+        val workspace = fixtures.workspace()
+        val userId = requireNotNull(fixtures.addMember(workspace).id)
+        val client = client(issuedAgo = Duration.ofHours(1))
+        val expiring = withCode(client, codeExpiresAt = Instant.now().minusSeconds(1))
+        val delegation =
+            fixtures.oauthDelegation(
+                userId,
+                workspace.id!!,
+                registeredClientId = client.id,
+                authorizationId = expiring.id,
+            )
+
+        commitBehind(
+            transactionManager,
+            held = {
+                val code = requireNotNull(expiring.getToken(OAuth2AuthorizationCode::class.java)).token.tokenValue
+                storage.lockAuthorizationByCode(store.digestOf(code))
+                val now = Instant.now()
+                authorizations.save(
+                    OAuth2Authorization.from(requireNotNull(authorizations.findById(expiring.id)))
+                        .accessToken(
+                            OAuth2AccessToken(
+                                OAuth2AccessToken.TokenType.BEARER,
+                                "hmo_inflight",
+                                now,
+                                now.plusSeconds(3600),
+                            ),
+                        )
+                        .build(),
+                )
+            },
+            blocked = { cleanupAgentOAuthStorageService() },
+        )
+
+        assertThat(authorizations.findById(expiring.id)).isNotNull()
+        assertThat(credentials.findByOauthAuthorizationId(expiring.id)).isNotNull()
+        assertThat(delegations.findById(requireNotNull(delegation.id))).isPresent()
     }
 
     @Test

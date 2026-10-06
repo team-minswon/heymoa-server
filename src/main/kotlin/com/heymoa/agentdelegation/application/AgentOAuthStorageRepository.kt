@@ -3,10 +3,20 @@ package com.heymoa.agentdelegation.application
 import java.time.Instant
 
 /**
- * SAS 가 관리하는 표(등록 클라이언트 `oauth2_registered_client`, 인가 기록 `oauth2_authorization`)를 정리하는 우리 쪽 쓰기.
- * 읽기·저장은 SAS 저장소가 한다. 모두 지운 수를 돌려준다.
+ * SAS 가 관리하는 표(등록 클라이언트 `oauth2_registered_client`, 인가 기록 `oauth2_authorization`)에 대한 우리 쪽 잠금과
+ * 정리. 읽기·저장은 SAS 저장소가 한다. 지우는 것은 모두 지운 수를 돌려준다.
+ *
+ * **SAS 는 인가 기록을 잠그지 않는다** — 읽고 판단하고 통째로 다시 쓴다. 같은 기록을 두 요청이 동시에 다루면(같은 코드의
+ * 이중 교환, 같은 동의의 허락과 거절, 교환과 정리) 둘 다 옛 상태로 판단한다. 그래서 그 길들은 트랜잭션 안에서 이 잠금을
+ * 먼저 잡고 SAS 를 부른다(APP-886).
  */
 interface AgentOAuthStorageRepository {
+    /** 동의를 기다리는 인가 기록을 state 로 찾아 행을 잠근다. 없으면 아무것도 잠그지 않는다. */
+    fun lockAuthorizationByState(state: String)
+
+    /** 인가 코드가 이 값(저장된 digest)인 인가 기록의 행을 잠근다. 없으면 아무것도 잠그지 않는다. */
+    fun lockAuthorizationByCode(storedCode: String)
+
     /**
      * [issuedBefore] 전에 등록했고, 인가 기록도 OAuth 연결도 없는 클라이언트를 지운다. 한 번이라도 연결이 생긴 등록은
      * 인가 기록이 정리돼도 남는다(APP-886) — 등록을 저장해 둔 에이전트가 다음 로그인 때 없는 `client_id` 로 막히지 않게.
