@@ -36,6 +36,7 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationToken
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationValidator
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository
 import org.springframework.security.oauth2.server.authorization.converter.OAuth2ClientRegistrationRegisteredClientConverter
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings
 import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2AuthorizationCodeAuthenticationConverter
@@ -73,6 +74,7 @@ class AgentOAuthSecurityConfig(
     private val tokenCodec: AgentTokenCodec,
     private val authorizationStore: DigestOAuth2AuthorizationStore,
     private val storageRepository: AgentOAuthStorageRepository,
+    private val registeredClients: RegisteredClientRepository,
     private val transactionManager: PlatformTransactionManager,
     private val clock: Clock,
 ) {
@@ -121,6 +123,13 @@ class AgentOAuthSecurityConfig(
                     }
                 }
                 server.tokenGenerator(AgentOAuthTokenGenerator(tokenCodec, properties, clock))
+                // 공개 클라이언트의 갱신 요청(client_id 만)을 받는다(APP-887). SAS 는 code_verifier 가 있을 때만 받는다
+                server.clientAuthentication { clientAuthentication ->
+                    clientAuthentication.authenticationConverter(PublicClientRefreshAuthenticationConverter())
+                    clientAuthentication.authenticationProvider(
+                        PublicClientRefreshAuthenticationProvider(registeredClients),
+                    )
+                }
                 server.tokenEndpoint { endpoint ->
                     endpoint.accessTokenRequestConverters { converters ->
                         converters.replaceAll {

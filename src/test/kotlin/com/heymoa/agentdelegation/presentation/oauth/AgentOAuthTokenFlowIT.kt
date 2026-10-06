@@ -72,6 +72,42 @@ class AgentOAuthTokenFlowIT(
         assertThat(token["refresh_token"] as String).startsWith("hmr_")
     }
 
+    // ── 갱신(APP-887) ──────────────────────────────────────────────
+
+    /**
+     * 공개 클라이언트가 `client_id` 만 실어 갱신한다. 등록은 SAS 기본 토큰 설정(`reuseRefreshTokens=true`)이라, 서버가 늘
+     * 교체하게 정하지 않으면 refresh 가 그대로 남는다.
+     */
+    @Test
+    fun `refresh 로 갱신하면 access 와 refresh 가 모두 바뀌고 이전 access 는 MCP 에서 401 이다`() {
+        val approved = approve()
+        val first = json(oauth.exchange(approved.client.clientId, approved.code))
+        val firstAccess = first["access_token"] as String
+        val firstRefresh = first["refresh_token"] as String
+
+        val second = json(oauth.refresh(approved.client.clientId, firstRefresh))
+
+        val secondAccess = second["access_token"] as String
+        val secondRefresh = second["refresh_token"] as String
+        assertThat(secondAccess).startsWith("hmo_").isNotEqualTo(firstAccess)
+        assertThat(secondRefresh).startsWith("hmr_").isNotEqualTo(firstRefresh)
+        assertThat(mcp.callTool(firstAccess, "list_projects").status).isEqualTo(401)
+        assertThat(mcp.callTool(secondAccess, "list_projects").status).isEqualTo(200)
+    }
+
+    @Test
+    fun `등록되지 않은 client_id 와 기밀 클라이언트의 client_id 만 실은 갱신은 401 이다`() {
+        val approved = approve()
+        val refresh = json(oauth.exchange(approved.client.clientId, approved.code))["refresh_token"] as String
+        val confidential = oauth.client(confidential = true)
+
+        val unknown = oauth.refresh("no-such-client", refresh)
+        val impersonated = oauth.refresh(confidential.clientId, refresh)
+
+        assertThat(unknown.statusCode()).isEqualTo(401)
+        assertThat(impersonated.statusCode()).isEqualTo(401)
+    }
+
     @Test
     fun `같은 인가 코드를 다시 쓰면 invalid_grant 다`() {
         val approved = approve()

@@ -48,19 +48,32 @@ class AgentOAuthTestClient(
         .followRedirects(HttpClient.Redirect.NEVER)
         .build()
 
-    /** 자체 등록을 거친 것과 같은 공개 클라이언트를 저장한다. 토큰 설정은 자체 등록 기본값(SAS 기본)이다. */
-    fun client(redirectUri: String = REGISTERED_REDIRECT, name: String = "Codex"): RegisteredClient =
-        RegisteredClient.withId(UUID.randomUUID().toString())
-            .clientId(UUID.randomUUID().toString())
-            .clientName(name)
-            .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
-            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-            .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
-            .redirectUri(redirectUri)
-            .scope(AgentOAuthEndpoints.SCOPE)
-            .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(true).build())
-            .build()
-            .also(clients::save)
+    /**
+     * 자체 등록을 거친 것과 같은 클라이언트를 저장한다. 토큰 설정은 자체 등록 기본값(SAS 기본, `reuseRefreshTokens=true`)
+     * 이다. [confidential] 이면 `client_secret_basic` 으로 등록한 기밀 클라이언트다(비밀은 [CONFIDENTIAL_SECRET]).
+     */
+    fun client(
+        redirectUri: String = REGISTERED_REDIRECT,
+        name: String = "Codex",
+        confidential: Boolean = false,
+    ): RegisteredClient = RegisteredClient.withId(UUID.randomUUID().toString())
+        .clientId(UUID.randomUUID().toString())
+        .clientName(name)
+        .apply {
+            if (confidential) {
+                clientSecret("{noop}$CONFIDENTIAL_SECRET")
+                clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+            } else {
+                clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+            }
+        }
+        .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+        .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
+        .redirectUri(redirectUri)
+        .scope(AgentOAuthEndpoints.SCOPE)
+        .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(true).build())
+        .build()
+        .also(clients::save)
 
     /**
      * 동의 흐름을 거치지 않고 OAuth 위임과 그 access 토큰을 만든다 — 토큰 수명·무효 표시·위임 시각을 시험이 정해야 할 때
@@ -156,6 +169,17 @@ class AgentOAuthTestClient(
         }.joinToString("&") { (key, value) -> "$key=${encode(value)}" },
     )
 
+    /** 공개 클라이언트처럼 `client_id` 만 실어 refresh 로 갱신한다. 값을 null 로 주면 그 파라미터를 뺀다. */
+    fun refresh(clientId: String, refreshToken: String, resource: String? = RESOURCE): HttpResponse<String> = post(
+        "/oauth2/token",
+        buildList {
+            add("grant_type" to "refresh_token")
+            add("client_id" to clientId)
+            add("refresh_token" to refreshToken)
+            resource?.let { add("resource" to it) }
+        }.joinToString("&") { (key, value) -> "$key=${encode(value)}" },
+    )
+
     fun get(path: String, userId: String? = null): HttpResponse<String> =
         send(HttpRequest.newBuilder(uri(path)).GET(), userId)
 
@@ -200,6 +224,7 @@ class AgentOAuthTestClient(
         const val REGISTERED_REDIRECT = "http://127.0.0.1/callback"
         const val CALLBACK = "http://127.0.0.1:53682/callback"
         const val AGENT_STATE = "agent-state"
+        const val CONFIDENTIAL_SECRET = "confidential-secret"
 
         /** RFC 7636 부록 B 의 예 — 이 verifier 의 S256 이 [CHALLENGE] 다. */
         const val VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
