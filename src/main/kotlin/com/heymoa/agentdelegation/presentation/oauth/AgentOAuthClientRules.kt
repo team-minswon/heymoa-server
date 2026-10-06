@@ -57,6 +57,13 @@ object AgentOAuthClientRules {
     fun isRegistrableGrantTypes(grantTypes: Collection<String>): Boolean =
         grantTypes.all { it == "authorization_code" || it == "refresh_token" }
 
+    /**
+     * 인가·토큰 요청의 `resource`(RFC 8707, APP-886). 없으면 받는다 — 보호 리소스가 `/mcp` 하나라 다른 대상용 토큰이 생길 수
+     * 없다. 있으면 모든 값이 우리 MCP 주소와 정확히 같아야 한다. 사양은 클라이언트가 보내라고(MUST) 하지만, 안 보내는
+     * 클라이언트 하나 때문에 연결이 깨지지 않게 관대하게 받는다.
+     */
+    fun isAcceptableResource(values: Collection<String>, resource: String): Boolean = values.all { it == resource }
+
     private fun sameExceptPort(a: URI, b: URI): Boolean = a.scheme == b.scheme &&
         a.host.equals(b.host, ignoreCase = true) &&
         a.rawPath.orEmpty() == b.rawPath.orEmpty() &&

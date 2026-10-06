@@ -160,18 +160,21 @@ class AgentOAuthAuthorizationServerIT(
         }
     }
 
+    /** 동의는 쿠키 체인의 동의 API 로만 받는다(APP-886) — SAS 동의 제출로는 워크스페이스 없이 코드가 나간다. */
     @Test
-    fun `동의 제출과 토큰 발급은 아직 열지 않는다`() {
+    fun `SAS 동의 제출과 토큰 조회·철회는 열지 않는다`() {
         val client = client("http://127.0.0.1/callback")
 
         val consent = post("/oauth2/authorize", "client_id=${client.clientId}&state=x&scope=mcp%3Aread", USER)
-        val token = post("/oauth2/token", "grant_type=authorization_code&client_id=${client.clientId}&code=x")
+        val introspect = post("/oauth2/introspect", "token=x")
+        val revoke = post("/oauth2/revoke", "token=x")
 
         // 인코딩한 경로도 SAS 는 같은 엔드포인트로 읽는다 — 닫는 필터가 같은 매처로 봐야 한다
         val encoded = post("/oauth2/%61uthorize", "client_id=${client.clientId}&state=x&scope=mcp%3Aread", USER)
 
         assertThat(consent.statusCode()).isEqualTo(403)
-        assertThat(token.statusCode()).isEqualTo(403)
+        assertThat(introspect.statusCode()).isEqualTo(403)
+        assertThat(revoke.statusCode()).isEqualTo(403)
         assertThat(encoded.statusCode()).isEqualTo(403)
     }
 

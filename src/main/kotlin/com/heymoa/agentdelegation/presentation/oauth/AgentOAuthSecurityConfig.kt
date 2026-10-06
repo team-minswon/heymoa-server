@@ -1,6 +1,8 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
 import com.heymoa.agentdelegation.application.AgentOAuthRegistrationLimitHandler
+import com.heymoa.agentdelegation.application.AgentTokenCodec
+import com.heymoa.agentdelegation.infra.oauth.AgentOAuthAccessTokenGenerator
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthProperties
 import com.heymoa.common.presentation.api.security.AppResponseWriter
@@ -21,6 +23,7 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException
 import org.springframework.security.oauth2.core.OAuth2Error
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadataClaimNames
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService
 import org.springframework.security.oauth2.server.authorization.OAuth2ClientRegistration
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationContext
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider
@@ -33,6 +36,7 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient
 import org.springframework.security.oauth2.server.authorization.converter.OAuth2ClientRegistrationRegisteredClientConverter
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings
+import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2AuthorizationCodeAuthenticationConverter
 import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2AuthorizationCodeRequestAuthenticationConverter
 import org.springframework.security.oauth2.server.resource.web.OAuth2ProtectedResourceMetadataFilter
 import org.springframework.security.web.AuthenticationEntryPoint
@@ -62,12 +66,16 @@ class AgentOAuthSecurityConfig(
     private val cookieBearerTokenResolver: CookieBearerTokenResolver,
     private val responseWriter: AppResponseWriter,
     private val registrationLimitHandler: AgentOAuthRegistrationLimitHandler,
+    private val tokenCodec: AgentTokenCodec,
+    private val authorizationService: OAuth2AuthorizationService,
     private val clock: Clock,
 ) {
     @Bean
     @Order(3)
     fun agentOAuthSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
         val authorizationServer = OAuth2AuthorizationServerConfigurer()
+        val resourceChecks = AgentOAuthResourceChecks(endpoints.resource)
+        val tokenEndpointHandler = AgentOAuthTokenEndpointHandler(authorizationService)
         val resourceMetadata = PathPatternRequestMatcher.withDefaults()
             .matcher("${AgentOAuthEndpoints.RESOURCE_METADATA_PATH}/**")
         val authorize = PathPatternRequestMatcher.withDefaults()
@@ -86,7 +94,11 @@ class AgentOAuthSecurityConfig(
                     }
                     endpoint.authenticationProviders { providers ->
                         providers.filterIsInstance<OAuth2AuthorizationCodeRequestAuthenticationProvider>().forEach {
-                            it.setAuthenticationValidator(REDIRECT_URI_VALIDATOR.andThen(SCOPE_VALIDATOR))
+                            it.setAuthenticationValidator(
+                                REDIRECT_URI_VALIDATOR.andThen(
+                                    SCOPE_VALIDATOR,
+                                ).andThen(resourceChecks.authorizationRequest),
+                            )
                             // 동의를 건너뛰지 않는다(APP-886) — 같은 에이전트가 다시 와도 워크스페이스를 고르게 한다
                             it.setAuthorizationConsentRequired { true }
                         }
@@ -101,6 +113,22 @@ class AgentOAuthSecurityConfig(
                             it.setRegisteredClientConverter(::toRegisteredClient)
                         }
                     }
+                }
+                server.tokenGenerator(AgentOAuthAccessTokenGenerator(tokenCodec, properties, clock))
+                server.tokenEndpoint { endpoint ->
+                    endpoint.accessTokenRequestConverters { converters ->
+                        converters.replaceAll {
+                            if (it is OAuth2AuthorizationCodeAuthenticationConverter) {
+                                resourceChecks.tokenRequest(
+                                    it,
+                                )
+                            } else {
+                                it
+                            }
+                        }
+                    }
+                    endpoint.accessTokenResponseHandler(tokenEndpointHandler)
+                    endpoint.errorResponseHandler(tokenEndpointHandler)
                 }
                 server.authorizationServerMetadataEndpoint { endpoint ->
                     endpoint.authorizationServerMetadataCustomizer { metadata -> metadata.claims(::trimMetadata) }

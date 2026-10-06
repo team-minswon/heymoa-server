@@ -21,6 +21,11 @@ data class AgentOAuthProperties(
     val unusedClientTtl: Duration = Duration.ofHours(24),
     /** 쓰지 않은 등록과 지난 등록 시도를 지우는 간격. */
     val cleanupInterval: Duration = Duration.ofHours(1),
+    /**
+     * access 토큰 수명(APP-886). 회수는 수명과 상관없이 다음 요청부터 막히므로(위임 판정), 이 값은 아무도 모르게 샌 토큰이
+     * 얼마나 사는지의 상한이다.
+     */
+    val accessTokenTtl: Duration = Duration.ofHours(1),
 ) {
     /**
      * 자체 등록 상한. claude.ai·ChatGPT 는 자기 서버 IP 로 등록해 사용자들이 IP 를 공유하므로 IP 상한을 넉넉히 두고, 한 곳이
