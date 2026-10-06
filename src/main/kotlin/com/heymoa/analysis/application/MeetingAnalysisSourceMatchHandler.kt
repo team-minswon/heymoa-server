@@ -28,12 +28,15 @@ class MeetingAnalysisSourceMatchHandler(private val reader: MeetingAnalysisReque
         return scope
     }
 
-    /** 옛 봉투는 요청 영역 칸과, 판 2 종결 콜백은 영역 목록 전체와, 판 2 중간 콜백은 요청 순서를 지킨 일부인지 대조합니다. */
+    /**
+     * 옛 봉투는 요청 영역 칸과 대조합니다. 판 2 는 영역마다 이름이 붙어 순서에 뜻이 없으므로 집합으로 봅니다 — 종결 콜백은 요청한
+     * 영역 전부, 중간 콜백은 그 일부이고, 같은 영역이 두 번 오면 안 됩니다.
+     */
     private fun regionsMatch(receipt: MeetingAnalysisReceipt, requested: List<MeetingAnalysisRegion>): Boolean {
         receipt.requestedRegions?.let { return it == requested }
         val regions = receipt.regions.map { it.region }
-        if (receipt.status == MeetingAnalysisStatus.TERMINAL) return regions == requested
-        val order = regions.map { requested.indexOf(it) }
-        return order.none { it < 0 } && order.zipWithNext().all { (a, b) -> a < b }
+        if (regions.distinct().size != regions.size) return false
+        if (receipt.status == MeetingAnalysisStatus.TERMINAL) return regions.toSet() == requested.toSet()
+        return requested.containsAll(regions)
     }
 }

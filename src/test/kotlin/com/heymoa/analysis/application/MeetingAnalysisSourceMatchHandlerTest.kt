@@ -63,16 +63,23 @@ class MeetingAnalysisSourceMatchHandlerTest :
                 shouldThrow<MeetingAnalysisRequestConflictException> { handler.match(request, legacy) }
             }
 
-            it("중간 콜백은 요청 순서를 지킨 일부면 받는다") {
+            it("중간 콜백은 요청한 영역의 일부면 받는다") {
                 handler.match(request, v2(RUNNING, MeetingAnalysisRegion.RELATIONS)).noteId shouldBe NOTE_ID
             }
 
-            it("중간 콜백이 순서를 어기거나 요청하지 않은 영역이면 충돌이다") {
-                shouldThrow<MeetingAnalysisRequestConflictException> {
-                    handler.match(request, v2(RUNNING, MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegion.SUMMARY))
-                }
+            it("영역 순서는 보지 않는다") {
+                handler.match(request, v2(TERMINAL, MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegion.SUMMARY))
+                    .noteId shouldBe NOTE_ID
+                handler.match(request, v2(RUNNING, MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegion.SUMMARY))
+                    .noteId shouldBe NOTE_ID
+            }
+
+            it("요청하지 않은 영역이나 같은 영역이 두 번 오면 충돌이다") {
                 shouldThrow<MeetingAnalysisRequestConflictException> {
                     handler.match(request, v2(RUNNING, MeetingAnalysisRegion.ITEM_ENRICHMENT))
+                }
+                shouldThrow<MeetingAnalysisRequestConflictException> {
+                    handler.match(request, v2(RUNNING, MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.SUMMARY))
                 }
             }
         }

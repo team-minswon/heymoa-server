@@ -1,0 +1,35 @@
+package com.heymoa.analysis.application
+
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CyclicBarrier
+
+class CreateMeetingReviewHandlerIT(
+    private val create: CreateMeetingReviewHandler,
+    private val reviews: MeetingReviewRepository,
+    private val fixtures: Fixtures,
+    private val transactions: PlatformTransactionManager,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `요청 A 와 요청 B 의 콜백이 같은 노트에 동시에 와도 검토본은 하나만 만든다`() {
+        val f = fixtures.memberWithNote()
+        fixtures.proposals(f.noteId, ProposalKind.DECISION to "결정")
+        val barrier = CyclicBarrier(2)
+
+        val created = (1..2).map {
+            CompletableFuture.supplyAsync {
+                barrier.await()
+                TransactionTemplate(transactions).execute { create.ensure(f.noteId).id }
+            }
+        }.map { it.join() }
+
+        assertThat(created.distinct()).hasSize(1)
+        assertThat(reviews.findByNoteId(f.noteId)?.id).isEqualTo(created.first())
+    }
+}
