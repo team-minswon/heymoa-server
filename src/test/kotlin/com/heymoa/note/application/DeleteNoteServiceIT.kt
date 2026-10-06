@@ -14,6 +14,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 class DeleteNoteServiceIT(
     private val deleteNote: DeleteNoteService,
@@ -44,7 +45,8 @@ class DeleteNoteServiceIT(
         val purges = rows.filter { it.eventType == NoteOutboxEvent.NOTE_AUDIO_PURGE.name }
             .sortedBy { it.nextAttemptAt }
         assertThat(purges).hasSize(2)
-        assertThat(purges[0].nextAttemptAt).isEqualTo(deletedAt)
+        // 본문의 시각은 나노초까지, DB 의 다음 시도 시각은 마이크로초까지입니다
+        assertThat(purges[0].nextAttemptAt).isEqualTo(deletedAt.truncatedTo(ChronoUnit.MICROS))
         // 둘째는 삭제 순간 조립 중이던 잡이 lease 안에 올린 고아 합본을 줍는다
         assertThat(Duration.between(deletedAt, purges[1].nextAttemptAt)).isGreaterThan(diarization.leaseDuration)
     }
