@@ -1,6 +1,9 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisStage
+import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
@@ -26,12 +29,14 @@ class RequestMeetingAnalysisHandler(
     private val sources: MeetingAnalysisSourceQueryDao,
     private val sessions: TranscriptionSessionRepository,
     private val capture: CaptureMeetingAnalysisRequestHandler,
+    private val properties: AnalysisProperties,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * 자동 계기. 노트마다 한 번, 원본이 준비됐을 때만 요청합니다. 회의가 끝났고, 화자 분리 잡이 없거나 성공했고, 종료 경계까지 발화가
-     * 원장에 반영됐어야 합니다. 반영 전에 보관한 요청은 heymoa-ai 가 분석하지 못하므로 반영 완료 계기가 다시 부릅니다.
+     * 자동 계기. 노트마다 한 번, 원본이 준비됐을 때만 요청합니다. 회의가 끝났고, 종료 경계까지 발화가 원장에 반영됐어야 합니다.
+     * 플래그([AnalysisProperties.twoPhase])가 꺼져 있으면 화자 분리 잡이 없거나 성공해야 하고, 켜져 있으면 화자 분리를 기다리지
+     * 않는 요청 A 입니다. 반영 전에 보관한 요청은 heymoa-ai 가 분석하지 못하므로 반영 완료 계기가 다시 부릅니다.
      * 요청 행을 만들었으면 그 ID, 아직 준비되지 않았거나 대상이 아니거나 요청이 이미 있으면 null 입니다.
      */
     fun request(noteId: String): String? {
@@ -42,10 +47,12 @@ class RequestMeetingAnalysisHandler(
         // 종료가 스트림의 메모리 버퍼보다 먼저 커밋됐으면, 화자 분리 여부가 아직 결정되지 않았다.
         if (sessions.hasUnsealedMeetingEndedSession(noteId)) return decline(noteId, "UNSEALED_SESSION", quiet = true)
         if (requests.findLatestByNoteId(noteId) != null) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
-        val job = diarizations.jobStatus(noteId)
-        if (job != null && job.outcome == null) return decline(noteId, "DIARIZING", quiet = true)
-        if (job != null && job.outcome != DiarizationOutcome.SUCCEEDED) {
-            return decline(noteId, "DIARIZATION_NOT_SUCCEEDED", detail = job.outcome)
+        if (!properties.twoPhase) {
+            val job = diarizations.jobStatus(noteId)
+            if (job != null && job.outcome == null) return decline(noteId, "DIARIZING", quiet = true)
+            if (job != null && job.outcome != DiarizationOutcome.SUCCEEDED) {
+                return decline(noteId, "DIARIZATION_NOT_SUCCEEDED", detail = job.outcome)
+            }
         }
         val contents = sources.findByNoteId(noteId)
         if (contents.runs.any { it.status == TranscriptAnalysisRunStatus.IN_PROGRESS }) {
@@ -53,7 +60,27 @@ class RequestMeetingAnalysisHandler(
         }
         firstUncovered(contents)?.let { return decline(noteId, "UNCOVERED", detail = it) }
         val requestId = TSID.Factory.getTsid().toString()
-        val captured = capture.automatic(requestedBy, noteId, requestId)
+        val stage = if (properties.twoPhase) MeetingAnalysisStage.SUMMARY_FIRST else MeetingAnalysisStage.LEGACY
+        val captured = capture.automatic(requestedBy, noteId, requestId, stage)
+        if (!captured) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
+        return requestId
+    }
+
+    /**
+     * 요청 B 의 자동 계기. 화자 분리 성공과 판 2 요청 A 보관이 모두 있으면 담당 · 기한 요청을 한 번 보관한다. 둘 중 늦게 커밋된
+     * 쪽의 계기에서 갖춰지고, 한 번만 보관하는 것은 [CaptureMeetingAnalysisRequestHandler.automatic] 의 잠금이 정한다.
+     */
+    fun requestEnrichment(noteId: String): String? {
+        if (!properties.twoPhase) return null
+        val note = notes.findById(noteId) ?: return null
+        val requestedBy = note.meetingStartedById ?: return decline(noteId, "NO_STARTER")
+        if (diarizations.jobStatus(noteId)?.outcome != DiarizationOutcome.SUCCEEDED) {
+            return decline(noteId, "NOT_DIARIZED", quiet = true)
+        }
+        val primary = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.RELATIONS)
+        if (primary == null || primary.legacy) return decline(noteId, "NO_SUMMARY_FIRST_REQUEST", quiet = true)
+        val requestId = TSID.Factory.getTsid().toString()
+        val captured = capture.automatic(requestedBy, noteId, requestId, MeetingAnalysisStage.ITEM_ENRICHMENT)
         if (!captured) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
         return requestId
     }

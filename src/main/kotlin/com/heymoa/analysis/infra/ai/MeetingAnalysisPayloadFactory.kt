@@ -3,8 +3,7 @@ package com.heymoa.analysis.infra.ai
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
 import com.heymoa.analysis.application.dto.MeetingAssigneeReference
 import com.heymoa.analysis.domain.AssigneeType
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
-import com.heymoa.analysis.domain.MeetingAnalysisSchema
+import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.MeetingStatus
 import org.springframework.stereotype.Component
@@ -16,10 +15,18 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
     private val analysisZone = ZoneId.of("Asia/Seoul")
 
     /**
-     * 요청은 매번 모든 영역이고 이전 실행을 재사용하지 않는다. nullable 필드는 부재와 구분해 null 을 그대로 둔다.
+     * [stage] 의 영역을 요청하고 이전 실행을 재사용하지 않는다. nullable 필드는 부재와 구분해 null 을 그대로 둔다.
      * [requestedBy] 와 `workspaceId` 는 AI 가 서버 내부 지식 조회에 쓰는 권한 문맥이라 결과를 바꾸지 않아 `inputs` 밖에 둔다.
+     *
+     * 판 2 는 `schemaVersion` 을 싣고 늘 같던 `read` 칸 다섯을 뺀다. 화자 없는 요청 A 는 화자 처리 전으로 보낸다 — 화자 칸을
+     * 비우고 `speakerSourceSegmentIds` 도 null 이다(값이 있으면 heymoa-ai 가 모순으로 거절한다).
      */
-    fun create(requestId: String, source: MeetingAnalysisSource, requestedBy: String): String {
+    fun create(
+        requestId: String,
+        source: MeetingAnalysisSource,
+        requestedBy: String,
+        stage: MeetingAnalysisStage = MeetingAnalysisStage.LEGACY,
+    ): String {
         val facts = source.contents
         val ended = source.meetingStatus == MeetingStatus.ENDED
         val names = facts.participants.associate { it.participantId to it.name }
@@ -27,7 +34,8 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
         val speakers = linkedMapOf<String, String?>()
         val utterances = facts.utterances.map { utterance ->
             // 화자 id 는 지정과 무관하게 라벨이다. AI 담당이 라벨을 가리키면 서버가 조회 때 그 노트의 화자 지정으로 푼다
-            val speaker = utterance.speakerLabel?.let { "${MeetingAssigneeReference.LABEL_PREFIX}$it" }
+            val speaker = utterance.speakerLabel?.takeIf { stage.withSpeakers }
+                ?.let { "${MeetingAssigneeReference.LABEL_PREFIX}$it" }
             if (speaker != null) speakers[speaker] = labels[utterance.speakerLabel]?.let { names[it] }
             mapOf(
                 "id" to utterance.segmentId,
@@ -54,22 +62,7 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
         val inputs = mapOf(
             "noteId" to source.noteId,
             "projectId" to source.projectId,
-            "read" to mapOf(
-                "transcriptRevision" to null, "speakerRevision" to null, "speakerSourceRevision" to null,
-                "boundarySequence" to if (ended) facts.utterances.maxOfOrNull { it.sequence } ?: 0L else null,
-                "meetingEnded" to ended, "complete" to true, "consistent" to true,
-                "speakersProcessed" to (facts.diarization?.outcome == DiarizationOutcome.SUCCEEDED),
-                "speakerSourceSegmentIds" to facts.diarization?.speakerSourceSegmentIds,
-                "applyOrderKnown" to facts.applyOrderKnown,
-                "applies" to facts.runs.map {
-                    mapOf(
-                        "runId" to it.runId,
-                        "fromSequence" to it.fromSequence,
-                        "toSequence" to it.toSequence,
-                        "status" to it.status,
-                    )
-                },
-            ),
+            "read" to read(source, ended, stage),
             "proposals" to proposals,
             "utterances" to utterances,
             "speakers" to speakers.map { (id, name) -> mapOf("id" to id, "name" to name) },
@@ -83,14 +76,43 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
             "agendas" to facts.agendas.map { mapOf("agendaId" to it.agendaId, "content" to it.content) },
         )
         return mapper.writeValueAsString(
-            mapOf(
+            listOfNotNull(
+                stage.schemaVersion?.let { "schemaVersion" to it },
                 "requestId" to requestId,
                 "workspaceId" to source.workspaceId,
                 "requestedBy" to requestedBy,
-                "requestedRegions" to MeetingAnalysisSchema.LEGACY_REGIONS,
+                "requestedRegions" to stage.regions,
                 "callbackUrl" to "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/meeting-analyses/$requestId",
                 "inputs" to inputs,
-            ),
+            ).toMap(),
         )
+    }
+
+    private fun read(source: MeetingAnalysisSource, ended: Boolean, stage: MeetingAnalysisStage): Map<String, Any?> {
+        val facts = source.contents
+        val speakersProcessed = stage.withSpeakers && facts.diarization?.outcome == DiarizationOutcome.SUCCEEDED
+        val common = mapOf(
+            "boundarySequence" to if (ended) facts.utterances.maxOfOrNull { it.sequence } ?: 0L else null,
+            "meetingEnded" to ended,
+            "speakersProcessed" to speakersProcessed,
+            "speakerSourceSegmentIds" to facts.diarization?.speakerSourceSegmentIds?.takeIf { stage.withSpeakers },
+            "applyOrderKnown" to facts.applyOrderKnown,
+            "applies" to facts.runs.map {
+                mapOf(
+                    "runId" to it.runId,
+                    "fromSequence" to it.fromSequence,
+                    "toSequence" to it.toSequence,
+                    "status" to it.status,
+                )
+            },
+        )
+        if (stage.schemaVersion != null) return common
+        return mapOf(
+            "transcriptRevision" to null,
+            "speakerRevision" to null,
+            "speakerSourceRevision" to null,
+            "complete" to true,
+            "consistent" to true,
+        ) + common
     }
 }

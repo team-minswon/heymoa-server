@@ -1,16 +1,25 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.MeetingAnalysisFlow
+import com.heymoa.analysis.application.dto.MeetingAnalysisRequestCapturedEvent
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingAnalysisOutboxEvent
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisRegionState
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
+import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
+import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.analysis.infra.ai.MeetingAnalysisPayloadFactory
+import com.heymoa.diarization.application.DiarizationViewQueryDao
+import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Propagation
@@ -34,33 +43,66 @@ class CaptureMeetingAnalysisRequestHandler(
     private val flow: ReadMeetingAnalysisFlowHandler,
     private val outbox: OutboxEventRepository,
     private val changed: PublishMeetingAnalysisChangedHandler,
+    private val diarizations: DiarizationViewQueryDao,
+    private val properties: AnalysisProperties,
+    private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
     @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
-    operator fun invoke(userId: String, noteId: String, requestId: String): String = capture(userId, noteId, requestId)
+    operator fun invoke(userId: String, noteId: String, requestId: String): String =
+        capture(userId, noteId, requestId, MeetingAnalysisStage.LEGACY)
 
-    /** 종료·봉인·화자·발화 완료 계기가 겹쳐도 자동 요청은 노트당 한 번만 보관한다. */
+    /**
+     * 종료 · 봉인 · 화자 · 발화 완료 계기가 겹쳐도 자동 요청은 단계마다 노트당 한 번만 보관한다. 요청 B 는 판 2 요청 A 가 있고
+     * 요청 B 가 아직 없을 때만이다 — 화자 분리 완료와 요청 A 보관 중 어느 쪽이 먼저 커밋돼도 이 잠금 안의 재확인이 한 번으로 만든다.
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
-    fun automatic(userId: String, noteId: String, requestId: String): Boolean {
+    fun automatic(userId: String, noteId: String, requestId: String, stage: MeetingAnalysisStage): Boolean {
         notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
-        if (requests.findLatestByNoteId(noteId) != null) return false
-        capture(userId, noteId, requestId)
+        val primary = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.RELATIONS)
+        val ready = when (stage) {
+            MeetingAnalysisStage.ITEM_ENRICHMENT ->
+                primary != null && !primary.legacy &&
+                    requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT) == null
+
+            else -> primary == null
+        }
+        if (!ready) return false
+        capture(userId, noteId, requestId, stage)
         return true
     }
 
-    /** 두 재요청이 같은 이전 상태를 읽지 않도록 노트를 잠그고 READ_COMMITTED에서 다시 판정한다. */
+    /**
+     * 두 재요청이 같은 이전 상태를 읽지 않도록 노트를 잠그고 READ_COMMITTED 에서 다시 판정한다. 분석 실패 · 요청 전이면 요청 A
+     * (플래그가 꺼져 있으면 옛 요청)를, 검토 가능인데 담당 영역이 실패했거나 화자 분리가 끝났는데 요청 B 가 없으면 요청 B 를 보낸다.
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun retryable(userId: String, noteId: String, requestId: String): String {
         notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
-        if (flow(noteId) !in RETRYABLE) {
-            throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
+        val current = flow.flow(noteId)
+        val stage = when {
+            current.status in RETRYABLE ->
+                if (properties.twoPhase) MeetingAnalysisStage.SUMMARY_FIRST else MeetingAnalysisStage.LEGACY
+
+            current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) ->
+                MeetingAnalysisStage.ITEM_ENRICHMENT
+
+            else -> throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
         }
-        return capture(userId, noteId, requestId)
+        return capture(userId, noteId, requestId, stage)
     }
 
-    private fun capture(userId: String, noteId: String, requestId: String): String {
-        val body = payloads.create(requestId, reader(userId, noteId), userId)
-        requests.save(MeetingAnalysisRequest.create(requestId, noteId, userId, body))
+    private fun enrichmentRetryable(noteId: String, current: MeetingAnalysisFlow): Boolean {
+        val state = current.regions.singleOrNull { it.region == MeetingAnalysisRegion.ITEM_ENRICHMENT }?.state
+        val diarized = diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED
+        val sent = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT) != null
+        return diarized &&
+            (state == MeetingAnalysisRegionState.FAILED || (state == MeetingAnalysisRegionState.PENDING && !sent))
+    }
+
+    private fun capture(userId: String, noteId: String, requestId: String, stage: MeetingAnalysisStage): String {
+        val body = payloads.create(requestId, reader(userId, noteId), userId, stage)
+        requests.save(MeetingAnalysisRequest.create(requestId, noteId, userId, body, stage.regions))
         val now = clock.instant()
         // 본문(전사)은 싣지 않는다. 큐와 DLQ 에 남는 것은 식별자뿐이어야 한다
         outbox.save(
@@ -73,6 +115,7 @@ class CaptureMeetingAnalysisRequestHandler(
         )
         lifecycle.captured(requestId, noteId)
         changed(noteId)
+        events.publishEvent(MeetingAnalysisRequestCapturedEvent(noteId, stage))
         return body
     }
 
