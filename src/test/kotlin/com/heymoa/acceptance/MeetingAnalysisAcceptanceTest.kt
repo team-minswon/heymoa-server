@@ -1,0 +1,97 @@
+package com.heymoa.acceptance
+
+import com.heymoa.support.acceptance.AbstractAcceptanceTest
+import com.heymoa.support.acceptance.AnalysisSteps
+import io.hypersistence.tsid.TSID
+import org.assertj.core.api.Assertions.assertThat
+import org.hamcrest.Matchers.contains
+import org.hamcrest.Matchers.containsInAnyOrder
+import org.hamcrest.Matchers.empty
+import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.nullValue
+import org.junit.jupiter.api.Test
+import org.springframework.test.context.TestPropertySource
+
+/**
+ * 두 단계 플래그를 켠 회의 뒤 분석 흐름. 요약이 먼저 나오고, 회의 안 관계는 원장에서, 담당은 화자 분리 뒤 두 번째 요청에서 온다.
+ *
+ * **플래그를 켜려고 컨텍스트를 한 벌 더 띄운다.** 플래그는 기동 때 묶이는 설정이고, 이 흐름은 켠 상태에서만 이어진다. 옛 흐름은
+ * 꺼진 기본 컨텍스트에서 다른 검사가 본다.
+ */
+@TestPropertySource(properties = ["analysis.two-phase=true"])
+class MeetingAnalysisAcceptanceTest(private val 분석: AnalysisSteps) : AbstractAcceptanceTest() {
+    @Test
+    fun `요약을 먼저 받고 화자 분리 뒤 담당을 받아 원장 관계와 함께 확정한다`() {
+        val (회의, 명제) = 분석.명제를_남기고_끝난_회의를_만든다()
+        val (할일, 결정) = 명제
+        분석.관계를_덧붙인다(회의.noteId, 결정, 할일)
+
+        val 요청A = 분석.분석을_요청한다(회의)
+        분석.요청_본문을_받는다(요청A)
+            .body("schemaVersion", equalTo(2))
+            .body("requestedRegions", contains("SUMMARY", "RELATIONS"))
+            .body("inputs.speakers", empty<Any>())
+
+        분석.콜백을_보낸다(요청A, 판2(RUNNING, 요약(할일.proposalId, 결정.proposalId))).statusCode(204)
+        분석.요약을_조회한다(회의)
+            .body("data.status", equalTo("SUCCEEDED"))
+            .body("data.headline.text", equalTo("금요일 배포를 정했다"))
+            .body("data.topics[0].relations.kind", contains("SUPPORTS"))
+        분석.흐름을_조회한다(회의).body("data.status", equalTo("ANALYZING"))
+
+        분석.콜백을_보낸다(요청A, 판2(TERMINAL, 요약(할일.proposalId, 결정.proposalId), 관계())).statusCode(204)
+        분석.흐름을_조회한다(회의).body("data.status", equalTo("REVIEWABLE"))
+
+        분석.화자_분리를_마친_잡을_만든다(회의.noteId)
+        val 요청B = 분석.분석을_요청한다(회의)
+        분석.요청_본문을_받는다(요청B).body("requestedRegions", contains("ITEM_ENRICHMENT"))
+        분석.콜백을_보낸다(요청B, 판2(TERMINAL, 담당(할일.proposalId), runId = TSID.Factory.getTsid().toString())).statusCode(204)
+
+        val 검토본 = 분석.검토본을_조회한다(회의)
+            .body(
+                "data.items.find { it.originalProposalRef.proposalId == '${할일.proposalId}' }.suggestedAssignment.due",
+                equalTo("2026-10-09"),
+            )
+            .extract()
+        분석.회의_관계를_조회한다(회의).body("data.relations.label", contains("뒷받침"))
+        분석.확정한다(회의, 검토본.path("data.reviewId"), 검토본.path<Number>("data.reviewVersion").toLong()).statusCode(200)
+
+        val 변경분 = 분석.지식_변경분을_조회한다(회의, 0).extract()
+        val 결정항목 = 변경분.path<List<Map<String, Any>>>("data.items").single { it["kind"] == "DECISION" }
+        val 항목ID = (결정항목["reference"] as Map<*, *>)["itemId"] as String
+        분석.지식_항목을_조회한다(회의, 항목ID)
+            .body("data.relations.items.kind", containsInAnyOrder("SUPPORTS"))
+            .body("data.relations.items[0].reason", nullValue())
+            .body("data.relations.items[0].evidence", empty<Any>())
+        assertThat(변경분.path<Int>("data.approvalVersion")).isEqualTo(1)
+    }
+
+    /** heymoa-ai 는 요청마다 새 실행이라 요청 B 는 다른 [runId] 다. 요청 A 의 중간 · 종결 콜백은 같은 실행이다. */
+    private fun 판2(status: String, vararg regions: String, runId: String = RUN_ID) =
+        """{"schemaVersion":2,"runId":"$runId","inputVersion":"v","status":"$status","regions":[${regions.joinToString(
+            ",",
+        )}]}"""
+
+    private fun 요약(할일: String, 결정: String) =
+        """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"$RESULT_ID","result":{""" +
+            """"headline":"금요일 배포를 정했다",""" +
+            """"decisions":[{"text":"금요일에 배포한다","proposals":[{"proposalId":"$결정","revision":1}]}],""" +
+            """"sections":[{"ordinal":1,"title":"배포","agenda":null,""" +
+            """"members":[{"proposalId":"$결정","revision":1},{"proposalId":"$할일","revision":1}],""" +
+            """"description":[],"conclusions":[],"openItems":[]}]}}"""
+
+    private fun 관계() = """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"$RESULT_ID",""" +
+        """"result":{"projectRelations":[],"taskChanges":[]}}"""
+
+    private fun 담당(할일: String) =
+        """{"region":"ITEM_ENRICHMENT","status":"SUCCEEDED","resultVersion":"$RESULT_ID","result":{"assignments":[""" +
+            """{"proposal":{"proposalId":"$할일","revision":1},"assignee":null,""" +
+            """"due":"2026-10-09","citations":[]}]}}"""
+
+    private companion object {
+        const val RUNNING = "RUNNING"
+        const val TERMINAL = "TERMINAL"
+        val RUN_ID = TSID.Factory.getTsid().toString()
+        val RESULT_ID = TSID.Factory.getTsid().toString()
+    }
+}
