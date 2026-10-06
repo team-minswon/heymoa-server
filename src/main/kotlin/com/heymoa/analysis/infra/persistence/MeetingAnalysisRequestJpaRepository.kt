@@ -20,6 +20,20 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
     )
     fun findLatestByNoteIdRequesting(noteId: String, region: String): MeetingAnalysisRequest?
 
+    /** [findLatestByNoteIdRequesting] 의 RELATIONS 에서 영역 칼럼이 [relationsOnly] 인 행을 뺀 것입니다. */
+    @Query(
+        value = "SELECT * FROM meeting_analysis_requests WHERE note_id = :noteId " +
+            "AND 'RELATIONS' = ANY(string_to_array(requested_regions, ',')) AND requested_regions <> :relationsOnly " +
+            "ORDER BY created_at DESC, id DESC LIMIT 1",
+        nativeQuery = true,
+    )
+    fun findLatestPrimaryByNoteId(noteId: String, relationsOnly: String): MeetingAnalysisRequest?
+
+    @Query(
+        "select count(r) from MeetingAnalysisRequest r where r.noteId = :noteId and r.requestedRegionNames = :regions",
+    )
+    fun countByNoteIdAndRequestedRegionNames(noteId: String, regions: String): Int
+
     @Query("select r.id from MeetingAnalysisRequest r where r.noteId = :noteId")
     fun findIdsByNoteId(noteId: String): List<String>
 

@@ -55,16 +55,21 @@ class CaptureMeetingAnalysisRequestHandler(
     /**
      * 회의 종료, 녹음 봉인, 화자 분리 완료, 발화 반영 완료가 겹쳐 들어와도 자동 요청은 단계마다 노트당 한 번만 보관합니다.
      * 요청 B 는 판 2 요청 A 가 있고 요청 B 가 아직 없을 때만 보관합니다. 화자 분리 완료와 요청 A 보관 중 어느 쪽이 먼저
-     * 커밋되더라도, 이 잠금 안에서 다시 확인하므로 한 번만 보관됩니다.
+     * 커밋되더라도, 이 잠금 안에서 다시 확인하므로 한 번만 보관됩니다. 프로젝트 대비 재요청은 가장 최근 RELATIONS 가 다시 해 볼
+     * 만하게 실패했고 노트당 상한을 넘지 않았을 때만 보관합니다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun automatic(userId: String, noteId: String, requestId: String, stage: MeetingAnalysisStage): Boolean {
         notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
-        val primary = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.RELATIONS)
+        val primary = requests.findLatestPrimaryByNoteId(noteId)
         val ready = when (stage) {
             MeetingAnalysisStage.ITEM_ENRICHMENT ->
                 primary != null && !primary.legacy &&
                     requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT) == null
+
+            MeetingAnalysisStage.RELATIONS_RETRY ->
+                flow.relationsRetryable(noteId) &&
+                    requests.countRelationsRetries(noteId) < properties.relationsRetryAttempts
 
             else -> primary == null
         }

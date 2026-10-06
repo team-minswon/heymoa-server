@@ -50,7 +50,11 @@ class ReadMeetingAnalysisFlowHandler(
      */
     fun flow(noteId: String): MeetingAnalysisFlow {
         val primary = primary(noteId) ?: return MeetingAnalysisFlow(invoke(noteId), emptyList())
-        val regions = primary.requestedRegions.map { MeetingAnalysisFlow.Region(it, stateOf(primary, it)) }
+        val regions = primary.requestedRegions.map { region ->
+            // 프로젝트 대비를 다시 요청했으면 RELATIONS 의 진행은 그 요청에서 읽습니다
+            val source = if (region == MeetingAnalysisRegion.RELATIONS) latestRelations(noteId) ?: primary else primary
+            MeetingAnalysisFlow.Region(region, stateOf(source, region))
+        }
         val enrichment = if (primary.legacy) {
             emptyList()
         } else {
@@ -59,8 +63,25 @@ class ReadMeetingAnalysisFlowHandler(
         return MeetingAnalysisFlow(invoke(noteId), regions + enrichment)
     }
 
-    /** 흐름 상태를 정하는 요청, 곧 RELATIONS 를 요청한 최신 요청입니다. 옛 요청과 판 2 요청 A 가 여기에 해당합니다. */
-    private fun primary(noteId: String) = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.RELATIONS)
+    /** 흐름 상태를 정하는 요청입니다. RELATIONS 만 다시 보낸 요청은 흐름 상태를 바꾸지 않습니다. */
+    private fun primary(noteId: String) = requests.findLatestPrimaryByNoteId(noteId)
+
+    private fun latestRelations(noteId: String) =
+        requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.RELATIONS)
+
+    /**
+     * 프로젝트 대비를 다시 요청할 만한지 봅니다. 판 2 요청 A 가 검토 가능이고, 가장 최근에 RELATIONS 를 요청한 요청에서 그 영역이
+     * 실패했으며, 입력이 너무 커서 실패한 것이 아니어야 합니다. 같은 입력으로는 같은 이유로 다시 실패하기 때문입니다.
+     */
+    fun relationsRetryable(noteId: String): Boolean {
+        val primary = primary(noteId) ?: return false
+        if (primary.legacy || statusOf(primary) != MeetingAnalysisFlowStatus.REVIEWABLE) return false
+        val latest = latestRelations(noteId) ?: return false
+        val relations = latest.callbackBody?.let { body ->
+            receipts.stored(body).regions.singleOrNull { it.region == MeetingAnalysisRegion.RELATIONS }
+        } ?: return false
+        return relations.status == MeetingRegionStatus.FAILED && relations.error?.code != INPUT_TOO_LARGE
+    }
 
     private fun enrichmentState(noteId: String): MeetingAnalysisRegionState {
         val request = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT)
@@ -116,5 +137,8 @@ class ReadMeetingAnalysisFlowHandler(
 
     private companion object {
         val CORE_REGIONS = setOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS)
+
+        /** heymoa-ai 가 입력이 영역 한도를 넘었을 때 내는 실패 코드입니다. */
+        const val INPUT_TOO_LARGE = "INPUT_TOO_LARGE"
     }
 }

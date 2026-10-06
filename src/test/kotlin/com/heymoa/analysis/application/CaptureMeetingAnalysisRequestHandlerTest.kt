@@ -68,6 +68,7 @@ class CaptureMeetingAnalysisRequestHandlerTest :
             every { outbox.save(capture(saved)) } answers { firstArg() }
             every { notes.findByIdForUpdate(NOTE_ID) } returns mockk()
             every { requests.findLatestByNoteIdRequesting(NOTE_ID, any()) } returns null
+            every { requests.findLatestPrimaryByNoteId(NOTE_ID) } returns null
         }
 
         describe("요청 행을 보관하면") {
@@ -111,7 +112,7 @@ class CaptureMeetingAnalysisRequestHandlerTest :
             }
 
             it("자동 요청이 이미 있으면 발행 이벤트도 없다") {
-                every { requests.findLatestByNoteIdRequesting(NOTE_ID, MeetingAnalysisRegion.RELATIONS) } returns
+                every { requests.findLatestPrimaryByNoteId(NOTE_ID) } returns
                     mockk()
 
                 handler.automatic(USER_ID, NOTE_ID, REQUEST_ID, MeetingAnalysisStage.LEGACY) shouldBe false
@@ -122,7 +123,7 @@ class CaptureMeetingAnalysisRequestHandlerTest :
 
         describe("요청 B 는") {
             it("판 2 요청 A 가 있고 요청 B 가 없을 때만 보관한다") {
-                every { requests.findLatestByNoteIdRequesting(NOTE_ID, MeetingAnalysisRegion.RELATIONS) } returns
+                every { requests.findLatestPrimaryByNoteId(NOTE_ID) } returns
                     MeetingAnalysisRequest.create(
                         "0HZX2K7M9Q4AA",
                         NOTE_ID,
@@ -139,7 +140,7 @@ class CaptureMeetingAnalysisRequestHandlerTest :
             }
 
             it("요청 A 가 옛 요청이면 보관하지 않는다") {
-                every { requests.findLatestByNoteIdRequesting(NOTE_ID, MeetingAnalysisRegion.RELATIONS) } returns
+                every { requests.findLatestPrimaryByNoteId(NOTE_ID) } returns
                     MeetingAnalysisRequest.create("0HZX2K7M9Q4AA", NOTE_ID, USER_ID, "{}")
 
                 handler.automatic(USER_ID, NOTE_ID, REQUEST_ID, MeetingAnalysisStage.ITEM_ENRICHMENT) shouldBe false

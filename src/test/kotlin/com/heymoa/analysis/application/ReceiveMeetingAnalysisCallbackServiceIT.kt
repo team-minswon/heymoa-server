@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.MeetingAnalysisRelationsFailedEvent
 import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.domain.Assignee
@@ -35,6 +36,9 @@ import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.context.ApplicationEventPublisher
+import org.springframework.test.context.event.ApplicationEvents
+import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.JsonNode
@@ -45,6 +49,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
+@RecordApplicationEvents
 class ReceiveMeetingAnalysisCallbackServiceIT(
     private val receive: ReceiveMeetingAnalysisCallbackService,
     private val callbackReader: MeetingAnalysisCallbackReader,
@@ -66,6 +71,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private val flow: ReadMeetingAnalysisFlowHandler,
     private val transactions: PlatformTransactionManager,
     private val responses: MeetingAnalysisResponseReader,
+    private val events: ApplicationEventPublisher,
     private val rejection: RecordMeetingAnalysisRejectionHandler,
     private val changed: PublishMeetingAnalysisChangedHandler,
 ) : AbstractIntegrationTest() {
@@ -138,6 +144,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             metrics,
             responses,
             changed,
+            events,
             Clock.fixed(instant, ZoneOffset.UTC),
         )
         return { id, command ->
@@ -340,6 +347,19 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             """"target":{"type":"APPROVED","itemId":"$target","revision":1},""" +
             """"kind":"REPLACES","label":"대체","definitionVersion":1,"judgment":"PROPOSED","endsTarget":true,""" +
             """"reason":"회의에서 바꿈","conditions":null,"citations":["${meeting.segmentId}"]}"""
+
+    @Test
+    fun `판 2 종결의 프로젝트 대비가 실패하면 재요청 계기를 내고 중간 콜백과 옛 콜백에는 내지 않는다`(recorded: ApplicationEvents) {
+        val requestId = v2Request()
+        val failed = """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"x"}}"""
+
+        receiveV2(requestId, "RUNNING", summaryRegion("요약"))
+        assertThat(recorded.stream(MeetingAnalysisRelationsFailedEvent::class.java)).isEmpty()
+
+        receiveV2(requestId, "TERMINAL", summaryRegion("요약"), failed)
+        assertThat(recorded.stream(MeetingAnalysisRelationsFailedEvent::class.java).toList()).singleElement()
+            .satisfies({ assertThat(it.noteId).isEqualTo(requireNotNull(requests.findById(requestId)).noteId) })
+    }
 
     @Test
     fun `판 2 중간 콜백을 저장하고 정해진 영역이 늘어난 종결로 교체한다`() {

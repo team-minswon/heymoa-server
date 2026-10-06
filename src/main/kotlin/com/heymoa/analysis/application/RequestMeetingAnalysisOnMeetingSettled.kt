@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.MeetingAnalysisRelationsFailedEvent
 import com.heymoa.analysis.application.dto.MeetingAnalysisRequestCapturedEvent
 import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.analysis.infra.AnalysisDispatchExecutorConfig.Companion.ANALYSIS_DISPATCH_EXECUTOR
@@ -51,6 +52,10 @@ class RequestMeetingAnalysisOnMeetingSettled(
     fun onCaptured(event: MeetingAnalysisRequestCapturedEvent) {
         if (event.stage == MeetingAnalysisStage.SUMMARY_FIRST) submit(event.noteId, handler::requestEnrichment)
     }
+
+    /** 프로젝트 대비가 실패로 종결된 커밋 뒤 RELATIONS 만 다시 요청해 봅니다. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    fun onRelationsFailed(event: MeetingAnalysisRelationsFailedEvent) = submit(event.noteId, handler::retryRelations)
 
     /** 반영은 회의 중에도 계속 끝나므로 회의가 끝난 노트만 넘겨 executor 대기열을 채우지 않습니다. */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

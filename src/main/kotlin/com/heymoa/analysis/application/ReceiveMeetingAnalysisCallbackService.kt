@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.MeetingAnalysisRelationsFailedEvent
 import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
@@ -18,6 +19,7 @@ import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.common.application.reject
 import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.ProjectKnowledgeRepository
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -33,6 +35,7 @@ class ReceiveMeetingAnalysisCallbackService(
     private val metrics: AnalysisRequestMetrics,
     private val responses: MeetingAnalysisResponseReader,
     private val changed: PublishMeetingAnalysisChangedHandler,
+    private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
     @Transactional
@@ -82,6 +85,13 @@ class ReceiveMeetingAnalysisCallbackService(
         changed(request.noteId)
         val succeeded = command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED }
         val failed = command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED }
+        val relationsFailed = command.receipt.regions.any {
+            it.region == MeetingAnalysisRegion.RELATIONS && it.status == MeetingRegionStatus.FAILED
+        }
+        // 실시간 관계처럼 프로젝트 대비도 실패하면 다시 해 봅니다. 다시 요청할지와 상한은 계기 쪽이 잠금 안에서 정합니다
+        if (terminal && relationsFailed && command.receipt.schemaVersion != null) {
+            events.publishEvent(MeetingAnalysisRelationsFailedEvent(request.noteId))
+        }
         if (terminal) {
             lifecycle.completed(requestId, request.noteId, command.receipt.runId, succeeded, failed, request.createdAt)
         } else {

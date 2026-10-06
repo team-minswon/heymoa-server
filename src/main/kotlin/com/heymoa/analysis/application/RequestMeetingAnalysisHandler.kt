@@ -1,7 +1,6 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.diarization.application.DiarizationViewQueryDao
@@ -78,11 +77,25 @@ class RequestMeetingAnalysisHandler(
         if (diarizations.jobStatus(noteId)?.outcome != DiarizationOutcome.SUCCEEDED) {
             return decline(noteId, "NOT_DIARIZED", quiet = true)
         }
-        val primary = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.RELATIONS)
+        val primary = requests.findLatestPrimaryByNoteId(noteId)
         if (primary == null || primary.legacy) return decline(noteId, "NO_SUMMARY_FIRST_REQUEST", quiet = true)
         val requestId = TSID.Factory.getTsid().toString()
         val captured = capture.automatic(requestedBy, noteId, requestId, MeetingAnalysisStage.ITEM_ENRICHMENT)
         if (!captured) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
+        return requestId
+    }
+
+    /**
+     * 프로젝트 대비 재요청의 자동 계기입니다. 요청 A 나 앞선 재요청의 RELATIONS 가 실패로 종결된 커밋 뒤에 부릅니다. 다시 요청할지와
+     * 상한은 [CaptureMeetingAnalysisRequestHandler.automatic] 이 잠금 안에서 정합니다. 실시간 관계가 실패한 바퀴를 다음 tick 에
+     * 다시 하는 것과 같은 자리입니다.
+     */
+    fun retryRelations(noteId: String): String? {
+        val note = notes.findById(noteId) ?: return null
+        val requestedBy = note.meetingStartedById ?: return decline(noteId, "NO_STARTER")
+        val requestId = TSID.Factory.getTsid().toString()
+        val captured = capture.automatic(requestedBy, noteId, requestId, MeetingAnalysisStage.RELATIONS_RETRY)
+        if (!captured) return decline(noteId, "RELATIONS_NOT_RETRYABLE")
         return requestId
     }
 

@@ -43,7 +43,7 @@ class ReadMeetingAnalysisFlowHandlerTest :
             val legacy = mockk<AnalysisJobQueryDao> { every { findLatestResultByNoteId(NOTE_ID) } returns null }
             val reviews = mockk<MeetingReviewRepository> { every { findByNoteId(NOTE_ID) } returns null }
             val requests = mockk<MeetingAnalysisRequestRepository> {
-                every { findLatestByNoteIdRequesting(NOTE_ID, MeetingAnalysisRegion.RELATIONS) } returns
+                every { findLatestPrimaryByNoteId(NOTE_ID) } returns
                     MeetingAnalysisRequest.create("0HZX2K7M9Q4AR", NOTE_ID, "0HZX2K7M9Q4AU", "{}").apply {
                         callback?.let { storeCallback(it, Instant.EPOCH) }
                         if (rejected) reject(Instant.EPOCH, "fixture")

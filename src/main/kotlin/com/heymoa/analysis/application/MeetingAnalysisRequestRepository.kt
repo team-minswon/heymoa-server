@@ -12,6 +12,15 @@ interface MeetingAnalysisRequestRepository {
 
     /** 그 노트에서 [region] 을 요청한 가장 최근 요청입니다. 영역별 결과를 읽는 곳은 이것을 씁니다. */
     fun findLatestByNoteIdRequesting(noteId: String, region: MeetingAnalysisRegion): MeetingAnalysisRequest?
+
+    /**
+     * 흐름 상태를 정하는 요청입니다. RELATIONS 를 요청한 가장 최근 요청 중 RELATIONS 만 다시 요청한 것은 뺍니다 — 옛 요청과 판 2
+     * 요청 A 가 여기에 해당합니다.
+     */
+    fun findLatestPrimaryByNoteId(noteId: String): MeetingAnalysisRequest?
+
+    /** 그 노트에서 RELATIONS 만 다시 요청한 횟수입니다. */
+    fun countRelationsRetries(noteId: String): Int
     fun findIdsByNoteId(noteId: String): List<String>
     fun findByIdForUpdate(id: String): MeetingAnalysisRequest?
     fun save(request: MeetingAnalysisRequest): MeetingAnalysisRequest

@@ -16,4 +16,7 @@ enum class MeetingAnalysisStage(
         false,
     ),
     ITEM_ENRICHMENT(listOf(MeetingAnalysisRegion.ITEM_ENRICHMENT), MeetingAnalysisSchema.V2, true),
+
+    /** 요청 A 의 RELATIONS 만 실패했을 때 프로젝트 대비만 다시 요청합니다. 프로젝트 대비는 요약에 기대지 않아 화자 없이 보냅니다. */
+    RELATIONS_RETRY(listOf(MeetingAnalysisRegion.RELATIONS), MeetingAnalysisSchema.V2, false),
 }

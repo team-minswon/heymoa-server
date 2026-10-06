@@ -63,14 +63,15 @@ class ReadMeetingApprovalBasisHandler(
         val current = reviews.findByNoteIdForUpdate(command.noteId) ?: throw MeetingReviewNotFoundException()
         current.requireVersion(command.reviewRevision)
         val review = MeetingReviewSnapshot.of(current)
-        val primary = analyses.findLatestByNoteIdRequesting(command.noteId, MeetingAnalysisRegion.RELATIONS)
+        val primary = analyses.findLatestPrimaryByNoteId(command.noteId)
         val reviewable = primary != null && flows.statusOf(primary) == MeetingAnalysisFlowStatus.REVIEWABLE
         reject(
             MeetingApprovalConflictReason.REVIEW_ID_MISMATCH to (review.id != command.reviewId),
             MeetingApprovalConflictReason.ANALYSIS_NOT_READY to !reviewable,
         ) { ProjectKnowledgeConflictException(it) }
-        val relations =
-            primary?.callbackBody?.let(results::relations) ?: MeetingRelationsResult(emptyList(), emptyList())
+        // 프로젝트 대비를 다시 요청했으면 그 결과를 읽습니다. 재요청이 아직이거나 실패했으면 제안 없이 확정합니다
+        val relations = analyses.findLatestByNoteIdRequesting(command.noteId, MeetingAnalysisRegion.RELATIONS)
+            ?.callbackBody?.let(results::relations) ?: MeetingRelationsResult(emptyList(), emptyList())
         return MeetingApprovalBasis(project, review, relations)
     }
 
