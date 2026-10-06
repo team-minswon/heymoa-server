@@ -32,7 +32,7 @@
 | `ad/infra/oauth/DigestOAuth2AuthorizationStore.kt` | (신규) | `JdbcOAuth2AuthorizationService` 를 감싸 코드·토큰 값을 `sha256:` 표지 + hex 로 저장하고 찾는다. 표지가 있으면 다시 바꾸지 않는다. state 는 원문 |
 | `ad/infra/oauth/AgentOAuthStorageConfig.kt` | JDBC 저장소 그대로 | 인가 저장소 빈을 위 감싼 것으로, 저장하지 않는 동의 저장소 빈(`OAuth2AuthorizationConsentService`), 토큰 생성기 빈을 더한다 |
 | `ad/infra/oauth/AgentOAuthAccessTokenGenerator.kt` | (신규) | access 토큰만 만든다 — `hmo_` + 32바이트 base64url, 수명은 설정. 그 밖의 종류(refresh 포함)는 null |
-| `ad/infra/oauth/AgentOAuthProperties.kt` | `enabled`·등록 상한·정리 | `accessTokenTtl`(1시간), `abandonedAuthorizationTtl`(1일) 추가 |
+| `ad/infra/oauth/AgentOAuthProperties.kt` | `enabled`·등록 상한·정리 | `accessTokenTtl`(1시간), `authorizationRetention`(1일) 추가 |
 | `ad/application/AgentOAuthAuthorizations.kt` | (신규) | application 이 SAS 를 모르게 두는 인터페이스: 진행 중 동의 조회, 허락, 거절, access 토큰으로 살아 있는 인가 기록 id 찾기. 결과 DTO 는 같은 파일 |
 | `ad/infra/oauth/SasAgentOAuthAuthorizations.kt` | (신규) | 위 인터페이스의 SAS 구현. `OAuth2AuthorizationConsentAuthenticationProvider` 를 직접 만들어 부르고, 호출 동안 인가 서버 문맥을 세운다. 돌아갈 주소는 SAS `sendAuthorizationResponse` 와 같은 방식(`code`, 인코딩한 `state`, `build(true)`)으로 만든다 |
 | `ad/application/GetAgentOAuthConsentService.kt` · `ApproveAgentOAuthConsentService.kt` · `DenyAgentOAuthConsentService.kt` | (신규) | 조회 / 허락(잠금 → 멤버 확인 → 위임 생성 → SAS 허락 → OAuth 자격 저장, 한 트랜잭션) / 거절 |
@@ -40,7 +40,8 @@
 | `ad/presentation/api/AgentOAuthConsentController.kt` · `dto/AgentOAuthConsent*.kt` | (신규) | `GET /v1/agent-oauth/consent`, `POST …/approve`, `POST …/deny`. `agent-oauth.enabled` 일 때만 등록 |
 | `ad/presentation/oauth/AgentOAuthSecurityConfig.kt` | 인가 요청 검증(redirect·scope), 기본 scope | 「동의 필요」 판정을 항상 참으로, 인가 요청 검증에 `resource` 를 더하고, 토큰 요청 변환기를 감싸 `resource` 를 본다 |
 | `ad/presentation/oauth/AgentOAuthClosedEndpointsFilter.kt` | `/oauth2/token` 을 닫음 | `/oauth2/token` 을 목록에서 뺀다. `POST /oauth2/authorize` 는 계속 닫는다 |
-| `ad/presentation/oauth/AgentOAuthResourceRules.kt` | (신규) | `resource` 판정 하나(없으면 통과, 있으면 모든 값이 `{api}/mcp`). 인가 요청 검증과 토큰 요청 변환기가 같이 쓴다 |
+| `ad/presentation/oauth/AgentOAuthClientRules.kt` · `AgentOAuthResourceChecks.kt` | redirect 규칙 | `resource` 판정 하나(`isAcceptableResource` — 없으면 통과, 있으면 모든 값이 `{api}/mcp`)를 규칙 객체에 더하고, 인가 요청 검증기와 토큰 요청 변환기로 끼우는 모양은 `AgentOAuthResourceChecks`(신규)가 맡는다 |
+| `ad/presentation/oauth/AgentOAuthTokenEndpointHandler.kt` | (신규) | 토큰 엔드포인트 응답은 SAS 기본 그대로 두고 발급 INFO·코드 재사용 WARN 로그만 남긴다 |
 | `ad/application/ResolveAgentDelegationHandler.kt` | 자격 digest → 위임 | 접두어로 가른다: `hm_` 그대로, `hmo_` 는 `AgentOAuthAuthorizations` 로 인가 기록 id → OAuth 자격 → 위임. 그 뒤는 공용. `AgentOAuthAuthorizations` 는 꺼진 환경에 빈이 없어 nullable 로 받는다 |
 | `ad/application/AgentOAuthClientRepository.kt` → `AgentOAuthStorageRepository.kt` (+ Impl) | 쓰지 않은 등록만 지움 | 이름을 바꾸고(등록 클라이언트와 인가 기록을 같이 다룸), 지우는 셋(동의 전 기록, 교환 안 된 기록과 그 자격·위임, 토큰이 끝난 기록)을 더한다. 등록 판정에 「OAuth 자격 없음」을 더한다 |
 | `ad/application/CleanupUnusedAgentOAuthClientsService.kt` → `CleanupAgentOAuthStorageService.kt` · `presentation/scheduler/AgentOAuthCleanupScheduler.kt` | 등록·시도 정리 | 이름을 바꾸고 위 정리를 같은 트랜잭션에서 부른다. 로그는 건수가 0 이 아닐 때만 |
@@ -93,7 +94,7 @@
 
 ### 5. 토큰 발급과 `resource` 검사
 
-- 바꾸는 것: `AgentOAuthAccessTokenGenerator` 빈, `accessTokenTtl`, `/oauth2/token` 열기, `AgentOAuthResourceRules` 와 그것을 쓰는 인가 요청 검증·토큰 요청 변환기
+- 바꾸는 것: `AgentOAuthAccessTokenGenerator`, `accessTokenTtl`, `/oauth2/token` 열기, `AgentOAuthResourceChecks`(인가 요청 검증·토큰 요청 변환기), `AgentOAuthTokenEndpointHandler`(로그)
 - 시험(`AgentOAuthTokenFlowIT` 신규, 실제 HTTP)
   - 허락으로 받은 코드 + `code_verifier` 로 `hmo_` 토큰, `expires_in=3600`, refresh 없음
   - 같은 코드를 다시 쓰면 `invalid_grant`
@@ -114,7 +115,7 @@
 
 ### 7. 정리
 
-- 바꾸는 것: `AgentOAuthStorageRepository`(이름 바꿈과 지우기 셋), `CleanupAgentOAuthStorageService`(이름 바꿈), 스케줄러, `abandonedAuthorizationTtl`
+- 바꾸는 것: `AgentOAuthStorageRepository`(이름 바꿈과 지우기 셋), `CleanupAgentOAuthStorageService`(이름 바꿈), 스케줄러, `authorizationRetention`
 - 시험(`CleanupAgentOAuthStorageServiceIT`, 기존 IT 이름을 바꿔 더함)
   - 1일 지난 동의 전 기록은 지우고, 1일 안 된 것은 남긴다
   - 코드가 만료되고 교환 안 된 기록은 그 자격·위임과 함께 지우고, 만료 전이면 남긴다

@@ -17,7 +17,7 @@ data class AgentOAuthProperties(
      */
     val allowedRedirectHosts: Set<String> = setOf("claude.ai", "chatgpt.com"),
     val registration: Registration = Registration(),
-    /** 등록한 지 이만큼 지났는데 인가 기록이 하나도 없는 클라이언트는 지운다. 클라이언트는 다시 등록하면 된다. */
+    /** 등록한 지 이만큼 지났는데 인가 기록도 OAuth 연결도 없는 클라이언트는 지운다. 클라이언트는 다시 등록하면 된다. */
     val unusedClientTtl: Duration = Duration.ofHours(24),
     /** 쓰지 않은 등록과 지난 등록 시도를 지우는 간격. */
     val cleanupInterval: Duration = Duration.ofHours(1),
@@ -26,6 +26,8 @@ data class AgentOAuthProperties(
      * 얼마나 사는지의 상한이다.
      */
     val accessTokenTtl: Duration = Duration.ofHours(1),
+    /** 동의 전에 멈춘 인가 기록과 토큰이 모두 끝난 인가 기록을 이만큼 두고 지운다(APP-886). */
+    val authorizationRetention: Duration = Duration.ofDays(1),
 ) {
     /**
      * 자체 등록 상한. claude.ai·ChatGPT 는 자기 서버 IP 로 등록해 사용자들이 IP 를 공유하므로 IP 상한을 넉넉히 두고, 한 곳이
