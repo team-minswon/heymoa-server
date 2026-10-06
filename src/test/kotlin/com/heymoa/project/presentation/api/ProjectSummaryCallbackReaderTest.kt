@@ -30,6 +30,17 @@ class ProjectSummaryCallbackReaderTest {
     }
 
     @Test
+    fun `옛 callback 의 requestId · noteId 는 받되 읽지 않고 요청 ID 는 경로를 쓴다`() {
+        val original = mapper.readTree(body) as ObjectNode
+        val legacy = original.deepCopy().put("requestId", "0RJATYBDYGMNZ").put("noteId", "0RJATYBDYGMNY")
+        val current = original.deepCopy().apply { remove(listOf("requestId", "noteId")) }
+
+        listOf(legacy, current).forEach {
+            assertThat(read(it.toString()).execution.requestId).isEqualTo(REQUEST_ID)
+        }
+    }
+
+    @Test
     fun `알 수 없는 상태와 필드 누락은 업무 처리 전에 거절합니다`() {
         val original = mapper.readTree(body) as ObjectNode
         val cases = listOf(

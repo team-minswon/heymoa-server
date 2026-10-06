@@ -14,8 +14,6 @@ data class ProjectAnalysisProjectInput(
     val items: List<Item>,
     val relations: List<Relation>,
     val evidence: List<Evidence>,
-    val complete: Boolean = true,
-    val consistent: Boolean = true,
 ) {
     data class Item(
         val reference: Reference,
