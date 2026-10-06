@@ -18,6 +18,20 @@ interface AgentOAuthStorageRepository {
     fun lockAuthorizationByCode(storedCode: String)
 
     /**
+     * refresh 가 이 값(저장된 digest)인 인가 기록의 행을 잠그고 그 id 를 돌려준다(APP-887). 현재 refresh 가 아니면(바뀐
+     * 토큰·모르는 토큰) null 이다.
+     */
+    fun lockAuthorizationByRefreshToken(storedRefreshToken: String): String?
+
+    /** 바뀐 refresh 를 남긴다. 다시 오면 [findRetiredRefreshToken] 이 찾는다. */
+    fun retireRefreshToken(retired: RetiredRefreshToken)
+
+    fun findRetiredRefreshToken(storedRefreshToken: String): RetiredRefreshToken?
+
+    /** 원래 만료가 [now] 전인 바뀐 refresh 를 지운다. 그 뒤에 와도 토큰 자체가 만료라 거절된다. */
+    fun deleteExpiredRetiredRefreshTokens(now: Instant): Int
+
+    /**
      * [issuedBefore] 전에 등록했고, 인가 기록도 OAuth 연결도 없는 클라이언트를 지운다. 한 번이라도 연결이 생긴 등록은
      * 인가 기록이 정리돼도 남는다(APP-886) — 등록을 저장해 둔 에이전트가 다음 로그인 때 없는 `client_id` 로 막히지 않게.
      */
@@ -33,8 +47,17 @@ interface AgentOAuthStorageRepository {
     fun deleteUnexchangedAuthorizations(now: Instant): Int
 
     /**
-     * access 토큰이 [expiredBefore] 전에 만료됐고 refresh 토큰이 없는 기록을 지운다. 자격과 위임은 남는다 — 위임은
-     * 회수·유휴 만료 규칙대로 목록에 남고, 자격은 「연결이 생긴 적 있음」의 근거다.
+     * 토큰이 모두 끝난 기록을 지운다 — access 토큰이 [expiredBefore] 전에 만료됐고, refresh 토큰이 없거나 그것도
+     * [expiredBefore] 전에 만료된 것. 자격과 위임은 남는다 — 위임은 회수·유휴 만료 규칙대로 목록에 남고, 자격은 「연결이
+     * 생긴 적 있음」의 근거다.
      */
     fun deleteFinishedAuthorizations(expiredBefore: Instant): Int
 }
+
+/** 바뀐 refresh 토큰(APP-887). [storedValue] 는 `sha256:` 저장 값이고 원문은 남지 않는다. */
+data class RetiredRefreshToken(
+    val storedValue: String,
+    val authorizationId: String,
+    val retiredAt: Instant,
+    val expiresAt: Instant,
+)

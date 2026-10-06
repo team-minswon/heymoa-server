@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.oauth2.core.AuthorizationGrantType
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod
 import org.springframework.security.oauth2.core.OAuth2AccessToken
+import org.springframework.security.oauth2.core.OAuth2RefreshToken
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationCode
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService
@@ -174,6 +175,37 @@ class CleanupAgentOAuthStorageServiceIT(
         assertThat(authorizations.findById(recentAuthorizationId)).isNotNull()
     }
 
+    /** APP-887: refresh 가 살아 있으면 access 가 끝나도 연결은 이어진다 — 기록을 지우면 갱신이 끊긴다. */
+    @Test
+    fun `refresh 가 살아 있는 기록은 남기고 refresh 까지 끝난 지 하루 지난 기록은 지운다`() {
+        val client = client(issuedAgo = Duration.ofHours(1))
+        val dayAgo = Instant.now().minus(Duration.ofHours(25))
+        val refreshAlive =
+            withTokens(client, accessExpiresAt = dayAgo, refreshExpiresAt = Instant.now().plus(Duration.ofDays(30)))
+        val refreshDone = withTokens(client, accessExpiresAt = dayAgo, refreshExpiresAt = dayAgo)
+
+        cleanupAgentOAuthStorageService()
+
+        assertThat(authorizations.findById(refreshAlive.id)).isNotNull()
+        assertThat(authorizations.findById(refreshDone.id)).isNull()
+    }
+
+    @Test
+    fun `원래 만료가 지난 바뀐 refresh 는 지우고 아직인 것은 남긴다`() {
+        val now = Instant.now()
+        storage.retireRefreshToken(
+            RetiredRefreshToken("sha256:expired", "authorization-1", now.minusSeconds(120), now.minusSeconds(60)),
+        )
+        storage.retireRefreshToken(
+            RetiredRefreshToken("sha256:live", "authorization-1", now.minusSeconds(120), now.plusSeconds(3600)),
+        )
+
+        cleanupAgentOAuthStorageService()
+
+        assertThat(storage.findRetiredRefreshToken("sha256:expired")).isNull()
+        assertThat(storage.findRetiredRefreshToken("sha256:live")).isNotNull()
+    }
+
     @Test
     fun `하루가 지난 등록 시도는 지우고 창 안의 시도는 남긴다`() {
         jdbcTemplate.update(
@@ -214,6 +246,31 @@ class CleanupAgentOAuthStorageServiceIT(
             .token(OAuth2AuthorizationCode("code-${UUID.randomUUID()}", codeExpiresAt.minusSeconds(300), codeExpiresAt))
             .build()
             .also(authorizations::save)
+
+    private fun withTokens(
+        client: RegisteredClient,
+        accessExpiresAt: Instant,
+        refreshExpiresAt: Instant,
+    ): OAuth2Authorization = OAuth2Authorization.withRegisteredClient(client)
+        .principalName("user-0000000001")
+        .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+        .accessToken(
+            OAuth2AccessToken(
+                OAuth2AccessToken.TokenType.BEARER,
+                "hmo_${UUID.randomUUID()}",
+                accessExpiresAt.minusSeconds(3600),
+                accessExpiresAt,
+            ),
+        )
+        .refreshToken(
+            OAuth2RefreshToken(
+                "hmr_${UUID.randomUUID()}",
+                refreshExpiresAt.minus(Duration.ofDays(90)),
+                refreshExpiresAt,
+            ),
+        )
+        .build()
+        .also(authorizations::save)
 
     /** SAS 의 insert 는 만든 시각을 모른다(기본값 now). 오래된 기록을 만들려고 직접 당긴다. */
     private fun age(authorization: OAuth2Authorization, by: Duration) {

@@ -1,6 +1,7 @@
 package com.heymoa.agentdelegation.infra.persistence
 
 import com.heymoa.agentdelegation.application.AgentOAuthStorageRepository
+import com.heymoa.agentdelegation.application.RetiredRefreshToken
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import java.sql.Timestamp
@@ -27,6 +28,44 @@ class AgentOAuthStorageRepositoryImpl(private val jdbcTemplate: JdbcTemplate) : 
             storedCode,
         )
     }
+
+    override fun lockAuthorizationByRefreshToken(storedRefreshToken: String): String? = jdbcTemplate.queryForList(
+        "select id from oauth2_authorization where refresh_token_value = ? for update",
+        String::class.java,
+        storedRefreshToken,
+    ).firstOrNull()
+
+    override fun retireRefreshToken(retired: RetiredRefreshToken) {
+        jdbcTemplate.update(
+            """
+                insert into agent_oauth_retired_refresh_tokens (token_digest, authorization_id, retired_at, expires_at)
+                values (?, ?, ?, ?)
+            """.trimIndent(),
+            retired.storedValue,
+            retired.authorizationId,
+            Timestamp.from(retired.retiredAt),
+            Timestamp.from(retired.expiresAt),
+        )
+    }
+
+    override fun findRetiredRefreshToken(storedRefreshToken: String): RetiredRefreshToken? = jdbcTemplate.query(
+        """
+            select token_digest, authorization_id, retired_at, expires_at
+            from agent_oauth_retired_refresh_tokens where token_digest = ?
+        """.trimIndent(),
+        { rs, _ ->
+            RetiredRefreshToken(
+                storedValue = rs.getString("token_digest"),
+                authorizationId = rs.getString("authorization_id"),
+                retiredAt = rs.getTimestamp("retired_at").toInstant(),
+                expiresAt = rs.getTimestamp("expires_at").toInstant(),
+            )
+        },
+        storedRefreshToken,
+    ).firstOrNull()
+
+    override fun deleteExpiredRetiredRefreshTokens(now: Instant): Int =
+        jdbcTemplate.update("delete from agent_oauth_retired_refresh_tokens where expires_at < ?", Timestamp.from(now))
 
     override fun deleteUnusedClientsIssuedBefore(issuedBefore: Instant): Int = jdbcTemplate.update(
         """
@@ -80,8 +119,10 @@ class AgentOAuthStorageRepositoryImpl(private val jdbcTemplate: JdbcTemplate) : 
     override fun deleteFinishedAuthorizations(expiredBefore: Instant): Int = jdbcTemplate.update(
         """
             delete from oauth2_authorization
-            where access_token_value is not null and access_token_expires_at < ? and refresh_token_value is null
+            where access_token_value is not null and access_token_expires_at < ?
+              and (refresh_token_value is null or refresh_token_expires_at < ?)
         """.trimIndent(),
+        Timestamp.from(expiredBefore),
         Timestamp.from(expiredBefore),
     )
 

@@ -113,4 +113,10 @@ enum class AgentDelegationRevokeReason {
 
     /** 맡긴 사람이 워크스페이스를 떠났거나 내보내졌다. */
     MEMBERSHIP_ENDED,
+
+    /**
+     * 이미 바뀐 OAuth refresh 토큰이 다시 왔다(APP-887). 새어 나간 토큰을 누가 쓴 것일 수 있어 그 연결을 끊는다 — 빼낸
+     * 쪽과 원래 에이전트 중 한쪽은 옛 토큰을 쓰게 된다.
+     */
+    REFRESH_TOKEN_REUSED,
 }
