@@ -101,7 +101,10 @@ class MeetingAnalysisCallbackReader(
     fun read(analysisRequestId: String, body: String): ReceiveMeetingAnalysisCommand {
         val payload = receipts.received(analysisRequestId, body)
         reject(
-            MeetingAnalysisRejectReason.NOT_TERMINAL to (payload.status != MeetingAnalysisStatus.TERMINAL),
+            MeetingAnalysisRejectReason.NOT_TERMINAL to (
+                payload.status == MeetingAnalysisStatus.ACCEPTED ||
+                    (payload.status == MeetingAnalysisStatus.RUNNING && payload.schemaVersion == null)
+                ),
             MeetingAnalysisRejectReason.RESULT_MISSING to
                 payload.regions.any { it.status == MeetingRegionStatus.SUCCEEDED && it.result == null },
         ) { AiResultInvalidException(analysisRequestId, rules = it) }

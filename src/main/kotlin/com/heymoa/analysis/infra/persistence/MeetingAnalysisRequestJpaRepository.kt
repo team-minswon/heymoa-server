@@ -9,13 +9,6 @@ import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
 interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisRequest, String> {
-    @Query(
-        value = "SELECT EXISTS(SELECT 1 FROM meeting_analysis_requests WHERE id = :id " +
-            "AND CAST(callback_body AS jsonb) = CAST(:body AS jsonb))",
-        nativeQuery = true,
-    )
-    fun matchesCallback(id: String, body: String): Boolean
-
     fun findFirstByNoteIdOrderByCreatedAtDescIdDesc(noteId: String): MeetingAnalysisRequest?
 
     /** 정렬은 [findFirstByNoteIdOrderByCreatedAtDescIdDesc] 와 같다. 영역 목록은 쉼표로 이은 enum 이름이다. */

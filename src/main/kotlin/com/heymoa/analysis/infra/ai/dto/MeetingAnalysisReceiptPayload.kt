@@ -51,6 +51,12 @@ data class MeetingAnalysisReceiptPayload(
     @AssertTrue
     fun isRegionsMatchingRequested() = requestedRegions == null || regions.map { it.region } == requestedRegions
 
+    /** 중간 콜백은 정해진 영역만 싣는다 — 계약에 대기 중 영역 본문이 없다. */
+    @JsonIgnore
+    @AssertTrue
+    fun isRunningSettled() = status != MeetingAnalysisStatus.RUNNING ||
+        (regions.isNotEmpty() && regions.none { it.status == MeetingRegionStatus.PENDING })
+
     @JsonIgnore
     @AssertTrue
     fun isTerminalSettled() =
@@ -58,6 +64,7 @@ data class MeetingAnalysisReceiptPayload(
 
     fun toReceipt() = MeetingAnalysisReceipt(
         schemaVersion,
+        status,
         requestId,
         runId,
         noteId,

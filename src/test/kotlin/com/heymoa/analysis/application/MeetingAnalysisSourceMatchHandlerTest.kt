@@ -6,6 +6,9 @@ import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictE
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisSchema
+import com.heymoa.analysis.domain.MeetingAnalysisStatus
+import com.heymoa.analysis.domain.MeetingAnalysisStatus.RUNNING
+import com.heymoa.analysis.domain.MeetingAnalysisStatus.TERMINAL
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.ai.MeetingAnalysisRequestReader
 import io.kotest.assertions.throwables.shouldThrow
@@ -30,8 +33,9 @@ class MeetingAnalysisSourceMatchHandlerTest :
             listOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS),
         )
 
-        fun v2(vararg regions: MeetingAnalysisRegion) = MeetingAnalysisReceipt(
+        fun v2(status: MeetingAnalysisStatus, vararg regions: MeetingAnalysisRegion) = MeetingAnalysisReceipt(
             MeetingAnalysisSchema.V2,
+            status,
             null,
             "0HZX2K7M9Q4AX",
             null,
@@ -43,13 +47,26 @@ class MeetingAnalysisSourceMatchHandlerTest :
 
         describe("판 2 영수증은 요청 행의 영역과 대조한다") {
             it("요청한 영역 그대로면 범위를 돌려준다") {
-                handler.match(request, v2(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS))
+                handler.match(request, v2(TERMINAL, MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS))
                     .noteId shouldBe NOTE_ID
             }
 
-            it("영역이 다르면 충돌이다") {
+            it("종결인데 영역이 다르면 충돌이다") {
                 shouldThrow<MeetingAnalysisRequestConflictException> {
-                    handler.match(request, v2(MeetingAnalysisRegion.ITEM_ENRICHMENT))
+                    handler.match(request, v2(TERMINAL, MeetingAnalysisRegion.SUMMARY))
+                }
+            }
+
+            it("중간 콜백은 요청 순서를 지킨 일부면 받는다") {
+                handler.match(request, v2(RUNNING, MeetingAnalysisRegion.RELATIONS)).noteId shouldBe NOTE_ID
+            }
+
+            it("중간 콜백이 순서를 어기거나 요청하지 않은 영역이면 충돌이다") {
+                shouldThrow<MeetingAnalysisRequestConflictException> {
+                    handler.match(request, v2(RUNNING, MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegion.SUMMARY))
+                }
+                shouldThrow<MeetingAnalysisRequestConflictException> {
+                    handler.match(request, v2(RUNNING, MeetingAnalysisRegion.ITEM_ENRICHMENT))
                 }
             }
         }

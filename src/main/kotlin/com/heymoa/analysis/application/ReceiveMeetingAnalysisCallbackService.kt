@@ -8,10 +8,12 @@ import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundE
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
+import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.AnalysisRequestMetrics
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.AnalysisProperties
+import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.common.application.reject
 import com.heymoa.common.infra.persistence.afterCommit
@@ -29,6 +31,7 @@ class ReceiveMeetingAnalysisCallbackService(
     private val knowledge: ProjectKnowledgeRepository,
     private val properties: AnalysisProperties,
     private val metrics: AnalysisRequestMetrics,
+    private val responses: MeetingAnalysisResponseReader,
     private val clock: Clock,
 ) {
     @Transactional
@@ -51,18 +54,23 @@ class ReceiveMeetingAnalysisCallbackService(
                 (relations != null && !targetsInProject(scope.projectId, relations)),
         ) { AiResultInvalidException(requestId, rules = it) }
         request.bindExecution(command.receipt.runId, command.receipt.inputVersion)
-        if (request.callbackBody != null) {
-            if (!requests.matchesCallback(requestId, command.callbackBody)) {
-                throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.CALLBACK_BODY_DIFFERENT)
-            }
+        if (request.rejectedAt != null) {
+            throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.REJECTED)
+        }
+        val terminal = command.receipt.status == MeetingAnalysisStatus.TERMINAL
+        val stored = request.callbackBody
+        if (stored == null) {
+            request.storeCallback(command.callbackBody)
+        } else if (grows(stored, command.callbackBody)) {
+            request.replaceCallback(command.callbackBody)
+        } else {
             return
         }
-        // 한도를 넘긴 콜백도 그대로 수락한다 — 기록만 남긴다. 지각 판정은 스윕과 무관하게 여기서 직접 한다.
-        if (request.recordLateCallback(properties.requestTimeout, clock.instant())) {
+        // 한도는 종결 기준이다. 한도를 넘긴 종결도 그대로 수락하고 기록만 남긴다. 지각 판정은 스윕과 무관하게 여기서 직접 한다.
+        if (terminal && request.recordLateCallback(properties.requestTimeout, clock.instant())) {
             afterCommit { metrics.lateCallback(AnalysisRequestMetrics.KIND_MEETING) } // 롤백·재시도에 두 번 세지 않게
             lifecycle.lateCallback(requestId, request.noteId, request.expiredAt != null, request.createdAt)
         }
-        request.storeCallback(command.callbackBody)
         // 검토 가능해지는 순간 검토본이 있어야 한다. RELATIONS 가 실패한 콜백은 분석 실패라 만들지 않고,
         // 재요청 뒤 늦게 온 옛 요청의 콜백은 흐름 상태가 보지 않으므로 이력으로만 남긴다
         val latest =
@@ -70,14 +78,31 @@ class ReceiveMeetingAnalysisCallbackService(
         if (command.receipt.relationsSucceeded && latest) {
             reviews.ensure(request.noteId, relations?.assignments.orEmpty())
         }
-        lifecycle.completed(
-            requestId,
-            request.noteId,
-            command.receipt.runId,
-            command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED },
-            command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED },
-            request.createdAt,
-        )
+        val succeeded = command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED }
+        val failed = command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED }
+        if (terminal) {
+            lifecycle.completed(requestId, request.noteId, command.receipt.runId, succeeded, failed, request.createdAt)
+        } else {
+            lifecycle.progressed(requestId, request.noteId, command.receipt.runId, succeeded, failed)
+        }
+    }
+
+    /**
+     * 누적 콜백이 저장한 것보다 앞섰는지. 겹치는 정해진 영역은 같아야 하고(다르면 409), 정해진 영역이 늘었거나 같은 영역에서
+     * 중간이 종결이 되면 앞선 것이다. 같거나 줄었거나 종결 뒤 중간이면 늦게 온 콜백이라 아무것도 바꾸지 않는다.
+     * 두 원문을 같은 리더로 읽어 영역 본문을 같은 노드 타입으로 비교한다.
+     */
+    private fun grows(stored: String, incoming: String): Boolean {
+        val before = responses.stored(stored)
+        val after = responses.stored(incoming)
+        val settledBefore = before.regions.associateBy { it.region }
+        val settledAfter = after.regions.associateBy { it.region }
+        if (settledBefore.any { (region, body) -> settledAfter[region]?.let { it != body } == true }) {
+            throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.CALLBACK_BODY_DIFFERENT)
+        }
+        if (!settledAfter.keys.containsAll(settledBefore.keys)) return false
+        return settledAfter.size > settledBefore.size ||
+            (before.status != MeetingAnalysisStatus.TERMINAL && after.status == MeetingAnalysisStatus.TERMINAL)
     }
 
     /**

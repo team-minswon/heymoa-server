@@ -14,7 +14,6 @@ interface MeetingAnalysisRequestRepository {
     fun findLatestByNoteIdRequesting(noteId: String, region: MeetingAnalysisRegion): MeetingAnalysisRequest?
     fun findIdsByNoteId(noteId: String): List<String>
     fun findByIdForUpdate(id: String): MeetingAnalysisRequest?
-    fun matchesCallback(id: String, body: String): Boolean
     fun save(request: MeetingAnalysisRequest): MeetingAnalysisRequest
 
     /** [deadline] 전에 만들어졌는데 콜백도 거절도 만료 기록도 없는 요청. */

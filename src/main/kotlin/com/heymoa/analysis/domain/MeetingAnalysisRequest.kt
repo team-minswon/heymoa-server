@@ -63,13 +63,19 @@ class MeetingAnalysisRequest private constructor(
     }
 
     fun storeCallback(body: String) {
-        check(callbackBody == null) { "종결 본문은 수신 경계에서 중복을 확인한 뒤 한 번 저장합니다." }
+        check(callbackBody == null) { "첫 본문은 수신 경계에서 중복을 확인한 뒤 한 번 저장합니다." }
         callbackBody = body
     }
 
-    /** 종결 본문이 이미 있으면 거절이 그것을 덮지 않는다. 여러 번 거절되면 처음 것을 남긴다. */
+    /** 정해진 영역이 늘어난 누적 콜백으로 바꾼다. 늘었는지와 겹친 영역이 같은지는 수신 경계가 본다. */
+    fun replaceCallback(body: String) {
+        check(callbackBody != null && rejectedAt == null) { "저장한 본문이 있고 거절되지 않은 요청만 바꿉니다." }
+        callbackBody = body
+    }
+
+    /** 저장한 본문은 지우지 않는다 — 이미 화면에 나간 영역이 뒤 콜백의 위반으로 사라지지 않게. 여러 번 거절되면 처음 것을 남긴다. */
     fun reject(at: Instant, rejection: String): Boolean {
-        if (callbackBody != null || rejectedAt != null) return false
+        if (rejectedAt != null) return false
         rejectedAt = at
         this.rejection = rejection
         return true
