@@ -7,6 +7,7 @@ import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
@@ -28,7 +29,17 @@ import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
+import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
+import com.heymoa.proposal.application.ProposalViewerQueryDao
+import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
+import com.heymoa.proposal.application.dto.ProposalRevisionProjection
+import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.operation.Citation
+import com.heymoa.proposal.domain.operation.CreateOperation
+import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.transcription.application.TranscriptSegmentRepository
+import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.user.domain.User
@@ -113,6 +124,9 @@ class Fixtures(
     private val transactionManager: PlatformTransactionManager,
     private val projectKnowledgeRepository: ProjectKnowledgeRepository,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
+    private val transcriptSegmentRepository: TranscriptSegmentRepository,
+    private val applyTranscriptAnalysisRun: ApplyTranscriptAnalysisRunService,
+    private val proposalViewerQueryDao: ProposalViewerQueryDao,
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
@@ -217,6 +231,24 @@ class Fixtures(
         TranscriptionSession.create(noteId, null, Instant.now().plusSeconds(600)),
     )
 
+    /**
+     * 노트에 실시간 맥락 적용 한 번으로 명제를 판 1 로 만듭니다. 모두 발화 하나(1번 줄)를 인용하고
+     * [session] 을 쓰므로 노트마다 한 번만 부를 수 있습니다. 준 순서대로 돌려줍니다.
+     */
+    fun proposals(noteId: String, vararg items: Pair<ProposalKind, String>): List<ProposalRevisionProjection> {
+        val segment = TranscriptSegment.create(requireNotNull(session(noteId).id), noteId, 1, "발언", 0, 1_000)
+        val segmentId = requireNotNull(transcriptSegmentRepository.save(segment).id)
+        val deltas = items.map { (kind, content) ->
+            val citation = Citation(segmentId, CitationRole.SUPPORTS, "{}")
+            ProposalDelta(CreateOperation, null, kind, content, emptyList(), listOf(citation), "{}", "{}")
+        }
+        applyTranscriptAnalysisRun(
+            ApplyTranscriptAnalysisRunCommand(noteId, TSID.Factory.getTsid().toString(), 1, 1, deltas, emptyList()),
+        )
+        val byContent = proposalViewerQueryDao.findAllByNoteId(noteId).proposals.associateBy { it.content }
+        return items.map { byContent.getValue(it.second) }
+    }
+
     // 분석 성공 콜백이 만드는 검토본 1판을 그 노트의 원장 명제로 만듭니다. 이미 있으면 그대로입니다.
     fun meetingReview(noteId: String): MeetingReviewSnapshot =
         requireNotNull(TransactionTemplate(transactionManager).execute { createMeetingReview.ensure(noteId) })
@@ -237,11 +269,12 @@ class Fixtures(
     ): MeetingAnalysisRequest {
         val noteId = requireNotNull(note.id)
         val requestId = TSID.Factory.getTsid().toString()
-        val regions = if (summary == null) {
-            """["RELATIONS","EVALUATION"]"""
-        } else {
-            """["RELATIONS","EVALUATION","SUMMARY"]"""
-        }
+        val requested = listOfNotNull(
+            MeetingAnalysisRegion.RELATIONS,
+            MeetingAnalysisRegion.EVALUATION,
+            summary?.let { MeetingAnalysisRegion.SUMMARY },
+        )
+        val regions = requested.joinToString(",", "[", "]") { "\"${it.name}\"" }
         val summaryRegion = when (summary) {
             null -> ""
 
@@ -265,10 +298,10 @@ class Fixtures(
                 """"inputVersion":"fixture-input","status":"TERMINAL",""" +
                 """"requestedRegions":$regions,"regions":[$relationsRegion,""" +
                 """{"region":"EVALUATION","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}$summaryRegion]}"""
-        val request = MeetingAnalysisRequest.create(requestId, noteId, userId, body)
+        val request = MeetingAnalysisRequest.create(requestId, noteId, userId, body, requested)
         if (callback) {
             request.bindExecution(runId, "fixture-input")
-            request.storeCallback(receipt)
+            request.storeCallback(receipt, Instant.now())
         }
         return meetingAnalysisRequestJpaRepository.saveAndFlush(request)
     }
@@ -309,7 +342,10 @@ class Fixtures(
         return reviewItems.map { KnowledgeReference(it.itemId, it.revision) }
     }
 
-    /** 프로젝트 할 일 하나. 판 1 이력도 함께 남긴다. 확정 기록이 없으면 사람이 만든 할 일이다. */
+    /**
+     * 프로젝트 할 일 하나입니다. 판 1 이력도 함께 남깁니다. 확정 기록이 없으면 사람이 만든 할 일입니다. 프로젝트 승인 판은
+     * 올리지 않으므로 [approvalVersion] 은 변경분 조회를 보는 검사만 값을 줍니다.
+     */
     fun task(
         projectId: String,
         content: String = "할 일",
@@ -317,10 +353,11 @@ class Fixtures(
         approvalId: String? = null,
         changedBy: String = io.hypersistence.tsid.TSID.Factory.getTsid().toString(),
         assignee: com.heymoa.analysis.domain.Assignee? = null,
+        approvalVersion: Long = 1,
     ): ProjectTask {
         val task = projectKnowledgeRepository.saveTask(ProjectTask.create(projectId, content, taskStatus, assignee))
-        val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it) }
-            ?: ProjectTaskRevision.byMember(task, changedBy)
+        val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it, approvalVersion) }
+            ?: ProjectTaskRevision.byMember(task, changedBy, approvalVersion)
         projectKnowledgeRepository.saveTaskRevision(revision)
         return task
     }

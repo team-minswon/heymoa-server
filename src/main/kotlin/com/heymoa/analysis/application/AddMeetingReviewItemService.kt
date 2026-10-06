@@ -3,6 +3,7 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewRejectReason
@@ -73,8 +74,10 @@ class AddMeetingReviewItemService(
     }
 
     private fun hasTopic(noteId: String, ordinal: Int): Boolean {
-        val region = requests.findLatestByNoteId(noteId)?.callbackBody?.let(summaries::summary)
-        return region?.status == MeetingRegionStatus.SUCCEEDED &&
-            region.result?.clusters?.any { it.ordinal == ordinal } == true
+        val region = requests.findLatestByNoteIdRequesting(
+            noteId,
+            MeetingAnalysisRegion.SUMMARY,
+        )?.callbackBody?.let(summaries::summary)
+        return region?.status == MeetingRegionStatus.SUCCEEDED && ordinal in region.topicOrdinals
     }
 }

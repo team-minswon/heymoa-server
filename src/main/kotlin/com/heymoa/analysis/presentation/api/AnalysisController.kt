@@ -40,8 +40,8 @@ class AnalysisController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<MeetingAnalysisFlowResponse>> {
-        val status = getAnalysisFlowService(principal.userId, noteId)
-        return ResponseEntity.ok(AppResponse.success(MeetingAnalysisFlowResponse(noteId, status)))
+        val flow = getAnalysisFlowService(principal.userId, noteId)
+        return ResponseEntity.ok(AppResponse.success(MeetingAnalysisFlowResponse.from(noteId, flow)))
     }
 
     /** 분석 실패·요청 전 노트의 분석을 **멤버 누구나** 다시 요청한다. 결과는 콜백으로 오므로 202 다. */

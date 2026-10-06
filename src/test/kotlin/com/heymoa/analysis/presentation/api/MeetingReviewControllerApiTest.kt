@@ -252,7 +252,6 @@ class MeetingReviewControllerApiTest(
         given().cookie(cookieName(), accessToken(f.user)).get(summary).then().statusCode(200)
             .body("data.topics[0].members.size()", org.hamcrest.Matchers.equalTo(1))
             .body("data.topics[0].members[0].itemId", org.hamcrest.Matchers.equalTo(added))
-            .body("data.topics[0].members[0].uncertain", org.hamcrest.Matchers.equalTo(false))
     }
 
     @Test

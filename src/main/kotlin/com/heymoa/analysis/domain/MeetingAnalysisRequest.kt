@@ -16,7 +16,17 @@ class MeetingAnalysisRequest private constructor(
     @Column(length = 13, nullable = false, updatable = false) val noteId: String,
     @Column(length = 13, nullable = false, updatable = false) val requestedBy: String,
     @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val requestBody: String,
+    /** 본문의 `requestedRegions` 와 같은 값입니다. 영역을 요청한 최신 요청을 본문을 읽지 않고 고르려고 따로 둡니다. */
+    @Column(name = "requested_regions", columnDefinition = "TEXT", nullable = false, updatable = false)
+    protected val requestedRegionNames: String,
 ) : AuditableEntity() {
+    val requestedRegions: List<MeetingAnalysisRegion>
+        get() = requestedRegionNames.split(REGION_SEPARATOR).map(MeetingAnalysisRegion::valueOf)
+
+    /** 평가를 요청한 것은 옛 모양(판 없음) 요청뿐입니다. 판 2 요청은 평가를 요청하지 않습니다. */
+    val legacy: Boolean
+        get() = MeetingAnalysisRegion.EVALUATION in requestedRegions
+
     @Column(length = 13)
     var runId: String? = null
         protected set
@@ -38,12 +48,16 @@ class MeetingAnalysisRequest private constructor(
     var rejection: String? = null
         protected set
 
-    /** 1분 스윕이 한도를 넘겼는데 콜백이 없는 행에 한 번 적는다. 기록이지 상태가 아니다 — 흐름 판정은 [expired] 를 그대로 쓴다. */
+    /** 1분 스윕이 한도를 넘겼는데 종결 콜백이 없는 행에 한 번 적는다. 기록이지 상태가 아니다 — 흐름 판정은 [expired] 를 그대로 쓴다. */
     var expiredAt: Instant? = null
         protected set
 
     /** 한도를 넘긴 뒤 수락한 콜백의 시각. [expiredAt] 과 둘 다 있으면 만료로 보였다가 되돌아간 요청이다. */
     var lateCallbackAt: Instant? = null
+        protected set
+
+    /** 종결 콜백을 받은 시각입니다. 중간 콜백만 받은 동안은 비어 있어, 만료 스윕이 아직 끝나지 않은 요청으로 봅니다. */
+    var settledAt: Instant? = null
         protected set
 
     fun bindExecution(runId: String, inputVersion: String) {
@@ -56,14 +70,23 @@ class MeetingAnalysisRequest private constructor(
         this.inputVersion = inputVersion
     }
 
-    fun storeCallback(body: String) {
-        check(callbackBody == null) { "종결 본문은 수신 경계에서 중복을 확인한 뒤 한 번 저장합니다." }
+    /** [settledAt] 은 종결 콜백이면 받은 시각, 중간 콜백이면 null 입니다. */
+    fun storeCallback(body: String, settledAt: Instant?) {
+        check(callbackBody == null) { "첫 본문은 수신 경계에서 중복을 확인한 뒤 한 번 저장합니다." }
         callbackBody = body
+        this.settledAt = settledAt
     }
 
-    /** 종결 본문이 이미 있으면 거절이 그것을 덮지 않는다. 여러 번 거절되면 처음 것을 남긴다. */
+    /** 정해진 영역이 늘어난 누적 콜백으로 바꿉니다. 영역이 늘었는지, 겹친 영역이 같은지는 수신 경계에서 확인합니다. */
+    fun replaceCallback(body: String, settledAt: Instant?) {
+        check(callbackBody != null && rejectedAt == null) { "저장한 본문이 있고 거절되지 않은 요청만 바꿉니다." }
+        callbackBody = body
+        this.settledAt = settledAt
+    }
+
+    /** 저장한 본문은 지우지 않습니다. 이미 화면에 나간 영역이 뒤 콜백의 위반 때문에 사라지면 안 됩니다. 여러 번 거절되면 처음 것을 남깁니다. */
     fun reject(at: Instant, rejection: String): Boolean {
-        if (callbackBody != null || rejectedAt != null) return false
+        if (rejectedAt != null) return false
         rejectedAt = at
         this.rejection = rejection
         return true
@@ -83,7 +106,23 @@ class MeetingAnalysisRequest private constructor(
     }
 
     companion object {
-        fun create(id: String, noteId: String, requestedBy: String, body: String) =
-            MeetingAnalysisRequest(id, noteId, requestedBy, body)
+        private const val REGION_SEPARATOR = ","
+
+        fun create(
+            id: String,
+            noteId: String,
+            requestedBy: String,
+            body: String,
+            requestedRegions: List<MeetingAnalysisRegion> = MeetingAnalysisSchema.LEGACY_REGIONS,
+        ): MeetingAnalysisRequest {
+            require(requestedRegions.isNotEmpty()) { "요청 영역이 비었습니다." }
+            return MeetingAnalysisRequest(
+                id,
+                noteId,
+                requestedBy,
+                body,
+                requestedRegions.joinToString(REGION_SEPARATOR),
+            )
+        }
     }
 }

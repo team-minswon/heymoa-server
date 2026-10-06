@@ -163,6 +163,12 @@ analysis:
   # 분석 요청 뒤 콜백이 이만큼 안 오면 흐름 상태가 분석 실패다(APP-730). 요청은 큐로 가서(APP-752) ai 가 자리가
   # 날 때 집으므로, 큐 대기 SLO 5분 + ai 한 판 기한 300초(APP-735) + 여유 2분이다. 둘 중 하나를 바꾸면 같이 바꾼다
   request-timeout: PT12M
+  # 판 2 두 단계 요청(요청 A 는 회의 종료 즉시, 요청 B 는 화자 분리 뒤 담당만). heymoa-ai 가 판 2 를 처리하게 배포된 뒤에
+  # 켠다. 끄면 지금처럼 화자 분리를 기다린 요청 하나이고, 이미 보관된 판 2 요청은 그대로 끝난다
+  two-phase: false
+  # 판 2 요청 A 의 프로젝트 대비(RELATIONS)만 실패하면 RELATIONS 만 다시 요청하는 노트당 횟수. 0 이면 다시 요청하지 않는다.
+  # heymoa-ai 는 모델 호출 단위로만 재시도하므로 겹치지 않는다. 입력이 커서 실패한 것(INPUT_TOO_LARGE)은 다시 요청하지 않는다
+  relations-retry-attempts: 2
   # 프로젝트 개념 요약도 콜백이 이만큼 안 오면 읽을 때 FAILED 로 보인다(APP-807). 행은 안 바꿔서 늦은 콜백은 받는다.
   # 같은 큐라 request-timeout 과 같은 값에서 시작하고, 튜닝은 따로 한다
   project-summary-timeout: PT12M

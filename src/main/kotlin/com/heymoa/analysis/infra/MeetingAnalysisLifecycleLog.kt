@@ -34,6 +34,18 @@ class MeetingAnalysisLifecycleLog(private val clock: Clock) {
             )
         }
 
+    fun progressed(requestId: String, noteId: String, runId: String, succeeded: Int, failed: Int) = afterCommit {
+        log.info(
+            "회의 분석 중간 저장 완료: analysisRequestId={}, noteId={}, runId={}, " +
+                "succeededRegionCount={}, failedRegionCount={}",
+            requestId,
+            noteId,
+            runId,
+            succeeded,
+            failed,
+        )
+    }
+
     fun rejected(requestId: String, noteId: String, requestedAt: Instant) = afterCommit {
         log.info(
             "회의 분석 콜백 거절 기록 완료: analysisRequestId={}, noteId={}, elapsedSeconds={}",

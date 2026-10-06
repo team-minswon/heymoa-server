@@ -1,6 +1,7 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.domain.MeetingReviewItemRecord
+import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
@@ -13,4 +14,15 @@ interface ProjectKnowledgeRepository {
     fun saveTask(task: ProjectTask): ProjectTask
     fun saveTaskRevision(revision: ProjectTaskRevision): ProjectTaskRevision
     fun saveRelation(relation: KnowledgeRelation): KnowledgeRelation
+
+    /** 그 확정이 회의 원장에서 저장한 관계 중 아직 닫히지 않은 것. 원장 관계는 이유가 없어 이유가 있는 관계는 빠진다. */
+    fun findOpenLedgerRelations(
+        approvalId: String,
+        source: KnowledgeEndpoint,
+        target: KnowledgeEndpoint,
+        kind: String,
+    ): List<KnowledgeRelation>
+
+    /** 확정된 검토본의 포함 항목을 원장 명제 ID 로 찾는 끝점. 할 일은 승격된 할 일, 나머지는 검토 항목 자신이다. */
+    fun approvedEndpoints(noteId: String): Map<String, KnowledgeEndpoint>
 }

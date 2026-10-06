@@ -1,5 +1,9 @@
 package com.heymoa.note.presentation.ws
 
+import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisRegionState
+import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com.heymoa.note.presentation.ws.dto.NoteSubscriptionRejectedMessage
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
 import com.heymoa.proposal.domain.CitationRole
@@ -108,6 +112,27 @@ class NoteTopicWebSocketDocsTest {
                         role = CitationRole.SUPPORTS,
                     ),
                 ),
+            ),
+        ),
+        "MeetingAnalysisChanged" to NoteTopicMessage.MeetingAnalysisChanged(
+            occurredAt = "2026-08-25T01:02:03.456Z",
+            status = MeetingAnalysisFlowStatus.ANALYZING,
+            regions = listOf(
+                MeetingAnalysisFlowResponse.RegionResponse(
+                    MeetingAnalysisRegion.SUMMARY,
+                    MeetingAnalysisRegionState.SUCCEEDED,
+                ),
+                MeetingAnalysisFlowResponse.RegionResponse(
+                    MeetingAnalysisRegion.RELATIONS,
+                    MeetingAnalysisRegionState.PENDING,
+                ),
+            ),
+        ),
+        "RelationChanged" to NoteTopicMessage.RelationChanged(
+            occurredAt = "2026-08-25T01:02:03.456Z",
+            relations = listOf(
+                NoteTopicMessage.RelationChanged.Relation("0K9GVJT2C4Q2A", "0K9GVJT2C4Q2B", "SUPPORTS", true),
+                NoteTopicMessage.RelationChanged.Relation("0K9GVJT2C4Q2B", "0K9GVJT2C4Q2C", "SUPPORTS", false),
             ),
         ),
         "TranscriptAnalysisRunApplied" to NoteTopicMessage.TranscriptAnalysisRunApplied(

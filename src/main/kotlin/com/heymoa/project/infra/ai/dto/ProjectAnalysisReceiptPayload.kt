@@ -1,6 +1,7 @@
 package com.heymoa.project.infra.ai.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.heymoa.project.domain.ProjectAnalysisExecution
 import com.heymoa.project.domain.ProjectAnalysisOutcome
@@ -15,12 +16,14 @@ import tools.jackson.databind.JsonNode
  * 프로젝트 분석 실행 영수증의 전송 형태. 종결 callback 과 보관한 callback 원문이 같은 모양이라 한 벌만 둔다.
  * 형식 규칙은 validator 애노테이션이고, 깨지면 그 필드 경로가 거절 로그에 남는다.
  * 성공 결과 본문([result])의 모양은 목적별 결과 DTO 가 본다.
+ *
+ * `requestId` 와 `noteId` 는 옛 heymoa-ai 가 싣던 칸이라 받기만 하고 읽지 않습니다. 요청 ID 는 경로가 정본이고 노트는 늘
+ * 없습니다. 모르는 칸을 거절하는 읽기이므로 이 둘만 이름으로 지정해 버립니다.
  */
+@JsonIgnoreProperties("requestId", "noteId")
 data class ProjectAnalysisReceiptPayload(
-    val requestId: String,
     val runId: String,
     val projectId: String,
-    @param:JsonProperty(required = true) val noteId: String?,
     @field:NotBlank val inputVersion: String,
     val purpose: ProjectAnalysisPurpose,
     val status: ProjectAnalysisRunStatus,
@@ -31,10 +34,6 @@ data class ProjectAnalysisReceiptPayload(
 ) {
     /** 명시 null 과 생략을 같이 본다. 실패 callback 은 `result: null` 을 보낸다. */
     fun resultNode(): JsonNode? = result?.takeUnless { it.isNull }
-
-    @JsonIgnore
-    @AssertTrue
-    fun isNoteAbsent() = noteId == null
 
     @JsonIgnore
     @AssertTrue
@@ -69,7 +68,7 @@ data class ProjectAnalysisReceiptPayload(
     @AssertTrue
     fun isResultOnlyOnSuccess() = outcome == ProjectAnalysisOutcome.SUCCEEDED || resultNode() == null
 
-    fun execution() = ProjectAnalysisExecution(requestId, runId, projectId, inputVersion, purpose)
+    fun execution(requestId: String) = ProjectAnalysisExecution(requestId, runId, projectId, inputVersion, purpose)
 
     data class Error(@field:NotBlank val code: String, @field:NotBlank val message: String)
 }

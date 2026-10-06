@@ -11,6 +11,7 @@ import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisRegionState
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingEvaluationAxis
 import com.heymoa.analysis.domain.MeetingItemKind
@@ -37,6 +38,10 @@ import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.ProposalOperationKind
 import com.heymoa.proposal.domain.ProposalRevisionSource
 import com.heymoa.proposal.domain.ProposalStatus
+import com.heymoa.proposal.domain.RelationAppendStatus
+import com.heymoa.proposal.domain.RelationEventActor
+import com.heymoa.proposal.domain.RelationEventRejectReason
+import com.heymoa.proposal.domain.RelationEventType
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import com.heymoa.proposal.domain.operation.ProposalOperations
@@ -63,9 +68,12 @@ class ExposedEnumContractTest {
     fun `외부에 노출되는 도메인 enum의 값 집합은 계약이다`() {
         assertThat(AuthSessionState.entries.map { it.value })
             .containsExactly("authenticated", "anonymous", "refresh_required")
-        assertThat(names<MeetingAnalysisRegion>()).containsExactly("RELATIONS", "EVALUATION", "SUMMARY")
+        assertThat(
+            names<MeetingAnalysisRegion>(),
+        ).containsExactly("RELATIONS", "EVALUATION", "SUMMARY", "ITEM_ENRICHMENT")
         assertThat(names<MeetingAnalysisStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
         assertThat(names<MeetingRegionStatus>()).containsExactly("PENDING", "SUCCEEDED", "FAILED")
+        assertThat(names<MeetingAnalysisRegionState>()).containsExactly("PENDING", "SUCCEEDED", "FAILED", "SKIPPED")
         assertThat(names<MeetingRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")
         assertThat(names<MeetingEvaluationAxis>())
             .containsExactly("DECISION_CLARITY", "ACTION_SPECIFICITY", "REMAINING_QUESTIONS")
@@ -135,6 +143,11 @@ class ExposedEnumContractTest {
             "INSIGHT",
         )
         assertThat(names<ProposalStatus>()).containsExactly("OPEN", "CLOSED")
+        assertThat(names<RelationEventType>())
+            .containsExactly("ASSERTED", "INVALIDATED", "WITHDRAWN", "FLAGGED", "DIFF_FOR_REVIEW")
+        assertThat(names<RelationEventActor>()).containsExactly("AI", "USER")
+        assertThat(names<RelationAppendStatus>()).containsExactly("APPLIED", "REJECTED")
+        assertThat(names<RelationEventRejectReason>()).containsExactly("UNKNOWN_REVISION", "SAME_PROPOSAL")
         assertThat(names<ProposalCloseReason>()).containsExactly("RETRACTED", "RESOLVED")
         assertThat(names<ProposalOperationKind>())
             .containsExactly("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE")

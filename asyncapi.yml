@@ -231,6 +231,10 @@ channels:
         $ref: '#/components/messages/ProposalChanged'
       TranscriptAnalysisRunApplied:
         $ref: '#/components/messages/TranscriptAnalysisRunApplied'
+      MeetingAnalysisChanged:
+        $ref: '#/components/messages/MeetingAnalysisChanged'
+      RelationChanged:
+        $ref: '#/components/messages/RelationChanged'
 operations:
   connectTranscription:
     action: receive
@@ -312,6 +316,8 @@ operations:
       - $ref: '#/channels/noteTopic/messages/NoteRecordingStoppedEvent'
       - $ref: '#/channels/noteTopic/messages/ProposalChanged'
       - $ref: '#/channels/noteTopic/messages/TranscriptAnalysisRunApplied'
+      - $ref: '#/channels/noteTopic/messages/MeetingAnalysisChanged'
+      - $ref: '#/channels/noteTopic/messages/RelationChanged'
   receiveNoteSubscriptionFeedback:
     action: receive
     title: 노트 토픽 구독 거절 수신
@@ -1062,6 +1068,48 @@ components:
               rawDeltaSaturated: true
               semanticUnitSaturated: false
               appliedAt: '2026-08-25T01:02:03.456Z'
+    MeetingAnalysisChanged:
+      name: MeetingAnalysisChanged
+      title: 회의 뒤 분석 흐름 변경
+      summary: 요청 보관 · 콜백 저장 · 거절 커밋 뒤와 만료 기록 때 흐름 상태와 영역 진행을 알린다
+      description: |
+        결과 본문은 싣지 않는다. 화면은 받으면 필요한 조회(흐름 · 요약 · 검토본)를 부른다. 이벤트는 신호이고 정본이 아니라,
+        유실되면 화면은 GET /v1/notes/{noteId}/analyses/flow 로 다시 맞춘다. DIARIZING 은 이름만 옛 것이고 분석 전을 뜻한다.
+      payload:
+        $ref: '#/components/schemas/MeetingAnalysisChangedPayload'
+      examples:
+        - name: summaryReady
+          payload:
+            type: meeting-analysis.changed
+            occurredAt: '2026-08-25T01:02:03.456Z'
+            status: ANALYZING
+            regions:
+              - region: SUMMARY
+                status: SUCCEEDED
+              - region: RELATIONS
+                status: PENDING
+              - region: ITEM_ENRICHMENT
+                status: PENDING
+    RelationChanged:
+      name: RelationChanged
+      title: 회의 안 관계 변경
+      summary: 관계 사건 덧붙이기 커밋 뒤 열림 · 닫힘이 정해진 관계 키를 알린다
+      description: |
+        바퀴 하나에서 열리거나 닫힌 관계 키(양 끝 명제 · 종류)와 지금 열림 여부만 싣는다. 이력으로만 남는 사건(FLAGGED ·
+        DIFF_FOR_REVIEW)은 알리지 않는다. 화면은 받으면 GET /v1/notes/{noteId}/relations 를 다시 읽는다. 이벤트는 신호이고
+        정본이 아니라, 유실되면 입장 · 재연결 때의 조회가 다시 맞춘다.
+      payload:
+        $ref: '#/components/schemas/RelationChangedPayload'
+      examples:
+        - name: opened
+          payload:
+            type: relation.changed
+            occurredAt: '2026-08-25T01:02:03.456Z'
+            relations:
+              - sourceProposalId: 0K9GVJT2C4Q2A
+                targetProposalId: 0K9GVJT2C4Q2B
+                kind: SUPPORTS
+                open: true
   schemas:
     Tsid:
       type: string
@@ -1095,6 +1143,59 @@ components:
           $ref: '#/components/schemas/UtcMillisTimestamp'
         proposal:
           $ref: '#/components/schemas/ProposalRevision'
+    MeetingAnalysisChangedPayload:
+      type: object
+      additionalProperties: false
+      required: [type, occurredAt, status, regions]
+      properties:
+        type:
+          type: string
+          const: meeting-analysis.changed
+        occurredAt:
+          $ref: '#/components/schemas/UtcMillisTimestamp'
+        status:
+          type: string
+          enum: [NOT_APPLICABLE, DIARIZING, NOT_REQUESTED, ANALYZING, ANALYSIS_FAILED, REVIEWABLE, CONFIRMED]
+        regions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [region, status]
+            properties:
+              region:
+                type: string
+                enum: [RELATIONS, EVALUATION, SUMMARY, ITEM_ENRICHMENT]
+              status:
+                type: string
+                enum: [PENDING, SUCCEEDED, FAILED, SKIPPED]
+    RelationChangedPayload:
+      type: object
+      additionalProperties: false
+      required: [type, occurredAt, relations]
+      properties:
+        type:
+          type: string
+          const: relation.changed
+        occurredAt:
+          $ref: '#/components/schemas/UtcMillisTimestamp'
+        relations:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [sourceProposalId, targetProposalId, kind, open]
+            properties:
+              sourceProposalId:
+                $ref: '#/components/schemas/Tsid'
+              targetProposalId:
+                $ref: '#/components/schemas/Tsid'
+              kind:
+                type: string
+                minLength: 1
+              open:
+                type: boolean
     TranscriptAnalysisRunAppliedPayload:
       type: object
       additionalProperties: false

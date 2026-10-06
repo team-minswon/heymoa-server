@@ -35,8 +35,8 @@ class CreateProjectTaskService(
         val task = knowledge.saveTask(
             ProjectTask.create(command.projectId, command.content, assignee = command.assignee, due = command.due),
         )
-        knowledge.saveTaskRevision(ProjectTaskRevision.byMember(task, command.userId))
         project.advanceApproval()
+        knowledge.saveTaskRevision(ProjectTaskRevision.byMember(task, command.userId, project.approvalVersion))
         events.publishEvent(ProjectKnowledgeChangedEvent(command.projectId, command.userId))
         log.info(
             "할 일 생성 완료: userId={}, projectId={}, taskId={}, approvalVersion={}",

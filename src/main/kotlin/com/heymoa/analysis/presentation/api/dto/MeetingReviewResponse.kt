@@ -53,6 +53,7 @@ data class MeetingReviewItemResponse(
     val due: LocalDate?,
     val replacements: List<ReplacementResponse>,
     val taskChanges: List<TaskChangeResponse>,
+    val suggestedAssignment: SuggestedAssignmentResponse?,
 ) {
     data class CitationResponse(val segmentId: String, val role: CitationRole)
     data class OriginalProposalResponse(val proposalId: String, val revision: Long)
@@ -89,6 +90,9 @@ data class MeetingReviewItemResponse(
         val decision: MeetingSuggestionDecision?,
     )
 
+    /** 화자 분리 뒤 판정한 이 할 일의 담당 · 기한 제안. 사람이 받으면 항목 수정으로 반영합니다. */
+    data class SuggestedAssignmentResponse(val assignee: AssigneeResponse?, val due: LocalDate?)
+
     data class AssigneeValueResponse(val value: AssigneeResponse?)
     data class DueValueResponse(val value: LocalDate?)
 
@@ -118,6 +122,12 @@ data class MeetingReviewItemResponse(
                 },
                 suggestions?.taskChanges.orEmpty().map {
                     taskChange(noteId, it, assignees, decided[it.target.itemId])
+                },
+                suggestions?.assignment?.let { assignment ->
+                    SuggestedAssignmentResponse(
+                        assignment.assignee?.toAssignee(noteId)?.let(assignees::get)?.let(AssigneeResponse::from),
+                        assignment.due,
+                    )
                 },
             )
         }

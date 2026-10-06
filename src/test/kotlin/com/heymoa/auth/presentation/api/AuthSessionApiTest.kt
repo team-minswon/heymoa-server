@@ -18,6 +18,7 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet
 import org.springframework.security.oauth2.jwt.JwtEncoder
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 class AuthSessionApiTest(
     private val fixtures: Fixtures,
@@ -45,7 +46,12 @@ class AuthSessionApiTest(
     fun `유효 access는 현재 사용자를 반환하고 refresh 세션을 변경하지 않습니다`() {
         val user = fixtures.user("로그인 사용자", "session@example.com")
         val before = sessions.saveAndFlush(
-            Session(requireNotNull(user.id), refreshTokenGenerator.hash("refresh"), Instant.now().plusSeconds(3600)),
+            // DB 는 마이크로초까지 저장합니다. 나노초 시계 값을 그대로 쓰면 다시 읽은 값과 저장 정밀도만큼 어긋납니다
+            Session(
+                requireNotNull(user.id),
+                refreshTokenGenerator.hash("refresh"),
+                Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.MICROS),
+            ),
         )
         val response = given().cookie(cookieName(), accessToken(user)).cookie(refreshCookieName, "refresh")
             .get("/v1/auth/session").then().statusCode(200)
