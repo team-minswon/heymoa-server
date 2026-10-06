@@ -7,6 +7,7 @@ import org.springframework.security.authentication.AuthenticationProvider
 import org.springframework.security.core.Authentication
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientAuthenticationToken
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2RefreshTokenAuthenticationToken
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
@@ -53,7 +54,7 @@ class SerializedRefreshTokenProvider(
         val now = clock.instant()
         val authorizationId = storageRepository.lockAuthorizationByRefreshToken(stored)
         if (authorizationId == null) {
-            refreshHandler.onStaleRefreshToken(stored, now)
+            refreshHandler.onStaleRefreshToken(stored, requestingClientId(authentication), now)
             throw OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT)
         }
         if (!refreshHandler.isDelegationActive(authorizationId, now)) {
@@ -64,5 +65,12 @@ class SerializedRefreshTokenProvider(
         val refreshed = delegate.authenticate(authentication)
         refreshHandler.retire(stored, authorizationId, expiresAt, now)
         return refreshed
+    }
+
+    /** 클라이언트 인증을 지난 뒤라 등록 클라이언트가 있다. 현재 refresh 의 소유 대조는 SAS 갱신 처리가 한다. */
+    private fun requestingClientId(authentication: Authentication): String {
+        val refresh = authentication as OAuth2RefreshTokenAuthenticationToken
+        val client = refresh.principal as OAuth2ClientAuthenticationToken
+        return requireNotNull(client.registeredClient).id
     }
 }

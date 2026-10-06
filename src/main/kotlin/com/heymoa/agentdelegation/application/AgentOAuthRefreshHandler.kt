@@ -35,9 +35,21 @@ class AgentOAuthRefreshHandler(
      * 현재 refresh 가 아닌 값이 왔다. 모르는 값이면 아무것도 하지 않는다. 바뀐 refresh 면 유예 밖에서 그 위임을 사유
      * [AgentDelegationRevokeReason.REFRESH_TOKEN_REUSED] 로 회수한다 — 이미 회수됐으면 처음 사유를 둔다. 위임 행은 다른
      * 회수와 같이 잠그고 쓴다. 부르는 쪽은 어느 경우든 거절한다.
+     *
+     * **요청한 클라이언트가 그 refresh 를 받은 클라이언트일 때만 회수한다.** 다른 등록 클라이언트의 `client_id` 로 남의 바뀐
+     * refresh 를 보내 그 연결을 끊게 할 수 있어서다 — 기밀 클라이언트의 비밀을 몰라도 공개 클라이언트 하나만 등록하면 된다.
+     * [requestingClientId] 는 인증된 등록 클라이언트의 id(`oauth2_registered_client.id`)다.
      */
-    fun onStaleRefreshToken(storedRefreshToken: String, now: Instant) {
+    fun onStaleRefreshToken(storedRefreshToken: String, requestingClientId: String, now: Instant) {
         val retired = storageRepository.findRetiredRefreshToken(storedRefreshToken) ?: return
+        val credential = credentialRepository.findByOauthAuthorizationId(retired.authorizationId)
+        if (credential?.oauthRegisteredClientId != requestingClientId) {
+            log.info(
+                "외부 에이전트 OAuth refresh 거절: authorizationId={}, reason=client_mismatch",
+                retired.authorizationId,
+            )
+            return
+        }
         if (now.isBefore(retired.retiredAt.plus(properties.refreshReuseGrace))) {
             log.info(
                 "외부 에이전트 OAuth refresh 재시도 거절: authorizationId={}, reason=within_grace",
@@ -45,8 +57,8 @@ class AgentOAuthRefreshHandler(
             )
             return
         }
-        val delegationId = credentialRepository.findByOauthAuthorizationId(retired.authorizationId)?.delegationId
-        delegationId?.let(delegationRepository::findByIdForUpdate)
+        val delegationId = credential.delegationId
+        delegationRepository.findByIdForUpdate(delegationId)
             ?.revoke(AgentDelegationRevokeReason.REFRESH_TOKEN_REUSED, now)
         log.warn(
             "외부 에이전트 OAuth refresh 재사용 회수: delegationId={}, authorizationId={}, reason=refresh_token_reused",

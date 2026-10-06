@@ -122,6 +122,34 @@ class AgentOAuthTokenFlowIT(
         ).isEqualTo(400)
     }
 
+    /** 다른 클라이언트의 `client_id` 로 남의 바뀐 refresh 를 보내 그 연결을 끊게 할 수 없어야 한다. */
+    @Test
+    fun `다른 클라이언트가 남의 바뀐 refresh 를 보내면 거절만 하고 그 위임은 회수하지 않는다`() {
+        val approved = approve()
+        val firstRefresh = json(oauth.exchange(approved.client.clientId, approved.code))["refresh_token"] as String
+        val second = json(oauth.refresh(approved.client.clientId, firstRefresh))
+        ageRetired(firstRefresh)
+        val other = oauth.client()
+
+        val forged = oauth.refresh(other.clientId, firstRefresh)
+
+        assertThat(json(forged, status = 400)["error"]).isEqualTo("invalid_grant")
+        assertThat(delegationOf(approved).revokedAt).isNull()
+        assertThat(mcp.callTool(second["access_token"] as String, "list_projects").status).isEqualTo(200)
+    }
+
+    @Test
+    fun `갱신 요청의 resource 가 MCP 주소가 아니면 invalid_target 이고 refresh 는 바뀌지 않는다`() {
+        val approved = approve()
+        val refresh = json(oauth.exchange(approved.client.clientId, approved.code))["refresh_token"] as String
+
+        val rejected = oauth.refresh(approved.client.clientId, refresh, resource = "https://evil.example/mcp")
+        val accepted = oauth.refresh(approved.client.clientId, refresh)
+
+        assertThat(json(rejected, status = 400)["error"]).isEqualTo("invalid_target")
+        assertThat(json(accepted)["refresh_token"] as String).startsWith("hmr_")
+    }
+
     @Test
     fun `바뀐 refresh 를 유예 안에 다시 쓰면 거절만 하고 위임과 새 토큰은 살아 있다`() {
         val approved = approve()

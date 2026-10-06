@@ -43,6 +43,7 @@ import org.springframework.security.oauth2.server.authorization.converter.OAuth2
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings
 import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2AuthorizationCodeAuthenticationConverter
 import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2AuthorizationCodeRequestAuthenticationConverter
+import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2RefreshTokenAuthenticationConverter
 import org.springframework.security.oauth2.server.resource.web.OAuth2ProtectedResourceMetadataFilter
 import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
@@ -135,13 +136,14 @@ class AgentOAuthSecurityConfig(
                 }
                 server.tokenEndpoint { endpoint ->
                     endpoint.accessTokenRequestConverters { converters ->
+                        // 코드 교환과 갱신 모두 resource 를 본다 — SAS 는 둘 다 검사하지 않는다
                         converters.replaceAll {
-                            if (it is OAuth2AuthorizationCodeAuthenticationConverter) {
-                                resourceChecks.tokenRequest(
-                                    it,
-                                )
-                            } else {
-                                it
+                            when (it) {
+                                is OAuth2AuthorizationCodeAuthenticationConverter,
+                                is OAuth2RefreshTokenAuthenticationConverter,
+                                -> resourceChecks.tokenRequest(it)
+
+                                else -> it
                             }
                         }
                     }

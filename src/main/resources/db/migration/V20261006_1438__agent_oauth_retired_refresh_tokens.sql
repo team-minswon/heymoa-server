@@ -19,3 +19,7 @@ CREATE TABLE agent_oauth_retired_refresh_tokens
 );
 
 CREATE INDEX idx_agent_oauth_retired_refresh_tokens_expires_at ON agent_oauth_retired_refresh_tokens (expires_at);
+
+-- 갱신은 refresh 값(digest)으로 인가 기록을 잠그고 찾는다. 기록은 refresh 가 만료될 때까지(90일) 남으므로 인덱스가 없으면
+-- 요청마다 표 전체를 훑는다
+CREATE INDEX idx_oauth2_authorization_refresh_token_value ON oauth2_authorization (refresh_token_value);
