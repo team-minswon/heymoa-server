@@ -60,7 +60,7 @@ class AgentOAuthTokenFlowIT(
     }
 
     @Test
-    fun `허락으로 받은 코드를 한 시간짜리 hmo_ access 토큰으로 바꾸고 refresh 토큰은 주지 않는다`() {
+    fun `허락으로 받은 코드를 한 시간짜리 hmo_ access 토큰과 hmr_ refresh 토큰으로 바꾼다`() {
         val approved = approve()
 
         val token = json(oauth.exchange(approved.client.clientId, approved.code))
@@ -69,7 +69,7 @@ class AgentOAuthTokenFlowIT(
         assertThat(token["token_type"]).isEqualTo("Bearer")
         assertThat((token["expires_in"] as Number).toLong()).isBetween(3_590L, 3_600L)
         assertThat(token["scope"]).isEqualTo("mcp:read")
-        assertThat(token.keys).doesNotContain("refresh_token")
+        assertThat(token["refresh_token"] as String).startsWith("hmr_")
     }
 
     @Test

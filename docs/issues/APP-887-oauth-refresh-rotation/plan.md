@@ -33,7 +33,7 @@
 | `ad/application/AgentOAuthStorageRepository.kt` (+ Impl) | 인가 기록 잠금(state·코드)과 정리 | refresh 로 잠금, 「바뀐 refresh」 기록·조회·만료 행 정리를 더한다. 「토큰이 끝난 기록」 조건에 refresh 만료를 넣는다. 「바뀐 refresh」 표도 SAS 옆 표라 같은 `JdbcTemplate` 저장소에 둔다 — 엔티티를 따로 만들지 않는다 |
 | `ad/application/CleanupAgentOAuthStorageService.kt` | 정리 다섯 갈래 | 「바뀐 refresh」 만료 행 정리를 더한다 |
 | `ad/application/AgentTokenCodec.kt` | `hm_`·`hmo_` | `OAUTH_REFRESH_PREFIX = "hmr_"` 와 `oauthRefreshToken()` |
-| `ad/infra/oauth/AgentOAuthAccessTokenGenerator.kt` → `AgentOAuthTokenGenerator.kt` | access 만, refresh 는 null | refresh 도 만든다(`hmr_`, `refreshTokenTtl`). 이름을 바꾼다 |
+| `ad/infra/oauth/AgentOAuthTokenGenerator.kt` → `AgentOAuthTokenGenerator.kt` | access 만, refresh 는 null | refresh 도 만든다(`hmr_`, `refreshTokenTtl`). 이름을 바꾼다 |
 | `ad/infra/oauth/AgentOAuthProperties.kt` | `accessTokenTtl`·`authorizationRetention` 등 | `refreshTokenTtl`(90일), `refreshReuseGrace`(10초) |
 | `ad/infra/oauth/AgentOAuthRegisteredClients.kt` | (신규) | 등록 클라이언트 저장소를 감싸 읽은 클라이언트의 토큰 설정을 `reuseRefreshTokens=false` 로 덮는다. 저장은 그대로 넘긴다 |
 | `ad/infra/oauth/AgentOAuthStorageConfig.kt` | JDBC 등록 저장소 그대로 | 위 감싼 것을 빈으로 |

@@ -91,6 +91,24 @@ class AgentOAuthStorageIT(
         assertThat(restored.additionalParameters).containsEntry("code_challenge_method", "S256")
     }
 
+    /** APP-887: SAS 기본(`reuseRefreshTokens=true`)으로 저장된 등록도 읽으면 교체가 켜져 있다. 저장된 행은 그대로다. */
+    @Test
+    fun `등록 클라이언트를 읽으면 저장된 설정과 상관없이 refresh 교체가 켜져 있다`() {
+        val client = publicClient()
+        assertThat(client.tokenSettings.isReuseRefreshTokens).isTrue()
+
+        clients.save(client)
+
+        assertThat(requireNotNull(clients.findByClientId(client.clientId)).tokenSettings.isReuseRefreshTokens).isFalse()
+        assertThat(requireNotNull(clients.findById(client.id)).tokenSettings.isReuseRefreshTokens).isFalse()
+        val stored = jdbcTemplate.queryForObject(
+            "select token_settings from oauth2_registered_client where id = ?",
+            String::class.java,
+            client.id,
+        )
+        assertThat(stored).contains("\"settings.token.reuse-refresh-tokens\":true")
+    }
+
     @Test
     fun `인가 코드와 access 토큰은 digest 로만 저장되고 원문으로 찾힌다`() {
         val authorization =

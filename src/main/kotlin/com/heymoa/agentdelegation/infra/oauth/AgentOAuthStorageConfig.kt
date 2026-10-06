@@ -24,7 +24,7 @@ import org.springframework.security.oauth2.server.authorization.settings.Authori
 class AgentOAuthStorageConfig {
     @Bean
     fun registeredClientRepository(jdbcTemplate: JdbcTemplate): RegisteredClientRepository =
-        JdbcRegisteredClientRepository(jdbcTemplate)
+        AgentOAuthRegisteredClients(JdbcRegisteredClientRepository(jdbcTemplate))
 
     @Bean
     fun oauth2AuthorizationService(

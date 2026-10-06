@@ -26,6 +26,16 @@ data class AgentOAuthProperties(
      * 얼마나 사는지의 상한이다.
      */
     val accessTokenTtl: Duration = Duration.ofHours(1),
+    /**
+     * refresh 토큰 수명(APP-887). 갱신할 때마다 새로 나오므로 「얼마나 안 쓰면 다시 허락하나」다. 위임의 유휴 만료(90일)와
+     * 같게 두어 규칙을 하나로 둔다.
+     */
+    val refreshTokenTtl: Duration = Duration.ofDays(90),
+    /**
+     * 바뀐 refresh 가 이 안에 다시 오면 재시도·동시 요청으로 보고 회수하지 않는다(APP-887). 그 안에서도 토큰은 더 나가지
+     * 않는다. 길수록 공격자 바로 뒤의 정상 갱신을 놓칠 확률이 커진다(1시간 갱신 주기에서 10초는 약 0.3%).
+     */
+    val refreshReuseGrace: Duration = Duration.ofSeconds(10),
     /** 동의 전에 멈춘 인가 기록과 토큰이 모두 끝난 인가 기록을 이만큼 두고 지운다(APP-886). */
     val authorizationRetention: Duration = Duration.ofDays(1),
 ) {
