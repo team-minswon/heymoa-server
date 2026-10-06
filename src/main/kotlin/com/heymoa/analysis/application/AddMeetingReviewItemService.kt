@@ -78,7 +78,6 @@ class AddMeetingReviewItemService(
             noteId,
             MeetingAnalysisRegion.SUMMARY,
         )?.callbackBody?.let(summaries::summary)
-        return region?.status == MeetingRegionStatus.SUCCEEDED &&
-            region.result?.clusters?.any { it.ordinal == ordinal } == true
+        return region?.status == MeetingRegionStatus.SUCCEEDED && ordinal in region.topicOrdinals
     }
 }

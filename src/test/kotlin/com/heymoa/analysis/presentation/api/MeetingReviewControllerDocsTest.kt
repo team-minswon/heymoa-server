@@ -15,6 +15,7 @@ import com.heymoa.analysis.application.dto.DecisionChange
 import com.heymoa.analysis.application.dto.DueChange
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.MeetingAssigneeReference
+import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
@@ -144,6 +145,12 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                         "회의에서 끝났다고 말했습니다",
                         listOf(DocsFixtures.SEGMENT_ID),
                     ),
+                ),
+                MeetingItemEnrichmentResult.Assignment(
+                    reference,
+                    MeetingAssigneeReference.Participant(Assignee.user(DocsFixtures.MEMBER_ID)),
+                    due,
+                    listOf(DocsFixtures.SEGMENT_ID),
                 ),
             ),
         )
@@ -283,7 +290,6 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
 
     private fun summary(): MeetingReviewSummary {
         val item = DocsFixtures.MEETING_ITEM_ID
-        val key = MeetingReviewSummary.RelationKey(item, item, "RESOLVES")
         return MeetingReviewSummary(
             MeetingReviewSummaryStatus.SUCCEEDED,
             DocsFixtures.ANALYSIS_ID,
@@ -295,26 +301,11 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                     "배포 일정",
                     item,
                     item,
-                    listOf(MeetingReviewSummary.Member(item, ProposalKind.DECISION, false)),
+                    listOf(MeetingReviewSummary.Member(item, ProposalKind.DECISION)),
                     listOf(item),
-                    listOf(
-                        MeetingReviewSummary.Relation(
-                            key,
-                            "해결",
-                            "결정이 이슈를 풀었습니다",
-                            MeetingRelationJudgment.PROPOSED,
-                            listOf(DocsFixtures.SEGMENT_ID),
-                        ),
-                    ),
-                    listOf(MeetingReviewSummary.Sentence("목요일에 배포하기로 했습니다", listOf(item), listOf(key))),
-                    MeetingReviewSummary.Outline(
-                        listOf(MeetingReviewSummary.DecisionEntry(item, listOf(item))),
-                        listOf(MeetingReviewSummary.ActionItemEntry(item, listOf(item))),
-                        listOf(MeetingReviewSummary.IssueEntry(item, listOf(item), listOf(item))),
-                        listOf(item),
-                    ),
+                    listOf(MeetingReviewSummary.Relation(item, item, "RESOLVES", "해결")),
+                    listOf(MeetingReviewSummary.Sentence("목요일에 배포하기로 했습니다", listOf(item))),
                     listOf(item),
-                    MeetingReviewSummary.Signals(3, 2, 1, 4),
                 ),
             ),
         )

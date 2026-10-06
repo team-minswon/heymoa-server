@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
@@ -16,34 +17,37 @@ class MeetingReviewSuggestionHandler(
     private val requests: MeetingAnalysisRequestRepository,
     private val results: MeetingRelationsResultReader,
 ) {
-    /** 노트의 최신 분석 요청으로 [suggestionsOf] 를 계산합니다. RELATIONS 가 성공하지 않았으면 제안이 없습니다. */
+    /** 노트의 최신 RELATIONS · ITEM_ENRICHMENT 결과로 [suggestionsOf] 를 계산합니다. 성공한 영역이 없으면 그 제안이 없습니다. */
     fun suggestions(noteId: String, items: List<MeetingReviewItem>): Map<String, MeetingReviewSuggestions> {
-        val result =
-            requests.findLatestByNoteIdRequesting(
-                noteId,
-                MeetingAnalysisRegion.RELATIONS,
-            )?.callbackBody?.let(results::relations)
-                ?: return emptyMap()
-        return suggestionsOf(result, items)
+        val relations = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.RELATIONS)
+            ?.callbackBody?.let(results::relations)
+        val enrichment = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT)
+            ?.callbackBody?.let(results::enrichment)
+        return suggestionsOf(relations, items, enrichment)
     }
 
     /**
-     * 제안이 있는 검토 항목만 담습니다. 대체는 끝내자는(endsTarget) 제안 관계, 할 일 변경은 그 명제에서 온 변경 제안입니다.
-     * 이미 읽은 결과로 도는 계산이라 확정은 확정 근거가 읽은 결과를 넘깁니다.
+     * 제안이 있는 검토 항목만 담습니다. 대체는 끝내자는(endsTarget) 제안 관계, 할 일 변경은 그 명제에서 온 변경 제안, 담당 · 기한은
+     * 그 할 일 명제의 판정입니다. 이미 읽은 결과로 도는 계산이라 확정은 확정 근거가 읽은 결과를 넘깁니다.
      */
     fun suggestionsOf(
-        result: MeetingRelationsResult,
+        result: MeetingRelationsResult?,
         items: List<MeetingReviewItem>,
-    ): Map<String, MeetingReviewSuggestions> = items.mapNotNull { item ->
-        val proposalId = item.originalProposalRef?.proposalId ?: return@mapNotNull null
-        val replacements = result.projectRelations.filter {
-            it.source.proposalId == proposalId && it.endsTarget && it.judgment == MeetingRelationJudgment.PROPOSED
-        }
-        val taskChanges = result.taskChanges.filter { it.proposal.proposalId == proposalId }
-        if (replacements.isEmpty() && taskChanges.isEmpty()) {
-            null
-        } else {
-            item.itemId to MeetingReviewSuggestions(replacements, taskChanges)
-        }
-    }.toMap()
+        enrichment: MeetingItemEnrichmentResult? = null,
+    ): Map<String, MeetingReviewSuggestions> {
+        val assignments = enrichment?.assignments.orEmpty().associateBy { it.proposal.proposalId }
+        return items.mapNotNull { item ->
+            val proposalId = item.originalProposalRef?.proposalId ?: return@mapNotNull null
+            val replacements = result?.projectRelations.orEmpty().filter {
+                it.source.proposalId == proposalId && it.endsTarget && it.judgment == MeetingRelationJudgment.PROPOSED
+            }
+            val taskChanges = result?.taskChanges.orEmpty().filter { it.proposal.proposalId == proposalId }
+            val assignment = assignments[proposalId]
+            if (replacements.isEmpty() && taskChanges.isEmpty() && assignment == null) {
+                null
+            } else {
+                item.itemId to MeetingReviewSuggestions(replacements, taskChanges, assignment)
+            }
+        }.toMap()
+    }
 }

@@ -353,6 +353,15 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     }
 
     @Test
+    fun `판 2 는 RELATIONS 를 기다리지 않고 처음 저장된 중간 콜백에서 검토본을 만든다`() {
+        val requestId = v2Request()
+
+        receiveV2(requestId, "RUNNING", summaryRegion("요약"))
+
+        assertThat(reviews.findByNoteId(requireNotNull(requests.findById(requestId)).noteId)).isNotNull()
+    }
+
+    @Test
     fun `같거나 줄어든 콜백과 종결 뒤 중간 콜백은 아무것도 바꾸지 않는다`() {
         val requestId = v2Request()
         receiveV2(requestId, "TERMINAL", summaryRegion("요약"), relationsRegion())

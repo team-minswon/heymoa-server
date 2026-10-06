@@ -79,7 +79,7 @@ class MeetingAnalysisCallbackReaderTest {
     }
 
     @Test
-    fun `RELATIONS 가 실패했는데 SUMMARY 가 성공이면 거절합니다`() {
+    fun `옛 원문은 RELATIONS 가 실패해도 SUMMARY 를 받는다`() {
         val body = summaryCallback()
         (body["regions"][0] as ObjectNode).apply {
             put("status", "FAILED")
@@ -87,15 +87,8 @@ class MeetingAnalysisCallbackReaderTest {
             putObject("error").put("code", "MODEL").put("message", "실패")
         }
 
-        assertThat(rejected(body).rules).containsExactly(MeetingAnalysisRejectReason.SUMMARY_WITHOUT_RELATIONS)
-    }
-
-    @Test
-    fun `RELATIONS 결과에 없는 관계 키를 가리키면 거절합니다`() {
-        val body = summaryCallback()
-        (body["regions"][1]["result"]["clusters"][0]["relations"][0] as ObjectNode).put("kind", "RESOLVES")
-
-        assertThat(rejected(body).rules).containsExactly(MeetingAnalysisRejectReason.SUMMARY_RELATION_UNKNOWN)
+        assertThat(reader.read(requestId, body.toString()).results).containsKey(MeetingAnalysisRegion.SUMMARY)
+        assertThat(reader.summary(body.toString())?.relations).isEmpty()
     }
 
     @Test

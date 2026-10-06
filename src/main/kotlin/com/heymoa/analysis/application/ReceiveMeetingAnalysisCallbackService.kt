@@ -71,13 +71,12 @@ class ReceiveMeetingAnalysisCallbackService(
             afterCommit { metrics.lateCallback(AnalysisRequestMetrics.KIND_MEETING) } // 롤백·재시도에 두 번 세지 않게
             lifecycle.lateCallback(requestId, request.noteId, request.expiredAt != null, request.createdAt)
         }
-        // 검토 가능해지는 순간 검토본이 있어야 한다. RELATIONS 가 실패한 콜백은 분석 실패라 만들지 않고,
-        // 재요청 뒤 늦게 온 옛 요청의 콜백은 흐름 상태가 보지 않으므로 이력으로만 남긴다
-        val latest =
-            requests.findLatestByNoteIdRequesting(request.noteId, MeetingAnalysisRegion.RELATIONS)?.id == requestId
-        if (command.receipt.relationsSucceeded && latest) {
-            reviews.ensure(request.noteId, relations?.assignments.orEmpty())
+        // 요약이 검토 항목 ID 를 가리키므로 처음 저장된 콜백 때 원장 명제로 검토본을 만든다(있으면 그대로). 재요청 뒤 늦게 온
+        // 옛 요청의 콜백은 흐름 상태가 보지 않으므로 이력으로만 남긴다
+        val latest = request.requestedRegions.all {
+            requests.findLatestByNoteIdRequesting(request.noteId, it)?.id == requestId
         }
+        if (latest) reviews.ensure(request.noteId, relations?.assignments.orEmpty())
         val succeeded = command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED }
         val failed = command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED }
         if (terminal) {

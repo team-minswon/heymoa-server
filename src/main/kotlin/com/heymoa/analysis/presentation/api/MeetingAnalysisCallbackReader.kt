@@ -3,9 +3,11 @@ package com.heymoa.analysis.presentation.api
 import com.heymoa.analysis.application.MeetingRelationsResultReader
 import com.heymoa.analysis.application.MeetingSummaryReader
 import com.heymoa.analysis.application.dto.MeetingAnalysisResult
+import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingSummaryRegion
 import com.heymoa.analysis.application.dto.MeetingSummaryResult
+import com.heymoa.analysis.application.dto.MeetingTopicRelation
 import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
@@ -53,19 +55,27 @@ class MeetingAnalysisCallbackReader(
         return relationsOf(payload.schemaVersion, payload.regions)
     }
 
-    /** 원문을 한 번 읽어 SUMMARY 가 성공했으면 조립에 쓸 같은 callback 의 RELATIONS 결과도 함께 담습니다. */
+    override fun enrichment(callbackBody: String): MeetingItemEnrichmentResult? =
+        succeeded(receipts.stored(callbackBody).regions, MeetingAnalysisRegion.ITEM_ENRICHMENT)?.let { node ->
+            storedAiResult { itemEnrichment.readValue<MeetingItemEnrichmentResultRequest>(node) }.toResult()
+        }
+
+    /** 원문을 한 번 읽는다. 옛 원문의 SUMMARY 가 성공했으면 같은 callback 의 회의 안 관계도 함께 담는다. */
     override fun summary(callbackBody: String): MeetingSummaryRegion? {
-        val regions = receipts.stored(callbackBody).regions
-        val region = regions.singleOrNull { it.region == MeetingAnalysisRegion.SUMMARY } ?: return null
-        val result = region.result?.let(::summaryOf)
-        return MeetingSummaryRegion(
-            region.status,
-            region.resultVersion,
-            result,
-            result?.let {
-                relationsOf(null, regions)
-            },
-        )
+        val payload = receipts.stored(callbackBody)
+        val region = payload.regions.singleOrNull { it.region == MeetingAnalysisRegion.SUMMARY } ?: return null
+        val node = region.result
+        if (payload.schemaVersion != null) {
+            val agenda = node?.let {
+                storedAiResult { agendaSummary.readValue<MeetingAgendaSummaryResultRequest>(it) }.toResult()
+            }
+            return MeetingSummaryRegion(region.status, region.resultVersion, agenda, null, emptyList())
+        }
+        val legacy = node?.let(::summaryOf)
+        val relations = legacy?.let { relationsOf(null, payload.regions)?.relations }.orEmpty().map {
+            MeetingTopicRelation(it.source.proposalId, it.target.proposalId, it.kind, it.label)
+        }
+        return MeetingSummaryRegion(region.status, region.resultVersion, null, legacy, relations)
     }
 
     override fun overview(callbackBody: String): String? {
@@ -95,8 +105,7 @@ class MeetingAnalysisCallbackReader(
         regions.singleOrNull { it.region == region && it.status == MeetingRegionStatus.SUCCEEDED }?.result
 
     /**
-     * 영역마다 결과 DTO 로 읽은 뒤 영역 사이 규칙을 봅니다. SUMMARY 는 같은 callback 의 RELATIONS 결과 위에서만 뜻이 있어,
-     * RELATIONS 가 성공해야 하고 SUMMARY 가 가리키는 관계가 그 결과에 있어야 합니다.
+     * 영역마다 결과 DTO 로 읽습니다. 영역은 서로를 참조하지 않아 영역 사이 규칙은 없습니다.
      */
     fun read(analysisRequestId: String, body: String): ReceiveMeetingAnalysisCommand {
         val payload = receipts.received(analysisRequestId, body)
@@ -111,13 +120,6 @@ class MeetingAnalysisCallbackReader(
         val results = payload.results().mapValues { (region, node) ->
             result(analysisRequestId, payload.schemaVersion, region, node)
         }
-        val relations = results[MeetingAnalysisRegion.RELATIONS] as? MeetingRelationsResult
-        val summary = results[MeetingAnalysisRegion.SUMMARY] as? MeetingSummaryResult
-        reject(
-            MeetingAnalysisRejectReason.SUMMARY_WITHOUT_RELATIONS to (summary != null && relations == null),
-            MeetingAnalysisRejectReason.SUMMARY_RELATION_UNKNOWN to
-                (summary != null && relations != null && !relations.relationKeys.containsAll(summary.relationKeys)),
-        ) { AiResultInvalidException(analysisRequestId, rules = it) }
         return ReceiveMeetingAnalysisCommand(payload.toReceipt(), results, body)
     }
 
