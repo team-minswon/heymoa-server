@@ -90,12 +90,15 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
 
     private fun read(source: MeetingAnalysisSource, ended: Boolean, stage: MeetingAnalysisStage): Map<String, Any?> {
         val facts = source.contents
-        val speakersProcessed = stage.withSpeakers && facts.diarization?.outcome == DiarizationOutcome.SUCCEEDED
+        val sourceSegmentIds = facts.diarization?.speakerSourceSegmentIds?.takeIf { stage.withSpeakers }
+        // heymoa-ai 는 화자 처리를 했다면서 출처 줄이 없는 요청을 실패시킵니다. 화자 분리가 성공했어도 그 뒤 화자 라벨이 바뀌어
+        // 출처 줄을 세울 수 없으면 화자 처리 전으로 보내, 같은 이유로 계속 실패하지 않고 화자 없이 분석하게 합니다
+        val speakersProcessed = sourceSegmentIds != null && facts.diarization?.outcome == DiarizationOutcome.SUCCEEDED
         val common = mapOf(
             "boundarySequence" to if (ended) facts.utterances.maxOfOrNull { it.sequence } ?: 0L else null,
             "meetingEnded" to ended,
             "speakersProcessed" to speakersProcessed,
-            "speakerSourceSegmentIds" to facts.diarization?.speakerSourceSegmentIds?.takeIf { stage.withSpeakers },
+            "speakerSourceSegmentIds" to sourceSegmentIds,
             "applyOrderKnown" to facts.applyOrderKnown,
             "applies" to facts.runs.map {
                 mapOf(

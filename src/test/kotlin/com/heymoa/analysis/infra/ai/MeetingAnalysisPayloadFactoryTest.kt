@@ -75,6 +75,30 @@ class MeetingAnalysisPayloadFactoryTest :
             }
         }
 
+        describe("화자 출처 줄") {
+            it("화자 분리가 성공했어도 출처 줄을 세울 수 없으면 화자 처리 전으로 보낸다") {
+                val drifted = diarized.copy(
+                    contents = diarized.contents.copy(
+                        diarization = MeetingAnalysisSource.Diarization(DiarizationOutcome.SUCCEEDED, null),
+                    ),
+                )
+                listOf(MeetingAnalysisStage.ITEM_ENRICHMENT, MeetingAnalysisStage.LEGACY).forEach { stage ->
+                    val read = mapper.readTree(
+                        factory.create("0HZX2K7M9Q4AR", drifted, "0HZX2K7M9Q4AU", stage),
+                    )["inputs"]["read"]
+                    read["speakersProcessed"].booleanValue() shouldBe false
+                    read["speakerSourceSegmentIds"].isNull shouldBe true
+                }
+            }
+
+            it("화자 처리를 했으면 출처 줄을 싣는다") {
+                body(
+                    MeetingAnalysisStage.ITEM_ENRICHMENT,
+                )["inputs"]["read"]["speakerSourceSegmentIds"][0].stringValue() shouldBe
+                    "0HZX2K7M9Q4AS"
+            }
+        }
+
         describe("옛 요청") {
             it("판 없이 옛 영역 셋과 옛 칸을 그대로 싣는다") {
                 val body = body(MeetingAnalysisStage.LEGACY)
