@@ -76,19 +76,24 @@ class MeetingAnalysisPayloadFactoryTest :
         }
 
         describe("화자 출처 줄") {
-            it("화자 분리가 성공했어도 출처 줄을 세울 수 없으면 화자 처리 전으로 보낸다") {
-                val drifted = diarized.copy(
-                    contents = diarized.contents.copy(
-                        diarization = MeetingAnalysisSource.Diarization(DiarizationOutcome.SUCCEEDED, null),
-                    ),
-                )
-                listOf(MeetingAnalysisStage.ITEM_ENRICHMENT, MeetingAnalysisStage.LEGACY).forEach { stage ->
-                    val read = mapper.readTree(
-                        factory.create("0HZX2K7M9Q4AR", drifted, "0HZX2K7M9Q4AU", stage),
-                    )["inputs"]["read"]
-                    read["speakersProcessed"].booleanValue() shouldBe false
-                    read["speakerSourceSegmentIds"].isNull shouldBe true
+            it("화자 분리가 성공했어도 출처 줄이 없거나 전체 발화와 다르면 화자 처리 전으로 보낸다") {
+                val drifted = listOf(null, emptyList(), listOf("0HZX2K7M9Q4AZ")).map { ids ->
+                    diarized.copy(
+                        contents = diarized.contents.copy(
+                            diarization = MeetingAnalysisSource.Diarization(DiarizationOutcome.SUCCEEDED, ids),
+                        ),
+                    )
                 }
+                drifted.flatMap {
+                    listOf(it to MeetingAnalysisStage.ITEM_ENRICHMENT, it to MeetingAnalysisStage.LEGACY)
+                }
+                    .forEach { (source, stage) ->
+                        val read = mapper.readTree(
+                            factory.create("0HZX2K7M9Q4AR", source, "0HZX2K7M9Q4AU", stage),
+                        )["inputs"]["read"]
+                        read["speakersProcessed"].booleanValue() shouldBe false
+                        read["speakerSourceSegmentIds"].isNull shouldBe true
+                    }
             }
 
             it("화자 처리를 했으면 출처 줄을 싣는다") {
