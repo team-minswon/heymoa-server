@@ -29,7 +29,7 @@
 | `ad/domain/AgentCredential.kt` | `PERSONAL_TOKEN` 만, digest·hint NOT NULL | `OAUTH` 종류와 `oauth(...)` 팩토리, OAuth 두 열. digest·hint 는 nullable |
 | `ad/application/AgentCredentialRepository.kt` (+ `infra/persistence/…Impl`·`…JpaRepository`) | 저장·digest 로 찾기 | `findByOauthAuthorizationId` 추가 |
 | `ad/infra/persistence/AgentDelegationQueryDaoImpl.kt` · `application/dto/AgentDelegationDtos.kt` · `presentation/api/dto/AgentDelegationResponses.kt` | 개인 토큰 자격만 조인, 종류 없음 | 종류를 가리지 않고 조인, `credentialKind` 를 Projection·Result·Response 에 싣는다 |
-| `ad/infra/oauth/DigestOAuth2AuthorizationService.kt` | (신규) | `JdbcOAuth2AuthorizationService` 를 감싸 코드·토큰 값을 `sha256:` 표지 + hex 로 저장하고 찾는다. 표지가 있으면 다시 바꾸지 않는다. state 는 원문 |
+| `ad/infra/oauth/DigestOAuth2AuthorizationStore.kt` | (신규) | `JdbcOAuth2AuthorizationService` 를 감싸 코드·토큰 값을 `sha256:` 표지 + hex 로 저장하고 찾는다. 표지가 있으면 다시 바꾸지 않는다. state 는 원문 |
 | `ad/infra/oauth/AgentOAuthStorageConfig.kt` | JDBC 저장소 그대로 | 인가 저장소 빈을 위 감싼 것으로, 저장하지 않는 동의 저장소 빈(`OAuth2AuthorizationConsentService`), 토큰 생성기 빈을 더한다 |
 | `ad/infra/oauth/AgentOAuthAccessTokenGenerator.kt` | (신규) | access 토큰만 만든다 — `hmo_` + 32바이트 base64url, 수명은 설정. 그 밖의 종류(refresh 포함)는 null |
 | `ad/infra/oauth/AgentOAuthProperties.kt` | `enabled`·등록 상한·정리 | `accessTokenTtl`(1시간), `abandonedAuthorizationTtl`(1일) 추가 |
@@ -56,7 +56,7 @@
 
 ### 1. digest 저장소와 동의 저장소, 트랜잭션 전제 확인
 
-- 바꾸는 것: `DigestOAuth2AuthorizationService`, 저장하지 않는 동의 저장소, `AgentOAuthStorageConfig` 의 두 빈
+- 바꾸는 것: `DigestOAuth2AuthorizationStore`, 저장하지 않는 동의 저장소, `AgentOAuthStorageConfig` 의 두 빈
 - 시험(`AgentOAuthStorageIT` 에 더함)
   - 코드·access 토큰을 넣어 저장하면 DB 열에 원문이 없고 `sha256:` 값만 있다
   - 원문으로 `findByToken` 하면 찾는다. state 는 원문으로 찾는다

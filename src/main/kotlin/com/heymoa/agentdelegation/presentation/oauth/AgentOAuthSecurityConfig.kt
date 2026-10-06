@@ -49,8 +49,9 @@ import java.util.function.Consumer
 /**
  * 외부 에이전트 OAuth 인가 서버 체인(APP-885). 순서는 `/mcp`(2) 다음, 경로를 가리지 않는 쿠키 체인(4) 앞이다.
  *
- * 이 이슈의 흐름은 동의 화면 앞에서 멈춘다 — 메타데이터로 인가 서버를 찾고, 인가 요청에서 사람을 확인해 web 동의 화면으로
- * 보낸다. 동의 제출과 토큰 발급은 APP-886 이 위임과 묶어 연다([AgentOAuthClosedEndpointsFilter]).
+ * 메타데이터로 인가 서버를 찾고, 인가 요청에서 사람을 확인해 web 동의 화면으로 보낸다. 동의는 이 체인이 아니라 쿠키 체인의
+ * 동의 API 가 받는다 — 동의 결과에 워크스페이스를 실어 위임과 묶어야 해서다(APP-886). SAS 의 동의 제출 엔드포인트는
+ * [AgentOAuthClosedEndpointsFilter] 가 닫아 둔다.
  */
 @Configuration
 @ConditionalOnBooleanProperty("agent-oauth.enabled")
@@ -84,8 +85,11 @@ class AgentOAuthSecurityConfig(
                         }
                     }
                     endpoint.authenticationProviders { providers ->
-                        providers.filterIsInstance<OAuth2AuthorizationCodeRequestAuthenticationProvider>()
-                            .forEach { it.setAuthenticationValidator(REDIRECT_URI_VALIDATOR.andThen(SCOPE_VALIDATOR)) }
+                        providers.filterIsInstance<OAuth2AuthorizationCodeRequestAuthenticationProvider>().forEach {
+                            it.setAuthenticationValidator(REDIRECT_URI_VALIDATOR.andThen(SCOPE_VALIDATOR))
+                            // 동의를 건너뛰지 않는다(APP-886) — 같은 에이전트가 다시 와도 워크스페이스를 고르게 한다
+                            it.setAuthorizationConsentRequired { true }
+                        }
                     }
                 }
                 server.clientRegistrationEndpoint { endpoint ->
@@ -107,7 +111,7 @@ class AgentOAuthSecurityConfig(
                 it.requestMatchers(HttpMethod.POST, AgentOAuthRegistrationLimitFilter.REGISTER_PATH).permitAll()
                 it.anyRequest().authenticated()
             }
-            // 쿠키로 상태를 바꾸는 요청이 이 체인에 없다 — 동의 제출은 닫혀 있고, APP-886 에서 열 때 state 가 CSRF 토큰 노릇을 한다
+            // 쿠키로 상태를 바꾸는 요청이 이 체인에 없다 — 동의 제출은 닫혀 있고 동의는 쿠키 체인의 동의 API 가 받는다
             .csrf { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .requestCache { it.requestCache(NullRequestCache()) }

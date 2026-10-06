@@ -20,7 +20,7 @@ import org.springframework.security.oauth2.server.authorization.OAuth2TokenType
  *
  * 종류 없이 찾는 호출(토큰 조회·철회)은 닫혀 있어 오지 않는다. 오면 토큰으로 보고 digest 로 찾는다.
  */
-class DigestOAuth2AuthorizationService(
+class DigestOAuth2AuthorizationStore(
     private val delegate: OAuth2AuthorizationService,
     private val tokenCodec: AgentTokenCodec,
 ) : OAuth2AuthorizationService {

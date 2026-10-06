@@ -17,7 +17,7 @@ import org.springframework.security.oauth2.server.authorization.settings.Authori
  * 인가 서버의 저장 배선. Boot 의 인가 서버 자동 구성은 `application.yml` 에서 빼 두었다 — 꺼진 상태에서도 서명 키를 만들고
  * 빈을 올려, 「꺼지면 지금과 같다」가 깨진다. 켜졌을 때만 여기서 직접 올린다.
  *
- * 저장은 SAS 의 JDBC 저장소를 쓰되, 인가 기록은 코드·토큰을 digest 로만 남기도록 감싼다([DigestOAuth2AuthorizationService],
+ * 저장은 SAS 의 JDBC 저장소를 쓰되, 인가 기록은 코드·토큰을 digest 로만 남기도록 감싼다([DigestOAuth2AuthorizationStore],
  * APP-886). 동의는 기억하지 않는다.
  */
 @Configuration
@@ -32,7 +32,7 @@ class AgentOAuthStorageConfig {
         jdbcTemplate: JdbcTemplate,
         registeredClientRepository: RegisteredClientRepository,
         tokenCodec: AgentTokenCodec,
-    ): OAuth2AuthorizationService = DigestOAuth2AuthorizationService(
+    ): OAuth2AuthorizationService = DigestOAuth2AuthorizationStore(
         JdbcOAuth2AuthorizationService(jdbcTemplate, registeredClientRepository),
         tokenCodec,
     )

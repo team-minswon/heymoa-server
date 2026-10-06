@@ -103,7 +103,7 @@ class AgentOAuthStorageIT(
             authorization.id,
         )
         assertThat(stored.values.map { it.toString() })
-            .allSatisfy { assertThat(it).startsWith(DigestOAuth2AuthorizationService.PREFIX) }
+            .allSatisfy { assertThat(it).startsWith(DigestOAuth2AuthorizationStore.PREFIX) }
             .noneMatch { it.contains("raw-") }
         assertThat(authorizations.findByToken("raw-code", OAuth2TokenType(OAuth2ParameterNames.CODE))?.id)
             .isEqualTo(authorization.id)
