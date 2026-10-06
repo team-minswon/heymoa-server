@@ -179,6 +179,11 @@ tasks.named<Test>("test") {
     // WebSocket 계약 테스트가 루트 asyncapi.yml을 직접 읽는다. 입력으로 선언하지 않으면
     // 계약만 고쳤을 때 :test가 UP-TO-DATE로 건너뛰어, 정작 필요한 순간에 안 돈다.
     inputs.file(rootProject.file("asyncapi.yml")).withPropertyName("asyncApiContract")
+
+    // 운영 이미지와 같은 로캘로 돈다(`deploy/app/Dockerfile` 의 베이스가 en_US.UTF-8). OS 소켓 오류 문구가 로캘을 따라가는데,
+    // 한국어 로캘에서는 "상대편이 연결을 끊음" 이 되어 끊김 판정(영문 문구 대조)이 빗나가 운영과 다른 결과가 난다
+    environment("LANG", "en_US.UTF-8")
+    environment("LC_ALL", "en_US.UTF-8")
 }
 
 kover {

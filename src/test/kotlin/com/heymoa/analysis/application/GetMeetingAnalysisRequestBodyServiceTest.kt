@@ -32,7 +32,7 @@ class GetMeetingAnalysisRequestBodyServiceTest :
             val latest = newerId?.let { MeetingAnalysisRequest.create(it, NOTE_ID, "0HZX2K7M9Q4AU", "{}") } ?: request
             val requests = mockk<MeetingAnalysisRequestRepository> {
                 every { findById(REQUEST_ID) } returns request
-                every { findLatestByNoteId(NOTE_ID) } returns latest
+                every { findLatestByNoteIdRequesting(NOTE_ID, any()) } returns latest
             }
             val flow = ReadMeetingAnalysisFlowHandler(
                 notes = mockk(),

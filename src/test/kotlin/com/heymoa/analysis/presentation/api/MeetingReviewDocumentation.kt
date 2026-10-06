@@ -116,6 +116,11 @@ internal object MeetingReviewDocumentation {
             "사람이 저장한 선택. 할 일 API 로 반영했으면 APPLIED·유지 KEEP, 안 골랐으면 null. APPLIED 는 기록일 뿐 할 일을 바꾸지 않습니다",
             listOf(MeetingSuggestionDecision.APPLIED, MeetingSuggestionDecision.KEEP),
         ),
+        fieldWithPath("data.items[].suggestedAssignment")
+            .description("화자 분리 뒤 판정한 이 할 일의 담당 · 기한 제안. 받으려면 항목 수정으로 반영합니다. 제안이 없으면 null")
+            .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = true),
+        *assigneeFields("data.items[].suggestedAssignment.assignee", "제안한 담당. 없거나 풀 수 없으면 null"),
+        dueField("data.items[].suggestedAssignment.due", "제안한 기한. 없으면 null"),
     )
 
     fun add() = listOf(

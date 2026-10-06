@@ -33,7 +33,11 @@ class ProjectAnalysisCallbackReader(
             ProjectAnalysisRejectReason.RESULT_MISSING to
                 (payload.outcome == ProjectAnalysisOutcome.SUCCEEDED && payload.resultNode() == null),
         ) { AiResultInvalidException(analysisRequestId, rules = it) }
-        return ReceiveProjectSummaryCommand(payload.execution(), completion(analysisRequestId, payload), body)
+        return ReceiveProjectSummaryCommand(
+            payload.execution(analysisRequestId),
+            completion(analysisRequestId, payload),
+            body,
+        )
     }
 
     private fun completion(

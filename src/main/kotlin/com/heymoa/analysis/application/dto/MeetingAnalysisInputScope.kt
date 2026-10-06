@@ -6,6 +6,8 @@ import com.heymoa.analysis.domain.MeetingAnalysisRegion
 /** 보관한 요청 본문에서 읽은, 콜백 결과가 가리켜도 되는 범위. */
 data class MeetingAnalysisInputScope(
     val requestId: String,
+    /** 요청 본문의 판. 옛 모양이면 null 입니다. */
+    val schemaVersion: Int?,
     val noteId: String,
     val projectId: String,
     val requestedRegions: List<MeetingAnalysisRegion>,

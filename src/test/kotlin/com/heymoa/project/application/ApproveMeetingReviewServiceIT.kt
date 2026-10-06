@@ -1,11 +1,14 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.application.AddMeetingReviewItemService
+import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.DecisionChange
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
@@ -26,12 +29,18 @@ import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectTaskJpaRepository
 import com.heymoa.project.infra.persistence.ProjectTaskRevisionJpaRepository
+import com.heymoa.proposal.application.AppendRelationEventsService
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.ProposalViewerQueryDao
+import com.heymoa.proposal.application.dto.AppendRelationEventsCommand
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.dto.ProposalRevisionProjection
 import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.proposal.domain.ProposalKey
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.RelationEventActor
+import com.heymoa.proposal.domain.RelationEventDraft
+import com.heymoa.proposal.domain.RelationEventType
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
@@ -67,6 +76,8 @@ class ApproveMeetingReviewServiceIT(
     private val add: AddMeetingReviewItemService,
     private val update: UpdateMeetingReviewItemService,
     private val transactionManager: PlatformTransactionManager,
+    private val appendRelations: AppendRelationEventsService,
+    private val analyses: MeetingAnalysisRequestRepository,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
     private lateinit var segmentIds: List<String>
@@ -245,6 +256,21 @@ class ApproveMeetingReviewServiceIT(
     }
 
     @Test
+    fun `요약이 성공하고 RELATIONS 만 실패해도 검토 가능이라 프로젝트 대비 제안 없이 확정한다`() {
+        fixtures.meetingAnalysis(
+            f.note,
+            f.userId,
+            relations = MeetingRegionStatus.FAILED,
+            summaryResult = """{"headline":null,"lead":[],"clusters":[],"paragraphs":[]}""",
+        )
+
+        val result = approve(command())
+
+        assertThat(result.items.map { it.review.itemId }).containsExactlyInAnyOrder(action.itemId, decision.itemId)
+        assertThat(result.relationIds).isEmpty()
+    }
+
+    @Test
     fun `이슈에 담당·기한을 두고 확정해도 할 일이 생기지 않고 내부 지식 조회의 그 노드에는 담당·기한이 없다`() {
         val added = add(
             f.userId,
@@ -338,6 +364,113 @@ class ApproveMeetingReviewServiceIT(
         })
         assertThat(requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).endedAt).isNull()
     }
+
+    @Test
+    fun `원장 사건이 있으면 콜백 관계 대신 열린 원장 관계만 이유 · 근거 없이 저장하고 뺀 항목에 닿는 관계는 버린다`() {
+        val (actionRef, decisionRef, excludedRef) = listOf(action, decision, excluded).map {
+            requireNotNull(it.originalProposalRef)
+        }
+        appendRelations(
+            AppendRelationEventsCommand(
+                f.noteId,
+                TSID.Factory.getTsid().toString(),
+                listOf(
+                    event(RelationEventType.ASSERTED, actionRef, decisionRef, "SUPPORTS"),
+                    event(RelationEventType.ASSERTED, decisionRef, excludedRef, "SUPPORTS"),
+                    event(RelationEventType.ASSERTED, decisionRef, actionRef, "CHALLENGES"),
+                    event(RelationEventType.WITHDRAWN, decisionRef, actionRef, "CHALLENGES"),
+                ),
+            ),
+        )
+
+        val result = approve(command())
+
+        val stored = knowledgeView.relations(f.projectId).filter { it.id in result.relationIds }
+        val taskRef = result.items.single { it.review.itemId == action.itemId }.approved
+        assertThat(stored).singleElement().satisfies({
+            assertThat(it.source).isEqualTo(taskRef)
+            assertThat(it.target.itemId).isEqualTo(decision.itemId)
+            assertThat(it.kind).isEqualTo("SUPPORTS")
+            assertThat(it.reason).isNull()
+            assertThat(it.evidence).isEmpty()
+        })
+    }
+
+    @Test
+    fun `프로젝트 대비 재요청이 아직 답하지 않았으면 확정하지 않는다`() {
+        val requestId = TSID.Factory.getTsid().toString()
+        analyses.save(
+            MeetingAnalysisRequest.create(
+                requestId,
+                f.noteId,
+                f.userId,
+                """{"schemaVersion":2,"requestId":"$requestId","requestedRegions":["RELATIONS"],""" +
+                    """"inputs":{"noteId":"${f.noteId}","projectId":"${f.projectId}","proposals":[],"utterances":[]}}""",
+                listOf(MeetingAnalysisRegion.RELATIONS),
+            ),
+        )
+
+        assertThatThrownBy { approve(command()) }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
+        assertThat(approvals.findByNoteId(f.noteId)).isNull()
+    }
+
+    @Test
+    fun `확정 뒤 원장에 덧붙은 관계는 지식에 옮기고 닫히면 닫으며 콜백에서 온 관계는 건드리지 않는다`() {
+        val (actionRef, decisionRef, excludedRef) = listOf(action, decision, excluded).map {
+            requireNotNull(it.originalProposalRef)
+        }
+        val result = approve(command())
+        val taskRef = result.items.single { it.review.itemId == action.itemId }.approved
+        val before = approvalVersion()
+
+        appendRelations(
+            AppendRelationEventsCommand(
+                f.noteId,
+                TSID.Factory.getTsid().toString(),
+                listOf(
+                    event(RelationEventType.ASSERTED, actionRef, decisionRef, "SUPPORTS"),
+                    event(RelationEventType.ASSERTED, decisionRef, excludedRef, "SUPPORTS"),
+                ),
+            ),
+        )
+
+        val late = knowledgeView.relations(f.projectId).single { it.kind == "SUPPORTS" }
+        assertThat(late.source).isEqualTo(taskRef)
+        assertThat(late.target.itemId).isEqualTo(decision.itemId)
+        assertThat(late.reason).isNull()
+        assertThat(late.current).isTrue()
+        assertThat(approvalVersion()).isEqualTo(before + 1)
+
+        appendRelations(
+            AppendRelationEventsCommand(
+                f.noteId,
+                TSID.Factory.getTsid().toString(),
+                listOf(event(RelationEventType.WITHDRAWN, actionRef, decisionRef, "SUPPORTS")),
+            ),
+        )
+
+        val relations = knowledgeView.relations(f.projectId)
+        assertThat(relations.single { it.id == late.id }.current).isFalse()
+        assertThat(relations.single { it.kind == "DEPENDS_ON" }.current).isTrue()
+        assertThat(approvalVersion()).isEqualTo(before + 2)
+    }
+
+    private fun event(
+        type: RelationEventType,
+        source: ReviewOriginalProposalRef,
+        target: ReviewOriginalProposalRef,
+        kind: String,
+    ) = RelationEventDraft(
+        type,
+        RelationEventActor.AI,
+        ProposalKey(source.proposalId, source.revision),
+        ProposalKey(target.proposalId, target.revision),
+        kind,
+        1,
+        "뒷받침",
+        "sequence:1",
+        null,
+    )
 
     private fun projectRelation(source: MeetingReviewItem, target: KnowledgeReference, segmentId: String) =
         """{"source":${reference(source)},""" +

@@ -1,5 +1,11 @@
 package com.heymoa.note.presentation.ws
 
+import com.heymoa.analysis.application.dto.MeetingAnalysisChangedEvent
+import com.heymoa.analysis.application.dto.MeetingAnalysisFlow
+import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisRegionState
+import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
@@ -55,6 +61,29 @@ class NoteTopicEventListenerTest :
                 )
                 mapper.from(NoteRecordingStartedEvent(NOTE_ID, SESSION_ID)) shouldBe
                     NoteTopicMessage.RecordingStarted(transcriptionSessionId = SESSION_ID)
+            }
+
+            it("회의 뒤 분석 변경 event를 흐름 상태와 영역 진행만 실은 message로 바꾼다") {
+                val flow = MeetingAnalysisFlow(
+                    MeetingAnalysisFlowStatus.ANALYZING,
+                    listOf(
+                        MeetingAnalysisFlow.Region(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegionState.SUCCEEDED),
+                    ),
+                )
+
+                mapper.from(
+                    MeetingAnalysisChangedEvent(NOTE_ID, Instant.parse("2026-08-25T01:02:03.456Z"), flow),
+                ) shouldBe
+                    NoteTopicMessage.MeetingAnalysisChanged(
+                        occurredAt = "2026-08-25T01:02:03.456Z",
+                        status = MeetingAnalysisFlowStatus.ANALYZING,
+                        regions = listOf(
+                            MeetingAnalysisFlowResponse.RegionResponse(
+                                MeetingAnalysisRegion.SUMMARY,
+                                MeetingAnalysisRegionState.SUCCEEDED,
+                            ),
+                        ),
+                    )
             }
 
             it("후보 변경 event를 REST와 같은 13개 field message로 바꾼다") {

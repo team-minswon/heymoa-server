@@ -8,6 +8,7 @@ import com.heymoa.analysis.application.GetLatestAnalysisService
 import com.heymoa.analysis.application.GetMeetingAnalysisFlowService
 import com.heymoa.analysis.application.RequestMeetingAnalysisService
 import com.heymoa.analysis.application.dto.AnalysisResultView
+import com.heymoa.analysis.application.dto.MeetingAnalysisFlow
 import com.heymoa.analysis.application.dto.MeetingAnalysisRequestResult
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
@@ -17,6 +18,8 @@ import com.heymoa.analysis.application.exception.MeetingRecordingException
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisRegionState
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.NoteResult
@@ -74,7 +77,14 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     fun `회의 뒤 분석 흐름 상태를 조회한다`() {
         every {
             getAnalysisFlowService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID)
-        } returns MeetingAnalysisFlowStatus.REVIEWABLE
+        } returns MeetingAnalysisFlow(
+            MeetingAnalysisFlowStatus.REVIEWABLE,
+            listOf(
+                MeetingAnalysisFlow.Region(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegionState.SUCCEEDED),
+                MeetingAnalysisFlow.Region(MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegionState.SUCCEEDED),
+                MeetingAnalysisFlow.Region(MeetingAnalysisRegion.ITEM_ENRICHMENT, MeetingAnalysisRegionState.PENDING),
+            ),
+        )
 
         mockMvc.perform(
             get("/v1/notes/{noteId}/analyses/flow", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
@@ -95,11 +105,28 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                             *AppResponseDocumentation.successResponseFields(
                                 tsidField("data.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
                                 fieldWithPath("data.status")
-                                    .description("흐름 상태. 분석 실패·요청 전이면 회의 시작자가 다시 요청할 수 있다")
+                                    .description(
+                                        "흐름 상태. 분석 실패·요청 전이면 회의 시작자가 다시 요청할 수 있다. " +
+                                            "DIARIZING 은 이름만 옛 것이고 회의 종료 전이거나 녹음 봉인 전(분석 전)을 뜻한다",
+                                    )
                                     .docsField(
                                         JsonFieldType.STRING,
                                         example = "REVIEWABLE",
                                         enumValues = MeetingAnalysisFlowStatus.entries.map { it.name },
+                                    ),
+                                fieldWithPath("data.regions")
+                                    .description("분석 영역별 진행. 분석 요청 전이면 빈 배열")
+                                    .type(JsonFieldType.ARRAY),
+                                fieldWithPath("data.regions[].region").description("분석 영역")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        enumValues = MeetingAnalysisRegion.entries.map { it.name },
+                                    ),
+                                fieldWithPath("data.regions[].status")
+                                    .description("그 영역의 진행. SKIPPED 는 화자 분리가 실패했거나 없어 담당을 판정하지 않은 것")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        enumValues = MeetingAnalysisRegionState.entries.map { it.name },
                                     ),
                             ).toTypedArray(),
                         ),

@@ -1,5 +1,6 @@
 package com.heymoa.project.application
 
+import com.heymoa.project.application.dto.KnowledgeChange
 import com.heymoa.project.application.dto.KnowledgeNodeOrigin
 import com.heymoa.project.application.dto.KnowledgeSources
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
@@ -23,6 +24,18 @@ interface ProjectKnowledgeQueryDao {
         limit: Int,
         kind: ProposalKind? = null,
     ): List<ProjectKnowledgeItem>
+
+    /**
+     * 승인 판 [since] 뒤에 생기거나 바뀌거나 끝난 항목을, ID 오름차순으로 `after` 다음부터 `limit` 개 냅니다. 노드는 확정한
+     * 판이나 끝낸 확정의 판이, 할 일은 판 이력의 승인 판이 [since] 보다 크면 나옵니다. [since] 가 null 이면 모든 항목입니다.
+     */
+    fun changes(projectId: String, since: Long?, after: String?, limit: Int): List<KnowledgeChange>
+
+    /**
+     * 승인 판 칼럼이 없는 사람의 할 일 판이 놓일 수 있는 가장 높은 판입니다. 그런 판이 없으면 0 입니다. 그 판들은 칼럼이 생긴
+     * 뒤의 사람 판보다 앞서므로, 그중 가장 낮은 판의 바로 아래이고 아직 없으면 [current] 입니다.
+     */
+    fun unversionedCeiling(projectId: String, current: Long): Long
 
     /** 커서가 그 조회가 보는 집합 안에 있나. 없는 커서를 첫 페이지로 흘려보내지 않기 위한 확인이다. */
     fun itemExists(projectId: String, itemId: String, currentOnly: Boolean, kind: ProposalKind? = null): Boolean

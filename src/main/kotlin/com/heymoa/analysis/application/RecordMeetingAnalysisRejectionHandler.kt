@@ -15,6 +15,7 @@ import java.time.Clock
 class RecordMeetingAnalysisRejectionHandler(
     private val requests: MeetingAnalysisRequestRepository,
     private val lifecycle: MeetingAnalysisLifecycleLog,
+    private val changed: PublishMeetingAnalysisChangedHandler,
     private val clock: Clock,
 ) {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -22,6 +23,7 @@ class RecordMeetingAnalysisRejectionHandler(
         val request = requests.findByIdForUpdate(requestId) ?: return
         if (request.reject(clock.instant(), "rules=${error.rules}, fields=${error.fields}")) {
             lifecycle.rejected(requestId, request.noteId, request.createdAt)
+            changed(request.noteId)
         }
     }
 }

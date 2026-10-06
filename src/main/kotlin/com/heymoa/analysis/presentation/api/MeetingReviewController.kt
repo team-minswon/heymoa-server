@@ -89,9 +89,9 @@ class MeetingReviewController(
 
     private fun response(noteId: String, snapshot: MeetingReviewSnapshot): MeetingReviewResponse {
         val suggested = suggestions.suggestions(noteId, snapshot.items)
-        val suggestedAssignees = suggested.values.flatMap {
-            it.taskChanges
-        }.mapNotNull { it.assignee?.value?.toAssignee(noteId) }
+        val suggestedAssignees = suggested.values.flatMap { suggestion ->
+            suggestion.taskChanges.mapNotNull { it.assignee?.value } + listOfNotNull(suggestion.assignment?.assignee)
+        }.mapNotNull { it.toAssignee(noteId) }
         return MeetingReviewResponse.from(
             noteId,
             snapshot,

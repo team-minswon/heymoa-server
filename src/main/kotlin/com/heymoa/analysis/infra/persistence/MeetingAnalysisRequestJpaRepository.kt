@@ -9,14 +9,30 @@ import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
 interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisRequest, String> {
+    fun findFirstByNoteIdOrderByCreatedAtDescIdDesc(noteId: String): MeetingAnalysisRequest?
+
+    /** 정렬은 [findFirstByNoteIdOrderByCreatedAtDescIdDesc] 와 같습니다. 영역 목록은 enum 이름을 쉼표로 이은 값입니다. */
     @Query(
-        value = "SELECT EXISTS(SELECT 1 FROM meeting_analysis_requests WHERE id = :id " +
-            "AND CAST(callback_body AS jsonb) = CAST(:body AS jsonb))",
+        value = "SELECT * FROM meeting_analysis_requests WHERE note_id = :noteId " +
+            "AND :region = ANY(string_to_array(requested_regions, ',')) " +
+            "ORDER BY created_at DESC, id DESC LIMIT 1",
         nativeQuery = true,
     )
-    fun matchesCallback(id: String, body: String): Boolean
+    fun findLatestByNoteIdRequesting(noteId: String, region: String): MeetingAnalysisRequest?
 
-    fun findFirstByNoteIdOrderByCreatedAtDescIdDesc(noteId: String): MeetingAnalysisRequest?
+    /** [findLatestByNoteIdRequesting] 의 RELATIONS 에서 영역 칼럼이 [relationsOnly] 인 행을 뺀 것입니다. */
+    @Query(
+        value = "SELECT * FROM meeting_analysis_requests WHERE note_id = :noteId " +
+            "AND 'RELATIONS' = ANY(string_to_array(requested_regions, ',')) AND requested_regions <> :relationsOnly " +
+            "ORDER BY created_at DESC, id DESC LIMIT 1",
+        nativeQuery = true,
+    )
+    fun findLatestPrimaryByNoteId(noteId: String, relationsOnly: String): MeetingAnalysisRequest?
+
+    @Query(
+        "select count(r) from MeetingAnalysisRequest r where r.noteId = :noteId and r.requestedRegionNames = :regions",
+    )
+    fun countByNoteIdAndRequestedRegionNames(noteId: String, regions: String): Int
 
     @Query("select r.id from MeetingAnalysisRequest r where r.noteId = :noteId")
     fun findIdsByNoteId(noteId: String): List<String>
@@ -26,7 +42,7 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
     fun findByIdForUpdate(id: String): MeetingAnalysisRequest?
 
     @Query(
-        "select r.id from MeetingAnalysisRequest r where r.callbackBody is null and r.rejectedAt is null " +
+        "select r.id from MeetingAnalysisRequest r where r.settledAt is null and r.rejectedAt is null " +
             "and r.expiredAt is null and r.createdAt < :deadline",
     )
     fun findExpiryCandidateIds(deadline: Instant): List<String>
@@ -34,7 +50,7 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
     @Modifying(clearAutomatically = true)
     @Query(
         "update MeetingAnalysisRequest r set r.expiredAt = :now where r.id = :id and r.expiredAt is null " +
-            "and r.callbackBody is null and r.rejectedAt is null",
+            "and r.settledAt is null and r.rejectedAt is null",
     )
     fun markExpired(id: String, now: Instant): Int
 }

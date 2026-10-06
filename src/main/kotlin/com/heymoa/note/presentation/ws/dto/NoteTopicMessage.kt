@@ -2,6 +2,8 @@ package com.heymoa.note.presentation.ws.dto
 
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
+import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
@@ -26,6 +28,8 @@ import java.time.Instant
     JsonSubTypes.Type(NoteTopicMessage.RecordingStopped::class, name = "recording.stopped"),
     JsonSubTypes.Type(NoteTopicMessage.ProposalChanged::class, name = "proposal.changed"),
     JsonSubTypes.Type(NoteTopicMessage.TranscriptAnalysisRunApplied::class, name = "transcript-analysis-run.applied"),
+    JsonSubTypes.Type(NoteTopicMessage.MeetingAnalysisChanged::class, name = "meeting-analysis.changed"),
+    JsonSubTypes.Type(NoteTopicMessage.RelationChanged::class, name = "relation.changed"),
 )
 sealed interface NoteTopicMessage {
     val type: String
@@ -111,4 +115,29 @@ sealed interface NoteTopicMessage {
         val occurredAt: String,
         val range: TranscriptAnalysisRunRangeResponse,
     ) : NoteTopicMessage
+
+    /** 회의 뒤 분석의 흐름이나 영역 진행이 바뀌었습니다. 결과 본문은 없으며, 화면은 받으면 필요한 조회를 부릅니다. */
+    data class MeetingAnalysisChanged(
+        override val type: String = "meeting-analysis.changed",
+        val occurredAt: String,
+        val status: MeetingAnalysisFlowStatus,
+        val regions: List<MeetingAnalysisFlowResponse.RegionResponse>,
+    ) : NoteTopicMessage
+
+    /**
+     * 회의 안 관계가 열리거나 닫혔습니다. 바뀐 관계 키와 열림 여부만 싣고, 화면은 받으면
+     * `GET /v1/notes/{noteId}/relations` 를 다시 읽습니다.
+     */
+    data class RelationChanged(
+        override val type: String = "relation.changed",
+        val occurredAt: String,
+        val relations: List<Relation>,
+    ) : NoteTopicMessage {
+        data class Relation(
+            val sourceProposalId: String,
+            val targetProposalId: String,
+            val kind: String,
+            val open: Boolean,
+        )
+    }
 }

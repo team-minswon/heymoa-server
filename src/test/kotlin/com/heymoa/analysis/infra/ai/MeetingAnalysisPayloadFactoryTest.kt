@@ -1,0 +1,117 @@
+package com.heymoa.analysis.infra.ai
+
+import com.heymoa.analysis.application.dto.MeetingAnalysisSource
+import com.heymoa.analysis.domain.MeetingAnalysisStage
+import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import tools.jackson.databind.JsonNode
+import tools.jackson.module.kotlin.jacksonMapperBuilder
+import java.net.URI
+import java.time.Instant
+
+private const val NOTE_ID = "0HZX2K7M9Q4AB"
+
+class MeetingAnalysisPayloadFactoryTest :
+    DescribeSpec({
+        val mapper = jacksonMapperBuilder().findAndAddModules().build()
+        val factory = MeetingAnalysisPayloadFactory(
+            mapper,
+            AnalysisProperties(AnalysisProperties.AiProperties(URI.create("http://ai"), URI.create("http://server"))),
+        )
+        val diarized = MeetingAnalysisSource(
+            NOTE_ID,
+            "0HZX2K7M9Q4AP",
+            "0HZX2K7M9Q4AW",
+            3,
+            MeetingStatus.ENDED,
+            Instant.parse("2026-10-06T01:00:00Z"),
+            MeetingAnalysisSource.Contents(
+                utterances = listOf(
+                    TranscriptSegmentProjection("0HZX2K7M9Q4AS", "0HZX2K7M9Q4AT", 1, "말", 0, 10, "S1", null),
+                ),
+                proposals = emptyList(),
+                runs = emptyList(),
+                diarization = MeetingAnalysisSource.Diarization(DiarizationOutcome.SUCCEEDED, listOf("0HZX2K7M9Q4AS")),
+                labelAssignments = emptyList(),
+                participants = emptyList(),
+                agendas = emptyList(),
+            ),
+        )
+
+        fun regions(body: JsonNode) = (0 until body["requestedRegions"].size()).map {
+            body["requestedRegions"][it].stringValue()
+        }
+
+        fun body(stage: MeetingAnalysisStage) =
+            mapper.readTree(factory.create("0HZX2K7M9Q4AR", diarized, "0HZX2K7M9Q4AU", stage))
+
+        describe("요청 A") {
+            it("판 2 로 요약 · 관계를 요청하고 화자 처리 전으로 보낸다") {
+                val body = body(MeetingAnalysisStage.SUMMARY_FIRST)
+                val read = body["inputs"]["read"]
+
+                body["schemaVersion"].intValue() shouldBe 2
+                regions(body) shouldContainExactly listOf("SUMMARY", "RELATIONS")
+                read["speakersProcessed"].booleanValue() shouldBe false
+                read["speakerSourceSegmentIds"].isNull shouldBe true
+                body["inputs"]["utterances"][0]["speakerId"].isNull shouldBe true
+                body["inputs"]["speakers"].size() shouldBe 0
+                listOf("transcriptRevision", "speakerRevision", "speakerSourceRevision", "complete", "consistent")
+                    .map { read.has(it) } shouldContainExactly listOf(false, false, false, false, false)
+            }
+        }
+
+        describe("요청 B") {
+            it("판 2 로 담당만 요청하고 화자 칸을 싣는다") {
+                val body = body(MeetingAnalysisStage.ITEM_ENRICHMENT)
+
+                regions(body) shouldContainExactly listOf("ITEM_ENRICHMENT")
+                body["inputs"]["read"]["speakersProcessed"].booleanValue() shouldBe true
+                body["inputs"]["utterances"][0]["speakerId"].stringValue() shouldBe "label:S1"
+            }
+        }
+
+        describe("화자 출처 줄") {
+            it("화자 분리가 성공했어도 출처 줄이 없거나 전체 발화와 다르면 화자 처리 전으로 보낸다") {
+                val drifted = listOf(null, emptyList(), listOf("0HZX2K7M9Q4AZ")).map { ids ->
+                    diarized.copy(
+                        contents = diarized.contents.copy(
+                            diarization = MeetingAnalysisSource.Diarization(DiarizationOutcome.SUCCEEDED, ids),
+                        ),
+                    )
+                }
+                drifted.flatMap {
+                    listOf(it to MeetingAnalysisStage.ITEM_ENRICHMENT, it to MeetingAnalysisStage.LEGACY)
+                }
+                    .forEach { (source, stage) ->
+                        val read = mapper.readTree(
+                            factory.create("0HZX2K7M9Q4AR", source, "0HZX2K7M9Q4AU", stage),
+                        )["inputs"]["read"]
+                        read["speakersProcessed"].booleanValue() shouldBe false
+                        read["speakerSourceSegmentIds"].isNull shouldBe true
+                    }
+            }
+
+            it("화자 처리를 했으면 출처 줄을 싣는다") {
+                body(
+                    MeetingAnalysisStage.ITEM_ENRICHMENT,
+                )["inputs"]["read"]["speakerSourceSegmentIds"][0].stringValue() shouldBe
+                    "0HZX2K7M9Q4AS"
+            }
+        }
+
+        describe("옛 요청") {
+            it("판 없이 옛 영역 셋과 옛 칸을 그대로 싣는다") {
+                val body = body(MeetingAnalysisStage.LEGACY)
+
+                body.has("schemaVersion") shouldBe false
+                regions(body) shouldContainExactly
+                    listOf("RELATIONS", "EVALUATION", "SUMMARY")
+                body["inputs"]["read"]["complete"].booleanValue() shouldBe true
+            }
+        }
+    })

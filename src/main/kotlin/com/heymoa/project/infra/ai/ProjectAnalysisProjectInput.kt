@@ -14,8 +14,6 @@ data class ProjectAnalysisProjectInput(
     val items: List<Item>,
     val relations: List<Relation>,
     val evidence: List<Evidence>,
-    val complete: Boolean = true,
-    val consistent: Boolean = true,
 ) {
     data class Item(
         val reference: Reference,
@@ -34,7 +32,7 @@ data class ProjectAnalysisProjectInput(
         val kind: String,
         val label: String,
         val definitionVersion: Long,
-        val reason: String,
+        val reason: String?,
         val conditions: String?,
         val evidence: List<String>,
     )

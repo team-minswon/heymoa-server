@@ -6,8 +6,10 @@ enum class MeetingAnalysisConflictReason {
     NOTE,
     PROJECT,
     REQUESTED_REGIONS,
+    SCHEMA_VERSION,
 
     EXECUTION_REBOUND,
     CALLBACK_BODY_DIFFERENT,
+    REJECTED,
     FLOW_NOT_RETRYABLE,
 }

@@ -17,6 +17,7 @@ import com.heymoa.proposal.domain.operation.ReaffirmOperation
 import com.heymoa.proposal.domain.operation.ResolveOperation
 import com.heymoa.proposal.infra.persistence.TranscriptAnalysisRunJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.SharedAlternateContext
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -39,7 +40,7 @@ import java.time.Instant
  * kick 자체는 [com.heymoa.proposal.presentation.scheduler.TranscriptAnalysisPublishSchedulerIT] 가 본다.
  */
 @RecordApplicationEvents
-@TestPropertySource(properties = ["transcript-analysis.publish.kick=false"])
+@TestPropertySource(properties = [SharedAlternateContext.NO_PUBLISH_KICK, SharedAlternateContext.TWO_PHASE])
 class PublishTranscriptAnalysisRunServiceIT(
     private val applyService: ApplyTranscriptAnalysisRunService,
     private val publishService: PublishTranscriptAnalysisRunService,

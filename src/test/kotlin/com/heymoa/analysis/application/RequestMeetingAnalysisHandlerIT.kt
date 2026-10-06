@@ -1,5 +1,9 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisRegionState
+import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
@@ -41,6 +45,7 @@ class RequestMeetingAnalysisHandlerIT(
     private val diarizations: DiarizationJobRepository,
     private val sources: MeetingAnalysisSourceQueryDao,
     private val outboxEvents: OutboxEventJpaRepository,
+    private val flows: ReadMeetingAnalysisFlowHandler,
 ) : AbstractIntegrationTest() {
     @Test
     fun `한 번도 연결하지 않은 READY 세션을 종료해도 분석을 이분간 기다리지 않는다`() {
@@ -171,6 +176,75 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(sources.findByNoteId(f.noteId).runs.map { it.status })
             .containsExactly(TranscriptAnalysisRunStatus.APPLIED, middle, TranscriptAnalysisRunStatus.APPLIED)
         return f.noteId
+    }
+
+    @Test
+    fun `요청 A 의 프로젝트 대비만 실패하면 RELATIONS 만 상한까지 다시 요청하고 흐름은 검토 가능을 지킨다`() {
+        val f = endedMeeting()
+        summaryFirstWithFailedRelations(f, "MODEL")
+
+        val first = requireNotNull(handler.retryRelations(f.noteId))
+
+        assertThat(requests.findById(first)?.requestedRegions).containsExactly(MeetingAnalysisRegion.RELATIONS)
+        val flow = flows.flow(f.noteId)
+        assertThat(flow.status).isEqualTo(MeetingAnalysisFlowStatus.REVIEWABLE)
+        assertThat(flow.regions.single { it.region == MeetingAnalysisRegion.RELATIONS }.state)
+            .isEqualTo(MeetingAnalysisRegionState.PENDING)
+        assertThat(flows.relationsRetryPending(f.noteId)).isTrue()
+        // 재요청이 아직 답하지 않았으면 다시 요청할 실패가 없습니다
+        assertThat(handler.retryRelations(f.noteId)).isNull()
+
+        settle(first, """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"x"}}""")
+        assertThat(flows.relationsRetryPending(f.noteId)).isFalse()
+        val second = requireNotNull(handler.retryRelations(f.noteId))
+        settle(second, """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"x"}}""")
+
+        assertThat(handler.retryRelations(f.noteId)).isNull()
+        assertThat(requests.countRelationsRetries(f.noteId)).isEqualTo(2)
+        assertThat(flows.flow(f.noteId).status).isEqualTo(MeetingAnalysisFlowStatus.REVIEWABLE)
+    }
+
+    @Test
+    fun `입력이 커서 실패한 프로젝트 대비는 다시 요청하지 않는다`() {
+        val f = endedMeeting()
+        summaryFirstWithFailedRelations(f, "INPUT_TOO_LARGE")
+
+        assertThat(handler.retryRelations(f.noteId)).isNull()
+        assertThat(requests.countRelationsRetries(f.noteId)).isZero()
+    }
+
+    /** 요약은 성공하고 프로젝트 대비만 [code] 로 실패해 종결된 판 2 요청 A. */
+    private fun summaryFirstWithFailedRelations(f: MemberWithNote, code: String) {
+        val requestId = TSID.Factory.getTsid().toString()
+        val body = """{"schemaVersion":2,"requestId":"$requestId","requestedRegions":["SUMMARY","RELATIONS"],""" +
+            """"inputs":{"noteId":"${f.noteId}","projectId":"${f.projectId}","proposals":[],"utterances":[]}}"""
+        requests.save(
+            MeetingAnalysisRequest.create(
+                requestId,
+                f.noteId,
+                f.userId,
+                body,
+                listOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS),
+            ),
+        )
+        settle(
+            requestId,
+            """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"v",""" +
+                """"result":{"headline":null,"decisions":[],"sections":[]}}""",
+            """{"region":"RELATIONS","status":"FAILED","error":{"code":"$code","message":"x"}}""",
+        )
+    }
+
+    private fun settle(requestId: String, vararg regions: String) {
+        val request = requireNotNull(requests.findById(requestId))
+        val runId = TSID.Factory.getTsid().toString()
+        request.bindExecution(runId, "v")
+        request.storeCallback(
+            """{"schemaVersion":2,"runId":"$runId","inputVersion":"v","status":"TERMINAL",""" +
+                """"regions":[${regions.joinToString(",")}]}""",
+            Instant.now(),
+        )
+        requests.save(request)
     }
 
     private fun endedMeeting(): MemberWithNote {

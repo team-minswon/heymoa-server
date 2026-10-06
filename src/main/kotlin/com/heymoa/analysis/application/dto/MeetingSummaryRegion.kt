@@ -3,12 +3,17 @@ package com.heymoa.analysis.application.dto
 import com.heymoa.analysis.domain.MeetingRegionStatus
 
 /**
- * 보관한 callback 의 SUMMARY 영역. 결과와 결과 판은 성공일 때만 있다. 성공이면 요약이 가리키는 관계를 풀 같은 callback 의
- * RELATIONS 결과도 담는다 — 수신이 SUMMARY 성공에 RELATIONS 성공을 요구한다.
+ * 보관한 callback 의 SUMMARY 영역입니다. 결과와 결과 판은 성공일 때만 있습니다. 판 2 면 [agenda], 옛 원문이면 [legacy] 가
+ * 결과이고, 옛 원문은 같은 callback 의 회의 안 관계를 [relations] 에 함께 담습니다.
  */
 data class MeetingSummaryRegion(
     val status: MeetingRegionStatus,
     val resultVersion: String?,
-    val result: MeetingSummaryResult?,
-    val relations: MeetingRelationsResult?,
-)
+    val agenda: MeetingAgendaSummaryResult?,
+    val legacy: MeetingSummaryResult?,
+    val relations: List<MeetingTopicRelation>,
+) {
+    /** 화면이 주제를 가리킬 때 쓰는 번호입니다. */
+    val topicOrdinals: Set<Int>
+        get() = (agenda?.sections?.map { it.ordinal } ?: legacy?.clusters?.map { it.ordinal }).orEmpty().toSet()
+}

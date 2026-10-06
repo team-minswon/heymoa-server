@@ -9,7 +9,7 @@ data class ProjectKnowledgeRelation(
     val kind: String,
     val label: String,
     val definitionVersion: Long,
-    val reason: String,
+    val reason: String?,
     val conditions: String?,
     val current: Boolean,
     val evidence: List<String>,

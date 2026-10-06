@@ -182,7 +182,6 @@ class MeetingReviewIT(
         val topics = getSummary(f.userId, f.noteId).topics.associateBy { it.ordinal }
         assertThat(topics.getValue(1).members).isEmpty()
         assertThat(topics.getValue(2).members.map { it.itemId }).containsExactly(stored.itemId)
-        assertThat(topics.getValue(2).members.single().uncertain).isFalse()
     }
 
     @Test

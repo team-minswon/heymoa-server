@@ -1,12 +1,17 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.MeetingAnalysisRelationsFailedEvent
 import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
+import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
+import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.infra.AnalysisRequestMetrics
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.AnalysisProperties
+import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.note.application.NoteRepository
@@ -31,6 +36,9 @@ import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.context.ApplicationEventPublisher
+import org.springframework.test.context.event.ApplicationEvents
+import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.JsonNode
@@ -41,6 +49,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
+@RecordApplicationEvents
 class ReceiveMeetingAnalysisCallbackServiceIT(
     private val receive: ReceiveMeetingAnalysisCallbackService,
     private val callbackReader: MeetingAnalysisCallbackReader,
@@ -61,6 +70,10 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private val expiry: RecordExpiredAnalysisRequestsHandler,
     private val flow: ReadMeetingAnalysisFlowHandler,
     private val transactions: PlatformTransactionManager,
+    private val responses: MeetingAnalysisResponseReader,
+    private val events: ApplicationEventPublisher,
+    private val rejection: RecordMeetingAnalysisRejectionHandler,
+    private val changed: PublishMeetingAnalysisChangedHandler,
 ) : AbstractIntegrationTest() {
     @Test
     fun `한도를 넘긴 뒤 온 콜백은 그대로 수락하고 지각 시각만 적으며 흐름 판정은 검토 가능입니다`() {
@@ -129,6 +142,9 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             knowledge,
             properties,
             metrics,
+            responses,
+            changed,
+            events,
             Clock.fixed(instant, ZoneOffset.UTC),
         )
         return { id, command ->
@@ -331,4 +347,113 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             """"target":{"type":"APPROVED","itemId":"$target","revision":1},""" +
             """"kind":"REPLACES","label":"대체","definitionVersion":1,"judgment":"PROPOSED","endsTarget":true,""" +
             """"reason":"회의에서 바꿈","conditions":null,"citations":["${meeting.segmentId}"]}"""
+
+    @Test
+    fun `판 2 종결의 프로젝트 대비가 실패하면 재요청 계기를 내고 중간 콜백과 옛 콜백에는 내지 않는다`(recorded: ApplicationEvents) {
+        val requestId = v2Request()
+        val failed = """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"x"}}"""
+
+        receiveV2(requestId, "RUNNING", summaryRegion("요약"))
+        assertThat(recorded.stream(MeetingAnalysisRelationsFailedEvent::class.java)).isEmpty()
+
+        receiveV2(requestId, "TERMINAL", summaryRegion("요약"), failed)
+        assertThat(recorded.stream(MeetingAnalysisRelationsFailedEvent::class.java).toList()).singleElement()
+            .satisfies({ assertThat(it.noteId).isEqualTo(requireNotNull(requests.findById(requestId)).noteId) })
+    }
+
+    @Test
+    fun `판 2 중간 콜백을 저장하고 정해진 영역이 늘어난 종결로 교체한다`() {
+        val requestId = v2Request()
+
+        receiveV2(requestId, "RUNNING", summaryRegion("요약"))
+        assertThat(storedStatus(requestId)).isEqualTo("RUNNING")
+
+        receiveV2(requestId, "TERMINAL", summaryRegion("요약"), relationsRegion())
+        val stored = requireNotNull(requests.findById(requestId))
+        assertThat(storedStatus(requestId)).isEqualTo("TERMINAL")
+        assertThat(mapper.readTree(stored.callbackBody)["regions"].size()).isEqualTo(2)
+    }
+
+    @Test
+    fun `판 2 는 RELATIONS 를 기다리지 않고 처음 저장된 중간 콜백에서 검토본을 만든다`() {
+        val requestId = v2Request()
+
+        receiveV2(requestId, "RUNNING", summaryRegion("요약"))
+
+        assertThat(reviews.findByNoteId(requireNotNull(requests.findById(requestId)).noteId)).isNotNull()
+    }
+
+    @Test
+    fun `같거나 줄어든 콜백과 종결 뒤 중간 콜백은 아무것도 바꾸지 않는다`() {
+        val requestId = v2Request()
+        receiveV2(requestId, "TERMINAL", summaryRegion("요약"), relationsRegion())
+        val before = requireNotNull(requests.findById(requestId)).callbackBody
+
+        receiveV2(requestId, "RUNNING", summaryRegion("요약"))
+        receiveV2(requestId, "TERMINAL", summaryRegion("요약"), relationsRegion())
+
+        assertThat(requireNotNull(requests.findById(requestId)).callbackBody).isEqualTo(before)
+    }
+
+    @Test
+    fun `이미 정해진 영역의 내용이 다른 콜백은 충돌이다`() {
+        val requestId = v2Request()
+        receiveV2(requestId, "RUNNING", summaryRegion("요약"))
+
+        assertThatThrownBy { receiveV2(requestId, "TERMINAL", summaryRegion("다른 요약"), relationsRegion()) }
+            .isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
+    }
+
+    @Test
+    fun `저장한 뒤 거절돼도 원문은 남고 그 요청은 더 받지 않는다`() {
+        val requestId = v2Request()
+        receiveV2(requestId, "RUNNING", summaryRegion("요약"))
+
+        rejection(
+            requestId,
+            AiResultInvalidException(requestId, rules = listOf(MeetingAnalysisRejectReason.RESULT_MISSING)),
+        )
+
+        val stored = requireNotNull(requests.findById(requestId))
+        assertThat(stored.rejectedAt).isNotNull()
+        assertThat(stored.callbackBody).isNotNull()
+        assertThatThrownBy { receiveV2(requestId, "TERMINAL", summaryRegion("요약"), relationsRegion()) }
+            .isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
+    }
+
+    private fun v2Request(): String {
+        val f = fixtures.memberWithNote()
+        val requestId = TSID.Factory.getTsid().toString()
+        val body = """{"schemaVersion":2,"requestId":"$requestId","requestedRegions":["SUMMARY","RELATIONS"],""" +
+            """"inputs":{"noteId":"${f.noteId}","projectId":"${f.projectId}","proposals":[],"utterances":[]}}"""
+        requests.save(
+            MeetingAnalysisRequest.create(
+                requestId,
+                f.noteId,
+                f.userId,
+                body,
+                listOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS),
+            ),
+        )
+        return requestId
+    }
+
+    private fun receiveV2(requestId: String, status: String, vararg regions: String) {
+        val body = """{"schemaVersion":2,"runId":"$V2_RUN","inputVersion":"v","status":"$status",""" +
+            """"regions":[${regions.joinToString(",")}]}"""
+        receive(requestId, callbackReader.read(requestId, body))
+    }
+
+    private fun summaryRegion(headline: String) =
+        """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"$V2_RESULT",""" +
+            """"result":{"headline":"$headline","decisions":[],"sections":[]}}"""
+
+    private fun relationsRegion() = """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"$V2_RESULT",""" +
+        """"result":{"projectRelations":[],"taskChanges":[]}}"""
+
+    private fun storedStatus(requestId: String) =
+        mapper.readTree(requireNotNull(requests.findById(requestId)).callbackBody)["status"].stringValue()
 }
+
+private val V2_RUN = TSID.Factory.getTsid().toString()
+private val V2_RESULT = TSID.Factory.getTsid().toString()

@@ -1,5 +1,8 @@
 package com.heymoa.analysis.presentation.api
 
+import com.heymoa.analysis.application.dto.MeetingAgendaSummaryResult
+import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
+import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingSummaryResult
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
@@ -16,6 +19,7 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.jacksonMapperBuilder
+import java.time.LocalDate
 
 class MeetingAnalysisCallbackReaderTest {
     private val mapper = jacksonMapperBuilder().findAndAddModules().build()
@@ -75,7 +79,7 @@ class MeetingAnalysisCallbackReaderTest {
     }
 
     @Test
-    fun `RELATIONS 가 실패했는데 SUMMARY 가 성공이면 거절합니다`() {
+    fun `옛 원문은 RELATIONS 가 실패해도 SUMMARY 를 받는다`() {
         val body = summaryCallback()
         (body["regions"][0] as ObjectNode).apply {
             put("status", "FAILED")
@@ -83,15 +87,8 @@ class MeetingAnalysisCallbackReaderTest {
             putObject("error").put("code", "MODEL").put("message", "실패")
         }
 
-        assertThat(rejected(body).rules).containsExactly(MeetingAnalysisRejectReason.SUMMARY_WITHOUT_RELATIONS)
-    }
-
-    @Test
-    fun `RELATIONS 결과에 없는 관계 키를 가리키면 거절합니다`() {
-        val body = summaryCallback()
-        (body["regions"][1]["result"]["clusters"][0]["relations"][0] as ObjectNode).put("kind", "RESOLVES")
-
-        assertThat(rejected(body).rules).containsExactly(MeetingAnalysisRejectReason.SUMMARY_RELATION_UNKNOWN)
+        assertThat(reader.read(requestId, body.toString()).results).containsKey(MeetingAnalysisRegion.SUMMARY)
+        assertThat(reader.summary(body.toString())?.relations).isEmpty()
     }
 
     @Test
@@ -211,6 +208,55 @@ class MeetingAnalysisCallbackReaderTest {
             }
         }
     }
+
+    @Test
+    fun `판 2 콜백은 안건 요약 · 프로젝트 대비 · 담당 결과로 읽고 개요는 헤드라인과 결정 문장이다`() {
+        val body = v2Callback().toString()
+
+        val results = reader.read(requestId, body).results
+        val summary = results.getValue(MeetingAnalysisRegion.SUMMARY) as MeetingAgendaSummaryResult
+        val links = results.getValue(MeetingAnalysisRegion.RELATIONS) as MeetingRelationsResult
+        val enrichment = results.getValue(MeetingAnalysisRegion.ITEM_ENRICHMENT) as MeetingItemEnrichmentResult
+
+        assertThat(summary.references.map { it.proposalId }).containsExactlyInAnyOrder(decision, insight)
+        assertThat(links.relations).isEmpty()
+        assertThat(enrichment.assignments.single().due).isEqualTo(LocalDate.of(2026, 10, 8))
+        assertThat(reader.overview(body)).isEqualTo("배포를 정했다\n목요일 배포로 정했다")
+        assertThat(reader.relations(body)?.projectRelations).isEmpty()
+    }
+
+    @Test
+    fun `판 2 봉투에 옛 요청 식별 칸이 있으면 거절한다`() {
+        val body = v2Callback().put("requestId", requestId)
+
+        assertThat(rejected(body).fields).containsExactly("envelopeOfItsSchema")
+    }
+
+    @Test
+    fun `판 2 요약 문장이 명제를 가리키지 않으면 거절한다`() {
+        val body = v2Callback()
+        (body["regions"][0]["result"]["decisions"][0]["proposals"] as ArrayNode).removeAll()
+
+        assertThat(rejected(body).fields).containsExactly("SUMMARY.decisions[0].proposals")
+    }
+
+    private fun v2Callback(): ObjectNode = mapper.readTree(
+        """
+        {"schemaVersion":2,"runId":"${id()}","inputVersion":"v","status":"TERMINAL","regions":[
+          {"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"${id()}","result":{
+            "headline":"배포를 정했다",
+            "decisions":[{"text":"목요일 배포로 정했다","proposals":[{"proposalId":"$decision","revision":1}]}],
+            "sections":[{"ordinal":1,"title":"배포","agenda":null,
+              "members":[{"proposalId":"$decision","revision":1},{"proposalId":"$insight","revision":1}],
+              "description":[],"conclusions":[],"openItems":[]}]}},
+          {"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"${id()}","result":{
+            "projectRelations":[],"taskChanges":[]}},
+          {"region":"ITEM_ENRICHMENT","status":"SUCCEEDED","resultVersion":"${id()}","result":{
+            "assignments":[{"proposal":{"proposalId":"$decision","revision":1},"assignee":null,
+              "due":"2026-10-08","citations":[]}]}}
+        ]}
+        """.trimIndent(),
+    ) as ObjectNode
 
     private fun id() = TSID.Factory.getTsid().toString()
 }
