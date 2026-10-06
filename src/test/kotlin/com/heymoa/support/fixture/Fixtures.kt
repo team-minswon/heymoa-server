@@ -29,7 +29,17 @@ import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
+import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
+import com.heymoa.proposal.application.ProposalViewerQueryDao
+import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
+import com.heymoa.proposal.application.dto.ProposalRevisionProjection
+import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.operation.Citation
+import com.heymoa.proposal.domain.operation.CreateOperation
+import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.transcription.application.TranscriptSegmentRepository
+import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.user.domain.User
@@ -114,6 +124,9 @@ class Fixtures(
     private val transactionManager: PlatformTransactionManager,
     private val projectKnowledgeRepository: ProjectKnowledgeRepository,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
+    private val transcriptSegmentRepository: TranscriptSegmentRepository,
+    private val applyTranscriptAnalysisRun: ApplyTranscriptAnalysisRunService,
+    private val proposalViewerQueryDao: ProposalViewerQueryDao,
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
@@ -217,6 +230,24 @@ class Fixtures(
     fun session(noteId: String): TranscriptionSession = transcriptionSessionJpaRepository.saveAndFlush(
         TranscriptionSession.create(noteId, null, Instant.now().plusSeconds(600)),
     )
+
+    /**
+     * 노트에 실시간 맥락 적용 한 번으로 명제를 판 1 로 만듭니다. 모두 발화 하나(1번 줄)를 인용하고
+     * [session] 을 쓰므로 노트마다 한 번만 부를 수 있습니다. 준 순서대로 돌려줍니다.
+     */
+    fun proposals(noteId: String, vararg items: Pair<ProposalKind, String>): List<ProposalRevisionProjection> {
+        val segment = TranscriptSegment.create(requireNotNull(session(noteId).id), noteId, 1, "발언", 0, 1_000)
+        val segmentId = requireNotNull(transcriptSegmentRepository.save(segment).id)
+        val deltas = items.map { (kind, content) ->
+            val citation = Citation(segmentId, CitationRole.SUPPORTS, "{}")
+            ProposalDelta(CreateOperation, null, kind, content, emptyList(), listOf(citation), "{}", "{}")
+        }
+        applyTranscriptAnalysisRun(
+            ApplyTranscriptAnalysisRunCommand(noteId, TSID.Factory.getTsid().toString(), 1, 1, deltas, emptyList()),
+        )
+        val byContent = proposalViewerQueryDao.findAllByNoteId(noteId).proposals.associateBy { it.content }
+        return items.map { byContent.getValue(it.second) }
+    }
 
     // 분석 성공 콜백이 만드는 검토본 1판을 그 노트의 원장 명제로 만듭니다. 이미 있으면 그대로입니다.
     fun meetingReview(noteId: String): MeetingReviewSnapshot =

@@ -97,10 +97,13 @@ import com.heymoa.project.application.UpdateProjectService
 import com.heymoa.project.application.UpdateProjectTaskService
 import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
+import com.heymoa.proposal.application.AppendRelationEventsService
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
+import com.heymoa.proposal.application.GetNoteRelationsService
 import com.heymoa.proposal.application.GetProposalChangesService
 import com.heymoa.proposal.application.GetProposalRevisionsService
 import com.heymoa.proposal.application.GetProposalsService
+import com.heymoa.proposal.application.GetRelationEventsService
 import com.heymoa.proposal.application.GetTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
 import com.heymoa.transcription.application.GetCurrentTranscriptionSessionService
@@ -228,6 +231,9 @@ import tools.jackson.databind.ObjectMapper
         GetProposalChangesService::class,
         GetProposalRevisionsService::class,
         GetProposalsService::class,
+        GetNoteRelationsService::class,
+        GetRelationEventsService::class,
+        AppendRelationEventsService::class,
         GetToolConnectionsService::class,
         GetTranscriptAnalysisRunService::class,
         GetTranscriptAnalysisSnapshotService::class,

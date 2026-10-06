@@ -29,6 +29,7 @@ import java.time.Instant
     JsonSubTypes.Type(NoteTopicMessage.ProposalChanged::class, name = "proposal.changed"),
     JsonSubTypes.Type(NoteTopicMessage.TranscriptAnalysisRunApplied::class, name = "transcript-analysis-run.applied"),
     JsonSubTypes.Type(NoteTopicMessage.MeetingAnalysisChanged::class, name = "meeting-analysis.changed"),
+    JsonSubTypes.Type(NoteTopicMessage.RelationChanged::class, name = "relation.changed"),
 )
 sealed interface NoteTopicMessage {
     val type: String
@@ -122,4 +123,18 @@ sealed interface NoteTopicMessage {
         val status: MeetingAnalysisFlowStatus,
         val regions: List<MeetingAnalysisFlowResponse.RegionResponse>,
     ) : NoteTopicMessage
+
+    /** 회의 안 관계가 열리거나 닫혔다. 바뀐 관계 키와 열림 여부만 싣고, 화면은 받으면 `GET /v1/notes/{noteId}/relations` 를 다시 읽는다. */
+    data class RelationChanged(
+        override val type: String = "relation.changed",
+        val occurredAt: String,
+        val relations: List<Relation>,
+    ) : NoteTopicMessage {
+        data class Relation(
+            val sourceProposalId: String,
+            val targetProposalId: String,
+            val kind: String,
+            val open: Boolean,
+        )
+    }
 }

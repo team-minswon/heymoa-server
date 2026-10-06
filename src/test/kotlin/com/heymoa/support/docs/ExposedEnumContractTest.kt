@@ -38,6 +38,10 @@ import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.ProposalOperationKind
 import com.heymoa.proposal.domain.ProposalRevisionSource
 import com.heymoa.proposal.domain.ProposalStatus
+import com.heymoa.proposal.domain.RelationAppendStatus
+import com.heymoa.proposal.domain.RelationEventActor
+import com.heymoa.proposal.domain.RelationEventRejectReason
+import com.heymoa.proposal.domain.RelationEventType
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import com.heymoa.proposal.domain.operation.ProposalOperations
@@ -139,6 +143,11 @@ class ExposedEnumContractTest {
             "INSIGHT",
         )
         assertThat(names<ProposalStatus>()).containsExactly("OPEN", "CLOSED")
+        assertThat(names<RelationEventType>())
+            .containsExactly("ASSERTED", "INVALIDATED", "WITHDRAWN", "FLAGGED", "DIFF_FOR_REVIEW")
+        assertThat(names<RelationEventActor>()).containsExactly("AI", "USER")
+        assertThat(names<RelationAppendStatus>()).containsExactly("APPLIED", "REJECTED")
+        assertThat(names<RelationEventRejectReason>()).containsExactly("UNKNOWN_REVISION", "SAME_PROPOSAL")
         assertThat(names<ProposalCloseReason>()).containsExactly("RETRACTED", "RESOLVED")
         assertThat(names<ProposalOperationKind>())
             .containsExactly("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE")

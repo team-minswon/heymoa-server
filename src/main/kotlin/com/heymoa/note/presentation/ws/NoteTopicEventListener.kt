@@ -11,6 +11,7 @@ import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
 import com.heymoa.proposal.application.dto.ProposalChangedEvent
+import com.heymoa.proposal.application.dto.RelationChangedEvent
 import com.heymoa.proposal.application.dto.TranscriptAnalysisRunAppliedEvent
 import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
@@ -131,6 +132,18 @@ class NoteTopicMessageMapper {
             occurredAt = formatContextTimestamp(event.occurredAt),
             status = event.flow.status,
             regions = event.flow.regions.map { MeetingAnalysisFlowResponse.RegionResponse(it.region, it.state) },
+        )
+
+        is RelationChangedEvent -> NoteTopicMessage.RelationChanged(
+            occurredAt = formatContextTimestamp(event.occurredAt),
+            relations = event.relations.map {
+                NoteTopicMessage.RelationChanged.Relation(
+                    it.key.sourceProposalId,
+                    it.key.targetProposalId,
+                    it.key.kind,
+                    it.open,
+                )
+            },
         )
 
         else -> error("지원하지 않는 노트 토픽 이벤트입니다: ${event.javaClass.simpleName}")

@@ -128,6 +128,13 @@ class NoteTopicWebSocketDocsTest {
                 ),
             ),
         ),
+        "RelationChanged" to NoteTopicMessage.RelationChanged(
+            occurredAt = "2026-08-25T01:02:03.456Z",
+            relations = listOf(
+                NoteTopicMessage.RelationChanged.Relation("0K9GVJT2C4Q2A", "0K9GVJT2C4Q2B", "SUPPORTS", true),
+                NoteTopicMessage.RelationChanged.Relation("0K9GVJT2C4Q2B", "0K9GVJT2C4Q2C", "SUPPORTS", false),
+            ),
+        ),
         "TranscriptAnalysisRunApplied" to NoteTopicMessage.TranscriptAnalysisRunApplied(
             occurredAt = "2026-08-25T01:02:03.456Z",
             range = TranscriptAnalysisRunRangeResponse(

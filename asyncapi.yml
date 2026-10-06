@@ -233,6 +233,8 @@ channels:
         $ref: '#/components/messages/TranscriptAnalysisRunApplied'
       MeetingAnalysisChanged:
         $ref: '#/components/messages/MeetingAnalysisChanged'
+      RelationChanged:
+        $ref: '#/components/messages/RelationChanged'
 operations:
   connectTranscription:
     action: receive
@@ -315,6 +317,7 @@ operations:
       - $ref: '#/channels/noteTopic/messages/ProposalChanged'
       - $ref: '#/channels/noteTopic/messages/TranscriptAnalysisRunApplied'
       - $ref: '#/channels/noteTopic/messages/MeetingAnalysisChanged'
+      - $ref: '#/channels/noteTopic/messages/RelationChanged'
   receiveNoteSubscriptionFeedback:
     action: receive
     title: 노트 토픽 구독 거절 수신
@@ -1087,6 +1090,26 @@ components:
                 status: PENDING
               - region: ITEM_ENRICHMENT
                 status: PENDING
+    RelationChanged:
+      name: RelationChanged
+      title: 회의 안 관계 변경
+      summary: 관계 사건 덧붙이기 커밋 뒤 열림 · 닫힘이 정해진 관계 키를 알린다
+      description: |
+        바퀴 하나에서 열리거나 닫힌 관계 키(양 끝 명제 · 종류)와 지금 열림 여부만 싣는다. 이력으로만 남는 사건(FLAGGED ·
+        DIFF_FOR_REVIEW)은 알리지 않는다. 화면은 받으면 GET /v1/notes/{noteId}/relations 를 다시 읽는다. 이벤트는 신호이고
+        정본이 아니라, 유실되면 입장 · 재연결 때의 조회가 다시 맞춘다.
+      payload:
+        $ref: '#/components/schemas/RelationChangedPayload'
+      examples:
+        - name: opened
+          payload:
+            type: relation.changed
+            occurredAt: '2026-08-25T01:02:03.456Z'
+            relations:
+              - sourceProposalId: 0K9GVJT2C4Q2A
+                targetProposalId: 0K9GVJT2C4Q2B
+                kind: SUPPORTS
+                open: true
   schemas:
     Tsid:
       type: string
@@ -1146,6 +1169,33 @@ components:
               status:
                 type: string
                 enum: [PENDING, SUCCEEDED, FAILED, SKIPPED]
+    RelationChangedPayload:
+      type: object
+      additionalProperties: false
+      required: [type, occurredAt, relations]
+      properties:
+        type:
+          type: string
+          const: relation.changed
+        occurredAt:
+          $ref: '#/components/schemas/UtcMillisTimestamp'
+        relations:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [sourceProposalId, targetProposalId, kind, open]
+            properties:
+              sourceProposalId:
+                $ref: '#/components/schemas/Tsid'
+              targetProposalId:
+                $ref: '#/components/schemas/Tsid'
+              kind:
+                type: string
+                minLength: 1
+              open:
+                type: boolean
     TranscriptAnalysisRunAppliedPayload:
       type: object
       additionalProperties: false
