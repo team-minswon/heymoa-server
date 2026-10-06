@@ -4,6 +4,7 @@ import com.heymoa.analysis.application.dto.MeetingAnalysisSource
 import com.heymoa.analysis.application.dto.MeetingAssigneeReference
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisSchema
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.MeetingStatus
 import org.springframework.stereotype.Component
@@ -86,7 +87,7 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
                 "requestId" to requestId,
                 "workspaceId" to source.workspaceId,
                 "requestedBy" to requestedBy,
-                "requestedRegions" to MeetingAnalysisRegion.entries,
+                "requestedRegions" to MeetingAnalysisSchema.LEGACY_REGIONS,
                 "callbackUrl" to "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/meeting-analyses/$requestId",
                 "inputs" to inputs,
             ),

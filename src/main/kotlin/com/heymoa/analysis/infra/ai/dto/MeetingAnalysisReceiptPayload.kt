@@ -6,35 +6,50 @@ import com.fasterxml.jackson.annotation.Nulls
 import com.heymoa.analysis.application.dto.MeetingAnalysisReceipt
 import com.heymoa.analysis.application.dto.MeetingRegionReceipt
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisSchema
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotBlank
-import jakarta.validation.constraints.NotEmpty
 import tools.jackson.databind.JsonNode
 
 /**
  * AI 실행 영수증의 전송 형태. 종결 callback 과 보관한 callback 원문 두 경로가 같은 모양이라 한 벌만 둔다.
  * 형식 규칙은 validator 애노테이션이고, 깨지면 그 필드 경로가 거절 로그에 남는다.
+ *
+ * 판([schemaVersion])이 없으면 옛 모양이라 요청 식별 칸을 함께 싣는다. 판 2 는 그 칸이 없고 경로의 요청 행이 대신 안다.
  */
 data class MeetingAnalysisReceiptPayload(
-    val requestId: String,
+    val schemaVersion: Int? = null,
+    val requestId: String? = null,
     val runId: String,
-    val noteId: String,
-    val projectId: String,
+    val noteId: String? = null,
+    val projectId: String? = null,
     @field:NotBlank val inputVersion: String,
     val status: MeetingAnalysisStatus,
-    @field:NotEmpty val requestedRegions: List<MeetingAnalysisRegion>,
+    val requestedRegions: List<MeetingAnalysisRegion>? = null,
     val regions: List<@Valid Region>,
 ) {
     @JsonIgnore
     @AssertTrue
-    fun isRequestedRegionsDistinct() = requestedRegions.distinct().size == requestedRegions.size
+    fun isEnvelopeOfItsSchema() = when (schemaVersion) {
+        null -> requestId != null && noteId != null && projectId != null && !requestedRegions.isNullOrEmpty()
+        MeetingAnalysisSchema.V2 -> requestId == null && noteId == null && projectId == null && requestedRegions == null
+        else -> false
+    }
 
     @JsonIgnore
     @AssertTrue
-    fun isRegionsMatchingRequested() = regions.map { it.region } == requestedRegions
+    fun isRequestedRegionsDistinct() = requestedRegions?.let { it.distinct().size == it.size } ?: true
+
+    @JsonIgnore
+    @AssertTrue
+    fun isRegionsDistinct() = regions.map { it.region }.distinct().size == regions.size
+
+    @JsonIgnore
+    @AssertTrue
+    fun isRegionsMatchingRequested() = requestedRegions == null || regions.map { it.region } == requestedRegions
 
     @JsonIgnore
     @AssertTrue
@@ -42,6 +57,7 @@ data class MeetingAnalysisReceiptPayload(
         status != MeetingAnalysisStatus.TERMINAL || regions.none { it.status == MeetingRegionStatus.PENDING }
 
     fun toReceipt() = MeetingAnalysisReceipt(
+        schemaVersion,
         requestId,
         runId,
         noteId,

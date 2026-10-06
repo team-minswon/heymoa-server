@@ -63,7 +63,9 @@ class ExposedEnumContractTest {
     fun `외부에 노출되는 도메인 enum의 값 집합은 계약이다`() {
         assertThat(AuthSessionState.entries.map { it.value })
             .containsExactly("authenticated", "anonymous", "refresh_required")
-        assertThat(names<MeetingAnalysisRegion>()).containsExactly("RELATIONS", "EVALUATION", "SUMMARY")
+        assertThat(
+            names<MeetingAnalysisRegion>(),
+        ).containsExactly("RELATIONS", "EVALUATION", "SUMMARY", "ITEM_ENRICHMENT")
         assertThat(names<MeetingAnalysisStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
         assertThat(names<MeetingRegionStatus>()).containsExactly("PENDING", "SUCCEEDED", "FAILED")
         assertThat(names<MeetingRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")

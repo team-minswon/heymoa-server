@@ -13,7 +13,10 @@ import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.analysis.infra.ai.dto.MeetingAnalysisReceiptPayload
+import com.heymoa.analysis.presentation.api.dto.MeetingAgendaSummaryResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingEvaluationResultRequest
+import com.heymoa.analysis.presentation.api.dto.MeetingItemEnrichmentResultRequest
+import com.heymoa.analysis.presentation.api.dto.MeetingPriorLinksResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingRelationsResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingSummaryResultRequest
 import com.heymoa.common.application.exception.AiResultInvalidException
@@ -41,27 +44,48 @@ class MeetingAnalysisCallbackReader(
     private val relations = mapper.heymoaAiReader(MeetingRelationsResultRequest::class.java)
     private val evaluation = mapper.heymoaAiReader(MeetingEvaluationResultRequest::class.java)
     private val summary = mapper.heymoaAiReader(MeetingSummaryResultRequest::class.java)
+    private val agendaSummary = mapper.heymoaAiReader(MeetingAgendaSummaryResultRequest::class.java)
+    private val priorLinks = mapper.heymoaAiReader(MeetingPriorLinksResultRequest::class.java)
+    private val itemEnrichment = mapper.heymoaAiReader(MeetingItemEnrichmentResultRequest::class.java)
 
-    override fun relations(callbackBody: String): MeetingRelationsResult? =
-        relationsOf(receipts.stored(callbackBody).regions)
+    override fun relations(callbackBody: String): MeetingRelationsResult? {
+        val payload = receipts.stored(callbackBody)
+        return relationsOf(payload.schemaVersion, payload.regions)
+    }
 
     /** 원문을 한 번 읽어 SUMMARY 가 성공했으면 조립에 쓸 같은 callback 의 RELATIONS 결과도 함께 담습니다. */
     override fun summary(callbackBody: String): MeetingSummaryRegion? {
         val regions = receipts.stored(callbackBody).regions
         val region = regions.singleOrNull { it.region == MeetingAnalysisRegion.SUMMARY } ?: return null
         val result = region.result?.let(::summaryOf)
-        return MeetingSummaryRegion(region.status, region.resultVersion, result, result?.let { relationsOf(regions) })
+        return MeetingSummaryRegion(
+            region.status,
+            region.resultVersion,
+            result,
+            result?.let {
+                relationsOf(null, regions)
+            },
+        )
     }
 
     override fun overview(callbackBody: String): String? {
-        val node = succeeded(receipts.stored(callbackBody).regions, MeetingAnalysisRegion.SUMMARY) ?: return null
+        val payload = receipts.stored(callbackBody)
+        val node = succeeded(payload.regions, MeetingAnalysisRegion.SUMMARY) ?: return null
+        if (payload.schemaVersion != null) {
+            val result = storedAiResult { agendaSummary.readValue<MeetingAgendaSummaryResultRequest>(node) }.toResult()
+            return (listOfNotNull(result.headline) + result.decisions.map { it.text }).joinToString("\n")
+        }
         val result = summaryOf(node)
         return (listOfNotNull(result.headline?.text) + result.lead.map { it.text }).joinToString("\n")
     }
 
-    private fun relationsOf(regions: List<MeetingAnalysisReceiptPayload.Region>): MeetingRelationsResult? =
+    private fun relationsOf(schemaVersion: Int?, regions: List<MeetingAnalysisReceiptPayload.Region>) =
         succeeded(regions, MeetingAnalysisRegion.RELATIONS)?.let { node ->
-            storedAiResult { relations.readValue<MeetingRelationsResultRequest>(node) }.toResult()
+            if (schemaVersion == null) {
+                storedAiResult { relations.readValue<MeetingRelationsResultRequest>(node) }.toResult()
+            } else {
+                storedAiResult { priorLinks.readValue<MeetingPriorLinksResultRequest>(node) }.toResult()
+            }
         }
 
     private fun summaryOf(node: JsonNode): MeetingSummaryResult =
@@ -81,7 +105,9 @@ class MeetingAnalysisCallbackReader(
             MeetingAnalysisRejectReason.RESULT_MISSING to
                 payload.regions.any { it.status == MeetingRegionStatus.SUCCEEDED && it.result == null },
         ) { AiResultInvalidException(analysisRequestId, rules = it) }
-        val results = payload.results().mapValues { (region, node) -> result(analysisRequestId, region, node) }
+        val results = payload.results().mapValues { (region, node) ->
+            result(analysisRequestId, payload.schemaVersion, region, node)
+        }
         val relations = results[MeetingAnalysisRegion.RELATIONS] as? MeetingRelationsResult
         val summary = results[MeetingAnalysisRegion.SUMMARY] as? MeetingSummaryResult
         reject(
@@ -95,21 +121,39 @@ class MeetingAnalysisCallbackReader(
     /** 깨진 필드 경로 앞에 영역 이름을 붙입니다. */
     private fun result(
         analysisRequestId: String,
+        schemaVersion: Int?,
         region: MeetingAnalysisRegion,
         node: JsonNode,
     ): MeetingAnalysisResult {
         val at = "${region.name}."
+        val legacy = schemaVersion == null
         return when (region) {
-            MeetingAnalysisRegion.RELATIONS -> receivedAiResult(analysisRequestId, validator, at) {
-                relations.readValue<MeetingRelationsResultRequest>(node)
-            }.toResult()
+            MeetingAnalysisRegion.RELATIONS -> if (legacy) {
+                receivedAiResult(analysisRequestId, validator, at) {
+                    relations.readValue<MeetingRelationsResultRequest>(node)
+                }.toResult()
+            } else {
+                receivedAiResult(analysisRequestId, validator, at) {
+                    priorLinks.readValue<MeetingPriorLinksResultRequest>(node)
+                }.toResult()
+            }
 
             MeetingAnalysisRegion.EVALUATION -> receivedAiResult(analysisRequestId, validator, at) {
                 evaluation.readValue<MeetingEvaluationResultRequest>(node)
             }.toResult()
 
-            MeetingAnalysisRegion.SUMMARY -> receivedAiResult(analysisRequestId, validator, at) {
-                summary.readValue<MeetingSummaryResultRequest>(node)
+            MeetingAnalysisRegion.SUMMARY -> if (legacy) {
+                receivedAiResult(analysisRequestId, validator, at) {
+                    summary.readValue<MeetingSummaryResultRequest>(node)
+                }.toResult()
+            } else {
+                receivedAiResult(analysisRequestId, validator, at) {
+                    agendaSummary.readValue<MeetingAgendaSummaryResultRequest>(node)
+                }.toResult()
+            }
+
+            MeetingAnalysisRegion.ITEM_ENRICHMENT -> receivedAiResult(analysisRequestId, validator, at) {
+                itemEnrichment.readValue<MeetingItemEnrichmentResultRequest>(node)
             }.toResult()
         }
     }

@@ -96,7 +96,7 @@ class MeetingAnalysisRequest private constructor(
             noteId: String,
             requestedBy: String,
             body: String,
-            requestedRegions: List<MeetingAnalysisRegion> = MeetingAnalysisRegion.entries,
+            requestedRegions: List<MeetingAnalysisRegion> = MeetingAnalysisSchema.LEGACY_REGIONS,
         ): MeetingAnalysisRequest {
             require(requestedRegions.isNotEmpty()) { "요청 영역이 비었습니다." }
             return MeetingAnalysisRequest(

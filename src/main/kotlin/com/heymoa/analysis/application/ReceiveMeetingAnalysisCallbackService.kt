@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
@@ -35,15 +36,17 @@ class ReceiveMeetingAnalysisCallbackService(
         val request = requests.findByIdForUpdate(requestId) ?: throw MeetingAnalysisRequestNotFoundException()
         val scope = source.match(request, command.receipt)
         val relations = command.results[MeetingAnalysisRegion.RELATIONS] as? MeetingRelationsResult
+        val enrichment = command.results[MeetingAnalysisRegion.ITEM_ENRICHMENT] as? MeetingItemEnrichmentResult
+        val assigned = relations?.assignments.orEmpty().map { it.proposal } +
+            enrichment?.assignments.orEmpty().map { it.proposal }
+        val assignees = relations?.assignees.orEmpty() + enrichment?.assignees.orEmpty()
         reject(
             MeetingAnalysisRejectReason.REFERENCE_OUT_OF_SCOPE to
                 command.results.values.any { !scope.references.containsAll(it.references) },
             MeetingAnalysisRejectReason.CITATION_OUT_OF_SCOPE to
                 command.results.values.any { !scope.segments.containsAll(it.citations) },
-            MeetingAnalysisRejectReason.ASSIGNMENT_NOT_TASK to
-                relations?.assignments.orEmpty().any { it.proposal !in scope.actionItems },
-            MeetingAnalysisRejectReason.ASSIGNEE_OUT_OF_SCOPE to
-                relations?.assignees.orEmpty().any { !scope.covers(it) },
+            MeetingAnalysisRejectReason.ASSIGNMENT_NOT_TASK to assigned.any { it !in scope.actionItems },
+            MeetingAnalysisRejectReason.ASSIGNEE_OUT_OF_SCOPE to assignees.any { !scope.covers(it) },
             MeetingAnalysisRejectReason.TARGET_OUT_OF_SCOPE to
                 (relations != null && !targetsInProject(scope.projectId, relations)),
         ) { AiResultInvalidException(requestId, rules = it) }

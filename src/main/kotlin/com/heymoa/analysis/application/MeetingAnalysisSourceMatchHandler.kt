@@ -15,10 +15,11 @@ class MeetingAnalysisSourceMatchHandler(private val reader: MeetingAnalysisReque
     fun match(request: MeetingAnalysisRequest, receipt: MeetingAnalysisReceipt): MeetingAnalysisInputScope {
         val scope = reader.read(request.requestBody)
         reject(
-            MeetingAnalysisConflictReason.REQUEST_ID to (receipt.requestId != scope.requestId),
-            MeetingAnalysisConflictReason.NOTE to (receipt.noteId != scope.noteId),
-            MeetingAnalysisConflictReason.PROJECT to (receipt.projectId != scope.projectId),
-            MeetingAnalysisConflictReason.REQUESTED_REGIONS to (receipt.requestedRegions != scope.requestedRegions),
+            MeetingAnalysisConflictReason.REQUEST_ID to (receipt.requestId?.let { it != scope.requestId } ?: false),
+            MeetingAnalysisConflictReason.NOTE to (receipt.noteId?.let { it != scope.noteId } ?: false),
+            MeetingAnalysisConflictReason.PROJECT to (receipt.projectId?.let { it != scope.projectId } ?: false),
+            MeetingAnalysisConflictReason.REQUESTED_REGIONS to
+                ((receipt.requestedRegions ?: receipt.regions.map { it.region }) != scope.requestedRegions),
         ) { MeetingAnalysisRequestConflictException(it) }
         return scope
     }

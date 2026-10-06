@@ -3,6 +3,7 @@ package com.heymoa.analysis.infra.persistence
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
+import com.heymoa.analysis.domain.MeetingAnalysisSchema
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import io.hypersistence.tsid.TSID
@@ -16,7 +17,7 @@ class MeetingAnalysisRequestRepositoryImplIT(
     @Test
     fun `영역을 요청한 최신 요청은 그 영역을 요청하지 않은 더 새 요청을 건너뛴다`() {
         val f = fixtures.memberWithNote()
-        val older = requests.save(request(f.noteId, f.userId, MeetingAnalysisRegion.entries))
+        val older = requests.save(request(f.noteId, f.userId, MeetingAnalysisSchema.LEGACY_REGIONS))
         val newer = requests.save(request(f.noteId, f.userId, listOf(MeetingAnalysisRegion.EVALUATION)))
 
         assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(newer.id)
