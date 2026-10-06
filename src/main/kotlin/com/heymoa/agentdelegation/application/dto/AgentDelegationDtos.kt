@@ -1,5 +1,7 @@
 package com.heymoa.agentdelegation.application.dto
 
+import com.heymoa.agentdelegation.domain.AgentCredential
+import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.domain.AgentDelegationStatus
@@ -12,6 +14,7 @@ data class AgentDelegationProjection @QueryProjection constructor(
     val name: String,
     val workspaceId: String,
     val workspaceName: String,
+    val credentialKind: AgentCredentialKind,
     val tokenHint: String?,
     val createdAt: Instant,
     val lastUsedAt: Instant?,
@@ -25,6 +28,7 @@ data class AgentDelegationResult(
     val name: String,
     val workspaceId: String,
     val workspaceName: String,
+    val credentialKind: AgentCredentialKind,
     val tokenHint: String?,
     val status: AgentDelegationStatus,
     val createdAt: Instant,
@@ -39,6 +43,7 @@ data class AgentDelegationResult(
             name = row.name,
             workspaceId = row.workspaceId,
             workspaceName = row.workspaceName,
+            credentialKind = row.credentialKind,
             tokenHint = row.tokenHint,
             status = AgentDelegationStatus.of(row.revokedAt, row.expiresAt, now),
             createdAt = row.createdAt,
@@ -48,13 +53,14 @@ data class AgentDelegationResult(
             revokeReason = row.revokeReason,
         )
 
-        fun from(delegation: AgentDelegation, workspaceName: String, tokenHint: String, now: Instant) =
+        fun from(delegation: AgentDelegation, workspaceName: String, credential: AgentCredential, now: Instant) =
             AgentDelegationResult(
                 delegationId = requireNotNull(delegation.id),
                 name = delegation.name,
                 workspaceId = delegation.workspaceId,
                 workspaceName = workspaceName,
-                tokenHint = tokenHint,
+                credentialKind = credential.kind,
+                tokenHint = credential.tokenHint,
                 status = delegation.status(now),
                 createdAt = delegation.createdAt,
                 lastUsedAt = delegation.lastUsedAt,

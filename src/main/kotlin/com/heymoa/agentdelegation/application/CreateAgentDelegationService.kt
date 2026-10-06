@@ -38,7 +38,9 @@ class CreateAgentDelegationService(
         val delegation = delegationRepository.save(AgentDelegation.create(userId, workspaceId, name, now))
         val delegationId = requireNotNull(delegation.id)
         val issued = tokenCodec.issue()
-        credentialRepository.save(AgentCredential.personalToken(delegationId, issued.digest, issued.hint))
+        val credential = credentialRepository.save(
+            AgentCredential.personalToken(delegationId, issued.digest, issued.hint),
+        )
         // 락이 방금 읽어 영속성 컨텍스트에 있다 — 다시 질의하지 않는다
         val workspaceName = requireNotNull(workspaceRepository.findById(workspaceId)).name
         log.info(
@@ -48,7 +50,7 @@ class CreateAgentDelegationService(
             delegationId,
         )
         return CreatedAgentDelegationResult(
-            delegation = AgentDelegationResult.from(delegation, workspaceName, issued.hint, now),
+            delegation = AgentDelegationResult.from(delegation, workspaceName, credential, now),
             token = issued.token,
         )
     }

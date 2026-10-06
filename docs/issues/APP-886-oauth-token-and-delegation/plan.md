@@ -69,7 +69,7 @@
 ### 2. 자격 표와 연결 목록의 자격 종류
 
 - 바꾸는 것: 마이그레이션, `AgentCredential`(`OAUTH`), 자격 저장소 조회, 목록 조회·DTO·응답의 `credentialKind`, `ExposedEnumContractTest`, `AgentDelegationControllerDocsTest`
-- 시험: `GetAgentDelegationsServiceIT` 에 OAuth 자격 위임이 `credentialKind=OAUTH`·`tokenHint=null` 로 나오는 경우를 더한다. CHECK 가 종류별 열을 지키는지(OAuth 자격에 digest 를 넣으면 실패)
+- 시험: `GetAgentDelegationsServiceIT` 에 OAuth 자격 위임이 `credentialKind=OAUTH`·`tokenHint=null` 로 나오는 경우를 더한다. CHECK 제약만 따로 보는 시험은 두지 않는다 — 마이그레이션을 되읽는 거울이다(rule `testing`)
 - 검증: `./gradlew test --tests '*GetAgentDelegationsServiceIT' --tests '*AgentDelegationControllerDocsTest' --tests '*ExposedEnumContractTest' --tests '*CreateAgentDelegationServiceIT'`
 - 되돌리기: 코드는 revert. 마이그레이션은 한 번 적용되면 번호를 못 옮긴다 — 뒤 마이그레이션으로 되돌린다
 

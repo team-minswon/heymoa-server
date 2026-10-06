@@ -10,4 +10,7 @@ class AgentCredentialRepositoryImpl(private val jpaRepository: AgentCredentialJp
     override fun save(credential: AgentCredential): AgentCredential = jpaRepository.save(credential)
 
     override fun findByTokenDigest(tokenDigest: String): AgentCredential? = jpaRepository.findByTokenDigest(tokenDigest)
+
+    override fun findByOauthAuthorizationId(authorizationId: String): AgentCredential? =
+        jpaRepository.findByOauthAuthorizationId(authorizationId)
 }

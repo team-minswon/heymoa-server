@@ -4,6 +4,10 @@ import com.heymoa.agentchat.application.StartAgentChatTurnHandler
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
+import com.heymoa.agentdelegation.domain.AgentCredential
+import com.heymoa.agentdelegation.domain.AgentDelegation
+import com.heymoa.agentdelegation.infra.persistence.AgentCredentialJpaRepository
+import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
@@ -113,6 +117,8 @@ class Fixtures(
     private val transactionManager: PlatformTransactionManager,
     private val projectKnowledgeRepository: ProjectKnowledgeRepository,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
+    private val agentDelegationJpaRepository: AgentDelegationJpaRepository,
+    private val agentCredentialJpaRepository: AgentCredentialJpaRepository,
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
@@ -385,6 +391,27 @@ class Fixtures(
             invitee,
             invitation(workspace, requireNotNull(admin.id), requireNotNull(invitee.id), expiresAt = expiresAt),
         )
+    }
+
+    /**
+     * OAuth 동의로 만든 위임과 그 자격(APP-886). SAS 인가 기록은 만들지 않는다 — 자격이 가리키는 id 만 받으므로, 인가
+     * 기록이 필요한 시험은 [authorizationId] 에 실제 기록의 id 를 넘긴다.
+     */
+    fun oauthDelegation(
+        userId: String,
+        workspaceId: String,
+        name: String = "Claude Code",
+        registeredClientId: String = UUID.randomUUID().toString(),
+        authorizationId: String = UUID.randomUUID().toString(),
+        now: Instant = Instant.now(),
+    ): AgentDelegation {
+        val delegation = agentDelegationJpaRepository.saveAndFlush(
+            AgentDelegation.create(userId, workspaceId, name, now),
+        )
+        agentCredentialJpaRepository.saveAndFlush(
+            AgentCredential.oauth(requireNotNull(delegation.id), registeredClientId, authorizationId),
+        )
+        return delegation
     }
 
     /** 기존 워크스페이스에 멤버를 하나 더 넣는다. */
