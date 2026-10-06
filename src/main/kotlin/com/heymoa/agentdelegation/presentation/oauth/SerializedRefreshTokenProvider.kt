@@ -36,11 +36,13 @@ class SerializedRefreshTokenProvider(
     override fun supports(authentication: Class<*>): Boolean = delegate.supports(authentication)
 
     override fun authenticate(authentication: Authentication): Authentication? {
-        val stored = store.digestOf((authentication as OAuth2RefreshTokenAuthenticationToken).refreshToken)
+        val refresh = authentication as OAuth2RefreshTokenAuthenticationToken
+        val clientId = authenticatedClientId(refresh)
+        val stored = store.digestOf(refresh.refreshToken)
         var rejected: OAuth2AuthenticationException? = null
         val result = transactionTemplate.execute {
             try {
-                refresh(authentication, stored)
+                refresh(authentication, stored, clientId)
             } catch (e: OAuth2AuthenticationException) {
                 rejected = e
                 null
@@ -50,11 +52,12 @@ class SerializedRefreshTokenProvider(
         return result
     }
 
-    private fun refresh(authentication: Authentication, stored: String): Authentication? {
-        val now = clock.instant()
+    private fun refresh(authentication: Authentication, stored: String, clientId: String): Authentication? {
         val authorizationId = storageRepository.lockAuthorizationByRefreshToken(stored)
+        // 잠금을 기다린 뒤의 시각이다. 앞 요청이 교체를 끝낸 시각과 비교해야 유예가 잠금 대기에 먹히지 않는다
+        val now = clock.instant()
         if (authorizationId == null) {
-            refreshHandler.onStaleRefreshToken(stored, requestingClientId(authentication), now)
+            refreshHandler.onStaleRefreshToken(stored, clientId, now)
             throw OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT)
         }
         if (!refreshHandler.isDelegationActive(authorizationId, now)) {
@@ -63,14 +66,21 @@ class SerializedRefreshTokenProvider(
         val expiresAt = store.findById(authorizationId)?.refreshToken?.token?.expiresAt
             ?: throw OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT)
         val refreshed = delegate.authenticate(authentication)
-        refreshHandler.retire(stored, authorizationId, expiresAt, now)
+        // 바뀐 시각은 교체가 끝난 때다 — SAS 처리가 길어져도 그만큼 유예가 줄지 않는다
+        refreshHandler.retire(stored, authorizationId, expiresAt, clock.instant())
         return refreshed
     }
 
-    /** 클라이언트 인증을 지난 뒤라 등록 클라이언트가 있다. 현재 refresh 의 소유 대조는 SAS 갱신 처리가 한다. */
-    private fun requestingClientId(authentication: Authentication): String {
-        val refresh = authentication as OAuth2RefreshTokenAuthenticationToken
-        val client = refresh.principal as OAuth2ClientAuthenticationToken
-        return requireNotNull(client.registeredClient).id
+    /**
+     * 인증된 등록 클라이언트의 id. SAS 갱신 처리와 같이 진입에서 본다 — 클라이언트 인증 변환기가 요청을 못 읽으면
+     * 로그인 쿠키가 만든 사용자 인증이 그대로 남아 있어, 재사용 판정까지 가면 안 된다. 현재 refresh 의 소유 대조는 SAS
+     * 갱신 처리가 한다.
+     */
+    private fun authenticatedClientId(refresh: OAuth2RefreshTokenAuthenticationToken): String {
+        val client = (refresh.principal as? OAuth2ClientAuthenticationToken)
+            ?.takeIf { it.isAuthenticated }
+            ?.registeredClient
+            ?: throw OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT)
+        return client.id
     }
 }

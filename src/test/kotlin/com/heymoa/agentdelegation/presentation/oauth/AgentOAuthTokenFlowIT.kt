@@ -244,6 +244,20 @@ class AgentOAuthTokenFlowIT(
     }
 
     @Test
+    fun `client_id 없이 로그인 쿠키만 실은 갱신은 invalid_client 다`() {
+        val approved = approve()
+
+        val response = oauth.post(
+            "/oauth2/token",
+            "grant_type=refresh_token&refresh_token=unknown",
+            userId = approved.userId,
+        )
+
+        // 클라이언트 인증 필터가 아니라 토큰 엔드포인트가 거절해 400 이다 — SAS 갱신 처리의 같은 거절과 같다
+        assertThat(json(response, status = 400)["error"]).isEqualTo("invalid_client")
+    }
+
+    @Test
     fun `같은 인가 코드를 다시 쓰면 invalid_grant 다`() {
         val approved = approve()
         json(oauth.exchange(approved.client.clientId, approved.code))
