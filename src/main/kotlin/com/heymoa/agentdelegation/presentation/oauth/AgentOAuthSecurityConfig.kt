@@ -1,8 +1,12 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
 import com.heymoa.agentdelegation.application.AgentOAuthRegistrationLimitHandler
+import com.heymoa.agentdelegation.application.AgentOAuthStorageRepository
+import com.heymoa.agentdelegation.application.AgentTokenCodec
+import com.heymoa.agentdelegation.infra.oauth.AgentOAuthAccessTokenGenerator
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthProperties
+import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
@@ -22,6 +26,7 @@ import org.springframework.security.oauth2.core.OAuth2Error
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadataClaimNames
 import org.springframework.security.oauth2.server.authorization.OAuth2ClientRegistration
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeAuthenticationProvider
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationContext
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken
@@ -33,6 +38,7 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient
 import org.springframework.security.oauth2.server.authorization.converter.OAuth2ClientRegistrationRegisteredClientConverter
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings
+import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2AuthorizationCodeAuthenticationConverter
 import org.springframework.security.oauth2.server.authorization.web.authentication.OAuth2AuthorizationCodeRequestAuthenticationConverter
 import org.springframework.security.oauth2.server.resource.web.OAuth2ProtectedResourceMetadataFilter
 import org.springframework.security.web.AuthenticationEntryPoint
@@ -43,14 +49,17 @@ import org.springframework.security.web.authentication.preauth.AbstractPreAuthen
 import org.springframework.security.web.savedrequest.NullRequestCache
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.security.web.util.matcher.OrRequestMatcher
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.util.function.Consumer
 
 /**
  * 외부 에이전트 OAuth 인가 서버 체인(APP-885). 순서는 `/mcp`(2) 다음, 경로를 가리지 않는 쿠키 체인(4) 앞이다.
  *
- * 이 이슈의 흐름은 동의 화면 앞에서 멈춘다 — 메타데이터로 인가 서버를 찾고, 인가 요청에서 사람을 확인해 web 동의 화면으로
- * 보낸다. 동의 제출과 토큰 발급은 APP-886 이 위임과 묶어 연다([AgentOAuthClosedEndpointsFilter]).
+ * 메타데이터로 인가 서버를 찾고, 인가 요청에서 사람을 확인해 web 동의 화면으로 보낸다. 동의는 이 체인이 아니라 쿠키 체인의
+ * 동의 API 가 받는다 — 동의 결과에 워크스페이스를 실어 위임과 묶어야 해서다(APP-886). SAS 의 동의 제출 엔드포인트는
+ * [AgentOAuthClosedEndpointsFilter] 가 닫아 둔다.
  */
 @Configuration
 @ConditionalOnBooleanProperty("agent-oauth.enabled")
@@ -61,12 +70,18 @@ class AgentOAuthSecurityConfig(
     private val cookieBearerTokenResolver: CookieBearerTokenResolver,
     private val responseWriter: AppResponseWriter,
     private val registrationLimitHandler: AgentOAuthRegistrationLimitHandler,
+    private val tokenCodec: AgentTokenCodec,
+    private val authorizationStore: DigestOAuth2AuthorizationStore,
+    private val storageRepository: AgentOAuthStorageRepository,
+    private val transactionManager: PlatformTransactionManager,
     private val clock: Clock,
 ) {
     @Bean
     @Order(3)
     fun agentOAuthSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
         val authorizationServer = OAuth2AuthorizationServerConfigurer()
+        val resourceChecks = AgentOAuthResourceChecks(endpoints.resource)
+        val tokenEndpointHandler = AgentOAuthTokenEndpointHandler(authorizationStore)
         val resourceMetadata = PathPatternRequestMatcher.withDefaults()
             .matcher("${AgentOAuthEndpoints.RESOURCE_METADATA_PATH}/**")
         val authorize = PathPatternRequestMatcher.withDefaults()
@@ -84,8 +99,15 @@ class AgentOAuthSecurityConfig(
                         }
                     }
                     endpoint.authenticationProviders { providers ->
-                        providers.filterIsInstance<OAuth2AuthorizationCodeRequestAuthenticationProvider>()
-                            .forEach { it.setAuthenticationValidator(REDIRECT_URI_VALIDATOR.andThen(SCOPE_VALIDATOR)) }
+                        providers.filterIsInstance<OAuth2AuthorizationCodeRequestAuthenticationProvider>().forEach {
+                            it.setAuthenticationValidator(
+                                REDIRECT_URI_VALIDATOR.andThen(
+                                    SCOPE_VALIDATOR,
+                                ).andThen(resourceChecks.authorizationRequest),
+                            )
+                            // 동의를 건너뛰지 않는다(APP-886) — 같은 에이전트가 다시 와도 워크스페이스를 고르게 한다
+                            it.setAuthorizationConsentRequired { true }
+                        }
                     }
                 }
                 server.clientRegistrationEndpoint { endpoint ->
@@ -98,6 +120,36 @@ class AgentOAuthSecurityConfig(
                         }
                     }
                 }
+                server.tokenGenerator(AgentOAuthAccessTokenGenerator(tokenCodec, properties, clock))
+                server.tokenEndpoint { endpoint ->
+                    endpoint.accessTokenRequestConverters { converters ->
+                        converters.replaceAll {
+                            if (it is OAuth2AuthorizationCodeAuthenticationConverter) {
+                                resourceChecks.tokenRequest(
+                                    it,
+                                )
+                            } else {
+                                it
+                            }
+                        }
+                    }
+                    endpoint.authenticationProviders { providers ->
+                        providers.replaceAll {
+                            if (it is OAuth2AuthorizationCodeAuthenticationProvider) {
+                                SerializedAuthorizationCodeProvider(
+                                    it,
+                                    authorizationStore,
+                                    storageRepository,
+                                    TransactionTemplate(transactionManager),
+                                )
+                            } else {
+                                it
+                            }
+                        }
+                    }
+                    endpoint.accessTokenResponseHandler(tokenEndpointHandler)
+                    endpoint.errorResponseHandler(tokenEndpointHandler)
+                }
                 server.authorizationServerMetadataEndpoint { endpoint ->
                     endpoint.authorizationServerMetadataCustomizer { metadata -> metadata.claims(::trimMetadata) }
                 }
@@ -107,7 +159,7 @@ class AgentOAuthSecurityConfig(
                 it.requestMatchers(HttpMethod.POST, AgentOAuthRegistrationLimitFilter.REGISTER_PATH).permitAll()
                 it.anyRequest().authenticated()
             }
-            // 쿠키로 상태를 바꾸는 요청이 이 체인에 없다 — 동의 제출은 닫혀 있고, APP-886 에서 열 때 state 가 CSRF 토큰 노릇을 한다
+            // 쿠키로 상태를 바꾸는 요청이 이 체인에 없다 — 동의 제출은 닫혀 있고 동의는 쿠키 체인의 동의 API 가 받는다
             .csrf { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .requestCache { it.requestCache(NullRequestCache()) }

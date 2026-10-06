@@ -12,6 +12,7 @@ import com.heymoa.agentdelegation.application.dto.AgentDelegationUsageProjection
 import com.heymoa.agentdelegation.application.dto.AgentDelegationUsagesResult
 import com.heymoa.agentdelegation.application.dto.CreatedAgentDelegationResult
 import com.heymoa.agentdelegation.application.exception.AgentDelegationNotFoundException
+import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.domain.AgentDelegationStatus
@@ -385,8 +386,15 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("${prefix}workspaceName")
             .description("맡긴 워크스페이스 이름")
             .docsField(JsonFieldType.STRING, example = DocsFixtures.WORKSPACE_NAME),
+        fieldWithPath("${prefix}credentialKind")
+            .description("연결 자격 종류. 개인 토큰으로 만든 연결과 OAuth 동의로 만든 연결이 있다")
+            .docsField(
+                JsonFieldType.STRING,
+                enumValues = AgentCredentialKind.entries.map { it.name },
+                example = AgentCredentialKind.PERSONAL_TOKEN.name,
+            ),
         fieldWithPath("${prefix}tokenHint")
-            .description("토큰 앞자리. 어느 토큰인지 알아보는 용도이고 원문을 다시 만들 수 없다")
+            .description("개인 토큰 앞자리. 어느 토큰인지 알아보는 용도이고 원문을 다시 만들 수 없다. OAuth 연결은 null")
             .docsField(JsonFieldType.STRING, nullable = true, example = TOKEN_HINT),
         fieldWithPath("${prefix}status")
             .description("조회 시각 기준 상태. 회수가 만료보다 앞선다")
@@ -444,6 +452,7 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
         name = CONNECTION_NAME,
         workspaceId = DocsFixtures.WORKSPACE_ID,
         workspaceName = DocsFixtures.WORKSPACE_NAME,
+        credentialKind = AgentCredentialKind.PERSONAL_TOKEN,
         tokenHint = TOKEN_HINT,
         status = AgentDelegationStatus.ACTIVE,
         createdAt = CREATED_AT,

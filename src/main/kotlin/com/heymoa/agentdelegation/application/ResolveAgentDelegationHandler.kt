@@ -1,6 +1,7 @@
 package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.application.dto.ActiveAgentDelegation
+import com.heymoa.agentdelegation.domain.AgentCredential
 import com.heymoa.workspace.application.WorkspaceMemberRepository
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -12,6 +13,10 @@ import java.time.Instant
  *
  * 판정과 기록을 나눈 이유: 요청 상한은 판정한 위임으로 세는데, 상한에 걸려 거절된 요청까지 사용으로 세면 429 만
  * 받는 에이전트가 유휴 만료를 계속 미룬다 — 새어 나간 토큰이 상한에 막히면서도 영원히 산다.
+ *
+ * **토큰을 찾는 길은 둘, 위임 판정은 하나다**(APP-886). 개인 토큰(`hm_`)은 자격 digest 로, OAuth access 토큰(`hmo_`)은
+ * SAS 인가 기록(살아 있는 토큰만)에서 자격으로 간다. 그 뒤 회수·유휴 만료·멤버십은 자격 종류와 상관없이 같다.
+ * [oauthAuthorizations] 는 OAuth 가 꺼진 환경에 없다 — 그때 `hmo_` 토큰은 모르는 토큰이다.
  */
 @Component
 class ResolveAgentDelegationHandler(
@@ -19,6 +24,7 @@ class ResolveAgentDelegationHandler(
     private val delegationRepository: AgentDelegationRepository,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
     private val tokenCodec: AgentTokenCodec,
+    private val oauthAuthorizations: AgentOAuthAuthorizations?,
 ) {
     /**
      * 거절은 전부 null 이다 — 없는 토큰·회수·만료·멤버 아님을 부르는 쪽이 가르면 응답이 그 차이를 흘린다.
@@ -28,11 +34,23 @@ class ResolveAgentDelegationHandler(
      */
     @Transactional(readOnly = true)
     fun resolve(rawToken: String, now: Instant): ActiveAgentDelegation? {
-        val credential = credentialRepository.findByTokenDigest(tokenCodec.digest(rawToken)) ?: return null
+        val credential = credentialOf(rawToken, now) ?: return null
         val delegation = checkNotNull(delegationRepository.findById(credential.delegationId))
         if (!delegation.isActive(now)) return null
         workspaceMemberRepository.findByWorkspaceIdAndUserId(delegation.workspaceId, delegation.userId) ?: return null
         return ActiveAgentDelegation(requireNotNull(delegation.id), delegation.userId, delegation.workspaceId)
+    }
+
+    private fun credentialOf(rawToken: String, now: Instant): AgentCredential? = when {
+        rawToken.startsWith(AgentTokenCodec.OAUTH_PREFIX) ->
+            oauthAuthorizations?.findActiveAuthorizationId(rawToken, now)
+                ?.let(credentialRepository::findByOauthAuthorizationId)
+
+        rawToken.startsWith(
+            AgentTokenCodec.PREFIX,
+        ) -> credentialRepository.findByTokenDigest(tokenCodec.digest(rawToken))
+
+        else -> null
     }
 
     /**

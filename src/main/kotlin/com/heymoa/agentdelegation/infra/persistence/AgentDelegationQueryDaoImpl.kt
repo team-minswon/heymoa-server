@@ -5,7 +5,6 @@ import com.heymoa.agentdelegation.application.dto.AgentDelegationProjection
 import com.heymoa.agentdelegation.application.dto.AgentDelegationUsageProjection
 import com.heymoa.agentdelegation.application.dto.QAgentDelegationProjection
 import com.heymoa.agentdelegation.application.dto.QAgentDelegationUsageProjection
-import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.QAgentCredential.Companion.agentCredential
 import com.heymoa.agentdelegation.domain.QAgentDelegation.Companion.agentDelegation
 import com.heymoa.agentdelegation.domain.QAgentDelegationUsage.Companion.agentDelegationUsage
@@ -17,7 +16,7 @@ import java.time.Instant
 
 @Repository
 class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentDelegationQueryDao {
-    // 개인 토큰은 위임마다 하나다. 2단계에서 OAuth 자격이 같은 위임에 붙어도 줄이 늘지 않게 종류로 좁힌다.
+    // 위임 하나에 자격은 하나다(개인 토큰이든 OAuth 든 위임과 같이 만든다). 그래서 내부 조인이 줄을 늘리지도 줄이지도 않는다.
     override fun findAllByUserId(userId: String): List<AgentDelegationProjection> = queryFactory
         .select(
             QAgentDelegationProjection(
@@ -25,6 +24,7 @@ class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : A
                 agentDelegation.name,
                 agentDelegation.workspaceId,
                 workspace.name,
+                agentCredential.kind,
                 agentCredential.tokenHint,
                 agentDelegation.createdAt,
                 agentDelegation.lastUsedAt,
@@ -35,10 +35,7 @@ class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : A
         )
         .from(agentDelegation)
         .join(workspace).on(workspace.id.eq(agentDelegation.workspaceId))
-        .leftJoin(agentCredential).on(
-            agentCredential.delegationId.eq(agentDelegation.id),
-            agentCredential.kind.eq(AgentCredentialKind.PERSONAL_TOKEN),
-        )
+        .join(agentCredential).on(agentCredential.delegationId.eq(agentDelegation.id))
         .where(agentDelegation.userId.eq(userId))
         .orderBy(agentDelegation.createdAt.desc(), agentDelegation.id.desc())
         .fetch()
