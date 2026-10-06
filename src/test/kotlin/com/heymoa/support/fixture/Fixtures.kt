@@ -301,7 +301,7 @@ class Fixtures(
         val request = MeetingAnalysisRequest.create(requestId, noteId, userId, body, requested)
         if (callback) {
             request.bindExecution(runId, "fixture-input")
-            request.storeCallback(receipt)
+            request.storeCallback(receipt, Instant.now())
         }
         return meetingAnalysisRequestJpaRepository.saveAndFlush(request)
     }

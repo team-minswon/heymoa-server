@@ -252,6 +252,21 @@ class ApproveMeetingReviewServiceIT(
     }
 
     @Test
+    fun `요약이 성공하고 RELATIONS 만 실패해도 검토 가능이라 프로젝트 대비 제안 없이 확정한다`() {
+        fixtures.meetingAnalysis(
+            f.note,
+            f.userId,
+            relations = MeetingRegionStatus.FAILED,
+            summaryResult = """{"headline":null,"lead":[],"clusters":[],"paragraphs":[]}""",
+        )
+
+        val result = approve(command())
+
+        assertThat(result.items.map { it.review.itemId }).containsExactlyInAnyOrder(action.itemId, decision.itemId)
+        assertThat(result.relationIds).isEmpty()
+    }
+
+    @Test
     fun `이슈에 담당·기한을 두고 확정해도 할 일이 생기지 않고 내부 지식 조회의 그 노드에는 담당·기한이 없다`() {
         val added = add(
             f.userId,

@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
 /**
- * 한도를 넘겼는데 콜백이 없는 분석 요청에 `expired_at` 을 한 번 적는다. 기록 전용이다 — 흐름 판정은 읽는 시점 계산
+ * 한도를 넘겼는데 종결 콜백이 없는 분석 요청에 `expired_at` 을 한 번 적는다. 회의 분석은 중간 콜백만 받은 요청도 해당한다. 기록 전용이다 — 흐름 판정은 읽는 시점 계산
  * 그대로이고, 늦게 온 콜백은 여전히 수락된다(그쪽은 `late_callback_at` 을 스스로 적는다).
  *
  * 후보를 읽은 뒤 행마다 「만료 기록·콜백·거절이 아직 없음」 조건부 UPDATE 를 돌리고 바뀐 행만 센다. server 가 여러

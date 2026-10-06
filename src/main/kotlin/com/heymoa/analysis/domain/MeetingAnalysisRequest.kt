@@ -48,12 +48,16 @@ class MeetingAnalysisRequest private constructor(
     var rejection: String? = null
         protected set
 
-    /** 1분 스윕이 한도를 넘겼는데 콜백이 없는 행에 한 번 적는다. 기록이지 상태가 아니다 — 흐름 판정은 [expired] 를 그대로 쓴다. */
+    /** 1분 스윕이 한도를 넘겼는데 종결 콜백이 없는 행에 한 번 적는다. 기록이지 상태가 아니다 — 흐름 판정은 [expired] 를 그대로 쓴다. */
     var expiredAt: Instant? = null
         protected set
 
     /** 한도를 넘긴 뒤 수락한 콜백의 시각. [expiredAt] 과 둘 다 있으면 만료로 보였다가 되돌아간 요청이다. */
     var lateCallbackAt: Instant? = null
+        protected set
+
+    /** 종결 콜백을 받은 시각입니다. 중간 콜백만 받은 동안은 비어 있어, 만료 스윕이 아직 끝나지 않은 요청으로 봅니다. */
+    var settledAt: Instant? = null
         protected set
 
     fun bindExecution(runId: String, inputVersion: String) {
@@ -66,15 +70,18 @@ class MeetingAnalysisRequest private constructor(
         this.inputVersion = inputVersion
     }
 
-    fun storeCallback(body: String) {
+    /** [settledAt] 은 종결 콜백이면 받은 시각, 중간 콜백이면 null 입니다. */
+    fun storeCallback(body: String, settledAt: Instant?) {
         check(callbackBody == null) { "첫 본문은 수신 경계에서 중복을 확인한 뒤 한 번 저장합니다." }
         callbackBody = body
+        this.settledAt = settledAt
     }
 
     /** 정해진 영역이 늘어난 누적 콜백으로 바꿉니다. 영역이 늘었는지, 겹친 영역이 같은지는 수신 경계에서 확인합니다. */
-    fun replaceCallback(body: String) {
+    fun replaceCallback(body: String, settledAt: Instant?) {
         check(callbackBody != null && rejectedAt == null) { "저장한 본문이 있고 거절되지 않은 요청만 바꿉니다." }
         callbackBody = body
+        this.settledAt = settledAt
     }
 
     /** 저장한 본문은 지우지 않습니다. 이미 화면에 나간 영역이 뒤 콜백의 위반 때문에 사라지면 안 됩니다. 여러 번 거절되면 처음 것을 남깁니다. */

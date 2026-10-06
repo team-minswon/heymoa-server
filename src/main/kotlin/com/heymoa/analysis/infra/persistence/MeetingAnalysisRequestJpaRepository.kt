@@ -28,7 +28,7 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
     fun findByIdForUpdate(id: String): MeetingAnalysisRequest?
 
     @Query(
-        "select r.id from MeetingAnalysisRequest r where r.callbackBody is null and r.rejectedAt is null " +
+        "select r.id from MeetingAnalysisRequest r where r.settledAt is null and r.rejectedAt is null " +
             "and r.expiredAt is null and r.createdAt < :deadline",
     )
     fun findExpiryCandidateIds(deadline: Instant): List<String>
@@ -36,7 +36,7 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
     @Modifying(clearAutomatically = true)
     @Query(
         "update MeetingAnalysisRequest r set r.expiredAt = :now where r.id = :id and r.expiredAt is null " +
-            "and r.callbackBody is null and r.rejectedAt is null",
+            "and r.settledAt is null and r.rejectedAt is null",
     )
     fun markExpired(id: String, now: Instant): Int
 }

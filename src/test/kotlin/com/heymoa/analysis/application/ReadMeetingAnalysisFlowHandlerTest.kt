@@ -45,7 +45,7 @@ class ReadMeetingAnalysisFlowHandlerTest :
             val requests = mockk<MeetingAnalysisRequestRepository> {
                 every { findLatestByNoteIdRequesting(NOTE_ID, MeetingAnalysisRegion.RELATIONS) } returns
                     MeetingAnalysisRequest.create("0HZX2K7M9Q4AR", NOTE_ID, "0HZX2K7M9Q4AU", "{}").apply {
-                        callback?.let(::storeCallback)
+                        callback?.let { storeCallback(it, Instant.EPOCH) }
                         if (rejected) reject(Instant.EPOCH, "fixture")
                     }
             }

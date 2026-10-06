@@ -14,6 +14,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 class RecordExpiredAnalysisRequestsHandlerIT(
@@ -43,7 +44,7 @@ class RecordExpiredAnalysisRequestsHandlerIT(
         )
         val answered = meetings.save(
             MeetingAnalysisRequest.create(TSID.Factory.getTsid().toString(), f.noteId, f.userId, "{}")
-                .apply { storeCallback(FAILED_CALLBACK) },
+                .apply { storeCallback(FAILED_CALLBACK, Instant.now()) },
         )
         val deadline = meeting.createdAt.plus(properties.requestTimeout)
 
@@ -61,6 +62,21 @@ class RecordExpiredAnalysisRequestsHandlerIT(
         assertThat(handler.record(first.plusSeconds(60))).isZero()
         assertThat(meetings.findById(meeting.id)?.expiredAt).isEqualTo(first)
         assertThat(projects.findById(project.id)?.expiredAt).isEqualTo(first)
+    }
+
+    @Test
+    fun `중간 콜백만 받고 멈춘 요청도 상한을 넘기면 만료로 기록한다`() {
+        val f = fixtures.memberWithNote()
+        val running = meetings.save(
+            MeetingAnalysisRequest.create(TSID.Factory.getTsid().toString(), f.noteId, f.userId, "{}")
+                .apply { storeCallback(FAILED_CALLBACK, null) },
+        )
+        val late = running.createdAt.plus(properties.requestTimeout).plusSeconds(1).truncatedTo(ChronoUnit.MICROS)
+
+        assertThat(meetings.findExpiryCandidateIds(late)).contains(running.id)
+        handler.record(late)
+
+        assertThat(meetings.findById(running.id)?.expiredAt).isEqualTo(late)
     }
 
     @Test
@@ -87,7 +103,7 @@ class RecordExpiredAnalysisRequestsHandlerIT(
         // 스윕이 후보로 읽었다고 치고, UPDATE 전에 콜백·거절이 커밋된다
         assertThat(meetings.findExpiryCandidateIds(late)).contains(meeting.id, rejected.id)
         assertThat(projects.findExpiryCandidateIds(late)).contains(project.id)
-        meetings.save(meeting.apply { storeCallback(FAILED_CALLBACK) })
+        meetings.save(meeting.apply { storeCallback(FAILED_CALLBACK, Instant.now()) })
         meetings.save(rejected.apply { reject(late, "{}") })
         projects.save(project.apply { storeCallback("{}") })
 

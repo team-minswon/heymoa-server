@@ -60,10 +60,11 @@ class ReceiveMeetingAnalysisCallbackService(
         }
         val terminal = command.receipt.status == MeetingAnalysisStatus.TERMINAL
         val stored = request.callbackBody
+        val settledAt = clock.instant().takeIf { terminal }
         if (stored == null) {
-            request.storeCallback(command.callbackBody)
+            request.storeCallback(command.callbackBody, settledAt)
         } else if (grows(stored, command.callbackBody)) {
-            request.replaceCallback(command.callbackBody)
+            request.replaceCallback(command.callbackBody, settledAt)
         } else {
             return
         }
