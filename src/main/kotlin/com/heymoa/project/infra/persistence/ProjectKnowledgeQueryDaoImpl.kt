@@ -392,13 +392,15 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
             .fetchFirst() != null
     }
 
-    /** 관계는 두 끝점이 현재면 현재다. 할 일은 끝나지 않으므로 끝난 노드 끝점이 없는지만 본다. */
+    /** 관계는 닫히지 않았고 두 끝점이 현재면 현재다. 할 일은 끝나지 않으므로 끝난 노드 끝점이 없는지만 본다. */
     private fun endpointsCurrent(): BooleanExpression {
         val r = relation
         val ended = QMeetingReviewItemRecord("endedNode")
-        return JPAExpressions.selectOne().from(ended)
-            .where(ended.itemId.eq(r.source.id).or(ended.itemId.eq(r.target.id)), ended.endedAt.isNotNull)
-            .notExists()
+        return r.endedAt.isNull.and(
+            JPAExpressions.selectOne().from(ended)
+                .where(ended.itemId.eq(r.source.id).or(ended.itemId.eq(r.target.id)), ended.endedAt.isNotNull)
+                .notExists(),
+        )
     }
 
     /** 방향을 가리지 않고 그 항목이 끝점인 관계. 두 인덱스를 각각 타고 합쳐진다. */
@@ -424,7 +426,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         val select = query.select(
             QKnowledgeRelationRow(
                 r.id, r.source.kind, r.source.id, r.target.kind, r.target.id,
-                r.kind, r.label, r.definitionVersion, r.reason, r.conditions,
+                r.kind, r.label, r.definitionVersion, r.reason, r.conditions, r.endedAt,
             ),
         ).from(r).where(*where).orderBy(r.id.asc())
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
@@ -441,7 +443,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
                 row.definitionVersion,
                 row.reason,
                 row.conditions,
-                row.sourceId !in endedNodes && row.targetId !in endedNodes,
+                row.endedAt == null && row.sourceId !in endedNodes && row.targetId !in endedNodes,
                 evidenceIds[row.id].orEmpty().sorted(),
             )
         }

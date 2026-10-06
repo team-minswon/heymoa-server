@@ -70,6 +70,17 @@ class ReadMeetingAnalysisFlowHandler(
         requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.RELATIONS)
 
     /**
+     * 프로젝트 대비 재요청이 아직 답하지 않았는지 봅니다. 그동안 확정하면 재요청이 가져올 제안이 빠지므로 확정을 막는 데 씁니다.
+     * 재요청이 성공하거나 실패로 끝나거나 상한을 넘기면 더는 진행 중이 아닙니다.
+     */
+    fun relationsRetryPending(noteId: String): Boolean {
+        val primary = primary(noteId) ?: return false
+        val latest = latestRelations(noteId) ?: return false
+        return latest.id != primary.id &&
+            stateOf(latest, MeetingAnalysisRegion.RELATIONS) == MeetingAnalysisRegionState.PENDING
+    }
+
+    /**
      * 프로젝트 대비를 다시 요청할 만한지 봅니다. 판 2 요청 A 가 검토 가능이고, 가장 최근에 RELATIONS 를 요청한 요청에서 그 영역이
      * 실패했으며, 입력이 너무 커서 실패한 것이 아니어야 합니다. 같은 입력으로는 같은 이유로 다시 실패하기 때문입니다.
      */

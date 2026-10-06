@@ -45,6 +45,7 @@ data class KnowledgeRelationRow @QueryProjection constructor(
     val definitionVersion: Long,
     val reason: String?,
     val conditions: String?,
+    val endedAt: Instant?,
 )
 
 data class KnowledgeEvidenceRow @QueryProjection constructor(
