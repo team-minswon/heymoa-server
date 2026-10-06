@@ -1,12 +1,15 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
+import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.mcp.McpTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.AGENT_STATE
 import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.CALLBACK
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient
 import tools.jackson.databind.json.JsonMapper
 import java.net.http.HttpResponse
@@ -19,7 +22,42 @@ class AgentOAuthTokenFlowIT(
     private val oauth: AgentOAuthTestClient,
     private val fixtures: Fixtures,
     private val mapper: JsonMapper,
+    private val mcp: McpTestClient,
+    private val delegations: AgentDelegationJpaRepository,
+    private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
+    @Test
+    fun `받은 토큰으로 MCP 도구를 부르면 성공하고 그 위임의 사용 내역에 남는다 — 서버 세션 없이`() {
+        val approved = approve()
+        val exchanged = oauth.exchange(approved.client.clientId, approved.code)
+        val token = json(exchanged)["access_token"] as String
+
+        val called = mcp.callTool(token, "list_projects")
+
+        assertThat(called.status).isEqualTo(200)
+        assertThat(mcp.json(called).has("error")).isFalse()
+        val delegationId = delegations.findAll().single { it.userId == approved.userId }.id
+        val usages = jdbcTemplate.queryForObject(
+            "select count(*) from agent_delegation_usages where delegation_id = ? and tool_name = 'list_projects'",
+            Int::class.java,
+            delegationId,
+        )
+        assertThat(usages).isEqualTo(1)
+        assertThat(approved.setCookies + exchanged.headers().allValues("Set-Cookie"))
+            .noneMatch { it.startsWith("JSESSIONID") }
+    }
+
+    @Test
+    fun `인가 코드를 다시 쓰면 처음 받은 토큰도 MCP 에서 401 이다`() {
+        val approved = approve()
+        val token = json(oauth.exchange(approved.client.clientId, approved.code))["access_token"] as String
+        assertThat(mcp.callTool(token, "list_projects").status).isEqualTo(200)
+
+        oauth.exchange(approved.client.clientId, approved.code)
+
+        assertThat(mcp.callTool(token, "list_projects").status).isEqualTo(401)
+    }
+
     @Test
     fun `허락으로 받은 코드를 한 시간짜리 hmo_ access 토큰으로 바꾸고 refresh 토큰은 주지 않는다`() {
         val approved = approve()
@@ -104,7 +142,12 @@ class AgentOAuthTokenFlowIT(
             userId,
         )
         val redirectUri = (json(response)["data"] as Map<*, *>)["redirectUri"] as String
-        return Approved(client, requireNotNull(oauth.queryParam(redirectUri, "code")))
+        return Approved(
+            client,
+            requireNotNull(oauth.queryParam(redirectUri, "code")),
+            userId,
+            response.headers().allValues("Set-Cookie"),
+        )
     }
 
     private fun json(response: HttpResponse<String>, status: Int = 200): Map<*, *> {
@@ -112,5 +155,10 @@ class AgentOAuthTokenFlowIT(
         return mapper.readValue(response.body(), Map::class.java)
     }
 
-    private data class Approved(val client: RegisteredClient, val code: String)
+    private data class Approved(
+        val client: RegisteredClient,
+        val code: String,
+        val userId: String,
+        val setCookies: List<String>,
+    )
 }

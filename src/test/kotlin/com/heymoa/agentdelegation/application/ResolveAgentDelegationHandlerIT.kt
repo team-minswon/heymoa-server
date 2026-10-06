@@ -5,11 +5,13 @@ import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.oauth.AgentOAuthTestClient
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.transaction.PlatformTransactionManager
+import java.time.Duration
 import java.time.Instant
 
 class ResolveAgentDelegationHandlerIT(
@@ -20,6 +22,7 @@ class ResolveAgentDelegationHandlerIT(
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
+    private val oauth: AgentOAuthTestClient,
 ) : AbstractIntegrationTest() {
     @Test
     fun `살아 있는 위임은 맡긴 사람과 워크스페이스를 돌려주고 판정만으로는 사용으로 세지 않는다`() {
@@ -112,6 +115,75 @@ class ResolveAgentDelegationHandlerIT(
 
         assertThat(stored(created.delegation.delegationId).revokedAt).isNotNull()
         assertThat(resolveAgentDelegationHandler.resolve(created.token, Instant.now())).isNull()
+    }
+
+    // ── OAuth access 토큰(APP-886): 찾는 길만 다르고 위임 판정은 개인 토큰과 같다 ──────────────────
+
+    @Test
+    fun `OAuth 토큰도 살아 있는 위임의 맡긴 사람과 워크스페이스를 돌려준다`() {
+        val workspace = fixtures.workspace()
+        val member = fixtures.addMember(workspace)
+        val issued = oauth.issuedAccessToken(requireNotNull(member.id), requireNotNull(workspace.id))
+
+        val active = requireNotNull(resolveAgentDelegationHandler.resolve(issued.token, Instant.now()))
+
+        assertThat(active.delegationId).isEqualTo(issued.delegationId)
+        assertThat(active.userId).isEqualTo(member.id)
+        assertThat(active.workspaceId).isEqualTo(workspace.id)
+    }
+
+    @Test
+    fun `OAuth 위임을 회수하면 그 토큰이 거절된다`() {
+        val workspace = fixtures.workspace()
+        val member = fixtures.addMember(workspace)
+        val issued = oauth.issuedAccessToken(requireNotNull(member.id), requireNotNull(workspace.id))
+
+        revokeAgentDelegationService(member.id!!, requireNotNull(issued.delegationId))
+
+        assertThat(resolveAgentDelegationHandler.resolve(issued.token, Instant.now())).isNull()
+    }
+
+    /** 위임 만료만 보려고 토큰 수명을 위임 만료보다 길게 잡는다. */
+    @Test
+    fun `OAuth 위임이 마지막 사용 뒤 90일 지나면 그 토큰이 거절된다`() {
+        val workspace = fixtures.workspace()
+        val member = fixtures.addMember(workspace)
+        val issued = oauth.issuedAccessToken(
+            requireNotNull(member.id),
+            requireNotNull(workspace.id),
+            tokenExpiresAt = Instant.now().plus(AgentDelegation.IDLE_EXPIRY).plus(Duration.ofDays(10)),
+        )
+        val expiresAt = stored(requireNotNull(issued.delegationId)).expiresAt
+
+        assertThat(resolveAgentDelegationHandler.resolve(issued.token, expiresAt.minusSeconds(1))).isNotNull()
+        assertThat(resolveAgentDelegationHandler.resolve(issued.token, expiresAt)).isNull()
+    }
+
+    @Test
+    fun `OAuth 위임을 맡긴 사람이 지금 멤버가 아니면 그 토큰이 거절된다`() {
+        val workspace = fixtures.workspace()
+        val member = fixtures.addMember(workspace)
+        val issued = oauth.issuedAccessToken(requireNotNull(member.id), requireNotNull(workspace.id))
+        workspaceMemberJpaRepository.delete(
+            requireNotNull(workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(workspace.id!!, member.id!!)),
+        )
+
+        assertThat(resolveAgentDelegationHandler.resolve(issued.token, Instant.now())).isNull()
+    }
+
+    @Test
+    fun `만료되거나 무효로 표시된 access 토큰과 위임 없는 인가 기록의 토큰은 거절된다`() {
+        val workspace = fixtures.workspace()
+        val userId = requireNotNull(fixtures.addMember(workspace).id)
+        val workspaceId = requireNotNull(workspace.id)
+        val expired = oauth.issuedAccessToken(userId, workspaceId, tokenExpiresAt = Instant.now().minusSeconds(1))
+        val invalidated = oauth.issuedAccessToken(userId, workspaceId, invalidated = true)
+        val orphan = oauth.issuedAccessToken(userId, workspaceId, withCredential = false)
+
+        assertThat(resolveAgentDelegationHandler.resolve(expired.token, Instant.now())).isNull()
+        assertThat(resolveAgentDelegationHandler.resolve(invalidated.token, Instant.now())).isNull()
+        assertThat(resolveAgentDelegationHandler.resolve(orphan.token, Instant.now())).isNull()
+        assertThat(resolveAgentDelegationHandler.resolve("hmo_모르는토큰", Instant.now())).isNull()
     }
 
     private fun stored(delegationId: String) = requireNotNull(delegationJpaRepository.findByIdOrNull(delegationId))

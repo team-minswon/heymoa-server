@@ -1,5 +1,7 @@
 package com.heymoa.agentdelegation.application
 
+import java.time.Instant
+
 /**
  * 외부 에이전트 OAuth 인가 기록(Spring Authorization Server 가 관리)을 application 이 SAS 를 모른 채 다루는 자리(APP-886).
  * 구현은 OAuth 가 켜졌을 때만 있다(`infra/oauth`).
@@ -18,6 +20,12 @@ interface AgentOAuthAuthorizations {
 
     /** 거절한다. SAS 가 인가 기록을 지우고, `error=access_denied` 를 붙인 돌아갈 주소를 돌려준다. */
     fun deny(consent: PendingAgentOAuthConsent, userId: String): String
+
+    /**
+     * access 토큰 원문이 가리키는 인가 기록 id. 토큰이 [now] 에 만료됐거나 무효로 표시됐으면(코드 재사용) null 이다. 위임이
+     * 살았는지는 여기서 보지 않는다 — 부르는 쪽이 개인 토큰과 같은 위임 판정을 한다.
+     */
+    fun findActiveAuthorizationId(accessToken: String, now: Instant): String?
 }
 
 /** 동의 화면에 보일 진행 중 인가 요청. [authorizationId]·[registeredClientId] 는 OAuth 자격이 가리킬 SAS 기록이다. */

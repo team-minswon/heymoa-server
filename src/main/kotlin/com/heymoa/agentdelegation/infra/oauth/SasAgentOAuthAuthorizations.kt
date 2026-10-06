@@ -23,6 +23,7 @@ import org.springframework.stereotype.Component
 import org.springframework.web.util.UriComponentsBuilder
 import org.springframework.web.util.UriUtils
 import java.net.URI
+import java.time.Instant
 
 /**
  * [AgentOAuthAuthorizations] 의 SAS 구현(APP-886). 동의는 SAS 동의 처리([OAuth2AuthorizationConsentAuthenticationProvider])를
@@ -86,6 +87,13 @@ class SasAgentOAuthAuthorizations(
             throw e
         }
         error("SAS 동의 처리가 scope 없는 동의를 거절하지 않았다")
+    }
+
+    override fun findActiveAuthorizationId(accessToken: String, now: Instant): String? {
+        val authorization = authorizationService.findByToken(accessToken, OAuth2TokenType.ACCESS_TOKEN) ?: return null
+        val token = authorization.accessToken ?: return null
+        val expiresAt = token.token.expiresAt ?: return null
+        return authorization.id.takeIf { !token.isInvalidated && now.isBefore(expiresAt) }
     }
 
     /** SAS 가 요청을 찾지 못하면(그사이 다른 탭에서 끝났거나 정리됐다) 없는 요청으로 본다. */

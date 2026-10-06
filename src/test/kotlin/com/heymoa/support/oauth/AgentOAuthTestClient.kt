@@ -1,11 +1,17 @@
 package com.heymoa.support.oauth
 
+import com.heymoa.agentdelegation.application.AgentTokenCodec
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
 import com.heymoa.auth.application.TokenProvider
 import com.heymoa.common.infra.AuthProperties
+import com.heymoa.support.fixture.Fixtures
 import org.springframework.core.env.Environment
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.oauth2.core.AuthorizationGrantType
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod
+import org.springframework.security.oauth2.core.OAuth2AccessToken
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings
@@ -17,6 +23,9 @@ import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.security.Principal
+import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -28,6 +37,8 @@ import java.util.UUID
 @Component
 class AgentOAuthTestClient(
     private val clients: RegisteredClientRepository,
+    private val authorizations: OAuth2AuthorizationService,
+    private val fixtures: Fixtures,
     private val tokenProvider: TokenProvider,
     private val authProperties: AuthProperties,
     private val environment: Environment,
@@ -50,6 +61,50 @@ class AgentOAuthTestClient(
             .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(true).build())
             .build()
             .also(clients::save)
+
+    /**
+     * 동의 흐름을 거치지 않고 OAuth 위임과 그 access 토큰을 만든다 — 토큰 수명·무효 표시·위임 시각을 시험이 정해야 할 때
+     * 쓴다. 흐름 전체는 [pendingConsent]·동의 API·[exchange] 로 본다. [withCredential] 이 false 면 위임 없이 인가 기록만 남는다.
+     */
+    fun issuedAccessToken(
+        userId: String,
+        workspaceId: String,
+        delegatedAt: Instant = Instant.now(),
+        tokenExpiresAt: Instant = Instant.now().plus(Duration.ofHours(1)),
+        invalidated: Boolean = false,
+        withCredential: Boolean = true,
+    ): IssuedOAuthToken {
+        val client = client()
+        val value = AgentTokenCodec.OAUTH_PREFIX + UUID.randomUUID()
+        val token = OAuth2AccessToken(
+            OAuth2AccessToken.TokenType.BEARER,
+            value,
+            tokenExpiresAt.minus(Duration.ofHours(1)),
+            tokenExpiresAt,
+            setOf(AgentOAuthEndpoints.SCOPE),
+        )
+        val principal = UsernamePasswordAuthenticationToken.authenticated(userId, null, emptyList())
+        val issued = OAuth2Authorization.withRegisteredClient(client)
+            .principalName(userId)
+            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+            .attribute(Principal::class.java.name, principal)
+            .accessToken(token)
+            .build()
+        val authorization = if (invalidated) OAuth2Authorization.from(issued).invalidate(token).build() else issued
+        authorizations.save(authorization)
+        val delegation = if (withCredential) {
+            fixtures.oauthDelegation(
+                userId,
+                workspaceId,
+                registeredClientId = client.id,
+                authorizationId = authorization.id,
+                now = delegatedAt,
+            )
+        } else {
+            null
+        }
+        return IssuedOAuthToken(value, delegation?.id)
+    }
 
     /** 인가 요청 쿼리. 값을 null 로 주면 그 파라미터를 뺀다. */
     fun authorizeQuery(
@@ -151,3 +206,5 @@ class AgentOAuthTestClient(
         const val CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
     }
 }
+
+data class IssuedOAuthToken(val token: String, val delegationId: String?)
