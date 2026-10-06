@@ -4,6 +4,7 @@ import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.domain.AgentDelegationStatus
 import com.heymoa.agentdelegation.domain.AgentDelegationUsageOutcome
@@ -124,6 +125,8 @@ class ExposedEnumContractTest {
         // APP-801: 외부 에이전트 연결 화면이 상태와 회수 사유를 그린다
         assertThat(names<AgentDelegationStatus>()).containsExactly("ACTIVE", "EXPIRED", "REVOKED")
         assertThat(names<AgentDelegationRevokeReason>()).containsExactly("USER", "MEMBERSHIP_ENDED")
+        // APP-886: 연결 목록이 자격 종류(개인 토큰 / OAuth)를 그린다
+        assertThat(names<AgentCredentialKind>()).containsExactly("PERSONAL_TOKEN", "OAUTH")
         // APP-825: 연결 화면의 사용 내역이 성공 여부를 그린다
         assertThat(names<AgentDelegationUsageOutcome>()).containsExactly("SUCCEEDED", "FAILED")
         // APP-498: THINKING 추가 — 생각이 히스토리에 남는다 (03-계약 §5). 의도된 계약 변경

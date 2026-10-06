@@ -5,4 +5,6 @@ import org.springframework.data.jpa.repository.JpaRepository
 
 interface AgentCredentialJpaRepository : JpaRepository<AgentCredential, String> {
     fun findByTokenDigest(tokenDigest: String): AgentCredential?
+
+    fun findByOauthAuthorizationId(oauthAuthorizationId: String): AgentCredential?
 }

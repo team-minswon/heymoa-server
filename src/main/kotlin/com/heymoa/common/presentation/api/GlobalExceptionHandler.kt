@@ -10,6 +10,7 @@ import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
 import com.heymoa.agentdelegation.application.exception.AgentDelegationNotFoundException
+import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
@@ -267,6 +268,8 @@ class GlobalExceptionHandler {
             is IntegrationNotFoundException -> AppErrorType.INTEGRATION_NOT_FOUND
 
             is AgentDelegationNotFoundException -> AppErrorType.AGENT_DELEGATION_NOT_FOUND
+
+            is AgentOAuthRequestNotFoundException -> AppErrorType.AGENT_OAUTH_REQUEST_NOT_FOUND
 
             is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
 

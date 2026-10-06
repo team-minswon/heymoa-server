@@ -1,0 +1,183 @@
+package com.heymoa.agentdelegation.presentation.oauth
+
+import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.mcp.McpTestClient
+import com.heymoa.support.oauth.AgentOAuthTestClient
+import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.AGENT_STATE
+import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.CALLBACK
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient
+import tools.jackson.databind.json.JsonMapper
+import java.net.http.HttpResponse
+
+/**
+ * 에이전트가 하는 그대로 실제 포트로 흐름을 잇는다(APP-886) — 인가 요청 → 동의 API 허락 → 코드 교환. 응답은 SAS 토큰
+ * 엔드포인트의 것이라 MockMvc 가 아니라 소켓으로 본다.
+ */
+class AgentOAuthTokenFlowIT(
+    private val oauth: AgentOAuthTestClient,
+    private val fixtures: Fixtures,
+    private val mapper: JsonMapper,
+    private val mcp: McpTestClient,
+    private val delegations: AgentDelegationJpaRepository,
+    private val jdbcTemplate: JdbcTemplate,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `받은 토큰으로 MCP 도구를 부르면 성공하고 그 위임의 사용 내역에 남는다 — 서버 세션 없이`() {
+        val approved = approve()
+        val exchanged = oauth.exchange(approved.client.clientId, approved.code)
+        val token = json(exchanged)["access_token"] as String
+
+        val called = mcp.callTool(token, "list_projects")
+
+        assertThat(called.status).isEqualTo(200)
+        assertThat(mcp.json(called).has("error")).isFalse()
+        val delegationId = delegations.findAll().single { it.userId == approved.userId }.id
+        val usages = jdbcTemplate.queryForObject(
+            "select count(*) from agent_delegation_usages where delegation_id = ? and tool_name = 'list_projects'",
+            Int::class.java,
+            delegationId,
+        )
+        assertThat(usages).isEqualTo(1)
+        assertThat(approved.setCookies + exchanged.headers().allValues("Set-Cookie"))
+            .noneMatch { it.startsWith("JSESSIONID") }
+    }
+
+    @Test
+    fun `인가 코드를 다시 쓰면 처음 받은 토큰도 MCP 에서 401 이다`() {
+        val approved = approve()
+        val token = json(oauth.exchange(approved.client.clientId, approved.code))["access_token"] as String
+        assertThat(mcp.callTool(token, "list_projects").status).isEqualTo(200)
+
+        oauth.exchange(approved.client.clientId, approved.code)
+
+        assertThat(mcp.callTool(token, "list_projects").status).isEqualTo(401)
+    }
+
+    @Test
+    fun `허락으로 받은 코드를 한 시간짜리 hmo_ access 토큰으로 바꾸고 refresh 토큰은 주지 않는다`() {
+        val approved = approve()
+
+        val token = json(oauth.exchange(approved.client.clientId, approved.code))
+
+        assertThat(token["access_token"] as String).startsWith("hmo_")
+        assertThat(token["token_type"]).isEqualTo("Bearer")
+        assertThat((token["expires_in"] as Number).toLong()).isBetween(3_590L, 3_600L)
+        assertThat(token["scope"]).isEqualTo("mcp:read")
+        assertThat(token.keys).doesNotContain("refresh_token")
+    }
+
+    @Test
+    fun `같은 인가 코드를 다시 쓰면 invalid_grant 다`() {
+        val approved = approve()
+        json(oauth.exchange(approved.client.clientId, approved.code))
+
+        val again = oauth.exchange(approved.client.clientId, approved.code)
+
+        assertThat(json(again, status = 400)["error"]).isEqualTo("invalid_grant")
+    }
+
+    /**
+     * 같은 코드가 동시에 두 번 오면 SAS 는 둘 다 안 쓰인 코드로 읽는다. 행을 잠가 줄 세우면 하나만 토큰을 받고, 늦은 쪽이
+     * 재사용으로 처리돼 앞서 나간 토큰까지 무효가 된다(코드가 새어 나간 상황이라 둘 다 믿지 않는다).
+     */
+    @Test
+    fun `같은 인가 코드를 동시에 두 번 바꾸면 하나만 토큰을 받고 그 토큰도 무효가 된다`() {
+        val approved = approve()
+
+        val results = runConcurrently(
+            { oauth.exchange(approved.client.clientId, approved.code) },
+            { oauth.exchange(approved.client.clientId, approved.code) },
+        ).map { it.getOrThrow() }
+
+        assertThat(results.map { it.statusCode() }).containsExactlyInAnyOrder(200, 400)
+        val token = json(results.single { it.statusCode() == 200 })["access_token"] as String
+        assertThat(mcp.callTool(token, "list_projects").status).isEqualTo(401)
+    }
+
+    @Test
+    fun `PKCE verifier 가 없거나 틀리면 토큰을 주지 않는다`() {
+        val missing = approve()
+        val wrong = approve()
+
+        val withoutVerifier = oauth.exchange(missing.client.clientId, missing.code, verifier = null)
+        val wrongVerifier = oauth.exchange(wrong.client.clientId, wrong.code, verifier = "x".repeat(43))
+
+        // verifier 가 없으면 공개 클라이언트 요청으로 보지 않아(SAS) 클라이언트 인증 없이 체인의 401 로 끝난다
+        assertThat(withoutVerifier.statusCode()).isEqualTo(401)
+        assertThat(json(wrongVerifier, status = 400)["error"]).isEqualTo("invalid_grant")
+    }
+
+    @Test
+    fun `인가 요청의 resource 가 MCP 주소가 아니면 돌아갈 주소로 invalid_target 을 보낸다`() {
+        val userId = requireNotNull(fixtures.addMember(fixtures.workspace()).id)
+        val client = oauth.client()
+
+        val response = oauth.get(
+            "/oauth2/authorize?${oauth.authorizeQuery(client.clientId, resource = "https://evil.example/mcp")}",
+            userId,
+        )
+
+        assertThat(response.statusCode()).isEqualTo(302)
+        val location = oauth.location(response)
+        assertThat(location).startsWith("$CALLBACK?")
+        assertThat(oauth.queryParam(location, "error")).isEqualTo("invalid_target")
+        assertThat(oauth.queryParam(location, "state")).isEqualTo(AGENT_STATE)
+    }
+
+    @Test
+    fun `토큰 요청의 resource 가 MCP 주소가 아니면 invalid_target 이고 없으면 받는다`() {
+        val mismatched = approve()
+        val omitted = approve(resource = null)
+
+        val rejected = oauth.exchange(
+            mismatched.client.clientId,
+            mismatched.code,
+            resource = "https://evil.example/mcp",
+        )
+        val accepted = oauth.exchange(omitted.client.clientId, omitted.code, resource = null)
+
+        assertThat(json(rejected, status = 400)["error"]).isEqualTo("invalid_target")
+        assertThat(json(accepted)["access_token"] as String).startsWith("hmo_")
+    }
+
+    private fun approve(resource: String? = AgentOAuthTestClient.RESOURCE): Approved {
+        val workspace = fixtures.workspace()
+        val userId = requireNotNull(fixtures.addMember(workspace).id)
+        val client = oauth.client()
+        val state = oauth.pendingConsent(
+            client.clientId,
+            userId,
+            oauth.authorizeQuery(client.clientId, resource = resource),
+        )
+        val response = oauth.postJson(
+            "/v1/agent-oauth/consent/approve",
+            mapper.writeValueAsString(mapOf("state" to state, "workspaceId" to workspace.id)),
+            userId,
+        )
+        val redirectUri = (json(response)["data"] as Map<*, *>)["redirectUri"] as String
+        return Approved(
+            client,
+            requireNotNull(oauth.queryParam(redirectUri, "code")),
+            userId,
+            response.headers().allValues("Set-Cookie"),
+        )
+    }
+
+    private fun json(response: HttpResponse<String>, status: Int = 200): Map<*, *> {
+        assertThat(response.statusCode()).withFailMessage { response.body() }.isEqualTo(status)
+        return mapper.readValue(response.body(), Map::class.java)
+    }
+
+    private data class Approved(
+        val client: RegisteredClient,
+        val code: String,
+        val userId: String,
+        val setCookies: List<String>,
+    )
+}

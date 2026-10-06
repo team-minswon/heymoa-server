@@ -1,5 +1,6 @@
 package com.heymoa.agentdelegation.application
 
+import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.domain.AgentDelegationStatus
 import com.heymoa.support.AbstractIntegrationTest
@@ -35,5 +36,22 @@ class GetAgentDelegationsServiceIT(
             .containsExactly(AgentDelegationStatus.ACTIVE, AgentDelegationStatus.REVOKED)
         assertThat(listed[1].revokeReason).isEqualTo(AgentDelegationRevokeReason.USER)
         assertThat(listed.map { it.tokenHint }).containsExactly(newer.delegation.tokenHint, older.delegation.tokenHint)
+    }
+
+    /** APP-886: OAuth 동의로 만든 연결도 같은 목록에 종류와 함께 보인다. 개인 토큰이 없으니 앞자리도 없다. */
+    @Test
+    fun `OAuth 로 만든 연결은 자격 종류가 OAUTH 이고 토큰 앞자리가 없다`() {
+        val workspace = fixtures.workspace()
+        val me = fixtures.addMember(workspace)
+        val personal = createAgentDelegationService(requireNotNull(me.id), requireNotNull(workspace.id), "노트북")
+        val oauth = fixtures.oauthDelegation(me.id!!, workspace.id!!, name = "Claude Code")
+
+        val listed = getAgentDelegationsService(me.id!!).associateBy { it.delegationId }
+
+        assertThat(listed.getValue(requireNotNull(oauth.id)).credentialKind).isEqualTo(AgentCredentialKind.OAUTH)
+        assertThat(listed.getValue(oauth.id!!).tokenHint).isNull()
+        assertThat(listed.getValue(oauth.id!!).name).isEqualTo("Claude Code")
+        assertThat(listed.getValue(personal.delegation.delegationId).credentialKind)
+            .isEqualTo(AgentCredentialKind.PERSONAL_TOKEN)
     }
 }

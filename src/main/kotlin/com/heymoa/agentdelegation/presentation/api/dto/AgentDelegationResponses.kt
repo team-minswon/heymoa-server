@@ -3,6 +3,7 @@ package com.heymoa.agentdelegation.presentation.api.dto
 import com.heymoa.agentdelegation.application.dto.AgentDelegationResult
 import com.heymoa.agentdelegation.application.dto.AgentDelegationUsagesResult
 import com.heymoa.agentdelegation.application.dto.CreatedAgentDelegationResult
+import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.domain.AgentDelegationStatus
 import com.heymoa.agentdelegation.domain.AgentDelegationUsageOutcome
@@ -13,6 +14,7 @@ data class AgentDelegationResponse(
     val name: String,
     val workspaceId: String,
     val workspaceName: String,
+    val credentialKind: AgentCredentialKind,
     val tokenHint: String?,
     val status: AgentDelegationStatus,
     val createdAt: Instant,
@@ -27,6 +29,7 @@ data class AgentDelegationResponse(
             name = result.name,
             workspaceId = result.workspaceId,
             workspaceName = result.workspaceName,
+            credentialKind = result.credentialKind,
             tokenHint = result.tokenHint,
             status = result.status,
             createdAt = result.createdAt,

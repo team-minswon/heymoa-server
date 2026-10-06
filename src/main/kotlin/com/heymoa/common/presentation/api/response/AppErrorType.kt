@@ -109,6 +109,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     // 외부 에이전트 요청 상한(APP-803). Retry-After 와 함께 나간다 — 에이전트는 그만큼 기다리면 된다
     AGENT_REQUEST_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."),
 
+    // 외부 에이전트 OAuth 동의(APP-886). 없는·끝난·남의 인가 요청을 가르지 않는다. web 은 에이전트에서 다시 연결하라고 안내한다
+    AGENT_OAUTH_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "연결 요청을 찾을 수 없습니다. 에이전트에서 다시 연결해 주세요."),
+
     // notification
     NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다."),
 

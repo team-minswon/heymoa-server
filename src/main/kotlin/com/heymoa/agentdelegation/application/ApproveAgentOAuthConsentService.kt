@@ -1,0 +1,73 @@
+package com.heymoa.agentdelegation.application
+
+import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
+import com.heymoa.agentdelegation.domain.AgentCredential
+import com.heymoa.agentdelegation.domain.AgentDelegation
+import com.heymoa.workspace.application.WorkspaceAccessHandler
+import com.heymoa.workspace.application.WorkspaceMemberChangeHandler
+import org.slf4j.LoggerFactory
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+
+/**
+ * 외부 에이전트의 인가 요청을 허락한다(APP-886). 허락 한 번이 위임 하나다 — 같은 에이전트의 기존 위임에 묶지 않는다.
+ *
+ * **한 트랜잭션이다.** 위임, SAS 인가 코드, OAuth 자격 가운데 하나라도 실패하면 셋 다 남지 않는다(SAS JDBC 저장소가 이
+ * 트랜잭션에 함께 든다 — `AgentOAuthStorageIT`). 워크스페이스 잠금과 멤버 확인은 개인 토큰 생성과 같다
+ * ([CreateAgentDelegationService]) — 확인과 저장 사이에 내보내진 사람의 위임이 회수를 비켜 가지 못한다.
+ *
+ * **진행 중 인가 기록을 먼저 잠그고 다시 읽는다.** 같은 요청의 거절([DenyAgentOAuthConsentService])이 같은 잠금을 잡으므로,
+ * 늦게 온 쪽은 끝난 요청을 읽고 404 다. 잠그지 않으면 허락이 커밋한 뒤 거절이 기록을 지워, 위임만 남고 코드는 사라진다.
+ */
+@Service
+@ConditionalOnBooleanProperty("agent-oauth.enabled")
+class ApproveAgentOAuthConsentService(
+    private val authorizations: AgentOAuthAuthorizations,
+    private val storageRepository: AgentOAuthStorageRepository,
+    private val workspaceMemberChangeHandler: WorkspaceMemberChangeHandler,
+    private val workspaceAccessHandler: WorkspaceAccessHandler,
+    private val delegationRepository: AgentDelegationRepository,
+    private val credentialRepository: AgentCredentialRepository,
+    private val clock: Clock,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    /** @return 에이전트로 돌아갈 주소(인가 코드와 에이전트의 state 를 실었다) */
+    @Transactional
+    operator fun invoke(userId: String, state: String, workspaceId: String): String {
+        storageRepository.lockAuthorizationByState(state)
+        val consent = authorizations.findPendingConsent(state, userId) ?: throw AgentOAuthRequestNotFoundException()
+        workspaceMemberChangeHandler.lock(workspaceId)
+        workspaceAccessHandler.requireMember(workspaceId, userId)
+        val delegation =
+            delegationRepository.save(
+                AgentDelegation.create(userId, workspaceId, connectionName(consent), clock.instant()),
+            )
+        val delegationId = requireNotNull(delegation.id)
+        val redirectUri = authorizations.approve(consent, userId)
+        credentialRepository.save(
+            AgentCredential.oauth(delegationId, consent.registeredClientId, consent.authorizationId),
+        )
+        log.info(
+            "외부 에이전트 OAuth 동의 허락 완료: userId={}, workspaceId={}, delegationId={}, clientId={}",
+            userId,
+            workspaceId,
+            delegationId,
+            consent.clientId,
+        )
+        return redirectUri
+    }
+
+    /**
+     * 연결 이름은 에이전트가 등록한 이름을 50자에서 자른 것이다. SAS 는 이름 없이 오면 클라이언트 id 로 채우지만, NBSP 같은
+     * 유니코드 공백만 담은 이름은 그대로 두어 다듬으면 빈다 — 그때는 일반 이름을 쓴다. 비면 위임이 만들어지지 않아 500 이 된다.
+     */
+    private fun connectionName(consent: PendingAgentOAuthConsent): String =
+        consent.clientName.trim().take(AgentDelegation.MAX_NAME_LENGTH).trim().ifEmpty { FALLBACK_NAME }
+
+    private companion object {
+        const val FALLBACK_NAME = "외부 에이전트"
+    }
+}
