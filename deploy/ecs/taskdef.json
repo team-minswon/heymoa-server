@@ -81,6 +81,10 @@
           "value": "true"
         },
         {
+          "name": "AGENT_OAUTH_ENABLED",
+          "value": "true"
+        },
+        {
           "name": "OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION",
           "value": "BASE2_EXPONENTIAL_BUCKET_HISTOGRAM"
         },
