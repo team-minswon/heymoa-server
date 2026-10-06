@@ -25,6 +25,7 @@ class MeetingAnalysisRequestReader(mapper: JsonMapper) {
         val input = request.inputs
         return MeetingAnalysisInputScope(
             request.requestId,
+            request.schemaVersion,
             input.noteId,
             input.projectId,
             request.requestedRegions,
@@ -39,6 +40,7 @@ class MeetingAnalysisRequestReader(mapper: JsonMapper) {
     @JsonIgnoreProperties(ignoreUnknown = true)
     private data class Request(
         val requestId: String,
+        val schemaVersion: Int? = null,
         val requestedRegions: List<MeetingAnalysisRegion>,
         val inputs: Inputs,
     )

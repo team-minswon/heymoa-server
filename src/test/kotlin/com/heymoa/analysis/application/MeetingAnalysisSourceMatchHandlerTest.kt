@@ -57,6 +57,12 @@ class MeetingAnalysisSourceMatchHandlerTest :
                 }
             }
 
+            it("판 2 요청에 판 없는 옛 콜백이 오면 충돌이다") {
+                val legacy = v2(TERMINAL, MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS)
+                    .copy(schemaVersion = null)
+                shouldThrow<MeetingAnalysisRequestConflictException> { handler.match(request, legacy) }
+            }
+
             it("중간 콜백은 요청 순서를 지킨 일부면 받는다") {
                 handler.match(request, v2(RUNNING, MeetingAnalysisRegion.RELATIONS)).noteId shouldBe NOTE_ID
             }

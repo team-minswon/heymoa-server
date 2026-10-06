@@ -21,6 +21,9 @@ class MeetingAnalysisSourceMatchHandler(private val reader: MeetingAnalysisReque
             MeetingAnalysisConflictReason.NOTE to (receipt.noteId?.let { it != scope.noteId } ?: false),
             MeetingAnalysisConflictReason.PROJECT to (receipt.projectId?.let { it != scope.projectId } ?: false),
             MeetingAnalysisConflictReason.REQUESTED_REGIONS to !regionsMatch(receipt, scope.requestedRegions),
+            // 새 heymoa-ai 는 옛 모양 요청에도 판 2 로 답하므로 그 반대만 막습니다. 판 2 요청을 옛 ai 가 처리하면 모양을 잘못 읽습니다
+            MeetingAnalysisConflictReason.SCHEMA_VERSION to
+                (scope.schemaVersion != null && receipt.schemaVersion == null),
         ) { MeetingAnalysisRequestConflictException(it) }
         return scope
     }
