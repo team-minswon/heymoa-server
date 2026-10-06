@@ -14,8 +14,9 @@ data class AgentOAuthProperties(
     /**
      * 돌아갈 주소로 받을 https 호스트. loopback(`127.0.0.1`·`localhost`·`[::1]`)의 http 는 이 목록과 상관없이 받는다.
      * 아무 https 나 받으면 공격자가 자기 사이트를 등록하고 피해자의 「허락」 한 번으로 토큰을 가져간다.
+     * `claude.com` 은 claude.ai 콜백이 옮겨 갈 자리다 — Anthropic 이 둘 다 허용하라고 안내한다(APP-932).
      */
-    val allowedRedirectHosts: Set<String> = setOf("claude.ai", "chatgpt.com"),
+    val allowedRedirectHosts: Set<String> = setOf("claude.ai", "claude.com", "chatgpt.com"),
     val registration: Registration = Registration(),
     /** 등록한 지 이만큼 지났는데 인가 기록도 OAuth 연결도 없는 클라이언트는 지운다. 클라이언트는 다시 등록하면 된다. */
     val unusedClientTtl: Duration = Duration.ofHours(24),
