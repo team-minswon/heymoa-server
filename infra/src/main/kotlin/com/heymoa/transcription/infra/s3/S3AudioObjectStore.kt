@@ -22,8 +22,7 @@ import java.time.Duration
  * `enabled` 검사를 함께 하게 되고, 그 둘이 어긋나는 조합이 생긴다.
  */
 @Component
-class S3AudioObjectStore internal constructor(private val bucket: String, private val client: S3Client?) :
-    AudioObjectStore {
+class S3AudioObjectStore(private val bucket: String, private val client: S3Client?) : AudioObjectStore {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Autowired

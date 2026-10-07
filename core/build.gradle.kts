@@ -24,4 +24,6 @@ dependencies {
     implementation("tools.jackson.module:jackson-module-kotlin") // AppendRelationEventsService(readValue)
     // AssemblyFailure·RecoverStaleDiarizationJobsService(CallNotPermittedException)
     implementation(libs.resilience4j.spring.boot4)
+    // 옮겨 온 아웃바운드 HTTP 로깅 구성이 쓴다(APP-990). RestClientCustomizer 가 이 모듈(Boot 4 분할)에 있다
+    implementation("org.springframework.boot:spring-boot-restclient")
 }

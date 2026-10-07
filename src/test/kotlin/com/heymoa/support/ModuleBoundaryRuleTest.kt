@@ -13,7 +13,8 @@ import io.kotest.matchers.shouldBe
  * 규칙은 넷이다.
  * - `계층 역방향 import` — `domain`·`application` 이 `presentation` 을 import 한다. 허용 목록이 없다
  * - `presentation 의 infra import` — `presentation` 이 `infra` 를 import 하는데 `boundary/presentation-infra-imports.txt` 에 없다.
- *   남은 줄은 모두 `같은-모듈-내(api|realtime)` 표시가 있어야 한다(APP-980). 소속은 모듈(`realtime` 폴더 안인가)과 맞아야 한다
+ *   남은 줄은 모두 `같은-모듈-내(api|realtime)` 표시가 있어야 한다(APP-980). 소속은 모듈(`realtime` 폴더 안인가)과 맞아야 한다.
+ *   `core` 모듈에 있는 타입(공용 구성)은 세지 않고, `api` 표시한 대상은 실제로 `api` 모듈에 있어야 한다(APP-990)
  * - `공용 계층의 infra import` — `core` 모듈의 `domain`·`application` 이 `infra` 를 import 하는데
  *   `boundary/core-infra-imports.txt`(감사 기반 클래스처럼 I46 까지 남는 것)에 없다. 조립 모듈(루트)의 소스는 이 규칙을
  *   안 본다 — 아직 이동하지 않은 소스라 `application` 이 같은 도메인의 `infra` 를 부르는 것이 그대로 남아 있고, 그것은 파일이 모듈로
@@ -84,6 +85,18 @@ class ModuleBoundaryRuleTest :
                 )
             }
 
+            it("presentation 의 infra import 가 core 모듈에 있는 타입이면 세지 않는다") {
+                val shared = MSrc("core", "com/heymoa/common/infra/http/Interceptor.kt", "")
+                val use =
+                    MSrc(
+                        "root",
+                        "com/heymoa/a/presentation/api/U.kt",
+                        "import com.heymoa.common.infra.http.Interceptor",
+                    )
+
+                presentationInfraImports(listOf(shared, use), emptySet()) shouldBe emptyList()
+            }
+
             it("공용 계층 domain·application 의 infra import 만 찾는다 — 조립 모듈과 infra 안은 안 본다") {
                 coreInfraImports(sources).map { it.import } shouldBe
                     listOf("com.heymoa.a.infra.Metrics", "com.heymoa.common.infra.persistence.AuditableEntity")
@@ -134,6 +147,21 @@ class ModuleBoundaryRuleTest :
 
                 val msg = "[같은 모듈 내 표시 없음·소속 불일치] 끊거나 `같은-모듈-내(api|realtime)` 로 표시하세요:"
                 withClue("$msg\n${wrong.joinToString("\n")}") { wrong.shouldBeEmpty() }
+            }
+
+            it("api 표시한 infra 대상은 api 모듈에 있다 — 조립 모듈에 남기지 않는다 — 규칙: api 소속 infra 위치") {
+                val typeFiles = sources.associate { it.path to it.module }
+                val rows = readEntries("boundary/presentation-infra-imports.txt") { it }.map { it.split(' ') }
+                val misplaced = rows.filter { (_, _, mark) -> mark == "같은-모듈-내(api)" }.mapNotNull { (file, import) ->
+                    val parts = import.split('.')
+                    val type = parts.indexOfFirst { it.first().isUpperCase() }
+                    val path = parts.take(type + 1).joinToString("/") + ".kt"
+                    val module = typeFiles[path]
+                    if (module == "api") null else "$file $import (대상 모듈 $module)"
+                }
+
+                val msg = "[api 소속 infra 위치] api 소속 infra 파일은 api 모듈로 옮기세요(조립 모듈에 두면 api 가 조립 모듈을 import 합니다):"
+                withClue("$msg\n${misplaced.joinToString("\n")}") { misplaced.shouldBeEmpty() }
             }
 
             it("허용 목록의 항목이 모두 실제로 있다 — 해소했으면 줄을 지운다") {
@@ -217,14 +245,19 @@ private fun layerViolations(sources: List<MSrc>): List<MSrc> = sources.filter { 
  * [apiAdapters] 는 api 소속으로 분류된 `common` 파일(`CommonOwnershipRuleTest`)이다. `common/presentation` 이 그것을 import 하는 것은
  * 같은 api 소속 안이라 세지 않는다.
  */
-private fun presentationInfraImports(sources: List<MSrc>, apiAdapters: Set<String> = commonApiAdapters()): List<Found> =
-    sources.filter { it.layer == "presentation" }
+private fun presentationInfraImports(sources: List<MSrc>, apiAdapters: Set<String> = commonApiAdapters()): List<Found> {
+    val coreTypes = sources.filter {
+        it.module == CORE_MODULE
+    }.map { it.path.removeSuffix(".kt").replace('/', '.') }.toSet()
+    return sources.filter { it.layer == "presentation" }
         .flatMap { s ->
             s.imports().filter { it.isInfra }
+                .filterNot { imp -> coreTypes.any { imp.name == it || imp.name.startsWith("$it.") } }
                 .filterNot { s.path.startsWith("com/heymoa/common/presentation/") && it.name in apiAdapters }
                 .map { Found(s.module, s.path, it.name) }
         }
         .sortedBy { it.key }
+}
 
 private fun realtimeForbiddenImports(sources: List<MSrc>): List<Found> =
     sources.filter { it.module == REALTIME_MODULE }.flatMap { s ->
