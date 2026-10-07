@@ -11,7 +11,7 @@
 
 ### 모듈 의존 방향 (APP-1000)
 
-하위 모듈은 `core` `persistence` `infra` `api` `realtime` 다섯입니다. 지금 소스가 있는 것은 `core` 뿐입니다(APP-973: realtime 이 쓰는 커널 — 노트·전사·워크스페이스 멤버십의 `domain`·`application` 과 `shared`·감사 기반 클래스. 목록은 `RealtimeOwnershipRuleTest` 가 계산해 `build/boundary/realtime-kernel.txt` 에 냅니다). 나머지 소스는 조립 모듈(`src/main/kotlin`)에 있고 이동은 후속 이슈입니다. 모듈로 간 파일도 패키지는 그대로이고 모듈 폴더 아래 `src/main/kotlin/com/heymoa/…` 에 같은 경로로 놓입니다. 의존은 각 모듈의 `build.gradle.kts` 가 정하고, 어긴 import 는 컴파일 오류입니다.
+하위 모듈은 `core` `persistence` `infra` `api` `realtime` 다섯입니다. 지금 소스가 있는 것은 `core` 와 `realtime` 입니다(`core` = APP-973: realtime 이 쓰는 커널 — 노트·전사·워크스페이스 멤버십의 `domain`·`application` 과 `shared`·감사 기반 클래스. 목록은 `RealtimeOwnershipRuleTest` 가 계산해 `build/boundary/realtime-kernel.txt` 에 냅니다. `realtime` = APP-995: 노트 토픽 구독·릴레이·인터셉터·지표와 그것이 쓰는 `TranscriptionSocketRegistry`). 나머지 소스는 조립 모듈(`src/main/kotlin`)에 있고 이동은 후속 이슈입니다. 모듈로 간 파일도 패키지는 그대로이고 모듈 폴더 아래 `src/main/kotlin/com/heymoa/…` 에 같은 경로로 놓입니다. 의존은 각 모듈의 `build.gradle.kts` 가 정하고, 어긴 import 는 컴파일 오류입니다.
 
 | 모듈 | 의존하는 것 | 의존하면 안 되는 것 |
 |---|---|---|
