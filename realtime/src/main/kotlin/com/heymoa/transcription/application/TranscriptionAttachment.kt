@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** 부착이 쓰는 빈과 설정, 부착들이 나눠 쓰는 핸들러 상태. 핸들러가 한 벌 만들어 나눠 준다. */
-internal class AttachmentContext(
+class AttachmentContext(
     val properties: TranscriptionProperties,
     val waits: TranscriptionWaits,
     val clock: Clock,
@@ -42,7 +42,7 @@ internal class AttachmentContext(
  * 받은 조각은 [chunks] 가 가르고, 업체의 토큰은 이 클래스가 받아 [utterances] 로 넘긴다. 앞 에포크가 겹쳐서 넘겼으면 [receiver] 가
  * 이음매까지 들고, 이 부착이 겹쳐서 넘기는 중이면 [sender] 가 자른다. 끝내는 길은 [claim] 으로 하나만 탄다.
  */
-internal class TranscriptionAttachment(
+class TranscriptionAttachment(
     val userId: String,
     val socketId: String,
     val sink: TranscriptionAttachmentSink,

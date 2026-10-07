@@ -11,4 +11,8 @@ dependencies {
     implementation("tools.jackson.core:jackson-databind")
     implementation("io.micrometer:micrometer-core")
     implementation("com.fasterxml.jackson.core:jackson-annotations")
+    // ECS 메타데이터 클라이언트가 쓴다(APP-1001). 루트가 이미 같은 버전(BOM)으로 선언하는 것이라 새 의존성이 아니다
+    implementation(platform(libs.aws.sdk.bom))
+    implementation("software.amazon.awssdk:ecs")
+    implementation("software.amazon.awssdk:elasticloadbalancingv2")
 }

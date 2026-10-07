@@ -25,7 +25,7 @@ import kotlin.concurrent.withLock
  * [emitPartial] 을 부르는 쪽이 잠금을 쥔다. 줄 비우기·셈·끝 글자는 잠금을 스스로 잡는다. 저장이 잠금을 쥔 채 DB 를 부르므로
  * 그동안 같은 갈래의 전송도 기다린다.
  */
-internal class UtteranceWriter(
+class UtteranceWriter(
     private val sessionId: String,
     private val noteId: String,
     private val lock: ReentrantLock,

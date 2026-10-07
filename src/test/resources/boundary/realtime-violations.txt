@@ -1,3 +1,0 @@
-# realtime 소속·커널 파일의 import 가 금지 패키지(analysis·project·proposal·diarization·auth·integration·agent*)나
-# api 소속 파일(presentation/api, common/presentation)을 가리키는 현재 항목 — RealtimeOwnershipRuleTest 가 읽는다.
-# 줄이기만 하고 늘리지 않는다. 형식: <파일(소스 루트 기준)> <import> <끊는 이슈>

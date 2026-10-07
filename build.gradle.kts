@@ -20,7 +20,10 @@ dependencies {
     implementation(project(":persistence"))
     implementation(project(":infra"))
     implementation(project(":api"))
-    implementation(project(":realtime"))
+    // 컴파일에는 보이지 않는다 — 조립 main 소스가 realtime 을 import 하지 못하게 하는 것이 api↔realtime 컴파일 차단의 1차 기준이다(APP-1001).
+    // 조립 test 소스가 쓰는 realtime 클래스(STOMP 시험 등)는 아래 `testImplementation` 으로만 본다
+    runtimeOnly(project(":realtime"))
+    testImplementation(project(":realtime"))
     // 커버리지 집계에 하위 모듈의 클래스를 넣는다 — 안 넣으면 소스가 모듈로 가는 순간 리포트(`build/reports/kover/report.xml`)에서 조용히 빠진다(APP-973)
     kover(project(":core"))
     kover(project(":persistence"))

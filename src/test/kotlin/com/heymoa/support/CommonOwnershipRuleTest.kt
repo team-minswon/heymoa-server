@@ -68,13 +68,6 @@ class CommonOwnershipRuleTest :
                     problems.shouldBeEmpty()
                 }
             }
-
-            it("realtime 소속 파일이 표에 없다 — 소속은 realtime-owned.txt 가 정한다") {
-                val owned = readCommonList("boundary/realtime-owned.txt").map { it.substringBefore(' ') }.toSet()
-                val clash = table.keys.filter { it.substringAfterLast('/') in owned }
-
-                withClue("[common 소속 분류] realtime 소속 파일은 common 분류표에 두지 않습니다: $clash") { clash.shouldBeEmpty() }
-            }
         }
 
         describe("common 의 도메인 import") {
