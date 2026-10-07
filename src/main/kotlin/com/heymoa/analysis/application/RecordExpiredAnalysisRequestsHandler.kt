@@ -1,11 +1,11 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.infra.AnalysisRequestMetrics
-import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.common.infra.persistence.afterCommit
+import com.heymoa.project.application.ProjectAnalysisLifecycle
 import com.heymoa.project.application.ProjectAnalysisRequestRepository
-import com.heymoa.project.infra.ProjectAnalysisLifecycleLog
+import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.infra.AnalysisProperties
+import com.heymoa.shared.infra.AnalysisRequestMetrics
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -23,8 +23,8 @@ class RecordExpiredAnalysisRequestsHandler(
     private val projects: ProjectAnalysisRequestRepository,
     private val properties: AnalysisProperties,
     private val metrics: AnalysisRequestMetrics,
-    private val meetingLog: MeetingAnalysisLifecycleLog,
-    private val projectLog: ProjectAnalysisLifecycleLog,
+    private val meetingLog: MeetingAnalysisLifecycle,
+    private val projectLog: ProjectAnalysisLifecycle,
     private val changed: PublishMeetingAnalysisChangedHandler,
 ) {
     /** 새로 적은 행 수(회의 + 프로젝트). */

@@ -1,4 +1,4 @@
-package com.heymoa.outbox.infra
+package com.heymoa.shared.infra
 
 import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.Metrics
@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 아웃박스 발행의 계측 (APP-875). 레지스트리를 [Metrics.globalRegistry] 에서 잡는 이유는
- * [com.heymoa.transcription.infra.TranscriptionMetrics] 의 주석에 있다.
+ * [com.heymoa.transcription.application.TranscriptionMetrics] 의 주석에 있다.
  *
  * `event_type` 은 디스패처가 선언한 값뿐이라 저카디널리티다.
  */

@@ -6,7 +6,6 @@ import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher

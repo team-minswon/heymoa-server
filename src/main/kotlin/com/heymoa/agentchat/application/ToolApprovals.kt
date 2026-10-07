@@ -3,7 +3,6 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.ToolApproval
-import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.common.infra.Traffic
 import com.heymoa.common.infra.persistence.afterCommit
 import org.slf4j.LoggerFactory

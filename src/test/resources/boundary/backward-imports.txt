@@ -5,7 +5,7 @@
 import com/heymoa/analysis/application/ReadMeetingAnalysisSourceHandler.kt com.heymoa.project.application.ProjectRepository
 import com/heymoa/analysis/application/ReceiveMeetingAnalysisCallbackService.kt com.heymoa.project.application.ProjectKnowledgeRepository
 import com/heymoa/analysis/application/RecordExpiredAnalysisRequestsHandler.kt com.heymoa.project.application.ProjectAnalysisRequestRepository
-import com/heymoa/analysis/application/RecordExpiredAnalysisRequestsHandler.kt com.heymoa.project.infra.ProjectAnalysisLifecycleLog
+import com/heymoa/analysis/application/RecordExpiredAnalysisRequestsHandler.kt com.heymoa.project.application.ProjectAnalysisLifecycle
 import com/heymoa/analysis/application/ReplacementTargetHandler.kt com.heymoa.project.application.ProjectKnowledgeQueryDao
 q-join com/heymoa/note/infra/persistence/NoteQueryDaoImpl.kt com.heymoa.project.domain.QProject.Companion.project
 q-join com/heymoa/proposal/infra/persistence/CitedSegmentQueryDaoImpl.kt com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment

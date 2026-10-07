@@ -9,7 +9,6 @@ import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import com.heymoa.common.infra.TestTraffic
 import io.github.resilience4j.circuitbreaker.CircuitBreaker

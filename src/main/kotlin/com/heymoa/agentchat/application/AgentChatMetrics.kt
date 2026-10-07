@@ -1,4 +1,4 @@
-package com.heymoa.agentchat.infra
+package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.Settler
 import com.heymoa.agentchat.domain.ToolApprovalStatus
@@ -11,7 +11,7 @@ import java.time.Duration
 
 /**
  * agent 채팅의 계측입니다. 레지스트리를 [Metrics.globalRegistry]에서 잡는 이유는
- * [com.heymoa.transcription.infra.TranscriptionMetrics]의 주석에 있습니다.
+ * [com.heymoa.transcription.application.TranscriptionMetrics]의 주석에 있습니다.
  *
  * 태그는 저카디널리티만 씁니다. `chatId`·`userId`를 태그로 넣으면 활성 시리즈가 사용자 수에 비례해 늡니다.
  */

@@ -3,7 +3,6 @@
 # 이슈 번호는 docs 프로젝트 초안 번호다(I19 = APP-980 presentation 의 infra 직접 의존 정리, I20 = APP-986 common 해체 2). 해소한 줄은 지운다.
 com/heymoa/agentchat/presentation/api/AgentChatStreamPump.kt com.heymoa.agentchat.infra.redis.AgentChatStreamReader I19
 com/heymoa/agentchat/presentation/api/AgentChatTurnEventsController.kt com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SUBSCRIPTION_EXECUTOR I19
-com/heymoa/agentchat/presentation/api/AgentChatTurnEventsController.kt com.heymoa.agentchat.infra.AgentChatTurnMetrics I19
 com/heymoa/agentdelegation/presentation/mcp/McpSecurityConfig.kt com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints I19
 com/heymoa/agentdelegation/presentation/oauth/AgentOAuthSecurityConfig.kt com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints I19
 com/heymoa/agentdelegation/presentation/oauth/AgentOAuthSecurityConfig.kt com.heymoa.agentdelegation.infra.oauth.AgentOAuthTokenGenerator I19

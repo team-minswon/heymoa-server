@@ -4,7 +4,6 @@ import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
-import com.heymoa.agentchat.infra.AgentChatMetrics
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 

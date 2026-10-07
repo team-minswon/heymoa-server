@@ -10,15 +10,15 @@ import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
-import com.heymoa.analysis.infra.AnalysisRequestMetrics
-import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.ProjectKnowledgeRepository
+import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.reject
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.infra.AnalysisProperties
+import com.heymoa.shared.infra.AnalysisRequestMetrics
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -28,7 +28,7 @@ import java.time.Clock
 class ReceiveMeetingAnalysisCallbackService(
     private val requests: MeetingAnalysisRequestRepository,
     private val source: MeetingAnalysisSourceMatchHandler,
-    private val lifecycle: MeetingAnalysisLifecycleLog,
+    private val lifecycle: MeetingAnalysisLifecycle,
     private val reviews: CreateMeetingReviewHandler,
     private val knowledge: ProjectKnowledgeRepository,
     private val properties: AnalysisProperties,

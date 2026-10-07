@@ -1,6 +1,5 @@
 package com.heymoa.project.application
 
-import com.heymoa.analysis.infra.AnalysisRequestMetrics
 import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.dto.ReceiveProjectSummaryCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
@@ -9,11 +8,11 @@ import com.heymoa.project.domain.ProjectAnalysisRejectReason
 import com.heymoa.project.domain.ProjectSummaryCompletion
 import com.heymoa.project.domain.ProjectSummarySourceType
 import com.heymoa.project.domain.ProjectSummaryStatement
-import com.heymoa.project.infra.ProjectAnalysisLifecycleLog
 import com.heymoa.project.infra.ai.ProjectSummaryRequestReader
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.shared.infra.AnalysisProperties
+import com.heymoa.shared.infra.AnalysisRequestMetrics
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -25,7 +24,7 @@ class ReceiveProjectSummaryCallbackService(
     private val summaries: ProjectConceptSummaryRepository,
     private val statements: ProjectSummaryStatementRepository,
     private val inputs: ProjectSummaryRequestReader,
-    private val lifecycle: ProjectAnalysisLifecycleLog,
+    private val lifecycle: ProjectAnalysisLifecycle,
     private val properties: AnalysisProperties,
     private val metrics: AnalysisRequestMetrics,
     private val clock: Clock,
