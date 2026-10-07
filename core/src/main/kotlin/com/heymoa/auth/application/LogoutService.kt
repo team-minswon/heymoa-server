@@ -25,6 +25,7 @@ class LogoutService(
             ?: sessionRepository.findByPreviousTokenForUpdate(hashedRefreshToken)
             ?: return
         session.revoke(clock.instant())
+        sessionRepository.save(session)
 
         log.info("로그아웃 완료: userId={}, sessionId={}", session.userId, session.id)
     }

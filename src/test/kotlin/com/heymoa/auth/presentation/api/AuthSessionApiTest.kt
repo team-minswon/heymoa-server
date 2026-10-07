@@ -2,6 +2,7 @@ package com.heymoa.auth.presentation.api
 
 import com.heymoa.auth.application.RefreshTokenGenerator
 import com.heymoa.auth.domain.Session
+import com.heymoa.auth.infra.persistence.SessionEntity
 import com.heymoa.auth.infra.persistence.SessionJpaRepository
 import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.support.AbstractApiTest
@@ -47,10 +48,12 @@ class AuthSessionApiTest(
         val user = fixtures.user("로그인 사용자", "session@example.com")
         val before = sessions.saveAndFlush(
             // DB 는 마이크로초까지 저장합니다. 나노초 시계 값을 그대로 쓰면 다시 읽은 값과 저장 정밀도만큼 어긋납니다
-            Session(
-                requireNotNull(user.id),
-                refreshTokenGenerator.hash("refresh"),
-                Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.MICROS),
+            SessionEntity.from(
+                Session.create(
+                    requireNotNull(user.id),
+                    refreshTokenGenerator.hash("refresh"),
+                    Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.MICROS),
+                ),
             ),
         )
         val response = given().cookie(cookieName(), accessToken(user)).cookie(refreshCookieName, "refresh")

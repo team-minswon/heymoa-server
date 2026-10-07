@@ -27,7 +27,7 @@ class DesktopAuthExpiryTest {
         sessions,
         mockk(),
     )
-    private fun flow() = DesktopAuthFlow(
+    private fun flow() = DesktopAuthFlow.create(
         "ticket-hash",
         state,
         "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
@@ -40,6 +40,7 @@ class DesktopAuthExpiryTest {
     @Test
     fun `만료 시각 바로 전의 올바른 교환은 세션을 발급한다`() {
         every { repository.findByCodeHashForUpdate(any()) } returns flow()
+        every { repository.save(any()) } answers { firstArg() }
         every { sessions.issue("user", null, null) } returns OAuth2LoginResult("access", "refresh", "user")
         val result = handler(deadline.minusNanos(1)).exchange("code", state, verifier, null, null)
         assertThat(result.accessToken).isEqualTo("access")

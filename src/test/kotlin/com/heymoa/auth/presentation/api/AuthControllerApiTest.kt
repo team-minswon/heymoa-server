@@ -2,6 +2,7 @@ package com.heymoa.auth.presentation.api
 
 import com.heymoa.auth.application.RefreshTokenGenerator
 import com.heymoa.auth.domain.Session
+import com.heymoa.auth.infra.persistence.SessionEntity
 import com.heymoa.auth.infra.persistence.SessionJpaRepository
 import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.support.AbstractApiTest
@@ -36,11 +37,13 @@ class AuthControllerApiTest(
 
     private fun sessionOf(user: com.heymoa.user.domain.User, rawToken: String, previousRaw: String? = null) =
         sessionJpaRepository.saveAndFlush(
-            Session(
-                userId = requireNotNull(user.id),
-                token = refreshTokenGenerator.hash(rawToken),
-                expiresAt = Instant.now().plusSeconds(3_600),
-                previousToken = previousRaw?.let { refreshTokenGenerator.hash(it) },
+            SessionEntity.from(
+                Session.create(
+                    userId = requireNotNull(user.id),
+                    token = refreshTokenGenerator.hash(rawToken),
+                    expiresAt = Instant.now().plusSeconds(3_600),
+                    previousToken = previousRaw?.let { refreshTokenGenerator.hash(it) },
+                ),
             ),
         )
 

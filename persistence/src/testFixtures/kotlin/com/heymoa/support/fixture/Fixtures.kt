@@ -16,8 +16,8 @@ import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.infra.persistence.MeetingAnalysisRequestJpaRepository
+import com.heymoa.integration.application.ToolConnectionRepository
 import com.heymoa.integration.domain.ToolConnection
-import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.application.ProjectKnowledgeRepository
@@ -127,7 +127,7 @@ class Fixtures(
     private val createMeetingReview: CreateMeetingReviewHandler,
     private val transactionManager: PlatformTransactionManager,
     private val projectKnowledgeRepository: ProjectKnowledgeRepository,
-    private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
+    private val toolConnectionRepository: ToolConnectionRepository,
     private val transcriptSegmentRepository: TranscriptSegmentRepository,
     private val applyTranscriptAnalysisRun: ApplyTranscriptAnalysisRunService,
     private val proposalViewerQueryDao: ProposalViewerQueryDao,
@@ -155,7 +155,7 @@ class Fixtures(
         workspace: Workspace,
         connectedBy: User,
         provider: ToolProvider = ToolProvider.LINEAR,
-    ): ToolConnection = toolConnectionJpaRepository.saveAndFlush(
+    ): ToolConnection = toolConnectionRepository.save(
         ToolConnection.create(
             requireNotNull(workspace.id),
             provider,

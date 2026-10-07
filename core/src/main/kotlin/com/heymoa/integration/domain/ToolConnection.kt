@@ -1,59 +1,42 @@
 package com.heymoa.integration.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.shared.domain.ToolProvider
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
-import jakarta.persistence.UniqueConstraint
 import java.time.Instant
 
-@Entity
-@Table(
-    name = "tool_connections",
-    uniqueConstraints = [
-        UniqueConstraint(
-            name = "uq_tool_connections_workspace_provider",
-            columnNames = ["workspace_id", "provider"],
-        ),
-    ],
-)
+/**
+ * 워크스페이스의 도구(Linear·GitHub 등) 연결이다. 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의
+ * `ToolConnectionEntity` 가 한다(APP-959).
+ *
+ * [id] 와 감사 시각은 **저장 전에는 null** 이고 `save` 가 돌려준 인스턴스에 채워진다. 모델은 영속 컨텍스트에 붙어 있지 않아
+ * [reconnect]·[updateTokens] 는 **변경 감지로 반영되지 않는다** — 부르는 쪽이 `ToolConnectionRepository.save` 를 명시한다.
+ */
 class ToolConnection private constructor(
-    @Column(name = "workspace_id", length = 13, nullable = false)
+    val id: String?,
     val workspaceId: String,
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20, nullable = false)
     val provider: ToolProvider,
-) : AuditableEntity() {
-    @Id
-    @Tsid
-    @Column(length = 13, nullable = false, updatable = false)
-    val id: String? = null
-
+    connectedByUserId: String,
+    encryptedAccessToken: String,
+    encryptedRefreshToken: String?,
+    accessTokenExpiresAt: Instant?,
+    scope: String?,
+    val createdAt: Instant?,
+    val updatedAt: Instant?,
+) {
     /** 마지막으로 연동(또는 재연동)을 수행한 ADMIN — 상태 조회의 connectedBy 표시에 쓴다. */
-    @Column(name = "connected_by_user_id", length = 13, nullable = false)
-    var connectedByUserId: String = ""
-        protected set
+    var connectedByUserId: String = connectedByUserId
+        private set
 
-    @Column(name = "encrypted_access_token", columnDefinition = "TEXT", nullable = false)
-    var encryptedAccessToken: String = ""
-        protected set
+    var encryptedAccessToken: String = encryptedAccessToken
+        private set
 
-    @Column(name = "encrypted_refresh_token", columnDefinition = "TEXT")
-    var encryptedRefreshToken: String? = null
-        protected set
+    var encryptedRefreshToken: String? = encryptedRefreshToken
+        private set
 
-    @Column(name = "access_token_expires_at")
-    var accessTokenExpiresAt: Instant? = null
-        protected set
+    var accessTokenExpiresAt: Instant? = accessTokenExpiresAt
+        private set
 
-    @Column(length = 500)
-    var scope: String? = null
-        protected set
+    var scope: String? = scope
+        private set
 
     /** 토큰 갱신(refresh). 연동 수행자는 바뀌지 않는다. */
     fun updateTokens(
@@ -96,8 +79,29 @@ class ToolConnection private constructor(
             encryptedRefreshToken: String?,
             accessTokenExpiresAt: Instant?,
             scope: String?,
-        ): ToolConnection = ToolConnection(workspaceId, provider).apply {
-            reconnect(connectedByUserId, encryptedAccessToken, encryptedRefreshToken, accessTokenExpiresAt, scope)
+        ): ToolConnection {
+            require(encryptedAccessToken.isNotBlank()) { "access token은 비어 있을 수 없습니다." }
+            return ToolConnection(
+                null, workspaceId, provider, connectedByUserId, encryptedAccessToken, encryptedRefreshToken,
+                accessTokenExpiresAt, scope, null, null,
+            )
         }
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: String,
+            workspaceId: String,
+            provider: ToolProvider,
+            connectedByUserId: String,
+            encryptedAccessToken: String,
+            encryptedRefreshToken: String?,
+            accessTokenExpiresAt: Instant?,
+            scope: String?,
+            createdAt: Instant,
+            updatedAt: Instant,
+        ): ToolConnection = ToolConnection(
+            id, workspaceId, provider, connectedByUserId, encryptedAccessToken, encryptedRefreshToken,
+            accessTokenExpiresAt, scope, createdAt, updatedAt,
+        )
     }
 }

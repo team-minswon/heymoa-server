@@ -46,6 +46,7 @@ class PersistRefreshedTokenHandler(
             expiresAt,
             refreshed.scope ?: connection.scope,
         )
+        repository.save(connection)
         return refreshed.accessToken
     }
 

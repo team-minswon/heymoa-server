@@ -1,9 +1,8 @@
 package com.heymoa.integration.infra.persistence
 
 import com.heymoa.integration.application.ToolConnectionQueryDao
-import com.heymoa.integration.application.dto.QToolConnectionStatusProjection
 import com.heymoa.integration.application.dto.ToolConnectionStatusProjection
-import com.heymoa.integration.domain.QToolConnection.Companion.toolConnection
+import com.heymoa.integration.infra.persistence.QToolConnectionEntity.Companion.toolConnectionEntity
 import com.heymoa.user.domain.QUser.Companion.user
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -12,15 +11,16 @@ import org.springframework.stereotype.Repository
 class ToolConnectionQueryDaoImpl(private val queryFactory: JPAQueryFactory) : ToolConnectionQueryDao {
     override fun findStatusesByWorkspaceId(workspaceId: String): List<ToolConnectionStatusProjection> = queryFactory
         .select(
-            QToolConnectionStatusProjection(
-                toolConnection.provider,
+            QToolConnectionStatusRow(
+                toolConnectionEntity.provider,
                 user.name,
-                toolConnection.createdAt,
+                toolConnectionEntity.createdAt,
             ),
         )
-        .from(toolConnection)
-        .join(user).on(user.id.eq(toolConnection.connectedByUserId))
-        .where(toolConnection.workspaceId.eq(workspaceId))
-        .orderBy(toolConnection.provider.asc())
+        .from(toolConnectionEntity)
+        .join(user).on(user.id.eq(toolConnectionEntity.connectedByUserId))
+        .where(toolConnectionEntity.workspaceId.eq(workspaceId))
+        .orderBy(toolConnectionEntity.provider.asc())
         .fetch()
+        .map { it.toProjection() }
 }

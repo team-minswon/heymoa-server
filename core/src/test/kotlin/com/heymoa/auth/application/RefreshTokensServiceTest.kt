@@ -12,7 +12,6 @@ import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import org.springframework.test.util.ReflectionTestUtils
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -36,21 +35,27 @@ class RefreshTokensServiceTest :
 
         beforeEach {
             clearMocks(sessionRepository, tokenProvider, refreshTokenGenerator)
+            every { sessionRepository.save(any()) } answers { firstArg() }
             every { authProperties.refreshToken } returns refreshProperties
             every { refreshProperties.ttl } returns Duration.ofDays(30)
         }
 
-        // createdAt 은 저장될 때 채워진다. 여기서는 저장이 없으니 직접 둔다.
         fun session(
             previousToken: String? = null,
             createdAt: Instant = now.minus(Duration.ofDays(1)),
             expiresAt: Instant = now.plusSeconds(3_600),
-        ) = Session(
+        ) = Session.restore(
+            id = "0HZX2K7M9Q4AD",
             userId = "0HZX2K7M9Q4AC",
             token = "current-hash",
             expiresAt = expiresAt,
+            revokedAt = null,
             previousToken = previousToken,
-        ).also { ReflectionTestUtils.setField(it, "createdAt", createdAt) }
+            ipAddress = null,
+            userAgent = null,
+            createdAt = createdAt,
+            updatedAt = createdAt,
+        )
 
         fun presentsCurrentToken(session: Session) {
             every { refreshTokenGenerator.hash("raw-token") } returns "current-hash"

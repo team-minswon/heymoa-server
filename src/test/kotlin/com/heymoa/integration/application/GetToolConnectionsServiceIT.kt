@@ -1,6 +1,7 @@
 package com.heymoa.integration.application
 
 import com.heymoa.integration.domain.ToolConnection
+import com.heymoa.integration.infra.persistence.ToolConnectionEntity
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.support.AbstractIntegrationTest
@@ -27,7 +28,9 @@ class GetToolConnectionsServiceIT(
         // 이름은 아래에서 connectedBy로 단언하므로 고정한다.
         val (workspaceId, userId) = fixture(name = "김민수")
         toolConnectionJpaRepository.saveAndFlush(
-            ToolConnection.create(workspaceId, ToolProvider.LINEAR, userId, "enc", null, null, "read"),
+            ToolConnectionEntity.from(
+                ToolConnection.create(workspaceId, ToolProvider.LINEAR, userId, "enc", null, null, "read"),
+            ),
         )
 
         val statuses = service(workspaceId, userId).associateBy { it.provider }

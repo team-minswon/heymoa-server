@@ -1,7 +1,6 @@
 package com.heymoa.auth.infra.persistence
 
 import com.heymoa.auth.application.DesktopAuthExpiredFlowPort
-import com.heymoa.auth.domain.DesktopAuthFlow
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
@@ -9,7 +8,7 @@ import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 
 interface DesktopAuthFlowJpaRepository :
-    JpaRepository<DesktopAuthFlow, String>,
+    JpaRepository<DesktopAuthFlowEntity, String>,
     DesktopAuthExpiredFlowPort {
     @Modifying
     @Query(
@@ -27,14 +26,14 @@ interface DesktopAuthFlowJpaRepository :
     override fun oldestExpired(now: java.time.Instant): java.time.Instant?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select f from DesktopAuthFlow f where f.ticketHash = :hash")
-    fun findByTicketHashForUpdate(hash: String): DesktopAuthFlow?
+    @Query("select f from DesktopAuthFlowEntity f where f.ticketHash = :hash")
+    fun findByTicketHashForUpdate(hash: String): DesktopAuthFlowEntity?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select f from DesktopAuthFlow f where f.codeHash = :hash")
-    fun findByCodeHashForUpdate(hash: String): DesktopAuthFlow?
+    @Query("select f from DesktopAuthFlowEntity f where f.codeHash = :hash")
+    fun findByCodeHashForUpdate(hash: String): DesktopAuthFlowEntity?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select f from DesktopAuthFlow f where f.providerStateHash = :hash")
-    fun findByProviderStateHashForUpdate(hash: String): DesktopAuthFlow?
+    @Query("select f from DesktopAuthFlowEntity f where f.providerStateHash = :hash")
+    fun findByProviderStateHashForUpdate(hash: String): DesktopAuthFlowEntity?
 }

@@ -4,6 +4,7 @@ import com.heymoa.integration.application.dto.TokenResponse
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.infra.TokenEncryptor
+import com.heymoa.integration.infra.persistence.ToolConnectionEntity
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.support.AbstractIntegrationTest
@@ -35,14 +36,16 @@ class GetToolAccessTokenHandlerIT(
     fun `만료 시각이 여유 있으면 저장된 access token을 그대로 반환한다`() {
         val (workspaceId, userId) = fixture()
         toolConnectionJpaRepository.saveAndFlush(
-            ToolConnection.create(
-                workspaceId,
-                ToolProvider.LINEAR,
-                userId,
-                tokenEncryptor.encrypt("at-valid"),
-                tokenEncryptor.encrypt("rt"),
-                Instant.now().plusSeconds(3600),
-                "read",
+            ToolConnectionEntity.from(
+                ToolConnection.create(
+                    workspaceId,
+                    ToolProvider.LINEAR,
+                    userId,
+                    tokenEncryptor.encrypt("at-valid"),
+                    tokenEncryptor.encrypt("rt"),
+                    Instant.now().plusSeconds(3600),
+                    "read",
+                ),
             ),
         )
 
@@ -53,14 +56,16 @@ class GetToolAccessTokenHandlerIT(
     fun `만료 임박이면 refresh grant로 새 토큰을 발급·저장한다`() {
         val (workspaceId, userId) = fixture()
         toolConnectionJpaRepository.saveAndFlush(
-            ToolConnection.create(
-                workspaceId,
-                ToolProvider.LINEAR,
-                userId,
-                tokenEncryptor.encrypt("at-old"),
-                tokenEncryptor.encrypt("rt-old"),
-                Instant.now(),
-                "read",
+            ToolConnectionEntity.from(
+                ToolConnection.create(
+                    workspaceId,
+                    ToolProvider.LINEAR,
+                    userId,
+                    tokenEncryptor.encrypt("at-old"),
+                    tokenEncryptor.encrypt("rt-old"),
+                    Instant.now(),
+                    "read",
+                ),
             ),
         )
         server.enqueue(
@@ -98,14 +103,16 @@ class GetToolAccessTokenHandlerIT(
     fun `나가 있는 동안 남이 먼저 갱신했으면 뒤늦은 결과로 덮지 않는다`() {
         val (workspaceId, userId) = fixture()
         toolConnectionJpaRepository.saveAndFlush(
-            ToolConnection.create(
-                workspaceId,
-                ToolProvider.LINEAR,
-                userId,
-                tokenEncryptor.encrypt("at-남이-갱신해-둔-것"),
-                tokenEncryptor.encrypt("rt"),
-                Instant.now().plusSeconds(3600),
-                "read",
+            ToolConnectionEntity.from(
+                ToolConnection.create(
+                    workspaceId,
+                    ToolProvider.LINEAR,
+                    userId,
+                    tokenEncryptor.encrypt("at-남이-갱신해-둔-것"),
+                    tokenEncryptor.encrypt("rt"),
+                    Instant.now().plusSeconds(3600),
+                    "read",
+                ),
             ),
         )
 
@@ -133,14 +140,16 @@ class GetToolAccessTokenHandlerIT(
     fun `refresh token 없이 만료되면 재인증 예외를 던진다`() {
         val (workspaceId, userId) = fixture()
         toolConnectionJpaRepository.saveAndFlush(
-            ToolConnection.create(
-                workspaceId,
-                ToolProvider.GITHUB,
-                userId,
-                tokenEncryptor.encrypt("at"),
-                null,
-                Instant.now(),
-                null,
+            ToolConnectionEntity.from(
+                ToolConnection.create(
+                    workspaceId,
+                    ToolProvider.GITHUB,
+                    userId,
+                    tokenEncryptor.encrypt("at"),
+                    null,
+                    Instant.now(),
+                    null,
+                ),
             ),
         )
 

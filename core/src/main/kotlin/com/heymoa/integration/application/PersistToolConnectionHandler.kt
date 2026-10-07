@@ -38,6 +38,7 @@ class PersistToolConnectionHandler(
         if (existing != null) {
             // 재연동 — 수행한 ADMIN으로 connectedBy도 갱신한다 (다른 ADMIN이 재연동하는 경우).
             existing.reconnect(connectedByUserId, encryptedAccessToken, encryptedRefreshToken, expiresAt, scope)
+            repository.save(existing)
             // 토큰과 scope 값은 남기지 않는다 (rule logging). 만료 시각만 운영에 필요하다.
             log.info(
                 "도구 재연동 완료: workspaceId={}, provider={}, userId={}, expiresAt={}",

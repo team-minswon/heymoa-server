@@ -22,7 +22,7 @@ class IssueSessionHandler(
     fun issue(userId: String, ipAddress: String?, userAgent: String?): OAuth2LoginResult {
         val refresh = generator.generate()
         val session = repository.save(
-            Session(
+            Session.create(
                 userId,
                 generator.hash(refresh),
                 clock.instant().plus(properties.refreshToken.ttl),
