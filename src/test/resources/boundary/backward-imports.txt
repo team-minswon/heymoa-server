@@ -12,13 +12,10 @@ import com/heymoa/integration/presentation/api/IntegrationController.kt com.heym
 import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.presentation.api.dto.DesktopConnectionTicketRequest
 import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com/heymoa/note/application/DeleteNoteService.kt com.heymoa.diarization.infra.DiarizationProperties
-import com/heymoa/note/infra/persistence/NoteQueryDaoImpl.kt com.heymoa.transcription.domain.MeetingAxis
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.formatContextTimestamp
-import com/heymoa/note/presentation/ws/NoteTopicGauges.kt com.heymoa.transcription.presentation.ws.TranscriptionSocketRegistry
-import com/heymoa/note/presentation/ws/NoteTopicSubscriptionInterceptor.kt com.heymoa.transcription.presentation.ws.TranscriptionSocketRegistry
 import com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
@@ -29,7 +26,6 @@ import com/heymoa/workspace/application/LinkWorkspaceGuestService.kt com.heymoa.
 import com/heymoa/workspace/application/LinkWorkspaceGuestService.kt com.heymoa.note.application.NoteParticipantRepository
 import com/heymoa/workspace/application/WorkspaceGuestLinkHandler.kt com.heymoa.note.application.NoteRepository
 q-join com/heymoa/note/infra/persistence/NoteQueryDaoImpl.kt com.heymoa.project.domain.QProject.Companion.project
-q-join com/heymoa/note/infra/persistence/NoteQueryDaoImpl.kt com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
 q-join com/heymoa/proposal/infra/persistence/CitedSegmentQueryDaoImpl.kt com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 q-join com/heymoa/proposal/infra/persistence/ProposalQueryDaoImpl.kt com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 q-join com/heymoa/proposal/infra/persistence/TranscriptAnalysisRunQueryDaoImpl.kt com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
