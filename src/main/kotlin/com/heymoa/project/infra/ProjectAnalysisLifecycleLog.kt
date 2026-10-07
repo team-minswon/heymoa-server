@@ -1,9 +1,9 @@
 package com.heymoa.project.infra
 
-import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.ProjectAnalysisLifecycle
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
+import com.heymoa.shared.application.afterCommit
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 

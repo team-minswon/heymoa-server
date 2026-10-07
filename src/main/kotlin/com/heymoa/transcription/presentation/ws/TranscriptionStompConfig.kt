@@ -1,8 +1,8 @@
 package com.heymoa.transcription.presentation.ws
 
-import com.heymoa.common.infra.AuthProperties
 import com.heymoa.note.presentation.ws.NoteTopicProperties
 import com.heymoa.note.presentation.ws.NoteTopicSubscriptionInterceptor
+import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.shared.infra.TranscriptionProperties
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.web.server.servlet.ServletWebServerFactory

@@ -3,8 +3,8 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.Settler
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.common.infra.TestTraffic
-import com.heymoa.common.infra.Traffic
+import com.heymoa.shared.application.TestTraffic
+import com.heymoa.shared.application.Traffic
 import com.heymoa.support.metrics.MeterCapture
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.DescribeSpec

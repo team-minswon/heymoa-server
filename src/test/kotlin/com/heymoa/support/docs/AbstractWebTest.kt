@@ -45,7 +45,6 @@ import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.auth.presentation.api.AuthCookieWriter
-import com.heymoa.common.infra.AuthProperties
 import com.heymoa.common.infra.clock.ClockConfig
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
 import com.heymoa.common.presentation.api.security.AppResponseWriter
@@ -110,6 +109,7 @@ import com.heymoa.proposal.application.GetProposalsService
 import com.heymoa.proposal.application.GetRelationEventsService
 import com.heymoa.proposal.application.GetTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
+import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.shared.infra.IntegrationProperties
 import com.heymoa.transcription.application.GetCurrentTranscriptionSessionService
 import com.heymoa.transcription.application.GetNoteTranscriptService

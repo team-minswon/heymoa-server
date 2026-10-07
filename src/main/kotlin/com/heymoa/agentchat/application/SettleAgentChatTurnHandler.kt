@@ -5,8 +5,8 @@ import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.common.infra.Traffic
-import com.heymoa.common.infra.persistence.afterCommit
+import com.heymoa.shared.application.Traffic
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component

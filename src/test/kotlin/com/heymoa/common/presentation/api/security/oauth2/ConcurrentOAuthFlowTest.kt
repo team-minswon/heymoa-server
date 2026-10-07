@@ -6,8 +6,8 @@ import com.heymoa.auth.application.ResolveOAuthUserHandler
 import com.heymoa.auth.application.dto.OAuth2LoginResult
 import com.heymoa.auth.presentation.api.AuthCookieWriter
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
-import com.heymoa.common.infra.AuthProperties
 import com.heymoa.integration.application.StartToolConnectionService
+import com.heymoa.shared.infra.AuthProperties
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.clearMocks

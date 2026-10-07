@@ -3,7 +3,7 @@ package com.heymoa.support.oauth
 import com.heymoa.agentdelegation.application.AgentTokenCodec
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
 import com.heymoa.auth.application.TokenProvider
-import com.heymoa.common.infra.AuthProperties
+import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.support.fixture.Fixtures
 import org.springframework.core.env.Environment
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken

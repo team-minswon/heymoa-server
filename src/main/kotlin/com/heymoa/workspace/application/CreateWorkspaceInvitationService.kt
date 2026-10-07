@@ -1,9 +1,9 @@
 package com.heymoa.workspace.application
 
-import com.heymoa.common.infra.persistence.DbConstraint
-import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
+import com.heymoa.shared.application.DbConstraint
+import com.heymoa.shared.application.DbConstraint.Companion.violates
 import com.heymoa.shared.application.event.WorkspaceInvitationCreatedEvent
 import com.heymoa.shared.infra.InvitationRateLimitProperties
 import com.heymoa.user.application.UserRepository

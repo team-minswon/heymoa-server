@@ -3,8 +3,8 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.ToolApproval
-import com.heymoa.common.infra.Traffic
-import com.heymoa.common.infra.persistence.afterCommit
+import com.heymoa.shared.application.Traffic
+import com.heymoa.shared.application.afterCommit
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional

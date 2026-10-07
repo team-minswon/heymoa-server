@@ -10,7 +10,7 @@ import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
-import com.heymoa.common.infra.TestTraffic
+import com.heymoa.shared.application.TestTraffic
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec

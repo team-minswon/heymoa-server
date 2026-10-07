@@ -1,7 +1,7 @@
 package com.heymoa.transcription.application
 
 import ch.qos.logback.classic.Level
-import com.heymoa.common.infra.Traffic
+import com.heymoa.shared.application.Traffic
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.metrics.MeterCapture

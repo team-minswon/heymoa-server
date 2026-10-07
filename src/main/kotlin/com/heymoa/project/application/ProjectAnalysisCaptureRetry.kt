@@ -1,7 +1,7 @@
 package com.heymoa.project.application
 
-import com.heymoa.common.infra.persistence.DbConstraint
-import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
+import com.heymoa.shared.application.DbConstraint
+import com.heymoa.shared.application.DbConstraint.Companion.violates
 import org.slf4j.Logger
 import org.springframework.dao.ConcurrencyFailureException
 import org.springframework.dao.DataIntegrityViolationException

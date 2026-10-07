@@ -10,8 +10,8 @@ import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
-import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.reject
 import com.heymoa.shared.domain.MeetingAnalysisRegion

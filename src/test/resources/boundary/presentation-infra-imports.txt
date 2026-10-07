@@ -13,13 +13,7 @@ com/heymoa/analysis/presentation/api/MeetingAnalysisCallbackReader.kt com.heymoa
 com/heymoa/analysis/presentation/api/MeetingAnalysisCallbackReader.kt com.heymoa.common.infra.ai.heymoaAiReader I19
 com/heymoa/analysis/presentation/api/MeetingAnalysisCallbackReader.kt com.heymoa.common.infra.ai.receivedAiResult I19
 com/heymoa/analysis/presentation/api/MeetingAnalysisCallbackReader.kt com.heymoa.common.infra.ai.storedAiResult I19
-com/heymoa/auth/presentation/api/AuthCookieWriter.kt com.heymoa.common.infra.AuthProperties I19
 com/heymoa/auth/presentation/api/DesktopAuthController.kt com.heymoa.auth.infra.DesktopLoginAdmission I19
-com/heymoa/common/presentation/api/security/CookieBearerTokenResolver.kt com.heymoa.common.infra.AuthProperties I20
-com/heymoa/common/presentation/api/security/SecurityConfig.kt com.heymoa.common.infra.AuthProperties I20
-com/heymoa/common/presentation/api/security/oauth2/OAuth2AuthenticationFailureHandler.kt com.heymoa.common.infra.AuthProperties I20
-com/heymoa/common/presentation/api/security/oauth2/OAuth2AuthenticationSuccessHandler.kt com.heymoa.common.infra.AuthProperties I20
-com/heymoa/common/presentation/api/security/oauth2/OAuth2LoginHttpClientConfig.kt com.heymoa.common.infra.http.OutboundHttpLoggingInterceptor I20
 com/heymoa/diarization/presentation/api/PyannoteWebhookController.kt com.heymoa.diarization.infra.pyannote.PyannoteWebhookVerifier I19
 com/heymoa/outbox/presentation/scheduler/OutboxPublishScheduler.kt com.heymoa.outbox.infra.OutboxSchedulerConfig.Companion.OUTBOX_SCHEDULER I19
 com/heymoa/project/presentation/api/ProjectAnalysisCallbackReader.kt com.heymoa.common.infra.ai.heymoaAiReader I19
@@ -29,4 +23,3 @@ com/heymoa/project/presentation/api/ProjectAnalysisCallbackReader.kt com.heymoa.
 com/heymoa/proposal/presentation/scheduler/TranscriptAnalysisPublishScheduler.kt com.heymoa.proposal.infra.TranscriptAnalysisPublishProperties I19
 com/heymoa/transcription/presentation/scheduler/TranscriptionDrainScheduler.kt com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient I19
 com/heymoa/transcription/presentation/scheduler/TranscriptionLeaseScheduler.kt com.heymoa.transcription.infra.TranscriptionLeaseSchedulerConfig.Companion.LEASE_SCHEDULER I19
-com/heymoa/transcription/presentation/ws/TranscriptionStompConfig.kt com.heymoa.common.infra.AuthProperties I19

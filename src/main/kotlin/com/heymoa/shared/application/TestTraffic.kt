@@ -1,4 +1,4 @@
-package com.heymoa.common.infra
+package com.heymoa.shared.application
 
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component

@@ -1,6 +1,6 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.common.infra.TestTraffic
+import com.heymoa.shared.application.TestTraffic
 import com.heymoa.support.metrics.MeterCapture
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
