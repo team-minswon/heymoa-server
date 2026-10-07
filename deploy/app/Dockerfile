@@ -4,15 +4,12 @@ FROM eclipse-temurin:25-jdk AS builder
 
 WORKDIR /workspace
 
-COPY gradlew .
-COPY gradle ./gradle
-# 규약 플러그인(복합 빌드). 없으면 `./gradlew bootJar` 가 설정 단계에서 죽는다 — CI 의 prebuilt 경로에서는 안 보이고
-# 로컬·lab 이미지에서만 보인다(APP-953).
-COPY build-logic ./build-logic
-# gradle.properties 가 없으면 Kotlin 데몬이 기본 힙(512m)으로 떠서 compileKotlin 이 OOM 으로 죽는다. 규약 플러그인이
-# 들어오면서(build-logic 도 Kotlin 컴파일이라 데몬이 하나 더 뜬다) 처음 드러났다(APP-953).
-COPY settings.gradle.kts build.gradle.kts gradle.properties ./
-COPY src ./src
+# 소스는 폴더를 하나씩 고르지 않고 컨텍스트째 복사합니다(APP-996). 모듈이 루트 아래 하위 폴더로 늘어나므로
+# (settings.gradle.kts 의 모듈 선언 규칙) 줄마다 폴더를 적으면 모듈 하나마다 이 줄을 또 고치게 됩니다.
+# **무엇이 안 들어오는지는 `.dockerignore` 가 정합니다** — 모듈 폴더 안의 `build/` 가 섞이지 않게 `**/build` 로 걸러져 있습니다.
+# 이 줄 하나가 규약 플러그인(`build-logic`, APP-953)과 `gradle.properties` 도 들입니다. 둘 다 빠지면 각각 설정 단계가
+# 죽거나 Kotlin 데몬이 기본 힙(512m)으로 떠서 `compileKotlin` 이 OOM 으로 죽습니다(APP-953) — 개별로 적을 때 빠뜨리기 쉬웠던 것들입니다.
+COPY . .
 
 RUN chmod +x gradlew
 RUN --mount=type=cache,target=/root/.gradle \
