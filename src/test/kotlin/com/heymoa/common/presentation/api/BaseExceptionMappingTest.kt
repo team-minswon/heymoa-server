@@ -1,10 +1,10 @@
 package com.heymoa.common.presentation.api
 
+import com.heymoa.support.RepoLayout
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
-import java.io.File
 
 /**
  * 예외 → `AppErrorType` 매핑은 핸들러의 `when` 에 있다. 도메인 예외가 HTTP 상태와 화면 문구를 든
@@ -27,8 +27,7 @@ import java.io.File
  */
 class BaseExceptionMappingTest :
     DescribeSpec({
-        val sources = File("src/main/kotlin").walk().filter { it.isFile && it.extension == "kt" }.toList()
-        require(sources.isNotEmpty()) { "src/main/kotlin 에서 소스를 못 찾았습니다." }
+        val sources = RepoLayout.current.kotlinSources()
 
         val blockComment = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
         val lineComment = Regex("//[^\n]*")

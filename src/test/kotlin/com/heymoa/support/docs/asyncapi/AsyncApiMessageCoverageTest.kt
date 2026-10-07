@@ -1,5 +1,6 @@
 package com.heymoa.support.docs.asyncapi
 
+import com.heymoa.support.RepoLayout
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.transcription.domain.CaptureContract
 import io.kotest.assertions.withClue
@@ -11,7 +12,6 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.dataformat.yaml.YAMLFactory
-import java.io.File
 
 /**
  * `asyncapi.yml`에 선언된 message가 전부 WebSocket DocsTest에 등장하는지 확인한다.
@@ -29,9 +29,9 @@ import java.io.File
 class AsyncApiMessageCoverageTest :
     DescribeSpec({
         val yamlMapper = ObjectMapper(YAMLFactory())
-        val root = yamlMapper.readTree(File("asyncapi.yml"))
+        val root = yamlMapper.readTree(RepoLayout.current.file("asyncapi.yml"))
         val restSchemas = yamlMapper.readTree(
-            File("src/test/resources/openapi/proposal-schemas.yml")
+            RepoLayout.current.file("src/test/resources/openapi/proposal-schemas.yml")
                 .readText()
                 .replace("__REF__", "${'$'}ref"),
         )
@@ -63,8 +63,8 @@ class AsyncApiMessageCoverageTest :
                 val declared = root.path("components").path("messages").propertyNames().asSequence().toList()
                 require(declared.isNotEmpty()) { "asyncapi.yml에서 components.messages를 못 읽었습니다." }
 
-                val docsTests = File("src/test/kotlin").walk()
-                    .filter { it.isFile && it.name.endsWith("WebSocketDocsTest.kt") }
+                val docsTests = RepoLayout.current.kotlinSources("test").asSequence()
+                    .filter { it.name.endsWith("WebSocketDocsTest.kt") }
                     .map { stripComments(it.readText()) }
                     .toList()
                 require(docsTests.isNotEmpty()) { "WebSocketDocsTest를 못 찾았습니다." }

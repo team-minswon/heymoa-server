@@ -1,5 +1,6 @@
 package com.heymoa.support.docs.asyncapi
 
+import com.heymoa.support.RepoLayout
 import org.assertj.core.api.Assertions.assertThat
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
@@ -58,7 +59,7 @@ class AsyncApiContract private constructor(private val root: JsonNode) {
         /** PCM16 한 샘플의 byte 수. 짝수 제약의 근거다. */
         const val PCM_SAMPLE_BYTES = 2
 
-        fun load(path: Path = Path.of("asyncapi.yml")): AsyncApiContract = AsyncApiContract(
+        fun load(path: Path = RepoLayout.current.file("asyncapi.yml").toPath()): AsyncApiContract = AsyncApiContract(
             YAMLMapper.builder().addModule(kotlinModule()).build().readTree(path.readText()),
         )
     }
