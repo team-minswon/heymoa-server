@@ -24,6 +24,15 @@ class Workspace private constructor(name: String, description: String?) : Audita
     var description: String? = normalizeDescription(description)
         protected set
 
+    /** 끄면 이 워크스페이스로 외부 에이전트를 새로 맡길 수 없다. 이미 맡긴 것의 회수는 부르는 쪽이 같은 트랜잭션에서 한다. */
+    @Column(nullable = false)
+    var agentAccessAllowed: Boolean = true
+        protected set
+
+    fun changeAgentAccess(allowed: Boolean) {
+        agentAccessAllowed = allowed
+    }
+
     fun update(name: String, description: String?) {
         this.name = normalizeName(name)
         this.description = normalizeDescription(description)

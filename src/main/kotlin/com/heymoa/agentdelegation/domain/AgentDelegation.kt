@@ -49,7 +49,7 @@ class AgentDelegation private constructor(
         protected set
 
     @Enumerated(EnumType.STRING)
-    @Column(length = 20)
+    @Column(length = 32)
     var revokeReason: AgentDelegationRevokeReason? = null
         protected set
 
@@ -119,4 +119,7 @@ enum class AgentDelegationRevokeReason {
      * 쪽과 원래 에이전트 중 한쪽은 옛 토큰을 쓰게 된다.
      */
     REFRESH_TOKEN_REUSED,
+
+    /** 워크스페이스 ADMIN 이 외부 에이전트 연결을 껐다(APP-939). 다시 켜도 되살리지 않는다. */
+    AGENT_ACCESS_DISABLED,
 }
