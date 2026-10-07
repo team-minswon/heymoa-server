@@ -71,7 +71,9 @@ class MeetingAnalysisRequestIT(
         TransactionTemplate(transactionManager).executeWithoutResult {
             val runId = io.hypersistence.tsid.TSID.Factory.getTsid().toString()
             runs.saveIfAbsent(TranscriptAnalysisRun.start(runId, fixture.noteId, 1, 1, emptyList()))
-            requireNotNull(runs.findByIdForUpdate(runId)).reject("과거 실패", Instant.now())
+            val run = requireNotNull(runs.findByIdForUpdate(runId))
+            run.reject("과거 실패", Instant.now())
+            runs.save(run)
         }
         val legacy = mapper.readTree(
             capture(fixture.userId, fixture.noteId, TestTsid.of("legacy-request")),

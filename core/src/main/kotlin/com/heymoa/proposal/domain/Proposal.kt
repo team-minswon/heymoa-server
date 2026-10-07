@@ -1,52 +1,25 @@
 package com.heymoa.proposal.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.shared.domain.ProposalCloseReason
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.ProposalStatus
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Embedded
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 
-/** 명제의 판 하나. 고치면 다음 판을 새로 넣고 이 행은 바뀌지 않는다. */
-@Entity
-@Table(name = "proposals")
+/**
+ * 명제의 판 하나. 고치면 다음 판을 새로 넣고 이 행은 바뀌지 않는다.
+ *
+ * 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `ProposalEntity` 가 한다(APP-985). [id] 는 저장 전에는 null 이다.
+ */
 class Proposal private constructor(
-    @Embedded
+    val id: String?,
     val key: ProposalKey,
-    @Column(name = "origin_change_id", nullable = false, updatable = false)
     val originChangeId: Long,
-    @Enumerated(EnumType.STRING)
-    @Column(length = 24, nullable = false, updatable = false)
     val kind: ProposalKind,
-    @Enumerated(EnumType.STRING)
-    @Column(length = 16, nullable = false, updatable = false)
     val status: ProposalStatus,
-    @Enumerated(EnumType.STRING)
-    @Column(name = "close_reason", length = 16, updatable = false)
     val closeReason: ProposalCloseReason?,
-    content: String,
-    @Column(name = "origin_sequence", nullable = false, updatable = false)
+    val content: String,
     val originSequence: Long,
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb", nullable = false, updatable = false)
     val metadata: String,
-) : AuditableEntity() {
-    @Id
-    @Tsid
-    @Column(length = 13, nullable = false, updatable = false)
-    val id: String? = null
-
-    @Column(length = ProposalContent.MAX_CODE_POINTS, nullable = false, updatable = false)
-    val content: String = ProposalContent.normalize(content)
-
+) {
     init {
         require(
             when (status) {
@@ -59,10 +32,20 @@ class Proposal private constructor(
         ) { "status 와 closeReason 의 조합이 맞지 않습니다." }
     }
 
-    fun revise(originChangeId: Long, content: String, metadata: String): Proposal =
-        Proposal(key.next(), originChangeId, kind, status, closeReason, content, originSequence, metadata)
+    fun revise(originChangeId: Long, content: String, metadata: String): Proposal = Proposal(
+        null,
+        key.next(),
+        originChangeId,
+        kind,
+        status,
+        closeReason,
+        ProposalContent.normalize(content),
+        originSequence,
+        metadata,
+    )
 
     fun close(originChangeId: Long, reason: ProposalCloseReason, metadata: String): Proposal = Proposal(
+        null,
         key.next(),
         originChangeId,
         kind,
@@ -82,14 +65,28 @@ class Proposal private constructor(
             originSequence: Long,
             metadata: String,
         ): Proposal = Proposal(
+            null,
             ProposalKey(proposalId, 1),
             originChangeId,
             kind,
             ProposalStatus.OPEN,
             null,
-            content,
+            ProposalContent.normalize(content),
             originSequence,
             metadata,
         )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다 — 저장된 내용은 이미 정규화돼 있어 다시 만지지 않는다. */
+        fun restore(
+            id: String,
+            key: ProposalKey,
+            originChangeId: Long,
+            kind: ProposalKind,
+            status: ProposalStatus,
+            closeReason: ProposalCloseReason?,
+            content: String,
+            originSequence: Long,
+            metadata: String,
+        ): Proposal = Proposal(id, key, originChangeId, kind, status, closeReason, content, originSequence, metadata)
     }
 }

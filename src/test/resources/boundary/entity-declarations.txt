@@ -26,15 +26,6 @@ com/heymoa/project/domain/ProjectSummaryStatement.kt
 com/heymoa/project/domain/ProjectSummaryStatementSource.kt
 com/heymoa/project/domain/ProjectTask.kt
 com/heymoa/project/domain/ProjectTaskRevision.kt
-com/heymoa/proposal/domain/Proposal.kt
-com/heymoa/proposal/domain/ProposalChange.kt
-com/heymoa/proposal/domain/ProposalCitation.kt
-com/heymoa/proposal/domain/ProposalCitationKey.kt
-com/heymoa/proposal/domain/ProposalKey.kt
-com/heymoa/proposal/domain/RelationEvent.kt
-com/heymoa/proposal/domain/RelationEventCycle.kt
-com/heymoa/proposal/domain/RelationOrigin.kt
-com/heymoa/proposal/domain/TranscriptAnalysisRun.kt
 com/heymoa/shared/domain/KnowledgeReference.kt
 com/heymoa/user/domain/User.kt
 com/heymoa/workspace/domain/Workspace.kt

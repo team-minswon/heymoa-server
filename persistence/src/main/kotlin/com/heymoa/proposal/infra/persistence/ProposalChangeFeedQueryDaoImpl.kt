@@ -5,12 +5,12 @@ import com.heymoa.proposal.application.ProposalQueryDao
 import com.heymoa.proposal.application.dto.ProposalChangeProjection
 import com.heymoa.proposal.application.dto.ProposalChangeRevisionProjection
 import com.heymoa.proposal.application.dto.ProposalCitationRef
-import com.heymoa.proposal.domain.QProposal.Companion.proposal
-import com.heymoa.proposal.domain.QProposalChange.Companion.proposalChange
-import com.heymoa.proposal.domain.QProposalCitation.Companion.proposalCitation
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.proposal.infra.persistence.QProposalChangeEntity.Companion.proposalChangeEntity as proposalChange
+import com.heymoa.proposal.infra.persistence.QProposalCitationEntity.Companion.proposalCitationEntity as proposalCitation
+import com.heymoa.proposal.infra.persistence.QProposalEntity.Companion.proposalEntity as proposal
 
 @Repository
 class ProposalChangeFeedQueryDaoImpl(
@@ -32,6 +32,7 @@ class ProposalChangeFeedQueryDaoImpl(
             .orderBy(proposalChange.id.asc())
             .limit(limit.toLong())
             .fetch()
+            .map { it.toDomain() }
         if (changes.isEmpty()) return emptyList()
 
         val changeIds = changes.map { checkNotNull(it.id) }
@@ -40,6 +41,7 @@ class ProposalChangeFeedQueryDaoImpl(
             .where(proposal.originChangeId.`in`(changeIds))
             .orderBy(proposal.originChangeId.asc(), proposal.id.asc())
             .fetch()
+            .map { it.toDomain() }
             .groupBy { it.originChangeId }
         val citations = proposalQueryDao
             .findCitations(

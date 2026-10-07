@@ -1,8 +1,6 @@
 package com.heymoa.proposal.application.dto
 
-import com.querydsl.core.annotations.QueryProjection
-
-data class TranscriptSnapshotSegment @QueryProjection constructor(
+data class TranscriptSnapshotSegment(
     val segmentId: String,
     val sequence: Long,
     val text: String,

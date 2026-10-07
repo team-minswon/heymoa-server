@@ -10,11 +10,11 @@ import com.heymoa.diarization.domain.QSpeakerAssignment.Companion.speakerAssignm
 import com.heymoa.note.application.NoteAgendaRepository
 import com.heymoa.note.application.NoteParticipantHandler
 import com.heymoa.proposal.application.ProposalViewerQueryDao
-import com.heymoa.proposal.domain.QProposalChange.Companion.proposalChange
-import com.heymoa.proposal.domain.QTranscriptAnalysisRun.Companion.transcriptAnalysisRun
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.proposal.infra.persistence.QProposalChangeEntity.Companion.proposalChangeEntity as proposalChange
+import com.heymoa.proposal.infra.persistence.QTranscriptAnalysisRunEntity.Companion.transcriptAnalysisRunEntity as transcriptAnalysisRun
 
 @Repository
 class MeetingAnalysisSourceQueryDaoImpl(
@@ -49,6 +49,7 @@ class MeetingAnalysisSourceQueryDaoImpl(
             .where(transcriptAnalysisRun.noteId.eq(noteId))
             .orderBy(transcriptAnalysisRun.completionOrder.asc().nullsFirst(), transcriptAnalysisRun.id.asc())
             .fetch()
+            .map { it.toDomain() }
         val changeCounts = if (runRows.isEmpty()) {
             emptyMap()
         } else {

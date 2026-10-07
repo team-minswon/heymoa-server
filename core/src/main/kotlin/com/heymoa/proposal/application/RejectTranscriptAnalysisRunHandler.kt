@@ -23,6 +23,7 @@ class RejectTranscriptAnalysisRunHandler(
         val run = checkNotNull(runRepository.findByIdForUpdate(runId))
         if (run.completed) return
         run.reject(reason, clock.instant(), runRepository.nextCompletionOrder(noteId))
+        runRepository.save(run)
         log.warn("전사 분석 run 거절: noteId={}, runId={}, reason={}", run.noteId, run.id, reason)
     }
 }
