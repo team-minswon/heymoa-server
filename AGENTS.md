@@ -27,7 +27,7 @@ server는 **유일한 public edge**입니다 — web이 부르고, ai를 부르�
 
 ```bash
 ./gradlew spotlessCheck build     # 커밋 전. ktlint가 build를 게이트한다
-./gradlew clean openapi3          # REST 계약 생성 → build/api-spec/openapi3.yml
+./gradlew clean openapi3          # REST 계약 생성(api 모듈) → 루트 build/api-spec/openapi3.yml
 npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 ```
 
@@ -100,7 +100,7 @@ src/main/kotlin/com/heymoa/<도메인>/
 | `persistence/src/testFixtures/kotlin/com/heymoa/support/fixture/` | 엔티티 저장 fixture(`Fixtures`). 컨테이너 초기화·데이터 정리(`support/postgres`·`support/valkey`)도 같은 모듈의 testFixtures |
 | `src/test/kotlin/com/heymoa/support/mockserver/` | 공유 `MockWebServer` |
 | `realtime/src/testFixtures/kotlin/com/heymoa/support/stomp/` | 전사 STOMP 테스트 클라이언트. Soniox 목(`support/soniox`)도 같은 모듈의 testFixtures |
-| `src/test/kotlin/com/heymoa/support/docs/` | 문서화 테스트 지원 코드. 문서 응답 상수(`DocsFixtures`)와 둘 이상 모듈이 읽는 테스트 리소스(`openapi/`·`contracts/`·`fixtures/`)는 `core/src/testFixtures/` |
+| `api/src/test/kotlin/com/heymoa/support/docs/` | REST 문서화 테스트 지원 코드(`AbstractWebTest`·`AbstractDocsTest`·`OpenApi3Normalizer`)와 `*DocsTest`(APP-965). 슬라이스용 Boot 설정은 `api/src/test/kotlin/com/heymoa/ApiSliceApplication.kt`. 문서 응답 상수(`DocsFixtures`)와 둘 이상 모듈이 읽는 테스트 리소스(`openapi/`·`contracts/`·`fixtures/`)·`application-test.yml`은 `core/src/testFixtures/`. WebSocket 계약 지원 코드(`asyncapi/`)는 조립 모듈 `src/test/…/support/docs/asyncapi/` |
 
 이것들을 어떻게 쓰는지는 rule [`testing`](.claude/rules/testing.md)이 정합니다.
 
@@ -108,7 +108,7 @@ src/main/kotlin/com/heymoa/<도메인>/
 
 | 무엇을 바꾸나 | 먼저 읽을 것 |
 |---|---|
-| REST 문서화 테스트·지원 코드 | [`src/test/.../support/docs/AGENTS.md`](src/test/kotlin/com/heymoa/support/docs/AGENTS.md) |
+| REST 문서화 테스트·지원 코드 | [`api/src/test/.../support/docs/AGENTS.md`](api/src/test/kotlin/com/heymoa/support/docs/AGENTS.md) |
 | WebSocket 계약·DTO | [`realtime/src/test/.../support/docs/asyncapi/AGENTS.md`](realtime/src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md) |
 | 공용 계약이 어디가 원본인가 | docs repo(`../docs`) `main`의 `INDEX.md` → 현재 단계 폴더의 `interfaces/api-registry.md` |
 | 하네스 자체 | [`harness/README.md`](harness/README.md) |

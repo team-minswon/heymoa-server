@@ -2,6 +2,10 @@
 // 영속·외부 어댑터 모듈(`persistence`·`infra`)도 의존하지 않는다 — 구현은 조립 모듈이 모은다.
 plugins {
     id("heymoa.kotlin-conventions")
+    // 조립 모듈 테스트가 쓰는 api 소속 지원 코드(`LargeJsonController`)를 둔다(APP-965)
+    `java-test-fixtures`
+    // REST 계약 생성: 이 모듈의 문서화 테스트가 스니펫을 만들고 `openapi3` 가 `build/api-spec/openapi3.yml` 로 모은다(APP-965). 루트가 그 산출물을 루트 `build/` 로 복사한다
+    id("heymoa.contract-conventions")
 }
 
 dependencies {
@@ -26,4 +30,38 @@ dependencies {
     implementation("software.amazon.awssdk:sesv2")
     implementation(platform(libs.spring.cloud.aws.bom))
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
+}
+
+// ── 테스트: 문서화·MVC 슬라이스 (APP-965). 서버 전체 컨텍스트가 아니라 `@WebMvcTest` 한 벌이라 DB·컨테이너가 필요 없다 ──
+dependencies {
+    // Boot 4 모듈 분할: @WebMvcTest 가 spring-boot-test-autoconfigure 에서 빠졌다. `spring-boot-starter-test` 는 이것이 물고 온다
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    // `@WithSecurityContext` 계열과 `@WebMvcTest` 슬라이스의 `SecurityFilterChain` 에 필요하다
+    testImplementation("org.springframework.boot:spring-boot-starter-security-test")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // `SecurityConfig` 의 actuator 체인(`EndpointRequest`)이 기동 때 읽는다. 서버에서는 조립 모듈이 actuator 스타터를 얹는다
+    testRuntimeOnly("org.springframework.boot:spring-boot-starter-actuator")
+    testImplementation(libs.kotest.assertions.core)
+    testImplementation(libs.mockk)
+    testImplementation(libs.springmockk)
+    testImplementation(testFixtures(project(":core")))
+    testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
+    testImplementation(libs.restdocs.api.spec.mockmvc) {
+        // 폐기된 `spring-boot-starter-web` 을 버전 없이 물고 온다. 내용물이 `-webmvc` 의 부분집합이라 뺀다고 빠지는 jar 는 없다
+        exclude(group = "org.springframework.boot", module = "spring-boot-starter-web")
+    }
+    testImplementation("tools.jackson.dataformat:jackson-dataformat-yaml")
+}
+
+// 슬라이스는 조립 모듈의 `application.yml`·`ValidationMessages.properties` 를 그대로 읽는다 — 값이 두 벌이 되지 않게 복사해 온다.
+// 서버가 뜰 때와 같은 기본값(쿠키·토큰 수명 등)과 같은 검증 메시지로 문서 스니펫이 만들어진다
+tasks.named<ProcessResources>("processTestResources") {
+    from(rootProject.layout.projectDirectory.dir("src/main/resources")) {
+        include("application.yml", "ValidationMessages.properties")
+    }
+}
+
+// testFixtures: 검사 전용 엔드포인트 `LargeJsonController` — 서버 전체 컨텍스트(조립 모듈 테스트)와 이 모듈의 슬라이스가 함께 스캔한다. `AppResponse` 를 쓰므로 api 소속이다
+dependencies {
+    testFixturesImplementation("org.springframework.boot:spring-boot-starter-webmvc")
 }

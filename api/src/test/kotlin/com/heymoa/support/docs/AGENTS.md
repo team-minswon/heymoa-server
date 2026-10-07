@@ -1,6 +1,6 @@
 # REST Docs Test Support Guide
 
-이 디렉터리는 Spring REST Docs와 restdocs-api-spec을 이용해 `openapi3.yml`을 생성하는 테스트 지원 코드다. 루트 [`CLAUDE.md`](../../../../../../../CLAUDE.md)와 `.claude/rules/`를 우선 적용하고, 아래 지침은 문서화 테스트 및 이 지원 코드를 다룰 때 추가로 적용한다.
+이 디렉터리는 Spring REST Docs와 restdocs-api-spec을 이용해 `openapi3.yml`을 생성하는 테스트 지원 코드다. 루트 [`CLAUDE.md`](../../../../../../../../CLAUDE.md)와 `.claude/rules/`를 우선 적용하고, 아래 지침은 문서화 테스트 및 이 지원 코드를 다룰 때 추가로 적용한다.
 
 ## DocsTest는 문서를 만드는 자리다
 
@@ -22,6 +22,9 @@
 ## 지원 코드 지도
 
 - `AbstractWebTest`: Security, 전역 예외 처리, 쿠키 인증 resolver와 Web MVC 공통 bean을 로드한다. **모든 컨트롤러와 그 의존 목이 여기 한 곳에 있다** — Docs·Web 검사 전부가 이 컨텍스트 한 벌을 나눈다.
+- `ApiSliceApplication`(`api/src/test/kotlin/com/heymoa/`): 슬라이스의 Boot 설정이다. 조립 모듈의 `Application` 은 api 에서 안 보이므로 `@WebMvcTest` 가 이것을 찾는다. 슬라이스 컨텍스트는 `AbstractWebTest` 한 벌이다 — 이 클래스나 검사 클래스에 애너테이션을 더하지 않는다.
+- 이 모듈 테스트는 `realtime`·`infra`·`persistence` 클래스를 import 하지 않는다(컴파일이 막는다). 목·제외 항목은 api 가 보는 타입으로 적는다.
+- 계약 생성: `./gradlew clean openapi3` 가 `:api:openapi3`(스니펫 `api/build/generated-snippets` → `api/build/api-spec/`, `OpenApi3Normalizer` 정규화)를 돌리고 루트가 `build/api-spec/openapi3.yml` 로 복사한다.
 - `AbstractDocsTest`: `AbstractWebTest`를 확장하고 Spring Security 및 REST Docs가 적용된 `MockMvc`를 구성한다. 모든 `XxxControllerDocsTest`는 이 클래스를 상속한다.
 - `AppResponseDocumentation`: 공통 `AppResponse` 성공·오류·validation 오류 필드를 제공한다. 공통 필드를 테스트마다 다시 선언하지 않는다.
 - `DocsDescriptorAttributes`: `docsField`, `docsParameter`로 OpenAPI의 nullable, example, enum, format, pattern, 길이와 숫자 범위를 REST Docs descriptor에 기록한다.
