@@ -5,7 +5,6 @@ import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.AgentChatMetrics
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldBeNull

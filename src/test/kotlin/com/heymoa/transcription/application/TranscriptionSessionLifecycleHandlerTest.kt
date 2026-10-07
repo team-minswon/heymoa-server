@@ -21,7 +21,6 @@ import com.heymoa.transcription.application.exception.TranscriptionSessionNotFou
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

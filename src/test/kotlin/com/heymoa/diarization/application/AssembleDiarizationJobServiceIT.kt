@@ -18,13 +18,13 @@ import com.heymoa.support.log.LogCapture
 import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.application.AudioObjectRepository
+import com.heymoa.transcription.application.TranscriptionMetrics
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

@@ -7,7 +7,6 @@ import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every

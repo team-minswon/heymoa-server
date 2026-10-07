@@ -4,7 +4,6 @@ import com.heymoa.shared.application.AudioObjectStore
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.SessionAudioBuffer
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe

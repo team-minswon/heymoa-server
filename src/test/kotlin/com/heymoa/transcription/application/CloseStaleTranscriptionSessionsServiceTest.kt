@@ -8,7 +8,6 @@ import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.TranscriptionSessionRef
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

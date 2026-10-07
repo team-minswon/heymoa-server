@@ -9,7 +9,7 @@ import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewDecision
-import com.heymoa.analysis.infra.MeetingReviewLifecycleLog
+import com.heymoa.shared.application.MeetingReviewLifecycle
 import com.heymoa.shared.application.reject
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -19,7 +19,7 @@ class UpdateMeetingReviewItemService(
     private val access: MeetingReviewAccessHandler,
     private val assignees: AssigneeHandler,
     private val suggestions: MeetingReviewSuggestionHandler,
-    private val lifecycle: MeetingReviewLifecycleLog,
+    private val lifecycle: MeetingReviewLifecycle,
 ) {
     @Transactional
     operator fun invoke(

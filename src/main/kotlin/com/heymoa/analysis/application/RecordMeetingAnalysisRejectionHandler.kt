@@ -1,6 +1,6 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
+import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
@@ -14,7 +14,7 @@ import java.time.Clock
 @Component
 class RecordMeetingAnalysisRejectionHandler(
     private val requests: MeetingAnalysisRequestRepository,
-    private val lifecycle: MeetingAnalysisLifecycleLog,
+    private val lifecycle: MeetingAnalysisLifecycle,
     private val changed: PublishMeetingAnalysisChangedHandler,
     private val clock: Clock,
 ) {

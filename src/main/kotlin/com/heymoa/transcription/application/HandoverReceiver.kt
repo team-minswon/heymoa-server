@@ -5,7 +5,6 @@ import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.domain.HandoverSplice
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import kotlin.concurrent.withLock

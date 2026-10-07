@@ -3,7 +3,7 @@ package com.heymoa.outbox.application
 import com.heymoa.outbox.application.exception.OutboxSendTimeoutException
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.outbox.domain.OutboxEventStatus
-import com.heymoa.outbox.infra.OutboxMetrics
+import com.heymoa.shared.infra.OutboxMetrics
 import com.heymoa.support.metrics.MeterCapture
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldNotBeNull

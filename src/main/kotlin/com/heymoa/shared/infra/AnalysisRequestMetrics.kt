@@ -1,11 +1,11 @@
-package com.heymoa.analysis.infra
+package com.heymoa.shared.infra
 
 import io.micrometer.core.instrument.Metrics
 import org.springframework.stereotype.Component
 
 /**
  * 분석 요청의 12분 한도 계측. 레지스트리를 [Metrics.globalRegistry]에서 잡는 이유는
- * [com.heymoa.transcription.infra.TranscriptionMetrics]의 주석에 있다.
+ * [com.heymoa.transcription.application.TranscriptionMetrics]의 주석에 있다.
  *
  * 첫 사건에서 계열이 태어나면 `increase()` 가 그 사건을 못 세므로 기동 때 0 으로 등록한다 (APP-755 와 같은 판단).
  * `kind` 는 회의·프로젝트 둘뿐이다.

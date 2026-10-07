@@ -13,7 +13,6 @@ import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptGap
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection

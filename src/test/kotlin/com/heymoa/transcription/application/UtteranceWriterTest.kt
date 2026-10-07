@@ -3,7 +3,6 @@ package com.heymoa.transcription.application
 import com.heymoa.common.infra.Traffic
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every

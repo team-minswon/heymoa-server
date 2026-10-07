@@ -22,7 +22,6 @@ import com.heymoa.transcription.domain.HandoverSplice
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.UtteranceAccumulator
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
