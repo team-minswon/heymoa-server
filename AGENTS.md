@@ -1,6 +1,6 @@
 # heymoa-server
 
-HeyMoa의 백엔드. Kotlin 2.3 + Spring Boot 3.5 + JPA/Querydsl입니다.
+HeyMoa의 백엔드. Kotlin 2.3 + Spring Boot 4.1 + JPA/Querydsl입니다.
 HeyMoa는 회의를 기록하고 참여하며 대화를 실제 업무로 연결하는 참여형 AI Agent이고,
 server는 **유일한 public edge**입니다 — web이 부르고, ai를 부르고, 채팅 SSE를 passthrough합니다.
 
@@ -87,6 +87,8 @@ src/main/kotlin/com/heymoa/<도메인>/
 | 경로 | 무엇 |
 |---|---|
 | `asyncapi.yml` | WebSocket 계약 **원본**. 루트에 하나 |
+| `build-logic/` | 빌드 공통 설정(규약 플러그인). 적용 범위는 플러그인 id(`heymoa.kotlin-conventions` 등)와 각 빌드 파일의 `plugins {}` 로 읽힙니다. 컴파일러 옵션·테스트 환경·포맷은 루트 `build.gradle.kts` 가 아니라 여기서 고칩니다 |
+| `gradle/libs.versions.toml` | 버전 카탈로그. 플러그인·Boot 가 관리하지 않는 라이브러리·명시적 BOM 만 둡니다. Boot 관리 라이브러리는 버전 없이 선언합니다 |
 | `build/api-spec/openapi3.yml` | REST 계약 **생성물**. 커밋하지 않습니다 |
 | `src/test/kotlin/com/heymoa/support/` | `AbstractIntegrationTest` · `AbstractApiTest` |
 | `src/test/kotlin/com/heymoa/support/acceptance/` | `AbstractAcceptanceTest`와 흐름 단계(`*Steps`). 본체는 `src/test/kotlin/com/heymoa/acceptance/` |
