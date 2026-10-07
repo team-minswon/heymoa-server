@@ -1,0 +1,132 @@
+# 이벤트 처리 시점 기준선 (APP-969, PRO-57-I05)
+#
+# 읽는 시험: EventListenerTimingBaselineTest. 소스(RepoLayout)에서 읽은 값과 줄 단위로 맞댄다.
+# 키는 클래스와 이벤트의 단순 이름이라 패키지·경로가 바뀌어도(모듈 이동) 같은 줄이 나와야 한다.
+# 형식은 ` | ` 로 가른 필드이고 `#` 줄과 빈 줄은 건너뛴다.
+#
+# 처리 시점(TIMING)
+#   SYNC                       @EventListener. 발행 스레드에서 동기, 발행 쪽 트랜잭션 안. 롤백되면 같이 사라진다
+#   AFTER_COMMIT               @TransactionalEventListener(기본). 커밋 뒤. 발행 때 트랜잭션이 없으면 안 돈다
+#   AFTER_COMMIT+FALLBACK      fallbackExecution = true. 트랜잭션이 없으면 발행 스레드에서 즉시 돈다
+#   ASYNC(풀)+...              @Async 가 더해진 것. 전용 풀 스레드라 트랜잭션이 이어지지 않는다
+#   TX(...)                    리스너 자체의 @Transactional
+#
+# 줄 종류
+#   listener | 클래스 | 이벤트 | TIMING
+#   publish | 클래스#함수 | 이벤트 | tx=ANNOT 또는 tx=UNDECLARED(사유)
+#       ANNOT 은 그 함수나 클래스에 @Transactional 이 있다는 뜻이다(시험이 소스에서 확인한다).
+#       UNDECLARED 는 소스에서 못 읽는 트랜잭션 경계(템플릿·호출자)라 사유를 사람이 적는다. 사유가 비면 실패한다.
+#   afterCommit | 클래스#함수 | tx=... : afterCommit { } 직접 사용. 트랜잭션이 없으면 즉시 실행된다
+#   sync-register | 클래스#함수 : TransactionSynchronization 직접 등록
+#   async-enable | 클래스 : @EnableAsync
+#   order | 이벤트 | 순서 | 근거 | 영향 판단 : 리스너가 둘 이상인 이벤트(상위 타입을 받는 리스너 포함)
+#       순서의 `>` 는 단계 사이(동기 -> 커밋 뒤), `,` 는 같은 단계 안이다. @Order 가 없으면 같은 단계 안은 빈 등록 순서에
+#       기대고, 그 순서는 모듈로 나누면 바뀔 수 있다.
+#   retry | 클래스 | 이벤트 | 종류:대상 : 커밋 뒤·비동기 리스너가 실패하거나 못 돌 때 다시 처리하는 경로
+#       SCHEDULED:클래스#함수 (@Scheduled 가 줍는다) · SELF:함수 (리스너 클래스가 다시 예약한다)
+#       MANUAL:클래스 (사용자가 다시 요청한다) · NONE:사유 (일부러 재시도하지 않는다)
+#
+# 갱신 규칙: 시험이 실패하면 바뀐 처리 시점이 의도인지 먼저 정한다. 의도면 같은 PR 에서 해당 줄과 order·retry 판단을
+# 고치고 이 파일을 바꾼 사유를 PR 에 적는다. 동기 리스너를 더하면 롤백 시 함께 사라지는지 보는 통합 시험도 더한다.
+# 의도가 아니면 소스를 되돌린다. 줄을 지워 시험을 통과시키지 않는다.
+
+listener | AgentChatStreamPump | ContextClosedEvent | SYNC
+listener | AgentChatStreamPump | LoadBalancerDrainingEvent | SYNC
+listener | ApplyLateMeetingRelationsHandler | RelationChangedEvent | SYNC
+listener | CreateDiarizationJobOnMeetingEnd | NoteAudioSealedAfterMeetingEndEvent | SYNC
+listener | CreateDiarizationJobOnMeetingEnd | NoteMeetingEndedEvent | SYNC
+listener | DiarizationAssemblyKick | DiarizationJobCreatedEvent | AFTER_COMMIT
+listener | NoteTopicEventListener | NoteTopicEvent | AFTER_COMMIT+FALLBACK
+listener | NoteTopicSubscriptionInterceptor | LoadBalancerDrainingEvent | SYNC
+listener | NoteTopicSubscriptionInterceptor | SessionDisconnectEvent | SYNC
+listener | OutboxCommitKick | OutboxEventSaved | ASYNC(OUTBOX_KICK_EXECUTOR)+AFTER_COMMIT
+listener | RequestMeetingAnalysisOnMeetingSettled | DiarizationCompletedEvent | AFTER_COMMIT
+listener | RequestMeetingAnalysisOnMeetingSettled | MeetingAnalysisRelationsFailedEvent | AFTER_COMMIT
+listener | RequestMeetingAnalysisOnMeetingSettled | MeetingAnalysisRequestCapturedEvent | AFTER_COMMIT
+listener | RequestMeetingAnalysisOnMeetingSettled | NoteAudioSealedAfterMeetingEndEvent | AFTER_COMMIT
+listener | RequestMeetingAnalysisOnMeetingSettled | NoteMeetingEndedEvent | AFTER_COMMIT
+listener | RequestMeetingAnalysisOnMeetingSettled | TranscriptAnalysisRunCompletedEvent | AFTER_COMMIT
+listener | RequestProjectSummaryOnKnowledgeChanged | ProjectKnowledgeChangedEvent | AFTER_COMMIT
+listener | RevokeAgentDelegationsOnMembershipEnded | WorkspaceMembershipEndedEvent | SYNC
+listener | RevokeToolConnectionsOnMembershipEnded | WorkspaceMembershipEndedEvent | SYNC
+listener | TranscriptAnalysisPublishScheduler | TranscriptAnalysisRunCompletedEvent | AFTER_COMMIT
+listener | TranscriptionDrainScheduler | ContextClosedEvent | SYNC
+listener | TranscriptionStompController | SessionDisconnectEvent | SYNC
+
+afterCommit | CreateAgentChatService#invoke | tx=ANNOT
+afterCommit | MeetingAnalysisLifecycleLog#captured | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | MeetingAnalysisLifecycleLog#completed | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | MeetingAnalysisLifecycleLog#expired | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | MeetingAnalysisLifecycleLog#lateCallback | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | MeetingAnalysisLifecycleLog#progressed | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | MeetingAnalysisLifecycleLog#rejected | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | MeetingReviewLifecycleLog#saved | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | ProjectAnalysisLifecycleLog#captured | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | ProjectAnalysisLifecycleLog#completed | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | ProjectAnalysisLifecycleLog#expired | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | ProjectAnalysisLifecycleLog#lateCallback | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | ReceiveMeetingAnalysisCallbackService#invoke | tx=ANNOT
+afterCommit | ReceiveProjectSummaryCallbackService#invoke | tx=ANNOT
+afterCommit | RecordExpiredAnalysisRequestsHandler#record | tx=ANNOT
+afterCommit | RecordExpiredAnalysisRequestsHandler#record | tx=ANNOT
+afterCommit | SettleAgentChatTurnHandler#appendAfterCommit | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | SettleAgentChatTurnHandler#settle | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | ToolApprovals#resolve | tx=ANNOT
+afterCommit | TranscriptionMetrics#reattachAbandoned | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | TranscriptionMetrics#sessionInterrupted | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | TranscriptionMetrics#sessionSealed | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+async-enable | OutboxKickExecutorConfig
+publish | AppendRelationEventsService#publish | RelationChangedEvent | tx=UNDECLARED(private 이고 호출자 invoke 가 @Transactional. 발행 쪽 트랜잭션 안에서 SYNC 리스너가 돈다)
+publish | ApplyLateMeetingRelationsHandler#on | ProjectKnowledgeChangedEvent | tx=UNDECLARED(SYNC 리스너가 부르는 연쇄 발행이라 RelationChangedEvent 를 낸 트랜잭션 안. 받는 쪽은 커밋 뒤 요약 요청)
+publish | ApplyTranscriptAnalysisRunHandler#invoke | TranscriptAnalysisRunCompletedEvent | tx=ANNOT
+publish | ApproveMeetingReviewHandler#invoke | ProjectKnowledgeChangedEvent | tx=ANNOT
+publish | CaptureMeetingAnalysisRequestHandler#capture | MeetingAnalysisRequestCapturedEvent | tx=UNDECLARED(private 이고 호출자 invoke·automatic·retryable 이 @Transactional(REQUIRES_NEW))
+publish | CreateDiarizationJobOnMeetingEnd#createIfAudioRetained | DiarizationJobCreatedEvent | tx=UNDECLARED(SYNC 리스너가 부르는 연쇄 발행이라 종료·봉인 이벤트를 낸 트랜잭션 안. 받는 쪽은 커밋 뒤 조립 깨움)
+publish | CreateProjectTaskService#invoke | ProjectKnowledgeChangedEvent | tx=ANNOT
+publish | EndMeetingService#end | NoteMeetingEndedEvent | tx=UNDECLARED(TransactionTemplate.execute 안에서 호출됩니다. 어노테이션이 아니라 템플릿이 트랜잭션을 연다)
+publish | InterruptOpenTranscriptionSessionHandler#interrupt | NoteRecordingStoppedEvent | tx=UNDECLARED(호출자가 노트와 세션을 잠근 트랜잭션에서 부른다(KDoc). 받는 쪽은 NoteTopicEvent 의 fallbackExecution 리스너뿐이라 트랜잭션 유무와 무관)
+publish | LeaveWorkspaceService#invoke | WorkspaceMembershipEndedEvent | tx=ANNOT
+publish | OutboxEventRepositoryImpl#save | OutboxEventSaved | tx=UNDECLARED(호출자 트랜잭션에 따른다. 트랜잭션 밖이면 알림이 버려지고 poller 가 보낸다(KDoc))
+publish | PublishMeetingAnalysisChangedHandler#invoke | MeetingAnalysisChangedEvent | tx=UNDECLARED(호출자 트랜잭션에 따른다. 받는 쪽은 NoteTopicEvent 의 fallbackExecution 리스너뿐이라 트랜잭션 유무와 무관)
+publish | PublishTranscriptAnalysisRunService#invoke | (메서드 참조) | tx=ANNOT
+publish | ReceiveDiarizationResultHandler#receive | DiarizationCompletedEvent | tx=ANNOT
+publish | ReceiveDiarizationResultHandler#receive | DiarizationCompletedEvent | tx=ANNOT
+publish | ReceiveMeetingAnalysisCallbackService#invoke | MeetingAnalysisRelationsFailedEvent | tx=ANNOT
+publish | RemoveWorkspaceMemberService#invoke | WorkspaceMembershipEndedEvent | tx=ANNOT
+publish | SettleTimedOutMeetingAudioHandler#settle | NoteAudioSealedAfterMeetingEndEvent | tx=ANNOT
+publish | StartTranscriptionSessionService#start | NoteMeetingStartedEvent | tx=UNDECLARED(TransactionTemplate.execute 안에서 호출된다. 받는 쪽은 NoteTopicEvent 의 fallbackExecution 리스너뿐)
+publish | TranscriptionDrainScheduler#run | LoadBalancerDrainingEvent | tx=UNDECLARED(스케줄러 스레드의 트랜잭션 없는 발행. 받는 SYNC 리스너는 트랜잭션과 무관한 종료 준비)
+publish | TranscriptionSessionLifecycleHandler#activate | NoteRecordingStartedEvent | tx=UNDECLARED(private 이고 호출자 attach 가 @Transactional. 받는 쪽은 NoteTopicEvent 의 fallbackExecution 리스너뿐)
+publish | TranscriptionSessionLifecycleHandler#activate | NoteRecordingStoppedEvent | tx=UNDECLARED(private 이고 호출자 attach 가 @Transactional. 받는 쪽은 NoteTopicEvent 의 fallbackExecution 리스너뿐)
+publish | TranscriptionSessionLifecycleHandler#complete | NoteRecordingStoppedEvent | tx=ANNOT
+publish | TranscriptionSessionLifecycleHandler#interrupt | NoteRecordingStoppedEvent | tx=ANNOT
+publish | TranscriptionSessionLifecycleHandler#resealClosed | NoteAudioSealedAfterMeetingEndEvent | tx=ANNOT
+publish | TranscriptionSessionLifecycleHandler#sealAudio | NoteAudioSealedAfterMeetingEndEvent | tx=ANNOT
+publish | UpdateProjectService#invoke | ProjectKnowledgeChangedEvent | tx=ANNOT
+publish | UpdateProjectTaskService#invoke | ProjectKnowledgeChangedEvent | tx=ANNOT
+publish | UtteranceWriter#publishTopicEvent | NoteTopicEvent | tx=UNDECLARED(전사 핫패스의 트랜잭션 없는 발행. NoteTopicEvent 의 fallbackExecution 리스너가 발행 스레드에서 즉시 처리한다)
+sync-register | AfterCommit#afterCommit
+
+# 리스너가 둘 이상인 이벤트의 실행 순서와 영향 판단
+order | ContextClosedEvent | AgentChatStreamPump[SYNC], TranscriptionDrainScheduler[SYNC] | 빈 등록 순서에 기댐 | 영향 있음 - 드레인은 최대 25초 막고 채팅 펌프는 닫기 창을 기록만 하므로 펌프가 먼저여야 열린 SSE 가 드레인 동안 닫기 예약을 받는다. 지금은 펌프 다음 드레인 순서(APP-944 인벤토리)이지만 @Order 가 없다. 고정은 I16 이 맡는다
+order | LoadBalancerDrainingEvent | AgentChatStreamPump[SYNC], NoteTopicSubscriptionInterceptor[SYNC] | 빈 등록 순서에 기댐 | 영향 없음 - 펌프는 닫기 창 값을 적고 인터셉터는 구독 소켓 닫기를 예약할 뿐 서로의 상태를 읽지 않는다
+order | SessionDisconnectEvent | NoteTopicSubscriptionInterceptor[SYNC], TranscriptionStompController[SYNC] | 빈 등록 순서에 기댐 | 영향 없음 - 노트 구독 목록 정리와 전사 부착 해제는 서로 다른 상태를 지운다
+order | NoteMeetingEndedEvent | CreateDiarizationJobOnMeetingEnd[SYNC] > NoteTopicEventListener[AFTER_COMMIT+FALLBACK], RequestMeetingAnalysisOnMeetingSettled[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 화자 분리 잡 생성(같은 트랜잭션)이 단계로 항상 먼저다. 커밋 뒤 둘(노트 토픽 발행, 분석 요청 전달)은 서로의 상태를 읽지 않는다. 발행 지점이 템플릿 트랜잭션 안이라 fallback 은 타지 않는다
+order | NoteAudioSealedAfterMeetingEndEvent | CreateDiarizationJobOnMeetingEnd[SYNC] > RequestMeetingAnalysisOnMeetingSettled[AFTER_COMMIT] | 단계로 고정 | 영향 없음 - 잡 생성은 같은 트랜잭션이고 분석 요청은 커밋 뒤라 잡 행이 보인다. 순서는 단계가 정한다
+order | RelationChangedEvent | ApplyLateMeetingRelationsHandler[SYNC] > NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 단계로 고정 | 영향 없음 - 승인 지식 반영(같은 트랜잭션)이 먼저고 화면 알림은 커밋 뒤다. 발행 지점이 @Transactional 이라 fallback 은 타지 않는다
+order | TranscriptAnalysisRunCompletedEvent | RequestMeetingAnalysisOnMeetingSettled[AFTER_COMMIT], TranscriptAnalysisPublishScheduler[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 분석 요청 전달과 발행 kick 은 서로 다른 일이고 둘 다 커밋 뒤 배경 작업이다. 발행 kick 은 tick 이 줍는다
+order | WorkspaceMembershipEndedEvent | RevokeAgentDelegationsOnMembershipEnded[SYNC], RevokeToolConnectionsOnMembershipEnded[SYNC] | 빈 등록 순서에 기댐 | 영향 없음 - 위임과 도구 연동은 서로 다른 테이블이고 같은 트랜잭션·워크스페이스 락 안이다. 한쪽이 실패하면 전체가 롤백된다
+
+
+# 커밋 뒤·비동기 리스너의 재시도 경로
+retry | DiarizationAssemblyKick | DiarizationJobCreatedEvent | SCHEDULED:DiarizationScheduler#run
+retry | NoteTopicEventListener | NoteTopicEvent | NONE:재시도하지 않는다. 실패는 WARN 으로 남기고 버린다(runCatching)
+retry | OutboxCommitKick | OutboxEventSaved | SCHEDULED:OutboxPublishScheduler#publish
+retry | RequestMeetingAnalysisOnMeetingSettled | DiarizationCompletedEvent | MANUAL:RequestMeetingAnalysisService
+retry | RequestMeetingAnalysisOnMeetingSettled | MeetingAnalysisRelationsFailedEvent | MANUAL:RequestMeetingAnalysisService
+retry | RequestMeetingAnalysisOnMeetingSettled | MeetingAnalysisRequestCapturedEvent | MANUAL:RequestMeetingAnalysisService
+retry | RequestMeetingAnalysisOnMeetingSettled | NoteAudioSealedAfterMeetingEndEvent | MANUAL:RequestMeetingAnalysisService
+retry | RequestMeetingAnalysisOnMeetingSettled | NoteMeetingEndedEvent | MANUAL:RequestMeetingAnalysisService
+retry | RequestMeetingAnalysisOnMeetingSettled | TranscriptAnalysisRunCompletedEvent | MANUAL:RequestMeetingAnalysisService
+retry | RequestProjectSummaryOnKnowledgeChanged | ProjectKnowledgeChangedEvent | SELF:retryLater
+retry | TranscriptAnalysisPublishScheduler | TranscriptAnalysisRunCompletedEvent | SCHEDULED:TranscriptAnalysisPublishScheduler#tick

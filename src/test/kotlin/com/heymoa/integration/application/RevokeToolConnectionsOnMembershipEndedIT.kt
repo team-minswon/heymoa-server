@@ -9,11 +9,14 @@ import com.heymoa.workspace.application.RemoveWorkspaceMemberService
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 
 class RevokeToolConnectionsOnMembershipEndedIT(
     private val removeWorkspaceMemberService: RemoveWorkspaceMemberService,
     private val leaveWorkspaceService: LeaveWorkspaceService,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
+    private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
@@ -80,6 +83,26 @@ class RevokeToolConnectionsOnMembershipEndedIT(
         assertThat(
             toolConnectionJpaRepository.findByWorkspaceIdAndProvider(requireNotNull(other.id), ToolProvider.LINEAR),
         )
+            .isNotNull()
+    }
+
+    /** 동기 리스너다 — 같은 트랜잭션에서 해제되고, 그 트랜잭션이 롤백되면 해제도 되돌려진다. 커밋 뒤 리스너면 아래 첫 단언이 깨진다. */
+    @Test
+    fun `추방을 감싼 트랜잭션이 롤백되면 연동 해제도 함께 되돌려진다`() {
+        val workspace = fixtures.workspace()
+        val admin = fixtures.addMember(workspace, role = WorkspaceMemberRole.ADMIN)
+        val connector = fixtures.addMember(workspace, role = WorkspaceMemberRole.ADMIN)
+        fixtures.toolConnection(workspace, connector, ToolProvider.GITHUB)
+        val workspaceId = requireNotNull(workspace.id)
+
+        TransactionTemplate(transactionManager).execute { status ->
+            removeWorkspaceMemberService(workspaceId, requireNotNull(admin.id), requireNotNull(connector.id))
+            assertThat(toolConnectionJpaRepository.findByWorkspaceIdAndProvider(workspaceId, ToolProvider.GITHUB))
+                .isNull()
+            status.setRollbackOnly()
+        }
+
+        assertThat(toolConnectionJpaRepository.findByWorkspaceIdAndProvider(workspaceId, ToolProvider.GITHUB))
             .isNotNull()
     }
 }
