@@ -1,9 +1,11 @@
 .git
 .github
-.gradle
+.worktrees
+**/.gradle
 .idea
-.kotlin
-build
+**/.kotlin
+# 루트와 모든 모듈 폴더의 빌드 산출물(builder 가 `COPY . .` 로 컨텍스트째 복사하므로 하위 모듈의 것도 막아야 합니다, APP-996)
+**/build
 # Dockerfile 의 `prebuilt` 타깃이 CI 가 받은 jar 를 COPY 합니다(APP-745).
 !build/libs/heymoa-server-0.0.1-SNAPSHOT.jar
 docs
@@ -12,8 +14,3 @@ docs
 .env.*
 *.log
 .DS_Store
-
-# 로컬 빌드 산출물이 builder 의 `COPY build-logic` 에 섞여 들어가지 않게 합니다(APP-953)
-build-logic/build
-build-logic/.gradle
-build-logic/.kotlin

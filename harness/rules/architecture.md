@@ -1,5 +1,14 @@
 # 레이어와 엔티티
 
+## 루트 프로젝트가 조립 모듈입니다
+
+`bootJar`·`openapi3`·커버리지 리포트를 만드는 곳은 루트 프로젝트 하나입니다. 소스를 새 폴더로 옮겨
+조립 모듈을 따로 만들지 않습니다 — 경로가 한꺼번에 바뀌면 병행 브랜치의 새 파일이 컴파일에서 조용히 빠집니다.
+
+- 모듈은 루트 **아래 하위 폴더**로 두고 `settings.gradle.kts` 에 `include` 로 선언합니다. 루트 `dependencies {}` 가 모든 모듈을 의존합니다.
+- 모듈을 늘려도 `deploy/app/Dockerfile` 의 builder 는 고치지 않습니다. 소스를 컨텍스트째 복사(`COPY . .`)하고, 빌드 산출물은 `.dockerignore` 의 `**/build` 가 걸러냅니다. 폴더를 줄마다 적는 복사로 되돌리지 마세요.
+- jar 이름·위치(`build/libs/heymoa-server-0.0.1-SNAPSHOT.jar`)와 계약 산출물 경로는 고정입니다. Dockerfile·CI 는 소스·모듈 위치를 가리키는 줄만 고칩니다.
+
 ## 서비스는 유스케이스 하나
 
 - 서비스 클래스 하나가 유스케이스 하나를 맡습니다. `@Service`로 직접 선언하고, 동사형 접두어 + `Service` 접미어로 이름 짓습니다. 예를 들어 분석 접수를 만드는 유스케이스면 `CreateAnalysisReceiptService`입니다.
