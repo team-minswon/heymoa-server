@@ -5,6 +5,7 @@ import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.support.log.LogCapture
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
@@ -14,7 +15,6 @@ import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.UtteranceAccumulator
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -25,7 +25,7 @@ import java.time.Instant
 class PersistTranscriptSegmentHandlerIT(
     private val handler: PersistTranscriptSegmentHandler,
     private val sessionJpaRepository: TranscriptionSessionStore,
-    private val segmentJpaRepository: TranscriptSegmentJpaRepository,
+    private val segmentJpaRepository: TranscriptSegmentStore,
     private val fixtures: Fixtures,
     private val noteJpaRepository: NoteJpaRepository,
     private val transcriptQueryDao: TranscriptQueryDao,

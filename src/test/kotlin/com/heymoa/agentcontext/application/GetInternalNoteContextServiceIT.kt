@@ -17,12 +17,12 @@ import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -36,7 +36,7 @@ class GetInternalNoteContextServiceIT(
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val meetingItemJpaRepository: MeetingItemJpaRepository,
     private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
-    private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
+    private val transcriptSegmentJpaRepository: TranscriptSegmentStore,
     private val fixtures: Fixtures,
     private val reviews: com.heymoa.analysis.application.MeetingReviewRepository,
     private val notes: com.heymoa.note.application.NoteRepository,

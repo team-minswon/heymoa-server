@@ -2,8 +2,8 @@ package com.heymoa.transcription.application
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptGapStore
 import com.heymoa.transcription.domain.TranscriptGap
-import com.heymoa.transcription.infra.persistence.TranscriptGapJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
@@ -11,7 +11,7 @@ import org.springframework.transaction.support.TransactionTemplate
 
 class TranscriptGapRecorderIT(
     private val repository: TranscriptGapRepository,
-    private val gapJpaRepository: TranscriptGapJpaRepository,
+    private val gapJpaRepository: TranscriptGapStore,
     private val fixtures: Fixtures,
     private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {

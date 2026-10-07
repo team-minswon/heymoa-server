@@ -5,12 +5,12 @@ import com.heymoa.note.presentation.ws.NoteTopicSubscriptionInterceptor
 import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.support.stomp.NoteTopicSocket
 import com.heymoa.support.stomp.TranscriptionSocketClient
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.user.domain.User
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMemberRole
@@ -33,7 +33,7 @@ class ProposalSteps(
     private val socketClient: TranscriptionSocketClient,
     private val messagingTemplate: SimpMessagingTemplate,
     private val sessionRepository: TranscriptionSessionStore,
-    private val segmentRepository: TranscriptSegmentJpaRepository,
+    private val segmentRepository: TranscriptSegmentStore,
     private val objectMapper: ObjectMapper,
     private val runRepository: TranscriptAnalysisRunRepository,
     private val subscriptions: NoteTopicSubscriptionInterceptor,

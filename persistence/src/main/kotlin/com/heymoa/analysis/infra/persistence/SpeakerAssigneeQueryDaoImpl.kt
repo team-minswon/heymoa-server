@@ -3,10 +3,10 @@ package com.heymoa.analysis.infra.persistence
 import com.heymoa.analysis.application.SpeakerAssigneeQueryDao
 import com.heymoa.diarization.domain.QSegmentSpeakerAssignment.Companion.segmentSpeakerAssignment
 import com.heymoa.diarization.domain.QSpeakerAssignment.Companion.speakerAssignment
-import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 @Repository
 class SpeakerAssigneeQueryDaoImpl(private val query: JPAQueryFactory) : SpeakerAssigneeQueryDao {

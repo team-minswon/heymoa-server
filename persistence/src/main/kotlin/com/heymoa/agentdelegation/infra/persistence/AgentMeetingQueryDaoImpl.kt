@@ -4,7 +4,6 @@ import com.heymoa.agentdelegation.application.AgentMeetingQueryDao
 import com.heymoa.agentdelegation.application.dto.AgentMeeting
 import com.heymoa.agentdelegation.application.dto.QAgentMeeting
 import com.heymoa.note.domain.QNote.Companion.note
-import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
@@ -12,6 +11,7 @@ import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import java.time.Instant
+import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 @Repository
 class AgentMeetingQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentMeetingQueryDao {

@@ -48,6 +48,8 @@ class MapSpeakersToSegmentsHandler(
             results += DiarizationSegmentMapping(requireNotNull(segment.id), label)
             if (label == null) continue
             segment.assignSpeaker(label)
+            // 모델은 영속 컨텍스트에 붙어 있지 않다. 저장은 화자 열 하나만 UPDATE 한다(본문·토큰 열은 다시 쓰지 않는다)
+            segmentRepository.save(segment)
             mapped++
             if (SpeakerOverlap.contested(segment.startedAtMs, end, turns)) contested++
         }

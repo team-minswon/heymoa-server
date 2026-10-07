@@ -20,10 +20,10 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.SharedAlternateContext
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -48,7 +48,7 @@ class PublishTranscriptAnalysisRunServiceIT(
     private val runJpaRepository: TranscriptAnalysisRunJpaRepository,
     private val fixtures: Fixtures,
     private val sessionRepository: TranscriptionSessionStore,
-    private val segmentRepository: TranscriptSegmentJpaRepository,
+    private val segmentRepository: TranscriptSegmentStore,
 ) : AbstractIntegrationTest() {
     @Test
     fun `변경 하나가 노트 토픽 이벤트가 되고 run 끝에 구간 이벤트가 따라오며 두 번 보내지 않는다`(events: ApplicationEvents) {

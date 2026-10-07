@@ -25,10 +25,10 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -44,7 +44,7 @@ class ApplyTranscriptAnalysisRunServiceIT(
     private val proposalQueryDao: ProposalQueryDao,
     private val fixtures: Fixtures,
     private val sessionRepository: TranscriptionSessionStore,
-    private val segmentRepository: TranscriptSegmentJpaRepository,
+    private val segmentRepository: TranscriptSegmentStore,
     private val objectMapper: ObjectMapper,
     private val noteRepository: NoteRepository,
     private val runRepository: TranscriptAnalysisRunRepository,

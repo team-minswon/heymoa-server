@@ -46,9 +46,6 @@ com/heymoa/proposal/domain/RelationEventCycle.kt
 com/heymoa/proposal/domain/RelationOrigin.kt
 com/heymoa/proposal/domain/TranscriptAnalysisRun.kt
 com/heymoa/shared/domain/KnowledgeReference.kt
-com/heymoa/transcription/domain/AudioObject.kt
-com/heymoa/transcription/domain/TranscriptGap.kt
-com/heymoa/transcription/domain/TranscriptSegment.kt
 com/heymoa/user/domain/User.kt
 com/heymoa/workspace/domain/Workspace.kt
 com/heymoa/workspace/domain/WorkspaceGuest.kt

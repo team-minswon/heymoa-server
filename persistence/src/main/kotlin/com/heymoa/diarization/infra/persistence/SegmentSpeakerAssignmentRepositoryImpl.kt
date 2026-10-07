@@ -3,11 +3,11 @@ package com.heymoa.diarization.infra.persistence
 import com.heymoa.diarization.application.SegmentSpeakerAssignmentRepository
 import com.heymoa.diarization.domain.QSegmentSpeakerAssignment.Companion.segmentSpeakerAssignment
 import com.heymoa.diarization.domain.SegmentSpeakerAssignment
-import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
+import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 interface SegmentSpeakerAssignmentJpaRepository : JpaRepository<SegmentSpeakerAssignment, String> {
     fun findBySegmentId(segmentId: String): SegmentSpeakerAssignment?

@@ -2,6 +2,7 @@ package com.heymoa.transcription.infra.persistence
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.domain.CaptureContract
@@ -14,7 +15,7 @@ import java.time.Instant
 class TranscriptQueryDaoIT(
     private val transcriptQueryDao: TranscriptQueryDao,
     private val sessionJpaRepository: TranscriptionSessionStore,
-    private val segmentJpaRepository: TranscriptSegmentJpaRepository,
+    private val segmentJpaRepository: TranscriptSegmentStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test

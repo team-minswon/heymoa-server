@@ -160,6 +160,7 @@ class ReadMeetingAnalysisSourceHandlerIT(
                     TransactionTemplate(transactionManager).executeWithoutResult {
                         val segment = requireNotNull(segments.findByNoteIdAndId(fixture.noteId, segmentId))
                         segment.assignSpeaker("A")
+                        segments.save(segment)
                         requireNotNull(jobs.findByProviderJobIdForUpdate("snapshot"))
                             .completeMapping(listOf(DiarizationSegmentMapping(segmentId, "A")), Instant.now())
                     }

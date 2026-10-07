@@ -10,10 +10,10 @@ import com.heymoa.proposal.domain.QProposal
 import com.heymoa.proposal.domain.QProposal.Companion.proposal
 import com.heymoa.proposal.domain.QProposalChange.Companion.proposalChange
 import com.heymoa.proposal.domain.QProposalCitation.Companion.proposalCitation
-import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 @Repository
 class ProposalQueryDaoImpl(private val queryFactory: JPAQueryFactory) : ProposalQueryDao {

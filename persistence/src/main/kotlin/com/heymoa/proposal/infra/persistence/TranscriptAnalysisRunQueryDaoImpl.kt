@@ -15,9 +15,9 @@ import com.heymoa.proposal.domain.operation.ApplyLimits
 import com.heymoa.proposal.domain.operation.ResolveOperation
 import com.heymoa.shared.application.dto.TranscriptAnalysisRunRangeProjection
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
-import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 @Repository
 class TranscriptAnalysisRunQueryDaoImpl(private val queryFactory: JPAQueryFactory) : TranscriptAnalysisRunQueryDao {
