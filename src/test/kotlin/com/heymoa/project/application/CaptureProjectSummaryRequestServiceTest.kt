@@ -1,7 +1,7 @@
 package com.heymoa.project.application
 
 import ch.qos.logback.classic.Level
-import com.heymoa.analysis.infra.ai.AnalysisProperties
+import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.log.LogCapture
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec

@@ -2,10 +2,10 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.infra.AnalysisRequestMetrics
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.project.application.ProjectAnalysisRequestRepository
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectAnalysisRequest
+import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import io.hypersistence.tsid.TSID

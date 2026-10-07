@@ -4,11 +4,11 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.TranscriptionSessionRef
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.TranscriptionMetrics
-import com.heymoa.transcription.infra.TranscriptionProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

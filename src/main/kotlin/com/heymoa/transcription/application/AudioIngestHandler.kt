@@ -1,10 +1,10 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.shared.application.AudioObjectStore
+import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.infra.TranscriptionMetrics
-import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component

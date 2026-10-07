@@ -6,6 +6,7 @@ import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.shared.infra.AnalysisProperties
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
 import java.time.ZoneId

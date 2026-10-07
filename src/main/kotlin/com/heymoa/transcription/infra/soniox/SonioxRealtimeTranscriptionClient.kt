@@ -1,6 +1,6 @@
 package com.heymoa.transcription.infra.soniox
 
-import com.heymoa.transcription.infra.TranscriptionProperties
+import com.heymoa.shared.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper

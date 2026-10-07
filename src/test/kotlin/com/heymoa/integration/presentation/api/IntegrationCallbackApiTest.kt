@@ -4,9 +4,9 @@ import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.auth.infra.persistence.DesktopAuthFlowJpaRepository
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.integration.application.OAuthStateHandler
-import com.heymoa.integration.domain.ToolProvider
-import com.heymoa.integration.infra.IntegrationProperties
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
+import com.heymoa.shared.domain.ToolProvider
+import com.heymoa.shared.infra.IntegrationProperties
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.mockserver.MockServers

@@ -1,10 +1,10 @@
 package com.heymoa.project.application
 
-import com.heymoa.analysis.infra.AnalysisDispatchExecutorConfig.Companion.ANALYSIS_DISPATCH_EXECUTOR
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
-import com.heymoa.project.infra.SummaryRedispatchSchedulerConfig.Companion.SUMMARY_REDISPATCH_SCHEDULER
 import com.heymoa.shared.domain.BaseException
+import com.heymoa.shared.infra.ANALYSIS_DISPATCH_EXECUTOR
+import com.heymoa.shared.infra.AnalysisProperties
+import com.heymoa.shared.infra.SUMMARY_REDISPATCH_SCHEDULER
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.TaskExecutor

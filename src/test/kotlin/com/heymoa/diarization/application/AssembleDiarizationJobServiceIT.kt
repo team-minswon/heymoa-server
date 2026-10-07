@@ -4,13 +4,14 @@ import ch.qos.logback.classic.Level
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationStage
-import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.shared.application.AudioObjectStore
+import com.heymoa.shared.infra.DiarizationProperties
+import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.log.LogCapture
@@ -24,7 +25,6 @@ import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.TranscriptionMetrics
-import com.heymoa.transcription.infra.TranscriptionProperties
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

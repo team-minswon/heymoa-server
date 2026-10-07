@@ -2,9 +2,9 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
-import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
 import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
+import com.heymoa.shared.infra.DiarizationProperties
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service

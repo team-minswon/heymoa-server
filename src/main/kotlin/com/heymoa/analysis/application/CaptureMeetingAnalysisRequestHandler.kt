@@ -7,7 +7,6 @@ import com.heymoa.analysis.domain.MeetingAnalysisOutboxEvent
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.analysis.infra.ai.MeetingAnalysisPayloadFactory
 import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
@@ -19,6 +18,7 @@ import com.heymoa.shared.application.dto.MeetingAnalysisFlow
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.domain.MeetingAnalysisRegionState
+import com.heymoa.shared.infra.AnalysisProperties
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Isolation

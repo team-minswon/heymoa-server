@@ -1,4 +1,4 @@
-package com.heymoa.agentcontext.infra
+package com.heymoa.shared.infra
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration

@@ -5,7 +5,7 @@ import com.heymoa.project.application.dto.ProjectKnowledgeRelationsResult
 import com.heymoa.project.application.dto.TraversedKnowledgeRelation
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.application.exception.ProjectKnowledgeTraversalInvalidException
-import com.heymoa.project.infra.ProjectKnowledgeTraversalProperties
+import com.heymoa.shared.infra.ProjectKnowledgeTraversalProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Propagation

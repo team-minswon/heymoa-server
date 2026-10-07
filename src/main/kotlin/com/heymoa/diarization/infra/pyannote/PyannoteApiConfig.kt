@@ -1,6 +1,6 @@
 package com.heymoa.diarization.infra.pyannote
 
-import com.heymoa.diarization.infra.DiarizationProperties
+import com.heymoa.shared.infra.DiarizationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpHeaders

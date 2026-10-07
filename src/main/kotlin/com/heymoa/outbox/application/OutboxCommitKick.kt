@@ -1,6 +1,6 @@
 package com.heymoa.outbox.application
 
-import com.heymoa.outbox.infra.OutboxKickExecutorConfig.Companion.OUTBOX_KICK_EXECUTOR
+import com.heymoa.shared.infra.OUTBOX_KICK_EXECUTOR
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Async

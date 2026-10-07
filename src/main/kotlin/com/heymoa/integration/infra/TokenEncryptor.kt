@@ -1,5 +1,6 @@
 package com.heymoa.integration.infra
 
+import com.heymoa.shared.infra.IntegrationProperties
 import org.springframework.security.crypto.codec.Hex
 import org.springframework.security.crypto.encrypt.AesGcmBytesEncryptor
 import org.springframework.security.crypto.encrypt.BytesEncryptor

@@ -2,7 +2,7 @@ package com.heymoa.diarization.infra.pyannote.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonUnwrapped
-import com.heymoa.diarization.infra.DiarizationProperties
+import com.heymoa.shared.infra.DiarizationProperties
 
 /**
  * 제출 요청 (APP-419).

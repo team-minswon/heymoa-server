@@ -1,8 +1,8 @@
 package com.heymoa.common.infra.resilience
 
-import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
 import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiRequest
+import com.heymoa.shared.infra.DiarizationProperties
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration

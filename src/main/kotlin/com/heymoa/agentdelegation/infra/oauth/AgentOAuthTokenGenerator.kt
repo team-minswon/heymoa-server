@@ -1,6 +1,7 @@
 package com.heymoa.agentdelegation.infra.oauth
 
 import com.heymoa.agentdelegation.application.AgentTokenCodec
+import com.heymoa.shared.infra.AgentOAuthProperties
 import org.springframework.security.oauth2.core.OAuth2AccessToken
 import org.springframework.security.oauth2.core.OAuth2RefreshToken
 import org.springframework.security.oauth2.core.OAuth2Token

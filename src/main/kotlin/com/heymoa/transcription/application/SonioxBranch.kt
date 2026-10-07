@@ -1,12 +1,12 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.StreamClock
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.infra.TranscriptionMetrics
-import com.heymoa.transcription.infra.TranscriptionProperties
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent

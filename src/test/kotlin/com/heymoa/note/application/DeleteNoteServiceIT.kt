@@ -1,10 +1,10 @@
 package com.heymoa.note.application
 
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
-import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
+import com.heymoa.shared.infra.DiarizationProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid

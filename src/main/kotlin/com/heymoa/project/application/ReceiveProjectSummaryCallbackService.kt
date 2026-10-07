@@ -1,7 +1,6 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.infra.AnalysisRequestMetrics
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.dto.ReceiveProjectSummaryCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
@@ -14,6 +13,7 @@ import com.heymoa.project.infra.ProjectAnalysisLifecycleLog
 import com.heymoa.project.infra.ai.ProjectSummaryRequestReader
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
+import com.heymoa.shared.infra.AnalysisProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock

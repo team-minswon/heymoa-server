@@ -1,7 +1,7 @@
 package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
-import com.heymoa.agentdelegation.infra.oauth.AgentOAuthProperties
+import com.heymoa.shared.infra.AgentOAuthProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Instant

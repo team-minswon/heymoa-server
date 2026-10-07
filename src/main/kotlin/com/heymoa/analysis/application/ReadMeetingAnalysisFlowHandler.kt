@@ -3,7 +3,6 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
@@ -13,6 +12,7 @@ import com.heymoa.shared.application.dto.MeetingAnalysisFlow
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.domain.MeetingAnalysisRegionState
+import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import org.springframework.stereotype.Component
 import java.time.Clock

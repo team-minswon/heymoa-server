@@ -1,8 +1,8 @@
 package com.heymoa.integration.application
 
-import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.dto.TokenResponse
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
+import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures

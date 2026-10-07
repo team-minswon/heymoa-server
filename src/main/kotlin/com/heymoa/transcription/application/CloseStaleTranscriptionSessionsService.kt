@@ -3,8 +3,8 @@ package com.heymoa.transcription.application
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.infra.TranscriptionMetrics
-import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service

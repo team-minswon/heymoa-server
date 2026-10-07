@@ -1,7 +1,7 @@
 package com.heymoa.transcription.infra.soniox
 
+import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper

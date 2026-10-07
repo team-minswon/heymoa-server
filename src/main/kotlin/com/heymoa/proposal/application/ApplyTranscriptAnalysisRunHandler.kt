@@ -13,7 +13,7 @@ import com.heymoa.proposal.domain.ProposalCitation
 import com.heymoa.proposal.domain.TranscriptAnalysisRejectReason
 import com.heymoa.proposal.domain.operation.LedgerPlanContext
 import com.heymoa.proposal.domain.operation.ProposalDelta
-import com.heymoa.proposal.infra.TranscriptAnalysisApplyProperties
+import com.heymoa.shared.infra.TranscriptAnalysisApplyProperties
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher

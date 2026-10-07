@@ -2,9 +2,9 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
-import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
 import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiRequest
+import com.heymoa.shared.infra.DiarizationProperties
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory

@@ -3,9 +3,9 @@ package com.heymoa.auth.presentation.api
 import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableException
 import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
-import com.heymoa.auth.infra.DesktopAuthProperties
 import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.auth.presentation.api.dto.DesktopLoginStartRequest
+import com.heymoa.shared.infra.DesktopAuthProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry

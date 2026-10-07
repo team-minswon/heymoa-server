@@ -5,6 +5,7 @@ import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
 import com.heymoa.auth.infra.persistence.DesktopAuthFlowJpaRepository
 import com.heymoa.auth.presentation.api.DesktopAuthController
 import com.heymoa.auth.presentation.api.dto.DesktopLoginStartRequest
+import com.heymoa.shared.infra.DesktopAuthProperties
 import com.heymoa.support.AbstractIntegrationTest
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.mockk

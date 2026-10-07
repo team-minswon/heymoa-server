@@ -1,9 +1,9 @@
 package com.heymoa.note.application
 
-import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
+import com.heymoa.shared.infra.DiarizationProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.every

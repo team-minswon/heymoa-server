@@ -1,11 +1,11 @@
 package com.heymoa.note.application
 
-import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
+import com.heymoa.shared.infra.DiarizationProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
