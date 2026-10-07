@@ -93,6 +93,12 @@ com/heymoa/shared/
 - 옮기기 전에 문자열 속 전체 이름(JPQL·`select new`)을 `rg '"[^"]*com\.heymoa\.'`로 찾아 같이 고칩니다. 컴파일러가 못 잡고 영속 통합 테스트로만 드러납니다
 - 로거를 선언한 클래스는 옮기지 않습니다(로그 `scope_name`에 의존하는 대시보드, rule [`logging`](logging.md))
 
+## 노트와 전사는 한 단위입니다
+
+`note`와 `transcription`은 한 유스케이스 트랜잭션에서 둘을 함께 바꾸고 잠금 순서(노트 → 세션)가 도메인 계약이라 포트나 이벤트로 가르지 않습니다. **한 애그리거트가 아니라 한 트랜잭션 경계**이고, `BoundaryRuleTest`의 `UNITS`가 이 둘을 한 단위로 선언해 둘 사이 import는 도메인 후방 import로 세지 않습니다. 단위 밖으로 나가는 import는 그대로 셉니다.
+
+함께 바꾸는 진입점(시작·종료·봉인·워치독 정산)은 `MEETING_LIFECYCLE_ENTRYPOINTS`, 잠금 순서와 잠그기 전·후 구분은 `NoteSessionLock.kt` KDoc이 정본입니다. 외부 호출(S3·소켓)은 잠금 구간 밖에서 먼저 하고, 새 진입점이 두 도메인을 함께 바꾸면 노트를 먼저 잠급니다. 회의 종료 유스케이스(`EndMeetingService`)는 로거를 선언한 클래스라 `analysis`에 둡니다.
+
 ## 조회는 DAO로 가릅니다
 
 - 목록·상세 조합·통계 요약처럼 화면 조회에 최적화된 코드는 `Dao`/`QueryDao`에 둡니다. Repository는 애그리게이트 단위 영속을 맡습니다.

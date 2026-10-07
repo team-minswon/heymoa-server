@@ -10,7 +10,7 @@ import io.kotest.matchers.shouldNotBe
  * 도메인 사이 경계를 **소스의 import 줄**로 지킨다. 컴파일로는 도메인 사이 후방 import 와 순환을 못 막고,
  * 모듈이 생기기 전에는 엔티티를 둘 「공용 계층 쪽 위치」도 없다. Spring 컨텍스트 없이 소스 텍스트만 읽는다.
  *
- * 규칙은 넷이다.
+ * 규칙은 넷이다. 도메인 사이를 보되 [UNITS] 의 한 단위 안에서 오가는 import 는 도메인 사이로 안 센다.
  * - `도메인 후방 import` — [LAYER_ORDER] 에서 아래 도메인이 위 도메인을 import 한다
  * - `도메인 순환` — 허용 목록에 없는 import 만으로 도메인 사이에 순환이 생긴다
  * - `층 순서에 없는 도메인` — 새 도메인 폴더가 [LAYER_ORDER] 에 분류되지 않았다
@@ -30,6 +30,14 @@ import io.kotest.matchers.shouldNotBe
  *   - `presentation → infra`, `application → infra` 같은 계층 규칙. 모듈 경계 규칙이 정한다
  * - **Q 클래스 교차 조인**: `infra/persistence` 가 다른 도메인의 Querydsl `Q*` 를 import 한 것은 허용 목록에서
  *   `q-join` 으로 따로 표시한다. 영속 구현을 영속 모듈로 옮기는 이슈(I27)가 처리한다
+ *
+ * ## 한 단위 — 노트·전사
+ * `note` 와 `transcription` 은 한 유스케이스 트랜잭션에서 두 쪽을 함께 바꾸고 잠금 순서(노트 → 세션)가 도메인 계약이라
+ * 포트나 이벤트로 가르지 않는다. 애그리거트가 아니라 **한 유스케이스 트랜잭션 경계**다. 그래서 둘을 [UNITS] 로 묶어 둘 사이
+ * import(노트 → 전사의 세션 집계 조인·회의 축·소켓 레지스트리)는 후방 간선도 순환도 아니고 같은 경계 안 의존이다.
+ * 단위 **밖**으로 나가는 import 는 그대로 센다. 두 도메인을 함께 바꾸는 진입점은 [MEETING_LIFECYCLE_ENTRYPOINTS] 에 선언하고,
+ * 잠금 순서는 `NoteSessionLock.kt` 가 적는다. 회의 종료 유스케이스는 `analysis` 에 둔다 — 로거를 선언한 클래스라
+ * 패키지를 옮기지 않는 것이 기본이고(rule `logging`), 옮겨 얻는 것이 없다. 선언이 곧 위치의 정본이다.
  *
  * ## 층 순서
  * 아래가 낮은 층이고 낮은 층은 높은 층을 import 하지 않는다. 도메인 import 그래프에서 후방 간선이 가장 적은
@@ -53,6 +61,8 @@ class BoundaryRuleTest :
                 Src("com/heymoa/mystery/domain/M.kt", "import com.heymoa.note.domain.N"),
                 Src("com/heymoa/common/presentation/api/H.kt", "import com.heymoa.analysis.domain.A"),
                 Src("com/heymoa/proposal/infra/persistence/R.kt", "import com.heymoa.transcription.domain.QSession"),
+                Src("com/heymoa/note/infra/persistence/Q.kt", "import com.heymoa.transcription.domain.MeetingAxis"),
+                Src("com/heymoa/transcription/application/T.kt", "import com.heymoa.note.domain.N"),
             )
 
             it("낮은 층이 높은 층을 import 하면 후방으로 센다 — common/presentation 은 뺀다") {
@@ -60,6 +70,13 @@ class BoundaryRuleTest :
                     "import" to "com/heymoa/note/domain/N.kt",
                     "q-join" to "com/heymoa/proposal/infra/persistence/R.kt",
                 )
+            }
+
+            it("노트·전사는 한 단위라 둘 사이 import 는 후방도 순환도 아니다") {
+                val unit = listOf(sources[6], sources[7])
+
+                backwardImports(unit) shouldBe emptyList()
+                findCycle(unit, allowed = emptySet()) shouldBe null
             }
 
             it("허용 목록 밖의 import 가 순환을 만들면 찾는다") {
@@ -122,6 +139,23 @@ class BoundaryRuleTest :
             }
         }
 
+        describe("회의 생애주기 경계") {
+            it("노트와 전사 세션을 함께 바꾸는 진입점이 선언한 자리에 있다 — 옮기면 선언을 같이 고친다") {
+                val declared = sources.map { it.path }.toSet()
+                val missing = MEETING_LIFECYCLE_ENTRYPOINTS.filter { it !in declared }
+
+                withClue(
+                    "[회의 생애주기 경계] 선언한 진입점 파일이 없습니다. 옮겼으면 MEETING_LIFECYCLE_ENTRYPOINTS 와 NoteSessionLock.kt 를 고치세요: $missing",
+                ) {
+                    missing.shouldBeEmpty()
+                }
+            }
+
+            it("진입점은 단위 밖 도메인이 아니라 노트·전사나 그 위 층(analysis)에 있다") {
+                MEETING_LIFECYCLE_ENTRYPOINTS.map { domainOf(it) }.toSet() shouldBe setOf("transcription", "analysis")
+            }
+        }
+
         describe("엔티티 선언") {
             val allowed = readList("boundary/entity-declarations.txt")
             val actual = entityFiles(sources)
@@ -166,6 +200,23 @@ private val LAYER_ORDER = listOf(
     "agentdelegation",
 )
 
+/** 한 유스케이스 트랜잭션 경계로 묶는 도메인 단위. 단위 안의 import 는 도메인 사이로 세지 않는다. */
+private val UNITS = listOf(setOf("note", "transcription"))
+
+/**
+ * 노트와 전사 세션을 함께 바꾸는 진입점. 모두 노트 → 세션 순서로 잠근다(`NoteSessionLock.kt`). 시작·종료·워치독은 S3 정합을
+ * 트랜잭션 밖에서 먼저 하고 짧은 잠금 구간을 연다. 회의 종료는 `analysis` 에 남는다.
+ */
+private val MEETING_LIFECYCLE_ENTRYPOINTS = listOf(
+    "com/heymoa/transcription/application/StartTranscriptionSessionService.kt",
+    "com/heymoa/analysis/application/EndMeetingService.kt",
+    "com/heymoa/transcription/application/TranscriptionSessionLifecycleHandler.kt",
+    "com/heymoa/transcription/application/SettleTimedOutMeetingAudioHandler.kt",
+    "com/heymoa/transcription/application/CloseStaleTranscriptionSessionsService.kt",
+)
+
+private fun unitOf(domain: String?) = UNITS.firstOrNull { domain in it }?.joinToString("+") ?: domain
+
 private const val ROOT_PACKAGE = "com/heymoa/"
 private val IMPORT = Regex("^import\\s+(com\\.heymoa\\.(\\w+)\\.[\\w.*]+)", RegexOption.MULTILINE)
 private val ENTITY = Regex("^[ \\t]*@(Entity|MappedSuperclass|Embeddable)\\b", RegexOption.MULTILINE)
@@ -196,7 +247,9 @@ private fun imports(src: Src) = IMPORT.findAll(src.text).map { it.groupValues[1]
 private fun backwardImports(sources: List<Src>): List<Back> = sources.filter(::judged).flatMap { src ->
     val from = LAYER_ORDER.indexOf(domainOf(src.path))
     imports(src)
-        .filter { (_, to) -> LAYER_ORDER.indexOf(to).let { from >= 0 && it > from } }
+        .filter { (_, to) ->
+            unitOf(to) != unitOf(domainOf(src.path)) && LAYER_ORDER.indexOf(to).let { from >= 0 && it > from }
+        }
         .map { (import, _) ->
             Back(kindOf(src.path, import), src.path, import)
         }.toList()
@@ -210,8 +263,9 @@ private fun unknownDomains(sources: List<Src>): Set<String> = sources.filter(::j
 private fun findCycle(sources: List<Src>, allowed: Set<String>): String? {
     val edges = mutableMapOf<String, MutableMap<String, String>>()
     sources.filter(::judged).forEach { src ->
-        val from = domainOf(src.path)!!
-        imports(src).filter { it.second != from }.forEach { (import, to) ->
+        val from = unitOf(domainOf(src.path))!!
+        imports(src).filter { unitOf(it.second) != from }.forEach { (import, domain) ->
+            val to = unitOf(domain)!!
             val key = Back(kindOf(src.path, import), src.path, import).key
             if (key !in allowed) edges.getOrPut(from) { mutableMapOf() }.putIfAbsent(to, "${src.path}: $import")
         }
