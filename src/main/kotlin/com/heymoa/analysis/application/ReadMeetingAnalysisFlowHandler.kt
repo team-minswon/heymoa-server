@@ -3,7 +3,6 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
-import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
@@ -28,7 +27,7 @@ class ReadMeetingAnalysisFlowHandler(
     private val legacy: AnalysisJobQueryDao,
     private val reviews: MeetingReviewRepository,
     private val requests: MeetingAnalysisRequestRepository,
-    private val receipts: MeetingAnalysisResponseReader,
+    private val receipts: MeetingAnalysisResponseReadPort,
     private val diarizations: DiarizationViewQueryDao,
     private val sessions: TranscriptionSessionRepository,
     private val properties: AnalysisProperties,

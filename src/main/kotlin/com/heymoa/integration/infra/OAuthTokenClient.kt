@@ -1,7 +1,8 @@
 package com.heymoa.integration.infra
 
+import com.heymoa.integration.application.OAuthTokenPort
+import com.heymoa.integration.application.dto.TokenResponse
 import com.heymoa.integration.application.exception.OAuthExchangeException
-import com.heymoa.integration.infra.dto.TokenResponse
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.shared.infra.IntegrationProperties
 import org.springframework.http.MediaType
@@ -12,10 +13,11 @@ import org.springframework.web.client.RestClientException
 
 /** provider(Linear/GitHub) OAuth2 token endpoint로 authorization-code 교환·refresh grant를 수행한다. */
 @Component
-class OAuthTokenClient(restClientBuilder: RestClient.Builder, private val properties: IntegrationProperties) {
+class OAuthTokenClient(restClientBuilder: RestClient.Builder, private val properties: IntegrationProperties) :
+    OAuthTokenPort {
     private val restClient = restClientBuilder.build()
 
-    fun exchangeAuthorizationCode(provider: ToolProvider, code: String): TokenResponse {
+    override fun exchangeAuthorizationCode(provider: ToolProvider, code: String): TokenResponse {
         val config = properties.provider(provider)
         val form = LinkedMultiValueMap<String, String>().apply {
             add("grant_type", "authorization_code")
@@ -27,7 +29,7 @@ class OAuthTokenClient(restClientBuilder: RestClient.Builder, private val proper
         return post(config.tokenUri, form, provider)
     }
 
-    fun refreshAccessToken(provider: ToolProvider, refreshToken: String): TokenResponse {
+    override fun refreshAccessToken(provider: ToolProvider, refreshToken: String): TokenResponse {
         val config = properties.provider(provider)
         val form = LinkedMultiValueMap<String, String>().apply {
             add("grant_type", "refresh_token")

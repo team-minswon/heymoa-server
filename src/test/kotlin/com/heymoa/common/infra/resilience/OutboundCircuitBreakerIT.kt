@@ -1,7 +1,7 @@
 package com.heymoa.common.infra.resilience
 
+import com.heymoa.diarization.application.dto.DiarizeApiRequest
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
-import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiRequest
 import com.heymoa.shared.infra.DiarizationProperties
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry

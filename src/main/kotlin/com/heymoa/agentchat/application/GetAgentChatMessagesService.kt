@@ -10,7 +10,6 @@ import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
-import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -24,7 +23,7 @@ class GetAgentChatMessagesService(
     private val turnRepository: AgentChatTurnRepository,
     private val agentChatMessageQueryDao: AgentChatMessageQueryDao,
     private val scopeRefResolver: ScopeRefResolver,
-    private val reader: AgentChatStreamReader,
+    private val reader: AgentChatStreamReadPort,
     private val toolApprovalRepository: ToolApprovalRepository,
     private val parser: AgentChatEventParser,
     private val turnRows: TurnRows,

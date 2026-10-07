@@ -1,9 +1,8 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.application.dto.DiarizationApiResult
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
-import com.heymoa.diarization.infra.pyannote.PyannoteApi
-import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
 import com.heymoa.shared.infra.DiarizationProperties
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
@@ -28,7 +27,7 @@ class RecoverStaleDiarizationJobsService(
     private val jobRepository: DiarizationJobRepository,
     private val receiveDiarizationResult: ReceiveDiarizationResultHandler,
     private val state: DiarizationJobStateHandler,
-    private val api: PyannoteApi,
+    private val api: DiarizationProviderPort,
     private val properties: DiarizationProperties,
     private val objectMapper: ObjectMapper,
     private val clock: Clock,

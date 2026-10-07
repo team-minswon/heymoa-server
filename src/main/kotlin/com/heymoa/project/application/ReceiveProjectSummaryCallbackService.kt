@@ -8,7 +8,6 @@ import com.heymoa.project.domain.ProjectAnalysisRejectReason
 import com.heymoa.project.domain.ProjectSummaryCompletion
 import com.heymoa.project.domain.ProjectSummarySourceType
 import com.heymoa.project.domain.ProjectSummaryStatement
-import com.heymoa.project.infra.ai.ProjectSummaryRequestReader
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.shared.infra.AnalysisProperties
@@ -23,7 +22,7 @@ class ReceiveProjectSummaryCallbackService(
     private val projects: ProjectRepository,
     private val summaries: ProjectConceptSummaryRepository,
     private val statements: ProjectSummaryStatementRepository,
-    private val inputs: ProjectSummaryRequestReader,
+    private val inputs: ProjectSummaryRequestReadPort,
     private val lifecycle: ProjectAnalysisLifecycle,
     private val properties: AnalysisProperties,
     private val metrics: AnalysisRequestMetrics,

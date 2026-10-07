@@ -1,8 +1,7 @@
 package com.heymoa.integration.application
 
+import com.heymoa.integration.application.dto.TokenResponse
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
-import com.heymoa.integration.infra.TokenEncryptor
-import com.heymoa.integration.infra.dto.TokenResponse
 import com.heymoa.shared.domain.ToolProvider
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -17,7 +16,7 @@ import java.time.Clock
 @Component
 class PersistRefreshedTokenHandler(
     private val repository: ToolConnectionRepository,
-    private val tokenEncryptor: TokenEncryptor,
+    private val tokenEncryptor: TokenEncryptionPort,
     private val clock: Clock,
 ) {
     /**

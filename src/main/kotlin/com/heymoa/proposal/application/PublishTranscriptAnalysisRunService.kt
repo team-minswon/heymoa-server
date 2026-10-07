@@ -1,7 +1,6 @@
 package com.heymoa.proposal.application
 
 import com.heymoa.proposal.domain.TranscriptAnalysisRun
-import com.heymoa.proposal.infra.persistence.PostgresAdvisoryRelayLease
 import com.heymoa.shared.application.event.NoteTopicEvent
 import com.heymoa.shared.application.event.ProposalChangedEvent
 import com.heymoa.shared.application.event.TranscriptAnalysisRunAppliedEvent
@@ -20,7 +19,7 @@ import java.time.Clock
  */
 @Service
 class PublishTranscriptAnalysisRunService(
-    private val lease: PostgresAdvisoryRelayLease,
+    private val lease: RelayLeasePort,
     private val runRepository: TranscriptAnalysisRunRepository,
     private val runQueryDao: TranscriptAnalysisRunQueryDao,
     private val proposalQueryDao: ProposalQueryDao,

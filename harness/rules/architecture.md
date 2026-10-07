@@ -34,6 +34,18 @@
 - 인터페이스는 구현이 둘 이상일 때 만듭니다. 유스케이스마다 `UseCase` 인터페이스를 두는 것은 보일러플레이트입니다 (YAGNI).
 - **예외 — 도메인 사이 후방 의존을 끊는 포트는 구현이 하나여도 둡니다.** 낮은 층 도메인이 높은 층 도메인의 엔티티·리포지터리를 import 하는 대신, 낮은 층(`shared/application`)에 읽기 전용 인터페이스를 두고 구현은 높은 층 도메인이 가집니다. 구현이 하나뿐이라는 이유로 인터페이스를 없애면 후방 import 가 되살아납니다. 포트는 엔티티가 아니라 호출 측이 읽는 값만 담은 값 객체(`shared/domain`)를 돌려줍니다(예: `ProjectReader` → `ProjectView`). 높은 층이 구현하는 훅은 소유하는 쪽 `application` 에 둘 수도 있습니다(노트 소유 `NoteDeletionGuard`·`NoteDeletionContributor` 를 분석이 구현, 전사 소유 `TranscriptDiarizationReader` 와 워크스페이스 소유 `GuestLinkNotePort`·`GuestLinkSpeakerPort` 를 화자 분리·노트가 구현). 낮은 층이 높은 층의 서비스를 부르던 자리는 이벤트로도 뒤집습니다 — 초대 알림은 워크스페이스가 `shared/application/event` 의 `WorkspaceInvitationCreatedEvent` 를 내고 알림이 동기 `@EventListener` 로 받으며(같은 트랜잭션, 던지면 초대도 롤백), 연동의 데스크톱 연결은 연동이 소유한 `DesktopConnectionPort` 를 인증이 구현합니다.
 
+## application 은 외부 클라이언트·저장소 구현을 직접 부르지 않습니다 (APP-977)
+
+application 이 `<도메인>.infra` 의 클래스(ai 호출·Redis 스트림·pyannote·OAuth 토큰 호출·암호화·Spring Data 저장소·advisory 잠금)를 import 하면 모듈이 갈릴 때 `core` 가 어댑터 모듈을 거꾸로 알게 됩니다. 그 자리는 **포트**로 바꿉니다.
+
+- **포트는 그것을 쓰는 도메인의 `application` 패키지에 둡니다.** 포트 시그니처가 그 도메인의 DTO·열거형을 쓰기 때문에 `shared/application` 에 두면 `shared` 가 도메인을 거꾸로 import 합니다. `DesktopConnectionPort` 와 같은 자리입니다. 여러 도메인이 같은 포트를 쓰게 되면 그때 `shared/application` 으로 내립니다
+- **이름은 `역할 + Port`** 입니다(`AgentChatAiPort`, `OAuthTokenPort`, `TokenEncryptionPort`). 같은 대상을 읽고 쓰는 쪽이 다른 클래스에 있으면 `ReadPort`·`WritePort` 로 가릅니다(`AgentChatStreamReadPort`·`AgentChatStreamWritePort`). 구현 클래스 이름은 바꾸지 않고 구현은 **기존 infra 패키지**에 둡니다 — 포트를 만드는 것이 위치 이동이 아닙니다
+- 구현이 하나여도 둡니다. 도메인 사이 포트와 같은 이유입니다(없애면 import 가 되살아납니다)
+- 포트 시그니처에 나오는 요청·응답 DTO(`TokenResponse`·`AgentChatMessageApiRequest`·`DiarizeApiRequest` 등)는 구현 쪽이 아니라 소유 도메인의 `application/dto` 에 둡니다. 디폴트 인자는 포트에 선언하고 구현의 `override` 는 다시 쓰지 않습니다
+- Spring Data 저장소·HTTP 인터페이스 프록시(`PyannoteApi`)는 포트를 **상속**합니다. 어노테이션(`@Query`·`@PostExchange`)은 구현의 `override` 에 그대로 둡니다
+- 외부 호출 경계 로그(`OutboundHttpLoggingInterceptor` 의 시작·응답 줄)와 예외·재시도·`@CircuitBreaker` 동작은 구현이 갖습니다. 포트로 옮기지 않습니다
+- 전사 런타임(음성 인식·ECS 클라이언트를 쓰는 `TranscriptionStreamHandler`·`SonioxBranch`·`TranscriptionAttachment`)은 `realtime` 으로 함께 이동하므로 이 규칙 밖입니다
+
 ## 의존은 한 방향으로 흐릅니다
 
 ```

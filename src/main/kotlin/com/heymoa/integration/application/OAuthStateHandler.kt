@@ -1,9 +1,8 @@
 package com.heymoa.integration.application
 
 import com.heymoa.integration.application.dto.IssuedState
+import com.heymoa.integration.application.dto.OAuthState
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
-import com.heymoa.integration.infra.OAuthState
-import com.heymoa.integration.infra.OAuthStateCodec
 import com.heymoa.shared.domain.ToolProvider
 import org.springframework.stereotype.Component
 import java.security.SecureRandom
@@ -11,7 +10,7 @@ import java.util.Base64
 
 /** OAuth 연동 state 발급·검증을 담당하는 재사용 컴포넌트. start/complete 서비스가 공유한다. */
 @Component
-class OAuthStateHandler(private val stateCodec: OAuthStateCodec) {
+class OAuthStateHandler(private val stateCodec: OAuthStatePort) {
     private val random = SecureRandom()
     private val encoder = Base64.getUrlEncoder().withoutPadding()
 

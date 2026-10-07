@@ -1,9 +1,9 @@
 package com.heymoa.integration.application
 
+import com.heymoa.integration.application.dto.TokenResponse
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.infra.TokenEncryptor
-import com.heymoa.integration.infra.dto.TokenResponse
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.support.AbstractIntegrationTest

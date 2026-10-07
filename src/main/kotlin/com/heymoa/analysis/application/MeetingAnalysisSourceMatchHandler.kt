@@ -6,14 +6,13 @@ import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictE
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
-import com.heymoa.analysis.infra.ai.MeetingAnalysisRequestReader
 import com.heymoa.shared.application.reject
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import org.springframework.stereotype.Component
 
 /** 영수증이 보관한 요청의 실행인지 봅니다. */
 @Component
-class MeetingAnalysisSourceMatchHandler(private val reader: MeetingAnalysisRequestReader) {
+class MeetingAnalysisSourceMatchHandler(private val reader: MeetingAnalysisRequestReadPort) {
     fun match(request: MeetingAnalysisRequest, receipt: MeetingAnalysisReceipt): MeetingAnalysisInputScope {
         val scope = reader.read(request.requestBody)
         reject(

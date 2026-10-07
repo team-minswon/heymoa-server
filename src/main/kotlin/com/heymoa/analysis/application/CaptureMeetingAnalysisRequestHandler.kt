@@ -6,7 +6,6 @@ import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisOutboxEvent
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisStage
-import com.heymoa.analysis.infra.ai.MeetingAnalysisPayloadFactory
 import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
@@ -37,7 +36,7 @@ import java.time.Clock
 class CaptureMeetingAnalysisRequestHandler(
     private val reader: ReadMeetingAnalysisSourceHandler,
     private val requests: MeetingAnalysisRequestRepository,
-    private val payloads: MeetingAnalysisPayloadFactory,
+    private val payloads: MeetingAnalysisPayloadPort,
     private val lifecycle: MeetingAnalysisLifecycle,
     private val notes: NoteRepository,
     private val flow: ReadMeetingAnalysisFlowHandler,

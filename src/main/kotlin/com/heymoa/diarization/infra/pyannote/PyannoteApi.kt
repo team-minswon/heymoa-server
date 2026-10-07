@@ -1,7 +1,8 @@
 package com.heymoa.diarization.infra.pyannote
 
-import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiRequest
-import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiResponse
+import com.heymoa.diarization.application.DiarizationProviderPort
+import com.heymoa.diarization.application.dto.DiarizeApiRequest
+import com.heymoa.diarization.application.dto.DiarizeApiResponse
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestBody
@@ -16,13 +17,13 @@ import org.springframework.web.service.annotation.PostExchange
  *
  * 계약: https://docs.pyannote.ai/api-reference/diarize
  */
-interface PyannoteApi {
+interface PyannoteApi : DiarizationProviderPort {
     @CircuitBreaker(name = "pyannote")
     @PostExchange("/diarize")
-    fun diarize(@RequestBody request: DiarizeApiRequest): DiarizeApiResponse
+    override fun diarize(@RequestBody request: DiarizeApiRequest): DiarizeApiResponse
 
     /** 원문을 그대로 받는다. 파싱하면 모르는 필드가 사라져 원문 보존([com.heymoa.diarization.domain.DiarizationJob.rawResult])이 안 된다. */
     @CircuitBreaker(name = "pyannote")
     @GetExchange("/jobs/{jobId}")
-    fun job(@PathVariable jobId: String): String
+    override fun job(@PathVariable jobId: String): String
 }

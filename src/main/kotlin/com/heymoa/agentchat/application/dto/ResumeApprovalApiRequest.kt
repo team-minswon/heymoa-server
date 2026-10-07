@@ -1,4 +1,4 @@
-package com.heymoa.agentchat.infra.ai.dto
+package com.heymoa.agentchat.application.dto
 
 /**
  * 재개 요청. 메시지 요청이 받는 것을 전부 다시 받는다 — ai 가 1차에서 붙들어 둔 것이

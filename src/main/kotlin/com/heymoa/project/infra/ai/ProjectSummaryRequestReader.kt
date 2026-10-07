@@ -1,6 +1,7 @@
 package com.heymoa.project.infra.ai
 
 import com.heymoa.common.infra.ai.storedAiResult
+import com.heymoa.project.application.ProjectSummaryRequestReadPort
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
@@ -11,10 +12,10 @@ import tools.jackson.databind.ObjectMapper
 
 /** 보관한 개념 요약 요청 본문에서 callback 출처를 대조할 프로젝트 지식을 읽습니다. 서버가 쓴 본문이라 못 읽으면 불변식 위반입니다. */
 @Component
-class ProjectSummaryRequestReader(mapper: ObjectMapper) {
+class ProjectSummaryRequestReader(mapper: ObjectMapper) : ProjectSummaryRequestReadPort {
     private val reader = mapper.readerFor(ProjectSummaryAnalysisApiRequest::class.java)
 
-    fun read(body: String): ProjectKnowledgeSnapshot {
+    override fun read(body: String): ProjectKnowledgeSnapshot {
         val source = storedAiResult { reader.readValue<ProjectSummaryAnalysisApiRequest>(body) }.inputs.project
         return ProjectKnowledgeSnapshot(
             source.projectId,

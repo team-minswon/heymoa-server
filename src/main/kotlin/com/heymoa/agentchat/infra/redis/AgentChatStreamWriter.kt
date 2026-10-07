@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.infra.redis
 
+import com.heymoa.agentchat.application.AgentChatStreamWritePort
 import org.springframework.data.redis.connection.RedisStreamCommands.TrimOptions
 import org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
 import org.springframework.data.redis.connection.stream.MapRecord
@@ -14,9 +15,9 @@ import org.springframework.stereotype.Component
  * Redis 예외는 그대로 올린다.
  */
 @Component
-class AgentChatStreamWriter(private val redis: StringRedisTemplate) {
+class AgentChatStreamWriter(private val redis: StringRedisTemplate) : AgentChatStreamWritePort {
     /** `XADD MAXLEN ~ 20000 * event data` + `EXPIRE 600` 을 파이프라인 하나로. entry id 를 돌려준다. */
-    fun append(turnId: String, name: String, data: String): String {
+    override fun append(turnId: String, name: String, data: String): String {
         val key = AgentChatStreamKeys.streamKey(turnId)
         val record = MapRecord.create(key, mapOf("event" to name, "data" to data))
         val options = XAddOptions.trim(TrimOptions.maxLen(AgentChatStreamKeys.MAX_LEN).approximate())
@@ -35,7 +36,7 @@ class AgentChatStreamWriter(private val redis: StringRedisTemplate) {
     }
 
     /** `SET heymoa:turn:{turnId}:cancel 1 EX 600`. ai 가 다음 프레임을 쓰기 전에 본다. */
-    fun markCancelled(turnId: String) {
+    override fun markCancelled(turnId: String) {
         redis.opsForValue().set(AgentChatStreamKeys.cancelKey(turnId), "1", AgentChatStreamKeys.TTL)
     }
 }

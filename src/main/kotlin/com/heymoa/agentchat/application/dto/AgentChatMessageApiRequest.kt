@@ -1,4 +1,4 @@
-package com.heymoa.agentchat.infra.ai.dto
+package com.heymoa.agentchat.application.dto
 
 /**
  * ai로 나가는 페이로드. 경계를 「스코프 선언」에서 자른다 — 무엇을 통째로 싣고 무엇을

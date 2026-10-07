@@ -1,12 +1,11 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.application.dto.AgentChatMessageApiRequest
 import com.heymoa.agentchat.application.dto.ClaimedApproval
+import com.heymoa.agentchat.application.dto.ResumeApprovalApiRequest
 import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
-import com.heymoa.agentchat.infra.ai.AgentChatAiClient
-import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
-import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -23,7 +22,7 @@ import java.time.Instant
  */
 @Component
 class DispatchAgentChatHandler(
-    private val agentChatAiClient: AgentChatAiClient,
+    private val agentChatAiClient: AgentChatAiPort,
     private val toolCredentialsHandler: ToolCredentialsHandler,
     private val userNameHandler: UserNameHandler,
     private val turnRepository: AgentChatTurnRepository,

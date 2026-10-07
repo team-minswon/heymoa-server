@@ -1,8 +1,7 @@
 package com.heymoa.integration.application
 
+import com.heymoa.integration.application.dto.TokenResponse
 import com.heymoa.integration.domain.ToolConnection
-import com.heymoa.integration.infra.TokenEncryptor
-import com.heymoa.integration.infra.dto.TokenResponse
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import com.heymoa.workspace.application.WorkspaceMemberChangeHandler
@@ -15,7 +14,7 @@ import java.time.Clock
 @Component
 class PersistToolConnectionHandler(
     private val repository: ToolConnectionRepository,
-    private val tokenEncryptor: TokenEncryptor,
+    private val tokenEncryptor: TokenEncryptionPort,
     private val clock: Clock,
     private val workspaceMemberChangeHandler: WorkspaceMemberChangeHandler,
     private val workspaceAccessHandler: WorkspaceAccessHandler,

@@ -10,7 +10,6 @@ com/heymoa/agentdelegation/presentation/oauth/AgentOAuthSecurityConfig.kt com.he
 com/heymoa/agentdelegation/presentation/oauth/SerializedAuthorizationCodeProvider.kt com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore I19
 com/heymoa/agentdelegation/presentation/oauth/SerializedRefreshTokenProvider.kt com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore I19
 com/heymoa/analysis/presentation/api/MeetingAnalysisCallbackReader.kt com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader I19
-com/heymoa/analysis/presentation/api/MeetingAnalysisCallbackReader.kt com.heymoa.analysis.infra.ai.dto.MeetingAnalysisReceiptPayload I19
 com/heymoa/analysis/presentation/api/MeetingAnalysisCallbackReader.kt com.heymoa.common.infra.ai.heymoaAiReader I19
 com/heymoa/analysis/presentation/api/MeetingAnalysisCallbackReader.kt com.heymoa.common.infra.ai.receivedAiResult I19
 com/heymoa/analysis/presentation/api/MeetingAnalysisCallbackReader.kt com.heymoa.common.infra.ai.storedAiResult I19
@@ -22,7 +21,6 @@ com/heymoa/common/presentation/api/security/oauth2/OAuth2AuthenticationFailureHa
 com/heymoa/common/presentation/api/security/oauth2/OAuth2AuthenticationSuccessHandler.kt com.heymoa.common.infra.AuthProperties I20
 com/heymoa/common/presentation/api/security/oauth2/OAuth2LoginHttpClientConfig.kt com.heymoa.common.infra.http.OutboundHttpLoggingInterceptor I20
 com/heymoa/diarization/presentation/api/PyannoteWebhookController.kt com.heymoa.diarization.infra.pyannote.PyannoteWebhookVerifier I19
-com/heymoa/diarization/presentation/api/PyannoteWebhookController.kt com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult I19
 com/heymoa/outbox/presentation/scheduler/OutboxPublishScheduler.kt com.heymoa.outbox.infra.OutboxSchedulerConfig.Companion.OUTBOX_SCHEDULER I19
 com/heymoa/project/presentation/api/ProjectAnalysisCallbackReader.kt com.heymoa.common.infra.ai.heymoaAiReader I19
 com/heymoa/project/presentation/api/ProjectAnalysisCallbackReader.kt com.heymoa.common.infra.ai.receivedAiResult I19

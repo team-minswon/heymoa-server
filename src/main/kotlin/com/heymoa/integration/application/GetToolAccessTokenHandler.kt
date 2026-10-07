@@ -1,8 +1,6 @@
 package com.heymoa.integration.application
 
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
-import com.heymoa.integration.infra.OAuthTokenClient
-import com.heymoa.integration.infra.TokenEncryptor
 import com.heymoa.shared.domain.ToolProvider
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -23,8 +21,8 @@ import java.time.Clock
 @Component
 class GetToolAccessTokenHandler(
     private val repository: ToolConnectionRepository,
-    private val tokenClient: OAuthTokenClient,
-    private val tokenEncryptor: TokenEncryptor,
+    private val tokenClient: OAuthTokenPort,
+    private val tokenEncryptor: TokenEncryptionPort,
     private val persistRefreshedToken: PersistRefreshedTokenHandler,
     private val clock: Clock,
 ) {

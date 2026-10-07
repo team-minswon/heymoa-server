@@ -1,9 +1,9 @@
 package com.heymoa.diarization.presentation.api
 
 import com.heymoa.diarization.application.ReceiveDiarizationResultHandler
+import com.heymoa.diarization.application.dto.DiarizationApiResult
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.infra.pyannote.PyannoteWebhookVerifier
-import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
 import com.heymoa.shared.infra.DiarizationProperties
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus

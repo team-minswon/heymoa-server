@@ -1,5 +1,6 @@
 package com.heymoa.analysis.infra.ai
 
+import com.heymoa.analysis.application.MeetingAnalysisPayloadPort
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
 import com.heymoa.analysis.application.dto.MeetingAssigneeReference
 import com.heymoa.analysis.domain.AssigneeType
@@ -12,7 +13,8 @@ import tools.jackson.databind.ObjectMapper
 import java.time.ZoneId
 
 @Component
-class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private val properties: AnalysisProperties) {
+class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private val properties: AnalysisProperties) :
+    MeetingAnalysisPayloadPort {
     private val analysisZone = ZoneId.of("Asia/Seoul")
 
     /**
@@ -22,11 +24,11 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
      * 판 2 는 `schemaVersion` 을 싣고 늘 같은 값이던 `read` 칸 다섯을 뺍니다. 화자 없는 요청 A 는 화자 처리 전 상태로
      * 보냅니다. 화자 칸을 비우고 `speakerSourceSegmentIds` 도 null 로 둡니다(값이 있으면 heymoa-ai 가 모순으로 거절합니다).
      */
-    fun create(
+    override fun create(
         requestId: String,
         source: MeetingAnalysisSource,
         requestedBy: String,
-        stage: MeetingAnalysisStage = MeetingAnalysisStage.LEGACY,
+        stage: MeetingAnalysisStage,
     ): String {
         val facts = source.contents
         val ended = source.meetingStatus == MeetingStatus.ENDED

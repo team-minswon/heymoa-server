@@ -1,5 +1,6 @@
 package com.heymoa.integration.infra
 
+import com.heymoa.integration.application.TokenEncryptionPort
 import com.heymoa.shared.infra.IntegrationProperties
 import org.springframework.security.crypto.codec.Hex
 import org.springframework.security.crypto.encrypt.AesGcmBytesEncryptor
@@ -22,12 +23,12 @@ import kotlin.text.Charsets.UTF_8
  * **칼럼에 들어가는 모양(hex 문자열)은 옛것과 같다.**
  */
 @Component
-class TokenEncryptor(properties: IntegrationProperties) {
+class TokenEncryptor(properties: IntegrationProperties) : TokenEncryptionPort {
     private val delegate: BytesEncryptor = AesGcmBytesEncryptor
         .withPassword(properties.encryption.key, properties.encryption.salt)
         .build()
 
-    fun encrypt(plainText: String): String = String(Hex.encode(delegate.encrypt(plainText.toByteArray(UTF_8))))
+    override fun encrypt(plainText: String): String = String(Hex.encode(delegate.encrypt(plainText.toByteArray(UTF_8))))
 
-    fun decrypt(cipherText: String): String = String(delegate.decrypt(Hex.decode(cipherText)), UTF_8)
+    override fun decrypt(cipherText: String): String = String(delegate.decrypt(Hex.decode(cipherText)), UTF_8)
 }

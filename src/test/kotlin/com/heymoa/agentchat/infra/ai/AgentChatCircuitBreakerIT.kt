@@ -1,6 +1,6 @@
 package com.heymoa.agentchat.infra.ai
 
-import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
+import com.heymoa.agentchat.application.dto.AgentChatMessageApiRequest
 import com.heymoa.shared.infra.AnalysisProperties
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry

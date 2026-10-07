@@ -6,8 +6,6 @@ import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
-import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import com.heymoa.shared.infra.AgentChatTurnWatchdogProperties
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessResourceFailureException
@@ -31,8 +29,8 @@ import java.util.concurrent.ConcurrentHashMap
 @Service
 class FailStaleAgentChatTurnsService(
     private val turnRepository: AgentChatTurnRepository,
-    private val reader: AgentChatStreamReader,
-    private val writer: AgentChatStreamWriter,
+    private val reader: AgentChatStreamReadPort,
+    private val writer: AgentChatStreamWritePort,
     private val settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
     private val clock: Clock,
     private val turnMetrics: AgentChatTurnMetrics,
