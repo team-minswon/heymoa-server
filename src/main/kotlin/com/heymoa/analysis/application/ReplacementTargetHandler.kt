@@ -3,7 +3,6 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.dto.KnowledgeNodeOrigin
 import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
 import com.heymoa.note.application.NoteRepository
-import com.heymoa.project.application.ProjectKnowledgeQueryDao
 import org.springframework.stereotype.Component
 
 /**
@@ -11,7 +10,7 @@ import org.springframework.stereotype.Component
  * 실패가 선택 검증과 확정으로 번지지 않습니다.
  */
 @Component
-class ReplacementTargetHandler(private val notes: NoteRepository, private val knowledge: ProjectKnowledgeQueryDao) {
+class ReplacementTargetHandler(private val notes: NoteRepository, private val knowledge: ProjectKnowledgeReader) {
     /**
      * 대상 노드 ID 로 찾은 내용과 출처입니다. 수신이 대상을 이 프로젝트의 노드로 확인했고, 확정된 회의는 지워지지 않으며 노트의 프로젝트는
      * 바뀌지 않으므로 하나라도 없으면 불변식 위반입니다.

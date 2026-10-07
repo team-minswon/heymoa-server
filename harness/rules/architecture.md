@@ -114,6 +114,10 @@ com/heymoa/shared/
 
 함께 바꾸는 진입점(시작·종료·봉인·워치독 정산)은 `MEETING_LIFECYCLE_ENTRYPOINTS`, 잠금 순서와 잠그기 전·후 구분은 `NoteSessionLock.kt` KDoc이 정본입니다. 외부 호출(S3·소켓)은 잠금 구간 밖에서 먼저 하고, 새 진입점이 두 도메인을 함께 바꾸면 노트를 먼저 잠급니다. 회의 종료 유스케이스(`EndMeetingService`)는 로거를 선언한 클래스라 `analysis`에 둡니다.
 
+## 회의 검토본 확정은 프로젝트 소속입니다
+
+확정(`ApproveMeetingReviewHandler`)은 한 `REPEATABLE_READ` 트랜잭션에서 분석의 검토본을 읽고 프로젝트 지식을 쓰고 승인을 기록하고 이벤트를 발행합니다. 프로젝트 → 분석이라 허용 방향이라 포트로 가르지 않고, 단위(`UNITS`)로 묶지도 않으며, 소속은 프로젝트입니다. 반대 방향(분석 → 프로젝트)은 분석이 소유한 포트(`ProjectKnowledgeReader`·`ProjectAnalysisExpiryRecorder`)와 공용 `ProjectReader`로 풀고 구현은 프로젝트가 가집니다. 포트 구현은 호출자의 트랜잭션에 참여하므로 격리 수준과 스냅샷이 그대로입니다.
+
 ## 조회는 DAO로 가릅니다
 
 - 목록·상세 조합·통계 요약처럼 화면 조회에 최적화된 코드는 `Dao`/`QueryDao`에 둡니다. Repository는 애그리게이트 단위 영속을 맡습니다.
