@@ -10,4 +10,7 @@ dependencies {
     api("org.springframework.boot:spring-boot-starter-data-jpa")
     api(libs.hypersistence.utils)
     implementation("org.jetbrains.kotlin:kotlin-reflect")
+    // 옮겨 온 코드가 쓴다(APP-973). 루트가 이미 같은 버전으로 끌어오는 것이라 새 의존성이 아니다
+    implementation("io.micrometer:micrometer-core")
+    implementation("com.fasterxml.jackson.core:jackson-annotations")
 }

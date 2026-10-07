@@ -21,6 +21,12 @@ dependencies {
     implementation(project(":infra"))
     implementation(project(":api"))
     implementation(project(":realtime"))
+    // 커버리지 집계에 하위 모듈의 클래스를 넣는다 — 안 넣으면 소스가 모듈로 가는 순간 리포트(`build/reports/kover/report.xml`)에서 조용히 빠진다(APP-973)
+    kover(project(":core"))
+    kover(project(":persistence"))
+    kover(project(":infra"))
+    kover(project(":api"))
+    kover(project(":realtime"))
 
     // ── 웹·HTTP ──────────────────────────────────────────────────────────────────
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
