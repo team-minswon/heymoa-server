@@ -1,10 +1,9 @@
 package com.heymoa.integration.application.dto
 
 import com.heymoa.shared.domain.ToolProvider
-import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 
-data class ToolConnectionStatusProjection @QueryProjection constructor(
+data class ToolConnectionStatusProjection(
     val provider: ToolProvider,
     val connectedBy: String,
     val connectedAt: Instant,

@@ -21,7 +21,9 @@ class ResolveOAuthUserHandler(
         val account = accountRepository.findByProviderIdAndAccountId(command.provider, command.providerAccountId)
         val user = if (account == null) {
             provisionGoogleUserHandler(command).also { newUser ->
-                accountRepository.save(Account(requireNotNull(newUser.id), command.provider, command.providerAccountId))
+                accountRepository.save(
+                    Account.create(requireNotNull(newUser.id), command.provider, command.providerAccountId),
+                )
             }
         } else {
             userRepository.findById(account.userId) ?: throw UserNotFoundException()

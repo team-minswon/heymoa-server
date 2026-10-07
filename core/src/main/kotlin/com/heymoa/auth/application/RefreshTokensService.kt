@@ -29,7 +29,7 @@ class RefreshTokensService(
      * 위해서입니다 — 이 응답이 브라우저에 닿지 않아도 브라우저가 든 쿠키는 여전히 이 세션입니다.
      *
      * 락은 유지합니다. `Session` 에 `@Version` 이 없어, 락 없이 갱신하면 같은 순간 커밋된
-     * 로그아웃의 `revokedAt` 을 이쪽 flush 가 null 로 되돌립니다.
+     * 로그아웃의 `revokedAt` 을 이쪽 저장이 null 로 되돌립니다. 모델은 영속 컨텍스트에 붙어 있지 않아 갱신 뒤 `save` 를 명시합니다.
      */
     @Transactional
     operator fun invoke(command: RefreshTokensCommand): RefreshTokensResult {
@@ -54,6 +54,7 @@ class RefreshTokensService(
 
         val expiresAt = now.plus(authProperties.refreshToken.ttl)
         session.extend(expiresAt, command.ipAddress, command.userAgent)
+        sessionRepository.save(session)
 
         log.debug("리프레시 토큰 재발급 완료: userId={}, sessionId={}", session.userId, session.id)
 

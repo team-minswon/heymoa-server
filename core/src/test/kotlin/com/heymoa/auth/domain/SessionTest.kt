@@ -15,7 +15,7 @@ class SessionTest :
             val initialExpiresAt = now.plus(1, ChronoUnit.HOURS)
 
             context("새로 발급될 때") {
-                val session = Session(
+                val session = Session.create(
                     userId = userId,
                     token = initialToken,
                     expiresAt = initialExpiresAt,
@@ -32,7 +32,7 @@ class SessionTest :
             }
 
             context("갱신으로 이어 쓰면") {
-                val session = Session(
+                val session = Session.create(
                     userId = userId,
                     token = initialToken,
                     expiresAt = initialExpiresAt,
@@ -50,7 +50,7 @@ class SessionTest :
             }
 
             context("세션을 강제 만료 처리하면") {
-                val session = Session(
+                val session = Session.create(
                     userId = userId,
                     token = initialToken,
                     expiresAt = initialExpiresAt,

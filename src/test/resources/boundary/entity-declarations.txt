@@ -16,16 +16,12 @@ com/heymoa/analysis/domain/MeetingItemEvidence.kt
 com/heymoa/analysis/domain/MeetingReview.kt
 com/heymoa/analysis/domain/MeetingReviewItem.kt
 com/heymoa/analysis/domain/MeetingReviewItemRecord.kt
-com/heymoa/auth/domain/Account.kt
-com/heymoa/auth/domain/DesktopAuthFlow.kt
-com/heymoa/auth/domain/Session.kt
 com/heymoa/common/infra/persistence/AuditableEntity.kt
 com/heymoa/diarization/domain/DiarizationJob.kt
 com/heymoa/diarization/domain/DiarizationSegmentMapping.kt
 com/heymoa/diarization/domain/DiarizationTurn.kt
 com/heymoa/diarization/domain/SegmentSpeakerAssignment.kt
 com/heymoa/diarization/domain/SpeakerAssignment.kt
-com/heymoa/integration/domain/ToolConnection.kt
 com/heymoa/note/domain/Note.kt
 com/heymoa/note/domain/NoteAgenda.kt
 com/heymoa/note/domain/NoteParticipant.kt

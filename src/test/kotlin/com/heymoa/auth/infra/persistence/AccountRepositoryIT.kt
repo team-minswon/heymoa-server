@@ -18,12 +18,16 @@ class AccountRepositoryIT(
         val firstUser = userJpaRepository.saveAndFlush(User("첫 사용자", "first-account@example.com", null))
         val secondUser = userJpaRepository.saveAndFlush(User("둘째 사용자", "second-account@example.com", null))
         accountJpaRepository.saveAndFlush(
-            Account(requireNotNull(firstUser.id), AccountProvider.GOOGLE, "duplicated-google-id"),
+            AccountEntity.from(
+                Account.create(requireNotNull(firstUser.id), AccountProvider.GOOGLE, "duplicated-google-id"),
+            ),
         )
 
         assertThatThrownBy {
             accountJpaRepository.saveAndFlush(
-                Account(requireNotNull(secondUser.id), AccountProvider.GOOGLE, "duplicated-google-id"),
+                AccountEntity.from(
+                    Account.create(requireNotNull(secondUser.id), AccountProvider.GOOGLE, "duplicated-google-id"),
+                ),
             )
         }.isInstanceOf(DataIntegrityViolationException::class.java)
     }

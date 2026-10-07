@@ -11,6 +11,7 @@ import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.infra.TokenEncryptor
+import com.heymoa.integration.infra.persistence.ToolConnectionEntity
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.support.AbstractApiTest
@@ -95,14 +96,16 @@ class AgentChatControllerApiTest(
     fun `질문하면 202 로 turnId 를 주고 턴 행과 질문 행이 서며 ai 에 turnId·크리덴셜·범위가 실린다`() {
         val f = fixtures.memberWithNote()
         toolConnectionJpaRepository.saveAndFlush(
-            ToolConnection.create(
-                f.workspaceId,
-                ToolProvider.LINEAR,
-                f.userId,
-                tokenEncryptor.encrypt("linear-access-token"),
-                null,
-                Instant.now().plusSeconds(3600),
-                "read",
+            ToolConnectionEntity.from(
+                ToolConnection.create(
+                    f.workspaceId,
+                    ToolProvider.LINEAR,
+                    f.userId,
+                    tokenEncryptor.encrypt("linear-access-token"),
+                    null,
+                    Instant.now().plusSeconds(3600),
+                    "read",
+                ),
             ),
         )
         val chatId = chat(f)

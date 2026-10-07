@@ -43,7 +43,7 @@ class DesktopAuthHandler(
         if (workspaceId != null) workspaceAccessHandler.requireAdmin(workspaceId, requireNotNull(userId))
         val ticket = randomSecret()
         repository.save(
-            DesktopAuthFlow(
+            DesktopAuthFlow.create(
                 hash(ticket),
                 state,
                 challenge,
@@ -61,6 +61,7 @@ class DesktopAuthHandler(
         val flow = byTicket(ticket)
         flow.requirePhase("STARTED")
         flow.launch()
+        repository.save(flow)
     }
 
     @Transactional
@@ -71,6 +72,7 @@ class DesktopAuthHandler(
             if (flow.userId != userId) throw InvalidDesktopAuthException()
             workspaceAccessHandler.requireAdmin(requireNotNull(flow.workspaceId), userId)
             flow.authenticate(userId, null)
+            repository.save(flow)
             return BrowserResult(
                 flow.state,
                 null,
@@ -80,6 +82,7 @@ class DesktopAuthHandler(
         }
         val code = randomSecret()
         flow.authenticate(userId, hash(code))
+        repository.save(flow)
         return BrowserResult(flow.state, code, null, null)
     }
 
@@ -88,6 +91,7 @@ class DesktopAuthHandler(
         val flow = byTicket(ticket)
         flow.requirePhase("AUTHENTICATED")
         flow.awaitProvider(hash(providerState))
+        repository.save(flow)
     }
 
     @Transactional
@@ -96,6 +100,7 @@ class DesktopAuthHandler(
         flow.requirePhase("PROVIDER_PENDING")
         if (flow.provider != provider.name) throw InvalidDesktopAuthException()
         flow.consume()
+        repository.save(flow)
         return BrowserResult(flow.state, null, flow.workspaceId, provider)
     }
 
@@ -115,6 +120,7 @@ class DesktopAuthHandler(
             throw InvalidDesktopAuthException()
         }
         flow.consume()
+        repository.save(flow)
         return issueSessionHandler.issue(requireNotNull(flow.userId), ipAddress, userAgent)
     }
 
@@ -123,6 +129,7 @@ class DesktopAuthHandler(
         val flow = repository.findByTicketHashForUpdate(hash(ticket)) ?: return null
         if (flow.phase == "CONSUMED") return null
         flow.consume()
+        repository.save(flow)
         return BrowserResult(flow.state, null, flow.workspaceId, flow.provider?.let(ToolProvider::valueOf))
     }
 
