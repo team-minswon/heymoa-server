@@ -3,8 +3,8 @@ package com.heymoa.analysis.presentation.api
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
 import com.heymoa.analysis.application.RecordMeetingAnalysisRejectionHandler
 import com.heymoa.analysis.domain.MeetingRegionStatus
-import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.note.application.DeleteNoteService
+import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid

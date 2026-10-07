@@ -1,4 +1,4 @@
-package com.heymoa.common.domain
+package com.heymoa.shared.domain
 
 /**
  * ASCII 제어문자와 유니코드 줄 구분자.

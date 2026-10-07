@@ -1,7 +1,7 @@
 package com.heymoa.agentchat.application.exception
 
-import com.heymoa.common.domain.BaseException
-import com.heymoa.common.domain.RetryLater
+import com.heymoa.shared.domain.BaseException
+import com.heymoa.shared.domain.RetryLater
 
 /**
  * 지금은 턴을 시작할 자리가 없다. **접수 전 거절이다** — 턴 행을 남기지 않고 `503` 을 준다.

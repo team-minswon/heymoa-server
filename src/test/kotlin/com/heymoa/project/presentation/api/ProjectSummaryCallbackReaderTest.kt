@@ -1,8 +1,8 @@
 package com.heymoa.project.presentation.api
 
-import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.project.domain.ProjectSummaryCompletion
 import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
+import com.heymoa.shared.application.exception.AiResultInvalidException
 import jakarta.validation.Validation
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

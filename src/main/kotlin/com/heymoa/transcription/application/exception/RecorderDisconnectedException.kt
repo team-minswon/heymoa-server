@@ -1,6 +1,6 @@
 package com.heymoa.transcription.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 /**
  * 남의 녹음이 열려 있는데 그 기기의 연결이 끊겨 리스가 식었다. 워치독이 곧 닫는다.

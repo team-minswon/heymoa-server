@@ -1,6 +1,6 @@
 package com.heymoa.agentchat.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 /**
  * 스코프에 이 워크스페이스 밖의 회의록·프로젝트가 섞였다.

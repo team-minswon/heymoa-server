@@ -1,6 +1,6 @@
 package com.heymoa.agentchat.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 /**
  * 턴은 끝났고 스트림은 TTL 로 사라졌다. 답은 이미 히스토리에 있다 — 화면은 `GET /messages` 를 다시 읽는다.

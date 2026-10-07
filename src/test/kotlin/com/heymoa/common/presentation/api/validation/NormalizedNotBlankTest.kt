@@ -1,6 +1,6 @@
 package com.heymoa.common.presentation.api.validation
 
-import com.heymoa.common.domain.singleLine
+import com.heymoa.shared.domain.singleLine
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize

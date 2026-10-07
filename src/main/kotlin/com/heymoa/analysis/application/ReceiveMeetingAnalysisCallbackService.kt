@@ -15,10 +15,10 @@ import com.heymoa.analysis.infra.AnalysisRequestMetrics
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
-import com.heymoa.common.application.exception.AiResultInvalidException
-import com.heymoa.common.application.reject
 import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.ProjectKnowledgeRepository
+import com.heymoa.shared.application.exception.AiResultInvalidException
+import com.heymoa.shared.application.reject
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

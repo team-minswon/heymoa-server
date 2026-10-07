@@ -1,7 +1,7 @@
 package com.heymoa.note.domain
 
-import com.heymoa.common.domain.singleLine
 import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.shared.domain.singleLine
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity

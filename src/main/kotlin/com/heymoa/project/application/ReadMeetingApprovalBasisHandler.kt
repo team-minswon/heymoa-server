@@ -10,7 +10,6 @@ import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
-import com.heymoa.common.application.reject
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
@@ -20,6 +19,7 @@ import com.heymoa.project.application.exception.ProjectKnowledgeConflictExceptio
 import com.heymoa.project.domain.MeetingApprovalConflictReason
 import com.heymoa.project.domain.Project
 import com.heymoa.shared.application.exception.ProjectNotFoundException
+import com.heymoa.shared.application.reject
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation

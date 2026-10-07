@@ -1,6 +1,6 @@
 package com.heymoa.integration.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 /**
  * 경로에 우리가 모르는 provider 이름이 왔습니다. **사용자가 보낸 값이라 `require` 가 아닙니다** —

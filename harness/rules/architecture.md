@@ -43,13 +43,13 @@ import, 도메인 순환, 허용 목록 밖의 새 엔티티 선언입니다. �
 
 ```
 com/heymoa/shared/
-  domain/                  열거형 · 값 객체
+  domain/                  열거형 · 값 객체 · 예외 기반 타입(`BaseException`) · 텍스트 정규화
   application/exception/   여러 도메인이 던지거나 잡는 예외
-  application/             (후속) 포트 · 이벤트 타입
+  application/             불변식 유틸(`reject`) · (후속) 포트 · 이벤트 타입
   infra/                   (후속) 설정 Properties
 ```
 
-- `shared`는 층 순서의 맨 아래(`common` 바로 위)입니다. `common`(예외 기반 타입)을 뺀 어느 도메인도 import 하지 않습니다 — 옮기려는 타입이 도메인 타입을 참조하면 그 참조를 먼저 끊거나 옮기지 않습니다(`MeetingAxis`가 그래서 안 옮겨졌습니다)
+- `shared`는 층 순서의 맨 아래(`common` 아래)입니다. 도메인도 `common`도 import 하지 않습니다 — 옮기려는 타입이 도메인 타입을 참조하면 그 참조를 먼저 끊거나 옮기지 않습니다(`MeetingAxis`가 그래서 안 옮겨졌습니다)
 - `common`은 해체 대상이라 새 공용 타입을 두지 않습니다
 - 옮기기 전에 문자열 속 전체 이름(JPQL·`select new`)을 `rg '"[^"]*com\.heymoa\.'`로 찾아 같이 고칩니다. 컴파일러가 못 잡고 영속 통합 테스트로만 드러납니다
 - 로거를 선언한 클래스는 옮기지 않습니다(로그 `scope_name`에 의존하는 대시보드, rule [`logging`](logging.md))

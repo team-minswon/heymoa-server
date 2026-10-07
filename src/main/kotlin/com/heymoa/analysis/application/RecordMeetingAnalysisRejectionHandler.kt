@@ -1,7 +1,7 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
-import com.heymoa.common.application.exception.AiResultInvalidException
+import com.heymoa.shared.application.exception.AiResultInvalidException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional

@@ -1,6 +1,6 @@
 package com.heymoa.workspace.infra.email
 
-import com.heymoa.common.domain.singleLine
+import com.heymoa.shared.domain.singleLine
 import com.heymoa.workspace.application.InvitationEmail
 import org.springframework.stereotype.Component
 import org.thymeleaf.context.Context

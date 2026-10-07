@@ -1,6 +1,6 @@
 package com.heymoa.agentchat.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 /**
  * 그 대화에 그 턴이 없다.

@@ -1,6 +1,6 @@
 package com.heymoa.agentchat.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 /**
  * 동시 구독 상한을 넘겼다.
