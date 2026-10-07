@@ -6,13 +6,13 @@ import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.NoteStore
+import com.heymoa.support.fixture.UserStore
+import com.heymoa.support.fixture.WorkspaceMemberStore
+import com.heymoa.support.fixture.WorkspaceStore
 import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo

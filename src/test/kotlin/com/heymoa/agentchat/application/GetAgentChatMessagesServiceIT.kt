@@ -13,8 +13,8 @@ import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TurnStreams
+import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -25,7 +25,7 @@ class GetAgentChatMessagesServiceIT(
     private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
     private val fixtures: Fixtures,
     private val noteStore: NoteStore,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val workspaceMemberStore: WorkspaceMemberStore,
     private val startHandler: StartAgentChatTurnHandler,
     private val settleHandler: SettleAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
@@ -158,8 +158,8 @@ class GetAgentChatMessagesServiceIT(
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId))),
         )
-        workspaceMemberJpaRepository.deleteAll(
-            workspaceMemberJpaRepository.findAll().filter { it.userId == f.userId },
+        workspaceMemberStore.deleteAll(
+            workspaceMemberStore.findAll().filter { it.userId == f.userId },
         )
 
         assertThatThrownBy { service(f.userId, chatId) }

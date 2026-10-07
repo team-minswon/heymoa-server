@@ -2,14 +2,14 @@ package com.heymoa.notification.infra.persistence
 
 import com.heymoa.notification.application.NotificationQueryDao
 import com.heymoa.notification.application.dto.NotificationProjection
-import com.heymoa.user.domain.QUser
-import com.heymoa.workspace.domain.QWorkspace.Companion.workspace
-import com.heymoa.workspace.domain.QWorkspaceInvitation.Companion.workspaceInvitation
+import com.heymoa.user.infra.persistence.QUserEntity
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import java.time.Instant
 import com.heymoa.notification.infra.persistence.QNotificationEntity.Companion.notificationEntity as notification
+import com.heymoa.workspace.infra.persistence.QWorkspaceEntity.Companion.workspaceEntity as workspace
+import com.heymoa.workspace.infra.persistence.QWorkspaceInvitationEntity.Companion.workspaceInvitationEntity as workspaceInvitation
 
 @Repository
 class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NotificationQueryDao {
@@ -19,7 +19,7 @@ class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Noti
         afterCreatedAt: Instant?,
         afterId: String?,
     ): List<NotificationProjection> {
-        val inviter = QUser("inviter")
+        val inviter = QUserEntity("inviter")
 
         return queryFactory
             .select(
@@ -68,7 +68,7 @@ class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Noti
      * 영영 안 꺼진다.** 셀 수 있는 것과 보여줄 수 있는 것이 같아야 한다.
      */
     override fun countUnreadByUserId(userId: String): Long {
-        val inviter = QUser("inviter")
+        val inviter = QUserEntity("inviter")
 
         return queryFactory
             .select(notification.count())

@@ -1,8 +1,8 @@
 package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.WorkspaceStore
 import com.heymoa.workspace.application.dto.CreateWorkspaceCommand
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -10,7 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException
 
 class CreateWorkspaceServiceIT(
     private val createWorkspaceService: CreateWorkspaceService,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
+    private val workspaceStore: WorkspaceStore,
 ) : AbstractIntegrationTest() {
     @Test
     fun `멤버십 저장이 실패하면 워크스페이스도 롤백한다`() {
@@ -21,6 +21,6 @@ class CreateWorkspaceServiceIT(
 
         assertThatThrownBy { createWorkspaceService(command) }
             .isInstanceOf(DataIntegrityViolationException::class.java)
-        assertThat(workspaceJpaRepository.count()).isZero()
+        assertThat(workspaceStore.count()).isZero()
     }
 }

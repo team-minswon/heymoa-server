@@ -13,8 +13,8 @@ import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -42,7 +42,7 @@ class ToolApprovalResolutionHandlerIT(
     private val turnRepository: AgentChatTurnRepository,
     private val startHandler: StartAgentChatTurnHandler,
     private val agentChatJpaRepository: AgentChatJpaRepository,
-    private val memberJpaRepository: WorkspaceMemberJpaRepository,
+    private val memberJpaRepository: WorkspaceMemberStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test

@@ -6,12 +6,12 @@ import com.heymoa.diarization.application.dto.QAssignedSpeakerProjection
 import com.heymoa.diarization.domain.QSpeakerAssignment.Companion.speakerAssignment
 import com.heymoa.diarization.domain.SpeakerAssignment
 import com.heymoa.note.infra.persistence.QNoteParticipantEntity.Companion.noteParticipantEntity
-import com.heymoa.user.domain.QUser.Companion.user
-import com.heymoa.workspace.domain.QWorkspaceGuest.Companion.workspaceGuest
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
+import com.heymoa.user.infra.persistence.QUserEntity.Companion.userEntity as user
+import com.heymoa.workspace.infra.persistence.QWorkspaceGuestEntity.Companion.workspaceGuestEntity as workspaceGuest
 
 interface SpeakerAssignmentJpaRepository : JpaRepository<SpeakerAssignment, String> {
     fun findByNoteIdAndSpeakerLabel(noteId: String, speakerLabel: String): SpeakerAssignment?

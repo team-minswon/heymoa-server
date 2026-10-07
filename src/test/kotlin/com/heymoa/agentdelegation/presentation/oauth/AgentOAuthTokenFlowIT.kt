@@ -7,11 +7,11 @@ import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.support.mcp.McpTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.AGENT_STATE
 import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.CALLBACK
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -32,7 +32,7 @@ class AgentOAuthTokenFlowIT(
     private val jdbcTemplate: JdbcTemplate,
     private val store: DigestOAuth2AuthorizationStore,
     private val revokeAgentDelegationService: RevokeAgentDelegationService,
-    private val workspaceMembers: WorkspaceMemberJpaRepository,
+    private val workspaceMembers: WorkspaceMemberStore,
 ) : AbstractIntegrationTest() {
     @Test
     fun `받은 토큰으로 MCP 도구를 부르면 성공하고 그 위임의 사용 내역에 남는다 — 서버 세션 없이`() {

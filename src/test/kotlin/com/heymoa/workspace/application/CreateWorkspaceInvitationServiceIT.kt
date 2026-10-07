@@ -7,6 +7,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
@@ -17,7 +18,6 @@ import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -28,7 +28,7 @@ import java.time.Duration
 class CreateWorkspaceInvitationServiceIT(
     private val createWorkspaceInvitationService: CreateWorkspaceInvitationService,
     private val notificationJpaRepository: NotificationJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val workspaceMemberStore: WorkspaceMemberStore,
     private val recordingSender: RecordingInvitationEmailSender,
     private val outboxDrain: OutboxDrain,
     private val jdbcTemplate: JdbcTemplate,
@@ -179,7 +179,7 @@ class CreateWorkspaceInvitationServiceIT(
     fun `초대 저장이 실패하면 발송 핸들러가 호출되지 않는다`() {
         // AFTER_COMMIT 검증 — 트랜잭션이 롤백되면 이벤트도 버려진다
         val f = fixture()
-        workspaceMemberJpaRepository.save(WorkspaceMember(f.workspaceId, f.inviteeId, WorkspaceMemberRole.MEMBER))
+        workspaceMemberStore.save(WorkspaceMember.create(f.workspaceId, f.inviteeId, WorkspaceMemberRole.MEMBER))
 
         assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
             .isInstanceOf(AlreadyWorkspaceMemberException::class.java)
@@ -189,7 +189,7 @@ class CreateWorkspaceInvitationServiceIT(
     @Test
     fun `이미 멤버인 사용자는 초대할 수 없다`() {
         val f = fixture()
-        workspaceMemberJpaRepository.save(WorkspaceMember(f.workspaceId, f.inviteeId, WorkspaceMemberRole.MEMBER))
+        workspaceMemberStore.save(WorkspaceMember.create(f.workspaceId, f.inviteeId, WorkspaceMemberRole.MEMBER))
 
         assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
             .isInstanceOf(AlreadyWorkspaceMemberException::class.java)

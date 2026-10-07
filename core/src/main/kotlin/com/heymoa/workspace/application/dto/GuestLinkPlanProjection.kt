@@ -1,7 +1,5 @@
 package com.heymoa.workspace.application.dto
 
-import com.querydsl.core.annotations.QueryProjection
-
 /**
  * 연동이 회의 하나에서 무엇을 만나는가 (APP-492).
  *
@@ -9,7 +7,7 @@ import com.querydsl.core.annotations.QueryProjection
  * 미리보기와 실행이 서로 다른 시점의 답을 보게 된다 — 연동은 되돌릴 수 없어서 사람이 본 것과
  * 일어난 일이 어긋나면 고칠 방법이 없다.
  */
-data class GuestLinkPlanProjection @QueryProjection constructor(
+data class GuestLinkPlanProjection(
     val noteId: String,
     val noteTitle: String,
     /** 이 회의에서 임시 참여자의 참여 기록. 주인만 바꾸면 화자 연결이 산다. */

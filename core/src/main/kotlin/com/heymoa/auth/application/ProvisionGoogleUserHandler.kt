@@ -20,7 +20,7 @@ class ProvisionGoogleUserHandler(
         val workspace = workspaceRepository.save(Workspace.createDefault(command.name))
         val workspaceId = requireNotNull(workspace.id) { "저장된 워크스페이스 ID가 생성되지 않았습니다." }
         val user = userRepository.save(
-            User(
+            User.create(
                 name = command.name,
                 email = command.email,
                 image = command.image,
@@ -28,7 +28,7 @@ class ProvisionGoogleUserHandler(
         )
         val userId = requireNotNull(user.id) { "저장된 사용자 ID가 생성되지 않았습니다." }
         workspaceMemberRepository.save(
-            WorkspaceMember(
+            WorkspaceMember.create(
                 workspaceId = workspaceId,
                 userId = userId,
                 role = WorkspaceMemberRole.ADMIN,

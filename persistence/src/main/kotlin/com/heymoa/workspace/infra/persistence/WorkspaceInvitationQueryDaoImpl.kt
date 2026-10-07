@@ -1,23 +1,22 @@
 package com.heymoa.workspace.infra.persistence
 
-import com.heymoa.user.domain.QUser
+import com.heymoa.user.infra.persistence.QUserEntity
 import com.heymoa.workspace.application.WorkspaceInvitationQueryDao
-import com.heymoa.workspace.application.dto.QWorkspaceInvitationProjection
 import com.heymoa.workspace.application.dto.WorkspaceInvitationProjection
-import com.heymoa.workspace.domain.QWorkspaceInvitation.Companion.workspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.workspace.infra.persistence.QWorkspaceInvitationEntity.Companion.workspaceInvitationEntity as workspaceInvitation
 
 @Repository
 class WorkspaceInvitationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : WorkspaceInvitationQueryDao {
     override fun findPendingByWorkspaceId(workspaceId: String): List<WorkspaceInvitationProjection> {
-        val invitee = QUser("invitee")
-        val inviter = QUser("inviter")
+        val invitee = QUserEntity("invitee")
+        val inviter = QUserEntity("inviter")
 
         return queryFactory
             .select(
-                QWorkspaceInvitationProjection(
+                QWorkspaceInvitationRow(
                     workspaceInvitation.id,
                     invitee.name,
                     // 이메일은 초대 행이 원본이다 — 미가입자 초대는 조인할 유저가 없다
@@ -38,5 +37,6 @@ class WorkspaceInvitationQueryDaoImpl(private val queryFactory: JPAQueryFactory)
             )
             .orderBy(workspaceInvitation.createdAt.desc(), workspaceInvitation.id.desc())
             .fetch()
+            .map { it.toProjection() }
     }
 }

@@ -2,12 +2,12 @@ package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
 import com.heymoa.workspace.application.exception.SelfRemovalNotAllowedException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -16,7 +16,7 @@ class WorkspaceMemberChangeIT(
     private val changeWorkspaceMemberRoleService: ChangeWorkspaceMemberRoleService,
     private val removeWorkspaceMemberService: RemoveWorkspaceMemberService,
     private val leaveWorkspaceService: LeaveWorkspaceService,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val workspaceMemberStore: WorkspaceMemberStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
@@ -34,7 +34,7 @@ class WorkspaceMemberChangeIT(
             role = WorkspaceMemberRole.ADMIN,
         )
 
-        val updated = workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(
+        val updated = workspaceMemberStore.findByWorkspaceIdAndUserId(
             requireNotNull(workspace.id),
             requireNotNull(target.id),
         )
@@ -72,7 +72,7 @@ class WorkspaceMemberChangeIT(
             role = WorkspaceMemberRole.MEMBER,
         )
 
-        val updated = workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(
+        val updated = workspaceMemberStore.findByWorkspaceIdAndUserId(
             requireNotNull(workspace.id),
             requireNotNull(admin.id),
         )
@@ -129,7 +129,7 @@ class WorkspaceMemberChangeIT(
         )
 
         assertThat(
-            workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(
+            workspaceMemberStore.findByWorkspaceIdAndUserId(
                 requireNotNull(workspace.id),
                 requireNotNull(target.id),
             ),
@@ -164,7 +164,7 @@ class WorkspaceMemberChangeIT(
         leaveWorkspaceService(requireNotNull(workspace.id), requireNotNull(leaver.id))
 
         assertThat(
-            workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(
+            workspaceMemberStore.findByWorkspaceIdAndUserId(
                 requireNotNull(workspace.id),
                 requireNotNull(leaver.id),
             ),

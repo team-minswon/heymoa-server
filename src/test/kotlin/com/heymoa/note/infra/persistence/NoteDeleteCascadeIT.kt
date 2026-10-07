@@ -20,11 +20,11 @@ import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TranscriptGapStore
 import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
+import com.heymoa.support.fixture.UserStore
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -52,7 +52,7 @@ class NoteDeleteCascadeIT(
     private val toolApprovalRepository: ToolApprovalRepository,
     private val noteParticipantJpaRepository: NoteParticipantJpaRepository,
     private val noteParticipantRepository: NoteParticipantRepository,
-    private val userJpaRepository: UserJpaRepository,
+    private val userStore: UserStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
@@ -85,8 +85,8 @@ class NoteDeleteCascadeIT(
         val evidence = meetingItemEvidenceJpaRepository.saveAndFlush(
             MeetingItemEvidenceEntity.create(requireNotNull(meetingItem.id), requireNotNull(segment.id), 0),
         )
-        val participantUser = userJpaRepository.saveAndFlush(
-            User("참여자", "participant@example.com", null),
+        val participantUser = userStore.saveAndFlush(
+            User.create("참여자", "participant@example.com", null),
         )
         val participant = noteParticipantRepository.saveAll(
             listOf(NoteParticipant.member(noteId, requireNotNull(participantUser.id))),

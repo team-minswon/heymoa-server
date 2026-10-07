@@ -8,11 +8,11 @@ import com.heymoa.agentdelegation.application.dto.QAgentDelegationUsageProjectio
 import com.heymoa.agentdelegation.domain.QAgentCredential.Companion.agentCredential
 import com.heymoa.agentdelegation.domain.QAgentDelegation.Companion.agentDelegation
 import com.heymoa.agentdelegation.domain.QAgentDelegationUsage.Companion.agentDelegationUsage
-import com.heymoa.workspace.domain.QWorkspace.Companion.workspace
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import java.time.Instant
+import com.heymoa.workspace.infra.persistence.QWorkspaceEntity.Companion.workspaceEntity as workspace
 
 @Repository
 class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentDelegationQueryDao {

@@ -92,6 +92,8 @@ class InvitationEmailConsumer(
 
         // **보낸 뒤에 찍는다.** 먼저 찍으면 실패한 메일이 보낸 것으로 남아 재배달이 와도 안 나간다
         invitation.markEmailSent(now)
+        // 토큰 재발급과 발송 표시 두 변경을 보낸 뒤 한 번에 저장한다. 발송이 던지면 저장 없이 롤백된다
+        workspaceInvitationRepository.save(invitation)
     }
 
     /**

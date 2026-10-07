@@ -45,15 +45,12 @@ import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.InvitationTokenCodec
 import com.heymoa.workspace.application.WorkspaceInvitationRepository
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
@@ -109,9 +106,9 @@ import java.util.UUID
  */
 @Component
 class Fixtures(
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val workspaceStore: WorkspaceStore,
+    private val userStore: UserStore,
+    private val workspaceMemberStore: WorkspaceMemberStore,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteStore: NoteStore,
     private val agentChatJpaRepository: AgentChatJpaRepository,
@@ -135,17 +132,17 @@ class Fixtures(
     // ── 조각 ──────────────────────────────────────────────
 
     fun workspace(name: String = "제품팀", description: String? = null): Workspace =
-        workspaceJpaRepository.saveAndFlush(Workspace.create(name, description))
+        workspaceStore.saveAndFlush(Workspace.create(name, description))
 
     fun user(name: String = "테스트", email: String = uniqueEmail(), image: String? = null): User =
-        userJpaRepository.saveAndFlush(User(name, email, image))
+        userStore.saveAndFlush(User.create(name, email, image))
 
     fun member(
         workspace: Workspace,
         user: User,
         role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER,
-    ): WorkspaceMember = workspaceMemberJpaRepository.saveAndFlush(
-        WorkspaceMember(requireNotNull(workspace.id), requireNotNull(user.id), role),
+    ): WorkspaceMember = workspaceMemberStore.saveAndFlush(
+        WorkspaceMember.create(requireNotNull(workspace.id), requireNotNull(user.id), role),
     )
 
     /** 토큰 값은 암호문 자리에 아무 문자열이나 둔다 — 읽는 검사는 행이 있는지만 본다. */

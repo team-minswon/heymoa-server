@@ -14,6 +14,7 @@ import java.time.Clock
 @Service
 class AcceptWorkspaceInvitationService(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
+    private val invitationPendingHandler: InvitationPendingHandler,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
     private val clock: Clock,
 ) {
@@ -26,7 +27,7 @@ class AcceptWorkspaceInvitationService(
         if (invitation.inviteeUserId != userId) {
             throw InvitationAccessDeniedException()
         }
-        invitation.requirePendingAt(clock.instant())
+        invitationPendingHandler.require(invitation, clock.instant())
         // 초대 생성과 수락이 경합하면 이미 멤버인 사용자에게 PENDING 초대가 남을 수 있다.
         // 멤버 INSERT는 커밋 시점까지 밀려 유니크 제약 위반을 여기서 잡을 수 없으므로 락 획득 뒤 읽기로 막는다.
         if (workspaceMemberRepository.findByWorkspaceIdAndUserId(invitation.workspaceId, userId) != null) {
@@ -34,15 +35,16 @@ class AcceptWorkspaceInvitationService(
         }
 
         workspaceMemberRepository.save(
-            WorkspaceMember(
+            WorkspaceMember.create(
                 workspaceId = invitation.workspaceId,
                 userId = userId,
                 role = invitation.role,
             ),
         )
         invitation.accept()
+        val accepted = workspaceInvitationRepository.save(invitation)
 
         log.info("워크스페이스 초대 수락 완료: invitationId={}, userId={}", invitationId, userId)
-        return WorkspaceInvitationResult.from(invitation)
+        return WorkspaceInvitationResult.from(accepted)
     }
 }

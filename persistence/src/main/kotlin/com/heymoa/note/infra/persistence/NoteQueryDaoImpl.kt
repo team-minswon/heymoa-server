@@ -10,12 +10,12 @@ import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
-import com.heymoa.user.domain.QUser.Companion.user
-import com.heymoa.workspace.domain.QWorkspaceGuest.Companion.workspaceGuest
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.user.infra.persistence.QUserEntity.Companion.userEntity as user
+import com.heymoa.workspace.infra.persistence.QWorkspaceGuestEntity.Companion.workspaceGuestEntity as workspaceGuest
 
 @Repository
 class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao {
