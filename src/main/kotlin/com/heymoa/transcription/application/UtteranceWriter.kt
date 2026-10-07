@@ -1,10 +1,10 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.common.domain.BaseException
 import com.heymoa.common.infra.Traffic
 import com.heymoa.note.application.event.NoteTopicEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
+import com.heymoa.shared.domain.BaseException
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.TranscriptToken

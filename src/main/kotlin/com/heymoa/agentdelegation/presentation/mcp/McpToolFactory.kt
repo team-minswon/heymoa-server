@@ -1,13 +1,13 @@
 package com.heymoa.agentdelegation.presentation.mcp
 
 import com.heymoa.agentdelegation.application.dto.ActiveAgentDelegation
-import com.heymoa.common.domain.BaseException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeTraversalInvalidException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
+import com.heymoa.shared.domain.BaseException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.modelcontextprotocol.json.schema.jackson3.DefaultJsonSchemaValidator
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification

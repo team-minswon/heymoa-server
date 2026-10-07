@@ -1,10 +1,10 @@
 package com.heymoa.auth.presentation.api.security
 
 import com.heymoa.auth.application.DesktopAuthHandler
-import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import com.heymoa.integration.application.StartToolConnectionService
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
+import com.heymoa.shared.domain.BaseException
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory

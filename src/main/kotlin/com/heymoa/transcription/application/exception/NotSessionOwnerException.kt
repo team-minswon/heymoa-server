@@ -1,6 +1,6 @@
 package com.heymoa.transcription.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 /**
  * 이 전사 세션의 오디오를 보내는 기기의 주인이 아니다.

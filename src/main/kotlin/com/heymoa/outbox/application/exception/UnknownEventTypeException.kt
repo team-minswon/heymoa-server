@@ -1,6 +1,6 @@
 package com.heymoa.outbox.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 /**
  * 이 인스턴스가 모르는 이벤트 종류를 받았다. **삼키지 않는다** -- 배포 중이면 새 인스턴스가

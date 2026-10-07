@@ -1,6 +1,6 @@
 package com.heymoa.integration.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 class OAuthExchangeException(message: String? = null, cause: Throwable? = null) : BaseException(message, cause) {
     // 외부 토큰 엔드포인트(Linear·GitHub)가 타임아웃·5xx를 낼 때 RestClientException을 안고

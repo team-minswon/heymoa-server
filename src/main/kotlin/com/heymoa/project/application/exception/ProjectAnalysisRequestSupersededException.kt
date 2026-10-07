@@ -1,6 +1,6 @@
 package com.heymoa.project.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 /**
  * 같은 프로젝트·같은 목적에 더 새 요청이 보관돼 이 요청은 처리하지 않는다. 요청이 없는 것([ProjectAnalysisRequestNotFoundException])과

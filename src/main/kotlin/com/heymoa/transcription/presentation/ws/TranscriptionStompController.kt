@@ -1,7 +1,7 @@
 package com.heymoa.transcription.presentation.ws
 
-import com.heymoa.common.domain.BaseException
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.domain.BaseException
 import com.heymoa.transcription.application.TranscriptionAttachmentSink
 import com.heymoa.transcription.application.TranscriptionStreamHandler
 import com.heymoa.transcription.application.dto.ReconnectReason

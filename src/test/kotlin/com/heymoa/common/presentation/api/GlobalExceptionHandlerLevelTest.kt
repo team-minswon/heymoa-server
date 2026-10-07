@@ -6,12 +6,12 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.auth.application.exception.RefreshTokenFailureReason
-import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.integration.application.exception.OAuthExchangeException
 import com.heymoa.project.application.exception.ProjectAnalysisRequestNotFoundException
 import com.heymoa.project.application.exception.ProjectAnalysisRequestSupersededException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
+import com.heymoa.shared.domain.BaseException
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull

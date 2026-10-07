@@ -1,6 +1,6 @@
 package com.heymoa.workspace.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 /**
  * 연동이 회의를 잠그는 사이 그 임시 참여자가 **다른 회의에 추가됐다.**

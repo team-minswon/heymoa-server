@@ -2,7 +2,7 @@ package com.heymoa.analysis.presentation.api
 
 import com.heymoa.analysis.application.ReceiveMeetingAnalysisCallbackService
 import com.heymoa.analysis.application.RecordMeetingAnalysisRejectionHandler
-import com.heymoa.common.application.exception.AiResultInvalidException
+import com.heymoa.shared.application.exception.AiResultInvalidException
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
