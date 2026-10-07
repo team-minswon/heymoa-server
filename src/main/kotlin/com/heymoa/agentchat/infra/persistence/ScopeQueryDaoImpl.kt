@@ -29,4 +29,14 @@ class ScopeQueryDaoImpl(private val queryFactory: JPAQueryFactory) : ScopeQueryD
             .where(project.id.`in`(projectIds), project.workspaceId.eq(workspaceId))
             .fetch()
     }
+
+    override fun findProjectIdsOfNotes(noteIds: Collection<String>): Set<String> {
+        if (noteIds.isEmpty()) return emptySet()
+        return queryFactory
+            .select(note.projectId)
+            .from(note)
+            .where(note.id.`in`(noteIds))
+            .fetch()
+            .toSet()
+    }
 }

@@ -7,6 +7,7 @@ import com.heymoa.agentchat.application.exception.AgentChatStreamGoneException
 import com.heymoa.agentchat.application.exception.AgentChatSubscriptionRejectedException
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
 import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
+import com.heymoa.agentchat.application.exception.AgentScopeDeniedException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
@@ -369,6 +370,8 @@ class GlobalExceptionHandler {
         is NotApprovalOwnerException -> AppErrorType.NOT_APPROVAL_OWNER
 
         is AgentApprovalInvalidException -> AppErrorType.AGENT_APPROVAL_INVALID
+
+        is AgentScopeDeniedException -> AppErrorType.AGENT_SCOPE_DENIED
 
         is TranscriptAnalysisSnapshotRangeInvalidException -> AppErrorType.CONTEXT_SNAPSHOT_RANGE_INVALID
 

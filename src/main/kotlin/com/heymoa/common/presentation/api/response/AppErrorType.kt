@@ -134,6 +134,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     // 에이전트 내부 쓰기의 승인이 없거나 맞지 않는다. ai 는 다시 시도하지 않고 승인을 다시 받는다
     AGENT_APPROVAL_INVALID(HttpStatus.FORBIDDEN, "승인되지 않은 쓰기입니다."),
 
+    // 에이전트 내부 경로의 대상이 대화에 붙인 카드 범위 밖이다. ai 는 그 카드를 붙여 달라고 안내한다
+    AGENT_SCOPE_DENIED(HttpStatus.FORBIDDEN, "대화에 붙인 카드 범위 밖의 대상입니다."),
+
     // 실시간 맥락 분류 (PRO-33)
     CONTEXT_SNAPSHOT_RANGE_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "문맥 구간이 올바르지 않습니다."),
     CONTEXT_APPLY_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "적용할 수 없는 요청입니다."),
