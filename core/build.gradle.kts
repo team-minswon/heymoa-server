@@ -13,4 +13,11 @@ dependencies {
     // 옮겨 온 코드가 쓴다(APP-973). 루트가 이미 같은 버전으로 끌어오는 것이라 새 의존성이 아니다
     implementation("io.micrometer:micrometer-core")
     implementation("com.fasterxml.jackson.core:jackson-annotations")
+    // 옮겨 온 유스케이스·공용 타입이 쓴다(APP-951). 조립 모듈이 이미 같은 버전으로 선언하던 것이라 새 의존성이 아니다
+    implementation("tools.jackson.core:jackson-databind") // HeymoaAiJson·AiResultReading
+    implementation("org.springframework.boot:spring-boot-starter-validation") // AiResultReading(Validator)
+    // GetAuthSessionService(JwtDecoder)
+    implementation("org.springframework.security:spring-security-oauth2-jose")
+    // StartToolConnectionService·DesktopConnectionClaim(UriComponentsBuilder)
+    implementation("org.springframework:spring-web")
 }
