@@ -2,9 +2,9 @@ package com.heymoa.workspace.application
 
 import com.heymoa.common.infra.persistence.DbConstraint
 import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
-import com.heymoa.notification.application.AppendNotificationHandler
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
+import com.heymoa.shared.application.event.WorkspaceInvitationCreatedEvent
 import com.heymoa.shared.infra.InvitationRateLimitProperties
 import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
@@ -15,6 +15,7 @@ import com.heymoa.workspace.application.exception.InvitationRateLimitedException
 import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceOutboxEvent
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -27,7 +28,7 @@ class CreateWorkspaceInvitationService(
     private val userRepository: UserRepository,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
-    private val appendNotificationHandler: AppendNotificationHandler,
+    private val eventPublisher: ApplicationEventPublisher,
     private val invitationTokenCodec: InvitationTokenCodec,
     private val outboxEventRepository: OutboxEventRepository,
     private val rateLimit: InvitationRateLimitProperties,
@@ -89,7 +90,8 @@ class CreateWorkspaceInvitationService(
         }
         val invitationId = requireNotNull(invitation.id) { "저장된 초대 ID가 없습니다." }
         if (invitee != null) {
-            appendNotificationHandler.appendWorkspaceInvitation(requireNotNull(invitee.id), invitationId)
+            // 알림 리스너가 같은 트랜잭션에서 돈다 — 던지면 초대도 롤백된다
+            eventPublisher.publishEvent(WorkspaceInvitationCreatedEvent(requireNotNull(invitee.id), invitationId))
         }
 
         // **같은 트랜잭션이다.** 초대가 커밋되면 발송 의도도 같이 커밋된다 -- 초대만 남고

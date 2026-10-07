@@ -32,6 +32,7 @@
 
 listener | AgentChatStreamPump | ContextClosedEvent | SYNC
 listener | AgentChatStreamPump | LoadBalancerDrainingEvent | SYNC
+listener | AppendWorkspaceInvitationNotificationOnInvitationCreated | WorkspaceInvitationCreatedEvent | SYNC
 listener | ApplyLateMeetingRelationsHandler | RelationChangedEvent | SYNC
 listener | CreateDiarizationJobOnMeetingEnd | NoteAudioSealedAfterMeetingEndEvent | SYNC
 listener | CreateDiarizationJobOnMeetingEnd | NoteMeetingEndedEvent | SYNC
@@ -83,6 +84,7 @@ publish | ApproveMeetingReviewHandler#invoke | ProjectKnowledgeChangedEvent | tx
 publish | CaptureMeetingAnalysisRequestHandler#capture | MeetingAnalysisRequestCapturedEvent | tx=UNDECLARED(private 이고 호출자 invoke·automatic·retryable 이 @Transactional(REQUIRES_NEW))
 publish | CreateDiarizationJobOnMeetingEnd#createIfAudioRetained | DiarizationJobCreatedEvent | tx=UNDECLARED(SYNC 리스너가 부르는 연쇄 발행이라 종료·봉인 이벤트를 낸 트랜잭션 안. 받는 쪽은 커밋 뒤 조립 깨움)
 publish | CreateProjectTaskService#invoke | ProjectKnowledgeChangedEvent | tx=ANNOT
+publish | CreateWorkspaceInvitationService#invoke | WorkspaceInvitationCreatedEvent | tx=ANNOT
 publish | EndMeetingService#end | NoteMeetingEndedEvent | tx=UNDECLARED(TransactionTemplate.execute 안에서 호출됩니다. 어노테이션이 아니라 템플릿이 트랜잭션을 연다)
 publish | InterruptOpenTranscriptionSessionHandler#interrupt | NoteRecordingStoppedEvent | tx=UNDECLARED(호출자가 노트와 세션을 잠근 트랜잭션에서 부른다(KDoc). 받는 쪽은 NoteTopicEvent 의 fallbackExecution 리스너뿐이라 트랜잭션 유무와 무관)
 publish | LeaveWorkspaceService#invoke | WorkspaceMembershipEndedEvent | tx=ANNOT

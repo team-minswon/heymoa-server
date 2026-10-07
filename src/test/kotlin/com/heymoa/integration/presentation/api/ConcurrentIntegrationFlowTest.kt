@@ -5,8 +5,10 @@ import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import com.heymoa.integration.application.CompleteToolConnectionService
+import com.heymoa.integration.application.DesktopConnectionPort
 import com.heymoa.integration.application.OAuthStateHandler
 import com.heymoa.integration.application.StartToolConnectionService
+import com.heymoa.integration.application.dto.DesktopConnectionClaim
 import com.heymoa.integration.application.dto.ToolConnectionStartResult
 import com.heymoa.integration.infra.OAuthStateCodec
 import com.heymoa.integration.integrationProperties
@@ -36,6 +38,7 @@ class ConcurrentIntegrationFlowTest :
                     val complete = mockk<CompleteToolConnectionService>()
                     val flows = mockk<DesktopAuthHandler>()
                     val nativeResult = DesktopAuthHandler.BrowserResult("native-state", null, "workspace", provider)
+                    val port = mockk<DesktopConnectionPort>()
                     every { starts("workspace", "user", provider, false) } returns
                         ToolConnectionStartResult("https://provider.test?state=${webState.state}", webState.nonce)
                     every { starts("workspace", "user", provider, true) } returns
@@ -45,7 +48,8 @@ class ConcurrentIntegrationFlowTest :
                         )
                     every { flows.authenticate("ticket", "user") } returns nativeResult
                     every { flows.awaitProvider("ticket", desktopState.state) } returns Unit
-                    every { flows.claimProvider(desktopState.state, provider) } returns nativeResult
+                    every { port.claimProvider(desktopState.state, provider) } returns
+                        DesktopConnectionClaim("native-state", provider)
                     // 실제 서명/nonce 검증을 통과해야 provider 연결을 완료한 것으로 취급한다.
                     every { complete(any(), any(), "code") } answers {
                         states.verify(firstArg(), secondArg()).provider
@@ -57,7 +61,7 @@ class ConcurrentIntegrationFlowTest :
                             mockk(),
                             mockk(),
                             properties,
-                            flows,
+                            port,
                             states,
                             "https://api.test",
                         )
