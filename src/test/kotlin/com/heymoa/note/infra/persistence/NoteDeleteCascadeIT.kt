@@ -12,9 +12,11 @@ import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
 import com.heymoa.analysis.infra.persistence.MeetingItemEvidenceJpaRepository
 import com.heymoa.analysis.infra.persistence.MeetingItemJpaRepository
+import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TranscriptGapStore
 import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
@@ -38,7 +40,7 @@ import java.time.Instant
  * 대화까지 사라지면 그 말이 성립하지 않는다. 아래 둘째 테스트가 그 **끊김**을 지킨다.
  */
 class NoteDeleteCascadeIT(
-    private val noteJpaRepository: NoteJpaRepository,
+    private val noteStore: NoteStore,
     private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
     private val transcriptSegmentJpaRepository: TranscriptSegmentStore,
     private val transcriptGapJpaRepository: TranscriptGapStore,
@@ -49,6 +51,7 @@ class NoteDeleteCascadeIT(
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val toolApprovalRepository: ToolApprovalRepository,
     private val noteParticipantJpaRepository: NoteParticipantJpaRepository,
+    private val noteParticipantRepository: NoteParticipantRepository,
     private val userJpaRepository: UserJpaRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
@@ -85,14 +88,15 @@ class NoteDeleteCascadeIT(
         val participantUser = userJpaRepository.saveAndFlush(
             User("참여자", "participant@example.com", null),
         )
-        val participant = noteParticipantJpaRepository.saveAndFlush(
-            NoteParticipant.member(noteId, requireNotNull(participantUser.id)),
-        )
+        val participant = noteParticipantRepository.saveAll(
+            listOf(NoteParticipant.member(noteId, requireNotNull(participantUser.id))),
+        ).single()
+        noteParticipantJpaRepository.flush()
 
-        noteJpaRepository.delete(note)
-        noteJpaRepository.flush()
+        noteStore.delete(note)
+        noteStore.flush()
 
-        assertThat(noteJpaRepository.findById(noteId)).isEmpty
+        assertThat(noteStore.findById(noteId)).isEmpty
         assertThat(transcriptionSessionJpaRepository.findById(requireNotNull(session.id))).isEmpty
         assertThat(transcriptSegmentJpaRepository.findById(requireNotNull(segment.id))).isEmpty
         assertThat(transcriptGapJpaRepository.findById(requireNotNull(gap.id))).isEmpty
@@ -117,11 +121,11 @@ class NoteDeleteCascadeIT(
             ToolApproval.create(approvalId, chatId, null, fixture.userId, "notion.create_page", "회의록 페이지를 만듭니다", null),
         )
 
-        val note = requireNotNull(noteJpaRepository.findById(fixture.noteId).orElse(null))
-        noteJpaRepository.delete(note)
-        noteJpaRepository.flush()
+        val note = requireNotNull(noteStore.findById(fixture.noteId).orElse(null))
+        noteStore.delete(note)
+        noteStore.flush()
 
-        assertThat(noteJpaRepository.findById(fixture.noteId)).isEmpty
+        assertThat(noteStore.findById(fixture.noteId)).isEmpty
         assertThat(agentChatJpaRepository.findById(chatId)).isPresent
         assertThat(toolApprovalJpaRepository.findById(approvalId)).isPresent
     }

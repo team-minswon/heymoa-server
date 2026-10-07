@@ -49,20 +49,20 @@ class EndMeetingService(
     }
 
     private fun end(userId: String, noteId: String): NoteResult {
-        val (note, project) = noteAccessHandler.requireNoteWithProjectForUpdate(userId, noteId)
-        when (note.endBlock { openSessionCleanupHandler.isRecording(noteId) }) {
+        val (ended, project) = noteAccessHandler.requireNoteWithProjectForUpdate(userId, noteId)
+        when (ended.endBlock { openSessionCleanupHandler.isRecording(noteId) }) {
             EndBlock.ALREADY_ENDED -> throw MeetingAlreadyEndedException()
             EndBlock.NOT_STARTED -> throw MeetingNotStartedException()
             EndBlock.RECORDING -> throw MeetingRecordingException()
             null -> Unit
         }
-        note.endMeeting(clock.instant())
+        ended.endMeeting(clock.instant())
         // 여기 남은 열린 세션은 만료된 READY 뿐이다. 열린 세션 정리는 ENDED 에서 pause 하지 않는다.
-        openSessionCleanupHandler.interruptOpenSession(note, TranscriptionSessionEndReason.MEETING_ENDED)
+        openSessionCleanupHandler.interruptOpenSession(ended, TranscriptionSessionEndReason.MEETING_ENDED)
         // @LastModifiedDate는 flush 때 갱신된다. PostgreSQL timestamp는 마이크로초까지
         // 저장하므로, 메모리의 나노초 값을 그대로 응답하면 직후 GET과 달라질 수 있다.
-        noteRepository.flush()
-        noteRepository.refresh(note)
+        // 노트 모델은 변경 감지로 저장되지 않아 여기서 저장하며, DB 가 저장한 그대로 되읽은 모델을 응답에 쓴다.
+        val note = noteRepository.saveAndRefresh(ended)
         val timing = noteQueryDao.findTimingSnapshotByNoteId(noteId)
         eventPublisher.publishEvent(
             NoteMeetingEndedEvent(

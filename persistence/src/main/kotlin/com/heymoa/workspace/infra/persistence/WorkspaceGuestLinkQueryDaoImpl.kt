@@ -2,8 +2,8 @@ package com.heymoa.workspace.infra.persistence
 
 import com.heymoa.diarization.domain.QSegmentSpeakerAssignment
 import com.heymoa.diarization.domain.QSpeakerAssignment
-import com.heymoa.note.domain.QNote.Companion.note
-import com.heymoa.note.domain.QNoteParticipant
+import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
+import com.heymoa.note.infra.persistence.QNoteParticipantEntity
 import com.heymoa.workspace.application.WorkspaceGuestLinkQueryDao
 import com.heymoa.workspace.application.dto.GuestLinkPlanProjection
 import com.heymoa.workspace.application.dto.QGuestLinkPlanProjection
@@ -26,8 +26,8 @@ class WorkspaceGuestLinkQueryDaoImpl(private val queryFactory: JPAQueryFactory) 
      * 처리하게 된다. 쓰는 쪽은 어차피 「붙었나」만 본다.
      */
     override fun findLinkPlan(guestId: String, targetUserId: String): List<GuestLinkPlanProjection> {
-        val guestParticipant = QNoteParticipant("guestParticipant")
-        val accountParticipant = QNoteParticipant("accountParticipant")
+        val guestParticipant = QNoteParticipantEntity("guestParticipant")
+        val accountParticipant = QNoteParticipantEntity("accountParticipant")
         val guestAssignment = QSpeakerAssignment("guestAssignment")
         val guestSegmentAssignment = QSegmentSpeakerAssignment("guestSegmentAssignment")
 
@@ -48,20 +48,20 @@ class WorkspaceGuestLinkQueryDaoImpl(private val queryFactory: JPAQueryFactory) 
             .select(
                 QGuestLinkPlanProjection(
                     guestParticipant.noteId,
-                    note.title,
+                    noteEntity.title,
                     guestParticipant.id,
                     hasSpeaker,
                     accountParticipant.id,
                 ),
             )
             .from(guestParticipant)
-            .join(note).on(note.id.eq(guestParticipant.noteId))
+            .join(noteEntity).on(noteEntity.id.eq(guestParticipant.noteId))
             .leftJoin(accountParticipant).on(
                 accountParticipant.noteId.eq(guestParticipant.noteId)
                     .and(accountParticipant.userId.eq(targetUserId)),
             )
             .where(guestParticipant.guestId.eq(guestId))
-            .orderBy(note.createdAt.desc(), guestParticipant.noteId.asc())
+            .orderBy(noteEntity.createdAt.desc(), guestParticipant.noteId.asc())
             .fetch()
     }
 }

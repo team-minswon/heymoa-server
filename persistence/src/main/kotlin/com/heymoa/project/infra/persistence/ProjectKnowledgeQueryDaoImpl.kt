@@ -6,7 +6,7 @@ import com.heymoa.analysis.application.dto.QKnowledgeNodeOrigin
 import com.heymoa.analysis.domain.QMeetingReview.Companion.meetingReview
 import com.heymoa.analysis.domain.QMeetingReviewItemRecord
 import com.heymoa.analysis.domain.QReviewCitation
-import com.heymoa.note.domain.QNote.Companion.note
+import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
 import com.heymoa.project.application.dto.KnowledgeChange
 import com.heymoa.project.application.dto.KnowledgeRelationRow
@@ -161,13 +161,13 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
                 node.kind,
                 node.content,
                 meetingReview.noteId,
-                note.title,
+                noteEntity.title,
                 meetingApproval.createdAt,
                 node.endedAt,
             ),
         ).from(meetingReview).join(meetingReview.records, node)
             .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
-            .join(note).on(note.id.eq(meetingReview.noteId))
+            .join(noteEntity).on(noteEntity.id.eq(meetingReview.noteId))
             .where(nodeScope(projectId), node.itemId.`in`(itemIds))
             .fetch()
     }
@@ -295,7 +295,8 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         } else {
             query.select(node.itemId, meetingReview.noteId).from(meetingReview).join(meetingReview.records, node)
                 .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
-                .join(note).on(note.id.eq(meetingReview.noteId)).join(project).on(project.id.eq(note.projectId))
+                .join(noteEntity).on(noteEntity.id.eq(meetingReview.noteId))
+                .join(project).on(project.id.eq(noteEntity.projectId))
                 .where(inWorkspace, node.included.isTrue, node.itemId.`in`(itemIds)).fetch()
                 .map { requireNotNull(it.get(node.itemId)) to requireNotNull(it.get(meetingReview.noteId)) }
         }
@@ -304,7 +305,8 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
             emptyList()
         } else {
             query.select(node.taskId, meetingReview.noteId).from(meetingReview).join(meetingReview.records, node)
-                .join(note).on(note.id.eq(meetingReview.noteId)).join(project).on(project.id.eq(note.projectId))
+                .join(noteEntity).on(noteEntity.id.eq(meetingReview.noteId))
+                .join(project).on(project.id.eq(noteEntity.projectId))
                 .where(inWorkspace, node.taskId.`in`(itemIds)).fetch()
                 .map { requireNotNull(it.get(node.taskId)) to requireNotNull(it.get(meetingReview.noteId)) }
         }
@@ -313,7 +315,8 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         } else {
             query.select(relation.id, meetingApproval.noteId).from(relation)
                 .join(meetingApproval).on(meetingApproval.id.eq(relation.approvalId))
-                .join(note).on(note.id.eq(meetingApproval.noteId)).join(project).on(project.id.eq(note.projectId))
+                .join(noteEntity).on(noteEntity.id.eq(meetingApproval.noteId))
+                .join(project).on(project.id.eq(noteEntity.projectId))
                 .where(inWorkspace, relation.id.`in`(relationIds)).fetch()
                 .associate { requireNotNull(it.get(relation.id)) to requireNotNull(it.get(meetingApproval.noteId)) }
         }
@@ -324,9 +327,10 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         val titles = if (meetings.isEmpty()) {
             emptyMap()
         } else {
-            query.select(note.id, note.title).from(note).join(project).on(project.id.eq(note.projectId))
-                .where(inWorkspace, note.id.`in`(meetings.toSet())).fetch()
-                .associate { requireNotNull(it.get(note.id)) to requireNotNull(it.get(note.title)) }
+            query.select(noteEntity.id, noteEntity.title).from(noteEntity)
+                .join(project).on(project.id.eq(noteEntity.projectId))
+                .where(inWorkspace, noteEntity.id.`in`(meetings.toSet())).fetch()
+                .associate { requireNotNull(it.get(noteEntity.id)) to requireNotNull(it.get(noteEntity.title)) }
         }
         // 준 판을 누가 썼나. 그 판의 이력 행이 확정 기록이 아니면 멤버가 쓴 것이다. 노드 ID 는 이력 표에 없어 걸리지 않는다
         val revision = projectTaskRevision
@@ -521,8 +525,8 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         if (segmentIds.isEmpty()) return emptyList()
         val s = transcriptSegment
         val select = query.select(QKnowledgeEvidenceRow(s.id, s.noteId, s.text, s.startedAtMs))
-            .from(s).join(note).on(note.id.eq(s.noteId))
-            .where(note.projectId.eq(projectId), s.id.`in`(segmentIds), after?.let { s.id.gt(it) })
+            .from(s).join(noteEntity).on(noteEntity.id.eq(s.noteId))
+            .where(noteEntity.projectId.eq(projectId), s.id.`in`(segmentIds), after?.let { s.id.gt(it) })
             .orderBy(s.id.asc())
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
         return rows.map {

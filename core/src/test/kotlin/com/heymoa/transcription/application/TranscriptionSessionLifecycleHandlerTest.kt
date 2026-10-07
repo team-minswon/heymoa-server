@@ -41,7 +41,7 @@ class TranscriptionSessionLifecycleHandlerTest :
         val now = Instant.parse("2026-07-13T00:00:00Z")
         val repository = mockk<TranscriptionSessionRepository> { every { save(any()) } answers { firstArg() } }
         val noteAccessHandler = mockk<NoteAccessHandler>()
-        val noteRepository = mockk<NoteRepository>()
+        val noteRepository = mockk<NoteRepository> { every { save(any()) } answers { firstArg() } }
         val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
         val audioObjectRepository = mockk<AudioObjectRepository>()
         val segmentRepository = mockk<TranscriptSegmentRepository> { every { maxEndedAtMs(any()) } returns null }

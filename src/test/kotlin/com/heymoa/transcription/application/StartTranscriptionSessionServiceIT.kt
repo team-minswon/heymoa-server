@@ -7,7 +7,6 @@ import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
@@ -15,6 +14,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TranscriptAudioObjectStore
 import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
@@ -44,7 +44,7 @@ class StartTranscriptionSessionServiceIT(
     private val sessionJpaRepository: TranscriptionSessionStore,
     private val audioObjectJpaRepository: TranscriptAudioObjectStore,
     private val segmentJpaRepository: TranscriptSegmentStore,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val noteStore: NoteStore,
     private val fixtures: Fixtures,
     private val clock: Clock,
     private val jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate,
@@ -166,9 +166,9 @@ class StartTranscriptionSessionServiceIT(
         val started = service(command(fixture)).session
         activeWithLease(started.sessionId, attachedAt = clock.instant().minusSeconds(600))
         val noteId = requireNotNull(fixture.note.id)
-        val note = noteJpaRepository.findById(noteId).orElseThrow()
+        val note = noteStore.findById(noteId).orElseThrow()
         note.seal(RecordingSeal.COMPLETE)
-        noteJpaRepository.saveAndFlush(note)
+        noteStore.saveAndFlush(note)
         audioObjectJpaRepository.saveAndFlush(
             AudioObject.create(
                 transcriptionSessionId = started.sessionId,
@@ -190,7 +190,7 @@ class StartTranscriptionSessionServiceIT(
         val closed = requireNotNull(sessionJpaRepository.findById(started.sessionId).orElse(null))
         assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
         assertThat(closed.endReason).isEqualTo(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT)
-        val reloaded = noteJpaRepository.findById(noteId).orElseThrow()
+        val reloaded = noteStore.findById(noteId).orElseThrow()
         assertThat(reloaded.recordingSeal).isEqualTo(RecordingSeal.TRUNCATED)
         assertThat(reloaded.audioRetained).isTrue()
         assertThat(reloaded.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
@@ -274,7 +274,7 @@ class StartTranscriptionSessionServiceIT(
         assertThat(interrupted.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
         assertThat(interrupted.endReason).isEqualTo(TranscriptionSessionEndReason.READY_TIMEOUT)
         assertThat(created.sessionId).isNotEqualTo(expired.id)
-        val note = noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow()
+        val note = noteStore.findById(requireNotNull(fixture.note.id)).orElseThrow()
         assertThat(note.recordingSeal).isNull()
         assertThat(note.audioRetained).isFalse()
         assertThat(applicationEvents.stream(NoteRecordingStoppedEvent::class.java)).isEmpty()
@@ -285,7 +285,7 @@ class StartTranscriptionSessionServiceIT(
         val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         fixture.note.endMeeting(clock.instant())
-        noteJpaRepository.saveAndFlush(fixture.note)
+        noteStore.saveAndFlush(fixture.note)
 
         assertThatThrownBy { service(command(fixture)) }
             .isInstanceOf(MeetingAlreadyEndedException::class.java)
@@ -297,7 +297,7 @@ class StartTranscriptionSessionServiceIT(
 
         service(command(fixture))
 
-        val note = noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow()
+        val note = noteStore.findById(requireNotNull(fixture.note.id)).orElseThrow()
         assertThat(note.meetingStartedById).isEqualTo(fixture.user.id)
         assertThat(note.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
         assertThat(applicationEvents.stream(NoteMeetingStartedEvent::class.java).map { it.noteId })
@@ -309,11 +309,11 @@ class StartTranscriptionSessionServiceIT(
         val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         fixture.note.pauseMeeting()
-        noteJpaRepository.saveAndFlush(fixture.note)
+        noteStore.saveAndFlush(fixture.note)
 
         service(command(fixture))
 
-        val note = noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow()
+        val note = noteStore.findById(requireNotNull(fixture.note.id)).orElseThrow()
         assertThat(note.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
     }
 
@@ -323,7 +323,7 @@ class StartTranscriptionSessionServiceIT(
         val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         fixture.note.pauseMeeting()
-        noteJpaRepository.saveAndFlush(fixture.note)
+        noteStore.saveAndFlush(fixture.note)
         val other = fixtures.addMember(fixture.workspace, "참여자")
 
         val result =
@@ -332,7 +332,7 @@ class StartTranscriptionSessionServiceIT(
         val created = sessionJpaRepository.findById(result.sessionId).orElseThrow()
         assertThat(created.startedByUserId).isEqualTo(requireNotNull(other.id))
         // 시작자 기록은 처음 시작한 사람 그대로다. 그것은 여전히 사실이다.
-        assertThat(noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow().meetingStartedById)
+        assertThat(noteStore.findById(requireNotNull(fixture.note.id)).orElseThrow().meetingStartedById)
             .isEqualTo(requireNotNull(fixture.user.id))
     }
 
@@ -344,7 +344,7 @@ class StartTranscriptionSessionServiceIT(
     fun `열린 세션이 있으면 누가 눌러도 이미 녹음 중으로 거부한다`() {
         val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
-        noteJpaRepository.saveAndFlush(fixture.note)
+        noteStore.saveAndFlush(fixture.note)
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
             requireNotNull(fixture.user.id),

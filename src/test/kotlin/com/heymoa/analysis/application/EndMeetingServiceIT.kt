@@ -37,6 +37,22 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
         assertThat(ended.meetingEndedAt).isNotNull()
     }
 
+    /** 도메인 모델이 영속 엔티티를 쥐지 않아도 응답의 감사 시각이 DB 가 저장한 그대로(마이크로초)여야 직후 GET 과 맞는다 (APP-978). */
+    @Test
+    fun `종료 응답의 갱신 시각은 직후 조회한 노트의 갱신 시각과 같다`() {
+        val fixture = fixtures.memberWithNote()
+        startAndPause(fixture)
+        val userId = requireNotNull(fixture.user.id)
+        val noteId = requireNotNull(fixture.note.id)
+
+        val ended = service(userId, noteId)
+        val reloaded = getNoteService(userId, noteId)
+
+        assertThat(ended.updatedAt).isEqualTo(reloaded.updatedAt)
+        assertThat(ended.updatedAt).isEqualTo(ended.updatedAt.truncatedTo(ChronoUnit.MICROS))
+        assertThat(ended.createdAt).isEqualTo(reloaded.createdAt)
+    }
+
     @Test
     fun `회의를 종료하면 종료 시각이 상태와 함께 기록된다`() {
         val fixture = fixtures.memberWithNote()

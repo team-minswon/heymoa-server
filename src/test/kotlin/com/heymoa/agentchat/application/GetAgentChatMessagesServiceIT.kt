@@ -8,10 +8,10 @@ import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TurnStreams
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
@@ -24,7 +24,7 @@ class GetAgentChatMessagesServiceIT(
     private val service: GetAgentChatMessagesService,
     private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
     private val fixtures: Fixtures,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val noteStore: NoteStore,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val startHandler: StartAgentChatTurnHandler,
     private val settleHandler: SettleAgentChatTurnHandler,
@@ -121,7 +121,7 @@ class GetAgentChatMessagesServiceIT(
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "저장 당시 제목"))),
         )
-        noteJpaRepository.saveAndFlush(f.note.apply { updateTitle("이름이 바뀐 회의") })
+        noteStore.saveAndFlush(f.note.apply { updateTitle("이름이 바뀐 회의") })
 
         assertThat(service(f.userId, chatId).messages.single().scope.single().title).isEqualTo("이름이 바뀐 회의")
     }
@@ -137,8 +137,8 @@ class GetAgentChatMessagesServiceIT(
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "지워질 회의"))),
         )
-        noteJpaRepository.deleteById(f.noteId)
-        noteJpaRepository.flush()
+        noteStore.deleteById(f.noteId)
+        noteStore.flush()
 
         val scope = service(f.userId, chatId).messages.single().scope
         // 항목 자체는 안 사라진다 — 그때 무엇을 봤는지는 기록이고, 살아 있는지만 지금 판정한다.

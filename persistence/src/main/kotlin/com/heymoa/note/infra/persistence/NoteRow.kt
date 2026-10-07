@@ -1,10 +1,12 @@
-package com.heymoa.note.application.dto
+package com.heymoa.note.infra.persistence
 
+import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.domain.MeetingStatus
 import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 
-data class NoteProjection @QueryProjection constructor(
+/** Querydsl 이 읽는 행이다. 포트로 나가지 않고 [NoteQueryDaoImpl] 이 목록 투영으로 조립한다. */
+data class NoteRow @QueryProjection constructor(
     val noteId: String,
     val projectId: String,
     val projectName: String,
@@ -29,15 +31,5 @@ data class NoteProjection @QueryProjection constructor(
             email = requireNotNull(meetingStartedByEmail) { "시작자 이메일이 없습니다: userId=$id" },
             image = meetingStartedByImage,
         )
-    }
-}
-
-data class NoteTimingSnapshot(
-    val meetingStartedAt: Instant?,
-    val recordedDurationMs: Long,
-    val activeSessionStartedAt: Instant?,
-) {
-    companion object {
-        val EMPTY = NoteTimingSnapshot(null, 0, null)
     }
 }

@@ -3,6 +3,10 @@ package com.heymoa.note.application
 import com.heymoa.note.domain.NoteParticipant
 
 interface NoteParticipantRepository {
+    /**
+     * id 가 없으면 새 행, 있으면 바뀐 주인을 반영한다(`linkToAccount` 뒤). 돌려주는 것은 id 와 감사 시각이 채워진 새
+     * 인스턴스이고 넘긴 순서를 지킨다.
+     */
     fun saveAll(participants: List<NoteParticipant>): List<NoteParticipant>
 
     fun findAllByNoteId(noteId: String): List<NoteParticipant>

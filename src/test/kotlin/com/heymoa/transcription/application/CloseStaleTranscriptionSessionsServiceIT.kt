@@ -4,12 +4,12 @@ import ch.qos.logback.classic.Level
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TranscriptAudioObjectStore
 import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
@@ -40,7 +40,7 @@ class CloseStaleTranscriptionSessionsServiceIT(
     @Autowired private val sessionJpaRepository: TranscriptionSessionStore,
     @Autowired private val audioObjectJpaRepository: TranscriptAudioObjectStore,
     @Autowired private val segmentJpaRepository: TranscriptSegmentStore,
-    @Autowired private val noteJpaRepository: NoteJpaRepository,
+    @Autowired private val noteStore: NoteStore,
     @Autowired private val fixtures: Fixtures,
     @Autowired private val clock: Clock,
     @Autowired private val transactionManager: PlatformTransactionManager,
@@ -57,7 +57,7 @@ class CloseStaleTranscriptionSessionsServiceIT(
 
         val closed = requireNotNull(sessionJpaRepository.findById(requireNotNull(session.id)).orElse(null))
         assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
-        val note = requireNotNull(noteJpaRepository.findById(closed.noteId).orElse(null))
+        val note = requireNotNull(noteStore.findById(closed.noteId).orElse(null))
         assertThat(note.meetingStatus).isEqualTo(MeetingStatus.PAUSED)
     }
 
@@ -78,7 +78,7 @@ class CloseStaleTranscriptionSessionsServiceIT(
 
         service()
 
-        val note = requireNotNull(noteJpaRepository.findById(session.noteId).orElse(null))
+        val note = requireNotNull(noteStore.findById(session.noteId).orElse(null))
         assertThat(note.recordingSeal).isEqualTo(RecordingSeal.TRUNCATED)
     }
 
@@ -101,7 +101,7 @@ class CloseStaleTranscriptionSessionsServiceIT(
 
         service()
 
-        val note = noteJpaRepository.findById(session.noteId).orElseThrow()
+        val note = noteStore.findById(session.noteId).orElseThrow()
         assertThat(note.audioRetained).isTrue()
         assertThat(note.recordingSeal).isEqualTo(RecordingSeal.TRUNCATED)
         assertThat(applicationEvents.stream(NoteRecordingStoppedEvent::class.java).map { it.transcriptionSessionId })
@@ -293,7 +293,7 @@ class CloseStaleTranscriptionSessionsServiceIT(
         commitBehind(
             transactionManager,
             held = {
-                noteJpaRepository.findByIdForUpdate(session.noteId)
+                noteStore.findByIdForUpdate(session.noteId)
                 val completing = requireNotNull(sessionJpaRepository.findByIdForUpdate(sessionId))
                 completing.recordAudio(16_000, 16_000)
                 completing.complete(clock.instant())
@@ -323,7 +323,7 @@ class CloseStaleTranscriptionSessionsServiceIT(
         val fixture = fixtures.memberWithNote()
         val note = fixture.note
         note.startMeetingBy(requireNotNull(fixture.user.id))
-        noteJpaRepository.saveAndFlush(note)
+        noteStore.saveAndFlush(note)
         val session = TranscriptionSession.create(requireNotNull(note.id), null, startedAt.plusSeconds(60))
         session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         attachedAt?.let { session.attach(null, it) }

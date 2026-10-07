@@ -1,10 +1,10 @@
 package com.heymoa.transcription.application
 
 import ch.qos.logback.classic.Level
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.support.log.LogCapture
@@ -27,7 +27,7 @@ class PersistTranscriptSegmentHandlerIT(
     private val sessionJpaRepository: TranscriptionSessionStore,
     private val segmentJpaRepository: TranscriptSegmentStore,
     private val fixtures: Fixtures,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val noteStore: NoteStore,
     private val transcriptQueryDao: TranscriptQueryDao,
     private val clock: Clock,
 ) : AbstractIntegrationTest() {
@@ -201,7 +201,7 @@ class PersistTranscriptSegmentHandlerIT(
         val note = fixtures.noteOnly()
         note.startMeetingBy(requireNotNull(fixtures.user().id))
         note.endMeeting(clock.instant())
-        noteJpaRepository.saveAndFlush(note)
+        noteStore.saveAndFlush(note)
 
         assertRejected(
             completedSession(closedAgo = Duration.ofSeconds(1), noteId = requireNotNull(note.id)),
@@ -239,7 +239,7 @@ class PersistTranscriptSegmentHandlerIT(
         val note = fixtures.noteOnly()
         note.startMeetingBy(requireNotNull(fixtures.user().id))
         note.endMeeting(clock.instant())
-        noteJpaRepository.saveAndFlush(note)
+        noteStore.saveAndFlush(note)
         val session = closedSession(closedAgo = Duration.ofSeconds(1), noteId = requireNotNull(note.id))
 
         assertRejected(session, Level.WARN)

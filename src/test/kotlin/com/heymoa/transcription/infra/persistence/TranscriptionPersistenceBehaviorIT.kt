@@ -2,12 +2,12 @@ package com.heymoa.transcription.infra.persistence
 
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.TranscriptionSessionRepository
@@ -34,7 +34,7 @@ class TranscriptionPersistenceBehaviorIT(
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val sessions: TranscriptionSessionStore,
     private val segmentJpaRepository: TranscriptSegmentStore,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val noteStore: NoteStore,
     private val noteRepository: NoteRepository,
     private val sessionRepository: TranscriptionSessionRepository,
     private val transactionManager: PlatformTransactionManager,
@@ -170,20 +170,22 @@ class TranscriptionPersistenceBehaviorIT(
     }
 
     @Test
-    fun `세션은 명시 저장하고 회의는 변경 감지로 두 변경이 커밋에 실린다`() {
+    fun `세션과 회의를 명시 저장하면 두 변경이 커밋에 실린다`() {
         val fixture = fixtures.memberWithNote()
         val noteId = requireNotNull(fixture.note.id)
         val userId = requireNotNull(fixture.user.id)
         val sessionId = requireNotNull(saveActive(noteId).id)
 
         tx.execute {
-            requireNotNull(noteRepository.findByIdForUpdate(noteId)).startMeetingBy(userId)
+            val lockedNote = requireNotNull(noteRepository.findByIdForUpdate(noteId))
+            lockedNote.startMeetingBy(userId)
+            noteRepository.save(lockedNote)
             val locked = requireNotNull(sessions.findByIdForUpdate(sessionId))
             locked.complete(T0.plusSeconds(30))
             sessions.save(locked)
         }
 
-        val savedNote = noteJpaRepository.findById(noteId).orElseThrow()
+        val savedNote = noteStore.findById(noteId).orElseThrow()
         assertThat(savedNote.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
         assertThat(savedNote.meetingStartedById).isEqualTo(userId)
         val savedSession = sessions.findById(sessionId).orElseThrow()
@@ -192,18 +194,20 @@ class TranscriptionPersistenceBehaviorIT(
     }
 
     @Test
-    fun `롤백한 트랜잭션의 변경 감지 결과는 남지 않는다`() {
+    fun `롤백한 트랜잭션의 노트 변경은 남지 않는다`() {
         val fixture = fixtures.memberWithNote()
         val noteId = requireNotNull(fixture.note.id)
 
         runCatching {
             tx.execute {
-                requireNotNull(noteRepository.findByIdForUpdate(noteId)).startMeetingBy(requireNotNull(fixture.user.id))
+                val locked = requireNotNull(noteRepository.findByIdForUpdate(noteId))
+                locked.startMeetingBy(requireNotNull(fixture.user.id))
+                noteRepository.save(locked)
                 error("롤백")
             }
         }
 
-        assertThat(noteJpaRepository.findById(noteId).orElseThrow().meetingStatus).isEqualTo(MeetingStatus.NOT_STARTED)
+        assertThat(noteStore.findById(noteId).orElseThrow().meetingStatus).isEqualTo(MeetingStatus.NOT_STARTED)
     }
 
     @Test

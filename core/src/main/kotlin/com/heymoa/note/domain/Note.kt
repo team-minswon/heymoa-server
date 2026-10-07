@@ -1,36 +1,35 @@
 package com.heymoa.note.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.shared.domain.singleLine
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
 import java.time.Instant
 
-@Entity
-@Table(name = "notes")
+/**
+ * 회의 노트의 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `NoteEntity` 가 한다(APP-978).
+ *
+ * [id] 와 감사 시각([createdAt]·[updatedAt])은 **저장 전에는 null** 이고, 저장소의 `save` 가 돌려준 인스턴스에 채워진다.
+ * 저장에 넘긴 인스턴스는 저장 뒤에도 id 가 없다 — 저장 뒤에 id 가 필요하면 `save` 의 반환값을 쓴다.
+ *
+ * 이 모델은 영속 컨텍스트에 붙어 있지 않아 **변경 감지로 저장되지 않는다.** 상태를 바꾼 서비스가 `save` 를 명시한다.
+ * 노트와 전사 세션은 한 트랜잭션 단위이고 잠금 순서(노트 → 세션)가 계약이다(`NoteSessionLock`).
+ */
 class Note private constructor(
-    @Column(length = 13, nullable = false)
+    val id: String?,
     val projectId: String,
     title: String,
-) : AuditableEntity() {
-    @Id
-    @Tsid
-    @Column(length = 13, nullable = false, updatable = false)
-    val id: String? = null
-
-    @Column(length = MAX_TITLE_LENGTH, nullable = false)
+    meetingStatus: MeetingStatus,
+    meetingStartedAt: Instant?,
+    meetingEndedAt: Instant?,
+    meetingStartedById: String?,
+    recordingSeal: RecordingSeal?,
+    audioRetained: Boolean,
+    val createdAt: Instant?,
+    val updatedAt: Instant?,
+) {
     var title: String = normalizeTitle(title)
-        protected set
+        private set
 
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20, nullable = false)
-    var meetingStatus: MeetingStatus = MeetingStatus.NOT_STARTED
-        protected set
+    var meetingStatus: MeetingStatus = meetingStatus
+        private set
 
     /**
      * 처음 녹음이 시작된 시각. **한 번 찍히면 안 바뀐다** — 중지하고 다시 시작해도 회의가
@@ -39,17 +38,14 @@ class Note private constructor(
      * 전사 세션에서 `min(started_at)` 으로 조립하던 값을 컬럼으로 올렸다. 조회에서는 조립해도
      * 되지만 **실시간 이벤트가 이 값을 실으려면** 발행 지점마다 세션 조회가 하나씩 늘어난다.
      */
-    @Column(name = "meeting_started_at")
-    var meetingStartedAt: Instant? = null
-        protected set
+    var meetingStartedAt: Instant? = meetingStartedAt
+        private set
 
-    @Column(name = "meeting_ended_at")
-    var meetingEndedAt: Instant? = null
-        protected set
+    var meetingEndedAt: Instant? = meetingEndedAt
+        private set
 
-    @Column(name = "meeting_started_by_user_id", length = 13)
-    var meetingStartedById: String? = null
-        protected set
+    var meetingStartedById: String? = meetingStartedById
+        private set
 
     /**
      * 봉인 판정 (APP-414). `null` 은 오류가 아니라 **아직 판정 전**이라는 뜻이다 —
@@ -57,19 +53,16 @@ class Note private constructor(
      *
      * 실제 판정은 [APP-417] 이 세션 종료와 함께 찍는다.
      */
-    @Enumerated(EnumType.STRING)
-    @Column(length = 16)
-    var recordingSeal: RecordingSeal? = null
-        protected set
+    var recordingSeal: RecordingSeal? = recordingSeal
+        private set
 
     /**
      * 소리가 S3 에 남았나 (APP-416). **`false` 면 화자 분리를 못 한다.**
      *
      * 옛 노트는 전사만 있고 소리가 없다 — 「봉인은 COMPLETE 인데 조립은 못 한다」가 정상 조합이다.
      */
-    @Column(nullable = false)
-    var audioRetained: Boolean = false
-        protected set
+    var audioRetained: Boolean = audioRetained
+        private set
 
     /** 조각이 하나라도 내구 저장되면 켠다. 한 번 켜지면 안 꺼진다 — 소리는 안 사라진다. */
     fun markAudioRetained() {
@@ -159,7 +152,37 @@ class Note private constructor(
     companion object {
         const val MAX_TITLE_LENGTH = 200
 
-        fun create(projectId: String, title: String): Note = Note(projectId, title)
+        fun create(projectId: String, title: String): Note = Note(
+            id = null,
+            projectId = projectId,
+            title = title,
+            meetingStatus = MeetingStatus.NOT_STARTED,
+            meetingStartedAt = null,
+            meetingEndedAt = null,
+            meetingStartedById = null,
+            recordingSeal = null,
+            audioRetained = false,
+            createdAt = null,
+            updatedAt = null,
+        )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다 — 새 노트는 만들 수 없다. */
+        fun restore(
+            id: String,
+            projectId: String,
+            title: String,
+            meetingStatus: MeetingStatus,
+            meetingStartedAt: Instant?,
+            meetingEndedAt: Instant?,
+            meetingStartedById: String?,
+            recordingSeal: RecordingSeal?,
+            audioRetained: Boolean,
+            createdAt: Instant,
+            updatedAt: Instant,
+        ): Note = Note(
+            id, projectId, title, meetingStatus, meetingStartedAt, meetingEndedAt, meetingStartedById, recordingSeal,
+            audioRetained, createdAt, updatedAt,
+        )
 
         private fun normalizeTitle(value: String): String = singleLine(value).also {
             require(it.isNotEmpty() && it.length <= MAX_TITLE_LENGTH) {

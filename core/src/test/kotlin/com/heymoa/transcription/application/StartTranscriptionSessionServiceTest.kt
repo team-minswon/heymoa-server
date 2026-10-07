@@ -56,6 +56,7 @@ class StartTranscriptionSessionServiceTest :
             val publisher = mockk<ApplicationEventPublisher> { every { publishEvent(any<Any>()) } just runs }
             return StartTranscriptionSessionService(
                 accessHandler,
+                mockk(relaxed = true),
                 repository,
                 Clock.fixed(Instant.parse("2026-09-18T08:12:00Z"), ZoneOffset.UTC),
                 properties,

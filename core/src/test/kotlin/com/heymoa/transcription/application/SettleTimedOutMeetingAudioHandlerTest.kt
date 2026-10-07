@@ -32,7 +32,10 @@ class SettleTimedOutMeetingAudioHandlerTest :
                 every { noteOffsetMs } returns null
             }
             val handler = SettleTimedOutMeetingAudioHandler(
-                mockk<NoteRepository> { every { findByIdForUpdate("N") } returns note },
+                mockk<NoteRepository> {
+                    every { findByIdForUpdate("N") } returns note
+                    every { save(any()) } answers { firstArg() }
+                },
                 mockk<TranscriptionSessionRepository> {
                     every { findByIdForUpdate("S") } returns session
                     every { save(any()) } answers { firstArg() }

@@ -5,6 +5,7 @@ import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
@@ -16,7 +17,7 @@ import java.time.Instant
 
 class NoteQueryDaoIT(
     private val noteQueryDao: NoteQueryDao,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val noteStore: NoteStore,
     private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
     private val userJpaRepository: UserJpaRepository,
     private val fixtures: Fixtures,
@@ -139,7 +140,7 @@ class NoteQueryDaoIT(
         val storedAt = oldSessionAt.plusSeconds(5)
         saveCompletedSession(requireNotNull(current.id), oldSessionAt)
         current.markMeetingStartedAt(storedAt)
-        noteJpaRepository.saveAndFlush(current)
+        noteStore.saveAndFlush(current)
         saveCompletedSession(requireNotNull(legacy.id), oldSessionAt)
 
         val notes = noteQueryDao.findAllByProjectId(requireNotNull(project.id))
@@ -156,7 +157,7 @@ class NoteQueryDaoIT(
         val starter = fixtures.user("시작자", "starter@example.com", "https://cdn.example.com/starter.png")
         val startedNote = fixtures.note(project, "시작된 회의")
         startedNote.startMeetingBy(requireNotNull(starter.id))
-        noteJpaRepository.saveAndFlush(startedNote)
+        noteStore.saveAndFlush(startedNote)
         val freshNote = fixtures.note(project, "시작 전 회의")
 
         val notes = noteQueryDao.findAllByProjectId(requireNotNull(project.id))

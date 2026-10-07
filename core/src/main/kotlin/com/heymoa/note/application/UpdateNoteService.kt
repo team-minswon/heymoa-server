@@ -12,6 +12,7 @@ class UpdateNoteService(
     private val meetingStarterHandler: MeetingStarterHandler,
     private val noteParticipantHandler: NoteParticipantHandler,
     private val noteQueryDao: NoteQueryDao,
+    private val noteRepository: NoteRepository,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -19,10 +20,12 @@ class UpdateNoteService(
     operator fun invoke(command: UpdateNoteCommand): NoteResult {
         val (note, project) = noteAccessHandler.requireNoteWithProjectForUpdate(command.userId, command.noteId)
         note.updateTitle(command.title)
+        // 노트 모델은 변경 감지로 저장되지 않는다
+        val saved = noteRepository.save(note)
         val result = NoteResult.from(
-            note,
+            saved,
             project,
-            meetingStarterHandler.resolve(note),
+            meetingStarterHandler.resolve(saved),
             noteQueryDao.findTimingSnapshotByNoteId(command.noteId),
             noteParticipantHandler.resolve(command.noteId),
         )

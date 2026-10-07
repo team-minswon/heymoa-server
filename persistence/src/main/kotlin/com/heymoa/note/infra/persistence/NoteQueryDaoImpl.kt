@@ -3,14 +3,9 @@ package com.heymoa.note.infra.persistence
 import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteParticipantProjection
-import com.heymoa.note.application.dto.NoteProjection
-import com.heymoa.note.application.dto.NoteRecordingMetricProjection
 import com.heymoa.note.application.dto.NoteTimingSnapshot
-import com.heymoa.note.application.dto.QNoteParticipantProjection
-import com.heymoa.note.application.dto.QNoteProjection
-import com.heymoa.note.application.dto.QNoteRecordingMetricProjection
-import com.heymoa.note.domain.QNote.Companion.note
-import com.heymoa.note.domain.QNoteParticipant.Companion.noteParticipant
+import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
+import com.heymoa.note.infra.persistence.QNoteParticipantEntity.Companion.noteParticipantEntity
 import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.domain.MeetingAxis
@@ -24,23 +19,23 @@ import org.springframework.stereotype.Repository
 
 @Repository
 class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao {
-    private val projection = QNoteProjection(
-        note.id,
-        note.projectId,
+    private val projection = QNoteRow(
+        noteEntity.id,
+        noteEntity.projectId,
         project.name,
-        note.title,
-        note.createdAt,
-        note.updatedAt,
-        note.meetingStatus,
-        note.meetingStartedAt,
-        note.meetingStartedById,
+        noteEntity.title,
+        noteEntity.createdAt,
+        noteEntity.updatedAt,
+        noteEntity.meetingStatus,
+        noteEntity.meetingStartedAt,
+        noteEntity.meetingStartedById,
         user.name,
         user.email,
         user.image,
     )
 
     override fun findAllByProjectId(projectId: String): List<NoteListProjection> =
-        findAllWhere(note.projectId.eq(projectId))
+        findAllWhere(noteEntity.projectId.eq(projectId))
 
     /**
      * 워크스페이스의 노트 전부. 화면 단위가 워크스페이스인데 엔드포인트가 프로젝트 단위뿐이라
@@ -55,9 +50,9 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
     private fun findAllWhere(condition: BooleanExpression): List<NoteListProjection> {
         val notes = queryFactory
             .select(projection)
-            .from(note)
-            .join(project).on(project.id.eq(note.projectId))
-            .leftJoin(user).on(user.id.eq(note.meetingStartedById))
+            .from(noteEntity)
+            .join(project).on(project.id.eq(noteEntity.projectId))
+            .leftJoin(user).on(user.id.eq(noteEntity.meetingStartedById))
             .where(condition)
             .fetch()
         if (notes.isEmpty()) return emptyList()
@@ -101,9 +96,9 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         val displayName = Expressions.stringTemplate("coalesce({0}, {1})", user.name, workspaceGuest.displayName)
         return queryFactory
             .select(
-                QNoteParticipantProjection(
-                    noteParticipant.id,
-                    noteParticipant.noteId,
+                QNoteParticipantRow(
+                    noteParticipantEntity.id,
+                    noteParticipantEntity.noteId,
                     user.id,
                     workspaceGuest.id,
                     user.name,
@@ -112,19 +107,20 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                     user.image,
                 ),
             )
-            .from(noteParticipant)
-            .leftJoin(user).on(user.id.eq(noteParticipant.userId))
-            .leftJoin(workspaceGuest).on(workspaceGuest.id.eq(noteParticipant.guestId))
-            .where(noteParticipant.noteId.`in`(noteIds))
+            .from(noteParticipantEntity)
+            .leftJoin(user).on(user.id.eq(noteParticipantEntity.userId))
+            .leftJoin(workspaceGuest).on(workspaceGuest.id.eq(noteParticipantEntity.guestId))
+            .where(noteParticipantEntity.noteId.`in`(noteIds))
             // 계정 참여자와 임시 참여자가 한 목록에 섞이므로 채워진 쪽 이름으로 정렬한다.
             // user.name 만 쓰면 임시 참여자가 전부 NULL 이라 한 덩어리로 몰린다.
-            .orderBy(displayName.asc(), noteParticipant.id.asc())
+            .orderBy(displayName.asc(), noteParticipantEntity.id.asc())
             .fetch()
+            .map { it.toProjection() }
     }
 
     private fun findRecordingMetrics(noteIds: List<String>) = queryFactory
         .select(
-            QNoteRecordingMetricProjection(
+            QNoteRecordingMetricRow(
                 transcriptionSessionEntity.noteId,
                 transcriptionSessionEntity.startedAt,
                 transcriptionSessionEntity.endedAt,
@@ -152,7 +148,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         }.mapValues { (_, metrics) -> metrics.toTimingSnapshot() }
     }
 
-    private fun List<NoteRecordingMetricProjection>.toTimingSnapshot() = NoteTimingSnapshot(
+    private fun List<NoteRecordingMetricRow>.toTimingSnapshot() = NoteTimingSnapshot(
         meetingStartedAt = mapNotNull { it.startedAt }.minOrNull(),
         recordedDurationMs = terminalMetrics().sumOf { it.recordedDurationMs() },
         activeSessionStartedAt = filter { it.status == TranscriptionSessionStatus.ACTIVE }
@@ -160,11 +156,11 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
             .maxOrNull(),
     )
 
-    private fun List<NoteRecordingMetricProjection>.terminalMetrics() = filter {
+    private fun List<NoteRecordingMetricRow>.terminalMetrics() = filter {
         it.status == TranscriptionSessionStatus.COMPLETED || it.status == TranscriptionSessionStatus.INTERRUPTED
     }
 
-    private fun NoteRecordingMetricProjection.recordedDurationMs(): Long {
+    private fun NoteRecordingMetricRow.recordedDurationMs(): Long {
         val started = startedAt ?: return 0
         val ended = endedAt ?: return 0
         return MeetingAxis.sessionLengthMs(

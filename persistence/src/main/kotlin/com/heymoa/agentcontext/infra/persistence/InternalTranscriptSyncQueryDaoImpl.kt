@@ -6,7 +6,7 @@ import com.heymoa.agentcontext.application.dto.InternalTranscriptUpdateProjectio
 import com.heymoa.agentcontext.application.dto.QInternalTranscriptSegmentProjection
 import com.heymoa.agentcontext.application.dto.QInternalTranscriptUpdateProjection
 import com.heymoa.note.domain.MeetingStatus
-import com.heymoa.note.domain.QNote.Companion.note
+import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
 import com.querydsl.core.types.dsl.BooleanExpression
@@ -27,7 +27,7 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
     ): List<InternalTranscriptUpdateProjection> {
         val listed = stillRecording().or(recentlyEnded(endedWithin))
         return updateQuery()
-            .where(if (followedNoteIds.isEmpty()) listed else listed.or(note.id.`in`(followedNoteIds)))
+            .where(if (followedNoteIds.isEmpty()) listed else listed.or(noteEntity.id.`in`(followedNoteIds)))
             .fetch()
     }
 
@@ -54,32 +54,32 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
         .fetch()
 
     override fun findUpdate(noteId: String): InternalTranscriptUpdateProjection? = updateQuery()
-        .where(note.id.eq(noteId))
+        .where(noteEntity.id.eq(noteId))
         .fetchFirst()
 
     private fun updateQuery() = queryFactory
         .select(
             QInternalTranscriptUpdateProjection(
-                note.id,
+                noteEntity.id,
                 Expressions.asNumber(lastSequence()).coalesce(0L),
-                note.meetingStatus.eq(MeetingStatus.ENDED),
+                noteEntity.meetingStatus.eq(MeetingStatus.ENDED),
             ),
         )
-        .from(note)
+        .from(noteEntity)
 
     // 회의마다 따로 묻는다. (note_id, sequence) 유일 인덱스의 끝 한 칸만 읽어서 회의 길이와 무관하다.
     // 발화를 JOIN 해 GROUP BY 로 max 를 구하면 녹음 중인 회의의 발화를 전부 훑는다.
     private fun lastSequence() = JPAExpressions
         .select(transcriptSegment.sequence.max())
         .from(transcriptSegment)
-        .where(transcriptSegment.noteId.eq(note.id))
+        .where(transcriptSegment.noteId.eq(noteEntity.id))
 
-    private fun stillRecording(): BooleanExpression = note.meetingStatus.eq(MeetingStatus.IN_PROGRESS)
+    private fun stillRecording(): BooleanExpression = noteEntity.meetingStatus.eq(MeetingStatus.IN_PROGRESS)
         .and(
             JPAExpressions.selectOne()
                 .from(transcriptionSessionEntity)
                 .where(
-                    transcriptionSessionEntity.noteId.eq(note.id),
+                    transcriptionSessionEntity.noteId.eq(noteEntity.id),
                     transcriptionSessionEntity.status.eq(TranscriptionSessionStatus.ACTIVE)
                         .or(
                             transcriptionSessionEntity.status.eq(TranscriptionSessionStatus.READY)
@@ -89,6 +89,7 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
                 .exists(),
         )
 
-    private fun recentlyEnded(endedWithin: Duration): BooleanExpression = note.meetingStatus.eq(MeetingStatus.ENDED)
-        .and(note.meetingEndedAt.gt(clock.instant().minus(endedWithin)))
+    private fun recentlyEnded(endedWithin: Duration): BooleanExpression =
+        noteEntity.meetingStatus.eq(MeetingStatus.ENDED)
+            .and(noteEntity.meetingEndedAt.gt(clock.instant().minus(endedWithin)))
 }

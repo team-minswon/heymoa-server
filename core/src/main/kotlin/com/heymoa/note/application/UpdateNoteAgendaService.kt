@@ -15,7 +15,8 @@ class UpdateNoteAgendaService(private val edit: NoteAgendaEditHandler, private v
         edit.lockEditable(userId, noteId)
         val agenda = agendas.findByNoteIdAndId(noteId, agendaId) ?: throw NoteAgendaNotFoundException()
         agenda.edit(content)
+        val saved = agendas.save(agenda)
         log.info("사전 안건 수정 완료: userId={}, noteId={}, agendaId={}", userId, noteId, agendaId)
-        return NoteAgendaResult.from(agenda)
+        return NoteAgendaResult.from(saved)
     }
 }

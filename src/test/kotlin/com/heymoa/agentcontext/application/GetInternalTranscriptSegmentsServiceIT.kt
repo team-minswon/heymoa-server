@@ -2,10 +2,10 @@ package com.heymoa.agentcontext.application
 
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.CaptureContract
@@ -20,7 +20,7 @@ class GetInternalTranscriptSegmentsServiceIT(
     private val service: GetInternalTranscriptSegmentsService,
     private val sessionJpaRepository: TranscriptionSessionStore,
     private val segmentJpaRepository: TranscriptSegmentStore,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val noteStore: NoteStore,
     private val fixtures: Fixtures,
     private val clock: Clock,
 ) : AbstractIntegrationTest() {
@@ -113,9 +113,9 @@ class GetInternalTranscriptSegmentsServiceIT(
     private fun endMeeting(fixture: MemberWithNote) = mutateNote(fixture) { it.endMeeting(clock.instant()) }
 
     private fun mutateNote(fixture: MemberWithNote, block: (Note) -> Unit) {
-        val note = noteJpaRepository.findById(fixture.noteId).orElseThrow()
+        val note = noteStore.findById(fixture.noteId).orElseThrow()
         block(note)
-        noteJpaRepository.saveAndFlush(note)
+        noteStore.saveAndFlush(note)
     }
 
     private fun saveSegment(fixture: MemberWithNote, sequence: Long) {
