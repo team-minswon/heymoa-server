@@ -12,6 +12,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
 class RevokeAgentDelegationsOnMembershipEndedIT(
@@ -92,6 +93,25 @@ class RevokeAgentDelegationsOnMembershipEndedIT(
         )
 
         assertThat(reasonOf(created.delegation.delegationId)).isEqualTo(AgentDelegationRevokeReason.USER)
+    }
+
+    /** 동기 리스너다 — 같은 트랜잭션에서 회수되고, 그 트랜잭션이 롤백되면 회수도 되돌려진다. 커밋 뒤 리스너면 첫 단언이 깨진다. */
+    @Test
+    fun `내보내기를 감싼 트랜잭션이 롤백되면 위임 회수도 함께 되돌려진다`() {
+        val workspace = fixtures.workspace()
+        val admin = fixtures.addMember(workspace, role = WorkspaceMemberRole.ADMIN)
+        val member = fixtures.addMember(workspace)
+        val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+        val delegationId = created.delegation.delegationId
+
+        TransactionTemplate(transactionManager).execute { status ->
+            removeWorkspaceMemberService(workspace.id!!, requireNotNull(admin.id), member.id!!)
+            assertThat(reasonOf(delegationId)).isEqualTo(AgentDelegationRevokeReason.MEMBERSHIP_ENDED)
+            status.setRollbackOnly()
+        }
+
+        assertThat(reasonOf(delegationId)).isNull()
+        assertThat(resolveAgentDelegationHandler.resolve(created.token, Instant.now())).isNotNull()
     }
 
     private fun reasonOf(delegationId: String) =

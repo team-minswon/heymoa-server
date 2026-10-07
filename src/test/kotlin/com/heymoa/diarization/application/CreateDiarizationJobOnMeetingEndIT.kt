@@ -4,12 +4,16 @@ import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.context.ApplicationEventPublisher
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 
 /**
  * 회의가 끝나면 화자 분리 잡이 생긴다 (APP-419).
@@ -23,6 +27,8 @@ class CreateDiarizationJobOnMeetingEndIT(
     private val jobRepository: DiarizationJobRepository,
     private val noteRepository: NoteRepository,
     private val noteParticipantRepository: NoteParticipantRepository,
+    private val events: ApplicationEventPublisher,
+    private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     /** 소리가 남은 회의. 조각이 하나라도 내구 저장되면 노트에 이 도장이 찍힌다. */
@@ -85,5 +91,35 @@ class CreateDiarizationJobOnMeetingEndIT(
         listener.on(NoteMeetingEndedEvent("0HZX2K7M9Q4AF"))
 
         assertThat(jobRepository.findByNoteId("0HZX2K7M9Q4AF")).isNull()
+    }
+
+    /**
+     * 동기 리스너다 — 이벤트를 낸 트랜잭션 안에서 잡을 만들고, 그 트랜잭션이 롤백되면 잡도 사라진다 (KDoc 의 약속).
+     * 커밋 뒤 리스너면 트랜잭션 안에서 잡이 안 보여 첫 단언이 깨진다. 이벤트는 실제 발행기로 낸다.
+     */
+    @Test
+    fun `회의 종료를 감싼 트랜잭션이 롤백되면 잡도 함께 사라진다`() {
+        val noteId = noteWithAudio()
+
+        TransactionTemplate(transactionManager).execute { status ->
+            events.publishEvent(NoteMeetingEndedEvent(noteId))
+            assertThat(jobRepository.findByNoteId(noteId)).isNotNull()
+            status.setRollbackOnly()
+        }
+
+        assertThat(jobRepository.findByNoteId(noteId)).isNull()
+    }
+
+    @Test
+    fun `오디오 봉인을 감싼 트랜잭션이 롤백되면 잡도 함께 사라진다`() {
+        val noteId = noteWithAudio()
+
+        TransactionTemplate(transactionManager).execute { status ->
+            events.publishEvent(NoteAudioSealedAfterMeetingEndEvent(noteId))
+            assertThat(jobRepository.findByNoteId(noteId)).isNotNull()
+            status.setRollbackOnly()
+        }
+
+        assertThat(jobRepository.findByNoteId(noteId)).isNull()
     }
 }
