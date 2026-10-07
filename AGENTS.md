@@ -108,7 +108,7 @@ src/main/kotlin/com/heymoa/<도메인>/
 | 무엇을 바꾸나 | 먼저 읽을 것 |
 |---|---|
 | REST 문서화 테스트·지원 코드 | [`src/test/.../support/docs/AGENTS.md`](src/test/kotlin/com/heymoa/support/docs/AGENTS.md) |
-| WebSocket 계약·DTO | [`src/test/.../support/docs/asyncapi/AGENTS.md`](src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md) |
+| WebSocket 계약·DTO | [`realtime/src/test/.../support/docs/asyncapi/AGENTS.md`](realtime/src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md) |
 | 공용 계약이 어디가 원본인가 | docs repo(`../docs`) `main`의 `INDEX.md` → 현재 단계 폴더의 `interfaces/api-registry.md` |
 | 하네스 자체 | [`harness/README.md`](harness/README.md) |
 

@@ -100,7 +100,7 @@ class NoteTopicMetrics(private val clock: Clock) {
          * Spring 의 시간 초과 예외로 오든 Lettuce 의 것이 원인 사슬에 있든 시간 초과다.
          * 공개인 것은 조립 모듈에 남은 `NoteTopicMetricsTest` 가 쓰기 때문이다(APP-995) — 테스트가 realtime 으로 옮겨질 때 `internal` 로 되돌린다.
          */
-        fun classify(cause: Throwable): PublishFailure {
+        internal fun classify(cause: Throwable): PublishFailure {
             val chain = generateSequence(cause) { it.cause?.takeIf { next -> next !== it } }.take(CAUSE_DEPTH).toList()
             return when {
                 chain.any {

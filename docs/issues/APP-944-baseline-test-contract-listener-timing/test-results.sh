@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 테스트 케이스 이름별 결과 목록. `./gradlew spotlessCheck build` 뒤의 build/test-results/test/*.xml 을 읽는다.
+# 테스트 케이스 이름별 결과 목록. `./gradlew spotlessCheck build` 뒤의 build/test-results/test/*.xml 과 */build/test-results/test/*.xml 을 읽는다.
 #   test-results.sh gen [출력파일] [xml폴더]   `클래스<TAB>이름<TAB>PASSED|FAILED|SKIPPED` 를 정렬해 쓴다
 #   test-results.sh compare [기준파일] [xml폴더]  기준과 맞댄다. 같으면 0, 다르면 다른 케이스를 출력하고 1
 # flaky.txt(`클래스<TAB>이름`)에 적힌 기존 불안정 테스트는 결과가 달라도 차이로 세지 않고 따로 출력한다.
@@ -8,8 +8,10 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${ROOT:-$(cd "$HERE/../../.." && pwd)}"
 
 gen() {
-  local dir="${1:-$ROOT/build/test-results/test}"
-  ls "$dir"/*.xml >/dev/null 2>&1 || { echo "테스트 결과 XML 이 없습니다: $dir" >&2; exit 2; }
+  # xml 폴더를 안 주면 조립 모듈(루트)과 하위 모듈(`*/build/test-results/test`)의 결과를 함께 읽는다 — 테스트가 모듈로 흩어졌다(APP-960)
+  local files=()
+  if [ -n "${1:-}" ]; then files=("$1"/*.xml); else files=("$ROOT"/build/test-results/test/*.xml "$ROOT"/*/build/test-results/test/*.xml); fi
+  ls "${files[@]}" >/dev/null 2>&1 || { echo "테스트 결과 XML 이 없습니다: ${1:-$ROOT}" >&2; exit 2; }
   perl -e '
     use strict; use warnings; use utf8; binmode(STDOUT, ":utf8");
     sub dec { my $s = shift; $s =~ s/&lt;/</g; $s =~ s/&gt;/>/g; $s =~ s/&quot;/"/g; $s =~ s/&apos;/\x27/g; $s =~ s/&#(\d+);/chr($1)/ge; $s =~ s/&amp;/&/g; $s }
@@ -24,7 +26,7 @@ gen() {
       }
     }
     print "$_\n" for sort @out;
-  ' "$dir"/*.xml
+  ' "${files[@]}"
 }
 
 tolerated() { local f="$HERE/baseline/flaky.txt"; [ -f "$f" ] && grep -v '^#' "$f" | grep -v '^$' || true; }
