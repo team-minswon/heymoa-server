@@ -10,7 +10,8 @@ plugins {
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
 dependencies {
-    implementation(catalog.findLibrary("querydsl-jpa").get())
+    // 생성된 Q 타입이 이 타입을 쓰므로 이 모듈을 의존하는 모듈에도 보여야 한다
+    api(catalog.findLibrary("querydsl-jpa").get())
     ksp(catalog.findLibrary("querydsl-ksp-codegen").get())
 }
 

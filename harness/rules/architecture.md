@@ -9,6 +9,23 @@
 - 모듈을 늘려도 `deploy/app/Dockerfile` 의 builder 는 고치지 않습니다. 소스를 컨텍스트째 복사(`COPY . .`)하고, 빌드 산출물은 `.dockerignore` 의 `**/build` 가 걸러냅니다. 폴더를 줄마다 적는 복사로 되돌리지 마세요.
 - jar 이름·위치(`build/libs/heymoa-server-0.0.1-SNAPSHOT.jar`)와 계약 산출물 경로는 고정입니다. Dockerfile·CI 는 소스·모듈 위치를 가리키는 줄만 고칩니다.
 
+### 모듈 의존 방향 (APP-1000)
+
+하위 모듈은 `core` `persistence` `infra` `api` `realtime` 다섯이고 아직 소스가 없습니다. 의존은 각 모듈의 `build.gradle.kts` 가 정하고, 어긴 import 는 컴파일 오류입니다.
+
+| 모듈 | 의존하는 것 | 의존하면 안 되는 것 |
+|---|---|---|
+| `core` | 없음 | 나머지 전부 |
+| `persistence`·`infra`·`api`·`realtime` | `core` 만 | 서로, 그리고 조립 모듈 |
+| 조립 모듈(루트) | 다섯 전부 | — |
+
+- **`api` 와 `realtime` 이 서로를 모르는 것이 이 구조의 목적입니다.** 둘 사이에 공유할 것이 생기면 `core` 로 내립니다. 일부러 import 해 컴파일이 막는지 보는 절차는 `docs/issues/APP-1000-empty-modules-and-slice/compile-block.sh` 입니다.
+- 모듈마다 `heymoa.kotlin-conventions` 를 붙입니다(컴파일러 옵션·toolchain·포맷·테스트 환경·커버리지·`kotlin-spring`). 엔티티를 가진 모듈(`core` 는 임시, `persistence`)만 `heymoa.persistence-conventions` 도 붙입니다. 새 모듈을 늘릴 때 설정을 복사하지 말고 규약 플러그인을 붙입니다.
+- **빈이 있는 모듈에 `kotlin-spring` 이 빠지면 컴파일은 되고 기동에서 실패합니다.** 규약 플러그인이 모든 모듈에 걸어 두므로 지우지 마세요.
+- Q 타입은 엔티티가 있는 모듈의 KSP 가 만듭니다. `@QueryProjection` 투영 DTO 는 `persistence` 에 두고 `core` 의 포트는 그것을 모르는 일반 타입을 돌려줍니다.
+- `core` 가 가진 JPA·Querydsl 의존과 영속 규약 플러그인은 3단계(I46)까지의 임시입니다. 되돌릴 목록은 `docs/issues/APP-1000-empty-modules-and-slice/plan.md` 에 있습니다.
+- 모듈이 갈리면 Kotlin `internal` 이 모듈 경계입니다. 다른 모듈의 main 코드가 쓰는 선언은 공개로 열고, 이동 전 테스트만 쓰는 선언은 열되 plan 의 되돌릴 목록에 적습니다.
+
 ## 서비스는 유스케이스 하나
 
 - 서비스 클래스 하나가 유스케이스 하나를 맡습니다. `@Service`로 직접 선언하고, 동사형 접두어 + `Service` 접미어로 이름 짓습니다. 예를 들어 분석 접수를 만드는 유스케이스면 `CreateAnalysisReceiptService`입니다.

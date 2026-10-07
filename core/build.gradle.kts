@@ -1,0 +1,13 @@
+// 공용 계층. 모든 모듈이 의존하는 유일한 모듈이고 다른 모듈을 의존하지 않는다.
+// 2단계 동안 엔티티를 임시로 가지므로 영속 규약(KSP·Querydsl·kotlin-jpa·allopen)을 붙인다 — I46 에서 뗀다(`docs/issues/APP-1000-*/plan.md`).
+plugins {
+    id("heymoa.kotlin-conventions")
+    id("heymoa.persistence-conventions")
+}
+
+dependencies {
+    // 임시: 엔티티·감사 기반 클래스·Q 타입이 시그니처에 나오므로 소비 모듈에도 보여야 한다. I46 에서 뗀다
+    api("org.springframework.boot:spring-boot-starter-data-jpa")
+    api(libs.hypersistence.utils)
+    implementation("org.jetbrains.kotlin:kotlin-reflect")
+}

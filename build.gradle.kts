@@ -15,6 +15,13 @@ version = "0.0.1-SNAPSHOT"
 description = "heymoa"
 
 dependencies {
+    // ── 모듈(APP-1000). 하위 모듈을 의존하는 것은 이 조립 모듈뿐이다 ────────────────────
+    implementation(project(":core"))
+    implementation(project(":persistence"))
+    implementation(project(":infra"))
+    implementation(project(":api"))
+    implementation(project(":realtime"))
+
     // ── 웹·HTTP ──────────────────────────────────────────────────────────────────
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     // Boot 4 모듈 분할: RestClient·RestClientCustomizer 가 web 스타터에서 빠졌다
