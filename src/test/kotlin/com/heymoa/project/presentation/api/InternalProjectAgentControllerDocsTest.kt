@@ -1,6 +1,7 @@
 package com.heymoa.project.presentation.api
 
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
+import com.heymoa.agentchat.application.AgentScopeHandler
 import com.heymoa.agentchat.domain.AgentWriteTargetKind
 import com.heymoa.agentchat.presentation.api.AgentWriteRunner
 import com.heymoa.agentchat.presentation.api.dto.AgentBatchWriteResponse
@@ -50,6 +51,7 @@ import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import io.mockk.every
 import io.mockk.verify
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpStatus
@@ -92,6 +94,14 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
     @Autowired private lateinit var patchTask: PatchProjectTaskHandler
 
     @Autowired private lateinit var runner: AgentWriteRunner
+
+    @Autowired private lateinit var scopeHandler: AgentScopeHandler
+
+    /** 카드 없는 턴이다 — 목록·검색을 좁히지 않는다. 좁히는 것은 `InternalProjectAgentControllerApiTest` 가 본다. */
+    @BeforeEach
+    fun noCards() {
+        every { scopeHandler.visibleProjects(DocsFixtures.AGENT_TURN_ID) } returns null
+    }
 
     private val workspace = DocsFixtures.WORKSPACE_ID
     private val project = DocsFixtures.PROJECT_ID
@@ -672,7 +682,7 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 0) { runner.each<Any>(any(), any()) }
+        verify(exactly = 0) { runner.each<Any>(any(), any(), any()) }
     }
 
     /**
@@ -680,8 +690,8 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
      * 프로젝트라 거절된 결과로 둔다 — 응답 예시가 성공과 거절을 함께 보이게 한다.
      */
     private fun stubEachWithForeignFailure() {
-        every { runner.each<Any>(any(), any()) } answers {
-            val action = secondArg<(Any) -> ResponseEntity<*>>()
+        every { runner.each<Any>(any(), any(), any()) } answers {
+            val action = thirdArg<(Any) -> ResponseEntity<*>>()
             val rejected = AppResponse.error(AppErrorType.PROJECT_NOT_FOUND)
             AgentBatchWriteResponse(
                 listOf(

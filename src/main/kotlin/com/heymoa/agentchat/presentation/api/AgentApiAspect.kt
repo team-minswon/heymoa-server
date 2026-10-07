@@ -69,7 +69,9 @@ class AgentApiAspect(
                 pathVariable(request, write.scopeVariable),
             )
             if (write.perItem) {
-                runner.perItem(approval.id, request) { joinPoint.proceed() as ResponseEntity<*> }
+                // 가드가 승인의 턴이 살아 있는 턴인지 봤으니 비어 있지 않다
+                val turnId = checkNotNull(approval.turnId)
+                runner.perItem(approval.id, turnId, write.scope, request) { joinPoint.proceed() as ResponseEntity<*> }
             } else {
                 runner.once(approval.id, AgentApprovalExecution.SINGLE_ITEM_KEY, request) {
                     joinPoint.proceed() as ResponseEntity<*>

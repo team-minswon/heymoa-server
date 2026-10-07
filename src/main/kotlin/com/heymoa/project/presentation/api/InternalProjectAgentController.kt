@@ -1,5 +1,6 @@
 package com.heymoa.project.presentation.api
 
+import com.heymoa.agentchat.application.AgentScopeHandler
 import com.heymoa.agentchat.domain.AgentScopeTarget
 import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.domain.AgentWriteTargetKind
@@ -18,6 +19,7 @@ import com.heymoa.project.application.GetProjectTasksService
 import com.heymoa.project.application.GetProjectsService
 import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.PatchProjectTaskHandler
+import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.project.presentation.api.dto.AgentCreateProjectTasksRequest
@@ -48,6 +50,9 @@ import java.time.LocalDate
  * 앱 안 에이전트가 사용자 이름으로 읽는 프로젝트와, 읽고 쓰는 할 일입니다. 공개 경로를 거울로 옮겼습니다.
  * 할 일 이력에는 변경 경로 `AGENT_CHAT` 이 남습니다. 수정은 판 대신 바뀌기 전 값을 받아 바꾼 필드만 덮어씁니다.
  * 일괄 생성·수정은 승인 카드 한 장으로 항목마다 따로 반영합니다.
+ *
+ * 턴에 카드를 붙였으면 할 일 경로는 그 할 일이 속한 프로젝트로 범위를 본다 — 할 일 서비스가 (프로젝트, 할 일) 짝으로 찾으므로
+ * 경로의 프로젝트가 곧 할 일의 프로젝트다. 워크스페이스 단위 목록·검색은 막지 않고 범위 안 프로젝트로 결과를 좁힌다.
  */
 @AgentApi
 @RestController
@@ -61,6 +66,7 @@ class InternalProjectAgentController(
     private val createTask: CreateProjectTaskService,
     private val patchTask: PatchProjectTaskHandler,
     private val runner: AgentWriteRunner,
+    private val scopeHandler: AgentScopeHandler,
 ) {
     @AgentRead(scope = AgentScopeTarget.WORKSPACE)
     @GetMapping("/internal/v1/workspaces/{workspaceId}/projects")
@@ -69,7 +75,10 @@ class InternalProjectAgentController(
         @RequestParam requestedBy: String,
         @RequestParam turnId: String,
     ): ResponseEntity<AppResponse<ProjectListResponse>> {
-        val projects = getProjectsService(requestedBy, workspaceId)
+        val visible = scopeHandler.visibleProjects(turnId)
+        val projects = getProjectsService(requestedBy, workspaceId).filter {
+            visible == null || it.projectId in visible
+        }
         return ResponseEntity.ok(AppResponse.success(ProjectListResponse(projects.map(ProjectResponse::from))))
     }
 
@@ -92,7 +101,7 @@ class InternalProjectAgentController(
         @RequestParam requestedBy: String,
         @RequestParam turnId: String,
     ): ResponseEntity<AppResponse<ProjectTaskListResponse>> {
-        val tasks = getAllTasks(requestedBy, workspaceId)
+        val tasks = getAllTasks(requestedBy, workspaceId).within(scopeHandler.visibleProjects(turnId))
         return ResponseEntity.ok(AppResponse.success(ProjectTaskListResponse(tasks.map(ProjectTaskResponse::from))))
     }
 
@@ -111,7 +120,7 @@ class InternalProjectAgentController(
         @RequestParam turnId: String,
     ): ResponseEntity<AppResponse<ProjectTaskListResponse>> {
         val query = GetAgentTasksService.Query(projectId, status, assignee, dueBefore, dueMissing, overdue)
-        val tasks = searchTasks(requestedBy, workspaceId, query)
+        val tasks = searchTasks(requestedBy, workspaceId, query).within(scopeHandler.visibleProjects(turnId))
         return ResponseEntity.ok(AppResponse.success(ProjectTaskListResponse(tasks.map(ProjectTaskResponse::from))))
     }
 
@@ -178,7 +187,7 @@ class InternalProjectAgentController(
         @RequestParam requestedBy: String,
         @Valid @RequestBody request: AgentCreateProjectTasksRequest,
     ): ResponseEntity<AppResponse<AgentBatchWriteResponse>> {
-        val response = runner.each(request.items) {
+        val response = runner.each(request.items, { it.projectId }) {
             val created = create(requestedBy, workspaceId, it.projectId, it.task)
             ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(created))
         }
@@ -194,7 +203,7 @@ class InternalProjectAgentController(
         @RequestParam requestedBy: String,
         @Valid @RequestBody request: AgentPatchProjectTasksRequest,
     ): ResponseEntity<AppResponse<AgentBatchWriteResponse>> {
-        val response = runner.each(request.items) {
+        val response = runner.each(request.items, { it.projectId }) {
             ResponseEntity.ok(AppResponse.success(patch(requestedBy, workspaceId, it.projectId, it.taskId, it.changes)))
         }
         return ResponseEntity.ok(AppResponse.success(response))
@@ -226,4 +235,8 @@ class InternalProjectAgentController(
             patched.overwritten,
         )
     }
+
+    /** 카드 범위 안 프로젝트의 할 일만. [visible] 이 `null` 이면(카드 없음) 그대로다. */
+    private fun List<ProjectTaskResult>.within(visible: Set<String>?): List<ProjectTaskResult> =
+        if (visible == null) this else filter { it.projectId in visible }
 }

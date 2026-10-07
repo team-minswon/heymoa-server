@@ -20,6 +20,7 @@ import io.restassured.http.ContentType
 import io.restassured.response.ValidatableResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.contains
+import org.hamcrest.Matchers.containsInAnyOrder
 import org.hamcrest.Matchers.empty
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
@@ -297,6 +298,46 @@ class InternalProjectAgentControllerApiTest(
         assertThat(getTasks(t.userId, t.workspaceId, other).single().content).isEqualTo("에이전트가 바꾼 내용")
     }
 
+    @Test
+    fun `할 일 일괄 수정에 범위 밖 항목이 섞이면 그 항목만 범위 밖으로 실패하고 나머지는 반영한다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
+        val first = requireNotNull(fixtures.task(t.f.projectId, CARD_CONTENT).id)
+        val other = requireNotNull(fixtures.project(t.f.workspace, "다른 프로젝트").id)
+        val outside = requireNotNull(fixtures.task(other, CARD_CONTENT).id)
+        val third = requireNotNull(fixtures.task(t.f.projectId, CARD_CONTENT).id)
+        val approvalId = fixtures.toolApproval(t, AgentWriteOperation.TASKS_BATCH_UPDATE)
+
+        batchPatch(t, approvalId, batchPatchBody(t.f.projectId to first, other to outside, t.f.projectId to third))
+            .statusCode(200)
+            .body("data.items.status", contains(200, 403, 200))
+            .body("data.items[1].body.error.code", equalTo("AGENT_SCOPE_DENIED"))
+
+        assertThat(contents(t)).containsEntry(first, "에이전트가 바꾼 내용").containsEntry(third, "에이전트가 바꾼 내용")
+        assertThat(getTasks(t.userId, t.workspaceId, other).single().content).isEqualTo(CARD_CONTENT)
+    }
+
+    @Test
+    fun `카드 턴의 프로젝트 목록과 워크스페이스 할 일 목록과 검색은 범위 안 프로젝트만 돌려준다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
+        val inside = requireNotNull(fixtures.task(t.f.projectId, "범위 안").id)
+        val other = requireNotNull(fixtures.project(t.f.workspace, "다른 프로젝트").id)
+        fixtures.task(other, "범위 밖")
+
+        listRead(t, "/projects").statusCode(200).body("data.projects.projectId", contains(t.f.projectId))
+        listRead(t, "/tasks").statusCode(200).body("data.tasks.taskId", contains(inside))
+        listRead(t, "/tasks/search").statusCode(200).body("data.tasks.taskId", contains(inside))
+        listRead(t, "/tasks/search", "projectId" to other).statusCode(200).body("data.tasks", empty<Any>())
+    }
+
+    @Test
+    fun `카드가 없는 턴의 워크스페이스 할 일 목록은 모든 프로젝트를 돌려준다`() {
+        val t = fixtures.liveTurn()
+        val inside = requireNotNull(fixtures.task(t.f.projectId, "첫 프로젝트").id)
+        val outside = requireNotNull(fixtures.task(requireNotNull(fixtures.project(t.f.workspace, "둘째").id), "둘째").id)
+
+        listRead(t, "/tasks").statusCode(200).body("data.tasks.taskId", containsInAnyOrder(inside, outside))
+    }
+
     private fun humanEdit(
         t: LiveTurn,
         task: ProjectTask,
@@ -383,6 +424,14 @@ class InternalProjectAgentControllerApiTest(
             .queryParam("requestedBy", requestedBy)
             .queryParam("turnId", turnId)
             .get("/internal/v1/workspaces/{workspaceId}/projects/{projectId}/tasks", workspaceId, projectId)
+            .then()
+
+    private fun listRead(t: LiveTurn, path: String, vararg params: Pair<String, String>): ValidatableResponse =
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParam("requestedBy", t.userId)
+            .queryParam("turnId", t.turnId)
+            .queryParams(params.toMap())
+            .get("/internal/v1/workspaces/{workspaceId}$path", t.workspaceId)
             .then()
 
     private companion object {

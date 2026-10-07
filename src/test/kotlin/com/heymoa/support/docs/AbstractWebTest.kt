@@ -2,6 +2,7 @@ package com.heymoa.support.docs
 
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.AgentChatTurnStreamAccessHandler
+import com.heymoa.agentchat.application.AgentScopeHandler
 import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
@@ -188,6 +189,7 @@ import tools.jackson.databind.ObjectMapper
         AddMeetingReviewItemService::class,
         AgentChatStreamReader::class,
         AgentChatTurnStreamAccessHandler::class,
+        AgentScopeHandler::class,
         AgentWriteRunner::class,
         ApplyTranscriptAnalysisRunService::class,
         ApproveMeetingReviewService::class,
