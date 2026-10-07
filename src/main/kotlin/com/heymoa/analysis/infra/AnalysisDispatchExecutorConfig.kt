@@ -1,5 +1,6 @@
 package com.heymoa.analysis.infra
 
+import com.heymoa.shared.infra.ANALYSIS_DISPATCH_EXECUTOR
 import org.slf4j.MDC
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -51,9 +52,5 @@ class AnalysisDispatchExecutorConfig {
                 if (previous != null) MDC.setContextMap(previous) else MDC.clear()
             }
         }
-    }
-
-    companion object {
-        const val ANALYSIS_DISPATCH_EXECUTOR = "analysisDispatchExecutor"
     }
 }

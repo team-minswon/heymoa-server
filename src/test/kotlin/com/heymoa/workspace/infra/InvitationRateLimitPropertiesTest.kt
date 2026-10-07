@@ -1,5 +1,6 @@
 package com.heymoa.workspace.infra
 
+import com.heymoa.shared.infra.InvitationRateLimitProperties
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 

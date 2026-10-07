@@ -1,6 +1,7 @@
 package com.heymoa.outbox.infra
 
 import com.heymoa.common.infra.scheduling.MdcTaskDecorator
+import com.heymoa.shared.infra.OUTBOX_KICK_EXECUTOR
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -41,7 +42,6 @@ class OutboxKickExecutorConfig {
     }
 
     companion object {
-        const val OUTBOX_KICK_EXECUTOR = "outboxKickExecutor"
         private const val THREADS = 2
         private const val QUEUE = 200
     }

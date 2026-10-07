@@ -6,12 +6,12 @@ import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.agentchat.infra.AgentChatTurnMetrics
-import com.heymoa.agentchat.infra.AgentChatTurnWatchdogProperties
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.infra.redis.AgentChatStreamKeys
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
+import com.heymoa.shared.infra.AgentChatTurnWatchdogProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames

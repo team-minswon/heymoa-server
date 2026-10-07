@@ -3,9 +3,9 @@ package com.heymoa.transcription.application
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
+import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
-import com.heymoa.transcription.infra.TranscriptionProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.every

@@ -1,4 +1,4 @@
-package com.heymoa.integration.domain
+package com.heymoa.shared.domain
 
 enum class ToolProvider {
     LINEAR,

@@ -1,6 +1,6 @@
-package com.heymoa.integration.infra
+package com.heymoa.shared.infra
 
-import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.shared.domain.ToolProvider
 import org.springframework.boot.context.properties.ConfigurationProperties
 
 @ConfigurationProperties(prefix = "integration")

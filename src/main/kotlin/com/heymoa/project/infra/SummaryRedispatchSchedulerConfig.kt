@@ -1,5 +1,6 @@
 package com.heymoa.project.infra
 
+import com.heymoa.shared.infra.SUMMARY_REDISPATCH_SCHEDULER
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
@@ -14,9 +15,5 @@ class SummaryRedispatchSchedulerConfig {
     fun summaryRedispatchScheduler(): ThreadPoolTaskScheduler = ThreadPoolTaskScheduler().apply {
         poolSize = 1
         setThreadNamePrefix("summary-redispatch-")
-    }
-
-    companion object {
-        const val SUMMARY_REDISPATCH_SCHEDULER = "summaryRedispatchScheduler"
     }
 }

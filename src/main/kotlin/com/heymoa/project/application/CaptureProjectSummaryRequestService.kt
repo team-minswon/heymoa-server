@@ -1,6 +1,6 @@
 package com.heymoa.project.application
 
-import com.heymoa.analysis.infra.ai.AnalysisProperties
+import com.heymoa.shared.infra.AnalysisProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 

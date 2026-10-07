@@ -14,9 +14,9 @@ import com.heymoa.integration.application.StartToolConnectionService
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
 import com.heymoa.integration.application.exception.UnsupportedToolProviderException
-import com.heymoa.integration.domain.ToolProvider
-import com.heymoa.integration.infra.IntegrationProperties
 import com.heymoa.integration.presentation.api.dto.ToolConnectionsResponse
+import com.heymoa.shared.domain.ToolProvider
+import com.heymoa.shared.infra.IntegrationProperties
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import org.slf4j.LoggerFactory

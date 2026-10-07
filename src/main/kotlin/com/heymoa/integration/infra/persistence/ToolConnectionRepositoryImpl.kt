@@ -2,7 +2,7 @@ package com.heymoa.integration.infra.persistence
 
 import com.heymoa.integration.application.ToolConnectionRepository
 import com.heymoa.integration.domain.ToolConnection
-import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.shared.domain.ToolProvider
 import org.springframework.stereotype.Repository
 
 @Repository

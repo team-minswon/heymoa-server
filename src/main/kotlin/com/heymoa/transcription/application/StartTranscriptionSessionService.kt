@@ -6,13 +6,13 @@ import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.dto.StartedTranscriptionSession
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.RecorderDisconnectedException
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException

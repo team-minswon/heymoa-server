@@ -2,9 +2,9 @@ package com.heymoa.integration.application
 
 import com.heymoa.integration.application.dto.IssuedState
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
-import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.OAuthState
 import com.heymoa.integration.infra.OAuthStateCodec
+import com.heymoa.shared.domain.ToolProvider
 import org.springframework.stereotype.Component
 import java.security.SecureRandom
 import java.util.Base64

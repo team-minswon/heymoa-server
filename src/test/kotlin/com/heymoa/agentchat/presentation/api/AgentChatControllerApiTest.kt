@@ -10,9 +10,9 @@ import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.integration.domain.ToolConnection
-import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.TokenEncryptor
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
+import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames

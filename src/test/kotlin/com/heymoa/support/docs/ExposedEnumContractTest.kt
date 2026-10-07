@@ -18,7 +18,6 @@ import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.auth.presentation.api.dto.AuthSessionState
-import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
 import com.heymoa.project.application.dto.RelationDirection
@@ -46,6 +45,7 @@ import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.ProposalOperationKind
 import com.heymoa.shared.domain.ProposalRevisionSource
 import com.heymoa.shared.domain.ProposalStatus
+import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus

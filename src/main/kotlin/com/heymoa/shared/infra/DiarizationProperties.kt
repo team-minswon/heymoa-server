@@ -1,7 +1,6 @@
-package com.heymoa.diarization.infra
+package com.heymoa.shared.infra
 
 import com.fasterxml.jackson.annotation.JsonInclude
-import com.heymoa.diarization.infra.ffmpeg.FlacEncoder
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.net.URI
 import java.time.Duration
@@ -39,10 +38,18 @@ data class DiarizationProperties(
         // S3 client 연결 풀 기본 상한이 50 이다. 넘기면 남는 GET 은 연결을 기다리다 타임아웃으로 죽는다
         require(assembleConcurrency in 1..4) { "diarization.assemble-concurrency 는 1..4 이어야 합니다: $assembleConcurrency" }
         // 인코딩이 lease 보다 길면 멀쩡히 인코딩하는 잡을 남이 다시 집어 둘이 조립·제출한다
-        require(leaseDuration > FlacEncoder.ENCODE_TIMEOUT) {
-            "diarization.lease-duration 은 인코딩 상한(${FlacEncoder.ENCODE_TIMEOUT})보다 길어야 합니다: $leaseDuration"
+        require(leaseDuration > ENCODE_TIMEOUT) {
+            "diarization.lease-duration 은 인코딩 상한(${ENCODE_TIMEOUT})보다 길어야 합니다: $leaseDuration"
         }
         require(assemblePrefetch in 1..50) { "diarization.assemble-prefetch 는 1..50 이어야 합니다: $assemblePrefetch" }
+    }
+
+    companion object {
+        /**
+         * 인코딩 상한. **한 시간짜리 회의가 몇 분**이라 넉넉히 잡는다 — 여기 걸리는 것은
+         * 느린 것이 아니라 ffmpeg 이 멈춘 것이다.
+         */
+        val ENCODE_TIMEOUT: Duration = Duration.ofMinutes(10)
     }
 
     data class PyannoteProperties(

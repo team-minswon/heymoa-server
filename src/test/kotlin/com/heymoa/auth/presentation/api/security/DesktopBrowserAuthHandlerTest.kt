@@ -4,7 +4,7 @@ import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import com.heymoa.integration.application.StartToolConnectionService
 import com.heymoa.integration.application.dto.ToolConnectionStartResult
-import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.shared.domain.ToolProvider
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe

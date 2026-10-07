@@ -2,6 +2,7 @@ package com.heymoa.workspace.application
 
 import com.heymoa.notification.domain.NotificationType
 import com.heymoa.notification.infra.persistence.NotificationJpaRepository
+import com.heymoa.shared.infra.InvitationRateLimitProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.concurrent.runConcurrently
@@ -16,7 +17,6 @@ import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.InvitationRateLimitProperties
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

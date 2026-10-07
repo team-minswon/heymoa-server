@@ -3,8 +3,6 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.dto.MeetingAnalysisRelationsFailedEvent
 import com.heymoa.analysis.application.dto.MeetingAnalysisRequestCapturedEvent
 import com.heymoa.analysis.domain.MeetingAnalysisStage
-import com.heymoa.analysis.infra.AnalysisDispatchExecutorConfig.Companion.ANALYSIS_DISPATCH_EXECUTOR
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.diarization.application.event.DiarizationCompletedEvent
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
@@ -12,6 +10,8 @@ import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.proposal.application.dto.TranscriptAnalysisRunCompletedEvent
 import com.heymoa.shared.domain.BaseException
+import com.heymoa.shared.infra.ANALYSIS_DISPATCH_EXECUTOR
+import com.heymoa.shared.infra.AnalysisProperties
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.TaskExecutor

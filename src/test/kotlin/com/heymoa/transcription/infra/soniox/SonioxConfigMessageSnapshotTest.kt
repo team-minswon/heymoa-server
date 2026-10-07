@@ -1,7 +1,7 @@
 package com.heymoa.transcription.infra.soniox
 
 import com.heymoa.config.documents
-import com.heymoa.transcription.infra.TranscriptionProperties
+import com.heymoa.shared.infra.TranscriptionProperties
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe

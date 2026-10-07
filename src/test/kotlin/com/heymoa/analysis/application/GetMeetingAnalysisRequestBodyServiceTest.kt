@@ -2,7 +2,7 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
-import com.heymoa.analysis.infra.ai.AnalysisProperties
+import com.heymoa.shared.infra.AnalysisProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

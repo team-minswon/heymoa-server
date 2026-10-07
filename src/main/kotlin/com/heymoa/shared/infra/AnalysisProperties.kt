@@ -1,4 +1,4 @@
-package com.heymoa.analysis.infra.ai
+package com.heymoa.shared.infra
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.net.URI

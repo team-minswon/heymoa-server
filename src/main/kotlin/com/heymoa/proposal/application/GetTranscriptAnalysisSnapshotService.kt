@@ -6,7 +6,7 @@ import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshot
 import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshotQuery
 import com.heymoa.proposal.application.dto.TranscriptSnapshotSegment
 import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
-import com.heymoa.proposal.infra.TranscriptAnalysisSnapshotProperties
+import com.heymoa.shared.infra.TranscriptAnalysisSnapshotProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional

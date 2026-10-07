@@ -1,9 +1,9 @@
 package com.heymoa.integration.application
 
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
-import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.OAuthTokenClient
 import com.heymoa.integration.infra.TokenEncryptor
+import com.heymoa.shared.domain.ToolProvider
 import org.springframework.stereotype.Component
 import java.time.Clock
 

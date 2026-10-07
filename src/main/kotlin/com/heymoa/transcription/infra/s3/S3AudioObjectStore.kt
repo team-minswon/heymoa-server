@@ -1,7 +1,7 @@
 package com.heymoa.transcription.infra.s3
 
 import com.heymoa.shared.application.AudioObjectStore
-import com.heymoa.transcription.infra.TranscriptionProperties
+import com.heymoa.shared.infra.TranscriptionProperties
 import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired

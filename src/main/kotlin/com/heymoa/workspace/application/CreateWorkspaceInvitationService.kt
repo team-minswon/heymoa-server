@@ -5,6 +5,7 @@ import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
 import com.heymoa.notification.application.AppendNotificationHandler
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
+import com.heymoa.shared.infra.InvitationRateLimitProperties
 import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.dto.WorkspaceInvitationResult
@@ -13,7 +14,6 @@ import com.heymoa.workspace.application.exception.DuplicatePendingInvitationExce
 import com.heymoa.workspace.application.exception.InvitationRateLimitedException
 import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceOutboxEvent
-import com.heymoa.workspace.infra.InvitationRateLimitProperties
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service

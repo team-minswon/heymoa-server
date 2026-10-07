@@ -6,7 +6,7 @@ import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedExcep
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
 import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
-import com.heymoa.analysis.infra.ai.AnalysisProperties
+import com.heymoa.shared.infra.AnalysisProperties
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus

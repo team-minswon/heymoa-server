@@ -4,9 +4,9 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
+import com.heymoa.shared.infra.AnalysisProperties
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize

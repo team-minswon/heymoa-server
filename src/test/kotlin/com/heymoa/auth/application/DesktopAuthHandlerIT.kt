@@ -1,16 +1,16 @@
 package com.heymoa.auth.application
 
 import com.heymoa.auth.domain.DesktopAuthFlow
-import com.heymoa.auth.infra.DesktopAuthProperties
 import com.heymoa.auth.infra.persistence.DesktopAuthFlowJpaRepository
 import com.heymoa.auth.infra.persistence.SessionJpaRepository
 import com.heymoa.integration.application.CompleteToolConnectionService
 import com.heymoa.integration.application.OAuthStateHandler
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
-import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.OAuthStateCodec
 import com.heymoa.integration.integrationProperties
 import com.heymoa.integration.presentation.api.IntegrationController
+import com.heymoa.shared.domain.ToolProvider
+import com.heymoa.shared.infra.DesktopAuthProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.domain.WorkspaceMemberRole

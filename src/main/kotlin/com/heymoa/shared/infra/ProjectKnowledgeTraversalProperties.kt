@@ -1,4 +1,4 @@
-package com.heymoa.project.infra
+package com.heymoa.shared.infra
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 

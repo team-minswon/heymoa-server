@@ -1,7 +1,7 @@
 package com.heymoa.common.presentation.api.security
 
 import com.heymoa.common.infra.AuthProperties
-import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.shared.domain.ToolProvider
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver
 import org.springframework.stereotype.Component

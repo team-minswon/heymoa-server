@@ -65,7 +65,6 @@ import com.heymoa.integration.application.DisconnectToolService
 import com.heymoa.integration.application.GetToolConnectionsService
 import com.heymoa.integration.application.OAuthStateHandler
 import com.heymoa.integration.application.StartToolConnectionService
-import com.heymoa.integration.infra.IntegrationProperties
 import com.heymoa.note.application.CreateNoteAgendaService
 import com.heymoa.note.application.CreateNoteGuestParticipantService
 import com.heymoa.note.application.CreateNoteService
@@ -110,6 +109,7 @@ import com.heymoa.proposal.application.GetProposalsService
 import com.heymoa.proposal.application.GetRelationEventsService
 import com.heymoa.proposal.application.GetTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
+import com.heymoa.shared.infra.IntegrationProperties
 import com.heymoa.transcription.application.GetCurrentTranscriptionSessionService
 import com.heymoa.transcription.application.GetNoteTranscriptService
 import com.heymoa.transcription.application.GetTranscriptSegmentsAfterService

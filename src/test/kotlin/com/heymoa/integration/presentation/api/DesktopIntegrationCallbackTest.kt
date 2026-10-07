@@ -4,9 +4,9 @@ import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.integration.application.CompleteToolConnectionService
 import com.heymoa.integration.application.OAuthStateHandler
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
-import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.OAuthStateCodec
 import com.heymoa.integration.integrationProperties
+import com.heymoa.shared.domain.ToolProvider
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.clearMocks

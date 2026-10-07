@@ -1,7 +1,7 @@
 package com.heymoa.integration.application
 
 import com.heymoa.integration.application.exception.IntegrationNotFoundException
-import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service

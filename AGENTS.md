@@ -70,7 +70,7 @@ src/main/kotlin/com/heymoa/<도메인>/
   application/            Service(유스케이스 하나) · Handler(공유 조율) · Dao(조회)
   application/dto/        Command · Result · Projection
   domain/                 엔티티 · 도메인 규칙
-  infra/                  Properties · Config
+  infra/                  Config (application 이 읽는 Properties 는 shared/infra)
   infra/persistence/      Repository · Dao 구현
   infra/<외부명>/          외부 연동
 ```

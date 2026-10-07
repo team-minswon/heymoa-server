@@ -2,8 +2,8 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.MergePlan
-import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
+import com.heymoa.shared.infra.DiarizationProperties
 import com.heymoa.support.log.StackLogCapture
 import com.heymoa.transcription.application.AudioIngestHandler
 import io.kotest.core.spec.style.DescribeSpec
