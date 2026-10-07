@@ -1,6 +1,6 @@
 package com.heymoa.workspace.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 /**
  * 관리자가 자기 행의 추방 버튼을 눌렀습니다. **화면이 잘못 그렸을 때 조용히 「나가기」로 성공하지

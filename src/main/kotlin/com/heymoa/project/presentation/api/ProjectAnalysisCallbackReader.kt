@@ -1,7 +1,5 @@
 package com.heymoa.project.presentation.api
 
-import com.heymoa.common.application.exception.AiResultInvalidException
-import com.heymoa.common.application.reject
 import com.heymoa.common.infra.ai.heymoaAiReader
 import com.heymoa.common.infra.ai.receivedAiResult
 import com.heymoa.project.application.dto.ReceiveProjectSummaryCommand
@@ -12,6 +10,8 @@ import com.heymoa.project.domain.ProjectSummaryCompletion
 import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import com.heymoa.project.infra.ai.dto.ProjectAnalysisReceiptPayload
 import com.heymoa.project.presentation.api.dto.ProjectSummaryResultRequest
+import com.heymoa.shared.application.exception.AiResultInvalidException
+import com.heymoa.shared.application.reject
 import jakarta.validation.Validator
 import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode

@@ -1,6 +1,6 @@
 package com.heymoa.auth.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 enum class RefreshTokenFailureReason { MISSING_TOKEN, SESSION_NOT_FOUND, REVOKED, EXPIRED, UNKNOWN }
 

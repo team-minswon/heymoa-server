@@ -1,6 +1,6 @@
 package com.heymoa.agentchat.application.exception
 
-import com.heymoa.common.domain.BaseException
+import com.heymoa.shared.domain.BaseException
 
 /**
  * 이 대화에 이미 도는 턴이 있다. `uq_agent_chat_turns_live`가 막는다.

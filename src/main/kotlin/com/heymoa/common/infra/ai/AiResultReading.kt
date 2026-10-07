@@ -1,6 +1,6 @@
 package com.heymoa.common.infra.ai
 
-import com.heymoa.common.application.exception.AiResultInvalidException
+import com.heymoa.shared.application.exception.AiResultInvalidException
 import jakarta.validation.Validator
 import tools.jackson.core.JacksonException
 

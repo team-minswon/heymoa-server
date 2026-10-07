@@ -24,9 +24,6 @@ import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableException
 import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
-import com.heymoa.common.application.exception.AiResultInvalidException
-import com.heymoa.common.domain.BaseException
-import com.heymoa.common.domain.RetryLater
 import com.heymoa.common.presentation.api.response.AppErrorDetail
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
@@ -65,8 +62,11 @@ import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidE
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNotFoundException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNoteMismatchException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
+import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
+import com.heymoa.shared.domain.BaseException
+import com.heymoa.shared.domain.RetryLater
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.RecorderDisconnectedException

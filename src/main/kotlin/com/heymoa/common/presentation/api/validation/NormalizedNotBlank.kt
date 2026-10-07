@@ -1,6 +1,6 @@
 package com.heymoa.common.presentation.api.validation
 
-import com.heymoa.common.domain.singleLine
+import com.heymoa.shared.domain.singleLine
 import jakarta.validation.Constraint
 import jakarta.validation.ConstraintValidator
 import jakarta.validation.ConstraintValidatorContext

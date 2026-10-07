@@ -21,11 +21,11 @@ import com.heymoa.analysis.presentation.api.dto.MeetingItemEnrichmentResultReque
 import com.heymoa.analysis.presentation.api.dto.MeetingPriorLinksResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingRelationsResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingSummaryResultRequest
-import com.heymoa.common.application.exception.AiResultInvalidException
-import com.heymoa.common.application.reject
 import com.heymoa.common.infra.ai.heymoaAiReader
 import com.heymoa.common.infra.ai.receivedAiResult
 import com.heymoa.common.infra.ai.storedAiResult
+import com.heymoa.shared.application.exception.AiResultInvalidException
+import com.heymoa.shared.application.reject
 import jakarta.validation.Validator
 import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode
