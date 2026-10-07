@@ -8,6 +8,7 @@ import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.application.lockNoteThenSession
 import com.heymoa.transcription.domain.CaptureContract
@@ -30,6 +31,7 @@ import java.time.Instant
  */
 class TranscriptionPersistenceBehaviorIT(
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val sessions: TranscriptionSessionStore,
     private val segmentJpaRepository: TranscriptSegmentJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val noteRepository: NoteRepository,
@@ -46,9 +48,9 @@ class TranscriptionPersistenceBehaviorIT(
         val until = T0.plusSeconds(100)
 
         val seen = tx.execute {
-            sessionJpaRepository.findById(sessionId).orElseThrow()
+            sessions.findById(sessionId).orElseThrow()
             sessionJpaRepository.renewLease(sessionId, 1, T0.plusSeconds(85), until)
-            sessionJpaRepository.findById(sessionId).orElseThrow().leaseUntil
+            sessions.findById(sessionId).orElseThrow().leaseUntil
         }
 
         assertThat(seen).isEqualTo(until)
@@ -59,17 +61,19 @@ class TranscriptionPersistenceBehaviorIT(
         val sessionId = requireNotNull(saveActive().id)
 
         tx.execute {
-            val session = sessionJpaRepository.findById(sessionId).orElseThrow()
+            val session = sessions.findById(sessionId).orElseThrow()
             session.recordFinalChunkSeq(3)
+            sessions.save(session)
             sessionJpaRepository.recordCaptureOriginIfAbsent(sessionId, 16_000)
-            // 비웠다면 이 세션은 분리돼 이 변경이 커밋에 안 실린다
+            // 비웠다면 이 세션은 분리돼 앞의 저장이 커밋에 안 실린다
             session.recordFinalChunkSeq(5)
+            sessions.save(session)
             // 실린 엔티티는 갱신을 모른다 — 읽는 쪽이 `findCaptureOriginSamples` 로 따로 읽는 이유다
             assertThat(session.captureOriginSamples).isNull()
             assertThat(sessionJpaRepository.findCaptureOriginSamples(sessionId)).isEqualTo(16_000)
         }
 
-        val saved = sessionJpaRepository.findById(sessionId).orElseThrow()
+        val saved = sessions.findById(sessionId).orElseThrow()
         assertThat(saved.finalChunkSeq).isEqualTo(5)
         assertThat(saved.captureOriginSamples).isEqualTo(16_000)
     }
@@ -82,15 +86,15 @@ class TranscriptionPersistenceBehaviorIT(
 
         // 넘기기를 열기 전에 실은 스냅샷이다. 엔티티는 읽기 전용이 아닌 열을 전부 UPDATE 한다
         session.attach(null, T0.plusSeconds(5))
-        sessionJpaRepository.saveAndFlush(session)
-        assertThat(sessionJpaRepository.findById(sessionId).orElseThrow().handoverFromEpoch).isEqualTo(1)
+        sessions.saveAndFlush(session)
+        assertThat(sessions.findById(sessionId).orElseThrow().handoverFromEpoch).isEqualTo(1)
 
         assertThat(inTx { sessionJpaRepository.acceptHandover(sessionId, 2) }).isEqualTo(1)
         assertThat(inTx { sessionJpaRepository.recordHandoverHeard(sessionId, 1, 2, 7_000) }).isEqualTo(1)
         session.recordFinalChunkSeq(9)
-        sessionJpaRepository.saveAndFlush(session)
+        sessions.saveAndFlush(session)
 
-        val open = sessionJpaRepository.findById(sessionId).orElseThrow()
+        val open = sessions.findById(sessionId).orElseThrow()
         assertThat(open.finalChunkSeq).isEqualTo(9)
         assertThat(open.handoverFromEpoch).isEqualTo(1)
         assertThat(open.handoverToEpoch).isEqualTo(2)
@@ -98,9 +102,9 @@ class TranscriptionPersistenceBehaviorIT(
 
         assertThat(inTx { sessionJpaRepository.closeHandover(sessionId, 1, 45_600, "보입니다.", true) }).isEqualTo(1)
         session.recordFinalChunkSeq(10)
-        sessionJpaRepository.saveAndFlush(session)
+        sessions.saveAndFlush(session)
 
-        val closed = sessionJpaRepository.findById(sessionId).orElseThrow()
+        val closed = sessions.findById(sessionId).orElseThrow()
         assertThat(closed.handoverCutMs).isEqualTo(45_600)
         assertThat(closed.handoverTail).isEqualTo("보입니다.")
         assertThat(closed.handoverCutAtEnd).isTrue()
@@ -124,7 +128,7 @@ class TranscriptionPersistenceBehaviorIT(
         assertThat(inTx { sessionJpaRepository.recordHandoverHeard(sessionId, 1, 1, 5_000) }).isZero()
         assertThat(inTx { sessionJpaRepository.abandonHandover(sessionId, 1) }).isZero()
 
-        val session = sessionJpaRepository.findById(sessionId).orElseThrow()
+        val session = sessions.findById(sessionId).orElseThrow()
         assertThat(session.handoverFromEpoch).isEqualTo(1)
         assertThat(session.handoverCutMs).isEqualTo(1_000)
         assertThat(session.handoverToEpoch).isNull()
@@ -138,10 +142,10 @@ class TranscriptionPersistenceBehaviorIT(
         assertThat(inTx { sessionJpaRepository.recordCaptureOriginIfAbsent(sessionId, 16_000) }).isEqualTo(1)
         assertThat(inTx { sessionJpaRepository.recordCaptureOriginIfAbsent(sessionId, 8_000) }).isZero()
         session.complete(T0.plusSeconds(10))
-        sessionJpaRepository.saveAndFlush(session)
+        sessions.saveAndFlush(session)
 
         assertThat(inTx { sessionJpaRepository.openHandover(sessionId, 1) }).isZero()
-        assertThat(sessionJpaRepository.findById(sessionId).orElseThrow().handoverFromEpoch).isNull()
+        assertThat(sessions.findById(sessionId).orElseThrow().handoverFromEpoch).isNull()
         assertThat(sessionJpaRepository.findCaptureOriginSamples(sessionId)).isEqualTo(16_000)
     }
 
@@ -165,7 +169,7 @@ class TranscriptionPersistenceBehaviorIT(
     }
 
     @Test
-    fun `save 없이 변경 감지로 세션과 회의의 변경이 커밋에 실린다`() {
+    fun `세션은 명시 저장하고 회의는 변경 감지로 두 변경이 커밋에 실린다`() {
         val fixture = fixtures.memberWithNote()
         val noteId = requireNotNull(fixture.note.id)
         val userId = requireNotNull(fixture.user.id)
@@ -173,13 +177,15 @@ class TranscriptionPersistenceBehaviorIT(
 
         tx.execute {
             requireNotNull(noteRepository.findByIdForUpdate(noteId)).startMeetingBy(userId)
-            requireNotNull(sessionJpaRepository.findByIdForUpdate(sessionId)).complete(T0.plusSeconds(30))
+            val locked = requireNotNull(sessions.findByIdForUpdate(sessionId))
+            locked.complete(T0.plusSeconds(30))
+            sessions.save(locked)
         }
 
         val savedNote = noteJpaRepository.findById(noteId).orElseThrow()
         assertThat(savedNote.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
         assertThat(savedNote.meetingStartedById).isEqualTo(userId)
-        val savedSession = sessionJpaRepository.findById(sessionId).orElseThrow()
+        val savedSession = sessions.findById(sessionId).orElseThrow()
         assertThat(savedSession.status).isEqualTo(TranscriptionSessionStatus.COMPLETED)
         assertThat(savedSession.endedAt).isEqualTo(T0.plusSeconds(30))
     }
@@ -245,7 +251,7 @@ class TranscriptionPersistenceBehaviorIT(
 
         cases.forEach { case ->
             val noteId = requireNotNull(fixtures.noteOnly().id)
-            val session = sessionJpaRepository.findById(saveEnded(noteId, case)).orElseThrow()
+            val session = sessions.findById(saveEnded(noteId, case)).orElseThrow()
             val expected = MeetingAxis.sessionLengthMs(
                 requireNotNull(session.startedAt),
                 requireNotNull(session.endedAt),
@@ -273,7 +279,7 @@ class TranscriptionPersistenceBehaviorIT(
         val session = TranscriptionSession.create(noteId, null, T0.plusSeconds(60))
         session.activate(T0, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         session.attach(null, T0)
-        return sessionJpaRepository.saveAndFlush(session)
+        return sessions.saveAndFlush(session)
     }
 
     private fun saveEnded(noteId: String, case: EndedCase): String {
@@ -283,7 +289,7 @@ class TranscriptionPersistenceBehaviorIT(
         case.leaseAfterMs?.let { session.attach(null, T0.plusMillis(it).minus(TranscriptionSession.LEASE_TTL)) }
         case.captureSpan?.let { session.recordAudio(0, it) }
         if (case.reason == null) session.complete(endedAt) else session.interrupt(case.reason, endedAt)
-        val id = requireNotNull(sessionJpaRepository.saveAndFlush(session).id)
+        val id = requireNotNull(sessions.saveAndFlush(session).id)
         if (case.sampleRate != CaptureContract.SAMPLE_RATE) {
             jdbc.update("update transcription_sessions set sample_rate = ? where id = ?", case.sampleRate, id)
         }

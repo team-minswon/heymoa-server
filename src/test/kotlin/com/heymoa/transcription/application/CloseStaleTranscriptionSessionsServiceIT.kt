@@ -10,6 +10,7 @@ import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.domain.AudioObject
@@ -18,7 +19,6 @@ import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -37,7 +37,7 @@ import java.time.Instant
 @RecordApplicationEvents
 class CloseStaleTranscriptionSessionsServiceIT(
     @Autowired private val service: CloseStaleTranscriptionSessionsService,
-    @Autowired private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    @Autowired private val sessionJpaRepository: TranscriptionSessionStore,
     @Autowired private val audioObjectJpaRepository: AudioObjectJpaRepository,
     @Autowired private val segmentJpaRepository: TranscriptSegmentJpaRepository,
     @Autowired private val noteJpaRepository: NoteJpaRepository,
@@ -297,6 +297,7 @@ class CloseStaleTranscriptionSessionsServiceIT(
                 val completing = requireNotNull(sessionJpaRepository.findByIdForUpdate(sessionId))
                 completing.recordAudio(16_000, 16_000)
                 completing.complete(clock.instant())
+                sessionJpaRepository.save(completing)
             },
             blocked = { service() },
         )

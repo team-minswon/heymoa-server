@@ -74,6 +74,8 @@ class TranscriptionSessionLifecycleHandler(
             else -> throw TranscriptionSessionNotActiveException()
         }
         session.attach(clientInstanceId, now)
+        // 모델은 변경 감지로 저장되지 않는다. 아래 조건부 UPDATE(넘겨받기) 전에 에포크·리스를 먼저 쓴다
+        sessionRepository.save(session)
         // 안 자른 넘기기는 에포크가 둘 올라도(넘겨받는 중 또 다시 붙음) 넘겨받는다. 넘겨받았다고 적는다 — 겹치기를 모르는 서버는 안
         // 적어 옛 스트림이 겹치지 않고 끝낸다. 옛 스트림은 새 주인이 따라올 때까지 안 자르므로 옛 주인이 적은 들은 끝은 지운다
         val handoverFromEpoch = session.handoverFromEpoch?.takeIf {
@@ -112,6 +114,8 @@ class TranscriptionSessionLifecycleHandler(
         val sessionId = requireNotNull(session.id)
         if (session.isReadyExpired(now)) {
             session.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now)
+            // `noRollbackFor` 라 커밋된다 — 아래에서 던지기 전에 명시 저장한다
+            sessionRepository.save(session)
             note.pauseMeeting()
             // `noRollbackFor` 라 이 상태 변경은 커밋된다. 같은 노트를 보는 다른 사람들도 알아야 한다.
             eventPublisher.publishEvent(
@@ -134,6 +138,8 @@ class TranscriptionSessionLifecycleHandler(
             CaptureContract.SAMPLE_RATE,
             CaptureContract.CHANNEL_COUNT,
         )
+        // 아래 `findEarliestStartedAt` 가 이 세션의 시작 시각을 보도록 먼저 쓴다(전에는 JPQL 자동 flush 가 했다)
+        sessionRepository.save(session)
         if (note.meetingStartedAt == null) {
             note.markMeetingStartedAt(sessionRepository.findEarliestStartedAt(noteId) ?: now)
         }
@@ -227,6 +233,7 @@ class TranscriptionSessionLifecycleHandler(
             metrics.sessionSealed(cause.judged(seal), MeetingAxis.msOf(lost), metrics.trafficOf(note.projectId))
         }
         if (finalChunkSeq != null) session.recordFinalChunkSeq(finalChunkSeq)
+        sessionRepository.save(session)
         // 소리가 하나라도 남았으면 노트에 표시한다. 이 값이 false 면 화자 분리가 조립할 것이 없다
         if (audioSamples > 0) note.markAudioRetained()
         note.seal(seal)
@@ -266,6 +273,7 @@ class TranscriptionSessionLifecycleHandler(
         val captureSpan = maxOf(audioSamples, objectSpan, session.captureSpanSamples ?: 0)
         if (audioSamples == sealedSamples && captureSpan == session.captureSpanSamples) return
         session.recordAudio(audioSamples, captureSpan)
+        sessionRepository.save(session)
         if (audioSamples > 0) note.markAudioRetained()
         log.info(
             "닫힌 세션의 늦은 오디오 봉인 추가 완료: sessionId={}, noteId={}, fromSeq={}, toSeq={}, " +
@@ -301,6 +309,7 @@ class TranscriptionSessionLifecycleHandler(
         if (session.ownerEpoch != epoch) return CompleteResult.SUPERSEDED
         val completedAt = clock.instant()
         session.complete(completedAt)
+        sessionRepository.save(session)
         note.pauseMeeting()
         eventPublisher.publishEvent(
             NoteRecordingStoppedEvent(
@@ -344,6 +353,7 @@ class TranscriptionSessionLifecycleHandler(
             val wasActive = session.status == TranscriptionSessionStatus.ACTIVE
             val interruptedAt = clock.instant()
             session.interrupt(reason, interruptedAt)
+            sessionRepository.save(session)
             note.pauseMeeting()
             if (wasActive) {
                 eventPublisher.publishEvent(

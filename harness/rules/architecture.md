@@ -146,7 +146,7 @@ com/heymoa/shared/
 
 ### 도메인 모델과 엔티티를 가른 애그리거트
 
-`core` 의 도메인 모델은 JPA 를 모릅니다(어노테이션도 `AuditableEntity` 도 없습니다). `persistence` 의 엔티티는 매핑과 영속 의미만 갖고 규칙은 도메인 모델이 갖습니다. 기준 구현은 알림(`Notification` ↔ `NotificationEntity`)입니다.
+`core` 의 도메인 모델은 JPA 를 모릅니다(어노테이션도 `AuditableEntity` 도 없습니다). `persistence` 의 엔티티는 매핑과 영속 의미만 갖고 규칙은 도메인 모델이 갖습니다. 기준 구현은 알림(`Notification` ↔ `NotificationEntity`)이고, 조건부 갱신·펜싱이 있는 쪽의 기준은 녹음 세션(`TranscriptionSession` ↔ `TranscriptionSessionEntity`)입니다.
 
 | 정할 것 | 규약 |
 |---|---|
@@ -158,6 +158,12 @@ com/heymoa/shared/
 | 변경 감지 | 모델은 영속 컨텍스트에 붙어 있지 않아 **변경 감지로 반영되지 않습니다.** 상태를 바꾸는 서비스는 바꾼 뒤 `save` 를 명시합니다. 비관적 락(`findByIdForUpdate`)은 그대로 걸리고 같은 트랜잭션의 `save` 가 잠긴 인스턴스를 갱신합니다 |
 | 엔티티 이름 | 엔티티 클래스는 `<모델>Entity` 이고 JPA 엔티티 이름도 클래스 이름 그대로입니다(`NotificationEntity`). **`@Query` JPQL 의 엔티티 이름과 Q 클래스(`QNotificationEntity`)가 바뀌는 범위는 그 애그리거트의 `persistence` 파일뿐**이고 같은 PR 에서 고칩니다. 테이블 이름·열은 안 바뀌어 마이그레이션이 없습니다. `@Entity(name = …)` 로 옛 이름을 이어 붙이지 않습니다 |
 | 조회 투영 | `@QueryProjection` 은 `persistence` 의 `<이름>Row` 가 갖고, 포트(`core`)는 어노테이션 없는 일반 `<이름>Projection` 을 돌려줍니다. Dao 구현이 `Row.toProjection()` 으로 옮깁니다. 안 가른 애그리거트의 투영은 지금 `core` 에 `@QueryProjection` 으로 남아 있습니다 |
+
+**조건부·네이티브 갱신이 있는 애그리거트**(녹음 세션부터, APP-976)는 위에 세 가지가 더 있습니다.
+
+- **쓰기 전용 열은 모델이 읽기만 합니다.** `insertable = false, updatable = false` 인 열(캡처 원점·핸드오버)은 도메인 모델에서 `val` 이고 엔티티의 `reflect` 가 쓰지 않습니다. 쓰는 것은 영속 모듈의 조건부 UPDATE 뿐이라, 모델을 `save` 해도 그 열을 덮지 않습니다.
+- **조건부 UPDATE 는 영속 모듈에 그대로 둡니다.** 임대 갱신·핸드오버 같은 조건부·네이티브 갱신은 도메인 모델을 거치지 않고 포트 메서드가 직접 합니다(`@Modifying` 의 `clearAutomatically` 여부도 그대로). 모델은 스냅샷이라 이런 갱신을 모르니, 읽는 쪽이 필요하면 따로 읽습니다.
+- **같은 흐름에서 모델을 바꾸고 조건부 UPDATE 를 부르면 `save` 를 UPDATE 앞에 둡니다.** 변경 감지 시절에는 UPDATE 나 JPQL 앞의 자동 flush 가 모델의 변경을 먼저 썼는데, 명시 저장에서는 그 순서를 부르는 쪽이 지킵니다. 예외를 던져도 커밋되는 트랜잭션(`noRollbackFor`)은 던지기 전에 저장합니다.
 
 한 모듈 안에서 KSP 가 만든 Q 타입은 그 모듈의 소스와 그 모듈에 의존하는 모듈이 씁니다. 지금은 `core`(안 가른 엔티티)와 `persistence`(가른 엔티티·`Row`)가 모두 KSP·Querydsl 을 가지고, `persistence` 의 Dao 는 `core` 의 Q 타입(아직 안 가른 엔티티의 조인 대상)과 자기 Q 타입을 함께 씁니다. `core` 쪽은 I46 에서 뗍니다.
 

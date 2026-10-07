@@ -8,10 +8,10 @@ import com.heymoa.analysis.domain.MeetingItemEvidence
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -21,7 +21,7 @@ class AnalysisJobQueryDaoIT(
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val meetingItemJpaRepository: MeetingItemJpaRepository,
     private val meetingItemEvidenceJpaRepository: MeetingItemEvidenceJpaRepository,
-    private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
     private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {

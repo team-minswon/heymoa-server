@@ -6,7 +6,7 @@ import org.springframework.data.jpa.repository.Query
 
 interface TranscriptGapJpaRepository : JpaRepository<TranscriptGap, String> {
     @Query(
-        "select g from TranscriptGap g, TranscriptionSession s " +
+        "select g from TranscriptGap g, TranscriptionSessionEntity s " +
             "where g.transcriptionSessionId = s.id and s.noteId = :noteId " +
             "order by s.startedAt asc, g.startedAtMs asc",
     )

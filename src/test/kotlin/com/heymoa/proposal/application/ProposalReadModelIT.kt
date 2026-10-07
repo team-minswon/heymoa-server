@@ -17,10 +17,10 @@ import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
@@ -33,7 +33,7 @@ class ProposalReadModelIT(
     private val snapshotService: GetTranscriptAnalysisSnapshotService,
     private val ledgerQueryDao: AnalysisCandidateLedgerQueryDao,
     private val fixtures: Fixtures,
-    private val sessionRepository: TranscriptionSessionJpaRepository,
+    private val sessionRepository: TranscriptionSessionStore,
     private val segmentRepository: TranscriptSegmentJpaRepository,
     private val objectMapper: ObjectMapper,
 ) : AbstractIntegrationTest() {

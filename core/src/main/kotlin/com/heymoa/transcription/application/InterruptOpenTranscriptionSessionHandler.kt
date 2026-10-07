@@ -41,6 +41,8 @@ class InterruptOpenTranscriptionSessionHandler(
             sealFromLeftovers(session, reason, traffic)
         }
         session.interrupt(reason, closedAt)
+        // 봉인(`sealFromLeftovers`)과 중단을 한 번에 쓴다. 호출자(시작 서비스)가 곧 flush 해 열린 세션 유일 제약을 비운다
+        sessionRepository.save(session)
         note.pauseMeeting()
         if (wasActive) {
             val noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." }

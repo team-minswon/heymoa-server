@@ -9,7 +9,7 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
-import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
+import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.JPAExpressions
@@ -77,13 +77,13 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
     private fun stillRecording(): BooleanExpression = note.meetingStatus.eq(MeetingStatus.IN_PROGRESS)
         .and(
             JPAExpressions.selectOne()
-                .from(transcriptionSession)
+                .from(transcriptionSessionEntity)
                 .where(
-                    transcriptionSession.noteId.eq(note.id),
-                    transcriptionSession.status.eq(TranscriptionSessionStatus.ACTIVE)
+                    transcriptionSessionEntity.noteId.eq(note.id),
+                    transcriptionSessionEntity.status.eq(TranscriptionSessionStatus.ACTIVE)
                         .or(
-                            transcriptionSession.status.eq(TranscriptionSessionStatus.READY)
-                                .and(transcriptionSession.readyExpiresAt.gt(clock.instant())),
+                            transcriptionSessionEntity.status.eq(TranscriptionSessionStatus.READY)
+                                .and(transcriptionSessionEntity.readyExpiresAt.gt(clock.instant())),
                         ),
                 )
                 .exists(),

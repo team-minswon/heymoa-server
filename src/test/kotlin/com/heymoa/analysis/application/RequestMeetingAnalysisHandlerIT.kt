@@ -22,10 +22,10 @@ import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -41,7 +41,7 @@ class RequestMeetingAnalysisHandlerIT(
     private val segments: TranscriptSegmentRepository,
     private val apply: ApplyTranscriptAnalysisRunService,
     private val fixtures: Fixtures,
-    private val sessions: TranscriptionSessionJpaRepository,
+    private val sessions: TranscriptionSessionStore,
     private val diarizations: DiarizationJobRepository,
     private val sources: MeetingAnalysisSourceQueryDao,
     private val outboxEvents: OutboxEventJpaRepository,

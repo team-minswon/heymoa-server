@@ -92,12 +92,13 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
     fun `세션 완료가 먼저면 완료 상태를 유지하며 회의를 종료한다`() {
         val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
-        val session = TranscriptionSession.create(
-            requireNotNull(fixture.note.id),
-            null,
-            clock.instant().plusSeconds(60),
-        ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
-        sessionJpaRepository.saveAndFlush(session)
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(
+                requireNotNull(fixture.note.id),
+                null,
+                clock.instant().plusSeconds(60),
+            ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) },
+        )
 
         lifecycleHandler.complete(requireNotNull(session.id), session.ownerEpoch)
         service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))

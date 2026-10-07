@@ -15,6 +15,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.RecorderDisconnectedException
@@ -24,7 +25,6 @@ import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -41,7 +41,7 @@ import ch.qos.logback.classic.Logger as LogbackLogger
 @RecordApplicationEvents
 class StartTranscriptionSessionServiceIT(
     private val service: StartTranscriptionSessionService,
-    private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val sessionJpaRepository: TranscriptionSessionStore,
     private val audioObjectJpaRepository: AudioObjectJpaRepository,
     private val segmentJpaRepository: TranscriptSegmentJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,

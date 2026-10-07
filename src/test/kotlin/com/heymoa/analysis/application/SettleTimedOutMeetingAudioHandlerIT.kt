@@ -65,15 +65,16 @@ class SettleTimedOutMeetingAudioHandlerIT : EndMeetingServiceITBase() {
         startMeeting(fixture)
         val noteId = requireNotNull(fixture.note.id)
         val oldTime = clock.instant().minusSeconds(180)
-        val session = TranscriptionSession.create(
-            noteId,
-            requireNotNull(fixture.user.id),
-            clock.instant().plusSeconds(60),
-        ).also {
-            it.activate(oldTime, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
-            it.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, oldTime.plusSeconds(1))
-        }
-        sessionJpaRepository.saveAndFlush(session)
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(
+                noteId,
+                requireNotNull(fixture.user.id),
+                clock.instant().plusSeconds(60),
+            ).also {
+                it.activate(oldTime, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                it.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, oldTime.plusSeconds(1))
+            },
+        )
         fixture.note.endMeeting(oldTime.plusSeconds(1))
         noteJpaRepository.saveAndFlush(fixture.note)
         val sessionId = requireNotNull(session.id)
