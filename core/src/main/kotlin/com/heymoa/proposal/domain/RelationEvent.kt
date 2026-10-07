@@ -1,73 +1,29 @@
 package com.heymoa.proposal.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.shared.domain.RelationKey
-import jakarta.persistence.AttributeOverride
-import jakarta.persistence.AttributeOverrides
-import jakarta.persistence.Column
-import jakarta.persistence.Embedded
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.GeneratedValue
-import jakarta.persistence.GenerationType
-import jakarta.persistence.Id
-import jakarta.persistence.Table
 
 /**
  * 회의 안 관계에 일어난 사건 하나입니다. 덧붙이기만 하고 고치지 않습니다. [sequence] 는 노트마다 1부터이고 노트 잠금 안에서 매깁니다.
  *
  * 끝점은 판정 당시의 명제 판입니다. 그 뒤 명제가 고쳐져도 사건은 그대로이고, 관계는 [ProposalKey.proposalId] 로 이어집니다.
+ *
+ * 순수 도메인 모델이다 — JPA 를 모른다(APP-985). [id] 는 저장 전에는 null 이다.
  */
-@Entity
-@Table(name = "relation_events")
 class RelationEvent private constructor(
-    @Column(name = "note_id", length = 13, nullable = false, updatable = false)
+    val id: Long?,
     val noteId: String,
-    @Column(nullable = false, updatable = false)
     val sequence: Long,
-    @Column(name = "cycle_key", length = 13, nullable = false, updatable = false)
     val cycleKey: String,
-    @Enumerated(EnumType.STRING)
-    @Column(length = 16, nullable = false, updatable = false)
     val type: RelationEventType,
-    @Enumerated(EnumType.STRING)
-    @Column(length = 8, nullable = false, updatable = false)
     val actor: RelationEventActor,
-    @Embedded
-    @AttributeOverrides(
-        AttributeOverride(
-            name = "proposalId",
-            column = Column(name = "source_proposal_id", length = 13, nullable = false),
-        ),
-        AttributeOverride(name = "revision", column = Column(name = "source_revision", nullable = false)),
-    )
     val source: ProposalKey,
-    @Embedded
-    @AttributeOverrides(
-        AttributeOverride(
-            name = "proposalId",
-            column = Column(name = "target_proposal_id", length = 13, nullable = false),
-        ),
-        AttributeOverride(name = "revision", column = Column(name = "target_revision", nullable = false)),
-    )
     val target: ProposalKey,
-    @Column(columnDefinition = "TEXT", nullable = false, updatable = false)
     val kind: String,
-    @Column(name = "definition_version", nullable = false, updatable = false)
     val definitionVersion: Long,
-    @Column(columnDefinition = "TEXT", nullable = false, updatable = false)
     val label: String,
-    @Column(columnDefinition = "TEXT", updatable = false)
     val reason: String?,
-    @Embedded
     val origin: RelationOrigin?,
-) : AuditableEntity() {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(nullable = false, updatable = false)
-    val id: Long? = null
-
+) {
     init {
         require(sequence > 0) { "순번은 1부터입니다." }
         require(kind.isNotBlank() && label.isNotBlank()) { "관계 종류 · 이름은 비울 수 없습니다." }
@@ -87,6 +43,7 @@ class RelationEvent private constructor(
         }
 
         fun create(noteId: String, sequence: Long, cycleKey: String, draft: RelationEventDraft) = RelationEvent(
+            null,
             noteId,
             sequence,
             cycleKey,
@@ -99,6 +56,37 @@ class RelationEvent private constructor(
             draft.label,
             draft.reason,
             draft.origin,
+        )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: Long,
+            noteId: String,
+            sequence: Long,
+            cycleKey: String,
+            type: RelationEventType,
+            actor: RelationEventActor,
+            source: ProposalKey,
+            target: ProposalKey,
+            kind: String,
+            definitionVersion: Long,
+            label: String,
+            reason: String?,
+            origin: RelationOrigin?,
+        ) = RelationEvent(
+            id,
+            noteId,
+            sequence,
+            cycleKey,
+            type,
+            actor,
+            source,
+            target,
+            kind,
+            definitionVersion,
+            label,
+            reason,
+            origin,
         )
     }
 }

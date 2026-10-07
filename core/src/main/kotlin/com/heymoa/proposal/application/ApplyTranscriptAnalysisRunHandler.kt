@@ -76,7 +76,7 @@ class ApplyTranscriptAnalysisRunHandler(
                     command.fromSequence,
                 ),
             )
-            plan.proposals.forEach(proposalRepository::saveProposal)
+            plan.proposals.forEach { proposalRepository.saveProposal(it) }
             plan.citations.forEach { planned ->
                 proposalRepository.saveCitationIfAbsent(
                     ProposalCitation.of(
@@ -90,8 +90,9 @@ class ApplyTranscriptAnalysisRunHandler(
             }
         }
         run.complete(clock.instant(), runRepository.nextCompletionOrder(command.noteId))
-        eventPublisher.publishEvent(TranscriptAnalysisRunCompletedEvent(command.noteId, run.id))
-        val result = runQueryDao.findResult(run)
+        val completed = runRepository.save(run)
+        eventPublisher.publishEvent(TranscriptAnalysisRunCompletedEvent(command.noteId, completed.id))
+        val result = runQueryDao.findResult(completed)
         metrics.applied(System.nanoTime() - startedNanos)
         log.info(
             "전사 분석 적용 완료: noteId={}, runId={}, status={}, appliedCount={}, dropCount={}, noteLockElapsedMs={}, elapsedMs={}",

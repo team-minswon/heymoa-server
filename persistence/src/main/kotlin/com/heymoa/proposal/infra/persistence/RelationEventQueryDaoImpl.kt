@@ -2,13 +2,13 @@ package com.heymoa.proposal.infra.persistence
 
 import com.heymoa.proposal.application.RelationEventQueryDao
 import com.heymoa.proposal.domain.ProposalKey
-import com.heymoa.proposal.domain.QProposal.Companion.proposal
-import com.heymoa.proposal.domain.QProposalChange.Companion.proposalChange
-import com.heymoa.proposal.domain.QRelationEvent.Companion.relationEvent
 import com.heymoa.proposal.domain.RelationEvent
 import com.heymoa.proposal.domain.RelationEventType
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.proposal.infra.persistence.QProposalChangeEntity.Companion.proposalChangeEntity as proposalChange
+import com.heymoa.proposal.infra.persistence.QProposalEntity.Companion.proposalEntity as proposal
+import com.heymoa.proposal.infra.persistence.QRelationEventEntity.Companion.relationEventEntity as relationEvent
 
 @Repository
 class RelationEventQueryDaoImpl(private val queryFactory: JPAQueryFactory) : RelationEventQueryDao {
@@ -18,6 +18,7 @@ class RelationEventQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Rel
         .orderBy(relationEvent.sequence.asc())
         .limit(limit.toLong())
         .fetch()
+        .map { it.toDomain() }
 
     override fun findOpeningAndClosing(noteId: String): List<RelationEvent> = queryFactory
         .selectFrom(relationEvent)
@@ -27,6 +28,7 @@ class RelationEventQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Rel
         )
         .orderBy(relationEvent.sequence.asc())
         .fetch()
+        .map { it.toDomain() }
 
     override fun existsByNoteId(noteId: String): Boolean = queryFactory
         .selectOne()
@@ -42,7 +44,7 @@ class RelationEventQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Rel
             .join(proposalChange).on(proposalChange.id.eq(proposal.originChangeId))
             .where(proposalChange.noteId.eq(noteId), proposal.key.proposalId.`in`(keys.map { it.proposalId }.toSet()))
             .fetch()
-            .toSet()
+            .mapTo(mutableSetOf()) { it.toDomain() }
         return keys.filterTo(mutableSetOf()) { it in stored }
     }
 }

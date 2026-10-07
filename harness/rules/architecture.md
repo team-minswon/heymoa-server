@@ -137,7 +137,7 @@ com/heymoa/shared/
 
 ## 엔티티는 스스로를 지킵니다
 
-도메인 모델과 JPA 엔티티를 가른 애그리거트(알림 APP-949, 인증·연동 APP-959, 노트·참여자·안건 APP-978, 분석 요청·검토본 APP-983)와 아직 안 가른 애그리거트가 같이 있습니다. 가른 쪽은 아래 「도메인 모델과 엔티티를 가른 애그리거트」를, 안 가른 쪽은 이 절을 따릅니다.
+도메인 모델과 JPA 엔티티를 가른 애그리거트(알림 APP-949, 인증·연동 APP-959, 노트·참여자·안건 APP-978, 분석 요청·검토본 APP-983, 제안·관계 사건·분석 run APP-985)와 아직 안 가른 애그리거트가 같이 있습니다. 가른 쪽은 아래 「도메인 모델과 엔티티를 가른 애그리거트」를, 안 가른 쪽은 이 절을 따릅니다.
 
 - 생성 시 불변식 검증이나 정규화가 필요하면 주 생성자를 `private`으로 두고 의미 있는 정적 팩토리를 엽니다. Hibernate용 기본 생성자는 Hibernate 몫으로 남깁니다.
 - 검증·정규화는 private 생성자의 프로퍼티 초기화 시점에 둡니다. 그래야 모든 팩토리 경로가 같은 불변식을 지납니다.
@@ -172,6 +172,13 @@ com/heymoa/shared/
 - **값 타입도 엔티티 쪽에서 매핑합니다.** `@Embeddable` 인용·선택·원본 명제는 영속 모듈의 `…Embeddable` 이 갖고 도메인의 같은 모양 값과 `from`/`toDomain` 으로 오갑니다. 담당(`Assignee`)만 공용 계층에 `@Embeddable` 로 남습니다 — 아직 안 가른 프로젝트 할 일이 `@Embedded` 로 쓰기 때문이고 I42 가 풀면 옮깁니다.
 - **한 행을 두 곳이 쓰면 쓰는 열을 나눕니다.** 검토 항목의 노드 종료 열은 프로젝트 쪽이 `saveNode` 로, 나머지는 검토본 `save` 가 씁니다. 검토본 `save` 는 종료 열을 쓰지 않아 서로 덮지 않습니다.
 - **호출자가 id 를 정하는 모델**(분석 요청)은 `save` 가 저장된 행이 있으면 읽어 반영하고 없으면 새 행으로 만듭니다. 저장 전 감사 시각은 전에 감사 기반 클래스가 그랬듯 `Instant.EPOCH` 입니다(요청의 생성 시각을 읽는 단위 시험이 저장 없이 모델을 만듭니다).
+
+**덧붙이기만 하는 애그리거트와 임베디드 값 타입**(제안·관계 사건, APP-985)은 다음을 따릅니다.
+
+- **한 번 넣으면 바뀌지 않는 행**(`Proposal`·`ProposalChange`·`ProposalCitation`·`RelationEvent`·`RelationEventCycle`)의 엔티티는 `from`·`toDomain()` 만 갖고 `reflect` 가 없습니다. 바뀌는 쪽은 분석 run 하나(`TranscriptAnalysisRun`: 종결·거절·발행)이고, 그 엔티티는 `reflect` 가 네 열을 옮깁니다. run 의 최초 INSERT 는 `ON CONFLICT DO NOTHING` 네이티브라 `from` 이 없고 모델의 `save` 는 이미 있는 행을 읽어 반영합니다.
+- **`@Embeddable` 값 타입은 도메인에서 일반 `data class` 로 두고 영속 모듈이 `…Columns` 임베디드를 따로 둡니다**(`ProposalKey` ↔ `ProposalKeyColumns`). 같은 값이 열 이름만 달리 쓰이는 자리(관계 사건의 끝점·병합 출처)는 엔티티 쪽 `@AttributeOverrides` 가 맡고, Q 경로(`proposal.key.proposalId`)는 그대로입니다.
+- **IDENTITY 식별자(`ProposalChange`·`RelationEvent`)는 저장한 뒤 돌려받은 모델에만 채워집니다.** 넘긴 인스턴스의 `id` 는 null 로 남으니 변경 id 가 필요한 흐름(제안 변경 → 판·인용의 출처)은 `saveChange` 의 반환값을 씁니다.
+- **동기 리스너가 읽는 값은 이벤트 발행 앞에 저장합니다.** run 종결은 `TranscriptAnalysisRunCompletedEvent` 를 발행하기 앞서 `save` 합니다.
 
 **명시 저장에서 지켜야 하는 것 셋**(노트부터, APP-978)입니다.
 

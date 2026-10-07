@@ -2,23 +2,20 @@ package com.heymoa.proposal.infra.persistence
 
 import com.heymoa.proposal.application.ProposalQueryDao
 import com.heymoa.proposal.application.dto.ProposalCitationRowProjection
-import com.heymoa.proposal.application.dto.QProposalCitationRowProjection
-import com.heymoa.proposal.application.dto.QProposalLastCitationProjection
 import com.heymoa.proposal.domain.Proposal
 import com.heymoa.proposal.domain.ProposalChange
-import com.heymoa.proposal.domain.QProposal
-import com.heymoa.proposal.domain.QProposal.Companion.proposal
-import com.heymoa.proposal.domain.QProposalChange.Companion.proposalChange
-import com.heymoa.proposal.domain.QProposalCitation.Companion.proposalCitation
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.proposal.infra.persistence.QProposalChangeEntity.Companion.proposalChangeEntity as proposalChange
+import com.heymoa.proposal.infra.persistence.QProposalCitationEntity.Companion.proposalCitationEntity as proposalCitation
+import com.heymoa.proposal.infra.persistence.QProposalEntity.Companion.proposalEntity as proposal
 import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 @Repository
 class ProposalQueryDaoImpl(private val queryFactory: JPAQueryFactory) : ProposalQueryDao {
     override fun findHeads(noteId: String): List<Proposal> {
-        val later = QProposal("later")
+        val later = QProposalEntity("later")
         return queryFactory
             .selectFrom(proposal)
             .join(proposalChange).on(proposalChange.id.eq(proposal.originChangeId))
@@ -33,6 +30,7 @@ class ProposalQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Proposal
             )
             .orderBy(proposal.originSequence.asc(), proposal.key.proposalId.asc())
             .fetch()
+            .map { it.toDomain() }
     }
 
     override fun findAllByProposalId(noteId: String, proposalId: String): List<Proposal> = queryFactory
@@ -41,16 +39,19 @@ class ProposalQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Proposal
         .where(proposalChange.noteId.eq(noteId), proposal.key.proposalId.eq(proposalId))
         .orderBy(proposal.key.revision.asc())
         .fetch()
+        .map { it.toDomain() }
 
     override fun findByOriginChangeId(changeId: Long): List<Proposal> = queryFactory
         .selectFrom(proposal)
         .where(proposal.originChangeId.eq(changeId))
         .orderBy(proposal.id.asc())
         .fetch()
+        .map { it.toDomain() }
 
     override fun findChangesByIds(changeIds: Collection<Long>): List<ProposalChange> {
         if (changeIds.isEmpty()) return emptyList()
         return queryFactory.selectFrom(proposalChange).where(proposalChange.id.`in`(changeIds)).fetch()
+            .map { it.toDomain() }
     }
 
     override fun findChangeIdsByRunId(runId: String): List<Long> = queryFactory
@@ -65,7 +66,7 @@ class ProposalQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Proposal
         if (proposalIds.isEmpty()) return emptyList()
         return queryFactory
             .select(
-                QProposalCitationRowProjection(
+                QProposalCitationRow(
                     proposalCitation.key.proposal.proposalId,
                     proposalCitation.key.proposal.revision,
                     proposalCitation.key.transcriptSegmentId,
@@ -89,13 +90,14 @@ class ProposalQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Proposal
                 proposalCitation.key.role.asc(),
             )
             .fetch()
+            .map { it.toProjection() }
     }
 
     override fun findLastCitedSequences(proposalIds: Collection<String>): Map<String, Long> {
         if (proposalIds.isEmpty()) return emptyMap()
         return queryFactory
             .select(
-                QProposalLastCitationProjection(
+                QProposalLastCitationRow(
                     proposalCitation.key.proposal.proposalId,
                     transcriptSegment.sequence.max(),
                 ),

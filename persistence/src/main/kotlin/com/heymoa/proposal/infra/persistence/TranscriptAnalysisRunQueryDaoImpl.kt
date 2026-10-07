@@ -1,14 +1,8 @@
 package com.heymoa.proposal.infra.persistence
 
 import com.heymoa.proposal.application.TranscriptAnalysisRunQueryDao
-import com.heymoa.proposal.application.dto.QProposalChangeSummaryProjection
-import com.heymoa.proposal.application.dto.QProposalOriginProjection
-import com.heymoa.proposal.application.dto.QTranscriptAnalysisPublishBacklogProjection
 import com.heymoa.proposal.application.dto.TranscriptAnalysisPublishBacklogProjection
 import com.heymoa.proposal.application.dto.TranscriptAnalysisRunResult
-import com.heymoa.proposal.domain.QProposal.Companion.proposal
-import com.heymoa.proposal.domain.QProposalChange.Companion.proposalChange
-import com.heymoa.proposal.domain.QTranscriptAnalysisRun.Companion.transcriptAnalysisRun
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.TranscriptAnalysisRun
 import com.heymoa.proposal.domain.operation.ApplyLimits
@@ -17,6 +11,9 @@ import com.heymoa.shared.application.dto.TranscriptAnalysisRunRangeProjection
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.proposal.infra.persistence.QProposalChangeEntity.Companion.proposalChangeEntity as proposalChange
+import com.heymoa.proposal.infra.persistence.QProposalEntity.Companion.proposalEntity as proposal
+import com.heymoa.proposal.infra.persistence.QTranscriptAnalysisRunEntity.Companion.transcriptAnalysisRunEntity as transcriptAnalysisRun
 import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 @Repository
@@ -50,6 +47,7 @@ class TranscriptAnalysisRunQueryDaoImpl(private val queryFactory: JPAQueryFactor
                 transcriptAnalysisRun.id.asc(),
             )
             .fetch()
+            .map { it.toDomain() }
         if (runs.isEmpty()) return emptyList()
         val summaries = summarize(runs)
         val boundaries = runs.flatMap { listOf(it.startSequence, it.endSequence) }.toSet()
@@ -86,7 +84,7 @@ class TranscriptAnalysisRunQueryDaoImpl(private val queryFactory: JPAQueryFactor
     override fun findPublishBacklog(): TranscriptAnalysisPublishBacklogProjection = checkNotNull(
         queryFactory
             .select(
-                QTranscriptAnalysisPublishBacklogProjection(
+                QTranscriptAnalysisPublishBacklogRow(
                     transcriptAnalysisRun.count(),
                     transcriptAnalysisRun.completedAt.min(),
                 ),
@@ -98,12 +96,12 @@ class TranscriptAnalysisRunQueryDaoImpl(private val queryFactory: JPAQueryFactor
                 transcriptAnalysisRun.publishedAt.isNull,
             )
             .fetchOne(),
-    )
+    ).toProjection()
 
     private fun summarize(runs: List<TranscriptAnalysisRun>): Map<String, RunSummary> {
         val changes = queryFactory
             .select(
-                QProposalChangeSummaryProjection(
+                QProposalChangeSummaryRow(
                     proposalChange.id,
                     proposalChange.operation,
                     proposalChange.sourceProposalId,
@@ -118,7 +116,7 @@ class TranscriptAnalysisRunQueryDaoImpl(private val queryFactory: JPAQueryFactor
             emptyMap()
         } else {
             queryFactory
-                .select(QProposalOriginProjection(proposal.key.proposalId, proposal.originChangeId))
+                .select(QProposalOriginRow(proposal.key.proposalId, proposal.originChangeId))
                 .from(proposal)
                 .where(proposal.originChangeId.`in`(changes.map { it.changeId }))
                 .orderBy(proposal.originChangeId.asc(), proposal.key.revision.asc(), proposal.id.asc())

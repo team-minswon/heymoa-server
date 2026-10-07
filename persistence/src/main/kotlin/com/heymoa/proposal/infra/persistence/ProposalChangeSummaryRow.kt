@@ -1,8 +1,8 @@
-package com.heymoa.proposal.application.dto
+package com.heymoa.proposal.infra.persistence
 
 import com.querydsl.core.annotations.QueryProjection
 
-data class ProposalChangeSummaryProjection @QueryProjection constructor(
+data class ProposalChangeSummaryRow @QueryProjection constructor(
     val changeId: Long,
     val operation: String,
     val sourceProposalId: String?,

@@ -9,7 +9,6 @@ import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.proposal.domain.operation.ProposalDraft
 import com.heymoa.proposal.domain.operation.ReaffirmOperation
 import com.heymoa.proposal.domain.operation.ResolveOperation
-import com.heymoa.proposal.infra.persistence.TranscriptAnalysisRunJpaRepository
 import com.heymoa.shared.application.event.ProposalChangedEvent
 import com.heymoa.shared.application.event.TranscriptAnalysisRunAppliedEvent
 import com.heymoa.shared.domain.CitationRole
@@ -20,6 +19,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.SharedAlternateContext
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.TranscriptAnalysisRunStore
 import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -45,7 +45,7 @@ class PublishTranscriptAnalysisRunServiceIT(
     private val applyService: ApplyTranscriptAnalysisRunService,
     private val publishService: PublishTranscriptAnalysisRunService,
     private val viewerQueryDao: ProposalViewerQueryDao,
-    private val runJpaRepository: TranscriptAnalysisRunJpaRepository,
+    private val runStore: TranscriptAnalysisRunStore,
     private val fixtures: Fixtures,
     private val sessionRepository: TranscriptionSessionStore,
     private val segmentRepository: TranscriptSegmentStore,
@@ -101,7 +101,7 @@ class PublishTranscriptAnalysisRunServiceIT(
         assertThat(applied.map { it.range.runId to it.range.toSequence })
             .containsExactly(TestTsid.of("r1") to 2L, TestTsid.of("r2") to 3L)
         assertThat(applied.map { it.occurredAt }).containsExactlyElementsOf(applied.map { it.range.appliedAt })
-        assertThat(runJpaRepository.findAll().filter { it.noteId == noteId }).allMatch { it.publishedAt != null }
+        assertThat(runStore.findAll().filter { it.noteId == noteId }).allMatch { it.publishedAt != null }
 
         events.clear()
         publishService(100)
@@ -165,7 +165,7 @@ class PublishTranscriptAnalysisRunServiceIT(
 
         assertThat(events.stream(ProposalChangedEvent::class.java).toList()).isEmpty()
         assertThat(events.stream(TranscriptAnalysisRunAppliedEvent::class.java).toList()).isEmpty()
-        assertThat(checkNotNull(runJpaRepository.findById(dropped.runId).get()).publishedAt).isNotNull()
+        assertThat(checkNotNull(runStore.findById(dropped.runId)).publishedAt).isNotNull()
     }
 
     private fun gauge(name: String): Double = checkNotNull(Metrics.globalRegistry.find(name).gauge()).value()

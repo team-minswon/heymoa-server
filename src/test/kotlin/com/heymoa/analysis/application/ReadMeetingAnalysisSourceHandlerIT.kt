@@ -104,7 +104,9 @@ class ReadMeetingAnalysisSourceHandlerIT(
         val legacyId = "0000000000003"
         TransactionTemplate(transactionManager).executeWithoutResult {
             runs.saveIfAbsent(TranscriptAnalysisRun.start(legacyId, fixture.noteId, 1, 1, emptyList()))
-            requireNotNull(runs.findByIdForUpdate(legacyId)).complete(Instant.now())
+            val run = requireNotNull(runs.findByIdForUpdate(legacyId))
+            run.complete(Instant.now())
+            runs.save(run)
         }
         assertThatThrownBy {
             apply(ApplyTranscriptAnalysisRunCommand(fixture.noteId, failedId, 1, 99, emptyList(), emptyList()))

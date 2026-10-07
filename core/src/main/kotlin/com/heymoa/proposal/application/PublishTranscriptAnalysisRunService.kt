@@ -37,6 +37,7 @@ class PublishTranscriptAnalysisRunService(
             runs.forEach { run ->
                 project(run).forEach(eventPublisher::publishEvent)
                 run.publish(clock.instant())
+                runRepository.save(run)
             }
             if (runs.isNotEmpty()) {
                 log.info("전사 분석 run 발행 완료: count={}, batchSize={}", runs.size, limit)

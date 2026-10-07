@@ -1,50 +1,38 @@
 package com.heymoa.proposal.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.Id
-import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
-/** apply 요청 한 건. id 는 heymoa-ai 가 시도마다 발급한 runId 다. 상태 컬럼은 없고 `completedAt`·`rejectionReason` 으로 읽는다. */
-@Entity
-@Table(name = "transcript_analysis_runs")
+/**
+ * apply 요청 한 건. id 는 heymoa-ai 가 시도마다 발급한 runId 다. 상태 컬럼은 없고 `completedAt`·`rejectionReason` 으로 읽는다.
+ *
+ * 순수 도메인 모델이다 — JPA 를 모른다(APP-985). 변경 감지로 저장되지 않으니 [complete]·[reject]·[publish] 한 서비스가 `save` 를 명시한다.
+ */
 class TranscriptAnalysisRun private constructor(
-    @Id
-    @Column(length = 13, nullable = false, updatable = false)
     val id: String,
-    @Column(name = "note_id", length = 13, nullable = false, updatable = false)
     val noteId: String,
-    @Column(name = "start_sequence", nullable = false, updatable = false)
     val startSequence: Long,
-    @Column(name = "end_sequence", nullable = false, updatable = false)
     val endSequence: Long,
-    @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(name = "drop_reasons", columnDefinition = "text[]", nullable = false, updatable = false)
     val dropReasons: List<String>,
-) : AuditableEntity() {
-    @Column(name = "rejection_reason", length = 64)
-    var rejectionReason: String? = null
-        protected set
+    rejectionReason: String?,
+    completedAt: Instant?,
+    completionOrder: Long?,
+    publishedAt: Instant?,
+) {
+    var rejectionReason: String? = rejectionReason
+        private set
 
-    @Column(name = "completed_at")
-    var completedAt: Instant? = null
-        protected set
+    var completedAt: Instant? = completedAt
+        private set
 
     /** 실제 종결 트랜잭션의 회의별 순서입니다. 과거 출처 부재는 null로 보존합니다. */
-    @Column
-    var completionOrder: Long? = null
-        protected set
+    var completionOrder: Long? = completionOrder
+        private set
 
     /** 노트 토픽으로 나간 시각. 비어 있으면 발행 대기다. 거절된 run 은 낼 것이 없어 비어 있어도 대기가 아니다. */
-    @Column(name = "published_at")
-    var publishedAt: Instant? = null
-        protected set
+    var publishedAt: Instant? = publishedAt
+        private set
 
     val completed: Boolean
         get() = completedAt != null
@@ -85,6 +73,30 @@ class TranscriptAnalysisRun private constructor(
             startSequence: Long,
             endSequence: Long,
             dropReasons: List<String>,
-        ): TranscriptAnalysisRun = TranscriptAnalysisRun(id, noteId, startSequence, endSequence, dropReasons)
+        ): TranscriptAnalysisRun =
+            TranscriptAnalysisRun(id, noteId, startSequence, endSequence, dropReasons, null, null, null, null)
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: String,
+            noteId: String,
+            startSequence: Long,
+            endSequence: Long,
+            dropReasons: List<String>,
+            rejectionReason: String?,
+            completedAt: Instant?,
+            completionOrder: Long?,
+            publishedAt: Instant?,
+        ): TranscriptAnalysisRun = TranscriptAnalysisRun(
+            id,
+            noteId,
+            startSequence,
+            endSequence,
+            dropReasons,
+            rejectionReason,
+            completedAt,
+            completionOrder,
+            publishedAt,
+        )
     }
 }

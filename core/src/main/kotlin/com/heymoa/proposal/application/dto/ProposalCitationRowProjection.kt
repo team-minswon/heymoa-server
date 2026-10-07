@@ -1,9 +1,8 @@
 package com.heymoa.proposal.application.dto
 
 import com.heymoa.shared.domain.CitationRole
-import com.querydsl.core.annotations.QueryProjection
 
-data class ProposalCitationRowProjection @QueryProjection constructor(
+data class ProposalCitationRowProjection(
     val proposalId: String,
     val revision: Long,
     val segmentId: String,

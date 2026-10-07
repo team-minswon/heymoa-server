@@ -4,8 +4,6 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.proposal.application.TranscriptAnalysisSnapshotQueryDao
 import com.heymoa.proposal.application.dto.NoteTranscriptStateProjection
-import com.heymoa.proposal.application.dto.QNoteTranscriptStateProjection
-import com.heymoa.proposal.application.dto.QTranscriptSnapshotSegment
 import com.heymoa.proposal.application.dto.TranscriptSnapshotSegment
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
@@ -17,7 +15,7 @@ class TranscriptAnalysisSnapshotQueryDaoImpl(private val queryFactory: JPAQueryF
     TranscriptAnalysisSnapshotQueryDao {
     override fun findNoteState(noteId: String): NoteTranscriptStateProjection? = queryFactory
         .select(
-            QNoteTranscriptStateProjection(
+            QNoteTranscriptStateRow(
                 noteEntity.meetingStatus.eq(MeetingStatus.ENDED),
                 JPAExpressions.select(transcriptSegment.sequence.max().coalesce(0L))
                     .from(transcriptSegment)
@@ -27,11 +25,12 @@ class TranscriptAnalysisSnapshotQueryDaoImpl(private val queryFactory: JPAQueryF
         .from(noteEntity)
         .where(noteEntity.id.eq(noteId))
         .fetchOne()
+        ?.toProjection()
 
     override fun findSegments(noteId: String, fromSequence: Long, toSequence: Long): List<TranscriptSnapshotSegment> =
         queryFactory
             .select(
-                QTranscriptSnapshotSegment(
+                QTranscriptSnapshotSegmentRow(
                     transcriptSegment.id,
                     transcriptSegment.sequence,
                     transcriptSegment.text,
@@ -43,4 +42,5 @@ class TranscriptAnalysisSnapshotQueryDaoImpl(private val queryFactory: JPAQueryF
             .where(transcriptSegment.noteId.eq(noteId), transcriptSegment.sequence.between(fromSequence, toSequence))
             .orderBy(transcriptSegment.sequence.asc())
             .fetch()
+            .map { it.toProjection() }
 }
