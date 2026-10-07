@@ -108,6 +108,11 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.springmockk)
 
+    // ── 테스트: 모듈이 나눠 갖는 지원 코드(APP-955). 서버 전체 컨텍스트 기반 클래스·`@Import`·확장 목록은 이 조립 모듈 테스트에 그대로 있다 ──
+    testImplementation(testFixtures(project(":core")))
+    testImplementation(testFixtures(project(":persistence")))
+    testImplementation(testFixtures(project(":realtime")))
+
     // ── 테스트: 바깥 흉내 (DB 컨테이너 · 외부 HTTP 목 · REST 호출) ───────────────
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation(libs.mockwebserver)

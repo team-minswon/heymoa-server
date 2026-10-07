@@ -31,8 +31,8 @@ class AsyncApiMessageCoverageTest :
         val yamlMapper = ObjectMapper(YAMLFactory())
         val root = yamlMapper.readTree(RepoLayout.current.file("asyncapi.yml"))
         val restSchemas = yamlMapper.readTree(
-            RepoLayout.current.file("src/test/resources/openapi/proposal-schemas.yml")
-                .readText()
+            checkNotNull(AsyncApiMessageCoverageTest::class.java.getResourceAsStream("/openapi/proposal-schemas.yml"))
+                .bufferedReader().use { it.readText() }
                 .replace("__REF__", "${'$'}ref"),
         )
 

@@ -2,6 +2,8 @@
 // 2단계 동안 엔티티를 임시로 가지므로 영속 규약(KSP·Querydsl·kotlin-jpa·allopen)을 붙인다 — I46 에서 뗀다(`docs/issues/APP-1000-*/plan.md`).
 plugins {
     id("heymoa.kotlin-conventions")
+    // 여러 모듈의 테스트가 함께 쓰는 지원 코드(APP-955). 조립 모듈 테스트가 testFixtures 를 testImplementation 으로 본다
+    `java-test-fixtures`
     id("heymoa.persistence-conventions")
 }
 

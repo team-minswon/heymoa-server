@@ -96,10 +96,10 @@ src/main/kotlin/com/heymoa/<도메인>/
 | `build/api-spec/openapi3.yml` | REST 계약 **생성물**. 커밋하지 않습니다 |
 | `src/test/kotlin/com/heymoa/support/` | `AbstractIntegrationTest` · `AbstractApiTest` |
 | `src/test/kotlin/com/heymoa/support/acceptance/` | `AbstractAcceptanceTest`와 흐름 단계(`*Steps`). 본체는 `src/test/kotlin/com/heymoa/acceptance/` |
-| `src/test/kotlin/com/heymoa/support/fixture/` | 엔티티 저장 fixture(`Fixtures`) |
+| `persistence/src/testFixtures/kotlin/com/heymoa/support/fixture/` | 엔티티 저장 fixture(`Fixtures`). 컨테이너 초기화·데이터 정리(`support/postgres`·`support/valkey`)도 같은 모듈의 testFixtures |
 | `src/test/kotlin/com/heymoa/support/mockserver/` | 공유 `MockWebServer` |
-| `src/test/kotlin/com/heymoa/support/stomp/` | 전사 STOMP 테스트 클라이언트 |
-| `src/test/kotlin/com/heymoa/support/docs/` | 문서화 테스트 지원 코드 |
+| `realtime/src/testFixtures/kotlin/com/heymoa/support/stomp/` | 전사 STOMP 테스트 클라이언트. Soniox 목(`support/soniox`)도 같은 모듈의 testFixtures |
+| `src/test/kotlin/com/heymoa/support/docs/` | 문서화 테스트 지원 코드. 문서 응답 상수(`DocsFixtures`)와 둘 이상 모듈이 읽는 테스트 리소스(`openapi/`·`contracts/`·`fixtures/`)는 `core/src/testFixtures/` |
 
 이것들을 어떻게 쓰는지는 rule [`testing`](.claude/rules/testing.md)이 정합니다.
 

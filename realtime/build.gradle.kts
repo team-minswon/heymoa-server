@@ -1,6 +1,8 @@
 // realtime 은 공용 계층만 의존한다. api 와 realtime 은 서로를 의존하지 않는다 — 어느 쪽이든 import 하면 컴파일이 실패해야 한다.
 plugins {
     id("heymoa.kotlin-conventions")
+    // 여러 모듈의 테스트가 함께 쓰는 지원 코드(APP-955). 조립 모듈 테스트가 testFixtures 를 testImplementation 으로 본다
+    `java-test-fixtures`
 }
 
 dependencies {
@@ -15,4 +17,14 @@ dependencies {
     implementation(platform(libs.aws.sdk.bom))
     implementation("software.amazon.awssdk:ecs")
     implementation("software.amazon.awssdk:elasticloadbalancingv2")
+}
+
+// 전사 STOMP 시험 클라이언트(`support/stomp`)와 Soniox realtime 목(`support/soniox`).
+dependencies {
+    testFixturesImplementation("org.springframework.boot:spring-boot-starter-test")
+    testFixturesImplementation("org.springframework.boot:spring-boot-starter-websocket")
+    testFixturesImplementation("tools.jackson.core:jackson-databind")
+    // MockSonioxRealtimeServer(jacksonObjectMapper)
+    testFixturesImplementation("tools.jackson.module:jackson-module-kotlin")
+    testFixturesImplementation(libs.mockwebserver)
 }
