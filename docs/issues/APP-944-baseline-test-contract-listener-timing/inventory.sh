@@ -10,7 +10,7 @@ GEN="$ROOT/build/baseline/inventory.txt"
 
 run() {
   rm -f "$GEN"
-  (cd "$ROOT" && ./gradlew --no-daemon --console=plain cleanTest test --tests 'com.heymoa.config.ContextInventoryIT') >&2
+  (cd "$ROOT" && ./gradlew --no-daemon --console=plain :cleanTest :test --tests 'com.heymoa.config.ContextInventoryIT') >&2
   [ -s "$GEN" ] || { echo "인벤토리가 만들어지지 않았습니다: $GEN" >&2; exit 2; }
   grep -q '^## scheduled ([1-9]' "$GEN" || { echo "스케줄 작업 목록이 비어 있습니다 -- 입력이 빠진 것입니다" >&2; exit 2; }
 }

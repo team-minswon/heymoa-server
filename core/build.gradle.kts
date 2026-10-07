@@ -28,6 +28,18 @@ dependencies {
     implementation(libs.resilience4j.spring.boot4)
     // 옮겨 온 아웃바운드 HTTP 로깅 구성이 쓴다(APP-990). RestClientCustomizer 가 이 모듈(Boot 4 분할)에 있다
     implementation("org.springframework.boot:spring-boot-restclient")
+
+    // 지원 코드(MeterCapture)가 쓴다(APP-960). 조립 모듈이 이미 같은 버전으로 선언하던 것이라 새 의존성이 아니다
+    testFixturesImplementation("io.micrometer:micrometer-core")
+}
+
+// 순수 단위 테스트(Spring 컨텍스트 없음, APP-960). 조립 모듈이 이미 같은 버전으로 선언하던 것이라 새 의존성이 아니다
+dependencies {
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation(libs.kotest.runner.junit5)
+    testImplementation(libs.kotest.assertions.core)
+    testImplementation(libs.mockk)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 // 모듈이 나눠 쓰는 시험 지원 코드(`RepoLayout`·`MeterCapture`·`LogCapture`)가 쓴다(APP-968). 새 라이브러리 없음

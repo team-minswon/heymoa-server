@@ -94,6 +94,7 @@ src/main/kotlin/com/heymoa/<도메인>/
 | `persistence/src/main/kotlin/` | 영속 모듈(APP-989). 모든 도메인의 `infra/persistence`(Repository·Dao 구현)와 `JpaConfig`·`QuerydslConfig`. `core` 만 의존합니다 |
 | `api/src/main/kotlin/` · `infra/src/main/kotlin/` | 외부 어댑터(APP-990)와, `api` 에는 응답 봉투·예외 핸들러·보안 체인·인증 컨트롤러(APP-982), note·proposal·analysis·workspace 컨트롤러와 DTO(APP-1002), 외부 에이전트 위임 컨트롤러와 MCP·OAuth 인가 서버 보안 체인(APP-987). 나머지 컨트롤러·채팅 SSE 펌프·초대 메일 소비자(APP-1003). 한 모듈(api)만 쓰는 ai·Redis 스트림·SQS·SES·pyannote·ffmpeg·JWT·OAuth 인가 저장소와 api 소속 `infra`(실행기·스케줄러 설정)는 `api`, 둘 이상이 쓰는 S3 오디오 저장소는 `infra` 에 있습니다. 영속 구현은 `persistence`, realtime 전용(Soniox·ECS)은 `realtime` 에 있습니다 |
 | `build/api-spec/openapi3.yml` | REST 계약 **생성물**. 커밋하지 않습니다 |
+| `core/src/test/kotlin/` | core 소속 클래스의 순수 단위 테스트(Spring 컨텍스트 없음). 같은 패키지 경로. 통합·API·인수·영속 통합은 루트 `src/test/` |
 | `src/test/kotlin/com/heymoa/support/` | `AbstractIntegrationTest` · `AbstractApiTest` |
 | `src/test/kotlin/com/heymoa/support/acceptance/` | `AbstractAcceptanceTest`와 흐름 단계(`*Steps`). 본체는 `src/test/kotlin/com/heymoa/acceptance/` |
 | `persistence/src/testFixtures/kotlin/com/heymoa/support/fixture/` | 엔티티 저장 fixture(`Fixtures`). 컨테이너 초기화·데이터 정리(`support/postgres`·`support/valkey`)도 같은 모듈의 testFixtures |

@@ -1,6 +1,7 @@
 package com.heymoa.diarization.application
 
 import com.heymoa.diarization.application.event.DiarizationJobCreatedEvent
+import com.heymoa.support.diarization.ManualExecutor
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 

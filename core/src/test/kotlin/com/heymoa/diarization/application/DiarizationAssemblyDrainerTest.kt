@@ -1,6 +1,7 @@
 package com.heymoa.diarization.application
 
 import ch.qos.logback.classic.Level
+import com.heymoa.support.diarization.ManualExecutor
 import com.heymoa.support.log.StackLogCapture
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
