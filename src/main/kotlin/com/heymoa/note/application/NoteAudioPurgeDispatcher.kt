@@ -3,7 +3,7 @@ package com.heymoa.note.application
 import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.outbox.application.OutboxDispatcher
 import com.heymoa.outbox.domain.OutboxEvent
-import com.heymoa.transcription.application.AudioObjectStore
+import com.heymoa.shared.application.AudioObjectStore
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock

@@ -10,13 +10,13 @@ import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.NoteParticipant
+import com.heymoa.shared.application.AudioObjectStore
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.application.AudioObjectRepository
-import com.heymoa.transcription.application.AudioObjectStore
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.AudioObject

@@ -1,6 +1,6 @@
 package com.heymoa.transcription.presentation.scheduler
 
-import com.heymoa.transcription.application.AudioObjectStore
+import com.heymoa.shared.application.AudioObjectStore
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

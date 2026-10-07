@@ -12,6 +12,7 @@ import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.shared.application.AudioObjectStore
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.AbstractIntegrationTest
@@ -19,7 +20,6 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.application.AudioObjectRepository
-import com.heymoa.transcription.application.AudioObjectStore
 import com.heymoa.transcription.application.InterruptOpenTranscriptionSessionHandler
 import com.heymoa.transcription.application.OpenTranscriptionSessionCleanupHandler
 import com.heymoa.transcription.application.SettleTimedOutMeetingAudioHandler

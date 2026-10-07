@@ -1,4 +1,4 @@
-package com.heymoa.transcription.application
+package com.heymoa.shared.application
 
 /**
  * 소리를 내구 저장소에 올린다. S3 를 이 인터페이스 뒤에 둔다 — 적재를 끈 환경에서는

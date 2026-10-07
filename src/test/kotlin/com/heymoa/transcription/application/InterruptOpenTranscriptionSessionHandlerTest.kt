@@ -2,7 +2,7 @@ package com.heymoa.transcription.application
 
 import com.heymoa.common.infra.TestTraffic
 import com.heymoa.note.domain.Note
-import com.heymoa.project.application.ProjectRepository
+import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.metrics.MeterCapture
@@ -95,7 +95,7 @@ class InterruptOpenTranscriptionSessionHandlerTest :
             }
 
             it("시험 워크스페이스의 회의면 봉인과 중단을 traffic=test 로 센다") {
-                val projects = mockk<ProjectRepository> {
+                val projects = mockk<ProjectReader> {
                     every { findById("P") } returns mockk { every { workspaceId } returns "W-TEST" }
                 }
                 MeterCapture().use { meters ->
