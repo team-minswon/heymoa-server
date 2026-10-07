@@ -19,6 +19,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc") // 컨트롤러·예외 핸들러·필터
     implementation("tools.jackson.core:jackson-databind")
     implementation("tools.jackson.module:jackson-module-kotlin")
+    implementation(libs.mcp) // 외부 에이전트 MCP 서버(APP-987). 루트가 같은 버전으로 선언하는 것이라 새 의존성이 아니다
     implementation(libs.resilience4j.spring.boot4)
     implementation(platform(libs.aws.sdk.bom))
     implementation("software.amazon.awssdk:s3")
