@@ -2,7 +2,9 @@ package com.heymoa.auth.presentation.api.security
 
 import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
+import com.heymoa.integration.application.DesktopConnectionPort
 import com.heymoa.integration.application.StartToolConnectionService
+import com.heymoa.integration.application.dto.DesktopConnectionClaim
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.shared.domain.BaseException
 import jakarta.servlet.http.HttpServletRequest
@@ -79,26 +81,17 @@ class DesktopBrowserAuthHandler(
     }
 
     companion object {
-        const val PROVIDER_NONCE_COOKIE_PREFIX = "integration_desktop_oauth_nonce_"
+        const val PROVIDER_NONCE_COOKIE_PREFIX = DesktopConnectionPort.PROVIDER_NONCE_COOKIE_PREFIX
 
         fun callback(result: DesktopAuthHandler.BrowserResult, status: String): String {
-            val builder = UriComponentsBuilder.fromUri(
-                URI.create(
-                    if (result.provider ==
-                        null
-                    ) {
-                        "app.heymoa:/auth/callback"
-                    } else {
-                        "app.heymoa:/integrations/callback"
-                    },
-                ),
-            )
-                .queryParam("state", result.state)
             if (result.provider !=
                 null
             ) {
-                builder.queryParam("provider", result.provider.name).queryParam("status", status)
-            } else if (status == "success") {
+                return DesktopConnectionClaim(result.state, result.provider).callbackUri(status)
+            }
+            val builder = UriComponentsBuilder.fromUri(URI.create("app.heymoa:/auth/callback"))
+                .queryParam("state", result.state)
+            if (status == "success") {
                 builder.queryParam("code", result.code)
             } else {
                 builder.queryParam("error", "authentication_failed")

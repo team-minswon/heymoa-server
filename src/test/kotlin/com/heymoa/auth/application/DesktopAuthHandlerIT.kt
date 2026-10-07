@@ -163,7 +163,7 @@ class DesktopAuthHandlerIT(
             mockk(),
             mockk(),
             properties,
-            handler,
+            DesktopConnectionAdapter(handler),
             states,
             "https://api.test",
         )

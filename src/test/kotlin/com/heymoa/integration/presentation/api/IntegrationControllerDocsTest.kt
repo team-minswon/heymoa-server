@@ -3,8 +3,8 @@ package com.heymoa.integration.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
-import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.integration.application.CompleteToolConnectionService
+import com.heymoa.integration.application.DesktopConnectionPort
 import com.heymoa.integration.application.DisconnectToolService
 import com.heymoa.integration.application.GetToolConnectionsService
 import com.heymoa.integration.application.StartToolConnectionService
@@ -53,7 +53,7 @@ import java.time.Instant
 
 class IntegrationControllerDocsTest : AbstractDocsTest() {
     @Autowired
-    private lateinit var desktopAuthHandler: DesktopAuthHandler
+    private lateinit var desktopConnectionPort: DesktopConnectionPort
 
     @Autowired
     private lateinit var startToolConnectionService: StartToolConnectionService
@@ -76,9 +76,8 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
         val state = "s".repeat(43)
         val ticket = "t".repeat(43)
         every {
-            desktopAuthHandler.start(
+            desktopConnectionPort.start(
                 state,
-                null,
                 DocsFixtures.MEMBER_ID,
                 DocsFixtures.WORKSPACE_ID,
                 ToolProvider.LINEAR,
@@ -129,9 +128,8 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
                 ),
             )
         verify(exactly = 1) {
-            desktopAuthHandler.start(
+            desktopConnectionPort.start(
                 state,
-                null,
                 DocsFixtures.MEMBER_ID,
                 DocsFixtures.WORKSPACE_ID,
                 ToolProvider.LINEAR,

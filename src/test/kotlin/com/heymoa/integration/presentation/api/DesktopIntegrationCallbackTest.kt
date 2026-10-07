@@ -1,7 +1,7 @@
 package com.heymoa.integration.presentation.api
 
-import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.integration.application.CompleteToolConnectionService
+import com.heymoa.integration.application.DesktopConnectionPort
 import com.heymoa.integration.application.OAuthStateHandler
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.integration.infra.OAuthStateCodec
@@ -24,7 +24,7 @@ class DesktopIntegrationCallbackTest :
         val properties = integrationProperties()
         val clock = Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC)
         val states = OAuthStateHandler(OAuthStateCodec(properties, clock))
-        val flows = mockk<DesktopAuthHandler>()
+        val flows = mockk<DesktopConnectionPort>()
         val complete = mockk<CompleteToolConnectionService>()
         val controller = IntegrationController(
             mockk(),

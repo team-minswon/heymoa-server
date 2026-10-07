@@ -61,6 +61,7 @@ import com.heymoa.diarization.application.AssignNoteSpeakersService
 import com.heymoa.diarization.application.AssignSegmentSpeakerService
 import com.heymoa.diarization.presentation.api.PyannoteWebhookController
 import com.heymoa.integration.application.CompleteToolConnectionService
+import com.heymoa.integration.application.DesktopConnectionPort
 import com.heymoa.integration.application.DisconnectToolService
 import com.heymoa.integration.application.GetToolConnectionsService
 import com.heymoa.integration.application.OAuthStateHandler
@@ -288,6 +289,7 @@ import tools.jackson.databind.ObjectMapper
 @MockkBean(
     types = [
         DesktopAuthHandler::class,
+        DesktopConnectionPort::class,
         DesktopLoginAdmission::class,
         OAuthStateHandler::class,
         AgentChatTurnRepository::class,
