@@ -34,7 +34,6 @@ import com.heymoa.proposal.domain.RelationEventRejectReason
 import com.heymoa.proposal.domain.RelationEventType
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.operation.ProposalOperations
-import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisApplyStatus
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
@@ -46,6 +45,7 @@ import com.heymoa.shared.domain.ProposalOperationKind
 import com.heymoa.shared.domain.ProposalRevisionSource
 import com.heymoa.shared.domain.ProposalStatus
 import com.heymoa.shared.domain.ToolProvider
+import com.heymoa.shared.domain.TranscriptAnalysisApplyStatus
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus

@@ -1,12 +1,7 @@
 package com.heymoa.note.presentation.ws
 
-import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com.heymoa.note.presentation.ws.dto.NoteSubscriptionRejectedMessage
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
-import com.heymoa.proposal.presentation.api.dto.ProposalCitationResponse
-import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
-import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisApplyStatus
-import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
@@ -15,6 +10,7 @@ import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.ProposalOperationKind
 import com.heymoa.shared.domain.ProposalRevisionSource
 import com.heymoa.shared.domain.ProposalStatus
+import com.heymoa.shared.domain.TranscriptAnalysisApplyStatus
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.asyncapi.AsyncApiContract
 import org.junit.jupiter.api.Test
@@ -89,7 +85,7 @@ class NoteTopicWebSocketDocsTest {
         ),
         "ProposalChanged" to NoteTopicMessage.ProposalChanged(
             occurredAt = "2026-08-25T01:02:03.456Z",
-            proposal = ProposalRevisionResponse(
+            proposal = NoteTopicMessage.ProposalChanged.Proposal(
                 proposalId = DocsFixtures.NOTE_ID,
                 revision = 1,
                 operation = ProposalOperationKind.RESOLVE,
@@ -103,7 +99,7 @@ class NoteTopicWebSocketDocsTest {
                 aiSemanticRevisionCount = 0,
                 resolvesProposalId = DocsFixtures.PROJECT_ID,
                 citations = listOf(
-                    ProposalCitationResponse(
+                    NoteTopicMessage.ProposalChanged.Proposal.Citation(
                         segmentId = DocsFixtures.SEGMENT_ID,
                         sequence = 8,
                         startedAtMs = 5_000,
@@ -118,11 +114,11 @@ class NoteTopicWebSocketDocsTest {
             occurredAt = "2026-08-25T01:02:03.456Z",
             status = MeetingAnalysisFlowStatus.ANALYZING,
             regions = listOf(
-                MeetingAnalysisFlowResponse.RegionResponse(
+                NoteTopicMessage.MeetingAnalysisChanged.Region(
                     MeetingAnalysisRegion.SUMMARY,
                     MeetingAnalysisRegionState.SUCCEEDED,
                 ),
-                MeetingAnalysisFlowResponse.RegionResponse(
+                NoteTopicMessage.MeetingAnalysisChanged.Region(
                     MeetingAnalysisRegion.RELATIONS,
                     MeetingAnalysisRegionState.PENDING,
                 ),
@@ -137,7 +133,7 @@ class NoteTopicWebSocketDocsTest {
         ),
         "TranscriptAnalysisRunApplied" to NoteTopicMessage.TranscriptAnalysisRunApplied(
             occurredAt = "2026-08-25T01:02:03.456Z",
-            range = TranscriptAnalysisRunRangeResponse(
+            range = NoteTopicMessage.TranscriptAnalysisRunApplied.Range(
                 runId = "0J0000000RN42",
                 applyStatus = TranscriptAnalysisApplyStatus.PARTIAL_RECORDED,
                 fromSequence = 25,
