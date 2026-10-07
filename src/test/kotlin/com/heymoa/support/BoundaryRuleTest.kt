@@ -14,10 +14,11 @@ import io.kotest.matchers.shouldNotBe
  * - `도메인 후방 import` — [LAYER_ORDER] 에서 아래 도메인이 위 도메인을 import 한다
  * - `도메인 순환` — 허용 목록에 없는 import 만으로 도메인 사이에 순환이 생긴다
  * - `층 순서에 없는 도메인` — 새 도메인 폴더가 [LAYER_ORDER] 에 분류되지 않았다
- * - `새 엔티티 선언` — `@Entity`·`@MappedSuperclass`·`@Embeddable` 이 허용 파일 목록 밖에 있다
+ * - `새 엔티티 선언` — `@Entity`·`@MappedSuperclass`·`@Embeddable` 이 **영속 모듈 밖**의 허용 파일 목록 밖에 있다. 영속 모듈에 두는
+ *   것은 막지 않는다. 엔티티를 영속 모듈로 옮기면 허용 목록의 그 줄을 지운다
  *
  * ## 판정 범위
- * - **보는 것**: `src/main` 의 `com.heymoa.<도메인>/…` 파일의 `import com.heymoa.<다른 도메인>.…` 줄. 줄을 그대로
+ * - **보는 것**: 모든 모듈(`RepoLayout`)의 `src/main` 의 `com.heymoa.<도메인>/…` 파일의 `import com.heymoa.<다른 도메인>.…` 줄. 줄을 그대로
  *   읽으므로 **본문에서 안 쓰는 import(KDoc 에서만 쓰는 것 포함)도 위반으로 센다.** 그런 import 는 목록에 넣지
  *   않고 지운다 — 컴파일은 안 쓰는 import 도 해석하므로 공용 계층만 따로 컴파일하면 같은 위반이 오류가 된다
  * - **안 보는 것**:
@@ -27,7 +28,7 @@ import io.kotest.matchers.shouldNotBe
  *     `analysis`·`proposal` 의 응답 DTO 를 import 하는 것, `integration` 의 컨트롤러가 `auth` 를 import 하는 것이
  *     끊을 후방 간선 표에 올라 있다
  *   - import 없이 타입 추론이나 전체 이름 표기로만 생기는 의존. 공용 계층 컷의 단독 컴파일이 잡는다
- *   - `presentation → infra`, `application → infra` 같은 계층 규칙. 모듈 경계 규칙이 정한다
+ *   - `presentation → infra`, `application → infra` 같은 계층 규칙. `ModuleBoundaryRuleTest` 가 정한다
  * - **Q 클래스 교차 조인**: `infra/persistence` 가 다른 도메인의 Querydsl `Q*` 를 import 한 것은 허용 목록에서
  *   `q-join` 으로 따로 표시한다. 영속 구현을 영속 모듈로 옮기는 이슈(I27)가 처리한다
  *
@@ -92,10 +93,18 @@ class BoundaryRuleTest :
                 entityFiles(sources + Src("com/heymoa/note/domain/K.kt", " * `@Entity` 를 설명한다")) shouldBe
                     setOf("com/heymoa/workspace/domain/W.kt")
             }
+
+            it("공용 계층에 엔티티를 선언하면 찾고 영속 모듈의 선언은 안 센다") {
+                val entity = "@Entity\nclass E"
+
+                entityFiles(listOf(Src("com/heymoa/a/domain/E.kt", entity, "core"))) shouldBe
+                    setOf("com/heymoa/a/domain/E.kt")
+                entityFiles(listOf(Src("com/heymoa/a/domain/E.kt", entity, "persistence"))) shouldBe emptySet()
+            }
         }
 
-        val sources = RepoLayout.current.kotlinSources().map {
-            Src(relativeSourcePath(it.invariantSeparatorsPath), it.readText())
+        val sources = RepoLayout.current.moduleSources().map {
+            Src(relativeSourcePath(it.file.invariantSeparatorsPath), it.file.readText(), it.module)
         }
 
         describe("도메인 후방 import") {
@@ -164,8 +173,8 @@ class BoundaryRuleTest :
                 val fresh = (actual - allowed).sorted()
 
                 withClue(
-                    "[새 엔티티 선언] @Entity·@MappedSuperclass·@Embeddable 은 현재 파일 목록 밖에 둘 수 없습니다" +
-                        "(영속 모듈 이후에 둡니다): $fresh",
+                    "[새 엔티티 선언] @Entity·@MappedSuperclass·@Embeddable 은 영속 모듈 밖(공용 계층·조립 모듈 등)의 " +
+                        "허용 목록 밖에 둘 수 없습니다. 영속 모듈에 두세요: $fresh",
                 ) { fresh.shouldBeEmpty() }
             }
 
@@ -222,7 +231,7 @@ private val IMPORT = Regex("^import\\s+(com\\.heymoa\\.(\\w+)\\.[\\w.*]+)", Rege
 private val ENTITY = Regex("^[ \\t]*@(Entity|MappedSuperclass|Embeddable)\\b", RegexOption.MULTILINE)
 private val Q_CLASS = Regex("\\.Q[A-Z]\\w*(\\.|$)")
 
-private data class Src(val path: String, val text: String)
+private data class Src(val path: String, val text: String, val module: String = RepoLayout.ROOT_MODULE)
 
 private data class Back(val kind: String, val path: String, val import: String) {
     val from get() = domainOf(path)
@@ -290,9 +299,12 @@ private fun findCycle(sources: List<Src>, allowed: Set<String>): String? {
     return edges.keys.sorted().firstNotNullOfOrNull { if (state[it] == null) visit(it) else null }
 }
 
+/** 영속 모듈 밖(공용 계층·조립 모듈·api·realtime)에서 엔티티를 선언한 파일. 영속 모듈의 선언은 막지 않는다. */
 private fun entityFiles(sources: List<Src>): Set<String> = sources.filter {
-    ENTITY.containsMatchIn(it.text)
+    it.module != PERSISTENCE_MODULE && ENTITY.containsMatchIn(it.text)
 }.map { it.path }.toSet()
+
+private const val PERSISTENCE_MODULE = "persistence"
 
 private fun readList(resource: String): Set<String> {
     val stream = checkNotNull(Thread.currentThread().contextClassLoader.getResourceAsStream(resource)) {
