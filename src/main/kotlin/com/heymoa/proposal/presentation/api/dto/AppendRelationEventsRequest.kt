@@ -8,7 +8,7 @@ import jakarta.validation.constraints.NotEmpty
 /** 판정 바퀴 하나입니다. [cycleKey] 가 멱등 키입니다. */
 data class AppendRelationEventsRequest(
     @field:Tsid val cycleKey: String,
-    @field:NotEmpty @field:Valid val events: List<RelationEventRequest>,
+    @field:NotEmpty val events: List<@Valid RelationEventRequest>,
 ) {
     fun toCommand(noteId: String) = AppendRelationEventsCommand(noteId, cycleKey, events.map { it.toDraft() })
 }
