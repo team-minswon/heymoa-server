@@ -91,6 +91,7 @@ src/main/kotlin/com/heymoa/<도메인>/
 | `gradle/libs.versions.toml` | 버전 카탈로그. 플러그인·Boot 가 관리하지 않는 라이브러리·명시적 BOM 만 둡니다. Boot 관리 라이브러리는 버전 없이 선언합니다 |
 | `core/src/main/kotlin/` | 공용 계층 모듈(APP-973). 패키지는 `com.heymoa.…` 그대로이고 realtime 이 쓰는 커널(노트·전사·워크스페이스 멤버십)과 `shared`, workspace·user·outbox·notification·auth·integration 의 `domain`·`application`(APP-951), note·transcription·diarization·proposal 의 `domain`·`application` 중 realtime 소속이 아닌 것(APP-958), analysis·project·agentchat·agentcontext·agentdelegation(APP-963)의 `domain`·`application`이 있습니다. 나머지 소스는 아직 루트 `src/main/kotlin/` 입니다 |
 | `realtime/src/main/kotlin/` | 실시간 모듈(APP-995·APP-1001). 노트 토픽, 전사 STOMP·스트림 런타임·리스·드레인 스케줄러·Soniox·ECS 클라이언트. 조립 모듈은 `runtimeOnly` 로만 의존합니다 |
+| `persistence/src/main/kotlin/` | 영속 모듈(APP-989). 모든 도메인의 `infra/persistence`(Repository·Dao 구현)와 `JpaConfig`·`QuerydslConfig`. `core` 만 의존합니다 |
 | `build/api-spec/openapi3.yml` | REST 계약 **생성물**. 커밋하지 않습니다 |
 | `src/test/kotlin/com/heymoa/support/` | `AbstractIntegrationTest` · `AbstractApiTest` |
 | `src/test/kotlin/com/heymoa/support/acceptance/` | `AbstractAcceptanceTest`와 흐름 단계(`*Steps`). 본체는 `src/test/kotlin/com/heymoa/acceptance/` |
