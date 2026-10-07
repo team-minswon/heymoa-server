@@ -42,16 +42,19 @@ class DesktopBrowserAuthHandler(
             logFailure("authenticate", exception)
             return failure(ticket)
         }
-        if (result.workspaceId != null && result.provider != null) {
+        // 다른 모듈의 공개 프로퍼티는 스마트 캐스트가 안 돼 지역 변수로 받는다
+        val workspaceId = result.workspaceId
+        val provider = result.provider
+        if (workspaceId != null && provider != null) {
             return try {
-                val started = startToolConnectionService(result.workspaceId, userId, result.provider, desktop = true)
+                val started = startToolConnectionService(workspaceId, userId, provider, desktop = true)
                 val state =
                     UriComponentsBuilder.fromUriString(started.authorizeUrl).build().queryParams.getFirst("state")
                         ?: throw InvalidDesktopAuthException()
                 handler.awaitProvider(ticket, state)
                 response.addHeader(
                     HttpHeaders.SET_COOKIE,
-                    ResponseCookie.from("$PROVIDER_NONCE_COOKIE_PREFIX${result.provider.name}", started.nonce)
+                    ResponseCookie.from("$PROVIDER_NONCE_COOKIE_PREFIX${provider.name}", started.nonce)
                         .httpOnly(
                             true,
                         ).secure(
@@ -84,10 +87,9 @@ class DesktopBrowserAuthHandler(
         const val PROVIDER_NONCE_COOKIE_PREFIX = DesktopConnectionPort.PROVIDER_NONCE_COOKIE_PREFIX
 
         fun callback(result: DesktopAuthHandler.BrowserResult, status: String): String {
-            if (result.provider !=
-                null
-            ) {
-                return DesktopConnectionClaim(result.state, result.provider).callbackUri(status)
+            val provider = result.provider
+            if (provider != null) {
+                return DesktopConnectionClaim(result.state, provider).callbackUri(status)
             }
             val builder = UriComponentsBuilder.fromUri(URI.create("app.heymoa:/auth/callback"))
                 .queryParam("state", result.state)
