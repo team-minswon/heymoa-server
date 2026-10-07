@@ -1,6 +1,5 @@
 package com.heymoa.workspace.application
 
-import com.heymoa.note.application.NoteRepository
 import com.heymoa.workspace.application.dto.GuestLinkPlanProjection
 import com.heymoa.workspace.domain.WorkspaceGuest
 import com.heymoa.workspace.domain.WorkspaceMember
@@ -33,7 +32,7 @@ class WorkspaceGuestLinkHandlerTest :
         lateinit var memberRepository: WorkspaceMemberRepository
         lateinit var guestRepository: WorkspaceGuestRepository
         lateinit var queryDao: WorkspaceGuestLinkQueryDao
-        lateinit var noteRepository: NoteRepository
+        lateinit var noteRepository: GuestLinkNotePort
         lateinit var handler: WorkspaceGuestLinkHandler
 
         beforeEach {
@@ -68,9 +67,9 @@ class WorkspaceGuestLinkHandlerTest :
                 // **횟수까지 못 박는다.** `verifyOrder` 는 사이에 낀 호출을 허용해서, 앞에
                 // 락을 하나 더 잡아도 뒤의 것으로 순서가 맞아 통과한다 — 실제로 그랬다.
                 io.mockk.verify(exactly = 1) { guestRepository.findByIdForUpdate(GUEST_ID) }
-                io.mockk.verify(exactly = 1) { noteRepository.findAllByIdInForUpdate(any()) }
+                io.mockk.verify(exactly = 1) { noteRepository.lockNotes(any()) }
                 verifyOrder {
-                    noteRepository.findAllByIdInForUpdate(any())
+                    noteRepository.lockNotes(any())
                     guestRepository.findByIdForUpdate(GUEST_ID)
                 }
             }
@@ -92,7 +91,7 @@ class WorkspaceGuestLinkHandlerTest :
             it("아무것도 안 잠근다") {
                 handler.plan(WORKSPACE_ID, ACTOR_ID, GUEST_ID, TARGET_ID)
 
-                io.mockk.verify(exactly = 0) { noteRepository.findAllByIdInForUpdate(any()) }
+                io.mockk.verify(exactly = 0) { noteRepository.lockNotes(any()) }
                 io.mockk.verify(exactly = 0) { guestRepository.findByIdForUpdate(any()) }
             }
         }

@@ -1,6 +1,5 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.diarization.application.DiarizationViewHandler
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.transcription.application.dto.NoteTranscript
 import com.heymoa.transcription.domain.AudioGaps
@@ -18,7 +17,7 @@ class GetNoteTranscriptService(
     private val transcriptQueryDao: TranscriptQueryDao,
     private val sessionRepository: TranscriptionSessionRepository,
     private val audioObjectRepository: AudioObjectRepository,
-    private val diarizationView: DiarizationViewHandler,
+    private val diarizationView: TranscriptDiarizationReader,
     private val transcriptGapRepository: TranscriptGapRepository,
 ) {
     @Transactional(readOnly = true)

@@ -1,8 +1,5 @@
 package com.heymoa.workspace.application
 
-import com.heymoa.diarization.application.SegmentSpeakerAssignmentRepository
-import com.heymoa.diarization.application.SpeakerAssignmentRepository
-import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.workspace.application.dto.GuestLinkPlanProjection
 import com.heymoa.workspace.application.dto.GuestLinkResult
 import org.slf4j.LoggerFactory
@@ -29,9 +26,8 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class LinkWorkspaceGuestService(
     private val linkHandler: WorkspaceGuestLinkHandler,
-    private val noteParticipantRepository: NoteParticipantRepository,
-    private val speakerAssignmentRepository: SpeakerAssignmentRepository,
-    private val segmentSpeakerAssignmentRepository: SegmentSpeakerAssignmentRepository,
+    private val notePort: GuestLinkNotePort,
+    private val speakerPort: GuestLinkSpeakerPort,
     private val workspaceGuestRepository: WorkspaceGuestRepository,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -61,13 +57,10 @@ class LinkWorkspaceGuestService(
         val deletedIds = toDelete.map { it.guestParticipantId } +
             toRelink.mapNotNull { it.accountParticipantId }
         if (deletedIds.isNotEmpty()) {
-            noteParticipantRepository.deleteAllByIdIn(deletedIds)
-            noteParticipantRepository.flush()
+            notePort.deleteParticipants(deletedIds)
         }
 
-        noteParticipantRepository
-            .findAllByIdIn(toRelink.map { it.guestParticipantId })
-            .forEach { it.linkToAccount(targetUserId) }
+        notePort.linkParticipantsToAccount(toRelink.map { it.guestParticipantId }, targetUserId)
 
         // **모든 회의가 합쳐졌으므로 임시 참여자를 남길 이유가 없다** (V41). APP-492 는
         // 건너뛴 회의가 있으면 그 참여 기록이 살아야 해서 임시 참여자도 남겼는데, 건너뛰기가
@@ -109,9 +102,6 @@ class LinkWorkspaceGuestService(
      */
     private fun repointSpeakers(plan: GuestLinkPlanProjection): Long {
         val accountParticipantId = plan.accountParticipantId ?: return 0
-        return speakerAssignmentRepository
-            .repointParticipant(accountParticipantId, plan.guestParticipantId) +
-            segmentSpeakerAssignmentRepository
-                .repointParticipant(accountParticipantId, plan.guestParticipantId)
+        return speakerPort.repointSpeakers(accountParticipantId, plan.guestParticipantId)
     }
 }
