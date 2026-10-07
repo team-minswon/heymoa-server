@@ -13,10 +13,7 @@ import com/heymoa/integration/presentation/api/IntegrationController.kt com.heym
 import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com/heymoa/note/application/DeleteNoteService.kt com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com/heymoa/note/application/DeleteNoteService.kt com.heymoa.diarization.infra.DiarizationProperties
-import com/heymoa/note/application/NoteAccessHandler.kt com.heymoa.project.application.ProjectRepository
-import com/heymoa/note/application/NoteAccessHandler.kt com.heymoa.project.domain.Project
 import com/heymoa/note/application/NoteAudioPurgeDispatcher.kt com.heymoa.transcription.application.AudioObjectStore
-import com/heymoa/note/application/dto/NoteResult.kt com.heymoa.project.domain.Project
 import com/heymoa/note/infra/persistence/NoteQueryDaoImpl.kt com.heymoa.transcription.domain.MeetingAxis
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse

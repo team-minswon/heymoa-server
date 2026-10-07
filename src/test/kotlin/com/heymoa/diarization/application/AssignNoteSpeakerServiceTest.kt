@@ -2,7 +2,7 @@ package com.heymoa.diarization.application
 
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteParticipantJoinHandler
-import com.heymoa.project.domain.Project
+import com.heymoa.shared.domain.ProjectView
 import com.heymoa.transcription.application.dto.NoteTranscript
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.every
@@ -54,7 +54,8 @@ class AssignNoteSpeakerServiceTest :
             every { speaker.label } returns LABEL
             every { diarizationView.of(NOTE_ID) } returns
                 NoteTranscript.Diarization(NoteTranscript.Diarization.Status.MAPPED, listOf(speaker))
-            every { accessHandler.requireNoteProjectForUpdate(CALLER_ID, NOTE_ID) } returns mockk<Project>()
+            every { accessHandler.requireNoteProjectForUpdate(CALLER_ID, NOTE_ID) } returns
+                ProjectView(id = "0HZX2K7M9Q4AB", workspaceId = "0HZX2K7M9Q4AW", name = "프로젝트", approvalVersion = 0)
             every { assignmentRepository.findByNoteIdAndSpeakerLabel(NOTE_ID, LABEL) } returns null
             every { joinHandler.resolveOrJoin(CALLER_ID, NOTE_ID, TARGET_ID) } returns PARTICIPANT_ID
             every { joinHandler.resolveOrJoinGuest(CALLER_ID, NOTE_ID, TARGET_ID) } returns PARTICIPANT_ID

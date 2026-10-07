@@ -5,7 +5,7 @@ import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.NoteParticipant
-import com.heymoa.project.domain.Project
+import com.heymoa.shared.domain.ProjectView
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -36,10 +36,8 @@ class CreateNoteServiceTest :
                     every { meetingStartedAt } returns null
                     every { meetingEndedAt } returns null
                 }
-                val project = mockk<Project> {
-                    every { workspaceId } returns "0HZX2K7M9Q4AW"
-                    every { name } returns "출시"
-                }
+                val project =
+                    ProjectView(id = "0HZX2K7M9Q4AB", workspaceId = "0HZX2K7M9Q4AW", name = "출시", approvalVersion = 0)
                 every { accessHandler.requireProjectMember(command.userId, command.projectId) } returns project
                 every { repository.save(capture(noteSlot)) } returns saved
                 val participantSlot = slot<List<NoteParticipant>>()

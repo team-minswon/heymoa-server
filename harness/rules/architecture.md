@@ -6,6 +6,7 @@
 - 진입 메서드는 `operator fun invoke` 하나입니다. 유스케이스가 하나뿐이라 이름을 또 지을 것이 없고, 호출부가 `createWorkspaceService(command)`로 읽힙니다.
 - public 메서드가 둘이 되면 앞의 절반은 대개 조율 로직입니다. `Handler`로 내리고 컨트롤러가 직접 부르게 합니다. SSE처럼 스트림을 열기 전에 검증해야 하는 자리도 같습니다.
 - 인터페이스는 구현이 둘 이상일 때 만듭니다. 유스케이스마다 `UseCase` 인터페이스를 두는 것은 보일러플레이트입니다 (YAGNI).
+- **예외 — 도메인 사이 후방 의존을 끊는 포트는 구현이 하나여도 둡니다.** 낮은 층 도메인이 높은 층 도메인의 엔티티·리포지터리를 import 하는 대신, 낮은 층(`shared/application`)에 읽기 전용 인터페이스를 두고 구현은 높은 층 도메인이 가집니다. 구현이 하나뿐이라는 이유로 인터페이스를 없애면 후방 import 가 되살아납니다. 포트는 엔티티가 아니라 호출 측이 읽는 값만 담은 값 객체(`shared/domain`)를 돌려줍니다(예: `ProjectReader` → `ProjectView`).
 
 ## 의존은 한 방향으로 흐릅니다
 
@@ -43,11 +44,11 @@ import, 도메인 순환, 허용 목록 밖의 새 엔티티 선언입니다. �
 
 ```
 com/heymoa/shared/
-  domain/                  열거형 · 값 객체 · 예외 기반 타입(`BaseException`) · 텍스트 정규화
+  domain/                  열거형 · 값 객체(포트가 돌려주는 값 포함) · 예외 기반 타입(`BaseException`) · 텍스트 정규화
   application/exception/   여러 도메인이 던지거나 잡는 예외
   application/event/       여러 도메인이 발행·구독하는 이벤트 타입과 그 기반 타입
   application/dto/         이벤트가 싣는 투영
-  application/             불변식 유틸(`reject`) · (후속) 포트
+  application/             불변식 유틸(`reject`) · 포트(`ProjectReader`)
   infra/                   (후속) 설정 Properties
 ```
 

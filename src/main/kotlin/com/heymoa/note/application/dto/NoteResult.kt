@@ -2,7 +2,7 @@ package com.heymoa.note.application.dto
 
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
-import com.heymoa.project.domain.Project
+import com.heymoa.shared.domain.ProjectView
 import java.time.Instant
 
 data class NoteResult(
@@ -34,7 +34,7 @@ data class NoteResult(
     companion object {
         fun from(
             note: Note,
-            project: Project,
+            project: ProjectView,
             meetingStartedBy: NoteUserInfo?,
             timingSnapshot: NoteTimingSnapshot,
             participants: List<NoteParticipantInfo>,
