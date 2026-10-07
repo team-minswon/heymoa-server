@@ -72,7 +72,7 @@ jobs:
       # 만들거나 옛 순번을 그대로 쓰면 겹칩니다 (harness/rules/data-migration.md).
       - name: Check migration versions
         run: |
-          dup="$(ls src/main/resources/db/migration | sed -nE 's/^V([0-9_.]+)__.*/\1/p' \
+          dup="$(ls persistence/src/main/resources/db/migration | sed -nE 's/^V([0-9_.]+)__.*/\1/p' \
             | tr _ . | sort | uniq -d)"
           if [ -n "${dup}" ]; then
             echo "::error::같은 버전의 마이그레이션이 둘입니다: ${dup}"

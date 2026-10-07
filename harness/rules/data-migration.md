@@ -1,7 +1,8 @@
 # 데이터 마이그레이션
 
-Flyway가 `src/main/resources/db/migration/`에서 기동 전에 돕니다. **되돌릴 수 없는 것이
-나가기 전에** 여기 걸립니다.
+Flyway가 `persistence/src/main/resources/db/migration/`에서 기동 전에 돕니다. **되돌릴 수 없는 것이
+나가기 전에** 여기 걸립니다. 옛 경로(`src/main/resources/db/migration/`)에는 파일을 두지 않습니다 —
+`classpath:db/migration` 은 두 위치를 모두 읽으므로 어긋난 버전이 기동 때 터지거나 조용히 섞입니다.
 
 ## 값을 덮기 전에 원본을 남길 자리를 정합니다
 
