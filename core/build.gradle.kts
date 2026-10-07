@@ -20,4 +20,8 @@ dependencies {
     implementation("org.springframework.security:spring-security-oauth2-jose")
     // StartToolConnectionService·DesktopConnectionClaim(UriComponentsBuilder)
     implementation("org.springframework:spring-web")
+    // 옮겨 온 유스케이스가 쓴다(APP-958). 조립 모듈이 이미 같은 버전으로 선언하던 것이라 새 의존성이 아니다
+    implementation("tools.jackson.module:jackson-module-kotlin") // AppendRelationEventsService(readValue)
+    // AssemblyFailure·RecoverStaleDiarizationJobsService(CallNotPermittedException)
+    implementation(libs.resilience4j.spring.boot4)
 }
