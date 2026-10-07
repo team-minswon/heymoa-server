@@ -112,6 +112,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     // 외부 에이전트 OAuth 동의(APP-886). 없는·끝난·남의 인가 요청을 가르지 않는다. web 은 에이전트에서 다시 연결하라고 안내한다
     AGENT_OAUTH_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "연결 요청을 찾을 수 없습니다. 에이전트에서 다시 연결해 주세요."),
 
+    // ADMIN 이 외부 에이전트 연결을 끈 워크스페이스(APP-939). 개인 토큰 발급과 OAuth 허락이 같이 쓴다. 허락은 요청이 남아 다른 워크스페이스로 다시 고를 수 있다
+    AGENT_ACCESS_DISABLED(HttpStatus.FORBIDDEN, "이 워크스페이스는 외부 에이전트 연결이 꺼져 있습니다."),
+
     // notification
     NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다."),
 

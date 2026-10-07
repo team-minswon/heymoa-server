@@ -2,6 +2,7 @@ package com.heymoa.workspace.application
 
 import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
+import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.springframework.stereotype.Component
@@ -33,9 +34,8 @@ class WorkspaceMemberChangeHandler(
      * 리턴 전에 커밋되고 락이 조용히 풀린다. 호출자가 트랜잭션을 안 열었으면 예외로 즉시 터뜨린다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    fun lock(workspaceId: String) {
+    fun lock(workspaceId: String): Workspace =
         workspaceRepository.findByIdForUpdate(workspaceId) ?: throw WorkspaceNotFoundException()
-    }
 
     /**
      * [member]가 ADMIN 자리에서 빠져도 ADMIN이 남는가. 마지막 한 명이면 거부한다.

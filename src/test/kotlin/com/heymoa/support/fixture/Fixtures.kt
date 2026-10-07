@@ -136,8 +136,10 @@ class Fixtures(
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
-    fun workspace(name: String = "제품팀", description: String? = null): Workspace =
-        workspaceJpaRepository.saveAndFlush(Workspace.create(name, description))
+    fun workspace(name: String = "제품팀", description: String? = null, agentAccessAllowed: Boolean = true): Workspace =
+        workspaceJpaRepository.saveAndFlush(
+            Workspace.create(name, description).apply { changeAgentAccess(agentAccessAllowed) },
+        )
 
     fun user(name: String = "테스트", email: String = uniqueEmail(), image: String? = null): User =
         userJpaRepository.saveAndFlush(User(name, email, image))

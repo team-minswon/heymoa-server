@@ -1,5 +1,6 @@
 package com.heymoa.agentdelegation.application
 
+import com.heymoa.agentdelegation.application.exception.AgentAccessDisabledException
 import com.heymoa.agentdelegation.domain.AgentDelegationStatus
 import com.heymoa.agentdelegation.infra.persistence.AgentCredentialJpaRepository
 import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
@@ -54,6 +55,28 @@ class CreateAgentDelegationServiceIT(
             createAgentDelegationService(requireNotNull(outsider.id), requireNotNull(workspace.id), "노트북")
         }.isInstanceOf(WorkspaceNotFoundException::class.java)
         assertThat(delegationJpaRepository.findAll()).noneMatch { it.userId == outsider.id }
+    }
+
+    @Test
+    fun `외부 에이전트가 꺼진 워크스페이스로는 위임을 만들 수 없고 아무것도 남지 않는다`() {
+        val workspace = fixtures.workspace(agentAccessAllowed = false)
+        val member = fixtures.addMember(workspace)
+
+        assertThatThrownBy {
+            createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+        }.isInstanceOf(AgentAccessDisabledException::class.java)
+        assertThat(delegationJpaRepository.findAll()).noneMatch { it.userId == member.id }
+        assertThat(credentialJpaRepository.findAll()).isEmpty()
+    }
+
+    @Test
+    fun `멤버가 아니면 꺼진 워크스페이스도 찾을 수 없다`() {
+        val workspace = fixtures.workspace(agentAccessAllowed = false)
+        val outsider = fixtures.user()
+
+        assertThatThrownBy {
+            createAgentDelegationService(requireNotNull(outsider.id), requireNotNull(workspace.id), "노트북")
+        }.isInstanceOf(WorkspaceNotFoundException::class.java)
     }
 
     /**

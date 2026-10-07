@@ -11,6 +11,7 @@ import com.heymoa.agentdelegation.application.dto.AgentDelegationResult
 import com.heymoa.agentdelegation.application.dto.AgentDelegationUsageProjection
 import com.heymoa.agentdelegation.application.dto.AgentDelegationUsagesResult
 import com.heymoa.agentdelegation.application.dto.CreatedAgentDelegationResult
+import com.heymoa.agentdelegation.application.exception.AgentAccessDisabledException
 import com.heymoa.agentdelegation.application.exception.AgentDelegationNotFoundException
 import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegation
@@ -128,6 +129,26 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "createAgentDelegation_WorkspaceNotFoundException",
+                    resourceDetails = createResource(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        requestFields(createRequestFields()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `외부 에이전트가 꺼진 워크스페이스로 연결을 만들면 막혀 있다고 응답한다`() {
+        every { createAgentDelegationService(any(), any(), any()) } throws AgentAccessDisabledException()
+
+        performCreate(CONNECTION_NAME)
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("AGENT_ACCESS_DISABLED"))
+            .andDo(
+                document(
+                    identifier = "createAgentDelegation_AgentAccessDisabledException",
                     resourceDetails = createResource(Schema("AppErrorResponse")),
                     snippets = arrayOf(
                         requestFields(createRequestFields()),
