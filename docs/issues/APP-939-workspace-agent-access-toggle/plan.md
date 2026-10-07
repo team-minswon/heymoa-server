@@ -13,7 +13,7 @@
 |---|---|---|
 | 계약 | 우리가 발행한 약속과 어긋나나 | 어긋나지 않는다. `GET /v1/workspaces`·`/{id}` 응답에 칸을 더하고, 경로·오류 코드·회수 사유 값을 더하기만 한다. 회수 사유 enum 은 `ExposedEnumContractTest` 가 `USER`·`MEMBERSHIP_ENDED`·`REFRESH_TOKEN_REUSED` 로 못박고 있어 값을 더하면 그 시험을 같이 고친다. 동의 허락의 기존 오류(404 `AGENT_OAUTH_REQUEST_NOT_FOUND`·`WORKSPACE_NOT_FOUND`)는 그대로고, 403 이 하나 는다(`contracts/server-agent.md` 「동의」 절). MCP 도구 계약은 건드리지 않는다 |
 | 실측 | 근거로 댄 숫자가 실제로 잰 것인가 | 숫자는 열 길이 하나다. `V20261001_1526__agent_delegations.sql` 의 `revoke_reason VARCHAR(20)` 과 `AgentDelegation.revokeReason` 의 `@Column(length = 20)` 을 열어 봤고, `AGENT_ACCESS_DISABLED` 는 21자다 |
-| 경계 | 영향받는 호출자·마이그레이션·테스트 더블을 모두 확인했나 | `WorkspaceMemberChangeHandler.lock` 호출 6곳은 반환값을 쓰지 않아 반환 타입을 `Workspace` 로 바꿔도 그대로다. `WorkspaceSummaryProjection` 은 `WorkspaceQueryDaoImpl.workspaceSummaryProjection()` 한 곳에서 만들고, 직접 만드는 시험은 `WorkspaceControllerDocsTest` 뿐이다. 새 서비스는 `AbstractWebTest` 의 `@MockkBean(types = [...])` 에 더한다. 회수 경로는 본인 회수·이탈 회수·재사용 회수 셋이고, 모두 위임 행을 잠그고 쓴다 |
+| 경계 | 영향받는 호출자·마이그레이션·테스트 더블을 모두 확인했나 | `WorkspaceMemberChangeHandler.lock` 호출 6곳은 반환값을 쓰지 않아 반환 타입을 `Workspace` 로 바꿔도 그대로다. `WorkspaceSummaryProjection` 은 `WorkspaceQueryDaoImpl.workspaceSummaryProjection()` 한 곳에서 만들고, 직접 만드는 시험은 `WorkspaceControllerDocsTest` 뿐이다. 새 서비스는 `AbstractWebTest` 의 `@MockkBean(types = [...])` 에 더한다. 회수 경로는 본인 회수·이탈 회수·재사용 회수 셋이고, 모두 위임 행을 잠그고 쓴다. **처음에 빠뜨린 것**: 워크스페이스 행을 쓰는 이름·설명 수정(`UpdateWorkspaceService`)이 잠그지 않고 읽어, 끄기와 겹치면 허용 여부를 켜짐으로 덮는다(codex 리뷰 1회차). 같은 잠금을 잡게 고친다 |
 | 되돌리기 | 복구 비용은 얼마인가 | 마이그레이션은 칸 추가와 열 넓히기뿐이라 직전 이미지로 되돌려도 옛 코드가 그대로 돈다. 데이터가 남는 지점은 「끄기」로 회수된 위임이고 되살리지 않는다(spec 「어떻게 실패하나」). 운영에서 끌 화면은 APP-941 전에는 없다 |
 | 사람에게 물은 것 | spec 의 열린 질문에 답이 났나 | 열린 질문은 없다. 회수 사유 이름은 결정 확인 뒤 열 길이를 발견해 「이름 유지·열 넓히기」로 사용자가 정했다(spec PR docs#189) |
 
@@ -25,6 +25,7 @@
 | `workspace/domain/Workspace.kt` | 이름·설명 | `agentAccessAllowed`(기본 `true`, `protected set`)와 바꾸는 도메인 메서드 |
 | `agentdelegation/domain/AgentDelegation.kt` | 회수 사유 셋, 열 길이 20 | `AGENT_ACCESS_DISABLED` 추가, `@Column(length = 32)` |
 | `workspace/application/WorkspaceMemberChangeHandler.kt` | `lock()` 이 잠근 행을 버린다 | 잠근 `Workspace` 를 돌려준다 — 생성 두 경로가 다시 읽지 않고 허용 여부를 본다 |
+| `workspace/application/UpdateWorkspaceService.kt` | 잠그지 않고 읽고 모든 열을 쓴다 | 같은 잠금으로 읽는다 — 끄기를 덮어 다시 켜지 않게 |
 | `workspace/application/dto/WorkspaceSummaryProjection.kt` · `workspace/infra/persistence/WorkspaceQueryDaoImpl.kt` · `workspace/presentation/api/dto/WorkspaceResponse.kt` | 이름·설명·역할 | `agentAccessAllowed` 를 실어 나른다 |
 | `agentdelegation/application/exception/AgentAccessDisabledException.kt` | (신규) | 꺼진 워크스페이스로 만들려 할 때 |
 | `common/presentation/api/response/AppErrorType.kt` · `common/presentation/api/GlobalExceptionHandler.kt` | — | `AGENT_ACCESS_DISABLED(FORBIDDEN, "이 워크스페이스는 외부 에이전트 연결이 꺼져 있습니다.")` 와 매핑 한 줄 |

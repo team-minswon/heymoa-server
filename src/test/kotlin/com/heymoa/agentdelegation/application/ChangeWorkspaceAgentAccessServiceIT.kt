@@ -7,6 +7,8 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.oauth.AgentOAuthTestClient
+import com.heymoa.workspace.application.UpdateWorkspaceService
+import com.heymoa.workspace.application.dto.UpdateWorkspaceCommand
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.Workspace
@@ -22,6 +24,7 @@ class ChangeWorkspaceAgentAccessServiceIT(
     private val changeWorkspaceAgentAccessService: ChangeWorkspaceAgentAccessService,
     private val createAgentDelegationService: CreateAgentDelegationService,
     private val approveAgentOAuthConsentService: ApproveAgentOAuthConsentService,
+    private val updateWorkspaceService: UpdateWorkspaceService,
     private val delegations: AgentDelegationJpaRepository,
     private val workspaces: WorkspaceJpaRepository,
     private val oauth: AgentOAuthTestClient,
@@ -141,6 +144,27 @@ class ChangeWorkspaceAgentAccessServiceIT(
 
         val created = delegations.findAll().single { it.workspaceId == workspace.id }
         assertThat(created.revokeReason).isEqualTo(AgentDelegationRevokeReason.AGENT_ACCESS_DISABLED)
+    }
+
+    /**
+     * 이름 수정은 행 전체를 다시 쓴다. 수정이 켜짐을 읽고 커밋하기 전에 끄기가 끝나면, 수정이 켜짐으로 덮어 다시 연다.
+     * 수정이 잠근 채 커밋하기 전에 끄기를 들이민다 — 끄기는 수정 뒤에 돌고 꺼짐이 남아야 한다.
+     */
+    @Test
+    fun `이름 수정과 끄기가 겹쳐도 꺼진 값이 남는다`() {
+        val workspace = fixtures.workspace()
+        val adminId = adminOf(workspace)
+        val workspaceId = requireNotNull(workspace.id)
+
+        commitBehind(
+            transactionManager,
+            held = { updateWorkspaceService(UpdateWorkspaceCommand(adminId, workspaceId, "새 이름", null)) },
+            blocked = { changeWorkspaceAgentAccessService(adminId, workspaceId, false) },
+        )
+
+        val saved = requireNotNull(workspaces.findByIdOrNull(workspaceId))
+        assertThat(saved.agentAccessAllowed).isFalse()
+        assertThat(saved.name).isEqualTo("새 이름")
     }
 
     private fun adminOf(workspace: Workspace): String =
