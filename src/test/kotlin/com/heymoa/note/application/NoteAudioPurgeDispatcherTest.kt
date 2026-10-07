@@ -2,7 +2,7 @@ package com.heymoa.note.application
 
 import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.outbox.domain.OutboxEvent
-import com.heymoa.transcription.application.AudioObjectStore
+import com.heymoa.shared.application.AudioObjectStore
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty

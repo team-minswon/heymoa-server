@@ -1,6 +1,5 @@
 package com.heymoa.note.application
 
-import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.domain.MeetingStatus
@@ -23,7 +22,7 @@ class DeleteNoteService(
     private val noteAccessHandler: NoteAccessHandler,
     private val noteRepository: NoteRepository,
     private val guards: List<NoteDeletionGuard>,
-    private val analysisRequests: MeetingAnalysisRequestRepository,
+    private val contributors: List<NoteDeletionContributor>,
     private val outboxEvents: OutboxEventRepository,
     private val diarization: DiarizationProperties,
     private val clock: Clock,
@@ -38,7 +37,7 @@ class DeleteNoteService(
         if (note.meetingStatus == MeetingStatus.IN_PROGRESS) throw MeetingInProgressException()
         guards.forEach { it.check(noteId) }
         // 요청 행은 CASCADE 로 같이 사라진다. 지우기 전에 모아야 ai 가 요청 ID 로만 찾는 행을 지운다
-        writeOutbox(noteId, analysisRequests.findIdsByNoteId(noteId))
+        writeOutbox(noteId, contributors.flatMap { it.analysisRequestIds(noteId) })
         noteRepository.delete(note)
         log.info("노트 삭제 완료: userId={}, noteId={}, meetingStatus={}", userId, noteId, note.meetingStatus)
     }
