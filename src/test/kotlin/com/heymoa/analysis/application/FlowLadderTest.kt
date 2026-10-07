@@ -1,13 +1,13 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus.ANALYSIS_FAILED
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus.ANALYZING
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus.CONFIRMED
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus.DIARIZING
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus.NOT_APPLICABLE
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus.NOT_REQUESTED
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus.REVIEWABLE
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus.ANALYSIS_FAILED
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus.ANALYZING
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus.CONFIRMED
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus.DIARIZING
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus.NOT_APPLICABLE
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus.NOT_REQUESTED
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus.REVIEWABLE
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 

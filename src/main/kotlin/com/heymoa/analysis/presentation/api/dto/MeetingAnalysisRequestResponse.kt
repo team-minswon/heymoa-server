@@ -1,7 +1,7 @@
 package com.heymoa.analysis.presentation.api.dto
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisRequestResult
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 
 /**
  * 재요청 접수. [flowStatus] 는 **요청을 보낸 뒤**의 흐름 상태다.

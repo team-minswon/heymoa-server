@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.heymoa.analysis.application.dto.MeetingRelationKey
 import com.heymoa.analysis.application.dto.MeetingSummaryResult
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 

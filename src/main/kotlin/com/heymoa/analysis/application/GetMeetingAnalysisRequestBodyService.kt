@@ -1,7 +1,7 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import org.springframework.stereotype.Service
 
 /**

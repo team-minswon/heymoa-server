@@ -9,12 +9,12 @@ import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.proposal.application.AppendRelationEventsService
 import com.heymoa.proposal.application.RelationEventRepository
 import com.heymoa.proposal.application.dto.AppendRelationEventsCommand
-import com.heymoa.proposal.application.dto.ProposalRevisionProjection
 import com.heymoa.proposal.domain.ProposalKey
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.RelationEventActor
 import com.heymoa.proposal.domain.RelationEventDraft
 import com.heymoa.proposal.domain.RelationEventType
+import com.heymoa.shared.application.dto.ProposalRevisionProjection
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import io.hypersistence.tsid.TSID

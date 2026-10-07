@@ -1,7 +1,7 @@
 package com.heymoa.proposal.domain.operation
 
 import com.heymoa.proposal.domain.ProposalKey
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 
 /** 요청의 delta 하나. 어느 필드가 있어야 하는지는 [operation] 이 [ProposalOperation.validate] 에서 본다. */
 data class ProposalDelta(

@@ -1,5 +1,6 @@
 package com.heymoa.proposal.domain
 
+import com.heymoa.shared.domain.ProposalKind
 import java.text.Normalizer
 
 /**

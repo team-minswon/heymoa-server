@@ -12,8 +12,8 @@ import com.heymoa.project.application.exception.ProjectKnowledgeConflictExceptio
 import com.heymoa.project.domain.MeetingApprovedItem
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectTaskJpaRepository
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.shared.domain.KnowledgeReference
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures

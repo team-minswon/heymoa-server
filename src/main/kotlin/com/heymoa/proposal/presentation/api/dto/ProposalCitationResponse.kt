@@ -1,7 +1,7 @@
 package com.heymoa.proposal.presentation.api.dto
 
-import com.heymoa.proposal.application.dto.ProposalCitationProjection
-import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.shared.application.dto.ProposalCitationProjection
+import com.heymoa.shared.domain.CitationRole
 
 data class ProposalCitationResponse(
     val segmentId: String,

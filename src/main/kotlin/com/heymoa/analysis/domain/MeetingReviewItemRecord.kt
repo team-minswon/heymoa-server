@@ -1,7 +1,7 @@
 package com.heymoa.analysis.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
 import jakarta.persistence.ElementCollection

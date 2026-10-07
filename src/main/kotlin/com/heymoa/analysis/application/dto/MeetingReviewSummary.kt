@@ -1,7 +1,7 @@
 package com.heymoa.analysis.application.dto
 
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 
 /**
  * 화면 어휘로 다시 조립한 회의 요약입니다. 판 2 의 안건 섹션과 옛 원문의 클러스터 · 문단이 같은 주제 모양이 되고, 명제 참조는

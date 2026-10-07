@@ -18,17 +18,12 @@ import com/heymoa/note/application/NoteAccessHandler.kt com.heymoa.project.domai
 import com/heymoa/note/application/NoteAudioPurgeDispatcher.kt com.heymoa.transcription.application.AudioObjectStore
 import com/heymoa/note/application/dto/NoteResult.kt com.heymoa.project.domain.Project
 import com/heymoa/note/infra/persistence/NoteQueryDaoImpl.kt com.heymoa.transcription.domain.MeetingAxis
-import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.analysis.application.dto.MeetingAnalysisChangedEvent
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
-import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.application.dto.ProposalChangedEvent
-import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.application.dto.RelationChangedEvent
-import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.application.dto.TranscriptAnalysisRunAppliedEvent
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.formatContextTimestamp
 import com/heymoa/note/presentation/ws/NoteTopicGauges.kt com.heymoa.transcription.presentation.ws.TranscriptionSocketRegistry
 import com/heymoa/note/presentation/ws/NoteTopicSubscriptionInterceptor.kt com.heymoa.transcription.presentation.ws.TranscriptionSocketRegistry
-import com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse

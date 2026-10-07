@@ -3,7 +3,7 @@ package com.heymoa.proposal.application
 import com.heymoa.proposal.application.dto.ProposalCitationRowProjection
 import com.heymoa.proposal.domain.Proposal
 import com.heymoa.proposal.domain.ProposalChange
-import com.heymoa.proposal.domain.ProposalStatus
+import com.heymoa.shared.domain.ProposalStatus
 
 interface ProposalQueryDao {
     /** 노트의 명제마다 가장 높은 판. 태어난 줄 순. */

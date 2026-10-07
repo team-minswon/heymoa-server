@@ -8,7 +8,6 @@ import com.heymoa.analysis.application.GetLatestAnalysisService
 import com.heymoa.analysis.application.GetMeetingAnalysisFlowService
 import com.heymoa.analysis.application.RequestMeetingAnalysisService
 import com.heymoa.analysis.application.dto.AnalysisResultView
-import com.heymoa.analysis.application.dto.MeetingAnalysisFlow
 import com.heymoa.analysis.application.dto.MeetingAnalysisRequestResult
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
@@ -16,9 +15,6 @@ import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.application.exception.MeetingRecordingException
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
-import com.heymoa.analysis.domain.MeetingAnalysisRegionState
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.NoteResult
@@ -26,8 +22,12 @@ import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.presentation.api.NoteController
+import com.heymoa.shared.application.dto.MeetingAnalysisFlow
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.MeetingAnalysisRegionState
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures

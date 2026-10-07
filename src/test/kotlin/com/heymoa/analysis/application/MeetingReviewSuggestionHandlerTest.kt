@@ -4,7 +4,7 @@ import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe

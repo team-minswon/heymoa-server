@@ -1,7 +1,7 @@
 package com.heymoa.analysis.domain
 
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
 import jakarta.persistence.Column
 import jakarta.persistence.Embeddable
 import jakarta.persistence.EnumType

@@ -2,10 +2,10 @@ package com.heymoa.analysis.application
 
 import com.heymoa.proposal.application.dto.AnalysisCandidateEvidenceLink
 import com.heymoa.proposal.application.dto.AnalysisCandidateLedgerEntry
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalCloseReason
-import com.heymoa.proposal.domain.ProposalKind
-import com.heymoa.proposal.domain.ProposalStatus
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalCloseReason
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalStatus
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe

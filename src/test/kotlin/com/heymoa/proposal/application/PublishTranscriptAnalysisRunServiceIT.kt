@@ -1,13 +1,7 @@
 package com.heymoa.proposal.application
 
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
-import com.heymoa.proposal.application.dto.ProposalChangedEvent
-import com.heymoa.proposal.application.dto.TranscriptAnalysisRunAppliedEvent
-import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKey
-import com.heymoa.proposal.domain.ProposalKind
-import com.heymoa.proposal.domain.ProposalOperationKind
-import com.heymoa.proposal.domain.ProposalStatus
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
@@ -16,6 +10,12 @@ import com.heymoa.proposal.domain.operation.ProposalDraft
 import com.heymoa.proposal.domain.operation.ReaffirmOperation
 import com.heymoa.proposal.domain.operation.ResolveOperation
 import com.heymoa.proposal.infra.persistence.TranscriptAnalysisRunJpaRepository
+import com.heymoa.shared.application.event.ProposalChangedEvent
+import com.heymoa.shared.application.event.TranscriptAnalysisRunAppliedEvent
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalOperationKind
+import com.heymoa.shared.domain.ProposalStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.SharedAlternateContext
 import com.heymoa.support.fixture.Fixtures

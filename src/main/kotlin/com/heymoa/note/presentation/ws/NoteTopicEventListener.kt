@@ -1,21 +1,21 @@
 package com.heymoa.note.presentation.ws
 
-import com.heymoa.analysis.application.dto.MeetingAnalysisChangedEvent
 import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
-import com.heymoa.note.application.event.NoteTopicEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
-import com.heymoa.proposal.application.dto.ProposalChangedEvent
-import com.heymoa.proposal.application.dto.RelationChangedEvent
-import com.heymoa.proposal.application.dto.TranscriptAnalysisRunAppliedEvent
 import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 import com.heymoa.proposal.presentation.api.dto.formatContextTimestamp
+import com.heymoa.shared.application.event.MeetingAnalysisChangedEvent
+import com.heymoa.shared.application.event.NoteTopicEvent
+import com.heymoa.shared.application.event.ProposalChangedEvent
+import com.heymoa.shared.application.event.RelationChangedEvent
+import com.heymoa.shared.application.event.TranscriptAnalysisRunAppliedEvent
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionPhase

@@ -1,6 +1,6 @@
 package com.heymoa.proposal.application.dto
 
-import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.shared.domain.CitationRole
 import com.querydsl.core.annotations.QueryProjection
 
 data class ProposalCitationRowProjection @QueryProjection constructor(

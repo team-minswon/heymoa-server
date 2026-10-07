@@ -1,10 +1,10 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures

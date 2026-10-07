@@ -3,7 +3,7 @@ package com.heymoa.analysis.presentation.api
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.ReadMeetingAnalysisFlowHandler
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid

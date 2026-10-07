@@ -1,13 +1,9 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.application.dto.MeetingAnalysisFlow
 import com.heymoa.analysis.application.dto.MeetingAnalysisRequestCapturedEvent
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingAnalysisOutboxEvent
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
-import com.heymoa.analysis.domain.MeetingAnalysisRegionState
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
@@ -19,6 +15,10 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
+import com.heymoa.shared.application.dto.MeetingAnalysisFlow
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.MeetingAnalysisRegionState
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Isolation

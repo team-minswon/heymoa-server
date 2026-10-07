@@ -1,6 +1,6 @@
-package com.heymoa.proposal.application.dto
+package com.heymoa.shared.application.event
 
-import com.heymoa.note.application.event.NoteTopicEvent
+import com.heymoa.shared.application.dto.ProposalRevisionProjection
 import java.time.Instant
 
 data class ProposalChangedEvent(

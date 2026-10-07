@@ -4,11 +4,11 @@ import com.heymoa.analysis.application.dto.MeetingAnalysisInputScope
 import com.heymoa.analysis.application.dto.MeetingAnalysisReceipt
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.infra.ai.MeetingAnalysisRequestReader
 import com.heymoa.shared.application.reject
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import org.springframework.stereotype.Component
 
 /** 영수증이 보관한 요청의 실행인지 봅니다. */

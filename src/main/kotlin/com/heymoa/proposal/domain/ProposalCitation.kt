@@ -1,6 +1,7 @@
 package com.heymoa.proposal.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.shared.domain.CitationRole
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Embedded

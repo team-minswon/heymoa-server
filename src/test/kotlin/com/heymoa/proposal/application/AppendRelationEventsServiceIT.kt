@@ -2,14 +2,14 @@ package com.heymoa.proposal.application
 
 import com.heymoa.proposal.application.dto.AppendRelationEventsCommand
 import com.heymoa.proposal.application.dto.RelationAppendResult
-import com.heymoa.proposal.application.dto.RelationChangedEvent
 import com.heymoa.proposal.domain.ProposalKey
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.RelationEventActor
 import com.heymoa.proposal.domain.RelationEventDraft
 import com.heymoa.proposal.domain.RelationEventRejectReason
 import com.heymoa.proposal.domain.RelationEventType
-import com.heymoa.proposal.domain.RelationKey
+import com.heymoa.shared.application.event.RelationChangedEvent
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.RelationKey
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import io.hypersistence.tsid.TSID

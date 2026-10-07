@@ -2,7 +2,7 @@ package com.heymoa.project.presentation.api.dto
 
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailQuery
 import com.heymoa.project.application.dto.ProjectKnowledgeListQuery
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min

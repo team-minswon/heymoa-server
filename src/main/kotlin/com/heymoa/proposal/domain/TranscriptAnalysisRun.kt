@@ -1,6 +1,7 @@
 package com.heymoa.proposal.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id

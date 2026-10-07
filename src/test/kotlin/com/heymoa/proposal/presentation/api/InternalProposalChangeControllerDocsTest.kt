@@ -10,12 +10,12 @@ import com.heymoa.proposal.application.GetProposalChangesService
 import com.heymoa.proposal.application.dto.ProposalChangeProjection
 import com.heymoa.proposal.application.dto.ProposalChangeRevisionProjection
 import com.heymoa.proposal.application.dto.ProposalCitationRef
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalCloseReason
-import com.heymoa.proposal.domain.ProposalKind
-import com.heymoa.proposal.domain.ProposalStatus
 import com.heymoa.proposal.domain.operation.ProposalOperations
 import com.heymoa.proposal.presentation.api.dto.ProposalChangeCursorCodec
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalCloseReason
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalStatus
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures

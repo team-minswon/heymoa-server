@@ -1,9 +1,9 @@
 package com.heymoa.analysis.infra.persistence
 
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisStage
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import java.time.Instant

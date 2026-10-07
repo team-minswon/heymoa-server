@@ -1,9 +1,9 @@
 package com.heymoa.project.infra.ai
 
 import com.heymoa.project.application.dto.ProjectKnowledgeSnapshot
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.ProposalKind
 import java.time.LocalDate
 
 data class ProjectAnalysisProjectInput(

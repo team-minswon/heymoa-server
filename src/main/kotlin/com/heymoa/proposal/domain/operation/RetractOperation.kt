@@ -1,8 +1,8 @@
 package com.heymoa.proposal.domain.operation
 
 import com.heymoa.proposal.domain.Proposal
-import com.heymoa.proposal.domain.ProposalCloseReason
 import com.heymoa.proposal.domain.TranscriptAnalysisRejectReason
+import com.heymoa.shared.domain.ProposalCloseReason
 
 object RetractOperation : ProposalOperation {
     override val name = "RETRACT"

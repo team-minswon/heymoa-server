@@ -1,7 +1,7 @@
 package com.heymoa.analysis.application.dto
 
 import com.heymoa.analysis.domain.Assignee
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 
 /** 보관한 요청 본문에서 읽은, 콜백 결과가 가리켜도 되는 범위. */
 data class MeetingAnalysisInputScope(
