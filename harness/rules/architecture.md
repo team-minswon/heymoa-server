@@ -20,8 +20,13 @@ Service → Handler → Repository/Infra
 **강한 규칙** — `Service → Service` 직접 호출은 두지 않습니다. 순환 참조가 생기고 결합도가
 올라갑니다.
 
-감지기는 리뷰뿐입니다. hook은 경로가 아니라 코드 구조라 판정이 안 되고, ArchUnit·Konsist
-같은 강제 도구도 도입하지 않기로 했습니다.
+감지기는 테스트입니다. `PackageLayoutTest`가 Service → Service 주입을 소스에서 읽어 잡고,
+`BoundaryRuleTest`가 **도메인 사이** import를 같은 방식으로 지킵니다 — 층 순서를 거스르는 후방
+import, 도메인 순환, 허용 목록 밖의 새 엔티티 선언입니다. 현재 위반은 파일·import 단위 허용
+목록(`src/test/resources/boundary/`)에 있고 **줄이기만 합니다.** 위반을 해소했으면 그 줄을
+지워야 테스트가 통과합니다. hook은 경로가 아니라 코드 구조라 판정이 안 되고, ArchUnit·Konsist
+같은 강제 도구도 도입하지 않았습니다. 이 둘이 안 보는 것(같은 도메인 안의 계층 방향, import 없이
+생기는 의존)은 여전히 리뷰의 몫입니다.
 
 ## 조회는 DAO로 가릅니다
 
