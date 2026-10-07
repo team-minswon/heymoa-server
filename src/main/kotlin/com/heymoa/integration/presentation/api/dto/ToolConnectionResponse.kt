@@ -1,7 +1,7 @@
 package com.heymoa.integration.presentation.api.dto
 
 import com.heymoa.integration.application.dto.ToolConnectionStatusResult
-import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.shared.domain.ToolProvider
 import java.time.Instant
 
 data class ToolConnectionResponse(

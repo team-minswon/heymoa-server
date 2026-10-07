@@ -1,7 +1,7 @@
 package com.heymoa.auth.application
 
-import com.heymoa.auth.infra.DesktopAuthProperties
 import com.heymoa.auth.infra.persistence.DesktopAuthFlowJpaRepository
+import com.heymoa.shared.infra.DesktopAuthProperties
 import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service

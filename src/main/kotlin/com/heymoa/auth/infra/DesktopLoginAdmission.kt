@@ -3,6 +3,7 @@ package com.heymoa.auth.infra
 import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableException
 import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
+import com.heymoa.shared.infra.DesktopAuthProperties
 import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.dao.DataAccessException
 import org.springframework.data.redis.core.StringRedisTemplate

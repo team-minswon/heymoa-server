@@ -1,6 +1,7 @@
 package com.heymoa.diarization.infra
 
 import com.heymoa.config.documents
+import com.heymoa.shared.infra.DiarizationProperties
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull

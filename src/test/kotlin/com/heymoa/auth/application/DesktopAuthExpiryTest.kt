@@ -2,8 +2,8 @@ package com.heymoa.auth.application
 
 import com.heymoa.auth.application.dto.OAuth2LoginResult
 import com.heymoa.auth.domain.DesktopAuthFlow
-import com.heymoa.auth.infra.DesktopAuthProperties
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
+import com.heymoa.shared.infra.DesktopAuthProperties
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify

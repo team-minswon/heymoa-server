@@ -1,5 +1,6 @@
 package com.heymoa.integration.domain
 
+import com.heymoa.shared.domain.ToolProvider
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

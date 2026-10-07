@@ -1,7 +1,7 @@
 package com.heymoa.integration.application
 
 import com.heymoa.integration.application.dto.ToolConnectionStatusResult
-import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

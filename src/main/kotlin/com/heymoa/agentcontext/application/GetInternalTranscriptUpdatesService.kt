@@ -1,7 +1,7 @@
 package com.heymoa.agentcontext.application
 
 import com.heymoa.agentcontext.application.dto.InternalTranscriptUpdateProjection
-import com.heymoa.agentcontext.infra.InternalTranscriptSyncProperties
+import com.heymoa.shared.infra.InternalTranscriptSyncProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 

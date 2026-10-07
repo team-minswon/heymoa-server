@@ -1,7 +1,7 @@
 package com.heymoa.integration.application
 
 import com.heymoa.integration.domain.ToolConnection
-import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.shared.domain.ToolProvider
 
 interface ToolConnectionRepository {
     fun save(connection: ToolConnection): ToolConnection

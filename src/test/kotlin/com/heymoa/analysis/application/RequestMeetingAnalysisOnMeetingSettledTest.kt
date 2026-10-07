@@ -2,13 +2,13 @@ package com.heymoa.analysis.application
 
 import ch.qos.logback.classic.Level
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.diarization.application.event.DiarizationCompletedEvent
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.proposal.application.dto.TranscriptAnalysisRunCompletedEvent
+import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.log.LogCapture
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldHaveSize

@@ -11,7 +11,6 @@ import com/heymoa/integration/presentation/api/IntegrationController.kt com.heym
 import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.presentation.api.dto.DesktopAuthorizeResponse
 import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.presentation.api.dto.DesktopConnectionTicketRequest
 import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
-import com/heymoa/note/application/DeleteNoteService.kt com.heymoa.diarization.infra.DiarizationProperties
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse

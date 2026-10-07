@@ -1,7 +1,7 @@
 package com.heymoa.project.application
 
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
+import com.heymoa.shared.infra.AnalysisProperties
 import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Component
 import java.time.Clock

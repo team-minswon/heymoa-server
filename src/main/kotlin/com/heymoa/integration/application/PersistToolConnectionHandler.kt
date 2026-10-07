@@ -1,9 +1,9 @@
 package com.heymoa.integration.application
 
 import com.heymoa.integration.domain.ToolConnection
-import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.TokenEncryptor
 import com.heymoa.integration.infra.dto.TokenResponse
+import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import com.heymoa.workspace.application.WorkspaceMemberChangeHandler
 import org.slf4j.LoggerFactory

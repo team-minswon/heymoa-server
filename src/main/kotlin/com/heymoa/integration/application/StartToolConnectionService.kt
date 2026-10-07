@@ -1,8 +1,8 @@
 package com.heymoa.integration.application
 
 import com.heymoa.integration.application.dto.ToolConnectionStartResult
-import com.heymoa.integration.domain.ToolProvider
-import com.heymoa.integration.infra.IntegrationProperties
+import com.heymoa.shared.domain.ToolProvider
+import com.heymoa.shared.infra.IntegrationProperties
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Service
 import org.springframework.web.util.UriComponentsBuilder

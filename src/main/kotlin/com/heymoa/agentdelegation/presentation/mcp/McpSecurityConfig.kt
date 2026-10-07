@@ -3,10 +3,10 @@ package com.heymoa.agentdelegation.presentation.mcp
 import com.heymoa.agentdelegation.application.AgentDelegationUsageHandler
 import com.heymoa.agentdelegation.application.ResolveAgentDelegationHandler
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
-import com.heymoa.agentdelegation.infra.oauth.AgentOAuthProperties
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.RestAccessDeniedHandler
 import com.heymoa.common.presentation.api.security.RestAuthenticationEntryPoint
+import com.heymoa.shared.infra.AgentOAuthProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order

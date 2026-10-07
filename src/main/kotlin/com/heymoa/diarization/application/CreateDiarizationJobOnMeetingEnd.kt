@@ -2,11 +2,11 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.application.event.DiarizationJobCreatedEvent
 import com.heymoa.diarization.domain.DiarizationJob
-import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
+import com.heymoa.shared.infra.DiarizationProperties
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.event.EventListener

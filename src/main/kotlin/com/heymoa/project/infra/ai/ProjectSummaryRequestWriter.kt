@@ -1,8 +1,8 @@
 package com.heymoa.project.infra.ai
 
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.project.application.dto.ProjectKnowledgeSnapshot
 import com.heymoa.project.infra.ai.ProjectSummaryAnalysisApiRequest.Inputs
+import com.heymoa.shared.infra.AnalysisProperties
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
 

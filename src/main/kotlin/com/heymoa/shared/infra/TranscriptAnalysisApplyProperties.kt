@@ -1,4 +1,4 @@
-package com.heymoa.proposal.infra
+package com.heymoa.shared.infra
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.util.unit.DataSize

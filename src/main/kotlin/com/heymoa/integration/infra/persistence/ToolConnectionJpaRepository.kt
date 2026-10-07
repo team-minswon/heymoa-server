@@ -1,7 +1,7 @@
 package com.heymoa.integration.infra.persistence
 
 import com.heymoa.integration.domain.ToolConnection
-import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.shared.domain.ToolProvider
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock

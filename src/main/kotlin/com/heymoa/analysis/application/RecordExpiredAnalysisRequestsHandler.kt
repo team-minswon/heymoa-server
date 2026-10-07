@@ -2,10 +2,10 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.infra.AnalysisRequestMetrics
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.ProjectAnalysisRequestRepository
 import com.heymoa.project.infra.ProjectAnalysisLifecycleLog
+import com.heymoa.shared.infra.AnalysisProperties
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant

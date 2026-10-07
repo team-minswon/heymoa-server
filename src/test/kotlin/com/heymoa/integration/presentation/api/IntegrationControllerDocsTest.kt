@@ -11,8 +11,8 @@ import com.heymoa.integration.application.StartToolConnectionService
 import com.heymoa.integration.application.dto.ToolConnectionStartResult
 import com.heymoa.integration.application.dto.ToolConnectionStatusResult
 import com.heymoa.integration.application.exception.IntegrationNotFoundException
-import com.heymoa.integration.domain.ToolProvider
-import com.heymoa.integration.infra.IntegrationProperties
+import com.heymoa.shared.domain.ToolProvider
+import com.heymoa.shared.infra.IntegrationProperties
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures

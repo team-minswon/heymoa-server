@@ -1,7 +1,7 @@
 package com.heymoa.diarization.infra.s3
 
 import com.heymoa.diarization.application.MergedAudioSource
-import com.heymoa.transcription.infra.TranscriptionProperties
+import com.heymoa.shared.infra.TranscriptionProperties
 import org.springframework.stereotype.Component
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client

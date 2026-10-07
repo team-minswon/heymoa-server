@@ -1,7 +1,7 @@
 package com.heymoa.transcription.infra.soniox
 
+import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.soniox.MockSonioxRealtimeServer
-import com.heymoa.transcription.infra.TranscriptionProperties
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.AfterEach

@@ -83,7 +83,7 @@ com/heymoa/shared/
   application/event/       여러 도메인이 발행·구독하는 이벤트 타입과 그 기반 타입
   application/dto/         이벤트가 싣는 투영
   application/             불변식 유틸(`reject`) · 포트(`ProjectReader`) · 여러 도메인이 쓰는 저장소 인터페이스(`AudioObjectStore`)
-  infra/                   (후속) 설정 Properties
+  infra/                   `@ConfigurationProperties` 데이터 클래스 · 실행기·스케줄러 빈 이름 상수(`ExecutorNames.kt`)
 ```
 
 - `shared`는 층 순서의 맨 아래(`common` 아래)입니다. 도메인도 `common`도 import 하지 않습니다 — 옮기려는 타입이 도메인 타입을 참조하면 그 참조를 먼저 끊거나 옮기지 않습니다(`MeetingAxis`가 그래서 안 옮겨졌습니다)
@@ -114,7 +114,7 @@ com/heymoa/shared/
 
 ## 대기·간격·시한은 Properties 로 받는다
 
-- 기다리는 시간(`await` 의 timeout, `sleep`·폴링 간격, 유예, 드레인 한도)은 코드에 박지 않고 `Properties` 로 받습니다. 하드코딩한 값은 테스트에서 줄일 수 없어, 그 대기가 케이스마다 실제 시간으로 쌓입니다.
+- 기다리는 시간(`await` 의 timeout, `sleep`·폴링 간격, 유예, 드레인 한도)은 코드에 박지 않고 `Properties` 로 받습니다. application 이 읽는 `Properties` 는 도메인 `infra` 가 아니라 `shared/infra` 에 선언합니다(application 이 `<도메인>.infra` 를 import 하지 않게). 빈 이름 상수(`@Async`·`@Qualifier` 에 쓰는 것)도 같은 곳입니다. 설정을 선언한 `@Configuration` 클래스는 도메인 `infra` 에 남습니다. 하드코딩한 값은 테스트에서 줄일 수 없어, 그 대기가 케이스마다 실제 시간으로 쌓입니다.
 - 줄일 때는 값끼리의 **비율**을 지킵니다. 테스트가 시한을 일부러 합보다 길게 잡는 경우(예: 드레인 한도)가 있고, 비율이 깨지면 검증이 약해집니다.
 - 기다림 자체를 `Waiter`·`Sleeper` 로 감싸 가상 시간으로 돌리지 않습니다. 실제 스레드와 `CountDownLatch` 가 섞이면 가짜 대기가 「시간이 다 됐다」와 「상대가 곧 끝낸다」를 가르지 못해 결정적이지 않고, 비동기 경로가 늘 때마다 주입을 지켜야 하는 부담만 남습니다. `Clock` 은 벽시계(저장 시각·경과 계산)에만 씁니다.
 - 예외는 테스트 스레드가 기다리지 않는 fire-and-forget 닫기, 조건이 만족되면 바로 빠지는 짧은 폴링 상수입니다.

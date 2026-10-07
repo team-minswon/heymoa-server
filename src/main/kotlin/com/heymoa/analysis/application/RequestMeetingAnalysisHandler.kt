@@ -2,12 +2,12 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
 import com.heymoa.analysis.domain.MeetingAnalysisStage
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
+import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory

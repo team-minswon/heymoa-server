@@ -2,6 +2,7 @@ package com.heymoa.diarization.infra
 
 import com.heymoa.diarization.application.AssembleDiarizationJobService
 import com.heymoa.diarization.application.DiarizationAssemblyDrainer
+import com.heymoa.shared.infra.DiarizationProperties
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

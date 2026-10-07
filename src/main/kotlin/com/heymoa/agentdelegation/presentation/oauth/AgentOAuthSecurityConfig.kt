@@ -5,11 +5,11 @@ import com.heymoa.agentdelegation.application.AgentOAuthRegistrationLimitHandler
 import com.heymoa.agentdelegation.application.AgentOAuthStorageRepository
 import com.heymoa.agentdelegation.application.AgentTokenCodec
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
-import com.heymoa.agentdelegation.infra.oauth.AgentOAuthProperties
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthTokenGenerator
 import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
+import com.heymoa.shared.infra.AgentOAuthProperties
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

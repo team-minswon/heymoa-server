@@ -1,8 +1,9 @@
 package com.heymoa.integration.infra
 
 import com.heymoa.integration.application.exception.OAuthExchangeException
-import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.dto.TokenResponse
+import com.heymoa.shared.domain.ToolProvider
+import com.heymoa.shared.infra.IntegrationProperties
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.util.LinkedMultiValueMap

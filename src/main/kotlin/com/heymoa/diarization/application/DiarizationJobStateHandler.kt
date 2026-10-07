@@ -2,7 +2,7 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
-import com.heymoa.diarization.infra.DiarizationProperties
+import com.heymoa.shared.infra.DiarizationProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional

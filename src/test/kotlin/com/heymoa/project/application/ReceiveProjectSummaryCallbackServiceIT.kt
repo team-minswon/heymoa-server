@@ -6,7 +6,6 @@ import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.infra.AnalysisRequestMetrics
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
@@ -18,6 +17,7 @@ import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures

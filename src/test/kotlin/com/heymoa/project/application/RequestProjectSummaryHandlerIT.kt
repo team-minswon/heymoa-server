@@ -1,10 +1,10 @@
 package com.heymoa.project.application
 
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.project.application.dto.UpdateProjectCommand
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
+import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.mockserver.MockServers
