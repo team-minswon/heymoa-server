@@ -13,6 +13,10 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-redis") // 에이전트 채팅 스트림, 데스크톱 로그인 허용 제어
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server")
+    // 보안 체인·OAuth2 로그인·쿠키 토큰 해석(APP-982). 루트가 이미 같은 버전으로 선언하는 것이라 새 의존성이 아니다
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+    implementation("org.springframework.boot:spring-boot-starter-webmvc") // 컨트롤러·예외 핸들러·필터
     implementation("tools.jackson.core:jackson-databind")
     implementation("tools.jackson.module:jackson-module-kotlin")
     implementation(libs.resilience4j.spring.boot4)
