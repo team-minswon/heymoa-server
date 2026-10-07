@@ -4,7 +4,7 @@ import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.domain.NoteParticipant
-import com.heymoa.project.domain.Project
+import com.heymoa.shared.domain.ProjectView
 import com.heymoa.workspace.application.WorkspaceMemberQueryDao
 import com.heymoa.workspace.application.dto.WorkspaceMemberProjection
 import com.heymoa.workspace.domain.WorkspaceMemberRole
@@ -57,7 +57,8 @@ class ReplaceNoteParticipantsServiceTest :
                 participantRepository,
                 memberQueryDao,
             )
-            val project = mockk<Project> { every { workspaceId } returns WORKSPACE_ID }
+            val project =
+                ProjectView(id = "0HZX2K7M9Q4AB", workspaceId = WORKSPACE_ID, name = "프로젝트", approvalVersion = 0)
             every { accessHandler.requireNoteProjectForUpdate(CALLER_ID, NOTE_ID) } returns project
             every { memberQueryDao.findAllByWorkspaceId(WORKSPACE_ID) } returns
                 listOf(member(CALLER_ID), member(MEMBER_ID))

@@ -2,9 +2,9 @@ package com.heymoa.note.application
 
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.Note
-import com.heymoa.project.application.ProjectRepository
-import com.heymoa.project.domain.Project
+import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.application.exception.ProjectNotFoundException
+import com.heymoa.shared.domain.ProjectView
 import com.heymoa.workspace.application.WorkspaceMemberRepository
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.springframework.stereotype.Component
@@ -12,21 +12,21 @@ import org.springframework.stereotype.Component
 @Component
 class NoteAccessHandler(
     private val noteRepository: NoteRepository,
-    private val projectRepository: ProjectRepository,
+    private val projectReader: ProjectReader,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
 ) {
-    fun requireProjectMember(userId: String, projectId: String): Project {
-        val project = projectRepository.findById(projectId) ?: throw ProjectNotFoundException()
+    fun requireProjectMember(userId: String, projectId: String): ProjectView {
+        val project = projectReader.findById(projectId) ?: throw ProjectNotFoundException()
         return requireProjectMember(project, userId)
     }
 
     fun requireNoteMember(userId: String, noteId: String): Note = requireNoteWithProject(userId, noteId).note
 
     /**
-     * 검증이 이미 읽은 [Project] 를 버리지 않고 같이 돌려준다.
+     * 검증이 이미 읽은 [ProjectView] 를 버리지 않고 같이 돌려준다.
      *
      * **기존 시그니처를 바꾸지 않고 함수를 더한다.** `requireNoteMember` 의 반환 타입을 바꾸면
-     * 호출부 스물몇 곳과 mockk 스텁이 전부 깨지는데, 그중 [Project] 가 필요한 곳은 셋뿐이다.
+     * 호출부 스물몇 곳과 mockk 스텁이 전부 깨지는데, 그중 프로젝트 값이 필요한 곳은 셋뿐이다.
      */
     fun requireNoteWithProject(userId: String, noteId: String): NoteWithProject {
         val note = noteRepository.findById(noteId) ?: throw NoteNotFoundException()
@@ -40,7 +40,7 @@ class NoteAccessHandler(
      * 서로 다른 사람을 지우면 DELETE끼리 겹치는 행이 없어 서로를 막지 못한다. 그러면 동시 PUT
      * 둘의 결과가 합집합이 되어 **어느 쪽 요청의 목록도 아닌 상태**가 남는다.
      */
-    fun requireNoteProjectForUpdate(userId: String, noteId: String): Project =
+    fun requireNoteProjectForUpdate(userId: String, noteId: String): ProjectView =
         requireNoteWithProjectForUpdate(userId, noteId).project
 
     fun requireNoteMemberForUpdate(userId: String, noteId: String): Note =
@@ -51,11 +51,11 @@ class NoteAccessHandler(
         return NoteWithProject(note, requireProjectMember(userId, note.projectId))
     }
 
-    private fun requireProjectMember(project: Project, userId: String): Project {
+    private fun requireProjectMember(project: ProjectView, userId: String): ProjectView {
         workspaceMemberRepository.findByWorkspaceIdAndUserId(project.workspaceId, userId)
             ?: throw WorkspaceNotFoundException()
         return project
     }
 
-    data class NoteWithProject(val note: Note, val project: Project)
+    data class NoteWithProject(val note: Note, val project: ProjectView)
 }
