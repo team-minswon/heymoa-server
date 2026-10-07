@@ -11,7 +11,7 @@
 
 ### 모듈 의존 방향 (APP-1000)
 
-하위 모듈은 `core` `persistence` `infra` `api` `realtime` 다섯이고 아직 소스가 없습니다. 의존은 각 모듈의 `build.gradle.kts` 가 정하고, 어긴 import 는 컴파일 오류입니다.
+하위 모듈은 `core` `persistence` `infra` `api` `realtime` 다섯이고 아직 소스가 없습니다(소스는 조립 모듈에 있고 이동은 후속 이슈입니다). 의존은 각 모듈의 `build.gradle.kts` 가 정하고, 어긴 import 는 컴파일 오류입니다.
 
 | 모듈 | 의존하는 것 | 의존하면 안 되는 것 |
 |---|---|---|
@@ -49,11 +49,20 @@ Service → Handler → Repository/Infra
 
 감지기는 테스트입니다. `PackageLayoutTest`가 Service → Service 주입을 소스에서 읽어 잡고,
 `BoundaryRuleTest`가 **도메인 사이** import를 같은 방식으로 지킵니다 — 층 순서를 거스르는 후방
-import, 도메인 순환, 허용 목록 밖의 새 엔티티 선언입니다. 현재 위반은 파일·import 단위 허용
-목록(`src/test/resources/boundary/`)에 있고 **줄이기만 합니다.** 위반을 해소했으면 그 줄을
+import, 도메인 순환, **영속 모듈 밖**의 허용 목록 밖 새 엔티티 선언입니다(영속 모듈에 두는 것은 막지 않습니다).
+`ModuleBoundaryRuleTest`가 **같은 모듈 안 계층**을 지킵니다 — 컴파일이 모듈 사이만 막기 때문입니다. `domain`·`application`이
+`presentation`을 import 하면 실패하고(허용 목록 없음), `presentation`이 `infra`를 import 하는 것은 허용 목록
+(`presentation-infra-imports.txt`)에 있는 것뿐이고, `core` 모듈의 `domain`·`application`이 `infra`를 import 하는 것도
+허용 목록(`core-infra-imports.txt`, 감사 기반 클래스처럼 I46까지 남는 것)에 있는 것뿐입니다. 현재 위반은 파일·import
+단위 허용 목록(`src/test/resources/boundary/`)에 있고 **줄이기만 합니다.** 위반을 해소했으면 그 줄을
 지워야 테스트가 통과합니다. hook은 경로가 아니라 코드 구조라 판정이 안 되고, ArchUnit·Konsist
 같은 강제 도구도 도입하지 않았습니다. 이 둘이 안 보는 것(같은 도메인 안의 계층 방향, import 없이
 생기는 의존)은 여전히 리뷰의 몫입니다.
+
+**소스를 읽는 규칙 테스트는 `RepoLayout`을 거칩니다.** 읽을 모듈 폴더는 `settings.gradle.kts`의 `include` 선언에서 얻고(조립
+모듈 포함), 소스가 하나도 없으면 실패합니다. 규칙 테스트가 `src/main/kotlin`을 직접 적지 않습니다 — 모듈이 한 곳 빠져 입력이 줄어든
+채 통과하는 것을 `RepoLayoutTest`가 모듈별 `git ls-files` 합과 맞대어 막습니다. 다른 모듈의 소스를 함께 읽어야 하는 규칙(`@Scheduled`
+풀 이름이 빈을 가리키는지)은 모든 모듈을 한꺼번에 읽습니다.
 
 `RealtimeOwnershipRuleTest`가 realtime 소속을 지킵니다. 소속은 파일 위치가 아니라 목록
 (`boundary/realtime-owned.txt`, 파일의 단순 이름)이 정하고, 규칙은 셋입니다 — 목록 밖 파일이 목록의 파일을
