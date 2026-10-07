@@ -2,8 +2,8 @@ package com.heymoa.diarization.presentation.scheduler
 
 import com.heymoa.config.documents
 import com.heymoa.diarization.application.DiarizationAssemblyDrainer
-import com.heymoa.diarization.application.ManualExecutor
 import com.heymoa.diarization.application.RecoverStaleDiarizationJobsService
+import com.heymoa.support.diarization.ManualExecutor
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.comparables.shouldBeLessThanOrEqualTo
 import io.kotest.matchers.shouldBe

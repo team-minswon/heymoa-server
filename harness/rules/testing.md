@@ -64,6 +64,19 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 포트는 `Environment`에서 호출 시점에 읽습니다. `@Value`로 주입하면 안 됩니다.
 `local.server.port`는 웹 서버가 뜬 뒤에 환경에 들어가는데 빈 생성은 그보다 먼저입니다.
 
+### 단위 테스트는 대상 소스가 있는 모듈에 둡니다
+
+**Spring 컨텍스트를 쓰지 않는 단위 테스트**(Kotest `DescribeSpec`+MockK, 도메인·서비스·핸들러)는 대상 클래스가 있는 모듈의
+`src/test/kotlin/`에 같은 패키지 경로로 둡니다. `core`의 테스트 의존(JUnit·Kotest·MockK)은 `core/build.gradle.kts`가 선언합니다. 모듈마다
+테스트 JVM이 따로 뜨지만 Spring 컨텍스트는 뜨지 않습니다.
+
+조립 모듈(루트) `src/test/`에 남는 것은 아래입니다.
+
+- `AbstractIntegrationTest`·`AbstractApiTest`·`AbstractAcceptanceTest`·`AbstractWebTest`를 쓰는 통합·API·인수·`DocsTest`. **영속 계층 통합 테스트(`infra/persistence` 아래 전부)도 여기입니다** — 영속 모듈은 api·realtime을 못 보고, 영속 전용 컨텍스트를 두면 컨텍스트가 늘어납니다
+- 여러 모듈의 소스·설정·계약 파일을 읽는 테스트(`PackageLayoutTest`·`ApplicationYamlTest`·`BaseExceptionMappingTest`·경계 규칙 테스트). 계약 파일을 읽는 테스트는 api·realtime 이동 때 옮깁니다
+- 대상이 api·realtime·infra에 있는 단위 테스트 — 그 모듈의 이동 이슈가 옮깁니다
+- 클래스패스 전체를 전제하는 테스트(`OutboundHttpClientFactoryTest`는 Apache 클라이언트가 실행 클래스패스에 있어야 의미가 있습니다)
+
 ### 지원 코드는 모듈별 testFixtures에 둡니다
 
 여러 모듈의 테스트가 함께 쓰는 지원 코드는 그 코드가 의존하는 가장 아래 모듈의 `src/testFixtures/`(Gradle

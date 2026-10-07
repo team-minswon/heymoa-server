@@ -1,4 +1,4 @@
-package com.heymoa.diarization.application
+package com.heymoa.support.diarization
 
 import java.util.concurrent.Executor
 import java.util.concurrent.RejectedExecutionException

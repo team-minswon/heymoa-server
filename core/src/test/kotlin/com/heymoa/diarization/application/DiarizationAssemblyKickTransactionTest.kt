@@ -1,6 +1,7 @@
 package com.heymoa.diarization.application
 
 import com.heymoa.diarization.application.event.DiarizationJobCreatedEvent
+import com.heymoa.support.diarization.ManualExecutor
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.context.annotation.AnnotationConfigApplicationContext
