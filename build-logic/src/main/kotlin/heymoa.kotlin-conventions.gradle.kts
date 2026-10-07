@@ -91,6 +91,8 @@ kover {
             excludes {
                 classes("com.heymoa.Application", "com.heymoa.ApplicationKt")
                 annotatedBy("com.querydsl.core.annotations.Generated")
+                // 모듈의 testFixtures(`support/…` 지원 코드)가 집계에 섞이지 않게 한다(APP-955). 기준선 리포트에 이 패키지 클래스는 없었다
+                classes("com.heymoa.support.**")
             }
         }
     }

@@ -54,15 +54,33 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 `.editorconfig`에서 인수 테스트 두 디렉터리에만 꺼져 있습니다. 그 밖에서는 살아 있으니 한글
 식별자를 다른 곳에 쓰지 마세요.
 
-### 프로토콜 배관은 `support/stomp/`에
+### 프로토콜 배관은 realtime 의 `support/stomp/`에
 
 전사 흐름은 REST와 STOMP를 번갈아 탑니다. STOMP 클라이언트(`TranscriptionSocketClient` ·
-`TranscriptionSocket`)는 `support/stomp/`에 한 벌만 두고 `ApiTest`와 인수 테스트가 같이 씁니다.
+`TranscriptionSocket`)는 `realtime/src/testFixtures/…/support/stomp/`에 한 벌만 두고 `ApiTest`와 인수 테스트가 같이 씁니다.
 **테스트 파일 안에 소켓 배관을 다시 만들지 마세요.** 연결·구독·타임아웃을 다루는 80줄짜리
 비동기 코드가 두 벌이 되면 한쪽만 고쳐지고, 그 어긋남은 재현이 안 되는 실패로 나옵니다.
 
 포트는 `Environment`에서 호출 시점에 읽습니다. `@Value`로 주입하면 안 됩니다.
 `local.server.port`는 웹 서버가 뜬 뒤에 환경에 들어가는데 빈 생성은 그보다 먼저입니다.
+
+### 지원 코드는 모듈별 testFixtures에 둡니다
+
+여러 모듈의 테스트가 함께 쓰는 지원 코드는 그 코드가 의존하는 가장 아래 모듈의 `src/testFixtures/`(Gradle
+`java-test-fixtures`)에 두고, 패키지 이름은 그대로(`com.heymoa.support.…`) 유지합니다.
+
+| 모듈 | testFixtures |
+|---|---|
+| `core` | 문서 응답 상수 `support/docs/DocsFixtures`, 둘 이상 모듈이 읽는 테스트 리소스(`openapi/`·`contracts/`·`fixtures/`) |
+| `persistence` | 엔티티 저장 `support/fixture/Fixtures`(`*JpaRepository`를 직접 씁니다), 컨테이너 초기화·데이터 정리 `support/postgres`·`support/valkey` |
+| `realtime` | 전사 STOMP 클라이언트 `support/stomp`, Soniox 목 `support/soniox` |
+
+**서버 전체 컨텍스트 기반 클래스**(`AbstractIntegrationTest`·`AbstractApiTest`·`AbstractAcceptanceTest`·`AbstractWebTest`)와
+그 `@Import`·초기화 순서·확장 목록은 조립 모듈 테스트(`src/test/`)에 둡니다. 모듈 클래스를 import 하는 드레인 확장도
+거기 있습니다. testFixtures는 한 모듈보다 위의 클래스를 import 하지 못하므로, 모듈 클래스를 import 해야 하면 조립 모듈 테스트에 둡니다.
+
+컨테이너는 JVM 안에서 한 번 뜨는 동반 객체 구조(`PostgresContainerInitializer`·`ValkeyContainerInitializer`)를 지킵니다.
+테스트 JVM 하나에 PostgreSQL·Valkey가 한 대씩만 뜹니다.
 
 ### 기반 클래스를 새로 만들지 마세요
 
@@ -96,7 +114,7 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 
 ## 엔티티 저장은 공용 fixture로
 
-`support/fixture/Fixtures.kt`(`@Component`)에 조각과 조합이 있습니다. 생성자에
+`persistence/src/testFixtures/…/support/fixture/Fixtures.kt`(`@Component`)에 조각과 조합이 있습니다. 생성자에
 `private val fixtures: Fixtures`를 추가하면 주입됩니다. **무엇이 있는지는 그 파일의 시그니처를
 보세요** — 여기에 목록을 두지 않습니다. 예전 목록은 두 번 낡았습니다.
 
