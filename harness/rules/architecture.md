@@ -137,10 +137,29 @@ com/heymoa/shared/
 
 ## 엔티티는 스스로를 지킵니다
 
+도메인 모델과 JPA 엔티티를 가른 애그리거트(알림부터, APP-949)와 아직 안 가른 애그리거트가 같이 있습니다. 가른 쪽은 아래 「도메인 모델과 엔티티를 가른 애그리거트」를, 안 가른 쪽은 이 절을 따릅니다.
+
 - 생성 시 불변식 검증이나 정규화가 필요하면 주 생성자를 `private`으로 두고 의미 있는 정적 팩토리를 엽니다. Hibernate용 기본 생성자는 Hibernate 몫으로 남깁니다.
 - 검증·정규화는 private 생성자의 프로퍼티 초기화 시점에 둡니다. 그래야 모든 팩토리 경로가 같은 불변식을 지납니다.
 - 상태 변경은 검증·정규화를 수행하는 도메인 메서드로 합니다. 밖으로는 `protected set`까지만 엽니다 — Hibernate 프록시가 getter를 오버라이드할 수 있어야 합니다.
 - 영속 프로퍼티에 `final`을 명시하지 않습니다. `allOpen`이 `@Entity` 프로퍼티를 open으로 바꿔야 하는데 `final`이 그것을 막습니다.
+
+### 도메인 모델과 엔티티를 가른 애그리거트
+
+`core` 의 도메인 모델은 JPA 를 모릅니다(어노테이션도 `AuditableEntity` 도 없습니다). `persistence` 의 엔티티는 매핑과 영속 의미만 갖고 규칙은 도메인 모델이 갖습니다. 기준 구현은 알림(`Notification` ↔ `NotificationEntity`)입니다.
+
+| 정할 것 | 규약 |
+|---|---|
+| 감사 기반 클래스 | 가른 엔티티는 `persistence` 의 `AuditableJpaEntity`(`com.heymoa.common.infra.persistence`)를 상속합니다. 공용 계층의 `AuditableEntity` 는 아직 안 가른 엔티티가 쓰므로 마지막 엔티티가 갈릴 때(I46) 지웁니다 |
+| 식별자 부여 | 도메인 모델의 `id` 는 `String?` 이고 **저장 전에는 null** 입니다. 엔티티가 `@Id @Tsid val id: String? = null` 로 Hibernate 에게 맡깁니다. 도메인이 id 를 만들지 않습니다 |
+| 감사 시각 | 도메인 모델의 `createdAt`·`updatedAt` 도 저장 전에는 null 입니다. 저장 뒤에는 엔티티의 감사 시각이 모델로 옮겨집니다 |
+| 저장 | `Repository.save(model)` 는 **저장된 모델을 돌려줍니다**(id·감사 시각이 채워진 새 인스턴스). 넘긴 인스턴스는 바뀌지 않으니 저장 뒤에 id 가 필요하면 반환값을 씁니다. id 가 있는 모델은 저장된 행을 읽어 바뀔 수 있는 값만 반영합니다(`updatable = false` 인 열은 처음에만 씁니다) |
+| 변환의 위치 | 도메인 → 엔티티는 엔티티 companion 의 `from`, 엔티티 → 도메인은 엔티티의 `toDomain()` 입니다. 둘 다 `persistence` 안에만 있습니다. 도메인은 되살리는 `restore(...)` 만 엽니다 |
+| 변경 감지 | 모델은 영속 컨텍스트에 붙어 있지 않아 **변경 감지로 반영되지 않습니다.** 상태를 바꾸는 서비스는 바꾼 뒤 `save` 를 명시합니다. 비관적 락(`findByIdForUpdate`)은 그대로 걸리고 같은 트랜잭션의 `save` 가 잠긴 인스턴스를 갱신합니다 |
+| 엔티티 이름 | 엔티티 클래스는 `<모델>Entity` 이고 JPA 엔티티 이름도 클래스 이름 그대로입니다(`NotificationEntity`). **`@Query` JPQL 의 엔티티 이름과 Q 클래스(`QNotificationEntity`)가 바뀌는 범위는 그 애그리거트의 `persistence` 파일뿐**이고 같은 PR 에서 고칩니다. 테이블 이름·열은 안 바뀌어 마이그레이션이 없습니다. `@Entity(name = …)` 로 옛 이름을 이어 붙이지 않습니다 |
+| 조회 투영 | `@QueryProjection` 은 `persistence` 의 `<이름>Row` 가 갖고, 포트(`core`)는 어노테이션 없는 일반 `<이름>Projection` 을 돌려줍니다. Dao 구현이 `Row.toProjection()` 으로 옮깁니다. 안 가른 애그리거트의 투영은 지금 `core` 에 `@QueryProjection` 으로 남아 있습니다 |
+
+한 모듈 안에서 KSP 가 만든 Q 타입은 그 모듈의 소스와 그 모듈에 의존하는 모듈이 씁니다. 지금은 `core`(안 가른 엔티티)와 `persistence`(가른 엔티티·`Row`)가 모두 KSP·Querydsl 을 가지고, `persistence` 의 Dao 는 `core` 의 Q 타입(아직 안 가른 엔티티의 조인 대상)과 자기 Q 타입을 함께 씁니다. `core` 쪽은 I46 에서 뗍니다.
 
 ## 대기·간격·시한은 Properties 로 받는다
 

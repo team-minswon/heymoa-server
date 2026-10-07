@@ -29,7 +29,6 @@ com/heymoa/integration/domain/ToolConnection.kt
 com/heymoa/note/domain/Note.kt
 com/heymoa/note/domain/NoteAgenda.kt
 com/heymoa/note/domain/NoteParticipant.kt
-com/heymoa/notification/domain/Notification.kt
 com/heymoa/outbox/domain/OutboxEvent.kt
 com/heymoa/project/domain/KnowledgeEndpoint.kt
 com/heymoa/project/domain/KnowledgeRelation.kt
