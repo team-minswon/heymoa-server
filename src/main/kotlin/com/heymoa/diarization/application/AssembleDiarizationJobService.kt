@@ -1,9 +1,8 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.application.dto.DiarizeApiRequest
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
-import com.heymoa.diarization.infra.pyannote.PyannoteApi
-import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiRequest
 import com.heymoa.shared.infra.DiarizationProperties
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.domain.CaptureContract
@@ -39,7 +38,7 @@ class AssembleDiarizationJobService(
     private val source: MergedAudioSource,
     private val store: MergedAudioStore,
     private val encoder: MergedAudioEncoder,
-    private val api: PyannoteApi,
+    private val api: DiarizationProviderPort,
     private val properties: DiarizationProperties,
     private val clock: Clock,
 ) {

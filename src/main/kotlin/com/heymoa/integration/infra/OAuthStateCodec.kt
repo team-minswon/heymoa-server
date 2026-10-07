@@ -1,5 +1,7 @@
 package com.heymoa.integration.infra
 
+import com.heymoa.integration.application.OAuthStatePort
+import com.heymoa.integration.application.dto.OAuthState
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.shared.infra.IntegrationProperties
@@ -17,18 +19,18 @@ import javax.crypto.spec.SecretKeySpec
  * 서버측 TTL로 검증(만료된 state 재사용 차단 — 쿠키 Max-Age는 정직한 브라우저만 강제하므로).
  */
 @Component
-class OAuthStateCodec(properties: IntegrationProperties, private val clock: Clock) {
+class OAuthStateCodec(properties: IntegrationProperties, private val clock: Clock) : OAuthStatePort {
     private val secretKey = SecretKeySpec(properties.state.key.toByteArray(UTF_8), HMAC_ALGORITHM)
     private val encoder = Base64.getUrlEncoder().withoutPadding()
     private val decoder = Base64.getUrlDecoder()
 
-    fun encode(workspaceId: String, userId: String, provider: ToolProvider, nonce: String): String {
+    override fun encode(workspaceId: String, userId: String, provider: ToolProvider, nonce: String): String {
         val payload = "$workspaceId:$userId:${provider.name}:$nonce:${clock.instant().epochSecond}"
         val encoded = encoder.encodeToString(payload.toByteArray(UTF_8))
         return "$encoded.${sign(encoded)}"
     }
 
-    fun decode(state: String): OAuthState {
+    override fun decode(state: String): OAuthState {
         val parts = state.split(".")
         if (parts.size != 2) throw InvalidOAuthStateException("state 형식이 올바르지 않습니다.")
         val (encoded, signature) = parts

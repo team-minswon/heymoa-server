@@ -1,11 +1,12 @@
 package com.heymoa.agentchat.infra.ai
 
+import com.heymoa.agentchat.application.AgentChatAiPort
+import com.heymoa.agentchat.application.dto.AgentChatMessageApiRequest
+import com.heymoa.agentchat.application.dto.ResumeApprovalApiRequest
 import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedException
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
-import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
 import com.heymoa.shared.infra.AnalysisProperties
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker
 import org.springframework.http.HttpHeaders
@@ -22,7 +23,7 @@ import org.springframework.web.client.RestClient
  * heymoa-ai 는 analysis 와 같은 서비스라 base-url 은 [AnalysisProperties.ai] 를 공유한다.
  */
 @Component
-class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: AnalysisProperties) {
+class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: AnalysisProperties) : AgentChatAiPort {
     private val restClient = restClientBuilder
         .baseUrl(properties.ai.baseUrl.toString())
         .requestFactory(requestFactory())
@@ -33,7 +34,7 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
      * 조용히 아무 일도 안 합니다.
      */
     @CircuitBreaker(name = CIRCUIT_BREAKER)
-    fun start(chatId: String, request: AgentChatMessageApiRequest) = post(
+    override fun start(chatId: String, request: AgentChatMessageApiRequest): String? = post(
         restClient.post()
             .uri("/internal/v1/agent-chats/{chatId}/messages", chatId)
             .contentType(MediaType.APPLICATION_JSON)
@@ -43,7 +44,7 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
 
     /** `404` 는 「멈춰 선 자리가 이 승인이 아니다」다. 호출부가 claim 을 되돌린다. */
     @CircuitBreaker(name = CIRCUIT_BREAKER)
-    fun resume(chatId: String, approvalId: String, request: ResumeApprovalApiRequest) = post(
+    override fun resume(chatId: String, approvalId: String, request: ResumeApprovalApiRequest): String? = post(
         restClient.post()
             .uri("/internal/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve", chatId, approvalId)
             .contentType(MediaType.APPLICATION_JSON)

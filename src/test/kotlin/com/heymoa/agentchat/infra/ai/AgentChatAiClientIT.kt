@@ -1,11 +1,11 @@
 package com.heymoa.agentchat.infra.ai
 
+import com.heymoa.agentchat.application.dto.AgentChatMessageApiRequest
+import com.heymoa.agentchat.application.dto.ResumeApprovalApiRequest
 import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedException
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
-import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.mockserver.MockServers
 import okhttp3.mockwebserver.MockResponse

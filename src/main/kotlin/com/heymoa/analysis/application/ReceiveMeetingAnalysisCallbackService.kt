@@ -10,7 +10,6 @@ import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
-import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.application.exception.AiResultInvalidException
@@ -32,7 +31,7 @@ class ReceiveMeetingAnalysisCallbackService(
     private val knowledge: ProjectKnowledgeReader,
     private val properties: AnalysisProperties,
     private val metrics: AnalysisRequestMetrics,
-    private val responses: MeetingAnalysisResponseReader,
+    private val responses: MeetingAnalysisResponseReadPort,
     private val changed: PublishMeetingAnalysisChangedHandler,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,

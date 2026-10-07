@@ -1,6 +1,7 @@
 package com.heymoa.analysis.infra.ai
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import com.heymoa.analysis.application.MeetingAnalysisRequestReadPort
 import com.heymoa.analysis.application.dto.MeetingAnalysisInputScope
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.domain.Assignee
@@ -17,10 +18,10 @@ import tools.jackson.databind.json.JsonMapper
  * 아니라 서버 불변식 위반입니다.
  */
 @Component
-class MeetingAnalysisRequestReader(mapper: JsonMapper) {
+class MeetingAnalysisRequestReader(mapper: JsonMapper) : MeetingAnalysisRequestReadPort {
     private val reader = mapper.heymoaAiReader(Request::class.java)
 
-    fun read(body: String): MeetingAnalysisInputScope {
+    override fun read(body: String): MeetingAnalysisInputScope {
         val request = storedAiResult { reader.readValue<Request>(body) }
         val input = request.inputs
         return MeetingAnalysisInputScope(

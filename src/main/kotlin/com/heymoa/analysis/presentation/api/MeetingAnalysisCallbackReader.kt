@@ -2,6 +2,7 @@ package com.heymoa.analysis.presentation.api
 
 import com.heymoa.analysis.application.MeetingRelationsResultReader
 import com.heymoa.analysis.application.MeetingSummaryReader
+import com.heymoa.analysis.application.dto.MeetingAnalysisReceiptPayload
 import com.heymoa.analysis.application.dto.MeetingAnalysisResult
 import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
@@ -13,7 +14,6 @@ import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
-import com.heymoa.analysis.infra.ai.dto.MeetingAnalysisReceiptPayload
 import com.heymoa.analysis.presentation.api.dto.MeetingAgendaSummaryResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingEvaluationResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingItemEnrichmentResultRequest

@@ -2,7 +2,6 @@ package com.heymoa.integration.application
 
 import com.heymoa.common.infra.persistence.DbConstraint
 import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
-import com.heymoa.integration.infra.OAuthTokenClient
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.dao.DataIntegrityViolationException
@@ -17,7 +16,7 @@ import org.springframework.stereotype.Service
 class CompleteToolConnectionService(
     private val oAuthStateHandler: OAuthStateHandler,
     private val workspaceAccessHandler: WorkspaceAccessHandler,
-    private val tokenClient: OAuthTokenClient,
+    private val tokenClient: OAuthTokenPort,
     private val persistToolConnectionHandler: PersistToolConnectionHandler,
 ) {
     operator fun invoke(state: String, nonce: String?, code: String): ToolProvider {

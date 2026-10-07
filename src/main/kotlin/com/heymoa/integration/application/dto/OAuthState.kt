@@ -1,4 +1,4 @@
-package com.heymoa.integration.infra
+package com.heymoa.integration.application.dto
 
 import com.heymoa.shared.domain.ToolProvider
 

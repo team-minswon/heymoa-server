@@ -1,4 +1,4 @@
-package com.heymoa.integration.infra.dto
+package com.heymoa.integration.application.dto
 
 import com.fasterxml.jackson.annotation.JsonProperty
 

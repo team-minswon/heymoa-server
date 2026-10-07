@@ -5,8 +5,6 @@ import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
-import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import com.heymoa.common.infra.Traffic
 import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.user.application.UserNameHandler
@@ -27,8 +25,8 @@ import java.time.Instant
  */
 @Component
 class SettleAgentChatTurnHandler(
-    private val reader: AgentChatStreamReader,
-    private val writer: AgentChatStreamWriter,
+    private val reader: AgentChatStreamReadPort,
+    private val writer: AgentChatStreamWritePort,
     private val turnRepository: AgentChatTurnRepository,
     private val agentChatRepository: AgentChatRepository,
     private val userNameHandler: UserNameHandler,

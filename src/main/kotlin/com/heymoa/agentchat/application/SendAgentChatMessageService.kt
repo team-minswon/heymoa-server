@@ -5,7 +5,6 @@ import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatDispatchException
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -27,7 +26,7 @@ class SendAgentChatMessageService(
     private val startAgentChatTurnHandler: StartAgentChatTurnHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
     private val settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
-    private val streamWriter: AgentChatStreamWriter,
+    private val streamWriter: AgentChatStreamWritePort,
     private val metrics: AgentChatMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)

@@ -1,4 +1,4 @@
-package com.heymoa.diarization.infra.pyannote.dto
+package com.heymoa.diarization.application.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonUnwrapped

@@ -7,7 +7,6 @@ import com.heymoa.project.domain.ProjectAnalysisOutboxEvent
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectAnalysisRequest
 import com.heymoa.project.domain.ProjectConceptSummary
-import com.heymoa.project.infra.ai.ProjectSummaryRequestWriter
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Component
@@ -27,7 +26,7 @@ class CaptureProjectSummaryRequestHandler(
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
     private val read: ReadProjectKnowledgeHandler,
-    private val writer: ProjectSummaryRequestWriter,
+    private val writer: ProjectSummaryRequestWritePort,
     private val lifecycle: ProjectAnalysisLifecycle,
     private val outbox: OutboxEventRepository,
     private val clock: Clock,

@@ -1,8 +1,8 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.application.dto.DiarizationApiResult
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationStage
-import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind

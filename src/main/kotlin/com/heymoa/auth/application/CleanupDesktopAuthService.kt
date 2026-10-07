@@ -1,6 +1,5 @@
 package com.heymoa.auth.application
 
-import com.heymoa.auth.infra.persistence.DesktopAuthFlowJpaRepository
 import com.heymoa.shared.infra.DesktopAuthProperties
 import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
@@ -13,7 +12,7 @@ import java.util.concurrent.atomic.AtomicLong
 @Service
 class CleanupDesktopAuthService(
     private val handler: DesktopAuthHandler,
-    private val repository: DesktopAuthFlowJpaRepository,
+    private val repository: DesktopAuthExpiredFlowPort,
     private val properties: DesktopAuthProperties,
     private val registry: MeterRegistry,
     private val clock: Clock,

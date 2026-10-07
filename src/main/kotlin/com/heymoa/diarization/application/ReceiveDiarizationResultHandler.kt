@@ -1,10 +1,10 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.application.dto.DiarizationApiResult
 import com.heymoa.diarization.application.event.DiarizationCompletedEvent
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
 import com.heymoa.diarization.domain.SpeakerLabel
-import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
