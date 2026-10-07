@@ -1,10 +1,10 @@
 package com.heymoa.note.presentation.ws
 
-import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
+import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com.heymoa.shared.application.dto.MeetingAnalysisFlow
 import com.heymoa.shared.application.dto.ProposalCitationProjection
 import com.heymoa.shared.application.dto.ProposalRevisionProjection
@@ -31,11 +31,13 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
 
 class NoteTopicEventListenerTest :
     DescribeSpec({
         val mapper = NoteTopicMessageMapper()
+        val json = jacksonObjectMapper()
 
         describe("노트 토픽 메시지로 변환하면") {
             it("전사 final과 recording session 식별자를 유지한다") {
@@ -78,7 +80,7 @@ class NoteTopicEventListenerTest :
                         occurredAt = "2026-08-25T01:02:03.456Z",
                         status = MeetingAnalysisFlowStatus.ANALYZING,
                         regions = listOf(
-                            MeetingAnalysisFlowResponse.RegionResponse(
+                            NoteTopicMessage.MeetingAnalysisChanged.Region(
                                 MeetingAnalysisRegion.SUMMARY,
                                 MeetingAnalysisRegionState.SUCCEEDED,
                             ),
@@ -93,11 +95,11 @@ class NoteTopicEventListenerTest :
                     proposal = resolvedResultCandidate(),
                 )
 
-                mapper.from(event) shouldBe NoteTopicMessage.ProposalChanged(
-                    occurredAt = "2026-08-25T01:02:03.456Z",
-                    proposal = com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
-                        .from(event.proposal),
-                )
+                val message = mapper.from(event) as NoteTopicMessage.ProposalChanged
+                message.occurredAt shouldBe "2026-08-25T01:02:03.456Z"
+                // 메시지 전용 타입이 REST 응답과 같은 와이어 형태를 유지하는지 JSON 으로 맞댄다.
+                json.writeValueAsString(message.proposal) shouldBe
+                    json.writeValueAsString(ProposalRevisionResponse.from(event.proposal))
             }
 
             it("batch event의 저장 시각과 range appliedAt을 같은 값으로 보낸다") {

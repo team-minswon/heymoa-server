@@ -1,10 +1,3 @@
 # realtime 소속·커널 파일의 import 가 금지 패키지(analysis·project·proposal·diarization·auth·integration·agent*)나
 # api 소속 파일(presentation/api, common/presentation)을 가리키는 현재 항목 — RealtimeOwnershipRuleTest 가 읽는다.
 # 줄이기만 하고 늘리지 않는다. 형식: <파일(소스 루트 기준)> <import> <끊는 이슈>
-com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse I17
-com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse I17
-com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse I17
-com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.formatContextTimestamp I17
-com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse I17
-com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse I17
-com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse I17

@@ -1,7 +1,8 @@
 package com.heymoa.proposal.presentation.api.dto
 
 import com.heymoa.shared.application.dto.TranscriptAnalysisRunRangeProjection
-import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
+import com.heymoa.shared.application.formatContextTimestamp
+import com.heymoa.shared.domain.TranscriptAnalysisApplyStatus
 
 data class TranscriptAnalysisRunRangeResponse(
     val runId: String,
@@ -17,11 +18,7 @@ data class TranscriptAnalysisRunRangeResponse(
     companion object {
         fun from(projection: TranscriptAnalysisRunRangeProjection) = TranscriptAnalysisRunRangeResponse(
             runId = projection.runId,
-            applyStatus = when (projection.applyStatus) {
-                TranscriptAnalysisRunStatus.APPLIED -> TranscriptAnalysisApplyStatus.APPLIED
-                TranscriptAnalysisRunStatus.PARTIAL_RECORDED -> TranscriptAnalysisApplyStatus.PARTIAL_RECORDED
-                else -> error("적용 구간에 노출할 수 없는 상태입니다: ${projection.applyStatus}")
-            },
+            applyStatus = TranscriptAnalysisApplyStatus.from(projection.applyStatus),
             fromSequence = projection.fromSequence,
             toSequence = projection.toSequence,
             fromStartedAtMs = projection.fromStartedAtMs,
