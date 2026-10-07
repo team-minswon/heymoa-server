@@ -1,10 +1,10 @@
 package com.heymoa.note.presentation.ws
 
-import com.heymoa.common.application.LoadBalancerDrainingEvent
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.presentation.ws.dto.NoteSubscriptionRejectedMessage
 import com.heymoa.note.presentation.ws.dto.NoteSubscriptionRejectedMessage.Reason
+import com.heymoa.shared.application.event.LoadBalancerDrainingEvent
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.transcription.presentation.ws.TranscriptionSocketRegistry
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException

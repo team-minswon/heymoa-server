@@ -4,7 +4,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.heymoa.common.application.LoadBalancerDrainingEvent
+import com.heymoa.shared.application.event.LoadBalancerDrainingEvent
 import com.heymoa.transcription.application.TranscriptionStreamHandler
 import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
 import io.mockk.every

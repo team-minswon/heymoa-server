@@ -140,6 +140,12 @@ object EventTimingScanner {
         }
     }
 
+    /** `@Order(1)` 의 숫자, 또는 `@Order(Ordered.LOWEST_PRECEDENCE - 1)` 의 `Int.MAX_VALUE - 1`. */
+    private fun orderValue(annotation: String): Int? {
+        val number = Regex("\\d+").find(annotation)?.value?.toInt()
+        return if (annotation.contains("LOWEST_PRECEDENCE")) Int.MAX_VALUE - (number ?: 0) else number
+    }
+
     private fun listenerOf(owner: String, function: String, signature: String, pending: List<String>): Listener? {
         val declaration =
             pending.firstOrNull { it.startsWith("@EventListener") || it.startsWith("@TransactionalEventListener") }
@@ -148,7 +154,7 @@ object EventTimingScanner {
         val event = classRef.find(declaration)?.groupValues?.get(1)?.substringAfterLast('.') ?: paramType ?: "-"
         val async = pending.firstOrNull { it.startsWith("@Async") }
         val tx = pending.firstOrNull { it.startsWith("@Transactional(") || it == "@Transactional" }
-        val order = pending.firstOrNull { it.startsWith("@Order") }?.let { Regex("\\d+").find(it)?.value?.toInt() }
+        val order = pending.firstOrNull { it.startsWith("@Order") }?.let(::orderValue)
         val base = if (declaration.startsWith("@TransactionalEventListener")) {
             val name = phase.find(declaration)?.groupValues?.get(1) ?: "AFTER_COMMIT"
             if (Regex("fallbackExecution\\s*=\\s*true").containsMatchIn(declaration)) "$name+FALLBACK" else name
