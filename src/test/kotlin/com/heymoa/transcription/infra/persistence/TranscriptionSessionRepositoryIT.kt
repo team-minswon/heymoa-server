@@ -1,11 +1,11 @@
 package com.heymoa.transcription.infra.persistence
 
 import com.heymoa.note.application.NoteQueryDao
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

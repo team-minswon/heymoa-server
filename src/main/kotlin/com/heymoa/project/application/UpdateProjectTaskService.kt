@@ -8,9 +8,9 @@ import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
-import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher

@@ -3,9 +3,9 @@ package com.heymoa.project.application
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.Project
 import com.heymoa.project.domain.ProjectTask
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.clearMocks

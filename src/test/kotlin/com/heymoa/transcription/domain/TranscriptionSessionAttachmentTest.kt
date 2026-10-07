@@ -1,5 +1,6 @@
 package com.heymoa.transcription.domain
 
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import java.time.Instant

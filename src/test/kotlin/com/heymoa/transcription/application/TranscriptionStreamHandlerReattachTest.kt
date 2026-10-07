@@ -1,13 +1,13 @@
 package com.heymoa.transcription.application
 
 import ch.qos.logback.classic.Level
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.log.LogCapture
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import io.kotest.assertions.withClue

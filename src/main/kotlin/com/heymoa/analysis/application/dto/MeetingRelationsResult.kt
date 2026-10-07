@@ -1,8 +1,8 @@
 package com.heymoa.analysis.application.dto
 
 import com.heymoa.analysis.domain.MeetingRelationJudgment
-import com.heymoa.project.domain.KnowledgeReference
-import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.KnowledgeReference
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import java.time.LocalDate
 
 /**

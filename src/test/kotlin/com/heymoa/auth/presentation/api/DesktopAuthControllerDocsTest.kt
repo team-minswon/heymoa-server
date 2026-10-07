@@ -7,8 +7,8 @@ import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.auth.application.dto.OAuth2LoginResult
 import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableException
 import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
-import com.heymoa.auth.application.exception.InvalidDesktopAuthException
 import com.heymoa.auth.infra.DesktopLoginAdmission
+import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.docsField

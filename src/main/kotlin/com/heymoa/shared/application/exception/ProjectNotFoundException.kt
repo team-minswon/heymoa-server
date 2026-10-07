@@ -1,4 +1,4 @@
-package com.heymoa.project.application.exception
+package com.heymoa.shared.application.exception
 
 import com.heymoa.common.domain.BaseException
 

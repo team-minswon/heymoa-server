@@ -4,7 +4,7 @@ import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.Note
 import com.heymoa.note.presentation.ws.dto.NoteSubscriptionRejectedMessage
-import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.transcription.presentation.ws.TranscriptionSocketRegistry
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.kotest.core.spec.style.DescribeSpec

@@ -1,9 +1,9 @@
 package com.heymoa.analysis.presentation.api
 
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.assigneeFields

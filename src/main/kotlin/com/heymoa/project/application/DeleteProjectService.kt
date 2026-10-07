@@ -2,7 +2,7 @@ package com.heymoa.project.application
 
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.exception.ProjectHasNotesException
-import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service

@@ -32,7 +32,6 @@ com/heymoa/note/domain/NoteParticipant.kt
 com/heymoa/notification/domain/Notification.kt
 com/heymoa/outbox/domain/OutboxEvent.kt
 com/heymoa/project/domain/KnowledgeEndpoint.kt
-com/heymoa/project/domain/KnowledgeReference.kt
 com/heymoa/project/domain/KnowledgeRelation.kt
 com/heymoa/project/domain/MeetingApproval.kt
 com/heymoa/project/domain/Project.kt
@@ -51,6 +50,7 @@ com/heymoa/proposal/domain/RelationEvent.kt
 com/heymoa/proposal/domain/RelationEventCycle.kt
 com/heymoa/proposal/domain/RelationOrigin.kt
 com/heymoa/proposal/domain/TranscriptAnalysisRun.kt
+com/heymoa/shared/domain/KnowledgeReference.kt
 com/heymoa/transcription/domain/AudioObject.kt
 com/heymoa/transcription/domain/TranscriptGap.kt
 com/heymoa/transcription/domain/TranscriptSegment.kt

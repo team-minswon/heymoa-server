@@ -1,7 +1,7 @@
 package com.heymoa.project.application
 
 import com.heymoa.project.application.dto.KnowledgeSources
-import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

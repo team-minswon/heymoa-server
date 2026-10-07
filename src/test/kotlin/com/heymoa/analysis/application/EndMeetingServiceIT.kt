@@ -1,17 +1,17 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.application.exception.MeetingRecordingException
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

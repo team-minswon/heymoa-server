@@ -1,6 +1,5 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
@@ -9,6 +8,9 @@ import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.LeaseState
@@ -22,8 +24,6 @@ import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.ChunkSeqCoverage
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import org.slf4j.LoggerFactory
 import org.slf4j.event.Level

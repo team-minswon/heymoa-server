@@ -3,7 +3,7 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.project.application.ProjectRepository
-import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import org.springframework.stereotype.Component
 
 /** 호출자가 원본 전체를 읽는 REPEATABLE_READ 트랜잭션을 제공합니다. */

@@ -12,7 +12,6 @@ import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
 import com.heymoa.agentdelegation.application.exception.AgentDelegationNotFoundException
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
-import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
@@ -24,7 +23,6 @@ import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableException
 import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
-import com.heymoa.auth.application.exception.InvalidDesktopAuthException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.common.domain.BaseException
@@ -33,11 +31,11 @@ import com.heymoa.common.presentation.api.response.AppErrorDetail
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.diarization.application.exception.DiarizationNotMappedException
-import com.heymoa.diarization.application.exception.ParticipantNotInNoteException
 import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
 import com.heymoa.diarization.application.exception.SpeakerLabelNotFoundException
 import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundException
 import com.heymoa.integration.application.exception.IntegrationNotFoundException
+import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
 import com.heymoa.integration.application.exception.OAuthExchangeException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
@@ -50,6 +48,7 @@ import com.heymoa.note.application.exception.NoteAnalyzedException
 import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.application.exception.NoteParticipantsConflictException
+import com.heymoa.note.application.exception.ParticipantNotInNoteException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
 import com.heymoa.project.application.exception.ProjectAnalysisRequestNotFoundException
@@ -61,12 +60,13 @@ import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundExce
 import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeTraversalInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
-import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.proposal.application.exception.ProposalChangeCursorInvalidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNotFoundException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNoteMismatchException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
+import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.RecorderDisconnectedException

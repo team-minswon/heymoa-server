@@ -1,6 +1,6 @@
 package com.heymoa.project.application.dto
 
-import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.shared.domain.KnowledgeReference
 
 data class ProjectKnowledgeRelation(
     val id: String,

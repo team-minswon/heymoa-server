@@ -1,4 +1,4 @@
-package com.heymoa.project.domain
+package com.heymoa.shared.domain
 
 import jakarta.persistence.Column
 import jakarta.persistence.Embeddable

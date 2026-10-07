@@ -1,9 +1,9 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.KnowledgeNodeOrigin
 import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
-import com.heymoa.project.application.dto.KnowledgeNodeOrigin
 import org.springframework.stereotype.Component
 
 /**

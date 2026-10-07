@@ -2,7 +2,6 @@ package com.heymoa.project.infra.persistence
 
 import com.heymoa.project.application.ProjectConceptSummaryQueryDao
 import com.heymoa.project.application.dto.ProjectConceptSummaryView
-import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.ProjectSummaryContent
 import com.heymoa.project.domain.ProjectSummaryGeneration
 import com.heymoa.project.domain.ProjectSummarySuccess
@@ -10,6 +9,7 @@ import com.heymoa.project.domain.QProjectAnalysisRequest
 import com.heymoa.project.domain.QProjectConceptSummary.Companion.projectConceptSummary
 import com.heymoa.project.domain.QProjectSummaryStatement.Companion.projectSummaryStatement
 import com.heymoa.project.domain.QProjectSummaryStatementSource
+import com.heymoa.shared.domain.KnowledgeReference
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository

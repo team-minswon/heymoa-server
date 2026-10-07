@@ -88,7 +88,7 @@ class NoteQueryDaoIT(
         assertThat(result.activeSessionStartedAt).isEqualTo(secondStartedAt)
 
         activeSession.interrupt(
-            com.heymoa.transcription.domain.TranscriptionSessionEndReason.CLIENT_DISCONNECTED,
+            com.heymoa.shared.domain.TranscriptionSessionEndReason.CLIENT_DISCONNECTED,
             secondStartedAt.plusSeconds(7),
         )
         transcriptionSessionJpaRepository.saveAndFlush(activeSession)

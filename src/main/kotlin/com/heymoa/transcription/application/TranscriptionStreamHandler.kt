@@ -4,6 +4,7 @@ import com.heymoa.common.domain.BaseException
 import com.heymoa.note.application.event.NoteTopicEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.HandoverCut
@@ -19,7 +20,6 @@ import com.heymoa.transcription.domain.ChunkSeqCoverage
 import com.heymoa.transcription.domain.HandoverSplice
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptGap
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.UtteranceAccumulator
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties

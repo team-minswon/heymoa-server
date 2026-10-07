@@ -1,9 +1,9 @@
 package com.heymoa.auth.application
 
 import com.heymoa.auth.application.dto.OAuth2LoginResult
-import com.heymoa.auth.application.exception.InvalidDesktopAuthException
 import com.heymoa.auth.domain.DesktopAuthFlow
 import com.heymoa.auth.infra.DesktopAuthProperties
+import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Component

@@ -1,8 +1,8 @@
 package com.heymoa.transcription.infra.persistence
 
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.application.dto.TranscriptionSessionRef
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
@@ -22,13 +22,13 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     @Query(
         "update TranscriptionSession s set s.leaseUntil = :until, s.lastChunkAt = :now " +
             "where s.id = :id and s.ownerEpoch = :epoch " +
-            "and s.status = com.heymoa.transcription.domain.TranscriptionSessionStatus.ACTIVE",
+            "and s.status = com.heymoa.shared.domain.TranscriptionSessionStatus.ACTIVE",
     )
     fun renewLease(id: String, epoch: Int, now: Instant, until: Instant): Int
 
     @Query(
         "select count(s) > 0 from TranscriptionSession s " +
-            "where s.id = :id and s.status = com.heymoa.transcription.domain.TranscriptionSessionStatus.ACTIVE",
+            "where s.id = :id and s.status = com.heymoa.shared.domain.TranscriptionSessionStatus.ACTIVE",
     )
     fun isActive(id: String): Boolean
 
@@ -128,7 +128,7 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     @Query(
         "select new com.heymoa.transcription.application.dto.TranscriptionSessionRef(s.id, s.noteId) " +
             "from TranscriptionSession s " +
-            "where s.status = com.heymoa.transcription.domain.TranscriptionSessionStatus.ACTIVE " +
+            "where s.status = com.heymoa.shared.domain.TranscriptionSessionStatus.ACTIVE " +
             "and greatest(s.leaseUntil, s.lastChunkAt, s.startedAt) < :deadline",
     )
     fun findActiveAbandoned(deadline: Instant): List<TranscriptionSessionRef>
@@ -136,7 +136,7 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     @Query(
         "select count(s) > 0 from TranscriptionSession s " +
             "where s.noteId = :noteId " +
-            "and s.endReason = com.heymoa.transcription.domain.TranscriptionSessionEndReason.MEETING_ENDED " +
+            "and s.endReason = com.heymoa.shared.domain.TranscriptionSessionEndReason.MEETING_ENDED " +
             "and s.startedAt is not null " +
             "and s.audioSamples is null",
     )
@@ -145,7 +145,7 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     @Query(
         "select new com.heymoa.transcription.application.dto.TranscriptionSessionRef(s.id, s.noteId) " +
             "from TranscriptionSession s " +
-            "where s.endReason = com.heymoa.transcription.domain.TranscriptionSessionEndReason.MEETING_ENDED " +
+            "where s.endReason = com.heymoa.shared.domain.TranscriptionSessionEndReason.MEETING_ENDED " +
             "and s.startedAt is not null and s.audioSamples is null and s.endedAt < :deadline",
     )
     fun findUnsealedMeetingEndedBefore(deadline: Instant): List<TranscriptionSessionRef>

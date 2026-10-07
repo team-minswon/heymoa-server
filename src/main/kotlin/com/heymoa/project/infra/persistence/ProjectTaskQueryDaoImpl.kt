@@ -4,10 +4,10 @@ import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.project.application.ProjectTaskQueryDao
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.project.domain.QProjectTask.Companion.projectTask
 import com.heymoa.project.domain.QProjectTaskRevision.Companion.projectTaskRevision
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
