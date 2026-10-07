@@ -45,7 +45,6 @@ import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.InvitationTokenCodec
@@ -120,7 +119,7 @@ class Fixtures(
     private val startAgentChatTurn: StartAgentChatTurnHandler,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val invitationTokenCodec: InvitationTokenCodec,
-    private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
     private val meetingAnalysisRequestJpaRepository: MeetingAnalysisRequestJpaRepository,
     private val meetingApprovalJpaRepository: MeetingApprovalJpaRepository,
     private val meetingReviewRepository: MeetingReviewRepository,

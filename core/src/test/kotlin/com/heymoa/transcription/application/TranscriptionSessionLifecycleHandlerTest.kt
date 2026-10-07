@@ -39,7 +39,7 @@ import java.time.ZoneOffset
 class TranscriptionSessionLifecycleHandlerTest :
     DescribeSpec({
         val now = Instant.parse("2026-07-13T00:00:00Z")
-        val repository = mockk<TranscriptionSessionRepository>()
+        val repository = mockk<TranscriptionSessionRepository> { every { save(any()) } answers { firstArg() } }
         val noteAccessHandler = mockk<NoteAccessHandler>()
         val noteRepository = mockk<NoteRepository>()
         val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)

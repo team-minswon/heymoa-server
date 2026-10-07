@@ -6,11 +6,11 @@ import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -18,7 +18,7 @@ import java.time.Clock
 
 class GetInternalTranscriptSegmentsServiceIT(
     private val service: GetInternalTranscriptSegmentsService,
-    private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val sessionJpaRepository: TranscriptionSessionStore,
     private val segmentJpaRepository: TranscriptSegmentJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,

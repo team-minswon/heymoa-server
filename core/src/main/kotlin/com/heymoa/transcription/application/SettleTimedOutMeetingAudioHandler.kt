@@ -42,6 +42,7 @@ class SettleTimedOutMeetingAudioHandler(
         val objects = audioObjects.findAllBySessionId(sessionId)
         val (audioSamples, objectSpan) = AudioObject.measure(objects, session.captureOriginSamples)
         session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan))
+        sessions.save(session)
         note.seal(RecordingSeal.TRUNCATED)
         // 전사된 곳까지는 서버가 받은 소리다
         val transcribedSpan = segments.maxEndedAtMs(sessionId)

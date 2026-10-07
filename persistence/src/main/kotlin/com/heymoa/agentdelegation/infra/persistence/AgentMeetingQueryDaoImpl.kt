@@ -5,7 +5,7 @@ import com.heymoa.agentdelegation.application.dto.AgentMeeting
 import com.heymoa.agentdelegation.application.dto.QAgentMeeting
 import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
-import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
+import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.JPAExpressions
@@ -20,9 +20,9 @@ class AgentMeetingQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Agen
         Instant::class.java,
         "coalesce({0}, {1})",
         note.meetingStartedAt,
-        JPAExpressions.select(transcriptionSession.startedAt.min())
-            .from(transcriptionSession)
-            .where(transcriptionSession.noteId.eq(note.id)),
+        JPAExpressions.select(transcriptionSessionEntity.startedAt.min())
+            .from(transcriptionSessionEntity)
+            .where(transcriptionSessionEntity.noteId.eq(note.id)),
     )
 
     // 화면 목록(`NoteQueryDaoImpl`)과 같은 정렬 축. 저쪽은 메모리에서 정렬하지만 여기는 이어 읽기라 쿼리가 정렬한다

@@ -14,7 +14,7 @@ import com.heymoa.note.domain.QNoteParticipant.Companion.noteParticipant
 import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.domain.MeetingAxis
-import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
+import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
 import com.heymoa.user.domain.QUser.Companion.user
 import com.heymoa.workspace.domain.QWorkspaceGuest.Companion.workspaceGuest
 import com.querydsl.core.types.dsl.BooleanExpression
@@ -125,20 +125,20 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
     private fun findRecordingMetrics(noteIds: List<String>) = queryFactory
         .select(
             QNoteRecordingMetricProjection(
-                transcriptionSession.noteId,
-                transcriptionSession.startedAt,
-                transcriptionSession.endedAt,
-                transcriptionSession.status,
-                transcriptionSession.captureSpanSamples,
-                transcriptionSession.sampleRate,
-                transcriptionSession.endReason,
-                transcriptionSession.leaseUntil,
+                transcriptionSessionEntity.noteId,
+                transcriptionSessionEntity.startedAt,
+                transcriptionSessionEntity.endedAt,
+                transcriptionSessionEntity.status,
+                transcriptionSessionEntity.captureSpanSamples,
+                transcriptionSessionEntity.sampleRate,
+                transcriptionSessionEntity.endReason,
+                transcriptionSessionEntity.leaseUntil,
             ),
         )
-        .from(transcriptionSession)
+        .from(transcriptionSessionEntity)
         .where(
-            transcriptionSession.noteId.`in`(noteIds),
-            transcriptionSession.startedAt.isNotNull,
+            transcriptionSessionEntity.noteId.`in`(noteIds),
+            transcriptionSessionEntity.startedAt.isNotNull,
         )
         .fetch()
 

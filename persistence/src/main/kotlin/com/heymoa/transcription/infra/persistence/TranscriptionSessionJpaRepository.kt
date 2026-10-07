@@ -2,7 +2,6 @@ package com.heymoa.transcription.infra.persistence
 
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.application.dto.TranscriptionSessionRef
-import com.heymoa.transcription.domain.TranscriptionSession
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
@@ -10,24 +9,24 @@ import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
-interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession, String> {
+interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSessionEntity, String> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select s from TranscriptionSession s where s.id = :id")
-    fun findByIdForUpdate(id: String): TranscriptionSession?
+    @Query("select s from TranscriptionSessionEntity s where s.id = :id")
+    fun findByIdForUpdate(id: String): TranscriptionSessionEntity?
 
-    @Query("select s.noteId from TranscriptionSession s where s.id = :id")
+    @Query("select s.noteId from TranscriptionSessionEntity s where s.id = :id")
     fun findNoteIdById(id: String): String?
 
     @Modifying(clearAutomatically = true)
     @Query(
-        "update TranscriptionSession s set s.leaseUntil = :until, s.lastChunkAt = :now " +
+        "update TranscriptionSessionEntity s set s.leaseUntil = :until, s.lastChunkAt = :now " +
             "where s.id = :id and s.ownerEpoch = :epoch " +
             "and s.status = com.heymoa.shared.domain.TranscriptionSessionStatus.ACTIVE",
     )
     fun renewLease(id: String, epoch: Int, now: Instant, until: Instant): Int
 
     @Query(
-        "select count(s) > 0 from TranscriptionSession s " +
+        "select count(s) > 0 from TranscriptionSessionEntity s " +
             "where s.id = :id and s.status = com.heymoa.shared.domain.TranscriptionSessionStatus.ACTIVE",
     )
     fun isActive(id: String): Boolean
@@ -101,22 +100,22 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     )
     fun acceptHandover(id: String, epoch: Int): Int
 
-    @Query("select s.captureOriginSamples from TranscriptionSession s where s.id = :id")
+    @Query("select s.captureOriginSamples from TranscriptionSessionEntity s where s.id = :id")
     fun findCaptureOriginSamples(id: String): Long?
 
     fun findFirstByNoteIdAndStatusIn(
         noteId: String,
         statuses: Collection<TranscriptionSessionStatus>,
-    ): TranscriptionSession?
+    ): TranscriptionSessionEntity?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select s from TranscriptionSession s where s.noteId = :noteId and s.status in :statuses")
+    @Query("select s from TranscriptionSessionEntity s where s.noteId = :noteId and s.status in :statuses")
     fun findFirstByNoteIdAndStatusInForUpdate(
         noteId: String,
         statuses: Collection<TranscriptionSessionStatus>,
-    ): TranscriptionSession?
+    ): TranscriptionSessionEntity?
 
-    fun findAllByNoteIdOrderByStartedAtAsc(noteId: String): List<TranscriptionSession>
+    fun findAllByNoteIdOrderByStartedAtAsc(noteId: String): List<TranscriptionSessionEntity>
 
     /**
      * 마지막으로 살아 있던 시각이 [deadline] 전인 ACTIVE 세션의 id. 리스·`last_chunk_at`·시작 시각 중 늦은 것이다 —
@@ -127,14 +126,14 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
      */
     @Query(
         "select new com.heymoa.transcription.application.dto.TranscriptionSessionRef(s.id, s.noteId) " +
-            "from TranscriptionSession s " +
+            "from TranscriptionSessionEntity s " +
             "where s.status = com.heymoa.shared.domain.TranscriptionSessionStatus.ACTIVE " +
             "and greatest(s.leaseUntil, s.lastChunkAt, s.startedAt) < :deadline",
     )
     fun findActiveAbandoned(deadline: Instant): List<TranscriptionSessionRef>
 
     @Query(
-        "select count(s) > 0 from TranscriptionSession s " +
+        "select count(s) > 0 from TranscriptionSessionEntity s " +
             "where s.noteId = :noteId " +
             "and s.endReason = com.heymoa.shared.domain.TranscriptionSessionEndReason.MEETING_ENDED " +
             "and s.startedAt is not null " +
@@ -144,7 +143,7 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
 
     @Query(
         "select new com.heymoa.transcription.application.dto.TranscriptionSessionRef(s.id, s.noteId) " +
-            "from TranscriptionSession s " +
+            "from TranscriptionSessionEntity s " +
             "where s.endReason = com.heymoa.shared.domain.TranscriptionSessionEndReason.MEETING_ENDED " +
             "and s.startedAt is not null and s.audioSamples is null and s.endedAt < :deadline",
     )
@@ -184,6 +183,6 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     )
     fun sumEndedDurationMs(noteId: String): Long
 
-    @Query("select min(s.startedAt) from TranscriptionSession s where s.noteId = :noteId")
+    @Query("select min(s.startedAt) from TranscriptionSessionEntity s where s.noteId = :noteId")
     fun findEarliestStartedAt(noteId: String): Instant?
 }

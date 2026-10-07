@@ -17,12 +17,12 @@ import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -35,7 +35,7 @@ class GetInternalNoteContextServiceIT(
     private val service: GetInternalNoteContextService,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val meetingItemJpaRepository: MeetingItemJpaRepository,
-    private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
     private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
     private val fixtures: Fixtures,
     private val reviews: com.heymoa.analysis.application.MeetingReviewRepository,
@@ -115,8 +115,7 @@ class GetInternalNoteContextServiceIT(
         val fixture = fixtures.memberWithNote()
         val session = TranscriptionSession.create(fixture.noteId, null, Instant.now().plusSeconds(600))
         session.activate(Instant.now(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
-        transcriptionSessionJpaRepository.saveAndFlush(session)
-        val sessionId = requireNotNull(session.id)
+        val sessionId = requireNotNull(transcriptionSessionJpaRepository.saveAndFlush(session).id)
         transcriptSegmentJpaRepository.saveAndFlush(
             TranscriptSegment.create(sessionId, fixture.noteId, 2, "둘째 발화", 5000, 8000),
         )

@@ -13,6 +13,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.SealCause
@@ -25,7 +26,6 @@ import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -39,7 +39,7 @@ import java.time.Clock
 class TranscriptionSessionLifecycleHandlerIT(
     private val handler: TranscriptionSessionLifecycleHandler,
     private val handoverHandler: TranscriptionHandoverHandler,
-    private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val sessionJpaRepository: TranscriptionSessionStore,
     private val audioObjectJpaRepository: AudioObjectJpaRepository,
     private val segmentJpaRepository: TranscriptSegmentJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
@@ -429,8 +429,10 @@ class TranscriptionSessionLifecycleHandlerIT(
             it.activate(firstStartedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
             it.complete(firstStartedAt.plusSeconds(10))
         }
-        sessionJpaRepository.saveAndFlush(first)
-        val persistedFirstStartedAt = sessionJpaRepository.findById(requireNotNull(first.id)).orElseThrow().startedAt
+        val savedFirst = sessionJpaRepository.saveAndFlush(first)
+        val persistedFirstStartedAt = sessionJpaRepository.findById(
+            requireNotNull(savedFirst.id),
+        ).orElseThrow().startedAt
         val next = sessionJpaRepository.saveAndFlush(
             TranscriptionSession.create(
                 requireNotNull(fixture.note.id),
@@ -467,7 +469,7 @@ class TranscriptionSessionLifecycleHandlerIT(
 
         commitBehind(
             transactionManager,
-            held = { lockNoteThenSession(fixture.note, session).complete(clock.instant()) },
+            held = { lockNoteThenSession(fixture.note, session).also { it.complete(clock.instant()) }.save() },
             blocked = {
                 handler.interrupt(requireNotNull(session.id), TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
             },
@@ -486,7 +488,8 @@ class TranscriptionSessionLifecycleHandlerIT(
             transactionManager,
             held = {
                 lockNoteThenSession(fixture.note, session)
-                    .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
+                    .also { it.interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant()) }
+                    .save()
             },
             blocked = { handler.complete(requireNotNull(session.id), session.ownerEpoch) },
         )
@@ -503,7 +506,8 @@ class TranscriptionSessionLifecycleHandlerIT(
             transactionManager,
             held = {
                 lockNoteThenSession(fixture.note, session)
-                    .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
+                    .also { it.interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant()) }
+                    .save()
             },
             blocked = { handler.sealAudio(requireNotNull(session.id), 3, 3, 16_000, cause = SealCause.STOPPED) },
         )
@@ -523,7 +527,8 @@ class TranscriptionSessionLifecycleHandlerIT(
             transactionManager,
             held = {
                 lockNoteThenSession(fixture.note, session)
-                    .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
+                    .also { it.interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant()) }
+                    .save()
             },
             blocked = { handler.renewLease(requireNotNull(session.id), 1) },
         )
@@ -580,10 +585,10 @@ class TranscriptionSessionLifecycleHandlerIT(
         )
         session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         session.attach("tab-a", startedAt.plusSeconds(75))
-        sessionJpaRepository.saveAndFlush(session)
+        val saved = sessionJpaRepository.saveAndFlush(session)
         audioObjectJpaRepository.saveAndFlush(
             AudioObject.create(
-                transcriptionSessionId = requireNotNull(session.id),
+                transcriptionSessionId = requireNotNull(saved.id),
                 objectSeq = 0,
                 s3Key = "audio/abandoned.pcm",
                 bytes = 1_600_000,
@@ -594,7 +599,11 @@ class TranscriptionSessionLifecycleHandlerIT(
                 epoch = 1,
             ),
         )
-        return session
+        return saved
+    }
+
+    private fun TranscriptionSession.save() {
+        sessionJpaRepository.save(this)
     }
 
     private fun lockNoteThenSession(note: Note, session: TranscriptionSession): TranscriptionSession {

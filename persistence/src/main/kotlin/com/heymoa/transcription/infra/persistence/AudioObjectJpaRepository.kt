@@ -16,14 +16,14 @@ interface AudioObjectJpaRepository : JpaRepository<AudioObject, String> {
      * 시간순이지만 그것에 기대면 id 생성 방식이 바뀔 때 조용히 틀린다.
      */
     @Query(
-        "select o from AudioObject o, TranscriptionSession s " +
+        "select o from AudioObject o, TranscriptionSessionEntity s " +
             "where o.transcriptionSessionId = s.id and s.noteId = :noteId " +
             "order by s.startedAt asc, o.captureStartSamples asc",
     )
     fun findAllByNoteIdOrderByCapture(noteId: String): List<AudioObject>
 
     @Query(
-        "select count(o) > 0 from AudioObject o, TranscriptionSession s " +
+        "select count(o) > 0 from AudioObject o, TranscriptionSessionEntity s " +
             "where o.transcriptionSessionId = s.id and s.noteId = :noteId",
     )
     fun existsByNoteId(noteId: String): Boolean

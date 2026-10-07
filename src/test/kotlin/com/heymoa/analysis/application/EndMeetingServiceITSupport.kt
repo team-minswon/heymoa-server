@@ -19,6 +19,7 @@ import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.application.AudioObjectRepository
 import com.heymoa.transcription.application.InterruptOpenTranscriptionSessionHandler
@@ -32,7 +33,6 @@ import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.transcription.presentation.scheduler.SettleTimedOutMeetingAudioScheduler
 import org.assertj.core.api.Assertions.assertThat
 import org.springframework.beans.factory.annotation.Autowired
@@ -69,7 +69,7 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
     protected lateinit var analysisRequests: RequestMeetingAnalysisHandler
 
     @Autowired
-    protected lateinit var sessionJpaRepository: TranscriptionSessionJpaRepository
+    protected lateinit var sessionJpaRepository: TranscriptionSessionStore
 
     @Autowired
     protected lateinit var audioObjectJpaRepository: com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository

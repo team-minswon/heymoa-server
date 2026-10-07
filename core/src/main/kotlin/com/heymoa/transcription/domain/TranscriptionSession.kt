@@ -1,22 +1,22 @@
 package com.heymoa.transcription.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
 import java.time.Duration
 import java.time.Instant
 
-@Entity
-@Table(name = "transcription_sessions")
+/**
+ * 녹음 세션의 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `TranscriptionSessionEntity` 가 한다(APP-976).
+ *
+ * [id] 와 감사 시각([createdAt]·[updatedAt])은 **저장 전에는 null** 이고, 저장소의 `save` 가 돌려준 인스턴스에 채워진다.
+ * 저장에 넘긴 인스턴스는 저장 뒤에도 id 가 없다 — 저장 뒤에 id 가 필요하면 `save` 의 반환값을 쓴다.
+ *
+ * 이 모델은 영속 컨텍스트에 붙어 있지 않아 **변경 감지로 저장되지 않는다.** 상태를 바꾼 서비스가 `save` 를 명시한다.
+ * [captureOriginSamples] 와 `handover*` 는 읽기만 한다 — 쓰는 것은 영속 모듈의 조건부 UPDATE 뿐이고, 모델이 `save` 로
+ * 덮지 않는다(엔티티 매핑이 `insertable = false, updatable = false`).
+ */
 class TranscriptionSession private constructor(
-    @Column(length = 13, nullable = false)
+    val id: String?,
     val noteId: String,
     /**
      * 이 세션의 오디오를 보내는 기기의 주인. 남의 마이크는 못 끄기 때문에 있는 값이고,
@@ -25,57 +25,74 @@ class TranscriptionSession private constructor(
      * nullable 인 것은 V11 이전 노트 때문이다 — 그 노트들은 시작자 자체가 null 이라 백필해도 빈다.
      * 새로 만들어지는 세션은 항상 채워진다.
      */
-    @Column(length = 13)
     val startedByUserId: String?,
-    @Column(nullable = false)
     val readyExpiresAt: Instant,
-) : AuditableEntity() {
-    @Id
-    @Tsid
-    @Column(length = 13, nullable = false, updatable = false)
-    val id: String? = null
+    status: TranscriptionSessionStatus,
+    startedAt: Instant?,
+    endedAt: Instant?,
+    endReason: TranscriptionSessionEndReason?,
+    noteOffsetMs: Long?,
+    anchorAt: Instant?,
+    sampleRate: Int?,
+    channelCount: Int?,
+    audioSamples: Long?,
+    captureSpanSamples: Long?,
+    finalChunkSeq: Int?,
+    ownerEpoch: Int,
+    leaseUntil: Instant?,
+    lastChunkAt: Instant?,
+    ownerClientId: String?,
+    /**
+     * 이 세션의 캡처 원점(`currentFrame` 은 0 에서 시작하지 않는다). 전사·화자 분리·공백이 모두 이것에서 센다.
+     * 처음 정해질 때 조건부 UPDATE 로 한 번만 적힌다 — 모델이 쓰면 잠그지 않고 실은 스냅샷이 null 로 덮는다.
+     * null 이면 원점을 적기 전 세션이고, 읽는 쪽이 남은 첫 오브젝트로 유도한다.
+     */
+    val captureOriginSamples: Long?,
+    /** 넘기기를 연 옛 에포크. 쓰는 것은 조건부 UPDATE 뿐이다. */
+    val handoverFromEpoch: Int?,
+    /** 옛 스트림이 자른 자리(회의 축). */
+    val handoverCutMs: Long?,
+    /** 옛 스트림이 자르기까지 낸 끝 글자. */
+    val handoverTail: String?,
+    /** 옛 스트림이 발화 끝에서 잘랐다. 아니면 그 발화의 나머지는 새 스트림 몫이다. */
+    val handoverCutAtEnd: Boolean?,
+    /** 넘기기를 넘겨받은 에포크. 겹치기를 아는 서버만 적는다 — 이것이 주인과 다르면 옛 스트림은 겹치지 않고 끝낸다. */
+    val handoverToEpoch: Int?,
+    /** 넘겨받는 새 스트림이 들은 끝(회의 축). 옛 스트림은 이것이 발화 끝을 따라왔을 때만 자른다. */
+    val handoverHeardMs: Long?,
+    val createdAt: Instant?,
+    val updatedAt: Instant?,
+) {
+    var status: TranscriptionSessionStatus = status
+        private set
 
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20, nullable = false)
-    var status: TranscriptionSessionStatus = TranscriptionSessionStatus.READY
-        protected set
+    var startedAt: Instant? = startedAt
+        private set
 
-    @Column
-    var startedAt: Instant? = null
-        protected set
+    var endedAt: Instant? = endedAt
+        private set
 
-    @Column
-    var endedAt: Instant? = null
-        protected set
-
-    @Enumerated(EnumType.STRING)
-    @Column(length = 30)
-    var endReason: TranscriptionSessionEndReason? = null
-        protected set
+    var endReason: TranscriptionSessionEndReason? = endReason
+        private set
 
     /** 회의 축에서 이 세션이 시작한 자리. 앞선 세션들의 길이 합이다. */
-    @Column
-    var noteOffsetMs: Long? = null
-        protected set
+    var noteOffsetMs: Long? = noteOffsetMs
+        private set
 
     /** 회의 축 원점의 실제 시각. */
-    @Column
-    var anchorAt: Instant? = null
-        protected set
+    var anchorAt: Instant? = anchorAt
+        private set
 
     /** 실제로 열린 값. 임의 레이트를 못 여는 기기가 있어 계약값과 다를 수 있다. */
-    @Column
-    var sampleRate: Int? = null
-        protected set
+    var sampleRate: Int? = sampleRate
+        private set
 
-    @Column
-    var channelCount: Int? = null
-        protected set
+    var channelCount: Int? = channelCount
+        private set
 
     /** 소리가 있는 샘플 수. 받은 바이트 ÷ 2. */
-    @Column
-    var audioSamples: Long? = null
-        protected set
+    var audioSamples: Long? = audioSamples
+        private set
 
     /**
      * 회의 축 길이. `audioSamples` + 그 안의 공백.
@@ -83,76 +100,31 @@ class TranscriptionSession private constructor(
      * 다음 세션의 `noteOffsetMs` 는 이 값의 합에서 나온다. `audioSamples` 로 더하면
      * 잃은 만큼 뒤가 당겨진다.
      */
-    @Column
-    var captureSpanSamples: Long? = null
-        protected set
-
-    /**
-     * 이 세션의 캡처 원점(`currentFrame` 은 0 에서 시작하지 않는다). 전사·화자 분리·공백이 모두 이것에서 센다.
-     * 처음 정해질 때 조건부 UPDATE 로 한 번만 적힌다 — 엔티티가 쓰면 잠그지 않고 실은 스냅샷이 null 로 덮는다.
-     * null 이면 원점을 적기 전 세션이고, 읽는 쪽이 남은 첫 오브젝트로 유도한다.
-     */
-    @Column(insertable = false, updatable = false)
-    var captureOriginSamples: Long? = null
-        protected set
-
-    /** 넘기기를 연 옛 에포크. 쓰는 것은 조건부 UPDATE 뿐이다. */
-    @Column(insertable = false, updatable = false)
-    var handoverFromEpoch: Int? = null
-        protected set
-
-    /** 옛 스트림이 자른 자리(회의 축). */
-    @Column(insertable = false, updatable = false)
-    var handoverCutMs: Long? = null
-        protected set
-
-    /** 옛 스트림이 자르기까지 낸 끝 글자. */
-    @Column(insertable = false, updatable = false)
-    var handoverTail: String? = null
-        protected set
-
-    /** 옛 스트림이 발화 끝에서 잘랐다. 아니면 그 발화의 나머지는 새 스트림 몫이다. */
-    @Column(insertable = false, updatable = false)
-    var handoverCutAtEnd: Boolean? = null
-        protected set
-
-    /** 넘기기를 넘겨받은 에포크. 겹치기를 아는 서버만 적는다 — 이것이 주인과 다르면 옛 스트림은 겹치지 않고 끝낸다. */
-    @Column(insertable = false, updatable = false)
-    var handoverToEpoch: Int? = null
-        protected set
-
-    /** 넘겨받는 새 스트림이 들은 끝(회의 축). 옛 스트림은 이것이 발화 끝을 따라왔을 때만 자른다. */
-    @Column(insertable = false, updatable = false)
-    var handoverHeardMs: Long? = null
-        protected set
+    var captureSpanSamples: Long? = captureSpanSamples
+        private set
 
     /** 정상 종료 때 클라이언트가 준 값. 조각을 하나도 못 보냈으면 -1. */
-    @Column
-    var finalChunkSeq: Int? = null
-        protected set
+    var finalChunkSeq: Int? = finalChunkSeq
+        private set
 
     /** 붙을 때마다 오른다. 옛 부착의 늦은 쓰기를 가르는 펜싱 번호다. 한 번도 안 붙었으면 0. */
-    @Column(nullable = false)
-    var ownerEpoch: Int = 0
-        protected set
+    var ownerEpoch: Int = ownerEpoch
+        private set
 
     /** 지금 부착이 살아 있다고 주장하는 시각. 워치독이 이것으로 버려진 세션을 가른다. */
-    @Column
-    var leaseUntil: Instant? = null
-        protected set
+    var leaseUntil: Instant? = leaseUntil
+        private set
 
     /**
      * 리스를 모르는 옛 서버가 조각마다 미는 시각이고, 그 서버의 워치독은 이것만 본다. 신·구 서버가 함께 도는 롤링 배포에서
      * 서로의 정상 녹음을 안 닫게 리스와 같이 민다.
      */
-    @Column
-    var lastChunkAt: Instant? = null
-        protected set
+    var lastChunkAt: Instant? = lastChunkAt
+        private set
 
     /** 지금 부착한 브라우저 탭의 표시. 표시를 안 보내는 클라이언트면 null. */
-    @Column(length = 64)
-    var ownerClientId: String? = null
-        protected set
+    var ownerClientId: String? = ownerClientId
+        private set
 
     /** READY인 채로 [readyExpiresAt]에 도달했는지. 만료 시각 정각은 이미 만료다. */
     fun isReadyExpired(now: Instant): Boolean =
@@ -326,6 +298,72 @@ class TranscriptionSession private constructor(
         val LEASE_TTL: Duration = Duration.ofSeconds(15)
 
         fun create(noteId: String, startedByUserId: String?, readyExpiresAt: Instant): TranscriptionSession =
-            TranscriptionSession(noteId, startedByUserId, readyExpiresAt)
+            TranscriptionSession(
+                id = null,
+                noteId = noteId,
+                startedByUserId = startedByUserId,
+                readyExpiresAt = readyExpiresAt,
+                status = TranscriptionSessionStatus.READY,
+                startedAt = null,
+                endedAt = null,
+                endReason = null,
+                noteOffsetMs = null,
+                anchorAt = null,
+                sampleRate = null,
+                channelCount = null,
+                audioSamples = null,
+                captureSpanSamples = null,
+                finalChunkSeq = null,
+                ownerEpoch = 0,
+                leaseUntil = null,
+                lastChunkAt = null,
+                ownerClientId = null,
+                captureOriginSamples = null,
+                handoverFromEpoch = null,
+                handoverCutMs = null,
+                handoverTail = null,
+                handoverCutAtEnd = null,
+                handoverToEpoch = null,
+                handoverHeardMs = null,
+                createdAt = null,
+                updatedAt = null,
+            )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다 — 새 세션은 [create] 로 만든다. */
+        fun restore(
+            id: String,
+            noteId: String,
+            startedByUserId: String?,
+            readyExpiresAt: Instant,
+            status: TranscriptionSessionStatus,
+            startedAt: Instant?,
+            endedAt: Instant?,
+            endReason: TranscriptionSessionEndReason?,
+            noteOffsetMs: Long?,
+            anchorAt: Instant?,
+            sampleRate: Int?,
+            channelCount: Int?,
+            audioSamples: Long?,
+            captureSpanSamples: Long?,
+            finalChunkSeq: Int?,
+            ownerEpoch: Int,
+            leaseUntil: Instant?,
+            lastChunkAt: Instant?,
+            ownerClientId: String?,
+            captureOriginSamples: Long?,
+            handoverFromEpoch: Int?,
+            handoverCutMs: Long?,
+            handoverTail: String?,
+            handoverCutAtEnd: Boolean?,
+            handoverToEpoch: Int?,
+            handoverHeardMs: Long?,
+            createdAt: Instant,
+            updatedAt: Instant,
+        ): TranscriptionSession = TranscriptionSession(
+            id, noteId, startedByUserId, readyExpiresAt, status, startedAt, endedAt, endReason, noteOffsetMs, anchorAt,
+            sampleRate, channelCount, audioSamples, captureSpanSamples, finalChunkSeq, ownerEpoch, leaseUntil,
+            lastChunkAt, ownerClientId, captureOriginSamples, handoverFromEpoch, handoverCutMs, handoverTail,
+            handoverCutAtEnd, handoverToEpoch, handoverHeardMs, createdAt, updatedAt,
+        )
     }
 }

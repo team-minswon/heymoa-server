@@ -49,7 +49,6 @@ com/heymoa/shared/domain/KnowledgeReference.kt
 com/heymoa/transcription/domain/AudioObject.kt
 com/heymoa/transcription/domain/TranscriptGap.kt
 com/heymoa/transcription/domain/TranscriptSegment.kt
-com/heymoa/transcription/domain/TranscriptionSession.kt
 com/heymoa/user/domain/User.kt
 com/heymoa/workspace/domain/Workspace.kt
 com/heymoa/workspace/domain/WorkspaceGuest.kt

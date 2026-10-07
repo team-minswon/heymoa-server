@@ -2,8 +2,10 @@ package com.heymoa.transcription.infra.persistence
 
 import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
 import org.assertj.core.api.Assertions.assertThat
@@ -13,7 +15,7 @@ import org.springframework.dao.DataIntegrityViolationException
 import java.time.Instant
 
 class TranscriptionSessionRepositoryIT(
-    private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val sessionJpaRepository: TranscriptionSessionStore,
     private val noteQueryDao: NoteQueryDao,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
@@ -99,6 +101,39 @@ class TranscriptionSessionRepositoryIT(
 
         assertThat(sessionJpaRepository.sumEndedDurationMs(noteId)).isEqualTo(100_000)
         assertThat(noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs).isEqualTo(100_000)
+    }
+
+    @Test
+    fun `저장하면 id 와 감사 시각이 채워진 모델을 돌려주고 넘긴 모델은 그대로다`() {
+        val draft = ready(requireNotNull(fixtures.noteOnly().id))
+
+        val saved = sessionJpaRepository.saveAndFlush(draft)
+
+        assertThat(draft.id).isNull()
+        assertThat(saved.id).hasSize(13)
+        assertThat(saved.createdAt).isNotNull()
+        assertThat(saved.updatedAt).isNotNull()
+        assertThat(sessionJpaRepository.findById(requireNotNull(saved.id)).orElseThrow().noteId).isEqualTo(draft.noteId)
+    }
+
+    @Test
+    fun `바꾼 모델은 저장해야 반영된다`() {
+        val saved = sessionJpaRepository.saveAndFlush(ready(requireNotNull(fixtures.noteOnly().id)))
+        val sessionId = requireNotNull(saved.id)
+        val loaded = sessionJpaRepository.findById(sessionId).orElseThrow()
+
+        loaded.activate(
+            Instant.parse("2026-07-13T00:00:30Z"),
+            0,
+            CaptureContract.SAMPLE_RATE,
+            CaptureContract.CHANNEL_COUNT,
+        )
+
+        assertThat(sessionJpaRepository.findById(sessionId).orElseThrow().status)
+            .isEqualTo(TranscriptionSessionStatus.READY)
+        sessionJpaRepository.saveAndFlush(loaded)
+        assertThat(sessionJpaRepository.findById(sessionId).orElseThrow().status)
+            .isEqualTo(TranscriptionSessionStatus.ACTIVE)
     }
 
     private fun saveEnded(noteId: String, startedAt: String, endedAt: String, captureSpanSamples: Long? = null) {

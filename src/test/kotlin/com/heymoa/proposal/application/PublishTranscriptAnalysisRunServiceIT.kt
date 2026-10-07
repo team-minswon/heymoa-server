@@ -20,10 +20,10 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.SharedAlternateContext
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -47,7 +47,7 @@ class PublishTranscriptAnalysisRunServiceIT(
     private val viewerQueryDao: ProposalViewerQueryDao,
     private val runJpaRepository: TranscriptAnalysisRunJpaRepository,
     private val fixtures: Fixtures,
-    private val sessionRepository: TranscriptionSessionJpaRepository,
+    private val sessionRepository: TranscriptionSessionStore,
     private val segmentRepository: TranscriptSegmentJpaRepository,
 ) : AbstractIntegrationTest() {
     @Test
