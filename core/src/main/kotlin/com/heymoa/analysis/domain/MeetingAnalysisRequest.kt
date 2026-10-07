@@ -1,65 +1,63 @@
 package com.heymoa.analysis.domain
 
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.shared.domain.MeetingAnalysisRegion
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.Id
-import jakarta.persistence.Table
 import java.time.Duration
 import java.time.Instant
 
-@Entity
-@Table(name = "meeting_analysis_requests")
+/**
+ * 회의 분석 요청 하나와 그 콜백. 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `MeetingAnalysisRequestEntity` 가 한다(APP-983).
+ * [createdAt]·[updatedAt] 은 저장 전에는 [Instant.EPOCH] 다(전에 감사 기반 클래스가 그랬다). 저장소의 `save` 가 돌려준 인스턴스에 채워진다.
+ * 변경 감지로 저장되지 않으니 바꾼 서비스가 `save` 를 명시한다.
+ * [expiredAt] 은 만료 스윕의 조건부 UPDATE 만 쓴다 — 모델은 읽기만 하고 `save` 가 쓰지 않는다.
+ */
 class MeetingAnalysisRequest private constructor(
-    @Id @Column(length = 13) val id: String,
-    @Column(length = 13, nullable = false, updatable = false) val noteId: String,
-    @Column(length = 13, nullable = false, updatable = false) val requestedBy: String,
-    @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val requestBody: String,
-    /** 본문의 `requestedRegions` 와 같은 값입니다. 영역을 요청한 최신 요청을 본문을 읽지 않고 고르려고 따로 둡니다. */
-    @Column(name = "requested_regions", columnDefinition = "TEXT", nullable = false, updatable = false)
-    protected val requestedRegionNames: String,
-) : AuditableEntity() {
-    val requestedRegions: List<MeetingAnalysisRegion>
-        get() = requestedRegionNames.split(REGION_SEPARATOR).map(MeetingAnalysisRegion::valueOf)
+    val id: String,
+    val noteId: String,
+    val requestedBy: String,
+    val requestBody: String,
+    /** 영역을 요청한 최신 요청을 본문을 읽지 않고 고르려고 영속 모듈이 본문의 `requestedRegions` 를 따로 둔다. */
+    val requestedRegions: List<MeetingAnalysisRegion>,
+    runId: String?,
+    inputVersion: String?,
+    callbackBody: String?,
+    rejectedAt: Instant?,
+    rejection: String?,
+    val expiredAt: Instant?,
+    lateCallbackAt: Instant?,
+    settledAt: Instant?,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+) {
 
     /** 평가를 요청한 것은 옛 모양(판 없음) 요청뿐입니다. 판 2 요청은 평가를 요청하지 않습니다. */
     val legacy: Boolean
         get() = MeetingAnalysisRegion.EVALUATION in requestedRegions
 
-    @Column(length = 13)
-    var runId: String? = null
-        protected set
+    var runId: String? = runId
+        private set
 
-    @Column(columnDefinition = "TEXT")
-    var inputVersion: String? = null
-        protected set
+    var inputVersion: String? = inputVersion
+        private set
 
-    @Column(columnDefinition = "TEXT")
-    var callbackBody: String? = null
-        protected set
+    var callbackBody: String? = callbackBody
+        private set
 
     /** 콜백을 계약 위반으로 거절한 시각. 흐름 상태가 상한을 기다리지 않고 분석 실패로 본다. */
-    var rejectedAt: Instant? = null
-        protected set
+    var rejectedAt: Instant? = rejectedAt
+        private set
 
     /** 거절 사유 규칙과 깨진 필드 경로. 본문과 값은 담지 않는다. */
-    @Column(columnDefinition = "TEXT")
-    var rejection: String? = null
-        protected set
-
-    /** 1분 스윕이 한도를 넘겼는데 종결 콜백이 없는 행에 한 번 적는다. 기록이지 상태가 아니다 — 흐름 판정은 [expired] 를 그대로 쓴다. */
-    var expiredAt: Instant? = null
-        protected set
+    var rejection: String? = rejection
+        private set
 
     /** 한도를 넘긴 뒤 수락한 콜백의 시각. [expiredAt] 과 둘 다 있으면 만료로 보였다가 되돌아간 요청이다. */
-    var lateCallbackAt: Instant? = null
-        protected set
+    var lateCallbackAt: Instant? = lateCallbackAt
+        private set
 
     /** 종결 콜백을 받은 시각입니다. 중간 콜백만 받은 동안은 비어 있어, 만료 스윕이 아직 끝나지 않은 요청으로 봅니다. */
-    var settledAt: Instant? = null
-        protected set
+    var settledAt: Instant? = settledAt
+        private set
 
     fun bindExecution(runId: String, inputVersion: String) {
         if ((this.runId != null && this.runId != runId) ||
@@ -107,8 +105,6 @@ class MeetingAnalysisRequest private constructor(
     }
 
     companion object {
-        private const val REGION_SEPARATOR = ","
-
         fun create(
             id: String,
             noteId: String,
@@ -118,12 +114,32 @@ class MeetingAnalysisRequest private constructor(
         ): MeetingAnalysisRequest {
             require(requestedRegions.isNotEmpty()) { "요청 영역이 비었습니다." }
             return MeetingAnalysisRequest(
-                id,
-                noteId,
-                requestedBy,
-                body,
-                requestedRegions.joinToString(REGION_SEPARATOR),
+                id, noteId, requestedBy, body, requestedRegions.toList(),
+                null, null, null, null, null, null, null, null, Instant.EPOCH, Instant.EPOCH,
             )
         }
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: String,
+            noteId: String,
+            requestedBy: String,
+            requestBody: String,
+            requestedRegions: List<MeetingAnalysisRegion>,
+            runId: String?,
+            inputVersion: String?,
+            callbackBody: String?,
+            rejectedAt: Instant?,
+            rejection: String?,
+            expiredAt: Instant?,
+            lateCallbackAt: Instant?,
+            settledAt: Instant?,
+            createdAt: Instant,
+            updatedAt: Instant,
+        ) = MeetingAnalysisRequest(
+            id, noteId, requestedBy, requestBody, requestedRegions.toList(),
+            runId, inputVersion, callbackBody, rejectedAt, rejection, expiredAt, lateCallbackAt, settledAt,
+            createdAt, updatedAt,
+        )
     }
 }

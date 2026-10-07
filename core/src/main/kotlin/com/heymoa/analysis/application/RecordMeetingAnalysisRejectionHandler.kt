@@ -22,6 +22,7 @@ class RecordMeetingAnalysisRejectionHandler(
     operator fun invoke(requestId: String, error: AiResultInvalidException) {
         val request = requests.findByIdForUpdate(requestId) ?: return
         if (request.reject(clock.instant(), "rules=${error.rules}, fields=${error.fields}")) {
+            requests.save(request) // 흐름 알림이 거절을 읽으므로 그 앞에 저장한다
             lifecycle.rejected(requestId, request.noteId, request.createdAt)
             changed(request.noteId)
         }

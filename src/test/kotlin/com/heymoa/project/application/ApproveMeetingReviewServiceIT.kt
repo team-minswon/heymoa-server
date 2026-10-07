@@ -217,7 +217,7 @@ class ApproveMeetingReviewServiceIT(
         analyzeWithReplacements(decision to existing)
         val chosen = choose(decision, existing, MeetingSuggestionDecision.END)
         TransactionTemplate(transactionManager).executeWithoutResult {
-            requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).end(Instant.now(), previous.id)
+            fixtures.endNode(f.projectId, existing.itemId, Instant.now(), previous.id)
         }
 
         val result = approve(command(revision = chosen.revision))

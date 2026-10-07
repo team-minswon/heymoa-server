@@ -1,8 +1,7 @@
 package com.heymoa.project.infra.persistence
 
-import com.heymoa.analysis.domain.QMeetingReview.Companion.meetingReview
-import com.heymoa.analysis.domain.QMeetingReviewItemRecord
-import com.heymoa.analysis.domain.QReviewCitation
+import com.heymoa.analysis.infra.persistence.QMeetingReviewItemEntity
+import com.heymoa.analysis.infra.persistence.QReviewCitationEmbeddable
 import com.heymoa.project.application.MeetingApprovalResultQueryDao
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.domain.MeetingApprovedItem
@@ -13,6 +12,7 @@ import com.heymoa.shared.domain.ProposalKind
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.analysis.infra.persistence.QMeetingReviewEntity.Companion.meetingReviewEntity as meetingReview
 
 /**
  * 확정 결과를 저장된 사실에서 다시 읽는다. 검토 항목이 무엇이 됐는지는 따로 적지 않는다 — 할 일이 아닌 항목은
@@ -23,7 +23,7 @@ class MeetingApprovalResultQueryDaoImpl(private val query: JPAQueryFactory) : Me
     override fun find(approvalId: String): MeetingApprovalResult? {
         val approvalVersion = query.select(meetingApproval.approvalVersion).from(meetingApproval)
             .where(meetingApproval.id.eq(approvalId)).fetchOne() ?: return null
-        val item = QMeetingReviewItemRecord("item")
+        val item = QMeetingReviewItemEntity("item")
         val items = query.select(item.itemId, item.revision, item.kind, item.taskId, item.taskRevision)
             .from(meetingReview).join(meetingReview.records, item)
             .where(meetingReview.approvalId.eq(approvalId), item.included.isTrue)
@@ -47,7 +47,7 @@ class MeetingApprovalResultQueryDaoImpl(private val query: JPAQueryFactory) : Me
         val relationIds = query.select(knowledgeRelation.id).from(knowledgeRelation)
             .where(knowledgeRelation.approvalId.eq(approvalId))
             .orderBy(knowledgeRelation.id.asc()).fetch().filterNotNull()
-        val citation = QReviewCitation("citation")
+        val citation = QReviewCitationEmbeddable("citation")
         val cited = query.select(citation.segmentId)
             .from(meetingReview).join(meetingReview.records, item).join(item.citations, citation)
             .where(meetingReview.approvalId.eq(approvalId), item.included.isTrue).fetch()

@@ -20,6 +20,7 @@ class UpdateMeetingReviewItemService(
     private val assignees: AssigneeHandler,
     private val suggestions: MeetingReviewSuggestionHandler,
     private val lifecycle: MeetingReviewLifecycle,
+    private val reviews: MeetingReviewRepository,
 ) {
     @Transactional
     operator fun invoke(
@@ -49,7 +50,7 @@ class UpdateMeetingReviewItemService(
         val edited = item.edited || changed.copy(decisions = item.decisions) != item
         val before = review.revision
         review.replace(command.expectedReviewVersion, command.expectedItemRevision, changed.copy(edited = edited))
-        val snapshot = MeetingReviewSnapshot.of(review)
+        val snapshot = MeetingReviewSnapshot.of(reviews.save(review))
         if (snapshot.revision != before) lifecycle.saved(noteId, snapshot.id, snapshot.revision)
         return snapshot
     }

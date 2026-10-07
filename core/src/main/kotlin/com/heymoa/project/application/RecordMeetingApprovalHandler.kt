@@ -1,5 +1,6 @@
 package com.heymoa.project.application
 
+import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.domain.MeetingApproval
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional
 @Component
 class RecordMeetingApprovalHandler(
     private val approvals: MeetingApprovalRepository,
+    private val reviews: MeetingReviewRepository,
     private val results: MeetingApprovalResultQueryDao,
 ) {
     @Transactional(propagation = Propagation.MANDATORY)
@@ -39,6 +41,8 @@ class RecordMeetingApprovalHandler(
         )
         write(approval.id)
         review.approve(approval.id)
+        // 아래 확정 결과 조회가 검토본의 확정·할 일 연결을 읽으므로 그 앞에 저장한다
+        reviews.save(review)
         return requireNotNull(results.find(approval.id))
     }
 }

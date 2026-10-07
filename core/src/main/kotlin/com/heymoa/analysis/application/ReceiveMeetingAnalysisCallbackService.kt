@@ -67,6 +67,7 @@ class ReceiveMeetingAnalysisCallbackService(
         } else if (grows(stored, command.callbackBody)) {
             request.replaceCallback(command.callbackBody, settledAt)
         } else {
+            requests.save(request) // 처음 묶인 실행 정보는 본문이 늦게 온 콜백이어도 남는다
             return
         }
         // 한도는 종결 콜백 기준입니다. 한도를 넘긴 종결도 그대로 받고 기록만 남깁니다. 지각 판정은 스윕과 무관하게 여기서 합니다.
@@ -74,6 +75,8 @@ class ReceiveMeetingAnalysisCallbackService(
             afterCommit { metrics.lateCallback(AnalysisRequestMetrics.KIND_MEETING) } // 롤백·재시도에 두 번 세지 않게
             lifecycle.lateCallback(requestId, request.noteId, request.expiredAt != null, request.createdAt)
         }
+        // 아래 최신 요청 조회와 흐름 알림이 방금 바꾼 요청 행을 읽으므로 그 앞에 저장한다
+        requests.save(request)
         // 요약이 검토 항목 ID 를 가리키므로, 처음 저장된 콜백 때 원장 명제로 검토본을 만듭니다(이미 있으면 그대로 둡니다).
         // 재요청 뒤 늦게 온 옛 요청의 콜백은 흐름 상태가 보지 않으므로 이력으로만 남깁니다
         val latest = request.requestedRegions.all {

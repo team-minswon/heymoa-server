@@ -68,7 +68,7 @@ class ProjectKnowledgeControllerApiTest(
         )
         val taskId = requireNotNull(fixtures.task(f.projectId, "승인 3", approvalId = approval.id).id)
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(knowledge.findNode(f.projectId, nodes[1].itemId)).end(Instant.now(), approval.id)
+            fixtures.endNode(f.projectId, nodes[1].itemId, Instant.now(), approval.id)
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
         }
         // 현재 항목은 노드 하나와 할 일 하나입니다. 두 표를 ID 순으로 합친 한 목록으로 이어 읽어야 합니다.
@@ -217,7 +217,7 @@ class ProjectKnowledgeControllerApiTest(
         }.sortedBy { it.id }
         TransactionTemplate(transactions).executeWithoutResult {
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
-            requireNotNull(knowledge.findNode(f.projectId, retired.itemId)).end(Instant.now(), approval.id)
+            fixtures.endNode(f.projectId, retired.itemId, Instant.now(), approval.id)
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/items/${item.itemId}"
         // 근거는 노드 자신의 인용 하나와 이 노드에 닿은 관계 둘의 근거를 합친 셋입니다.
@@ -514,7 +514,7 @@ class ProjectKnowledgeControllerApiTest(
         TransactionTemplate(transactions).executeWithoutResult {
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
             // `currentOnly` 가 무엇을 거르는지 보려면 지난 관계가 하나 필요합니다. 끝점 노드를 끝내면 관계도 지난 관계입니다.
-            requireNotNull(knowledge.findNode(f.projectId, ring[3].id)).end(Instant.now(), approval.id)
+            fixtures.endNode(f.projectId, ring[3].id, Instant.now(), approval.id)
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
         val base = mapOf(

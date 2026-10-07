@@ -2,10 +2,6 @@ package com.heymoa.analysis.domain
 
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.ProposalKind
-import jakarta.persistence.Column
-import jakarta.persistence.Embeddable
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
 import java.time.LocalDate
 
 data class MeetingReviewItem(
@@ -42,22 +38,9 @@ data class MeetingReviewItem(
     }
 }
 
-@Embeddable
-data class ReviewCitation(
-    @Column(name = "segment_id", length = 13, nullable = false) val segmentId: String,
-    @Enumerated(EnumType.STRING) @Column(name = "role", length = 16, nullable = false) val role: CitationRole,
-)
+data class ReviewCitation(val segmentId: String, val role: CitationRole)
 
 /** 제안은 callback 원문에만 있어 대상(대체는 노드, 할 일 변경은 할 일) ID 로 가리킨다. */
-@Embeddable
-data class ReviewDecision(
-    @Column(name = "target_id", length = 13, nullable = false) val targetId: String,
-    @Enumerated(EnumType.STRING) @Column(name = "decision", length = 16, nullable = false)
-    val decision: MeetingSuggestionDecision,
-)
+data class ReviewDecision(val targetId: String, val decision: MeetingSuggestionDecision)
 
-@Embeddable
-data class ReviewOriginalProposalRef(
-    @Column(name = "proposal_id", length = 13) val proposalId: String,
-    @Column(name = "proposal_revision") val revision: Long,
-)
+data class ReviewOriginalProposalRef(val proposalId: String, val revision: Long)

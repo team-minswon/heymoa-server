@@ -9,13 +9,13 @@ import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.agentdelegation.infra.persistence.AgentCredentialJpaRepository
 import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.analysis.application.CreateMeetingReviewHandler
+import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
-import com.heymoa.analysis.infra.persistence.MeetingAnalysisRequestJpaRepository
 import com.heymoa.integration.application.ToolConnectionRepository
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.note.domain.Note
@@ -119,7 +119,7 @@ class Fixtures(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val invitationTokenCodec: InvitationTokenCodec,
     private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
-    private val meetingAnalysisRequestJpaRepository: MeetingAnalysisRequestJpaRepository,
+    private val meetingAnalysisRequestRepository: MeetingAnalysisRequestRepository,
     private val meetingApprovalJpaRepository: MeetingApprovalJpaRepository,
     private val meetingReviewRepository: MeetingReviewRepository,
     private val createMeetingReview: CreateMeetingReviewHandler,
@@ -307,7 +307,7 @@ class Fixtures(
             request.bindExecution(runId, "fixture-input")
             request.storeCallback(receipt, Instant.now())
         }
-        return meetingAnalysisRequestJpaRepository.saveAndFlush(request)
+        return meetingAnalysisRequestRepository.save(request)
     }
 
     /** 회의 하나의 승인 기록. 회의당 승인은 하나이므로 그 회의를 직접 승인하는 테스트는 [note] 를 따로 준다. */
@@ -344,6 +344,13 @@ class Fixtures(
         review.approve(approval.id)
         meetingReviewRepository.save(review)
         return reviewItems.map { KnowledgeReference(it.itemId, it.revision) }
+    }
+
+    /** 프로젝트 노드를 끝낸다. 모델은 변경 감지로 저장되지 않으므로 끝낸 뒤 저장까지 한다. */
+    fun endNode(projectId: String, itemId: String, at: Instant, approvalId: String) {
+        projectKnowledgeRepository.saveNode(
+            requireNotNull(projectKnowledgeRepository.findNode(projectId, itemId)).apply { end(at, approvalId) },
+        )
     }
 
     /**

@@ -39,7 +39,7 @@ class ReplacementTargetHandlerIT(
         )
         val endedAt = Instant.parse("2026-09-10T01:00:00Z")
         TransactionTemplate(transactionManager).executeWithoutResult {
-            requireNotNull(knowledge.findNode(f.projectId, ended.itemId)).end(endedAt, approval.id)
+            fixtures.endNode(f.projectId, ended.itemId, endedAt, approval.id)
         }
 
         val found = targets.targets(f.noteId, listOf(suggestions(current, ended)))
