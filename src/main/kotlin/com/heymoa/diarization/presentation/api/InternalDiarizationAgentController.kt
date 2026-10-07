@@ -1,5 +1,6 @@
 package com.heymoa.diarization.presentation.api
 
+import com.heymoa.agentchat.domain.AgentScopeTarget
 import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.domain.AgentWriteTargetKind
 import com.heymoa.agentchat.presentation.api.AgentApi
@@ -31,7 +32,7 @@ class InternalDiarizationAgentController(
     private val assignNoteSpeakers: AssignNoteSpeakersService,
     private val assignSegmentSpeaker: AssignSegmentSpeakerService,
 ) {
-    @ApprovedAgentWrite(AgentWriteOperation.SPEAKERS_ASSIGN)
+    @ApprovedAgentWrite(AgentWriteOperation.SPEAKERS_ASSIGN, scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @PutMapping("/internal/v1/notes/{noteId}/speakers")
     fun assignAll(
         @PathVariable noteId: String,
@@ -45,7 +46,11 @@ class InternalDiarizationAgentController(
         return ResponseEntity.ok(AppResponse.success(response))
     }
 
-    @ApprovedAgentWrite(AgentWriteOperation.SPEAKER_LABEL_ASSIGN)
+    @ApprovedAgentWrite(
+        AgentWriteOperation.SPEAKER_LABEL_ASSIGN,
+        scope = AgentScopeTarget.NOTE,
+        scopeVariable = "noteId",
+    )
     @PutMapping("/internal/v1/notes/{noteId}/speakers/{label}")
     fun assign(
         @PathVariable noteId: String,
@@ -68,7 +73,11 @@ class InternalDiarizationAgentController(
         return ResponseEntity.ok(AppResponse.success(response))
     }
 
-    @ApprovedAgentWrite(AgentWriteOperation.SEGMENT_SPEAKER_ASSIGN)
+    @ApprovedAgentWrite(
+        AgentWriteOperation.SEGMENT_SPEAKER_ASSIGN,
+        scope = AgentScopeTarget.NOTE,
+        scopeVariable = "noteId",
+    )
     @PutMapping("/internal/v1/notes/{noteId}/segments/{segmentId}/speaker")
     fun assignSegment(
         @PathVariable noteId: String,

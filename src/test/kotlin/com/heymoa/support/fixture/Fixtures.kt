@@ -5,6 +5,7 @@ import com.heymoa.agentchat.application.ToolApprovalRepository
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.analysis.application.CreateMeetingReviewHandler
@@ -416,10 +417,17 @@ class Fixtures(
      * 한 대화에 턴을 둘 세우려면 앞 턴이 먼저 굳어 있어야 합니다 —
      * `AgentChatTurnCreationHandler` 가 살아 있는 턴을 거부합니다. 그 자리는 이 조합이 아니라
      * 핸들러를 직접 부르십시오.
+     *
+     * [card] 를 주면 그 턴에 그 노트(`NOTE`)나 프로젝트(`PROJECT`) 카드 하나를 붙인다 — 에이전트 경로의 범위 경계다.
      */
-    fun liveTurn(message: String = "질문", scope: List<ScopeRef> = emptyList()): LiveTurn {
+    fun liveTurn(message: String = "질문", card: ScopeRefKind? = null): LiveTurn {
         val f = memberWithNote()
         val chatId = requireNotNull(agentChat(f.userId, f.workspaceId).id)
+        val scope = when (card) {
+            null -> emptyList()
+            ScopeRefKind.NOTE -> listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId))
+            ScopeRefKind.PROJECT -> listOf(ScopeRef(ScopeRefKind.PROJECT, f.projectId))
+        }
         return LiveTurn(f, chatId, startAgentChatTurn.start(f.userId, chatId, message, scope))
     }
 

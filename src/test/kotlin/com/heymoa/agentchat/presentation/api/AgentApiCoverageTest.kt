@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.presentation.api
 
+import com.heymoa.agentchat.domain.AgentScopeTarget
 import com.heymoa.agentchat.domain.AgentWriteOperation
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -8,6 +9,7 @@ import org.springframework.core.annotation.AnnotatedElementUtils
 import org.springframework.core.type.filter.AnnotationTypeFilter
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestMethod
@@ -18,6 +20,10 @@ import org.springframework.web.bind.annotation.RequestParam
  * GET 이면 [AgentRead], 그 밖이면 [ApprovedAgentWrite] 를 달고 `ResponseEntity` 를 돌려줘야 한다 —
  * 가드가 저장한 응답을 대신 돌려주려면 그 타입이어야 한다. 또 가드가 검증한 값을 컨트롤러가 그대로 서비스에 넘기도록
  * 읽기는 `requestedBy`·`turnId`, 쓰기는 `approvalId`·`requestedBy` 를 `@RequestParam` 으로 받아야 한다.
+ *
+ * 카드 범위 판정 대상(`scope`)은 애너테이션의 기본값 없는 인자라 빠지면 컴파일이 막는다. 여기서는 그 값을 담는다고 선언한
+ * 경로 변수가 실제 `@PathVariable` 인지 본다 — 이름이 틀리면 가드가 값을 못 읽어 서비스 전에 500 으로 끊긴다.
+ * `NOTE`·`PROJECT`·`TASK` 는 경로 변수가 있어야 하고(항목별 쓰기는 값이 항목에 있어 비운다), `WORKSPACE`·`NONE` 은 비운다.
  */
 class AgentApiCoverageTest {
     @Test
@@ -43,6 +49,9 @@ class AgentApiCoverageTest {
             "Violating.writeWithoutResponseEntity",
             "Violating.readWithoutTurnId",
             "Violating.writeWithoutRequestedBy",
+            "Violating.noteReadWithoutScopeVariable",
+            "Violating.noteWriteWithUnknownScopeVariable",
+            "Violating.workspaceReadWithScopeVariable",
         )
     }
 
@@ -50,14 +59,35 @@ class AgentApiCoverageTest {
         val mapping = AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping::class.java)
             ?: return@mapNotNull null
         val isRead = mapping.method.isNotEmpty() && mapping.method.all { it == RequestMethod.GET }
+        val read = method.getAnnotation(AgentRead::class.java)
+        val write = method.getAnnotation(ApprovedAgentWrite::class.java)
         val ok = if (isRead) {
-            method.isAnnotationPresent(AgentRead::class.java) && declares(method, "requestedBy", "turnId")
+            read != null && declares(method, "requestedBy", "turnId") &&
+                scopeDeclared(method, read.scope, read.scopeVariable, perItem = false)
         } else {
-            method.isAnnotationPresent(ApprovedAgentWrite::class.java) &&
+            write != null &&
                 ResponseEntity::class.java.isAssignableFrom(method.returnType) &&
-                declares(method, "approvalId", "requestedBy")
+                declares(method, "approvalId", "requestedBy") &&
+                scopeDeclared(method, write.scope, write.scopeVariable, write.perItem)
         }
         if (ok) null else "${type.simpleName}.${method.name}"
+    }
+
+    private fun scopeDeclared(
+        method: java.lang.reflect.Method,
+        scope: AgentScopeTarget,
+        variable: String,
+        perItem: Boolean,
+    ): Boolean {
+        val needsVariable =
+            !perItem && scope in setOf(AgentScopeTarget.NOTE, AgentScopeTarget.PROJECT, AgentScopeTarget.TASK)
+        if (!needsVariable) return variable.isEmpty()
+        val pathVariables = method.parameters.mapNotNull { parameter ->
+            parameter.getAnnotation(PathVariable::class.java)?.let {
+                it.name.ifEmpty { it.value }.ifEmpty { parameter.name }
+            }
+        }
+        return variable in pathVariables
     }
 
     private fun declares(method: java.lang.reflect.Method, vararg names: String): Boolean {
@@ -75,22 +105,58 @@ class AgentApiCoverageTest {
         @GetMapping("/read")
         fun unmarkedRead(): ResponseEntity<Unit> = ResponseEntity.ok().build()
 
-        @ApprovedAgentWrite(operation = AgentWriteOperation.NOTE_CREATE)
+        @ApprovedAgentWrite(operation = AgentWriteOperation.NOTE_CREATE, scope = AgentScopeTarget.NONE)
         @RequestMapping("/any")
         fun writeWithoutResponseEntity(@RequestParam approvalId: String, @RequestParam requestedBy: String): String = ""
 
-        @AgentRead
+        @AgentRead(scope = AgentScopeTarget.NONE)
         @GetMapping("/no-turn")
         fun readWithoutTurnId(@RequestParam requestedBy: String): ResponseEntity<Unit> = ResponseEntity.ok().build()
 
-        @ApprovedAgentWrite(operation = AgentWriteOperation.NOTE_CREATE)
+        @ApprovedAgentWrite(operation = AgentWriteOperation.NOTE_CREATE, scope = AgentScopeTarget.NONE)
         @PostMapping("/no-requester")
         fun writeWithoutRequestedBy(@RequestParam approvalId: String): ResponseEntity<Unit> =
             ResponseEntity.ok().build()
 
-        @AgentRead
+        @AgentRead(scope = AgentScopeTarget.NONE)
         @GetMapping("/ok")
         fun markedRead(@RequestParam requestedBy: String, @RequestParam turnId: String): ResponseEntity<Unit> =
             ResponseEntity.ok().build()
+
+        @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
+        @GetMapping("/notes/{noteId}")
+        fun noteRead(
+            @PathVariable noteId: String,
+            @RequestParam requestedBy: String,
+            @RequestParam turnId: String,
+        ): ResponseEntity<Unit> = ResponseEntity.ok().build()
+
+        @AgentRead(scope = AgentScopeTarget.NOTE)
+        @GetMapping("/notes/{noteId}/no-variable")
+        fun noteReadWithoutScopeVariable(
+            @PathVariable noteId: String,
+            @RequestParam requestedBy: String,
+            @RequestParam turnId: String,
+        ): ResponseEntity<Unit> = ResponseEntity.ok().build()
+
+        @ApprovedAgentWrite(
+            operation = AgentWriteOperation.NOTE_UPDATE,
+            scope = AgentScopeTarget.NOTE,
+            scopeVariable = "noteId",
+        )
+        @PostMapping("/notes/{id}/unknown-variable")
+        fun noteWriteWithUnknownScopeVariable(
+            @PathVariable id: String,
+            @RequestParam approvalId: String,
+            @RequestParam requestedBy: String,
+        ): ResponseEntity<Unit> = ResponseEntity.ok().build()
+
+        @AgentRead(scope = AgentScopeTarget.WORKSPACE, scopeVariable = "workspaceId")
+        @GetMapping("/workspaces/{workspaceId}/listing")
+        fun workspaceReadWithScopeVariable(
+            @PathVariable workspaceId: String,
+            @RequestParam requestedBy: String,
+            @RequestParam turnId: String,
+        ): ResponseEntity<Unit> = ResponseEntity.ok().build()
     }
 }

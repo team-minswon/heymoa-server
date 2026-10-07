@@ -1,5 +1,6 @@
 package com.heymoa.proposal.presentation.api
 
+import com.heymoa.agentchat.domain.AgentScopeTarget
 import com.heymoa.agentchat.presentation.api.AgentApi
 import com.heymoa.agentchat.presentation.api.AgentRead
 import com.heymoa.common.presentation.api.response.AppResponse
@@ -20,7 +21,7 @@ class InternalProposalAgentController(
     private val getProposalsService: GetProposalsService,
     private val getProposalRevisionsService: GetProposalRevisionsService,
 ) {
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @GetMapping("/internal/v1/notes/{noteId}/proposals")
     fun getProposals(
         @PathVariable noteId: String,
@@ -31,7 +32,7 @@ class InternalProposalAgentController(
         return ResponseEntity.ok(AppResponse.success(ProposalsResponse.from(result)))
     }
 
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @GetMapping("/internal/v1/notes/{noteId}/proposals/{proposalId}/revisions")
     fun getProposalRevisions(
         @PathVariable noteId: String,

@@ -1,5 +1,6 @@
 package com.heymoa.analysis.presentation.api
 
+import com.heymoa.agentchat.domain.AgentScopeTarget
 import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.domain.AgentWriteTargetKind
 import com.heymoa.agentchat.presentation.api.AgentApi
@@ -49,7 +50,7 @@ class InternalAnalysisAgentController(
     private val patchItem: PatchMeetingReviewItemHandler,
     private val patchItems: BatchPatchMeetingReviewItemsService,
 ) {
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @GetMapping("/internal/v1/notes/{noteId}/meeting-review")
     fun getMeetingReview(
         @PathVariable noteId: String,
@@ -60,7 +61,7 @@ class InternalAnalysisAgentController(
         return ResponseEntity.ok(AppResponse.success(assembler.assemble(noteId, snapshot)))
     }
 
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @GetMapping("/internal/v1/notes/{noteId}/meeting-review/summary")
     fun getMeetingReviewSummary(
         @PathVariable noteId: String,
@@ -71,7 +72,7 @@ class InternalAnalysisAgentController(
         return ResponseEntity.ok(AppResponse.success(MeetingReviewSummaryResponse.from(noteId, summary)))
     }
 
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @GetMapping("/internal/v1/notes/{noteId}/analyses/flow")
     fun getAnalysisFlow(
         @PathVariable noteId: String,
@@ -82,7 +83,7 @@ class InternalAnalysisAgentController(
         return ResponseEntity.ok(AppResponse.success(MeetingAnalysisFlowResponse.from(noteId, flow)))
     }
 
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @GetMapping("/internal/v1/notes/{noteId}/tidy-status")
     fun getNoteTidyStatus(
         @PathVariable noteId: String,
@@ -94,7 +95,7 @@ class InternalAnalysisAgentController(
     }
 
     /** 판 없이 검토를 잠근 시점의 판으로 더합니다. 응답의 `target` 은 새 항목입니다. */
-    @ApprovedAgentWrite(AgentWriteOperation.REVIEW_ITEM_CREATE)
+    @ApprovedAgentWrite(AgentWriteOperation.REVIEW_ITEM_CREATE, scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @PostMapping("/internal/v1/notes/{noteId}/meeting-review/items")
     fun createMeetingReviewItem(
         @PathVariable noteId: String,
@@ -111,7 +112,7 @@ class InternalAnalysisAgentController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response))
     }
 
-    @ApprovedAgentWrite(AgentWriteOperation.REVIEW_ITEM_UPDATE)
+    @ApprovedAgentWrite(AgentWriteOperation.REVIEW_ITEM_UPDATE, scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @PatchMapping("/internal/v1/notes/{noteId}/meeting-review/items/{itemId}")
     fun updateMeetingReviewItem(
         @PathVariable noteId: String,
@@ -134,7 +135,11 @@ class InternalAnalysisAgentController(
      * 한 노트의 검토 항목 여럿을 한 트랜잭션에서 바꾼 필드만 덮는다. 한 항목이라도 거절되면 아무 항목도 바뀌지 않는다.
      * `target` 은 검토, `items` 는 항목마다 덮은 필드다.
      */
-    @ApprovedAgentWrite(AgentWriteOperation.REVIEW_ITEMS_BATCH_UPDATE)
+    @ApprovedAgentWrite(
+        AgentWriteOperation.REVIEW_ITEMS_BATCH_UPDATE,
+        scope = AgentScopeTarget.NOTE,
+        scopeVariable = "noteId",
+    )
     @PatchMapping("/internal/v1/notes/{noteId}/meeting-review/items/batch")
     fun updateMeetingReviewItems(
         @PathVariable noteId: String,

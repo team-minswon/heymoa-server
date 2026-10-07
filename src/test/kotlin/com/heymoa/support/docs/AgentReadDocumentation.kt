@@ -19,7 +19,8 @@ fun agentReadResource(summary: String, description: String, responseSchema: Stri
         .summary(summary)
         .description(
             "$description 앱 안 에이전트(heymoa-ai)가 부르며 X-Internal-Token 이 필요하다. " +
-                "`turnId` 의 턴이 살아 있고 소유자가 `requestedBy` 이며 그 사람이 워크스페이스 멤버일 때만 읽는다.",
+                "`turnId` 의 턴이 살아 있고 소유자가 `requestedBy` 이며 그 사람이 워크스페이스 멤버일 때만 읽는다. " +
+                "그 턴에 노트·프로젝트 카드를 붙였으면 대상이 카드 범위 밖일 때 403 AGENT_SCOPE_DENIED 다(목록·검색은 범위로 좁힌다).",
         )
         .responseSchema(Schema(responseSchema))
 

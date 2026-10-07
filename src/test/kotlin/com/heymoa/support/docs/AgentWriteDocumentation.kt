@@ -37,7 +37,9 @@ fun agentWriteResource(
         .description(
             "$description 앱 안 에이전트(heymoa-ai)가 사람이 승인한 도구 호출로 부르며 X-Internal-Token 이 필요하다. " +
                 "`approvalId` 의 승인이 승인됐고 `requestedBy` 의 것이며 살아 있는 턴의 것이고 이 경로와 짝인 도구일 때만 " +
-                "실행한다. 아니면 403 AGENT_APPROVAL_INVALID 다. 같은 `approvalId` 로 다시 오면 서비스를 부르지 않고 " +
+                "실행한다. 아니면 403 AGENT_APPROVAL_INVALID 다. 승인한 턴에 노트·프로젝트 카드를 붙였으면 대상이 카드 범위 " +
+                "밖일 때 403 AGENT_SCOPE_DENIED 이고 승인은 쓰이지 않는다(일괄 쓰기는 그 항목만). " +
+                "같은 `approvalId` 로 다시 오면 서비스를 부르지 않고 " +
                 "첫 응답(성공이든 업무 오류든)을 그대로 돌려준다.",
         )
         .responseSchema(Schema(responseSchema))

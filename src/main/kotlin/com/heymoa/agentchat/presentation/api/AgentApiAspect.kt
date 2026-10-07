@@ -2,6 +2,7 @@ package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentApiAccessHandler
 import com.heymoa.agentchat.domain.AgentApprovalExecution
+import com.heymoa.agentchat.domain.AgentScopeTarget
 import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.infra.AgentApiMetrics
 import com.heymoa.common.domain.BaseException
@@ -15,6 +16,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Component
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
+import org.springframework.web.servlet.HandlerMapping
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.security.MessageDigest
@@ -29,7 +31,8 @@ import java.util.HexFormat
  * (`perItem`)는 승인만 여기서 한 번 보고, 5·6 은 컨트롤러가 [AgentWriteRunner.each] 로 항목마다 돌린다 — 컨트롤러는
  * [AgentWriteRunner.perItem] 의 되돌리는 트랜잭션 안에서 돌아, 항목 실행 기록을 거치지 않은 쓰기는 남지 않는다.
  *
- * 승인 하나는 요청 하나다. 1~4 뒤에 요청 지문으로 승인을 묶어, 같은 승인으로 오는 다른 요청은 재생 대신 거절한다.
+ * 승인 하나는 요청 하나다. 1~4 와 카드 범위 검사 뒤에 요청 지문으로 승인을 묶어, 같은 승인으로 오는 다른 요청은 재생 대신
+ * 거절한다. 범위 판정 대상의 값은 애너테이션이 가리키는 경로 변수에서 읽는다.
  */
 @Aspect
 @Component
@@ -40,10 +43,15 @@ class AgentApiAspect(
     private val metrics: AgentApiMetrics,
     private val exceptionHandler: GlobalExceptionHandler,
 ) {
-    @Around("@annotation(com.heymoa.agentchat.presentation.api.AgentRead)")
-    fun guardRead(joinPoint: ProceedingJoinPoint): Any? {
+    @Around(value = "@annotation(read)", argNames = "joinPoint,read")
+    fun guardRead(joinPoint: ProceedingJoinPoint, read: AgentRead): Any? {
         val request = currentRequest()
-        accessHandler.requireLiveTurnOwner(request.getParameter(TURN_ID), request.getParameter(REQUESTED_BY))
+        accessHandler.requireLiveTurnOwner(
+            request.getParameter(TURN_ID),
+            request.getParameter(REQUESTED_BY),
+            read.scope,
+            pathVariable(request, read.scopeVariable),
+        )
         return joinPoint.proceed()
     }
 
@@ -56,6 +64,9 @@ class AgentApiAspect(
                 request.getParameter(REQUESTED_BY),
                 write.operation,
                 fingerprint(write, request, joinPoint.args),
+                // 항목별 쓰기는 대상이 항목에 있어 [AgentWriteRunner.each] 가 항목마다 본다
+                if (write.perItem) AgentScopeTarget.NONE else write.scope,
+                pathVariable(request, write.scopeVariable),
             )
             if (write.perItem) {
                 runner.perItem(approval.id, request) { joinPoint.proceed() as ResponseEntity<*> }
@@ -101,6 +112,13 @@ class AgentApiAspect(
         val text = "${write.operation}\n${request.method} ${request.requestURI}\n${mapper.writeValueAsString(args)}"
         val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
         return HexFormat.of().formatHex(digest)
+    }
+
+    private fun pathVariable(request: HttpServletRequest, name: String): String? {
+        if (name.isEmpty()) return null
+        @Suppress("UNCHECKED_CAST")
+        val variables = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) as Map<String, String>?
+        return variables?.get(name)
     }
 
     private fun currentRequest(): HttpServletRequest =

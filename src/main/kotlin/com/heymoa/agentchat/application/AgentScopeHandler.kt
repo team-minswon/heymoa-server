@@ -20,9 +20,13 @@ class AgentScopeHandler(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** [turnId] 의 범위 밖이면 [AgentScopeDeniedException]. `WORKSPACE`·`NONE` 은 보지 않는다. */
-    fun require(turnId: String, target: AgentScopeTarget, targetId: String) {
+    /**
+     * [turnId] 의 범위 밖이면 [AgentScopeDeniedException]. `WORKSPACE`·`NONE` 은 보지 않는다. 그 밖의 대상에 [targetId] 가
+     * 없으면 경로 선언이 틀린 것이다.
+     */
+    fun require(turnId: String, target: AgentScopeTarget, targetId: String?) {
         if (target == AgentScopeTarget.WORKSPACE || target == AgentScopeTarget.NONE) return
+        checkNotNull(targetId) { "범위 판정 대상 값이 없습니다: target=$target" }
         val cards = cardsOf(turnId) ?: return
         val allowed = when (target) {
             AgentScopeTarget.NOTE -> targetId in cards.notes || cards.holdsNote(targetId)

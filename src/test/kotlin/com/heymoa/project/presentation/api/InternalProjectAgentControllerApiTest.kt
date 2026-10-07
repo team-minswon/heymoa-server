@@ -2,8 +2,10 @@ package com.heymoa.project.presentation.api
 
 import com.heymoa.agentchat.application.AgentApprovalExecutionRepository
 import com.heymoa.agentchat.application.AgentChatTurnRepository
+import com.heymoa.agentchat.domain.AgentApprovalExecution
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.AgentWriteOperation
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.project.application.GetProjectTasksService
 import com.heymoa.project.application.UpdateProjectTaskService
@@ -252,6 +254,49 @@ class InternalProjectAgentControllerApiTest(
         assertThat(executions.find(approvalId, "0")).isNull()
     }
 
+    @Test
+    fun `노트 카드 턴에서 다른 프로젝트의 할 일 수정은 범위 밖으로 거절하고 할 일을 바꾸지 않는다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
+        val other = requireNotNull(fixtures.project(t.f.workspace, "다른 프로젝트").id)
+        val task = fixtures.task(other, CARD_CONTENT)
+        val approvalId = fixtures.toolApproval(t, AgentWriteOperation.TASK_UPDATE)
+
+        patch(t, task, approvalId, CHANGE).statusCode(403).body("error.code", equalTo("AGENT_SCOPE_DENIED"))
+
+        assertThat(getTasks(t.userId, t.workspaceId, other).single().content).isEqualTo(CARD_CONTENT)
+        assertThat(executions.find(approvalId, AgentApprovalExecution.SINGLE_ITEM_KEY)).isNull()
+    }
+
+    @Test
+    fun `노트 카드 턴은 그 노트가 속한 프로젝트의 할 일을 바꾼다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
+        val task = fixtures.task(t.f.projectId, CARD_CONTENT)
+
+        patch(t, task, fixtures.toolApproval(t, AgentWriteOperation.TASK_UPDATE), CHANGE).statusCode(200)
+
+        assertThat(contents(t)).containsEntry(requireNotNull(task.id), "에이전트가 바꾼 내용")
+    }
+
+    @Test
+    fun `프로젝트 카드 턴은 그 프로젝트에 할 일을 만든다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.PROJECT)
+
+        create(t, fixtures.toolApproval(t, AgentWriteOperation.TASK_CREATE)).statusCode(201)
+
+        assertThat(contents(t).values).containsExactly("에이전트가 만든 할 일")
+    }
+
+    @Test
+    fun `카드가 없는 턴은 워크스페이스의 다른 프로젝트 할 일도 바꾼다`() {
+        val t = fixtures.liveTurn()
+        val other = requireNotNull(fixtures.project(t.f.workspace, "다른 프로젝트").id)
+        val task = fixtures.task(other, CARD_CONTENT)
+
+        patch(t, task, fixtures.toolApproval(t, AgentWriteOperation.TASK_UPDATE), CHANGE).statusCode(200)
+
+        assertThat(getTasks(t.userId, t.workspaceId, other).single().content).isEqualTo("에이전트가 바꾼 내용")
+    }
+
     private fun humanEdit(
         t: LiveTurn,
         task: ProjectTask,
@@ -323,7 +368,7 @@ class InternalProjectAgentControllerApiTest(
             .put(
                 "/internal/v1/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}",
                 t.workspaceId,
-                t.f.projectId,
+                task.projectId,
                 requireNotNull(task.id),
             )
             .then()
@@ -342,5 +387,6 @@ class InternalProjectAgentControllerApiTest(
 
     private companion object {
         const val CARD_CONTENT = "카드에 보인 내용"
+        const val CHANGE = """{"content":{"value":"에이전트가 바꾼 내용","before":"$CARD_CONTENT"}}"""
     }
 }

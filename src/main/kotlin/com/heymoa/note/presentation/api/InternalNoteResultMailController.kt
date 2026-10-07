@@ -1,5 +1,6 @@
 package com.heymoa.note.presentation.api
 
+import com.heymoa.agentchat.domain.AgentScopeTarget
 import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.domain.AgentWriteTargetKind
 import com.heymoa.agentchat.presentation.api.AgentApi
@@ -23,7 +24,11 @@ import org.springframework.web.bind.annotation.RestController
 @AgentApi
 @RestController
 class InternalNoteResultMailController(private val sendNoteResultMail: SendNoteResultMailService) {
-    @ApprovedAgentWrite(AgentWriteOperation.NOTE_RESULT_MAIL_SEND)
+    @ApprovedAgentWrite(
+        AgentWriteOperation.NOTE_RESULT_MAIL_SEND,
+        scope = AgentScopeTarget.NOTE,
+        scopeVariable = "noteId",
+    )
     @PostMapping("/internal/v1/notes/{noteId}/result-mails")
     fun sendResultMail(
         @PathVariable noteId: String,

@@ -1,5 +1,6 @@
 package com.heymoa.workspace.presentation.api
 
+import com.heymoa.agentchat.domain.AgentScopeTarget
 import com.heymoa.agentchat.presentation.api.AgentApi
 import com.heymoa.agentchat.presentation.api.AgentRead
 import com.heymoa.common.presentation.api.response.AppResponse
@@ -22,7 +23,7 @@ class InternalWorkspaceAgentController(
     private val getWorkspaceMembersService: GetWorkspaceMembersService,
     private val getWorkspaceGuestsService: GetWorkspaceGuestsService,
 ) {
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.NONE)
     @GetMapping("/internal/v1/workspaces/{workspaceId}/members")
     fun getWorkspaceMembers(
         @PathVariable workspaceId: String,
@@ -34,7 +35,7 @@ class InternalWorkspaceAgentController(
         return ResponseEntity.ok(AppResponse.success(response))
     }
 
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.NONE)
     @GetMapping("/internal/v1/workspaces/{workspaceId}/guests")
     fun getWorkspaceGuests(
         @PathVariable workspaceId: String,

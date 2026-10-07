@@ -1,6 +1,7 @@
 package com.heymoa.note.presentation.api
 
 import com.heymoa.agentchat.domain.AgentWriteOperation
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.UpdateNoteCommand
@@ -89,14 +90,45 @@ class InternalNoteAgentControllerApiTest(
         assertThat(emailKeys(body)).isEmpty()
     }
 
+    @Test
+    fun `노트 카드 턴에서 같은 프로젝트의 다른 노트는 범위 밖으로 읽지 못한다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
+        val other = requireNotNull(fixtures.note(t.f.project, "다른 회의").id)
+
+        readNote(t, other).statusCode(403).body("error.code", equalTo("AGENT_SCOPE_DENIED"))
+        readNote(t, t.f.noteId).statusCode(200)
+    }
+
+    @Test
+    fun `프로젝트 카드 턴은 그 프로젝트의 다른 노트 제목을 바꾼다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.PROJECT)
+        val other = fixtures.note(t.f.project, "다른 회의")
+
+        patchTitle(t, fixtures.toolApproval(t, AgentWriteOperation.NOTE_UPDATE), other.title, requireNotNull(other.id))
+            .statusCode(200)
+            .body("data.data.title", equalTo("에이전트 제목"))
+    }
+
+    private fun readNote(t: LiveTurn, noteId: String): ValidatableResponse =
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParam("requestedBy", t.userId)
+            .queryParam("turnId", t.turnId)
+            .get("/internal/v1/notes/{noteId}", noteId)
+            .then()
+
     private fun createNote(t: LiveTurn, approvalId: String): ValidatableResponse = write(approvalId, t)
         .body("""{"title":"에이전트 회의"}""")
         .post("/internal/v1/projects/{projectId}/notes", t.f.projectId)
         .then()
 
-    private fun patchTitle(t: LiveTurn, approvalId: String, before: String): ValidatableResponse = write(approvalId, t)
+    private fun patchTitle(
+        t: LiveTurn,
+        approvalId: String,
+        before: String,
+        noteId: String = t.f.noteId,
+    ): ValidatableResponse = write(approvalId, t)
         .body("""{"title":{"value":"에이전트 제목","before":"$before"}}""")
-        .patch("/internal/v1/notes/{noteId}", t.f.noteId)
+        .patch("/internal/v1/notes/{noteId}", noteId)
         .then()
 
     private fun write(approvalId: String, t: LiveTurn): RequestSpecification =

@@ -1,11 +1,15 @@
 package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentApprovalExecutionRepository
+import com.heymoa.agentchat.application.AgentChatMessageRepository
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.ToolApprovalRepository
 import com.heymoa.agentchat.domain.AgentApprovalExecution
+import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.AgentWriteOperation
+import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
@@ -32,6 +36,7 @@ class AgentApiAspectApiTest(
     private val members: WorkspaceMemberRepository,
     private val controller: AgentApiFixtureController,
     private val executions: AgentApprovalExecutionRepository,
+    private val messages: AgentChatMessageRepository,
 ) : AbstractApiTest() {
     @BeforeEach
     fun resetCalls() {
@@ -239,6 +244,71 @@ class AgentApiAspectApiTest(
         }
     }
 
+    @Test
+    fun `노트 카드 턴에서 같은 프로젝트의 다른 노트는 범위 밖으로 거절하고 서비스를 부르지 않는다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
+        val other = requireNotNull(fixtures.note(t.f.project, "다른 회의").id)
+
+        noteRead(t, other).statusCode(403).body("error.code", equalTo(SCOPE_DENIED))
+        noteWrite(fixtures.toolApproval(t, AgentWriteOperation.NOTE_UPDATE), t, other)
+            .statusCode(403)
+            .body("error.code", equalTo(SCOPE_DENIED))
+
+        assertThat(controller.calls.get()).isZero()
+        noteRead(t, t.f.noteId).statusCode(200)
+    }
+
+    @Test
+    fun `범위 밖 거절은 승인을 요청에 묶지 않아 같은 승인으로 범위 안 쓰기가 통과한다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
+        val other = requireNotNull(fixtures.note(t.f.project, "다른 회의").id)
+        val approvalId = fixtures.toolApproval(t, AgentWriteOperation.NOTE_UPDATE)
+
+        noteWrite(approvalId, t, other).statusCode(403).body("error.code", equalTo(SCOPE_DENIED))
+        assertThat(approvals.findById(approvalId)?.requestHash).isNull()
+        noteWrite(approvalId, t, t.f.noteId).statusCode(200)
+
+        assertThat(controller.calls.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `쓰기의 범위는 승인한 턴의 카드로 보고 대화의 다른 질문에 붙인 카드는 보지 않는다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
+        val other = requireNotNull(fixtures.note(t.f.project, "다른 회의").id)
+        val approvalId = fixtures.toolApproval(t, AgentWriteOperation.NOTE_UPDATE)
+        // 승인한 턴 뒤에 다른 카드를 붙인 질문 행. 살아 있는 턴이 하나뿐이라 실제 다음 턴은 승인 턴이 끝나야 생긴다
+        messages.save(AgentChatMessage.createUser(t.chatId, null, "다음 질문", listOf(ScopeRef(ScopeRefKind.NOTE, other))))
+
+        noteWrite(approvalId, t, other).statusCode(403).body("error.code", equalTo(SCOPE_DENIED))
+        noteWrite(approvalId, t, t.f.noteId).statusCode(200)
+    }
+
+    @Test
+    fun `프로젝트 카드 턴은 그 프로젝트의 노트를 쓰고 카드가 없는 턴은 워크스페이스의 노트를 쓴다`() {
+        val carded = fixtures.liveTurn(card = ScopeRefKind.PROJECT)
+        val sibling = requireNotNull(fixtures.note(carded.f.project, "같은 프로젝트 회의").id)
+        val plain = fixtures.liveTurn()
+        val elsewhere = requireNotNull(fixtures.note(fixtures.project(plain.f.workspace, "다른 프로젝트")).id)
+
+        noteWrite(fixtures.toolApproval(carded, AgentWriteOperation.NOTE_UPDATE), carded, sibling).statusCode(200)
+        noteWrite(fixtures.toolApproval(plain, AgentWriteOperation.NOTE_UPDATE), plain, elsewhere).statusCode(200)
+
+        assertThat(controller.calls.get()).isEqualTo(2)
+    }
+
+    private fun noteWrite(approvalId: String, t: LiveTurn, noteId: String): ValidatableResponse =
+        given().header(TOKEN_HEADER, TOKEN)
+            .queryParam("approvalId", approvalId)
+            .queryParam("requestedBy", t.userId)
+            .post("/internal/v1/test/agent-api/notes/{noteId}/writes", noteId)
+            .then()
+
+    private fun noteRead(t: LiveTurn, noteId: String): ValidatableResponse = given().header(TOKEN_HEADER, TOKEN)
+        .queryParam("turnId", t.turnId)
+        .queryParam("requestedBy", t.userId)
+        .get("/internal/v1/test/agent-api/notes/{noteId}/reads", noteId)
+        .then()
+
     private fun approval(
         t: LiveTurn,
         tool: String = AgentWriteOperation.NOTE_CREATE.toolName,
@@ -267,5 +337,6 @@ class AgentApiAspectApiTest(
         const val TOKEN_HEADER = "X-Internal-Token"
         const val TOKEN = "test-internal-token"
         const val INVALID = "AGENT_APPROVAL_INVALID"
+        const val SCOPE_DENIED = "AGENT_SCOPE_DENIED"
     }
 }

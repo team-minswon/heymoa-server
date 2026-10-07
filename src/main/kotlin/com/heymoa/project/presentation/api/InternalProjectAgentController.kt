@@ -1,5 +1,6 @@
 package com.heymoa.project.presentation.api
 
+import com.heymoa.agentchat.domain.AgentScopeTarget
 import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.domain.AgentWriteTargetKind
 import com.heymoa.agentchat.presentation.api.AgentApi
@@ -61,7 +62,7 @@ class InternalProjectAgentController(
     private val patchTask: PatchProjectTaskHandler,
     private val runner: AgentWriteRunner,
 ) {
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.WORKSPACE)
     @GetMapping("/internal/v1/workspaces/{workspaceId}/projects")
     fun getProjects(
         @PathVariable workspaceId: String,
@@ -72,7 +73,7 @@ class InternalProjectAgentController(
         return ResponseEntity.ok(AppResponse.success(ProjectListResponse(projects.map(ProjectResponse::from))))
     }
 
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.PROJECT, scopeVariable = "projectId")
     @GetMapping("/internal/v1/workspaces/{workspaceId}/projects/{projectId}")
     fun getProject(
         @PathVariable workspaceId: String,
@@ -84,7 +85,7 @@ class InternalProjectAgentController(
         return ResponseEntity.ok(AppResponse.success(ProjectResponse.from(project)))
     }
 
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.WORKSPACE)
     @GetMapping("/internal/v1/workspaces/{workspaceId}/tasks")
     fun getWorkspaceTasks(
         @PathVariable workspaceId: String,
@@ -96,7 +97,7 @@ class InternalProjectAgentController(
     }
 
     /** 조건은 모두 선택이고 AND 로 합친다. `assignee` 는 `none`·`me`·계정 ID 이다. */
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.WORKSPACE)
     @GetMapping("/internal/v1/workspaces/{workspaceId}/tasks/search")
     fun searchWorkspaceTasks(
         @PathVariable workspaceId: String,
@@ -114,7 +115,7 @@ class InternalProjectAgentController(
         return ResponseEntity.ok(AppResponse.success(ProjectTaskListResponse(tasks.map(ProjectTaskResponse::from))))
     }
 
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.TASK, scopeVariable = "projectId")
     @GetMapping("/internal/v1/workspaces/{workspaceId}/projects/{projectId}/tasks")
     fun getProjectTasks(
         @PathVariable workspaceId: String,
@@ -126,7 +127,7 @@ class InternalProjectAgentController(
         return ResponseEntity.ok(AppResponse.success(ProjectTaskListResponse(tasks.map(ProjectTaskResponse::from))))
     }
 
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.TASK, scopeVariable = "projectId")
     @GetMapping("/internal/v1/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}/revisions")
     fun getProjectTaskRevisions(
         @PathVariable workspaceId: String,
@@ -141,7 +142,7 @@ class InternalProjectAgentController(
         )
     }
 
-    @ApprovedAgentWrite(AgentWriteOperation.TASK_CREATE)
+    @ApprovedAgentWrite(AgentWriteOperation.TASK_CREATE, scope = AgentScopeTarget.TASK, scopeVariable = "projectId")
     @PostMapping("/internal/v1/workspaces/{workspaceId}/projects/{projectId}/tasks")
     fun createProjectTask(
         @PathVariable workspaceId: String,
@@ -154,7 +155,7 @@ class InternalProjectAgentController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response))
     }
 
-    @ApprovedAgentWrite(AgentWriteOperation.TASK_UPDATE)
+    @ApprovedAgentWrite(AgentWriteOperation.TASK_UPDATE, scope = AgentScopeTarget.TASK, scopeVariable = "projectId")
     @PutMapping("/internal/v1/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}")
     fun updateProjectTask(
         @PathVariable workspaceId: String,
@@ -169,7 +170,7 @@ class InternalProjectAgentController(
     }
 
     /** 항목마다 따로 만든다. 한 항목이 권한·상태로 거절돼도 나머지는 만들어지고, 같은 승인으로 다시 와도 끝난 항목은 다시 안 만든다. */
-    @ApprovedAgentWrite(AgentWriteOperation.TASKS_BATCH_CREATE, perItem = true)
+    @ApprovedAgentWrite(AgentWriteOperation.TASKS_BATCH_CREATE, scope = AgentScopeTarget.TASK, perItem = true)
     @PostMapping("/internal/v1/workspaces/{workspaceId}/tasks/batch")
     fun createProjectTasks(
         @PathVariable workspaceId: String,
@@ -185,7 +186,7 @@ class InternalProjectAgentController(
     }
 
     /** 항목마다 따로 바꾼 필드만 덮는다. 한 항목이 권한·상태·삭제로 거절돼도 나머지는 반영된다. */
-    @ApprovedAgentWrite(AgentWriteOperation.TASKS_BATCH_UPDATE, perItem = true)
+    @ApprovedAgentWrite(AgentWriteOperation.TASKS_BATCH_UPDATE, scope = AgentScopeTarget.TASK, perItem = true)
     @PatchMapping("/internal/v1/workspaces/{workspaceId}/tasks/batch")
     fun updateProjectTasks(
         @PathVariable workspaceId: String,

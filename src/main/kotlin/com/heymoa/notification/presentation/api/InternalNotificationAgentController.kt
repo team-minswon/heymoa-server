@@ -1,5 +1,6 @@
 package com.heymoa.notification.presentation.api
 
+import com.heymoa.agentchat.domain.AgentScopeTarget
 import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.domain.AgentWriteTargetKind
 import com.heymoa.agentchat.presentation.api.AgentApi
@@ -18,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController
 @AgentApi
 @RestController
 class InternalNotificationAgentController(private val markNotificationReadService: MarkNotificationReadService) {
-    @ApprovedAgentWrite(AgentWriteOperation.NOTIFICATION_READ)
+    @ApprovedAgentWrite(AgentWriteOperation.NOTIFICATION_READ, scope = AgentScopeTarget.NONE)
     @PutMapping("/internal/v1/notifications/{notificationId}/read")
     fun markNotificationRead(
         @PathVariable notificationId: String,

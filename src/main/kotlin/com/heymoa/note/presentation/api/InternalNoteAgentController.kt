@@ -1,5 +1,6 @@
 package com.heymoa.note.presentation.api
 
+import com.heymoa.agentchat.domain.AgentScopeTarget
 import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.domain.AgentWriteTargetKind
 import com.heymoa.agentchat.presentation.api.AgentApi
@@ -69,7 +70,7 @@ class InternalNoteAgentController(
     private val createGuestParticipant: CreateNoteGuestParticipantService,
     private val replaceGuestParticipants: ReplaceNoteGuestParticipantsService,
 ) {
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @GetMapping("/internal/v1/notes/{noteId}")
     fun getNote(
         @PathVariable noteId: String,
@@ -80,7 +81,7 @@ class InternalNoteAgentController(
         return ResponseEntity.ok(AppResponse.success(InternalNoteResponse.from(result)))
     }
 
-    @AgentRead
+    @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @GetMapping("/internal/v1/notes/{noteId}/agendas")
     fun getNoteAgendas(
         @PathVariable noteId: String,
@@ -91,7 +92,7 @@ class InternalNoteAgentController(
         return ResponseEntity.ok(AppResponse.success(NoteAgendaListResponse(agendas)))
     }
 
-    @ApprovedAgentWrite(AgentWriteOperation.NOTE_CREATE)
+    @ApprovedAgentWrite(AgentWriteOperation.NOTE_CREATE, scope = AgentScopeTarget.PROJECT, scopeVariable = "projectId")
     @PostMapping("/internal/v1/projects/{projectId}/notes")
     fun createNote(
         @PathVariable projectId: String,
@@ -108,7 +109,7 @@ class InternalNoteAgentController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response))
     }
 
-    @ApprovedAgentWrite(AgentWriteOperation.NOTE_UPDATE)
+    @ApprovedAgentWrite(AgentWriteOperation.NOTE_UPDATE, scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @PatchMapping("/internal/v1/notes/{noteId}")
     fun updateNote(
         @PathVariable noteId: String,
@@ -127,7 +128,7 @@ class InternalNoteAgentController(
         return ResponseEntity.ok(AppResponse.success(response))
     }
 
-    @ApprovedAgentWrite(AgentWriteOperation.AGENDA_CREATE)
+    @ApprovedAgentWrite(AgentWriteOperation.AGENDA_CREATE, scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @PostMapping("/internal/v1/notes/{noteId}/agendas")
     fun createNoteAgenda(
         @PathVariable noteId: String,
@@ -141,7 +142,7 @@ class InternalNoteAgentController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response))
     }
 
-    @ApprovedAgentWrite(AgentWriteOperation.AGENDA_UPDATE)
+    @ApprovedAgentWrite(AgentWriteOperation.AGENDA_UPDATE, scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @PutMapping("/internal/v1/notes/{noteId}/agendas/{agendaId}")
     fun updateNoteAgenda(
         @PathVariable noteId: String,
@@ -162,7 +163,7 @@ class InternalNoteAgentController(
     }
 
     /** 지운 뒤에는 돌려줄 안건이 없어 `data` 없이 `target` 만 싣습니다. */
-    @ApprovedAgentWrite(AgentWriteOperation.AGENDA_DELETE)
+    @ApprovedAgentWrite(AgentWriteOperation.AGENDA_DELETE, scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @DeleteMapping("/internal/v1/notes/{noteId}/agendas/{agendaId}")
     fun deleteNoteAgenda(
         @PathVariable noteId: String,
@@ -176,7 +177,11 @@ class InternalNoteAgentController(
         )
     }
 
-    @ApprovedAgentWrite(AgentWriteOperation.NOTE_PARTICIPANTS_REPLACE)
+    @ApprovedAgentWrite(
+        AgentWriteOperation.NOTE_PARTICIPANTS_REPLACE,
+        scope = AgentScopeTarget.NOTE,
+        scopeVariable = "noteId",
+    )
     @PutMapping("/internal/v1/notes/{noteId}/participants")
     fun replaceNoteParticipants(
         @PathVariable noteId: String,
@@ -194,7 +199,11 @@ class InternalNoteAgentController(
         return ResponseEntity.ok(AppResponse.success(response))
     }
 
-    @ApprovedAgentWrite(AgentWriteOperation.NOTE_GUEST_PARTICIPANT_CREATE)
+    @ApprovedAgentWrite(
+        AgentWriteOperation.NOTE_GUEST_PARTICIPANT_CREATE,
+        scope = AgentScopeTarget.NOTE,
+        scopeVariable = "noteId",
+    )
     @PostMapping("/internal/v1/notes/{noteId}/participants/guests")
     fun createNoteGuestParticipant(
         @PathVariable noteId: String,
@@ -212,7 +221,11 @@ class InternalNoteAgentController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response))
     }
 
-    @ApprovedAgentWrite(AgentWriteOperation.NOTE_GUEST_PARTICIPANTS_REPLACE)
+    @ApprovedAgentWrite(
+        AgentWriteOperation.NOTE_GUEST_PARTICIPANTS_REPLACE,
+        scope = AgentScopeTarget.NOTE,
+        scopeVariable = "noteId",
+    )
     @PutMapping("/internal/v1/notes/{noteId}/participants/guests")
     fun replaceNoteGuestParticipants(
         @PathVariable noteId: String,
