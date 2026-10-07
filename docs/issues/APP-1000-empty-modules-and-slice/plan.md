@@ -93,7 +93,7 @@ realtime     SliceRealtimeBean(@Component+@Transactional, core 서비스를 부�
 | `HandoverReceiver` 클래스 | `TranscriptionStreamHandlerHandoverTest` | I31 |
 | `UtteranceWriter` 클래스 | `UtteranceWriterTest` | I31 |
 | `NoteTopicMetrics.Companion.classify` | `NoteTopicMetricsTest` | I30 |
-| `S3AudioObjectStore` 의 `internal constructor` | `S3AudioObjectStoreIT` | I28 |
+| `S3AudioObjectStore` 의 `internal constructor` | `S3AudioObjectStoreIT` | I28 — APP-990 이 공개로 열었다. 테스트가 `infra` 로 옮겨질 때 `internal` 로 되돌린다 |
 
 ### 열 필요 없음 — 소유 클래스와 쓰는 곳이 같은 모듈에 남는다
 
