@@ -17,6 +17,7 @@ import java.time.Clock
 @Service
 class AcceptWorkspaceInvitationByTokenService(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
+    private val invitationPendingHandler: InvitationPendingHandler,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
     private val userRepository: UserRepository,
     private val invitationTokenCodec: InvitationTokenCodec,
@@ -29,7 +30,7 @@ class AcceptWorkspaceInvitationByTokenService(
     operator fun invoke(token: String, userId: String): WorkspaceInvitationResult {
         val invitation = workspaceInvitationRepository.findByTokenDigestForUpdate(invitationTokenCodec.digest(token))
             ?: throw InvitationNotFoundException()
-        invitation.requirePendingAt(clock.instant())
+        invitationPendingHandler.require(invitation, clock.instant())
         val user = userRepository.findById(userId) ?: throw UserNotFoundException()
         // inviteeEmail은 엔티티가 정규화해 두었다 — 유저 입력인 이쪽만 같은 규칙으로 맞춘다
         if (WorkspaceInvitation.normalizeEmail(user.email) != invitation.inviteeEmail) {
@@ -44,11 +45,13 @@ class AcceptWorkspaceInvitationByTokenService(
             invitation.assignInvitee(userId)
         }
         workspaceMemberRepository.save(
-            WorkspaceMember(workspaceId = invitation.workspaceId, userId = userId, role = invitation.role),
+            WorkspaceMember.create(workspaceId = invitation.workspaceId, userId = userId, role = invitation.role),
         )
         invitation.accept()
+        // 초대 대상 연결과 수락 두 변경을 한 번에 저장한다
+        val accepted = workspaceInvitationRepository.save(invitation)
 
         log.info("워크스페이스 초대 토큰 수락 완료: invitationId={}, userId={}", invitation.id, userId)
-        return WorkspaceInvitationResult.from(invitation)
+        return WorkspaceInvitationResult.from(accepted)
     }
 }

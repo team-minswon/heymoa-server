@@ -27,8 +27,3 @@ com/heymoa/project/domain/ProjectSummaryStatementSource.kt
 com/heymoa/project/domain/ProjectTask.kt
 com/heymoa/project/domain/ProjectTaskRevision.kt
 com/heymoa/shared/domain/KnowledgeReference.kt
-com/heymoa/user/domain/User.kt
-com/heymoa/workspace/domain/Workspace.kt
-com/heymoa/workspace/domain/WorkspaceGuest.kt
-com/heymoa/workspace/domain/WorkspaceInvitation.kt
-com/heymoa/workspace/domain/WorkspaceMember.kt

@@ -3,8 +3,8 @@ package com.heymoa.user.presentation.api
 import com.heymoa.auth.application.TokenProvider
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.UserStore
 import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
 import io.restassured.RestAssured.given
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasKey
@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test
 
 class UserControllerApiTest(
     private val fixtures: Fixtures,
-    private val userJpaRepository: UserJpaRepository,
+    private val userStore: UserStore,
     // 존재하지 않는 사용자 ID로 직접 토큰을 발급하는 테스트가 있어 이것만 남긴다.
     private val tokenProvider: TokenProvider,
 ) : AbstractApiTest() {

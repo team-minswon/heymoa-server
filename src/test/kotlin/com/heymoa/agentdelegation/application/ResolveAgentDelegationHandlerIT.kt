@@ -5,8 +5,8 @@ import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.support.oauth.AgentOAuthTestClient
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
@@ -19,7 +19,7 @@ class ResolveAgentDelegationHandlerIT(
     private val resolveAgentDelegationHandler: ResolveAgentDelegationHandler,
     private val revokeAgentDelegationService: RevokeAgentDelegationService,
     private val delegationJpaRepository: AgentDelegationJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val workspaceMemberStore: WorkspaceMemberStore,
     private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
     private val oauth: AgentOAuthTestClient,
@@ -89,8 +89,8 @@ class ResolveAgentDelegationHandlerIT(
         val workspace = fixtures.workspace()
         val member = fixtures.addMember(workspace)
         val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
-        workspaceMemberJpaRepository.delete(
-            requireNotNull(workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(workspace.id!!, member.id!!)),
+        workspaceMemberStore.delete(
+            requireNotNull(workspaceMemberStore.findByWorkspaceIdAndUserId(workspace.id!!, member.id!!)),
         )
 
         assertThat(resolveAgentDelegationHandler.resolve(created.token, Instant.now())).isNull()
@@ -164,8 +164,8 @@ class ResolveAgentDelegationHandlerIT(
         val workspace = fixtures.workspace()
         val member = fixtures.addMember(workspace)
         val issued = oauth.issuedAccessToken(requireNotNull(member.id), requireNotNull(workspace.id))
-        workspaceMemberJpaRepository.delete(
-            requireNotNull(workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(workspace.id!!, member.id!!)),
+        workspaceMemberStore.delete(
+            requireNotNull(workspaceMemberStore.findByWorkspaceIdAndUserId(workspace.id!!, member.id!!)),
         )
 
         assertThat(resolveAgentDelegationHandler.resolve(issued.token, Instant.now())).isNull()

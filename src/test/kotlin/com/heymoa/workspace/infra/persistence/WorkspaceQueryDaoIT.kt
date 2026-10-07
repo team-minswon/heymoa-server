@@ -1,8 +1,10 @@
 package com.heymoa.workspace.infra.persistence
 
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.UserStore
+import com.heymoa.support.fixture.WorkspaceMemberStore
+import com.heymoa.support.fixture.WorkspaceStore
 import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.WorkspaceQueryDao
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMember
@@ -12,9 +14,9 @@ import org.junit.jupiter.api.Test
 
 class WorkspaceQueryDaoIT(
     private val workspaceQueryDao: WorkspaceQueryDao,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
+    private val workspaceStore: WorkspaceStore,
+    private val workspaceMemberStore: WorkspaceMemberStore,
+    private val userStore: UserStore,
 ) : AbstractIntegrationTest() {
     /**
      * **정렬 기준이 워크스페이스가 아니라 멤버십이라는 것이 이 테스트의 전부다.**
@@ -23,26 +25,26 @@ class WorkspaceQueryDaoIT(
      */
     @Test
     fun `참여 워크스페이스만 합류한 순서로 조회한다`() {
-        val oldWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("오래된 팀"))
-        val newWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("새 팀", "설명"))
-        val outsiderWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("외부 워크스페이스"))
+        val oldWorkspace = workspaceStore.saveAndFlush(Workspace.create("오래된 팀"))
+        val newWorkspace = workspaceStore.saveAndFlush(Workspace.create("새 팀", "설명"))
+        val outsiderWorkspace = workspaceStore.saveAndFlush(Workspace.create("외부 워크스페이스"))
         val oldWorkspaceId = requireNotNull(oldWorkspace.id)
         val newWorkspaceId = requireNotNull(newWorkspace.id)
         val outsiderWorkspaceId = requireNotNull(outsiderWorkspace.id)
-        val firstUser = userJpaRepository.saveAndFlush(User("첫 번째 사용자", "first@example.com", null))
-        val secondUser = userJpaRepository.saveAndFlush(User("두 번째 사용자", "second@example.com", null))
+        val firstUser = userStore.saveAndFlush(User.create("첫 번째 사용자", "first@example.com", null))
+        val secondUser = userStore.saveAndFlush(User.create("두 번째 사용자", "second@example.com", null))
         val firstUserId = requireNotNull(firstUser.id)
         val secondUserId = requireNotNull(secondUser.id)
 
         // 새 팀에 먼저 합류하고 오래된 팀에 나중에 합류한다
-        workspaceMemberJpaRepository.saveAndFlush(
-            WorkspaceMember(newWorkspaceId, firstUserId, WorkspaceMemberRole.ADMIN),
+        workspaceMemberStore.saveAndFlush(
+            WorkspaceMember.create(newWorkspaceId, firstUserId, WorkspaceMemberRole.ADMIN),
         )
-        workspaceMemberJpaRepository.saveAndFlush(
-            WorkspaceMember(oldWorkspaceId, firstUserId, WorkspaceMemberRole.MEMBER),
+        workspaceMemberStore.saveAndFlush(
+            WorkspaceMember.create(oldWorkspaceId, firstUserId, WorkspaceMemberRole.MEMBER),
         )
-        workspaceMemberJpaRepository.saveAndFlush(
-            WorkspaceMember(outsiderWorkspaceId, secondUserId, WorkspaceMemberRole.ADMIN),
+        workspaceMemberStore.saveAndFlush(
+            WorkspaceMember.create(outsiderWorkspaceId, secondUserId, WorkspaceMemberRole.ADMIN),
         )
 
         val result = workspaceQueryDao.findAllByUserId(firstUserId)
@@ -53,18 +55,18 @@ class WorkspaceQueryDaoIT(
 
     @Test
     fun `멤버만 워크스페이스 상세 정보를 조회한다`() {
-        val targetWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀", "회의 기록"))
-        val outsiderWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("외부 워크스페이스"))
+        val targetWorkspace = workspaceStore.saveAndFlush(Workspace.create("제품팀", "회의 기록"))
+        val outsiderWorkspace = workspaceStore.saveAndFlush(Workspace.create("외부 워크스페이스"))
         val targetWorkspaceId = requireNotNull(targetWorkspace.id)
         val outsiderWorkspaceId = requireNotNull(outsiderWorkspace.id)
-        val member = userJpaRepository.saveAndFlush(User("멤버", "detail-member@example.com", null))
-        val outsider = userJpaRepository.saveAndFlush(User("외부 사용자", "detail-outsider@example.com", null))
+        val member = userStore.saveAndFlush(User.create("멤버", "detail-member@example.com", null))
+        val outsider = userStore.saveAndFlush(User.create("외부 사용자", "detail-outsider@example.com", null))
         val memberId = requireNotNull(member.id)
         val outsiderId = requireNotNull(outsider.id)
-        workspaceMemberJpaRepository.saveAllAndFlush(
+        workspaceMemberStore.saveAllAndFlush(
             listOf(
-                WorkspaceMember(targetWorkspaceId, memberId, WorkspaceMemberRole.MEMBER),
-                WorkspaceMember(outsiderWorkspaceId, outsiderId, WorkspaceMemberRole.ADMIN),
+                WorkspaceMember.create(targetWorkspaceId, memberId, WorkspaceMemberRole.MEMBER),
+                WorkspaceMember.create(outsiderWorkspaceId, outsiderId, WorkspaceMemberRole.ADMIN),
             ),
         )
 

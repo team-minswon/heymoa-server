@@ -37,6 +37,7 @@ class ChangeWorkspaceMemberRoleService(
             workspaceMemberChangeHandler.requireAdminRemains(target)
         }
         target.changeRole(role)
+        workspaceMemberRepository.save(target)
         log.info(
             "워크스페이스 멤버 역할 변경 완료: workspaceId={}, userId={}, targetUserId={}, role={}",
             workspaceId,

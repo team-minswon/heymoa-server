@@ -5,10 +5,10 @@ import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.infra.persistence.AccountJpaRepository
 import com.heymoa.auth.infra.persistence.SessionJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.support.fixture.UserStore
+import com.heymoa.support.fixture.WorkspaceMemberStore
+import com.heymoa.support.fixture.WorkspaceStore
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -16,9 +16,9 @@ import org.springframework.dao.DataAccessException
 
 class OAuth2LoginServiceIT(
     private val oauth2LoginService: OAuth2LoginService,
-    private val userJpaRepository: UserJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val userStore: UserStore,
+    private val workspaceStore: WorkspaceStore,
+    private val workspaceMemberStore: WorkspaceMemberStore,
     private val accountJpaRepository: AccountJpaRepository,
     private val sessionJpaRepository: SessionJpaRepository,
 ) : AbstractIntegrationTest() {
@@ -26,13 +26,13 @@ class OAuth2LoginServiceIT(
     fun `신규 Google 로그인은 사용자 계정 워크스페이스 멤버십과 세션을 함께 만든다`() {
         oauth2LoginService(command())
 
-        assertThat(userJpaRepository.count()).isEqualTo(1)
-        assertThat(workspaceJpaRepository.count()).isEqualTo(1)
-        assertThat(workspaceMemberJpaRepository.count()).isEqualTo(1)
+        assertThat(userStore.count()).isEqualTo(1)
+        assertThat(workspaceStore.count()).isEqualTo(1)
+        assertThat(workspaceMemberStore.count()).isEqualTo(1)
         assertThat(accountJpaRepository.count()).isEqualTo(1)
-        val user = userJpaRepository.findAll().single()
-        val workspace = workspaceJpaRepository.findAll().single()
-        val member = workspaceMemberJpaRepository.findAll().single()
+        val user = userStore.findAll().single()
+        val workspace = workspaceStore.findAll().single()
+        val member = workspaceMemberStore.findAll().single()
         assertThat(member.workspaceId).isEqualTo(workspace.id)
         assertThat(member.userId).isEqualTo(user.id)
         assertThat(member.role).isEqualTo(WorkspaceMemberRole.ADMIN)
@@ -47,9 +47,9 @@ class OAuth2LoginServiceIT(
 
         assertThatThrownBy { oauth2LoginService(command) }
             .isInstanceOf(DataAccessException::class.java)
-        assertThat(userJpaRepository.count()).isZero()
-        assertThat(workspaceJpaRepository.count()).isZero()
-        assertThat(workspaceMemberJpaRepository.count()).isZero()
+        assertThat(userStore.count()).isZero()
+        assertThat(workspaceStore.count()).isZero()
+        assertThat(workspaceMemberStore.count()).isZero()
         assertThat(accountJpaRepository.count()).isZero()
         assertThat(sessionJpaRepository.count()).isZero()
     }

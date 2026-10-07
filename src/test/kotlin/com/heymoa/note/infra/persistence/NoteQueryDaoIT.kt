@@ -7,10 +7,10 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
+import com.heymoa.support.fixture.UserStore
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -19,7 +19,7 @@ class NoteQueryDaoIT(
     private val noteQueryDao: NoteQueryDao,
     private val noteStore: NoteStore,
     private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
-    private val userJpaRepository: UserJpaRepository,
+    private val userStore: UserStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     /**

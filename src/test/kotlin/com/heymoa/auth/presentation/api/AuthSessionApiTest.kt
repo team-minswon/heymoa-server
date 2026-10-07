@@ -7,7 +7,7 @@ import com.heymoa.auth.infra.persistence.SessionJpaRepository
 import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.support.fixture.UserStore
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
@@ -24,7 +24,7 @@ import java.time.temporal.ChronoUnit
 class AuthSessionApiTest(
     private val fixtures: Fixtures,
     private val sessions: SessionJpaRepository,
-    private val users: UserJpaRepository,
+    private val users: UserStore,
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val authProperties: AuthProperties,
     private val jwtEncoder: JwtEncoder,

@@ -12,6 +12,7 @@ import java.time.Clock
 class CancelWorkspaceInvitationService(
     private val workspaceAccessHandler: WorkspaceAccessHandler,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
+    private val invitationPendingHandler: InvitationPendingHandler,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -25,10 +26,11 @@ class CancelWorkspaceInvitationService(
         if (invitation.workspaceId != workspaceId) {
             throw InvitationNotFoundException()
         }
-        invitation.requirePendingAt(clock.instant())
+        invitationPendingHandler.require(invitation, clock.instant())
         invitation.cancel()
+        val canceled = workspaceInvitationRepository.save(invitation)
 
         log.info("워크스페이스 초대 취소 완료: invitationId={}, userId={}", invitationId, userId)
-        return WorkspaceInvitationResult.from(invitation)
+        return WorkspaceInvitationResult.from(canceled)
     }
 }

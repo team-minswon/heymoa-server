@@ -3,6 +3,7 @@ package com.heymoa.workspace.application
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
 import com.heymoa.workspace.application.exception.InvitationExpiredException
@@ -13,7 +14,6 @@ import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -24,7 +24,7 @@ class AcceptWorkspaceInvitationServiceIT(
     private val acceptWorkspaceInvitationService: AcceptWorkspaceInvitationService,
     private val cancelWorkspaceInvitationService: CancelWorkspaceInvitationService,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val workspaceMemberStore: WorkspaceMemberStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
@@ -34,7 +34,7 @@ class AcceptWorkspaceInvitationServiceIT(
         val result = acceptWorkspaceInvitationService(f.invitationId, f.inviteeId)
 
         assertThat(result.status).isEqualTo(WorkspaceInvitationStatus.ACCEPTED)
-        val member = workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(f.workspaceId, f.inviteeId)
+        val member = workspaceMemberStore.findByWorkspaceIdAndUserId(f.workspaceId, f.inviteeId)
         assertThat(member).isNotNull()
         assertThat(member!!.role).isEqualTo(WorkspaceMemberRole.MEMBER)
         val invitation = requireNotNull(workspaceInvitationRepository.findById(f.invitationId))
@@ -75,8 +75,12 @@ class AcceptWorkspaceInvitationServiceIT(
         // 초대 생성과 수락이 경합하면 이미 멤버인 사용자에게 PENDING 초대가 남을 수 있다 —
         // 그 초대를 눌렀을 때 유니크 제약 500이 아니라 409가 나와야 한다
         val f = fixtures.pendingInvitation()
-        workspaceMemberJpaRepository.save(
-            WorkspaceMember(workspaceId = f.workspaceId, userId = f.inviteeId, role = WorkspaceMemberRole.MEMBER),
+        workspaceMemberStore.save(
+            WorkspaceMember.create(
+                workspaceId = f.workspaceId,
+                userId = f.inviteeId,
+                role = WorkspaceMemberRole.MEMBER,
+            ),
         )
 
         assertThatThrownBy { acceptWorkspaceInvitationService(f.invitationId, f.inviteeId) }
@@ -103,7 +107,7 @@ class AcceptWorkspaceInvitationServiceIT(
 
         assertThat(results.count { it.isSuccess }).isEqualTo(1)
         assertThat(results.mapNotNull { it.exceptionOrNull() }).allMatch { it is InvitationNotPendingException }
-        val members = workspaceMemberJpaRepository.findAll()
+        val members = workspaceMemberStore.findAll()
             .filter { it.workspaceId == f.workspaceId && it.userId == f.inviteeId }
         assertThat(members).hasSize(1)
     }
@@ -120,7 +124,7 @@ class AcceptWorkspaceInvitationServiceIT(
         assertThat(results.count { it.isSuccess }).isEqualTo(1)
         assertThat(results.mapNotNull { it.exceptionOrNull() }).allMatch { it is InvitationNotPendingException }
         val invitation = requireNotNull(workspaceInvitationRepository.findById(f.invitationId))
-        val member = workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(f.workspaceId, f.inviteeId)
+        val member = workspaceMemberStore.findByWorkspaceIdAndUserId(f.workspaceId, f.inviteeId)
         when (invitation.status) {
             WorkspaceInvitationStatus.ACCEPTED -> assertThat(member).isNotNull()
             WorkspaceInvitationStatus.CANCELED -> assertThat(member).isNull()

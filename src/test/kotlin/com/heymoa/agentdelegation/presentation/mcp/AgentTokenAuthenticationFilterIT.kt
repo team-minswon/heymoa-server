@@ -7,8 +7,8 @@ import com.heymoa.agentdelegation.domain.AgentDelegationUsageOutcome
 import com.heymoa.agentdelegation.infra.persistence.AgentDelegationUsageJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.support.mcp.McpTestClient
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -17,7 +17,7 @@ class AgentTokenAuthenticationFilterIT(
     private val createAgentDelegationService: CreateAgentDelegationService,
     private val revokeAgentDelegationService: RevokeAgentDelegationService,
     private val usageJpaRepository: AgentDelegationUsageJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val workspaceMemberStore: WorkspaceMemberStore,
     private val jdbcTemplate: JdbcTemplate,
     private val mcp: McpTestClient,
     private val fixtures: Fixtures,
@@ -36,9 +36,9 @@ class AgentTokenAuthenticationFilterIT(
             expired.delegationId,
         )
         val departed = delegation("떠남")
-        workspaceMemberJpaRepository.delete(
+        workspaceMemberStore.delete(
             requireNotNull(
-                workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(departed.workspaceId, departed.userId),
+                workspaceMemberStore.findByWorkspaceIdAndUserId(departed.workspaceId, departed.userId),
             ),
         )
 

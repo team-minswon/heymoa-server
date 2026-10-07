@@ -6,7 +6,6 @@ import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.note.infra.persistence.QNoteParticipantEntity
 import com.heymoa.workspace.application.WorkspaceGuestLinkQueryDao
 import com.heymoa.workspace.application.dto.GuestLinkPlanProjection
-import com.heymoa.workspace.application.dto.QGuestLinkPlanProjection
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
@@ -46,7 +45,7 @@ class WorkspaceGuestLinkQueryDaoImpl(private val queryFactory: JPAQueryFactory) 
 
         return queryFactory
             .select(
-                QGuestLinkPlanProjection(
+                QGuestLinkPlanRow(
                     guestParticipant.noteId,
                     noteEntity.title,
                     guestParticipant.id,
@@ -63,5 +62,6 @@ class WorkspaceGuestLinkQueryDaoImpl(private val queryFactory: JPAQueryFactory) 
             .where(guestParticipant.guestId.eq(guestId))
             .orderBy(noteEntity.createdAt.desc(), guestParticipant.noteId.asc())
             .fetch()
+            .map { it.toProjection() }
     }
 }

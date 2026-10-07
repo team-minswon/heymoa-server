@@ -3,9 +3,9 @@ package com.heymoa.integration.infra.persistence
 import com.heymoa.integration.application.ToolConnectionQueryDao
 import com.heymoa.integration.application.dto.ToolConnectionStatusProjection
 import com.heymoa.integration.infra.persistence.QToolConnectionEntity.Companion.toolConnectionEntity
-import com.heymoa.user.domain.QUser.Companion.user
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.user.infra.persistence.QUserEntity.Companion.userEntity as user
 
 @Repository
 class ToolConnectionQueryDaoImpl(private val queryFactory: JPAQueryFactory) : ToolConnectionQueryDao {

@@ -11,23 +11,34 @@ import java.time.Instant
 class WorkspaceInvitationRepositoryImpl(
     private val workspaceInvitationJpaRepository: WorkspaceInvitationJpaRepository,
 ) : WorkspaceInvitationRepository {
-    override fun save(invitation: WorkspaceInvitation): WorkspaceInvitation =
-        workspaceInvitationJpaRepository.saveAndFlush(invitation)
+    /**
+     * id 가 없으면 새 행이고, 있으면 저장된 행을 읽어 바뀐 값을 반영한다. 반환값은 id 와 감사 시각이 채워진 모델이다.
+     * **그 자리에서 flush 한다** — `uk_workspace_invitations_pending` 위반이 호출자의 `catch` 안에서 올라와야 하고, 같은
+     * 트랜잭션에서 옛 PENDING 을 EXPIRED 로 먼저 쓰고 새 PENDING 을 넣는 순서가 flush 때 INSERT 가 앞서 깨지지 않아야 한다.
+     */
+    override fun save(invitation: WorkspaceInvitation): WorkspaceInvitation {
+        val entity = invitation.id
+            ?.let { id -> requireNotNull(workspaceInvitationJpaRepository.findByIdOrNull(id)) { "초대가 없습니다: id=$id" } }
+            ?.also { it.reflect(invitation) }
+            ?: WorkspaceInvitationEntity.from(invitation)
+        return workspaceInvitationJpaRepository.saveAndFlush(entity).toDomain()
+    }
 
-    override fun findById(id: String): WorkspaceInvitation? = workspaceInvitationJpaRepository.findByIdOrNull(id)
+    override fun findById(id: String): WorkspaceInvitation? =
+        workspaceInvitationJpaRepository.findByIdOrNull(id)?.toDomain()
 
     override fun findByIdForUpdate(id: String): WorkspaceInvitation? =
-        workspaceInvitationJpaRepository.findByIdForUpdate(id)
+        workspaceInvitationJpaRepository.findByIdForUpdate(id)?.toDomain()
 
     override fun findByTokenDigestForUpdate(tokenDigest: String): WorkspaceInvitation? =
-        workspaceInvitationJpaRepository.findByTokenDigestForUpdate(tokenDigest)
+        workspaceInvitationJpaRepository.findByTokenDigestForUpdate(tokenDigest)?.toDomain()
 
     override fun findPendingForUpdate(workspaceId: String, inviteeEmail: String): WorkspaceInvitation? =
         workspaceInvitationJpaRepository.findByWorkspaceIdAndInviteeEmailAndStatusForUpdate(
             workspaceId,
             inviteeEmail,
             WorkspaceInvitationStatus.PENDING,
-        )
+        )?.toDomain()
 
     override fun countCreatedByInviterSince(inviterUserId: String, since: Instant): Long =
         workspaceInvitationJpaRepository.countByInviterUserIdAndCreatedAtGreaterThanEqual(inviterUserId, since)

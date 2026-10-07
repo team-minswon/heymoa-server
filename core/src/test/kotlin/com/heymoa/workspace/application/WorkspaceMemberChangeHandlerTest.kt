@@ -27,7 +27,7 @@ class WorkspaceMemberChangeHandlerTest :
         }
 
         describe("ADMIN 자리에서 빠지려는 멤버가") {
-            val admin = WorkspaceMember(WORKSPACE_ID, USER_ID, WorkspaceMemberRole.ADMIN)
+            val admin = WorkspaceMember.create(WORKSPACE_ID, USER_ID, WorkspaceMemberRole.ADMIN)
 
             it("마지막 관리자면 거부한다") {
                 admins(1)
@@ -44,7 +44,7 @@ class WorkspaceMemberChangeHandlerTest :
 
         describe("ADMIN 이 아닌 멤버는") {
             it("관리자 수를 세지 않고 통과한다") {
-                val member = WorkspaceMember(WORKSPACE_ID, USER_ID, WorkspaceMemberRole.MEMBER)
+                val member = WorkspaceMember.create(WORKSPACE_ID, USER_ID, WorkspaceMemberRole.MEMBER)
 
                 handler.requireAdminRemains(member)
 

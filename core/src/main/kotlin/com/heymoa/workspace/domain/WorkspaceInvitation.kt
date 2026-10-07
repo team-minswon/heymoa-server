@@ -1,59 +1,43 @@
 package com.heymoa.workspace.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
 import java.time.Instant
 
-@Entity
-@Table(name = "workspace_invitations")
+/**
+ * 워크스페이스 초대. 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `WorkspaceInvitationEntity` 가 한다(APP-997).
+ * [id] 와 감사 시각은 저장 전에는 null 이고 저장소의 `save` 가 돌려준 인스턴스에 채워진다. 상태 전이는 변경 감지로 저장되지
+ * 않으니 바꾼 서비스가 `save` 를 명시한다.
+ */
 class WorkspaceInvitation private constructor(
-    @Column(length = 13, nullable = false, updatable = false)
+    val id: String?,
     val workspaceId: String,
-    @Column(length = 13, nullable = false, updatable = false)
     val inviterUserId: String,
     inviteeUserId: String?,
-    inviteeEmail: String,
+    /** 저장 값은 [normalizeEmail] 을 지난다. */
+    val inviteeEmail: String,
     tokenDigest: String,
-    @Column(nullable = false, updatable = false)
     val expiresAt: Instant,
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20, nullable = false, updatable = false)
     val role: WorkspaceMemberRole,
-) : AuditableEntity() {
-    @Id
-    @Tsid
-    @Column(length = 13, nullable = false, updatable = false)
-    val id: String? = null
-
-    @Column(length = 255, nullable = false, updatable = false)
-    val inviteeEmail: String = normalizeEmail(inviteeEmail)
-
+    status: WorkspaceInvitationStatus,
+    emailSentAt: Instant?,
+    val createdAt: Instant?,
+    val updatedAt: Instant?,
+) {
     /**
      * **발송 직전에 다시 쓴다.** 평문 토큰은 링크에만 존재하고 DB 에는 digest 만 남으므로,
      * 발송을 나중에 하는 쪽이 링크를 재구성할 방법이 없다 -- 그래서 보내는 쪽이 발급한다.
      * 재시도하면 새 토큰이 나가고 앞 링크는 죽는다. 마지막 메일만 유효한 것이 맞다.
      */
-    @Column(length = 64, nullable = false)
     var tokenDigest: String = tokenDigest
-        protected set
+        private set
 
     // 미가입자 초대는 null로 시작해 토큰 수락 시점에 연결된다
-    @Column(length = 13)
     var inviteeUserId: String? = inviteeUserId
-        protected set
+        private set
 
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20, nullable = false)
-    var status: WorkspaceInvitationStatus = WorkspaceInvitationStatus.PENDING
-        protected set
+    var status: WorkspaceInvitationStatus = status
+        private set
 
     /**
      * 메일이 실제로 나간 시각. **중복 수신을 막는 유일한 근거다.**
@@ -62,9 +46,8 @@ class WorkspaceInvitation private constructor(
      * 수락 안 했다). Standard 큐는 같은 메시지를 두 번 배달하는 것이 정상이라, 이 값이 없으면
      * 소비자가 토큰을 두 번 재발급해서 **먼저 간 메일의 링크가 죽는다.**
      */
-    @Column
-    var emailSentAt: Instant? = null
-        protected set
+    var emailSentAt: Instant? = emailSentAt
+        private set
 
     fun accept() = transitionTo(WorkspaceInvitationStatus.ACCEPTED)
 
@@ -79,8 +62,9 @@ class WorkspaceInvitation private constructor(
     /**
      * 대기 중인 초대만 통과시킨다. 만료된 PENDING은 EXPIRED로 전이시킨 뒤 거절한다.
      *
-     * 호출부는 `@Transactional(noRollbackFor = [InvitationExpiredException::class])`를 유지해야
-     * 그 전이가 커밋된다 — 지우면 만료 전이가 롤백된다.
+     * 호출부는 `@Transactional(noRollbackFor = [InvitationExpiredException::class])`를 유지하고, 던져진 뒤에는 모델이
+     * 영속 컨텍스트에 안 붙어 있으니 **`save` 를 해야** 그 전이가 커밋된다 — 서비스는
+     * `WorkspaceInvitationPendingHandler` 로 부른다.
      */
     fun requirePendingAt(now: Instant) {
         if (status == WorkspaceInvitationStatus.PENDING && isExpired(now)) {
@@ -137,14 +121,48 @@ class WorkspaceInvitation private constructor(
         ): WorkspaceInvitation {
             require(inviterUserId != inviteeUserId) { "자기 자신을 초대할 수 없습니다." }
             return WorkspaceInvitation(
+                id = null,
                 workspaceId = workspaceId,
                 inviterUserId = inviterUserId,
                 inviteeUserId = inviteeUserId,
-                inviteeEmail = inviteeEmail,
+                inviteeEmail = normalizeEmail(inviteeEmail),
                 tokenDigest = tokenDigest,
                 expiresAt = expiresAt,
                 role = role,
+                status = WorkspaceInvitationStatus.PENDING,
+                emailSentAt = null,
+                createdAt = null,
+                updatedAt = null,
             )
         }
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: String,
+            workspaceId: String,
+            inviterUserId: String,
+            inviteeUserId: String?,
+            inviteeEmail: String,
+            tokenDigest: String,
+            expiresAt: Instant,
+            role: WorkspaceMemberRole,
+            status: WorkspaceInvitationStatus,
+            emailSentAt: Instant?,
+            createdAt: Instant,
+            updatedAt: Instant,
+        ) = WorkspaceInvitation(
+            id,
+            workspaceId,
+            inviterUserId,
+            inviteeUserId,
+            inviteeEmail,
+            tokenDigest,
+            expiresAt,
+            role,
+            status,
+            emailSentAt,
+            createdAt,
+            updatedAt,
+        )
     }
 }

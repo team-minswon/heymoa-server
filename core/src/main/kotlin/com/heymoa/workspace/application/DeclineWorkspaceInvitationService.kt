@@ -12,6 +12,7 @@ import java.time.Clock
 @Service
 class DeclineWorkspaceInvitationService(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
+    private val invitationPendingHandler: InvitationPendingHandler,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -23,10 +24,11 @@ class DeclineWorkspaceInvitationService(
         if (invitation.inviteeUserId != userId) {
             throw InvitationAccessDeniedException()
         }
-        invitation.requirePendingAt(clock.instant())
+        invitationPendingHandler.require(invitation, clock.instant())
         invitation.decline()
+        val declined = workspaceInvitationRepository.save(invitation)
 
         log.info("워크스페이스 초대 거절 완료: invitationId={}, userId={}", invitationId, userId)
-        return WorkspaceInvitationResult.from(invitation)
+        return WorkspaceInvitationResult.from(declined)
     }
 }

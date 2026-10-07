@@ -22,7 +22,7 @@ class CreateWorkspaceService(
         val workspaceId = requireNotNull(workspace.id) { "저장된 워크스페이스 ID가 없습니다." }
         val role = WorkspaceMemberRole.ADMIN
         workspaceMemberRepository.save(
-            WorkspaceMember(
+            WorkspaceMember.create(
                 workspaceId = workspaceId,
                 userId = command.userId,
                 role = role,

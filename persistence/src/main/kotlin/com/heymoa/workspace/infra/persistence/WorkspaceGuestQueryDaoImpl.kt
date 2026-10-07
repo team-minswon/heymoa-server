@@ -2,11 +2,10 @@ package com.heymoa.workspace.infra.persistence
 
 import com.heymoa.note.infra.persistence.QNoteParticipantEntity.Companion.noteParticipantEntity
 import com.heymoa.workspace.application.WorkspaceGuestQueryDao
-import com.heymoa.workspace.application.dto.QWorkspaceGuestProjection
 import com.heymoa.workspace.application.dto.WorkspaceGuestProjection
-import com.heymoa.workspace.domain.QWorkspaceGuest.Companion.workspaceGuest
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.workspace.infra.persistence.QWorkspaceGuestEntity.Companion.workspaceGuestEntity as workspaceGuest
 
 @Repository
 class WorkspaceGuestQueryDaoImpl(private val queryFactory: JPAQueryFactory) : WorkspaceGuestQueryDao {
@@ -19,7 +18,7 @@ class WorkspaceGuestQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Wo
      */
     override fun findAllByWorkspaceId(workspaceId: String): List<WorkspaceGuestProjection> = queryFactory
         .select(
-            QWorkspaceGuestProjection(
+            QWorkspaceGuestRow(
                 workspaceGuest.id,
                 workspaceGuest.displayName,
                 noteParticipantEntity.id.count(),
@@ -32,6 +31,7 @@ class WorkspaceGuestQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Wo
         .groupBy(workspaceGuest.id, workspaceGuest.displayName, workspaceGuest.createdAt)
         .orderBy(workspaceGuest.displayName.asc(), workspaceGuest.id.asc())
         .fetch()
+        .map { it.toProjection() }
 
     override fun countNotesByGuestId(guestId: String): Long = queryFactory
         .select(noteParticipantEntity.id.count())

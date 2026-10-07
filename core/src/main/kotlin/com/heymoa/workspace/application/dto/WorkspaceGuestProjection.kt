@@ -1,6 +1,5 @@
 package com.heymoa.workspace.application.dto
 
-import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 
 /**
@@ -10,7 +9,7 @@ import java.time.Instant
  * 참여 기록과 거기 붙은 화자 연결이 `ON DELETE CASCADE` 로 함께 사라지므로, 이 숫자를 안
  * 보여주면 사람이 무엇을 잃는지 모르고 누릅니다.
  */
-data class WorkspaceGuestProjection @QueryProjection constructor(
+data class WorkspaceGuestProjection(
     val guestId: String,
     val displayName: String,
     val noteCount: Long,
