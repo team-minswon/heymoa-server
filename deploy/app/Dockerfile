@@ -6,7 +6,12 @@ WORKDIR /workspace
 
 COPY gradlew .
 COPY gradle ./gradle
-COPY settings.gradle.kts build.gradle.kts ./
+# 규약 플러그인(복합 빌드). 없으면 `./gradlew bootJar` 가 설정 단계에서 죽는다 — CI 의 prebuilt 경로에서는 안 보이고
+# 로컬·lab 이미지에서만 보인다(APP-953).
+COPY build-logic ./build-logic
+# gradle.properties 가 없으면 Kotlin 데몬이 기본 힙(512m)으로 떠서 compileKotlin 이 OOM 으로 죽는다. 규약 플러그인이
+# 들어오면서(build-logic 도 Kotlin 컴파일이라 데몬이 하나 더 뜬다) 처음 드러났다(APP-953).
+COPY settings.gradle.kts build.gradle.kts gradle.properties ./
 COPY src ./src
 
 RUN chmod +x gradlew
