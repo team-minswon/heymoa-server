@@ -71,9 +71,19 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 
 | 모듈 | testFixtures |
 |---|---|
-| `core` | 문서 응답 상수 `support/docs/DocsFixtures`, 둘 이상 모듈이 읽는 테스트 리소스(`openapi/`·`contracts/`·`fixtures/`) |
+| `core` | 문서 응답 상수 `support/docs/DocsFixtures`, 둘 이상 모듈이 읽는 테스트 리소스(`openapi/`·`contracts/`·`fixtures/`), 저장소 파일 위치 `support/RepoLayout`, 관측 캡처 `support/metrics`·`support/log` |
 | `persistence` | 엔티티 저장 `support/fixture/Fixtures`(`*JpaRepository`를 직접 씁니다), 컨테이너 초기화·데이터 정리 `support/postgres`·`support/valkey` |
 | `realtime` | 전사 STOMP 클라이언트 `support/stomp`, Soniox 목 `support/soniox` |
+
+### realtime 시험은 realtime 모듈에 둡니다
+
+realtime 소스(전사 스트림 런타임·STOMP·노트 토픽)를 대상으로 하고 Spring 전체 컨텍스트를 쓰지 않는 단위 시험과
+WebSocket 계약 시험(`AsyncApi*`·`*WebSocketDocsTest`)은 `realtime/src/test/`에 둡니다. `:realtime:test` 로 돌고, 이 모듈 시험은
+api 모듈 클래스를 import 하지 못합니다(컴파일이 막습니다). `asyncapi.yml` 은 `realtime/build.gradle.kts` 가 test 태스크의 입력으로 선언합니다.
+
+**realtime 모듈만 올린 Spring 컨텍스트 시험은 만들지 않습니다.** 포트 구현이 `persistence`·`infra` 에 있어 기동하지 않습니다.
+서버 전체 컨텍스트를 쓰는 시험(`AbstractIntegrationTest`·`AbstractApiTest` 상속, 인수 시험, STOMP 핸드셰이크 인증)은 realtime 소스를 대상으로 해도
+조립 모듈 테스트에 남습니다. 모듈 클래스의 `internal` 선언은 그 모듈 테스트에서만 쓰는 것이면 `internal` 로 둡니다.
 
 **서버 전체 컨텍스트 기반 클래스**(`AbstractIntegrationTest`·`AbstractApiTest`·`AbstractAcceptanceTest`·`AbstractWebTest`)와
 그 `@Import`·초기화 순서·확장 목록은 조립 모듈 테스트(`src/test/`)에 둡니다. 모듈 클래스를 import 하는 드레인 확장도

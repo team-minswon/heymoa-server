@@ -45,7 +45,7 @@ fun createNote(
 ## 계약은 코드에서 나옵니다
 
 - REST 계약은 Spring REST Docs + `restdocs-api-spec` 기반 DocsTest로 검증하고 **`./gradlew clean openapi3`**이 `build/api-spec/openapi3.yml`을 만듭니다. 생성물이라 커밋하지 않습니다.
-- WebSocket 계약은 루트 `asyncapi.yml`이 원본이고, 실제 presentation DTO 직렬화와 함께 검증합니다.
+- WebSocket 계약은 루트 `asyncapi.yml`이 원본이고, 실제 presentation DTO 직렬화와 함께 검증합니다. 그 검증(`AsyncApi*`·`*WebSocketDocsTest`)은 realtime 모듈 테스트에 있고, `asyncapi.yml`은 `:realtime:test` 의 입력으로 선언돼 있어 계약만 고쳐도 시험이 다시 돕니다.
 - REST 계약을 기술하는 자리는 DocsTest 하나입니다. Swagger·springdoc 어노테이션이나 수기 OpenAPI YAML을 병행하면 두 벌이 되어 갈라집니다.
 
 **강한 규칙** — `clean`을 빼지 않습니다. `restdocs-api-spec`은 `build/generated-snippets/`에 남은 스니펫을 전부 긁어모으므로, 엔드포인트를 지운 뒤 `clean` 없이 재생성하면 **삭제된 경로가 계약에 되살아납니다.**
@@ -54,7 +54,7 @@ fun createNote(
 적지 않습니다 — 이미 일할 때 읽히는 자리에 있습니다.
 
 - REST: [`src/test/kotlin/com/heymoa/support/docs/AGENTS.md`](../../src/test/kotlin/com/heymoa/support/docs/AGENTS.md)
-- WebSocket: [`src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md`](../../src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md)
+- WebSocket: [`realtime/src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md`](../../realtime/src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md)
 
 ## docs repo 미러
 

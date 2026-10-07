@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 원점과 주인 재확인은 [held] 모니터 하나를 같이 쓴다. 잠금 순서는 [held] → `branch.lock` 이다 — 원점을 정하는 스레드가 [held]
  * 안에서 [route] 를 부르고, 거기서 [onGap] 이 발화·공백 쪽의 `branch.lock` 으로 간다. 반대 방향으로 잡는 경로를 만들지 않는다.
  */
-class ChunkRouter(
+internal class ChunkRouter(
     attached: AttachedTranscriptionSession,
     /** 브라우저가 이 다음 번호부터 다시 보낸다. */
     private val durableThroughAtAttach: Int,
@@ -347,8 +347,8 @@ class ChunkRouter(
 }
 
 /** 받은 끝을 [endSamples] 까지 늘린 조각이 [atNanos]([System.nanoTime]) 에 들어왔다. */
-class Arrival(val endSamples: Long, val atNanos: Long)
+internal class Arrival(val endSamples: Long, val atNanos: Long)
 
 /** 발화 끝 [endedAtMs] 소리를 처음 실은 조각이 들어온 때. 뒤 조각이 늦게 와도 앞 발화의 지연은 안 줄어든다. */
-fun arrivedAtNanos(arrivals: Iterable<Arrival>, endedAtMs: Long, meetingMsOf: (Long) -> Long): Long? =
+internal fun arrivedAtNanos(arrivals: Iterable<Arrival>, endedAtMs: Long, meetingMsOf: (Long) -> Long): Long? =
     arrivals.firstOrNull { meetingMsOf(it.endSamples) >= endedAtMs }?.atNanos

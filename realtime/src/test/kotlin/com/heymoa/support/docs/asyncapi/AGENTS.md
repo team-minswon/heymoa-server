@@ -1,6 +1,6 @@
 # AsyncAPI Contract Test Guide
 
-이 디렉터리는 저장소 루트 `asyncapi.yml`과 실제 WebSocket presentation DTO의 직렬화 계약을 함께 검증한다. 루트 `CLAUDE.md`와 `.claude/rules/`, 그리고 상위 `support/docs/AGENTS.md`를 먼저 적용한다.
+이 디렉터리는 저장소 루트 `asyncapi.yml`과 실제 WebSocket presentation DTO의 직렬화 계약을 함께 검증한다. 루트 `CLAUDE.md`와 `.claude/rules/`, 그리고 `src/test/kotlin/com/heymoa/support/docs/AGENTS.md`를 먼저 적용한다. 이 시험은 realtime 모듈 테스트(`:realtime:test`)에 있고 서버 전체 컨텍스트를 올리지 않는다.
 
 ## 계약의 기준
 
@@ -31,7 +31,7 @@
 1. 변경할 실제 DTO와 WebSocket handler/emitter를 먼저 확인한다.
 2. 실패하는 `XxxWebSocketDocsTest`로 새 계약 또는 불일치를 드러낸다.
 3. `asyncapi.yml`과 구현을 함께 최소 변경한다.
-4. `./gradlew test --tests '*WebSocketDocsTest'`를 실행한다.
+4. `./gradlew :realtime:test --tests '*WebSocketDocsTest'`를 실행한다. `asyncapi.yml`만 고쳐도 `:realtime:test` 가 다시 돈다(입력으로 선언돼 있다).
 5. `npx --yes @asyncapi/cli validate asyncapi.yml`로 문서 구조를 검증한다.
 6. `./gradlew spotlessCheck build`로 회귀를 확인한다. (레포 표준 명령)
 

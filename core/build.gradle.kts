@@ -29,3 +29,9 @@ dependencies {
     // 옮겨 온 아웃바운드 HTTP 로깅 구성이 쓴다(APP-990). RestClientCustomizer 가 이 모듈(Boot 4 분할)에 있다
     implementation("org.springframework.boot:spring-boot-restclient")
 }
+
+// 모듈이 나눠 쓰는 시험 지원 코드(`RepoLayout`·`MeterCapture`·`LogCapture`)가 쓴다(APP-968). 새 라이브러리 없음
+dependencies {
+    testFixturesApi("io.micrometer:micrometer-core")
+    testFixturesApi("org.springframework.boot:spring-boot-starter-logging")
+}

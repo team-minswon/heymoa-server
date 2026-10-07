@@ -29,7 +29,7 @@
 - `DocsFixtures`: 문서와 테스트에서 공유할 고정 example을 제공한다. 동적 시각, 무작위 값, 숫자로 직렬화한 TSID를 사용하지 않는다.
 - `WithMockMember`, `WithMockMemberSecurityContextFactory`: 보호 API 테스트용 인증 사용자를 SecurityContext에 넣는다.
 - `OpenApi3Normalizer`: 테스트가 생성한 resource metadata를 최종 OpenAPI 계약으로 정규화한다. operationId 정리, 동일 status example 병합, security, 공통 401, descriptor metadata 적용을 담당한다. 일반 DocsTest 추가만을 위해 직접 호출하거나 수정하지 않는다.
-- `asyncapi/`: WebSocket AsyncAPI 계약 검증 지원 코드다. WebSocket 계약을 변경할 때는 해당 디렉터리의 `AGENTS.md`를 추가로 읽는다.
+- WebSocket AsyncAPI 계약 검증 지원 코드는 이 디렉터리에 없다. realtime 모듈 테스트(`realtime/src/test/kotlin/com/heymoa/support/docs/asyncapi/`)에 있고, WebSocket 계약을 변경할 때는 그 디렉터리의 `AGENTS.md`를 읽는다.
 
 ## DocsTest 작성 순서
 
