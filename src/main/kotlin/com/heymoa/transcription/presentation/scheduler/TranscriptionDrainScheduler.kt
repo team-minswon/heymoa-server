@@ -1,12 +1,14 @@
 package com.heymoa.transcription.presentation.scheduler
 
-import com.heymoa.common.application.LoadBalancerDrainingEvent
+import com.heymoa.shared.application.event.LoadBalancerDrainingEvent
 import com.heymoa.transcription.application.TranscriptionStreamHandler
 import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.event.ContextClosedEvent
 import org.springframework.context.event.EventListener
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -92,6 +94,8 @@ class TranscriptionDrainScheduler(
         log.warn(message, *args)
     }
 
+    /** 호출 스레드를 오래 막는다. 채팅 펌프의 종료 창 예약이 먼저 돌도록 그 뒤에 둔다(`AgentChatStreamPump.onShutdown`). */
+    @Order(Ordered.LOWEST_PRECEDENCE)
     @EventListener(ContextClosedEvent::class)
     fun onShutdown() {
         streamHandler.drainAll(STOP_NOTICE)

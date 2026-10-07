@@ -204,6 +204,18 @@ class NoteTopicSocket internal constructor(
         return null
     }
 
+    val isConnected: Boolean get() = session.isConnected
+
+    /** 서버가 소켓을 닫을 때까지 기다린다. 닫혔으면 true. */
+    fun awaitClosed(timeout: Duration): Boolean {
+        val deadline = System.nanoTime() + timeout.toNanos()
+        while (System.nanoTime() < deadline) {
+            if (!session.isConnected) return true
+            Thread.sleep(50)
+        }
+        return !session.isConnected
+    }
+
     fun subscribeAgain(noteId: String) {
         session.subscribe("/topic/notes/$noteId", topicHandler)
     }

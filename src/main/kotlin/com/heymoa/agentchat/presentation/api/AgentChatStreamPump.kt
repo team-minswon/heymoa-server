@@ -7,7 +7,7 @@ import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
-import com.heymoa.common.application.LoadBalancerDrainingEvent
+import com.heymoa.shared.application.event.LoadBalancerDrainingEvent
 import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.Metrics
 import jakarta.servlet.http.HttpServletResponse
@@ -16,6 +16,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.event.ContextClosedEvent
 import org.springframework.context.event.EventListener
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.time.Clock
@@ -85,7 +87,12 @@ class AgentChatStreamPump(
         log.info("채팅 스트림 선제 종료 예약 완료: count={}, windowSeconds={}", open.get(), DRAINING_WINDOW.seconds)
     }
 
-    /** draining 을 못 봤거나 아직 남은 스트림. graceful shutdown 이 한꺼번에 끊기 전에 짧은 창으로 흩는다. */
+    /**
+     * draining 을 못 봤거나 아직 남은 스트림. graceful shutdown 이 한꺼번에 끊기 전에 짧은 창으로 흩는다.
+     * 종료 드레인([com.heymoa.transcription.presentation.scheduler.TranscriptionDrainScheduler.onShutdown])이 호출 스레드를
+     * 최대 25초 막으므로 이 예약이 그보다 먼저여야 한다. 실행 순서는 빈 등록 순서가 아니라 `@Order` 가 정한다.
+     */
+    @Order(Ordered.LOWEST_PRECEDENCE - 1)
     @EventListener(ContextClosedEvent::class)
     fun onShutdown() {
         closeWindow = CloseWindow(clock.instant(), SHUTDOWN_WINDOW)
