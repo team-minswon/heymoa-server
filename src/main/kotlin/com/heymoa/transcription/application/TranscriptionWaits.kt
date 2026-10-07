@@ -54,14 +54,14 @@ data class TranscriptionWaits(
     val handoverReserve: Duration = providerFinish.plusSeconds(2),
 ) {
     /** 드레인이 부착들을 기다리는 시한. 식은 [drainEndpoint] 에 있다. */
-    internal fun drainBudget(within: Duration): Duration = minOf(
+    fun drainBudget(within: Duration): Duration = minOf(
         drainSpread.plus(maxOf(drainEndpoint, handoverAttach.plus(handoverCap))).plus(flush).plus(providerFinish),
         within,
     )
 
     /** [size] 부착 중 [index] 번째가 옮기기 전에 기다리는 몫. [drainSpread] 안에 고르게 흩는다. */
-    internal fun drainSpreadMs(index: Int, size: Int): Long = drainSpread.toMillis() * index / size
+    fun drainSpreadMs(index: Int, size: Int): Long = drainSpread.toMillis() * index / size
 }
 
 /** [startedAtNanos]([System.nanoTime]) 뒤로 지난 ms. */
-internal fun millisSince(startedAtNanos: Long): Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNanos)
+fun millisSince(startedAtNanos: Long): Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNanos)
