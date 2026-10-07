@@ -18,13 +18,13 @@ import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat

@@ -5,8 +5,8 @@ import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
 import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.project.application.ProjectKnowledgeRepository
-import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import io.hypersistence.tsid.TSID

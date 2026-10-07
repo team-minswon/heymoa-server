@@ -3,10 +3,10 @@ package com.heymoa.project.presentation.api.dto
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
-import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.ProjectSummaryContent
 import com.heymoa.project.domain.ProjectSummarySection
 import com.heymoa.project.domain.ProjectSummarySourceType
+import com.heymoa.shared.domain.KnowledgeReference
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min

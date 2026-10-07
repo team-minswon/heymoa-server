@@ -1,5 +1,6 @@
 package com.heymoa.transcription.domain
 
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import java.time.Duration
 import java.time.Instant
 

@@ -1,6 +1,6 @@
 package com.heymoa.transcription.presentation.ws
 
-import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.transcription.application.TranscriptionAttachmentSink
 import com.heymoa.transcription.application.TranscriptionStreamHandler
 import com.heymoa.transcription.application.dto.ReconnectReason

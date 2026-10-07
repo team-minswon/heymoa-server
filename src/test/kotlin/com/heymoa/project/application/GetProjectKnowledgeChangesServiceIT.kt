@@ -2,8 +2,8 @@ package com.heymoa.project.application
 
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote

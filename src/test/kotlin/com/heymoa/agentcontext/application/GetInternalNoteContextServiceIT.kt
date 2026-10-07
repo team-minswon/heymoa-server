@@ -13,8 +13,8 @@ import com.heymoa.diarization.domain.SpeakerAssignment
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.NoteParticipant
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository

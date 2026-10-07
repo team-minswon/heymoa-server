@@ -1,4 +1,4 @@
-package com.heymoa.transcription.domain
+package com.heymoa.shared.domain
 
 enum class TranscriptionSessionEndReason {
     READY_TIMEOUT,

@@ -1,5 +1,6 @@
 package com.heymoa.analysis.presentation.api.dto
 
+import com.heymoa.analysis.application.dto.KnowledgeNodeOrigin
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
@@ -7,11 +8,10 @@ import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
-import com.heymoa.project.application.dto.KnowledgeNodeOrigin
-import com.heymoa.project.domain.KnowledgeReference
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.KnowledgeReference
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import java.time.Instant
 import java.time.LocalDate
 

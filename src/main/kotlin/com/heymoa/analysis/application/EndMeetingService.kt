@@ -1,6 +1,5 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.application.exception.MeetingRecordingException
 import com.heymoa.note.application.MeetingStarterHandler
@@ -11,8 +10,9 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.EndBlock
+import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.application.OpenTranscriptionSessionCleanupHandler
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service

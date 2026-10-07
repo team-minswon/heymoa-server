@@ -1,6 +1,7 @@
 package com.heymoa.project.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.shared.domain.KnowledgeReference
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.AttributeOverride
 import jakarta.persistence.AttributeOverrides

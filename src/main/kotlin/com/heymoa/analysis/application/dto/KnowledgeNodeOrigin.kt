@@ -1,4 +1,4 @@
-package com.heymoa.project.application.dto
+package com.heymoa.analysis.application.dto
 
 import com.heymoa.proposal.domain.ProposalKind
 import com.querydsl.core.annotations.QueryProjection

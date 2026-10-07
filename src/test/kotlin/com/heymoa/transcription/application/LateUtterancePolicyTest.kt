@@ -1,7 +1,7 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import org.slf4j.event.Level

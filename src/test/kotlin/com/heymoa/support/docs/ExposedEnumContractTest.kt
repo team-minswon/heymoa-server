@@ -25,7 +25,6 @@ import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
 import com.heymoa.project.application.dto.RelationDirection
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.ProjectAnalysisOutcome
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectAnalysisRunStatus
@@ -47,9 +46,10 @@ import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import com.heymoa.proposal.domain.operation.ProposalOperations
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisApplyStatus
+import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.domain.TranscriptGap
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat

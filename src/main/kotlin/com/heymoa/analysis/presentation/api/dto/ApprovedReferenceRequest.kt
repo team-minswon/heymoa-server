@@ -1,7 +1,7 @@
 package com.heymoa.analysis.presentation.api.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnore
-import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.shared.domain.KnowledgeReference
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
 

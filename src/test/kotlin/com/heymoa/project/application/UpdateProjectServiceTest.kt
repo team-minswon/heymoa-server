@@ -2,8 +2,8 @@ package com.heymoa.project.application
 
 import com.heymoa.project.application.dto.UpdateProjectCommand
 import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
-import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.Project
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec

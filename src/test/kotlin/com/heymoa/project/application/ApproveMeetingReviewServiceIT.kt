@@ -21,9 +21,7 @@ import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
-import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeRelation
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
@@ -44,6 +42,8 @@ import com.heymoa.proposal.domain.RelationEventType
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.shared.domain.KnowledgeReference
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote

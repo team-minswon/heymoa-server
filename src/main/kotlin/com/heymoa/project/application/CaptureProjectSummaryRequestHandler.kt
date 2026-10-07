@@ -3,13 +3,13 @@ package com.heymoa.project.application
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.ProjectAnalysisOutboxEvent
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectAnalysisRequest
 import com.heymoa.project.domain.ProjectConceptSummary
 import com.heymoa.project.infra.ProjectAnalysisLifecycleLog
 import com.heymoa.project.infra.ai.ProjectSummaryRequestWriter
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Isolation

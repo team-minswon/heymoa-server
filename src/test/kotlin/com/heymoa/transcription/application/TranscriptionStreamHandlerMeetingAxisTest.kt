@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.diarization.application.MergePlanFactory
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
@@ -11,7 +12,6 @@ import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.ChunkSeqCoverage
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionException

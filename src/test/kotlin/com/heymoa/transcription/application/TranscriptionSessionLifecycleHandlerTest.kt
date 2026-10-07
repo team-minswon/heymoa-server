@@ -1,6 +1,5 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.common.infra.TestTraffic
 import com.heymoa.common.infra.Traffic
 import com.heymoa.note.application.NoteAccessHandler
@@ -10,6 +9,9 @@ import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.SealCause
@@ -19,8 +21,6 @@ import com.heymoa.transcription.application.exception.TranscriptionSessionNotFou
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec

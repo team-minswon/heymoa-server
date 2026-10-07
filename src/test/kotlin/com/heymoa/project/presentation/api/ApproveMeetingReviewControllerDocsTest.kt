@@ -6,8 +6,8 @@ import com.epages.restdocs.apispec.Schema
 import com.heymoa.project.application.ApproveMeetingReviewService
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.MeetingApprovedItem
+import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures

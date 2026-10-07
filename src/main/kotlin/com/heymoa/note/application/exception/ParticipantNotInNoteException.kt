@@ -1,4 +1,4 @@
-package com.heymoa.diarization.application.exception
+package com.heymoa.note.application.exception
 
 import com.heymoa.common.domain.BaseException
 

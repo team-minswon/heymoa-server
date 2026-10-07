@@ -3,6 +3,7 @@ package com.heymoa.project.domain
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Embedded

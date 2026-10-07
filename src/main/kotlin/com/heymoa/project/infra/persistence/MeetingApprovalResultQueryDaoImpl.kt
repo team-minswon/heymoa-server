@@ -5,11 +5,11 @@ import com.heymoa.analysis.domain.QMeetingReviewItemRecord
 import com.heymoa.analysis.domain.QReviewCitation
 import com.heymoa.project.application.MeetingApprovalResultQueryDao
 import com.heymoa.project.application.dto.MeetingApprovalResult
-import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.MeetingApprovedItem
 import com.heymoa.project.domain.QKnowledgeRelation.Companion.knowledgeRelation
 import com.heymoa.project.domain.QMeetingApproval.Companion.meetingApproval
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.KnowledgeReference
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository

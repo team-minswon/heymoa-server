@@ -1,26 +1,25 @@
 package com.heymoa.project.infra.persistence
 
 import com.heymoa.analysis.application.AssigneeHandler
+import com.heymoa.analysis.application.dto.KnowledgeNodeOrigin
+import com.heymoa.analysis.application.dto.QKnowledgeNodeOrigin
 import com.heymoa.analysis.domain.QMeetingReview.Companion.meetingReview
 import com.heymoa.analysis.domain.QMeetingReviewItemRecord
 import com.heymoa.analysis.domain.QReviewCitation
 import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
 import com.heymoa.project.application.dto.KnowledgeChange
-import com.heymoa.project.application.dto.KnowledgeNodeOrigin
 import com.heymoa.project.application.dto.KnowledgeRelationRow
 import com.heymoa.project.application.dto.KnowledgeSources
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
 import com.heymoa.project.application.dto.QKnowledgeEvidenceRow
-import com.heymoa.project.application.dto.QKnowledgeNodeOrigin
 import com.heymoa.project.application.dto.QKnowledgeNodeRow
 import com.heymoa.project.application.dto.QKnowledgeRelationRow
 import com.heymoa.project.application.dto.QProjectTaskRow
 import com.heymoa.project.application.dto.RelationDirection
 import com.heymoa.project.domain.KnowledgeEndpointKind
-import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.QKnowledgeRelation.Companion.knowledgeRelation
 import com.heymoa.project.domain.QMeetingApproval
 import com.heymoa.project.domain.QMeetingApproval.Companion.meetingApproval
@@ -28,6 +27,7 @@ import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.project.domain.QProjectTask.Companion.projectTask
 import com.heymoa.project.domain.QProjectTaskRevision.Companion.projectTaskRevision
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions

@@ -2,8 +2,8 @@ package com.heymoa.project.application.dto
 
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.project.domain.KnowledgeEndpointKind
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 import java.time.LocalDate
