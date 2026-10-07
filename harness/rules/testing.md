@@ -162,7 +162,7 @@ HTTP 버전 협상과 커넥션, 실제 직렬화를 원리적으로 못 봅니�
 CI는 2026-09-01에 되살아났습니다(APP-532) — PR과 `dev`·`main` push에서 `spotlessCheck build`가
 돕니다. **그것이 아래를 덮어주지는 않습니다.**
 
-spotless target은 `src/**/*.kt`와 `*.gradle.kts`뿐입니다. 아래는 **어떤 도구도 안 봅니다.**
+spotless target은 `src/**/*.kt`와 `*.gradle.kts`, 그리고 `build-logic/`(규약 플러그인)뿐입니다. 아래는 **어떤 도구도 안 봅니다.**
 
 - `deploy/` 아래 전부 (`compose.yml`·`deploy.sh`·`Dockerfile`)
 

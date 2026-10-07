@@ -12,3 +12,8 @@ docs
 .env.*
 *.log
 .DS_Store
+
+# 로컬 빌드 산출물이 builder 의 `COPY build-logic` 에 섞여 들어가지 않게 합니다(APP-953)
+build-logic/build
+build-logic/.gradle
+build-logic/.kotlin

@@ -1,49 +1,18 @@
+// 공통 설정은 `build-logic` 의 규약 플러그인에 있다. 이 모듈은 조립 모듈(루트)이라 넷을 다 붙인다.
+//   heymoa.kotlin-conventions       모든 Kotlin 모듈: 컴파일러 옵션 · toolchain · 포맷 · 테스트 환경 · 커버리지 · kotlin-spring · Boot BOM
+//   heymoa.persistence-conventions  엔티티를 가진 모듈: KSP · Querydsl · kotlin-jpa · allopen
+//   heymoa.contract-conventions     REST 계약 생성: 스니펫 · openapi3 · 정규화
+//   heymoa.boot-jar-conventions     실행 jar (조립 모듈만)
 plugins {
-    kotlin("jvm") version "2.3.21"
-    kotlin("plugin.spring") version "2.3.21"
-    kotlin("plugin.jpa") version "2.3.21"
-
-    id("org.springframework.boot") version "4.1.1"
-    id("io.spring.dependency-management") version "1.1.7"
-
-    id("com.google.devtools.ksp") version "2.3.12"
-    id("com.diffplug.spotless") version "8.7.0"
-    id("com.epages.restdocs-api-spec") version "0.20.1"
-    id("org.jetbrains.kotlinx.kover") version "0.9.9"
+    id("heymoa.kotlin-conventions")
+    id("heymoa.persistence-conventions")
+    id("heymoa.contract-conventions")
+    id("heymoa.boot-jar-conventions")
 }
 
 group = "com.heymoa"
 version = "0.0.1-SNAPSHOT"
 description = "heymoa"
-
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
-    }
-}
-
-repositories {
-    mavenCentral()
-}
-
-val querydslVersion = "7.6"
-val testcontainersVersion = "2.0.5"
-val restassuredVersion = "6.0.1"
-val kotestVersion = "6.2.5"
-val mockkVersion = "1.14.11"
-val springMockkVersion = "5.0.1"
-val ktlintVersion = "1.8.0"
-val hypersistenceUtilsVersion = "3.16.0"
-val restdocsApiSpecVersion = "0.20.1"
-val resilience4jVersion = "2.4.0"
-val mockWebServerVersion = "5.5.0"
-// spring-cloud-aws 4.1.1 의 BOM 이 핀하는 값과 같다. 둘이 다르면 Gradle 이 높은 쪽을
-// 고르므로 눈에 안 보이게 올라간다 -- 여기서 맞춰 둔다
-val awsSdkVersion = "2.54.3"
-val springCloudAwsVersion = "4.1.1"
-// MCP Java SDK. `mcp` 는 `mcp-core` + Jackson 3 매퍼라 Boot 4 의 `tools.jackson` 과 같은 줄이다.
-// Spring AI 스타터를 쓰지 않는 이유는 ADR(PRO-54) — 코어의 상태 없는 서블릿 전송만으로 충분하다
-val mcpSdkVersion = "2.0.1"
 
 dependencies {
     // ── 웹·HTTP ──────────────────────────────────────────────────────────────────
@@ -57,12 +26,12 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
 
     // ── 외부 에이전트 연결 (MCP, PRO-54) ───────────────────────────────────────────
-    implementation("io.modelcontextprotocol.sdk:mcp:$mcpSdkVersion")
+    implementation(libs.mcp)
 
     // ── 나가는 호출의 회복력 ──────────────────────────────────────────────────────
     // 차단기는 `@CircuitBreaker` 애노테이션으로 겁니다. 그 애스펙트와 설정 바인딩, Micrometer
     // 등록이 전부 이 스타터에 들어 있습니다.
-    implementation("io.github.resilience4j:resilience4j-spring-boot4:$resilience4jVersion")
+    implementation(libs.resilience4j.spring.boot4)
     // AOP 스타터는 Boot 4 에서 `spring-boot-starter-aspectj` 로 **개명**됐습니다. 선언하는 근거는
     // 마이그레이션 가이드의 기준 그대로입니다 -- 클래스패스에 `@Aspect` 사용자(resilience4j)가
     // 있고 r4j 의 POM 은 aspectj 를 선언하지 않습니다. 지금은 `starter-data-jpa → spring-aspects`
@@ -79,23 +48,22 @@ dependencies {
 
     // ── 데이터 ───────────────────────────────────────────────────────────────────
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
-    implementation("io.hypersistence:hypersistence-utils-hibernate-73:$hypersistenceUtilsVersion")
-    implementation("io.github.openfeign.querydsl:querydsl-jpa:$querydslVersion")
-    ksp("io.github.openfeign.querydsl:querydsl-ksp-codegen:$querydslVersion")
+    implementation(libs.hypersistence.utils)
+    // Querydsl(`querydsl-jpa`·KSP 코드 생성기)은 `heymoa.persistence-conventions` 가 건다
     runtimeOnly("org.postgresql:postgresql")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
 
     // ── AWS (S3 · SES · SQS · ECS · ELB) ───────────────────────────────────────────────
-    implementation(platform("software.amazon.awssdk:bom:$awsSdkVersion"))
+    implementation(platform(libs.aws.sdk.bom))
     implementation("software.amazon.awssdk:s3")
     implementation("software.amazon.awssdk:sesv2")
     // 태스크가 내려가는지를 제어면에 묻는다 — 메타데이터는 SIGTERM 무렵에야 안다
     implementation("software.amazon.awssdk:ecs")
     // 그리고 ALB 가 나를 뺐는지를 묻는다 — 빼기 전에 옮기면 새 소켓이 옛 태스크로 온다(APP-738)
     implementation("software.amazon.awssdk:elasticloadbalancingv2")
-    implementation(platform("io.awspring.cloud:spring-cloud-aws-dependencies:$springCloudAwsVersion"))
+    implementation(platform(libs.spring.cloud.aws.bom))
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
 
     // ── 관측 ─────────────────────────────────────────────────────────────────────
@@ -117,112 +85,23 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     // ── 테스트: 단언·목 ──────────────────────────────────────────────────────────
-    testImplementation("io.kotest:kotest-runner-junit5:$kotestVersion")
-    testImplementation("io.kotest:kotest-assertions-core:$kotestVersion")
-    testImplementation("io.mockk:mockk:$mockkVersion")
-    testImplementation("com.ninja-squad:springmockk:$springMockkVersion")
+    testImplementation(libs.kotest.runner.junit5)
+    testImplementation(libs.kotest.assertions.core)
+    testImplementation(libs.mockk)
+    testImplementation(libs.springmockk)
 
     // ── 테스트: 바깥 흉내 (DB 컨테이너 · 외부 HTTP 목 · REST 호출) ───────────────
-    testImplementation("org.testcontainers:testcontainers-postgresql:$testcontainersVersion")
-    testImplementation("com.squareup.okhttp3:mockwebserver:$mockWebServerVersion")
-    testImplementation("io.rest-assured:rest-assured:$restassuredVersion")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation(libs.mockwebserver)
+    testImplementation(libs.rest.assured)
 
     // ── 테스트: REST 계약 문서화 (`./gradlew clean openapi3`) ────────────────────
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
-    testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion") {
+    testImplementation(libs.restdocs.api.spec.mockmvc) {
         // 폐기된 `spring-boot-starter-web` 을 버전 없이 물고 온다. Boot 가 그 스타터를 지우는
         // 릴리스에서 테스트 해석이 깨지므로 미리 뗀다. 내용물이 `-webmvc` 의 부분집합이라 뺀다고
         // 빠지는 jar 는 없다
         exclude(group = "org.springframework.boot", module = "spring-boot-starter-web")
     }
     testImplementation("tools.jackson.dataformat:jackson-dataformat-yaml")
-}
-
-kotlin {
-    compilerOptions {
-        // `-Xemit-jvm-type-annotations` 가 없으면 `List<@Valid T>` 의 `@Valid` 가 바이트코드에 안 실려
-        // Hibernate Validator 가 원소 검증을 **조용히** 건너뛴다. `ProjectSummaryResultRequestTest` 가
-        // 이 플래그를 지킨다 (APP-681).
-        freeCompilerArgs.addAll(
-            "-Xjsr305=strict",
-            "-Xannotation-default-target=param-property",
-            "-Xemit-jvm-type-annotations",
-        )
-    }
-}
-
-allOpen {
-    annotation("jakarta.persistence.Entity")
-    annotation("jakarta.persistence.MappedSuperclass")
-    annotation("jakarta.persistence.Embeddable")
-}
-
-spotless {
-    kotlin {
-        target("src/**/*.kt")
-        ktlint(ktlintVersion)
-    }
-
-    kotlinGradle {
-        target("*.gradle.kts")
-        ktlint(ktlintVersion)
-    }
-}
-
-tasks.named<Test>("test") {
-    useJUnitPlatform()
-
-    // **안 주면 Gradle 워커가 512m 을 박는다.** 빈 프로젝트로 재현해 확인했다. 이 스위트는
-    // Spring 컨텍스트를 여러 벌 캐시하고 그것들이 JVM 이 끝날 때까지 안 닫히므로, 클래스패스가
-    // 조금만 늘어도 컨텍스트를 하나 더 만들다 OutOfMemoryError 로 죽는다.
-    // `-XX:MaxRAMPercentage` 로는 안 된다 -- 워커가 주는 `-Xmx` 가 이긴다.
-    maxHeapSize = "2g"
-
-    // WebSocket 계약 테스트가 루트 asyncapi.yml을 직접 읽는다. 입력으로 선언하지 않으면
-    // 계약만 고쳤을 때 :test가 UP-TO-DATE로 건너뛰어, 정작 필요한 순간에 안 돈다.
-    inputs.file(rootProject.file("asyncapi.yml")).withPropertyName("asyncApiContract")
-
-    // 운영 이미지와 같은 로캘로 돈다(`deploy/app/Dockerfile` 의 베이스가 en_US.UTF-8). OS 소켓 오류 문구가 로캘을 따라가는데,
-    // 한국어 로캘에서는 "상대편이 연결을 끊음" 이 되어 끊김 판정(영문 문구 대조)이 빗나가 운영과 다른 결과가 난다
-    environment("LANG", "en_US.UTF-8")
-    environment("LC_ALL", "en_US.UTF-8")
-}
-
-kover {
-    reports {
-        filters {
-            excludes {
-                classes("com.heymoa.Application", "com.heymoa.ApplicationKt")
-                annotatedBy("com.querydsl.core.annotations.Generated")
-            }
-        }
-    }
-}
-
-openapi3 {
-    setServer("/")
-    title = "Heymoa API"
-    description = "Heymoa 서버 REST API"
-    version = "1.0.0"
-    format = "yaml"
-    outputDirectory = "build/api-spec"
-    outputFileNamePrefix = "openapi3"
-    snippetsDirectory = "build/generated-snippets"
-}
-
-val normalizeOpenApi3 by tasks.registering(JavaExec::class) {
-    group = "documentation"
-    description = "Normalize generated OpenAPI 3 YAML into the final contract"
-    dependsOn(tasks.named("testClasses"))
-    classpath = sourceSets["test"].runtimeClasspath
-    mainClass = "com.heymoa.support.docs.OpenApi3Normalizer"
-    args(
-        layout.buildDirectory.file("api-spec/openapi3.yaml").get().asFile.absolutePath,
-        layout.buildDirectory.dir("generated-snippets").get().asFile.absolutePath,
-        layout.buildDirectory.file("api-spec/openapi3.yml").get().asFile.absolutePath,
-    )
-}
-
-tasks.matching { it.name == "openapi3" }.configureEach {
-    finalizedBy(normalizeOpenApi3)
 }
