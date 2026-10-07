@@ -3,7 +3,6 @@ package com.heymoa.support
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
-import java.io.File
 
 /**
  * `presentation` 은 **바깥이 우리를 부르는 자리**고 `infra` 는 **우리가 바깥을 부르는 자리**다.
@@ -18,8 +17,7 @@ import java.io.File
  */
 class PackageLayoutTest :
     DescribeSpec({
-        val sources = File("src/main/kotlin").walk().filter { it.isFile && it.extension == "kt" }.toList()
-        require(sources.isNotEmpty()) { "src/main/kotlin 에서 소스를 못 찾았습니다." }
+        val sources = RepoLayout.current.kotlinSources()
 
         /**
          * 인터셉터가 자기 구독 목록을 30초마다 되검증하는 내부 루프다. 바깥이 부르는 드라이버가
