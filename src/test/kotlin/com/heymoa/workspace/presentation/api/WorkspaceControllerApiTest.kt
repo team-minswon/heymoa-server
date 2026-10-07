@@ -214,11 +214,12 @@ class WorkspaceControllerApiTest(
             .get("/v1/workspaces/${targetWorkspace.id}")
             .then()
             .statusCode(200)
-            .body("data.size()", equalTo(4))
+            .body("data.size()", equalTo(5))
             .body("data.workspaceId", equalTo(targetWorkspace.id))
             .body("data.name", equalTo("제품팀"))
             .body("data.description", equalTo("회의 기록"))
             .body("data.role", equalTo("MEMBER"))
+            .body("data.agentAccessAllowed", equalTo(true))
     }
 
     @Test

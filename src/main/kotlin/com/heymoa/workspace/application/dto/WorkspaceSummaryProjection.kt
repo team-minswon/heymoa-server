@@ -8,4 +8,5 @@ data class WorkspaceSummaryProjection @QueryProjection constructor(
     val name: String,
     val description: String?,
     val role: WorkspaceMemberRole,
+    val agentAccessAllowed: Boolean,
 )
