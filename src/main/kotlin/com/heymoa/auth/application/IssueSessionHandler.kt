@@ -2,7 +2,7 @@ package com.heymoa.auth.application
 
 import com.heymoa.auth.application.dto.OAuth2LoginResult
 import com.heymoa.auth.domain.Session
-import com.heymoa.common.infra.AuthProperties
+import com.heymoa.shared.infra.AuthProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional

@@ -51,8 +51,17 @@ class ModuleBoundaryRuleTest :
             }
 
             it("presentation 의 infra import 를 찾는다 — shared 의 infra 는 공용 계층이라 세지 않는다") {
-                presentationInfraImports(sources).map { it.key } shouldBe
+                presentationInfraImports(sources, emptySet()).map { it.key } shouldBe
                     listOf("com/heymoa/a/presentation/api/C.kt com.heymoa.a.infra.Props")
+            }
+
+            it("common/presentation 이 api 소속 common 파일을 import 하는 것은 세지 않는다") {
+                val adapter = "com.heymoa.common.infra.http.Interceptor"
+                val common = MSrc("root", "com/heymoa/common/presentation/api/S.kt", "import $adapter")
+                val other = MSrc("root", "com/heymoa/a/presentation/api/S.kt", "import $adapter")
+
+                presentationInfraImports(listOf(common, other), setOf(adapter)).map { it.path } shouldBe
+                    listOf("com/heymoa/a/presentation/api/S.kt")
             }
 
             it("공용 계층 domain·application 의 infra import 만 찾는다 — 조립 모듈과 infra 안은 안 본다") {
@@ -139,9 +148,18 @@ private fun layerViolations(sources: List<MSrc>): List<MSrc> = sources.filter { 
     s.layer in setOf("domain", "application") && s.imports().any { it.layer == "presentation" }
 }.sortedBy { it.path }
 
-private fun presentationInfraImports(sources: List<MSrc>): List<Found> = sources.filter { it.layer == "presentation" }
-    .flatMap { s -> s.imports().filter { it.isInfra }.map { Found(s.module, s.path, it.name) } }
-    .sortedBy { it.key }
+/**
+ * [apiAdapters] 는 api 소속으로 분류된 `common` 파일(`CommonOwnershipRuleTest`)이다. `common/presentation` 이 그것을 import 하는 것은
+ * 같은 api 소속 안이라 세지 않는다.
+ */
+private fun presentationInfraImports(sources: List<MSrc>, apiAdapters: Set<String> = commonApiAdapters()): List<Found> =
+    sources.filter { it.layer == "presentation" }
+        .flatMap { s ->
+            s.imports().filter { it.isInfra }
+                .filterNot { s.path.startsWith("com/heymoa/common/presentation/") && it.name in apiAdapters }
+                .map { Found(s.module, s.path, it.name) }
+        }
+        .sortedBy { it.key }
 
 private fun coreInfraImports(sources: List<MSrc>): List<Found> =
     sources.filter { it.module == CORE_MODULE && it.layer in setOf("domain", "application") }

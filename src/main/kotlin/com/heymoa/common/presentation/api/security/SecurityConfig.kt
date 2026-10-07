@@ -1,9 +1,9 @@
 package com.heymoa.common.presentation.api.security
 
-import com.heymoa.common.infra.AuthProperties
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationFailureHandler
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationSuccessHandler
+import com.heymoa.shared.infra.AuthProperties
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean

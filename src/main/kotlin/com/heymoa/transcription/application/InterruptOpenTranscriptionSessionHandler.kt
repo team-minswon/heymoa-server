@@ -1,9 +1,9 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.common.infra.Traffic
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.shared.application.Traffic
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.application.dto.SealCause

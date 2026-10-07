@@ -1,7 +1,7 @@
 package com.heymoa.support.acceptance
 
 import com.heymoa.auth.application.TokenProvider
-import com.heymoa.common.infra.AuthProperties
+import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.user.domain.User
 import io.restassured.RestAssured.given
 import io.restassured.specification.RequestSpecification

@@ -2,8 +2,8 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
 import com.heymoa.agentchat.domain.ScopeRef
-import com.heymoa.common.infra.persistence.DbConstraint
-import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
+import com.heymoa.shared.application.DbConstraint
+import com.heymoa.shared.application.DbConstraint.Companion.violates
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
 

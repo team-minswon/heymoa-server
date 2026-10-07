@@ -2,7 +2,7 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.TurnObservation
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
-import com.heymoa.common.infra.Traffic
+import com.heymoa.shared.application.Traffic
 import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.Metrics

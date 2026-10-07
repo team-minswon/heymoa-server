@@ -1,6 +1,6 @@
 package com.heymoa.config
 
-import com.heymoa.common.infra.persistence.DbConstraint
+import com.heymoa.shared.application.DbConstraint
 import com.heymoa.support.AbstractIntegrationTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

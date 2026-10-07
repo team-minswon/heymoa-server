@@ -1,4 +1,4 @@
-package com.heymoa.common.infra.persistence
+package com.heymoa.shared.application
 
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager

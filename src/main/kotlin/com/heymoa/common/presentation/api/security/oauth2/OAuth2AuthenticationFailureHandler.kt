@@ -1,7 +1,7 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
-import com.heymoa.common.infra.AuthProperties
+import com.heymoa.shared.infra.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory

@@ -1,7 +1,7 @@
 package com.heymoa.config
 
-import com.heymoa.common.infra.TestTraffic
-import com.heymoa.common.infra.Traffic
+import com.heymoa.shared.application.TestTraffic
+import com.heymoa.shared.application.Traffic
 import com.heymoa.support.RepoLayout
 import com.zaxxer.hikari.HikariConfig
 import io.kotest.core.spec.style.DescribeSpec

@@ -1,6 +1,6 @@
 package com.heymoa.transcription.application.dto
 
-import com.heymoa.common.infra.Traffic
+import com.heymoa.shared.application.Traffic
 import java.time.Instant
 
 /**

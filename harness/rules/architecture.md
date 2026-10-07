@@ -108,12 +108,12 @@ com/heymoa/shared/
   application/exception/   여러 도메인이 던지거나 잡는 예외
   application/event/       여러 도메인이 발행·구독하는 이벤트 타입과 그 기반 타입
   application/dto/         이벤트가 싣는 투영
-  application/             불변식 유틸(`reject`) · 포트(`ProjectReader`·`MeetingAnalysisLifecycle`) · 여러 도메인이 쓰는 저장소 인터페이스(`AudioObjectStore`)
-  infra/                   `@ConfigurationProperties` 데이터 클래스 · 실행기·스케줄러 빈 이름 상수(`ExecutorNames.kt`) · 도메인 타입을 안 받는 지표(`OutboxMetrics`)
+  application/             불변식 유틸(`reject`) · 포트(`ProjectReader`·`MeetingAnalysisLifecycle`) · 여러 도메인이 쓰는 저장소 인터페이스(`AudioObjectStore`) · application 이 쓰는 도구(`afterCommit`·`DbConstraint`·`TestTraffic`)
+  infra/                   `@ConfigurationProperties` 데이터 클래스(`AuthProperties` 포함) · 실행기·스케줄러 빈 이름 상수(`ExecutorNames.kt`) · 도메인 타입을 안 받는 지표(`OutboxMetrics`)
 ```
 
 - `shared`는 층 순서의 맨 아래(`common` 아래)입니다. 도메인도 `common`도 import 하지 않습니다 — 옮기려는 타입이 도메인 타입을 참조하면 그 참조를 먼저 끊거나 옮기지 않습니다(`MeetingAxis`가 그래서 안 옮겨졌습니다)
-- `common`은 해체 대상이라 새 공용 타입을 두지 않습니다
+- `common`은 해체 대상이라 새 공용 타입을 두지 않습니다. 남은 파일의 소속(공용·영속·api·조립)은 위치가 아니라 `src/test/resources/boundary/common-ownership.txt` 분류표가 정하고, `CommonOwnershipRuleTest`가 표에 없는 파일·`application`의 `common.infra` import·api 소속이 아닌 `common` 파일의 도메인 import를 막습니다. 전역 예외 핸들러·보안 핸들러의 도메인 import는 api 소속이라 허용됩니다
 - **이벤트 타입은 발행하는 쪽이 아니라 `shared/application/event`에 둡니다.** 리스너는 반응하는 쪽에 남습니다. 이벤트가 싣는 payload(투영·값 객체·열거형)도 같이 `shared`에 둡니다 — 안 옮기면 `shared`가 `analysis`·`proposal`을 거꾸로 import 합니다. 값 객체가 엔티티를 참조하면 그 보조 함수를 값 객체에서 갈라 엔티티 쪽으로 옮깁니다(`RelationKey.open` → `RelationEvent.open`). 옮겨도 `@EventListener`·`@TransactionalEventListener`의 처리 시점은 그대로입니다(`EventListenerTimingBaselineTest`)
 - **같은 이벤트·같은 종류의 리스너가 둘 이상이고 순서가 결과를 가르면 `@Order`로 고정합니다.** 실행 순서가 빈 등록 순서에 기대면 모듈 컷이 그 순서를 바꿉니다. 예: 컨텍스트 종료 때 채팅 펌프의 닫기 창 예약이 전사 드레인(최대 25초 블로킹)보다 먼저여야 합니다(`ShutdownListenerOrderTest`). `@Order` 값은 `EventTimingScanner`가 읽을 수 있게 숫자나 `Ordered.LOWEST_PRECEDENCE - n` 꼴로 씁니다. 드레인 신호(`LoadBalancerDrainingEvent`)도 이 이벤트 자리에 있고 발행은 전사 드레인 스케줄러, 구독은 노트 구독 인터셉터와 채팅 펌프가 합니다
 - 옮기기 전에 문자열 속 전체 이름(JPQL·`select new`)을 `rg '"[^"]*com\.heymoa\.'`로 찾아 같이 고칩니다. 컴파일러가 못 잡고 영속 통합 테스트로만 드러납니다

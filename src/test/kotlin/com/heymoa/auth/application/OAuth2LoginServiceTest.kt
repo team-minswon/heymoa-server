@@ -4,7 +4,7 @@ import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.domain.Account
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.domain.Session
-import com.heymoa.common.infra.AuthProperties
+import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.domain.User
 import io.kotest.core.spec.style.DescribeSpec

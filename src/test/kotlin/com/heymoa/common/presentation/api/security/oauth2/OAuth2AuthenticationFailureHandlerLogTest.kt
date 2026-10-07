@@ -2,7 +2,7 @@ package com.heymoa.common.presentation.api.security.oauth2
 
 import ch.qos.logback.classic.Level
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
-import com.heymoa.common.infra.AuthProperties
+import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.support.log.LogCapture
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldHaveSize

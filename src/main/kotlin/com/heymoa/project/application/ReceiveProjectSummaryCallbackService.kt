@@ -1,6 +1,5 @@
 package com.heymoa.project.application
 
-import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.dto.ReceiveProjectSummaryCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
@@ -8,6 +7,7 @@ import com.heymoa.project.domain.ProjectAnalysisRejectReason
 import com.heymoa.project.domain.ProjectSummaryCompletion
 import com.heymoa.project.domain.ProjectSummarySourceType
 import com.heymoa.project.domain.ProjectSummaryStatement
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.shared.infra.AnalysisProperties

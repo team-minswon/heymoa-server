@@ -3,7 +3,7 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.dto.AgentChatResult
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.domain.AgentChat
-import com.heymoa.common.infra.persistence.afterCommit
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service

@@ -2,7 +2,7 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.TurnObservation
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
-import com.heymoa.common.infra.Traffic
+import com.heymoa.shared.application.Traffic
 import com.heymoa.support.metrics.MeterCapture
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

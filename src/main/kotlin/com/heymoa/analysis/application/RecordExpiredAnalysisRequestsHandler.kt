@@ -1,7 +1,7 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.shared.infra.AnalysisRequestMetrics
 import org.springframework.stereotype.Component

@@ -1,4 +1,4 @@
-package com.heymoa.common.infra.persistence
+package com.heymoa.shared.application
 
 import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.DataIntegrityViolationException

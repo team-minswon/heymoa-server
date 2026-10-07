@@ -4,7 +4,7 @@ import com.heymoa.auth.application.dto.RefreshTokensCommand
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.auth.application.exception.RefreshTokenFailureReason
 import com.heymoa.auth.domain.Session
-import com.heymoa.common.infra.AuthProperties
+import com.heymoa.shared.infra.AuthProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

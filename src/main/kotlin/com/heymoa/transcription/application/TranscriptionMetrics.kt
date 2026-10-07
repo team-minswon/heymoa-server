@@ -1,9 +1,9 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.common.infra.TestTraffic
-import com.heymoa.common.infra.Traffic
-import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.shared.application.ProjectReader
+import com.heymoa.shared.application.TestTraffic
+import com.heymoa.shared.application.Traffic
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.ReconnectReason

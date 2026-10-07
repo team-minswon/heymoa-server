@@ -1,8 +1,8 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.common.infra.Traffic
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
+import com.heymoa.shared.application.Traffic
 import com.heymoa.shared.application.event.NoteTopicEvent
 import com.heymoa.shared.domain.BaseException
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand

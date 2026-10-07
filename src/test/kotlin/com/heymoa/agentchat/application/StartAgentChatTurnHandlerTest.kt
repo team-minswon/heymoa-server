@@ -2,7 +2,7 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
 import com.heymoa.agentchat.domain.AgentChatTurn
-import com.heymoa.common.infra.persistence.DbConstraint
+import com.heymoa.shared.application.DbConstraint
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

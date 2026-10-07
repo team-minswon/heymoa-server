@@ -1,6 +1,6 @@
 package com.heymoa.auth.infra.jwt
 
-import com.heymoa.common.infra.AuthProperties
+import com.heymoa.shared.infra.AuthProperties
 import com.nimbusds.jose.jwk.source.ImmutableSecret
 import com.nimbusds.jose.proc.SecurityContext
 import org.springframework.context.annotation.Bean

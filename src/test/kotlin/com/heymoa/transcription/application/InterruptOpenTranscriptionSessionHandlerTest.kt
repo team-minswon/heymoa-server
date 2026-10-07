@@ -1,8 +1,8 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.common.infra.TestTraffic
 import com.heymoa.note.domain.Note
 import com.heymoa.shared.application.ProjectReader
+import com.heymoa.shared.application.TestTraffic
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.metrics.MeterCapture

@@ -1,10 +1,10 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.common.infra.persistence.DbConstraint
-import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.shared.application.DbConstraint
+import com.heymoa.shared.application.DbConstraint.Companion.violates
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand

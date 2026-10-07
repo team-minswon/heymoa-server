@@ -3,7 +3,7 @@ package com.heymoa.auth.presentation.api
 import com.heymoa.auth.application.RefreshTokenGenerator
 import com.heymoa.auth.domain.Session
 import com.heymoa.auth.infra.persistence.SessionJpaRepository
-import com.heymoa.common.infra.AuthProperties
+import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import io.restassured.RestAssured.given

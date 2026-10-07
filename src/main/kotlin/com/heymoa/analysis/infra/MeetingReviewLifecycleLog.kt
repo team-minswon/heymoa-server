@@ -1,7 +1,7 @@
 package com.heymoa.analysis.infra
 
-import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.shared.application.MeetingReviewLifecycle
+import com.heymoa.shared.application.afterCommit
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
