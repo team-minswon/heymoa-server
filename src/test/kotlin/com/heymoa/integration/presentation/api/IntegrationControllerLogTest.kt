@@ -4,8 +4,8 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.integration.application.CompleteToolConnectionService
+import com.heymoa.integration.application.DesktopConnectionPort
 import com.heymoa.integration.application.OAuthStateHandler
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.integration.infra.OAuthStateCodec
@@ -49,7 +49,7 @@ class IntegrationControllerLogTest :
                     val config = integrationProperties()
                     val states = OAuthStateHandler(OAuthStateCodec(config, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)))
                     val issued = states.issueDesktop("workspace", "user", ToolProvider.LINEAR)
-                    val flows = mockk<DesktopAuthHandler>()
+                    val flows = mockk<DesktopConnectionPort>()
                     val complete = mockk<CompleteToolConnectionService>()
                     every { flows.claimProvider(issued.state, ToolProvider.LINEAR) } throws if (infrastructure) {
                         QueryTimeoutException("private-database-message", RuntimeException("private-stack-message"))

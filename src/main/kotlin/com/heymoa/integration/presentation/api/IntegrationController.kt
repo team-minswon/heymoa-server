@@ -1,12 +1,9 @@
 package com.heymoa.integration.presentation.api
 
-import com.heymoa.auth.application.DesktopAuthHandler
-import com.heymoa.auth.presentation.api.dto.DesktopAuthorizeResponse
-import com.heymoa.auth.presentation.api.dto.DesktopConnectionTicketRequest
-import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.integration.application.CompleteToolConnectionService
+import com.heymoa.integration.application.DesktopConnectionPort
 import com.heymoa.integration.application.DisconnectToolService
 import com.heymoa.integration.application.GetToolConnectionsService
 import com.heymoa.integration.application.OAuthStateHandler
@@ -14,6 +11,8 @@ import com.heymoa.integration.application.StartToolConnectionService
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
 import com.heymoa.integration.application.exception.UnsupportedToolProviderException
+import com.heymoa.integration.presentation.api.dto.DesktopConnectionTicketRequest
+import com.heymoa.integration.presentation.api.dto.DesktopConnectionTicketResponse
 import com.heymoa.integration.presentation.api.dto.ToolConnectionsResponse
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.shared.infra.IntegrationProperties
@@ -44,7 +43,7 @@ class IntegrationController(
     private val disconnectToolService: DisconnectToolService,
     private val getToolConnectionsService: GetToolConnectionsService,
     private val properties: IntegrationProperties,
-    private val desktopAuthHandler: DesktopAuthHandler,
+    private val desktopConnectionPort: DesktopConnectionPort,
     private val oAuthStateHandler: OAuthStateHandler,
     @Value("\${app.api.base-url}") private val apiBaseUrl: String,
 ) {
@@ -56,10 +55,12 @@ class IntegrationController(
         @PathVariable workspaceId: String,
         @PathVariable provider: String,
         @Valid @RequestBody body: DesktopConnectionTicketRequest,
-    ): ResponseEntity<AppResponse<DesktopAuthorizeResponse>> {
-        val ticket = desktopAuthHandler.start(body.state, null, principal.userId, workspaceId, parseProvider(provider))
+    ): ResponseEntity<AppResponse<DesktopConnectionTicketResponse>> {
+        val ticket = desktopConnectionPort.start(body.state, principal.userId, workspaceId, parseProvider(provider))
         return ResponseEntity.ok(
-            AppResponse.success(DesktopAuthorizeResponse("$apiBaseUrl/v1/auth/desktop/authorize?ticket=$ticket")),
+            AppResponse.success(
+                DesktopConnectionTicketResponse("$apiBaseUrl/v1/auth/desktop/authorize?ticket=$ticket"),
+            ),
         )
     }
 
@@ -98,7 +99,7 @@ class IntegrationController(
                 ) {
                     throw InvalidDesktopAuthException()
                 }
-                desktopAuthHandler.claimProvider(state, decoded.provider)
+                desktopConnectionPort.claimProvider(state, decoded.provider)
                     ?: throw InvalidDesktopAuthException()
             }.getOrElse { exception ->
                 if (exception !is InvalidDesktopAuthException && exception !is InvalidOAuthStateException &&
@@ -144,10 +145,7 @@ class IntegrationController(
                 )
                 .location(
                     URI.create(
-                        DesktopBrowserAuthHandler.callback(
-                            desktopResult,
-                            if (outcome.isSuccess) "success" else "error",
-                        ),
+                        desktopResult.callbackUri(if (outcome.isSuccess) "success" else "error"),
                     ),
                 )
                 .build()
@@ -194,7 +192,7 @@ class IntegrationController(
 
     // provider별로 쿠키를 분리해 동시 연동(여러 탭/여러 provider)이 서로의 nonce를 덮어쓰지 않게 한다.
     private fun nonceCookieName(provider: String, desktop: Boolean = false): String =
-        "${if (desktop) DesktopBrowserAuthHandler.PROVIDER_NONCE_COOKIE_PREFIX else NONCE_COOKIE_PREFIX}${provider.uppercase()}"
+        "${if (desktop) DesktopConnectionPort.PROVIDER_NONCE_COOKIE_PREFIX else NONCE_COOKIE_PREFIX}${provider.uppercase()}"
 
     private fun nonceCookie(name: String, value: String, maxAge: Duration): ResponseCookie =
         ResponseCookie.from(name, value)

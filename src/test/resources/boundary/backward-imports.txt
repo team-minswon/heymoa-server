@@ -7,12 +7,7 @@ import com/heymoa/analysis/application/ReceiveMeetingAnalysisCallbackService.kt 
 import com/heymoa/analysis/application/RecordExpiredAnalysisRequestsHandler.kt com.heymoa.project.application.ProjectAnalysisRequestRepository
 import com/heymoa/analysis/application/RecordExpiredAnalysisRequestsHandler.kt com.heymoa.project.infra.ProjectAnalysisLifecycleLog
 import com/heymoa/analysis/application/ReplacementTargetHandler.kt com.heymoa.project.application.ProjectKnowledgeQueryDao
-import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.application.DesktopAuthHandler
-import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.presentation.api.dto.DesktopAuthorizeResponse
-import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.presentation.api.dto.DesktopConnectionTicketRequest
-import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com/heymoa/transcription/application/GetNoteTranscriptService.kt com.heymoa.diarization.application.DiarizationViewHandler
-import com/heymoa/workspace/application/CreateWorkspaceInvitationService.kt com.heymoa.notification.application.AppendNotificationHandler
 import com/heymoa/workspace/application/LinkWorkspaceGuestService.kt com.heymoa.diarization.application.SegmentSpeakerAssignmentRepository
 import com/heymoa/workspace/application/LinkWorkspaceGuestService.kt com.heymoa.diarization.application.SpeakerAssignmentRepository
 import com/heymoa/workspace/application/LinkWorkspaceGuestService.kt com.heymoa.note.application.NoteParticipantRepository
