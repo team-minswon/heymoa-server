@@ -23,14 +23,15 @@ import io.kotest.matchers.shouldNotBe
  *   않고 지운다 — 컴파일은 안 쓰는 import 도 해석하므로 공용 계층만 따로 컴파일하면 같은 위반이 오류가 된다
  * - **안 보는 것**:
  *   - 같은 도메인 안의 import, 테스트 소스
+ *   - 영속 구현(`infra/persistence`)의 다른 도메인 Querydsl `Q*` import(아래 「Q 클래스 교차 조인」)
  *   - `common/presentation/` 이 import 하는 것 — 예외 핸들러·보안 필터는 모든 도메인을 아는 HTTP 가장자리 조립이다.
  *     `common` 의 소속 분류(I20)가 정한다. 그 밖의 `presentation`(`api`·`ws`)은 **본다** — `note` 의 소켓 계층이
  *     `analysis`·`proposal` 의 응답 DTO 를 import 하는 것, `integration` 의 컨트롤러가 `auth` 를 import 하는 것이
  *     끊을 후방 간선 표에 올라 있다
  *   - import 없이 타입 추론이나 전체 이름 표기로만 생기는 의존. 공용 계층 컷의 단독 컴파일이 잡는다
  *   - `presentation → infra`, `application → infra` 같은 계층 규칙. `ModuleBoundaryRuleTest` 가 정한다
- * - **Q 클래스 교차 조인**: `infra/persistence` 가 다른 도메인의 Querydsl `Q*` 를 import 한 것은 허용 목록에서
- *   `q-join` 으로 따로 표시한다. 영속 구현을 영속 모듈로 옮기는 이슈(I27)가 처리한다
+ * - **Q 클래스 교차 조인**: `infra/persistence` 가 다른 도메인의 Querydsl `Q*` 를 import 한 것은 센 대상이 아니다. 영속 구현은
+ *   모두 영속 모듈에 있고 그 모듈은 `core` 의 엔티티를 도메인 순서와 무관하게 조인한다(I27, APP-989). 허용 목록에도 없다
  *
  * ## 한 단위 — 노트·전사
  * `note` 와 `transcription` 은 한 유스케이스 트랜잭션에서 두 쪽을 함께 바꾸고 잠금 순서(노트 → 세션)가 도메인 계약이라
@@ -74,7 +75,6 @@ class BoundaryRuleTest :
             it("낮은 층이 높은 층을 import 하면 후방으로 센다 — common/presentation 은 뺀다") {
                 backwardImports(sources).map { it.kind to it.path } shouldBe listOf(
                     "import" to "com/heymoa/note/domain/N.kt",
-                    "q-join" to "com/heymoa/proposal/infra/persistence/R.kt",
                 )
             }
 
@@ -250,9 +250,8 @@ private fun relativeSourcePath(path: String) = path.substringAfter("/kotlin/")
 private fun domainOf(path: String): String? =
     path.removePrefix(ROOT_PACKAGE).takeIf { it.contains('/') }?.substringBefore('/')
 
-/** 영속 구현이 다른 도메인의 Querydsl `Q*` 를 import 하면 교차 조인이라 따로 센다. */
-private fun kindOf(path: String, import: String) =
-    if ("/infra/persistence/" in path && Q_CLASS.containsMatchIn(import)) "q-join" else "import"
+/** 영속 구현이 다른 도메인의 Querydsl `Q*` 를 import 한 교차 조인. 도메인 순서 규칙의 대상이 아니다. */
+private fun isQJoin(path: String, import: String) = "/infra/persistence/" in path && Q_CLASS.containsMatchIn(import)
 
 private fun judged(src: Src) = domainOf(src.path) != null && !src.path.startsWith("${ROOT_PACKAGE}common/presentation/")
 
@@ -261,11 +260,12 @@ private fun imports(src: Src) = IMPORT.findAll(src.text).map { it.groupValues[1]
 private fun backwardImports(sources: List<Src>): List<Back> = sources.filter(::judged).flatMap { src ->
     val from = LAYER_ORDER.indexOf(domainOf(src.path))
     imports(src)
+        .filter { (import, _) -> !isQJoin(src.path, import) }
         .filter { (_, to) ->
             unitOf(to) != unitOf(domainOf(src.path)) && LAYER_ORDER.indexOf(to).let { from >= 0 && it > from }
         }
         .map { (import, _) ->
-            Back(kindOf(src.path, import), src.path, import)
+            Back("import", src.path, import)
         }.toList()
 }.sortedBy { it.key }
 
@@ -278,9 +278,9 @@ private fun findCycle(sources: List<Src>, allowed: Set<String>): String? {
     val edges = mutableMapOf<String, MutableMap<String, String>>()
     sources.filter(::judged).forEach { src ->
         val from = unitOf(domainOf(src.path))!!
-        imports(src).filter { unitOf(it.second) != from }.forEach { (import, domain) ->
+        imports(src).filter { unitOf(it.second) != from && !isQJoin(src.path, it.first) }.forEach { (import, domain) ->
             val to = unitOf(domain)!!
-            val key = Back(kindOf(src.path, import), src.path, import).key
+            val key = Back("import", src.path, import).key
             if (key !in allowed) edges.getOrPut(from) { mutableMapOf() }.putIfAbsent(to, "${src.path}: $import")
         }
     }
