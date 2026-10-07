@@ -1,18 +1,14 @@
 package com.heymoa.analysis.infra.persistence
 
 import com.heymoa.analysis.application.AnalysisJobQueryDao
-import com.heymoa.analysis.application.dto.AnalysisJobRow
 import com.heymoa.analysis.application.dto.AnalysisResultView
-import com.heymoa.analysis.application.dto.MeetingItemRow
-import com.heymoa.analysis.application.dto.QAnalysisJobRow
-import com.heymoa.analysis.application.dto.QMeetingItemRow
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.analysis.domain.QAnalysisJob.Companion.analysisJob
-import com.heymoa.analysis.domain.QMeetingItem.Companion.meetingItem
-import com.heymoa.analysis.domain.QMeetingItemEvidence.Companion.meetingItemEvidence
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.analysis.infra.persistence.QAnalysisJobEntity.Companion.analysisJobEntity as analysisJob
+import com.heymoa.analysis.infra.persistence.QMeetingItemEntity.Companion.meetingItemEntity as meetingItem
+import com.heymoa.analysis.infra.persistence.QMeetingItemEvidenceEntity.Companion.meetingItemEvidenceEntity as meetingItemEvidence
 import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 @Repository

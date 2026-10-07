@@ -3,9 +3,8 @@ package com.heymoa.project.infra.persistence
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.dto.KnowledgeNodeOrigin
 import com.heymoa.analysis.application.dto.QKnowledgeNodeOrigin
-import com.heymoa.analysis.domain.QMeetingReview.Companion.meetingReview
-import com.heymoa.analysis.domain.QMeetingReviewItemRecord
-import com.heymoa.analysis.domain.QReviewCitation
+import com.heymoa.analysis.infra.persistence.QMeetingReviewItemEntity
+import com.heymoa.analysis.infra.persistence.QReviewCitationEmbeddable
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
 import com.heymoa.project.application.dto.KnowledgeChange
@@ -33,6 +32,7 @@ import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.analysis.infra.persistence.QMeetingReviewEntity.Companion.meetingReviewEntity as meetingReview
 import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 /**
@@ -42,8 +42,8 @@ import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Compa
 @Repository
 class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private val assignees: AssigneeHandler) :
     ProjectKnowledgeQueryDao {
-    private val node = QMeetingReviewItemRecord("node")
-    private val citation = QReviewCitation("citation")
+    private val node = QMeetingReviewItemEntity("node")
+    private val citation = QReviewCitationEmbeddable("citation")
     private val task = projectTask
     private val relation = knowledgeRelation
 
@@ -399,7 +399,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
     /** 관계는 닫히지 않았고 두 끝점이 현재면 현재다. 할 일은 끝나지 않으므로 끝난 노드 끝점이 없는지만 본다. */
     private fun endpointsCurrent(): BooleanExpression {
         val r = relation
-        val ended = QMeetingReviewItemRecord("endedNode")
+        val ended = QMeetingReviewItemEntity("endedNode")
         return r.endedAt.isNull.and(
             JPAExpressions.selectOne().from(ended)
                 .where(ended.itemId.eq(r.source.id).or(ended.itemId.eq(r.target.id)), ended.endedAt.isNotNull)

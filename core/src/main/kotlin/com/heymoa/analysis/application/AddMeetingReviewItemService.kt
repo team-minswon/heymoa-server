@@ -24,6 +24,7 @@ class AddMeetingReviewItemService(
     private val lifecycle: MeetingReviewLifecycle,
     private val requests: MeetingAnalysisRequestRepository,
     private val summaries: MeetingSummaryReader,
+    private val reviews: MeetingReviewRepository,
 ) {
     @Transactional
     operator fun invoke(
@@ -68,7 +69,7 @@ class AddMeetingReviewItemService(
                 topicOrdinal = topicOrdinal,
             ),
         )
-        val snapshot = MeetingReviewSnapshot.of(review)
+        val snapshot = MeetingReviewSnapshot.of(reviews.save(review))
         lifecycle.saved(noteId, snapshot.id, snapshot.revision)
         return snapshot
     }

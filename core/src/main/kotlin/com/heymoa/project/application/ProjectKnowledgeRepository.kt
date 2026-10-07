@@ -10,6 +10,9 @@ import com.heymoa.project.domain.ProjectTaskRevision
 interface ProjectKnowledgeRepository {
     /** 이 프로젝트에 편입된 지식 노드. 확정된 검토본의 포함 항목 중 할 일이 아닌 것이다. */
     fun findNode(projectId: String, itemId: String): MeetingReviewItemRecord?
+
+    /** [MeetingReviewItemRecord.end] 로 끝낸 노드를 저장한다. 모델은 변경 감지로 저장되지 않는다. */
+    fun saveNode(node: MeetingReviewItemRecord)
     fun findTask(projectId: String, taskId: String): ProjectTask?
     fun saveTask(task: ProjectTask): ProjectTask
     fun saveTaskRevision(revision: ProjectTaskRevision): ProjectTaskRevision

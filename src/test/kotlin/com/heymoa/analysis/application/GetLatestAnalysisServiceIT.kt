@@ -2,11 +2,11 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.AnalysisResultView
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
-import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.AnalysisJobStatus
-import com.heymoa.analysis.domain.MeetingItem
 import com.heymoa.analysis.domain.MeetingItemKind
+import com.heymoa.analysis.infra.persistence.AnalysisJobEntity
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
+import com.heymoa.analysis.infra.persistence.MeetingItemEntity
 import com.heymoa.analysis.infra.persistence.MeetingItemJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -26,7 +26,7 @@ class GetLatestAnalysisServiceIT(
     @Test
     fun `PENDING 잡은 섹션이 비어 있다`() {
         val f = fixtures.memberWithNote()
-        analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(requireNotNull(f.note.id)))
+        analysisJobJpaRepository.saveAndFlush(AnalysisJobEntity.create(requireNotNull(f.note.id)))
 
         val view = service(requireNotNull(f.user.id), requireNotNull(f.note.id))
 
@@ -38,14 +38,14 @@ class GetLatestAnalysisServiceIT(
     @Test
     fun `SUCCEEDED 잡은 항목을 고정된 섹션 순서로 반환한다`() {
         val f = fixtures.memberWithNote()
-        val job = AnalysisJob.create(requireNotNull(f.note.id))
+        val job = AnalysisJobEntity.create(requireNotNull(f.note.id))
         job.markSucceeded()
         analysisJobJpaRepository.saveAndFlush(job)
         meetingItemJpaRepository.saveAllAndFlush(
             listOf(
                 // 저장 순서를 kind 순서와 반대로 둔다 — 서버가 순서를 세우는지 보기 위해서다.
-                MeetingItem.create(requireNotNull(job.id), f.noteId, MeetingItemKind.DECISION, 0, "결정"),
-                MeetingItem.create(requireNotNull(job.id), f.noteId, MeetingItemKind.OVERVIEW, 0, "개요"),
+                MeetingItemEntity.create(requireNotNull(job.id), f.noteId, MeetingItemKind.DECISION, 0, "결정"),
+                MeetingItemEntity.create(requireNotNull(job.id), f.noteId, MeetingItemKind.OVERVIEW, 0, "개요"),
             ),
         )
 
@@ -67,7 +67,7 @@ class GetLatestAnalysisServiceIT(
     fun `재요약이 도는 중에는 마지막 성공본에 진행 상태를 얹어 준다`() {
         val f = fixtures.memberWithNote()
         val succeeded = saveSucceededJob(f.noteId, "개요")
-        val running = AnalysisJob.create(f.noteId)
+        val running = AnalysisJobEntity.create(f.noteId)
         running.markRunning()
         analysisJobJpaRepository.saveAndFlush(running)
 
@@ -85,7 +85,7 @@ class GetLatestAnalysisServiceIT(
     fun `재요약이 실패해도 마지막 성공본이 그대로 보인다`() {
         val f = fixtures.memberWithNote()
         val succeeded = saveSucceededJob(f.noteId, "개요")
-        val failed = AnalysisJob.create(f.noteId)
+        val failed = AnalysisJobEntity.create(f.noteId)
         failed.markFailed("ANALYSIS_TIMEOUT", "분석이 제한 시간을 초과했습니다.")
         analysisJobJpaRepository.saveAndFlush(failed)
 
@@ -102,7 +102,7 @@ class GetLatestAnalysisServiceIT(
     @Test
     fun `성공한 적이 없으면 실패한 잡을 그대로 돌려준다`() {
         val f = fixtures.memberWithNote()
-        val failed = AnalysisJob.create(f.noteId)
+        val failed = AnalysisJobEntity.create(f.noteId)
         failed.markFailed("ANALYSIS_TIMEOUT", "분석이 제한 시간을 초과했습니다.")
         analysisJobJpaRepository.saveAndFlush(failed)
 
@@ -146,19 +146,19 @@ class GetLatestAnalysisServiceIT(
     @Test
     fun `타 워크스페이스 멤버는 접근이 거부된다`() {
         val f = fixtures.memberWithNote()
-        analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(requireNotNull(f.note.id)))
+        analysisJobJpaRepository.saveAndFlush(AnalysisJobEntity.create(requireNotNull(f.note.id)))
         val outsider = saveOutsiderUser()
 
         assertThatThrownBy { service(requireNotNull(outsider.id), requireNotNull(f.note.id)) }
             .isInstanceOf(WorkspaceNotFoundException::class.java)
     }
 
-    private fun saveSucceededJob(noteId: String, content: String): AnalysisJob {
-        val job = AnalysisJob.create(noteId)
+    private fun saveSucceededJob(noteId: String, content: String): AnalysisJobEntity {
+        val job = AnalysisJobEntity.create(noteId)
         job.markSucceeded()
         analysisJobJpaRepository.saveAndFlush(job)
         meetingItemJpaRepository.saveAndFlush(
-            MeetingItem.create(requireNotNull(job.id), noteId, MeetingItemKind.OVERVIEW, 0, content),
+            MeetingItemEntity.create(requireNotNull(job.id), noteId, MeetingItemKind.OVERVIEW, 0, content),
         )
         return job
     }

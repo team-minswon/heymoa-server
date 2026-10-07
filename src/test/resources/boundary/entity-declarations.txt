@@ -8,14 +8,7 @@ com/heymoa/agentdelegation/domain/AgentCredential.kt
 com/heymoa/agentdelegation/domain/AgentDelegation.kt
 com/heymoa/agentdelegation/domain/AgentDelegationUsage.kt
 com/heymoa/agentdelegation/domain/AgentOAuthRegistrationAttempt.kt
-com/heymoa/analysis/domain/AnalysisJob.kt
 com/heymoa/analysis/domain/Assignee.kt
-com/heymoa/analysis/domain/MeetingAnalysisRequest.kt
-com/heymoa/analysis/domain/MeetingItem.kt
-com/heymoa/analysis/domain/MeetingItemEvidence.kt
-com/heymoa/analysis/domain/MeetingReview.kt
-com/heymoa/analysis/domain/MeetingReviewItem.kt
-com/heymoa/analysis/domain/MeetingReviewItemRecord.kt
 com/heymoa/common/infra/persistence/AuditableEntity.kt
 com/heymoa/diarization/domain/DiarizationJob.kt
 com/heymoa/diarization/domain/DiarizationSegmentMapping.kt

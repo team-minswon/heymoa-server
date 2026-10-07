@@ -61,7 +61,10 @@ class ApproveMeetingReviewHandler(
         val result = record(basis.project, review, command.requestId, command.requestedBy, command.requestBody) {
             val now = clock.instant()
             val endpoints = included.associate { item -> item.itemId to promote(basis.project, review, item, it) }
-            ends.forEach { node -> node.end(now, it) }
+            ends.forEach { node ->
+                node.end(now, it)
+                knowledge.saveNode(node)
+            }
             saveRelations(command.noteId, projectId, it, basis.relations, included, endpoints)
         }
         // 개념 요약은 승인 사실의 파생 설명이라 확정 조건이 아닙니다. 커밋 뒤 계기가 다시 요청합니다

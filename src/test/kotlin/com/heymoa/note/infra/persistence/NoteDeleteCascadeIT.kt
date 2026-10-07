@@ -5,11 +5,11 @@ import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
-import com.heymoa.analysis.domain.AnalysisJob
-import com.heymoa.analysis.domain.MeetingItem
-import com.heymoa.analysis.domain.MeetingItemEvidence
 import com.heymoa.analysis.domain.MeetingItemKind
+import com.heymoa.analysis.infra.persistence.AnalysisJobEntity
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
+import com.heymoa.analysis.infra.persistence.MeetingItemEntity
+import com.heymoa.analysis.infra.persistence.MeetingItemEvidenceEntity
 import com.heymoa.analysis.infra.persistence.MeetingItemEvidenceJpaRepository
 import com.heymoa.analysis.infra.persistence.MeetingItemJpaRepository
 import com.heymoa.note.application.NoteParticipantRepository
@@ -70,11 +70,11 @@ class NoteDeleteCascadeIT(
         val gap = transcriptGapJpaRepository.saveAndFlush(
             TranscriptGap.create(requireNotNull(session.id), 1, TranscriptGap.Kind.TRIM, 0, 3_000),
         )
-        val analysisJob = analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(noteId))
+        val analysisJob = analysisJobJpaRepository.saveAndFlush(AnalysisJobEntity.create(noteId))
         // V23의 두 테이블. 항목은 노트와 잡 둘 다에서 CASCADE가 닿고, 근거는 항목과 세그먼트 둘
         // 다에서 닿는다 — 어느 경로든 노트 삭제 한 번으로 사라져야 한다.
         val meetingItem = meetingItemJpaRepository.saveAndFlush(
-            MeetingItem.create(
+            MeetingItemEntity.create(
                 requireNotNull(analysisJob.id),
                 noteId,
                 MeetingItemKind.OVERVIEW,
@@ -83,7 +83,7 @@ class NoteDeleteCascadeIT(
             ),
         )
         val evidence = meetingItemEvidenceJpaRepository.saveAndFlush(
-            MeetingItemEvidence.create(requireNotNull(meetingItem.id), requireNotNull(segment.id), 0),
+            MeetingItemEvidenceEntity.create(requireNotNull(meetingItem.id), requireNotNull(segment.id), 0),
         )
         val participantUser = userJpaRepository.saveAndFlush(
             User("참여자", "participant@example.com", null),

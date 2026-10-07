@@ -88,12 +88,16 @@ class MeetingReviewPersistenceBehaviorIT(
     }
 
     @Test
-    fun `읽어 온 검토본에 항목을 더하면 save 없이 새 항목과 인용 행이 커밋에 실리고 판이 오른다`() {
+    fun `읽어 온 검토본에 항목을 더하고 저장하면 새 항목과 인용 행이 커밋에 실리고 판이 오른다`() {
         val f = fixtures.memberWithNote()
         val (s1, _) = twoSegments(f)
         val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_B)))) }!!
 
-        tx.execute { requireNotNull(reviews.findByNoteIdForUpdate(f.noteId)).add(saved.revision, item(ID_A, s1)) }
+        tx.execute {
+            val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
+            review.add(saved.revision, item(ID_A, s1))
+            reviews.save(review)
+        }
 
         assertThat(count("meeting_review_items")).isEqualTo(2)
         assertThat(count("meeting_review_item_citations")).isEqualTo(1)
@@ -114,6 +118,7 @@ class MeetingReviewPersistenceBehaviorIT(
             val records = MeetingReview::class.java.getDeclaredField("records").apply { isAccessible = true }
                 .get(review) as MutableList<*>
             records.removeIf { (it as MeetingReviewItemRecord).itemId == ID_A }
+            reviews.save(review)
         }
 
         assertThat(jdbc.queryForList("select item_id from meeting_review_items", String::class.java))
@@ -135,7 +140,11 @@ class MeetingReviewPersistenceBehaviorIT(
             decisions = emptyList(),
         )
 
-        tx.execute { requireNotNull(reviews.findByNoteIdForUpdate(f.noteId)).replace(saved.revision, 1, fewer) }
+        tx.execute {
+            val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
+            review.replace(saved.revision, 1, fewer)
+            reviews.save(review)
+        }
 
         val after = requireNotNull(reviews.findByNoteId(f.noteId))
         assertThat(after.revision).isEqualTo(saved.revision + 1)
@@ -145,9 +154,39 @@ class MeetingReviewPersistenceBehaviorIT(
         assertThat(count("meeting_review_item_decisions")).isZero()
         // 같은 값으로 다시 고치면 아무 판도 오르지 않는다
         tx.execute {
-            requireNotNull(reviews.findByNoteIdForUpdate(f.noteId)).replace(after.revision, 2, after.items.single())
+            val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
+            review.replace(after.revision, 2, after.items.single())
+            reviews.save(review)
         }
         assertThat(requireNotNull(reviews.findByNoteId(f.noteId)).revision).isEqualTo(after.revision)
+    }
+
+    @Test
+    fun `항목을 한 번에 더하고 고치고 빼서 저장하면 저장된 검토본과 자식 행이 모델과 같다`() {
+        val f = fixtures.memberWithNote()
+        val (s1, s2) = twoSegments(f)
+        val saved = tx.execute {
+            reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_A, s1), item(ID_B, s2))))
+        }!!
+
+        val result = tx.execute {
+            val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
+            review.add(review.revision, item(ID_C, s1))
+            val b = review.items.single { it.itemId == ID_B }
+            review.replace(review.revision, b.revision, b.copy(content = "고친 내용", citations = emptyList()))
+            val records = MeetingReview::class.java.getDeclaredField("records").apply { isAccessible = true }
+                .get(review) as MutableList<*>
+            records.removeIf { (it as MeetingReviewItemRecord).itemId == ID_A }
+            reviews.save(review)
+        }!!
+
+        val read = requireNotNull(reviews.findByNoteId(f.noteId))
+        assertThat(read.items).isEqualTo(result.items)
+        assertThat(read.items.map { it.itemId }).containsExactly(ID_B, ID_C)
+        assertThat(read.revision).isEqualTo(saved.revision + 2)
+        assertThat(count("meeting_review_items")).isEqualTo(2)
+        assertThat(count("meeting_review_item_citations")).isEqualTo(1)
+        assertThat(count("meeting_review_item_decisions")).isEqualTo(4)
     }
 
     @Test

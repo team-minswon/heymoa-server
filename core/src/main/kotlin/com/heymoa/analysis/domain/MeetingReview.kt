@@ -2,44 +2,36 @@ package com.heymoa.analysis.domain
 
 import com.heymoa.analysis.application.exception.MeetingReviewConfirmedException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
-import com.heymoa.common.infra.persistence.AuditableEntity
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.CascadeType
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.FetchType
-import jakarta.persistence.Id
-import jakarta.persistence.JoinColumn
-import jakarta.persistence.OneToMany
-import jakarta.persistence.OrderBy
-import jakarta.persistence.Table
+import java.time.Instant
 
-@Entity
-@Table(name = "meeting_reviews")
+/**
+ * 노트당 하나인 회의 검토본. 항목 추가·교체와 검토본 판([revision]) 확인이 규칙이다.
+ *
+ * 순수 도메인 모델이다 — JPA 를 모른다. 항목 컬렉션의 cascade·고아 제거·정렬은 영속 모듈의 `MeetingReviewEntity` 가 맡는다(APP-983).
+ * [id] 와 감사 시각은 저장 전에는 null 이고 저장소의 `save` 가 돌려준 인스턴스에 채워진다. 변경 감지로 저장되지 않으니
+ * [add]·[replace]·[approve]·[linkTask] 한 곳이 `save` 를 명시한다.
+ */
 class MeetingReview private constructor(
-    @Column(length = 13, nullable = false, updatable = false) val noteId: String,
-    items: List<MeetingReviewItem>,
-) : AuditableEntity() {
-    @Id @Tsid
-    @Column(length = 13)
-    val id: String? = null
+    val id: String?,
+    val noteId: String,
+    revision: Long,
+    approvalId: String?,
+    private val records: MutableList<MeetingReviewItemRecord>,
+    val createdAt: Instant?,
+    val updatedAt: Instant?,
+) {
+    var revision: Long = revision
+        private set
 
-    @Column(nullable = false)
-    var revision: Long = 1
-        protected set
-
-    @Column(length = 13)
-    var approvalId: String? = null
-        protected set
-
-    @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.EAGER)
-    @JoinColumn(name = "review_id", nullable = false, updatable = false)
-    @OrderBy("itemId ASC")
-    protected val records: MutableList<MeetingReviewItemRecord> =
-        items.map { MeetingReviewItemRecord.of(it) }.toMutableList()
+    var approvalId: String? = approvalId
+        private set
 
     val items: List<MeetingReviewItem>
         get() = records.map { it.toItem() }
+
+    /** 영속 모듈이 저장할 항목 행. 읽기만 한다. */
+    val itemRecords: List<MeetingReviewItemRecord>
+        get() = records
 
     fun requireVersion(expected: Long) {
         if (revision != expected) throw MeetingReviewConflictException()
@@ -80,6 +72,25 @@ class MeetingReview private constructor(
     }
 
     companion object {
-        fun create(noteId: String, items: List<MeetingReviewItem>) = MeetingReview(noteId, items)
+        fun create(noteId: String, items: List<MeetingReviewItem>) = MeetingReview(
+            null,
+            noteId,
+            1,
+            null,
+            items.map { MeetingReviewItemRecord.of(it) }.toMutableList(),
+            null,
+            null,
+        )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: String,
+            noteId: String,
+            revision: Long,
+            approvalId: String?,
+            records: List<MeetingReviewItemRecord>,
+            createdAt: Instant,
+            updatedAt: Instant,
+        ) = MeetingReview(id, noteId, revision, approvalId, records.toMutableList(), createdAt, updatedAt)
     }
 }

@@ -1,10 +1,10 @@
 package com.heymoa.agentcontext.application
 
-import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.Assignee
-import com.heymoa.analysis.domain.MeetingItem
 import com.heymoa.analysis.domain.MeetingItemKind
+import com.heymoa.analysis.infra.persistence.AnalysisJobEntity
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
+import com.heymoa.analysis.infra.persistence.MeetingItemEntity
 import com.heymoa.analysis.infra.persistence.MeetingItemJpaRepository
 import com.heymoa.diarization.application.SegmentSpeakerAssignmentRepository
 import com.heymoa.diarization.application.SpeakerAssignmentRepository
@@ -155,7 +155,7 @@ class GetInternalNoteContextServiceIT(
     @Test
     fun `항목이 없는 성공 분석은 빈 문자열을 준다`() {
         val fixture = fixtures.memberWithNote()
-        analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(fixture.noteId).apply { markSucceeded() })
+        analysisJobJpaRepository.saveAndFlush(AnalysisJobEntity.create(fixture.noteId).apply { markSucceeded() })
 
         val analysis = requireNotNull(service(fixture.noteId).analysis)
 
@@ -168,7 +168,7 @@ class GetInternalNoteContextServiceIT(
     fun `재분석이 실패해도 이전 성공 요약을 유지한다`() {
         val fixture = fixtures.memberWithNote()
         saveSucceededJob(fixture.noteId)
-        val retriedAndFailed = AnalysisJob.create(fixture.noteId)
+        val retriedAndFailed = AnalysisJobEntity.create(fixture.noteId)
         retriedAndFailed.markFailed("LLM_PROVIDER_ERROR", "장애")
         analysisJobJpaRepository.saveAndFlush(retriedAndFailed)
 
@@ -180,7 +180,7 @@ class GetInternalNoteContextServiceIT(
     @Test
     fun `분석 전이거나 실패한 분석뿐이면 analysis가 null이다`() {
         val fixture = fixtures.memberWithNote()
-        val job = AnalysisJob.create(fixture.noteId)
+        val job = AnalysisJobEntity.create(fixture.noteId)
         job.markFailed("LLM_PROVIDER_ERROR", "장애")
         analysisJobJpaRepository.saveAndFlush(job)
 
@@ -276,14 +276,14 @@ class GetInternalNoteContextServiceIT(
         )
 
     private fun saveSucceededJob(noteId: String) {
-        val job = analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(noteId).apply { markSucceeded() })
+        val job = analysisJobJpaRepository.saveAndFlush(AnalysisJobEntity.create(noteId).apply { markSucceeded() })
         val analysisId = requireNotNull(job.id)
         meetingItemJpaRepository.saveAllAndFlush(
             listOf(
-                MeetingItem.create(analysisId, noteId, MeetingItemKind.OVERVIEW, 0, "개요 하나"),
-                MeetingItem.create(analysisId, noteId, MeetingItemKind.OVERVIEW, 1, "개요 둘"),
-                MeetingItem.create(analysisId, noteId, MeetingItemKind.ACTION_ITEM, 0, "원인을 좁힌다"),
-                MeetingItem.create(analysisId, noteId, MeetingItemKind.DECISION, 0, "결제부터 본다"),
+                MeetingItemEntity.create(analysisId, noteId, MeetingItemKind.OVERVIEW, 0, "개요 하나"),
+                MeetingItemEntity.create(analysisId, noteId, MeetingItemKind.OVERVIEW, 1, "개요 둘"),
+                MeetingItemEntity.create(analysisId, noteId, MeetingItemKind.ACTION_ITEM, 0, "원인을 좁힌다"),
+                MeetingItemEntity.create(analysisId, noteId, MeetingItemKind.DECISION, 0, "결제부터 본다"),
             ),
         )
     }

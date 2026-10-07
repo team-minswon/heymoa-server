@@ -1,4 +1,4 @@
-package com.heymoa.analysis.application.dto
+package com.heymoa.analysis.infra.persistence
 
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.querydsl.core.annotations.QueryProjection

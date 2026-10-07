@@ -1,6 +1,6 @@
-package com.heymoa.analysis.domain
+package com.heymoa.analysis.infra.persistence
 
-import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.common.infra.persistence.AuditableJpaEntity
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -16,14 +16,14 @@ import jakarta.persistence.Table
  */
 @Entity
 @Table(name = "meeting_item_evidence")
-class MeetingItemEvidence private constructor(
+class MeetingItemEvidenceEntity private constructor(
     @Column(name = "meeting_item_id", length = 13, nullable = false)
     val meetingItemId: String,
     @Column(name = "transcript_segment_id", length = 13, nullable = false)
     val transcriptSegmentId: String,
     @Column(nullable = false)
     val position: Int,
-) : AuditableEntity() {
+) : AuditableJpaEntity() {
     @Id
     @Tsid
     @Column(length = 13, nullable = false, updatable = false)
@@ -37,7 +37,7 @@ class MeetingItemEvidence private constructor(
         /** 항목당 근거 상한 3개의 마지막 position. DB CHECK 제약과 같은 값이다. */
         const val MAX_POSITION = 2
 
-        fun create(meetingItemId: String, transcriptSegmentId: String, position: Int): MeetingItemEvidence =
-            MeetingItemEvidence(meetingItemId, transcriptSegmentId, position)
+        fun create(meetingItemId: String, transcriptSegmentId: String, position: Int): MeetingItemEvidenceEntity =
+            MeetingItemEvidenceEntity(meetingItemId, transcriptSegmentId, position)
     }
 }

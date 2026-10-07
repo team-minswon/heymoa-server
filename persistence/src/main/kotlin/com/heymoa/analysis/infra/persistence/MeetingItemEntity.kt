@@ -1,6 +1,7 @@
-package com.heymoa.analysis.domain
+package com.heymoa.analysis.infra.persistence
 
-import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.analysis.domain.MeetingItemKind
+import com.heymoa.common.infra.persistence.AuditableJpaEntity
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -18,7 +19,7 @@ import jakarta.persistence.Table
  */
 @Entity
 @Table(name = "meeting_items")
-class MeetingItem private constructor(
+class MeetingItemEntity private constructor(
     @Column(name = "analysis_id", length = 13, nullable = false)
     val analysisId: String,
     @Column(name = "note_id", length = 13, nullable = false)
@@ -29,7 +30,7 @@ class MeetingItem private constructor(
     @Column(nullable = false)
     val position: Int,
     content: String,
-) : AuditableEntity() {
+) : AuditableJpaEntity() {
     @Id
     @Tsid
     @Column(length = 13, nullable = false, updatable = false)
@@ -50,6 +51,6 @@ class MeetingItem private constructor(
             kind: MeetingItemKind,
             position: Int,
             content: String,
-        ): MeetingItem = MeetingItem(analysisId, noteId, kind, position, content)
+        ): MeetingItemEntity = MeetingItemEntity(analysisId, noteId, kind, position, content)
     }
 }

@@ -50,7 +50,7 @@ class GetProjectKnowledgeChangesServiceIT(
             .single().itemId
         task = requireNotNull(fixtures.task(f.projectId, approvalVersion = 3).id)
         TransactionTemplate(transactionManager).executeWithoutResult {
-            requireNotNull(knowledge.findNode(f.projectId, ended)).end(Instant.now(), second.id)
+            fixtures.endNode(f.projectId, ended, Instant.now(), second.id)
             val project = requireNotNull(projects.findById(f.projectId))
             repeat(3) { project.advanceApproval() }
             projects.save(project)
