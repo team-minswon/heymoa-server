@@ -2,8 +2,6 @@ package com.heymoa.notification.infra.persistence
 
 import com.heymoa.notification.application.NotificationQueryDao
 import com.heymoa.notification.application.dto.NotificationProjection
-import com.heymoa.notification.application.dto.QNotificationProjection
-import com.heymoa.notification.domain.QNotification.Companion.notification
 import com.heymoa.user.domain.QUser
 import com.heymoa.workspace.domain.QWorkspace.Companion.workspace
 import com.heymoa.workspace.domain.QWorkspaceInvitation.Companion.workspaceInvitation
@@ -11,6 +9,7 @@ import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import java.time.Instant
+import com.heymoa.notification.infra.persistence.QNotificationEntity.Companion.notificationEntity as notification
 
 @Repository
 class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NotificationQueryDao {
@@ -24,7 +23,7 @@ class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Noti
 
         return queryFactory
             .select(
-                QNotificationProjection(
+                QNotificationRow(
                     notification.id,
                     notification.type,
                     notification.readAt,
@@ -46,6 +45,7 @@ class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Noti
             .orderBy(notification.createdAt.desc(), notification.id.desc())
             .limit(limit)
             .fetch()
+            .map { it.toProjection() }
     }
 
     /**

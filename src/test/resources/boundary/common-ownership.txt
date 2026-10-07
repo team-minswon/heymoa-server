@@ -12,6 +12,7 @@ infra/http/OutboundHttpLoggingConfig.kt shared agentchat,analysis,auth,diarizati
 infra/http/OutboundHttpLoggingInterceptor.kt shared agentchat,analysis,auth,diarization,integration,api
 infra/http/OutboundOutcome.kt shared agentchat,analysis,auth,diarization,integration,api
 infra/persistence/AuditableEntity.kt persistence all-domains
+infra/persistence/AuditableJpaEntity.kt persistence all-domains
 infra/persistence/JpaConfig.kt persistence all-domains
 infra/persistence/QuerydslConfig.kt persistence all-domains
 infra/scheduling/MdcTaskDecorator.kt shared outbox
