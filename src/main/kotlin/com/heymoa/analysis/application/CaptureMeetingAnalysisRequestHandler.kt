@@ -6,7 +6,6 @@ import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisOutboxEvent
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisStage
-import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.MeetingAnalysisPayloadFactory
 import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
@@ -14,6 +13,7 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
+import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.application.dto.MeetingAnalysisFlow
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
@@ -38,7 +38,7 @@ class CaptureMeetingAnalysisRequestHandler(
     private val reader: ReadMeetingAnalysisSourceHandler,
     private val requests: MeetingAnalysisRequestRepository,
     private val payloads: MeetingAnalysisPayloadFactory,
-    private val lifecycle: MeetingAnalysisLifecycleLog,
+    private val lifecycle: MeetingAnalysisLifecycle,
     private val notes: NoteRepository,
     private val flow: ReadMeetingAnalysisFlowHandler,
     private val outbox: OutboxEventRepository,

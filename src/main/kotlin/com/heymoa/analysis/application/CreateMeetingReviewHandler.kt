@@ -6,10 +6,10 @@ import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
-import com.heymoa.analysis.infra.MeetingReviewLifecycleLog
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.proposal.application.ProposalViewerQueryDao
+import com.heymoa.shared.application.MeetingReviewLifecycle
 import com.heymoa.shared.domain.ProposalCloseReason
 import com.heymoa.shared.domain.ProposalKind
 import io.hypersistence.tsid.TSID
@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional
 class CreateMeetingReviewHandler(
     private val reviews: MeetingReviewRepository,
     private val proposals: ProposalViewerQueryDao,
-    private val lifecycle: MeetingReviewLifecycleLog,
+    private val lifecycle: MeetingReviewLifecycle,
     private val notes: NoteRepository,
 ) {
     /**

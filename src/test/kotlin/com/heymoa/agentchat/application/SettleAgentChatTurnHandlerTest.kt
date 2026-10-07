@@ -1,7 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.infra.AgentChatMetrics
-import com.heymoa.agentchat.infra.AgentChatTurnMetrics
 import com.heymoa.common.infra.TestTraffic
 import com.heymoa.support.metrics.MeterCapture
 import io.kotest.core.spec.style.DescribeSpec

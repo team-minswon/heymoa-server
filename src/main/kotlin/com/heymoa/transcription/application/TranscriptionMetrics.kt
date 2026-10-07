@@ -1,4 +1,4 @@
-package com.heymoa.transcription.infra
+package com.heymoa.transcription.application
 
 import com.heymoa.common.infra.TestTraffic
 import com.heymoa.common.infra.Traffic

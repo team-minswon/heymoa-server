@@ -9,7 +9,6 @@ import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.domain.UtteranceAccumulator
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher

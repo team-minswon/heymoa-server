@@ -9,7 +9,6 @@ import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
-import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.common.infra.Traffic
 import com.heymoa.common.infra.persistence.AuditableEntity
 import io.kotest.core.spec.style.DescribeSpec

@@ -6,7 +6,6 @@ import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictE
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
-import com.heymoa.analysis.infra.AnalysisRequestMetrics
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
@@ -26,6 +25,7 @@ import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.infra.AnalysisProperties
+import com.heymoa.shared.infra.AnalysisRequestMetrics
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.meetingAnalysisResponse

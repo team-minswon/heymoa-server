@@ -25,12 +25,12 @@ import com.heymoa.transcription.application.InterruptOpenTranscriptionSessionHan
 import com.heymoa.transcription.application.OpenTranscriptionSessionCleanupHandler
 import com.heymoa.transcription.application.SettleTimedOutMeetingAudioHandler
 import com.heymoa.transcription.application.StartTranscriptionSessionService
+import com.heymoa.transcription.application.TranscriptionMetrics
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.transcription.presentation.scheduler.SettleTimedOutMeetingAudioScheduler

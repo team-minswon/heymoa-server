@@ -7,7 +7,6 @@ import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.AgentChatMetrics
 import tools.jackson.databind.ObjectMapper
 import java.time.Duration
 import java.time.Instant

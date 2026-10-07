@@ -7,7 +7,7 @@ import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.analysis.domain.ReviewCitation
-import com.heymoa.analysis.infra.MeetingReviewLifecycleLog
+import com.heymoa.shared.application.MeetingReviewLifecycle
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.transcription.application.TranscriptSegmentRepository
@@ -21,7 +21,7 @@ class AddMeetingReviewItemService(
     private val access: MeetingReviewAccessHandler,
     private val segments: TranscriptSegmentRepository,
     private val assignees: AssigneeHandler,
-    private val lifecycle: MeetingReviewLifecycleLog,
+    private val lifecycle: MeetingReviewLifecycle,
     private val requests: MeetingAnalysisRequestRepository,
     private val summaries: MeetingSummaryReader,
 ) {

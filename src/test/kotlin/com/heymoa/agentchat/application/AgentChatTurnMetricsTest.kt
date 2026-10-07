@@ -1,4 +1,4 @@
-package com.heymoa.agentchat.infra
+package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.TurnObservation
 import com.heymoa.agentchat.domain.AgentChatTurnStatus

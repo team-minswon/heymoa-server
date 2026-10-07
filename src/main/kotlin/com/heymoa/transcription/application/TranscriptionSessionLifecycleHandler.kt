@@ -24,7 +24,6 @@ import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.ChunkSeqCoverage
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import org.slf4j.LoggerFactory
 import org.slf4j.event.Level
 import org.springframework.context.ApplicationEventPublisher

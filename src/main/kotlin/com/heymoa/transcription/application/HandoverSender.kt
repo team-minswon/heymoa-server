@@ -3,7 +3,6 @@ package com.heymoa.transcription.application
 import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.TranscriptionMetrics
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
