@@ -4,13 +4,13 @@ import com.heymoa.common.infra.Traffic
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component

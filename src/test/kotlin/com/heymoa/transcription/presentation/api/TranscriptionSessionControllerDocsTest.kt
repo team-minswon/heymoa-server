@@ -3,9 +3,11 @@ package com.heymoa.transcription.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
-import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.exception.NoteNotFoundException
-import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.application.exception.ProjectNotFoundException
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -23,8 +25,6 @@ import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.RecorderDisconnectedException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.mockk.every
 import io.mockk.verify

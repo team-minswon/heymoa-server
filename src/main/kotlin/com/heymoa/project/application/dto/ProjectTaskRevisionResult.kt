@@ -2,8 +2,8 @@ package com.heymoa.project.application.dto
 
 import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.Assignee
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.ProjectTaskRevision
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import java.time.Instant
 import java.time.LocalDate
 

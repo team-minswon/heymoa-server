@@ -1,10 +1,10 @@
 package com.heymoa.transcription.presentation.api
 
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import io.restassured.RestAssured.given
 import org.hamcrest.Matchers.equalTo

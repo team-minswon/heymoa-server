@@ -24,9 +24,7 @@ import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.domain.KnowledgeEndpoint
-import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeRelation
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.domain.Project
 import com.heymoa.project.domain.ProjectTask
@@ -42,6 +40,8 @@ import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.shared.domain.KnowledgeReference
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession

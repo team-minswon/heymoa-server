@@ -7,9 +7,9 @@ import com.heymoa.agentcontext.application.dto.QInternalTranscriptSegmentProject
 import com.heymoa.agentcontext.application.dto.QInternalTranscriptUpdateProjection
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.QNote.Companion.note
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.JPAExpressions

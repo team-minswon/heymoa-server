@@ -5,7 +5,7 @@ import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.presentation.api.dto.AssigneeRequest
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
-import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min

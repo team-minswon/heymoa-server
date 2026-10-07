@@ -1,13 +1,13 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 

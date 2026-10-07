@@ -3,7 +3,7 @@ package com.heymoa.agentdelegation.application
 import com.heymoa.agentdelegation.application.dto.AgentMeetingsPage
 import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.project.application.ProjectRepository
-import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

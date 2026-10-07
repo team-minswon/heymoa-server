@@ -17,7 +17,7 @@ import com.heymoa.project.application.dto.ProjectTaskRevisionResult
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
-import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.support.docs.ASSIGNEE_IMAGE
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation

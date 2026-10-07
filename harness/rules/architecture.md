@@ -28,6 +28,32 @@ import, 도메인 순환, 허용 목록 밖의 새 엔티티 선언입니다. �
 같은 강제 도구도 도입하지 않았습니다. 이 둘이 안 보는 것(같은 도메인 안의 계층 방향, import 없이
 생기는 의존)은 여전히 리뷰의 몫입니다.
 
+## 여러 도메인이 쓰는 타입은 `shared`에 둡니다
+
+예외·열거형·값 객체·설정 타입이 만든 도메인에 있으면 다른 도메인이 그것을 import 하느라 낮은 층이 높은
+층을 거꾸로 부릅니다(`BoundaryRuleTest`). 타입을 옮겨 푸는 것이 이벤트·포트보다 먼저입니다.
+
+**어디로 옮기나** — 위에서부터 먼저 맞는 것입니다.
+
+1. 소유가 분명하고 그 도메인이 쓰는 쪽보다 아래 층이면 그 도메인으로 옮깁니다(`ParticipantNotInNoteException` → `note`, `InvalidDesktopAuthException` → `integration`)
+2. 그렇지 않으면 `com.heymoa.shared`로 옮깁니다. 소유를 억지로 하나 고르지 않습니다
+
+**`shared`의 구조는 도메인과 같은 층 이름을 씁니다.** 모듈 이동 단계는 패키지명을 바꾸지 않으므로 이 이름이
+이후 이슈(이벤트 타입 I09, `common` 해체 I10·I20, 설정 타입 I18)의 도착지입니다.
+
+```
+com/heymoa/shared/
+  domain/                  열거형 · 값 객체
+  application/exception/   여러 도메인이 던지거나 잡는 예외
+  application/             (후속) 포트 · 이벤트 타입
+  infra/                   (후속) 설정 Properties
+```
+
+- `shared`는 층 순서의 맨 아래(`common` 바로 위)입니다. `common`(예외 기반 타입)을 뺀 어느 도메인도 import 하지 않습니다 — 옮기려는 타입이 도메인 타입을 참조하면 그 참조를 먼저 끊거나 옮기지 않습니다(`MeetingAxis`가 그래서 안 옮겨졌습니다)
+- `common`은 해체 대상이라 새 공용 타입을 두지 않습니다
+- 옮기기 전에 문자열 속 전체 이름(JPQL·`select new`)을 `rg '"[^"]*com\.heymoa\.'`로 찾아 같이 고칩니다. 컴파일러가 못 잡고 영속 통합 테스트로만 드러납니다
+- 로거를 선언한 클래스는 옮기지 않습니다(로그 `scope_name`에 의존하는 대시보드, rule [`logging`](logging.md))
+
 ## 조회는 DAO로 가릅니다
 
 - 목록·상세 조합·통계 요약처럼 화면 조회에 최적화된 코드는 `Dao`/`QueryDao`에 둡니다. Repository는 애그리게이트 단위 영속을 맡습니다.

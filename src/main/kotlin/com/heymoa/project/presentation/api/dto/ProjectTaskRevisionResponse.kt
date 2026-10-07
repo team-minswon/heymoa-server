@@ -2,7 +2,7 @@ package com.heymoa.project.presentation.api.dto
 
 import com.heymoa.analysis.presentation.api.dto.AssigneeResponse
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
-import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import java.time.Instant
 import java.time.LocalDate
 

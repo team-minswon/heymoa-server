@@ -1,6 +1,6 @@
 package com.heymoa.note.application
 
-import com.heymoa.diarization.application.exception.ParticipantNotInNoteException
+import com.heymoa.note.application.exception.ParticipantNotInNoteException
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.workspace.application.WorkspaceGuestRepository
 import com.heymoa.workspace.application.WorkspaceMemberRepository

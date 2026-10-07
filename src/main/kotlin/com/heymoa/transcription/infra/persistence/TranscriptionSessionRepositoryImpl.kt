@@ -1,9 +1,9 @@
 package com.heymoa.transcription.infra.persistence
 
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.application.dto.TranscriptionSessionRef
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 

@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import ch.qos.logback.classic.Level
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.log.LogCapture
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.CompleteResult
@@ -11,7 +12,6 @@ import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptGap
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
 import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient

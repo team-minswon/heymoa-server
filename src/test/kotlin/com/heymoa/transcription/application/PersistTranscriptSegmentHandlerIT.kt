@@ -2,6 +2,7 @@ package com.heymoa.transcription.application
 
 import ch.qos.logback.classic.Level
 import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.log.LogCapture
@@ -11,7 +12,6 @@ import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.UtteranceAccumulator
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository

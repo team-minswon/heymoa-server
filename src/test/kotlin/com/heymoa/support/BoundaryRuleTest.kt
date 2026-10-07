@@ -148,6 +148,7 @@ class BoundaryRuleTest :
 /** 층 순서. 앞이 낮은 층이다. 낮은 층은 높은 층을 import 하지 않는다. */
 private val LAYER_ORDER = listOf(
     "common",
+    "shared",
     "user",
     "outbox",
     "workspace",

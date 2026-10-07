@@ -1,5 +1,7 @@
 package com.heymoa.project.domain
 
+import com.heymoa.shared.domain.KnowledgeReference
+
 data class ProjectSummaryContent(
     val statements: List<Statement>,
     val criteria: String,

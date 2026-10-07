@@ -1,6 +1,5 @@
 package com.heymoa.transcription.domain
 
-import com.heymoa.transcription.domain.TranscriptToken
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull

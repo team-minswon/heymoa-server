@@ -4,13 +4,13 @@ import com.heymoa.common.infra.TestTraffic
 import com.heymoa.common.infra.Traffic
 import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.ProjectRepository
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.ReconnectReason
 import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.HandoverSplice
 import com.heymoa.transcription.domain.TranscriptGap
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import io.micrometer.core.instrument.Metrics
 import org.springframework.stereotype.Component
 import java.time.Duration

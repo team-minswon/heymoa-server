@@ -12,9 +12,9 @@ import com.heymoa.note.application.dto.QNoteRecordingMetricProjection
 import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.note.domain.QNoteParticipant.Companion.noteParticipant
 import com.heymoa.project.domain.QProject.Companion.project
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.user.domain.QUser.Companion.user
 import com.heymoa.workspace.domain.QWorkspaceGuest.Companion.workspaceGuest
 import com.querydsl.core.types.dsl.BooleanExpression

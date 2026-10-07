@@ -2,8 +2,8 @@ package com.heymoa.project.application
 
 import com.heymoa.project.application.dto.ProjectKnowledgeSnapshot
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.Project
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Component
 

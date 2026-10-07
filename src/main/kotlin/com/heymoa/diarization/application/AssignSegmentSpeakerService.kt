@@ -1,12 +1,12 @@
 package com.heymoa.diarization.application
 
 import com.heymoa.diarization.application.dto.SegmentSpeaker
-import com.heymoa.diarization.application.exception.ParticipantNotInNoteException
 import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
 import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundException
 import com.heymoa.diarization.domain.SegmentSpeakerAssignment
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteParticipantJoinHandler
+import com.heymoa.note.application.exception.ParticipantNotInNoteException
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service

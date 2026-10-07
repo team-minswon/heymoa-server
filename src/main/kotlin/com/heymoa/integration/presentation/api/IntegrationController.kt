@@ -1,7 +1,6 @@
 package com.heymoa.integration.presentation.api
 
 import com.heymoa.auth.application.DesktopAuthHandler
-import com.heymoa.auth.application.exception.InvalidDesktopAuthException
 import com.heymoa.auth.presentation.api.dto.DesktopAuthorizeResponse
 import com.heymoa.auth.presentation.api.dto.DesktopConnectionTicketRequest
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
@@ -12,6 +11,7 @@ import com.heymoa.integration.application.DisconnectToolService
 import com.heymoa.integration.application.GetToolConnectionsService
 import com.heymoa.integration.application.OAuthStateHandler
 import com.heymoa.integration.application.StartToolConnectionService
+import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
 import com.heymoa.integration.application.exception.UnsupportedToolProviderException
 import com.heymoa.integration.domain.ToolProvider

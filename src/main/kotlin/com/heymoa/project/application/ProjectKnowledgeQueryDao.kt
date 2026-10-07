@@ -1,14 +1,14 @@
 package com.heymoa.project.application
 
+import com.heymoa.analysis.application.dto.KnowledgeNodeOrigin
 import com.heymoa.project.application.dto.KnowledgeChange
-import com.heymoa.project.application.dto.KnowledgeNodeOrigin
 import com.heymoa.project.application.dto.KnowledgeSources
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
 import com.heymoa.project.application.dto.RelationDirection
-import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.KnowledgeReference
 
 interface ProjectKnowledgeQueryDao {
     fun items(projectId: String): List<ProjectKnowledgeItem>

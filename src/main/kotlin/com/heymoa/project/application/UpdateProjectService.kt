@@ -3,7 +3,7 @@ package com.heymoa.project.application
 import com.heymoa.project.application.dto.ProjectResult
 import com.heymoa.project.application.dto.UpdateProjectCommand
 import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
-import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher

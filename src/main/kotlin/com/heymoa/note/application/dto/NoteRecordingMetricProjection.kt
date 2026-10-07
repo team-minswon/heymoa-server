@@ -1,7 +1,7 @@
 package com.heymoa.note.application.dto
 
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 

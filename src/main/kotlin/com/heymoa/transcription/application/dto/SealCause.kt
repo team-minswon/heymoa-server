@@ -1,7 +1,7 @@
 package com.heymoa.transcription.application.dto
 
 import com.heymoa.note.domain.RecordingSeal
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 
 /** 세션을 봉인한 까닭. 지표 `transcription.session.sealed` 의 `cause` 태그는 소문자 이름이다 (APP-755). */
 enum class SealCause(val seal: RecordingSeal) {

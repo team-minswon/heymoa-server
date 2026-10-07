@@ -3,10 +3,10 @@ package com.heymoa.transcription.application
 import com.heymoa.common.infra.TestTraffic
 import com.heymoa.note.domain.Note
 import com.heymoa.project.application.ProjectRepository
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

@@ -1,7 +1,7 @@
 package com.heymoa.transcription.presentation.api.dto
 
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import java.time.Instant
 
 data class CurrentTranscriptionSessionResponse(

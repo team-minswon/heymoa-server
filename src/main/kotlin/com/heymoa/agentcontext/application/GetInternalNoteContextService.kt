@@ -17,9 +17,9 @@ import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.MeetingApprovalResultQueryDao
 import com.heymoa.project.application.ProjectKnowledgeRepository
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.application.AnalysisCandidateLedgerQueryDao
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import org.slf4j.LoggerFactory

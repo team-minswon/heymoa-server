@@ -2,7 +2,7 @@ package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
