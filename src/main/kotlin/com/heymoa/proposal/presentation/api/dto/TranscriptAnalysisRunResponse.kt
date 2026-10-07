@@ -1,7 +1,7 @@
 package com.heymoa.proposal.presentation.api.dto
 
 import com.heymoa.proposal.application.dto.TranscriptAnalysisRunResult
-import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import java.time.format.DateTimeFormatterBuilder
 
 data class TranscriptAnalysisRunResponse(

@@ -7,9 +7,9 @@ import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeListResult
 import com.heymoa.project.application.dto.ProjectKnowledgePage
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.ProposalKind
 import java.time.LocalDate
 
 data class ApprovedKnowledgeReferenceResponse(val itemId: String, val revision: Long, val type: String = "APPROVED") {

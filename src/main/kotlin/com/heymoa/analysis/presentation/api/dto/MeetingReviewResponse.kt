@@ -8,10 +8,10 @@ import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.ProposalKind
 import java.time.Instant
 import java.time.LocalDate
 

@@ -2,15 +2,15 @@ package com.heymoa.proposal.application
 
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
-import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.Proposal
 import com.heymoa.proposal.domain.ProposalSemanticKey
-import com.heymoa.proposal.domain.ProposalStatus
 import com.heymoa.proposal.domain.TranscriptAnalysisRejectReason
 import com.heymoa.proposal.domain.operation.ApplyLimits
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.proposal.domain.operation.ProposalDraft
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalStatus
 
 /**
  * 반영 요청이 원장에 들어가도 되는지. DB 를 보지 않는다 — 대상의 현재 판([heads])과 인용 줄의 번호([sequences])는 부르는 쪽이

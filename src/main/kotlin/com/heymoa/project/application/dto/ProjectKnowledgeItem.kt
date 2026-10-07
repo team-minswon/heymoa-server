@@ -1,9 +1,9 @@
 package com.heymoa.project.application.dto
 
 import com.heymoa.analysis.application.dto.ResolvedAssignee
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.ProposalKind
 import java.time.LocalDate
 
 data class ProjectKnowledgeItem(

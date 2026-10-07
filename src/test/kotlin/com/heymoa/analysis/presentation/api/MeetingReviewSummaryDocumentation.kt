@@ -1,7 +1,7 @@
 package com.heymoa.analysis.presentation.api
 
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.docsField

@@ -5,10 +5,10 @@ import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
 import com.heymoa.analysis.application.dto.MeetingAnalysisReceipt
 import com.heymoa.analysis.application.dto.MeetingRegionReceipt
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisSchema
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotBlank

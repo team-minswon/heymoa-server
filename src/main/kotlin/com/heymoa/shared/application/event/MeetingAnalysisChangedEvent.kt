@@ -1,6 +1,6 @@
-package com.heymoa.analysis.application.dto
+package com.heymoa.shared.application.event
 
-import com.heymoa.note.application.event.NoteTopicEvent
+import com.heymoa.shared.application.dto.MeetingAnalysisFlow
 import java.time.Instant
 
 /** 회의 뒤 분석의 흐름이나 영역 진행이 바뀌었습니다. 발행한 트랜잭션 안에서 계산한 흐름을 싣고, 커밋 뒤 노트 토픽으로 나갑니다. */

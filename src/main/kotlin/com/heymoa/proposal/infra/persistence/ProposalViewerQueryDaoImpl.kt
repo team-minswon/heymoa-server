@@ -3,16 +3,16 @@ package com.heymoa.proposal.infra.persistence
 import com.heymoa.proposal.application.ProposalQueryDao
 import com.heymoa.proposal.application.ProposalViewerQueryDao
 import com.heymoa.proposal.application.TranscriptAnalysisRunQueryDao
-import com.heymoa.proposal.application.dto.ProposalCitationProjection
 import com.heymoa.proposal.application.dto.ProposalCitationRowProjection
 import com.heymoa.proposal.application.dto.ProposalRevisionHistoryProjection
-import com.heymoa.proposal.application.dto.ProposalRevisionProjection
 import com.heymoa.proposal.application.dto.ProposalViewerProjection
 import com.heymoa.proposal.domain.Proposal
 import com.heymoa.proposal.domain.ProposalChange
-import com.heymoa.proposal.domain.ProposalOperationKind
-import com.heymoa.proposal.domain.ProposalRevisionSource
 import com.heymoa.proposal.domain.operation.ResolveOperation
+import com.heymoa.shared.application.dto.ProposalCitationProjection
+import com.heymoa.shared.application.dto.ProposalRevisionProjection
+import com.heymoa.shared.domain.ProposalOperationKind
+import com.heymoa.shared.domain.ProposalRevisionSource
 import org.springframework.stereotype.Repository
 
 @Repository

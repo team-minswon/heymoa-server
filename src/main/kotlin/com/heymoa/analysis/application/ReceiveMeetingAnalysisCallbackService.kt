@@ -7,7 +7,6 @@ import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
@@ -19,6 +18,7 @@ import com.heymoa.common.infra.persistence.afterCommit
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.reject
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

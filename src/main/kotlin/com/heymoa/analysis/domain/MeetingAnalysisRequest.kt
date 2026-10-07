@@ -2,6 +2,7 @@ package com.heymoa.analysis.domain
 
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id

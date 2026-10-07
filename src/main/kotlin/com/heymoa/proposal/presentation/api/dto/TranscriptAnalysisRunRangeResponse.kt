@@ -1,7 +1,7 @@
 package com.heymoa.proposal.presentation.api.dto
 
-import com.heymoa.proposal.application.dto.TranscriptAnalysisRunRangeProjection
-import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
+import com.heymoa.shared.application.dto.TranscriptAnalysisRunRangeProjection
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 
 data class TranscriptAnalysisRunRangeResponse(
     val runId: String,

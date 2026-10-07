@@ -2,7 +2,7 @@ package com.heymoa.analysis.presentation.api.dto
 
 import com.heymoa.analysis.application.dto.MeetingReviewSummary
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 
 data class MeetingReviewSummaryResponse(
     val noteId: String,

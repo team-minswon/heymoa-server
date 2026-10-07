@@ -2,10 +2,10 @@ package com.heymoa.proposal.presentation.api.dto
 
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.domain.ProposalKey
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.TranscriptAnalysisRejectReason
 import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.proposal.domain.operation.ProposalOperations
+import com.heymoa.shared.domain.ProposalKind
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 import tools.jackson.databind.node.JsonNodeFactory

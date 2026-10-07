@@ -1,6 +1,6 @@
 package com.heymoa.analysis.application.dto
 
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 
 data class ReceiveMeetingAnalysisCommand(
     val receipt: MeetingAnalysisReceipt,

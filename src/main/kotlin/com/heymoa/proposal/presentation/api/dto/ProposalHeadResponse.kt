@@ -1,9 +1,9 @@
 package com.heymoa.proposal.presentation.api.dto
 
 import com.heymoa.proposal.application.dto.ProposalHeadProjection
-import com.heymoa.proposal.domain.ProposalCloseReason
-import com.heymoa.proposal.domain.ProposalKind
-import com.heymoa.proposal.domain.ProposalStatus
+import com.heymoa.shared.domain.ProposalCloseReason
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalStatus
 
 data class ProposalHeadResponse(
     val proposalId: String,

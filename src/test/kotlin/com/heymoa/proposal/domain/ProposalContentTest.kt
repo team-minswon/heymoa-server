@@ -1,6 +1,7 @@
 package com.heymoa.proposal.domain
 
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
+import com.heymoa.shared.domain.ProposalKind
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy

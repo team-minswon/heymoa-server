@@ -6,10 +6,10 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.proposal.application.dto.AnalysisCandidateEvidenceLink
 import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
 import com.heymoa.proposal.application.dto.AnalysisCandidateLedgerEntry
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalCloseReason
-import com.heymoa.proposal.domain.ProposalKind
-import com.heymoa.proposal.domain.ProposalStatus
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalCloseReason
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalStatus
 
 data class InternalNoteContextResponse(
     val noteId: String,

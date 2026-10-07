@@ -3,13 +3,13 @@ package com.heymoa.analysis.infra.persistence
 import com.heymoa.analysis.application.MeetingAnalysisSourceQueryDao
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
-import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository

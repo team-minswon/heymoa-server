@@ -1,6 +1,6 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.SealCause

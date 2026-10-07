@@ -1,9 +1,9 @@
 package com.heymoa.analysis.presentation.api.dto
 
-import com.heymoa.analysis.application.dto.MeetingAnalysisFlow
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
-import com.heymoa.analysis.domain.MeetingAnalysisRegionState
+import com.heymoa.shared.application.dto.MeetingAnalysisFlow
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.MeetingAnalysisRegionState
 
 data class MeetingAnalysisFlowResponse(
     val noteId: String,

@@ -11,8 +11,8 @@ import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
 import com.heymoa.proposal.application.dto.AnalysisCandidateLedgerEntry
-import com.heymoa.proposal.domain.ProposalKind
-import com.heymoa.proposal.domain.ProposalStatus
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalStatus
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures

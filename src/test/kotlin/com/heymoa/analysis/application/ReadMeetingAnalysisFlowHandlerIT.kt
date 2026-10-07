@@ -1,8 +1,5 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
-import com.heymoa.analysis.domain.MeetingAnalysisRegionState
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
@@ -10,6 +7,9 @@ import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.MeetingAnalysisRegionState
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote

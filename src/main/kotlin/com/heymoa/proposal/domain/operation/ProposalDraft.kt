@@ -1,6 +1,6 @@
 package com.heymoa.proposal.domain.operation
 
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 
 data class ProposalDraft(
     val kind: ProposalKind,

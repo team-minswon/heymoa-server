@@ -2,11 +2,11 @@ package com.heymoa.note.presentation.ws.dto
 
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import java.time.Instant
 
 /**

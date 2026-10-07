@@ -4,8 +4,8 @@ import com.heymoa.analysis.presentation.api.dto.AssigneeResponse
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelationsResult
 import com.heymoa.project.application.dto.TraversedKnowledgeRelation
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.ProposalKind
 import java.time.LocalDate
 
 /** 몇 번째 홉에서 닿았는지가 붙은 관계. 근거는 싣지 않는다 — 필요하면 항목 상세가 낸다. */

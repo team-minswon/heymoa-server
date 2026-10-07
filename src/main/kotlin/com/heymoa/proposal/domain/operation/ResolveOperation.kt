@@ -1,9 +1,9 @@
 package com.heymoa.proposal.domain.operation
 
 import com.heymoa.proposal.domain.Proposal
-import com.heymoa.proposal.domain.ProposalCloseReason
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.TranscriptAnalysisRejectReason
+import com.heymoa.shared.domain.ProposalCloseReason
+import com.heymoa.shared.domain.ProposalKind
 
 object ResolveOperation : ProposalOperation {
     override val name = "RESOLVE"

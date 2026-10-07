@@ -2,8 +2,8 @@ package com.heymoa.analysis.application.dto
 
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.MeetingStatus
-import com.heymoa.proposal.application.dto.ProposalRevisionProjection
-import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
+import com.heymoa.shared.application.dto.ProposalRevisionProjection
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import java.time.Instant
 

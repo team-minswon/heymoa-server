@@ -5,7 +5,7 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.proposal.application.ReadNoteRelationsHandler
-import com.heymoa.proposal.application.dto.RelationChangedEvent
+import com.heymoa.shared.application.event.RelationChangedEvent
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.event.EventListener

@@ -1,6 +1,6 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 
 /** 화자 분리 잡의 상태. 잡이 없는 것과 아직 도는 것을 가른다 — 도는 중이면 분석을 요청할 수 없다. */
 enum class DiarizationProgress { ABSENT, RUNNING, SUCCEEDED, FAILED }

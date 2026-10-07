@@ -2,8 +2,8 @@ package com.heymoa.analysis.presentation.api.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.heymoa.analysis.domain.ReviewCitation
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min

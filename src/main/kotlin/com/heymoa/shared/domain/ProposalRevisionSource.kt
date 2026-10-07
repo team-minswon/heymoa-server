@@ -1,4 +1,4 @@
-package com.heymoa.proposal.domain
+package com.heymoa.shared.domain
 
 enum class ProposalRevisionSource {
     LIVE,

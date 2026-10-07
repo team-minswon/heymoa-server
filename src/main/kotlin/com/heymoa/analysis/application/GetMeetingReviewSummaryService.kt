@@ -2,10 +2,10 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingReviewSummary
 import com.heymoa.analysis.application.dto.MeetingTopicRelation
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.proposal.application.ReadNoteRelationsHandler
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 

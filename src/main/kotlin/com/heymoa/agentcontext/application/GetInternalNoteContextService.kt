@@ -10,7 +10,6 @@ import com.heymoa.analysis.application.MeetingSummaryReader
 import com.heymoa.analysis.application.dto.AnalysisResultView
 import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.Assignee
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.diarization.application.SpeakerAssignmentRepository
 import com.heymoa.note.application.NoteParticipantRepository
@@ -18,8 +17,9 @@ import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.MeetingApprovalResultQueryDao
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.proposal.application.AnalysisCandidateLedgerQueryDao
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import org.slf4j.LoggerFactory

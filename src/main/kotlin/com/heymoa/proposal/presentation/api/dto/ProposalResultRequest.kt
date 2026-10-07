@@ -1,7 +1,7 @@
 package com.heymoa.proposal.presentation.api.dto
 
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.operation.ProposalDraft
+import com.heymoa.shared.domain.ProposalKind
 import jakarta.validation.Valid
 import tools.jackson.databind.node.JsonNodeFactory
 import tools.jackson.databind.node.ObjectNode

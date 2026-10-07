@@ -11,7 +11,7 @@ import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.project.domain.QKnowledgeRelation.Companion.knowledgeRelation
 import com.heymoa.project.domain.QMeetingApproval.Companion.meetingApproval
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository

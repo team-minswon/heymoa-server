@@ -1,6 +1,6 @@
 package com.heymoa.project.application.dto
 
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 
 data class ProjectKnowledgeListQuery(
     val approvalVersion: Long? = null,

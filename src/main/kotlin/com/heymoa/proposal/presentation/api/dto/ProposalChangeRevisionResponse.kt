@@ -2,9 +2,9 @@ package com.heymoa.proposal.presentation.api.dto
 
 import com.fasterxml.jackson.annotation.JsonRawValue
 import com.heymoa.proposal.application.dto.ProposalChangeRevisionProjection
-import com.heymoa.proposal.domain.ProposalCloseReason
-import com.heymoa.proposal.domain.ProposalKind
-import com.heymoa.proposal.domain.ProposalStatus
+import com.heymoa.shared.domain.ProposalCloseReason
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalStatus
 
 data class ProposalChangeRevisionResponse(
     val proposalId: String,

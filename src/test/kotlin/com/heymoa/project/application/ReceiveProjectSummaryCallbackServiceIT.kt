@@ -15,9 +15,9 @@ import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import com.heymoa.project.infra.ProjectAnalysisLifecycleLog
 import com.heymoa.project.infra.ai.ProjectSummaryRequestReader
 import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.shared.application.exception.AiResultInvalidException
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
