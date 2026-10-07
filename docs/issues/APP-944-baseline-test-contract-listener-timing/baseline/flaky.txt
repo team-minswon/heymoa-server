@@ -1,0 +1,3 @@
+# 기존 불안정 테스트: `클래스<TAB>이름`, 이름 `*` 는 클래스 전체. 비교에서 뺀다.
+# TranscriptionDrainSchedulerTest 는 전체 실행에서만 간헐 실패하고 단독 3회는 통과한다(plan.md 증거).
+com.heymoa.transcription.presentation.scheduler.TranscriptionDrainSchedulerTest	*
