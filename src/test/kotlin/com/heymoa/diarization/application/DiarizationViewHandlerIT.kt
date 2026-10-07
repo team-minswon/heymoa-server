@@ -8,6 +8,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.infra.persistence.TranscriptSegmentEntity
 import jakarta.persistence.EntityManagerFactory
 import org.assertj.core.api.Assertions.assertThat
 import org.hibernate.SessionFactory
@@ -79,7 +80,7 @@ class DiarizationViewHandlerIT(
             view.of(noteId)
 
             fun loaded(type: Class<*>) = statistics.getEntityStatistics(type.name).loadCount
-            assertThat(loaded(TranscriptSegment::class.java)).isEqualTo(0L)
+            assertThat(loaded(TranscriptSegmentEntity::class.java)).isEqualTo(0L)
             assertThat(loaded(DiarizationTurn::class.java)).isEqualTo(0L)
             // 잡을 엔티티로 읽으면 화면이 안 쓰는 `raw_result`(최대 2MB)까지 딸려 온다 (APP-682)
             assertThat(loaded(DiarizationJob::class.java)).isEqualTo(0L)

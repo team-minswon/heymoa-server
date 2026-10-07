@@ -11,9 +11,9 @@ import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.analysis.domain.QAnalysisJob.Companion.analysisJob
 import com.heymoa.analysis.domain.QMeetingItem.Companion.meetingItem
 import com.heymoa.analysis.domain.QMeetingItemEvidence.Companion.meetingItemEvidence
-import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 @Repository
 class AnalysisJobQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AnalysisJobQueryDao {

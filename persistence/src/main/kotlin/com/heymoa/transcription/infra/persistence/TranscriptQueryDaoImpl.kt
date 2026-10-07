@@ -2,19 +2,18 @@ package com.heymoa.transcription.infra.persistence
 
 import com.heymoa.diarization.domain.QSegmentSpeakerAssignment.Companion.segmentSpeakerAssignment
 import com.heymoa.transcription.application.TranscriptQueryDao
-import com.heymoa.transcription.application.dto.QTranscriptSegmentProjection
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
-import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 /**
  * 세션을 조인하지 않는다. 발화가 노트에 속하고 좌표도 회의 축이라 노트 안에서 곧바로 정렬된다.
  */
 @Repository
 class TranscriptQueryDaoImpl(private val queryFactory: JPAQueryFactory) : TranscriptQueryDao {
-    private val projection = QTranscriptSegmentProjection(
+    private val projection = QTranscriptSegmentRow(
         transcriptSegment.id,
         transcriptSegment.transcriptionSessionId,
         transcriptSegment.sequence,
@@ -35,6 +34,7 @@ class TranscriptQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Transc
         .where(transcriptSegment.noteId.eq(noteId))
         .orderBy(transcriptSegment.startedAtMs.asc(), transcriptSegment.sequence.asc())
         .fetch()
+        .map { it.toProjection() }
 
     override fun findAfter(
         noteId: String,
@@ -61,6 +61,7 @@ class TranscriptQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Transc
         .orderBy(transcriptSegment.startedAtMs.asc(), transcriptSegment.sequence.asc())
         .apply { if (limit != null) limit(limit) }
         .fetch()
+        .map { it.toProjection() }
 
     override fun findSegmentIdsByNoteId(noteId: String): List<String> = queryFactory
         .select(transcriptSegment.id)

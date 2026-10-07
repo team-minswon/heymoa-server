@@ -28,12 +28,12 @@ import com.heymoa.project.domain.QProjectTask.Companion.projectTask
 import com.heymoa.project.domain.QProjectTaskRevision.Companion.projectTaskRevision
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.ProposalKind
-import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 /**
  * 프로젝트 지식은 표 하나가 아니다. **노드**는 확정된 검토본의 포함 항목 중 할 일이 아닌 것이고, **할 일**은

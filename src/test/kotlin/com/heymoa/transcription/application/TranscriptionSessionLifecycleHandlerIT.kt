@@ -13,6 +13,8 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.TranscriptAudioObjectStore
+import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.LeaseState
@@ -24,8 +26,6 @@ import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -40,8 +40,8 @@ class TranscriptionSessionLifecycleHandlerIT(
     private val handler: TranscriptionSessionLifecycleHandler,
     private val handoverHandler: TranscriptionHandoverHandler,
     private val sessionJpaRepository: TranscriptionSessionStore,
-    private val audioObjectJpaRepository: AudioObjectJpaRepository,
-    private val segmentJpaRepository: TranscriptSegmentJpaRepository,
+    private val audioObjectJpaRepository: TranscriptAudioObjectStore,
+    private val segmentJpaRepository: TranscriptSegmentStore,
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
     private val clock: Clock,

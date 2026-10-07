@@ -8,7 +8,6 @@ import com.heymoa.agentcontext.application.dto.QInternalTranscriptUpdateProjecti
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.shared.domain.TranscriptionSessionStatus
-import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
@@ -17,6 +16,7 @@ import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import java.time.Clock
 import java.time.Duration
+import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 @Repository
 class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFactory, private val clock: Clock) :

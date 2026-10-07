@@ -9,9 +9,9 @@ import com.heymoa.diarization.application.dto.SpeakerSegmentProjection
 import com.heymoa.diarization.application.dto.SpeakerTurnProjection
 import com.heymoa.diarization.domain.QDiarizationJob.Companion.diarizationJob
 import com.heymoa.diarization.domain.QDiarizationTurn.Companion.diarizationTurn
-import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 @Repository
 class DiarizationViewQueryDaoImpl(private val query: JPAQueryFactory) : DiarizationViewQueryDao {

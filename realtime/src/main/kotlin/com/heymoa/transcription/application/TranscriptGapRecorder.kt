@@ -20,9 +20,6 @@ class TranscriptGapRecorder(
     private val log = LoggerFactory.getLogger(javaClass)
     private val latest = EnumMap<TranscriptGap.Kind, TranscriptGap>(TranscriptGap.Kind::class.java)
     private val unsaved = LinkedHashSet<TranscriptGap>()
-
-    /** 행이 있는 공백. 없는 채 쓰기에 실패한 엔티티는 TSID 를 받았을 수 있어 다시 쓰면 merge 가 없는 행을 찾다 실패한다. */
-    private val persisted = HashSet<TranscriptGap>()
     private var closed = false
 
     /** [flush] 둘이 같은 엔티티를 겹쳐 쓰지 않게 한다. [add] 는 이것을 안 기다린다. */
@@ -52,7 +49,7 @@ class TranscriptGapRecorder(
     fun flush() = synchronized(flushing) {
         val batch = synchronized(this) { unsaved.toList().also { unsaved.clear() } }
         batch.forEachIndexed { index, gap ->
-            try {
+            val saved = try {
                 repository.save(gap)
             } catch (exception: Exception) {
                 log.warn(
@@ -60,31 +57,33 @@ class TranscriptGapRecorder(
                     sessionId,
                     exception.javaClass.simpleName,
                 )
-                synchronized(this) { batch.drop(index).forEach(::requeue) }
+                // 모델은 쓰기에 실패해도 id 를 받지 않는다. 그대로 다음 flush 에 다시 쓴다
+                synchronized(this) { unsaved += batch.drop(index) }
                 return
             }
-            synchronized(this) { persisted += gap }
+            synchronized(this) { adopt(gap, saved) }
             log.info(
                 "전사 공백 기록: sessionId={}, epoch={}, kind={}, fromMs={}, toMs={}",
                 sessionId,
                 epoch,
-                gap.kind.name.lowercase(),
-                gap.startedAtMs,
-                gap.endedAtMs,
+                saved.kind.name.lowercase(),
+                saved.startedAtMs,
+                saved.endedAtMs,
             )
         }
     }
 
-    /** 행이 없으면 값만 옮긴 새 엔티티로 바꿔 둔다. 쓰는 사이 [add] 가 늘린 끝도 여기서 같이 옮긴다. */
-    private fun requeue(gap: TranscriptGap) {
-        if (gap in persisted) {
-            unsaved += gap
-            return
-        }
-        val fresh = TranscriptGap.create(sessionId, epoch, gap.kind, gap.startedAtMs, gap.endedAtMs)
-        if (latest[gap.kind] === gap) latest[gap.kind] = fresh
+    /**
+     * 저장은 id 가 채워진 새 모델을 돌려주고 넘긴 [gap] 은 id 가 없는 채다. 이어지는 구간이 늘릴 행을 그 모델로 바꿔 둔다.
+     * 쓰는 사이 [add] 가 [gap] 을 늘렸으면 그 양 끝을 옮기고 다시 쓸 대기열에 올린다.
+     */
+    private fun adopt(gap: TranscriptGap, saved: TranscriptGap) {
+        if (saved === gap) return
+        val grown = gap.startedAtMs != saved.startedAtMs || gap.endedAtMs != saved.endedAtMs
+        if (grown) saved.extend(gap.startedAtMs, gap.endedAtMs)
         unsaved -= gap
-        unsaved += fresh
+        if (grown) unsaved += saved
+        if (latest[gap.kind] === gap) latest[gap.kind] = saved
     }
 
     @Synchronized

@@ -10,6 +10,8 @@ import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptAudioObjectStore
+import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.metrics.MeterCapture
@@ -17,8 +19,6 @@ import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -38,8 +38,8 @@ import java.time.Instant
 class CloseStaleTranscriptionSessionsServiceIT(
     @Autowired private val service: CloseStaleTranscriptionSessionsService,
     @Autowired private val sessionJpaRepository: TranscriptionSessionStore,
-    @Autowired private val audioObjectJpaRepository: AudioObjectJpaRepository,
-    @Autowired private val segmentJpaRepository: TranscriptSegmentJpaRepository,
+    @Autowired private val audioObjectJpaRepository: TranscriptAudioObjectStore,
+    @Autowired private val segmentJpaRepository: TranscriptSegmentStore,
     @Autowired private val noteJpaRepository: NoteJpaRepository,
     @Autowired private val fixtures: Fixtures,
     @Autowired private val clock: Clock,

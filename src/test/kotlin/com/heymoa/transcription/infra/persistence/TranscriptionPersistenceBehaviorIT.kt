@@ -8,6 +8,7 @@ import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.application.lockNoteThenSession
@@ -32,7 +33,7 @@ import java.time.Instant
 class TranscriptionPersistenceBehaviorIT(
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val sessions: TranscriptionSessionStore,
-    private val segmentJpaRepository: TranscriptSegmentJpaRepository,
+    private val segmentJpaRepository: TranscriptSegmentStore,
     private val noteJpaRepository: NoteJpaRepository,
     private val noteRepository: NoteRepository,
     private val sessionRepository: TranscriptionSessionRepository,
@@ -217,6 +218,7 @@ class TranscriptionPersistenceBehaviorIT(
             // 엔티티가 모르는 사이 다른 쓰기가 본문과 토큰을 바꿨다. 전체 UPDATE 라면 이 둘이 엔티티 값으로 되돌아간다
             jdbc.update("update transcript_segments set text = '바뀐 본문', tokens = '[]'::jsonb where id = ?", segmentId)
             loaded.assignSpeaker("A")
+            segmentJpaRepository.save(loaded)
         }
 
         val row = jdbc.queryForMap(

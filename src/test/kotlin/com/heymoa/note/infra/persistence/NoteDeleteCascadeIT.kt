@@ -15,12 +15,12 @@ import com.heymoa.analysis.infra.persistence.MeetingItemJpaRepository
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptGapStore
+import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.TranscriptGapJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import org.assertj.core.api.Assertions.assertThat
@@ -40,8 +40,8 @@ import java.time.Instant
 class NoteDeleteCascadeIT(
     private val noteJpaRepository: NoteJpaRepository,
     private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
-    private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
-    private val transcriptGapJpaRepository: TranscriptGapJpaRepository,
+    private val transcriptSegmentJpaRepository: TranscriptSegmentStore,
+    private val transcriptGapJpaRepository: TranscriptGapStore,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val meetingItemJpaRepository: MeetingItemJpaRepository,
     private val meetingItemEvidenceJpaRepository: MeetingItemEvidenceJpaRepository,

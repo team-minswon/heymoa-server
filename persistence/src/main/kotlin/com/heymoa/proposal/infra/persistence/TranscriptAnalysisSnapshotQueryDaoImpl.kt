@@ -7,10 +7,10 @@ import com.heymoa.proposal.application.dto.NoteTranscriptStateProjection
 import com.heymoa.proposal.application.dto.QNoteTranscriptStateProjection
 import com.heymoa.proposal.application.dto.QTranscriptSnapshotSegment
 import com.heymoa.proposal.application.dto.TranscriptSnapshotSegment
-import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 @Repository
 class TranscriptAnalysisSnapshotQueryDaoImpl(private val queryFactory: JPAQueryFactory) :

@@ -108,6 +108,46 @@ class TranscriptGapRecorderTest :
             saved.single().endedAtMs shouldBe 1_000
         }
 
+        // 저장은 id 가 채워진 새 모델을 돌려주고 넘긴 모델은 id 가 없는 채다 (APP-954)
+        it("저장이 돌려준 모델을 이어 늘리고, 쓰는 사이 늘어난 끝도 그 모델로 옮겨 다시 쓴다") {
+            val writes = mutableListOf<Triple<String?, Long, Long>>()
+            lateinit var recorder: TranscriptGapRecorder
+            val repository = mockk<TranscriptGapRepository> {
+                every { save(any()) } answers {
+                    val gap = firstArg<TranscriptGap>()
+                    writes += Triple(gap.id, gap.startedAtMs, gap.endedAtMs)
+                    val stored = TranscriptGap.restore(
+                        gap.id ?: "0HZX2K7M9Q4GP",
+                        sessionId,
+                        3,
+                        gap.kind,
+                        gap.startedAtMs,
+                        gap.endedAtMs,
+                        java.time.Instant.EPOCH,
+                        java.time.Instant.EPOCH,
+                    )
+                    // 쓰는 사이 늘어난 끝은 돌려받은 모델에 없다
+                    if (writes.size == 1) recorder.add(TranscriptGap.Kind.TRIM, 1_000, 1_500)
+                    stored
+                }
+            }
+            recorder = TranscriptGapRecorder(sessionId, 3, repository)
+
+            recorder.add(TranscriptGap.Kind.TRIM, 0, 1_000)
+            recorder.flush()
+            recorder.hasUnsaved() shouldBe true
+            recorder.flush()
+            recorder.add(TranscriptGap.Kind.TRIM, 1_500, 2_000)
+            recorder.flush()
+
+            writes shouldContainExactly listOf(
+                Triple(null, 0L, 1_000L),
+                Triple("0HZX2K7M9Q4GP", 0L, 1_500L),
+                Triple("0HZX2K7M9Q4GP", 0L, 2_000L),
+            )
+            recorder.hasUnsaved() shouldBe false
+        }
+
         it("닫힌 뒤에 온 공백은 곧바로 쓴다") {
             val saved = mutableListOf<Saved>()
             val recorder = TranscriptGapRecorder(sessionId, 3, repository(saved))
