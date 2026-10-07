@@ -117,6 +117,7 @@ class TranscriptionSessionLifecycleHandler(
             // `noRollbackFor` 라 커밋된다 — 아래에서 던지기 전에 명시 저장한다
             sessionRepository.save(session)
             note.pauseMeeting()
+            noteRepository.save(note)
             // `noRollbackFor` 라 이 상태 변경은 커밋된다. 같은 노트를 보는 다른 사람들도 알아야 한다.
             eventPublisher.publishEvent(
                 NoteRecordingStoppedEvent(
@@ -142,6 +143,7 @@ class TranscriptionSessionLifecycleHandler(
         sessionRepository.save(session)
         if (note.meetingStartedAt == null) {
             note.markMeetingStartedAt(sessionRepository.findEarliestStartedAt(noteId) ?: now)
+            noteRepository.save(note)
         }
         eventPublisher.publishEvent(
             NoteRecordingStartedEvent(
@@ -237,6 +239,8 @@ class TranscriptionSessionLifecycleHandler(
         // 소리가 하나라도 남았으면 노트에 표시한다. 이 값이 false 면 화자 분리가 조립할 것이 없다
         if (audioSamples > 0) note.markAudioRetained()
         note.seal(seal)
+        // 아래 종료 이벤트의 동기 소비자가 같은 트랜잭션에서 이 값을 읽는다
+        noteRepository.save(note)
         // TRUNCATED 는 stop 까지 다 받지 못했다는 뜻이다. 되돌릴 수 있는 이상이라 WARN 으로 올린다
         log.atLevel(if (seal == RecordingSeal.TRUNCATED) Level.WARN else Level.INFO).log(
             "전사 세션 봉인: sessionId={}, seal={}, finalChunkSeq={}, throughSeq={}, audioSamples={}, objectCount={}",
@@ -275,6 +279,7 @@ class TranscriptionSessionLifecycleHandler(
         session.recordAudio(audioSamples, captureSpan)
         sessionRepository.save(session)
         if (audioSamples > 0) note.markAudioRetained()
+        noteRepository.save(note)
         log.info(
             "닫힌 세션의 늦은 오디오 봉인 추가 완료: sessionId={}, noteId={}, fromSeq={}, toSeq={}, " +
                 "audioSamples={}, previousAudioSamples={}, captureSpanSamples={}, meetingStatus={}",
@@ -311,6 +316,7 @@ class TranscriptionSessionLifecycleHandler(
         session.complete(completedAt)
         sessionRepository.save(session)
         note.pauseMeeting()
+        noteRepository.save(note)
         eventPublisher.publishEvent(
             NoteRecordingStoppedEvent(
                 session.noteId,
@@ -355,6 +361,7 @@ class TranscriptionSessionLifecycleHandler(
             session.interrupt(reason, interruptedAt)
             sessionRepository.save(session)
             note.pauseMeeting()
+            noteRepository.save(note)
             if (wasActive) {
                 eventPublisher.publishEvent(
                     NoteRecordingStoppedEvent(

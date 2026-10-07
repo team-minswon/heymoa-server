@@ -19,6 +19,7 @@ class InterruptOpenTranscriptionSessionHandlerTest :
 
         fun handler(metrics: TranscriptionMetrics = TranscriptionMetrics()) = InterruptOpenTranscriptionSessionHandler(
             mockk(relaxed = true),
+            mockk(relaxed = true),
             mockk<AudioObjectRepository> {
                 every { findAllBySessionId(any()) } returns emptyList()
                 every { existsByNoteId(any()) } returns false

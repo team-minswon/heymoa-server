@@ -5,7 +5,6 @@ import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
@@ -13,6 +12,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TranscriptAudioObjectStore
 import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
@@ -42,7 +42,7 @@ class TranscriptionSessionLifecycleHandlerIT(
     private val sessionJpaRepository: TranscriptionSessionStore,
     private val audioObjectJpaRepository: TranscriptAudioObjectStore,
     private val segmentJpaRepository: TranscriptSegmentStore,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val noteStore: NoteStore,
     private val fixtures: Fixtures,
     private val clock: Clock,
     private val transactionManager: PlatformTransactionManager,
@@ -607,13 +607,13 @@ class TranscriptionSessionLifecycleHandlerIT(
     }
 
     private fun lockNoteThenSession(note: Note, session: TranscriptionSession): TranscriptionSession {
-        noteJpaRepository.findByIdForUpdate(requireNotNull(note.id))
+        noteStore.findByIdForUpdate(requireNotNull(note.id))
         return requireNotNull(sessionJpaRepository.findByIdForUpdate(requireNotNull(session.id)))
     }
 
     private fun saveStartedFixture(): MemberWithNote = fixtures.memberWithNote().also {
         it.note.startMeetingBy(requireNotNull(it.user.id))
-        noteJpaRepository.saveAndFlush(it.note)
+        noteStore.saveAndFlush(it.note)
     }
 
     private fun saveActiveSession(note: Note, ownerId: String? = null, attachedEpochs: Int = 0): TranscriptionSession {
@@ -632,7 +632,7 @@ class TranscriptionSessionLifecycleHandlerIT(
         ),
     )
 
-    private fun findNote(note: Note): Note = noteJpaRepository.findById(requireNotNull(note.id)).orElseThrow()
+    private fun findNote(note: Note): Note = noteStore.findById(requireNotNull(note.id)).orElseThrow()
 
     private fun findSession(session: TranscriptionSession): TranscriptionSession =
         sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()

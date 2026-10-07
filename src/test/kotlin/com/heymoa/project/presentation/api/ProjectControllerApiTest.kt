@@ -1,11 +1,11 @@
 package com.heymoa.project.presentation.api
 
 import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.NoteStore
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
@@ -23,7 +23,7 @@ import java.util.*
 class ProjectControllerApiTest(
     private val fixtures: Fixtures,
     private val projectJpaRepository: ProjectJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val noteStore: NoteStore,
 ) : AbstractApiTest() {
     @Test
     fun `MEMBER는 프로젝트를 생성하고 수정한다`() {
@@ -77,7 +77,7 @@ class ProjectControllerApiTest(
             .body("error.code", equalTo("PROJECT_HAS_NOTES"))
 
         assertThat(projectJpaRepository.existsById(requireNotNull(project.id))).isTrue()
-        assertThat(noteJpaRepository.existsById(requireNotNull(note.id))).isTrue()
+        assertThat(noteStore.existsById(requireNotNull(note.id))).isTrue()
     }
 
     @Test

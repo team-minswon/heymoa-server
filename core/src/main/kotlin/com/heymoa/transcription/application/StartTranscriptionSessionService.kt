@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.application.DbConstraint
@@ -23,6 +24,7 @@ import java.time.Clock
 @Service
 class StartTranscriptionSessionService(
     private val noteAccessHandler: NoteAccessHandler,
+    private val noteRepository: NoteRepository,
     private val transcriptionSessionRepository: TranscriptionSessionRepository,
     private val clock: Clock,
     private val transcriptionProperties: TranscriptionProperties,
@@ -94,6 +96,7 @@ class StartTranscriptionSessionService(
             }
         }
         note.startMeetingBy(command.userId)
+        noteRepository.save(note)
         val session = TranscriptionSession.create(
             command.noteId,
             command.userId,

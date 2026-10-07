@@ -55,7 +55,7 @@ class GetNoteTranscriptService(
             recording = NoteTranscript.Recording(
                 // 세션이 하나도 없으면 회의 축이 아직 없다. 노트가 만들어진 시각으로 답한다 —
                 // 화면이 원점 없이는 아무것도 못 그리고, 그 노트에는 그릴 것도 없다.
-                startedAt = views.firstOrNull()?.anchorAt ?: note.createdAt,
+                startedAt = views.firstOrNull()?.anchorAt ?: requireNotNull(note.createdAt) { "저장된 노트의 생성 시각이 없습니다." },
                 seal = note.recordingSeal,
                 durationMs = durationMs(sessions),
                 audioRetained = note.audioRetained,

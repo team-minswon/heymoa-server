@@ -51,6 +51,8 @@ class SettleTimedOutMeetingAudioHandler(
         val lost = AudioObject.missingSamples(objects, session.captureOriginSamples, transcribedSpan)
         metrics.sessionSealed(SealCause.SETTLE_TIMEOUT, MeetingAxis.msOf(lost), metrics.trafficOf(note.projectId))
         if (audioObjects.existsByNoteId(noteId)) note.markAudioRetained()
+        // 아래 이벤트의 동기 소비자가 같은 트랜잭션에서 봉인·오디오 표시를 읽는다
+        notes.save(note)
         events.publishEvent(NoteAudioSealedAfterMeetingEndEvent(noteId))
     }
 }

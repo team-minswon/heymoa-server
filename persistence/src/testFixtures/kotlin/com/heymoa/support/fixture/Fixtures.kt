@@ -19,7 +19,6 @@ import com.heymoa.analysis.infra.persistence.MeetingAnalysisRequestJpaRepository
 import com.heymoa.integration.application.ToolConnectionRepository
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeRelation
@@ -114,7 +113,7 @@ class Fixtures(
     private val userJpaRepository: UserJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val noteStore: NoteStore,
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val startAgentChatTurn: StartAgentChatTurnHandler,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
@@ -178,7 +177,7 @@ class Fixtures(
     )
 
     fun note(project: Project, title: String = "회의"): Note =
-        noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), title))
+        noteStore.saveAndFlush(Note.create(requireNotNull(project.id), title))
 
     /**
      * 개인 대화 하나입니다.

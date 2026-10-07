@@ -8,7 +8,7 @@ import com.heymoa.agentcontext.application.dto.QInternalWorkspaceNoteProjection
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.QAnalysisJob.Companion.analysisJob
 import com.heymoa.analysis.domain.QMeetingReview.Companion.meetingReview
-import com.heymoa.note.domain.QNote.Companion.note
+import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.project.domain.QProject.Companion.project
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
@@ -19,32 +19,41 @@ class InternalAgentContextQueryDaoImpl(private val queryFactory: JPAQueryFactory
     override fun findNotesByWorkspaceId(workspaceId: String): List<InternalWorkspaceNoteProjection> = queryFactory
         .select(
             QInternalWorkspaceNoteProjection(
-                note.id,
-                note.title,
-                note.meetingStatus,
-                note.createdAt,
+                noteEntity.id,
+                noteEntity.title,
+                noteEntity.meetingStatus,
+                noteEntity.createdAt,
                 // 구형 성공 분석이나 검토본(새 흐름 분석 성공이 만든다)이 있으면 분석이 있다
                 JPAExpressions.selectOne()
                     .from(analysisJob)
                     .where(
-                        analysisJob.noteId.eq(note.id),
+                        analysisJob.noteId.eq(noteEntity.id),
                         analysisJob.status.eq(AnalysisJobStatus.SUCCEEDED),
                     )
                     .exists()
                     .or(
-                        JPAExpressions.selectOne().from(meetingReview).where(meetingReview.noteId.eq(note.id)).exists(),
+                        JPAExpressions.selectOne().from(
+                            meetingReview,
+                        ).where(meetingReview.noteId.eq(noteEntity.id)).exists(),
                     ),
             ),
         )
-        .from(note)
-        .join(project).on(project.id.eq(note.projectId))
+        .from(noteEntity)
+        .join(project).on(project.id.eq(noteEntity.projectId))
         .where(project.workspaceId.eq(workspaceId))
-        .orderBy(note.createdAt.desc(), note.id.desc())
+        .orderBy(noteEntity.createdAt.desc(), noteEntity.id.desc())
         .fetch()
 
     override fun findNoteHeaderById(noteId: String): InternalNoteHeaderProjection? = queryFactory
-        .select(QInternalNoteHeaderProjection(note.id, note.title, note.meetingStatus, note.projectId))
-        .from(note)
-        .where(note.id.eq(noteId))
+        .select(
+            QInternalNoteHeaderProjection(
+                noteEntity.id,
+                noteEntity.title,
+                noteEntity.meetingStatus,
+                noteEntity.projectId,
+            ),
+        )
+        .from(noteEntity)
+        .where(noteEntity.id.eq(noteId))
         .fetchFirst()
 }

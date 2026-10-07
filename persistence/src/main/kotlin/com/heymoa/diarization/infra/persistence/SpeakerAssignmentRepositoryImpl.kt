@@ -5,7 +5,7 @@ import com.heymoa.diarization.application.dto.AssignedSpeakerProjection
 import com.heymoa.diarization.application.dto.QAssignedSpeakerProjection
 import com.heymoa.diarization.domain.QSpeakerAssignment.Companion.speakerAssignment
 import com.heymoa.diarization.domain.SpeakerAssignment
-import com.heymoa.note.domain.QNoteParticipant.Companion.noteParticipant
+import com.heymoa.note.infra.persistence.QNoteParticipantEntity.Companion.noteParticipantEntity
 import com.heymoa.user.domain.QUser.Companion.user
 import com.heymoa.workspace.domain.QWorkspaceGuest.Companion.workspaceGuest
 import com.querydsl.core.types.dsl.Expressions
@@ -52,9 +52,9 @@ class SpeakerAssignmentRepositoryImpl(
                 ),
             )
             .from(speakerAssignment)
-            .leftJoin(noteParticipant).on(noteParticipant.id.eq(speakerAssignment.participantId))
-            .leftJoin(user).on(user.id.eq(noteParticipant.userId))
-            .leftJoin(workspaceGuest).on(workspaceGuest.id.eq(noteParticipant.guestId))
+            .leftJoin(noteParticipantEntity).on(noteParticipantEntity.id.eq(speakerAssignment.participantId))
+            .leftJoin(user).on(user.id.eq(noteParticipantEntity.userId))
+            .leftJoin(workspaceGuest).on(workspaceGuest.id.eq(noteParticipantEntity.guestId))
             .where(speakerAssignment.noteId.eq(noteId))
             .fetch()
     }

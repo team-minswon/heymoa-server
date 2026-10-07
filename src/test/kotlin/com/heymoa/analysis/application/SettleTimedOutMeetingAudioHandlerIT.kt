@@ -76,7 +76,7 @@ class SettleTimedOutMeetingAudioHandlerIT : EndMeetingServiceITBase() {
             },
         )
         fixture.note.endMeeting(oldTime.plusSeconds(1))
-        noteJpaRepository.saveAndFlush(fixture.note)
+        noteStore.saveAndFlush(fixture.note)
         val sessionId = requireNotNull(session.id)
 
         settleTimedOutAudioScheduler.run()

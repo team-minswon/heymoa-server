@@ -19,6 +19,10 @@ class GuestLinkNoteAdapter(
     }
 
     override fun linkParticipantsToAccount(participantIds: Collection<String>, userId: String) {
-        participantRepository.findAllByIdIn(participantIds).forEach { it.linkToAccount(userId) }
+        participantRepository.saveAll(
+            participantRepository.findAllByIdIn(participantIds).onEach {
+                it.linkToAccount(userId)
+            },
+        )
     }
 }

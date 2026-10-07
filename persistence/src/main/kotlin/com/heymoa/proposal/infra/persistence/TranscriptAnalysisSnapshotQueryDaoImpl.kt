@@ -1,7 +1,7 @@
 package com.heymoa.proposal.infra.persistence
 
 import com.heymoa.note.domain.MeetingStatus
-import com.heymoa.note.domain.QNote.Companion.note
+import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.proposal.application.TranscriptAnalysisSnapshotQueryDao
 import com.heymoa.proposal.application.dto.NoteTranscriptStateProjection
 import com.heymoa.proposal.application.dto.QNoteTranscriptStateProjection
@@ -18,14 +18,14 @@ class TranscriptAnalysisSnapshotQueryDaoImpl(private val queryFactory: JPAQueryF
     override fun findNoteState(noteId: String): NoteTranscriptStateProjection? = queryFactory
         .select(
             QNoteTranscriptStateProjection(
-                note.meetingStatus.eq(MeetingStatus.ENDED),
+                noteEntity.meetingStatus.eq(MeetingStatus.ENDED),
                 JPAExpressions.select(transcriptSegment.sequence.max().coalesce(0L))
                     .from(transcriptSegment)
-                    .where(transcriptSegment.noteId.eq(note.id)),
+                    .where(transcriptSegment.noteId.eq(noteEntity.id)),
             ),
         )
-        .from(note)
-        .where(note.id.eq(noteId))
+        .from(noteEntity)
+        .where(noteEntity.id.eq(noteId))
         .fetchOne()
 
     override fun findSegments(noteId: String, fromSequence: Long, toSequence: Long): List<TranscriptSnapshotSegment> =

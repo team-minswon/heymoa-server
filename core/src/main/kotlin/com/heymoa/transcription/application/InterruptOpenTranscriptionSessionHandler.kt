@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
@@ -20,6 +21,7 @@ import java.time.Instant
 @Component
 class InterruptOpenTranscriptionSessionHandler(
     private val sessionRepository: TranscriptionSessionRepository,
+    private val noteRepository: NoteRepository,
     private val audioObjectRepository: AudioObjectRepository,
     private val eventPublisher: ApplicationEventPublisher,
     private val segmentRepository: TranscriptSegmentRepository,
@@ -44,8 +46,8 @@ class InterruptOpenTranscriptionSessionHandler(
         // 봉인(`sealFromLeftovers`)과 중단을 한 번에 쓴다. 호출자(시작 서비스)가 곧 flush 해 열린 세션 유일 제약을 비운다
         sessionRepository.save(session)
         note.pauseMeeting()
+        val noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." }
         if (wasActive) {
-            val noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." }
             if (note.meetingStartedAt == null) {
                 sessionRepository.findEarliestStartedAt(noteId)?.let(note::markMeetingStartedAt)
             }
@@ -54,6 +56,10 @@ class InterruptOpenTranscriptionSessionHandler(
             metrics.sessionInterrupted(reason, Duration.between(session.startedAt ?: closedAt, closedAt), traffic)
             // 스트림이 나중에 봉인하거나 이미 사라졌어도, 종료 소비자는 이 트랜잭션에서 값을 본다.
             if (audioObjectRepository.existsByNoteId(noteId)) note.markAudioRetained()
+        }
+        // 노트 모델은 변경 감지로 저장되지 않는다. 종료 이벤트를 발행하기 전에 쓴다
+        noteRepository.save(note)
+        if (wasActive) {
             eventPublisher.publishEvent(
                 NoteRecordingStoppedEvent(
                     noteId,
