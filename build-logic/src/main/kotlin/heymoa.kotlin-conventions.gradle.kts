@@ -2,6 +2,8 @@
 // 커버리지 필터·Boot BOM 을 같이 받는다. `kotlin-spring` 도 여기 있다 — 스프링 빈을 가진 클래스가
 // 프록시를 쓰려면 열려 있어야 하고, 빠지면 컴파일은 되고 기동에서 실패한다.
 plugins {
+    // `api` 구성 — 포트 시그니처에 나오는 라이브러리 타입을 소비 모듈에 보이게 한다(안 보이면 `Cannot access class`)
+    `java-library`
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.kotlin.plugin.spring")
     id("io.spring.dependency-management")
