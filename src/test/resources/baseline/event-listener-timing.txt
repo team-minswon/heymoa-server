@@ -108,7 +108,7 @@ publish | UtteranceWriter#publishTopicEvent | NoteTopicEvent | tx=UNDECLARED(전
 sync-register | AfterCommit#afterCommit
 
 # 리스너가 둘 이상인 이벤트의 실행 순서와 영향 판단
-order | ContextClosedEvent | AgentChatStreamPump[SYNC], TranscriptionDrainScheduler[SYNC] | 빈 등록 순서에 기댐 | 영향 있음 - 드레인은 최대 25초 막고 채팅 펌프는 닫기 창을 기록만 하므로 펌프가 먼저여야 열린 SSE 가 드레인 동안 닫기 예약을 받는다. 지금은 펌프 다음 드레인 순서(APP-944 인벤토리)이지만 @Order 가 없다. 고정은 I16 이 맡는다
+order | ContextClosedEvent | AgentChatStreamPump[SYNC]@Order(2147483646), TranscriptionDrainScheduler[SYNC]@Order(2147483647) | @Order 로 고정 | 영향 있음 - 드레인은 최대 25초 막고 채팅 펌프는 닫기 창을 기록만 하므로 펌프가 먼저여야 열린 SSE 가 드레인 동안 닫기 예약을 받는다. 펌프 LOWEST_PRECEDENCE-1, 드레인 LOWEST_PRECEDENCE 로 고정했고 ShutdownListenerOrderTest 가 지킨다(APP-966)
 order | LoadBalancerDrainingEvent | AgentChatStreamPump[SYNC], NoteTopicSubscriptionInterceptor[SYNC] | 빈 등록 순서에 기댐 | 영향 없음 - 펌프는 닫기 창 값을 적고 인터셉터는 구독 소켓 닫기를 예약할 뿐 서로의 상태를 읽지 않는다
 order | SessionDisconnectEvent | NoteTopicSubscriptionInterceptor[SYNC], TranscriptionStompController[SYNC] | 빈 등록 순서에 기댐 | 영향 없음 - 노트 구독 목록 정리와 전사 부착 해제는 서로 다른 상태를 지운다
 order | NoteMeetingEndedEvent | CreateDiarizationJobOnMeetingEnd[SYNC] > NoteTopicEventListener[AFTER_COMMIT+FALLBACK], RequestMeetingAnalysisOnMeetingSettled[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 화자 분리 잡 생성(같은 트랜잭션)이 단계로 항상 먼저다. 커밋 뒤 둘(노트 토픽 발행, 분석 요청 전달)은 서로의 상태를 읽지 않는다. 발행 지점이 템플릿 트랜잭션 안이라 fallback 은 타지 않는다
