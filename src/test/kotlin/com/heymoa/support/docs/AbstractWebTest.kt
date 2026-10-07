@@ -17,6 +17,7 @@ import com.heymoa.agentcontext.application.GetInternalTranscriptSegmentsService
 import com.heymoa.agentcontext.application.GetInternalTranscriptUpdatesService
 import com.heymoa.agentcontext.application.GetInternalWorkspaceNotesService
 import com.heymoa.agentdelegation.application.ApproveAgentOAuthConsentService
+import com.heymoa.agentdelegation.application.ChangeWorkspaceAgentAccessService
 import com.heymoa.agentdelegation.application.CreateAgentDelegationService
 import com.heymoa.agentdelegation.application.DenyAgentOAuthConsentService
 import com.heymoa.agentdelegation.application.GetAgentDelegationUsagesService
@@ -186,6 +187,7 @@ import tools.jackson.databind.ObjectMapper
         AssigneeHandler::class,
         CancelAgentChatTurnService::class,
         CancelWorkspaceInvitationService::class,
+        ChangeWorkspaceAgentAccessService::class,
         ChangeWorkspaceMemberRoleService::class,
         CompleteToolConnectionService::class,
         CreateAgentChatService::class,

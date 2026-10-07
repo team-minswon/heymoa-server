@@ -24,4 +24,7 @@ class AgentDelegationRepositoryImpl(private val jpaRepository: AgentDelegationJp
         workspaceId: String,
         userId: String,
     ): List<AgentDelegation> = jpaRepository.findUnrevokedByWorkspaceIdAndUserIdForUpdate(workspaceId, userId)
+
+    override fun findUnrevokedByWorkspaceIdForUpdate(workspaceId: String): List<AgentDelegation> =
+        jpaRepository.findUnrevokedByWorkspaceIdForUpdate(workspaceId)
 }

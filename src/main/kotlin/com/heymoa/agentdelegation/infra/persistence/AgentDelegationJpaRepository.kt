@@ -23,4 +23,8 @@ interface AgentDelegationJpaRepository : JpaRepository<AgentDelegation, String> 
             "where d.workspaceId = :workspaceId and d.userId = :userId and d.revokedAt is null",
     )
     fun findUnrevokedByWorkspaceIdAndUserIdForUpdate(workspaceId: String, userId: String): List<AgentDelegation>
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from AgentDelegation d where d.workspaceId = :workspaceId and d.revokedAt is null")
+    fun findUnrevokedByWorkspaceIdForUpdate(workspaceId: String): List<AgentDelegation>
 }

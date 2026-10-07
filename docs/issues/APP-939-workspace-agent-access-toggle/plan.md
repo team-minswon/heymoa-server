@@ -31,8 +31,8 @@
 | `agentdelegation/application/CreateAgentDelegationService.kt` · `ApproveAgentOAuthConsentService.kt` | 잠금 → 멤버 확인 → 저장 | 멤버 확인 뒤 허용 여부를 보고 꺼졌으면 던진다 |
 | `agentdelegation/application/AgentDelegationRepository.kt` · `infra/persistence/AgentDelegationRepositoryImpl.kt` · `AgentDelegationJpaRepository.kt` | 사람·워크스페이스로 회수 안 된 것을 잠가 읽는다 | 워크스페이스 전체로 회수 안 된 것을 잠가 읽는 조회 하나. 인덱스 `(workspace_id, user_id)` 의 앞 칸으로 찾는다 |
 | `agentdelegation/application/ChangeWorkspaceAgentAccessService.kt` | (신규) | 잠금 → ADMIN 확인 → 허용 여부 저장 → 끄면 회수 → INFO 한 줄 |
-| `agentdelegation/presentation/api/AgentDelegationController.kt` · `dto/ChangeWorkspaceAgentAccessRequest.kt`(신규) | `/v1/agent-delegations*` | `PUT /v1/workspaces/{workspaceId}/agent-access` → 204 |
-| 시험 | 아래 순서에 단계별로 | `ChangeWorkspaceAgentAccessServiceIT`(신규) · `CreateAgentDelegationServiceIT` · `ApproveAgentOAuthConsentServiceIT` · `AgentTokenAuthenticationFilterIT` · `WorkspaceControllerDocsTest` · `AgentDelegationControllerDocsTest` · `AgentOAuthConsentControllerDocsTest` · `ExposedEnumContractTest` · `AbstractWebTest` |
+| `agentdelegation/presentation/api/WorkspaceAgentAccessController.kt`(신규) · `dto/ChangeWorkspaceAgentAccessRequest.kt`(신규) | — | `PUT /v1/workspaces/{workspaceId}/agent-access` → 204. `AgentDelegationController` 는 「위임은 맡긴 사람의 것이라 워크스페이스 경로 아래에 두지 않는다」고 정해 둔 자리라, 워크스페이스 설정인 이 경로는 따로 둔다 |
+| 시험 | 아래 순서에 단계별로 | `ChangeWorkspaceAgentAccessServiceIT`(신규) · `CreateAgentDelegationServiceIT` · `ApproveAgentOAuthConsentServiceIT` · `AgentTokenAuthenticationFilterIT` · `WorkspaceControllerDocsTest` · `AgentDelegationControllerDocsTest` · `AgentOAuthConsentControllerDocsTest` · `WorkspaceAgentAccessControllerDocsTest`(신규) · `ExposedEnumContractTest` · `AbstractWebTest` |
 
 **배치를 여기서 정한다.** 켜기·끄기 서비스와 경로는 `agentdelegation` 에 둔다.
 
@@ -81,8 +81,8 @@
     - 만들기가 잠근 동안 끄기를 들이밀면 끄기가 그 위임까지 회수한다
 - 시험 — 그 밖
   - `AgentTokenAuthenticationFilterIT`: 끄면 그 워크스페이스의 개인 토큰 `/mcp` 가 401 이다
-  - `AgentDelegationControllerDocsTest`: 204·400(본문 없음)·403·404 를 문서화한다
-- 검증: `./gradlew test --tests '*ChangeWorkspaceAgentAccessServiceIT' --tests '*AgentTokenAuthenticationFilterIT' --tests '*AgentDelegationControllerDocsTest'`
+  - `WorkspaceAgentAccessControllerDocsTest`: 204·400(본문 없음)·403·404 를 문서화한다
+- 검증: `./gradlew test --tests '*ChangeWorkspaceAgentAccessServiceIT' --tests '*AgentTokenAuthenticationFilterIT' --tests '*WorkspaceAgentAccessControllerDocsTest'`
 - 되돌리기: 이 커밋만 revert 하면 된다. 배포 전이면 데이터가 남지 않는다
 
 ### 5. 계약 생성과 미러
