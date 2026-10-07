@@ -1,6 +1,6 @@
 package com.heymoa.transcription.presentation.scheduler
 
-import com.heymoa.transcription.application.AudioObjectStore
+import com.heymoa.shared.application.AudioObjectStore
 import org.slf4j.LoggerFactory
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner

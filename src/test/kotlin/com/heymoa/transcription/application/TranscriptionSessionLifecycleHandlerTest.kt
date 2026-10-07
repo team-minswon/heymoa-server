@@ -442,7 +442,7 @@ class TranscriptionSessionLifecycleHandlerTest :
 
         // APP-755. 부착 때 한 번 정한 traffic 을 그 부착의 SLI 계측이 모두 쓴다
         it("시험 워크스페이스의 회의에 붙으면 부착이 traffic=test 를 든다") {
-            val projects = mockk<com.heymoa.project.application.ProjectRepository> {
+            val projects = mockk<com.heymoa.shared.application.ProjectReader> {
                 every { findById("P-TEST") } returns mockk { every { workspaceId } returns "W-TEST" }
             }
             val tested = TranscriptionSessionLifecycleHandler(

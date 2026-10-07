@@ -3,7 +3,7 @@ package com.heymoa.transcription.infra
 import com.heymoa.common.infra.TestTraffic
 import com.heymoa.common.infra.Traffic
 import com.heymoa.common.infra.persistence.afterCommit
-import com.heymoa.project.application.ProjectRepository
+import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.application.dto.HandoverCutCause
 import com.heymoa.transcription.application.dto.ReconnectReason
@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @Component
 class TranscriptionMetrics(
     private val testTraffic: TestTraffic = TestTraffic.NONE,
-    private val projects: ProjectRepository? = null,
+    private val projects: ProjectReader? = null,
 ) {
     /**
      * **주입받은 `MeterRegistry` 빈이 아니라 `Metrics.globalRegistry`입니다 (APP-405).**

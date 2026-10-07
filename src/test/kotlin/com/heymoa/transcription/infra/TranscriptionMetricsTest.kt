@@ -2,7 +2,7 @@ package com.heymoa.transcription.infra
 
 import com.heymoa.common.infra.TestTraffic
 import com.heymoa.common.infra.Traffic
-import com.heymoa.project.application.ProjectRepository
+import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.HandoverCutCause
@@ -242,7 +242,7 @@ class TranscriptionMetricsTest :
 
             // 7일 전사 부착 305줄 중 301줄이 검증 판 계정이었다. 시험 워크스페이스에서 난 것은 따로 센다 (APP-755)
             it("프로젝트의 워크스페이스가 시험 목록에 있으면 test, 아니면 user 다") {
-                val projects = mockk<ProjectRepository> {
+                val projects = mockk<ProjectReader> {
                     every { findById("P-TEST") } returns mockk { every { workspaceId } returns "W-TEST" }
                     every { findById("P-USER") } returns mockk { every { workspaceId } returns "W-USER" }
                     every { findById("P-GONE") } returns null
@@ -255,7 +255,7 @@ class TranscriptionMetricsTest :
             }
 
             it("시험 워크스페이스가 비어 있으면 프로젝트를 읽지 않고 user 다") {
-                val projects = mockk<ProjectRepository>()
+                val projects = mockk<ProjectReader>()
 
                 TranscriptionMetrics(TestTraffic(emptySet()), projects).trafficOf("P") shouldBe Traffic.USER
 

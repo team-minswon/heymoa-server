@@ -1,6 +1,6 @@
 package com.heymoa.transcription.infra.s3
 
-import com.heymoa.transcription.application.AudioObjectStore
+import com.heymoa.shared.application.AudioObjectStore
 import com.heymoa.transcription.infra.TranscriptionProperties
 import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory

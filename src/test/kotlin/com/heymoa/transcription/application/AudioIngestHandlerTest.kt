@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.shared.application.AudioObjectStore
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.infra.TranscriptionMetrics

@@ -1,6 +1,5 @@
 package com.heymoa.note.application
 
-import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.domain.MeetingStatus
@@ -24,7 +23,7 @@ private fun service(accessHandler: NoteAccessHandler, noteRepository: NoteReposi
     accessHandler,
     noteRepository,
     listOf(NoteDeletionGuard {}),
-    mockk<MeetingAnalysisRequestRepository> { every { findIdsByNoteId(NOTE_ID) } returns emptyList() },
+    listOf(NoteDeletionContributor { emptyList() }),
     mockk(relaxed = true),
     mockk<DiarizationProperties> { every { leaseDuration } returns Duration.ofMinutes(15) },
     Clock.fixed(Instant.parse("2026-09-29T00:00:00Z"), ZoneOffset.UTC),
