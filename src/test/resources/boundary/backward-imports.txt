@@ -7,11 +7,6 @@ import com/heymoa/analysis/application/ReceiveMeetingAnalysisCallbackService.kt 
 import com/heymoa/analysis/application/RecordExpiredAnalysisRequestsHandler.kt com.heymoa.project.application.ProjectAnalysisRequestRepository
 import com/heymoa/analysis/application/RecordExpiredAnalysisRequestsHandler.kt com.heymoa.project.infra.ProjectAnalysisLifecycleLog
 import com/heymoa/analysis/application/ReplacementTargetHandler.kt com.heymoa.project.application.ProjectKnowledgeQueryDao
-import com/heymoa/transcription/application/GetNoteTranscriptService.kt com.heymoa.diarization.application.DiarizationViewHandler
-import com/heymoa/workspace/application/LinkWorkspaceGuestService.kt com.heymoa.diarization.application.SegmentSpeakerAssignmentRepository
-import com/heymoa/workspace/application/LinkWorkspaceGuestService.kt com.heymoa.diarization.application.SpeakerAssignmentRepository
-import com/heymoa/workspace/application/LinkWorkspaceGuestService.kt com.heymoa.note.application.NoteParticipantRepository
-import com/heymoa/workspace/application/WorkspaceGuestLinkHandler.kt com.heymoa.note.application.NoteRepository
 q-join com/heymoa/note/infra/persistence/NoteQueryDaoImpl.kt com.heymoa.project.domain.QProject.Companion.project
 q-join com/heymoa/proposal/infra/persistence/CitedSegmentQueryDaoImpl.kt com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 q-join com/heymoa/proposal/infra/persistence/ProposalQueryDaoImpl.kt com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment

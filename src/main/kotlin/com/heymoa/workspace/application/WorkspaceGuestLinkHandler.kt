@@ -1,6 +1,5 @@
 package com.heymoa.workspace.application
 
-import com.heymoa.note.application.NoteRepository
 import com.heymoa.workspace.application.dto.GuestLinkNote
 import com.heymoa.workspace.application.dto.GuestLinkPlanProjection
 import com.heymoa.workspace.application.dto.GuestLinkResult
@@ -23,7 +22,7 @@ class WorkspaceGuestLinkHandler(
     private val workspaceMemberRepository: WorkspaceMemberRepository,
     private val workspaceGuestRepository: WorkspaceGuestRepository,
     private val workspaceGuestLinkQueryDao: WorkspaceGuestLinkQueryDao,
-    private val noteRepository: NoteRepository,
+    private val notePort: GuestLinkNotePort,
 ) {
     /**
      * ADMIN 인지, 그 임시 참여자가 이 워크스페이스 것인지, 대상이 이 워크스페이스 멤버인지
@@ -82,7 +81,7 @@ class WorkspaceGuestLinkHandler(
         // 않는다. 그 사이 참여자 전체 교체가 같은 회의에 그 계정을 넣으면, 실행이 옛 판정대로
         // 임시 기록의 주인까지 그 계정으로 바꿔 `uk_note_participants_note_user` 에 걸리고
         // **연동 전체가 500 으로 롤백된다.**
-        noteRepository.findAllByIdInForUpdate(changed.map { it.noteId }.toSet())
+        notePort.lockNotes(changed.map { it.noteId }.toSet())
 
         // 회의를 다 잡은 뒤에 이 사람을 잠근다. 여기서부터 **회의 집합이 안 늘어난다** —
         // 기존 임시 참여자를 새 회의에 넣는 두 경로(`ReplaceNoteGuestParticipantsService` ·
