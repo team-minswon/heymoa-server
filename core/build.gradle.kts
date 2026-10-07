@@ -47,3 +47,8 @@ dependencies {
     testFixturesApi("io.micrometer:micrometer-core")
     testFixturesApi("org.springframework.boot:spring-boot-starter-logging")
 }
+
+// testFixtures: 문서 응답 상수(`DocsFixtures`), 테스트 프로필 설정(`application-test.yml`), 분석 응답 빌더(`MeetingAnalysisResponses`).
+dependencies {
+    testFixturesImplementation("tools.jackson.core:jackson-databind") // MeetingAnalysisResponses(ObjectMapper)
+}

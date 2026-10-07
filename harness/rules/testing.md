@@ -10,7 +10,7 @@
 | 통합 (소켓만, DB 불필요) | JUnit 5 | — | **`IT`** |
 | API | JUnit 5 | `AbstractApiTest` | **`ApiTest`** |
 | **인수** | JUnit 5 | `AbstractAcceptanceTest` | **`AcceptanceTest`** |
-| 슬라이스 (`AbstractWebTest`) | JUnit 5 | `AbstractWebTest` | 문서 스니펫을 만들면 **`DocsTest`**, 그 밖의 MVC 배선(예외 핸들러·필터)은 **`IT`** |
+| 슬라이스 (`AbstractWebTest`, `api` 모듈) | JUnit 5 | `AbstractWebTest` | 문서 스니펫을 만들면 **`DocsTest`**, 그 밖의 MVC 배선(예외 핸들러·필터)은 **`IT`** |
 
 - 테스트 이름은 `~한다` 체로 씁니다.
 - 통합 테스트는 대상 클래스명 + **`IT`**입니다. 예를 들어 `SendInviteService`의 통합 테스트는 `SendInviteServiceIT`입니다.
@@ -84,7 +84,8 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 
 | 모듈 | testFixtures |
 |---|---|
-| `core` | 문서 응답 상수 `support/docs/DocsFixtures`, 둘 이상 모듈이 읽는 테스트 리소스(`openapi/`·`contracts/`·`fixtures/`), 저장소 파일 위치 `support/RepoLayout`, 관측 캡처 `support/metrics`·`support/log` |
+| `core` | 문서 응답 상수 `support/docs/DocsFixtures`, 둘 이상 모듈이 읽는 테스트 리소스(`openapi/`·`contracts/`·`fixtures/`), 저장소 파일 위치 `support/RepoLayout`, 관측 캡처 `support/metrics`·`support/log`, 테스트 프로필 설정 `application-test.yml`, 분석 응답 빌더 `support/fixture/MeetingAnalysisResponses`·`TestTsid` |
+| `api` | 서버 전체 컨텍스트와 슬라이스가 함께 스캔하는 검사 전용 엔드포인트 `support/LargeJsonController`(`AppResponse` 를 쓰므로 api 소속) |
 | `persistence` | 엔티티 저장 `support/fixture/Fixtures`(`*JpaRepository`를 직접 씁니다), 컨테이너 초기화·데이터 정리 `support/postgres`·`support/valkey` |
 | `realtime` | 전사 STOMP 클라이언트 `support/stomp`, Soniox 목 `support/soniox` |
 
@@ -98,7 +99,7 @@ api 모듈 클래스를 import 하지 못합니다(컴파일이 막습니다). `
 서버 전체 컨텍스트를 쓰는 시험(`AbstractIntegrationTest`·`AbstractApiTest` 상속, 인수 시험, STOMP 핸드셰이크 인증)은 realtime 소스를 대상으로 해도
 조립 모듈 테스트에 남습니다. 모듈 클래스의 `internal` 선언은 그 모듈 테스트에서만 쓰는 것이면 `internal` 로 둡니다.
 
-**서버 전체 컨텍스트 기반 클래스**(`AbstractIntegrationTest`·`AbstractApiTest`·`AbstractAcceptanceTest`·`AbstractWebTest`)와
+**서버 전체 컨텍스트 기반 클래스**(`AbstractIntegrationTest`·`AbstractApiTest`·`AbstractAcceptanceTest`)와
 그 `@Import`·초기화 순서·확장 목록은 조립 모듈 테스트(`src/test/`)에 둡니다. 모듈 클래스를 import 하는 드레인 확장도
 거기 있습니다. testFixtures는 한 모듈보다 위의 클래스를 import 하지 못하므로, 모듈 클래스를 import 해야 하면 조립 모듈 테스트에 둡니다.
 
@@ -120,12 +121,12 @@ api 모듈 클래스를 import 하지 못합니다(컴파일이 막습니다). `
 키를 가르는 것은 `@DynamicPropertySource`, `@MockkBean`, `@SpykBean`, `@ActiveProfiles`,
 `@TestPropertySource`, 그리고 `webEnvironment` 차이입니다.
 
-**Docs·Web 검사(`@WebMvcTest`)도 한 벌을 나눕니다.** 목은 `AbstractWebTest` 한 곳에
+**Docs·Web 검사(`@WebMvcTest`)도 한 벌을 나눕니다.** `api` 모듈 테스트에 있고(`api/src/test/…/support/docs/`) Boot 설정은 같은 모듈의 `ApiSliceApplication` 입니다 — 조립 모듈의 `Application` 은 api 에서 안 보입니다. api 테스트는 `realtime`·`infra`·`persistence` 클래스를 import 하지 않으므로, 목·제외 항목은 api 가 보는 타입(공용 포트·core 서비스)으로만 적습니다. 슬라이스는 조립 모듈의 `application.yml`·`ValidationMessages.properties` 를 빌드가 복사해 읽습니다. 목은 `AbstractWebTest` 한 곳에
 `@MockkBean(types = [...])`로 모여 있고 검사는 `@Autowired`로 받습니다. 검사 파일에
 `@WebMvcTest(X::class)`·`@MockkBean`·`@Import`를 달면 그 파일 하나가 슬라이스를 한 벌 더
 띄웁니다 — 예전엔 그렇게 32벌이 떴습니다. 컨트롤러를 새로 만들면 그 의존을 `AbstractWebTest`에 더합니다.
 
-컨텍스트가 몇 벌 뜨는지는 `build/test-results/test/*.xml`의 `Started … in … seconds` 줄로 셉니다
+컨텍스트가 몇 벌 뜨는지는 `build/test-results/test/*.xml`(모듈이면 `<모듈>/build/test-results/test/*.xml`)의 `Started … in … seconds` 줄로 셉니다
 (`HikariPool-N`은 DB 없는 슬라이스를 못 셉니다). 지금 몇 개인지를 여기 적지
 않습니다. 세는 법만 알면 되고, 숫자는 적는 순간 낡습니다.
 

@@ -45,7 +45,6 @@ import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.auth.presentation.api.AuthCookieWriter
-import com.heymoa.common.infra.clock.ClockConfig
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
@@ -116,7 +115,6 @@ import com.heymoa.transcription.application.GetNoteTranscriptService
 import com.heymoa.transcription.application.GetTranscriptSegmentsAfterService
 import com.heymoa.transcription.application.GetTranscriptionSessionService
 import com.heymoa.transcription.application.StartTranscriptionSessionService
-import com.heymoa.transcription.presentation.ws.TranscriptionStompController
 import com.heymoa.user.application.GetCurrentUserInfoService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationByTokenService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationService
@@ -168,7 +166,7 @@ import tools.jackson.databind.ObjectMapper
         // 문서 검사가 없는 컨트롤러. 의존을 목으로 채울 이유가 없다.
         ComponentScan.Filter(
             type = FilterType.ASSIGNABLE_TYPE,
-            classes = [PyannoteWebhookController::class, TranscriptionStompController::class],
+            classes = [PyannoteWebhookController::class],
         ),
     ],
 )
@@ -310,7 +308,6 @@ import tools.jackson.databind.ObjectMapper
     CookieBearerTokenResolver::class,
     AgentChatStreamPump::class,
     AgentChatTurnMetrics::class,
-    ClockConfig::class,
     AuthCookieWriter::class,
     MeetingAnalysisCallbackReader::class,
     MeetingAnalysisResponseReader::class,

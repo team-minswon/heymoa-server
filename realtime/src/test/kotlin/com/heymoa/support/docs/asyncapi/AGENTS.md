@@ -1,6 +1,6 @@
 # AsyncAPI Contract Test Guide
 
-이 디렉터리는 저장소 루트 `asyncapi.yml`과 실제 WebSocket presentation DTO의 직렬화 계약을 함께 검증한다. 루트 `CLAUDE.md`와 `.claude/rules/`, 그리고 `src/test/kotlin/com/heymoa/support/docs/AGENTS.md`를 먼저 적용한다. 이 시험은 realtime 모듈 테스트(`:realtime:test`)에 있고 서버 전체 컨텍스트를 올리지 않는다.
+이 디렉터리는 저장소 루트 `asyncapi.yml`과 실제 WebSocket presentation DTO의 직렬화 계약을 함께 검증한다. 루트 `CLAUDE.md`와 `.claude/rules/`, 그리고 `api/src/test/kotlin/com/heymoa/support/docs/AGENTS.md`(REST 문서화)를 먼저 적용한다. 이 시험은 realtime 모듈 테스트(`:realtime:test`)에 있고 서버 전체 컨텍스트를 올리지 않는다.
 
 ## 계약의 기준
 
