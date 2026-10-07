@@ -2,11 +2,6 @@
 # 형식: <종류> <파일(소스 루트 기준)> <import>
 #   import : 일반 후방 import (담당은 docs architecture.md 의 「끊을 후방 간선」 표)
 #   q-join : 영속 구현이 다른 도메인의 Querydsl Q 클래스를 import 한 교차 조인. 영속 구현을 영속 모듈로 옮기는 I27 이 처리한다
-import com/heymoa/analysis/application/ReadMeetingAnalysisSourceHandler.kt com.heymoa.project.application.ProjectRepository
-import com/heymoa/analysis/application/ReceiveMeetingAnalysisCallbackService.kt com.heymoa.project.application.ProjectKnowledgeRepository
-import com/heymoa/analysis/application/RecordExpiredAnalysisRequestsHandler.kt com.heymoa.project.application.ProjectAnalysisRequestRepository
-import com/heymoa/analysis/application/RecordExpiredAnalysisRequestsHandler.kt com.heymoa.project.application.ProjectAnalysisLifecycle
-import com/heymoa/analysis/application/ReplacementTargetHandler.kt com.heymoa.project.application.ProjectKnowledgeQueryDao
 q-join com/heymoa/note/infra/persistence/NoteQueryDaoImpl.kt com.heymoa.project.domain.QProject.Companion.project
 q-join com/heymoa/proposal/infra/persistence/CitedSegmentQueryDaoImpl.kt com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 q-join com/heymoa/proposal/infra/persistence/ProposalQueryDaoImpl.kt com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment

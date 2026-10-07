@@ -1,8 +1,6 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.common.infra.persistence.afterCommit
-import com.heymoa.project.application.ProjectAnalysisLifecycle
-import com.heymoa.project.application.ProjectAnalysisRequestRepository
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.shared.infra.AnalysisRequestMetrics
@@ -20,11 +18,10 @@ import java.time.Instant
 @Component
 class RecordExpiredAnalysisRequestsHandler(
     private val meetings: MeetingAnalysisRequestRepository,
-    private val projects: ProjectAnalysisRequestRepository,
+    private val projects: ProjectAnalysisExpiryRecorder,
     private val properties: AnalysisProperties,
     private val metrics: AnalysisRequestMetrics,
     private val meetingLog: MeetingAnalysisLifecycle,
-    private val projectLog: ProjectAnalysisLifecycle,
     private val changed: PublishMeetingAnalysisChangedHandler,
 ) {
     /** 새로 적은 행 수(회의 + 프로젝트). */
@@ -35,17 +32,14 @@ class RecordExpiredAnalysisRequestsHandler(
         val meeting = expired.size
         // 만료는 커밋이 아니라 시간이 바꾸는 상태이므로 기록하는 이 시점에 알립니다
         expired.mapNotNull { meetings.findById(it)?.noteId }.distinct().forEach(changed::invoke)
-        val project = projects.findExpiryCandidateIds(now.minus(properties.projectSummaryTimeout))
-            .count { projects.markExpired(it, now) == 1 }
         // 카운터는 커밋 뒤에만 올린다 — 롤백되면 행에 남는 것이 없는데 수만 늘면 다음 주기가 같은 행을 또 센다
         if (meeting > 0) {
             afterCommit { metrics.expired(AnalysisRequestMetrics.KIND_MEETING, meeting) }
             meetingLog.expired(meeting)
         }
-        if (project > 0) {
-            afterCommit { metrics.expired(AnalysisRequestMetrics.KIND_PROJECT, project) }
-            projectLog.expired(project)
-        }
+        // 프로젝트 몫은 같은 트랜잭션에서 프로젝트가 기록하고 수명주기 로그도 거기서 남긴다
+        val project = projects.record(now)
+        if (project > 0) afterCommit { metrics.expired(AnalysisRequestMetrics.KIND_PROJECT, project) }
         return meeting + project
     }
 }

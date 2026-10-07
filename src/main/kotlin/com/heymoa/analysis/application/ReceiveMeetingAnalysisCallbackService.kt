@@ -12,7 +12,6 @@ import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.common.infra.persistence.afterCommit
-import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.reject
@@ -30,7 +29,7 @@ class ReceiveMeetingAnalysisCallbackService(
     private val source: MeetingAnalysisSourceMatchHandler,
     private val lifecycle: MeetingAnalysisLifecycle,
     private val reviews: CreateMeetingReviewHandler,
-    private val knowledge: ProjectKnowledgeRepository,
+    private val knowledge: ProjectKnowledgeReader,
     private val properties: AnalysisProperties,
     private val metrics: AnalysisRequestMetrics,
     private val responses: MeetingAnalysisResponseReader,
@@ -123,7 +122,7 @@ class ReceiveMeetingAnalysisCallbackService(
      */
     private fun targetsInProject(projectId: String, relations: MeetingRelationsResult) =
         relations.projectRelations.all {
-            knowledge.findNode(projectId, it.target.itemId) != null ||
-                (!it.endsTarget && knowledge.findTask(projectId, it.target.itemId) != null)
-        } && relations.taskChanges.all { knowledge.findTask(projectId, it.target.itemId) != null }
+            knowledge.hasNode(projectId, it.target.itemId) ||
+                (!it.endsTarget && knowledge.hasTask(projectId, it.target.itemId))
+        } && relations.taskChanges.all { knowledge.hasTask(projectId, it.target.itemId) }
 }

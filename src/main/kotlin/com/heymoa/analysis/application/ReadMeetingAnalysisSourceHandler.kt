@@ -2,7 +2,7 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
 import com.heymoa.note.application.NoteAccessHandler
-import com.heymoa.project.application.ProjectRepository
+import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import org.springframework.stereotype.Component
 
@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 @Component
 class ReadMeetingAnalysisSourceHandler(
     private val access: NoteAccessHandler,
-    private val projects: ProjectRepository,
+    private val projects: ProjectReader,
     private val sourceDao: MeetingAnalysisSourceQueryDao,
 ) {
     operator fun invoke(userId: String, noteId: String): MeetingAnalysisSource {
