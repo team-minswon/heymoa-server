@@ -63,6 +63,11 @@ import 하거나 **이름으로** 참조하지 못합니다, 소속·커널 파�
 두지 않습니다. **realtime 이 쓰는 클래스를 새로 공용 쪽에서 참조하게 되면 그 클래스는 소속에서 내립니다** — 목록에서
 지우면 커널로 계산됩니다. realtime 소속 파일을 모듈로 옮기는 이슈(I31)가 이 목록과 테스트를 철거합니다.
 
+노트 토픽 메시지(`NoteTopicMessage`)는 REST 응답 DTO를 필드로 쓰지 않고 자기 전용 타입을 들고 이벤트의 값에서 바로
+만듭니다. 와이어 JSON은 `note-topic/messages.jsonl`로 못박혀 있어(`NoteTopicMessageWireFixtureTest`) 필드를 고치면
+신구 버전이 Valkey로 주고받는 메시지가 갈라지므로 깨집니다. 이벤트 구현체가 변환부에 모두 있는지는
+`NoteTopicEventCoverageTest`가 소스를 훑어 지킵니다.
+
 ## 여러 도메인이 쓰는 타입은 `shared`에 둡니다
 
 예외·열거형·값 객체·설정 타입이 만든 도메인에 있으면 다른 도메인이 그것을 import 하느라 낮은 층이 높은

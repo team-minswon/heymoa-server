@@ -11,13 +11,6 @@ import com/heymoa/integration/presentation/api/IntegrationController.kt com.heym
 import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.presentation.api.dto.DesktopAuthorizeResponse
 import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.presentation.api.dto.DesktopConnectionTicketRequest
 import com/heymoa/integration/presentation/api/IntegrationController.kt com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
-import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
-import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
-import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
-import com/heymoa/note/presentation/ws/NoteTopicEventListener.kt com.heymoa.proposal.presentation.api.dto.formatContextTimestamp
-import com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
-import com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
-import com/heymoa/note/presentation/ws/dto/NoteTopicMessage.kt com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 import com/heymoa/transcription/application/GetNoteTranscriptService.kt com.heymoa.diarization.application.DiarizationViewHandler
 import com/heymoa/workspace/application/CreateWorkspaceInvitationService.kt com.heymoa.notification.application.AppendNotificationHandler
 import com/heymoa/workspace/application/LinkWorkspaceGuestService.kt com.heymoa.diarization.application.SegmentSpeakerAssignmentRepository
