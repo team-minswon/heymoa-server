@@ -1,10 +1,10 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingRecordingException
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.log.LogCapture

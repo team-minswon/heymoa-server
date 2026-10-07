@@ -21,12 +21,12 @@ import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.ProposalViewerQueryDao
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
-import com.heymoa.proposal.application.dto.ProposalRevisionProjection
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.shared.application.dto.ProposalRevisionProjection
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures

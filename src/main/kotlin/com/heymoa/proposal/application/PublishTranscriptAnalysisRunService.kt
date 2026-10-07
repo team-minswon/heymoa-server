@@ -1,10 +1,10 @@
 package com.heymoa.proposal.application
 
-import com.heymoa.note.application.event.NoteTopicEvent
-import com.heymoa.proposal.application.dto.ProposalChangedEvent
-import com.heymoa.proposal.application.dto.TranscriptAnalysisRunAppliedEvent
 import com.heymoa.proposal.domain.TranscriptAnalysisRun
 import com.heymoa.proposal.infra.persistence.PostgresAdvisoryRelayLease
+import com.heymoa.shared.application.event.NoteTopicEvent
+import com.heymoa.shared.application.event.ProposalChangedEvent
+import com.heymoa.shared.application.event.TranscriptAnalysisRunAppliedEvent
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service

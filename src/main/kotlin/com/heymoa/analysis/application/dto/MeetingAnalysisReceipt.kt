@@ -1,8 +1,8 @@
 package com.heymoa.analysis.application.dto
 
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 
 /** AI 가 보낸 실행 영수증. 형식 검사는 wire 를 읽는 쪽이 끝내고 여기는 서버가 읽는 사실만 든다. */
 data class MeetingAnalysisReceipt(

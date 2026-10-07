@@ -2,11 +2,8 @@ package com.heymoa.proposal.application
 
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
-import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.Proposal
-import com.heymoa.proposal.domain.ProposalCloseReason
 import com.heymoa.proposal.domain.ProposalKey
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.TranscriptAnalysisRejectReason
 import com.heymoa.proposal.domain.operation.Citation
@@ -15,6 +12,9 @@ import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.proposal.domain.operation.ProposalDraft
 import com.heymoa.proposal.domain.operation.ReaffirmOperation
 import com.heymoa.proposal.domain.operation.ResolveOperation
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalCloseReason
+import com.heymoa.shared.domain.ProposalKind
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec

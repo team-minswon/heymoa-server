@@ -1,6 +1,6 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.application.dto.MeetingAnalysisChangedEvent
+import com.heymoa.shared.application.event.MeetingAnalysisChangedEvent
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import java.time.Clock

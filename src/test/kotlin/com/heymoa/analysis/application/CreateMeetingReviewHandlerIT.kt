@@ -1,6 +1,6 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat

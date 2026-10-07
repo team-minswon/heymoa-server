@@ -9,7 +9,6 @@ import com.heymoa.analysis.application.dto.MeetingSummaryRegion
 import com.heymoa.analysis.application.dto.MeetingSummaryResult
 import com.heymoa.analysis.application.dto.MeetingTopicRelation
 import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
@@ -26,6 +25,7 @@ import com.heymoa.common.infra.ai.receivedAiResult
 import com.heymoa.common.infra.ai.storedAiResult
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.reject
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import jakarta.validation.Validator
 import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode

@@ -3,9 +3,9 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import org.springframework.stereotype.Component
 
 /**

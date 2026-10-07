@@ -1,9 +1,9 @@
 package com.heymoa.analysis.infra.persistence
 
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisSchema
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import io.hypersistence.tsid.TSID

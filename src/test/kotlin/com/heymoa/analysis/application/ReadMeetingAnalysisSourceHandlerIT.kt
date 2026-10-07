@@ -9,7 +9,7 @@ import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.domain.TranscriptAnalysisRun
-import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid

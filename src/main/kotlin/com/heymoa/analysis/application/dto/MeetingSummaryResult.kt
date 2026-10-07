@@ -1,6 +1,6 @@
 package com.heymoa.analysis.application.dto
 
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 
 /**
  * SUMMARY 결과. 명제를 주제 클러스터로 묶은 골격과 그 위의 서술이고, 클러스터와 문단은 `ordinal` 로 짝이 맞는다.

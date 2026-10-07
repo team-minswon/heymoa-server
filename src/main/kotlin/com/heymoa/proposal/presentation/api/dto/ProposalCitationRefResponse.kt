@@ -2,7 +2,7 @@ package com.heymoa.proposal.presentation.api.dto
 
 import com.fasterxml.jackson.annotation.JsonRawValue
 import com.heymoa.proposal.application.dto.ProposalCitationRef
-import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.shared.domain.CitationRole
 
 data class ProposalCitationRefResponse(
     val segmentId: String,

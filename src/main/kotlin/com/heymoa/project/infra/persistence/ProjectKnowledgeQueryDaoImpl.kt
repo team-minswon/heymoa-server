@@ -26,8 +26,8 @@ import com.heymoa.project.domain.QMeetingApproval.Companion.meetingApproval
 import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.project.domain.QProjectTask.Companion.projectTask
 import com.heymoa.project.domain.QProjectTaskRevision.Companion.projectTaskRevision
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.shared.domain.KnowledgeReference
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions

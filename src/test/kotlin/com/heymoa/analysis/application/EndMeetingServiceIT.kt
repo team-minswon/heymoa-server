@@ -2,10 +2,10 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.application.exception.MeetingRecordingException
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.application.dto.SealCause

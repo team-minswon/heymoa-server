@@ -1,8 +1,5 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
-import com.heymoa.analysis.domain.MeetingAnalysisRegionState
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationJob
@@ -11,13 +8,16 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
-import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.MeetingAnalysisRegionState
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures

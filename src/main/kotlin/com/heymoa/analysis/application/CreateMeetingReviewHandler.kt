@@ -10,8 +10,8 @@ import com.heymoa.analysis.infra.MeetingReviewLifecycleLog
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.proposal.application.ProposalViewerQueryDao
-import com.heymoa.proposal.domain.ProposalCloseReason
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalCloseReason
+import com.heymoa.shared.domain.ProposalKind
 import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation

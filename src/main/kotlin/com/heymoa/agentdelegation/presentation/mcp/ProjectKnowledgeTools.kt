@@ -17,9 +17,9 @@ import com.heymoa.project.application.dto.ProjectKnowledgeRelationsQuery
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.RelationDirection
 import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.ProposalKind
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

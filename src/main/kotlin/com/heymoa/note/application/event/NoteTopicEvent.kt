@@ -1,11 +1,8 @@
 package com.heymoa.note.application.event
 
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.shared.application.event.NoteTopicEvent
 import java.time.Instant
-
-interface NoteTopicEvent {
-    val noteId: String
-}
 
 /**
  * 회의 생애 이벤트가 **바뀐 상태를 같이 싣는다.**

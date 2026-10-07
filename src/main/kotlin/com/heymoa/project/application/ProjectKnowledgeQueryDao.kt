@@ -7,8 +7,8 @@ import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
 import com.heymoa.project.application.dto.RelationDirection
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.shared.domain.KnowledgeReference
+import com.heymoa.shared.domain.ProposalKind
 
 interface ProjectKnowledgeQueryDao {
     fun items(projectId: String): List<ProjectKnowledgeItem>

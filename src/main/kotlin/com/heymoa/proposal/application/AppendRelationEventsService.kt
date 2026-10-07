@@ -4,12 +4,12 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.proposal.application.dto.AppendRelationEventsCommand
 import com.heymoa.proposal.application.dto.RelationAppendResult
-import com.heymoa.proposal.application.dto.RelationChangedEvent
 import com.heymoa.proposal.domain.RelationAppendStatus
 import com.heymoa.proposal.domain.RelationEvent
 import com.heymoa.proposal.domain.RelationEventCycle
 import com.heymoa.proposal.domain.RelationEventDraft
 import com.heymoa.proposal.domain.RelationEventRejectReason
+import com.heymoa.shared.application.event.RelationChangedEvent
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service

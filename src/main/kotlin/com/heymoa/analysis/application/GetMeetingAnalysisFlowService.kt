@@ -1,7 +1,7 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.application.dto.MeetingAnalysisFlow
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.shared.application.dto.MeetingAnalysisFlow
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 

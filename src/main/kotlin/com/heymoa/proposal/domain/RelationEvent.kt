@@ -1,6 +1,7 @@
 package com.heymoa.proposal.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.shared.domain.RelationKey
 import jakarta.persistence.AttributeOverride
 import jakarta.persistence.AttributeOverrides
 import jakarta.persistence.Column
@@ -78,6 +79,13 @@ class RelationEvent private constructor(
     val relationKey: RelationKey get() = RelationKey(source.proposalId, target.proposalId, kind)
 
     companion object {
+        /** 오래된 순서의 사건을 접어, 지금 열린 관계마다 그 관계를 연 사건을 냅니다. 연 순서를 지킵니다. */
+        fun open(events: List<RelationEvent>): List<RelationEvent> {
+            val latest = linkedMapOf<RelationKey, RelationEvent>()
+            events.filter { it.type.opens != null }.forEach { latest[it.relationKey] = it }
+            return latest.values.filter { it.type.opens == true }.sortedBy { it.sequence }
+        }
+
         fun create(noteId: String, sequence: Long, cycleKey: String, draft: RelationEventDraft) = RelationEvent(
             noteId,
             sequence,

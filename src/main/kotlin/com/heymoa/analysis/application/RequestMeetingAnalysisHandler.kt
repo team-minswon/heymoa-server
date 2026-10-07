@@ -7,7 +7,7 @@ import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
-import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory

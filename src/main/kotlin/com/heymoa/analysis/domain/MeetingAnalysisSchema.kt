@@ -1,5 +1,7 @@
 package com.heymoa.analysis.domain
 
+import com.heymoa.shared.domain.MeetingAnalysisRegion
+
 /** 회의 분석 요청과 콜백 본문의 모양 판입니다. 판이 없는 본문은 옛 모양입니다. */
 object MeetingAnalysisSchema {
     const val V2 = 2

@@ -1,5 +1,6 @@
 package com.heymoa.proposal.domain
 
+import com.heymoa.shared.domain.RelationKey
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -42,15 +43,15 @@ class RelationKeyTest :
                     event(RelationEventType.DIFF_FOR_REVIEW),
                 )
 
-                RelationKey.open(events) shouldBe listOf(reopened)
+                RelationEvent.open(events) shouldBe listOf(reopened)
             }
 
             it("닫힌 관계는 내지 않고 종류가 다르면 다른 관계다") {
                 val other = event(RelationEventType.ASSERTED, kind = "CHALLENGES")
                 val events = listOf(event(RelationEventType.ASSERTED), other, event(RelationEventType.WITHDRAWN))
 
-                RelationKey.open(events) shouldBe listOf(other)
-                RelationKey.open(listOf(event(RelationEventType.FLAGGED))).shouldBeEmpty()
+                RelationEvent.open(events) shouldBe listOf(other)
+                RelationEvent.open(listOf(event(RelationEventType.FLAGGED))).shouldBeEmpty()
             }
         }
     })

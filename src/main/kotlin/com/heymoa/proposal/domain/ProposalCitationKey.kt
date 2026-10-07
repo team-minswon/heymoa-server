@@ -1,5 +1,6 @@
 package com.heymoa.proposal.domain
 
+import com.heymoa.shared.domain.CitationRole
 import jakarta.persistence.Column
 import jakarta.persistence.Embeddable
 import jakarta.persistence.Embedded

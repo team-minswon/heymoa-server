@@ -1,4 +1,4 @@
-package com.heymoa.analysis.domain
+package com.heymoa.shared.domain
 
 /** 회의 뒤 분석 흐름에서 노트가 어디에 있나. 칼럼으로 저장하지 않고 조회 때 원본 사실에서 계산한다. */
 enum class MeetingAnalysisFlowStatus {

@@ -1,6 +1,6 @@
-package com.heymoa.proposal.application.dto
+package com.heymoa.shared.application.dto
 
-import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import java.time.Instant
 
 data class TranscriptAnalysisRunRangeProjection(

@@ -1,6 +1,6 @@
 package com.heymoa.analysis.application.dto
 
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalKind
 import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 

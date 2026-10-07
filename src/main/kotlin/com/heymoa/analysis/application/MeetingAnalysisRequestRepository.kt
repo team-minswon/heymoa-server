@@ -1,7 +1,7 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import java.time.Instant
 
 interface MeetingAnalysisRequestRepository {

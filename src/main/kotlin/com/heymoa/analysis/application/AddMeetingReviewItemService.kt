@@ -3,13 +3,13 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.domain.Assignee
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.infra.MeetingReviewLifecycleLog
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Service
