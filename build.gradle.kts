@@ -19,7 +19,9 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":persistence"))
     implementation(project(":infra"))
-    implementation(project(":api"))
+    // 조립 main 은 api 를 import 하지 않는다(APP-1003) — 컴파일에는 보이지 않고 test 소스만 본다
+    runtimeOnly(project(":api"))
+    testImplementation(project(":api"))
     // 컴파일에는 보이지 않는다 — 조립 main 소스가 realtime 을 import 하지 못하게 하는 것이 api↔realtime 컴파일 차단의 1차 기준이다(APP-1001).
     // 조립 test 소스가 쓰는 realtime 클래스(STOMP 시험 등)는 아래 `testImplementation` 으로만 본다
     runtimeOnly(project(":realtime"))
