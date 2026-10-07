@@ -1,7 +1,8 @@
-package com.heymoa.workspace.infra.email
+package com.heymoa.common.infra.email
 
-import com.heymoa.workspace.application.InvitationEmail
-import com.heymoa.workspace.application.SendInvitationEmailHandler
+import com.heymoa.common.application.email.EmailContent
+import com.heymoa.common.application.email.EmailMessage
+import com.heymoa.common.application.email.SendEmailHandler
 import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -19,10 +20,9 @@ import java.time.Duration
  */
 @Component
 @ConditionalOnProperty("invitation.email.enabled", havingValue = "true")
-class SesInvitationEmailSender(
-    private val properties: InvitationEmailProperties,
-    private val emailContent: InvitationEmailContent,
-) : SendInvitationEmailHandler {
+class SesEmailSender(private val properties: EmailProperties, contents: List<EmailContent>) : SendEmailHandler {
+    private val contentByKind = contents.associateBy { it.kind }
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     private val client: SesV2Client = SesV2Client.builder()
@@ -40,29 +40,34 @@ class SesInvitationEmailSender(
         client.close()
     }
 
-    override fun send(email: InvitationEmail) {
-        // 외부 호출 경계 — 나갈 때·돌아올 때를 식별자로 남긴다. 수신자·이름 원문은 로그에 넣지 않는다
-        log.info("초대 이메일 발송 시작: invitationId={}", email.invitationId)
+    override fun send(email: EmailMessage) {
+        val content = checkNotNull(contentByKind[email.kind]) { "본문을 그리는 곳이 없는 메일 종류입니다: ${email.kind}" }
+            .render(email)
+        // 외부 호출 경계 — 나갈 때·돌아올 때를 식별자로 남긴다. 수신자·이름·본문 원문은 로그에 넣지 않는다
+        log.info("이메일 발송 시작: kind={}, referenceId={}", email.kind, email.referenceId)
         val startedAt = System.currentTimeMillis()
         val response = client.sendEmail { request ->
             request.fromEmailAddress(properties.from)
                 .destination { it.toAddresses(email.to) }
-                .content { content ->
-                    content.simple { simple ->
-                        simple.subject {
-                            it.data(emailContent.subject(email)).charset(Charsets.UTF_8.name())
-                        }.body { body ->
-                            // html과 text를 함께 싣는다 — HTML을 안 그리는 클라이언트가 빈 메일을
-                            // 받지 않고, 대체본이 있는 메일에 스팸 필터가 더 낮은 점수를 준다
-                            body.html { it.data(emailContent.html(email)).charset(Charsets.UTF_8.name()) }
-                                .text { it.data(emailContent.text(email)).charset(Charsets.UTF_8.name()) }
-                        }
+            // 답장 주소가 있는 메일에만 싣는다 — 빈 목록을 명시해 보내지 않는다
+            email.replyTo?.let { request.replyToAddresses(it) }
+            request.content { c ->
+                c.simple { simple ->
+                    simple.subject {
+                        it.data(content.subject).charset(Charsets.UTF_8.name())
+                    }.body { body ->
+                        // html과 text를 함께 싣는다 — HTML을 안 그리는 클라이언트가 빈 메일을
+                        // 받지 않고, 대체본이 있는 메일에 스팸 필터가 더 낮은 점수를 준다
+                        content.html?.let { html -> body.html { it.data(html).charset(Charsets.UTF_8.name()) } }
+                        body.text { it.data(content.text).charset(Charsets.UTF_8.name()) }
                     }
                 }
+            }
         }
         log.info(
-            "초대 이메일 발송 완료: invitationId={}, statusCode={}, messageId={}, elapsedMs={}",
-            email.invitationId,
+            "이메일 발송 완료: kind={}, referenceId={}, statusCode={}, messageId={}, elapsedMs={}",
+            email.kind,
+            email.referenceId,
             response.sdkHttpResponse().statusCode(),
             response.messageId(),
             System.currentTimeMillis() - startedAt,

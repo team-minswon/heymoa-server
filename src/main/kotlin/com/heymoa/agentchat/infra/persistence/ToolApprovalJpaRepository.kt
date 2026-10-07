@@ -48,10 +48,10 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
     @Modifying(clearAutomatically = true)
     @Query(
         "update ToolApproval a set a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.RESOLVING, " +
-            "a.updatedAt = :now " +
+            "a.decision = :decision, a.updatedAt = :now " +
             "where a.id = :id and a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.PENDING",
     )
-    fun claimForResolution(id: String, now: Instant): Int
+    fun claimForResolution(id: String, decision: String, now: Instant): Int
 
     /**
      * claim 을 되돌린다. 재개할 자리가 없을 때만 부른다 — 여기서 굳히면 답을 절반 받은 턴이
@@ -60,8 +60,15 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
     @Modifying(clearAutomatically = true)
     @Query(
         "update ToolApproval a set a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.PENDING, " +
-            "a.updatedAt = :now " +
+            "a.decision = null, a.updatedAt = :now " +
             "where a.id = :id and a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.RESOLVING",
     )
     fun releaseClaim(id: String, now: Instant): Int
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "update ToolApproval a set a.requestHash = :requestHash " +
+            "where a.id = :id and (a.requestHash is null or a.requestHash = :requestHash)",
+    )
+    fun bindRequest(id: String, requestHash: String): Int
 }

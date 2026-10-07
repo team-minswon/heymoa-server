@@ -12,6 +12,7 @@ import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
@@ -20,6 +21,7 @@ import com.heymoa.transcription.domain.TranscriptSegment
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Instant
 
 /** 사람의 할 일 변경이 판·이력·프로젝트 판을 언제 올리고 언제 그대로 두는지 봅니다. 만들기도 같은 규칙이라 함께 둡니다. */
@@ -33,6 +35,7 @@ class UpdateProjectTaskServiceIT(
     private val participants: NoteParticipantRepository,
     private val labels: SpeakerAssignmentRepository,
     private val fixtures: Fixtures,
+    private val jdbc: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
     fun `할 일을 만들면 판 1 이력에 만든 사람이 남고 프로젝트 판이 오른다`() {
@@ -48,6 +51,32 @@ class UpdateProjectTaskServiceIT(
             assertThat(it.changedBy).isEqualTo(f.userId)
             assertThat(it.approvalId).isNull()
         })
+    }
+
+    @Test
+    fun `공개 경로 command 의 이력은 MEMBER 이고 변경 경로를 AGENT_CHAT 으로 주면 AGENT_CHAT 이다`() {
+        val f = fixtures.memberWithNote()
+        val member = create(CreateProjectTaskCommand(f.userId, f.workspaceId, f.projectId, "초안", null, null))
+        val agent = create(
+            CreateProjectTaskCommand(
+                f.userId,
+                f.workspaceId,
+                f.projectId,
+                "에이전트 초안",
+                null,
+                null,
+                ProjectTaskChangeSource.AGENT_CHAT,
+            ),
+        )
+        update(
+            UpdateProjectTaskCommand(
+                f.userId, f.workspaceId, f.projectId, member.taskId, 1, "초안", KnowledgeTaskStatus.COMPLETED, null, null,
+                ProjectTaskChangeSource.AGENT_CHAT,
+            ),
+        )
+
+        assertThat(changeSources(agent.taskId)).containsExactly("AGENT_CHAT")
+        assertThat(changeSources(member.taskId)).containsExactly("MEMBER", "AGENT_CHAT")
     }
 
     @Test
@@ -132,6 +161,12 @@ class UpdateProjectTaskServiceIT(
         assertThat(revisions(f.userId, f.workspaceId, f.projectId, taskId)).hasSize(1)
         assertThat(knowledge.findTask(f.projectId, taskId)?.revision).isEqualTo(1)
     }
+
+    private fun changeSources(taskId: String) = jdbc.queryForList(
+        "SELECT change_source FROM project_task_revisions WHERE task_id = ? ORDER BY revision",
+        String::class.java,
+        taskId,
+    )
 
     private fun approvalVersion(f: MemberWithNote) = requireNotNull(projects.findById(f.projectId)).approvalVersion
 

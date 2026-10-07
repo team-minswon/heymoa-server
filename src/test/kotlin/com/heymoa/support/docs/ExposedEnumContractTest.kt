@@ -2,6 +2,7 @@ package com.heymoa.support.docs
 
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
+import com.heymoa.agentchat.domain.AgentWriteTargetKind
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
@@ -128,6 +129,19 @@ class ExposedEnumContractTest {
         assertThat(names<AgentDelegationUsageOutcome>()).containsExactly("SUCCEEDED", "FAILED")
         // APP-498: THINKING 추가 — 생각이 히스토리에 남는다 (03-계약 §5). 의도된 계약 변경
         assertThat(names<AgentChatMessageRole>()).containsExactly("USER", "ASSISTANT", "TOOL", "THINKING")
+        // APP-927: 에이전트 쓰기 응답의 target.kind — ai(APP-929)·web(APP-930)이 무엇을 다시 그릴지 가른다
+        assertThat(names<AgentWriteTargetKind>()).containsExactly(
+            "NOTE",
+            "AGENDA",
+            "NOTE_PARTICIPANTS",
+            "MEETING_REVIEW",
+            "REVIEW_ITEM",
+            "TASK",
+            "SPEAKERS",
+            "SEGMENT",
+            "NOTIFICATION",
+            "RESULT_MAIL",
+        )
         assertThat(names<WorkspaceMemberRole>()).containsExactly("ADMIN", "MEMBER")
         // APP-148: 이메일 초대 1일 만료로 EXPIRED 추가 — 의도된 계약 변경 (웹 상태 라벨도 함께 반영)
         assertThat(names<WorkspaceInvitationStatus>())

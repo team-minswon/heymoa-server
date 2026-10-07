@@ -35,7 +35,7 @@ class ToolApprovalResolutionHandler(
      * 필요가 없다 — 멤버십은 락 없이 읽는다.
      */
     @Transactional
-    fun validateAndClaim(userId: String, chatId: String, approvalId: String): ClaimedApproval {
+    fun validateAndClaim(userId: String, chatId: String, approvalId: String, decision: String): ClaimedApproval {
         val approval = toolApprovalRepository.findById(approvalId)
         // 1) 있고 · 이 대화 것이고 · 아직 안 눌렸는가. 2) 부른 사람인가.
         // 404 판정이 403보다 먼저다 — 존재하지 않는 approval에 403을 주면 존재가 새어 나간다.
@@ -68,7 +68,7 @@ class ToolApprovalResolutionHandler(
 
         // 위 검사는 읽은 스냅샷이다. 아무 락도 이 row를 지켜 주지 않으므로, 같은 조건을
         // 조건부 UPDATE로 다시 걸어 claim 하고 성공분만 재개한다. 더블 클릭이 여기서 배제된다.
-        if (!toolApprovalRepository.claimForResolution(approvalId)) {
+        if (!toolApprovalRepository.claimForResolution(approvalId, decision)) {
             throw ApprovalNotFoundException("승인 요청이 없거나 이미 처리됐습니다: $approvalId")
         }
         // 두 겹 중 둘째 — 「지금 승인 대기였을 때만」. 없으면 이미 끝난 턴에 도구를 실행시킨다.
@@ -82,7 +82,14 @@ class ToolApprovalResolutionHandler(
         // 보낸 값을 믿으면 승인 한 번으로 다른 질문·다른 범위를 실행시킬 수 있다.
         val question = messageRepository.findUserMessageByTurnId(turnId)
             ?: throw ApprovalNotFoundException("그 턴의 질문을 찾을 수 없습니다: $approvalId")
-        return ClaimedApproval(turnId, chat.workspaceId, question.content, question.scope ?: emptyList())
+        return ClaimedApproval(
+            turnId,
+            chat.workspaceId,
+            question.content,
+            question.scope ?: emptyList(),
+            question.noteStates,
+            question.createdAt,
+        )
     }
 
     /**

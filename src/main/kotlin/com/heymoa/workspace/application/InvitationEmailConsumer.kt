@@ -1,5 +1,8 @@
 package com.heymoa.workspace.application
 
+import com.heymoa.common.application.email.MailKind
+import com.heymoa.common.application.email.SendEmailHandler
+import com.heymoa.common.infra.email.MailMetrics
 import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
@@ -28,9 +31,10 @@ class InvitationEmailConsumer(
     private val workspaceRepository: WorkspaceRepository,
     private val userRepository: UserRepository,
     private val invitationTokenCodec: InvitationTokenCodec,
-    private val sendInvitationEmailHandler: SendInvitationEmailHandler,
+    private val sendEmailHandler: SendEmailHandler,
     @Value("\${app.web.base-url}") private val webBaseUrl: String,
     private val clock: Clock,
+    private val mailMetrics: MailMetrics,
 ) : MessageConsumer {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -74,7 +78,7 @@ class InvitationEmailConsumer(
         invitation.reissueToken(issued.digest)
 
         try {
-            sendInvitationEmailHandler.send(
+            sendEmailHandler.send(
                 InvitationEmail(
                     invitationId = invitationId,
                     to = invitation.inviteeEmail,
@@ -86,10 +90,12 @@ class InvitationEmailConsumer(
             )
         } catch (e: Exception) {
             // 던지면 트랜잭션이 롤백돼 재발급한 digest 도 같이 돌아간다 -- 이미 도착한 링크가 산다
+            mailMetrics.failed(MailKind.INVITATION)
             logSendFailure(invitationId, e)
             throw e
         }
 
+        mailMetrics.sent(MailKind.INVITATION)
         // **보낸 뒤에 찍는다.** 먼저 찍으면 실패한 메일이 보낸 것으로 남아 재배달이 와도 안 나간다
         invitation.markEmailSent(now)
     }

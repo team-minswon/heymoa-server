@@ -1,5 +1,9 @@
 package com.heymoa.workspace.infra.email
 
+import com.heymoa.common.application.email.EmailContent
+import com.heymoa.common.application.email.EmailMessage
+import com.heymoa.common.application.email.MailKind
+import com.heymoa.common.application.email.RenderedEmail
 import com.heymoa.common.domain.singleLine
 import com.heymoa.workspace.application.InvitationEmail
 import org.springframework.stereotype.Component
@@ -18,7 +22,14 @@ import java.time.ZoneId
  * 그냥 공백이고 마크업은 템플릿이 막는다.
  */
 @Component
-class InvitationEmailContent(private val templateEngine: SpringTemplateEngine) {
+class InvitationEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
+    override val kind = MailKind.INVITATION
+
+    override fun render(email: EmailMessage): RenderedEmail {
+        check(email is InvitationEmail) { "초대 메일이 아닙니다: ${email.kind}" }
+        return RenderedEmail(subject(email), html(email), text(email))
+    }
+
     /** 워크스페이스 이름 뒤에 "워크스페이스"를 붙이지 않는다 — 이름이 그 말로 끝나면 두 번 반복된다. */
     fun subject(email: InvitationEmail): String =
         "${singleLine(email.inviterName)}님이 ${singleLine(email.workspaceName)}에 초대했습니다"

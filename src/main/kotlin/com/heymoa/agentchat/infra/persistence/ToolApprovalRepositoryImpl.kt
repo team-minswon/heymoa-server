@@ -38,8 +38,12 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
         jpaRepository.findFirstByTurnIdAndStatusOrderByCreatedAtDesc(turnId, ToolApprovalStatus.PENDING)
 
     @Transactional
-    override fun claimForResolution(id: String): Boolean = jpaRepository.claimForResolution(id, clock.instant()) > 0
+    override fun claimForResolution(id: String, decision: String): Boolean =
+        jpaRepository.claimForResolution(id, decision, clock.instant()) > 0
 
     @Transactional
     override fun releaseClaim(id: String): Boolean = jpaRepository.releaseClaim(id, clock.instant()) > 0
+
+    @Transactional
+    override fun bindRequest(id: String, requestHash: String): Boolean = jpaRepository.bindRequest(id, requestHash) > 0
 }

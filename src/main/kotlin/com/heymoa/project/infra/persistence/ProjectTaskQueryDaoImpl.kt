@@ -1,7 +1,9 @@
 package com.heymoa.project.infra.persistence
 
 import com.heymoa.analysis.application.AssigneeHandler
+import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.project.application.ProjectTaskQueryDao
+import com.heymoa.project.application.dto.ProjectTaskFilter
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
 import com.heymoa.project.domain.KnowledgeTaskStatus
@@ -27,6 +29,16 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
      */
     override fun workspaceTasks(workspaceId: String): List<ProjectTaskResult> =
         tasksWhere(project.workspaceId.eq(workspaceId))
+
+    override fun filteredTasks(workspaceId: String, filter: ProjectTaskFilter): List<ProjectTaskResult> = tasksWhere(
+        project.workspaceId.eq(workspaceId),
+        filter.projectId?.let { task.projectId.eq(it) },
+        filter.status?.let { task.taskStatus.eq(it) },
+        if (filter.unassigned) task.assignee.type.isNull else null,
+        filter.assigneeUserId?.let { task.assignee.type.eq(AssigneeType.USER).and(task.assignee.id.eq(it)) },
+        filter.dueBefore?.let { task.due.lt(it) },
+        if (filter.dueMissing) task.due.isNull else null,
+    )
 
     override fun openTasks(
         workspaceId: String,

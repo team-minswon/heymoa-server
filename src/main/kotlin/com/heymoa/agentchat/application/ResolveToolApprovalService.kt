@@ -23,7 +23,7 @@ class ResolveToolApprovalService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     operator fun invoke(userId: String, chatId: String, approvalId: String, decision: String): String {
-        val claimed = toolApprovalResolutionHandler.validateAndClaim(userId, chatId, approvalId)
+        val claimed = toolApprovalResolutionHandler.validateAndClaim(userId, chatId, approvalId, decision)
         try {
             dispatchAgentChatHandler.resume(chatId, approvalId, decision, userId, claimed)
         } catch (e: AgentChatUpstreamRejectedException) {

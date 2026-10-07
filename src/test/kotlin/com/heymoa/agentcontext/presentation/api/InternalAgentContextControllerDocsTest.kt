@@ -106,7 +106,7 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
             noteId = DocsFixtures.NOTE_ID,
             title = "7월 3주차 스프린트 회의",
             meetingStatus = MeetingStatus.ENDED,
-            transcript = listOf(InternalNoteContextResult.TranscriptLine("이번 주 배포 이슈부터 볼게요", 0, "김민수")),
+            transcript = listOf(InternalNoteContextResult.TranscriptLine("이번 주 배포 이슈부터 볼게요", 0, "김민수", true)),
             analysis = InternalNoteContextResult.AnalysisSummary("배포 이슈 논의…", "- APP-123 수정…", "- 릴리즈 주기…"),
             candidateLedger = AnalysisCandidateLedger(
                 "a".repeat(64),
@@ -169,6 +169,9 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
                                         contractRequired = true,
                                         example = "김민수",
                                     ),
+                                fieldWithPath("data.transcript[].speakerAssigned")
+                                    .description("speaker 가 참여자 지정으로 풀린 이름이면 true. 「화자 A」 라벨이나 null 이면 false")
+                                    .docsField(JsonFieldType.BOOLEAN, example = true),
                                 fieldWithPath("data.analysis").optional()
                                     .description("요약 3종 — 구형 성공 분석도 검토본도 없으면 null")
                                     .docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),

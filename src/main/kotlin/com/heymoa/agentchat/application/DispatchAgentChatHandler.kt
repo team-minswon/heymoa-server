@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.dto.ClaimedApproval
 import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
+import com.heymoa.agentchat.infra.AgentChatTurnContextProperties
 import com.heymoa.agentchat.infra.ai.AgentChatAiClient
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
 import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
@@ -12,6 +13,8 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * ai 에 턴 시작·승인 재개를 넘긴다. 범위는 요청마다 실린다 — 같은 대화에서 질문마다 범위가 다를 수 있다.
@@ -28,6 +31,8 @@ class DispatchAgentChatHandler(
     private val userNameHandler: UserNameHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val clock: Clock,
+    private val messageRepository: AgentChatMessageRepository,
+    private val turnContextProperties: AgentChatTurnContextProperties = AgentChatTurnContextProperties(),
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -41,6 +46,7 @@ class DispatchAgentChatHandler(
     ) {
         val observedAt = turnRepository.findById(turnId)?.updatedAt
         val credentials = toolCredentialsHandler.buildForWorkspace(workspaceId).credentials
+        val row = if (turnContextProperties.enabled) messageRepository.findUserMessageByTurnId(turnId) else null
         val request = AgentChatMessageApiRequest(
             message = question,
             workspaceId = workspaceId,
@@ -50,6 +56,8 @@ class DispatchAgentChatHandler(
             requestedByUserId = userId,
             turnId = turnId,
             toolCredentials = credentials,
+            noteStates = row?.noteStates,
+            requestedAt = row?.createdAt?.let(::seoul),
         )
         val token = onceMoreIfBusy { agentChatAiClient.start(chatId, request) }
         recordHeartbeatToken(turnId, token, observedAt)
@@ -69,6 +77,8 @@ class DispatchAgentChatHandler(
             requestedByUserId = userId,
             turnId = claimed.turnId,
             toolCredentials = credentials,
+            noteStates = claimed.noteStates.takeIf { turnContextProperties.enabled },
+            requestedAt = claimed.requestedAt?.takeIf { turnContextProperties.enabled }?.let(::seoul),
         )
         val token = onceMoreIfBusy { agentChatAiClient.resume(chatId, approvalId, request) }
         recordHeartbeatToken(claimed.turnId, token, observedAt)
@@ -89,5 +99,11 @@ class DispatchAgentChatHandler(
         call()
     }
 
+    private fun seoul(at: Instant): String = at.atZone(SEOUL).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+
     private fun List<ScopeRef>.idsOf(kind: ScopeRefKind) = filter { it.kind == kind }.map { it.id }
+
+    private companion object {
+        val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
+    }
 }

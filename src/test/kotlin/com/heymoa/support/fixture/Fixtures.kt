@@ -1,22 +1,30 @@
 package com.heymoa.support.fixture
 
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
+import com.heymoa.agentchat.application.ToolApprovalRepository
 import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.infra.persistence.MeetingAnalysisRequestJpaRepository
+import com.heymoa.diarization.application.SpeakerAssignmentRepository
+import com.heymoa.diarization.domain.SpeakerAssignment
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
+import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.domain.Note
+import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.domain.KnowledgeEndpoint
@@ -127,6 +135,9 @@ class Fixtures(
     private val transcriptSegmentRepository: TranscriptSegmentRepository,
     private val applyTranscriptAnalysisRun: ApplyTranscriptAnalysisRunService,
     private val proposalViewerQueryDao: ProposalViewerQueryDao,
+    private val toolApprovals: ToolApprovalRepository,
+    private val noteParticipants: NoteParticipantRepository,
+    private val speakerAssignments: SpeakerAssignmentRepository,
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
@@ -354,8 +365,11 @@ class Fixtures(
         changedBy: String = io.hypersistence.tsid.TSID.Factory.getTsid().toString(),
         assignee: com.heymoa.analysis.domain.Assignee? = null,
         approvalVersion: Long = 1,
+        due: java.time.LocalDate? = null,
     ): ProjectTask {
-        val task = projectKnowledgeRepository.saveTask(ProjectTask.create(projectId, content, taskStatus, assignee))
+        val task = projectKnowledgeRepository.saveTask(
+            ProjectTask.create(projectId, content, taskStatus, assignee, due),
+        )
         val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it, approvalVersion) }
             ?: ProjectTaskRevision.byMember(task, changedBy, approvalVersion)
         projectKnowledgeRepository.saveTaskRevision(revision)
@@ -387,6 +401,10 @@ class Fixtures(
     /** 멤버 없이 `workspace → project → note`. 접근 권한을 보지 않는 테스트가 쓴다. */
     fun noteOnly(): Note = note(project(workspace()))
 
+    /** 멤버 없이 `workspace → project → task`. 요청자가 손댈 수 없는 남의 워크스페이스 할 일이다. */
+    fun foreignTask(content: String = "남의 할 일"): ProjectTask =
+        task(requireNotNull(project(workspace("남의 팀")).id), content)
+
     /**
      * 대화 하나와 그 위에 선 턴 하나. 턴 행과 질문(USER) 행을 [StartAgentChatTurnHandler] 가
      * **한 트랜잭션으로** 넣습니다 — 손으로 만들면 「시작된 턴」의 정의가 두 벌이 됩니다.
@@ -403,6 +421,33 @@ class Fixtures(
         val f = memberWithNote()
         val chatId = requireNotNull(agentChat(f.userId, f.workspaceId).id)
         return LiveTurn(f, chatId, startAgentChatTurn.start(f.userId, chatId, message, scope))
+    }
+
+    /**
+     * `전사 세션 → 그 라벨의 발화 하나 → 노트 주인의 참여 기록 → 라벨 지정`. 그 노트의 회의 라벨 [label] 이 노트 주인 한 사람으로
+     * 풀리는 상태를 만들고 그 라벨 담당을 돌려줍니다. [session] 을 쓰므로 노트마다 한 번만 부를 수 있습니다.
+     */
+    fun speakerLabelResolvedTo(f: MemberWithNote, label: String = "S1"): Assignee {
+        val session = requireNotNull(session(f.noteId).id)
+        transcriptSegmentRepository.save(
+            TranscriptSegment.create(session, f.noteId, 1, "발언", 0, 99).apply { assignSpeaker(label) },
+        )
+        val participant = noteParticipants.saveAll(listOf(NoteParticipant.member(f.noteId, f.userId))).single()
+        speakerAssignments.save(SpeakerAssignment.create(f.noteId, label, participant.id, f.userId))
+        return Assignee.speaker(f.noteId, label)
+    }
+
+    /**
+     * 그 턴의 주인이 [operation] 도구 호출에 고른 승인입니다. web 의 승인 요청이 claim 한 순간(`RESOLVING` + decision)이고,
+     * 승인 하나가 쓰기 하나이므로 쓰기마다 새로 만듭니다. 도구 인자는 쓰기 가드가 안 읽어 비워 둡니다.
+     */
+    fun toolApproval(t: LiveTurn, operation: AgentWriteOperation, decision: String = "APPROVED"): String {
+        val id = TSID.Factory.getTsid().toString()
+        toolApprovals.insertIfAbsent(
+            ToolApproval.create(id, t.chatId, t.turnId, t.userId, operation.toolName, null, null),
+        )
+        toolApprovals.claimForResolution(id, decision)
+        return id
     }
 
     /**

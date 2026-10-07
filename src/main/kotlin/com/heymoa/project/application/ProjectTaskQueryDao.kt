@@ -1,5 +1,6 @@
 package com.heymoa.project.application
 
+import com.heymoa.project.application.dto.ProjectTaskFilter
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
 
@@ -9,6 +10,9 @@ interface ProjectTaskQueryDao {
 
     /** 워크스페이스의 할 일 전체를 ID 오름차순으로. 프로젝트마다 나눠 받던 것을 한 번에 받습니다. */
     fun workspaceTasks(workspaceId: String): List<ProjectTaskResult>
+
+    /** 워크스페이스의 할 일 중 [filter] 를 모두 만족하는 것을 ID 오름차순으로. */
+    fun filteredTasks(workspaceId: String, filter: ProjectTaskFilter): List<ProjectTaskResult>
 
     /**
      * 워크스페이스의 미완료 할 일 한 페이지를 ID 오름차순으로. [projectId] 가 있으면 그 프로젝트만이고, `after` 다음부터

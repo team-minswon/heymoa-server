@@ -51,7 +51,13 @@ class GetInternalNoteContextService(
         val segments = transcriptQueryDao.findAllByNoteId(noteId)
         val speakerOf = speakerNames(noteId, segments)
         val transcript = segments.map {
-            InternalNoteContextResult.TranscriptLine(text = it.text, startMs = it.startedAtMs, speaker = speakerOf(it))
+            val speaker = speakerOf(it)
+            InternalNoteContextResult.TranscriptLine(
+                text = it.text,
+                startMs = it.startedAtMs,
+                speaker = speaker.name,
+                speakerAssigned = speaker.assigned,
+            )
         }
         // 구형 분석이 성공한 노트는 그 결과를, 새 흐름 노트는 검토본을 싣는다. 검토본은 분석이 성공해야 생긴다.
         val analysis = analysisJobQueryDao.findLatestSucceededResultByNoteId(noteId)?.let { legacy(it) }
@@ -123,11 +129,17 @@ class GetInternalNoteContextService(
         is ResolvedAssignee.SpeakerLabel -> "화자 $label"
     }
 
-    /** 발화별 지정 → 라벨 지정 순으로 참여자를 찾아 이름으로 풉니다. 지정이 없는 라벨은 「화자 X」, 라벨이 없는 줄은 null 입니다. */
+    /** 발화의 화자 이름과, 그 이름이 참여자 지정으로 풀린 것인지([assigned])입니다. 라벨만 있는 줄은 지정이 아닙니다. */
+    private data class Speaker(val name: String?, val assigned: Boolean)
+
+    /**
+     * 발화별 지정 → 라벨 지정 순으로 참여자를 찾아 이름으로 풉니다. 풀리면 지정된 화자이고,
+     * 지정이 없는 라벨은 「화자 X」, 라벨이 없는 줄은 null 입니다.
+     */
     private fun speakerNames(
         noteId: String,
         segments: List<TranscriptSegmentProjection>,
-    ): (TranscriptSegmentProjection) -> String? {
+    ): (TranscriptSegmentProjection) -> Speaker {
         val byLabel = speakerAssignments.findAssignedByNoteId(noteId).associate { it.speakerLabel to it.participantId }
         val participantIds = (segments.mapNotNull { it.assignedParticipantId } + byLabel.values.filterNotNull()).toSet()
         val people = if (participantIds.isEmpty()) {
@@ -141,8 +153,12 @@ class GetInternalNoteContextService(
         val names = assignees.resolve(people.values)
         return { segment ->
             val participantId = segment.assignedParticipantId ?: segment.speakerLabel?.let { byLabel[it] }
-            participantId?.let { people[it] }?.let { names[it]?.displayName() }
-                ?: segment.speakerLabel?.let { "화자 $it" }
+            val assignedName = participantId?.let { people[it] }?.let { names[it]?.displayName() }
+            if (assignedName != null) {
+                Speaker(assignedName, true)
+            } else {
+                Speaker(segment.speakerLabel?.let { "화자 $it" }, false)
+            }
         }
     }
 

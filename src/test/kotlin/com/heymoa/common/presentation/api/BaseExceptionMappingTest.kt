@@ -63,8 +63,8 @@ class BaseExceptionMappingTest :
         val handler = sources.single { it.name == "GlobalExceptionHandler.kt" }.readText().withoutComments()
         // `errorType` 을 고르는 `when` 블록만 본다. 아래 응답 본문 `when` 에만 있는 이름은 매핑이 아니다.
         val mappingBlock = handler.substringAfter(
-            "val errorType = when (e) {",
-        ).substringBefore("val status = errorType.status.value()")
+            "fun errorTypeOf(e: BaseException): AppErrorType = when (e) {",
+        ).substringBefore("else -> AppErrorType.INTERNAL_SERVER_ERROR")
         val mapped = Regex("^\\s*is (\\w+Exception) ->", RegexOption.MULTILINE)
             .findAll(mappingBlock)
             .map { it.groupValues[1] }

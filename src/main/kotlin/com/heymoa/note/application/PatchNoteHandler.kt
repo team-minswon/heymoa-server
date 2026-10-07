@@ -1,0 +1,43 @@
+package com.heymoa.note.application
+
+import com.heymoa.common.application.Patched
+import com.heymoa.note.application.dto.NoteResult
+import com.heymoa.note.application.dto.PatchNoteCommand
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
+
+/** 노트 수정의 공유 자리입니다. 사람의 수정([UpdateNoteService])과 에이전트의 수정([invoke])이 같은 잠금과 저장을 지납니다. */
+@Component
+class PatchNoteHandler(
+    private val noteAccessHandler: NoteAccessHandler,
+    private val meetingStarterHandler: MeetingStarterHandler,
+    private val noteParticipantHandler: NoteParticipantHandler,
+    private val noteQueryDao: NoteQueryDao,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    /** 노트를 잠근 채 지금 제목을 카드에 보인 제목과 비교하고 바꿉니다. 그사이 사람이 바꿨으면 `title` 이 `overwritten` 에 실립니다. */
+    @Transactional
+    operator fun invoke(command: PatchNoteCommand): Patched<NoteResult> {
+        val locked = noteAccessHandler.requireNoteWithProjectForUpdate(command.userId, command.noteId)
+        val overwritten = listOfNotNull(command.title.overwrittenAs("title", locked.note.title))
+        return Patched(rename(command.userId, locked, command.title.value), overwritten)
+    }
+
+    /** 잠근 노트의 제목을 바꿉니다. */
+    fun rename(userId: String, locked: NoteAccessHandler.NoteWithProject, title: String): NoteResult {
+        val (note, project) = locked
+        note.updateTitle(title)
+        val noteId = requireNotNull(note.id)
+        val result = NoteResult.from(
+            note,
+            project,
+            meetingStarterHandler.resolve(note),
+            noteQueryDao.findTimingSnapshotByNoteId(noteId),
+            noteParticipantHandler.resolve(noteId),
+        )
+        log.info("노트 수정 완료: userId={}, noteId={}", userId, noteId)
+        return result
+    }
+}

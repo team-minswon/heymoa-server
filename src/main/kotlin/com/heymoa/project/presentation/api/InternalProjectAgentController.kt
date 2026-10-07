@@ -1,0 +1,228 @@
+package com.heymoa.project.presentation.api
+
+import com.heymoa.agentchat.domain.AgentWriteOperation
+import com.heymoa.agentchat.domain.AgentWriteTargetKind
+import com.heymoa.agentchat.presentation.api.AgentApi
+import com.heymoa.agentchat.presentation.api.AgentRead
+import com.heymoa.agentchat.presentation.api.AgentWriteRunner
+import com.heymoa.agentchat.presentation.api.ApprovedAgentWrite
+import com.heymoa.agentchat.presentation.api.dto.AgentBatchWriteResponse
+import com.heymoa.agentchat.presentation.api.dto.AgentWriteResponse
+import com.heymoa.common.presentation.api.response.AppResponse
+import com.heymoa.project.application.CreateProjectTaskService
+import com.heymoa.project.application.GetAgentTasksService
+import com.heymoa.project.application.GetProjectService
+import com.heymoa.project.application.GetProjectTaskRevisionsService
+import com.heymoa.project.application.GetProjectTasksService
+import com.heymoa.project.application.GetProjectsService
+import com.heymoa.project.application.GetWorkspaceTasksService
+import com.heymoa.project.application.PatchProjectTaskHandler
+import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.project.domain.ProjectTaskChangeSource
+import com.heymoa.project.presentation.api.dto.AgentCreateProjectTasksRequest
+import com.heymoa.project.presentation.api.dto.AgentPatchProjectTasksRequest
+import com.heymoa.project.presentation.api.dto.CreateProjectTaskRequest
+import com.heymoa.project.presentation.api.dto.PatchProjectTaskRequest
+import com.heymoa.project.presentation.api.dto.ProjectListResponse
+import com.heymoa.project.presentation.api.dto.ProjectResponse
+import com.heymoa.project.presentation.api.dto.ProjectTaskListResponse
+import com.heymoa.project.presentation.api.dto.ProjectTaskResponse
+import com.heymoa.project.presentation.api.dto.ProjectTaskRevisionListResponse
+import com.heymoa.project.presentation.api.dto.ProjectTaskRevisionResponse
+import jakarta.validation.Valid
+import org.springframework.format.annotation.DateTimeFormat
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
+import java.time.LocalDate
+
+/**
+ * 앱 안 에이전트가 사용자 이름으로 읽는 프로젝트와, 읽고 쓰는 할 일입니다. 공개 경로를 거울로 옮겼습니다.
+ * 할 일 이력에는 변경 경로 `AGENT_CHAT` 이 남습니다. 수정은 판 대신 바뀌기 전 값을 받아 바꾼 필드만 덮어씁니다.
+ * 일괄 생성·수정은 승인 카드 한 장으로 항목마다 따로 반영합니다.
+ */
+@AgentApi
+@RestController
+class InternalProjectAgentController(
+    private val getProjectsService: GetProjectsService,
+    private val getProjectService: GetProjectService,
+    private val getAllTasks: GetWorkspaceTasksService,
+    private val getTasks: GetProjectTasksService,
+    private val getRevisions: GetProjectTaskRevisionsService,
+    private val searchTasks: GetAgentTasksService,
+    private val createTask: CreateProjectTaskService,
+    private val patchTask: PatchProjectTaskHandler,
+    private val runner: AgentWriteRunner,
+) {
+    @AgentRead
+    @GetMapping("/internal/v1/workspaces/{workspaceId}/projects")
+    fun getProjects(
+        @PathVariable workspaceId: String,
+        @RequestParam requestedBy: String,
+        @RequestParam turnId: String,
+    ): ResponseEntity<AppResponse<ProjectListResponse>> {
+        val projects = getProjectsService(requestedBy, workspaceId)
+        return ResponseEntity.ok(AppResponse.success(ProjectListResponse(projects.map(ProjectResponse::from))))
+    }
+
+    @AgentRead
+    @GetMapping("/internal/v1/workspaces/{workspaceId}/projects/{projectId}")
+    fun getProject(
+        @PathVariable workspaceId: String,
+        @PathVariable projectId: String,
+        @RequestParam requestedBy: String,
+        @RequestParam turnId: String,
+    ): ResponseEntity<AppResponse<ProjectResponse>> {
+        val project = getProjectService(requestedBy, workspaceId, projectId)
+        return ResponseEntity.ok(AppResponse.success(ProjectResponse.from(project)))
+    }
+
+    @AgentRead
+    @GetMapping("/internal/v1/workspaces/{workspaceId}/tasks")
+    fun getWorkspaceTasks(
+        @PathVariable workspaceId: String,
+        @RequestParam requestedBy: String,
+        @RequestParam turnId: String,
+    ): ResponseEntity<AppResponse<ProjectTaskListResponse>> {
+        val tasks = getAllTasks(requestedBy, workspaceId)
+        return ResponseEntity.ok(AppResponse.success(ProjectTaskListResponse(tasks.map(ProjectTaskResponse::from))))
+    }
+
+    /** 조건은 모두 선택이고 AND 로 합친다. `assignee` 는 `none`·`me`·계정 ID 이다. */
+    @AgentRead
+    @GetMapping("/internal/v1/workspaces/{workspaceId}/tasks/search")
+    fun searchWorkspaceTasks(
+        @PathVariable workspaceId: String,
+        @RequestParam(required = false) projectId: String?,
+        @RequestParam(required = false) status: KnowledgeTaskStatus?,
+        @RequestParam(required = false) assignee: String?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) dueBefore: LocalDate?,
+        @RequestParam(defaultValue = "false") dueMissing: Boolean,
+        @RequestParam(defaultValue = "false") overdue: Boolean,
+        @RequestParam requestedBy: String,
+        @RequestParam turnId: String,
+    ): ResponseEntity<AppResponse<ProjectTaskListResponse>> {
+        val query = GetAgentTasksService.Query(projectId, status, assignee, dueBefore, dueMissing, overdue)
+        val tasks = searchTasks(requestedBy, workspaceId, query)
+        return ResponseEntity.ok(AppResponse.success(ProjectTaskListResponse(tasks.map(ProjectTaskResponse::from))))
+    }
+
+    @AgentRead
+    @GetMapping("/internal/v1/workspaces/{workspaceId}/projects/{projectId}/tasks")
+    fun getProjectTasks(
+        @PathVariable workspaceId: String,
+        @PathVariable projectId: String,
+        @RequestParam requestedBy: String,
+        @RequestParam turnId: String,
+    ): ResponseEntity<AppResponse<ProjectTaskListResponse>> {
+        val tasks = getTasks(requestedBy, workspaceId, projectId)
+        return ResponseEntity.ok(AppResponse.success(ProjectTaskListResponse(tasks.map(ProjectTaskResponse::from))))
+    }
+
+    @AgentRead
+    @GetMapping("/internal/v1/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}/revisions")
+    fun getProjectTaskRevisions(
+        @PathVariable workspaceId: String,
+        @PathVariable projectId: String,
+        @PathVariable taskId: String,
+        @RequestParam requestedBy: String,
+        @RequestParam turnId: String,
+    ): ResponseEntity<AppResponse<ProjectTaskRevisionListResponse>> {
+        val revisions = getRevisions(requestedBy, workspaceId, projectId, taskId)
+        return ResponseEntity.ok(
+            AppResponse.success(ProjectTaskRevisionListResponse(revisions.map(ProjectTaskRevisionResponse::from))),
+        )
+    }
+
+    @ApprovedAgentWrite(AgentWriteOperation.TASK_CREATE)
+    @PostMapping("/internal/v1/workspaces/{workspaceId}/projects/{projectId}/tasks")
+    fun createProjectTask(
+        @PathVariable workspaceId: String,
+        @PathVariable projectId: String,
+        @RequestParam approvalId: String,
+        @RequestParam requestedBy: String,
+        @Valid @RequestBody request: CreateProjectTaskRequest,
+    ): ResponseEntity<AppResponse<AgentWriteResponse<ProjectTaskResponse>>> {
+        val response = create(requestedBy, workspaceId, projectId, request)
+        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response))
+    }
+
+    @ApprovedAgentWrite(AgentWriteOperation.TASK_UPDATE)
+    @PutMapping("/internal/v1/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}")
+    fun updateProjectTask(
+        @PathVariable workspaceId: String,
+        @PathVariable projectId: String,
+        @PathVariable taskId: String,
+        @RequestParam approvalId: String,
+        @RequestParam requestedBy: String,
+        @Valid @RequestBody request: PatchProjectTaskRequest,
+    ): ResponseEntity<AppResponse<AgentWriteResponse<ProjectTaskResponse>>> {
+        val response = patch(requestedBy, workspaceId, projectId, taskId, request)
+        return ResponseEntity.ok(AppResponse.success(response))
+    }
+
+    /** 항목마다 따로 만든다. 한 항목이 권한·상태로 거절돼도 나머지는 만들어지고, 같은 승인으로 다시 와도 끝난 항목은 다시 안 만든다. */
+    @ApprovedAgentWrite(AgentWriteOperation.TASKS_BATCH_CREATE, perItem = true)
+    @PostMapping("/internal/v1/workspaces/{workspaceId}/tasks/batch")
+    fun createProjectTasks(
+        @PathVariable workspaceId: String,
+        @RequestParam approvalId: String,
+        @RequestParam requestedBy: String,
+        @Valid @RequestBody request: AgentCreateProjectTasksRequest,
+    ): ResponseEntity<AppResponse<AgentBatchWriteResponse>> {
+        val response = runner.each(request.items) {
+            val created = create(requestedBy, workspaceId, it.projectId, it.task)
+            ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(created))
+        }
+        return ResponseEntity.ok(AppResponse.success(response))
+    }
+
+    /** 항목마다 따로 바꾼 필드만 덮는다. 한 항목이 권한·상태·삭제로 거절돼도 나머지는 반영된다. */
+    @ApprovedAgentWrite(AgentWriteOperation.TASKS_BATCH_UPDATE, perItem = true)
+    @PatchMapping("/internal/v1/workspaces/{workspaceId}/tasks/batch")
+    fun updateProjectTasks(
+        @PathVariable workspaceId: String,
+        @RequestParam approvalId: String,
+        @RequestParam requestedBy: String,
+        @Valid @RequestBody request: AgentPatchProjectTasksRequest,
+    ): ResponseEntity<AppResponse<AgentBatchWriteResponse>> {
+        val response = runner.each(request.items) {
+            ResponseEntity.ok(AppResponse.success(patch(requestedBy, workspaceId, it.projectId, it.taskId, it.changes)))
+        }
+        return ResponseEntity.ok(AppResponse.success(response))
+    }
+
+    private fun create(
+        requestedBy: String,
+        workspaceId: String,
+        projectId: String,
+        request: CreateProjectTaskRequest,
+    ): AgentWriteResponse<ProjectTaskResponse> {
+        val command = request.toCommand(requestedBy, workspaceId, projectId)
+        val result = createTask(command.copy(changeSource = ProjectTaskChangeSource.AGENT_CHAT))
+        return AgentWriteResponse.of(ProjectTaskResponse.from(result), AgentWriteTargetKind.TASK, result.taskId)
+    }
+
+    private fun patch(
+        requestedBy: String,
+        workspaceId: String,
+        projectId: String,
+        taskId: String,
+        request: PatchProjectTaskRequest,
+    ): AgentWriteResponse<ProjectTaskResponse> {
+        val patched = patchTask(request.toCommand(requestedBy, workspaceId, projectId, taskId))
+        return AgentWriteResponse.patched(
+            ProjectTaskResponse.from(patched.result),
+            AgentWriteTargetKind.TASK,
+            taskId,
+            patched.overwritten,
+        )
+    }
+}

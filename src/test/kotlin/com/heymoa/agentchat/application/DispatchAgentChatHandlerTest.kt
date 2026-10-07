@@ -26,6 +26,7 @@ class DispatchAgentChatHandlerTest :
             mockk<UserNameHandler> { every { requireName(any()) } returns "민수" },
             repository,
             Clock.systemUTC(),
+            mockk(relaxed = true),
         )
 
         // 스펙 인스턴스 하나를 두 검사가 나눈다. 안 비우면 앞 검사의 호출 수가 뒤 검사의 「두 번」을 채운다.

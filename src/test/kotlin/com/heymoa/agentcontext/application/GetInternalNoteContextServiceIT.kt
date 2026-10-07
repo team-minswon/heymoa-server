@@ -74,6 +74,7 @@ class GetInternalNoteContextServiceIT(
         val transcript = service(f.noteId).transcript
 
         assertThat(transcript.map { it.speaker }).containsExactly(f.user.name, "비", "화자 B", null)
+        assertThat(transcript.map { it.speakerAssigned }).containsExactly(true, true, false, false)
     }
 
     @Test

@@ -1,20 +1,30 @@
 package com.heymoa.support
 
+import com.heymoa.common.application.email.EmailMessage
+import com.heymoa.common.application.email.SendEmailHandler
 import com.heymoa.workspace.application.InvitationEmail
-import com.heymoa.workspace.application.SendInvitationEmailHandler
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * 발송을 가로채 마지막 이메일을 기록한다 — IT가 발송 이벤트를 검증하고,
  * E2E가 acceptUrl에서 토큰 원본을 꺼내는 유일한 통로다(원본은 DB에 없다).
  */
-class RecordingInvitationEmailSender : SendInvitationEmailHandler {
+class RecordingInvitationEmailSender : SendEmailHandler {
     // 발송 스레드가 쓰고 테스트 스레드가 폴링한다 — 가시성 보장
     @Volatile
     var lastEmail: InvitationEmail? = null
         private set
+
+    /** 종류를 가리지 않고 마지막으로 받은 메일. */
+    @Volatile
+    var lastMessage: EmailMessage? = null
+        private set
+
+    /** 받은 메일 전부. 같은 수신자에게 다시 나갔는지 센다. */
+    val sent = CopyOnWriteArrayList<EmailMessage>()
 
     @Volatile
     private var failNext: RuntimeException? = null
@@ -29,16 +39,20 @@ class RecordingInvitationEmailSender : SendInvitationEmailHandler {
         failNext = exception
     }
 
-    override fun send(email: InvitationEmail) {
+    override fun send(email: EmailMessage) {
         failNext?.let {
             failNext = null
             throw it
         }
-        lastEmail = email
+        if (email is InvitationEmail) lastEmail = email
+        lastMessage = email
+        sent += email
     }
 
     fun reset() {
         lastEmail = null
+        lastMessage = null
+        sent.clear()
         failNext = null
     }
 }
