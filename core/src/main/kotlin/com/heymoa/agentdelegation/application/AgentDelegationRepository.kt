@@ -5,7 +5,7 @@ import com.heymoa.agentdelegation.domain.AgentDelegation
 interface AgentDelegationRepository {
     fun save(delegation: AgentDelegation): AgentDelegation
 
-    // 위임 행을 바꾸는 세 길(사용 판정·본인 회수·떠날 때 회수)은 모두 잠그고 읽는다. 잠그지 않으면 행 전체를 다시
+    // 위임 행을 바꾸는 길(사용 판정·본인 회수·떠날 때 회수·외부 에이전트 끄기)은 모두 잠그고 읽는다. 잠그지 않으면 행 전체를 다시
     // 쓰는 쪽이 먼저 끝난 변경을 지운다 — 사용 기록이 회수를, 늦은 회수가 먼저 남은 사유를.
 
     fun findById(id: String): AgentDelegation?
@@ -21,4 +21,7 @@ interface AgentDelegationRepository {
 
     /** 이 사람이 이 워크스페이스에 맡긴 것 가운데 아직 회수되지 않은 것. 만료된 것도 들어 있다. */
     fun findUnrevokedByWorkspaceIdAndUserIdForUpdate(workspaceId: String, userId: String): List<AgentDelegation>
+
+    /** 이 워크스페이스에 맡긴 것 가운데 아직 회수되지 않은 것. 누가 맡겼든, 만료된 것도 들어 있다. */
+    fun findUnrevokedByWorkspaceIdForUpdate(workspaceId: String): List<AgentDelegation>
 }

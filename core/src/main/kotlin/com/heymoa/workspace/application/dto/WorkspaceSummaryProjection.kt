@@ -7,4 +7,5 @@ data class WorkspaceSummaryProjection(
     val name: String,
     val description: String?,
     val role: WorkspaceMemberRole,
+    val agentAccessAllowed: Boolean,
 )

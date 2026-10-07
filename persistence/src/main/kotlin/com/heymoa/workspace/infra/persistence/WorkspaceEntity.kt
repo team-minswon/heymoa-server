@@ -25,16 +25,25 @@ class WorkspaceEntity private constructor() : AuditableJpaEntity() {
     var description: String? = null
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. */
+    @Column(nullable = false)
+    var agentAccessAllowed: Boolean = true
+        protected set
+
+    /**
+     * 도메인 모델에서 바뀔 수 있는 값만 옮긴다. 허용 여부도 옮기므로, 이 행을 바꾸는 쪽은 잠그고 읽은 모델을 저장해야 한다 —
+     * 잠그지 않고 읽은 모델을 저장하면 그사이 커밋된 외부 에이전트 끄기를 덮어 다시 켠다(APP-939).
+     */
     fun reflect(workspace: Workspace) {
         name = workspace.name
         description = workspace.description
+        agentAccessAllowed = workspace.agentAccessAllowed
     }
 
     fun toDomain(): Workspace = Workspace.restore(
         id = requireNotNull(id) { "저장되지 않은 워크스페이스 엔티티는 도메인 모델로 옮길 수 없습니다" },
         name = name,
         description = description,
+        agentAccessAllowed = agentAccessAllowed,
         createdAt = createdAt,
         updatedAt = updatedAt,
     )

@@ -126,7 +126,7 @@ class ExposedEnumContractTest {
         assertThat(names<AgentDelegationStatus>()).containsExactly("ACTIVE", "EXPIRED", "REVOKED")
         // APP-887: refresh 재사용 감지로 끊긴 연결을 화면이 따로 그린다 — 의도된 계약 변경
         assertThat(names<AgentDelegationRevokeReason>())
-            .containsExactly("USER", "MEMBERSHIP_ENDED", "REFRESH_TOKEN_REUSED")
+            .containsExactly("USER", "MEMBERSHIP_ENDED", "REFRESH_TOKEN_REUSED", "AGENT_ACCESS_DISABLED")
         // APP-886: 연결 목록이 자격 종류(개인 토큰 / OAuth)를 그린다
         assertThat(names<AgentCredentialKind>()).containsExactly("PERSONAL_TOKEN", "OAUTH")
         // APP-825: 연결 화면의 사용 내역이 성공 여부를 그린다

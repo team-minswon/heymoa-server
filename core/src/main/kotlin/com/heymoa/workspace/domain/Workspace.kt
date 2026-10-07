@@ -11,6 +11,7 @@ class Workspace private constructor(
     val id: String?,
     name: String,
     description: String?,
+    agentAccessAllowed: Boolean,
     val createdAt: Instant?,
     val updatedAt: Instant?,
 ) {
@@ -19,6 +20,14 @@ class Workspace private constructor(
 
     var description: String? = description
         private set
+
+    /** 끄면 이 워크스페이스로 외부 에이전트를 새로 맡길 수 없다(APP-939). 이미 맡긴 것의 회수는 부르는 쪽이 같은 트랜잭션에서 한다. */
+    var agentAccessAllowed: Boolean = agentAccessAllowed
+        private set
+
+    fun changeAgentAccess(allowed: Boolean) {
+        agentAccessAllowed = allowed
+    }
 
     fun update(name: String, description: String?) {
         this.name = normalizeName(name)
@@ -34,6 +43,7 @@ class Workspace private constructor(
             id = null,
             name = normalizeName(name),
             description = normalizeDescription(description),
+            agentAccessAllowed = true,
             createdAt = null,
             updatedAt = null,
         )
@@ -41,8 +51,14 @@ class Workspace private constructor(
         fun createDefault(userName: String): Workspace = create(defaultName(userName))
 
         /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다 — 저장된 값은 이미 정규화돼 있어 다시 검증하지 않는다. */
-        fun restore(id: String, name: String, description: String?, createdAt: Instant, updatedAt: Instant) =
-            Workspace(id, name, description, createdAt, updatedAt)
+        fun restore(
+            id: String,
+            name: String,
+            description: String?,
+            agentAccessAllowed: Boolean,
+            createdAt: Instant,
+            updatedAt: Instant,
+        ) = Workspace(id, name, description, agentAccessAllowed, createdAt, updatedAt)
 
         private fun defaultName(userName: String): String =
             userName.trim().take(MAX_NAME_LENGTH - DEFAULT_NAME_SUFFIX.length) + DEFAULT_NAME_SUFFIX

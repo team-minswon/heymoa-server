@@ -161,6 +161,7 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
                                     .description("워크스페이스 목록")
                                     .docsField(JsonFieldType.ARRAY),
                                 *workspaceResponseFields("data.workspaces[]").toTypedArray(),
+                                agentAccessAllowedField("data.workspaces[]"),
                             ).toTypedArray(),
                         ),
                     ),
@@ -196,6 +197,7 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 *workspaceResponseFields("data").toTypedArray(),
+                                agentAccessAllowedField("data"),
                             ).toTypedArray(),
                         ),
                     ),
@@ -444,6 +446,14 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
             ),
     )
 
+    /** 생성 응답에는 없다 — 새 워크스페이스는 늘 켜짐이다. */
+    private fun agentAccessAllowedField(prefix: String): FieldDescriptor = fieldWithPath("$prefix.agentAccessAllowed")
+        .description(
+            "외부 에이전트 연결 허용 여부. false 면 ADMIN 이 꺼서 이 워크스페이스로 개인 토큰 발급·OAuth 허락이 " +
+                "403 AGENT_ACCESS_DISABLED 로 거절된다",
+        )
+        .docsField(JsonFieldType.BOOLEAN, example = true)
+
     private fun workspaceIdResponseField(path: String): FieldDescriptor = fieldWithPath(path)
         .description("워크스페이스의 13자리 TSID")
         .docsField(
@@ -471,5 +481,6 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
         name = DocsFixtures.WORKSPACE_NAME,
         description = DocsFixtures.WORKSPACE_DESCRIPTION,
         role = WorkspaceMemberRole.ADMIN,
+        agentAccessAllowed = true,
     )
 }
