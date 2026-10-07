@@ -1,5 +1,6 @@
 package com.heymoa.analysis.presentation.api
 
+import com.heymoa.analysis.application.MeetingAnalysisResponseReadPort
 import com.heymoa.analysis.application.MeetingRelationsResultReader
 import com.heymoa.analysis.application.MeetingSummaryReader
 import com.heymoa.analysis.application.dto.MeetingAnalysisReceiptPayload
@@ -13,19 +14,18 @@ import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
-import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.analysis.presentation.api.dto.MeetingAgendaSummaryResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingEvaluationResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingItemEnrichmentResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingPriorLinksResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingRelationsResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingSummaryResultRequest
-import com.heymoa.common.infra.ai.heymoaAiReader
-import com.heymoa.common.infra.ai.receivedAiResult
-import com.heymoa.common.infra.ai.storedAiResult
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.reject
 import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.infra.ai.heymoaAiReader
+import com.heymoa.shared.infra.ai.receivedAiResult
+import com.heymoa.shared.infra.ai.storedAiResult
 import jakarta.validation.Validator
 import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode
@@ -39,7 +39,7 @@ import tools.jackson.module.kotlin.readValue
 @Component
 class MeetingAnalysisCallbackReader(
     mapper: JsonMapper,
-    private val receipts: MeetingAnalysisResponseReader,
+    private val receipts: MeetingAnalysisResponseReadPort,
     private val validator: Validator,
 ) : MeetingRelationsResultReader,
     MeetingSummaryReader {

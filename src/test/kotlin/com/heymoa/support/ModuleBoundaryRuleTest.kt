@@ -13,7 +13,7 @@ import io.kotest.matchers.shouldBe
  * 규칙은 셋이다.
  * - `계층 역방향 import` — `domain`·`application` 이 `presentation` 을 import 한다. 허용 목록이 없다
  * - `presentation 의 infra import` — `presentation` 이 `infra` 를 import 하는데 `boundary/presentation-infra-imports.txt` 에 없다.
- *   I19 가 끊거나 같은 모듈의 어댑터로 표시하면 그 줄을 지운다
+ *   남은 줄은 모두 `같은-모듈-내(api|realtime)` 표시가 있어야 한다(APP-980). 소속은 `realtime-owned.txt` 와 맞아야 한다
  * - `공용 계층의 infra import` — `core` 모듈의 `domain`·`application` 이 `infra` 를 import 하는데
  *   `boundary/core-infra-imports.txt`(감사 기반 클래스처럼 I46 까지 남는 것)에 없다. 조립 모듈(루트)의 소스는 이 규칙을
  *   안 본다 — 아직 이동하지 않은 소스라 `application` 이 같은 도메인의 `infra` 를 부르는 것이 그대로 남아 있고, 그것은 파일이 모듈로
@@ -100,6 +100,20 @@ class ModuleBoundaryRuleTest :
 
                 val msg = "presentation 이 infra 를 직접 import 합니다. 포트나 같은 모듈의 어댑터로 바꾸세요(목록을 늘리지 않습니다):"
                 withClue("$msg\n${fresh.joinToString("\n")}") { fresh.shouldBeEmpty() }
+            }
+
+            it("남은 항목은 모두 같은 모듈 내 표시가 있고 소속이 realtime-owned 와 맞다 — 규칙: 같은 모듈 내 표시") {
+                val realtime = readEntries("boundary/realtime-owned.txt") { it }
+                val rows = readEntries("boundary/presentation-infra-imports.txt") { it }.map { it.split(' ') }
+                val wrong = rows.filter { (file, import, mark) ->
+                    val owner = if (file.substringAfterLast('/') in realtime) "realtime" else "api"
+                    val type = import.split('.').first { it.first().isUpperCase() }
+                    val target = if ("$type.kt" in realtime) "realtime" else "api"
+                    mark != "같은-모듈-내($owner)" || owner != target
+                }.map { it.joinToString(" ") }
+
+                val msg = "[같은 모듈 내 표시 없음·소속 불일치] 끊거나 `같은-모듈-내(api|realtime)` 로 표시하세요:"
+                withClue("$msg\n${wrong.joinToString("\n")}") { wrong.shouldBeEmpty() }
             }
 
             it("허용 목록의 항목이 모두 실제로 있다 — 해소했으면 줄을 지운다") {

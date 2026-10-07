@@ -2,9 +2,9 @@ package com.heymoa.analysis.infra.ai
 
 import com.heymoa.analysis.application.MeetingAnalysisResponseReadPort
 import com.heymoa.analysis.application.dto.MeetingAnalysisReceiptPayload
-import com.heymoa.common.infra.ai.heymoaAiReader
-import com.heymoa.common.infra.ai.receivedAiResult
-import com.heymoa.common.infra.ai.storedAiResult
+import com.heymoa.shared.infra.ai.heymoaAiReader
+import com.heymoa.shared.infra.ai.receivedAiResult
+import com.heymoa.shared.infra.ai.storedAiResult
 import jakarta.validation.Validator
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper

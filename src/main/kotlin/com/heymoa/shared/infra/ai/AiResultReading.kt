@@ -1,4 +1,4 @@
-package com.heymoa.common.infra.ai
+package com.heymoa.shared.infra.ai
 
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import jakarta.validation.Validator

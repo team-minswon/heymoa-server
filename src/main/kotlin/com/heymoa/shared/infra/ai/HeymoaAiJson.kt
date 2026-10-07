@@ -1,4 +1,4 @@
-package com.heymoa.common.infra.ai
+package com.heymoa.shared.infra.ai
 
 import com.fasterxml.jackson.annotation.Nulls
 import tools.jackson.databind.DeserializationFeature

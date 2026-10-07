@@ -1,12 +1,12 @@
 package com.heymoa.agentchat.presentation.api
 
+import com.heymoa.agentchat.application.AgentChatStreamReadPort
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
 import com.heymoa.agentchat.application.Settler
 import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
-import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.shared.application.event.LoadBalancerDrainingEvent
 import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.Metrics
@@ -41,7 +41,7 @@ import kotlin.random.Random
  */
 @Component
 class AgentChatStreamPump(
-    private val reader: AgentChatStreamReader,
+    private val reader: AgentChatStreamReadPort,
     private val settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val heartbeatInterval: Duration,
@@ -51,7 +51,7 @@ class AgentChatStreamPump(
 ) {
     @Autowired
     constructor(
-        reader: AgentChatStreamReader,
+        reader: AgentChatStreamReadPort,
         settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
         turnRepository: AgentChatTurnRepository,
         @Value("\${agent-chat.turn-stream.heartbeat-interval:$DEFAULT_HEARTBEAT_INTERVAL}") heartbeatInterval: Duration,

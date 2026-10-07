@@ -1,27 +1,27 @@
 package com.heymoa.project.presentation.api
 
-import com.heymoa.common.infra.ai.heymoaAiReader
-import com.heymoa.common.infra.ai.receivedAiResult
+import com.heymoa.project.application.ProjectAnalysisResponseReadPort
+import com.heymoa.project.application.dto.ProjectAnalysisReceiptPayload
 import com.heymoa.project.application.dto.ReceiveProjectSummaryCommand
 import com.heymoa.project.domain.ProjectAnalysisOutcome
 import com.heymoa.project.domain.ProjectAnalysisRejectReason
 import com.heymoa.project.domain.ProjectAnalysisRunStatus
 import com.heymoa.project.domain.ProjectSummaryCompletion
-import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
-import com.heymoa.project.infra.ai.dto.ProjectAnalysisReceiptPayload
 import com.heymoa.project.presentation.api.dto.ProjectSummaryResultRequest
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.reject
+import com.heymoa.shared.infra.ai.heymoaAiReader
+import com.heymoa.shared.infra.ai.receivedAiResult
 import jakarta.validation.Validator
 import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 
-/** 개념 요약 종결 callback 을 읽습니다. 영수증은 [ProjectAnalysisResponseReader] 가, 결과 본문은 결과 DTO 의 validator 규칙이 봅니다. */
+/** 개념 요약 종결 callback 을 읽습니다. 영수증은 [ProjectAnalysisResponseReadPort] 가, 결과 본문은 결과 DTO 의 validator 규칙이 봅니다. */
 @Component
 class ProjectAnalysisCallbackReader(
     mapper: JsonMapper,
-    private val receipts: ProjectAnalysisResponseReader,
+    private val receipts: ProjectAnalysisResponseReadPort,
     private val validator: Validator,
 ) {
     private val summaries = mapper.heymoaAiReader(ProjectSummaryResultRequest::class.java)

@@ -6,8 +6,6 @@
 # 판정: 소비자가 api 쪽(presentation/api·외부 클라이언트)뿐이면 api, 도메인 domain·application·infra 가 함께 읽으면 shared 나 persistence,
 # api 와 realtime 에 걸치면 assembly 다. realtime 소속 여부는 realtime-owned.txt 로 가른다(realtime 소속 파일이 읽는 구성만 realtime 소비자).
 # AuthProperties·afterCommit·DbConstraint·TestTraffic 은 여러 소비자가 읽는 application 의 도구라 common 밖(shared)으로 옮겼다.
-infra/ai/AiResultReading.kt shared analysis,project
-infra/ai/HeymoaAiJson.kt shared analysis,project
 infra/clock/ClockConfig.kt assembly shared,api,realtime
 infra/http/OutboundCallMetrics.kt api agentchat,analysis,auth,diarization,integration
 infra/http/OutboundHttpLoggingConfig.kt api agentchat,analysis,auth,diarization,integration

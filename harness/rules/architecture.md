@@ -64,7 +64,7 @@ Service → Handler → Repository/Infra
 import, 도메인 순환, **영속 모듈 밖**의 허용 목록 밖 새 엔티티 선언입니다(영속 모듈에 두는 것은 막지 않습니다).
 `ModuleBoundaryRuleTest`가 **같은 모듈 안 계층**을 지킵니다 — 컴파일이 모듈 사이만 막기 때문입니다. `domain`·`application`이
 `presentation`을 import 하면 실패하고(허용 목록 없음), `presentation`이 `infra`를 import 하는 것은 허용 목록
-(`presentation-infra-imports.txt`)에 있는 것뿐이고, `core` 모듈의 `domain`·`application`이 `infra`를 import 하는 것도
+(`presentation-infra-imports.txt`)에 있는 것뿐이며 그 줄은 모두 `같은-모듈-내(api|realtime)` 표시가 있어야 합니다(모듈 경계를 넘는 것은 포트나 `shared` 로 끊어 줄을 지웠습니다), `core` 모듈의 `domain`·`application`이 `infra`를 import 하는 것도
 허용 목록(`core-infra-imports.txt`, 감사 기반 클래스처럼 I46까지 남는 것)에 있는 것뿐입니다. 현재 위반은 파일·import
 단위 허용 목록(`src/test/resources/boundary/`)에 있고 **줄이기만 합니다.** 위반을 해소했으면 그 줄을
 지워야 테스트가 통과합니다. hook은 경로가 아니라 코드 구조라 판정이 안 되고, ArchUnit·Konsist
