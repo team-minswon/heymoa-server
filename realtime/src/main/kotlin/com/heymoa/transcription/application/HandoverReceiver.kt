@@ -17,7 +17,7 @@ import kotlin.concurrent.withLock
  * 오고, 지키는 스레드와 끝내는 길은 잠금을 잡고 들어온다. 공백은 따로 [pendingGaps] 로 잠근다 — 업체 갈래가 `branch.lock` 밖에서도
  * 공백을 알린다.
  */
-internal class HandoverReceiver(
+class HandoverReceiver(
     private val attachment: TranscriptionAttachment,
     val fromEpoch: Int,
     private val handoverHandler: TranscriptionHandoverHandler,
@@ -281,17 +281,17 @@ internal class HandoverReceiver(
 }
 
 /** 넘겨받기를 거둘 때다. 옛 서버가 살아 있다고 적기를 멈춰서라면 [fromDead] 다. */
-internal data class HoldVerdict(val expired: Boolean, val fromDead: Boolean)
+data class HoldVerdict(val expired: Boolean, val fromDead: Boolean)
 
 /**
  * 자른 자리를 모르는 채([uncut]) 시한이 지났거나, 옛 서버가 살아 있다고 적기를 [stall] 넘게 멈췄으면 거둔다. 자른 자리를 알면 거두지
  * 않는다.
  */
-internal fun holdVerdict(uncut: Boolean, fromStalledMs: Long?, stall: Duration, pastDeadline: Boolean): HoldVerdict {
+fun holdVerdict(uncut: Boolean, fromStalledMs: Long?, stall: Duration, pastDeadline: Boolean): HoldVerdict {
     val fromDead = fromStalledMs != null && fromStalledMs > stall.toMillis()
     return HoldVerdict(expired = uncut && (fromDead || pastDeadline), fromDead = fromDead)
 }
 
 /** 자른 자리를 모르면 거둘 때만, 알면 스트림이 끝났거나 새 스트림의 확정을 기다리는 상한이 지났을 때 든 것을 억지로 잇는다. */
-internal fun forceRelease(cutKnown: Boolean, expired: Boolean, streamOver: Boolean, overdue: Boolean): Boolean =
+fun forceRelease(cutKnown: Boolean, expired: Boolean, streamOver: Boolean, overdue: Boolean): Boolean =
     if (cutKnown) streamOver || overdue else expired

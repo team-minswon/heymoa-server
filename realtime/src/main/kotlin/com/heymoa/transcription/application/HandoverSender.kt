@@ -17,7 +17,7 @@ import kotlin.concurrent.withLock
  *
  * 드레인 스레드가 [cut] 을 돌리고, 업체 갈래가 `branch.lock` 안에서 [cutIndex] 로 `<end>` 를 알린다. 둘 사이의 값은 volatile 이다.
  */
-internal class HandoverSender(
+class HandoverSender(
     private val attachment: TranscriptionAttachment,
     private val handoverHandler: TranscriptionHandoverHandler,
     private val metrics: TranscriptionMetrics,
@@ -242,7 +242,7 @@ internal class HandoverSender(
 }
 
 /** [HandoverSender.cut] 이 자른 까닭을 고를 때 본 것. */
-internal data class CutFacts(
+data class CutFacts(
     /** 업체 갈래가 `<end>` 에서 이미 잘랐다. */
     val cutAtEndpoint: Boolean,
     /** 새 부착이 시한 안에 붙었다. */
@@ -257,7 +257,7 @@ internal data class CutFacts(
 )
 
 /** 상한까지 기다린 뒤의 자르는 법. [HandoverCutCause.ENDPOINT]·[HandoverCutCause.CAP] 이 아니면 옛 스트림을 마무리한 끝에서 자른다. */
-internal fun decideCut(f: CutFacts): HandoverCutCause = when {
+fun decideCut(f: CutFacts): HandoverCutCause = when {
     f.cutAtEndpoint -> HandoverCutCause.ENDPOINT
 
     f.keepsUp && !f.unconfirmed -> HandoverCutCause.CAP
@@ -275,12 +275,12 @@ internal fun decideCut(f: CutFacts): HandoverCutCause = when {
 }
 
 /** 겹쳐서 넘기기의 시한([System.nanoTime]). 드레인 시한 앞 [TranscriptionWaits.handoverReserve] 안에서 자른다. */
-internal data class CutDeadlines(val successorBy: Long, val lastCutAt: Long, private val capNanos: Long) {
+data class CutDeadlines(val successorBy: Long, val lastCutAt: Long, private val capNanos: Long) {
     fun capAt(overlapStartedAt: Long): Long = minOf(overlapStartedAt + capNanos, lastCutAt)
 }
 
 /** 새 부착은 자르기 전에 문맥([TranscriptionWaits.handoverContext])을 들을 수 있을 때까지만 기다린다. */
-internal fun cutDeadlines(reattachedAt: Long, stopAt: Long, waits: TranscriptionWaits): CutDeadlines {
+fun cutDeadlines(reattachedAt: Long, stopAt: Long, waits: TranscriptionWaits): CutDeadlines {
     val lastCutAt = stopAt - waits.handoverReserve.toNanos()
     return CutDeadlines(
         successorBy = minOf(reattachedAt + waits.handoverAttach.toNanos(), lastCutAt - waits.handoverContext.toNanos()),
@@ -290,17 +290,17 @@ internal fun cutDeadlines(reattachedAt: Long, stopAt: Long, waits: Transcription
 }
 
 /** 새 스트림이 들은 끝([heardMs])이 [atMs] 에서 [stall] 안이다. 모르면 안 따라온 것이다. */
-internal fun successorHeard(heardMs: Long?, atMs: Long, stall: Duration): Boolean =
+fun successorHeard(heardMs: Long?, atMs: Long, stall: Duration): Boolean =
     heardMs?.let { it >= atMs - stall.toMillis() } == true
 
 /** 자를 `<end>` 의 자리와, 거기까지 본 마지막 확정 토큰의 끝(회의 축). */
-internal data class EndpointScan(val index: Int?, val lastFinalEndMs: Long?)
+data class EndpointScan(val index: Int?, val lastFinalEndMs: Long?)
 
 /**
  * [cutFromMs] 뒤에 끝난 확정 바로 다음 `<end>` 를 찾는다. 그 확정의 끝을 새 스트림이 [heard] 로 못 따라왔으면 건너뛴다. `<end>` 자리는
  * 바로 앞 확정 토큰의 끝이라 앞 응답에서 본 [lastFinalEndMs] 를 이어 받는다.
  */
-internal fun scanForCut(
+fun scanForCut(
     tokens: List<TranscriptToken>,
     axis: (Long) -> Long,
     lastFinalEndMs: Long?,

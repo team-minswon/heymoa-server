@@ -10,14 +10,16 @@ import io.kotest.matchers.shouldBe
  * 지킨다. 소스는 `RepoLayout` 이 모듈 선언에서 얻은 모든 모듈에서 읽으므로 어느 모듈에 위반 import 를 넣어도 걸린다.
  * Spring 컨텍스트 없이 소스 텍스트만 읽는다. 도메인 사이 import 는 `BoundaryRuleTest` 몫이다.
  *
- * 규칙은 셋이다.
+ * 규칙은 넷이다.
  * - `계층 역방향 import` — `domain`·`application` 이 `presentation` 을 import 한다. 허용 목록이 없다
  * - `presentation 의 infra import` — `presentation` 이 `infra` 를 import 하는데 `boundary/presentation-infra-imports.txt` 에 없다.
- *   남은 줄은 모두 `같은-모듈-내(api|realtime)` 표시가 있어야 한다(APP-980). 소속은 `realtime-owned.txt` 와 맞아야 한다
+ *   남은 줄은 모두 `같은-모듈-내(api|realtime)` 표시가 있어야 한다(APP-980). 소속은 모듈(`realtime` 폴더 안인가)과 맞아야 한다
  * - `공용 계층의 infra import` — `core` 모듈의 `domain`·`application` 이 `infra` 를 import 하는데
  *   `boundary/core-infra-imports.txt`(감사 기반 클래스처럼 I46 까지 남는 것)에 없다. 조립 모듈(루트)의 소스는 이 규칙을
  *   안 본다 — 아직 이동하지 않은 소스라 `application` 이 같은 도메인의 `infra` 를 부르는 것이 그대로 남아 있고, 그것은 파일이 모듈로
  *   갈릴 때 컴파일이 막는다. 줄은 **import 줄을 그대로** 읽으므로 KDoc 에서만 쓰는 import 도 센다
+ * - `realtime 금지 의존` — `realtime` 모듈의 소스가 분석·프로젝트·제안·화자 분리·인증·연동·에이전트 패키지나 api 소속
+ *   (`presentation/api`, `common/presentation`)을 import 한다. 허용 목록이 없다(APP-1001: 예전 소속 목록 규칙을 옮겼다)
  *
  * 허용 목록은 줄이기만 하고 늘리지 않는다. `presentation-infra-imports` 는 소스에 없는 줄이 실패한다.
  */
@@ -64,6 +66,24 @@ class ModuleBoundaryRuleTest :
                     listOf("com/heymoa/a/presentation/api/S.kt")
             }
 
+            it("realtime 모듈 소스의 금지 패키지·api 소속 import 만 찾는다 — 다른 모듈은 안 본다") {
+                val rt = listOf(
+                    MSrc(
+                        "realtime",
+                        "com/heymoa/t/application/A.kt",
+                        "import com.heymoa.analysis.application.X\nimport com.heymoa.t.domain.Y",
+                    ),
+                    MSrc("realtime", "com/heymoa/t/application/B.kt", "import com.heymoa.a.presentation.api.dto.R"),
+                    MSrc("realtime", "com/heymoa/t/application/C.kt", "import com.heymoa.common.presentation.api.Z"),
+                    MSrc("root", "com/heymoa/analysis/application/D.kt", "import com.heymoa.analysis.application.X"),
+                )
+                realtimeForbiddenImports(rt).map { it.import } shouldBe listOf(
+                    "com.heymoa.analysis.application.X",
+                    "com.heymoa.a.presentation.api.dto.R",
+                    "com.heymoa.common.presentation.api.Z",
+                )
+            }
+
             it("공용 계층 domain·application 의 infra import 만 찾는다 — 조립 모듈과 infra 안은 안 본다") {
                 coreInfraImports(sources).map { it.import } shouldBe
                     listOf("com.heymoa.a.infra.Metrics", "com.heymoa.common.infra.persistence.AuditableEntity")
@@ -102,14 +122,14 @@ class ModuleBoundaryRuleTest :
                 withClue("$msg\n${fresh.joinToString("\n")}") { fresh.shouldBeEmpty() }
             }
 
-            it("남은 항목은 모두 같은 모듈 내 표시가 있고 소속이 realtime-owned 와 맞다 — 규칙: 같은 모듈 내 표시") {
-                val realtime = readEntries("boundary/realtime-owned.txt") { it }
+            it("남은 항목은 모두 같은 모듈 내 표시가 있고 소속이 모듈과 맞다 — 규칙: 같은 모듈 내 표시") {
+                val moduleOf = sources.associate { it.path to it.module }
                 val rows = readEntries("boundary/presentation-infra-imports.txt") { it }.map { it.split(' ') }
                 val wrong = rows.filter { (file, import, mark) ->
-                    val owner = if (file.substringAfterLast('/') in realtime) "realtime" else "api"
+                    val owner = ownerOf(moduleOf[file])
                     val type = import.split('.').first { it.first().isUpperCase() }
-                    val target = if ("$type.kt" in realtime) "realtime" else "api"
-                    mark != "같은-모듈-내($owner)" || owner != target
+                    val typePath = import.substringBefore(".$type").replace('.', '/') + "/$type.kt"
+                    mark != "같은-모듈-내($owner)" || owner != ownerOf(moduleOf[typePath])
                 }.map { it.joinToString(" ") }
 
                 val msg = "[같은 모듈 내 표시 없음·소속 불일치] 끊거나 `같은-모듈-내(api|realtime)` 로 표시하세요:"
@@ -121,6 +141,19 @@ class ModuleBoundaryRuleTest :
 
                 val msg = "[허용 목록 낡은 항목] 소스에 없는 import 입니다. boundary/presentation-infra-imports.txt 에서 지우세요:"
                 withClue("$msg\n${gone.joinToString("\n")}") { gone.shouldBeEmpty() }
+            }
+        }
+
+        describe("realtime 금지 의존") {
+            it("realtime 모듈의 소스가 금지 패키지나 api 소속을 import 하지 않는다 — 규칙: realtime 금지 의존") {
+                val fresh = realtimeForbiddenImports(sources).map {
+                    "[realtime 금지 의존] ${it.path} (모듈 ${it.module}): ${it.import}"
+                }
+
+                withClue(
+                    "realtime 은 분석·프로젝트·제안·화자 분리·인증·연동·에이전트와 api 소속을 모릅니다. 포트나 shared 로 끊으세요" +
+                        "(허용 목록이 없습니다):\n${fresh.joinToString("\n")}",
+                ) { fresh.shouldBeEmpty() }
             }
         }
 
@@ -140,6 +173,24 @@ class ModuleBoundaryRuleTest :
     })
 
 private const val CORE_MODULE = "core"
+private const val REALTIME_MODULE = "realtime"
+
+/** realtime 이 알면 안 되는 도메인. */
+private val REALTIME_FORBIDDEN_DOMAINS = setOf(
+    "analysis",
+    "project",
+    "proposal",
+    "diarization",
+    "auth",
+    "integration",
+    "agentchat",
+    "agentcontext",
+    "agentdelegation",
+)
+private val ANY_IMPORT = Regex("^import\\s+(com\\.heymoa\\.([\\w]+)\\.[\\w.*]+)", RegexOption.MULTILINE)
+
+/** 표시용 소속: realtime 모듈이면 realtime, 그 밖(조립 모듈 포함)은 앞으로 api 로 간다. */
+private fun ownerOf(module: String?) = if (module == REALTIME_MODULE) "realtime" else "api"
 private val MODULE_IMPORT = Regex("^import\\s+(com\\.heymoa\\.\\w+\\.(\\w+)\\.[\\w.*]+)", RegexOption.MULTILINE)
 
 private data class Imp(val name: String, val layer: String) {
@@ -174,6 +225,16 @@ private fun presentationInfraImports(sources: List<MSrc>, apiAdapters: Set<Strin
                 .map { Found(s.module, s.path, it.name) }
         }
         .sortedBy { it.key }
+
+private fun realtimeForbiddenImports(sources: List<MSrc>): List<Found> =
+    sources.filter { it.module == REALTIME_MODULE }.flatMap { s ->
+        ANY_IMPORT.findAll(s.text).map { it.groupValues[1] to it.groupValues[2] }
+            .filter { (name, domain) ->
+                domain in REALTIME_FORBIDDEN_DOMAINS || ".presentation.api." in name ||
+                    name.startsWith("com.heymoa.common.presentation.")
+            }
+            .map { Found(s.module, s.path, it.first) }.toList()
+    }.sortedBy { it.key }
 
 private fun coreInfraImports(sources: List<MSrc>): List<Found> =
     sources.filter { it.module == CORE_MODULE && it.layer in setOf("domain", "application") }

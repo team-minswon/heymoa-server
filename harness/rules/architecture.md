@@ -11,13 +11,13 @@
 
 ### 모듈 의존 방향 (APP-1000)
 
-하위 모듈은 `core` `persistence` `infra` `api` `realtime` 다섯입니다. 지금 소스가 있는 것은 `core` 와 `realtime` 입니다(`core` = APP-973: realtime 이 쓰는 커널 — 노트·전사·워크스페이스 멤버십의 `domain`·`application` 과 `shared`·감사 기반 클래스. 목록은 `RealtimeOwnershipRuleTest` 가 계산해 `build/boundary/realtime-kernel.txt` 에 냅니다. APP-951: `shared` 나머지와 workspace·user·outbox·notification·auth·integration 의 `domain`·`application`. APP-958: note·transcription·diarization·proposal 의 `domain`·`application` 중 realtime 소속(`realtime-owned.txt`)이 아닌 것 — 회의 생애주기 경계(note·transcription 한 단위)는 같은 core 안에 있습니다. APP-963: analysis·project·agentchat·agentcontext·agentdelegation 의 `domain`·`application` — 조립 모듈에는 `domain/` 이 realtime 소속(전사)만 남습니다. `realtime` = APP-995: 노트 토픽 구독·릴레이·인터셉터·지표와 그것이 쓰는 `TranscriptionSocketRegistry`). 나머지 소스는 조립 모듈(`src/main/kotlin`)에 있고 이동은 후속 이슈입니다. 아래 도메인은 `infra` 를 부르는 파일(예: 외부 SDK 예외를 잡는 `InvitationEmailConsumer`)을 조립 모듈에 남겨 두었고, 그 파일이 core 로 가려면 포트가 먼저 필요합니다. 모듈로 간 파일도 패키지는 그대로이고 모듈 폴더 아래 `src/main/kotlin/com/heymoa/…` 에 같은 경로로 놓입니다. 의존은 각 모듈의 `build.gradle.kts` 가 정하고, 어긴 import 는 컴파일 오류입니다.
+하위 모듈은 `core` `persistence` `infra` `api` `realtime` 다섯입니다. 지금 소스가 있는 것은 `core` 와 `realtime` 입니다(`core` = APP-973: realtime 이 쓰는 커널 — 노트·전사·워크스페이스 멤버십의 `domain`·`application` 과 `shared`·감사 기반 클래스. APP-951: `shared` 나머지와 workspace·user·outbox·notification·auth·integration 의 `domain`·`application`. APP-958: note·transcription·diarization·proposal 의 `domain`·`application` 중 realtime 소속이 아닌 것 — 회의 생애주기 경계(note·transcription 한 단위)는 같은 core 안에 있습니다. APP-963: analysis·project·agentchat·agentcontext·agentdelegation 의 `domain`·`application`. `realtime` = APP-995·APP-1001: 노트 토픽, 전사 STOMP 설정·컨트롤러, 스트림 런타임(`TranscriptionStreamHandler`·`ChunkRouter`·`HandoverSender`·`HandoverReceiver`·`UtteranceWriter` …), 리스·드레인 스케줄러와 리스 전용 풀 설정, Soniox 클라이언트, ECS 메타데이터 클라이언트). 나머지 소스는 조립 모듈(`src/main/kotlin`)에 있고 이동은 후속 이슈입니다. 아래 도메인은 `infra` 를 부르는 파일(예: 외부 SDK 예외를 잡는 `InvitationEmailConsumer`)을 조립 모듈에 남겨 두었고, 그 파일이 core 로 가려면 포트가 먼저 필요합니다. 모듈로 간 파일도 패키지는 그대로이고 모듈 폴더 아래 `src/main/kotlin/com/heymoa/…` 에 같은 경로로 놓입니다. 의존은 각 모듈의 `build.gradle.kts` 가 정하고, 어긴 import 는 컴파일 오류입니다.
 
 | 모듈 | 의존하는 것 | 의존하면 안 되는 것 |
 |---|---|---|
 | `core` | 없음 | 나머지 전부 |
 | `persistence`·`infra`·`api`·`realtime` | `core` 만 | 서로, 그리고 조립 모듈 |
-| 조립 모듈(루트) | 다섯 전부 | — |
+| 조립 모듈(루트) | `core`·`persistence`·`infra`·`api` 는 컴파일 의존, `realtime` 은 **`runtimeOnly`**(main 소스가 import 하면 컴파일 오류). 조립 test 소스는 `testImplementation` 으로 본다 | — |
 
 - **`api` 와 `realtime` 이 서로를 모르는 것이 이 구조의 목적입니다.** 둘 사이에 공유할 것이 생기면 `core` 로 내립니다. 일부러 import 해 컴파일이 막는지 보는 절차는 `docs/issues/APP-1000-empty-modules-and-slice/compile-block.sh` 입니다.
 - 모듈마다 `heymoa.kotlin-conventions` 를 붙입니다(컴파일러 옵션·toolchain·포맷·테스트 환경·커버리지·`kotlin-spring`). 엔티티를 가진 모듈(`core` 는 임시, `persistence`)만 `heymoa.persistence-conventions` 도 붙입니다. 새 모듈을 늘릴 때 설정을 복사하지 말고 규약 플러그인을 붙입니다.
@@ -66,7 +66,7 @@ Service → Handler → Repository/Infra
 import, 도메인 순환, **영속 모듈 밖**의 허용 목록 밖 새 엔티티 선언입니다(영속 모듈에 두는 것은 막지 않습니다).
 `ModuleBoundaryRuleTest`가 **같은 모듈 안 계층**을 지킵니다 — 컴파일이 모듈 사이만 막기 때문입니다. `domain`·`application`이
 `presentation`을 import 하면 실패하고(허용 목록 없음), `presentation`이 `infra`를 import 하는 것은 허용 목록
-(`presentation-infra-imports.txt`)에 있는 것뿐이며 그 줄은 모두 `같은-모듈-내(api|realtime)` 표시가 있어야 합니다(모듈 경계를 넘는 것은 포트나 `shared` 로 끊어 줄을 지웠습니다), `core` 모듈의 `domain`·`application`이 `infra`를 import 하는 것도
+(`presentation-infra-imports.txt`)에 있는 것뿐이며 그 줄은 모두 `같은-모듈-내(api|realtime)` 표시가 있어야 합니다(모듈 경계를 넘는 것은 포트나 `shared` 로 끊어 줄을 지웠고, realtime 표시는 realtime 모듈 안의 파일이어야 합니다), `core` 모듈의 `domain`·`application`이 `infra`를 import 하는 것도
 허용 목록(`core-infra-imports.txt`, 감사 기반 클래스처럼 I46까지 남는 것)에 있는 것뿐입니다. 현재 위반은 파일·import
 단위 허용 목록(`src/test/resources/boundary/`)에 있고 **줄이기만 합니다.** 위반을 해소했으면 그 줄을
 지워야 테스트가 통과합니다. hook은 경로가 아니라 코드 구조라 판정이 안 되고, ArchUnit·Konsist
@@ -78,13 +78,10 @@ import, 도메인 순환, **영속 모듈 밖**의 허용 목록 밖 새 엔티�
 채 통과하는 것을 `RepoLayoutTest`가 모듈별 `git ls-files` 합과 맞대어 막습니다. 다른 모듈의 소스를 함께 읽어야 하는 규칙(`@Scheduled`
 풀 이름이 빈을 가리키는지)은 모든 모듈을 한꺼번에 읽습니다.
 
-`RealtimeOwnershipRuleTest`가 realtime 소속을 지킵니다. 소속은 파일 위치가 아니라 목록
-(`boundary/realtime-owned.txt`, 파일의 단순 이름)이 정하고, 규칙은 셋입니다 — 목록 밖 파일이 목록의 파일을
-import 하거나 **이름으로** 참조하지 못합니다, 소속·커널 파일이 금지 패키지(분석·프로젝트·제안·화자 분리·인증·연동·
-에이전트)나 api 소속 파일(`presentation/api`)을 import 하지 못합니다(현재 위반은 `realtime-violations.txt`, 줄이기만
-합니다). 커널(소속 파일이 쓰는 공용 파일)은 테스트가 계산해 `build/boundary/realtime-kernel.txt` 에 남기므로 손으로 목록을
-두지 않습니다. **realtime 이 쓰는 클래스를 새로 공용 쪽에서 참조하게 되면 그 클래스는 소속에서 내립니다** — 목록에서
-지우면 커널로 계산됩니다. realtime 소속 파일을 모듈로 옮기는 이슈(I31)가 이 목록과 테스트를 철거합니다.
+realtime 소속은 이제 **파일 위치**(`realtime` 모듈 폴더)가 정합니다. 예전 소속 목록과 `RealtimeOwnershipRuleTest`는 철거했고(APP-1001),
+조립 모듈이 `realtime` 을 `runtimeOnly` 로만 의존하므로 공용 소속 파일이 realtime 을 import 하는 것은 컴파일이 막습니다.
+`ModuleBoundaryRuleTest`의 `realtime 금지 의존` 이 `realtime` 모듈 소스가 금지 패키지(분석·프로젝트·제안·화자 분리·인증·연동·에이전트)나
+api 소속 파일(`presentation/api`, `common/presentation`)을 import 하지 못하게 지킵니다(허용 목록 없음). realtime 이 쓰는 공용 클래스는 `core` 로 내립니다.
 
 노트 토픽 메시지(`NoteTopicMessage`)는 REST 응답 DTO를 필드로 쓰지 않고 자기 전용 타입을 들고 이벤트의 값에서 바로
 만듭니다. 와이어 JSON은 `note-topic/messages.jsonl`로 못박혀 있어(`NoteTopicMessageWireFixtureTest`) 필드를 고치면
