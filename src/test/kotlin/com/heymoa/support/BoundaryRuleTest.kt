@@ -1,0 +1,249 @@
+package com.heymoa.support
+
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+
+/**
+ * 도메인 사이 경계를 **소스의 import 줄**로 지킨다. 컴파일로는 도메인 사이 후방 import 와 순환을 못 막고,
+ * 모듈이 생기기 전에는 엔티티를 둘 「공용 계층 쪽 위치」도 없다. Spring 컨텍스트 없이 소스 텍스트만 읽는다.
+ *
+ * 규칙은 넷이다.
+ * - `도메인 후방 import` — [LAYER_ORDER] 에서 아래 도메인이 위 도메인을 import 한다
+ * - `도메인 순환` — 허용 목록에 없는 import 만으로 도메인 사이에 순환이 생긴다
+ * - `층 순서에 없는 도메인` — 새 도메인 폴더가 [LAYER_ORDER] 에 분류되지 않았다
+ * - `새 엔티티 선언` — `@Entity`·`@MappedSuperclass`·`@Embeddable` 이 허용 파일 목록 밖에 있다
+ *
+ * ## 판정 범위
+ * - **보는 것**: `src/main` 의 `com.heymoa.<도메인>/…` 파일의 `import com.heymoa.<다른 도메인>.…` 줄. 줄을 그대로
+ *   읽으므로 **본문에서 안 쓰는 import(KDoc 에서만 쓰는 것 포함)도 위반으로 센다.** 그런 import 는 목록에 넣지
+ *   않고 지운다 — 컴파일은 안 쓰는 import 도 해석하므로 공용 계층만 따로 컴파일하면 같은 위반이 오류가 된다
+ * - **안 보는 것**:
+ *   - 같은 도메인 안의 import, 테스트 소스
+ *   - `common/presentation/` 이 import 하는 것 — 예외 핸들러·보안 필터는 모든 도메인을 아는 HTTP 가장자리 조립이다.
+ *     `common` 의 소속 분류(I20)가 정한다. 그 밖의 `presentation`(`api`·`ws`)은 **본다** — `note` 의 소켓 계층이
+ *     `analysis`·`proposal` 의 응답 DTO 를 import 하는 것, `integration` 의 컨트롤러가 `auth` 를 import 하는 것이
+ *     끊을 후방 간선 표에 올라 있다
+ *   - import 없이 타입 추론이나 전체 이름 표기로만 생기는 의존. 공용 계층 컷의 단독 컴파일이 잡는다
+ *   - `presentation → infra`, `application → infra` 같은 계층 규칙. 모듈 경계 규칙이 정한다
+ * - **Q 클래스 교차 조인**: `infra/persistence` 가 다른 도메인의 Querydsl `Q*` 를 import 한 것은 허용 목록에서
+ *   `q-join` 으로 따로 표시한다. 영속 구현을 영속 모듈로 옮기는 이슈(I27)가 처리한다
+ *
+ * ## 층 순서
+ * 아래가 낮은 층이고 낮은 층은 높은 층을 import 하지 않는다. 도메인 import 그래프에서 후방 간선이 가장 적은
+ * 순서이고, 문서의 「끊을 후방 간선」 표와 같은 방향이다(표에 없는 도메인 사이는 이 순서로 정했다). 순서가
+ * 필요하면 여기를 고친다 — 목록의 단 하나뿐인 정본이다.
+ *
+ * ## 허용 목록
+ * `boundary/backward-imports.txt`(후방 import)와 `boundary/entity-declarations.txt`(엔티티 선언 파일)다. **줄이기만
+ * 하고 늘리지 않는다.** 목록에 있는데 실제로 없는 줄은 실패한다 — 해소한 사람이 그 줄을 지워야 통과한다.
+ */
+class BoundaryRuleTest :
+    DescribeSpec({
+        describe("규칙 자체는") {
+            val sources = listOf(
+                Src(
+                    "com/heymoa/note/domain/N.kt",
+                    "import com.heymoa.analysis.domain.A\nimport com.heymoa.workspace.domain.W",
+                ),
+                Src("com/heymoa/analysis/domain/A.kt", "import com.heymoa.note.domain.N"),
+                Src("com/heymoa/workspace/domain/W.kt", "@Entity\nclass W"),
+                Src("com/heymoa/mystery/domain/M.kt", "import com.heymoa.note.domain.N"),
+                Src("com/heymoa/common/presentation/api/H.kt", "import com.heymoa.analysis.domain.A"),
+                Src("com/heymoa/proposal/infra/persistence/R.kt", "import com.heymoa.transcription.domain.QSession"),
+            )
+
+            it("낮은 층이 높은 층을 import 하면 후방으로 센다 — common/presentation 은 뺀다") {
+                backwardImports(sources).map { it.kind to it.path } shouldBe listOf(
+                    "import" to "com/heymoa/note/domain/N.kt",
+                    "q-join" to "com/heymoa/proposal/infra/persistence/R.kt",
+                )
+            }
+
+            it("허용 목록 밖의 import 가 순환을 만들면 찾는다") {
+                findCycle(sources, allowed = emptySet()) shouldNotBe null
+                findCycle(sources, allowed = backwardImports(sources).map { it.key }.toSet()) shouldBe null
+            }
+
+            it("층 순서에 없는 도메인 폴더를 찾는다") {
+                unknownDomains(sources) shouldBe setOf("mystery")
+            }
+
+            it("엔티티 선언 줄만 센다 — KDoc 속 애너테이션은 안 센다") {
+                entityFiles(sources + Src("com/heymoa/note/domain/K.kt", " * `@Entity` 를 설명한다")) shouldBe
+                    setOf("com/heymoa/workspace/domain/W.kt")
+            }
+        }
+
+        val sources = RepoLayout.current.kotlinSources().map {
+            Src(relativeSourcePath(it.invariantSeparatorsPath), it.readText())
+        }
+
+        describe("도메인 후방 import") {
+            val allowed = readList("boundary/backward-imports.txt")
+            val actual = backwardImports(sources).associateBy { it.key }
+
+            it("허용 목록 밖에 새 후방 import 가 없다 — 규칙: 도메인 후방 import") {
+                val fresh = actual.filterKeys { it !in allowed }.values.map {
+                    "[도메인 후방 import] ${it.path}: ${it.import} (${it.from} 은 ${it.to} 보다 아래 층)"
+                }
+
+                withClue("낮은 층이 높은 층을 import 합니다. 의존을 뒤집거나 지우세요(목록을 늘리지 않습니다):\n${fresh.joinToString("\n")}") {
+                    fresh.shouldBeEmpty()
+                }
+            }
+
+            it("허용 목록의 항목이 모두 실제로 있다 — 해소했으면 줄을 지운다") {
+                val gone = allowed.filter { it !in actual }
+
+                withClue(
+                    "[허용 목록 낡은 항목] 소스에 없는 import 입니다. boundary/backward-imports.txt 에서 지우세요:\n${gone.joinToString(
+                        "\n",
+                    )}",
+                ) {
+                    gone.shouldBeEmpty()
+                }
+            }
+
+            it("층 순서에 없는 도메인이 없다 — 규칙: 층 순서에 없는 도메인") {
+                withClue("[층 순서에 없는 도메인] LAYER_ORDER 에 분류하세요: ${unknownDomains(sources)}") {
+                    unknownDomains(sources).shouldBeEmpty()
+                }
+            }
+        }
+
+        describe("도메인 순환") {
+            it("허용 목록 밖의 import 로 도메인 사이 순환이 생기지 않는다 — 규칙: 도메인 순환") {
+                val cycle = findCycle(sources, allowed = readList("boundary/backward-imports.txt"))
+
+                withClue("[도메인 순환] 허용 목록에 없는 import 로 순환이 생겼습니다: $cycle") { cycle shouldBe null }
+            }
+        }
+
+        describe("엔티티 선언") {
+            val allowed = readList("boundary/entity-declarations.txt")
+            val actual = entityFiles(sources)
+
+            it("허용 목록 밖에 새 엔티티 파일이 없다 — 규칙: 새 엔티티 선언") {
+                val fresh = (actual - allowed).sorted()
+
+                withClue(
+                    "[새 엔티티 선언] @Entity·@MappedSuperclass·@Embeddable 은 현재 파일 목록 밖에 둘 수 없습니다" +
+                        "(영속 모듈 이후에 둡니다): $fresh",
+                ) { fresh.shouldBeEmpty() }
+            }
+
+            it("허용 목록의 파일이 모두 실제로 엔티티를 선언한다 — 옮겼거나 지웠으면 줄을 지운다") {
+                val gone = (allowed - actual).sorted()
+
+                withClue("[허용 목록 낡은 항목] 엔티티 선언이 없는 파일입니다. boundary/entity-declarations.txt 에서 지우세요: $gone") {
+                    gone.shouldBeEmpty()
+                }
+            }
+        }
+    })
+
+/** 층 순서. 앞이 낮은 층이다. 낮은 층은 높은 층을 import 하지 않는다. */
+private val LAYER_ORDER = listOf(
+    "common",
+    "user",
+    "outbox",
+    "workspace",
+    "integration",
+    "auth",
+    "notification",
+    "note",
+    "proposal",
+    "transcription",
+    "diarization",
+    "analysis",
+    "project",
+    "agentchat",
+    "agentcontext",
+    "agentdelegation",
+)
+
+private const val ROOT_PACKAGE = "com/heymoa/"
+private val IMPORT = Regex("^import\\s+(com\\.heymoa\\.(\\w+)\\.[\\w.*]+)", RegexOption.MULTILINE)
+private val ENTITY = Regex("^[ \\t]*@(Entity|MappedSuperclass|Embeddable)\\b", RegexOption.MULTILINE)
+private val Q_CLASS = Regex("\\.Q[A-Z]\\w*(\\.|$)")
+
+private data class Src(val path: String, val text: String)
+
+private data class Back(val kind: String, val path: String, val import: String) {
+    val from get() = domainOf(path)
+    val to get() = import.removePrefix("com.heymoa.").substringBefore('.')
+    val key get() = "$kind $path $import"
+}
+
+/** 소스 루트(`…/kotlin/`) 기준 경로. 모듈로 나뉘어도 같다. */
+private fun relativeSourcePath(path: String) = path.substringAfter("/kotlin/")
+
+private fun domainOf(path: String): String? =
+    path.removePrefix(ROOT_PACKAGE).takeIf { it.contains('/') }?.substringBefore('/')
+
+/** 영속 구현이 다른 도메인의 Querydsl `Q*` 를 import 하면 교차 조인이라 따로 센다. */
+private fun kindOf(path: String, import: String) =
+    if ("/infra/persistence/" in path && Q_CLASS.containsMatchIn(import)) "q-join" else "import"
+
+private fun judged(src: Src) = domainOf(src.path) != null && !src.path.startsWith("${ROOT_PACKAGE}common/presentation/")
+
+private fun imports(src: Src) = IMPORT.findAll(src.text).map { it.groupValues[1] to it.groupValues[2] }
+
+private fun backwardImports(sources: List<Src>): List<Back> = sources.filter(::judged).flatMap { src ->
+    val from = LAYER_ORDER.indexOf(domainOf(src.path))
+    imports(src)
+        .filter { (_, to) -> LAYER_ORDER.indexOf(to).let { from >= 0 && it > from } }
+        .map { (import, _) ->
+            Back(kindOf(src.path, import), src.path, import)
+        }.toList()
+}.sortedBy { it.key }
+
+private fun unknownDomains(sources: List<Src>): Set<String> = sources.filter(::judged).flatMap { src ->
+    listOfNotNull(domainOf(src.path)) + imports(src).map { it.second }.toList()
+}.filter { it !in LAYER_ORDER }.toSet()
+
+/** 허용 목록에 없는 도메인 import 만으로 도메인 사이 순환을 찾는다. 없으면 null. */
+private fun findCycle(sources: List<Src>, allowed: Set<String>): String? {
+    val edges = mutableMapOf<String, MutableMap<String, String>>()
+    sources.filter(::judged).forEach { src ->
+        val from = domainOf(src.path)!!
+        imports(src).filter { it.second != from }.forEach { (import, to) ->
+            val key = Back(kindOf(src.path, import), src.path, import).key
+            if (key !in allowed) edges.getOrPut(from) { mutableMapOf() }.putIfAbsent(to, "${src.path}: $import")
+        }
+    }
+    val state = mutableMapOf<String, Int>()
+    val stack = ArrayDeque<String>()
+
+    fun visit(node: String): String? {
+        state[node] = 1
+        stack.addLast(node)
+        for ((next, evidence) in edges[node].orEmpty()) {
+            if (state[next] == 1) {
+                val loop = stack.dropWhile { it != next } + next
+                return "${loop.joinToString(" → ")} (예: $evidence)"
+            }
+            if (state[next] == null) visit(next)?.let { return it }
+        }
+        stack.removeLast()
+        state[node] = 2
+        return null
+    }
+    return edges.keys.sorted().firstNotNullOfOrNull { if (state[it] == null) visit(it) else null }
+}
+
+private fun entityFiles(sources: List<Src>): Set<String> = sources.filter {
+    ENTITY.containsMatchIn(it.text)
+}.map { it.path }.toSet()
+
+private fun readList(resource: String): Set<String> {
+    val stream = checkNotNull(Thread.currentThread().contextClassLoader.getResourceAsStream(resource)) {
+        "테스트 리소스 $resource 를 못 찾았습니다."
+    }
+    return stream.bufferedReader().readLines().map {
+        it.trim()
+    }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
+}
