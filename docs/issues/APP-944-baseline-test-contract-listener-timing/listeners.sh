@@ -6,10 +6,11 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${ROOT:-$(cd "$HERE/../../.." && pwd)}"
-SRC="${SRC:-$ROOT/src/main/kotlin}"
+# 소스는 조립 모듈(루트)과 하위 모듈(`<모듈>/src/main/kotlin`) 전부다(APP-973: 파일이 core 로 가도 같은 목록이 나온다). 공백으로 여러 폴더를 준다
+SRC="${SRC:-$ROOT/src/main/kotlin $(ls -d "$ROOT"/*/src/main/kotlin 2>/dev/null | tr '\n' ' ')}"
 
 gen() {
-  find "$SRC" -name '*.kt' -print0 | xargs -0 perl -e '
+  find $SRC -name '*.kt' -print0 | xargs -0 perl -e '
     use strict; use warnings; use utf8; binmode(STDOUT, ":utf8");
     my @out;
     for my $f (@ARGV) {

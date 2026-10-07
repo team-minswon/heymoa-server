@@ -11,7 +11,7 @@
 
 ### 모듈 의존 방향 (APP-1000)
 
-하위 모듈은 `core` `persistence` `infra` `api` `realtime` 다섯이고 아직 소스가 없습니다(소스는 조립 모듈에 있고 이동은 후속 이슈입니다). 의존은 각 모듈의 `build.gradle.kts` 가 정하고, 어긴 import 는 컴파일 오류입니다.
+하위 모듈은 `core` `persistence` `infra` `api` `realtime` 다섯입니다. 지금 소스가 있는 것은 `core` 뿐입니다(APP-973: realtime 이 쓰는 커널 — 노트·전사·워크스페이스 멤버십의 `domain`·`application` 과 `shared`·감사 기반 클래스. 목록은 `RealtimeOwnershipRuleTest` 가 계산해 `build/boundary/realtime-kernel.txt` 에 냅니다). 나머지 소스는 조립 모듈(`src/main/kotlin`)에 있고 이동은 후속 이슈입니다. 모듈로 간 파일도 패키지는 그대로이고 모듈 폴더 아래 `src/main/kotlin/com/heymoa/…` 에 같은 경로로 놓입니다. 의존은 각 모듈의 `build.gradle.kts` 가 정하고, 어긴 import 는 컴파일 오류입니다.
 
 | 모듈 | 의존하는 것 | 의존하면 안 되는 것 |
 |---|---|---|
@@ -24,6 +24,8 @@
 - **빈이 있는 모듈에 `kotlin-spring` 이 빠지면 컴파일은 되고 기동에서 실패합니다.** 규약 플러그인이 모든 모듈에 걸어 두므로 지우지 마세요.
 - Q 타입은 엔티티가 있는 모듈의 KSP 가 만듭니다. `@QueryProjection` 투영 DTO 는 `persistence` 에 두고 `core` 의 포트는 그것을 모르는 일반 타입을 돌려줍니다.
 - `core` 가 가진 JPA·Querydsl 의존과 영속 규약 플러그인은 3단계(I46)까지의 임시입니다. 되돌릴 목록은 `docs/issues/APP-1000-empty-modules-and-slice/plan.md` 에 있습니다.
+- `core` 가 쓰는 라이브러리는 `core/build.gradle.kts` 에 직접 선언합니다. 조립 모듈이 끌어오던 전이 의존에 기대면 `:core:build` 가 단독으로 안 됩니다(지금 더해 둔 것: `micrometer-core`·`jackson-annotations`, 조립 모듈이 이미 같은 버전으로 쓰는 것입니다). **`./gradlew :core:build` 가 조립 모듈 없이 통과해야 합니다.**
+- 영속 클래스(`@Entity`·`@MappedSuperclass`)는 final 이 아니어야 지연 로딩 프록시가 동작합니다. 모듈마다 `allopen` 이 거는 것이라 `CoreEntityOpenTest` 가 `core` 의 영속 클래스가 final 이 아님을 지킵니다.
 - 모듈이 갈리면 Kotlin `internal` 이 모듈 경계입니다. 다른 모듈의 main 코드가 쓰는 선언은 공개로 열고, 이동 전 테스트만 쓰는 선언은 열되 plan 의 되돌릴 목록에 적습니다.
 
 ## 서비스는 유스케이스 하나
@@ -117,7 +119,7 @@ com/heymoa/shared/
 - **이벤트 타입은 발행하는 쪽이 아니라 `shared/application/event`에 둡니다.** 리스너는 반응하는 쪽에 남습니다. 이벤트가 싣는 payload(투영·값 객체·열거형)도 같이 `shared`에 둡니다 — 안 옮기면 `shared`가 `analysis`·`proposal`을 거꾸로 import 합니다. 값 객체가 엔티티를 참조하면 그 보조 함수를 값 객체에서 갈라 엔티티 쪽으로 옮깁니다(`RelationKey.open` → `RelationEvent.open`). 옮겨도 `@EventListener`·`@TransactionalEventListener`의 처리 시점은 그대로입니다(`EventListenerTimingBaselineTest`)
 - **같은 이벤트·같은 종류의 리스너가 둘 이상이고 순서가 결과를 가르면 `@Order`로 고정합니다.** 실행 순서가 빈 등록 순서에 기대면 모듈 컷이 그 순서를 바꿉니다. 예: 컨텍스트 종료 때 채팅 펌프의 닫기 창 예약이 전사 드레인(최대 25초 블로킹)보다 먼저여야 합니다(`ShutdownListenerOrderTest`). `@Order` 값은 `EventTimingScanner`가 읽을 수 있게 숫자나 `Ordered.LOWEST_PRECEDENCE - n` 꼴로 씁니다. 드레인 신호(`LoadBalancerDrainingEvent`)도 이 이벤트 자리에 있고 발행은 전사 드레인 스케줄러, 구독은 노트 구독 인터셉터와 채팅 펌프가 합니다
 - 옮기기 전에 문자열 속 전체 이름(JPQL·`select new`)을 `rg '"[^"]*com\.heymoa\.'`로 찾아 같이 고칩니다. 컴파일러가 못 잡고 영속 통합 테스트로만 드러납니다
-- 로거를 선언한 클래스는 옮기지 않습니다(로그 `scope_name`에 의존하는 대시보드, rule [`logging`](logging.md)). application 이 그런 `*LifecycleLog` 를 부를 때는 구현 클래스를 import 하지 않고 포트(`MeetingAnalysisLifecycle` 등, `shared/application`)를 받습니다. 구현은 제자리에 두고 포트를 구현합니다. 파라미터가 도메인 타입이면 포트는 그 도메인의 `application` 이 소유합니다(`ProjectAnalysisLifecycle`)
+- 로거를 선언한 클래스는 옮기지 않습니다(로그 `scope_name`에 의존하는 대시보드, rule [`logging`](logging.md)). **모듈 사이 이동은 패키지·클래스 이름이 같아 `scope_name` 이 안 바뀌므로 이 문장이 막는 것이 아닙니다** — 로거 이름이 바뀌는 패키지 이동에만 걸립니다. application 이 그런 `*LifecycleLog` 를 부를 때는 구현 클래스를 import 하지 않고 포트(`MeetingAnalysisLifecycle` 등, `shared/application`)를 받습니다. 구현은 제자리에 두고 포트를 구현합니다. 파라미터가 도메인 타입이면 포트는 그 도메인의 `application` 이 소유합니다(`ProjectAnalysisLifecycle`)
 - **지표(`*Metrics`)는 application 이 부르면 `infra` 에 두지 않습니다.** 도메인 타입을 안 받으면 `shared/infra`, 받으면 그 도메인의 `application` 입니다(`TranscriptAnalysisMetrics` 와 같은 자리). 지표 이름·태그·등록 방식은 이동으로 바뀌지 않습니다
 
 ## 노트와 전사는 한 단위입니다
