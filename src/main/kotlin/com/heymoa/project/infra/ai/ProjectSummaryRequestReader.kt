@@ -1,12 +1,12 @@
 package com.heymoa.project.infra.ai
 
-import com.heymoa.common.infra.ai.storedAiResult
 import com.heymoa.project.application.ProjectSummaryRequestReadPort
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
 import com.heymoa.project.application.dto.ProjectKnowledgeSnapshot
 import com.heymoa.proposal.domain.ProposalKey
+import com.heymoa.shared.infra.ai.storedAiResult
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
 

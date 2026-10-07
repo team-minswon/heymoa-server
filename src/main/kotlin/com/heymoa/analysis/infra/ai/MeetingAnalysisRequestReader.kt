@@ -6,10 +6,10 @@ import com.heymoa.analysis.application.dto.MeetingAnalysisInputScope
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
-import com.heymoa.common.infra.ai.heymoaAiReader
-import com.heymoa.common.infra.ai.storedAiResult
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.infra.ai.heymoaAiReader
+import com.heymoa.shared.infra.ai.storedAiResult
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 
