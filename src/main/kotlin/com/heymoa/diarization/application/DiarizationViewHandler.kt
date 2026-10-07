@@ -3,6 +3,7 @@ package com.heymoa.diarization.application
 import com.heymoa.diarization.application.dto.SpeakerSegmentProjection
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationStage
+import com.heymoa.transcription.application.TranscriptDiarizationReader
 import com.heymoa.transcription.application.dto.NoteTranscript
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -17,9 +18,9 @@ import org.springframework.transaction.annotation.Transactional
 class DiarizationViewHandler(
     private val viewQuery: DiarizationViewQueryDao,
     private val assignmentRepository: SpeakerAssignmentRepository,
-) {
+) : TranscriptDiarizationReader {
     @Transactional(readOnly = true)
-    fun of(noteId: String): NoteTranscript.Diarization {
+    override fun of(noteId: String): NoteTranscript.Diarization {
         val job = viewQuery.jobStatus(noteId) ?: return NoteTranscript.Diarization.NOT_REQUESTED
         val status = statusOf(job.stage, job.outcome)
         if (status != NoteTranscript.Diarization.Status.MAPPED) {
