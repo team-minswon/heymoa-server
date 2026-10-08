@@ -22,6 +22,20 @@ data class AgentDelegationProjection(
     val revokeReason: AgentDelegationRevokeReason?,
 )
 
+/**
+ * 관리자 목록 한 줄(APP-940). 살아 있는 연결만 오고, 사용 내역·토큰 앞자리·만료 시각은 없다 — 정의가 관리자 목록을
+ * 「마지막 사용 시각까지」로 정했다.
+ */
+data class WorkspaceAgentDelegationProjection(
+    val delegationId: String,
+    val name: String,
+    val credentialKind: AgentCredentialKind,
+    val userId: String,
+    val userName: String,
+    val createdAt: Instant,
+    val lastUsedAt: Instant?,
+)
+
 data class AgentDelegationResult(
     val delegationId: String,
     val name: String,

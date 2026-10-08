@@ -23,7 +23,9 @@ import com.heymoa.agentdelegation.application.DenyAgentOAuthConsentService
 import com.heymoa.agentdelegation.application.GetAgentDelegationUsagesService
 import com.heymoa.agentdelegation.application.GetAgentDelegationsService
 import com.heymoa.agentdelegation.application.GetAgentOAuthConsentService
+import com.heymoa.agentdelegation.application.GetWorkspaceAgentDelegationsService
 import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
+import com.heymoa.agentdelegation.application.RevokeWorkspaceAgentDelegationService
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.EndMeetingService
@@ -248,6 +250,7 @@ import tools.jackson.databind.ObjectMapper
         GetTranscriptAnalysisSnapshotService::class,
         GetTranscriptSegmentsAfterService::class,
         GetTranscriptionSessionService::class,
+        GetWorkspaceAgentDelegationsService::class,
         GetWorkspaceGuestsService::class,
         GetWorkspaceInvitationsService::class,
         GetWorkspaceMembersService::class,
@@ -274,6 +277,7 @@ import tools.jackson.databind.ObjectMapper
         RequestMeetingAnalysisService::class,
         ResolveToolApprovalService::class,
         RevokeAgentDelegationService::class,
+        RevokeWorkspaceAgentDelegationService::class,
         SendAgentChatMessageService::class,
         SettleAgentChatTurnHandler::class,
         StartToolConnectionService::class,
