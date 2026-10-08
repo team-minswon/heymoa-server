@@ -1,6 +1,6 @@
 package com.heymoa.note.application.dto
 
-/** 조회 결과다. `@QueryProjection` 은 영속 모듈의 `NoteParticipantRow` 가 갖고, 이 타입으로 옮겨 돌려준다. */
+/** 조회 결과다. Querydsl 투영 생성자는 영속 모듈의 `NoteParticipantRow` 가 갖고, 이 타입으로 옮겨 돌려준다. */
 data class NoteParticipantProjection(
     val participantId: String,
     val noteId: String,

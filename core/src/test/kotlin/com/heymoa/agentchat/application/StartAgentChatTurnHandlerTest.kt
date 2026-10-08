@@ -3,14 +3,13 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.shared.application.DbConstraint
+import com.heymoa.shared.application.NamedConstraintViolation
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
-import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.DataIntegrityViolationException
-import java.sql.SQLException
 
 /**
  * **사전 확인을 지나온 경합**만 여기 온다. 두 요청이 둘 다 「도는 턴 없음」을 보고 통과한 뒤
@@ -28,7 +27,7 @@ class StartAgentChatTurnHandlerTest :
          */
         fun violation(constraint: String) = DataIntegrityViolationException(
             constraint,
-            ConstraintViolationException("", SQLException(), constraint),
+            NamedConstraintViolation("", constraint),
         )
 
         val creationHandler = mockk<AgentChatTurnCreationHandler>()

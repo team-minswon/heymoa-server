@@ -6,8 +6,8 @@ import com.heymoa.analysis.domain.MeetingItemKind
 /**
  * 분석 잡 1건과 그 항목·근거.
  *
- * **`@QueryProjection` 생성자 프로젝션으로는 중첩 리스트를 못 만든다.** 그래서 이 타입에는
- * `@QueryProjection`이 없고 DAO가 [AnalysisJobRow] + [MeetingItemRow] 두 쿼리를 조립한다.
+ * **Querydsl 생성자 프로젝션으로는 중첩 리스트를 못 만든다.** 그래서 이 타입에는
+ * 투영 생성자가 없고 DAO가 [AnalysisJobRow] + [MeetingItemRow] 두 쿼리를 조립한다.
  *
  * [sections]는 SUCCEEDED일 때만 채워지고, 항상 [MeetingItemKind] 선언 순서
  * (`OVERVIEW → ACTION_ITEM → DECISION`)로 세 개가 다 들어간다 — 뽑을 것이 없었던 섹션은

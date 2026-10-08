@@ -5,7 +5,7 @@ import java.time.Instant
 
 /**
  * 지식 노드의 내용과 출처. 사람이 옛 결정을 끝낼지 고르려면 무엇을 어느 회의에서 언제 확정했는지 보여야 한다.
- * `@QueryProjection` 은 영속 모듈의 `KnowledgeNodeOriginRow` 가 갖고, 이 타입으로 옮겨 돌려준다.
+ * Querydsl 투영 생성자는 영속 모듈의 `KnowledgeNodeOriginRow` 가 갖고, 이 타입으로 옮겨 돌려준다.
  */
 data class KnowledgeNodeOrigin(
     val itemId: String,

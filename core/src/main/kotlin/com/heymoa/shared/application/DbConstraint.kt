@@ -1,6 +1,5 @@
 package com.heymoa.shared.application
 
-import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.DataIntegrityViolationException
 
 /**
@@ -26,8 +25,17 @@ enum class DbConstraint(val constraintName: String) {
         fun DataIntegrityViolationException.violates(vararg expected: DbConstraint): Boolean {
             val names = expected.mapTo(mutableSetOf()) { it.constraintName }
             return generateSequence<Throwable>(this) { it.cause }
-                .filterIsInstance<ConstraintViolationException>()
-                .any { it.constraintName in names }
+                .mapNotNull { constraintNameOf(it) }
+                .any { it in names }
         }
+
+        /**
+         * 공용 계층은 영속 구현(Hibernate)을 모른다. 원인 사슬의 예외 중 `getConstraintName()` 을 가진 것의 값을 읽는다 —
+         * 실제로는 Hibernate 의 `ConstraintViolationException` 이다. 메서드 이름이 바뀌면 위반을 알아보지
+         * 못해 409 대신 500 이 나가므로 실제 DB 를 쓰는 동시성 시험(`*IT`)이 깨진다.
+         */
+        private fun constraintNameOf(error: Throwable): String? = runCatching {
+            error.javaClass.getMethod("getConstraintName").invoke(error) as? String
+        }.getOrNull()
     }
 }

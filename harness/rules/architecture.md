@@ -20,12 +20,12 @@
 | 조립 모듈(루트) | `core`·`persistence`·`infra` 는 컴파일 의존, `api`·`realtime` 은 **`runtimeOnly`**(main 소스가 import 하면 컴파일 오류). 조립 test 소스는 `testImplementation` 으로 본다 | — |
 
 - **`api` 와 `realtime` 이 서로를 모르는 것이 이 구조의 목적입니다.** 둘 사이에 공유할 것이 생기면 `core` 로 내립니다. 일부러 import 해 컴파일이 막는지 보는 절차는 `docs/issues/APP-1003-api-sse-remaining-assembly-cleanup/compile-block.sh`(api↔realtime 양방향, 조립 main → api·realtime) 입니다.
-- 모듈마다 `heymoa.kotlin-conventions` 를 붙입니다(컴파일러 옵션·toolchain·포맷·테스트 환경·커버리지·`kotlin-spring`). 엔티티를 가진 모듈(`core` 는 임시, `persistence`)만 `heymoa.persistence-conventions` 도 붙입니다. 새 모듈을 늘릴 때 설정을 복사하지 말고 규약 플러그인을 붙입니다.
+- 모듈마다 `heymoa.kotlin-conventions` 를 붙입니다(컴파일러 옵션·toolchain·포맷·테스트 환경·커버리지·`kotlin-spring`). 엔티티를 가진 모듈(`persistence`)만 `heymoa.persistence-conventions` 도 붙입니다. 새 모듈을 늘릴 때 설정을 복사하지 말고 규약 플러그인을 붙입니다.
 - **빈이 있는 모듈에 `kotlin-spring` 이 빠지면 컴파일은 되고 기동에서 실패합니다.** 규약 플러그인이 모든 모듈에 걸어 두므로 지우지 마세요.
 - Q 타입은 엔티티가 있는 모듈의 KSP 가 만듭니다. `@QueryProjection` 투영 DTO 는 `persistence` 에 두고 `core` 의 포트는 그것을 모르는 일반 타입을 돌려줍니다.
-- `core` 가 가진 JPA·Querydsl 의존과 영속 규약 플러그인은 3단계(I46)까지의 임시입니다. 되돌릴 목록은 `docs/issues/APP-1000-empty-modules-and-slice/plan.md` 에 있습니다.
+- `core` 는 JPA·Hibernate·Querydsl·Spring Data 를 의존하지 않고 영속 규약 플러그인도 붙이지 않습니다(I46, APP-950). 영속이 필요한 것은 `persistence` 로 옮깁니다. TSID(`io.hypersistence.tsid.TSID`)는 영속 유틸이 아니라 TSID 라이브러리(`libs.hypersistence.tsid`)이고, 쓰는 모듈이 직접 선언합니다.
 - `core` 가 쓰는 라이브러리는 `core/build.gradle.kts` 에 직접 선언합니다. 조립 모듈이 끌어오던 전이 의존에 기대면 `:core:build` 가 단독으로 안 됩니다(지금 더해 둔 것: `micrometer-core`·`jackson-annotations`·`jackson-databind`·`starter-validation`·`spring-security-oauth2-jose`·`spring-web`·`jackson-module-kotlin`·`resilience4j-spring-boot4`·`spring-boot-restclient`, 조립 모듈이 이미 같은 버전으로 쓰는 것입니다). 모듈이 갈리면 다른 모듈의 공개 프로퍼티는 스마트 캐스트가 안 되니 지역 변수로 받습니다. **`./gradlew :core:build` 가 조립 모듈 없이 통과해야 합니다.**
-- 영속 클래스(`@Entity`·`@MappedSuperclass`)는 final 이 아니어야 지연 로딩 프록시가 동작합니다. 모듈마다 `allopen` 이 거는 것이라 `CoreEntityOpenTest` 가 `core` 의 영속 클래스가 final 이 아님을 지킵니다.
+- 영속 클래스(`@Entity`·`@MappedSuperclass`)는 final 이 아니어야 지연 로딩 프록시가 동작합니다. 영속 클래스는 `persistence` 에만 있고, `CoreEntityOpenTest` 가 `core` 에 영속 클래스가 생기지 않음을 지킵니다.
 - 모듈이 갈리면 Kotlin `internal` 이 모듈 경계입니다. 다른 모듈의 main 코드가 쓰는 선언은 공개로 열고, 이동 전 테스트만 쓰는 선언은 열되 plan 의 되돌릴 목록에 적습니다.
 
 ## 서비스는 유스케이스 하나
@@ -66,8 +66,7 @@ Service → Handler → Repository/Infra
 import, 도메인 순환, **영속 모듈 밖**의 허용 목록 밖 새 엔티티 선언입니다(영속 모듈에 두는 것은 막지 않습니다).
 `ModuleBoundaryRuleTest`가 **같은 모듈 안 계층**을 지킵니다 — 컴파일이 모듈 사이만 막기 때문입니다. `domain`·`application`이
 `presentation`을 import 하면 실패하고(허용 목록 없음), `presentation`이 `infra`를 import 하는 것은 허용 목록
-(`presentation-infra-imports.txt`)에 있는 것뿐이며 그 줄은 모두 `같은-모듈-내(api|realtime)` 표시가 있어야 합니다(모듈 경계를 넘는 것은 포트나 `shared` 로 끊어 줄을 지웠고, realtime 표시는 realtime 모듈 안의 파일이어야 합니다), `core` 모듈의 `domain`·`application`이 `infra`를 import 하는 것도
-허용 목록(`core-infra-imports.txt`, 감사 기반 클래스처럼 I46까지 남는 것)에 있는 것뿐입니다. 현재 위반은 파일·import
+(`presentation-infra-imports.txt`)에 있는 것뿐이며 그 줄은 모두 `같은-모듈-내(api|realtime)` 표시가 있어야 합니다(모듈 경계를 넘는 것은 포트나 `shared` 로 끊어 줄을 지웠고, realtime 표시는 realtime 모듈 안의 파일이어야 합니다), `core` 모듈의 `domain`·`application`이 `infra`를 import 하는 것은 허용 목록 없이 막습니다. 현재 위반은 파일·import
 단위 허용 목록(`src/test/resources/boundary/`)에 있고 **줄이기만 합니다.** 위반을 해소했으면 그 줄을
 지워야 테스트가 통과합니다. hook은 경로가 아니라 코드 구조라 판정이 안 되고, ArchUnit·Konsist
 같은 강제 도구도 도입하지 않았습니다. 이 둘이 안 보는 것(같은 도메인 안의 계층 방향, import 없이
@@ -146,11 +145,11 @@ com/heymoa/shared/
 
 ### 도메인 모델과 엔티티를 가른 애그리거트
 
-`core` 의 도메인 모델은 JPA 를 모릅니다(어노테이션도 `AuditableEntity` 도 없습니다). `persistence` 의 엔티티는 매핑과 영속 의미만 갖고 규칙은 도메인 모델이 갖습니다. 기준 구현은 알림(`Notification` ↔ `NotificationEntity`)이고, 조건부 갱신·펜싱이 있는 쪽의 기준은 녹음 세션(`TranscriptionSession` ↔ `TranscriptionSessionEntity`)입니다.
+`core` 의 도메인 모델은 JPA 를 모릅니다(어노테이션도 감사 기반 클래스도 없습니다). `persistence` 의 엔티티는 매핑과 영속 의미만 갖고 규칙은 도메인 모델이 갖습니다. 기준 구현은 알림(`Notification` ↔ `NotificationEntity`)이고, 조건부 갱신·펜싱이 있는 쪽의 기준은 녹음 세션(`TranscriptionSession` ↔ `TranscriptionSessionEntity`)입니다.
 
 | 정할 것 | 규약 |
 |---|---|
-| 감사 기반 클래스 | 가른 엔티티는 `persistence` 의 `AuditableJpaEntity`(`com.heymoa.common.infra.persistence`)를 상속합니다. 공용 계층의 `AuditableEntity` 는 쓰는 엔티티가 더 없고 I46 이 지웁니다 |
+| 감사 기반 클래스 | 가른 엔티티는 `persistence` 의 `AuditableJpaEntity`(`com.heymoa.common.infra.persistence`)를 상속합니다. 공용 계층에는 감사 기반 클래스가 없습니다 |
 | 식별자 부여 | 도메인 모델의 `id` 는 `String?` 이고 **저장 전에는 null** 입니다. 엔티티가 `@Id @Tsid val id: String? = null` 로 Hibernate 에게 맡깁니다. 도메인이 id 를 만들지 않습니다 |
 | 감사 시각 | 도메인 모델의 `createdAt`·`updatedAt` 도 저장 전에는 null 입니다. 저장 뒤에는 엔티티의 감사 시각이 모델로 옮겨집니다 |
 | 저장 | `Repository.save(model)` 는 **저장된 모델을 돌려줍니다**(id·감사 시각이 채워진 새 인스턴스). 넘긴 인스턴스는 바뀌지 않으니 저장 뒤에 id 가 필요하면 반환값을 씁니다. id 가 있는 모델은 저장된 행을 읽어 바뀔 수 있는 값만 반영합니다(`updatable = false` 인 열은 처음에만 씁니다) |
@@ -209,7 +208,7 @@ com/heymoa/shared/
 - **예외를 던져도 커밋되는 상태 전이는 던지기 전에 저장합니다.** 만료된 초대는 EXPIRED 로 바뀐 채 예외를 던지고 `noRollbackFor` 가 그 전이를 커밋하는데, 모델은 변경 감지가 없어 던지기 전에 `save` 하지 않으면 전이가 사라집니다(`InvitationPendingHandler`). 초대 `save` 는 그 자리에서 flush 합니다 — 부분 유니크 위반이 호출자의 `catch` 안에서 올라와야 하고, 옛 PENDING 의 EXPIRED 전이가 새 PENDING 의 INSERT 보다 먼저 나가야 합니다.
 - **같은 행의 모델을 한 트랜잭션에서 둘 들고 둘 다 저장하지 않습니다.** 모델은 스냅샷이라 나중 `save` 가 앞의 변경을 옛 값으로 되돌립니다. 잠근 한 인스턴스를 바꾸고 그것을 저장합니다.
 
-한 모듈 안에서 KSP 가 만든 Q 타입은 그 모듈의 소스와 그 모듈에 의존하는 모듈이 씁니다. 엔티티는 모두 `persistence` 에 있어 Q 타입은 `persistence` 의 Dao 가 자기 모듈의 Q 타입만 씁니다. `core` 의 KSP·Querydsl 설정은 Q 타입을 만들 엔티티가 없어 I46 에서 뗍니다.
+한 모듈 안에서 KSP 가 만든 Q 타입은 그 모듈의 소스와 그 모듈에 의존하는 모듈이 씁니다. 엔티티는 모두 `persistence` 에 있어 Q 타입은 `persistence` 의 Dao 가 자기 모듈의 Q 타입만 씁니다. `core` 에는 KSP·Querydsl 설정이 없습니다.
 
 ## 대기·간격·시한은 Properties 로 받는다
 
