@@ -73,8 +73,8 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 조립 모듈(루트) `src/test/`에 남는 것은 아래입니다.
 
 - `AbstractIntegrationTest`·`AbstractApiTest`·`AbstractAcceptanceTest`·`AbstractWebTest`를 쓰는 통합·API·인수·`DocsTest`. **영속 계층 통합 테스트(`infra/persistence` 아래 전부)도 여기입니다** — 영속 모듈은 api·realtime을 못 보고, 영속 전용 컨텍스트를 두면 컨텍스트가 늘어납니다
-- 여러 모듈의 소스·설정·계약 파일을 읽는 테스트(`PackageLayoutTest`·`ApplicationYamlTest`·`BaseExceptionMappingTest`·경계 규칙 테스트). 계약 파일을 읽는 테스트는 api·realtime 이동 때 옮깁니다
-- 대상이 api·realtime·infra에 있는 단위 테스트 — 그 모듈의 이동 이슈가 옮깁니다
+- 여러 모듈의 소스·설정·계약 파일을 읽는 테스트(`PackageLayoutTest`·`ApplicationYamlTest`·`BaseExceptionMappingTest`·경계 규칙 테스트). 계약을 만들거나 읽는 테스트(`*DocsTest`·`AsyncApi*`)는 이미 `api`·`realtime` 으로 옮겨져 있습니다
+- 대상이 `api`·`realtime`에 있는 옛 단위 테스트 — 모듈 이동 때 소스만 옮겨졌고 이 테스트들은 루트에 남았습니다. 새로 쓰는 단위 테스트는 대상 모듈의 `src/test/`에 둡니다
 - 클래스패스 전체를 전제하는 테스트(`OutboundHttpClientFactoryTest`는 Apache 클라이언트가 실행 클래스패스에 있어야 의미가 있습니다)
 
 ### 지원 코드는 모듈별 testFixtures에 둡니다
