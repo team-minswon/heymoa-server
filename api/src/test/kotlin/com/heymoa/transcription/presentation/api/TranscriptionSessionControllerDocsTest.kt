@@ -16,7 +16,6 @@ import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
-import com.heymoa.transcription.application.GetCurrentTranscriptionSessionService
 import com.heymoa.transcription.application.GetTranscriptionSessionService
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
@@ -28,7 +27,6 @@ import com.heymoa.transcription.application.exception.TranscriptionSessionNotFou
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.mockk.every
 import io.mockk.verify
-import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -52,9 +50,6 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
 
     @Autowired
     private lateinit var getService: GetTranscriptionSessionService
-
-    @Autowired
-    private lateinit var getCurrentService: GetCurrentTranscriptionSessionService
 
     @Test
     @WithMockMember
@@ -159,60 +154,6 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `노트의 현재 전사 세션을 조회한다`() {
-        every {
-            getCurrentService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID)
-        } returns readySessionResult()
-
-        performGetCurrent()
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.sessionId").value(DocsFixtures.SESSION_ID))
-            .andExpect(jsonPath("$.data.status").value("READY"))
-            .andExpect(jsonPath("$.data.startedAt").isEmpty)
-            .andDo(
-                document(
-                    identifier = "getCurrentTranscriptionSession_Success",
-                    resourceDetails = transcriptionResource(
-                        "현재 전사 세션 조회",
-                        "노트의 현재 전사 세션(만료되지 않은 READY 또는 ACTIVE)을 조회한다. READY의 startedAt은 null이고, 현재 세션이 없으면 data가 null이다.",
-                        responseSchema = "CurrentTranscriptionSessionNullableResponse",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(noteIdParameter()),
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(
-                                *currentSessionResponseFields("data").toTypedArray(),
-                                dataNullable = true,
-                            ).toTypedArray(),
-                        ),
-                    ),
-                ),
-            )
-
-        verify(exactly = 1) {
-            getCurrentService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID)
-        }
-    }
-
-    @Test
-    @WithMockMember
-    fun `현재 전사 세션이 없으면 데이터가 null이다`() {
-        every {
-            getCurrentService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID)
-        } returns null
-
-        performGetCurrent()
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.success").value(true))
-            .andExpect(jsonPath("$.data").value(nullValue()))
-
-        verify(exactly = 1) {
-            getCurrentService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID)
-        }
-    }
-
-    @Test
-    @WithMockMember
     fun `전사 세션 시작의 핵심 예외를 구분해 응답한다`() {
         val cases = listOf(
             ErrorCase(NoteNotFoundException(), 404, "NOTE_NOT_FOUND", "NoteNotFoundException"),
@@ -283,28 +224,6 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
         }
     }
 
-    @Test
-    @WithMockMember
-    fun `현재 전사 세션 조회의 찾을 수 없음 예외를 구분해 응답한다`() {
-        val cases = listOf(
-            ErrorCase(NoteNotFoundException(), 404, "NOTE_NOT_FOUND", "NoteNotFoundException"),
-            ErrorCase(ProjectNotFoundException(), 404, "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
-            ErrorCase(WorkspaceNotFoundException(), 404, "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),
-        )
-
-        cases.forEach { case ->
-            every { getCurrentService(any(), any()) } throws case.exception
-            performGetCurrent().andDocumentError(
-                case.status,
-                case.code,
-                "getCurrentTranscriptionSession_${case.suffix}",
-                "현재 전사 세션 조회",
-                "노트의 현재 전사 세션(만료되지 않은 READY 또는 ACTIVE)을 조회한다. READY의 startedAt은 null이고, 현재 세션이 없으면 data가 null이다.",
-                pathParameters = listOf(noteIdParameter()),
-            )
-        }
-    }
-
     private fun performStart(body: String? = null): ResultActions = mockMvc.perform(
         post("/v1/notes/{noteId}/transcription-sessions", DocsFixtures.NOTE_ID)
             .accept(MediaType.APPLICATION_JSON)
@@ -313,11 +232,6 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
 
     private fun performGet(): ResultActions = mockMvc.perform(
         get("/v1/transcription-sessions/{sessionId}", DocsFixtures.SESSION_ID)
-            .accept(MediaType.APPLICATION_JSON),
-    )
-
-    private fun performGetCurrent(): ResultActions = mockMvc.perform(
-        get("/v1/notes/{noteId}/transcription-sessions/current", DocsFixtures.NOTE_ID)
             .accept(MediaType.APPLICATION_JSON),
     )
 
@@ -409,25 +323,6 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                     enumValues = endReasonValues(),
                 )
         },
-    )
-
-    private fun currentSessionResponseFields(prefix: String): List<FieldDescriptor> = listOf(
-        tsidField("$prefix.sessionId", "전사 세션의 13자리 TSID", DocsFixtures.SESSION_ID),
-        tsidField("$prefix.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
-        fieldWithPath("$prefix.status")
-            .description("현재 전사 세션 상태")
-            .docsField(
-                JsonFieldType.STRING,
-                example = "READY",
-                enumValues = listOf("READY", "ACTIVE"),
-            ),
-        instantField("$prefix.readyExpiresAt", "전사 연결 대기 만료 시각"),
-        nullableNullField(
-            "$prefix.startedAt",
-            "전사 시작 시각 (READY면 null)",
-            format = "date-time",
-            example = DocsFixtures.OCCURRED_AT.toString(),
-        ),
     )
 
     // 이 응답에서는 항상 null이지만 schema의 example은 "값이 있을 때의 모양"을 뜻한다.

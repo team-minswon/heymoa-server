@@ -110,7 +110,6 @@ import com.heymoa.proposal.application.GetTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
 import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.shared.infra.IntegrationProperties
-import com.heymoa.transcription.application.GetCurrentTranscriptionSessionService
 import com.heymoa.transcription.application.GetNoteTranscriptService
 import com.heymoa.transcription.application.GetTranscriptSegmentsAfterService
 import com.heymoa.transcription.application.GetTranscriptionSessionService
@@ -212,7 +211,6 @@ import tools.jackson.databind.ObjectMapper
         DenyAgentOAuthConsentService::class,
         GetAgentDelegationUsagesService::class,
         GetAuthSessionService::class,
-        GetCurrentTranscriptionSessionService::class,
         GetCurrentUserInfoService::class,
         GetInternalNoteContextService::class,
         GetInternalTranscriptSegmentsService::class,
