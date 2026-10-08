@@ -146,4 +146,7 @@ enum class AgentDelegationRevokeReason {
 
     /** 워크스페이스 ADMIN 이 외부 에이전트 연결을 껐다(APP-939). 다시 켜도 되살리지 않는다. */
     AGENT_ACCESS_DISABLED,
+
+    /** 워크스페이스 ADMIN 이 이 연결 하나를 끊었다(APP-940). 누가 끊었는지는 남기지 않는다 — 로그에만 있다. */
+    ADMIN,
 }
