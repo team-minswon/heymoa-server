@@ -30,6 +30,7 @@ class ReceiveMeetingAnalysisCallbackService(
     private val source: MeetingAnalysisSourceMatchHandler,
     private val lifecycle: MeetingAnalysisLifecycleLog,
     private val reviews: CreateMeetingReviewHandler,
+    private val enrichReview: ApplyItemEnrichmentToReviewHandler,
     private val knowledge: ProjectKnowledgeRepository,
     private val properties: AnalysisProperties,
     private val metrics: AnalysisRequestMetrics,
@@ -81,7 +82,15 @@ class ReceiveMeetingAnalysisCallbackService(
         val latest = request.requestedRegions.all {
             requests.findLatestByNoteIdRequesting(request.noteId, it)?.id == requestId
         }
-        if (latest) reviews.ensure(request.noteId, relations?.assignments.orEmpty())
+        // 담당·기한은 ITEM_ENRICHMENT 가 내므로, 그 결과가 처음 저장될 때 사람이 손대지 않은 항목에 반영합니다. 검토본이 이미 있어도 갑니다
+        if (latest) {
+            val fromRelations = relations?.assignments.orEmpty()
+            if (enrichment != null) {
+                enrichReview(request.noteId, fromRelations, enrichment)
+            } else {
+                reviews.ensure(request.noteId, fromRelations)
+            }
+        }
         changed(request.noteId)
         val succeeded = command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED }
         val failed = command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED }
