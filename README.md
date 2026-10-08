@@ -8,37 +8,34 @@ Gradle 멀티 모듈이지만 **배포 단위는 jar 하나**입니다. 모듈�
 
 ```mermaid
 flowchart TD
-  subgraph boot["조립 (루트) — 실행 jar 하나"]
-    app["Application<br/>application.yml · 공용 설정<br/>(시계 · 스케줄링)"]
-  end
+  app["<b>조립 (루트)</b><br/>Application · application.yml<br/>실행 jar 하나"]
 
-  subgraph driving["바깥이 우리를 부르는 쪽 (presentation)"]
-    api["api<br/>REST · SSE · MCP · OAuth<br/>큐 소비자 · 스케줄러"]
-    realtime["realtime<br/>STOMP · 노트 토픽<br/>전사 스트림 런타임"]
-  end
+  api["<b>api</b><br/>REST · SSE · MCP · OAuth<br/>큐 소비자 · 스케줄러"]
+  realtime["<b>realtime</b><br/>STOMP · 노트 토픽<br/>전사 스트림 런타임"]
+  persistence["<b>persistence</b><br/>엔티티 · Repository/Dao<br/>Querydsl · Flyway"]
+  infra["<b>infra</b><br/>S3 오디오 저장소"]
 
-  subgraph center["도메인 중심"]
-    core["core<br/>도메인 모델 · 유스케이스 · 포트<br/>이벤트 · shared"]
-  end
+  core["<b>core</b><br/>도메인 · 유스케이스 · 포트<br/>이벤트 · shared"]
 
-  subgraph driven["우리가 바깥을 부르는 쪽 (infra)"]
-    persistence["persistence<br/>엔티티 · Repository/Dao 구현<br/>Querydsl · Flyway"]
-    infra["infra<br/>S3 오디오 저장소<br/>(둘 이상이 쓰는 외부 어댑터)"]
-  end
+  app -.-> api
+  app -.-> realtime
+  app --> persistence
+  app --> infra
 
   api --> core
   realtime --> core
   persistence --> core
   infra --> core
 
-  app --> core
-  app --> persistence
-  app --> infra
-  app -. "runtimeOnly" .-> api
-  app -. "runtimeOnly" .-> realtime
+  classDef boot fill:#fff3d6,stroke:#c9a227,color:#222
+  classDef edge fill:#e6efff,stroke:#5b7fd6,color:#222
+  classDef center fill:#e4f6e4,stroke:#4a9a4a,color:#222
+  class app boot
+  class api,realtime,persistence,infra edge
+  class core center
 ```
 
-실선은 컴파일 의존이고, 점선은 실행할 때만 합쳐지는 의존입니다. 화살표는 항상 `core`를 향합니다.
+화살표는 의존 방향입니다. 실선은 컴파일 의존이고, 점선은 실행할 때만 합쳐지는 `runtimeOnly`입니다. 네 모듈은 모두 `core`만 바라봅니다.
 
 - **`api`와 `realtime`은 서로를 모릅니다.** 공유할 것이 생기면 `core`로 내립니다. 어긴 import는 컴파일 오류입니다.
 - **`persistence`·`infra`도 서로, 그리고 `api`·`realtime`을 모릅니다.** 구현은 조립 모듈만 모아 연결합니다.
@@ -50,31 +47,29 @@ flowchart TD
 flowchart LR
   web["heymoa-web"]
   ai["heymoa-ai"]
-  soniox["Soniox<br/>(실시간 STT)"]
-  pyannote["pyannote<br/>(화자 분리)"]
 
   subgraph jar["heymoa-server (jar 하나)"]
+    direction TB
     api["api"]
     realtime["realtime"]
   end
 
   db[("PostgreSQL")]
   valkey[("Valkey")]
-  s3[("S3")]
   sqs["SQS"]
+  pyannote["pyannote"]
+  soniox["Soniox"]
+  s3[("S3")]
 
-  web -- "REST · SSE" --> api
-  web -- "STOMP /ws/transcriptions" --> realtime
-  api -- "분석 · 채팅 요청" --> ai
-  ai -- "콜백 /internal/**" --> api
-  api --> pyannote
+  web -->|"REST · SSE"| api
+  web -->|"STOMP"| realtime
+  api <-->|"요청 · 콜백"| ai
   api --> sqs
-  realtime -- "오디오 스트림" --> soniox
+  api --> pyannote
+  realtime --> soniox
   realtime --> s3
-  api --> db
-  realtime --> db
-  api --> valkey
-  realtime -- "노트 토픽 pub/sub" --> valkey
+  jar --> db
+  jar --> valkey
 ```
 
 ## 모듈 설명
