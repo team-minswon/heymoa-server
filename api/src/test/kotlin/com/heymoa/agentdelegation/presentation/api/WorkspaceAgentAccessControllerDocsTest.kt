@@ -116,10 +116,7 @@ class WorkspaceAgentAccessControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        mockMvc.perform(
-            get("/v1/workspaces/{workspaceId}/agent-delegations", DocsFixtures.WORKSPACE_ID)
-                .accept(MediaType.APPLICATION_JSON),
-        )
+        performList()
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.delegations[0].delegationId").value(DELEGATION_ID))
             .andExpect(jsonPath("$.data.delegations[0].tokenHint").doesNotExist())
@@ -173,22 +170,21 @@ class WorkspaceAgentAccessControllerDocsTest : AbstractDocsTest() {
     fun `ADMIN 이 아니면 연결 목록을 볼 수 없다`() {
         every { getWorkspaceAgentDelegationsService(any(), any()) } throws WorkspaceAccessDeniedException()
 
-        mockMvc.perform(
-            get("/v1/workspaces/{workspaceId}/agent-delegations", DocsFixtures.WORKSPACE_ID)
-                .accept(MediaType.APPLICATION_JSON),
-        )
+        performList()
             .andExpect(status().isForbidden)
             .andExpect(jsonPath("$.error.code").value("WORKSPACE_ACCESS_DENIED"))
-            .andDo(
-                document(
-                    identifier = "getWorkspaceAgentDelegations_WorkspaceAccessDeniedException",
-                    resourceDetails = listResource().responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        pathParameters(workspaceIdParameter()),
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
+            .andDo(documentListError("getWorkspaceAgentDelegations_WorkspaceAccessDeniedException"))
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버가 아닌 워크스페이스의 연결 목록은 찾을 수 없다고 응답한다`() {
+        every { getWorkspaceAgentDelegationsService(any(), any()) } throws WorkspaceNotFoundException()
+
+        performList()
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+            .andDo(documentListError("getWorkspaceAgentDelegations_WorkspaceNotFoundException"))
     }
 
     @Test
@@ -221,17 +217,55 @@ class WorkspaceAgentAccessControllerDocsTest : AbstractDocsTest() {
         performRevoke()
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("AGENT_DELEGATION_NOT_FOUND"))
-            .andDo(
-                document(
-                    identifier = "revokeWorkspaceAgentDelegation_AgentDelegationNotFoundException",
-                    resourceDetails = revokeResource().responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        pathParameters(workspaceIdParameter(), delegationIdParameter()),
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
+            .andDo(documentRevokeError("revokeWorkspaceAgentDelegation_AgentDelegationNotFoundException"))
     }
+
+    @Test
+    @WithMockMember
+    fun `ADMIN 이 아니면 연결을 끊을 수 없다`() {
+        every { revokeWorkspaceAgentDelegationService(any(), any(), any()) } throws WorkspaceAccessDeniedException()
+
+        performRevoke()
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_ACCESS_DENIED"))
+            .andDo(documentRevokeError("revokeWorkspaceAgentDelegation_WorkspaceAccessDeniedException"))
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버가 아닌 워크스페이스의 연결을 끊으면 워크스페이스를 찾을 수 없다고 응답한다`() {
+        every { revokeWorkspaceAgentDelegationService(any(), any(), any()) } throws WorkspaceNotFoundException()
+
+        performRevoke()
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+            .andDo(documentRevokeError("revokeWorkspaceAgentDelegation_WorkspaceNotFoundException"))
+    }
+
+    private fun performList() = mockMvc.perform(
+        get(
+            "/v1/workspaces/{workspaceId}/agent-delegations",
+            DocsFixtures.WORKSPACE_ID,
+        ).accept(MediaType.APPLICATION_JSON),
+    )
+
+    private fun documentListError(identifier: String) = document(
+        identifier = identifier,
+        resourceDetails = listResource().responseSchema(Schema("AppErrorResponse")),
+        snippets = arrayOf(
+            pathParameters(workspaceIdParameter()),
+            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+        ),
+    )
+
+    private fun documentRevokeError(identifier: String) = document(
+        identifier = identifier,
+        resourceDetails = revokeResource().responseSchema(Schema("AppErrorResponse")),
+        snippets = arrayOf(
+            pathParameters(workspaceIdParameter(), delegationIdParameter()),
+            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+        ),
+    )
 
     private fun performRevoke() = mockMvc.perform(
         delete(
