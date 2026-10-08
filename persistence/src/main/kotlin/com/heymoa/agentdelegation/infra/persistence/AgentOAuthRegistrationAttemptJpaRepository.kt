@@ -1,24 +1,23 @@
 package com.heymoa.agentdelegation.infra.persistence
 
-import com.heymoa.agentdelegation.domain.AgentOAuthRegistrationAttempt
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
-interface AgentOAuthRegistrationAttemptJpaRepository : JpaRepository<AgentOAuthRegistrationAttempt, String> {
+interface AgentOAuthRegistrationAttemptJpaRepository : JpaRepository<AgentOAuthRegistrationAttemptEntity, String> {
     fun countByAttemptedAtAfter(after: Instant): Long
 
     fun countByIpAndAttemptedAtAfter(ip: String, after: Instant): Long
 
-    fun findFirstByAttemptedAtAfterOrderByAttemptedAtAsc(after: Instant): AgentOAuthRegistrationAttempt?
+    fun findFirstByAttemptedAtAfterOrderByAttemptedAtAsc(after: Instant): AgentOAuthRegistrationAttemptEntity?
 
     fun findFirstByIpAndAttemptedAtAfterOrderByAttemptedAtAsc(
         ip: String,
         after: Instant,
-    ): AgentOAuthRegistrationAttempt?
+    ): AgentOAuthRegistrationAttemptEntity?
 
     @Modifying
-    @Query("delete from AgentOAuthRegistrationAttempt a where a.attemptedAt < :before")
+    @Query("delete from AgentOAuthRegistrationAttemptEntity a where a.attemptedAt < :before")
     fun deleteByAttemptedAtBefore(before: Instant): Int
 }

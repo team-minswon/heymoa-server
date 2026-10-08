@@ -10,7 +10,7 @@ class AgentOAuthRegistrationAttemptRepositoryImpl(
     private val jpaRepository: AgentOAuthRegistrationAttemptJpaRepository,
 ) : AgentOAuthRegistrationAttemptRepository {
     override fun save(attempt: AgentOAuthRegistrationAttempt): AgentOAuthRegistrationAttempt =
-        jpaRepository.save(attempt)
+        jpaRepository.save(AgentOAuthRegistrationAttemptEntity.from(attempt)).toDomain()
 
     override fun countSince(since: Instant, ip: String?): Long = if (ip == null) {
         jpaRepository.countByAttemptedAtAfter(since)
@@ -19,9 +19,9 @@ class AgentOAuthRegistrationAttemptRepositoryImpl(
     }
 
     override fun findOldestSince(since: Instant, ip: String?): AgentOAuthRegistrationAttempt? = if (ip == null) {
-        jpaRepository.findFirstByAttemptedAtAfterOrderByAttemptedAtAsc(since)
+        jpaRepository.findFirstByAttemptedAtAfterOrderByAttemptedAtAsc(since)?.toDomain()
     } else {
-        jpaRepository.findFirstByIpAndAttemptedAtAfterOrderByAttemptedAtAsc(ip, since)
+        jpaRepository.findFirstByIpAndAttemptedAtAfterOrderByAttemptedAtAsc(ip, since)?.toDomain()
     }
 
     override fun deleteBefore(before: Instant): Long = jpaRepository.deleteByAttemptedAtBefore(before).toLong()

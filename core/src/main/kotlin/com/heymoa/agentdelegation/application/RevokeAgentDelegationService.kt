@@ -17,6 +17,7 @@ class RevokeAgentDelegationService(private val repository: AgentDelegationReposi
         val delegation =
             repository.findByIdAndUserIdForUpdate(delegationId, userId) ?: throw AgentDelegationNotFoundException()
         delegation.revoke(AgentDelegationRevokeReason.USER, clock.instant())
+        repository.save(delegation)
         log.info("외부 에이전트 위임 회수 완료: userId={}, delegationId={}, reason=user", userId, delegationId)
     }
 }

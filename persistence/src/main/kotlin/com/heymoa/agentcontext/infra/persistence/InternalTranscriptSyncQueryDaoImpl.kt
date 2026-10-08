@@ -3,8 +3,6 @@ package com.heymoa.agentcontext.infra.persistence
 import com.heymoa.agentcontext.application.InternalTranscriptSyncQueryDao
 import com.heymoa.agentcontext.application.dto.InternalTranscriptSegmentProjection
 import com.heymoa.agentcontext.application.dto.InternalTranscriptUpdateProjection
-import com.heymoa.agentcontext.application.dto.QInternalTranscriptSegmentProjection
-import com.heymoa.agentcontext.application.dto.QInternalTranscriptUpdateProjection
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.shared.domain.TranscriptionSessionStatus
@@ -29,6 +27,7 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
         return updateQuery()
             .where(if (followedNoteIds.isEmpty()) listed else listed.or(noteEntity.id.`in`(followedNoteIds)))
             .fetch()
+            .map { it.toProjection() }
     }
 
     override fun findSegmentsAfter(
@@ -37,7 +36,7 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
         limit: Int,
     ): List<InternalTranscriptSegmentProjection> = queryFactory
         .select(
-            QInternalTranscriptSegmentProjection(
+            QInternalTranscriptSegmentRow(
                 transcriptSegment.id,
                 transcriptSegment.sequence,
                 transcriptSegment.text,
@@ -52,14 +51,16 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
         .orderBy(transcriptSegment.sequence.asc())
         .limit(limit.toLong())
         .fetch()
+        .map { it.toProjection() }
 
     override fun findUpdate(noteId: String): InternalTranscriptUpdateProjection? = updateQuery()
         .where(noteEntity.id.eq(noteId))
         .fetchFirst()
+        ?.toProjection()
 
     private fun updateQuery() = queryFactory
         .select(
-            QInternalTranscriptUpdateProjection(
+            QInternalTranscriptUpdateRow(
                 noteEntity.id,
                 Expressions.asNumber(lastSequence()).coalesce(0L),
                 noteEntity.meetingStatus.eq(MeetingStatus.ENDED),

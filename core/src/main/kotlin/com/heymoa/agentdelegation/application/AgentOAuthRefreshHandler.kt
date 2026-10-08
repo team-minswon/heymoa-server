@@ -58,8 +58,10 @@ class AgentOAuthRefreshHandler(
             return
         }
         val delegationId = credential.delegationId
-        delegationRepository.findByIdForUpdate(delegationId)
-            ?.revoke(AgentDelegationRevokeReason.REFRESH_TOKEN_REUSED, now)
+        delegationRepository.findByIdForUpdate(delegationId)?.let { delegation ->
+            delegation.revoke(AgentDelegationRevokeReason.REFRESH_TOKEN_REUSED, now)
+            delegationRepository.save(delegation)
+        }
         log.warn(
             "외부 에이전트 OAuth refresh 재사용 회수: delegationId={}, authorizationId={}, reason=refresh_token_reused",
             delegationId,

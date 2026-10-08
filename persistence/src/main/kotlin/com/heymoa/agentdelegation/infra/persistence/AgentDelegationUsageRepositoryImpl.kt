@@ -8,11 +8,12 @@ import java.time.Instant
 @Repository
 class AgentDelegationUsageRepositoryImpl(private val jpaRepository: AgentDelegationUsageJpaRepository) :
     AgentDelegationUsageRepository {
-    override fun save(usage: AgentDelegationUsage): AgentDelegationUsage = jpaRepository.save(usage)
+    override fun save(usage: AgentDelegationUsage): AgentDelegationUsage =
+        jpaRepository.save(AgentDelegationUsageEntity.from(usage)).toDomain()
 
     override fun countSince(delegationId: String, since: Instant): Long =
         jpaRepository.countByDelegationIdAndOccurredAtAfter(delegationId, since)
 
     override fun findOldestSince(delegationId: String, since: Instant): AgentDelegationUsage? =
-        jpaRepository.findFirstByDelegationIdAndOccurredAtAfterOrderByOccurredAtAsc(delegationId, since)
+        jpaRepository.findFirstByDelegationIdAndOccurredAtAfterOrderByOccurredAtAsc(delegationId, since)?.toDomain()
 }

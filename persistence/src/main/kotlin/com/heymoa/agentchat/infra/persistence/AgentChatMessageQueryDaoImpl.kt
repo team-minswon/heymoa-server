@@ -2,19 +2,18 @@ package com.heymoa.agentchat.infra.persistence
 
 import com.heymoa.agentchat.application.AgentChatMessageQueryDao
 import com.heymoa.agentchat.application.dto.AgentChatMessageProjection
-import com.heymoa.agentchat.application.dto.QAgentChatMessageProjection
-import com.heymoa.agentchat.domain.QAgentChatMessage.Companion.agentChatMessage
 import com.heymoa.agentchat.domain.ScopeRef
 import com.querydsl.core.types.Expression
 import com.querydsl.core.types.Path
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.agentchat.infra.persistence.QAgentChatMessageEntity.Companion.agentChatMessageEntity as agentChatMessage
 
 @Repository
 class AgentChatMessageQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentChatMessageQueryDao {
     override fun findByChatId(chatId: String): List<AgentChatMessageProjection> = queryFactory
         .select(
-            QAgentChatMessageProjection(
+            QAgentChatMessageRow(
                 agentChatMessage.turnId,
                 agentChatMessage.role,
                 agentChatMessage.content,
@@ -31,6 +30,7 @@ class AgentChatMessageQueryDaoImpl(private val queryFactory: JPAQueryFactory) : 
         .where(agentChatMessage.chatId.eq(chatId))
         .orderBy(agentChatMessage.createdAt.asc(), agentChatMessage.id.asc())
         .fetch()
+        .map { it.toProjection() }
 
     /**
      * JSONB 컬럼은 nullable이라 경로가 `Path<List<ScopeRef>?>`인데, `@QueryProjection`이 만든

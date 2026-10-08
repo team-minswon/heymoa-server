@@ -1,11 +1,10 @@
 package com.heymoa.agentdelegation.application.dto
 
 import com.heymoa.agentdelegation.domain.AgentDelegationUsageOutcome
-import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 
 /** 사용 내역 한 줄. 도구를 부른 요청만 나온다 — 조회가 도구 이름이 있는 행으로 거른다. */
-data class AgentDelegationUsageProjection @QueryProjection constructor(
+data class AgentDelegationUsageProjection(
     val usageId: String,
     val toolName: String,
     val outcome: AgentDelegationUsageOutcome,

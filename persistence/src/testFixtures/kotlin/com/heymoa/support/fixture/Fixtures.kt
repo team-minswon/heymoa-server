@@ -3,11 +3,10 @@ package com.heymoa.support.fixture
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.ScopeRef
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
+import com.heymoa.agentdelegation.application.AgentCredentialRepository
+import com.heymoa.agentdelegation.application.AgentDelegationRepository
 import com.heymoa.agentdelegation.domain.AgentCredential
 import com.heymoa.agentdelegation.domain.AgentDelegation
-import com.heymoa.agentdelegation.infra.persistence.AgentCredentialJpaRepository
-import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.MeetingReviewRepository
@@ -111,7 +110,7 @@ class Fixtures(
     private val workspaceMemberStore: WorkspaceMemberStore,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteStore: NoteStore,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
+    private val agentChatStore: AgentChatStore,
     private val startAgentChatTurn: StartAgentChatTurnHandler,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val invitationTokenCodec: InvitationTokenCodec,
@@ -126,8 +125,8 @@ class Fixtures(
     private val transcriptSegmentRepository: TranscriptSegmentRepository,
     private val applyTranscriptAnalysisRun: ApplyTranscriptAnalysisRunService,
     private val proposalViewerQueryDao: ProposalViewerQueryDao,
-    private val agentDelegationJpaRepository: AgentDelegationJpaRepository,
-    private val agentCredentialJpaRepository: AgentCredentialJpaRepository,
+    private val agentDelegationRepository: AgentDelegationRepository,
+    private val agentCredentialRepository: AgentCredentialRepository,
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
@@ -183,7 +182,7 @@ class Fixtures(
      * 빈 제목을 `DEFAULT_TITLE` 로 정규화합니다. 제목이 단언 대상인 자리만 값을 줍니다.
      */
     fun agentChat(userId: String, workspaceId: String, title: String? = null): AgentChat =
-        agentChatJpaRepository.saveAndFlush(AgentChat.create(userId, workspaceId, title))
+        agentChatStore.saveAndFlush(AgentChat.create(userId, workspaceId, title))
 
     /**
      * PENDING 초대 하나입니다.
@@ -444,10 +443,8 @@ class Fixtures(
         authorizationId: String = UUID.randomUUID().toString(),
         now: Instant = Instant.now(),
     ): AgentDelegation {
-        val delegation = agentDelegationJpaRepository.saveAndFlush(
-            AgentDelegation.create(userId, workspaceId, name, now),
-        )
-        agentCredentialJpaRepository.saveAndFlush(
+        val delegation = agentDelegationRepository.save(AgentDelegation.create(userId, workspaceId, name, now))
+        agentCredentialRepository.save(
             AgentCredential.oauth(requireNotNull(delegation.id), registeredClientId, authorizationId),
         )
         return delegation

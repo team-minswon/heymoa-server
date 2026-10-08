@@ -1,26 +1,18 @@
 package com.heymoa.agentchat.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
+import java.time.Instant
 
 /**
  * 표시용 메시지 한 행.
  *
  * 스코프를 여기가 갖는다. 대화가 아니라 메시지다 — 같은 대화에서 매 질문의 범위가 다를 수
  * 있고, 히스토리의 USER 행이 「그때 무엇을 붙였나」를 그대로 들고 있어야 지난 질문의 칩이 그려진다.
+ *
+ * 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `AgentChatMessageEntity` 가 한다(APP-999). 한 번 쓰면 바뀌지 않는다.
+ * [id] 는 저장 전에는 null 이고 [createdAt] 은 저장 전에는 [Instant.EPOCH] 이다.
  */
-@Entity
-@Table(name = "agent_chat_messages")
 class AgentChatMessage private constructor(
-    @Column(name = "chat_id", length = 13, nullable = false)
+    val id: String?,
     val chatId: String,
     /**
      * 이 행이 어느 실행 소속인가. 실패한 턴의 도구 행이 어디 것인지 알아야 화면을 그리고,
@@ -30,12 +22,8 @@ class AgentChatMessage private constructor(
      * 턴을 지워도 이 값만 비워지고 행은 남는다(`ON DELETE SET NULL`): 대화 기록이 실행
      * 기록보다 오래 산다.
      */
-    @Column(name = "turn_id", length = 13)
     val turnId: String?,
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20, nullable = false)
     val role: AgentChatMessageRole,
-    @Column(columnDefinition = "TEXT", nullable = false)
     val content: String,
     /**
      * 이 턴에 사용자가 붙인 것. USER 행에만 있다.
@@ -43,27 +31,15 @@ class AgentChatMessage private constructor(
      * 인덱스를 두지 않는다 — 언제나 `chat_id`로 이미 좁혀진 행을 읽고, 스코프로 메시지를
      * 검색하는 요구가 없다. 생기면 그때 GIN을 얹는다.
      */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
     val scope: List<ScopeRef>?,
     /** 이 턴에 에이전트가 실제로 본 것. ASSISTANT 행에만 있다. */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
     val refs: List<ScopeRef>?,
-    @Column(name = "tool_name", length = 100)
     val toolName: String?,
-    @Column(name = "tool_decision", length = 20)
     val toolDecision: String?,
-    @Column(name = "tool_status", length = 20)
     val toolStatus: String?,
-    @Column(name = "tool_url", columnDefinition = "TEXT")
     val toolUrl: String?,
-) : AuditableEntity() {
-    @Id
-    @Tsid
-    @Column(length = 13, nullable = false, updatable = false)
-    val id: String? = null
-
+    val createdAt: Instant,
+) {
     init {
         require(content.isNotBlank()) { "메시지 내용은 비어 있을 수 없습니다." }
         when (role) {
@@ -116,6 +92,7 @@ class AgentChatMessage private constructor(
          */
         fun createUser(chatId: String, turnId: String?, content: String, scope: List<ScopeRef>): AgentChatMessage =
             AgentChatMessage(
+                null,
                 chatId,
                 turnId,
                 AgentChatMessageRole.USER,
@@ -126,6 +103,7 @@ class AgentChatMessage private constructor(
                 null,
                 null,
                 null,
+                Instant.EPOCH,
             )
 
         /**
@@ -136,6 +114,7 @@ class AgentChatMessage private constructor(
          * 어떻게 쪼개는지에 server 가 묶인다. 화면은 어차피 이어 붙여 그린다.
          */
         fun createThinking(chatId: String, turnId: String?, content: String): AgentChatMessage = AgentChatMessage(
+            null,
             chatId,
             turnId,
             AgentChatMessageRole.THINKING,
@@ -146,11 +125,13 @@ class AgentChatMessage private constructor(
             null,
             null,
             null,
+            Instant.EPOCH,
         )
 
         /** 확정된 답변. 실제로 본 것을 함께 굳힌다. */
         fun createAssistant(chatId: String, turnId: String?, content: String, refs: List<ScopeRef>): AgentChatMessage =
             AgentChatMessage(
+                null,
                 chatId,
                 turnId,
                 AgentChatMessageRole.ASSISTANT,
@@ -161,6 +142,7 @@ class AgentChatMessage private constructor(
                 null,
                 null,
                 null,
+                Instant.EPOCH,
             )
 
         /**
@@ -180,6 +162,7 @@ class AgentChatMessage private constructor(
             toolUrl: String?,
             refs: List<ScopeRef>? = null,
         ): AgentChatMessage = AgentChatMessage(
+            null,
             chatId,
             turnId,
             AgentChatMessageRole.TOOL,
@@ -190,6 +173,37 @@ class AgentChatMessage private constructor(
             toolDecision,
             toolStatus,
             toolUrl,
+            Instant.EPOCH,
+        )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        @Suppress("LongParameterList")
+        fun restore(
+            id: String,
+            chatId: String,
+            turnId: String?,
+            role: AgentChatMessageRole,
+            content: String,
+            scope: List<ScopeRef>?,
+            refs: List<ScopeRef>?,
+            toolName: String?,
+            toolDecision: String?,
+            toolStatus: String?,
+            toolUrl: String?,
+            createdAt: Instant,
+        ): AgentChatMessage = AgentChatMessage(
+            id,
+            chatId,
+            turnId,
+            role,
+            content,
+            scope,
+            refs,
+            toolName,
+            toolDecision,
+            toolStatus,
+            toolUrl,
+            createdAt,
         )
     }
 }

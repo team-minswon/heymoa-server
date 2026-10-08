@@ -7,8 +7,6 @@ import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
-import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.infra.TokenEncryptor
 import com.heymoa.integration.infra.persistence.ToolConnectionEntity
@@ -17,8 +15,10 @@ import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames
+import com.heymoa.support.fixture.AgentChatMessageStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.ToolApprovalStore
 import com.heymoa.support.fixture.TurnStreams
 import com.heymoa.support.mockserver.MockServers
 import io.restassured.RestAssured.given
@@ -39,8 +39,8 @@ import java.util.concurrent.TimeUnit
 
 /** 명령 셋 — 질문·승인·중지 — 과 히스토리. 프레임을 나르는 SSE 는 `AgentChatTurnEventsControllerApiTest` 가 본다. */
 class AgentChatControllerApiTest(
-    private val messageJpaRepository: AgentChatMessageJpaRepository,
-    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
+    private val messageStore: AgentChatMessageStore,
+    private val toolApprovalStore: ToolApprovalStore,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
     private val tokenEncryptor: TokenEncryptor,
     private val turnRepository: AgentChatTurnRepository,
@@ -58,7 +58,7 @@ class AgentChatControllerApiTest(
     private fun row(turnId: String) = requireNotNull(turnRepository.findById(turnId))
 
     private fun contents(chatId: String, role: AgentChatMessageRole) =
-        messageJpaRepository.findAll().filter { it.chatId == chatId && it.role == role }.map { it.content }
+        messageStore.findAll().filter { it.chatId == chatId && it.role == role }.map { it.content }
 
     private fun accepted() = MockResponse().setResponseCode(202)
 
@@ -70,7 +70,7 @@ class AgentChatControllerApiTest(
 
     private fun waitingApproval(f: MemberWithNote, chatId: String): String {
         val turnId = turn(f, chatId)
-        toolApprovalJpaRepository.saveAndFlush(
+        toolApprovalStore.saveAndFlush(
             ToolApproval.create(APPROVAL_ID, chatId, turnId, f.userId, "linear.create_issue", "이슈 생성", null),
         )
         turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
@@ -276,7 +276,7 @@ class AgentChatControllerApiTest(
 
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
         assertThat(
-            toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID)?.status,
+            toolApprovalStore.findByIdOrNull(APPROVAL_ID)?.status,
         ).isEqualTo(ToolApprovalStatus.RESOLVING)
         val recorded = requireNotNull(ai.takeRequest(5, TimeUnit.SECONDS))
         assertThat(recorded.path).isEqualTo("/internal/v1/agent-chats/$chatId/approvals/$APPROVAL_ID/resolve")
@@ -293,7 +293,7 @@ class AgentChatControllerApiTest(
 
         resolve(f, chatId).statusCode(HttpStatus.NOT_FOUND.value()).body("error.code", equalTo("APPROVAL_NOT_FOUND"))
 
-        assertThat(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(toolApprovalStore.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
     }
 
@@ -310,7 +310,7 @@ class AgentChatControllerApiTest(
             .header("Retry-After", "10")
             .body("error.code", equalTo("AGENT_CHAT_AI_BUSY"))
 
-        assertThat(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(toolApprovalStore.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
     }
 
@@ -325,7 +325,7 @@ class AgentChatControllerApiTest(
         val status = resolve(f, chatId).extract().statusCode()
 
         assertThat(status).isGreaterThanOrEqualTo(500)
-        assertThat(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(toolApprovalStore.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
     }
 
@@ -385,7 +385,7 @@ class AgentChatControllerApiTest(
         cancel(f, chatId, turnId).statusCode(HttpStatus.NO_CONTENT.value())
 
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.CANCELLED)
-        assertThat(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(toolApprovalStore.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
         history(f, chatId).statusCode(200).body("data.activeTurn", nullValue())
     }
 

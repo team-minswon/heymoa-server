@@ -78,6 +78,7 @@ class ResolveAgentDelegationHandler(
         val delegation = checkNotNull(delegationRepository.findByIdForUpdate(delegationId))
         if (!delegation.isActive(now)) return false
         delegation.touch(now)
+        delegationRepository.save(delegation)
         return true
     }
 }

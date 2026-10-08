@@ -3,8 +3,6 @@ package com.heymoa.note.infra.persistence
 import com.heymoa.agentchat.application.ToolApprovalRepository
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.ToolApproval
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
-import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.analysis.infra.persistence.AnalysisJobEntity
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
@@ -15,8 +13,10 @@ import com.heymoa.analysis.infra.persistence.MeetingItemJpaRepository
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.AgentChatStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.NoteStore
+import com.heymoa.support.fixture.ToolApprovalStore
 import com.heymoa.support.fixture.TranscriptGapStore
 import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
@@ -47,8 +47,8 @@ class NoteDeleteCascadeIT(
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val meetingItemJpaRepository: MeetingItemJpaRepository,
     private val meetingItemEvidenceJpaRepository: MeetingItemEvidenceJpaRepository,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
-    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
+    private val agentChatStore: AgentChatStore,
+    private val toolApprovalStore: ToolApprovalStore,
     private val toolApprovalRepository: ToolApprovalRepository,
     private val noteParticipantJpaRepository: NoteParticipantJpaRepository,
     private val noteParticipantRepository: NoteParticipantRepository,
@@ -126,8 +126,8 @@ class NoteDeleteCascadeIT(
         noteStore.flush()
 
         assertThat(noteStore.findById(fixture.noteId)).isEmpty
-        assertThat(agentChatJpaRepository.findById(chatId)).isPresent
-        assertThat(toolApprovalJpaRepository.findById(approvalId)).isPresent
+        assertThat(agentChatStore.findById(chatId)).isPresent
+        assertThat(toolApprovalStore.findById(approvalId)).isPresent
     }
 
     /** V30이 건 진짜 FK. 승인이 이제 노트가 아니라 **대화**에 매달린다. */
@@ -141,9 +141,9 @@ class NoteDeleteCascadeIT(
             ToolApproval.create(approvalId, chatId, null, fixture.userId, "notion.create_page", "회의록 페이지를 만듭니다", null),
         )
 
-        agentChatJpaRepository.deleteById(chatId)
-        agentChatJpaRepository.flush()
+        agentChatStore.deleteById(chatId)
+        agentChatStore.flush()
 
-        assertThat(toolApprovalJpaRepository.findById(approvalId)).isEmpty
+        assertThat(toolApprovalStore.findById(approvalId)).isEmpty
     }
 }

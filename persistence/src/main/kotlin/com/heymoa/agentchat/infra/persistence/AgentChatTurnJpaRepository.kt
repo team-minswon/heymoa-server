@@ -1,6 +1,5 @@
 package com.heymoa.agentchat.infra.persistence
 
-import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import jakarta.persistence.LockModeType
@@ -10,19 +9,19 @@ import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
-interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
+interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurnEntity, String> {
     /** 대화당 최대 하나다 — `uq_agent_chat_turns_live`가 그것을 보장한다. */
-    fun findFirstByChatIdAndStatusIn(chatId: String, statuses: Collection<AgentChatTurnStatus>): AgentChatTurn?
+    fun findFirstByChatIdAndStatusIn(chatId: String, statuses: Collection<AgentChatTurnStatus>): AgentChatTurnEntity?
 
     /** `uq_agent_chat_turns_live` 의 조건과 같은 집합을 넘기면 그 부분 인덱스를 탄다. */
-    fun findAllByStatusIn(statuses: Collection<AgentChatTurnStatus>): List<AgentChatTurn>
+    fun findAllByStatusIn(statuses: Collection<AgentChatTurnStatus>): List<AgentChatTurnEntity>
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select t from AgentChatTurn t where t.id = :id")
-    fun findForUpdate(id: String): AgentChatTurn?
+    @Query("select t from AgentChatTurnEntity t where t.id = :id")
+    fun findForUpdate(id: String): AgentChatTurnEntity?
 
     /** `ix_agent_chat_turns_chat_created`를 탄다. */
-    fun findFirstByChatIdOrderByCreatedAtDescIdDesc(chatId: String): AgentChatTurn?
+    fun findFirstByChatIdOrderByCreatedAtDescIdDesc(chatId: String): AgentChatTurnEntity?
 
     /**
      * 확정 전이. `where`에 「아직 안 끝났다」를 함께 건다 — 셋(중지·워치독·리더)이 같은 행을 노려도
@@ -34,7 +33,7 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
      */
     @Modifying(clearAutomatically = true)
     @Query(
-        "update AgentChatTurn t set t.status = :status, t.failureCode = :failureCode, t.updatedAt = :now " +
+        "update AgentChatTurnEntity t set t.status = :status, t.failureCode = :failureCode, t.updatedAt = :now " +
             "where t.id = :id and t.status in :live",
     )
     fun settleIfLive(
@@ -47,7 +46,7 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
 
     @Modifying(clearAutomatically = true)
     @Query(
-        "update AgentChatTurn t set t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.FAILED, " +
+        "update AgentChatTurnEntity t set t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.FAILED, " +
             "t.failureCode = :failureCode, t.updatedAt = :now where t.id = :id " +
             "and t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS " +
             "and t.updatedAt = :observedAt " +
@@ -63,7 +62,7 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
 
     @Modifying(clearAutomatically = true)
     @Query(
-        "update AgentChatTurn t set t.heartbeatToken = :token, t.updatedAt = :now " +
+        "update AgentChatTurnEntity t set t.heartbeatToken = :token, t.updatedAt = :now " +
             "where t.id = :id and t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS " +
             "and t.updatedAt = :observedAt",
     )
@@ -77,7 +76,7 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
      */
     @Modifying(clearAutomatically = true)
     @Query(
-        "update AgentChatTurn t set t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS, " +
+        "update AgentChatTurnEntity t set t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS, " +
             "t.updatedAt = :now, t.heartbeatToken = null where t.id = :id and t.status = " +
             "com.heymoa.agentchat.domain.AgentChatTurnStatus.WAITING_APPROVAL",
     )
@@ -90,7 +89,7 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
      */
     @Modifying(clearAutomatically = true)
     @Query(
-        "update AgentChatTurn t set t.status = " +
+        "update AgentChatTurnEntity t set t.status = " +
             "com.heymoa.agentchat.domain.AgentChatTurnStatus.WAITING_APPROVAL, " +
             "t.updatedAt = :now where t.id = :id and t.status = " +
             "com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS",

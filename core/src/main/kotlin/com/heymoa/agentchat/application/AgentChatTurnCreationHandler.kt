@@ -41,6 +41,8 @@ class AgentChatTurnCreationHandler(
         val turnId = requireNotNull(turn.id)
         messageRepository.save(AgentChatMessage.createUser(chatId, turnId, message, scope))
         chat.titleFromFirstQuestion(message)
+        // 모델은 변경 감지로 저장되지 않는다. 제목을 `touch` 의 flush 가 내보내게 그 앞에서 저장한다.
+        agentChatRepository.save(chat)
         // 목록 정렬이 참이 되는 자리다. 메시지도 턴도 다른 표라 대화 행을 건드리는 것이
         // 없으면 정렬이 조용히 생성 역순이 되고, 그 거짓이 화면상 멀쩡하다.
         agentChatRepository.touch(chatId, clock.instant())

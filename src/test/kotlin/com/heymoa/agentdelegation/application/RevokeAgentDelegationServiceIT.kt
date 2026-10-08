@@ -2,8 +2,8 @@ package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.application.exception.AgentDelegationNotFoundException
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
-import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.AgentDelegationStore
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -15,7 +15,7 @@ class RevokeAgentDelegationServiceIT(
     private val createAgentDelegationService: CreateAgentDelegationService,
     private val revokeAgentDelegationService: RevokeAgentDelegationService,
     private val resolveAgentDelegationHandler: ResolveAgentDelegationHandler,
-    private val delegationJpaRepository: AgentDelegationJpaRepository,
+    private val delegationStore: AgentDelegationStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
@@ -27,7 +27,7 @@ class RevokeAgentDelegationServiceIT(
         revokeAgentDelegationService(member.id!!, created.delegation.delegationId)
 
         assertThat(resolveAgentDelegationHandler.resolve(created.token, Instant.now())).isNull()
-        val stored = requireNotNull(delegationJpaRepository.findByIdOrNull(created.delegation.delegationId))
+        val stored = requireNotNull(delegationStore.findDelegationByIdOrNull(created.delegation.delegationId))
         assertThat(stored.revokeReason).isEqualTo(AgentDelegationRevokeReason.USER)
     }
 

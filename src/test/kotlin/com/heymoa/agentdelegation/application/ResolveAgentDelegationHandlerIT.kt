@@ -1,9 +1,9 @@
 package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.domain.AgentDelegation
-import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
+import com.heymoa.support.fixture.AgentDelegationStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.support.oauth.AgentOAuthTestClient
@@ -18,7 +18,7 @@ class ResolveAgentDelegationHandlerIT(
     private val createAgentDelegationService: CreateAgentDelegationService,
     private val resolveAgentDelegationHandler: ResolveAgentDelegationHandler,
     private val revokeAgentDelegationService: RevokeAgentDelegationService,
-    private val delegationJpaRepository: AgentDelegationJpaRepository,
+    private val delegationStore: AgentDelegationStore,
     private val workspaceMemberStore: WorkspaceMemberStore,
     private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
@@ -186,5 +186,5 @@ class ResolveAgentDelegationHandlerIT(
         assertThat(resolveAgentDelegationHandler.resolve("hmo_모르는토큰", Instant.now())).isNull()
     }
 
-    private fun stored(delegationId: String) = requireNotNull(delegationJpaRepository.findByIdOrNull(delegationId))
+    private fun stored(delegationId: String) = requireNotNull(delegationStore.findDelegationByIdOrNull(delegationId))
 }

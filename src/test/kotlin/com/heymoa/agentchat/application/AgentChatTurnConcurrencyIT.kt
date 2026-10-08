@@ -1,9 +1,9 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
-import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
+import com.heymoa.support.fixture.AgentChatMessageStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import org.assertj.core.api.Assertions.assertThat
@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
  */
 class AgentChatTurnConcurrencyIT(
     private val startHandler: StartAgentChatTurnHandler,
-    private val messageJpaRepository: AgentChatMessageJpaRepository,
+    private val messageStore: AgentChatMessageStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     private fun newChat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
@@ -45,6 +45,6 @@ class AgentChatTurnConcurrencyIT(
         assertThat((failure as AgentChatTurnInProgressException).activeTurnId).isNotNull()
 
         // 막힌 쪽의 질문 행이 남으면 히스토리에 같은 질문이 두 번 그려진다.
-        assertThat(messageJpaRepository.findAll().filter { it.chatId == chatId }).hasSize(1)
+        assertThat(messageStore.findAll().filter { it.chatId == chatId }).hasSize(1)
     }
 }

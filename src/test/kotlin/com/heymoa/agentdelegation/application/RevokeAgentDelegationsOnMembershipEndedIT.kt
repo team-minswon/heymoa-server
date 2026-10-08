@@ -1,9 +1,9 @@
 package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
-import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
+import com.heymoa.support.fixture.AgentDelegationStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.LeaveWorkspaceService
 import com.heymoa.workspace.application.RemoveWorkspaceMemberService
@@ -21,7 +21,7 @@ class RevokeAgentDelegationsOnMembershipEndedIT(
     private val resolveAgentDelegationHandler: ResolveAgentDelegationHandler,
     private val removeWorkspaceMemberService: RemoveWorkspaceMemberService,
     private val leaveWorkspaceService: LeaveWorkspaceService,
-    private val delegationJpaRepository: AgentDelegationJpaRepository,
+    private val delegationStore: AgentDelegationStore,
     private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
@@ -115,5 +115,5 @@ class RevokeAgentDelegationsOnMembershipEndedIT(
     }
 
     private fun reasonOf(delegationId: String) =
-        requireNotNull(delegationJpaRepository.findByIdOrNull(delegationId)).revokeReason
+        requireNotNull(delegationStore.findDelegationByIdOrNull(delegationId)).revokeReason
 }

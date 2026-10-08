@@ -25,6 +25,7 @@ class RevokeAgentDelegationsOnMembershipEnded(
         val now = clock.instant()
         repository.findUnrevokedByWorkspaceIdAndUserIdForUpdate(event.workspaceId, event.userId).forEach { delegation ->
             delegation.revoke(AgentDelegationRevokeReason.MEMBERSHIP_ENDED, now)
+            repository.save(delegation)
             log.info(
                 "떠난 멤버 외부 에이전트 위임 회수 완료: workspaceId={}, targetUserId={}, delegationId={}, reason={}",
                 event.workspaceId,

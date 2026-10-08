@@ -3,8 +3,6 @@ package com.heymoa.agentcontext.infra.persistence
 import com.heymoa.agentcontext.application.InternalAgentContextQueryDao
 import com.heymoa.agentcontext.application.dto.InternalNoteHeaderProjection
 import com.heymoa.agentcontext.application.dto.InternalWorkspaceNoteProjection
-import com.heymoa.agentcontext.application.dto.QInternalNoteHeaderProjection
-import com.heymoa.agentcontext.application.dto.QInternalWorkspaceNoteProjection
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.project.domain.QProject.Companion.project
@@ -18,7 +16,7 @@ import com.heymoa.analysis.infra.persistence.QMeetingReviewEntity.Companion.meet
 class InternalAgentContextQueryDaoImpl(private val queryFactory: JPAQueryFactory) : InternalAgentContextQueryDao {
     override fun findNotesByWorkspaceId(workspaceId: String): List<InternalWorkspaceNoteProjection> = queryFactory
         .select(
-            QInternalWorkspaceNoteProjection(
+            QInternalWorkspaceNoteRow(
                 noteEntity.id,
                 noteEntity.title,
                 noteEntity.meetingStatus,
@@ -43,10 +41,11 @@ class InternalAgentContextQueryDaoImpl(private val queryFactory: JPAQueryFactory
         .where(project.workspaceId.eq(workspaceId))
         .orderBy(noteEntity.createdAt.desc(), noteEntity.id.desc())
         .fetch()
+        .map { it.toProjection() }
 
     override fun findNoteHeaderById(noteId: String): InternalNoteHeaderProjection? = queryFactory
         .select(
-            QInternalNoteHeaderProjection(
+            QInternalNoteHeaderRow(
                 noteEntity.id,
                 noteEntity.title,
                 noteEntity.meetingStatus,
@@ -56,4 +55,5 @@ class InternalAgentContextQueryDaoImpl(private val queryFactory: JPAQueryFactory
         .from(noteEntity)
         .where(noteEntity.id.eq(noteId))
         .fetchFirst()
+        ?.toProjection()
 }
