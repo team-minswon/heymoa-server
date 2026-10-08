@@ -9,7 +9,11 @@ enum class MeetingAnalysisStage(
     val schemaVersion: Int?,
     val withSpeakers: Boolean,
 ) {
-    LEGACY(MeetingAnalysisSchema.LEGACY_REGIONS, null, true),
+    /**
+     * 새 heymoa-ai 는 RELATIONS 에 담당을 싣지 않고 ITEM_ENRICHMENT 로만 냅니다(APP-922). 그래서 두 단계 요청이 꺼진 옛 요청도
+     * 담당·기한을 받으려면 그 영역을 함께 요청합니다. 이미 보관된 옛 요청의 영역은 [MeetingAnalysisSchema.LEGACY_REGIONS] 그대로입니다.
+     */
+    LEGACY(MeetingAnalysisSchema.LEGACY_REGIONS + MeetingAnalysisRegion.ITEM_ENRICHMENT, null, true),
     SUMMARY_FIRST(
         listOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS),
         MeetingAnalysisSchema.V2,

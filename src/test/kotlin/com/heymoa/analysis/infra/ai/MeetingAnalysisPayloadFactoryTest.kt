@@ -110,7 +110,7 @@ class MeetingAnalysisPayloadFactoryTest :
 
                 body.has("schemaVersion") shouldBe false
                 regions(body) shouldContainExactly
-                    listOf("RELATIONS", "EVALUATION", "SUMMARY")
+                    listOf("RELATIONS", "EVALUATION", "SUMMARY", "ITEM_ENRICHMENT")
                 body["inputs"]["read"]["complete"].booleanValue() shouldBe true
             }
         }

@@ -257,7 +257,7 @@ class MeetingAnalysisRequestIT(
             body["requestedRegions"].values().map {
                 it.stringValue()
             },
-        ).containsExactly("RELATIONS", "EVALUATION", "SUMMARY")
+        ).containsExactly("RELATIONS", "EVALUATION", "SUMMARY", "ITEM_ENRICHMENT")
         val input = body["inputs"]
         val utterance = input["utterances"].single()
         assertThat(utterance["speakerId"].stringValue()).isEqualTo("label:S1")
