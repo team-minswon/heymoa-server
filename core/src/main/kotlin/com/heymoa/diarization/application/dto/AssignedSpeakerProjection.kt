@@ -1,7 +1,5 @@
 package com.heymoa.diarization.application.dto
 
-import com.querydsl.core.annotations.QueryProjection
-
 /**
  * 사람이 붙인 화자 하나 (APP-421 · APP-491 · APP-496).
  *
@@ -9,7 +7,7 @@ import com.querydsl.core.annotations.QueryProjection
  * 없어 그것으로는 가리킬 수가 없다. 겸용으로 두었던 계정 식별자는 web 전환이 배포된 뒤
  * APP-496 이 뗐다.
  */
-data class AssignedSpeakerProjection @QueryProjection constructor(
+data class AssignedSpeakerProjection(
     val speakerLabel: String,
     /** `null` 이면 「참석자 중에 없다」로 사람이 확정한 것이다. 미결정은 행이 아예 없다. */
     val participantId: String?,

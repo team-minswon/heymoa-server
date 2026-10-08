@@ -4,6 +4,10 @@ import com.heymoa.diarization.domain.DiarizationJob
 import java.time.Instant
 
 interface DiarizationJobRepository {
+    /**
+     * id 가 없으면 새 행이고, 있으면 저장된 행을 읽어 바뀐 값만 반영한다. 모델은 영속 컨텍스트에 붙어 있지 않아
+     * **바꾼 뒤에는 이 메서드를 불러야 DB 에 간다.** 반환값이 id 가 채워진 모델이다.
+     */
     fun save(job: DiarizationJob): DiarizationJob
 
     fun findById(id: String): DiarizationJob?
@@ -31,6 +35,7 @@ interface DiarizationJobRepository {
      *
      * **`SKIP LOCKED` 가 있어야** 서버 두 대가 같은 잡을 안 집는다. 그리고 **만료된 lease 를
      * 다시 집는 조건이 재개 경로다** — 죽은 서버의 잡이 여기로 돌아온다.
+     * 조립 시작([DiarizationJob.startAssembling])까지 저장소가 반영해 돌려준다.
      */
     fun claimNext(owner: String, now: Instant, leaseUntil: Instant): DiarizationJob?
 

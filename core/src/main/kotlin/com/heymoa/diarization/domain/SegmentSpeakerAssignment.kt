@@ -1,12 +1,5 @@
 package com.heymoa.diarization.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.Id
-import jakarta.persistence.Table
-
 /**
  * 사람이 **발화 하나**에만 참석자를 붙인 것.
  *
@@ -20,29 +13,23 @@ import jakarta.persistence.Table
  * **[participantId] 가 `NOT NULL` 이다.** [SpeakerAssignment] 의 `null` 은 「참석자 중에
  * 없다」로 사람이 확정한 값인데, 발화 단위에는 그 개념이 없다. 행이 없으면 「라벨을
  * 따른다」, 있으면 「이 사람」 — 두 상태뿐이다. 개별 지정 해제는 이 행을 지우는 것이다.
+ *
+ * 순수 도메인 모델이다 — JPA 를 모른다(APP-948). [id] 는 저장 전에는 null 이다. 바꾼 뒤에는 저장소의 `save` 를 명시해야 반영된다.
  */
-@Entity
-@Table(name = "segment_speaker_assignments")
 class SegmentSpeakerAssignment private constructor(
-    @Column(length = 13, nullable = false)
+    val id: String?,
     val noteId: String,
-    @Column(length = 13, nullable = false)
     val segmentId: String,
-) : AuditableEntity() {
-    @Id
-    @Tsid
-    @Column(length = 13, nullable = false, updatable = false)
-    val id: String? = null
-
+    participantId: String,
+    editedByUserId: String,
+) {
     /** **계정이 아니라 이 회의의 참여 기록**을 가리킨다 (APP-421 과 같은 규칙). */
-    @Column(length = 13, nullable = false)
-    var participantId: String = ""
-        protected set
+    var participantId: String = participantId
+        private set
 
     /** 늦게 온 기계 결과가 사람 정정을 덮지 못하게 하는 근거다. */
-    @Column(length = 13, nullable = false)
-    var editedByUserId: String = ""
-        protected set
+    var editedByUserId: String = editedByUserId
+        private set
 
     fun assignTo(participantId: String, editedByUserId: String) {
         this.participantId = participantId
@@ -51,6 +38,10 @@ class SegmentSpeakerAssignment private constructor(
 
     companion object {
         fun create(noteId: String, segmentId: String, participantId: String, editedByUserId: String) =
-            SegmentSpeakerAssignment(noteId, segmentId).apply { assignTo(participantId, editedByUserId) }
+            SegmentSpeakerAssignment(null, noteId, segmentId, participantId, editedByUserId)
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(id: String, noteId: String, segmentId: String, participantId: String, editedByUserId: String) =
+            SegmentSpeakerAssignment(id, noteId, segmentId, participantId, editedByUserId)
     }
 }

@@ -102,6 +102,7 @@ class AssignSegmentSpeakerService(
 
         if (existing != null) {
             existing.assignTo(participantId, userId)
+            assignmentRepository.save(existing)
         } else {
             assignmentRepository.save(
                 SegmentSpeakerAssignment.create(noteId, segmentId, participantId, userId),

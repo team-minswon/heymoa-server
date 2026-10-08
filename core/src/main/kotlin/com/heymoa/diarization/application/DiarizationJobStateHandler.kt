@@ -49,7 +49,9 @@ class DiarizationJobStateHandler(
     @Transactional
     fun releaseLease(jobId: String, owner: String) {
         val job = jobRepository.findByIdForUpdate(jobId) ?: return
-        if (!job.releaseLease(owner)) {
+        if (job.releaseLease(owner)) {
+            jobRepository.save(job)
+        } else {
             log.warn("화자 분리 잡 리스 반납 건너뜀: jobId={}, owner={}, reason=other_owner", jobId, owner)
         }
     }
@@ -66,7 +68,12 @@ class DiarizationJobStateHandler(
         owner: String,
         reason: String,
         submitStarted: Boolean,
-    ): DiarizationJob.Interruption? = jobRepository.findByIdForUpdate(jobId)?.interrupt(owner, reason, submitStarted)
+    ): DiarizationJob.Interruption? {
+        val job = jobRepository.findByIdForUpdate(jobId) ?: return null
+        val result = job.interrupt(owner, reason, submitStarted)
+        if (result != DiarizationJob.Interruption.NOT_OWNER) jobRepository.save(job)
+        return result
+    }
 
     /**
      * 합본이 S3 에 올라갔다. **여기서 죽으면 조립만 다시 한다** — 입력이 불변이라 같은 결과다.
@@ -104,7 +111,10 @@ class DiarizationJobStateHandler(
             return
         }
         // 수신 성공과 같은 잠금 아래 재확인합니다. 늦은 실패로 처리 출처를 지우지 않습니다.
-        if (!job.hasResult()) job.awaitReview(outcome, reason)
+        if (!job.hasResult()) {
+            job.awaitReview(outcome, reason)
+            jobRepository.save(job)
+        }
     }
 
     private companion object {

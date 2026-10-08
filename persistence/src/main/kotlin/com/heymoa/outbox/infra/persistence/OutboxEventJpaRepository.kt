@@ -1,12 +1,11 @@
 package com.heymoa.outbox.infra.persistence
 
-import com.heymoa.outbox.domain.OutboxEvent
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.Instant
 
-interface OutboxEventJpaRepository : JpaRepository<OutboxEvent, Long> {
+interface OutboxEventJpaRepository : JpaRepository<OutboxEventEntity, Long> {
     /**
      * **id 만 집으려고 native 다** (JPQL 도 `lock.timeout=-2` 힌트로 SKIP LOCKED 를 낸다 --
      * [com.heymoa.proposal.infra.persistence.TranscriptAnalysisRunJpaRepository]). SKIP LOCKED 를
@@ -39,12 +38,12 @@ interface OutboxEventJpaRepository : JpaRepository<OutboxEvent, Long> {
 
     /** enum 을 리터럴로 둔다 -- SQL 에 `'PENDING'` 이 박혀야 부분 인덱스 `idx_outbox_events_pending` 을 탄다. */
     @Query(
-        "SELECT MIN(e.createdAt) FROM OutboxEvent e WHERE e.status = com.heymoa.outbox.domain.OutboxEventStatus.PENDING",
+        "SELECT MIN(e.createdAt) FROM OutboxEventEntity e WHERE e.status = com.heymoa.outbox.domain.OutboxEventStatus.PENDING",
     )
     fun findOldestPendingCreatedAt(): Instant?
 
     @Query(
-        "SELECT e.eventType AS eventType, COUNT(e) AS amount FROM OutboxEvent e " +
+        "SELECT e.eventType AS eventType, COUNT(e) AS amount FROM OutboxEventEntity e " +
             "WHERE e.status = com.heymoa.outbox.domain.OutboxEventStatus.FAILED GROUP BY e.eventType",
     )
     fun countFailedByEventType(): List<FailedCount>

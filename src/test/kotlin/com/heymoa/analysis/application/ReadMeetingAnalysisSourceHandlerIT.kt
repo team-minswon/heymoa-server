@@ -163,8 +163,9 @@ class ReadMeetingAnalysisSourceHandlerIT(
                         val segment = requireNotNull(segments.findByNoteIdAndId(fixture.noteId, segmentId))
                         segment.assignSpeaker("A")
                         segments.save(segment)
-                        requireNotNull(jobs.findByProviderJobIdForUpdate("snapshot"))
-                            .completeMapping(listOf(DiarizationSegmentMapping(segmentId, "A")), Instant.now())
+                        val job = requireNotNull(jobs.findByProviderJobIdForUpdate("snapshot"))
+                        job.completeMapping(listOf(DiarizationSegmentMapping(segmentId, "A")), Instant.now())
+                        jobs.save(job)
                     }
                     apply(
                         ApplyTranscriptAnalysisRunCommand(

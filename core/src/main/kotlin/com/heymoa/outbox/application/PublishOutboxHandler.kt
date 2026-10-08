@@ -84,6 +84,7 @@ class PublishOutboxHandler(
             // 잘못된 행이 아니라 이 인스턴스가 모를 뿐이고 새 인스턴스가 집으면 된다.
             // 미루기만 하고 뒤에 밀린 것들이 같이 막히지 않게 한다
             event.deferUntil(now.plus(UNKNOWN_EVENT_BACKOFF))
+            repository.save(event)
             log.warn("아웃박스 발행 건너뜀: eventId={}, eventType={}, reason=no_dispatcher", event.id, event.eventType)
             return
         }
@@ -121,6 +122,8 @@ class PublishOutboxHandler(
                 )
             }
         }
+        // 모델은 영속 컨텍스트에 붙어 있지 않아 변경 감지로 반영되지 않는다. 발행·실패 표시를 명시로 쓴다
+        repository.save(event)
     }
 
     private fun elapsedSince(startedAt: Long) = Duration.ofNanos(System.nanoTime() - startedAt)

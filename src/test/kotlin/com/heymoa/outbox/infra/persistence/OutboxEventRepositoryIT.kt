@@ -39,7 +39,11 @@ class OutboxEventRepositoryIT(
     fun `보낸 것은 다시 안 집힌다`() {
         val pending = save()
         val published = save("AGG0000000002")
-        inTx { repository.claimPending(Instant.now(), 10).first { it.id == published }.markPublished(Instant.now()) }
+        inTx {
+            repository.claimPending(Instant.now(), 10).first { it.id == published }
+                .apply { markPublished(Instant.now()) }
+                .let(repository::save)
+        }
 
         val claimed = inTx { repository.claimPending(Instant.now(), 10) }
 
@@ -51,7 +55,9 @@ class OutboxEventRepositoryIT(
         val id = save()
         val now = Instant.now()
 
-        inTx { repository.claimPending(now, 10).single().markFailed("SqsUnavailable", now) }
+        inTx {
+            repository.claimPending(now, 10).single().apply { markFailed("SqsUnavailable", now) }.let(repository::save)
+        }
 
         assertThat(inTx { repository.claimPending(now, 10) }).isEmpty()
 
@@ -69,7 +75,7 @@ class OutboxEventRepositoryIT(
         var now = Instant.now()
         repeat(OutboxEvent.MAX_RETRY) {
             now = now.plusSeconds(3600)
-            inTx { repository.claimPending(now, 10).single().markFailed("Boom", now) }
+            inTx { repository.claimPending(now, 10).single().apply { markFailed("Boom", now) }.let(repository::save) }
         }
 
         val far = now.plusSeconds(86_400)
@@ -92,6 +98,7 @@ class OutboxEventRepositoryIT(
                     retrying -> event.markFailed("Boom", now)
                     published -> event.markPublished(now)
                 }
+                repository.save(event)
             }
         }
         assertThat(repository.countFailedByEventType()).containsExactlyInAnyOrderEntriesOf(
@@ -107,7 +114,7 @@ class OutboxEventRepositoryIT(
     fun `밀린 행이 나중에 들어온 신규 행에 안 밀린다`() {
         val t0 = Instant.now()
         val failed = save(now = t0)
-        inTx { repository.claimPending(t0, 10).single().markFailed("Boom", t0) }
+        inTx { repository.claimPending(t0, 10).single().apply { markFailed("Boom", t0) }.let(repository::save) }
         val fresh = save("AGG0000000002", now = t0.plusSeconds(60))
 
         val claimed = inTx { repository.claimPending(t0.plusSeconds(120), 10) }
@@ -134,12 +141,18 @@ class OutboxEventRepositoryIT(
         val second = save("AGG0000000002")
         val secondCreatedAt = inTx { repository.claimPendingById(second, Instant.now())!!.createdAt }
 
-        inTx { repository.claimPendingById(first, Instant.now())!!.markPublished(Instant.now()) }
+        inTx {
+            repository.claimPendingById(first, Instant.now())!!.apply { markPublished(Instant.now()) }
+                .let(repository::save)
+        }
 
         // 나간 행은 빠진다 -- 남은 것의 생성 시각이다
         assertThat(repository.findOldestPendingCreatedAt()).isEqualTo(secondCreatedAt)
 
-        inTx { repository.claimPendingById(second, Instant.now())!!.markPublished(Instant.now()) }
+        inTx {
+            repository.claimPendingById(second, Instant.now())!!.apply { markPublished(Instant.now()) }
+                .let(repository::save)
+        }
         assertThat(repository.findOldestPendingCreatedAt()).isNull()
     }
 

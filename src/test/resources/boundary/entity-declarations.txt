@@ -2,12 +2,6 @@
 # 영속 분리가 엔티티를 옮기면 그 줄을 지운다. 새 엔티티는 이 목록 밖이라 실패한다.
 com/heymoa/analysis/domain/Assignee.kt
 com/heymoa/common/infra/persistence/AuditableEntity.kt
-com/heymoa/diarization/domain/DiarizationJob.kt
-com/heymoa/diarization/domain/DiarizationSegmentMapping.kt
-com/heymoa/diarization/domain/DiarizationTurn.kt
-com/heymoa/diarization/domain/SegmentSpeakerAssignment.kt
-com/heymoa/diarization/domain/SpeakerAssignment.kt
-com/heymoa/outbox/domain/OutboxEvent.kt
 com/heymoa/project/domain/KnowledgeEndpoint.kt
 com/heymoa/project/domain/KnowledgeRelation.kt
 com/heymoa/project/domain/MeetingApproval.kt

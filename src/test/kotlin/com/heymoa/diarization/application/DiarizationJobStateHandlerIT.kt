@@ -223,6 +223,7 @@ class DiarizationJobStateHandlerIT(
                 TransactionTemplate(transactionManager).executeWithoutResult {
                     val current = requireNotNull(jobRepository.findByProviderJobIdForUpdate("race-source"))
                     current.completeMapping(emptyList(), Instant.now())
+                    jobRepository.save(current)
                     locked.countDown()
                     check(release.await(10, TimeUnit.SECONDS))
                 }

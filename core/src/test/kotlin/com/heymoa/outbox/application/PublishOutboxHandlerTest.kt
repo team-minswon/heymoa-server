@@ -34,6 +34,8 @@ class PublishOutboxHandlerTest :
                         },
                     )
                 }
+                // 모델은 같은 인스턴스를 돌려받는 것으로 충분하다(저장 반영은 영속 시험이 본다)
+                every { save(any()) } answers { firstArg() }
                 every { findOldestPendingCreatedAt() } answers
                     { t0.takeIf { event.status == OutboxEventStatus.PENDING } }
                 every { countFailedByEventType() } answers {

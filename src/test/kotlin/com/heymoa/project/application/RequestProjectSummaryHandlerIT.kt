@@ -1,12 +1,12 @@
 package com.heymoa.project.application
 
-import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.project.application.dto.UpdateProjectCommand
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.support.mockserver.MockServers
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -24,7 +24,7 @@ class RequestProjectSummaryHandlerIT(
     private val projects: ProjectRepository,
     private val capture: CaptureProjectSummaryRequestService,
     private val properties: AnalysisProperties,
-    private val outboxEvents: OutboxEventJpaRepository,
+    private val outboxEvents: OutboxEventStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
