@@ -3,6 +3,7 @@ package com.heymoa.agentdelegation.infra.persistence
 import com.heymoa.agentdelegation.application.AgentDelegationQueryDao
 import com.heymoa.agentdelegation.application.dto.AgentDelegationProjection
 import com.heymoa.agentdelegation.application.dto.AgentDelegationUsageProjection
+import com.heymoa.agentdelegation.application.dto.WorkspaceAgentDelegationProjection
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -10,6 +11,7 @@ import java.time.Instant
 import com.heymoa.agentdelegation.infra.persistence.QAgentCredentialEntity.Companion.agentCredentialEntity as agentCredential
 import com.heymoa.agentdelegation.infra.persistence.QAgentDelegationEntity.Companion.agentDelegationEntity as agentDelegation
 import com.heymoa.agentdelegation.infra.persistence.QAgentDelegationUsageEntity.Companion.agentDelegationUsageEntity as agentDelegationUsage
+import com.heymoa.user.infra.persistence.QUserEntity.Companion.userEntity as user
 import com.heymoa.workspace.infra.persistence.QWorkspaceEntity.Companion.workspaceEntity as workspace
 
 @Repository
@@ -38,6 +40,31 @@ class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : A
         .orderBy(agentDelegation.createdAt.desc(), agentDelegation.id.desc())
         .fetch()
         .map { it.toProjection() }
+
+    override fun findActiveByWorkspaceId(workspaceId: String, now: Instant): List<WorkspaceAgentDelegationProjection> =
+        queryFactory
+            .select(
+                QWorkspaceAgentDelegationRow(
+                    agentDelegation.id,
+                    agentDelegation.name,
+                    agentCredential.kind,
+                    agentDelegation.userId,
+                    user.name,
+                    agentDelegation.createdAt,
+                    agentDelegation.lastUsedAt,
+                ),
+            )
+            .from(agentDelegation)
+            .join(agentCredential).on(agentCredential.delegationId.eq(agentDelegation.id))
+            .join(user).on(user.id.eq(agentDelegation.userId))
+            .where(
+                agentDelegation.workspaceId.eq(workspaceId),
+                agentDelegation.revokedAt.isNull,
+                agentDelegation.expiresAt.gt(now),
+            )
+            .orderBy(agentDelegation.createdAt.desc(), agentDelegation.id.desc())
+            .fetch()
+            .map { it.toProjection() }
 
     override fun findUsages(
         delegationId: String,
