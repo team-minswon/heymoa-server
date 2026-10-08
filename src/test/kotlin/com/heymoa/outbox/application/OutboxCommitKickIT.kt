@@ -2,8 +2,8 @@ package com.heymoa.outbox.application
 
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.outbox.domain.OutboxEventStatus
-import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.OutboxEventStore
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit
 @Import(OutboxCommitKickIT.ProbeConfig::class)
 class OutboxCommitKickIT(
     private val repository: OutboxEventRepository,
-    private val jpa: OutboxEventJpaRepository,
+    private val jpa: OutboxEventStore,
     private val handler: PublishOutboxHandler,
     private val probe: KickProbeDispatcher,
     private val transactionTemplate: TransactionTemplate,

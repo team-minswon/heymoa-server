@@ -59,7 +59,7 @@ class OutboxPersistenceBehaviorIT(
         val published = save(now)
         val deferred = save(now.plusSeconds(3600))
         transactionTemplate.executeWithoutResult {
-            repository.claimPendingById(published, now)!!.markPublished(now)
+            repository.claimPendingById(published, now)!!.apply { markPublished(now) }.let(repository::save)
         }
 
         transactionTemplate.executeWithoutResult {

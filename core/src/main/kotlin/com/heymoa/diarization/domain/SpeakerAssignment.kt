@@ -1,12 +1,5 @@
 package com.heymoa.diarization.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.Id
-import jakarta.persistence.Table
-
 /**
  * 사람이 화자에 참석자를 붙인 것 (APP-421).
  *
@@ -19,29 +12,23 @@ import jakarta.persistence.Table
  * **한 사람이 여러 화자를 맡을 수 있다.** V41 이 `(note_id, participant_id)` 유니크를 뗐다 —
  * pyannote 가 한 사람을 둘로 쪼갠 회의에서 그것이 유일한 정정이라서다. 그래서 참여 기록으로
  * 이 표를 찾을 때는 **여러 행이 나올 수 있다.**
+ *
+ * 순수 도메인 모델이다 — JPA 를 모른다(APP-948). [id] 는 저장 전에는 null 이다. 바꾼 뒤에는 저장소의 `save` 를 명시해야 반영된다.
  */
-@Entity
-@Table(name = "speaker_assignments")
 class SpeakerAssignment private constructor(
-    @Column(length = 13, nullable = false)
+    val id: String?,
     val noteId: String,
-    @Column(length = 8, nullable = false)
     val speakerLabel: String,
-) : AuditableEntity() {
-    @Id
-    @Tsid
-    @Column(length = 13, nullable = false, updatable = false)
-    val id: String? = null
-
+    participantId: String?,
+    editedByUserId: String,
+) {
     /** **계정이 아니라 이 회의의 참여 기록**을 가리킨다. `null` 은 「참석자 중에 없다」. */
-    @Column(length = 13)
-    var participantId: String? = null
-        protected set
+    var participantId: String? = participantId
+        private set
 
     /** 늦게 온 기계 결과가 사람 정정을 덮지 못하게 하는 근거다. */
-    @Column(length = 13, nullable = false)
-    var editedByUserId: String = ""
-        protected set
+    var editedByUserId: String = editedByUserId
+        private set
 
     fun assignTo(participantId: String?, editedByUserId: String) {
         this.participantId = participantId
@@ -50,6 +37,10 @@ class SpeakerAssignment private constructor(
 
     companion object {
         fun create(noteId: String, speakerLabel: String, participantId: String?, editedByUserId: String) =
-            SpeakerAssignment(noteId, speakerLabel).apply { assignTo(participantId, editedByUserId) }
+            SpeakerAssignment(null, noteId, speakerLabel, participantId, editedByUserId)
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(id: String, noteId: String, speakerLabel: String, participantId: String?, editedByUserId: String) =
+            SpeakerAssignment(id, noteId, speakerLabel, participantId, editedByUserId)
     }
 }

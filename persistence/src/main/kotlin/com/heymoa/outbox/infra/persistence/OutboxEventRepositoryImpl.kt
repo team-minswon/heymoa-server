@@ -4,6 +4,7 @@ import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.application.OutboxEventSaved
 import com.heymoa.outbox.domain.OutboxEvent
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -15,11 +16,21 @@ class OutboxEventRepositoryImpl(
     private val events: ApplicationEventPublisher,
 ) : OutboxEventRepository {
     /**
-     * 저장한 행을 알린다. **호출한 쪽 트랜잭션이 커밋돼야 받는 쪽이 움직인다**
+     * id 가 없으면 새 행이다 -- 저장하고 알린다. **호출한 쪽 트랜잭션이 커밋돼야 받는 쪽이 움직인다**
      * (`@TransactionalEventListener`) -- 트랜잭션 밖에서 저장하면 알림이 버려지고 poller 가 보낸다.
+     * id 가 있으면 집어 온 행의 발행·실패 표시를 반영하는 것이라 알리지 않는다(이미 알림을 받아 움직이는 중이다).
+     * 반환값은 id 와 감사 시각이 채워진 모델이다.
      */
-    override fun save(event: OutboxEvent): OutboxEvent = jpa.save(event).also {
-        events.publishEvent(OutboxEventSaved(requireNotNull(it.id)))
+    override fun save(event: OutboxEvent): OutboxEvent {
+        val id = event.id
+        if (id != null) {
+            val entity = requireNotNull(jpa.findByIdOrNull(id)) { "아웃박스 행이 없습니다: id=$id" }
+            entity.reflect(event)
+            return jpa.save(entity).toDomain()
+        }
+        val saved = jpa.save(OutboxEventEntity.from(event))
+        events.publishEvent(OutboxEventSaved(requireNotNull(saved.id)))
+        return saved.toDomain()
     }
 
     /**
@@ -31,11 +42,13 @@ class OutboxEventRepositoryImpl(
      */
     @Transactional(propagation = Propagation.MANDATORY)
     override fun claimPending(now: Instant, limit: Int): List<OutboxEvent> =
-        jpa.findAllById(jpa.claimPendingIds(now, limit)).sortedWith(compareBy({ it.nextAttemptAt }, { it.id }))
+        jpa.findAllById(jpa.claimPendingIds(now, limit))
+            .sortedWith(compareBy({ it.nextAttemptAt }, { it.id }))
+            .map { it.toDomain() }
 
     @Transactional(propagation = Propagation.MANDATORY)
     override fun claimPendingById(id: Long, now: Instant): OutboxEvent? =
-        jpa.claimPendingId(id, now).firstOrNull()?.let { jpa.findById(it).orElse(null) }
+        jpa.claimPendingId(id, now).firstOrNull()?.let { jpa.findByIdOrNull(it) }?.toDomain()
 
     override fun findOldestPendingCreatedAt(): Instant? = jpa.findOldestPendingCreatedAt()
 

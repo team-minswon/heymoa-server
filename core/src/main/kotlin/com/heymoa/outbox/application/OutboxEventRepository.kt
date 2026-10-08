@@ -4,6 +4,11 @@ import com.heymoa.outbox.domain.OutboxEvent
 import java.time.Instant
 
 interface OutboxEventRepository {
+    /**
+     * id 가 없으면 새 행이라 저장하고 [OutboxEventSaved] 로 알린다. id 가 있으면 [claimPending] 으로 집은 행의 발행·실패 표시를
+     * 반영한다(알리지 않는다). 모델은 영속 컨텍스트에 붙어 있지 않아 **바꾼 뒤에는 이 메서드를 불러야 DB 에 간다.**
+     * 반환값이 id(일련 번호)와 감사 시각이 채워진 모델이다.
+     */
     fun save(event: OutboxEvent): OutboxEvent
 
     /**

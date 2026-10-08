@@ -79,6 +79,7 @@ class AssignSpeakerLabelHandler(
         val existing = assignmentRepository.findByNoteIdAndSpeakerLabel(noteId, label)
         if (existing != null) {
             existing.assignTo(participantId, userId)
+            assignmentRepository.save(existing)
         } else {
             assignmentRepository.save(SpeakerAssignment.create(noteId, label, participantId, userId))
         }

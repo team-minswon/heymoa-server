@@ -4,15 +4,15 @@ import com.heymoa.analysis.application.MeetingAnalysisSourceQueryDao
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationSegmentMapping
-import com.heymoa.diarization.domain.QDiarizationJob.Companion.diarizationJob
-import com.heymoa.diarization.domain.QDiarizationSegmentMapping
-import com.heymoa.diarization.domain.QSpeakerAssignment.Companion.speakerAssignment
+import com.heymoa.diarization.infra.persistence.QDiarizationSegmentMappingEmbeddable
 import com.heymoa.note.application.NoteAgendaRepository
 import com.heymoa.note.application.NoteParticipantHandler
 import com.heymoa.proposal.application.ProposalViewerQueryDao
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.diarization.infra.persistence.QDiarizationJobEntity.Companion.diarizationJobEntity as diarizationJob
+import com.heymoa.diarization.infra.persistence.QSpeakerAssignmentEntity.Companion.speakerAssignmentEntity as speakerAssignment
 import com.heymoa.proposal.infra.persistence.QProposalChangeEntity.Companion.proposalChangeEntity as proposalChange
 import com.heymoa.proposal.infra.persistence.QTranscriptAnalysisRunEntity.Companion.transcriptAnalysisRunEntity as transcriptAnalysisRun
 
@@ -30,7 +30,7 @@ class MeetingAnalysisSourceQueryDaoImpl(
         val job = query.select(diarizationJob.id, diarizationJob.outcome, diarizationJob.mappedAt)
             .from(diarizationJob).where(diarizationJob.noteId.eq(noteId)).fetchOne()
         val jobId = job?.get(diarizationJob.id)
-        val mapping = QDiarizationSegmentMapping("mapping")
+        val mapping = QDiarizationSegmentMappingEmbeddable("mapping")
         val result = if (jobId != null && job.get(diarizationJob.mappedAt) != null) {
             query.select(mapping.segmentId, mapping.speakerLabel).from(diarizationJob)
                 .join(diarizationJob.mappings, mapping).where(diarizationJob.id.eq(jobId)).fetch()

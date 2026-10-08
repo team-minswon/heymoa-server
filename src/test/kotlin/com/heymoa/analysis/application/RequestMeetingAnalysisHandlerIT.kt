@@ -5,7 +5,6 @@ import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
-import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
@@ -22,6 +21,7 @@ import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.TranscriptSegmentRepository
@@ -44,7 +44,7 @@ class RequestMeetingAnalysisHandlerIT(
     private val sessions: TranscriptionSessionStore,
     private val diarizations: DiarizationJobRepository,
     private val sources: MeetingAnalysisSourceQueryDao,
-    private val outboxEvents: OutboxEventJpaRepository,
+    private val outboxEvents: OutboxEventStore,
     private val flows: ReadMeetingAnalysisFlowHandler,
 ) : AbstractIntegrationTest() {
     @Test

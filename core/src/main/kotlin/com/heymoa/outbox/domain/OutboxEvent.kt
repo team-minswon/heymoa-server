@@ -1,16 +1,5 @@
 package com.heymoa.outbox.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.GeneratedValue
-import jakarta.persistence.GenerationType
-import jakarta.persistence.Id
-import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 import java.time.Duration
 import java.time.Instant
 
@@ -24,57 +13,44 @@ import java.time.Instant
  *
  * [id] 가 그대로 FIFO 의 `MessageDeduplicationId` 다. poller 가 보내고 표시하기 전에 죽어
  * 같은 행을 다시 보내도 5분 창 안이면 SQS 가 거른다.
+ *
+ * 순수 도메인 모델이다 — JPA 를 모른다(APP-948). [id](일련 번호)와 감사 시각은 **저장 전에는 null** 이고 저장소의 `save` 가
+ * 돌려준 인스턴스에 채워진다. 바꾼 뒤에는 `save` 를 명시해야 반영된다.
  */
-@Entity
-@Table(name = "outbox_events")
 class OutboxEvent private constructor(
-    @Column(nullable = false, updatable = false)
+    val id: Long?,
     val eventType: String,
     /** FIFO 의 `MessageGroupId`. 직렬화 단위이고 처리 대상([aggregateId])과 다른 값이다. */
-    @Column(updatable = false)
     val groupKey: String?,
-    @Column(nullable = false, updatable = false)
     val aggregateId: String,
-    /**
-     * 보낼 본문. **식별자만 싣는다** -- 2KB 를 넘기면 DB 가 거부한다.
-     *
-     * 매핑이 hypersistence 의 `JsonType` 이 아닌 이유 -- 그것은 Jackson 2 에 묶여 있어
-     * Jackson 3 에서 `EntityManagerFactory` 자체가 안 뜬다. 이 저장소가 다른 곳에서 이미
-     * 쓰는 Hibernate 네이티브 매핑이다.
-     */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb", nullable = false, updatable = false)
+    /** 보낼 본문. **식별자만 싣는다** -- 2KB 를 넘기면 DB 가 거부한다. */
     val payload: Map<String, Any?>,
-    now: Instant,
-) : AuditableEntity() {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long? = null
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    var status: OutboxEventStatus = OutboxEventStatus.PENDING
-        protected set
-
-    @Column(nullable = false)
-    var retryCount: Int = 0
-        protected set
-
-    @Column
-    var lastError: String? = null
-        protected set
-
+    status: OutboxEventStatus,
+    retryCount: Int,
+    lastError: String?,
     /**
      * poller 가 **이 값으로 정렬한다.** 그래서 만들 때부터 실제 시각이어야 한다 -- 상수를
      * 넣으면 백오프로 밀린 행이 그 뒤에 들어온 신규 행에 영원히 추월당한다.
      */
-    @Column(nullable = false)
-    var nextAttemptAt: Instant = now
-        protected set
+    nextAttemptAt: Instant,
+    publishedAt: Instant?,
+    val createdAt: Instant?,
+    val updatedAt: Instant?,
+) {
+    var status: OutboxEventStatus = status
+        private set
 
-    @Column
-    var publishedAt: Instant? = null
-        protected set
+    var retryCount: Int = retryCount
+        private set
+
+    var lastError: String? = lastError
+        private set
+
+    var nextAttemptAt: Instant = nextAttemptAt
+        private set
+
+    var publishedAt: Instant? = publishedAt
+        private set
 
     fun markPublished(at: Instant) {
         status = OutboxEventStatus.PUBLISHED
@@ -130,6 +106,38 @@ class OutboxEvent private constructor(
             groupKey: String? = null,
             payload: Map<String, Any?>,
             now: Instant,
-        ) = OutboxEvent(eventType, groupKey, aggregateId, payload, now)
+        ) = OutboxEvent(
+            id = null,
+            eventType = eventType,
+            groupKey = groupKey,
+            aggregateId = aggregateId,
+            payload = payload,
+            status = OutboxEventStatus.PENDING,
+            retryCount = 0,
+            lastError = null,
+            nextAttemptAt = now,
+            publishedAt = null,
+            createdAt = null,
+            updatedAt = null,
+        )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: Long,
+            eventType: String,
+            groupKey: String?,
+            aggregateId: String,
+            payload: Map<String, Any?>,
+            status: OutboxEventStatus,
+            retryCount: Int,
+            lastError: String?,
+            nextAttemptAt: Instant,
+            publishedAt: Instant?,
+            createdAt: Instant,
+            updatedAt: Instant,
+        ) = OutboxEvent(
+            id, eventType, groupKey, aggregateId, payload, status, retryCount, lastError, nextAttemptAt,
+            publishedAt, createdAt, updatedAt,
+        )
     }
 }

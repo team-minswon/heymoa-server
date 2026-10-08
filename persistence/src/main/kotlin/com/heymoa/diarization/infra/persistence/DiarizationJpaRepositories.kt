@@ -1,7 +1,5 @@
 package com.heymoa.diarization.infra.persistence
 
-import com.heymoa.diarization.domain.DiarizationJob
-import com.heymoa.diarization.domain.DiarizationTurn
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
@@ -10,21 +8,21 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.Instant
 
-interface DiarizationJobJpaRepository : JpaRepository<DiarizationJob, String> {
+interface DiarizationJobJpaRepository : JpaRepository<DiarizationJobEntity, String> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select j from DiarizationJob j where j.id = :id")
-    fun findByIdForUpdate(@Param("id") id: String): DiarizationJob?
+    @Query("select j from DiarizationJobEntity j where j.id = :id")
+    fun findByIdForUpdate(@Param("id") id: String): DiarizationJobEntity?
 
     /** 매핑을 JOIN 으로 싣지 않는다. 잡 행의 `raw_result`(최대 2MB)가 매핑 줄 수만큼 복제된다 (APP-744). */
-    fun findByNoteId(noteId: String): DiarizationJob?
+    fun findByNoteId(noteId: String): DiarizationJobEntity?
 
     fun existsByNoteId(noteId: String): Boolean
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select j from DiarizationJob j where j.providerJobId = :providerJobId")
-    fun findByProviderJobIdForUpdate(@Param("providerJobId") providerJobId: String): DiarizationJob?
+    @Query("select j from DiarizationJobEntity j where j.providerJobId = :providerJobId")
+    fun findByProviderJobIdForUpdate(@Param("providerJobId") providerJobId: String): DiarizationJobEntity?
 
-    @Query("select j.noteId from DiarizationJob j where j.providerJobId = :providerJobId")
+    @Query("select j.noteId from DiarizationJobEntity j where j.providerJobId = :providerJobId")
     fun findNoteIdByProviderJobId(@Param("providerJobId") providerJobId: String): String?
 
     /**
@@ -34,7 +32,7 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJob, String> {
     @Modifying(clearAutomatically = true)
     @Query(
         """
-        update DiarizationJob j
+        update DiarizationJobEntity j
            set j.mergedS3Key = :key, j.mergedSamples = :samples, j.mergedResampled = false, j.updatedAt = :now
          where j.id = :id and j.leaseOwner = :owner
            and j.stage = com.heymoa.diarization.domain.DiarizationStage.ASSEMBLING
@@ -51,7 +49,7 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJob, String> {
     @Modifying(clearAutomatically = true)
     @Query(
         """
-        update DiarizationJob j
+        update DiarizationJobEntity j
            set j.providerJobId = :providerJobId, j.submittedAt = :now, j.updatedAt = :now,
                j.stage = com.heymoa.diarization.domain.DiarizationStage.SUBMITTED,
                j.leaseOwner = null, j.leaseExpiresAt = null
@@ -92,18 +90,18 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJob, String> {
 
     @Query(
         """
-        select j from DiarizationJob j
+        select j from DiarizationJobEntity j
          where j.stage = com.heymoa.diarization.domain.DiarizationStage.SUBMITTED
            and j.providerJobId is not null
            and j.submittedAt < :before
          order by j.submittedAt
         """,
     )
-    fun findStaleSubmitted(@Param("before") before: Instant): List<DiarizationJob>
+    fun findStaleSubmitted(@Param("before") before: Instant): List<DiarizationJobEntity>
 }
 
-interface DiarizationTurnJpaRepository : JpaRepository<DiarizationTurn, String> {
+interface DiarizationTurnJpaRepository : JpaRepository<DiarizationTurnEntity, String> {
     fun countByDiarizationJobId(diarizationJobId: String): Long
 
-    fun findAllByDiarizationJobIdOrderByStartedAtMs(diarizationJobId: String): List<DiarizationTurn>
+    fun findAllByDiarizationJobIdOrderByStartedAtMs(diarizationJobId: String): List<DiarizationTurnEntity>
 }

@@ -90,6 +90,6 @@ class DiarizationJobJpaRepositoryIT(
     }
 
     private companion object {
-        val MAPPINGS = "${DiarizationJob::class.java.name}.mappings"
+        val MAPPINGS = "${DiarizationJobEntity::class.java.name}.mappings"
     }
 }

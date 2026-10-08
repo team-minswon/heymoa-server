@@ -1,7 +1,7 @@
 package com.heymoa.workspace.infra.persistence
 
-import com.heymoa.diarization.domain.QSegmentSpeakerAssignment
-import com.heymoa.diarization.domain.QSpeakerAssignment
+import com.heymoa.diarization.infra.persistence.QSegmentSpeakerAssignmentEntity
+import com.heymoa.diarization.infra.persistence.QSpeakerAssignmentEntity
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.note.infra.persistence.QNoteParticipantEntity
 import com.heymoa.workspace.application.WorkspaceGuestLinkQueryDao
@@ -27,8 +27,8 @@ class WorkspaceGuestLinkQueryDaoImpl(private val queryFactory: JPAQueryFactory) 
     override fun findLinkPlan(guestId: String, targetUserId: String): List<GuestLinkPlanProjection> {
         val guestParticipant = QNoteParticipantEntity("guestParticipant")
         val accountParticipant = QNoteParticipantEntity("accountParticipant")
-        val guestAssignment = QSpeakerAssignment("guestAssignment")
-        val guestSegmentAssignment = QSegmentSpeakerAssignment("guestSegmentAssignment")
+        val guestAssignment = QSpeakerAssignmentEntity("guestAssignment")
+        val guestSegmentAssignment = QSegmentSpeakerAssignmentEntity("guestSegmentAssignment")
 
         // **발화 단위 지정도 화자로 센다.** 라벨은 없고 그 줄만 지정한 기록을 지우면 그 지정이
         // CASCADE 로 사라진다 — 사람이 한 줄씩 콕 집어 고쳐 둔 것이 연동 한 번에 날아간다.

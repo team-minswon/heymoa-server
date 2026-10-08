@@ -1,11 +1,11 @@
 package com.heymoa.project.application
 
-import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.OutboxEventStore
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -17,7 +17,7 @@ import java.nio.file.Path
 
 class CaptureProjectSummaryRequestServiceIT(
     private val capture: CaptureProjectSummaryRequestService,
-    private val outboxEvents: OutboxEventJpaRepository,
+    private val outboxEvents: OutboxEventStore,
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
     private val summaryViews: ProjectConceptSummaryQueryDao,
