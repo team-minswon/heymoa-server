@@ -44,7 +44,6 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // `SecurityConfig` 의 actuator 체인(`EndpointRequest`)이 기동 때 읽는다. 서버에서는 조립 모듈이 actuator 스타터를 얹는다
     testRuntimeOnly("org.springframework.boot:spring-boot-starter-actuator")
-    testImplementation(libs.kotest.assertions.core)
     testImplementation(libs.mockk)
     testImplementation(libs.springmockk)
     testImplementation(testFixtures(project(":core")))

@@ -25,7 +25,7 @@
 - Q 타입은 엔티티가 있는 모듈의 KSP 가 만듭니다. `@QueryProjection` 투영 DTO 는 `persistence` 에 두고 `core` 의 포트는 그것을 모르는 일반 타입을 돌려줍니다.
 - `core` 는 JPA·Hibernate·Querydsl·Spring Data 를 의존하지 않고 영속 규약 플러그인도 붙이지 않습니다(I46, APP-950). 영속이 필요한 것은 `persistence` 로 옮깁니다. TSID(`io.hypersistence.tsid.TSID`)는 영속 유틸이 아니라 TSID 라이브러리(`libs.hypersistence.tsid`)이고, 쓰는 모듈이 직접 선언합니다.
 - `core` 가 쓰는 라이브러리는 `core/build.gradle.kts` 에 직접 선언합니다. 조립 모듈이 끌어오던 전이 의존에 기대면 `:core:build` 가 단독으로 안 됩니다(지금 더해 둔 것: `micrometer-core`·`jackson-annotations`·`jackson-databind`·`starter-validation`·`spring-security-oauth2-jose`·`spring-web`·`jackson-module-kotlin`·`resilience4j-spring-boot4`·`spring-boot-restclient`, 조립 모듈이 이미 같은 버전으로 쓰는 것입니다). 모듈이 갈리면 다른 모듈의 공개 프로퍼티는 스마트 캐스트가 안 되니 지역 변수로 받습니다. **`./gradlew :core:build` 가 조립 모듈 없이 통과해야 합니다.**
-- 영속 클래스(`@Entity`·`@MappedSuperclass`)는 final 이 아니어야 지연 로딩 프록시가 동작합니다. 영속 클래스는 `persistence` 에만 있고, `CoreEntityOpenTest` 가 `core` 에 영속 클래스가 생기지 않음을 지킵니다.
+- 영속 클래스(`@Entity`·`@MappedSuperclass`)는 final 이 아니어야 지연 로딩 프록시가 동작합니다. 영속 클래스는 `persistence` 에만 있고, `PersistenceEntityOpenTest` 가 `@Entity`·`@MappedSuperclass`·`@Embeddable` 이 final 이 아님을 지킵니다(`core` 에 생기지 않음은 컴파일과 `BoundaryRuleTest` 몫).
 - 모듈이 갈리면 Kotlin `internal` 이 모듈 경계입니다. 다른 모듈의 main 코드가 쓰는 선언은 공개로 열고, 이동 전 테스트만 쓰는 선언은 열되 plan 의 되돌릴 목록에 적습니다.
 
 ## 서비스는 유스케이스 하나

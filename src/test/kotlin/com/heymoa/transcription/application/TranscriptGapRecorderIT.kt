@@ -53,4 +53,21 @@ class TranscriptGapRecorderIT(
                 TranscriptGap.Kind.NOT_SENT to (2_000L to 3_000L),
             )
     }
+
+    @Test
+    fun `맞닿는 구간을 두 번에 나눠 써도 같은 종류의 행 하나가 늘어난다`() {
+        val sessionId = requireNotNull(fixtures.session(requireNotNull(fixtures.noteOnly().id)).id)
+        val recorder = TranscriptGapRecorder(sessionId, 1, repository)
+
+        recorder.add(TranscriptGap.Kind.TRIM, 0, 1_000)
+        recorder.flush()
+        recorder.add(TranscriptGap.Kind.TRIM, 1_000, 2_000)
+        recorder.flush()
+
+        assertThat(
+            gapJpaRepository.findAll()
+                .filter { it.transcriptionSessionId == sessionId && it.kind == TranscriptGap.Kind.TRIM }
+                .map { it.startedAtMs to it.endedAtMs },
+        ).containsExactly(0L to 2_000L)
+    }
 }

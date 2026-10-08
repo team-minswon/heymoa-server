@@ -53,6 +53,23 @@ class TranscriptionSessionLifecycleHandlerIT(
     private lateinit var applicationEvents: ApplicationEvents
 
     @Test
+    fun `만료된 READY 세션에 붙으면 거절하고, 세션 중단과 노트 일시정지는 커밋된다`() {
+        val fixture = saveStartedFixture()
+        val userId = requireNotNull(fixture.user.id)
+        val expired = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(requireNotNull(fixture.note.id), userId, clock.instant().minusSeconds(1)),
+        )
+
+        assertThatThrownBy { handler.attach(userId, requireNotNull(expired.id), null) }
+            .isInstanceOf(TranscriptionSessionNotActiveException::class.java)
+
+        val session = findSession(expired)
+        assertThat(session.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(session.endReason).isEqualTo(TranscriptionSessionEndReason.READY_TIMEOUT)
+        assertThat(findNote(fixture.note).meetingStatus).isEqualTo(MeetingStatus.PAUSED)
+    }
+
+    @Test
     fun `리스 갱신은 주인이면 연장하고, 에포크가 바뀌면 SUPERSEDED, 닫혔으면 CLOSED 를 답한다`() {
         val fixture = saveStartedFixture()
         val session = saveActiveSession(fixture.note, attachedEpochs = 2)

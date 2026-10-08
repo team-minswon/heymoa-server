@@ -59,8 +59,10 @@ class ApplyItemEnrichmentToReviewHandlerTest :
             ReflectionTestUtils.setField(it, "id", "0K9GVJT2C4R01")
         }
 
+        lateinit var reviews: MeetingReviewRepository
+
         fun apply(review: MeetingReview, enrichment: MeetingItemEnrichmentResult): MeetingReviewLifecycle {
-            val reviews = mockk<MeetingReviewRepository>()
+            reviews = mockk<MeetingReviewRepository>()
             every { reviews.findByNoteIdForUpdate(noteId) } returns review
             every { reviews.save(any()) } answers { firstArg() }
             val lifecycle = mockk<MeetingReviewLifecycle>(relaxed = true)
@@ -81,6 +83,7 @@ class ApplyItemEnrichmentToReviewHandlerTest :
                 saved.revision shouldBe 2
                 review.revision shouldBe 2
                 verify { lifecycle.enriched(noteId, "0K9GVJT2C4R01", 1, 2) }
+                verify(exactly = 1) { reviews.save(review) }
             }
 
             it("사람이 고친 항목은 덮지 않는다") {
@@ -91,6 +94,7 @@ class ApplyItemEnrichmentToReviewHandlerTest :
                 review.items.single().assignee shouldBe earlier
                 review.items.single().due shouldBe LocalDate.of(2026, 12, 1)
                 review.revision shouldBe 1
+                verify(exactly = 0) { reviews.save(any()) }
             }
 
             it("기한만 있는 결과는 지금 담당을 그대로 두고 기한만 채운다") {
@@ -100,6 +104,7 @@ class ApplyItemEnrichmentToReviewHandlerTest :
 
                 review.items.single().assignee shouldBe earlier
                 review.items.single().due shouldBe due
+                verify(exactly = 1) { reviews.save(review) }
             }
 
             it("결과에 없는 항목과 값이 같은 결과는 판을 올리지 않는다") {
@@ -116,7 +121,9 @@ class ApplyItemEnrichmentToReviewHandlerTest :
                 val review = review(item(assignee = person, due = due))
 
                 apply(review, unrelated)
+                verify(exactly = 0) { reviews.save(any()) }
                 apply(review, result(person, due))
+                verify(exactly = 0) { reviews.save(any()) }
 
                 review.revision shouldBe 1
             }
@@ -129,6 +136,7 @@ class ApplyItemEnrichmentToReviewHandlerTest :
                 review.items.single().assignee shouldBe null
                 review.revision shouldBe 1
                 verify { lifecycle.enrichmentSkipped(noteId, "0K9GVJT2C4R01", "CONFIRMED") }
+                verify(exactly = 0) { reviews.save(any()) }
             }
 
             it("담당을 받지 않는 종류의 항목은 건너뛴다") {
@@ -138,6 +146,7 @@ class ApplyItemEnrichmentToReviewHandlerTest :
 
                 review.items.single().assignee shouldBe null
                 review.revision shouldBe 1
+                verify(exactly = 0) { reviews.save(any()) }
             }
         }
     })
