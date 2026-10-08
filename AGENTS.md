@@ -105,6 +105,10 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 | `api/src/test/kotlin/com/heymoa/support/docs/` | REST 문서화 테스트 지원 코드와 `*DocsTest`. 문서 응답 상수(`DocsFixtures`)·공유 테스트 리소스·`application-test.yml` 은 `core/src/testFixtures/` |
 | `realtime/src/test/kotlin/com/heymoa/support/docs/asyncapi/` | WebSocket 계약 시험 지원 코드 |
 
+**모듈 구조나 의존 방향이 바뀌면 루트 [`README.md`](README.md)의 mermaid 그림과 모듈 표도 같은 PR에서 고칩니다.**
+모듈을 더하거나 빼거나, 의존을 바꾸거나, 외부 연동(DB·큐·외부 API)을 새로 붙이는 변경이 해당합니다. 코드가 원본이라
+그림은 말없이 낡습니다.
+
 이것들을 어떻게 쓰는지는 rule [`testing`](.claude/rules/testing.md)이 정합니다.
 
 ## 읽을 문서
