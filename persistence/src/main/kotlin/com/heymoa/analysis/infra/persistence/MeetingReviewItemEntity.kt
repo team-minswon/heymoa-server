@@ -1,6 +1,5 @@
 package com.heymoa.analysis.infra.persistence
 
-import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewItemRecord
 import com.heymoa.common.infra.persistence.AuditableJpaEntity
@@ -62,7 +61,7 @@ class MeetingReviewItemEntity private constructor(
         protected set
 
     @Embedded
-    var assignee: Assignee? = null
+    var assignee: AssigneeEmbeddable? = null
         protected set
 
     @Column(name = "due_date")
@@ -104,7 +103,7 @@ class MeetingReviewItemEntity private constructor(
             }
         }
         edited = record.edited
-        assignee = record.assignee
+        assignee = record.assignee?.let(AssigneeEmbeddable::from)
         due = record.due
         taskId = record.taskId
         taskRevision = record.taskRevision
@@ -127,7 +126,7 @@ class MeetingReviewItemEntity private constructor(
             originalProposalRef?.toDomain(),
             authoredByUserId,
             edited,
-            assignee,
+            assignee?.toDomain(),
             due,
             decisions.map { it.toDomain() },
             topicOrdinal,

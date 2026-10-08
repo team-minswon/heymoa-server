@@ -1,6 +1,6 @@
-package com.heymoa.project.application.dto
+package com.heymoa.project.infra.persistence
 
-import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.infra.persistence.AssigneeEmbeddable
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.ProposalKind
@@ -30,7 +30,7 @@ data class ProjectTaskRow @QueryProjection constructor(
     val revision: Long,
     val content: String,
     val taskStatus: KnowledgeTaskStatus,
-    val assignee: Assignee?,
+    val assignee: AssigneeEmbeddable?,
     val due: LocalDate?,
 )
 

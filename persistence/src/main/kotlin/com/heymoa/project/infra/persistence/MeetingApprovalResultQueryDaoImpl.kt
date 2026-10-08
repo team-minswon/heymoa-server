@@ -5,14 +5,14 @@ import com.heymoa.analysis.infra.persistence.QReviewCitationEmbeddable
 import com.heymoa.project.application.MeetingApprovalResultQueryDao
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.domain.MeetingApprovedItem
-import com.heymoa.project.domain.QKnowledgeRelation.Companion.knowledgeRelation
-import com.heymoa.project.domain.QMeetingApproval.Companion.meetingApproval
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.ProposalKind
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import com.heymoa.analysis.infra.persistence.QMeetingReviewEntity.Companion.meetingReviewEntity as meetingReview
+import com.heymoa.project.infra.persistence.QKnowledgeRelationEntity.Companion.knowledgeRelationEntity as knowledgeRelation
+import com.heymoa.project.infra.persistence.QMeetingApprovalEntity.Companion.meetingApprovalEntity as meetingApproval
 
 /**
  * 확정 결과를 저장된 사실에서 다시 읽는다. 검토 항목이 무엇이 됐는지는 따로 적지 않는다 — 할 일이 아닌 항목은

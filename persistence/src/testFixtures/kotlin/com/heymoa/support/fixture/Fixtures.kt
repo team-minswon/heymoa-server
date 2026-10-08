@@ -18,6 +18,7 @@ import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.integration.application.ToolConnectionRepository
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.note.domain.Note
+import com.heymoa.project.application.MeetingApprovalRepository
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeRelation
@@ -25,8 +26,6 @@ import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.domain.Project
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
-import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.ProposalViewerQueryDao
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
@@ -108,7 +107,7 @@ class Fixtures(
     private val workspaceStore: WorkspaceStore,
     private val userStore: UserStore,
     private val workspaceMemberStore: WorkspaceMemberStore,
-    private val projectJpaRepository: ProjectJpaRepository,
+    private val projectStore: ProjectStore,
     private val noteStore: NoteStore,
     private val agentChatStore: AgentChatStore,
     private val startAgentChatTurn: StartAgentChatTurnHandler,
@@ -116,7 +115,7 @@ class Fixtures(
     private val invitationTokenCodec: InvitationTokenCodec,
     private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
     private val meetingAnalysisRequestRepository: MeetingAnalysisRequestRepository,
-    private val meetingApprovalJpaRepository: MeetingApprovalJpaRepository,
+    private val meetingApprovalRepository: MeetingApprovalRepository,
     private val meetingReviewRepository: MeetingReviewRepository,
     private val createMeetingReview: CreateMeetingReviewHandler,
     private val transactionManager: PlatformTransactionManager,
@@ -162,15 +161,19 @@ class Fixtures(
     )
 
     fun project(workspace: Workspace, name: String = "출시"): Project =
-        projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), name))
+        projectStore.saveAndFlush(Project.create(requireNotNull(workspace.id), name))
 
     /**
      * 설명을 붙여 설명 판을 하나 올립니다. `UpdateProjectService` 로 같은 전제를 만들면 개념 요약 계기가 같이 돌아,
      * 요약 요청 행과 heymoa-ai 왕복이 검사와 경쟁합니다.
      */
-    fun description(projectId: String, description: String = "저장한 설명"): Project = projectJpaRepository.saveAndFlush(
-        projectJpaRepository.findById(projectId).orElseThrow().apply { update(name, description) },
+    fun description(projectId: String, description: String = "저장한 설명"): Project = projectStore.saveAndFlush(
+        requireNotNull(projectStore.findById(projectId)).apply { update(name, description) },
     )
+
+    /** 프로젝트 승인 판을 하나 올립니다. 프로젝트 행을 잠그므로 트랜잭션 안에서 부릅니다. */
+    fun advanceApproval(projectId: String, workspaceId: String): Project =
+        projectStore.advanceApproval(projectId, workspaceId)
 
     fun note(project: Project, title: String = "회의"): Note =
         noteStore.saveAndFlush(Note.create(requireNotNull(project.id), title))
@@ -312,7 +315,7 @@ class Fixtures(
         note: Note = f.note,
         approvalVersion: Long = 1,
         requestBody: String = "{}",
-    ): MeetingApproval = meetingApprovalJpaRepository.saveAndFlush(
+    ): MeetingApproval = meetingApprovalRepository.save(
         MeetingApproval.create(
             TSID.Factory.getTsid().toString(),
             f.projectId,

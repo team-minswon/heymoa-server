@@ -5,12 +5,12 @@ import com.heymoa.agentcontext.application.dto.InternalNoteHeaderProjection
 import com.heymoa.agentcontext.application.dto.InternalWorkspaceNoteProjection
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
-import com.heymoa.project.domain.QProject.Companion.project
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import com.heymoa.analysis.infra.persistence.QAnalysisJobEntity.Companion.analysisJobEntity as analysisJob
 import com.heymoa.analysis.infra.persistence.QMeetingReviewEntity.Companion.meetingReviewEntity as meetingReview
+import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
 
 @Repository
 class InternalAgentContextQueryDaoImpl(private val queryFactory: JPAQueryFactory) : InternalAgentContextQueryDao {

@@ -3,6 +3,7 @@ package com.heymoa.project.infra.persistence
 import com.heymoa.project.application.ProjectQueryDao
 import com.heymoa.project.domain.Project
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.ProjectStore
 import com.heymoa.support.fixture.WorkspaceStore
 import com.heymoa.workspace.domain.Workspace
 import org.assertj.core.api.Assertions.assertThat
@@ -10,20 +11,20 @@ import org.junit.jupiter.api.Test
 
 class ProjectQueryDaoIT(
     private val projectQueryDao: ProjectQueryDao,
-    private val projectJpaRepository: ProjectJpaRepository,
+    private val projectStore: ProjectStore,
     private val workspaceStore: WorkspaceStore,
 ) : AbstractIntegrationTest() {
     @Test
     fun `워크스페이스 프로젝트만 최신순으로 조회한다`() {
         val firstWorkspace = workspaceStore.saveAndFlush(Workspace.create("첫 번째"))
         val secondWorkspace = workspaceStore.saveAndFlush(Workspace.create("두 번째"))
-        val old = projectJpaRepository.saveAndFlush(
+        val old = projectStore.saveAndFlush(
             Project.create(requireNotNull(firstWorkspace.id), "이전 프로젝트"),
         )
-        val latest = projectJpaRepository.saveAndFlush(
+        val latest = projectStore.saveAndFlush(
             Project.create(requireNotNull(firstWorkspace.id), "최신 프로젝트"),
         )
-        projectJpaRepository.saveAndFlush(
+        projectStore.saveAndFlush(
             Project.create(requireNotNull(secondWorkspace.id), "노출 금지"),
         )
 
@@ -36,7 +37,7 @@ class ProjectQueryDaoIT(
     fun `워크스페이스와 프로젝트 ID가 모두 일치할 때만 상세를 조회한다`() {
         val workspace = workspaceStore.saveAndFlush(Workspace.create("제품팀"))
         val other = workspaceStore.saveAndFlush(Workspace.create("다른 팀"))
-        val project = projectJpaRepository.saveAndFlush(
+        val project = projectStore.saveAndFlush(
             Project.create(requireNotNull(workspace.id), "제품 출시"),
         )
 

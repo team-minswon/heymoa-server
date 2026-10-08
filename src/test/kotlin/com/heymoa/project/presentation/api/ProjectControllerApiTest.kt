@@ -2,10 +2,10 @@ package com.heymoa.project.presentation.api
 
 import com.heymoa.note.domain.Note
 import com.heymoa.project.domain.Project
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.NoteStore
+import com.heymoa.support.fixture.ProjectStore
 import com.heymoa.support.fixture.UserStore
 import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.support.fixture.WorkspaceStore
@@ -22,7 +22,7 @@ import java.util.*
 
 class ProjectControllerApiTest(
     private val fixtures: Fixtures,
-    private val projectJpaRepository: ProjectJpaRepository,
+    private val projectStore: ProjectStore,
     private val noteStore: NoteStore,
 ) : AbstractApiTest() {
     @Test
@@ -60,7 +60,7 @@ class ProjectControllerApiTest(
             .then()
             .statusCode(204)
 
-        assertThat(projectJpaRepository.existsById(requireNotNull(project.id))).isFalse()
+        assertThat(projectStore.existsById(requireNotNull(project.id))).isFalse()
     }
 
     @Test
@@ -76,7 +76,7 @@ class ProjectControllerApiTest(
             .statusCode(409)
             .body("error.code", equalTo("PROJECT_HAS_NOTES"))
 
-        assertThat(projectJpaRepository.existsById(requireNotNull(project.id))).isTrue()
+        assertThat(projectStore.existsById(requireNotNull(project.id))).isTrue()
         assertThat(noteStore.existsById(requireNotNull(note.id))).isTrue()
     }
 

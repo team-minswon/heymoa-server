@@ -1,53 +1,32 @@
 package com.heymoa.project.domain
 
 import com.heymoa.analysis.domain.Assignee
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.shared.domain.KnowledgeTaskStatus
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Embedded
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
 import java.time.LocalDate
 
 /**
  * 프로젝트의 할 일. 지식 노드와 달리 바뀌고, 바뀔 때마다 판이 오르며 [ProjectTaskRevision] 이 남는다.
  * 현재성을 끝내지 않고 상태(완료·취소)로 마친다.
+ *
+ * JPA 를 모르는 도메인 모델이다. 매핑은 영속 모듈의 `ProjectTaskEntity` 가 하고, [id] 는 저장 전에는 null 이다.
+ * [revise] 한 서비스가 `save` 를 명시한다.
  */
-@Entity
-@Table(name = "project_tasks")
-class ProjectTask private constructor(
-    @Column(length = 13, nullable = false, updatable = false) val projectId: String,
-    values: Values,
-) : AuditableEntity() {
-    @Id @Tsid
-    @Column(length = 13)
-    val id: String? = null
+class ProjectTask private constructor(val id: String?, val projectId: String, revision: Long, values: Values) {
+    var revision: Long = revision
+        private set
 
-    @Column(nullable = false)
-    var revision: Long = 1
-        protected set
-
-    @Column(columnDefinition = "TEXT", nullable = false)
     var content: String = values.content
-        protected set
+        private set
 
-    @Enumerated(EnumType.STRING)
-    @Column(length = 16, nullable = false)
     var taskStatus: KnowledgeTaskStatus = values.taskStatus
-        protected set
+        private set
 
-    @Embedded
     var assignee: Assignee? = values.assignee
-        protected set
+        private set
 
-    @Column(name = "due_date")
     var due: LocalDate? = values.due
-        protected set
+        private set
 
     fun values() = Values(content, taskStatus, assignee, due)
 
@@ -81,6 +60,10 @@ class ProjectTask private constructor(
             taskStatus: KnowledgeTaskStatus = KnowledgeTaskStatus.OPEN,
             assignee: Assignee? = null,
             due: LocalDate? = null,
-        ) = ProjectTask(projectId, Values(content, taskStatus, assignee, due))
+        ) = ProjectTask(null, projectId, 1, Values(content, taskStatus, assignee, due))
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(id: String, projectId: String, revision: Long, values: Values) =
+            ProjectTask(id, projectId, revision, values)
     }
 }

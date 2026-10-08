@@ -6,7 +6,6 @@ import com.heymoa.note.application.dto.NoteParticipantProjection
 import com.heymoa.note.application.dto.NoteTimingSnapshot
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.note.infra.persistence.QNoteParticipantEntity.Companion.noteParticipantEntity
-import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
@@ -14,6 +13,7 @@ import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
 import com.heymoa.user.infra.persistence.QUserEntity.Companion.userEntity as user
 import com.heymoa.workspace.infra.persistence.QWorkspaceGuestEntity.Companion.workspaceGuestEntity as workspaceGuest
 

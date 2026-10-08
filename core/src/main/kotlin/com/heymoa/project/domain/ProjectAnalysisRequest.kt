@@ -1,49 +1,44 @@
 package com.heymoa.project.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
 import java.time.Duration
 import java.time.Instant
 
 enum class ProjectAnalysisPurpose { CONCEPT_SUMMARY }
 
-@Entity
-@Table(name = "project_analysis_requests")
+/**
+ * 프로젝트 분석 요청. JPA 를 모르는 도메인 모델이고 매핑은 영속 모듈의 `ProjectAnalysisRequestEntity` 가 한다(APP-991).
+ * id 는 부르는 쪽이 정한다. 변경 감지로 저장되지 않으니 바꾼 서비스가 `save` 를 명시한다. [createdAt] 은 저장 전
+ * `Instant.EPOCH` 다(감사 기반 클래스가 그랬듯).
+ */
 class ProjectAnalysisRequest private constructor(
-    @Id @Column(length = 13) val id: String,
-    @Column(length = 13, nullable = false, updatable = false) val projectId: String,
-    @Column(length = 13, nullable = false, updatable = false) val requestedBy: String,
-    @Enumerated(EnumType.STRING) @Column(length = 24, nullable = false, updatable = false) val purpose:
-    ProjectAnalysisPurpose,
-    @Column(nullable = false, updatable = false) val descriptionRevision: Long,
-    @Column(nullable = false, updatable = false) val approvalVersion: Long,
-    @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val requestBody: String,
-) : AuditableEntity() {
-    @Column(length = 13)
-    var runId: String? = null
-        protected set
+    val id: String,
+    val projectId: String,
+    val requestedBy: String,
+    val purpose: ProjectAnalysisPurpose,
+    val descriptionRevision: Long,
+    val approvalVersion: Long,
+    val requestBody: String,
+    runId: String?,
+    inputVersion: String?,
+    callbackBody: String?,
+    /** 만료 스윕의 조건부 UPDATE 만 쓴다. 모델은 읽기만 하고 저장 때 덮지 않는다. */
+    val expiredAt: Instant?,
+    lateCallbackAt: Instant?,
+    val createdAt: Instant,
+) {
+    var runId: String? = runId
+        private set
 
-    @Column(columnDefinition = "TEXT")
-    var inputVersion: String? = null
-        protected set
+    var inputVersion: String? = inputVersion
+        private set
 
-    @Column(columnDefinition = "TEXT")
-    var callbackBody: String? = null
-        protected set
-
-    /** 1분 스윕이 한도를 넘겼는데 콜백이 없는 행에 한 번 적는다. 기록이지 상태가 아니다 — 읽기 판정은 [expired] 를 그대로 쓴다. */
-    var expiredAt: Instant? = null
-        protected set
+    var callbackBody: String? = callbackBody
+        private set
 
     /** 한도를 넘긴 뒤 수락한 콜백의 시각. [expiredAt] 과 둘 다 있으면 만료로 보였다가 되돌아간 요청이다. */
-    var lateCallbackAt: Instant? = null
-        protected set
+    var lateCallbackAt: Instant? = lateCallbackAt
+        private set
 
     fun bindExecution(execution: ProjectAnalysisExecution) {
         if (execution.requestId != id || execution.projectId != projectId || execution.purpose != purpose) {
@@ -83,6 +78,30 @@ class ProjectAnalysisRequest private constructor(
             descriptionRevision: Long,
             approvalVersion: Long,
             body: String,
-        ) = ProjectAnalysisRequest(id, projectId, requestedBy, purpose, descriptionRevision, approvalVersion, body)
+        ) = ProjectAnalysisRequest(
+            id, projectId, requestedBy, purpose, descriptionRevision, approvalVersion, body,
+            runId = null, inputVersion = null, callbackBody = null, expiredAt = null, lateCallbackAt = null,
+            createdAt = Instant.EPOCH,
+        )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: String,
+            projectId: String,
+            requestedBy: String,
+            purpose: ProjectAnalysisPurpose,
+            descriptionRevision: Long,
+            approvalVersion: Long,
+            requestBody: String,
+            runId: String?,
+            inputVersion: String?,
+            callbackBody: String?,
+            expiredAt: Instant?,
+            lateCallbackAt: Instant?,
+            createdAt: Instant,
+        ) = ProjectAnalysisRequest(
+            id, projectId, requestedBy, purpose, descriptionRevision, approvalVersion, requestBody,
+            runId, inputVersion, callbackBody, expiredAt, lateCallbackAt, createdAt,
+        )
     }
 }

@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional
  */
 @Component
 class RecordMeetingApprovalHandler(
+    private val projects: ProjectRepository,
     private val approvals: MeetingApprovalRepository,
     private val reviews: MeetingReviewRepository,
     private val results: MeetingApprovalResultQueryDao,
@@ -29,6 +30,7 @@ class RecordMeetingApprovalHandler(
         write: (approvalId: String) -> Unit,
     ): MeetingApprovalResult {
         project.advanceApproval()
+        projects.save(project)
         val approval = approvals.save(
             MeetingApproval.create(
                 requestId,

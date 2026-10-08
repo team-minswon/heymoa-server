@@ -1,62 +1,34 @@
 package com.heymoa.project.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.AttributeOverride
-import jakarta.persistence.AttributeOverrides
-import jakarta.persistence.CollectionTable
-import jakarta.persistence.Column
-import jakarta.persistence.ElementCollection
-import jakarta.persistence.Embedded
-import jakarta.persistence.Entity
-import jakarta.persistence.Id
-import jakarta.persistence.JoinColumn
-import jakarta.persistence.Table
 import java.time.Instant
 
 /**
  * 확정이 분석 결과에서 저장한 관계. 내용은 바뀌지 않고, 닫히지 않았고 두 끝점이 현재면 현재다 — 현재성은 조회가 계산한다.
  * 닫히는 것은 회의 원장에서 온 관계가 확정 뒤 원장에서 닫혔을 때뿐이다.
+ *
+ * JPA 를 모르는 도메인 모델이다. 매핑은 영속 모듈의 `KnowledgeRelationEntity` 가 하고, [id] 는 저장 전에는 null 이다.
+ * [end] 한 서비스가 `save` 를 명시한다.
  */
-@Entity
-@Table(name = "knowledge_relations")
 class KnowledgeRelation private constructor(
-    @Column(length = 13, nullable = false, updatable = false) val projectId: String,
-    @Column(length = 13, nullable = false, updatable = false) val approvalId: String,
-    @Embedded
-    @AttributeOverrides(
-        AttributeOverride(name = "kind", column = Column(name = "source_kind", length = 8, nullable = false)),
-        AttributeOverride(name = "id", column = Column(name = "source_id", length = 13, nullable = false)),
-    )
+    val id: String?,
+    val projectId: String,
+    val approvalId: String,
     val source: KnowledgeEndpoint,
-    @Embedded
-    @AttributeOverrides(
-        AttributeOverride(name = "kind", column = Column(name = "target_kind", length = 8, nullable = false)),
-        AttributeOverride(name = "id", column = Column(name = "target_id", length = 13, nullable = false)),
-    )
     val target: KnowledgeEndpoint,
-    @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val kind: String,
-    @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val label: String,
-    @Column(nullable = false, updatable = false) val definitionVersion: Long,
-    @Column(columnDefinition = "TEXT", updatable = false) val reason: String?,
-    @Column(columnDefinition = "TEXT", updatable = false) val conditions: String?,
+    val kind: String,
+    val label: String,
+    val definitionVersion: Long,
+    val reason: String?,
+    val conditions: String?,
     evidenceSegmentIds: List<String>,
-) : AuditableEntity() {
-    @Id @Tsid
-    @Column(length = 13)
-    val id: String? = null
-
-    @ElementCollection
-    @CollectionTable(name = "knowledge_relation_evidence", joinColumns = [JoinColumn(name = "relation_id")])
-    @Column(name = "segment_id", length = 13, nullable = false)
-    protected val evidence: MutableSet<String> = evidenceSegmentIds.toMutableSet()
-
-    val evidenceIds: List<String>
-        get() = evidence.sorted()
+    endedAt: Instant?,
+) {
+    /** 근거 발화 ID. 오름차순이다. */
+    val evidenceIds: List<String> = evidenceSegmentIds.sorted()
 
     /** 회의 원장에서 닫힌 시각. 비어 있으면 끝점만으로 현재성을 정한다. */
-    var endedAt: Instant? = null
-        protected set
+    var endedAt: Instant? = endedAt
+        private set
 
     /** 이미 닫혔으면 처음 닫힌 시각을 둔다. */
     fun end(at: Instant) {
@@ -86,8 +58,27 @@ class KnowledgeRelation private constructor(
             conditions: String? = null,
             evidenceSegmentIds: List<String> = emptyList(),
         ) = KnowledgeRelation(
-            projectId, approvalId, source, target, kind, label, definitionVersion, reason, conditions,
-            evidenceSegmentIds.toList(),
+            null, projectId, approvalId, source, target, kind, label, definitionVersion, reason, conditions,
+            evidenceSegmentIds.toList(), null,
+        )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: String,
+            projectId: String,
+            approvalId: String,
+            source: KnowledgeEndpoint,
+            target: KnowledgeEndpoint,
+            kind: String,
+            label: String,
+            definitionVersion: Long,
+            reason: String?,
+            conditions: String?,
+            evidenceSegmentIds: List<String>,
+            endedAt: Instant?,
+        ) = KnowledgeRelation(
+            id, projectId, approvalId, source, target, kind, label, definitionVersion, reason, conditions,
+            evidenceSegmentIds, endedAt,
         )
     }
 }

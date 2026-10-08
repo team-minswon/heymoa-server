@@ -3,9 +3,9 @@ package com.heymoa.agentchat.infra.persistence
 import com.heymoa.agentchat.application.ScopeQueryDao
 import com.heymoa.agentchat.application.dto.ScopeTitleProjection
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
-import com.heymoa.project.domain.QProject.Companion.project
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
 
 @Repository
 class ScopeQueryDaoImpl(private val queryFactory: JPAQueryFactory) : ScopeQueryDao {

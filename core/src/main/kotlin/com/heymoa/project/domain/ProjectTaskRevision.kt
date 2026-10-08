@@ -1,41 +1,31 @@
 package com.heymoa.project.domain
 
 import com.heymoa.analysis.domain.Assignee
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.shared.domain.KnowledgeTaskStatus
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Embedded
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
+import java.time.Instant
 import java.time.LocalDate
 
 /**
  * 할 일 한 판의 스냅샷. 추가만 합니다. 판을 만든 출처는 확정 기록([approvalId])이나 바꾼 사람([changedBy]) 중
- * 하나이고, 저장 시각은 `createdAt` 입니다. [approvalVersion] 은 이 판을 만들며 오른 프로젝트 승인 판입니다. 칼럼이 생기기
+ * 하나이고, 저장 시각은 [createdAt] 입니다. [approvalVersion] 은 이 판을 만들며 오른 프로젝트 승인 판입니다. 칼럼이 생기기
  * 전에 사람이 만든 판만 비어 있습니다.
+ *
+ * JPA 를 모르는 도메인 모델이다. 매핑은 영속 모듈의 `ProjectTaskRevisionEntity` 가 하고, [id]·[createdAt] 은 저장 전에는
+ * 비어 있다(`Instant.EPOCH`).
  */
-@Entity
-@Table(name = "project_task_revisions")
 class ProjectTaskRevision private constructor(
-    @Column(length = 13, nullable = false, updatable = false) val taskId: String,
-    @Column(nullable = false, updatable = false) val revision: Long,
-    @Column(length = 13, updatable = false) val approvalId: String?,
-    @Column(length = 13, updatable = false) val changedBy: String?,
-    @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val content: String,
-    @Enumerated(EnumType.STRING) @Column(length = 16, nullable = false, updatable = false)
+    val id: String?,
+    val taskId: String,
+    val revision: Long,
+    val approvalId: String?,
+    val changedBy: String?,
+    val content: String,
     val taskStatus: KnowledgeTaskStatus,
-    @Embedded val assignee: Assignee?,
-    @Column(name = "due_date", updatable = false) val due: LocalDate?,
-    @Column(updatable = false) val approvalVersion: Long?,
-) : AuditableEntity() {
-    @Id @Tsid
-    @Column(length = 13)
-    val id: String? = null
-
+    val assignee: Assignee?,
+    val due: LocalDate?,
+    val approvalVersion: Long?,
+    val createdAt: Instant,
+) {
     companion object {
         /** 회의 확정이 만든 판입니다. [approvalVersion] 은 그 확정의 판입니다. */
         fun byApproval(task: ProjectTask, approvalId: String, approvalVersion: Long) =
@@ -47,6 +37,7 @@ class ProjectTaskRevision private constructor(
 
         private fun capture(task: ProjectTask, approvalId: String?, changedBy: String?, approvalVersion: Long) =
             ProjectTaskRevision(
+                null,
                 requireNotNull(task.id),
                 task.revision,
                 approvalId,
@@ -56,6 +47,24 @@ class ProjectTaskRevision private constructor(
                 task.assignee,
                 task.due,
                 approvalVersion,
+                Instant.EPOCH,
             )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: String,
+            taskId: String,
+            revision: Long,
+            approvalId: String?,
+            changedBy: String?,
+            content: String,
+            taskStatus: KnowledgeTaskStatus,
+            assignee: Assignee?,
+            due: LocalDate?,
+            approvalVersion: Long?,
+            createdAt: Instant,
+        ) = ProjectTaskRevision(
+            id, taskId, revision, approvalId, changedBy, content, taskStatus, assignee, due, approvalVersion, createdAt,
+        )
     }
 }

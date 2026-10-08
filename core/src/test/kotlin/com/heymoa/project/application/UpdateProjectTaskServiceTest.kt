@@ -47,6 +47,8 @@ class UpdateProjectTaskServiceTest :
                 spyk(Project.create(workspaceId, "프로젝트")) { every { id } returns projectId }
             every { knowledge.findTask(projectId, taskId) } returns
                 spyk(ProjectTask.create(projectId, "원래 내용")) { every { id } returns taskId }
+            every { projects.save(any()) } answers { firstArg() }
+            every { knowledge.saveTask(any()) } answers { firstArg() }
             every { knowledge.saveTaskRevision(any()) } returns mockk()
             every { assignees.resolve(emptyList()) } returns emptyMap()
         }

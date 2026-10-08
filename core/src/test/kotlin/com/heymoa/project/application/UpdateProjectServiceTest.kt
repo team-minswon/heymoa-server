@@ -31,6 +31,7 @@ class UpdateProjectServiceTest :
         beforeTest {
             clearMocks(accessHandler, repository, events)
             every { accessHandler.requireMember(workspaceId, userId) } returns mockk()
+            every { repository.save(any()) } answers { firstArg() }
         }
 
         describe("프로젝트를 수정하면") {

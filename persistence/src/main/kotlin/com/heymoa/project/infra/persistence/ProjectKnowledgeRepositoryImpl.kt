@@ -9,21 +9,22 @@ import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
-import com.heymoa.project.domain.QKnowledgeRelation.Companion.knowledgeRelation
-import com.heymoa.project.domain.QMeetingApproval.Companion.meetingApproval
+import com.heymoa.project.infra.persistence.QKnowledgeRelationEntity.Companion.knowledgeRelationEntity
 import com.heymoa.shared.domain.ProposalKind
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import com.heymoa.analysis.infra.persistence.QMeetingReviewEntity.Companion.meetingReviewEntity as meetingReview
+import com.heymoa.project.infra.persistence.QMeetingApprovalEntity.Companion.meetingApprovalEntity as meetingApproval
 
-interface ProjectTaskJpaRepository : JpaRepository<ProjectTask, String> {
-    fun findByProjectIdAndId(projectId: String, id: String): ProjectTask?
+interface ProjectTaskJpaRepository : JpaRepository<ProjectTaskEntity, String> {
+    fun findByProjectIdAndId(projectId: String, id: String): ProjectTaskEntity?
 }
 
-interface ProjectTaskRevisionJpaRepository : JpaRepository<ProjectTaskRevision, String>
+interface ProjectTaskRevisionJpaRepository : JpaRepository<ProjectTaskRevisionEntity, String>
 
-interface KnowledgeRelationJpaRepository : JpaRepository<KnowledgeRelation, String>
+interface KnowledgeRelationJpaRepository : JpaRepository<KnowledgeRelationEntity, String>
 
 @Repository
 class ProjectKnowledgeRepositoryImpl(
@@ -54,13 +55,28 @@ class ProjectKnowledgeRepositoryImpl(
     }
 
     override fun findTask(projectId: String, taskId: String): ProjectTask? =
-        tasks.findByProjectIdAndId(projectId, taskId)
+        tasks.findByProjectIdAndId(projectId, taskId)?.toDomain()
 
-    override fun saveTask(task: ProjectTask): ProjectTask = tasks.save(task)
+    /** id 가 없으면 새 행이고, 있으면 저장된 행을 읽어 바뀐 값을 반영한다. */
+    override fun saveTask(task: ProjectTask): ProjectTask {
+        val entity = task.id
+            ?.let { id -> requireNotNull(tasks.findByIdOrNull(id)) { "할 일이 없습니다: id=$id" } }
+            ?.also { it.reflect(task) }
+            ?: ProjectTaskEntity.from(task)
+        return tasks.save(entity).toDomain()
+    }
 
-    override fun saveTaskRevision(revision: ProjectTaskRevision): ProjectTaskRevision = revisions.save(revision)
+    override fun saveTaskRevision(revision: ProjectTaskRevision): ProjectTaskRevision =
+        revisions.save(ProjectTaskRevisionEntity.from(revision)).toDomain()
 
-    override fun saveRelation(relation: KnowledgeRelation): KnowledgeRelation = relations.save(relation)
+    /** id 가 없으면 새 행이고, 있으면 저장된 행을 읽어 닫힌 시각을 반영한다. */
+    override fun saveRelation(relation: KnowledgeRelation): KnowledgeRelation {
+        val entity = relation.id
+            ?.let { id -> requireNotNull(relations.findByIdOrNull(id)) { "관계가 없습니다: id=$id" } }
+            ?.also { it.reflect(relation) }
+            ?: KnowledgeRelationEntity.from(relation)
+        return relations.save(entity).toDomain()
+    }
 
     override fun findOpenLedgerRelations(
         approvalId: String,
@@ -68,17 +84,18 @@ class ProjectKnowledgeRepositoryImpl(
         target: KnowledgeEndpoint,
         kind: String,
     ): List<KnowledgeRelation> {
-        val r = knowledgeRelation
+        val r = knowledgeRelationEntity
         return query.selectFrom(r)
             .where(
                 r.approvalId.eq(approvalId),
-                r.source.eq(source),
-                r.target.eq(target),
+                r.source.eq(KnowledgeEndpointEmbeddable.from(source)),
+                r.target.eq(KnowledgeEndpointEmbeddable.from(target)),
                 r.kind.eq(kind),
                 r.reason.isNull,
                 r.endedAt.isNull,
             )
             .fetch()
+            .map { it.toDomain() }
     }
 
     override fun approvedEndpoints(noteId: String): Map<String, KnowledgeEndpoint> {

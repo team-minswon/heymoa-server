@@ -2,14 +2,13 @@ package com.heymoa.project.infra.persistence
 
 import com.heymoa.project.application.ProjectQueryDao
 import com.heymoa.project.application.dto.ProjectProjection
-import com.heymoa.project.application.dto.QProjectProjection
-import com.heymoa.project.domain.QProject.Companion.project
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
 
 @Repository
 class ProjectQueryDaoImpl(private val queryFactory: JPAQueryFactory) : ProjectQueryDao {
-    private val projection = QProjectProjection(
+    private val projection = QProjectRow(
         project.id,
         project.workspaceId,
         project.name,
@@ -24,6 +23,7 @@ class ProjectQueryDaoImpl(private val queryFactory: JPAQueryFactory) : ProjectQu
         .where(project.workspaceId.eq(workspaceId))
         .orderBy(project.createdAt.desc(), project.id.desc())
         .fetch()
+        .map { it.toProjection() }
 
     override fun findByWorkspaceIdAndProjectId(workspaceId: String, projectId: String): ProjectProjection? =
         queryFactory
@@ -31,4 +31,5 @@ class ProjectQueryDaoImpl(private val queryFactory: JPAQueryFactory) : ProjectQu
             .from(project)
             .where(project.workspaceId.eq(workspaceId), project.id.eq(projectId))
             .fetchOne()
+            ?.toProjection()
 }

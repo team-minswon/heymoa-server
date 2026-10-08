@@ -6,7 +6,6 @@ import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableExcep
 import com.heymoa.project.domain.ProjectAnalysisRejectReason
 import com.heymoa.project.domain.ProjectSummaryCompletion
 import com.heymoa.project.domain.ProjectSummarySourceType
-import com.heymoa.project.domain.ProjectSummaryStatement
 import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
@@ -69,10 +68,12 @@ class ReceiveProjectSummaryCallbackService(
             lifecycle.lateCallback(requestId, projectId, request.expiredAt != null)
         }
         request.storeCallback(command.callbackBody)
+        requests.save(request)
         if (completion is ProjectSummaryCompletion.Succeeded) {
-            statements.saveAll(completion.content.statements.map { ProjectSummaryStatement.of(requestId, it) })
+            statements.saveAll(requestId, completion.content.statements)
         }
         summary.finish(request, completion)
+        summaries.save(summary)
         lifecycle.completed(
             requestId,
             projectId,

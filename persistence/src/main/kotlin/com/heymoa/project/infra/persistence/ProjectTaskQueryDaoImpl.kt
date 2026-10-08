@@ -4,13 +4,13 @@ import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.project.application.ProjectTaskQueryDao
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
-import com.heymoa.project.domain.QProject.Companion.project
-import com.heymoa.project.domain.QProjectTask.Companion.projectTask
-import com.heymoa.project.domain.QProjectTaskRevision.Companion.projectTaskRevision
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
+import com.heymoa.project.infra.persistence.QProjectTaskEntity.Companion.projectTaskEntity as projectTask
+import com.heymoa.project.infra.persistence.QProjectTaskRevisionEntity.Companion.projectTaskRevisionEntity as projectTaskRevision
 
 /** 할 일은 담당을 조회 시점 모양으로 풀어 내므로 행을 읽은 뒤 [AssigneeHandler] 로 한 번에 풉니다. */
 @Repository
@@ -53,10 +53,10 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
             .where(*condition)
             .orderBy(task.id.asc())
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
-        val tasks = rows.mapNotNull { it.get(task) }
+        val tasks = rows.mapNotNull { it.get(task)?.toDomain() }
         val resolved = assignees.resolve(tasks.mapNotNull { it.assignee })
         return rows.mapNotNull { row ->
-            val found = row.get(task) ?: return@mapNotNull null
+            val found = row.get(task)?.toDomain() ?: return@mapNotNull null
             ProjectTaskResult.from(found, row.get(project.name).orEmpty(), resolved)
         }
     }
@@ -67,7 +67,8 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
             .where(task.projectId.eq(projectId), task.id.eq(taskId))
             .orderBy(revision.revision.asc())
             .fetch()
-        val resolved = assignees.resolve(rows.mapNotNull { it.assignee })
-        return rows.map { ProjectTaskRevisionResult.from(it, resolved) }
+        val revisions = rows.map { it.toDomain() }
+        val resolved = assignees.resolve(revisions.mapNotNull { it.assignee })
+        return revisions.map { ProjectTaskRevisionResult.from(it, resolved) }
     }
 }
