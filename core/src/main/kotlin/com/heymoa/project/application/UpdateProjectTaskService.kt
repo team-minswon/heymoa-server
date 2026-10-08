@@ -47,7 +47,9 @@ class UpdateProjectTaskService(
             throw ProjectKnowledgeItemInvalidException()
         }
         if (changed) {
+            knowledge.saveTask(task)
             project.advanceApproval()
+            projects.save(project)
             knowledge.saveTaskRevision(ProjectTaskRevision.byMember(task, command.userId, project.approvalVersion))
             events.publishEvent(ProjectKnowledgeChangedEvent(command.projectId, command.userId))
             log.info(

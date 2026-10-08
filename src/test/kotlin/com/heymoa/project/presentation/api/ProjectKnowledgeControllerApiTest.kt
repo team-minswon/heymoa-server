@@ -19,7 +19,6 @@ import com.heymoa.project.domain.ProjectConceptSummary
 import com.heymoa.project.domain.ProjectSummaryContent
 import com.heymoa.project.domain.ProjectSummarySection
 import com.heymoa.project.domain.ProjectSummarySourceType
-import com.heymoa.project.domain.ProjectSummaryStatement
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
@@ -69,7 +68,7 @@ class ProjectKnowledgeControllerApiTest(
         val taskId = requireNotNull(fixtures.task(f.projectId, "승인 3", approvalId = approval.id).id)
         TransactionTemplate(transactions).executeWithoutResult {
             fixtures.endNode(f.projectId, nodes[1].itemId, Instant.now(), approval.id)
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
+            fixtures.advanceApproval(f.projectId, f.workspaceId)
         }
         // 현재 항목은 노드 하나와 할 일 하나입니다. 두 표를 ID 순으로 합친 한 목록으로 이어 읽어야 합니다.
         val current = listOf(nodes[0].itemId, taskId).sorted()
@@ -110,7 +109,7 @@ class ProjectKnowledgeControllerApiTest(
             )
             .get(path).then().statusCode(400)
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
+            fixtures.advanceApproval(f.projectId, f.workspaceId)
         }
         given().header("X-Internal-Token", "test-internal-token")
             .queryParams(
@@ -216,7 +215,7 @@ class ProjectKnowledgeControllerApiTest(
             )
         }.sortedBy { it.id }
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
+            fixtures.advanceApproval(f.projectId, f.workspaceId)
             fixtures.endNode(f.projectId, retired.itemId, Instant.now(), approval.id)
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/items/${item.itemId}"
@@ -284,30 +283,32 @@ class ProjectKnowledgeControllerApiTest(
         )
         TransactionTemplate(transactions).executeWithoutResult {
             projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
-            request(first, 0).bindExecution(
-                ProjectAnalysisExecution(
-                    first,
-                    TSID.Factory.getTsid().toString(),
-                    f.projectId,
-                    "actual-input",
-                    ProjectAnalysisPurpose.CONCEPT_SUMMARY,
-                ),
+            requests.save(
+                request(first, 0).apply {
+                    bindExecution(
+                        ProjectAnalysisExecution(
+                            first,
+                            TSID.Factory.getTsid().toString(),
+                            f.projectId,
+                            "actual-input",
+                            ProjectAnalysisPurpose.CONCEPT_SUMMARY,
+                        ),
+                    )
+                },
             )
             statements.saveAll(
+                first,
                 listOf(
-                    ProjectSummaryStatement.of(
-                        first,
-                        ProjectSummaryContent.Statement(
-                            ProjectSummarySection.PURPOSE_SCOPE,
-                            "목적",
-                            "프로젝트 설명",
-                            listOf(
-                                ProjectSummaryContent.Source(
-                                    ProjectSummarySourceType.DESCRIPTION,
-                                    0,
-                                    null,
-                                    emptyList(),
-                                ),
+                    ProjectSummaryContent.Statement(
+                        ProjectSummarySection.PURPOSE_SCOPE,
+                        "목적",
+                        "프로젝트 설명",
+                        listOf(
+                            ProjectSummaryContent.Source(
+                                ProjectSummarySourceType.DESCRIPTION,
+                                0,
+                                null,
+                                emptyList(),
                             ),
                         ),
                     ),
@@ -322,19 +323,24 @@ class ProjectKnowledgeControllerApiTest(
         }
         get().body("data.stale", equalTo(false)).body("data.result.resultVersion", equalTo(resultVersion))
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).update("프로젝트", "바뀐 설명")
+            projects.save(
+                requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
+                    .apply { update("프로젝트", "바뀐 설명") },
+            )
             request(second, 1)
-            requireNotNull(summaries.findByProjectId(f.projectId)).begin(second)
+            summaries.save(requireNotNull(summaries.findByProjectId(f.projectId)).apply { begin(second) })
         }
         get().body("data.status", equalTo("GENERATING")).body("data.descriptionRevision", equalTo(1))
             .body("data.generation.descriptionRevision", equalTo(1)).body("data.result.descriptionRevision", equalTo(0))
             .body("data.stale", equalTo(true))
         TransactionTemplate(transactions).executeWithoutResult {
             projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
-            requireNotNull(summaries.findByProjectId(f.projectId)).apply {
-                succeed(first, 0, 0, resultVersion, "승인 원본 기준")
-                fail(second, "MODEL_FAILED")
-            }
+            summaries.save(
+                requireNotNull(summaries.findByProjectId(f.projectId)).apply {
+                    succeed(first, 0, 0, resultVersion, "승인 원본 기준")
+                    fail(second, "MODEL_FAILED")
+                },
+            )
         }
         get(
             "summary-failed",
@@ -344,10 +350,12 @@ class ProjectKnowledgeControllerApiTest(
         TransactionTemplate(transactions).executeWithoutResult {
             projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
             request(third, 1)
-            requireNotNull(summaries.findByProjectId(f.projectId)).apply {
-                begin(third)
-                unavailable(third, "근거 부족")
-            }
+            summaries.save(
+                requireNotNull(summaries.findByProjectId(f.projectId)).apply {
+                    begin(third)
+                    unavailable(third, "근거 부족")
+                },
+            )
         }
         get().body("data.status", equalTo("UNAVAILABLE")).body("data.generation.unavailableReason", equalTo("근거 부족"))
             .body("data.result.resultVersion", equalTo(resultVersion))
@@ -397,10 +405,11 @@ class ProjectKnowledgeControllerApiTest(
         val secondRelation =
             requireNotNull(fixtures.knowledgeRelation(f.projectId, approval.id, chain[1], chain[2], "BLOCKS").id)
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
+            fixtures.advanceApproval(f.projectId, f.workspaceId)
             // 관계는 끝점 판을 저장하지 않습니다. 할 일 판을 올려 두면 조회가 현재 판으로 채워야 합니다.
             val task = requireNotNull(knowledge.findTask(f.projectId, taskId))
             task.revise(1, task.values().copy(content = "명제 3 수정"))
+            knowledge.saveTask(task)
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
         val start = chain[0].id
@@ -453,7 +462,7 @@ class ProjectKnowledgeControllerApiTest(
         ).map { it.itemId }
         fixtures.knowledgeRelation(f.projectId, approval.id, node(causeId), node(effectId))
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
+            fixtures.advanceApproval(f.projectId, f.workspaceId)
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
 
@@ -512,7 +521,7 @@ class ProjectKnowledgeControllerApiTest(
         fixtures.knowledgeRelation(f.projectId, approval.id, ring[2], ring[0])
         fixtures.knowledgeRelation(f.projectId, approval.id, ring[0], ring[3], "RETIRED")
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
+            fixtures.advanceApproval(f.projectId, f.workspaceId)
             // `currentOnly` 가 무엇을 거르는지 보려면 지난 관계가 하나 필요합니다. 끝점 노드를 끝내면 관계도 지난 관계입니다.
             fixtures.endNode(f.projectId, ring[3].id, Instant.now(), approval.id)
         }

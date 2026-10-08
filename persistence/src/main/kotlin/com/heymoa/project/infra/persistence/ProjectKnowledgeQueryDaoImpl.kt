@@ -2,29 +2,17 @@ package com.heymoa.project.infra.persistence
 
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.dto.KnowledgeNodeOrigin
-import com.heymoa.analysis.application.dto.QKnowledgeNodeOrigin
 import com.heymoa.analysis.infra.persistence.QMeetingReviewItemEntity
 import com.heymoa.analysis.infra.persistence.QReviewCitationEmbeddable
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
 import com.heymoa.project.application.dto.KnowledgeChange
-import com.heymoa.project.application.dto.KnowledgeRelationRow
 import com.heymoa.project.application.dto.KnowledgeSources
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
-import com.heymoa.project.application.dto.QKnowledgeEvidenceRow
-import com.heymoa.project.application.dto.QKnowledgeNodeRow
-import com.heymoa.project.application.dto.QKnowledgeRelationRow
-import com.heymoa.project.application.dto.QProjectTaskRow
 import com.heymoa.project.application.dto.RelationDirection
 import com.heymoa.project.domain.KnowledgeEndpointKind
-import com.heymoa.project.domain.QKnowledgeRelation.Companion.knowledgeRelation
-import com.heymoa.project.domain.QMeetingApproval
-import com.heymoa.project.domain.QMeetingApproval.Companion.meetingApproval
-import com.heymoa.project.domain.QProject.Companion.project
-import com.heymoa.project.domain.QProjectTask.Companion.projectTask
-import com.heymoa.project.domain.QProjectTaskRevision.Companion.projectTaskRevision
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.ProposalKind
 import com.querydsl.core.types.dsl.BooleanExpression
@@ -33,6 +21,11 @@ import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import com.heymoa.analysis.infra.persistence.QMeetingReviewEntity.Companion.meetingReviewEntity as meetingReview
+import com.heymoa.project.infra.persistence.QKnowledgeRelationEntity.Companion.knowledgeRelationEntity as knowledgeRelation
+import com.heymoa.project.infra.persistence.QMeetingApprovalEntity.Companion.meetingApprovalEntity as meetingApproval
+import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
+import com.heymoa.project.infra.persistence.QProjectTaskEntity.Companion.projectTaskEntity as projectTask
+import com.heymoa.project.infra.persistence.QProjectTaskRevisionEntity.Companion.projectTaskRevisionEntity as projectTaskRevision
 import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 /**
@@ -63,7 +56,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
     }
 
     override fun changes(projectId: String, since: Long?, after: String?, limit: Int): List<KnowledgeChange> {
-        val ender = QMeetingApproval("ender")
+        val ender = QMeetingApprovalEntity("ender")
         val revision = projectTaskRevision
         val nodes = query.select(node.itemId, node.endedAt).from(meetingReview).join(meetingReview.records, node)
             .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
@@ -155,7 +148,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
     override fun nodeOrigins(projectId: String, itemIds: Collection<String>): List<KnowledgeNodeOrigin> {
         if (itemIds.isEmpty()) return emptyList()
         return query.select(
-            QKnowledgeNodeOrigin(
+            QKnowledgeNodeOriginRow(
                 node.itemId,
                 node.revision,
                 node.kind,
@@ -170,6 +163,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
             .join(noteEntity).on(noteEntity.id.eq(meetingReview.noteId))
             .where(nodeScope(projectId), node.itemId.`in`(itemIds))
             .fetch()
+            .map { it.toProjection() }
     }
 
     private fun merge(nodes: List<ProjectKnowledgeItem>, tasks: List<ProjectKnowledgeItem>, limit: Int?) =
@@ -256,7 +250,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
             .orderBy(task.id.asc())
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
         val evidence = if (withEvidence && rows.isNotEmpty()) taskEvidence(rows.map { it.id }) else emptyMap()
-        val resolved = assignees.resolve(rows.mapNotNull { it.assignee })
+        val resolved = assignees.resolve(rows.mapNotNull { it.assignee?.toDomain() })
         return rows.map { row ->
             ProjectKnowledgeItem(
                 KnowledgeReference(row.id, row.revision),
@@ -264,7 +258,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
                 row.content,
                 true,
                 row.taskStatus,
-                row.assignee?.let(resolved::get),
+                row.assignee?.toDomain()?.let(resolved::get),
                 row.due,
                 evidence[row.id].orEmpty(),
             )

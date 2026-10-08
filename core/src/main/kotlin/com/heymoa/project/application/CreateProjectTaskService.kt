@@ -36,6 +36,7 @@ class CreateProjectTaskService(
             ProjectTask.create(command.projectId, command.content, assignee = command.assignee, due = command.due),
         )
         project.advanceApproval()
+        projects.save(project)
         knowledge.saveTaskRevision(ProjectTaskRevision.byMember(task, command.userId, project.approvalVersion))
         events.publishEvent(ProjectKnowledgeChangedEvent(command.projectId, command.userId))
         log.info(

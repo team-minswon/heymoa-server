@@ -5,21 +5,19 @@ import com.heymoa.project.application.dto.ProjectConceptSummaryView
 import com.heymoa.project.domain.ProjectSummaryContent
 import com.heymoa.project.domain.ProjectSummaryGeneration
 import com.heymoa.project.domain.ProjectSummarySuccess
-import com.heymoa.project.domain.QProjectAnalysisRequest
-import com.heymoa.project.domain.QProjectConceptSummary.Companion.projectConceptSummary
-import com.heymoa.project.domain.QProjectSummaryStatement.Companion.projectSummaryStatement
-import com.heymoa.project.domain.QProjectSummaryStatementSource
 import com.heymoa.shared.domain.KnowledgeReference
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.project.infra.persistence.QProjectConceptSummaryEntity.Companion.projectConceptSummaryEntity as projectConceptSummary
+import com.heymoa.project.infra.persistence.QProjectSummaryStatementEntity.Companion.projectSummaryStatementEntity as projectSummaryStatement
 
 @Repository
 class ProjectConceptSummaryQueryDaoImpl(private val query: JPAQueryFactory) : ProjectConceptSummaryQueryDao {
     override fun find(projectId: String): ProjectConceptSummaryView? {
         val s = projectConceptSummary
-        val generating = QProjectAnalysisRequest("generating")
-        val succeeded = QProjectAnalysisRequest("succeeded")
+        val generating = QProjectAnalysisRequestEntity("generating")
+        val succeeded = QProjectAnalysisRequestEntity("succeeded")
         val row = query.select(
             s.status, s.generationRequestId, s.generationErrorCode, s.generationUnavailableReason,
             generating.descriptionRevision, generating.approvalVersion, generating.createdAt,
@@ -59,7 +57,7 @@ class ProjectConceptSummaryQueryDaoImpl(private val query: JPAQueryFactory) : Pr
 
     private fun statements(requestId: String): List<ProjectSummaryContent.Statement> {
         val st = projectSummaryStatement
-        val src = QProjectSummaryStatementSource("src")
+        val src = QProjectSummaryStatementSourceEntity("src")
         val evidence = Expressions.stringPath("evidence")
         val evidenceIds = query.select(
             src.id,

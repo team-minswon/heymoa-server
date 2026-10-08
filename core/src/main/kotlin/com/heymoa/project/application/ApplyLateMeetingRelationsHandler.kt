@@ -54,7 +54,10 @@ class ApplyLateMeetingRelationsHandler(
             if (source == target) return@forEach
             val existing = knowledge.findOpenLedgerRelations(approval.id, source, target, change.key.kind)
             if (!change.open) {
-                existing.forEach { it.end(now) }
+                existing.forEach {
+                    it.end(now)
+                    knowledge.saveRelation(it)
+                }
                 closed += existing.size
                 return@forEach
             }
@@ -76,6 +79,7 @@ class ApplyLateMeetingRelationsHandler(
         }
         if (opened + closed == 0) return
         project.advanceApproval()
+        projects.save(project)
         events.publishEvent(ProjectKnowledgeChangedEvent(projectId, approval.approvedBy))
         log.info(
             "확정 뒤 회의 관계 반영 완료: noteId={}, approvalId={}, openedCount={}, closedCount={}, approvalVersion={}",

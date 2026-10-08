@@ -1,57 +1,41 @@
 package com.heymoa.project.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
 
 enum class ProjectConceptSummaryStatus { NOT_REQUESTED, GENERATING, SUCCEEDED, UNAVAILABLE, FAILED }
 
-@Entity
-@Table(name = "project_concept_summaries")
-class ProjectConceptSummary private constructor(@Id @Column(length = 13, updatable = false) val projectId: String) :
-    AuditableEntity() {
-    @Enumerated(EnumType.STRING)
-    @Column(length = 24, nullable = false)
+/**
+ * 프로젝트 개념 요약의 상태. JPA 를 모르는 도메인 모델이고 매핑은 영속 모듈의 `ProjectConceptSummaryEntity` 가 한다(APP-991).
+ * id 는 프로젝트 ID 로 부르는 쪽이 정한다. 변경 감지로 저장되지 않으니 바꾼 서비스가 `save` 를 명시한다.
+ */
+class ProjectConceptSummary private constructor(val projectId: String) {
     var status: ProjectConceptSummaryStatus = ProjectConceptSummaryStatus.NOT_REQUESTED
-        protected set
+        private set
 
-    @Column(length = 13)
     var generationRequestId: String? = null
-        protected set
+        private set
 
-    @Column(columnDefinition = "TEXT")
     var generationErrorCode: String? = null
-        protected set
+        private set
 
-    @Column(columnDefinition = "TEXT")
     var generationUnavailableReason: String? = null
-        protected set
+        private set
 
-    @Column(length = 13)
     var successRequestId: String? = null
-        protected set
+        private set
 
-    @Column(columnDefinition = "TEXT")
     var successResultVersion: String? = null
-        protected set
+        private set
 
-    @Column(columnDefinition = "TEXT")
     var successCriteria: String? = null
-        protected set
+        private set
 
     /** 성공한 요약이 어느 판의 것인가. 더 새로운 성공만 덮게 하려고 요약 행이 직접 든다 (APP-676). */
-    @Column
     var successDescriptionRevision: Long? = null
-        protected set
+        private set
 
-    @Column
     var successApprovalVersion: Long? = null
-        protected set
+        private set
 
     fun begin(requestId: String) {
         if (generationRequestId == requestId) return
@@ -159,5 +143,30 @@ class ProjectConceptSummary private constructor(@Id @Column(length = 13, updatab
 
     companion object {
         fun create(projectId: String) = ProjectConceptSummary(projectId)
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        @Suppress("LongParameterList")
+        fun restore(
+            projectId: String,
+            status: ProjectConceptSummaryStatus,
+            generationRequestId: String?,
+            generationErrorCode: String?,
+            generationUnavailableReason: String?,
+            successRequestId: String?,
+            successResultVersion: String?,
+            successCriteria: String?,
+            successDescriptionRevision: Long?,
+            successApprovalVersion: Long?,
+        ) = ProjectConceptSummary(projectId).also {
+            it.status = status
+            it.generationRequestId = generationRequestId
+            it.generationErrorCode = generationErrorCode
+            it.generationUnavailableReason = generationUnavailableReason
+            it.successRequestId = successRequestId
+            it.successResultVersion = successResultVersion
+            it.successCriteria = successCriteria
+            it.successDescriptionRevision = successDescriptionRevision
+            it.successApprovalVersion = successApprovalVersion
+        }
     }
 }

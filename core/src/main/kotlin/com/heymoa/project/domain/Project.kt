@@ -1,41 +1,34 @@
 package com.heymoa.project.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.shared.domain.singleLine
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.Id
-import jakarta.persistence.Table
+import java.time.Instant
 
-@Entity
-@Table(name = "projects")
+/**
+ * 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `ProjectEntity` 가 한다(APP-991). [id] 는 저장 전에는 null 이고
+ * 저장소의 `save` 가 돌려준 인스턴스에 채워진다. 변경 감지로 저장되지 않으니 [update]·[advanceApproval] 한 서비스가 `save` 를
+ * 명시한다. 감사 시각은 저장 전 `Instant.EPOCH` 다(감사 기반 클래스가 그랬듯).
+ */
 class Project private constructor(
-    @Column(length = 13, nullable = false)
+    val id: String?,
     val workspaceId: String,
     name: String,
     description: String?,
-) : AuditableEntity() {
-    @Id
-    @Tsid
-    @Column(length = 13, nullable = false, updatable = false)
-    val id: String? = null
+    descriptionRevision: Long,
+    approvalVersion: Long,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+) {
+    var name: String = name
+        private set
 
-    @Column(length = MAX_NAME_LENGTH, nullable = false)
-    var name: String = normalizeName(name)
-        protected set
+    var description: String? = description
+        private set
 
-    @Column(length = MAX_DESCRIPTION_LENGTH)
-    var description: String? = normalizeDescription(description)
-        protected set
+    var descriptionRevision: Long = descriptionRevision
+        private set
 
-    @Column(nullable = false)
-    var descriptionRevision: Long = 0
-        protected set
-
-    @Column(nullable = false)
-    var approvalVersion: Long = 0
-        protected set
+    var approvalVersion: Long = approvalVersion
+        private set
 
     /** 설명이 바뀌면 판을 올리고 true 를 돌려줍니다. 이름만 바뀌면 판은 그대로입니다. */
     fun update(name: String, description: String?): Boolean {
@@ -57,8 +50,28 @@ class Project private constructor(
         const val MAX_NAME_LENGTH = 100
         const val MAX_DESCRIPTION_LENGTH = 1_000
 
-        fun create(workspaceId: String, name: String, description: String? = null): Project =
-            Project(workspaceId, name, description)
+        fun create(workspaceId: String, name: String, description: String? = null): Project = Project(
+            id = null,
+            workspaceId = workspaceId,
+            name = normalizeName(name),
+            description = normalizeDescription(description),
+            descriptionRevision = 0,
+            approvalVersion = 0,
+            createdAt = Instant.EPOCH,
+            updatedAt = Instant.EPOCH,
+        )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다 — 저장된 값은 이미 정규화돼 있어 다시 검증하지 않는다. */
+        fun restore(
+            id: String,
+            workspaceId: String,
+            name: String,
+            description: String?,
+            descriptionRevision: Long,
+            approvalVersion: Long,
+            createdAt: Instant,
+            updatedAt: Instant,
+        ) = Project(id, workspaceId, name, description, descriptionRevision, approvalVersion, createdAt, updatedAt)
 
         private fun normalizeName(value: String): String = singleLine(value).also {
             require(it.isNotEmpty() && it.length <= MAX_NAME_LENGTH) {

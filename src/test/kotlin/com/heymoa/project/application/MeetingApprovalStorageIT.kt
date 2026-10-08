@@ -72,7 +72,7 @@ class MeetingApprovalStorageIT(
         assertThat(result.approvalVersion).isEqualTo(1)
         assertThat(result.items).containsExactly(MeetingApprovedItem(reviewItem, reviewItem))
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
+            fixtures.advanceApproval(f.projectId, f.workspaceId)
         }
         TransactionTemplate(transactions).executeWithoutResult {
             assertThat(basisHandler.replay(command)).isEqualTo(result)
