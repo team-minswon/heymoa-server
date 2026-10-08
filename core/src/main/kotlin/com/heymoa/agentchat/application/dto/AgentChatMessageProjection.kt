@@ -2,10 +2,9 @@ package com.heymoa.agentchat.application.dto
 
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.ScopeRef
-import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 
-data class AgentChatMessageProjection @QueryProjection constructor(
+data class AgentChatMessageProjection(
     /**
      * 이 행을 만든 턴. 화면이 두 벌을 접는 열쇠다.
      *

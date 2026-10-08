@@ -8,10 +8,11 @@ import org.springframework.stereotype.Repository
 @Repository
 class AgentChatMessageRepositoryImpl(private val jpaRepository: AgentChatMessageJpaRepository) :
     AgentChatMessageRepository {
-    override fun save(message: AgentChatMessage): AgentChatMessage = jpaRepository.save(message)
+    override fun save(message: AgentChatMessage): AgentChatMessage =
+        jpaRepository.save(AgentChatMessageEntity.from(message)).toDomain()
 
     override fun findUserMessageByTurnId(turnId: String): AgentChatMessage? =
-        jpaRepository.findFirstByTurnIdAndRoleOrderByCreatedAtAsc(turnId, AgentChatMessageRole.USER)
+        jpaRepository.findFirstByTurnIdAndRoleOrderByCreatedAtAsc(turnId, AgentChatMessageRole.USER)?.toDomain()
 
     override fun deleteByTurnId(turnId: String) = jpaRepository.deleteByTurnId(turnId)
 }

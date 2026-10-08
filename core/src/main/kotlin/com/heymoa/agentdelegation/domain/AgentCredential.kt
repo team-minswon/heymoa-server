@@ -1,14 +1,5 @@
 package com.heymoa.agentdelegation.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
-
 /**
  * 위임을 증명하는 연결 자격. 위임 하나에 자격은 하나다.
  *
@@ -19,35 +10,52 @@ import jakarta.persistence.Table
  *
  * 회수·만료를 따로 갖지 않는다. 그 판정은 [AgentDelegation] 하나가 지고, 자격은 어느 위임을 가리키는지만 안다.
  * 종류마다 채우는 열은 DB CHECK 가 지킨다.
+ *
+ * 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `AgentCredentialEntity` 가 한다(APP-999). 한 번 넣으면 바뀌지 않는다.
+ * [id] 는 저장 전에는 null 이다.
  */
-@Entity
-@Table(name = "agent_credentials")
 class AgentCredential private constructor(
-    @Column(length = 13, nullable = false, updatable = false)
+    val id: String?,
     val delegationId: String,
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20, nullable = false, updatable = false)
     val kind: AgentCredentialKind,
-    @Column(length = 64, updatable = false)
     val tokenDigest: String?,
-    @Column(length = 16, updatable = false)
     val tokenHint: String?,
-    @Column(length = 100, updatable = false)
     val oauthRegisteredClientId: String?,
-    @Column(length = 100, updatable = false)
     val oauthAuthorizationId: String?,
-) : AuditableEntity() {
-    @Id
-    @Tsid
-    @Column(length = 13, nullable = false, updatable = false)
-    val id: String? = null
-
+) {
     companion object {
         fun personalToken(delegationId: String, tokenDigest: String, tokenHint: String): AgentCredential =
-            AgentCredential(delegationId, AgentCredentialKind.PERSONAL_TOKEN, tokenDigest, tokenHint, null, null)
+            AgentCredential(null, delegationId, AgentCredentialKind.PERSONAL_TOKEN, tokenDigest, tokenHint, null, null)
 
         fun oauth(delegationId: String, registeredClientId: String, authorizationId: String): AgentCredential =
-            AgentCredential(delegationId, AgentCredentialKind.OAUTH, null, null, registeredClientId, authorizationId)
+            AgentCredential(
+                null,
+                delegationId,
+                AgentCredentialKind.OAUTH,
+                null,
+                null,
+                registeredClientId,
+                authorizationId,
+            )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: String,
+            delegationId: String,
+            kind: AgentCredentialKind,
+            tokenDigest: String?,
+            tokenHint: String?,
+            oauthRegisteredClientId: String?,
+            oauthAuthorizationId: String?,
+        ): AgentCredential = AgentCredential(
+            id,
+            delegationId,
+            kind,
+            tokenDigest,
+            tokenHint,
+            oauthRegisteredClientId,
+            oauthAuthorizationId,
+        )
     }
 }
 

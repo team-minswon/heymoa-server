@@ -2,10 +2,9 @@ package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
 import com.heymoa.agentdelegation.domain.AgentCredentialKind
-import com.heymoa.agentdelegation.infra.persistence.AgentCredentialJpaRepository
-import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
+import com.heymoa.support.fixture.AgentDelegationStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.oauth.AgentOAuthTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.AGENT_STATE
@@ -24,8 +23,7 @@ class ApproveAgentOAuthConsentServiceIT(
     private val transactionManager: PlatformTransactionManager,
     private val oauth: AgentOAuthTestClient,
     private val fixtures: Fixtures,
-    private val delegations: AgentDelegationJpaRepository,
-    private val credentials: AgentCredentialJpaRepository,
+    private val delegationStore: AgentDelegationStore,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
@@ -40,10 +38,10 @@ class ApproveAgentOAuthConsentServiceIT(
         assertThat(redirectUri).startsWith("$CALLBACK?")
         assertThat(oauth.queryParam(redirectUri, "state")).isEqualTo(AGENT_STATE)
         val code = requireNotNull(oauth.queryParam(redirectUri, "code"))
-        val delegation = delegations.findAll().single { it.userId == userId }
+        val delegation = delegationStore.findAllDelegations().single { it.userId == userId }
         assertThat(delegation.workspaceId).isEqualTo(workspace.id)
         assertThat(delegation.name).isEqualTo("Claude Code (heymoa)")
-        val credential = credentials.findAll().single { it.delegationId == delegation.id }
+        val credential = delegationStore.findAllCredentials().single { it.delegationId == delegation.id }
         assertThat(credential.kind).isEqualTo(AgentCredentialKind.OAUTH)
         assertThat(credential.oauthRegisteredClientId).isEqualTo(client.id)
         val storedCode = jdbcTemplate.queryForObject(
@@ -65,7 +63,7 @@ class ApproveAgentOAuthConsentServiceIT(
         val second = oauth.pendingConsent(client.clientId, userId)
         approveAgentOAuthConsentService(userId, second, workspace.id!!)
 
-        assertThat(delegations.findAll().count { it.userId == userId }).isEqualTo(2)
+        assertThat(delegationStore.findAllDelegations().count { it.userId == userId }).isEqualTo(2)
     }
 
     @Test
@@ -84,7 +82,7 @@ class ApproveAgentOAuthConsentServiceIT(
             .isInstanceOf(AgentOAuthRequestNotFoundException::class.java)
         assertThatThrownBy { approveAgentOAuthConsentService(me, "no-such-state", workspace.id!!) }
             .isInstanceOf(AgentOAuthRequestNotFoundException::class.java)
-        assertThat(delegations.findAll().count { it.userId == me }).isEqualTo(1)
+        assertThat(delegationStore.findAllDelegations().count { it.userId == me }).isEqualTo(1)
     }
 
     @Test
@@ -98,7 +96,7 @@ class ApproveAgentOAuthConsentServiceIT(
         assertThatThrownBy { approveAgentOAuthConsentService(userId, state, requireNotNull(notMine.id)) }
             .isInstanceOf(WorkspaceNotFoundException::class.java)
 
-        assertThat(delegations.findAll().count { it.userId == userId }).isZero()
+        assertThat(delegationStore.findAllDelegations().count { it.userId == userId }).isZero()
         val codes = jdbcTemplate.queryForObject(
             "select count(*) from oauth2_authorization where registered_client_id = ? and authorization_code_value is not null",
             Int::class.java,
@@ -124,8 +122,8 @@ class ApproveAgentOAuthConsentServiceIT(
         )
 
         assertThat(denied?.exceptionOrNull()).isInstanceOf(AgentOAuthRequestNotFoundException::class.java)
-        val delegation = delegations.findAll().single { it.userId == userId }
-        val credential = credentials.findAll().single { it.delegationId == delegation.id }
+        val delegation = delegationStore.findAllDelegations().single { it.userId == userId }
+        val credential = delegationStore.findAllCredentials().single { it.delegationId == delegation.id }
         val codes = jdbcTemplate.queryForObject(
             "select count(*) from oauth2_authorization where id = ? and authorization_code_value is not null",
             Int::class.java,
@@ -142,7 +140,7 @@ class ApproveAgentOAuthConsentServiceIT(
 
         approveAgentOAuthConsentService(userId, oauth.pendingConsent(client.clientId, userId), workspace.id!!)
 
-        assertThat(delegations.findAll().single { it.userId == userId }.name).isEqualTo("외부 에이전트")
+        assertThat(delegationStore.findAllDelegations().single { it.userId == userId }.name).isEqualTo("외부 에이전트")
     }
 
     @Test
@@ -153,6 +151,6 @@ class ApproveAgentOAuthConsentServiceIT(
 
         approveAgentOAuthConsentService(userId, oauth.pendingConsent(client.clientId, userId), workspace.id!!)
 
-        assertThat(delegations.findAll().single { it.userId == userId }.name).isEqualTo("가".repeat(50))
+        assertThat(delegationStore.findAllDelegations().single { it.userId == userId }.name).isEqualTo("가".repeat(50))
     }
 }

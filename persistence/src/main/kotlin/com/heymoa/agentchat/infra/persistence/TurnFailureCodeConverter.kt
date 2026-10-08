@@ -1,5 +1,6 @@
-package com.heymoa.agentchat.domain
+package com.heymoa.agentchat.infra.persistence
 
+import com.heymoa.agentchat.domain.TurnFailureCode
 import jakarta.persistence.AttributeConverter
 import jakarta.persistence.Converter
 

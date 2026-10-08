@@ -1,13 +1,12 @@
 package com.heymoa.agentchat.infra.persistence
 
-import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
-interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
+interface ToolApprovalJpaRepository : JpaRepository<ToolApprovalEntity, String> {
     /**
      * 없을 때만 등록 — 동시 도착의 PK 충돌을 예외 대신 0행으로 만든다. native로 쓰는 이유는 JPQL에
      * INSERT ... ON CONFLICT가 없어서다. 감사 필드는 AuditingEntityListener가 persist 시점에만
@@ -39,7 +38,7 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
         now: Instant,
     ): Int
 
-    fun findFirstByTurnIdAndStatusOrderByCreatedAtDesc(turnId: String, status: ToolApprovalStatus): ToolApproval?
+    fun findFirstByTurnIdAndStatusOrderByCreatedAtDesc(turnId: String, status: ToolApprovalStatus): ToolApprovalEntity?
 
     /**
      * `PENDING` 일 때만 `RESOLVING` 으로 — 승인 중계의 원자적 claim. 전이한 요청만 재개하므로
@@ -47,7 +46,7 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
      */
     @Modifying(clearAutomatically = true)
     @Query(
-        "update ToolApproval a set a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.RESOLVING, " +
+        "update ToolApprovalEntity a set a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.RESOLVING, " +
             "a.updatedAt = :now " +
             "where a.id = :id and a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.PENDING",
     )
@@ -59,7 +58,7 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
      */
     @Modifying(clearAutomatically = true)
     @Query(
-        "update ToolApproval a set a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.PENDING, " +
+        "update ToolApprovalEntity a set a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.PENDING, " +
             "a.updatedAt = :now " +
             "where a.id = :id and a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.RESOLVING",
     )

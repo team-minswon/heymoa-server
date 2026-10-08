@@ -1,13 +1,12 @@
 package com.heymoa.agentchat.infra.persistence
 
-import com.heymoa.agentchat.domain.AgentChat
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
-interface AgentChatJpaRepository : JpaRepository<AgentChat, String> {
-    fun findByIdAndUserId(id: String, userId: String): AgentChat?
+interface AgentChatJpaRepository : JpaRepository<AgentChatEntity, String> {
+    fun findByIdAndUserId(id: String, userId: String): AgentChatEntity?
 
     /**
      * 정렬이 참이 되는 자리다. 목록이 `updated_at` 역순인데 메시지도 턴도 다른 표라,
@@ -22,6 +21,6 @@ interface AgentChatJpaRepository : JpaRepository<AgentChat, String> {
      * 먼저 내보내고, 그 뒤에 이 UPDATE 가 시각을 덮는다.
      */
     @Modifying(flushAutomatically = true)
-    @Query("update AgentChat c set c.updatedAt = :now where c.id = :id")
+    @Query("update AgentChatEntity c set c.updatedAt = :now where c.id = :id")
     fun touch(id: String, now: Instant): Int
 }

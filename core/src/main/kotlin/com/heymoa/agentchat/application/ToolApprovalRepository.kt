@@ -15,6 +15,12 @@ interface ToolApprovalRepository {
      */
     fun insertIfAbsent(approval: ToolApproval): Boolean
 
+    /**
+     * 확정한 값(`status`·`resolvedAt`)을 저장된 행에 반영한다. 모델은 변경 감지로 저장되지 않으니 [ToolApproval.resolve] 뒤에
+     * 부른다. 행은 [insertIfAbsent] 가 먼저 넣으므로 없으면 호출 순서 오류다.
+     */
+    fun save(approval: ToolApproval): ToolApproval
+
     fun findById(id: String): ToolApproval?
 
     /**

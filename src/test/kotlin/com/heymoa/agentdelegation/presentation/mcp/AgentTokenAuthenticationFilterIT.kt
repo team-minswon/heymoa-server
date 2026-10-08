@@ -4,8 +4,8 @@ import com.heymoa.agentdelegation.application.AgentDelegationUsageHandler
 import com.heymoa.agentdelegation.application.CreateAgentDelegationService
 import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
 import com.heymoa.agentdelegation.domain.AgentDelegationUsageOutcome
-import com.heymoa.agentdelegation.infra.persistence.AgentDelegationUsageJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.AgentDelegationStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.support.mcp.McpTestClient
@@ -16,7 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 class AgentTokenAuthenticationFilterIT(
     private val createAgentDelegationService: CreateAgentDelegationService,
     private val revokeAgentDelegationService: RevokeAgentDelegationService,
-    private val usageJpaRepository: AgentDelegationUsageJpaRepository,
+    private val delegationStore: AgentDelegationStore,
     private val workspaceMemberStore: WorkspaceMemberStore,
     private val jdbcTemplate: JdbcTemplate,
     private val mcp: McpTestClient,
@@ -85,7 +85,7 @@ class AgentTokenAuthenticationFilterIT(
         val response = mcp.post("tools/list", token = created.token, origin = "https://evil.example")
 
         assertThat(response.status).isEqualTo(403)
-        assertThat(usageJpaRepository.findAll().filter { it.delegationId == created.delegationId }).isEmpty()
+        assertThat(delegationStore.findAllUsages().filter { it.delegationId == created.delegationId }).isEmpty()
         assertThat(lastUsedAndExpiry(created.delegationId)["last_used_at"]).isNull()
     }
 
@@ -117,7 +117,7 @@ class AgentTokenAuthenticationFilterIT(
         mcp.callTool(created.token, "get_connection", mapOf("질문" to "지난주 결정된 출시일 알려줘"))
         mcp.callTool(created.token, "get_connection")
 
-        val usages = usageJpaRepository.findAll().filter { it.delegationId == created.delegation.delegationId }
+        val usages = delegationStore.findAllUsages().filter { it.delegationId == created.delegation.delegationId }
         assertThat(usages.map { it.toolName }).containsOnly("get_connection")
         assertThat(usages.map { it.outcome })
             .containsExactlyInAnyOrder(AgentDelegationUsageOutcome.FAILED, AgentDelegationUsageOutcome.SUCCEEDED)
@@ -142,7 +142,7 @@ class AgentTokenAuthenticationFilterIT(
         val unknownTool = mcp.callTool(created.token, "no_such_tool")
 
         assertThat(listOf(unknownMethod.status, unknownTool.status)).containsOnly(200)
-        val usages = usageJpaRepository.findAll().filter { it.delegationId == created.delegationId }
+        val usages = delegationStore.findAllUsages().filter { it.delegationId == created.delegationId }
         assertThat(usages.map { it.outcome }).containsOnly(AgentDelegationUsageOutcome.FAILED)
         assertThat(usages).hasSize(2)
     }

@@ -1,13 +1,5 @@
 package com.heymoa.agentdelegation.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
-import io.hypersistence.utils.hibernate.id.Tsid
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
 import java.time.Duration
 import java.time.Instant
 
@@ -19,39 +11,35 @@ import java.time.Instant
  *
  * 무엇으로 증명하는지는 [AgentCredential] 이 따로 진다. 2단계 OAuth 토큰도 같은 위임에 묶이므로, 회수와
  * 만료는 자격이 아니라 여기서 판정한다.
+ *
+ * 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `AgentDelegationEntity` 가 한다(APP-999). [id] 는 저장 전에는
+ * null 이고 [createdAt]·[updatedAt] 은 저장 전에는 [Instant.EPOCH] 이다. 상태를 바꾼 뒤에는 `save` 를 부른다.
  */
-@Entity
-@Table(name = "agent_delegations")
 class AgentDelegation private constructor(
-    @Column(length = 13, nullable = false, updatable = false)
+    val id: String?,
     val userId: String,
-    @Column(length = 13, nullable = false, updatable = false)
     val workspaceId: String,
-    @Column(length = MAX_NAME_LENGTH, nullable = false)
     val name: String,
     expiresAt: Instant,
-) : AuditableEntity() {
-    @Id
-    @Tsid
-    @Column(length = 13, nullable = false, updatable = false)
-    val id: String? = null
-
+    lastUsedAt: Instant?,
+    revokedAt: Instant?,
+    revokeReason: AgentDelegationRevokeReason?,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+) {
     /** 화면의 「최근 사용」. 쓴 적이 없으면 null 이다. [TOUCH_INTERVAL] 보다 촘촘하게는 갱신하지 않는다. */
-    var lastUsedAt: Instant? = null
-        protected set
+    var lastUsedAt: Instant? = lastUsedAt
+        private set
 
     /** 이 시각부터 만료다. 쓸 때마다 [IDLE_EXPIRY] 만큼 뒤로 밀린다. */
-    @Column(nullable = false)
     var expiresAt: Instant = expiresAt
-        protected set
+        private set
 
-    var revokedAt: Instant? = null
-        protected set
+    var revokedAt: Instant? = revokedAt
+        private set
 
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20)
-    var revokeReason: AgentDelegationRevokeReason? = null
-        protected set
+    var revokeReason: AgentDelegationRevokeReason? = revokeReason
+        private set
 
     fun status(now: Instant): AgentDelegationStatus = AgentDelegationStatus.of(revokedAt, expiresAt, now)
 
@@ -86,8 +74,44 @@ class AgentDelegation private constructor(
         fun create(userId: String, workspaceId: String, name: String, now: Instant): AgentDelegation {
             val trimmed = name.trim()
             require(trimmed.isNotEmpty() && trimmed.length <= MAX_NAME_LENGTH)
-            return AgentDelegation(userId, workspaceId, trimmed, now.plus(IDLE_EXPIRY))
+            return AgentDelegation(
+                null,
+                userId,
+                workspaceId,
+                trimmed,
+                now.plus(IDLE_EXPIRY),
+                null,
+                null,
+                null,
+                Instant.EPOCH,
+                Instant.EPOCH,
+            )
         }
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: String,
+            userId: String,
+            workspaceId: String,
+            name: String,
+            expiresAt: Instant,
+            lastUsedAt: Instant?,
+            revokedAt: Instant?,
+            revokeReason: AgentDelegationRevokeReason?,
+            createdAt: Instant,
+            updatedAt: Instant,
+        ): AgentDelegation = AgentDelegation(
+            id,
+            userId,
+            workspaceId,
+            name,
+            expiresAt,
+            lastUsedAt,
+            revokedAt,
+            revokeReason,
+            createdAt,
+            updatedAt,
+        )
     }
 }
 

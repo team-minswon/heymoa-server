@@ -8,11 +8,11 @@ import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
-import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.AgentChatStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.ToolApprovalStore
 import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.assertj.core.api.Assertions.assertThat
@@ -38,10 +38,10 @@ import java.util.concurrent.TimeUnit
  */
 class ToolApprovalResolutionHandlerIT(
     private val handler: ToolApprovalResolutionHandler,
-    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
+    private val toolApprovalStore: ToolApprovalStore,
     private val turnRepository: AgentChatTurnRepository,
     private val startHandler: StartAgentChatTurnHandler,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
+    private val agentChatStore: AgentChatStore,
     private val memberJpaRepository: WorkspaceMemberStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
@@ -163,7 +163,7 @@ class ToolApprovalResolutionHandlerIT(
     @Test
     fun `오래된 승인도 그대로 눌린다`() {
         val (f, chatId, _) = waitingApproval()
-        agentChatJpaRepository.flush()
+        agentChatStore.flush()
 
         // 만료 상한이 없으므로 만든 지 오래됐다는 것 자체가 판정에 안 들어간다.
         val claimed = handler.validateAndClaim(f.userId, chatId, APPROVAL_ID)
@@ -215,7 +215,7 @@ class ToolApprovalResolutionHandlerIT(
     private fun saveChat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
 
     private fun savePendingApproval(userId: String, chatId: String, turnId: String?) {
-        toolApprovalJpaRepository.saveAndFlush(
+        toolApprovalStore.saveAndFlush(
             ToolApproval.create(
                 APPROVAL_ID,
                 chatId,
@@ -228,7 +228,7 @@ class ToolApprovalResolutionHandlerIT(
         )
     }
 
-    private fun approval(): ToolApproval = requireNotNull(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID))
+    private fun approval(): ToolApproval = requireNotNull(toolApprovalStore.findByIdOrNull(APPROVAL_ID))
 
     /**
      * ★ **막다른 골목이 아니다.** 만료가 없으므로 답 안 한 카드가 그 대화를 잠그는데,

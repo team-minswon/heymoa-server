@@ -1,9 +1,9 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
+import com.heymoa.support.fixture.AgentChatStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.assertj.core.api.Assertions.assertThat
@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test
 
 class CreateAgentChatServiceIT(
     private val service: CreateAgentChatService,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
+    private val agentChatStore: AgentChatStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
 
@@ -27,7 +27,7 @@ class CreateAgentChatServiceIT(
 
         val second = service(f.userId, f.workspaceId, CreateAgentChatCommand(null))
 
-        val ids = agentChatJpaRepository.findAll()
+        val ids = agentChatStore.findAll()
             .filter { it.userId == f.userId && it.workspaceId == f.workspaceId }
             .map { it.id }
         assertThat(ids).containsExactlyInAnyOrder(first.chatId, second.chatId)

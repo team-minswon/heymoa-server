@@ -32,10 +32,20 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
         ) > 0
     }
 
-    override fun findById(id: String): ToolApproval? = jpaRepository.findByIdOrNull(id)
+    /**
+     * 확정한 값(`status`·`resolvedAt`)을 저장된 행에 반영한다. 행은 [insertIfAbsent] 가 먼저 넣으므로 없으면 호출 순서 오류다.
+     * 같은 트랜잭션에서 이미 읽은 행이면 그 인스턴스를 그대로 갱신한다.
+     */
+    override fun save(approval: ToolApproval): ToolApproval {
+        val entity = requireNotNull(jpaRepository.findByIdOrNull(approval.id)) { "승인이 없습니다: id=${approval.id}" }
+        entity.reflect(approval)
+        return jpaRepository.save(entity).toDomain()
+    }
+
+    override fun findById(id: String): ToolApproval? = jpaRepository.findByIdOrNull(id)?.toDomain()
 
     override fun findPendingByTurnId(turnId: String): ToolApproval? =
-        jpaRepository.findFirstByTurnIdAndStatusOrderByCreatedAtDesc(turnId, ToolApprovalStatus.PENDING)
+        jpaRepository.findFirstByTurnIdAndStatusOrderByCreatedAtDesc(turnId, ToolApprovalStatus.PENDING)?.toDomain()
 
     @Transactional
     override fun claimForResolution(id: String): Boolean = jpaRepository.claimForResolution(id, clock.instant()) > 0

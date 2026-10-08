@@ -7,9 +7,9 @@ import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.AgentChatFrames
+import com.heymoa.support.fixture.AgentChatMessageStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.TurnStreams
@@ -22,7 +22,7 @@ import java.time.Instant
 
 class GetAgentChatMessagesServiceIT(
     private val service: GetAgentChatMessagesService,
-    private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
+    private val agentChatMessageStore: AgentChatMessageStore,
     private val fixtures: Fixtures,
     private val noteStore: NoteStore,
     private val workspaceMemberStore: WorkspaceMemberStore,
@@ -30,7 +30,7 @@ class GetAgentChatMessagesServiceIT(
     private val settleHandler: SettleAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val streams: TurnStreams,
-    private val toolApprovalJpaRepository: com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository,
+    private val toolApprovalStore: com.heymoa.support.fixture.ToolApprovalStore,
 ) : AbstractIntegrationTest() {
 
     private fun newChatId(userId: String, workspaceId: String): String =
@@ -41,8 +41,8 @@ class GetAgentChatMessagesServiceIT(
         val f = fixtures.memberWithNote()
         val chat = fixtures.agentChat(f.userId, f.workspaceId, "대화")
         val chatId = requireNotNull(chat.id)
-        agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, null, "질문", emptyList()))
-        agentChatMessageJpaRepository.saveAndFlush(
+        agentChatMessageStore.saveAndFlush(AgentChatMessage.createUser(chatId, null, "질문", emptyList()))
+        agentChatMessageStore.saveAndFlush(
             AgentChatMessage.createAssistant(chatId, null, "답변", emptyList()),
         )
 
@@ -63,7 +63,7 @@ class GetAgentChatMessagesServiceIT(
     @Test
     fun `메시지가 자기를 만든 턴을 든다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
-        agentChatMessageJpaRepository.saveAndFlush(
+        agentChatMessageStore.saveAndFlush(
             AgentChatMessage.createThinking(chatId, turnId, "먼저 전사를 봅니다."),
         )
 
@@ -78,7 +78,7 @@ class GetAgentChatMessagesServiceIT(
     fun `턴이 없는 옛 행은 turnId 가 null 이다`() {
         val f = fixtures.memberWithNote()
         val chatId = newChatId(f.userId, f.workspaceId)
-        agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, null, "질문", emptyList()))
+        agentChatMessageStore.saveAndFlush(AgentChatMessage.createUser(chatId, null, "질문", emptyList()))
 
         assertThat(service(f.userId, chatId).messages.single().turnId).isNull()
     }
@@ -88,7 +88,7 @@ class GetAgentChatMessagesServiceIT(
         val f = fixtures.memberWithNote()
         val chat = fixtures.agentChat(f.userId, f.workspaceId, "대화")
         val chatId = requireNotNull(chat.id)
-        agentChatMessageJpaRepository.saveAndFlush(
+        agentChatMessageStore.saveAndFlush(
             AgentChatMessage.createTool(
                 chatId,
                 null,
@@ -118,7 +118,7 @@ class GetAgentChatMessagesServiceIT(
     fun `범위 제목은 조회 시점에 다시 붙는다`() {
         val f = fixtures.memberWithNote()
         val chatId = newChatId(f.userId, f.workspaceId)
-        agentChatMessageJpaRepository.saveAndFlush(
+        agentChatMessageStore.saveAndFlush(
             AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "저장 당시 제목"))),
         )
         noteStore.saveAndFlush(f.note.apply { updateTitle("이름이 바뀐 회의") })
@@ -134,7 +134,7 @@ class GetAgentChatMessagesServiceIT(
     fun `지워진 회의록은 제목이 빈 채로 온다`() {
         val f = fixtures.memberWithNote()
         val chatId = newChatId(f.userId, f.workspaceId)
-        agentChatMessageJpaRepository.saveAndFlush(
+        agentChatMessageStore.saveAndFlush(
             AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "지워질 회의"))),
         )
         noteStore.deleteById(f.noteId)
@@ -155,7 +155,7 @@ class GetAgentChatMessagesServiceIT(
     fun `워크스페이스에서 제거된 유저는 자기 대화도 못 읽는다`() {
         val f = fixtures.memberWithNote()
         val chatId = newChatId(f.userId, f.workspaceId)
-        agentChatMessageJpaRepository.saveAndFlush(
+        agentChatMessageStore.saveAndFlush(
             AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId))),
         )
         workspaceMemberStore.deleteAll(
@@ -387,7 +387,7 @@ class GetAgentChatMessagesServiceIT(
     }
 
     private fun saveApproval(chatId: String, turnId: String, userId: String, args: String?) {
-        toolApprovalJpaRepository.saveAndFlush(
+        toolApprovalStore.saveAndFlush(
             com.heymoa.agentchat.domain.ToolApproval.create(
                 APPROVAL_ID,
                 chatId,

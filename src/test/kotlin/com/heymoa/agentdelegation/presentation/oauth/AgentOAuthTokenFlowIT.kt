@@ -3,9 +3,9 @@ package com.heymoa.agentdelegation.presentation.oauth
 import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
-import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
+import com.heymoa.support.fixture.AgentDelegationStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.support.mcp.McpTestClient
@@ -28,7 +28,7 @@ class AgentOAuthTokenFlowIT(
     private val fixtures: Fixtures,
     private val mapper: JsonMapper,
     private val mcp: McpTestClient,
-    private val delegations: AgentDelegationJpaRepository,
+    private val delegationStore: AgentDelegationStore,
     private val jdbcTemplate: JdbcTemplate,
     private val store: DigestOAuth2AuthorizationStore,
     private val revokeAgentDelegationService: RevokeAgentDelegationService,
@@ -44,7 +44,7 @@ class AgentOAuthTokenFlowIT(
 
         assertThat(called.status).isEqualTo(200)
         assertThat(mcp.json(called).has("error")).isFalse()
-        val delegationId = delegations.findAll().single { it.userId == approved.userId }.id
+        val delegationId = delegationStore.findAllDelegations().single { it.userId == approved.userId }.id
         val usages = jdbcTemplate.queryForObject(
             "select count(*) from agent_delegation_usages where delegation_id = ? and tool_name = 'list_projects'",
             Int::class.java,
@@ -354,7 +354,10 @@ class AgentOAuthTokenFlowIT(
         )
     }
 
-    private fun delegationOf(approved: Approved) = delegations.findAll().single { it.userId == approved.userId }
+    private fun delegationOf(approved: Approved) = delegationStore.findAllDelegations().single {
+        it.userId ==
+            approved.userId
+    }
 
     private fun ageRetired(refreshToken: String) {
         jdbcTemplate.update(

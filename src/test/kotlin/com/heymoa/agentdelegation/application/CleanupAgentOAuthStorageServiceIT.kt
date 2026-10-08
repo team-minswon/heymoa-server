@@ -2,10 +2,9 @@ package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
 import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
-import com.heymoa.agentdelegation.infra.persistence.AgentCredentialJpaRepository
-import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
+import com.heymoa.support.fixture.AgentDelegationStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.oauth.AgentOAuthTestClient
 import org.assertj.core.api.Assertions.assertThat
@@ -32,8 +31,7 @@ class CleanupAgentOAuthStorageServiceIT(
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
     private val oauth: AgentOAuthTestClient,
-    private val delegations: AgentDelegationJpaRepository,
-    private val credentials: AgentCredentialJpaRepository,
+    private val delegationStore: AgentDelegationStore,
     private val storage: AgentOAuthStorageRepository,
     private val store: DigestOAuth2AuthorizationStore,
     private val transactionManager: PlatformTransactionManager,
@@ -99,10 +97,10 @@ class CleanupAgentOAuthStorageServiceIT(
         cleanupAgentOAuthStorageService()
 
         assertThat(authorizations.findById(expired.id)).isNull()
-        assertThat(delegations.findById(requireNotNull(abandoned.id))).isEmpty()
-        assertThat(credentials.findByOauthAuthorizationId(expired.id)).isNull()
+        assertThat(delegationStore.findDelegationById(requireNotNull(abandoned.id))).isEmpty()
+        assertThat(delegationStore.findCredentialByOauthAuthorizationId(expired.id)).isNull()
         assertThat(authorizations.findById(live.id)).isNotNull()
-        assertThat(delegations.findById(requireNotNull(waiting.id))).isPresent()
+        assertThat(delegationStore.findDelegationById(requireNotNull(waiting.id))).isPresent()
     }
 
     /**
@@ -146,8 +144,8 @@ class CleanupAgentOAuthStorageServiceIT(
         )
 
         assertThat(authorizations.findById(expiring.id)).isNotNull()
-        assertThat(credentials.findByOauthAuthorizationId(expiring.id)).isNotNull()
-        assertThat(delegations.findById(requireNotNull(delegation.id))).isPresent()
+        assertThat(delegationStore.findCredentialByOauthAuthorizationId(expiring.id)).isNotNull()
+        assertThat(delegationStore.findDelegationById(requireNotNull(delegation.id))).isPresent()
     }
 
     @Test
@@ -170,8 +168,8 @@ class CleanupAgentOAuthStorageServiceIT(
         cleanupAgentOAuthStorageService()
 
         assertThat(authorizations.findById(oldAuthorizationId)).isNull()
-        assertThat(delegations.findById(old.delegationId!!)).isPresent()
-        assertThat(credentials.findByOauthAuthorizationId(oldAuthorizationId)).isNotNull()
+        assertThat(delegationStore.findDelegationById(old.delegationId!!)).isPresent()
+        assertThat(delegationStore.findCredentialByOauthAuthorizationId(oldAuthorizationId)).isNotNull()
         assertThat(authorizations.findById(recentAuthorizationId)).isNotNull()
     }
 
@@ -281,8 +279,11 @@ class CleanupAgentOAuthStorageServiceIT(
         )
     }
 
-    private fun authorizationIdOf(delegationId: String): String =
-        requireNotNull(credentials.findAll().single { it.delegationId == delegationId }.oauthAuthorizationId)
+    private fun authorizationIdOf(delegationId: String): String = requireNotNull(
+        delegationStore.findAllCredentials().single {
+            it.delegationId == delegationId
+        }.oauthAuthorizationId,
+    )
 
     private fun authorize(client: RegisteredClient) {
         authorizations.save(

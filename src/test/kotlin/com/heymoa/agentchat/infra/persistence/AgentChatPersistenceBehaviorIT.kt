@@ -8,6 +8,7 @@ import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.ToolApprovalStore
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -21,7 +22,7 @@ import java.time.Instant
 class AgentChatPersistenceBehaviorIT(
     private val turns: AgentChatTurnRepository,
     private val approvals: ToolApprovalRepository,
-    private val approvalJpaRepository: ToolApprovalJpaRepository,
+    private val approvalStore: ToolApprovalStore,
     private val jdbc: JdbcTemplate,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
@@ -106,7 +107,7 @@ class AgentChatPersistenceBehaviorIT(
 
     private fun savePendingApproval(): String {
         val (f, chatId, turnId) = fixtures.liveTurn()
-        return approvalJpaRepository.saveAndFlush(
+        return approvalStore.saveAndFlush(
             ToolApproval.create(
                 APPROVAL_ID,
                 chatId,

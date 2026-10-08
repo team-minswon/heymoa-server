@@ -8,6 +8,8 @@ import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
+import com.heymoa.support.fixture.AgentChatMessageStore
+import com.heymoa.support.fixture.AgentChatStore
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -29,10 +31,10 @@ import java.util.concurrent.TimeUnit
  */
 class AgentChatTurnRepositoryIT(
     private val repository: AgentChatTurnRepository,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
+    private val agentChatStore: AgentChatStore,
     private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
-    private val messageJpaRepository: AgentChatMessageJpaRepository,
+    private val messageStore: AgentChatMessageStore,
 ) : AbstractIntegrationTest() {
     private fun newChatId(): String {
         val f = fixtures.memberWithNote()
@@ -141,11 +143,11 @@ class AgentChatTurnRepositoryIT(
     fun `턴을 지워도 메시지는 남고 turn_id 만 비워진다`() {
         val chatId = newChatId()
         val turnId = startTurn(chatId)
-        messageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, turnId, "질문", emptyList()))
+        messageStore.saveAndFlush(AgentChatMessage.createUser(chatId, turnId, "질문", emptyList()))
 
         jdbcTemplate.update("delete from agent_chat_turns where id = ?", turnId)
 
-        val row = messageJpaRepository.findAll().single { it.chatId == chatId }
+        val row = messageStore.findAll().single { it.chatId == chatId }
         assertThat(row.turnId).isNull()
         assertThat(row.content).isEqualTo("질문")
     }
@@ -155,8 +157,8 @@ class AgentChatTurnRepositoryIT(
         val chatId = newChatId()
         val turnId = startTurn(chatId)
 
-        agentChatJpaRepository.deleteById(chatId)
-        agentChatJpaRepository.flush()
+        agentChatStore.deleteById(chatId)
+        agentChatStore.flush()
 
         assertThat(repository.findById(turnId)).isNull()
     }

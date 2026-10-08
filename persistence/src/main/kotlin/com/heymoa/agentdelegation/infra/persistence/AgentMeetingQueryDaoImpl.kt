@@ -2,7 +2,6 @@ package com.heymoa.agentdelegation.infra.persistence
 
 import com.heymoa.agentdelegation.application.AgentMeetingQueryDao
 import com.heymoa.agentdelegation.application.dto.AgentMeeting
-import com.heymoa.agentdelegation.application.dto.QAgentMeeting
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
 import com.querydsl.core.types.dsl.BooleanExpression
@@ -40,7 +39,7 @@ class AgentMeetingQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Agen
         afterId: String?,
     ): List<AgentMeeting> = queryFactory
         .select(
-            QAgentMeeting(
+            QAgentMeetingRow(
                 noteEntity.id,
                 noteEntity.title,
                 noteEntity.meetingStatus,
@@ -58,6 +57,7 @@ class AgentMeetingQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Agen
         .orderBy(sortedAt.desc(), noteEntity.id.desc())
         .limit(limit)
         .fetch()
+        .map { it.toProjection() }
 
     private fun olderThan(afterSortedAt: Instant?, afterId: String?): BooleanExpression? {
         if (afterSortedAt == null || afterId == null) return null

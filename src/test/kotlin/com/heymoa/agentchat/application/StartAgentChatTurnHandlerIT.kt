@@ -6,9 +6,9 @@ import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
-import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.AgentChatMessageStore
+import com.heymoa.support.fixture.AgentChatStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import org.assertj.core.api.Assertions.assertThat
@@ -24,17 +24,17 @@ import java.time.Instant
 class StartAgentChatTurnHandlerIT(
     private val handler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
-    private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
+    private val agentChatStore: AgentChatStore,
+    private val agentChatMessageStore: AgentChatMessageStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
 
     /** 제목은 언제나 기본값으로 시작한다 — 첫 질문이 채운다. */
     private fun newChat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
 
-    private fun chatOf(chatId: String) = requireNotNull(agentChatJpaRepository.findByIdOrNull(chatId))
+    private fun chatOf(chatId: String) = requireNotNull(agentChatStore.findByIdOrNull(chatId))
 
-    private fun messagesOf(chatId: String) = agentChatMessageJpaRepository.findAll()
+    private fun messagesOf(chatId: String) = agentChatMessageStore.findAll()
         .filter { it.chatId == chatId }
         .sortedWith(compareBy({ it.createdAt }, { it.id }))
 

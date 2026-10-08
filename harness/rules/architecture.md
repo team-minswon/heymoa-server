@@ -137,7 +137,7 @@ com/heymoa/shared/
 
 ## 엔티티는 스스로를 지킵니다
 
-도메인 모델과 JPA 엔티티를 가른 애그리거트(알림 APP-949, 인증·연동 APP-959, 노트·참여자·안건 APP-978, 분석 요청·검토본 APP-983, 제안·관계 사건·분석 run APP-985, 워크스페이스·사용자 APP-997)와 아직 안 가른 애그리거트가 같이 있습니다. 가른 쪽은 아래 「도메인 모델과 엔티티를 가른 애그리거트」를, 안 가른 쪽은 이 절을 따릅니다.
+도메인 모델과 JPA 엔티티를 가른 애그리거트(알림 APP-949, 인증·연동 APP-959, 노트·참여자·안건 APP-978, 분석 요청·검토본 APP-983, 제안·관계 사건·분석 run APP-985, 워크스페이스·사용자 APP-997, 개인 에이전트 대화·외부 에이전트 위임 APP-999)와 아직 안 가른 애그리거트가 같이 있습니다. 가른 쪽은 아래 「도메인 모델과 엔티티를 가른 애그리거트」를, 안 가른 쪽은 이 절을 따릅니다.
 
 - 생성 시 불변식 검증이나 정규화가 필요하면 주 생성자를 `private`으로 두고 의미 있는 정적 팩토리를 엽니다. Hibernate용 기본 생성자는 Hibernate 몫으로 남깁니다.
 - 검증·정규화는 private 생성자의 프로퍼티 초기화 시점에 둡니다. 그래야 모든 팩토리 경로가 같은 불변식을 지납니다.
@@ -179,6 +179,14 @@ com/heymoa/shared/
 - **`@Embeddable` 값 타입은 도메인에서 일반 `data class` 로 두고 영속 모듈이 `…Columns` 임베디드를 따로 둡니다**(`ProposalKey` ↔ `ProposalKeyColumns`). 같은 값이 열 이름만 달리 쓰이는 자리(관계 사건의 끝점·병합 출처)는 엔티티 쪽 `@AttributeOverrides` 가 맡고, Q 경로(`proposal.key.proposalId`)는 그대로입니다.
 - **IDENTITY 식별자(`ProposalChange`·`RelationEvent`)는 저장한 뒤 돌려받은 모델에만 채워집니다.** 넘긴 인스턴스의 `id` 는 null 로 남으니 변경 id 가 필요한 흐름(제안 변경 → 판·인용의 출처)은 `saveChange` 의 반환값을 씁니다.
 - **동기 리스너가 읽는 값은 이벤트 발행 앞에 저장합니다.** run 종결은 `TranscriptAnalysisRunCompletedEvent` 를 발행하기 앞서 `save` 합니다.
+
+**개인 에이전트 대화와 외부 에이전트 위임**(agentchat·agentdelegation, APP-999)은 다음을 따릅니다.
+
+- **턴(`AgentChatTurn`)은 읽기 전용 모델입니다.** `status`·`failureCode`·`heartbeatToken` 은 조건부 UPDATE 만 바꾸고 엔티티에 `reflect` 가 없습니다. `save` 는 새 턴을 넣을 때만 씁니다(상태는 늘 `IN_PROGRESS`). `TurnFailureCodeConverter` 는 영속 모듈의 매핑입니다.
+- **한 번 넣으면 바뀌지 않는 행**(메시지·자격·사용 내역·등록 시도)의 엔티티는 `from`·`toDomain()` 만 갖습니다. 메시지의 `scope`·`refs` JSON 열(`@JdbcTypeCode`)은 엔티티에 남고 값 타입 `ScopeRef` 는 도메인에 둡니다.
+- **id 를 AI 가 정하는 승인(`ToolApproval`)** 의 최초 INSERT 는 `ON CONFLICT DO NOTHING` 네이티브(`insertIfAbsent`)입니다. 모델의 `save` 는 이미 있는 행에 확정 값(`status`·`resolvedAt`)만 반영하고, `PENDING` ↔ `RESOLVING` 전이는 조건부 UPDATE 가 합니다.
+- **바뀌는 모델은 둘뿐입니다.** 대화(제목)와 위임(사용·만료·회수). 위임을 바꾸는 길(사용 기록·본인 회수·멤버십 종료 리스너·refresh 재사용 회수)은 모두 잠그고 읽은 인스턴스를 바꾼 뒤 `save` 합니다. 대화 제목은 같은 흐름의 조건부 `touch` 앞에서 저장합니다(`touch` 의 flush 가 제목을 내보냅니다).
+- **감사 시각은 저장 전 `Instant.EPOCH`** 입니다(분석 요청과 같습니다). 턴의 `createdAt`·`updatedAt` 을 읽는 워치독·정산·승인 대기 시간이 널 처리 없이 전과 같은 코드로 읽습니다.
 
 **명시 저장에서 지켜야 하는 것 넷**(노트부터, APP-978)입니다.
 

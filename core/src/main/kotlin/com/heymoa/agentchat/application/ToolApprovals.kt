@@ -78,6 +78,7 @@ class ToolApprovals(
             val approval = toolApprovalRepository.findById(approvalId)?.takeUnless { it.isResolved } ?: return@forEach
             val now = clock.instant()
             approval.resolve(decision, now)
+            toolApprovalRepository.save(approval)
             val waited = Duration.between(approval.createdAt, now)
             afterCommit { metrics.approvalResolved(decision, waited, traffic) }
         }

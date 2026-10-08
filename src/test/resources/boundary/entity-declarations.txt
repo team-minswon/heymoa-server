@@ -1,13 +1,5 @@
 # @Entity·@MappedSuperclass·@Embeddable 을 선언한 파일 — BoundaryRuleTest 가 읽는다. 줄이기만 하고 늘리지 않는다.
 # 영속 분리가 엔티티를 옮기면 그 줄을 지운다. 새 엔티티는 이 목록 밖이라 실패한다.
-com/heymoa/agentchat/domain/AgentChat.kt
-com/heymoa/agentchat/domain/AgentChatMessage.kt
-com/heymoa/agentchat/domain/AgentChatTurn.kt
-com/heymoa/agentchat/domain/ToolApproval.kt
-com/heymoa/agentdelegation/domain/AgentCredential.kt
-com/heymoa/agentdelegation/domain/AgentDelegation.kt
-com/heymoa/agentdelegation/domain/AgentDelegationUsage.kt
-com/heymoa/agentdelegation/domain/AgentOAuthRegistrationAttempt.kt
 com/heymoa/analysis/domain/Assignee.kt
 com/heymoa/common/infra/persistence/AuditableEntity.kt
 com/heymoa/diarization/domain/DiarizationJob.kt

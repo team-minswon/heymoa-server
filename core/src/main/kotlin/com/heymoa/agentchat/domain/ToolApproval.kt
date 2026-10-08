@@ -1,27 +1,16 @@
 package com.heymoa.agentchat.domain
 
-import com.heymoa.common.infra.persistence.AuditableEntity
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 import java.time.Instant
 
 /**
  * id는 AI(에이전트 서버)가 발급하는 approvalId다. 승인 API path와 히스토리 응답에 노출되는
- * 공개 식별자이고, 발급 주체가 AI라 서버가 채번하지 않는다 — 그래서 `@Tsid` 를 안 쓴다.
+ * 공개 식별자이고, 발급 주체가 AI라 서버가 채번하지 않는다 — 그래서 저장 전에도 [id] 가 있다.
+ *
+ * 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `ToolApprovalEntity` 가 한다(APP-999). 감사 시각은 저장 전에는
+ * [Instant.EPOCH] 이다. 상태는 [resolve] 말고도 `claimForResolution`·`releaseClaim` 의 조건부 UPDATE 가 바꾼다.
  */
-@Entity
-@Table(name = "agent_chat_approvals")
 class ToolApproval private constructor(
-    @Id
-    @Column(length = 13, nullable = false, updatable = false)
     val id: String,
-    @Column(name = "chat_id", length = 13, nullable = false)
     val chatId: String,
     /**
      * 이 승인이 되돌아갈 자리. 승인은 대화가 아니라 실행에 속한다 — 대화에만 매달면
@@ -30,13 +19,9 @@ class ToolApproval private constructor(
      * nullable 인 것은 `V33` 전에 만들어진 행 때문이고 백필하지 않는다. 비어 있는 행은
      * 되돌아갈 자리를 모르는 카드라 승인 게이트가 404 로 접는다.
      */
-    @Column(name = "turn_id", length = 13)
     val turnId: String?,
-    @Column(name = "requested_by_user_id", length = 13, nullable = false)
     val requestedByUserId: String,
-    @Column(length = 100, nullable = false)
     val tool: String,
-    @Column(columnDefinition = "TEXT")
     val summary: String?,
     /**
      * 승인 카드가 「무엇을 승인하나」를 말하는 값. 서버는 해석하지 않는다 — 받아서 저장하고
@@ -47,18 +32,17 @@ class ToolApproval private constructor(
      *
      * 인자 없는 도구와 옛 행은 비어 있고, 그때 카드는 요약만으로 묻는다.
      */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
     val args: String?,
-) : AuditableEntity() {
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20, nullable = false)
-    var status: ToolApprovalStatus = ToolApprovalStatus.PENDING
-        protected set
+    status: ToolApprovalStatus,
+    resolvedAt: Instant?,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+) {
+    var status: ToolApprovalStatus = status
+        private set
 
-    @Column(name = "resolved_at")
-    var resolvedAt: Instant? = null
-        protected set
+    var resolvedAt: Instant? = resolvedAt
+        private set
 
     init {
         require(tool.isNotBlank() && tool.length <= 100) { "도구 이름은 1~100자여야 합니다." }
@@ -89,6 +73,45 @@ class ToolApproval private constructor(
             tool: String,
             summary: String?,
             args: String?,
-        ): ToolApproval = ToolApproval(approvalId, chatId, turnId, requestedByUserId, tool, summary, args)
+        ): ToolApproval = ToolApproval(
+            approvalId,
+            chatId,
+            turnId,
+            requestedByUserId,
+            tool,
+            summary,
+            args,
+            ToolApprovalStatus.PENDING,
+            null,
+            Instant.EPOCH,
+            Instant.EPOCH,
+        )
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
+        fun restore(
+            id: String,
+            chatId: String,
+            turnId: String?,
+            requestedByUserId: String,
+            tool: String,
+            summary: String?,
+            args: String?,
+            status: ToolApprovalStatus,
+            resolvedAt: Instant?,
+            createdAt: Instant,
+            updatedAt: Instant,
+        ): ToolApproval = ToolApproval(
+            id,
+            chatId,
+            turnId,
+            requestedByUserId,
+            tool,
+            summary,
+            args,
+            status,
+            resolvedAt,
+            createdAt,
+            updatedAt,
+        )
     }
 }

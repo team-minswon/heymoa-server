@@ -1,10 +1,9 @@
 package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.domain.AgentDelegationStatus
-import com.heymoa.agentdelegation.infra.persistence.AgentCredentialJpaRepository
-import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
+import com.heymoa.support.fixture.AgentDelegationStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.RemoveWorkspaceMemberService
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
@@ -18,8 +17,7 @@ import org.springframework.transaction.PlatformTransactionManager
 class CreateAgentDelegationServiceIT(
     private val createAgentDelegationService: CreateAgentDelegationService,
     private val removeWorkspaceMemberService: RemoveWorkspaceMemberService,
-    private val delegationJpaRepository: AgentDelegationJpaRepository,
-    private val credentialJpaRepository: AgentCredentialJpaRepository,
+    private val delegationStore: AgentDelegationStore,
     private val tokenCodec: AgentTokenCodec,
     private val jdbcTemplate: JdbcTemplate,
     private val transactionManager: PlatformTransactionManager,
@@ -32,7 +30,7 @@ class CreateAgentDelegationServiceIT(
 
         val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
 
-        val credential = requireNotNull(credentialJpaRepository.findByTokenDigest(tokenCodec.digest(created.token)))
+        val credential = requireNotNull(delegationStore.findCredentialByTokenDigest(tokenCodec.digest(created.token)))
         assertThat(credential.delegationId).isEqualTo(created.delegation.delegationId)
         assertThat(created.token).startsWith(created.delegation.tokenHint!!)
         // 두 표의 모든 열을 글자로 바꿔 원문이 어디에도 없는지 본다 — 열이 늘어도 이 검사가 따라간다
@@ -53,7 +51,7 @@ class CreateAgentDelegationServiceIT(
         assertThatThrownBy {
             createAgentDelegationService(requireNotNull(outsider.id), requireNotNull(workspace.id), "노트북")
         }.isInstanceOf(WorkspaceNotFoundException::class.java)
-        assertThat(delegationJpaRepository.findAll()).noneMatch { it.userId == outsider.id }
+        assertThat(delegationStore.findAllDelegations()).noneMatch { it.userId == outsider.id }
     }
 
     /**
@@ -80,7 +78,7 @@ class CreateAgentDelegationServiceIT(
 
         assertThat(rejected).isInstanceOf(WorkspaceNotFoundException::class.java)
         assertThat(
-            delegationJpaRepository.findAll().filter {
+            delegationStore.findAllDelegations().filter {
                 it.workspaceId == workspaceId && it.userId == leaver.id &&
                     it.revokedAt == null
             },

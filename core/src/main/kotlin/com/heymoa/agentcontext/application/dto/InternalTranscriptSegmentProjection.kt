@@ -1,9 +1,8 @@
 package com.heymoa.agentcontext.application.dto
 
-import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 
-data class InternalTranscriptSegmentProjection @QueryProjection constructor(
+data class InternalTranscriptSegmentProjection(
     val segmentId: String,
     val sequence: Long,
     val text: String,

@@ -11,19 +11,21 @@ import java.time.Instant
 
 @Repository
 class AgentChatTurnRepositoryImpl(private val jpaRepository: AgentChatTurnJpaRepository) : AgentChatTurnRepository {
-    override fun save(turn: AgentChatTurn): AgentChatTurn = jpaRepository.saveAndFlush(turn)
+    override fun save(turn: AgentChatTurn): AgentChatTurn =
+        jpaRepository.saveAndFlush(AgentChatTurnEntity.from(turn)).toDomain()
 
-    override fun findById(id: String): AgentChatTurn? = jpaRepository.findByIdOrNull(id)
+    override fun findById(id: String): AgentChatTurn? = jpaRepository.findByIdOrNull(id)?.toDomain()
 
     override fun findLiveByChatId(chatId: String): AgentChatTurn? =
-        jpaRepository.findFirstByChatIdAndStatusIn(chatId, AgentChatTurnStatus.LIVE)
+        jpaRepository.findFirstByChatIdAndStatusIn(chatId, AgentChatTurnStatus.LIVE)?.toDomain()
 
     override fun findLatestByChatId(chatId: String): AgentChatTurn? =
-        jpaRepository.findFirstByChatIdOrderByCreatedAtDescIdDesc(chatId)
+        jpaRepository.findFirstByChatIdOrderByCreatedAtDescIdDesc(chatId)?.toDomain()
 
-    override fun findAllLive(): List<AgentChatTurn> = jpaRepository.findAllByStatusIn(AgentChatTurnStatus.LIVE)
+    override fun findAllLive(): List<AgentChatTurn> =
+        jpaRepository.findAllByStatusIn(AgentChatTurnStatus.LIVE).map { it.toDomain() }
 
-    override fun findByIdForUpdate(id: String): AgentChatTurn? = jpaRepository.findForUpdate(id)
+    override fun findByIdForUpdate(id: String): AgentChatTurn? = jpaRepository.findForUpdate(id)?.toDomain()
 
     override fun delete(id: String) = jpaRepository.deleteById(id)
 

@@ -2,14 +2,12 @@ package com.heymoa.agentchat.infra.persistence
 
 import com.heymoa.agentchat.application.AgentChatQueryDao
 import com.heymoa.agentchat.application.dto.AgentChatSummary
-import com.heymoa.agentchat.application.dto.QAgentChatRow
-import com.heymoa.agentchat.application.dto.QRunningTurnRow
 import com.heymoa.agentchat.application.dto.RunningTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
-import com.heymoa.agentchat.domain.QAgentChat.Companion.agentChat
-import com.heymoa.agentchat.domain.QAgentChatTurn.Companion.agentChatTurn
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.agentchat.infra.persistence.QAgentChatEntity.Companion.agentChatEntity as agentChat
+import com.heymoa.agentchat.infra.persistence.QAgentChatTurnEntity.Companion.agentChatTurnEntity as agentChatTurn
 
 @Repository
 class AgentChatQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentChatQueryDao {

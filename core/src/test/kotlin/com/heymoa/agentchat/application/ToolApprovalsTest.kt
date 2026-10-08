@@ -9,7 +9,6 @@ import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
-import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.shared.application.Traffic
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -156,10 +155,22 @@ class ToolApprovalsTest :
             }
 
             it("대기 중인 승인을 확정하고 만든 시각부터 확정까지의 대기 시간을 잰다") {
-                val approval = pending()
-                AuditableEntity::class.java.getDeclaredField("createdAt").apply { isAccessible = true }
-                    .set(approval, now.minusSeconds(30))
+                val created = now.minusSeconds(30)
+                val approval = ToolApproval.restore(
+                    APPROVAL_ID,
+                    "chat",
+                    "turn",
+                    "user",
+                    "linear.create_issue",
+                    null,
+                    null,
+                    ToolApprovalStatus.PENDING,
+                    null,
+                    created,
+                    created,
+                )
                 every { repository.findById(APPROVAL_ID) } returns approval
+                every { repository.save(any()) } answers { firstArg() }
                 toolApprovals.resolve(
                     listOf(toolRow(TurnRow.Resolution(APPROVAL_ID, ToolApprovalStatus.APPROVED))),
                     Traffic.USER,

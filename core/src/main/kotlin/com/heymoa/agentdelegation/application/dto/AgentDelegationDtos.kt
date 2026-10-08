@@ -5,11 +5,10 @@ import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.domain.AgentDelegationStatus
-import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 
 /** 연결 화면 한 줄. 상태는 조회 시각으로 계산하므로 행에는 없다. */
-data class AgentDelegationProjection @QueryProjection constructor(
+data class AgentDelegationProjection(
     val delegationId: String,
     val name: String,
     val workspaceId: String,
