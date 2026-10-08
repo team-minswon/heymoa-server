@@ -1,5 +1,6 @@
 package com.heymoa.agentdelegation.application
 
+import com.heymoa.agentdelegation.application.exception.AgentAccessDisabledException
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
 import com.heymoa.agentdelegation.domain.AgentCredential
 import com.heymoa.agentdelegation.domain.AgentDelegation
@@ -16,7 +17,8 @@ import java.time.Clock
  *
  * **한 트랜잭션이다.** 위임, SAS 인가 코드, OAuth 자격 가운데 하나라도 실패하면 셋 다 남지 않는다(SAS JDBC 저장소가 이
  * 트랜잭션에 함께 든다 — `AgentOAuthStorageIT`). 워크스페이스 잠금과 멤버 확인은 개인 토큰 생성과 같다
- * ([CreateAgentDelegationService]) — 확인과 저장 사이에 내보내진 사람의 위임이 회수를 비켜 가지 못한다.
+ * ([CreateAgentDelegationService]) — 확인과 저장 사이에 내보내진 사람의 위임이 회수를 비켜 가지 못한다. 외부 에이전트가
+ * 꺼진 워크스페이스면 거절하고, 트랜잭션이 되돌아가 인가 요청이 남는다 — 사용자는 다른 워크스페이스로 허락하거나 거절한다(APP-939).
  *
  * **진행 중 인가 기록을 먼저 잠그고 다시 읽는다.** 같은 요청의 거절([DenyAgentOAuthConsentService])이 같은 잠금을 잡으므로,
  * 늦게 온 쪽은 끝난 요청을 읽고 404 다. 잠그지 않으면 허락이 커밋한 뒤 거절이 기록을 지워, 위임만 남고 코드는 사라진다.
@@ -39,8 +41,9 @@ class ApproveAgentOAuthConsentService(
     operator fun invoke(userId: String, state: String, workspaceId: String): String {
         storageRepository.lockAuthorizationByState(state)
         val consent = authorizations.findPendingConsent(state, userId) ?: throw AgentOAuthRequestNotFoundException()
-        workspaceMemberChangeHandler.lock(workspaceId)
+        val workspace = workspaceMemberChangeHandler.lock(workspaceId)
         workspaceAccessHandler.requireMember(workspaceId, userId)
+        if (!workspace.agentAccessAllowed) throw AgentAccessDisabledException()
         val delegation =
             delegationRepository.save(
                 AgentDelegation.create(userId, workspaceId, connectionName(consent), clock.instant()),

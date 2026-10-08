@@ -40,7 +40,7 @@ class AgentDelegationEntity private constructor(
         protected set
 
     @Enumerated(EnumType.STRING)
-    @Column(length = 20)
+    @Column(length = 32)
     var revokeReason: AgentDelegationRevokeReason? = null
         protected set
 
