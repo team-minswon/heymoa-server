@@ -43,5 +43,6 @@ class WorkspaceQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Workspa
         workspace.name,
         workspace.description,
         workspaceMember.role,
+        workspace.agentAccessAllowed,
     )
 }

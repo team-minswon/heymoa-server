@@ -7,6 +7,7 @@ import com.heymoa.agentdelegation.application.ApproveAgentOAuthConsentService
 import com.heymoa.agentdelegation.application.DenyAgentOAuthConsentService
 import com.heymoa.agentdelegation.application.GetAgentOAuthConsentService
 import com.heymoa.agentdelegation.application.PendingAgentOAuthConsent
+import com.heymoa.agentdelegation.application.exception.AgentAccessDisabledException
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
 import com.heymoa.support.docs.AbstractDocsTest
@@ -180,6 +181,26 @@ class AgentOAuthConsentControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "approveAgentOAuthConsent_WorkspaceNotFoundException",
+                    resourceDetails = approveResource(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        requestFields(approveRequestFields()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `외부 에이전트가 꺼진 워크스페이스로 허락하면 막혀 있다고 응답하고 요청은 남는다`() {
+        every { approveAgentOAuthConsentService(any(), any(), any()) } throws AgentAccessDisabledException()
+
+        performApprove(DocsFixtures.WORKSPACE_ID)
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("AGENT_ACCESS_DISABLED"))
+            .andDo(
+                document(
+                    identifier = "approveAgentOAuthConsent_AgentAccessDisabledException",
                     resourceDetails = approveResource(Schema("AppErrorResponse")),
                     snippets = arrayOf(
                         requestFields(approveRequestFields()),

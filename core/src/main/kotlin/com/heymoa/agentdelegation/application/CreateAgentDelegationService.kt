@@ -2,11 +2,11 @@ package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.application.dto.AgentDelegationResult
 import com.heymoa.agentdelegation.application.dto.CreatedAgentDelegationResult
+import com.heymoa.agentdelegation.application.exception.AgentAccessDisabledException
 import com.heymoa.agentdelegation.domain.AgentCredential
 import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import com.heymoa.workspace.application.WorkspaceMemberChangeHandler
-import com.heymoa.workspace.application.WorkspaceRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -16,7 +16,6 @@ import java.time.Clock
 class CreateAgentDelegationService(
     private val workspaceMemberChangeHandler: WorkspaceMemberChangeHandler,
     private val workspaceAccessHandler: WorkspaceAccessHandler,
-    private val workspaceRepository: WorkspaceRepository,
     private val delegationRepository: AgentDelegationRepository,
     private val credentialRepository: AgentCredentialRepository,
     private val tokenCodec: AgentTokenCodec,
@@ -29,11 +28,13 @@ class CreateAgentDelegationService(
      *
      * **멤버 확인 전에 워크스페이스를 잠근다.** 멤버 내보내기도 같은 락을 잡고 그 트랜잭션 안에서 위임을 회수한다.
      * 락 없이 확인하면, 확인과 저장 사이에 내보내진 사람의 위임이 회수를 비켜 살아남는다(APP-782 의 연동 저장과 같은 틈).
+     * 외부 에이전트 끄기도 같은 락을 잡고 회수하므로, 허용 여부도 락 뒤에 본다(APP-939).
      */
     @Transactional
     operator fun invoke(userId: String, workspaceId: String, name: String): CreatedAgentDelegationResult {
-        workspaceMemberChangeHandler.lock(workspaceId)
+        val workspace = workspaceMemberChangeHandler.lock(workspaceId)
         workspaceAccessHandler.requireMember(workspaceId, userId)
+        if (!workspace.agentAccessAllowed) throw AgentAccessDisabledException()
         val now = clock.instant()
         val delegation = delegationRepository.save(AgentDelegation.create(userId, workspaceId, name, now))
         val delegationId = requireNotNull(delegation.id)
@@ -41,8 +42,6 @@ class CreateAgentDelegationService(
         val credential = credentialRepository.save(
             AgentCredential.personalToken(delegationId, issued.digest, issued.hint),
         )
-        // 락이 방금 읽어 영속성 컨텍스트에 있다 — 다시 질의하지 않는다
-        val workspaceName = requireNotNull(workspaceRepository.findById(workspaceId)).name
         log.info(
             "외부 에이전트 위임 생성 완료: userId={}, workspaceId={}, delegationId={}",
             userId,
@@ -50,7 +49,7 @@ class CreateAgentDelegationService(
             delegationId,
         )
         return CreatedAgentDelegationResult(
-            delegation = AgentDelegationResult.from(delegation, workspaceName, credential, now),
+            delegation = AgentDelegationResult.from(delegation, workspace.name, credential, now),
             token = issued.token,
         )
     }

@@ -1,5 +1,6 @@
 package com.heymoa.agentdelegation.application
 
+import com.heymoa.agentdelegation.application.exception.AgentAccessDisabledException
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
 import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.support.AbstractIntegrationTest
@@ -105,6 +106,34 @@ class ApproveAgentOAuthConsentServiceIT(
         assertThat(codes).isZero()
         // 진행 중 요청은 그대로라 맞는 워크스페이스로 다시 허락할 수 있다
         approveAgentOAuthConsentService(userId, state, requireNotNull(mine.id))
+    }
+
+    @Test
+    fun `외부 에이전트가 꺼진 워크스페이스로 허락하면 거절되고 같은 요청을 다른 워크스페이스로 허락할 수 있다`() {
+        val disabled = fixtures.workspace(name = "막힌 팀", agentAccessAllowed = false)
+        val user = fixtures.addMember(disabled)
+        val userId = requireNotNull(user.id)
+        val allowed = fixtures.workspace(name = "열린 팀")
+        fixtures.member(allowed, user)
+        val client = oauth.client()
+        val state = oauth.pendingConsent(client.clientId, userId)
+
+        assertThatThrownBy { approveAgentOAuthConsentService(userId, state, requireNotNull(disabled.id)) }
+            .isInstanceOf(AgentAccessDisabledException::class.java)
+
+        assertThat(delegationStore.findAllDelegations().count { it.userId == userId }).isZero()
+        val codes = jdbcTemplate.queryForObject(
+            "select count(*) from oauth2_authorization where registered_client_id = ? and authorization_code_value is not null",
+            Int::class.java,
+            client.id,
+        )
+        assertThat(codes).isZero()
+        approveAgentOAuthConsentService(userId, state, requireNotNull(allowed.id))
+        assertThat(
+            delegationStore.findAllDelegations().single {
+                it.userId == userId
+            }.workspaceId,
+        ).isEqualTo(allowed.id)
     }
 
     /** 허락이 기록을 잠근 채 커밋하기 전에 거절을 들이민다. 거절은 끝난 요청을 읽어야 하고, 허락한 코드는 남아야 한다. */

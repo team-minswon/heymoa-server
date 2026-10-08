@@ -1,6 +1,7 @@
 package com.heymoa.agentdelegation.presentation.mcp
 
 import com.heymoa.agentdelegation.application.AgentDelegationUsageHandler
+import com.heymoa.agentdelegation.application.ChangeWorkspaceAgentAccessService
 import com.heymoa.agentdelegation.application.CreateAgentDelegationService
 import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
 import com.heymoa.agentdelegation.domain.AgentDelegationUsageOutcome
@@ -9,12 +10,14 @@ import com.heymoa.support.fixture.AgentDelegationStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.support.mcp.McpTestClient
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 
 class AgentTokenAuthenticationFilterIT(
     private val createAgentDelegationService: CreateAgentDelegationService,
+    private val changeWorkspaceAgentAccessService: ChangeWorkspaceAgentAccessService,
     private val revokeAgentDelegationService: RevokeAgentDelegationService,
     private val delegationStore: AgentDelegationStore,
     private val workspaceMemberStore: WorkspaceMemberStore,
@@ -23,11 +26,11 @@ class AgentTokenAuthenticationFilterIT(
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     /**
-     * 거절 다섯 가지가 응답에서 서로 구분되면 남의 토큰이 살아 있는지(회수됐는지·주인이 떠났는지) 떠볼 수 있다.
+     * 거절 여섯 가지가 응답에서 서로 구분되면 남의 토큰이 살아 있는지(회수됐는지·주인이 떠났는지) 떠볼 수 있다.
      * 만료는 시계를 돌릴 수 없어 만료 시각을 지난 값으로 바꿔 만든다 — 판정 대상은 만료 시각이지 행이 만들어진 경위가 아니다.
      */
     @Test
-    fun `토큰이 없거나 틀리거나 회수·만료됐거나 멤버가 아니면 모두 같은 401 이다`() {
+    fun `토큰이 없거나 틀리거나 회수·만료됐거나 멤버가 아니거나 워크스페이스에서 껐으면 모두 같은 401 이다`() {
         val revoked = delegation("회수")
         revokeAgentDelegationService(revoked.userId, revoked.delegationId)
         val expired = delegation("만료")
@@ -42,7 +45,17 @@ class AgentTokenAuthenticationFilterIT(
             ),
         )
 
-        val responses = listOf(null, "hm_unknown-token", revoked.token, expired.token, departed.token)
+        val disabledWorkspace = fixtures.workspace()
+        val admin = fixtures.addMember(disabledWorkspace, name = "관리자", role = WorkspaceMemberRole.ADMIN)
+        val disabledMember = fixtures.addMember(disabledWorkspace)
+        val disabled = createAgentDelegationService(
+            requireNotNull(disabledMember.id),
+            requireNotNull(disabledWorkspace.id),
+            "꺼짐",
+        )
+        changeWorkspaceAgentAccessService(requireNotNull(admin.id), requireNotNull(disabledWorkspace.id), false)
+
+        val responses = listOf(null, "hm_unknown-token", revoked.token, expired.token, departed.token, disabled.token)
             .map { mcp.post("tools/list", token = it) }
 
         assertThat(responses.map { it.status }).containsOnly(401)

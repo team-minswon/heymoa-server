@@ -10,11 +10,13 @@ data class WorkspaceSummaryRow @QueryProjection constructor(
     val name: String,
     val description: String?,
     val role: WorkspaceMemberRole,
+    val agentAccessAllowed: Boolean,
 ) {
     fun toProjection(): WorkspaceSummaryProjection = WorkspaceSummaryProjection(
         workspaceId = workspaceId,
         name = name,
         description = description,
         role = role,
+        agentAccessAllowed = agentAccessAllowed,
     )
 }
