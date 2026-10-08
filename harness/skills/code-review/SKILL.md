@@ -52,6 +52,7 @@ P3는 아끼지 마세요. 병합을 안 막으니 편하게 적되, 말하고 �
 | 예외 매핑 | rule | 새 `BaseException`에 `when` 분기가 없어 `BAD_REQUEST`로 조용히 떨어지는 자리, `require`·`check`로 사용자 요청 실패를 막는 자리 |
 | 계약과 미러 | 실측 | 계약을 바꿨는데 docs repo 미러가 안 움직인 자리. web이 조용히 낡습니다 |
 | 레이어 의존 | rule | `Service → Service` 직접 호출 |
+| 모듈 구조 | rule | 새 코드가 rule `modules` 의 위치 표와 다른 모듈·폴더에 놓인 자리, 패키지 이름에 모듈 이름을 넣은 자리, 로거를 선언한 클래스의 패키지 이동, 쓰는 모듈 대신 전이 의존에 기대거나 버전을 카탈로그·BOM 밖에 적은 의존성 선언, 규약 플러그인 대신 복사한 빌드 설정, 새 모듈의 루트 `dependencies`·`kover` 줄 누락, 옛 마이그레이션 경로(`src/main/resources/db/migration/`), realtime 모듈만 올린 Spring 컨텍스트 시험 |
 | 조회 경계 | rule | 조회 DAO의 side effect, `Projections.constructor` 사용 |
 | 계약 노출 | rule | domain 모델·`Result`·`Projection`이 응답에 그대로 나가는 자리, 내부 순차 식별자 노출 |
 | 동시성 | rule | 비관적 락 획득 범위, 멱등성·레이트 리밋 분기 |

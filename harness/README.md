@@ -10,6 +10,7 @@ rule [`docs-layout`](rules/docs-layout.md)이 하네스 안에 설계 문서를 
 
 | rule | 무엇 |
 |---|---|
+| [`modules`](rules/modules.md) | 새 코드를 어느 모듈·폴더에 둘지, 모듈 의존 방향, 의존성 선언 위치, 모듈별 빌드 |
 | [`architecture`](rules/architecture.md) | 서비스는 유스케이스 하나, 진입은 `operator fun invoke`, `Service → Handler → Repo` 단방향, 조회 DAO, 엔티티 캡슐화 |
 | [`exception-handling`](rules/exception-handling.md) | 의도한 실패는 `BaseException`, `require`·`check`의 자리, `AppErrorType`을 묶고 가르는 기준, `details` |
 | [`logging`](rules/logging.md) | 로거 선언, 메시지 형식, INFO·WARN·ERROR 기준 |

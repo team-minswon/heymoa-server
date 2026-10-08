@@ -4,7 +4,8 @@
 |---|---|---|
 | docs repo `projects/PRO-N-슬러그/spec/APP-N/spec.md` | 이슈 설계 (spec) | **이 레포에 두지 않습니다** |
 | `docs/superpowers/plans/` | writing-plans 산출물 (계획) | 작업과 함께 굳습니다 |
-| `api/src/test/kotlin/com/heymoa/support/docs/AGENTS.md` (REST), `src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md` (WebSocket) | 문서화 테스트를 어떻게 쓰나 | 지원 코드가 바뀌면 같이 고칩니다 |
+| `docs/issues/APP-N-슬러그/plan.md` | moa `writing-a-plan` 산출물(이슈별 폴더). 검증 스크립트·기록도 같은 폴더 | 작업과 함께 굳습니다 |
+| `api/src/test/kotlin/com/heymoa/support/docs/AGENTS.md` (REST), `realtime/src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md` (WebSocket) | 문서화 테스트를 어떻게 쓰나 | 지원 코드가 바뀌면 같이 고칩니다 |
 
 spec은 PRD와 같은 자리에 삽니다 — docs repo의 `projects/`가 프로젝트(PRD) 아래 이슈별 spec을
 답니다. **spec은 이 레포의 판단이 아닙니다** — 구현 착수 전에 쓰이고 팀 리뷰를 거친 그
