@@ -1,5 +1,0 @@
-# 공용 계층(core 모듈)의 domain·application 이 infra 패키지를 import 하는 것 — ModuleBoundaryRuleTest 가 읽는다.
-# 형식: <허용하는 import 전체 이름> <끊는 이슈>. 소스 경로와 무관하다 — 파일이 core 로 옮겨 가도 줄이 안 낡는다.
-# 줄이기만 하고 늘리지 않는다. 이 목록은 낡은 줄을 실패로 세지 않는다(core 가 아직 비어 있고, 감사 기반 클래스를 쓰는 엔티티가
-# core 로 오는 시점은 이동 이슈마다 다르다). 이슈가 끝나면 줄을 지우고 그때부터 규칙이 core 의 infra import 를 전부 막는다.
-# 감사 기반 클래스(`AuditableEntity`)를 쓰는 core 엔티티는 APP-991 로 더 없어 이 목록은 비었다. 클래스 자체와 JPA 임시 허용은 I46(APP-950)이 걷어 낸다.

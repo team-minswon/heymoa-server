@@ -1,6 +1,7 @@
 package com.heymoa.project.application
 
 import ch.qos.logback.classic.Level
+import com.heymoa.shared.application.NamedConstraintViolation
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.log.LogCapture
 import io.kotest.assertions.throwables.shouldThrow
@@ -11,11 +12,9 @@ import io.kotest.matchers.string.shouldNotContain
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.CannotAcquireLockException
 import org.springframework.dao.DataIntegrityViolationException
 import java.net.URI
-import java.sql.SQLException
 import java.time.Duration
 
 class CaptureProjectSummaryRequestServiceTest :
@@ -32,7 +31,7 @@ class CaptureProjectSummaryRequestServiceTest :
             for (key in listOf("pk_project_analysis_requests", "pk_project_concept_summaries")) {
                 it("$key 중복은 새 트랜잭션으로 한 번 재접수합니다") {
                     val capture = mockk<CaptureProjectSummaryRequestHandler>()
-                    val cause = ConstraintViolationException("duplicate", SQLException(), key)
+                    val cause = NamedConstraintViolation("duplicate", key)
                     val failure = DataIntegrityViolationException("duplicate", cause)
                     every { capture(any(), any(), any(), any(), any(), any()) } throws failure andThen "saved-body"
                     val service = CaptureProjectSummaryRequestService(capture, properties)
@@ -42,11 +41,7 @@ class CaptureProjectSummaryRequestServiceTest :
             }
             it("외래키 위반은 최초 저장 경합으로 오인해 재시도하지 않습니다") {
                 val capture = mockk<CaptureProjectSummaryRequestHandler>()
-                val cause = ConstraintViolationException(
-                    "foreign key",
-                    SQLException(),
-                    "fk_project_analysis_requests_project",
-                )
+                val cause = NamedConstraintViolation("foreign key", "fk_project_analysis_requests_project")
                 val failure = DataIntegrityViolationException("foreign key", cause)
                 every { capture(any(), any(), any(), any(), any(), any()) } throws failure
                 shouldThrow<DataIntegrityViolationException> {
@@ -86,7 +81,7 @@ class CaptureProjectSummaryRequestServiceTest :
 
             it("최초 저장 경합 WARN 도 attempt 를 싣습니다") {
                 val capture = mockk<CaptureProjectSummaryRequestHandler>()
-                val cause = ConstraintViolationException("duplicate", SQLException(), "pk_project_analysis_requests")
+                val cause = NamedConstraintViolation("duplicate", "pk_project_analysis_requests")
                 every { capture(any(), any(), any(), any(), any(), any()) } throws
                     DataIntegrityViolationException("duplicate", cause) andThen "saved-body"
                 LogCapture(CaptureProjectSummaryRequestService::class).use { logs ->
@@ -124,7 +119,7 @@ class CaptureProjectSummaryRequestServiceTest :
 
             it("최초 저장 경합과 동시성 실패가 섞여도 전체 시도는 상한을 넘지 않습니다") {
                 val capture = mockk<CaptureProjectSummaryRequestHandler>()
-                val cause = ConstraintViolationException("duplicate", SQLException(), "pk_project_analysis_requests")
+                val cause = NamedConstraintViolation("duplicate", "pk_project_analysis_requests")
                 val duplicate = DataIntegrityViolationException("duplicate", cause)
                 every { capture(any(), any(), any(), any(), any(), any()) } throws duplicate andThenThrows
                     lockFailure andThenThrows lockFailure

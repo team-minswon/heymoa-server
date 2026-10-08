@@ -6,6 +6,8 @@ plugins {
 
 dependencies {
     implementation(project(":core"))
+    // @Component·@PreDestroy. 예전엔 공용 계층의 data-jpa 가 끌어왔다. 루트가 이미 같은 버전으로 선언하는 것이라 새 의존성이 아니다
+    implementation("org.springframework.boot:spring-boot-starter")
     // S3AudioObjectStore 가 쓴다(APP-990). 루트가 이미 같은 버전으로 선언하는 것이라 새 의존성이 아니다
     implementation(platform(libs.aws.sdk.bom))
     implementation("software.amazon.awssdk:s3")

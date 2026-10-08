@@ -15,8 +15,8 @@ import io.kotest.matchers.shouldBe
  * - `presentation 의 infra import` — `presentation` 이 `infra` 를 import 하는데 `boundary/presentation-infra-imports.txt` 에 없다.
  *   남은 줄은 모두 `같은-모듈-내(api|realtime)` 표시가 있어야 한다(APP-980). 소속은 모듈(`realtime` 폴더 안인가)과 맞아야 한다.
  *   `core` 모듈에 있는 타입(공용 구성)은 세지 않고, `api` 표시한 대상은 실제로 `api` 모듈에 있어야 한다(APP-990)
- * - `공용 계층의 infra import` — `core` 모듈의 `domain`·`application` 이 `infra` 를 import 하는데
- *   `boundary/core-infra-imports.txt`(감사 기반 클래스처럼 I46 까지 남는 것)에 없다. 조립 모듈(루트)의 소스는 이 규칙을
+ * - `공용 계층의 infra import` — `core` 모듈의 `domain`·`application` 이 `infra` 를 import 한다.
+ *   허용 목록이 없다(I46, APP-950 이 마지막 줄을 지웠다). 조립 모듈(루트)의 소스는 이 규칙을
  *   안 본다 — 아직 이동하지 않은 소스라 `application` 이 같은 도메인의 `infra` 를 부르는 것이 그대로 남아 있고, 그것은 파일이 모듈로
  *   갈릴 때 컴파일이 막는다. 줄은 **import 줄을 그대로** 읽으므로 KDoc 에서만 쓰는 import 도 센다
  * - `realtime 금지 의존` — `realtime` 모듈의 소스가 분석·프로젝트·제안·화자 분리·인증·연동·에이전트 패키지나 api 소속
@@ -186,14 +186,12 @@ class ModuleBoundaryRuleTest :
         }
 
         describe("공용 계층의 infra import") {
-            val allowed = readEntries("boundary/core-infra-imports.txt") { it.substringBefore(' ') }
-
-            it("core 의 domain·application 이 허용 목록 밖의 infra 를 import 하지 않는다 — 규칙: 공용 계층의 infra import") {
-                val fresh = coreInfraImports(sources).filter { it.import !in allowed }.map {
+            it("core 의 domain·application 이 infra 를 import 하지 않는다 — 규칙: 공용 계층의 infra import") {
+                val fresh = coreInfraImports(sources).map {
                     "[공용 계층의 infra import] ${it.path} (모듈 core): ${it.import}"
                 }
 
-                withClue("공용 계층은 infra 를 모릅니다. 포트로 바꾸세요(목록을 늘리지 않습니다):\n${fresh.joinToString("\n")}") {
+                withClue("공용 계층은 infra 를 모릅니다. 포트로 바꾸세요(허용 목록이 없습니다):\n${fresh.joinToString("\n")}") {
                     fresh.shouldBeEmpty()
                 }
             }

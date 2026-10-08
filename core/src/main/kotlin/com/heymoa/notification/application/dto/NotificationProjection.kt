@@ -5,7 +5,7 @@ import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import java.time.Instant
 
-/** 조회 결과다. `@QueryProjection` 은 영속 모듈의 `NotificationRow` 가 갖고, 이 타입으로 옮겨 돌려준다. */
+/** 조회 결과다. Querydsl 투영 생성자는 영속 모듈의 `NotificationRow` 가 갖고, 이 타입으로 옮겨 돌려준다. */
 data class NotificationProjection(
     val notificationId: String,
     val type: NotificationType,

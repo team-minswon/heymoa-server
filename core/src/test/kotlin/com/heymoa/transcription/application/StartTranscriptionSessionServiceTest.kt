@@ -3,6 +3,7 @@ package com.heymoa.transcription.application
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
+import com.heymoa.shared.application.NamedConstraintViolation
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
@@ -12,11 +13,9 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.runs
-import org.hibernate.exception.ConstraintViolationException
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.transaction.support.TransactionTemplate
-import java.sql.SQLException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -37,7 +36,7 @@ class StartTranscriptionSessionServiceTest :
     DescribeSpec({
         fun constraintViolation(constraint: String) = DataIntegrityViolationException(
             "could not execute statement",
-            ConstraintViolationException("duplicate key", SQLException("23505"), constraint),
+            NamedConstraintViolation("duplicate key", constraint),
         )
 
         fun service(repository: TranscriptionSessionRepository): StartTranscriptionSessionService {

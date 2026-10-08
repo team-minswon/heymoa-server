@@ -1,5 +1,5 @@
 // 영속 구현(Repository·Dao·투영 DTO·Flyway). 공용 계층만 의존하고, 이 모듈을 의존하는 것은 조립 모듈뿐이다.
-// 엔티티를 가지므로 영속 규약을 붙인다 — 투영 DTO 의 Q 타입은 이 모듈의 KSP 가 만든다(`docs/issues/APP-1000-*/plan.md`).
+// 엔티티를 가지므로 영속 규약을 붙인다 — Q 타입은 이 모듈의 KSP 가 만든다.
 plugins {
     id("heymoa.kotlin-conventions")
     // 여러 모듈의 테스트가 함께 쓰는 지원 코드(APP-955). 조립 모듈 테스트가 testFixtures 를 testImplementation 으로 본다
@@ -9,6 +9,9 @@ plugins {
 
 dependencies {
     implementation(project(":core"))
+    // 엔티티·Repository·Q 타입이 쓴다. 공용 계층이 들고 있던 것을 영속 모듈이 직접 선언한다(I46). 새 라이브러리 없음
+    api("org.springframework.boot:spring-boot-starter-data-jpa")
+    api(libs.hypersistence.utils)
 }
 
 // testFixtures: 엔티티 저장 fixture(`Fixtures`)와 컨테이너 초기화·데이터 정리(`support/postgres`·`support/valkey`).
