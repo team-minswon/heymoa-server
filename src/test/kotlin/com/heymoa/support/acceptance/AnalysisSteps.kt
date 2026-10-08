@@ -3,7 +3,9 @@ package com.heymoa.support.acceptance
 import com.heymoa.common.presentation.api.security.InternalTokenAuthenticationFilter.Companion.INTERNAL_TOKEN_HEADER
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationJob
+import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.shared.application.dto.ProposalRevisionProjection
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.fixture.Fixtures
@@ -29,6 +31,7 @@ class AnalysisSteps(
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
     private val diarizationJobs: DiarizationJobRepository,
+    private val participants: NoteParticipantRepository,
     private val clock: Clock,
     @param:Value("\${internal-api.token}") private val internalToken: String,
 ) {
@@ -46,6 +49,11 @@ class AnalysisSteps(
         f.note.endMeeting(clock.instant())
         notes.save(f.note)
         return f to proposals
+    }
+
+    /** 담당으로 고를 수 있게 회의 시작자를 노트 참여자로 둡니다. 분석 요청의 `participants` 가 이 목록에서 나옵니다. */
+    fun 시작한_사람을_참여자로_둔다(f: MemberWithNote) {
+        participants.saveAll(listOf(NoteParticipant.member(f.noteId, f.userId)))
     }
 
     /** 화자 분리가 성공으로 끝난 잡입니다. 화자 지정은 이 흐름의 주제가 아니라 비워 둡니다. */
@@ -106,6 +114,21 @@ class AnalysisSteps(
         .get("/v1/notes/${f.noteId}/meeting-review")
         .then()
         .statusCode(200)
+
+    /** 항목의 담당을 조회한 회의 참여자 본인으로, 기한을 [기한] 으로 고칩니다. */
+    fun 항목의_담당과_기한을_고친다(f: MemberWithNote, 항목ID: String, 검토본판: Long, 항목판: Long, 기한: String): ValidatableResponse =
+        auth.로그인한(f.user)
+            .contentType(ContentType.JSON)
+            .body(
+                mapOf(
+                    "expectedReviewVersion" to 검토본판,
+                    "expectedItemRevision" to 항목판,
+                    "assignee" to mapOf("type" to "USER", "id" to f.userId),
+                    "due" to 기한,
+                ),
+            )
+            .patch("/v1/notes/${f.noteId}/meeting-review/items/$항목ID")
+            .then()
 
     fun 회의_관계를_조회한다(f: MemberWithNote): ValidatableResponse = auth.로그인한(f.user)
         .get("/v1/notes/${f.noteId}/relations")

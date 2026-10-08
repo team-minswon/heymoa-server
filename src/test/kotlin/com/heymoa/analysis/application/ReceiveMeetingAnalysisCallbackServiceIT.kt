@@ -19,6 +19,7 @@ import com.heymoa.proposal.domain.operation.AmendOperation
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.shared.application.event.MeetingAnalysisChangedEvent
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
@@ -66,6 +67,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private val source: MeetingAnalysisSourceMatchHandler,
     private val lifecycle: MeetingAnalysisLifecycleLog,
     private val createReview: CreateMeetingReviewHandler,
+    private val enrichReview: ApplyItemEnrichmentToReviewHandler,
     private val properties: AnalysisProperties,
     private val metrics: AnalysisRequestMetrics,
     private val expiry: RecordExpiredAnalysisRequestsHandler,
@@ -140,6 +142,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             source,
             lifecycle,
             createReview,
+            enrichReview,
             knowledgeReader,
             properties,
             metrics,
@@ -272,6 +275,67 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         assertThat(action.originalProposalRef?.revision).isEqualTo(target.revision + 1)
         assertThat(action.assignee).isEqualTo(Assignee.speaker(meeting.noteId, "S1"))
         assertThat(action.due).isEqualTo(LocalDate.parse("2026-09-18"))
+    }
+
+    @Test
+    fun `옛 요청도 담당 영역을 함께 요청하고 그 결과의 담당·기한이 검토본에 들어가 판이 오릅니다`(recorded: ApplicationEvents) {
+        val meeting = meeting()
+        val speaker = """{"type":"SPEAKER","speakerId":"label:S1"}"""
+        val body = enrichmentCallback(meeting, enrichment(meeting.action, speaker, "\"2026-10-09\""))
+        val eventsBefore = recorded.stream(MeetingAnalysisChangedEvent::class.java).count()
+
+        receive(meeting.requestId, callbackReader.read(meeting.requestId, body))
+
+        assertThat(requests.findById(meeting.requestId)?.requestedRegions)
+            .contains(MeetingAnalysisRegion.ITEM_ENRICHMENT)
+        val review = requireNotNull(reviews.findByNoteId(meeting.noteId))
+        val action = review.items.single { it.kind == ProposalKind.ACTION_ITEM }
+        assertThat(action.assignee).isEqualTo(Assignee.speaker(meeting.noteId, "S1"))
+        assertThat(action.due).isEqualTo(LocalDate.parse("2026-10-09"))
+        assertThat(action.edited).isFalse()
+        assertThat(action.revision).isEqualTo(2)
+        assertThat(review.revision).isEqualTo(2)
+        assertThat(recorded.stream(MeetingAnalysisChangedEvent::class.java).count()).isEqualTo(eventsBefore + 1)
+    }
+
+    @Test
+    fun `사람이 고친 항목은 늦게 온 담당 결과가 덮지 않습니다`() {
+        val meeting = meeting()
+        TransactionTemplate(transactions).executeWithoutResult {
+            createReview.ensure(meeting.noteId)
+            val review = requireNotNull(reviews.findByNoteIdForUpdate(meeting.noteId))
+            val action = review.items.single { it.kind == ProposalKind.ACTION_ITEM }
+            val edited = action.copy(
+                edited = true,
+                assignee = Assignee.user(meeting.userId),
+                due = LocalDate.parse("2026-12-01"),
+            )
+            review.replace(review.revision, action.revision, edited)
+            reviews.save(review)
+        }
+        val speaker = """{"type":"SPEAKER","speakerId":"label:S1"}"""
+        val body = enrichmentCallback(meeting, enrichment(meeting.action, speaker, "\"2026-10-09\""))
+
+        receive(meeting.requestId, callbackReader.read(meeting.requestId, body))
+
+        val review = requireNotNull(reviews.findByNoteId(meeting.noteId))
+        val action = review.items.single { it.kind == ProposalKind.ACTION_ITEM }
+        assertThat(action.assignee).isEqualTo(Assignee.user(meeting.userId))
+        assertThat(action.due).isEqualTo(LocalDate.parse("2026-12-01"))
+        assertThat(review.revision).isEqualTo(2)
+    }
+
+    private fun enrichment(proposal: JsonNode, assignee: String, due: String) =
+        """{"proposal":$proposal,"assignee":$assignee,"due":$due,"citations":[]}"""
+
+    /** 옛 모양 콜백의 ITEM_ENRICHMENT 영역만 성공으로 바꿉니다. 나머지 영역은 실패로 남습니다. */
+    private fun enrichmentCallback(meeting: Meeting, vararg assignments: String): String {
+        val body = meetingAnalysisResponse(mapper, meeting.requestBody, true)
+        val region = body["regions"].single { it["region"].stringValue() == "ITEM_ENRICHMENT" } as ObjectNode
+        region.remove("error")
+        region.put("status", "SUCCEEDED").put("resultVersion", TSID.Factory.getTsid().toString())
+        region.set("result", mapper.readTree("""{"assignments":[${assignments.joinToString(",")}]}"""))
+        return body.toString()
     }
 
     private data class Meeting(

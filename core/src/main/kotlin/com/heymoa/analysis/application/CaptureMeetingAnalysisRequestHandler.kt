@@ -102,7 +102,9 @@ class CaptureMeetingAnalysisRequestHandler(
         val state = current.regions.singleOrNull { it.region == MeetingAnalysisRegion.ITEM_ENRICHMENT }?.state
         val diarized = diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED
         val sent = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT) != null
-        return diarized &&
+        // 옛 요청은 담당 영역을 요청 안에 함께 요청하므로 요청 B 를 따로 보내지 않습니다
+        val twoPhase = requests.findLatestPrimaryByNoteId(noteId)?.legacy == false
+        return twoPhase && diarized &&
             (state == MeetingAnalysisRegionState.FAILED || (state == MeetingAnalysisRegionState.PENDING && !sent))
     }
 

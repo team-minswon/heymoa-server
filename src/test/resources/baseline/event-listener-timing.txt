@@ -62,6 +62,7 @@ afterCommit | MeetingAnalysisLifecycleLog#lateCallback | tx=UNDECLARED(헬퍼 �
 afterCommit | MeetingAnalysisLifecycleLog#progressed | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | MeetingAnalysisLifecycleLog#rejected | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | MeetingReviewLifecycleLog#saved | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | MeetingReviewLifecycleLog#enriched | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | ProjectAnalysisLifecycleLog#captured | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | ProjectAnalysisLifecycleLog#completed | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | ProjectAnalysisLifecycleLog#expired | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
