@@ -8,12 +8,12 @@ import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
-import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
-import com.heymoa.common.infra.Traffic
+import com.heymoa.shared.application.Traffic
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
+import com.heymoa.support.fixture.AgentChatStore
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.ToolApprovalStore
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -25,9 +25,9 @@ class ToolApprovalsIT(
     private val toolApprovals: ToolApprovals,
     private val turnRows: TurnRows,
     private val parser: AgentChatEventParser,
-    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
+    private val toolApprovalStore: ToolApprovalStore,
     private val fixtures: Fixtures,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
+    private val agentChatStore: AgentChatStore,
     private val startAgentChatTurnHandler: StartAgentChatTurnHandler,
 ) : AbstractIntegrationTest() {
     /** 승인 등록은 실재하는 채팅과 턴을 요구한다 — 둘 다 FK 다. */
@@ -79,7 +79,7 @@ class ToolApprovalsIT(
 
         // 등록한 approvalId를 호출자(정산)에게 알려야 카드를 세웠는지 판정할 수 있다.
         assertThat(registered).isEqualTo("0K9GVJT2C4AP1")
-        val row = requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1"))
+        val row = requireNotNull(toolApprovalStore.findByIdOrNull("0K9GVJT2C4AP1"))
         assertThat(row.status).isEqualTo(ToolApprovalStatus.PENDING)
         assertThat(row.chatId).isEqualTo(chatId)
         assertThat(row.requestedByUserId).isEqualTo(userId)
@@ -102,8 +102,8 @@ class ToolApprovalsIT(
 
         // 재수신은 등록이 아니므로 null — 남의(또는 이미 등록된) 승인을 내 것으로 가져가지 않는다.
         assertThat(reRegistered).isNull()
-        assertThat(toolApprovalJpaRepository.count()).isEqualTo(1)
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).tool)
+        assertThat(toolApprovalStore.count()).isEqualTo(1)
+        assertThat(requireNotNull(toolApprovalStore.findByIdOrNull("0K9GVJT2C4AP1")).tool)
             .isEqualTo("linear.create_issue")
     }
 
@@ -119,7 +119,7 @@ class ToolApprovalsIT(
         assertThat(results).allMatch { it.isSuccess }
         // 등록에 성공한 쪽만 approvalId를 받는다 — 진 쪽이 남의 승인을 자기 것으로 가져가면 안 된다.
         assertThat(results.map { it.getOrNull() }).containsExactlyInAnyOrder("0K9GVJT2C4AP1", null)
-        assertThat(toolApprovalJpaRepository.count()).isEqualTo(1)
+        assertThat(toolApprovalStore.count()).isEqualTo(1)
     }
 
     @Test
@@ -129,7 +129,7 @@ class ToolApprovalsIT(
 
         val row = resolved("""{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}""")
 
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
+        assertThat(requireNotNull(toolApprovalStore.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.APPROVED)
         assertThat(row).isEqualTo(
             toolRow(
@@ -147,7 +147,7 @@ class ToolApprovalsIT(
 
         val row = resolved("""{"approvalId":"0K9GVJT2C4AP0","decision":"REJECTED"}""")
 
-        assertThat(toolApprovalJpaRepository.count()).isZero()
+        assertThat(toolApprovalStore.count()).isZero()
         assertThat(row).isEqualTo(toolRow("테스트님이 거절", "unknown", decision = "REJECTED"))
     }
 
@@ -160,7 +160,7 @@ class ToolApprovalsIT(
 
         assertThat(resolved(json)).isNull()
 
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
+        assertThat(requireNotNull(toolApprovalStore.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.APPROVED)
     }
 
@@ -183,7 +183,7 @@ class ToolApprovalsIT(
                 url = "https://linear.app/i/APP-12",
             ),
         )
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
+        assertThat(requireNotNull(toolApprovalStore.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.PENDING)
     }
 
@@ -228,7 +228,7 @@ class ToolApprovalsIT(
         val userId = saveUserId()
         register(userId)
 
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
+        assertThat(requireNotNull(toolApprovalStore.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.PENDING)
     }
 
@@ -241,7 +241,7 @@ class ToolApprovalsIT(
         val withoutDecision = resolved("""{"approvalId":"0K9GVJT2C4AP1"}""")
         val withoutStatus = rowOf("tool_call_result", """{"toolCallId":"tc-1"}""")
 
-        assertThat(toolApprovalJpaRepository.count()).isZero()
+        assertThat(toolApprovalStore.count()).isZero()
         assertThat(withoutDecision).isNull()
         assertThat(withoutStatus).isNull()
     }
@@ -252,13 +252,13 @@ class ToolApprovalsIT(
         // 대화가 지워진 뒤 도착한 요청을 넣으면, 아무도 안 가리키는 고아 행이 요청자 ID와
         // summary 를 담은 채 남는다. chat_id FK 가 있어 넣으려 해도
         // DB 가 막지만, 그 앞에서 거르는 것이 이 검사의 주제다.
-        agentChatJpaRepository.deleteById(chatId)
-        agentChatJpaRepository.flush()
+        agentChatStore.deleteById(chatId)
+        agentChatStore.flush()
 
         val registered = register(userId)
 
         assertThat(registered).isNull()
-        assertThat(toolApprovalJpaRepository.count()).isZero()
+        assertThat(toolApprovalStore.count()).isZero()
     }
 
     /** 대화를 지우면 FK cascade 로 승인도 같이 지워진다. */
@@ -266,12 +266,12 @@ class ToolApprovalsIT(
     fun `대화를 지우면 승인도 같이 지워진다`() {
         val userId = saveUserId()
         register(userId)
-        assertThat(toolApprovalJpaRepository.count()).isOne()
+        assertThat(toolApprovalStore.count()).isOne()
 
-        agentChatJpaRepository.deleteById(chatId)
-        agentChatJpaRepository.flush()
+        agentChatStore.deleteById(chatId)
+        agentChatStore.flush()
 
-        assertThat(toolApprovalJpaRepository.count()).isZero()
+        assertThat(toolApprovalStore.count()).isZero()
     }
 
     /**
@@ -283,7 +283,7 @@ class ToolApprovalsIT(
         val userId = saveUserId()
 
         assertThatThrownBy {
-            toolApprovalJpaRepository.saveAndFlush(
+            toolApprovalStore.saveAndFlush(
                 ToolApproval.create("0K9GVJT2C4AP2", "0K9GVJT2C4AP9", null, userId, "linear.create_issue", null, null),
             )
         }.isInstanceOf(DataIntegrityViolationException::class.java)

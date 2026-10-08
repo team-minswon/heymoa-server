@@ -6,8 +6,8 @@ import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote

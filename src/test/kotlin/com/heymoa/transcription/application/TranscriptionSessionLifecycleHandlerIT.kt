@@ -1,16 +1,21 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
-import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.NoteStore
+import com.heymoa.support.fixture.TranscriptAudioObjectStore
+import com.heymoa.support.fixture.TranscriptSegmentStore
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.SealCause
@@ -21,11 +26,6 @@ import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
-import com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -39,10 +39,10 @@ import java.time.Clock
 class TranscriptionSessionLifecycleHandlerIT(
     private val handler: TranscriptionSessionLifecycleHandler,
     private val handoverHandler: TranscriptionHandoverHandler,
-    private val sessionJpaRepository: TranscriptionSessionJpaRepository,
-    private val audioObjectJpaRepository: AudioObjectJpaRepository,
-    private val segmentJpaRepository: TranscriptSegmentJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val sessionJpaRepository: TranscriptionSessionStore,
+    private val audioObjectJpaRepository: TranscriptAudioObjectStore,
+    private val segmentJpaRepository: TranscriptSegmentStore,
+    private val noteStore: NoteStore,
     private val fixtures: Fixtures,
     private val clock: Clock,
     private val transactionManager: PlatformTransactionManager,
@@ -51,6 +51,23 @@ class TranscriptionSessionLifecycleHandlerIT(
 ) : AbstractIntegrationTest() {
     @Autowired
     private lateinit var applicationEvents: ApplicationEvents
+
+    @Test
+    fun `만료된 READY 세션에 붙으면 거절하고, 세션 중단과 노트 일시정지는 커밋된다`() {
+        val fixture = saveStartedFixture()
+        val userId = requireNotNull(fixture.user.id)
+        val expired = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(requireNotNull(fixture.note.id), userId, clock.instant().minusSeconds(1)),
+        )
+
+        assertThatThrownBy { handler.attach(userId, requireNotNull(expired.id), null) }
+            .isInstanceOf(TranscriptionSessionNotActiveException::class.java)
+
+        val session = findSession(expired)
+        assertThat(session.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(session.endReason).isEqualTo(TranscriptionSessionEndReason.READY_TIMEOUT)
+        assertThat(findNote(fixture.note).meetingStatus).isEqualTo(MeetingStatus.PAUSED)
+    }
 
     @Test
     fun `리스 갱신은 주인이면 연장하고, 에포크가 바뀌면 SUPERSEDED, 닫혔으면 CLOSED 를 답한다`() {
@@ -429,8 +446,10 @@ class TranscriptionSessionLifecycleHandlerIT(
             it.activate(firstStartedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
             it.complete(firstStartedAt.plusSeconds(10))
         }
-        sessionJpaRepository.saveAndFlush(first)
-        val persistedFirstStartedAt = sessionJpaRepository.findById(requireNotNull(first.id)).orElseThrow().startedAt
+        val savedFirst = sessionJpaRepository.saveAndFlush(first)
+        val persistedFirstStartedAt = sessionJpaRepository.findById(
+            requireNotNull(savedFirst.id),
+        ).orElseThrow().startedAt
         val next = sessionJpaRepository.saveAndFlush(
             TranscriptionSession.create(
                 requireNotNull(fixture.note.id),
@@ -467,7 +486,7 @@ class TranscriptionSessionLifecycleHandlerIT(
 
         commitBehind(
             transactionManager,
-            held = { lockNoteThenSession(fixture.note, session).complete(clock.instant()) },
+            held = { lockNoteThenSession(fixture.note, session).also { it.complete(clock.instant()) }.save() },
             blocked = {
                 handler.interrupt(requireNotNull(session.id), TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
             },
@@ -486,7 +505,8 @@ class TranscriptionSessionLifecycleHandlerIT(
             transactionManager,
             held = {
                 lockNoteThenSession(fixture.note, session)
-                    .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
+                    .also { it.interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant()) }
+                    .save()
             },
             blocked = { handler.complete(requireNotNull(session.id), session.ownerEpoch) },
         )
@@ -503,7 +523,8 @@ class TranscriptionSessionLifecycleHandlerIT(
             transactionManager,
             held = {
                 lockNoteThenSession(fixture.note, session)
-                    .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
+                    .also { it.interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant()) }
+                    .save()
             },
             blocked = { handler.sealAudio(requireNotNull(session.id), 3, 3, 16_000, cause = SealCause.STOPPED) },
         )
@@ -523,7 +544,8 @@ class TranscriptionSessionLifecycleHandlerIT(
             transactionManager,
             held = {
                 lockNoteThenSession(fixture.note, session)
-                    .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
+                    .also { it.interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant()) }
+                    .save()
             },
             blocked = { handler.renewLease(requireNotNull(session.id), 1) },
         )
@@ -580,10 +602,10 @@ class TranscriptionSessionLifecycleHandlerIT(
         )
         session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         session.attach("tab-a", startedAt.plusSeconds(75))
-        sessionJpaRepository.saveAndFlush(session)
+        val saved = sessionJpaRepository.saveAndFlush(session)
         audioObjectJpaRepository.saveAndFlush(
             AudioObject.create(
-                transcriptionSessionId = requireNotNull(session.id),
+                transcriptionSessionId = requireNotNull(saved.id),
                 objectSeq = 0,
                 s3Key = "audio/abandoned.pcm",
                 bytes = 1_600_000,
@@ -594,17 +616,21 @@ class TranscriptionSessionLifecycleHandlerIT(
                 epoch = 1,
             ),
         )
-        return session
+        return saved
+    }
+
+    private fun TranscriptionSession.save() {
+        sessionJpaRepository.save(this)
     }
 
     private fun lockNoteThenSession(note: Note, session: TranscriptionSession): TranscriptionSession {
-        noteJpaRepository.findByIdForUpdate(requireNotNull(note.id))
+        noteStore.findByIdForUpdate(requireNotNull(note.id))
         return requireNotNull(sessionJpaRepository.findByIdForUpdate(requireNotNull(session.id)))
     }
 
     private fun saveStartedFixture(): MemberWithNote = fixtures.memberWithNote().also {
         it.note.startMeetingBy(requireNotNull(it.user.id))
-        noteJpaRepository.saveAndFlush(it.note)
+        noteStore.saveAndFlush(it.note)
     }
 
     private fun saveActiveSession(note: Note, ownerId: String? = null, attachedEpochs: Int = 0): TranscriptionSession {
@@ -623,7 +649,7 @@ class TranscriptionSessionLifecycleHandlerIT(
         ),
     )
 
-    private fun findNote(note: Note): Note = noteJpaRepository.findById(requireNotNull(note.id)).orElseThrow()
+    private fun findNote(note: Note): Note = noteStore.findById(requireNotNull(note.id)).orElseThrow()
 
     private fun findSession(session: TranscriptionSession): TranscriptionSession =
         sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()

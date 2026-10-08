@@ -3,7 +3,6 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.dto.MeetingAnalysisReceipt
 import com.heymoa.analysis.application.dto.MeetingRegionReceipt
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisSchema
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
@@ -11,6 +10,7 @@ import com.heymoa.analysis.domain.MeetingAnalysisStatus.RUNNING
 import com.heymoa.analysis.domain.MeetingAnalysisStatus.TERMINAL
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.ai.MeetingAnalysisRequestReader
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

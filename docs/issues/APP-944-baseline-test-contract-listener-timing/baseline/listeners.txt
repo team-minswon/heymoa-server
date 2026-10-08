@@ -1,0 +1,63 @@
+[afterCommit] CreateAgentChatService#invoke
+[afterCommit] MeetingAnalysisLifecycleLog#completed
+[afterCommit] ProjectAnalysisLifecycleLog#captured
+[afterCommit] ProjectAnalysisLifecycleLog#completed
+[afterCommit] ReceiveMeetingAnalysisCallbackService#invoke
+[afterCommit] ReceiveProjectSummaryCallbackService#invoke
+[afterCommit] RecordExpiredAnalysisRequestsHandler#record x2
+[afterCommit] SettleAgentChatTurnHandler#settle
+[afterCommit] ToolApprovals#resolve
+[afterCommit] TranscriptionMetrics#reattachAbandoned
+[afterCommit] TranscriptionMetrics#sessionSealed
+[async-enable] OutboxKickExecutorConfig
+[listener] AgentChatStreamPump#onDraining(-) event=LoadBalancerDrainingEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener(LoadBalancerDrainingEvent::class)
+[listener] AgentChatStreamPump#onShutdown(-) event=ContextClosedEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener(ContextClosedEvent::class)
+[listener] ApplyLateMeetingRelationsHandler#on(RelationChangedEvent) event=RelationChangedEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener
+[listener] CreateDiarizationJobOnMeetingEnd#on(NoteAudioSealedAfterMeetingEndEvent) event=NoteAudioSealedAfterMeetingEndEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener
+[listener] CreateDiarizationJobOnMeetingEnd#on(NoteMeetingEndedEvent) event=NoteMeetingEndedEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener
+[listener] DiarizationAssemblyKick#on(DiarizationJobCreatedEvent) event=DiarizationJobCreatedEvent kind=커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다 decl=@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+[listener] NoteTopicEventListener#publish(NoteTopicEvent) event=NoteTopicEvent kind=커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 발행 스레드에서 즉시(fallbackExecution) decl=@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+[listener] NoteTopicSubscriptionInterceptor#closeSubscribersSpread(-) event=LoadBalancerDrainingEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener(LoadBalancerDrainingEvent::class)
+[listener] NoteTopicSubscriptionInterceptor#disconnect(SessionDisconnectEvent) event=SessionDisconnectEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener
+[listener] OutboxCommitKick#kick(OutboxEventSaved) event=OutboxEventSaved kind=비동기; 커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다 async=@Async(OUTBOX_KICK_EXECUTOR) decl=@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+[listener] RequestMeetingAnalysisOnMeetingSettled#onAudioSealed(NoteAudioSealedAfterMeetingEndEvent) event=NoteAudioSealedAfterMeetingEndEvent kind=커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다 decl=@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+[listener] RequestMeetingAnalysisOnMeetingSettled#onCaptured(MeetingAnalysisRequestCapturedEvent) event=MeetingAnalysisRequestCapturedEvent kind=커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다 decl=@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+[listener] RequestMeetingAnalysisOnMeetingSettled#onDiarizationCompleted(DiarizationCompletedEvent) event=DiarizationCompletedEvent kind=커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다 decl=@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+[listener] RequestMeetingAnalysisOnMeetingSettled#onMeetingEnded(NoteMeetingEndedEvent) event=NoteMeetingEndedEvent kind=커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다 decl=@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+[listener] RequestMeetingAnalysisOnMeetingSettled#onRelationsFailed(MeetingAnalysisRelationsFailedEvent) event=MeetingAnalysisRelationsFailedEvent kind=커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다 decl=@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+[listener] RequestMeetingAnalysisOnMeetingSettled#onRunCompleted(TranscriptAnalysisRunCompletedEvent) event=TranscriptAnalysisRunCompletedEvent kind=커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다 decl=@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+[listener] RequestProjectSummaryOnKnowledgeChanged#on(ProjectKnowledgeChangedEvent) event=ProjectKnowledgeChangedEvent kind=커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다 decl=@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+[listener] RevokeAgentDelegationsOnMembershipEnded#on(WorkspaceMembershipEndedEvent) event=WorkspaceMembershipEndedEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener
+[listener] RevokeToolConnectionsOnMembershipEnded#on(WorkspaceMembershipEndedEvent) event=WorkspaceMembershipEndedEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener
+[listener] TranscriptAnalysisPublishScheduler#onRunCompleted(TranscriptAnalysisRunCompletedEvent) event=TranscriptAnalysisRunCompletedEvent kind=커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다 decl=@TransactionalEventListener
+[listener] TranscriptionDrainScheduler#onShutdown(-) event=ContextClosedEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener(ContextClosedEvent::class)
+[listener] TranscriptionStompController#disconnect(SessionDisconnectEvent) event=SessionDisconnectEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener
+[publish] AppendRelationEventsService#publish event=RelationChangedEvent
+[publish] ApplyLateMeetingRelationsHandler#on event=ProjectKnowledgeChangedEvent
+[publish] ApplyTranscriptAnalysisRunHandler#invoke event=TranscriptAnalysisRunCompletedEvent
+[publish] ApproveMeetingReviewHandler#invoke event=ProjectKnowledgeChangedEvent
+[publish] CaptureMeetingAnalysisRequestHandler#capture event=MeetingAnalysisRequestCapturedEvent
+[publish] CreateDiarizationJobOnMeetingEnd#createIfAudioRetained event=DiarizationJobCreatedEvent
+[publish] CreateProjectTaskService#invoke event=ProjectKnowledgeChangedEvent
+[publish] EndMeetingService#end event=NoteMeetingEndedEvent
+[publish] InterruptOpenTranscriptionSessionHandler#interrupt event=NoteRecordingStoppedEvent
+[publish] LeaveWorkspaceService#invoke event=WorkspaceMembershipEndedEvent
+[publish] OutboxEventRepositoryImpl#save event=OutboxEventSaved
+[publish] PublishMeetingAnalysisChangedHandler#invoke event=MeetingAnalysisChangedEvent
+[publish] PublishTranscriptAnalysisRunService#invoke event=(메서드 참조)
+[publish] ReceiveDiarizationResultHandler#receive event=DiarizationCompletedEvent x2
+[publish] ReceiveMeetingAnalysisCallbackService#invoke event=MeetingAnalysisRelationsFailedEvent
+[publish] RemoveWorkspaceMemberService#invoke event=WorkspaceMembershipEndedEvent
+[publish] SettleTimedOutMeetingAudioHandler#settle event=NoteAudioSealedAfterMeetingEndEvent
+[publish] StartTranscriptionSessionService#start event=NoteMeetingStartedEvent
+[publish] TranscriptionDrainScheduler#run event=LoadBalancerDrainingEvent
+[publish] TranscriptionSessionLifecycleHandler#activate event=NoteRecordingStartedEvent
+[publish] TranscriptionSessionLifecycleHandler#activate event=NoteRecordingStoppedEvent
+[publish] TranscriptionSessionLifecycleHandler#complete event=NoteRecordingStoppedEvent
+[publish] TranscriptionSessionLifecycleHandler#interrupt event=NoteRecordingStoppedEvent
+[publish] TranscriptionSessionLifecycleHandler#resealClosed event=NoteAudioSealedAfterMeetingEndEvent
+[publish] TranscriptionSessionLifecycleHandler#sealAudio event=NoteAudioSealedAfterMeetingEndEvent
+[publish] UpdateProjectService#invoke event=ProjectKnowledgeChangedEvent
+[publish] UpdateProjectTaskService#invoke event=ProjectKnowledgeChangedEvent
+[publish] UtteranceWriter#publishTopicEvent event=event
+[sync] AfterCommit#afterCommit registerSynchronization

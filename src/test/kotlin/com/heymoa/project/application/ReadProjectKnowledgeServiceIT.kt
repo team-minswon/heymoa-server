@@ -6,12 +6,12 @@ import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.project.application.dto.UpdateProjectCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.application.exception.ProjectNotFoundException
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
@@ -89,7 +89,7 @@ class ReadProjectKnowledgeServiceIT(
             ),
         )
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
+            fixtures.advanceApproval(f.projectId, f.workspaceId)
         }
         val result = read(f.userId, f.workspaceId, f.projectId).current()
         assertThat(result.approvalVersion).isEqualTo(1)
@@ -114,9 +114,7 @@ class ReadProjectKnowledgeServiceIT(
                 val before = handler(f.userId, f.workspaceId, f.projectId)
                 pool.submit {
                     TransactionTemplate(transactions).executeWithoutResult {
-                        requireNotNull(
-                            projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId),
-                        ).advanceApproval()
+                        fixtures.advanceApproval(f.projectId, f.workspaceId)
                         fixtures.task(f.projectId, "후속 승인")
                     }
                 }.get(10, TimeUnit.SECONDS)

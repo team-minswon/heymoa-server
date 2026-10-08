@@ -3,19 +3,19 @@ package com.heymoa.proposal.presentation.scheduler
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.TranscriptSegmentStore
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.support.ws.RecordingBrokerChannel
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -33,8 +33,8 @@ class TranscriptAnalysisPublishSchedulerIT(
     private val recorded: RecordingBrokerChannel,
     private val objectMapper: ObjectMapper,
     private val fixtures: Fixtures,
-    private val sessionRepository: TranscriptionSessionJpaRepository,
-    private val segmentRepository: TranscriptSegmentJpaRepository,
+    private val sessionRepository: TranscriptionSessionStore,
+    private val segmentRepository: TranscriptSegmentStore,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun clearRecorded() = recorded.reset()

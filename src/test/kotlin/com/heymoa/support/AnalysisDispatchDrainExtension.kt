@@ -1,6 +1,6 @@
 package com.heymoa.support
 
-import com.heymoa.analysis.infra.AnalysisDispatchExecutorConfig.Companion.ANALYSIS_DISPATCH_EXECUTOR
+import com.heymoa.shared.infra.ANALYSIS_DISPATCH_EXECUTOR
 import org.junit.jupiter.api.extension.BeforeEachCallback
 import org.junit.jupiter.api.extension.ExtensionContext
 import org.slf4j.Logger

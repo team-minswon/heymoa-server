@@ -2,11 +2,6 @@ package com.heymoa.proposal.application
 
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshotQuery
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
-import com.heymoa.proposal.domain.ProposalOperationKind
-import com.heymoa.proposal.domain.ProposalStatus
-import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import com.heymoa.proposal.domain.operation.AmendOperation
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
@@ -14,13 +9,18 @@ import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.proposal.domain.operation.ProposalDraft
 import com.heymoa.proposal.domain.operation.ReaffirmOperation
 import com.heymoa.proposal.domain.operation.ResolveOperation
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalOperationKind
+import com.heymoa.shared.domain.ProposalStatus
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.TranscriptSegmentStore
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
@@ -33,8 +33,8 @@ class ProposalReadModelIT(
     private val snapshotService: GetTranscriptAnalysisSnapshotService,
     private val ledgerQueryDao: AnalysisCandidateLedgerQueryDao,
     private val fixtures: Fixtures,
-    private val sessionRepository: TranscriptionSessionJpaRepository,
-    private val segmentRepository: TranscriptSegmentJpaRepository,
+    private val sessionRepository: TranscriptionSessionStore,
+    private val segmentRepository: TranscriptSegmentStore,
     private val objectMapper: ObjectMapper,
 ) : AbstractIntegrationTest() {
     @Test

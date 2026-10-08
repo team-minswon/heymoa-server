@@ -1,6 +1,6 @@
 package com.heymoa.common.presentation.api.security
 
-import com.heymoa.common.infra.AuthProperties
+import com.heymoa.shared.infra.AuthProperties
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe

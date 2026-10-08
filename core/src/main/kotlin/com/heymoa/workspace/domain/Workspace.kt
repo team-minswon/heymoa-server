@@ -1,0 +1,65 @@
+package com.heymoa.workspace.domain
+
+import com.heymoa.shared.domain.singleLine
+import java.time.Instant
+
+/**
+ * 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `WorkspaceEntity` 가 한다(APP-997). [id] 와 감사 시각은 저장 전에는
+ * null 이고 저장소의 `save` 가 돌려준 인스턴스에 채워진다. 변경 감지로 저장되지 않으니 [update] 한 서비스가 `save` 를 명시한다.
+ */
+class Workspace private constructor(
+    val id: String?,
+    name: String,
+    description: String?,
+    val createdAt: Instant?,
+    val updatedAt: Instant?,
+) {
+    var name: String = name
+        private set
+
+    var description: String? = description
+        private set
+
+    fun update(name: String, description: String?) {
+        this.name = normalizeName(name)
+        this.description = normalizeDescription(description)
+    }
+
+    companion object {
+        const val MAX_NAME_LENGTH = 100
+        const val MAX_DESCRIPTION_LENGTH = 1_000
+        private const val DEFAULT_NAME_SUFFIX = "'s 워크스페이스"
+
+        fun create(name: String, description: String? = null): Workspace = Workspace(
+            id = null,
+            name = normalizeName(name),
+            description = normalizeDescription(description),
+            createdAt = null,
+            updatedAt = null,
+        )
+
+        fun createDefault(userName: String): Workspace = create(defaultName(userName))
+
+        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다 — 저장된 값은 이미 정규화돼 있어 다시 검증하지 않는다. */
+        fun restore(id: String, name: String, description: String?, createdAt: Instant, updatedAt: Instant) =
+            Workspace(id, name, description, createdAt, updatedAt)
+
+        private fun defaultName(userName: String): String =
+            userName.trim().take(MAX_NAME_LENGTH - DEFAULT_NAME_SUFFIX.length) + DEFAULT_NAME_SUFFIX
+
+        private fun normalizeName(value: String): String = singleLine(value).also {
+            require(it.isNotEmpty() && it.length <= MAX_NAME_LENGTH) {
+                "워크스페이스 이름은 1~100자여야 합니다."
+            }
+        }
+
+        private fun normalizeDescription(value: String?): String? = value
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.also {
+                require(it.length <= MAX_DESCRIPTION_LENGTH) {
+                    "워크스페이스 설명은 1,000자 이하여야 합니다."
+                }
+            }
+    }
+}

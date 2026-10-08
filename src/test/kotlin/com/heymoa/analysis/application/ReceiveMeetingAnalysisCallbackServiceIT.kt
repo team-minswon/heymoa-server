@@ -1,32 +1,32 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.application.dto.MeetingAnalysisChangedEvent
 import com.heymoa.analysis.application.dto.MeetingAnalysisRelationsFailedEvent
 import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.domain.Assignee
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
-import com.heymoa.analysis.infra.AnalysisRequestMetrics
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
-import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
-import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
-import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKey
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.operation.AmendOperation
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.shared.application.event.MeetingAnalysisChangedEvent
+import com.heymoa.shared.application.exception.AiResultInvalidException
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.infra.AnalysisProperties
+import com.heymoa.shared.infra.AnalysisRequestMetrics
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.meetingAnalysisResponse
@@ -63,6 +63,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private val apply: ApplyTranscriptAnalysisRunService,
     private val mapper: ObjectMapper,
     private val knowledge: ProjectKnowledgeRepository,
+    private val knowledgeReader: ProjectKnowledgeReader,
     private val source: MeetingAnalysisSourceMatchHandler,
     private val lifecycle: MeetingAnalysisLifecycleLog,
     private val createReview: CreateMeetingReviewHandler,
@@ -142,7 +143,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             lifecycle,
             createReview,
             enrichReview,
-            knowledge,
+            knowledgeReader,
             properties,
             metrics,
             responses,
@@ -310,6 +311,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
                 due = LocalDate.parse("2026-12-01"),
             )
             review.replace(review.revision, action.revision, edited)
+            reviews.save(review)
         }
         val speaker = """{"type":"SPEAKER","speakerId":"label:S1"}"""
         val body = enrichmentCallback(meeting, enrichment(meeting.action, speaker, "\"2026-10-09\""))

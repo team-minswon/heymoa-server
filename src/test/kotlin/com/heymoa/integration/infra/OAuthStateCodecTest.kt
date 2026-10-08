@@ -1,8 +1,8 @@
 package com.heymoa.integration.infra
 
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
-import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.integrationProperties
+import com.heymoa.shared.domain.ToolProvider
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

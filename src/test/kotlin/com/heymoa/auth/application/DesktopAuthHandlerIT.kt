@@ -1,16 +1,17 @@
 package com.heymoa.auth.application
 
-import com.heymoa.auth.application.exception.InvalidDesktopAuthException
 import com.heymoa.auth.domain.DesktopAuthFlow
-import com.heymoa.auth.infra.DesktopAuthProperties
+import com.heymoa.auth.infra.persistence.DesktopAuthFlowEntity
 import com.heymoa.auth.infra.persistence.DesktopAuthFlowJpaRepository
 import com.heymoa.auth.infra.persistence.SessionJpaRepository
 import com.heymoa.integration.application.CompleteToolConnectionService
 import com.heymoa.integration.application.OAuthStateHandler
-import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.integration.infra.OAuthStateCodec
 import com.heymoa.integration.integrationProperties
 import com.heymoa.integration.presentation.api.IntegrationController
+import com.heymoa.shared.domain.ToolProvider
+import com.heymoa.shared.infra.DesktopAuthProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.domain.WorkspaceMemberRole
@@ -100,11 +101,13 @@ class DesktopAuthHandlerIT(
     fun `만료된 ticket과 임의 state는 거부한다`() {
         val ticket = "t".repeat(43)
         repository.saveAndFlush(
-            DesktopAuthFlow(
-                DesktopAuthHandler.hash(ticket),
-                state,
-                challenge,
-                expiresAt = Instant.EPOCH,
+            DesktopAuthFlowEntity.from(
+                DesktopAuthFlow.create(
+                    DesktopAuthHandler.hash(ticket),
+                    state,
+                    challenge,
+                    expiresAt = Instant.EPOCH,
+                ),
             ),
         )
         assertThatThrownBy { handler.launch(ticket) }.isInstanceOf(InvalidDesktopAuthException::class.java)
@@ -133,11 +136,13 @@ class DesktopAuthHandlerIT(
         val active = handler.start(state, challenge)
         val expired = List(2) {
             repository.saveAndFlush(
-                DesktopAuthFlow(
-                    DesktopAuthHandler.hash("expired-$it"),
-                    state,
-                    challenge,
-                    expiresAt = Instant.EPOCH,
+                DesktopAuthFlowEntity.from(
+                    DesktopAuthFlow.create(
+                        DesktopAuthHandler.hash("expired-$it"),
+                        state,
+                        challenge,
+                        expiresAt = Instant.EPOCH,
+                    ),
                 ),
             )
         }
@@ -163,11 +168,11 @@ class DesktopAuthHandlerIT(
             mockk(),
             mockk(),
             properties,
-            handler,
+            DesktopConnectionAdapter(handler),
             states,
             "https://api.test",
         )
-        val flow = DesktopAuthFlow(
+        val flow = DesktopAuthFlow.create(
             DesktopAuthHandler.hash("expired-provider-ticket"),
             state,
             null,
@@ -180,14 +185,14 @@ class DesktopAuthHandlerIT(
             authenticate("user", null)
             awaitProvider(DesktopAuthHandler.hash(issued.state))
         }
-        repository.saveAndFlush(flow)
+        val savedFlow = repository.saveAndFlush(DesktopAuthFlowEntity.from(flow))
         val request = MockHttpServletRequest().apply {
             setCookies(Cookie("integration_desktop_oauth_nonce_LINEAR", issued.nonce))
         }
         val expired = controller.callback("LINEAR", "code", issued.state, null, request)
         assertThat(expired.headers.location.toString()).isEqualTo(properties.webRedirectUri)
         handler.deleteExpired()
-        assertThat(repository.existsById(requireNotNull(flow.id))).isFalse()
+        assertThat(repository.existsById(requireNotNull(savedFlow.id))).isFalse()
         val deleted = controller.callback("LINEAR", "code", issued.state, null, request)
         assertThat(deleted.headers.location.toString()).isEqualTo(properties.webRedirectUri)
         verify(exactly = 0) { complete(any(), any(), any()) }
@@ -204,11 +209,13 @@ class DesktopAuthHandlerIT(
     fun `다른 worker가 잠근 만료 flow를 기다리지 않고 나머지만 정리한다`() {
         val rows = List(2) { index ->
             repository.saveAndFlush(
-                DesktopAuthFlow(
-                    DesktopAuthHandler.hash("locked-$index"),
-                    state,
-                    challenge,
-                    expiresAt = Instant.EPOCH,
+                DesktopAuthFlowEntity.from(
+                    DesktopAuthFlow.create(
+                        DesktopAuthHandler.hash("locked-$index"),
+                        state,
+                        challenge,
+                        expiresAt = Instant.EPOCH,
+                    ),
                 ),
             )
         }
@@ -247,11 +254,13 @@ class DesktopAuthHandlerIT(
     fun `정리는 여러 배치를 커밋하되 실행당 배치 상한을 지키고 backlog를 보고한다`() {
         repeat(5) { index ->
             repository.saveAndFlush(
-                DesktopAuthFlow(
-                    DesktopAuthHandler.hash("batch-$index"),
-                    state,
-                    challenge,
-                    expiresAt = Instant.EPOCH,
+                DesktopAuthFlowEntity.from(
+                    DesktopAuthFlow.create(
+                        DesktopAuthHandler.hash("batch-$index"),
+                        state,
+                        challenge,
+                        expiresAt = Instant.EPOCH,
+                    ),
                 ),
             )
         }

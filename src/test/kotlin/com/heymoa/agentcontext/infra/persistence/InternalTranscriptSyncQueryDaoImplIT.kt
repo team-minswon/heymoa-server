@@ -3,9 +3,9 @@ package com.heymoa.agentcontext.infra.persistence
 import com.heymoa.agentcontext.application.InternalTranscriptSyncQueryDao
 import com.heymoa.agentcontext.application.dto.InternalTranscriptUpdateProjection
 import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.NoteStore
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import org.assertj.core.api.Assertions.assertThat
@@ -15,7 +15,7 @@ import java.time.Instant
 
 class InternalTranscriptSyncQueryDaoImplIT(
     private val dao: InternalTranscriptSyncQueryDao,
-    private val notes: NoteJpaRepository,
+    private val notes: NoteStore,
     private val segments: TranscriptSegmentRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {

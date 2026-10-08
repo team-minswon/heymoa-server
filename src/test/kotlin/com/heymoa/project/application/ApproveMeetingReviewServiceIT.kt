@@ -7,7 +7,6 @@ import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.DecisionChange
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.domain.Assignee
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
@@ -21,9 +20,7 @@ import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
-import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeRelation
-import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
@@ -34,16 +31,19 @@ import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.ProposalViewerQueryDao
 import com.heymoa.proposal.application.dto.AppendRelationEventsCommand
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
-import com.heymoa.proposal.application.dto.ProposalRevisionProjection
-import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKey
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.RelationEventActor
 import com.heymoa.proposal.domain.RelationEventDraft
 import com.heymoa.proposal.domain.RelationEventType
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.shared.application.dto.ProposalRevisionProjection
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.KnowledgeReference
+import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
@@ -217,7 +217,7 @@ class ApproveMeetingReviewServiceIT(
         analyzeWithReplacements(decision to existing)
         val chosen = choose(decision, existing, MeetingSuggestionDecision.END)
         TransactionTemplate(transactionManager).executeWithoutResult {
-            requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).end(Instant.now(), previous.id)
+            fixtures.endNode(f.projectId, existing.itemId, Instant.now(), previous.id)
         }
 
         val result = approve(command(revision = chosen.revision))

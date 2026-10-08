@@ -2,11 +2,11 @@ package com.heymoa.workspace.presentation.api
 
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.WorkspaceMemberStore
+import com.heymoa.support.fixture.WorkspaceStore
 import com.heymoa.user.domain.User
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
@@ -17,8 +17,8 @@ import org.junit.jupiter.api.Test
 
 class WorkspaceControllerApiTest(
     private val fixtures: Fixtures,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val workspaceStore: WorkspaceStore,
+    private val workspaceMemberStore: WorkspaceMemberStore,
 ) : AbstractApiTest() {
     @Test
     fun `인증 사용자는 워크스페이스를 추가 생성한다`() {
@@ -40,9 +40,9 @@ class WorkspaceControllerApiTest(
                 .path<String>("data.workspaceId")
 
         assertThat(workspaceId).hasSize(13)
-        val createdWorkspace = workspaceJpaRepository.findById(workspaceId).orElseThrow()
+        val createdWorkspace = workspaceStore.findById(workspaceId).orElseThrow()
         val createdMember =
-            workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(
+            workspaceMemberStore.findByWorkspaceIdAndUserId(
                 workspaceId,
                 requireNotNull(user.id),
             )
@@ -120,8 +120,8 @@ class WorkspaceControllerApiTest(
                 .extract()
                 .path<String>("data.workspaceId")
 
-        assertThat(workspaceJpaRepository.findById(omittedDescriptionId).orElseThrow().description).isNull()
-        assertThat(workspaceJpaRepository.findById(blankDescriptionId).orElseThrow().description).isNull()
+        assertThat(workspaceStore.findById(omittedDescriptionId).orElseThrow().description).isNull()
+        assertThat(workspaceStore.findById(blankDescriptionId).orElseThrow().description).isNull()
     }
 
     @Test
@@ -134,9 +134,9 @@ class WorkspaceControllerApiTest(
         val secondId = createWorkspace(user, "중복 이름")
 
         assertThat(firstId).isNotEqualTo(secondId)
-        assertThat(workspaceJpaRepository.findAll().count { it.name == "중복 이름" }).isEqualTo(2)
+        assertThat(workspaceStore.findAll().count { it.name == "중복 이름" }).isEqualTo(2)
         assertThat(
-            workspaceMemberJpaRepository.findAll().count {
+            workspaceMemberStore.findAll().count {
                 it.workspaceId == firstId || it.workspaceId == secondId
             },
         ).isEqualTo(2)
@@ -147,8 +147,8 @@ class WorkspaceControllerApiTest(
         val myWorkspace = fixtures.workspace("내 워크스페이스")
         val user = fixtures.user("홍길동")
         fixtures.member(myWorkspace, user, WorkspaceMemberRole.ADMIN)
-        val workspaceCount = workspaceJpaRepository.count()
-        val memberCount = workspaceMemberJpaRepository.count()
+        val workspaceCount = workspaceStore.count()
+        val memberCount = workspaceMemberStore.count()
 
         given()
             .cookie(cookieName(), accessToken(user))
@@ -179,8 +179,8 @@ class WorkspaceControllerApiTest(
             .statusCode(400)
             .body("error.code", equalTo("BAD_REQUEST"))
 
-        assertThat(workspaceJpaRepository.count()).isEqualTo(workspaceCount)
-        assertThat(workspaceMemberJpaRepository.count()).isEqualTo(memberCount)
+        assertThat(workspaceStore.count()).isEqualTo(workspaceCount)
+        assertThat(workspaceMemberStore.count()).isEqualTo(memberCount)
     }
 
     @Test

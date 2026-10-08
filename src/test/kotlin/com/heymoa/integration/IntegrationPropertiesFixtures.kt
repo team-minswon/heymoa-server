@@ -1,7 +1,7 @@
 package com.heymoa.integration
 
-import com.heymoa.integration.domain.ToolProvider
-import com.heymoa.integration.infra.IntegrationProperties
+import com.heymoa.shared.domain.ToolProvider
+import com.heymoa.shared.infra.IntegrationProperties
 
 fun integrationProperties(
     encryptionKey: String = "test-encryption-key",

@@ -1,0 +1,193 @@
+package com.heymoa.analysis.presentation.api.dto
+
+import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonProperty
+import com.heymoa.analysis.application.dto.MeetingRelationsResult
+import com.heymoa.analysis.domain.MeetingRelationJudgment
+import com.heymoa.shared.domain.KnowledgeTaskStatus
+import jakarta.validation.Valid
+import jakarta.validation.constraints.AssertTrue
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
+import java.time.LocalDate
+
+/**
+ * 인용 목록의 null 원소는 메서드 규칙으로 본다 — Jackson 코틀린 모듈이 `[null]` 을 통과시켜서,
+ * 선언 타입만 믿고 읽으면 400 이어야 할 것이 500 이 된다.
+ */
+data class MeetingRelationsResultRequest(
+    val contexts: List<@Valid Context>,
+    val relations: List<@Valid Relation>,
+    /** 뒤의 셋은 없으면 빈 목록으로 읽는다. */
+    val assignments: List<@Valid Assignment> = emptyList(),
+    val projectRelations: List<@Valid ProjectRelation> = emptyList(),
+    val taskChanges: List<@Valid TaskChange> = emptyList(),
+) {
+    @JsonIgnore
+    @AssertTrue
+    fun isAssignmentsDistinct() = assignments.distinctBy { it.proposal.proposalId }.size == assignments.size
+
+    fun toResult() = MeetingRelationsResult(
+        contexts.map { it.toContext() },
+        relations.map { it.toRelation() },
+        assignments.map { it.toAssignment() },
+        projectRelations.map { it.toProjectRelation() },
+        taskChanges.map { it.toTaskChange() },
+    )
+
+    data class Context(
+        @field:Valid val proposal: MeetingAnalysisReferenceRequest,
+        @field:NotBlank val explanation: String,
+        val citations: List<String>,
+        val judgment: MeetingRelationJudgment,
+    ) {
+
+        @JsonIgnore
+        @AssertTrue
+        fun isCitationsDistinct() = citations.distinct().size == citations.size
+
+        @JsonIgnore
+        @AssertTrue
+        fun isProposedCited() = judgment != MeetingRelationJudgment.PROPOSED || citations.isNotEmpty()
+
+        fun toContext() = MeetingRelationsResult.Context(proposal.toReference(), explanation, citations, judgment)
+    }
+
+    data class Relation(
+        @field:Valid val source: MeetingAnalysisReferenceRequest,
+        @field:Valid val target: MeetingAnalysisReferenceRequest,
+        @field:NotBlank val kind: String,
+        @field:NotBlank val label: String,
+        @field:Min(1) val definitionVersion: Long,
+        @field:NotBlank val reason: String,
+        val judgment: MeetingRelationJudgment,
+        val citations: List<String>,
+    ) {
+        @JsonIgnore
+        @AssertTrue
+        fun isNotSelfRelation() = source.proposalId != target.proposalId
+
+        @JsonIgnore
+        @AssertTrue
+        fun isCitationsDistinct() = citations.distinct().size == citations.size
+
+        @JsonIgnore
+        @AssertTrue
+        fun isProposedCited() = judgment != MeetingRelationJudgment.PROPOSED || citations.isNotEmpty()
+
+        fun toRelation() = MeetingRelationsResult.Relation(
+            source.toReference(),
+            target.toReference(),
+            kind,
+            label,
+            definitionVersion,
+            reason,
+            judgment,
+            citations,
+        )
+    }
+
+    /** 할 일 명제 하나의 담당·기한. 값이 있으면 후보는 빈 목록이다. */
+    data class Assignment(
+        @field:Valid val proposal: MeetingAnalysisReferenceRequest,
+        @param:JsonProperty(required = true) @field:Valid val assignee: AssigneeReferenceRequest?,
+        val assigneeCandidates: List<@Valid AssigneeReferenceRequest>,
+        @param:JsonProperty(required = true) val due: LocalDate?,
+        val dueCandidates: List<LocalDate>,
+        val citations: List<String>,
+    ) {
+        @JsonIgnore
+        @AssertTrue
+        @Suppress("SENSELESS_COMPARISON")
+        fun isCandidatesPresent() = assigneeCandidates.all { it != null } && dueCandidates.all { it != null }
+
+        @JsonIgnore
+        @AssertTrue
+        fun isCandidatesOnlyWithoutValue() =
+            (assignee == null || assigneeCandidates.isEmpty()) && (due == null || dueCandidates.isEmpty())
+
+        @JsonIgnore
+        @AssertTrue
+        fun isCitationsDistinct() = citations.distinct().size == citations.size
+
+        fun toAssignment() = MeetingRelationsResult.Assignment(
+            proposal.toReference(),
+            assignee?.toReference(),
+            assigneeCandidates.map { it.toReference() },
+            due,
+            dueCandidates,
+            citations,
+        )
+    }
+
+    /** 이번 회의 원장 명제 → 요청 판의 현재 지식 노드·할 일. */
+    data class ProjectRelation(
+        @field:Valid val source: MeetingAnalysisReferenceRequest,
+        @field:Valid val target: ApprovedReferenceRequest,
+        @field:NotBlank val kind: String,
+        @field:NotBlank val label: String,
+        @field:Min(1) val definitionVersion: Long,
+        val judgment: MeetingRelationJudgment,
+        val endsTarget: Boolean,
+        @field:NotBlank val reason: String,
+        @param:JsonProperty(required = true) val conditions: String?,
+        val citations: List<String>,
+    ) {
+        @JsonIgnore
+        @AssertTrue
+        fun isConditionsPresentOrAbsent() = conditions?.isBlank() != true
+
+        @JsonIgnore
+        @AssertTrue
+        fun isCitationsDistinct() = citations.distinct().size == citations.size
+
+        @JsonIgnore
+        @AssertTrue
+        fun isProposedCited() = judgment != MeetingRelationJudgment.PROPOSED || citations.isNotEmpty()
+
+        fun toProjectRelation() = MeetingRelationsResult.ProjectRelation(
+            source.toReference(),
+            target.toReference(),
+            kind,
+            label,
+            definitionVersion,
+            judgment,
+            endsTarget,
+            reason,
+            conditions,
+            citations,
+        )
+    }
+
+    /** 기존 할 일의 변경 제안. 적지 않은 필드는 미변경이다. */
+    data class TaskChange(
+        @field:Valid val proposal: MeetingAnalysisReferenceRequest,
+        @field:Valid val target: ApprovedReferenceRequest,
+        val status: KnowledgeTaskStatus? = null,
+        @field:Valid val assignee: AssigneeValue? = null,
+        val due: DueValue? = null,
+        @field:NotBlank val reason: String,
+        val citations: List<String>,
+    ) {
+
+        @JsonIgnore
+        @AssertTrue
+        fun isCitationsDistinct() = citations.distinct().size == citations.size
+
+        fun toTaskChange() = MeetingRelationsResult.TaskChange(
+            proposal.toReference(),
+            target.toReference(),
+            status,
+            assignee?.let { MeetingRelationsResult.Value(it.value?.toReference()) },
+            due?.let { MeetingRelationsResult.Value(it.value) },
+            reason,
+            citations,
+        )
+
+        /** `value` 가 null 이면 해제다. */
+        data class AssigneeValue(@param:JsonProperty(required = true) @field:Valid val value: AssigneeReferenceRequest?)
+
+        /** `value` 가 null 이면 해제다. */
+        data class DueValue(@param:JsonProperty(required = true) val value: LocalDate?)
+    }
+}

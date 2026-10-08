@@ -4,19 +4,17 @@ import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.AgentChatMetrics
-import com.heymoa.agentchat.infra.AgentChatTurnMetrics
-import com.heymoa.agentchat.infra.AgentChatTurnWatchdogProperties
-import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
-import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.infra.redis.AgentChatStreamKeys
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
+import com.heymoa.shared.infra.AgentChatTurnWatchdogProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames
+import com.heymoa.support.fixture.AgentChatMessageStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.ToolApprovalStore
 import com.heymoa.support.fixture.TurnStreams
 import com.heymoa.user.application.UserNameHandler
 import io.mockk.every
@@ -49,8 +47,8 @@ class FailStaleAgentChatTurnsServiceIT(
     private val redis: StringRedisTemplate,
     private val startHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
-    private val messageJpaRepository: AgentChatMessageJpaRepository,
-    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
+    private val messageStore: AgentChatMessageStore,
+    private val toolApprovalStore: ToolApprovalStore,
     private val streams: TurnStreams,
     private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
@@ -108,7 +106,7 @@ class FailStaleAgentChatTurnsServiceIT(
     private fun row(turnId: String) = requireNotNull(turnRepository.findById(turnId))
 
     private fun contents(chatId: String, role: AgentChatMessageRole) =
-        messageJpaRepository.findAll().filter { it.chatId == chatId && it.role == role }.map { it.content }
+        messageStore.findAll().filter { it.chatId == chatId && it.role == role }.map { it.content }
 
     private fun ago(duration: Duration): Instant = Instant.now().minus(duration)
 
@@ -261,7 +259,7 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(service()).isEqualTo(1)
 
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
-        assertThat(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(toolApprovalStore.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
     }
 
     /** 8 — 한 턴의 실패가 tick 을 죽이면 나머지 턴이 영영 안 굳는다. */
@@ -289,7 +287,7 @@ class FailStaleAgentChatTurnsServiceIT(
         val tick = { service() }
 
         assertThat(runConcurrently(tick, tick).sumOf { it.getOrThrow() }).isEqualTo(1)
-        assertThat(messageJpaRepository.findAll().filter { it.chatId == chatId }.map { it.role })
+        assertThat(messageStore.findAll().filter { it.chatId == chatId }.map { it.role })
             .containsExactly(AgentChatMessageRole.USER, AgentChatMessageRole.THINKING, AgentChatMessageRole.ASSISTANT)
     }
 

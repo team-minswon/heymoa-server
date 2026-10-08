@@ -1,0 +1,2 @@
+# @Entity·@MappedSuperclass·@Embeddable 을 선언한 파일 — BoundaryRuleTest 가 읽는다. 줄이기만 하고 늘리지 않는다.
+# 영속 분리가 엔티티를 옮기면 그 줄을 지운다. 새 엔티티는 이 목록 밖이라 실패한다.

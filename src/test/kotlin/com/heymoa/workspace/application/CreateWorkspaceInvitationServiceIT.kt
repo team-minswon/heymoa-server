@@ -2,10 +2,12 @@ package com.heymoa.workspace.application
 
 import com.heymoa.notification.domain.NotificationType
 import com.heymoa.notification.infra.persistence.NotificationJpaRepository
+import com.heymoa.shared.infra.InvitationRateLimitProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
@@ -16,8 +18,6 @@ import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.InvitationRateLimitProperties
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -28,7 +28,7 @@ import java.time.Duration
 class CreateWorkspaceInvitationServiceIT(
     private val createWorkspaceInvitationService: CreateWorkspaceInvitationService,
     private val notificationJpaRepository: NotificationJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val workspaceMemberStore: WorkspaceMemberStore,
     private val recordingSender: RecordingInvitationEmailSender,
     private val outboxDrain: OutboxDrain,
     private val jdbcTemplate: JdbcTemplate,
@@ -57,6 +57,49 @@ class CreateWorkspaceInvitationServiceIT(
         assertThat(notifications).hasSize(1)
         assertThat(notifications.first().type).isEqualTo(NotificationType.WORKSPACE_INVITATION)
         assertThat(notifications.first().resourceId).isEqualTo(result.invitationId)
+    }
+
+    @Test
+    fun `알림 저장이 실패하면 초대도 남지 않는다`() {
+        val f = fixture()
+
+        withFailingInsert("notifications") {
+            assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
+                .isInstanceOf(Exception::class.java)
+        }
+
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM workspace_invitations", Int::class.java)).isZero()
+        assertThat(notificationJpaRepository.findAll()).isEmpty()
+    }
+
+    @Test
+    fun `초대 저장이 실패하면 알림도 남지 않는다`() {
+        val f = fixture()
+
+        withFailingInsert("workspace_invitations") {
+            assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
+                .isInstanceOf(Exception::class.java)
+        }
+
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM workspace_invitations", Int::class.java)).isZero()
+        assertThat(notificationJpaRepository.findAll()).isEmpty()
+    }
+
+    /** 대상 테이블 INSERT 가 항상 실패하게 트리거를 걸었다가 거둔다. 한 트랜잭션 롤백만 보려는 시험용이다. */
+    private fun withFailingInsert(table: String, block: () -> Unit) {
+        jdbcTemplate.execute(
+            "CREATE OR REPLACE FUNCTION fail_insert() RETURNS trigger AS " +
+                "\$\$ BEGIN RAISE EXCEPTION 'insert 거부'; END \$\$ LANGUAGE plpgsql",
+        )
+        jdbcTemplate.execute(
+            "CREATE TRIGGER fail_insert_trg BEFORE INSERT ON $table FOR EACH ROW EXECUTE FUNCTION fail_insert()",
+        )
+        try {
+            block()
+        } finally {
+            jdbcTemplate.execute("DROP TRIGGER fail_insert_trg ON $table")
+            jdbcTemplate.execute("DROP FUNCTION fail_insert()")
+        }
     }
 
     @Test
@@ -136,7 +179,7 @@ class CreateWorkspaceInvitationServiceIT(
     fun `초대 저장이 실패하면 발송 핸들러가 호출되지 않는다`() {
         // AFTER_COMMIT 검증 — 트랜잭션이 롤백되면 이벤트도 버려진다
         val f = fixture()
-        workspaceMemberJpaRepository.save(WorkspaceMember(f.workspaceId, f.inviteeId, WorkspaceMemberRole.MEMBER))
+        workspaceMemberStore.save(WorkspaceMember.create(f.workspaceId, f.inviteeId, WorkspaceMemberRole.MEMBER))
 
         assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
             .isInstanceOf(AlreadyWorkspaceMemberException::class.java)
@@ -146,7 +189,7 @@ class CreateWorkspaceInvitationServiceIT(
     @Test
     fun `이미 멤버인 사용자는 초대할 수 없다`() {
         val f = fixture()
-        workspaceMemberJpaRepository.save(WorkspaceMember(f.workspaceId, f.inviteeId, WorkspaceMemberRole.MEMBER))
+        workspaceMemberStore.save(WorkspaceMember.create(f.workspaceId, f.inviteeId, WorkspaceMemberRole.MEMBER))
 
         assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
             .isInstanceOf(AlreadyWorkspaceMemberException::class.java)

@@ -3,13 +3,13 @@ package com.heymoa.transcription.presentation.ws
 import com.heymoa.note.domain.Note
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.soniox.MockSoniox
 import com.heymoa.support.stomp.TranscriptionSocket
 import com.heymoa.support.stomp.TranscriptionSocketClient
 import com.heymoa.support.stomp.TranscriptionSocketClient.Companion.ALLOWED_ORIGIN
 import com.heymoa.transcription.application.TranscriptionStreamHandler
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
  */
 class TranscriptionStompControllerApiTest(
     private val fixtures: Fixtures,
-    private val segmentJpaRepository: TranscriptSegmentJpaRepository,
+    private val segmentJpaRepository: TranscriptSegmentStore,
     private val socketClient: TranscriptionSocketClient,
 ) : AbstractApiTest() {
     @Test

@@ -1,0 +1,40 @@
+## 빈 DB 에서 최종 이미지 단독 기동 (마이그레이션이 persistence jar 안에서 같은 체크섬으로 적용되는가)
+health: {"groups":["liveness","readiness"],"status":"UP"}
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 81 migrations to schema "public", now at version v20261006.1832 (execution time 00:0
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : Started ApplicationKt in 9.888 seconds (process running for 11.269)
+적용 81 md5 5af8f3263ad03d2c115fb9910bebc984
+
+## 두 이미지의 jar: 마이그레이션 파일 집합과 jar 위치
+-rw-r--r-- 1 root root 114351685 Oct  7 11:55 /app/app.jar
+sh: 1: unzip: not found
+0
+-rw-r--r-- 1 root root 114579901 Oct  8 01:40 /app/app.jar
+sh: 1: unzip: not found
+0
+(eval):12: no matches found: BOOT-INF/lib/persistence*.jar
+(eval):12: no matches found: BOOT-INF/lib/persistence*.jar
+before: 루트 BOOT-INF/classes/db/migration       81개, persistence jar 안        0개 jar
+after: 루트 BOOT-INF/classes/db/migration        0개, persistence jar 안        1개 jar
+      81 /tmp/r956j/before-mig.txt
+      81 /tmp/r956j/after-mig.txt
+마이그레이션 파일 이름 집합 동일
+head: illegal line count -- 0
+head: illegal line count -- 0
+jar 최상위·META-INF 항목 diff:        0줄
+Main-Class: org.springframework.boot.loader.launch.JarLauncher
+Start-Class: com.heymoa.ApplicationKt
+Spring-Boot-Classes: BOOT-INF/classes/
+Spring-Boot-Lib: BOOT-INF/lib/
+--- after
+Main-Class: org.springframework.boot.loader.launch.JarLauncher
+Start-Class: com.heymoa.ApplicationKt
+Spring-Boot-Classes: BOOT-INF/classes/
+Spring-Boot-Lib: BOOT-INF/lib/
+lib jar 이름(프로젝트 모듈만) after:
+BOOT-INF/lib/persistence.jar
+BOOT-INF/lib/infra.jar
+BOOT-INF/lib/api.jar
+BOOT-INF/lib/realtime.jar
+BOOT-INF/lib/core.jar
+before:
+       0

@@ -4,14 +4,10 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNotFoundException
-import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKey
-import com.heymoa.proposal.domain.ProposalKind
-import com.heymoa.proposal.domain.ProposalStatus
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.TranscriptAnalysisRejectReason
 import com.heymoa.proposal.domain.TranscriptAnalysisRun
-import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import com.heymoa.proposal.domain.operation.AmendOperation
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CorrectOperation
@@ -21,14 +17,18 @@ import com.heymoa.proposal.domain.operation.ProposalDraft
 import com.heymoa.proposal.domain.operation.ProposalOperation
 import com.heymoa.proposal.domain.operation.ReaffirmOperation
 import com.heymoa.proposal.domain.operation.ResolveOperation
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalStatus
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.TranscriptSegmentStore
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -43,8 +43,8 @@ class ApplyTranscriptAnalysisRunServiceIT(
     private val getChangesService: GetProposalChangesService,
     private val proposalQueryDao: ProposalQueryDao,
     private val fixtures: Fixtures,
-    private val sessionRepository: TranscriptionSessionJpaRepository,
-    private val segmentRepository: TranscriptSegmentJpaRepository,
+    private val sessionRepository: TranscriptionSessionStore,
+    private val segmentRepository: TranscriptSegmentStore,
     private val objectMapper: ObjectMapper,
     private val noteRepository: NoteRepository,
     private val runRepository: TranscriptAnalysisRunRepository,

@@ -2,11 +2,12 @@ package com.heymoa.auth.presentation.api
 
 import com.heymoa.auth.application.RefreshTokenGenerator
 import com.heymoa.auth.domain.Session
+import com.heymoa.auth.infra.persistence.SessionEntity
 import com.heymoa.auth.infra.persistence.SessionJpaRepository
-import com.heymoa.common.infra.AuthProperties
+import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.support.fixture.UserStore
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
@@ -23,7 +24,7 @@ import java.time.temporal.ChronoUnit
 class AuthSessionApiTest(
     private val fixtures: Fixtures,
     private val sessions: SessionJpaRepository,
-    private val users: UserJpaRepository,
+    private val users: UserStore,
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val authProperties: AuthProperties,
     private val jwtEncoder: JwtEncoder,
@@ -47,10 +48,12 @@ class AuthSessionApiTest(
         val user = fixtures.user("로그인 사용자", "session@example.com")
         val before = sessions.saveAndFlush(
             // DB 는 마이크로초까지 저장합니다. 나노초 시계 값을 그대로 쓰면 다시 읽은 값과 저장 정밀도만큼 어긋납니다
-            Session(
-                requireNotNull(user.id),
-                refreshTokenGenerator.hash("refresh"),
-                Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.MICROS),
+            SessionEntity.from(
+                Session.create(
+                    requireNotNull(user.id),
+                    refreshTokenGenerator.hash("refresh"),
+                    Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.MICROS),
+                ),
             ),
         )
         val response = given().cookie(cookieName(), accessToken(user)).cookie(refreshCookieName, "refresh")

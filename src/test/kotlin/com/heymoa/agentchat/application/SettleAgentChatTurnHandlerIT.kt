@@ -8,18 +8,16 @@ import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.AgentChatMetrics
-import com.heymoa.agentchat.infra.AgentChatTurnMetrics
-import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
-import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames
+import com.heymoa.support.fixture.AgentChatMessageStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.LiveTurn
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.ToolApprovalStore
 import com.heymoa.support.fixture.TurnStreams
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.user.application.UserNameHandler
@@ -51,8 +49,8 @@ class SettleAgentChatTurnHandlerIT(
     private val handler: SettleAgentChatTurnHandler,
     private val startHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
-    private val messageJpaRepository: AgentChatMessageJpaRepository,
-    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
+    private val messageStore: AgentChatMessageStore,
+    private val toolApprovalStore: ToolApprovalStore,
     private val streams: TurnStreams,
     private val fixtures: Fixtures,
     private val reader: AgentChatStreamReader,
@@ -72,7 +70,7 @@ class SettleAgentChatTurnHandlerIT(
 ) : AbstractIntegrationTest() {
     private fun status(turnId: String) = requireNotNull(turnRepository.findById(turnId))
 
-    private fun rows(chatId: String): List<AgentChatMessage> = messageJpaRepository.findAll()
+    private fun rows(chatId: String): List<AgentChatMessage> = messageStore.findAll()
         .filter { it.chatId == chatId }
         .sortedWith(compareBy({ it.createdAt }, { it.id }))
 
@@ -277,7 +275,7 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
-        val approval = requireNotNull(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID))
+        val approval = requireNotNull(toolApprovalStore.findByIdOrNull(APPROVAL_ID))
         assertThat(approval.status).isEqualTo(ToolApprovalStatus.PENDING)
         assertThat(approval.turnId).isEqualTo(t.turnId)
         assertThat(approval.args).contains("배포 게이트")
@@ -304,7 +302,7 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.COMPLETED)
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID)).status)
+        assertThat(requireNotNull(toolApprovalStore.findByIdOrNull(APPROVAL_ID)).status)
             .isEqualTo(ToolApprovalStatus.APPROVED)
         assertThat(rows(t.chatId, AgentChatMessageRole.THINKING)).hasSize(1)
         val tools = rows(t.chatId, AgentChatMessageRole.TOOL)
@@ -358,7 +356,7 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
         assertThat(
-            toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID_2)?.status,
+            toolApprovalStore.findByIdOrNull(APPROVAL_ID_2)?.status,
         ).isEqualTo(ToolApprovalStatus.PENDING)
 
         turnRepository.resumeFromApproval(t.turnId, Instant.now())
@@ -391,7 +389,7 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(handler.settle(t.chatId, t.turnId, Settler.PUMP)).isFalse()
 
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
-        assertThat(toolApprovalJpaRepository.count()).isZero()
+        assertThat(toolApprovalStore.count()).isZero()
         assertThat(rows(t.chatId).map { it.role }).containsExactly(AgentChatMessageRole.USER)
     }
 
@@ -448,7 +446,7 @@ class SettleAgentChatTurnHandlerIT(
 
         assertThatThrownBy { handler.settle(t.chatId, t.turnId, Settler.PUMP) }.isInstanceOf(Exception::class.java)
 
-        assertThat(toolApprovalJpaRepository.count()).isZero()
+        assertThat(toolApprovalStore.count()).isZero()
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
     }
 

@@ -1,7 +1,6 @@
 package com.heymoa.diarization.application
 
 import com.heymoa.diarization.application.dto.SpeakerAssignmentCommand
-import com.heymoa.diarization.application.exception.ParticipantNotInNoteException
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
@@ -9,6 +8,7 @@ import com.heymoa.note.application.CreateNoteGuestParticipantService
 import com.heymoa.note.application.NoteParticipantHandler
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.dto.CreateNoteGuestParticipantCommand
+import com.heymoa.note.application.exception.ParticipantNotInNoteException
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures

@@ -1,0 +1,72 @@
+package com.heymoa.proposal.application
+
+import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.proposal.application.dto.ProposalHeadProjection
+import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshot
+import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshotQuery
+import com.heymoa.proposal.application.dto.TranscriptSnapshotSegment
+import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
+import com.heymoa.shared.infra.TranscriptAnalysisSnapshotProperties
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
+import org.springframework.transaction.annotation.Transactional
+import java.text.Normalizer
+
+@Service
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+class GetTranscriptAnalysisSnapshotService(
+    private val snapshotQueryDao: TranscriptAnalysisSnapshotQueryDao,
+    private val proposalQueryDao: ProposalQueryDao,
+    private val properties: TranscriptAnalysisSnapshotProperties,
+) {
+    operator fun invoke(noteId: String, query: TranscriptAnalysisSnapshotQuery): TranscriptAnalysisSnapshot {
+        val (afterSequence, toSequence, contextFromSequence) = query
+        val state = snapshotQueryDao.findNoteState(noteId) ?: throw NoteNotFoundException()
+        val segments = snapshotQueryDao.findSegments(noteId, contextFromSequence ?: afterSequence + 1, toSequence)
+        val contextWindow = segments.filter { it.sequence <= afterSequence }
+        val batch = segments.filter { it.sequence > afterSequence }
+        if (
+            contextWindow.size > properties.maxContextSegments ||
+            !isExactRange(contextWindow, contextFromSequence, afterSequence) ||
+            !isExactRange(batch, afterSequence + 1, toSequence) ||
+            contextWindow.sumOf { codePoints(it.text) } > properties.maxContextCodePoints
+        ) {
+            throw TranscriptAnalysisSnapshotRangeInvalidException()
+        }
+        val heads = proposalQueryDao.findOpenHeads(noteId)
+        val lastCited = proposalQueryDao.findLastCitedSequences(heads.map { it.key.proposalId })
+        return TranscriptAnalysisSnapshot(
+            noteId = noteId,
+            afterSequence = afterSequence,
+            toSequence = toSequence,
+            maxSequence = state.maxSequence,
+            meetingEnded = state.meetingEnded,
+            boundarySequence = state.maxSequence.takeIf { state.meetingEnded },
+            contextWindow = contextWindow,
+            batch = batch,
+            proposals = heads.map { head ->
+                ProposalHeadProjection(
+                    proposalId = head.key.proposalId,
+                    revision = head.key.revision,
+                    kind = head.kind,
+                    status = head.status,
+                    closeReason = head.closeReason,
+                    content = head.content,
+                    originSequence = head.originSequence,
+                    lastCitedSequence = lastCited[head.key.proposalId] ?: head.originSequence,
+                    aiSemanticRevisionCount = (head.key.revision - 1).toInt(),
+                )
+            },
+        )
+    }
+
+    private fun isExactRange(segments: List<TranscriptSnapshotSegment>, from: Long?, to: Long): Boolean {
+        if (from == null) return segments.isEmpty()
+        if (to - from + 1 != segments.size.toLong()) return false
+        return segments.withIndex().all { (index, segment) -> segment.sequence == from + index }
+    }
+
+    private fun codePoints(text: String): Int = Normalizer.normalize(text, Normalizer.Form.NFC).let {
+        it.codePointCount(0, it.length)
+    }
+}

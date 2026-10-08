@@ -3,9 +3,11 @@ package com.heymoa.workspace.application
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.concurrent.runConcurrently
+import com.heymoa.support.fixture.UserStore
+import com.heymoa.support.fixture.WorkspaceMemberStore
+import com.heymoa.support.fixture.WorkspaceStore
 import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.InvitationEmailMismatchException
@@ -16,8 +18,6 @@ import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -29,9 +29,9 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
     private val acceptWorkspaceInvitationService: AcceptWorkspaceInvitationService,
     private val createWorkspaceInvitationService: CreateWorkspaceInvitationService,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
+    private val workspaceStore: WorkspaceStore,
+    private val workspaceMemberStore: WorkspaceMemberStore,
+    private val userStore: UserStore,
     private val recordingSender: RecordingInvitationEmailSender,
     private val outboxDrain: OutboxDrain,
     private val jdbcTemplate: JdbcTemplate,
@@ -51,7 +51,7 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
 
         assertThat(result.status).isEqualTo(WorkspaceInvitationStatus.ACCEPTED)
         assertThat(result.workspaceId).isEqualTo(f.workspaceId)
-        assertThat(workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(f.workspaceId, f.inviteeId)).isNotNull()
+        assertThat(workspaceMemberStore.findByWorkspaceIdAndUserId(f.workspaceId, f.inviteeId)).isNotNull()
         assertThat(requireNotNull(workspaceInvitationRepository.findById(invitationId)).status)
             .isEqualTo(WorkspaceInvitationStatus.ACCEPTED)
     }
@@ -68,7 +68,7 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
         assertThat(result.status).isEqualTo(WorkspaceInvitationStatus.ACCEPTED)
         val invitation = requireNotNull(workspaceInvitationRepository.findById(invitationId))
         assertThat(invitation.inviteeUserId).isEqualTo(strangerId)
-        assertThat(workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(f.workspaceId, strangerId)).isNotNull()
+        assertThat(workspaceMemberStore.findByWorkspaceIdAndUserId(f.workspaceId, strangerId)).isNotNull()
     }
 
     @Test
@@ -117,8 +117,12 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
     fun `이미 멤버면 남은 PENDING 초대를 토큰으로 수락할 수 없다`() {
         val f = fixture()
         val (_, token) = invite(f, email = "invitee@heymoa.com")
-        workspaceMemberJpaRepository.save(
-            WorkspaceMember(workspaceId = f.workspaceId, userId = f.inviteeId, role = WorkspaceMemberRole.MEMBER),
+        workspaceMemberStore.save(
+            WorkspaceMember.create(
+                workspaceId = f.workspaceId,
+                userId = f.inviteeId,
+                role = WorkspaceMemberRole.MEMBER,
+            ),
         )
 
         assertThatThrownBy { acceptWorkspaceInvitationByTokenService(token, f.inviteeId) }
@@ -137,7 +141,7 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
 
         assertThat(results.count { it.isSuccess }).isEqualTo(1)
         assertThat(results.mapNotNull { it.exceptionOrNull() }).allMatch { it is InvitationNotPendingException }
-        val members = workspaceMemberJpaRepository.findAll()
+        val members = workspaceMemberStore.findAll()
             .filter { it.workspaceId == f.workspaceId && it.userId == f.inviteeId }
         assertThat(members).hasSize(1)
     }
@@ -169,16 +173,16 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
     }
 
     private fun fixture(): Fixture {
-        val workspaceId = requireNotNull(workspaceJpaRepository.save(Workspace.create("초대하는팀")).id)
-        val workspaceBId = requireNotNull(workspaceJpaRepository.save(Workspace.create("내홈")).id)
+        val workspaceId = requireNotNull(workspaceStore.save(Workspace.create("초대하는팀")).id)
+        val workspaceBId = requireNotNull(workspaceStore.save(Workspace.create("내홈")).id)
         val adminId = requireNotNull(saveUser("관리자", "admin@heymoa.com", workspaceId).id)
         val inviteeId = requireNotNull(saveUser("피초대자", "invitee@heymoa.com", workspaceBId).id)
-        workspaceMemberJpaRepository.save(WorkspaceMember(workspaceId, adminId, WorkspaceMemberRole.ADMIN))
+        workspaceMemberStore.save(WorkspaceMember.create(workspaceId, adminId, WorkspaceMemberRole.ADMIN))
         return Fixture(workspaceId, workspaceBId, adminId, inviteeId)
     }
 
     private fun saveUser(name: String, email: String, workspaceId: String): User =
-        userJpaRepository.save(User(name = name, email = email, image = null))
+        userStore.save(User.create(name = name, email = email, image = null))
 
     private data class Fixture(
         val workspaceId: String,

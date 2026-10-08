@@ -1,13 +1,7 @@
 package com.heymoa.proposal.application
 
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
-import com.heymoa.proposal.application.dto.ProposalChangedEvent
-import com.heymoa.proposal.application.dto.TranscriptAnalysisRunAppliedEvent
-import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKey
-import com.heymoa.proposal.domain.ProposalKind
-import com.heymoa.proposal.domain.ProposalOperationKind
-import com.heymoa.proposal.domain.ProposalStatus
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
@@ -15,15 +9,21 @@ import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.proposal.domain.operation.ProposalDraft
 import com.heymoa.proposal.domain.operation.ReaffirmOperation
 import com.heymoa.proposal.domain.operation.ResolveOperation
-import com.heymoa.proposal.infra.persistence.TranscriptAnalysisRunJpaRepository
+import com.heymoa.shared.application.event.ProposalChangedEvent
+import com.heymoa.shared.application.event.TranscriptAnalysisRunAppliedEvent
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalOperationKind
+import com.heymoa.shared.domain.ProposalStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.SharedAlternateContext
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.TranscriptAnalysisRunStore
+import com.heymoa.support.fixture.TranscriptSegmentStore
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -45,10 +45,10 @@ class PublishTranscriptAnalysisRunServiceIT(
     private val applyService: ApplyTranscriptAnalysisRunService,
     private val publishService: PublishTranscriptAnalysisRunService,
     private val viewerQueryDao: ProposalViewerQueryDao,
-    private val runJpaRepository: TranscriptAnalysisRunJpaRepository,
+    private val runStore: TranscriptAnalysisRunStore,
     private val fixtures: Fixtures,
-    private val sessionRepository: TranscriptionSessionJpaRepository,
-    private val segmentRepository: TranscriptSegmentJpaRepository,
+    private val sessionRepository: TranscriptionSessionStore,
+    private val segmentRepository: TranscriptSegmentStore,
 ) : AbstractIntegrationTest() {
     @Test
     fun `변경 하나가 노트 토픽 이벤트가 되고 run 끝에 구간 이벤트가 따라오며 두 번 보내지 않는다`(events: ApplicationEvents) {
@@ -101,7 +101,7 @@ class PublishTranscriptAnalysisRunServiceIT(
         assertThat(applied.map { it.range.runId to it.range.toSequence })
             .containsExactly(TestTsid.of("r1") to 2L, TestTsid.of("r2") to 3L)
         assertThat(applied.map { it.occurredAt }).containsExactlyElementsOf(applied.map { it.range.appliedAt })
-        assertThat(runJpaRepository.findAll().filter { it.noteId == noteId }).allMatch { it.publishedAt != null }
+        assertThat(runStore.findAll().filter { it.noteId == noteId }).allMatch { it.publishedAt != null }
 
         events.clear()
         publishService(100)
@@ -165,7 +165,7 @@ class PublishTranscriptAnalysisRunServiceIT(
 
         assertThat(events.stream(ProposalChangedEvent::class.java).toList()).isEmpty()
         assertThat(events.stream(TranscriptAnalysisRunAppliedEvent::class.java).toList()).isEmpty()
-        assertThat(checkNotNull(runJpaRepository.findById(dropped.runId).get()).publishedAt).isNotNull()
+        assertThat(checkNotNull(runStore.findById(dropped.runId)).publishedAt).isNotNull()
     }
 
     private fun gauge(name: String): Double = checkNotNull(Metrics.globalRegistry.find(name).gauge()).value()

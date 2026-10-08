@@ -1,17 +1,17 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.application.exception.MeetingRecordingException
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -35,6 +35,22 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
         assertThat(ended).isEqualTo(reloaded)
         assertThat(ended.meetingStatus).isEqualTo(MeetingStatus.ENDED)
         assertThat(ended.meetingEndedAt).isNotNull()
+    }
+
+    /** 도메인 모델이 영속 엔티티를 쥐지 않아도 응답의 감사 시각이 DB 가 저장한 그대로(마이크로초)여야 직후 GET 과 맞는다 (APP-978). */
+    @Test
+    fun `종료 응답의 갱신 시각은 직후 조회한 노트의 갱신 시각과 같다`() {
+        val fixture = fixtures.memberWithNote()
+        startAndPause(fixture)
+        val userId = requireNotNull(fixture.user.id)
+        val noteId = requireNotNull(fixture.note.id)
+
+        val ended = service(userId, noteId)
+        val reloaded = getNoteService(userId, noteId)
+
+        assertThat(ended.updatedAt).isEqualTo(reloaded.updatedAt)
+        assertThat(ended.updatedAt).isEqualTo(ended.updatedAt.truncatedTo(ChronoUnit.MICROS))
+        assertThat(ended.createdAt).isEqualTo(reloaded.createdAt)
     }
 
     @Test
@@ -92,12 +108,13 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
     fun `세션 완료가 먼저면 완료 상태를 유지하며 회의를 종료한다`() {
         val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
-        val session = TranscriptionSession.create(
-            requireNotNull(fixture.note.id),
-            null,
-            clock.instant().plusSeconds(60),
-        ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
-        sessionJpaRepository.saveAndFlush(session)
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(
+                requireNotNull(fixture.note.id),
+                null,
+                clock.instant().plusSeconds(60),
+            ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) },
+        )
 
         lifecycleHandler.complete(requireNotNull(session.id), session.ownerEpoch)
         service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))

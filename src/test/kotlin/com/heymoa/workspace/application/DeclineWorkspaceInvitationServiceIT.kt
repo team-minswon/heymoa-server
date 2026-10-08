@@ -2,6 +2,7 @@ package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.WorkspaceMemberStore
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
 import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
@@ -10,7 +11,6 @@ import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -20,7 +20,7 @@ import java.time.Instant
 class DeclineWorkspaceInvitationServiceIT(
     private val declineWorkspaceInvitationService: DeclineWorkspaceInvitationService,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val workspaceMemberStore: WorkspaceMemberStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
@@ -32,7 +32,7 @@ class DeclineWorkspaceInvitationServiceIT(
         assertThat(result.status).isEqualTo(WorkspaceInvitationStatus.DECLINED)
         val invitation = requireNotNull(workspaceInvitationRepository.findById(f.invitationId))
         assertThat(invitation.status).isEqualTo(WorkspaceInvitationStatus.DECLINED)
-        assertThat(workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(f.workspaceId, f.inviteeId)).isNull()
+        assertThat(workspaceMemberStore.findByWorkspaceIdAndUserId(f.workspaceId, f.inviteeId)).isNull()
     }
 
     @Test

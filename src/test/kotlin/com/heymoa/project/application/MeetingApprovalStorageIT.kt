@@ -9,11 +9,11 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.MeetingApprovedItem
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectTaskJpaRepository
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.KnowledgeReference
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
@@ -72,7 +72,7 @@ class MeetingApprovalStorageIT(
         assertThat(result.approvalVersion).isEqualTo(1)
         assertThat(result.items).containsExactly(MeetingApprovedItem(reviewItem, reviewItem))
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
+            fixtures.advanceApproval(f.projectId, f.workspaceId)
         }
         TransactionTemplate(transactions).executeWithoutResult {
             assertThat(basisHandler.replay(command)).isEqualTo(result)

@@ -9,7 +9,7 @@ import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.domain.TranscriptAnalysisRun
-import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
@@ -104,7 +104,9 @@ class ReadMeetingAnalysisSourceHandlerIT(
         val legacyId = "0000000000003"
         TransactionTemplate(transactionManager).executeWithoutResult {
             runs.saveIfAbsent(TranscriptAnalysisRun.start(legacyId, fixture.noteId, 1, 1, emptyList()))
-            requireNotNull(runs.findByIdForUpdate(legacyId)).complete(Instant.now())
+            val run = requireNotNull(runs.findByIdForUpdate(legacyId))
+            run.complete(Instant.now())
+            runs.save(run)
         }
         assertThatThrownBy {
             apply(ApplyTranscriptAnalysisRunCommand(fixture.noteId, failedId, 1, 99, emptyList(), emptyList()))
@@ -160,8 +162,10 @@ class ReadMeetingAnalysisSourceHandlerIT(
                     TransactionTemplate(transactionManager).executeWithoutResult {
                         val segment = requireNotNull(segments.findByNoteIdAndId(fixture.noteId, segmentId))
                         segment.assignSpeaker("A")
-                        requireNotNull(jobs.findByProviderJobIdForUpdate("snapshot"))
-                            .completeMapping(listOf(DiarizationSegmentMapping(segmentId, "A")), Instant.now())
+                        segments.save(segment)
+                        val job = requireNotNull(jobs.findByProviderJobIdForUpdate("snapshot"))
+                        job.completeMapping(listOf(DiarizationSegmentMapping(segmentId, "A")), Instant.now())
+                        jobs.save(job)
                     }
                     apply(
                         ApplyTranscriptAnalysisRunCommand(

@@ -1,0 +1,403 @@
+package com.heymoa.transcription.domain
+
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
+
+class UtteranceAccumulatorTest :
+    DescribeSpec({
+        fun token(text: String, startMs: Long, endMs: Long, isFinal: Boolean) =
+            TranscriptToken(text, startMs, endMs, isFinal, confidence = null, language = null)
+
+        describe("발화 누적기는") {
+            it("발화 끝 표시가 오기 전에는 발화를 안 낸다") {
+                val accumulator = UtteranceAccumulator()
+
+                val result = accumulator.accept(listOf(token("오늘", 0, 400, true))) { 0 + it }
+
+                result.completed.shouldBeEmpty()
+                result.confirmedText shouldBe "오늘"
+                result.pendingText shouldBe ""
+            }
+
+            it("발화 끝 표시에서 확정 토큰을 발화 하나로 낸다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token("오늘", 0, 400, true))) { it }
+
+                val result = accumulator.accept(listOf(token(TranscriptToken.END_MARKER, 400, 400, true))) { it }
+
+                val utterance = result.completed.single()
+                utterance.text shouldBe "오늘"
+                utterance.startedAtMs shouldBe 0
+                utterance.endedAtMs shouldBe 400
+                // 표시는 텍스트에도 토큰 원본에도 안 들어간다
+                utterance.tokens.map { it.text } shouldBe listOf("오늘")
+            }
+
+            // 끝은 배타적이다. 캡처 구멍(닻) 바로 앞에서 끝난 토큰의 끝을 다음 닻으로 되짚으면 구멍만큼 늘어난다
+            it("캡처 구멍 바로 앞에서 끝난 발화의 끝은 구멍 뒤로 넘어가지 않는다") {
+                val clock = StreamClock().apply {
+                    sent(captureSamples = 0, samples = 1_600)
+                    sent(captureSamples = 16_000, samples = 1_600)
+                }
+                val toMeetingMs = { streamMs: Long -> checkNotNull(clock.captureSamplesAt(streamMs)) / 16 }
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token("오늘", 0, 100, true)), toMeetingMs)
+
+                val result = accumulator.accept(listOf(token(TranscriptToken.END_MARKER, 100, 100, true)), toMeetingMs)
+
+                val utterance = result.completed.single()
+                utterance.startedAtMs shouldBe 0
+                utterance.endedAtMs shouldBe 100
+            }
+
+            // 비확정은 다음 응답에서 통째로 바뀐다. 저장하면 어느 것도 최종이 아니다.
+            it("비확정은 통째로 교체되고 저장에 안 들어간다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token("오늘", 0, 400, true))) { it }
+                accumulator.accept(listOf(token(" 배포를", 400, 900, false))) { it }
+
+                val result = accumulator.accept(listOf(token(" 배포 일정을", 400, 950, false))) { it }
+
+                // **경계가 밖으로 나간다.** 확정된 「오늘」은 안 바뀌고 뒤만 갈아치워진다 —
+                // 예전에는 둘을 이어 붙여 내보내서 화면이 「오늘」까지 옅게 그렸다.
+                result.confirmedText shouldBe "오늘"
+                result.pendingText shouldBe " 배포 일정을"
+                // 이어 붙이면 곧 사람이 읽는 한 문장이다.
+                (result.confirmedText + result.pendingText) shouldBe "오늘 배포 일정을"
+                checkNotNull(accumulator.drain { it }).text shouldBe "오늘"
+            }
+
+            // 이어 붙인 것을 한 번 trimStart 하던 때와 결과가 같아야 한다. 둘 다 털면
+            // 어절 경계가 사라져 확정된 마지막 단어에 다음 단어가 붙는다.
+            it("첫머리를 쥔 토막만 앞 공백을 턴다") {
+                val accumulator = UtteranceAccumulator()
+
+                // 확정이 비어 있으면 비확정이 첫머리다 — 그쪽을 턴다.
+                val first = accumulator.accept(listOf(token(" 오늘", 0, 400, false))) { it }
+                first.confirmedText shouldBe ""
+                first.pendingText shouldBe "오늘"
+
+                // 확정이 생기면 비확정의 앞 공백은 어절 경계다 — 남긴다.
+                val second = accumulator.accept(
+                    listOf(token(" 오늘", 0, 400, true), token(" 배포는", 400, 900, false)),
+                ) { it }
+                second.confirmedText shouldBe "오늘"
+                second.pendingText shouldBe " 배포는"
+                (second.confirmedText + second.pendingText) shouldBe "오늘 배포는"
+            }
+
+            it("스트림 원점을 더해 회의 축으로 옮긴다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token("이어서", 0, 500, true))) { 600_000 + it }
+
+                val utterance =
+                    accumulator.accept(listOf(token(TranscriptToken.END_MARKER, 500, 500, true))) {
+                        600_000 + it
+                    }.completed.single()
+                utterance.startedAtMs shouldBe 600_000
+                utterance.endedAtMs shouldBe 600_500
+            }
+
+            it("빈 발화는 안 낸다") {
+                val accumulator = UtteranceAccumulator()
+
+                accumulator.accept(listOf(token(TranscriptToken.END_MARKER, 0, 0, true))) {
+                    it
+                }.completed.shouldBeEmpty()
+            }
+
+            // finalize 는 「여기까지가 끝」이라 남은 확정 토큰이 발화로 나와야 한다.
+            it("finalize 표시에서도 남은 것을 낸다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token("마지막", 0, 300, true))) { it }
+
+                val result = accumulator.accept(listOf(token(TranscriptToken.FINALIZE_MARKER, 300, 300, true))) { it }
+
+                result.completed.single().text shouldBe "마지막"
+            }
+
+            it("한 응답에 확정과 발화 끝이 같이 와도 처리한다") {
+                val accumulator = UtteranceAccumulator()
+
+                val result = accumulator.accept(
+                    listOf(
+                        token("안녕", 0, 300, true),
+                        token("하세요", 300, 700, true),
+                        token(TranscriptToken.END_MARKER, 700, 700, true),
+                    ),
+                ) { it }
+
+                result.completed.single().text shouldBe "안녕하세요"
+                result.confirmedText shouldBe ""
+                result.pendingText shouldBe ""
+            }
+
+            // 낼 발화도 없이 비확정만 버리는 것 — 그 말은 어디에도 안 남는다
+            it("낼 발화 없이 비확정만 버리면 센다") {
+                val acc = UtteranceAccumulator()
+                acc.accept(listOf(token("안녕", 0, 400, false))) { it }
+
+                val result = acc.accept(listOf(token("<end>", 400, 400, true))) { it }
+
+                result.completed.shouldBeEmpty()
+                result.discardedPartials shouldBe 1
+                // 버린 말이 덮은 시간. 회의 축 ms 다 (APP-877)
+                result.discardedPartialMs shouldBe 400
+            }
+
+            it("버린 비확정의 시간은 스트림 시계를 회의 축으로 옮겨 센다") {
+                val acc = UtteranceAccumulator()
+                acc.accept(listOf(token("안녕", 100, 500, false), token("하세요", 500, 900, false))) { it + 1_000 }
+
+                val result = acc.accept(listOf(token("<end>", 900, 900, true))) { it + 1_000 }
+
+                result.discardedPartialMs shouldBe 800
+            }
+
+            it("발화가 나오면 버린 시간도 0 이다") {
+                val acc = UtteranceAccumulator()
+                acc.accept(listOf(token("안녕", 0, 400, false))) { it }
+
+                val result = acc.accept(
+                    listOf(token("안녕", 0, 400, true), token("<end>", 400, 400, true)),
+                ) { it }
+
+                result.discardedPartialMs shouldBe 0
+            }
+
+            // **여기가 급소다.** 업체는 비확정을 다음 응답에서 확정으로 다시 보낸다.
+            // 그것까지 세면 정상 전이가 전부 유실로 신고되어 신호가 죽는다.
+            it("비확정이 확정으로 다시 와서 발화가 나오면 안 센다") {
+                val acc = UtteranceAccumulator()
+                acc.accept(listOf(token("안녕", 0, 400, false))) { it }
+
+                val result = acc.accept(
+                    listOf(token("안녕", 0, 400, true), token("<end>", 400, 400, true)),
+                ) { it }
+
+                result.completed.single().text shouldBe "안녕"
+                result.discardedPartials shouldBe 0
+            }
+
+            it("버릴 비확정이 없으면 0 이다") {
+                val acc = UtteranceAccumulator()
+
+                val result = acc.accept(listOf(token("네", 0, 200, true), token("<end>", 200, 200, true))) { it }
+
+                result.discardedPartials shouldBe 0
+            }
+
+            // **APP-476 이 여기서 터졌다.** 두 사람이 거의 동시에 말을 맺으면 한 응답에
+            // 표시가 둘 온다 — 실제 운영 응답의 모양 그대로다. 발화를 하나만 돌려주던
+            // 때는 뒤엣것이 앞엣것을 덮어, 내용을 버리고 맞장구만 남겼다.
+            it("한 응답에 발화 끝이 둘이면 발화를 둘 다 낸다") {
+                val accumulator = UtteranceAccumulator()
+
+                val result = accumulator.accept(
+                    listOf(
+                        token("지식 그래프 ", 0, 1_200, true),
+                        token("좋네요", 1_200, 2_000, true),
+                        token(TranscriptToken.END_MARKER, 2_000, 2_000, true),
+                        token("네", 2_100, 2_300, true),
+                        token(TranscriptToken.END_MARKER, 2_300, 2_300, true),
+                    ),
+                ) { it }
+
+                result.completed.map { it.text } shouldBe listOf("지식 그래프 좋네요", "네")
+                // 좌표도 각자 제 것을 든다 — 하나로 뭉치면 화자 매핑이 어긋난다
+                result.completed.map { it.startedAtMs } shouldBe listOf(0L, 2_100L)
+                result.completed.map { it.endedAtMs } shouldBe listOf(2_000L, 2_300L)
+                result.confirmedText shouldBe ""
+                result.pendingText shouldBe ""
+            }
+
+            it("표시가 셋이어도 전부 낸다") {
+                val accumulator = UtteranceAccumulator()
+
+                val result = accumulator.accept(
+                    listOf(
+                        token("하나", 0, 300, true),
+                        token(TranscriptToken.END_MARKER, 300, 300, true),
+                        token("둘", 400, 700, true),
+                        token(TranscriptToken.END_MARKER, 700, 700, true),
+                        token("셋", 800, 1_100, true),
+                        token(TranscriptToken.END_MARKER, 1_100, 1_100, true),
+                    ),
+                ) { it }
+
+                result.completed.map { it.text } shouldBe listOf("하나", "둘", "셋")
+            }
+
+            // 표시 사이가 비어 있으면 낼 것이 없다. 그 자리를 건너뛰고 나머지는 살아야 한다.
+            it("표시가 여럿인데 사이가 비어도 나머지는 낸다") {
+                val accumulator = UtteranceAccumulator()
+
+                val result = accumulator.accept(
+                    listOf(
+                        token("앞말", 0, 300, true),
+                        token(TranscriptToken.END_MARKER, 300, 300, true),
+                        token(TranscriptToken.END_MARKER, 300, 300, true),
+                        token("뒷말", 400, 700, true),
+                        token(TranscriptToken.END_MARKER, 700, 700, true),
+                    ),
+                ) { it }
+
+                result.completed.map { it.text } shouldBe listOf("앞말", "뒷말")
+                // 빈 표시에서는 버릴 비확정도 없었다
+                result.discardedPartials shouldBe 0
+            }
+
+            // 마지막 표시 뒤에 온 토큰은 다음 발화의 시작이다. 화면으로만 나가야 한다.
+            it("마지막 표시 뒤의 토큰은 다음 발화로 남는다") {
+                val accumulator = UtteranceAccumulator()
+
+                val result = accumulator.accept(
+                    listOf(
+                        token("앞말", 0, 300, true),
+                        token(TranscriptToken.END_MARKER, 300, 300, true),
+                        token("네", 400, 600, true),
+                        token(TranscriptToken.END_MARKER, 600, 600, true),
+                        token("이어서", 700, 900, true),
+                        token(" 말하면", 900, 1_200, false),
+                    ),
+                ) { it }
+
+                result.completed.map { it.text } shouldBe listOf("앞말", "네")
+                result.confirmedText shouldBe "이어서"
+                result.pendingText shouldBe " 말하면"
+                // 아직 표시가 안 왔으니 저장은 안 된다
+                checkNotNull(accumulator.drain { it }).text shouldBe "이어서"
+            }
+
+            // `pending` 을 루프 밖으로 끌어올리면 같은 비확정을 표시마다 다시 청구한다.
+            // **표시 둘이 다 비어야 갈린다** — 뒤엣것이 발화를 내면 청구 분기에 안 닿는다.
+            // `take()` 가 partial 을 비우므로 두 번째 표시부터는 0 이어야 맞다.
+            it("표시가 여럿이어도 앞 배치의 비확정은 한 번만 센다") {
+                val acc = UtteranceAccumulator()
+                acc.accept(listOf(token("안녕하세", 0, 400, false))) { it }
+
+                val result = acc.accept(
+                    listOf(
+                        token(TranscriptToken.END_MARKER, 400, 400, true),
+                        token(TranscriptToken.END_MARKER, 400, 400, true),
+                        token("뒷말", 500, 700, true),
+                        token(TranscriptToken.END_MARKER, 700, 700, true),
+                    ),
+                ) { it }
+
+                result.completed.map { it.text } shouldBe listOf("뒷말")
+                // 둘로 세면 앞 배치 비확정을 표시마다 다시 청구한 것이다
+                result.discardedPartials shouldBe 1
+            }
+
+            it("스트림이 끝나면 남은 확정 토큰을 버리지 않는다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token("끊기기 직전", 0, 400, true))) { 600_000 + it }
+
+                val utterance = checkNotNull(accumulator.drain { 600_000 + it })
+                utterance.text shouldBe "끊기기 직전"
+                // **원점을 여기서도 더한다.** 안 더하면 마지막 발화만 회의 맨 앞으로 튄다
+                utterance.startedAtMs shouldBe 600_000
+                accumulator.drain { 600_000 + it }.shouldBeNull()
+            }
+        }
+        // 부착이 바뀌는 동안 두 server 가 같은 소리를 전사한다. 먼저 저장된 쪽이 이기고 뒤엣것은 겹친 말만 뺀다
+        describe("이미 저장된 구간을 빼면") {
+            fun utterance(): UtteranceAccumulator.Utterance {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(
+                    listOf(token("하나", 0, 400, true), token(" 둘", 400, 800, true), token(" 셋", 800, 1_200, true)),
+                ) { 60_000 + it }
+                return accumulator.accept(listOf(token(TranscriptToken.END_MARKER, 1_200, 1_200, true))) { 60_000 + it }
+                    .completed.single()
+            }
+
+            it("앞이 겹치면 뒤의 말만 남기고 시작을 옮긴다") {
+                val kept = utterance().outside(listOf(59_000L until 60_800L)).shouldNotBeNull()
+
+                kept.text shouldBe "셋"
+                kept.startedAtMs shouldBe 60_800
+                kept.endedAtMs shouldBe 61_200
+                kept.tokens.map { it.text } shouldBe listOf(" 셋")
+            }
+
+            it("뒤가 겹치면 앞의 말만 남기고 끝을 당긴다") {
+                val kept = utterance().outside(listOf(60_700L until 65_000L)).shouldNotBeNull()
+
+                kept.text shouldBe "하나 둘"
+                kept.startedAtMs shouldBe 60_000
+                kept.endedAtMs shouldBe 60_800
+            }
+
+            it("전부 겹치면 낼 것이 없다") {
+                utterance().outside(listOf(60_000L until 61_200L)).shouldBeNull()
+            }
+
+            it("안 겹치면 그대로다") {
+                val original = utterance()
+
+                original.outside(listOf(50_000L until 60_000L)) shouldBe original
+            }
+
+            // astra 적대 리뷰(APP-728 6회차) P1. 가운데까지 보면 다른 스트림이 반대로 밀어 찍은 다른 어절까지 뺀다. 같은 말인지 모르는
+            // 자리에서는 두 번 남는 쪽이 사라지는 쪽보다 낫다
+            it("어절의 시작이 먼저 저장된 구간 밖이면 가운데가 들어도 남긴다") {
+                val kept = utterance().outside(listOf(60_150L until 60_450L)).shouldNotBeNull()
+
+                kept.text shouldBe "하나 셋"
+            }
+        }
+
+        // APP-728 두 스트림 겹치기. 옛 스트림이 `<end>` 없이 상한에 닿으면 확정된 말의 마지막 어절 앞에서 자른다 —
+        // 그 어절이 끝났는지 모르므로 새 스트림이 다시 적는다
+        describe("마지막 어절 앞에서 자르면") {
+            it("그 앞 확정 토큰을 발화로 내고 어절 시작을 자른 자리로 돌려주고 비운다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(
+                    listOf(
+                        token(" 오늘", 0, 300, true),
+                        token(" 회의", 400, 600, true),
+                        token("는", 600, 700, true),
+                        token(" 다", 800, 900, false),
+                    ),
+                ) { 10_000 + it }
+
+                val (utterance, cutMs) = accumulator.cutBeforeLastWord({ 10_000 + it }, notBeforeMs = 0)
+
+                utterance.shouldNotBeNull().text shouldBe "오늘"
+                cutMs shouldBe 10_400
+                accumulator.accept(emptyList()) { it }.confirmedText shouldBe ""
+            }
+
+            it("어절이 하나뿐이면 발화 없이 그 어절 시작에서 자른다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token(" 오늘", 200, 300, true))) { it }
+
+                val (utterance, cutMs) = accumulator.cutBeforeLastWord({ it }, notBeforeMs = 0)
+
+                utterance.shouldBeNull()
+                cutMs shouldBe 200
+            }
+
+            // codex 적대 리뷰(APP-728 3회차) P1. 새 스트림은 겹치기 시작부터 듣는다. 그 앞 어절 앞에서 자르면 아무도 안 적는다
+            it("마지막 어절이 주어진 자리보다 앞이면 다 내고 그 끝에서 자른다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token(" 오늘", 0, 300, true), token(" 회의는", 400, 700, true))) { it }
+
+                val (utterance, cutMs) = accumulator.cutBeforeLastWord({ it }, notBeforeMs = 1_000)
+
+                utterance.shouldNotBeNull().text shouldBe "오늘 회의는"
+                cutMs shouldBe 700
+            }
+
+            it("확정된 말이 없으면 자를 자리도 없다") {
+                val (utterance, cutMs) = UtteranceAccumulator().cutBeforeLastWord({ it }, notBeforeMs = 0)
+
+                utterance.shouldBeNull()
+                cutMs.shouldBeNull()
+            }
+        }
+    })

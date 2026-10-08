@@ -1,0 +1,29 @@
+Thu Oct  8 10:11:34 KST 2026
+> Task :core:compileKotlin
+> Task :core:test
+> Task :core:check
+> Task :core:build
+BUILD SUCCESSFUL in 21s
+25 actionable tasks: 25 executed
+exit=0
+Thu Oct  8 10:11:56 KST 2026
+> Task :core:check
+> Task :core:build
+> Task :infra:compileKotlin
+> Task :api:compileKotlin
+> Task :infra:check
+> Task :infra:build
+> Task :realtime:compileKotlin
+> Task :persistence:compileKotlin
+> Task :persistence:check
+> Task :persistence:build
+> Task :api:test
+> Task :api:check
+> Task :api:build
+> Task :realtime:test
+> Task :realtime:check
+> Task :realtime:build
+BUILD SUCCESSFUL in 52s
+84 actionable tasks: 60 executed, 24 up-to-date
+exit=0
+Thu Oct  8 10:12:50 KST 2026

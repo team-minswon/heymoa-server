@@ -4,11 +4,11 @@ import com.heymoa.analysis.application.dto.MeetingAgendaSummaryResult
 import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingSummaryResult
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
-import com.heymoa.common.application.exception.AiResultInvalidException
+import com.heymoa.shared.application.exception.AiResultInvalidException
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import io.hypersistence.tsid.TSID
 import jakarta.validation.Validation
 import org.assertj.core.api.Assertions.assertThat

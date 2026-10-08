@@ -1,8 +1,8 @@
 package com.heymoa.integration.infra
 
 import com.heymoa.integration.application.exception.OAuthExchangeException
-import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.integrationProperties
+import com.heymoa.shared.domain.ToolProvider
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat

@@ -11,28 +11,28 @@ import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.shared.application.AudioObjectStore
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
+import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.NoteStore
+import com.heymoa.support.fixture.TranscriptSegmentStore
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.application.AudioObjectRepository
-import com.heymoa.transcription.application.AudioObjectStore
 import com.heymoa.transcription.application.InterruptOpenTranscriptionSessionHandler
 import com.heymoa.transcription.application.OpenTranscriptionSessionCleanupHandler
 import com.heymoa.transcription.application.SettleTimedOutMeetingAudioHandler
 import com.heymoa.transcription.application.StartTranscriptionSessionService
+import com.heymoa.transcription.application.TranscriptionMetrics
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
-import com.heymoa.transcription.infra.TranscriptionMetrics
-import com.heymoa.transcription.infra.TranscriptionProperties
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.transcription.presentation.scheduler.SettleTimedOutMeetingAudioScheduler
 import org.assertj.core.api.Assertions.assertThat
 import org.springframework.beans.factory.annotation.Autowired
@@ -69,19 +69,19 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
     protected lateinit var analysisRequests: RequestMeetingAnalysisHandler
 
     @Autowired
-    protected lateinit var sessionJpaRepository: TranscriptionSessionJpaRepository
+    protected lateinit var sessionJpaRepository: TranscriptionSessionStore
 
     @Autowired
-    protected lateinit var audioObjectJpaRepository: com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository
+    protected lateinit var audioObjectJpaRepository: com.heymoa.support.fixture.TranscriptAudioObjectStore
 
     @Autowired
-    protected lateinit var segmentJpaRepository: TranscriptSegmentJpaRepository
+    protected lateinit var segmentJpaRepository: TranscriptSegmentStore
 
     @Autowired
     protected lateinit var diarizationJobRepository: DiarizationJobRepository
 
     @Autowired
-    protected lateinit var noteJpaRepository: NoteJpaRepository
+    protected lateinit var noteStore: NoteStore
 
     @Autowired
     protected lateinit var fixtures: Fixtures
@@ -173,6 +173,7 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
 
     protected fun startService(audioIngest: AudioIngestHandler) = StartTranscriptionSessionService(
         noteAccessHandler,
+        noteRepository,
         sessionRepository,
         clock,
         transcriptionProperties,
@@ -228,23 +229,23 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
         session.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, clock.instant())
         sessionJpaRepository.saveAndFlush(session)
         fixture.note.endMeeting(clock.instant())
-        noteJpaRepository.saveAndFlush(fixture.note)
+        noteStore.saveAndFlush(fixture.note)
         return requireNotNull(session.id)
     }
 
     protected fun startMeeting(fixture: MemberWithNote) {
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
-        noteJpaRepository.saveAndFlush(fixture.note)
+        noteStore.saveAndFlush(fixture.note)
     }
 
     protected fun startAndPause(fixture: MemberWithNote) {
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         fixture.note.pauseMeeting()
-        noteJpaRepository.saveAndFlush(fixture.note)
+        noteStore.saveAndFlush(fixture.note)
     }
 
     protected fun findNote(fixture: MemberWithNote): Note =
-        noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow()
+        noteStore.findById(requireNotNull(fixture.note.id)).orElseThrow()
 }
 
 /** 테스트 컨텍스트는 적재가 꺼져 있다. S3 만 가짜로 두고 나머지는 진짜 빈으로 조립한다 — `@MockkBean` 은 컨텍스트를 가른다. */

@@ -4,6 +4,7 @@ import com.heymoa.analysis.application.dto.MeetingAnalysisSource
 import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactly

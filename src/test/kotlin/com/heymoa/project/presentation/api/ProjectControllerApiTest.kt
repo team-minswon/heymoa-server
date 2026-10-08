@@ -1,18 +1,18 @@
 package com.heymoa.project.presentation.api
 
 import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.NoteStore
+import com.heymoa.support.fixture.ProjectStore
+import com.heymoa.support.fixture.UserStore
+import com.heymoa.support.fixture.WorkspaceMemberStore
+import com.heymoa.support.fixture.WorkspaceStore
 import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
@@ -22,8 +22,8 @@ import java.util.*
 
 class ProjectControllerApiTest(
     private val fixtures: Fixtures,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val projectStore: ProjectStore,
+    private val noteStore: NoteStore,
 ) : AbstractApiTest() {
     @Test
     fun `MEMBER는 프로젝트를 생성하고 수정한다`() {
@@ -60,7 +60,7 @@ class ProjectControllerApiTest(
             .then()
             .statusCode(204)
 
-        assertThat(projectJpaRepository.existsById(requireNotNull(project.id))).isFalse()
+        assertThat(projectStore.existsById(requireNotNull(project.id))).isFalse()
     }
 
     @Test
@@ -76,8 +76,8 @@ class ProjectControllerApiTest(
             .statusCode(409)
             .body("error.code", equalTo("PROJECT_HAS_NOTES"))
 
-        assertThat(projectJpaRepository.existsById(requireNotNull(project.id))).isTrue()
-        assertThat(noteJpaRepository.existsById(requireNotNull(note.id))).isTrue()
+        assertThat(projectStore.existsById(requireNotNull(project.id))).isTrue()
+        assertThat(noteStore.existsById(requireNotNull(note.id))).isTrue()
     }
 
     @Test

@@ -1,11 +1,11 @@
 package com.heymoa.transcription.presentation.api
 
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import io.restassured.RestAssured.given
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.notNullValue
@@ -15,7 +15,7 @@ import java.time.Instant
 
 class TranscriptionSessionControllerApiTest(
     private val fixtures: Fixtures,
-    private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val sessionJpaRepository: TranscriptionSessionStore,
 ) : AbstractApiTest() {
     @Test
     fun `세션을 생성하면 READY 상태와 만료 시각을 반환한다`() {
@@ -62,14 +62,14 @@ class TranscriptionSessionControllerApiTest(
     fun `세션 상태를 조회하면 종료 상태와 사유를 반환한다`() {
         val fixture = fixtures.memberWithNote()
         val now = Instant.parse("2026-07-13T00:00:00Z")
-        val session = TranscriptionSession.create(
+        val draft = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
             null,
             now.plusSeconds(60),
         )
-        session.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
-        session.interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, now.plusSeconds(10))
-        sessionJpaRepository.saveAndFlush(session)
+        draft.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        draft.interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, now.plusSeconds(10))
+        val session = sessionJpaRepository.saveAndFlush(draft)
 
         given().cookie(cookieName(), accessToken(fixture.user))
             .get("/v1/transcription-sessions/${session.id}")
@@ -81,12 +81,13 @@ class TranscriptionSessionControllerApiTest(
     @Test
     fun `노트의 현재 전사 세션을 조회한다`() {
         val fixture = fixtures.memberWithNote()
-        val session = TranscriptionSession.create(
-            requireNotNull(fixture.note.id),
-            null,
-            Instant.now().plusSeconds(300),
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(
+                requireNotNull(fixture.note.id),
+                null,
+                Instant.now().plusSeconds(300),
+            ),
         )
-        sessionJpaRepository.saveAndFlush(session)
 
         given().cookie(cookieName(), accessToken(fixture.user))
             .get("/v1/notes/${fixture.note.id}/transcription-sessions/current")

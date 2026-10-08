@@ -2,8 +2,8 @@ package com.heymoa.transcription.application
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptGapStore
 import com.heymoa.transcription.domain.TranscriptGap
-import com.heymoa.transcription.infra.persistence.TranscriptGapJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
@@ -11,7 +11,7 @@ import org.springframework.transaction.support.TransactionTemplate
 
 class TranscriptGapRecorderIT(
     private val repository: TranscriptGapRepository,
-    private val gapJpaRepository: TranscriptGapJpaRepository,
+    private val gapJpaRepository: TranscriptGapStore,
     private val fixtures: Fixtures,
     private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
@@ -52,5 +52,22 @@ class TranscriptGapRecorderIT(
                 TranscriptGap.Kind.TRIM to (0L to 1_000L),
                 TranscriptGap.Kind.NOT_SENT to (2_000L to 3_000L),
             )
+    }
+
+    @Test
+    fun `맞닿는 구간을 두 번에 나눠 써도 같은 종류의 행 하나가 늘어난다`() {
+        val sessionId = requireNotNull(fixtures.session(requireNotNull(fixtures.noteOnly().id)).id)
+        val recorder = TranscriptGapRecorder(sessionId, 1, repository)
+
+        recorder.add(TranscriptGap.Kind.TRIM, 0, 1_000)
+        recorder.flush()
+        recorder.add(TranscriptGap.Kind.TRIM, 1_000, 2_000)
+        recorder.flush()
+
+        assertThat(
+            gapJpaRepository.findAll()
+                .filter { it.transcriptionSessionId == sessionId && it.kind == TranscriptGap.Kind.TRIM }
+                .map { it.startedAtMs to it.endedAtMs },
+        ).containsExactly(0L to 2_000L)
     }
 }

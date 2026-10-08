@@ -6,8 +6,8 @@ import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.NoteParticipant
-import com.heymoa.proposal.application.dto.ProposalRevisionProjection
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.application.dto.ProposalRevisionProjection
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import io.hypersistence.tsid.TSID

@@ -1,0 +1,42 @@
+package com.heymoa.note.infra.persistence
+
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.domain.Note
+import jakarta.persistence.EntityManager
+import org.springframework.data.repository.findByIdOrNull
+import org.springframework.stereotype.Repository
+
+@Repository
+class NoteRepositoryImpl(private val noteJpaRepository: NoteJpaRepository, private val entityManager: EntityManager) :
+    NoteRepository {
+    /**
+     * id 가 없으면 새 행이고, 있으면 저장된 행을 읽어 바뀐 값만 반영한다. 반환값은 id 와 감사 시각이 채워진 모델이다.
+     * 읽어 오는 행이 `findByIdForUpdate` 로 이미 잠겨 영속 컨텍스트에 있으면 그 인스턴스를 그대로 갱신한다.
+     */
+    override fun save(note: Note): Note = noteJpaRepository.save(entityOf(note)).toDomain()
+
+    /** 감사 시각은 flush 때 갱신되고 메모리 값은 나노초라 DB 정밀도(마이크로초)로 되읽는다. */
+    override fun saveAndRefresh(note: Note): Note {
+        val entity = noteJpaRepository.saveAndFlush(entityOf(note))
+        entityManager.refresh(entity)
+        return entity.toDomain()
+    }
+
+    private fun entityOf(note: Note): NoteEntity = note.id
+        ?.let { id -> requireNotNull(noteJpaRepository.findByIdOrNull(id)) { "노트가 없습니다: id=$id" } }
+        ?.also { it.reflect(note) }
+        ?: NoteEntity.from(note)
+
+    override fun findById(id: String): Note? = noteJpaRepository.findByIdOrNull(id)?.toDomain()
+
+    override fun findByIdForUpdate(id: String): Note? = noteJpaRepository.findByIdForUpdate(id)?.toDomain()
+
+    override fun findAllByIdInForUpdate(ids: Collection<String>): List<Note> =
+        if (ids.isEmpty()) emptyList() else noteJpaRepository.findAllByIdInForUpdate(ids).map { it.toDomain() }
+
+    override fun existsByProjectId(projectId: String): Boolean = noteJpaRepository.existsByProjectId(projectId)
+
+    override fun delete(note: Note) {
+        note.id?.let(noteJpaRepository::deleteById)
+    }
+}

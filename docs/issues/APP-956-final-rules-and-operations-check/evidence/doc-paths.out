@@ -1,0 +1,33 @@
+## 1. settings.gradle.kts 의 모듈 ↔ 폴더 ↔ 문서
+모듈 core: 폴더+build.gradle.kts=있음, AGENTS.md=적힘, architecture.md=적힘
+모듈 persistence: 폴더+build.gradle.kts=있음, AGENTS.md=적힘, architecture.md=적힘
+모듈 infra: 폴더+build.gradle.kts=있음, AGENTS.md=적힘, architecture.md=적힘
+모듈 api: 폴더+build.gradle.kts=있음, AGENTS.md=적힘, architecture.md=적힘
+모듈 realtime: 폴더+build.gradle.kts=있음, AGENTS.md=적힘, architecture.md=적힘
+## 2. build.gradle.kts 를 가진 최상위 폴더 중 include 에 없는 것 (build-logic 은 includeBuild)
+  build-logic  (includeBuild 로 선언, 모듈 아님)
+## 3. 문서가 가리키는 경로가 존재하는가
+외부·생성물로 분류해 건너뛴 표기:
+  AGENTS.md → build/api-spec/openapi3.yml  [빌드 생성물(커밋하지 않는다)]
+  AGENTS.md → interfaces/api-registry.md  [docs 레포]
+  harness/README.md → .codex/skills/  [codex 쪽 심링크 대상(이 저장소 밖)]
+  harness/rules/api-contract.md → build/api-spec/openapi3.yml  [빌드 생성물(커밋하지 않는다)]
+  harness/rules/api-contract.md → api/build/api-spec/  [빌드 생성물(커밋하지 않는다)]
+  harness/rules/api-contract.md → build/generated-snippets/  [빌드 생성물(커밋하지 않는다)]
+  harness/rules/api-contract.md → team-minswon/docs  [docs 레포]
+  harness/rules/docs-layout.md → projects/  [docs 레포]
+  harness/rules/docs-layout.md → docs/issues/APP-N-slug/  [이슈 폴더 이름 틀]
+  harness/rules/issue-tracking.md → .worktrees/app-N  [워크트리(추적 안 함)]
+  harness/rules/issue-tracking.md → feature/app-N-slug  [git 참조·브랜치 이름]
+  harness/rules/issue-tracking.md → feature/app-201-agent-harness  [git 참조·브랜치 이름]
+  harness/skills/code-review/SKILL.md → build/api-spec/openapi3.yml  [빌드 생성물(커밋하지 않는다)]
+  harness/skills/pr-flow/SKILL.md → origin/dev  [git 참조·브랜치 이름]
+  harness/skills/pr-flow/SKILL.md → .worktrees/  [워크트리(추적 안 함)]
+  harness/skills/pr-flow/SKILL.md → team-minswon/docs  [docs 레포]
+  harness/skills/pr-flow/SKILL.md → contracts/README.md  [docs 레포]
+  harness/skills/pr-flow/SKILL.md → build/generated-snippets/  [빌드 생성물(커밋하지 않는다)]
+  harness/skills/pr-flow/SKILL.md → build/api-spec/openapi3.yml  [빌드 생성물(커밋하지 않는다)]
+  api/src/test/kotlin/com/heymoa/support/docs/AGENTS.md → api/build/api-spec/  [빌드 생성물(커밋하지 않는다)]
+  api/src/test/kotlin/com/heymoa/support/docs/AGENTS.md → build/api-spec/openapi3.yml  [빌드 생성물(커밋하지 않는다)]
+  api/src/test/kotlin/com/heymoa/support/docs/AGENTS.md → build/generated-snippets/  [빌드 생성물(커밋하지 않는다)]
+검사한 경로 표기 191건, 없는 것 0건

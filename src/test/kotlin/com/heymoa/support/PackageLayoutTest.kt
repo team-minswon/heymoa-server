@@ -3,7 +3,6 @@ package com.heymoa.support
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
-import java.io.File
 
 /**
  * `presentation` 은 **바깥이 우리를 부르는 자리**고 `infra` 는 **우리가 바깥을 부르는 자리**다.
@@ -18,8 +17,7 @@ import java.io.File
  */
 class PackageLayoutTest :
     DescribeSpec({
-        val sources = File("src/main/kotlin").walk().filter { it.isFile && it.extension == "kt" }.toList()
-        require(sources.isNotEmpty()) { "src/main/kotlin 에서 소스를 못 찾았습니다." }
+        val sources = RepoLayout.current.kotlinSources()
 
         /**
          * 인터셉터가 자기 구독 목록을 30초마다 되검증하는 내부 루프다. 바깥이 부르는 드라이버가
@@ -89,7 +87,7 @@ class PackageLayoutTest :
             }
         }
 
-        // rule `architecture` 의 강한 규칙인데 「감지기는 리뷰뿐」이라고 적혀 있다. 여기서 본다.
+        // rule `architecture` 의 강한 규칙이다. 도메인 사이 방향은 `BoundaryRuleTest` 가 보고, 여기서는 Service 주입을 본다.
         it("Service 가 다른 Service 를 주입받지 않는다 — 순환과 결합은 공유 로직을 Handler 로 내려 푼다") {
             val constructor = Regex("class\\s+\\w+Service\\s*\\(([^)]*)\\)")
             val injected = Regex("val\\s+\\w+:\\s*(\\w+Service)\\b")

@@ -1,17 +1,14 @@
 package com.heymoa.analysis.infra.persistence
 
 import com.heymoa.analysis.application.AnalysisJobQueryDao
-import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.AnalysisJobStatus
-import com.heymoa.analysis.domain.MeetingItem
-import com.heymoa.analysis.domain.MeetingItemEvidence
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TranscriptSegmentStore
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -21,15 +18,15 @@ class AnalysisJobQueryDaoIT(
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val meetingItemJpaRepository: MeetingItemJpaRepository,
     private val meetingItemEvidenceJpaRepository: MeetingItemEvidenceJpaRepository,
-    private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
-    private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
+    private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
+    private val transcriptSegmentJpaRepository: TranscriptSegmentStore,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
     fun `가장 최근 잡 결과를 반환한다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)
-        analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(noteId))
-        val newer = analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(noteId))
+        analysisJobJpaRepository.saveAndFlush(AnalysisJobEntity.create(noteId))
+        val newer = analysisJobJpaRepository.saveAndFlush(AnalysisJobEntity.create(noteId))
 
         val latest = queryDao.findLatestResultByNoteId(noteId)
 
@@ -51,18 +48,18 @@ class AnalysisJobQueryDaoIT(
     @Test
     fun `항목에 근거 문장과 시작 시각을 join으로 채우고 근거 없는 항목도 남긴다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)
-        val job = AnalysisJob.create(noteId).apply { markSucceeded() }
+        val job = AnalysisJobEntity.create(noteId).apply { markSucceeded() }
         analysisJobJpaRepository.saveAndFlush(job)
         val analysisId = requireNotNull(job.id)
         val segmentId = saveSegment(noteId)
         val withEvidence = meetingItemJpaRepository.saveAndFlush(
-            MeetingItem.create(analysisId, noteId, MeetingItemKind.OVERVIEW, 0, "근거 있는 항목"),
+            MeetingItemEntity.create(analysisId, noteId, MeetingItemKind.OVERVIEW, 0, "근거 있는 항목"),
         )
         meetingItemJpaRepository.saveAndFlush(
-            MeetingItem.create(analysisId, noteId, MeetingItemKind.OVERVIEW, 1, "근거 없는 항목"),
+            MeetingItemEntity.create(analysisId, noteId, MeetingItemKind.OVERVIEW, 1, "근거 없는 항목"),
         )
         meetingItemEvidenceJpaRepository.saveAndFlush(
-            MeetingItemEvidence.create(requireNotNull(withEvidence.id), segmentId, 0),
+            MeetingItemEvidenceEntity.create(requireNotNull(withEvidence.id), segmentId, 0),
         )
         val view = queryDao.findLatestResultByNoteId(noteId)
 

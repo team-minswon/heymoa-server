@@ -1,26 +1,26 @@
 package com.heymoa.note.presentation.ws
 
-import com.heymoa.analysis.application.dto.MeetingAnalysisChangedEvent
-import com.heymoa.analysis.application.dto.MeetingAnalysisFlow
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
-import com.heymoa.analysis.domain.MeetingAnalysisRegion
-import com.heymoa.analysis.domain.MeetingAnalysisRegionState
-import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
-import com.heymoa.proposal.application.dto.ProposalChangedEvent
-import com.heymoa.proposal.application.dto.ProposalCitationProjection
-import com.heymoa.proposal.application.dto.ProposalRevisionProjection
-import com.heymoa.proposal.application.dto.TranscriptAnalysisRunAppliedEvent
-import com.heymoa.proposal.application.dto.TranscriptAnalysisRunRangeProjection
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
-import com.heymoa.proposal.domain.ProposalOperationKind
-import com.heymoa.proposal.domain.ProposalRevisionSource
-import com.heymoa.proposal.domain.ProposalStatus
-import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
+import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
+import com.heymoa.shared.application.dto.MeetingAnalysisFlow
+import com.heymoa.shared.application.dto.ProposalCitationProjection
+import com.heymoa.shared.application.dto.ProposalRevisionProjection
+import com.heymoa.shared.application.dto.TranscriptAnalysisRunRangeProjection
+import com.heymoa.shared.application.event.MeetingAnalysisChangedEvent
+import com.heymoa.shared.application.event.ProposalChangedEvent
+import com.heymoa.shared.application.event.TranscriptAnalysisRunAppliedEvent
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.MeetingAnalysisRegionState
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalOperationKind
+import com.heymoa.shared.domain.ProposalRevisionSource
+import com.heymoa.shared.domain.ProposalStatus
+import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -31,11 +31,13 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
 
 class NoteTopicEventListenerTest :
     DescribeSpec({
         val mapper = NoteTopicMessageMapper()
+        val json = jacksonObjectMapper()
 
         describe("노트 토픽 메시지로 변환하면") {
             it("전사 final과 recording session 식별자를 유지한다") {
@@ -78,7 +80,7 @@ class NoteTopicEventListenerTest :
                         occurredAt = "2026-08-25T01:02:03.456Z",
                         status = MeetingAnalysisFlowStatus.ANALYZING,
                         regions = listOf(
-                            MeetingAnalysisFlowResponse.RegionResponse(
+                            NoteTopicMessage.MeetingAnalysisChanged.Region(
                                 MeetingAnalysisRegion.SUMMARY,
                                 MeetingAnalysisRegionState.SUCCEEDED,
                             ),
@@ -93,11 +95,11 @@ class NoteTopicEventListenerTest :
                     proposal = resolvedResultCandidate(),
                 )
 
-                mapper.from(event) shouldBe NoteTopicMessage.ProposalChanged(
-                    occurredAt = "2026-08-25T01:02:03.456Z",
-                    proposal = com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
-                        .from(event.proposal),
-                )
+                val message = mapper.from(event) as NoteTopicMessage.ProposalChanged
+                message.occurredAt shouldBe "2026-08-25T01:02:03.456Z"
+                // 메시지 전용 타입이 REST 응답과 같은 와이어 형태를 유지하는지 JSON 으로 맞댄다.
+                json.writeValueAsString(message.proposal) shouldBe
+                    json.writeValueAsString(ProposalRevisionResponse.from(event.proposal))
             }
 
             it("batch event의 저장 시각과 range appliedAt을 같은 값으로 보낸다") {
@@ -142,7 +144,7 @@ class NoteTopicEventListenerTest :
 
             it("AFTER_COMMIT이며 트랜잭션 없는 실시간 이벤트도 받는다") {
                 val annotation = NoteTopicEventListener::class.java
-                    .getDeclaredMethod("publish", com.heymoa.note.application.event.NoteTopicEvent::class.java)
+                    .getDeclaredMethod("publish", com.heymoa.shared.application.event.NoteTopicEvent::class.java)
                     .getAnnotation(TransactionalEventListener::class.java)
 
                 annotation.phase shouldBe TransactionPhase.AFTER_COMMIT

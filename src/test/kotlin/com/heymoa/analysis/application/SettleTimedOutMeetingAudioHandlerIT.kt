@@ -1,13 +1,13 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -65,17 +65,18 @@ class SettleTimedOutMeetingAudioHandlerIT : EndMeetingServiceITBase() {
         startMeeting(fixture)
         val noteId = requireNotNull(fixture.note.id)
         val oldTime = clock.instant().minusSeconds(180)
-        val session = TranscriptionSession.create(
-            noteId,
-            requireNotNull(fixture.user.id),
-            clock.instant().plusSeconds(60),
-        ).also {
-            it.activate(oldTime, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
-            it.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, oldTime.plusSeconds(1))
-        }
-        sessionJpaRepository.saveAndFlush(session)
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(
+                noteId,
+                requireNotNull(fixture.user.id),
+                clock.instant().plusSeconds(60),
+            ).also {
+                it.activate(oldTime, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                it.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, oldTime.plusSeconds(1))
+            },
+        )
         fixture.note.endMeeting(oldTime.plusSeconds(1))
-        noteJpaRepository.saveAndFlush(fixture.note)
+        noteStore.saveAndFlush(fixture.note)
         val sessionId = requireNotNull(session.id)
 
         settleTimedOutAudioScheduler.run()

@@ -4,17 +4,17 @@ import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.ReceiveMeetingAnalysisCallbackService
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
-import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
-import com.heymoa.proposal.domain.CitationRole
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.TranscriptAnalysisRun
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.shared.application.exception.AiResultInvalidException
+import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
@@ -71,7 +71,9 @@ class MeetingAnalysisRequestIT(
         TransactionTemplate(transactionManager).executeWithoutResult {
             val runId = io.hypersistence.tsid.TSID.Factory.getTsid().toString()
             runs.saveIfAbsent(TranscriptAnalysisRun.start(runId, fixture.noteId, 1, 1, emptyList()))
-            requireNotNull(runs.findByIdForUpdate(runId)).reject("과거 실패", Instant.now())
+            val run = requireNotNull(runs.findByIdForUpdate(runId))
+            run.reject("과거 실패", Instant.now())
+            runs.save(run)
         }
         val legacy = mapper.readTree(
             capture(fixture.userId, fixture.noteId, TestTsid.of("legacy-request")),

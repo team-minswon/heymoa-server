@@ -1,8 +1,8 @@
 package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
-import com.heymoa.agentdelegation.infra.persistence.AgentDelegationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.AgentDelegationStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.oauth.AgentOAuthTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.AGENT_STATE
@@ -16,7 +16,7 @@ class DenyAgentOAuthConsentServiceIT(
     private val denyAgentOAuthConsentService: DenyAgentOAuthConsentService,
     private val oauth: AgentOAuthTestClient,
     private val fixtures: Fixtures,
-    private val delegations: AgentDelegationJpaRepository,
+    private val delegationStore: AgentDelegationStore,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
@@ -32,7 +32,7 @@ class DenyAgentOAuthConsentServiceIT(
         assertThat(oauth.queryParam(redirectUri, "error")).isEqualTo("access_denied")
         assertThat(oauth.queryParam(redirectUri, "state")).isEqualTo(AGENT_STATE)
         assertThat(oauth.queryParam(redirectUri, "code")).isNull()
-        assertThat(delegations.findAll().count { it.userId == userId }).isZero()
+        assertThat(delegationStore.findAllDelegations().count { it.userId == userId }).isZero()
         assertThat(
             jdbcTemplate.queryForObject(
                 "select count(*) from oauth2_authorization where registered_client_id = ?",

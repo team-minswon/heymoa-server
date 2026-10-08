@@ -1,7 +1,8 @@
 package com.heymoa.config
 
-import com.heymoa.common.infra.TestTraffic
-import com.heymoa.common.infra.Traffic
+import com.heymoa.shared.application.TestTraffic
+import com.heymoa.shared.application.Traffic
+import com.heymoa.support.RepoLayout
 import com.zaxxer.hikari.HikariConfig
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -15,7 +16,6 @@ import org.springframework.core.convert.support.DefaultConversionService
 import org.springframework.core.env.EnumerablePropertySource
 import org.springframework.core.io.ClassPathResource
 import tools.jackson.databind.ObjectMapper
-import java.io.File
 
 private const val ON_PROFILE = "spring.config.activate.on-profile"
 
@@ -93,8 +93,7 @@ class ApplicationYamlTest :
             // 도 이 키를 안 받으므로 지금 지키는 것이 아무것도 없다.
             it("기본값 없는 @Scheduled 주기를 공통 문서가 전부 준다") {
                 val common = documents().single { it[ON_PROFILE] == null }
-                val declared = File("src/main/kotlin").walkTopDown()
-                    .filter { it.extension == "kt" }
+                val declared = RepoLayout.current.kotlinSources().asSequence()
                     .flatMap { Regex(SCHEDULED_PLACEHOLDER).findAll(it.readText()) }
                     .map { it.groupValues[1] }
                     .filterNot { it.contains(':') } // 기본값이 붙은 것은 안 지켜도 뜬다
@@ -107,11 +106,11 @@ class ApplicationYamlTest :
             // 환경변수를 더하고 검사 yml 에 값만 채우면 **검사는 전부 초록이고 운영만 죽는다.**
             it("기본값 없는 환경변수를 taskdef 가 전부 준다") {
                 val required = ENV_PLACEHOLDER
-                    .findAll(File("src/main/resources/application.yml").readText())
+                    .findAll(RepoLayout.current.file("src/main/resources/application.yml").readText())
                     .map { it.groupValues[1] }
                     .toSet()
                 val container = ObjectMapper()
-                    .readTree(File("deploy/ecs/taskdef.json"))
+                    .readTree(RepoLayout.current.file("deploy/ecs/taskdef.json"))
                     .path("containerDefinitions")[0]
                 val supplied = listOf("environment", "secrets")
                     .flatMap { field -> container.path(field).toList() }

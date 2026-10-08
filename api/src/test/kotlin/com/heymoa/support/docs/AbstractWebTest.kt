@@ -1,0 +1,340 @@
+package com.heymoa.support.docs
+
+import com.heymoa.agentchat.application.AgentChatTurnMetrics
+import com.heymoa.agentchat.application.AgentChatTurnRepository
+import com.heymoa.agentchat.application.AgentChatTurnStreamAccessHandler
+import com.heymoa.agentchat.application.CancelAgentChatTurnService
+import com.heymoa.agentchat.application.CreateAgentChatService
+import com.heymoa.agentchat.application.GetAgentChatMessagesService
+import com.heymoa.agentchat.application.GetAgentChatsService
+import com.heymoa.agentchat.application.ResolveToolApprovalService
+import com.heymoa.agentchat.application.SendAgentChatMessageService
+import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
+import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
+import com.heymoa.agentchat.presentation.api.AgentChatStreamPump
+import com.heymoa.agentcontext.application.GetInternalNoteContextService
+import com.heymoa.agentcontext.application.GetInternalTranscriptSegmentsService
+import com.heymoa.agentcontext.application.GetInternalTranscriptUpdatesService
+import com.heymoa.agentcontext.application.GetInternalWorkspaceNotesService
+import com.heymoa.agentdelegation.application.ApproveAgentOAuthConsentService
+import com.heymoa.agentdelegation.application.CreateAgentDelegationService
+import com.heymoa.agentdelegation.application.DenyAgentOAuthConsentService
+import com.heymoa.agentdelegation.application.GetAgentDelegationUsagesService
+import com.heymoa.agentdelegation.application.GetAgentDelegationsService
+import com.heymoa.agentdelegation.application.GetAgentOAuthConsentService
+import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
+import com.heymoa.analysis.application.AddMeetingReviewItemService
+import com.heymoa.analysis.application.AssigneeHandler
+import com.heymoa.analysis.application.EndMeetingService
+import com.heymoa.analysis.application.GetLatestAnalysisService
+import com.heymoa.analysis.application.GetMeetingAnalysisFlowService
+import com.heymoa.analysis.application.GetMeetingAnalysisRequestBodyService
+import com.heymoa.analysis.application.GetMeetingReviewService
+import com.heymoa.analysis.application.GetMeetingReviewSummaryService
+import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
+import com.heymoa.analysis.application.ReceiveMeetingAnalysisCallbackService
+import com.heymoa.analysis.application.RecordMeetingAnalysisRejectionHandler
+import com.heymoa.analysis.application.ReplacementTargetHandler
+import com.heymoa.analysis.application.RequestMeetingAnalysisService
+import com.heymoa.analysis.application.UpdateMeetingReviewItemService
+import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
+import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
+import com.heymoa.auth.application.DesktopAuthHandler
+import com.heymoa.auth.application.GetAuthSessionService
+import com.heymoa.auth.application.LogoutService
+import com.heymoa.auth.application.RefreshTokensService
+import com.heymoa.auth.infra.DesktopLoginAdmission
+import com.heymoa.auth.presentation.api.AuthCookieWriter
+import com.heymoa.common.presentation.api.GlobalExceptionHandler
+import com.heymoa.common.presentation.api.security.AppResponseWriter
+import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
+import com.heymoa.common.presentation.api.security.RestAccessDeniedHandler
+import com.heymoa.common.presentation.api.security.RestAuthenticationEntryPoint
+import com.heymoa.common.presentation.api.security.SecurityConfig
+import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
+import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationFailureHandler
+import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationSuccessHandler
+import com.heymoa.diarization.application.AssignNoteSpeakerService
+import com.heymoa.diarization.application.AssignNoteSpeakersService
+import com.heymoa.diarization.application.AssignSegmentSpeakerService
+import com.heymoa.diarization.presentation.api.PyannoteWebhookController
+import com.heymoa.integration.application.CompleteToolConnectionService
+import com.heymoa.integration.application.DesktopConnectionPort
+import com.heymoa.integration.application.DisconnectToolService
+import com.heymoa.integration.application.GetToolConnectionsService
+import com.heymoa.integration.application.OAuthStateHandler
+import com.heymoa.integration.application.StartToolConnectionService
+import com.heymoa.note.application.CreateNoteAgendaService
+import com.heymoa.note.application.CreateNoteGuestParticipantService
+import com.heymoa.note.application.CreateNoteService
+import com.heymoa.note.application.DeleteNoteAgendaService
+import com.heymoa.note.application.DeleteNoteService
+import com.heymoa.note.application.GetNoteAgendasService
+import com.heymoa.note.application.GetNoteService
+import com.heymoa.note.application.GetNotesService
+import com.heymoa.note.application.GetWorkspaceNotesService
+import com.heymoa.note.application.ReplaceNoteGuestParticipantsService
+import com.heymoa.note.application.ReplaceNoteParticipantsService
+import com.heymoa.note.application.UpdateNoteAgendaService
+import com.heymoa.note.application.UpdateNoteService
+import com.heymoa.notification.application.GetNotificationsService
+import com.heymoa.notification.application.MarkNotificationReadService
+import com.heymoa.project.application.ApproveMeetingReviewService
+import com.heymoa.project.application.CreateProjectService
+import com.heymoa.project.application.CreateProjectTaskService
+import com.heymoa.project.application.DeleteProjectService
+import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
+import com.heymoa.project.application.GetProjectAnalysisRequestBodyService
+import com.heymoa.project.application.GetProjectKnowledgeChangesService
+import com.heymoa.project.application.GetProjectKnowledgeService
+import com.heymoa.project.application.GetProjectService
+import com.heymoa.project.application.GetProjectTaskRevisionsService
+import com.heymoa.project.application.GetProjectTasksService
+import com.heymoa.project.application.GetProjectsService
+import com.heymoa.project.application.GetWorkspaceTasksService
+import com.heymoa.project.application.ListProjectKnowledgeService
+import com.heymoa.project.application.ReadProjectConceptSummaryService
+import com.heymoa.project.application.ReceiveProjectSummaryCallbackService
+import com.heymoa.project.application.UpdateProjectService
+import com.heymoa.project.application.UpdateProjectTaskService
+import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
+import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
+import com.heymoa.proposal.application.AppendRelationEventsService
+import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
+import com.heymoa.proposal.application.GetNoteRelationsService
+import com.heymoa.proposal.application.GetProposalChangesService
+import com.heymoa.proposal.application.GetProposalRevisionsService
+import com.heymoa.proposal.application.GetProposalsService
+import com.heymoa.proposal.application.GetRelationEventsService
+import com.heymoa.proposal.application.GetTranscriptAnalysisRunService
+import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
+import com.heymoa.shared.infra.AuthProperties
+import com.heymoa.shared.infra.IntegrationProperties
+import com.heymoa.transcription.application.GetCurrentTranscriptionSessionService
+import com.heymoa.transcription.application.GetNoteTranscriptService
+import com.heymoa.transcription.application.GetTranscriptSegmentsAfterService
+import com.heymoa.transcription.application.GetTranscriptionSessionService
+import com.heymoa.transcription.application.StartTranscriptionSessionService
+import com.heymoa.user.application.GetCurrentUserInfoService
+import com.heymoa.workspace.application.AcceptWorkspaceInvitationByTokenService
+import com.heymoa.workspace.application.AcceptWorkspaceInvitationService
+import com.heymoa.workspace.application.CancelWorkspaceInvitationService
+import com.heymoa.workspace.application.ChangeWorkspaceMemberRoleService
+import com.heymoa.workspace.application.CreateWorkspaceInvitationService
+import com.heymoa.workspace.application.CreateWorkspaceService
+import com.heymoa.workspace.application.DeclineWorkspaceInvitationService
+import com.heymoa.workspace.application.DeleteWorkspaceGuestService
+import com.heymoa.workspace.application.GetWorkspaceGuestsService
+import com.heymoa.workspace.application.GetWorkspaceInvitationsService
+import com.heymoa.workspace.application.GetWorkspaceMembersService
+import com.heymoa.workspace.application.GetWorkspaceService
+import com.heymoa.workspace.application.GetWorkspacesService
+import com.heymoa.workspace.application.LeaveWorkspaceService
+import com.heymoa.workspace.application.LinkWorkspaceGuestService
+import com.heymoa.workspace.application.PreviewWorkspaceGuestLinkService
+import com.heymoa.workspace.application.RemoveWorkspaceMemberService
+import com.heymoa.workspace.application.UpdateWorkspaceService
+import com.ninjasquad.springmockk.MockkBean
+import com.ninjasquad.springmockk.MockkSpyBean
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.context.annotation.ComponentScan
+import org.springframework.context.annotation.FilterType
+import org.springframework.context.annotation.Import
+import org.springframework.core.task.TaskExecutor
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
+import org.springframework.security.oauth2.jwt.JwtDecoder
+import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.web.context.WebApplicationContext
+import tools.jackson.databind.ObjectMapper
+
+/**
+ * **Docs·Web 검사 전부가 이 컨텍스트 한 벌을 나눈다.** 예전엔 검사마다 `@WebMvcTest(X::class)` 와
+ * 제 `@MockkBean` 을 달아 캐시 키가 갈렸고 슬라이스가 32벌 떴다.
+ *
+ * 그래서 목은 여기 한 곳에 모은다. 검사는 `@Autowired` 로 받는다 — 검사 파일에 `@MockkBean`·
+ * `@Import`·`@WebMvcTest` 를 달면 다시 한 벌이 더 뜬다. 컨트롤러를 새로 만들면 그 의존을 여기 더한다.
+ * 목은 검사마다 비워지므로(`MockkClear.AFTER`) 앞 검사의 stub 이 넘어오지 않는다.
+ *
+ * [MeetingAnalysisCallbackReader] 는 진짜 빈의 spy 다. 문서 검사는 진짜 파싱을 보고, 필터 검사는
+ * 본문과 상관없이 통과시키려고 stub 한다.
+ */
+@WebMvcTest(
+    excludeFilters = [
+        // 문서 검사가 없는 컨트롤러. 의존을 목으로 채울 이유가 없다.
+        ComponentScan.Filter(
+            type = FilterType.ASSIGNABLE_TYPE,
+            classes = [PyannoteWebhookController::class],
+        ),
+    ],
+)
+@MockkBean(
+    types = [
+        AcceptWorkspaceInvitationByTokenService::class,
+        AcceptWorkspaceInvitationService::class,
+        AddMeetingReviewItemService::class,
+        AgentChatStreamReader::class,
+        AgentChatTurnStreamAccessHandler::class,
+        ApplyTranscriptAnalysisRunService::class,
+        ApproveMeetingReviewService::class,
+        AssignNoteSpeakerService::class,
+        AssignNoteSpeakersService::class,
+        AssignSegmentSpeakerService::class,
+        AssigneeHandler::class,
+        CancelAgentChatTurnService::class,
+        CancelWorkspaceInvitationService::class,
+        ChangeWorkspaceMemberRoleService::class,
+        CompleteToolConnectionService::class,
+        CreateAgentChatService::class,
+        CreateAgentDelegationService::class,
+        CreateNoteAgendaService::class,
+        CreateNoteGuestParticipantService::class,
+        CreateNoteService::class,
+        CreateProjectService::class,
+        CreateProjectTaskService::class,
+        CreateWorkspaceInvitationService::class,
+        CreateWorkspaceService::class,
+        DeclineWorkspaceInvitationService::class,
+        DeleteNoteAgendaService::class,
+        DeleteNoteService::class,
+        DeleteProjectService::class,
+        DeleteWorkspaceGuestService::class,
+        DisconnectToolService::class,
+        EndMeetingService::class,
+        ExpandProjectKnowledgeRelationsService::class,
+        GetAgentChatMessagesService::class,
+        GetAgentChatsService::class,
+        GetAgentDelegationsService::class,
+        GetAgentOAuthConsentService::class,
+        ApproveAgentOAuthConsentService::class,
+        DenyAgentOAuthConsentService::class,
+        GetAgentDelegationUsagesService::class,
+        GetAuthSessionService::class,
+        GetCurrentTranscriptionSessionService::class,
+        GetCurrentUserInfoService::class,
+        GetInternalNoteContextService::class,
+        GetInternalTranscriptSegmentsService::class,
+        GetInternalTranscriptUpdatesService::class,
+        GetInternalWorkspaceNotesService::class,
+        GetLatestAnalysisService::class,
+        GetMeetingAnalysisFlowService::class,
+        GetMeetingAnalysisRequestBodyService::class,
+        GetMeetingReviewService::class,
+        GetMeetingReviewSummaryService::class,
+        GetNoteAgendasService::class,
+        GetNoteService::class,
+        GetNoteTranscriptService::class,
+        GetProjectAnalysisRequestBodyService::class,
+        GetNotesService::class,
+        GetNotificationsService::class,
+        GetProjectKnowledgeService::class,
+        GetProjectService::class,
+        GetProjectTaskRevisionsService::class,
+        GetProjectTasksService::class,
+        GetProjectsService::class,
+        GetProposalChangesService::class,
+        GetProposalRevisionsService::class,
+        GetProposalsService::class,
+        GetProjectKnowledgeChangesService::class,
+        GetNoteRelationsService::class,
+        GetRelationEventsService::class,
+        AppendRelationEventsService::class,
+        GetToolConnectionsService::class,
+        GetTranscriptAnalysisRunService::class,
+        GetTranscriptAnalysisSnapshotService::class,
+        GetTranscriptSegmentsAfterService::class,
+        GetTranscriptionSessionService::class,
+        GetWorkspaceGuestsService::class,
+        GetWorkspaceInvitationsService::class,
+        GetWorkspaceMembersService::class,
+        GetWorkspaceNotesService::class,
+        GetWorkspaceService::class,
+        GetWorkspaceTasksService::class,
+        GetWorkspacesService::class,
+        IntegrationProperties::class,
+        LeaveWorkspaceService::class,
+        LinkWorkspaceGuestService::class,
+        ListProjectKnowledgeService::class,
+        LogoutService::class,
+        MarkNotificationReadService::class,
+        MeetingReviewSuggestionHandler::class,
+        PreviewWorkspaceGuestLinkService::class,
+        ReadProjectConceptSummaryService::class,
+        ReceiveMeetingAnalysisCallbackService::class,
+        ReceiveProjectSummaryCallbackService::class,
+        RefreshTokensService::class,
+        RemoveWorkspaceMemberService::class,
+        ReplaceNoteGuestParticipantsService::class,
+        ReplaceNoteParticipantsService::class,
+        ReplacementTargetHandler::class,
+        RequestMeetingAnalysisService::class,
+        ResolveToolApprovalService::class,
+        RevokeAgentDelegationService::class,
+        SendAgentChatMessageService::class,
+        SettleAgentChatTurnHandler::class,
+        StartToolConnectionService::class,
+        StartTranscriptionSessionService::class,
+        UpdateMeetingReviewItemService::class,
+        UpdateNoteAgendaService::class,
+        UpdateNoteService::class,
+        UpdateProjectService::class,
+        UpdateProjectTaskService::class,
+        UpdateWorkspaceService::class,
+    ],
+)
+@MockkBean(
+    types = [
+        DesktopAuthHandler::class,
+        DesktopConnectionPort::class,
+        DesktopLoginAdmission::class,
+        OAuthStateHandler::class,
+        AgentChatTurnRepository::class,
+        RecordMeetingAnalysisRejectionHandler::class,
+    ],
+    relaxed = true,
+)
+@MockkBean(name = "agentChatSubscriptionExecutor", types = [TaskExecutor::class])
+@MockkSpyBean(types = [MeetingAnalysisCallbackReader::class])
+@ActiveProfiles("test")
+@EnableConfigurationProperties(AuthProperties::class)
+@Import(
+    SecurityConfig::class,
+    GlobalExceptionHandler::class,
+    AppResponseWriter::class,
+    RestAuthenticationEntryPoint::class,
+    RestAccessDeniedHandler::class,
+    CookieBearerTokenResolver::class,
+    AgentChatStreamPump::class,
+    AgentChatTurnMetrics::class,
+    AuthCookieWriter::class,
+    MeetingAnalysisCallbackReader::class,
+    MeetingAnalysisResponseReader::class,
+    ProjectAnalysisCallbackReader::class,
+    ProjectAnalysisResponseReader::class,
+)
+abstract class AbstractWebTest {
+    @Autowired
+    protected lateinit var context: WebApplicationContext
+
+    @Autowired
+    protected lateinit var objectMapper: ObjectMapper
+
+    protected lateinit var mockMvc: MockMvc
+
+    @MockkBean
+    private lateinit var oauth2AuthenticationSuccessHandler: OAuth2AuthenticationSuccessHandler
+
+    @MockkBean
+    private lateinit var oauth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler
+
+    @MockkBean
+    private lateinit var cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository
+
+    @MockkBean
+    private lateinit var clientRegistrationRepository: ClientRegistrationRepository
+
+    @MockkBean
+    private lateinit var jwtDecoder: JwtDecoder
+}

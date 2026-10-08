@@ -2,8 +2,9 @@ package com.heymoa.integration.application
 
 import com.heymoa.integration.application.exception.IntegrationNotFoundException
 import com.heymoa.integration.domain.ToolConnection
-import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.integration.infra.persistence.ToolConnectionEntity
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
+import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
@@ -27,14 +28,16 @@ class DisconnectToolServiceIT(
     fun `ADMIN이 연동을 해제하면 삭제된다`() {
         val (workspaceId, userId) = fixture()
         toolConnectionJpaRepository.saveAndFlush(
-            ToolConnection.create(
-                workspaceId,
-                ToolProvider.LINEAR,
-                userId,
-                "enc-access",
-                "enc-refresh",
-                null,
-                "read",
+            ToolConnectionEntity.from(
+                ToolConnection.create(
+                    workspaceId,
+                    ToolProvider.LINEAR,
+                    userId,
+                    "enc-access",
+                    "enc-refresh",
+                    null,
+                    "read",
+                ),
             ),
         )
 

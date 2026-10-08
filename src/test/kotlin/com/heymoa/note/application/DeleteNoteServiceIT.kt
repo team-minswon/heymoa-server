@@ -1,12 +1,12 @@
 package com.heymoa.note.application
 
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
-import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.note.domain.NoteOutboxEvent
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
+import com.heymoa.shared.infra.DiarizationProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.NoteStore
+import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.support.fixture.TestTsid
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.within
@@ -19,8 +19,8 @@ import java.time.temporal.ChronoUnit
 
 class DeleteNoteServiceIT(
     private val deleteNote: DeleteNoteService,
-    private val outboxEvents: OutboxEventJpaRepository,
-    private val notes: NoteJpaRepository,
+    private val outboxEvents: OutboxEventStore,
+    private val notes: NoteStore,
     private val diarization: DiarizationProperties,
     private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,

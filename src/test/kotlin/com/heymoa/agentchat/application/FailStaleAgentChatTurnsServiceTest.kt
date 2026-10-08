@@ -3,10 +3,9 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
-import com.heymoa.agentchat.infra.AgentChatTurnMetrics
-import com.heymoa.agentchat.infra.AgentChatTurnWatchdogProperties
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
+import com.heymoa.shared.infra.AgentChatTurnWatchdogProperties
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.metrics.MeterCapture
 import io.kotest.assertions.throwables.shouldThrow

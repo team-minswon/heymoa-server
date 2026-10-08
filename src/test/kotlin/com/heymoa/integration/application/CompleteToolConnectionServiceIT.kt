@@ -1,9 +1,9 @@
 package com.heymoa.integration.application
 
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
-import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.TokenEncryptor
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
+import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.mockserver.MockServers

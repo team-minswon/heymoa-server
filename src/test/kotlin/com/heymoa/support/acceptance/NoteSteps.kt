@@ -1,8 +1,8 @@
 package com.heymoa.support.acceptance
 
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.NoteStore
 import com.heymoa.user.domain.User
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMemberRole
@@ -15,7 +15,7 @@ class NoteSteps(
     private val auth: AcceptanceAuth,
     private val 워크스페이스단계: WorkspaceSteps,
     private val fixtures: Fixtures,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val noteStore: NoteStore,
 ) {
     // ── 준비 ──────────────────────────────────────────────
 
@@ -60,5 +60,5 @@ class NoteSteps(
     // ── 확인 ──────────────────────────────────────────────
 
     /** API 응답이 아니라 **저장된 값**을 본다. 흐름 끝에서 실제로 남았는지 확인할 때 쓴다. */
-    fun 저장된_제목(노트ID: String): String = noteJpaRepository.findById(노트ID).orElseThrow().title
+    fun 저장된_제목(노트ID: String): String = noteStore.findById(노트ID).orElseThrow().title
 }

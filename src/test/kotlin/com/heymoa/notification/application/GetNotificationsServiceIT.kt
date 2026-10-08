@@ -1,7 +1,6 @@
 package com.heymoa.notification.application
 
 import com.heymoa.notification.domain.Notification
-import com.heymoa.notification.infra.persistence.NotificationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
@@ -12,7 +11,7 @@ import java.time.Instant
 
 class GetNotificationsServiceIT(
     private val service: GetNotificationsService,
-    private val notificationRepository: NotificationJpaRepository,
+    private val notificationRepository: NotificationRepository,
     private val fixtures: Fixtures,
     private val jdbc: JdbcTemplate,
 ) : AbstractIntegrationTest() {

@@ -1,0 +1,3 @@
+# 도메인 후방 import 허용 목록 — BoundaryRuleTest 가 읽는다. 줄이기만 하고 늘리지 않는다.
+# 형식: <종류> <파일(소스 루트 기준)> <import>
+#   import : 일반 후방 import (담당은 docs architecture.md 의 「끊을 후방 간선」 표)

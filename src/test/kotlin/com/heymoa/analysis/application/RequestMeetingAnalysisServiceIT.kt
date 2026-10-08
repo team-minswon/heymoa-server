@@ -1,14 +1,14 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteRepository
-import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.support.mockserver.MockServers
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -21,7 +21,7 @@ class RequestMeetingAnalysisServiceIT(
     private val requests: MeetingAnalysisRequestRepository,
     private val notes: NoteRepository,
     private val fixtures: Fixtures,
-    private val outboxEvents: OutboxEventJpaRepository,
+    private val outboxEvents: OutboxEventStore,
 ) : AbstractIntegrationTest() {
     @Test
     fun `분석이 실패한 노트는 멤버가 다시 요청하면 새 요청 행과 발행 이벤트를 남긴다`() {

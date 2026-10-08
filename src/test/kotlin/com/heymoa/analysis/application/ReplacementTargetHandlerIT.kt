@@ -5,8 +5,8 @@ import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
 import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.project.application.ProjectKnowledgeRepository
-import com.heymoa.project.domain.KnowledgeReference
-import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.shared.domain.KnowledgeReference
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import io.hypersistence.tsid.TSID
@@ -39,7 +39,7 @@ class ReplacementTargetHandlerIT(
         )
         val endedAt = Instant.parse("2026-09-10T01:00:00Z")
         TransactionTemplate(transactionManager).executeWithoutResult {
-            requireNotNull(knowledge.findNode(f.projectId, ended.itemId)).end(endedAt, approval.id)
+            fixtures.endNode(f.projectId, ended.itemId, endedAt, approval.id)
         }
 
         val found = targets.targets(f.noteId, listOf(suggestions(current, ended)))

@@ -10,7 +10,7 @@
 | 통합 (소켓만, DB 불필요) | JUnit 5 | — | **`IT`** |
 | API | JUnit 5 | `AbstractApiTest` | **`ApiTest`** |
 | **인수** | JUnit 5 | `AbstractAcceptanceTest` | **`AcceptanceTest`** |
-| 슬라이스 (`AbstractWebTest`) | JUnit 5 | `AbstractWebTest` | 문서 스니펫을 만들면 **`DocsTest`**, 그 밖의 MVC 배선(예외 핸들러·필터)은 **`IT`** |
+| 슬라이스 (`AbstractWebTest`, `api` 모듈) | JUnit 5 | `AbstractWebTest` | 문서 스니펫을 만들면 **`DocsTest`**, 그 밖의 MVC 배선(예외 핸들러·필터)은 **`IT`** |
 
 - 테스트 이름은 `~한다` 체로 씁니다.
 - 통합 테스트는 대상 클래스명 + **`IT`**입니다. 예를 들어 `SendInviteService`의 통합 테스트는 `SendInviteServiceIT`입니다.
@@ -54,15 +54,57 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 `.editorconfig`에서 인수 테스트 두 디렉터리에만 꺼져 있습니다. 그 밖에서는 살아 있으니 한글
 식별자를 다른 곳에 쓰지 마세요.
 
-### 프로토콜 배관은 `support/stomp/`에
+### 프로토콜 배관은 realtime 의 `support/stomp/`에
 
 전사 흐름은 REST와 STOMP를 번갈아 탑니다. STOMP 클라이언트(`TranscriptionSocketClient` ·
-`TranscriptionSocket`)는 `support/stomp/`에 한 벌만 두고 `ApiTest`와 인수 테스트가 같이 씁니다.
+`TranscriptionSocket`)는 `realtime/src/testFixtures/…/support/stomp/`에 한 벌만 두고 `ApiTest`와 인수 테스트가 같이 씁니다.
 **테스트 파일 안에 소켓 배관을 다시 만들지 마세요.** 연결·구독·타임아웃을 다루는 80줄짜리
 비동기 코드가 두 벌이 되면 한쪽만 고쳐지고, 그 어긋남은 재현이 안 되는 실패로 나옵니다.
 
 포트는 `Environment`에서 호출 시점에 읽습니다. `@Value`로 주입하면 안 됩니다.
 `local.server.port`는 웹 서버가 뜬 뒤에 환경에 들어가는데 빈 생성은 그보다 먼저입니다.
+
+### 단위 테스트는 대상 소스가 있는 모듈에 둡니다
+
+**Spring 컨텍스트를 쓰지 않는 단위 테스트**(Kotest `DescribeSpec`+MockK, 도메인·서비스·핸들러)는 대상 클래스가 있는 모듈의
+`src/test/kotlin/`에 같은 패키지 경로로 둡니다. `core`의 테스트 의존(JUnit·Kotest·MockK)은 `core/build.gradle.kts`가 선언합니다. 모듈마다
+테스트 JVM이 따로 뜨지만 Spring 컨텍스트는 뜨지 않습니다.
+
+조립 모듈(루트) `src/test/`에 남는 것은 아래입니다.
+
+- `AbstractIntegrationTest`·`AbstractApiTest`·`AbstractAcceptanceTest`·`AbstractWebTest`를 쓰는 통합·API·인수·`DocsTest`. **영속 계층 통합 테스트(`infra/persistence` 아래 전부)도 여기입니다** — 영속 모듈은 api·realtime을 못 보고, 영속 전용 컨텍스트를 두면 컨텍스트가 늘어납니다
+- 여러 모듈의 소스·설정·계약 파일을 읽는 테스트(`PackageLayoutTest`·`ApplicationYamlTest`·`BaseExceptionMappingTest`·경계 규칙 테스트). 계약을 만들거나 읽는 테스트(`*DocsTest`·`AsyncApi*`)는 이미 `api`·`realtime` 으로 옮겨져 있습니다
+- 대상이 `api`·`realtime`에 있는 옛 단위 테스트 — 모듈 이동 때 소스만 옮겨졌고 이 테스트들은 루트에 남았습니다. 새로 쓰는 단위 테스트는 대상 모듈의 `src/test/`에 둡니다
+- 클래스패스 전체를 전제하는 테스트(`OutboundHttpClientFactoryTest`는 Apache 클라이언트가 실행 클래스패스에 있어야 의미가 있습니다)
+
+### 지원 코드는 모듈별 testFixtures에 둡니다
+
+여러 모듈의 테스트가 함께 쓰는 지원 코드는 그 코드가 의존하는 가장 아래 모듈의 `src/testFixtures/`(Gradle
+`java-test-fixtures`)에 두고, 패키지 이름은 그대로(`com.heymoa.support.…`) 유지합니다.
+
+| 모듈 | testFixtures |
+|---|---|
+| `core` | 문서 응답 상수 `support/docs/DocsFixtures`, 둘 이상 모듈이 읽는 테스트 리소스(`openapi/`·`contracts/`·`fixtures/`), 저장소 파일 위치 `support/RepoLayout`, 관측 캡처 `support/metrics`·`support/log`, 테스트 프로필 설정 `application-test.yml`, 분석 응답 빌더 `support/fixture/MeetingAnalysisResponses`·`TestTsid` |
+| `api` | 서버 전체 컨텍스트와 슬라이스가 함께 스캔하는 검사 전용 엔드포인트 `support/LargeJsonController`(`AppResponse` 를 쓰므로 api 소속) |
+| `persistence` | 엔티티 저장 `support/fixture/Fixtures`(`*JpaRepository`를 직접 씁니다), 컨테이너 초기화·데이터 정리 `support/postgres`·`support/valkey` |
+| `realtime` | 전사 STOMP 클라이언트 `support/stomp`, Soniox 목 `support/soniox` |
+
+### realtime 시험은 realtime 모듈에 둡니다
+
+realtime 소스(전사 스트림 런타임·STOMP·노트 토픽)를 대상으로 하고 Spring 전체 컨텍스트를 쓰지 않는 단위 시험과
+WebSocket 계약 시험(`AsyncApi*`·`*WebSocketDocsTest`)은 `realtime/src/test/`에 둡니다. `:realtime:test` 로 돌고, 이 모듈 시험은
+api 모듈 클래스를 import 하지 못합니다(컴파일이 막습니다). `asyncapi.yml` 은 `realtime/build.gradle.kts` 가 test 태스크의 입력으로 선언합니다.
+
+**realtime 모듈만 올린 Spring 컨텍스트 시험은 만들지 않습니다.** 포트 구현이 `persistence`·`infra` 에 있어 기동하지 않습니다.
+서버 전체 컨텍스트를 쓰는 시험(`AbstractIntegrationTest`·`AbstractApiTest` 상속, 인수 시험, STOMP 핸드셰이크 인증)은 realtime 소스를 대상으로 해도
+조립 모듈 테스트에 남습니다. 모듈 클래스의 `internal` 선언은 그 모듈 테스트에서만 쓰는 것이면 `internal` 로 둡니다.
+
+**서버 전체 컨텍스트 기반 클래스**(`AbstractIntegrationTest`·`AbstractApiTest`·`AbstractAcceptanceTest`)와
+그 `@Import`·초기화 순서·확장 목록은 조립 모듈 테스트(`src/test/`)에 둡니다. 모듈 클래스를 import 하는 드레인 확장도
+거기 있습니다. testFixtures는 한 모듈보다 위의 클래스를 import 하지 못하므로, 모듈 클래스를 import 해야 하면 조립 모듈 테스트에 둡니다.
+
+컨테이너는 JVM 안에서 한 번 뜨는 동반 객체 구조(`PostgresContainerInitializer`·`ValkeyContainerInitializer`)를 지킵니다.
+테스트 JVM 하나에 PostgreSQL·Valkey가 한 대씩만 뜹니다.
 
 ### 기반 클래스를 새로 만들지 마세요
 
@@ -79,12 +121,12 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 키를 가르는 것은 `@DynamicPropertySource`, `@MockkBean`, `@SpykBean`, `@ActiveProfiles`,
 `@TestPropertySource`, 그리고 `webEnvironment` 차이입니다.
 
-**Docs·Web 검사(`@WebMvcTest`)도 한 벌을 나눕니다.** 목은 `AbstractWebTest` 한 곳에
+**Docs·Web 검사(`@WebMvcTest`)도 한 벌을 나눕니다.** `api` 모듈 테스트에 있고(`api/src/test/…/support/docs/`) Boot 설정은 같은 모듈의 `ApiSliceApplication` 입니다 — 조립 모듈의 `Application` 은 api 에서 안 보입니다. api 테스트는 `realtime`·`infra`·`persistence` 클래스를 import 하지 않으므로, 목·제외 항목은 api 가 보는 타입(공용 포트·core 서비스)으로만 적습니다. 슬라이스는 조립 모듈의 `application.yml`·`ValidationMessages.properties` 를 빌드가 복사해 읽습니다. 목은 `AbstractWebTest` 한 곳에
 `@MockkBean(types = [...])`로 모여 있고 검사는 `@Autowired`로 받습니다. 검사 파일에
 `@WebMvcTest(X::class)`·`@MockkBean`·`@Import`를 달면 그 파일 하나가 슬라이스를 한 벌 더
 띄웁니다 — 예전엔 그렇게 32벌이 떴습니다. 컨트롤러를 새로 만들면 그 의존을 `AbstractWebTest`에 더합니다.
 
-컨텍스트가 몇 벌 뜨는지는 `build/test-results/test/*.xml`의 `Started … in … seconds` 줄로 셉니다
+컨텍스트가 몇 벌 뜨는지는 `build/test-results/test/*.xml`(모듈이면 `<모듈>/build/test-results/test/*.xml`)의 `Started … in … seconds` 줄로 셉니다
 (`HikariPool-N`은 DB 없는 슬라이스를 못 셉니다). 지금 몇 개인지를 여기 적지
 않습니다. 세는 법만 알면 되고, 숫자는 적는 순간 낡습니다.
 
@@ -96,7 +138,7 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 
 ## 엔티티 저장은 공용 fixture로
 
-`support/fixture/Fixtures.kt`(`@Component`)에 조각과 조합이 있습니다. 생성자에
+`persistence/src/testFixtures/…/support/fixture/Fixtures.kt`(`@Component`)에 조각과 조합이 있습니다. 생성자에
 `private val fixtures: Fixtures`를 추가하면 주입됩니다. **무엇이 있는지는 그 파일의 시그니처를
 보세요** — 여기에 목록을 두지 않습니다. 예전 목록은 두 번 낡았습니다.
 
@@ -162,7 +204,7 @@ HTTP 버전 협상과 커넥션, 실제 직렬화를 원리적으로 못 봅니�
 CI는 2026-09-01에 되살아났습니다(APP-532) — PR과 `dev`·`main` push에서 `spotlessCheck build`가
 돕니다. **그것이 아래를 덮어주지는 않습니다.**
 
-spotless target은 `src/**/*.kt`와 `*.gradle.kts`뿐입니다. 아래는 **어떤 도구도 안 봅니다.**
+spotless target은 `src/**/*.kt`와 `*.gradle.kts`, 그리고 `build-logic/`(규약 플러그인)뿐입니다. 아래는 **어떤 도구도 안 봅니다.**
 
 - `deploy/` 아래 전부 (`compose.yml`·`deploy.sh`·`Dockerfile`)
 

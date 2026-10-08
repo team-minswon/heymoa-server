@@ -1,9 +1,12 @@
 package com.heymoa.transcription.application
 
 import ch.qos.logback.classic.Level
-import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.NoteStore
+import com.heymoa.support.fixture.TranscriptSegmentStore
+import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.support.log.LogCapture
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
@@ -11,10 +14,7 @@ import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.UtteranceAccumulator
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -24,10 +24,10 @@ import java.time.Instant
 
 class PersistTranscriptSegmentHandlerIT(
     private val handler: PersistTranscriptSegmentHandler,
-    private val sessionJpaRepository: TranscriptionSessionJpaRepository,
-    private val segmentJpaRepository: TranscriptSegmentJpaRepository,
+    private val sessionJpaRepository: TranscriptionSessionStore,
+    private val segmentJpaRepository: TranscriptSegmentStore,
     private val fixtures: Fixtures,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val noteStore: NoteStore,
     private val transcriptQueryDao: TranscriptQueryDao,
     private val clock: Clock,
 ) : AbstractIntegrationTest() {
@@ -201,7 +201,7 @@ class PersistTranscriptSegmentHandlerIT(
         val note = fixtures.noteOnly()
         note.startMeetingBy(requireNotNull(fixtures.user().id))
         note.endMeeting(clock.instant())
-        noteJpaRepository.saveAndFlush(note)
+        noteStore.saveAndFlush(note)
 
         assertRejected(
             completedSession(closedAgo = Duration.ofSeconds(1), noteId = requireNotNull(note.id)),
@@ -239,7 +239,7 @@ class PersistTranscriptSegmentHandlerIT(
         val note = fixtures.noteOnly()
         note.startMeetingBy(requireNotNull(fixtures.user().id))
         note.endMeeting(clock.instant())
-        noteJpaRepository.saveAndFlush(note)
+        noteStore.saveAndFlush(note)
         val session = closedSession(closedAgo = Duration.ofSeconds(1), noteId = requireNotNull(note.id))
 
         assertRejected(session, Level.WARN)
@@ -249,9 +249,9 @@ class PersistTranscriptSegmentHandlerIT(
     fun `새 시작으로 닫힌 세션의 늦은 발화가 새 세션 발화와 회의 축에서 겹쳐도 둘 다 남고 조회는 축 순서라 번호가 뒤집혀 보인다`() {
         val old = closedSession(closedAgo = Duration.ofSeconds(1))
         val now = clock.instant()
-        val current = TranscriptionSession.create(old.noteId, null, now.plusSeconds(60))
-        current.activate(now.minusMillis(500), 30_000, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
-        sessionJpaRepository.saveAndFlush(current)
+        val draft = TranscriptionSession.create(old.noteId, null, now.plusSeconds(60))
+        draft.activate(now.minusMillis(500), 30_000, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        val current = sessionJpaRepository.saveAndFlush(draft)
 
         val fresh = requireNotNull(handler(command(requireNotNull(current.id), startMs = 40_000)))
         val late = requireNotNull(handler(command(requireNotNull(old.id), startMs = 39_500)))

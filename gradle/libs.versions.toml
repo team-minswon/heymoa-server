@@ -1,0 +1,65 @@
+# 버전 카탈로그. 세 가지만 둡니다 — 플러그인, Spring Boot 가 관리하지 않는 라이브러리, 명시적으로 쓰는 BOM 좌표.
+# **Boot 가 관리하는 라이브러리(스타터·jackson·postgresql·flyway·testcontainers·restdocs 등)의 버전은
+# 여기 복사하지 않습니다.** 버전 없이 선언하고 BOM 에 맡깁니다. 여기 있는 `springBoot` 하나가 그 BOM 의 버전입니다.
+#
+# 이 파일은 루트 빌드와 `build-logic`(settings.gradle.kts 가 같은 파일을 읽습니다) 이 같이 씁니다.
+
+[versions]
+kotlin = "2.3.21"
+springBoot = "4.1.1"
+springDependencyManagement = "1.1.7"
+ksp = "2.3.12"
+spotless = "8.7.0"
+kover = "0.9.9"
+# 포맷 도구의 버전입니다. 라이브러리가 아니라 spotless 에 넘기는 값이라 [libraries] 에 없습니다
+ktlint = "1.8.0"
+restdocsApiSpec = "0.20.1"
+querydsl = "7.6"
+hypersistenceUtils = "3.16.0"
+# hypersistence-utils 가 끌어오던 것과 같은 버전이다. TSID 만 쓰는 모듈이 영속 유틸 없이 직접 선언한다
+hypersistenceTsid = "2.1.4"
+resilience4j = "2.4.0"
+# MCP Java SDK. `mcp` 는 `mcp-core` + Jackson 3 매퍼라 Boot 4 의 `tools.jackson` 과 같은 줄이다.
+# Spring AI 스타터를 쓰지 않는 이유는 ADR(PRO-54) — 코어의 상태 없는 서블릿 전송만으로 충분하다
+mcpSdk = "2.0.1"
+# spring-cloud-aws 4.1.1 의 BOM 이 핀하는 값과 같다. 둘이 다르면 Gradle 이 높은 쪽을
+# 고르므로 눈에 안 보이게 올라간다 -- 여기서 맞춰 둔다
+awsSdk = "2.54.3"
+springCloudAws = "4.1.1"
+kotest = "6.2.5"
+mockk = "1.14.11"
+springMockk = "5.0.1"
+restAssured = "6.0.1"
+mockWebServer = "5.5.0"
+
+[libraries]
+mcp = { module = "io.modelcontextprotocol.sdk:mcp", version.ref = "mcpSdk" }
+resilience4j-spring-boot4 = { module = "io.github.resilience4j:resilience4j-spring-boot4", version.ref = "resilience4j" }
+hypersistence-utils = { module = "io.hypersistence:hypersistence-utils-hibernate-73", version.ref = "hypersistenceUtils" }
+hypersistence-tsid = { module = "io.hypersistence:hypersistence-tsid", version.ref = "hypersistenceTsid" }
+querydsl-jpa = { module = "io.github.openfeign.querydsl:querydsl-jpa", version.ref = "querydsl" }
+querydsl-ksp-codegen = { module = "io.github.openfeign.querydsl:querydsl-ksp-codegen", version.ref = "querydsl" }
+kotest-runner-junit5 = { module = "io.kotest:kotest-runner-junit5", version.ref = "kotest" }
+kotest-assertions-core = { module = "io.kotest:kotest-assertions-core", version.ref = "kotest" }
+mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
+springmockk = { module = "com.ninja-squad:springmockk", version.ref = "springMockk" }
+mockwebserver = { module = "com.squareup.okhttp3:mockwebserver", version.ref = "mockWebServer" }
+rest-assured = { module = "io.rest-assured:rest-assured", version.ref = "restAssured" }
+restdocs-api-spec-mockmvc = { module = "com.epages:restdocs-api-spec-mockmvc", version.ref = "restdocsApiSpec" }
+
+# 명시적으로 쓰는 BOM
+aws-sdk-bom = { module = "software.amazon.awssdk:bom", version.ref = "awsSdk" }
+spring-cloud-aws-bom = { module = "io.awspring.cloud:spring-cloud-aws-dependencies", version.ref = "springCloudAws" }
+# Boot 의존성 관리가 걸어 주는 BOM. 모든 Kotlin 모듈 규약 플러그인이 같은 것을 건다
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-spring = { id = "org.jetbrains.kotlin.plugin.spring", version.ref = "kotlin" }
+kotlin-jpa = { id = "org.jetbrains.kotlin.plugin.jpa", version.ref = "kotlin" }
+spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
+spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "springDependencyManagement" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
+restdocs-api-spec = { id = "com.epages.restdocs-api-spec", version.ref = "restdocsApiSpec" }

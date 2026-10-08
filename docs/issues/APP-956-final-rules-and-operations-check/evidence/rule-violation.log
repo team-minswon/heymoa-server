@@ -1,0 +1,4 @@
+차단 확인: core application 이 infra 를 import → 테스트 실패, 규칙 "공용 계층의 infra import" 와 위반 파일(modulecheck/application/Violator.kt)이 결과 XML 에 출력
+차단 확인: workspace 가 analysis 를 import → BoundaryRuleTest 실패, 위반 파일(ModuleCheckViolator.kt)이 결과 XML 에 출력
+차단 확인: realtime 이 분석 패키지를 import → 테스트 실패, 규칙 "realtime 금지 의존" 와 위반 파일(modulecheck/application/Violator.kt)이 결과 XML 에 출력
+되돌린 뒤 규칙 테스트 통과
