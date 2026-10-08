@@ -1,0 +1,117 @@
+157,158c157,158
+< ## event-listeners (20)
+< event=ContextClosedEvent #1 AgentChatStreamPump#onShutdown order=2147483647 동기
+---
+> ## event-listeners (21)
+> event=ContextClosedEvent #1 AgentChatStreamPump#onShutdown order=2147483646 동기
+174,175c174,176
+< event=TranscriptAnalysisRunCompletedEvent #1 RequestMeetingAnalysisOnMeetingSettled#onRunCompleted order=2147483647 커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다
+< event=TranscriptAnalysisRunCompletedEvent #2 TranscriptAnalysisPublishScheduler#onRunCompleted order=2147483647 커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다
+---
+> event=TranscriptAnalysisRunCompletedEvent #1 TranscriptAnalysisPublishScheduler#onRunCompleted order=2147483647 커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다
+> event=TranscriptAnalysisRunCompletedEvent #2 RequestMeetingAnalysisOnMeetingSettled#onRunCompleted order=2147483647 커밋 뒤(AFTER_COMMIT); 트랜잭션 없으면 안 돈다
+> event=WorkspaceInvitationCreatedEvent #1 AppendWorkspaceInvitationNotificationOnInvitationCreated#on order=2147483647 동기
+196c197
+< ## beans (1268)
+---
+> ## beans (1295)
+212,213c213,214
+< agent-chat.turn-watchdog-com.heymoa.agentchat.infra.AgentChatTurnWatchdogProperties AgentChatTurnWatchdogProperties
+< agent-oauth-com.heymoa.agentdelegation.infra.oauth.AgentOAuthProperties AgentOAuthProperties
+---
+> agent-chat.turn-watchdog-com.heymoa.shared.infra.AgentChatTurnWatchdogProperties AgentChatTurnWatchdogProperties
+> agent-oauth-com.heymoa.shared.infra.AgentOAuthProperties AgentOAuthProperties
+224a226
+> agentChatMessageStore AgentChatMessageStore
+228a231
+> agentChatStore AgentChatStore
+245a249
+> agentDelegationStore AgentDelegationStore
+263c267
+< analysis-com.heymoa.analysis.infra.ai.AnalysisProperties AnalysisProperties
+---
+> analysis-com.heymoa.shared.infra.AnalysisProperties AnalysisProperties
+272a277
+> analysisRequestNoteDeletionContributor AnalysisRequestNoteDeletionContributor
+278a284
+> appendWorkspaceInvitationNotificationOnInvitationCreated AppendWorkspaceInvitationNotificationOnInvitationCreated
+299,300c305,306
+< auth-com.heymoa.common.infra.AuthProperties AuthProperties
+< auth.desktop-com.heymoa.auth.infra.DesktopAuthProperties DesktopAuthProperties
+---
+> auth-com.heymoa.shared.infra.AuthProperties AuthProperties
+> auth.desktop-com.heymoa.shared.infra.DesktopAuthProperties DesktopAuthProperties
+405a412
+> desktopConnectionAdapter DesktopConnectionAdapter
+407c414
+< diarization-com.heymoa.diarization.infra.DiarizationProperties DiarizationProperties
+---
+> diarization-com.heymoa.shared.infra.DiarizationProperties DiarizationProperties
+517a525,526
+> guestLinkNoteAdapter GuestLinkNoteAdapter
+> guestLinkSpeakerAdapter GuestLinkSpeakerAdapter
+540c549
+< integration-com.heymoa.integration.infra.IntegrationProperties IntegrationProperties
+---
+> integration-com.heymoa.shared.infra.IntegrationProperties IntegrationProperties
+543c552
+< internal-transcript-sync-com.heymoa.agentcontext.infra.InternalTranscriptSyncProperties InternalTranscriptSyncProperties
+---
+> internal-transcript-sync-com.heymoa.shared.infra.InternalTranscriptSyncProperties InternalTranscriptSyncProperties
+556c565
+< invitation.rate-limit-com.heymoa.workspace.infra.InvitationRateLimitProperties InvitationRateLimitProperties
+---
+> invitation.rate-limit-com.heymoa.shared.infra.InvitationRateLimitProperties InvitationRateLimitProperties
+559a569
+> invitationPendingHandler InvitationPendingHandler
+621a632
+> jpa.MeetingReviewItemJpaRepository.fragments#0 RepositoryComposition
+696a708
+> jpa.named-queries#49 PropertiesBasedNamedQueries
+780a793
+> meetingReviewItemJpaRepository MeetingReviewItemJpaRepository
+834a848
+> noteStore NoteStore
+1066a1081
+> outboxEventStore OutboxEventStore
+1093c1108
+< project-knowledge.traversal-com.heymoa.project.infra.ProjectKnowledgeTraversalProperties ProjectKnowledgeTraversalProperties
+---
+> project-knowledge.traversal-com.heymoa.shared.infra.ProjectKnowledgeTraversalProperties ProjectKnowledgeTraversalProperties
+1107a1123
+> projectKnowledgeReaderImpl ProjectKnowledgeReaderImpl
+1110a1127
+> projectReaderImpl ProjectReaderImpl
+1111a1129
+> projectStore ProjectStore
+1163a1182
+> recordExpiredProjectAnalysisRequestsHandler RecordExpiredProjectAnalysisRequestsHandler
+1364a1384
+> toolApprovalStore ToolApprovalStore
+1375c1395
+< transcript-analysis.apply-com.heymoa.proposal.infra.TranscriptAnalysisApplyProperties TranscriptAnalysisApplyProperties
+---
+> transcript-analysis.apply-com.heymoa.shared.infra.TranscriptAnalysisApplyProperties TranscriptAnalysisApplyProperties
+1377c1397
+< transcript-analysis.snapshot-com.heymoa.proposal.infra.TranscriptAnalysisSnapshotProperties TranscriptAnalysisSnapshotProperties
+---
+> transcript-analysis.snapshot-com.heymoa.shared.infra.TranscriptAnalysisSnapshotProperties TranscriptAnalysisSnapshotProperties
+1382a1403
+> transcriptAnalysisRunStore TranscriptAnalysisRunStore
+1383a1405
+> transcriptAudioObjectStore TranscriptAudioObjectStore
+1386a1409
+> transcriptGapStore TranscriptGapStore
+1390c1413,1414
+< transcription-com.heymoa.transcription.infra.TranscriptionProperties TranscriptionProperties
+---
+> transcriptSegmentStore TranscriptSegmentStore
+> transcription-com.heymoa.shared.infra.TranscriptionProperties TranscriptionProperties
+1400a1425
+> transcriptionSessionStore TranscriptionSessionStore
+1426a1452
+> userStore UserStore
+1461a1488
+> workspaceMemberStore WorkspaceMemberStore
+1464a1492
+> workspaceStore WorkspaceStore

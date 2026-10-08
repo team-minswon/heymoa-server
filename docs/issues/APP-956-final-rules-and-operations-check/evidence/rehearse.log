@@ -1,0 +1,82 @@
+=== 단계 1: before (10:42:08)
+health(호스트→포트 18956, 기동 후 ~13s): {"groups":["liveness","readiness"],"status":"UP"}
+태스크 정의의 healthCheck 와 같은 명령(컨테이너 안 curl -fsS): {"groups":["liveness","readiness"],"status":"UP"}
+쿠키 없음: HTTP/1.1 401 
+쿠키 있음: HTTP/1.1 101 
+STOMP 응답 첫 줄: CONNECTED
+ws-check rc=0
+--- 시작 줄
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : Starting ApplicationKt v0.0.1-SNAPSHOT using Java 25.0.4.1 with PID 1 (/app/app.jar started by root in /app)
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : The following 1 profile is active: "local"
+INFO [] 1 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : Started ApplicationKt in 9.36 seconds (process running for 10.694)
+--- Flyway
+INFO [] 1 --- [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://r956-pg:5432/heymoa (PostgreSQL 18.4)
+INFO [] 1 --- [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "public"."flyway_schema_history" does not exist yet
+INFO [] 1 --- [           main] org.flywaydb.core.Flyway                 : All configured schemas are empty; a baseline marker will not be added to Flyway's schema history table. A baseline or migrati
+INFO [] 1 --- [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "public"."flyway_schema_history" ...
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": << Empty Schema >>
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - init"
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "2 - rename transcription provider error"
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "3 - meeting end analysis jobs"
+  … (Migrating schema 줄 75개 생략) …
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261006.1631 - task revision approval version"
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261006.1659 - meeting analysis settled at"
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261006.1832 - knowledge relation ended at"
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 81 migrations to schema "public", now at version v20261006.1832 (execution time 00:00.141s)
+--- ERROR/WARN-시작-예외: ERROR=0 Exception줄=0
+--- flyway_schema_history: 적용 81 / 실패 0 / 마지막 20261006.1832 / (버전,체크섬) 목록 md5 5af8f3263ad03d2c115fb9910bebc984
+=== 단계 2: after (10:42:21)
+health(호스트→포트 18956, 기동 후 ~15s): {"groups":["liveness","readiness"],"status":"UP"}
+태스크 정의의 healthCheck 와 같은 명령(컨테이너 안 curl -fsS): {"groups":["liveness","readiness"],"status":"UP"}
+쿠키 없음: HTTP/1.1 401 
+쿠키 있음: HTTP/1.1 101 
+STOMP 응답 첫 줄: CONNECTED
+ws-check rc=0
+--- 시작 줄
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : Starting ApplicationKt v0.0.1-SNAPSHOT using Java 25.0.4.1 with PID 1 (/app/app.jar started by root in /app)
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : The following 1 profile is active: "local"
+INFO [] 1 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : Started ApplicationKt in 11.875 seconds (process running for 13.62)
+--- Flyway
+INFO [] 1 --- [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://r956-pg:5432/heymoa (PostgreSQL 18.4)
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 20261006.1832
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+--- ERROR/WARN-시작-예외: ERROR=0 Exception줄=0
+--- flyway_schema_history: 적용 81 / 실패 0 / 마지막 20261006.1832 / (버전,체크섬) 목록 md5 5af8f3263ad03d2c115fb9910bebc984
+=== 단계 3: before (10:42:37)
+health(호스트→포트 18956, 기동 후 ~14s): {"groups":["liveness","readiness"],"status":"UP"}
+태스크 정의의 healthCheck 와 같은 명령(컨테이너 안 curl -fsS): {"groups":["liveness","readiness"],"status":"UP"}
+쿠키 없음: HTTP/1.1 401 
+쿠키 있음: HTTP/1.1 101 
+STOMP 응답 첫 줄: CONNECTED
+ws-check rc=0
+--- 시작 줄
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : Starting ApplicationKt v0.0.1-SNAPSHOT using Java 25.0.4.1 with PID 1 (/app/app.jar started by root in /app)
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : The following 1 profile is active: "local"
+INFO [] 1 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : Started ApplicationKt in 11.636 seconds (process running for 13.166)
+--- Flyway
+INFO [] 1 --- [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://r956-pg:5432/heymoa (PostgreSQL 18.4)
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 20261006.1832
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+--- ERROR/WARN-시작-예외: ERROR=0 Exception줄=0
+--- flyway_schema_history: 적용 81 / 실패 0 / 마지막 20261006.1832 / (버전,체크섬) 목록 md5 5af8f3263ad03d2c115fb9910bebc984
+=== 단계 4: after (10:42:52)
+health(호스트→포트 18956, 기동 후 ~12s): {"groups":["liveness","readiness"],"status":"UP"}
+태스크 정의의 healthCheck 와 같은 명령(컨테이너 안 curl -fsS): {"groups":["liveness","readiness"],"status":"UP"}
+쿠키 없음: HTTP/1.1 401 
+쿠키 있음: HTTP/1.1 101 
+STOMP 응답 첫 줄: CONNECTED
+ws-check rc=0
+--- 시작 줄
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : Starting ApplicationKt v0.0.1-SNAPSHOT using Java 25.0.4.1 with PID 1 (/app/app.jar started by root in /app)
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : The following 1 profile is active: "local"
+INFO [] 1 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
+INFO [] 1 --- [           main] com.heymoa.ApplicationKt                 : Started ApplicationKt in 10.559 seconds (process running for 12.014)
+--- Flyway
+INFO [] 1 --- [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://r956-pg:5432/heymoa (PostgreSQL 18.4)
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 20261006.1832
+INFO [] 1 --- [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+--- ERROR/WARN-시작-예외: ERROR=0 Exception줄=0
+--- flyway_schema_history: 적용 81 / 실패 0 / 마지막 20261006.1832 / (버전,체크섬) 목록 md5 5af8f3263ad03d2c115fb9910bebc984

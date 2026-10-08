@@ -1,0 +1,10 @@
+Q7 : plugins=[allopen, boot, jpa, kover, ksp, restdocs-api-spec, spotless, spring]
+Q7 : compileKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 : compileTestKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 : test: maxHeap=2g LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 jvmArgs=[] framework=JUnitPlatformTestFramework
+Q7 : toolchain=25
+Q7 : allOpen=[jakarta.persistence.Embeddable, jakarta.persistence.Entity, jakarta.persistence.MappedSuperclass]
+Q7 : kover.excludes.classes=[com.heymoa.Application, com.heymoa.ApplicationKt] annotatedBy=[com.querydsl.core.annotations.Generated]
+Q7 : spotlessKotlin.files=1715
+Q7 : openapi3.output=build/api-spec snippets=build/generated-snippets
+Q7 : bootJar=./build/libs/heymoa-server-0.0.1-SNAPSHOT.jar

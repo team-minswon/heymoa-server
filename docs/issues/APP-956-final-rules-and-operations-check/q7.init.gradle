@@ -1,0 +1,28 @@
+// qa.md Q7: 프로젝트마다 컴파일러 옵션·테스트 로케일·힙·toolchain·allopen·kover 제외·플러그인을 찍는다(APP-956).
+// 사용: ./gradlew -q help --init-script q7.init.gradle   (기준 워크트리와 이 브랜치에서 각각 돌려 diff)
+gradle.projectsEvaluated { if (gradle.parent != null) return
+    gradle.rootProject.allprojects { p ->
+        def has = { String id -> p.plugins.hasPlugin(id) }
+        def ids = ['org.jetbrains.kotlin.plugin.spring','org.jetbrains.kotlin.plugin.jpa','org.jetbrains.kotlin.plugin.allopen','com.google.devtools.ksp','org.jetbrains.kotlinx.kover','com.diffplug.spotless','org.springframework.boot','com.epages.restdocs-api-spec','java-test-fixtures'].findAll { has(it) }.collect { it.split('\\.').last() }
+        def lines = []
+        lines << "plugins=${ids.sort(false)}"
+        ['compileKotlin','compileTestKotlin'].each { n ->
+            def t = p.tasks.findByName(n); if (t == null) return
+            lines << "${n}.freeCompilerArgs=${t.compilerOptions.freeCompilerArgs.get().sort(false)} jvmTarget=${t.compilerOptions.jvmTarget.get()} launcher=${t.kotlinJavaToolchain.javaVersion.get()}"
+        }
+        p.tasks.withType(Test).each { t ->
+            lines << "${t.name}: maxHeap=${t.maxHeapSize} LANG=${t.environment['LANG']} LC_ALL=${t.environment['LC_ALL']} jvmArgs=${t.jvmArgs} framework=${t.testFramework.class.simpleName.replace('_Decorated','')}"
+        }
+        def jx = p.extensions.findByName('java'); if (jx) lines << "toolchain=${jx.toolchain.languageVersion.get()}"
+        def ao = p.extensions.findByName('allOpen')
+        if (ao) { def f = ao.class.superclass.declaredFields.find { it.name.toLowerCase().contains('annot') } ?: ao.class.declaredFields.find { it.name.toLowerCase().contains('annot') }; f.accessible = true; lines << "allOpen=${f.get(ao).sort(false)}" }
+        def k = p.extensions.findByName('kover')
+        if (k) { def ex = k.reports.total.filters.excludes; lines << "kover.excludes.classes=${ex.classes.get().sort(false)} annotatedBy=${ex.annotatedBy.get().sort(false)}" }
+        def sp = p.tasks.findByName('spotlessKotlin'); if (sp) lines << "spotlessKotlin.files=${sp.target.size()}"
+        def o3 = p.extensions.findByName('openapi3')
+        if (o3) lines << "openapi3.output=${o3.outputDirectory} snippets=${o3.snippetsDirectory}"
+        else if (p.tasks.findByName('openapi3')) lines << "openapi3 task=${p.tasks.openapi3.class.superclass.simpleName} into=${p.tasks.openapi3.destinationDir.path.replace(p.rootDir.path,'.')}"
+        if (p.tasks.findByName('bootJar')) lines << "bootJar=${p.tasks.bootJar.archiveFile.get().asFile.path.replace(p.rootDir.path,'.')}"
+        lines.each { println "Q7 ${p.path} ${it}" }
+    }
+}

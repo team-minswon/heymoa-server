@@ -1,0 +1,16 @@
+3c3,4
+< [afterCommit] ProjectAnalysisLifecycleLog#captured
+---
+> [afterCommit] MeetingAnalysisLifecycleLog#lateCallback
+> [afterCommit] MeetingAnalysisLifecycleLog#progressed
+14c15,16
+< [listener] AgentChatStreamPump#onShutdown(-) event=ContextClosedEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener(ContextClosedEvent::class)
+---
+> [listener] AgentChatStreamPump#onShutdown(-) event=ContextClosedEvent kind=동기(발행 스레드, 발행 트랜잭션 안) order=@Order(Ordered.LOWEST_PRECEDENCE - 1) decl=@EventListener(ContextClosedEvent::class)
+> [listener] AppendWorkspaceInvitationNotificationOnInvitationCreated#on(WorkspaceInvitationCreatedEvent) event=WorkspaceInvitationCreatedEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener
+33c35
+< [listener] TranscriptionDrainScheduler#onShutdown(-) event=ContextClosedEvent kind=동기(발행 스레드, 발행 트랜잭션 안) decl=@EventListener(ContextClosedEvent::class)
+---
+> [listener] TranscriptionDrainScheduler#onShutdown(-) event=ContextClosedEvent kind=동기(발행 스레드, 발행 트랜잭션 안) order=@Order(Ordered.LOWEST_PRECEDENCE) decl=@EventListener(ContextClosedEvent::class)
+41a44
+> [publish] CreateWorkspaceInvitationService#invoke event=WorkspaceInvitationCreatedEvent

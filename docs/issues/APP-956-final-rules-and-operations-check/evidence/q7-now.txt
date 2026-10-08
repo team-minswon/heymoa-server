@@ -1,0 +1,51 @@
+Q7 : plugins=[allopen, boot, jpa, kover, ksp, spotless, spring]
+Q7 : compileKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 : compileTestKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 : test: maxHeap=2g LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 jvmArgs=[] framework=JUnitPlatformTestFramework
+Q7 : toolchain=25
+Q7 : allOpen=[jakarta.persistence.Embeddable, jakarta.persistence.Entity, jakarta.persistence.MappedSuperclass]
+Q7 : kover.excludes.classes=[com.heymoa.Application, com.heymoa.ApplicationKt, com.heymoa.support.**] annotatedBy=[com.querydsl.core.annotations.Generated]
+Q7 : spotlessKotlin.files=305
+Q7 : openapi3 task=Copy into=./build/api-spec
+Q7 : bootJar=./build/libs/heymoa-server-0.0.1-SNAPSHOT.jar
+Q7 :api plugins=[allopen, java-test-fixtures, kover, restdocs-api-spec, spotless, spring]
+Q7 :api compileKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 :api compileTestKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 :api test: maxHeap=2g LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 jvmArgs=[] framework=JUnitPlatformTestFramework
+Q7 :api toolchain=25
+Q7 :api allOpen=[]
+Q7 :api kover.excludes.classes=[com.heymoa.Application, com.heymoa.ApplicationKt, com.heymoa.support.**] annotatedBy=[com.querydsl.core.annotations.Generated]
+Q7 :api spotlessKotlin.files=343
+Q7 :api openapi3.output=build/api-spec snippets=build/generated-snippets
+Q7 :core plugins=[allopen, java-test-fixtures, kover, spotless, spring]
+Q7 :core compileKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 :core compileTestKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 :core test: maxHeap=2g LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 jvmArgs=[] framework=JUnitPlatformTestFramework
+Q7 :core toolchain=25
+Q7 :core allOpen=[]
+Q7 :core kover.excludes.classes=[com.heymoa.Application, com.heymoa.ApplicationKt, com.heymoa.support.**] annotatedBy=[com.querydsl.core.annotations.Generated]
+Q7 :core spotlessKotlin.files=914
+Q7 :infra plugins=[allopen, kover, spotless, spring]
+Q7 :infra compileKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 :infra compileTestKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 :infra test: maxHeap=2g LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 jvmArgs=[] framework=JUnitPlatformTestFramework
+Q7 :infra toolchain=25
+Q7 :infra allOpen=[]
+Q7 :infra kover.excludes.classes=[com.heymoa.Application, com.heymoa.ApplicationKt, com.heymoa.support.**] annotatedBy=[com.querydsl.core.annotations.Generated]
+Q7 :infra spotlessKotlin.files=1
+Q7 :persistence plugins=[allopen, java-test-fixtures, jpa, kover, ksp, spotless, spring]
+Q7 :persistence compileKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 :persistence compileTestKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 :persistence test: maxHeap=2g LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 jvmArgs=[] framework=JUnitPlatformTestFramework
+Q7 :persistence toolchain=25
+Q7 :persistence allOpen=[jakarta.persistence.Embeddable, jakarta.persistence.Entity, jakarta.persistence.MappedSuperclass]
+Q7 :persistence kover.excludes.classes=[com.heymoa.Application, com.heymoa.ApplicationKt, com.heymoa.support.**] annotatedBy=[com.querydsl.core.annotations.Generated]
+Q7 :persistence spotlessKotlin.files=240
+Q7 :realtime plugins=[allopen, java-test-fixtures, kover, spotless, spring]
+Q7 :realtime compileKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 :realtime compileTestKotlin.freeCompilerArgs=[-Xannotation-default-target=param-property, -Xemit-jvm-type-annotations, -Xjsr305=strict] jvmTarget=JVM_25 launcher=25
+Q7 :realtime test: maxHeap=2g LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 jvmArgs=[] framework=JUnitPlatformTestFramework
+Q7 :realtime toolchain=25
+Q7 :realtime allOpen=[]
+Q7 :realtime kover.excludes.classes=[com.heymoa.Application, com.heymoa.ApplicationKt, com.heymoa.support.**] annotatedBy=[com.querydsl.core.annotations.Generated]
+Q7 :realtime spotlessKotlin.files=83

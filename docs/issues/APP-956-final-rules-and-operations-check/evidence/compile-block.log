@@ -1,0 +1,5 @@
+차단 확인: api → realtime  (Importer.kt:3:26 Unresolved reference 'RealtimeOnly'.)
+차단 확인: realtime → api  (Importer.kt:3:26 Unresolved reference 'ApiOnly'.)
+차단 확인: . → api  (Importer.kt:3:26 Unresolved reference 'ApiOnly'.)
+차단 확인: . → realtime  (Importer.kt:3:26 Unresolved reference 'RealtimeOnly'.)
+되돌린 뒤 통과

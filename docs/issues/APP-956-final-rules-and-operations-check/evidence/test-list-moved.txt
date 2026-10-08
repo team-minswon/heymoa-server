@@ -1,0 +1,23 @@
+# dev 기준선(c0c98a8a, 2924건) 대비 기준에만 있는 케이스 → 같은 이름의 현재 클래스
+
+com.heymoa.agentchat.infra.AgentChatMetricsTest	It: 대화의 워크스페이스가 시험 목록에 있으면 test 다. 목록이 비면 워크스페이스를 찾지 않는다	→ com.heymoa.agentchat.application.AgentChatMetricsTest
+com.heymoa.agentchat.infra.AgentChatMetricsTest	It: 접수 전 거절은 사유별로 세고, 시작 지연은 traffic 별 타이머에 잰다	→ com.heymoa.agentchat.application.AgentChatMetricsTest
+com.heymoa.agentchat.infra.AgentChatMetricsTest	It: 턴 결과 카운터를 결과·traffic 조합마다 0 으로 미리 낸다	→ com.heymoa.agentchat.application.AgentChatMetricsTest
+com.heymoa.agentchat.infra.AgentChatMetricsTest	It: 턴 결과와 승인 대기를 traffic 태그로 가른다	→ com.heymoa.agentchat.application.AgentChatMetricsTest
+com.heymoa.agentchat.infra.AgentChatTurnMetricsTest	It: 모두 잰 턴은 세 타이머에 넣고 못 잰 턴은 content_missed 로 센다	→ com.heymoa.agentchat.application.AgentChatTurnMetricsTest
+com.heymoa.agentchat.infra.AgentChatTurnMetricsTest	It: 새 시리즈를 첫 사건 전에 0 으로 낸다	→ com.heymoa.agentchat.application.AgentChatTurnMetricsTest
+com.heymoa.agentchat.infra.AgentChatTurnMetricsTest	It: 승인 대기 정산과 승인 카드가 있던 턴은 재지 않는다	→ com.heymoa.agentchat.application.AgentChatTurnMetricsTest
+com.heymoa.agentchat.infra.AgentChatTurnMetricsTest	It: 워치독 틱은 활성 턴 수와 틱 시각을 갱신한다	→ com.heymoa.agentchat.application.AgentChatTurnMetricsTest
+com.heymoa.agentchat.infra.AgentChatTurnMetricsTest	It: 첫 본문 없이 도구 결과만 있던 턴은 첫 내용만 잰다	→ com.heymoa.agentchat.application.AgentChatTurnMetricsTest
+com.heymoa.transcription.infra.TranscriptionMetricsTest	It: 겹친 DEGRADED 갈래는 회의 하나로 세고 마지막 복구나 종료에서 빠진다	→ com.heymoa.transcription.application.TranscriptionMetricsTest
+com.heymoa.transcription.infra.TranscriptionMetricsTest	It: 계측을 globalRegistry에 등록해 OTel 브릿지가 가져갈 수 있게 한다	→ com.heymoa.transcription.application.TranscriptionMetricsTest
+com.heymoa.transcription.infra.TranscriptionMetricsTest	It: 만들어지자마자 셀 수 있는 카운터 태그 조합마다 0 을 더해 계열을 내보낸다	→ com.heymoa.transcription.application.TranscriptionMetricsTest
+com.heymoa.transcription.infra.TranscriptionMetricsTest	It: 받은 소리 1분의 예상 비용은 Soniox 실시간 단가 시간당 0.12달러의 1/60 이다	→ com.heymoa.transcription.application.TranscriptionMetricsTest
+com.heymoa.transcription.infra.TranscriptionMetricsTest	It: 버려진 발화는 gap.duration 의 새 kind 로, 포기한 재연결은 reattach.completed 의 missed 로 센다	→ com.heymoa.transcription.application.TranscriptionMetricsTest
+com.heymoa.transcription.infra.TranscriptionMetricsTest	It: 사용자 SLI 를 먹이는 계측은 모두 traffic 태그를 단다	→ com.heymoa.transcription.application.TranscriptionMetricsTest
+com.heymoa.transcription.infra.TranscriptionMetricsTest	It: 시험 워크스페이스가 비어 있으면 프로젝트를 읽지 않고 user 다	→ com.heymoa.transcription.application.TranscriptionMetricsTest
+com.heymoa.transcription.infra.TranscriptionMetricsTest	It: 트랜잭션 안의 봉인은 커밋된 뒤에만 세고 롤백되면 세지 않는다	→ com.heymoa.transcription.application.TranscriptionMetricsTest
+com.heymoa.transcription.infra.TranscriptionMetricsTest	It: 트랜잭션 안의 중단은 커밋된 뒤에만 센다	→ com.heymoa.transcription.application.TranscriptionMetricsTest
+com.heymoa.transcription.infra.TranscriptionMetricsTest	It: 프로젝트의 워크스페이스가 시험 목록에 있으면 test, 아니면 user 다	→ com.heymoa.transcription.application.TranscriptionMetricsTest
+
+기준 2924건, 현재 3072건, 현재 실패·건너뜀 0건
