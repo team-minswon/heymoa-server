@@ -59,7 +59,9 @@ class WorkspaceGuestQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Wo
                 .where(workspaceGuest.workspaceId.eq(workspaceId)).fetchOne() ?: 0L
         }
         val next = if (hasMore && last != null) WorkspaceGuestCursor(last.displayName, last.guestId) else null
-        return WorkspaceGuestListPage(guests, totalCount, hasMore, next)
+        // 목록과 count 는 두 번의 SELECT 라 그 사이 지워지면 전체 수가 읽은 수보다 작을 수 있다(READ COMMITTED).
+        // 응답이 스스로 모순(목록 2명·전체 0명)되지 않게 읽은 수 밑으로는 내리지 않는다.
+        return WorkspaceGuestListPage(guests, maxOf(totalCount, guests.size.toLong()), hasMore, next)
     }
 
     override fun countNotesByGuestId(guestId: String): Long = queryFactory
