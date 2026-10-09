@@ -1,5 +1,6 @@
 package com.heymoa.workspace.application
 
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.domain.WorkspaceInvitation
 import org.springframework.stereotype.Component
@@ -13,12 +14,16 @@ import java.time.Instant
  * `@Transactional(noRollbackFor = [InvitationExpiredException::class])` 가 그 저장을 커밋으로 잇는다.
  */
 @Component
-class InvitationPendingHandler(private val workspaceInvitationRepository: WorkspaceInvitationRepository) {
+class InvitationPendingHandler(
+    private val workspaceInvitationRepository: WorkspaceInvitationRepository,
+    private val metrics: WorkspaceInvitationMetrics,
+) {
     fun require(invitation: WorkspaceInvitation, now: Instant) {
         try {
             invitation.requirePendingAt(now)
         } catch (e: InvitationExpiredException) {
             workspaceInvitationRepository.save(invitation)
+            afterCommit { metrics.expired() }
             throw e
         }
     }
