@@ -97,7 +97,11 @@ class MeetingToolsIT(
         val recorded = meetings.single { it.at("/meetingId").asString() == late }
         assertThat(recorded.at("/recordedDurationMs").asLong())
             .isEqualTo(Duration.ofMinutes(64).toMillis())
-            .isEqualTo(noteQueryDao.findAllByProjectId(f.projectId).single { it.noteId == late }.recordedDurationMs)
+            .isEqualTo(
+                noteQueryDao.findPageByProjectId(f.projectId).notes.single {
+                    it.noteId == late
+                }.recordedDurationMs,
+            )
         assertThat(recorded.at("/segmentCount").asLong()).isEqualTo(3)
         val untouched = meetings.single { it.at("/meetingId").asString() == f.noteId }
         assertThat(untouched.at("/recordedDurationMs").asLong()).isZero()

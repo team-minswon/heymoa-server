@@ -1,8 +1,12 @@
 package com.heymoa.note.infra.persistence
 
+import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteQueryDao
+import com.heymoa.note.application.dto.NoteListCursor
+import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.NoteStore
@@ -20,6 +24,7 @@ class NoteQueryDaoIT(
     private val noteStore: NoteStore,
     private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
     private val userStore: UserStore,
+    private val noteParticipantRepository: NoteParticipantRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     /**
@@ -37,7 +42,7 @@ class NoteQueryDaoIT(
         val second = fixtures.note(otherProject, "둘째 회의")
         fixtures.note(fixtures.project(otherWorkspace), "남의 회의")
 
-        val notes = noteQueryDao.findAllByWorkspaceId(requireNotNull(workspace.id))
+        val notes = noteQueryDao.findPageByWorkspaceId(requireNotNull(workspace.id)).notes
 
         assertThat(notes.map { it.title }).containsExactly("둘째 회의", "첫 회의")
         assertThat(notes.map { it.noteId }).containsExactly(second.id, first.id)
@@ -55,7 +60,7 @@ class NoteQueryDaoIT(
         val second = fixtures.note(project, "둘째 회의")
         fixtures.note(otherProject, "다른 회의")
 
-        val notes = noteQueryDao.findAllByProjectId(requireNotNull(project.id))
+        val notes = noteQueryDao.findPageByProjectId(requireNotNull(project.id)).notes
 
         assertThat(notes.map { it.noteId }).containsExactly(second.id, first.id)
         assertThat(notes.map { it.title }).containsExactly("둘째 회의", "첫 회의")
@@ -78,13 +83,13 @@ class NoteQueryDaoIT(
 
         saveCompletedSession(noteId, firstStartedAt)
 
-        var result = noteQueryDao.findAllByProjectId(requireNotNull(project.id)).single()
+        var result = noteQueryDao.findPageByProjectId(requireNotNull(project.id)).notes.single()
         assertThat(result.recordedDurationMs).isEqualTo(10_000)
         assertThat(result.activeSessionStartedAt).isNull()
 
         val activeSession = saveActiveSession(noteId, secondStartedAt)
 
-        result = noteQueryDao.findAllByProjectId(requireNotNull(project.id)).single()
+        result = noteQueryDao.findPageByProjectId(requireNotNull(project.id)).notes.single()
         assertThat(result.recordedDurationMs).isEqualTo(10_000)
         assertThat(result.activeSessionStartedAt).isEqualTo(secondStartedAt)
 
@@ -94,7 +99,7 @@ class NoteQueryDaoIT(
         )
         transcriptionSessionJpaRepository.saveAndFlush(activeSession)
 
-        result = noteQueryDao.findAllByProjectId(requireNotNull(project.id)).single()
+        result = noteQueryDao.findPageByProjectId(requireNotNull(project.id)).notes.single()
         assertThat(result.recordedDurationMs).isEqualTo(17_000)
         assertThat(result.activeSessionStartedAt).isNull()
 
@@ -102,7 +107,7 @@ class NoteQueryDaoIT(
             TranscriptionSession.create(noteId, null, secondStartedAt.plusSeconds(60)),
         )
 
-        result = noteQueryDao.findAllByProjectId(requireNotNull(project.id)).single()
+        result = noteQueryDao.findPageByProjectId(requireNotNull(project.id)).notes.single()
         assertThat(result.recordedDurationMs).isEqualTo(17_000)
         assertThat(result.activeSessionStartedAt).isNull()
     }
@@ -121,7 +126,7 @@ class NoteQueryDaoIT(
         saveCompletedSession(requireNotNull(note.id), secondStartedAt)
 
         val snapshot = noteQueryDao.findTimingSnapshotByNoteId(requireNotNull(note.id))
-        val listProjection = noteQueryDao.findAllByProjectId(requireNotNull(project.id)).single()
+        val listProjection = noteQueryDao.findPageByProjectId(requireNotNull(project.id)).notes.single()
 
         assertThat(snapshot.meetingStartedAt).isEqualTo(firstStartedAt)
         assertThat(snapshot.recordedDurationMs).isEqualTo(20_000)
@@ -143,7 +148,7 @@ class NoteQueryDaoIT(
         noteStore.saveAndFlush(current)
         saveCompletedSession(requireNotNull(legacy.id), oldSessionAt)
 
-        val notes = noteQueryDao.findAllByProjectId(requireNotNull(project.id))
+        val notes = noteQueryDao.findPageByProjectId(requireNotNull(project.id)).notes
 
         assertThat(notes.single { it.noteId == current.id }.meetingStartedAt).isEqualTo(storedAt)
         assertThat(notes.single { it.noteId == legacy.id }.meetingStartedAt).isEqualTo(oldSessionAt)
@@ -160,7 +165,7 @@ class NoteQueryDaoIT(
         noteStore.saveAndFlush(startedNote)
         val freshNote = fixtures.note(project, "시작 전 회의")
 
-        val notes = noteQueryDao.findAllByProjectId(requireNotNull(project.id))
+        val notes = noteQueryDao.findPageByProjectId(requireNotNull(project.id)).notes
 
         // 시작자를 참여자로 등록하지 않았다 — 그래도 email·image가 채워져야 한다. 예전에는 이 자리가
         // userId·name뿐이라 web이 참여자 목록에서 이미지를 빌려 왔고, 이 회의에서는 빌릴 데가 없었다.
@@ -189,12 +194,167 @@ class NoteQueryDaoIT(
         saveCompletedSession(requireNotNull(laterRecorded.id), Instant.parse("2026-07-16T00:00:00Z"))
         saveCompletedSession(requireNotNull(earlierRecorded.id), Instant.parse("2026-07-15T00:00:00Z"))
 
-        val notes = noteQueryDao.findAllByProjectId(requireNotNull(project.id))
+        val notes = noteQueryDao.findPageByProjectId(requireNotNull(project.id)).notes
 
         // 기록이 없는 노트는 만든 시각(지금)으로 서므로 맨 위다 — 방금 만든 노트가 바닥에
         // 가라앉지 않아야 한다. createdAt으로 세우면 아래 둘의 순서가 뒤집힌다.
         assertThat(notes.map { it.noteId })
             .containsExactly(neverRecorded.id, laterRecorded.id, earlierRecorded.id)
+    }
+
+    /** 같은 정렬 키(세션 시작 시각)를 가진 노트 둘이 쪽 경계에 걸리게 두고, 쪽 크기 1~3 으로 끝까지 이어 붙인다. */
+    @Test
+    fun `쪽으로 끊어 이어 읽은 결과가 쪽 없이 읽은 전건과 같다`() {
+        val project = fixtures.project(fixtures.workspace())
+        val sameStart = Instant.parse("2026-07-15T00:00:00Z")
+        val tiedA = fixtures.note(project, "같은 시각 A")
+        val tiedB = fixtures.note(project, "같은 시각 B")
+        val earlier = fixtures.note(project, "더 이른 회의")
+        val later = fixtures.note(project, "더 늦은 회의")
+        val unrecorded = fixtures.note(project, "기록 전 회의")
+        saveCompletedSession(requireNotNull(tiedA.id), sameStart)
+        saveCompletedSession(requireNotNull(tiedB.id), sameStart)
+        saveCompletedSession(requireNotNull(earlier.id), sameStart.minusSeconds(3600))
+        saveCompletedSession(requireNotNull(later.id), sameStart.plusSeconds(3600))
+        // 컬럼에 저장된 시작 시각이 있는 노트와 없는(세션 fallback) 노트가 섞인다.
+        earlier.markMeetingStartedAt(sameStart.minusSeconds(3600))
+        noteStore.saveAndFlush(earlier)
+        val projectId = requireNotNull(project.id)
+
+        val all = noteQueryDao.findPageByProjectId(projectId)
+
+        assertThat(all.hasMore).isFalse()
+        assertThat(all.nextCursor).isNull()
+        assertThat(all.notes).hasSize(5)
+        assertThat(all.notes.first().noteId).isEqualTo(unrecorded.id)
+        // 같은 키는 id 내림차순이다.
+        val tied = all.notes.filter { it.noteId == tiedA.id || it.noteId == tiedB.id }.map { it.noteId }
+        assertThat(tied).isEqualTo(listOf(requireNotNull(tiedA.id), requireNotNull(tiedB.id)).sortedDescending())
+
+        for (size in 1..3) {
+            val collected = mutableListOf<NoteListProjection>()
+            var cursor: NoteListCursor? = null
+            do {
+                val page = noteQueryDao.findPageByProjectId(projectId, size, cursor)
+                assertThat(page.notes.size).isLessThanOrEqualTo(size)
+                collected += page.notes
+                cursor = page.nextCursor
+                assertThat(page.hasMore).isEqualTo(cursor != null)
+            } while (cursor != null)
+            assertThat(collected).isEqualTo(all.notes)
+        }
+    }
+
+    @Test
+    fun `워크스페이스 목록도 쪽으로 끊어 읽고 다른 워크스페이스는 섞이지 않는다`() {
+        val workspace = fixtures.workspace()
+        val projectA = fixtures.project(workspace, "출시")
+        val projectB = fixtures.project(workspace, "운영")
+        val ids = listOf(projectA, projectB, projectA, projectB, projectA).map { requireNotNull(fixtures.note(it).id) }
+        fixtures.note(fixtures.project(fixtures.workspace("남의 팀")), "남의 회의")
+        val workspaceId = requireNotNull(workspace.id)
+        val all = noteQueryDao.findPageByWorkspaceId(workspaceId).notes
+        assertThat(all.map { it.noteId }).containsExactlyInAnyOrderElementsOf(ids)
+
+        val first = noteQueryDao.findPageByWorkspaceId(workspaceId, 2)
+        assertThat(first.hasMore).isTrue()
+        val second = noteQueryDao.findPageByWorkspaceId(workspaceId, 2, first.nextCursor)
+        val third = noteQueryDao.findPageByWorkspaceId(workspaceId, 2, second.nextCursor)
+
+        assertThat(third.hasMore).isFalse()
+        assertThat(first.notes + second.notes + third.notes).isEqualTo(all)
+    }
+
+    @Test
+    fun `쪽 크기가 전건과 같으면 더 없다고 답한다`() {
+        val project = fixtures.project(fixtures.workspace())
+        fixtures.note(project, "하나")
+        fixtures.note(project, "둘")
+
+        val page = noteQueryDao.findPageByProjectId(requireNotNull(project.id), 2)
+
+        assertThat(page.notes).hasSize(2)
+        assertThat(page.hasMore).isFalse()
+        assertThat(page.nextCursor).isNull()
+    }
+
+    @Test
+    fun `참여자와 녹음 지표는 자른 쪽의 노트에 맞게 붙는다`() {
+        val workspace = fixtures.workspace()
+        val project = fixtures.project(workspace)
+        val old = fixtures.note(project, "오래된 회의")
+        val recent = fixtures.note(project, "최근 회의")
+        val oldId = requireNotNull(old.id)
+        val recentId = requireNotNull(recent.id)
+        saveCompletedSession(oldId, Instant.parse("2026-07-15T00:00:00Z"))
+        saveCompletedSession(recentId, Instant.parse("2026-07-16T00:00:00Z"))
+        saveCompletedSession(recentId, Instant.parse("2026-07-16T01:00:00Z"))
+        val alice = fixtures.user("앨리스")
+        val bob = fixtures.user("밥")
+        noteParticipantRepository.saveAll(
+            listOf(
+                NoteParticipant.member(recentId, requireNotNull(alice.id)),
+                NoteParticipant.member(oldId, requireNotNull(bob.id)),
+            ),
+        )
+
+        val first = noteQueryDao.findPageByProjectId(requireNotNull(project.id), 1)
+        val second = noteQueryDao.findPageByProjectId(requireNotNull(project.id), 1, first.nextCursor)
+
+        assertThat(first.notes.single().noteId).isEqualTo(recentId)
+        assertThat(first.notes.single().participants.map { it.name }).containsExactly("앨리스")
+        assertThat(first.notes.single().recordedDurationMs).isEqualTo(20_000)
+        assertThat(second.notes.single().noteId).isEqualTo(oldId)
+        assertThat(second.notes.single().participants.map { it.name }).containsExactly("밥")
+        assertThat(second.notes.single().recordedDurationMs).isEqualTo(10_000)
+        assertThat(second.hasMore).isFalse()
+    }
+
+    /** 커서는 쪽을 자른 SQL 의 정렬 키다 — `meetingStartedAt` 컬럼이 null 이라 세션 시각으로 정렬된 노트가 경계에 걸려도 같다. */
+    @Test
+    fun `컬럼이 비어 세션 시각으로 정렬된 노트가 쪽 경계에 걸려도 커서는 정렬 키와 같다`() {
+        val project = fixtures.project(fixtures.workspace())
+        val projectId = requireNotNull(project.id)
+        val sessionStart = Instant.parse("2026-07-15T00:00:00Z")
+        val legacy = fixtures.note(project, "컬럼 없는 회의")
+        val newer = fixtures.note(project, "더 늦은 회의")
+        val older = fixtures.note(project, "더 이른 회의")
+        saveCompletedSession(requireNotNull(legacy.id), sessionStart)
+        saveCompletedSession(requireNotNull(newer.id), sessionStart.plusSeconds(3600))
+        saveCompletedSession(requireNotNull(older.id), sessionStart.minusSeconds(3600))
+        val all = noteQueryDao.findPageByProjectId(projectId).notes
+        assertThat(all.map { it.noteId }).containsExactly(newer.id, legacy.id, older.id)
+
+        val first = noteQueryDao.findPageByProjectId(projectId, 2)
+
+        assertThat(first.notes.map { it.noteId }).containsExactly(newer.id, legacy.id)
+        assertThat(first.nextCursor).isEqualTo(NoteListCursor(sessionStart, requireNotNull(legacy.id)))
+        val second = noteQueryDao.findPageByProjectId(projectId, 2, first.nextCursor)
+        assertThat(first.notes + second.notes).isEqualTo(all)
+    }
+
+    @Test
+    fun `쪽 크기 없이 커서만 주면 커서 뒤의 전건을 돌려준다`() {
+        val project = fixtures.project(fixtures.workspace())
+        val projectId = requireNotNull(project.id)
+        val start = Instant.parse("2026-07-15T00:00:00Z")
+        val notes = (0L..3L).map {
+            fixtures.note(project, "회의 $it").also { n ->
+                saveCompletedSession(requireNotNull(n.id), start.plusSeconds(it * 60))
+            }
+        }
+        val all = noteQueryDao.findPageByProjectId(projectId).notes
+        assertThat(all.map { it.noteId }).isEqualTo(notes.map { it.id }.reversed())
+
+        val rest = noteQueryDao.findPageByProjectId(
+            projectId,
+            null,
+            NoteListCursor(start.plusSeconds(120), requireNotNull(notes[2].id)),
+        )
+
+        assertThat(rest.hasMore).isFalse()
+        assertThat(rest.nextCursor).isNull()
+        assertThat(rest.notes.map { it.noteId }).containsExactly(notes[1].id, notes[0].id)
     }
 
     private fun saveCompletedSession(noteId: String, startedAt: Instant): TranscriptionSession {

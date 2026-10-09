@@ -10,6 +10,8 @@ import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.GetWorkspaceNotesService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
+import com.heymoa.note.application.dto.NoteListCursor
+import com.heymoa.note.application.dto.NoteListPage
 import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.NoteResult
@@ -27,6 +29,7 @@ import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.NoteDocumentation
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
@@ -49,7 +52,9 @@ import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
 import org.springframework.restdocs.request.ParameterDescriptor
+import org.springframework.restdocs.request.RequestDocumentation.parameterWithName
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.restdocs.snippet.Snippet
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -118,27 +123,46 @@ class NoteControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `워크스페이스의 노트 목록을 조회한다`() {
         every {
-            getWorkspaceNotesService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID)
-        } returns listOf(noteProjection())
+            getWorkspaceNotesService(
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.WORKSPACE_ID,
+                20,
+                DocsFixtures.OCCURRED_AT,
+                DocsFixtures.NOTE_ID,
+            )
+        } returns NoteListPage(
+            listOf(noteProjection()),
+            hasMore = true,
+            nextCursor = NoteListCursor(DocsFixtures.OCCURRED_AT, DocsFixtures.NOTE_ID),
+        )
 
         mockMvc.perform(
-            get("/v1/workspaces/{workspaceId}/notes", DocsFixtures.WORKSPACE_ID).accept(MediaType.APPLICATION_JSON),
+            get("/v1/workspaces/{workspaceId}/notes", DocsFixtures.WORKSPACE_ID)
+                .param("limit", "20")
+                .param("afterSortedAt", DocsFixtures.OCCURRED_AT.toString())
+                .param("afterNoteId", DocsFixtures.NOTE_ID)
+                .accept(MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.notes[0].noteId").value(DocsFixtures.NOTE_ID))
+            .andExpect(jsonPath("$.data.hasMore").value(true))
+            .andExpect(jsonPath("$.data.nextSortedAt").value(DocsFixtures.OCCURRED_AT.toString()))
+            .andExpect(jsonPath("$.data.nextNoteId").value(DocsFixtures.NOTE_ID))
             .andExpect(jsonPath("$.data.notes[0].projectName").value(DocsFixtures.PROJECT_NAME))
             .andDo(
                 document(
                     identifier = "getWorkspaceNotes_Success",
                     resourceDetails = noteResource(
                         "워크스페이스 노트 목록 조회",
-                        "워크스페이스의 모든 프로젝트를 가로지르는 노트 목록. 정렬 규칙은 프로젝트 단위 조회와 같다.",
+                        "워크스페이스의 모든 프로젝트를 가로지르는 노트 목록. 정렬 규칙은 프로젝트 단위 조회와 같다. $PAGING_DESCRIPTION",
                         responseSchema = "NoteListResponse",
                     ),
                     snippets = arrayOf(
                         pathParameters(tsidParameter("workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID)),
+                        queryParameters(*pagingParameters().toTypedArray()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
+                                *pagingResponseFields().toTypedArray(),
                                 fieldWithPath("data.notes").description("노트 목록").docsField(JsonFieldType.ARRAY),
                                 *NoteDocumentation.noteListResponseFields("data.notes[]").toTypedArray(),
                             ).toTypedArray(),
@@ -153,13 +177,16 @@ class NoteControllerDocsTest : AbstractDocsTest() {
     fun `프로젝트의 노트 목록을 조회한다`() {
         every {
             getNotesService(DocsFixtures.MEMBER_ID, DocsFixtures.PROJECT_ID)
-        } returns listOf(noteProjection())
+        } returns NoteListPage(listOf(noteProjection()), hasMore = false, nextCursor = null)
 
         mockMvc.perform(
             get("/v1/projects/{projectId}/notes", DocsFixtures.PROJECT_ID).accept(MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.notes[0].noteId").value(DocsFixtures.NOTE_ID))
+            .andExpect(jsonPath("$.data.hasMore").value(false))
+            .andExpect(jsonPath("$.data.nextSortedAt").value(nullValue()))
+            .andExpect(jsonPath("$.data.nextNoteId").value(nullValue()))
             .andExpect(jsonPath("$.data.notes[0].meetingStatus").value("IN_PROGRESS"))
             .andExpect(jsonPath("$.data.notes[0].meetingStartedAt").value(DocsFixtures.OCCURRED_AT.toString()))
             .andExpect(jsonPath("$.data.notes[0].lastRecordedAt").value(DocsFixtures.OCCURRED_AT.toString()))
@@ -170,13 +197,15 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                     identifier = "getNotes_Success",
                     resourceDetails = noteResource(
                         "노트 목록 조회",
-                        "프로젝트의 노트 목록을 조회한다. 회의를 기록하기 시작한 시각 내림차순이고, 한 번도 기록하지 않은 노트는 만든 시각으로 선다.",
+                        "프로젝트의 노트 목록을 조회한다. 회의를 기록하기 시작한 시각 내림차순이고, 한 번도 기록하지 않은 노트는 만든 시각으로 선다. $PAGING_DESCRIPTION",
                         responseSchema = "NoteListResponse",
                     ),
                     snippets = arrayOf(
                         pathParameters(projectIdParameter()),
+                        queryParameters(*pagingParameters().toTypedArray()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
+                                *pagingResponseFields().toTypedArray(),
                                 fieldWithPath("data.notes").description("노트 목록").docsField(JsonFieldType.ARRAY),
                                 *NoteDocumentation.noteListResponseFields("data.notes[]").toTypedArray(),
                             ).toTypedArray(),
@@ -184,6 +213,52 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
+    }
+
+    @Test
+    @WithMockMember
+    fun `노트 목록의 쪽 크기가 범위를 벗어나면 잘못된 요청을 응답한다`() {
+        listOf("0", "101").forEach { limit ->
+            mockMvc.perform(
+                get("/v1/projects/{projectId}/notes", DocsFixtures.PROJECT_ID)
+                    .param("limit", limit)
+                    .accept(MediaType.APPLICATION_JSON),
+            ).andExpect(status().isBadRequest)
+            mockMvc.perform(
+                get("/v1/workspaces/{workspaceId}/notes", DocsFixtures.WORKSPACE_ID)
+                    .param("limit", limit)
+                    .accept(MediaType.APPLICATION_JSON),
+            ).andExpect(status().isBadRequest)
+        }
+
+        verify(exactly = 0) { getNotesService(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { getWorkspaceNotesService(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `노트 목록의 커서 시각이 지원 범위 밖이면 잘못된 요청을 응답한다`() {
+        listOf(
+            "+1000000000-01-01T00:00:00Z",
+            "1969-12-31T23:59:59.999999Z",
+            "+10000-01-01T00:00:00Z",
+        ).forEach { afterSortedAt ->
+            mockMvc.perform(
+                get("/v1/projects/{projectId}/notes", DocsFixtures.PROJECT_ID)
+                    .param("afterSortedAt", afterSortedAt)
+                    .param("afterNoteId", DocsFixtures.NOTE_ID)
+                    .accept(MediaType.APPLICATION_JSON),
+            ).andExpect(status().isBadRequest)
+            mockMvc.perform(
+                get("/v1/workspaces/{workspaceId}/notes", DocsFixtures.WORKSPACE_ID)
+                    .param("afterSortedAt", afterSortedAt)
+                    .param("afterNoteId", DocsFixtures.NOTE_ID)
+                    .accept(MediaType.APPLICATION_JSON),
+            ).andExpect(status().isBadRequest)
+        }
+
+        verify(exactly = 0) { getNotesService(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { getWorkspaceNotesService(any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -292,7 +367,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 listOf(titleRequestField()),
             )
 
-            every { getNotesService(any(), any()) } throws exception
+            every { getNotesService(any(), any(), any(), any(), any()) } throws exception
             mockMvc.perform(
                 get("/v1/projects/{projectId}/notes", DocsFixtures.PROJECT_ID)
                     .accept(MediaType.APPLICATION_JSON),
@@ -301,7 +376,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 code,
                 "getNotes_$suffix",
                 "노트 목록 조회",
-                "프로젝트의 노트 목록을 조회한다. 회의를 기록하기 시작한 시각 내림차순이고, 한 번도 기록하지 않은 노트는 만든 시각으로 선다.",
+                "프로젝트의 노트 목록을 조회한다. 회의를 기록하기 시작한 시각 내림차순이고, 한 번도 기록하지 않은 노트는 만든 시각으로 선다. $PAGING_DESCRIPTION",
                 pathParameters = listOf(projectIdParameter()),
             )
         }
@@ -475,6 +550,45 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             responseSchema?.let { responseSchema(Schema(it)) }
         }
 
+    private fun pagingParameters(): List<ParameterDescriptor> = listOf(
+        parameterWithName("limit")
+            .description("한 쪽 크기. 보내지 않으면 쪽으로 끊지 않고 커서 뒤(커서도 없으면 처음부터)의 전건을 돌려준다")
+            .docsParameter(optional = true, example = 20, minimum = 1, maximum = 100),
+        parameterWithName("afterSortedAt")
+            .description(
+                "이어 읽기 커서의 정렬 시각(1970-01-01T00:00:00Z ~ 9999-12-31T23:59:59.999999Z, 밖이면 짝 여부와 무관하게 400). 응답의 nextSortedAt 을 그대로 보낸다. afterNoteId 와 함께 보낸다",
+            )
+            .docsParameter(optional = true, example = DocsFixtures.OCCURRED_AT.toString(), format = "date-time"),
+        parameterWithName("afterNoteId")
+            .description("커서의 짝. 같은 시각 안에서 이 id 보다 작은 것부터. 응답의 nextNoteId 를 그대로 보낸다")
+            .docsParameter(optional = true, example = DocsFixtures.NOTE_ID, pattern = DocsFixtures.TSID_PATTERN),
+    )
+
+    private fun pagingResponseFields(): List<FieldDescriptor> = listOf(
+        fieldWithPath("data.hasMore")
+            .description("뒤에 더 있는지. limit 을 보내지 않았으면 항상 false")
+            .docsField(JsonFieldType.BOOLEAN, example = false),
+        // 마지막 쪽에서는 null 이라 restdocs 검증상 optional 이지만 키는 항상 있으므로 계약은 required 다.
+        fieldWithPath("data.nextSortedAt")
+            .description("다음 요청의 afterSortedAt. hasMore 가 false 면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                example = DocsFixtures.OCCURRED_AT.toString(),
+                format = "date-time",
+                contractRequired = true,
+            ),
+        tsidField(
+            "data.nextNoteId",
+            "다음 요청의 afterNoteId. hasMore 가 false 면 null",
+            DocsFixtures.NOTE_ID,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
+    )
+
     private fun titleRequestField(): FieldDescriptor = fieldWithPath("title")
         .description("노트 제목")
         .docsField(
@@ -591,3 +705,6 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         ),
     )
 }
+
+private const val PAGING_DESCRIPTION =
+    "limit 과 (afterSortedAt, afterNoteId) 커서로 쪽을 끊을 수 있다. 커서는 둘을 함께 보내며, 유효한 커서 값 중 하나만 오면 처음부터 읽는다(범위 밖 시각은 먼저 400). limit 이 없으면 커서 뒤의 전건을 돌려준다."

@@ -2,6 +2,7 @@ package com.heymoa.note.presentation.api
 
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
+import com.heymoa.common.presentation.api.validation.DbInstant
 import com.heymoa.note.application.CreateNoteService
 import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.GetNoteService
@@ -10,11 +11,12 @@ import com.heymoa.note.application.GetWorkspaceNotesService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
 import com.heymoa.note.application.dto.UpdateNoteCommand
-import com.heymoa.note.presentation.api.dto.NoteListItemResponse
 import com.heymoa.note.presentation.api.dto.NoteListResponse
 import com.heymoa.note.presentation.api.dto.NoteRequest
 import com.heymoa.note.presentation.api.dto.NoteResponse
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -24,7 +26,9 @@ import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.time.Instant
 
 @RestController
 class NoteController(
@@ -46,14 +50,20 @@ class NoteController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(NoteResponse.from(result)))
     }
 
+    /**
+     * 커서는 `afterSortedAt`·`afterNoteId` 를 함께 보낸다. 유효한 값 중 하나만 오면 처음부터 읽고, 범위 밖 시각은
+     * 짝 여부와 무관하게 먼저 400 이다. `limit` 이 없으면 커서 뒤(커서도 없으면 처음부터)의 전건이다.
+     */
     @GetMapping("/v1/projects/{projectId}/notes")
     fun getNotes(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable projectId: String,
+        @RequestParam(required = false) @Min(1) @Max(MAX_LIMIT) limit: Int?,
+        @RequestParam(required = false) @DbInstant afterSortedAt: Instant?,
+        @RequestParam(required = false) afterNoteId: String?,
     ): ResponseEntity<AppResponse<NoteListResponse>> {
-        val results = getNotesService(principal.userId, projectId)
-        val notes = results.map(NoteListItemResponse::from)
-        return ResponseEntity.ok(AppResponse.success(NoteListResponse(notes)))
+        val page = getNotesService(principal.userId, projectId, limit, afterSortedAt, afterNoteId)
+        return ResponseEntity.ok(AppResponse.success(NoteListResponse.from(page)))
     }
 
     /**
@@ -64,10 +74,12 @@ class NoteController(
     fun getWorkspaceNotes(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable workspaceId: String,
+        @RequestParam(required = false) @Min(1) @Max(MAX_LIMIT) limit: Int?,
+        @RequestParam(required = false) @DbInstant afterSortedAt: Instant?,
+        @RequestParam(required = false) afterNoteId: String?,
     ): ResponseEntity<AppResponse<NoteListResponse>> {
-        val results = getWorkspaceNotesService(principal.userId, workspaceId)
-        val notes = results.map(NoteListItemResponse::from)
-        return ResponseEntity.ok(AppResponse.success(NoteListResponse(notes)))
+        val page = getWorkspaceNotesService(principal.userId, workspaceId, limit, afterSortedAt, afterNoteId)
+        return ResponseEntity.ok(AppResponse.success(NoteListResponse.from(page)))
     }
 
     @GetMapping("/v1/notes/{noteId}")
@@ -98,5 +110,9 @@ class NoteController(
         deleteNoteService(principal.userId, noteId)
 
         return ResponseEntity.noContent().build()
+    }
+
+    private companion object {
+        const val MAX_LIMIT = 100L
     }
 }
