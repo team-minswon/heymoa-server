@@ -400,4 +400,139 @@ class UtteranceAccumulatorTest :
                 cutMs.shouldBeNull()
             }
         }
+
+        describe("길이 상한이 있는 발화 누적기는") {
+            val cap = 10_000L
+
+            // 어절마다 400ms 말하고 100ms 쉰다. 숨 쉴 틈 없이 이어 말해 업체가 발화 끝을 안 주는 구간과 같다
+            fun speech(count: Int, from: Int = 0, shiftMs: Long = 0, text: (Int) -> String = { " 말$it" }) =
+                (from until from + count).map { i ->
+                    token(text(i), i * 500L + shiftMs, i * 500L + shiftMs + 400, true)
+                }
+
+            fun UtteranceAccumulator.feedOneByOne(tokens: List<TranscriptToken>) =
+                tokens.flatMap { accept(listOf(it)) { ms -> ms }.completed }
+
+            fun spokenAs(tokens: List<TranscriptToken>) = tokens.joinToString("") { it.text }.trim()
+
+            it("상한 안이면 쪼개지 않는다") {
+                val accumulator = UtteranceAccumulator(cap)
+
+                accumulator.feedOneByOne(speech(19)).shouldBeEmpty()
+            }
+
+            it("상한이 0이면 끈다") {
+                val accumulator = UtteranceAccumulator(0)
+
+                accumulator.feedOneByOne(speech(120)).shouldBeEmpty()
+            }
+
+            // 유실도 중복도 없이 이어져야 배포 때 이음매와 화면의 글이 어긋나지 않는다
+            it("한 어절씩 받아도 모든 조각이 상한 안이고 글자가 하나도 안 빠지고 안 겹친다") {
+                val accumulator = UtteranceAccumulator(cap)
+                val tokens = speech(120)
+
+                val pieces = accumulator.feedOneByOne(tokens)
+                val rest = checkNotNull(accumulator.drain { it })
+
+                (pieces.size >= 5) shouldBe true
+                (pieces + rest).joinToString(" ") { it.text } shouldBe spokenAs(tokens)
+                pieces.forEach {
+                    (it.endedAtMs - it.startedAtMs <= cap) shouldBe true
+                    it.cutByLength shouldBe true
+                    it.tokens.size shouldBe it.spans.size
+                }
+                (pieces + rest).zipWithNext().forEach { (a, b) -> (a.endedAtMs <= b.startedAtMs) shouldBe true }
+                rest.cutByLength shouldBe false
+            }
+
+            it("쉼이 가장 긴 자리에서 자른다") {
+                val accumulator = UtteranceAccumulator(cap)
+                // 말12 와 말13 사이에 1.5초 쉰다
+                val tokens = speech(13) + speech(5, from = 13, shiftMs = 1_500)
+
+                val piece = accumulator.feedOneByOne(tokens).single()
+
+                piece.text shouldBe spokenAs(speech(13))
+                accumulator.accept(emptyList()) { it }.confirmedText shouldBe spokenAs(speech(5, from = 13))
+            }
+
+            it("문장부호로 끝난 어절 뒤를 더 긴 쉼보다 먼저 고른다") {
+                val accumulator = UtteranceAccumulator(cap)
+                val tokens = speech(16, text = { if (it == 11) " 말11." else " 말$it" }) +
+                    speech(2, from = 16, shiftMs = 1_500)
+
+                val piece = accumulator.feedOneByOne(tokens).single()
+
+                piece.text shouldBe spokenAs(speech(12, text = { if (it == 11) " 말11." else " 말$it" }))
+            }
+
+            // 배포 때 쥐고 있던 토큰을 풀면 상한을 넘는 확정과 끝 표시가 한 번에 온다
+            it("상한을 넘는 확정과 끝 표시가 한 응답에 오면 끝 표시 전에 먼저 쪼갠다") {
+                val accumulator = UtteranceAccumulator(cap)
+                val tokens = speech(60)
+
+                val completed = accumulator.accept(tokens + token(TranscriptToken.END_MARKER, 29_900, 29_900, true)) {
+                    it
+                }
+                    .completed
+
+                completed.size shouldBe 3
+                completed.map { it.cutByLength } shouldBe listOf(true, true, false)
+                completed.forEach { (it.endedAtMs - it.startedAtMs <= cap) shouldBe true }
+                completed.joinToString(" ") { it.text } shouldBe spokenAs(tokens)
+            }
+
+            it("쪼갠 뒤에도 확정 전 말은 그대로 남는다") {
+                val accumulator = UtteranceAccumulator(cap)
+
+                val result = accumulator.accept(speech(21) + token(" 비확정", 10_400, 10_800, false)) { it }
+
+                result.completed.size shouldBe 1
+                result.confirmedText shouldBe "말20"
+                result.pendingText shouldBe " 비확정"
+                result.discardedPartials shouldBe 0
+            }
+
+            it("발화 끝 표시로 닫은 발화는 길이로 자른 것이 아니다") {
+                val accumulator = UtteranceAccumulator(cap)
+
+                val result = accumulator.accept(speech(2) + token(TranscriptToken.END_MARKER, 900, 900, true)) { it }
+
+                result.completed.single().cutByLength shouldBe false
+            }
+
+            // 배포 때 옛 스트림이 상한에서 자르는 경로. 쪼갠 뒤 남은 확정만 보고 마지막 어절 앞에서 자른다
+            it("쪼갠 뒤 마지막 어절 앞에서 자르면 앞서 쪼갠 조각과 이어 붙여 하나도 안 빠진다") {
+                val accumulator = UtteranceAccumulator(cap)
+                val tokens = speech(30)
+
+                val pieces = accumulator.feedOneByOne(tokens)
+                val (rest, cutMs) = accumulator.cutBeforeLastWord({ it }, notBeforeMs = 0)
+
+                cutMs shouldBe 29 * 500L
+                (pieces.map { it.text } + rest.shouldNotBeNull().text + "말29").joinToString(" ") shouldBe
+                    spokenAs(tokens)
+            }
+
+            it("공백 없는 말이어도 상한을 지킨다") {
+                val accumulator = UtteranceAccumulator(cap)
+                val tokens = speech(60, text = { "음$it" })
+
+                val pieces = accumulator.feedOneByOne(tokens)
+                val rest = checkNotNull(accumulator.drain { it })
+
+                pieces.forEach { (it.endedAtMs - it.startedAtMs <= cap) shouldBe true }
+                (pieces + rest).joinToString("") { it.text } shouldBe spokenAs(tokens)
+            }
+
+            it("자를 자리가 없으면 그대로 둔다") {
+                val accumulator = UtteranceAccumulator(cap)
+
+                val result = accumulator.accept(listOf(token(" 길다", 0, 15_000, true))) { it }
+
+                result.completed.shouldBeEmpty()
+                result.confirmedText shouldBe "길다"
+            }
+        }
     })

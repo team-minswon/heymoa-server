@@ -13,12 +13,20 @@ package com.heymoa.transcription.domain
  *
  * 화면으로 나가는 것 = confirmed + partial
  * 발화 끝 표시가 오면 = confirmed 를 한 행으로 내고 둘 다 비운다
+ * 확정이 [maxUtteranceMs] 를 넘으면 = 끝 표시가 없어도 앞부분을 한 행으로 내고 뒤는 남긴다
  * ```
  *
  * 비확정을 저장하지 않는 이유는 값이 바뀔 때마다 UPDATE 가 나가고 어느 것도 최종이
  * 아니기 때문이다. `is_final` 과 `<end>` 가 다른 질문인 것은 [TranscriptToken] 에 있다.
+ *
+ * 업체는 침묵이 아니라 의미로 끊어서 쉬지 않고 말하면 `<end>` 가 안 온다. 그대로 두면 확정 토큰이 메모리에만 계속 쌓여 한 발화가
+ * 수 분에 이르고(실측 최장 579초), 서버가 죽으면 그만큼이 DB 에 없다. 그래서 길이는 여기서 막는다. 모든 [accept] 가 끝나면
+ * 확정은 늘 [maxUtteranceMs] 이하이므로 [drain]·[cutBeforeLastWord] 는 길이를 따로 보지 않는다.
  */
-class UtteranceAccumulator {
+class UtteranceAccumulator(
+    /** 확정 토큰이 덮는 시간(스트림 시계 ms)이 이를 넘으면 쪼갠다. 0 이하면 끈다. */
+    private val maxUtteranceMs: Long = 0,
+) {
     data class Utterance(
         val text: String,
         /** 회의 축. 첫 토큰의 시작을 스트림 시계로 옮긴 값이다. */
@@ -28,6 +36,11 @@ class UtteranceAccumulator {
         val tokens: List<TranscriptToken>,
         /** [tokens] 와 같은 순서로, 토큰마다 회의 축 시각. */
         val spans: List<Span>,
+        /**
+         * 발화 끝 표시가 아니라 길이 상한으로 낸 앞부분이다. 말이 끝난 자리가 아니라 우리가 자른 자리라서, 이 행이 저장되는 시각은
+         * 끝난 시각보다 한참 늦다 — 발화 끝에서 저장까지를 재는 지표에 넣으면 지연이 부풀어 보인다.
+         */
+        val cutByLength: Boolean = false,
     ) {
         /**
          * [covered] 안에서 시작하는 말을 뺀다. 다 빠지면 `null`. 같은 세션의 발화는 시간이 안 겹치므로 겹친 말은
@@ -45,6 +58,7 @@ class UtteranceAccumulator {
                 endedAtMs = if (keep.last() == tokens.lastIndex) endedAtMs else spans[keep.last()].endedAtMs,
                 tokens = kept,
                 spans = keep.map(spans::get),
+                cutByLength = cutByLength,
             )
         }
     }
@@ -70,7 +84,7 @@ class UtteranceAccumulator {
          * 목록인 이유는 한 응답에 발화 끝 표시가 둘 이상 오기 때문이다. 두 사람이 거의
          * 동시에 말을 맺으면 그렇게 온다 — 한 사람이 문장을 끝내고 다른 사람이 곧바로
          * 「네」로 받는, 회의에서 가장 흔한 장면이다. 하나만 담으면 뒤엣것이 앞엣것을 덮어
-         * 내용을 버리고 맞장구만 남는다.
+         * 내용을 버리고 맞장구만 남는다. 길이 상한으로 쪼갠 앞부분들도 시간 순으로 여기 들어간다.
          */
         val completed: List<Utterance>,
         /**
@@ -104,13 +118,16 @@ class UtteranceAccumulator {
                 token.isMarker -> {
                     val pending = partial.size
                     val pendingMs = partialSpanMs(toMeetingMs)
+                    // 한 응답에 상한을 넘는 확정과 끝 표시가 같이 오면(배포 때 쥐고 있던 토큰을 풀 때) 끝 표시로 통째로 내기 전에 먼저 쪼갠다
+                    val pieces = splitOverLength(toMeetingMs)
                     val utterance = take(toMeetingMs)
+                    completed += pieces
                     // 낼 발화가 있으면 비확정이던 말은 같은 응답에서 확정으로 다시 와 있다. 유실은 낼 것이 없을 때만 센다
-                    if (utterance == null) {
+                    if (utterance != null) {
+                        completed += utterance
+                    } else if (pieces.isEmpty()) {
                         discarded += pending
                         discardedMs += pendingMs
-                    } else {
-                        completed += utterance
                     }
                 }
 
@@ -119,6 +136,7 @@ class UtteranceAccumulator {
                 else -> nextPartial += token
             }
         }
+        completed += splitOverLength(toMeetingMs)
 
         // 통째로 교체한다. 다음 응답이 앞의 비확정을 무효로 만든다
         partial = nextPartial
@@ -181,30 +199,84 @@ class UtteranceAccumulator {
     }
 
     /**
+     * 확정이 [maxUtteranceMs] 를 넘는 동안 앞부분을 발화로 낸다. 뒤는 확정으로 남아 이어서 쌓인다. 비확정은 건드리지 않는다.
+     * 자를 자리가 없으면(어절이 하나뿐인 경우 등) 그대로 둔다.
+     */
+    private fun splitOverLength(toMeetingMs: (Long) -> Long): List<Utterance> {
+        if (maxUtteranceMs <= 0) return emptyList()
+        val pieces = mutableListOf<Utterance>()
+        while (confirmed.isNotEmpty() && confirmed.last().endMs - confirmed.first().startMs > maxUtteranceMs) {
+            val cut = lengthCutIndex() ?: break
+            val head = confirmed.subList(0, cut).toList()
+            confirmed.subList(0, cut).clear()
+            build(head, toMeetingMs, cutByLength = true)?.let(pieces::add)
+        }
+        return pieces
+    }
+
+    /**
+     * 뒤 조각의 첫 토큰이 될 자리. 앞 조각이 상한 안이고 너무 짧지 않은 어절 시작 중에서, 앞 토큰이 문장부호로 끝난 곳을 먼저,
+     * 그다음 두 토큰 사이 쉼이 가장 긴 곳을, 같으면 더 뒤를 고른다. 사람이 말을 쉬는 곳이 가장 덜 어색하게 갈린다.
+     *
+     * 앞 조각이 상한의 절반 이상인 자리를 먼저 보고, 없으면 4분의 1, 그래도 없으면 아무 어절이나, 어절이 하나도 없으면(공백 없는 말)
+     * 아무 토큰 경계나 쓴다 — 길이 상한은 [accept] 가 끝난 뒤 늘 지켜져야 하기 때문이다.
+     */
+    private fun lengthCutIndex(): Int? {
+        val first = confirmed.first().startMs
+        fun frontMs(index: Int) = confirmed[index - 1].endMs - first
+
+        val inLimit = (1 until confirmed.size).filter { frontMs(it) <= maxUtteranceMs }
+        val words = inLimit.filter { confirmed[it].text.startsWith(" ") }
+        val pool = words.filter { frontMs(it) >= maxUtteranceMs / 2 }
+            .ifEmpty { words.filter { frontMs(it) >= maxUtteranceMs / 4 } }
+            .ifEmpty { words }
+            .ifEmpty { inLimit }
+        return pool.maxWithOrNull(
+            compareBy(
+                { endsSentence(confirmed[it - 1]) },
+                { confirmed[it].startMs - confirmed[it - 1].endMs },
+                { it },
+            ),
+        )
+    }
+
+    private fun endsSentence(token: TranscriptToken): Boolean = token.text.trimEnd().lastOrNull() in SENTENCE_END
+
+    /** 남은 확정을 다 내고 둘 다 비운다. */
+    private fun take(toMeetingMs: (Long) -> Long): Utterance? {
+        val tokens = confirmed.toList()
+        confirmed.clear()
+        partial = emptyList()
+        return build(tokens, toMeetingMs)
+    }
+
+    /**
      * 회의 축으로는 여기서 옮긴다. 토큰을 받을 때 옮기면 같은 토큰이 스트림이 바뀐 뒤
      * 다시 계산될 여지가 생긴다 — 낼 때 한 번만 옮긴다.
      */
-    private fun take(toMeetingMs: (Long) -> Long): Utterance? {
-        val text = confirmed.joinToString("") { it.text }.trim()
-        if (confirmed.isEmpty() || text.isEmpty()) {
-            confirmed.clear()
-            partial = emptyList()
-            return null
-        }
-        val startMs = confirmed.first().startMs
-        val endMs = confirmed.last().endMs
+    private fun build(
+        tokens: List<TranscriptToken>,
+        toMeetingMs: (Long) -> Long,
+        cutByLength: Boolean = false,
+    ): Utterance? {
+        val text = tokens.joinToString("") { it.text }.trim()
+        if (tokens.isEmpty() || text.isEmpty()) return null
+        val startMs = tokens.first().startMs
+        val endMs = tokens.last().endMs
         val startedAtMs = toMeetingMs(startMs)
-        val utterance = Utterance(
+        return Utterance(
             text = text,
             startedAtMs = startedAtMs,
             // 끝은 배타적이라 마지막 1ms 가 속한 구간으로 되짚는다. 끝 자체를 되짚으면 캡처 구멍 바로 앞에서 끝난 말이
             // 구멍 뒤 닻에 붙어 구멍 길이만큼 늘어난다
             endedAtMs = if (endMs > startMs) maxOf(startedAtMs, toMeetingMs(endMs - 1) + 1) else startedAtMs,
-            tokens = confirmed.toList(),
-            spans = confirmed.map { token -> token.onMeetingAxis(toMeetingMs).let { Span(it.startMs, it.endMs) } },
+            tokens = tokens,
+            spans = tokens.map { token -> token.onMeetingAxis(toMeetingMs).let { Span(it.startMs, it.endMs) } },
+            cutByLength = cutByLength,
         )
-        confirmed.clear()
-        partial = emptyList()
-        return utterance
+    }
+
+    private companion object {
+        val SENTENCE_END = setOf('.', '?', '!', '。', '？', '！')
     }
 }

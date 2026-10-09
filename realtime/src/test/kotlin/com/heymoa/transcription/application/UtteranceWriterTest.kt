@@ -2,6 +2,8 @@ package com.heymoa.transcription.application
 
 import com.heymoa.shared.application.Traffic
 import com.heymoa.support.metrics.MeterCapture
+import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
+import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.domain.TranscriptToken
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -9,6 +11,7 @@ import io.mockk.every
 import io.mockk.mockk
 import org.springframework.context.ApplicationEventPublisher
 import java.time.Clock
+import java.time.Duration
 import java.util.concurrent.locks.ReentrantLock
 
 /** 버려진 발화가 글자 보존 지표(`gap.duration`)에 들어가는지 본다 (APP-877). */
@@ -17,7 +20,11 @@ class UtteranceWriterTest :
         fun token(text: String, startMs: Long, endMs: Long, isFinal: Boolean) =
             TranscriptToken(text, startMs, endMs, isFinal, confidence = null, language = null)
 
-        fun writer(persist: PersistTranscriptSegmentHandler) = UtteranceWriter(
+        fun writer(
+            persist: PersistTranscriptSegmentHandler,
+            maxUtteranceLength: Duration = Duration.ZERO,
+            finalLatency: (Long) -> Duration? = { null },
+        ) = UtteranceWriter(
             sessionId = "0HZX2K7M9Q4AB",
             noteId = "0HZX2K7M9Q4AC",
             lock = ReentrantLock(),
@@ -28,8 +35,9 @@ class UtteranceWriterTest :
             clock = Clock.systemUTC(),
             emit = { true },
             showsPartial = { false },
-            finalLatency = { null },
+            finalLatency = finalLatency,
             onQueued = {},
+            maxUtteranceLength = maxUtteranceLength,
         )
 
         describe("발화 저장 줄이 상한을 넘으면") {
@@ -56,6 +64,38 @@ class UtteranceWriterTest :
                         1_000.0
                     writer.pendingCount() shouldBe 200
                 }
+            }
+        }
+
+        describe("확정이 길이 상한을 넘으면") {
+            it("앞부분을 행으로 저장하되 발화 끝에서 저장까지의 지표에는 넣지 않는다") {
+                val saved = mutableListOf<String>()
+                val persist = mockk<PersistTranscriptSegmentHandler> {
+                    every { this@mockk(any()) } answers {
+                        val utterance = firstArg<PersistTranscriptSegmentCommand>().utterance
+                        TranscriptSegmentResult(
+                            segmentId = "S${saved.size}",
+                            transcriptionSessionId = "0HZX2K7M9Q4AB",
+                            sequence = saved.size.toLong(),
+                            text = utterance.text,
+                            startedAtMs = utterance.startedAtMs,
+                            endedAtMs = utterance.endedAtMs,
+                        ).also { saved += utterance.text }
+                    }
+                }
+                var latencyLookups = 0
+                val writer = writer(persist, Duration.ofSeconds(10)) {
+                    latencyLookups++
+                    null
+                }
+                // 숨 쉴 틈 없이 30초. 업체가 발화 끝을 안 주다가 마지막에 준다
+                val words = (0 until 60).map { i -> token(" 말$i", i * 500L, i * 500L + 400, true) }
+
+                writer.accept(words + token("<end>", 29_900, 29_900, true)) { it }
+
+                saved.size shouldBe 3
+                // 발화 끝 표시로 닫은 마지막 행만 지표에 든다
+                latencyLookups shouldBe 1
             }
         }
 
