@@ -526,13 +526,58 @@ class UtteranceAccumulatorTest :
                 (pieces + rest).joinToString("") { it.text } shouldBe spokenAs(tokens)
             }
 
-            it("자를 자리가 없으면 그대로 둔다") {
+            it("토큰이 하나뿐이면 자를 자리가 없어 그대로 둔다") {
                 val accumulator = UtteranceAccumulator(cap)
 
                 val result = accumulator.accept(listOf(token(" 길다", 0, 15_000, true))) { it }
 
                 result.completed.shouldBeEmpty()
                 result.confirmedText shouldBe "길다"
+            }
+
+            // codex 적대 리뷰(APP-1017) P1. 저장할 때 먼저 저장된 구간 안에서 시작하는 토큰은 다른 부착의 중복으로 지워진다
+            it("토큰 시각이 이웃과 겹쳐도 앞 조각의 끝이 뒤 조각의 시작을 넘지 않는다") {
+                val accumulator = UtteranceAccumulator(cap)
+                // 모든 토큰이 다음 토큰과 100ms 겹친다
+                val tokens = (0 until 120).map { i -> token(" 말$i", i * 500L, i * 500L + 600, true) }
+
+                val pieces = accumulator.feedOneByOne(tokens)
+                val rest = checkNotNull(accumulator.drain { it })
+
+                (pieces.size >= 5) shouldBe true
+                (pieces + rest).zipWithNext().forEach { (a, b) -> (a.endedAtMs <= b.startedAtMs) shouldBe true }
+                // 겹친 구간이 어느 쪽에서도 안 지워지게 하려고 끝만 자르므로 글자는 그대로다
+                (pieces + rest).joinToString(" ") { it.text } shouldBe spokenAs(tokens)
+            }
+
+            // codex 적대 리뷰(APP-1017) P1. 폴백이 저장된 행만 보고 이음매를 정하므로 행에 표시가 남아야 한다
+            it("쪼갠 조각의 마지막 토큰에만 길이로 자른 표시가 남는다") {
+                val accumulator = UtteranceAccumulator(cap)
+                val tokens = speech(60)
+
+                val pieces = accumulator.feedOneByOne(tokens)
+                val rest = checkNotNull(accumulator.drain { it })
+
+                pieces.forEach { piece ->
+                    piece.tokens.last().extra.containsKey(TranscriptToken.CUT_BY_LENGTH) shouldBe true
+                    piece.tokens.dropLast(1).none { it.extra.containsKey(TranscriptToken.CUT_BY_LENGTH) } shouldBe true
+                }
+                rest.tokens.none { it.extra.containsKey(TranscriptToken.CUT_BY_LENGTH) } shouldBe true
+            }
+
+            // codex 적대 리뷰(APP-1017) P2. 첫 토큰이 상한보다 길면 뒤의 말이 영영 안 쪼개지던 결함
+            it("상한보다 긴 첫 토큰이 있어도 뒤의 말은 계속 쪼갠다") {
+                val accumulator = UtteranceAccumulator(cap)
+                accumulator.accept(listOf(token(" 길다", 0, 30_000, true))) { it }
+
+                val pieces = accumulator.feedOneByOne(
+                    (0 until 120).map { i -> token(" 말$i", 30_000 + i * 500L, 30_000 + i * 500L + 400, true) },
+                )
+
+                // 긴 토큰 하나 + 20어절씩 다섯 번 이상
+                (pieces.size >= 6) shouldBe true
+                pieces.drop(1).forEach { (it.endedAtMs - it.startedAtMs <= cap) shouldBe true }
+                accumulator.drain { it }.shouldNotBeNull()
             }
         }
     })

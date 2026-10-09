@@ -1,8 +1,10 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.transcription.application.dto.HandoverCut
+import com.heymoa.transcription.domain.TranscriptToken
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import tools.jackson.databind.ObjectMapper
 
 /**
  * 두 스트림 겹치기의 세션 행 쓰기와 읽기. 드레인하는 옛 부착이 넘기기를 열고 자른 자리를 남기며, 다음 에포크로 붙은 새 부착이
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional
 class TranscriptionHandoverHandler(
     private val sessionRepository: TranscriptionSessionRepository,
     private val segmentRepository: TranscriptSegmentRepository,
+    private val objectMapper: ObjectMapper,
 ) {
     /** 이 [epoch] 가 아직 주인일 때만 열린다. reattach 를 보내기 전에 연다. */
     @Transactional
@@ -61,11 +64,19 @@ class TranscriptionHandoverHandler(
     /**
      * 옛 스트림이 끝내 자른 자리를 안 남겼을 때 대신 쓰는 이음매 — 이 세션에서 가장 늦게 끝난 발화의 끝과 글자. 넘겨받는 부착은
      * 아직 아무것도 안 냈으므로 옛 부착들이 낸 것이다. 저장된 발화의 끝은 발화 끝이다 — 발화 가운데서 자른 것으로 보면 그 뒤로
-     * 밀려 찍힌 옛 끝 발화를 새 말로 보고 한 번 더 남긴다.
+     * 밀려 찍힌 옛 끝 발화를 새 말로 보고 한 번 더 남긴다. 다만 길이 상한으로 쪼갠 행은 발화 끝이 아니다 — 새 스트림의 발화 끝을
+     * 그 행의 끝으로 오인해 이어지는 말을 지우므로 가운데서 자른 것으로 본다.
      */
     @Transactional(readOnly = true)
     fun lastTranscribed(sessionId: String, untilMs: Long?): HandoverCut? =
-        segmentRepository.findLatest(sessionId, untilMs)?.let { HandoverCut(it.endedAtMs, it.text, atEnd = true) }
+        segmentRepository.findLatest(sessionId, untilMs)
+            ?.let { HandoverCut(it.endedAtMs, it.text, atEnd = !cutByLength(it.tokens)) }
+
+    /** 행의 마지막 토큰에 [TranscriptToken.CUT_BY_LENGTH] 가 있으면 길이 상한으로 쪼갠 행이다. */
+    private fun cutByLength(tokensJson: String?): Boolean = tokensJson != null && runCatching {
+        val tokens = objectMapper.readTree(tokensJson)
+        tokens.isArray && tokens.size() > 0 && tokens.get(tokens.size() - 1).has(TranscriptToken.CUT_BY_LENGTH)
+    }.getOrDefault(false)
 
     private companion object {
         /** `handover_tail` 열 길이. 이음매는 끝 12자만 본다. */
