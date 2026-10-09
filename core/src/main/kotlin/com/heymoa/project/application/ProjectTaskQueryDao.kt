@@ -2,13 +2,24 @@ package com.heymoa.project.application
 
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
+import com.heymoa.project.application.dto.WorkspaceTaskCursor
+import com.heymoa.project.application.dto.WorkspaceTaskFilter
+import com.heymoa.project.application.dto.WorkspaceTaskPage
 
 interface ProjectTaskQueryDao {
     /** 프로젝트의 할 일 전체를 ID 오름차순으로. 완료·취소한 할 일도 상태와 함께 싣습니다. */
     fun tasks(projectId: String): List<ProjectTaskResult>
 
-    /** 워크스페이스의 할 일 전체를 ID 오름차순으로. 프로젝트마다 나눠 받던 것을 한 번에 받습니다. */
-    fun workspaceTasks(workspaceId: String): List<ProjectTaskResult>
+    /**
+     * 워크스페이스의 할 일 한 쪽을 `(기한 오름차순·기한 없음 뒤, ID 오름차순)` 으로. [limit] 이 없으면 [after] 뒤의 전건이다.
+     * 정렬 키에 글 내용을 넣지 않는다 — DB 콜레이션과 브라우저의 한국어 정렬이 같지 않아 쪽 경계가 어긋난다.
+     */
+    fun workspaceTaskPage(
+        workspaceId: String,
+        filter: WorkspaceTaskFilter,
+        limit: Int?,
+        after: WorkspaceTaskCursor?,
+    ): WorkspaceTaskPage
 
     /**
      * 워크스페이스의 미완료 할 일 한 페이지를 ID 오름차순으로. [projectId] 가 있으면 그 프로젝트만이고, `after` 다음부터

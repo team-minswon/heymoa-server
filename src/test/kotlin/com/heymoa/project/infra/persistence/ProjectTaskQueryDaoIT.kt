@@ -1,10 +1,21 @@
 package com.heymoa.project.infra.persistence
 
+import com.heymoa.analysis.domain.Assignee
+import com.heymoa.diarization.application.SpeakerAssignmentRepository
+import com.heymoa.diarization.domain.SpeakerAssignment
+import com.heymoa.note.application.NoteParticipantRepository
+import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.project.application.ProjectTaskQueryDao
+import com.heymoa.project.application.dto.WorkspaceTaskCursor
+import com.heymoa.project.application.dto.WorkspaceTaskFilter
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.application.TranscriptSegmentRepository
+import com.heymoa.transcription.domain.TranscriptSegment
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.time.LocalDate
 
 /**
  * 워크스페이스 단위 할 일 조회가 **프로젝트 경계를 넘고 워크스페이스 경계는 안 넘는지** 본다.
@@ -13,8 +24,16 @@ import org.junit.jupiter.api.Test
  * 인덱스로** 프로젝트를 대조해 이름을 붙였다 — 요청 하나가 실패해 배열이 밀리면 남의 프로젝트
  * 이름이 붙는다. 이름이 행에 실리는지도 여기서 못 박는다.
  */
-class ProjectTaskQueryDaoIT(private val tasks: ProjectTaskQueryDao, private val fixtures: Fixtures) :
-    AbstractIntegrationTest() {
+class ProjectTaskQueryDaoIT(
+    private val tasks: ProjectTaskQueryDao,
+    private val fixtures: Fixtures,
+    private val segments: TranscriptSegmentRepository,
+    private val participants: NoteParticipantRepository,
+    private val labels: SpeakerAssignmentRepository,
+) : AbstractIntegrationTest() {
+    private val all = WorkspaceTaskFilter()
+    private fun d(day: Int) = LocalDate.of(2026, 10, day)
+
     @Test
     fun `워크스페이스의 할 일을 프로젝트를 가로질러 조회하고 프로젝트 이름을 싣는다`() {
         val workspace = fixtures.workspace()
@@ -25,7 +44,7 @@ class ProjectTaskQueryDaoIT(private val tasks: ProjectTaskQueryDao, private val 
         fixtures.task(requireNotNull(ops.id), "알람 정리")
         fixtures.task(requireNotNull(fixtures.project(otherWorkspace).id), "남의 할 일")
 
-        val found = tasks.workspaceTasks(requireNotNull(workspace.id))
+        val found = tasks.workspaceTaskPage(requireNotNull(workspace.id), all, null, null).tasks
 
         assertThat(found.map { it.content }).containsExactlyInAnyOrder("배포 체크리스트", "알람 정리")
         assertThat(found.single { it.content == "배포 체크리스트" }.projectName).isEqualTo("출시")
@@ -46,5 +65,123 @@ class ProjectTaskQueryDaoIT(private val tasks: ProjectTaskQueryDao, private val 
 
         assertThat(found.map { it.content }).containsExactly("배포 체크리스트")
         assertThat(found.single().projectName).isEqualTo("출시")
+    }
+
+    /** 정렬 축은 (기한, id) 이고 기한 없음이 뒤다. 쪽을 이어 붙인 것이 한 번에 읽은 것과 같아야 하고, 같은 기한·기한 없음이 쪽 경계를 가른다. */
+    @Test
+    fun `기한 순으로 쪽을 이어 읽어도 한 번에 읽은 순서와 같고 빠지거나 겹치지 않는다`() {
+        val created = fixtures.workspace()
+        val workspace = requireNotNull(created.id)
+        val project = requireNotNull(fixtures.project(created).id)
+        val dues = listOf(d(5), null, d(3), d(3), null, d(3), d(9), null, d(5))
+        dues.forEachIndexed { i, due -> fixtures.task(project, "할 일 $i", due = due) }
+
+        val whole = tasks.workspaceTaskPage(workspace, all, null, null).tasks
+        assertThat(whole.map { it.due })
+            .isEqualTo(dues.filterNotNull().sorted() + dues.filter { it == null })
+        assertThat(whole.filter { it.due == d(3) }.map { it.taskId }).isSorted
+
+        for (size in 1..4) {
+            val walked = mutableListOf<String>()
+            var cursor: WorkspaceTaskCursor? = null
+            do {
+                val page = tasks.workspaceTaskPage(workspace, all, size, cursor)
+                assertThat(page.tasks.size).isLessThanOrEqualTo(size)
+                walked += page.tasks.map { it.taskId }
+                cursor = page.nextCursor
+                assertThat(page.hasMore).isEqualTo(cursor != null)
+                assertThat(page.totalCount).isEqualTo(dues.size.toLong())
+            } while (cursor != null)
+            assertThat(walked).describedAs("쪽 크기 $size").isEqualTo(whole.map { it.taskId })
+        }
+    }
+
+    @Test
+    fun `딱 맞게 끝나는 쪽은 뒤에 더 있다고 하지 않는다`() {
+        val created = fixtures.workspace()
+        val workspace = requireNotNull(created.id)
+        val project = requireNotNull(fixtures.project(created).id)
+        repeat(3) { fixtures.task(project, "할 일 $it") }
+
+        val page = tasks.workspaceTaskPage(workspace, all, 3, null)
+
+        assertThat(page.tasks).hasSize(3)
+        assertThat(page.hasMore).isFalse()
+        assertThat(page.nextCursor).isNull()
+    }
+
+    @Test
+    fun `상태별 개수는 상태를 뺀 거르기 안에서 세고 전체 수는 현재 상태의 수다`() {
+        val workspace = fixtures.workspace()
+        val wid = requireNotNull(workspace.id)
+        val launch = requireNotNull(fixtures.project(workspace, "출시").id)
+        val ops = requireNotNull(fixtures.project(workspace, "운영").id)
+        repeat(3) { fixtures.task(launch, "진행 $it") }
+        fixtures.task(launch, "완료", KnowledgeTaskStatus.COMPLETED)
+        fixtures.task(ops, "운영 완료", KnowledgeTaskStatus.COMPLETED)
+        fixtures.task(ops, "운영 취소", KnowledgeTaskStatus.CANCELLED)
+
+        val open = tasks.workspaceTaskPage(wid, WorkspaceTaskFilter(status = KnowledgeTaskStatus.OPEN), 2, null)
+        assertThat(open.tasks).hasSize(2)
+        assertThat(open.hasMore).isTrue()
+        assertThat(open.totalCount).isEqualTo(3)
+        assertThat(open.counts).isEqualTo(com.heymoa.project.application.dto.TaskStatusCounts(3, 2, 1))
+
+        val inOps = tasks.workspaceTaskPage(
+            wid,
+            WorkspaceTaskFilter(status = KnowledgeTaskStatus.COMPLETED, projectId = ops),
+            10,
+            null,
+        )
+        assertThat(inOps.tasks.map { it.content }).containsExactly("운영 완료")
+        assertThat(inOps.totalCount).isEqualTo(1)
+        assertThat(inOps.counts).isEqualTo(com.heymoa.project.application.dto.TaskStatusCounts(0, 1, 1))
+
+        // 상태를 안 걸고 전건을 읽으면 행에서 센다. 걸었을 때와 같아야 한다.
+        val everything = tasks.workspaceTaskPage(wid, all, null, null)
+        assertThat(everything.counts).isEqualTo(com.heymoa.project.application.dto.TaskStatusCounts(3, 2, 1))
+        assertThat(everything.totalCount).isEqualTo(6)
+    }
+
+    /** 「내 할 일」은 푼 담당이 그 계정인 것이다 — 저장된 USER 와, 라벨이 그 계정으로 풀리는 것. */
+    @Test
+    fun `내 할 일은 저장된 담당과 라벨이 나로 풀리는 담당을 함께 든다`() {
+        val f = fixtures.memberWithNote()
+        val other = fixtures.user()
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        listOf("S1", "S2", "S3").forEachIndexed { i, label ->
+            segments.save(
+                TranscriptSegment.create(session, f.noteId, i + 1L, "발언", i * 100L, i * 100L + 99)
+                    .apply { assignSpeaker(label) },
+            )
+        }
+        val (mine, theirs) = participants.saveAll(
+            listOf(
+                NoteParticipant.member(f.noteId, f.userId),
+                NoteParticipant.member(f.noteId, requireNotNull(other.id)),
+            ),
+        )
+        labels.save(SpeakerAssignment.create(f.noteId, "S1", mine.id, f.userId))
+        labels.save(SpeakerAssignment.create(f.noteId, "S2", theirs.id, f.userId))
+        fixtures.task(f.projectId, "저장된 내 것", assignee = Assignee.user(f.userId))
+        fixtures.task(f.projectId, "라벨로 내 것", assignee = Assignee.speaker(f.noteId, "S1"))
+        fixtures.task(f.projectId, "라벨로 남의 것", assignee = Assignee.speaker(f.noteId, "S2"))
+        fixtures.task(f.projectId, "아직 모르는 라벨", assignee = Assignee.speaker(f.noteId, "S3"))
+        fixtures.task(f.projectId, "남의 것", assignee = Assignee.user(requireNotNull(other.id)))
+        fixtures.task(f.projectId, "담당 없음")
+
+        val found = tasks.workspaceTaskPage(f.workspaceId, WorkspaceTaskFilter(assigneeUserId = f.userId), 10, null)
+
+        assertThat(found.tasks.map { it.content }).containsExactlyInAnyOrder("저장된 내 것", "라벨로 내 것")
+        assertThat(found.totalCount).isEqualTo(2)
+        assertThat(found.counts.open).isEqualTo(2)
+        val noOne = tasks.workspaceTaskPage(
+            f.workspaceId,
+            WorkspaceTaskFilter(assigneeUserId = "00000000NONE0"),
+            null,
+            null,
+        )
+        assertThat(noOne.tasks).isEmpty()
+        assertThat(noOne.totalCount).isZero()
     }
 }

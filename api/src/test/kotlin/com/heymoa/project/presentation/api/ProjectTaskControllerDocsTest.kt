@@ -14,7 +14,11 @@ import com.heymoa.project.application.UpdateProjectTaskService
 import com.heymoa.project.application.dto.CreateProjectTaskCommand
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
+import com.heymoa.project.application.dto.TaskStatusCounts
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
+import com.heymoa.project.application.dto.WorkspaceTaskCursor
+import com.heymoa.project.application.dto.WorkspaceTaskFilter
+import com.heymoa.project.application.dto.WorkspaceTaskPage
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.shared.domain.KnowledgeTaskStatus
@@ -25,11 +29,13 @@ import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.assigneeFields
 import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.dueField
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import io.mockk.every
+import io.mockk.verify
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -42,7 +48,9 @@ import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
 import org.springframework.restdocs.request.ParameterDescriptor
+import org.springframework.restdocs.request.RequestDocumentation.parameterWithName
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.restdocs.snippet.Snippet
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -81,33 +89,79 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `워크스페이스의 할 일 목록을 조회한다`() {
-        every { getAllTasks(member, workspace) } returns listOf(taskResult())
+        val filter = WorkspaceTaskFilter(KnowledgeTaskStatus.OPEN, member, project)
+        every { getAllTasks(member, workspace, filter, 20, due, taskId) } returns WorkspaceTaskPage(
+            listOf(taskResult()),
+            totalCount = 57,
+            counts = TaskStatusCounts(57, 12, 3),
+            hasMore = true,
+            nextCursor = WorkspaceTaskCursor(due, taskId),
+        )
 
         mockMvc.perform(
-            get("/v1/workspaces/{workspaceId}/tasks", workspace).accept(MediaType.APPLICATION_JSON),
+            get("/v1/workspaces/{workspaceId}/tasks", workspace)
+                .param("status", "OPEN").param("assigneeUserId", member).param("projectId", project)
+                .param("limit", "20").param("afterDue", "2026-09-18").param("afterTaskId", taskId)
+                .accept(MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.tasks[0].taskId").value(taskId))
             .andExpect(jsonPath("$.data.tasks[0].projectName").value(DocsFixtures.PROJECT_NAME))
+            .andExpect(jsonPath("$.data.totalCount").value(57))
+            .andExpect(jsonPath("$.data.counts.completed").value(12))
+            .andExpect(jsonPath("$.data.hasMore").value(true))
+            .andExpect(jsonPath("$.data.nextDue").value("2026-09-18"))
+            .andExpect(jsonPath("$.data.nextTaskId").value(taskId))
             .andDo(
                 document(
                     identifier = "getWorkspaceTasks_Success",
                     resourceDetails = taskResource(
                         "워크스페이스 할 일 목록 조회",
-                        "워크스페이스의 모든 프로젝트를 가로지르는 할 일 목록. 정렬 규칙은 프로젝트 단위 조회와 같다.",
-                        responseSchema = "ProjectTaskListResponse",
+                        "워크스페이스의 모든 프로젝트를 가로지르는 할 일 목록. 기한 오름차순(기한 없음이 뒤), 같은 기한은 taskId 오름차순. " +
+                            "limit 을 보내지 않으면 거르기 안의 전건이다.",
+                        responseSchema = "WorkspaceTaskListResponse",
                     ),
                     snippets = arrayOf(
                         pathParameters(tsidParameter("workspaceId", "워크스페이스의 13자리 TSID", workspace)),
+                        queryParameters(*workspaceTaskParameters().toTypedArray()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 fieldWithPath("data.tasks").description("할 일 목록").docsField(JsonFieldType.ARRAY),
+                                *workspaceTaskPagingFields().toTypedArray(),
                                 *taskResponseFields("data.tasks[]").toTypedArray(),
                             ).toTypedArray(),
                         ),
                     ),
                 ),
             )
+    }
+
+    /** 새 파라미터를 하나도 안 보내는 옛 호출은 지금과 같은 전건이다. */
+    @Test
+    @WithMockMember
+    fun `파라미터 없이 부르면 거르기 없는 전건을 돌려준다`() {
+        every { getAllTasks(member, workspace, WorkspaceTaskFilter(), null, null, null) } returns
+            WorkspaceTaskPage(listOf(taskResult()), 1, TaskStatusCounts(1, 0, 0), false, null)
+
+        mockMvc.perform(get("/v1/workspaces/{workspaceId}/tasks", workspace).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.tasks[0].taskId").value(taskId))
+            .andExpect(jsonPath("$.data.hasMore").value(false))
+            .andExpect(jsonPath("$.data.nextDue").doesNotExist())
+            .andExpect(jsonPath("$.data.nextTaskId").doesNotExist())
+    }
+
+    @Test
+    @WithMockMember
+    fun `할 일 목록의 쪽 크기가 범위를 벗어나거나 상태가 틀리면 잘못된 요청을 응답한다`() {
+        listOf("limit" to "0", "limit" to "101", "status" to "DONE").forEach { (name, value) ->
+            mockMvc.perform(
+                get("/v1/workspaces/{workspaceId}/tasks", workspace).param(name, value)
+                    .accept(MediaType.APPLICATION_JSON),
+            ).andExpect(status().isBadRequest)
+        }
+
+        verify(exactly = 0) { getAllTasks(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -433,6 +487,57 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
             contractRequired = true,
         ),
         instantField("$prefix.changedAt", "이 판을 저장한 시각"),
+    )
+
+    private fun workspaceTaskParameters(): List<ParameterDescriptor> = listOf(
+        parameterWithName("status").description("이 상태만. 보내지 않으면 모든 상태")
+            .docsParameter(
+                optional = true,
+                example = "OPEN",
+                enumValues = KnowledgeTaskStatus.entries.map { it.name },
+            ),
+        parameterWithName("assigneeUserId")
+            .description("조회 시점에 푼 담당이 이 계정인 할 일만(저장된 계정 담당과, 이 계정으로 풀리는 회의 라벨 담당). 보내지 않으면 모두")
+            .docsParameter(optional = true, example = member, pattern = DocsFixtures.TSID_PATTERN),
+        parameterWithName("projectId").description("이 프로젝트의 할 일만. 보내지 않으면 모든 프로젝트")
+            .docsParameter(optional = true, example = project, pattern = DocsFixtures.TSID_PATTERN),
+        parameterWithName("limit")
+            .description("한 쪽 크기. 보내지 않으면 쪽으로 끊지 않고 커서 뒤(커서도 없으면 처음부터)의 전건을 돌려준다")
+            .docsParameter(optional = true, example = 20, minimum = 1, maximum = 100),
+        parameterWithName("afterDue")
+            .description(
+                "이어 읽기 커서의 기한. 응답의 nextDue 를 그대로 보낸다. 커서 행에 기한이 없었으면(nextDue 가 null) " +
+                    "보내지 않는다. afterTaskId 없이 보내면 무시한다",
+            )
+            .docsParameter(optional = true, example = "2026-09-18", format = "date"),
+        parameterWithName("afterTaskId")
+            .description("커서의 짝. 정렬 축에서 이 행보다 뒤부터. 응답의 nextTaskId 를 그대로 보낸다")
+            .docsParameter(optional = true, example = taskId, pattern = DocsFixtures.TSID_PATTERN),
+    )
+
+    private fun workspaceTaskPagingFields(): List<FieldDescriptor> = listOf(
+        fieldWithPath("data.totalCount")
+            .description("쪽·커서와 무관한 현재 거르기(status 포함)의 전체 수")
+            .docsField(JsonFieldType.NUMBER, example = 57, format = "int64", minimum = 0),
+        fieldWithPath("data.counts").description("status 만 뺀 거르기의 상태별 전체 수")
+            .docsField(JsonFieldType.OBJECT),
+        fieldWithPath("data.counts.open").description("진행 중인 할 일 수")
+            .docsField(JsonFieldType.NUMBER, example = 57, format = "int64", minimum = 0),
+        fieldWithPath("data.counts.completed").description("완료한 할 일 수")
+            .docsField(JsonFieldType.NUMBER, example = 12, format = "int64", minimum = 0),
+        fieldWithPath("data.counts.cancelled").description("취소한 할 일 수")
+            .docsField(JsonFieldType.NUMBER, example = 3, format = "int64", minimum = 0),
+        fieldWithPath("data.hasMore").description("뒤에 더 있는지. limit 을 보내지 않았으면 항상 false")
+            .docsField(JsonFieldType.BOOLEAN, example = false),
+        dueField("data.nextDue", "다음 요청의 afterDue. 마지막 행에 기한이 없거나 hasMore 가 false 면 null"),
+        tsidField(
+            "data.nextTaskId",
+            "다음 요청의 afterTaskId. hasMore 가 false 면 null",
+            taskId,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
     )
 
     private fun taskStatusField(path: String) = fieldWithPath(path)
