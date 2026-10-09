@@ -1,10 +1,8 @@
-// 공통 설정은 `build-logic` 의 규약 플러그인에 있다. 이 모듈은 조립 모듈(루트)이라 넷을 다 붙인다.
+// 공통 설정은 `build-logic` 의 규약 플러그인에 있다. 이 모듈은 조립 모듈(루트)이라 엔티티가 없어 영속 규약은 붙이지 않는다(엔티티·Q 타입은 `persistence` 에 있다).
 //   heymoa.kotlin-conventions       모든 Kotlin 모듈: 컴파일러 옵션 · toolchain · 포맷 · 테스트 환경 · 커버리지 · kotlin-spring · Boot BOM
-//   heymoa.persistence-conventions  엔티티를 가진 모듈: KSP · Querydsl · kotlin-jpa · allopen
 //   heymoa.boot-jar-conventions     실행 jar (조립 모듈만)
 plugins {
     id("heymoa.kotlin-conventions")
-    id("heymoa.persistence-conventions")
     id("heymoa.boot-jar-conventions")
 }
 
@@ -65,7 +63,7 @@ dependencies {
     // ── 데이터 ───────────────────────────────────────────────────────────────────
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation(libs.hypersistence.utils)
-    // Querydsl(`querydsl-jpa`·KSP 코드 생성기)은 `heymoa.persistence-conventions` 가 건다
+    // Querydsl(`querydsl-jpa`)은 `persistence` 가 `api` 로 노출한다
     runtimeOnly("org.postgresql:postgresql")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
