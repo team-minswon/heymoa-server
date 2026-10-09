@@ -4,6 +4,7 @@ import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.shared.application.DbConstraint
 import com.heymoa.shared.application.DbConstraint.Companion.violates
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.event.WorkspaceInvitationCreatedEvent
 import com.heymoa.shared.infra.InvitationRateLimitProperties
 import com.heymoa.user.application.UserRepository
@@ -32,6 +33,7 @@ class CreateWorkspaceInvitationService(
     private val invitationTokenCodec: InvitationTokenCodec,
     private val outboxEventRepository: OutboxEventRepository,
     private val rateLimit: InvitationRateLimitProperties,
+    private val metrics: WorkspaceInvitationMetrics,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -62,6 +64,7 @@ class CreateWorkspaceInvitationService(
             // Hibernate는 flush 때 INSERT를 UPDATE보다 먼저 실행한다 — 새 PENDING을 넣기 전에
             // EXPIRED 전이를 명시적으로 flush하지 않으면 옛 행이 아직 PENDING이라 유니크에 걸린다
             workspaceInvitationRepository.save(existing)
+            afterCommit { metrics.expired() }
         }
 
         // 이 토큰은 버려진다 -- 링크에 실릴 토큰은 InvitationEmailConsumer 가 발송 직전에
@@ -109,6 +112,7 @@ class CreateWorkspaceInvitationService(
             ),
         )
 
+        afterCommit { metrics.created() }
         log.info("워크스페이스 초대 생성 완료: workspaceId={}, invitationId={}", command.workspaceId, invitationId)
         return WorkspaceInvitationResult.from(invitation)
     }

@@ -5,6 +5,7 @@ import com.heymoa.auth.domain.Account
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.domain.Session
 import com.heymoa.shared.infra.AuthProperties
+import com.heymoa.user.application.UserMetrics
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.domain.User
 import io.kotest.core.spec.style.DescribeSpec
@@ -38,7 +39,12 @@ class OAuth2LoginServiceTest :
             val refreshTokenProperties = mockk<AuthProperties.RefreshTokenProperties>()
             val savedSession = mockk<Session> { every { id } returns "01SESSION0001" }
             val service = OAuth2LoginService(
-                ResolveOAuthUserHandler(userRepository, accountRepository, provisionGoogleUserHandler),
+                ResolveOAuthUserHandler(
+                    userRepository,
+                    accountRepository,
+                    provisionGoogleUserHandler,
+                    UserMetrics(mockk(relaxed = true)),
+                ),
                 IssueSessionHandler(
                     sessionRepository,
                     tokenProvider,

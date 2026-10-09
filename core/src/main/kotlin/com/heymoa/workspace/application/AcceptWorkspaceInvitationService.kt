@@ -1,5 +1,6 @@
 package com.heymoa.workspace.application
 
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.workspace.application.dto.WorkspaceInvitationResult
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
@@ -16,6 +17,7 @@ class AcceptWorkspaceInvitationService(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val invitationPendingHandler: InvitationPendingHandler,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
+    private val metrics: WorkspaceInvitationMetrics,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -43,6 +45,7 @@ class AcceptWorkspaceInvitationService(
         )
         invitation.accept()
         val accepted = workspaceInvitationRepository.save(invitation)
+        afterCommit { metrics.accepted() }
 
         log.info("워크스페이스 초대 수락 완료: invitationId={}, userId={}", invitationId, userId)
         return WorkspaceInvitationResult.from(accepted)

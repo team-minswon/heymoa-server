@@ -18,6 +18,8 @@ class UserRepositoryImpl(private val userJpaRepository: UserJpaRepository) : Use
 
     override fun findById(id: String): User? = userJpaRepository.findByIdOrNull(id)?.toDomain()
     override fun findByEmail(email: String): User? = userJpaRepository.findByEmailLower(email)?.toDomain()
+    override fun count(): Long = userJpaRepository.count()
+
     override fun findAllByIdIn(ids: Collection<String>): List<User> =
         userJpaRepository.findAllById(ids).map { it.toDomain() }
 }
