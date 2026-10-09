@@ -14,7 +14,8 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 /**
  * 공통 문서의 `transcription.*` 를 실제로 바인딩해 만든 시작 메시지가 운영 메시지와
  * **바이트 단위로 같아야 한다.** 설정 키를 늘려도 운영이 보내는 것은 그대로여야 한다 (APP-693).
- * 기본값을 바꾼 것은 APP-720(화자 분리 켬, 끝점 상한 1000ms)과 APP-1012(화자 분리 끔, 끝점 상한 1500ms)이다.
+ * 기본값을 바꾼 것은 APP-720(화자 분리 켬, 끝점 상한 1000ms)과 APP-1012(화자 분리 끔, 끝점 상한 1500ms),
+ * APP-1018(끝점 상한 1000ms)이다.
  */
 class SonioxConfigMessageSnapshotTest :
     DescribeSpec({
@@ -49,7 +50,7 @@ class SonioxConfigMessageSnapshotTest :
                 codec.configure(sonioxOf(), 16_000, 1) shouldBe
                     """{"api_key":"key","model":"stt-rt-v5","audio_format":"pcm_s16le","sample_rate":16000,""" +
                     """"num_channels":1,"enable_endpoint_detection":true,"endpoint_latency_adjustment_level":2,""" +
-                    """"endpoint_sensitivity":0.3,"max_endpoint_delay_ms":1500,""" +
+                    """"endpoint_sensitivity":0.3,"max_endpoint_delay_ms":1000,""" +
                     """"enable_language_identification":true,""" +
                     """"enable_speaker_diarization":false,"language_hints":["ko","en"]}"""
             }

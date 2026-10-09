@@ -246,7 +246,8 @@ transcription:
       idle-after: 8s
       # 넘으면 그만 보낸다(업체가 스트림 길이로 과금한다). 소리가 다시 오면 새로 연다
       max-idle: 60s
-    # https://soniox.com/docs/stt/rt/endpoint-detection — 업체 예시는 2 · 0.3 · 1500ms (APP-720 의 1000ms 를 APP-1012 에서 1500ms 로 되돌렸다)
+    # https://soniox.com/docs/stt/rt/endpoint-detection — 업체 예시는 2 · 0.3 · 1500ms. 1000ms 는 APP-720 이 쓰다가 APP-1012 가 1500ms 로 되돌렸고,
+    # APP-1018 이 화자 분리를 끈 채 같은 오디오로 재생 비교해 다시 1000ms 로 내렸다
     endpoint-detection:
       # 끄면 <end> 가 안 와 발화가 finalize 전까지 안 끊긴다
       enabled: ${SONIOX_ENABLE_ENDPOINT_DETECTION:true}
@@ -255,8 +256,9 @@ transcription:
       # -1.0~1.0, v5 전용. 올릴수록 끊을 확률이 오른다 (업체 기본 0.0)
       sensitivity: ${SONIOX_ENDPOINT_SENSITIVITY:0.3}
       # 500ms~3s. 말이 멈춘 뒤 기다리는 상한이지 발화 길이 상한이 아니다 (업체 기본 2s).
-      # 실측상 끝점은 멈춘 뒤 약 0.7초에 와서 평소엔 1000 과 차이가 없다
-      max-delay: ${SONIOX_MAX_ENDPOINT_DELAY:1500ms}
+      # 실측상 끝점은 멈춘 뒤 약 0.7초에 와서 평소엔 1000 과 1500 의 차이가 없다. 쉬지 않고 말하는 구간에서만 낮출수록 긴 발화와 확정 지연이 준다
+      # (APP-1018: 같은 8분 구간 최장 발화 45초 → 23초, 확정 지연 p50 4.2초 → 3.3초). 5글자 이하 조각이 늘면 이 환경변수로 되돌린다
+      max-delay: ${SONIOX_MAX_ENDPOINT_DELAY:1000ms}
   watchdog:
     interval: 30s
     # 리스가 끝난 뒤 같은 세션으로 돌아올 수 있는 창(D-14). 브라우저는 끊김을 알아챈 뒤 30초에 포기한다.
