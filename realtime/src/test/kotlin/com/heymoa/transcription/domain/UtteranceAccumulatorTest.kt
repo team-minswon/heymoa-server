@@ -579,5 +579,18 @@ class UtteranceAccumulatorTest :
                 pieces.drop(1).forEach { (it.endedAtMs - it.startedAtMs <= cap) shouldBe true }
                 accumulator.drain { it }.shouldNotBeNull()
             }
+
+            // codex 적대 리뷰 2회차 P2. 저장할 때 마지막 토큰이 중복으로 빠지면 표시도 같이 사라져 폴백이 발화 끝으로 봤다
+            it("마지막 토큰이 중복으로 빠져도 길이로 자른 표시가 남은 마지막 토큰에 있다") {
+                val accumulator = UtteranceAccumulator(cap)
+                val piece = accumulator.feedOneByOne(speech(30)).first()
+
+                // 마지막 어절(말19)이 먼저 저장된 구간 안에서 시작한다고 보고 뺀다
+                val kept = checkNotNull(piece.outside(listOf(9_500L..10_000L)))
+
+                kept.cutByLength shouldBe true
+                kept.tokens.last().text shouldBe " 말18"
+                kept.tokens.last().extra.containsKey(TranscriptToken.CUT_BY_LENGTH) shouldBe true
+            }
         }
     })

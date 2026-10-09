@@ -49,7 +49,8 @@ class UtteranceAccumulator(
         fun outside(covered: List<LongRange>): Utterance? {
             val keep = spans.indices.filter { i -> covered.none { spans[i].startedAtMs in it } }
             if (keep.size == tokens.size) return this
-            val kept = keep.map(tokens::get)
+            // 표시는 마지막 토큰에 있다. 그 토큰이 빠지면 남은 마지막 토큰으로 옮긴다 — 안 그러면 저장된 행이 표시를 잃어 폴백이 발화 끝으로 본다
+            val kept = keep.map(tokens::get).let { if (cutByLength) markedCutByLength(it) else it }
             val text = kept.joinToString("") { it.text }.trim()
             if (text.isEmpty()) return null
             return Utterance(
@@ -214,9 +215,8 @@ class UtteranceAccumulator(
             val nextStartMs = confirmed[cut].startMs
             val head = confirmed.subList(0, cut).toList()
             confirmed.subList(0, cut).clear()
-            val marked = head.dropLast(1) +
-                head.last().let { it.copy(extra = it.extra + (TranscriptToken.CUT_BY_LENGTH to true)) }
-            build(marked, toMeetingMs, cutByLength = true, nextStartMs = nextStartMs)?.let(pieces::add)
+            build(markedCutByLength(head), toMeetingMs, cutByLength = true, nextStartMs = nextStartMs)
+                ?.let(pieces::add)
         }
         return pieces
     }
@@ -292,4 +292,10 @@ class UtteranceAccumulator(
     private companion object {
         val SENTENCE_END = setOf('.', '?', '!', '。', '？', '！')
     }
+}
+
+/** 마지막 토큰에 [TranscriptToken.CUT_BY_LENGTH] 를 더한 사본. 이미 있으면 그대로다. */
+private fun markedCutByLength(tokens: List<TranscriptToken>): List<TranscriptToken> {
+    val last = tokens.lastOrNull() ?: return tokens
+    return tokens.dropLast(1) + last.copy(extra = last.extra + (TranscriptToken.CUT_BY_LENGTH to true))
 }
