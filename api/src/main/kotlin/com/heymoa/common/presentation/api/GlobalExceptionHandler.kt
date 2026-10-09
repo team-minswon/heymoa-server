@@ -344,7 +344,7 @@ class GlobalExceptionHandler {
 
             e.logsStackTrace ->
                 log.warn(
-                    "업무 예외 거절: exception={}, causeException={}, status={}, method={}, uri={}",
+                    "요청 거절: exception={}, causeException={}, status={}, method={}, uri={}",
                     exception,
                     e.cause?.javaClass?.simpleName,
                     status,
@@ -354,7 +354,7 @@ class GlobalExceptionHandler {
 
             errorType.status.is5xxServerError ->
                 log.warn(
-                    "업무 예외 거절: exception={}, status={}, method={}, uri={}",
+                    "요청 거절: exception={}, status={}, method={}, uri={}",
                     exception,
                     status,
                     request.method,
@@ -363,7 +363,7 @@ class GlobalExceptionHandler {
 
             e is InvalidRefreshTokenException ->
                 log.info(
-                    "업무 예외 거절: exception={}, reason={}, status={}, method={}, uri={}",
+                    "요청 거절: exception={}, reason={}, status={}, method={}, uri={}",
                     exception,
                     e.reason,
                     status,
@@ -373,7 +373,7 @@ class GlobalExceptionHandler {
 
             else ->
                 log.info(
-                    "업무 예외 거절: exception={}, status={}, method={}, uri={}",
+                    "요청 거절: exception={}, status={}, method={}, uri={}",
                     exception,
                     status,
                     request.method,
