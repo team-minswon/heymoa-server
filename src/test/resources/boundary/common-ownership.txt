@@ -35,6 +35,7 @@ presentation/api/security/oauth2/HttpCookieOAuth2AuthorizationRequestRepository.
 presentation/api/security/oauth2/OAuth2AuthenticationFailureHandler.kt api all-domains
 presentation/api/security/oauth2/OAuth2AuthenticationSuccessHandler.kt api all-domains
 presentation/api/security/oauth2/OAuth2LoginHttpClientConfig.kt api all-domains
+presentation/api/validation/DbInstant.kt api all-domains
 presentation/api/validation/NormalizedNotBlank.kt api all-domains
 presentation/api/validation/TrimmedSize.kt api all-domains
 presentation/api/validation/Tsid.kt api all-domains
