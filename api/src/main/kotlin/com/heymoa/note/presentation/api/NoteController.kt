@@ -50,6 +50,10 @@ class NoteController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(NoteResponse.from(result)))
     }
 
+    /**
+     * 커서는 `afterSortedAt`·`afterNoteId` 를 함께 보낸다. 유효한 값 중 하나만 오면 처음부터 읽고, 범위 밖 시각은
+     * 짝 여부와 무관하게 먼저 400 이다. `limit` 이 없으면 커서 뒤(커서도 없으면 처음부터)의 전건이다.
+     */
     @GetMapping("/v1/projects/{projectId}/notes")
     fun getNotes(
         @AuthenticationPrincipal principal: UserPrincipal,

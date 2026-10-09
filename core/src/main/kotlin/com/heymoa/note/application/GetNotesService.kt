@@ -18,7 +18,7 @@ class GetNotesService(private val noteAccessHandler: NoteAccessHandler, private 
         afterNoteId: String? = null,
     ): NoteListPage {
         noteAccessHandler.requireProjectMember(userId, projectId)
-        // 커서는 둘을 함께 받는다. 하나만 오면 처음부터다.
+        // 커서는 둘을 함께 받는다. 유효한 값 중 하나만 오면 처음부터다(범위 밖 시각은 컨트롤러가 먼저 400 으로 거절한다).
         val after = if (afterSortedAt != null &&
             afterNoteId != null
         ) {

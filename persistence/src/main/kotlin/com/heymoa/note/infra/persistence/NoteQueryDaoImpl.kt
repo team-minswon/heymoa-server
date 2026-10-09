@@ -75,7 +75,26 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         val metricsByNoteId = findRecordingMetrics(noteIds).groupBy { it.noteId }
         // 노트마다 참여자를 조회하면 목록 하나에 쿼리가 노트 수만큼 나간다. 한 번에 긁어 조립한다.
         val participantsByNoteId = findParticipantsByNoteIds(noteIds).groupBy { it.noteId }
-        val assembled = notes.map { projection ->
+        return assemblePage(notes, hasMore, limit, metricsByNoteId, participantsByNoteId)
+    }
+
+    /**
+     * 쪽을 자른 행에 지표·참여자를 붙여 쪽을 만든다. DB 를 안 만지는 순수 조립이라 시험이 직접 부른다.
+     *
+     * - **커서**는 쪽을 자른 쿼리가 준 정렬 키([NoteRow.sortedAt])다. 지표는 별도 쿼리라 그 사이 세션이 시작되면
+     *   조립된 `meetingStartedAt` 이 달라질 수 있고, 그 값으로 커서를 만들면 다음 쪽이 중복·누락된다.
+     * - **[limit] 이 없으면 조립이 끝난 뒤 다시 정렬한다.** 전건 조회는 전부터 `조립된 meetingStartedAt ?: createdAt`
+     *   내림차순이었다. 두 쿼리 사이에 세션이 시작돼 보정 값이 달라져도 그 순서를 지킨다. [limit] 이 있으면 SQL 순서를
+     *   그대로 둔다 — 쪽 경계와 커서가 같은 정렬 키를 봐야 하기 때문이다.
+     */
+    fun assemblePage(
+        rows: List<NoteRow>,
+        hasMore: Boolean,
+        limit: Int?,
+        metricsByNoteId: Map<String, List<NoteRecordingMetricRow>>,
+        participantsByNoteId: Map<String, List<NoteParticipantProjection>>,
+    ): NoteListPage {
+        val assembled = rows.map { projection ->
             val metrics = metricsByNoteId[projection.noteId].orEmpty()
             val timingSnapshot = metrics.toTimingSnapshot()
             NoteListProjection(
@@ -95,9 +114,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 participants = participantsByNoteId[projection.noteId].orEmpty().map { it.toInfo() },
             )
         }
-        // 커서는 페이지를 자른 같은 쿼리가 준 정렬 키다. 지표 조립은 별도 쿼리라 그 사이 세션이 시작되면 값이 달라질 수 있다.
-        val nextCursor = if (hasMore) notes.last().let { NoteListCursor(it.sortedAt, it.noteId) } else null
-        return NoteListPage(assembled, hasMore, nextCursor)
+        val nextCursor = if (hasMore) rows.last().let { NoteListCursor(it.sortedAt, it.noteId) } else null
+        return NoteListPage(if (limit == null) assembled.sortedWith(LIST_ORDER) else assembled, hasMore, nextCursor)
     }
 
     /** 내림차순이므로 「뒤」가 더 오래된 쪽이다. 정렬 키가 같으면 id 로 가른다. */
@@ -193,5 +211,11 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
             sampleRate,
             MeetingAxis.abandonedUntil(endReason, ended, leaseUntil),
         )
+    }
+
+    private companion object {
+        /** 전건 조회의 정렬. 쪽으로 끊을 때는 SQL 의 [NoteSortExpressions.sortedAt] 이 같은 키로 정렬한다. */
+        val LIST_ORDER = compareByDescending<NoteListProjection> { it.meetingStartedAt ?: it.createdAt }
+            .thenByDescending { it.noteId }
     }
 }

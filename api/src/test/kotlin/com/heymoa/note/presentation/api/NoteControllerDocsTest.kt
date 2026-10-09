@@ -238,7 +238,11 @@ class NoteControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `노트 목록의 커서 시각이 지원 범위 밖이면 잘못된 요청을 응답한다`() {
-        listOf("+1000000000-01-01T00:00:00Z", "1969-12-31T23:59:59Z").forEach { afterSortedAt ->
+        listOf(
+            "+1000000000-01-01T00:00:00Z",
+            "1969-12-31T23:59:59.999999Z",
+            "+10000-01-01T00:00:00Z",
+        ).forEach { afterSortedAt ->
             mockMvc.perform(
                 get("/v1/projects/{projectId}/notes", DocsFixtures.PROJECT_ID)
                     .param("afterSortedAt", afterSortedAt)
@@ -552,7 +556,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             .docsParameter(optional = true, example = 20, minimum = 1, maximum = 100),
         parameterWithName("afterSortedAt")
             .description(
-                "이어 읽기 커서의 정렬 시각(1970-01-01 ~ 9999-12-31, 밖이면 400). 응답의 nextSortedAt 을 그대로 보낸다. afterNoteId 와 함께 보낸다",
+                "이어 읽기 커서의 정렬 시각(1970-01-01T00:00:00Z ~ 9999-12-31T23:59:59.999999Z, 밖이면 짝 여부와 무관하게 400). 응답의 nextSortedAt 을 그대로 보낸다. afterNoteId 와 함께 보낸다",
             )
             .docsParameter(optional = true, example = DocsFixtures.OCCURRED_AT.toString(), format = "date-time"),
         parameterWithName("afterNoteId")
@@ -703,4 +707,4 @@ class NoteControllerDocsTest : AbstractDocsTest() {
 }
 
 private const val PAGING_DESCRIPTION =
-    "limit 과 (afterSortedAt, afterNoteId) 커서로 쪽을 끊을 수 있다. 커서는 둘을 함께 보내며 하나만 오면 처음부터 읽는다. limit 이 없으면 커서 뒤의 전건을 돌려준다."
+    "limit 과 (afterSortedAt, afterNoteId) 커서로 쪽을 끊을 수 있다. 커서는 둘을 함께 보내며, 유효한 커서 값 중 하나만 오면 처음부터 읽는다(범위 밖 시각은 먼저 400). limit 이 없으면 커서 뒤의 전건을 돌려준다."
