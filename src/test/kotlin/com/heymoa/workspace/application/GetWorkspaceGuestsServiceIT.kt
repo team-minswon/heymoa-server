@@ -62,6 +62,19 @@ class GetWorkspaceGuestsServiceIT(
         assertThat(totals).containsExactly(6L)
     }
 
+    /** 이름이 같은 둘(다, 다)이 쪽 경계를 가른다 — 같은 이름 안에서 id 로 이어 읽는 분기가 없으면 둘째 「다」가 빠진다. */
+    @Test
+    fun `같은 이름이 쪽 경계를 가르면 둘째도 빠지지 않고 나온다`() {
+        val first = service(admin.workspaceId, admin.userId, 3)
+        assertThat(first.guests.map { it.displayName }).containsExactly("가", "나", "다")
+        val cursor = requireNotNull(first.nextCursor)
+
+        val second = service(admin.workspaceId, admin.userId, 3, cursor.displayName, cursor.guestId)
+
+        assertThat(second.guests.map { it.displayName }).containsExactly("다", "라", "마")
+        assertThat(second.guests.first().guestId).isNotEqualTo(first.guests.last().guestId)
+    }
+
     @Test
     fun `딱 맞게 끝나는 쪽은 뒤에 더 있다고 하지 않는다`() {
         val page = service(admin.workspaceId, admin.userId, 6)
