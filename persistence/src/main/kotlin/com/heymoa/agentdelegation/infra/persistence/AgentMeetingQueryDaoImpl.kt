@@ -2,10 +2,10 @@ package com.heymoa.agentdelegation.infra.persistence
 
 import com.heymoa.agentdelegation.application.AgentMeetingQueryDao
 import com.heymoa.agentdelegation.application.dto.AgentMeeting
+import com.heymoa.note.infra.persistence.NoteSortExpressions
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
 import com.querydsl.core.types.dsl.BooleanExpression
-import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -14,23 +14,8 @@ import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Compa
 
 @Repository
 class AgentMeetingQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentMeetingQueryDao {
-    // 롤링 중 구 인스턴스가 시작한 회의는 열이 비어 있다 — 화면 목록처럼 첫 세션 시작 시각으로 채운다
-    private val startedAt = Expressions.dateTimeTemplate(
-        Instant::class.java,
-        "coalesce({0}, {1})",
-        noteEntity.meetingStartedAt,
-        JPAExpressions.select(transcriptionSessionEntity.startedAt.min())
-            .from(transcriptionSessionEntity)
-            .where(transcriptionSessionEntity.noteId.eq(noteEntity.id)),
-    )
-
-    // 화면 목록(`NoteQueryDaoImpl`)과 같은 정렬 축. 저쪽은 메모리에서 정렬하지만 여기는 이어 읽기라 쿼리가 정렬한다
-    private val sortedAt = Expressions.dateTimeTemplate(
-        Instant::class.java,
-        "coalesce({0}, {1})",
-        startedAt,
-        noteEntity.createdAt,
-    )
+    private val startedAt = NoteSortExpressions.startedAt
+    private val sortedAt = NoteSortExpressions.sortedAt
 
     override fun findMeetings(
         projectId: String,

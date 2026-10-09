@@ -10,11 +10,12 @@ import com.heymoa.note.application.GetWorkspaceNotesService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
 import com.heymoa.note.application.dto.UpdateNoteCommand
-import com.heymoa.note.presentation.api.dto.NoteListItemResponse
 import com.heymoa.note.presentation.api.dto.NoteListResponse
 import com.heymoa.note.presentation.api.dto.NoteRequest
 import com.heymoa.note.presentation.api.dto.NoteResponse
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -24,7 +25,9 @@ import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.time.Instant
 
 @RestController
 class NoteController(
@@ -50,10 +53,12 @@ class NoteController(
     fun getNotes(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable projectId: String,
+        @RequestParam(required = false) @Min(1) @Max(MAX_LIMIT) limit: Int?,
+        @RequestParam(required = false) afterSortedAt: Instant?,
+        @RequestParam(required = false) afterNoteId: String?,
     ): ResponseEntity<AppResponse<NoteListResponse>> {
-        val results = getNotesService(principal.userId, projectId)
-        val notes = results.map(NoteListItemResponse::from)
-        return ResponseEntity.ok(AppResponse.success(NoteListResponse(notes)))
+        val page = getNotesService(principal.userId, projectId, limit, afterSortedAt, afterNoteId)
+        return ResponseEntity.ok(AppResponse.success(NoteListResponse.from(page)))
     }
 
     /**
@@ -64,10 +69,12 @@ class NoteController(
     fun getWorkspaceNotes(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable workspaceId: String,
+        @RequestParam(required = false) @Min(1) @Max(MAX_LIMIT) limit: Int?,
+        @RequestParam(required = false) afterSortedAt: Instant?,
+        @RequestParam(required = false) afterNoteId: String?,
     ): ResponseEntity<AppResponse<NoteListResponse>> {
-        val results = getWorkspaceNotesService(principal.userId, workspaceId)
-        val notes = results.map(NoteListItemResponse::from)
-        return ResponseEntity.ok(AppResponse.success(NoteListResponse(notes)))
+        val page = getWorkspaceNotesService(principal.userId, workspaceId, limit, afterSortedAt, afterNoteId)
+        return ResponseEntity.ok(AppResponse.success(NoteListResponse.from(page)))
     }
 
     @GetMapping("/v1/notes/{noteId}")
@@ -98,5 +105,9 @@ class NoteController(
         deleteNoteService(principal.userId, noteId)
 
         return ResponseEntity.noContent().build()
+    }
+
+    private companion object {
+        const val MAX_LIMIT = 100L
     }
 }

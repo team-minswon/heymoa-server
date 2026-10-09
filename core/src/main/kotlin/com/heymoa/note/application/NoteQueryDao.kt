@@ -1,13 +1,15 @@
 package com.heymoa.note.application
 
-import com.heymoa.note.application.dto.NoteListProjection
+import com.heymoa.note.application.dto.NoteListCursor
+import com.heymoa.note.application.dto.NoteListPage
 import com.heymoa.note.application.dto.NoteParticipantProjection
 import com.heymoa.note.application.dto.NoteTimingSnapshot
 
 interface NoteQueryDao {
-    fun findAllByProjectId(projectId: String): List<NoteListProjection>
+    /** [limit] 이 null 이면 전건. 정렬은 DB 가 한다 — 참여자·녹음 지표는 자른 쪽에만 붙인다. */
+    fun findPageByProjectId(projectId: String, limit: Int? = null, after: NoteListCursor? = null): NoteListPage
 
-    fun findAllByWorkspaceId(workspaceId: String): List<NoteListProjection>
+    fun findPageByWorkspaceId(workspaceId: String, limit: Int? = null, after: NoteListCursor? = null): NoteListPage
 
     fun findTimingSnapshotByNoteId(noteId: String): NoteTimingSnapshot
 

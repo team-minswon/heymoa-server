@@ -1,14 +1,30 @@
 package com.heymoa.note.application
 
-import com.heymoa.note.application.dto.NoteListProjection
+import com.heymoa.note.application.dto.NoteListCursor
+import com.heymoa.note.application.dto.NoteListPage
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
 
 @Service
 class GetNotesService(private val noteAccessHandler: NoteAccessHandler, private val noteQueryDao: NoteQueryDao) {
     @Transactional(readOnly = true)
-    operator fun invoke(userId: String, projectId: String): List<NoteListProjection> {
+    operator fun invoke(
+        userId: String,
+        projectId: String,
+        limit: Int? = null,
+        afterSortedAt: Instant? = null,
+        afterNoteId: String? = null,
+    ): NoteListPage {
         noteAccessHandler.requireProjectMember(userId, projectId)
-        return noteQueryDao.findAllByProjectId(projectId)
+        // 커서는 둘을 함께 받는다. 하나만 오면 처음부터다.
+        val after = if (afterSortedAt != null &&
+            afterNoteId != null
+        ) {
+            NoteListCursor(afterSortedAt, afterNoteId)
+        } else {
+            null
+        }
+        return noteQueryDao.findPageByProjectId(projectId, limit, after)
     }
 }

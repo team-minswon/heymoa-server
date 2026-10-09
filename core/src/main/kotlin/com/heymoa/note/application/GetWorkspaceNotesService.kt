@@ -1,9 +1,11 @@
 package com.heymoa.note.application
 
-import com.heymoa.note.application.dto.NoteListProjection
+import com.heymoa.note.application.dto.NoteListCursor
+import com.heymoa.note.application.dto.NoteListPage
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
 
 /**
  * 워크스페이스의 회의 목록.
@@ -19,8 +21,22 @@ class GetWorkspaceNotesService(
     private val noteQueryDao: NoteQueryDao,
 ) {
     @Transactional(readOnly = true)
-    operator fun invoke(userId: String, workspaceId: String): List<NoteListProjection> {
+    operator fun invoke(
+        userId: String,
+        workspaceId: String,
+        limit: Int? = null,
+        afterSortedAt: Instant? = null,
+        afterNoteId: String? = null,
+    ): NoteListPage {
         workspaceAccessHandler.requireMember(workspaceId, userId)
-        return noteQueryDao.findAllByWorkspaceId(workspaceId)
+        // 커서는 둘을 함께 받는다. 하나만 오면 처음부터다.
+        val after = if (afterSortedAt != null &&
+            afterNoteId != null
+        ) {
+            NoteListCursor(afterSortedAt, afterNoteId)
+        } else {
+            null
+        }
+        return noteQueryDao.findPageByWorkspaceId(workspaceId, limit, after)
     }
 }

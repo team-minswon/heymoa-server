@@ -1,6 +1,8 @@
 package com.heymoa.note.infra.persistence
 
 import com.heymoa.note.application.NoteQueryDao
+import com.heymoa.note.application.dto.NoteListCursor
+import com.heymoa.note.application.dto.NoteListPage
 import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteParticipantProjection
 import com.heymoa.note.application.dto.NoteTimingSnapshot
@@ -19,6 +21,8 @@ import com.heymoa.workspace.infra.persistence.QWorkspaceGuestEntity.Companion.wo
 
 @Repository
 class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao {
+    private val sortedAt = NoteSortExpressions.sortedAt
+
     private val projection = QNoteRow(
         noteEntity.id,
         noteEntity.projectId,
@@ -34,34 +38,42 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         user.image,
     )
 
-    override fun findAllByProjectId(projectId: String): List<NoteListProjection> =
-        findAllWhere(noteEntity.projectId.eq(projectId))
+    override fun findPageByProjectId(projectId: String, limit: Int?, after: NoteListCursor?): NoteListPage =
+        findPageWhere(noteEntity.projectId.eq(projectId), limit, after)
 
     /**
-     * 워크스페이스의 노트 전부. 화면 단위가 워크스페이스인데 엔드포인트가 프로젝트 단위뿐이라
+     * 워크스페이스의 노트. 화면 단위가 워크스페이스인데 엔드포인트가 프로젝트 단위뿐이라
      * web 이 프로젝트 수만큼 팬아웃하고 결과를 **서버와 같은 규칙으로 다시 정렬**하고 있었다.
      *
      * 조립부는 프로젝트 단위와 한 벌이다 — 정렬 규칙이 두 곳에 생기면 팬아웃을 없애도
      * 순서가 갈린다.
      */
-    override fun findAllByWorkspaceId(workspaceId: String): List<NoteListProjection> =
-        findAllWhere(project.workspaceId.eq(workspaceId))
+    override fun findPageByWorkspaceId(workspaceId: String, limit: Int?, after: NoteListCursor?): NoteListPage =
+        findPageWhere(project.workspaceId.eq(workspaceId), limit, after)
 
-    private fun findAllWhere(condition: BooleanExpression): List<NoteListProjection> {
-        val notes = queryFactory
+    /**
+     * 정렬과 자르기는 DB 가 하고, 한 건 더 읽어 `hasMore` 를 센다. 참여자·녹음 지표는 **자른 쪽의 노트에만** 붙인다.
+     * 정렬 식은 [NoteSortExpressions.sortedAt] 이고 아래 조립부의 `meetingStartedAt ?: createdAt` 과 같은 값이다.
+     */
+    private fun findPageWhere(condition: BooleanExpression, limit: Int?, after: NoteListCursor?): NoteListPage {
+        val query = queryFactory
             .select(projection)
             .from(noteEntity)
             .join(project).on(project.id.eq(noteEntity.projectId))
             .leftJoin(user).on(user.id.eq(noteEntity.meetingStartedById))
-            .where(condition)
-            .fetch()
-        if (notes.isEmpty()) return emptyList()
+            .where(condition, olderThan(after))
+            .orderBy(sortedAt.desc(), noteEntity.id.desc())
+        if (limit != null) query.limit(limit + 1L)
+        val fetched = query.fetch()
+        val hasMore = limit != null && fetched.size > limit
+        val notes = if (hasMore) fetched.take(limit!!) else fetched
+        if (notes.isEmpty()) return NoteListPage(emptyList(), false)
 
         val noteIds = notes.map { it.noteId }
         val metricsByNoteId = findRecordingMetrics(noteIds).groupBy { it.noteId }
         // 노트마다 참여자를 조회하면 목록 하나에 쿼리가 노트 수만큼 나간다. 한 번에 긁어 조립한다.
         val participantsByNoteId = findParticipantsByNoteIds(noteIds).groupBy { it.noteId }
-        return notes.map { projection ->
+        val assembled = notes.map { projection ->
             val metrics = metricsByNoteId[projection.noteId].orEmpty()
             val timingSnapshot = metrics.toTimingSnapshot()
             NoteListProjection(
@@ -80,7 +92,14 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 meetingStartedBy = projection.toStarter(),
                 participants = participantsByNoteId[projection.noteId].orEmpty().map { it.toInfo() },
             )
-        }.sortedWith(LIST_ORDER)
+        }
+        return NoteListPage(assembled, hasMore)
+    }
+
+    /** 내림차순이므로 「뒤」가 더 오래된 쪽이다. 정렬 키가 같으면 id 로 가른다. */
+    private fun olderThan(after: NoteListCursor?): BooleanExpression? {
+        if (after == null) return null
+        return sortedAt.lt(after.sortedAt).or(sortedAt.eq(after.sortedAt).and(noteEntity.id.lt(after.noteId)))
     }
 
     /**
@@ -170,26 +189,5 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
             sampleRate,
             MeetingAxis.abandonedUntil(endReason, ended, leaseUntil),
         )
-    }
-
-    companion object {
-        /**
-         * **기록을 시작한 순서 내림차순.** 회의 목록은 "무엇을 마지막으로 만졌나"가 아니라
-         * "언제 열렸나"로 찾는 기록이다. `updatedAt`으로 세우면 제목만 고쳐도 그 노트가 맨 위로
-         * 튀어 오른다 — 회의가 열린 순서와 무관한 사건이 순서를 흔든다.
-         *
-         * 한 번도 기록하지 않은 노트는 시작 시각이 없으므로 만든 시각으로 세운다. `null`을
-         * 바닥으로 밀면 방금 만든 노트가 목록 끝에 가라앉아 찾지 못한다.
-         *
-         * **정렬의 주인은 여기 하나다.** 롤링 중 옛 인스턴스가 쓴 행은 아직 세션 fallback 이
-         * 필요해서 DAO의 `orderBy`를 걷어냈다. 두 곳에 순서가 있으면
-         * 어느 쪽이 이기는지가 조립 순서에 달린다.
-         *
-         * ponytail: 프로젝트 단위 전건 조회라 메모리 정렬. 목록에 페이지네이션이 붙으면
-         * `min(started_at)` 서브쿼리로 SQL에 내려야 한다.
-         */
-        private val LIST_ORDER =
-            compareByDescending<NoteListProjection> { it.meetingStartedAt ?: it.createdAt }
-                .thenByDescending { it.noteId }
     }
 }
