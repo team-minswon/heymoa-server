@@ -648,6 +648,10 @@ logging:
     com.heymoa: INFO
     org.hibernate.SQL: INFO
     org.hibernate.orm.jdbc.bind: INFO
+    # `out-of-order: true` 는 마이그레이션 번호를 시각으로 매기는 규칙의 짝이라 의도한 설정이다. 그런데
+    # 기동마다 「outOfOrder mode is active」 WARN 이 찍혀 경고 로그가 소음이 된다(APP-1045).
+    # 마이그레이션 실패는 예외로 올라오니 이 패키지의 WARN 을 접어도 진단을 잃지 않는다.
+    org.flywaydb.core.internal.command: ERROR
     # 실패한 SQL 을 찍는 `org.hibernate.orm.jdbc.error` 는 **끄지 않는다.** 제약 이름이 적힌
     # 그 줄이 진단의 시작점이고, 끄면 prod 에서 영영 못 본다.
     #
