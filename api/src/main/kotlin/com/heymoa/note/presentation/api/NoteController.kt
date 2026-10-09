@@ -2,6 +2,7 @@ package com.heymoa.note.presentation.api
 
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
+import com.heymoa.common.presentation.api.validation.DbInstant
 import com.heymoa.note.application.CreateNoteService
 import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.GetNoteService
@@ -54,7 +55,7 @@ class NoteController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable projectId: String,
         @RequestParam(required = false) @Min(1) @Max(MAX_LIMIT) limit: Int?,
-        @RequestParam(required = false) afterSortedAt: Instant?,
+        @RequestParam(required = false) @DbInstant afterSortedAt: Instant?,
         @RequestParam(required = false) afterNoteId: String?,
     ): ResponseEntity<AppResponse<NoteListResponse>> {
         val page = getNotesService(principal.userId, projectId, limit, afterSortedAt, afterNoteId)
@@ -70,7 +71,7 @@ class NoteController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable workspaceId: String,
         @RequestParam(required = false) @Min(1) @Max(MAX_LIMIT) limit: Int?,
-        @RequestParam(required = false) afterSortedAt: Instant?,
+        @RequestParam(required = false) @DbInstant afterSortedAt: Instant?,
         @RequestParam(required = false) afterNoteId: String?,
     ): ResponseEntity<AppResponse<NoteListResponse>> {
         val page = getWorkspaceNotesService(principal.userId, workspaceId, limit, afterSortedAt, afterNoteId)

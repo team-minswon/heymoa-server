@@ -36,6 +36,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         user.name,
         user.email,
         user.image,
+        sortedAt,
     )
 
     override fun findPageByProjectId(projectId: String, limit: Int?, after: NoteListCursor?): NoteListPage =
@@ -52,7 +53,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         findPageWhere(project.workspaceId.eq(workspaceId), limit, after)
 
     /**
-     * 정렬과 자르기는 DB 가 하고, 한 건 더 읽어 `hasMore` 를 센다. 참여자·녹음 지표는 **자른 쪽의 노트에만** 붙인다.
+     * 정렬과 자르기는 DB 가 하고, 한 건 더 읽어 `hasMore` 를 센다. [limit] 이 null 이면 [after] 뒤의 **전건**이다
+     * (커서도 없으면 처음부터 전건). 참여자·녹음 지표는 **자른 쪽의 노트에만** 붙인다.
      * 정렬 식은 [NoteSortExpressions.sortedAt] 이고 아래 조립부의 `meetingStartedAt ?: createdAt` 과 같은 값이다.
      */
     private fun findPageWhere(condition: BooleanExpression, limit: Int?, after: NoteListCursor?): NoteListPage {
@@ -67,7 +69,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         val fetched = query.fetch()
         val hasMore = limit != null && fetched.size > limit
         val notes = if (hasMore) fetched.take(limit!!) else fetched
-        if (notes.isEmpty()) return NoteListPage(emptyList(), false)
+        if (notes.isEmpty()) return NoteListPage(emptyList(), false, null)
 
         val noteIds = notes.map { it.noteId }
         val metricsByNoteId = findRecordingMetrics(noteIds).groupBy { it.noteId }
@@ -93,7 +95,9 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 participants = participantsByNoteId[projection.noteId].orEmpty().map { it.toInfo() },
             )
         }
-        return NoteListPage(assembled, hasMore)
+        // 커서는 페이지를 자른 같은 쿼리가 준 정렬 키다. 지표 조립은 별도 쿼리라 그 사이 세션이 시작되면 값이 달라질 수 있다.
+        val nextCursor = if (hasMore) notes.last().let { NoteListCursor(it.sortedAt, it.noteId) } else null
+        return NoteListPage(assembled, hasMore, nextCursor)
     }
 
     /** 내림차순이므로 「뒤」가 더 오래된 쪽이다. 정렬 키가 같으면 id 로 가른다. */

@@ -7,19 +7,9 @@ data class NoteListCursor(val sortedAt: Instant, val noteId: String)
 
 /**
  * 노트 목록 한 쪽. [hasMore] 는 한 건 더 읽어서 정한다 — 총 개수를 세면 노트가 쌓일수록 매 요청이 전건을 훑는다.
- * 쪽 크기를 안 정하면 전건이라 [hasMore] 는 늘 false 다.
+ * 쪽 크기를 안 정하면 커서 뒤(커서도 없으면 처음부터)의 전건이라 [hasMore] 는 늘 false 다.
+ *
+ * [nextCursor] 는 [hasMore] 일 때만 값이 있고, **DAO 가 쪽을 자른 쿼리의 정렬 키**다. 노트 투영의 시각으로 다시 계산하지 않는다 —
+ * 투영은 별도 쿼리로 조립해서 그 사이 세션이 시작되면 정렬에 쓴 값과 달라진다.
  */
-data class NoteListPage(val notes: List<NoteListProjection>, val hasMore: Boolean) {
-    /**
-     * 다음 요청이 그대로 실어 보낼 커서. 더 없으면 null 이다. 정렬 키는 DAO 의 정렬 식과 같은
-     * `meetingStartedAt ?: createdAt` 이다 — [NoteListProjection.meetingStartedAt] 이 이미 세션 fallback 을 거쳤다.
-     */
-    val nextCursor: NoteListCursor?
-        get() = if (hasMore) {
-            notes.lastOrNull()?.let {
-                NoteListCursor(it.meetingStartedAt ?: it.createdAt, it.noteId)
-            }
-        } else {
-            null
-        }
-}
+data class NoteListPage(val notes: List<NoteListProjection>, val hasMore: Boolean, val nextCursor: NoteListCursor?)

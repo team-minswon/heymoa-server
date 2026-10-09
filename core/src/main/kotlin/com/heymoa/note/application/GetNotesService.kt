@@ -8,6 +8,7 @@ import java.time.Instant
 
 @Service
 class GetNotesService(private val noteAccessHandler: NoteAccessHandler, private val noteQueryDao: NoteQueryDao) {
+    /** [limit] 이 없으면 커서 뒤(커서도 없으면 처음부터)의 전건이다. */
     @Transactional(readOnly = true)
     operator fun invoke(
         userId: String,

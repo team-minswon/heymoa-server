@@ -130,7 +130,11 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 DocsFixtures.OCCURRED_AT,
                 DocsFixtures.NOTE_ID,
             )
-        } returns NoteListPage(listOf(noteProjection()), hasMore = true)
+        } returns NoteListPage(
+            listOf(noteProjection()),
+            hasMore = true,
+            nextCursor = NoteListCursor(DocsFixtures.OCCURRED_AT, DocsFixtures.NOTE_ID),
+        )
 
         mockMvc.perform(
             get("/v1/workspaces/{workspaceId}/notes", DocsFixtures.WORKSPACE_ID)
@@ -173,7 +177,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
     fun `프로젝트의 노트 목록을 조회한다`() {
         every {
             getNotesService(DocsFixtures.MEMBER_ID, DocsFixtures.PROJECT_ID)
-        } returns NoteListPage(listOf(noteProjection()), hasMore = false)
+        } returns NoteListPage(listOf(noteProjection()), hasMore = false, nextCursor = null)
 
         mockMvc.perform(
             get("/v1/projects/{projectId}/notes", DocsFixtures.PROJECT_ID).accept(MediaType.APPLICATION_JSON),
@@ -223,6 +227,28 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             mockMvc.perform(
                 get("/v1/workspaces/{workspaceId}/notes", DocsFixtures.WORKSPACE_ID)
                     .param("limit", limit)
+                    .accept(MediaType.APPLICATION_JSON),
+            ).andExpect(status().isBadRequest)
+        }
+
+        verify(exactly = 0) { getNotesService(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { getWorkspaceNotesService(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `노트 목록의 커서 시각이 지원 범위 밖이면 잘못된 요청을 응답한다`() {
+        listOf("+1000000000-01-01T00:00:00Z", "1969-12-31T23:59:59Z").forEach { afterSortedAt ->
+            mockMvc.perform(
+                get("/v1/projects/{projectId}/notes", DocsFixtures.PROJECT_ID)
+                    .param("afterSortedAt", afterSortedAt)
+                    .param("afterNoteId", DocsFixtures.NOTE_ID)
+                    .accept(MediaType.APPLICATION_JSON),
+            ).andExpect(status().isBadRequest)
+            mockMvc.perform(
+                get("/v1/workspaces/{workspaceId}/notes", DocsFixtures.WORKSPACE_ID)
+                    .param("afterSortedAt", afterSortedAt)
+                    .param("afterNoteId", DocsFixtures.NOTE_ID)
                     .accept(MediaType.APPLICATION_JSON),
             ).andExpect(status().isBadRequest)
         }
@@ -522,10 +548,12 @@ class NoteControllerDocsTest : AbstractDocsTest() {
 
     private fun pagingParameters(): List<ParameterDescriptor> = listOf(
         parameterWithName("limit")
-            .description("한 쪽 크기. 보내지 않으면 쪽으로 끊지 않고 전건을 돌려준다")
+            .description("한 쪽 크기. 보내지 않으면 쪽으로 끊지 않고 커서 뒤(커서도 없으면 처음부터)의 전건을 돌려준다")
             .docsParameter(optional = true, example = 20, minimum = 1, maximum = 100),
         parameterWithName("afterSortedAt")
-            .description("이어 읽기 커서의 정렬 시각. 응답의 nextSortedAt 을 그대로 보낸다. afterNoteId 와 함께 보낸다")
+            .description(
+                "이어 읽기 커서의 정렬 시각(1970-01-01 ~ 9999-12-31, 밖이면 400). 응답의 nextSortedAt 을 그대로 보낸다. afterNoteId 와 함께 보낸다",
+            )
             .docsParameter(optional = true, example = DocsFixtures.OCCURRED_AT.toString(), format = "date-time"),
         parameterWithName("afterNoteId")
             .description("커서의 짝. 같은 시각 안에서 이 id 보다 작은 것부터. 응답의 nextNoteId 를 그대로 보낸다")
@@ -675,4 +703,4 @@ class NoteControllerDocsTest : AbstractDocsTest() {
 }
 
 private const val PAGING_DESCRIPTION =
-    "limit 과 (afterSortedAt, afterNoteId) 커서로 쪽을 끊을 수 있다. 커서는 둘을 함께 보내며 하나만 오면 처음부터 읽는다."
+    "limit 과 (afterSortedAt, afterNoteId) 커서로 쪽을 끊을 수 있다. 커서는 둘을 함께 보내며 하나만 오면 처음부터 읽는다. limit 이 없으면 커서 뒤의 전건을 돌려준다."

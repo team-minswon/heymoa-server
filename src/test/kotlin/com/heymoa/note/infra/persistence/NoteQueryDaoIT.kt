@@ -310,6 +310,53 @@ class NoteQueryDaoIT(
         assertThat(second.hasMore).isFalse()
     }
 
+    /** 커서는 쪽을 자른 SQL 의 정렬 키다 — `meetingStartedAt` 컬럼이 null 이라 세션 시각으로 정렬된 노트가 경계에 걸려도 같다. */
+    @Test
+    fun `컬럼이 비어 세션 시각으로 정렬된 노트가 쪽 경계에 걸려도 커서는 정렬 키와 같다`() {
+        val project = fixtures.project(fixtures.workspace())
+        val projectId = requireNotNull(project.id)
+        val sessionStart = Instant.parse("2026-07-15T00:00:00Z")
+        val legacy = fixtures.note(project, "컬럼 없는 회의")
+        val newer = fixtures.note(project, "더 늦은 회의")
+        val older = fixtures.note(project, "더 이른 회의")
+        saveCompletedSession(requireNotNull(legacy.id), sessionStart)
+        saveCompletedSession(requireNotNull(newer.id), sessionStart.plusSeconds(3600))
+        saveCompletedSession(requireNotNull(older.id), sessionStart.minusSeconds(3600))
+        val all = noteQueryDao.findPageByProjectId(projectId).notes
+        assertThat(all.map { it.noteId }).containsExactly(newer.id, legacy.id, older.id)
+
+        val first = noteQueryDao.findPageByProjectId(projectId, 2)
+
+        assertThat(first.notes.map { it.noteId }).containsExactly(newer.id, legacy.id)
+        assertThat(first.nextCursor).isEqualTo(NoteListCursor(sessionStart, requireNotNull(legacy.id)))
+        val second = noteQueryDao.findPageByProjectId(projectId, 2, first.nextCursor)
+        assertThat(first.notes + second.notes).isEqualTo(all)
+    }
+
+    @Test
+    fun `쪽 크기 없이 커서만 주면 커서 뒤의 전건을 돌려준다`() {
+        val project = fixtures.project(fixtures.workspace())
+        val projectId = requireNotNull(project.id)
+        val start = Instant.parse("2026-07-15T00:00:00Z")
+        val notes = (0L..3L).map {
+            fixtures.note(project, "회의 $it").also { n ->
+                saveCompletedSession(requireNotNull(n.id), start.plusSeconds(it * 60))
+            }
+        }
+        val all = noteQueryDao.findPageByProjectId(projectId).notes
+        assertThat(all.map { it.noteId }).isEqualTo(notes.map { it.id }.reversed())
+
+        val rest = noteQueryDao.findPageByProjectId(
+            projectId,
+            null,
+            NoteListCursor(start.plusSeconds(120), requireNotNull(notes[2].id)),
+        )
+
+        assertThat(rest.hasMore).isFalse()
+        assertThat(rest.nextCursor).isNull()
+        assertThat(rest.notes.map { it.noteId }).containsExactly(notes[1].id, notes[0].id)
+    }
+
     private fun saveCompletedSession(noteId: String, startedAt: Instant): TranscriptionSession {
         val session = TranscriptionSession.create(noteId, null, startedAt.plusSeconds(30))
         session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)

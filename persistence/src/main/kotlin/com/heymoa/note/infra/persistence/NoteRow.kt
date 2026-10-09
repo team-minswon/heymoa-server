@@ -19,6 +19,8 @@ data class NoteRow @QueryProjection constructor(
     val meetingStartedByName: String?,
     val meetingStartedByEmail: String?,
     val meetingStartedByImage: String?,
+    /** 이 행을 정렬한 SQL 의 정렬 키. 커서는 조립 시점에 다시 읽은 값이 아니라 이 값으로 만든다. */
+    val sortedAt: Instant,
 ) {
     /**
      * 시작자 컬럼은 left join이라 넷 다 nullable로 내려옵니다. 시작자가 있으면 image를 뺀 셋은
