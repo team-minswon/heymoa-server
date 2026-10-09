@@ -10,8 +10,9 @@ import com.heymoa.workspace.presentation.api.dto.DeleteWorkspaceGuestResponse
 import com.heymoa.workspace.presentation.api.dto.GuestLinkResponse
 import com.heymoa.workspace.presentation.api.dto.LinkWorkspaceGuestRequest
 import com.heymoa.workspace.presentation.api.dto.WorkspaceGuestListResponse
-import com.heymoa.workspace.presentation.api.dto.WorkspaceGuestResponse
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -33,10 +35,12 @@ class WorkspaceGuestController(
     fun getWorkspaceGuests(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable workspaceId: String,
+        @RequestParam(required = false) @Min(1) @Max(MAX_LIMIT) limit: Int?,
+        @RequestParam(required = false) afterDisplayName: String?,
+        @RequestParam(required = false) afterGuestId: String?,
     ): ResponseEntity<AppResponse<WorkspaceGuestListResponse>> {
-        val guests = getWorkspaceGuestsService(workspaceId, principal.userId)
-        val response = WorkspaceGuestListResponse(guests.map(WorkspaceGuestResponse::from))
-        return ResponseEntity.ok(AppResponse.success(response))
+        val page = getWorkspaceGuestsService(workspaceId, principal.userId, limit, afterDisplayName, afterGuestId)
+        return ResponseEntity.ok(AppResponse.success(WorkspaceGuestListResponse.from(page)))
     }
 
     /**
@@ -90,5 +94,9 @@ class WorkspaceGuestController(
     ): ResponseEntity<AppResponse<GuestLinkResponse>> {
         val result = linkWorkspaceGuestService(workspaceId, principal.userId, guestId, request.targetUserId)
         return ResponseEntity.ok(AppResponse.success(GuestLinkResponse.from(result)))
+    }
+
+    private companion object {
+        const val MAX_LIMIT = 100L
     }
 }

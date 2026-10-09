@@ -23,7 +23,7 @@ class AgentChatQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentCh
         val rows = queryFactory
             .select(QAgentChatRow(agentChat.id, agentChat.title, agentChat.updatedAt))
             .from(agentChat)
-            // 순서가 계약이다 — `idx_agent_chats_user_workspace_updated` 와 같은 축이다.
+            // 순서가 계약이다 — `idx_agent_chats_user_workspace_updated_id` 와 같은 축이다.
             .where(
                 agentChat.userId.eq(userId),
                 agentChat.workspaceId.eq(workspaceId),

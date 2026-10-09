@@ -9,6 +9,7 @@ import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
@@ -18,6 +19,8 @@ import com.heymoa.workspace.application.LinkWorkspaceGuestService
 import com.heymoa.workspace.application.PreviewWorkspaceGuestLinkService
 import com.heymoa.workspace.application.dto.GuestLinkNote
 import com.heymoa.workspace.application.dto.GuestLinkResult
+import com.heymoa.workspace.application.dto.WorkspaceGuestCursor
+import com.heymoa.workspace.application.dto.WorkspaceGuestListPage
 import com.heymoa.workspace.application.dto.WorkspaceGuestProjection
 import com.heymoa.workspace.application.exception.ConcurrentGuestLinkException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
@@ -37,8 +40,12 @@ import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.request.ParameterDescriptor
+import org.springframework.restdocs.request.RequestDocumentation.parameterWithName
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -84,41 +91,72 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `임시 참여자 목록을 조회한다`() {
-        every { getWorkspaceGuestsService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) } returns listOf(
-            WorkspaceGuestProjection(
-                guestId = DocsFixtures.GUEST_ID,
-                displayName = DocsFixtures.GUEST_NAME,
-                noteCount = AFFECTED_NOTE_COUNT,
-                createdAt = DocsFixtures.OCCURRED_AT,
+        every {
+            getWorkspaceGuestsService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.MEMBER_ID,
+                20,
+                "가나다",
+                DocsFixtures.GUEST_ID,
+            )
+        } returns WorkspaceGuestListPage(
+            listOf(
+                WorkspaceGuestProjection(
+                    guestId = DocsFixtures.GUEST_ID,
+                    displayName = DocsFixtures.GUEST_NAME,
+                    noteCount = AFFECTED_NOTE_COUNT,
+                    createdAt = DocsFixtures.OCCURRED_AT,
+                ),
             ),
+            totalCount = 57,
+            hasMore = true,
+            nextCursor = WorkspaceGuestCursor(DocsFixtures.GUEST_NAME, DocsFixtures.GUEST_ID),
         )
 
-        performList()
+        performList {
+            param("limit", "20").param("afterDisplayName", "가나다").param("afterGuestId", DocsFixtures.GUEST_ID)
+        }
             .andExpect(status().isOk)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.data.guests[0].guestId").value(DocsFixtures.GUEST_ID))
             .andExpect(jsonPath("$.data.guests[0].noteCount").value(AFFECTED_NOTE_COUNT))
+            .andExpect(jsonPath("$.data.totalCount").value(57))
+            .andExpect(jsonPath("$.data.hasMore").value(true))
+            .andExpect(jsonPath("$.data.nextDisplayName").value(DocsFixtures.GUEST_NAME))
+            .andExpect(jsonPath("$.data.nextGuestId").value(DocsFixtures.GUEST_ID))
             .andDo(
                 document(
                     identifier = "getWorkspaceGuests_Success",
                     resourceDetails = listResource(Schema("WorkspaceGuestListResponse")),
                     snippets = arrayOf(
                         pathParameters(workspaceIdParameter()),
+                        queryParameters(*pagingParameters().toTypedArray()),
                         responseFields(
-                            *AppResponseDocumentation.successResponseFields(*guestFields().toTypedArray())
-                                .toTypedArray(),
+                            *AppResponseDocumentation.successResponseFields(
+                                *pagingResponseFields().toTypedArray(),
+                                *guestFields().toTypedArray(),
+                            ).toTypedArray(),
                         ),
                     ),
                 ),
             )
 
-        verify(exactly = 1) { getWorkspaceGuestsService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) }
+        verify(exactly = 1) {
+            getWorkspaceGuestsService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.MEMBER_ID,
+                20,
+                "가나다",
+                DocsFixtures.GUEST_ID,
+            )
+        }
     }
 
     @Test
     @WithMockMember
     fun `임시 참여자가 하나도 없으면 빈 배열이다`() {
-        every { getWorkspaceGuestsService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) } returns emptyList()
+        every { getWorkspaceGuestsService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) } returns
+            WorkspaceGuestListPage(emptyList(), 0, false, null)
 
         // 빈 상태는 오류가 아닙니다. 한 명도 없는 것이 정상이라 화면이 오류로 그리면 안 됩니다.
         performList()
@@ -128,8 +166,18 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `임시 참여자 목록의 쪽 크기가 범위를 벗어나면 잘못된 요청을 응답한다`() {
+        listOf("0", "101").forEach { limit ->
+            performList { param("limit", limit) }.andExpect(status().isBadRequest)
+        }
+
+        verify(exactly = 0) { getWorkspaceGuestsService(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
     fun `멤버가 아니면 임시 참여자 목록을 볼 수 없다`() {
-        every { getWorkspaceGuestsService(any(), any()) } throws WorkspaceNotFoundException()
+        every { getWorkspaceGuestsService(any(), any(), any(), any(), any()) } throws WorkspaceNotFoundException()
 
         performList().andDocumentListError("WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException")
     }
@@ -194,8 +242,11 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
             .andDo(deleteErrorDocument("WorkspaceGuestNotFoundException"))
     }
 
-    private fun performList(): ResultActions = mockMvc.perform(
+    private fun performList(
+        params: MockHttpServletRequestBuilder.() -> MockHttpServletRequestBuilder = { this },
+    ): ResultActions = mockMvc.perform(
         get("/v1/workspaces/{workspaceId}/guests", DocsFixtures.WORKSPACE_ID)
+            .params()
             .accept(MediaType.APPLICATION_JSON),
     )
 
@@ -246,6 +297,44 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
     private fun workspaceIdParameter() = tsidParameter("workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID)
 
     private fun guestIdParameter() = tsidParameter("guestId", "임시 참여자의 13자리 TSID", DocsFixtures.GUEST_ID)
+
+    private fun pagingParameters(): List<ParameterDescriptor> = listOf(
+        parameterWithName("limit")
+            .description("한 쪽 크기. 보내지 않으면 쪽으로 끊지 않고 커서 뒤(커서도 없으면 처음부터)의 전건을 돌려준다")
+            .docsParameter(optional = true, example = 20, minimum = 1, maximum = 100),
+        parameterWithName("afterDisplayName")
+            .description("이어 읽기 커서의 이름. 응답의 nextDisplayName 을 그대로 보낸다. afterGuestId 와 함께 보낸다")
+            .docsParameter(optional = true, example = DocsFixtures.GUEST_NAME),
+        parameterWithName("afterGuestId")
+            .description("커서의 짝. 같은 이름 안에서 이 id 보다 큰 것부터. 응답의 nextGuestId 를 그대로 보낸다")
+            .docsParameter(optional = true, example = DocsFixtures.GUEST_ID, pattern = DocsFixtures.TSID_PATTERN),
+    )
+
+    private fun pagingResponseFields(): List<FieldDescriptor> = listOf(
+        fieldWithPath("data.totalCount")
+            .description("쪽·커서와 무관한 이 워크스페이스의 임시 참여자 전체 수")
+            .docsField(JsonFieldType.NUMBER, example = 57, format = "int64", minimum = 0),
+        fieldWithPath("data.hasMore")
+            .description("뒤에 더 있는지. limit 을 보내지 않았으면 항상 false")
+            .docsField(JsonFieldType.BOOLEAN, example = false),
+        fieldWithPath("data.nextDisplayName")
+            .description("다음 요청의 afterDisplayName. hasMore 가 false 면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                example = DocsFixtures.GUEST_NAME,
+                contractRequired = true,
+            ),
+        tsidField(
+            "data.nextGuestId",
+            "다음 요청의 afterGuestId. hasMore 가 false 면 null",
+            DocsFixtures.GUEST_ID,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
+    )
 
     private fun guestFields(): List<FieldDescriptor> = listOf(
         fieldWithPath("data.guests")

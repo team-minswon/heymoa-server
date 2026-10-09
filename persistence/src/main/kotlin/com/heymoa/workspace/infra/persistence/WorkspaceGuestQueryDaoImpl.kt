@@ -2,6 +2,8 @@ package com.heymoa.workspace.infra.persistence
 
 import com.heymoa.note.infra.persistence.QNoteParticipantEntity.Companion.noteParticipantEntity
 import com.heymoa.workspace.application.WorkspaceGuestQueryDao
+import com.heymoa.workspace.application.dto.WorkspaceGuestCursor
+import com.heymoa.workspace.application.dto.WorkspaceGuestListPage
 import com.heymoa.workspace.application.dto.WorkspaceGuestProjection
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -16,22 +18,49 @@ class WorkspaceGuestQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Wo
      * `count(noteParticipantEntity.id)` 다 — `count(*)` 면 참여 기록이 하나도 없는 임시 참여자도
      * leftJoin 이 만든 NULL 행 때문에 1로 세어진다.
      */
-    override fun findAllByWorkspaceId(workspaceId: String): List<WorkspaceGuestProjection> = queryFactory
-        .select(
-            QWorkspaceGuestRow(
-                workspaceGuest.id,
-                workspaceGuest.displayName,
-                noteParticipantEntity.id.count(),
-                workspaceGuest.createdAt,
-            ),
-        )
-        .from(workspaceGuest)
-        .leftJoin(noteParticipantEntity).on(noteParticipantEntity.guestId.eq(workspaceGuest.id))
-        .where(workspaceGuest.workspaceId.eq(workspaceId))
-        .groupBy(workspaceGuest.id, workspaceGuest.displayName, workspaceGuest.createdAt)
-        .orderBy(workspaceGuest.displayName.asc(), workspaceGuest.id.asc())
-        .fetch()
-        .map { it.toProjection() }
+    override fun findAllByWorkspaceId(workspaceId: String): List<WorkspaceGuestProjection> =
+        findPageByWorkspaceId(workspaceId, null, null).guests
+
+    override fun findPageByWorkspaceId(
+        workspaceId: String,
+        limit: Int?,
+        after: WorkspaceGuestCursor?,
+    ): WorkspaceGuestListPage {
+        val query = queryFactory
+            .select(
+                QWorkspaceGuestRow(
+                    workspaceGuest.id,
+                    workspaceGuest.displayName,
+                    noteParticipantEntity.id.count(),
+                    workspaceGuest.createdAt,
+                ),
+            )
+            .from(workspaceGuest)
+            .leftJoin(noteParticipantEntity).on(noteParticipantEntity.guestId.eq(workspaceGuest.id))
+            .where(
+                workspaceGuest.workspaceId.eq(workspaceId),
+                after?.let {
+                    workspaceGuest.displayName.gt(it.displayName)
+                        .or(workspaceGuest.displayName.eq(it.displayName).and(workspaceGuest.id.gt(it.guestId)))
+                },
+            )
+            .groupBy(workspaceGuest.id, workspaceGuest.displayName, workspaceGuest.createdAt)
+            .orderBy(workspaceGuest.displayName.asc(), workspaceGuest.id.asc())
+        // 한 건 더 읽어 뒤에 더 있는지 안다. 쪽 크기가 없으면 전건이다.
+        val rows = (if (limit == null) query else query.limit(limit.toLong() + 1)).fetch().map { it.toProjection() }
+        val hasMore = limit != null && rows.size > limit
+        val guests = if (hasMore) rows.take(limit!!) else rows
+        val last = guests.lastOrNull()
+        // 전체 수는 커서·쪽 크기와 무관하다. 쪽을 다 읽은 경우(커서 없음·한 쪽에 다 담김)에는 이미 센 것과 같아 다시 묻지 않는다.
+        val totalCount = if (after == null && !hasMore) {
+            guests.size.toLong()
+        } else {
+            queryFactory.select(workspaceGuest.id.count()).from(workspaceGuest)
+                .where(workspaceGuest.workspaceId.eq(workspaceId)).fetchOne() ?: 0L
+        }
+        val next = if (hasMore && last != null) WorkspaceGuestCursor(last.displayName, last.guestId) else null
+        return WorkspaceGuestListPage(guests, totalCount, hasMore, next)
+    }
 
     override fun countNotesByGuestId(guestId: String): Long = queryFactory
         .select(noteParticipantEntity.id.count())

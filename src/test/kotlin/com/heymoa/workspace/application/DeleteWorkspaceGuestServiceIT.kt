@@ -45,7 +45,7 @@ class DeleteWorkspaceGuestServiceIT(
 
         assertThat(affectedNoteCount).isEqualTo(1)
         assertThat(participantHandler.resolve(admin.noteId)).isEmpty()
-        assertThat(getWorkspaceGuests(admin.workspaceId, admin.userId)).isEmpty()
+        assertThat(getWorkspaceGuests(admin.workspaceId, admin.userId).guests).isEmpty()
     }
 
     /** 「지우기 전에 회의록 수를 알 수 있다」 — 목록이 그 숫자를 들고 있어야 한다. */
@@ -54,7 +54,7 @@ class DeleteWorkspaceGuestServiceIT(
         val secondNote = requireNotNull(fixtures.note(admin.project, "두 번째 회의").id)
         createGuestParticipant(CreateNoteGuestParticipantCommand(admin.userId, secondNote, "박서준")).participants
 
-        val guests = getWorkspaceGuests(admin.workspaceId, admin.userId)
+        val guests = getWorkspaceGuests(admin.workspaceId, admin.userId).guests
 
         // 이름이 같아도 다른 사람이라 둘이고, 각자 자기 회의 하나씩만 센다.
         assertThat(guests).hasSize(2)
@@ -65,7 +65,7 @@ class DeleteWorkspaceGuestServiceIT(
     @Test
     fun `참여 기록이 사라진 뒤에는 회의 수가 0이다`() {
         val other = fixtures.memberWithNote(role = WorkspaceMemberRole.ADMIN)
-        val guests = getWorkspaceGuests(other.workspaceId, other.userId)
+        val guests = getWorkspaceGuests(other.workspaceId, other.userId).guests
 
         assertThat(guests).isEmpty()
     }
