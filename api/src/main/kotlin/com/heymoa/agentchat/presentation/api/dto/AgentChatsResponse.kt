@@ -1,14 +1,28 @@
 package com.heymoa.agentchat.presentation.api.dto
 
+import com.heymoa.agentchat.application.dto.AgentChatListPage
 import com.heymoa.agentchat.application.dto.AgentChatSummary
 import com.heymoa.agentchat.application.dto.RunningTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import java.time.Instant
 
-data class AgentChatsResponse(val chats: List<AgentChatSummaryResponse>) {
+/**
+ * [hasMore] 가 true 일 때만 [nextUpdatedAt]·[nextChatId] 에 값이 있고, 다음 요청이 `afterUpdatedAt`·`afterChatId` 로
+ * 그대로 실어 보낸다.
+ */
+data class AgentChatsResponse(
+    val chats: List<AgentChatSummaryResponse>,
+    val hasMore: Boolean,
+    val nextUpdatedAt: Instant?,
+    val nextChatId: String?,
+) {
     companion object {
-        fun from(summaries: List<AgentChatSummary>): AgentChatsResponse =
-            AgentChatsResponse(summaries.map(AgentChatSummaryResponse::from))
+        fun from(page: AgentChatListPage): AgentChatsResponse = AgentChatsResponse(
+            page.chats.map(AgentChatSummaryResponse::from),
+            page.hasMore,
+            page.nextCursor?.updatedAt,
+            page.nextCursor?.chatId,
+        )
     }
 }
 

@@ -10,6 +10,8 @@ import com.heymoa.agentchat.application.GetAgentChatsService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.SendAgentChatMessageService
 import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
+import com.heymoa.agentchat.application.dto.AgentChatListCursor
+import com.heymoa.agentchat.application.dto.AgentChatListPage
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.application.dto.AgentChatResult
 import com.heymoa.agentchat.application.dto.AgentChatSummary
@@ -35,6 +37,7 @@ import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.toolEventFields
 import com.heymoa.support.docs.tsidField
@@ -60,7 +63,9 @@ import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.request.RequestDocumentation.parameterWithName
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -895,27 +900,46 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `대화 목록을 조회한다`() {
-        every { getAgentChatsService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID) } returns listOf(
-            AgentChatSummary(
+        every {
+            getAgentChatsService(
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.WORKSPACE_ID,
+                20,
+                DocsFixtures.OCCURRED_AT,
                 chatId,
-                "배포 게이트를 만들어줘",
-                Instant.parse("2026-07-22T00:00:02Z"),
-                RunningTurn(turnId, AgentChatTurnStatus.WAITING_APPROVAL),
+            )
+        } returns AgentChatListPage(
+            listOf(
+                AgentChatSummary(
+                    chatId,
+                    "배포 게이트를 만들어줘",
+                    Instant.parse("2026-07-22T00:00:02Z"),
+                    RunningTurn(turnId, AgentChatTurnStatus.WAITING_APPROVAL),
+                ),
+                AgentChatSummary("0K9GVJT2C4Q9Z", "새 대화", Instant.parse("2026-07-21T00:00:00Z"), null),
             ),
-            AgentChatSummary("0K9GVJT2C4Q9Z", "새 대화", Instant.parse("2026-07-21T00:00:00Z"), null),
+            hasMore = true,
+            nextCursor = AgentChatListCursor(Instant.parse("2026-07-21T00:00:00Z"), "0K9GVJT2C4Q9Z"),
         )
 
         mockMvc.perform(
             get(
                 "/v1/workspaces/{workspaceId}/agent-chats",
                 DocsFixtures.WORKSPACE_ID,
-            ).accept(MediaType.APPLICATION_JSON),
+            )
+                .param("limit", "20")
+                .param("afterUpdatedAt", DocsFixtures.OCCURRED_AT.toString())
+                .param("afterChatId", chatId)
+                .accept(MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.chats[0].chatId").value(chatId))
             .andExpect(jsonPath("$.data.chats[0].runningTurn.status").value("WAITING_APPROVAL"))
             .andExpect(jsonPath("$.data.chats[1].runningTurn").value(nullValue()))
             .andExpect(jsonPath("$.data.chats[1].title").value("새 대화"))
+            .andExpect(jsonPath("$.data.hasMore").value(true))
+            .andExpect(jsonPath("$.data.nextUpdatedAt").value("2026-07-21T00:00:00Z"))
+            .andExpect(jsonPath("$.data.nextChatId").value("0K9GVJT2C4Q9Z"))
             .andDo(
                 document(
                     identifier = "getAgentChats_Success",
@@ -928,9 +952,47 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                         pathParameters(
                             tsidParameter("workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID),
                         ),
+                        queryParameters(
+                            parameterWithName("limit")
+                                .description("한 쪽 크기. 보내지 않으면 50개")
+                                .docsParameter(optional = true, example = 20, minimum = 1, maximum = 100),
+                            parameterWithName("afterUpdatedAt")
+                                .description(
+                                    "이어 읽기 커서의 마지막 활동 시각(1970-01-01T00:00:00Z ~ 9999-12-31T23:59:59.999999Z, 밖이면 짝 여부와 무관하게 400). 응답의 nextUpdatedAt 을 그대로 보낸다. afterChatId 와 함께 보낸다",
+                                )
+                                .docsParameter(
+                                    optional = true,
+                                    example = DocsFixtures.OCCURRED_AT.toString(),
+                                    format = "date-time",
+                                ),
+                            parameterWithName("afterChatId")
+                                .description("커서의 짝. 같은 시각 안에서 이 id 보다 작은 것부터. 응답의 nextChatId 를 그대로 보낸다")
+                                .docsParameter(optional = true, example = chatId, pattern = DocsFixtures.TSID_PATTERN),
+                        ),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
-                                fieldWithPath("data.chats").description("최근 50개. updatedAt 내림차순")
+                                fieldWithPath("data.hasMore")
+                                    .description("뒤에 더 있는지")
+                                    .docsField(JsonFieldType.BOOLEAN, example = false),
+                                fieldWithPath("data.nextUpdatedAt")
+                                    .description("다음 요청의 afterUpdatedAt. hasMore 가 false 면 null")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        optional = true,
+                                        nullable = true,
+                                        example = "2026-07-21T00:00:00Z",
+                                        format = "date-time",
+                                        contractRequired = true,
+                                    ),
+                                tsidField(
+                                    "data.nextChatId",
+                                    "다음 요청의 afterChatId. hasMore 가 false 면 null",
+                                    chatId,
+                                    optional = true,
+                                    nullable = true,
+                                    contractRequired = true,
+                                ),
+                                fieldWithPath("data.chats").description("대화 목록. updatedAt 내림차순")
                                     .docsField(JsonFieldType.ARRAY),
                                 tsidField("data.chats[].chatId", "대화의 13자리 TSID", chatId),
                                 fieldWithPath("data.chats[].title").description(
@@ -959,6 +1021,28 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     }
 
     /** 없는 워크스페이스와 남의 워크스페이스를 **같은 오류로 접는다** — 갈라 답하면 존재가 샌다. */
+    @Test
+    @WithMockMember
+    fun `대화 목록의 쪽 크기나 커서 시각이 범위를 벗어나면 잘못된 요청을 응답한다`() {
+        listOf("0", "101").forEach { limit ->
+            mockMvc.perform(
+                get("/v1/workspaces/{workspaceId}/agent-chats", DocsFixtures.WORKSPACE_ID)
+                    .param("limit", limit)
+                    .accept(MediaType.APPLICATION_JSON),
+            ).andExpect(status().isBadRequest)
+        }
+        listOf("+1000000000-01-01T00:00:00Z", "1969-12-31T23:59:59.999999Z", "+10000-01-01T00:00:00Z").forEach { at ->
+            mockMvc.perform(
+                get("/v1/workspaces/{workspaceId}/agent-chats", DocsFixtures.WORKSPACE_ID)
+                    .param("afterUpdatedAt", at)
+                    .param("afterChatId", chatId)
+                    .accept(MediaType.APPLICATION_JSON),
+            ).andExpect(status().isBadRequest)
+        }
+
+        verify(exactly = 0) { getAgentChatsService(any(), any(), any(), any(), any()) }
+    }
+
     @Test
     @WithMockMember
     fun `워크스페이스 멤버가 아니면 목록이 404 다`() {
