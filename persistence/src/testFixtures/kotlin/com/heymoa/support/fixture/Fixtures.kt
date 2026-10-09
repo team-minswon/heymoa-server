@@ -364,8 +364,11 @@ class Fixtures(
         changedBy: String = io.hypersistence.tsid.TSID.Factory.getTsid().toString(),
         assignee: com.heymoa.analysis.domain.Assignee? = null,
         approvalVersion: Long = 1,
+        due: java.time.LocalDate? = null,
     ): ProjectTask {
-        val task = projectKnowledgeRepository.saveTask(ProjectTask.create(projectId, content, taskStatus, assignee))
+        val task = projectKnowledgeRepository.saveTask(
+            ProjectTask.create(projectId, content, taskStatus, assignee, due),
+        )
         val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it, approvalVersion) }
             ?: ProjectTaskRevision.byMember(task, changedBy, approvalVersion)
         projectKnowledgeRepository.saveTaskRevision(revision)

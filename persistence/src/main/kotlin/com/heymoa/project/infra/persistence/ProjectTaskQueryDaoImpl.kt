@@ -1,11 +1,20 @@
 package com.heymoa.project.infra.persistence
 
 import com.heymoa.analysis.application.AssigneeHandler
+import com.heymoa.analysis.application.dto.ResolvedAssignee
+import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.project.application.ProjectTaskQueryDao
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
+import com.heymoa.project.application.dto.TaskStatusCounts
+import com.heymoa.project.application.dto.WorkspaceTaskCursor
+import com.heymoa.project.application.dto.WorkspaceTaskFilter
+import com.heymoa.project.application.dto.WorkspaceTaskPage
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.querydsl.core.types.OrderSpecifier
 import com.querydsl.core.types.dsl.BooleanExpression
+import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
@@ -21,12 +30,87 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
 
     override fun tasks(projectId: String): List<ProjectTaskResult> = tasksWhere(task.projectId.eq(projectId))
 
+    override fun workspaceTaskPage(
+        workspaceId: String,
+        filter: WorkspaceTaskFilter,
+        limit: Int?,
+        after: WorkspaceTaskCursor?,
+    ): WorkspaceTaskPage {
+        // 상태와 커서를 뺀 거르기. 상태별 개수가 이 범위를 센다.
+        val scope = arrayOf(
+            project.workspaceId.eq(workspaceId),
+            filter.projectId?.let { task.projectId.eq(it) },
+            filter.assigneeUserId?.let { assignedTo(workspaceId, filter.projectId, it) },
+        )
+        // 한 건 더 읽어 뒤에 더 있는지 안다. 쪽 크기가 없으면 전건이다.
+        val rows = tasksWhere(
+            *scope,
+            filter.status?.let { task.taskStatus.eq(it) },
+            after?.let(::afterCondition),
+            limit = limit?.plus(1),
+            order = arrayOf(task.due.asc().nullsLast(), task.id.asc()),
+        )
+        val hasMore = limit != null && rows.size > limit
+        val tasks = if (hasMore) rows.take(limit!!) else rows
+        val next = if (hasMore) tasks.last().let { WorkspaceTaskCursor(it.due, it.taskId) } else null
+        // 상태를 안 걸고 처음부터 다 읽었으면 행에서 센다. 아니면 한 번 묻는다.
+        val grouped = if (filter.status == null && after == null && !hasMore) {
+            tasks.groupingBy { it.taskStatus }.eachCount().mapValues { it.value.toLong() }
+        } else {
+            query.select(task.taskStatus, task.id.count()).from(task).join(project).on(project.id.eq(task.projectId))
+                .where(*scope).groupBy(task.taskStatus).fetch()
+                .associate { requireNotNull(it.get(task.taskStatus)) to (it.get(task.id.count()) ?: 0L) }
+        }
+        // 목록과 개수는 두 번의 SELECT 라 그 사이 바뀌면 개수가 읽은 수보다 작을 수 있다(READ COMMITTED). 응답이 스스로 모순되지 않게
+        // 읽은 수 밑으로는 내리지 않는다(APP-1039).
+        val read = tasks.groupingBy { it.taskStatus }.eachCount()
+        fun total(status: KnowledgeTaskStatus) = maxOf(grouped[status] ?: 0L, (read[status] ?: 0).toLong())
+        val counts = TaskStatusCounts(
+            total(KnowledgeTaskStatus.OPEN),
+            total(KnowledgeTaskStatus.COMPLETED),
+            total(KnowledgeTaskStatus.CANCELLED),
+        )
+        val totalCount = filter.status?.let(counts::of)
+            ?: (counts.open + counts.completed + counts.cancelled)
+        return WorkspaceTaskPage(tasks, totalCount, counts, hasMore, next)
+    }
+
+    /** 정렬 `(due 오름차순·기한 없음 뒤, id 오름차순)` 에서 커서 뒤. */
+    private fun afterCondition(cursor: WorkspaceTaskCursor): BooleanExpression = if (cursor.due == null) {
+        task.due.isNull.and(task.id.gt(cursor.taskId))
+    } else {
+        task.due.gt(cursor.due).or(task.due.isNull)
+            .or(task.due.eq(cursor.due).and(task.id.gt(cursor.taskId)))
+    }
+
     /**
-     * 워크스페이스의 할 일 전부. 전에는 web 이 프로젝트마다 요청을 보내고 `flatMap` 한 뒤
-     * **인덱스로** 프로젝트 이름을 대조했다.
+     * 조회 시점에 푼 담당이 그 계정인 할 일. 저장된 USER 담당에 더해, 회의 라벨 담당 중 [AssigneeHandler] 가 그 계정으로 푸는 쌍을 든다.
+     * 라벨 쌍의 풀림은 화자 지정을 읽어야 해서 SQL 로 옮기지 않고 후보 쌍(적다)만 풀어 쌍 조건으로 건다.
      */
-    override fun workspaceTasks(workspaceId: String): List<ProjectTaskResult> =
-        tasksWhere(project.workspaceId.eq(workspaceId))
+    private fun assignedTo(workspaceId: String, projectId: String?, userId: String): BooleanExpression {
+        // 지워진 계정이면 담당이 null 로 풀리므로 어느 할 일도 그 계정 것이 아니다. 저장된 id 만 보면 담당 null 인 행이 걸린다.
+        if (assignees.resolve(listOf(Assignee.user(userId))).isEmpty()) return Expressions.FALSE.isTrue
+        val stored = task.assignee.type.eq(AssigneeType.USER).and(task.assignee.id.eq(userId))
+        val pairs = query.select(task.assignee.id, task.assignee.label).distinct()
+            .from(task).join(project).on(project.id.eq(task.projectId))
+            .where(
+                project.workspaceId.eq(workspaceId),
+                projectId?.let { task.projectId.eq(it) },
+                task.assignee.type.eq(AssigneeType.SPEAKER_LABEL),
+            )
+            .fetch()
+            .map {
+                Assignee.speaker(requireNotNull(it.get(task.assignee.id)), requireNotNull(it.get(task.assignee.label)))
+            }
+        val mine = assignees.resolve(pairs).filter { (_, resolved) ->
+            resolved is ResolvedAssignee.Person && resolved.type == AssigneeType.USER && resolved.id == userId
+        }.keys
+        if (mine.isEmpty()) return stored
+        val labelled = mine.groupBy({ it.id }, { requireNotNull(it.label) }).map { (noteId, labels) ->
+            task.assignee.id.eq(noteId).and(task.assignee.label.`in`(labels))
+        }.reduce { left, right -> left.or(right) }
+        return stored.or(task.assignee.type.eq(AssigneeType.SPEAKER_LABEL).and(labelled))
+    }
 
     override fun openTasks(
         workspaceId: String,
@@ -46,12 +130,16 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
             .where(project.workspaceId.eq(workspaceId), projectId?.let { task.projectId.eq(it) }, task.id.eq(taskId))
             .fetchFirst() != null
 
-    private fun tasksWhere(vararg condition: BooleanExpression?, limit: Int? = null): List<ProjectTaskResult> {
+    private fun tasksWhere(
+        vararg condition: BooleanExpression?,
+        limit: Int? = null,
+        order: Array<OrderSpecifier<*>> = arrayOf(task.id.asc()),
+    ): List<ProjectTaskResult> {
         val select = query.select(task, project.name)
             .from(task)
             .join(project).on(project.id.eq(task.projectId))
             .where(*condition)
-            .orderBy(task.id.asc())
+            .orderBy(*order)
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
         val tasks = rows.mapNotNull { it.get(task)?.toDomain() }
         val resolved = assignees.resolve(tasks.mapNotNull { it.assignee })

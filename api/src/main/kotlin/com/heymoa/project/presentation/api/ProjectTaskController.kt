@@ -7,13 +7,18 @@ import com.heymoa.project.application.GetProjectTaskRevisionsService
 import com.heymoa.project.application.GetProjectTasksService
 import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.UpdateProjectTaskService
+import com.heymoa.project.application.dto.WorkspaceTaskFilter
 import com.heymoa.project.presentation.api.dto.CreateProjectTaskRequest
 import com.heymoa.project.presentation.api.dto.ProjectTaskListResponse
 import com.heymoa.project.presentation.api.dto.ProjectTaskResponse
 import com.heymoa.project.presentation.api.dto.ProjectTaskRevisionListResponse
 import com.heymoa.project.presentation.api.dto.ProjectTaskRevisionResponse
 import com.heymoa.project.presentation.api.dto.UpdateProjectTaskRequest
+import com.heymoa.project.presentation.api.dto.WorkspaceTaskListResponse
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -22,7 +27,9 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.time.LocalDate
 
 @RestController
 class ProjectTaskController(
@@ -36,9 +43,16 @@ class ProjectTaskController(
     fun getWorkspaceTasks(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable workspaceId: String,
-    ): ResponseEntity<AppResponse<ProjectTaskListResponse>> {
-        val tasks = getAllTasks(principal.userId, workspaceId)
-        return ResponseEntity.ok(AppResponse.success(ProjectTaskListResponse(tasks.map(ProjectTaskResponse::from))))
+        @RequestParam(required = false) status: KnowledgeTaskStatus?,
+        @RequestParam(required = false) assigneeUserId: String?,
+        @RequestParam(required = false) projectId: String?,
+        @RequestParam(required = false) @Min(1) @Max(MAX_LIMIT) limit: Int?,
+        @RequestParam(required = false) afterDue: LocalDate?,
+        @RequestParam(required = false) afterTaskId: String?,
+    ): ResponseEntity<AppResponse<WorkspaceTaskListResponse>> {
+        val filter = WorkspaceTaskFilter(status, assigneeUserId, projectId)
+        val page = getAllTasks(principal.userId, workspaceId, filter, limit, afterDue, afterTaskId)
+        return ResponseEntity.ok(AppResponse.success(WorkspaceTaskListResponse.from(page)))
     }
 
     @GetMapping("/v1/workspaces/{workspaceId}/projects/{projectId}/tasks")
@@ -90,5 +104,9 @@ class ProjectTaskController(
         return ResponseEntity.ok(
             AppResponse.success(ProjectTaskRevisionListResponse(revisions.map(ProjectTaskRevisionResponse::from))),
         )
+    }
+
+    private companion object {
+        const val MAX_LIMIT = 100L
     }
 }
