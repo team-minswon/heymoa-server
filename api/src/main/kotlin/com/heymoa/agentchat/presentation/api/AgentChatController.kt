@@ -15,7 +15,10 @@ import com.heymoa.agentchat.presentation.api.dto.ResolveToolApprovalRequest
 import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
+import com.heymoa.common.presentation.api.validation.DbInstant
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -23,7 +26,9 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.time.Instant
 
 /**
  * 명령 셋(질문·승인·중지)과 조회. 프레임은 여기서 안 나간다 — `202` 가 준 turnId 로
@@ -49,13 +54,23 @@ class AgentChatController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(AgentChatResponse.from(result)))
     }
 
-    /** 그 워크스페이스의 내 대화 목록. 대화는 개인 것이라 첫 축이 유저다. 권한은 404 다. */
+    /**
+     * 그 워크스페이스의 내 대화 목록. 대화는 개인 것이라 첫 축이 유저다. 권한은 404 다.
+     *
+     * 커서는 `afterUpdatedAt`·`afterChatId` 를 함께 보낸다. 유효한 값 중 하나만 오면 처음부터 읽고, 범위 밖 시각은
+     * 짝 여부와 무관하게 먼저 400 이다. `limit` 이 없으면 50개다.
+     */
     @GetMapping("/v1/workspaces/{workspaceId}/agent-chats")
     fun chats(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable workspaceId: String,
+        @RequestParam(required = false) @Min(1) @Max(MAX_LIMIT) limit: Int?,
+        @RequestParam(required = false) @DbInstant afterUpdatedAt: Instant?,
+        @RequestParam(required = false) afterChatId: String?,
     ): ResponseEntity<AppResponse<AgentChatsResponse>> {
-        val chats = AgentChatsResponse.from(getAgentChatsService(principal.userId, workspaceId))
+        val chats = AgentChatsResponse.from(
+            getAgentChatsService(principal.userId, workspaceId, limit, afterUpdatedAt, afterChatId),
+        )
         return ResponseEntity.ok(AppResponse.success(chats))
     }
 
@@ -104,6 +119,10 @@ class AgentChatController(
     ): ResponseEntity<AppResponse<AgentChatMessagesResponse>> {
         val messages = AgentChatMessagesResponse.from(getAgentChatMessagesService(principal.userId, chatId))
         return ResponseEntity.ok(AppResponse.success(messages))
+    }
+
+    private companion object {
+        const val MAX_LIMIT = 100L
     }
 
     private fun accepted(turnId: String): ResponseEntity<AppResponse<AgentChatTurnStartedResponse>> =

@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.application.dto.AgentChatListCursor
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.support.AbstractIntegrationTest
@@ -36,7 +37,7 @@ class GetAgentChatsServiceIT(
 
         startHandler.start(f.userId, old, "이어 쓴 질문", emptyList())
 
-        assertThat(service(f.userId, f.workspaceId).first().chatId).isEqualTo(old)
+        assertThat(service(f.userId, f.workspaceId).chats.first().chatId).isEqualTo(old)
     }
 
     @Test
@@ -46,7 +47,7 @@ class GetAgentChatsServiceIT(
         val second = newChat(f)
         val third = newChat(f)
 
-        assertThat(service(f.userId, f.workspaceId).map { it.chatId })
+        assertThat(service(f.userId, f.workspaceId).chats.map { it.chatId })
             .containsExactly(third, second, first)
     }
 
@@ -58,7 +59,7 @@ class GetAgentChatsServiceIT(
         val neighbour = fixtures.addMember(f.workspace)
         fixtures.agentChat(requireNotNull(neighbour.id), f.workspaceId, "남의 것")
 
-        assertThat(service(f.userId, f.workspaceId).map { it.chatId }).containsExactly(mine)
+        assertThat(service(f.userId, f.workspaceId).chats.map { it.chatId }).containsExactly(mine)
     }
 
     /** 없는 워크스페이스와 남의 워크스페이스를 **같은 오류로 접는다** — 갈라 답하면 존재가 샌다. */
@@ -75,7 +76,7 @@ class GetAgentChatsServiceIT(
     fun `도는 턴이 있으면 배지가 붙는다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
 
-        val running = requireNotNull(service(f.userId, f.workspaceId).single().runningTurn)
+        val running = requireNotNull(service(f.userId, f.workspaceId).chats.single().runningTurn)
 
         assertThat(running.turnId).isEqualTo(turnId)
         assertThat(running.status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
@@ -87,7 +88,7 @@ class GetAgentChatsServiceIT(
         val (f, chatId, turnId) = fixtures.liveTurn()
         turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
 
-        val running = requireNotNull(service(f.userId, f.workspaceId).single().runningTurn)
+        val running = requireNotNull(service(f.userId, f.workspaceId).chats.single().runningTurn)
 
         assertThat(running.status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
     }
@@ -97,7 +98,7 @@ class GetAgentChatsServiceIT(
         val (f, chatId, turnId) = fixtures.liveTurn()
         turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, Instant.now())
 
-        assertThat(service(f.userId, f.workspaceId).single().runningTurn).isNull()
+        assertThat(service(f.userId, f.workspaceId).chats.single().runningTurn).isNull()
     }
 
     /** 대화 둘이 각자 도는 것이 정상이다 — 대화당 도는 턴 하나는 그대로다. */
@@ -109,16 +110,61 @@ class GetAgentChatsServiceIT(
         startHandler.start(f.userId, a, "질문 A", emptyList())
         startHandler.start(f.userId, b, "질문 B", emptyList())
 
-        assertThat(service(f.userId, f.workspaceId).mapNotNull { it.runningTurn }).hasSize(2)
+        assertThat(service(f.userId, f.workspaceId).chats.mapNotNull { it.runningTurn }).hasSize(2)
     }
 
-    /** **넘기면 옛 대화에 못 닿는다.** 알고도 미룬 것이고 cursor 와 삭제가 함께 온다. */
+    /** 쪽 크기를 안 보내면 예전 고정 상한과 같은 50개다 — 기존 호출의 응답이 그대로여야 한다. */
     @Test
-    fun `상한 50 을 넘기지 않는다`() {
+    fun `쪽 크기를 안 보내면 50개이고 뒤에 더 있음을 알린다`() {
         val f = fixtures.memberWithNote()
-        repeat(GetAgentChatsService.MAX_CHATS + 3) { newChat(f) }
+        repeat(GetAgentChatsService.DEFAULT_LIMIT + 3) { newChat(f) }
 
-        assertThat(service(f.userId, f.workspaceId)).hasSize(GetAgentChatsService.MAX_CHATS)
+        val page = service(f.userId, f.workspaceId)
+
+        assertThat(page.chats).hasSize(GetAgentChatsService.DEFAULT_LIMIT)
+        assertThat(page.hasMore).isTrue()
+        assertThat(page.nextCursor?.chatId).isEqualTo(page.chats.last().chatId)
+    }
+
+    /** **51번째 이후 대화에 닿는다.** 커서를 이어 읽으면 전건이 중복도 누락도 없이 최근순으로 나온다. */
+    @Test
+    fun `커서를 이어 읽으면 전건이 최근순으로 중복 없이 나온다`() {
+        val f = fixtures.memberWithNote()
+        val all = List(7) { newChat(f) }.reversed()
+
+        val seen = mutableListOf<String>()
+        var after: AgentChatListCursor? = null
+        do {
+            val page = service(f.userId, f.workspaceId, 3, after?.updatedAt, after?.chatId)
+            seen += page.chats.map { it.chatId }
+            after = page.nextCursor
+            assertThat(page.hasMore).isEqualTo(after != null)
+        } while (after != null)
+
+        assertThat(seen).containsExactlyElementsOf(all)
+    }
+
+    @Test
+    fun `딱 맞게 끝나는 쪽은 뒤에 더 있다고 하지 않는다`() {
+        val f = fixtures.memberWithNote()
+        repeat(3) { newChat(f) }
+
+        val page = service(f.userId, f.workspaceId, 3)
+
+        assertThat(page.chats).hasSize(3)
+        assertThat(page.hasMore).isFalse()
+        assertThat(page.nextCursor).isNull()
+    }
+
+    @Test
+    fun `커서가 하나만 오면 처음부터 읽는다`() {
+        val f = fixtures.memberWithNote()
+        val first = newChat(f)
+        val second = newChat(f)
+
+        val page = service(f.userId, f.workspaceId, null, Instant.now(), null)
+
+        assertThat(page.chats.map { it.chatId }).containsExactly(second, first)
     }
 
     /** `title` 은 절대 `null` 이 아니다 — 빈 값이면 기본 제목이다. */
@@ -127,7 +173,7 @@ class GetAgentChatsServiceIT(
         val f = fixtures.memberWithNote()
         fixtures.agentChat(f.userId, f.workspaceId, "   ")
 
-        assertThat(service(f.userId, f.workspaceId).single().title).isEqualTo(AgentChat.DEFAULT_TITLE)
+        assertThat(service(f.userId, f.workspaceId).chats.single().title).isEqualTo(AgentChat.DEFAULT_TITLE)
     }
 
     /** 목록은 폴링으로 돈다 — 50개분 본문이 주기마다 흐를 이유가 없다. */
