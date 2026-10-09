@@ -9,6 +9,7 @@ import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -28,6 +29,7 @@ class AgentScopeHandlerTest :
         val projectOf = mapOf(NOTE_A1 to PROJECT_A, NOTE_A2 to PROJECT_A, NOTE_B1 to PROJECT_B)
 
         beforeEach {
+            clearMocks(messages, dao)
             every { dao.findProjectIdsOfNotes(any()) } answers {
                 firstArg<Collection<String>>().mapNotNull(projectOf::get).toSet()
             }
@@ -38,8 +40,8 @@ class AgentScopeHandlerTest :
                 AgentChatMessage.createUser("chat-1", TURN, "질문", refs.toList())
         }
 
-        fun allows(target: AgentScopeTarget, id: String): Boolean = try {
-            handler.require(TURN, target, id)
+        fun allows(target: AgentScopeTarget, id: String, write: Boolean = true): Boolean = try {
+            handler.require(TURN, target, id, write)
             true
         } catch (_: AgentScopeDeniedException) {
             false
@@ -52,7 +54,9 @@ class AgentScopeHandlerTest :
             it("어느 대상이든 허용하고 노트를 조회하지 않는다") {
                 cards()
 
-                AgentScopeTarget.entries.forEach { shouldNotThrowAny { handler.require(TURN, it, NOTE_B1) } }
+                AgentScopeTarget.entries.forEach {
+                    shouldNotThrowAny { handler.require(TURN, it, NOTE_B1, write = true) }
+                }
                 handler.visibleProjects(TURN) shouldBe null
                 verify(exactly = 0) { dao.findProjectIdsOfNotes(any()) }
             }
@@ -79,12 +83,20 @@ class AgentScopeHandlerTest :
                 allows(AgentScopeTarget.TASK, PROJECT_A) shouldBe true
             }
 
-            it("같은 프로젝트의 다른 노트와 프로젝트 자체는 허용하지 않는다") {
+            it("같은 프로젝트의 다른 노트와 그 프로젝트의 할 일 밖 쓰기는 허용하지 않는다") {
                 cards(note(NOTE_A1))
 
                 allows(AgentScopeTarget.NOTE, NOTE_A2) shouldBe false
                 allows(AgentScopeTarget.PROJECT, PROJECT_A) shouldBe false
                 allows(AgentScopeTarget.TASK, PROJECT_B) shouldBe false
+            }
+
+            it("그 노트가 속한 프로젝트는 읽기로 보이고 다른 프로젝트는 안 보인다") {
+                cards(note(NOTE_A1))
+
+                allows(AgentScopeTarget.PROJECT, PROJECT_A, write = false) shouldBe true
+                allows(AgentScopeTarget.PROJECT, PROJECT_B, write = false) shouldBe false
+                handler.visibleProjects(TURN) shouldBe setOf(PROJECT_A)
             }
         }
 
@@ -96,6 +108,21 @@ class AgentScopeHandlerTest :
                 allows(AgentScopeTarget.NOTE, NOTE_B1) shouldBe true
                 allows(AgentScopeTarget.NOTE, NOTE_A2) shouldBe false
                 handler.visibleProjects(TURN) shouldBe setOf(PROJECT_A, PROJECT_B)
+            }
+        }
+
+        describe("한 번 푼 카드") {
+            it("할 일 판정마다 다시 조회하지 않는다") {
+                cards(note(NOTE_A1))
+                val resolved = handler.cardsOf(TURN)
+
+                repeat(3) { handler.require(TURN, resolved, AgentScopeTarget.TASK, PROJECT_A, write = true) }
+                shouldThrow<AgentScopeDeniedException> {
+                    handler.require(TURN, resolved, AgentScopeTarget.TASK, PROJECT_B, write = true)
+                }
+
+                verify(exactly = 1) { messages.findUserMessageByTurnId(TURN) }
+                verify(exactly = 1) { dao.findProjectIdsOfNotes(any()) }
             }
         }
 
@@ -111,7 +138,10 @@ class AgentScopeHandlerTest :
         it("범위 밖 거절은 대상 id 를 메시지에 싣지 않는다") {
             cards(note(NOTE_A1))
 
-            val e = shouldThrow<AgentScopeDeniedException> { handler.require(TURN, AgentScopeTarget.NOTE, NOTE_B1) }
+            val e =
+                shouldThrow<AgentScopeDeniedException> {
+                    handler.require(TURN, AgentScopeTarget.NOTE, NOTE_B1, write = true)
+                }
             (e.message?.contains(NOTE_B1) ?: false) shouldBe false
         }
     })

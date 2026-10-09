@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam
  * 카드 범위 판정 대상(`scope`)은 애너테이션의 기본값 없는 인자라 빠지면 컴파일이 막는다. 여기서는 그 값을 담는다고 선언한
  * 경로 변수가 실제 `@PathVariable` 인지 본다 — 이름이 틀리면 가드가 값을 못 읽어 서비스 전에 500 으로 끊긴다.
  * `NOTE`·`PROJECT`·`TASK` 는 경로 변수가 있어야 하고(항목별 쓰기는 값이 항목에 있어 비운다), `WORKSPACE`·`NONE` 은 비운다.
+ * 경로에 `noteId`·`projectId`·`taskId` 가 있으면 `WORKSPACE`·`NONE` 을 고를 수 없다 — 예외 목록은 두지 않는다.
  */
 class AgentApiCoverageTest {
     @Test
@@ -52,6 +53,9 @@ class AgentApiCoverageTest {
             "Violating.noteReadWithoutScopeVariable",
             "Violating.noteWriteWithUnknownScopeVariable",
             "Violating.workspaceReadWithScopeVariable",
+            "Violating.noteWriteDeclaredNone",
+            "Violating.projectReadDeclaredWorkspace",
+            "Violating.perItemWriteWithScopeVariable",
         )
     }
 
@@ -79,14 +83,15 @@ class AgentApiCoverageTest {
         variable: String,
         perItem: Boolean,
     ): Boolean {
-        val needsVariable =
-            !perItem && scope in setOf(AgentScopeTarget.NOTE, AgentScopeTarget.PROJECT, AgentScopeTarget.TASK)
-        if (!needsVariable) return variable.isEmpty()
         val pathVariables = method.parameters.mapNotNull { parameter ->
             parameter.getAnnotation(PathVariable::class.java)?.let {
                 it.name.ifEmpty { it.value }.ifEmpty { parameter.name }
             }
         }
+        val scoped = scope !in setOf(AgentScopeTarget.WORKSPACE, AgentScopeTarget.NONE)
+        // 범위 자원을 경로로 가리키는 경로가 범위 판정을 건너뛰면 카드 밖 노트·프로젝트·할 일에 닿는다
+        if (!scoped && pathVariables.any { it in SCOPED_PATH_VARIABLES }) return false
+        if (!scoped || perItem) return variable.isEmpty()
         return variable in pathVariables
     }
 
@@ -151,6 +156,36 @@ class AgentApiCoverageTest {
             @RequestParam requestedBy: String,
         ): ResponseEntity<Unit> = ResponseEntity.ok().build()
 
+        @ApprovedAgentWrite(operation = AgentWriteOperation.NOTE_UPDATE, scope = AgentScopeTarget.NONE)
+        @PostMapping("/notes/{noteId}/none")
+        fun noteWriteDeclaredNone(
+            @PathVariable noteId: String,
+            @RequestParam approvalId: String,
+            @RequestParam requestedBy: String,
+        ): ResponseEntity<Unit> = ResponseEntity.ok().build()
+
+        @AgentRead(scope = AgentScopeTarget.WORKSPACE)
+        @GetMapping("/workspaces/{workspaceId}/projects/{projectId}/listing")
+        fun projectReadDeclaredWorkspace(
+            @PathVariable workspaceId: String,
+            @PathVariable projectId: String,
+            @RequestParam requestedBy: String,
+            @RequestParam turnId: String,
+        ): ResponseEntity<Unit> = ResponseEntity.ok().build()
+
+        @ApprovedAgentWrite(
+            operation = AgentWriteOperation.TASKS_BATCH_UPDATE,
+            scope = AgentScopeTarget.TASK,
+            scopeVariable = "workspaceId",
+            perItem = true,
+        )
+        @PostMapping("/workspaces/{workspaceId}/batch")
+        fun perItemWriteWithScopeVariable(
+            @PathVariable workspaceId: String,
+            @RequestParam approvalId: String,
+            @RequestParam requestedBy: String,
+        ): ResponseEntity<Unit> = ResponseEntity.ok().build()
+
         @AgentRead(scope = AgentScopeTarget.WORKSPACE, scopeVariable = "workspaceId")
         @GetMapping("/workspaces/{workspaceId}/listing")
         fun workspaceReadWithScopeVariable(
@@ -158,5 +193,10 @@ class AgentApiCoverageTest {
             @RequestParam requestedBy: String,
             @RequestParam turnId: String,
         ): ResponseEntity<Unit> = ResponseEntity.ok().build()
+    }
+
+    private companion object {
+        /** 카드 범위 안의 자원을 가리키는 경로 변수. 워크스페이스·알림 ID 는 범위와 무관하다. */
+        val SCOPED_PATH_VARIABLES = setOf("noteId", "projectId", "taskId")
     }
 }

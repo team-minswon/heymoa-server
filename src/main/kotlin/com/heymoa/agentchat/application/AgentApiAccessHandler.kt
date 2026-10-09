@@ -36,7 +36,7 @@ class AgentApiAccessHandler(
         val chat = agentChatRepository.findById(turn.chatId) ?: rejectRead(turnId, requestedBy, "turn_not_found")
         if (requestedBy == null || chat.userId != requestedBy) rejectRead(turnId, requestedBy, "not_owner")
         workspaceAccessHandler.requireMember(chat.workspaceId, requestedBy)
-        scopeHandler.require(checkNotNull(turn.id), scope, scopeTargetId)
+        scopeHandler.require(checkNotNull(turn.id), scope, scopeTargetId, write = false)
     }
 
     /**
@@ -75,7 +75,7 @@ class AgentApiAccessHandler(
             reject(approvalId, requestedBy, "turn_ended")
         }
         if (approval.tool != operation.toolName) reject(approvalId, requestedBy, "tool_mismatch")
-        scopeHandler.require(turnId, scope, scopeTargetId)
+        scopeHandler.require(turnId, scope, scopeTargetId, write = true)
         if (!toolApprovalRepository.bindRequest(approval.id, requestHash)) {
             reject(approvalId, requestedBy, "request_mismatch")
         }

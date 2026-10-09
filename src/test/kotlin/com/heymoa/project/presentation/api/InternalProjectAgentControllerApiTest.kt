@@ -330,6 +330,16 @@ class InternalProjectAgentControllerApiTest(
     }
 
     @Test
+    fun `노트 카드 턴은 목록에 보이는 그 노트의 프로젝트를 상세로도 읽고 다른 프로젝트 상세는 읽지 못한다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
+        val other = requireNotNull(fixtures.project(t.f.workspace, "다른 프로젝트").id)
+
+        listRead(t, "/projects").statusCode(200).body("data.projects.projectId", contains(t.f.projectId))
+        listRead(t, "/projects/${t.f.projectId}").statusCode(200).body("data.projectId", equalTo(t.f.projectId))
+        listRead(t, "/projects/$other").statusCode(403).body("error.code", equalTo("AGENT_SCOPE_DENIED"))
+    }
+
+    @Test
     fun `카드가 없는 턴의 워크스페이스 할 일 목록은 모든 프로젝트를 돌려준다`() {
         val t = fixtures.liveTurn()
         val inside = requireNotNull(fixtures.task(t.f.projectId, "첫 프로젝트").id)

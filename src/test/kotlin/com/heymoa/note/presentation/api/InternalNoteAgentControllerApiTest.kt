@@ -109,6 +109,17 @@ class InternalNoteAgentControllerApiTest(
             .body("data.data.title", equalTo("에이전트 제목"))
     }
 
+    @Test
+    fun `노트 카드 턴은 그 노트의 프로젝트에 회의를 만들지 못한다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
+
+        createNote(t, fixtures.toolApproval(t, AgentWriteOperation.NOTE_CREATE))
+            .statusCode(403)
+            .body("error.code", equalTo("AGENT_SCOPE_DENIED"))
+
+        assertThat(getNotes(t.userId, t.f.projectId).map { it.noteId }).containsExactly(t.f.noteId)
+    }
+
     private fun readNote(t: LiveTurn, noteId: String): ValidatableResponse =
         given().header("X-Internal-Token", "test-internal-token")
             .queryParam("requestedBy", t.userId)

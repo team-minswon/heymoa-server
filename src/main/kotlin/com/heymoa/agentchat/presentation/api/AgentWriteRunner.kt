@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentApprovalExecutionHandler
+import com.heymoa.agentchat.application.AgentScope
 import com.heymoa.agentchat.application.AgentScopeHandler
 import com.heymoa.agentchat.application.ExecutionResponse
 import com.heymoa.agentchat.domain.AgentApprovalExecution
@@ -35,7 +36,7 @@ class AgentWriteRunner(
     /**
      * 항목별 일괄 쓰기의 컨트롤러 전체를 [handler] 로 돌린다. 컨트롤러는 늘 되돌리는 트랜잭션 안에서 돈다 — 항목은 [each] 가
      * 새 트랜잭션으로 반영·기록하므로 남고, [each] 를 거치지 않은 쓰기는 같이 되돌려져 실행 기록 없이 남지 않는다.
-     * 컨트롤러가 [each] 를 부르지 않았으면 프로그래밍 오류로 끊는다. 항목의 카드 범위는 승인한 턴 [turnId] 로 [scope] 를 본다.
+     * 컨트롤러가 [each] 를 부르지 않았으면 프로그래밍 오류로 끊는다. 항목의 카드 범위는 승인한 턴 [turnId] 의 카드를 여기서 한 번 풀어 [scope] 로 본다.
      */
     fun perItem(
         approvalId: String,
@@ -44,7 +45,7 @@ class AgentWriteRunner(
         request: HttpServletRequest,
         handler: () -> ResponseEntity<*>,
     ): ResponseEntity<*> {
-        request.setAttribute(PER_ITEM, PerItem(approvalId, turnId, scope))
+        request.setAttribute(PER_ITEM, PerItem(approvalId, turnId, scope, scopeHandler.cardsOf(turnId)))
         val response = discarded.execute { status ->
             status.setRollbackOnly()
             handler()
@@ -76,7 +77,7 @@ class AgentWriteRunner(
         request.setAttribute(PER_ITEM_RAN, true)
         val results = items.mapIndexed { index, item ->
             once(perItem.approvalId, index.toString(), request) {
-                scopeHandler.require(perItem.turnId, perItem.scope, scopeTargetOf(item))
+                scopeHandler.require(perItem.turnId, perItem.cards, perItem.scope, scopeTargetOf(item), write = true)
                 action(item)
             }
         }
@@ -122,7 +123,12 @@ class AgentWriteRunner(
     private fun currentRequest(): HttpServletRequest =
         (RequestContextHolder.currentRequestAttributes() as ServletRequestAttributes).request
 
-    private data class PerItem(val approvalId: String, val turnId: String, val scope: AgentScopeTarget)
+    private data class PerItem(
+        val approvalId: String,
+        val turnId: String,
+        val scope: AgentScopeTarget,
+        val cards: AgentScope?,
+    )
 
     companion object {
         private const val PER_ITEM = "com.heymoa.agentchat.perItem"
