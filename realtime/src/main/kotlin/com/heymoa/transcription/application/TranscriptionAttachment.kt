@@ -162,6 +162,7 @@ internal class TranscriptionAttachment(
         showsPartial = ::showsPartial,
         finalLatency = chunks::finalLatency,
         onQueued = { if (ended) orphans += this },
+        maxUtteranceLength = properties.utterance.maxLength,
     )
 
     /** 넘겨받는 쪽. 앞 에포크가 겹쳐서 넘겼을 때만 있다. */

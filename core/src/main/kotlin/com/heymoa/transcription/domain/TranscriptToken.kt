@@ -45,5 +45,11 @@ data class TranscriptToken(
     companion object {
         const val END_MARKER = "<end>"
         const val FINALIZE_MARKER = "<fin>"
+
+        /**
+         * 길이 상한으로 쪼갠 행의 마지막 토큰에 [extra] 로 남기는 키. 발화 끝 표시가 아니라 우리가 자른 자리라는 뜻이다.
+         * 저장된 행만 남는 폴백(옛 서버가 자른 자리를 못 남겼다)이 그 행의 끝을 발화 끝으로 오인하지 않게 한다.
+         */
+        const val CUT_BY_LENGTH = "cutByLength"
     }
 }

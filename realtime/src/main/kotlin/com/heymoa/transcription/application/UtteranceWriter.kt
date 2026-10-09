@@ -40,10 +40,12 @@ internal class UtteranceWriter(
     private val finalLatency: (endedAtMs: Long) -> Duration?,
     /** 발화를 줄에 두었다. */
     private val onQueued: () -> Unit,
+    /** 확정이 이만큼 쌓이면 발화 끝 표시가 없어도 쪼갠다. 0 이면 끈다. */
+    maxUtteranceLength: Duration = Duration.ZERO,
 ) {
     private val log = LoggerFactory.getLogger(TranscriptionStreamHandler::class.java)
 
-    private val accumulator = UtteranceAccumulator()
+    private val accumulator = UtteranceAccumulator(maxUtteranceLength.toMillis())
     private var activeUtteranceId: String = TSID.Factory.getTsid().toString()
     private val pendingUtterances = ArrayDeque<PendingUtterance>()
     private var emittedTail = ""
@@ -165,7 +167,8 @@ internal class UtteranceWriter(
             return false
         }
         persistedSegmentCount++
-        finalLatency(result.endedAtMs)?.let(metrics::finalLatency)
+        // 길이 상한으로 자른 행은 말이 끝난 자리가 아니라 우리가 자른 자리라 끝에서 저장까지가 부풀려진다. 지표에서 뺀다
+        if (!utterance.cutByLength) finalLatency(result.endedAtMs)?.let(metrics::finalLatency)
         publishTopicEvent(
             NoteTranscriptFinalEvent(
                 noteId = noteId,

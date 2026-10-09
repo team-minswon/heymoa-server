@@ -29,6 +29,7 @@ class PersistTranscriptSegmentHandlerIT(
     private val fixtures: Fixtures,
     private val noteStore: NoteStore,
     private val transcriptQueryDao: TranscriptQueryDao,
+    private val handoverHandler: TranscriptionHandoverHandler,
     private val clock: Clock,
 ) : AbstractIntegrationTest() {
     @Test
@@ -83,6 +84,48 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(result.text).isEqualTo("c340")
         assertThat(result.startedAtMs).isEqualTo(34_000)
         assertThat(result.endedAtMs).isEqualTo(34_100)
+    }
+
+    // 업체의 토큰 시각이 이웃과 겹치면, 쪼갠 앞 조각의 끝이 뒤 조각의 첫 토큰을 덮어 위의 중복 제거가 그 말을 지운다(codex 적대 리뷰 APP-1017)
+    @Test
+    fun `길이 상한으로 쪼갠 조각을 차례로 저장해도 겹친 토큰 시각 때문에 지워지는 말이 없다`() {
+        val session = saveSession(active = true)
+        val sessionId = requireNotNull(session.id)
+        val accumulator = UtteranceAccumulator(10_000)
+        // 모든 토큰이 다음 토큰과 100ms 겹친다
+        val tokens = (0 until 60).map { i -> token(" 말$i", i * 500L, i * 500L + 600) }
+        val pieces = tokens.flatMap { accumulator.accept(listOf(it)) { ms -> ms }.completed } +
+            listOfNotNull(accumulator.drain { it })
+
+        pieces.forEach { handler(PersistTranscriptSegmentCommand(sessionId, it, clock.instant())) }
+
+        val saved = segmentJpaRepository.findAll().sortedBy { it.sequence }.joinToString(" ") { it.text }
+        assertThat(pieces.size).isGreaterThan(1)
+        assertThat(saved).isEqualTo((0 until 60).joinToString(" ") { "말$it" })
+    }
+
+    // 폴백은 저장된 행만 본다. 길이로 쪼갠 행의 끝을 발화 끝으로 보면 새 스트림의 발화 끝을 그 끝으로 오인한다
+    @Test
+    fun `길이 상한으로 쪼갠 행이 가장 늦게 저장됐으면 폴백 이음매는 발화 끝이 아니다`() {
+        val session = saveSession(active = true)
+        val sessionId = requireNotNull(session.id)
+        val accumulator = UtteranceAccumulator(10_000)
+        val tokens = (0 until 30).map { i -> token(" 말$i", i * 500L, i * 500L + 400) }
+        val pieces = tokens.flatMap { accumulator.accept(listOf(it)) { ms -> ms }.completed }
+
+        pieces.forEach { handler(PersistTranscriptSegmentCommand(sessionId, it, clock.instant())) }
+
+        assertThat(handoverHandler.lastTranscribed(sessionId, null)?.atEnd).isFalse()
+    }
+
+    @Test
+    fun `발화 끝으로 닫은 행이 가장 늦게 저장됐으면 폴백 이음매는 발화 끝이다`() {
+        val session = saveSession(active = true)
+        val sessionId = requireNotNull(session.id)
+
+        handler(command(sessionId))
+
+        assertThat(handoverHandler.lastTranscribed(sessionId, null)?.atEnd).isTrue()
     }
 
     @Test

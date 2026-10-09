@@ -216,6 +216,10 @@ agent-oauth:
 
 transcription:
   ready-timeout: 1m
+  utterance:
+    # 쉬지 않고 말하면 업체가 <end> 를 안 줘서 발화가 수 분까지 길어진다(실측 최장 579초, APP-1017). 확정이 이만큼 쌓이면
+    # 서버가 쉼이 가장 긴 자리에서 앞부분을 한 행으로 저장한다. 0 이면 끈다. 5초 아래는 기동에서 막는다
+    max-length: ${TRANSCRIPTION_UTTERANCE_MAX_LENGTH:25s}
   soniox:
     # 비어 있으면 연결이 거절된다. 사람이 넣는다
     api-key: ${SONIOX_API_KEY:}

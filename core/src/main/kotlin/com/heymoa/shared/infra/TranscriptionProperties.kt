@@ -18,7 +18,29 @@ data class TranscriptionProperties(
      * 하는 중일 수 있다. 회의가 끝났으면 창 안이어도 안 받는다.
      */
     val lateUtteranceGrace: Duration = Duration.ofSeconds(10),
+    val utterance: UtteranceProperties = UtteranceProperties(),
 ) {
+    /**
+     * 발화 하나의 길이를 서버가 막는 설정.
+     *
+     * 업체는 쉬지 않고 말하면 발화 끝(`<end>`)을 안 주고, 그동안 확정 토큰은 메모리에만 쌓인다. 길이가 [maxLength] 를 넘으면
+     * 서버가 쉼이 가장 긴 자리(문장부호가 있으면 그 뒤)에서 앞부분을 한 행으로 저장하고 뒤는 이어서 쌓는다.
+     * 업체 설정은 건드리지 않는다.
+     */
+    data class UtteranceProperties(
+        /**
+         * 확정이 이만큼 쌓이면 쪼갠다. `0` 이면 끈다. 평범한 발화는 대개 이보다 짧아야 정상 발화가 안 갈린다 — 끝점 지연 1초에서
+         * 평범한 구간의 발화 p99 가 약 21초였다. 너무 작으면 문장 한가운데서 갈리므로 5초 아래는 기동에서 막는다.
+         */
+        val maxLength: Duration = Duration.ofSeconds(25),
+    ) {
+        init {
+            require(maxLength.isZero || maxLength >= Duration.ofSeconds(5)) {
+                "utterance.max-length 는 0(끔) 이거나 5초 이상이어야 합니다: $maxLength"
+            }
+        }
+    }
+
     data class WebSocketProperties(
         val maxBinaryMessageSize: DataSize,
         val maxTextMessageSize: DataSize,
@@ -146,7 +168,7 @@ data class TranscriptionProperties(
      * 끝없이 길어진다. 131초·2,045자짜리 한 발화도 나온다.
      *
      * [maxDelay] 는 발화 길이 상한이 아니다. 「말이 멈춘 뒤」 기다리는 상한이라 쉬지 않고
-     * 말하는 동안에는 관여하지 않는다. 길이를 보장하려면 `finalize` 를 직접 보내야 한다.
+     * 말하는 동안에는 관여하지 않는다. 길이는 업체가 아니라 서버가 [UtteranceProperties.maxLength] 로 막는다.
      *
      * https://soniox.com/docs/stt/rt/endpoint-detection
      */
