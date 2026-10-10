@@ -80,13 +80,13 @@ jobs:
           fi
 
       - name: Check formatting
-        run: ./gradlew spotlessCheck
+        run: ./gradlew --parallel spotlessCheck # 모듈마다 도는 spotless 태스크를 병렬로(APP-1053)
 
       # 테스트는 저장소 변수 `CI_TESTS=true` 일 때만 돕니다(APP-718). gorae 에서 한 판이 12분을 넘어
       # 잠깐 뺐습니다 — 그동안 빨간 테스트인 커밋도 이미지가 되므로 머지 전 로컬 `build` 가 그물입니다.
       # 되살리기: `gh variable set CI_TESTS -b true -R team-minswon/heymoa-server`
       - name: Build
-        run: ./gradlew ${{ vars.CI_TESTS == 'true' && 'build' || 'bootJar' }}
+        run: ./gradlew --parallel ${{ vars.CI_TESTS == 'true' && 'build' || 'bootJar' }}
 
       # 이미지 잡이 도커 안에서 다시 컴파일하지 않고 이것을 굽습니다(APP-745). `build` 도 `bootJar` 를
       # 거치므로 CI_TESTS 와 상관없이 있습니다. `-plain` 은 실행 jar 가 아닙니다.
