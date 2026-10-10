@@ -27,6 +27,8 @@ class ScopeRefResolverTest {
             projectCalls++
             return projectIds.mapNotNull { id -> alive[id]?.let { ScopeTitleProjection(id, it) } }
         }
+
+        override fun findProjectIdsOfNotes(noteIds: Collection<String>): Set<String> = emptySet()
     }
 
     private fun note(id: String) = ScopeRef(ScopeRefKind.NOTE, id, "저장 당시 제목")

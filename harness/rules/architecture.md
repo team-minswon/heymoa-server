@@ -183,7 +183,8 @@ com/heymoa/shared/
 
 - **턴(`AgentChatTurn`)은 읽기 전용 모델입니다.** `status`·`failureCode`·`heartbeatToken` 은 조건부 UPDATE 만 바꾸고 엔티티에 `reflect` 가 없습니다. `save` 는 새 턴을 넣을 때만 씁니다(상태는 늘 `IN_PROGRESS`). `TurnFailureCodeConverter` 는 영속 모듈의 매핑입니다.
 - **한 번 넣으면 바뀌지 않는 행**(메시지·자격·사용 내역·등록 시도)의 엔티티는 `from`·`toDomain()` 만 갖습니다. 메시지의 `scope`·`refs` JSON 열(`@JdbcTypeCode`)은 엔티티에 남고 값 타입 `ScopeRef` 는 도메인에 둡니다.
-- **id 를 AI 가 정하는 승인(`ToolApproval`)** 의 최초 INSERT 는 `ON CONFLICT DO NOTHING` 네이티브(`insertIfAbsent`)입니다. 모델의 `save` 는 이미 있는 행에 확정 값(`status`·`resolvedAt`)만 반영하고, `PENDING` ↔ `RESOLVING` 전이는 조건부 UPDATE 가 합니다.
+- **id 를 AI 가 정하는 승인(`ToolApproval`)** 의 최초 INSERT 는 `ON CONFLICT DO NOTHING` 네이티브(`insertIfAbsent`)입니다. 모델의 `save` 는 이미 있는 행에 확정 값(`status`·`resolvedAt`)만 반영하고, `PENDING` ↔ `RESOLVING` 전이는 조건부 UPDATE 가 합니다. `decision` 은 claim 조건부 UPDATE 가 쓰고 `releaseClaim` 이 비웁니다. `requestHash` 는 `bindRequest` 조건부 UPDATE(`requestHash is null or = :hash`)가 묶습니다. 둘 다 모델에서 읽기 전용이고 엔티티 `reflect` 가 건드리지 않습니다.
+- **에이전트 승인 실행 기록(`AgentApprovalExecution`)** 은 네이티브 `ON CONFLICT` INSERT 와 비어 있는 키만 채우는 조건부 JPQL UPDATE 로만 씁니다. 엔티티는 읽기 전용(`toDomain` 만)입니다.
 - **바뀌는 모델은 둘뿐입니다.** 대화(제목)와 위임(사용·만료·회수). 위임을 바꾸는 길(사용 기록·본인 회수·멤버십 종료 리스너·refresh 재사용 회수)은 모두 잠그고 읽은 인스턴스를 바꾼 뒤 `save` 합니다. 대화 제목은 같은 흐름의 조건부 `touch` 앞에서 저장합니다(`touch` 의 flush 가 제목을 내보냅니다).
 - **감사 시각은 저장 전 `Instant.EPOCH`** 입니다(분석 요청과 같습니다). 턴의 `createdAt`·`updatedAt` 을 읽는 워치독·정산·승인 대기 시간이 널 처리 없이 전과 같은 코드로 읽습니다.
 

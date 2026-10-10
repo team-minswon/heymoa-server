@@ -24,6 +24,8 @@ object DocsFixtures {
     const val OTHER_KNOWLEDGE_ITEM_ID = "0K9GVJT2C4Q21"
     const val NOTIFICATION_ID = "0HZX2K7M9Q4AJ"
     const val INVITATION_ID = "0HZX2K7M9Q4AK"
+    const val AGENT_TURN_ID = "0HZX2K7M9Q4AS"
+    const val AGENT_APPROVAL_ID = "0HZX2K7M9Q4AT"
     const val MEMBER_NAME = "홍길동"
     const val MEMBER_EMAIL = "hong@example.com"
     const val GUEST_NAME = "박서준"

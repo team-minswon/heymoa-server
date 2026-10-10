@@ -38,6 +38,11 @@ class AgentChatMessage private constructor(
     val toolDecision: String?,
     val toolStatus: String?,
     val toolUrl: String?,
+    /**
+     * 턴을 만든 순간 범위 노트의 상태. USER 행에만 있고, 시작과 재개 요청이 같은 값을 싣습니다.
+     * 옛 행과 범위에 노트가 없는 턴은 비어 있습니다.
+     */
+    val noteStates: List<NoteState>?,
     val createdAt: Instant,
 ) {
     init {
@@ -90,21 +95,27 @@ class AgentChatMessage private constructor(
          * 남는다 — 읽을 때 재검증이 어차피 지금 제목으로 덮고, 그 사이 이름이 바뀌거나 권한을
          * 잃어도 raw 행에는 옛 제목이 그대로 있다.
          */
-        fun createUser(chatId: String, turnId: String?, content: String, scope: List<ScopeRef>): AgentChatMessage =
-            AgentChatMessage(
-                null,
-                chatId,
-                turnId,
-                AgentChatMessageRole.USER,
-                content,
-                scope.map { it.copy(title = null) }.ifEmpty { null },
-                null,
-                null,
-                null,
-                null,
-                null,
-                Instant.EPOCH,
-            )
+        fun createUser(
+            chatId: String,
+            turnId: String?,
+            content: String,
+            scope: List<ScopeRef>,
+            noteStates: List<NoteState> = emptyList(),
+        ): AgentChatMessage = AgentChatMessage(
+            null,
+            chatId,
+            turnId,
+            AgentChatMessageRole.USER,
+            content,
+            scope.map { it.copy(title = null) }.ifEmpty { null },
+            null,
+            null,
+            null,
+            null,
+            null,
+            noteStates.ifEmpty { null },
+            Instant.EPOCH,
+        )
 
         /**
          * 흘린 생각 문장 하나. 델타마다 한 행이다.
@@ -125,6 +136,7 @@ class AgentChatMessage private constructor(
             null,
             null,
             null,
+            null,
             Instant.EPOCH,
         )
 
@@ -138,6 +150,7 @@ class AgentChatMessage private constructor(
                 content,
                 null,
                 refs.ifEmpty { null },
+                null,
                 null,
                 null,
                 null,
@@ -173,6 +186,7 @@ class AgentChatMessage private constructor(
             toolDecision,
             toolStatus,
             toolUrl,
+            null,
             Instant.EPOCH,
         )
 
@@ -190,6 +204,7 @@ class AgentChatMessage private constructor(
             toolDecision: String?,
             toolStatus: String?,
             toolUrl: String?,
+            noteStates: List<NoteState>?,
             createdAt: Instant,
         ): AgentChatMessage = AgentChatMessage(
             id,
@@ -203,6 +218,7 @@ class AgentChatMessage private constructor(
             toolDecision,
             toolStatus,
             toolUrl,
+            noteStates,
             createdAt,
         )
     }

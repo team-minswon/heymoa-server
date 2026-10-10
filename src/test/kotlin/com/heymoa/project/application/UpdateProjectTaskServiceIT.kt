@@ -11,6 +11,7 @@ import com.heymoa.project.application.dto.CreateProjectTaskCommand
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -47,6 +48,37 @@ class UpdateProjectTaskServiceIT(
         assertThat(history).singleElement().satisfies({
             assertThat(it.changedBy).isEqualTo(f.userId)
             assertThat(it.approvalId).isNull()
+        })
+    }
+
+    @Test
+    fun `공개 경로 command 의 이력은 MEMBER 이고 변경 경로를 AGENT_CHAT 으로 주면 AGENT_CHAT 이다`() {
+        val f = fixtures.memberWithNote()
+        val member = create(CreateProjectTaskCommand(f.userId, f.workspaceId, f.projectId, "초안", null, null))
+        val agent = create(
+            CreateProjectTaskCommand(
+                f.userId,
+                f.workspaceId,
+                f.projectId,
+                "에이전트 초안",
+                null,
+                null,
+                ProjectTaskChangeSource.AGENT_CHAT,
+            ),
+        )
+        update(
+            UpdateProjectTaskCommand(
+                f.userId, f.workspaceId, f.projectId, member.taskId, 1, "초안", KnowledgeTaskStatus.COMPLETED, null, null,
+                ProjectTaskChangeSource.AGENT_CHAT,
+            ),
+        )
+
+        assertThat(fixtures.changeSources(agent.taskId)).containsExactly("AGENT_CHAT")
+        assertThat(fixtures.changeSources(member.taskId)).containsExactly("MEMBER", "AGENT_CHAT")
+        // 명시 저장이 빠지면 다시 읽은 할 일이 옛 값입니다
+        assertThat(knowledge.findTask(f.projectId, member.taskId)).satisfies({
+            assertThat(it?.taskStatus).isEqualTo(KnowledgeTaskStatus.COMPLETED)
+            assertThat(it?.revision).isEqualTo(2)
         })
     }
 

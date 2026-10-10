@@ -3,11 +3,15 @@ package com.heymoa.workspace.application
 import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
+import com.heymoa.shared.application.WebLinks
+import com.heymoa.shared.application.email.EmailSendPort
+import com.heymoa.shared.domain.MailKind
+import com.heymoa.shared.infra.MailMetrics
+import com.heymoa.shared.infra.WebProperties
 import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceOutboxEvent
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import software.amazon.awssdk.awscore.exception.AwsServiceException
@@ -28,9 +32,10 @@ class InvitationEmailConsumer(
     private val workspaceRepository: WorkspaceRepository,
     private val userRepository: UserRepository,
     private val invitationTokenCodec: InvitationTokenCodec,
-    private val sendInvitationEmailHandler: SendInvitationEmailHandler,
-    @Value("\${app.web.base-url}") private val webBaseUrl: String,
+    private val emailSendPort: EmailSendPort,
+    private val web: WebProperties,
     private val clock: Clock,
+    private val mailMetrics: MailMetrics,
 ) : MessageConsumer {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -74,22 +79,24 @@ class InvitationEmailConsumer(
         invitation.reissueToken(issued.digest)
 
         try {
-            sendInvitationEmailHandler.send(
+            emailSendPort.send(
                 InvitationEmail(
                     invitationId = invitationId,
                     to = invitation.inviteeEmail,
                     workspaceName = workspace.name,
                     inviterName = inviter.name,
-                    acceptUrl = "$webBaseUrl/invite?token=${issued.token}",
+                    acceptUrl = WebLinks.invite(web.baseUrl, issued.token),
                     expiresAt = invitation.expiresAt,
                 ),
             )
         } catch (e: Exception) {
             // 던지면 트랜잭션이 롤백돼 재발급한 digest 도 같이 돌아간다 -- 이미 도착한 링크가 산다
+            mailMetrics.failed(MailKind.INVITATION)
             logSendFailure(invitationId, e)
             throw e
         }
 
+        mailMetrics.sent(MailKind.INVITATION)
         // **보낸 뒤에 찍는다.** 먼저 찍으면 실패한 메일이 보낸 것으로 남아 재배달이 와도 안 나간다
         invitation.markEmailSent(now)
         // 토큰 재발급과 발송 표시 두 변경을 보낸 뒤 한 번에 저장한다. 발송이 던지면 저장 없이 롤백된다

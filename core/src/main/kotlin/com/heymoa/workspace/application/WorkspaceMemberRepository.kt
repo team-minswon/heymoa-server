@@ -8,6 +8,9 @@ interface WorkspaceMemberRepository {
 
     fun findByWorkspaceIdAndUserId(workspaceId: String, userId: String): WorkspaceMember?
 
+    /** [userIds] 중 [workspaceId] 의 멤버인 사람만 한 번에 읽습니다. */
+    fun findMemberUserIds(workspaceId: String, userIds: Collection<String>): Set<String>
+
     fun delete(workspaceMember: WorkspaceMember)
 
     fun countByWorkspaceIdAndRole(workspaceId: String, role: WorkspaceMemberRole): Long

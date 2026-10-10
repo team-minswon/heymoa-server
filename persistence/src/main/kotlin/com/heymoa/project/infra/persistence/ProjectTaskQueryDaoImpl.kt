@@ -41,6 +41,9 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
             project.workspaceId.eq(workspaceId),
             filter.projectId?.let { task.projectId.eq(it) },
             filter.assigneeUserId?.let { assignedTo(workspaceId, filter.projectId, it) },
+            if (filter.unassigned) task.assignee.type.isNull else null,
+            filter.dueBefore?.let { task.due.lt(it) },
+            if (filter.dueMissing) task.due.isNull else null,
         )
         // 한 건 더 읽어 뒤에 더 있는지 안다. 쪽 크기가 없으면 전건이다.
         val rows = tasksWhere(

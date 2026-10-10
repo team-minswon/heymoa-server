@@ -108,7 +108,7 @@ class AgentChatController(
         @PathVariable approvalId: String,
         @Valid @RequestBody request: ResolveToolApprovalRequest,
     ): ResponseEntity<AppResponse<AgentChatTurnStartedResponse>> {
-        val turnId = resolveToolApprovalService(principal.userId, chatId, approvalId, request.decision)
+        val turnId = resolveToolApprovalService(principal.userId, chatId, approvalId, request.toDecision())
         return accepted(turnId)
     }
 

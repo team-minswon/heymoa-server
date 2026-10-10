@@ -1,8 +1,13 @@
 package com.heymoa.support.fixture
 
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
+import com.heymoa.agentchat.application.ToolApprovalRepository
 import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
+import com.heymoa.agentchat.domain.ToolApproval
+import com.heymoa.agentchat.domain.ToolApprovalDecision
 import com.heymoa.agentdelegation.application.AgentCredentialRepository
 import com.heymoa.agentdelegation.application.AgentDelegationRepository
 import com.heymoa.agentdelegation.domain.AgentCredential
@@ -11,13 +16,25 @@ import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.diarization.application.DiarizationJobRepository
+import com.heymoa.diarization.application.DiarizationTurnRepository
+import com.heymoa.diarization.application.SpeakerAssignmentRepository
+import com.heymoa.diarization.domain.DiarizationJob
+import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.diarization.domain.DiarizationTurn
+import com.heymoa.diarization.domain.SpeakerAssignment
 import com.heymoa.integration.application.ToolConnectionRepository
 import com.heymoa.integration.domain.ToolConnection
+import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.domain.Note
+import com.heymoa.note.domain.NoteParticipant
+import com.heymoa.notification.application.NotificationRepository
+import com.heymoa.notification.domain.Notification
 import com.heymoa.project.application.MeetingApprovalRepository
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.domain.KnowledgeEndpoint
@@ -25,7 +42,9 @@ import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.domain.Project
 import com.heymoa.project.domain.ProjectTask
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.project.domain.ProjectTaskRevision
+import com.heymoa.project.infra.persistence.ProjectTaskRevisionJpaRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.ProposalViewerQueryDao
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
@@ -126,6 +145,13 @@ class Fixtures(
     private val proposalViewerQueryDao: ProposalViewerQueryDao,
     private val agentDelegationRepository: AgentDelegationRepository,
     private val agentCredentialRepository: AgentCredentialRepository,
+    private val noteParticipants: NoteParticipantRepository,
+    private val speakerAssignments: SpeakerAssignmentRepository,
+    private val toolApprovals: ToolApprovalRepository,
+    private val diarizationJobs: DiarizationJobRepository,
+    private val diarizationTurns: DiarizationTurnRepository,
+    private val notifications: NotificationRepository,
+    private val taskRevisions: ProjectTaskRevisionJpaRepository,
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
@@ -370,7 +396,7 @@ class Fixtures(
             ProjectTask.create(projectId, content, taskStatus, assignee, due),
         )
         val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it, approvalVersion) }
-            ?: ProjectTaskRevision.byMember(task, changedBy, approvalVersion)
+            ?: ProjectTaskRevision.byChange(ProjectTaskChangeSource.MEMBER, task, changedBy, approvalVersion)
         projectKnowledgeRepository.saveTaskRevision(revision)
         return task
     }
@@ -388,10 +414,16 @@ class Fixtures(
 
     // ── 조합 ──────────────────────────────────────────────
 
-    /** `workspace → user → member → project → note`. 엔티티를 그대로 주므로 도메인 메서드를 바로 부를 수 있다. */
-    fun memberWithNote(role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER, title: String = "회의"): MemberWithNote {
+    /**
+     * `workspace → user → member → project → note`. 엔티티를 그대로 주므로 도메인 메서드를 바로 부를 수 있다.
+     * [user] 를 넘기면 그 사용자를 새 워크스페이스의 멤버로 넣습니다(사용자 행은 만들지 않습니다).
+     */
+    fun memberWithNote(
+        role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER,
+        title: String = "회의",
+        user: User = user(),
+    ): MemberWithNote {
         val workspace = workspace()
-        val user = user()
         member(workspace, user, role)
         val project = project(workspace)
         return MemberWithNote(workspace, user, project, note(project, title))
@@ -399,6 +431,10 @@ class Fixtures(
 
     /** 멤버 없이 `workspace → project → note`. 접근 권한을 보지 않는 테스트가 쓴다. */
     fun noteOnly(): Note = note(project(workspace()))
+
+    /** 멤버 없이 `workspace → project → task`. 요청자가 손댈 수 없는 남의 워크스페이스 할 일입니다. */
+    fun foreignTask(content: String = "남의 할 일"): ProjectTask =
+        task(requireNotNull(project(workspace("남의 팀")).id), content)
 
     /**
      * 대화 하나와 그 위에 선 턴 하나. 턴 행과 질문(USER) 행을 [StartAgentChatTurnHandler] 가
@@ -416,6 +452,82 @@ class Fixtures(
         val f = memberWithNote()
         val chatId = requireNotNull(agentChat(f.userId, f.workspaceId).id)
         return LiveTurn(f, chatId, startAgentChatTurn.start(f.userId, chatId, message, scope))
+    }
+
+    /** [liveTurn] 에 그 노트([ScopeRefKind.NOTE])나 그 프로젝트([ScopeRefKind.PROJECT]) 카드 하나를 붙인 턴. */
+    fun liveTurn(card: ScopeRefKind, message: String = "질문"): LiveTurn {
+        val f = memberWithNote()
+        val chatId = requireNotNull(agentChat(f.userId, f.workspaceId).id)
+        val scope = when (card) {
+            ScopeRefKind.NOTE -> listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId))
+            ScopeRefKind.PROJECT -> listOf(ScopeRef(ScopeRefKind.PROJECT, f.projectId))
+        }
+        return LiveTurn(f, chatId, startAgentChatTurn.start(f.userId, chatId, message, scope))
+    }
+
+    /**
+     * 턴 [t] 에서 [operation] 의 도구로 띄운 승인 카드에 사람이 [decision] 으로 답한 상태(`RESOLVING`). 에이전트 쓰기 가드가
+     * 읽는 승인입니다. id 는 매번 새로 만듭니다.
+     */
+    fun toolApproval(
+        t: LiveTurn,
+        operation: AgentWriteOperation,
+        decision: ToolApprovalDecision = ToolApprovalDecision.APPROVED,
+    ): String {
+        val id = TSID.Factory.getTsid().toString()
+        toolApprovals.insertIfAbsent(
+            ToolApproval.create(id, t.chatId, t.turnId, t.userId, operation.toolName, null, null),
+        )
+        toolApprovals.claimForResolution(id, decision)
+        return id
+    }
+
+    /**
+     * `전사 세션 → 그 라벨의 발화 하나 → 노트 주인의 참여 기록 → 라벨 지정`. 그 노트의 회의 라벨 [label] 이 노트 주인 한 사람으로
+     * 풀리는 상태를 만들고 그 라벨 담당을 돌려줍니다. [session] 을 쓰므로 노트마다 한 번만 부를 수 있습니다.
+     */
+    fun speakerLabelResolvedTo(f: MemberWithNote, label: String = "S1"): Assignee {
+        val session = requireNotNull(session(f.noteId).id)
+        transcriptSegmentRepository.save(
+            TranscriptSegment.create(session, f.noteId, 1, "발언", 0, 99).apply { assignSpeaker(label) },
+        )
+        val participant = noteParticipants.saveAll(listOf(NoteParticipant.member(f.noteId, f.userId))).single()
+        speakerAssignments.save(SpeakerAssignment.create(f.noteId, label, participant.id, f.userId))
+        return Assignee.speaker(f.noteId, label)
+    }
+
+    /**
+     * `참여 기록(노트 주인) → 검토 대기 화자 분리 잡 → 라벨마다 화자 구간과 그 라벨의 발화 하나`. 화자를 지정할 수 있는(MAPPED)
+     * 회의를 만들고 라벨마다 발화 ID 를 돌려줍니다. [session] 을 쓰므로 노트마다 한 번만 부를 수 있습니다.
+     */
+    fun diarizedNote(f: MemberWithNote, vararg labels: String): Map<String, String> {
+        noteParticipants.saveAll(listOf(NoteParticipant.member(f.noteId, f.userId)))
+        val job = diarizationJobs.save(
+            DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) },
+        )
+        val sessionId = requireNotNull(session(f.noteId).id)
+        return labels.withIndex().associate { (index, label) ->
+            val startedAt = index * TURN_SPACING_MS
+            val endedAt = startedAt + TURN_LENGTH_MS
+            diarizationTurns.saveAll(
+                listOf(DiarizationTurn.create(requireNotNull(job.id), f.noteId, label, startedAt, endedAt)),
+            )
+            val segment = TranscriptSegment.create(sessionId, f.noteId, index + 1L, "발언", startedAt, endedAt)
+                .apply { assignSpeaker(label) }
+            label to requireNotNull(transcriptSegmentRepository.save(segment).id)
+        }
+    }
+
+    /** 할 일 [taskId] 의 판마다 저장된 변경 경로(`change_source`)를 판 순서로 읽습니다. 조회 API 가 내주지 않는 열입니다. */
+    fun changeSources(taskId: String): List<String?> =
+        taskRevisions.findAll().filter { it.taskId == taskId }.sortedBy { it.revision }.map { it.changeSource?.name }
+
+    /** `workspace → ADMIN 관리자 → [userId] 에게 보낸 초대 → 그 초대 알림`. 알림이 가리킬 초대를 함께 만듭니다. */
+    fun invitationNotification(userId: String): Notification {
+        val workspace = workspace("초대하는팀")
+        val admin = addMember(workspace, "관리자", WorkspaceMemberRole.ADMIN)
+        val invitation = invitation(workspace, requireNotNull(admin.id), userId)
+        return notifications.save(Notification.workspaceInvitation(userId, requireNotNull(invitation.id)))
     }
 
     /**
@@ -496,3 +608,7 @@ data class MemberWithNote(val workspace: Workspace, val user: User, val project:
     val projectId: String get() = requireNotNull(project.id)
     val noteId: String get() = requireNotNull(note.id)
 }
+
+/** [Fixtures.diarizedNote] 의 화자 구간 간격과 길이입니다. 길이가 간격보다 짧아 구간끼리 겹치지 않습니다. */
+private const val TURN_SPACING_MS = 5_000L
+private const val TURN_LENGTH_MS = 4_000L

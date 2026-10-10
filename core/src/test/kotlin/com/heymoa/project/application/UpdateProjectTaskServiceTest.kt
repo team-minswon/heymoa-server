@@ -22,7 +22,7 @@ class UpdateProjectTaskServiceTest :
         val knowledge = mockk<ProjectKnowledgeRepository>()
         val assignees = mockk<AssigneeHandler>()
         val events = mockk<ApplicationEventPublisher>(relaxUnitFun = true)
-        val service = UpdateProjectTaskService(access, projects, knowledge, assignees, events)
+        val service = UpdateProjectTaskService(PatchProjectTaskHandler(access, projects, knowledge, assignees, events))
         val userId = "0HZX2K7M9Q4AC"
         val workspaceId = "0HZX2K7M9Q4AB"
         val projectId = "0HZX2K7M9Q4AD"

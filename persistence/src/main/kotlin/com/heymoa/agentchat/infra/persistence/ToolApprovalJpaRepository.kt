@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.infra.persistence
 
+import com.heymoa.agentchat.domain.ToolApprovalDecision
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
@@ -47,10 +48,10 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApprovalEntity, String> 
     @Modifying(clearAutomatically = true)
     @Query(
         "update ToolApprovalEntity a set a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.RESOLVING, " +
-            "a.updatedAt = :now " +
+            "a.decision = :decision, a.updatedAt = :now " +
             "where a.id = :id and a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.PENDING",
     )
-    fun claimForResolution(id: String, now: Instant): Int
+    fun claimForResolution(id: String, decision: ToolApprovalDecision, now: Instant): Int
 
     /**
      * claim 을 되돌린다. 재개할 자리가 없을 때만 부른다 — 여기서 굳히면 답을 절반 받은 턴이
@@ -59,8 +60,15 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApprovalEntity, String> 
     @Modifying(clearAutomatically = true)
     @Query(
         "update ToolApprovalEntity a set a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.PENDING, " +
-            "a.updatedAt = :now " +
+            "a.decision = null, a.updatedAt = :now " +
             "where a.id = :id and a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.RESOLVING",
     )
     fun releaseClaim(id: String, now: Instant): Int
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "update ToolApprovalEntity a set a.requestHash = :requestHash, a.updatedAt = :now " +
+            "where a.id = :id and (a.requestHash is null or a.requestHash = :requestHash)",
+    )
+    fun bindRequest(id: String, requestHash: String, now: Instant): Int
 }

@@ -133,7 +133,7 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
                         queryParameters(*pagingParameters().toTypedArray()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
-                                *pagingResponseFields().toTypedArray(),
+                                *WorkspaceGuestDocumentation.pagingResponseFields().toTypedArray(),
                                 *guestFields().toTypedArray(),
                             ).toTypedArray(),
                         ),
@@ -308,32 +308,6 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
         parameterWithName("afterGuestId")
             .description("커서의 짝. 같은 이름 안에서 이 id 보다 큰 것부터. 응답의 nextGuestId 를 그대로 보낸다")
             .docsParameter(optional = true, example = DocsFixtures.GUEST_ID, pattern = DocsFixtures.TSID_PATTERN),
-    )
-
-    private fun pagingResponseFields(): List<FieldDescriptor> = listOf(
-        fieldWithPath("data.totalCount")
-            .description("쪽·커서와 무관한 이 워크스페이스의 임시 참여자 전체 수")
-            .docsField(JsonFieldType.NUMBER, example = 57, format = "int64", minimum = 0),
-        fieldWithPath("data.hasMore")
-            .description("뒤에 더 있는지. limit 을 보내지 않았으면 항상 false")
-            .docsField(JsonFieldType.BOOLEAN, example = false),
-        fieldWithPath("data.nextDisplayName")
-            .description("다음 요청의 afterDisplayName. hasMore 가 false 면 null")
-            .docsField(
-                JsonFieldType.STRING,
-                optional = true,
-                nullable = true,
-                example = DocsFixtures.GUEST_NAME,
-                contractRequired = true,
-            ),
-        tsidField(
-            "data.nextGuestId",
-            "다음 요청의 afterGuestId. hasMore 가 false 면 null",
-            DocsFixtures.GUEST_ID,
-            optional = true,
-            nullable = true,
-            contractRequired = true,
-        ),
     )
 
     private fun guestFields(): List<FieldDescriptor> = listOf(

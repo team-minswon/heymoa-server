@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.domain.ToolApproval
+import com.heymoa.agentchat.domain.ToolApprovalDecision
 
 interface ToolApprovalRepository {
     /**
@@ -32,14 +33,21 @@ interface ToolApprovalRepository {
     fun findPendingByTurnId(turnId: String): ToolApproval?
 
     /**
-     * `PENDING` 일 때만 `RESOLVING` 으로 전이(원자적 claim). 전이했으면 true — 이 요청만 재개한다.
+     * `PENDING` 일 때만 `RESOLVING` 으로 전이(원자적 claim)하며 사람이 고른 [decision] 을 같이 씁니다.
+     * 전이했으면 true — 이 요청만 재개합니다.
      *
      * 승인에는 만료가 없어서 시간 상한도 없다. 상한을 두면 지난 카드가 「거절」로 기록되고 사용자는
      * 아무것도 안 눌렀는데 거절한 것으로 남는다. 답 없는 대기를 끝내는 것은 「중지」 하나이고,
      * 중지된 턴의 카드(좀비 카드)는 시간이 아니라 `turn_id` 대조가 막는다.
      */
-    fun claimForResolution(id: String): Boolean
+    fun claimForResolution(id: String, decision: ToolApprovalDecision): Boolean
 
     /** 재개할 자리가 없어 되돌릴 때. `RESOLVING` 일 때만 `PENDING` 으로 되돌린다. */
     fun releaseClaim(id: String): Boolean
+
+    /**
+     * 승인을 쓰기 요청 하나([requestHash])에 묶습니다. 아직 묶이지 않았으면 묶고, 같은 요청에 묶여 있으면 그대로 true 입니다.
+     * 다른 요청에 묶여 있으면 false 입니다. 조건부 UPDATE 하나라 동시에 온 다른 요청은 행 잠금에서 기다린 뒤 false 를 받습니다.
+     */
+    fun bindRequest(id: String, requestHash: String): Boolean
 }

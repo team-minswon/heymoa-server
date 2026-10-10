@@ -106,6 +106,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     // agent delegation (APP-801). 없는 위임과 남의 위임을 가르지 않는다
     AGENT_DELEGATION_NOT_FOUND(HttpStatus.NOT_FOUND, "연결을 찾을 수 없습니다."),
 
+    // 회의 결과 메일의 하루 발송 한도(Retry-After 없음). 기다려도 오늘은 안 풀립니다 — 에이전트는 재시도하지 않고 사용자에게 내일 보내라고 알립니다
+    NOTE_RESULT_MAIL_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "오늘 보낼 수 있는 회의 결과 메일 한도에 도달했습니다. 내일 다시 시도해 주세요."),
+
     // 외부 에이전트 요청 상한(APP-803). Retry-After 와 함께 나간다 — 에이전트는 그만큼 기다리면 된다
     AGENT_REQUEST_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."),
 
@@ -133,6 +136,12 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     AGENT_CHAT_STREAM_GONE(HttpStatus.GONE, "스트림이 사라졌습니다. 히스토리를 다시 읽어 주세요."),
     APPROVAL_NOT_FOUND(HttpStatus.NOT_FOUND, "승인 요청을 찾을 수 없습니다."),
     NOT_APPROVAL_OWNER(HttpStatus.FORBIDDEN, "승인 권한이 없습니다."),
+
+    // 에이전트 내부 쓰기의 승인이 없거나 맞지 않습니다. ai 는 다시 시도하지 않고 승인을 다시 받습니다
+    AGENT_APPROVAL_INVALID(HttpStatus.FORBIDDEN, "승인되지 않은 쓰기입니다."),
+
+    // 에이전트 내부 경로의 대상이 대화 워크스페이스 밖이거나 카드 범위 밖이거나 없는 대상입니다. 카드 범위 밖일 때만 ai 가 그 카드를 붙여 달라고 안내합니다
+    AGENT_SCOPE_DENIED(HttpStatus.FORBIDDEN, "대화에 붙인 카드 범위 밖의 대상입니다."),
 
     // 실시간 맥락 분류 (PRO-33)
     CONTEXT_SNAPSHOT_RANGE_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "문맥 구간이 올바르지 않습니다."),

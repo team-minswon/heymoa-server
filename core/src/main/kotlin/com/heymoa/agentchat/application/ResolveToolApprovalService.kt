@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
+import com.heymoa.agentchat.domain.ToolApprovalDecision
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
@@ -21,8 +22,8 @@ class ResolveToolApprovalService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    operator fun invoke(userId: String, chatId: String, approvalId: String, decision: String): String {
-        val claimed = toolApprovalResolutionHandler.validateAndClaim(userId, chatId, approvalId)
+    operator fun invoke(userId: String, chatId: String, approvalId: String, decision: ToolApprovalDecision): String {
+        val claimed = toolApprovalResolutionHandler.validateAndClaim(userId, chatId, approvalId, decision)
         try {
             dispatchAgentChatHandler.resume(chatId, approvalId, decision, userId, claimed)
         } catch (e: AgentChatUpstreamRejectedException) {

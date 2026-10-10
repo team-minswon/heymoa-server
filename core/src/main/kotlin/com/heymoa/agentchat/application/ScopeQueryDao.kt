@@ -12,4 +12,7 @@ interface ScopeQueryDao {
 
     /** 이 워크스페이스에 실재하는 프로젝트만 제목과 함께 돌려준다. */
     fun findProjectsWithin(workspaceId: String, projectIds: Collection<String>): List<ScopeTitleProjection>
+
+    /** 이 노트들이 속한 프로젝트. 없는 노트는 빠집니다. 에이전트 카드 범위 판정이 씁니다. */
+    fun findProjectIdsOfNotes(noteIds: Collection<String>): Set<String>
 }

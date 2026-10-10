@@ -7,6 +7,7 @@ import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApproval
+import com.heymoa.agentchat.domain.ToolApprovalDecision
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.AgentChatStore
@@ -49,12 +50,25 @@ class ToolApprovalResolutionHandlerIT(
     fun `게이트를 통과하면 claim 과 턴 되돌리기가 함께 끝난다`() {
         val (f, chatId, turnId) = waitingApproval()
 
-        val claimed = handler.validateAndClaim(f.userId, chatId, APPROVAL_ID)
+        val claimed = handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED)
 
         assertThat(claimed.turnId).isEqualTo(turnId)
         assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
+        assertThat(approval().decision).isEqualTo(ToolApprovalDecision.APPROVED)
+        assertThat(approval().approvedForWrite).isTrue()
         assertThat(requireNotNull(turnRepository.findById(turnId)).status)
             .isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
+    }
+
+    @Test
+    fun `거절을 고르면 decision 이 REJECTED 로 저장되고 쓰기를 허락하지 않는다`() {
+        val (f, chatId, _) = waitingApproval()
+
+        handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.REJECTED)
+
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
+        assertThat(approval().decision).isEqualTo(ToolApprovalDecision.REJECTED)
+        assertThat(approval().approvedForWrite).isFalse()
     }
 
     /**
@@ -70,7 +84,7 @@ class ToolApprovalResolutionHandlerIT(
         savePendingApproval(f.userId, chatId, turnId)
         turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
 
-        val claimed = handler.validateAndClaim(f.userId, chatId, APPROVAL_ID)
+        val claimed = handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED)
 
         assertThat(claimed.message).isEqualTo("배포 게이트를 만들어줘")
         assertThat(claimed.scope.map { it.id }).containsExactly(f.noteId)
@@ -80,11 +94,13 @@ class ToolApprovalResolutionHandlerIT(
     fun `없는 승인과 이미 눌린 승인이 같은 404 다`() {
         val (f, chatId, _) = waitingApproval()
 
-        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, "0000000000000") }
+        assertThatThrownBy {
+            handler.validateAndClaim(f.userId, chatId, "0000000000000", ToolApprovalDecision.APPROVED)
+        }
             .isInstanceOf(ApprovalNotFoundException::class.java)
 
-        handler.validateAndClaim(f.userId, chatId, APPROVAL_ID)
-        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
+        handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED)
+        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED) }
             .isInstanceOf(ApprovalNotFoundException::class.java)
     }
 
@@ -94,7 +110,9 @@ class ToolApprovalResolutionHandlerIT(
         val (_, chatId, _) = waitingApproval()
         val other = fixtures.memberWithNote()
 
-        assertThatThrownBy { handler.validateAndClaim(other.userId, chatId, APPROVAL_ID) }
+        assertThatThrownBy {
+            handler.validateAndClaim(other.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED)
+        }
             .isInstanceOf(NotApprovalOwnerException::class.java)
 
         assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
@@ -106,7 +124,7 @@ class ToolApprovalResolutionHandlerIT(
         val (f, chatId, _) = waitingApproval()
         memberJpaRepository.deleteAll(memberJpaRepository.findAll().filter { it.userId == f.userId })
 
-        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
+        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED) }
             .isInstanceOf(WorkspaceNotFoundException::class.java)
 
         assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
@@ -123,7 +141,7 @@ class ToolApprovalResolutionHandlerIT(
         turnRepository.settle(turnId, AgentChatTurnStatus.CANCELLED, null, Instant.now())
         startHandler.start(f.userId, chatId, "다른 질문", emptyList())
 
-        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
+        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED) }
             .isInstanceOf(ApprovalNotFoundException::class.java)
     }
 
@@ -134,7 +152,7 @@ class ToolApprovalResolutionHandlerIT(
         val chatId = saveChat(f)
         savePendingApproval(f.userId, chatId, turnId = null)
 
-        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
+        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED) }
             .isInstanceOf(ApprovalNotFoundException::class.java)
     }
 
@@ -150,7 +168,7 @@ class ToolApprovalResolutionHandlerIT(
         savePendingApproval(f.userId, chatId, turnId)
         // 승인 대기로 안 세운다 — 턴은 여전히 IN_PROGRESS 다.
 
-        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
+        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED) }
             .isInstanceOf(ApprovalNotFoundException::class.java)
 
         assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
@@ -166,7 +184,7 @@ class ToolApprovalResolutionHandlerIT(
         agentChatStore.flush()
 
         // 만료 상한이 없으므로 만든 지 오래됐다는 것 자체가 판정에 안 들어간다.
-        val claimed = handler.validateAndClaim(f.userId, chatId, APPROVAL_ID)
+        val claimed = handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED)
 
         assertThat(claimed.turnId).isNotBlank()
     }
@@ -178,7 +196,13 @@ class ToolApprovalResolutionHandlerIT(
         val pool = Executors.newFixedThreadPool(2)
         try {
             val results = (1..2).map {
-                pool.submit(Callable { runCatching { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID) } })
+                pool.submit(
+                    Callable {
+                        runCatching {
+                            handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED)
+                        }
+                    },
+                )
             }.map { it.get(30, TimeUnit.SECONDS) }
 
             assertThat(results.count { it.isSuccess }).isEqualTo(1)
@@ -194,11 +218,12 @@ class ToolApprovalResolutionHandlerIT(
     @Test
     fun `되돌리면 승인과 턴이 함께 제자리로 간다`() {
         val (f, chatId, turnId) = waitingApproval()
-        handler.validateAndClaim(f.userId, chatId, APPROVAL_ID)
+        handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED)
 
         handler.releaseClaim(APPROVAL_ID, turnId)
 
         assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(approval().decision).isNull()
         assertThat(requireNotNull(turnRepository.findById(turnId)).status)
             .isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
     }
@@ -245,7 +270,7 @@ class ToolApprovalResolutionHandlerIT(
 
         assertThat(next).isNotEqualTo(turnId)
         // 고아 카드는 남지만 게이트 4번이 접는다.
-        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
+        assertThatThrownBy { handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED) }
             .isInstanceOf(ApprovalNotFoundException::class.java)
     }
 
