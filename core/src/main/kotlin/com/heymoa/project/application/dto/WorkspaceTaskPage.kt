@@ -8,11 +8,19 @@ import java.time.LocalDate
  *
  * [assigneeUserId] 는 **조회 시점에 푼 담당이 그 계정인 것**이다 — 저장된 USER 담당에 더해, 회의 라벨 담당이 한 참여자(그 계정)로
  * 풀리는 것도 든다. 화면의 「내 할 일」 규칙과 같다.
+ *
+ * [unassigned]·[dueBefore]·[dueMissing] 은 에이전트의 할 일 검색이 씁니다. 기본값이면 걸지 않아 화면 목록은 그대로입니다.
  */
 data class WorkspaceTaskFilter(
     val status: KnowledgeTaskStatus? = null,
     val assigneeUserId: String? = null,
     val projectId: String? = null,
+    /** 담당이 없는 할 일만. */
+    val unassigned: Boolean = false,
+    /** 기한이 이 날짜보다 앞선(같은 날은 제외) 할 일만. 기한 없는 할 일은 빠집니다. */
+    val dueBefore: LocalDate? = null,
+    /** 기한이 없는 할 일만. */
+    val dueMissing: Boolean = false,
 )
 
 /**

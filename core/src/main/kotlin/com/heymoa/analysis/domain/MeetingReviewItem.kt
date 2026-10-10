@@ -33,6 +33,9 @@ data class MeetingReviewItem(
     companion object {
         private val ASSIGNABLE = setOf(ProposalKind.ACTION_ITEM, ProposalKind.ISSUE, ProposalKind.QUESTION)
 
+        /** 사람이 새로 쓴 항목의 첫 판입니다. */
+        const val FIRST_REVISION = 1L
+
         /** 누가 언제까지 풀지를 검토에서 정하는 kind. 이슈·질문은 할 일로 승격하지 않고 노드가 된 항목에 담당·기한을 둔다. */
         fun acceptsAssignee(kind: ProposalKind) = kind in ASSIGNABLE
     }

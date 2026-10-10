@@ -166,6 +166,8 @@ class ToolApprovalsTest :
                     null,
                     ToolApprovalStatus.PENDING,
                     null,
+                    null,
+                    null,
                     created,
                     created,
                 )

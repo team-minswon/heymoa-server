@@ -17,6 +17,9 @@ object SpeakerLabel {
     /** 열 길이가 8 자다. 넘길 일이 없지만 넘으면 자른다. */
     const val MAX_LENGTH = 8
 
+    /** 지정 API 가 받는 라벨 모양입니다. [of] 가 남기는 글자와 [MAX_LENGTH] 를 그대로 옮겼습니다. */
+    const val PATTERN = "^[A-Z0-9]{1,$MAX_LENGTH}$"
+
     private const val ALPHABET = 26
 
     fun of(raw: String): String {

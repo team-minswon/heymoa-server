@@ -1,11 +1,13 @@
 package com.heymoa.common.presentation.api
 
+import com.heymoa.agentchat.application.exception.AgentApprovalInvalidException
 import com.heymoa.agentchat.application.exception.AgentChatBusyException
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.AgentChatStreamGoneException
 import com.heymoa.agentchat.application.exception.AgentChatSubscriptionRejectedException
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
 import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
+import com.heymoa.agentchat.application.exception.AgentScopeDeniedException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
@@ -46,6 +48,7 @@ import com.heymoa.note.application.exception.NoteAnalyzedException
 import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.application.exception.NoteParticipantsConflictException
+import com.heymoa.note.application.exception.NoteResultMailRateLimitedException
 import com.heymoa.note.application.exception.ParticipantNotInNoteException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
@@ -144,190 +147,13 @@ class GlobalExceptionHandler {
      * 4xx 전부를 WARN 으로 찍던 시절엔 재로그인과 봇의 경로 스캔이 WARN 의 70% 였다.
      * 정상 흐름이 WARN 을 채우면 진짜 WARN 이 안 보인다.
      *
-     * 매핑은 여기 `when` 에 둔다. `AppErrorType` 은 HTTP 상태와 화면 문구를 든 presentation 의
+     * 매핑은 [errorTypeOf] 의 `when` 에 둡니다. `AppErrorType` 은 HTTP 상태와 화면 문구를 든 presentation 의
      * 것이라 도메인 예외가 알면 계층이 섞인다. 대가는 새 예외를 만들고 `when` 을 안 고쳐도
      * 컴파일이 모르는 것 — 그 빈자리는 `BaseExceptionMappingTest` 가 메운다.
      */
     @ExceptionHandler(BaseException::class)
     fun handleBaseException(e: BaseException, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
-        val errorType = when (e) {
-            is InvalidDesktopAuthException -> AppErrorType.BAD_REQUEST
-
-            is DesktopLoginRateLimitedException -> AppErrorType.DESKTOP_LOGIN_RATE_LIMITED
-
-            is DesktopLoginAdmissionUnavailableException -> AppErrorType.SERVICE_UNAVAILABLE
-
-            is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
-
-            is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
-
-            is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
-
-            is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
-
-            is WorkspaceMemberNotFoundException -> AppErrorType.WORKSPACE_MEMBER_NOT_FOUND
-
-            is WorkspaceGuestNotFoundException -> AppErrorType.WORKSPACE_GUEST_NOT_FOUND
-
-            is ConcurrentGuestLinkException -> AppErrorType.CONCURRENT_GUEST_LINK
-
-            is LastWorkspaceAdminException -> AppErrorType.LAST_WORKSPACE_ADMIN
-
-            is AlreadyWorkspaceMemberException -> AppErrorType.ALREADY_WORKSPACE_MEMBER
-
-            is DuplicatePendingInvitationException -> AppErrorType.DUPLICATE_PENDING_INVITATION
-
-            is InvitationRateLimitedException -> AppErrorType.INVITATION_RATE_LIMITED
-
-            is InvitationNotFoundException -> AppErrorType.INVITATION_NOT_FOUND
-
-            is InvitationNotPendingException -> AppErrorType.INVITATION_NOT_PENDING
-
-            is InvitationAccessDeniedException -> AppErrorType.INVITATION_ACCESS_DENIED
-
-            is InvitationExpiredException -> AppErrorType.INVITATION_EXPIRED
-
-            is InvitationEmailMismatchException -> AppErrorType.INVITATION_EMAIL_MISMATCH
-
-            is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
-
-            is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
-
-            is AiResultInvalidException -> AppErrorType.BAD_REQUEST
-
-            is ProjectKnowledgeItemNotFoundException -> AppErrorType.NOT_FOUND
-
-            is ProjectKnowledgePageInvalidException -> AppErrorType.BAD_REQUEST
-
-            is ProjectKnowledgeItemInvalidException -> AppErrorType.BAD_REQUEST
-
-            is ProjectKnowledgeConflictException -> AppErrorType.PROJECT_KNOWLEDGE_CONFLICT
-
-            is ProjectKnowledgeUnavailableException -> AppErrorType.PROJECT_KNOWLEDGE_UNAVAILABLE
-
-            is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
-
-            is NoteAgendaNotFoundException -> AppErrorType.NOT_FOUND
-
-            is NoteAgendaFrozenException -> AppErrorType.MEETING_ALREADY_ENDED
-
-            is NotSessionOwnerException -> AppErrorType.NOT_SESSION_OWNER
-
-            is SpeakerLabelNotFoundException -> AppErrorType.SPEAKER_LABEL_NOT_FOUND
-
-            is ParticipantNotInNoteException -> AppErrorType.PARTICIPANT_NOT_IN_NOTE
-
-            is DiarizationNotMappedException -> AppErrorType.DIARIZATION_NOT_MAPPED
-
-            is TranscriptSegmentNotFoundException -> AppErrorType.TRANSCRIPT_SEGMENT_NOT_FOUND
-
-            is SegmentNotDiarizedException -> AppErrorType.SEGMENT_NOT_DIARIZED
-
-            is MeetingInProgressException -> AppErrorType.MEETING_IN_PROGRESS
-
-            is NoteApprovedException -> AppErrorType.NOTE_APPROVED
-
-            is NoteAnalyzedException -> AppErrorType.NOTE_ANALYZED
-
-            is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
-
-            is NoteParticipantsConflictException -> AppErrorType.NOTE_PARTICIPANTS_CONFLICT
-
-            is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
-
-            is ActiveTranscriptionSessionException -> AppErrorType.ACTIVE_TRANSCRIPTION_SESSION
-
-            is RecorderDisconnectedException -> AppErrorType.RECORDER_DISCONNECTED
-
-            is MeetingAlreadyEndedException -> AppErrorType.MEETING_ALREADY_ENDED
-
-            is MeetingNotStartedException -> AppErrorType.MEETING_NOT_STARTED
-
-            is MeetingRecordingException -> AppErrorType.MEETING_RECORDING
-
-            is MeetingReviewConflictException -> AppErrorType.MEETING_REVIEW_CONFLICT
-
-            is MeetingReviewConfirmedException -> AppErrorType.MEETING_REVIEW_CONFIRMED
-
-            is MeetingReviewNotFoundException -> AppErrorType.MEETING_REVIEW_NOT_FOUND
-
-            is MeetingReviewInvalidException -> AppErrorType.BAD_REQUEST
-
-            is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
-
-            is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
-
-            is MeetingAnalysisRequestNotFoundException -> AppErrorType.MEETING_ANALYSIS_REQUEST_NOT_FOUND
-
-            is ProjectAnalysisRequestNotFoundException -> AppErrorType.PROJECT_ANALYSIS_REQUEST_NOT_FOUND
-
-            // 응답은 요청 없음과 같다. ai 가 이 코드로 메시지를 지운다. 예외만 달라 로그에서 갈린다(APP-832)
-            is ProjectAnalysisRequestSupersededException -> AppErrorType.PROJECT_ANALYSIS_REQUEST_NOT_FOUND
-
-            is MeetingAnalysisRequestConflictException -> AppErrorType.MEETING_ANALYSIS_CONFLICT
-
-            is IntegrationNotFoundException -> AppErrorType.INTEGRATION_NOT_FOUND
-
-            is AgentDelegationNotFoundException -> AppErrorType.AGENT_DELEGATION_NOT_FOUND
-
-            is AgentOAuthRequestNotFoundException -> AppErrorType.AGENT_OAUTH_REQUEST_NOT_FOUND
-
-            is AgentAccessDisabledException -> AppErrorType.AGENT_ACCESS_DISABLED
-
-            is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
-
-            is AgentChatNotFoundException -> AppErrorType.AGENT_CHAT_NOT_FOUND
-
-            is ScopeOutOfWorkspaceException -> AppErrorType.SCOPE_OUT_OF_WORKSPACE
-
-            is AgentChatTurnInProgressException -> AppErrorType.AGENT_CHAT_TURN_IN_PROGRESS
-
-            is AgentChatTurnNotFoundException -> AppErrorType.AGENT_CHAT_TURN_NOT_FOUND
-
-            is AgentChatSubscriptionRejectedException -> AppErrorType.AGENT_CHAT_CAPACITY_EXCEEDED
-
-            is AgentChatBusyException -> AppErrorType.AGENT_CHAT_AI_BUSY
-
-            is AgentChatStreamGoneException -> AppErrorType.AGENT_CHAT_STREAM_GONE
-
-            is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
-
-            is ApprovalNotFoundException -> AppErrorType.APPROVAL_NOT_FOUND
-
-            is NotApprovalOwnerException -> AppErrorType.NOT_APPROVAL_OWNER
-
-            is TranscriptAnalysisSnapshotRangeInvalidException -> AppErrorType.CONTEXT_SNAPSHOT_RANGE_INVALID
-
-            is TranscriptAnalysisApplyInvalidException -> AppErrorType.CONTEXT_APPLY_INVALID
-
-            is TranscriptAnalysisRunNoteMismatchException -> AppErrorType.CONTEXT_RUN_KEY_NOTE_MISMATCH
-
-            is TranscriptAnalysisRunNotFoundException -> AppErrorType.CONTEXT_RUN_NOT_FOUND
-
-            is ProjectKnowledgeTraversalInvalidException -> AppErrorType.BAD_REQUEST
-
-            is ProposalChangeCursorInvalidException -> AppErrorType.BAD_REQUEST
-
-            is InvalidOAuthStateException -> AppErrorType.BAD_REQUEST
-
-            is UnsupportedToolProviderException -> AppErrorType.BAD_REQUEST
-
-            is SelfRemovalNotAllowedException -> AppErrorType.BAD_REQUEST
-
-            is OAuthExchangeException -> AppErrorType.BAD_REQUEST
-
-            // 아래 셋은 STOMP·SQS 경로에서 나고 REST 로는 안 온다. 그래도 적는다 —
-            // 빠진 이름은 BaseExceptionMappingTest 가 잡고, 오면 400 이 맞다.
-            is TranscriptionSessionNotActiveException -> AppErrorType.BAD_REQUEST
-
-            is SessionHeldByAnotherDeviceException -> AppErrorType.BAD_REQUEST
-
-            is UnknownEventTypeException -> AppErrorType.BAD_REQUEST
-
-            // 여기 오면 새 예외를 만들고 when 을 안 고친 것이다. 조용히 400 으로 보내던 시절엔
-            // 아무도 몰랐다. 500 으로 보내고, 아래 공통 경로가 5xx 라서 ERROR 로 남긴다.
-            else -> AppErrorType.INTERNAL_SERVER_ERROR
-        }
+        val errorType = errorTypeOf(e)
         val status = errorType.status.value()
         val exception = e.javaClass.simpleName
         when {
@@ -398,6 +224,195 @@ class GlobalExceptionHandler {
         val headers = HttpHeaders()
         (e as? RetryLater)?.let { headers.set(HttpHeaders.RETRY_AFTER, it.retryAfterSeconds.toString()) }
         return ResponseEntity(response, headers, errorType.status)
+    }
+
+    /**
+     * 업무 예외를 `AppErrorType` 으로 옮깁니다. 응답 핸들러와 에이전트 쓰기 지표(`AgentApiAspect`)가 같은 분류를 씁니다.
+     * 매핑에서 빠진 예외는 `INTERNAL_SERVER_ERROR` 로 떨어지고, 그 빈자리는 `BaseExceptionMappingTest` 가 메웁니다.
+     */
+    fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
+        is InvalidDesktopAuthException -> AppErrorType.BAD_REQUEST
+
+        is DesktopLoginRateLimitedException -> AppErrorType.DESKTOP_LOGIN_RATE_LIMITED
+
+        is DesktopLoginAdmissionUnavailableException -> AppErrorType.SERVICE_UNAVAILABLE
+
+        is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
+
+        is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
+
+        is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
+
+        is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
+
+        is WorkspaceMemberNotFoundException -> AppErrorType.WORKSPACE_MEMBER_NOT_FOUND
+
+        is WorkspaceGuestNotFoundException -> AppErrorType.WORKSPACE_GUEST_NOT_FOUND
+
+        is ConcurrentGuestLinkException -> AppErrorType.CONCURRENT_GUEST_LINK
+
+        is LastWorkspaceAdminException -> AppErrorType.LAST_WORKSPACE_ADMIN
+
+        is AlreadyWorkspaceMemberException -> AppErrorType.ALREADY_WORKSPACE_MEMBER
+
+        is DuplicatePendingInvitationException -> AppErrorType.DUPLICATE_PENDING_INVITATION
+
+        is InvitationRateLimitedException -> AppErrorType.INVITATION_RATE_LIMITED
+
+        is InvitationNotFoundException -> AppErrorType.INVITATION_NOT_FOUND
+
+        is InvitationNotPendingException -> AppErrorType.INVITATION_NOT_PENDING
+
+        is InvitationAccessDeniedException -> AppErrorType.INVITATION_ACCESS_DENIED
+
+        is InvitationExpiredException -> AppErrorType.INVITATION_EXPIRED
+
+        is InvitationEmailMismatchException -> AppErrorType.INVITATION_EMAIL_MISMATCH
+
+        is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
+
+        is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
+
+        is AiResultInvalidException -> AppErrorType.BAD_REQUEST
+
+        is ProjectKnowledgeItemNotFoundException -> AppErrorType.NOT_FOUND
+
+        is ProjectKnowledgePageInvalidException -> AppErrorType.BAD_REQUEST
+
+        is ProjectKnowledgeItemInvalidException -> AppErrorType.BAD_REQUEST
+
+        is ProjectKnowledgeConflictException -> AppErrorType.PROJECT_KNOWLEDGE_CONFLICT
+
+        is ProjectKnowledgeUnavailableException -> AppErrorType.PROJECT_KNOWLEDGE_UNAVAILABLE
+
+        is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
+
+        is NoteAgendaNotFoundException -> AppErrorType.NOT_FOUND
+
+        is NoteAgendaFrozenException -> AppErrorType.MEETING_ALREADY_ENDED
+
+        is NotSessionOwnerException -> AppErrorType.NOT_SESSION_OWNER
+
+        is SpeakerLabelNotFoundException -> AppErrorType.SPEAKER_LABEL_NOT_FOUND
+
+        is ParticipantNotInNoteException -> AppErrorType.PARTICIPANT_NOT_IN_NOTE
+
+        is DiarizationNotMappedException -> AppErrorType.DIARIZATION_NOT_MAPPED
+
+        is TranscriptSegmentNotFoundException -> AppErrorType.TRANSCRIPT_SEGMENT_NOT_FOUND
+
+        is SegmentNotDiarizedException -> AppErrorType.SEGMENT_NOT_DIARIZED
+
+        is MeetingInProgressException -> AppErrorType.MEETING_IN_PROGRESS
+
+        is NoteApprovedException -> AppErrorType.NOTE_APPROVED
+
+        is NoteAnalyzedException -> AppErrorType.NOTE_ANALYZED
+
+        is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
+
+        is NoteResultMailRateLimitedException -> AppErrorType.NOTE_RESULT_MAIL_RATE_LIMITED
+
+        is NoteParticipantsConflictException -> AppErrorType.NOTE_PARTICIPANTS_CONFLICT
+
+        is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
+
+        is ActiveTranscriptionSessionException -> AppErrorType.ACTIVE_TRANSCRIPTION_SESSION
+
+        is RecorderDisconnectedException -> AppErrorType.RECORDER_DISCONNECTED
+
+        is MeetingAlreadyEndedException -> AppErrorType.MEETING_ALREADY_ENDED
+
+        is MeetingNotStartedException -> AppErrorType.MEETING_NOT_STARTED
+
+        is MeetingRecordingException -> AppErrorType.MEETING_RECORDING
+
+        is MeetingReviewConflictException -> AppErrorType.MEETING_REVIEW_CONFLICT
+
+        is MeetingReviewConfirmedException -> AppErrorType.MEETING_REVIEW_CONFIRMED
+
+        is MeetingReviewNotFoundException -> AppErrorType.MEETING_REVIEW_NOT_FOUND
+
+        is MeetingReviewInvalidException -> AppErrorType.BAD_REQUEST
+
+        is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
+
+        is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
+
+        is MeetingAnalysisRequestNotFoundException -> AppErrorType.MEETING_ANALYSIS_REQUEST_NOT_FOUND
+
+        is ProjectAnalysisRequestNotFoundException -> AppErrorType.PROJECT_ANALYSIS_REQUEST_NOT_FOUND
+
+        // 응답은 요청 없음과 같다. ai 가 이 코드로 메시지를 지운다. 예외만 달라 로그에서 갈린다(APP-832)
+        is ProjectAnalysisRequestSupersededException -> AppErrorType.PROJECT_ANALYSIS_REQUEST_NOT_FOUND
+
+        is MeetingAnalysisRequestConflictException -> AppErrorType.MEETING_ANALYSIS_CONFLICT
+
+        is IntegrationNotFoundException -> AppErrorType.INTEGRATION_NOT_FOUND
+
+        is AgentDelegationNotFoundException -> AppErrorType.AGENT_DELEGATION_NOT_FOUND
+
+        is AgentOAuthRequestNotFoundException -> AppErrorType.AGENT_OAUTH_REQUEST_NOT_FOUND
+
+        is AgentAccessDisabledException -> AppErrorType.AGENT_ACCESS_DISABLED
+
+        is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
+
+        is AgentChatNotFoundException -> AppErrorType.AGENT_CHAT_NOT_FOUND
+
+        is ScopeOutOfWorkspaceException -> AppErrorType.SCOPE_OUT_OF_WORKSPACE
+
+        is AgentChatTurnInProgressException -> AppErrorType.AGENT_CHAT_TURN_IN_PROGRESS
+
+        is AgentChatTurnNotFoundException -> AppErrorType.AGENT_CHAT_TURN_NOT_FOUND
+
+        is AgentApprovalInvalidException -> AppErrorType.AGENT_APPROVAL_INVALID
+
+        is AgentScopeDeniedException -> AppErrorType.AGENT_SCOPE_DENIED
+
+        is AgentChatSubscriptionRejectedException -> AppErrorType.AGENT_CHAT_CAPACITY_EXCEEDED
+
+        is AgentChatBusyException -> AppErrorType.AGENT_CHAT_AI_BUSY
+
+        is AgentChatStreamGoneException -> AppErrorType.AGENT_CHAT_STREAM_GONE
+
+        is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
+
+        is ApprovalNotFoundException -> AppErrorType.APPROVAL_NOT_FOUND
+
+        is NotApprovalOwnerException -> AppErrorType.NOT_APPROVAL_OWNER
+
+        is TranscriptAnalysisSnapshotRangeInvalidException -> AppErrorType.CONTEXT_SNAPSHOT_RANGE_INVALID
+
+        is TranscriptAnalysisApplyInvalidException -> AppErrorType.CONTEXT_APPLY_INVALID
+
+        is TranscriptAnalysisRunNoteMismatchException -> AppErrorType.CONTEXT_RUN_KEY_NOTE_MISMATCH
+
+        is TranscriptAnalysisRunNotFoundException -> AppErrorType.CONTEXT_RUN_NOT_FOUND
+
+        is ProjectKnowledgeTraversalInvalidException -> AppErrorType.BAD_REQUEST
+
+        is ProposalChangeCursorInvalidException -> AppErrorType.BAD_REQUEST
+
+        is InvalidOAuthStateException -> AppErrorType.BAD_REQUEST
+
+        is UnsupportedToolProviderException -> AppErrorType.BAD_REQUEST
+
+        is SelfRemovalNotAllowedException -> AppErrorType.BAD_REQUEST
+
+        is OAuthExchangeException -> AppErrorType.BAD_REQUEST
+
+        // 아래 셋은 STOMP·SQS 경로에서 나고 REST 로는 안 온다. 그래도 적는다 —
+        // 빠진 이름은 BaseExceptionMappingTest 가 잡고, 오면 400 이 맞다.
+        is TranscriptionSessionNotActiveException -> AppErrorType.BAD_REQUEST
+
+        is SessionHeldByAnotherDeviceException -> AppErrorType.BAD_REQUEST
+
+        is UnknownEventTypeException -> AppErrorType.BAD_REQUEST
+
+        // 여기 오면 새 예외를 만들고 when 을 안 고친 것이다. 조용히 400 으로 보내던 시절엔
+        // 아무도 몰랐습니다. 500 으로 보내고, handleBaseException 이 5xx 라서 ERROR 로 남깁니다.
+        else -> AppErrorType.INTERNAL_SERVER_ERROR
     }
 
     /**

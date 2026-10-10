@@ -184,4 +184,38 @@ class ProjectTaskQueryDaoIT(
         assertThat(noOne.tasks).isEmpty()
         assertThat(noOne.totalCount).isZero()
     }
+
+    @Test
+    fun `필터 조합마다 조건을 모두 만족하는 할 일만 돌려준다`() {
+        val workspace = fixtures.workspace()
+        val workspaceId = requireNotNull(workspace.id)
+        val launch = requireNotNull(fixtures.project(workspace, "출시").id)
+        val ops = requireNotNull(fixtures.project(workspace, "운영").id)
+        val me = fixtures.user("나")
+        val other = fixtures.user("남")
+        val meAssignee = Assignee.user(requireNotNull(me.id))
+        val day = LocalDate.parse("2026-10-10")
+        fixtures.task(launch, "내 것 기한 전", assignee = meAssignee, due = day.minusDays(1))
+        fixtures.task(launch, "내 것 기한 후", assignee = meAssignee, due = day.plusDays(1))
+        fixtures.task(launch, "남의 것", assignee = Assignee.user(requireNotNull(other.id)), due = day.minusDays(1))
+        fixtures.task(ops, "담당 없음 기한 없음")
+        fixtures.task(ops, "내 것 완료", KnowledgeTaskStatus.COMPLETED, assignee = meAssignee, due = day.minusDays(2))
+        fixtures.task(fixtures.project(fixtures.workspace("남의 팀")).id!!, "다른 워크스페이스", assignee = meAssignee)
+
+        fun found(filter: WorkspaceTaskFilter) =
+            tasks.workspaceTaskPage(workspaceId, filter, null, null).tasks.map { it.content }
+
+        assertThat(found(WorkspaceTaskFilter())).hasSize(5)
+        assertThat(found(WorkspaceTaskFilter(unassigned = true))).containsExactly("담당 없음 기한 없음")
+        assertThat(found(WorkspaceTaskFilter(assigneeUserId = me.id)))
+            .containsExactlyInAnyOrder("내 것 기한 전", "내 것 기한 후", "내 것 완료")
+        assertThat(found(WorkspaceTaskFilter(dueMissing = true))).containsExactly("담당 없음 기한 없음")
+        assertThat(found(WorkspaceTaskFilter(dueBefore = day)))
+            .containsExactlyInAnyOrder("내 것 기한 전", "남의 것", "내 것 완료")
+        assertThat(
+            found(WorkspaceTaskFilter(assigneeUserId = me.id, dueBefore = day, status = KnowledgeTaskStatus.OPEN)),
+        ).containsExactly("내 것 기한 전")
+        assertThat(found(WorkspaceTaskFilter(projectId = ops, status = KnowledgeTaskStatus.COMPLETED)))
+            .containsExactly("내 것 완료")
+    }
 }

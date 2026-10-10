@@ -6,6 +6,7 @@ import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.ToolApproval
+import com.heymoa.agentchat.domain.ToolApprovalDecision
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -14,10 +15,12 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import java.time.Clock
+import java.time.Instant
 
 private const val CHAT = "chat-1"
 private const val APPROVAL = "approval-1"
 private const val TURN = "turn-1"
+private val DECISION = ToolApprovalDecision.APPROVED
 private const val OWNER = "owner-1"
 
 /**
@@ -49,38 +52,44 @@ class ToolApprovalResolutionHandlerTest :
             every { access.requireOwnedChatWithCurrentMembership(OWNER, CHAT) } returns
                 mockk<AgentChat> { every { workspaceId } returns "ws-1" }
             every { turnRepository.findLiveByChatId(CHAT) } returns liveTurn(TURN)
-            every { toolApprovalRepository.claimForResolution(APPROVAL) } returns true
+            every { toolApprovalRepository.claimForResolution(APPROVAL, DECISION) } returns true
             every { turnRepository.resumeFromApproval(TURN, any()) } returns true
             every { messageRepository.findUserMessageByTurnId(TURN) } returns
                 mockk<AgentChatMessage> {
                     every { content } returns "질문"
                     every { scope } returns null
+                    every { noteStates } returns null
+                    every { createdAt } returns Instant.parse("2026-10-06T00:00:00Z")
                 }
         }
 
         describe("승인 검증과 claim") {
             it("게이트를 다 통과하면 claim 하고 턴을 되돌린다") {
-                val claimed = handler.validateAndClaim(OWNER, CHAT, APPROVAL)
+                val claimed = handler.validateAndClaim(OWNER, CHAT, APPROVAL, DECISION)
 
                 claimed.turnId shouldBe TURN
                 claimed.workspaceId shouldBe "ws-1"
                 claimed.message shouldBe "질문"
-                verify(exactly = 1) { toolApprovalRepository.claimForResolution(APPROVAL) }
+                verify(exactly = 1) { toolApprovalRepository.claimForResolution(APPROVAL, DECISION) }
                 verify(exactly = 1) { turnRepository.resumeFromApproval(TURN, any()) }
             }
 
             it("승인이 없으면 404 이고 멤버십도 도는 턴도 보지 않는다") {
                 every { toolApprovalRepository.findById(APPROVAL) } returns null
 
-                shouldThrow<ApprovalNotFoundException> { handler.validateAndClaim("stranger", CHAT, APPROVAL) }
+                shouldThrow<ApprovalNotFoundException> {
+                    handler.validateAndClaim("stranger", CHAT, APPROVAL, DECISION)
+                }
 
                 verify(exactly = 0) { access.requireOwnedChatWithCurrentMembership(any(), any()) }
                 verify(exactly = 0) { turnRepository.findLiveByChatId(any()) }
-                verify(exactly = 0) { toolApprovalRepository.claimForResolution(any()) }
+                verify(exactly = 0) { toolApprovalRepository.claimForResolution(any(), any()) }
             }
 
             it("소유자가 다르면 403 이고 멤버십을 부르지 않는다") {
-                shouldThrow<NotApprovalOwnerException> { handler.validateAndClaim("stranger", CHAT, APPROVAL) }
+                shouldThrow<NotApprovalOwnerException> {
+                    handler.validateAndClaim("stranger", CHAT, APPROVAL, DECISION)
+                }
 
                 verify(exactly = 0) { access.requireOwnedChatWithCurrentMembership(any(), any()) }
                 verify(exactly = 0) { turnRepository.findLiveByChatId(any()) }
@@ -89,34 +98,34 @@ class ToolApprovalResolutionHandlerTest :
             it("멤버십이 거절하면 그 예외가 그대로 나가고 도는 턴을 보지 않는다") {
                 every { access.requireOwnedChatWithCurrentMembership(OWNER, CHAT) } throws WorkspaceNotFoundException()
 
-                shouldThrow<WorkspaceNotFoundException> { handler.validateAndClaim(OWNER, CHAT, APPROVAL) }
+                shouldThrow<WorkspaceNotFoundException> { handler.validateAndClaim(OWNER, CHAT, APPROVAL, DECISION) }
 
                 verify(exactly = 0) { turnRepository.findLiveByChatId(any()) }
-                verify(exactly = 0) { toolApprovalRepository.claimForResolution(any()) }
+                verify(exactly = 0) { toolApprovalRepository.claimForResolution(any(), any()) }
             }
 
             it("승인에 턴이 없으면 404 이고 도는 턴을 조회하지 않는다") {
                 every { toolApprovalRepository.findById(APPROVAL) } returns approval(turnId = null)
 
-                shouldThrow<ApprovalNotFoundException> { handler.validateAndClaim(OWNER, CHAT, APPROVAL) }
+                shouldThrow<ApprovalNotFoundException> { handler.validateAndClaim(OWNER, CHAT, APPROVAL, DECISION) }
 
                 verify(exactly = 1) { access.requireOwnedChatWithCurrentMembership(OWNER, CHAT) }
                 verify(exactly = 0) { turnRepository.findLiveByChatId(any()) }
-                verify(exactly = 0) { toolApprovalRepository.claimForResolution(any()) }
+                verify(exactly = 0) { toolApprovalRepository.claimForResolution(any(), any()) }
             }
 
             it("도는 턴이 다르면 404 이고 claim 하지 않는다") {
                 every { turnRepository.findLiveByChatId(CHAT) } returns liveTurn("turn-2")
 
-                shouldThrow<ApprovalNotFoundException> { handler.validateAndClaim(OWNER, CHAT, APPROVAL) }
+                shouldThrow<ApprovalNotFoundException> { handler.validateAndClaim(OWNER, CHAT, APPROVAL, DECISION) }
 
-                verify(exactly = 0) { toolApprovalRepository.claimForResolution(any()) }
+                verify(exactly = 0) { toolApprovalRepository.claimForResolution(any(), any()) }
             }
 
             it("claim 이 0행이면 404 이고 턴을 되돌리지 않는다") {
-                every { toolApprovalRepository.claimForResolution(APPROVAL) } returns false
+                every { toolApprovalRepository.claimForResolution(APPROVAL, DECISION) } returns false
 
-                shouldThrow<ApprovalNotFoundException> { handler.validateAndClaim(OWNER, CHAT, APPROVAL) }
+                shouldThrow<ApprovalNotFoundException> { handler.validateAndClaim(OWNER, CHAT, APPROVAL, DECISION) }
 
                 verify(exactly = 0) { turnRepository.resumeFromApproval(any(), any()) }
             }

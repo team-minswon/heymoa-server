@@ -1,6 +1,7 @@
 package com.heymoa.project.application.dto
 
 import com.heymoa.analysis.domain.Assignee
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import java.time.LocalDate
 
 data class CreateProjectTaskCommand(
@@ -10,4 +11,5 @@ data class CreateProjectTaskCommand(
     val content: String,
     val assignee: Assignee?,
     val due: LocalDate?,
+    val changeSource: ProjectTaskChangeSource = ProjectTaskChangeSource.MEMBER,
 )

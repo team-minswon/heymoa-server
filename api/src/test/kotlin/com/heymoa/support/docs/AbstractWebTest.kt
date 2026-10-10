@@ -3,6 +3,7 @@ package com.heymoa.support.docs
 import com.heymoa.agentchat.application.AgentChatTurnMetrics
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.AgentChatTurnStreamAccessHandler
+import com.heymoa.agentchat.application.AgentScopeHandler
 import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
@@ -12,6 +13,7 @@ import com.heymoa.agentchat.application.SendAgentChatMessageService
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.presentation.api.AgentChatStreamPump
+import com.heymoa.agentchat.presentation.api.AgentWriteRunner
 import com.heymoa.agentcontext.application.GetInternalNoteContextService
 import com.heymoa.agentcontext.application.GetInternalTranscriptSegmentsService
 import com.heymoa.agentcontext.application.GetInternalTranscriptUpdatesService
@@ -26,15 +28,19 @@ import com.heymoa.agentdelegation.application.GetAgentOAuthConsentService
 import com.heymoa.agentdelegation.application.GetWorkspaceAgentDelegationsService
 import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
 import com.heymoa.agentdelegation.application.RevokeWorkspaceAgentDelegationService
+import com.heymoa.analysis.application.AddMeetingReviewItemHandler
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.AssigneeHandler
+import com.heymoa.analysis.application.BatchPatchMeetingReviewItemsService
 import com.heymoa.analysis.application.EndMeetingService
 import com.heymoa.analysis.application.GetLatestAnalysisService
 import com.heymoa.analysis.application.GetMeetingAnalysisFlowService
 import com.heymoa.analysis.application.GetMeetingAnalysisRequestBodyService
 import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.analysis.application.GetMeetingReviewSummaryService
+import com.heymoa.analysis.application.GetNoteTidyStatusService
 import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
+import com.heymoa.analysis.application.PatchMeetingReviewItemHandler
 import com.heymoa.analysis.application.ReceiveMeetingAnalysisCallbackService
 import com.heymoa.analysis.application.RecordMeetingAnalysisRejectionHandler
 import com.heymoa.analysis.application.ReplacementTargetHandler
@@ -42,6 +48,7 @@ import com.heymoa.analysis.application.RequestMeetingAnalysisService
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
+import com.heymoa.analysis.presentation.api.MeetingReviewResponseAssembler
 import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.auth.application.GetAuthSessionService
 import com.heymoa.auth.application.LogoutService
@@ -76,8 +83,11 @@ import com.heymoa.note.application.GetNoteAgendasService
 import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.GetWorkspaceNotesService
+import com.heymoa.note.application.PatchNoteAgendaHandler
+import com.heymoa.note.application.PatchNoteHandler
 import com.heymoa.note.application.ReplaceNoteGuestParticipantsService
 import com.heymoa.note.application.ReplaceNoteParticipantsService
+import com.heymoa.note.application.SendNoteResultMailService
 import com.heymoa.note.application.UpdateNoteAgendaService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.notification.application.GetNotificationsService
@@ -87,6 +97,7 @@ import com.heymoa.project.application.CreateProjectService
 import com.heymoa.project.application.CreateProjectTaskService
 import com.heymoa.project.application.DeleteProjectService
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
+import com.heymoa.project.application.GetAgentTasksService
 import com.heymoa.project.application.GetProjectAnalysisRequestBodyService
 import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
@@ -96,6 +107,7 @@ import com.heymoa.project.application.GetProjectTasksService
 import com.heymoa.project.application.GetProjectsService
 import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.ListProjectKnowledgeService
+import com.heymoa.project.application.PatchProjectTaskHandler
 import com.heymoa.project.application.ReadProjectConceptSummaryService
 import com.heymoa.project.application.ReceiveProjectSummaryCallbackService
 import com.heymoa.project.application.UpdateProjectService
@@ -111,6 +123,7 @@ import com.heymoa.proposal.application.GetProposalsService
 import com.heymoa.proposal.application.GetRelationEventsService
 import com.heymoa.proposal.application.GetTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
+import com.heymoa.shared.infra.AgentBatchWriteProperties
 import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.shared.infra.IntegrationProperties
 import com.heymoa.transcription.application.GetNoteTranscriptService
@@ -176,15 +189,19 @@ import tools.jackson.databind.ObjectMapper
     types = [
         AcceptWorkspaceInvitationByTokenService::class,
         AcceptWorkspaceInvitationService::class,
+        AddMeetingReviewItemHandler::class,
         AddMeetingReviewItemService::class,
         AgentChatStreamReader::class,
         AgentChatTurnStreamAccessHandler::class,
+        AgentScopeHandler::class,
+        AgentWriteRunner::class,
         ApplyTranscriptAnalysisRunService::class,
         ApproveMeetingReviewService::class,
         AssignNoteSpeakerService::class,
         AssignNoteSpeakersService::class,
         AssignSegmentSpeakerService::class,
         AssigneeHandler::class,
+        BatchPatchMeetingReviewItemsService::class,
         CancelAgentChatTurnService::class,
         CancelWorkspaceInvitationService::class,
         ChangeWorkspaceAgentAccessService::class,
@@ -225,6 +242,7 @@ import tools.jackson.databind.ObjectMapper
         GetMeetingAnalysisRequestBodyService::class,
         GetMeetingReviewService::class,
         GetMeetingReviewSummaryService::class,
+        GetNoteTidyStatusService::class,
         GetNoteAgendasService::class,
         GetNoteService::class,
         GetNoteTranscriptService::class,
@@ -236,6 +254,7 @@ import tools.jackson.databind.ObjectMapper
         GetProjectTaskRevisionsService::class,
         GetProjectTasksService::class,
         GetProjectsService::class,
+        GetAgentTasksService::class,
         GetProposalChangesService::class,
         GetProposalRevisionsService::class,
         GetProposalsService::class,
@@ -263,6 +282,10 @@ import tools.jackson.databind.ObjectMapper
         LogoutService::class,
         MarkNotificationReadService::class,
         MeetingReviewSuggestionHandler::class,
+        PatchMeetingReviewItemHandler::class,
+        PatchNoteAgendaHandler::class,
+        PatchNoteHandler::class,
+        PatchProjectTaskHandler::class,
         PreviewWorkspaceGuestLinkService::class,
         ReadProjectConceptSummaryService::class,
         ReceiveMeetingAnalysisCallbackService::class,
@@ -277,6 +300,7 @@ import tools.jackson.databind.ObjectMapper
         RevokeAgentDelegationService::class,
         RevokeWorkspaceAgentDelegationService::class,
         SendAgentChatMessageService::class,
+        SendNoteResultMailService::class,
         SettleAgentChatTurnHandler::class,
         StartToolConnectionService::class,
         StartTranscriptionSessionService::class,
@@ -302,7 +326,7 @@ import tools.jackson.databind.ObjectMapper
 @MockkBean(name = "agentChatSubscriptionExecutor", types = [TaskExecutor::class])
 @MockkSpyBean(types = [MeetingAnalysisCallbackReader::class])
 @ActiveProfiles("test")
-@EnableConfigurationProperties(AuthProperties::class)
+@EnableConfigurationProperties(AuthProperties::class, AgentBatchWriteProperties::class)
 @Import(
     SecurityConfig::class,
     GlobalExceptionHandler::class,
@@ -313,6 +337,7 @@ import tools.jackson.databind.ObjectMapper
     AgentChatStreamPump::class,
     AgentChatTurnMetrics::class,
     AuthCookieWriter::class,
+    MeetingReviewResponseAssembler::class,
     MeetingAnalysisCallbackReader::class,
     MeetingAnalysisResponseReader::class,
     ProjectAnalysisCallbackReader::class,

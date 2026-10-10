@@ -6,11 +6,15 @@ import com.heymoa.agentchat.application.dto.ResumeApprovalApiRequest
 import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
+import com.heymoa.agentchat.domain.ToolApprovalDecision
+import com.heymoa.shared.domain.SERVICE_ZONE
+import com.heymoa.shared.infra.AgentChatTurnContextProperties
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Instant
+import java.time.format.DateTimeFormatter
 
 /**
  * ai 에 턴 시작·승인 재개를 넘긴다. 범위는 요청마다 실린다 — 같은 대화에서 질문마다 범위가 다를 수 있다.
@@ -27,6 +31,8 @@ class DispatchAgentChatHandler(
     private val userNameHandler: UserNameHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val clock: Clock,
+    private val messageRepository: AgentChatMessageRepository,
+    private val turnContextProperties: AgentChatTurnContextProperties,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -40,6 +46,7 @@ class DispatchAgentChatHandler(
     ) {
         val observedAt = turnRepository.findById(turnId)?.updatedAt
         val credentials = toolCredentialsHandler.buildForWorkspace(workspaceId).credentials
+        val row = messageRepository.whenContextEnabled()?.findUserMessageByTurnId(turnId)
         val request = AgentChatMessageApiRequest(
             message = question,
             workspaceId = workspaceId,
@@ -49,17 +56,25 @@ class DispatchAgentChatHandler(
             requestedByUserId = userId,
             turnId = turnId,
             toolCredentials = credentials,
+            noteStates = row?.noteStates,
+            requestedAt = row?.createdAt?.let(::seoul),
         )
         val token = onceMoreIfBusy { agentChatAiClient.start(chatId, request) }
         recordHeartbeatToken(turnId, token, observedAt)
     }
 
     /** ai 가 1차에서 붙들어 둔 것이 없어서, 메시지 요청이 싣는 것을 전부 다시 싣는다. */
-    fun resume(chatId: String, approvalId: String, decision: String, userId: String, claimed: ClaimedApproval) {
+    fun resume(
+        chatId: String,
+        approvalId: String,
+        decision: ToolApprovalDecision,
+        userId: String,
+        claimed: ClaimedApproval,
+    ) {
         val observedAt = turnRepository.findById(claimed.turnId)?.updatedAt
         val credentials = toolCredentialsHandler.buildForWorkspace(claimed.workspaceId).credentials
         val request = ResumeApprovalApiRequest(
-            decision = decision,
+            decision = decision.name,
             message = claimed.message,
             workspaceId = claimed.workspaceId,
             noteIds = claimed.scope.idsOf(ScopeRefKind.NOTE),
@@ -68,6 +83,8 @@ class DispatchAgentChatHandler(
             requestedByUserId = userId,
             turnId = claimed.turnId,
             toolCredentials = credentials,
+            noteStates = claimed.noteStates.whenContextEnabled(),
+            requestedAt = claimed.requestedAt.whenContextEnabled()?.let(::seoul),
         )
         val token = onceMoreIfBusy { agentChatAiClient.resume(chatId, approvalId, request) }
         recordHeartbeatToken(claimed.turnId, token, observedAt)
@@ -87,6 +104,11 @@ class DispatchAgentChatHandler(
     } catch (_: AgentChatAiBusyException) {
         call()
     }
+
+    /** 턴 맥락(`noteStates`·`requestedAt`)은 전송 설정이 켜졌을 때만 싣습니다. 꺼지면 null 이라 키가 빠집니다. */
+    private fun <T> T?.whenContextEnabled(): T? = takeIf { turnContextProperties.enabled }
+
+    private fun seoul(at: Instant): String = at.atZone(SERVICE_ZONE).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 
     private fun List<ScopeRef>.idsOf(kind: ScopeRefKind) = filter { it.kind == kind }.map { it.id }
 }

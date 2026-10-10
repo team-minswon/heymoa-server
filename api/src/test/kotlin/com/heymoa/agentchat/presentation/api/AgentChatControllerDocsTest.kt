@@ -30,6 +30,7 @@ import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
+import com.heymoa.agentchat.domain.ToolApprovalDecision
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
 import com.heymoa.support.docs.AbstractDocsTest
@@ -745,7 +746,10 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `도구 실행을 승인한다`() {
-        every { resolveToolApprovalService(DocsFixtures.MEMBER_ID, chatId, approvalId, "APPROVED") } returns turnId
+        every {
+            resolveToolApprovalService(DocsFixtures.MEMBER_ID, chatId, approvalId, ToolApprovalDecision.APPROVED)
+        } returns
+            turnId
 
         mockMvc.perform(
             post("/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve", chatId, approvalId)
@@ -775,7 +779,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 1) { resolveToolApprovalService(DocsFixtures.MEMBER_ID, chatId, approvalId, "APPROVED") }
+        verify(exactly = 1) {
+            resolveToolApprovalService(DocsFixtures.MEMBER_ID, chatId, approvalId, ToolApprovalDecision.APPROVED)
+        }
     }
 
     @Test

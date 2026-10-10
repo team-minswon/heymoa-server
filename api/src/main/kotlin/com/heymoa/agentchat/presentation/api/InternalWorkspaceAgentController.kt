@@ -1,0 +1,46 @@
+package com.heymoa.agentchat.presentation.api
+
+import com.heymoa.agentchat.domain.AgentScopeTarget
+import com.heymoa.common.presentation.api.response.AppResponse
+import com.heymoa.workspace.application.GetWorkspaceGuestsService
+import com.heymoa.workspace.application.GetWorkspaceMembersService
+import com.heymoa.workspace.presentation.api.dto.InternalWorkspaceMemberListResponse
+import com.heymoa.workspace.presentation.api.dto.InternalWorkspaceMemberResponse
+import com.heymoa.workspace.presentation.api.dto.WorkspaceGuestListResponse
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
+
+/** 앱 안 에이전트가 사용자 이름으로 읽는 워크스페이스 사람들. 공개 경로를 거울로 옮겼습니다. */
+@AgentApi
+@RestController
+class InternalWorkspaceAgentController(
+    private val getWorkspaceMembersService: GetWorkspaceMembersService,
+    private val getWorkspaceGuestsService: GetWorkspaceGuestsService,
+) {
+    @AgentRead(scope = AgentScopeTarget.WORKSPACE, scopeVariable = "workspaceId")
+    @GetMapping("/internal/v1/workspaces/{workspaceId}/members")
+    fun getWorkspaceMembers(
+        @PathVariable workspaceId: String,
+        @RequestParam requestedBy: String,
+        @RequestParam turnId: String,
+    ): ResponseEntity<AppResponse<InternalWorkspaceMemberListResponse>> {
+        val members = getWorkspaceMembersService(workspaceId, requestedBy)
+        val response = InternalWorkspaceMemberListResponse(members.map(InternalWorkspaceMemberResponse::from))
+        return ResponseEntity.ok(AppResponse.success(response))
+    }
+
+    /** 쪽을 나누지 않고 전건을 돌려줍니다. 응답은 공개 경로와 같은 모양이라 `hasMore` 는 늘 false 입니다. */
+    @AgentRead(scope = AgentScopeTarget.WORKSPACE, scopeVariable = "workspaceId")
+    @GetMapping("/internal/v1/workspaces/{workspaceId}/guests")
+    fun getWorkspaceGuests(
+        @PathVariable workspaceId: String,
+        @RequestParam requestedBy: String,
+        @RequestParam turnId: String,
+    ): ResponseEntity<AppResponse<WorkspaceGuestListResponse>> {
+        val page = getWorkspaceGuestsService(workspaceId, requestedBy)
+        return ResponseEntity.ok(AppResponse.success(WorkspaceGuestListResponse.from(page)))
+    }
+}

@@ -2,6 +2,7 @@ package com.heymoa.agentchat.infra.persistence
 
 import com.heymoa.agentchat.application.ToolApprovalRepository
 import com.heymoa.agentchat.domain.ToolApproval
+import com.heymoa.agentchat.domain.ToolApprovalDecision
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
@@ -48,8 +49,13 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
         jpaRepository.findFirstByTurnIdAndStatusOrderByCreatedAtDesc(turnId, ToolApprovalStatus.PENDING)?.toDomain()
 
     @Transactional
-    override fun claimForResolution(id: String): Boolean = jpaRepository.claimForResolution(id, clock.instant()) > 0
+    override fun claimForResolution(id: String, decision: ToolApprovalDecision): Boolean =
+        jpaRepository.claimForResolution(id, decision, clock.instant()) > 0
 
     @Transactional
     override fun releaseClaim(id: String): Boolean = jpaRepository.releaseClaim(id, clock.instant()) > 0
+
+    @Transactional
+    override fun bindRequest(id: String, requestHash: String): Boolean =
+        jpaRepository.bindRequest(id, requestHash, clock.instant()) > 0
 }

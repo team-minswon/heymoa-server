@@ -74,9 +74,8 @@ integration:
 internal-api:
   token: test-internal-token
 
-invitation:
-  email:
-    enabled: false
+email:
+  enabled: false
 
 diarization:
   pyannote:

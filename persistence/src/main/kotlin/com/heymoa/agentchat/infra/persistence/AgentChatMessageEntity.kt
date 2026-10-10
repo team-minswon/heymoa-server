@@ -2,6 +2,7 @@ package com.heymoa.agentchat.infra.persistence
 
 import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.domain.NoteState
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.common.infra.persistence.AuditableJpaEntity
 import io.hypersistence.utils.hibernate.id.Tsid
@@ -46,6 +47,9 @@ class AgentChatMessageEntity private constructor(
     val toolStatus: String?,
     @Column(name = "tool_url", columnDefinition = "TEXT")
     val toolUrl: String?,
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "note_states", columnDefinition = "jsonb")
+    val noteStates: List<NoteState>?,
 ) : AuditableJpaEntity() {
     @Id
     @Tsid
@@ -64,6 +68,7 @@ class AgentChatMessageEntity private constructor(
         toolDecision = toolDecision,
         toolStatus = toolStatus,
         toolUrl = toolUrl,
+        noteStates = noteStates,
         createdAt = createdAt,
     )
 
@@ -79,6 +84,7 @@ class AgentChatMessageEntity private constructor(
             message.toolDecision,
             message.toolStatus,
             message.toolUrl,
+            message.noteStates,
         )
     }
 }

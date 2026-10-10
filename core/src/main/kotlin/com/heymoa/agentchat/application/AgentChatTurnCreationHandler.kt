@@ -5,7 +5,11 @@ import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressExcepti
 import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
+import com.heymoa.agentchat.domain.NoteState
 import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
+import com.heymoa.analysis.application.ReadMeetingAnalysisFlowHandler
+import com.heymoa.note.application.NoteRepository
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -22,6 +26,8 @@ class AgentChatTurnCreationHandler(
     private val agentChatRepository: AgentChatRepository,
     private val turnRepository: AgentChatTurnRepository,
     private val messageRepository: AgentChatMessageRepository,
+    private val noteRepository: NoteRepository,
+    private val readMeetingAnalysisFlowHandler: ReadMeetingAnalysisFlowHandler,
     private val clock: Clock,
 ) {
     /**
@@ -39,7 +45,7 @@ class AgentChatTurnCreationHandler(
 
         val turn = turnRepository.save(AgentChatTurn.start(chatId))
         val turnId = requireNotNull(turn.id)
-        messageRepository.save(AgentChatMessage.createUser(chatId, turnId, message, scope))
+        messageRepository.save(AgentChatMessage.createUser(chatId, turnId, message, scope, noteStatesOf(scope)))
         chat.titleFromFirstQuestion(message)
         // 모델은 변경 감지로 저장되지 않는다. 제목을 `touch` 의 flush 가 내보내게 그 앞에서 저장한다.
         agentChatRepository.save(chat)
@@ -49,6 +55,17 @@ class AgentChatTurnCreationHandler(
 
         return turnId
     }
+
+    /**
+     * 범위 노트의 지금 상태를 찍습니다. 재개 때 다시 판정하지 않으려고 USER 행에 굳힙니다 — 승인을 기다리는 동안 바뀐 상태는
+     * 쓰기 서비스의 거절로 드러납니다.
+     */
+    private fun noteStatesOf(scope: List<ScopeRef>): List<NoteState> =
+        scope.filter { it.kind == ScopeRefKind.NOTE }.mapNotNull { ref ->
+            noteRepository.findById(ref.id)?.let {
+                NoteState(requireNotNull(it.id), it.meetingStatus, readMeetingAnalysisFlowHandler(ref.id))
+            }
+        }
 
     /**
      * 질문 행이 먼저다. 턴을 먼저 지우면 외래키가 질문의 `turn_id` 를 비워 「턴 없는 질문」이 남는다.

@@ -2,15 +2,18 @@ package com.heymoa.config
 
 import com.heymoa.shared.application.TestTraffic
 import com.heymoa.shared.application.Traffic
+import com.heymoa.shared.infra.email.EmailProperties
 import com.heymoa.support.RepoLayout
 import com.zaxxer.hikari.HikariConfig
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.env.YamlPropertySourceLoader
 import org.springframework.core.convert.support.DefaultConversionService
 import org.springframework.core.env.EnumerablePropertySource
@@ -76,6 +79,20 @@ class ApplicationYamlTest :
                 config.leakDetectionThreshold shouldNotBe 0L
                 // 기본값 30초로 되돌아갔으면 풀 고갈이 그만큼 늦게 드러난다
                 config.connectionTimeout shouldBeLessThan 30_000L
+            }
+
+            // `LoggingEmailSender` 가 matchIfMissing 이라, 키가 `email:` 밖으로 가거나 환경변수 이름이 바뀌면 기동 오류 없이
+            // 운영 메일이 로그로만 빠진다
+            it("메일 설정은 email 접두어에서 기존 환경변수를 읽는다") {
+                common["email.enabled"] shouldBe "\${INVITATION_EMAIL_ENABLED:false}"
+                common.keys.filter { it.startsWith("email.") } shouldContain "email.from"
+                common.keys.filter { it.startsWith("email.") } shouldContain "email.region"
+                common.keys.filter { it.startsWith("invitation.email.") } shouldBe emptyList()
+                documents().filter { it[ON_PROFILE] != null }.forEach { doc ->
+                    doc.keys.filter { it.startsWith("email.") || it.startsWith("invitation.email.") } shouldBe
+                        emptyList()
+                }
+                EmailProperties::class.java.getAnnotation(ConfigurationProperties::class.java).prefix shouldBe "email"
             }
 
             it("Redis 명령 타임아웃을 둔다") {

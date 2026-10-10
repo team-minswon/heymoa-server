@@ -1,13 +1,9 @@
 package com.heymoa.analysis.presentation.api
 
 import com.heymoa.analysis.application.AddMeetingReviewItemService
-import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.analysis.application.GetMeetingReviewSummaryService
-import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
-import com.heymoa.analysis.application.ReplacementTargetHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
-import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.presentation.api.dto.AddMeetingReviewItemRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingReviewResponse
 import com.heymoa.analysis.presentation.api.dto.MeetingReviewSummaryResponse
@@ -32,10 +28,8 @@ class MeetingReviewController(
     private val get: GetMeetingReviewService,
     private val add: AddMeetingReviewItemService,
     private val update: UpdateMeetingReviewItemService,
-    private val assignees: AssigneeHandler,
-    private val suggestions: MeetingReviewSuggestionHandler,
     private val getSummary: GetMeetingReviewSummaryService,
-    private val replacementTargets: ReplacementTargetHandler,
+    private val assembler: MeetingReviewResponseAssembler,
 ) {
     @GetMapping
     fun getMeetingReview(
@@ -43,7 +37,7 @@ class MeetingReviewController(
         @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<MeetingReviewResponse>> {
         val result = get(principal.userId, noteId)
-        return ResponseEntity.ok(AppResponse.success(response(noteId, result)))
+        return ResponseEntity.ok(AppResponse.success(assembler.assemble(noteId, result)))
     }
 
     @GetMapping("/summary")
@@ -72,7 +66,8 @@ class MeetingReviewController(
             request.due,
             request.topicOrdinal,
         )
-        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response(noteId, snapshot)))
+        val response = assembler.assemble(noteId, snapshot)
+        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response))
     }
 
     @PatchMapping("/items/{itemId}")
@@ -84,20 +79,6 @@ class MeetingReviewController(
     ): ResponseEntity<AppResponse<MeetingReviewResponse>> {
         val snapshot =
             update(principal.userId, noteId, itemId, request.toCommand(noteId))
-        return ResponseEntity.ok(AppResponse.success(response(noteId, snapshot)))
-    }
-
-    private fun response(noteId: String, snapshot: MeetingReviewSnapshot): MeetingReviewResponse {
-        val suggested = suggestions.suggestions(noteId, snapshot.items)
-        val suggestedAssignees = suggested.values.flatMap { suggestion ->
-            suggestion.taskChanges.mapNotNull { it.assignee?.value } + listOfNotNull(suggestion.assignment?.assignee)
-        }.mapNotNull { it.toAssignee(noteId) }
-        return MeetingReviewResponse.from(
-            noteId,
-            snapshot,
-            assignees.resolve(snapshot.items.mapNotNull { it.assignee } + suggestedAssignees),
-            suggested,
-            replacementTargets.targets(noteId, suggested.values),
-        )
+        return ResponseEntity.ok(AppResponse.success(assembler.assemble(noteId, snapshot)))
     }
 }

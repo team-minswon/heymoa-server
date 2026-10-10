@@ -17,6 +17,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-restclient") // ai 클라이언트·연동 토큰 클라이언트(RestClient)
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf") // 초대 메일 본문 템플릿
+    implementation("org.springframework.boot:spring-boot-starter-aspectj") // 에이전트 내부 경로 가드 @Aspect
     implementation("org.springframework.boot:spring-boot-starter-data-redis") // 에이전트 채팅 스트림, 데스크톱 로그인 허용 제어
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server")

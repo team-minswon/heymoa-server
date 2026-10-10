@@ -2,6 +2,7 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.infra.ai.AgentChatAiClient
+import com.heymoa.shared.infra.AgentChatTurnContextProperties
 import com.heymoa.user.application.UserNameHandler
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -26,6 +27,8 @@ class DispatchAgentChatHandlerTest :
             mockk<UserNameHandler> { every { requireName(any()) } returns "민수" },
             repository,
             Clock.systemUTC(),
+            mockk(relaxed = true),
+            AgentChatTurnContextProperties(),
         )
 
         // 스펙 인스턴스 하나를 두 검사가 나눈다. 안 비우면 앞 검사의 호출 수가 뒤 검사의 「두 번」을 채운다.

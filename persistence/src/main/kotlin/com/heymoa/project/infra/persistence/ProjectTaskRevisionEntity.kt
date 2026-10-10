@@ -2,6 +2,7 @@ package com.heymoa.project.infra.persistence
 
 import com.heymoa.analysis.infra.persistence.AssigneeEmbeddable
 import com.heymoa.common.infra.persistence.AuditableJpaEntity
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import io.hypersistence.utils.hibernate.id.Tsid
@@ -28,6 +29,8 @@ class ProjectTaskRevisionEntity private constructor(
     @Embedded val assignee: AssigneeEmbeddable?,
     @Column(name = "due_date", updatable = false) val due: LocalDate?,
     @Column(updatable = false) val approvalVersion: Long?,
+    @Enumerated(EnumType.STRING) @Column(name = "change_source", length = 16, updatable = false)
+    val changeSource: ProjectTaskChangeSource?,
 ) : AuditableJpaEntity() {
     @Id @Tsid
     @Column(length = 13)
@@ -44,6 +47,7 @@ class ProjectTaskRevisionEntity private constructor(
         assignee = assignee?.toDomain(),
         due = due,
         approvalVersion = approvalVersion,
+        changeSource = changeSource,
         createdAt = createdAt,
     )
 
@@ -58,6 +62,7 @@ class ProjectTaskRevisionEntity private constructor(
             revision.assignee?.let(AssigneeEmbeddable::from),
             revision.due,
             revision.approvalVersion,
+            revision.storedChangeSource,
         )
     }
 }

@@ -23,7 +23,7 @@ import org.springframework.test.context.TestConstructor
  * 컨텍스트 캐시 키가 갈라져 **컨텍스트가 한 벌씩 더 뜬다** — 실측으로 이 `@Import` 하나가
  * 세 파일에 흩어져 컨텍스트 셋을 만들고 있었다.
  *
- * 여기로 올려도 안전한 이유 둘. 테스트 기본 구현이 `LoggingInvitationEmailSender` 라 가리는
+ * 여기로 올려도 안전한 이유 둘. 테스트 기본 구현이 `LoggingEmailSender` 라 가리는
  * 것이 없고, 쓰는 쪽이 전부 `@BeforeEach` 에서 `reset()` 을 부른다 — 컨텍스트를 공유해도
  * 앞 검사의 메일이 넘어오지 않는다.
  *

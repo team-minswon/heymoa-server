@@ -46,6 +46,16 @@ class AssigneeHandler(
         }.toMap()
     }
 
+    /**
+     * 조회 응답에 실리는 모양의 담당입니다. 한 사람으로 풀린 회의 라벨은 그 사람이고, 나머지는 저장한 그대로입니다.
+     * 에이전트가 승인 카드에 보인 담당(`before`)은 이 모양이라, 지금 담당과 비교할 때 씁니다.
+     */
+    fun shown(stored: Assignee?): Assignee? {
+        if (stored == null || stored.person) return stored
+        val person = resolve(listOf(stored))[stored] as? ResolvedAssignee.Person ?: return stored
+        return Assignee(person.type, person.id)
+    }
+
     /** 사람 담당이 그 워크스페이스의 멤버·임시 참여자인지, 회의 라벨이 그 노트에서 발화한 라벨인지 봅니다. */
     fun assignable(workspaceId: String, noteId: String?, assignee: Assignee): Boolean = when (assignee.type) {
         AssigneeType.USER -> members.findByWorkspaceIdAndUserId(workspaceId, assignee.id) != null

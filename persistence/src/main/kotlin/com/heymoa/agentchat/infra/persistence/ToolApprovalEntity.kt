@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.infra.persistence
 
 import com.heymoa.agentchat.domain.ToolApproval
+import com.heymoa.agentchat.domain.ToolApprovalDecision
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.common.infra.persistence.AuditableJpaEntity
 import jakarta.persistence.Column
@@ -18,7 +19,7 @@ import java.time.Instant
  *
  * id 는 AI 가 발급하는 approvalId 라 `@Tsid` 가 아니다. 행을 처음 넣는 것은 `ON CONFLICT DO NOTHING` 네이티브 INSERT
  * (`ToolApprovalJpaRepository.insertIfAbsent`)이고, 이 엔티티는 읽고 확정 값(`status`·`resolvedAt`)을 반영하는 데 쓴다.
- * `PENDING` ↔ `RESOLVING` 전이는 조건부 UPDATE 가 한다.
+ * `PENDING` ↔ `RESOLVING` 전이와 `decision`·`requestHash` 는 조건부 UPDATE 가 합니다.
  */
 @Entity
 @Table(name = "agent_chat_approvals")
@@ -45,6 +46,17 @@ class ToolApprovalEntity private constructor(
     var status: ToolApprovalStatus = ToolApprovalStatus.PENDING
         protected set
 
+    /** claim 이 쓰고 되돌리기가 비웁니다. 조건부 UPDATE 만 쓰는 열이라 [reflect] 가 건드리지 않습니다. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20, insertable = false, updatable = false)
+    var decision: ToolApprovalDecision? = null
+        protected set
+
+    /** 쓰기 가드의 `bindRequest` 만 쓰는 열이라 [reflect] 가 건드리지 않습니다. */
+    @Column(name = "request_hash", length = ToolApproval.REQUEST_HASH_LENGTH, insertable = false, updatable = false)
+    var requestHash: String? = null
+        protected set
+
     @Column(name = "resolved_at")
     var resolvedAt: Instant? = null
         protected set
@@ -64,6 +76,8 @@ class ToolApprovalEntity private constructor(
         summary = summary,
         args = args,
         status = status,
+        decision = decision,
+        requestHash = requestHash,
         resolvedAt = resolvedAt,
         createdAt = createdAt,
         updatedAt = updatedAt,

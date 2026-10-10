@@ -21,7 +21,8 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
  *
  * - **주석과 KDoc.** 분기를 주석 처리해도 이름은 남는다. 훑기 전에 지운다
  * - **두 번째 `when`.** 핸들러에는 응답 본문을 고르는 `when` 이 하나 더 있다. 거기에만 있는
- *   이름이 매핑으로 세어지면 안 되므로 `errorType` 을 고르는 블록만 본다
+ *   이름이 매핑으로 세어지면 안 되므로 `errorTypeOf` 의 `when` 블록만 봅니다. 그 블록의 앞뒤 표지가 없으면
+ *   (함수 이름이 바뀌면) 빈 문자열을 읽어 「훑기 자체가」 검사가 빨갛게 됩니다 — 파일 전체로 물러나지 않습니다
  * - **파일당 클래스 하나.** 한 파일에 예외가 둘이면 뒤엣것이 안 보인다. 전부 모은다
  * - **간접 상속.** `A : BaseException`, `B : A` 면 `B` 는 직접 상속이 아니다. 더 안 나올 때까지 잇는다
  */
@@ -60,10 +61,11 @@ class BaseExceptionMappingTest :
         }
 
         val handler = sources.single { it.name == "GlobalExceptionHandler.kt" }.readText().withoutComments()
-        // `errorType` 을 고르는 `when` 블록만 본다. 아래 응답 본문 `when` 에만 있는 이름은 매핑이 아니다.
+        // `errorTypeOf` 의 `when` 블록만 봅니다. 아래 응답 본문 `when` 에만 있는 이름은 매핑이 아닙니다.
         val mappingBlock = handler.substringAfter(
-            "val errorType = when (e) {",
-        ).substringBefore("val status = errorType.status.value()")
+            "fun errorTypeOf(e: BaseException): AppErrorType = when (e) {",
+            missingDelimiterValue = "",
+        ).substringBefore("else -> AppErrorType.INTERNAL_SERVER_ERROR", missingDelimiterValue = "")
         val mapped = Regex("^\\s*is (\\w+Exception) ->", RegexOption.MULTILINE)
             .findAll(mappingBlock)
             .map { it.groupValues[1] }

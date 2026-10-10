@@ -125,17 +125,25 @@ auth:
     allowed-headers: "*"
     allow-credentials: true
 
+# 모든 메일(초대·회의 결과)의 발송 설정입니다. 환경변수 이름은 초대 메일 하나뿐이던 때의 것을 그대로 잇습니다
+email:
+  enabled: ${INVITATION_EMAIL_ENABLED:false}
+  from: no-reply@heymoa.app
+  region: ap-northeast-2
+
 invitation:
-  email:
-    enabled: ${INVITATION_EMAIL_ENABLED:false}
-    from: no-reply@heymoa.app
-    region: ap-northeast-2
   # 초대 하나가 메일 한 통이다(APP-776). 같은 사람 → 같은 주소는 좁게, 주소 하나가 받는 전체는 넉넉하게 —
   # 전체를 좁게 두면 남이 취소 몇 번으로 그 주소를 막는다. 막히는지는 WARN 「초대 발송 상한 초과」로 본다
   rate-limit:
     per-inviter: 30
     per-inviter-invitee: 3
     per-invitee: 10
+    window: 1d
+
+# 에이전트 회의 결과 메일: 요청자당 하루 발송 횟수(한 번 발송 = 1회, 수신자 수와 무관). 넘으면 429
+note-result-mail:
+  rate-limit:
+    per-requester: 30
     window: 1d
 
 outbox:
@@ -204,6 +212,13 @@ agent-chat:
     # AI의 실행별 생존 key 지원이 전량 배포된 뒤에만 켭니다. 구 AI는 항상 기존 300초를 씁니다.
     heartbeat-enabled: ${AGENT_CHAT_TURN_HEARTBEAT_ENABLED:false}
     liveness-window: PT60S
+  # 시작·재개 요청에 noteStates·requestedAt 을 싣는다. ai 가 두 필드를 받는 버전으로 배포된 뒤에만 켠다
+  # (모르는 필드를 거절해 모든 채팅 턴이 422 로 실패한다). 저장은 이 값과 무관하게 한다.
+  turn-context:
+    enabled: ${AGENT_CHAT_TURN_CONTEXT_ENABLED:false}
+  # 에이전트 일괄 쓰기 한 번(승인 카드 한 장)의 항목 상한. 넘으면 400 이다
+  batch-write:
+    max-items: 50
 
 internal-transcript-sync:
   recently-ended-window: 30m

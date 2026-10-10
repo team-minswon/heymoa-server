@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.ToolApprovalRepository
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ToolApproval
+import com.heymoa.agentchat.domain.ToolApprovalDecision
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.support.AbstractIntegrationTest
@@ -91,14 +92,14 @@ class AgentChatPersistenceBehaviorIT(
         val approvalId = savePendingApproval()
 
         assertThat(approvals.releaseClaim(approvalId)).isFalse()
-        assertThat(approvals.claimForResolution(approvalId)).isTrue()
-        assertThat(approvals.claimForResolution(approvalId)).isFalse()
+        assertThat(approvals.claimForResolution(approvalId, ToolApprovalDecision.APPROVED)).isTrue()
+        assertThat(approvals.claimForResolution(approvalId, ToolApprovalDecision.APPROVED)).isFalse()
         assertThat(approvals.releaseClaim(approvalId)).isTrue()
         assertThat(approvalStatus(approvalId)).isEqualTo(ToolApprovalStatus.PENDING)
 
         jdbc.update("update agent_chat_approvals set status = 'APPROVED' where id = ?", approvalId)
 
-        assertThat(approvals.claimForResolution(approvalId)).isFalse()
+        assertThat(approvals.claimForResolution(approvalId, ToolApprovalDecision.APPROVED)).isFalse()
         assertThat(approvals.releaseClaim(approvalId)).isFalse()
         assertThat(approvalStatus(approvalId)).isEqualTo(ToolApprovalStatus.APPROVED)
     }
