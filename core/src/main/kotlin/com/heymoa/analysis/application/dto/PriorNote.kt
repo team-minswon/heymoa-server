@@ -11,6 +11,7 @@ data class PriorNote(
     val startedAt: Instant,
     val agendas: List<Agenda>,
     val proposals: List<Proposal>,
+    val speakers: List<Speaker>,
 ) {
     data class Proposal(
         val proposalId: String,
@@ -21,6 +22,9 @@ data class PriorNote(
         val evidence: List<Evidence>,
     )
 
-    /** 명제가 인용한 발화. 화자는 앞선 노트의 화자 지정을 풀지 않으므로 싣지 않습니다. */
-    data class Evidence(val sequence: Long, val text: String)
+    /** 명제가 인용한 발화. [speakerId] 는 이번 노트 발화와 같은 꼴(`label:` + 화자 라벨)이고 라벨은 그 노트 안에서만 뜻이 있습니다. */
+    data class Evidence(val sequence: Long, val speakerId: String?, val text: String)
+
+    /** 근거에 나온 화자. [name] 은 사람이 화자를 지정했을 때만 있습니다. */
+    data class Speaker(val id: String, val name: String?)
 }

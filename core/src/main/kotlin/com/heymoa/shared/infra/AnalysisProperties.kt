@@ -29,7 +29,7 @@ data class AnalysisProperties(
     val captureRetryBackoff: Duration = Duration.ofMillis(40),
     val summaryRedispatchDelay: Duration = Duration.ofSeconds(2),
     val summaryRedispatchRounds: Int = 3,
-    val priorNotes: Int = 30,
+    val priorNotes: Int = 0,
     val priorEvidenceLines: Int = 3,
 ) {
     init {

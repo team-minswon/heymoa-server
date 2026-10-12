@@ -97,7 +97,10 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
 
     /** 회의 간 연결(APP-827)의 입력. 판 2 의 RELATIONS 를 요청할 때만 싣습니다. */
     private fun priorNotesOf(stage: MeetingAnalysisStage, notes: List<PriorNote>): Map<String, Any?> {
-        if (stage.schemaVersion == null || MeetingAnalysisRegion.RELATIONS !in stage.regions) return emptyMap()
+        // 앞선 노트가 없으면(설정으로 꺼졌거나 첫 회의) 키를 싣지 않습니다. 옛 heymoa-ai 는 모르는 칸을 거절합니다
+        if (stage.schemaVersion == null || MeetingAnalysisRegion.RELATIONS !in stage.regions || notes.isEmpty()) {
+            return emptyMap()
+        }
         fun sentences(sentences: List<Agenda.Sentence>) =
             sentences.map { mapOf("text" to it.text, "proposalIds" to it.proposalIds) }
         return mapOf(
@@ -123,10 +126,11 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
                             "content" to proposal.content,
                             "status" to proposal.status,
                             "evidence" to proposal.evidence.map {
-                                mapOf("sequence" to it.sequence, "speakerId" to null, "text" to it.text)
+                                mapOf("sequence" to it.sequence, "speakerId" to it.speakerId, "text" to it.text)
                             },
                         )
                     },
+                    "speakers" to note.speakers.map { mapOf("id" to it.id, "name" to it.name) },
                 )
             },
         )
