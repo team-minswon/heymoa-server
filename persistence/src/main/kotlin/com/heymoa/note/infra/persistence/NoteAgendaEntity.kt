@@ -22,8 +22,7 @@ import org.hibernate.annotations.FetchMode
 /**
  * 노트 안건의 JPA 매핑이다. 규칙은 도메인 모델 [Agenda] 가 갖고, 여기는 열·컬렉션과 id 부여만 안다.
  *
- * 사전 안건([NoteAgenda])도 같은 행이다. 옛 사전 안건 CRUD 와 에이전트 안건 도구가 server ② 까지 이 매핑을 쓰고,
- * 그 길로 만든 행은 사람이 적은 안건이라 `planned` 이다.
+ * 사전 안건([NoteAgenda])도 같은 행이다. 옛 사전 안건 CRUD 와 에이전트 안건 도구가 server ② 까지 이 매핑을 쓴다.
  */
 @Entity
 @Table(name = "note_agendas")
@@ -41,10 +40,6 @@ class NoteAgendaEntity private constructor(
 
     @Column(nullable = false)
     var completed: Boolean = false
-        protected set
-
-    @Column(nullable = false)
-    var planned: Boolean = true
         protected set
 
     var ordinal: Int? = null
@@ -80,22 +75,18 @@ class NoteAgendaEntity private constructor(
     }
 
     /**
-     * 정본 안건을 옮긴다. 소속은 같으면 건드리지 않고, 문장은 바뀌었을 때만 통째로 갈아 끼운다 — 회의 중 확정마다 문장
-     * 행을 다시 쓰지 않으려는 것이다.
+     * 정본 안건을 옮긴다. 소속은 같으면 건드리지 않는다 — 회의 중 확정마다 소속 행을 지웠다 다시 넣지 않으려는 것이다.
+     * 문장은 회의 뒤 요약만 채우므로 통째로 갈아 끼운다(회의 중에는 비어 있어 쓰는 행이 없다).
      */
     fun reflect(agenda: Agenda, ordinal: Int) {
         content = agenda.title
         completed = agenda.completed
-        planned = agenda.planned
         this.ordinal = ordinal
         sourceRequestId = agenda.origin?.requestId
         sourceRef = agenda.origin?.ref
         if (proposalIds != agenda.proposalIds) proposalIds = agenda.proposalIds.toMutableList()
-        val next = sentencesOf(agenda)
-        if (sentences.map { it.section to it.toDomain() } != next) {
-            sentences.clear()
-            sentences += next.map { (section, sentence) -> NoteAgendaSentenceEntity.from(section, sentence) }
-        }
+        sentences.clear()
+        sentences += sentencesOf(agenda).map { (section, sentence) -> NoteAgendaSentenceEntity.from(section, sentence) }
     }
 
     fun toAgenda(): Agenda {
@@ -105,7 +96,6 @@ class NoteAgendaEntity private constructor(
             noteId = noteId,
             title = content,
             completed = completed,
-            planned = planned,
             proposalIds = proposalIds.toList(),
             description = bySection[Section.DESCRIPTION].orEmpty(),
             conclusions = bySection[Section.CONCLUSION].orEmpty(),

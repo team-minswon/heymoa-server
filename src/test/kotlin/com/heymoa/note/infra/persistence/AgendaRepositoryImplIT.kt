@@ -20,7 +20,7 @@ class AgendaRepositoryImplIT(
     private val tx = TransactionTemplate(transactionManager)
 
     private fun agenda(noteId: String, title: String, id: String? = null, members: List<String> = emptyList()) =
-        Agenda(id, noteId, title, false, false, members)
+        Agenda(id, noteId, title, false, members)
 
     @Test
     fun `통째로 바꾸면 이어 쓴 안건은 고치고 새 안건은 넣고 빠진 안건은 지운다`() {
@@ -58,7 +58,7 @@ class AgendaRepositoryImplIT(
     }
 
     @Test
-    fun `사전 안건 CRUD 는 사람이 적은 행만 읽는다`() {
+    fun `사전 안건은 그대로 안건이 되고 사전 안건 CRUD 는 사람이 적은 행만 읽는다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)
         tx.executeWithoutResult {
             noteAgendas.save(NoteAgenda.create(noteId, "0HZUSER0001AB", "사람이 적은 안건"))
@@ -70,6 +70,6 @@ class AgendaRepositoryImplIT(
         }
 
         assertThat(noteAgendas.findAllByNoteId(noteId).map { it.content }).containsExactly("사람이 적은 안건")
-        assertThat(repository.findAllByNoteId(noteId).map { it.planned }).containsExactly(true, false)
+        assertThat(repository.findAllByNoteId(noteId).map { it.title }).containsExactly("사람이 적은 안건", "일꾼이 만든 안건")
     }
 }

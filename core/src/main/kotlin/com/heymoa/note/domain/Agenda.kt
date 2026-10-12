@@ -13,7 +13,6 @@ data class Agenda(
     val noteId: String,
     val title: String,
     val completed: Boolean,
-    val planned: Boolean,
     val proposalIds: List<String>,
     val description: List<Sentence> = emptyList(),
     val conclusions: List<Sentence> = emptyList(),

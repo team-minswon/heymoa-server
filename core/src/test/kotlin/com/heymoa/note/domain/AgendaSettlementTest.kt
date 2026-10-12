@@ -13,8 +13,8 @@ class AgendaSettlementTest :
         val noteId = "0HZNOTE0001AB"
         val proposals = setOf("P1", "P2", "P3")
 
-        fun agenda(id: String, title: String, planned: Boolean = false, origin: Agenda.Origin? = null) =
-            Agenda(id, noteId, title, false, planned, emptyList(), origin = origin)
+        fun agenda(id: String, title: String, origin: Agenda.Origin? = null) =
+            Agenda(id, noteId, title, false, emptyList(), origin = origin)
 
         fun draft(
             title: String,
@@ -34,8 +34,8 @@ class AgendaSettlementTest :
             settle(current, drafts, writer).shouldBeInstanceOf<Result.Rejected>().rules
 
         describe("확정은") {
-            it("이어 쓴 안건의 자리와 planned 를 지키고 새 안건은 끝에 붙인다") {
-                val current = listOf(agenda("A1", "일정", planned = true), agenda("A2", "예산", planned = true))
+            it("이어 쓴 안건의 자리를 지키고 새 안건은 끝에 붙인다") {
+                val current = listOf(agenda("A1", "일정"), agenda("A2", "예산"))
 
                 val agendas = settled(
                     current,
@@ -44,13 +44,7 @@ class AgendaSettlementTest :
                 )
 
                 agendas.map { it.id } shouldBe listOf("A2", null)
-                agendas.map { it.planned } shouldBe listOf(true, false)
                 agendas.first().title shouldBe "예산 확정"
-            }
-
-            it("사람이 쓰면 모든 안건이 planned 다") {
-                settled(emptyList(), listOf(draft("일정"), draft("예산")), Writer.Person).map { it.planned } shouldBe
-                    listOf(true, true)
             }
 
             it("같은 분석 요청의 같은 ref 는 처음 만든 안건을 잇고 다른 요청의 ref 는 새 안건이다") {
@@ -104,7 +98,6 @@ class AgendaSettlementTest :
                     "A1",
                     noteId,
                     "가",
-                    false,
                     false,
                     listOf("P1", "P2"),
                     description = listOf(Agenda.Sentence("설명", listOf("P1", "P2"))),

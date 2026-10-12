@@ -1,14 +1,13 @@
--- 사전 안건 테이블을 노트 안건 정본으로 키운다(APP-925). 회의 전에는 사람이, 회의 중에는 ai 확정이, 회의 뒤에는 분석이 쓴다.
+-- 사전 안건 테이블을 노트 안건 정본으로 키운다(APP-925). 회의 중에는 ai 확정이, 회의 뒤에는 분석이 쓴다.
 --
 -- 덮는 값은 없다. 열을 더하고 created_by 의 NOT NULL 만 푼다(ai 가 만든 안건은 사람 작성자가 없다).
--- 기존 행은 모두 사람이 회의 전에 적은 안건이라 planned=true(기본값)이고, ordinal 은 지금 화면 순서(id 오름차순)로 채운다.
+-- 기존 행(사람이 적은 사전 안건)은 그대로 안건이 되고, ordinal 은 지금 화면 순서(id 오름차순)로 채운다.
 -- ordinal 은 server ② 에서 사전 안건 CRUD 를 지운 뒤 NOT NULL 로 바꾼다. 그전까지 옛 CRUD 가 넣는 행은 null 이고 끝으로 정렬된다.
 --
 -- 되돌리기: 아래 새 표와 새 열을 지우고, created_by 가 null 인 행(ai 안건)을 지운 뒤 created_by 에 NOT NULL 을 다시 건다.
 ALTER TABLE note_agendas
     ALTER COLUMN created_by DROP NOT NULL,
     ADD COLUMN completed         BOOLEAN      NOT NULL DEFAULT false,
-    ADD COLUMN planned           BOOLEAN      NOT NULL DEFAULT true,
     ADD COLUMN ordinal           INTEGER,
     ADD COLUMN source_request_id VARCHAR(13),
     ADD COLUMN source_ref        VARCHAR(100);

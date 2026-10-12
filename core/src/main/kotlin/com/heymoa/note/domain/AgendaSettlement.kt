@@ -19,10 +19,8 @@ object AgendaSettlement {
         val sentences: List<Agenda.Sentence> get() = description + conclusions + openItems
     }
 
-    /** 누가 쓰나. 사람은 회의 전에만 쓰므로 사람이 쓴 안건은 모두 `planned` 입니다. 분석 callback 만 요청 id 를 갖습니다. */
+    /** 누가 쓰나. 회의 중 확정 일꾼과 회의 뒤 분석 callback 둘이고, 분석만 요청 id 를 갖습니다. */
     sealed interface Writer {
-        data object Person : Writer
-
         data object LiveSettle : Writer
 
         data class Analysis(val requestId: String) : Writer
@@ -46,7 +44,7 @@ object AgendaSettlement {
     }
 
     /**
-     * 이어 쓴 안건은 원래 자리와 `planned` 를 지키고, 새 안건은 끝에 붙습니다. [noteProposals] 는 이 노트의 명제 id 입니다.
+     * 이어 쓴 안건은 원래 자리를 지키고, 새 안건은 끝에 붙습니다. [noteProposals] 는 이 노트의 명제 id 입니다.
      */
     fun settle(
         noteId: String,
@@ -81,7 +79,6 @@ object AgendaSettlement {
                 noteId = noteId,
                 title = draft.title.trim(),
                 completed = draft.completed,
-                planned = writer == Writer.Person || before?.planned == true,
                 proposalIds = draft.proposalIds,
                 description = draft.description,
                 conclusions = draft.conclusions,
