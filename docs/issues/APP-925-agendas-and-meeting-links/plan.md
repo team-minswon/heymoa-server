@@ -2,7 +2,7 @@
 
 - 이슈: [APP-925](https://linear.app/minswon/issue/APP-925)
 - spec: APP-925 전용 spec 은 없습니다. 10-12 server·ai·web 세션 합의와 사용자 확정에 따라 계약 원본은 ai spec 두 개입니다.
-  - docs `docs/app-1054/live-agenda-settle:projects/PRO-36-프로젝트-맥락-연결/spec/APP-1054/spec.md` @ `be1a1ba`
+  - docs `docs/app-1054/live-agenda-settle:projects/PRO-36-프로젝트-맥락-연결/spec/APP-1054/spec.md` @ `a1d30dc`
   - docs `docs/app-827/cross-meeting-links:projects/PRO-36-프로젝트-맥락-연결/spec/APP-827/spec.md` @ `9477060`
 - 프로젝트 브랜치: `pro-36/프로젝트-맥락-연결` ← `dev`
 - APP 브랜치: `feat/app-925/agendas-and-meeting-links` ← `pro-36/프로젝트-맥락-연결`
@@ -40,7 +40,7 @@
 |---|---|---|
 | `persistence/src/main/resources/db/migration/V{시각}__note_agendas_as_canonical.sql` | (신규) | `note_agendas` 열 추가, 소속·문장 표, `notes.agenda_as_of_sequence` |
 | `core/.../note/domain/Agenda.kt`·`AgendaSettlement.kt` | (신규) | 안건 모델과 확정 순수 함수 |
-| `core/.../note/application/AgendaRepository.kt`·`ReplaceNoteAgendasHandler.kt`·`PutNoteAgendasService.kt`·`GetNoteAgendasService.kt` | `GetNoteAgendasService` 는 사전 안건 목록 | 새 행을 읽고 쓰는 유스케이스. 옛 서비스 이름은 `GetPlannedNoteAgendasService` 로 옮겨 에이전트 도구가 ② 까지 씁니다 |
+| `core/.../note/application/AgendaRepository.kt`·`NoteAgendasHandler.kt`·`PutNoteAgendasService.kt`·`GetNoteAgendasService.kt` | `GetNoteAgendasService` 는 사전 안건 목록 | 새 행을 읽고 쓰는 유스케이스. 옛 서비스 이름은 `GetPlannedNoteAgendasService` 로 옮겨 에이전트 도구가 ② 까지 씁니다 |
 | `core/.../shared/application/event/NoteAgendasChangedEvent.kt` | (신규) | 커밋 뒤 노트 토픽으로 내보낼 이벤트 |
 | `persistence/.../note/infra/persistence/NoteAgendaEntity.kt`·`NoteAgendaSentenceEntity.kt`·`AgendaRepositoryImpl.kt` | 사전 안건 매핑 | 정본 열·컬렉션 매핑, 목록 통째 교체 |
 | `api/.../note/presentation/api/NoteAgendaController.kt`·`dto/*` | 사전 안건 CRUD 4개 | `GET /v1/notes/{id}/agendas` 새 모양. 쓰기 경로는 모두 지웁니다(웹 미사용) |
@@ -99,7 +99,7 @@
 
 ## 안 하는 것
 
-- **server ② (지우기)**: 검토 요약 옛 필드, `ProposalKind.AGENDA` 와 옛 명제 행, 사전 안건 CRUD 와 에이전트 안건 도구, `inputs.agendas`, 개념 요약 코드. web 배포 뒤에 나가므로 별도 이슈로 만듭니다(번호는 ① 병합 때)
+- **server ② (지우기)**: 검토 요약 옛 필드, `ProposalKind.AGENDA` 와 옛 명제 행, 사전 안건 CRUD 와 에이전트 안건 도구(쓰기 셋과 `turnId` 로 가른 옛 읽기 경로), `inputs.agendas`, 개념 요약 코드. web 배포 뒤에 나가므로 별도 이슈로 만듭니다(번호는 ① 병합 때)
 - 연결 전용 테이블, 연결 단위 거절, 되돌리기 기록(10-12 사용자 결정)
 - 안건 이력, 멱등 키, base 불일치 409
 - 사람이 안건을 쓰는 경로와 `planned`(사전 안건 화면이 생기면 더합니다)

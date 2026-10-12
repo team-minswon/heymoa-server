@@ -41,6 +41,7 @@ import java.time.Instant
     JsonSubTypes.Type(NoteTopicMessage.TranscriptAnalysisRunApplied::class, name = "transcript-analysis-run.applied"),
     JsonSubTypes.Type(NoteTopicMessage.MeetingAnalysisChanged::class, name = "meeting-analysis.changed"),
     JsonSubTypes.Type(NoteTopicMessage.RelationChanged::class, name = "relation.changed"),
+    JsonSubTypes.Type(NoteTopicMessage.AgendasChanged::class, name = "agendas.changed"),
 )
 sealed interface NoteTopicMessage {
     val type: String
@@ -237,4 +238,7 @@ sealed interface NoteTopicMessage {
             val open: Boolean,
         )
     }
+
+    /** 노트의 안건 목록이 바뀌었다는 신호. 화면은 받으면 안건을 다시 읽는다. */
+    data class AgendasChanged(override val type: String = "agendas.changed", val occurredAt: String) : NoteTopicMessage
 }

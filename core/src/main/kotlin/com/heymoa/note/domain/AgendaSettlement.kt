@@ -26,12 +26,10 @@ object AgendaSettlement {
         data class Analysis(val requestId: String) : Writer
     }
 
-    /** 규칙 이름입니다. 로그와 예외에만 실리고 응답 계약에는 나가지 않습니다(어기면 모두 같은 400). */
+    /** 규칙 이름입니다. 로그와 예외에만 실리고 응답 계약에는 나가지 않습니다(어기면 모두 같은 400). 빈 제목은 요청 DTO 가 막습니다. */
     enum class Rule {
-        ID_AND_REF,
         UNKNOWN_AGENDA,
         DUPLICATE_AGENDA,
-        BLANK_TITLE,
         UNKNOWN_PROPOSAL,
         PROPOSAL_IN_TWO_AGENDAS,
         SENTENCE_OUTSIDE_AGENDA,
@@ -56,12 +54,10 @@ object AgendaSettlement {
         val continued = drafts.map { continued(current, it, writer) }
         val members = drafts.flatMap { it.proposalIds }
         val broken = listOf(
-            Rule.ID_AND_REF to drafts.any { it.agendaId != null && it.ref != null },
             Rule.UNKNOWN_AGENDA to
                 drafts.any { draft -> draft.agendaId != null && current.none { it.id == draft.agendaId } },
             Rule.DUPLICATE_AGENDA to
                 (continued.filterNotNull().hasDuplicate() || drafts.mapNotNull { it.ref }.hasDuplicate()),
-            Rule.BLANK_TITLE to drafts.any { it.title.isBlank() },
             Rule.UNKNOWN_PROPOSAL to !noteProposals.containsAll(members),
             Rule.PROPOSAL_IN_TWO_AGENDAS to members.hasDuplicate(),
             Rule.SENTENCE_OUTSIDE_AGENDA to drafts.any { draft ->

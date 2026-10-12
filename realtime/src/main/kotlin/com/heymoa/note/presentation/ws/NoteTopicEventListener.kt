@@ -8,6 +8,7 @@ import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
 import com.heymoa.shared.application.event.MeetingAnalysisChangedEvent
+import com.heymoa.shared.application.event.NoteAgendasChangedEvent
 import com.heymoa.shared.application.event.NoteTopicEvent
 import com.heymoa.shared.application.event.ProposalChangedEvent
 import com.heymoa.shared.application.event.RelationChangedEvent
@@ -141,6 +142,10 @@ class NoteTopicMessageMapper {
                     it.open,
                 )
             },
+        )
+
+        is NoteAgendasChangedEvent -> NoteTopicMessage.AgendasChanged(
+            occurredAt = formatContextTimestamp(event.occurredAt),
         )
 
         else -> error("지원하지 않는 노트 토픽 이벤트입니다: ${event.javaClass.simpleName}")

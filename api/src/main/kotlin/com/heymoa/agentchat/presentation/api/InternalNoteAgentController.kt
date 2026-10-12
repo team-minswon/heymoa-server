@@ -79,7 +79,7 @@ class InternalNoteAgentController(
     }
 
     @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
-    @GetMapping("/internal/v1/notes/{noteId}/agendas")
+    @GetMapping("/internal/v1/notes/{noteId}/agendas", params = ["turnId"])
     fun getNoteAgendas(
         @PathVariable noteId: String,
         @RequestParam requestedBy: String,

@@ -83,11 +83,14 @@ import com.heymoa.note.application.GetNoteAgendasService
 import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.GetWorkspaceNotesService
+import com.heymoa.note.application.NoteAgendasHandler
 import com.heymoa.note.application.PatchNoteAgendaHandler
 import com.heymoa.note.application.PatchNoteHandler
+import com.heymoa.note.application.ReadNoteAgendasService
 import com.heymoa.note.application.ReplaceNoteGuestParticipantsService
 import com.heymoa.note.application.ReplaceNoteParticipantsService
 import com.heymoa.note.application.SendNoteResultMailService
+import com.heymoa.note.application.SettleNoteAgendasService
 import com.heymoa.note.application.UpdateNoteAgendaService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.notification.application.GetNotificationsService
@@ -195,7 +198,9 @@ import tools.jackson.databind.ObjectMapper
         AgentChatTurnStreamAccessHandler::class,
         AgentScopeHandler::class,
         AgentWriteRunner::class,
+        AppendRelationEventsService::class,
         ApplyTranscriptAnalysisRunService::class,
+        ApproveAgentOAuthConsentService::class,
         ApproveMeetingReviewService::class,
         AssignNoteSpeakerService::class,
         AssignNoteSpeakersService::class,
@@ -221,16 +226,16 @@ import tools.jackson.databind.ObjectMapper
         DeleteNoteService::class,
         DeleteProjectService::class,
         DeleteWorkspaceGuestService::class,
+        DenyAgentOAuthConsentService::class,
         DisconnectToolService::class,
         EndMeetingService::class,
         ExpandProjectKnowledgeRelationsService::class,
         GetAgentChatMessagesService::class,
         GetAgentChatsService::class,
+        GetAgentDelegationUsagesService::class,
         GetAgentDelegationsService::class,
         GetAgentOAuthConsentService::class,
-        ApproveAgentOAuthConsentService::class,
-        DenyAgentOAuthConsentService::class,
-        GetAgentDelegationUsagesService::class,
+        GetAgentTasksService::class,
         GetAuthSessionService::class,
         GetCurrentUserInfoService::class,
         GetInternalNoteContextService::class,
@@ -242,26 +247,24 @@ import tools.jackson.databind.ObjectMapper
         GetMeetingAnalysisRequestBodyService::class,
         GetMeetingReviewService::class,
         GetMeetingReviewSummaryService::class,
-        GetNoteTidyStatusService::class,
         GetNoteAgendasService::class,
+        GetNoteRelationsService::class,
         GetNoteService::class,
+        GetNoteTidyStatusService::class,
         GetNoteTranscriptService::class,
-        GetProjectAnalysisRequestBodyService::class,
         GetNotesService::class,
         GetNotificationsService::class,
+        GetProjectAnalysisRequestBodyService::class,
+        GetProjectKnowledgeChangesService::class,
         GetProjectKnowledgeService::class,
         GetProjectService::class,
         GetProjectTaskRevisionsService::class,
         GetProjectTasksService::class,
         GetProjectsService::class,
-        GetAgentTasksService::class,
         GetProposalChangesService::class,
         GetProposalRevisionsService::class,
         GetProposalsService::class,
-        GetProjectKnowledgeChangesService::class,
-        GetNoteRelationsService::class,
         GetRelationEventsService::class,
-        AppendRelationEventsService::class,
         GetToolConnectionsService::class,
         GetTranscriptAnalysisRunService::class,
         GetTranscriptAnalysisSnapshotService::class,
@@ -287,11 +290,13 @@ import tools.jackson.databind.ObjectMapper
         PatchNoteHandler::class,
         PatchProjectTaskHandler::class,
         PreviewWorkspaceGuestLinkService::class,
+        ReadNoteAgendasService::class,
         ReadProjectConceptSummaryService::class,
         ReceiveMeetingAnalysisCallbackService::class,
         ReceiveProjectSummaryCallbackService::class,
         RefreshTokensService::class,
         RemoveWorkspaceMemberService::class,
+        NoteAgendasHandler::class,
         ReplaceNoteGuestParticipantsService::class,
         ReplaceNoteParticipantsService::class,
         ReplacementTargetHandler::class,
@@ -302,6 +307,7 @@ import tools.jackson.databind.ObjectMapper
         SendAgentChatMessageService::class,
         SendNoteResultMailService::class,
         SettleAgentChatTurnHandler::class,
+        SettleNoteAgendasService::class,
         StartToolConnectionService::class,
         StartTranscriptionSessionService::class,
         UpdateMeetingReviewItemService::class,

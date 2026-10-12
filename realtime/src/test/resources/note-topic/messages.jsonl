@@ -10,3 +10,4 @@
 {"type":"transcript-analysis-run.applied","occurredAt":"2026-10-07T01:02:03.456Z","range":{"runId":"0HZX2K7M9Q4AR","applyStatus":"PARTIAL_RECORDED","fromSequence":1,"toSequence":9,"fromStartedAtMs":0,"toEndedAtMs":9000,"rawDeltaSaturated":true,"semanticUnitSaturated":false,"appliedAt":"2026-10-07T01:02:03.456Z"}}
 {"type":"meeting-analysis.changed","occurredAt":"2026-10-07T01:02:03.456Z","status":"ANALYZING","regions":[{"region":"SUMMARY","status":"SUCCEEDED"},{"region":"RELATIONS","status":"PENDING"}]}
 {"type":"relation.changed","occurredAt":"2026-10-07T01:02:03.456Z","relations":[{"sourceProposalId":"0HZX2K7M9Q4AP","targetProposalId":"0HZX2K7M9Q4AQ","kind":"SUPPORTS","open":true},{"sourceProposalId":"0HZX2K7M9Q4AQ","targetProposalId":"0HZX2K7M9Q4AP","kind":"CONFLICTS","open":false}]}
+{"type":"agendas.changed","occurredAt":"2026-10-07T01:02:03.456Z"}

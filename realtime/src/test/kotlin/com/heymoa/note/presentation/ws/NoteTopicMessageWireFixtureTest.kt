@@ -13,6 +13,7 @@ import com.heymoa.shared.application.dto.ProposalCitationProjection
 import com.heymoa.shared.application.dto.ProposalRevisionProjection
 import com.heymoa.shared.application.dto.TranscriptAnalysisRunRangeProjection
 import com.heymoa.shared.application.event.MeetingAnalysisChangedEvent
+import com.heymoa.shared.application.event.NoteAgendasChangedEvent
 import com.heymoa.shared.application.event.NoteTopicEvent
 import com.heymoa.shared.application.event.ProposalChangedEvent
 import com.heymoa.shared.application.event.RelationChangedEvent
@@ -143,5 +144,6 @@ internal fun wireSampleEvents(): List<NoteTopicEvent> {
                 RelationChangedEvent.Change(RelationKey("0HZX2K7M9Q4AQ", "0HZX2K7M9Q4AP", "CONFLICTS"), false),
             ),
         ),
+        NoteAgendasChangedEvent(noteId, occurredAt),
     )
 }
