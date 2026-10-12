@@ -10,7 +10,7 @@ import jakarta.validation.constraints.AssertTrue
  * 에이전트의 할 일 일괄 생성입니다. 항목마다 프로젝트와 공개 경로와 같은 생성 요청을 보냅니다. 할 일은 여러 프로젝트에
  * 걸칠 수 있고, 항목마다 따로 반영합니다.
  */
-data class AgentCreateProjectTasksRequest(@field:Valid @field:AgentBatchItems val items: List<Item>) {
+data class AgentCreateProjectTasksRequest(@field:AgentBatchItems val items: List<@Valid Item>) {
     data class Item(val projectId: String, @field:Valid val task: CreateProjectTaskRequest)
 }
 
@@ -19,7 +19,7 @@ data class AgentCreateProjectTasksRequest(@field:Valid @field:AgentBatchItems va
  * 보냅니다. 항목마다 따로 반영합니다. 한 할 일은 한 번만 옵니다 — 두 번 오면 뒤의 `before` 가 앞 항목이 바꾼 값과
  * 비교돼 `overwritten` 이 틀어집니다.
  */
-data class AgentPatchProjectTasksRequest(@field:Valid @field:AgentBatchItems val items: List<Item>) {
+data class AgentPatchProjectTasksRequest(@field:AgentBatchItems val items: List<@Valid Item>) {
     @JsonIgnore
     @AssertTrue(message = "같은 할 일을 두 번 보낼 수 없습니다.")
     fun isTargetsUnique() = items.map { it.projectId to it.taskId }.toSet().size == items.size

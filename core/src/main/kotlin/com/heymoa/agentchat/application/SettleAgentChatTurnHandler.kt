@@ -154,10 +154,8 @@ class SettleAgentChatTurnHandler(
         if (outcome.status == AgentChatTurnStatus.WAITING_APPROVAL) {
             // 구간의 꼬리가 그 카드다 — `segmentOf` 가 카드를 경계로 자른다.
             val card = segment.last() as AgentChatEvent.ApprovalRequest
-            if (toolApprovals.register(chatId, turnId, requesterId, card, context) == null) {
-                log.warn("승인 카드 등록 실패: chatId={}, turnId={}", chatId, turnId)
-                return false
-            }
+            // 등록하지 못한 까닭은 [ToolApprovals.register] 가 남긴다.
+            if (toolApprovals.register(chatId, turnId, requesterId, card, context) == null) return false
         }
         toolApprovals.resolve(rows, traffic)
 
