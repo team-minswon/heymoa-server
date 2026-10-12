@@ -29,30 +29,27 @@
 
 ## 서버 안에서 정하는 것
 
-- **테이블**: `note_agenda_sets`(`note_id` PK·FK, `body` jsonb, `updated_at`)입니다. 노트당 한 행을 덮어씁니다. 옛 `note_agendas` 와 이름이 겹치지 않게 했고, 옛 테이블은 ② 에서 지웁니다. `body` 에는 안건 목록과 `asOfSequence`, 그리고 같은 분석 요청 안에서 ref 를 같은 id 로 풀기 위한 `(requestId, ref → agendaId)` 대응을 둡니다. CHECK·enum 제약은 두지 않습니다.
-- **모델**: core `note/domain/AgendaSet` 입니다. 순수 도메인 모델이고, 매핑은 persistence `NoteAgendaSetEntity` 가 합니다. ref 해석, `planned` 이어받기, 생성 순서 고정, 「명제당 한 안건」 검사를 모델이 맡습니다. 「이 노트의 명제인가」와 철회 명제를 빼는 일은 명제 조회가 필요하므로 Handler 가 맡습니다.
+- **테이블**: 새 테이블을 만들지 않고 사전 안건 테이블 `note_agendas` 를 정본으로 키웁니다(`completed`·`planned`·`ordinal`·출처 `source_request_id`/`source_ref` 열, 소속 `note_agenda_members`, 문장 `note_agenda_sentences`·`note_agenda_sentence_proposals`). 기존 사전 안건 행은 그대로 `planned` 안건이 됩니다. 확정 기준점은 `notes.agenda_as_of_sequence` 입니다. 소속·문장은 JPA 컬렉션(`@OrderColumn`, `SUBSELECT`)으로 매핑하고 JSON 덩어리를 두지 않습니다.
+- **모델**: core `note/domain/Agenda` 와 순수 함수 `AgendaSettlement.settle` 입니다. 직전 목록과 보낸 안건으로 새 목록 또는 깨진 규칙 목록을 돌려줍니다(ref 해석·`planned` 이어받기·순서 고정·명제당 한 안건·이 노트의 명제). 같은 요청의 ref 는 안건 행의 출처 열로 풉니다. 옛 사전 안건 CRUD 와 에이전트 도구는 ② 까지 같은 행을 쓰되 작성자가 있는 행만 읽습니다.
 - **`asOfSequence` 의 자리**: PUT 본문 최상위, callback 에서는 SUMMARY 결과 최상위입니다(headline·decisions·sections 와 같은 층). 안건마다 두지 않습니다. 확정 하나의 기준점이기 때문입니다(ff 확인).
-- **옛 데이터 이관**: Flyway SQL 로 하지 않습니다. agendaId 는 TSID 여야 하는데 SQL 로 만들 수 없고, 회의 뒤 sections 를 읽는 파서(`MeetingAnalysisCallbackReader`)가 이미 Kotlin 에 있기 때문입니다. 기동 뒤 executor 에서 한 번 도는 `BackfillNoteAgendaSetsRunner` 가 행이 없는 노트만 채우고, 삽입은 `ON CONFLICT DO NOTHING` 입니다. 원천은 노트마다 아래 순서로 처음 있는 것 하나입니다. ② 에서 지웁니다.
-  1. 최신 primary 요청의 SUMMARY sections
-  2. 열린 `AGENDA` 명제와 열린 BELONGS_TO
-  3. 사전 안건(`planned`)
+- **옛 데이터 이관**: 사전 안건은 이미 같은 테이블이라 옮길 것이 없습니다. 남은 원천(옛 노트의 SUMMARY sections, 열린 `AGENDA` 명제와 BELONGS_TO)은 기동 뒤 한 번 도는 Kotlin 러너가 확정 기준점이 비어 있는 노트만 `AgendaSettlement` 로 채웁니다. agendaId 는 엔티티의 TSID 생성기가 매기므로 SQL 로 하지 않습니다. ② 에서 지웁니다.
 
 ## 건드리는 것
 
 | 파일 | 지금 무엇인가 | 무엇으로 바뀌나 |
 |---|---|---|
-| `persistence/src/main/resources/db/migration/V{시각}__note_agenda_sets.sql` | (신규) | 테이블 하나 |
-| `core/.../note/domain/AgendaSet.kt` | (신규) | 안건 행 모델과 규칙 |
-| `core/.../note/application/AgendaSetRepository.kt`·`ReplaceAgendaSetHandler.kt`·`PutNoteAgendasService.kt`·`GetNoteAgendasService.kt` | `GetNoteAgendasService` 는 사전 안건 목록 | 새 행을 읽고 쓰는 유스케이스. 옛 서비스 이름은 `GetPlannedNoteAgendasService` 로 옮겨 에이전트 도구가 ② 까지 씁니다 |
+| `persistence/src/main/resources/db/migration/V{시각}__note_agendas_as_canonical.sql` | (신규) | `note_agendas` 열 추가, 소속·문장 표, `notes.agenda_as_of_sequence` |
+| `core/.../note/domain/Agenda.kt`·`AgendaSettlement.kt` | (신규) | 안건 모델과 확정 순수 함수 |
+| `core/.../note/application/AgendaRepository.kt`·`ReplaceNoteAgendasHandler.kt`·`PutNoteAgendasService.kt`·`GetNoteAgendasService.kt` | `GetNoteAgendasService` 는 사전 안건 목록 | 새 행을 읽고 쓰는 유스케이스. 옛 서비스 이름은 `GetPlannedNoteAgendasService` 로 옮겨 에이전트 도구가 ② 까지 씁니다 |
 | `core/.../shared/application/event/NoteAgendasChangedEvent.kt` | (신규) | 커밋 뒤 노트 토픽으로 내보낼 이벤트 |
-| `persistence/.../note/infra/persistence/NoteAgendaSetEntity.kt`·`AgendaSetRepositoryImpl.kt` | (신규) | 매핑과 upsert |
+| `persistence/.../note/infra/persistence/NoteAgendaEntity.kt`·`NoteAgendaSentenceEntity.kt`·`AgendaRepositoryImpl.kt` | 사전 안건 매핑 | 정본 열·컬렉션 매핑, 목록 통째 교체 |
 | `api/.../note/presentation/api/NoteAgendaController.kt`·`dto/*` | 사전 안건 CRUD 4개 | `GET·PUT /v1/notes/{id}/agendas` 새 모양. 개별 CRUD 는 지웁니다(웹 미사용) |
 | `api/.../note/presentation/api/InternalNoteAgendaController.kt` | (신규) | `GET·PUT /internal/v1/notes/{id}/agendas` |
 | `realtime/.../note/presentation/ws/NoteTopicEventListener.kt`·`dto/NoteTopicMessage.kt`, `asyncapi.yml`, `note-topic/messages.jsonl` | 노트 토픽 메시지들 | `NOTE_AGENDAS_CHANGED(noteId)` 추가 |
 | `api/.../analysis/presentation/api/dto/MeetingAgendaSummaryResultRequest.kt`, `core/.../dto/MeetingAgendaSummaryResult.kt` | 옛 sections 모양만 | 새·옛 모양 둘 다 받기, `asOfSequence` |
 | `core/.../analysis/application/ReceiveMeetingAnalysisCallbackService.kt` | 범위 검사가 결과 전체를 봄 | 새 sections 로 안건 행 교체(같은 트랜잭션), 새 연결 목록은 범위 검사에서 빼고 source 만 기존 규칙 |
 | `core/.../analysis/application/MeetingReviewSummaryFactory.kt`, `dto/MeetingReviewSummary.kt`, `api/.../dto/MeetingReviewSummaryResponse.kt` | `topics`·`agendaItemId` | `agendas`·`agendaId` 를 옆에 더함. 안건은 행에서 읽음 |
-| `core/.../analysis/application/BackfillNoteAgendaSetsRunner.kt` | (신규) | 옛 데이터 이관(② 에서 삭제) |
+| `core/.../analysis/application/BackfillNoteAgendasRunner.kt` | (신규) | 옛 데이터 이관(② 에서 삭제) |
 | `api/.../analysis/infra/ai/MeetingAnalysisPayloadFactory.kt`, `persistence/.../MeetingAnalysisSourceQueryDaoImpl.kt`, `core/.../shared/infra/AnalysisProperties.kt` | 이번 노트 입력만 | `inputs.priorNotes`, N 과 근거 줄 수 설정 |
 | `api/.../analysis/presentation/api/dto/MeetingRelationsResultRequest.kt`, `core/.../dto/MeetingRelationsResult.kt` | 옛 RELATIONS 칸 | `meetingLinks`·`agendaLinks`(없어도 받음) |
 | `core/.../project/application/GetProjectMeetingLinksService.kt`, `api/.../project/presentation/api/ProjectMeetingLinkController.kt`·`InternalProjectMeetingLinkController.kt` | (신규) | `GET /v1·/internal/v1/projects/{id}/meeting-links` |
@@ -62,8 +59,8 @@
 
 ### 1. 안건 행 모델과 저장소
 
-- 바꾸는 것: 마이그레이션, `AgendaSet`, `AgendaSetRepository` 포트, 엔티티와 구현
-- 검증: `./gradlew :core:test --tests '*AgendaSet*'` 로 ref 해석·planned 이어받기·순서 고정·명제당 한 안건 단위 시험, 루트 `./gradlew test --tests '*AgendaSetRepositoryImplIT'` 로 upsert
+- 바꾸는 것: 마이그레이션, `Agenda`·`AgendaSettlement`, `AgendaRepository` 포트, `NoteAgendaEntity` 확장과 문장 엔티티, 구현
+- 검증: `./gradlew :core:test --tests '*AgendaSettlementTest'`, 루트 `./gradlew :test --tests '*AgendaRepositoryImplIT' --tests '*NoteAgenda*'`
 - 되돌리기: 이 커밋 revert. 테이블은 비어 있습니다
 
 ### 2. 안건 API 와 노트 토픽 메시지 — ai 짝 검사용으로 push
@@ -81,7 +78,7 @@
 
 ### 4. 옛 데이터 이관
 
-- 바꾸는 것: `BackfillNoteAgendaSetsRunner`(원천 우선순위, 행이 없는 노트만, 실패한 노트는 건너뛰고 개수만 로그)
+- 바꾸는 것: `BackfillNoteAgendasRunner`(원천 우선순위, 확정 기준점이 빈 노트만, 실패한 노트는 건너뛰고 개수만 로그)
 - 검증: 루트 IT 로 세 원천과 이미 행이 있는 노트를 하나씩 확인
 - 되돌리기: 이 커밋 revert. 채운 행은 남지만 해는 없습니다
 
