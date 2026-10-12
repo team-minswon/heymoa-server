@@ -12,6 +12,7 @@ import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.project.application.CreateProjectTaskService
 import com.heymoa.project.application.GetAgentTasksService
 import com.heymoa.project.application.GetAgentTasksService.AssigneeQuery
+import com.heymoa.project.application.GetProjectMeetingLinksService
 import com.heymoa.project.application.GetProjectService
 import com.heymoa.project.application.GetProjectTaskRevisionsService
 import com.heymoa.project.application.GetProjectTasksService
@@ -28,6 +29,7 @@ import com.heymoa.project.application.dto.WorkspaceTaskPage
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.domain.ProjectTaskChangeSource
+import com.heymoa.project.presentation.api.ProjectMeetingLinkDocs
 import com.heymoa.shared.application.FieldPatch
 import com.heymoa.shared.application.Patched
 import com.heymoa.shared.application.exception.ProjectNotFoundException
@@ -98,6 +100,8 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
     @Autowired private lateinit var runner: AgentWriteRunner
 
     @Autowired private lateinit var scopeHandler: AgentScopeHandler
+
+    @Autowired private lateinit var getMeetingLinks: GetProjectMeetingLinksService
 
     /** 카드 없는 턴입니다 — 목록·검색을 좁히지 않습니다. 좁히는 것은 `InternalProjectAgentControllerApiTest` 가 봅니다. */
     @BeforeEach
@@ -222,6 +226,41 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
                         pathParameters(workspaceIdParameter(), projectIdParameter()),
                         agentReadQueryParameters(),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    fun `에이전트가 한 노트 둘레의 회의 간 연결을 읽는다`() {
+        every { getMeetingLinks(user, project, DocsFixtures.NOTE_ID) } returns ProjectMeetingLinkDocs.result
+
+        mockMvc.perform(
+            get("/internal/v1/projects/{projectId}/meeting-links", project)
+                .header(AGENT_TOKEN_HEADER, AGENT_TOKEN)
+                .param("requestedBy", user)
+                .param("turnId", DocsFixtures.AGENT_TURN_ID)
+                .param("noteId", DocsFixtures.NOTE_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.agendaLinks[0].target.agendaId").value("0K9GVJT2C4A01"))
+            .andDo(
+                document(
+                    identifier = "getAgentProjectMeetingLinks_Success",
+                    resourceDetails = agentReadResource(
+                        "에이전트용 회의 간 연결 조회",
+                        "프로젝트의 회의 간 연결을 공개 경로와 같은 모양으로 읽는다.",
+                        "ProjectMeetingLinksResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(projectIdParameter()),
+                        queryParameters(
+                            tsidParameter("requestedBy", "에이전트가 대신 읽는 사용자(채팅 소유자)의 13자리 TSID", user),
+                            tsidParameter("turnId", "읽는 중인 살아 있는 채팅 턴의 13자리 TSID", DocsFixtures.AGENT_TURN_ID),
+                            ProjectMeetingLinkDocs.noteIdQuery(),
+                        ),
+                        responseFields(*ProjectMeetingLinkDocs.response()),
                     ),
                 ),
             )

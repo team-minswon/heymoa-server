@@ -67,6 +67,20 @@ class InternalProjectAgentControllerApiTest(
     }
 
     @Test
+    fun `남의 턴으로는 회의 간 연결을 읽지 못한다`() {
+        val t = fixtures.liveTurn()
+        val other = fixtures.addMember(t.f.workspace)
+
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParam("requestedBy", requireNotNull(other.id))
+            .queryParam("turnId", t.turnId)
+            .get("/internal/v1/projects/{projectId}/meeting-links", t.f.projectId)
+            .then()
+            .statusCode(404)
+            .body("error.code", equalTo("AGENT_CHAT_TURN_NOT_FOUND"))
+    }
+
+    @Test
     fun `같은 승인으로 할 일 생성을 두 번 보내도 할 일은 하나만 생기고 같은 응답을 받는다`() {
         val t = fixtures.liveTurn()
         val approvalId = fixtures.toolApproval(t, AgentWriteOperation.TASK_CREATE)

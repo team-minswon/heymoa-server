@@ -112,7 +112,6 @@ import com.heymoa.project.application.GetProjectsService
 import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.PatchProjectTaskHandler
-import com.heymoa.project.application.ProjectMeetingLinksHandler
 import com.heymoa.project.application.ReadProjectConceptSummaryService
 import com.heymoa.project.application.ReceiveProjectSummaryCallbackService
 import com.heymoa.project.application.UpdateProjectService
@@ -294,7 +293,6 @@ import tools.jackson.databind.ObjectMapper
         PatchNoteHandler::class,
         PatchProjectTaskHandler::class,
         PreviewWorkspaceGuestLinkService::class,
-        ProjectMeetingLinksHandler::class,
         ReadNoteAgendasService::class,
         ReadProjectConceptSummaryService::class,
         ReceiveMeetingAnalysisCallbackService::class,

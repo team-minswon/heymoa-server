@@ -12,6 +12,7 @@ import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.project.application.CreateProjectTaskService
 import com.heymoa.project.application.GetAgentTasksService
 import com.heymoa.project.application.GetAgentTasksService.AssigneeQuery
+import com.heymoa.project.application.GetProjectMeetingLinksService
 import com.heymoa.project.application.GetProjectService
 import com.heymoa.project.application.GetProjectTaskRevisionsService
 import com.heymoa.project.application.GetProjectTasksService
@@ -22,6 +23,7 @@ import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.project.presentation.api.dto.CreateProjectTaskRequest
 import com.heymoa.project.presentation.api.dto.PatchProjectTaskRequest
 import com.heymoa.project.presentation.api.dto.ProjectListResponse
+import com.heymoa.project.presentation.api.dto.ProjectMeetingLinksResponse
 import com.heymoa.project.presentation.api.dto.ProjectResponse
 import com.heymoa.project.presentation.api.dto.ProjectTaskListResponse
 import com.heymoa.project.presentation.api.dto.ProjectTaskResponse
@@ -55,6 +57,7 @@ import java.time.LocalDate
 class InternalProjectAgentController(
     private val getProjectsService: GetProjectsService,
     private val getProjectService: GetProjectService,
+    private val getMeetingLinks: GetProjectMeetingLinksService,
     private val getAllTasks: GetWorkspaceTasksService,
     private val getTasks: GetProjectTasksService,
     private val getRevisions: GetProjectTaskRevisionsService,
@@ -86,6 +89,19 @@ class InternalProjectAgentController(
     ): ResponseEntity<AppResponse<ProjectResponse>> {
         val project = getProjectService(requestedBy, workspaceId, projectId)
         return ResponseEntity.ok(AppResponse.success(ProjectResponse.from(project)))
+    }
+
+    /** 공개 경로(`/v1/projects/{projectId}/meeting-links`)와 같은 모양입니다. [noteId] 를 주면 그 노트 둘레만 남깁니다. */
+    @AgentRead(scope = AgentScopeTarget.PROJECT, scopeVariable = "projectId")
+    @GetMapping("/internal/v1/projects/{projectId}/meeting-links")
+    fun getMeetingLinks(
+        @PathVariable projectId: String,
+        @RequestParam requestedBy: String,
+        @RequestParam turnId: String,
+        @RequestParam(required = false) noteId: String?,
+    ): ResponseEntity<AppResponse<ProjectMeetingLinksResponse>> {
+        val links = getMeetingLinks(requestedBy, projectId, noteId)
+        return ResponseEntity.ok(AppResponse.success(ProjectMeetingLinksResponse.from(links)))
     }
 
     /** 쪽을 나누지 않고 전건을 읽습니다. 응답은 `tasks` 하나입니다. */
