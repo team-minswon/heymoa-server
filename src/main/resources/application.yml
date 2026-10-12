@@ -189,6 +189,8 @@ analysis:
   # 읽는 heymoa-ai 가 배포된 뒤에 30 으로 켭니다
   prior-notes: 0
   prior-evidence-lines: 3
+  # 프로젝트 회의 간 연결 조회가 읽는 끝난 노트 수(최근 순). 연결은 이 노트들 안에서 양 끝이 다 있는 것만 나갑니다
+  meeting-link-notes: 30
   # 프로젝트 개념 요약도 콜백이 이만큼 안 오면 읽을 때 FAILED 로 보인다(APP-807). 행은 안 바꿔서 늦은 콜백은 받는다.
   # 같은 큐라 request-timeout 과 같은 값에서 시작하고, 튜닝은 따로 한다
   project-summary-timeout: PT12M

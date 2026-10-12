@@ -1,6 +1,5 @@
 package com.heymoa.note.application
 
-import com.heymoa.note.application.dto.EndedNoteProjection
 import com.heymoa.note.application.dto.NoteListCursor
 import com.heymoa.note.application.dto.NoteListPage
 import com.heymoa.note.application.dto.NoteParticipantProjection
@@ -19,10 +18,4 @@ interface NoteQueryDao {
     fun findTimingSnapshotsByNoteIds(noteIds: List<String>): Map<String, NoteTimingSnapshot>
 
     fun findParticipantsByNoteIds(noteIds: List<String>): List<NoteParticipantProjection>
-
-    /**
-     * [noteId] 와 같은 프로젝트에서 그보다 먼저 시작해 끝난 노트. 최근 순으로 [limit] 개입니다. 시작 시각은 노트 목록과 같은
-     * 기준(녹음이 실제로 시작된 시각, 없으면 첫 세션 시작, 그것도 없으면 만든 시각)입니다.
-     */
-    fun findEndedBefore(noteId: String, limit: Int): List<EndedNoteProjection>
 }

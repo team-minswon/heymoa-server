@@ -19,6 +19,15 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
     )
     fun findLatestByNoteIdRequesting(noteId: String, region: String): MeetingAnalysisRequestEntity?
 
+    /** [findLatestByNoteIdRequesting] 를 노트 여럿에 한 번에. 노트마다 한 행입니다. */
+    @Query(
+        value = "SELECT DISTINCT ON (note_id) * FROM meeting_analysis_requests WHERE note_id IN (:noteIds) " +
+            "AND :region = ANY(string_to_array(requested_regions, ',')) " +
+            "ORDER BY note_id, created_at DESC, id DESC",
+        nativeQuery = true,
+    )
+    fun findLatestByNoteIdInRequesting(noteIds: Collection<String>, region: String): List<MeetingAnalysisRequestEntity>
+
     /** [findLatestByNoteIdRequesting] 의 RELATIONS 에서 영역 칼럼이 [relationsOnly] 인 행을 뺀 것입니다. */
     @Query(
         value = "SELECT * FROM meeting_analysis_requests WHERE note_id = :noteId " +

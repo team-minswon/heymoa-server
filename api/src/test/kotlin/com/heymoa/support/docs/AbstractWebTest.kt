@@ -104,6 +104,7 @@ import com.heymoa.project.application.GetAgentTasksService
 import com.heymoa.project.application.GetProjectAnalysisRequestBodyService
 import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
+import com.heymoa.project.application.GetProjectMeetingLinksService
 import com.heymoa.project.application.GetProjectService
 import com.heymoa.project.application.GetProjectTaskRevisionsService
 import com.heymoa.project.application.GetProjectTasksService
@@ -111,6 +112,7 @@ import com.heymoa.project.application.GetProjectsService
 import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.PatchProjectTaskHandler
+import com.heymoa.project.application.ProjectMeetingLinksHandler
 import com.heymoa.project.application.ReadProjectConceptSummaryService
 import com.heymoa.project.application.ReceiveProjectSummaryCallbackService
 import com.heymoa.project.application.UpdateProjectService
@@ -257,6 +259,7 @@ import tools.jackson.databind.ObjectMapper
         GetProjectAnalysisRequestBodyService::class,
         GetProjectKnowledgeChangesService::class,
         GetProjectKnowledgeService::class,
+        GetProjectMeetingLinksService::class,
         GetProjectService::class,
         GetProjectTaskRevisionsService::class,
         GetProjectTasksService::class,
@@ -285,18 +288,19 @@ import tools.jackson.databind.ObjectMapper
         LogoutService::class,
         MarkNotificationReadService::class,
         MeetingReviewSuggestionHandler::class,
+        NoteAgendasHandler::class,
         PatchMeetingReviewItemHandler::class,
         PatchNoteAgendaHandler::class,
         PatchNoteHandler::class,
         PatchProjectTaskHandler::class,
         PreviewWorkspaceGuestLinkService::class,
+        ProjectMeetingLinksHandler::class,
         ReadNoteAgendasService::class,
         ReadProjectConceptSummaryService::class,
         ReceiveMeetingAnalysisCallbackService::class,
         ReceiveProjectSummaryCallbackService::class,
         RefreshTokensService::class,
         RemoveWorkspaceMemberService::class,
-        NoteAgendasHandler::class,
         ReplaceNoteGuestParticipantsService::class,
         ReplaceNoteParticipantsService::class,
         ReplacementTargetHandler::class,

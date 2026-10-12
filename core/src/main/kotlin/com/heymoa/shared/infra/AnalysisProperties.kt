@@ -31,6 +31,7 @@ data class AnalysisProperties(
     val summaryRedispatchRounds: Int = 3,
     val priorNotes: Int = 0,
     val priorEvidenceLines: Int = 3,
+    val meetingLinkNotes: Int = 30,
 ) {
     init {
         require(captureRetryAttempts >= 1) { "captureRetryAttempts 는 1 이상이어야 합니다." }
