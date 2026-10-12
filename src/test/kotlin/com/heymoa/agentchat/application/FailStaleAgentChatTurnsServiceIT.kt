@@ -211,7 +211,6 @@ class FailStaleAgentChatTurnsServiceIT(
     @Test
     fun `6분 전 카드에 방금 승인해 재개한 턴은 그대로 둔다`() {
         val (_, _, turnId) = fixtures.liveTurn()
-        touchUpdatedAt(turnId, ago(Duration.ofMinutes(7)))
         streams.xaddAt(
             turnId,
             ago(Duration.ofMinutes(6)).toEpochMilli(),

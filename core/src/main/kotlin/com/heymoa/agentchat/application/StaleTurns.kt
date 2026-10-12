@@ -18,16 +18,10 @@ object StaleTurns {
     ): Boolean = status == AgentChatTurnStatus.IN_PROGRESS &&
         maxOf(lastSeenBefore ?: Instant.MIN, updatedAt).isBefore(threshold)
 
-    /**
-     * 꼬리가 정하는 상태가 지금과 다르면 타임아웃보다 정산이 먼저다. 정산이 못 하면 타임아웃 판정으로 내려간다.
-     *
-     * 승인 카드가 꼬리인데 `updated_at` 이 카드보다 뒤면 재개가 다시 연 턴이다 — ai 가 첫 프레임을 쓰기 전의 틈이라
-     * 굳힐 것이 없다. 첫 정산을 기다리는 턴은 카드가 디스패치 직후 하트비트 기록보다 늦게 오므로 여기 걸리지 않는다.
-     */
-    fun settlesFirst(status: AgentChatTurnStatus, tail: StreamFrame?, updatedAt: Instant): Boolean {
-        val terminal = tail?.let(TurnFrames::terminalStatusOf) ?: return false
-        if (terminal == AgentChatTurnStatus.WAITING_APPROVAL && updatedAt.isAfter(tail.at)) return false
-        return terminal != status
+    /** 꼬리가 정하는 상태가 지금과 다르면 타임아웃보다 정산이 먼저다. 정산이 못 하면 타임아웃 판정으로 내려간다. */
+    fun settlesFirst(status: AgentChatTurnStatus, tail: StreamFrame?): Boolean {
+        val terminal = tail?.let(TurnFrames::terminalStatusOf)
+        return terminal != null && terminal != status
     }
 
     /** [lastSeen] 이 null 이면 이번 tick 에 잰 것이 없다(기록도 안 한다). */

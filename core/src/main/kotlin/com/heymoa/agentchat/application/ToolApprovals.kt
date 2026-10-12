@@ -69,6 +69,10 @@ class ToolApprovals(
         return approvalId
     }
 
+    /** [card] 가 이미 등록된 승인 카드인가. 등록은 첫 정산이 하므로, 등록돼 있으면 그 카드로는 굳힐 것이 없다. */
+    fun isStanding(card: AgentChatEvent?): Boolean =
+        (card as? AgentChatEvent.ApprovalRequest)?.approvalId?.let { toolApprovalRepository.findById(it) } != null
+
     /**
      * [rows] 가 확정한 승인을 굳힌다. 행을 만들 때 아직 확정되지 않았던 승인만 행에 실려 오므로,
      * 행을 먼저 만들어야 여기를 부를 수 있다.

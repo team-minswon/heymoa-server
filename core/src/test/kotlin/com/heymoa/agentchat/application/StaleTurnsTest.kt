@@ -40,26 +40,23 @@ class StaleTurnsTest :
         }
 
         describe("꼬리가 정하는 정산") {
-            val inProgress = AgentChatTurnStatus.IN_PROGRESS
-            val card = frame("tool_approval_request", THRESHOLD)
-
             it("꼬리가 종료 프레임이고 지금 상태와 다르면 정산을 먼저 시도한다") {
-                StaleTurns.settlesFirst(inProgress, frame("message_end", BEFORE), AFTER) shouldBe true
-                StaleTurns.settlesFirst(inProgress, frame("error", BEFORE), AFTER) shouldBe true
-            }
-            it("디스패치 뒤에 온 승인 카드로 끝난 진행 중 턴은 정산을 먼저 시도한다") {
-                StaleTurns.settlesFirst(inProgress, card, BEFORE) shouldBe true
-                StaleTurns.settlesFirst(inProgress, card, THRESHOLD) shouldBe true
-            }
-            it("카드 뒤에 재개가 다시 연 턴은 ai 가 첫 프레임을 쓰기 전이라 정산하지 않는다") {
-                StaleTurns.settlesFirst(inProgress, card, AFTER) shouldBe false
+                StaleTurns.settlesFirst(AgentChatTurnStatus.IN_PROGRESS, frame("message_end", BEFORE)) shouldBe true
+                StaleTurns.settlesFirst(AgentChatTurnStatus.IN_PROGRESS, frame("error", BEFORE)) shouldBe true
+                StaleTurns.settlesFirst(
+                    AgentChatTurnStatus.IN_PROGRESS,
+                    frame("tool_approval_request", BEFORE),
+                ) shouldBe true
             }
             it("승인 대기 턴의 꼬리가 그 카드면 이미 굳은 것이다") {
-                StaleTurns.settlesFirst(AgentChatTurnStatus.WAITING_APPROVAL, card, BEFORE) shouldBe false
+                StaleTurns.settlesFirst(
+                    AgentChatTurnStatus.WAITING_APPROVAL,
+                    frame("tool_approval_request", BEFORE),
+                ) shouldBe false
             }
             it("꼬리가 없거나 아직 도는 프레임이면 정산하지 않는다") {
-                StaleTurns.settlesFirst(inProgress, null, BEFORE) shouldBe false
-                StaleTurns.settlesFirst(inProgress, frame("token", BEFORE), BEFORE) shouldBe false
+                StaleTurns.settlesFirst(AgentChatTurnStatus.IN_PROGRESS, null) shouldBe false
+                StaleTurns.settlesFirst(AgentChatTurnStatus.IN_PROGRESS, frame("token", BEFORE)) shouldBe false
             }
         }
 

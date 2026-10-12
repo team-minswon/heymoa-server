@@ -83,6 +83,8 @@ class SettleAgentChatTurnHandler(
         // 꼬리만 먼저 읽어 상태를 정한다. 진 쪽은 나머지 프레임을 읽지도 않는다.
         val tail = frames.lastOrNull()?.let(parser::parse)
         val outcome = TurnFrames.outcomeOf(tail, forced) ?: return false
+        // 꼬리 카드가 이미 선 승인이면 재개가 다시 연 턴이다. ai 가 첫 프레임을 쓰기 전이라 굳힐 것이 없다.
+        if (outcome.status == AgentChatTurnStatus.WAITING_APPROVAL && toolApprovals.isStanding(tail)) return false
 
         // UPDATE 가 먼저다. 0행이면 남이 먼저 굳혔다 — 행을 하나도 안 쓴다.
         val now = clock.instant()
