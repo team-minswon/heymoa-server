@@ -509,6 +509,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         val again = agendas.findAllByNoteId(f.noteId).single()
         assertThat(again.id).isEqualTo(first.id)
         assertThat(again.title).isEqualTo("배포")
+        assertThat(again.summary).isEqualTo("화요일 배포로 정했다")
         assertThat(again.proposalIds).containsExactly(decision)
         assertThat(agendas.findAsOfSequence(f.noteId)).isEqualTo(9)
     }
@@ -555,7 +556,8 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private fun settledSummary(proposalId: String) =
         """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"$V2_RESULT",""" +
             """"result":{"headline":"요약","decisions":[],"asOfSequence":9,"sections":[{"ref":"a1","title":"배포",""" +
-            """"completed":false,"proposalIds":["$proposalId"],"description":[],"conclusions":[],"openItems":[]}]}}"""
+            """"completed":false,"proposalIds":["$proposalId"],"summary":"화요일 배포로 정했다",""" +
+            """"description":[],"conclusions":[],"openItems":[]}]}}"""
 
     private fun v2Request(f: MemberWithNote = fixtures.memberWithNote(), proposals: String = "[]"): String {
         val requestId = TSID.Factory.getTsid().toString()

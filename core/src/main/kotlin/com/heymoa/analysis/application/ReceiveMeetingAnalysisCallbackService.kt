@@ -155,6 +155,7 @@ class ReceiveMeetingAnalysisCallbackService(
                 section.description.ids(),
                 section.conclusions.ids(),
                 section.openItems.ids(),
+                section.summary,
             )
         }
         try {

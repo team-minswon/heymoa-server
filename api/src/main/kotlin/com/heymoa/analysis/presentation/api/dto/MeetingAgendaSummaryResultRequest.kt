@@ -53,6 +53,8 @@ data class MeetingAgendaSummaryResultRequest(
         @field:Size(max = 100) val ref: String? = null,
         val completed: Boolean = false,
         val proposalIds: List<String>? = null,
+        /** 안건 한 줄 요약. 새 모양만 싣고, 없거나 비었으면 null 로 저장합니다(web 은 null 이면 그 줄을 비웁니다). */
+        @field:Size(max = NoteAgenda.MAX_CONTENT_LENGTH) val summary: String? = null,
     ) {
         /**
          * 새 모양(회의 뒤 안건 확정)인가. 소속 명제 id 를 실었으면 그렇고, 그때 옛 칸은 비어 있어야 합니다. 새 모양은 이어 쓰는 안건이면
@@ -82,6 +84,7 @@ data class MeetingAgendaSummaryResultRequest(
             ref,
             completed,
             proposalIds,
+            summary?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 

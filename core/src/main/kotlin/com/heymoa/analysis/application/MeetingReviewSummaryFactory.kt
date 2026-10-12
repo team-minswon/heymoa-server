@@ -112,6 +112,7 @@ class MeetingReviewSummaryFactory {
                 description = sentences(agenda.description),
                 conclusions = sentences(agenda.conclusions),
                 openItems = sentences(agenda.openItems),
+                summary = agenda.summary,
             )
         }
         val headline = summary.headline?.let { text ->

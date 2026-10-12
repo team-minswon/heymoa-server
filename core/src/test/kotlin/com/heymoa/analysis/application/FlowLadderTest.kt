@@ -17,9 +17,7 @@ private class Facts(
     val confirmed: Boolean = false,
     val request: MeetingAnalysisFlowStatus? = null,
     val unsealed: Boolean = false,
-    val diarization: DiarizationProgress = DiarizationProgress.ABSENT,
     val ended: Boolean = false,
-    val waitsForDiarization: Boolean = true,
 ) {
     val asked = mutableListOf<String>()
 
@@ -40,15 +38,10 @@ private class Facts(
             asked += "unsealed"
             unsealed
         },
-        diarization = {
-            asked += "diarization"
-            diarization
-        },
         noteEnded = {
             asked += "ended"
             ended
         },
-        waitsForDiarization = waitsForDiarization,
     )
 }
 
@@ -76,37 +69,17 @@ class FlowLadderTest :
                     (DIARIZING to listOf("legacy", "confirmed", "request", "unsealed"))
             }
 
-            it("화자 분리가 실패했으면 분석 실패다") {
-                decided(Facts(diarization = DiarizationProgress.FAILED)) shouldBe
-                    (ANALYSIS_FAILED to listOf("legacy", "confirmed", "request", "unsealed", "diarization"))
-            }
-
-            it("화자 분리 잡이 없고 회의가 끝났으면 요청 전이다") {
+            it("회의가 끝났으면 화자 분리를 묻지 않고 요청 전이다") {
                 decided(Facts(ended = true)) shouldBe
-                    (NOT_REQUESTED to listOf("legacy", "confirmed", "request", "unsealed", "diarization", "ended"))
+                    (NOT_REQUESTED to listOf("legacy", "confirmed", "request", "unsealed", "ended"))
             }
 
-            it("화자 분리가 성공했고 회의가 끝났으면 요청 전이다") {
-                decided(Facts(diarization = DiarizationProgress.SUCCEEDED, ended = true)) shouldBe
-                    (NOT_REQUESTED to listOf("legacy", "confirmed", "request", "unsealed", "diarization", "ended"))
-            }
-
-            it("화자 분리가 아직 도는 중이면 회의가 끝났어도 화자 분리 중이고 노트를 한 번 읽는다") {
-                decided(Facts(diarization = DiarizationProgress.RUNNING, ended = true)) shouldBe
-                    (DIARIZING to listOf("legacy", "confirmed", "request", "unsealed", "diarization", "ended"))
-            }
-
-            it("회의가 끝나지 않았으면 잡이 없어도 화자 분리 중이다") {
+            it("회의가 끝나지 않았으면 분석 전(화자 분리 중)이다") {
                 Facts(ended = false).decide() shouldBe DIARIZING
             }
 
             it("노트가 없으면 끝나지 않은 것으로 보아 화자 분리 중이다") {
-                Facts(diarization = DiarizationProgress.SUCCEEDED, ended = false).decide() shouldBe DIARIZING
-            }
-
-            it("화자 분리 실패는 회의가 끝났는지와 무관하게 분석 실패다") {
-                Facts(diarization = DiarizationProgress.FAILED, ended = true).decide() shouldBe ANALYSIS_FAILED
-                Facts(diarization = DiarizationProgress.FAILED, ended = false).decide() shouldBe ANALYSIS_FAILED
+                Facts(ended = false).decide() shouldBe DIARIZING
             }
         }
 
@@ -124,36 +97,20 @@ class FlowLadderTest :
                 Facts(request = ANALYSIS_FAILED, unsealed = true).decide() shouldBe ANALYSIS_FAILED
             }
 
-            it("미봉인 세션이 있으면 화자 분리 실패보다 화자 분리 중이다") {
-                Facts(unsealed = true, diarization = DiarizationProgress.FAILED).decide() shouldBe DIARIZING
-            }
-        }
-
-        describe("두 단계 요청에서는") {
-            it("화자 분리를 묻지 않고 회의가 끝났으면 요청 전, 아니면 분석 전이다") {
-                decided(
-                    Facts(diarization = DiarizationProgress.FAILED, ended = true, waitsForDiarization = false),
-                ) shouldBe
-                    (NOT_REQUESTED to listOf("legacy", "confirmed", "request", "unsealed", "ended"))
-                decided(Facts(diarization = DiarizationProgress.RUNNING, waitsForDiarization = false)).first shouldBe
-                    DIARIZING
+            it("미봉인 세션이 있으면 회의가 끝났어도 화자 분리 중이다") {
+                Facts(unsealed = true, ended = true).decide() shouldBe DIARIZING
             }
         }
 
         describe("앞에서 정해지면 뒤 단계는 묻지 않는다") {
-            it("요청이 있으면 세션·화자 분리·노트를 조회하지 않는다") {
-                val facts = Facts(request = REVIEWABLE, unsealed = true, diarization = DiarizationProgress.FAILED)
+            it("요청이 있으면 세션·노트를 조회하지 않는다") {
+                val facts = Facts(request = REVIEWABLE, unsealed = true)
                 decided(facts).second shouldBe listOf("legacy", "confirmed", "request")
             }
 
-            it("미봉인 세션으로 정해지면 화자 분리와 노트를 조회하지 않는다") {
+            it("미봉인 세션으로 정해지면 노트를 조회하지 않는다") {
                 decided(Facts(unsealed = true, ended = true)).second shouldBe
                     listOf("legacy", "confirmed", "request", "unsealed")
-            }
-
-            it("화자 분리 실패로 정해지면 노트를 조회하지 않는다") {
-                decided(Facts(diarization = DiarizationProgress.FAILED, ended = true)).second shouldBe
-                    listOf("legacy", "confirmed", "request", "unsealed", "diarization")
             }
         }
     })

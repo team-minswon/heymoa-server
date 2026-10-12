@@ -168,6 +168,7 @@ class MeetingReviewSummaryFactoryTest :
                     true,
                     listOf(decision.proposalId, insight.proposalId, "0K9GVJT2C4P99"),
                     conclusions = listOf(Agenda.Sentence("목요일에 배포한다", listOf(decision.proposalId))),
+                    summary = "목요일 배포로 정했다",
                 ),
             )
 
@@ -182,6 +183,7 @@ class MeetingReviewSummaryFactoryTest :
                 topic.description shouldBe emptyList()
                 topic.conclusions.single().text shouldBe "목요일에 배포한다"
                 topic.openItems shouldBe emptyList()
+                topic.summary shouldBe "목요일 배포로 정했다"
             }
 
             it("판 2 옛 모양 섹션도 설명·결론·남은 일을 나눠 싣는다") {

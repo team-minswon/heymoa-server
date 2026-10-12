@@ -18,8 +18,7 @@ import java.time.Clock
 
 /**
  * 회의 뒤 분석 흐름 상태를 원본 사실에서 계산합니다. 위에서부터 읽어 처음 맞는 것이 상태입니다(spec 「흐름 상태」 표).
- * 최신 요청만 보므로 늦게 온 옛 콜백은 상태를 되돌리지 않습니다. 플래그([AnalysisProperties.twoPhase])가 꺼져 있으면 지금처럼
- * 화자 분리를 기다리는 단계가 사다리에 있습니다.
+ * 최신 요청만 보므로 늦게 온 옛 콜백은 상태를 되돌리지 않습니다.
  */
 @Component
 class ReadMeetingAnalysisFlowHandler(
@@ -38,9 +37,7 @@ class ReadMeetingAnalysisFlowHandler(
         confirmed = { reviews.findByNoteId(noteId)?.approvalId != null },
         latestRequestStatus = { primary(noteId)?.let(::statusOf) },
         hasUnsealedEndedSession = { sessions.hasUnsealedMeetingEndedSession(noteId) },
-        diarization = { diarizationProgress(noteId) },
         noteEnded = { notes.findById(noteId)?.meetingStatus == MeetingStatus.ENDED },
-        waitsForDiarization = !properties.twoPhase,
     )
 
     /**

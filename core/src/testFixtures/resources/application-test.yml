@@ -19,10 +19,6 @@ spring:
             client-id: test-google-client-id
             client-secret: test-google-client-secret
 
-# 시험은 켠 채로 돈다. 꺼진 상태는 컨텍스트를 하나 더 띄우지 않고 `AgentOAuthDisabledTest` 가 본다
-agent-oauth:
-  enabled: true
-
 auth:
   access-token:
     secret: test-access-token-secret-12345678901234567890

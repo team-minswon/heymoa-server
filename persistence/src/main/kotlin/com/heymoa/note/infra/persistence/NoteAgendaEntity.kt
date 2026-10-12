@@ -53,6 +53,10 @@ class NoteAgendaEntity private constructor(
     var sourceRef: String? = null
         protected set
 
+    @Column(length = NoteAgenda.MAX_CONTENT_LENGTH)
+    var summary: String? = null
+        protected set
+
     // 안건 목록은 늘 소속과 함께 읽는다. 노트 하나의 안건 전부를 한 번에 모아 읽는다
     @ElementCollection(fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
@@ -84,6 +88,7 @@ class NoteAgendaEntity private constructor(
         this.ordinal = ordinal
         sourceRequestId = agenda.origin?.requestId
         sourceRef = agenda.origin?.ref
+        summary = agenda.summary
         if (proposalIds != agenda.proposalIds) proposalIds = agenda.proposalIds.toMutableList()
         sentences.clear()
         sentences += sentencesOf(agenda).map { (section, sentence) -> NoteAgendaSentenceEntity.from(section, sentence) }
@@ -101,6 +106,7 @@ class NoteAgendaEntity private constructor(
             conclusions = bySection[Section.CONCLUSION].orEmpty(),
             openItems = bySection[Section.OPEN_ITEM].orEmpty(),
             origin = sourceRequestId?.let { requestId -> sourceRef?.let { Agenda.Origin(requestId, it) } },
+            summary = summary,
         )
     }
 

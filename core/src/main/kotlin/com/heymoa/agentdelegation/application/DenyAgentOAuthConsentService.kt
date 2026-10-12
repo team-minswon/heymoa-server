@@ -2,7 +2,6 @@ package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
 import org.slf4j.LoggerFactory
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -11,7 +10,6 @@ import org.springframework.transaction.annotation.Transactional
  * 허락과 같은 잠금을 잡고 다시 읽는다([ApproveAgentOAuthConsentService]).
  */
 @Service
-@ConditionalOnBooleanProperty("agent-oauth.enabled")
 class DenyAgentOAuthConsentService(
     private val authorizations: AgentOAuthAuthorizations,
     private val storageRepository: AgentOAuthStorageRepository,

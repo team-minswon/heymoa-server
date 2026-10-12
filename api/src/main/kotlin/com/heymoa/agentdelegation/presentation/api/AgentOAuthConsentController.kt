@@ -10,7 +10,6 @@ import com.heymoa.agentdelegation.presentation.api.dto.DenyAgentOAuthConsentRequ
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import jakarta.validation.Valid
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -26,7 +25,6 @@ import org.springframework.web.bind.annotation.RestController
  * OAuth 가 꺼져 있으면 등록하지 않는다 — 경로가 없는 것과 같다.
  */
 @RestController
-@ConditionalOnBooleanProperty("agent-oauth.enabled")
 class AgentOAuthConsentController(
     private val getAgentOAuthConsentService: GetAgentOAuthConsentService,
     private val approveAgentOAuthConsentService: ApproveAgentOAuthConsentService,

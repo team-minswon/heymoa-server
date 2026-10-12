@@ -8,7 +8,6 @@ import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApprovalDecision
 import com.heymoa.shared.domain.SERVICE_ZONE
-import com.heymoa.shared.infra.AgentChatTurnContextProperties
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -32,7 +31,6 @@ class DispatchAgentChatHandler(
     private val turnRepository: AgentChatTurnRepository,
     private val clock: Clock,
     private val messageRepository: AgentChatMessageRepository,
-    private val turnContextProperties: AgentChatTurnContextProperties,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -46,7 +44,7 @@ class DispatchAgentChatHandler(
     ) {
         val observedAt = turnRepository.findById(turnId)?.updatedAt
         val credentials = toolCredentialsHandler.buildForWorkspace(workspaceId).credentials
-        val row = messageRepository.whenContextEnabled()?.findUserMessageByTurnId(turnId)
+        val row = messageRepository.findUserMessageByTurnId(turnId)
         val request = AgentChatMessageApiRequest(
             message = question,
             workspaceId = workspaceId,
@@ -83,8 +81,8 @@ class DispatchAgentChatHandler(
             requestedByUserId = userId,
             turnId = claimed.turnId,
             toolCredentials = credentials,
-            noteStates = claimed.noteStates.whenContextEnabled(),
-            requestedAt = claimed.requestedAt.whenContextEnabled()?.let(::seoul),
+            noteStates = claimed.noteStates,
+            requestedAt = claimed.requestedAt?.let(::seoul),
         )
         val token = onceMoreIfBusy { agentChatAiClient.resume(chatId, approvalId, request) }
         recordHeartbeatToken(claimed.turnId, token, observedAt)
@@ -104,9 +102,6 @@ class DispatchAgentChatHandler(
     } catch (_: AgentChatAiBusyException) {
         call()
     }
-
-    /** 턴 맥락(`noteStates`·`requestedAt`)은 전송 설정이 켜졌을 때만 싣습니다. 꺼지면 null 이라 키가 빠집니다. */
-    private fun <T> T?.whenContextEnabled(): T? = takeIf { turnContextProperties.enabled }
 
     private fun seoul(at: Instant): String = at.atZone(SERVICE_ZONE).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 
