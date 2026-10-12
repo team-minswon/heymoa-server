@@ -2,6 +2,7 @@ package com.heymoa.project.application
 
 import com.heymoa.analysis.application.ProjectKnowledgeReader
 import com.heymoa.analysis.application.dto.KnowledgeNodeOrigin
+import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import org.springframework.stereotype.Component
 
 @Component
@@ -15,4 +16,7 @@ class ProjectKnowledgeReaderImpl(
 
     override fun nodeOrigins(projectId: String, itemIds: Collection<String>): List<KnowledgeNodeOrigin> =
         dao.nodeOrigins(projectId, itemIds)
+
+    override fun taskOrigins(projectId: String, taskIds: Collection<String>): Map<String, ReviewOriginalProposalRef> =
+        dao.taskOrigins(projectId, taskIds)
 }

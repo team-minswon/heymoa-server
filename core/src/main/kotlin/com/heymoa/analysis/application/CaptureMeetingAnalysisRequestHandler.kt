@@ -44,6 +44,7 @@ class CaptureMeetingAnalysisRequestHandler(
     private val changed: PublishMeetingAnalysisChangedHandler,
     private val diarizations: DiarizationViewQueryDao,
     private val properties: AnalysisProperties,
+    private val priorNotes: ReadPriorNotesHandler,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
@@ -109,7 +110,13 @@ class CaptureMeetingAnalysisRequestHandler(
     }
 
     private fun capture(userId: String, noteId: String, requestId: String, stage: MeetingAnalysisStage): String {
-        val body = payloads.create(requestId, reader(userId, noteId), userId, stage)
+        // 회의 간 연결은 판 2 의 RELATIONS 가 판정하므로 그 영역을 요청할 때만 앞선 노트를 싣습니다
+        val prior = if (stage.schemaVersion != null && MeetingAnalysisRegion.RELATIONS in stage.regions) {
+            priorNotes.read(noteId)
+        } else {
+            emptyList()
+        }
+        val body = payloads.create(requestId, reader(userId, noteId), userId, stage, prior)
         requests.save(MeetingAnalysisRequest.create(requestId, noteId, userId, body, stage.regions))
         val now = clock.instant()
         // 본문(전사)은 싣지 않는다. 큐와 DLQ 에 남는 것은 식별자뿐이어야 한다

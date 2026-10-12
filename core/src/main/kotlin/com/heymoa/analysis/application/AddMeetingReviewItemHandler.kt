@@ -7,6 +7,7 @@ import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewRejectReason
+import com.heymoa.note.application.AgendaRepository
 import com.heymoa.shared.application.MeetingReviewLifecycle
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.transcription.application.TranscriptSegmentRepository
@@ -27,6 +28,7 @@ class AddMeetingReviewItemHandler(
     private val requests: MeetingAnalysisRequestRepository,
     private val summaries: MeetingSummaryReader,
     private val reviews: MeetingReviewRepository,
+    private val agendas: AgendaRepository,
 ) {
     /** 에이전트의 추가입니다. 검토를 잠근 뒤 그 시점의 판으로 더하므로, 승인 뒤 사람이 검토를 고쳤어도 충돌하지 않습니다. */
     @Transactional
@@ -49,9 +51,7 @@ class AddMeetingReviewItemHandler(
         }
         // 락을 쥔 채 읽습니다. 요약 조회와 같은 전제(최신 요청의 callback)를 씁니다. 재요청과 늦은 옛 callback 이 겹치는
         // 좁은 경주에서는 검토본과 최신 요약의 출처가 갈릴 수 있고, 그때는 조회도 같이 어긋나므로 여기서만 막지 않습니다.
-        if (command.topicOrdinal != null && !hasTopic(noteId, command.topicOrdinal)) {
-            throw MeetingReviewInvalidException(MeetingReviewRejectReason.TOPIC_UNKNOWN)
-        }
+        val topicAgendaId = command.topicOrdinal?.let { topicAgenda(noteId, it) }
         val itemId = TSID.Factory.getTsid().toString()
         review.add(
             expectedReviewVersion,
@@ -67,6 +67,7 @@ class AddMeetingReviewItemHandler(
                 assignee = command.assignee,
                 due = command.due,
                 topicOrdinal = command.topicOrdinal,
+                topicAgendaId = topicAgendaId,
             ),
         )
         val snapshot = MeetingReviewSnapshot.of(reviews.save(review))
@@ -74,12 +75,19 @@ class AddMeetingReviewItemHandler(
         return Added(snapshot, itemId)
     }
 
-    private fun hasTopic(noteId: String, ordinal: Int): Boolean {
+    /**
+     * 주제 번호가 최신 요약에 있는지 보고, 그 주제가 노트 안건이면(안건 확정 요약) 안건 id 를 돌려줍니다. 옛 요약이면 null 입니다.
+     * 안건 확정 요약의 주제 번호는 안건 행의 순서라 같은 번호의 행이 그 주제입니다.
+     */
+    private fun topicAgenda(noteId: String, ordinal: Int): String? {
         val region = requests.findLatestByNoteIdRequesting(
             noteId,
             MeetingAnalysisRegion.SUMMARY,
         )?.callbackBody?.let(summaries::summary)
-        return region?.status == MeetingRegionStatus.SUCCEEDED && ordinal in region.topicOrdinals
+        if (region?.status != MeetingRegionStatus.SUCCEEDED || ordinal !in region.topicOrdinals) {
+            throw MeetingReviewInvalidException(MeetingReviewRejectReason.TOPIC_UNKNOWN)
+        }
+        return if (region.agenda?.settled == true) agendas.findAllByNoteId(noteId).getOrNull(ordinal - 1)?.id else null
     }
 
     /** 항목을 더한 검토본과 새 항목의 ID 입니다. */

@@ -4,6 +4,7 @@ import com.heymoa.note.application.dto.NoteListCursor
 import com.heymoa.note.application.dto.NoteListPage
 import com.heymoa.note.application.dto.NoteParticipantProjection
 import com.heymoa.note.application.dto.NoteTimingSnapshot
+import java.time.Instant
 
 interface NoteQueryDao {
     /** [limit] 이 null 이면 [after] 뒤의 전건(커서도 없으면 처음부터). 정렬은 DB 가 한다 — 참여자·녹음 지표는 자른 쪽에만 붙인다. */

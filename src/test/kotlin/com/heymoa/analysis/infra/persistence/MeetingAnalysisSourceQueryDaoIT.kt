@@ -1,6 +1,8 @@
 package com.heymoa.analysis.infra.persistence
 
 import com.heymoa.analysis.application.MeetingAnalysisSourceQueryDao
+import com.heymoa.note.application.AgendaRepository
+import com.heymoa.note.domain.Agenda
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
@@ -22,6 +24,8 @@ import org.hibernate.SessionFactory
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 
 class MeetingAnalysisSourceQueryDaoIT(
@@ -31,6 +35,8 @@ class MeetingAnalysisSourceQueryDaoIT(
     @Qualifier("taskScheduler") private val taskScheduler: ThreadPoolTaskScheduler,
     private val entityManagerFactory: EntityManagerFactory,
     private val fixtures: Fixtures,
+    private val agendas: AgendaRepository,
+    private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     /** 실행 상태는 변경 수로 갈린다. 실행마다 변경 수를 따로 물으면 질의 수가 실행 수를 따라간다. */
     @Test
@@ -58,6 +64,26 @@ class MeetingAnalysisSourceQueryDaoIT(
         }
 
         assertThat(queriesToRead(5)).isEqualTo(queriesToRead(1))
+    }
+
+    @Test
+    fun `분석 입력의 안건은 회의 중 확정이 만든 안건까지 정본 순서로 싣는다`() {
+        val f = fixtures.memberWithNote()
+        val written = TransactionTemplate(transactionManager).execute {
+            agendas.replaceAll(
+                f.noteId,
+                listOf(
+                    Agenda(null, f.noteId, "배포", false, emptyList()),
+                    Agenda(null, f.noteId, "채용", false, emptyList()),
+                ),
+                1,
+            )
+        }.orEmpty()
+
+        val inputs = dao.findByNoteId(f.noteId).agendas
+
+        assertThat(inputs.map { it.agendaId to it.content })
+            .containsExactlyElementsOf(written.map { requireNotNull(it.id) to it.title })
     }
 
     /** 홀수 실행은 변경 하나와 누락, 짝수 실행은 누락만. 변경 수를 잘못 세면 상태가 뒤바뀐다. */

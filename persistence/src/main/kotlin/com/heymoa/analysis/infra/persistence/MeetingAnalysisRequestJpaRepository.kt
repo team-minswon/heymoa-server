@@ -19,6 +19,25 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
     )
     fun findLatestByNoteIdRequesting(noteId: String, region: String): MeetingAnalysisRequestEntity?
 
+    /**
+     * 노트마다 [region] 을 요청했고 callback 이 도착한 요청의 세 열을 최근 순으로 냅니다. 요청 본문(전사 전체)을 읽지 않으려고 엔티티가
+     * 아니라 투영으로 받습니다. 재분석은 드물어 노트당 몇 행이고, 어느 것을 쓸지는 부르는 쪽이 영역 상태를 보고 고릅니다.
+     */
+    @Query(
+        value = "SELECT note_id AS \"noteId\", id AS \"id\", callback_body AS \"callbackBody\" " +
+            "FROM meeting_analysis_requests WHERE note_id IN (:noteIds) " +
+            "AND :region = ANY(string_to_array(requested_regions, ',')) AND callback_body IS NOT NULL " +
+            "ORDER BY note_id, created_at DESC, id DESC",
+        nativeQuery = true,
+    )
+    fun findCallbacksByNoteIdIn(noteIds: Collection<String>, region: String): List<LatestCallbackRow>
+
+    interface LatestCallbackRow {
+        val noteId: String
+        val id: String
+        val callbackBody: String
+    }
+
     /** [findLatestByNoteIdRequesting] 의 RELATIONS 에서 영역 칼럼이 [relationsOnly] 인 행을 뺀 것입니다. */
     @Query(
         value = "SELECT * FROM meeting_analysis_requests WHERE note_id = :noteId " +

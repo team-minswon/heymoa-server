@@ -17,6 +17,7 @@ class MeetingReviewItemRecord private constructor(
     val originalProposalRef: ReviewOriginalProposalRef?,
     val authoredByUserId: String?,
     val topicOrdinal: Int?,
+    val topicAgendaId: String?,
     revision: Long,
     content: String,
     included: Boolean,
@@ -97,6 +98,7 @@ class MeetingReviewItemRecord private constructor(
         due,
         decisionSet.sortedBy { it.targetId },
         topicOrdinal,
+        topicAgendaId,
     )
 
     fun update(next: MeetingReviewItem) {
@@ -131,6 +133,7 @@ class MeetingReviewItemRecord private constructor(
             item.originalProposalRef,
             item.authoredByUserId,
             item.topicOrdinal,
+            item.topicAgendaId,
             item.revision,
             item.content,
             item.included,

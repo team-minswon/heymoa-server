@@ -3,4 +3,3 @@ package com.heymoa.shared.infra
 /** 실행기·스케줄러 빈 이름. application 이 `@Async`·주입 한정자로 읽으므로 설정을 선언한 infra 밖에 둔다. */
 const val ANALYSIS_DISPATCH_EXECUTOR = "analysisDispatchExecutor"
 const val OUTBOX_KICK_EXECUTOR = "outboxKickExecutor"
-const val SUMMARY_REDISPATCH_SCHEDULER = "summaryRedispatchScheduler"

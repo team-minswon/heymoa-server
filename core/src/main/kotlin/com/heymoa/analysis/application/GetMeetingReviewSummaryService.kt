@@ -3,6 +3,7 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.dto.MeetingReviewSummary
 import com.heymoa.analysis.application.dto.MeetingTopicRelation
 import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.note.application.AgendaRepository
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.proposal.application.ReadNoteRelationsHandler
 import com.heymoa.shared.domain.MeetingAnalysisRegion
@@ -23,6 +24,7 @@ class GetMeetingReviewSummaryService(
     private val summaries: MeetingSummaryReader,
     private val factory: MeetingReviewSummaryFactory,
     private val ledger: ReadNoteRelationsHandler,
+    private val agendas: AgendaRepository,
 ) {
     @Transactional(readOnly = true)
     operator fun invoke(userId: String, noteId: String): MeetingReviewSummary {
@@ -40,6 +42,6 @@ class GetMeetingReviewSummaryService(
         } else {
             region.relations
         }
-        return factory.create(region, review.items, relations)
+        return factory.create(region, review.items, relations, agendas.findAllByNoteId(noteId))
     }
 }

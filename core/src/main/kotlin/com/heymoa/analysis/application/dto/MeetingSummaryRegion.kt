@@ -13,7 +13,11 @@ data class MeetingSummaryRegion(
     val legacy: MeetingSummaryResult?,
     val relations: List<MeetingTopicRelation>,
 ) {
-    /** 화면이 주제를 가리킬 때 쓰는 번호입니다. */
+    /** 화면이 주제를 가리킬 때 쓰는 번호입니다. 안건 확정 요약은 섹션(= 안건 행) 순서대로 1부터입니다. */
     val topicOrdinals: Set<Int>
-        get() = (agenda?.sections?.map { it.ordinal } ?: legacy?.clusters?.map { it.ordinal }).orEmpty().toSet()
+        get() = when {
+            agenda?.settled == true -> (1..agenda.sections.size).toSet()
+            agenda != null -> agenda.sections.mapNotNull { it.ordinal }.toSet()
+            else -> legacy?.clusters?.map { it.ordinal }.orEmpty().toSet()
+        }
 }

@@ -40,10 +40,12 @@ import com.heymoa.integration.application.exception.InvalidOAuthStateException
 import com.heymoa.integration.application.exception.OAuthExchangeException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.integration.application.exception.UnsupportedToolProviderException
+import com.heymoa.note.application.exception.InvalidNoteAgendasException
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteAgendaFrozenException
 import com.heymoa.note.application.exception.NoteAgendaNotFoundException
+import com.heymoa.note.application.exception.NoteAgendasClosedException
 import com.heymoa.note.application.exception.NoteAnalyzedException
 import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
@@ -290,6 +292,10 @@ class GlobalExceptionHandler {
         is NoteAgendaNotFoundException -> AppErrorType.NOT_FOUND
 
         is NoteAgendaFrozenException -> AppErrorType.MEETING_ALREADY_ENDED
+
+        is NoteAgendasClosedException -> AppErrorType.MEETING_ALREADY_ENDED
+
+        is InvalidNoteAgendasException -> AppErrorType.BAD_REQUEST
 
         is NotSessionOwnerException -> AppErrorType.NOT_SESSION_OWNER
 

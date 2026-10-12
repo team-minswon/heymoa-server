@@ -6,7 +6,6 @@ import com.heymoa.analysis.domain.Assignee
 import com.heymoa.project.application.dto.PatchProjectTaskCommand
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
-import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.domain.Project
@@ -17,7 +16,6 @@ import com.heymoa.shared.application.Patched
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
@@ -31,7 +29,6 @@ class PatchProjectTaskHandler(
     private val projects: ProjectRepository,
     private val knowledge: ProjectKnowledgeRepository,
     private val assignees: AssigneeHandler,
-    private val events: ApplicationEventPublisher,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -92,7 +89,6 @@ class PatchProjectTaskHandler(
             knowledge.saveTaskRevision(
                 ProjectTaskRevision.byChange(command.changeSource, task, command.userId, project.approvalVersion),
             )
-            events.publishEvent(ProjectKnowledgeChangedEvent(command.projectId, command.userId))
             log.info(
                 "할 일 수정 완료: userId={}, projectId={}, taskId={}, revision={}, approvalVersion={}, changeSource={}",
                 command.userId,

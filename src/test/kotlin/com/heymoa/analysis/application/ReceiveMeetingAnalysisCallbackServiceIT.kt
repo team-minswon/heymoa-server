@@ -9,6 +9,8 @@ import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
+import com.heymoa.note.application.AgendaRepository
+import com.heymoa.note.application.NoteAgendasHandler
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.domain.ProjectTask
@@ -29,6 +31,7 @@ import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.shared.infra.AnalysisRequestMetrics
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.fixture.meetingAnalysisResponse
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -77,6 +80,8 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private val events: ApplicationEventPublisher,
     private val rejection: RecordMeetingAnalysisRejectionHandler,
     private val changed: PublishMeetingAnalysisChangedHandler,
+    private val agendaHandler: NoteAgendasHandler,
+    private val agendas: AgendaRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `한도를 넘긴 뒤 온 콜백은 그대로 수락하고 지각 시각만 적으며 흐름 판정은 검토 가능입니다`() {
@@ -148,6 +153,8 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             metrics,
             responses,
             changed,
+            notes,
+            agendaHandler,
             events,
             Clock.fixed(instant, ZoneOffset.UTC),
         )
@@ -486,11 +493,71 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             .isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
     }
 
-    private fun v2Request(): String {
+    @Test
+    fun `회의 뒤 안건 확정 결과는 노트의 안건을 통째로 바꾸고 누적 콜백에서도 같은 안건을 잇는다`() {
         val f = fixtures.memberWithNote()
+        val decision = fixtures.proposals(f.noteId, ProposalKind.DECISION to "화요일에 배포한다").single().proposalId
+        val requestId = v2Request(f)
+
+        receiveV2(requestId, "RUNNING", settledSummary(decision))
+        val first = agendas.findAllByNoteId(f.noteId).single()
+        receiveV2(requestId, "TERMINAL", settledSummary(decision), relationsRegion())
+
+        val again = agendas.findAllByNoteId(f.noteId).single()
+        assertThat(again.id).isEqualTo(first.id)
+        assertThat(again.title).isEqualTo("배포")
+        assertThat(again.proposalIds).containsExactly(decision)
+        assertThat(agendas.findAsOfSequence(f.noteId)).isEqualTo(9)
+    }
+
+    @Test
+    fun `안건 확정이 다른 노트의 명제를 소속으로 실으면 콜백을 거절하고 안건은 그대로다`() {
+        val f = fixtures.memberWithNote()
+        val foreign = fixtures.proposals(fixtures.memberWithNote().noteId, ProposalKind.DECISION to "남의 결정")
+            .single().proposalId
+        val requestId = v2Request(f)
+
+        assertThatThrownBy { receiveV2(requestId, "RUNNING", settledSummary(foreign)) }
+            .isInstanceOf(AiResultInvalidException::class.java)
+
+        assertThat(agendas.findAllByNoteId(f.noteId)).isEmpty()
+        assertThat(requireNotNull(requests.findById(requestId)).callbackBody).isNull()
+    }
+
+    @Test
+    fun `회의 간 연결은 출발만 요청 범위를 보고 앞선 노트를 가리키는 도착은 그대로 받는다`() {
+        val f = fixtures.memberWithNote()
+        val source = fixtures.proposals(f.noteId, ProposalKind.DECISION to "목요일로 바꾼다").single()
+        val prior = fixtures.memberWithNote()
+        val target = fixtures.proposals(prior.noteId, ProposalKind.DECISION to "화요일에 배포한다").single()
+        val sourceRef = """{"proposalId":"${source.proposalId}","revision":${source.revision}}"""
+        val requestId = v2Request(f, """[{"reference":$sourceRef,"kind":"DECISION"}]""")
+        val targetRef = """{"noteId":"${prior.noteId}",""" +
+            """"proposalId":"${target.proposalId}","revision":${target.revision}}"""
+        val links = """"meetingLinks":[{"source":$sourceRef,"target":$targetRef,"kind":"SUPERSEDES",""" +
+            """"evidenceSequences":[1],"reason":"요일이 바뀌었다"}],""" +
+            """"agendaLinks":[{"source":{"ref":"a1"},"target":{"noteId":"${prior.noteId}","agendaId":"0HZX2K7M9Q4G1"}}]"""
+
+        receiveV2(
+            requestId,
+            "RUNNING",
+            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"$V2_RESULT",""" +
+                """"result":{"projectRelations":[],"taskChanges":[],$links}}""",
+        )
+
+        val stored = mapper.readTree(requireNotNull(requests.findById(requestId)).callbackBody)
+        assertThat(stored["regions"][0]["result"]["meetingLinks"][0]["kind"].stringValue()).isEqualTo("SUPERSEDES")
+    }
+
+    private fun settledSummary(proposalId: String) =
+        """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"$V2_RESULT",""" +
+            """"result":{"headline":"요약","decisions":[],"asOfSequence":9,"sections":[{"ref":"a1","title":"배포",""" +
+            """"completed":false,"proposalIds":["$proposalId"],"description":[],"conclusions":[],"openItems":[]}]}}"""
+
+    private fun v2Request(f: MemberWithNote = fixtures.memberWithNote(), proposals: String = "[]"): String {
         val requestId = TSID.Factory.getTsid().toString()
         val body = """{"schemaVersion":2,"requestId":"$requestId","requestedRegions":["SUMMARY","RELATIONS"],""" +
-            """"inputs":{"noteId":"${f.noteId}","projectId":"${f.projectId}","proposals":[],"utterances":[]}}"""
+            """"inputs":{"noteId":"${f.noteId}","projectId":"${f.projectId}","proposals":$proposals,"utterances":[]}}"""
         requests.save(
             MeetingAnalysisRequest.create(
                 requestId,

@@ -34,6 +34,8 @@ interface TranscriptSegmentRepository {
      */
     fun findByNoteIdAndId(noteId: String, id: String): TranscriptSegment?
 
+    fun findAllByNoteIdAndIdIn(noteId: String, ids: Collection<String>): List<TranscriptSegment>
+
     /**
      * 발화 하나를 잠그고 읽는다. 발화 단위 화자 지정의 「보고 없으면 만든다」 구간을
      * 같은 발화끼리 직렬화한다 — 안 그러면 동시 요청 하나가 유니크 위반 500 으로 끝난다.

@@ -25,6 +25,7 @@ class MeetingReviewResponseAssembler(
             assignees.resolve(snapshot.items.mapNotNull { it.assignee } + suggestedAssignees),
             suggested,
             replacementTargets.targets(noteId, suggested.values),
+            replacementTargets.taskOrigins(noteId, suggested.values),
         )
     }
 }

@@ -11,6 +11,7 @@ import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
+import com.heymoa.note.domain.Agenda
 import com.heymoa.shared.domain.ProposalKind
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -152,6 +153,51 @@ class MeetingReviewSummaryFactoryTest :
             }
         }
 
+        describe("회의 뒤 안건 확정 요약") {
+            val settled = MeetingAgendaSummaryResult(
+                "배포를 정했다",
+                listOf(MeetingAgendaSummaryResult.Sentence("목요일 배포로 정했다", listOf(decision))),
+                emptyList(),
+                asOfSequence = 9,
+            )
+            val rows = listOf(
+                Agenda(
+                    "0K9GVJT2C4A01",
+                    "0K9GVJT2C4N01",
+                    "배포",
+                    true,
+                    listOf(decision.proposalId, insight.proposalId, "0K9GVJT2C4P99"),
+                    conclusions = listOf(Agenda.Sentence("목요일에 배포한다", listOf(decision.proposalId))),
+                ),
+            )
+
+            it("주제를 안건 행에서 만들고 agendaId·완료를 싣고 검토본에 없는 명제는 뺀다") {
+                val topic = factory.create(agendaRegion(settled), reviewItems, emptyList(), rows).topics.single()
+
+                topic.agendaId shouldBe "0K9GVJT2C4A01"
+                topic.completed shouldBe true
+                topic.title shouldBe "배포"
+                topic.members.map { it.itemId } shouldBe listOf(decisionItem, insightItem)
+                topic.sentences.single().itemIds shouldBe listOf(decisionItem)
+                topic.description shouldBe emptyList()
+                topic.conclusions.single().text shouldBe "목요일에 배포한다"
+                topic.openItems shouldBe emptyList()
+            }
+
+            it("판 2 옛 모양 섹션도 설명·결론·남은 일을 나눠 싣는다") {
+                val topic = factory.create(agendaRegion(agenda()), reviewItems, emptyList()).topics.single()
+
+                topic.description.single().text shouldBe "배포 일정을 논의했다"
+                topic.conclusions.single().text shouldBe "목요일에 배포한다"
+                topic.openItems.single().itemIds shouldBe listOf(insightItem)
+            }
+
+            it("결정 문장은 그 명제가 속한 안건을 가리킨다") {
+                factory.create(agendaRegion(settled), reviewItems, emptyList(), rows).lead.single().topics shouldBe
+                    listOf(1)
+            }
+        }
+
         describe("옛 원문 요약") {
             it("클러스터와 문단을 같은 주제 모양으로 합치고 관계는 같은 규칙으로 고른다") {
                 val result = factory.create(legacyRegion(legacy()), reviewItems, listOf(supports))
@@ -191,6 +237,22 @@ class MeetingReviewSummaryFactoryTest :
                 topic.members.map { it.itemId } shouldContainExactly listOf(decisionItem, insightItem, human)
                 topic.members.last() shouldBe MeetingReviewSummary.Member(human, ProposalKind.ACTION_ITEM)
             }
+
+            it("안건 id 를 기억한 항목은 재분석으로 주제 번호가 밀려도 같은 안건에 붙는다") {
+                val settled = MeetingAgendaSummaryResult("요약", emptyList(), emptyList(), asOfSequence = 9)
+                fun row(id: String, title: String) = Agenda(id, "0K9GVJT2C4N01", title, false, emptyList())
+                val human = humanItem("0K9GVJT2C4H01", ProposalKind.ACTION_ITEM, 2, topicAgendaId = "0K9GVJT2C4A02")
+
+                // 처음에는 안건 둘의 두 번째(번호 2)에 더했고, 재분석이 첫 안건을 빼 그 안건이 번호 1 이 됐다
+                val topics = factory.create(
+                    agendaRegion(settled),
+                    reviewItems + human,
+                    emptyList(),
+                    listOf(row("0K9GVJT2C4A02", "예산")),
+                ).topics
+
+                topics.single().members.map { it.itemId } shouldContainExactly listOf("0K9GVJT2C4H01")
+            }
         }
     })
 
@@ -205,5 +267,16 @@ private fun reviewItem(itemId: String, reference: MeetingAnalysisReference, kind
     null,
 )
 
-private fun humanItem(itemId: String, kind: ProposalKind, topicOrdinal: Int?) =
-    MeetingReviewItem(itemId, 1, kind, "내용", true, emptyList(), null, "0K9GVJT2C4U01", topicOrdinal = topicOrdinal)
+private fun humanItem(itemId: String, kind: ProposalKind, topicOrdinal: Int?, topicAgendaId: String? = null) =
+    MeetingReviewItem(
+        itemId,
+        1,
+        kind,
+        "내용",
+        true,
+        emptyList(),
+        null,
+        "0K9GVJT2C4U01",
+        topicOrdinal = topicOrdinal,
+        topicAgendaId = topicAgendaId,
+    )

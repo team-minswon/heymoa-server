@@ -35,6 +35,7 @@ class PatchNoteAgendaHandler(private val edit: NoteAgendaEditHandler, private va
     fun revise(userId: String, agenda: NoteAgenda, content: String): NoteAgendaResult {
         agenda.edit(content)
         val saved = agendas.save(agenda)
+        edit.changed(saved.noteId)
         log.info("사전 안건 수정 완료: userId={}, noteId={}, agendaId={}", userId, saved.noteId, saved.id)
         return NoteAgendaResult.from(saved)
     }

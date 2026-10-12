@@ -2,12 +2,10 @@ package com.heymoa.project.application
 
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.note.application.NoteRepository
-import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.proposal.application.ReadNoteRelationsHandler
 import com.heymoa.shared.application.event.RelationChangedEvent
 import org.slf4j.LoggerFactory
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -30,7 +28,6 @@ class ApplyLateMeetingRelationsHandler(
     private val approvals: MeetingApprovalRepository,
     private val knowledge: ProjectKnowledgeRepository,
     private val ledger: ReadNoteRelationsHandler,
-    private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -80,7 +77,6 @@ class ApplyLateMeetingRelationsHandler(
         if (opened + closed == 0) return
         project.advanceApproval()
         projects.save(project)
-        events.publishEvent(ProjectKnowledgeChangedEvent(projectId, approval.approvedBy))
         log.info(
             "확정 뒤 회의 관계 반영 완료: noteId={}, approvalId={}, openedCount={}, closedCount={}, approvalVersion={}",
             event.noteId,

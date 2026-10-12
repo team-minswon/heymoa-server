@@ -14,6 +14,7 @@ class DeleteNoteAgendaService(private val edit: NoteAgendaEditHandler, private v
         edit.lockEditable(userId, noteId)
         val agenda = agendas.findByNoteIdAndId(noteId, agendaId) ?: throw NoteAgendaNotFoundException()
         agendas.delete(agenda)
+        edit.changed(noteId)
         log.info("사전 안건 삭제 완료: userId={}, noteId={}, agendaId={}", userId, noteId, agendaId)
     }
 }

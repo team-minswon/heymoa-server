@@ -14,6 +14,7 @@ class CreateNoteAgendaService(private val edit: NoteAgendaEditHandler, private v
     operator fun invoke(userId: String, noteId: String, content: String): NoteAgendaResult {
         edit.lockEditable(userId, noteId)
         val agenda = agendas.save(NoteAgenda.create(noteId, userId, content))
+        edit.changed(noteId)
         log.info("사전 안건 생성 완료: userId={}, noteId={}, agendaId={}", userId, noteId, agenda.id)
         return NoteAgendaResult.from(agenda)
     }

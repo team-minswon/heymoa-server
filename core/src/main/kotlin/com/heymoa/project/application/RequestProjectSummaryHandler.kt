@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 
 /**
- * 개념 요약 요청 행을 보관합니다. 확정·설명 수정·할 일 수정의 커밋 뒤 계기가 [request] 를 부릅니다.
+ * 개념 요약 요청 행을 보관합니다. 생성은 멈췄습니다(APP-925) — 부르던 계기를 지웠고 이 코드는 server ② 에서 지웁니다.
  * heymoa-ai 로 보내는 것은 같은 트랜잭션에 쓴 아웃박스 행입니다.
  *
  * 요약은 승인 사실의 파생 설명이라 확정 조건이 아닙니다. 보관이 실패하면 부른 쪽은 되돌리지 않습니다.

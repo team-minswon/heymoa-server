@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.MeetingAgendaSummaryResult
 import com.heymoa.analysis.application.dto.MeetingAnalysisRelationsFailedEvent
 import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
@@ -10,6 +11,12 @@ import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.note.application.NoteAgendasHandler
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.exception.InvalidNoteAgendasException
+import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.note.domain.Agenda
+import com.heymoa.note.domain.AgendaSettlement
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.exception.AiResultInvalidException
@@ -34,6 +41,8 @@ class ReceiveMeetingAnalysisCallbackService(
     private val metrics: AnalysisRequestMetrics,
     private val responses: MeetingAnalysisResponseReadPort,
     private val changed: PublishMeetingAnalysisChangedHandler,
+    private val notes: NoteRepository,
+    private val agendas: NoteAgendasHandler,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
@@ -92,6 +101,8 @@ class ReceiveMeetingAnalysisCallbackService(
                 reviews.ensure(request.noteId, fromRelations)
             }
         }
+        val summary = command.results[MeetingAnalysisRegion.SUMMARY] as? MeetingAgendaSummaryResult
+        if (summary?.settled == true) settleAgendas(requestId, request.noteId, summary)
         changed(request.noteId)
         val succeeded = command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED }
         val failed = command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED }
@@ -106,6 +117,36 @@ class ReceiveMeetingAnalysisCallbackService(
             lifecycle.completed(requestId, request.noteId, command.receipt.runId, succeeded, failed, request.createdAt)
         } else {
             lifecycle.progressed(requestId, request.noteId, command.receipt.runId, succeeded, failed)
+        }
+    }
+
+    /**
+     * 회의 뒤 안건 확정 결과로 노트의 안건 목록을 통째로 바꿉니다. 같은 요청의 누적 callback 은 같은 ref 를 같은 안건으로 풀어
+     * 여러 번 와도 안건 id 가 그대로입니다. 잠금 순서는 검토본 만들기와 같은 요청 → 노트입니다. 규칙을 어기면 callback 전체를
+     * 거절하고, 그 거절은 이 트랜잭션과 함께 저장된 원문도 되돌립니다.
+     */
+    private fun settleAgendas(requestId: String, noteId: String, summary: MeetingAgendaSummaryResult) {
+        notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
+        // 새 분석 요청은 노트를 잠그고 만들어지므로, 잠근 뒤에 최신인지 봐야 늦게 온 옛 요청이 그 사이 생긴 새 요청의 안건을 덮지 않습니다
+        if (requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.SUMMARY)?.id != requestId) return
+        val drafts = summary.sections.map { section ->
+            fun List<MeetingAgendaSummaryResult.Sentence>.ids() =
+                map { sentence -> Agenda.Sentence(sentence.text, sentence.proposals.map { it.proposalId }) }
+            AgendaSettlement.Draft(
+                section.agendaId,
+                section.ref,
+                section.title,
+                section.completed,
+                checkNotNull(section.proposalIds) { "확정 결과 섹션에 소속 명제가 없습니다" },
+                section.description.ids(),
+                section.conclusions.ids(),
+                section.openItems.ids(),
+            )
+        }
+        try {
+            agendas.replace(noteId, drafts, summary.asOfSequence, AgendaSettlement.Writer.Analysis(requestId))
+        } catch (rejected: InvalidNoteAgendasException) {
+            throw AiResultInvalidException(requestId, rules = rejected.rules)
         }
     }
 

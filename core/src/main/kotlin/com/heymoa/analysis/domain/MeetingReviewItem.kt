@@ -21,6 +21,11 @@ data class MeetingReviewItem(
     val decisions: List<ReviewDecision> = emptyList(),
     /** 사람이 주제 안에서 추가한 항목의 소속 주제 번호(SUMMARY 클러스터 `ordinal`). 만들 때만 정해진다. */
     val topicOrdinal: Int? = null,
+    /**
+     * 그 주제가 노트 안건이면 안건 id. 만들 때만 정해진다. 재분석이 안건을 빼거나 더해 주제 번호가 밀려도 같은 안건에 붙도록
+     * 번호 대신 이것으로 찾는다. 옛 요약(안건 확정 전)의 주제에는 없다.
+     */
+    val topicAgendaId: String? = null,
 ) {
     init {
         // 사용자 입력은 DTO 가 먼저 막는다. 여기는 코드가 잘못 만든 항목을 잡는 가드다.

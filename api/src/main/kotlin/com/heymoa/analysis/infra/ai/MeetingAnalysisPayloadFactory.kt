@@ -3,10 +3,13 @@ package com.heymoa.analysis.infra.ai
 import com.heymoa.analysis.application.MeetingAnalysisPayloadPort
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
 import com.heymoa.analysis.application.dto.MeetingAssigneeReference
+import com.heymoa.analysis.application.dto.PriorNote
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.note.domain.Agenda
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.infra.AnalysisProperties
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
@@ -29,6 +32,7 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
         source: MeetingAnalysisSource,
         requestedBy: String,
         stage: MeetingAnalysisStage,
+        priorNotes: List<PriorNote>,
     ): String {
         val facts = source.contents
         val ended = source.meetingStatus == MeetingStatus.ENDED
@@ -77,7 +81,7 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
                 owner?.let { (type, id) -> mapOf("type" to type, "id" to id, "name" to participant.name) }
             }.distinct(),
             "agendas" to facts.agendas.map { mapOf("agendaId" to it.agendaId, "content" to it.content) },
-        )
+        ) + priorNotesOf(stage, priorNotes)
         return mapper.writeValueAsString(
             listOfNotNull(
                 stage.schemaVersion?.let { "schemaVersion" to it },
@@ -88,6 +92,47 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
                 "callbackUrl" to "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/meeting-analyses/$requestId",
                 "inputs" to inputs,
             ).toMap(),
+        )
+    }
+
+    /** 회의 간 연결(APP-827)의 입력. 판 2 의 RELATIONS 를 요청할 때만 싣습니다. */
+    private fun priorNotesOf(stage: MeetingAnalysisStage, notes: List<PriorNote>): Map<String, Any?> {
+        // 앞선 노트가 없으면(설정으로 꺼졌거나 첫 회의) 키를 싣지 않습니다. 옛 heymoa-ai 는 모르는 칸을 거절합니다
+        if (stage.schemaVersion == null || MeetingAnalysisRegion.RELATIONS !in stage.regions || notes.isEmpty()) {
+            return emptyMap()
+        }
+        fun sentences(sentences: List<Agenda.Sentence>) =
+            sentences.map { mapOf("text" to it.text, "proposalIds" to it.proposalIds) }
+        return mapOf(
+            "priorNotes" to notes.map { note ->
+                mapOf(
+                    "noteId" to note.noteId,
+                    "startedAt" to note.startedAt.toString(),
+                    "agendas" to note.agendas.map { agenda ->
+                        mapOf(
+                            "agendaId" to agenda.id,
+                            "title" to agenda.title,
+                            "completed" to agenda.completed,
+                            "proposalIds" to agenda.proposalIds,
+                            "description" to sentences(agenda.description),
+                            "conclusions" to sentences(agenda.conclusions),
+                            "openItems" to sentences(agenda.openItems),
+                        )
+                    },
+                    "proposals" to note.proposals.map { proposal ->
+                        mapOf(
+                            "reference" to mapOf("proposalId" to proposal.proposalId, "revision" to proposal.revision),
+                            "kind" to proposal.kind,
+                            "content" to proposal.content,
+                            "status" to proposal.status,
+                            "evidence" to proposal.evidence.map {
+                                mapOf("sequence" to it.sequence, "speakerId" to it.speakerId, "text" to it.text)
+                            },
+                        )
+                    },
+                    "speakers" to note.speakers.map { mapOf("id" to it.id, "name" to it.name) },
+                )
+            },
         )
     }
 
