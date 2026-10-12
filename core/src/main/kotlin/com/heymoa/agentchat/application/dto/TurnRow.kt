@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.application.dto
 
+import com.heymoa.agentchat.domain.ApprovalCard
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import java.time.Instant
@@ -24,6 +25,8 @@ sealed interface TurnRow {
         val refs: List<ScopeRef>?,
         override val at: Instant,
         val resolves: Resolution? = null,
+        /** 승인 행만. 그 승인의 카드 내용이라 새로고침 뒤에도 결정된 카드를 다시 그린다. */
+        val card: ApprovalCard? = null,
     ) : TurnRow
 
     data class Assistant(val content: String, val refs: List<ScopeRef>, override val at: Instant) : TurnRow

@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.infra.persistence
 
+import com.heymoa.agentchat.domain.ApprovalCard
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalDecision
 import com.heymoa.agentchat.domain.ToolApprovalStatus
@@ -40,6 +41,9 @@ class ToolApprovalEntity private constructor(
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     val args: String?,
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    val card: ApprovalCard?,
 ) : AuditableJpaEntity() {
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
@@ -81,6 +85,7 @@ class ToolApprovalEntity private constructor(
         resolvedAt = resolvedAt,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        card = card,
     )
 
     companion object {
@@ -92,6 +97,7 @@ class ToolApprovalEntity private constructor(
             approval.tool,
             approval.summary,
             approval.args,
+            approval.card,
         ).also { it.reflect(approval) }
     }
 }

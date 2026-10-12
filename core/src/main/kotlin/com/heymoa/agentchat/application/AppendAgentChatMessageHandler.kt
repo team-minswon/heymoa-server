@@ -46,6 +46,7 @@ class AppendAgentChatMessageHandler(private val agentChatMessageRepository: Agen
                 row.status,
                 row.url,
                 row.refs,
+                row.card,
             ),
         )
     }

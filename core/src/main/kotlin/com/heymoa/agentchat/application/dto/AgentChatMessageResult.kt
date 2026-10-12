@@ -33,6 +33,7 @@ data class AgentChatMessageResult(
                         decision = projection.toolDecision,
                         status = projection.toolStatus,
                         url = projection.toolUrl,
+                        card = projection.toolCard,
                     )
                 } else {
                     null

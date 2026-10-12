@@ -6,6 +6,7 @@ import com.heymoa.shared.infra.ANALYSIS_DISPATCH_EXECUTOR
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.shared.infra.SUMMARY_REDISPATCH_SCHEDULER
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.DisposableBean
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.TaskExecutor
 import org.springframework.core.task.TaskRejectedException
@@ -15,12 +16,18 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
 import java.time.Clock
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 개념 요약의 계기입니다. 근거가 바뀐 커밋 뒤에 요청을 시도하고, 요청할지는 [RequestProjectSummaryHandler.request] 가 정합니다.
  *
  * 원본 읽기와 요청 보관을 이벤트를 낸 스레드가 기다리지 않게 분석 전송 executor 로 넘깁니다. 회의 분석 요청 보관과 같은 풀을
  * 씁니다 — 둘 다 커밋 뒤의 배경 일이고 서로 순서가 없습니다.
+ *
+ * 같은 프로젝트의 변경은 [AnalysisProperties.summaryRedispatchDelay] 동안 조용해진 뒤 마지막 것 하나로 요청합니다. 에이전트
+ * 일괄 수정처럼 항목마다 커밋하는 버스트에 커밋마다 접수를 띄우면, 접수끼리·뒤따르는 항목 커밋과 프로젝트 잠금을 다퉈 직렬화
+ * 실패와 낡은 판 충돌이 나고 판마다 요청이 하나씩 쌓였습니다(APP-1059). 요청은 실행 시점의 최신 판을 읽으므로 마지막 하나면
+ * 됩니다.
  */
 @Component
 class RequestProjectSummaryOnKnowledgeChanged(
@@ -29,12 +36,42 @@ class RequestProjectSummaryOnKnowledgeChanged(
     @Qualifier(SUMMARY_REDISPATCH_SCHEDULER) private val scheduler: TaskScheduler,
     private val properties: AnalysisProperties,
     private val clock: Clock,
-) {
+) : DisposableBean {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    /** 프로젝트마다 아직 요청하지 않은 마지막 변경입니다. 값은 동일성으로 비교해 더 늦은 변경이 왔는지 가립니다. */
+    private val latest = ConcurrentHashMap<String, Pending>()
+
+    private class Pending(val event: ProjectKnowledgeChangedEvent)
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     fun on(event: ProjectKnowledgeChangedEvent) {
-        dispatch(event, 0)
+        val pending = Pending(event)
+        latest[event.projectId] = pending
+        try {
+            // 시각이 되었을 때 그사이 더 늦은 변경이 왔으면 그 변경의 예약이 요청합니다
+            scheduler.schedule(
+                { if (latest.remove(event.projectId, pending)) dispatch(event, 0) },
+                clock.instant().plus(properties.summaryRedispatchDelay),
+            )
+        } catch (rejected: TaskRejectedException) {
+            latest.remove(event.projectId, pending)
+            log.warn(
+                "개념 요약 요청 예약 실패: projectId={}, exception={}",
+                event.projectId,
+                rejected.javaClass.simpleName,
+            )
+        }
+    }
+
+    /**
+     * 종료할 때 아직 조용해지기를 기다리던 변경을 이 스레드에서 바로 요청합니다. 이 빈이 쓰는 executor·스케줄러보다 먼저 닫히고,
+     * 둘 다 남은 일을 기다리지 않아 그대로 두면 그 프로젝트의 요약이 다음 변경까지 낡습니다. 경합은 재요청 없이 포기로 남깁니다.
+     */
+    override fun destroy() {
+        latest.keys.forEach { projectId ->
+            latest.remove(projectId)?.let { request(it.event, properties.summaryRedispatchRounds) }
+        }
     }
 
     private fun dispatch(event: ProjectKnowledgeChangedEvent, round: Int) {

@@ -53,14 +53,15 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
         )
         val event = ProjectKnowledgeChangedEvent("0HZX2K7M9Q4AE", "0HZX2K7M9Q4AU")
 
-        class Rig(failures: List<Throwable?>, rejectFirst: Int = 0, schedulerRejects: Boolean = false) {
+        class Rig(failures: List<Throwable?>, rejectFirst: Int = 0, schedulerAccepts: Int = Int.MAX_VALUE) {
             val scheduled = mutableListOf<Pair<Runnable, Instant>>()
             val handler = mockk<RequestProjectSummaryHandler>()
             private var rejects = rejectFirst
             private val queue = ArrayDeque(failures)
+            private var accepts = schedulerAccepts
             private val scheduler = mockk<TaskScheduler> {
                 every { schedule(any<Runnable>(), any<Instant>()) } answers {
-                    if (schedulerRejects) throw TaskRejectedException("scheduler shut down")
+                    if (accepts-- <= 0) throw TaskRejectedException("scheduler shut down")
                     scheduled += firstArg<Runnable>() to secondArg<Instant>()
                     mockk<ScheduledFuture<*>>()
                 }
@@ -93,6 +94,7 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
                 val rig = Rig(listOf(lockFailure()))
 
                 rig.listener.on(event)
+                rig.runNextScheduled()
 
                 rig.scheduled shouldHaveSize 1
                 rig.scheduled[0].second shouldBe now.plus(Duration.ofSeconds(2))
@@ -107,6 +109,7 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
             it("예약된 재요청이 돌면 같은 이벤트로 접수를 다시 부른다") {
                 val rig = Rig(listOf(lockFailure()))
                 rig.listener.on(event)
+                rig.runNextScheduled()
 
                 rig.runNextScheduled()
 
@@ -118,6 +121,7 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
                 val rig = Rig(List(10) { lockFailure() })
 
                 rig.listener.on(event)
+                rig.runNextScheduled()
                 rig.runNextScheduled()
                 rig.runNextScheduled()
 
@@ -134,6 +138,7 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
                 val rig = Rig(emptyList(), rejectFirst = 1)
 
                 rig.listener.on(event)
+                rig.runNextScheduled()
                 rig.scheduled shouldHaveSize 1
                 verify(exactly = 0) { rig.handler.request(any(), any()) }
                 rig.runNextScheduled()
@@ -145,9 +150,10 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
 
         describe("스케줄러가 예약을 거부하면(종료 중)") {
             it("예외를 밖으로 내보내지 않고 포기 WARN 을 남긴다") {
-                val rig = Rig(listOf(lockFailure()), schedulerRejects = true)
+                val rig = Rig(listOf(lockFailure()), schedulerAccepts = 1)
 
                 rig.listener.on(event)
+                rig.runNextScheduled()
 
                 rig.scheduled.shouldBeEmpty()
                 appender.list.filter { it.level == Level.ERROR }.shouldBeEmpty()
@@ -156,11 +162,47 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
             }
         }
 
+        describe("같은 프로젝트의 변경이 몰리면") {
+            it("조용해진 뒤 마지막 변경으로 한 번만 요청한다") {
+                val rig = Rig(emptyList())
+                val last = event.copy(requestedBy = "0HZX2K7M9Q4AV")
+
+                rig.listener.on(event)
+                rig.listener.on(event)
+                rig.listener.on(last)
+                repeat(3) { rig.runNextScheduled() }
+
+                verify(exactly = 1) { rig.handler.request(any(), any()) }
+                verify(exactly = 1) { rig.handler.request(last.projectId, last.requestedBy) }
+            }
+
+            it("기다리는 중에 종료되면 바로 한 번 요청하고 남은 예약은 다시 요청하지 않는다") {
+                val rig = Rig(emptyList())
+
+                rig.listener.on(event)
+                rig.listener.destroy()
+                rig.runNextScheduled()
+
+                verify(exactly = 1) { rig.handler.request(event.projectId, event.requestedBy) }
+            }
+
+            it("예약이 거부되면 예외를 내보내지 않고 WARN 을 남긴다") {
+                val rig = Rig(emptyList(), schedulerAccepts = 0)
+
+                rig.listener.on(event)
+
+                appender.list.single().formattedMessage shouldContain
+                    "개념 요약 요청 예약 실패: projectId=0HZX2K7M9Q4AE, exception=TaskRejectedException"
+                verify(exactly = 0) { rig.handler.request(any(), any()) }
+            }
+        }
+
         describe("재요청할 일이 아닌 실패는") {
             it("접수하려던 판이 낡은 충돌은 WARN 이고 재요청하지 않는다") {
                 val rig = Rig(listOf(ProjectKnowledgeConflictException()))
 
                 rig.listener.on(event)
+                rig.runNextScheduled()
 
                 rig.scheduled.shouldBeEmpty()
                 appender.list.map { it.level } shouldBe listOf(Level.WARN)
@@ -170,6 +212,7 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
                 val rig = Rig(listOf(IllegalStateException("예상 못 한 실패")))
 
                 rig.listener.on(event)
+                rig.runNextScheduled()
 
                 rig.scheduled.shouldBeEmpty()
                 appender.list.filter { it.level == Level.ERROR } shouldHaveSize 1
@@ -181,6 +224,7 @@ class RequestProjectSummaryOnKnowledgeChangedTest :
                 val rig = Rig(emptyList())
 
                 rig.listener.on(event)
+                rig.runNextScheduled()
 
                 rig.scheduled.shouldBeEmpty()
                 appender.list.shouldBeEmpty()
