@@ -13,7 +13,7 @@ flowchart TD
   api["<b>api</b><br/>REST · SSE · MCP · OAuth<br/>큐 소비자 · 스케줄러"]
   realtime["<b>realtime</b><br/>STOMP · 노트 토픽<br/>전사 스트림 런타임"]
   persistence["<b>persistence</b><br/>엔티티 · Repository/Dao<br/>Querydsl · Flyway"]
-  infra["<b>infra</b><br/>S3 오디오 저장소"]
+  infra["<b>infra</b><br/>S3 오디오 저장소<br/>PostHog 제품 사건"]
 
   core["<b>core</b><br/>도메인 · 유스케이스 · 포트<br/>이벤트 · shared"]
 
@@ -60,6 +60,7 @@ flowchart LR
   pyannote["pyannote"]
   soniox["Soniox"]
   s3[("S3")]
+  posthog["PostHog"]
 
   web -->|"REST · SSE"| api
   web -->|"STOMP"| realtime
@@ -70,6 +71,7 @@ flowchart LR
   realtime --> s3
   jar --> db
   jar --> valkey
+  jar -->|"제품 사건"| posthog
 ```
 
 ## 모듈 설명
@@ -78,7 +80,7 @@ flowchart LR
 |---|---|---|
 | `core` | 도메인 모델(JPA를 모름), 유스케이스(Service)·Handler·Dao 인터페이스·포트, 이벤트와 동기 리스너, `shared` | 없음 |
 | `persistence` | 엔티티와 매핑, Repository·Dao 구현, Querydsl, **Flyway 마이그레이션** | `core` |
-| `infra` | 둘 이상의 모듈이 쓰는 외부 어댑터(S3 오디오 저장소) | `core` |
+| `infra` | 둘 이상의 모듈이 쓰는 외부 어댑터(S3 오디오 저장소, PostHog 제품 사건) | `core` |
 | `api` | REST·SSE·MCP·OAuth 컨트롤러와 DTO, 보안 체인, 예외 핸들러, 큐 소비자, 시계 스케줄러, api만 쓰는 외부 어댑터 | `core` |
 | `realtime` | STOMP·노트 토픽, 전사 스트림 런타임, 리스·드레인 스케줄러, Soniox·ECS 클라이언트 | `core` |
 | 루트(조립) | `Application`, `application.yml`, 둘 이상의 모듈이 걸치는 설정, 서버 전체 컨텍스트 테스트 | 전부 |

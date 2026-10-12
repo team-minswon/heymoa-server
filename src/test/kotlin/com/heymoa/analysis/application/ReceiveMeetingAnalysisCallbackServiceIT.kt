@@ -12,6 +12,7 @@ import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
 import com.heymoa.note.application.AgendaRepository
 import com.heymoa.note.application.NoteAgendasHandler
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
@@ -78,6 +79,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private val transactions: PlatformTransactionManager,
     private val responses: MeetingAnalysisResponseReader,
     private val events: ApplicationEventPublisher,
+    private val productEvent: RecordNoteProductEventHandler,
     private val rejection: RecordMeetingAnalysisRejectionHandler,
     private val changed: PublishMeetingAnalysisChangedHandler,
     private val agendaHandler: NoteAgendasHandler,
@@ -157,6 +159,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             agendaHandler,
             events,
             Clock.fixed(instant, ZoneOffset.UTC),
+            productEvent,
         )
         return { id, command ->
             TransactionTemplate(transactions).executeWithoutResult {

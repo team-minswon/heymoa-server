@@ -2,6 +2,9 @@ package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.application.dto.ActiveAgentDelegation
 import com.heymoa.agentdelegation.domain.AgentCredential
+import com.heymoa.shared.application.ProductEvent
+import com.heymoa.shared.application.ProductEventName
+import com.heymoa.shared.application.ProductEvents
 import com.heymoa.workspace.application.WorkspaceMemberRepository
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -25,6 +28,7 @@ class ResolveAgentDelegationHandler(
     private val workspaceMemberRepository: WorkspaceMemberRepository,
     private val tokenCodec: AgentTokenCodec,
     private val oauthAuthorizations: AgentOAuthAuthorizations?,
+    private val productEvents: ProductEvents,
 ) {
     /**
      * 거절은 전부 null 이다 — 없는 토큰·회수·만료·멤버 아님을 부르는 쪽이 가르면 응답이 그 차이를 흘린다.
@@ -77,8 +81,15 @@ class ResolveAgentDelegationHandler(
     fun markUsed(delegationId: String, now: Instant): Boolean {
         val delegation = checkNotNull(delegationRepository.findByIdForUpdate(delegationId))
         if (!delegation.isActive(now)) return false
+        // 위임 행을 잠근 채 보므로 동시 요청 둘이 같이 「처음」이 되지 않는다. 매 요청을 보내면 무료 상한을 넘긴다(APP-1071)
+        val first = delegation.lastUsedAt == null
         delegation.touch(now)
         delegationRepository.save(delegation)
+        if (first) {
+            productEvents.record(
+                ProductEvent(ProductEventName.AGENT_FIRST_USED, delegation.userId, delegation.workspaceId),
+            )
+        }
         return true
     }
 }

@@ -13,11 +13,13 @@ import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteAgendasHandler
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.note.application.exception.InvalidNoteAgendasException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.Agenda
 import com.heymoa.note.domain.AgendaSettlement
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
+import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.reject
@@ -45,6 +47,7 @@ class ReceiveMeetingAnalysisCallbackService(
     private val agendas: NoteAgendasHandler,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
+    private val productEvent: RecordNoteProductEventHandler,
 ) {
     @Transactional
     operator fun invoke(requestId: String, command: ReceiveMeetingAnalysisCommand) {
@@ -115,6 +118,17 @@ class ReceiveMeetingAnalysisCallbackService(
         }
         if (terminal) {
             lifecycle.completed(requestId, request.noteId, command.receipt.runId, succeeded, failed, request.createdAt)
+            // 요청 단계마다 한 번씩 난다. 「분석 결과가 생성된 회의」는 요약을 요청한 것(summary=true)만 센다(APP-1071)
+            productEvent(
+                ProductEventName.MEETING_ANALYSIS_COMPLETED,
+                request.noteId,
+                request.requestedBy,
+                mapOf(
+                    "summary" to (MeetingAnalysisRegion.SUMMARY in request.requestedRegions),
+                    "succeeded_regions" to succeeded,
+                    "failed_regions" to failed,
+                ),
+            )
         } else {
             lifecycle.progressed(requestId, request.noteId, command.receipt.runId, succeeded, failed)
         }

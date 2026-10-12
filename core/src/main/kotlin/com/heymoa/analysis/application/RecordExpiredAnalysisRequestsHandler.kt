@@ -1,6 +1,8 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
+import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.shared.infra.AnalysisRequestMetrics
@@ -23,6 +25,7 @@ class RecordExpiredAnalysisRequestsHandler(
     private val metrics: AnalysisRequestMetrics,
     private val meetingLog: MeetingAnalysisLifecycle,
     private val changed: PublishMeetingAnalysisChangedHandler,
+    private val productEvent: RecordNoteProductEventHandler,
 ) {
     /** 새로 적은 행 수(회의 + 프로젝트). */
     @Transactional
@@ -31,7 +34,16 @@ class RecordExpiredAnalysisRequestsHandler(
             .filter { meetings.markExpired(it, now) == 1 }
         val meeting = expired.size
         // 만료는 커밋이 아니라 시간이 바꾸는 상태이므로 기록하는 이 시점에 알립니다
-        expired.mapNotNull { meetings.findById(it)?.noteId }.distinct().forEach(changed::invoke)
+        val expiredRequests = expired.mapNotNull { meetings.findById(it) }
+        expiredRequests.map { it.noteId }.distinct().forEach(changed::invoke)
+        expiredRequests.forEach {
+            productEvent(
+                ProductEventName.MEETING_ANALYSIS_FAILED,
+                it.noteId,
+                it.requestedBy,
+                mapOf("reason" to "expired"),
+            )
+        }
         // 카운터는 커밋 뒤에만 올린다 — 롤백되면 행에 남는 것이 없는데 수만 늘면 다음 주기가 같은 행을 또 센다
         if (meeting > 0) {
             afterCommit { metrics.expired(AnalysisRequestMetrics.KIND_MEETING, meeting) }

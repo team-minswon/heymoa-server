@@ -3,6 +3,9 @@ package com.heymoa.workspace.application
 import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
+import com.heymoa.shared.application.ProductEvent
+import com.heymoa.shared.application.ProductEventName
+import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.WebLinks
 import com.heymoa.shared.application.email.EmailSendPort
 import com.heymoa.shared.domain.MailKind
@@ -36,6 +39,7 @@ class InvitationEmailConsumer(
     private val web: WebProperties,
     private val clock: Clock,
     private val mailMetrics: MailMetrics,
+    private val productEvents: ProductEvents,
 ) : MessageConsumer {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -101,6 +105,10 @@ class InvitationEmailConsumer(
         invitation.markEmailSent(now)
         // 토큰 재발급과 발송 표시 두 변경을 보낸 뒤 한 번에 저장한다. 발송이 던지면 저장 없이 롤백된다
         workspaceInvitationRepository.save(invitation)
+        // 「초대 합류율」의 분모(정상 전달된 초대)다. web 의 `invite_sent` 는 누른 순간이라 발송 실패도 센다(APP-1071)
+        productEvents.record(
+            ProductEvent(ProductEventName.INVITATION_EMAIL_SENT, invitation.inviterUserId, invitation.workspaceId),
+        )
     }
 
     /**

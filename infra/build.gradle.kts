@@ -11,4 +11,6 @@ dependencies {
     // S3AudioObjectStore 가 쓴다(APP-990). 루트가 이미 같은 버전으로 선언하는 것이라 새 의존성이 아니다
     implementation(platform(libs.aws.sdk.bom))
     implementation("software.amazon.awssdk:s3")
+    // PostHogProductEventSender 가 주입받은 RestClient 로 보낸다(APP-1071). Boot BOM 이 관리하는 같은 버전이라 새 의존성이 아니다
+    implementation("org.springframework:spring-web")
 }

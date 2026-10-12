@@ -3,6 +3,9 @@ package com.heymoa.auth.application
 import com.heymoa.auth.application.dto.OAuth2LoginResult
 import com.heymoa.auth.domain.DesktopAuthFlow
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
+import com.heymoa.shared.application.ProductEvent
+import com.heymoa.shared.application.ProductEventName
+import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.shared.infra.DesktopAuthProperties
 import com.heymoa.workspace.application.WorkspaceAccessHandler
@@ -20,6 +23,7 @@ class DesktopAuthHandler(
     private val clock: Clock,
     private val issueSessionHandler: IssueSessionHandler,
     private val workspaceAccessHandler: WorkspaceAccessHandler,
+    private val productEvents: ProductEvents,
 ) {
     @Transactional
     fun deleteExpired(): Int = repository.deleteExpired(clock.instant(), properties.cleanupBatchSize)
@@ -121,7 +125,10 @@ class DesktopAuthHandler(
         }
         flow.consume()
         repository.save(flow)
-        return issueSessionHandler.issue(requireNotNull(flow.userId), ipAddress, userAgent)
+        val userId = requireNotNull(flow.userId)
+        // 데스크톱 앱 안에서 로그인을 마친 순간이다. web 의 `desktop_download_clicked` 다음 단계(APP-1071)
+        productEvents.record(ProductEvent(ProductEventName.DESKTOP_LOGIN_COMPLETED, userId))
+        return issueSessionHandler.issue(userId, ipAddress, userAgent)
     }
 
     @Transactional

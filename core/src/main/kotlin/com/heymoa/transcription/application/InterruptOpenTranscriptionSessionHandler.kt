@@ -1,9 +1,11 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.Traffic
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
@@ -26,6 +28,7 @@ class InterruptOpenTranscriptionSessionHandler(
     private val eventPublisher: ApplicationEventPublisher,
     private val segmentRepository: TranscriptSegmentRepository,
     private val metrics: TranscriptionMetrics,
+    private val productEvent: RecordNoteProductEventHandler,
 ) {
     /** ACTIVE만 봉인하고 알린다. READY에는 남은 오디오가 없다. */
     fun interrupt(
@@ -54,6 +57,12 @@ class InterruptOpenTranscriptionSessionHandler(
             note.seal(RecordingSeal.TRUNCATED)
             // 닫은 쪽이 센다. 스트림이 사라졌으면 달리 셀 곳이 없고, 살아 있어 접는 부착은 세지 않는다
             metrics.sessionInterrupted(reason, Duration.between(session.startedAt ?: closedAt, closedAt), traffic)
+            productEvent(
+                ProductEventName.RECORDING_INTERRUPTED,
+                noteId,
+                session.startedByUserId,
+                mapOf("reason" to reason.name.lowercase()),
+            )
             // 스트림이 나중에 봉인하거나 이미 사라졌어도, 종료 소비자는 이 트랜잭션에서 값을 본다.
             if (audioObjectRepository.existsByNoteId(noteId)) note.markAudioRetained()
         }
