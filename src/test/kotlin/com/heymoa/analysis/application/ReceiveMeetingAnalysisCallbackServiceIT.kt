@@ -532,7 +532,8 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         val target = fixtures.proposals(prior.noteId, ProposalKind.DECISION to "화요일에 배포한다").single()
         val sourceRef = """{"proposalId":"${source.proposalId}","revision":${source.revision}}"""
         val requestId = v2Request(f, """[{"reference":$sourceRef,"kind":"DECISION"}]""")
-        val targetRef = """{"noteId":"${prior.noteId}","proposalId":"${target.proposalId}","revision":${target.revision}}"""
+        val targetRef = """{"noteId":"${prior.noteId}",""" +
+            """"proposalId":"${target.proposalId}","revision":${target.revision}}"""
         val links = """"meetingLinks":[{"source":$sourceRef,"target":$targetRef,"kind":"SUPERSEDES",""" +
             """"evidenceSequences":[1],"reason":"요일이 바뀌었다"}],""" +
             """"agendaLinks":[{"source":{"ref":"a1"},"target":{"noteId":"${prior.noteId}","agendaId":"0HZX2K7M9Q4G1"}}]"""
