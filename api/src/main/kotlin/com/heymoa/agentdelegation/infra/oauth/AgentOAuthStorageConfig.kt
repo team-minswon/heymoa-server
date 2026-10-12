@@ -1,7 +1,6 @@
 package com.heymoa.agentdelegation.infra.oauth
 
 import com.heymoa.agentdelegation.application.AgentTokenCodec
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.jdbc.core.JdbcTemplate
@@ -20,7 +19,6 @@ import org.springframework.security.oauth2.server.authorization.settings.Authori
  * APP-886). 동의는 기억하지 않는다.
  */
 @Configuration
-@ConditionalOnBooleanProperty("agent-oauth.enabled")
 class AgentOAuthStorageConfig {
     @Bean
     fun registeredClientRepository(jdbcTemplate: JdbcTemplate): RegisteredClientRepository =

@@ -10,8 +10,7 @@
 spring:
   profiles:
     active: local
-  # 외부 에이전트 OAuth 인가 서버(APP-885)의 Boot 자동 구성을 뺀다. 의존만 있어도 서명 키를 만들고 빈을 올려
-  # `agent-oauth.enabled: false` 인 운영이 지금과 달라진다. 켜졌을 때는 `AgentOAuthStorageConfig` 가 직접 올린다
+  # 외부 에이전트 OAuth 인가 서버(APP-885)의 Boot 자동 구성을 뺀다. 서명 키·저장소는 `AgentOAuthStorageConfig` 가 직접 올린다
   autoconfigure:
     exclude:
       - org.springframework.boot.security.oauth2.server.authorization.autoconfigure.servlet.OAuth2AuthorizationServerAutoConfiguration
@@ -177,9 +176,6 @@ analysis:
   # 분석 요청 뒤 콜백이 이만큼 안 오면 흐름 상태가 분석 실패다(APP-730). 요청은 큐로 가서(APP-752) ai 가 자리가
   # 날 때 집으므로, 큐 대기 SLO 5분 + ai 한 판 기한 300초(APP-735) + 여유 2분이다. 둘 중 하나를 바꾸면 같이 바꾼다
   request-timeout: PT12M
-  # 판 2 두 단계 요청(요청 A 는 회의 종료 즉시, 요청 B 는 화자 분리 뒤 담당만). heymoa-ai 가 판 2 를 처리하게 배포된 뒤에
-  # 켠다. 끄면 지금처럼 화자 분리를 기다린 요청 하나이고, 이미 보관된 판 2 요청은 그대로 끝난다
-  two-phase: false
   # 판 2 요청 A 의 프로젝트 대비(RELATIONS)만 실패하면 RELATIONS 만 다시 요청하는 노트당 횟수. 0 이면 다시 요청하지 않는다.
   # heymoa-ai 는 모델 호출 단위로만 재시도하므로 겹치지 않는다. 입력이 커서 실패한 것(INPUT_TOO_LARGE)은 다시 요청하지 않는다
   relations-retry-attempts: 2
@@ -199,11 +195,6 @@ analysis:
   # 무작위로 쉰다. 쉬는 동안 analysis-dispatch 스레드(둘)를 잡으므로 backoff 를 키우면 접수 큐가 길어진다
   capture-retry-attempts: 3
   capture-retry-backoff: PT0.04S
-  # 접수가 위 재시도를 다 쓰고도 경합에 지거나 접수 큐가 차서 거부되면 이 간격으로 요약을 다시 요청한다(APP-833). 다시 요청하는 일은
-  # 실행 시점의 최신 판으로 접수하고 이미 그 판으로 요청했으면 아무것도 안 해서, 마지막 변경의 요청 하나만 살아남으면 요약은
-  # 변경이 멈춘 뒤 최신으로 간다. 간격은 버스트가 몇 초 이어져도 한 바퀴를 넘기는 길이로 잡았다. 개념 요약 생성은 멈춰 지금은 아무도 읽지 않는다(APP-925, server ② 에서 지운다)
-  summary-redispatch-delay: PT2S
-  summary-redispatch-rounds: 3
 
 project-knowledge:
   # 승인 관계 확장 조회의 예산. 홉 하나가 질의 하나라 지연이 홉 수에 비례한다.
@@ -220,22 +211,12 @@ agent-chat:
     # AI의 실행별 생존 key 지원이 전량 배포된 뒤에만 켭니다. 구 AI는 항상 기존 300초를 씁니다.
     heartbeat-enabled: ${AGENT_CHAT_TURN_HEARTBEAT_ENABLED:false}
     liveness-window: PT60S
-  # 시작·재개 요청에 noteStates·requestedAt 을 싣는다. ai 가 두 필드를 받는 버전으로 배포된 뒤에만 켠다
-  # (모르는 필드를 거절해 모든 채팅 턴이 422 로 실패한다). 저장은 이 값과 무관하게 한다.
-  turn-context:
-    enabled: ${AGENT_CHAT_TURN_CONTEXT_ENABLED:false}
   # 에이전트 일괄 쓰기 한 번(승인 카드 한 장)의 항목 상한. 넘으면 400 이다
   batch-write:
     max-items: 50
 
 internal-transcript-sync:
   recently-ended-window: 30m
-
-agent-oauth:
-  # 외부 에이전트 OAuth 인가 서버(APP-885). 운영은 동의 화면·토큰 발급·갱신(APP-886·887·888)이 나간 뒤 켠다 --
-  # 먼저 켜면 개인 토큰이 만료된 Claude Code 가 401 안내를 보고 아직 없는 동의 화면으로 사용자를 데려간다.
-  # 허용 호스트·상한·정리 기준의 기본값은 `AgentOAuthProperties` 에 있다
-  enabled: false
 
 transcription:
   ready-timeout: 1m
@@ -525,9 +506,6 @@ app:
     base-url: http://localhost:3000
   api:
     base-url: http://localhost:8080
-
-agent-oauth:
-  enabled: true
 
 analysis:
   ai:

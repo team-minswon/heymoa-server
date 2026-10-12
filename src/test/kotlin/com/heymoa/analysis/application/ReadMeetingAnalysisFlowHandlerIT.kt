@@ -55,14 +55,14 @@ class ReadMeetingAnalysisFlowHandlerIT(
     }
 
     @Test
-    fun `회의가 끝나기 전과 화자 분리가 도는 동안은 화자 분리 중이다`() {
+    fun `회의가 끝나기 전은 분석 전이고 끝나면 화자 분리가 도는 중이어도 요청 전이다`() {
         val f = fixtures.memberWithNote()
         assertThat(flow(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
 
         end(f)
         diarizations.save(DiarizationJob.create(f.noteId))
 
-        assertThat(flow(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
+        assertThat(flow(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.NOT_REQUESTED)
     }
 
     @Test
@@ -90,12 +90,12 @@ class ReadMeetingAnalysisFlowHandlerIT(
     }
 
     @Test
-    fun `화자 분리가 실패한 노트는 분석 실패다`() {
+    fun `화자 분리가 실패해도 요약은 기다리지 않아 요청 전이다`() {
         val f = end(fixtures.memberWithNote())
 
         diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.FAILED, "업체 실패") })
 
-        assertThat(flow(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.ANALYSIS_FAILED)
+        assertThat(flow(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.NOT_REQUESTED)
     }
 
     private fun end(f: MemberWithNote): MemberWithNote {

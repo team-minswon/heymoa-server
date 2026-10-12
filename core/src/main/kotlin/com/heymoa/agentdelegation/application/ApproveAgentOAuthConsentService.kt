@@ -7,7 +7,6 @@ import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import com.heymoa.workspace.application.WorkspaceMemberChangeHandler
 import org.slf4j.LoggerFactory
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -24,7 +23,6 @@ import java.time.Clock
  * 늦게 온 쪽은 끝난 요청을 읽고 404 다. 잠그지 않으면 허락이 커밋한 뒤 거절이 기록을 지워, 위임만 남고 코드는 사라진다.
  */
 @Service
-@ConditionalOnBooleanProperty("agent-oauth.enabled")
 class ApproveAgentOAuthConsentService(
     private val authorizations: AgentOAuthAuthorizations,
     private val storageRepository: AgentOAuthStorageRepository,

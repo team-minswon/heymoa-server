@@ -9,7 +9,4 @@ package com.heymoa.support
 object SharedAlternateContext {
     /** 명제 변경 이벤트 발행을 커밋 계기 없이 검사가 직접 부릅니다. */
     const val NO_PUBLISH_KICK = "transcript-analysis.publish.kick=false"
-
-    /** 두 단계 회의 뒤 분석(요청 A · B)을 켭니다. 자동 요청은 테스트 프로필이 끄므로 계기는 검사가 직접 부릅니다. */
-    const val TWO_PHASE = "analysis.two-phase=true"
 }

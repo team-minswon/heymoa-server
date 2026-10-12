@@ -80,7 +80,7 @@ class CaptureMeetingAnalysisRequestHandler(
 
     /**
      * 두 재요청이 같은 이전 상태를 읽지 않도록 노트를 잠그고 READ_COMMITTED 에서 다시 판정합니다. 분석 실패이거나 요청 전이면
-     * 요청 A(플래그가 꺼져 있으면 옛 요청)를 보냅니다. 검토 가능 상태에서 담당 영역이 실패했거나, 화자 분리가 끝났는데 요청 B 가
+     * 요청 A 를 보냅니다. 검토 가능 상태에서 담당 영역이 실패했거나, 화자 분리가 끝났는데 요청 B 가
      * 없으면 요청 B 를 보냅니다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
@@ -88,8 +88,7 @@ class CaptureMeetingAnalysisRequestHandler(
         notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
         val current = flow.flow(noteId)
         val stage = when {
-            current.status in RETRYABLE ->
-                if (properties.twoPhase) MeetingAnalysisStage.SUMMARY_FIRST else MeetingAnalysisStage.LEGACY
+            current.status in RETRYABLE -> MeetingAnalysisStage.SUMMARY_FIRST
 
             current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) ->
                 MeetingAnalysisStage.ITEM_ENRICHMENT

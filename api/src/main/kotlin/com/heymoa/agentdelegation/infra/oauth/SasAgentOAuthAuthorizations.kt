@@ -3,7 +3,6 @@ package com.heymoa.agentdelegation.infra.oauth
 import com.heymoa.agentdelegation.application.AgentOAuthAuthorizations
 import com.heymoa.agentdelegation.application.PendingAgentOAuthConsent
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
@@ -34,7 +33,6 @@ import java.time.Instant
  * 비어 있으면 토큰 문맥 빌더가 null 을 거부해 바로 실패한다.
  */
 @Component
-@ConditionalOnBooleanProperty("agent-oauth.enabled")
 class SasAgentOAuthAuthorizations(
     private val authorizationService: OAuth2AuthorizationService,
     private val registeredClientRepository: RegisteredClientRepository,

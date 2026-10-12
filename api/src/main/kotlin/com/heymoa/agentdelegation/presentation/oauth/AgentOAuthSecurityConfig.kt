@@ -10,7 +10,6 @@ import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
 import com.heymoa.shared.infra.AgentOAuthProperties
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
@@ -66,7 +65,6 @@ import java.util.function.Consumer
  * [AgentOAuthClosedEndpointsFilter] 가 닫아 둔다.
  */
 @Configuration
-@ConditionalOnBooleanProperty("agent-oauth.enabled")
 class AgentOAuthSecurityConfig(
     private val endpoints: AgentOAuthEndpoints,
     private val properties: AgentOAuthProperties,

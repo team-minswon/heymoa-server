@@ -77,18 +77,6 @@
           "value": "true"
         },
         {
-          "name": "ANALYSIS_TWO_PHASE",
-          "value": "true"
-        },
-        {
-          "name": "AGENT_OAUTH_ENABLED",
-          "value": "true"
-        },
-        {
-          "name": "AGENT_CHAT_TURN_CONTEXT_ENABLED",
-          "value": "true"
-        },
-        {
           "name": "OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION",
           "value": "BASE2_EXPONENTIAL_BUCKET_HISTOGRAM"
         },

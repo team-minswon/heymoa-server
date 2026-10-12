@@ -3,14 +3,9 @@ package com.heymoa.shared.infra
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
 
-/**
- * 외부 에이전트 OAuth 인가 서버(APP-885). **꺼져 있으면 인가 서버 체인·저장소·정리 스케줄러가 등록되지 않아** `/mcp` 와
- * 나머지 경로가 지금과 같다. 운영은 동의 화면·토큰 발급·갱신(APP-886·887·888)이 나간 뒤 켠다 — 먼저 켜면 개인 토큰이
- * 만료된 Claude Code 가 401 안내를 보고 아직 없는 동의 화면으로 사용자를 데려간다.
- */
+/** 외부 에이전트 OAuth 인가 서버(APP-885)의 허용 호스트·상한·정리 기준. */
 @ConfigurationProperties(prefix = "agent-oauth")
 data class AgentOAuthProperties(
-    val enabled: Boolean = false,
     /**
      * 돌아갈 주소로 받을 https 호스트. loopback(`127.0.0.1`·`localhost`·`[::1]`)의 http 는 이 목록과 상관없이 받는다.
      * 아무 https 나 받으면 공격자가 자기 사이트를 등록하고 피해자의 「허락」 한 번으로 토큰을 가져간다.

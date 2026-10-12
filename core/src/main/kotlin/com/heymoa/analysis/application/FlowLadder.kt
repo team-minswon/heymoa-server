@@ -2,7 +2,7 @@ package com.heymoa.analysis.application
 
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 
-/** 화자 분리 잡의 상태. 잡이 없는 것과 아직 도는 것을 가른다 — 도는 중이면 분석을 요청할 수 없다. */
+/** 화자 분리 잡의 상태. 잡이 없는 것과 아직 도는 것을 가른다 — 담당 영역(요청 B)의 진행을 정한다. */
 enum class DiarizationProgress { ABSENT, RUNNING, SUCCEEDED, FAILED }
 
 /**
@@ -16,27 +16,13 @@ object FlowLadder {
         confirmed: () -> Boolean,
         latestRequestStatus: () -> MeetingAnalysisFlowStatus?,
         hasUnsealedEndedSession: () -> Boolean,
-        diarization: () -> DiarizationProgress,
         noteEnded: () -> Boolean,
-        waitsForDiarization: Boolean = true,
     ): MeetingAnalysisFlowStatus {
         if (hasLegacyResult()) return MeetingAnalysisFlowStatus.NOT_APPLICABLE
         if (confirmed()) return MeetingAnalysisFlowStatus.CONFIRMED
         latestRequestStatus()?.let { return it }
         if (hasUnsealedEndedSession()) return MeetingAnalysisFlowStatus.DIARIZING
-        // 두 단계 요청에서는 요청 A 가 화자 분리를 기다리지 않습니다. 화자 분리는 담당 영역의 진행으로만 드러납니다
-        if (!waitsForDiarization) {
-            return if (noteEnded()) MeetingAnalysisFlowStatus.NOT_REQUESTED else MeetingAnalysisFlowStatus.DIARIZING
-        }
-        val progress = diarization()
-        if (progress == DiarizationProgress.FAILED) return MeetingAnalysisFlowStatus.ANALYSIS_FAILED
-        val diarized = progress == DiarizationProgress.ABSENT || progress == DiarizationProgress.SUCCEEDED
-        return if (noteEnded() &&
-            diarized
-        ) {
-            MeetingAnalysisFlowStatus.NOT_REQUESTED
-        } else {
-            MeetingAnalysisFlowStatus.DIARIZING
-        }
+        // 요청 A 는 화자 분리를 기다리지 않습니다. 화자 분리는 담당 영역의 진행으로만 드러납니다
+        return if (noteEnded()) MeetingAnalysisFlowStatus.NOT_REQUESTED else MeetingAnalysisFlowStatus.DIARIZING
     }
 }
