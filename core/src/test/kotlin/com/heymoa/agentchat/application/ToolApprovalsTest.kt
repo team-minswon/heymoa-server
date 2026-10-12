@@ -130,6 +130,23 @@ class ToolApprovalsTest :
             }
         }
 
+        describe("isStanding 은") {
+            it("등록된 승인의 카드면 true 다") {
+                every { repository.findById(APPROVAL_ID) } returns
+                    ToolApproval.create(APPROVAL_ID, "chat", "turn", "user", "linear.create_issue", null, null)
+                toolApprovals.isStanding(card()) shouldBe true
+            }
+            it("아직 등록 전이면 false 다") {
+                every { repository.findById(APPROVAL_ID) } returns null
+                toolApprovals.isStanding(card()) shouldBe false
+            }
+            it("카드가 아니거나 approvalId 가 없으면 저장소를 부르지 않고 false 다") {
+                toolApprovals.isStanding(null) shouldBe false
+                toolApprovals.isStanding(card(approvalId = null)) shouldBe false
+                verify(exactly = 0) { repository.findById(any()) }
+            }
+        }
+
         describe("resolve 는") {
             fun toolRow(resolves: TurnRow.Resolution?) =
                 TurnRow.Tool("c", "linear.create_issue", null, null, null, null, now, resolves)
