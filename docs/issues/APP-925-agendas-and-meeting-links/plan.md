@@ -77,7 +77,7 @@
 
 ### 4. `priorNotes` 와 회의 간 연결 받기
 
-- 바꾸는 것: 요청 본문에 같은 프로젝트에서 이번보다 먼저 시작해 끝난 노트 N 개를 싣기(RELATIONS_RETRY 포함), RELATIONS DTO 에 두 목록 추가, 범위 검사에서 두 목록을 빼고 source 만 기존 규칙으로 보기, sections 없이 온 `agendaLinks` 버리기
+- 바꾸는 것: 요청 본문에 같은 프로젝트에서 이번보다 먼저 시작해 끝난 노트 N 개를 싣기(RELATIONS_RETRY 포함), RELATIONS DTO 에 두 목록 추가, 범위 검사에서 두 목록을 빼고 source 만 기존 규칙으로 보기, `agendaLinks` 의 출발 `ref` 는 같은 요청이 쓴 안건 행 출처로만 풀기(못 풀면 그 연결을 버림. `agendaId` 로 준 출발은 정본 행을 직접 가리키므로 RELATIONS 만 다시 요청한 경우에도 받음)
 - 검증: 루트 `./gradlew test --tests '*MeetingAnalysis*'`, `./gradlew :api:test --tests '*MeetingAnalysis*'`
 - 되돌리기: 이 커밋 revert. 옛 ai 는 두 목록을 보내지 않습니다
 
