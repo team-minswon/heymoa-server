@@ -16,6 +16,9 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.slf4j.LoggerFactory
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 /**
@@ -243,6 +246,20 @@ class AgentChatEventParserTest :
                 appender.list.shouldBeEmpty()
             }
 
+            it("ai 가 내는 모든 승인 카드 예시가 빠짐없이 그대로 읽힌다") {
+                // docs `contracts/examples/approval-cards.json` 의 사본이다. ai·web 이 같은 파일로 생성·렌더를 맞춘다
+                val mapper = jacksonObjectMapper()
+                val examples = mapper.readTree(
+                    checkNotNull(javaClass.getResource("/contracts/approval-cards.json")).readText(),
+                )
+
+                examples.forEach { example: JsonNode ->
+                    val card = request(example["card"].toString()).card
+                    withoutNulls(mapper.valueToTree(card)) shouldBe example["card"]
+                }
+                appender.list.shouldBeEmpty()
+            }
+
             it("카드가 없으면 아무 말 없이 null 이다") {
                 parse<AgentChatEvent.ApprovalRequest>(
                     "tool_approval_request",
@@ -287,3 +304,16 @@ class AgentChatEventParserTest :
             }
         }
     })
+
+/** 직렬화된 카드에서 값이 없는 칸을 지운다. 계약은 없는 칸을 생략하고 server 응답 객체는 null 로 둔다. */
+private fun withoutNulls(node: JsonNode): JsonNode = when (node) {
+    is ObjectNode -> node.deepCopy().also { copy ->
+        node.propertyNames().forEach { name ->
+            if (node[name].isNull) copy.remove(name) else copy.set(name, withoutNulls(node[name]))
+        }
+    }
+
+    is ArrayNode -> node.deepCopy().also { copy -> node.forEachIndexed { i, each -> copy.set(i, withoutNulls(each)) } }
+
+    else -> node
+}
