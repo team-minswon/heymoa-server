@@ -17,10 +17,10 @@ class NoteAgendaRepositoryImpl(private val jpa: NoteAgendaJpaRepository) : NoteA
     }
 
     override fun findAllByNoteId(noteId: String): List<NoteAgenda> =
-        jpa.findAllByNoteIdOrderByIdAsc(noteId).map { it.toDomain() }
+        jpa.findAllByNoteIdAndCreatedByIsNotNullOrderByIdAsc(noteId).map { it.toDomain() }
 
     override fun findByNoteIdAndId(noteId: String, agendaId: String): NoteAgenda? =
-        jpa.findByNoteIdAndId(noteId, agendaId)?.toDomain()
+        jpa.findByNoteIdAndIdAndCreatedByIsNotNull(noteId, agendaId)?.toDomain()
 
     override fun delete(agenda: NoteAgenda) {
         agenda.id?.let(jpa::deleteById)

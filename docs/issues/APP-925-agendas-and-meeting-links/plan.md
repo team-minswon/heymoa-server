@@ -31,7 +31,7 @@
 
 - **테이블**: `note_agenda_sets`(`note_id` PK·FK, `body` jsonb, `updated_at`)입니다. 노트당 한 행을 덮어씁니다. 옛 `note_agendas` 와 이름이 겹치지 않게 했고, 옛 테이블은 ② 에서 지웁니다. `body` 에는 안건 목록과 `asOfSequence`, 그리고 같은 분석 요청 안에서 ref 를 같은 id 로 풀기 위한 `(requestId, ref → agendaId)` 대응을 둡니다. CHECK·enum 제약은 두지 않습니다.
 - **모델**: core `note/domain/AgendaSet` 입니다. 순수 도메인 모델이고, 매핑은 persistence `NoteAgendaSetEntity` 가 합니다. ref 해석, `planned` 이어받기, 생성 순서 고정, 「명제당 한 안건」 검사를 모델이 맡습니다. 「이 노트의 명제인가」와 철회 명제를 빼는 일은 명제 조회가 필요하므로 Handler 가 맡습니다.
-- **`asOfSequence` 의 자리**: PUT 본문 최상위, callback 에서는 SUMMARY 결과 최상위입니다. 안건마다 두지 않습니다. 확정 하나의 기준점이기 때문입니다. **ff 에 확인할 것**입니다.
+- **`asOfSequence` 의 자리**: PUT 본문 최상위, callback 에서는 SUMMARY 결과 최상위입니다(headline·decisions·sections 와 같은 층). 안건마다 두지 않습니다. 확정 하나의 기준점이기 때문입니다(ff 확인).
 - **옛 데이터 이관**: Flyway SQL 로 하지 않습니다. agendaId 는 TSID 여야 하는데 SQL 로 만들 수 없고, 회의 뒤 sections 를 읽는 파서(`MeetingAnalysisCallbackReader`)가 이미 Kotlin 에 있기 때문입니다. 기동 뒤 executor 에서 한 번 도는 `BackfillNoteAgendaSetsRunner` 가 행이 없는 노트만 채우고, 삽입은 `ON CONFLICT DO NOTHING` 입니다. 원천은 노트마다 아래 순서로 처음 있는 것 하나입니다. ② 에서 지웁니다.
   1. 최신 primary 요청의 SUMMARY sections
   2. 열린 `AGENDA` 명제와 열린 BELONGS_TO

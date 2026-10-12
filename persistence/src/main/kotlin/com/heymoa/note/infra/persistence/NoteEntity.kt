@@ -55,6 +55,10 @@ class NoteEntity private constructor(
     var audioRetained: Boolean = false
         protected set
 
+    /** 안건 목록 전체의 기준점이다. 노트 모델은 모르는 열이라 안건 저장소의 조건 없는 UPDATE 만 쓴다. */
+    @Column(insertable = false, updatable = false)
+    val agendaAsOfSequence: Long? = null
+
     /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. [projectId] 는 처음 저장할 때만 쓰인다. */
     fun reflect(note: Note) {
         title = note.title

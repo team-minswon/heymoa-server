@@ -3,6 +3,7 @@ package com.heymoa.note.infra.persistence
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 
 interface NoteJpaRepository : JpaRepository<NoteEntity, String> {
@@ -19,4 +20,11 @@ interface NoteJpaRepository : JpaRepository<NoteEntity, String> {
     fun findAllByIdInForUpdate(ids: Collection<String>): List<NoteEntity>
 
     fun existsByProjectId(projectId: String): Boolean
+
+    @Modifying
+    @Query("update NoteEntity n set n.agendaAsOfSequence = :sequence where n.id = :id")
+    fun updateAgendaAsOfSequence(id: String, sequence: Long?): Int
+
+    @Query("select n.agendaAsOfSequence from NoteEntity n where n.id = :id")
+    fun findAgendaAsOfSequence(id: String): Long?
 }
