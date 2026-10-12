@@ -2,7 +2,6 @@ package com.heymoa.project.application
 
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
-import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
 import com.heymoa.project.domain.Project
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.shared.domain.KnowledgeTaskStatus
@@ -13,7 +12,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.verify
-import org.springframework.context.ApplicationEventPublisher
 
 class UpdateProjectTaskServiceTest :
     DescribeSpec({
@@ -21,8 +19,7 @@ class UpdateProjectTaskServiceTest :
         val projects = mockk<ProjectRepository>()
         val knowledge = mockk<ProjectKnowledgeRepository>()
         val assignees = mockk<AssigneeHandler>()
-        val events = mockk<ApplicationEventPublisher>(relaxUnitFun = true)
-        val service = UpdateProjectTaskService(PatchProjectTaskHandler(access, projects, knowledge, assignees, events))
+        val service = UpdateProjectTaskService(PatchProjectTaskHandler(access, projects, knowledge, assignees))
         val userId = "0HZX2K7M9Q4AC"
         val workspaceId = "0HZX2K7M9Q4AB"
         val projectId = "0HZX2K7M9Q4AD"
@@ -41,7 +38,7 @@ class UpdateProjectTaskServiceTest :
         )
 
         beforeTest {
-            clearMocks(access, projects, knowledge, assignees, events)
+            clearMocks(access, projects, knowledge, assignees)
             every { access.requireMember(workspaceId, userId) } returns mockk()
             every { projects.findByIdAndWorkspaceIdForUpdate(projectId, workspaceId) } returns
                 spyk(Project.create(workspaceId, "프로젝트")) { every { id } returns projectId }
@@ -54,16 +51,16 @@ class UpdateProjectTaskServiceTest :
         }
 
         describe("할 일을 수정하면") {
-            it("값이 그대로면 개념 요약 계기를 내지 않는다") {
+            it("값이 그대로면 할 일 판을 남기지 않는다") {
                 service(command("원래 내용"))
 
-                verify(exactly = 0) { events.publishEvent(any<ProjectKnowledgeChangedEvent>()) }
+                verify(exactly = 0) { knowledge.saveTaskRevision(any()) }
             }
 
-            it("값이 바뀌면 개념 요약 계기를 낸다") {
+            it("값이 바뀌면 할 일 판을 남긴다") {
                 service(command("바뀐 내용"))
 
-                verify { events.publishEvent(ProjectKnowledgeChangedEvent(projectId, userId)) }
+                verify { knowledge.saveTaskRevision(any()) }
             }
         }
     })

@@ -13,7 +13,6 @@ import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.dto.MeetingApprovalResult
-import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
@@ -23,7 +22,6 @@ import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.proposal.application.ReadNoteRelationsHandler
 import com.heymoa.shared.domain.ProposalKind
 import org.slf4j.LoggerFactory
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
@@ -45,7 +43,6 @@ class ApproveMeetingReviewHandler(
     private val suggestions: MeetingReviewSuggestionHandler,
     private val record: RecordMeetingApprovalHandler,
     private val ledger: ReadNoteRelationsHandler,
-    private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -67,8 +64,6 @@ class ApproveMeetingReviewHandler(
             }
             saveRelations(command.noteId, projectId, it, basis.relations, included, endpoints)
         }
-        // 개념 요약은 승인 사실의 파생 설명이라 확정 조건이 아닙니다. 커밋 뒤 계기가 다시 요청합니다
-        events.publishEvent(ProjectKnowledgeChangedEvent(projectId, command.requestedBy))
         log.info(
             "회의 확정 완료: noteId={}, projectId={}, approvalVersion={}, itemCount={}, endedNodeCount={}, relationCount={}",
             command.noteId,

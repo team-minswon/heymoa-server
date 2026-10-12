@@ -27,7 +27,7 @@ private const val NOTE_ID = "0HZX2K7M9Q4AB"
 /**
  * **이 계기는 스위트에서 한 번도 안 돌았다.** `application-test.yml` 이 `analysis.auto-request` 를
  * 끄고 그것을 되돌리는 검사가 없어서, 46행 아래 — 넘기는 줄과 [request] 본문 전체 — 가 통째로
- * 미실행이었다. 쌍둥이 `RequestProjectSummaryOnKnowledgeChanged` 는 배선 IT 를 갖고 있다.
+ * 미실행이었다.
  *
  * **플래그를 `@TestPropertySource` 로 켜지 않는다.** 그것이 컨텍스트 캐시 키를 갈라 스프링을 한
  * 벌 더 띄운다. 여기서 볼 것은 「무엇을 언제 넘기고 무엇을 삼키나」뿐이고 전부 이 자리에서 선다 —
