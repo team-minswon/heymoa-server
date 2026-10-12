@@ -89,9 +89,21 @@ class ToolApprovalsTest :
                 register(card()) shouldBe APPROVAL_ID
             }
 
-            it("이미 있어 저장하지 못했으면 null 을 돌려준다") {
+            it("이미 있어 저장하지 못했으면 null 을 돌려주고 예상된 건너뜀으로 INFO 에 남긴다") {
                 every { repository.insertIfAbsent(any()) } returns false
-                register(card()) shouldBe null
+                val logger = LoggerFactory.getLogger(ToolApprovals::class.java) as Logger
+                val appender = ListAppender<ILoggingEvent>().apply { start() }
+                logger.addAppender(appender)
+                try {
+                    register(card()) shouldBe null
+                } finally {
+                    logger.detachAppender(appender)
+                }
+
+                val event = appender.list.single()
+                event.level shouldBe Level.INFO
+                event.formattedMessage shouldContain "승인 카드 등록 건너뜀"
+                event.formattedMessage shouldContain "reason=not_inserted"
             }
 
             it("toolCallId 로 찾은 인자를 승인에 싣는다") {
