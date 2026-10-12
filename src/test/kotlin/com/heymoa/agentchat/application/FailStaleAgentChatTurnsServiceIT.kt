@@ -16,6 +16,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.fixture.ToolApprovalStore
 import com.heymoa.support.fixture.TurnStreams
+import com.heymoa.support.log.LogCapture
 import com.heymoa.user.application.UserNameHandler
 import io.mockk.every
 import io.mockk.spyk
@@ -218,7 +219,11 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(service()).isEqualTo(1)
         turnRepository.resumeFromApproval(turnId, Instant.now())
 
-        assertThat(service()).isZero()
+        // 굳힐 것이 없으니 승인 카드를 다시 세우려다 되돌리는 정산도 없다.
+        LogCapture(ToolApprovals::class).use { logs ->
+            assertThat(service()).isZero()
+            assertThat(logs.lines("승인 카드 등록 건너뜀")).isEmpty()
+        }
 
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
     }

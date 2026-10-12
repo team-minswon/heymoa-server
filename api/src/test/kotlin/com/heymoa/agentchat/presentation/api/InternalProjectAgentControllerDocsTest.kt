@@ -700,6 +700,17 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
+    fun `에이전트가 일괄 생성 항목 안의 값을 비워 보내면 항목 단위로 검증해 잘못된 요청이다`() {
+        val body = """{"items":[{"projectId":"$project","task":{"content":" "}}]}"""
+
+        performWrite(post("$base/tasks/batch", workspace), body)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.details[0].field").value("items[0].task.content"))
+
+        verify(exactly = 0) { runner.each<Any>(any(), any(), any()) }
+    }
+
+    @Test
     fun `에이전트가 상한을 넘는 항목으로 일괄 생성을 보내면 아무것도 만들지 않고 잘못된 요청이다`() {
         val items = List(51) { """{"projectId":"$project","task":{"content":"할 일 $it"}}""" }
         val body = items.joinToString(prefix = """{"items":[""", postfix = "]}")
