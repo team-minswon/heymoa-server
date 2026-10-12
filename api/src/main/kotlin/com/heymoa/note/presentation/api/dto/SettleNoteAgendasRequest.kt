@@ -1,8 +1,10 @@
 package com.heymoa.note.presentation.api.dto
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.heymoa.note.domain.AgendaSettlement
 import com.heymoa.note.domain.NoteAgenda
 import jakarta.validation.Valid
+import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
@@ -17,6 +19,11 @@ data class SettleNoteAgendasRequest(@field:Min(0) val asOfSequence: Long?, val a
         val completed: Boolean,
         val proposalIds: List<String>,
     ) {
+        /** 이어 쓰는 안건에 ref 까지 실으면 ref 가 말없이 버려지므로 거절합니다. */
+        @JsonIgnore
+        @AssertTrue
+        fun isIdOrRef() = agendaId == null || ref == null
+
         fun toDraft() = AgendaSettlement.Draft(agendaId, ref, title, completed, proposalIds)
     }
 
