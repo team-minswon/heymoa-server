@@ -15,7 +15,8 @@ import java.time.Instant
  * [captureRetryAttempts] 는 같은 프로젝트의 요약 접수가 락 경합으로 거부될 때 최초 시도를 포함해 시도하는 횟수의 상한이고,
  * [captureRetryBackoff] 는 시도 사이에 쉬는 시간의 상한이다(실제로는 그 절반에서 상한 사이를 무작위로 쉰다).
  * [summaryRedispatchRounds] 는 접수가 경합으로 소진되거나 접수 큐가 거부했을 때 [summaryRedispatchDelay] 간격으로 요약을 다시
- * 요청하는 횟수의 상한이다(0 이면 다시 요청하지 않는다).
+ * 요청하는 횟수의 상한이다(0 이면 다시 요청하지 않는다). [summaryRedispatchDelay] 는 첫 요청 전에 같은 프로젝트의 변경이
+ * 멈추기를 기다리는 시간이기도 하다.
  */
 @ConfigurationProperties(prefix = "analysis")
 data class AnalysisProperties(
