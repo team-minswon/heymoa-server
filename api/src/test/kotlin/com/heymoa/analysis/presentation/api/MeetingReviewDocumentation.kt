@@ -84,6 +84,7 @@ internal object MeetingReviewDocumentation {
                 nullable = true,
                 contractRequired = true,
             ),
+        *targetOriginalProposal("$prefix.items[].replacements[].target", "이 노드가 된 검토 항목의 원래 명제. 사람이 더한 항목이면 null"),
         text("$prefix.items[].replacements[].kind", "AI 관계 종류. 서버는 해석하지 않습니다"),
         text("$prefix.items[].replacements[].label", "관계 이름"),
         text("$prefix.items[].replacements[].reason", "제안 이유"),
@@ -99,6 +100,10 @@ internal object MeetingReviewDocumentation {
             .type(JsonFieldType.OBJECT),
         tsidField("$prefix.items[].taskChanges[].target.itemId", "할 일 ID", DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID),
         number("$prefix.items[].taskChanges[].target.revision", "할 일 판"),
+        *targetOriginalProposal(
+            "$prefix.items[].taskChanges[].target",
+            "이 할 일을 만든 검토 항목의 원래 명제. 사람이 더한 항목이나 공개 경로로 만든 할 일이면 null",
+        ),
         fieldWithPath("$prefix.items[].taskChanges[].status").description("바꿀 상태. null 이면 그대로")
             .docsField(
                 JsonFieldType.STRING,
@@ -218,4 +223,13 @@ internal object MeetingReviewDocumentation {
                 contractRequired = nullable && !optional,
                 minLength = 1,
             )
+
+    /** 카드 대상의 원래 명제. 웹이 회의 간 연결(명제 기준)과 같은 지난 항목을 가리키는지 맞춰 보는 데 씁니다. */
+    private fun targetOriginalProposal(path: String, description: String) = arrayOf(
+        fieldWithPath("$path.originalProposalRef").description(description)
+            .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = true),
+        tsidField("$path.originalProposalRef.proposalId", "원래 명제 ID", DocsFixtures.SESSION_ID, optional = true),
+        fieldWithPath("$path.originalProposalRef.revision").description("원래 명제 판")
+            .docsField(JsonFieldType.NUMBER, format = "int64", minimum = 1, optional = true, contractRequired = true),
+    )
 }

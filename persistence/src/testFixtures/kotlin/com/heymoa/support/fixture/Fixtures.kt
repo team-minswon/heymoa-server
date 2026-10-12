@@ -21,6 +21,7 @@ import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.application.DiarizationTurnRepository
 import com.heymoa.diarization.application.SpeakerAssignmentRepository
@@ -361,14 +362,42 @@ class Fixtures(
         vararg items: Pair<ProposalKind, String>,
         note: Note = f.note,
         approval: MeetingApproval = meetingApproval(f, note),
+        origins: List<ReviewOriginalProposalRef?> = emptyList(),
     ): List<KnowledgeReference> {
-        val reviewItems = items.map { (kind, content) ->
-            MeetingReviewItem(TSID.Factory.getTsid().toString(), 1, kind, content, true, emptyList(), null, null)
+        val reviewItems = items.mapIndexed { index, (kind, content) ->
+            MeetingReviewItem(
+                TSID.Factory.getTsid().toString(),
+                1,
+                kind,
+                content,
+                true,
+                emptyList(),
+                origins.getOrNull(index),
+                null,
+            )
         }
         val review = MeetingReview.create(requireNotNull(note.id), reviewItems)
         review.approve(approval.id)
         meetingReviewRepository.save(review)
         return reviewItems.map { KnowledgeReference(it.itemId, it.revision) }
+    }
+
+    /** 확정 때 검토 항목 하나에서 만들어진 할 일 [taskId] 의 검토본을 남긴다. 그 항목의 원래 명제는 [origin] 이다. */
+    fun approvedTaskItem(f: MemberWithNote, taskId: String, origin: ReviewOriginalProposalRef?, note: Note = f.note) {
+        val item = MeetingReviewItem(
+            TSID.Factory.getTsid().toString(),
+            1,
+            ProposalKind.ACTION_ITEM,
+            "할 일",
+            true,
+            emptyList(),
+            origin,
+            null,
+        )
+        val review = MeetingReview.create(requireNotNull(note.id), listOf(item))
+        review.linkTask(item.itemId, taskId, 1)
+        review.approve(meetingApproval(f, note).id)
+        meetingReviewRepository.save(review)
     }
 
     /** 프로젝트 노드를 끝낸다. 모델은 변경 감지로 저장되지 않으므로 끝낸 뒤 저장까지 한다. */

@@ -2,6 +2,7 @@ package com.heymoa.project.infra.persistence
 
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.dto.KnowledgeNodeOrigin
+import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.analysis.infra.persistence.QMeetingReviewItemEntity
 import com.heymoa.analysis.infra.persistence.QReviewCitationEmbeddable
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
@@ -157,6 +158,8 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
                 noteEntity.title,
                 meetingApproval.createdAt,
                 node.endedAt,
+                node.originalProposalRef.proposalId,
+                node.originalProposalRef.revision,
             ),
         ).from(meetingReview).join(meetingReview.records, node)
             .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
@@ -164,6 +167,25 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
             .where(nodeScope(projectId), node.itemId.`in`(itemIds))
             .fetch()
             .map { it.toProjection() }
+    }
+
+    override fun taskOrigins(projectId: String, taskIds: Collection<String>): Map<String, ReviewOriginalProposalRef> {
+        if (taskIds.isEmpty()) return emptyMap()
+        return query.select(node.taskId, node.originalProposalRef.proposalId, node.originalProposalRef.revision)
+            .from(meetingReview).join(meetingReview.records, node)
+            .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+            .where(
+                meetingApproval.projectId.eq(projectId),
+                node.taskId.`in`(taskIds),
+                node.originalProposalRef.proposalId.isNotNull,
+            )
+            .fetch()
+            .associate {
+                requireNotNull(it.get(node.taskId)) to ReviewOriginalProposalRef(
+                    requireNotNull(it.get(node.originalProposalRef.proposalId)),
+                    requireNotNull(it.get(node.originalProposalRef.revision)),
+                )
+            }
     }
 
     private fun merge(nodes: List<ProjectKnowledgeItem>, tasks: List<ProjectKnowledgeItem>, limit: Int?) =

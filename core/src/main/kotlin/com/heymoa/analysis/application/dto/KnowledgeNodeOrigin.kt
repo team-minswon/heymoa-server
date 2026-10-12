@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application.dto
 
+import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.shared.domain.ProposalKind
 import java.time.Instant
 
@@ -16,4 +17,6 @@ data class KnowledgeNodeOrigin(
     val noteTitle: String,
     val approvedAt: Instant,
     val endedAt: Instant?,
+    /** 이 노드가 된 검토 항목의 원래 명제. 사람이 더한 항목이면 null 이다. */
+    val originalProposalRef: ReviewOriginalProposalRef?,
 )

@@ -8,8 +8,8 @@ import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
+import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.shared.domain.CitationRole
-import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.ProposalKind
 import java.time.Instant
@@ -28,12 +28,13 @@ data class MeetingReviewResponse(
             assignees: Map<Assignee, ResolvedAssignee>,
             suggestions: Map<String, MeetingReviewSuggestions>,
             targets: Map<String, KnowledgeNodeOrigin>,
+            taskOrigins: Map<String, ReviewOriginalProposalRef>,
         ) = MeetingReviewResponse(
             noteId,
             snapshot.id,
             snapshot.revision,
             snapshot.items.map {
-                MeetingReviewItemResponse.from(noteId, it, assignees, suggestions[it.itemId], targets)
+                MeetingReviewItemResponse.from(noteId, it, assignees, suggestions[it.itemId], targets, taskOrigins)
             },
         )
     }
@@ -57,7 +58,13 @@ data class MeetingReviewItemResponse(
 ) {
     data class CitationResponse(val segmentId: String, val role: CitationRole)
     data class OriginalProposalResponse(val proposalId: String, val revision: Long)
-    data class TargetResponse(val itemId: String, val revision: Long)
+
+    /** 할 일 변경 제안의 대상 할 일. [originalProposalRef] 는 그 할 일을 만든 검토 항목의 원래 명제이고, 없으면 null 입니다. */
+    data class TargetResponse(
+        val itemId: String,
+        val revision: Long,
+        val originalProposalRef: OriginalProposalResponse?,
+    )
 
     /** 끝내자고 제안한 이 프로젝트의 지식 노드와 그 출처. 그사이 다른 확정이 끝냈으면 종료 시각이 있습니다. */
     data class ReplacementTargetResponse(
@@ -69,6 +76,8 @@ data class MeetingReviewItemResponse(
         val noteTitle: String,
         val approvedAt: Instant,
         val endedAt: Instant?,
+        /** 이 노드가 된 검토 항목의 원래 명제. 사람이 더한 항목이면 null 입니다. */
+        val originalProposalRef: OriginalProposalResponse?,
     )
 
     /** 대체 제안과 사람이 저장한 선택. 안 골랐으면 선택은 null 입니다. */
@@ -103,12 +112,13 @@ data class MeetingReviewItemResponse(
             assignees: Map<Assignee, ResolvedAssignee>,
             suggestions: MeetingReviewSuggestions?,
             targets: Map<String, KnowledgeNodeOrigin>,
+            taskOrigins: Map<String, ReviewOriginalProposalRef>,
         ): MeetingReviewItemResponse {
             val decided = item.decisions.associate { it.targetId to it.decision }
             return MeetingReviewItemResponse(
                 item.itemId, item.revision, item.kind, item.content, item.included,
                 item.citations.map { CitationResponse(it.segmentId, it.role) },
-                item.originalProposalRef?.let { OriginalProposalResponse(it.proposalId, it.revision) },
+                item.originalProposalRef?.let(::originalProposal),
                 item.authoredByUserId, item.edited,
                 item.assignee?.let(assignees::get)?.let(AssigneeResponse::from), item.due,
                 suggestions?.replacements.orEmpty().map {
@@ -121,7 +131,7 @@ data class MeetingReviewItemResponse(
                     )
                 },
                 suggestions?.taskChanges.orEmpty().map {
-                    taskChange(noteId, it, assignees, decided[it.target.itemId])
+                    taskChange(noteId, it, assignees, decided[it.target.itemId], taskOrigins[it.target.itemId])
                 },
                 suggestions?.assignment?.let { assignment ->
                     SuggestedAssignmentResponse(
@@ -132,8 +142,6 @@ data class MeetingReviewItemResponse(
             )
         }
 
-        private fun target(reference: KnowledgeReference) = TargetResponse(reference.itemId, reference.revision)
-
         private fun replacementTarget(origin: KnowledgeNodeOrigin) = ReplacementTargetResponse(
             origin.itemId,
             origin.revision,
@@ -143,7 +151,11 @@ data class MeetingReviewItemResponse(
             origin.noteTitle,
             origin.approvedAt,
             origin.endedAt,
+            origin.originalProposalRef?.let(::originalProposal),
         )
+
+        private fun originalProposal(ref: ReviewOriginalProposalRef) =
+            OriginalProposalResponse(ref.proposalId, ref.revision)
 
         /** 풀리지 않는 담당(지워진 사람, 라벨이 아닌 화자 id)은 해제로 보이지 않게 담당 변경 자체를 뺍니다. */
         private fun taskChange(
@@ -151,6 +163,7 @@ data class MeetingReviewItemResponse(
             change: MeetingRelationsResult.TaskChange,
             assignees: Map<Assignee, ResolvedAssignee>,
             decision: MeetingSuggestionDecision?,
+            origin: ReviewOriginalProposalRef?,
         ): TaskChangeResponse {
             val assignee = change.assignee?.let { box ->
                 val reference = box.value ?: return@let AssigneeValueResponse(null)
@@ -159,7 +172,7 @@ data class MeetingReviewItemResponse(
                 }
             }
             return TaskChangeResponse(
-                target(change.target),
+                TargetResponse(change.target.itemId, change.target.revision, origin?.let(::originalProposal)),
                 change.status,
                 assignee,
                 change.due?.let { DueValueResponse(it.value) },

@@ -218,7 +218,11 @@ class InternalAnalysisAgentControllerDocsTest : AbstractDocsTest() {
                 "지난 주간 회의",
                 Instant.parse("2026-09-10T01:00:00Z"),
                 null,
+                ReviewOriginalProposalRef(DocsFixtures.SESSION_ID, 1),
             ),
+        )
+        every { replacementTargets.taskOrigins(any(), any()) } returns mapOf(
+            DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID to ReviewOriginalProposalRef(DocsFixtures.SESSION_ID, 2),
         )
         every { assignees.resolve(any()) } returns mapOf(
             Assignee.user(DocsFixtures.MEMBER_ID) to
