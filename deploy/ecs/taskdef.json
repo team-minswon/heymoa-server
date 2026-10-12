@@ -77,6 +77,10 @@
           "value": "true"
         },
         {
+          "name": "ANALYSIS_PRIOR_NOTES",
+          "value": "30"
+        },
+        {
           "name": "OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION",
           "value": "BASE2_EXPONENTIAL_BUCKET_HISTOGRAM"
         },
