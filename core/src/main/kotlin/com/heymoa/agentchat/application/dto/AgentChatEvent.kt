@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.application.dto
 
+import com.heymoa.agentchat.domain.ApprovalCard
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import java.time.Instant
@@ -37,6 +38,8 @@ sealed interface AgentChatEvent {
         val toolCallId: String?,
         val tool: String?,
         val summary: String?,
+        /** 계약 밖이면 null 이다. 없어도 승인은 [summary] 로 묻는다. */
+        val card: ApprovalCard? = null,
     ) : AgentChatEvent
 
     /** [decision] 은 `APPROVED`·`REJECTED` 만 든다. 그 밖의 값이면 null 이다. */

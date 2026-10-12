@@ -2,6 +2,7 @@ package com.heymoa.agentchat.infra.persistence
 
 import com.heymoa.agentchat.application.AgentChatMessageQueryDao
 import com.heymoa.agentchat.application.dto.AgentChatMessageProjection
+import com.heymoa.agentchat.domain.ApprovalCard
 import com.heymoa.agentchat.domain.ScopeRef
 import com.querydsl.core.types.Expression
 import com.querydsl.core.types.Path
@@ -24,6 +25,7 @@ class AgentChatMessageQueryDaoImpl(private val queryFactory: JPAQueryFactory) : 
                 agentChatMessage.toolStatus,
                 agentChatMessage.toolUrl,
                 agentChatMessage.createdAt,
+                agentChatMessage.toolCard.asCard(),
             ),
         )
         .from(agentChatMessage)
@@ -39,6 +41,9 @@ class AgentChatMessageQueryDaoImpl(private val queryFactory: JPAQueryFactory) : 
      * null 여부는 그대로다 — 값이 없는 행은 여전히 null로 온다. 여기서 지우는 것은 컴파일러가
      * 보는 제네릭 표기뿐이고, 투영 파라미터가 nullable이라 받는 쪽이 그것을 다시 다룬다.
      */
+    @Suppress("UNCHECKED_CAST")
+    private fun Path<ApprovalCard?>.asCard(): Expression<ApprovalCard> = this as Expression<ApprovalCard>
+
     @Suppress("UNCHECKED_CAST")
     private fun Path<List<ScopeRef>?>.asRefs(): Expression<List<ScopeRef>> = this as Expression<List<ScopeRef>>
 }

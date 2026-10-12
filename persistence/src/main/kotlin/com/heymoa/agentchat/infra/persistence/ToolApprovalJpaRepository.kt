@@ -19,9 +19,9 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApprovalEntity, String> 
     @Modifying
     @Query(
         value = "insert into agent_chat_approvals " +
-            "(id, chat_id, turn_id, requested_by_user_id, tool, summary, args, status, created_at, updated_at) " +
+            "(id, chat_id, turn_id, requested_by_user_id, tool, summary, args, card, status, created_at, updated_at) " +
             "select :id, :chatId, :turnId, :requestedByUserId, :tool, :summary, " +
-            "cast(:args as jsonb), :status, :now, :now " +
+            "cast(:args as jsonb), cast(:card as jsonb), :status, :now, :now " +
             "from agent_chats c " +
             "where c.id = :chatId " +
             "on conflict (id) do nothing",
@@ -35,6 +35,7 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApprovalEntity, String> 
         tool: String,
         summary: String?,
         args: String?,
+        card: String?,
         status: String,
         now: Instant,
     ): Int

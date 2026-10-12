@@ -125,6 +125,7 @@ class TurnRows(private val toolApprovalRepository: ToolApprovalRepository) {
             refs = null,
             at = event.at,
             resolves = approval?.let { TurnRow.Resolution(approvalId, decision) },
+            card = approval?.card,
         )
     }
 

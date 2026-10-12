@@ -28,6 +28,7 @@ import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
+import com.heymoa.agentchat.domain.ApprovalCard
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApprovalDecision
@@ -37,6 +38,7 @@ import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
+import com.heymoa.support.docs.approvalCardFields
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.instantField
@@ -138,6 +140,10 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             nullable = true,
             contractRequired = true,
             example = "{\"title\":\"배포 게이트\"}",
+        ),
+        *approvalCardFields(
+            "$prefix.pendingApproval.card",
+            "사람이 읽는 카드 내용. ai 가 안 보냈거나 모양이 계약 밖이었거나 옛 행이면 null 이고, 그때 카드는 요약만으로 묻는다",
         ),
         fieldWithPath("$prefix.retryable").description(
             "지금 다시 눌러도 되나. **저장된 값이 아니라 현재 정책에서 파생한다** — 정책이 바뀌면 옛 행의 배너도 같이 바뀐다",
@@ -611,6 +617,37 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 ToolEventResult("linear.create_issue", null, "success", "https://linear.app/heymoa/issue/APP-123"),
                 Instant.parse("2026-07-22T00:00:02Z"),
             ),
+            // 확정된 승인 기록은 그 카드를 든다 — 새로고침 뒤에도 승인·거절된 카드를 다시 그린다.
+            AgentChatMessageResult(
+                turnId,
+                AgentChatMessageRole.TOOL,
+                "테스트님이 승인 → Linear 이슈 생성",
+                emptyList(),
+                ToolEventResult(
+                    "linear.create_issue",
+                    "APPROVED",
+                    null,
+                    null,
+                    ApprovalCard(
+                        title = "Linear 이슈를 만들까요?",
+                        target = "HeyMoa 팀",
+                        fields = listOf(
+                            ApprovalCard.Field("제목", before = "옛 제목", after = "새 제목"),
+                            ApprovalCard.Field(
+                                "라벨",
+                                added = listOf("버그"),
+                                removed = listOf("기능"),
+                                kept = listOf("server"),
+                            ),
+                        ),
+                        body = ApprovalCard.Body("설명", "배포 전 확인 사항"),
+                        items = listOf(
+                            ApprovalCard.Item("APP-123", "HeyMoa 팀", listOf(ApprovalCard.Field("상태", "진행 중"))),
+                        ),
+                    ),
+                ),
+                Instant.parse("2026-07-22T00:00:01.500Z"),
+            ),
         )
         // 도는 턴이 없고 앞 답이 실패로 끝난 상태. 화면이 「다시 시도」 배너를 그리는 모양이다.
         every { getAgentChatMessagesService(DocsFixtures.MEMBER_ID, chatId) } returns AgentChatHistoryResult(
@@ -630,6 +667,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.messages[2].scope[0].title").value(nullValue()))
             .andExpect(jsonPath("$.data.messages[2].scope[0].unavailable").value(true))
             .andExpect(jsonPath("$.data.messages[3].toolEvent.status").value("success"))
+            .andExpect(jsonPath("$.data.messages[4].toolEvent.card.fields[1].added[0]").value("버그"))
             .andExpect(jsonPath("$.data.activeTurn").value(nullValue()))
             .andExpect(jsonPath("$.data.lastTurn.status").value("FAILED"))
             .andExpect(jsonPath("$.data.lastTurn.retryable").value(TurnFailureCode.UPSTREAM_ERROR.retryable))

@@ -29,11 +29,22 @@ object AgentChatFrames {
         mapOf("toolCallId" to toolCallId, "tool" to tool, "args" to args, "summary" to summary, "target" to target),
     )
 
-    fun toolApprovalRequest(approvalId: String?, toolCallId: String, tool: String, summary: String? = null): Frame =
-        frame(
-            "tool_approval_request",
-            mapOf("approvalId" to approvalId, "toolCallId" to toolCallId, "tool" to tool, "summary" to summary),
-        )
+    fun toolApprovalRequest(
+        approvalId: String?,
+        toolCallId: String,
+        tool: String,
+        summary: String? = null,
+        card: Map<String, Any?>? = null,
+    ): Frame = frame(
+        "tool_approval_request",
+        mapOf(
+            "approvalId" to approvalId,
+            "toolCallId" to toolCallId,
+            "tool" to tool,
+            "summary" to summary,
+            "card" to card,
+        ),
+    )
 
     fun toolApprovalResolved(approvalId: String, decision: String): Frame =
         frame("tool_approval_resolved", mapOf("approvalId" to approvalId, "decision" to decision))

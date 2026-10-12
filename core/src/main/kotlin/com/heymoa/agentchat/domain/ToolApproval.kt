@@ -34,6 +34,8 @@ class ToolApproval private constructor(
      * 인자 없는 도구와 옛 행은 비어 있고, 그때 카드는 요약만으로 묻는다.
      */
     val args: String?,
+    /** 사람이 읽는 카드 내용([ApprovalCard]). ai 가 안 보냈거나 모양이 계약 밖이었거나 옛 행이면 비어 있다. */
+    val card: ApprovalCard?,
     status: ToolApprovalStatus,
     /**
      * 사람이 고른 답입니다. claim 때 같이 씁니다 — 확정은 정산이 하므로 그 전의 `RESOLVING` 에서도
@@ -96,6 +98,7 @@ class ToolApproval private constructor(
             tool: String,
             summary: String?,
             args: String?,
+            card: ApprovalCard? = null,
         ): ToolApproval = ToolApproval(
             approvalId,
             chatId,
@@ -104,6 +107,7 @@ class ToolApproval private constructor(
             tool,
             summary,
             args,
+            card,
             ToolApprovalStatus.PENDING,
             null,
             null,
@@ -127,6 +131,7 @@ class ToolApproval private constructor(
             resolvedAt: Instant?,
             createdAt: Instant,
             updatedAt: Instant,
+            card: ApprovalCard? = null,
         ): ToolApproval = ToolApproval(
             id,
             chatId,
@@ -135,6 +140,7 @@ class ToolApproval private constructor(
             tool,
             summary,
             args,
+            card,
             status,
             decision,
             requestHash,

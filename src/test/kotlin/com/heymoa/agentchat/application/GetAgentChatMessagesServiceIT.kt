@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
+import com.heymoa.agentchat.domain.ApprovalCard
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
@@ -373,6 +374,30 @@ class GetAgentChatMessagesServiceIT(
         assertThat(service(f.userId, chatId).pendingApproval).isNull()
     }
 
+    /** 카드 내용은 정산이 승인 행에 굳히고, 확정되면 승인 기록 행도 같은 카드를 든다. 새로고침 뒤에도 같은 카드를 그린다. */
+    @Test
+    fun `승인 카드 내용이 대기 중에도 확정 뒤에도 히스토리로 돌아온다`() {
+        val (f, chatId, turnId) = fixtures.liveTurn()
+        streams.xadd(
+            turnId,
+            AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-1", "linear.create_issue", "이슈 생성", card = CARD_FRAME),
+        )
+        settleHandler.settle(chatId, turnId, Settler.PUMP)
+
+        assertThat(service(f.userId, chatId).pendingApproval?.card).isEqualTo(CARD)
+
+        turnRepository.resumeFromApproval(turnId, Instant.now())
+        streams.xadd(
+            turnId,
+            AgentChatFrames.toolApprovalResolved(APPROVAL_ID, "REJECTED"),
+            AgentChatFrames.messageEnd("만들지 않았습니다"),
+        )
+        settleHandler.settle(chatId, turnId, Settler.PUMP)
+
+        val decided = service(f.userId, chatId).messages.single { it.toolEvent?.decision == "REJECTED" }
+        assertThat(decided.toolEvent?.card).isEqualTo(CARD)
+    }
+
     /** 인자 없는 도구와 옛 행은 비어 있고, 그때 카드는 요약만으로 묻는다. */
     @Test
     fun `인자 없는 도구의 카드는 요약만으로 뜬다`() {
@@ -402,5 +427,23 @@ class GetAgentChatMessagesServiceIT(
 
     companion object {
         private const val APPROVAL_ID = "0K9GVJT2C4APM"
+
+        /** ai 가 쓰는 모양. 모르는 키(`extra`)는 버려진다. */
+        private val CARD_FRAME = mapOf(
+            "title" to "이슈를 만들까요?",
+            "target" to "HeyMoa 팀",
+            "fields" to listOf(mapOf("label" to "라벨", "added" to listOf("버그"), "kept" to listOf("server"))),
+            "body" to mapOf("label" to "설명", "text" to "본문"),
+            "items" to listOf(mapOf("title" to "APP-1", "fields" to listOf(mapOf("label" to "제목", "value" to "배포")))),
+            "extra" to true,
+        )
+
+        private val CARD = ApprovalCard(
+            title = "이슈를 만들까요?",
+            target = "HeyMoa 팀",
+            fields = listOf(ApprovalCard.Field("라벨", added = listOf("버그"), kept = listOf("server"))),
+            body = ApprovalCard.Body("설명", "본문"),
+            items = listOf(ApprovalCard.Item("APP-1", fields = listOf(ApprovalCard.Field("제목", value = "배포")))),
+        )
     }
 }

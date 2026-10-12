@@ -7,11 +7,15 @@ import com.heymoa.agentchat.domain.ToolApprovalStatus
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
+import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 
 @Repository
-class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepository, private val clock: Clock) :
-    ToolApprovalRepository {
+class ToolApprovalRepositoryImpl(
+    private val jpaRepository: ToolApprovalJpaRepository,
+    private val clock: Clock,
+    private val objectMapper: ObjectMapper,
+) : ToolApprovalRepository {
     /**
      * 정산과 한 트랜잭션이다(`REQUIRES_NEW` 가 아니다). `chat_id` FK 는 정산이 턴 행을 먼저 잠그므로
      * 대화 삭제가 커밋까지 기다린다. 따로 커밋하면 둘이 깨진다: 정산 트랜잭션 안에서 커넥션을 하나 더
@@ -28,6 +32,7 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
             approval.tool,
             approval.summary,
             approval.args,
+            approval.card?.let(objectMapper::writeValueAsString),
             approval.status.name,
             now,
         ) > 0

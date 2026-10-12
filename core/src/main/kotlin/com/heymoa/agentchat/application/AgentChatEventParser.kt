@@ -3,6 +3,7 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.dto.AgentChatEventNames
 import com.heymoa.agentchat.application.dto.StreamFrame
+import com.heymoa.agentchat.domain.ApprovalCard
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApprovalStatus
@@ -54,6 +55,7 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
                 toolCallId = it.nonBlank("toolCallId"),
                 tool = it.nonBlank("tool"),
                 summary = it.nonBlank("summary"),
+                card = cardOf(it.path("card")),
             )
         }
 
@@ -90,6 +92,83 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
     private fun JsonNode.string(field: String): String? = path(field).takeIf { it.isString }?.asString()
 
     private fun JsonNode.nonBlank(field: String): String? = string(field)?.takeIf { it.isNotBlank() }
+
+    /**
+     * `tool_approval_request.card`. 없으면 null 이고, 모양이 계약 밖이면 카드를 통째로 버린다 — 반쪽 카드는 무엇을 승인하는지를
+     * 잘못 말할 수 있다. 카드가 없어도 승인은 요약으로 묻고 정산은 그대로 간다. 내용은 사용자 데이터라 사유만 남긴다.
+     */
+    private fun cardOf(node: JsonNode): ApprovalCard? {
+        if (node.isAbsent()) return null
+        return runCatching { readCard(node) }.getOrElse {
+            log.warn("승인 카드 내용 무시: reason=invalid_card")
+            null
+        }
+    }
+
+    /** 모르는 키는 버리고 아는 키만 옮긴다. 아는 키가 계약을 어기면 던진다. */
+    private fun readCard(node: JsonNode): ApprovalCard {
+        check(node.isObject)
+        val body = node.path("body")
+        val items = node.path("items")
+        return ApprovalCard(
+            title = node.requiredText("title"),
+            target = node.optionalText("target"),
+            warning = node.optionalText("warning"),
+            fields = fieldsOf(node),
+            body = if (body.isAbsent()) {
+                null
+            } else {
+                ApprovalCard.Body(
+                    body.requiredText("label"),
+                    body.requiredText("text"),
+                )
+            },
+            items = if (items.isAbsent()) {
+                null
+            } else {
+                check(items.isArray)
+                items.toList().map {
+                    ApprovalCard.Item(it.requiredText("title"), it.optionalText("target"), fieldsOf(it))
+                }
+            },
+        )
+    }
+
+    private fun fieldsOf(node: JsonNode): List<ApprovalCard.Field> {
+        val fields = node.path("fields")
+        check(fields.isArray)
+        return fields.toList().map {
+            ApprovalCard.Field(
+                label = it.requiredText("label"),
+                value = it.optionalText("value"),
+                before = it.optionalText("before"),
+                after = it.optionalText("after"),
+                added = it.optionalTexts("added"),
+                removed = it.optionalTexts("removed"),
+                kept = it.optionalTexts("kept"),
+            )
+        }
+    }
+
+    private fun JsonNode.isAbsent(): Boolean = isMissingNode || isNull
+
+    private fun JsonNode.requiredText(field: String): String = checkNotNull(nonBlank(field))
+
+    /** 없거나 null 이면 null. 있는데 문자열이 아니면 던진다. */
+    private fun JsonNode.optionalText(field: String): String? {
+        val value = path(field)
+        if (value.isAbsent()) return null
+        check(value.isString)
+        return value.asString()
+    }
+
+    /** 없거나 null 이면 null. 있는데 문자열 배열이 아니면 던진다. */
+    private fun JsonNode.optionalTexts(field: String): List<String>? {
+        val value = path(field)
+        if (value.isAbsent()) return null
+        check(value.isArray && value.all { it.isString })
+        return value.toList().map { it.asString() }
+    }
 
     private fun decisionOf(raw: String?): ToolApprovalStatus? = when (raw) {
         ToolApprovalStatus.APPROVED.name -> ToolApprovalStatus.APPROVED
