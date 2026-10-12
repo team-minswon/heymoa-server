@@ -109,5 +109,25 @@ class ProjectMeetingLinksHandlerIT(
         val around = handler.read(requireNotNull(project.id), requireNotNull(earlier.id))
         assertThat(around.meetingLinks).hasSize(1)
         assertThat(around.notes.map { it.noteId }).containsExactlyInAnyOrder(later.id, earlier.id)
+        // 재분석의 누적 callback 이 아직 RELATIONS 를 내지 않았으면 앞 요청의 연결을 그대로 씁니다
+        pendingRelationsCallback(requireNotNull(later.id))
+        assertThat(handler.read(requireNotNull(project.id)).meetingLinks).hasSize(1)
+    }
+
+    /** RELATIONS 가 아직 대기 중인 중간 callback 을 저장한 요청을 만듭니다. */
+    private fun pendingRelationsCallback(noteId: String) {
+        val request = MeetingAnalysisRequest.create(
+            TSID.Factory.getTsid().toString(),
+            noteId,
+            starter,
+            "{}",
+            listOf(MeetingAnalysisRegion.RELATIONS),
+        )
+        request.storeCallback(
+            """{"schemaVersion":2,"runId":"${TSID.Factory.getTsid()}","inputVersion":"v","status":"RUNNING",""" +
+                """"regions":[{"region":"RELATIONS","status":"PENDING"}]}""",
+            Instant.now(),
+        )
+        requests.save(request)
     }
 }

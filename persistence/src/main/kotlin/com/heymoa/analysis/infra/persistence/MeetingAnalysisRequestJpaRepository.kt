@@ -20,17 +20,17 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
     fun findLatestByNoteIdRequesting(noteId: String, region: String): MeetingAnalysisRequestEntity?
 
     /**
-     * 노트마다 [region] 을 요청했고 callback 이 도착한 요청 가운데 가장 최근 것의 세 열입니다. 요청 본문(전사 전체)을 읽지 않으려고
-     * 엔티티가 아니라 투영으로 받고, 재분석 callback 을 기다리는 동안 이전 결과가 비지 않게 callback 없는 요청은 건너뜁니다.
+     * 노트마다 [region] 을 요청했고 callback 이 도착한 요청의 세 열을 최근 순으로 냅니다. 요청 본문(전사 전체)을 읽지 않으려고 엔티티가
+     * 아니라 투영으로 받습니다. 재분석은 드물어 노트당 몇 행이고, 어느 것을 쓸지는 부르는 쪽이 영역 상태를 보고 고릅니다.
      */
     @Query(
-        value = "SELECT DISTINCT ON (note_id) note_id AS \"noteId\", id AS \"id\", callback_body AS \"callbackBody\" " +
+        value = "SELECT note_id AS \"noteId\", id AS \"id\", callback_body AS \"callbackBody\" " +
             "FROM meeting_analysis_requests WHERE note_id IN (:noteIds) " +
             "AND :region = ANY(string_to_array(requested_regions, ',')) AND callback_body IS NOT NULL " +
             "ORDER BY note_id, created_at DESC, id DESC",
         nativeQuery = true,
     )
-    fun findLatestCallbacksByNoteIdIn(noteIds: Collection<String>, region: String): List<LatestCallbackRow>
+    fun findCallbacksByNoteIdIn(noteIds: Collection<String>, region: String): List<LatestCallbackRow>
 
     interface LatestCallbackRow {
         val noteId: String

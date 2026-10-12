@@ -91,9 +91,9 @@ class EndedMeetingQueryDaoImpl(
             .groupBy({ requireNotNull(it.get(proposalChange.noteId)) }, { requireNotNull(it.get(proposal)).toDomain() })
     }
 
-    override fun findLatestRelationsCallbacks(noteIds: Collection<String>): List<RelationsCallback> {
+    override fun findRelationsCallbacks(noteIds: Collection<String>): List<RelationsCallback> {
         if (noteIds.isEmpty()) return emptyList()
-        return requests.findLatestCallbacksByNoteIdIn(noteIds, MeetingAnalysisRegion.RELATIONS.name)
+        return requests.findCallbacksByNoteIdIn(noteIds, MeetingAnalysisRegion.RELATIONS.name)
             .map { RelationsCallback(it.noteId, it.id, it.callbackBody) }
     }
 

@@ -55,6 +55,10 @@ class MeetingAnalysisCallbackReader(
         return relationsOf(payload.schemaVersion, payload.regions)
     }
 
+    override fun relationsDecided(callbackBody: String): Boolean = receipts.stored(callbackBody).regions.any {
+        it.region == MeetingAnalysisRegion.RELATIONS && it.status != MeetingRegionStatus.PENDING
+    }
+
     override fun enrichment(callbackBody: String): MeetingItemEnrichmentResult? =
         succeeded(receipts.stored(callbackBody).regions, MeetingAnalysisRegion.ITEM_ENRICHMENT)?.let { node ->
             storedAiResult { itemEnrichment.readValue<MeetingItemEnrichmentResultRequest>(node) }.toResult()

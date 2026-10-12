@@ -15,8 +15,8 @@ interface EndedMeetingQueryDao {
     /** 프로젝트의 끝난 노트 [limit] 개. */
     fun findInProject(projectId: String, limit: Int): List<EndedMeeting>
 
-    /** 노트마다 RELATIONS 를 요청했고 callback 이 도착한 가장 최근 요청. 그런 요청이 없는 노트는 빠집니다. */
-    fun findLatestRelationsCallbacks(noteIds: Collection<String>): List<RelationsCallback>
+    /** RELATIONS 를 요청했고 callback 이 도착한 요청들. 노트마다 최근 순이고, 그런 요청이 없는 노트는 빠집니다. */
+    fun findRelationsCallbacks(noteIds: Collection<String>): List<RelationsCallback>
 
     /** 발화 id 별 화자 라벨과 그 노트에서 사람이 붙인 이름. 라벨이 없는 발화는 빠집니다. */
     fun findSpeakers(segmentIds: Collection<String>): Map<String, SegmentSpeaker>

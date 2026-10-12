@@ -7,6 +7,9 @@ import com.heymoa.analysis.application.dto.MeetingRelationsResult
 interface MeetingRelationsResultReader {
     fun relations(callbackBody: String): MeetingRelationsResult?
 
+    /** RELATIONS 영역이 성공이나 실패로 정해졌는가. 누적 callback 이 아직 그 영역을 내지 않았으면 false 입니다. */
+    fun relationsDecided(callbackBody: String): Boolean
+
     /** 성공한 ITEM_ENRICHMENT 결과. 그 영역이 성공하지 않았으면 null 입니다. */
     fun enrichment(callbackBody: String): MeetingItemEnrichmentResult?
 }
