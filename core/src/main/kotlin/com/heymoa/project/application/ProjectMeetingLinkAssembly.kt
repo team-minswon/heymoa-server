@@ -22,12 +22,17 @@ object ProjectMeetingLinkAssembly {
         }
         val agendas = meetings.associate { it.noteId to it.agendas }
 
+        // 연결은 앞선 회의로만 향합니다. meetings 는 최근 순이라 자리가 뒤일수록 앞선 회의입니다. 자기 회의나 더 나중 회의를 가리키면 뺍니다
+        val position = meetings.withIndex().associate { (index, meeting) -> meeting.noteId to index }
+        fun earlier(target: String, source: String) = (position[target] ?: -1) > (position[source] ?: Int.MAX_VALUE)
+
         fun endpoint(noteId: String, proposalId: String) = heads[noteId]?.get(proposalId)?.let { head ->
             ProjectMeetingLinks.Endpoint(noteId, head.key.proposalId, head.key.revision, head.kind, head.content)
         }
 
         val meetingLinks = sources.flatMap { source ->
             source.links.meetingLinks.mapNotNull { link ->
+                if (!earlier(link.targetNoteId, source.noteId)) return@mapNotNull null
                 val from = endpoint(source.noteId, link.source.proposalId) ?: return@mapNotNull null
                 val to = endpoint(link.targetNoteId, link.target.proposalId) ?: return@mapNotNull null
                 ProjectMeetingLinks.MeetingLink(link.kind, link.reason, link.evidenceSequences, from, to)
@@ -35,6 +40,7 @@ object ProjectMeetingLinkAssembly {
         }
         val agendaLinks = sources.flatMap { source ->
             source.links.agendaLinks.mapNotNull { link ->
+                if (!earlier(link.targetNoteId, source.noteId)) return@mapNotNull null
                 val from = sourceAgenda(agendas[source.noteId].orEmpty(), source.requestId, link)
                     ?: return@mapNotNull null
                 if (agendas[link.targetNoteId].orEmpty().none { it.id == link.targetAgendaId }) return@mapNotNull null

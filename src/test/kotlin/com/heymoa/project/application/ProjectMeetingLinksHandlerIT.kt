@@ -63,7 +63,7 @@ class ProjectMeetingLinksHandlerIT(
     }
 
     @Test
-    fun `양 끝이 프로젝트의 최근 노트 안에 있는 연결만 끝점 본문과 함께 내고 ref 는 안건 출처로 푼다`() {
+    fun `앞선 회의로 향하고 양 끝이 프로젝트의 최근 노트 안에 있는 연결만 끝점 본문과 함께 내고 ref 는 안건 출처로 푼다`() {
         val project = fixtures.project(fixtures.workspace())
         val earlier = endedMeeting(project)
         val later = endedMeeting(project)
@@ -81,7 +81,9 @@ class ProjectMeetingLinksHandlerIT(
                 """{"source":$source,"target":${ref(decided, requireNotNull(earlier.id))},"kind":"SUPERSEDES",""" +
                 """"evidenceSequences":[1],"reason":"요일이 바뀌었다"},""" +
                 """{"source":$source,"target":${ref(elsewhere, requireNotNull(foreign.id))},"kind":"CANCELS",""" +
-                """"evidenceSequences":[1],"reason":"남의 프로젝트"}],""" +
+                """"evidenceSequences":[1],"reason":"남의 프로젝트"},""" +
+                """{"source":$source,"target":${ref(changed, requireNotNull(later.id))},"kind":"COMPLETES",""" +
+                """"evidenceSequences":[1],"reason":"자기 회의를 가리킴"}],""" +
                 """"agendaLinks":[{"source":{"ref":"a1"},""" +
                 """"target":{"noteId":"${earlier.id}","agendaId":"${earlierAgenda.id}"}},""" +
                 """{"source":{"ref":"a1","agendaId":"${earlierAgenda.id}"},""" +

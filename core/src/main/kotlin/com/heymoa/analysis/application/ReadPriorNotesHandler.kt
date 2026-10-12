@@ -26,7 +26,10 @@ class ReadPriorNotesHandler(
         if (properties.priorNotes <= 0) return emptyList()
         val prior = meetings.findBefore(noteId, properties.priorNotes)
         val alive = prior.flatMap { it.heads }.filterNot { it.closeReason == ProposalCloseReason.RETRACTED }
+        // 근거는 지금 판의 인용만 씁니다. 고친 명제의 옛 판 인용은 지금 본문의 근거가 아닙니다
+        val current = alive.associate { it.key.proposalId to it.key.revision }
         val evidence = proposals.findCitations(alive.map { it.key.proposalId })
+            .filter { current[it.proposalId] == it.revision }
             .groupBy { it.proposalId }
             .mapValues { (_, rows) ->
                 rows.distinctBy { it.sequence }.sortedBy { it.sequence }.take(properties.priorEvidenceLines)
