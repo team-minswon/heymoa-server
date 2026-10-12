@@ -78,7 +78,13 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                         requestFields(
                             fieldWithPath("schemaVersion")
                                 .description("모양 판. 2 만 계약입니다")
-                                .docsField(JsonFieldType.NUMBER, example = 2),
+                                .docsField(
+                                    JsonFieldType.NUMBER,
+                                    example = 2,
+                                    format = "int32",
+                                    minimum = 2,
+                                    maximum = 2,
+                                ),
                             tsidField("runId", "AI가 발급한 실행 식별자", DocsFixtures.ANALYSIS_ID),
                             fieldWithPath("inputVersion")
                                 .description("AI가 발급한 입력 버전")
