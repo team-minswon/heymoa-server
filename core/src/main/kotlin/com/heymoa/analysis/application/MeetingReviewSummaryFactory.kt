@@ -9,6 +9,7 @@ import com.heymoa.analysis.application.dto.MeetingTopicRelation
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
+import com.heymoa.note.domain.Agenda
 import org.springframework.stereotype.Component
 
 /**
@@ -23,6 +24,7 @@ class MeetingReviewSummaryFactory {
         region: MeetingSummaryRegion?,
         reviewItems: List<MeetingReviewItem>,
         relations: List<MeetingTopicRelation>,
+        agendas: List<Agenda> = emptyList(),
     ): MeetingReviewSummary = when (region?.status) {
         null -> MeetingReviewSummary.notAvailable()
 
@@ -33,22 +35,26 @@ class MeetingReviewSummaryFactory {
         MeetingRegionStatus.SUCCEEDED -> {
             val version = checkNotNull(region.resultVersion) { "성공한 SUMMARY 영역에 결과 판이 없습니다." }
             val items = Items(reviewItems, relations)
-            region.agenda?.let { agenda(it, version, items) }
+            region.agenda?.let { if (it.settled) settled(it, agendas, version, items) else agenda(it, version, items) }
                 ?: legacy(checkNotNull(region.legacy) { "성공한 SUMMARY 영역에 결과가 없습니다." }, version, items)
         }
     }
 
     private fun agenda(summary: MeetingAgendaSummaryResult, version: String, items: Items): MeetingReviewSummary {
+        // 옛 모양 섹션은 순번을 늘 싣습니다(요청 DTO 가 봅니다)
+        fun ordinalOf(section: MeetingAgendaSummaryResult.Section) =
+            checkNotNull(section.ordinal) { "옛 모양 SUMMARY 섹션에 순번이 없습니다." }
+
         fun topicsOf(proposals: List<MeetingAnalysisReference>) = summary.sections.filter { section ->
             proposals.any { it in section.members || it == section.agenda }
-        }.map { it.ordinal }
+        }.map(::ordinalOf)
 
         val lead = summary.decisions.map { MeetingReviewSummary.LeadSentence(it.text, topicsOf(it.proposals)) }
-        val topics = summary.sections.sortedBy { it.ordinal }.map { section ->
+        val topics = summary.sections.sortedBy(::ordinalOf).map { section ->
             val agenda = section.agenda?.let(items::item)
             val sentences = section.description + section.conclusions + section.openItems
             items.topic(
-                section.ordinal,
+                ordinalOf(section),
                 section.title,
                 agenda,
                 agenda,
@@ -57,6 +63,44 @@ class MeetingReviewSummaryFactory {
                 sentences.map { MeetingReviewSummary.Sentence(it.text, items.items(it.proposals)) },
                 items.items(section.openItems.flatMap { it.proposals }.distinct()),
             )
+        }
+        val headline = summary.headline?.let { text ->
+            MeetingReviewSummary.Headline(text, lead.flatMap { it.topics }.distinct())
+        }
+        return MeetingReviewSummary(MeetingReviewSummaryStatus.SUCCEEDED, version, headline, lead, topics)
+    }
+
+    /**
+     * 회의 뒤 안건 확정이 쓴 노트이면 주제를 안건 행(정본)에서 만듭니다. 문장·완료·소속이 행에 있고 SUMMARY 원문은 머리말과
+     * 결정 문장만 줍니다. 검토본에 없는 명제(검토본 뒤에 생겼거나 철회된 것)는 주제에서 빠집니다.
+     */
+    private fun settled(
+        summary: MeetingAgendaSummaryResult,
+        agendas: List<Agenda>,
+        version: String,
+        items: Items,
+    ): MeetingReviewSummary {
+        fun ordinalsOf(proposalIds: List<String>) = agendas.withIndex()
+            .filter { (_, agenda) -> agenda.proposalIds.any(proposalIds::contains) }
+            .map { it.index + 1 }
+
+        fun sentences(sentences: List<Agenda.Sentence>) =
+            sentences.map { MeetingReviewSummary.Sentence(it.text, it.proposalIds.mapNotNull(items::itemOf)) }
+
+        val lead = summary.decisions.map { sentence ->
+            MeetingReviewSummary.LeadSentence(sentence.text, ordinalsOf(sentence.proposals.map { it.proposalId }))
+        }
+        val topics = agendas.mapIndexed { index, agenda ->
+            items.topic(
+                index + 1,
+                agenda.title,
+                null,
+                null,
+                agenda.proposalIds.mapNotNull(items::itemOf),
+                emptyList(),
+                sentences(agenda.description + agenda.conclusions + agenda.openItems),
+                agenda.openItems.flatMap { it.proposalIds }.distinct().mapNotNull(items::itemOf),
+            ).copy(agendaId = agenda.id, completed = agenda.completed)
         }
         val headline = summary.headline?.let { text ->
             MeetingReviewSummary.Headline(text, lead.flatMap { it.topics }.distinct())
@@ -104,6 +148,8 @@ class MeetingReviewSummaryFactory {
         }.itemId
 
         fun items(references: List<MeetingAnalysisReference>) = references.map(::item)
+
+        fun itemOf(proposalId: String): String? = byProposal[proposalId]?.itemId
 
         fun topic(
             ordinal: Int,

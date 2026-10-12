@@ -12,6 +12,9 @@ data class MeetingReviewSummaryResponse(
     val lead: List<LeadSentenceResponse>,
     val topics: List<TopicResponse>,
 ) {
+    /** [topics] 의 새 이름(APP-925). 웹이 옮겨 가는 동안 두 이름으로 같은 목록을 내고, server ② 에서 [topics] 를 지웁니다. */
+    val agendas: List<TopicResponse> get() = topics
+
     data class HeadlineResponse(val text: String, val topics: List<Int>)
 
     data class LeadSentenceResponse(val text: String, val topics: List<Int>)
@@ -26,6 +29,8 @@ data class MeetingReviewSummaryResponse(
         val relations: List<RelationResponse>,
         val sentences: List<SentenceResponse>,
         val openItemIds: List<String>,
+        val agendaId: String?,
+        val completed: Boolean,
     )
 
     data class MemberResponse(val itemId: String, val kind: ProposalKind)
@@ -59,6 +64,8 @@ data class MeetingReviewSummaryResponse(
             topic.relations.map { RelationResponse(it.sourceItemId, it.targetItemId, it.kind, it.label) },
             topic.sentences.map { SentenceResponse(it.text, it.itemIds) },
             topic.openItemIds,
+            topic.agendaId,
+            topic.completed,
         )
     }
 }

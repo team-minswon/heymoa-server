@@ -28,6 +28,9 @@ data class MeetingReviewSummary(
         val relations: List<Relation>,
         val sentences: List<Sentence>,
         val openItemIds: List<String>,
+        /** 노트 안건의 id. 회의 뒤 안건 확정이 쓴 노트만 있고 옛 노트는 null 입니다. */
+        val agendaId: String? = null,
+        val completed: Boolean = false,
     )
 
     data class Member(val itemId: String, val kind: ProposalKind)

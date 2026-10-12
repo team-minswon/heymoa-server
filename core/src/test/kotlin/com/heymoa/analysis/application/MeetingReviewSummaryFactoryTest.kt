@@ -11,6 +11,7 @@ import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
+import com.heymoa.note.domain.Agenda
 import com.heymoa.shared.domain.ProposalKind
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -149,6 +150,40 @@ class MeetingReviewSummaryFactoryTest :
                         emptyList(),
                     )
                 }
+            }
+        }
+
+        describe("회의 뒤 안건 확정 요약") {
+            val settled = MeetingAgendaSummaryResult(
+                "배포를 정했다",
+                listOf(MeetingAgendaSummaryResult.Sentence("목요일 배포로 정했다", listOf(decision))),
+                emptyList(),
+                asOfSequence = 9,
+            )
+            val rows = listOf(
+                Agenda(
+                    "0K9GVJT2C4A01",
+                    "0K9GVJT2C4N01",
+                    "배포",
+                    true,
+                    listOf(decision.proposalId, insight.proposalId, "0K9GVJT2C4P99"),
+                    conclusions = listOf(Agenda.Sentence("목요일에 배포한다", listOf(decision.proposalId))),
+                ),
+            )
+
+            it("주제를 안건 행에서 만들고 agendaId·완료를 싣고 검토본에 없는 명제는 뺀다") {
+                val topic = factory.create(agendaRegion(settled), reviewItems, emptyList(), rows).topics.single()
+
+                topic.agendaId shouldBe "0K9GVJT2C4A01"
+                topic.completed shouldBe true
+                topic.title shouldBe "배포"
+                topic.members.map { it.itemId } shouldBe listOf(decisionItem, insightItem)
+                topic.sentences.single().itemIds shouldBe listOf(decisionItem)
+            }
+
+            it("결정 문장은 그 명제가 속한 안건을 가리킨다") {
+                factory.create(agendaRegion(settled), reviewItems, emptyList(), rows).lead.single().topics shouldBe
+                    listOf(1)
             }
         }
 

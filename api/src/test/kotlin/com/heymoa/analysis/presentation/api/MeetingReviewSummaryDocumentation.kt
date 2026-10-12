@@ -11,8 +11,6 @@ import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 
 internal object MeetingReviewSummaryDocumentation {
-    private const val TOPIC = "data.topics[]"
-
     fun response() = AppResponseDocumentation.successResponseFields(
         tsidField("data.noteId", "회의 식별자", DocsFixtures.NOTE_ID),
         fieldWithPath("data.status")
@@ -35,38 +33,55 @@ internal object MeetingReviewSummaryDocumentation {
             .type(JsonFieldType.ARRAY),
         text("data.lead[].text", "리드 문장"),
         ordinals("data.lead[].topics", "이 문장이 말하는 주제의 ordinal"),
-        fieldWithPath("data.topics").description("주제 묶음과 그 서술. ordinal 오름차순. SUCCEEDED 가 아니면 빈 배열")
-            .type(JsonFieldType.ARRAY),
-        fieldWithPath("$TOPIC.ordinal").description("주제 순번")
-            .docsField(JsonFieldType.NUMBER, format = "int32", minimum = 1),
-        text("$TOPIC.title", "AI 가 쓴 주제 제목"),
-        tsidField(
-            "$TOPIC.agendaItemId",
-            "이 주제의 안건 항목. 안건 없이 묶인 주제면 null",
-            DocsFixtures.MEETING_ITEM_ID,
-            nullable = true,
-        ),
-        tsidField(
-            "$TOPIC.centerItemId",
-            "그래프에서 가운데 둘 항목. 안건 요약이면 안건 항목과 같고, 없으면 null",
-            DocsFixtures.MEETING_ITEM_ID,
-            nullable = true,
-        ),
-        fieldWithPath(
-            "$TOPIC.members",
-        ).description("이 주제에 소속된 검토 항목. 분석이 묶은 항목 뒤에 사람이 이 주제에서 추가한 항목이 붙습니다").type(JsonFieldType.ARRAY),
-        tsidField("$TOPIC.members[].itemId", "검토 항목 ID", DocsFixtures.MEETING_ITEM_ID),
-        fieldWithPath("$TOPIC.members[].kind").description("항목 종류")
-            .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),
-        itemIds("$TOPIC.alsoItemIds", "이 주제에도 걸치지만 다른 주제에 소속된 항목. 안건 요약에서는 빈 배열"),
-        fieldWithPath("$TOPIC.relations").description("양 끝이 이 주제의 항목인 회의 안 관계. 없으면 빈 배열").type(JsonFieldType.ARRAY),
-        *relationKey("$TOPIC.relations[]"),
-        text("$TOPIC.relations[].label", "관계 이름"),
-        fieldWithPath("$TOPIC.sentences").description("주제 서술 문장").type(JsonFieldType.ARRAY),
-        text("$TOPIC.sentences[].text", "문장"),
-        itemIds("$TOPIC.sentences[].itemIds", "이 문장이 말하는 항목"),
-        itemIds("$TOPIC.openItemIds", "결론 없이 남은 질문·이슈 항목"),
+        *topicFields("data.topics", "주제 묶음과 그 서술. ordinal 오름차순. SUCCEEDED 가 아니면 빈 배열"),
+        *topicFields("data.agendas", "topics 의 새 이름. 같은 목록이고, 웹이 옮겨 간 뒤 topics 를 지웁니다"),
     )
+
+    private fun topicFields(path: String, description: String): Array<FieldDescriptor> {
+        val topic = "$path[]"
+        return arrayOf(
+            fieldWithPath(path).description(description).type(JsonFieldType.ARRAY),
+            fieldWithPath("$topic.ordinal").description("주제 순번")
+                .docsField(JsonFieldType.NUMBER, format = "int32", minimum = 1),
+            text("$topic.title", "AI 가 쓴 주제 제목"),
+            tsidField(
+                "$topic.agendaItemId",
+                "이 주제의 안건 항목. 안건 없이 묶인 주제면 null",
+                DocsFixtures.MEETING_ITEM_ID,
+                nullable = true,
+            ),
+            tsidField(
+                "$topic.centerItemId",
+                "그래프에서 가운데 둘 항목. 안건 요약이면 안건 항목과 같고, 없으면 null",
+                DocsFixtures.MEETING_ITEM_ID,
+                nullable = true,
+            ),
+            fieldWithPath(
+                "$topic.members",
+            ).description("이 주제에 소속된 검토 항목. 분석이 묶은 항목 뒤에 사람이 이 주제에서 추가한 항목이 붙습니다").type(JsonFieldType.ARRAY),
+            tsidField("$topic.members[].itemId", "검토 항목 ID", DocsFixtures.MEETING_ITEM_ID),
+            fieldWithPath("$topic.members[].kind").description("항목 종류")
+                .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),
+            itemIds("$topic.alsoItemIds", "이 주제에도 걸치지만 다른 주제에 소속된 항목. 안건 요약에서는 빈 배열"),
+            fieldWithPath("$topic.relations").description("양 끝이 이 주제의 항목인 회의 안 관계. 없으면 빈 배열").type(JsonFieldType.ARRAY),
+            *relationKey("$topic.relations[]"),
+            text("$topic.relations[].label", "관계 이름"),
+            fieldWithPath("$topic.sentences").description("주제 서술 문장").type(JsonFieldType.ARRAY),
+            text("$topic.sentences[].text", "문장"),
+            itemIds("$topic.sentences[].itemIds", "이 문장이 말하는 항목"),
+            itemIds("$topic.openItemIds", "결론 없이 남은 질문·이슈 항목"),
+            tsidField(
+                "$topic.agendaId",
+                "노트 안건의 id. 회의 뒤 안건 확정이 쓴 노트만 있고, 옛 노트는 null",
+                DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID,
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+            ),
+            fieldWithPath("$topic.completed").description("안건 완료 여부. 옛 노트는 false")
+                .docsField(JsonFieldType.BOOLEAN, example = false),
+        )
+    }
 
     private fun relationKey(path: String): Array<FieldDescriptor> = arrayOf(
         tsidField("$path.sourceItemId", "관계 출발 항목", DocsFixtures.MEETING_ITEM_ID),
