@@ -75,7 +75,7 @@ class GetAgentChatMessagesService(
             pendingApproval = activeTurn
                 ?.takeIf { it.status == AgentChatTurnStatus.WAITING_APPROVAL }
                 ?.let { toolApprovalRepository.findPendingByTurnId(requireNotNull(it.id)) }
-                ?.let { PendingApproval(it.id, it.tool, it.summary, it.args) },
+                ?.let { PendingApproval(it.id, it.tool, it.summary, it.args, it.card) },
         )
     }
 
@@ -139,7 +139,7 @@ class GetAgentChatMessagesService(
             content,
             at,
             refs.orEmpty(),
-            ToolEventResult(tool, decision, status, url),
+            ToolEventResult(tool, decision, status, url, card),
         )
 
         is TurnRow.Assistant -> result(turnId, AgentChatMessageRole.ASSISTANT, content, at, refs)

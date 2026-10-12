@@ -6,14 +6,19 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.dto.StreamFrame
+import com.heymoa.agentchat.domain.ApprovalCard
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.slf4j.LoggerFactory
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 /**
@@ -212,4 +217,103 @@ class AgentChatEventParserTest :
                 appender.list.shouldBeEmpty()
             }
         }
+        describe("승인 카드 내용") {
+            fun request(card: String) = parse<AgentChatEvent.ApprovalRequest>(
+                "tool_approval_request",
+                """{"approvalId":"A","toolCallId":"tc","tool":"t","summary":"요약","card":$card}""",
+            )
+
+            it("아는 키만 옮기고 모르는 키는 버린다") {
+                request(
+                    """{"title":"제목","target":"팀","warning":"주의","fields":[{"label":"이름","value":"값","x":1},""" +
+                        """{"label":"라벨","added":["a"],"removed":["b"],"kept":[]}],""" +
+                        """"body":{"label":"본문","text":"글"},""" +
+                        """"items":[{"title":"항목","target":"대상",""" +
+                        """"fields":[{"label":"l","before":"1","after":"2"}]}],"extra":true}""",
+                ).card shouldBe ApprovalCard(
+                    title = "제목",
+                    target = "팀",
+                    warning = "주의",
+                    fields = listOf(
+                        ApprovalCard.Field("이름", value = "값"),
+                        ApprovalCard.Field("라벨", added = listOf("a"), removed = listOf("b"), kept = emptyList()),
+                    ),
+                    body = ApprovalCard.Body("본문", "글"),
+                    items = listOf(
+                        ApprovalCard.Item("항목", "대상", listOf(ApprovalCard.Field("l", before = "1", after = "2"))),
+                    ),
+                )
+                appender.list.shouldBeEmpty()
+            }
+
+            it("ai 가 내는 모든 승인 카드 예시가 빠짐없이 그대로 읽힌다") {
+                // docs `contracts/examples/approval-cards.json` 의 사본이다. ai·web 이 같은 파일로 생성·렌더를 맞춘다
+                val mapper = jacksonObjectMapper()
+                val examples = mapper.readTree(
+                    checkNotNull(javaClass.getResource("/contracts/approval-cards.json")).readText(),
+                )
+
+                examples.forEach { example: JsonNode ->
+                    val card = request(example["card"].toString()).card
+                    withoutNulls(mapper.valueToTree(card)) shouldBe example["card"]
+                }
+                appender.list.shouldBeEmpty()
+            }
+
+            it("카드가 없으면 아무 말 없이 null 이다") {
+                parse<AgentChatEvent.ApprovalRequest>(
+                    "tool_approval_request",
+                    """{"approvalId":"A","toolCallId":"tc","tool":"t"}""",
+                ).card shouldBe null
+                appender.list.shouldBeEmpty()
+            }
+
+            it("모양이 계약 밖이면 카드만 버리고 나머지는 그대로 읽으며 내용 없이 사유만 남긴다") {
+                listOf(
+                    """"비밀 제목"""",
+                    """{"fields":[]}""",
+                    """{"title":"비밀 제목","fields":"x"}""",
+                    """{"title":"비밀 제목","fields":[{"value":"v"}]}""",
+                    """{"title":"비밀 제목","fields":[],"warning":3}""",
+                    """{"title":"비밀 제목","fields":[],"body":{"label":"l"}}""",
+                    """{"title":"비밀 제목","fields":[{"label":"l","added":[1]}]}""",
+                    """{"title":"비밀 제목","fields":[],"items":[{"title":"t"}]}""",
+                ).forEach {
+                    val event = request(it)
+                    event.card shouldBe null
+                    event.approvalId shouldBe "A"
+                    event.summary shouldBe "요약"
+                }
+
+                appender.list.map { it.level }.distinct() shouldContainExactly listOf(Level.WARN)
+                appender.list.forEach {
+                    it.formattedMessage shouldContain "reason=invalid_card"
+                    it.formattedMessage shouldNotContain "비밀 제목"
+                }
+            }
+        }
+
+        describe("모르는 필드") {
+            it("message_start 의 profile 은 정산이 읽지 않고 실패하지도 않는다") {
+                val event = parser.parse(
+                    StreamFrame("1-0", "message_start", """{"messageId":"m","profile":{"key":"pm","label":"PM"}}"""),
+                )
+
+                (event is AgentChatEvent.Other) shouldBe true
+                appender.list.shouldBeEmpty()
+            }
+        }
     })
+
+/** 직렬화된 카드에서 값이 없는 칸을 지운다. 계약은 없는 칸을 생략하고 server 응답 객체는 null 로 둔다. */
+private fun withoutNulls(node: JsonNode): JsonNode = when (node) {
+    is ObjectNode -> node.deepCopy().also { copy ->
+        node.propertyNames().forEach { name ->
+            if (node[name].isNull) copy.remove(name) else copy.set(name, withoutNulls(node[name]))
+        }
+    }
+
+    is ArrayNode -> node.deepCopy().also { copy -> node.forEachIndexed { i, each -> copy.set(i, withoutNulls(each)) } }
+
+    else -> node
+}

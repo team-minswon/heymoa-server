@@ -6,6 +6,7 @@ import com.heymoa.agentchat.application.dto.PendingApproval
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
+import com.heymoa.agentchat.domain.ApprovalCard
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
@@ -115,9 +116,61 @@ data class ScopeRefResponse(val kind: ScopeRefKind, val id: String, val title: S
  * [args]는 서버가 해석하지 않은 값 그대로다 — 도구마다 모양이 달라서, 안에 무엇이 들었든
  * 화면에서는 글자다. 인자 없는 도구와 옛 행은 null 이고 그때 카드는 요약만으로 묻는다.
  */
-data class PendingApprovalResponse(val approvalId: String, val tool: String, val summary: String?, val args: String?) {
+data class PendingApprovalResponse(
+    val approvalId: String,
+    val tool: String,
+    val summary: String?,
+    val args: String?,
+    /** 사람이 읽는 카드 내용. ai 가 안 보냈거나 계약 밖이었거나 옛 행이면 null 이고, 그때 카드는 요약만으로 묻습니다. */
+    val card: ApprovalCardResponse?,
+) {
     companion object {
-        fun from(approval: PendingApproval): PendingApprovalResponse =
-            PendingApprovalResponse(approval.approvalId, approval.tool, approval.summary, approval.args)
+        fun from(approval: PendingApproval): PendingApprovalResponse = PendingApprovalResponse(
+            approval.approvalId,
+            approval.tool,
+            approval.summary,
+            approval.args,
+            approval.card?.let(ApprovalCardResponse::from),
+        )
+    }
+}
+
+/** 승인 카드 내용(`tool_approval_request.card`). 값은 모두 사람이 읽는 글자입니다. */
+data class ApprovalCardResponse(
+    val title: String,
+    val target: String?,
+    val warning: String?,
+    val fields: List<Field>,
+    val body: Body?,
+    val items: List<Item>?,
+) {
+    data class Field(
+        val label: String,
+        val value: String?,
+        val before: String?,
+        val after: String?,
+        val added: List<String>?,
+        val removed: List<String>?,
+        val kept: List<String>?,
+    ) {
+        companion object {
+            fun from(field: ApprovalCard.Field): Field =
+                Field(field.label, field.value, field.before, field.after, field.added, field.removed, field.kept)
+        }
+    }
+
+    data class Body(val label: String, val text: String)
+
+    data class Item(val title: String, val target: String?, val fields: List<Field>)
+
+    companion object {
+        fun from(card: ApprovalCard): ApprovalCardResponse = ApprovalCardResponse(
+            title = card.title,
+            target = card.target,
+            warning = card.warning,
+            fields = card.fields.map(Field::from),
+            body = card.body?.let { Body(it.label, it.text) },
+            items = card.items?.map { Item(it.title, it.target, it.fields.map(Field::from)) },
+        )
     }
 }

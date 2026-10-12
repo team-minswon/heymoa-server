@@ -48,7 +48,7 @@ class ToolApprovals(
         }
         val args = card.toolCallId?.let { context.args[it] }
         val approval = runCatching {
-            ToolApproval.create(approvalId, chatId, turnId, requestedByUserId, tool, card.summary, args)
+            ToolApproval.create(approvalId, chatId, turnId, requestedByUserId, tool, card.summary, args, card.card)
         }.onFailure {
             // 계약 밖 값이다. 예외 메시지에 도구 이름과 요약 같은 원문이 실릴 수 있어 이름만 남긴다.
             log.warn(

@@ -44,6 +44,8 @@ class AgentChatMessage private constructor(
      */
     val noteStates: List<NoteState>?,
     val createdAt: Instant,
+    /** TOOL 의 승인 행만. 그 승인의 카드 내용이다. */
+    val toolCard: ApprovalCard? = null,
 ) {
     init {
         require(content.isNotBlank()) { "메시지 내용은 비어 있을 수 없습니다." }
@@ -174,6 +176,7 @@ class AgentChatMessage private constructor(
             toolStatus: String?,
             toolUrl: String?,
             refs: List<ScopeRef>? = null,
+            toolCard: ApprovalCard? = null,
         ): AgentChatMessage = AgentChatMessage(
             null,
             chatId,
@@ -188,6 +191,7 @@ class AgentChatMessage private constructor(
             toolUrl,
             null,
             Instant.EPOCH,
+            toolCard,
         )
 
         /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
@@ -206,6 +210,7 @@ class AgentChatMessage private constructor(
             toolUrl: String?,
             noteStates: List<NoteState>?,
             createdAt: Instant,
+            toolCard: ApprovalCard? = null,
         ): AgentChatMessage = AgentChatMessage(
             id,
             chatId,
@@ -220,6 +225,7 @@ class AgentChatMessage private constructor(
             toolUrl,
             noteStates,
             createdAt,
+            toolCard,
         )
     }
 }
