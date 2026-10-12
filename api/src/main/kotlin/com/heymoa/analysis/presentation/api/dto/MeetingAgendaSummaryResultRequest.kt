@@ -3,6 +3,7 @@ package com.heymoa.analysis.presentation.api.dto
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.heymoa.analysis.application.dto.MeetingAgendaSummaryResult
+import com.heymoa.note.domain.NoteAgenda
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
@@ -21,11 +22,12 @@ data class MeetingAgendaSummaryResultRequest(
     val sections: List<@Valid Section>,
     @field:Min(0) val asOfSequence: Long? = null,
 ) {
+    /** [asOfSequence] 가 있으면 새 모양, 없으면 옛 모양입니다. 안건 없이 끝난 회의(빈 섹션)도 새 모양으로 받습니다. */
     @JsonIgnore
     @AssertTrue
     fun isOneShape(): Boolean {
         val settled = sections.map { it.settled }.toSet()
-        return settled.size <= 1 && (asOfSequence != null) == (settled == setOf(true))
+        return if (asOfSequence != null) false !in settled else true !in settled
     }
 
     @JsonIgnore
@@ -41,7 +43,7 @@ data class MeetingAgendaSummaryResultRequest(
 
     data class Section(
         @field:Min(1) val ordinal: Int? = null,
-        val title: String,
+        @field:Size(max = NoteAgenda.MAX_CONTENT_LENGTH) val title: String,
         @field:Valid val agenda: MeetingAnalysisReferenceRequest? = null,
         val members: List<@Valid MeetingAnalysisReferenceRequest> = emptyList(),
         val description: List<@Valid Sentence>,
@@ -52,14 +54,18 @@ data class MeetingAgendaSummaryResultRequest(
         val completed: Boolean = false,
         val proposalIds: List<String>? = null,
     ) {
-        /** 새 모양(회의 뒤 안건 확정)인가. 소속 명제 id 를 실었으면 그렇고, 그때 옛 칸은 비어 있어야 합니다. */
+        /**
+         * 새 모양(회의 뒤 안건 확정)인가. 소속 명제 id 를 실었으면 그렇고, 그때 옛 칸은 비어 있어야 합니다. 새 모양은 이어 쓰는 안건이면
+         * agendaId, 새 안건이면 ref 중 정확히 하나를 싣습니다 — 둘 다 없으면 누적 callback 마다 새 안건이 되어 id 가 바뀝니다.
+         */
         @get:JsonIgnore
         val settled: Boolean get() = proposalIds != null
 
         @JsonIgnore
         @AssertTrue
         fun isShapeConsistent() = if (settled) {
-            ordinal == null && agenda == null && members.isEmpty() && title.isNotBlank()
+            ordinal == null && agenda == null && members.isEmpty() && title.isNotBlank() &&
+                (agendaId == null) != (ref == null)
         } else {
             ordinal != null && agendaId == null && ref == null
         }

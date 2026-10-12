@@ -102,11 +102,7 @@ class ReceiveMeetingAnalysisCallbackService(
             }
         }
         val summary = command.results[MeetingAnalysisRegion.SUMMARY] as? MeetingAgendaSummaryResult
-        if (summary?.settled == true &&
-            requests.findLatestByNoteIdRequesting(request.noteId, MeetingAnalysisRegion.SUMMARY)?.id == requestId
-        ) {
-            settleAgendas(requestId, request.noteId, summary)
-        }
+        if (summary?.settled == true) settleAgendas(requestId, request.noteId, summary)
         changed(request.noteId)
         val succeeded = command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED }
         val failed = command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED }
@@ -131,6 +127,8 @@ class ReceiveMeetingAnalysisCallbackService(
      */
     private fun settleAgendas(requestId: String, noteId: String, summary: MeetingAgendaSummaryResult) {
         notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
+        // 새 분석 요청은 노트를 잠그고 만들어지므로, 잠근 뒤에 최신인지 봐야 늦게 온 옛 요청이 그 사이 생긴 새 요청의 안건을 덮지 않습니다
+        if (requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.SUMMARY)?.id != requestId) return
         val drafts = summary.sections.map { section ->
             fun List<MeetingAgendaSummaryResult.Sentence>.ids() =
                 map { sentence -> Agenda.Sentence(sentence.text, sentence.proposals.map { it.proposalId }) }
