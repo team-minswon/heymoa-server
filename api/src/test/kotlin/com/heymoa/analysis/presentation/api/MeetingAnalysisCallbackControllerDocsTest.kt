@@ -12,7 +12,6 @@ import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
-import com.heymoa.support.fixture.meetingAnalysisResponse
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -27,14 +26,13 @@ import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.subsectionWithPath
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var receive: ReceiveMeetingAnalysisCallbackService
 
-    private val description = "보관한 요청의 관계·평가·요약 종결 결과를 저장합니다. " +
+    private val description = "보관한 요청의 요약·관계·담당 결과를 저장합니다(중간 결과는 누적, 종결은 마지막). " +
         "저장 커밋 후 204, 같은 결과 재전달은 204, 식별자·기존 결과 충돌은 409입니다."
     private val mapper = jacksonObjectMapper()
 
@@ -53,15 +51,15 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
     }
 
     private fun perform(conflict: Boolean) {
-        val request = """
-            {"requestId":"${DocsFixtures.ANALYSIS_ID}","requestedRegions":["RELATIONS","EVALUATION"],
-             "inputs":{"noteId":"${DocsFixtures.NOTE_ID}","projectId":"${DocsFixtures.PROJECT_ID}"}}
-        """.trimIndent()
-        val body = meetingAnalysisResponse(mapper, request, true)
-        val relation = body["regions"][0] as tools.jackson.databind.node.ObjectNode
-        relation.remove("error")
-        relation.put("status", "SUCCEEDED").put("resultVersion", DocsFixtures.ANALYSIS_ID)
-        relation.set("result", mapper.readTree("""{"contexts":[],"relations":[]}"""))
+        // 판 2 모양: 요청 식별 칸 없이 판·실행·입력 버전과 영역만 싣습니다. 옛 모양(판 없음)은 server ② 까지 받지만 계약에는 싣지 않습니다
+        val body = mapper.readTree(
+            """
+            {"schemaVersion":2,"runId":"${DocsFixtures.ANALYSIS_ID}","inputVersion":"input-version","status":"TERMINAL",
+             "regions":[{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"${DocsFixtures.ANALYSIS_ID}",
+                         "result":{"headline":"배포 일정을 정했다","decisions":[],"sections":[]}},
+                        {"region":"RELATIONS","status":"FAILED","error":{"code":"SOURCE_BINDING_UNAVAILABLE","message":"출처 부재"}}]}
+            """.trimIndent(),
+        )
         mockMvc.perform(
             post("/internal/v1/callbacks/meeting-analyses/{requestId}", DocsFixtures.ANALYSIS_ID)
                 .header("X-Internal-Token", "test-internal-token")
@@ -78,19 +76,16 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                     snippets = arrayOf(
                         pathParameters(tsidParameter("requestId", "보관한 요청 식별자", DocsFixtures.ANALYSIS_ID)),
                         requestFields(
-                            tsidField("requestId", "경로와 같은 요청 식별자", DocsFixtures.ANALYSIS_ID),
+                            fieldWithPath("schemaVersion")
+                                .description("모양 판. 2 만 계약입니다")
+                                .docsField(JsonFieldType.NUMBER, example = 2),
                             tsidField("runId", "AI가 발급한 실행 식별자", DocsFixtures.ANALYSIS_ID),
-                            tsidField("noteId", "요청 원본의 회의", DocsFixtures.NOTE_ID),
-                            tsidField("projectId", "요청 원본의 프로젝트", DocsFixtures.PROJECT_ID),
                             fieldWithPath("inputVersion")
                                 .description("AI가 발급한 입력 버전")
                                 .docsField(JsonFieldType.STRING, minLength = 1),
                             fieldWithPath("status")
-                                .description("종결 실행만 수신합니다")
-                                .docsField(JsonFieldType.STRING, enumValues = listOf("TERMINAL")),
-                            fieldWithPath("requestedRegions")
-                                .description("RELATIONS, EVALUATION, SUMMARY 순서의 요청 영역")
-                                .type(JsonFieldType.ARRAY),
+                                .description("RUNNING 은 정해진 영역만 누적해 싣고, TERMINAL 은 요청 영역을 모두 싣습니다")
+                                .docsField(JsonFieldType.STRING, enumValues = listOf("RUNNING", "TERMINAL")),
                             fieldWithPath("regions")
                                 .description("각 요청 영역의 성공 결과 또는 오류")
                                 .type(JsonFieldType.ARRAY),
@@ -98,7 +93,7 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                                 .description("영역")
                                 .docsField(
                                     JsonFieldType.STRING,
-                                    enumValues = listOf("RELATIONS", "EVALUATION", "SUMMARY"),
+                                    enumValues = listOf("SUMMARY", "RELATIONS", "ITEM_ENRICHMENT"),
                                 ),
                             fieldWithPath("regions[].status")
                                 .description("영역별 종결 상태")

@@ -83,6 +83,9 @@ internal object MeetingReviewSummaryDocumentation {
             *sentenceFields("$topic.description", "안건 설명 문장. sentences 를 나눈 것이고 옛 원문 요약은 빈 배열"),
             *sentenceFields("$topic.conclusions", "안건 결론 문장"),
             *sentenceFields("$topic.openItems", "결론 없이 남은 일 문장"),
+            fieldWithPath("$topic.summary").optional()
+                .description("안건 한 줄 요약. 회의 뒤 분석이 보냈을 때만 있고, 옛 노트·회의 중에는 null")
+                .docsField(JsonFieldType.STRING, optional = true, nullable = true, contractRequired = true),
         )
     }
 

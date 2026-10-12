@@ -18,6 +18,8 @@ data class Agenda(
     val conclusions: List<Sentence> = emptyList(),
     val openItems: List<Sentence> = emptyList(),
     val origin: Origin? = null,
+    /** 한 줄 요약. 회의 뒤 분석만 채우고 회의 중에는 null 입니다. */
+    val summary: String? = null,
 ) {
     data class Sentence(val text: String, val proposalIds: List<String>)
 

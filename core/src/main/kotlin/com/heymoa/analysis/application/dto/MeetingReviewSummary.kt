@@ -35,6 +35,8 @@ data class MeetingReviewSummary(
         val description: List<Sentence> = emptyList(),
         val conclusions: List<Sentence> = emptyList(),
         val openItems: List<Sentence> = emptyList(),
+        /** 안건 한 줄 요약. 회의 뒤 안건 확정이 쓴 노트에서 ai 가 보냈을 때만 있습니다. */
+        val summary: String? = null,
     )
 
     data class Member(val itemId: String, val kind: ProposalKind)

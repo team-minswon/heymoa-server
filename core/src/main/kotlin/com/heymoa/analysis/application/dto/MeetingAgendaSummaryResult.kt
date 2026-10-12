@@ -34,6 +34,7 @@ data class MeetingAgendaSummaryResult(
         val ref: String? = null,
         val completed: Boolean = false,
         val proposalIds: List<String>? = null,
+        val summary: String? = null,
     ) {
         val references: List<MeetingAnalysisReference>
             get() = listOfNotNull(agenda) + members + (description + conclusions + openItems).flatMap { it.proposals }

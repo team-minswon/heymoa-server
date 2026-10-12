@@ -15,6 +15,7 @@ object AgendaSettlement {
         val description: List<Agenda.Sentence> = emptyList(),
         val conclusions: List<Agenda.Sentence> = emptyList(),
         val openItems: List<Agenda.Sentence> = emptyList(),
+        val summary: String? = null,
     ) {
         val sentences: List<Agenda.Sentence> get() = description + conclusions + openItems
     }
@@ -80,6 +81,7 @@ object AgendaSettlement {
                 conclusions = draft.conclusions,
                 openItems = draft.openItems,
                 origin = originOf(draft, writer) ?: before?.origin,
+                summary = draft.summary,
             )
         }.sortedBy { agenda -> order.indexOf(agenda.id).takeIf { agenda.id != null && it >= 0 } ?: Int.MAX_VALUE }
         return Result.Settled(agendas)
