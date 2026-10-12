@@ -2,8 +2,8 @@
 
 - 이슈: [APP-925](https://linear.app/minswon/issue/APP-925)
 - spec: APP-925 전용 spec 은 없습니다. 10-12 server·ai·web 세션 합의와 사용자 확정에 따라 계약 원본은 ai spec 두 개입니다.
-  - docs `docs/app-1054/live-agenda-settle:projects/PRO-36-프로젝트-맥락-연결/spec/APP-1054/spec.md` @ `3a2fb78`
-  - docs `docs/app-827/cross-meeting-links:projects/PRO-36-프로젝트-맥락-연결/spec/APP-827/spec.md` @ `f5a4865`
+  - docs `docs/app-1054/live-agenda-settle:projects/PRO-36-프로젝트-맥락-연결/spec/APP-1054/spec.md` @ `be1a1ba`
+  - docs `docs/app-827/cross-meeting-links:projects/PRO-36-프로젝트-맥락-연결/spec/APP-827/spec.md` @ `cf91fd5`
 - 프로젝트 브랜치: `pro-36/프로젝트-맥락-연결` ← `dev`
 - APP 브랜치: `feat/app-925/agendas-and-meeting-links` ← `pro-36/프로젝트-맥락-연결`
 - 병합: APP → PRO 는 squash, PRO → `dev` 는 rebase. server ① 은 ai 배포보다 먼저 `dev` 에 들어가야 하므로, ① 이 끝나면 PRO → `dev` 를 ai 쪽과 맞춰 합칩니다
