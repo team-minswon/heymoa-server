@@ -524,15 +524,39 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         assertThat(requireNotNull(requests.findById(requestId)).callbackBody).isNull()
     }
 
+    @Test
+    fun `회의 간 연결은 출발만 요청 범위를 보고 앞선 노트를 가리키는 도착은 그대로 받는다`() {
+        val f = fixtures.memberWithNote()
+        val source = fixtures.proposals(f.noteId, ProposalKind.DECISION to "목요일로 바꾼다").single()
+        val prior = fixtures.memberWithNote()
+        val target = fixtures.proposals(prior.noteId, ProposalKind.DECISION to "화요일에 배포한다").single()
+        val sourceRef = """{"proposalId":"${source.proposalId}","revision":${source.revision}}"""
+        val requestId = v2Request(f, """[{"reference":$sourceRef,"kind":"DECISION"}]""")
+        val targetRef = """{"noteId":"${prior.noteId}","proposalId":"${target.proposalId}","revision":${target.revision}}"""
+        val links = """"meetingLinks":[{"source":$sourceRef,"target":$targetRef,"kind":"SUPERSEDES",""" +
+            """"evidenceSequences":[1],"reason":"요일이 바뀌었다"}],""" +
+            """"agendaLinks":[{"source":{"ref":"a1"},"target":{"noteId":"${prior.noteId}","agendaId":"0HZX2K7M9Q4G1"}}]"""
+
+        receiveV2(
+            requestId,
+            "RUNNING",
+            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"$V2_RESULT",""" +
+                """"result":{"projectRelations":[],"taskChanges":[],$links}}""",
+        )
+
+        val stored = mapper.readTree(requireNotNull(requests.findById(requestId)).callbackBody)
+        assertThat(stored["regions"][0]["result"]["meetingLinks"][0]["kind"].stringValue()).isEqualTo("SUPERSEDES")
+    }
+
     private fun settledSummary(proposalId: String) =
         """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"$V2_RESULT",""" +
             """"result":{"headline":"요약","decisions":[],"asOfSequence":9,"sections":[{"ref":"a1","title":"배포",""" +
             """"completed":false,"proposalIds":["$proposalId"],"description":[],"conclusions":[],"openItems":[]}]}}"""
 
-    private fun v2Request(f: MemberWithNote = fixtures.memberWithNote()): String {
+    private fun v2Request(f: MemberWithNote = fixtures.memberWithNote(), proposals: String = "[]"): String {
         val requestId = TSID.Factory.getTsid().toString()
         val body = """{"schemaVersion":2,"requestId":"$requestId","requestedRegions":["SUMMARY","RELATIONS"],""" +
-            """"inputs":{"noteId":"${f.noteId}","projectId":"${f.projectId}","proposals":[],"utterances":[]}}"""
+            """"inputs":{"noteId":"${f.noteId}","projectId":"${f.projectId}","proposals":$proposals,"utterances":[]}}"""
         requests.save(
             MeetingAnalysisRequest.create(
                 requestId,

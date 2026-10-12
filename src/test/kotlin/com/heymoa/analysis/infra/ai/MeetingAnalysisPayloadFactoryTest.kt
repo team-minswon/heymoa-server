@@ -1,9 +1,13 @@
 package com.heymoa.analysis.infra.ai
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
+import com.heymoa.analysis.application.dto.PriorNote
 import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.note.domain.Agenda
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.domain.ProposalStatus
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import io.kotest.core.spec.style.DescribeSpec
@@ -63,6 +67,56 @@ class MeetingAnalysisPayloadFactoryTest :
                 body["inputs"]["speakers"].size() shouldBe 0
                 listOf("transcriptRevision", "speakerRevision", "speakerSourceRevision", "complete", "consistent")
                     .map { read.has(it) } shouldContainExactly listOf(false, false, false, false, false)
+            }
+        }
+
+        describe("앞선 노트") {
+            val prior = PriorNote(
+                "0HZX2K7M9Q4P1",
+                Instant.parse("2026-10-01T01:00:00Z"),
+                listOf(Agenda("0HZX2K7M9Q4G1", "0HZX2K7M9Q4P1", "배포", true, listOf("0HZX2K7M9Q4X1"))),
+                listOf(
+                    PriorNote.Proposal(
+                        "0HZX2K7M9Q4X1",
+                        2,
+                        ProposalKind.DECISION,
+                        "화요일에 배포한다",
+                        ProposalStatus.OPEN,
+                        listOf(PriorNote.Evidence(7, "화요일로 하죠")),
+                    ),
+                ),
+            )
+
+            it("판 2 의 RELATIONS 를 요청하면 합의한 모양으로 싣고 그렇지 않으면 싣지 않는다") {
+                val inputs = mapper.readTree(
+                    factory.create(
+                        "0HZX2K7M9Q4AR",
+                        diarized,
+                        "0HZX2K7M9Q4AU",
+                        MeetingAnalysisStage.SUMMARY_FIRST,
+                        listOf(prior),
+                    ),
+                )["inputs"]
+                val note = inputs["priorNotes"][0]
+
+                note["noteId"].stringValue() shouldBe "0HZX2K7M9Q4P1"
+                note["startedAt"].stringValue() shouldBe "2026-10-01T01:00:00Z"
+                note["agendas"][0]["agendaId"].stringValue() shouldBe "0HZX2K7M9Q4G1"
+                note["agendas"][0]["openItems"].size() shouldBe 0
+                note["proposals"][0]["reference"]["revision"].longValue() shouldBe 2
+                note["proposals"][0]["evidence"][0]["speakerId"].isNull shouldBe true
+                note["proposals"][0]["evidence"][0]["sequence"].longValue() shouldBe 7
+
+                val enrichment = mapper.readTree(
+                    factory.create(
+                        "0HZX2K7M9Q4AR",
+                        diarized,
+                        "0HZX2K7M9Q4AU",
+                        MeetingAnalysisStage.ITEM_ENRICHMENT,
+                        listOf(prior),
+                    ),
+                )["inputs"]
+                enrichment.has("priorNotes") shouldBe false
             }
         }
 

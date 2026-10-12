@@ -15,10 +15,14 @@ data class MeetingRelationsResult(
     val assignments: List<Assignment> = emptyList(),
     val projectRelations: List<ProjectRelation> = emptyList(),
     val taskChanges: List<TaskChange> = emptyList(),
+    val meetingLinks: List<MeetingLink> = emptyList(),
+    val agendaLinks: List<AgendaLink> = emptyList(),
 ) : MeetingAnalysisResult {
+    /** 회의 간 연결은 출발(이번 노트 명제)만 요청 범위 검사를 받습니다. 도착은 앞선 노트라 조회할 때 같은 프로젝트에서 찾습니다. */
     override val references get() = (
         contexts.map { it.proposal } + relations.flatMap { listOf(it.source, it.target) } +
-            assignments.map { it.proposal } + projectRelations.map { it.source } + taskChanges.map { it.proposal }
+            assignments.map { it.proposal } + projectRelations.map { it.source } + taskChanges.map { it.proposal } +
+            meetingLinks.map { it.source }
         ).toSet()
     override val citations get() = (
         contexts.flatMap { it.citations } + relations.flatMap { it.citations } + assignments.flatMap { it.citations } +
@@ -62,6 +66,24 @@ data class MeetingRelationsResult(
         val due: LocalDate?,
         val dueCandidates: List<LocalDate>,
         val citations: List<String>,
+    )
+
+    /** 이번 노트 명제와 앞선 노트 명제의 연결(APP-827). 서버는 [kind] 를 해석하지 않습니다. */
+    data class MeetingLink(
+        val source: MeetingAnalysisReference,
+        val targetNoteId: String,
+        val target: MeetingAnalysisReference,
+        val kind: String,
+        val evidenceSequences: List<Long>,
+        val reason: String,
+    )
+
+    /** 이번 노트 안건이 앞선 노트 안건을 잇습니다. 출발은 [sourceAgendaId] 와 [sourceRef] 중 하나입니다. */
+    data class AgendaLink(
+        val sourceAgendaId: String?,
+        val sourceRef: String?,
+        val targetNoteId: String,
+        val targetAgendaId: String,
     )
 
     /** 서버는 [kind] 를 해석하지 않는다. [endsTarget] 은 도착 노드를 끝내자는 제안이고 끝낼지는 사람이 확정에서 고른다. */

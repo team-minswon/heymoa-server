@@ -1,11 +1,13 @@
 package com.heymoa.note.infra.persistence
 
 import com.heymoa.note.application.NoteQueryDao
+import com.heymoa.note.application.dto.EndedNoteProjection
 import com.heymoa.note.application.dto.NoteListCursor
 import com.heymoa.note.application.dto.NoteListPage
 import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteParticipantProjection
 import com.heymoa.note.application.dto.NoteTimingSnapshot
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.note.infra.persistence.QNoteParticipantEntity.Companion.noteParticipantEntity
 import com.heymoa.shared.domain.TranscriptionSessionStatus
@@ -15,6 +17,7 @@ import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import java.time.Instant
 import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
 import com.heymoa.user.infra.persistence.QUserEntity.Companion.userEntity as user
 import com.heymoa.workspace.infra.persistence.QWorkspaceGuestEntity.Companion.workspaceGuestEntity as workspaceGuest
@@ -51,6 +54,26 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
      */
     override fun findPageByWorkspaceId(workspaceId: String, limit: Int?, after: NoteListCursor?): NoteListPage =
         findPageWhere(project.workspaceId.eq(workspaceId), limit, after)
+
+    override fun findEndedBefore(noteId: String, limit: Int): List<EndedNoteProjection> {
+        val current = queryFactory.select(noteEntity.projectId, sortedAt)
+            .from(noteEntity)
+            .where(noteEntity.id.eq(noteId))
+            .fetchOne() ?: return emptyList()
+        val projectId = requireNotNull(current.get(noteEntity.projectId))
+        val before = requireNotNull(current.get(sortedAt))
+        return queryFactory.select(noteEntity.id, sortedAt)
+            .from(noteEntity)
+            .where(
+                noteEntity.projectId.eq(projectId),
+                noteEntity.meetingStatus.eq(MeetingStatus.ENDED),
+                sortedAt.lt(before),
+            )
+            .orderBy(sortedAt.desc(), noteEntity.id.desc())
+            .limit(limit.toLong())
+            .fetch()
+            .map { EndedNoteProjection(requireNotNull(it.get(noteEntity.id)), requireNotNull(it.get(sortedAt))) }
+    }
 
     /**
      * 정렬과 자르기는 DB 가 하고, 한 건 더 읽어 `hasMore` 를 센다. [limit] 이 null 이면 [after] 뒤의 **전건**이다

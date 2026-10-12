@@ -48,7 +48,7 @@ class CaptureMeetingAnalysisRequestHandlerTest :
             mockk<ReadMeetingAnalysisSourceHandler> { every { this@mockk(USER_ID, NOTE_ID) } returns mockk() },
             requests,
             mockk<MeetingAnalysisPayloadFactory> {
-                every { create(REQUEST_ID, any(), USER_ID, any()) } returns
+                every { create(REQUEST_ID, any(), USER_ID, any(), any()) } returns
                     """{"b":1}"""
             },
             mockk<MeetingAnalysisLifecycleLog>(relaxed = true),
@@ -58,6 +58,7 @@ class CaptureMeetingAnalysisRequestHandlerTest :
             mockk<PublishMeetingAnalysisChangedHandler>(relaxed = true),
             diarizations,
             AnalysisProperties(AnalysisProperties.AiProperties(URI.create("http://ai"), URI.create("http://server"))),
+            mockk<ReadPriorNotesHandler> { every { read(NOTE_ID) } returns emptyList() },
             mockk<ApplicationEventPublisher>(relaxed = true),
             Clock.fixed(NOW, ZoneOffset.UTC),
         )
