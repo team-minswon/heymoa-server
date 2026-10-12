@@ -32,6 +32,7 @@ class MeetingReviewItemEntity private constructor(
     @Embedded val originalProposalRef: ReviewOriginalProposalRefEmbeddable?,
     @Column(length = 13, updatable = false) val authoredByUserId: String?,
     @Column(updatable = false) val topicOrdinal: Int?,
+    @Column(length = 13, updatable = false) val topicAgendaId: String?,
 ) : AuditableJpaEntity() {
     @Column(nullable = false)
     var revision: Long = 1
@@ -130,6 +131,7 @@ class MeetingReviewItemEntity private constructor(
             due,
             decisions.map { it.toDomain() },
             topicOrdinal,
+            topicAgendaId,
         ),
         taskId,
         taskRevision,
@@ -144,6 +146,7 @@ class MeetingReviewItemEntity private constructor(
             record.originalProposalRef?.let(ReviewOriginalProposalRefEmbeddable::from),
             record.authoredByUserId,
             record.topicOrdinal,
+            record.topicAgendaId,
         ).also {
             it.reflect(record)
             it.reflectEnd(record)

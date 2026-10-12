@@ -226,6 +226,22 @@ class MeetingReviewSummaryFactoryTest :
                 topic.members.map { it.itemId } shouldContainExactly listOf(decisionItem, insightItem, human)
                 topic.members.last() shouldBe MeetingReviewSummary.Member(human, ProposalKind.ACTION_ITEM)
             }
+
+            it("안건 id 를 기억한 항목은 재분석으로 주제 번호가 밀려도 같은 안건에 붙는다") {
+                val settled = MeetingAgendaSummaryResult("요약", emptyList(), emptyList(), asOfSequence = 9)
+                fun row(id: String, title: String) = Agenda(id, "0K9GVJT2C4N01", title, false, emptyList())
+                val human = humanItem("0K9GVJT2C4H01", ProposalKind.ACTION_ITEM, 2, topicAgendaId = "0K9GVJT2C4A02")
+
+                // 처음에는 안건 둘의 두 번째(번호 2)에 더했고, 재분석이 첫 안건을 빼 그 안건이 번호 1 이 됐다
+                val topics = factory.create(
+                    agendaRegion(settled),
+                    reviewItems + human,
+                    emptyList(),
+                    listOf(row("0K9GVJT2C4A02", "예산")),
+                ).topics
+
+                topics.single().members.map { it.itemId } shouldContainExactly listOf("0K9GVJT2C4H01")
+            }
         }
     })
 
@@ -240,5 +256,16 @@ private fun reviewItem(itemId: String, reference: MeetingAnalysisReference, kind
     null,
 )
 
-private fun humanItem(itemId: String, kind: ProposalKind, topicOrdinal: Int?) =
-    MeetingReviewItem(itemId, 1, kind, "내용", true, emptyList(), null, "0K9GVJT2C4U01", topicOrdinal = topicOrdinal)
+private fun humanItem(itemId: String, kind: ProposalKind, topicOrdinal: Int?, topicAgendaId: String? = null) =
+    MeetingReviewItem(
+        itemId,
+        1,
+        kind,
+        "내용",
+        true,
+        emptyList(),
+        null,
+        "0K9GVJT2C4U01",
+        topicOrdinal = topicOrdinal,
+        topicAgendaId = topicAgendaId,
+    )

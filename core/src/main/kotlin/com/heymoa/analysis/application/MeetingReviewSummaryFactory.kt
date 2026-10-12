@@ -100,7 +100,9 @@ class MeetingReviewSummaryFactory {
                 emptyList(),
                 sentences(agenda.description + agenda.conclusions + agenda.openItems),
                 agenda.openItems.flatMap { it.proposalIds }.distinct().mapNotNull(items::itemOf),
-            ).copy(agendaId = agenda.id, completed = agenda.completed)
+                agenda.id,
+                agenda.completed,
+            )
         }
         val headline = summary.headline?.let { text ->
             MeetingReviewSummary.Headline(text, lead.flatMap { it.topics }.distinct())
@@ -139,9 +141,13 @@ class MeetingReviewSummaryFactory {
             .mapNotNull { item -> item.originalProposalRef?.let { it.proposalId to item } }
             .toMap()
 
-        // 사람이 추가한 항목은 명제 참조가 없으므로, 저장된 주제 번호를 따라 그 주제 끝에 붙습니다
-        private val addedByTopic = reviewItems.filter { it.originalProposalRef == null && it.topicOrdinal != null }
-            .groupBy { it.topicOrdinal }
+        // 사람이 추가한 항목은 명제 참조가 없으므로 저장된 주제를 따라 그 주제 끝에 붙습니다. 안건 id 가 있으면 그것으로,
+        // 없으면(옛 요약에서 더한 항목) 주제 번호로 찾습니다 — 재분석이 안건을 빼도 번호가 밀린 다른 주제에 붙지 않습니다
+        private val added = reviewItems.filter { it.originalProposalRef == null && it.topicOrdinal != null }
+
+        private fun addedTo(ordinal: Int, agendaId: String?) = added.filter { item ->
+            item.topicAgendaId?.let { it == agendaId } ?: (item.topicOrdinal == ordinal)
+        }
 
         fun item(reference: MeetingAnalysisReference): String = checkNotNull(byProposal[reference.proposalId]) {
             "SUMMARY 가 가리키는 명제의 검토 항목이 없습니다: proposalId=${reference.proposalId}"
@@ -160,10 +166,12 @@ class MeetingReviewSummaryFactory {
             alsoItemIds: List<String>,
             sentences: List<MeetingReviewSummary.Sentence>,
             openItemIds: List<String>,
+            agendaId: String? = null,
+            completed: Boolean = false,
         ): MeetingReviewSummary.Topic {
             val byItem = byProposal.values.associateBy { it.itemId }
             val members = memberItemIds.map { MeetingReviewSummary.Member(it, byItem.getValue(it).kind) } +
-                addedByTopic[ordinal].orEmpty().map { MeetingReviewSummary.Member(it.itemId, it.kind) }
+                addedTo(ordinal, agendaId).map { MeetingReviewSummary.Member(it.itemId, it.kind) }
             val inTopic = (listOfNotNull(agendaItemId, centerItemId) + memberItemIds + alsoItemIds).toSet()
             val topicRelations = relations.mapNotNull { relation ->
                 val source = byProposal[relation.sourceProposalId]?.itemId
@@ -184,6 +192,8 @@ class MeetingReviewSummaryFactory {
                 topicRelations,
                 sentences,
                 openItemIds,
+                agendaId,
+                completed,
             )
         }
     }
