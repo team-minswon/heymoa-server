@@ -37,6 +37,9 @@ data class AnalysisProperties(
         require(captureRetryAttempts >= 1) { "captureRetryAttempts 는 1 이상이어야 합니다." }
         require(summaryRedispatchRounds >= 0) { "summaryRedispatchRounds 는 0 이상이어야 합니다." }
         require(relationsRetryAttempts >= 0) { "relationsRetryAttempts 는 0 이상이어야 합니다." }
+        require(priorNotes >= 0) { "priorNotes 는 0 이상이어야 합니다." }
+        require(priorEvidenceLines >= 0) { "priorEvidenceLines 는 0 이상이어야 합니다." }
+        require(meetingLinkNotes >= 0) { "meetingLinkNotes 는 0 이상이어야 합니다." }
     }
 
     fun projectSummaryExpired(requestedAt: Instant, now: Instant): Boolean =
