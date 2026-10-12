@@ -643,6 +643,12 @@ app:
     # 0RSQB39CHT4ZV 시험 보조 (APP-875)
     test-workspace-ids: ${METRICS_TEST_WORKSPACE_IDS:0R1Q3TMN6P4QY,0RSQB39CHT4ZV}
 
+analytics:
+  posthog:
+    # 서버 제품 사건(APP-1071). 운영에서만 채운다 -- 비면 꺼진다. web 이 브라우저에 싣는 공개 프로젝트 키라 시크릿이
+    # 아니다. 개인정보 처리방침 5·7조가 이 프로젝트(US Cloud · 보관 1년 · IP 버림)를 전제로 적혀 있다
+    api-key: phc_qDMePviF8ySaSsxZvXCPqdnEMBdtNgZZqRaCpRqiDYfj
+
 analysis:
   ai:
     base-url: ${ANALYSIS_AI_BASE_URL}

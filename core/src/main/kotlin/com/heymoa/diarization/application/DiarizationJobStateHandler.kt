@@ -2,6 +2,8 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.note.application.RecordNoteProductEventHandler
+import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.infra.DiarizationProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -22,6 +24,7 @@ class DiarizationJobStateHandler(
     private val jobRepository: DiarizationJobRepository,
     private val properties: DiarizationProperties,
     private val clock: Clock,
+    private val productEvent: RecordNoteProductEventHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -102,9 +105,16 @@ class DiarizationJobStateHandler(
      *
      * @param owner 조립 작업자가 부를 때 준다. **lease 를 잃은 작업자의 늦은 결말이 남이 다시 집은 잡을
      *   덮지 못하게** 현재 주인과 다르면 아무것도 안 한다. 수신·복구처럼 lease 밖에서 부르는 자리는 안 준다.
+     * @param failureCode 실패로 끝낼 때 제품 사건에 싣는 사유 코드. [reason] 은 한국어 자유문이라 바깥으로 보내지 않는다(APP-1071)
      */
     @Transactional
-    fun finish(jobId: String, outcome: DiarizationOutcome, reason: String? = null, owner: String? = null) {
+    fun finish(
+        jobId: String,
+        outcome: DiarizationOutcome,
+        reason: String? = null,
+        owner: String? = null,
+        failureCode: String = "assembly_failed",
+    ) {
         val job = jobRepository.findByIdForUpdate(jobId) ?: return
         if (owner != null && job.leaseOwner != owner) {
             log.warn("화자 분리 잡 마감 건너뜀: jobId={}, owner={}, reason=lease_lost", jobId, owner)
@@ -114,6 +124,14 @@ class DiarizationJobStateHandler(
         if (!job.hasResult()) {
             job.awaitReview(outcome, reason)
             jobRepository.save(job)
+            // 성공 마감은 소리가 없어 화자 분리를 건너뛴 회의다. 분리한 것이 아니라 세지 않는다
+            if (outcome == DiarizationOutcome.FAILED) {
+                productEvent(
+                    ProductEventName.DIARIZATION_FAILED,
+                    job.noteId,
+                    properties = mapOf("reason" to failureCode),
+                )
+            }
         }
     }
 

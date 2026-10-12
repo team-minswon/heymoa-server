@@ -4,6 +4,8 @@ import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.domain.Account
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.domain.Session
+import com.heymoa.shared.application.ProductEventName
+import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.user.application.UserMetrics
 import com.heymoa.user.application.UserRepository
@@ -36,6 +38,7 @@ class OAuth2LoginServiceTest :
             val tokenProvider = mockk<TokenProvider>()
             val refreshTokenGenerator = mockk<RefreshTokenGenerator>()
             val provisionGoogleUserHandler = mockk<ProvisionGoogleUserHandler>()
+            val productEvents = mockk<ProductEvents>(relaxed = true)
             val refreshTokenProperties = mockk<AuthProperties.RefreshTokenProperties>()
             val savedSession = mockk<Session> { every { id } returns "01SESSION0001" }
             val service = OAuth2LoginService(
@@ -44,6 +47,7 @@ class OAuth2LoginServiceTest :
                     accountRepository,
                     provisionGoogleUserHandler,
                     UserMetrics(mockk(relaxed = true)),
+                    productEvents,
                 ),
                 IssueSessionHandler(
                     sessionRepository,
@@ -59,6 +63,7 @@ class OAuth2LoginServiceTest :
                     provisionGoogleUserHandler,
                     accountRepository,
                     sessionRepository,
+                    productEvents,
                     answers = false,
                     recordedCalls = true,
                 )
@@ -79,6 +84,21 @@ class OAuth2LoginServiceTest :
                     } returns null
                     every { provisionGoogleUserHandler(command) } returns newUser
                     every { accountRepository.save(any()) } answers { firstArg() }
+                }
+
+                // web 은 신규인지 모른다 — 가입은 서버만 센다(APP-1071)
+                it("가입 사건을 새 사용자 ID 로 한 번 남긴다") {
+                    service(command)
+
+                    verify(exactly = 1) {
+                        productEvents.record(
+                            match {
+                                it.name == ProductEventName.USER_SIGNED_UP &&
+                                    it.userId == "01USER0000001" &&
+                                    it.properties == mapOf("provider" to "google")
+                            },
+                        )
+                    }
                 }
 
                 it("신규 사용자를 구성하고 계정을 한 번 저장한다") {
@@ -110,6 +130,8 @@ class OAuth2LoginServiceTest :
 
                 it("신규 사용자 구성과 계정 저장을 생략한다") {
                     service(command)
+
+                    verify(exactly = 0) { productEvents.record(any()) }
 
                     verify(exactly = 0) { provisionGoogleUserHandler(any()) }
                     verify(exactly = 0) { accountRepository.save(any()) }

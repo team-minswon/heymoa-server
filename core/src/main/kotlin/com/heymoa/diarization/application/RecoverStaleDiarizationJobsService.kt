@@ -54,7 +54,7 @@ class RecoverStaleDiarizationJobsService(
                     jobId,
                     providerJobId,
                 )
-                state.finish(jobId, DiarizationOutcome.FAILED, "업체 결과 보존 기간(24시간)을 넘겼습니다.")
+                state.finish(jobId, DiarizationOutcome.FAILED, "업체 결과 보존 기간(24시간)을 넘겼습니다.", failureCode = "stale")
                 return@forEach
             }
 

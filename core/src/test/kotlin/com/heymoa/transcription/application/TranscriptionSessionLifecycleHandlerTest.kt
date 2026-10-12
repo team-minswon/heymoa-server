@@ -54,6 +54,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             audioObjectRepository,
             segmentRepository,
             TranscriptionMetrics(),
+            mockk(relaxed = true),
         )
         val userId = "0HZX2K7M9Q4AA"
         val sessionId = "0HZX2K7M9Q4AB"
@@ -229,6 +230,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { this@mockk.noteId } returns noteId
                     every { interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, now) } just Runs
                     every { recordedDurationMsAt(now) } returns 0
+                    every { startedByUserId } returns userId
                 }
                 every { repository.findNoteIdById(sessionId) } returns noteId
                 every { repository.findByIdForUpdate(sessionId) } returns session
@@ -453,6 +455,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 audioObjectRepository,
                 segmentRepository,
                 TranscriptionMetrics(TestTraffic(setOf("W-TEST")), projects),
+                mockk(relaxed = true),
             )
             every { repository.findNoteIdById(sessionId) } returns noteId
             every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns inProgressNote().also {

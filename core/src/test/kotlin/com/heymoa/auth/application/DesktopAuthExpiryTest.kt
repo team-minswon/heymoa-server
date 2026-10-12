@@ -26,6 +26,7 @@ class DesktopAuthExpiryTest {
         Clock.fixed(now, ZoneOffset.UTC),
         sessions,
         mockk(),
+        mockk(relaxed = true),
     )
     private fun flow() = DesktopAuthFlow.create(
         "ticket-hash",

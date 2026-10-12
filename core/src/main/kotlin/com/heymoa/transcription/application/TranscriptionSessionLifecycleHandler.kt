@@ -2,12 +2,14 @@ package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
@@ -42,6 +44,7 @@ class TranscriptionSessionLifecycleHandler(
     private val audioObjectRepository: AudioObjectRepository,
     private val segmentRepository: TranscriptSegmentRepository,
     private val metrics: TranscriptionMetrics,
+    private val productEvent: RecordNoteProductEventHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -372,6 +375,13 @@ class TranscriptionSessionLifecycleHandler(
                         session.recordedDurationMsAt(interruptedAt),
                         activeSessionStartedAt = null,
                     ),
+                )
+                // 브라우저가 이미 떠난 뒤 서버가 끊은 녹음이라 web 이 못 센다(APP-1071)
+                productEvent(
+                    ProductEventName.RECORDING_INTERRUPTED,
+                    session.noteId,
+                    session.startedByUserId,
+                    mapOf("reason" to reason.name.lowercase()),
                 )
             }
             return true

@@ -6,6 +6,8 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
 import com.heymoa.diarization.domain.SpeakerLabel
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.RecordNoteProductEventHandler
+import com.heymoa.shared.application.ProductEventName
 import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
@@ -31,6 +33,7 @@ class ReceiveDiarizationResultHandler(
     private val mapSpeakers: MapSpeakersToSegmentsHandler,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
+    private val productEvent: RecordNoteProductEventHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -65,6 +68,11 @@ class ReceiveDiarizationResultHandler(
             job.awaitReview(DiarizationOutcome.FAILED, "업체가 ${result.status} 로 끝냈습니다.")
             jobRepository.save(job)
             log.warn("화자 분리 실패: jobId={}, providerJobId={}, status={}", job.id, result.jobId, result.status)
+            productEvent(
+                ProductEventName.DIARIZATION_FAILED,
+                job.noteId,
+                properties = mapOf("reason" to "vendor_failed"),
+            )
             return true
         }
 
@@ -75,6 +83,7 @@ class ReceiveDiarizationResultHandler(
             jobRepository.save(job)
             events.publishEvent(DiarizationCompletedEvent(job.noteId))
             log.info("화자 분리 완료: jobId={}, turnCount=0", job.id)
+            productEvent(ProductEventName.DIARIZATION_COMPLETED, job.noteId)
             return true
         }
 
@@ -82,6 +91,11 @@ class ReceiveDiarizationResultHandler(
             job.awaitReview(DiarizationOutcome.FAILED, "합본 계획을 다시 만들 수 없습니다.")
             jobRepository.save(job)
             log.error("결과를 받았는데 합본 계획이 없습니다: jobId={}, noteId={}", job.id, job.noteId)
+            productEvent(
+                ProductEventName.DIARIZATION_FAILED,
+                job.noteId,
+                properties = mapOf("reason" to "no_audio_plan"),
+            )
             return true
         }
 
@@ -114,6 +128,7 @@ class ReceiveDiarizationResultHandler(
             turns.size,
             mapped.mappedCount,
         )
+        productEvent(ProductEventName.DIARIZATION_COMPLETED, job.noteId)
         return true
     }
 

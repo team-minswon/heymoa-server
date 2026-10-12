@@ -3,6 +3,9 @@ package com.heymoa.auth.application
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.domain.Account
 import com.heymoa.auth.domain.AccountProvider
+import com.heymoa.shared.application.ProductEvent
+import com.heymoa.shared.application.ProductEventName
+import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.afterCommit
 import com.heymoa.user.application.UserMetrics
 import com.heymoa.user.application.UserRepository
@@ -17,6 +20,7 @@ class ResolveOAuthUserHandler(
     private val accountRepository: AccountRepository,
     private val provisionGoogleUserHandler: ProvisionGoogleUserHandler,
     private val userMetrics: UserMetrics,
+    private val productEvents: ProductEvents,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -34,6 +38,14 @@ class ResolveOAuthUserHandler(
                 )
                 // 같은 계정의 동시 첫 로그인은 한쪽이 유니크 위반으로 롤백된다 — 커밋된 쪽만 센다
                 afterCommit { userMetrics.signedUp(command.provider.name.lowercase()) }
+                // web 은 신규인지 모른다 — 가입은 여기서만 안다(APP-1071)
+                productEvents.record(
+                    ProductEvent(
+                        ProductEventName.USER_SIGNED_UP,
+                        requireNotNull(newUser.id),
+                        properties = mapOf("provider" to command.provider.name.lowercase()),
+                    ),
+                )
             }
         } else {
             userRepository.findById(account.userId) ?: throw UserNotFoundException()
