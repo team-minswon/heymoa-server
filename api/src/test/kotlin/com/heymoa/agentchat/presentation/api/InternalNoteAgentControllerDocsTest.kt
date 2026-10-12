@@ -162,6 +162,10 @@ class InternalNoteAgentControllerDocsTest : AbstractDocsTest() {
             )
     }
 
+    /**
+     * 옛 사전 안건 읽기(`turnId` 가 있는 GET)는 server ② 에서 지울 경로라 문서를 만들지 않습니다. 같은 경로·메서드의 안건 정본
+     * 읽기와 계약에서 operation 하나로 합쳐져 새 경로의 응답·파라미터를 덮기 때문입니다. 동작만 봅니다.
+     */
     @Test
     fun `에이전트가 사전 안건 목록을 읽는다`() {
         every { getAgendas(user, note) } returns listOf(
@@ -171,28 +175,6 @@ class InternalNoteAgentControllerDocsTest : AbstractDocsTest() {
         performRead("/internal/v1/notes/{noteId}/agendas")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.agendas[0].agendaId").value(agendaId))
-            .andDo(
-                document(
-                    identifier = "getAgentNoteAgendas_Success",
-                    resourceDetails = agentReadResource(
-                        "에이전트용 사전 안건 목록 조회",
-                        "노트의 사전 안건을 만든 순서로 조회한다.",
-                        "NoteAgendaListResponse",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(noteParameter()),
-                        agentReadQueryParameters(),
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(
-                                fieldWithPath("data.agendas")
-                                    .description("만든 순서의 사전 안건")
-                                    .docsField(JsonFieldType.ARRAY),
-                                *agendaFields("data.agendas[]").toTypedArray(),
-                            ).toTypedArray(),
-                        ),
-                    ),
-                ),
-            )
     }
 
     @Test
