@@ -53,7 +53,7 @@ data class MeetingAgendaSummaryResultRequest(
         @field:Size(max = 100) val ref: String? = null,
         val completed: Boolean = false,
         val proposalIds: List<String>? = null,
-        /** 안건 한 줄 요약. 새 모양만 싣고, 없으면 null 입니다. */
+        /** 안건 한 줄 요약. 새 모양만 싣고, 없거나 비었으면 null 로 저장합니다(web 은 null 이면 그 줄을 비웁니다). */
         @field:Size(max = NoteAgenda.MAX_CONTENT_LENGTH) val summary: String? = null,
     ) {
         /**
@@ -84,7 +84,7 @@ data class MeetingAgendaSummaryResultRequest(
             ref,
             completed,
             proposalIds,
-            summary,
+            summary?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
