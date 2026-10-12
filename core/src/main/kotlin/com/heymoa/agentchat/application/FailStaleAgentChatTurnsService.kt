@@ -119,7 +119,7 @@ class FailStaleAgentChatTurnsService(
             throw e
         }
         // 꼬리가 정하는 상태가 지금 상태면 이미 굳힌 것이다 — 승인 대기 턴의 꼬리가 그 카드인 경우.
-        if (StaleTurns.settlesFirst(turn.status, tail) &&
+        if (StaleTurns.settlesFirst(turn.status, tail, turn.updatedAt) &&
             settleAgentChatTurnHandler.settle(turn.chatId, turnId, Settler.WATCHDOG)
         ) {
             return true

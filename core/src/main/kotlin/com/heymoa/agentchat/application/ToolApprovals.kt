@@ -62,8 +62,7 @@ class ToolApprovals(
         // 같은 approvalId 재수신과 동시 도착은 DB 가 한 건으로 거른다. 대화가 사라진 뒤의 등록도 0행이다.
         // FK 위반을 잡지 않는다 — 정산과 한 트랜잭션이라 잡아도 이미 abort 된 트랜잭션이다.
         if (!toolApprovalRepository.insertIfAbsent(approval)) {
-            // 승인 직후 ai 가 첫 프레임을 쓰기 전에는 꼬리가 아직 옛 카드라 워치독이 이미 선 카드를 다시 세우려 한다.
-            // 예상된 경합이고 부르는 쪽이 정산을 되돌린다.
+            // 같은 approvalId 재수신, 사라진 대화, 정산끼리의 경합이다. 모두 예상된 0행이고 부르는 쪽이 정산을 되돌린다.
             log.info("승인 카드 등록 건너뜀: chatId={}, approvalId={}, reason=not_inserted", chatId, approvalId)
             return null
         }
