@@ -80,8 +80,25 @@ internal object MeetingReviewSummaryDocumentation {
             ),
             fieldWithPath("$topic.completed").description("안건 완료 여부. 옛 노트는 false")
                 .docsField(JsonFieldType.BOOLEAN, example = false),
+            *sentenceFields("$topic.description", "안건 설명 문장. sentences 를 나눈 것이고 옛 원문 요약은 빈 배열"),
+            *sentenceFields("$topic.conclusions", "안건 결론 문장"),
+            *sentenceFields("$topic.openItems", "결론 없이 남은 일 문장"),
         )
     }
+
+    private fun sentenceFields(path: String, description: String): Array<FieldDescriptor> = arrayOf(
+        fieldWithPath(path).description(description).type(JsonFieldType.ARRAY),
+        fieldWithPath("$path[].text").optional().description("문장")
+            .docsField(JsonFieldType.STRING, contractRequired = true, minLength = 1),
+        fieldWithPath("$path[].itemIds").optional().description("이 문장이 말하는 항목")
+            .docsField(
+                JsonFieldType.ARRAY,
+                contractRequired = true,
+                itemType = "string",
+                itemPattern = DocsFixtures.TSID_PATTERN,
+                itemExample = DocsFixtures.MEETING_ITEM_ID,
+            ),
+    )
 
     private fun relationKey(path: String): Array<FieldDescriptor> = arrayOf(
         tsidField("$path.sourceItemId", "관계 출발 항목", DocsFixtures.MEETING_ITEM_ID),

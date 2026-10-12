@@ -31,6 +31,9 @@ data class MeetingReviewSummaryResponse(
         val openItemIds: List<String>,
         val agendaId: String?,
         val completed: Boolean,
+        val description: List<SentenceResponse>,
+        val conclusions: List<SentenceResponse>,
+        val openItems: List<SentenceResponse>,
     )
 
     data class MemberResponse(val itemId: String, val kind: ProposalKind)
@@ -66,6 +69,9 @@ data class MeetingReviewSummaryResponse(
             topic.openItemIds,
             topic.agendaId,
             topic.completed,
+            topic.description.map { SentenceResponse(it.text, it.itemIds) },
+            topic.conclusions.map { SentenceResponse(it.text, it.itemIds) },
+            topic.openItems.map { SentenceResponse(it.text, it.itemIds) },
         )
     }
 }

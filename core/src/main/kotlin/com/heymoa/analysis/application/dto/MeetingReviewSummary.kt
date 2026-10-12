@@ -31,6 +31,10 @@ data class MeetingReviewSummary(
         /** 노트 안건의 id. 회의 뒤 안건 확정이 쓴 노트만 있고 옛 노트는 null 입니다. */
         val agendaId: String? = null,
         val completed: Boolean = false,
+        /** [sentences] 를 설명·결론·남은 일로 나눈 것. 판 2 안건 요약만 있고 옛 원문 요약은 빈 배열입니다. */
+        val description: List<Sentence> = emptyList(),
+        val conclusions: List<Sentence> = emptyList(),
+        val openItems: List<Sentence> = emptyList(),
     )
 
     data class Member(val itemId: String, val kind: ProposalKind)

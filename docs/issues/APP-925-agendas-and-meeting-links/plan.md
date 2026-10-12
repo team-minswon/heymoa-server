@@ -99,7 +99,7 @@
 
 ## 안 하는 것
 
-- **server ② (지우기)**: 검토 요약 옛 필드, `ProposalKind.AGENDA` 와 옛 명제 행, 사전 안건 CRUD 와 에이전트 안건 도구(쓰기 셋과 `turnId` 로 가른 옛 읽기 경로), `inputs.agendas`, 개념 요약 코드. web 배포 뒤에 나가므로 별도 이슈로 만듭니다(번호는 ① 병합 때)
+- **server ② (지우기)**: 검토 요약 옛 필드(`topics`·`agendaItemId`·합친 `sentences`, 값 없는 `alsoItemIds`, `agendaItemId` 와 같은 `centerItemId`, 웹이 안 쓰는 `headline.topics`·`lead[].topics` — 웹이 옮긴 뒤), `ProposalKind.AGENDA` 와 옛 명제 행, 사전 안건 CRUD 와 에이전트 안건 도구(쓰기 셋과 `turnId` 로 가른 옛 읽기 경로), `inputs.agendas`, 개념 요약 코드. web 배포 뒤에 나가므로 별도 이슈로 만듭니다(번호는 ① 병합 때)
 - 연결 전용 테이블, 연결 단위 거절, 되돌리기 기록(10-12 사용자 결정)
 - 안건 이력, 멱등 키, base 불일치 409
 - 사람이 안건을 쓰는 경로와 `planned`(사전 안건 화면이 생기면 더합니다)

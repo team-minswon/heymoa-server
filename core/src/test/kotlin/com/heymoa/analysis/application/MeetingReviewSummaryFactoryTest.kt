@@ -179,6 +179,17 @@ class MeetingReviewSummaryFactoryTest :
                 topic.title shouldBe "배포"
                 topic.members.map { it.itemId } shouldBe listOf(decisionItem, insightItem)
                 topic.sentences.single().itemIds shouldBe listOf(decisionItem)
+                topic.description shouldBe emptyList()
+                topic.conclusions.single().text shouldBe "목요일에 배포한다"
+                topic.openItems shouldBe emptyList()
+            }
+
+            it("판 2 옛 모양 섹션도 설명·결론·남은 일을 나눠 싣는다") {
+                val topic = factory.create(agendaRegion(agenda()), reviewItems, emptyList()).topics.single()
+
+                topic.description.single().text shouldBe "배포 일정을 논의했다"
+                topic.conclusions.single().text shouldBe "목요일에 배포한다"
+                topic.openItems.single().itemIds shouldBe listOf(insightItem)
             }
 
             it("결정 문장은 그 명제가 속한 안건을 가리킨다") {

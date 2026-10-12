@@ -50,9 +50,11 @@ class MeetingReviewSummaryFactory {
         }.map(::ordinalOf)
 
         val lead = summary.decisions.map { MeetingReviewSummary.LeadSentence(it.text, topicsOf(it.proposals)) }
+        fun sentences(sentences: List<MeetingAgendaSummaryResult.Sentence>) =
+            sentences.map { MeetingReviewSummary.Sentence(it.text, items.items(it.proposals)) }
+
         val topics = summary.sections.sortedBy(::ordinalOf).map { section ->
             val agenda = section.agenda?.let(items::item)
-            val sentences = section.description + section.conclusions + section.openItems
             items.topic(
                 ordinalOf(section),
                 section.title,
@@ -60,8 +62,12 @@ class MeetingReviewSummaryFactory {
                 agenda,
                 items.items(section.members),
                 emptyList(),
-                sentences.map { MeetingReviewSummary.Sentence(it.text, items.items(it.proposals)) },
+                sentences(section.description + section.conclusions + section.openItems),
                 items.items(section.openItems.flatMap { it.proposals }.distinct()),
+            ).copy(
+                description = sentences(section.description),
+                conclusions = sentences(section.conclusions),
+                openItems = sentences(section.openItems),
             )
         }
         val headline = summary.headline?.let { text ->
@@ -102,6 +108,10 @@ class MeetingReviewSummaryFactory {
                 agenda.openItems.flatMap { it.proposalIds }.distinct().mapNotNull(items::itemOf),
                 agenda.id,
                 agenda.completed,
+            ).copy(
+                description = sentences(agenda.description),
+                conclusions = sentences(agenda.conclusions),
+                openItems = sentences(agenda.openItems),
             )
         }
         val headline = summary.headline?.let { text ->
