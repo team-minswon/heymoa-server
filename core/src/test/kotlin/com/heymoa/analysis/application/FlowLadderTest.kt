@@ -18,6 +18,7 @@ private class Facts(
     val request: MeetingAnalysisFlowStatus? = null,
     val unsealed: Boolean = false,
     val ended: Boolean = false,
+    val grace: Boolean = false,
 ) {
     val asked = mutableListOf<String>()
 
@@ -41,6 +42,10 @@ private class Facts(
         noteEnded = {
             asked += "ended"
             ended
+        },
+        inAutoRequestGrace = {
+            asked += "grace"
+            grace
         },
     )
 }
@@ -71,7 +76,17 @@ class FlowLadderTest :
 
             it("회의가 끝났으면 화자 분리를 묻지 않고 요청 전이다") {
                 decided(Facts(ended = true)) shouldBe
-                    (NOT_REQUESTED to listOf("legacy", "confirmed", "request", "unsealed", "ended"))
+                    (NOT_REQUESTED to listOf("legacy", "confirmed", "request", "unsealed", "ended", "grace"))
+            }
+
+            it("종료 직후 자동 요청이 행을 만들기 전의 틈은 분석 중이다") {
+                decided(Facts(ended = true, grace = true)) shouldBe
+                    (ANALYZING to listOf("legacy", "confirmed", "request", "unsealed", "ended", "grace"))
+            }
+
+            it("회의가 끝나지 않았으면 틈을 묻지 않는다") {
+                decided(Facts(ended = false, grace = true)) shouldBe
+                    (DIARIZING to listOf("legacy", "confirmed", "request", "unsealed", "ended"))
             }
 
             it("회의가 끝나지 않았으면 분석 전(화자 분리 중)이다") {

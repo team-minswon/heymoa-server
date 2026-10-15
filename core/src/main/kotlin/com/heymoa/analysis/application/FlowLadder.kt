@@ -17,12 +17,19 @@ object FlowLadder {
         latestRequestStatus: () -> MeetingAnalysisFlowStatus?,
         hasUnsealedEndedSession: () -> Boolean,
         noteEnded: () -> Boolean,
+        inAutoRequestGrace: () -> Boolean,
     ): MeetingAnalysisFlowStatus {
         if (hasLegacyResult()) return MeetingAnalysisFlowStatus.NOT_APPLICABLE
         if (confirmed()) return MeetingAnalysisFlowStatus.CONFIRMED
         latestRequestStatus()?.let { return it }
         if (hasUnsealedEndedSession()) return MeetingAnalysisFlowStatus.DIARIZING
         // 요청 A 는 화자 분리를 기다리지 않습니다. 화자 분리는 담당 영역의 진행으로만 드러납니다
-        return if (noteEnded()) MeetingAnalysisFlowStatus.NOT_REQUESTED else MeetingAnalysisFlowStatus.DIARIZING
+        if (!noteEnded()) return MeetingAnalysisFlowStatus.DIARIZING
+        // 종료 직후 자동 요청이 행을 만들기 전의 틈입니다. 요청 전이라고 말하면 화면이 직접 요청 버튼을 내놓습니다
+        return if (inAutoRequestGrace()) {
+            MeetingAnalysisFlowStatus.ANALYZING
+        } else {
+            MeetingAnalysisFlowStatus.NOT_REQUESTED
+        }
     }
 }
