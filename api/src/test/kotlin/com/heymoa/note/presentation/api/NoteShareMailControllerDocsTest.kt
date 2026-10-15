@@ -12,6 +12,7 @@ import com.heymoa.note.application.exception.NoteShareMailInvalidRecipientExcept
 import com.heymoa.note.application.exception.NoteShareMailMessageTooLongException
 import com.heymoa.note.application.exception.NoteShareMailNotPdfException
 import com.heymoa.note.application.exception.NoteShareMailQuotaExceededException
+import com.heymoa.note.application.exception.NoteShareMailRateLimitedException
 import com.heymoa.note.application.exception.NoteShareMailTooManyRecipientsException
 import com.heymoa.note.domain.NoteShareMailInclude
 import com.heymoa.shared.domain.BaseException
@@ -98,6 +99,11 @@ class NoteShareMailControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `메시지가 길면 거절한다`() =
         rejects(NoteShareMailMessageTooLongException(), status().isBadRequest, "SHARE_MAIL_MESSAGE_TOO_LONG")
+
+    @Test
+    @WithMockMember
+    fun `보낸 사람의 시간당 횟수를 넘기면 429 다`() =
+        rejects(NoteShareMailRateLimitedException(), status().isTooManyRequests, "SHARE_MAIL_RATE_LIMITED")
 
     @Test
     @WithMockMember

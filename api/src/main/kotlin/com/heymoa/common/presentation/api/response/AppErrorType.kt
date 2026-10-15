@@ -125,6 +125,7 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
         HttpStatus.BAD_REQUEST,
         "메시지는 ${NoteShareMail.MAX_MESSAGE_LENGTH}자까지 쓸 수 있습니다.",
     ),
+    SHARE_MAIL_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "메일을 너무 자주 보냈습니다. 잠시 후 다시 시도해 주세요."),
     SHARE_MAIL_NOTE_QUOTA_EXCEEDED(
         HttpStatus.CONFLICT,
         "회의록 하나는 모두 ${NoteShareMail.MAX_RECIPIENTS_PER_NOTE}명까지 받을 수 있습니다.",

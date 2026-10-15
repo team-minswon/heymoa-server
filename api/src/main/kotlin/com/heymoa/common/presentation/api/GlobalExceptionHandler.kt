@@ -56,6 +56,7 @@ import com.heymoa.note.application.exception.NoteShareMailInvalidRecipientExcept
 import com.heymoa.note.application.exception.NoteShareMailMessageTooLongException
 import com.heymoa.note.application.exception.NoteShareMailNotPdfException
 import com.heymoa.note.application.exception.NoteShareMailQuotaExceededException
+import com.heymoa.note.application.exception.NoteShareMailRateLimitedException
 import com.heymoa.note.application.exception.NoteShareMailTooManyRecipientsException
 import com.heymoa.note.application.exception.ParticipantNotInNoteException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
@@ -336,6 +337,8 @@ class GlobalExceptionHandler {
         is NoteShareMailInvalidRecipientException -> AppErrorType.SHARE_MAIL_INVALID_RECIPIENT
 
         is NoteShareMailMessageTooLongException -> AppErrorType.SHARE_MAIL_MESSAGE_TOO_LONG
+
+        is NoteShareMailRateLimitedException -> AppErrorType.SHARE_MAIL_RATE_LIMITED
 
         is NoteShareMailQuotaExceededException -> AppErrorType.SHARE_MAIL_NOTE_QUOTA_EXCEEDED
 

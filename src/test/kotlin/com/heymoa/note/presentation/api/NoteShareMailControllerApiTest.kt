@@ -94,6 +94,20 @@ class NoteShareMailControllerApiTest(
     }
 
     @Test
+    fun `한 시간 칸에 상한을 넘긴 발송은 SHARE_MAIL_RATE_LIMITED 다`() {
+        val f = fixtures.memberWithNote()
+        repeat(NoteShareMail.MAX_SENDS_PER_WINDOW) {
+            sendNoteShareMail(
+                SendNoteShareMailCommand(f.userId, f.noteId, PDF, listOf("a$it@example.com"), null, emptySet()),
+            )
+        }
+
+        send(f).statusCode(429).body("error.code", equalTo("SHARE_MAIL_RATE_LIMITED"))
+
+        assertThat(mails.count()).isEqualTo(NoteShareMail.MAX_SENDS_PER_WINDOW.toLong())
+    }
+
+    @Test
     fun `회의록 하나의 받는 사람 누계가 한도를 넘으면 SHARE_MAIL_NOTE_QUOTA_EXCEEDED 다`() {
         val f = fixtures.memberWithNote()
         val full = List(NoteShareMail.MAX_RECIPIENTS) { "r$it@example.com" }
