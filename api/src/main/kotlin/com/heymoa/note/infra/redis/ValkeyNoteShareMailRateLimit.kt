@@ -11,10 +11,8 @@ import java.time.Duration
  * 다음 칸을 막지 않습니다. 칸 경계를 끼면 짧은 사이에 상한의 두 배까지 나갈 수 있습니다.
  */
 @Component
-class ValkeyNoteShareMailRateLimit(
-    private val redis: StringRedisTemplate,
-    private val clock: Clock,
-) : NoteShareMailRateLimitPort {
+class ValkeyNoteShareMailRateLimit(private val redis: StringRedisTemplate, private val clock: Clock) :
+    NoteShareMailRateLimitPort {
     override fun trySend(userId: String, limit: Int, window: Duration): Boolean {
         val slot = clock.millis() / window.toMillis()
         val key = "heymoa:user:$userId:share-mails:$slot"
