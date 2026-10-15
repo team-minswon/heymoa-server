@@ -15,6 +15,7 @@ import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.time.Duration
 
 /**
  * 회의 뒤 분석 흐름 상태를 원본 사실에서 계산합니다. 위에서부터 읽어 처음 맞는 것이 상태입니다(spec 「흐름 상태」 표).
@@ -38,7 +39,18 @@ class ReadMeetingAnalysisFlowHandler(
         latestRequestStatus = { primary(noteId)?.let(::statusOf) },
         hasUnsealedEndedSession = { sessions.hasUnsealedMeetingEndedSession(noteId) },
         noteEnded = { notes.findById(noteId)?.meetingStatus == MeetingStatus.ENDED },
+        inAutoRequestGrace = { inAutoRequestGrace(noteId) },
     )
+
+    /** 자동 요청이 켜져 있고 종료한 지 [AnalysisProperties.autoRequestGrace] 안이면, 요청 행이 아직 없어도 곧 생기는 중입니다. */
+    private fun inAutoRequestGrace(noteId: String): Boolean {
+        if (!properties.autoRequest) return false
+        val endedAt = notes.findById(noteId)?.meetingEndedAt ?: return false
+        // 종료 시각이 시계가 어긋난 서버에서 기록돼 한참 미래라면 틈이 그만큼 길어져 직접 요청도 막힌다.
+        // 태스크 사이의 작은 어긋남만 봐준다
+        val elapsed = Duration.between(endedAt, clock.instant())
+        return elapsed > CLOCK_SKEW.negated() && elapsed < properties.autoRequestGrace
+    }
 
     /**
      * 흐름 상태와 영역별 진행입니다. 요청 A 가 요청한 영역은 그 원문에서 읽고, 판 2 요청 A 라면 담당 영역을 요청 B 와 화자
@@ -143,6 +155,9 @@ class ReadMeetingAnalysisFlowHandler(
     }
 
     private companion object {
+        /** 종료를 기록한 태스크와 조회하는 태스크의 시계가 이만큼까지 어긋나도 틈 안으로 본다. */
+        val CLOCK_SKEW: Duration = Duration.ofSeconds(1)
+
         val CORE_REGIONS = setOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS)
 
         /** heymoa-ai 가 입력이 영역 한도를 넘었을 때 내는 실패 코드입니다. */

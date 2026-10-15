@@ -2,9 +2,13 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.note.domain.Note
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.infra.AnalysisProperties
+import com.heymoa.transcription.application.TranscriptionSessionRepository
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -26,6 +30,7 @@ private const val NOTE_ID = "0HZX2K7M9Q4AB"
 class ReadMeetingAnalysisFlowHandlerTest :
     DescribeSpec({
         val timeout = Duration.ofMinutes(30)
+        val grace = Duration.ofSeconds(15)
         val mapper = jacksonMapperBuilder().findAndAddModules().build()
         val validator = Validation.buildDefaultValidatorFactory().validator
 
@@ -64,6 +69,75 @@ class ReadMeetingAnalysisFlowHandlerTest :
                 clock = Clock.fixed(Instant.EPOCH.plus(elapsed), ZoneOffset.UTC),
             )
             return handler(NOTE_ID)
+        }
+
+        // 요청 행이 없는 노트. 종료한 지 [sinceEnd] 가 지난 시각에 조회한다
+        fun flowWithoutRequest(
+            autoRequest: Boolean,
+            sinceEnd: Duration,
+            endedAt: Instant? = Instant.EPOCH,
+            graceFor: Duration = grace,
+        ): MeetingAnalysisFlowStatus {
+            val ended = Instant.EPOCH
+            val handler = ReadMeetingAnalysisFlowHandler(
+                notes = mockk<NoteRepository> {
+                    every { findById(NOTE_ID) } returns mockk<Note> {
+                        every { meetingStatus } returns MeetingStatus.ENDED
+                        every { meetingEndedAt } returns endedAt
+                    }
+                },
+                legacy = mockk<AnalysisJobQueryDao> { every { findLatestResultByNoteId(NOTE_ID) } returns null },
+                reviews = mockk<MeetingReviewRepository> { every { findByNoteId(NOTE_ID) } returns null },
+                requests = mockk<MeetingAnalysisRequestRepository> {
+                    every { findLatestPrimaryByNoteId(NOTE_ID) } returns null
+                },
+                receipts = MeetingAnalysisResponseReader(mapper, validator),
+                diarizations = mockk(),
+                sessions = mockk<TranscriptionSessionRepository> {
+                    every { hasUnsealedMeetingEndedSession(NOTE_ID) } returns false
+                },
+                properties = AnalysisProperties(
+                    ai = AnalysisProperties.AiProperties(URI.create("http://ai"), URI.create("http://server")),
+                    autoRequest = autoRequest,
+                    autoRequestGrace = graceFor,
+                ),
+                clock = Clock.fixed(ended.plus(sinceEnd), ZoneOffset.UTC),
+            )
+            return handler(NOTE_ID)
+        }
+
+        describe("종료했는데 요청 행이 아직 없으면") {
+            it("자동 요청이 켜져 있고 종료 직후 틈 안이면 분석 중이다") {
+                flowWithoutRequest(autoRequest = true, sinceEnd = Duration.ZERO) shouldBe
+                    MeetingAnalysisFlowStatus.ANALYZING
+                flowWithoutRequest(autoRequest = true, sinceEnd = grace.minusMillis(1)) shouldBe
+                    MeetingAnalysisFlowStatus.ANALYZING
+            }
+
+            it("틈이 지나도 행이 없으면 자동 요청이 안 만들어진 것이라 요청 전이다") {
+                flowWithoutRequest(autoRequest = true, sinceEnd = grace) shouldBe
+                    MeetingAnalysisFlowStatus.NOT_REQUESTED
+            }
+
+            it("종료 시각이 시계 어긋남으로 한참 미래면 틈을 늘리지 않고 요청 전이다") {
+                flowWithoutRequest(autoRequest = true, sinceEnd = Duration.ofMinutes(-10)) shouldBe
+                    MeetingAnalysisFlowStatus.NOT_REQUESTED
+                // 태스크 사이의 작은 어긋남은 틈 안으로 본다
+                flowWithoutRequest(autoRequest = true, sinceEnd = Duration.ofMillis(-200)) shouldBe
+                    MeetingAnalysisFlowStatus.ANALYZING
+            }
+
+            it("종료 시각이 없거나 틈이 0이면 틈을 두지 않는다") {
+                flowWithoutRequest(autoRequest = true, sinceEnd = Duration.ZERO, endedAt = null) shouldBe
+                    MeetingAnalysisFlowStatus.NOT_REQUESTED
+                flowWithoutRequest(autoRequest = true, sinceEnd = Duration.ZERO, graceFor = Duration.ZERO) shouldBe
+                    MeetingAnalysisFlowStatus.NOT_REQUESTED
+            }
+
+            it("자동 요청이 꺼져 있으면 틈을 두지 않고 바로 요청 전이다") {
+                flowWithoutRequest(autoRequest = false, sinceEnd = Duration.ZERO) shouldBe
+                    MeetingAnalysisFlowStatus.NOT_REQUESTED
+            }
         }
 
         describe("종결한 요청은") {
