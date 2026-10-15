@@ -120,12 +120,18 @@ data class DiarizationProperties(
 
         /**
          * 회의 참여자 수를 화자 상한으로 싣는다 (APP-720). 환경변수로 화자 수를 하나라도 줬으면 그쪽이
-         * 이긴다 — 업체가 `numSpeakers` 와 min/max 를 같이 받으면 거절한다. 한 명 이하는 안 싣는다.
-         * 상한 1 이면 녹음기 하나를 여럿이 쓰는 회의가 한 화자로 뭉친다.
+         * 이긴다 — 업체가 `numSpeakers` 와 min/max 를 같이 받으면 거절한다. 참여자가 없거나 수를 모르면
+         * 안 싣는다.
+         *
+         * **한 명이어도 싣는다** (APP-1104). 예전에는 상한 1 이면 녹음기 하나를 여럿이 쓰는 회의가 한
+         * 화자로 뭉친다고 한 명 이하를 안 실었다. 이제 회의 종료 확인창이 참여자를 직접 보여 주고
+         * 지정을 안내하므로, 종료 때 한 명이면 말한 사람이 한 명이라는 사용자의 답으로 받는다.
+         * 정확히 N 명(`numSpeakers`)이 아니라 상한을 주는 것은, 참여자에 말하지 않은 사람이 있어도 한
+         * 화자를 억지로 쪼개지 않으려는 것이다.
          */
         fun forMeeting(participantCount: Int?): DiarizeOptions = when {
             numSpeakers != null || minSpeakers != null || maxSpeakers != null -> this
-            participantCount == null || participantCount < 2 -> this
+            participantCount == null || participantCount < 1 -> this
             else -> copy(maxSpeakers = participantCount)
         }
 
