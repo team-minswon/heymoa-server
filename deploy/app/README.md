@@ -289,6 +289,28 @@ notes/{noteId}/merged/{jobId}.flac
 수명주기 필터의 `Prefix`는 순수 접두어 매칭이라 `notes/*/merged/` 같은 중간 와일드카드가 없다.
 **그래서 태그를 쓸 계획이었다. 아직 안 붙인다** — 수명주기가 보류라 붙일 이유가 없다.
 
+### 회의록 공유 메일 PDF — `share-mails/` (APP-1113)
+
+사용자가 메일로 보낸 회의록 PDF 가 같은 버킷의 `share-mails/{uuid}.pdf` 에 놓인다. 발송 소비자가 다시 읽어 첨부한다.
+**30일 뒤 지운다**(제품 결정). `notes/{noteId}/` 밖에 둔 이유가 이것이다 — 접두어 하나로 만료 규칙을 걸 수 있다.
+노트를 지워도 이 파일은 안 지우고 만료가 지운다. 발송 기록(`note_share_mails`)은 남는다.
+
+| 무엇 | 지금 상태 |
+|---|---|
+| 수명 주기: `share-mails/` 30일 만료 | **아직 안 걸었다.** 배포 전에 운영자가 건다. 안 걸면 PDF 가 쌓이기만 한다 |
+| 권한 | 추가 없음 — 아래 `heymoa-s3-audio` 의 `s3:PutObject`·`s3:GetObject` 가 `heymoa-audio/*` 전체에 걸려 있다 |
+
+**`put-bucket-lifecycle-configuration` 은 규칙 전체를 덮어쓴다.** 먼저 `get-bucket-lifecycle-configuration` 으로
+지금 규칙을 읽고(없으면 `NoSuchLifecycleConfiguration`), 있으면 거기에 아래 규칙을 더해 넣는다.
+
+```bash
+aws s3api put-bucket-lifecycle-configuration --bucket heymoa-audio --lifecycle-configuration '{
+  "Rules": [
+    {"ID": "share-mails-30d", "Status": "Enabled", "Filter": {"Prefix": "share-mails/"}, "Expiration": {"Days": 30}}
+  ]
+}'
+```
+
 ### IAM — `heymoa-ecs-task-role` 인라인 `heymoa-s3-audio`
 
 SES·Secrets Manager와 같은 방식이다. **자격증명을 compose에 넣지 않는다.**

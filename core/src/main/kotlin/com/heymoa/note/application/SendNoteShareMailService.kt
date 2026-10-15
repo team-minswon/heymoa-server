@@ -1,0 +1,129 @@
+package com.heymoa.note.application
+
+import com.heymoa.note.application.dto.SendNoteShareMailCommand
+import com.heymoa.note.application.exception.NoteShareMailFileTooLargeException
+import com.heymoa.note.application.exception.NoteShareMailInvalidRecipientException
+import com.heymoa.note.application.exception.NoteShareMailMessageTooLongException
+import com.heymoa.note.application.exception.NoteShareMailNotPdfException
+import com.heymoa.note.application.exception.NoteShareMailRateLimitedException
+import com.heymoa.note.application.exception.NoteShareMailTooManyRecipientsException
+import com.heymoa.note.domain.NoteOutboxEvent
+import com.heymoa.note.domain.NoteShareMail
+import com.heymoa.note.domain.NoteShareMailRecipient
+import com.heymoa.outbox.application.OutboxEventRepository
+import com.heymoa.outbox.domain.OutboxEvent
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionTemplate
+import java.security.MessageDigest
+import java.time.Clock
+import java.util.HexFormat
+import java.util.UUID
+
+/**
+ * 사용자가 web 에서 만든 회의록 PDF 를 받아 공유 메일로 접수합니다. 노트를 열람할 수 있는 워크스페이스 멤버만 보낼 수 있고, 받는
+ * 사람은 주소로 받아 워크스페이스 밖도 됩니다. 그래서 수신자 수·파일 크기·요청자별 빈도를 함께 막습니다(값은 [NoteShareMail]).
+ *
+ * PDF 는 트랜잭션 **밖에서** 먼저 올립니다. 10MB 를 올리는 동안 DB 연결을 쥐지 않기 위해서입니다. 올린 뒤 저장이 실패하면 아무도
+ * 안 가리키는 파일이 남지만 수명 주기(30일)가 지웁니다. 메일 행·수신자·outbox 이벤트는 한 트랜잭션이라 접수가 커밋되면 발송
+ * 의도도 같이 커밋됩니다.
+ */
+@Service
+class SendNoteShareMailService(
+    private val noteAccessHandler: NoteAccessHandler,
+    private val noteShareMailRepository: NoteShareMailRepository,
+    private val pdfStore: NoteShareMailPdfStore,
+    private val outboxEventRepository: OutboxEventRepository,
+    private val transactionTemplate: TransactionTemplate,
+    private val clock: Clock,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    operator fun invoke(command: SendNoteShareMailCommand): String {
+        // 권한을 먼저 봅니다. 열람할 수 없는 노트에 입력 오류를 먼저 돌려주면 노트가 있다는 사실이 샙니다
+        val (note, project) = noteAccessHandler.requireNoteWithProject(command.userId, command.noteId)
+        val recipients = validRecipients(command.recipients)
+        val message = validMessage(command.message)
+        validateFile(command.file)
+        requireWithinRateLimit(command.userId)
+
+        val sha256 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(command.file))
+        val objectKey = "${NoteShareMail.OBJECT_KEY_PREFIX}${UUID.randomUUID()}.pdf"
+        pdfStore.put(objectKey, command.file)
+
+        val mailId = requireNotNull(
+            transactionTemplate.execute {
+                val mail = noteShareMailRepository.save(
+                    NoteShareMail.create(
+                        noteId = command.noteId,
+                        workspaceId = project.workspaceId,
+                        requestedBy = command.userId,
+                        noteTitle = note.title,
+                        meetingAt = note.meetingStartedAt ?: requireNotNull(note.createdAt),
+                        objectKey = objectKey,
+                        fileSha256 = sha256,
+                        recipientCount = recipients.size,
+                        includes = command.includes,
+                        message = message,
+                    ),
+                )
+                val mailId = requireNotNull(mail.id) { "저장된 메일 ID가 없습니다." }
+                noteShareMailRepository.saveRecipients(recipients.map { NoteShareMailRecipient.of(mailId, it) })
+                outboxEventRepository.save(
+                    OutboxEvent.of(
+                        eventType = NoteOutboxEvent.NOTE_SHARE_MAIL_REQUESTED.name,
+                        groupKey = command.noteId,
+                        aggregateId = mailId,
+                        // 소비자는 aggregateId 만 읽습니다. 주소·메시지·파일은 큐에 싣지 않습니다
+                        payload = emptyMap(),
+                        now = clock.instant(),
+                    ),
+                )
+                mailId
+            },
+        )
+        log.info(
+            "회의록 공유 메일 접수 완료: userId={}, noteId={}, mailId={}, recipientCount={}, fileBytes={}, include={}",
+            command.userId,
+            command.noteId,
+            mailId,
+            recipients.size,
+            command.file.size,
+            command.includes.sorted(),
+        )
+        return mailId
+    }
+
+    private fun validRecipients(raw: List<String>): List<String> {
+        val recipients = NoteShareMail.distinctRecipients(raw)
+        if (recipients.isEmpty() || !recipients.all(NoteShareMail::isValidEmail)) {
+            throw NoteShareMailInvalidRecipientException()
+        }
+        if (recipients.size > NoteShareMail.MAX_RECIPIENTS) throw NoteShareMailTooManyRecipientsException()
+        return recipients
+    }
+
+    /** 공백뿐인 메시지는 없는 것으로 봅니다. */
+    private fun validMessage(raw: String?): String? {
+        val message = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (message.length > NoteShareMail.MAX_MESSAGE_LENGTH) throw NoteShareMailMessageTooLongException()
+        return message
+    }
+
+    private fun validateFile(file: ByteArray) {
+        if (file.size > NoteShareMail.MAX_FILE_BYTES) throw NoteShareMailFileTooLargeException()
+        if (!NoteShareMail.isPdf(file)) throw NoteShareMailNotPdfException()
+    }
+
+    /**
+     * ponytail: 검사와 저장 사이에 잠금이 없어 동시에 들어온 요청 몇 개는 상한을 넘을 수 있습니다. 상한은 남용을 막는 둑이지
+     * 정확한 쿼터가 아닙니다(회의 결과 메일과 같습니다) — 정확해야 하면 요청자별 advisory lock 을 겁니다
+     */
+    private fun requireWithinRateLimit(userId: String) {
+        val since = clock.instant().minus(NoteShareMail.RATE_WINDOW)
+        val sent = noteShareMailRepository.countByRequestedBySince(userId, since)
+        if (sent < NoteShareMail.MAX_SENDS_PER_WINDOW) return
+        log.warn("회의록 공유 메일 상한 거절: userId={}, count={}", userId, sent)
+        throw NoteShareMailRateLimitedException()
+    }
+}

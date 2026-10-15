@@ -20,6 +20,7 @@ import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.auth.presentation.api.dto.AuthSessionState
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.note.domain.NoteShareMailInclude
 import com.heymoa.note.presentation.api.dto.NoteResultMailResponse
 import com.heymoa.notification.domain.NotificationType
 import com.heymoa.project.application.dto.RelationDirection
@@ -106,6 +107,8 @@ class ExposedEnumContractTest {
         assertThat(names<ProjectConceptSummaryStatus>())
             .containsExactly("NOT_REQUESTED", "GENERATING", "SUCCEEDED", "UNAVAILABLE", "FAILED")
         assertThat(names<MeetingStatus>()).containsExactly("NOT_STARTED", "IN_PROGRESS", "PAUSED", "ENDED")
+        // 요청 multipart 의 `include` 값입니다
+        assertThat(names<NoteShareMailInclude>()).containsExactly("AGENDA_LOG", "TRANSCRIPT")
         assertThat(names<AnalysisJobStatus>()).containsExactly("PENDING", "RUNNING", "SUCCEEDED", "FAILED")
         // APP-394: 선언 순서가 요약 응답의 섹션 순서다 — 순서를 바꾸면 화면 순서가 바뀐다.
         assertThat(names<MeetingItemKind>()).containsExactly("OVERVIEW", "ACTION_ITEM", "DECISION")

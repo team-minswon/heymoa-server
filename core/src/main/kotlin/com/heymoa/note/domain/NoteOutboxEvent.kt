@@ -10,4 +10,7 @@ enum class NoteOutboxEvent {
 
     /** 에이전트가 요청한 회의 결과 메일. 큐 소비자가 id 로 메일을 다시 읽어 수신자마다 보냅니다. */
     NOTE_RESULT_MAIL_REQUESTED,
+
+    /** 사용자가 회의록 PDF 를 첨부해 보내는 메일. 큐 소비자가 id 로 메일과 PDF 를 다시 읽어 수신자마다 보냅니다. */
+    NOTE_SHARE_MAIL_REQUESTED,
 }
