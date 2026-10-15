@@ -60,10 +60,12 @@ class NoteShareMailConsumer(
             log.info("회의록 공유 메일 발송 건너뜀: mailId={}, eventId={}, reason=already_sent", mailId, message.eventId)
             return
         }
-        // 수명 주기(30일)가 지운 뒤 DLQ 를 다시 흘리면 없습니다. 다시 받아도 안 생기므로 던지지 않고 끝냅니다
+        // 수명 주기(30일)가 지운 뒤 DLQ 를 다시 흘리면 없습니다. 다시 받아도 안 생기므로 던지지 않고, 남은 수신자를 실패로
+        // 끝내 조회가 진행 중에 머물지 않게 합니다
         val pdf = pdfStore.get(mail.objectKey)
         if (pdf == null) {
             log.warn("회의록 공유 메일 발송 건너뜀: mailId={}, count={}, reason=file_not_found", mailId, pending.size)
+            pending.forEach { recipientHandler.failPending(checkNotNull(it.id), FILE_NOT_FOUND) }
             return
         }
 
@@ -191,5 +193,9 @@ class NoteShareMailConsumer(
         data object Rejected : Delivery
 
         data class Failed(val exception: Exception) : Delivery
+    }
+
+    private companion object {
+        const val FILE_NOT_FOUND = "FileNotFound"
     }
 }

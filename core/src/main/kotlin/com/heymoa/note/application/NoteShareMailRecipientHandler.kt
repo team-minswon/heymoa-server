@@ -39,6 +39,18 @@ class NoteShareMailRecipientHandler(
         return Result.Sent
     }
 
+    /**
+     * 보낼 수 없게 된 수신자를 잠그고 아직 대기 중이면 실패로 끝냅니다. 첨부 PDF 가 만료돼 없어진 경우처럼 다시 해도 같은
+     * 자리입니다 — 안 끝내면 조회가 영영 진행 중으로 남습니다.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    fun failPending(recipientId: String, reason: String) {
+        val recipient = noteShareMailRepository.findRecipientForUpdate(recipientId) ?: return
+        if (!recipient.isPending) return
+        recipient.reject(reason, clock.instant())
+        noteShareMailRepository.saveRecipients(listOf(recipient))
+    }
+
     sealed interface Result {
         data object Sent : Result
 

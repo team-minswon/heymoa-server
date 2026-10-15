@@ -123,7 +123,7 @@ class NoteShareMailConsumerIT(
     }
 
     @Test
-    fun `PDF 가 만료돼 없으면 보내지 않고 던지지도 않는다`() {
+    fun `PDF 가 만료돼 없으면 보내지 않고 던지지도 않으며 남은 수신자를 실패로 끝낸다`() {
         val mailId = queued(fixtures.memberWithNote(), RECIPIENTS)
         pdfStore.objects.clear()
 
@@ -131,6 +131,8 @@ class NoteShareMailConsumerIT(
 
         assertThat(recordingSender.sent).isEmpty()
         assertThat(sentAtCount(mailId)).isZero()
+        assertThat(noteShareMailRepository.findRecipients(mailId).map { it.status })
+            .containsOnly(NoteShareMailRecipientStatus.FAILED)
     }
 
     @Test
