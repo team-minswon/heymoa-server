@@ -22,6 +22,11 @@ class NoteShareMailTest :
                 NoteShareMail.isValidEmail("no-at.example.com") shouldBe false
                 NoteShareMail.isValidEmail("a@localhost") shouldBe false
                 NoteShareMail.isValidEmail("a b@example.com") shouldBe false
+                NoteShareMail.isValidEmail("a..b@example.com") shouldBe false
+                NoteShareMail.isValidEmail(".a@example.com") shouldBe false
+                NoteShareMail.isValidEmail("a@exa:mple.com") shouldBe false
+                NoteShareMail.isValidEmail("a@-example.com") shouldBe false
+                NoteShareMail.isValidEmail("a@example..com") shouldBe false
                 NoteShareMail.isValidEmail("a@example.com\r\nBcc: x@evil.test") shouldBe false
                 NoteShareMail.isValidEmail("\"x\"<a@example.com>") shouldBe false
                 NoteShareMail.isValidEmail("a@" + "b".repeat(NoteShareMail.MAX_EMAIL_LENGTH) + ".com") shouldBe false

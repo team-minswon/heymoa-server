@@ -68,8 +68,14 @@ class NoteShareMail private constructor(
 
         private val PDF_MAGIC = "%PDF-".toByteArray(Charsets.US_ASCII)
 
-        /** 형식만 봅니다. 도달 여부는 보내 봐야 압니다. 공백·제어문자를 막아 헤더에 다른 값이 끼어들지 못하게 합니다. */
-        private val EMAIL = Regex("""^[^\s@\p{Cntrl}"<>,;]+@[^\s@\p{Cntrl}"<>,;]+\.[^\s@\p{Cntrl}"<>,;.]+$""")
+        /**
+         * 형식만 봅니다. 도달 여부는 보내 봐야 압니다. 로컬 부분은 점으로 이은 atom(연속·앞뒤 점 금지), 도메인은 하이픈이
+         * 앞뒤에 없는 라벨과 영문 최상위 도메인입니다. ASCII 만 받아 공백·제어문자가 헤더에 끼어들지 못하게 합니다.
+         */
+        private val EMAIL = Regex(
+            """^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*""" +
+                """@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$""",
+        )
         private val UNSAFE_FILE_NAME_CHARS = Regex("""[\\/:*?"<>|]""")
         private const val MAX_FILE_NAME_TITLE_LENGTH = 50
         private val FILE_DATE = DateTimeFormatter.ofPattern("yyyyMMdd")
