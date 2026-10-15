@@ -307,7 +307,7 @@ diarization:
     options:
       # precision-2 · community-1 · precision-3
       model: ${PYANNOTE_MODEL:precision-3}
-      # 화자 수 힌트. 비어 있으면 회의 참여자 수(2명 이상)를 maxSpeakers 로 싣고, 셋 중 하나라도 있으면
+      # 화자 수 힌트. 비어 있으면 회의 참여자 수(1명 이상, APP-1104)를 maxSpeakers 로 싣고, 셋 중 하나라도 있으면
       # 회의별 값은 안 싣는다 (APP-720). 여기 넣은 값은 모든 회의에 똑같이 간다
       num-speakers: ${PYANNOTE_NUM_SPEAKERS:}
       min-speakers: ${PYANNOTE_MIN_SPEAKERS:}

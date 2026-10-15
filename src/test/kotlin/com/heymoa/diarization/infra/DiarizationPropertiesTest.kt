@@ -80,6 +80,23 @@ class DiarizationPropertiesTest :
             }
         }
 
+        describe("회의별 화자 상한은") {
+            it("참여자가 한 명 이상이면 그 수를 상한으로 싣는다") {
+                optionsOf().forMeeting(1).maxSpeakers shouldBe 1
+                optionsOf().forMeeting(3).maxSpeakers shouldBe 3
+            }
+
+            it("참여자가 없거나 수를 모르면 싣지 않는다") {
+                optionsOf().forMeeting(0).maxSpeakers.shouldBeNull()
+                optionsOf().forMeeting(null).maxSpeakers.shouldBeNull()
+            }
+
+            it("환경변수로 화자 수를 줬으면 회의별 값이 이기지 못한다") {
+                optionsOf("PYANNOTE_NUM_SPEAKERS=4").forMeeting(1).maxSpeakers.shouldBeNull()
+                optionsOf("PYANNOTE_MAX_SPEAKERS=6").forMeeting(1).maxSpeakers shouldBe 6
+            }
+        }
+
         describe("조립 동시 수는") {
             fun concurrencyOf(vararg env: String): Int {
                 var value = 0

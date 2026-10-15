@@ -336,11 +336,21 @@ class AssembleDiarizationJobServiceIT(
         assertThat(submittedBody()).contains(""""maxSpeakers":2""")
     }
 
-    // 상한 1 이면 녹음기 하나를 여럿이 쓰는 회의가 전부 한 화자로 뭉친다
+    // 종료 확인창이 참여자를 직접 확인받으므로 한 명이면 말한 사람이 한 명이라는 답이다 (APP-1104)
     @Test
-    fun `참여자가 한 명이면 화자 상한을 안 싣는다`() {
+    fun `참여자가 한 명이면 화자 상한 1 을 싣는다`() {
         noteWithAudio(participantCount = 1)
         enqueueSubmitOk("p-max1")
+
+        service()()
+
+        assertThat(submittedBody()).contains(""""maxSpeakers":1""")
+    }
+
+    @Test
+    fun `참여자가 없으면 화자 상한을 안 싣는다`() {
+        noteWithAudio(participantCount = 0)
+        enqueueSubmitOk("p-max0")
 
         service()()
 
