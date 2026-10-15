@@ -3,7 +3,6 @@
 -- object_key 에 있고 수명 주기(share-mails/ 접두어, 30일)가 지웁니다. 이 행은 남아 누가 어떤 파일(file_sha256)을 몇 명에게
 -- 보냈는지 찾는 근거가 됩니다. 회의명·일시는 접수 때 값을 남겨 노트가 바뀌거나 지워져도 보낸 그 메일이 나갑니다.
 -- recipients.sent_at 은 보낸 뒤에 찍습니다. DLQ 를 다시 흘리거나 중복 배달이 와도 sent_at 이 있는 수신자에게는 다시 안 나갑니다.
--- 시간당 발송 한도는 requested_by + created_at 으로 셉니다.
 -- 새 표 둘이라 기존 데이터를 건드리지 않고, 되돌리려면 두 표를 지우면 됩니다(recipients 먼저). 지우면 누구에게 언제 나갔는지 찾을 근거가 사라집니다.
 CREATE TABLE note_share_mails
 (
@@ -22,8 +21,6 @@ CREATE TABLE note_share_mails
   updated_at      TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   CONSTRAINT pk_note_share_mails PRIMARY KEY (id)
 );
-
-CREATE INDEX idx_note_share_mails_requested_by_created_at ON note_share_mails (requested_by, created_at);
 
 CREATE TABLE note_share_mail_recipients
 (

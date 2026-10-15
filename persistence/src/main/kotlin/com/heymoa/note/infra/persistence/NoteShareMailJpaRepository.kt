@@ -5,11 +5,8 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
-import java.time.Instant
 
-interface NoteShareMailJpaRepository : JpaRepository<NoteShareMailEntity, String> {
-    fun countByRequestedByAndCreatedAtGreaterThanEqual(requestedBy: String, since: Instant): Long
-}
+interface NoteShareMailJpaRepository : JpaRepository<NoteShareMailEntity, String>
 
 interface NoteShareMailRecipientJpaRepository : JpaRepository<NoteShareMailRecipientEntity, String> {
     fun findAllByMailIdOrderByIdAsc(mailId: String): List<NoteShareMailRecipientEntity>

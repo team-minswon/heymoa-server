@@ -5,7 +5,7 @@ import com.heymoa.note.application.exception.NoteShareMailFileTooLargeException
 import com.heymoa.note.application.exception.NoteShareMailInvalidRecipientException
 import com.heymoa.note.application.exception.NoteShareMailMessageTooLongException
 import com.heymoa.note.application.exception.NoteShareMailNotPdfException
-import com.heymoa.note.application.exception.NoteShareMailRateLimitedException
+import com.heymoa.note.application.exception.NoteShareMailQuotaExceededException
 import com.heymoa.note.application.exception.NoteShareMailTooManyRecipientsException
 import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.note.domain.NoteShareMail
@@ -22,7 +22,8 @@ import java.util.UUID
 
 /**
  * 사용자가 web 에서 만든 회의록 PDF 를 받아 공유 메일로 접수합니다. 노트를 열람할 수 있는 워크스페이스 멤버만 보낼 수 있고, 받는
- * 사람은 주소로 받아 워크스페이스 밖도 됩니다. 그래서 수신자 수·파일 크기·요청자별 빈도를 함께 막습니다(값은 [NoteShareMail]).
+ * 사람은 주소로 받아 워크스페이스 밖도 됩니다. 그래서 한 번의 수신자 수·파일 크기와 회의록 하나의 받는 사람 누계를 막습니다(값은
+ * [NoteShareMail]). 누계는 업로드 전에 [NoteShareMailQuotaPort] 로 잡습니다.
  *
  * PDF 는 트랜잭션 **밖에서** 먼저 올립니다. 10MB 를 올리는 동안 DB 연결을 쥐지 않기 위해서입니다. 올린 뒤 저장이 실패하면 아무도
  * 안 가리키는 파일이 남지만 수명 주기(30일)가 지웁니다. 메일 행·수신자·outbox 이벤트는 한 트랜잭션이라 접수가 커밋되면 발송
@@ -33,6 +34,7 @@ class SendNoteShareMailService(
     private val noteAccessHandler: NoteAccessHandler,
     private val noteShareMailRepository: NoteShareMailRepository,
     private val pdfStore: NoteShareMailPdfStore,
+    private val quota: NoteShareMailQuotaPort,
     private val outboxEventRepository: OutboxEventRepository,
     private val transactionTemplate: TransactionTemplate,
     private val clock: Clock,
@@ -45,7 +47,9 @@ class SendNoteShareMailService(
         val recipients = validRecipients(command.recipients)
         val message = validMessage(command.message)
         validateFile(command.file)
-        requireWithinRateLimit(command.userId)
+        if (!quota.reserve(command.noteId, recipients.size, NoteShareMail.MAX_RECIPIENTS_PER_NOTE)) {
+            throw NoteShareMailQuotaExceededException()
+        }
 
         val sha256 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(command.file))
         val objectKey = "${NoteShareMail.OBJECT_KEY_PREFIX}${UUID.randomUUID()}.pdf"
@@ -113,17 +117,5 @@ class SendNoteShareMailService(
     private fun validateFile(file: ByteArray) {
         if (file.size > NoteShareMail.MAX_FILE_BYTES) throw NoteShareMailFileTooLargeException()
         if (!NoteShareMail.isPdf(file)) throw NoteShareMailNotPdfException()
-    }
-
-    /**
-     * ponytail: 검사와 저장 사이에 잠금이 없어 동시에 들어온 요청 몇 개는 상한을 넘을 수 있습니다. 상한은 남용을 막는 둑이지
-     * 정확한 쿼터가 아닙니다(회의 결과 메일과 같습니다) — 정확해야 하면 요청자별 advisory lock 을 겁니다
-     */
-    private fun requireWithinRateLimit(userId: String) {
-        val since = clock.instant().minus(NoteShareMail.RATE_WINDOW)
-        val sent = noteShareMailRepository.countByRequestedBySince(userId, since)
-        if (sent < NoteShareMail.MAX_SENDS_PER_WINDOW) return
-        log.warn("회의록 공유 메일 상한 거절: userId={}, count={}", userId, sent)
-        throw NoteShareMailRateLimitedException()
     }
 }

@@ -6,7 +6,6 @@ import com.heymoa.note.domain.NoteShareMailRecipient
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
-import java.time.Instant
 
 @Repository
 class NoteShareMailRepositoryImpl(
@@ -37,7 +36,4 @@ class NoteShareMailRepositoryImpl(
 
     override fun findRecipients(mailId: String): List<NoteShareMailRecipient> =
         recipients.findAllByMailIdOrderByIdAsc(mailId).map { it.toDomain() }
-
-    override fun countByRequestedBySince(requestedBy: String, since: Instant): Long =
-        mails.countByRequestedByAndCreatedAtGreaterThanEqual(requestedBy, since)
 }

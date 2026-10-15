@@ -2,7 +2,6 @@ package com.heymoa.note.application
 
 import com.heymoa.note.domain.NoteShareMail
 import com.heymoa.note.domain.NoteShareMailRecipient
-import java.time.Instant
 
 interface NoteShareMailRepository {
     /** 추가만 합니다. 반환값은 id 가 채워진 모델입니다. */
@@ -18,7 +17,4 @@ interface NoteShareMailRepository {
 
     /** 수신자 id 오름차순 — 소비자가 같은 순서로 보냅니다. */
     fun findRecipients(mailId: String): List<NoteShareMailRecipient>
-
-    /** 요청자가 [since] 이후에 만든 발송 수. 한 번 발송이 1회입니다. */
-    fun countByRequestedBySince(requestedBy: String, since: Instant): Long
 }

@@ -2,7 +2,6 @@ package com.heymoa.note.domain
 
 import com.heymoa.shared.domain.SERVICE_ZONE
 import com.heymoa.shared.domain.singleLine
-import java.time.Duration
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
@@ -51,9 +50,8 @@ class NoteShareMail private constructor(
         /** 첨부 PDF 크기 상한입니다. web(APP-1111) 실측 뒤 조정합니다. multipart 상한(`application.yml`)은 이보다 넉넉해야 이 값으로 거절됩니다. */
         const val MAX_FILE_BYTES = 10 * 1024 * 1024
 
-        /** 요청자 한 명이 [RATE_WINDOW] 안에 보낼 수 있는 횟수입니다. 한 번 발송이 1회이고 수신자 수는 세지 않습니다. */
-        const val MAX_SENDS_PER_WINDOW = 10
-        val RATE_WINDOW: Duration = Duration.ofHours(1)
+        /** 회의록 하나를 받을 수 있는 사람 수의 누계 상한입니다. 발송마다 합친 뒤의 받는 사람 수를 더합니다. */
+        const val MAX_RECIPIENTS_PER_NOTE = 30
 
         /** 보낸 사람이 남기는 말의 상한입니다. 본문은 짧은 안내라 긴 글을 실을 자리가 아닙니다. */
         const val MAX_MESSAGE_LENGTH = 1_000

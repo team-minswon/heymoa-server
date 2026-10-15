@@ -11,7 +11,7 @@ import com.heymoa.note.application.exception.NoteShareMailFileTooLargeException
 import com.heymoa.note.application.exception.NoteShareMailInvalidRecipientException
 import com.heymoa.note.application.exception.NoteShareMailMessageTooLongException
 import com.heymoa.note.application.exception.NoteShareMailNotPdfException
-import com.heymoa.note.application.exception.NoteShareMailRateLimitedException
+import com.heymoa.note.application.exception.NoteShareMailQuotaExceededException
 import com.heymoa.note.application.exception.NoteShareMailTooManyRecipientsException
 import com.heymoa.note.domain.NoteShareMailInclude
 import com.heymoa.shared.domain.BaseException
@@ -101,8 +101,8 @@ class NoteShareMailControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `시간당 발송 한도를 넘기면 429 다`() =
-        rejects(NoteShareMailRateLimitedException(), status().isTooManyRequests, "SHARE_MAIL_RATE_LIMITED")
+    fun `회의록 하나의 받는 사람 누계를 넘기면 409 다`() =
+        rejects(NoteShareMailQuotaExceededException(), status().isConflict, "SHARE_MAIL_NOTE_QUOTA_EXCEEDED")
 
     @Test
     @WithMockMember
