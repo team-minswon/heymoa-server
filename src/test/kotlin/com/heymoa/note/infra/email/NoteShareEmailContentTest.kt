@@ -26,6 +26,7 @@ class NoteShareEmailContentTest :
 
         fun email(message: String?, requesterName: String = "홍길동") = NoteShareEmail(
             mailId = "0HZXEC1MK6P2Z",
+            recipientId = "0HZXEC1MK6P30",
             to = "to@example.com",
             replyTo = "req@heymoa.app",
             requesterName = requesterName,

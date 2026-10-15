@@ -78,6 +78,8 @@ gorae 에는 `heymoa-runner-prune.timer` 가 매일 18:30 UTC 에 72시간 넘�
 | `ANALYSIS_AI_BASE_URL` `ANALYSIS_AI_CALLBACK_BASE_URL` | heymoa-ai 별도 EC2(APP-190). **둘 다 필수** |
 | `OTEL_EXPORTER_OTLP_HEADERS` | 관측(APP-254). **필수.** 값은 `Authorization=Basic base64("인스턴스ID:glc_토큰")` **전체**다 — `glc_` 토큰 자체가 아니고, `Authorization=Basic ` 접두도 값에 들어 있다. 2026-09-02에 `GRAFANA_CLOUD_OTLP_TOKEN`을 대체했다 |
 | `AWS_SQS_LISTENER_ENABLED` | 큐 소비자. **평소엔 넣지 않는다**(기본 `true`). 리스너가 기동에서 `GetQueueUrl` 을 기다려 SQS 가 안 닿으면 컨테이너가 통째로 안 뜨는데, `false` 를 넣으면 소비자만 떼고 뜬다 — 사고 때의 탈출구다. **빈 값으로 두지 않는다**, 빈 문자열은 꺼진 것으로 읽힌다 |
+| `EMAIL_CONFIGURATION_SET` | 회의록 공유 메일에 붙이는 SES 구성 세트 이름(APP-1113, 아래 「공유 메일 발송 이벤트」). 비우면 안 붙여 전달·반송 이벤트가 안 오고 수신자 상태가 `ACCEPTED` 에 머문다 |
+| `EMAIL_EVENTS_ENABLED` | SES 발송 이벤트 큐(`heymoa-mail-events`) 리스너(APP-1113). **큐를 만들고 IAM 을 붙인 뒤에만 `true`** — 큐가 없으면 기동에서 `GetQueueUrl` 이 실패해 컨테이너가 안 뜬다. `AWS_SQS_LISTENER_ENABLED` 가 꺼져 있으면 이것도 안 뜬다 |
 | `INVITATION_EMAIL_ENABLED` | 초대 이메일 SES 발송(APP-148). `true`가 아니면 초대는 만들어지지만 메일이 안 간다(no-op 발송자). **AWS 액세스 키를 함께 넣지 않는다** — 자격증명은 태스크 역할 `heymoa-ecs-task-role` 에서 온다. SES가 샌드박스인 동안은 인증된 수신자에게만 도착한다 |
 
 `DB_USERNAME`·`DB_PASSWORD`는 **여기 넣지 않는다.** RDS 관리형 Secret이 7일마다 회전하므로
@@ -310,6 +312,82 @@ aws s3api put-bucket-lifecycle-configuration --bucket heymoa-audio --lifecycle-c
   ]
 }'
 ```
+
+### 공유 메일 발송 이벤트 — SES 구성 세트 → SNS → SQS (APP-1113)
+
+SES 가 `SendEmail` 에 200 을 주는 것은 **받았다**는 뜻이지 전달됐다는 뜻이 아니다. 계정 차단 목록에 있는 주소도 200 을
+받고 실제로는 안 나간다. 전달·반송·스팸 신고는 구성 세트의 이벤트로만 알 수 있어, 공유 메일만 구성 세트와 태그
+(`heymoa_kind`·`mail_id`·`recipient_id`)를 붙여 보낸다. 앱은 `heymoa-mail-events` 큐에서 이벤트를 읽어 수신자 행의
+`status` 를 앞으로만 옮긴다. 초대·회의 결과 메일은 태그가 없어 지금까지와 같다.
+
+```mermaid
+flowchart LR
+    App["server SendEmail<br/>구성 세트 + 태그"] --> SES
+    SES -->|"Send·Delivery·Bounce·Complaint·Reject·DeliveryDelay"| SNS["SNS heymoa-mail-events"]
+    SNS -->|"원문 전달"| SQS["SQS heymoa-mail-events"]
+    SQS --> L["NoteShareMailEventListener"] --> DB[("note_share_mail_recipients.status")]
+```
+
+**순서가 중요하다.** 큐·IAM 이 없는데 `EMAIL_EVENTS_ENABLED=true` 로 띄우면 기동에서 큐 주소를 못 찾아 컨테이너가 안
+뜬다. 아래를 1→5 순서로 하고 마지막에 환경변수를 켠다. 같은 운영자 세션에서 실행한다.
+
+```bash
+REGION=ap-northeast-2; ACCOUNT=110080810555
+
+# 1. 큐와 DLQ. 이벤트 처리가 계속 실패하면 5번 뒤 DLQ 로 간다
+aws sqs create-queue --region $REGION --queue-name heymoa-mail-events-dlq
+aws sqs create-queue --region $REGION --queue-name heymoa-mail-events --attributes '{
+  "RedrivePolicy": "{\"deadLetterTargetArn\":\"arn:aws:sqs:'$REGION':'$ACCOUNT':heymoa-mail-events-dlq\",\"maxReceiveCount\":\"5\"}"
+}'
+
+# 2. SNS 주제와 원문 전달 구독. 원문 전달이면 큐 본문이 SES 이벤트 JSON 그대로다(꺼도 앱은 SNS 봉투를 벗겨 읽는다)
+aws sns create-topic --region $REGION --name heymoa-mail-events
+aws sns subscribe --region $REGION --topic-arn arn:aws:sns:$REGION:$ACCOUNT:heymoa-mail-events \
+  --protocol sqs --notification-endpoint arn:aws:sqs:$REGION:$ACCOUNT:heymoa-mail-events \
+  --attributes RawMessageDelivery=true
+aws sqs set-queue-attributes --region $REGION \
+  --queue-url https://sqs.$REGION.amazonaws.com/$ACCOUNT/heymoa-mail-events --attributes '{
+  "Policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"sns.amazonaws.com\"},\"Action\":\"sqs:SendMessage\",\"Resource\":\"arn:aws:sqs:'$REGION':'$ACCOUNT':heymoa-mail-events\",\"Condition\":{\"ArnEquals\":{\"aws:SourceArn\":\"arn:aws:sns:'$REGION':'$ACCOUNT':heymoa-mail-events\"}}}]}"
+}'
+
+# 3. 구성 세트와 이벤트 대상. 열람·클릭은 쓰지 않아 넣지 않는다
+aws sesv2 create-configuration-set --region $REGION --configuration-set-name heymoa-mail-events
+aws sesv2 create-configuration-set-event-destination --region $REGION \
+  --configuration-set-name heymoa-mail-events --event-destination-name to-sns --event-destination '{
+  "Enabled": true,
+  "MatchingEventTypes": ["SEND", "REJECT", "BOUNCE", "COMPLAINT", "DELIVERY", "DELIVERY_DELAY", "RENDERING_FAILURE"],
+  "SnsDestination": {"TopicArn": "arn:aws:sns:'$REGION':'$ACCOUNT':heymoa-mail-events"}
+}'
+```
+
+4. **IAM.** 위 `heymoa-ses-send` 의 `Resource` 에 `arn:aws:ses:ap-northeast-2:110080810555:configuration-set/heymoa-mail-events`
+   를 더한다(구성 세트를 지정한 발송은 그 세트에도 권한 검사를 받는다). 태스크 역할에 큐 읽기를 더한다.
+
+```bash
+aws iam put-role-policy --role-name heymoa-ecs-task-role --policy-name heymoa-sqs-mail-events --policy-document '{
+  "Version":"2012-10-17",
+  "Statement":[{
+    "Effect":"Allow",
+    "Action":["sqs:ReceiveMessage","sqs:DeleteMessage","sqs:ChangeMessageVisibility","sqs:GetQueueUrl","sqs:GetQueueAttributes"],
+    "Resource":"arn:aws:sqs:ap-northeast-2:110080810555:heymoa-mail-events"
+  }]
+}'
+```
+
+5. 태스크 정의에 `EMAIL_CONFIGURATION_SET=heymoa-mail-events`, `EMAIL_EVENTS_ENABLED=true` 를 넣고 배포한다.
+
+**계정 차단 목록에 스팸 신고도 넣는다.** 화면은 신고(`COMPLAINED`)를 전달된 것으로 보이고 다시 보내기를 권하지 않는다.
+다음 발송을 막는 것은 SES 계정 차단 목록이다(`SUPPRESSED`로 보인다). 기본값이 반송만이면 신고를 더한다.
+
+```bash
+aws sesv2 get-account --region ap-northeast-2 --query 'SuppressionAttributes'
+aws sesv2 put-account-suppression-attributes --region ap-northeast-2 --suppressed-reasons BOUNCE COMPLAINT
+```
+
+**배포 뒤 확인.** 인증된 주소로 공유 메일을 하나 보내고 `GET /v1/notes/{noteId}/share-mails/{mailId}` 가 `ACCEPTED` →
+`DELIVERED` 로 바뀌는지 본다. 로그는 「회의록 공유 메일 상태 변경 완료」(`from`·`to`)다. `ACCEPTED` 에서 안 움직이면
+구성 세트가 안 붙었거나(`EMAIL_CONFIGURATION_SET`) 구독·큐 정책이 틀린 것이다 — SNS 주제의 `NumberOfNotificationsFailed`
+와 큐의 메시지 수를 본다. 큐에 쌓이기만 하면 리스너가 안 뜬 것이다(`EMAIL_EVENTS_ENABLED`).
 
 ### IAM — `heymoa-ecs-task-role` 인라인 `heymoa-s3-audio`
 

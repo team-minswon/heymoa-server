@@ -28,6 +28,8 @@ class NoteShareMail private constructor(
     val recipientCount: Int,
     val includes: Set<NoteShareMailInclude>,
     val message: String?,
+    /** 접수 시각입니다. 저장 전에는 비어 있습니다. */
+    val createdAt: Instant?,
 ) {
     init {
         require(recipientCount in 1..MAX_RECIPIENTS) { "받는 사람 수가 범위를 벗어났습니다: $recipientCount" }
@@ -103,7 +105,7 @@ class NoteShareMail private constructor(
             message: String?,
         ) = NoteShareMail(
             null, noteId, workspaceId, requestedBy, noteTitle, meetingAt, objectKey, fileSha256, recipientCount,
-            includes, message,
+            includes, message, null,
         )
 
         /** 저장된 행에서 되살립니다. 영속 모듈의 매핑만 부릅니다. */
@@ -119,9 +121,10 @@ class NoteShareMail private constructor(
             recipientCount: Int,
             includes: Set<NoteShareMailInclude>,
             message: String?,
+            createdAt: Instant,
         ) = NoteShareMail(
             id, noteId, workspaceId, requestedBy, noteTitle, meetingAt, objectKey, fileSha256, recipientCount,
-            includes, message,
+            includes, message, createdAt,
         )
     }
 }

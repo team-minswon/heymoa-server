@@ -1,6 +1,5 @@
 package com.heymoa.note.presentation.consumer
 
-import com.heymoa.note.application.NoteResultMailRecipientHandler.SendResult
 import com.heymoa.note.application.NoteShareEmail
 import com.heymoa.note.application.NoteShareMailPdfStore
 import com.heymoa.note.application.NoteShareMailRecipientHandler
@@ -25,9 +24,12 @@ import software.amazon.awssdk.core.exception.SdkException
  * 큐에서 받은 봉투 하나를 수신자별 공유 메일로 바꿉니다. 봉투에는 `mailId` 만 있고 **메일 행과 PDF 는 여기서 다시 읽습니다**
  * (claim-check). 모양은 `NoteResultMailConsumer` 와 같습니다.
  *
- * `sent_at` 이 있는 수신자는 건너뛰고, **보낸 직후 수신자마다 따로 커밋해 찍습니다** — 트랜잭션 하나로 묶으면 뒤 수신자가
- * 실패해 롤백될 때 이미 나간 수신자의 기록도 사라져 재배달이 같은 사람에게 또 보냅니다. 한 명이 실패해도 나머지는 보내고,
- * 끝에서 첫 실패를 던집니다 — 던지면 큐가 재배달하고 상한을 넘기면 DLQ 로 갑니다.
+ * 대기 중(`PENDING`)이 아닌 수신자는 건너뛰고, **보낸 직후 수신자마다 따로 커밋해 찍습니다** — 트랜잭션 하나로 묶으면 뒤
+ * 수신자가 실패해 롤백될 때 이미 나간 수신자의 기록도 사라져 재배달이 같은 사람에게 또 보냅니다. SES 가 받는 사람 탓으로
+ * 거절하면 그 수신자는 실패로 끝내고 다시 보내지 않습니다. 그 밖의 실패는 나머지를 다 보낸 뒤 첫 실패를 던집니다 — 던지면
+ * 큐가 재배달하고 상한을 넘기면 DLQ 로 갑니다.
+ *
+ * SES 가 받았다고 전달된 것은 아닙니다. 전달·반송은 SES 이벤트가 [NoteShareMailEventListener] 로 알려 줍니다.
  *
  * 수신자 주소와 메시지는 로그에 넣지 않습니다. 수신자는 행 id(`recipientId`)로만 가리킵니다.
  */
@@ -53,7 +55,7 @@ class NoteShareMailConsumer(
             log.warn("회의록 공유 메일 발송 건너뜀: mailId={}, reason=mail_not_found", mailId)
             return
         }
-        val pending = noteShareMailRepository.findRecipients(mailId).filter { it.sentAt == null }
+        val pending = noteShareMailRepository.findRecipients(mailId).filter { it.isPending }
         if (pending.isEmpty()) {
             log.info("회의록 공유 메일 발송 건너뜀: mailId={}, eventId={}, reason=already_sent", mailId, message.eventId)
             return
@@ -72,6 +74,7 @@ class NoteShareMailConsumer(
                 recipient,
                 NoteShareEmail(
                     mailId = mailId,
+                    recipientId = checkNotNull(recipient.id),
                     to = recipient.email,
                     replyTo = requester?.email,
                     requesterName = requester?.name ?: "",
@@ -121,14 +124,25 @@ class NoteShareMailConsumer(
             return Delivery.Failed(e)
         }
         return when (result) {
-            SendResult.SENT -> {
+            NoteShareMailRecipientHandler.Result.Sent -> {
                 mailMetrics.sent(MailKind.NOTE_SHARE)
                 Delivery.Sent
             }
 
-            SendResult.ALREADY_SENT -> Delivery.AlreadySent
+            is NoteShareMailRecipientHandler.Result.Rejected -> {
+                mailMetrics.failed(MailKind.NOTE_SHARE)
+                log.warn(
+                    "회의록 공유 메일 발송 거절: mailId={}, recipientId={}, reason={}",
+                    email.mailId,
+                    recipientId,
+                    result.reason,
+                )
+                Delivery.Rejected
+            }
 
-            SendResult.NOT_FOUND -> {
+            NoteShareMailRecipientHandler.Result.AlreadyHandled -> Delivery.AlreadySent
+
+            NoteShareMailRecipientHandler.Result.NotFound -> {
                 log.warn(
                     "회의록 공유 메일 발송 건너뜀: mailId={}, recipientId={}, reason=recipient_not_found",
                     email.mailId,
@@ -172,6 +186,9 @@ class NoteShareMailConsumer(
 
         /** 수신자 행이 없어 보낼 곳이 없습니다. */
         data object Skipped : Delivery
+
+        /** SES 가 받는 사람 탓으로 거절했습니다. 다시 보내지 않습니다. */
+        data object Rejected : Delivery
 
         data class Failed(val exception: Exception) : Delivery
     }

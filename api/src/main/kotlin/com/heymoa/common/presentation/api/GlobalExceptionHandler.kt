@@ -54,6 +54,7 @@ import com.heymoa.note.application.exception.NoteResultMailRateLimitedException
 import com.heymoa.note.application.exception.NoteShareMailFileTooLargeException
 import com.heymoa.note.application.exception.NoteShareMailInvalidRecipientException
 import com.heymoa.note.application.exception.NoteShareMailMessageTooLongException
+import com.heymoa.note.application.exception.NoteShareMailNotFoundException
 import com.heymoa.note.application.exception.NoteShareMailNotPdfException
 import com.heymoa.note.application.exception.NoteShareMailRateLimitedException
 import com.heymoa.note.application.exception.NoteShareMailTooManyRecipientsException
@@ -338,6 +339,8 @@ class GlobalExceptionHandler {
         is NoteShareMailMessageTooLongException -> AppErrorType.SHARE_MAIL_MESSAGE_TOO_LONG
 
         is NoteShareMailRateLimitedException -> AppErrorType.SHARE_MAIL_RATE_LIMITED
+
+        is NoteShareMailNotFoundException -> AppErrorType.SHARE_MAIL_NOT_FOUND
 
         is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
 

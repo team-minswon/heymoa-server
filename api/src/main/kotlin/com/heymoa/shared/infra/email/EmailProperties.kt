@@ -8,4 +8,6 @@ data class EmailProperties(
     val enabled: Boolean = false,
     val from: String = "no-reply@heymoa.app",
     val region: String = "ap-northeast-2",
+    /** 태그가 있는 메일에 붙이는 SES 구성 세트입니다. 이 세트의 이벤트 대상이 SNS → SQS 로 전달·반송을 보냅니다. 비우면 붙이지 않습니다. */
+    val configurationSet: String? = null,
 )

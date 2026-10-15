@@ -2,7 +2,9 @@ package com.heymoa.shared.infra.email
 
 import com.heymoa.shared.application.email.EmailContent
 import com.heymoa.shared.application.email.EmailMessage
+import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
+import com.heymoa.shared.application.email.RenderedEmail
 import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
@@ -14,6 +16,10 @@ import software.amazon.awssdk.services.sesv2.SesV2Client
 import software.amazon.awssdk.services.sesv2.model.Attachment
 import software.amazon.awssdk.services.sesv2.model.AttachmentContentDisposition
 import software.amazon.awssdk.services.sesv2.model.AttachmentContentTransferEncoding
+import software.amazon.awssdk.services.sesv2.model.BadRequestException
+import software.amazon.awssdk.services.sesv2.model.MessageRejectedException
+import software.amazon.awssdk.services.sesv2.model.MessageTag
+import software.amazon.awssdk.services.sesv2.model.SendEmailResponse
 import java.time.Duration
 import java.util.Base64
 
@@ -28,6 +34,12 @@ import java.util.Base64
  * (`Raw`)을 직접 짜지 않는다 — 원문으로 가면 multipart 경계, base64 줄바꿈, 비 ASCII 제목·파일 이름의 RFC 2047·2231 인코딩을
  * 우리가 떠안는다. 단순 형식이면 SES 가 MIME 을 짓는다. 첨부가 없는 메일(초대·회의 결과)은 `attachments` 를 아예 싣지 않아
  * 지금까지와 같은 요청이 나간다.
+ *
+ * **태그가 있는 메일만 구성 세트를 붙인다.** 구성 세트의 이벤트 대상이 전달·반송을 SNS → SQS 로 보내고, 태그가 그 이벤트를 우리
+ * 행에 잇는다. 태그가 없는 메일(초대·회의 결과)은 지금까지와 같은 요청이다.
+ *
+ * **받는 사람 탓의 거절만 [EmailRejectedException] 으로 바꾼다** — `MessageRejected`(SES 가 내용을 거부)와 `BadRequest`(형식이
+ * 틀린 주소 등)는 다시 보내도 같다. 계정 정지·발신 도메인 미인증·스로틀링·5xx 는 SDK 예외 그대로 던져 큐가 다시 시도한다.
  */
 @Component
 @ConditionalOnProperty("email.enabled", havingValue = "true")
@@ -60,43 +72,18 @@ class SesEmailSender(
         client.close()
     }
 
-    override fun send(email: EmailMessage) {
+    override fun send(email: EmailMessage): String? {
         val content = checkNotNull(contentByKind[email.kind]) { "본문을 그리는 곳이 없는 메일 종류입니다: ${email.kind}" }
             .render(email)
         // 외부 호출 경계 — 나갈 때·돌아올 때를 식별자로 남깁니다. 수신자·이름·본문 원문은 로그에 넣지 않습니다
         log.info("이메일 발송 시작: kind={}, referenceId={}", email.kind, email.referenceId)
         val startedAt = System.currentTimeMillis()
-        val response = client.sendEmail { request ->
-            request.fromEmailAddress(fromAddress(email.fromName))
-                .destination { it.toAddresses(email.to) }
-            // 답장 주소가 있는 메일에만 싣습니다 — 빈 목록을 명시해 보내지 않습니다
-            email.replyTo?.let { request.replyToAddresses(it) }
-            request.content { builder ->
-                builder.simple { simple ->
-                    simple.subject {
-                        it.data(content.subject).charset(Charsets.UTF_8.name())
-                    }.body { body ->
-                        // html과 text를 함께 싣는다 — HTML을 안 그리는 클라이언트가 빈 메일을
-                        // 받지 않고, 대체본이 있는 메일에 스팸 필터가 더 낮은 점수를 준다
-                        content.html?.let { html -> body.html { it.data(html).charset(Charsets.UTF_8.name()) } }
-                        body.text { it.data(content.text).charset(Charsets.UTF_8.name()) }
-                    }
-                    // 첨부가 있는 메일에만 싣습니다 — 빈 목록을 명시해 보내지 않습니다
-                    if (email.attachments.isNotEmpty()) {
-                        simple.attachments(
-                            email.attachments.map { attachment ->
-                                Attachment.builder()
-                                    .fileName(attachment.fileName)
-                                    .contentType(attachment.contentType)
-                                    .contentDisposition(AttachmentContentDisposition.ATTACHMENT)
-                                    .contentTransferEncoding(AttachmentContentTransferEncoding.BASE64)
-                                    .rawContent(SdkBytes.fromByteArrayUnsafe(attachment.content))
-                                    .build()
-                            },
-                        )
-                    }
-                }
-            }
+        val response = try {
+            request(email, content)
+        } catch (e: MessageRejectedException) {
+            throw EmailRejectedException(e.awsErrorDetails()?.errorCode() ?: "MessageRejected", e)
+        } catch (e: BadRequestException) {
+            throw EmailRejectedException(e.awsErrorDetails()?.errorCode() ?: "BadRequest", e)
         }
         log.info(
             "이메일 발송 완료: kind={}, referenceId={}, statusCode={}, messageId={}, attachmentCount={}, elapsedMs={}",
@@ -107,6 +94,49 @@ class SesEmailSender(
             email.attachments.size,
             System.currentTimeMillis() - startedAt,
         )
+        return response.messageId()
+    }
+
+    private fun request(email: EmailMessage, content: RenderedEmail): SendEmailResponse = client.sendEmail { request ->
+        request.fromEmailAddress(fromAddress(email.fromName))
+            .destination { it.toAddresses(email.to) }
+        // 태그가 있는 메일에만 구성 세트와 태그를 싣습니다 — 이벤트를 받을 메일만 고릅니다
+        if (email.tags.isNotEmpty()) {
+            request.emailTags(
+                email.tags.map { (name, value) ->
+                    MessageTag.builder().name(name).value(value).build()
+                },
+            )
+            properties.configurationSet?.takeIf { it.isNotBlank() }?.let(request::configurationSetName)
+        }
+        // 답장 주소가 있는 메일에만 싣습니다 — 빈 목록을 명시해 보내지 않습니다
+        email.replyTo?.let { request.replyToAddresses(it) }
+        request.content { builder ->
+            builder.simple { simple ->
+                simple.subject {
+                    it.data(content.subject).charset(Charsets.UTF_8.name())
+                }.body { body ->
+                    // html과 text를 함께 싣는다 — HTML을 안 그리는 클라이언트가 빈 메일을
+                    // 받지 않고, 대체본이 있는 메일에 스팸 필터가 더 낮은 점수를 준다
+                    content.html?.let { html -> body.html { it.data(html).charset(Charsets.UTF_8.name()) } }
+                    body.text { it.data(content.text).charset(Charsets.UTF_8.name()) }
+                }
+                // 첨부가 있는 메일에만 싣습니다 — 빈 목록을 명시해 보내지 않습니다
+                if (email.attachments.isNotEmpty()) {
+                    simple.attachments(
+                        email.attachments.map { attachment ->
+                            Attachment.builder()
+                                .fileName(attachment.fileName)
+                                .contentType(attachment.contentType)
+                                .contentDisposition(AttachmentContentDisposition.ATTACHMENT)
+                                .contentTransferEncoding(AttachmentContentTransferEncoding.BASE64)
+                                .rawContent(SdkBytes.fromByteArrayUnsafe(attachment.content))
+                                .build()
+                        },
+                    )
+                }
+            }
+        }
     }
 
     /**

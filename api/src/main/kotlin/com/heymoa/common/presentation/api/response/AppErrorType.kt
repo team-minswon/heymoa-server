@@ -126,6 +126,7 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
         "메시지는 ${NoteShareMail.MAX_MESSAGE_LENGTH}자까지 쓸 수 있습니다.",
     ),
     SHARE_MAIL_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "메일을 너무 자주 보냈습니다. 잠시 후 다시 시도해 주세요."),
+    SHARE_MAIL_NOT_FOUND(HttpStatus.NOT_FOUND, "공유 메일을 찾을 수 없습니다."),
 
     // 외부 에이전트 요청 상한(APP-803). Retry-After 와 함께 나간다 — 에이전트는 그만큼 기다리면 된다
     AGENT_REQUEST_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."),

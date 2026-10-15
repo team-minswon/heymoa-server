@@ -12,6 +12,7 @@ import java.time.Instant
  */
 class NoteShareEmail(
     val mailId: String,
+    val recipientId: String,
     override val to: String,
     override val replyTo: String?,
     requesterName: String,
@@ -31,7 +32,15 @@ class NoteShareEmail(
 
     override val attachments: List<EmailAttachment> = listOf(attachment)
 
-    private companion object {
-        const val MAX_NAME_LENGTH = 50
+    /** SES 이벤트가 이 태그를 돌려줍니다. 수신자 행을 바로 찾고, 접수 응답을 잃어도 이벤트로 어느 수신자인지 압니다. */
+    override val tags: Map<String, String> =
+        mapOf(TAG_KIND to MailKind.NOTE_SHARE.name, TAG_MAIL_ID to mailId, TAG_RECIPIENT_ID to recipientId)
+
+    companion object {
+        const val TAG_KIND = "heymoa_kind"
+        const val TAG_MAIL_ID = "mail_id"
+        const val TAG_RECIPIENT_ID = "recipient_id"
+
+        private const val MAX_NAME_LENGTH = 50
     }
 }

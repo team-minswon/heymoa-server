@@ -42,7 +42,8 @@ class RecordingInvitationEmailSender : EmailSendPort {
         beforeNext = hook
     }
 
-    override fun send(email: EmailMessage) {
+    /** SES 가 붙일 메시지 id 대신입니다. 보낸 순서대로 `recorded-1`, `recorded-2` … 입니다. */
+    override fun send(email: EmailMessage): String {
         beforeNext?.let {
             beforeNext = null
             it()
@@ -53,6 +54,7 @@ class RecordingInvitationEmailSender : EmailSendPort {
         }
         if (email is InvitationEmail) lastEmail = email
         sent += email
+        return "recorded-${sent.size}"
     }
 
     fun reset() {

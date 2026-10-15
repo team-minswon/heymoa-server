@@ -5,7 +5,9 @@ import com.heymoa.note.application.NoteShareMailRepository
 import com.heymoa.note.application.SendNoteShareMailService
 import com.heymoa.note.application.dto.SendNoteShareMailCommand
 import com.heymoa.note.domain.NoteOutboxEvent
+import com.heymoa.note.domain.NoteShareMailRecipientStatus
 import com.heymoa.outbox.application.OutboxMessage
+import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.InMemoryNoteShareMailPdfStore
 import com.heymoa.support.RecordingInvitationEmailSender
@@ -62,6 +64,44 @@ class NoteShareMailConsumerIT(
 
         assertThat(recordingSender.sent.map { it.to }).containsExactly(RECIPIENTS[1], RECIPIENTS[0])
         assertThat(sentAtCount(mailId)).isEqualTo(2)
+    }
+
+    @Test
+    fun `SES 가 받은 수신자는 받음과 메시지 id 가 남고 이벤트를 이을 태그가 실린다`() {
+        val mailId = queued(fixtures.memberWithNote(), listOf(RECIPIENTS[0]))
+
+        consumer.consume(envelope(mailId))
+
+        val recipient = noteShareMailRepository.findRecipients(mailId).single()
+        assertThat(recipient.status).isEqualTo(NoteShareMailRecipientStatus.ACCEPTED)
+        assertThat(recipient.sesMessageId).isEqualTo("recorded-1")
+        assertThat(recipient.statusChangedAt).isNotNull()
+        assertThat(recordingSender.sent.single().tags).containsExactlyInAnyOrderEntriesOf(
+            mapOf(
+                NoteShareEmail.TAG_KIND to "NOTE_SHARE",
+                NoteShareEmail.TAG_MAIL_ID to mailId,
+                NoteShareEmail.TAG_RECIPIENT_ID to recipient.id,
+            ),
+        )
+    }
+
+    @Test
+    fun `SES 가 거절한 수신자는 실패로 끝나고 던지지 않으며 재배달에도 다시 안 나간다`() {
+        val mailId = queued(fixtures.memberWithNote(), RECIPIENTS)
+        recordingSender.failNextSend(EmailRejectedException("MessageRejected"))
+
+        MeterCapture().use { meters ->
+            consumer.consume(envelope(mailId))
+
+            assertThat(meters.counter("mail.send", "kind", "NOTE_SHARE", "outcome", "failed")).isEqualTo(1.0)
+        }
+        consumer.consume(envelope(mailId))
+
+        val recipients = noteShareMailRepository.findRecipients(mailId)
+        assertThat(recipients.map { it.status })
+            .containsExactly(NoteShareMailRecipientStatus.FAILED, NoteShareMailRecipientStatus.ACCEPTED)
+        assertThat(recipients[0].statusReason).isEqualTo("MessageRejected")
+        assertThat(recordingSender.sent.map { it.to }).containsExactly(RECIPIENTS[1])
     }
 
     @Test

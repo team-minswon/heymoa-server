@@ -91,6 +91,7 @@ aws:
       ai: test-ai
       analysis: test-analysis
       project-analysis: test-project-analysis
+      mail-events: test-mail-events
     listener:
       # 컨텍스트마다 큐를 폴링하면 AWS 를 실제로 부른다. 왕복은 컨테이너 IT 가 본다
       enabled: false

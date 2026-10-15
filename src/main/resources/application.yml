@@ -136,6 +136,12 @@ email:
   enabled: ${INVITATION_EMAIL_ENABLED:false}
   from: no-reply@heymoa.app
   region: ap-northeast-2
+  # 태그가 있는 메일(회의록 공유)에 붙이는 SES 구성 세트. 이 세트의 이벤트 대상이 전달·반송을 SNS → SQS(mail-events)로 보낸다.
+  # 비우면 붙이지 않는다 — 이벤트가 안 와 수신자 상태가 ACCEPTED 에 머문다(APP-1113, deploy/app/README.md)
+  configuration-set: ${EMAIL_CONFIGURATION_SET:}
+  events:
+    # mail-events 큐를 읽는 리스너. 큐가 없는데 켜면 기동에서 큐 주소를 못 찾아 앱이 안 뜬다 — 큐를 만든 뒤 켠다
+    enabled: ${EMAIL_EVENTS_ENABLED:false}
 
 invitation:
   # 초대 하나가 메일 한 통이다(APP-776). 같은 사람 → 같은 주소는 좁게, 주소 하나가 받는 전체는 넉넉하게 —
@@ -466,6 +472,8 @@ aws:
       ai: ${SQS_QUEUE_AI:heymoa-ai}
       analysis: ${SQS_QUEUE_ANALYSIS:heymoa-meeting-analysis}
       project-analysis: ${SQS_QUEUE_PROJECT_ANALYSIS:heymoa-project-analysis}
+      # SES 발송 이벤트(구성 세트 → SNS → SQS). outbox 가 아니라 SES 가 넣는다(APP-1113)
+      mail-events: ${SQS_QUEUE_MAIL_EVENTS:heymoa-mail-events}
     # 아웃박스 `SendMessage` 한 건의 시한 (APP-875, SqsSendTimeoutConfig). 전송이 DB 트랜잭션을 쥔 채 단일
     # poller 에서 나가 한 건이 매달리면 뒤가 다 선다. call-timeout 은 outbox.publish.interval 보다 짧아야
     # 뜬다. 잰 값이 아니다 -- outbox_send_duration 이 쌓이면 다시 본다

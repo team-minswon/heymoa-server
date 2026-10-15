@@ -45,6 +45,7 @@ class NoteShareMailEntity private constructor(
         recipientCount = recipientCount,
         includes = includes.split(",").filter { it.isNotEmpty() }.map(NoteShareMailInclude::valueOf).toSet(),
         message = message,
+        createdAt = createdAt,
     )
 
     companion object {

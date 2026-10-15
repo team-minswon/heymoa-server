@@ -7,6 +7,7 @@ import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.WebLinks
+import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
@@ -117,6 +118,14 @@ class InvitationEmailConsumer(
      */
     private fun logSendFailure(invitationId: String, e: Exception) {
         when (e) {
+            // SES 가 받는 사람 탓으로 거절한 것입니다. cause 의 원문 메시지에 주소가 들 수 있어 오류 코드만 남깁니다
+            is EmailRejectedException -> log.warn(
+                "초대 이메일 발송 실패: invitationId={}, exception={}, reason={}",
+                invitationId,
+                e.javaClass.simpleName,
+                e.reason,
+            )
+
             is AwsServiceException -> log.warn(
                 "초대 이메일 발송 실패: invitationId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}",
                 invitationId,

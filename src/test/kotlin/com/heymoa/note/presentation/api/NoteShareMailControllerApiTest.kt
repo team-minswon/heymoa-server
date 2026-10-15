@@ -15,6 +15,7 @@ import com.heymoa.user.domain.User
 import io.restassured.RestAssured.given
 import io.restassured.response.ValidatableResponse
 import org.assertj.core.api.Assertions.assertThat
+import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -113,6 +114,61 @@ class NoteShareMailControllerApiTest(
         val outsider = fixtures.user("외부인")
 
         rejected(send(f, user = outsider), 404, "WORKSPACE_NOT_FOUND")
+    }
+
+    @Test
+    fun `보낸 사람은 받는 사람별 발송 결과를 입력 순서로 본다`() {
+        val f = fixtures.memberWithNote()
+        val mailId = send(f, recipients = listOf("partner@example.com", "guest@example.org"))
+            .extract().path<String>("data.mailId")
+
+        given().cookie(cookieName(), accessToken(f.user))
+            .get("/v1/notes/{noteId}/share-mails/{mailId}", f.noteId, mailId)
+            .then().statusCode(200)
+            .body("data.mailId", equalTo(mailId))
+            .body("data.recipients.email", contains("partner@example.com", "guest@example.org"))
+            .body("data.completed", equalTo(false))
+            .body("data.recipients.outcome", contains("IN_PROGRESS", "IN_PROGRESS"))
+            .body("data.recipients.status", contains("PENDING", "PENDING"))
+    }
+
+    @Test
+    fun `노트별 목록은 내가 보낸 메일만 최근 것부터 담는다`() {
+        val f = fixtures.memberWithNote()
+        val first = send(f).extract().path<String>("data.mailId")
+        val second = send(f).extract().path<String>("data.mailId")
+        val colleague = fixtures.addMember(f.workspace)
+        send(f, user = colleague)
+
+        given().cookie(cookieName(), accessToken(f.user))
+            .get("/v1/notes/{noteId}/share-mails", f.noteId)
+            .then().statusCode(200)
+            .body("data.mails.mailId", contains(second, first))
+            .body("data.mails[0].recipients.email", contains("partner@example.com"))
+    }
+
+    @Test
+    fun `같은 노트의 다른 멤버가 보낸 메일은 SHARE_MAIL_NOT_FOUND 다`() {
+        val f = fixtures.memberWithNote()
+        val mailId = send(f).extract().path<String>("data.mailId")
+        val colleague = fixtures.addMember(f.workspace)
+
+        given().cookie(cookieName(), accessToken(colleague))
+            .get("/v1/notes/{noteId}/share-mails/{mailId}", f.noteId, mailId)
+            .then().statusCode(404)
+            .body("error.code", equalTo("SHARE_MAIL_NOT_FOUND"))
+    }
+
+    @Test
+    fun `다른 노트 경로로 부르면 SHARE_MAIL_NOT_FOUND 다`() {
+        val f = fixtures.memberWithNote()
+        val mailId = send(f).extract().path<String>("data.mailId")
+        val otherNote = requireNotNull(fixtures.note(f.project).id)
+
+        given().cookie(cookieName(), accessToken(f.user))
+            .get("/v1/notes/{noteId}/share-mails/{mailId}", otherNote, mailId)
+            .then().statusCode(404)
+            .body("error.code", equalTo("SHARE_MAIL_NOT_FOUND"))
     }
 
     private fun rejected(response: ValidatableResponse, status: Int, code: String) {
