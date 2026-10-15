@@ -55,9 +55,6 @@ class NoteShareMail private constructor(
         const val MAX_SENDS_PER_WINDOW = 30
         val SEND_WINDOW: Duration = Duration.ofHours(1)
 
-        /** 회의록 하나를 받을 수 있는 사람 수의 누계 상한입니다. 발송마다 합친 뒤의 받는 사람 수를 더합니다. */
-        const val MAX_RECIPIENTS_PER_NOTE = 30
-
         /** 보낸 사람이 남기는 말의 상한입니다. 본문은 짧은 안내라 긴 글을 실을 자리가 아닙니다. */
         const val MAX_MESSAGE_LENGTH = 1_000
 
