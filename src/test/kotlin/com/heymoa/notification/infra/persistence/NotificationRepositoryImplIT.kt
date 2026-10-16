@@ -5,8 +5,10 @@ import com.heymoa.notification.domain.Notification
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 class NotificationRepositoryImplIT(
     private val notificationRepository: NotificationRepository,
@@ -42,7 +44,8 @@ class NotificationRepositoryImplIT(
         val updated = notificationRepository.save(loaded)
 
         assertThat(updated.readAt).isEqualTo(readAt)
-        assertThat(updated.createdAt).isEqualTo(saved.createdAt)
+        // DB 는 마이크로초로 반올림해 저장하고, 저장 직후 모델의 감사 시각은 나노초까지 들고 있다
+        assertThat(updated.createdAt).isCloseTo(saved.createdAt, within(1, ChronoUnit.MICROS))
         assertThat(requireNotNull(notificationRepository.findById(id)).readAt).isEqualTo(readAt)
     }
 }
