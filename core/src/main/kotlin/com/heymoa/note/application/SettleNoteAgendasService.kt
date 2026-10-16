@@ -14,13 +14,13 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class SettleNoteAgendasService(
     private val notes: NoteRepository,
-    private val current: AgendaRepository,
-    private val agendas: NoteAgendasHandler,
+    private val agendas: AgendaRepository,
+    private val handler: NoteAgendasHandler,
 ) {
     @Transactional
     operator fun invoke(noteId: String, drafts: List<AgendaSettlement.Draft>, asOfSequence: Long?): NoteAgendasResult {
         notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
-        if (current.isAnalyzed(noteId)) throw NoteAgendasClosedException()
-        return agendas.replace(noteId, drafts, asOfSequence, AgendaSettlement.Writer.LiveSettle)
+        if (agendas.isAnalyzed(noteId)) throw NoteAgendasClosedException()
+        return handler.replace(noteId, drafts, asOfSequence, AgendaSettlement.Writer.LiveSettle)
     }
 }

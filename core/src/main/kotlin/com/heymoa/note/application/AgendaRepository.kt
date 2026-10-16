@@ -15,7 +15,7 @@ interface AgendaRepository {
 
     /**
      * 노트의 안건을 [agendas] 로 통째로 바꿉니다. 없는 것은 지우고 새 것은 넣습니다. 돌려주는 것은 id 가 채워진 목록입니다.
-     * [analysisRequestId] 는 회의 뒤 분석이 쓸 때 그 요청이고, 회의 중 확정은 null 입니다.
+     * [analysisRequestId] 는 회의 뒤 분석이 쓸 때 그 요청이고, 회의 중 확정은 null 입니다. null 은 남은 표지를 지우지 않습니다.
      */
     fun replaceAll(
         noteId: String,

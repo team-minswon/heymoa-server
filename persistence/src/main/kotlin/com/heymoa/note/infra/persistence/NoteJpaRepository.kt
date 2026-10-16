@@ -23,7 +23,8 @@ interface NoteJpaRepository : JpaRepository<NoteEntity, String> {
 
     @Modifying
     @Query(
-        "update NoteEntity n set n.agendaAsOfSequence = :sequence, n.agendaAnalysisRequestId = :requestId where n.id = :id",
+        "update NoteEntity n set n.agendaAsOfSequence = :sequence, " +
+            "n.agendaAnalysisRequestId = coalesce(:requestId, n.agendaAnalysisRequestId) where n.id = :id",
     )
     fun updateAgendaSettlement(id: String, sequence: Long?, requestId: String?): Int
 

@@ -44,14 +44,23 @@ object AgendaSettlement {
 
     /**
      * 이어 쓴 안건은 원래 자리를 지키고, 새 안건은 끝에 붙습니다. [noteProposals] 는 이 노트의 명제 id 입니다.
+     * 분석은 회의 뒤 정본이라, 출발점을 읽은 뒤 회의 중 확정이 지운 안건을 가리켜도 거절하지 않고 새 안건으로 받습니다.
      */
     fun settle(
         noteId: String,
         current: List<Agenda>,
-        drafts: List<Draft>,
+        requested: List<Draft>,
         writer: Writer,
         noteProposals: Set<String>,
     ): Result {
+        val drafts = if (writer is Writer.Analysis) {
+            requested.map { draft ->
+                draft.takeIf { current.any { it.id == draft.agendaId } }
+                    ?: draft.copy(agendaId = null)
+            }
+        } else {
+            requested
+        }
         val continued = drafts.map { continued(current, it, writer) }
         val members = drafts.flatMap { it.proposalIds }
         val broken = listOf(

@@ -53,6 +53,16 @@ class AgendaSettlementTest :
                 settled(current, listOf(draft("채용", ref = "r1")), Writer.Analysis("REQ1")).single().id shouldBe "A1"
                 settled(current, listOf(draft("채용", ref = "r1")), Writer.Analysis("REQ2")).single().id shouldBe null
             }
+
+            it("분석이 직전 목록에 없는 agendaId 를 보내면 새 안건으로 받고 회의 중 확정은 막는다") {
+                val current = listOf(agenda("C1", "합친 안건"))
+                val drafts = listOf(draft("채용", agendaId = "A1", ref = "r1"))
+
+                val agenda = settled(current, drafts, Writer.Analysis("REQ1")).single()
+                agenda.id shouldBe null
+                agenda.origin shouldBe Agenda.Origin("REQ1", "r1")
+                rejected(current, drafts) shouldBe listOf(Rule.UNKNOWN_AGENDA)
+            }
         }
 
         describe("규칙은") {
