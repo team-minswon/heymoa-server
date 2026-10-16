@@ -53,6 +53,8 @@ abstract class AbstractApiTest : AbstractIntegrationTest() {
 
     @BeforeEach
     fun beforeEach() {
+        // RequestSpecBuilder가 이전 전역 spec의 로그 필터를 물려받지 않도록 초기화합니다.
+        RestAssured.reset()
         RestAssured.requestSpecification = RequestSpecBuilder()
             .setContentType(ContentType.JSON)
             .setPort(port)
