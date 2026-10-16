@@ -5,6 +5,7 @@ import com.heymoa.auth.application.ResolveOAuthUserHandler
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.presentation.api.AuthCookieWriter
+import com.heymoa.auth.presentation.api.security.DesktopAuthCompletionPage
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.common.presentation.api.clientIpOf
 import com.heymoa.shared.infra.AuthProperties
@@ -51,10 +52,16 @@ class OAuth2AuthenticationSuccessHandler(
         )
         val desktopTicket = desktopBrowserAuthHandler.ticket(request)
         if (desktopTicket != null) {
+            val target = desktopBrowserAuthHandler.success(
+                desktopTicket,
+                resolveOAuthUserHandler.resolve(command),
+                response,
+            )
+            if (DesktopAuthCompletionPage.write(response, target)) return
             redirectStrategy.sendRedirect(
                 request,
                 response,
-                desktopBrowserAuthHandler.success(desktopTicket, resolveOAuthUserHandler.resolve(command), response),
+                target,
             )
             return
         }

@@ -1,0 +1,40 @@
+package com.heymoa.auth.presentation.api.security
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.springframework.mock.web.MockHttpServletResponse
+
+class DesktopAuthCompletionPageTest {
+    @Test
+    fun `앱 콜백을 캐시하지 않는 완료 문서와 수동 재열기 링크로 전달한다`() {
+        val response = MockHttpServletResponse()
+        assertTrue(DesktopAuthCompletionPage.write(response, "app.heymoa:/auth/callback?state=state&code=one-use"))
+        assertEquals(200, response.status)
+        assertEquals(null, response.redirectedUrl)
+        assertEquals("no-store", response.getHeader("Cache-Control"))
+        assertEquals("no-referrer", response.getHeader("Referrer-Policy"))
+        assertTrue(response.getHeader("Content-Security-Policy")!!.contains("default-src 'none'"))
+        assertTrue(response.contentAsString.contains("브라우저 인증을 마쳤습니다"))
+        assertTrue(response.contentAsString.contains("state=state&amp;code=one-use"))
+        assertTrue(response.contentAsString.contains("history.replaceState"))
+    }
+
+    @Test
+    fun `실패를 로그인 완료로 안내하지 않고 콜백 속성의 HTML을 이스케이프한다`() {
+        val response = MockHttpServletResponse()
+        val callback = "app.heymoa:/auth/callback?error=authentication_failed&state=\"<script>"
+        assertTrue(DesktopAuthCompletionPage.write(response, callback))
+        assertTrue(response.contentAsString.contains("로그인을 마치지 못했습니다"))
+        assertTrue(response.contentAsString.contains("&quot;&lt;script&gt;"))
+        assertFalse(response.contentAsString.contains("브라우저 인증을 마쳤습니다"))
+    }
+
+    @Test
+    fun `외부 연동 시작과 일반 웹 주소를 완료 화면으로 바꾸지 않는다`() {
+        val response = MockHttpServletResponse()
+        assertFalse(DesktopAuthCompletionPage.write(response, "https://linear.app/oauth/authorize?state=state"))
+        assertEquals("", response.contentAsString)
+    }
+}
