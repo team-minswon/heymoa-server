@@ -21,12 +21,10 @@
 
 | 파일·영역 | 지금 무엇인가 | 무엇으로 바뀌나 |
 |---|---|---|
-| `core/.../agentcontext/application/dto/AgentQuery*.kt` | 신규 | 종류·소속·판을 구분하는 참조, 원본 조건, 정렬, 페이지·관계·근거·coverage 결과 |
-| `core/.../agentcontext/application/AgentQuery*.kt` | 신규 | 기존 가드가 확인한 범위의 순차 원본 조회, 직접/후보·조건 검색·관계·전사 유스케이스와 DAO 포트 |
+| `core/.../agentcontext/application/` | 기존 내부 컨텍스트·전사 조회 | 추가 유스케이스를 원본별로 둔다. 기존 Result·Projection·도메인 값을 재사용하며 모든 원본을 평탄화하는 범용 노드 모델·DAO는 만들지 않는다. |
 | `core/.../shared/infra/AgentQueryProperties.kt` · `src/main/resources/application.yml` | 설정 없음 | 기본값과 최대 반환·후보·관계·근거·전사 페이지 한도 설정. 기존 관계 확장 예산은 재사용한다. |
 | `core/.../project/application/ExpandProjectKnowledgeRelationsService.kt` | 승인 지식 BFS | 기존 동작을 유지하면서 새 경로에서 재사용할 순차 확장·방문 관리 부분을 Handler로 분리할 필요를 검토한다. 서비스 간 직접 호출은 추가하지 않는다. |
-| `persistence/.../agentcontext/infra/persistence/AgentQueryDaoImpl.kt`와 SQL | 신규 | 원본 테이블의 제한 조회·정렬·typed ID 결합. 범위·조건을 먼저 걸고 페이지 한도를 DB에서 적용한다. |
-| `persistence/build.gradle.kts` | JPA·Querydsl | 필요할 경우 이미 설치된 Spring JDBC를 직접 의존으로 선언해 조건별 원본 UNION 조회를 구현한다. 다른 하위 모듈 의존은 추가하지 않는다. |
+| 기존 원본별 `QueryDao`와 `persistence` 구현 | 각 도메인의 Querydsl 조회 | 메서드에 ID 집합·카드 범위·필터·기존 커서·한도를 추가한다. `JPAQueryFactory`와 기존 Q 타입을 사용하고 새 투영은 `@QueryProjection` Row → core Projection으로 옮긴다. SQL 리소스·JDBC 의존은 추가하지 않는다. |
 | `api/.../agentcontext/presentation/api/InternalAgentQueryController.kt` · `dto/` | 신규 | 직접/후보 항목, 조건 검색, 관계 확장, 전체 전사 페이지 계약을 구분한다. 공통 응답과 기존 턴 가드를 사용한다. |
 | 예외·전역 매핑·`AppErrorType` | 기존 요청·범위·승인 충돌 오류 | 기존 예외를 우선 재사용하며, 실제로 새 구분이 필요한 경우에만 매핑을 추가한다. |
 | `api/src/test/.../InternalAgentQueryControllerDocsTest.kt` · `AbstractWebTest` | 신규 계약 없음 | 성공·검증·핵심 오류 스니펫과 서비스 목 등록 |
@@ -35,6 +33,28 @@
 | 공용 docs REST 미러 | 기존 계약 | `clean openapi3` 생성물의 신규 내부 계약 반영. 내부 전용 변경은 public client에 영향을 주지 않는지 확인한다. |
 
 ## 순서
+
+### 0. 잘못 추가한 구현 제거와 원본별 호출 경계
+
+- 미커밋 `AgentQueryDaoImpl`, `agent-query/*.sql`, JDBC 의존과 이에 묶인 범용 Node·Handler·Service를 제거한다. 사용자 최신 지시를 반영한 spec과 기존 도메인 코드는 보존한다.
+- 추가 서비스는 `operator fun invoke` 하나만 가진다. 공유 조율만 Handler로 추출하며 Service → Service 호출과 기존 가드의 중복 구현을 두지 않는다.
+- `InternalAgentQueryController`에서 기존 `@AgentApi`·`@AgentRead`를 사용한다. 프로젝트 목록 조회는 `visibleProjects`, 노트 원문은 `cardsOf`에서 프로젝트 카드와 명시 노트 카드를 구분해 DAO 조건으로 전달한다. API 가드를 서비스 안에 다시 만들지 않는다.
+- 검증: JDBC 의존·SQL 리소스·범용 Node 참조가 남지 않았는지 변경 파일을 확인하고, 아래 원본별 통합 검사로 대체 동작을 확인한다.
+
+### 원본별 구현과 확인할 동작
+
+| 원본 | 기존 구현과 구체적인 변경 | 검증할 경계 |
+|---|---|---|
+| 할 일 조건 검색 | `GetAgentTasksService`의 조건 계산을 `AgentTaskQueryHandler`로 옮겨 기존 전건 경로와 새 페이지 서비스가 함께 사용한다. `WorkspaceTaskFilter`에 허용 프로젝트 집합과 후보 ID를 추가하고 기존 `workspaceTaskPage`의 WHERE에서 적용한다. 업무 정렬은 기존 `(due, taskId)` 커서다. | 카드 밖 자료가 페이지를 차지하지 않음, `me`에 기존 화자 지정 해석 포함, null 기한·같은 기한 경계, 설정 최대값, 재시도 |
+| AI 할 일 후보 | 같은 필터에 후보 ID 집합을 걸어 원본 판정을 한다. 전달받은 순서의 제한된 후보 구간을 검사하고 반환 전에 그 순서대로 배치한다. 후보 위치는 배열 인덱스이며 DB 커서와 혼합하지 않는다. | 앞 후보 탈락 뒤 보충, 동점·중복 ID 처리, 후보 묶음 소진과 전역 검색 소진 구분, 범위 밖 후보 정보 비노출 |
+| 전체 전사 | `InternalTranscriptSyncQueryDao.findSegmentsAfter`에 선택적 `throughSequence`를 추가한다. 기존 호출은 기본 null로 유지한다. 새 서비스는 최초 `findUpdate.maxSequence`를 사용하고 이어 읽기는 요청의 상한과 마지막 순번을 사용한다. `limit + 1`로 잘림을 확인한다. | 새 발화 추가·빈 전사·순번 간격·같은 페이지 재시도·상한 초과 입력·턴/노트 카드 거절 |
+| 안건·원본 명제 | 안건의 현재 소속 의미는 `NoteAgendasHandler`·`NoteAgenda.without`를 재사용한다. `ProposalQueryDao`에 노트/ID/판·currentOnly·종류·ID 위치·한도 조회를 추가한다. 명제의 최신 판은 기존 `findHeads` 서브쿼리를 재사용한다. 인용은 선택한 명제의 판 ID에만 페이지 조회한다. | 철회된 소속 제외, 원본 판과 승인 판 구분, 알려진 ID 직접 조회, 전사 인용의 실제 노트·화자, note 카드 밖 원문 차단 |
+| 원본 명제 관계 | `RelationEventQueryDao`에서 끝점·종류·방향·ID 위치·한도를 적용한 원장 조회를 추가한다. 현재 상태의 접기는 `RelationEvent.open`을 재사용한다. 현재 상태를 판정할 관계 키를 먼저 제한하고 그 키의 열림/닫힘 사건만 읽는다. | ASSERTED 이후 INVALIDATED/WITHDRAWN, 재개방, 판정 당시 끝점 판 유지, 이력 포함을 이력 전용으로 해석하지 않음 |
+| 승인 지식·다중 홉 | `ProjectKnowledgeQueryDao.itemPage/itemsByIds/relationsTouching`에 필요한 원본 조건·범위·관계 ID 위치를 추가한다. 기존 BFS를 `ProjectKnowledgeTraversalHandler`로 추출하고 기존 서비스와 새 서비스가 함께 사용한다. 새 경로는 반환 관계·방문 노드·다음 frontier를 구분하고 대상 필터를 확장 WHERE에 넣지 않는다. | 두 홉 뒤 목표, 고차수 이어 읽기, 순환·합류, 방향/종류, 승인 버전 충돌, 경로 노드의 권한, 한도·미확인 범위 |
+| 근거 묶음·사람 | 선택된 ID에 대해 기존 `nodeOrigins/taskOrigins/sources/evidenceByIds`, 명제 인용, `AssigneeHandler`와 화자 지정 조회를 순차 조립한다. 근거는 별도 페이지로 제한하고 원본 타입의 DTO를 유지한다. | 무제한 일대다 조인 방지, 담당자와 발언자 구분, 동명이인·미지정 라벨 보존, 잘린 근거를 완전하다고 표시하지 않음 |
+| 회의 간 연결 | `ProjectMeetingLinksHandler`와 `ProjectMeetingLinkAssembly`를 재사용한다. 기존 최근 회의 제한을 유지하고 허용 노트 범위를 원본 조회에 넣는다. 성공 callback의 해석·안건 연결을 새 SQL로 복제하지 않는다. | 재분석 실패 시 이전 성공 결과, 재분석 0건 교체, 제한된 회의 범위를 전체 이력이라고 표시하지 않음 |
+
+각 원본의 API는 기존 DTO를 재사용하거나 전용 Response로 변환한다. 하나의 거대한 nullable 필드 Node나 새 그래프 저장 모델을 계약으로 만들지 않는다. 신규 공개 enum은 `ExposedEnumContractTest`, 신규 예외가 꼭 필요하면 전역 매핑 검사까지 함께 수정한다.
 
 ### 1. 제한 조회의 공통 값과 원본 읽기
 
