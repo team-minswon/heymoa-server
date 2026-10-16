@@ -297,7 +297,7 @@ notes/{noteId}/merged/{jobId}.flac
 
 | 무엇 | 지금 상태 |
 |---|---|
-| 수명 주기: `share-mails/` 30일 만료 | **아직 안 걸었다.** 배포 전에 운영자가 건다. 안 걸면 PDF 가 쌓이기만 한다 |
+| 수명 주기: `share-mails/` 30일 만료 | **걸었다**(2026-10-16, 규칙 ID `share-mails-30d`). 버킷의 유일한 규칙이다 — 규칙을 더할 때는 아래처럼 읽고 합쳐 넣는다 |
 | 권한 | 추가 없음 — 아래 `heymoa-s3-audio` 의 `s3:PutObject`·`s3:GetObject` 가 `heymoa-audio/*` 전체에 걸려 있다 |
 
 **`put-bucket-lifecycle-configuration` 은 규칙 전체를 덮어쓴다.** 먼저 `get-bucket-lifecycle-configuration` 으로
