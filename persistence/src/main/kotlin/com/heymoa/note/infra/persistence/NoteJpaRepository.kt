@@ -22,9 +22,15 @@ interface NoteJpaRepository : JpaRepository<NoteEntity, String> {
     fun existsByProjectId(projectId: String): Boolean
 
     @Modifying
-    @Query("update NoteEntity n set n.agendaAsOfSequence = :sequence where n.id = :id")
-    fun updateAgendaAsOfSequence(id: String, sequence: Long?): Int
+    @Query(
+        "update NoteEntity n set n.agendaAsOfSequence = :sequence, " +
+            "n.agendaAnalysisRequestId = coalesce(:requestId, n.agendaAnalysisRequestId) where n.id = :id",
+    )
+    fun updateAgendaSettlement(id: String, sequence: Long?, requestId: String?): Int
 
     @Query("select n.agendaAsOfSequence from NoteEntity n where n.id = :id")
     fun findAgendaAsOfSequence(id: String): Long?
+
+    @Query("select n.agendaAnalysisRequestId from NoteEntity n where n.id = :id")
+    fun findAgendaAnalysisRequestId(id: String): String?
 }

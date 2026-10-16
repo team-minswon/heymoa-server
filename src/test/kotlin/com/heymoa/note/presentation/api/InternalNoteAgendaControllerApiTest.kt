@@ -1,5 +1,6 @@
 package com.heymoa.note.presentation.api
 
+import com.heymoa.note.application.AgendaRepository
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
@@ -8,10 +9,18 @@ import io.restassured.RestAssured.given
 import io.restassured.path.json.JsonPath
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
-class InternalNoteAgendaControllerApiTest(private val fixtures: Fixtures, private val notes: NoteRepository) :
-    AbstractApiTest() {
+class InternalNoteAgendaControllerApiTest(
+    private val fixtures: Fixtures,
+    private val notes: NoteRepository,
+    private val agendas: AgendaRepository,
+    transactionManager: PlatformTransactionManager,
+) : AbstractApiTest() {
+    private val transaction = TransactionTemplate(transactionManager)
+
     private fun put(noteId: String, body: String) = given().header("X-Internal-Token", "test-internal-token")
         .body(body)
         .put("/internal/v1/notes/$noteId/agendas")
@@ -65,17 +74,33 @@ class InternalNoteAgendaControllerApiTest(private val fixtures: Fixtures, privat
     }
 
     @Test
-    fun `회의가 끝난 노트에는 회의 중 확정을 쓰지 못한다`() {
+    fun `회의가 끝난 노트도 회의 뒤 분석이 쓰기 전까지는 회의 중 확정을 받는다`() {
         val f = fixtures.memberWithNote()
-        val note = requireNotNull(notes.findById(f.noteId))
-        note.startMeetingBy(f.userId)
-        note.endMeeting(Instant.now())
-        notes.save(note)
+        endMeeting(f.noteId, f.userId)
+
+        put(f.noteId, """{"asOfSequence":1,"agendas":[{"title":"배포","completed":false,"proposalIds":[]}]}""")
+            .then().statusCode(200)
+
+        assertThat(get(f.noteId).getList<String>("data.agendas.title")).containsExactly("배포")
+    }
+
+    @Test
+    fun `회의 뒤 분석이 안건을 0개로 확정한 노트에는 회의 중 확정을 쓰지 못한다`() {
+        val f = fixtures.memberWithNote()
+        endMeeting(f.noteId, f.userId)
+        transaction.executeWithoutResult { agendas.replaceAll(f.noteId, emptyList(), 5, "0HZX2K7M9Q4AA") }
 
         put(f.noteId, """{"asOfSequence":1,"agendas":[{"title":"배포","completed":false,"proposalIds":[]}]}""")
             .then().statusCode(409).body("error.code", org.hamcrest.Matchers.equalTo("MEETING_ALREADY_ENDED"))
 
         assertThat(get(f.noteId).getList<Any>("data.agendas")).isEmpty()
+    }
+
+    private fun endMeeting(noteId: String, userId: String) {
+        val note = requireNotNull(notes.findById(noteId))
+        note.startMeetingBy(userId)
+        note.endMeeting(Instant.now())
+        notes.save(note)
     }
 
     @Test
