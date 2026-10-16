@@ -59,6 +59,13 @@ class NoteEntity private constructor(
     @Column(insertable = false, updatable = false)
     val agendaAsOfSequence: Long? = null
 
+    /**
+     * 회의 뒤 분석이 안건을 마지막으로 쓴 요청. [agendaAsOfSequence] 와 같이 안건 저장소만 쓴다. 배포 전 노트는
+     * 마이그레이션이 callback 을 받은 마지막 요청으로 채워 안건과 무관한 요청일 수 있으니, 있는지만 본다.
+     */
+    @Column(insertable = false, updatable = false)
+    val agendaAnalysisRequestId: String? = null
+
     /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. [projectId] 는 처음 저장할 때만 쓰인다. */
     fun reflect(note: Note) {
         title = note.title

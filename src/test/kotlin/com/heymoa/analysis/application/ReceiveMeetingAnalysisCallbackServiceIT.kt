@@ -515,6 +515,23 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     }
 
     @Test
+    fun `회의 뒤 안건을 0개로 확정해도 분석이 안건을 썼다고 남는다`() {
+        val f = fixtures.memberWithNote()
+        val requestId = v2Request(f)
+        assertThat(agendas.isAnalyzed(f.noteId)).isFalse()
+
+        receiveV2(
+            requestId,
+            "RUNNING",
+            """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"$V2_RESULT",""" +
+                """"result":{"headline":"요약","decisions":[],"asOfSequence":9,"sections":[]}}""",
+        )
+
+        assertThat(agendas.findAllByNoteId(f.noteId)).isEmpty()
+        assertThat(agendas.isAnalyzed(f.noteId)).isTrue()
+    }
+
+    @Test
     fun `안건 확정이 다른 노트의 명제를 소속으로 실으면 콜백을 거절하고 안건은 그대로다`() {
         val f = fixtures.memberWithNote()
         val foreign = fixtures.proposals(fixtures.memberWithNote().noteId, ProposalKind.DECISION to "남의 결정")

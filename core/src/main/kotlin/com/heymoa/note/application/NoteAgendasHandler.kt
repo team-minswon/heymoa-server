@@ -38,7 +38,12 @@ class NoteAgendasHandler(
             is AgendaSettlement.Result.Rejected -> throw InvalidNoteAgendasException(result.rules)
             is AgendaSettlement.Result.Settled -> result.agendas
         }
-        val saved = agendas.replaceAll(noteId, settled, asOfSequence)
+        val saved = agendas.replaceAll(
+            noteId,
+            settled,
+            asOfSequence,
+            (writer as? AgendaSettlement.Writer.Analysis)?.requestId,
+        )
         events.publishEvent(NoteAgendasChangedEvent(noteId, clock.instant()))
         log.info(
             "노트 안건 교체 완료: noteId={}, writer={}, count={}, asOfSequence={}",
