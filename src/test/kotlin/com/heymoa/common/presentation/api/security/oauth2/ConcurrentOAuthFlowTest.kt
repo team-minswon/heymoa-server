@@ -100,7 +100,11 @@ class ConcurrentOAuthFlowTest :
                             val native = complete("desktop-state", jar)
                             complete("web-state", jar) to native
                         }
-                        app.redirectedUrl shouldBe "app.heymoa:/auth/callback?state=$nativeState&code=code"
+                        app.status shouldBe 200
+                        app.contentAsString.contains(
+                            "app.heymoa:/auth/callback?state=$nativeState&amp;code=code",
+                        ) shouldBe
+                            true
                         app.cookies.map { it.name } shouldBe listOf("oauth2_desktop_auth_request")
                         app.getHeaders("Set-Cookie").none { it.startsWith("access_token=") } shouldBe true
                         web.redirectedUrl shouldBe "https://web.test/auth/callback?returnTo=%2Fworkspaces%2F1"
@@ -123,8 +127,11 @@ class ConcurrentOAuthFlowTest :
                     response,
                     OAuth2AuthenticationException(OAuth2Error("access_denied")),
                 )
-                response.redirectedUrl shouldBe
-                    "app.heymoa:/auth/callback?state=$nativeState&error=authentication_failed"
+                response.status shouldBe 200
+                response.contentAsString.contains(
+                    "app.heymoa:/auth/callback?state=$nativeState&amp;error=authentication_failed",
+                ) shouldBe
+                    true
                 response.cookies.map { it.name }.toSet() shouldBe setOf("oauth2_desktop_auth_request")
                 applyCookies(jar, response)
                 complete("web-state", jar).redirectedUrl shouldBe
@@ -147,8 +154,9 @@ class ConcurrentOAuthFlowTest :
                 verify(exactly = 0) { flows.fail(any()) }
                 complete("web-state", jar).redirectedUrl shouldBe
                     "https://web.test/auth/callback?returnTo=%2Fworkspaces%2F1"
-                complete("desktop-state", jar).redirectedUrl shouldBe
-                    "app.heymoa:/auth/callback?state=$nativeState&code=code"
+                complete("desktop-state", jar).contentAsString.contains(
+                    "app.heymoa:/auth/callback?state=$nativeState&amp;code=code",
+                ) shouldBe true
             }
         }
     })

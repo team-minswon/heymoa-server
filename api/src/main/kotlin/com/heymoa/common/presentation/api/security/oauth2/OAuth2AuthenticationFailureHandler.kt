@@ -1,5 +1,6 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
+import com.heymoa.auth.presentation.api.security.DesktopAuthCompletionPage
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.shared.infra.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
@@ -39,7 +40,9 @@ class OAuth2AuthenticationFailureHandler(
         cookieAuthorizationRequestRepository.removeAuthorizationRequest(request, response)
         val ticket = desktopBrowserAuthHandler.ticket(request)
         if (ticket != null) {
-            redirectStrategy.sendRedirect(request, response, desktopBrowserAuthHandler.failure(ticket))
+            val target = desktopBrowserAuthHandler.failure(ticket)
+            if (DesktopAuthCompletionPage.write(response, target)) return
+            redirectStrategy.sendRedirect(request, response, target)
             return
         }
         redirectStrategy.sendRedirect(request, response, authProperties.google.failureRedirectUri)

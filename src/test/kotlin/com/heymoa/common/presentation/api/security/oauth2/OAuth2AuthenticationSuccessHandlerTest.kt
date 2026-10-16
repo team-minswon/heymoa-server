@@ -132,7 +132,10 @@ class OAuth2AuthenticationSuccessHandlerTest :
                     "app.heymoa:/auth/callback?code=one-use&state=state"
                 val response = MockHttpServletResponse()
                 handler.onAuthenticationSuccess(MockHttpServletRequest(), response, authentication(fullAttributes))
-                response.redirectedUrl shouldBe "app.heymoa:/auth/callback?code=one-use&state=state"
+                response.status shouldBe 200
+                response.contentAsString.contains("app.heymoa:/auth/callback?code=one-use&amp;state=state") shouldBe
+                    true
+                response.getHeader("Cache-Control") shouldBe "no-store"
                 response.getHeaders(HttpHeaders.SET_COOKIE).size shouldBe 0
                 verify(exactly = 0) { oauth2LoginService(any()) }
             }
