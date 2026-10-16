@@ -81,6 +81,7 @@ import com.heymoa.note.application.DeleteNoteAgendaService
 import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.GetNoteAgendasService
 import com.heymoa.note.application.GetNoteService
+import com.heymoa.note.application.GetNoteShareMailService
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.GetWorkspaceNotesService
 import com.heymoa.note.application.NoteAgendasHandler
@@ -90,6 +91,7 @@ import com.heymoa.note.application.ReadNoteAgendasService
 import com.heymoa.note.application.ReplaceNoteGuestParticipantsService
 import com.heymoa.note.application.ReplaceNoteParticipantsService
 import com.heymoa.note.application.SendNoteResultMailService
+import com.heymoa.note.application.SendNoteShareMailService
 import com.heymoa.note.application.SettleNoteAgendasService
 import com.heymoa.note.application.UpdateNoteAgendaService
 import com.heymoa.note.application.UpdateNoteService
@@ -308,6 +310,8 @@ import tools.jackson.databind.ObjectMapper
         RevokeWorkspaceAgentDelegationService::class,
         SendAgentChatMessageService::class,
         SendNoteResultMailService::class,
+        SendNoteShareMailService::class,
+        GetNoteShareMailService::class,
         SettleAgentChatTurnHandler::class,
         SettleNoteAgendasService::class,
         StartToolConnectionService::class,

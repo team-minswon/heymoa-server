@@ -1,5 +1,6 @@
 package com.heymoa.common.presentation.api.response
 
+import com.heymoa.note.domain.NoteShareMail
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
 
@@ -108,6 +109,24 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
 
     // 회의 결과 메일의 하루 발송 한도(Retry-After 없음). 기다려도 오늘은 안 풀립니다 — 에이전트는 재시도하지 않고 사용자에게 내일 보내라고 알립니다
     NOTE_RESULT_MAIL_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "오늘 보낼 수 있는 회의 결과 메일 한도에 도달했습니다. 내일 다시 시도해 주세요."),
+
+    // 회의록 공유 메일. 화면이 어느 칸을 고치라고 할지 갈라야 해서 입력 오류를 코드별로 나눕니다. 상한 숫자는 도메인 상수가 원본입니다
+    SHARE_MAIL_NOT_PDF(HttpStatus.BAD_REQUEST, "PDF 파일만 보낼 수 있습니다."),
+    SHARE_MAIL_FILE_TOO_LARGE(
+        HttpStatus.BAD_REQUEST,
+        "첨부 파일은 ${NoteShareMail.MAX_FILE_BYTES / (1024 * 1024)}MB 이하여야 합니다.",
+    ),
+    SHARE_MAIL_TOO_MANY_RECIPIENTS(
+        HttpStatus.BAD_REQUEST,
+        "받는 사람은 한 번에 ${NoteShareMail.MAX_RECIPIENTS}명까지 지정할 수 있습니다.",
+    ),
+    SHARE_MAIL_INVALID_RECIPIENT(HttpStatus.BAD_REQUEST, "받는 사람 이메일 주소를 확인해 주세요."),
+    SHARE_MAIL_MESSAGE_TOO_LONG(
+        HttpStatus.BAD_REQUEST,
+        "메시지는 ${NoteShareMail.MAX_MESSAGE_LENGTH}자까지 쓸 수 있습니다.",
+    ),
+    SHARE_MAIL_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "메일을 너무 자주 보냈습니다. 잠시 후 다시 시도해 주세요."),
+    SHARE_MAIL_NOT_FOUND(HttpStatus.NOT_FOUND, "공유 메일을 찾을 수 없습니다."),
 
     // 외부 에이전트 요청 상한(APP-803). Retry-After 와 함께 나간다 — 에이전트는 그만큼 기다리면 된다
     AGENT_REQUEST_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."),

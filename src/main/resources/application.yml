@@ -44,6 +44,13 @@ spring:
         # 같이 움직일 변수가 아니다. **Apache 로 갈지는 따로 재고 정한다** (그쪽이 HTTP/1.1
         # 고정이라 APP-217 계열에는 오히려 유리할 수 있다).
         factory: jdk
+  # 회의록 공유 메일의 PDF 를 받는 multipart 상한. 기본(1MB)이면 PDF 대부분이 413 으로 튕긴다.
+  # 파일 상한의 원본은 `NoteShareMail.MAX_FILE_BYTES`(10MB)이고, 여기는 그보다 넉넉해야 넘는 파일이 413 이 아니라
+  # `SHARE_MAIL_FILE_TOO_LARGE` 로 거절된다. 이 값을 넘으면 그때는 Spring 이 413 `PAYLOAD_TOO_LARGE` 로 끊는다
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
   # 노트 토픽 팬아웃이 여기를 지난다 (APP-533). 평문이고, prod 문서가 TLS 와 AUTH 를 켠다.
   data:
     redis:

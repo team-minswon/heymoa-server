@@ -13,4 +13,13 @@ interface EmailMessage {
 
     /** 비우면 발신 주소로만 갑니다. */
     val replyTo: String? get() = null
+
+    /** 보낸 사람 표시 이름입니다. 비우면 발신 주소만 나갑니다. 주소는 늘 설정의 발신 주소이고 이름만 바뀝니다. */
+    val fromName: String? get() = null
+
+    /** 비우면 첨부 없이 지금까지와 같은 형식으로 나갑니다. */
+    val attachments: List<EmailAttachment> get() = emptyList()
 }
+
+/** 메일에 붙는 파일 하나입니다. 파일 이름과 형식은 서버가 정한 값만 싣습니다 — 클라이언트가 보낸 이름을 쓰지 않습니다. */
+class EmailAttachment(val fileName: String, val contentType: String, val content: ByteArray)

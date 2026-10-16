@@ -2,14 +2,23 @@ package com.heymoa.shared.infra.email
 
 import com.heymoa.shared.application.email.EmailContent
 import com.heymoa.shared.application.email.EmailMessage
+import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
 import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
+import software.amazon.awssdk.core.SdkBytes
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.sesv2.SesV2Client
+import software.amazon.awssdk.services.sesv2.model.Attachment
+import software.amazon.awssdk.services.sesv2.model.AttachmentContentDisposition
+import software.amazon.awssdk.services.sesv2.model.AttachmentContentTransferEncoding
+import software.amazon.awssdk.services.sesv2.model.BadRequestException
+import software.amazon.awssdk.services.sesv2.model.MessageRejectedException
 import java.time.Duration
+import java.util.Base64
 
 /**
  * 자격 증명을 명시하지 않고 SDK 기본 체인에 맡긴다. 프로덕션에서는 그 체인의 마지막 단계인
@@ -17,23 +26,40 @@ import java.time.Duration
  * 만들지도, 배포 환경변수로 넣지도 않는다(`deploy/app/README.md`).
  *
  * 샌드박스 모드에서는 SES에 인증된 수신자에게만 발송된다 — 실사용 전 프로덕션 액세스 신청 필요.
+ *
+ * **첨부는 단순 형식(`Simple`)의 `attachments` 로 싣는다.** 쓰는 SDK(2.54.3)의 SESv2 `Message` 가 첨부를 받으므로 MIME 원문
+ * (`Raw`)을 직접 짜지 않는다 — 원문으로 가면 multipart 경계, base64 줄바꿈, 비 ASCII 제목·파일 이름의 RFC 2047·2231 인코딩을
+ * 우리가 떠안는다. 단순 형식이면 SES 가 MIME 을 짓는다. 첨부가 없는 메일(초대·회의 결과)은 `attachments` 를 아예 싣지 않아
+ * 지금까지와 같은 요청이 나간다.
+ *
+ * **받는 사람 탓의 거절만 [EmailRejectedException] 으로 바꾼다** — `MessageRejected`(SES 가 내용을 거부)와 `BadRequest`(형식이
+ * 틀린 주소 등)는 다시 보내도 같다. 계정 정지·발신 도메인 미인증·스로틀링·5xx 는 SDK 예외 그대로 던져 큐가 다시 시도한다.
  */
 @Component
 @ConditionalOnProperty("email.enabled", havingValue = "true")
-class SesEmailSender(private val properties: EmailProperties, contents: List<EmailContent>) : EmailSendPort {
+class SesEmailSender(
+    private val properties: EmailProperties,
+    contents: List<EmailContent>,
+    private val client: SesV2Client,
+) : EmailSendPort {
+    @Autowired
+    constructor(properties: EmailProperties, contents: List<EmailContent>) : this(
+        properties,
+        contents,
+        SesV2Client.builder()
+            .region(Region.of(properties.region))
+            // SDK 기본에는 API call timeout이 없다 — SES가 응답을 안 주면 발송 워커가 무기한
+            // 붙잡히고 큐가 차면 이후 초대가 전부 접수 실패로 빠진다. 상한을 박는다
+            .overrideConfiguration { config ->
+                config.apiCallAttemptTimeout(Duration.ofSeconds(5))
+                    .apiCallTimeout(Duration.ofSeconds(10))
+            }
+            .build(),
+    )
+
     private val contentByKind = contents.associateBy { it.kind }
 
     private val log = LoggerFactory.getLogger(javaClass)
-
-    private val client: SesV2Client = SesV2Client.builder()
-        .region(Region.of(properties.region))
-        // SDK 기본에는 API call timeout이 없다 — SES가 응답을 안 주면 발송 워커가 무기한
-        // 붙잡히고 큐가 차면 이후 초대가 전부 접수 실패로 빠진다. 상한을 박는다
-        .overrideConfiguration { config ->
-            config.apiCallAttemptTimeout(Duration.ofSeconds(5))
-                .apiCallTimeout(Duration.ofSeconds(10))
-        }
-        .build()
 
     @PreDestroy
     fun close() {
@@ -46,31 +72,89 @@ class SesEmailSender(private val properties: EmailProperties, contents: List<Ema
         // 외부 호출 경계 — 나갈 때·돌아올 때를 식별자로 남깁니다. 수신자·이름·본문 원문은 로그에 넣지 않습니다
         log.info("이메일 발송 시작: kind={}, referenceId={}", email.kind, email.referenceId)
         val startedAt = System.currentTimeMillis()
-        val response = client.sendEmail { request ->
-            request.fromEmailAddress(properties.from)
-                .destination { it.toAddresses(email.to) }
-            // 답장 주소가 있는 메일에만 싣습니다 — 빈 목록을 명시해 보내지 않습니다
-            email.replyTo?.let { request.replyToAddresses(it) }
-            request.content { builder ->
-                builder.simple { simple ->
-                    simple.subject {
-                        it.data(content.subject).charset(Charsets.UTF_8.name())
-                    }.body { body ->
-                        // html과 text를 함께 싣는다 — HTML을 안 그리는 클라이언트가 빈 메일을
-                        // 받지 않고, 대체본이 있는 메일에 스팸 필터가 더 낮은 점수를 준다
-                        content.html?.let { html -> body.html { it.data(html).charset(Charsets.UTF_8.name()) } }
-                        body.text { it.data(content.text).charset(Charsets.UTF_8.name()) }
+        val response = try {
+            client.sendEmail { request ->
+                request.fromEmailAddress(fromAddress(email.fromName))
+                    .destination { it.toAddresses(email.to) }
+                // 답장 주소가 있는 메일에만 싣습니다 — 빈 목록을 명시해 보내지 않습니다
+                email.replyTo?.let { request.replyToAddresses(it) }
+                request.content { builder ->
+                    builder.simple { simple ->
+                        simple.subject {
+                            it.data(content.subject).charset(Charsets.UTF_8.name())
+                        }.body { body ->
+                            // html과 text를 함께 싣는다 — HTML을 안 그리는 클라이언트가 빈 메일을
+                            // 받지 않고, 대체본이 있는 메일에 스팸 필터가 더 낮은 점수를 준다
+                            content.html?.let { html -> body.html { it.data(html).charset(Charsets.UTF_8.name()) } }
+                            body.text { it.data(content.text).charset(Charsets.UTF_8.name()) }
+                        }
+                        // 첨부가 있는 메일에만 싣습니다 — 빈 목록을 명시해 보내지 않습니다
+                        if (email.attachments.isNotEmpty()) {
+                            simple.attachments(
+                                email.attachments.map { attachment ->
+                                    Attachment.builder()
+                                        .fileName(attachment.fileName)
+                                        .contentType(attachment.contentType)
+                                        .contentDisposition(AttachmentContentDisposition.ATTACHMENT)
+                                        .contentTransferEncoding(AttachmentContentTransferEncoding.BASE64)
+                                        .rawContent(SdkBytes.fromByteArrayUnsafe(attachment.content))
+                                        .build()
+                                },
+                            )
+                        }
                     }
                 }
             }
+        } catch (e: MessageRejectedException) {
+            throw EmailRejectedException(e.awsErrorDetails()?.errorCode() ?: "MessageRejected", e)
+        } catch (e: BadRequestException) {
+            throw EmailRejectedException(e.awsErrorDetails()?.errorCode() ?: "BadRequest", e)
         }
         log.info(
-            "이메일 발송 완료: kind={}, referenceId={}, statusCode={}, messageId={}, elapsedMs={}",
+            "이메일 발송 완료: kind={}, referenceId={}, statusCode={}, messageId={}, attachmentCount={}, elapsedMs={}",
             email.kind,
             email.referenceId,
             response.sdkHttpResponse().statusCode(),
             response.messageId(),
+            email.attachments.size,
             System.currentTimeMillis() - startedAt,
         )
+    }
+
+    /**
+     * 표시 이름이 있으면 `이름 <발신 주소>` 로 보냅니다. 주소는 늘 설정의 발신 주소라 SPF·DKIM 은 그대로입니다.
+     *
+     * SES 는 비 ASCII 표시 이름을 RFC 2047 encoded-word 로 받습니다. ASCII 이름도 늘 인코딩합니다 — 따옴표·쉼표·꺾쇠를
+     * 따로 이스케이프하지 않아도 이름이 주소 구문을 깨지 못합니다. encoded-word 하나는 75자까지라 UTF-8 45바이트(base64 60자)씩
+     * 끊되 글자 중간에서는 끊지 않습니다. 사이의 공백은 받는 쪽이 디코드하며 지웁니다.
+     */
+    private fun fromAddress(name: String?): String {
+        if (name.isNullOrBlank()) return properties.from
+        return "${encodedWords(name)} <${properties.from}>"
+    }
+
+    private fun encodedWords(value: String): String {
+        val words = mutableListOf<String>()
+        val chunk = StringBuilder()
+        var bytes = 0
+        value.codePoints().forEach { codePoint ->
+            val size = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8).size
+            if (bytes + size > ENCODED_WORD_BYTES) {
+                words += encodedWord(chunk.toString())
+                chunk.clear()
+                bytes = 0
+            }
+            chunk.appendCodePoint(codePoint)
+            bytes += size
+        }
+        if (chunk.isNotEmpty()) words += encodedWord(chunk.toString())
+        return words.joinToString(" ")
+    }
+
+    private fun encodedWord(value: String) =
+        "=?UTF-8?B?${Base64.getEncoder().encodeToString(value.toByteArray(Charsets.UTF_8))}?="
+
+    private companion object {
+        const val ENCODED_WORD_BYTES = 45
     }
 }

@@ -51,6 +51,7 @@ import org.springframework.test.context.TestConstructor
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @Import(
     RecordingInvitationEmailSenderConfig::class,
+    InMemoryNoteShareMailPdfStoreConfig::class,
     RecordingBrokerChannelConfig::class,
     DirectMessageProducerConfig::class,
 )

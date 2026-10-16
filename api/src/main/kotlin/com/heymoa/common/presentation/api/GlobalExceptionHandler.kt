@@ -51,6 +51,13 @@ import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.note.application.exception.NoteResultMailRateLimitedException
+import com.heymoa.note.application.exception.NoteShareMailFileTooLargeException
+import com.heymoa.note.application.exception.NoteShareMailInvalidRecipientException
+import com.heymoa.note.application.exception.NoteShareMailMessageTooLongException
+import com.heymoa.note.application.exception.NoteShareMailNotFoundException
+import com.heymoa.note.application.exception.NoteShareMailNotPdfException
+import com.heymoa.note.application.exception.NoteShareMailRateLimitedException
+import com.heymoa.note.application.exception.NoteShareMailTooManyRecipientsException
 import com.heymoa.note.application.exception.ParticipantNotInNoteException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
@@ -320,6 +327,20 @@ class GlobalExceptionHandler {
         is NoteResultMailRateLimitedException -> AppErrorType.NOTE_RESULT_MAIL_RATE_LIMITED
 
         is NoteParticipantsConflictException -> AppErrorType.NOTE_PARTICIPANTS_CONFLICT
+
+        is NoteShareMailNotPdfException -> AppErrorType.SHARE_MAIL_NOT_PDF
+
+        is NoteShareMailFileTooLargeException -> AppErrorType.SHARE_MAIL_FILE_TOO_LARGE
+
+        is NoteShareMailTooManyRecipientsException -> AppErrorType.SHARE_MAIL_TOO_MANY_RECIPIENTS
+
+        is NoteShareMailInvalidRecipientException -> AppErrorType.SHARE_MAIL_INVALID_RECIPIENT
+
+        is NoteShareMailMessageTooLongException -> AppErrorType.SHARE_MAIL_MESSAGE_TOO_LONG
+
+        is NoteShareMailRateLimitedException -> AppErrorType.SHARE_MAIL_RATE_LIMITED
+
+        is NoteShareMailNotFoundException -> AppErrorType.SHARE_MAIL_NOT_FOUND
 
         is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
 

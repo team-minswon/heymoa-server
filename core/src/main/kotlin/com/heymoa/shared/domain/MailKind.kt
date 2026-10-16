@@ -4,4 +4,7 @@ package com.heymoa.shared.domain
 enum class MailKind {
     INVITATION,
     NOTE_RESULT,
+
+    /** 사용자가 회의록 PDF 를 첨부해 직접 고른 주소로 보내는 메일입니다. */
+    NOTE_SHARE,
 }
