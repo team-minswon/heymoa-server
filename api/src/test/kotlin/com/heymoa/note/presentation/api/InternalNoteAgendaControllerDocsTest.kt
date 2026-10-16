@@ -139,8 +139,8 @@ class InternalNoteAgendaControllerDocsTest : AbstractDocsTest() {
         .summary(summary)
         .description(
             "ai 확정 일꾼이 직전 안건 목록을 출발점으로 읽고, 확정 결과로 목록을 통째로 바꾼다. 이어 쓰는 안건은 agendaId 를 " +
-                "싣고 새 안건은 비운다. 회의가 끝난 노트에는 쓸 수 없고(409), 회의 뒤 안건은 분석 callback 이 쓴다. 규칙을 " +
-                "어기면(이 노트의 명제가 아님·명제가 두 안건에 속함 등) 요청 전체가 400 이다.",
+                "싣고 새 안건은 비운다. 회의가 끝난 노트도 회의 뒤 분석 callback 이 안건을 쓰기 전까지는 받고, 쓴 뒤에는 " +
+                "0개로 확정했어도 409 다. 규칙을 어기면(이 노트의 명제가 아님·명제가 두 안건에 속함 등) 요청 전체가 400 이다.",
         )
         .apply {
             requestSchema?.let { requestSchema(Schema(it)) }
