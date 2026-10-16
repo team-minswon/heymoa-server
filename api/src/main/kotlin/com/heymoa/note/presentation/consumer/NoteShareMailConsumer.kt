@@ -29,8 +29,6 @@ import software.amazon.awssdk.core.exception.SdkException
  * 거절하면 그 수신자는 실패로 끝내고 다시 보내지 않습니다. 그 밖의 실패는 나머지를 다 보낸 뒤 첫 실패를 던집니다 — 던지면
  * 큐가 재배달하고 상한을 넘기면 DLQ 로 갑니다.
  *
- * SES 가 받았다고 전달된 것은 아닙니다. 전달·반송은 SES 이벤트가 [NoteShareMailEventListener] 로 알려 줍니다.
- *
  * 수신자 주소와 메시지는 로그에 넣지 않습니다. 수신자는 행 id(`recipientId`)로만 가리킵니다.
  */
 @Component
@@ -65,7 +63,7 @@ class NoteShareMailConsumer(
         val pdf = pdfStore.get(mail.objectKey)
         if (pdf == null) {
             log.warn("회의록 공유 메일 발송 건너뜀: mailId={}, count={}, reason=file_not_found", mailId, pending.size)
-            pending.forEach { recipientHandler.failPending(checkNotNull(it.id), FILE_NOT_FOUND) }
+            pending.forEach { recipientHandler.failPending(checkNotNull(it.id)) }
             return
         }
 
@@ -76,7 +74,6 @@ class NoteShareMailConsumer(
                 recipient,
                 NoteShareEmail(
                     mailId = mailId,
-                    recipientId = checkNotNull(recipient.id),
                     to = recipient.email,
                     replyTo = requester?.email,
                     requesterName = requester?.name ?: "",
@@ -193,9 +190,5 @@ class NoteShareMailConsumer(
         data object Rejected : Delivery
 
         data class Failed(val exception: Exception) : Delivery
-    }
-
-    private companion object {
-        const val FILE_NOT_FOUND = "FileNotFound"
     }
 }

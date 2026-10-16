@@ -28,7 +28,7 @@ class SesEmailSenderIT {
     private val server = MockWebServer().apply { start() }
 
     private val sender = SesEmailSender(
-        EmailProperties(enabled = true, from = FROM, configurationSet = CONFIGURATION_SET),
+        EmailProperties(enabled = true, from = FROM),
         MailKind.entries.map(::StubContent),
         SesV2Client.builder()
             .region(Region.AP_NORTHEAST_2)
@@ -50,9 +50,6 @@ class SesEmailSenderIT {
         assertThat(request.path("FromEmailAddress").asString()).isEqualTo(FROM)
         assertThat(request.path("Destination").path("ToAddresses")[0].asString()).isEqualTo(TO)
         assertThat(request.path("ReplyToAddresses").isMissingNode).isTrue()
-        // 태그가 없는 메일은 구성 세트도 태그도 싣지 않습니다 — 이벤트를 받지 않습니다
-        assertThat(request.path("ConfigurationSetName").isMissingNode).isTrue()
-        assertThat(request.path("EmailTags").isMissingNode).isTrue()
         val simple = request.path("Content").path("Simple")
         assertThat(simple.path("Attachments").isMissingNode).isTrue()
         assertThat(simple.path("Subject").path("Data").asString()).isEqualTo("제목 INVITATION")
@@ -85,28 +82,6 @@ class SesEmailSenderIT {
         assertThat(attachment.path("ContentDisposition").asString()).isEqualTo("ATTACHMENT")
         assertThat(attachment.path("ContentTransferEncoding").asString()).isEqualTo("BASE64")
         assertThat(Base64.getDecoder().decode(attachment.path("RawContent").asString())).isEqualTo(pdf)
-    }
-
-    @Test
-    fun `태그가 있는 메일은 구성 세트와 태그를 싣고 SES 메시지 id 를 돌려준다`() {
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"MessageId":"m-tagged"}"""))
-
-        val messageId = sender.send(
-            Message(
-                MailKind.NOTE_SHARE,
-                tags = mapOf(
-                    "heymoa_kind" to "NOTE_SHARE",
-                    "recipient_id" to "R1",
-                ),
-            ),
-        )
-
-        assertThat(messageId).isEqualTo("m-tagged")
-        val request = ObjectMapper().readTree(server.takeRequest().body.readUtf8())
-        assertThat(request.path("ConfigurationSetName").asString()).isEqualTo(CONFIGURATION_SET)
-        val tags = request.path("EmailTags")
-        assertThat((0 until tags.size()).map { tags[it].path("Name").asString() to tags[it].path("Value").asString() })
-            .containsExactly("heymoa_kind" to "NOTE_SHARE", "recipient_id" to "R1")
     }
 
     @Test
@@ -159,7 +134,6 @@ class SesEmailSenderIT {
         override val replyTo: String? = null,
         override val fromName: String? = null,
         override val attachments: List<EmailAttachment> = emptyList(),
-        override val tags: Map<String, String> = emptyMap(),
     ) : EmailMessage {
         override val referenceId = "0HZXEC1MK6P2Z"
         override val to = TO
@@ -168,6 +142,5 @@ class SesEmailSenderIT {
     private companion object {
         const val FROM = "no-reply@heymoa.app"
         const val TO = "to@example.com"
-        const val CONFIGURATION_SET = "heymoa-mail-events"
     }
 }

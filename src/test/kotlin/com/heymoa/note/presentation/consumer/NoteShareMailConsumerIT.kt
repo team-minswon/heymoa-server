@@ -67,25 +67,6 @@ class NoteShareMailConsumerIT(
     }
 
     @Test
-    fun `SES 가 받은 수신자는 받음과 메시지 id 가 남고 이벤트를 이을 태그가 실린다`() {
-        val mailId = queued(fixtures.memberWithNote(), listOf(RECIPIENTS[0]))
-
-        consumer.consume(envelope(mailId))
-
-        val recipient = noteShareMailRepository.findRecipients(mailId).single()
-        assertThat(recipient.status).isEqualTo(NoteShareMailRecipientStatus.ACCEPTED)
-        assertThat(recipient.sesMessageId).isEqualTo("recorded-1")
-        assertThat(recipient.statusChangedAt).isNotNull()
-        assertThat(recordingSender.sent.single().tags).containsExactlyInAnyOrderEntriesOf(
-            mapOf(
-                NoteShareEmail.TAG_KIND to "NOTE_SHARE",
-                NoteShareEmail.TAG_MAIL_ID to mailId,
-                NoteShareEmail.TAG_RECIPIENT_ID to recipient.id,
-            ),
-        )
-    }
-
-    @Test
     fun `SES 가 거절한 수신자는 실패로 끝나고 던지지 않으며 재배달에도 다시 안 나간다`() {
         val mailId = queued(fixtures.memberWithNote(), RECIPIENTS)
         recordingSender.failNextSend(EmailRejectedException("MessageRejected"))
@@ -99,8 +80,7 @@ class NoteShareMailConsumerIT(
 
         val recipients = noteShareMailRepository.findRecipients(mailId)
         assertThat(recipients.map { it.status })
-            .containsExactly(NoteShareMailRecipientStatus.FAILED, NoteShareMailRecipientStatus.ACCEPTED)
-        assertThat(recipients[0].statusReason).isEqualTo("MessageRejected")
+            .containsExactly(NoteShareMailRecipientStatus.FAILED, NoteShareMailRecipientStatus.SENT)
         assertThat(recordingSender.sent.map { it.to }).containsExactly(RECIPIENTS[1])
     }
 

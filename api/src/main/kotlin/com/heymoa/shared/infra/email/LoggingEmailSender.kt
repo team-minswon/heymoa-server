@@ -15,13 +15,12 @@ import org.springframework.stereotype.Component
 class LoggingEmailSender : EmailSendPort {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    override fun send(email: EmailMessage): String? {
+    override fun send(email: EmailMessage) {
         log.info(
             "이메일 발송 건너뜀: kind={}, referenceId={}, attachmentCount={}, reason=sender_disabled",
             email.kind,
             email.referenceId,
             email.attachments.size,
         )
-        return null
     }
 }

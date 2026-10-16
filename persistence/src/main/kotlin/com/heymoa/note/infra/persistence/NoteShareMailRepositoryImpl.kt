@@ -3,7 +3,6 @@ package com.heymoa.note.infra.persistence
 import com.heymoa.note.application.NoteShareMailRepository
 import com.heymoa.note.domain.NoteShareMail
 import com.heymoa.note.domain.NoteShareMailRecipient
-import org.springframework.data.domain.PageRequest
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
@@ -32,19 +31,8 @@ class NoteShareMailRepositoryImpl(
 
     override fun findById(mailId: String): NoteShareMail? = mails.findByIdOrNull(mailId)?.toDomain()
 
-    override fun findLatestByNoteAndRequester(noteId: String, requestedBy: String, limit: Int): List<NoteShareMail> =
-        mails.findAllByNoteIdAndRequestedByOrderByIdDesc(noteId, requestedBy, PageRequest.of(0, limit)).map {
-            it.toDomain()
-        }
-
-    override fun findRecipients(mailIds: Collection<String>): List<NoteShareMailRecipient> =
-        if (mailIds.isEmpty()) emptyList() else recipients.findAllByMailIdInOrderByIdAsc(mailIds).map { it.toDomain() }
-
     override fun findRecipientForUpdate(recipientId: String): NoteShareMailRecipient? =
         recipients.findByIdForUpdate(recipientId)?.toDomain()
-
-    override fun findRecipientForUpdateByMessageId(messageId: String): NoteShareMailRecipient? =
-        recipients.findBySesMessageIdForUpdate(messageId)?.toDomain()
 
     override fun findRecipients(mailId: String): List<NoteShareMailRecipient> =
         recipients.findAllByMailIdOrderByIdAsc(mailId).map { it.toDomain() }
