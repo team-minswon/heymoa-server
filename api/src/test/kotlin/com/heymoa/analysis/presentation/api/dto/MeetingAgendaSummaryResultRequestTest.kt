@@ -14,6 +14,16 @@ class MeetingAgendaSummaryResultRequestTest {
         proposalIds = if (settled) emptyList() else null,
     )
 
+    private fun settledSection(agendaId: String?, ref: String?) = MeetingAgendaSummaryResultRequest.Section(
+        title = "배포",
+        description = emptyList(),
+        conclusions = emptyList(),
+        openItems = emptyList(),
+        agendaId = agendaId,
+        ref = ref,
+        proposalIds = emptyList(),
+    )
+
     private fun request(asOfSequence: Long?, vararg sections: MeetingAgendaSummaryResultRequest.Section) =
         MeetingAgendaSummaryResultRequest(null, emptyList(), sections.toList(), asOfSequence)
 
@@ -32,5 +42,17 @@ class MeetingAgendaSummaryResultRequestTest {
     fun `asOfSequence 가 없으면 섹션은 모두 옛 모양이어야 한다`() {
         assertThat(request(null, section(settled = false)).isOneShape()).isTrue()
         assertThat(request(null, section(settled = true)).isOneShape()).isFalse()
+    }
+
+    @Test
+    fun `새 모양 섹션은 agendaId 와 ref 를 하나 이상 싣는다`() {
+        assertThat(settledSection(agendaId = "01KA000000001", ref = null).isShapeConsistent()).isTrue()
+        assertThat(settledSection(agendaId = null, ref = "a1").isShapeConsistent()).isTrue()
+        assertThat(settledSection(agendaId = null, ref = null).isShapeConsistent()).isFalse()
+    }
+
+    @Test
+    fun `이어 쓰는 안건이 agendaId 와 ref 를 함께 실어도 받는다`() {
+        assertThat(settledSection(agendaId = "01KA000000001", ref = "a1").isShapeConsistent()).isTrue()
     }
 }
