@@ -12,4 +12,5 @@ data class InternalTranscriptSegmentProjection(
     val finalizedAt: Instant,
     /** PRO-32 가 회의 뒤에 채운다. 실시간에는 항상 `null`. */
     val speakerLabel: String?,
+    val assignedParticipantId: String? = null,
 )

@@ -13,4 +13,5 @@ data class ProposalCitationRowProjection(
     val text: String,
     val startedAtMs: Long,
     val endedAtMs: Long,
+    val citationId: String? = null,
 )

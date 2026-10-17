@@ -17,6 +17,7 @@ import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.ProposalKind
 import com.querydsl.core.types.dsl.BooleanExpression
+import com.querydsl.core.types.dsl.CaseBuilder
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
@@ -50,10 +51,54 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         after: String?,
         limit: Int,
         kind: ProposalKind?,
+        noteIds: Set<String>?,
+        withEvidence: Boolean,
     ): List<ProjectKnowledgeItem> {
-        val nodes = if (kind.readsNodes()) nodes(projectId, currentOnly, after, limit, kind = kind) else emptyList()
-        val tasks = if (kind.readsTasks()) tasks(projectId, currentOnly, after, limit) else emptyList()
+        val nodes = if (kind.readsNodes()) {
+            nodes(
+                projectId,
+                currentOnly,
+                after,
+                limit,
+                kind = kind,
+                noteIds = noteIds,
+                withEvidence = withEvidence,
+            )
+        } else {
+            emptyList()
+        }
+        val tasks = if (kind.readsTasks()) {
+            tasks(
+                projectId,
+                currentOnly,
+                after,
+                limit,
+                withEvidence = withEvidence,
+            )
+        } else {
+            emptyList()
+        }
         return merge(nodes, tasks, limit)
+    }
+
+    override fun rankedNodes(
+        projectId: String,
+        references: List<KnowledgeReference>,
+        currentOnly: Boolean,
+        kind: ProposalKind?,
+        noteIds: Set<String>?,
+        limit: Int,
+    ): List<ProjectKnowledgeItem> {
+        if (references.isEmpty()) return emptyList()
+        return nodes(
+            projectId,
+            currentOnly,
+            limit = limit,
+            kind = kind,
+            noteIds = noteIds,
+            withEvidence = false,
+            references = references,
+        )
     }
 
     override fun changes(projectId: String, since: Long?, after: String?, limit: Int): List<KnowledgeChange> {
@@ -101,20 +146,31 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         return firstVersioned?.let { it - 1 } ?: current
     }
 
-    override fun itemExists(projectId: String, itemId: String, currentOnly: Boolean, kind: ProposalKind?): Boolean =
-        (kind.readsNodes() && nodeExists(projectId, itemId, currentOnly, kind)) ||
-            (kind.readsTasks() && taskExists(projectId, itemId))
+    override fun itemExists(
+        projectId: String,
+        itemId: String,
+        currentOnly: Boolean,
+        kind: ProposalKind?,
+        noteIds: Set<String>?,
+    ): Boolean = (kind.readsNodes() && nodeExists(projectId, itemId, currentOnly, kind, noteIds)) ||
+        (kind.readsTasks() && taskExists(projectId, itemId))
 
-    private fun nodeExists(projectId: String, itemId: String, currentOnly: Boolean, kind: ProposalKind?) =
-        query.selectOne().from(meetingReview).join(meetingReview.records, node)
-            .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
-            .where(
-                nodeScope(projectId),
-                node.itemId.eq(itemId),
-                if (currentOnly) node.endedAt.isNull else null,
-                kind?.let { node.kind.eq(it) },
-            )
-            .fetchFirst() != null
+    private fun nodeExists(
+        projectId: String,
+        itemId: String,
+        currentOnly: Boolean,
+        kind: ProposalKind?,
+        noteIds: Set<String>?,
+    ) = query.selectOne().from(meetingReview).join(meetingReview.records, node)
+        .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+        .where(
+            nodeScope(projectId),
+            noteIds?.let { meetingReview.noteId.`in`(it) },
+            node.itemId.eq(itemId),
+            if (currentOnly) node.endedAt.isNull else null,
+            kind?.let { node.kind.eq(it) },
+        )
+        .fetchFirst() != null
 
     private fun taskExists(projectId: String, itemId: String) =
         query.selectOne().from(task).where(task.projectId.eq(projectId), task.id.eq(itemId)).fetchFirst() != null
@@ -123,11 +179,17 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
 
     private fun ProposalKind?.readsTasks() = this == null || this == ProposalKind.ACTION_ITEM
 
-    override fun existingItemIds(projectId: String, itemIds: Collection<String>): Set<String> {
+    override fun existingItemIds(projectId: String, itemIds: Collection<String>, noteIds: Set<String>?): Set<String> {
         if (itemIds.isEmpty()) return emptySet()
         val nodeIds = query.select(node.itemId).from(meetingReview).join(meetingReview.records, node)
             .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
-            .where(nodeScope(projectId), node.itemId.`in`(itemIds)).fetch()
+            .where(
+                nodeScope(projectId),
+                node.itemId.`in`(itemIds),
+                noteIds?.let {
+                    meetingReview.noteId.`in`(it)
+                },
+            ).fetch()
         val taskIds = query.select(task.id).from(task)
             .where(task.projectId.eq(projectId), task.id.`in`(itemIds)).fetch()
         return (nodeIds + taskIds).filterNotNull().toSet()
@@ -137,10 +199,11 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         projectId: String,
         itemIds: Collection<String>,
         withEvidence: Boolean,
+        noteIds: Set<String>?,
     ): List<ProjectKnowledgeItem> {
         if (itemIds.isEmpty()) return emptyList()
         return merge(
-            nodes(projectId, currentOnly = false, ids = itemIds, withEvidence = withEvidence),
+            nodes(projectId, currentOnly = false, ids = itemIds, withEvidence = withEvidence, noteIds = noteIds),
             tasks(projectId, currentOnly = false, ids = itemIds, withEvidence = withEvidence),
             limit = null,
         )
@@ -204,19 +267,31 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         ids: Collection<String>? = null,
         withEvidence: Boolean = true,
         kind: ProposalKind? = null,
+        noteIds: Set<String>? = null,
+        references: List<KnowledgeReference>? = null,
     ): List<ProjectKnowledgeItem> {
+        val conditions = references?.map { node.itemId.eq(it.itemId).and(node.revision.eq(it.revision)) }
+        val order = if (conditions == null) {
+            node.itemId.asc()
+        } else {
+            var rank = CaseBuilder().`when`(conditions.first()).then(0)
+            conditions.drop(1).forEachIndexed { index, condition -> rank = rank.`when`(condition).then(index + 1) }
+            rank.otherwise(conditions.size).asc()
+        }
         val select = query
             .select(QKnowledgeNodeRow(node.itemId, node.revision, node.kind, node.content, node.endedAt))
             .from(meetingReview).join(meetingReview.records, node)
             .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
             .where(
                 nodeScope(projectId),
+                conditions?.reduce(BooleanExpression::or),
+                noteIds?.let { meetingReview.noteId.`in`(it) },
                 if (currentOnly) node.endedAt.isNull else null,
                 after?.let { node.itemId.gt(it) },
                 ids?.let { node.itemId.`in`(it) },
                 kind?.let { node.kind.eq(it) },
             )
-            .orderBy(node.itemId.asc())
+            .orderBy(order)
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
         // 프로젝트 전체를 읽을 때는 행 ID 대신 범위 조건으로 근거를 읽는다. IN 목록이 프로젝트 크기만큼 길어지지 않게.
         val wholeProject = ids == null && limit == null
@@ -371,6 +446,8 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         kinds: Collection<String>,
         currentOnly: Boolean,
         limit: Int,
+        after: String?,
+        noteIds: Set<String>?,
     ): List<ProjectKnowledgeRelation> {
         if (itemIds.isEmpty()) return emptyList()
         val r = relation
@@ -382,12 +459,28 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         return relationsWhere(
             r.projectId.eq(projectId),
             endpoint,
+            after?.let { r.id.gt(it) },
+            noteIds?.let { relationWithinNotes(it) },
             if (currentOnly) endpointsCurrent() else null,
             if (kinds.isEmpty()) null else r.kind.`in`(kinds),
             limit = limit,
             // 확장 조회는 근거를 안 싣는다. 읽어 놓고 버리면 홉마다 조인 질의가 하나씩 헛돈다.
             withEvidence = false,
         )
+    }
+
+    private fun relationWithinNotes(noteIds: Set<String>): BooleanExpression {
+        val allowedReview = com.heymoa.analysis.infra.persistence.QMeetingReviewEntity("allowedReview")
+        val allowedNode = QMeetingReviewItemEntity("allowedNode")
+        val allowed = JPAExpressions.select(
+            allowedNode.itemId,
+        ).from(allowedReview).join(allowedReview.records, allowedNode)
+            .where(allowedReview.noteId.`in`(noteIds), allowedReview.approvalId.isNotNull, allowedNode.included.isTrue)
+        val source = relation.source.kind.eq(KnowledgeEndpointKind.TASK).or(relation.source.id.`in`(allowed))
+        val target = relation.target.kind.eq(KnowledgeEndpointKind.TASK).or(relation.target.id.`in`(allowed))
+        val origin = JPAExpressions.selectOne().from(meetingApproval)
+            .where(meetingApproval.id.eq(relation.approvalId), meetingApproval.noteId.`in`(noteIds)).exists()
+        return source.and(target).and(origin)
     }
 
     override fun relations(projectId: String): List<ProjectKnowledgeRelation> {
@@ -400,9 +493,18 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         itemId: String,
         after: String?,
         limit: Int,
+        noteIds: Set<String>?,
+        withEvidence: Boolean,
     ): List<ProjectKnowledgeRelation> {
         val r = relation
-        return relationsWhere(r.projectId.eq(projectId), touches(itemId), after?.let { r.id.gt(it) }, limit = limit)
+        return relationsWhere(
+            r.projectId.eq(projectId),
+            touches(itemId),
+            after?.let { r.id.gt(it) },
+            noteIds?.let { relationWithinNotes(it) },
+            limit = limit,
+            withEvidence = withEvidence,
+        )
     }
 
     override fun relationOfItemExists(projectId: String, itemId: String, relationId: String): Boolean {
@@ -510,6 +612,72 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
             tasks(projectId, currentOnly = false).flatMap { it.evidence } +
             relationEvidence(emptyList(), relation.projectId.eq(projectId)).values.flatten()
         return segments(cited.toSet(), projectId, after = null, limit = null)
+    }
+
+    override fun sourcePage(
+        projectId: String,
+        itemId: String,
+        noteIds: Set<String>?,
+        after: String?,
+        limit: Int,
+    ): List<KnowledgeNodeOrigin> = query.select(
+        QKnowledgeNodeOriginRow(
+            node.itemId, node.revision, node.kind, node.content, meetingReview.noteId, noteEntity.title,
+            meetingApproval.createdAt,
+            node.endedAt,
+            node.originalProposalRef.proposalId,
+            node.originalProposalRef.revision,
+
+        ),
+    ).from(meetingReview).join(meetingReview.records, node)
+        .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+        .join(noteEntity).on(noteEntity.id.eq(meetingReview.noteId))
+        .where(
+            meetingApproval.projectId.eq(projectId),
+            node.included.isTrue,
+            noteEntity.projectId.eq(projectId),
+
+            node.itemId.eq(itemId).or(node.taskId.eq(itemId)),
+            noteIds?.let { meetingReview.noteId.`in`(it) },
+            after?.let { node.itemId.gt(it) },
+        ).orderBy(node.itemId.asc()).limit(limit.toLong()).fetch().map { it.toProjection() }
+
+    override fun evidenceIdsPage(
+        projectId: String,
+        itemId: String,
+        noteIds: Set<String>?,
+        after: String?,
+        limit: Int,
+    ): List<String> {
+        val own = query.select(citation.segmentId).distinct()
+            .from(meetingReview).join(meetingReview.records, node).join(node.citations, citation)
+            .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+            .join(transcriptSegment).on(transcriptSegment.id.eq(citation.segmentId))
+            .join(noteEntity).on(noteEntity.id.eq(transcriptSegment.noteId))
+            .where(
+                meetingApproval.projectId.eq(projectId),
+                node.included.isTrue,
+                noteEntity.projectId.eq(projectId),
+
+                node.itemId.eq(itemId).or(node.taskId.eq(itemId)),
+                noteIds?.let { transcriptSegment.noteId.`in`(it) },
+                after?.let { citation.segmentId.gt(it) },
+
+            ).orderBy(citation.segmentId.asc()).limit(limit.toLong()).fetch()
+        val id = Expressions.stringPath("pagedEvidence")
+        val linked = query.select(id).distinct().from(relation).join(relation.evidence, id)
+            .join(transcriptSegment).on(transcriptSegment.id.eq(id))
+            .join(noteEntity).on(noteEntity.id.eq(transcriptSegment.noteId))
+            .where(
+                relation.projectId.eq(projectId),
+                noteEntity.projectId.eq(projectId),
+                touches(itemId),
+                noteIds?.let { relationWithinNotes(it) },
+
+                noteIds?.let { transcriptSegment.noteId.`in`(it) },
+                after?.let { id.gt(it) },
+            ).orderBy(id.asc()).limit(limit.toLong()).fetch()
+        return (own + linked).filterNotNull().distinct().sorted().take(limit)
     }
 
     override fun evidenceIdsOfItem(projectId: String, itemId: String): Set<String> {

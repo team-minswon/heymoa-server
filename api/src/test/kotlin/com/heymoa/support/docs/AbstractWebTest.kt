@@ -14,6 +14,20 @@ import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.presentation.api.AgentChatStreamPump
 import com.heymoa.agentchat.presentation.api.AgentWriteRunner
+import com.heymoa.agentcontext.application.ExpandAgentProposalRelationsService
+import com.heymoa.agentcontext.application.GetAgentAgendaPageService
+import com.heymoa.agentcontext.application.GetAgentKnowledgeCandidatesService
+import com.heymoa.agentcontext.application.GetAgentKnowledgePageService
+import com.heymoa.agentcontext.application.GetAgentKnowledgeRelationsService
+import com.heymoa.agentcontext.application.GetAgentKnowledgeSourceService
+import com.heymoa.agentcontext.application.GetAgentMeetingLinksService
+import com.heymoa.agentcontext.application.GetAgentMeetingPageService
+import com.heymoa.agentcontext.application.GetAgentProposalCandidatesService
+import com.heymoa.agentcontext.application.GetAgentProposalPageService
+import com.heymoa.agentcontext.application.GetAgentProposalSourceService
+import com.heymoa.agentcontext.application.GetAgentTaskCandidatesService
+import com.heymoa.agentcontext.application.GetAgentTaskPageService
+import com.heymoa.agentcontext.application.GetAgentTranscriptPageService
 import com.heymoa.agentcontext.application.GetInternalNoteContextService
 import com.heymoa.agentcontext.application.GetInternalTranscriptSegmentsService
 import com.heymoa.agentcontext.application.GetInternalTranscriptUpdatesService
@@ -242,6 +256,20 @@ import tools.jackson.databind.ObjectMapper
         GetAuthSessionService::class,
         GetCurrentUserInfoService::class,
         GetInternalNoteContextService::class,
+        GetAgentKnowledgeRelationsService::class,
+        ExpandAgentProposalRelationsService::class,
+        GetAgentProposalSourceService::class,
+        GetAgentKnowledgeSourceService::class,
+        GetAgentProposalCandidatesService::class,
+        GetAgentKnowledgePageService::class,
+        GetAgentKnowledgeCandidatesService::class,
+        GetAgentMeetingPageService::class,
+        GetAgentMeetingLinksService::class,
+        GetAgentAgendaPageService::class,
+        GetAgentProposalPageService::class,
+        GetAgentTaskPageService::class,
+        GetAgentTaskCandidatesService::class,
+        GetAgentTranscriptPageService::class,
         GetInternalTranscriptSegmentsService::class,
         GetInternalTranscriptUpdatesService::class,
         GetInternalWorkspaceNotesService::class,

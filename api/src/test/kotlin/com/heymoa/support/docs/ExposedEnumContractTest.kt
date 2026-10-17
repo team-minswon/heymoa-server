@@ -24,6 +24,7 @@ import com.heymoa.note.domain.NoteShareMailInclude
 import com.heymoa.note.domain.NoteShareMailRecipientStatus
 import com.heymoa.note.presentation.api.dto.NoteResultMailResponse
 import com.heymoa.notification.domain.NotificationType
+import com.heymoa.project.application.dto.KnowledgeTraversalStop
 import com.heymoa.project.application.dto.RelationDirection
 import com.heymoa.project.domain.ProjectAnalysisOutcome
 import com.heymoa.project.domain.ProjectAnalysisPurpose
@@ -101,6 +102,15 @@ class ExposedEnumContractTest {
             names<ProjectSummarySection>(),
         ).containsExactly("PURPOSE_SCOPE", "CONCEPTS", "DIRECTION", "OPEN_QUESTIONS")
         assertThat(names<ProjectAnalysisRunStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
+        assertThat(names<KnowledgeTraversalStop>()).containsExactly(
+            "EXHAUSTED",
+            "DEPTH",
+            "LIMIT",
+            "TARGET_FOUND",
+            "NODE_LIMIT",
+            "QUERY_LIMIT",
+            "TIME_LIMIT",
+        )
         assertThat(names<RelationDirection>()).containsExactly("OUTGOING", "INCOMING", "BOTH")
         assertThat(names<ProjectRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")
         assertThat(names<ProjectAnalysisOutcome>()).containsExactly("PENDING", "SUCCEEDED", "FAILED")

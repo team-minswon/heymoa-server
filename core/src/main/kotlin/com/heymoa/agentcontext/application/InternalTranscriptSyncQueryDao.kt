@@ -20,7 +20,15 @@ interface InternalTranscriptSyncQueryDao {
     ): List<InternalTranscriptUpdateProjection>
 
     /** `after` 이후를 `sequence` 오름차순으로. 화면용 조회(`started_at_ms` 정렬)를 재사용하지 않는다. */
-    fun findSegmentsAfter(noteId: String, after: Long, limit: Int): List<InternalTranscriptSegmentProjection>
+    fun findSegmentsAfter(
+        noteId: String,
+        after: Long,
+        limit: Int,
+        throughSequence: Long? = null,
+    ): List<InternalTranscriptSegmentProjection>
+
+    /** 호출자가 개수를 제한한 전사 ID만 읽습니다. */
+    fun findSegmentsByIds(noteId: String, segmentIds: Collection<String>): List<InternalTranscriptSegmentProjection>
 
     /** 노트가 없으면 `null`. 확정 발화가 없으면 `maxSequence`는 `0`이다. */
     fun findUpdate(noteId: String): InternalTranscriptUpdateProjection?

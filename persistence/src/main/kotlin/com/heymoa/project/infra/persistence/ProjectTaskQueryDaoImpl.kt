@@ -11,9 +11,11 @@ import com.heymoa.project.application.dto.TaskStatusCounts
 import com.heymoa.project.application.dto.WorkspaceTaskCursor
 import com.heymoa.project.application.dto.WorkspaceTaskFilter
 import com.heymoa.project.application.dto.WorkspaceTaskPage
+import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.querydsl.core.types.OrderSpecifier
 import com.querydsl.core.types.dsl.BooleanExpression
+import com.querydsl.core.types.dsl.CaseBuilder
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -37,14 +39,7 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         after: WorkspaceTaskCursor?,
     ): WorkspaceTaskPage {
         // 상태와 커서를 뺀 거르기. 상태별 개수가 이 범위를 센다.
-        val scope = arrayOf(
-            project.workspaceId.eq(workspaceId),
-            filter.projectId?.let { task.projectId.eq(it) },
-            filter.assigneeUserId?.let { assignedTo(workspaceId, filter.projectId, it) },
-            if (filter.unassigned) task.assignee.type.isNull else null,
-            filter.dueBefore?.let { task.due.lt(it) },
-            if (filter.dueMissing) task.due.isNull else null,
-        )
+        val scope = scope(workspaceId, filter)
         // 한 건 더 읽어 뒤에 더 있는지 안다. 쪽 크기가 없으면 전건이다.
         val rows = tasksWhere(
             *scope,
@@ -78,6 +73,42 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         return WorkspaceTaskPage(tasks, totalCount, counts, hasMore, next)
     }
 
+    private fun scope(
+        workspaceId: String,
+        filter: WorkspaceTaskFilter,
+        candidateIds: List<String>? = null,
+    ): Array<BooleanExpression?> = arrayOf(
+        project.workspaceId.eq(workspaceId),
+        filter.projectId?.let { task.projectId.eq(it) },
+        filter.projectIds?.let { task.projectId.`in`(it) },
+        filter.assigneeUserId?.let { assignedTo(workspaceId, filter.projectId, it, filter.projectIds, candidateIds) },
+        if (filter.unassigned) task.assignee.type.isNull else null,
+        filter.dueBefore?.let { task.due.lt(it) },
+        if (filter.dueMissing) task.due.isNull else null,
+    )
+
+    override fun taskCandidates(
+        workspaceId: String,
+        filter: WorkspaceTaskFilter,
+        candidateIds: List<String>,
+        limit: Int,
+        references: List<KnowledgeReference>?,
+    ): List<ProjectTaskResult> {
+        if (candidateIds.isEmpty()) return emptyList()
+        val conditions = references?.map { task.id.eq(it.itemId).and(task.revision.eq(it.revision)) }
+            ?: candidateIds.map { task.id.eq(it) }
+        var rank = CaseBuilder().`when`(conditions.first()).then(0)
+        conditions.drop(1).forEachIndexed { index, condition -> rank = rank.`when`(condition).then(index + 1) }
+        return tasksWhere(
+            *scope(workspaceId, filter, candidateIds),
+            filter.status?.let { task.taskStatus.eq(it) },
+            task.id.`in`(candidateIds),
+            conditions.reduce(BooleanExpression::or),
+            limit = limit,
+            order = arrayOf(rank.otherwise(candidateIds.size).asc()),
+        )
+    }
+
     /** 정렬 `(due 오름차순·기한 없음 뒤, id 오름차순)` 에서 커서 뒤. */
     private fun afterCondition(cursor: WorkspaceTaskCursor): BooleanExpression = if (cursor.due == null) {
         task.due.isNull.and(task.id.gt(cursor.taskId))
@@ -90,7 +121,13 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
      * 조회 시점에 푼 담당이 그 계정인 할 일. 저장된 USER 담당에 더해, 회의 라벨 담당 중 [AssigneeHandler] 가 그 계정으로 푸는 쌍을 든다.
      * 라벨 쌍의 풀림은 화자 지정을 읽어야 해서 SQL 로 옮기지 않고 후보 쌍(적다)만 풀어 쌍 조건으로 건다.
      */
-    private fun assignedTo(workspaceId: String, projectId: String?, userId: String): BooleanExpression {
+    private fun assignedTo(
+        workspaceId: String,
+        projectId: String?,
+        userId: String,
+        projectIds: Set<String>?,
+        candidateIds: List<String>?,
+    ): BooleanExpression {
         // 지워진 계정이면 담당이 null 로 풀리므로 어느 할 일도 그 계정 것이 아니다. 저장된 id 만 보면 담당 null 인 행이 걸린다.
         if (assignees.resolve(listOf(Assignee.user(userId))).isEmpty()) return Expressions.FALSE.isTrue
         val stored = task.assignee.type.eq(AssigneeType.USER).and(task.assignee.id.eq(userId))
@@ -99,6 +136,8 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
             .where(
                 project.workspaceId.eq(workspaceId),
                 projectId?.let { task.projectId.eq(it) },
+                projectIds?.let { task.projectId.`in`(it) },
+                candidateIds?.let { task.id.`in`(it) },
                 task.assignee.type.eq(AssigneeType.SPEAKER_LABEL),
             )
             .fetch()
@@ -150,6 +189,13 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
             val found = row.get(task)?.toDomain() ?: return@mapNotNull null
             ProjectTaskResult.from(found, row.get(project.name).orEmpty(), resolved)
         }
+    }
+
+    override fun revision(projectId: String, taskId: String, revision: Long): ProjectTaskRevisionResult? {
+        val saved = query.selectFrom(this.revision).join(task).on(task.id.eq(this.revision.taskId))
+            .where(task.projectId.eq(projectId), task.id.eq(taskId), this.revision.revision.eq(revision))
+            .fetchFirst()?.toDomain() ?: return null
+        return ProjectTaskRevisionResult.from(saved, assignees.resolve(listOfNotNull(saved.assignee)))
     }
 
     override fun revisions(projectId: String, taskId: String): List<ProjectTaskRevisionResult> {

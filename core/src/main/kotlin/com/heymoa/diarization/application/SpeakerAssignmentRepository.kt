@@ -22,5 +22,5 @@ interface SpeakerAssignmentRepository {
     fun repointParticipant(fromParticipantId: String, toParticipantId: String): Long
 
     /** 화면이 쓰는 모양으로. `participant_id` 를 `userId` 로 풀어서 준다. */
-    fun findAssignedByNoteId(noteId: String): List<AssignedSpeakerProjection>
+    fun findAssignedByNoteId(noteId: String, labels: Set<String>? = null): List<AssignedSpeakerProjection>
 }

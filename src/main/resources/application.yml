@@ -203,6 +203,16 @@ analysis:
   capture-retry-attempts: 3
   capture-retry-backoff: PT0.04S
 
+agent-query:
+  default-limit: ${AGENT_QUERY_DEFAULT_LIMIT:12}
+  max-limit: ${AGENT_QUERY_MAX_LIMIT:100}
+  max-candidates: ${AGENT_QUERY_MAX_CANDIDATES:300}
+  transcript-page-size: ${AGENT_QUERY_TRANSCRIPT_PAGE_SIZE:300}
+  evidence-page-size: ${AGENT_QUERY_EVIDENCE_PAGE_SIZE:100}
+  max-nodes: ${AGENT_QUERY_MAX_NODES:300}
+  max-relation-queries: ${AGENT_QUERY_MAX_RELATION_QUERIES:30}
+  max-traversal-millis: ${AGENT_QUERY_MAX_TRAVERSAL_MILLIS:5000}
+
 project-knowledge:
   # 승인 관계 확장 조회의 예산. 홉 하나가 질의 하나라 지연이 홉 수에 비례한다.
   traversal:

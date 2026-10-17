@@ -13,6 +13,7 @@ data class InternalTranscriptSegmentRow @QueryProjection constructor(
     val endedAtMs: Long,
     val finalizedAt: Instant,
     val speakerLabel: String?,
+    val assignedParticipantId: String? = null,
 ) {
     fun toProjection(): InternalTranscriptSegmentProjection = InternalTranscriptSegmentProjection(
         segmentId,
@@ -22,5 +23,6 @@ data class InternalTranscriptSegmentRow @QueryProjection constructor(
         endedAtMs,
         finalizedAt,
         speakerLabel,
+        assignedParticipantId,
     )
 }

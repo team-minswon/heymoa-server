@@ -11,6 +11,8 @@ import com.heymoa.agentchat.application.exception.AgentScopeDeniedException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
+import com.heymoa.agentcontext.application.exception.AgentQueryInvalidException
+import com.heymoa.agentcontext.application.exception.AgentQueryItemNotFoundException
 import com.heymoa.agentdelegation.application.exception.AgentAccessDisabledException
 import com.heymoa.agentdelegation.application.exception.AgentDelegationNotFoundException
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
@@ -283,6 +285,10 @@ class GlobalExceptionHandler {
         is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
 
         is AiResultInvalidException -> AppErrorType.BAD_REQUEST
+
+        is AgentQueryInvalidException -> AppErrorType.BAD_REQUEST
+
+        is AgentQueryItemNotFoundException -> AppErrorType.NOT_FOUND
 
         is ProjectKnowledgeItemNotFoundException -> AppErrorType.NOT_FOUND
 

@@ -16,6 +16,7 @@ data class ProposalCitationRow @QueryProjection constructor(
     val text: String,
     val startedAtMs: Long,
     val endedAtMs: Long,
+    val citationId: String? = null,
 ) {
     fun toProjection(): ProposalCitationRowProjection = ProposalCitationRowProjection(
         proposalId,
@@ -28,5 +29,6 @@ data class ProposalCitationRow @QueryProjection constructor(
         text,
         startedAtMs,
         endedAtMs,
+        citationId,
     )
 }

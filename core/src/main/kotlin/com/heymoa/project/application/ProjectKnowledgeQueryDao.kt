@@ -27,6 +27,18 @@ interface ProjectKnowledgeQueryDao {
         after: String?,
         limit: Int,
         kind: ProposalKind? = null,
+        noteIds: Set<String>? = null,
+        withEvidence: Boolean = true,
+    ): List<ProjectKnowledgeItem>
+
+    /** 지정한 판·종류·원본 범위를 통과한 노드를 입력 순서로 제한 조회합니다. */
+    fun rankedNodes(
+        projectId: String,
+        references: List<KnowledgeReference>,
+        currentOnly: Boolean,
+        kind: ProposalKind?,
+        noteIds: Set<String>?,
+        limit: Int,
     ): List<ProjectKnowledgeItem>
 
     /**
@@ -42,12 +54,25 @@ interface ProjectKnowledgeQueryDao {
     fun unversionedCeiling(projectId: String, current: Long): Long
 
     /** 커서가 그 조회가 보는 집합 안에 있나. 없는 커서를 첫 페이지로 흘려보내지 않기 위한 확인이다. */
-    fun itemExists(projectId: String, itemId: String, currentOnly: Boolean, kind: ProposalKind? = null): Boolean
+    fun itemExists(
+        projectId: String,
+        itemId: String,
+        currentOnly: Boolean,
+        kind: ProposalKind? = null,
+        noteIds: Set<String>? = null,
+    ): Boolean
 
     fun relations(projectId: String): List<ProjectKnowledgeRelation>
 
     /** 그 항목에 닿은 관계의 한 페이지. 방향을 가리지 않는다. */
-    fun relationsOfItem(projectId: String, itemId: String, after: String?, limit: Int): List<ProjectKnowledgeRelation>
+    fun relationsOfItem(
+        projectId: String,
+        itemId: String,
+        after: String?,
+        limit: Int,
+        noteIds: Set<String>? = null,
+        withEvidence: Boolean = true,
+    ): List<ProjectKnowledgeRelation>
 
     fun relationOfItemExists(projectId: String, itemId: String, relationId: String): Boolean
 
@@ -61,6 +86,24 @@ interface ProjectKnowledgeQueryDao {
      */
     fun evidenceIdsOfItem(projectId: String, itemId: String): Set<String>
 
+    /** 직접 인용과 인접 관계의 근거 ID를 각각 DB에서 자른 뒤 합칩니다. */
+    fun evidenceIdsPage(
+        projectId: String,
+        itemId: String,
+        noteIds: Set<String>?,
+        after: String?,
+        limit: Int,
+    ): List<String>
+
+    /** 승인된 검토 항목의 출처만 ID 순으로 제한 조회합니다. 할 일의 원래 검토 항목도 포함합니다. */
+    fun sourcePage(
+        projectId: String,
+        itemId: String,
+        noteIds: Set<String>?,
+        after: String?,
+        limit: Int,
+    ): List<KnowledgeNodeOrigin>
+
     /** 준 ID 의 근거를 ID 오름차순 한 페이지로. [evidenceIdsOfItem] 이 모은 집합을 받는다. */
     fun evidenceByIds(
         projectId: String,
@@ -70,7 +113,7 @@ interface ProjectKnowledgeQueryDao {
     ): List<ProjectKnowledgeEvidence>
 
     /** 준 ID 중 이 프로젝트에 실제로 있는 것. frontier 에 섞인 남의 항목을 가려낸다. */
-    fun existingItemIds(projectId: String, itemIds: Collection<String>): Set<String>
+    fun existingItemIds(projectId: String, itemIds: Collection<String>, noteIds: Set<String>? = null): Set<String>
 
     /**
      * 준 ID 의 항목. 판 여부를 가리지 않는다 — 상세 조회는 지난 판의 항목도 내고, 확장 조회의
@@ -81,6 +124,7 @@ interface ProjectKnowledgeQueryDao {
         projectId: String,
         itemIds: Collection<String>,
         withEvidence: Boolean = true,
+        noteIds: Set<String>? = null,
     ): List<ProjectKnowledgeItem>
 
     /**
@@ -103,5 +147,7 @@ interface ProjectKnowledgeQueryDao {
         kinds: Collection<String>,
         currentOnly: Boolean,
         limit: Int,
+        after: String? = null,
+        noteIds: Set<String>? = null,
     ): List<ProjectKnowledgeRelation>
 }

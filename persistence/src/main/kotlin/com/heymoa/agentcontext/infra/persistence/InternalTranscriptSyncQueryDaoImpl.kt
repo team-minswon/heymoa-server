@@ -14,6 +14,7 @@ import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import java.time.Clock
 import java.time.Duration
+import com.heymoa.diarization.infra.persistence.QSegmentSpeakerAssignmentEntity.Companion.segmentSpeakerAssignmentEntity as segmentSpeakerAssignment
 import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
 @Repository
@@ -34,7 +35,28 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
         noteId: String,
         after: Long,
         limit: Int,
-    ): List<InternalTranscriptSegmentProjection> = queryFactory
+        throughSequence: Long?,
+    ): List<InternalTranscriptSegmentProjection> = segmentQuery()
+        .where(
+            transcriptSegment.noteId.eq(noteId),
+            transcriptSegment.sequence.gt(after),
+            throughSequence?.let { transcriptSegment.sequence.loe(it) },
+        )
+        .orderBy(transcriptSegment.sequence.asc())
+        .limit(limit.toLong())
+        .fetch()
+        .map { it.toProjection() }
+
+    override fun findSegmentsByIds(
+        noteId: String,
+        segmentIds: Collection<String>,
+    ): List<InternalTranscriptSegmentProjection> {
+        if (segmentIds.isEmpty()) return emptyList()
+        return segmentQuery().where(transcriptSegment.noteId.eq(noteId), transcriptSegment.id.`in`(segmentIds))
+            .limit(segmentIds.size.toLong()).fetch().map { it.toProjection() }
+    }
+
+    private fun segmentQuery() = queryFactory
         .select(
             QInternalTranscriptSegmentRow(
                 transcriptSegment.id,
@@ -44,14 +66,11 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
                 transcriptSegment.endedAtMs,
                 transcriptSegment.createdAt,
                 transcriptSegment.speakerLabel,
+                segmentSpeakerAssignment.participantId,
             ),
         )
         .from(transcriptSegment)
-        .where(transcriptSegment.noteId.eq(noteId), transcriptSegment.sequence.gt(after))
-        .orderBy(transcriptSegment.sequence.asc())
-        .limit(limit.toLong())
-        .fetch()
-        .map { it.toProjection() }
+        .leftJoin(segmentSpeakerAssignment).on(segmentSpeakerAssignment.segmentId.eq(transcriptSegment.id))
 
     override fun findUpdate(noteId: String): InternalTranscriptUpdateProjection? = updateQuery()
         .where(noteEntity.id.eq(noteId))

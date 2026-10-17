@@ -48,7 +48,7 @@ class SpeakerAssignmentRepositoryImpl(
      * 이름이 `null` 로 나와** 「이름 안 붙임」과 화면에서 섞인다 — 사람이 이미 답한 화자가
      * 다시 「아직 안 봤다」로 세어지는 셈이다.
      */
-    override fun findAssignedByNoteId(noteId: String): List<AssignedSpeakerProjection> {
+    override fun findAssignedByNoteId(noteId: String, labels: Set<String>?): List<AssignedSpeakerProjection> {
         val assignedName = Expressions.stringTemplate("coalesce({0}, {1})", user.name, workspaceGuest.displayName)
         return queryFactory
             .select(
@@ -62,7 +62,7 @@ class SpeakerAssignmentRepositoryImpl(
             .leftJoin(noteParticipantEntity).on(noteParticipantEntity.id.eq(speakerAssignment.participantId))
             .leftJoin(user).on(user.id.eq(noteParticipantEntity.userId))
             .leftJoin(workspaceGuest).on(workspaceGuest.id.eq(noteParticipantEntity.guestId))
-            .where(speakerAssignment.noteId.eq(noteId))
+            .where(speakerAssignment.noteId.eq(noteId), labels?.let { speakerAssignment.speakerLabel.`in`(it) })
             .fetch()
             .map { it.toProjection() }
     }
