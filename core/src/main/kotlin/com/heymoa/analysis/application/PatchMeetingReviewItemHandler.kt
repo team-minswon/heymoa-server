@@ -109,12 +109,16 @@ class PatchMeetingReviewItemHandler(
         changes: List<DecisionChange>,
     ) {
         if (changes.isEmpty()) return
+        val removable = item.decisions.map { it.targetId }.toSet()
         val suggested = suggestions.suggestions(noteId, listOf(item))[item.itemId]
         val replacements = suggested?.replacements.orEmpty().map { it.target.itemId }.toSet()
         val taskChanges = suggested?.taskChanges.orEmpty().associateBy { it.target.itemId }
         reject(
             MeetingReviewRejectReason.DECISION_TARGET_UNKNOWN to
-                changes.any { it.targetId !in replacements && it.targetId !in taskChanges },
+                changes.any {
+                    it.targetId !in replacements && it.targetId !in taskChanges &&
+                        !(it.decision == null && it.targetId in removable)
+                },
         ) { MeetingReviewInvalidException(it) }
         changes.forEach { change ->
             val allowed = if (change.targetId in replacements) {

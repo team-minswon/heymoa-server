@@ -13,6 +13,7 @@ import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.dto.MeetingApprovalResult
+import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
@@ -80,7 +81,7 @@ class ApproveMeetingReviewHandler(
 
     /**
      * 포함된 검토 항목에서 사람이 끝내기(END)로 저장한 노드입니다. 제외된 항목은 노드가 되지 않아 대체할 것이 없습니다.
-     * 선택은 저장 때 그 항목의 현재 대체 제안만 받았고 검토본이 생긴 뒤에는 분석을 다시 요청할 수 없으므로, 제안에 없는 대상이나
+     * 재분석으로 사라진 제안의 선택은 충돌로 돌려주며, 선택을 지운 뒤 다시 확정할 수 있습니다.
      * 이 프로젝트에 없는 노드는 불변식 위반입니다. 다른 확정이 먼저 끝낸 노드는 [MeetingReviewItemRecord.end] 가 건너뜁니다.
      */
     private fun endTargets(
@@ -92,9 +93,7 @@ class ApproveMeetingReviewHandler(
         return included.flatMap { item ->
             val replaced = suggested[item.itemId]?.replacements.orEmpty().map { it.target.itemId }.toSet()
             item.decisions.filter { it.decision == MeetingSuggestionDecision.END }.map { decision ->
-                check(decision.targetId in replaced) {
-                    "끝내기로 저장한 대상이 현재 대체 제안에 없습니다: itemId=${item.itemId}, targetId=${decision.targetId}"
-                }
+                if (decision.targetId !in replaced) throw ProjectKnowledgeConflictException()
                 decision.targetId
             }
         }.distinct().map { nodeId ->

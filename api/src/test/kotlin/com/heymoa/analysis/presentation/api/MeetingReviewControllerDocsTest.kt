@@ -101,7 +101,11 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                     1,
                 ),
                 null, false, Assignee.user(DocsFixtures.MEMBER_ID), due,
-                listOf(ReviewDecision(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, MeetingSuggestionDecision.KEEP, draft)),
+                listOf(
+                    ReviewDecision(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, MeetingSuggestionDecision.KEEP, draft),
+                    ReviewDecision("0K9GVJT2C4Q22", MeetingSuggestionDecision.END),
+                    ReviewDecision("0K9GVJT2C4Q23", MeetingSuggestionDecision.APPLIED),
+                ),
             ),
         ),
     )
@@ -188,7 +192,15 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
     @Test fun `멤버의 저장 검토본 조회를 문서화합니다`() {
         every { get(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns snapshot
         perform("getMeetingReview", HttpMethod.GET, expected = 200)
-        verify(exactly = 1) { get(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
+        every { suggestions.suggestions(any(), any()) } returns emptyMap()
+        mockMvc.perform(request(HttpMethod.GET, "/v1/notes/{noteId}/meeting-review", DocsFixtures.NOTE_ID))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.items[0].replacements").isEmpty)
+            .andExpect(jsonPath("$.data.items[0].taskChanges").isEmpty)
+            .andExpect(jsonPath("$.data.items[0].decisions[1].targetId").value("0K9GVJT2C4Q22"))
+            .andExpect(jsonPath("$.data.items[0].decisions[1].decision").value("END"))
+            .andExpect(jsonPath("$.data.items[0].decisions[2].decision").value("APPLIED"))
+        verify(exactly = 2) { get(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
     }
 
     @Test fun `사람 추가 요청과 새 검토본 버전을 문서화합니다`() {
@@ -418,7 +430,15 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         )
         val result = mockMvc.perform(builder).andExpect(status().`is`(expected))
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-        if (failure == null) result.andExpect(jsonPath("$.data.reviewVersion").value(2))
+        if (failure == null) {
+            result.andExpect(jsonPath("$.data.reviewVersion").value(2))
+                .andExpect(
+                    jsonPath("$.data.items[0].decisions[0].targetId").value(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID),
+                )
+                .andExpect(jsonPath("$.data.items[0].decisions[0].decision").value("KEEP"))
+                .andExpect(jsonPath("$.data.items[0].decisions[0].taskChange.expectedRevision").value(2))
+                .andExpect(jsonPath("$.data.items[0].decisions[0].taskChange.due.value").isEmpty)
+        }
         result.andDo(
             document(
                 identifier = "${operation}_${failure ?: "Success"}",

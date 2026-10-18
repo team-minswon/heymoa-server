@@ -76,7 +76,14 @@ class CaptureMeetingAnalysisRequestHandler(
             else -> primary == null
         }
         if (!ready) return false
-        capture(userId, noteId, requestId, stage)
+        val requestedStage = if (stage == MeetingAnalysisStage.ITEM_ENRICHMENT &&
+            MeetingAnalysisRegion.RELATIONS in primary?.requestedRegions.orEmpty()
+        ) {
+            enrichmentStage(flow.flow(noteId))
+        } else {
+            stage
+        }
+        capture(userId, noteId, requestId, requestedStage)
         return true
     }
 
@@ -92,16 +99,8 @@ class CaptureMeetingAnalysisRequestHandler(
         val stage = when {
             current.status in RETRYABLE -> MeetingAnalysisStage.SUMMARY_FIRST
 
-            current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) -> {
-                val relationsSucceeded = current.regions.any {
-                    it.region == MeetingAnalysisRegion.RELATIONS && it.state == MeetingAnalysisRegionState.SUCCEEDED
-                }
-                if (relationsSucceeded) {
-                    MeetingAnalysisStage.ITEM_ENRICHMENT_RETRY
-                } else {
-                    MeetingAnalysisStage.ITEM_ENRICHMENT
-                }
-            }
+            current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) ->
+                enrichmentStage(current)
 
             current.status == MeetingAnalysisFlowStatus.REVIEWABLE && flow.relationsRetryable(noteId) &&
                 diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED ->
@@ -110,6 +109,18 @@ class CaptureMeetingAnalysisRequestHandler(
             else -> throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
         }
         return capture(userId, noteId, requestId, stage)
+    }
+
+    /** 옛 요청 A 가 성공한 관계는 자동 B 와 담당 재시도 모두 대체하지 않습니다. */
+    private fun enrichmentStage(current: MeetingAnalysisFlow): MeetingAnalysisStage {
+        val relationsSucceeded = current.regions.any {
+            it.region == MeetingAnalysisRegion.RELATIONS && it.state == MeetingAnalysisRegionState.SUCCEEDED
+        }
+        return if (relationsSucceeded) {
+            MeetingAnalysisStage.ITEM_ENRICHMENT_RETRY
+        } else {
+            MeetingAnalysisStage.ITEM_ENRICHMENT
+        }
     }
 
     private fun enrichmentRetryable(noteId: String, current: MeetingAnalysisFlow): Boolean {
