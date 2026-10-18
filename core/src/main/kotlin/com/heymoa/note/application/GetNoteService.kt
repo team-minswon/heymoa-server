@@ -17,7 +17,7 @@ class GetNoteService(
         return NoteResult.from(
             note,
             project,
-            meetingStarterHandler.resolve(note),
+            meetingStarterHandler.resolve(note, project.workspaceId),
             noteQueryDao.findTimingSnapshotByNoteId(noteId),
             noteParticipantHandler.resolve(noteId),
         )

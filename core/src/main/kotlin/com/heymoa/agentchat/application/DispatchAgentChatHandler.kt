@@ -8,7 +8,7 @@ import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApprovalDecision
 import com.heymoa.shared.domain.SERVICE_ZONE
-import com.heymoa.user.application.UserNameHandler
+import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -27,7 +27,7 @@ import java.time.format.DateTimeFormatter
 class DispatchAgentChatHandler(
     private val agentChatAiClient: AgentChatAiPort,
     private val toolCredentialsHandler: ToolCredentialsHandler,
-    private val userNameHandler: UserNameHandler,
+    private val memberNames: WorkspaceMemberNameHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val clock: Clock,
     private val messageRepository: AgentChatMessageRepository,
@@ -50,7 +50,7 @@ class DispatchAgentChatHandler(
             workspaceId = workspaceId,
             noteIds = scope.idsOf(ScopeRefKind.NOTE),
             projectIds = scope.idsOf(ScopeRefKind.PROJECT),
-            requestedBy = userNameHandler.requireName(userId),
+            requestedBy = memberNames.requireName(workspaceId, userId),
             requestedByUserId = userId,
             turnId = turnId,
             toolCredentials = credentials,
@@ -77,7 +77,7 @@ class DispatchAgentChatHandler(
             workspaceId = claimed.workspaceId,
             noteIds = claimed.scope.idsOf(ScopeRefKind.NOTE),
             projectIds = claimed.scope.idsOf(ScopeRefKind.PROJECT),
-            requestedBy = userNameHandler.requireName(userId),
+            requestedBy = memberNames.requireName(claimed.workspaceId, userId),
             requestedByUserId = userId,
             turnId = claimed.turnId,
             toolCredentials = credentials,

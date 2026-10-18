@@ -36,7 +36,7 @@ class PatchNoteHandler(
         val result = NoteResult.from(
             saved,
             project,
-            meetingStarterHandler.resolve(saved),
+            meetingStarterHandler.resolve(saved, project.workspaceId),
             noteQueryDao.findTimingSnapshotByNoteId(noteId),
             noteParticipantHandler.resolve(noteId),
         )

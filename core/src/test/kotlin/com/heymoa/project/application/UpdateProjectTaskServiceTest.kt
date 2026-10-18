@@ -47,7 +47,7 @@ class UpdateProjectTaskServiceTest :
             every { projects.save(any()) } answers { firstArg() }
             every { knowledge.saveTask(any()) } answers { firstArg() }
             every { knowledge.saveTaskRevision(any()) } returns mockk()
-            every { assignees.resolve(emptyList()) } returns emptyMap()
+            every { assignees.resolve(emptyList(), any()) } returns emptyMap()
         }
 
         describe("할 일을 수정하면") {

@@ -22,7 +22,7 @@ class MeetingReviewResponseAssembler(
         return MeetingReviewResponse.from(
             noteId,
             snapshot,
-            assignees.resolve(snapshot.items.mapNotNull { it.assignee } + suggestedAssignees),
+            assignees.resolveOnNote(noteId, snapshot.items.mapNotNull { it.assignee } + suggestedAssignees),
             suggested,
             replacementTargets.targets(noteId, suggested.values),
             replacementTargets.taskOrigins(noteId, suggested.values),

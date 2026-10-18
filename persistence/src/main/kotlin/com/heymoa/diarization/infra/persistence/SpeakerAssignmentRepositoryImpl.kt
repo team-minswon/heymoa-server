@@ -3,15 +3,18 @@ package com.heymoa.diarization.infra.persistence
 import com.heymoa.diarization.application.SpeakerAssignmentRepository
 import com.heymoa.diarization.application.dto.AssignedSpeakerProjection
 import com.heymoa.diarization.domain.SpeakerAssignment
+import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.note.infra.persistence.QNoteParticipantEntity.Companion.noteParticipantEntity
-import com.querydsl.core.types.dsl.Expressions
+import com.heymoa.workspace.infra.persistence.MemberNameExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import com.heymoa.diarization.infra.persistence.QSpeakerAssignmentEntity.Companion.speakerAssignmentEntity as speakerAssignment
+import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
 import com.heymoa.user.infra.persistence.QUserEntity.Companion.userEntity as user
 import com.heymoa.workspace.infra.persistence.QWorkspaceGuestEntity.Companion.workspaceGuestEntity as workspaceGuest
+import com.heymoa.workspace.infra.persistence.QWorkspaceMemberEntity.Companion.workspaceMemberEntity as workspaceMember
 
 interface SpeakerAssignmentJpaRepository : JpaRepository<SpeakerAssignmentEntity, String> {
     fun findByNoteIdAndSpeakerLabel(noteId: String, speakerLabel: String): SpeakerAssignmentEntity?
@@ -49,7 +52,8 @@ class SpeakerAssignmentRepositoryImpl(
      * 다시 「아직 안 봤다」로 세어지는 셈이다.
      */
     override fun findAssignedByNoteId(noteId: String): List<AssignedSpeakerProjection> {
-        val assignedName = Expressions.stringTemplate("coalesce({0}, {1})", user.name, workspaceGuest.displayName)
+        // 계정은 이 워크스페이스에서 보이는 이름(표시 이름 → 계정 이름), 아니면 임시 참여자 이름이다(APP-1204)
+        val assignedName = MemberNameExpressions.orGuest(workspaceMember, user.name, workspaceGuest.displayName)
         return queryFactory
             .select(
                 QAssignedSpeakerRow(
@@ -62,6 +66,10 @@ class SpeakerAssignmentRepositoryImpl(
             .leftJoin(noteParticipantEntity).on(noteParticipantEntity.id.eq(speakerAssignment.participantId))
             .leftJoin(user).on(user.id.eq(noteParticipantEntity.userId))
             .leftJoin(workspaceGuest).on(workspaceGuest.id.eq(noteParticipantEntity.guestId))
+            .leftJoin(noteEntity).on(noteEntity.id.eq(speakerAssignment.noteId))
+            .leftJoin(project).on(project.id.eq(noteEntity.projectId))
+            .leftJoin(workspaceMember)
+            .on(workspaceMember.userId.eq(user.id).and(workspaceMember.workspaceId.eq(project.workspaceId)))
             .where(speakerAssignment.noteId.eq(noteId))
             .fetch()
             .map { it.toProjection() }
