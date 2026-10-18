@@ -50,7 +50,7 @@ class AssigneeHandlerIT(
         val assigned = Assignee.speaker(f.noteId, "S1")
         val unassigned = Assignee.speaker(f.noteId, "S2")
 
-        val resolved = assignees.resolve(listOf(assigned, unassigned))
+        val resolved = assignees.resolve(listOf(assigned, unassigned), f.workspaceId)
 
         assertThat(resolved[assigned])
             .isEqualTo(ResolvedAssignee.Person(AssigneeType.USER, f.userId, f.user.name, f.user.image))
@@ -68,7 +68,7 @@ class AssigneeHandlerIT(
         fixtures.member(f.workspace, withPhoto)
         val userId = requireNotNull(withPhoto.id)
 
-        val resolved = assignees.resolve(listOf(Assignee.user(userId)))
+        val resolved = assignees.resolve(listOf(Assignee.user(userId)), f.workspaceId)
 
         assertThat(resolved[Assignee.user(userId)])
             .isEqualTo(
@@ -79,6 +79,26 @@ class AssigneeHandlerIT(
                     "https://cdn.example.com/avatars/hong.png",
                 ),
             )
+    }
+
+    /** APP-1204. 계정 이름은 구글이 정해 못 고치므로, 워크스페이스가 정한 이름이 그 워크스페이스에서만 보여야 합니다. */
+    @Test
+    fun `사람 담당 이름은 그 워크스페이스의 표시 이름이고 다른 워크스페이스에서는 계정 이름입니다`() {
+        val f = fixtures.memberWithNote()
+        val shark = fixtures.user(name = "상어")
+        fixtures.member(f.workspace, shark, displayName = "김민수")
+        val other = fixtures.workspace("다른 워크스페이스")
+        fixtures.member(other, shark)
+        val assignee = Assignee.user(requireNotNull(shark.id))
+
+        assertThat((assignees.resolve(listOf(assignee), f.workspaceId)[assignee] as ResolvedAssignee.Person).name)
+            .isEqualTo("김민수")
+        assertThat(
+            (assignees.resolve(listOf(assignee), requireNotNull(other.id))[assignee] as ResolvedAssignee.Person).name,
+        )
+            .isEqualTo("상어")
+        assertThat((assignees.resolveOnNote(f.noteId, listOf(assignee))[assignee] as ResolvedAssignee.Person).name)
+            .isEqualTo("김민수")
     }
 
     @Test
@@ -106,7 +126,7 @@ class AssigneeHandlerIT(
         )
         val assignee = Assignee.speaker(f.noteId, "S1")
 
-        val resolved = assignees.resolve(listOf(assignee))
+        val resolved = assignees.resolve(listOf(assignee), f.workspaceId)
 
         assertThat(
             resolved[assignee],
@@ -148,7 +168,7 @@ class AssigneeHandlerIT(
         )
         val assignee = Assignee.speaker(f.noteId, "S1")
 
-        val resolved = assignees.resolve(listOf(assignee))
+        val resolved = assignees.resolve(listOf(assignee), f.workspaceId)
 
         assertThat(resolved[assignee]).isEqualTo(ResolvedAssignee.SpeakerLabel(f.noteId, "S1"))
     }
@@ -160,7 +180,7 @@ class AssigneeHandlerIT(
         statistics.isStatisticsEnabled = true
         fun queriesToResolve(assignees: List<Assignee>): Long {
             val before = statistics.queryExecutionCount
-            val resolved = this.assignees.resolve(assignees)
+            val resolved = this.assignees.resolve(assignees, workspaceId = null)
             val queries = statistics.queryExecutionCount - before
             assertThat(resolved.values).allMatch { it is ResolvedAssignee.Person }
             return queries

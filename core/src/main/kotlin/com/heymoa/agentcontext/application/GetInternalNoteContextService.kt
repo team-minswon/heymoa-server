@@ -102,7 +102,7 @@ class GetInternalNoteContextService(
                 TaskLine(task.content, task.assignee, task.due?.toString(), task.taskStatus.label())
             }
         }
-        val resolved = assignees.resolve(lines.mapNotNull { it.assignee })
+        val resolved = assignees.resolveOnNote(noteId, lines.mapNotNull { it.assignee })
         val actionItems = lines.joinToString("\n") { line ->
             val details = listOfNotNull(
                 line.assignee?.let { resolved[it] }?.let { "담당 ${it.displayName()}" },
@@ -150,7 +150,7 @@ class GetInternalNoteContextService(
                 person?.let { requireNotNull(p.id) to it }
             }.toMap()
         }
-        val names = assignees.resolve(people.values)
+        val names = assignees.resolveOnNote(noteId, people.values)
         return { segment ->
             val participantId = segment.assignedParticipantId ?: segment.speakerLabel?.let { byLabel[it] }
             val assignedName = participantId?.let { people[it] }?.let { names[it]?.displayName() }

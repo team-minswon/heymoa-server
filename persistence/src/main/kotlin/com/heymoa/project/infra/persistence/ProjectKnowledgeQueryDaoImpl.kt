@@ -272,7 +272,8 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
             .orderBy(task.id.asc())
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
         val evidence = if (withEvidence && rows.isNotEmpty()) taskEvidence(rows.map { it.id }) else emptyMap()
-        val resolved = assignees.resolve(rows.mapNotNull { it.assignee?.toDomain() })
+        val workspaceId = query.select(project.workspaceId).from(project).where(project.id.eq(projectId)).fetchOne()
+        val resolved = assignees.resolve(rows.mapNotNull { it.assignee?.toDomain() }, workspaceId)
         return rows.map { row ->
             ProjectKnowledgeItem(
                 KnowledgeReference(row.id, row.revision),

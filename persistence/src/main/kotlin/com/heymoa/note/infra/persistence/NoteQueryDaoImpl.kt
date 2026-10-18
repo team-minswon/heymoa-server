@@ -11,6 +11,7 @@ import com.heymoa.note.infra.persistence.QNoteParticipantEntity.Companion.notePa
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
+import com.heymoa.workspace.infra.persistence.MemberNameExpressions
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
@@ -19,6 +20,7 @@ import java.time.Instant
 import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
 import com.heymoa.user.infra.persistence.QUserEntity.Companion.userEntity as user
 import com.heymoa.workspace.infra.persistence.QWorkspaceGuestEntity.Companion.workspaceGuestEntity as workspaceGuest
+import com.heymoa.workspace.infra.persistence.QWorkspaceMemberEntity.Companion.workspaceMemberEntity as workspaceMember
 
 @Repository
 class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao {
@@ -34,7 +36,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         noteEntity.meetingStatus,
         noteEntity.meetingStartedAt,
         noteEntity.meetingStartedById,
-        user.name,
+        // 회의를 시작한 사람도 이 워크스페이스에서 보이는 이름으로 그린다(APP-1204)
+        MemberNameExpressions.effective(workspaceMember, user.name),
         user.email,
         user.image,
         sortedAt,
@@ -64,6 +67,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
             .from(noteEntity)
             .join(project).on(project.id.eq(noteEntity.projectId))
             .leftJoin(user).on(user.id.eq(noteEntity.meetingStartedById))
+            .leftJoin(workspaceMember)
+            .on(workspaceMember.userId.eq(user.id).and(workspaceMember.workspaceId.eq(project.workspaceId)))
             .where(condition, olderThan(after))
             .orderBy(sortedAt.desc(), noteEntity.id.desc())
         if (limit != null) query.limit(limit + 1L)
@@ -135,7 +140,10 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
      */
     override fun findParticipantsByNoteIds(noteIds: List<String>): List<NoteParticipantProjection> {
         if (noteIds.isEmpty()) return emptyList()
-        val displayName = Expressions.stringTemplate("coalesce({0}, {1})", user.name, workspaceGuest.displayName)
+        // 계정 참여자는 이 워크스페이스에서 보이는 이름(표시 이름, 없으면 계정 이름)이다(APP-1204).
+        // 멤버십도 leftJoin 이다 — 떠난 사람은 표시 이름이 없으니 계정 이름으로 남는다.
+        val userName = MemberNameExpressions.effective(workspaceMember, user.name)
+        val displayName = MemberNameExpressions.orGuest(workspaceMember, user.name, workspaceGuest.displayName)
         return queryFactory
             .select(
                 QNoteParticipantRow(
@@ -143,7 +151,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                     noteParticipantEntity.noteId,
                     user.id,
                     workspaceGuest.id,
-                    user.name,
+                    userName,
                     workspaceGuest.displayName,
                     user.email,
                     user.image,
@@ -152,6 +160,10 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
             .from(noteParticipantEntity)
             .leftJoin(user).on(user.id.eq(noteParticipantEntity.userId))
             .leftJoin(workspaceGuest).on(workspaceGuest.id.eq(noteParticipantEntity.guestId))
+            .join(noteEntity).on(noteEntity.id.eq(noteParticipantEntity.noteId))
+            .join(project).on(project.id.eq(noteEntity.projectId))
+            .leftJoin(workspaceMember)
+            .on(workspaceMember.userId.eq(user.id).and(workspaceMember.workspaceId.eq(project.workspaceId)))
             .where(noteParticipantEntity.noteId.`in`(noteIds))
             // 계정 참여자와 임시 참여자가 한 목록에 섞이므로 채워진 쪽 이름으로 정렬한다.
             // user.name 만 쓰면 임시 참여자가 전부 NULL 이라 한 덩어리로 몰린다.

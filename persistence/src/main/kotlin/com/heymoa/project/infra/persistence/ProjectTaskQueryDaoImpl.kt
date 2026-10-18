@@ -92,7 +92,13 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
      */
     private fun assignedTo(workspaceId: String, projectId: String?, userId: String): BooleanExpression {
         // 지워진 계정이면 담당이 null 로 풀리므로 어느 할 일도 그 계정 것이 아니다. 저장된 id 만 보면 담당 null 인 행이 걸린다.
-        if (assignees.resolve(listOf(Assignee.user(userId))).isEmpty()) return Expressions.FALSE.isTrue
+        if (assignees.resolve(
+                listOf(Assignee.user(userId)),
+                workspaceId = null,
+            ).isEmpty()
+        ) {
+            return Expressions.FALSE.isTrue
+        }
         val stored = task.assignee.type.eq(AssigneeType.USER).and(task.assignee.id.eq(userId))
         val pairs = query.select(task.assignee.id, task.assignee.label).distinct()
             .from(task).join(project).on(project.id.eq(task.projectId))
@@ -105,7 +111,7 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
             .map {
                 Assignee.speaker(requireNotNull(it.get(task.assignee.id)), requireNotNull(it.get(task.assignee.label)))
             }
-        val mine = assignees.resolve(pairs).filter { (_, resolved) ->
+        val mine = assignees.resolve(pairs, workspaceId = null).filter { (_, resolved) ->
             resolved is ResolvedAssignee.Person && resolved.type == AssigneeType.USER && resolved.id == userId
         }.keys
         if (mine.isEmpty()) return stored
@@ -138,14 +144,15 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         limit: Int? = null,
         order: Array<OrderSpecifier<*>> = arrayOf(task.id.asc()),
     ): List<ProjectTaskResult> {
-        val select = query.select(task, project.name)
+        val select = query.select(task, project.name, project.workspaceId)
             .from(task)
             .join(project).on(project.id.eq(task.projectId))
             .where(*condition)
             .orderBy(*order)
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
         val tasks = rows.mapNotNull { it.get(task)?.toDomain() }
-        val resolved = assignees.resolve(tasks.mapNotNull { it.assignee })
+        // 한 프로젝트나 한 워크스페이스로 거른 조회라 모든 행이 같은 워크스페이스다
+        val resolved = assignees.resolve(tasks.mapNotNull { it.assignee }, rows.firstOrNull()?.get(project.workspaceId))
         return rows.mapNotNull { row ->
             val found = row.get(task)?.toDomain() ?: return@mapNotNull null
             ProjectTaskResult.from(found, row.get(project.name).orEmpty(), resolved)
@@ -159,7 +166,8 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
             .orderBy(revision.revision.asc())
             .fetch()
         val revisions = rows.map { it.toDomain() }
-        val resolved = assignees.resolve(revisions.mapNotNull { it.assignee })
+        val workspaceId = query.select(project.workspaceId).from(project).where(project.id.eq(projectId)).fetchOne()
+        val resolved = assignees.resolve(revisions.mapNotNull { it.assignee }, workspaceId)
         return revisions.map { ProjectTaskRevisionResult.from(it, resolved) }
     }
 }

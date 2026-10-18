@@ -3,6 +3,8 @@ package com.heymoa.notification.infra.persistence
 import com.heymoa.notification.application.NotificationQueryDao
 import com.heymoa.notification.application.dto.NotificationProjection
 import com.heymoa.user.infra.persistence.QUserEntity
+import com.heymoa.workspace.infra.persistence.MemberNameExpressions
+import com.heymoa.workspace.infra.persistence.QWorkspaceMemberEntity
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -20,6 +22,7 @@ class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Noti
         afterId: String?,
     ): List<NotificationProjection> {
         val inviter = QUserEntity("inviter")
+        val inviterMember = QWorkspaceMemberEntity("inviterMember")
 
         return queryFactory
             .select(
@@ -33,7 +36,8 @@ class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Noti
                     workspaceInvitation.role,
                     workspace.id,
                     workspace.name,
-                    inviter.name,
+                    // 초대한 사람은 그 워크스페이스에서 보이는 이름으로 보인다(APP-1204)
+                    MemberNameExpressions.effective(inviterMember, inviter.name),
                     workspaceInvitation.expiresAt,
                 ),
             )
@@ -41,6 +45,8 @@ class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Noti
             .join(workspaceInvitation).on(workspaceInvitation.id.eq(notification.resourceId))
             .join(workspace).on(workspace.id.eq(workspaceInvitation.workspaceId))
             .join(inviter).on(inviter.id.eq(workspaceInvitation.inviterUserId))
+            .leftJoin(inviterMember)
+            .on(inviterMember.userId.eq(inviter.id).and(inviterMember.workspaceId.eq(workspace.id)))
             .where(notification.userId.eq(userId), olderThan(afterCreatedAt, afterId))
             .orderBy(notification.createdAt.desc(), notification.id.desc())
             .limit(limit)
