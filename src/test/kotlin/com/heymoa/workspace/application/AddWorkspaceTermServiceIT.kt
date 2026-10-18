@@ -84,4 +84,28 @@ class AddWorkspaceTermServiceIT(
         ).isInstanceOf(TermLimitExceededException::class.java)
         assertThat(terms.countByWorkspaceId(workspaceId)).isEqualTo(WorkspaceTerm.MAX_COUNT)
     }
+
+    @Test
+    fun `같은 용어를 동시에 지워도 둘 다 성공한다`() {
+        val workspace = fixtures.workspace()
+        val user = fixtures.user().also { fixtures.member(workspace, it) }
+        val workspaceId = requireNotNull(workspace.id)
+        val userId = requireNotNull(user.id)
+        val termId = add(AddWorkspaceTermCommand(userId, workspaceId, "Kafka")).term.termId
+
+        val start = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        val results = List(2) {
+            pool.submit<Result<Unit>> {
+                start.await()
+                runCatching { delete(userId, workspaceId, termId) }
+            }
+        }
+        start.countDown()
+        val outcomes = results.map { it.get(30, TimeUnit.SECONDS) }
+        pool.shutdown()
+
+        assertThat(outcomes.map { it.exceptionOrNull() }).containsOnlyNulls()
+        assertThat(terms.countByWorkspaceId(workspaceId)).isZero()
+    }
 }

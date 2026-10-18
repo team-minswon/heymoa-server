@@ -17,7 +17,7 @@ class ProjectTermEntity private constructor(
     val projectId: String,
     @Column(length = TermText.MAX_LENGTH, nullable = false, updatable = false)
     val term: String,
-    @Column(length = 80, nullable = false, updatable = false)
+    @Column(length = TermText.MAX_KEY_LENGTH, nullable = false, updatable = false)
     val normalizedTerm: String,
 ) : AuditableJpaEntity() {
     @Id

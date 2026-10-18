@@ -24,8 +24,9 @@ class AddWorkspaceTermService(
 
     @Transactional
     operator fun invoke(command: AddWorkspaceTermCommand): AddedWorkspaceTerm {
-        workspaceAccessHandler.requireMember(command.workspaceId, command.userId)
+        // 잠근 뒤에 멤버인지 본다 — 멤버십 변경(추방)이 같은 행을 잠그므로, 추방이 끝난 사람의 요청이 잠금을 기다렸다 저장하지 못한다
         workspaceRepository.findByIdForUpdate(command.workspaceId) ?: throw WorkspaceNotFoundException()
+        workspaceAccessHandler.requireMember(command.workspaceId, command.userId)
 
         val term = WorkspaceTerm.create(command.workspaceId, command.term)
         workspaceTermRepository.findByWorkspaceIdAndKey(command.workspaceId, term.key)?.let {
