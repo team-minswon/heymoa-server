@@ -1,6 +1,8 @@
 package com.heymoa.transcription.infra.soniox
 
+import ch.qos.logback.classic.Level
 import com.heymoa.shared.infra.TranscriptionProperties
+import com.heymoa.support.log.LogCapture
 import com.heymoa.transcription.application.dto.TranscriptionContext
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -46,6 +48,35 @@ class SonioxRealtimeMessageCodecTest :
 
                 message shouldContain
                     """"context":{"general":[{"key":"project","value":"주간"}],"text":"배경","terms":["핀볼"]}"""
+            }
+
+            it("전역 힌트까지 합친 전체 길이가 상한을 넘으면 안건·용어·배경 순으로 줄이고 값은 로그에 안 남긴다") {
+                val capped = soniox.copy(
+                    context = TranscriptionProperties.ContextProperties(
+                        text = "전역배경",
+                        terms = listOf("전역용어"),
+                        maxChars = 22,
+                    ),
+                )
+                LogCapture(SonioxRealtimeMessageCodec::class).use { logs ->
+                    val message = codec.configure(
+                        capped,
+                        16_000,
+                        1,
+                        TranscriptionContext(
+                            general = listOf("project" to "주간", "agenda" to "안건".repeat(10)),
+                            terms = listOf("핀볼", "결제"),
+                            text = "배경",
+                        ),
+                    )
+
+                    message shouldNotContain "안건"
+                    message shouldContain """"terms":["핀볼","결제"]"""
+                    message shouldNotContain "전역용어"
+                    message shouldContain """"text":"전역배경\n배경""""
+                    logs.lines("전사 맥락 상한 적용", Level.WARN).single() shouldBe
+                        "전사 맥락 상한 적용: beforeChars=50, afterChars=20, droppedTermCount=1"
+                }
             }
 
             it("맥락이 비면 context 를 키째 싣지 않는다") {
