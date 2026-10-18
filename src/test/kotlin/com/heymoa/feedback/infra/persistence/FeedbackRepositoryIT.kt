@@ -36,7 +36,7 @@ class FeedbackRepositoryIT(
         )
     }
 
-    private fun mark(userId: String, at: Instant = now) = tx.execute { feedbacks.markAnswersSeen(userId, at) }
+    private fun mark(userId: String) = tx.execute { feedbacks.markAnswersSeen(userId) }
 
     private fun seen(userId: String) = feedbacks.findRecentByUserId(userId, 50).associate { it.id to it.answerSeen }
 
@@ -63,19 +63,19 @@ class FeedbackRepositoryIT(
         answer(id, now.minusSeconds(60))
         assertThat(mark(me)).isEqualTo(1)
 
-        assertThat(mark(me, now.plusSeconds(1))).isZero()
+        assertThat(mark(me)).isZero()
 
-        answer(id, now.plusSeconds(30))
+        answer(id, now.plusSeconds(30)) // 운영자가 답을 고쳐 답변 시각이 늦어졌다
         assertThat(seen(me)[id]).isFalse()
-        assertThat(mark(me, now.plusSeconds(60))).isEqualTo(1)
+        assertThat(mark(me)).isEqualTo(1)
         assertThat(seen(me)[id]).isTrue()
     }
 
     @Test
-    fun `답변 시각이 앱 시계보다 늦어도 읽음이 선다`() {
+    fun `답변 시각이 DB 의 지금보다 늦어도 읽음이 선다`() {
         val me = requireNotNull(fixtures.user().id)
         val id = feedback(me)
-        answer(id, now.plusSeconds(5))
+        answer(id, now.plusSeconds(3600))
 
         assertThat(mark(me)).isEqualTo(1)
 

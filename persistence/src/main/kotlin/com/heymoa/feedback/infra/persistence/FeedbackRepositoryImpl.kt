@@ -4,7 +4,6 @@ import com.heymoa.feedback.application.FeedbackRepository
 import com.heymoa.feedback.domain.Feedback
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Repository
-import java.time.Instant
 
 @Repository
 class FeedbackRepositoryImpl(private val feedbackJpaRepository: FeedbackJpaRepository) : FeedbackRepository {
@@ -15,5 +14,5 @@ class FeedbackRepositoryImpl(private val feedbackJpaRepository: FeedbackJpaRepos
     override fun findRecentByUserId(userId: String, limit: Int): List<Feedback> =
         feedbackJpaRepository.findByUserIdOrderByIdDesc(userId, PageRequest.of(0, limit)).map { it.toDomain() }
 
-    override fun markAnswersSeen(userId: String, now: Instant): Int = feedbackJpaRepository.markAnswersSeen(userId, now)
+    override fun markAnswersSeen(userId: String): Int = feedbackJpaRepository.markAnswersSeen(userId)
 }
