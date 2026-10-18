@@ -48,6 +48,18 @@ class TranscriptionContextTest :
                 context.capped(maxChars = 10).text shouldBe "a"
             }
 
+            it("general 만으로 넘치면 뒤의 항목부터 뺀다") {
+                val context = TranscriptionContext(
+                    listOf("project" to "주간", "participants" to "가".repeat(50)),
+                    listOf("용어"),
+                    "배경",
+                )
+                val capped = context.capped(maxChars = 20)
+                capped.general shouldBe listOf("project" to "주간")
+                capped.terms shouldBe emptyList()
+                capped.text shouldBe null
+            }
+
             it("배경이 모자라면 null 로 둔다") {
                 val context = TranscriptionContext(general.take(2), emptyList(), "배경")
                 context.capped(maxChars = 17).text shouldBe null

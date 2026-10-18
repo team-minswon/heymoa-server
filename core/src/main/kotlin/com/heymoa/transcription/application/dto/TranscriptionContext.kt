@@ -44,7 +44,14 @@ data class TranscriptionContext(
             val cut = text.take(room).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
             result = result.copy(text = cut.takeIf { it.isNotBlank() })
         }
-        return result
+        // 마지막 수단. general 만으로 넘치면(참석자가 아주 많은 경우) 뒤의 항목부터 뺀다 — 업체가 연결을 거절하는 것보다 낫다
+        val keptGeneral = result.general.toMutableList()
+        while (result.copy(general = keptGeneral).totalChars > maxChars &&
+            keptGeneral.isNotEmpty()
+        ) {
+            keptGeneral.removeLast()
+        }
+        return result.copy(general = keptGeneral)
     }
 
     companion object {

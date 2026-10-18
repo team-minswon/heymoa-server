@@ -267,7 +267,7 @@ class SonioxBranch(
         metrics.providerConnectSucceeded()
         metrics.providerStreamOpened()
         connection = opened
-        broken = null
+        // broken 을 여기서 지우지 않는다. connect 가 돌아오기 전에 온 업체 오류(맥락 거절)를 잃는다. dropStream 이 이미 지웠다
         finished = CountDownLatch(1)
         lastSentAtNanos = nanoTime()
     }
@@ -373,13 +373,13 @@ class SonioxBranch(
                         event.type,
                     )
                     broken = CONTEXT_REJECTED_REASON
-                } else {
+                } else if (broken != CONTEXT_REJECTED_REASON) {
                     broken = "providerError:${event.code}:${event.type}"
                 }
 
                 is SonioxRealtimeTranscriptionEvent.Closed -> if (finishing) {
                     finished.countDown()
-                } else {
+                } else if (broken != CONTEXT_REJECTED_REASON) {
                     broken = "providerClosed:${event.statusCode}"
                 }
             }
@@ -387,8 +387,9 @@ class SonioxBranch(
     }
 
     /**
-     * 맥락을 싣은 스트림이 한 번도 답하기 전에 업체가 요청 오류(400)를 보냈다. 업체가 오류 원인을 따로 알리지 않아 맥락 때문이라고
-     * 단정할 수는 없지만, 맥락 없이 한 번 다시 열어 보는 비용은 연결 하나다. [lock] 안에서 부른다.
+     * 회의 맥락([contextOf])을 싣은 스트림이 한 번도 답하기 전에 업체가 요청 오류(400)를 보냈다. 업체가 오류 원인을 따로 알리지 않아 맥락 때문이라고
+     * 단정할 수는 없지만, 맥락 없이 한 번 다시 열어 보는 비용은 연결 하나다. 운영자가 정한 전역 힌트(`SONIOX_CONTEXT_*`)는
+     * 빼지 않는다 — 회의 맥락이 비었으면 재시도하지 않는다. [lock] 안에서 부른다.
      */
     private fun rejectsContext(event: SonioxRealtimeTranscriptionEvent.Error): Boolean =
         !contextRejected && streamHasContext && !streamAnswered && event.code == BAD_REQUEST_CODE

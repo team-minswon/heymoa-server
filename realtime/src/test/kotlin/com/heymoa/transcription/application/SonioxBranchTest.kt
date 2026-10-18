@@ -88,6 +88,10 @@ class SonioxBranchTest :
 
             @Volatile
             var failConnects = 0
+
+            /** 다음 연결이 돌아오기 전에 업체가 이 오류를 먼저 보낸다(설정을 읽자마자 거절하는 업체). */
+            @Volatile
+            var errorBeforeConnectReturns: SonioxRealtimeTranscriptionEvent.Error? = null
             var finishAnswerAfter: Duration? = Duration.ZERO
             val scheduler = Executors.newSingleThreadScheduledExecutor()
 
@@ -97,7 +101,12 @@ class SonioxBranchTest :
                         failConnects--
                         throw SonioxRealtimeTranscriptionException.Connection("down")
                     }
-                    Stream(arg(3)).also(streams::add).connection
+                    Stream(arg(3)).also(streams::add).also { stream ->
+                        errorBeforeConnectReturns?.let {
+                            errorBeforeConnectReturns = null
+                            stream.onEvent(it)
+                        }
+                    }.connection
                 }
             }
         }
@@ -201,6 +210,44 @@ class SonioxBranchTest :
                         logs.lines("전사 맥락 때문에 연결 거절", Level.WARN).single() shouldBe
                             "전사 맥락 때문에 연결 거절: 맥락 없이 재연결: sessionId=$sessionId, epoch=1, statusCode=400, errorCode=invalid_request"
                     }
+                } finally {
+                    branch.close(Duration.ofSeconds(3))
+                    provider.scheduler.shutdownNow()
+                }
+            }
+
+            it("400 바로 뒤에 닫힘이 와도 거절 사유를 잃지 않는다") {
+                val provider = FakeProvider()
+                val listener = RecordingListener()
+                val branch = contextBranch(provider, enabled = true, listener) { meeting }
+                try {
+                    branch.start()
+                    branch.frame(0)
+                    eventually { provider.streams.size == 1 }
+                    provider.streams[0].answer(badRequest)
+                    provider.streams[0].onEvent(SonioxRealtimeTranscriptionEvent.Closed(1000, "bye"))
+                    provider.streams[0].onEvent(badRequest)
+                    branch.frame(1)
+                    eventually { provider.streams.size == 2 }
+                    verify(exactly = 1) { provider.client.connect(any(), any(), TranscriptionContext.EMPTY, any()) }
+                    listener.states shouldBe emptyList()
+                } finally {
+                    branch.close(Duration.ofSeconds(3))
+                    provider.scheduler.shutdownNow()
+                }
+            }
+
+            it("연결이 돌아오기 전에 400 이 와도 그 연결에 소리를 보내지 않고 맥락 없이 다시 연다") {
+                val provider = FakeProvider().apply { errorBeforeConnectReturns = badRequest }
+                val listener = RecordingListener()
+                val branch = contextBranch(provider, enabled = true, listener) { meeting }
+                try {
+                    branch.start()
+                    branch.frame(0)
+                    eventually { provider.streams.size == 2 }
+                    provider.streams[0].sent.get() shouldBe 0
+                    verify(exactly = 1) { provider.client.connect(any(), any(), TranscriptionContext.EMPTY, any()) }
+                    listener.states shouldBe emptyList()
                 } finally {
                     branch.close(Duration.ofSeconds(3))
                     provider.scheduler.shutdownNow()
