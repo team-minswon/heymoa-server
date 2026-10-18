@@ -7,7 +7,6 @@ import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.NoteAgenda
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.project.domain.Project
-import com.heymoa.project.domain.ProjectTerm
 import com.heymoa.transcription.application.dto.TranscriptionContext
 import com.heymoa.workspace.application.WorkspaceGuestRepository
 import com.heymoa.workspace.application.WorkspaceMemberNameHandler
@@ -28,7 +27,6 @@ class BuildTranscriptionContextHandlerTest :
         val names = mockk<WorkspaceMemberNameHandler>()
         val guests = mockk<WorkspaceGuestRepository>()
         val agendas = mockk<NoteAgendaRepository>()
-        val projectTerms = mockk<ProjectTermRepository>()
         val workspaceTerms = mockk<WorkspaceTermRepository>()
         val handler = BuildTranscriptionContextHandler(
             notes,
@@ -37,12 +35,10 @@ class BuildTranscriptionContextHandlerTest :
             names,
             guests,
             agendas,
-            projectTerms,
             workspaceTerms,
         )
 
         beforeTest {
-            every { projectTerms.findAllByProjectId(any()) } returns emptyList()
             every { workspaceTerms.findAllByWorkspaceId(any()) } returns emptyList()
         }
 
@@ -105,14 +101,12 @@ class BuildTranscriptionContextHandlerTest :
                 every { agendas.findAllByNoteId("N") } returns emptyList()
             }
 
-            it("프로젝트 용어 → 워크스페이스 용어 순으로 싣고 대소문자만 다른 중복은 앞의 것만 남긴다") {
+            it("워크스페이스 용어를 싣고 대소문자만 다른 중복은 앞의 것만 남긴다") {
                 noteWithProject()
-                every { projectTerms.findAllByProjectId("P") } returns
-                    listOf("Kafka", "결제 게이트웨이").map { ProjectTerm.restore("T", "P", it, Instant.EPOCH) }
                 every { workspaceTerms.findAllByWorkspaceId("W") } returns
-                    listOf("KAFKA", "HeyMoa").map { WorkspaceTerm.restore("T", "W", it, Instant.EPOCH) }
+                    listOf("Kafka", "KAFKA", "HeyMoa").map { WorkspaceTerm.restore("T", "W", it, Instant.EPOCH) }
 
-                handler.contextOf("N").terms shouldBe listOf("Kafka", "결제 게이트웨이", "HeyMoa")
+                handler.contextOf("N").terms shouldBe listOf("Kafka", "HeyMoa")
             }
         }
 
