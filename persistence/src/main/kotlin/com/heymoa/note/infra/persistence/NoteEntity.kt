@@ -55,6 +55,14 @@ class NoteEntity private constructor(
     var audioRetained: Boolean = false
         protected set
 
+    @Column(name = "context_topic", length = Note.MAX_CONTEXT_TOPIC_LENGTH)
+    var contextTopic: String? = null
+        protected set
+
+    @Column(name = "context_background", length = Note.MAX_CONTEXT_BACKGROUND_LENGTH)
+    var contextBackground: String? = null
+        protected set
+
     /** 안건 목록 전체의 기준점이다. 노트 모델은 모르는 열이라 안건 저장소의 조건 없는 UPDATE 만 쓴다. */
     @Column(insertable = false, updatable = false)
     val agendaAsOfSequence: Long? = null
@@ -75,6 +83,8 @@ class NoteEntity private constructor(
         meetingStartedById = note.meetingStartedById
         recordingSeal = note.recordingSeal
         audioRetained = note.audioRetained
+        contextTopic = note.contextTopic
+        contextBackground = note.contextBackground
     }
 
     fun toDomain(): Note = Note.restore(
@@ -87,6 +97,8 @@ class NoteEntity private constructor(
         meetingStartedById = meetingStartedById,
         recordingSeal = recordingSeal,
         audioRetained = audioRetained,
+        contextTopic = contextTopic,
+        contextBackground = contextBackground,
         createdAt = createdAt,
         updatedAt = updatedAt,
     )
