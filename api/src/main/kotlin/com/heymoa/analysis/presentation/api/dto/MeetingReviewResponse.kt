@@ -59,8 +59,12 @@ data class MeetingReviewItemResponse(
     val suggestedAssignment: SuggestedAssignmentResponse?,
     val decisions: List<DecisionResponse> = emptyList(),
 ) {
-    /** 현재 제안에서 사라져도 사람이 저장한 선택을 복원합니다. */
-    data class DecisionResponse(val targetId: String, val decision: MeetingSuggestionDecision)
+    /** 현재 제안에서 사라져도 저장된 선택과 초안을 복원합니다. APPLIED는 변경할 수 없는 이력입니다. */
+    data class DecisionResponse(
+        val targetId: String,
+        val decision: MeetingSuggestionDecision,
+        val taskChange: TaskChangeDraftResponse?,
+    )
 
     data class CitationResponse(val segmentId: String, val role: CitationRole)
     data class OriginalProposalResponse(val proposalId: String, val revision: Long)
@@ -178,7 +182,13 @@ data class MeetingReviewItemResponse(
                         assignment.due,
                     )
                 },
-                item.decisions.map { choice -> DecisionResponse(choice.targetId, choice.decision) },
+                item.decisions.map { choice ->
+                    DecisionResponse(
+                        choice.targetId,
+                        choice.decision,
+                        choice.taskChange?.let(TaskChangeDraftResponse::from),
+                    )
+                },
             )
         }
 

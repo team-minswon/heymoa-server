@@ -139,13 +139,14 @@ internal object MeetingReviewDocumentation {
             contractRequired = true,
         ),
         fieldWithPath("$prefix.items[].decisions[].decision")
-            .description("저장된 선택. APPLIED는 이미 적용한 옛 이력입니다")
+            .description("저장된 선택. APPLIED는 이미 적용한 이력이며 변경하거나 다시 적용하지 않습니다")
             .docsField(
                 JsonFieldType.STRING,
                 enumValues = MeetingSuggestionDecision.entries.map { it.name },
                 optional = true,
                 contractRequired = true,
             ),
+        *taskChangeFields("$prefix.items[].decisions[].taskChange", request = false),
         *assigneeFields("$prefix.items[].suggestedAssignment.assignee", "제안한 담당. 없거나 풀 수 없으면 null"),
         dueField("$prefix.items[].suggestedAssignment.due", "제안한 기한. 없으면 null"),
     )
