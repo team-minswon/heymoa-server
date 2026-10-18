@@ -83,7 +83,7 @@ class MeetingReviewIT(
     }
 
     @Test
-    fun `제안에 없는 대상과 제안 종류에 맞지 않는 선택은 거절하고 반영 선택은 할 일을 바꾸지 않으며 null 은 선택을 지웁니다`() {
+    fun `제안에 맞지 않는 선택은 거절하고 이미 적용한 옛 이력은 업무를 바꾸거나 선택을 지우지 않는다`() {
         val s = suggestedMeeting()
         val cases = listOf(
             Triple(
@@ -121,13 +121,14 @@ class MeetingReviewIT(
         assertThat(requireNotNull(knowledge.findTask(s.f.projectId, s.task)).revision).isEqualTo(taskRevision)
         val action = applied.items.single { it.itemId == s.action.itemId }
         assertThat(action.decisions).containsExactly(ReviewDecision(s.task, MeetingSuggestionDecision.APPLIED))
-        val cleared = update(
-            s.userId,
-            s.noteId,
-            action.itemId,
-            command(applied.revision, action, listOf(DecisionChange(s.task, null))),
-        )
-        assertThat(cleared.items.single { it.itemId == action.itemId }.decisions).isEmpty()
+        assertThatThrownBy {
+            update(
+                s.userId,
+                s.noteId,
+                action.itemId,
+                command(applied.revision, action, listOf(DecisionChange(s.task, null))),
+            )
+        }.isInstanceOf(MeetingReviewInvalidException::class.java)
     }
 
     @Test

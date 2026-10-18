@@ -7,6 +7,7 @@ import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.shared.domain.CitationRole
 import jakarta.persistence.Column
 import jakarta.persistence.Embeddable
+import jakarta.persistence.Embedded
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 
@@ -29,11 +30,16 @@ data class ReviewDecisionEmbeddable(
     @Column(name = "target_id", length = 13, nullable = false) val targetId: String,
     @Enumerated(EnumType.STRING) @Column(name = "decision", length = 16, nullable = false)
     val decision: MeetingSuggestionDecision,
+    @Embedded val taskChange: ReviewTaskChangeEmbeddable? = null,
 ) {
-    fun toDomain() = ReviewDecision(targetId, decision)
+    fun toDomain() = ReviewDecision(targetId, decision, taskChange?.toDomain())
 
     companion object {
-        fun from(decision: ReviewDecision) = ReviewDecisionEmbeddable(decision.targetId, decision.decision)
+        fun from(decision: ReviewDecision) = ReviewDecisionEmbeddable(
+            decision.targetId,
+            decision.decision,
+            decision.taskChange?.let(ReviewTaskChangeEmbeddable::from),
+        )
     }
 }
 

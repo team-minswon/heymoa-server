@@ -36,12 +36,13 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var approve: ApproveMeetingReviewService
 
-    private val description = "회의 시작자가 검토본을 확정합니다. 검토본을 동결하고, 포함된 할 일 항목을 할 일로 승격하고, " +
+    private val description = "노트 멤버가 검토본을 확정합니다. 검토본을 동결하고, 포함된 할 일 항목을 할 일로 승격하고, " +
+        "포함 항목에 APPLY로 저장한 기존 할 일 변경 초안을 적용합니다. KEEP·제외 항목과 이미 반영한 APPLIED 이력은 적용하지 않습니다. " +
         "포함 항목의 대체 제안 중 검토에서 끝내기(END)로 저장한 기존 노드의 현재성을 끝내고(다른 확정이 이미 끝낸 노드는 " +
         "건너뜁니다), 최신 분석의 회의 안 관계 중 포함 항목끼리의 관계를 저장하고, 프로젝트 승인 판을 올리는 일을 한 트랜잭션으로 " +
         "씁니다. 할 일이 아닌 포함 항목은 확정된 검토 항목 자체가 지식 노드입니다. 같은 requestId 와 같은 본문의 재전송은 저장한 " +
-        "결과로 수렴합니다. 검토본 판이 달라졌거나 최신 분석 요청의 RELATIONS 성공 결과가 없으면 409, 회의 시작자가 아니면 403, " +
-        "형식 오류는 400 입니다."
+        "결과로 수렴하며 업무를 재적용하지 않습니다. 검토본·대상 업무 판이 달라졌거나 같은 업무를 여러 항목에서 APPLY로 골랐거나 " +
+        "분석이 준비되지 않았으면 전체 변경을 롤백하고 409입니다. 접근 권한이 없으면 거절하며 형식 오류는 400입니다."
 
     @Test
     @WithMockMember

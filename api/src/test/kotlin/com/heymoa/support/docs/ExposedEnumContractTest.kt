@@ -92,7 +92,7 @@ class ExposedEnumContractTest {
             "CONFIRMED",
         )
         assertThat(names<MeetingReviewSummaryStatus>()).containsExactly("SUCCEEDED", "FAILED", "NOT_AVAILABLE")
-        assertThat(names<MeetingSuggestionDecision>()).containsExactly("END", "KEEP", "APPLIED")
+        assertThat(names<MeetingSuggestionDecision>()).containsExactly("END", "KEEP", "APPLIED", "APPLY")
 
         assertThat(names<KnowledgeTaskStatus>()).containsExactly("OPEN", "COMPLETED", "CANCELLED")
         assertThat(names<AssigneeType>()).containsExactly("USER", "GUEST", "SPEAKER_LABEL")
