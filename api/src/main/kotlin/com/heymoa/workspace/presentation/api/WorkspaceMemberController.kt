@@ -6,7 +6,9 @@ import com.heymoa.workspace.application.ChangeWorkspaceMemberRoleService
 import com.heymoa.workspace.application.GetWorkspaceMembersService
 import com.heymoa.workspace.application.LeaveWorkspaceService
 import com.heymoa.workspace.application.RemoveWorkspaceMemberService
+import com.heymoa.workspace.application.RenameWorkspaceMemberService
 import com.heymoa.workspace.presentation.api.dto.ChangeWorkspaceMemberRoleRequest
+import com.heymoa.workspace.presentation.api.dto.RenameWorkspaceMemberRequest
 import com.heymoa.workspace.presentation.api.dto.WorkspaceMemberListResponse
 import com.heymoa.workspace.presentation.api.dto.WorkspaceMemberResponse
 import jakarta.validation.Valid
@@ -25,6 +27,7 @@ class WorkspaceMemberController(
     private val changeWorkspaceMemberRoleService: ChangeWorkspaceMemberRoleService,
     private val removeWorkspaceMemberService: RemoveWorkspaceMemberService,
     private val leaveWorkspaceService: LeaveWorkspaceService,
+    private val renameWorkspaceMemberService: RenameWorkspaceMemberService,
 ) {
     @GetMapping("/v1/workspaces/{workspaceId}/members")
     fun getWorkspaceMembers(
@@ -45,6 +48,21 @@ class WorkspaceMemberController(
     ): ResponseEntity<Unit> {
         changeWorkspaceMemberRoleService(workspaceId, principal.userId, userId, request.role)
         return ResponseEntity.noContent().build()
+    }
+
+    /**
+     * 이 워크스페이스에서 보이는 이름을 고칩니다(APP-1204). 본인은 자기 이름을, ADMIN 은 누구의 이름이든 고칩니다.
+     * 역할 변경이 `PATCH …/members/{userId}` 를 이미 쓰므로 하위 경로로 둡니다 — 같은 경로에 본문 두 모양을 받지 않습니다.
+     */
+    @PatchMapping("/v1/workspaces/{workspaceId}/members/{userId}/display-name")
+    fun renameWorkspaceMember(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable workspaceId: String,
+        @PathVariable userId: String,
+        @Valid @RequestBody request: RenameWorkspaceMemberRequest,
+    ): ResponseEntity<AppResponse<WorkspaceMemberResponse>> {
+        val result = renameWorkspaceMemberService(workspaceId, principal.userId, userId, request.displayName)
+        return ResponseEntity.ok(AppResponse.success(WorkspaceMemberResponse.from(result)))
     }
 
     @DeleteMapping("/v1/workspaces/{workspaceId}/members/{userId}")

@@ -78,7 +78,7 @@ class EndMeetingService(
         return NoteResult.from(
             note,
             project,
-            meetingStarterHandler.resolve(note),
+            meetingStarterHandler.resolve(note, project.workspaceId),
             timing,
             noteParticipantHandler.resolve(noteId),
         )

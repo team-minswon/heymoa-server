@@ -5,14 +5,14 @@ import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.transcription.application.TranscriptionContextPort
 import com.heymoa.transcription.application.dto.TranscriptionContext
-import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.WorkspaceGuestRepository
+import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 /**
  * 연결을 열 때 노트가 이미 아는 것으로 받아쓰기 맥락을 만든다. 사용자가 따로 적지 않아도 프로젝트 이름·회의 제목·참석자 이름·사전
- * 안건 제목이 들어간다. 참석자 이름은 `terms` 에도 넣어 표기를 맞춘다.
+ * 안건 제목이 들어간다. 참석자 이름은 `terms` 에도 넣어 표기를 맞춘다. 계정 참석자는 그 워크스페이스에서 보이는 이름이다(APP-1204).
  *
  * 값이 없는 항목은 키째 뺀다. 안건은 앞의 [MAX_AGENDAS] 개만, 하나는 [MAX_AGENDA_CHARS] 자까지 — `general` 은 짧아야 크게 반영된다.
  */
@@ -21,7 +21,7 @@ class BuildTranscriptionContextHandler(
     private val noteRepository: NoteRepository,
     private val projectRepository: ProjectRepository,
     private val participantRepository: NoteParticipantRepository,
-    private val userRepository: UserRepository,
+    private val memberNames: WorkspaceMemberNameHandler,
     private val guestRepository: WorkspaceGuestRepository,
     private val agendaRepository: NoteAgendaRepository,
 ) : TranscriptionContextPort {
@@ -31,7 +31,8 @@ class BuildTranscriptionContextHandler(
         val project = projectRepository.findById(note.projectId)
 
         val participants = participantRepository.findAllByNoteId(noteId)
-        val userNames = userRepository.findAllByIdIn(participants.mapNotNull { it.userId }).map { it.name }
+        val userIds = participants.mapNotNull { it.userId }
+        val userNames = project?.let { memberNames.namesOf(it.workspaceId, userIds).values.toList() }.orEmpty()
         val guestNames = guestRepository.findAllByIdIn(participants.mapNotNull { it.guestId }).map { it.displayName }
         val names = (userNames + guestNames).distinct()
 

@@ -16,12 +16,14 @@ import com.heymoa.workspace.application.ChangeWorkspaceMemberRoleService
 import com.heymoa.workspace.application.GetWorkspaceMembersService
 import com.heymoa.workspace.application.LeaveWorkspaceService
 import com.heymoa.workspace.application.RemoveWorkspaceMemberService
+import com.heymoa.workspace.application.RenameWorkspaceMemberService
 import com.heymoa.workspace.application.dto.WorkspaceMemberProjection
 import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
 import com.heymoa.workspace.application.exception.SelfRemovalNotAllowedException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
+import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.mockk.every
 import io.mockk.verify
@@ -31,6 +33,7 @@ import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch
+import org.springframework.restdocs.payload.FieldDescriptor
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
@@ -53,6 +56,9 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var leaveWorkspaceService: LeaveWorkspaceService
 
+    @Autowired
+    private lateinit var renameWorkspaceMemberService: RenameWorkspaceMemberService
+
     @Test
     @WithMockMember
     fun `워크스페이스 멤버 목록을 조회한다`() {
@@ -64,6 +70,8 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
                 image = "https://cdn.heymoa.com/profiles/member.png",
                 role = WorkspaceMemberRole.ADMIN,
                 joinedAt = DocsFixtures.OCCURRED_AT,
+                displayName = DocsFixtures.MEMBER_NAME,
+                accountName = ACCOUNT_NAME,
             ),
         )
 
@@ -89,33 +97,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
                                 fieldWithPath("data.members")
                                     .description("멤버 목록. 가입순 정렬")
                                     .docsField(JsonFieldType.ARRAY),
-                                tsidField("data.members[].userId", "멤버 사용자 식별자", DocsFixtures.MEMBER_ID),
-                                fieldWithPath("data.members[].name")
-                                    .description("멤버 이름")
-                                    .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
-                                fieldWithPath("data.members[].email")
-                                    .description("멤버 이메일")
-                                    .docsField(
-                                        JsonFieldType.STRING,
-                                        example = DocsFixtures.MEMBER_EMAIL,
-                                        format = "email",
-                                    ),
-                                fieldWithPath("data.members[].image")
-                                    .description("멤버 프로필 이미지 URL. 등록되지 않은 경우 null")
-                                    .docsField(
-                                        type = JsonFieldType.STRING,
-                                        nullable = true,
-                                        example = "https://cdn.heymoa.com/profiles/member.png",
-                                        format = "uri",
-                                    ),
-                                fieldWithPath("data.members[].role")
-                                    .description("워크스페이스 역할")
-                                    .docsField(
-                                        JsonFieldType.STRING,
-                                        example = "ADMIN",
-                                        enumValues = WorkspaceMemberRole.entries.map { it.name },
-                                    ),
-                                instantField("data.members[].joinedAt", "워크스페이스 가입 시각"),
+                                *memberFields("data.members[]"),
                             ).toTypedArray(),
                         ),
                     ),
@@ -123,6 +105,94 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) { getWorkspaceMembersService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버의 표시 이름을 바꾸고 바뀐 멤버를 돌려준다`() {
+        every {
+            renameWorkspaceMemberService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+                DocsFixtures.MEMBER_NAME,
+            )
+        } returns WorkspaceMemberProjection(
+            userId = DocsFixtures.OTHER_MEMBER_ID,
+            name = DocsFixtures.MEMBER_NAME,
+            email = DocsFixtures.MEMBER_EMAIL,
+            image = "https://cdn.heymoa.com/profiles/member.png",
+            role = WorkspaceMemberRole.MEMBER,
+            joinedAt = DocsFixtures.OCCURRED_AT,
+            displayName = DocsFixtures.MEMBER_NAME,
+            accountName = ACCOUNT_NAME,
+        )
+
+        performRename(renameBody(DocsFixtures.MEMBER_NAME))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.name").value(DocsFixtures.MEMBER_NAME))
+            .andExpect(jsonPath("$.data.displayName").value(DocsFixtures.MEMBER_NAME))
+            .andExpect(jsonPath("$.data.accountName").value(ACCOUNT_NAME))
+            .andDo(
+                document(
+                    identifier = "renameWorkspaceMember_Success",
+                    resourceDetails = renameResource("WorkspaceMemberResponse"),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("workspaceId", "워크스페이스 식별자", DocsFixtures.WORKSPACE_ID),
+                            tsidParameter("userId", "이름을 바꿀 멤버의 사용자 식별자", DocsFixtures.OTHER_MEMBER_ID),
+                        ),
+                        requestFields(
+                            fieldWithPath("displayName")
+                                .description(
+                                    "이 워크스페이스에서 보일 이름. 앞뒤 공백을 지우고 1~${WorkspaceMember.MAX_DISPLAY_NAME_LENGTH}자. " +
+                                        "null 이나 빈 값이면 표시 이름을 지워 계정 이름으로 되돌린다",
+                                )
+                                .docsField(
+                                    JsonFieldType.STRING,
+                                    nullable = true,
+                                    example = DocsFixtures.MEMBER_NAME,
+                                    maxLength = WorkspaceMember.MAX_DISPLAY_NAME_LENGTH,
+                                ),
+                        ),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(*memberFields("data")).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `상한을 넘는 표시 이름은 서비스에 닿기 전에 거절한다`() {
+        performRename(renameBody("가".repeat(WorkspaceMember.MAX_DISPLAY_NAME_LENGTH + 1)))
+            .andExpect(status().isBadRequest)
+            .andDo(errorDocument("renameWorkspaceMember_BadRequest", renameResource()))
+
+        verify(exactly = 0) { renameWorkspaceMemberService(any(), any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `ADMIN 이 아니면 다른 멤버의 이름을 바꿀 수 없다`() {
+        every { renameWorkspaceMemberService(any(), any(), any(), any()) } throws WorkspaceAccessDeniedException()
+
+        performRename(renameBody(DocsFixtures.MEMBER_NAME))
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_ACCESS_DENIED"))
+            .andDo(errorDocument("renameWorkspaceMember_Forbidden", renameResource()))
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버가 아닌 사람의 이름은 바꿀 수 없다`() {
+        every { renameWorkspaceMemberService(any(), any(), any(), any()) } throws WorkspaceMemberNotFoundException()
+
+        performRename(renameBody(DocsFixtures.MEMBER_NAME))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_MEMBER_NOT_FOUND"))
+            .andDo(errorDocument("renameWorkspaceMember_WorkspaceMemberNotFoundException", renameResource()))
     }
 
     @Test
@@ -466,6 +536,66 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
     // 에러 문서는 responseSchema만 AppErrorResponse로 덮어써 성공 케이스와 tag·summary·description·
     // requestSchema를 공유한다. 오퍼레이션마다 한 곳(아래 xxxResource)에서만 선언하므로 "같은
     // operation에서 동일 유지" 규칙이 복붙이 아니라 구조로 지켜진다.
+    private fun performRename(body: String) = mockMvc.perform(
+        patch(
+            "/v1/workspaces/{workspaceId}/members/{userId}/display-name",
+            DocsFixtures.WORKSPACE_ID,
+            DocsFixtures.OTHER_MEMBER_ID,
+        )
+            .contentType(MediaType.APPLICATION_JSON)
+            .accept(MediaType.APPLICATION_JSON)
+            .content(body),
+    )
+
+    private fun renameBody(displayName: String) = """{"displayName":"$displayName"}"""
+
+    private fun renameResource(responseSchema: String? = null) = resourceDetails()
+        .tag("Workspace Members")
+        .summary("워크스페이스 멤버 표시 이름 변경")
+        .description(
+            "이 워크스페이스에서 보이는 멤버 이름을 바꾼다. 본인은 자기 이름을, ADMIN 은 누구의 이름이든 바꿀 수 있다. " +
+                "null 이나 빈 값이면 계정 이름으로 되돌린다. 바뀐 이름은 참석자·화자·담당·에이전트 입력에 곧바로 보이고, " +
+                "이미 만들어진 요약 본문은 바뀌지 않는다. 응답은 멤버 목록 항목과 같은 모양이다.",
+        )
+        .requestSchema(Schema("RenameWorkspaceMemberRequest"))
+        .apply { responseSchema?.let { responseSchema(Schema(it)) } }
+
+    private fun memberFields(prefix: String): Array<FieldDescriptor> = arrayOf(
+        tsidField("$prefix.userId", "멤버 사용자 식별자", DocsFixtures.MEMBER_ID),
+        fieldWithPath("$prefix.name")
+            .description("이 워크스페이스에서 보이는 이름. 표시 이름이 있으면 그것, 없으면 계정 이름")
+            .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
+        fieldWithPath("$prefix.displayName")
+            .description("워크스페이스가 정한 표시 이름. 정하지 않았으면 null")
+            .docsField(JsonFieldType.STRING, nullable = true, example = DocsFixtures.MEMBER_NAME),
+        fieldWithPath("$prefix.accountName")
+            .description("계정(구글) 이름")
+            .docsField(JsonFieldType.STRING, example = ACCOUNT_NAME),
+        fieldWithPath("$prefix.email")
+            .description("멤버 이메일")
+            .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_EMAIL, format = "email"),
+        fieldWithPath("$prefix.image")
+            .description("멤버 프로필 이미지 URL. 등록되지 않은 경우 null")
+            .docsField(
+                type = JsonFieldType.STRING,
+                nullable = true,
+                example = "https://cdn.heymoa.com/profiles/member.png",
+                format = "uri",
+            ),
+        fieldWithPath("$prefix.role")
+            .description("워크스페이스 역할")
+            .docsField(
+                JsonFieldType.STRING,
+                example = "ADMIN",
+                enumValues = WorkspaceMemberRole.entries.map { it.name },
+            ),
+        instantField("$prefix.joinedAt", "워크스페이스 가입 시각"),
+    )
+
+    private companion object {
+        const val ACCOUNT_NAME = "상어"
+    }
+
     private fun errorDocument(identifier: String, resource: ResourceSnippetDetails) = document(
         identifier = identifier,
         resourceDetails = resource.responseSchema(Schema("AppErrorResponse")),

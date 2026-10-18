@@ -4,6 +4,7 @@ import com.heymoa.agentdelegation.application.AgentDelegationQueryDao
 import com.heymoa.agentdelegation.application.dto.AgentDelegationProjection
 import com.heymoa.agentdelegation.application.dto.AgentDelegationUsageProjection
 import com.heymoa.agentdelegation.application.dto.WorkspaceAgentDelegationProjection
+import com.heymoa.workspace.infra.persistence.MemberNameExpressions
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -13,6 +14,7 @@ import com.heymoa.agentdelegation.infra.persistence.QAgentDelegationEntity.Compa
 import com.heymoa.agentdelegation.infra.persistence.QAgentDelegationUsageEntity.Companion.agentDelegationUsageEntity as agentDelegationUsage
 import com.heymoa.user.infra.persistence.QUserEntity.Companion.userEntity as user
 import com.heymoa.workspace.infra.persistence.QWorkspaceEntity.Companion.workspaceEntity as workspace
+import com.heymoa.workspace.infra.persistence.QWorkspaceMemberEntity.Companion.workspaceMemberEntity as workspaceMember
 
 @Repository
 class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentDelegationQueryDao {
@@ -49,7 +51,7 @@ class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : A
                     agentDelegation.name,
                     agentCredential.kind,
                     agentDelegation.userId,
-                    user.name,
+                    MemberNameExpressions.effective(workspaceMember, user.name),
                     agentDelegation.createdAt,
                     agentDelegation.lastUsedAt,
                 ),
@@ -57,6 +59,8 @@ class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : A
             .from(agentDelegation)
             .join(agentCredential).on(agentCredential.delegationId.eq(agentDelegation.id))
             .join(user).on(user.id.eq(agentDelegation.userId))
+            .leftJoin(workspaceMember)
+            .on(workspaceMember.userId.eq(user.id).and(workspaceMember.workspaceId.eq(agentDelegation.workspaceId)))
             .where(
                 agentDelegation.workspaceId.eq(workspaceId),
                 agentDelegation.revokedAt.isNull,

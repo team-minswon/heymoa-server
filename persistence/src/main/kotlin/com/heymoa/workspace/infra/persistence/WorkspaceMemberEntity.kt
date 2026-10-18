@@ -30,9 +30,14 @@ class WorkspaceMemberEntity private constructor(
     var role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값(역할)만 옮긴다. [workspaceId]·[userId] 는 처음 저장할 때만 쓰인다. */
+    @Column(length = WorkspaceMember.MAX_DISPLAY_NAME_LENGTH)
+    var displayName: String? = null
+        protected set
+
+    /** 도메인 모델에서 바뀔 수 있는 값(역할·표시 이름)만 옮긴다. [workspaceId]·[userId] 는 처음 저장할 때만 쓰인다. */
     fun reflect(member: WorkspaceMember) {
         role = member.role
+        displayName = member.displayName
     }
 
     fun toDomain(): WorkspaceMember = WorkspaceMember.restore(
@@ -40,6 +45,7 @@ class WorkspaceMemberEntity private constructor(
         workspaceId = workspaceId,
         userId = userId,
         role = role,
+        displayName = displayName,
         createdAt = createdAt,
         updatedAt = updatedAt,
     )
