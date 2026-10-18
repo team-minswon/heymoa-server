@@ -679,8 +679,8 @@ class InternalNoteAgentControllerDocsTest : AbstractDocsTest() {
             maxLength = NoteAgenda.MAX_CONTENT_LENGTH,
         )
 
-    private fun internalNoteFields(prefix: String): List<FieldDescriptor> =
-        NoteDocumentation.noteResponseFields(prefix).filterNot { it.path.endsWith(".email") }
+    private fun internalNoteFields(prefix: String): List<FieldDescriptor> = NoteDocumentation.noteResponseFields(prefix)
+        .filterNot { it.path.endsWith(".email") || it.path.contains(".context") }
 
     private fun internalParticipantFields(prefix: String): List<FieldDescriptor> =
         NoteDocumentation.participantFields(prefix).filterNot { it.path.endsWith(".email") }

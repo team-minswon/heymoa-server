@@ -10,7 +10,7 @@ import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
-import com.heymoa.user.application.UserNameHandler
+import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
@@ -27,7 +27,7 @@ class GetAgentChatMessagesService(
     private val toolApprovalRepository: ToolApprovalRepository,
     private val parser: AgentChatEventParser,
     private val turnRows: TurnRows,
-    private val userNameHandler: UserNameHandler,
+    private val memberNames: WorkspaceMemberNameHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -55,7 +55,7 @@ class GetAgentChatMessagesService(
         // 도는 턴을 하나로 묶어 두므로, 도는 턴이 있으면 그것이 곧 마지막 턴이다.
         val lastTurn = turnRepository.findLatestByChatId(chatId)
         val activeTurn = lastTurn?.takeUnless { it.status.terminal }
-        val live = activeTurn?.let { liveOf(chatId, chat.userId, it) } ?: Live.NONE
+        val live = activeTurn?.let { liveOf(chatId, chat.workspaceId, chat.userId, it) } ?: Live.NONE
         // USER 행은 `scope`, ASSISTANT 행은 `refs` 를 든다. 밖에서는 같은 필드 하나로 보인다.
         //
         // 굳은 행과 재구성한 행을 한 번에 푼다. 재검증은 대화 하나에 쿼리 한 벌이어야 한다 —
@@ -96,13 +96,13 @@ class GetAgentChatMessagesService(
      * Redis 예외면 행도 커서도 없다. 처음부터 재생하고 겹치면 web 이 히스토리로 접는다 —
      * 히스토리가 통째로 안 나가는 쪽이 더 나쁘다.
      */
-    private fun liveOf(chatId: String, ownerId: String, turn: AgentChatTurn): Live = runCatching {
+    private fun liveOf(chatId: String, workspaceId: String, ownerId: String, turn: AgentChatTurn): Live = runCatching {
         val turnId = requireNotNull(turn.id)
         val frames = reader.readAll(turnId)
         when (val plan = TurnFrames.planLive(turn.status, frames)) {
             LivePlan.None -> Live.NONE
             is LivePlan.CardOnly -> Live(emptyList(), plan.cursor)
-            is LivePlan.Rebuild -> Live(rowsOf(chatId, ownerId, turnId, frames), plan.cursor)
+            is LivePlan.Rebuild -> Live(rowsOf(chatId, workspaceId, ownerId, turnId, frames), plan.cursor)
         }
     }.getOrElse {
         // 읽기 실패는 도는 턴 없이 답한다.
@@ -117,6 +117,7 @@ class GetAgentChatMessagesService(
      */
     private fun rowsOf(
         chatId: String,
+        workspaceId: String,
         ownerId: String,
         turnId: String,
         frames: List<StreamFrame>,
@@ -126,7 +127,7 @@ class GetAgentChatMessagesService(
         val context = turnRows.contextOf(chatId, events, segment)
         // 답은 아직 자라는 중이다. 완료의 `message_end.content` 는 정산만 본다.
         val answer = TurnFrames.partialAnswerOf(segment)
-        return turnRows.of(chatId, segment, context, answer) { userNameHandler.requireName(ownerId) }
+        return turnRows.of(chatId, segment, context, answer) { memberNames.requireName(workspaceId, ownerId) }
             .map { it.toResult(turnId) }
     }
 

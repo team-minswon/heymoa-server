@@ -19,6 +19,7 @@ import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.auth.presentation.api.dto.AuthSessionState
+import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.NoteShareMailInclude
 import com.heymoa.note.domain.NoteShareMailRecipientStatus
@@ -48,6 +49,7 @@ import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.ProposalOperationKind
 import com.heymoa.shared.domain.ProposalRevisionSource
 import com.heymoa.shared.domain.ProposalStatus
+import com.heymoa.shared.domain.TermRejectReason
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.shared.domain.TranscriptAnalysisApplyStatus
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
@@ -129,6 +131,8 @@ class ExposedEnumContractTest {
             // legacy — APP-218에서 생산 경로가 사라졌지만 과거 행이 갖고 있어 값은 남는다.
             "MEETING_PAUSED",
         )
+        // APP-1226: 용어 일괄 추가에서 항목마다 들어가지 못한 이유
+        assertThat(names<TermRejectReason>()).containsExactly("LIMIT", "TOO_LONG", "BLANK")
         assertThat(names<ToolProvider>()).containsExactly("LINEAR", "GITHUB")
         // APP-801: 외부 에이전트 연결 화면이 상태와 회수 사유를 그린다
         assertThat(names<AgentDelegationStatus>()).containsExactly("ACTIVE", "EXPIRED", "REVOKED")
@@ -160,6 +164,8 @@ class ExposedEnumContractTest {
         // APP-148: 이메일 초대 1일 만료로 EXPIRED 추가 — 의도된 계약 변경 (웹 상태 라벨도 함께 반영)
         assertThat(names<WorkspaceInvitationStatus>())
             .containsExactly("PENDING", "ACCEPTED", "DECLINED", "CANCELED", "EXPIRED")
+        // APP-1174: 문의 종류 — 웹의 분류 타일과 짝
+        assertThat(names<FeedbackKind>()).containsExactly("INCIDENT", "QUESTION", "SUGGESTION", "OTHER")
         assertThat(names<NotificationType>()).containsExactly("WORKSPACE_INVITATION")
         assertThat(names<ProposalKind>()).containsExactly(
             "AGENDA",

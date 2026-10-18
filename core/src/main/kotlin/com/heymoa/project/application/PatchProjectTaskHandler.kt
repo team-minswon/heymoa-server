@@ -99,13 +99,17 @@ class PatchProjectTaskHandler(
                 command.changeSource,
             )
         }
-        return ProjectTaskResult.from(task, project.name, assignees.resolve(listOfNotNull(task.assignee)))
+        return ProjectTaskResult.from(
+            task,
+            project.name,
+            assignees.resolve(listOfNotNull(task.assignee), command.workspaceId),
+        )
     }
 
     /** 회의 라벨 담당은 조회에서 사람으로 풀려 나갑니다. 읽은 그 사람을 그대로 보내면 저장된 라벨을 유지합니다. */
     private fun keepLabel(stored: Assignee?, sent: Assignee?): Assignee? {
         if (stored == null || stored.person || sent == null || !sent.person) return sent
-        val resolved = assignees.resolve(listOf(stored))[stored] as? ResolvedAssignee.Person
+        val resolved = assignees.resolve(listOf(stored), workspaceId = null)[stored] as? ResolvedAssignee.Person
         return if (resolved != null && resolved.type == sent.type && resolved.id == sent.id) stored else sent
     }
 }

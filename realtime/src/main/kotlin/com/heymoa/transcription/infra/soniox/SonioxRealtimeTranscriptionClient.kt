@@ -1,6 +1,7 @@
 package com.heymoa.transcription.infra.soniox
 
 import com.heymoa.shared.infra.TranscriptionProperties
+import com.heymoa.transcription.application.dto.TranscriptionContext
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
@@ -29,6 +30,7 @@ class SonioxRealtimeTranscriptionClient(
     fun connect(
         sampleRate: Int,
         channelCount: Int,
+        meeting: TranscriptionContext = TranscriptionContext.EMPTY,
         onEvent: (SonioxRealtimeTranscriptionEvent) -> Unit,
     ): SonioxRealtimeTranscriptionConnection {
         val soniox = properties.soniox
@@ -61,7 +63,7 @@ class SonioxRealtimeTranscriptionClient(
         // 설정이 첫 메시지다. 이것이 나가야 세션이 열린다.
         try {
             webSocket.sendText(
-                codec.configure(soniox, sampleRate, channelCount),
+                codec.configure(soniox, sampleRate, channelCount, meeting),
                 true,
             ).get(soniox.connectTimeout.toMillis(), TimeUnit.MILLISECONDS)
         } catch (exception: Exception) {

@@ -54,6 +54,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     PROJECT_KNOWLEDGE_CONFLICT(HttpStatus.CONFLICT, "프로젝트 승인 기준이 변경되었습니다. 다시 조회해 주세요."),
     PROJECT_KNOWLEDGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "승인 원본을 일관되게 읽을 수 없습니다."),
 
+    // 전사 용어 사전(PRO-61). 둘 다 409 지만 화면이 하는 일이 다르다 — 한도는 「지우고 다시」, 중복은 「이미 워크스페이스에 있다」고 알린다
+    TERM_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "용어를 더 추가할 수 없습니다. 쓰지 않는 용어를 지운 뒤 다시 시도해 주세요."),
+
     // note
     NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, "노트를 찾을 수 없습니다."),
     MEETING_IN_PROGRESS(HttpStatus.CONFLICT, "기록 중인 회의는 삭제할 수 없습니다."),
@@ -126,6 +129,7 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
         "메시지는 ${NoteShareMail.MAX_MESSAGE_LENGTH}자까지 쓸 수 있습니다.",
     ),
     SHARE_MAIL_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "메일을 너무 자주 보냈습니다. 잠시 후 다시 시도해 주세요."),
+    FEEDBACK_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "문의를 너무 자주 보냈습니다. 잠시 후 다시 시도해 주세요."),
     SHARE_MAIL_NOT_FOUND(HttpStatus.NOT_FOUND, "공유 메일을 찾을 수 없습니다."),
 
     // 외부 에이전트 요청 상한(APP-803). Retry-After 와 함께 나간다 — 에이전트는 그만큼 기다리면 된다

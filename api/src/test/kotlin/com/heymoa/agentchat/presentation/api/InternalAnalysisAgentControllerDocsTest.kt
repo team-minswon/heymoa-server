@@ -224,7 +224,7 @@ class InternalAnalysisAgentControllerDocsTest : AbstractDocsTest() {
         every { replacementTargets.taskOrigins(any(), any()) } returns mapOf(
             DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID to ReviewOriginalProposalRef(DocsFixtures.SESSION_ID, 2),
         )
-        every { assignees.resolve(any()) } returns mapOf(
+        every { assignees.resolveOnNote(any(), any()) } returns mapOf(
             Assignee.user(DocsFixtures.MEMBER_ID) to
                 ResolvedAssignee.Person(AssigneeType.USER, DocsFixtures.MEMBER_ID, "민수", ASSIGNEE_IMAGE),
         )

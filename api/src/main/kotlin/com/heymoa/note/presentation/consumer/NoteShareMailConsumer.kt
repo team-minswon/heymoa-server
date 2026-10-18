@@ -15,6 +15,7 @@ import com.heymoa.shared.application.email.EmailSendPort
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
 import com.heymoa.user.application.UserRepository
+import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import software.amazon.awssdk.awscore.exception.AwsServiceException
@@ -39,6 +40,7 @@ class NoteShareMailConsumer(
     private val emailSendPort: EmailSendPort,
     private val recipientHandler: NoteShareMailRecipientHandler,
     private val mailMetrics: MailMetrics,
+    private val memberNames: WorkspaceMemberNameHandler,
 ) : MessageConsumer {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -68,6 +70,10 @@ class NoteShareMailConsumer(
         }
 
         val requester = userRepository.findById(mail.requestedBy)
+        // 보낸 사람 이름은 그 워크스페이스에서 보이는 이름이다(APP-1204)
+        val requesterName = requester?.let {
+            memberNames.namesOf(mail.workspaceId, listOf(mail.requestedBy))[mail.requestedBy]
+        }
         val attachment = EmailAttachment(mail.attachmentFileName, NoteShareMail.PDF_CONTENT_TYPE, pdf)
         val deliveries = pending.map { recipient ->
             sendTo(
@@ -76,7 +82,7 @@ class NoteShareMailConsumer(
                     mailId = mailId,
                     to = recipient.email,
                     replyTo = requester?.email,
-                    requesterName = requester?.name ?: "",
+                    requesterName = requesterName ?: "",
                     subject = mail.subject,
                     noteTitle = mail.noteTitle,
                     meetingAt = mail.meetingAt,

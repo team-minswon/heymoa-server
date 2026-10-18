@@ -2,6 +2,7 @@ package com.heymoa.auth.application
 
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.domain.AccountProvider
+import com.heymoa.shared.application.event.WorkspaceCreatedEvent
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.domain.User
 import com.heymoa.workspace.application.WorkspaceMemberRepository
@@ -15,6 +16,8 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
+import org.springframework.context.ApplicationEventPublisher
 
 class ProvisionGoogleUserHandlerTest :
     DescribeSpec({
@@ -22,7 +25,14 @@ class ProvisionGoogleUserHandlerTest :
             val workspaceRepository = mockk<WorkspaceRepository>()
             val userRepository = mockk<UserRepository>()
             val workspaceMemberRepository = mockk<WorkspaceMemberRepository>()
-            val handler = ProvisionGoogleUserHandler(workspaceRepository, userRepository, workspaceMemberRepository)
+            val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
+            val handler =
+                ProvisionGoogleUserHandler(
+                    workspaceRepository,
+                    userRepository,
+                    workspaceMemberRepository,
+                    eventPublisher,
+                )
             val command = OAuth2LoginCommand(
                 provider = AccountProvider.GOOGLE,
                 providerAccountId = "google-account-id",
@@ -50,6 +60,10 @@ class ProvisionGoogleUserHandlerTest :
                 memberSlot.captured.workspaceId shouldBe "01WORKSPACE01"
                 memberSlot.captured.userId shouldBe "01USER0000001"
                 memberSlot.captured.role shouldBe WorkspaceMemberRole.ADMIN
+            }
+
+            it("기본 프로젝트를 만들도록 워크스페이스 생성 이벤트를 낸다") {
+                verify(exactly = 1) { eventPublisher.publishEvent(WorkspaceCreatedEvent("01WORKSPACE01")) }
             }
         }
     })

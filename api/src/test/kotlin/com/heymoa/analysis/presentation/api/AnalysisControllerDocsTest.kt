@@ -424,6 +424,8 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                 image = NoteDocumentation.PARTICIPANT_IMAGE,
             ),
         ),
+        contextTopic = "분기 로드맵 점검",
+        contextBackground = "3분기 출시 일정과 담당자를 정한다.",
     )
 
     private fun performEndMeeting(): ResultActions = mockMvc.perform(

@@ -6,10 +6,13 @@ import com.heymoa.workspace.application.DeleteWorkspaceGuestService
 import com.heymoa.workspace.application.GetWorkspaceGuestsService
 import com.heymoa.workspace.application.LinkWorkspaceGuestService
 import com.heymoa.workspace.application.PreviewWorkspaceGuestLinkService
+import com.heymoa.workspace.application.RenameWorkspaceGuestService
 import com.heymoa.workspace.presentation.api.dto.DeleteWorkspaceGuestResponse
 import com.heymoa.workspace.presentation.api.dto.GuestLinkResponse
 import com.heymoa.workspace.presentation.api.dto.LinkWorkspaceGuestRequest
+import com.heymoa.workspace.presentation.api.dto.RenameWorkspaceGuestRequest
 import com.heymoa.workspace.presentation.api.dto.WorkspaceGuestListResponse
+import com.heymoa.workspace.presentation.api.dto.WorkspaceGuestResponse
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
@@ -17,6 +20,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -29,6 +33,7 @@ class WorkspaceGuestController(
     private val deleteWorkspaceGuestService: DeleteWorkspaceGuestService,
     private val previewWorkspaceGuestLinkService: PreviewWorkspaceGuestLinkService,
     private val linkWorkspaceGuestService: LinkWorkspaceGuestService,
+    private val renameWorkspaceGuestService: RenameWorkspaceGuestService,
 ) {
     /** 멤버 누구나 봅니다 — 참석자 후보를 세우는 데 필요하고, 이름은 어차피 회의록에 보입니다. */
     @GetMapping("/v1/workspaces/{workspaceId}/guests")
@@ -41,6 +46,18 @@ class WorkspaceGuestController(
     ): ResponseEntity<AppResponse<WorkspaceGuestListResponse>> {
         val page = getWorkspaceGuestsService(workspaceId, principal.userId, limit, afterDisplayName, afterGuestId)
         return ResponseEntity.ok(AppResponse.success(WorkspaceGuestListResponse.from(page)))
+    }
+
+    /** ADMIN만 고칩니다. 같은 행의 이름만 바꾸므로 참석자 연결과 화자 지정은 그대로입니다. */
+    @PatchMapping("/v1/workspaces/{workspaceId}/guests/{guestId}")
+    fun renameWorkspaceGuest(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable workspaceId: String,
+        @PathVariable guestId: String,
+        @Valid @RequestBody request: RenameWorkspaceGuestRequest,
+    ): ResponseEntity<AppResponse<WorkspaceGuestResponse>> {
+        val result = renameWorkspaceGuestService(workspaceId, principal.userId, guestId, request.displayName)
+        return ResponseEntity.ok(AppResponse.success(WorkspaceGuestResponse.from(result)))
     }
 
     /**

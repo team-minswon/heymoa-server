@@ -166,8 +166,11 @@ class Fixtures(
         workspace: Workspace,
         user: User,
         role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER,
+        displayName: String? = null,
     ): WorkspaceMember = workspaceMemberStore.saveAndFlush(
-        WorkspaceMember.create(requireNotNull(workspace.id), requireNotNull(user.id), role),
+        WorkspaceMember.create(requireNotNull(workspace.id), requireNotNull(user.id), role).apply {
+            rename(displayName)
+        },
     )
 
     /** 토큰 값은 암호문 자리에 아무 문자열이나 둔다 — 읽는 검사는 행이 있는지만 본다. */

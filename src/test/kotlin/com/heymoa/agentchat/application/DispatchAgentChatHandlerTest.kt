@@ -2,7 +2,7 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatAiBusyException
 import com.heymoa.agentchat.infra.ai.AgentChatAiClient
-import com.heymoa.user.application.UserNameHandler
+import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.clearMocks
@@ -23,7 +23,7 @@ class DispatchAgentChatHandlerTest :
         val handler = DispatchAgentChatHandler(
             client,
             mockk(relaxed = true),
-            mockk<UserNameHandler> { every { requireName(any()) } returns "민수" },
+            mockk<WorkspaceMemberNameHandler> { every { requireName(any(), any()) } returns "민수" },
             repository,
             Clock.systemUTC(),
             mockk(relaxed = true),

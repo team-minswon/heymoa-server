@@ -227,6 +227,14 @@ agent-chat:
 internal-transcript-sync:
   recently-ended-window: 30m
 
+# 신규 워크스페이스 회의 시작 알림. 만든 지 window 안 된 워크스페이스에서 회의가 시작되면 로그 한 줄을 남기고 Grafana 가 읽는다
+alerts:
+  new-workspace:
+    enabled: ${ALERTS_NEW_WORKSPACE_ENABLED:true}
+    window: ${ALERTS_NEW_WORKSPACE_WINDOW:7d}
+    # 팀·시험 계정의 사용자 TSID. 쉼표로 나눈다
+    exclude-user-ids: ${ALERTS_NEW_WORKSPACE_EXCLUDE_USER_IDS:}
+
 transcription:
   ready-timeout: 1m
   utterance:
@@ -252,6 +260,10 @@ transcription:
     context:
       text: ${SONIOX_CONTEXT_TEXT:}
       terms: ${SONIOX_CONTEXT_TERMS:}
+      # 회의가 아는 값을 업체에 보낸다(APP-1186). 참석자 이름이 음성 밖으로 나가므로 처리방침 전송 항목을 맞춘 뒤에 켠다
+      meeting-enabled: ${SONIOX_CONTEXT_MEETING_ENABLED:false}
+      # 맥락 전체(general·text·terms)의 글자 합계 상한. 업체는 8000 토큰을 넘으면 연결 시작을 거절한다
+      max-chars: ${SONIOX_CONTEXT_MAX_CHARS:4000}
     connect-timeout: 5s
     final-drain-timeout: 10s
     # 프레임 하나를 소켓에 넘기는 상한. 넘으면 재연결. 정상은 1ms 미만이고 connect-timeout 보다 짧아야 한다
