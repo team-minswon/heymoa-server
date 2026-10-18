@@ -190,12 +190,12 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(flow.status).isEqualTo(MeetingAnalysisFlowStatus.REVIEWABLE)
         assertThat(flow.regions.single { it.region == MeetingAnalysisRegion.RELATIONS }.state)
             .isEqualTo(MeetingAnalysisRegionState.PENDING)
-        assertThat(flows.relationsRetryPending(f.noteId)).isTrue()
+        assertThat(flows.relationsPending(f.noteId)).isTrue()
         // 재요청이 아직 답하지 않았으면 다시 요청할 실패가 없습니다
         assertThat(handler.retryRelations(f.noteId)).isNull()
 
         settle(first, """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"x"}}""")
-        assertThat(flows.relationsRetryPending(f.noteId)).isFalse()
+        assertThat(flows.relationsPending(f.noteId)).isFalse()
         val second = requireNotNull(handler.retryRelations(f.noteId))
         settle(second, """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"x"}}""")
 
