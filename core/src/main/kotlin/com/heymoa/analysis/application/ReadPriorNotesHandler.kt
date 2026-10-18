@@ -7,6 +7,7 @@ import com.heymoa.analysis.application.dto.SegmentSpeaker
 import com.heymoa.proposal.application.ProposalQueryDao
 import com.heymoa.proposal.application.dto.ProposalCitationRowProjection
 import com.heymoa.shared.domain.ProposalCloseReason
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.infra.AnalysisProperties
 import org.springframework.stereotype.Component
 
@@ -20,6 +21,8 @@ class ReadPriorNotesHandler(
     private val meetings: EndedMeetingQueryDao,
     private val proposals: ProposalQueryDao,
     private val properties: AnalysisProperties,
+    private val tasks: MeetingTaskStatusQueryDao,
+    private val agendaLinks: ReadMeetingAgendaLinksHandler,
 ) {
     /** 설정의 노트 수가 0 이면 아무것도 읽지 않습니다(요청 본문에 칸이 실리지 않습니다). */
     fun read(noteId: String): List<PriorNote> {
@@ -35,7 +38,22 @@ class ReadPriorNotesHandler(
                 rows.distinctBy { it.sequence }.sortedBy { it.sequence }.take(properties.priorEvidenceLines)
             }
         val speakers = meetings.findSpeakers(evidence.values.flatten().map { it.segmentId }.toSet())
-        return prior.map { priorNote(it, evidence, speakers) }
+        val taskStatuses = tasks.findByNoteIds(prior.map { it.noteId })
+        val previous = agendaLinks.read(prior).associate { it.source to it.target }
+        return prior.map { meeting ->
+            val result = priorNote(meeting, evidence, speakers)
+            result.copy(
+                proposals = result.proposals.map { proposal ->
+                    proposal.copy(
+                        taskStatus = taskStatuses[proposal.proposalId].takeIf {
+                            proposal.kind == ProposalKind.ACTION_ITEM
+                        },
+                    )
+                },
+                previousAgendas = previous.filterKeys { it.noteId == meeting.noteId }
+                    .mapKeys { it.key.agendaId },
+            )
+        }
     }
 
     private fun priorNote(

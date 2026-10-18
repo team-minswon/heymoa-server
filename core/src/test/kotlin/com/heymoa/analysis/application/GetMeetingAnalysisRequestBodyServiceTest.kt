@@ -2,6 +2,8 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
+import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.infra.AnalysisProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -32,6 +34,7 @@ class GetMeetingAnalysisRequestBodyServiceTest :
             val latest = newerId?.let { MeetingAnalysisRequest.create(it, NOTE_ID, "0HZX2K7M9Q4AU", "{}") } ?: request
             val requests = mockk<MeetingAnalysisRequestRepository> {
                 every { findById(REQUEST_ID) } returns request
+                every { findLatestPrimaryByNoteId(NOTE_ID) } returns latest
                 every { findLatestByNoteIdRequesting(NOTE_ID, any()) } returns latest
             }
             val flow = ReadMeetingAnalysisFlowHandler(
@@ -61,6 +64,59 @@ class GetMeetingAnalysisRequestBodyServiceTest :
 
         it("상한을 넘기면 404 다") {
             shouldThrow<MeetingAnalysisRequestNotFoundException> { serviceAt(timeout.plusMillis(1))(REQUEST_ID) }
+        }
+
+        it("새 B 가 구형 A 의 관계만 대체해도 아직 유효한 요약의 본문은 제공한다") {
+            val oldA = MeetingAnalysisRequest.create(
+                REQUEST_ID,
+                NOTE_ID,
+                "USER",
+                BODY,
+                listOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS),
+            )
+            val newB = MeetingAnalysisRequest.create(
+                NEWER_ID,
+                NOTE_ID,
+                "USER",
+                "new B",
+                listOf(MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegion.ITEM_ENRICHMENT),
+            )
+            val requests = mockk<MeetingAnalysisRequestRepository> {
+                every { findById(REQUEST_ID) } returns oldA
+                every { findLatestPrimaryByNoteId(NOTE_ID) } returns oldA
+                every { findLatestByNoteIdRequesting(NOTE_ID, MeetingAnalysisRegion.SUMMARY) } returns oldA
+                every { findLatestByNoteIdRequesting(NOTE_ID, MeetingAnalysisRegion.RELATIONS) } returns newB
+            }
+            val flow = mockk<ReadMeetingAnalysisFlowHandler> {
+                every { statusOf(oldA) } returns MeetingAnalysisFlowStatus.ANALYZING
+            }
+
+            GetMeetingAnalysisRequestBodyService(requests, flow)(REQUEST_ID) shouldBe BODY
+        }
+
+        it("담당 요청이 그 영역의 최신이어도 새 요약 요청보다 이전 주기이면 폐기한다") {
+            val oldB = MeetingAnalysisRequest.create(
+                REQUEST_ID,
+                NOTE_ID,
+                "USER",
+                BODY,
+                listOf(MeetingAnalysisRegion.ITEM_ENRICHMENT),
+            )
+            val newA = MeetingAnalysisRequest.create(
+                NEWER_ID,
+                NOTE_ID,
+                "USER",
+                "new A",
+                listOf(MeetingAnalysisRegion.SUMMARY),
+            )
+            val requests = mockk<MeetingAnalysisRequestRepository> {
+                every { findById(REQUEST_ID) } returns oldB
+                every { findLatestPrimaryByNoteId(NOTE_ID) } returns newA
+                every { findLatestByNoteIdRequesting(NOTE_ID, MeetingAnalysisRegion.ITEM_ENRICHMENT) } returns oldB
+            }
+            shouldThrow<MeetingAnalysisRequestNotFoundException> {
+                GetMeetingAnalysisRequestBodyService(requests, mockk())(REQUEST_ID)
+            }
         }
 
         it("새 요청에 밀렸으면 상한 안이어도 404 다") {

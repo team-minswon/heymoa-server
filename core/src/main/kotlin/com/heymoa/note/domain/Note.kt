@@ -25,7 +25,8 @@ class Note private constructor(
     val createdAt: Instant?,
     val updatedAt: Instant?,
 ) {
-    var title: String = normalizeTitle(title)
+    // 옛 저장 행의 빈 제목은 복구할 수 있어야 합니다. 생성과 사람의 수정은 normalizeTitle 로 검사합니다.
+    var title: String = singleLine(title).also { require(it.length <= MAX_TITLE_LENGTH) }
         private set
 
     var meetingStatus: MeetingStatus = meetingStatus
@@ -155,7 +156,7 @@ class Note private constructor(
         fun create(projectId: String, title: String): Note = Note(
             id = null,
             projectId = projectId,
-            title = title,
+            title = normalizeTitle(title),
             meetingStatus = MeetingStatus.NOT_STARTED,
             meetingStartedAt = null,
             meetingEndedAt = null,

@@ -215,6 +215,7 @@ class RequestMeetingAnalysisHandlerIT(
 
     /** 요약은 성공하고 프로젝트 대비만 [code] 로 실패해 종결된 판 2 요청 A. */
     private fun summaryFirstWithFailedRelations(f: MemberWithNote, code: String) {
+        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
         val requestId = TSID.Factory.getTsid().toString()
         val body = """{"schemaVersion":2,"requestId":"$requestId","requestedRegions":["SUMMARY","RELATIONS"],""" +
             """"inputs":{"noteId":"${f.noteId}","projectId":"${f.projectId}","proposals":[],"utterances":[]}}"""

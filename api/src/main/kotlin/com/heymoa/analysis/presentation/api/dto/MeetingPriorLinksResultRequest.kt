@@ -2,17 +2,19 @@ package com.heymoa.analysis.presentation.api.dto
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
+import com.heymoa.shared.domain.KnowledgeReference
 import jakarta.validation.Valid
 
 /**
- * 판 2 RELATIONS 결과입니다. 프로젝트 대비와 회의 간 연결(APP-827)을 싣습니다. 회의 안 관계는 관계 원장으로, 담당은
- * ITEM_ENRICHMENT 로 갑니다. 회의 간 연결 둘은 옛 callback 에 없어도 됩니다.
+ * 판 2 RELATIONS 결과입니다. 강한 관계는 conflicts, 약한 이어짐은 meetingLinks 입니다.
+ * 같은 회의·이전 회의 명제와 승격 항목을 가리키며 옛 프로젝트 대비·안건 연결도 재전송 중에는 받습니다.
  */
 data class MeetingPriorLinksResultRequest(
     val projectRelations: List<@Valid MeetingRelationsResultRequest.ProjectRelation>,
     val taskChanges: List<@Valid MeetingRelationsResultRequest.TaskChange>,
     val meetingLinks: List<@Valid MeetingLink> = emptyList(),
     val agendaLinks: List<@Valid AgendaLink> = emptyList(),
+    val conflicts: List<@Valid MeetingLink> = emptyList(),
 ) {
     fun toResult() = MeetingRelationsResult(
         contexts = emptyList(),
@@ -21,6 +23,7 @@ data class MeetingPriorLinksResultRequest(
         taskChanges = taskChanges.map { it.toTaskChange() },
         meetingLinks = meetingLinks.map { it.toLink() },
         agendaLinks = agendaLinks.map { it.toLink() },
+        conflicts = conflicts.map { it.toLink() },
     )
 
     data class MeetingLink(
@@ -30,15 +33,27 @@ data class MeetingPriorLinksResultRequest(
         val evidenceSequences: List<Long>,
         val reason: String,
     ) {
-        data class Target(val noteId: String, val proposalId: String, val revision: Long)
+        data class Target(
+            val noteId: String? = null,
+            val proposalId: String? = null,
+            val revision: Long,
+            val type: String? = null,
+            val itemId: String? = null,
+        )
 
         fun toLink() = MeetingRelationsResult.MeetingLink(
             source.toReference(),
-            target.noteId,
-            MeetingAnalysisReference(target.proposalId, target.revision),
+            target.noteId?.takeIf { target.type == null && target.itemId == null },
+            target.proposalId?.takeIf { target.type == null && target.itemId == null }
+                ?.let { MeetingAnalysisReference(it, target.revision) },
             kind,
             evidenceSequences,
             reason,
+            target.itemId?.takeIf {
+                target.revision > 0 && target.type == "APPROVED" && target.noteId == null &&
+                    target.proposalId == null
+            }
+                ?.let { KnowledgeReference(it, target.revision) },
         )
     }
 
@@ -46,8 +61,9 @@ data class MeetingPriorLinksResultRequest(
     data class AgendaLink(val source: Source, val target: Target) {
         data class Source(val agendaId: String? = null, val ref: String? = null)
 
-        data class Target(val noteId: String, val agendaId: String)
+        data class Target(val noteId: String, val agendaId: String? = null, val ref: String? = null)
 
-        fun toLink() = MeetingRelationsResult.AgendaLink(source.agendaId, source.ref, target.noteId, target.agendaId)
+        fun toLink() =
+            MeetingRelationsResult.AgendaLink(source.agendaId, source.ref, target.noteId, target.agendaId, target.ref)
     }
 }

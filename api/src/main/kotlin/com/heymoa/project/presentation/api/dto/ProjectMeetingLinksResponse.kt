@@ -1,5 +1,6 @@
 package com.heymoa.project.presentation.api.dto
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.heymoa.project.application.dto.ProjectMeetingLinks
 import com.heymoa.shared.domain.ProposalKind
 import java.time.Instant
@@ -9,6 +10,7 @@ data class ProjectMeetingLinksResponse(
     val notes: List<NoteResponse>,
     val meetingLinks: List<MeetingLinkResponse>,
     val agendaLinks: List<AgendaLinkResponse>,
+    val conflicts: List<MeetingLinkResponse> = emptyList(),
 ) {
     data class NoteResponse(
         val noteId: String,
@@ -32,12 +34,15 @@ data class ProjectMeetingLinksResponse(
         val target: EndpointResponse,
     )
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     data class EndpointResponse(
-        val noteId: String,
-        val proposalId: String,
+        val noteId: String?,
+        val proposalId: String?,
         val revision: Long,
         val proposalKind: ProposalKind,
         val content: String,
+        val type: String? = null,
+        val itemId: String? = null,
     )
 
     data class AgendaLinkResponse(val source: AgendaEndResponse, val target: AgendaEndResponse)
@@ -63,6 +68,9 @@ data class ProjectMeetingLinksResponse(
                     AgendaEndResponse(it.target.noteId, it.target.agendaId),
                 )
             },
+            links.conflicts.map {
+                MeetingLinkResponse(it.kind, it.reason, it.evidenceSequences, endpoint(it.source), endpoint(it.target))
+            },
         )
 
         private fun endpoint(endpoint: ProjectMeetingLinks.Endpoint) = EndpointResponse(
@@ -71,6 +79,8 @@ data class ProjectMeetingLinksResponse(
             endpoint.revision,
             endpoint.proposalKind,
             endpoint.content,
+            endpoint.type,
+            endpoint.itemId,
         )
     }
 }

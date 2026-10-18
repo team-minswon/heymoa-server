@@ -41,7 +41,9 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
     /** [findLatestByNoteIdRequesting] 의 RELATIONS 에서 영역 칼럼이 [relationsOnly] 인 행을 뺀 것입니다. */
     @Query(
         value = "SELECT * FROM meeting_analysis_requests WHERE note_id = :noteId " +
-            "AND 'RELATIONS' = ANY(string_to_array(requested_regions, ',')) AND requested_regions <> :relationsOnly " +
+            "AND ('SUMMARY' = ANY(string_to_array(requested_regions, ',')) " +
+            "OR 'EVALUATION' = ANY(string_to_array(requested_regions, ','))) " +
+            "AND requested_regions <> :relationsOnly " +
             "ORDER BY created_at DESC, id DESC LIMIT 1",
         nativeQuery = true,
     )

@@ -47,6 +47,20 @@ class AgendaSettlementTest :
                 agendas.first().title shouldBe "예산 확정"
             }
 
+            it("회의 뒤 분석은 기존 안건의 ID 를 유지하며 최종 섹션 순서로 저장한다") {
+                val current = listOf(agenda("A1", "일정"), agenda("A2", "예산"))
+                val result = settled(
+                    current,
+                    listOf(
+                        draft("새 안건", ref = "r1"),
+                        draft("예산", agendaId = "A2"),
+                        draft("일정", agendaId = "A1"),
+                    ),
+                    Writer.Analysis("REQ1"),
+                )
+                result.map { it.id } shouldBe listOf(null, "A2", "A1")
+            }
+
             it("같은 분석 요청의 같은 ref 는 처음 만든 안건을 잇고 다른 요청의 ref 는 새 안건이다") {
                 val current = listOf(agenda("A1", "채용", origin = Agenda.Origin("REQ1", "r1")))
 

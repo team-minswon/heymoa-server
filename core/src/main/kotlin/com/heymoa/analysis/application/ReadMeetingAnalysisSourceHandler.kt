@@ -12,6 +12,7 @@ class ReadMeetingAnalysisSourceHandler(
     private val access: NoteAccessHandler,
     private val projects: ProjectReader,
     private val sourceDao: MeetingAnalysisSourceQueryDao,
+    private val tasks: MeetingTaskStatusQueryDao,
 ) {
     operator fun invoke(userId: String, noteId: String): MeetingAnalysisSource {
         val note = access.requireNoteMember(userId, noteId)
@@ -24,6 +25,7 @@ class ReadMeetingAnalysisSourceHandler(
             meetingStatus = note.meetingStatus,
             meetingEndedAt = note.meetingEndedAt,
             contents = sourceDao.findByNoteId(noteId),
+            taskStatuses = tasks.findByNoteIds(listOf(noteId)),
         )
     }
 }

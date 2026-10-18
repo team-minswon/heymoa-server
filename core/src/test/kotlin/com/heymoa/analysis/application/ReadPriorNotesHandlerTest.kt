@@ -24,7 +24,13 @@ class ReadPriorNotesHandlerTest :
             AnalysisProperties.AiProperties(URI("http://ai"), URI("http://server")),
             priorNotes = 30,
         )
-        val handler = ReadPriorNotesHandler(meetings, proposals, properties)
+        val handler = ReadPriorNotesHandler(
+            meetings,
+            proposals,
+            properties,
+            mockk { every { findByNoteIds(any()) } returns emptyMap() },
+            mockk { every { read(any()) } returns emptyList() },
+        )
 
         fun citation(revision: Long, sequence: Long, text: String) = ProposalCitationRowProjection(
             "P1", revision, "S$sequence", CitationRole.SUPPORTS, 1, "{}", sequence, text, 0, 1_000,

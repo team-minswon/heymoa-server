@@ -1,9 +1,12 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.application.dto.EndedMeeting
+import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
-import com.heymoa.note.domain.Agenda
+import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectMeetingLinks
+import com.heymoa.proposal.domain.Proposal
+import com.heymoa.proposal.domain.ProposalKey
 import com.heymoa.shared.domain.ProposalCloseReason
 
 /**
@@ -14,42 +17,73 @@ object ProjectMeetingLinkAssembly {
     /** 한 노트의 최근 RELATIONS 요청과 그 결과입니다. 안건 ref 는 그 요청이 쓴 안건 행의 출처로 풉니다. */
     data class Source(val noteId: String, val requestId: String, val links: MeetingRelationsResult)
 
-    fun assemble(meetings: List<EndedMeeting>, sources: List<Source>): ProjectMeetingLinks {
+    fun assemble(
+        meetings: List<EndedMeeting>,
+        sources: List<Source>,
+        approved: List<ProjectKnowledgeItem> = emptyList(),
+        revisions: Map<String, List<Proposal>> = emptyMap(),
+    ): ProjectMeetingLinks {
         val heads = meetings.associate { meeting ->
             meeting.noteId to meeting.heads
                 .filterNot { it.closeReason == ProposalCloseReason.RETRACTED }
                 .associateBy { it.key.proposalId }
         }
-        val agendas = meetings.associate { it.noteId to it.agendas }
 
-        // 연결은 앞선 회의로만 향합니다. meetings 는 최근 순이라 자리가 뒤일수록 앞선 회의입니다. 자기 회의나 더 나중 회의를 가리키면 뺍니다
+        // meetings 는 최근 순입니다. 같은 회의와 앞선 회의의 명제, 같은 프로젝트의 승격 항목을 허용합니다.
         val position = meetings.withIndex().associate { (index, meeting) -> meeting.noteId to index }
         fun earlier(target: String, source: String) = (position[target] ?: -1) > (position[source] ?: Int.MAX_VALUE)
 
-        fun endpoint(noteId: String, proposalId: String) = heads[noteId]?.get(proposalId)?.let { head ->
-            ProjectMeetingLinks.Endpoint(noteId, head.key.proposalId, head.key.revision, head.kind, head.content)
+        val exact = meetings.associate { meeting ->
+            meeting.noteId to (meeting.heads + revisions[meeting.noteId].orEmpty()).associateBy { it.key }
+        }
+        fun endpoint(noteId: String, reference: MeetingAnalysisReference): ProjectMeetingLinks.Endpoint? {
+            if (reference.revision < 1 || reference.proposalId !in heads[noteId].orEmpty()) return null
+            val proposal = exact[noteId]?.get(ProposalKey(reference.proposalId, reference.revision))
+                ?: return null
+            return ProjectMeetingLinks.Endpoint(
+                noteId,
+                reference.proposalId,
+                reference.revision,
+                proposal.kind,
+                proposal.content,
+            )
         }
 
-        val meetingLinks = sources.flatMap { source ->
-            source.links.meetingLinks.mapNotNull { link ->
-                if (!earlier(link.targetNoteId, source.noteId)) return@mapNotNull null
-                val from = endpoint(source.noteId, link.source.proposalId) ?: return@mapNotNull null
-                val to = endpoint(link.targetNoteId, link.target.proposalId) ?: return@mapNotNull null
-                ProjectMeetingLinks.MeetingLink(link.kind, link.reason, link.evidenceSequences, from, to)
-            }
-        }
-        val agendaLinks = sources.flatMap { source ->
-            source.links.agendaLinks.mapNotNull { link ->
-                if (!earlier(link.targetNoteId, source.noteId)) return@mapNotNull null
-                val from = sourceAgenda(agendas[source.noteId].orEmpty(), source.requestId, link)
-                    ?: return@mapNotNull null
-                if (agendas[link.targetNoteId].orEmpty().none { it.id == link.targetAgendaId }) return@mapNotNull null
-                ProjectMeetingLinks.AgendaLink(
-                    ProjectMeetingLinks.AgendaEnd(source.noteId, from),
-                    ProjectMeetingLinks.AgendaEnd(link.targetNoteId, link.targetAgendaId),
+        val approvedByReference = approved.associateBy { it.reference }
+        fun linkOf(source: Source, link: MeetingRelationsResult.MeetingLink): ProjectMeetingLinks.MeetingLink? {
+            val from = endpoint(source.noteId, link.source) ?: return null
+            val to = if (link.approvedTarget != null) {
+                val reference = link.approvedTarget
+                val item = approvedByReference[reference]
+                    ?: return null
+                ProjectMeetingLinks.Endpoint(
+                    null,
+                    null,
+                    reference.revision,
+                    item.kind,
+                    item.content,
+                    "APPROVED",
+                    reference.itemId,
                 )
+            } else {
+                val targetNoteId = link.targetNoteId ?: return null
+                val target = link.target ?: return null
+                if (targetNoteId != source.noteId && !earlier(targetNoteId, source.noteId)) return null
+                if (targetNoteId == source.noteId && target.proposalId == link.source.proposalId) return null
+                val endpoint = endpoint(targetNoteId, target) ?: return null
+                endpoint
             }
+            // 저장된 AI 선택의 판과 종류를 보존합니다. 최신 판으로 대상을 바꾸지 않습니다.
+            return ProjectMeetingLinks.MeetingLink(
+                link.kind,
+                link.reason,
+                link.evidenceSequences,
+                from,
+                to,
+            )
         }
+        val meetingLinks = sources.flatMap { source -> source.links.meetingLinks.mapNotNull { linkOf(source, it) } }
+        val conflicts = sources.flatMap { source -> source.links.conflicts.mapNotNull { linkOf(source, it) } }
         val notes = meetings.map { meeting ->
             val alive = heads.getValue(meeting.noteId).keys
             ProjectMeetingLinks.Note(
@@ -66,27 +100,17 @@ object ProjectMeetingLinkAssembly {
                 },
             )
         }
-        return ProjectMeetingLinks(notes, meetingLinks, agendaLinks)
+        return ProjectMeetingLinks(notes, meetingLinks, emptyList(), conflicts)
     }
 
     /** [noteId] 가 출발이나 도착인 연결과, 그 연결의 양 끝 노트(와 그 노트 자신)만 남깁니다. */
     fun around(all: ProjectMeetingLinks, noteId: String): ProjectMeetingLinks {
         val meetingLinks = all.meetingLinks.filter { it.source.noteId == noteId || it.target.noteId == noteId }
+        val conflicts = all.conflicts.filter { it.source.noteId == noteId || it.target.noteId == noteId }
         val agendaLinks = all.agendaLinks.filter { it.source.noteId == noteId || it.target.noteId == noteId }
         val kept = setOf(noteId) +
-            meetingLinks.flatMap { listOf(it.source.noteId, it.target.noteId) } +
+            (meetingLinks + conflicts).flatMap { listOfNotNull(it.source.noteId, it.target.noteId) } +
             agendaLinks.flatMap { listOf(it.source.noteId, it.target.noteId) }
-        return ProjectMeetingLinks(all.notes.filter { it.noteId in kept }, meetingLinks, agendaLinks)
-    }
-
-    /** 출발 안건. agendaId 와 ref 중 정확히 하나여야 합니다. */
-    private fun sourceAgenda(
-        agendas: List<Agenda>,
-        requestId: String,
-        link: MeetingRelationsResult.AgendaLink,
-    ): String? = when {
-        (link.sourceAgendaId == null) == (link.sourceRef == null) -> null
-        link.sourceAgendaId != null -> link.sourceAgendaId.takeIf { id -> agendas.any { it.id == id } }
-        else -> agendas.firstOrNull { it.origin == Agenda.Origin(requestId, checkNotNull(link.sourceRef)) }?.id
+        return ProjectMeetingLinks(all.notes.filter { it.noteId in kept }, meetingLinks, agendaLinks, conflicts)
     }
 }

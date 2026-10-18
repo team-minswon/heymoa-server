@@ -65,10 +65,12 @@ class CaptureMeetingAnalysisRequestHandler(
         val ready = when (stage) {
             MeetingAnalysisStage.ITEM_ENRICHMENT ->
                 primary != null && !primary.legacy &&
-                    requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT) == null
+                    requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT)
+                        ?.let { it.isNotOlderThan(primary) } != true
 
             MeetingAnalysisStage.RELATIONS_RETRY ->
-                flow.relationsRetryable(noteId) &&
+                diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED &&
+                    flow.relationsRetryable(noteId) &&
                     requests.countRelationsRetries(noteId) < properties.relationsRetryAttempts
 
             else -> primary == null
@@ -93,6 +95,10 @@ class CaptureMeetingAnalysisRequestHandler(
             current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) ->
                 MeetingAnalysisStage.ITEM_ENRICHMENT
 
+            current.status == MeetingAnalysisFlowStatus.REVIEWABLE && flow.relationsRetryable(noteId) &&
+                diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED ->
+                MeetingAnalysisStage.RELATIONS_RETRY
+
             else -> throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
         }
         return capture(userId, noteId, requestId, stage)
@@ -101,16 +107,20 @@ class CaptureMeetingAnalysisRequestHandler(
     private fun enrichmentRetryable(noteId: String, current: MeetingAnalysisFlow): Boolean {
         val state = current.regions.singleOrNull { it.region == MeetingAnalysisRegion.ITEM_ENRICHMENT }?.state
         val diarized = diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED
-        val sent = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT) != null
+        val primary = requests.findLatestPrimaryByNoteId(noteId)
+        val sent = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT)
+            ?.let { primary != null && it.isNotOlderThan(primary) } == true
         // 옛 요청은 담당 영역을 요청 안에 함께 요청하므로 요청 B 를 따로 보내지 않습니다
-        val twoPhase = requests.findLatestPrimaryByNoteId(noteId)?.legacy == false
+        val twoPhase = primary?.legacy == false
         return twoPhase && diarized &&
             (state == MeetingAnalysisRegionState.FAILED || (state == MeetingAnalysisRegionState.PENDING && !sent))
     }
 
     private fun capture(userId: String, noteId: String, requestId: String, stage: MeetingAnalysisStage): String {
-        // 회의 간 연결은 판 2 의 RELATIONS 가 판정하므로 그 영역을 요청할 때만 앞선 노트를 싣습니다
-        val prior = if (stage.schemaVersion != null && MeetingAnalysisRegion.RELATIONS in stage.regions) {
+        // SUMMARY 의 안건 연결과 RELATIONS 의 명제 관계가 함께 이전 회의 입력을 사용합니다
+        val prior = if (stage.schemaVersion != null &&
+            stage.regions.any { it == MeetingAnalysisRegion.SUMMARY || it == MeetingAnalysisRegion.RELATIONS }
+        ) {
             priorNotes.read(noteId)
         } else {
             emptyList()

@@ -18,6 +18,7 @@ import com.heymoa.note.application.exception.InvalidNoteAgendasException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.Agenda
 import com.heymoa.note.domain.AgendaSettlement
+import com.heymoa.note.domain.Note
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.afterCommit
@@ -92,20 +93,35 @@ class ReceiveMeetingAnalysisCallbackService(
         requests.save(request)
         // 요약이 검토 항목 ID 를 가리키므로, 처음 저장된 콜백 때 원장 명제로 검토본을 만듭니다(이미 있으면 그대로 둡니다).
         // 재요청 뒤 늦게 온 옛 요청의 콜백은 흐름 상태가 보지 않으므로 이력으로만 남깁니다
-        val latest = request.requestedRegions.all {
+        val primary = requests.findLatestPrimaryByNoteId(request.noteId)
+        val currentCycle = primary == null || request.isNotOlderThan(primary)
+        val latest = currentCycle && request.requestedRegions.any {
             requests.findLatestByNoteIdRequesting(request.noteId, it)?.id == requestId
         }
         // 담당·기한은 ITEM_ENRICHMENT 가 내므로, 그 결과가 처음 저장될 때 사람이 손대지 않은 항목에 반영합니다. 검토본이 이미 있어도 갑니다
         if (latest) {
             val fromRelations = relations?.assignments.orEmpty()
-            if (enrichment != null) {
+            if (enrichment != null &&
+                requests.findLatestByNoteIdRequesting(request.noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT)?.id ==
+                requestId
+            ) {
                 enrichReview(request.noteId, fromRelations, enrichment)
             } else {
                 reviews.ensure(request.noteId, fromRelations)
             }
         }
         val summary = command.results[MeetingAnalysisRegion.SUMMARY] as? MeetingAgendaSummaryResult
-        if (summary?.settled == true) settleAgendas(requestId, request.noteId, summary)
+        if (summary != null) {
+            val note = notes.findByIdForUpdate(request.noteId) ?: throw NoteNotFoundException()
+            if (requests.findLatestByNoteIdRequesting(request.noteId, MeetingAnalysisRegion.SUMMARY)?.id == requestId) {
+                summary.headline?.let { com.heymoa.shared.domain.singleLine(it) }
+                    ?.takeIf { it.isNotEmpty() && note.title.isBlank() }?.let { headline ->
+                        note.updateTitle(headline.take(Note.MAX_TITLE_LENGTH))
+                        notes.save(note)
+                    }
+                if (summary.settled) settleAgendas(requestId, request.noteId, summary)
+            }
+        }
         changed(request.noteId)
         val succeeded = command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED }
         val failed = command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED }

@@ -1,0 +1,69 @@
+package com.heymoa.analysis.application
+
+import com.heymoa.analysis.application.dto.EndedMeeting
+import com.heymoa.analysis.application.dto.MeetingAgendaSummaryResult
+import com.heymoa.analysis.application.dto.MeetingRelationsResult
+import com.heymoa.analysis.application.dto.PriorNote.AgendaReference
+import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.note.domain.Agenda
+import org.springframework.stereotype.Component
+
+/** SUMMARY 연결이 있으면 빈 목록도 정본입니다. 그 칸이 없는 옛 결과만 RELATIONS 연결로 읽습니다. */
+@Component
+class ReadMeetingAgendaLinksHandler(
+    private val meetings: EndedMeetingQueryDao,
+    private val summaries: MeetingSummaryReader,
+    private val relations: MeetingRelationsResultReader,
+) {
+    data class Link(val source: AgendaReference, val target: AgendaReference)
+
+    fun read(ended: List<EndedMeeting>): List<Link> {
+        if (ended.isEmpty()) return emptyList()
+        val ids = ended.map { it.noteId }
+        val summaryCallbacks = meetings.findSummaryCallbacks(ids).groupBy { it.noteId }
+        val relationCallbacks = meetings.findRelationsCallbacks(ids).groupBy { it.noteId }
+        val byNote = ended.associateBy { it.noteId }
+        val position = ids.withIndex().associate { it.value to it.index }
+        return ended.flatMap { meeting ->
+            val summary = summaryCallbacks[meeting.noteId].orEmpty().firstNotNullOfOrNull { callback ->
+                summaries.summary(callback.body)?.takeIf { it.status == MeetingRegionStatus.SUCCEEDED }
+                    ?.agenda?.let { callback.requestId to it }
+            }
+            val source = if (summary?.second?.agendaLinks != null) {
+                Source(summary.first, checkNotNull(summary.second.agendaLinks), summary.second)
+            } else {
+                relationCallbacks[meeting.noteId].orEmpty().firstNotNullOfOrNull { callback ->
+                    relations.relations(callback.body)?.let { Source(callback.requestId, it.agendaLinks, null) }
+                }
+            } ?: return@flatMap emptyList()
+            fun resolve(noteId: String, id: String?, ref: String?): Agenda? {
+                if ((id == null) == (ref == null)) return null
+                val agendas = byNote[noteId]?.agendas.orEmpty()
+                if (id != null) return agendas.firstOrNull { it.id == id }
+                if (noteId != meeting.noteId) return null
+                val existingId = source.summary?.sections?.firstOrNull { it.ref == ref }?.agendaId
+                return existingId?.let { id -> agendas.firstOrNull { it.id == id } }
+                    ?: agendas.firstOrNull { it.origin == Agenda.Origin(source.requestId, checkNotNull(ref)) }
+            }
+            source.links.mapNotNull { link ->
+                val from = resolve(meeting.noteId, link.sourceAgendaId, link.sourceRef) ?: return@mapNotNull null
+                val to = resolve(link.targetNoteId, link.targetAgendaId, link.targetRef) ?: return@mapNotNull null
+                if (link.targetNoteId == meeting.noteId) {
+                    if (meeting.agendas.indexOf(to) >= meeting.agendas.indexOf(from)) return@mapNotNull null
+                } else if ((position[link.targetNoteId] ?: -1) <= position.getValue(meeting.noteId)) {
+                    return@mapNotNull null
+                }
+                Link(
+                    AgendaReference(meeting.noteId, requireNotNull(from.id)),
+                    AgendaReference(link.targetNoteId, requireNotNull(to.id)),
+                )
+            }.distinct().groupBy { it.source }.values.mapNotNull { it.singleOrNull() }
+        }
+    }
+
+    private data class Source(
+        val requestId: String,
+        val links: List<MeetingRelationsResult.AgendaLink>,
+        val summary: MeetingAgendaSummaryResult?,
+    )
+}

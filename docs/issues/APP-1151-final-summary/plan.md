@@ -26,3 +26,10 @@
 5. 새/옛 callback의 누적·종결 수신부터 저장·검토·연결 조회까지 통합 검증하고 DocsTest를 갱신합니다. `./gradlew spotlessCheck build`와 `./gradlew clean openapi3` 후 생성 계약을 확인하고 docs 미러를 준비합니다.
 
 각 변경은 기존 필드를 유지하므로 서버 변경 커밋을 되돌려 복구할 수 있으나, 새 결과를 수신한 뒤에는 해당 필드를 읽을 수 있는 서버를 유지합니다. 운영 배포와 옛 필드 제거는 이 작업에 포함하지 않습니다.
+
+## 배포 조건
+
+- 새 결과 수용은 항상 동작합니다. 새 입력 전송은 `AnalysisProperties.finalSummaryInputs`로 분리하며 기본은 끕니다. 실제 설정과 환경 변수는 루트 application.yml의 analysis 설정을 따릅니다.
+- APP-604 AI 이미지가 새 선택 필드를 수용하는 것을 짝 검사한 뒤 전송을 켭니다. 기존 AI의 strict 입력 스키마는 null인 새 필드도 거절합니다.
+- AI rollback 전에는 전송을 끄고, 이미 새 필드를 담아 보관·큐잉한 요청을 새 AI로 처리 완료해야 합니다. 보관된 요청의 입력과 digest를 설정에 따라 다시 쓰지 않습니다.
+- 안건 저장은 회의 뒤 SUMMARY의 최종 섹션 순서를 따릅니다. 캡처 뒤 지워져 다시 만든 안건의 ref는 저장된 origin으로 풉니다.

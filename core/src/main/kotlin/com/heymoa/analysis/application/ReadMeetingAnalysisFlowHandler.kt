@@ -59,16 +59,22 @@ class ReadMeetingAnalysisFlowHandler(
     fun flow(noteId: String): MeetingAnalysisFlow {
         val primary = primary(noteId) ?: return MeetingAnalysisFlow(invoke(noteId), emptyList())
         val regions = primary.requestedRegions.map { region ->
-            // 프로젝트 대비를 다시 요청했으면 RELATIONS 의 진행은 그 요청에서 읽습니다
             val source = if (region == MeetingAnalysisRegion.RELATIONS) latestRelations(noteId) ?: primary else primary
             MeetingAnalysisFlow.Region(region, stateOf(source, region))
         }
-        val enrichment = if (primary.legacy) {
-            emptyList()
-        } else {
-            listOf(MeetingAnalysisFlow.Region(MeetingAnalysisRegion.ITEM_ENRICHMENT, enrichmentState(noteId)))
-        }
-        return MeetingAnalysisFlow(invoke(noteId), regions + enrichment)
+        if (primary.legacy) return MeetingAnalysisFlow(invoke(noteId), regions)
+        val deferred = listOf(MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegion.ITEM_ENRICHMENT)
+            .filter { it !in primary.requestedRegions }
+            .map { region ->
+                val request = requests.findLatestByNoteIdRequesting(noteId, region)
+                    ?.takeIf { it.isNotOlderThan(primary) }
+                val state = request?.let { stateOf(it, region) } ?: when (diarizationProgress(noteId)) {
+                    DiarizationProgress.ABSENT, DiarizationProgress.FAILED -> MeetingAnalysisRegionState.SKIPPED
+                    DiarizationProgress.RUNNING, DiarizationProgress.SUCCEEDED -> MeetingAnalysisRegionState.PENDING
+                }
+                MeetingAnalysisFlow.Region(region, state)
+            }
+        return MeetingAnalysisFlow(invoke(noteId), regions + deferred)
     }
 
     /** 흐름 상태를 정하는 요청입니다. RELATIONS 만 다시 보낸 요청은 흐름 상태를 바꾸지 않습니다. */
@@ -84,7 +90,7 @@ class ReadMeetingAnalysisFlowHandler(
     fun relationsRetryPending(noteId: String): Boolean {
         val primary = primary(noteId) ?: return false
         val latest = latestRelations(noteId) ?: return false
-        return latest.id != primary.id &&
+        return latest.isNotOlderThan(primary) && latest.id != primary.id &&
             stateOf(latest, MeetingAnalysisRegion.RELATIONS) == MeetingAnalysisRegionState.PENDING
     }
 
@@ -94,21 +100,13 @@ class ReadMeetingAnalysisFlowHandler(
      */
     fun relationsRetryable(noteId: String): Boolean {
         val primary = primary(noteId) ?: return false
-        if (primary.legacy || statusOf(primary) != MeetingAnalysisFlowStatus.REVIEWABLE) return false
-        val latest = latestRelations(noteId) ?: return false
+        if (primary.legacy || statusOf(primary) == MeetingAnalysisFlowStatus.ANALYSIS_FAILED) return false
+        val latest = latestRelations(noteId)?.takeIf { it.isNotOlderThan(primary) } ?: return false
+        if (stateOf(latest, MeetingAnalysisRegion.RELATIONS) != MeetingAnalysisRegionState.FAILED) return false
         val relations = latest.callbackBody?.let { body ->
             receipts.stored(body).regions.singleOrNull { it.region == MeetingAnalysisRegion.RELATIONS }
-        } ?: return false
-        return relations.status == MeetingRegionStatus.FAILED && relations.error?.code != INPUT_TOO_LARGE
-    }
-
-    private fun enrichmentState(noteId: String): MeetingAnalysisRegionState {
-        val request = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT)
-        if (request != null) return stateOf(request, MeetingAnalysisRegion.ITEM_ENRICHMENT)
-        return when (diarizationProgress(noteId)) {
-            DiarizationProgress.ABSENT, DiarizationProgress.FAILED -> MeetingAnalysisRegionState.SKIPPED
-            DiarizationProgress.RUNNING, DiarizationProgress.SUCCEEDED -> MeetingAnalysisRegionState.PENDING
         }
+        return relations?.error?.code != INPUT_TOO_LARGE
     }
 
     private fun stateOf(request: MeetingAnalysisRequest, region: MeetingAnalysisRegion): MeetingAnalysisRegionState {

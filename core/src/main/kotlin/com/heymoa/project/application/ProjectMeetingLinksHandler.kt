@@ -2,6 +2,7 @@ package com.heymoa.project.application
 
 import com.heymoa.analysis.application.EndedMeetingQueryDao
 import com.heymoa.analysis.application.MeetingRelationsResultReader
+import com.heymoa.analysis.application.ReadMeetingAgendaLinksHandler
 import com.heymoa.project.application.dto.ProjectMeetingLinks
 import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.application.exception.ProjectNotFoundException
@@ -20,6 +21,8 @@ class ProjectMeetingLinksHandler(
     private val meetings: EndedMeetingQueryDao,
     private val relations: MeetingRelationsResultReader,
     private val properties: AnalysisProperties,
+    private val agendaLinks: ReadMeetingAgendaLinksHandler,
+    private val targets: ProjectMeetingLinkTargetQueryDao,
 ) {
     /**
      * [noteId] 를 주면 그 노트 둘레만 남깁니다. 채팅 도구가 한 회의 둘레만 묻거나 웹이 옛 회의에 「이후 회의에서 바뀜」을 보일 때
@@ -37,7 +40,20 @@ class ProjectMeetingLinksHandler(
                         ?.let { ProjectMeetingLinkAssembly.Source(noteId, callback.requestId, it) }
                 }
             }
-        val all = ProjectMeetingLinkAssembly.assemble(ended, sources)
+        val approvedReferences = sources.flatMap { it.links.meetingLinks + it.links.conflicts }
+            .mapNotNull { it.approvedTarget }.toSet()
+        val approved = targets.find(projectId, approvedReferences)
+        val references = sources.flatMap { it.links.meetingLinks + it.links.conflicts }
+            .flatMap { listOfNotNull(it.source, it.target) }
+        val revisions = meetings.findProposalRevisions(ended.map { it.noteId }, references)
+        val all = ProjectMeetingLinkAssembly.assemble(ended, sources, approved, revisions).copy(
+            agendaLinks = agendaLinks.read(ended).map {
+                ProjectMeetingLinks.AgendaLink(
+                    ProjectMeetingLinks.AgendaEnd(it.source.noteId, it.source.agendaId),
+                    ProjectMeetingLinks.AgendaEnd(it.target.noteId, it.target.agendaId),
+                )
+            },
+        )
         return noteId?.let { ProjectMeetingLinkAssembly.around(all, it) } ?: all
     }
 }
