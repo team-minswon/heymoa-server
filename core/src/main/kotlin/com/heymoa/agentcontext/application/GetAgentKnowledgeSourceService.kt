@@ -5,6 +5,7 @@ import com.heymoa.agentcontext.application.dto.AgentKnowledgeSourceQuery
 import com.heymoa.agentcontext.application.dto.AgentSpeaker
 import com.heymoa.agentcontext.application.exception.AgentQueryInvalidException
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
+import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import com.heymoa.project.application.toKnowledgePage
 import com.heymoa.shared.infra.AgentQueryProperties
 import org.springframework.stereotype.Service
@@ -35,6 +36,16 @@ class GetAgentKnowledgeSourceService(
         }
         val project = read.project(projectId, query.approvalVersion)
         val item = read.item(projectId, itemId, query.revision, noteIds)
+        if (query.afterRelationId != null &&
+            !knowledge.relationOfItemExists(projectId, itemId, query.afterRelationId, noteIds)
+        ) {
+            throw ProjectKnowledgePageInvalidException()
+        }
+        if (query.afterEvidenceId != null &&
+            !knowledge.evidenceOfItemExists(projectId, itemId, query.afterEvidenceId, noteIds)
+        ) {
+            throw ProjectKnowledgePageInvalidException()
+        }
         val relations = knowledge.relationsOfItem(
             projectId,
             itemId,

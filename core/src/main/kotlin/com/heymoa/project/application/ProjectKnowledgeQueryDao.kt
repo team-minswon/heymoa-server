@@ -74,7 +74,14 @@ interface ProjectKnowledgeQueryDao {
         withEvidence: Boolean = true,
     ): List<ProjectKnowledgeRelation>
 
-    fun relationOfItemExists(projectId: String, itemId: String, relationId: String): Boolean
+    fun relationOfItemExists(
+        projectId: String,
+        itemId: String,
+        relationId: String,
+        noteIds: Set<String>? = null,
+    ): Boolean
+
+    fun evidenceOfItemExists(projectId: String, itemId: String, evidenceId: String, noteIds: Set<String>?): Boolean
 
     fun evidence(projectId: String): List<ProjectKnowledgeEvidence>
 

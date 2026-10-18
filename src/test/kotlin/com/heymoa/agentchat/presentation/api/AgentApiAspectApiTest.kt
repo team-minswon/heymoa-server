@@ -192,6 +192,21 @@ class AgentApiAspectApiTest(
     }
 
     @Test
+    fun `읽기 인증 파라미터가 중복되면 값이 같아도 서비스를 부르지 않는다`() {
+        val t = fixtures.liveTurn()
+        listOf("turnId" to t.turnId, "requestedBy" to t.userId).forEach { (parameter, value) ->
+            listOf(value, TestTsid.of("other-$parameter")).forEach { duplicate ->
+                given().header(TOKEN_HEADER, TOKEN)
+                    .queryParam("turnId", t.turnId).queryParam("requestedBy", t.userId)
+                    .queryParam(parameter, duplicate)
+                    .get("/internal/v1/test/agent-api/reads").then()
+                    .statusCode(404).body("error.code", equalTo("AGENT_CHAT_TURN_NOT_FOUND"))
+            }
+        }
+        assertThat(controller.calls.get()).isZero()
+    }
+
+    @Test
     fun `끝난 턴으로는 읽지 못한다`() {
         val t = fixtures.liveTurn()
         turns.settle(t.turnId, AgentChatTurnStatus.COMPLETED, null, Instant.now())

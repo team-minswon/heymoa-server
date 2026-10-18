@@ -507,10 +507,20 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         )
     }
 
-    override fun relationOfItemExists(projectId: String, itemId: String, relationId: String): Boolean {
+    override fun relationOfItemExists(
+        projectId: String,
+        itemId: String,
+        relationId: String,
+        noteIds: Set<String>?,
+    ): Boolean {
         val r = relation
         return query.selectOne().from(r)
-            .where(r.projectId.eq(projectId), r.id.eq(relationId), touches(itemId))
+            .where(
+                r.projectId.eq(projectId),
+                r.id.eq(relationId),
+                touches(itemId),
+                noteIds?.let { relationWithinNotes(it) },
+            )
             .fetchFirst() != null
     }
 
@@ -648,6 +658,22 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         noteIds: Set<String>?,
         after: String?,
         limit: Int,
+    ): List<String> = evidenceIds(projectId, itemId, noteIds, after, limit, null)
+
+    override fun evidenceOfItemExists(
+        projectId: String,
+        itemId: String,
+        evidenceId: String,
+        noteIds: Set<String>?,
+    ): Boolean = evidenceIds(projectId, itemId, noteIds, null, 1, evidenceId).isNotEmpty()
+
+    private fun evidenceIds(
+        projectId: String,
+        itemId: String,
+        noteIds: Set<String>?,
+        after: String?,
+        limit: Int,
+        evidenceId: String?,
     ): List<String> {
         val own = query.select(citation.segmentId).distinct()
             .from(meetingReview).join(meetingReview.records, node).join(node.citations, citation)
@@ -662,6 +688,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
                 node.itemId.eq(itemId).or(node.taskId.eq(itemId)),
                 noteIds?.let { transcriptSegment.noteId.`in`(it) },
                 after?.let { citation.segmentId.gt(it) },
+                evidenceId?.let { citation.segmentId.eq(it) },
 
             ).orderBy(citation.segmentId.asc()).limit(limit.toLong()).fetch()
         val id = Expressions.stringPath("pagedEvidence")
@@ -676,6 +703,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
 
                 noteIds?.let { transcriptSegment.noteId.`in`(it) },
                 after?.let { id.gt(it) },
+                evidenceId?.let { id.eq(it) },
             ).orderBy(id.asc()).limit(limit.toLong()).fetch()
         return (own + linked).filterNotNull().distinct().sorted().take(limit)
     }

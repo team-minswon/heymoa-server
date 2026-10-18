@@ -8,9 +8,11 @@ import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.note.application.AgendaRepository
 import com.heymoa.note.domain.Agenda
+import com.heymoa.project.application.ProjectKnowledgeQueryDao
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.application.UpdateProjectTaskService
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
+import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
@@ -38,6 +40,7 @@ class GetAgentQuerySourcesServiceIT(
     private val proposalRepository: ProposalRepository,
     private val reviews: MeetingReviewRepository,
     private val knowledge: ProjectKnowledgeRepository,
+    private val queries: ProjectKnowledgeQueryDao,
     private val agendas: AgendaRepository,
     private val segments: TranscriptSegmentRepository,
     private val updateTask: UpdateProjectTaskService,
@@ -144,6 +147,70 @@ class GetAgentQuerySourcesServiceIT(
             after = page.evidence.nextAfterId
         } while (after != null)
         assertThat(seen).containsExactlyElementsOf(proof)
+    }
+
+    @Test
+    fun `직접 근거와 관계 근거 위치는 읽되 다른 항목과 카드 밖 위치는 거절한다`() {
+        val f = fixtures.memberWithNote()
+        val approval = fixtures.meetingApproval(f)
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        val proof = (1L..3L).map { sequence ->
+            requireNotNull(
+                segments.save(TranscriptSegment.create(session, f.noteId, sequence, "근거 $sequence", 0, 1)).id,
+            )
+        }
+        val items = proof.map { segmentId ->
+            MeetingReviewItem(
+                TSID.Factory.getTsid().toString(),
+                1,
+                ProposalKind.DECISION,
+                "결정 $segmentId",
+                true,
+                listOf(ReviewCitation(segmentId, CitationRole.SUPPORTS)),
+                null,
+                null,
+            )
+        }
+        reviews.save(MeetingReview.create(f.noteId, items).apply { approve(approval.id) })
+        val itemId = items[0].itemId
+        knowledge.saveRelation(
+            KnowledgeRelation.create(
+                f.projectId, requireNotNull(approval.id), KnowledgeEndpoint(KnowledgeEndpointKind.NODE, itemId),
+                KnowledgeEndpoint(KnowledgeEndpointKind.NODE, items[1].itemId), "CAUSES", "원인", 1, null,
+                evidenceSegmentIds = listOf(proof[1]),
+            ),
+        )
+        val allowed = setOf(f.noteId)
+        val first = approved(f.projectId, itemId, allowed, AgentKnowledgeSourceQuery(evidenceLimit = 1))
+        assertThat(first.evidence.items.map { it.id }).containsExactly(proof[0])
+        val second = approved(
+            f.projectId,
+            itemId,
+            allowed,
+            AgentKnowledgeSourceQuery(afterEvidenceId = proof[0], evidenceLimit = 1),
+        )
+        assertThat(second.evidence.items.map { it.id }).containsExactly(proof[1])
+        assertThat(
+            approved(f.projectId, itemId, allowed, AgentKnowledgeSourceQuery(afterEvidenceId = proof[1]))
+                .evidence.items,
+        ).isEmpty()
+        assertThatThrownBy {
+            approved(f.projectId, itemId, allowed, AgentKnowledgeSourceQuery(afterEvidenceId = proof[2]))
+        }.isInstanceOf(ProjectKnowledgePageInvalidException::class.java)
+
+        val outsideNote = fixtures.note(f.project)
+        val outside = fixtures.approvedNodes(f, ProposalKind.DECISION to "카드 밖 결정", note = outsideNote).single()
+        val outsideRelation = fixtures.knowledgeRelation(
+            f.projectId,
+            approval.id,
+            KnowledgeEndpoint(KnowledgeEndpointKind.NODE, itemId),
+            KnowledgeEndpoint(KnowledgeEndpointKind.NODE, outside.itemId),
+        )
+        assertThat(queries.relationOfItemExists(f.projectId, itemId, requireNotNull(outsideRelation.id), null)).isTrue()
+        assertThatThrownBy {
+            approved(f.projectId, itemId, allowed, AgentKnowledgeSourceQuery(afterRelationId = outsideRelation.id))
+        }.isInstanceOf(ProjectKnowledgePageInvalidException::class.java)
+        assertThat(queries.evidenceOfItemExists(f.projectId, itemId, proof[1], emptySet())).isFalse()
     }
 
     @Test

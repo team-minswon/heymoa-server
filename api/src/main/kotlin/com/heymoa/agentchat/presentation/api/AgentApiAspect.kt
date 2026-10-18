@@ -47,8 +47,8 @@ class AgentApiAspect(
     fun guardRead(joinPoint: ProceedingJoinPoint, read: AgentRead): Any? {
         val request = currentRequest()
         accessHandler.requireLiveTurnOwner(
-            request.getParameter(TURN_ID),
-            request.getParameter(REQUESTED_BY),
+            request.getParameterValues(TURN_ID)?.singleOrNull(),
+            request.getParameterValues(REQUESTED_BY)?.singleOrNull(),
             read.scope,
             pathVariable(request, read.scopeVariable),
         )

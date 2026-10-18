@@ -66,6 +66,47 @@ class InternalAgentQueryControllerApiTest(
     }
 
     @Test
+    fun `다른 항목의 관계와 근거 위치는 거절하고 자기 관계 위치는 이어 읽는다`() {
+        val t = fixtures.liveTurn()
+        val approval = fixtures.meetingApproval(t.f)
+        val nodes = fixtures.approvedNodes(
+            t.f,
+            ProposalKind.DECISION to "A",
+            ProposalKind.DECISION to "B",
+            ProposalKind.DECISION to "C",
+            approval = approval,
+        ).map { KnowledgeEndpoint(KnowledgeEndpointKind.NODE, it.itemId) }
+        val own = fixtures.knowledgeRelation(t.f.projectId, requireNotNull(approval.id), nodes[0], nodes[1])
+        val foreign = fixtures.knowledgeRelation(t.f.projectId, approval.id, nodes[1], nodes[2])
+        val path = "/internal/v1/projects/${t.f.projectId}/query/knowledge/${nodes[0].id}"
+        tasks(t).queryParam("relationLimit", 1).get(path).then().statusCode(200)
+            .body("data.relations.items[0].id", equalTo(own.id))
+        tasks(t).queryParam("afterRelationId", own.id).get(path).then().statusCode(200)
+            .body("data.relations.items", empty<Any>())
+        tasks(t).queryParam("afterRelationId", foreign.id).get(path).then().statusCode(400)
+            .body("error.code", equalTo("BAD_REQUEST"))
+        val unrelated = fixtures.proposals(t.f.noteId, ProposalKind.DECISION to "별개 원본").single()
+        val foreignEvidence = rawProposals.findCitations(listOf(unrelated.proposalId)).single().segmentId
+        tasks(t).queryParam("afterEvidenceId", foreignEvidence).get(path).then().statusCode(400)
+            .body("error.code", equalTo("BAD_REQUEST"))
+    }
+
+    @Test
+    fun `중복 턴으로 노트 카드 밖 회의와 워크스페이스 할 일 범위를 넓힐 수 없다`() {
+        val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
+        fixtures.endedNote(t.f.project, t.userId, "카드 밖 비공개 회의")
+        val otherProject = requireNotNull(fixtures.project(t.f.workspace).id)
+        fixtures.task(otherProject, "카드 밖 할 일")
+        val meetings = "/internal/v1/projects/${t.f.projectId}/query/meetings"
+        tasks(t).get(meetings).then().statusCode(200).body("data.meetings", empty<Any>())
+        tasks(t).get(taskPath(t)).then().statusCode(200).body("data.tasks", empty<Any>())
+        listOf(meetings, taskPath(t)).forEach { path ->
+            tasks(t).queryParam("turnId", t.turnId).get(path).then().statusCode(404)
+                .body("error.code", equalTo("AGENT_CHAT_TURN_NOT_FOUND"))
+        }
+    }
+
+    @Test
     fun `회의 연결의 callback 위치로 HTTP 페이지를 재시도한다`() {
         val t = fixtures.liveTurn()
         val earlier = fixtures.endedNote(t.f.project, t.userId)
