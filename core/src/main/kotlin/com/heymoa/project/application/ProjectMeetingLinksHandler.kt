@@ -46,14 +46,16 @@ class ProjectMeetingLinksHandler(
         val references = sources.flatMap { it.links.meetingLinks + it.links.conflicts }
             .flatMap { listOfNotNull(it.source, it.target) }
         val revisions = meetings.findProposalRevisions(ended.map { it.noteId }, references)
-        val all = ProjectMeetingLinkAssembly.assemble(ended, sources, approved, revisions).copy(
-            agendaLinks = agendaLinks.read(ended).map {
-                ProjectMeetingLinks.AgendaLink(
-                    ProjectMeetingLinks.AgendaEnd(it.source.noteId, it.source.agendaId),
-                    ProjectMeetingLinks.AgendaEnd(it.target.noteId, it.target.agendaId),
-                )
-            },
-        )
+        val relationSources = sources.associate {
+            it.noteId to ReadMeetingAgendaLinksHandler.Source(it.requestId, it.links.agendaLinks)
+        }
+        val agendas = agendaLinks.read(ended, relationSources).map {
+            ProjectMeetingLinks.AgendaLink(
+                ProjectMeetingLinks.AgendaEnd(it.source.noteId, it.source.agendaId),
+                ProjectMeetingLinks.AgendaEnd(it.target.noteId, it.target.agendaId),
+            )
+        }
+        val all = ProjectMeetingLinkAssembly.assemble(ended, sources, approved, revisions, agendas)
         return noteId?.let { ProjectMeetingLinkAssembly.around(all, it) } ?: all
     }
 }

@@ -17,7 +17,7 @@ class MeetingAnalysisRequestRepositoryImpl(private val jpa: MeetingAnalysisReque
     override fun findLatestByNoteIdRequesting(noteId: String, region: MeetingAnalysisRegion): MeetingAnalysisRequest? =
         jpa.findLatestByNoteIdRequesting(noteId, region.name)?.toDomain()
     override fun findLatestPrimaryByNoteId(noteId: String): MeetingAnalysisRequest? =
-        jpa.findLatestPrimaryByNoteId(noteId, RELATIONS_ONLY)?.toDomain()
+        jpa.findLatestPrimaryByNoteId(noteId)?.toDomain()
     override fun countRelationsRetries(noteId: String): Int =
         jpa.countByNoteIdAndRequestedRegionNames(noteId, RELATIONS_ONLY)
     override fun findIdsByNoteId(noteId: String): List<String> = jpa.findIdsByNoteId(noteId)

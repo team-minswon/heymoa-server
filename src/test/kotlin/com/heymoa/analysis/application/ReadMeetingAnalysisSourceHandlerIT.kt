@@ -1,5 +1,8 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.domain.MeetingAnalysisStage
+import com.heymoa.analysis.domain.ReviewOriginalProposalRef
+import com.heymoa.analysis.infra.ai.MeetingAnalysisPayloadFactory
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
@@ -9,18 +12,23 @@ import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.domain.TranscriptAnalysisRun
+import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
+import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
+import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -34,6 +42,8 @@ class ReadMeetingAnalysisSourceHandlerIT(
     private val transactionManager: PlatformTransactionManager,
     private val runs: TranscriptAnalysisRunRepository,
     private val jdbc: org.springframework.jdbc.core.JdbcTemplate,
+    private val mapper: ObjectMapper,
+    private val properties: AnalysisProperties,
 ) : AbstractIntegrationTest() {
     /** 요청 보관과 같은 격리 수준의 트랜잭션에서 원본을 읽습니다. [beforeRead] 는 같은 트랜잭션에서 읽기 전에 돕니다. */
     private fun read(userId: String, noteId: String, beforeRead: () -> Unit = {}) = requireNotNull(
@@ -193,5 +203,30 @@ class ReadMeetingAnalysisSourceHandlerIT(
         assertThat(fresh.contents.diarization?.speakerSourceSegmentIds).containsExactly(segmentId)
         assertThat(fresh.contents.runs.single().completionOrder).isEqualTo(1L)
         assertThat(fresh.contents.applyOrderKnown).isTrue()
+    }
+
+    @Test
+    fun `현재 입력은 실제 연결 업무의 완료 상태만 읽고 업무 없는 명제는 미상으로 둔다`() {
+        fun id() = TSID.Factory.getTsid().toString()
+        val f = fixtures.memberWithNote()
+        val proposals = fixtures.proposals(
+            f.noteId,
+            ProposalKind.ACTION_ITEM to "완료 업무",
+            ProposalKind.ACTION_ITEM to "업무가 없는 명제",
+        )
+        val task = fixtures.task(f.projectId, taskStatus = KnowledgeTaskStatus.COMPLETED)
+        fixtures.approvedTaskItem(f, requireNotNull(task.id), ReviewOriginalProposalRef(proposals[0].proposalId, 1))
+        val current = read(f.userId, f.noteId)
+        assertThat(current.taskStatuses).containsEntry(proposals[0].proposalId, KnowledgeTaskStatus.COMPLETED)
+            .doesNotContainKey(proposals[1].proposalId)
+        val oldPayloads = MeetingAnalysisPayloadFactory(mapper, properties.copy(finalSummaryInputs = false))
+        val oldPayload = mapper.readTree(
+            oldPayloads.create(id(), current, f.userId, MeetingAnalysisStage.SUMMARY_FIRST),
+        )
+        assertThat(oldPayload["inputs"]["proposals"][0].has("taskStatus")).isFalse()
+        val payloads = MeetingAnalysisPayloadFactory(mapper, properties.copy(finalSummaryInputs = true))
+        val payload = mapper.readTree(payloads.create(id(), current, f.userId, MeetingAnalysisStage.SUMMARY_FIRST))
+        assertThat(payload["inputs"]["proposals"][0]["taskStatus"].stringValue()).isEqualTo("COMPLETED")
+        assertThat(payload["inputs"]["proposals"][1]["taskStatus"].isNull).isTrue()
     }
 }

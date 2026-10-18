@@ -19,9 +19,20 @@ class ReadMeetingAgendaLinksHandler(
 
     fun read(ended: List<EndedMeeting>): List<Link> {
         if (ended.isEmpty()) return emptyList()
+        val relationSources = meetings.findRelationsCallbacks(ended.map { it.noteId }).groupBy { it.noteId }
+            .mapNotNull { (noteId, callbacks) ->
+                callbacks.firstNotNullOfOrNull { callback ->
+                    relations.relations(callback.body)?.let { noteId to Source(callback.requestId, it.agendaLinks) }
+                }
+            }.toMap()
+        return read(ended, relationSources)
+    }
+
+    /** 프로젝트 연결 조회가 이미 읽은 RELATIONS를 재사용합니다. */
+    fun read(ended: List<EndedMeeting>, relationSources: Map<String, Source>): List<Link> {
+        if (ended.isEmpty()) return emptyList()
         val ids = ended.map { it.noteId }
         val summaryCallbacks = meetings.findSummaryCallbacks(ids).groupBy { it.noteId }
-        val relationCallbacks = meetings.findRelationsCallbacks(ids).groupBy { it.noteId }
         val byNote = ended.associateBy { it.noteId }
         val position = ids.withIndex().associate { it.value to it.index }
         return ended.flatMap { meeting ->
@@ -32,9 +43,7 @@ class ReadMeetingAgendaLinksHandler(
             val source = if (summary?.second?.agendaLinks != null) {
                 Source(summary.first, checkNotNull(summary.second.agendaLinks), summary.second)
             } else {
-                relationCallbacks[meeting.noteId].orEmpty().firstNotNullOfOrNull { callback ->
-                    relations.relations(callback.body)?.let { Source(callback.requestId, it.agendaLinks, null) }
-                }
+                relationSources[meeting.noteId]
             } ?: return@flatMap emptyList()
             fun resolve(noteId: String, id: String?, ref: String?): Agenda? {
                 if ((id == null) == (ref == null)) return null
@@ -61,9 +70,9 @@ class ReadMeetingAgendaLinksHandler(
         }
     }
 
-    private data class Source(
+    data class Source(
         val requestId: String,
         val links: List<MeetingRelationsResult.AgendaLink>,
-        val summary: MeetingAgendaSummaryResult?,
+        val summary: MeetingAgendaSummaryResult? = null,
     )
 }

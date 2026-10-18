@@ -6,6 +6,7 @@ import com.heymoa.analysis.application.dto.PriorNote
 import com.heymoa.analysis.application.dto.SegmentSpeaker
 import com.heymoa.proposal.application.ProposalQueryDao
 import com.heymoa.proposal.application.dto.ProposalCitationRowProjection
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.ProposalCloseReason
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.infra.AnalysisProperties
@@ -38,28 +39,25 @@ class ReadPriorNotesHandler(
                 rows.distinctBy { it.sequence }.sortedBy { it.sequence }.take(properties.priorEvidenceLines)
             }
         val speakers = meetings.findSpeakers(evidence.values.flatten().map { it.segmentId }.toSet())
-        val taskStatuses = tasks.findByNoteIds(prior.map { it.noteId })
-        val previous = agendaLinks.read(prior).associate { it.source to it.target }
-        return prior.map { meeting ->
-            val result = priorNote(meeting, evidence, speakers)
-            result.copy(
-                proposals = result.proposals.map { proposal ->
-                    proposal.copy(
-                        taskStatus = taskStatuses[proposal.proposalId].takeIf {
-                            proposal.kind == ProposalKind.ACTION_ITEM
-                        },
-                    )
-                },
-                previousAgendas = previous.filterKeys { it.noteId == meeting.noteId }
-                    .mapKeys { it.key.agendaId },
-            )
+        val taskStatuses = if (properties.finalSummaryInputs) {
+            tasks.findByNoteIds(prior.map { it.noteId })
+        } else {
+            emptyMap()
         }
+        val previous = if (properties.finalSummaryInputs) {
+            agendaLinks.read(prior).groupBy { it.source.noteId }
+        } else {
+            emptyMap()
+        }
+        return prior.map { priorNote(it, evidence, speakers, taskStatuses, previous[it.noteId].orEmpty()) }
     }
 
     private fun priorNote(
         meeting: EndedMeeting,
         evidence: Map<String, List<ProposalCitationRowProjection>>,
         speakers: Map<String, SegmentSpeaker>,
+        taskStatuses: Map<String, KnowledgeTaskStatus>,
+        previous: List<ReadMeetingAgendaLinksHandler.Link>,
     ): PriorNote {
         val (retracted, heads) = meeting.heads.partition { it.closeReason == ProposalCloseReason.RETRACTED }
         val retractedIds = retracted.map { it.key.proposalId }.toSet()
@@ -82,11 +80,13 @@ class ReadPriorNotesHandler(
                         }
                         PriorNote.Evidence(row.sequence, speakerId, row.text)
                     },
+                    taskStatus = taskStatuses[head.key.proposalId].takeIf { head.kind == ProposalKind.ACTION_ITEM },
                 )
             },
             speakers = noteSpeakers.sortedBy { it.label }.map {
                 PriorNote.Speaker(MeetingAssigneeReference.LABEL_PREFIX + it.label, it.name)
             },
+            previousAgendas = previous.associate { it.source.agendaId to it.target },
         )
     }
 }

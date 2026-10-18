@@ -63,12 +63,13 @@ class ReadMeetingAnalysisFlowHandler(
             MeetingAnalysisFlow.Region(region, stateOf(source, region))
         }
         if (primary.legacy) return MeetingAnalysisFlow(invoke(noteId), regions)
+        val progress by lazy { diarizationProgress(noteId) }
         val deferred = listOf(MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegion.ITEM_ENRICHMENT)
             .filter { it !in primary.requestedRegions }
             .map { region ->
                 val request = requests.findLatestByNoteIdRequesting(noteId, region)
                     ?.takeIf { it.isNotOlderThan(primary) }
-                val state = request?.let { stateOf(it, region) } ?: when (diarizationProgress(noteId)) {
+                val state = request?.let { stateOf(it, region) } ?: when (progress) {
                     DiarizationProgress.ABSENT, DiarizationProgress.FAILED -> MeetingAnalysisRegionState.SKIPPED
                     DiarizationProgress.RUNNING, DiarizationProgress.SUCCEEDED -> MeetingAnalysisRegionState.PENDING
                 }

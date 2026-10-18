@@ -14,14 +14,15 @@ import com.heymoa.shared.domain.ProposalCloseReason
  * 그 노트들 안에 있는(철회되지 않은 명제, 남아 있는 안건) 연결만 내므로 다른 프로젝트나 창 밖을 가리키는 연결은 저절로 빠집니다.
  */
 object ProjectMeetingLinkAssembly {
-    /** 한 노트의 최근 RELATIONS 요청과 그 결과입니다. 안건 ref 는 그 요청이 쓴 안건 행의 출처로 풉니다. */
+    /** 한 노트의 최근 성공 RELATIONS입니다. 요청 id는 옛 안건 연결의 ref를 푸는 출처입니다. */
     data class Source(val noteId: String, val requestId: String, val links: MeetingRelationsResult)
 
     fun assemble(
         meetings: List<EndedMeeting>,
         sources: List<Source>,
-        approved: List<ProjectKnowledgeItem> = emptyList(),
-        revisions: Map<String, List<Proposal>> = emptyMap(),
+        approved: List<ProjectKnowledgeItem>,
+        revisions: Map<String, List<Proposal>>,
+        agendaLinks: List<ProjectMeetingLinks.AgendaLink>,
     ): ProjectMeetingLinks {
         val heads = meetings.associate { meeting ->
             meeting.noteId to meeting.heads
@@ -70,8 +71,7 @@ object ProjectMeetingLinkAssembly {
                 val target = link.target ?: return null
                 if (targetNoteId != source.noteId && !earlier(targetNoteId, source.noteId)) return null
                 if (targetNoteId == source.noteId && target.proposalId == link.source.proposalId) return null
-                val endpoint = endpoint(targetNoteId, target) ?: return null
-                endpoint
+                endpoint(targetNoteId, target) ?: return null
             }
             // 저장된 AI 선택의 판과 종류를 보존합니다. 최신 판으로 대상을 바꾸지 않습니다.
             return ProjectMeetingLinks.MeetingLink(
@@ -100,7 +100,7 @@ object ProjectMeetingLinkAssembly {
                 },
             )
         }
-        return ProjectMeetingLinks(notes, meetingLinks, emptyList(), conflicts)
+        return ProjectMeetingLinks(notes, meetingLinks, agendaLinks, conflicts)
     }
 
     /** [noteId] 가 출발이나 도착인 연결과, 그 연결의 양 끝 노트(와 그 노트 자신)만 남깁니다. */

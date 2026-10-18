@@ -22,7 +22,7 @@ data class ProjectMeetingLinks(
         val target: Endpoint,
     )
 
-    /** 끝점 명제의 현재 판입니다. */
+    /** 관계가 선택한 명제 또는 승격 항목의 정확한 판입니다. */
     data class Endpoint(
         val noteId: String?,
         val proposalId: String?,

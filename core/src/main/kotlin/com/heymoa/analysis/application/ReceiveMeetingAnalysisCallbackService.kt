@@ -25,6 +25,7 @@ import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.reject
 import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.singleLine
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.shared.infra.AnalysisRequestMetrics
 import org.springframework.context.ApplicationEventPublisher
@@ -91,6 +92,9 @@ class ReceiveMeetingAnalysisCallbackService(
         }
         // 아래 최신 요청 조회와 흐름 알림이 방금 바꾼 요청 행을 읽으므로 그 앞에 저장한다
         requests.save(request)
+        val summary = command.results[MeetingAnalysisRegion.SUMMARY] as? MeetingAgendaSummaryResult
+        // 사람의 검토 수정과 같은 노트 → 검토본 순서입니다. 구형 요청은 두 결과가 한 콜백에 올 수 있습니다.
+        val summaryNote = summary?.let { notes.findByIdForUpdate(request.noteId) ?: throw NoteNotFoundException() }
         // 요약이 검토 항목 ID 를 가리키므로, 처음 저장된 콜백 때 원장 명제로 검토본을 만듭니다(이미 있으면 그대로 둡니다).
         // 재요청 뒤 늦게 온 옛 요청의 콜백은 흐름 상태가 보지 않으므로 이력으로만 남깁니다
         val primary = requests.findLatestPrimaryByNoteId(request.noteId)
@@ -110,18 +114,7 @@ class ReceiveMeetingAnalysisCallbackService(
                 reviews.ensure(request.noteId, fromRelations)
             }
         }
-        val summary = command.results[MeetingAnalysisRegion.SUMMARY] as? MeetingAgendaSummaryResult
-        if (summary != null) {
-            val note = notes.findByIdForUpdate(request.noteId) ?: throw NoteNotFoundException()
-            if (requests.findLatestByNoteIdRequesting(request.noteId, MeetingAnalysisRegion.SUMMARY)?.id == requestId) {
-                summary.headline?.let { com.heymoa.shared.domain.singleLine(it) }
-                    ?.takeIf { it.isNotEmpty() && note.title.isBlank() }?.let { headline ->
-                        note.updateTitle(headline.take(Note.MAX_TITLE_LENGTH))
-                        notes.save(note)
-                    }
-                if (summary.settled) settleAgendas(requestId, request.noteId, summary)
-            }
-        }
+        if (summary != null) applySummary(requestId, checkNotNull(summaryNote), summary)
         changed(request.noteId)
         val succeeded = command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED }
         val failed = command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED }
@@ -151,14 +144,25 @@ class ReceiveMeetingAnalysisCallbackService(
     }
 
     /**
+     * 잠근 노트에서 최신 SUMMARY의 빈 제목과 안건을 반영합니다. 새 요청도 노트를 잠그고 만들어지므로,
+     * 잠금을 잡은 뒤 최신인지 확인해야 늦게 온 옛 요청이 새 요청의 안건을 덮지 않습니다.
+     */
+    private fun applySummary(requestId: String, note: Note, summary: MeetingAgendaSummaryResult) {
+        val noteId = requireNotNull(note.id)
+        if (requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.SUMMARY)?.id != requestId) return
+        summary.headline?.let(::singleLine)?.takeIf { it.isNotEmpty() && note.title.isBlank() }?.let { headline ->
+            note.updateTitle(headline.take(Note.MAX_TITLE_LENGTH))
+            notes.save(note)
+        }
+        if (summary.settled) settleAgendas(requestId, noteId, summary)
+    }
+
+    /**
      * 회의 뒤 안건 확정 결과로 노트의 안건 목록을 통째로 바꿉니다. 같은 요청의 누적 callback 은 같은 ref 를 같은 안건으로 풀어
-     * 여러 번 와도 안건 id 가 그대로입니다. 잠금 순서는 검토본 만들기와 같은 요청 → 노트입니다. 규칙을 어기면 callback 전체를
+     * 여러 번 와도 안건 id 가 그대로입니다. 호출자가 노트를 잠그고 최신 SUMMARY인지 확인한 뒤 부릅니다. 규칙을 어기면 callback 전체를
      * 거절하고, 그 거절은 이 트랜잭션과 함께 저장된 원문도 되돌립니다.
      */
     private fun settleAgendas(requestId: String, noteId: String, summary: MeetingAgendaSummaryResult) {
-        notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
-        // 새 분석 요청은 노트를 잠그고 만들어지므로, 잠근 뒤에 최신인지 봐야 늦게 온 옛 요청이 그 사이 생긴 새 요청의 안건을 덮지 않습니다
-        if (requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.SUMMARY)?.id != requestId) return
         val drafts = summary.sections.map { section ->
             fun List<MeetingAgendaSummaryResult.Sentence>.ids() =
                 map { sentence -> Agenda.Sentence(sentence.text, sentence.proposals.map { it.proposalId }) }

@@ -129,10 +129,10 @@ internal object ProjectMeetingLinkDocs {
         *endpoint("data.conflicts[].source", "출발 명제"),
         *endpoint("data.conflicts[].target", "같은 회의·이전 회의 명제 또는 승격 항목"),
         fieldWithPath("data.agendaLinks").description("안건 이어짐").docsField(JsonFieldType.ARRAY),
-        tsidField("data.agendaLinks[].source.noteId", "뒤 회의 노트 id", LATER),
-        tsidField("data.agendaLinks[].source.agendaId", "뒤 회의 안건 id", "0K9GVJT2C4A02"),
-        tsidField("data.agendaLinks[].target.noteId", "앞 회의 노트 id", EARLIER),
-        tsidField("data.agendaLinks[].target.agendaId", "앞 회의 안건 id", AGENDA),
+        tsidField("data.agendaLinks[].source.noteId", "출발 회의 노트 id", LATER),
+        tsidField("data.agendaLinks[].source.agendaId", "출발 안건 id", "0K9GVJT2C4A02"),
+        tsidField("data.agendaLinks[].target.noteId", "같은 회의 또는 이전 회의 노트 id", EARLIER),
+        tsidField("data.agendaLinks[].target.agendaId", "같은 회의의 앞 안건 또는 이전 회의 안건 id", AGENDA),
     ).toTypedArray()
 
     private fun endpoint(path: String, description: String, optional: Boolean = false): Array<FieldDescriptor> =

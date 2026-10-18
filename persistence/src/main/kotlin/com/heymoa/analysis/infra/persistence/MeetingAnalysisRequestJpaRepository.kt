@@ -38,16 +38,15 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
         val callbackBody: String
     }
 
-    /** [findLatestByNoteIdRequesting] 의 RELATIONS 에서 영역 칼럼이 [relationsOnly] 인 행을 뺀 것입니다. */
+    /** SUMMARY 또는 옛 EVALUATION을 요청한 주 요청입니다. 정렬은 [findLatestByNoteIdRequesting]과 같습니다. */
     @Query(
         value = "SELECT * FROM meeting_analysis_requests WHERE note_id = :noteId " +
             "AND ('SUMMARY' = ANY(string_to_array(requested_regions, ',')) " +
             "OR 'EVALUATION' = ANY(string_to_array(requested_regions, ','))) " +
-            "AND requested_regions <> :relationsOnly " +
             "ORDER BY created_at DESC, id DESC LIMIT 1",
         nativeQuery = true,
     )
-    fun findLatestPrimaryByNoteId(noteId: String, relationsOnly: String): MeetingAnalysisRequestEntity?
+    fun findLatestPrimaryByNoteId(noteId: String): MeetingAnalysisRequestEntity?
 
     @Query(
         "select count(r) from MeetingAnalysisRequestEntity r " +
