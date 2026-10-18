@@ -49,12 +49,29 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
         soniox.languageHintsStrict?.let { node.put("language_hints_strict", it) }
         // 전역 설정(`SONIOX_CONTEXT_*`)에 이 회의의 맥락을 얹는다. 둘 다 비면 `context` 키째 안 싣는다.
         // `${'$'}{SONIOX_CONTEXT_TEXT:}` 는 null 이 아니라 빈 문자열로 온다
-        val contextText = listOfNotNull(soniox.context.text, meeting.text)
-            .filter { it.isNotBlank() }
-            .joinToString("\n")
-            .ifEmpty { null }
-        val terms = TranscriptionContext(terms = meeting.terms + soniox.context.terms).capped().terms
-        val general = meeting.general
+        val merged = TranscriptionContext(
+            general = meeting.general,
+            terms = meeting.terms + soniox.context.terms,
+            text = listOfNotNull(soniox.context.text, meeting.text)
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
+                .ifEmpty { null },
+        )
+        // 업체는 맥락 전체가 8,000 토큰을 넘으면 연결 시작을 거절한다. 값은 로그에 안 남기고 크기만 남긴다
+        val deduped = merged.deduped()
+        val capped = merged.capped(soniox.context.maxChars)
+        val beforeChars = deduped.totalChars
+        if (capped.totalChars < beforeChars) {
+            log.warn(
+                "전사 맥락 상한 적용: beforeChars={}, afterChars={}, droppedTermCount={}",
+                beforeChars,
+                capped.totalChars,
+                deduped.terms.size - capped.terms.size,
+            )
+        }
+        val contextText = capped.text
+        val terms = capped.terms
+        val general = capped.general
         if (contextText != null || terms.isNotEmpty() || general.isNotEmpty()) {
             node.putObject("context").apply {
                 if (general.isNotEmpty()) {
