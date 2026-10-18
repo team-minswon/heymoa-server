@@ -1,0 +1,56 @@
+package com.heymoa.project.application
+
+import com.heymoa.note.application.NoteAgendaRepository
+import com.heymoa.note.application.NoteParticipantRepository
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.transcription.application.TranscriptionContextPort
+import com.heymoa.transcription.application.dto.TranscriptionContext
+import com.heymoa.user.application.UserRepository
+import com.heymoa.workspace.application.WorkspaceGuestRepository
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
+
+/**
+ * 연결을 열 때 노트가 이미 아는 것으로 받아쓰기 맥락을 만든다. 사용자가 따로 적지 않아도 프로젝트 이름·회의 제목·참석자 이름·사전
+ * 안건 제목이 들어간다. 참석자 이름은 `terms` 에도 넣어 표기를 맞춘다.
+ *
+ * 값이 없는 항목은 키째 뺀다. 안건은 앞의 [MAX_AGENDAS] 개만, 하나는 [MAX_AGENDA_CHARS] 자까지 — `general` 은 짧아야 크게 반영된다.
+ */
+@Component
+class BuildTranscriptionContextHandler(
+    private val noteRepository: NoteRepository,
+    private val projectRepository: ProjectRepository,
+    private val participantRepository: NoteParticipantRepository,
+    private val userRepository: UserRepository,
+    private val guestRepository: WorkspaceGuestRepository,
+    private val agendaRepository: NoteAgendaRepository,
+) : TranscriptionContextPort {
+    @Transactional(readOnly = true)
+    override fun contextOf(noteId: String): TranscriptionContext {
+        val note = noteRepository.findById(noteId) ?: return TranscriptionContext.EMPTY
+        val project = projectRepository.findById(note.projectId)
+
+        val participants = participantRepository.findAllByNoteId(noteId)
+        val userNames = userRepository.findAllByIdIn(participants.mapNotNull { it.userId }).map { it.name }
+        val guestNames = guestRepository.findAllByIdIn(participants.mapNotNull { it.guestId }).map { it.displayName }
+        val names = (userNames + guestNames).distinct()
+
+        val agendas = agendaRepository.findAllByNoteId(noteId)
+            .take(MAX_AGENDAS)
+            .map { it.content.trim().take(MAX_AGENDA_CHARS) }
+
+        val general = buildList {
+            project?.name?.let { add("project" to it) }
+            add("meeting_title" to note.title)
+            if (names.isNotEmpty()) add("participants" to names.joinToString(", "))
+            if (agendas.isNotEmpty()) add("agenda" to agendas.joinToString("; "))
+        }.filter { it.second.isNotBlank() }
+
+        return TranscriptionContext(general = general, terms = names).capped()
+    }
+
+    private companion object {
+        const val MAX_AGENDAS = 8
+        const val MAX_AGENDA_CHARS = 60
+    }
+}

@@ -219,8 +219,8 @@ internal class TranscriptionStreamHandlerMeetingAxisTest :
                         endedAtMs = command.utterance.endedAtMs,
                     )
                 }
-                every { fixture.client.connect(any(), any(), any()) } answers {
-                    val respond = thirdArg<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+                every { fixture.client.connect(any(), any(), any(), any()) } answers {
+                    val respond = arg<(SonioxRealtimeTranscriptionEvent) -> Unit>(3)
                     val log = CopyOnWriteArrayList<Int>()
                     probe.streams += log
                     var received = 0L

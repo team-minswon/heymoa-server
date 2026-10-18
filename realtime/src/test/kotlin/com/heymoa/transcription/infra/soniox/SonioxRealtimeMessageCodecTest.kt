@@ -1,11 +1,13 @@
 package com.heymoa.transcription.infra.soniox
 
 import com.heymoa.shared.infra.TranscriptionProperties
+import com.heymoa.transcription.application.dto.TranscriptionContext
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.URI
 import java.time.Duration
@@ -32,6 +34,24 @@ class SonioxRealtimeMessageCodecTest :
         )
 
         fun SonioxRealtimeMessageCodec.single(payload: String) = decode(payload).single()
+
+        describe("회의 맥락을 싣는 시작 메시지는") {
+            it("general·text·terms 를 싣고 같은 용어는 하나만 싣는다") {
+                val message = codec.configure(
+                    soniox,
+                    16_000,
+                    1,
+                    TranscriptionContext(general = listOf("project" to "주간"), terms = listOf("핀볼", "핀볼 "), text = "배경"),
+                )
+
+                message shouldContain
+                    """"context":{"general":[{"key":"project","value":"주간"}],"text":"배경","terms":["핀볼"]}"""
+            }
+
+            it("맥락이 비면 context 를 키째 싣지 않는다") {
+                codec.configure(soniox, 16_000, 1) shouldNotContain "context"
+            }
+        }
 
         describe("Soniox 메시지 해석은") {
             // 마지막 확정 토큰이 종료 메시지에 실려 오면 둘 다 나와야 한다. 하나만 내면
