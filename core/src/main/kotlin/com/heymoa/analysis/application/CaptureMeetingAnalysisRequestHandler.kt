@@ -83,7 +83,7 @@ class CaptureMeetingAnalysisRequestHandler(
     /**
      * 두 재요청이 같은 이전 상태를 읽지 않도록 노트를 잠그고 READ_COMMITTED 에서 다시 판정합니다. 분석 실패이거나 요청 전이면
      * 요청 A 를 보냅니다. 검토 가능 상태에서 담당 영역이 실패했거나, 화자 분리가 끝났는데 요청 B 가
-     * 없으면 요청 B 를 보냅니다.
+     * 없으면 요청 B 를 보냅니다. 관계가 이미 성공했으면 그 결과를 유지하고 담당만 다시 요청합니다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun retryable(userId: String, noteId: String, requestId: String): String {
@@ -92,8 +92,16 @@ class CaptureMeetingAnalysisRequestHandler(
         val stage = when {
             current.status in RETRYABLE -> MeetingAnalysisStage.SUMMARY_FIRST
 
-            current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) ->
-                MeetingAnalysisStage.ITEM_ENRICHMENT
+            current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) -> {
+                val relationsSucceeded = current.regions.any {
+                    it.region == MeetingAnalysisRegion.RELATIONS && it.state == MeetingAnalysisRegionState.SUCCEEDED
+                }
+                if (relationsSucceeded) {
+                    MeetingAnalysisStage.ITEM_ENRICHMENT_RETRY
+                } else {
+                    MeetingAnalysisStage.ITEM_ENRICHMENT
+                }
+            }
 
             current.status == MeetingAnalysisFlowStatus.REVIEWABLE && flow.relationsRetryable(noteId) &&
                 diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED ->

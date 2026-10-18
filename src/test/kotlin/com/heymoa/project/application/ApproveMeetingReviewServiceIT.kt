@@ -3,6 +3,7 @@ package com.heymoa.project.application
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.application.RequestMeetingAnalysisHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.DecisionChange
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
@@ -16,6 +17,9 @@ import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.analysis.domain.ReviewTaskChange
+import com.heymoa.diarization.application.DiarizationJobRepository
+import com.heymoa.diarization.domain.DiarizationJob
+import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
@@ -82,6 +86,8 @@ class ApproveMeetingReviewServiceIT(
     private val appendRelations: AppendRelationEventsService,
     private val analyses: MeetingAnalysisRequestRepository,
     private val members: WorkspaceMemberRepository,
+    private val analysisRequests: RequestMeetingAnalysisHandler,
+    private val diarizations: DiarizationJobRepository,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
     private lateinit var segmentIds: List<String>
@@ -475,6 +481,37 @@ class ApproveMeetingReviewServiceIT(
 
         assertThat(requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).endedAt).isNull()
         assertThat(requireNotNull(knowledge.findNode(f.projectId, other.itemId)).endedAt).isNull()
+    }
+
+    @Test
+    fun `성공한 관계의 END 선택은 담당만 재시도한 뒤에도 확정에 반영한다`() {
+        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
+        val replacement = projectRelation(decision, existing, segmentIds[1])
+        val result = """{"projectRelations":[$replacement],"taskChanges":[]}"""
+        fixtures.meetingAnalysisV2(
+            f.note,
+            f.userId,
+            listOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS),
+            """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"v",""" +
+                """"result":{"headline":null,"decisions":[],"sections":[]}}""",
+            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"v","result":$result}""",
+        )
+        val chosen = choose(decision, existing, MeetingSuggestionDecision.END)
+        fixtures.meetingAnalysisV2(
+            f.note,
+            f.userId,
+            listOf(MeetingAnalysisRegion.ITEM_ENRICHMENT),
+            """{"region":"ITEM_ENRICHMENT","status":"FAILED","error":{"code":"MODEL","message":"x"}}""",
+        )
+
+        val retryId = analysisRequests.requestNowRetryable(f.userId, f.noteId)
+        val command = command(revision = chosen.revision)
+        approve(command)
+
+        assertThat(analyses.findById(retryId)?.requestedRegions).containsExactly(MeetingAnalysisRegion.ITEM_ENRICHMENT)
+        assertThat(requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).endedByApprovalId)
+            .isEqualTo(command.requestId)
+        assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isEqualTo(command.requestId)
     }
 
     @Test

@@ -27,6 +27,9 @@ enum class MeetingAnalysisStage(
         true,
     ),
 
+    /** 관계가 이미 성공했으면 그 결과와 검토 선택을 유지하고 담당만 다시 요청합니다. */
+    ITEM_ENRICHMENT_RETRY(listOf(MeetingAnalysisRegion.ITEM_ENRICHMENT), MeetingAnalysisSchema.V2, true),
+
     /** 요청 A 의 RELATIONS 만 실패했을 때 관계를 다시 요청합니다. 요청 B 와 같은 화자 문맥을 사용합니다. */
     RELATIONS_RETRY(listOf(MeetingAnalysisRegion.RELATIONS), MeetingAnalysisSchema.V2, true),
 }

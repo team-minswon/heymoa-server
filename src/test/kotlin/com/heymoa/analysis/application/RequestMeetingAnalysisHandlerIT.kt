@@ -213,6 +213,41 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(requests.countRelationsRetries(f.noteId)).isZero()
     }
 
+    @Test
+    fun `담당만 재시도하면 성공한 옛 요청 A 의 관계를 계속 조회한다`() {
+        val f = endedMeeting()
+        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
+        val primary = fixtures.meetingAnalysisV2(
+            f.note,
+            f.userId,
+            listOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS),
+            """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"v",""" +
+                """"result":{"headline":null,"decisions":[],"sections":[]}}""",
+            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"v",""" +
+                """"result":{"projectRelations":[],"taskChanges":[]}}""",
+        )
+        fixtures.meetingAnalysisV2(
+            f.note,
+            f.userId,
+            listOf(MeetingAnalysisRegion.ITEM_ENRICHMENT),
+            """{"region":"ITEM_ENRICHMENT","status":"FAILED","error":{"code":"MODEL","message":"x"}}""",
+        )
+        val before = requests.findLatestByNoteIdRequesting(f.noteId, MeetingAnalysisRegion.RELATIONS)
+
+        val retryId = handler.requestNowRetryable(f.userId, f.noteId)
+
+        assertThat(requests.findById(retryId)?.requestedRegions).containsExactly(MeetingAnalysisRegion.ITEM_ENRICHMENT)
+        settle(
+            retryId,
+            """{"region":"ITEM_ENRICHMENT","status":"FAILED","error":{"code":"MODEL","message":"x"}}""",
+        )
+        val after = requests.findLatestByNoteIdRequesting(f.noteId, MeetingAnalysisRegion.RELATIONS)
+        assertThat(after?.id).isEqualTo(primary.id)
+        assertThat(after?.callbackBody).isEqualTo(before?.callbackBody)
+        assertThat(flows.flow(f.noteId).regions.single { it.region == MeetingAnalysisRegion.RELATIONS }.state)
+            .isEqualTo(MeetingAnalysisRegionState.SUCCEEDED)
+    }
+
     /** 요약은 성공하고 프로젝트 대비만 [code] 로 실패해 종결된 판 2 요청 A. */
     private fun summaryFirstWithFailedRelations(f: MemberWithNote, code: String) {
         diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
