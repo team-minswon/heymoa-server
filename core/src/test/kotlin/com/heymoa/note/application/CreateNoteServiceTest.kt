@@ -35,6 +35,8 @@ class CreateNoteServiceTest :
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                     every { meetingStartedAt } returns null
                     every { meetingEndedAt } returns null
+                    every { contextTopic } returns null
+                    every { contextBackground } returns null
                 }
                 val project =
                     ProjectView(id = "0HZX2K7M9Q4AB", workspaceId = "0HZX2K7M9Q4AW", name = "출시", approvalVersion = 0)

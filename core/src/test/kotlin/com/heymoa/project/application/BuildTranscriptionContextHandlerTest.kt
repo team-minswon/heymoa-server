@@ -52,6 +52,8 @@ class BuildTranscriptionContextHandlerTest :
                 every { notes.findById("N") } returns mockk<Note> {
                     every { projectId } returns "P"
                     every { title } returns "주간 회의"
+                    every { contextTopic } returns null
+                    every { contextBackground } returns null
                 }
                 every { projects.findById("P") } returns mockk<Project> {
                     every { name } returns "결제"
@@ -90,6 +92,8 @@ class BuildTranscriptionContextHandlerTest :
                 every { notes.findById("N") } returns mockk<Note> {
                     every { projectId } returns "P"
                     every { title } returns "주간 회의"
+                    every { contextTopic } returns null
+                    every { contextBackground } returns null
                 }
                 every { projects.findById("P") } returns mockk<Project> {
                     every { name } returns "결제"
@@ -123,6 +127,30 @@ class BuildTranscriptionContextHandlerTest :
 
                 terms.sumOf { it.length } shouldBe 5_000
                 terms.take(100).all { it.first().isDigit() } shouldBe true
+            }
+        }
+
+        describe("사용자가 회의 맥락을 적었으면") {
+            it("주제는 general 의 topic 으로, 배경은 text 로 싣는다") {
+                every { notes.findById("N") } returns mockk<Note> {
+                    every { projectId } returns "P"
+                    every { title } returns "주간 회의"
+                    every { contextTopic } returns "분기 로드맵"
+                    every { contextBackground } returns "3분기 일정을 정한다"
+                }
+                every { projects.findById("P") } returns mockk<Project> {
+                    every { name } returns "결제"
+                    every { workspaceId } returns "W"
+                }
+                every { participants.findAllByNoteId("N") } returns emptyList()
+                every { users.findAllByIdIn(emptyList()) } returns emptyList()
+                every { guests.findAllByIdIn(emptyList()) } returns emptyList()
+                every { agendas.findAllByNoteId("N") } returns emptyList()
+
+                handler.contextOf("N") shouldBe TranscriptionContext(
+                    general = listOf("project" to "결제", "meeting_title" to "주간 회의", "topic" to "분기 로드맵"),
+                    text = "3분기 일정을 정한다",
+                )
             }
         }
 
