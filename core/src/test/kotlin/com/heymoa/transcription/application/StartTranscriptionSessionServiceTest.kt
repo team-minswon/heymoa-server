@@ -4,9 +4,11 @@ import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.shared.application.NamedConstraintViolation
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.domain.TranscriptionSession
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.every
@@ -117,7 +119,14 @@ class StartTranscriptionSessionServiceTest :
         describe("신규 워크스페이스 회의 시작 알림") {
             fun repository() = mockk<TranscriptionSessionRepository> {
                 every { findOpenByNoteIdForUpdate(NOTE_ID) } returns null
-                every { save(any()) } answers { firstArg() }
+                every { save(any()) } answers {
+                    mockk<TranscriptionSession>(relaxed = true) {
+                        every { id } returns "S1"
+                        every { noteId } returns NOTE_ID
+                        every { status } returns TranscriptionSessionStatus.READY
+                        every { readyExpiresAt } returns Instant.EPOCH
+                    }
+                }
                 every { flush() } just runs
             }
 

@@ -48,14 +48,16 @@ class NewWorkspaceMeetingStartAlertTest :
             val users = mockk<UserRepository> {
                 every { findById("U1") } returns User.restore("U1", "김\n민수", "secret@example.com", null, NOW, NOW)
             }
-            return NewWorkspaceMeetingStartAlert(properties, projects, workspaces, users, Clock.fixed(NOW, ZoneOffset.UTC))
+            val clock = Clock.fixed(NOW, ZoneOffset.UTC)
+            return NewWorkspaceMeetingStartAlert(properties, projects, workspaces, users, clock)
         }
 
         it("7일이 안 된 워크스페이스는 이름과 함께 한 줄을 남긴다 — 문구와 키가 고정이다") {
             alert(Duration.ofDays(6).plusHours(23))("U1", "N1", "P1")
 
             appender.list.map { it.level to it.formattedMessage } shouldBe listOf(
-                Level.INFO to "신규 워크스페이스 회의 시작: userId=U1, userName=김 민수, workspaceId=W1, noteId=N1, workspaceAgeDays=6",
+                Level.INFO to "신규 워크스페이스 회의 시작: userId=U1, userName=김 민수, " +
+                    "workspaceId=W1, noteId=N1, workspaceAgeDays=6",
             )
         }
 
@@ -82,7 +84,7 @@ class NewWorkspaceMeetingStartAlertTest :
             alert(Duration.ofDays(1), workspaceLookup = { error("db down") })("U1", "N1", "P1")
 
             appender.list.map { it.level to it.formattedMessage } shouldBe listOf(
-                Level.WARN to "신규 워크스페이스 회의 시작 확인 실패: noteId=N1, exception=IllegalStateException",
+                Level.WARN to "신규 워크스페이스 판정 실패: noteId=N1, exception=IllegalStateException",
             )
         }
     })
