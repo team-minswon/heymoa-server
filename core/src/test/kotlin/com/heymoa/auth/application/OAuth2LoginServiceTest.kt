@@ -7,10 +7,12 @@ import com.heymoa.auth.domain.Session
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.infra.AuthProperties
+import com.heymoa.support.log.LogCapture
 import com.heymoa.user.application.UserMetrics
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.domain.User
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
@@ -76,7 +78,10 @@ class OAuth2LoginServiceTest :
             }
 
             context("연결된 계정이 없으면") {
-                val newUser = mockk<User> { every { id } returns "01USER0000001" }
+                val newUser = mockk<User> {
+                    every { id } returns "01USER0000001"
+                    every { name } returns "홍길동"
+                }
 
                 beforeEach {
                     every {
@@ -98,6 +103,15 @@ class OAuth2LoginServiceTest :
                                     it.properties == mapOf("provider" to "google")
                             },
                         )
+                    }
+                }
+
+                it("가입이 커밋되면 이름과 함께 로그 한 줄을 남기고 이메일은 싣지 않는다") {
+                    LogCapture(ResolveOAuthUserHandler::class).use { capture ->
+                        service(command)
+
+                        capture.lines("신규 가입 완료") shouldBe
+                            listOf("신규 가입 완료: userId=01USER0000001, userName=홍길동, provider=google")
                     }
                 }
 
@@ -126,6 +140,14 @@ class OAuth2LoginServiceTest :
                         accountRepository.findByProviderIdAndAccountId(command.provider, command.providerAccountId)
                     } returns account
                     every { userRepository.findById("01USER0000001") } returns existingUser
+                }
+
+                it("재로그인에는 가입 로그를 남기지 않는다") {
+                    LogCapture(ResolveOAuthUserHandler::class).use { capture ->
+                        service(command)
+
+                        capture.lines("신규 가입 완료") shouldBe emptyList()
+                    }
                 }
 
                 it("신규 사용자 구성과 계정 저장을 생략한다") {
