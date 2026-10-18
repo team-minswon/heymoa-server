@@ -13,4 +13,6 @@ class FeedbackRepositoryImpl(private val feedbackJpaRepository: FeedbackJpaRepos
     /** id 는 TSID 라 시간순이다. 그래서 id 내림차순이 곧 최신순이다. */
     override fun findRecentByUserId(userId: String, limit: Int): List<Feedback> =
         feedbackJpaRepository.findByUserIdOrderByIdDesc(userId, PageRequest.of(0, limit)).map { it.toDomain() }
+
+    override fun markAnswersSeen(userId: String): Int = feedbackJpaRepository.markAnswersSeen(userId)
 }

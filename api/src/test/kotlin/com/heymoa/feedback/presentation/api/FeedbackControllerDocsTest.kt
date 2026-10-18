@@ -5,6 +5,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetai
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.feedback.application.CreateFeedbackService
 import com.heymoa.feedback.application.ListMyFeedbacksService
+import com.heymoa.feedback.application.MarkFeedbackAnswersSeenService
 import com.heymoa.feedback.application.exception.FeedbackRateLimitedException
 import com.heymoa.feedback.domain.Feedback
 import com.heymoa.feedback.domain.FeedbackKind
@@ -34,12 +35,37 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
 
     @Autowired private lateinit var listMyFeedbacks: ListMyFeedbacksService
 
+    @Autowired private lateinit var markAnswersSeen: MarkFeedbackAnswersSeenService
+
     private fun unanswered() = Feedback.restore(
         FEEDBACK_ID,
         DocsFixtures.MEMBER_ID,
         FeedbackKind.INCIDENT,
         MESSAGE,
         null,
+        null,
+        null,
+        DocsFixtures.OCCURRED_AT,
+    )
+
+    private fun answeredSeen() = Feedback.restore(
+        SEEN_ID,
+        DocsFixtures.MEMBER_ID,
+        FeedbackKind.QUESTION,
+        MESSAGE,
+        "안내드렸습니다.",
+        DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+    )
+
+    private fun answeredUnseen() = Feedback.restore(
+        FEEDBACK_ID,
+        DocsFixtures.MEMBER_ID,
+        FeedbackKind.INCIDENT,
+        MESSAGE,
+        "확인했습니다.",
+        DocsFixtures.OCCURRED_AT,
         null,
         DocsFixtures.OCCURRED_AT,
     )
@@ -67,6 +93,12 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
                 format = "date-time",
                 example = DocsFixtures.OCCURRED_AT.toString(),
             ),
+        fieldWithPath("$prefix.answerSeen")
+            .description(
+                "지금 답변을 읽었나. 답변이 없으면 false. 운영자가 답을 고쳐 answeredAt 이 늦어지면 다시 false. " +
+                    "새 답변 수 = answer 가 있고 answerSeen 이 false 인 항목 수",
+            )
+            .docsField(JsonFieldType.BOOLEAN, example = false),
         instantField("$prefix.createdAt", "접수 시각"),
     )
 
@@ -141,11 +173,14 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `내 문의를 최신순으로 조회한다`() {
-        every { listMyFeedbacks(DocsFixtures.MEMBER_ID) } returns listOf(unanswered())
+        every { listMyFeedbacks(DocsFixtures.MEMBER_ID) } returns listOf(answeredUnseen(), answeredSeen(), unanswered())
 
         mockMvc.perform(get("/v1/feedbacks").accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.feedbacks[0].feedbackId").value(FEEDBACK_ID))
+            .andExpect(jsonPath("$.data.feedbacks[0].answerSeen").value(false))
+            .andExpect(jsonPath("$.data.feedbacks[1].answerSeen").value(true))
+            .andExpect(jsonPath("$.data.feedbacks[2].answerSeen").value(false))
             .andDo(
                 document(
                     identifier = "getMyFeedbacks_Success",
@@ -165,8 +200,30 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
             )
     }
 
+    @Test
+    @WithMockMember
+    fun `내 답변을 읽음으로 한다`() {
+        every { markAnswersSeen(DocsFixtures.MEMBER_ID) } returns 1
+
+        mockMvc.perform(post("/v1/feedbacks/answers/seen"))
+            .andExpect(status().isNoContent)
+            .andDo(
+                document(
+                    identifier = "markFeedbackAnswersSeen_Success",
+                    resourceDetails = resourceDetails().tag("Feedbacks").summary("내 문의 답변 읽음 처리")
+                        .description(
+                            "내 문의 중 답변이 있고 아직 안 읽은 것을 전부 읽음으로 한다. 본문 없음. 멱등이라 다시 불러도 204. " +
+                                "남의 문의는 바꾸지 않는다.",
+                        ),
+                ),
+            )
+
+        verify(exactly = 1) { markAnswersSeen(DocsFixtures.MEMBER_ID) }
+    }
+
     private companion object {
         const val FEEDBACK_ID = "0HZX2K7M9Q4AJ"
+        const val SEEN_ID = "0HZX2K7M9Q4AK"
         const val MESSAGE = "녹음이 자꾸 끊겨요"
     }
 }

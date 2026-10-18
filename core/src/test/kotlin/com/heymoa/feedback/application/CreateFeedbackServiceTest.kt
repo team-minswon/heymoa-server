@@ -34,6 +34,7 @@ class CreateFeedbackServiceTest :
                         "녹음이 끊겨요",
                         null,
                         null,
+                        null,
                         Instant.EPOCH,
                     )
                 }
