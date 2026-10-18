@@ -5,15 +5,12 @@ import com.heymoa.agentcontext.application.exception.AgentQueryInvalidException
 import com.heymoa.project.application.AgentTaskQueryHandler
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
 import com.heymoa.project.application.ProjectKnowledgeTraversalHandler
-import com.heymoa.project.application.ProjectRepository
 import com.heymoa.project.application.ProjectTaskQueryDao
 import com.heymoa.project.application.dto.KnowledgeTraversalOptions
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelationsQuery
 import com.heymoa.project.application.dto.ProjectKnowledgeRelationsResult
-import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
-import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.infra.AgentQueryProperties
 import org.springframework.stereotype.Service
@@ -21,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional
 
 @Service
 class GetAgentKnowledgeRelationsService(
-    private val projects: ProjectRepository,
+    private val read: ReadAgentKnowledgeHandler,
     private val knowledge: ProjectKnowledgeQueryDao,
     private val traversal: ProjectKnowledgeTraversalHandler,
     private val taskFilter: AgentTaskQueryHandler,
@@ -52,10 +49,7 @@ class GetAgentKnowledgeRelationsService(
             query.currentOnly,
         )
         traversal.requireWithinBudget(request)
-        val project = projects.findById(projectId) ?: throw ProjectNotFoundException()
-        if (query.approvalVersion != null && query.approvalVersion != project.approvalVersion) {
-            throw ProjectKnowledgeConflictException()
-        }
+        val project = read.project(projectId, query.approvalVersion)
         val required = query.itemIds.toSet() + query.targetItemIds
         if (knowledge.existingItemIds(projectId, required, noteIds).size != required.size) {
             throw ProjectKnowledgeItemNotFoundException()

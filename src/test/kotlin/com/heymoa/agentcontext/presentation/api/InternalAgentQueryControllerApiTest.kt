@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.analysis.domain.Assignee
+import com.heymoa.project.application.ProjectRepository
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.proposal.application.ProposalQueryDao
@@ -36,12 +37,13 @@ class InternalAgentQueryControllerApiTest(
     private val fixtures: Fixtures,
     private val segments: TranscriptSegmentRepository,
     private val turns: AgentChatTurnRepository,
+    private val projects: ProjectRepository,
 ) : AbstractApiTest() {
     @Test
     fun `알려진 원본 명제의 판과 인용을 HTTP로 읽는다`() {
         val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
         val item = fixtures.proposals(t.f.noteId, ProposalKind.DECISION to "원본 결정").single()
-        val path = "/internal/v1/notes/${t.f.noteId}/query/proposals/${item.proposalId}"
+        val path = "/internal/v2/notes/${t.f.noteId}/query/proposals/${item.proposalId}"
         val request = tasks(t).queryParam("revision", 1).queryParam("evidenceLimit", 1)
         val first = request.get(path).then().statusCode(200)
             .body("data.proposal.proposalId", equalTo(item.proposalId))
@@ -55,7 +57,7 @@ class InternalAgentQueryControllerApiTest(
     fun `알려진 승인 지식의 출처와 근거를 HTTP로 읽는다`() {
         val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
         val item = fixtures.approvedNodes(t.f, ProposalKind.DECISION to "승인 결정").single()
-        val path = "/internal/v1/projects/${t.f.projectId}/query/knowledge/${item.itemId}"
+        val path = "/internal/v2/projects/${t.f.projectId}/query/knowledge/${item.itemId}"
         val request = tasks(t).queryParam("revision", 1)
         val first = request.get(path).then().statusCode(200)
             .body("data.item.reference.type", equalTo("APPROVED"))
@@ -63,6 +65,41 @@ class InternalAgentQueryControllerApiTest(
             .body("data.origins.items[0].noteId", equalTo(t.f.noteId))
             .extract().path<Any>("data")
         assertThat(request.get(path).then().statusCode(200).extract().path<Any>("data")).isEqualTo(first)
+    }
+
+    @Test
+    fun `기존 v1 그래프와 v2 그래프의 응답 계약과 경로를 분리한다`() {
+        val t = fixtures.liveTurn()
+        val approval = fixtures.meetingApproval(t.f)
+        val nodes = fixtures.approvedNodes(
+            t.f,
+            ProposalKind.DECISION to "출발",
+            ProposalKind.DECISION to "대상",
+            approval = approval,
+        )
+        val relation = fixtures.knowledgeRelation(
+            t.f.projectId,
+            requireNotNull(approval.id),
+            KnowledgeEndpoint(KnowledgeEndpointKind.NODE, nodes[0].itemId),
+            KnowledgeEndpoint(KnowledgeEndpointKind.NODE, nodes[1].itemId),
+        )
+        val old = given().header("X-Internal-Token", "test-internal-token")
+            .queryParam("requestedBy", t.userId).queryParam("workspaceId", t.workspaceId)
+            .queryParam("itemId", nodes[0].itemId).queryParam("hops", 1).queryParam("limit", 1)
+            .get("/internal/v1/projects/${t.f.projectId}/knowledge/relations").then().statusCode(200)
+            .body("data.relations.id", contains(relation.id)).extract().path<Map<String, Any?>>("data")
+        val path = "/internal/v2/projects/${t.f.projectId}/query/knowledge-relations"
+        val current = tasks(t).queryParam("itemIds", nodes[0].itemId).queryParam("limit", 1)
+            .get(path).then().statusCode(200).body("data.relations.id", contains(relation.id))
+            .extract().path<Map<String, Any?>>("data")
+        assertThat(old).containsKeys("truncated", "truncatedAtHop")
+            .doesNotContainKeys("continuations", "stopReason")
+        assertThat(current).containsKeys("continuations", "stopReason", "reachedDepth")
+            .doesNotContainKey("truncatedAtHop")
+        tasks(t).queryParam("itemIds", nodes[0].itemId)
+            .get(path.replace("/internal/v2/", "/internal/v1/")).then().statusCode(404)
+        given().queryParam("requestedBy", t.userId).queryParam("turnId", t.turnId)
+            .queryParam("itemIds", nodes[0].itemId).get(path).then().statusCode(401)
     }
 
     @Test
@@ -78,17 +115,46 @@ class InternalAgentQueryControllerApiTest(
         ).map { KnowledgeEndpoint(KnowledgeEndpointKind.NODE, it.itemId) }
         val own = fixtures.knowledgeRelation(t.f.projectId, requireNotNull(approval.id), nodes[0], nodes[1])
         val foreign = fixtures.knowledgeRelation(t.f.projectId, approval.id, nodes[1], nodes[2])
-        val path = "/internal/v1/projects/${t.f.projectId}/query/knowledge/${nodes[0].id}"
-        tasks(t).queryParam("relationLimit", 1).get(path).then().statusCode(200)
-            .body("data.relations.items[0].id", equalTo(own.id))
-        tasks(t).queryParam("afterRelationId", own.id).get(path).then().statusCode(200)
+        val path = "/internal/v2/projects/${t.f.projectId}/query/knowledge/${nodes[0].id}"
+        val version = tasks(t).queryParam("relationLimit", 1).get(path).then().statusCode(200)
+            .body("data.relations.items[0].id", equalTo(own.id)).extract().path<Number>("data.approvalVersion").toLong()
+        tasks(t).queryParam("afterRelationId", own.id).get(path).then().statusCode(400)
+        tasks(t).queryParam("approvalVersion", version).queryParam("afterRelationId", own.id)
+            .get(path).then().statusCode(200)
             .body("data.relations.items", empty<Any>())
-        tasks(t).queryParam("afterRelationId", foreign.id).get(path).then().statusCode(400)
+        tasks(
+            t,
+        ).queryParam(
+            "approvalVersion",
+            version,
+        ).queryParam("afterRelationId", foreign.id).get(path).then().statusCode(400)
             .body("error.code", equalTo("BAD_REQUEST"))
         val unrelated = fixtures.proposals(t.f.noteId, ProposalKind.DECISION to "별개 원본").single()
         val foreignEvidence = rawProposals.findCitations(listOf(unrelated.proposalId)).single().segmentId
-        tasks(t).queryParam("afterEvidenceId", foreignEvidence).get(path).then().statusCode(400)
+        tasks(
+            t,
+        ).queryParam(
+            "approvalVersion",
+            version,
+        ).queryParam("afterEvidenceId", foreignEvidence).get(path).then().statusCode(400)
             .body("error.code", equalTo("BAD_REQUEST"))
+    }
+
+    @Test
+    fun `승인 지식 목록의 다음 페이지는 승인 판을 요구하고 변경된 판을 섞지 않는다`() {
+        val t = fixtures.liveTurn()
+        val nodes = fixtures.approvedNodes(t.f, ProposalKind.DECISION to "첫 결정", ProposalKind.DECISION to "다음 결정")
+        val path = "/internal/v2/projects/${t.f.projectId}/query/knowledge"
+        val first = tasks(t).queryParam("limit", 1).get(path).then().statusCode(200).extract()
+        val after = first.path<String>("data.nextItemId")
+        val version = first.path<Number>("data.approvalVersion").toLong()
+        tasks(t).queryParam("afterItemId", after).get(path).then().statusCode(400)
+        tasks(t).queryParam("afterItemId", after).queryParam("approvalVersion", version)
+            .get(path).then().statusCode(200)
+            .body("data.items.reference.itemId", contains(nodes.map { it.itemId }.sorted().last()))
+        projects.save(requireNotNull(projects.findById(t.f.projectId)).apply { advanceApproval() })
+        tasks(t).queryParam("afterItemId", after).queryParam("approvalVersion", version)
+            .get(path).then().statusCode(409).body("error.code", equalTo("PROJECT_KNOWLEDGE_CONFLICT"))
     }
 
     @Test
@@ -97,7 +163,7 @@ class InternalAgentQueryControllerApiTest(
         fixtures.endedNote(t.f.project, t.userId, "카드 밖 비공개 회의")
         val otherProject = requireNotNull(fixtures.project(t.f.workspace).id)
         fixtures.task(otherProject, "카드 밖 할 일")
-        val meetings = "/internal/v1/projects/${t.f.projectId}/query/meetings"
+        val meetings = "/internal/v2/projects/${t.f.projectId}/query/meetings"
         tasks(t).get(meetings).then().statusCode(200).body("data.meetings", empty<Any>())
         tasks(t).get(taskPath(t)).then().statusCode(200).body("data.tasks", empty<Any>())
         listOf(meetings, taskPath(t)).forEach { path ->
@@ -124,7 +190,7 @@ class InternalAgentQueryControllerApiTest(
             schemaVersion = 2,
             relationsResult = """{"projectRelations":[],"taskChanges":[],"meetingLinks":[$link,$link]}""",
         )
-        val path = "/internal/v1/projects/${t.f.projectId}/query/meetings/$laterId/links"
+        val path = "/internal/v2/projects/${t.f.projectId}/query/meetings/$laterId/links"
         tasks(t).queryParam("limit", 1).get(path).then().statusCode(200)
             .body("data.requestId", equalTo(callback.id)).body("data.nextLinkIndex", equalTo(1))
             .body("data.stopReason", equalTo("LIMIT"))
@@ -141,7 +207,7 @@ class InternalAgentQueryControllerApiTest(
     fun `끝난 회의 목록은 노트 카드의 범위를 먼저 적용한다`() {
         val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
         fixtures.endedNote(t.f.project, t.userId)
-        val path = "/internal/v1/projects/${t.f.projectId}/query/meetings"
+        val path = "/internal/v2/projects/${t.f.projectId}/query/meetings"
         tasks(t).queryParam("limit", 1).get(path).then().statusCode(200)
             .body("data.meetings", empty<Any>()).body("data.hasMore", equalTo(false))
     }
@@ -150,7 +216,7 @@ class InternalAgentQueryControllerApiTest(
     fun `회의 연결 조회도 카드 밖 출발 회의를 찾았다고 노출하지 않는다`() {
         val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
         val other = requireNotNull(fixtures.endedNote(t.f.project, t.userId).id)
-        val path = "/internal/v1/projects/${t.f.projectId}/query/meetings/$other/links"
+        val path = "/internal/v2/projects/${t.f.projectId}/query/meetings/$other/links"
         tasks(t).get(path).then().statusCode(404).body("error.code", equalTo("NOT_FOUND"))
     }
 
@@ -185,7 +251,7 @@ class InternalAgentQueryControllerApiTest(
         val last = requireNotNull(fixtures.task(t.f.projectId, "마지막").id)
         val request = tasks(t).queryParam("candidateIds", listOf(foreign, done, higherRank, earlierDue, last))
             .queryParam("status", "OPEN").queryParam("limit", 1)
-        val path = "/internal/v1/workspaces/${t.workspaceId}/query/task-candidates"
+        val path = "/internal/v2/workspaces/${t.workspaceId}/query/task-candidates"
         request.get(path).then().statusCode(200)
             .body("data.tasks.taskId", contains(higherRank)).body("data.nextCandidateIndex", equalTo(3))
             .body("data.batchExhausted", equalTo(false))
@@ -219,7 +285,7 @@ class InternalAgentQueryControllerApiTest(
         append(1)
         append(3)
         append(8)
-        val path = "/internal/v1/notes/${t.f.noteId}/query/transcript"
+        val path = "/internal/v2/notes/${t.f.noteId}/query/transcript"
         tasks(t).queryParam("limit", 1).get(path).then().statusCode(200)
             .body("data.throughSequence", equalTo(8)).body("data.segments.sequence", contains(1))
             .body("data.nextAfterSequence", equalTo(1))
@@ -235,7 +301,7 @@ class InternalAgentQueryControllerApiTest(
     fun `노트 카드로 같은 프로젝트의 다른 노트 전사를 읽을 수 없고 종료된 턴도 거절한다`() {
         val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
         val other = requireNotNull(fixtures.note(t.f.project).id)
-        tasks(t).get("/internal/v1/notes/$other/query/transcript").then().statusCode(403)
+        tasks(t).get("/internal/v2/notes/$other/query/transcript").then().statusCode(403)
             .body("error.code", equalTo("AGENT_SCOPE_DENIED"))
         turns.settle(t.turnId, AgentChatTurnStatus.COMPLETED, null, Instant.now())
         tasks(t).get(taskPath(t)).then().statusCode(404).body("error.code", equalTo("AGENT_CHAT_TURN_NOT_FOUND"))
@@ -258,7 +324,7 @@ class InternalAgentQueryControllerApiTest(
         fixtures.knowledgeRelation(t.f.projectId, requireNotNull(approval.id), start, middle)
         fixtures.knowledgeRelation(t.f.projectId, approval.id, middle, end)
         fixtures.knowledgeRelation(t.f.projectId, approval.id, middle, start)
-        val path = "/internal/v1/projects/${t.f.projectId}/query/knowledge-relations"
+        val path = "/internal/v2/projects/${t.f.projectId}/query/knowledge-relations"
         tasks(t).queryParam("itemIds", nodes[0].itemId).queryParam("direction", "OUTGOING").queryParam("hops", 3)
             .queryParam("targetAssignee", "me").queryParam("targetStatus", "OPEN").get(path).then().statusCode(200)
             .body("data.stopReason", equalTo("TARGET_FOUND"))
@@ -291,7 +357,7 @@ class InternalAgentQueryControllerApiTest(
                 ).id,
             )
         }
-        val path = "/internal/v1/projects/${t.f.projectId}/query/knowledge-relations"
+        val path = "/internal/v2/projects/${t.f.projectId}/query/knowledge-relations"
         val selected = mutableListOf<String>()
         var after: String? = null
         do {
@@ -323,7 +389,7 @@ class InternalAgentQueryControllerApiTest(
             KnowledgeEndpoint(KnowledgeEndpointKind.NODE, root.itemId),
             KnowledgeEndpoint(KnowledgeEndpointKind.NODE, outside.itemId),
         )
-        val path = "/internal/v1/projects/${t.f.projectId}/query/knowledge-relations"
+        val path = "/internal/v2/projects/${t.f.projectId}/query/knowledge-relations"
         tasks(t).queryParam("itemIds", root.itemId).get(path).then().statusCode(200)
             .body("data.relations", empty<Any>()).body("data.items.reference.itemId", contains(root.itemId))
         tasks(t).queryParam("itemIds", root.itemId).queryParam("targetItemIds", outside.itemId).get(path).then()
@@ -349,7 +415,7 @@ class InternalAgentQueryControllerApiTest(
             KnowledgeEndpoint(KnowledgeEndpointKind.TASK, first),
             KnowledgeEndpoint(KnowledgeEndpointKind.TASK, second),
         )
-        val path = "/internal/v1/projects/${t.f.projectId}/query/knowledge-relations"
+        val path = "/internal/v2/projects/${t.f.projectId}/query/knowledge-relations"
         tasks(t).queryParam("itemIds", root.itemId).queryParam("direction", "OUTGOING").queryParam("hops", 3)
             .queryParam("targetAssignee", "me").queryParam("stopOnTarget", false).get(path).then().statusCode(200)
             .body("data.matchedItemIds", org.hamcrest.Matchers.containsInAnyOrder(first, second))
@@ -375,7 +441,7 @@ class InternalAgentQueryControllerApiTest(
         val foreign = fixtures.proposals(foreignNote, ProposalKind.DECISION to "다른 노트").single()
         val ids = listOf(foreign.proposalId, items[0].proposalId, items[1].proposalId, items[0].proposalId)
         val revisions = listOf(1, 1, 1, 2)
-        val path = "/internal/v1/notes/${t.f.noteId}/query/proposal-candidates"
+        val path = "/internal/v2/notes/${t.f.noteId}/query/proposal-candidates"
         tasks(t).queryParam("candidateIds", ids).queryParam("candidateRevisions", revisions).queryParam("limit", 1)
             .get(path).then().statusCode(200).body("data.proposals[0].proposalId", equalTo(items[1].proposalId))
             .body("data.nextCandidateIndex", equalTo(3))
@@ -397,7 +463,7 @@ class InternalAgentQueryControllerApiTest(
         val hidden = fixtures.approvedNodes(t.f, ProposalKind.DECISION to "카드 밖", note = other).single()
         val ids = listOf(hidden.itemId, taskId, nodes[1].itemId, nodes[0].itemId, taskId)
         val revisions = listOf(1, 99, 1, 1, 1)
-        val path = "/internal/v1/projects/${t.f.projectId}/query/knowledge-candidates"
+        val path = "/internal/v2/projects/${t.f.projectId}/query/knowledge-candidates"
         tasks(t).queryParam("candidateIds", ids).queryParam("candidateRevisions", revisions).queryParam("limit", 1)
             .get(path).then().statusCode(200).body("data.items[0].reference.itemId", equalTo(nodes[1].itemId))
             .body("data.nextCandidateIndex", equalTo(3))
@@ -406,7 +472,7 @@ class InternalAgentQueryControllerApiTest(
         ).queryParam("candidateIds", ids).queryParam("candidateRevisions", revisions).queryParam("status", "OPEN")
             .get(path).then().statusCode(200).body("data.items.reference.itemId", contains(taskId))
             .body("data.batchExhausted", equalTo(true))
-        tasks(t).queryParam("limit", 1).get("/internal/v1/projects/${t.f.projectId}/query/knowledge").then()
+        tasks(t).queryParam("limit", 1).get("/internal/v2/projects/${t.f.projectId}/query/knowledge").then()
             .statusCode(200).body("data.items.size()", equalTo(1)).body("data.hasMore", equalTo(true))
     }
 
@@ -417,7 +483,7 @@ class InternalAgentQueryControllerApiTest(
         val ids = (1..299).map { TSID.Factory.getTsid().toString() } + taskId
         tasks(t).queryParam("candidateIds", ids.joinToString(","))
             .queryParam("candidateRevisions", List(300) { "1" }.joinToString(","))
-            .get("/internal/v1/projects/${t.f.projectId}/query/knowledge-candidates").then().statusCode(200)
+            .get("/internal/v2/projects/${t.f.projectId}/query/knowledge-candidates").then().statusCode(200)
             .body("data.items.reference.itemId", contains(taskId))
             .body("data.examinedThroughCandidateIndex", equalTo(300))
             .body("data.batchExhausted", equalTo(true))
@@ -448,5 +514,5 @@ class InternalAgentQueryControllerApiTest(
         actual
     }
 
-    private fun taskPath(t: LiveTurn) = "/internal/v1/workspaces/${t.workspaceId}/query/tasks"
+    private fun taskPath(t: LiveTurn) = "/internal/v2/workspaces/${t.workspaceId}/query/tasks"
 }

@@ -75,7 +75,7 @@ class InternalAgentQueryController(
     private val scope: AgentScopeHandler,
 ) {
     @AgentRead(scope = AgentScopeTarget.PROJECT, scopeVariable = "projectId")
-    @GetMapping("/internal/v1/projects/{projectId}/query/meetings")
+    @GetMapping("/internal/v2/projects/{projectId}/query/meetings")
     fun meetings(
         @PathVariable projectId: String,
         @RequestParam requestedBy: String,
@@ -89,7 +89,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.PROJECT, scopeVariable = "projectId")
-    @GetMapping("/internal/v1/projects/{projectId}/query/meetings/{sourceNoteId}/links")
+    @GetMapping("/internal/v2/projects/{projectId}/query/meetings/{sourceNoteId}/links")
     fun meetingLinks(
         @PathVariable projectId: String,
         @PathVariable sourceNoteId: String,
@@ -102,7 +102,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.WORKSPACE, scopeVariable = "workspaceId")
-    @GetMapping("/internal/v1/workspaces/{workspaceId}/query/tasks")
+    @GetMapping("/internal/v2/workspaces/{workspaceId}/query/tasks")
     fun tasks(
         @PathVariable workspaceId: String,
         @RequestParam requestedBy: String,
@@ -119,7 +119,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.WORKSPACE, scopeVariable = "workspaceId")
-    @GetMapping("/internal/v1/workspaces/{workspaceId}/query/task-candidates")
+    @GetMapping("/internal/v2/workspaces/{workspaceId}/query/task-candidates")
     fun candidates(
         @PathVariable workspaceId: String,
         @RequestParam requestedBy: String,
@@ -142,7 +142,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.PROJECT, scopeVariable = "projectId")
-    @GetMapping("/internal/v1/projects/{projectId}/query/knowledge")
+    @GetMapping("/internal/v2/projects/{projectId}/query/knowledge")
     fun knowledge(
         @PathVariable projectId: String,
         @RequestParam requestedBy: String,
@@ -167,7 +167,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.PROJECT, scopeVariable = "projectId")
-    @GetMapping("/internal/v1/projects/{projectId}/query/knowledge-candidates")
+    @GetMapping("/internal/v2/projects/{projectId}/query/knowledge-candidates")
     fun knowledgeCandidates(
         @PathVariable projectId: String,
         @RequestParam requestedBy: String,
@@ -196,7 +196,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.PROJECT, scopeVariable = "projectId")
-    @GetMapping("/internal/v1/projects/{projectId}/query/knowledge/{itemId}")
+    @GetMapping("/internal/v2/projects/{projectId}/query/knowledge/{itemId}")
     fun knowledgeSource(
         @PathVariable projectId: String,
         @PathVariable itemId: String,
@@ -209,7 +209,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.PROJECT, scopeVariable = "projectId")
-    @GetMapping("/internal/v1/projects/{projectId}/query/knowledge-relations")
+    @GetMapping("/internal/v2/projects/{projectId}/query/knowledge-relations")
     fun knowledgeRelations(
         @PathVariable projectId: String,
         @RequestParam requestedBy: String,
@@ -221,7 +221,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
-    @GetMapping("/internal/v1/notes/{noteId}/query/agendas/{agendaId}")
+    @GetMapping("/internal/v2/notes/{noteId}/query/agendas/{agendaId}")
     fun agenda(
         @PathVariable noteId: String,
         @PathVariable agendaId: String,
@@ -234,7 +234,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
-    @GetMapping("/internal/v1/notes/{noteId}/query/proposal-candidates")
+    @GetMapping("/internal/v2/notes/{noteId}/query/proposal-candidates")
     fun proposalCandidates(
         @PathVariable noteId: String,
         @RequestParam requestedBy: String,
@@ -248,7 +248,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
-    @GetMapping("/internal/v1/notes/{noteId}/query/proposals/{proposalId}")
+    @GetMapping("/internal/v2/notes/{noteId}/query/proposals/{proposalId}")
     fun proposalSource(
         @PathVariable noteId: String,
         @PathVariable proposalId: String,
@@ -266,7 +266,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
-    @GetMapping("/internal/v1/notes/{noteId}/query/proposal-relations")
+    @GetMapping("/internal/v2/notes/{noteId}/query/proposal-relations")
     fun proposalRelations(
         @PathVariable noteId: String,
         @RequestParam requestedBy: String,
@@ -278,7 +278,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
-    @GetMapping("/internal/v1/notes/{noteId}/query/agendas")
+    @GetMapping("/internal/v2/notes/{noteId}/query/agendas")
     fun agendas(
         @PathVariable noteId: String,
         @RequestParam requestedBy: String,
@@ -292,7 +292,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
-    @GetMapping("/internal/v1/notes/{noteId}/query/proposals")
+    @GetMapping("/internal/v2/notes/{noteId}/query/proposals")
     fun proposals(
         @PathVariable noteId: String,
         @RequestParam requestedBy: String,
@@ -304,7 +304,7 @@ class InternalAgentQueryController(
     }
 
     @AgentRead(scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
-    @GetMapping("/internal/v1/notes/{noteId}/query/transcript")
+    @GetMapping("/internal/v2/notes/{noteId}/query/transcript")
     fun transcript(
         @PathVariable noteId: String,
         @RequestParam requestedBy: String,

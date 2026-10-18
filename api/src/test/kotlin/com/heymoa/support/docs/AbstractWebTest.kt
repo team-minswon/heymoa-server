@@ -88,18 +88,14 @@ import com.heymoa.integration.application.DisconnectToolService
 import com.heymoa.integration.application.GetToolConnectionsService
 import com.heymoa.integration.application.OAuthStateHandler
 import com.heymoa.integration.application.StartToolConnectionService
-import com.heymoa.note.application.CreateNoteAgendaService
 import com.heymoa.note.application.CreateNoteGuestParticipantService
 import com.heymoa.note.application.CreateNoteService
-import com.heymoa.note.application.DeleteNoteAgendaService
 import com.heymoa.note.application.DeleteNoteService
-import com.heymoa.note.application.GetNoteAgendasService
 import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNoteShareMailService
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.GetWorkspaceNotesService
 import com.heymoa.note.application.NoteAgendasHandler
-import com.heymoa.note.application.PatchNoteAgendaHandler
 import com.heymoa.note.application.PatchNoteHandler
 import com.heymoa.note.application.ReadNoteAgendasService
 import com.heymoa.note.application.ReplaceNoteGuestParticipantsService
@@ -107,7 +103,6 @@ import com.heymoa.note.application.ReplaceNoteParticipantsService
 import com.heymoa.note.application.SendNoteResultMailService
 import com.heymoa.note.application.SendNoteShareMailService
 import com.heymoa.note.application.SettleNoteAgendasService
-import com.heymoa.note.application.UpdateNoteAgendaService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.notification.application.GetNotificationsService
 import com.heymoa.notification.application.MarkNotificationReadService
@@ -231,7 +226,6 @@ import tools.jackson.databind.ObjectMapper
         CompleteToolConnectionService::class,
         CreateAgentChatService::class,
         CreateAgentDelegationService::class,
-        CreateNoteAgendaService::class,
         CreateNoteGuestParticipantService::class,
         CreateNoteService::class,
         CreateProjectService::class,
@@ -239,7 +233,6 @@ import tools.jackson.databind.ObjectMapper
         CreateWorkspaceInvitationService::class,
         CreateWorkspaceService::class,
         DeclineWorkspaceInvitationService::class,
-        DeleteNoteAgendaService::class,
         DeleteNoteService::class,
         DeleteProjectService::class,
         DeleteWorkspaceGuestService::class,
@@ -278,7 +271,6 @@ import tools.jackson.databind.ObjectMapper
         GetMeetingAnalysisRequestBodyService::class,
         GetMeetingReviewService::class,
         GetMeetingReviewSummaryService::class,
-        GetNoteAgendasService::class,
         GetNoteRelationsService::class,
         GetNoteService::class,
         GetNoteTidyStatusService::class,
@@ -319,7 +311,6 @@ import tools.jackson.databind.ObjectMapper
         MeetingReviewSuggestionHandler::class,
         NoteAgendasHandler::class,
         PatchMeetingReviewItemHandler::class,
-        PatchNoteAgendaHandler::class,
         PatchNoteHandler::class,
         PatchProjectTaskHandler::class,
         PreviewWorkspaceGuestLinkService::class,
@@ -345,7 +336,6 @@ import tools.jackson.databind.ObjectMapper
         StartToolConnectionService::class,
         StartTranscriptionSessionService::class,
         UpdateMeetingReviewItemService::class,
-        UpdateNoteAgendaService::class,
         UpdateNoteService::class,
         UpdateProjectService::class,
         UpdateProjectTaskService::class,

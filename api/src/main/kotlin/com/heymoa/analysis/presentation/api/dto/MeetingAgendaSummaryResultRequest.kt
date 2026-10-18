@@ -3,7 +3,7 @@ package com.heymoa.analysis.presentation.api.dto
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.heymoa.analysis.application.dto.MeetingAgendaSummaryResult
-import com.heymoa.note.domain.NoteAgenda
+import com.heymoa.note.domain.Agenda
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
@@ -43,7 +43,7 @@ data class MeetingAgendaSummaryResultRequest(
 
     data class Section(
         @field:Min(1) val ordinal: Int? = null,
-        @field:Size(max = NoteAgenda.MAX_CONTENT_LENGTH) val title: String,
+        @field:Size(max = Agenda.MAX_CONTENT_LENGTH) val title: String,
         @field:Valid val agenda: MeetingAnalysisReferenceRequest? = null,
         val members: List<@Valid MeetingAnalysisReferenceRequest> = emptyList(),
         val description: List<@Valid Sentence>,
@@ -54,7 +54,7 @@ data class MeetingAgendaSummaryResultRequest(
         val completed: Boolean = false,
         val proposalIds: List<String>? = null,
         /** 안건 한 줄 요약. 새 모양만 싣고, 없거나 비었으면 null 로 저장합니다(web 은 null 이면 그 줄을 비웁니다). */
-        @field:Size(max = NoteAgenda.MAX_CONTENT_LENGTH) val summary: String? = null,
+        @field:Size(max = Agenda.MAX_CONTENT_LENGTH) val summary: String? = null,
     ) {
         /**
          * 새 모양(회의 뒤 안건 확정)인가. 소속 명제 id 를 실었으면 그렇고, 그때 옛 칸은 비어 있어야 합니다. 새 모양은 이어 쓰는 안건이면

@@ -1,6 +1,7 @@
 package com.heymoa.agentcontext.application
 
 import com.heymoa.agentcontext.application.dto.AgentKnowledgeSourceQuery
+import com.heymoa.agentcontext.application.exception.AgentQueryInvalidException
 import com.heymoa.agentcontext.application.exception.AgentQueryItemNotFoundException
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.domain.MeetingReview
@@ -132,18 +133,20 @@ class GetAgentQuerySourcesServiceIT(
         )
         var after: String? = null
         val seen = mutableListOf<String>()
+        var version: Long? = null
         do {
             val page =
                 approved(
                     f.projectId,
                     item.itemId,
                     null,
-                    AgentKnowledgeSourceQuery(afterEvidenceId = after, evidenceLimit = 100),
+                    AgentKnowledgeSourceQuery(approvalVersion = version, afterEvidenceId = after, evidenceLimit = 100),
                 )
             assertThat(page.evidence.items.size).isLessThanOrEqualTo(100)
             assertThat(page.item.evidence).isEmpty()
             assertThat(page.origins.items.single().noteId).isEqualTo(f.noteId)
             seen += page.evidence.items.map { it.segmentId }
+            version = page.approvalVersion
             after = page.evidence.nextAfterId
         } while (after != null)
         assertThat(seen).containsExactlyElementsOf(proof)
@@ -183,19 +186,36 @@ class GetAgentQuerySourcesServiceIT(
         val allowed = setOf(f.noteId)
         val first = approved(f.projectId, itemId, allowed, AgentKnowledgeSourceQuery(evidenceLimit = 1))
         assertThat(first.evidence.items.map { it.id }).containsExactly(proof[0])
+        assertThatThrownBy {
+            approved(f.projectId, itemId, allowed, AgentKnowledgeSourceQuery(afterEvidenceId = proof[0]))
+        }.isInstanceOf(AgentQueryInvalidException::class.java)
         val second = approved(
             f.projectId,
             itemId,
             allowed,
-            AgentKnowledgeSourceQuery(afterEvidenceId = proof[0], evidenceLimit = 1),
+            AgentKnowledgeSourceQuery(
+                approvalVersion = first.approvalVersion,
+                afterEvidenceId = proof[0],
+                evidenceLimit = 1,
+            ),
         )
         assertThat(second.evidence.items.map { it.id }).containsExactly(proof[1])
         assertThat(
-            approved(f.projectId, itemId, allowed, AgentKnowledgeSourceQuery(afterEvidenceId = proof[1]))
+            approved(
+                f.projectId,
+                itemId,
+                allowed,
+                AgentKnowledgeSourceQuery(approvalVersion = first.approvalVersion, afterEvidenceId = proof[1]),
+            )
                 .evidence.items,
         ).isEmpty()
         assertThatThrownBy {
-            approved(f.projectId, itemId, allowed, AgentKnowledgeSourceQuery(afterEvidenceId = proof[2]))
+            approved(
+                f.projectId,
+                itemId,
+                allowed,
+                AgentKnowledgeSourceQuery(approvalVersion = first.approvalVersion, afterEvidenceId = proof[2]),
+            )
         }.isInstanceOf(ProjectKnowledgePageInvalidException::class.java)
 
         val outsideNote = fixtures.note(f.project)
@@ -208,7 +228,15 @@ class GetAgentQuerySourcesServiceIT(
         )
         assertThat(queries.relationOfItemExists(f.projectId, itemId, requireNotNull(outsideRelation.id), null)).isTrue()
         assertThatThrownBy {
-            approved(f.projectId, itemId, allowed, AgentKnowledgeSourceQuery(afterRelationId = outsideRelation.id))
+            approved(
+                f.projectId,
+                itemId,
+                allowed,
+                AgentKnowledgeSourceQuery(
+                    approvalVersion = first.approvalVersion,
+                    afterRelationId = outsideRelation.id,
+                ),
+            )
         }.isInstanceOf(ProjectKnowledgePageInvalidException::class.java)
         assertThat(queries.evidenceOfItemExists(f.projectId, itemId, proof[1], emptySet())).isFalse()
     }

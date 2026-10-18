@@ -160,7 +160,7 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
     private val linksDescription = "저장된 outgoing 연결이며 들어오는 연결 전체가 아니다. 실패 callback은 앞선 성공분을 사용하고 " +
         "성공한 0건은 그대로 반환한다. requestId와 nextLinkIndex로 이어 읽는다. 위치는 meetingLinks 다음 agendaLinks이다. " +
         "callback 예산 소진은 nextBeforeCreatedAt와 nextBeforeRequestId로 재개한다. 새 스냅샷은 만들지 않는다."
-    private val meetingPath = "/internal/v1/projects/{projectId}/query/meetings"
+    private val meetingPath = "/internal/v2/projects/{projectId}/query/meetings"
     private val linksPath = "$meetingPath/{sourceNoteId}/links"
 
     private val agendaSummary = "에이전트 안건 헤더 페이지 조회"
@@ -168,11 +168,11 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
         "proposalId는 철회되지 않은 명제가 속한 안건을 찾는다. 명제는 별도 원본 페이지로 읽는다."
     private val knownAgendaSummary = "에이전트 안건 ID 직접 조회"
     private val knownAgendaDescription = "노트 안의 알려진 안건 ID를 목록 검색 없이 읽는다. 다른 노트의 안건은 반환하지 않는다."
-    private val agendaPath = "/internal/v1/notes/{noteId}/query/agendas"
+    private val agendaPath = "/internal/v2/notes/{noteId}/query/agendas"
     private val knownAgendaPath = "$agendaPath/{agendaId}"
 
-    private val proposalPath = "/internal/v1/notes/{noteId}/query/proposals"
-    private val proposalCandidatePath = "/internal/v1/notes/{noteId}/query/proposal-candidates"
+    private val proposalPath = "/internal/v2/notes/{noteId}/query/proposals"
+    private val proposalCandidatePath = "/internal/v2/notes/{noteId}/query/proposal-candidates"
     private val proposalSummary = "에이전트 원본 명제 페이지 조회"
     private val proposalDescription = "노트·안건·현재 판·종류·상태 조건을 먼저 적용하고 원본 ID·판 순서로 읽는다. " +
         "currentOnly=false는 현재 판을 포함한 이력이다. 다음 ID와 판을 함께 유지한다."
@@ -182,7 +182,7 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
         "nextCandidateIndex로 재개하고 검사 경계나 묶음 소진을 전체 검색 소진으로 해석하지 않는다."
 
     private val proposalSourcePath = "$proposalPath/{proposalId}"
-    private val proposalGraphPath = "/internal/v1/notes/{noteId}/query/proposal-relations"
+    private val proposalGraphPath = "/internal/v2/notes/{noteId}/query/proposal-relations"
     private val sourceSummary = "에이전트 명제 ID·근거·안건 직접 조회"
     private val sourceDescription = "알려진 원본 ID와 선택한 판을 직접 읽는다. 인용과 소속 안건은 별도 한도·위치로 읽는다. " +
         "인용의 역할·화자·원문은 보존하며 afterCitationId를 사용할 때 같은 revision을 지정한다."
@@ -191,9 +191,9 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
         "stopOnTarget=true는 루트부터 첫 일치 frontier에서 멈춘다. 모든 목표 충족이나 전체 목록 완료를 뜻하지 않는다. " +
         "false는 깊이·예산까지 일치를 모은다. 부분 페이지의 일치도 보존하며 모든 continuation을 이어 읽는다."
 
-    private val knowledgePath = "/internal/v1/projects/{projectId}/query/knowledge"
-    private val knowledgeCandidatePath = "/internal/v1/projects/{projectId}/query/knowledge-candidates"
-    private val knowledgeGraphPath = "/internal/v1/projects/{projectId}/query/knowledge-relations"
+    private val knowledgePath = "/internal/v2/projects/{projectId}/query/knowledge"
+    private val knowledgeCandidatePath = "/internal/v2/projects/{projectId}/query/knowledge-candidates"
+    private val knowledgeGraphPath = "/internal/v2/projects/{projectId}/query/knowledge-relations"
     private val knowledgeSourcePath = "$knowledgePath/{itemId}"
     private val knowledgeSummary = "에이전트 승인 지식 페이지 조회"
     private val knowledgeDescription = "프로젝트·카드 범위와 종류를 적용해 승인 항목 ID 순으로 읽는다. " +
@@ -234,7 +234,7 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
                                 readParameters() + knowledgeFilterParameters() + listOf(
                                     tsidParameter(
                                         "afterItemId",
-                                        "다음 nextItemId",
+                                        "다음 nextItemId; approvalVersion 필수",
                                         taskId,
                                     ).docsParameter(optional = true),
                                 )
@@ -280,7 +280,7 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
                                 readParameters() + knowledgeFilterParameters() + listOf(
                                     tsidParameter(
                                         "afterItemId",
-                                        "다음 nextItemId",
+                                        "다음 nextItemId; approvalVersion 필수",
                                         taskId,
                                     ).docsParameter(optional = true),
                                 )
@@ -291,6 +291,59 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
                 ),
             )
         verify(exactly = 1) { knowledgePages(DocsFixtures.PROJECT_ID, null, 0L, null, null, true, null) }
+    }
+
+    @Test
+    fun `승인 판 없는 목록 이어 읽기는 잘못된 요청으로 문서화한다`() {
+        every { knowledgePages(DocsFixtures.PROJECT_ID, null, null, taskId, null, true, null) } throws
+            AgentQueryInvalidException()
+        mockMvc.perform(read(knowledgePath, DocsFixtures.PROJECT_ID).queryParam("afterItemId", taskId))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "getAgentKnowledgePage_AgentQueryInvalidException",
+                    resourceDetails = agentReadResource(knowledgeSummary, knowledgeDescription, "AppErrorResponse"),
+                    snippets = arrayOf(
+                        pathParameters(*knowledgeProjectPath()),
+                        queryParameters(
+                            *(
+                                readParameters() + knowledgeFilterParameters() + listOf(
+                                    tsidParameter("afterItemId", "다음 nextItemId; approvalVersion 필수", taskId)
+                                        .docsParameter(optional = true),
+                                )
+                                ).toTypedArray(),
+                        ),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+        verify(exactly = 1) { knowledgePages(DocsFixtures.PROJECT_ID, null, null, taskId, null, true, null) }
+    }
+
+    @Test
+    fun `승인 판 없는 관계와 근거 이어 읽기는 잘못된 요청으로 문서화한다`() {
+        val query = AgentKnowledgeSourceQuery(afterRelationId = DocsFixtures.KNOWLEDGE_RELATION_ID)
+        every { knowledgeSources(DocsFixtures.PROJECT_ID, taskId, null, query) } throws AgentQueryInvalidException()
+        mockMvc.perform(
+            read(knowledgeSourcePath, DocsFixtures.PROJECT_ID, taskId)
+                .queryParam("afterRelationId", DocsFixtures.KNOWLEDGE_RELATION_ID),
+        ).andExpect(status().isBadRequest).andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "getAgentKnowledgeSource_AgentQueryInvalidException",
+                    resourceDetails = agentReadResource(
+                        knowledgeSourceSummary,
+                        knowledgeSourceDescription,
+                        "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(*knowledgeProjectPath(), tsidParameter("itemId", "알려진 승인 항목", taskId)),
+                        queryParameters(*knowledgeSourceParameters()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+        verify(exactly = 1) { knowledgeSources(DocsFixtures.PROJECT_ID, taskId, null, query) }
     }
 
     @Test
@@ -574,7 +627,7 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
     private fun knowledgeProjectPath() = arrayOf(tsidParameter("projectId", "대상 프로젝트", DocsFixtures.PROJECT_ID))
 
     private fun approvalVersionParameter() = parameterWithName("approvalVersion")
-        .description("기존 승인 판; 이어 읽을 때 유지, 변경되면 409")
+        .description("기존 승인 판; 목록·직접 관계·근거 커서에는 필수, 변경되면 409")
         .docsParameter(optional = true, minimum = 0, format = "int64", example = 1)
 
     private fun knowledgeFilterParameters(): List<ParameterDescriptor> = listOf(
@@ -1599,7 +1652,7 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
             true,
             com.heymoa.project.application.dto.WorkspaceTaskCursor(null, taskId),
         )
-        read("/internal/v1/workspaces/{workspaceId}/query/tasks", workspace).queryParam("limit", "1")
+        read("/internal/v2/workspaces/{workspaceId}/query/tasks", workspace).queryParam("limit", "1")
             .let { mockMvc.perform(it) }
             .andExpect(status().isOk).andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.data.tasks[0].taskId").value(taskId))
@@ -1677,7 +1730,7 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
         every { candidates(user, workspace, filter, null, listOf(taskId), 0, null) } returns
             AgentCandidates(listOf(task()), null, 1, true)
         mockMvc.perform(
-            read("/internal/v1/workspaces/{workspaceId}/query/task-candidates", workspace)
+            read("/internal/v2/workspaces/{workspaceId}/query/task-candidates", workspace)
                 .queryParam("candidateIds", taskId),
         )
             .andExpect(status().isOk).andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -2028,5 +2081,5 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
         null,
         null,
     )
-    private val transcriptPath = "/internal/v1/notes/{noteId}/query/transcript"
+    private val transcriptPath = "/internal/v2/notes/{noteId}/query/transcript"
 }

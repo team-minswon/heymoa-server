@@ -30,7 +30,8 @@ class GetAgentKnowledgeSourceService(
         val evidenceLimit = query.evidenceLimit ?: properties.evidencePageSize
         val sourceLimit = query.sourceLimit ?: properties.defaultLimit
         if (relationLimit !in 1..properties.maxLimit || evidenceLimit !in 1..properties.evidencePageSize ||
-            sourceLimit !in 1..properties.maxLimit || (query.revision != null && query.revision < 1)
+            sourceLimit !in 1..properties.maxLimit || (query.revision != null && query.revision < 1) ||
+            ((query.afterRelationId != null || query.afterEvidenceId != null) && query.approvalVersion == null)
         ) {
             throw AgentQueryInvalidException()
         }

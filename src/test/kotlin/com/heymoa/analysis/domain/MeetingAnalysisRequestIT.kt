@@ -33,7 +33,7 @@ import tools.jackson.databind.node.ObjectNode
 import java.time.Instant
 
 class MeetingAnalysisRequestIT(
-    private val noteAgendas: com.heymoa.note.application.NoteAgendaRepository,
+    private val noteAgendas: com.heymoa.note.application.AgendaRepository,
     private val noteParticipants: com.heymoa.note.application.NoteParticipantRepository,
     private val speakerLabels: com.heymoa.diarization.application.SpeakerAssignmentRepository,
     private val projectRepository: com.heymoa.project.application.ProjectRepository,
@@ -249,7 +249,13 @@ class MeetingAnalysisRequestIT(
             ),
         )
 
-        val agenda = noteAgendas.save(com.heymoa.note.domain.NoteAgenda.create(fixture.noteId, fixture.userId, "배포 일정"))
+        val agenda = org.springframework.transaction.support.TransactionTemplate(transactionManager).execute {
+            noteAgendas.replaceAll(
+                fixture.noteId,
+                listOf(com.heymoa.note.domain.Agenda(null, fixture.noteId, "배포 일정", false, emptyList())),
+                1,
+            ).single()
+        }!!
 
         val body = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("label-first")))
 

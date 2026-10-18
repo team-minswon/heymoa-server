@@ -45,8 +45,6 @@ import com.heymoa.integration.application.exception.UnsupportedToolProviderExcep
 import com.heymoa.note.application.exception.InvalidNoteAgendasException
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
-import com.heymoa.note.application.exception.NoteAgendaFrozenException
-import com.heymoa.note.application.exception.NoteAgendaNotFoundException
 import com.heymoa.note.application.exception.NoteAgendasClosedException
 import com.heymoa.note.application.exception.NoteAnalyzedException
 import com.heymoa.note.application.exception.NoteApprovedException
@@ -301,10 +299,6 @@ class GlobalExceptionHandler {
         is ProjectKnowledgeUnavailableException -> AppErrorType.PROJECT_KNOWLEDGE_UNAVAILABLE
 
         is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
-
-        is NoteAgendaNotFoundException -> AppErrorType.NOT_FOUND
-
-        is NoteAgendaFrozenException -> AppErrorType.MEETING_ALREADY_ENDED
 
         is NoteAgendasClosedException -> AppErrorType.MEETING_ALREADY_ENDED
 

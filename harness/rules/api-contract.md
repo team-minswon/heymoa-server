@@ -32,7 +32,7 @@ fun createNote(
 - **포장을 변수로 빼지 않습니다.** `val body = AppResponse.success(response)` 는 한 줄 뒤에 한 번 쓰이고 이름이 값을 안 합니다. 120자를 넘으면 **변환**(`X.from(result)`·`X(list.map(..))`)을 `val response` 로 빼고, 포장은 반환문 안에 둡니다.
 - **상태는 넷입니다** — 200 `ok(...)` · 201 `status(HttpStatus.CREATED).body(...)` · 202 `status(HttpStatus.ACCEPTED).body(...)` · 204 `noContent().build()`. 업체가 재전송을 멈추게 하는 webhook 응답과 OAuth 리다이렉트는 프로토콜이 정하므로 여기 안 걸립니다.
 
-**`X.from(result)` 와 생성자를 통일하지 않습니다.** `from` 은 application `Result` 를 옮기는 자리고, `NoteAgendaListResponse(agendas)` 처럼 Result 없이 값을 조립하는 자리는 생성자입니다. 통일하면 인자를 그대로 받는 빈 팩토리만 늘어납니다.
+**`X.from(result)` 와 생성자를 통일하지 않습니다.** `from` 은 application `Result` 를 옮기는 자리고, `ProjectListResponse(projects.map(ProjectResponse::from))` 처럼 Result 없이 값을 조립하는 자리는 생성자입니다. 통일하면 인자를 그대로 받는 빈 팩토리만 늘어납니다.
 
 ## 외부 식별자는 TSID
 

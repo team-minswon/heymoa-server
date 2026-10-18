@@ -19,10 +19,7 @@ class InternalNoteAgendaController(
     private val agendas: NoteAgendasHandler,
     private val settle: SettleNoteAgendasService,
 ) {
-    /**
-     * 채팅 에이전트의 안건 읽기 도구(`InternalNoteAgentController.getNoteAgendas`)가 같은 경로를 `turnId` 와 함께 부른다.
-     * 그 도구가 server ② 에서 정리될 때까지 `turnId` 가 없는 호출만 여기로 온다.
-     */
+    /** 채팅 조회는 v2의 턴·카드 가드를 거칩니다. 옛 turnId 호출이 분석용 정본 조회로 넘어오지 않게 합니다. */
     @GetMapping("/internal/v1/notes/{noteId}/agendas", params = ["!turnId"])
     fun get(@PathVariable noteId: String): ResponseEntity<AppResponse<NoteAgendasResponse>> {
         val result = agendas.read(noteId)

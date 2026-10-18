@@ -26,7 +26,9 @@ class GetAgentKnowledgePageService(
         kind: ProposalKind?,
     ): ProjectKnowledgeListResult {
         val size = limit ?: properties.defaultLimit
-        if (size !in 1..properties.maxLimit) throw AgentQueryInvalidException()
+        if (size !in 1..properties.maxLimit || (after != null && approvalVersion == null)) {
+            throw AgentQueryInvalidException()
+        }
         val project = read.project(projectId, approvalVersion)
         if (after != null && !knowledge.itemExists(projectId, after, currentOnly, kind, noteIds)) {
             throw AgentQueryInvalidException()
