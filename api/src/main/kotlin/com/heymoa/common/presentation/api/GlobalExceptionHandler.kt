@@ -71,6 +71,7 @@ import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundExce
 import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeTraversalInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
+import com.heymoa.project.application.exception.TermInWorkspaceException
 import com.heymoa.proposal.application.exception.ProposalChangeCursorInvalidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNotFoundException
@@ -79,6 +80,7 @@ import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRange
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
+import com.heymoa.shared.application.exception.TermLimitExceededException
 import com.heymoa.shared.domain.BaseException
 import com.heymoa.shared.domain.RetryLater
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
@@ -282,6 +284,10 @@ class GlobalExceptionHandler {
         is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
 
         is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
+
+        is TermLimitExceededException -> AppErrorType.TERM_LIMIT_EXCEEDED
+
+        is TermInWorkspaceException -> AppErrorType.TERM_IN_WORKSPACE
 
         is AiResultInvalidException -> AppErrorType.BAD_REQUEST
 
