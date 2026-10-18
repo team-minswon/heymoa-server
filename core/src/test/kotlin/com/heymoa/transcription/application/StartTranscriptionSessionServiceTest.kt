@@ -13,6 +13,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.runs
+import io.mockk.verify
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.transaction.support.TransactionTemplate
@@ -39,10 +40,15 @@ class StartTranscriptionSessionServiceTest :
             NamedConstraintViolation("duplicate key", constraint),
         )
 
-        fun service(repository: TranscriptionSessionRepository): StartTranscriptionSessionService {
+        fun service(
+            repository: TranscriptionSessionRepository,
+            startedById: String? = null,
+            alert: NewWorkspaceMeetingStartAlert = mockk(relaxed = true),
+        ): StartTranscriptionSessionService {
             val note = mockk<Note>(relaxed = true) {
                 every { meetingStatus } returns MeetingStatus.NOT_STARTED
-                every { meetingStartedById } returns null
+                every { meetingStartedById } returns startedById
+                every { projectId } returns "P1"
             }
             val accessHandler = mockk<NoteAccessHandler> {
                 every { requireNoteMember(USER_ID, NOTE_ID) } returns note
@@ -63,6 +69,7 @@ class StartTranscriptionSessionServiceTest :
                 mockk(relaxed = true),
                 mockk(relaxed = true),
                 TransactionTemplate(mockk(relaxed = true)),
+                alert,
             )
         }
 
@@ -105,6 +112,39 @@ class StartTranscriptionSessionServiceTest :
                 shouldThrow<DataIntegrityViolationException> {
                     service(repository)(StartTranscriptionSessionCommand(USER_ID, NOTE_ID))
                 }
+            }
+        }
+        describe("신규 워크스페이스 회의 시작 알림") {
+            fun repository() = mockk<TranscriptionSessionRepository> {
+                every { findOpenByNoteIdForUpdate(NOTE_ID) } returns null
+                every { save(any()) } answers { firstArg() }
+                every { flush() } just runs
+            }
+
+            it("회의를 처음 시작할 때만 부른다") {
+                val alert = mockk<NewWorkspaceMeetingStartAlert>(relaxed = true)
+                runCatching {
+                    service(
+                        repository(),
+                        startedById = null,
+                        alert = alert,
+                    )(StartTranscriptionSessionCommand(USER_ID, NOTE_ID))
+                }
+
+                verify(exactly = 1) { alert(USER_ID, NOTE_ID, "P1") }
+            }
+
+            it("재개는 안 부른다") {
+                val alert = mockk<NewWorkspaceMeetingStartAlert>(relaxed = true)
+                runCatching {
+                    service(
+                        repository(),
+                        startedById = USER_ID,
+                        alert = alert,
+                    )(StartTranscriptionSessionCommand(USER_ID, NOTE_ID))
+                }
+
+                verify(exactly = 0) { alert(any(), any(), any()) }
             }
         }
     })

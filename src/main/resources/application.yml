@@ -225,6 +225,14 @@ agent-chat:
 internal-transcript-sync:
   recently-ended-window: 30m
 
+# 신규 워크스페이스 회의 시작 알림. 만든 지 window 안 된 워크스페이스에서 회의가 시작되면 로그 한 줄을 남기고 Grafana 가 읽는다
+alerts:
+  new-workspace:
+    enabled: ${ALERTS_NEW_WORKSPACE_ENABLED:true}
+    window: ${ALERTS_NEW_WORKSPACE_WINDOW:7d}
+    # 팀·시험 계정의 사용자 TSID. 쉼표로 나눈다
+    exclude-user-ids: ${ALERTS_NEW_WORKSPACE_EXCLUDE_USER_IDS:}
+
 transcription:
   ready-timeout: 1m
   utterance:
