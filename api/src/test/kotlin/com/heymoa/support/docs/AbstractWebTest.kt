@@ -162,6 +162,7 @@ import com.heymoa.workspace.application.LeaveWorkspaceService
 import com.heymoa.workspace.application.LinkWorkspaceGuestService
 import com.heymoa.workspace.application.PreviewWorkspaceGuestLinkService
 import com.heymoa.workspace.application.RemoveWorkspaceMemberService
+import com.heymoa.workspace.application.RenameWorkspaceGuestService
 import com.heymoa.workspace.application.UpdateWorkspaceService
 import com.ninjasquad.springmockk.MockkBean
 import com.ninjasquad.springmockk.MockkSpyBean
@@ -317,6 +318,7 @@ import tools.jackson.databind.ObjectMapper
         ReceiveProjectSummaryCallbackService::class,
         RefreshTokensService::class,
         RemoveWorkspaceMemberService::class,
+        RenameWorkspaceGuestService::class,
         ReplaceNoteGuestParticipantsService::class,
         ReplaceNoteParticipantsService::class,
         ReplacementTargetHandler::class,
