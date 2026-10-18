@@ -30,7 +30,7 @@ import java.time.Clock
 
 /**
  * 회의 확정의 트랜잭션 본체입니다. 같은 요청은 저장한 결과로 수렴하고, 최초 확정은 프로젝트 → 회의 → 검토본 잠금 아래
- * 할 일 승격·종료할 노드·분석 관계·확정 기록을 한 트랜잭션으로 씁니다. 재확정은 지원하지 않습니다.
+ * 할 일 승격·기존 할 일 변경·종료할 노드·분석 관계·확정 기록을 한 트랜잭션으로 씁니다. 재확정은 지원하지 않습니다.
  * 경합(직렬화 실패)은 [ApproveMeetingReviewService] 가 트랜잭션 밖에서 받습니다.
  *
  * 프로젝트 지식을 복사하지 않습니다. 할 일이 아닌 포함 항목은 확정되는 순간 그 자체로 지식 노드이고, 이전 회의의
@@ -45,6 +45,7 @@ class ApproveMeetingReviewHandler(
     private val record: RecordMeetingApprovalHandler,
     private val ledger: ReadNoteRelationsHandler,
     private val clock: Clock,
+    private val taskChanges: ApplyMeetingTaskChangesHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -59,6 +60,7 @@ class ApproveMeetingReviewHandler(
         val result = record(basis.project, review, command.requestId, command.requestedBy, command.requestBody) {
             val now = clock.instant()
             val endpoints = included.associate { item -> item.itemId to promote(basis.project, review, item, it) }
+            taskChanges(basis.project, command.noteId, included, basis.relations, it)
             ends.forEach { node ->
                 node.end(now, it)
                 knowledge.saveNode(node)
