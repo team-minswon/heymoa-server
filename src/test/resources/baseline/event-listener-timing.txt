@@ -84,6 +84,7 @@ afterCommit | ToolApprovals#resolve | tx=ANNOT
 afterCommit | TranscriptionMetrics#reattachAbandoned | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | TranscriptionMetrics#sessionInterrupted | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | TranscriptionMetrics#sessionSealed | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | StartTranscriptionSessionService#start | tx=UNDECLARED(TransactionTemplate 안 - 커밋 뒤 롤백이면 안 돔, 운영 알림 로그라 되돌릴 것이 없고 실패는 삼킴)
 async-enable | OutboxKickExecutorConfig
 publish | AppendRelationEventsService#publish | RelationChangedEvent | tx=UNDECLARED(private 이고 호출자 invoke 가 @Transactional. 발행 쪽 트랜잭션 안에서 SYNC 리스너가 돈다)
 publish | ApplyTranscriptAnalysisRunHandler#invoke | TranscriptAnalysisRunCompletedEvent | tx=ANNOT
