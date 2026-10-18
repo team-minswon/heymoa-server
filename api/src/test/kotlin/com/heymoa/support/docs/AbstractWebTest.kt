@@ -96,6 +96,7 @@ import com.heymoa.note.application.SendNoteResultMailService
 import com.heymoa.note.application.SendNoteShareMailService
 import com.heymoa.note.application.SettleNoteAgendasService
 import com.heymoa.note.application.UpdateNoteAgendaService
+import com.heymoa.note.application.UpdateNoteContextService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.notification.application.GetNotificationsService
 import com.heymoa.notification.application.MarkNotificationReadService
@@ -338,6 +339,7 @@ import tools.jackson.databind.ObjectMapper
         StartTranscriptionSessionService::class,
         UpdateMeetingReviewItemService::class,
         UpdateNoteAgendaService::class,
+        UpdateNoteContextService::class,
         UpdateNoteService::class,
         UpdateProjectService::class,
         UpdateProjectTaskService::class,

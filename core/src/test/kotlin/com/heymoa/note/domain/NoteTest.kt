@@ -35,6 +35,37 @@ class NoteTest :
             }
         }
 
+        describe("회의 맥락을 바꾸면") {
+            it("주제는 한 줄로 접고 배경은 양끝 공백만 지우며 빈 값은 비운다") {
+                val note = Note.create(PROJECT_ID, "회의")
+
+                note.updateContext(" 분기\n로드맵 ", "  첫 줄\n둘째 줄\n ")
+                note.contextTopic shouldBe "분기 로드맵"
+                note.contextBackground shouldBe "첫 줄\n둘째 줄"
+
+                note.updateContext("  ", null)
+                note.contextTopic shouldBe null
+                note.contextBackground shouldBe null
+            }
+
+            it("NUL 문자는 지운다 — 저장소가 받지 못한다") {
+                val note = Note.create(PROJECT_ID, "회의")
+
+                note.updateContext("주\u0000제", "앞\u0000뒤")
+                note.contextTopic shouldBe "주 제"
+                note.contextBackground shouldBe "앞뒤"
+            }
+
+            it("처음에는 비어 있고 상한(200/1,000자)을 넘기면 거부한다") {
+                val note = Note.create(PROJECT_ID, "회의")
+                note.contextTopic shouldBe null
+
+                note.updateContext("가".repeat(200), "가".repeat(1_000))
+                shouldThrow<IllegalArgumentException> { note.updateContext("가".repeat(201), null) }
+                shouldThrow<IllegalArgumentException> { note.updateContext(null, "가".repeat(1_001)) }
+            }
+        }
+
         describe("Note 제목을 변경하면") {
             it("생성과 같은 정규화를 적용한다") {
                 val note = Note.create(PROJECT_ID, "기존")
