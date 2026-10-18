@@ -49,6 +49,7 @@ import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.ProposalOperationKind
 import com.heymoa.shared.domain.ProposalRevisionSource
 import com.heymoa.shared.domain.ProposalStatus
+import com.heymoa.shared.domain.TermRejectReason
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.shared.domain.TranscriptAnalysisApplyStatus
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
@@ -130,6 +131,8 @@ class ExposedEnumContractTest {
             // legacy — APP-218에서 생산 경로가 사라졌지만 과거 행이 갖고 있어 값은 남는다.
             "MEETING_PAUSED",
         )
+        // APP-1226: 용어 일괄 추가에서 항목마다 들어가지 못한 이유
+        assertThat(names<TermRejectReason>()).containsExactly("LIMIT", "TOO_LONG", "BLANK")
         assertThat(names<ToolProvider>()).containsExactly("LINEAR", "GITHUB")
         // APP-801: 외부 에이전트 연결 화면이 상태와 회수 사유를 그린다
         assertThat(names<AgentDelegationStatus>()).containsExactly("ACTIVE", "EXPIRED", "REVOKED")

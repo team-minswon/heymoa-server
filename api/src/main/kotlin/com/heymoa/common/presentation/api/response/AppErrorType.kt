@@ -56,7 +56,6 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
 
     // 전사 용어 사전(PRO-61). 둘 다 409 지만 화면이 하는 일이 다르다 — 한도는 「지우고 다시」, 중복은 「이미 워크스페이스에 있다」고 알린다
     TERM_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "용어를 더 추가할 수 없습니다. 쓰지 않는 용어를 지운 뒤 다시 시도해 주세요."),
-    TERM_IN_WORKSPACE(HttpStatus.CONFLICT, "워크스페이스 용어 사전에 이미 있는 용어입니다."),
 
     // note
     NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, "노트를 찾을 수 없습니다."),

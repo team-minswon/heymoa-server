@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional
  * 연결을 열 때 노트가 이미 아는 것으로 받아쓰기 맥락을 만든다. 사용자가 따로 적지 않아도 프로젝트 이름·회의 제목·참석자 이름·사전
  * 안건 제목이 들어간다. 참석자 이름은 `terms` 에도 넣어 표기를 맞춘다. 계정 참석자는 그 워크스페이스에서 보이는 이름이다(APP-1204).
  *
- * `terms` 는 참석자 이름 → 프로젝트 용어 사전 → 워크스페이스 용어 사전 순으로 싣는다. 같은 용어(대소문자 무시)는 앞의 것 하나만 남고,
+ * `terms` 는 참석자 이름 → 워크스페이스 용어 사전 순으로 싣는다. 같은 용어(대소문자 무시)는 앞의 것 하나만 남고,
  * 전체 길이 상한은 업체에 보내는 자리(`SonioxRealtimeMessageCodec`)가 전역 힌트와 합쳐 적용한다([TranscriptionContext.capped]) — 뒤에서부터 잘리므로
  * 사전이 가득 차도 이름이 먼저 살아남는다.
  *
@@ -31,7 +31,6 @@ class BuildTranscriptionContextHandler(
     private val memberNames: WorkspaceMemberNameHandler,
     private val guestRepository: WorkspaceGuestRepository,
     private val agendaRepository: NoteAgendaRepository,
-    private val projectTermRepository: ProjectTermRepository,
     private val workspaceTermRepository: WorkspaceTermRepository,
 ) : TranscriptionContextPort {
     @Transactional(readOnly = true)
@@ -57,13 +56,12 @@ class BuildTranscriptionContextHandler(
             if (agendas.isNotEmpty()) add("agenda" to agendas.joinToString("; "))
         }.filter { it.second.isNotBlank() }
 
-        val projectTerms = projectTermRepository.findAllByProjectId(note.projectId).map { it.term }
         val workspaceTerms = project?.let { workspaceTermRepository.findAllByWorkspaceId(it.workspaceId) }
             .orEmpty().map { it.term }
 
         return TranscriptionContext(
             general = general,
-            terms = names + projectTerms + workspaceTerms,
+            terms = names + workspaceTerms,
             text = note.contextBackground,
         ).deduped()
     }

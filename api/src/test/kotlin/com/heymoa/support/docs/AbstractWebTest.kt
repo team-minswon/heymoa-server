@@ -101,12 +101,10 @@ import com.heymoa.note.application.UpdateNoteContextService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.notification.application.GetNotificationsService
 import com.heymoa.notification.application.MarkNotificationReadService
-import com.heymoa.project.application.AddProjectTermService
 import com.heymoa.project.application.ApproveMeetingReviewService
 import com.heymoa.project.application.CreateProjectService
 import com.heymoa.project.application.CreateProjectTaskService
 import com.heymoa.project.application.DeleteProjectService
-import com.heymoa.project.application.DeleteProjectTermService
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
 import com.heymoa.project.application.GetAgentTasksService
 import com.heymoa.project.application.GetProjectAnalysisRequestBodyService
@@ -116,7 +114,6 @@ import com.heymoa.project.application.GetProjectMeetingLinksService
 import com.heymoa.project.application.GetProjectService
 import com.heymoa.project.application.GetProjectTaskRevisionsService
 import com.heymoa.project.application.GetProjectTasksService
-import com.heymoa.project.application.GetProjectTermsService
 import com.heymoa.project.application.GetProjectsService
 import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.ListProjectKnowledgeService
@@ -147,6 +144,7 @@ import com.heymoa.user.application.GetCurrentUserInfoService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationByTokenService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationService
 import com.heymoa.workspace.application.AddWorkspaceTermService
+import com.heymoa.workspace.application.AddWorkspaceTermsService
 import com.heymoa.workspace.application.CancelWorkspaceInvitationService
 import com.heymoa.workspace.application.ChangeWorkspaceMemberRoleService
 import com.heymoa.workspace.application.CreateWorkspaceInvitationService
@@ -222,8 +220,8 @@ import tools.jackson.databind.ObjectMapper
         AssignSegmentSpeakerService::class,
         AssigneeHandler::class,
         BatchPatchMeetingReviewItemsService::class,
-        AddProjectTermService::class,
         AddWorkspaceTermService::class,
+        AddWorkspaceTermsService::class,
         CancelAgentChatTurnService::class,
         CancelWorkspaceInvitationService::class,
         ChangeWorkspaceAgentAccessService::class,
@@ -242,7 +240,6 @@ import tools.jackson.databind.ObjectMapper
         DeleteNoteAgendaService::class,
         DeleteNoteService::class,
         DeleteProjectService::class,
-        DeleteProjectTermService::class,
         DeleteWorkspaceGuestService::class,
         DeleteWorkspaceTermService::class,
         DenyAgentOAuthConsentService::class,
@@ -281,7 +278,6 @@ import tools.jackson.databind.ObjectMapper
         GetProjectKnowledgeService::class,
         GetProjectMeetingLinksService::class,
         GetProjectService::class,
-        GetProjectTermsService::class,
         GetProjectTaskRevisionsService::class,
         GetProjectTasksService::class,
         GetProjectsService::class,
