@@ -48,6 +48,17 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.OCCURRED_AT,
     )
 
+    private fun answeredSeen() = Feedback.restore(
+        SEEN_ID,
+        DocsFixtures.MEMBER_ID,
+        FeedbackKind.QUESTION,
+        MESSAGE,
+        "안내드렸습니다.",
+        DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+    )
+
     private fun answeredUnseen() = Feedback.restore(
         FEEDBACK_ID,
         DocsFixtures.MEMBER_ID,
@@ -162,13 +173,14 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `내 문의를 최신순으로 조회한다`() {
-        every { listMyFeedbacks(DocsFixtures.MEMBER_ID) } returns listOf(answeredUnseen(), unanswered())
+        every { listMyFeedbacks(DocsFixtures.MEMBER_ID) } returns listOf(answeredUnseen(), answeredSeen(), unanswered())
 
         mockMvc.perform(get("/v1/feedbacks").accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.feedbacks[0].feedbackId").value(FEEDBACK_ID))
             .andExpect(jsonPath("$.data.feedbacks[0].answerSeen").value(false))
-            .andExpect(jsonPath("$.data.feedbacks[1].answerSeen").value(false))
+            .andExpect(jsonPath("$.data.feedbacks[1].answerSeen").value(true))
+            .andExpect(jsonPath("$.data.feedbacks[2].answerSeen").value(false))
             .andDo(
                 document(
                     identifier = "getMyFeedbacks_Success",
@@ -211,6 +223,7 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
 
     private companion object {
         const val FEEDBACK_ID = "0HZX2K7M9Q4AJ"
+        const val SEEN_ID = "0HZX2K7M9Q4AK"
         const val MESSAGE = "녹음이 자꾸 끊겨요"
     }
 }
