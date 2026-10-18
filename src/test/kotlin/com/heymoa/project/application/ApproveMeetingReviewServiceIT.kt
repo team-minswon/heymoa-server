@@ -18,12 +18,14 @@ import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
+import com.heymoa.analysis.domain.ReviewTaskChange
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
+import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
@@ -55,6 +57,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.workspace.application.WorkspaceMemberRepository
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -86,6 +89,7 @@ class ApproveMeetingReviewServiceIT(
     private val transactionManager: PlatformTransactionManager,
     private val appendRelations: AppendRelationEventsService,
     private val analyses: MeetingAnalysisRequestRepository,
+    private val members: WorkspaceMemberRepository,
     private val analysisRequests: RequestMeetingAnalysisHandler,
     private val diarizations: DiarizationJobRepository,
     private val suggestions: MeetingReviewSuggestionHandler,
@@ -97,6 +101,7 @@ class ApproveMeetingReviewServiceIT(
     private lateinit var other: KnowledgeReference
     private lateinit var previousRelation: KnowledgeRelation
     private lateinit var review: MeetingReview
+    private lateinit var existingTask: ProjectTask
     private lateinit var action: MeetingReviewItem
     private lateinit var decision: MeetingReviewItem
     private lateinit var excluded: MeetingReviewItem
@@ -115,12 +120,17 @@ class ApproveMeetingReviewServiceIT(
         )
         existing = nodes[0]
         other = nodes[1]
-        val previousTask = fixtures.task(f.projectId, "기존 업무")
+        existingTask = fixtures.task(
+            f.projectId,
+            "기존 업무",
+            assignee = Assignee.user(f.userId),
+            due = LocalDate.parse("2026-10-31"),
+        )
         previousRelation = fixtures.knowledgeRelation(
             f.projectId,
             previous.id,
             KnowledgeEndpoint(KnowledgeEndpointKind.NODE, existing.itemId),
-            KnowledgeEndpoint(KnowledgeEndpointKind.TASK, requireNotNull(previousTask.id)),
+            KnowledgeEndpoint(KnowledgeEndpointKind.TASK, requireNotNull(existingTask.id)),
         )
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
@@ -179,6 +189,261 @@ class ApproveMeetingReviewServiceIT(
         assertThat(result.items).isNotEmpty()
         assertThat(approvals.findByNoteId(f.noteId)?.id).isNotNull()
     }
+
+    @Test
+    fun `업무 변경 초안을 저장하고 선택을 바꿔도 실제 업무와 이력은 그대로이며 초안은 재조회된다`() {
+        analyzeTaskChanges(action)
+        val before = existingTask.values()
+        val history = taskRevisions.count()
+        val draft = taskDraft()
+        val chosen = chooseTask(action, MeetingSuggestionDecision.APPLY, draft)
+        val stored = requireNotNull(reviews.findByNoteId(f.noteId)).items.single { it.itemId == action.itemId }
+        assertThat(stored.decisions).containsExactly(
+            ReviewDecision(requireNotNull(existingTask.id), MeetingSuggestionDecision.APPLY, draft),
+        )
+        assertThat(stored.edited).isFalse()
+        val kept = chooseTask(stored, MeetingSuggestionDecision.KEEP, revision = chosen.revision)
+        assertThat(kept.items.single { it.itemId == action.itemId }.decisions.single().taskChange).isEqualTo(draft)
+        val reapplied = chooseTask(
+            kept.items.single { it.itemId == action.itemId },
+            MeetingSuggestionDecision.APPLY,
+            draft,
+            kept.revision,
+        )
+        val cleared =
+            chooseTask(reapplied.items.single { it.itemId == action.itemId }, null, revision = reapplied.revision)
+        assertThat(cleared.items.single { it.itemId == action.itemId }.decisions).isEmpty()
+        assertThat(requireNotNull(knowledge.findTask(f.projectId, requireNotNull(existingTask.id))).values())
+            .isEqualTo(before)
+        assertThat(taskRevisions.count()).isEqualTo(history)
+    }
+
+    @Test
+    fun `확정은 기존 업무 변경과 새 업무 승격을 같은 승인으로 저장하고 재전송은 다시 적용하지 않는다`() {
+        analyzeTaskChanges(action)
+        val before = approvalVersion()
+        val chosen = chooseTask(action, MeetingSuggestionDecision.APPLY, taskDraft())
+        val request = command(chosen.revision)
+
+        val result = approve(request)
+
+        val changed = requireNotNull(knowledge.findTask(f.projectId, requireNotNull(existingTask.id)))
+        assertThat(changed.values()).isEqualTo(
+            ProjectTask.Values(existingTask.content, KnowledgeTaskStatus.COMPLETED, null, null),
+        )
+        assertThat(changed.revision).isEqualTo(existingTask.revision + 1)
+        assertThat(result.approvalVersion).isEqualTo(before + 1)
+        val recorded = taskRevisions.findAll().filter { it.approvalId == request.requestId }
+        assertThat(recorded.map { it.taskId }).containsExactlyInAnyOrder(
+            requireNotNull(existingTask.id),
+            result.items.single { it.review.itemId == action.itemId }.approved.itemId,
+        )
+        assertThat(recorded.map { it.approvalVersion }).containsOnly(result.approvalVersion)
+        assertThat(approve(request)).isEqualTo(result)
+        assertThat(taskRevisions.findAll().filter { it.approvalId == request.requestId }).hasSize(2)
+        assertThat(approvalVersion()).isEqualTo(before + 1)
+    }
+
+    @Test
+    fun `미변경 초안 필드는 유지하고 사람이 편집한 담당과 기한을 확정한다`() {
+        analyzeTaskChanges(action)
+        val peer = requireNotNull(fixtures.addMember(f.workspace).id)
+        val due = LocalDate.parse("2026-11-05")
+        val chosen = chooseTask(
+            action,
+            MeetingSuggestionDecision.APPLY,
+            ReviewTaskChange(
+                existingTask.revision,
+                assignee = ReviewTaskChange.AssigneeValue(Assignee.user(peer)),
+                due = ReviewTaskChange.DueValue(due),
+            ),
+        )
+
+        approve(command(chosen.revision))
+
+        assertThat(requireNotNull(knowledge.findTask(f.projectId, requireNotNull(existingTask.id))).values())
+            .isEqualTo(ProjectTask.Values(existingTask.content, existingTask.taskStatus, Assignee.user(peer), due))
+    }
+
+    @Test
+    fun `업무가 다른 화면에서 바뀌면 승격과 승인 기록과 프로젝트 판이 모두 롤백된다`() {
+        analyzeTaskChanges(action)
+        val chosen = chooseTask(action, MeetingSuggestionDecision.APPLY, taskDraft())
+        val concurrent = requireNotNull(knowledge.findTask(f.projectId, requireNotNull(existingTask.id)))
+        concurrent.revise(concurrent.revision, concurrent.values().copy(content = "다른 화면에서 수정"))
+        knowledge.saveTask(concurrent)
+        val before = approvalVersion()
+        val history = taskRevisions.count()
+
+        assertThatThrownBy { approve(command(chosen.revision)) }
+            .isInstanceOf(ProjectKnowledgeConflictException::class.java)
+
+        assertUnapproved(before, history)
+        assertThat(tasks.findAll().map { it.content }).containsExactly("다른 화면에서 수정")
+    }
+
+    @Test
+    fun `같은 업무를 여러 항목에서 반영하면 승인 전체를 거절한다`() {
+        analyzeTaskChanges(action, decision)
+        val first = chooseTask(action, MeetingSuggestionDecision.APPLY, taskDraft())
+        val second = chooseTask(decision, MeetingSuggestionDecision.APPLY, taskDraft(), first.revision)
+        val before = approvalVersion()
+        val history = taskRevisions.count()
+
+        assertThatThrownBy { approve(command(second.revision)) }
+            .isInstanceOf(ProjectKnowledgeConflictException::class.java)
+
+        assertUnapproved(before, history)
+        assertThat(tasks.findAll().map { it.content }).containsExactly(existingTask.content)
+    }
+
+    @Test
+    fun `넘기기와 제외한 항목의 반영과 이미 적용한 옛 이력은 기존 업무를 바꾸지 않는다`() {
+        analyzeTaskChanges(action, decision, excluded)
+        val first = chooseTask(action, MeetingSuggestionDecision.KEEP, taskDraft())
+        val second = chooseTask(decision, MeetingSuggestionDecision.APPLIED, revision = first.revision)
+        val third = chooseTask(excluded, MeetingSuggestionDecision.APPLY, taskDraft(), second.revision)
+        val history = taskRevisions.findAll().filter { it.taskId == existingTask.id }.size
+
+        approve(command(third.revision))
+
+        assertThat(requireNotNull(knowledge.findTask(f.projectId, requireNotNull(existingTask.id))).values())
+            .isEqualTo(existingTask.values())
+        assertThat(taskRevisions.findAll().filter { it.taskId == existingTask.id }).hasSize(history)
+    }
+
+    private fun assertUnapproved(version: Long, history: Long) {
+        assertThat(approvals.findByNoteId(f.noteId)).isNull()
+        assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()
+        assertThat(approvalVersion()).isEqualTo(version)
+        assertThat(taskRevisions.count()).isEqualTo(history)
+        assertThat(requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).endedAt).isNull()
+    }
+
+    @Test
+    fun `상태만 바꾸는 초안을 재조회해 확정하면 담당과 기한은 유지된다`() {
+        analyzeTaskChanges(action)
+        val draft = ReviewTaskChange(existingTask.revision, KnowledgeTaskStatus.CANCELLED)
+        val chosen = chooseTask(action, MeetingSuggestionDecision.APPLY, draft)
+        val stored = requireNotNull(reviews.findByNoteId(f.noteId)).items.single { it.itemId == action.itemId }
+        assertThat(stored.decisions.single().taskChange).isEqualTo(draft)
+
+        approve(command(chosen.revision))
+
+        assertThat(requireNotNull(knowledge.findTask(f.projectId, requireNotNull(existingTask.id))).values())
+            .isEqualTo(existingTask.values().copy(taskStatus = KnowledgeTaskStatus.CANCELLED))
+    }
+
+    @Test
+    fun `초안 저장 뒤 담당이 워크스페이스를 떠나면 업무 변경과 승인을 롤백한다`() {
+        analyzeTaskChanges(action)
+        val peer = requireNotNull(fixtures.addMember(f.workspace).id)
+        val chosen = chooseTask(
+            action,
+            MeetingSuggestionDecision.APPLY,
+            ReviewTaskChange(
+                existingTask.revision,
+                assignee = ReviewTaskChange.AssigneeValue(Assignee.user(peer)),
+            ),
+        )
+        members.delete(requireNotNull(members.findByWorkspaceIdAndUserId(f.workspaceId, peer)))
+        val before = approvalVersion()
+        val history = taskRevisions.count()
+
+        assertThatThrownBy { approve(command(chosen.revision)) }
+            .isInstanceOf(ProjectKnowledgeItemInvalidException::class.java)
+
+        assertUnapproved(before, history)
+        assertThat(requireNotNull(knowledge.findTask(f.projectId, requireNotNull(existingTask.id))).values())
+            .isEqualTo(existingTask.values())
+    }
+
+    private fun taskDraft() = ReviewTaskChange(
+        existingTask.revision,
+        KnowledgeTaskStatus.COMPLETED,
+        ReviewTaskChange.AssigneeValue(null),
+        ReviewTaskChange.DueValue(null),
+    )
+
+    @Test
+    fun `현재 담당과 같은 사람을 초안에 골랐어도 그 사람이 떠났으면 확정하지 않는다`() {
+        analyzeTaskChanges(action)
+        val peer = requireNotNull(fixtures.addMember(f.workspace).id)
+        val chosen = chooseTask(
+            action,
+            MeetingSuggestionDecision.APPLY,
+            ReviewTaskChange(
+                existingTask.revision,
+                KnowledgeTaskStatus.COMPLETED,
+                ReviewTaskChange.AssigneeValue(existingTask.assignee),
+            ),
+        )
+        members.delete(requireNotNull(members.findByWorkspaceIdAndUserId(f.workspaceId, f.userId)))
+        val before = approvalVersion()
+        val history = taskRevisions.count()
+
+        assertThatThrownBy { approve(command(chosen.revision).copy(requestedBy = peer)) }
+            .isInstanceOf(ProjectKnowledgeItemInvalidException::class.java)
+
+        assertUnapproved(before, history)
+        assertThat(requireNotNull(knowledge.findTask(f.projectId, requireNotNull(existingTask.id))).values())
+            .isEqualTo(existingTask.values())
+    }
+
+    @Test
+    fun `분석이 한 항목에서 같은 업무를 중복 제안해도 확정은 서버 오류 대신 충돌로 거절한다`() {
+        analyzeTaskChanges(action, action)
+        val chosen = chooseTask(action, MeetingSuggestionDecision.APPLY, taskDraft())
+        val before = approvalVersion()
+        val history = taskRevisions.count()
+
+        assertThatThrownBy { approve(command(chosen.revision)) }
+            .isInstanceOf(ProjectKnowledgeConflictException::class.java)
+
+        assertUnapproved(before, history)
+    }
+
+    @Test
+    fun `관계 재분석이 대상 업무 판을 갱신해도 옛 초안 확정은 서버 오류 대신 충돌로 거절한다`() {
+        analyzeTaskChanges(action)
+        val chosen = chooseTask(action, MeetingSuggestionDecision.APPLY, taskDraft())
+        existingTask.revise(existingTask.revision, existingTask.values().copy(content = "갱신된 업무"))
+        existingTask = knowledge.saveTask(existingTask)
+        analyzeTaskChanges(action)
+        val before = approvalVersion()
+        val history = taskRevisions.count()
+
+        assertThatThrownBy { approve(command(chosen.revision)) }
+            .isInstanceOf(ProjectKnowledgeConflictException::class.java)
+
+        assertUnapproved(before, history)
+    }
+
+    private fun analyzeTaskChanges(vararg sources: MeetingReviewItem) = fixtures.meetingAnalysis(
+        f.note,
+        f.userId,
+        relationsResult = """{"contexts":[],"relations":[],"taskChanges":[${sources.joinToString(",") {
+            """{"proposal":${reference(
+                it,
+            )},"target":{"type":"APPROVED","itemId":"${existingTask.id}","revision":${existingTask.revision}},"status":"COMPLETED","reason":"완료 확인","citations":[]}"""
+        }}]}""",
+    )
+
+    private fun chooseTask(
+        item: MeetingReviewItem,
+        choice: MeetingSuggestionDecision?,
+        draft: ReviewTaskChange? = null,
+        revision: Long = review.revision,
+    ) = update(
+        f.userId,
+        f.noteId,
+        item.itemId,
+        UpdateMeetingReviewItemCommand(
+            revision,
+            item.revision,
+            decisions = listOf(DecisionChange(requireNotNull(existingTask.id), choice, draft)),
+        ),
+    )
 
     @Test
     fun `확정하면 할 일을 승격하고 END 로 저장한 옛 노드를 끝내며 분석 관계를 저장하고 같은 요청은 같은 결과로 수렴한다`() {

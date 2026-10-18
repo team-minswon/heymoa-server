@@ -94,7 +94,7 @@ internal object MeetingReviewDocumentation {
             listOf(MeetingSuggestionDecision.END, MeetingSuggestionDecision.KEEP),
         ),
         fieldWithPath("$prefix.items[].taskChanges")
-            .description("최신 분석이 제안한 기존 할 일 변경. 받으려면 할 일 API 로 고칩니다")
+            .description("최신 분석이 제안한 기존 할 일 변경. APPLY 선택과 초안을 저장하면 검토 완료 때 서버가 일괄 적용합니다")
             .type(JsonFieldType.ARRAY),
         fieldWithPath("$prefix.items[].taskChanges[].target").description("바꾸자고 제안한 이 프로젝트의 할 일")
             .type(JsonFieldType.OBJECT),
@@ -121,9 +121,10 @@ internal object MeetingReviewDocumentation {
         text("$prefix.items[].taskChanges[].reason", "제안 이유"),
         decision(
             "$prefix.items[].taskChanges[].decision",
-            "사람이 저장한 선택. 할 일 API 로 반영했으면 APPLIED·유지 KEEP, 안 골랐으면 null. APPLIED 는 기록일 뿐 할 일을 바꾸지 않습니다",
-            listOf(MeetingSuggestionDecision.APPLIED, MeetingSuggestionDecision.KEEP),
+            "APPLY는 확정 때 반영, KEEP은 미반영, APPLIED는 이미 적용한 옛 이력으로 재적용하지 않습니다. 미선택은 null입니다",
+            listOf(MeetingSuggestionDecision.APPLY, MeetingSuggestionDecision.APPLIED, MeetingSuggestionDecision.KEEP),
         ),
+        *taskChangeFields("$prefix.items[].taskChanges[].draft", request = false),
         fieldWithPath("$prefix.items[].suggestedAssignment")
             .description("화자 분리 뒤 판정한 이 할 일의 담당 · 기한 제안. 받으려면 항목 수정으로 반영합니다. 제안이 없으면 null")
             .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = true),
@@ -209,13 +210,64 @@ internal object MeetingReviewDocumentation {
             contractRequired = true,
         ),
         fieldWithPath("decisions[].decision")
-            .description("대체는 END·KEEP, 기존 할 일 변경은 APPLIED·KEEP. null 이면 선택을 지웁니다")
+            .description("대체는 END·KEEP, 업무 변경은 APPLY·KEEP. APPLIED는 옛 즉시 반영 이력으로 선택 변경이 불가합니다. null은 선택·초안을 지웁니다")
             .docsField(
                 JsonFieldType.STRING,
                 optional = true,
                 nullable = true,
                 contractRequired = true,
                 enumValues = MeetingSuggestionDecision.entries.map { it.name },
+            ),
+        *taskChangeFields("decisions[].taskChange", request = true),
+    )
+
+    private fun taskChangeFields(path: String, request: Boolean) = arrayOf(
+        fieldWithPath(path).description(
+            if (request) {
+                "APPLY에는 필수인 업무 변경 초안. KEEP에서 생략하면 저장된 초안을 유지하며 객체를 주면 전체 교체합니다"
+            } else {
+                "사람이 저장한 업무 변경 초안. 없으면 null이며 원본 제안과 별도로 보존합니다"
+            },
+        ).docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = !request),
+        fieldWithPath("$path.expectedRevision").description("제안 target.revision과 같은 기대 업무 판. 승인에서 달라졌으면 전체 409입니다")
+            .docsField(JsonFieldType.NUMBER, format = "int64", minimum = 1, optional = true, contractRequired = true),
+        fieldWithPath("$path.status").description("바꿀 상태. null 또는 생략은 미변경입니다")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                contractRequired = !request,
+                enumValues = KnowledgeTaskStatus.entries.map { it.name },
+            ),
+        fieldWithPath("$path.assignee").description("null 또는 생략은 담당 미변경입니다")
+            .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = !request),
+        fieldWithPath("$path.assignee.value").description("담당 참조 원문. null이면 해제하며 객체 안 value 키는 필수입니다")
+            .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = true),
+        fieldWithPath("$path.assignee.value.type").description("USER·GUEST는 id, SPEAKER_LABEL은 label을 사용합니다")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                enumValues = listOf("USER", "GUEST", "SPEAKER_LABEL"),
+            ),
+        tsidField(
+            "$path.assignee.value.id",
+            "사람 담당 ID. 회의 라벨이면 null 또는 생략입니다",
+            DocsFixtures.MEMBER_ID,
+            optional = true,
+            nullable = !request,
+        ),
+        fieldWithPath("$path.assignee.value.label").description("회의 라벨. 사람 담당이면 null 또는 생략입니다")
+            .docsField(JsonFieldType.STRING, optional = true, nullable = !request, maxLength = 8),
+        fieldWithPath("$path.due").description("null 또는 생략은 기한 미변경입니다")
+            .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = !request),
+        fieldWithPath("$path.due.value").description("바꿀 날짜. null이면 해제하며 객체 안 value 키는 필수입니다")
+            .docsField(
+                JsonFieldType.STRING,
+                format = "date",
+                optional = true,
+                nullable = true,
+                contractRequired = true,
             ),
     )
 

@@ -49,6 +49,10 @@ data class MeetingReviewItem(
 data class ReviewCitation(val segmentId: String, val role: CitationRole)
 
 /** 제안은 callback 원문에만 있어 대상(대체는 노드, 할 일 변경은 할 일) ID 로 가리킨다. */
-data class ReviewDecision(val targetId: String, val decision: MeetingSuggestionDecision)
+data class ReviewDecision(
+    val targetId: String,
+    val decision: MeetingSuggestionDecision,
+    val taskChange: ReviewTaskChange? = null,
+)
 
 data class ReviewOriginalProposalRef(val proposalId: String, val revision: Long)

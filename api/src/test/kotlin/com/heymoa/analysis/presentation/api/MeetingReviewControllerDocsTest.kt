@@ -35,6 +35,7 @@ import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
+import com.heymoa.analysis.domain.ReviewTaskChange
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.KnowledgeReference
@@ -82,6 +83,12 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
     @Autowired private lateinit var replacementTargets: ReplacementTargetHandler
 
     private val due = LocalDate.parse("2026-09-18")
+    private val draft = ReviewTaskChange(
+        2,
+        KnowledgeTaskStatus.COMPLETED,
+        ReviewTaskChange.AssigneeValue(Assignee.user(DocsFixtures.MEMBER_ID)),
+        ReviewTaskChange.DueValue(null),
+    )
     private val snapshot = MeetingReviewSnapshot(
         DocsFixtures.ANALYSIS_ID,
         2,
@@ -95,7 +102,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                 ),
                 null, false, Assignee.user(DocsFixtures.MEMBER_ID), due,
                 listOf(
-                    ReviewDecision(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, MeetingSuggestionDecision.KEEP),
+                    ReviewDecision(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, MeetingSuggestionDecision.KEEP, draft),
                     ReviewDecision("0K9GVJT2C4Q22", MeetingSuggestionDecision.END),
                     ReviewDecision("0K9GVJT2C4Q23", MeetingSuggestionDecision.APPLIED),
                 ),
@@ -107,7 +114,9 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         "citations":[{"segmentId":"${DocsFixtures.SEGMENT_ID}","role":"SUPPORTS"}],"topicOrdinal":1}"""
     private val updateBody = """{"expectedReviewVersion":1,"expectedItemRevision":1,"content":"검토한 업무",
         "included":true,"assignee":null,"due":"2026-09-18",
-        "decisions":[{"targetId":"${DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID}","decision":"KEEP"}]}"""
+        "decisions":[{"targetId":"${DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID}","decision":"APPLY",
+        "taskChange":{"expectedRevision":2,"status":"COMPLETED",
+        "assignee":{"value":{"type":"USER","id":"${DocsFixtures.MEMBER_ID}"}},"due":{"value":null}}}]}"""
     private val command = UpdateMeetingReviewItemCommand(
         1,
         1,
@@ -115,7 +124,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         true,
         AssigneeChange(null),
         DueChange(due),
-        listOf(DecisionChange(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, MeetingSuggestionDecision.KEEP)),
+        listOf(DecisionChange(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, MeetingSuggestionDecision.APPLY, draft)),
     )
 
     @BeforeEach
@@ -232,6 +241,26 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) {
             update(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID, DocsFixtures.MEETING_ITEM_ID, command)
         }
+    }
+
+    @Test fun `업무 초안이 없거나 담당 모양과 기대 판이 잘못되면 서비스를 호출하지 않습니다`() {
+        val invalid = listOf(
+            """{"decision":"APPLY","targetId":"${DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID}"}""",
+            """{"decision":"APPLY","targetId":"${DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID}","taskChange":{"expectedRevision":0}}""",
+            """{"decision":"APPLY","targetId":"${DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID}","taskChange":{"expectedRevision":1,"assignee":{"value":{"type":"USER"}}}}""",
+            """{"decision":"APPLY","targetId":"${DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID}","taskChange":{"expectedRevision":1,"due":{}}}""",
+        )
+        invalid.forEach { choice ->
+            perform(
+                "updateMeetingReviewItem",
+                HttpMethod.PATCH,
+                "/items/{itemId}",
+                """{"expectedReviewVersion":1,"expectedItemRevision":1,"decisions":[$choice]}""",
+                400,
+                "BadRequest",
+            )
+        }
+        verify(exactly = 0) { update(any(), any(), any(), any()) }
     }
 
     @Test fun `미생성 검토본은 찾을 수 없음으로 응답합니다`() {
@@ -370,7 +399,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         body?.let { builder.content(it) }
         val details = resourceDetails().tag("MeetingReview").summary(operation).description(
             "종료된 회의의 별도 검토본 저장·조회입니다. 검토본은 회의 분석 성공 콜백이 만듭니다. " +
-                "추가·편집은 회의 시작자, 조회는 멤버에게 허용합니다. " +
+                "추가·편집·조회는 노트 멤버에게 허용합니다. 선택과 업무 변경 초안의 저장은 실제 프로젝트 할 일을 바꾸지 않습니다. " +
                 "버전 충돌 시 GET으로 다시 읽습니다. 준비·관계·승인 상태는 이 응답에 포함하지 않습니다.",
         ).responseSchema(Schema(if (failure == null) "MeetingReviewResponse" else "AppErrorResponse"))
         val snippets = mutableListOf<Snippet>(
@@ -407,6 +436,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                     jsonPath("$.data.items[0].decisions[0].targetId").value(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID),
                 )
                 .andExpect(jsonPath("$.data.items[0].decisions[0].decision").value("KEEP"))
+                .andExpect(jsonPath("$.data.items[0].decisions[0].taskChange.expectedRevision").value(2))
+                .andExpect(jsonPath("$.data.items[0].decisions[0].taskChange.due.value").isEmpty)
         }
         result.andDo(
             document(
