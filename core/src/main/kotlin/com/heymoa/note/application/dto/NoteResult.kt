@@ -30,6 +30,10 @@ data class NoteResult(
     val activeSessionStartedAt: Instant?,
     val meetingStartedBy: NoteUserInfo?,
     val participants: List<NoteParticipantInfo>,
+    /** 사용자가 적은 회의 주제. 없으면 null. */
+    val contextTopic: String? = null,
+    /** 사용자가 적은 회의 배경. 없으면 null. */
+    val contextBackground: String? = null,
 ) {
     companion object {
         fun from(
@@ -53,6 +57,8 @@ data class NoteResult(
             activeSessionStartedAt = timingSnapshot.activeSessionStartedAt,
             meetingStartedBy = meetingStartedBy,
             participants = participants,
+            contextTopic = note.contextTopic,
+            contextBackground = note.contextBackground,
         )
     }
 }
