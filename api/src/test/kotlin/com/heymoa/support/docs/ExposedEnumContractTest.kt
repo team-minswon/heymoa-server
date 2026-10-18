@@ -19,6 +19,7 @@ import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.auth.presentation.api.dto.AuthSessionState
+import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.NoteShareMailInclude
 import com.heymoa.note.domain.NoteShareMailRecipientStatus
@@ -160,6 +161,8 @@ class ExposedEnumContractTest {
         // APP-148: 이메일 초대 1일 만료로 EXPIRED 추가 — 의도된 계약 변경 (웹 상태 라벨도 함께 반영)
         assertThat(names<WorkspaceInvitationStatus>())
             .containsExactly("PENDING", "ACCEPTED", "DECLINED", "CANCELED", "EXPIRED")
+        // APP-1174: 문의 종류 — 웹의 분류 타일과 짝
+        assertThat(names<FeedbackKind>()).containsExactly("INCIDENT", "QUESTION", "SUGGESTION", "OTHER")
         assertThat(names<NotificationType>()).containsExactly("WORKSPACE_INVITATION")
         assertThat(names<ProposalKind>()).containsExactly(
             "AGENDA",

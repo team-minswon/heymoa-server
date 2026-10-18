@@ -68,6 +68,8 @@ import com.heymoa.diarization.application.AssignNoteSpeakerService
 import com.heymoa.diarization.application.AssignNoteSpeakersService
 import com.heymoa.diarization.application.AssignSegmentSpeakerService
 import com.heymoa.diarization.presentation.api.PyannoteWebhookController
+import com.heymoa.feedback.application.CreateFeedbackService
+import com.heymoa.feedback.application.ListMyFeedbacksService
 import com.heymoa.integration.application.CompleteToolConnectionService
 import com.heymoa.integration.application.DesktopConnectionPort
 import com.heymoa.integration.application.DisconnectToolService
@@ -256,6 +258,8 @@ import tools.jackson.databind.ObjectMapper
         GetNoteTidyStatusService::class,
         GetNoteTranscriptService::class,
         GetNotesService::class,
+        CreateFeedbackService::class,
+        ListMyFeedbacksService::class,
         GetNotificationsService::class,
         GetProjectAnalysisRequestBodyService::class,
         GetProjectKnowledgeChangesService::class,

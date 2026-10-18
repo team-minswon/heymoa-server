@@ -34,6 +34,7 @@ import com.heymoa.diarization.application.exception.DiarizationNotMappedExceptio
 import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
 import com.heymoa.diarization.application.exception.SpeakerLabelNotFoundException
 import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundException
+import com.heymoa.feedback.application.exception.FeedbackRateLimitedException
 import com.heymoa.integration.application.exception.IntegrationNotFoundException
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
@@ -337,6 +338,8 @@ class GlobalExceptionHandler {
         is NoteShareMailInvalidRecipientException -> AppErrorType.SHARE_MAIL_INVALID_RECIPIENT
 
         is NoteShareMailMessageTooLongException -> AppErrorType.SHARE_MAIL_MESSAGE_TOO_LONG
+
+        is FeedbackRateLimitedException -> AppErrorType.FEEDBACK_RATE_LIMITED
 
         is NoteShareMailRateLimitedException -> AppErrorType.SHARE_MAIL_RATE_LIMITED
 
