@@ -48,6 +48,14 @@ class NoteTest :
                 note.contextBackground shouldBe null
             }
 
+            it("NUL 문자는 지운다 — 저장소가 받지 못한다") {
+                val note = Note.create(PROJECT_ID, "회의")
+
+                note.updateContext("주\u0000제", "앞\u0000뒤")
+                note.contextTopic shouldBe "주 제"
+                note.contextBackground shouldBe "앞뒤"
+            }
+
             it("처음에는 비어 있고 상한(200/1,000자)을 넘기면 거부한다") {
                 val note = Note.create(PROJECT_ID, "회의")
                 note.contextTopic shouldBe null

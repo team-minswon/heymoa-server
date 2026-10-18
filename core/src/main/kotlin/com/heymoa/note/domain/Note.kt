@@ -82,7 +82,8 @@ class Note private constructor(
         contextTopic = topic?.let(::singleLine)?.takeIf { it.isNotEmpty() }?.also {
             require(it.length <= MAX_CONTEXT_TOPIC_LENGTH) { "회의 주제는 200자 이하여야 합니다." }
         }
-        contextBackground = background?.trim()?.takeIf { it.isNotEmpty() }?.also {
+        // NUL 은 PostgreSQL 문자열에 저장할 수 없다(주제는 singleLine 이 접는다)
+        contextBackground = background?.replace("\u0000", "")?.trim()?.takeIf { it.isNotEmpty() }?.also {
             require(it.length <= MAX_CONTEXT_BACKGROUND_LENGTH) { "회의 배경은 1,000자 이하여야 합니다." }
         }
     }
