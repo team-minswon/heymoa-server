@@ -16,7 +16,8 @@ import org.springframework.transaction.annotation.Transactional
  * 안건 제목이 들어간다. 참석자 이름은 `terms` 에도 넣어 표기를 맞춘다. 계정 참석자는 그 워크스페이스에서 보이는 이름이다(APP-1204).
  *
  * `terms` 는 참석자 이름 → 프로젝트 용어 사전 → 워크스페이스 용어 사전 순으로 싣는다. 같은 용어(대소문자 무시)는 앞의 것 하나만 남고,
- * 글자 합계 상한을 넘으면 뒤에서부터 잘린다([TranscriptionContext.capped]) — 사전이 가득 차도 이름이 먼저 살아남는다.
+ * 전체 길이 상한은 업체에 보내는 자리(`SonioxRealtimeMessageCodec`)가 전역 힌트와 합쳐 적용한다([TranscriptionContext.capped]) — 뒤에서부터 잘리므로
+ * 사전이 가득 차도 이름이 먼저 살아남는다.
  *
  * 사용자가 회의 정보 탭에 적은 주제는 `general` 의 `topic`, 배경은 `text` 로 싣는다(회의 중에 바꾸면 다음 연결부터 반영된다).
  *
@@ -64,8 +65,7 @@ class BuildTranscriptionContextHandler(
             general = general,
             terms = names + projectTerms + workspaceTerms,
             text = note.contextBackground,
-        )
-            .capped()
+        ).deduped()
     }
 
     private companion object {

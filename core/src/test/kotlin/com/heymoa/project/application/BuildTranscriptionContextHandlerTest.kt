@@ -114,20 +114,6 @@ class BuildTranscriptionContextHandlerTest :
 
                 handler.contextOf("N").terms shouldBe listOf("Kafka", "결제 게이트웨이", "HeyMoa")
             }
-
-            it("글자 합계 상한을 넘으면 뒤(워크스페이스 용어)부터 잘린다") {
-                noteWithProject()
-                val big = "가".repeat(40)
-                every { projectTerms.findAllByProjectId("P") } returns
-                    (1..100).map { ProjectTerm.restore("T", "P", "$it$big".take(40), Instant.EPOCH) }
-                every { workspaceTerms.findAllByWorkspaceId("W") } returns
-                    (1..200).map { WorkspaceTerm.restore("T", "W", "w$it$big".take(40), Instant.EPOCH) }
-
-                val terms = handler.contextOf("N").terms
-
-                terms.sumOf { it.length } shouldBe 5_000
-                terms.take(100).all { it.first().isDigit() } shouldBe true
-            }
         }
 
         describe("사용자가 회의 맥락을 적었으면") {

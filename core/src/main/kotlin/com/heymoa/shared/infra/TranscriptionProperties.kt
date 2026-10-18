@@ -149,7 +149,16 @@ data class TranscriptionProperties(
         val text: String? = null,
         val terms: List<String> = emptyList(),
         val meetingEnabled: Boolean = false,
-    )
+        /**
+         * 업체에 보내는 맥락 전체(general·text·terms, 전역 힌트 포함)의 글자 합계 상한. 넘으면 업체가 연결 시작을 거절한다.
+         * 8,000 토큰의 절반으로 잡았다 — 한국어는 글자 하나가 1~2 토큰이다.
+         */
+        val maxChars: Int = 4_000,
+    ) {
+        init {
+            require(maxChars > 0) { "soniox.context.max-chars 는 양수여야 합니다: maxChars=$maxChars" }
+        }
+    }
 
     /**
      * 소리가 안 갈 때 업체 연결을 붙잡는 설정. 업체는 오디오도 keepalive 도 20초 넘게 안 오면 연결을 닫는다
