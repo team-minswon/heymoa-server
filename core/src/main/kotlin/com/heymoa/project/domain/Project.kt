@@ -48,6 +48,9 @@ class Project private constructor(
 
     companion object {
         const val MAX_NAME_LENGTH = 100
+
+        /** 워크스페이스를 만들 때 함께 만드는 프로젝트의 이름. */
+        const val DEFAULT_NAME = "일반"
         const val MAX_DESCRIPTION_LENGTH = 1_000
 
         fun create(workspaceId: String, name: String, description: String? = null): Project = Project(
