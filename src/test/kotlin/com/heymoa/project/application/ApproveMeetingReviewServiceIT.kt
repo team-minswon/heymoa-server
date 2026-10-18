@@ -58,6 +58,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
@@ -218,8 +220,9 @@ class ApproveMeetingReviewServiceIT(
         assertThat(requireNotNull(knowledge.findNode(f.projectId, other.itemId)).endedAt).isNull()
     }
 
-    @Test
-    fun `성공한 관계의 END 선택은 담당만 재시도한 뒤에도 확정에 반영한다`() {
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `성공한 관계의 END 선택은 담당 요청과 재시도 뒤에도 확정에 반영한다`(automatic: Boolean) {
         diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
         val replacement = projectRelation(decision, existing, segmentIds[1])
         val result = """{"projectRelations":[$replacement],"taskChanges":[]}"""
@@ -232,14 +235,20 @@ class ApproveMeetingReviewServiceIT(
             """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"v","result":$result}""",
         )
         val chosen = choose(decision, existing, MeetingSuggestionDecision.END)
-        fixtures.meetingAnalysisV2(
-            f.note,
-            f.userId,
-            listOf(MeetingAnalysisRegion.ITEM_ENRICHMENT),
-            """{"region":"ITEM_ENRICHMENT","status":"FAILED","error":{"code":"MODEL","message":"x"}}""",
-        )
+        if (!automatic) {
+            fixtures.meetingAnalysisV2(
+                f.note,
+                f.userId,
+                listOf(MeetingAnalysisRegion.ITEM_ENRICHMENT),
+                """{"region":"ITEM_ENRICHMENT","status":"FAILED","error":{"code":"MODEL","message":"x"}}""",
+            )
+        }
 
-        val retryId = analysisRequests.requestNowRetryable(f.userId, f.noteId)
+        val retryId = if (automatic) {
+            requireNotNull(analysisRequests.requestEnrichment(f.noteId))
+        } else {
+            analysisRequests.requestNowRetryable(f.userId, f.noteId)
+        }
         val command = command(revision = chosen.revision)
         approve(command)
 
