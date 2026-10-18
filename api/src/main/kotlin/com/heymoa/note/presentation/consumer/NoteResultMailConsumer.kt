@@ -17,6 +17,7 @@ import com.heymoa.shared.infra.MailMetrics
 import com.heymoa.shared.infra.WebProperties
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.domain.User
+import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import com.heymoa.workspace.application.WorkspaceMemberRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -42,6 +43,7 @@ class NoteResultMailConsumer(
     private val recipientHandler: NoteResultMailRecipientHandler,
     private val web: WebProperties,
     private val mailMetrics: MailMetrics,
+    private val memberNames: WorkspaceMemberNameHandler,
 ) : MessageConsumer {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -73,7 +75,9 @@ class NoteResultMailConsumer(
         val requester = userRepository.findById(mail.requestedBy)
         val users = userRepository.findAllByIdIn(members.map { it.userId }).associateBy { it.id }
         val noteUrl = WebLinks.note(web.baseUrl, mail.workspaceId, mail.noteId)
-        val deliveries = members.map { sendTo(it, users[it.userId], mail, requester, noteUrl) }
+        // 요청한 사람 이름은 그 워크스페이스에서 보이는 이름이다(APP-1204)
+        val requesterName = memberNames.namesOf(mail.workspaceId, listOf(mail.requestedBy))[mail.requestedBy]
+        val deliveries = members.map { sendTo(it, users[it.userId], mail, requester, requesterName, noteUrl) }
 
         val alreadySent = deliveries.count { it == Delivery.AlreadySent }
         if (alreadySent > 0) {
@@ -88,6 +92,7 @@ class NoteResultMailConsumer(
         user: User?,
         mail: NoteResultMail,
         requester: User?,
+        requesterName: String?,
         noteUrl: String,
     ): Delivery {
         val mailId = checkNotNull(mail.id)
@@ -99,7 +104,7 @@ class NoteResultMailConsumer(
             mailId = mailId,
             to = user.email,
             replyTo = requester?.email,
-            requesterName = requester?.name ?: "",
+            requesterName = requesterName ?: "",
             subject = mail.subject,
             body = mail.body,
             noteUrl = noteUrl,

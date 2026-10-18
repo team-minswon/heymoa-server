@@ -11,7 +11,6 @@ import com.heymoa.shared.application.email.EmailSendPort
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
 import com.heymoa.shared.infra.WebProperties
-import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceOutboxEvent
 import org.slf4j.LoggerFactory
@@ -33,11 +32,11 @@ import java.time.Clock
 class InvitationEmailConsumer(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val workspaceRepository: WorkspaceRepository,
-    private val userRepository: UserRepository,
     private val invitationTokenCodec: InvitationTokenCodec,
     private val emailSendPort: EmailSendPort,
     private val web: WebProperties,
     private val clock: Clock,
+    private val memberNames: WorkspaceMemberNameHandler,
     private val mailMetrics: MailMetrics,
     private val productEvents: ProductEvents,
 ) : MessageConsumer {
@@ -77,7 +76,13 @@ class InvitationEmailConsumer(
         }
 
         val workspace = requireNotNull(workspaceRepository.findById(invitation.workspaceId)) { "워크스페이스가 없습니다." }
-        val inviter = requireNotNull(userRepository.findById(invitation.inviterUserId)) { "초대자 정보가 없습니다." }
+        // 초대한 사람은 그 워크스페이스에서 보이는 이름이다(APP-1204)
+        val inviterName =
+            requireNotNull(
+                memberNames.namesOf(invitation.workspaceId, listOf(invitation.inviterUserId))[invitation.inviterUserId],
+            ) {
+                "초대자 정보가 없습니다."
+            }
 
         val issued = invitationTokenCodec.issue()
         invitation.reissueToken(issued.digest)
@@ -88,7 +93,7 @@ class InvitationEmailConsumer(
                     invitationId = invitationId,
                     to = invitation.inviteeEmail,
                     workspaceName = workspace.name,
-                    inviterName = inviter.name,
+                    inviterName = inviterName,
                     acceptUrl = WebLinks.invite(web.baseUrl, issued.token),
                     expiresAt = invitation.expiresAt,
                 ),

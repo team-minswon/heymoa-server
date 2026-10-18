@@ -272,8 +272,8 @@ internal class TranscriptionStreamHandlerReattachTest :
                 val callbacks = CopyOnWriteArrayList<(SonioxRealtimeTranscriptionEvent) -> Unit>()
 
                 init {
-                    every { fixture.client.connect(any(), any(), any()) } answers {
-                        callbacks += thirdArg<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+                    every { fixture.client.connect(any(), any(), any(), any()) } answers {
+                        callbacks += arg<(SonioxRealtimeTranscriptionEvent) -> Unit>(3)
                         if (callbacks.size == 1) old else new
                     }
                     every { new.finish() } answers { callbacks[1](SonioxRealtimeTranscriptionEvent.Finished) }

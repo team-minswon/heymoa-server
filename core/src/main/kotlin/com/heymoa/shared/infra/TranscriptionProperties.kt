@@ -139,8 +139,26 @@ data class TranscriptionProperties(
         }
     }
 
-    /** 인식 정확도를 올리는 힌트. 비면 `context` 를 안 보낸다. 업체 상한은 8000 토큰이다. */
-    data class ContextProperties(val text: String? = null, val terms: List<String> = emptyList())
+    /**
+     * 인식 정확도를 올리는 힌트. 비면 `context` 를 안 보낸다. 업체 상한은 8000 토큰이다.
+     *
+     * [meetingEnabled] 는 **회의가 아는 값(프로젝트 이름·회의 제목·참석자 이름·안건·용어)을 업체에 보낼지**다. 보내는 항목이 음성
+     * 밖으로 늘어나므로(참석자 이름은 개인정보) 개인정보 처리방침의 전송 항목 안내가 먼저 맞춰진 뒤에 켠다. 기본은 끔이다.
+     */
+    data class ContextProperties(
+        val text: String? = null,
+        val terms: List<String> = emptyList(),
+        val meetingEnabled: Boolean = false,
+        /**
+         * 업체에 보내는 맥락 전체(general·text·terms, 전역 힌트 포함)의 글자 합계 상한. 넘으면 업체가 연결 시작을 거절한다.
+         * 8,000 토큰의 절반으로 잡았다 — 한국어는 글자 하나가 1~2 토큰이다.
+         */
+        val maxChars: Int = 4_000,
+    ) {
+        init {
+            require(maxChars > 0) { "soniox.context.max-chars 는 양수여야 합니다: maxChars=$maxChars" }
+        }
+    }
 
     /**
      * 소리가 안 갈 때 업체 연결을 붙잡는 설정. 업체는 오디오도 keepalive 도 20초 넘게 안 오면 연결을 닫는다

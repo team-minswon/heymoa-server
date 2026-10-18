@@ -17,9 +17,11 @@ import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.application.dto.NoteTranscript
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.workspace.application.RenameWorkspaceGuestService
 import com.heymoa.workspace.application.WorkspaceGuestRepository
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceGuest
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -46,6 +48,7 @@ class AssignNoteSpeakerServiceIT(
     private val segmentRepository: TranscriptSegmentRepository,
     private val sessionRepository: TranscriptionSessionRepository,
     private val workspaceGuestRepository: WorkspaceGuestRepository,
+    private val renameWorkspaceGuest: RenameWorkspaceGuestService,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     private lateinit var workspaceFixture: com.heymoa.support.fixture.MemberWithNote
@@ -168,6 +171,29 @@ class AssignNoteSpeakerServiceIT(
             assertThat(assignedName).isEqualTo("박서준")
             assertThat(confirmed).isTrue()
         }
+    }
+
+    /** APP-1193 — 이름만 바뀌고 참여 기록 id 와 화자 지정은 그대로다. 지우고 다시 만들면 여기서 연결이 사라진다. */
+    @Test
+    fun `임시 참여자 이름을 바꿔도 화자 지정과 참석자 연결이 그대로다`() {
+        val guestParticipantId = addGuest("박서준")
+        assignNoteSpeaker(callerId, noteId, "B", targetParticipantId = guestParticipantId)
+        val guestId =
+            requireNotNull(participantHandler.resolve(noteId).single { it.participantId == guestParticipantId }.guestId)
+        val admin = requireNotNull(
+            fixtures.addMember(workspaceFixture.workspace, "관리자", WorkspaceMemberRole.ADMIN).id,
+        )
+
+        val renamed = renameWorkspaceGuest(workspaceFixture.workspaceId, admin, guestId, "  박서준(수정) ")
+
+        assertThat(renamed.guestId).isEqualTo(guestId)
+        assertThat(renamed.displayName).isEqualTo("박서준(수정)")
+        with(speakers().getValue("B")) {
+            assertThat(assignedParticipantId).isEqualTo(guestParticipantId)
+            assertThat(assignedName).isEqualTo("박서준(수정)")
+            assertThat(confirmed).isTrue()
+        }
+        assertThat(participantHandler.resolve(noteId).map { it.participantId }).contains(guestParticipantId)
     }
 
     @Test

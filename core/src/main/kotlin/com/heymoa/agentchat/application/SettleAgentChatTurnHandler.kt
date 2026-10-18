@@ -7,7 +7,7 @@ import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.shared.application.Traffic
 import com.heymoa.shared.application.afterCommit
-import com.heymoa.user.application.UserNameHandler
+import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.TransactionStatus
@@ -29,7 +29,7 @@ class SettleAgentChatTurnHandler(
     private val writer: AgentChatStreamWritePort,
     private val turnRepository: AgentChatTurnRepository,
     private val agentChatRepository: AgentChatRepository,
-    private val userNameHandler: UserNameHandler,
+    private val memberNames: WorkspaceMemberNameHandler,
     private val parser: AgentChatEventParser,
     private val turnRows: TurnRows,
     private val toolApprovals: ToolApprovals,
@@ -146,10 +146,10 @@ class SettleAgentChatTurnHandler(
     ): Boolean {
         val segment = TurnFrames.segmentOf(events, outcome.status)
         val context = turnRows.contextOf(chatId, events, segment)
-        val requesterId by lazy {
-            requireNotNull(agentChatRepository.findById(chatId)) { "대화가 없습니다: $chatId" }.userId
-        }
-        val requesterName by lazy { userNameHandler.requireName(requesterId) }
+        val chat by lazy { requireNotNull(agentChatRepository.findById(chatId)) { "대화가 없습니다: $chatId" } }
+        val requesterId by lazy { chat.userId }
+        // 대화 행의 사람 이름은 그 워크스페이스에서 보이는 이름이다(APP-1204)
+        val requesterName by lazy { memberNames.requireName(chat.workspaceId, requesterId) }
         val answer = TurnFrames.answerOf(outcome, segment)
         val rows = turnRows.of(chatId, segment, context, answer, outcome.refs) { requesterName }
 

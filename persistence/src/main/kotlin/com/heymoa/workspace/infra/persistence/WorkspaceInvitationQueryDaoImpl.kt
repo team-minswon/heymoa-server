@@ -13,6 +13,7 @@ class WorkspaceInvitationQueryDaoImpl(private val queryFactory: JPAQueryFactory)
     override fun findPendingByWorkspaceId(workspaceId: String): List<WorkspaceInvitationProjection> {
         val invitee = QUserEntity("invitee")
         val inviter = QUserEntity("inviter")
+        val inviterMember = QWorkspaceMemberEntity("inviterMember")
 
         return queryFactory
             .select(
@@ -23,7 +24,8 @@ class WorkspaceInvitationQueryDaoImpl(private val queryFactory: JPAQueryFactory)
                     workspaceInvitation.inviteeEmail,
                     invitee.image,
                     workspaceInvitation.role,
-                    inviter.name,
+                    // 초대한 사람은 이 워크스페이스에서 보이는 이름, 초대받은 사람은 아직 멤버가 아니라 계정 이름이다(APP-1204)
+                    MemberNameExpressions.effective(inviterMember, inviter.name),
                     workspaceInvitation.createdAt,
                     workspaceInvitation.expiresAt,
                 ),
@@ -31,6 +33,8 @@ class WorkspaceInvitationQueryDaoImpl(private val queryFactory: JPAQueryFactory)
             .from(workspaceInvitation)
             .leftJoin(invitee).on(invitee.id.eq(workspaceInvitation.inviteeUserId))
             .join(inviter).on(inviter.id.eq(workspaceInvitation.inviterUserId))
+            .leftJoin(inviterMember)
+            .on(inviterMember.userId.eq(inviter.id).and(inviterMember.workspaceId.eq(workspaceInvitation.workspaceId)))
             .where(
                 workspaceInvitation.workspaceId.eq(workspaceId),
                 workspaceInvitation.status.eq(WorkspaceInvitationStatus.PENDING),

@@ -6,6 +6,7 @@ import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.application.DbConstraint
 import com.heymoa.shared.application.DbConstraint.Companion.violates
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
@@ -32,6 +33,7 @@ class StartTranscriptionSessionService(
     private val interruptHandler: InterruptOpenTranscriptionSessionHandler,
     private val openSessionCleanupHandler: OpenTranscriptionSessionCleanupHandler,
     private val transactionTemplate: TransactionTemplate,
+    private val newWorkspaceMeetingStartAlert: NewWorkspaceMeetingStartAlert,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -115,6 +117,8 @@ class StartTranscriptionSessionService(
         }
         val result = TranscriptionSessionResult.from(saved)
         if (meetingStarts) {
+            // 재개·재연결은 meetingStartedById 가 이미 있어 여기 안 온다. 커밋 뒤에 조회하므로 시작을 느리게 하지 않는다
+            afterCommit { newWorkspaceMeetingStartAlert(command.userId, command.noteId, note.projectId) }
             // 아직 마이크가 안 붙었다 — `meetingStartedAt` 은 세션이 활성화될 때 찍힌다.
             // 그래서 이 이벤트의 시계 값은 전부 비어 있는 것이 사실이다.
             eventPublisher.publishEvent(

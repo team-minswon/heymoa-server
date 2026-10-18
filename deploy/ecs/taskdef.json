@@ -77,6 +77,10 @@
           "value": "true"
         },
         {
+          "name": "SONIOX_CONTEXT_MEETING_ENABLED",
+          "value": "true"
+        },
+        {
           "name": "ANALYSIS_PRIOR_NOTES",
           "value": "30"
         },

@@ -224,7 +224,7 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
             puts += arg<SessionAudioBuffer.PendingObject>(3)
             true
         }
-        every { client.connect(any(), any(), capture(onProvider)) } returns connection
+        every { client.connect(any(), any(), any(), capture(onProvider)) } returns connection
         // 진짜 업체처럼 finish 에 곧바로 답한다. 안 답하면 끊긴 부착마다 3초를 기다린다
         every { connection.finish() } answers { onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished) }
         every { persistence(any()) } answers {
@@ -243,6 +243,7 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
             handover,
             persistence,
             client,
+            mockk<TranscriptionContextPort>(relaxed = true),
             props,
             TranscriptionMetrics(),
             mockk<ApplicationEventPublisher>(relaxed = true),

@@ -11,19 +11,21 @@ import com.heymoa.note.infra.persistence.NoteSortExpressions
 import com.heymoa.proposal.domain.Proposal
 import com.heymoa.proposal.infra.persistence.QProposalEntity
 import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.workspace.infra.persistence.MemberNameExpressions
 import com.querydsl.core.types.dsl.BooleanExpression
-import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import com.heymoa.diarization.infra.persistence.QSpeakerAssignmentEntity.Companion.speakerAssignmentEntity as speakerAssignment
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity as note
 import com.heymoa.note.infra.persistence.QNoteParticipantEntity.Companion.noteParticipantEntity as participant
+import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
 import com.heymoa.proposal.infra.persistence.QProposalChangeEntity.Companion.proposalChangeEntity as proposalChange
 import com.heymoa.proposal.infra.persistence.QProposalEntity.Companion.proposalEntity as proposal
 import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as segment
 import com.heymoa.user.infra.persistence.QUserEntity.Companion.userEntity as user
 import com.heymoa.workspace.infra.persistence.QWorkspaceGuestEntity.Companion.workspaceGuestEntity as workspaceGuest
+import com.heymoa.workspace.infra.persistence.QWorkspaceMemberEntity.Companion.workspaceMemberEntity as workspaceMember
 
 @Repository
 class EndedMeetingQueryDaoImpl(
@@ -118,10 +120,13 @@ class EndedMeetingQueryDaoImpl(
             .groupBy({ requireNotNull(it.get(proposalChange.noteId)) }, { requireNotNull(it.get(proposal)).toDomain() })
     }
 
-    /** 이름은 `SpeakerAssignmentRepository.findAssignedByNoteId` 와 같은 식(계정 이름, 없으면 임시 참여자 이름)입니다. */
+    /**
+     * 이름은 `SpeakerAssignmentRepository.findAssignedByNoteId` 와 같은 식(이 워크스페이스의 표시 이름 → 계정 이름 →
+     * 임시 참여자 이름, APP-1204)입니다.
+     */
     override fun findSpeakers(segmentIds: Collection<String>): Map<String, SegmentSpeaker> {
         if (segmentIds.isEmpty()) return emptyMap()
-        val name = Expressions.stringTemplate("coalesce({0}, {1})", user.name, workspaceGuest.displayName)
+        val name = MemberNameExpressions.orGuest(workspaceMember, user.name, workspaceGuest.displayName)
         return queryFactory.select(segment.id, segment.speakerLabel, name)
             .from(segment)
             .leftJoin(speakerAssignment).on(
@@ -131,6 +136,10 @@ class EndedMeetingQueryDaoImpl(
             .leftJoin(participant).on(participant.id.eq(speakerAssignment.participantId))
             .leftJoin(user).on(user.id.eq(participant.userId))
             .leftJoin(workspaceGuest).on(workspaceGuest.id.eq(participant.guestId))
+            .leftJoin(note).on(note.id.eq(segment.noteId))
+            .leftJoin(project).on(project.id.eq(note.projectId))
+            .leftJoin(workspaceMember)
+            .on(workspaceMember.userId.eq(user.id).and(workspaceMember.workspaceId.eq(project.workspaceId)))
             .where(segment.id.`in`(segmentIds), segment.speakerLabel.isNotNull)
             .fetch()
             .associate {

@@ -23,6 +23,7 @@ internal class AttachmentContext(
     val clock: Clock,
     val metrics: TranscriptionMetrics,
     val sonioxClient: SonioxRealtimeTranscriptionClient,
+    val transcriptionContext: TranscriptionContextPort,
     val audioIngestHandler: AudioIngestHandler,
     val lifecycleHandler: TranscriptionSessionLifecycleHandler,
     val handoverHandler: TranscriptionHandoverHandler,
@@ -132,6 +133,7 @@ internal class TranscriptionAttachment(
         this,
         pollMillis = waits.poll.toMillis(),
         noteId = noteId,
+        contextOf = context.transcriptionContext::contextOf,
     )
 
     val chunks = ChunkRouter(
