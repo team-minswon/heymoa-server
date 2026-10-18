@@ -6,6 +6,7 @@ import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.Agenda
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.ProposalStatus
 import com.heymoa.shared.infra.AnalysisProperties
@@ -55,12 +56,12 @@ class MeetingAnalysisPayloadFactoryTest :
             mapper.readTree(factory.create("0HZX2K7M9Q4AR", diarized, "0HZX2K7M9Q4AU", stage))
 
         describe("요청 A") {
-            it("판 2 로 요약 · 관계를 요청하고 화자 처리 전으로 보낸다") {
+            it("판 2 로 요약을 요청하고 화자 처리 전으로 보낸다") {
                 val body = body(MeetingAnalysisStage.SUMMARY_FIRST)
                 val read = body["inputs"]["read"]
 
                 body["schemaVersion"].intValue() shouldBe 2
-                regions(body) shouldContainExactly listOf("SUMMARY", "RELATIONS")
+                regions(body) shouldContainExactly listOf("SUMMARY")
                 read["speakersProcessed"].booleanValue() shouldBe false
                 read["speakerSourceSegmentIds"].isNull shouldBe true
                 body["inputs"]["utterances"][0]["speakerId"].isNull shouldBe true
@@ -118,7 +119,42 @@ class MeetingAnalysisPayloadFactoryTest :
                         listOf(prior),
                     ),
                 )["inputs"]
-                enrichment.has("priorNotes") shouldBe false
+                enrichment.has("priorNotes") shouldBe true
+            }
+
+            it("새 입력 전송을 켜기 전에는 옛 AI 가 거절하는 선택 필드를 생략한다") {
+                val linked = prior.copy(
+                    previousAgendas = mapOf(
+                        "0HZX2K7M9Q4G1" to PriorNote.AgendaReference("0HZX2K7M9Q4P0", "0HZX2K7M9Q4G0"),
+                    ),
+                    proposals = prior.proposals.map {
+                        it.copy(
+                            kind = ProposalKind.ACTION_ITEM,
+                            taskStatus = KnowledgeTaskStatus.COMPLETED,
+                        )
+                    },
+                )
+                for (enabled in listOf(false, true)) {
+                    val configured = MeetingAnalysisPayloadFactory(
+                        mapper,
+                        AnalysisProperties(
+                            AnalysisProperties.AiProperties(URI("http://ai"), URI("http://server")),
+                            finalSummaryInputs = enabled,
+                        ),
+                    )
+                    val input = mapper.readTree(
+                        configured.create(
+                            "0HZX2K7M9Q4AR",
+                            diarized,
+                            "0HZX2K7M9Q4AU",
+                            MeetingAnalysisStage.SUMMARY_FIRST,
+                            listOf(linked),
+                        ),
+                    )["inputs"]["priorNotes"][0]
+                    input["agendas"][0].has("previous") shouldBe enabled
+                    input["proposals"][0].has("taskStatus") shouldBe enabled
+                    if (enabled) input["proposals"][0]["taskStatus"].stringValue() shouldBe "COMPLETED"
+                }
             }
 
             it("앞선 노트가 없으면 키를 싣지 않는다(옛 heymoa-ai 가 모르는 칸을 거절한다)") {
@@ -137,10 +173,10 @@ class MeetingAnalysisPayloadFactoryTest :
         }
 
         describe("요청 B") {
-            it("판 2 로 담당만 요청하고 화자 칸을 싣는다") {
+            it("판 2 로 관계와 담당을 요청하고 화자 칸을 싣는다") {
                 val body = body(MeetingAnalysisStage.ITEM_ENRICHMENT)
 
-                regions(body) shouldContainExactly listOf("ITEM_ENRICHMENT")
+                regions(body) shouldContainExactly listOf("RELATIONS", "ITEM_ENRICHMENT")
                 body["inputs"]["read"]["speakersProcessed"].booleanValue() shouldBe true
                 body["inputs"]["utterances"][0]["speakerId"].stringValue() shouldBe "label:S1"
             }

@@ -186,6 +186,8 @@ analysis:
   # 판 2 요청 A 의 프로젝트 대비(RELATIONS)만 실패하면 RELATIONS 만 다시 요청하는 노트당 횟수. 0 이면 다시 요청하지 않는다.
   # heymoa-ai 는 모델 호출 단위로만 재시도하므로 겹치지 않는다. 입력이 커서 실패한 것(INPUT_TOO_LARGE)은 다시 요청하지 않는다
   relations-retry-attempts: 2
+  # APP-604 AI 의 입력 스키마를 배포한 뒤 켭니다. 기존 AI 는 선택 필드가 null 이어도 거절합니다.
+  final-summary-inputs: ${ANALYSIS_FINAL_SUMMARY_INPUTS:false}
   # 회의 간 연결(APP-827)이 비교할 앞선 노트 수와 명제당 근거 발화 줄 수. 요청 본문에만 실리고 ai 는 모델 맥락을 자기 정책으로
   # 자릅니다(앞선 노트가 많아도 후보 상위만 넣음). 본문 크기 상한은 없고, ai 입력 상한에 걸리면 ai 가 오래된 노트부터 덜어 냅니다.
   # 0 이면 `inputs.priorNotes` 키를 싣지 않습니다. 옛 heymoa-ai 는 모르는 입력 칸이 있으면 요청 전체를 거절하므로, priorNotes 를

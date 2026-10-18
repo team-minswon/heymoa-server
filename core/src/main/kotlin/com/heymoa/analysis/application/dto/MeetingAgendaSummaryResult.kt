@@ -11,6 +11,8 @@ data class MeetingAgendaSummaryResult(
     val decisions: List<Sentence>,
     val sections: List<Section>,
     val asOfSequence: Long? = null,
+    val abstract: String? = null,
+    val agendaLinks: List<MeetingRelationsResult.AgendaLink>? = null,
 ) : MeetingAnalysisResult {
     /** 회의 뒤 안건 확정 결과인가. 섹션이 모두 소속 명제 id 를 실었으면 그렇습니다. */
     val settled: Boolean get() = asOfSequence != null && sections.all { it.proposalIds != null }

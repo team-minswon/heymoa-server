@@ -49,7 +49,8 @@ class MeetingReviewSummaryFactory {
             proposals.any { it in section.members || it == section.agenda }
         }.map(::ordinalOf)
 
-        val lead = summary.decisions.map { MeetingReviewSummary.LeadSentence(it.text, topicsOf(it.proposals)) }
+        val lead = summary.abstract?.let { listOf(MeetingReviewSummary.LeadSentence(it, emptyList())) }
+            ?: summary.decisions.map { MeetingReviewSummary.LeadSentence(it.text, topicsOf(it.proposals)) }
         fun sentences(sentences: List<MeetingAgendaSummaryResult.Sentence>) =
             sentences.map { MeetingReviewSummary.Sentence(it.text, items.items(it.proposals)) }
 
@@ -93,9 +94,10 @@ class MeetingReviewSummaryFactory {
         fun sentences(sentences: List<Agenda.Sentence>) =
             sentences.map { MeetingReviewSummary.Sentence(it.text, it.proposalIds.mapNotNull(items::itemOf)) }
 
-        val lead = summary.decisions.map { sentence ->
-            MeetingReviewSummary.LeadSentence(sentence.text, ordinalsOf(sentence.proposals.map { it.proposalId }))
-        }
+        val lead = summary.abstract?.let { listOf(MeetingReviewSummary.LeadSentence(it, emptyList())) }
+            ?: summary.decisions.map { sentence ->
+                MeetingReviewSummary.LeadSentence(sentence.text, ordinalsOf(sentence.proposals.map { it.proposalId }))
+            }
         val topics = agendas.mapIndexed { index, agenda ->
             items.topic(
                 index + 1,

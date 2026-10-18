@@ -34,6 +34,10 @@ class MeetingAnalysisRequest private constructor(
     val legacy: Boolean
         get() = MeetingAnalysisRegion.EVALUATION in requestedRegions
 
+    /** 최신 요청 SQL 과 같은 (생성 시각, ID) 순서로 분석 주기를 구분합니다. */
+    fun isNotOlderThan(other: MeetingAnalysisRequest): Boolean =
+        compareValuesBy(this, other, { it.createdAt }, { it.id }) >= 0
+
     var runId: String? = runId
         private set
 

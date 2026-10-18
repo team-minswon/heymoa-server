@@ -104,12 +104,18 @@ class PatchMeetingReviewItemHandler(
     /** 선택은 그 항목의 현재 제안에만 둡니다. 대체는 끝내기·유지, 기존 할 일 변경은 반영·유지만 받습니다. */
     private fun requireDecisionsAllowed(noteId: String, item: MeetingReviewItem, changes: List<DecisionChange>) {
         if (changes.isEmpty()) return
+        val removable = item.decisions.filter {
+            it.decision != MeetingSuggestionDecision.APPLIED
+        }.map { it.targetId }.toSet()
         val suggested = suggestions.suggestions(noteId, listOf(item))[item.itemId]
         val replacements = suggested?.replacements.orEmpty().map { it.target.itemId }.toSet()
         val taskChanges = suggested?.taskChanges.orEmpty().map { it.target.itemId }.toSet()
         reject(
             MeetingReviewRejectReason.DECISION_TARGET_UNKNOWN to
-                changes.any { it.targetId !in replacements && it.targetId !in taskChanges },
+                changes.any {
+                    it.targetId !in replacements && it.targetId !in taskChanges &&
+                        !(it.decision == null && it.targetId in removable)
+                },
             MeetingReviewRejectReason.DECISION_NOT_ALLOWED to changes.any {
                 (it.targetId in replacements && it.decision == MeetingSuggestionDecision.APPLIED) ||
                     (it.targetId in taskChanges && it.decision == MeetingSuggestionDecision.END)

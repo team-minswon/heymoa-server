@@ -3,9 +3,12 @@ package com.heymoa.project.application
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
+import com.heymoa.analysis.application.RequestMeetingAnalysisHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.DecisionChange
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
+import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
@@ -15,6 +18,9 @@ import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
+import com.heymoa.diarization.application.DiarizationJobRepository
+import com.heymoa.diarization.domain.DiarizationJob
+import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
@@ -54,6 +60,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
@@ -78,6 +86,9 @@ class ApproveMeetingReviewServiceIT(
     private val transactionManager: PlatformTransactionManager,
     private val appendRelations: AppendRelationEventsService,
     private val analyses: MeetingAnalysisRequestRepository,
+    private val analysisRequests: RequestMeetingAnalysisHandler,
+    private val diarizations: DiarizationJobRepository,
+    private val suggestions: MeetingReviewSuggestionHandler,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
     private lateinit var segmentIds: List<String>
@@ -212,6 +223,44 @@ class ApproveMeetingReviewServiceIT(
         assertThat(requireNotNull(knowledge.findNode(f.projectId, other.itemId)).endedAt).isNull()
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `성공한 관계의 END 선택은 담당 요청과 재시도 뒤에도 확정에 반영한다`(automatic: Boolean) {
+        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
+        val replacement = projectRelation(decision, existing, segmentIds[1])
+        val result = """{"projectRelations":[$replacement],"taskChanges":[]}"""
+        fixtures.meetingAnalysisV2(
+            f.note,
+            f.userId,
+            listOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS),
+            """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"v",""" +
+                """"result":{"headline":null,"decisions":[],"sections":[]}}""",
+            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"v","result":$result}""",
+        )
+        val chosen = choose(decision, existing, MeetingSuggestionDecision.END)
+        if (!automatic) {
+            fixtures.meetingAnalysisV2(
+                f.note,
+                f.userId,
+                listOf(MeetingAnalysisRegion.ITEM_ENRICHMENT),
+                """{"region":"ITEM_ENRICHMENT","status":"FAILED","error":{"code":"MODEL","message":"x"}}""",
+            )
+        }
+
+        val retryId = if (automatic) {
+            requireNotNull(analysisRequests.requestEnrichment(f.noteId))
+        } else {
+            analysisRequests.requestNowRetryable(f.userId, f.noteId)
+        }
+        val command = command(revision = chosen.revision)
+        approve(command)
+
+        assertThat(analyses.findById(retryId)?.requestedRegions).containsExactly(MeetingAnalysisRegion.ITEM_ENRICHMENT)
+        assertThat(requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).endedByApprovalId)
+            .isEqualTo(command.requestId)
+        assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isEqualTo(command.requestId)
+    }
+
     @Test
     fun `다른 확정이 먼저 끝낸 노드에 END 가 저장돼 있어도 확정은 성공하고 처음 끝낸 확정을 유지한다`() {
         analyzeWithReplacements(decision to existing)
@@ -229,10 +278,12 @@ class ApproveMeetingReviewServiceIT(
     }
 
     @Test
-    fun `저장된 END 가 현재 대체 제안에 없거나 끝낼 노드가 없으면 불변식 위반으로 아무것도 쓰지 않는다`() {
+    fun `사라진 END 제안은 충돌로 거절하고 없는 노드는 불변식 위반으로 아무것도 쓰지 않는다`() {
         val notSuggested = saveEndDirectly(decision, existing.itemId)
 
-        assertThatThrownBy { approve(command(revision = notSuggested)) }.isInstanceOf(IllegalStateException::class.java)
+        assertThatThrownBy {
+            approve(command(revision = notSuggested))
+        }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
 
         val missing = KnowledgeReference(TSID.Factory.getTsid().toString(), 1)
         analyzeWithReplacements(decision to missing)
@@ -394,6 +445,92 @@ class ApproveMeetingReviewServiceIT(
             assertThat(it.reason).isNull()
             assertThat(it.evidence).isEmpty()
         })
+    }
+
+    @Test
+    fun `새 요약 주기에서는 이전 관계 제안을 조회하거나 새로 선택할 수 없다`() {
+        analyzeWithReplacements(decision to existing)
+        fixtures.meetingAnalysisV2(
+            f.note,
+            f.userId,
+            listOf(MeetingAnalysisRegion.SUMMARY),
+            """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"v","result":{"sections":[]}}""",
+        )
+
+        assertThat(suggestions.suggestions(f.noteId, review.items)).isEmpty()
+        assertThatThrownBy { choose(decision, existing, MeetingSuggestionDecision.END) }
+            .isInstanceOf(MeetingReviewInvalidException::class.java)
+    }
+
+    @Test
+    fun `새 주기에서 사라진 END 선택은 충돌 뒤 해제해서 확정한다`() {
+        analyzeWithReplacements(decision to existing)
+        val chosen = choose(decision, existing, MeetingSuggestionDecision.END)
+        fixtures.meetingAnalysisV2(
+            f.note,
+            f.userId,
+            listOf(MeetingAnalysisRegion.SUMMARY),
+            """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"v","result":{"sections":[]}}""",
+        )
+
+        assertThatThrownBy { approve(command(revision = chosen.revision)) }
+            .isInstanceOf(ProjectKnowledgeConflictException::class.java)
+        assertThat(approvals.findByNoteId(f.noteId)).isNull()
+        val stored = chosen.items.single { it.itemId == decision.itemId }
+        val cleared = update(
+            f.userId,
+            f.noteId,
+            stored.itemId,
+            UpdateMeetingReviewItemCommand(
+                chosen.revision,
+                stored.revision,
+                decisions = listOf(DecisionChange(existing.itemId, null)),
+            ),
+        )
+        val result = approve(command(revision = cleared.revision))
+
+        assertThat(cleared.items.single { it.itemId == stored.itemId }.decisions).isEmpty()
+        assertThat(result.relationIds).isEmpty()
+        assertThat(requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).endedAt).isNull()
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `화자 분리 뒤 관계 요청이 아직 없으면 요약만 끝나도 확정하지 않는다`(diarized: Boolean) {
+        val job = DiarizationJob.create(f.noteId)
+        if (diarized) job.awaitReview(DiarizationOutcome.SUCCEEDED)
+        diarizations.save(job)
+        fixtures.meetingAnalysisV2(
+            f.note,
+            f.userId,
+            listOf(MeetingAnalysisRegion.SUMMARY),
+            """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"v","result":{"sections":[]}}""",
+        )
+        val beforeVersion = approvalVersion()
+
+        assertThatThrownBy { approve(command()) }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
+        assertThat(approvals.findByNoteId(f.noteId)).isNull()
+        assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()
+        assertThat(approvalVersion()).isEqualTo(beforeVersion)
+        assertThat(tasks.findAll().map { it.content }).containsExactly("기존 업무")
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `화자 분리가 없거나 실패하면 관계 요청 없이도 요약으로 확정한다`(failed: Boolean) {
+        if (failed) diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.FAILED) })
+        fixtures.meetingAnalysisV2(
+            f.note,
+            f.userId,
+            listOf(MeetingAnalysisRegion.SUMMARY),
+            """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"v","result":{"sections":[]}}""",
+        )
+
+        val result = approve(command())
+
+        assertThat(result.items.map { it.review.itemId }).containsExactlyInAnyOrder(action.itemId, decision.itemId)
+        assertThat(result.relationIds).isEmpty()
+        assertThat(approvals.findByNoteId(f.noteId)?.id).isNotNull()
     }
 
     @Test

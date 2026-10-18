@@ -127,6 +127,24 @@ internal object MeetingReviewDocumentation {
         fieldWithPath("$prefix.items[].suggestedAssignment")
             .description("화자 분리 뒤 판정한 이 할 일의 담당 · 기한 제안. 받으려면 항목 수정으로 반영합니다. 제안이 없으면 null")
             .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = true),
+        fieldWithPath("$prefix.items[].decisions")
+            .description("사람이 저장한 선택. 현재 제안에서 사라진 대상도 포함하므로 재조회 뒤 null PATCH로 해제할 수 있습니다")
+            .type(JsonFieldType.ARRAY),
+        tsidField(
+            "$prefix.items[].decisions[].targetId",
+            "저장된 선택의 대상 노드 또는 할 일 ID",
+            DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID,
+            optional = true,
+            contractRequired = true,
+        ),
+        fieldWithPath("$prefix.items[].decisions[].decision")
+            .description("저장된 선택. APPLIED는 이미 적용한 옛 이력입니다")
+            .docsField(
+                JsonFieldType.STRING,
+                enumValues = MeetingSuggestionDecision.entries.map { it.name },
+                optional = true,
+                contractRequired = true,
+            ),
         *assigneeFields("$prefix.items[].suggestedAssignment.assignee", "제안한 담당. 없거나 풀 수 없으면 null"),
         dueField("$prefix.items[].suggestedAssignment.due", "제안한 기한. 없으면 null"),
     )

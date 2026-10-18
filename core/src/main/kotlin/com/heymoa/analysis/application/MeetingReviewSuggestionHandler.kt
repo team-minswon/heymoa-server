@@ -14,14 +14,14 @@ import org.springframework.stereotype.Component
  */
 @Component
 class MeetingReviewSuggestionHandler(
-    private val requests: MeetingAnalysisRequestRepository,
+    private val flow: ReadMeetingAnalysisFlowHandler,
     private val results: MeetingRelationsResultReader,
 ) {
-    /** 노트의 최신 RELATIONS · ITEM_ENRICHMENT 결과로 [suggestionsOf] 를 계산합니다. 성공한 영역이 없으면 그 제안이 없습니다. */
+    /** 노트의 현재 분석 주기 RELATIONS · ITEM_ENRICHMENT 결과로 [suggestionsOf] 를 계산합니다. 성공한 영역이 없으면 그 제안이 없습니다. */
     fun suggestions(noteId: String, items: List<MeetingReviewItem>): Map<String, MeetingReviewSuggestions> {
-        val relations = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.RELATIONS)
+        val relations = flow.currentRequest(noteId, MeetingAnalysisRegion.RELATIONS)
             ?.callbackBody?.let(results::relations)
-        val enrichment = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT)
+        val enrichment = flow.currentRequest(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT)
             ?.callbackBody?.let(results::enrichment)
         return suggestionsOf(relations, items, enrichment)
     }

@@ -17,12 +17,19 @@ enum class MeetingAnalysisStage(
      */
     LEGACY(MeetingAnalysisSchema.LEGACY_REGIONS + MeetingAnalysisRegion.ITEM_ENRICHMENT, null, true),
     SUMMARY_FIRST(
-        listOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS),
+        listOf(MeetingAnalysisRegion.SUMMARY),
         MeetingAnalysisSchema.V2,
         false,
     ),
-    ITEM_ENRICHMENT(listOf(MeetingAnalysisRegion.ITEM_ENRICHMENT), MeetingAnalysisSchema.V2, true),
+    ITEM_ENRICHMENT(
+        listOf(MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegion.ITEM_ENRICHMENT),
+        MeetingAnalysisSchema.V2,
+        true,
+    ),
 
-    /** 요청 A 의 RELATIONS 만 실패했을 때 프로젝트 대비만 다시 요청합니다. 프로젝트 대비는 요약에 기대지 않아 화자 없이 보냅니다. */
-    RELATIONS_RETRY(listOf(MeetingAnalysisRegion.RELATIONS), MeetingAnalysisSchema.V2, false),
+    /** 관계가 이미 성공했으면 그 결과와 검토 선택을 유지하고 담당만 다시 요청합니다. */
+    ITEM_ENRICHMENT_RETRY(listOf(MeetingAnalysisRegion.ITEM_ENRICHMENT), MeetingAnalysisSchema.V2, true),
+
+    /** 요청 A 의 RELATIONS 만 실패했을 때 관계를 다시 요청합니다. 요청 B 와 같은 화자 문맥을 사용합니다. */
+    RELATIONS_RETRY(listOf(MeetingAnalysisRegion.RELATIONS), MeetingAnalysisSchema.V2, true),
 }

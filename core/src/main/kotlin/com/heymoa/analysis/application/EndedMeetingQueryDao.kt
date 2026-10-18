@@ -1,8 +1,10 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.EndedMeeting
+import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.RelationsCallback
 import com.heymoa.analysis.application.dto.SegmentSpeaker
+import com.heymoa.proposal.domain.Proposal
 
 /**
  * 회의 간 연결이 읽는 끝난 회의들. 노트 수와 상관없이 표마다 한 번씩(노트 id 묶음으로) 읽습니다. 순서는 노트 목록과 같은 시작
@@ -17,6 +19,14 @@ interface EndedMeetingQueryDao {
 
     /** RELATIONS 를 요청했고 callback 이 도착한 요청들. 노트마다 최근 순이고, 그런 요청이 없는 노트는 빠집니다. */
     fun findRelationsCallbacks(noteIds: Collection<String>): List<RelationsCallback>
+
+    fun findSummaryCallbacks(noteIds: Collection<String>): List<RelationsCallback>
+
+    /** 관계가 가리킨 정확한 명제 판을 노트 범위 안에서 묶음 조회합니다. */
+    fun findProposalRevisions(
+        noteIds: Collection<String>,
+        references: Collection<MeetingAnalysisReference>,
+    ): Map<String, List<Proposal>>
 
     /** 발화 id 별 화자 라벨과 그 노트에서 사람이 붙인 이름. 라벨이 없는 발화는 빠집니다. */
     fun findSpeakers(segmentIds: Collection<String>): Map<String, SegmentSpeaker>

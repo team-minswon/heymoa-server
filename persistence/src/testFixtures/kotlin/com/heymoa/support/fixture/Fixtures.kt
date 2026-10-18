@@ -339,6 +339,29 @@ class Fixtures(
         return meetingAnalysisRequestRepository.save(request)
     }
 
+    /** 판 2 요청과 종결 콜백입니다. 요청 영역과 각 영역 결과를 명시해 새·옛 배정의 공존을 준비합니다. */
+    fun meetingAnalysisV2(
+        note: Note,
+        userId: String,
+        requestedRegions: List<MeetingAnalysisRegion>,
+        vararg callbackRegions: String,
+    ): MeetingAnalysisRequest {
+        val noteId = requireNotNull(note.id)
+        val requestId = TSID.Factory.getTsid().toString()
+        val regions = requestedRegions.joinToString(",", "[", "]") { "\"${it.name}\"" }
+        val body = """{"schemaVersion":2,"requestId":"$requestId","requestedRegions":$regions,""" +
+            """"inputs":{"noteId":"$noteId","projectId":"${note.projectId}","proposals":[],"utterances":[]}}"""
+        val request = MeetingAnalysisRequest.create(requestId, noteId, userId, body, requestedRegions)
+        val runId = TSID.Factory.getTsid().toString()
+        request.bindExecution(runId, "fixture-input")
+        request.storeCallback(
+            """{"schemaVersion":2,"runId":"$runId","inputVersion":"fixture-input","status":"TERMINAL",""" +
+                """"regions":[${callbackRegions.joinToString(",")}]}""",
+            Instant.now(),
+        )
+        return meetingAnalysisRequestRepository.save(request)
+    }
+
     /** 회의 하나의 승인 기록. 회의당 승인은 하나이므로 그 회의를 직접 승인하는 테스트는 [note] 를 따로 준다. */
     fun meetingApproval(
         f: MemberWithNote,

@@ -29,6 +29,8 @@ data class AnalysisProperties(
     val priorNotes: Int = 0,
     val priorEvidenceLines: Int = 3,
     val meetingLinkNotes: Int = 30,
+    /** APP-604 AI 배포 뒤에만 켭니다. 수신은 이 설정과 무관하게 새/옛 결과를 모두 받습니다. */
+    val finalSummaryInputs: Boolean = false,
 ) {
     init {
         require(captureRetryAttempts >= 1) { "captureRetryAttempts 는 1 이상이어야 합니다." }

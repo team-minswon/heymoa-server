@@ -2,6 +2,7 @@ package com.heymoa.analysis.infra.persistence
 
 import com.heymoa.analysis.application.EndedMeetingQueryDao
 import com.heymoa.analysis.application.dto.EndedMeeting
+import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.RelationsCallback
 import com.heymoa.analysis.application.dto.SegmentSpeaker
 import com.heymoa.note.domain.MeetingStatus
@@ -12,7 +13,6 @@ import com.heymoa.proposal.infra.persistence.QProposalEntity
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.workspace.infra.persistence.MemberNameExpressions
 import com.querydsl.core.types.dsl.BooleanExpression
-import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -98,6 +98,26 @@ class EndedMeetingQueryDaoImpl(
         if (noteIds.isEmpty()) return emptyList()
         return requests.findCallbacksByNoteIdIn(noteIds, MeetingAnalysisRegion.RELATIONS.name)
             .map { RelationsCallback(it.noteId, it.id, it.callbackBody) }
+    }
+
+    override fun findSummaryCallbacks(noteIds: Collection<String>): List<RelationsCallback> {
+        if (noteIds.isEmpty()) return emptyList()
+        return requests.findCallbacksByNoteIdIn(noteIds, MeetingAnalysisRegion.SUMMARY.name)
+            .map { RelationsCallback(it.noteId, it.id, it.callbackBody) }
+    }
+
+    override fun findProposalRevisions(
+        noteIds: Collection<String>,
+        references: Collection<MeetingAnalysisReference>,
+    ): Map<String, List<Proposal>> {
+        if (noteIds.isEmpty() || references.isEmpty()) return emptyMap()
+        val pairs = references.distinct().map {
+            proposal.key.proposalId.eq(it.proposalId).and(proposal.key.revision.eq(it.revision))
+        }.reduce { left, right -> left.or(right) }
+        return queryFactory.select(proposalChange.noteId, proposal).from(proposal)
+            .join(proposalChange).on(proposalChange.id.eq(proposal.originChangeId))
+            .where(proposalChange.noteId.`in`(noteIds), pairs).fetch()
+            .groupBy({ requireNotNull(it.get(proposalChange.noteId)) }, { requireNotNull(it.get(proposal)).toDomain() })
     }
 
     /**

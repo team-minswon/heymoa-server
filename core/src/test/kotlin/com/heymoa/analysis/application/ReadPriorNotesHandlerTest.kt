@@ -11,8 +11,11 @@ import com.heymoa.shared.domain.ProposalStatus
 import com.heymoa.shared.infra.AnalysisProperties
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import java.net.URI
 import java.time.Instant
 
@@ -24,7 +27,15 @@ class ReadPriorNotesHandlerTest :
             AnalysisProperties.AiProperties(URI("http://ai"), URI("http://server")),
             priorNotes = 30,
         )
-        val handler = ReadPriorNotesHandler(meetings, proposals, properties)
+        val tasks = mockk<MeetingTaskStatusQueryDao>()
+        val agendaLinks = mockk<ReadMeetingAgendaLinksHandler>()
+        val handler = ReadPriorNotesHandler(
+            meetings,
+            proposals,
+            properties,
+            tasks,
+            agendaLinks,
+        )
 
         fun citation(revision: Long, sequence: Long, text: String) = ProposalCitationRowProjection(
             "P1", revision, "S$sequence", CitationRole.SUPPORTS, 1, "{}", sequence, text, 0, 1_000,
@@ -41,9 +52,14 @@ class ReadPriorNotesHandlerTest :
                     listOf(citation(1, 1, "화요일 옛 근거"), citation(2, 2, "목요일 근거"))
                 every { meetings.findSpeakers(any()) } returns emptyMap()
 
-                val evidence = handler.read("NOTE").single().proposals.single().evidence
+                val previous = handler.read("NOTE").single()
+                val evidence = previous.proposals.single().evidence
 
                 evidence.map { it.text } shouldContainExactly listOf("목요일 근거")
+                previous.proposals.single().taskStatus shouldBe null
+                previous.previousAgendas shouldBe emptyMap()
+                verify { tasks wasNot Called }
+                verify { agendaLinks wasNot Called }
             }
         }
     })
