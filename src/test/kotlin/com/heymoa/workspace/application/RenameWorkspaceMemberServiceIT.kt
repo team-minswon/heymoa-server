@@ -57,6 +57,15 @@ class RenameWorkspaceMemberServiceIT(
     }
 
     @Test
+    fun `줄바꿈은 접고 상한 30자까지 받는다`() {
+        assertThat(renameWorkspaceMember(admin.workspaceId, admin.userId, admin.userId, "김\n민수").name).isEqualTo("김 민수")
+        val longest = "가".repeat(30)
+        assertThat(
+            renameWorkspaceMember(admin.workspaceId, admin.userId, admin.userId, longest).name,
+        ).isEqualTo(longest)
+    }
+
+    @Test
     fun `ADMIN 은 다른 멤버 이름을 바꾸고 MEMBER 는 남의 이름을 못 바꾼다`() {
         val member = fixtures.addMember(admin.workspace, name = "고래")
         val memberId = requireNotNull(member.id)
