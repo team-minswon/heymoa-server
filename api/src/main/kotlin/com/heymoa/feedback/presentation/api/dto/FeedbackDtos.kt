@@ -19,6 +19,7 @@ data class FeedbackResponse(
     val message: String,
     val answer: String?,
     val answeredAt: Instant?,
+    val answerSeen: Boolean,
     val createdAt: Instant,
 ) {
     companion object {
@@ -28,6 +29,7 @@ data class FeedbackResponse(
             message = feedback.message,
             answer = feedback.answer,
             answeredAt = feedback.answeredAt,
+            answerSeen = feedback.answerSeen,
             createdAt = requireNotNull(feedback.createdAt),
         )
     }

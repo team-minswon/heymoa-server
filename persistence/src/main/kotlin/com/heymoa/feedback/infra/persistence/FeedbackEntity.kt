@@ -12,7 +12,7 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/** 문의의 JPA 매핑이다. 답변 열은 운영자가 DB 에서 채우므로 쓰지 않고 읽기만 한다. */
+/** 문의의 JPA 매핑이다. 답변 열은 운영자가 DB 에서 채우므로 쓰지 않고 읽기만 한다. 읽음 열은 일괄 갱신 쿼리로만 쓴다. */
 @Entity
 @Table(name = "feedbacks")
 class FeedbackEntity private constructor(
@@ -35,6 +35,10 @@ class FeedbackEntity private constructor(
     @Column(insertable = false, updatable = false)
     val answeredAt: Instant? = null
 
+    /** 읽음 처리 쿼리(`FeedbackJpaRepository.markAnswersSeen`)만 쓴다. */
+    @Column(insertable = false, updatable = false)
+    val answerSeenAt: Instant? = null
+
     fun toDomain(): Feedback = Feedback.restore(
         id = requireNotNull(id) { "저장되지 않은 문의 엔티티는 도메인 모델로 옮길 수 없습니다" },
         userId = userId,
@@ -42,6 +46,7 @@ class FeedbackEntity private constructor(
         message = message,
         answer = answer,
         answeredAt = answeredAt,
+        answerSeenAt = answerSeenAt,
         createdAt = createdAt,
     )
 

@@ -4,6 +4,7 @@ import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.feedback.application.CreateFeedbackService
 import com.heymoa.feedback.application.ListMyFeedbacksService
+import com.heymoa.feedback.application.MarkFeedbackAnswersSeenService
 import com.heymoa.feedback.presentation.api.dto.CreateFeedbackRequest
 import com.heymoa.feedback.presentation.api.dto.FeedbackListResponse
 import com.heymoa.feedback.presentation.api.dto.FeedbackResponse
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController
 class FeedbackController(
     private val createFeedbackService: CreateFeedbackService,
     private val listMyFeedbacksService: ListMyFeedbacksService,
+    private val markFeedbackAnswersSeenService: MarkFeedbackAnswersSeenService,
 ) {
     @PostMapping("/v1/feedbacks")
     fun createFeedback(
@@ -35,4 +37,14 @@ class FeedbackController(
         @AuthenticationPrincipal principal: UserPrincipal,
     ): ResponseEntity<AppResponse<FeedbackListResponse>> =
         ResponseEntity.ok(AppResponse.success(FeedbackListResponse.from(listMyFeedbacksService(principal.userId))))
+
+    /**
+     * 「내 문의」를 열었을 때. 본문이 없고 204 다. 대상이 문의 하나가 아니라 내 답변 전체라 경로에 id 를 두지 않고,
+     * 상태 전이를 마지막 세그먼트에 적는 관례(`.../cancel`·`.../resolve`)를 따라 `answers/seen` 이다.
+     */
+    @PostMapping("/v1/feedbacks/answers/seen")
+    fun markAnswersSeen(@AuthenticationPrincipal principal: UserPrincipal): ResponseEntity<Unit> {
+        markFeedbackAnswersSeenService(principal.userId)
+        return ResponseEntity.noContent().build()
+    }
 }
