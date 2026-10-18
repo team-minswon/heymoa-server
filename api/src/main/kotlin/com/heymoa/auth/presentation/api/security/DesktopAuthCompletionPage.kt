@@ -32,15 +32,27 @@ internal object DesktopAuthCompletionPage {
             *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;
             background:#fafafa;color:#272522;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
             main{max-width:560px;padding:40px 24px;text-align:center}h1{font-size:26px;letter-spacing:-.6px}
-            p{color:#6b6661}a{display:inline-block;margin-top:16px;padding:10px 22px;border-radius:10px;
+            p{color:#6b6661}a{cursor:pointer;display:inline-block;margin-top:16px;padding:10px 22px;border-radius:10px;
             background:#272522;color:white;text-decoration:none}a:focus-visible{outline:3px solid #9e89ff;outline-offset:3px}
             </style></head><body><main><strong>HeyMoa</strong><h1>$title</h1><p>$description</p>
             <a id="open-app" href="${HtmlUtils.htmlEscape(callback)}">HeyMoa 앱 열기</a></main>
             <script nonce="$nonce">
-            history.replaceState(null, "", location.pathname);
-            window.addEventListener("load", function () {
-              window.location.href = document.getElementById("open-app").href;
-            }, { once: true });
+            // 일회용 code 가 든 콜백은 앱을 연 뒤 DOM 에서 지운다 — 탭이 열려 있는 동안 확장 프로그램이나 개발자 도구에 읽히지 않게.
+            // 수동 재열기는 클로저에 둔 값으로 하고, 응답 본문의 href 는 스크립트가 꺼진 환경을 위해 남긴다(응답은 no-store).
+            (function () {
+              var link = document.getElementById("open-app");
+              var target = link.href;
+              function openApp() { window.location.href = target; }
+              history.replaceState(null, "", location.pathname);
+              link.removeAttribute("href");
+              link.setAttribute("role", "button");
+              link.tabIndex = 0;
+              link.addEventListener("click", openApp);
+              link.addEventListener("keydown", function (event) {
+                if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openApp(); }
+              });
+              window.addEventListener("load", openApp, { once: true });
+            })();
             </script></body></html>
             """.trimIndent(),
         )
