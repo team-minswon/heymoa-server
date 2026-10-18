@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.shared.infra.TranscriptionProperties
+import com.heymoa.transcription.application.dto.TranscriptionContext
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.StreamClock
@@ -42,6 +43,8 @@ class SonioxBranch(
     private val nanoTime: () -> Long = System::nanoTime,
     private val pollMillis: Long = POLL_MILLIS,
     private val noteId: String = sessionId,
+    /** 연결을 열 때마다 부른다(첫 연결·재연결·재개). 던지면 맥락 없이 연다 — 맥락 때문에 녹음이 안 시작되면 안 된다. */
+    private val contextOf: (String) -> TranscriptionContext = { TranscriptionContext.EMPTY },
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -200,12 +203,35 @@ class SonioxBranch(
         }
     }
 
+    private fun meetingContext(): TranscriptionContext = if (!properties.context.meetingEnabled) {
+        TranscriptionContext.EMPTY
+    } else {
+        try {
+            contextOf(noteId).also {
+                log.info(
+                    "전사 맥락 조립 완료: sessionId={}, generalCount={}, termCount={}, termChars={}",
+                    sessionId,
+                    it.general.size,
+                    it.terms.size,
+                    it.terms.sumOf { term ->
+                        term.length
+                    },
+                )
+            }
+        } catch (exception: Exception) {
+            log.warn("전사 맥락 조립 실패: sessionId={}, exception={}", sessionId, exception.javaClass.simpleName)
+            TranscriptionContext.EMPTY
+        }
+    }
+
     private fun openStream() {
         reportTrimmed()
         attempts++
         val seq = lock.withLock { streamSeq }
         val opened = try {
-            client.connect(CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) { onProviderEvent(seq, it) }
+            client.connect(CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT, meetingContext()) {
+                onProviderEvent(seq, it)
+            }
         } catch (exception: Exception) {
             metrics.providerConnectFailed()
             val delay = scheduleReconnect()

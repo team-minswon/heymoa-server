@@ -250,6 +250,8 @@ transcription:
     context:
       text: ${SONIOX_CONTEXT_TEXT:}
       terms: ${SONIOX_CONTEXT_TERMS:}
+      # 회의가 아는 값을 업체에 보낸다(APP-1186). 참석자 이름이 음성 밖으로 나가므로 처리방침 전송 항목을 맞춘 뒤에 켠다
+      meeting-enabled: ${SONIOX_CONTEXT_MEETING_ENABLED:false}
     connect-timeout: 5s
     final-drain-timeout: 10s
     # 프레임 하나를 소켓에 넘기는 상한. 넘으면 재연결. 정상은 1ms 미만이고 connect-timeout 보다 짧아야 한다

@@ -586,7 +586,7 @@ internal class TranscriptionStreamHandlerHandoverTest :
                 // 흉내 run1 의 408. 업체가 스트림을 끊으면 갈래가 백오프 뒤 다시 연다
                 fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
                 (10..14).forEach { fixture.frame(it) }
-                verify(timeout = 3_000, exactly = 2) { fixture.client.connect(any(), any(), any()) }
+                verify(timeout = 3_000, exactly = 2) { fixture.client.connect(any(), any(), any(), any()) }
                 verify(timeout = 3_000, exactly = 15) { fixture.connection.sendAudio(any()) }
                 fixture.tokens(tok("라", 0, 200, final = false))
                 Thread.sleep(100)

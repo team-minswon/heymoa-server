@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.metrics.MeterCapture
+import com.heymoa.transcription.application.dto.TranscriptionContext
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
@@ -17,6 +18,7 @@ import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import java.net.URI
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
@@ -90,12 +92,12 @@ class SonioxBranchTest :
             val scheduler = Executors.newSingleThreadScheduledExecutor()
 
             val client = mockk<SonioxRealtimeTranscriptionClient>().also { client ->
-                every { client.connect(any(), any(), any()) } answers {
+                every { client.connect(any(), any(), any(), any()) } answers {
                     if (failConnects > 0) {
                         failConnects--
                         throw SonioxRealtimeTranscriptionException.Connection("down")
                     }
-                    Stream(thirdArg()).also(streams::add).connection
+                    Stream(arg(3)).also(streams::add).connection
                 }
             }
         }
@@ -130,6 +132,64 @@ class SonioxBranchTest :
             epoch: Int = 1,
             nanoTime: () -> Long = System::nanoTime,
         ) = SonioxBranch(sessionId, epoch, provider.client, properties, TranscriptionMetrics(), listener, nanoTime, 10)
+
+        describe("회의 맥락은") {
+            val meeting = TranscriptionContext(general = listOf("project" to "주간"), terms = listOf("핀볼"))
+
+            fun contextBranch(provider: FakeProvider, enabled: Boolean, contextOf: (String) -> TranscriptionContext) =
+                SonioxBranch(
+                    sessionId,
+                    1,
+                    provider.client,
+                    properties.copy(context = TranscriptionProperties.ContextProperties(meetingEnabled = enabled)),
+                    TranscriptionMetrics(),
+                    RecordingListener(),
+                    pollMillis = 10,
+                    contextOf = contextOf,
+                )
+
+            it("켠 연결은 조립한 맥락을 업체에 보낸다") {
+                val provider = FakeProvider()
+                val branch = contextBranch(provider, enabled = true) { meeting }
+                try {
+                    branch.start()
+                    branch.frame(0)
+                    eventually { provider.streams.size == 1 }
+                    verify { provider.client.connect(any(), any(), meeting, any()) }
+                } finally {
+                    branch.close(Duration.ofSeconds(3))
+                    provider.scheduler.shutdownNow()
+                }
+            }
+
+            it("끈 연결은 맥락을 조립하지도 보내지도 않는다") {
+                val provider = FakeProvider()
+                val branch = contextBranch(provider, enabled = false) { error("부르면 안 된다") }
+                try {
+                    branch.start()
+                    branch.frame(0)
+                    eventually { provider.streams.size == 1 }
+                    verify { provider.client.connect(any(), any(), TranscriptionContext.EMPTY, any()) }
+                } finally {
+                    branch.close(Duration.ofSeconds(3))
+                    provider.scheduler.shutdownNow()
+                }
+            }
+
+            it("조립이 실패해도 맥락 없이 연결을 연다") {
+                val provider = FakeProvider()
+                val branch = contextBranch(provider, enabled = true) { error("노트를 못 읽음") }
+                try {
+                    branch.start()
+                    branch.frame(0)
+                    eventually { provider.streams.size == 1 }
+                    verify { provider.client.connect(any(), any(), TranscriptionContext.EMPTY, any()) }
+                } finally {
+                    branch.close(Duration.ofSeconds(3))
+                    provider.scheduler.shutdownNow()
+                }
+            }
+        }
 
         describe("상태는") {
             it("연결 실패로 DEGRADED인 갈래가 종료되면 현재 장애 회의 수에서 빠진다") {

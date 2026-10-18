@@ -1,6 +1,7 @@
 package com.heymoa.transcription.infra.soniox
 
 import com.heymoa.shared.infra.TranscriptionProperties
+import com.heymoa.transcription.application.dto.TranscriptionContext
 import com.heymoa.transcription.domain.TranscriptToken
 import org.slf4j.LoggerFactory
 import tools.jackson.databind.JsonNode
@@ -20,7 +21,12 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
      * null 인 옵션은 키째 안 싣는다.
      */
     // 설정 필드: https://soniox.com/docs/api-reference/stt/websocket-api
-    fun configure(soniox: TranscriptionProperties.SonioxProperties, sampleRate: Int, channelCount: Int): String {
+    fun configure(
+        soniox: TranscriptionProperties.SonioxProperties,
+        sampleRate: Int,
+        channelCount: Int,
+        meeting: TranscriptionContext = TranscriptionContext.EMPTY,
+    ): String {
         val endpoint = soniox.endpointDetection
         val node = objectMapper.createObjectNode()
             .put("api_key", soniox.apiKey)
@@ -41,11 +47,21 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
             node.putArray("language_hints").apply { soniox.languageHints.forEach { add(it) } }
         }
         soniox.languageHintsStrict?.let { node.put("language_hints_strict", it) }
+        // 전역 설정(`SONIOX_CONTEXT_*`)에 이 회의의 맥락을 얹는다. 둘 다 비면 `context` 키째 안 싣는다.
         // `${'$'}{SONIOX_CONTEXT_TEXT:}` 는 null 이 아니라 빈 문자열로 온다
-        val contextText = soniox.context.text?.takeIf { it.isNotBlank() }
-        val terms = soniox.context.terms
-        if (contextText != null || terms.isNotEmpty()) {
+        val contextText = listOfNotNull(soniox.context.text, meeting.text)
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+            .ifEmpty { null }
+        val terms = TranscriptionContext(terms = meeting.terms + soniox.context.terms).capped().terms
+        val general = meeting.general
+        if (contextText != null || terms.isNotEmpty() || general.isNotEmpty()) {
             node.putObject("context").apply {
+                if (general.isNotEmpty()) {
+                    putArray("general").apply {
+                        general.forEach { (key, value) -> addObject().put("key", key).put("value", value) }
+                    }
+                }
                 contextText?.let { put("text", it) }
                 if (terms.isNotEmpty()) putArray("terms").apply { terms.forEach { add(it) } }
             }
