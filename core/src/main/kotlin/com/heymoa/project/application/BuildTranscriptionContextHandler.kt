@@ -18,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional
  * `terms` 는 참석자 이름 → 프로젝트 용어 사전 → 워크스페이스 용어 사전 순으로 싣는다. 같은 용어(대소문자 무시)는 앞의 것 하나만 남고,
  * 글자 합계 상한을 넘으면 뒤에서부터 잘린다([TranscriptionContext.capped]) — 사전이 가득 차도 이름이 먼저 살아남는다.
  *
+ * 사용자가 회의 정보 탭에 적은 주제는 `general` 의 `topic`, 배경은 `text` 로 싣는다(회의 중에 바꾸면 다음 연결부터 반영된다).
+ *
  * 값이 없는 항목은 키째 뺀다. 안건은 앞의 [MAX_AGENDAS] 개만, 하나는 [MAX_AGENDA_CHARS] 자까지 — `general` 은 짧아야 크게 반영된다.
  */
 @Component
@@ -49,6 +51,7 @@ class BuildTranscriptionContextHandler(
         val general = buildList {
             project?.name?.let { add("project" to it) }
             add("meeting_title" to note.title)
+            note.contextTopic?.let { add("topic" to it) }
             if (names.isNotEmpty()) add("participants" to names.joinToString(", "))
             if (agendas.isNotEmpty()) add("agenda" to agendas.joinToString("; "))
         }.filter { it.second.isNotBlank() }
@@ -57,7 +60,12 @@ class BuildTranscriptionContextHandler(
         val workspaceTerms = project?.let { workspaceTermRepository.findAllByWorkspaceId(it.workspaceId) }
             .orEmpty().map { it.term }
 
-        return TranscriptionContext(general = general, terms = names + projectTerms + workspaceTerms).capped()
+        return TranscriptionContext(
+            general = general,
+            terms = names + projectTerms + workspaceTerms,
+            text = note.contextBackground,
+        )
+            .capped()
     }
 
     private companion object {

@@ -22,6 +22,8 @@ class Note private constructor(
     meetingStartedById: String?,
     recordingSeal: RecordingSeal?,
     audioRetained: Boolean,
+    contextTopic: String?,
+    contextBackground: String?,
     val createdAt: Instant?,
     val updatedAt: Instant?,
 ) {
@@ -63,6 +65,28 @@ class Note private constructor(
      */
     var audioRetained: Boolean = audioRetained
         private set
+
+    /** 사용자가 적은 회의 주제(한 줄). 전사 인식에 가장 크게 반영된다. 없으면 null. */
+    var contextTopic: String? = contextTopic
+        private set
+
+    /** 사용자가 적은 회의 배경(여러 줄). 없으면 null. */
+    var contextBackground: String? = contextBackground
+        private set
+
+    /**
+     * 전사 인식 맥락(주제·배경)을 통째로 바꾼다. 주제는 한 줄로 접고 배경은 양끝 공백만 지우며, 빈 값은 비운다.
+     * 길이 상한은 DTO 가 먼저 막는다.
+     */
+    fun updateContext(topic: String?, background: String?) {
+        contextTopic = topic?.let(::singleLine)?.takeIf { it.isNotEmpty() }?.also {
+            require(it.length <= MAX_CONTEXT_TOPIC_LENGTH) { "회의 주제는 200자 이하여야 합니다." }
+        }
+        // NUL 은 PostgreSQL 문자열에 저장할 수 없다(주제는 singleLine 이 접는다)
+        contextBackground = background?.replace("\u0000", "")?.trim()?.takeIf { it.isNotEmpty() }?.also {
+            require(it.length <= MAX_CONTEXT_BACKGROUND_LENGTH) { "회의 배경은 1,000자 이하여야 합니다." }
+        }
+    }
 
     /** 조각이 하나라도 내구 저장되면 켠다. 한 번 켜지면 안 꺼진다 — 소리는 안 사라진다. */
     fun markAudioRetained() {
@@ -151,6 +175,8 @@ class Note private constructor(
 
     companion object {
         const val MAX_TITLE_LENGTH = 200
+        const val MAX_CONTEXT_TOPIC_LENGTH = 200
+        const val MAX_CONTEXT_BACKGROUND_LENGTH = 1_000
 
         fun create(projectId: String, title: String): Note = Note(
             id = null,
@@ -162,6 +188,8 @@ class Note private constructor(
             meetingStartedById = null,
             recordingSeal = null,
             audioRetained = false,
+            contextTopic = null,
+            contextBackground = null,
             createdAt = null,
             updatedAt = null,
         )
@@ -177,11 +205,13 @@ class Note private constructor(
             meetingStartedById: String?,
             recordingSeal: RecordingSeal?,
             audioRetained: Boolean,
+            contextTopic: String?,
+            contextBackground: String?,
             createdAt: Instant,
             updatedAt: Instant,
         ): Note = Note(
             id, projectId, title, meetingStatus, meetingStartedAt, meetingEndedAt, meetingStartedById, recordingSeal,
-            audioRetained, createdAt, updatedAt,
+            audioRetained, contextTopic, contextBackground, createdAt, updatedAt,
         )
 
         private fun normalizeTitle(value: String): String = singleLine(value).also {
