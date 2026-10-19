@@ -9,6 +9,7 @@ import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictE
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
+import com.heymoa.analysis.domain.MeetingAnalysisRequestKind
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteAgendasHandler
@@ -53,7 +54,12 @@ class ReceiveMeetingAnalysisCallbackService(
 ) {
     @Transactional
     operator fun invoke(requestId: String, command: ReceiveMeetingAnalysisCommand) {
+        if (!requests.lockSourceForUpdate(requestId)) throw MeetingAnalysisRequestNotFoundException()
         val request = requests.findByIdForUpdate(requestId) ?: throw MeetingAnalysisRequestNotFoundException()
+        if (request.kind != MeetingAnalysisRequestKind.ANALYSIS) throw MeetingAnalysisRequestNotFoundException()
+        if (request.inputInvalidated) {
+            throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.INPUT_INVALIDATED)
+        }
         val scope = source.match(request, command.receipt)
         val relations = command.results[MeetingAnalysisRegion.RELATIONS] as? MeetingRelationsResult
         val enrichment = command.results[MeetingAnalysisRegion.ITEM_ENRICHMENT] as? MeetingItemEnrichmentResult

@@ -146,6 +146,26 @@ class AudioIngestHandlerTest :
             }
         }
 
+        it("행 충돌 뒤 삭제 조회도 실패하면 pending을 잃지 않고 다음 flush에서 다시 저장한다") {
+            val repository = FakeRepository(DataIntegrityViolationException("foreign key"))
+            val lookup = mockk<TranscriptionSessionRepository> {
+                every { findNoteIdById(sessionId) } throws IllegalStateException("database unavailable")
+            }
+            val handler = AudioIngestHandler(
+                FakeStore(),
+                repository,
+                lookup,
+                mockk(relaxed = true),
+                mockk(),
+                TranscriptionMetrics(),
+            )
+            handler.put(noteId, sessionId, 0, pending()) shouldBe true
+            handler.retryPendingRows()
+            repository.failure = null
+            handler.retryPendingRows()
+            repository.saved.size shouldBe 1
+        }
+
         describe("올리기가 깨지면") {
             // 같은 키에 다른 바이트가 있다. **행을 남기면 조립이 남의 소리를 읽는다** — 잃는 쪽이 낫다
             it("내용이 다른 충돌은 못 올린 것이다") {

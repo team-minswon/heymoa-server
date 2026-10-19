@@ -7,6 +7,9 @@ import java.time.Instant
 interface MeetingAnalysisRequestRepository {
     fun findById(id: String): MeetingAnalysisRequest?
 
+    /** 삭제와 같은 프로젝트 → 회의 순서로 잠근 뒤 콜백 요청을 잠급니다. 원본이 없으면 false입니다. */
+    fun lockSourceForUpdate(requestId: String): Boolean
+
     /** 그 노트의 가장 최근 요청. 종결 전이어도 돌려준다. */
     fun findLatestByNoteId(noteId: String): MeetingAnalysisRequest?
 
@@ -24,6 +27,8 @@ interface MeetingAnalysisRequestRepository {
     fun findIdsByNoteId(noteId: String): List<String>
     fun findByIdForUpdate(id: String): MeetingAnalysisRequest?
     fun save(request: MeetingAnalysisRequest): MeetingAnalysisRequest
+
+    fun findReconnections(projectId: String): List<MeetingAnalysisRequest>
 
     /** [deadline] 전에 만들어졌는데 종결 콜백도 거절도 만료 기록도 없는 요청. 중간 콜백만 받은 요청도 들어갑니다. */
     fun findExpiryCandidateIds(deadline: Instant): List<String>

@@ -26,7 +26,7 @@ class NoteAudioPurgeDispatcher(private val store: AudioObjectStore, private val 
             log.info("노트 오디오 정리 건너뜀: noteId={}, reason=store_disabled", noteId)
             return
         }
-        val keys = store.list("notes/$noteId/").map { it.key }
+        val keys = (store.list("notes/$noteId/") + store.list("share-mails/$noteId/")).map { it.key }
         keys.chunked(AudioObjectStore.MAX_DELETE_BATCH).forEach(store::delete)
         val deletedAt = Instant.parse(event.payload.getValue("deletedAt") as String)
         log.info(

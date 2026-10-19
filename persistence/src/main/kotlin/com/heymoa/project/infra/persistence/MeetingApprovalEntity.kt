@@ -13,7 +13,7 @@ import jakarta.persistence.Table
 class MeetingApprovalEntity private constructor(
     @Id @Column(length = 13) val id: String,
     @Column(length = 13, nullable = false, updatable = false) val projectId: String,
-    @Column(length = 13, nullable = false, updatable = false) val noteId: String,
+    @Column(length = 13, updatable = false) val noteId: String?,
     @Column(length = 13, nullable = false, updatable = false) val approvedBy: String,
     @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val requestBody: String,
     @Column(nullable = false, updatable = false) val approvalVersion: Long,

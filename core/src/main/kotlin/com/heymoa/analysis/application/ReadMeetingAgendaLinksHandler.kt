@@ -4,6 +4,7 @@ import com.heymoa.analysis.application.dto.EndedMeeting
 import com.heymoa.analysis.application.dto.MeetingAgendaSummaryResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.PriorNote.AgendaReference
+import com.heymoa.analysis.application.dto.RelationsCallback
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.domain.Agenda
 import org.springframework.stereotype.Component
@@ -29,13 +30,31 @@ class ReadMeetingAgendaLinksHandler(
     }
 
     /** 프로젝트 연결 조회가 이미 읽은 RELATIONS를 재사용합니다. */
-    fun read(ended: List<EndedMeeting>, relationSources: Map<String, Source>): List<Link> {
+    fun read(
+        ended: List<EndedMeeting>,
+        relationSources: Map<String, Source>,
+        sourceNoteIds: Set<String>? = null,
+    ): List<Link> {
         if (ended.isEmpty()) return emptyList()
+        val callbacks = meetings.findSummaryCallbacks(sourceNoteIds ?: ended.map { it.noteId }).groupBy { it.noteId }
+        return resolve(ended, relationSources, sourceNoteIds, callbacks)
+    }
+
+    /** 삭제 후 새 RELATIONS 성공이 대체한 source는 그 결과만 읽어 이전 SUMMARY를 되살리지 않습니다. */
+    fun readRelations(ended: List<EndedMeeting>, relationSources: Map<String, Source>): List<Link> =
+        resolve(ended, relationSources, relationSources.keys, emptyMap())
+
+    private fun resolve(
+        ended: List<EndedMeeting>,
+        relationSources: Map<String, Source>,
+        sourceNoteIds: Set<String>?,
+        summaryCallbacks: Map<String, List<RelationsCallback>>,
+    ): List<Link> {
         val ids = ended.map { it.noteId }
-        val summaryCallbacks = meetings.findSummaryCallbacks(ids).groupBy { it.noteId }
         val byNote = ended.associateBy { it.noteId }
         val position = ids.withIndex().associate { it.value to it.index }
         return ended.flatMap { meeting ->
+            if (sourceNoteIds != null && meeting.noteId !in sourceNoteIds) return@flatMap emptyList()
             val summary = summaryCallbacks[meeting.noteId].orEmpty().firstNotNullOfOrNull { callback ->
                 summaries.summary(callback.body)?.takeIf { it.status == MeetingRegionStatus.SUCCEEDED }
                     ?.agenda?.let { callback.requestId to it }
@@ -59,14 +78,16 @@ class ReadMeetingAgendaLinksHandler(
                 val to = resolve(link.targetNoteId, link.targetAgendaId, link.targetRef) ?: return@mapNotNull null
                 if (link.targetNoteId == meeting.noteId) {
                     if (meeting.agendas.indexOf(to) >= meeting.agendas.indexOf(from)) return@mapNotNull null
-                } else if ((position[link.targetNoteId] ?: -1) <= position.getValue(meeting.noteId)) {
+                } else if ((position[link.targetNoteId] ?: -1) <= position.getValue(meeting.noteId) ||
+                    byNote[link.targetNoteId]?.startedAt?.isBefore(meeting.startedAt) != true
+                ) {
                     return@mapNotNull null
                 }
                 Link(
                     AgendaReference(meeting.noteId, requireNotNull(from.id)),
                     AgendaReference(link.targetNoteId, requireNotNull(to.id)),
                 )
-            }.distinct().groupBy { it.source }.values.mapNotNull { it.singleOrNull() }
+            }.distinct()
         }
     }
 

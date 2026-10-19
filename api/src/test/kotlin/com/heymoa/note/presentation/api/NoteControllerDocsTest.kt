@@ -19,9 +19,6 @@ import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.application.dto.UpdateNoteCommand
 import com.heymoa.note.application.dto.UpdateNoteContextCommand
-import com.heymoa.note.application.exception.MeetingInProgressException
-import com.heymoa.note.application.exception.NoteAnalyzedException
-import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
@@ -483,7 +480,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 code,
                 "deleteNote_$suffix",
                 "노트 삭제",
-                "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
+                "회의 상태·분석·승인과 무관하게 노트를 삭제한다. 전사·요약·검토본과 회의 지식이 함께 사라지며 되돌릴 수 없다. 프로젝트 할 일과 개인 대화는 유지한다.",
                 pathParameters = listOf(noteIdParameter()),
             )
         }
@@ -501,58 +498,13 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                     identifier = "deleteNote_Success",
                     resourceDetails = noteResource(
                         "노트 삭제",
-                        "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
+                        "회의 상태·분석·승인과 무관하게 노트를 삭제한다. 전사·요약·검토본과 회의 지식이 함께 사라지며 되돌릴 수 없다. 프로젝트 할 일과 개인 대화는 유지한다.",
                     ),
                     snippets = arrayOf(pathParameters(noteIdParameter())),
                 ),
             )
 
         verify(exactly = 1) { deleteNoteService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
-    }
-
-    @Test
-    @WithMockMember
-    fun `기록 중인 회의는 삭제할 수 없다`() {
-        every { deleteNoteService(any(), any()) } throws MeetingInProgressException()
-
-        performDeleteNote().andDocumentError(
-            409,
-            "MEETING_IN_PROGRESS",
-            "deleteNote_MeetingInProgressException",
-            "노트 삭제",
-            "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
-            pathParameters = listOf(noteIdParameter()),
-        )
-    }
-
-    @Test
-    @WithMockMember
-    fun `승인 근거가 된 회의는 삭제할 수 없다`() {
-        every { deleteNoteService(any(), any()) } throws NoteApprovedException()
-
-        performDeleteNote().andDocumentError(
-            409,
-            "NOTE_APPROVED",
-            "deleteNote_NoteApprovedException",
-            "노트 삭제",
-            "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
-            pathParameters = listOf(noteIdParameter()),
-        )
-    }
-
-    @Test
-    @WithMockMember
-    fun `분석이 끝난 회의는 삭제할 수 없다`() {
-        every { deleteNoteService(any(), any()) } throws NoteAnalyzedException()
-
-        performDeleteNote().andDocumentError(
-            409,
-            "NOTE_ANALYZED",
-            "deleteNote_NoteAnalyzedException",
-            "노트 삭제",
-            "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
-            pathParameters = listOf(noteIdParameter()),
-        )
     }
 
     private fun performCreateNote(content: String = validNoteRequest()): ResultActions = mockMvc.perform(

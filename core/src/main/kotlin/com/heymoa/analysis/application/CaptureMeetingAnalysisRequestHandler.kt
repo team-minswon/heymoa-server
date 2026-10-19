@@ -13,7 +13,9 @@ import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
+import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.application.dto.MeetingAnalysisFlow
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.domain.MeetingAnalysisRegionState
@@ -47,10 +49,19 @@ class CaptureMeetingAnalysisRequestHandler(
     private val priorNotes: ReadPriorNotesHandler,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
+    private val projects: ProjectReader,
 ) {
     @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
-    operator fun invoke(userId: String, noteId: String, requestId: String): String =
-        capture(userId, noteId, requestId, MeetingAnalysisStage.LEGACY)
+    operator fun invoke(userId: String, noteId: String, requestId: String): String {
+        lockSource(noteId)
+        return capture(userId, noteId, requestId, MeetingAnalysisStage.LEGACY)
+    }
+
+    private fun lockSource(noteId: String) {
+        val note = notes.findById(noteId) ?: throw NoteNotFoundException()
+        projects.findByIdForUpdate(note.projectId) ?: throw ProjectNotFoundException()
+        notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
+    }
 
     /**
      * 회의 종료, 녹음 봉인, 화자 분리 완료, 발화 반영 완료가 겹쳐 들어와도 자동 요청은 단계마다 노트당 한 번만 보관합니다.
@@ -60,7 +71,7 @@ class CaptureMeetingAnalysisRequestHandler(
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun automatic(userId: String, noteId: String, requestId: String, stage: MeetingAnalysisStage): Boolean {
-        notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
+        lockSource(noteId)
         val primary = requests.findLatestPrimaryByNoteId(noteId)
         val ready = when (stage) {
             MeetingAnalysisStage.ITEM_ENRICHMENT ->
@@ -94,7 +105,7 @@ class CaptureMeetingAnalysisRequestHandler(
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun retryable(userId: String, noteId: String, requestId: String): String {
-        notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
+        lockSource(noteId)
         val current = flow.flow(noteId)
         val stage = when {
             current.status in RETRYABLE -> MeetingAnalysisStage.SUMMARY_FIRST

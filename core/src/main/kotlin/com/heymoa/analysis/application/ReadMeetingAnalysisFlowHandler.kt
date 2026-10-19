@@ -87,6 +87,7 @@ class ReadMeetingAnalysisFlowHandler(
     /** 현재 요약 요청보다 오래된 영역 결과는 새 검토의 제안으로 사용하지 않습니다. */
     fun currentRequest(noteId: String, region: MeetingAnalysisRegion): MeetingAnalysisRequest? {
         val primary = primary(noteId) ?: return null
+        // 삭제로 무효인 회의 간 연결은 전용 조회에서 격리합니다. 독립 프로젝트 항목의 검토 제안은 유지합니다.
         return requests.findLatestByNoteIdRequesting(noteId, region)?.takeIf { it.isNotOlderThan(primary) }
     }
 
@@ -123,6 +124,11 @@ class ReadMeetingAnalysisFlowHandler(
     }
 
     private fun stateOf(request: MeetingAnalysisRequest, region: MeetingAnalysisRegion): MeetingAnalysisRegionState {
+        if (request.inputInvalidated &&
+            region == MeetingAnalysisRegion.RELATIONS
+        ) {
+            return MeetingAnalysisRegionState.FAILED
+        }
         val settled = request.callbackBody?.let { receipts.stored(it).regions.singleOrNull { r -> r.region == region } }
         return when (settled?.status) {
             MeetingRegionStatus.SUCCEEDED -> MeetingAnalysisRegionState.SUCCEEDED
@@ -131,8 +137,8 @@ class ReadMeetingAnalysisFlowHandler(
         }
     }
 
-    private fun stopped(request: MeetingAnalysisRequest) =
-        request.rejectedAt != null || request.expired(properties.requestTimeout, clock.instant())
+    private fun stopped(request: MeetingAnalysisRequest) = request.inputInvalidated || request.rejectedAt != null ||
+        request.expired(properties.requestTimeout, clock.instant())
 
     private fun diarizationProgress(noteId: String): DiarizationProgress {
         val job = diarizations.jobStatus(noteId) ?: return DiarizationProgress.ABSENT

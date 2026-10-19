@@ -21,6 +21,7 @@ class TranscriptGapRecorder(
     private val latest = EnumMap<TranscriptGap.Kind, TranscriptGap>(TranscriptGap.Kind::class.java)
     private val unsaved = LinkedHashSet<TranscriptGap>()
     private var closed = false
+    private var discarded = false
 
     /** [flush] 둘이 같은 엔티티를 겹쳐 쓰지 않게 한다. [add] 는 이것을 안 기다린다. */
     private val flushing = Any()
@@ -29,6 +30,7 @@ class TranscriptGapRecorder(
     fun add(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long): Long {
         if (toMs <= fromMs) return 0
         val (added, flushNow) = synchronized(this) {
+            if (discarded) return 0
             val last = latest[kind]
             val lengthBefore = last?.let { it.endedAtMs - it.startedAtMs } ?: 0
             val extended = last?.takeIf { it.extend(fromMs, toMs) }
@@ -46,9 +48,10 @@ class TranscriptGapRecorder(
         return added
     }
 
-    fun flush() = synchronized(flushing) {
+    fun flush(): Unit = synchronized(flushing) {
         val batch = synchronized(this) { unsaved.toList().also { unsaved.clear() } }
         batch.forEachIndexed { index, gap ->
+            if (synchronized(this) { discarded }) return
             val saved = try {
                 repository.save(gap)
             } catch (exception: Exception) {
@@ -58,7 +61,7 @@ class TranscriptGapRecorder(
                     exception.javaClass.simpleName,
                 )
                 // 모델은 쓰기에 실패해도 id 를 받지 않는다. 그대로 다음 flush 에 다시 쓴다
-                synchronized(this) { unsaved += batch.drop(index) }
+                synchronized(this) { if (!discarded) unsaved += batch.drop(index) }
                 return
             }
             synchronized(this) { adopt(gap, saved) }
@@ -88,6 +91,15 @@ class TranscriptGapRecorder(
 
     @Synchronized
     fun hasUnsaved(): Boolean = unsaved.isNotEmpty()
+
+    /** 회의가 삭제됐습니다. 늦은 업체 콜백도 더 이상 공백 행을 만들지 않습니다. */
+    fun discard() = synchronized(flushing) {
+        synchronized(this) {
+            discarded = true
+            unsaved.clear()
+            latest.clear()
+        }
+    }
 
     fun close() {
         synchronized(this) { closed = true }

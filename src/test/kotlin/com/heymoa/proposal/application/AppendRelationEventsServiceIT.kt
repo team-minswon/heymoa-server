@@ -14,9 +14,13 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 
@@ -26,7 +30,51 @@ class AppendRelationEventsServiceIT(
     private val getEvents: GetRelationEventsService,
     private val relations: ReadNoteRelationsHandler,
     private val fixtures: Fixtures,
+    private val projects: com.heymoa.shared.application.ProjectReader,
+    private val jdbc: JdbcTemplate,
+    transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
+    private val transaction = TransactionTemplate(transactionManager)
+
+    @Test
+    fun `관계 덧붙이기는 삭제의 프로젝트 잠금을 기다리는 동안 회의를 잠그지 않는다`() {
+        val f = fixtures.memberWithNote()
+        val (a, b) = fixtures.proposals(f.noteId, ProposalKind.DECISION to "결정", ProposalKind.QUESTION to "질문")
+        fixtures.approvedNodes(f, ProposalKind.DECISION to "독립 결정")
+        val command = command(
+            f.noteId,
+            draft(
+                RelationEventType.ASSERTED,
+                ProposalKey(a.proposalId, a.revision),
+                ProposalKey(b.proposalId, b.revision),
+            ),
+        )
+        lateinit var writing: CompletableFuture<List<RelationAppendResult>>
+        try {
+            transaction.executeWithoutResult {
+                projects.findByIdForUpdate(f.projectId)
+                val owner = jdbc.queryForObject("SELECT pg_backend_pid()", Int::class.java)!!
+                writing = CompletableFuture.supplyAsync { append(command) }
+                await().atMost(java.time.Duration.ofSeconds(5)).until {
+                    jdbc.queryForObject(
+                        "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
+                        Int::class.java,
+                        owner,
+                    )!! > 0
+                }
+                assertThat(
+                    jdbc.queryForObject(
+                        "SELECT id FROM notes WHERE id = ? FOR UPDATE NOWAIT",
+                        String::class.java,
+                        f.noteId,
+                    ),
+                ).isEqualTo(f.noteId)
+            }
+        } finally {
+            writing.get(5, java.util.concurrent.TimeUnit.SECONDS)
+        }
+    }
+
     @Test
     fun `사건마다 받거나 거절하고 받은 것만 순번을 받아 원장에 남긴다`(events: ApplicationEvents) {
         val (noteId, a, b) = note()

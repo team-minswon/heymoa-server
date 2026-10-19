@@ -34,7 +34,7 @@ class ApplyLateMeetingRelationsHandler(
 
     @EventListener
     fun on(event: RelationChangedEvent) {
-        // 검토본은 회의가 끝난 뒤 첫 콜백 때 생기고, 그 전에는 확정이 있을 수 없습니다. 회의 중 덧붙이기는 프로젝트를 잠그지 않습니다
+        // 쓰기 진입점은 삭제·승인과 같이 프로젝트 → 회의 순서로 잠급니다. 검토본 전에는 지식 반영만 생략합니다.
         if (!reviews.existsByNoteId(event.noteId)) return
         val projectId = notes.findById(event.noteId)?.projectId ?: return
         val workspaceId = projects.findById(projectId)?.workspaceId ?: return

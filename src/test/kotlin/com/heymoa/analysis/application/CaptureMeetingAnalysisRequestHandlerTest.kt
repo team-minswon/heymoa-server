@@ -63,6 +63,9 @@ class CaptureMeetingAnalysisRequestHandlerTest :
             mockk<ReadPriorNotesHandler> { every { read(NOTE_ID) } returns emptyList() },
             mockk<ApplicationEventPublisher>(relaxed = true),
             Clock.fixed(NOW, ZoneOffset.UTC),
+            mockk<com.heymoa.shared.application.ProjectReader> {
+                every { findByIdForUpdate(any()) } returns mockk()
+            },
         )
 
         beforeTest {
@@ -72,6 +75,7 @@ class CaptureMeetingAnalysisRequestHandlerTest :
             every { diarizations.jobStatus(any()) } returns null
             every { outbox.save(capture(saved)) } answers { firstArg() }
             every { notes.findByIdForUpdate(NOTE_ID) } returns mockk()
+            every { notes.findById(NOTE_ID) } returns mockk { every { projectId } returns "project" }
             every { requests.findLatestByNoteIdRequesting(NOTE_ID, any()) } returns null
             every { requests.findLatestPrimaryByNoteId(NOTE_ID) } returns null
         }

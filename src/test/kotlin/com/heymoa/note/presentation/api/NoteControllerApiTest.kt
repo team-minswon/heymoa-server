@@ -64,23 +64,22 @@ class NoteControllerApiTest(
     }
 
     @Test
-    fun `승인 근거가 된 회의는 삭제를 거부하고 노트를 남긴다`() {
+    fun `승인 근거가 된 회의도 삭제한다`() {
         val f = fixtures.memberWithNote()
         fixtures.meetingReview(f.noteId)
         val approved = fixtures.meetingApproval(f)
 
         given().cookie(cookieName(), accessToken(f.user))
             .delete("/v1/notes/${approved.noteId}")
-            .then().statusCode(409)
-            .body("error.code", equalTo("NOTE_APPROVED"))
+            .then().statusCode(204)
 
         given().cookie(cookieName(), accessToken(f.user))
             .get("/v1/notes/${approved.noteId}")
-            .then().statusCode(200)
+            .then().statusCode(404)
     }
 
     @Test
-    fun `분석이 끝나 인용이 있는 노트는 삭제를 거부하고 노트와 검토본을 남긴다`() {
+    fun `분석이 끝나 인용이 있는 노트도 검토본과 함께 삭제한다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
@@ -99,18 +98,31 @@ class NoteControllerApiTest(
 
         given().cookie(cookieName(), accessToken(f.user))
             .delete("/v1/notes/${f.noteId}")
-            .then().statusCode(409)
-            .body("error.code", equalTo("NOTE_ANALYZED"))
+            .then().statusCode(204)
 
         given().cookie(cookieName(), accessToken(f.user))
             .get("/v1/notes/${f.noteId}")
-            .then().statusCode(200)
-        assertThat(requireNotNull(reviews.findByNoteId(f.noteId)).items.single().citations).hasSize(1)
+            .then().statusCode(404)
+        assertThat(reviews.findByNoteId(f.noteId)).isNull()
         assertThat(
             outboxEvents.findAll().map {
                 it.eventType
             },
-        ).doesNotContainAnyElementsOf(NoteOutboxEvent.entries.map { it.name })
+        ).contains(NoteOutboxEvent.NOTE_AUDIO_PURGE.name, NoteOutboxEvent.NOTE_DELETED.name)
+    }
+
+    @Test
+    fun `기록 중인 회의도 삭제한다`() {
+        val f = fixtures.memberWithNote()
+        f.note.startMeetingBy(f.userId)
+        notes.save(f.note)
+        fixtures.session(f.noteId)
+
+        given().cookie(cookieName(), accessToken(f.user))
+            .delete("/v1/notes/${f.noteId}")
+            .then().statusCode(204)
+
+        assertThat(notes.findById(f.noteId)).isNull()
     }
 
     @Test

@@ -20,6 +20,7 @@ import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
+import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 import com.heymoa.analysis.infra.persistence.QMeetingReviewEntity.Companion.meetingReviewEntity as meetingReview
 import com.heymoa.project.infra.persistence.QKnowledgeRelationEntity.Companion.knowledgeRelationEntity as knowledgeRelation
@@ -34,8 +35,11 @@ import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Compa
  * `project_tasks` 다. 둘 다 TSID 라 ID 가 겹치지 않아, 두 질의를 ID 순으로 합쳐 한 목록으로 낸다.
  */
 @Repository
-class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private val assignees: AssigneeHandler) :
-    ProjectKnowledgeQueryDao {
+class ProjectKnowledgeQueryDaoImpl(
+    private val query: JPAQueryFactory,
+    private val assignees: AssigneeHandler,
+    private val entityManager: EntityManager,
+) : ProjectKnowledgeQueryDao {
     private val node = QMeetingReviewItemEntity("node")
     private val citation = QReviewCitationEmbeddable("citation")
     private val task = projectTask
@@ -86,7 +90,18 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
             )
             .orderBy(task.id.asc()).limit(limit.toLong()).fetch()
             .map { KnowledgeChange(requireNotNull(it), false) }
-        return (nodes + tasks).sortedBy { it.itemId }.take(limit)
+        val deleted = entityManager.createNativeQuery(
+            "SELECT item_id, ended FROM project_knowledge_deletion_changes WHERE project_id = :projectId" +
+                (if (since == null) "" else " AND approval_version > :since") +
+                (if (after == null) "" else " AND item_id > :after") + " ORDER BY item_id",
+        ).setParameter("projectId", projectId).also {
+            if (since != null) it.setParameter("since", since)
+            if (after != null) it.setParameter("after", after)
+        }.setMaxResults(limit).resultList.map {
+            val row = it as Array<*>
+            KnowledgeChange(row[0] as String, row[1] as Boolean)
+        }
+        return (nodes + tasks + deleted).distinctBy { it.itemId }.sortedBy { it.itemId }.take(limit)
     }
 
     override fun unversionedCeiling(projectId: String, current: Long): Long {
@@ -163,7 +178,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
             ),
         ).from(meetingReview).join(meetingReview.records, node)
             .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
-            .join(noteEntity).on(noteEntity.id.eq(meetingReview.noteId))
+            .leftJoin(noteEntity).on(noteEntity.id.eq(meetingReview.noteId))
             .where(nodeScope(projectId), node.itemId.`in`(itemIds))
             .fetch()
             .map { it.toProjection() }

@@ -67,6 +67,28 @@ class UtteranceWriterTest :
             }
         }
 
+        it("회의 삭제 후 대기 발화를 비우고 늦은 업체 발화를 다시 쌓지 않는다") {
+            var attempts = 0
+            val persist = mockk<PersistTranscriptSegmentHandler> {
+                every { this@mockk(any()) } answers {
+                    attempts++
+                    throw IllegalStateException("db down")
+                }
+            }
+            val writer = writer(persist)
+            val tokens = listOf(token("발화", 0, 1000, true), token("<end>", 1000, 1000, true))
+            writer.accept(tokens) { it }
+            writer.pendingCount() shouldBe 1
+            writer.discard()
+            writer.accept(tokens) { it }
+            writer.drain()
+            writer.flushPending()
+
+            writer.pendingCount() shouldBe 0
+            writer.tail() shouldBe ""
+            attempts shouldBe 1
+        }
+
         describe("확정이 길이 상한을 넘으면") {
             it("앞부분을 행으로 저장하되 발화 끝에서 저장까지의 지표에는 넣지 않는다") {
                 val saved = mutableListOf<String>()
