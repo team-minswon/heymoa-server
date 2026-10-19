@@ -1,6 +1,7 @@
 package com.heymoa.auth.application
 
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
+import com.heymoa.auth.application.dto.ResolvedOAuthUser
 import com.heymoa.auth.domain.Account
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.shared.application.ProductEvent
@@ -29,7 +30,7 @@ class ResolveOAuthUserHandler(
     }
 
     @Transactional
-    fun resolve(command: OAuth2LoginCommand): String {
+    fun resolve(command: OAuth2LoginCommand): ResolvedOAuthUser {
         val account = accountRepository.findByProviderIdAndAccountId(command.provider, command.providerAccountId)
         val user = if (account == null) {
             provisionGoogleUserHandler(command).also { newUser ->
@@ -58,6 +59,6 @@ class ResolveOAuthUserHandler(
         }
         val userId = requireNotNull(user.id)
         log.info("OAuth2 사용자 확인 완료: userId={}, isNewUser={}", userId, account == null)
-        return userId
+        return ResolvedOAuthUser(userId, newUser = account == null)
     }
 }

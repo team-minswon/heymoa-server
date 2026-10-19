@@ -55,10 +55,11 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `전사 세션을 시작한다`() {
         every { startService(startCommand(CLIENT_INSTANCE_ID)) } returns
-            StartedTranscriptionSession(readySessionResult(), created = true)
+            StartedTranscriptionSession(readySessionResult(), created = true, firstRecording = true)
 
         performStart(body = """{"clientInstanceId":"$CLIENT_INSTANCE_ID"}""")
             .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.data.firstRecording").value(true))
             .andExpect(jsonPath("$.data.sessionId").value(DocsFixtures.SESSION_ID))
             .andExpect(jsonPath("$.data.status").value("READY"))
             .andExpect(jsonPath("$.data.startedAt").isEmpty)
@@ -323,6 +324,9 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                     enumValues = endReasonValues(),
                 )
         },
+        fieldWithPath("$prefix.firstRecording")
+            .description("이 호출이 사용자의 첫 녹음 세션을 만들었으면 true (세션 생성 응답에서만 true 가 될 수 있다)")
+            .docsField(JsonFieldType.BOOLEAN, example = false),
     )
 
     // 이 응답에서는 항상 null이지만 schema의 example은 "값이 있을 때의 모양"을 뜻한다.

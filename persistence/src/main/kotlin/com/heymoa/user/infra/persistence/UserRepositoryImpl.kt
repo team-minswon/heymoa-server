@@ -4,6 +4,7 @@ import com.heymoa.user.application.UserRepository
 import com.heymoa.user.domain.User
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
+import java.time.Instant
 
 @Repository
 class UserRepositoryImpl(private val userJpaRepository: UserJpaRepository) : UserRepository {
@@ -19,6 +20,9 @@ class UserRepositoryImpl(private val userJpaRepository: UserJpaRepository) : Use
     override fun findById(id: String): User? = userJpaRepository.findByIdOrNull(id)?.toDomain()
     override fun findByEmail(email: String): User? = userJpaRepository.findByEmailLower(email)?.toDomain()
     override fun count(): Long = userJpaRepository.count()
+
+    override fun markFirstRecording(userId: String, at: Instant): Boolean =
+        userJpaRepository.markFirstRecording(userId, at) == 1
 
     override fun findAllByIdIn(ids: Collection<String>): List<User> =
         userJpaRepository.findAllById(ids).map { it.toDomain() }

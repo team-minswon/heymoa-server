@@ -12,7 +12,8 @@ class OAuth2LoginService(
 ) {
     @Transactional
     operator fun invoke(command: OAuth2LoginCommand): OAuth2LoginResult {
-        val userId = resolveOAuthUserHandler.resolve(command)
-        return issueSessionHandler.issue(userId, command.ipAddress, command.userAgent)
+        val resolved = resolveOAuthUserHandler.resolve(command)
+        return issueSessionHandler.issue(resolved.userId, command.ipAddress, command.userAgent)
+            .copy(newUser = resolved.newUser)
     }
 }
