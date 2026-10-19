@@ -10,7 +10,7 @@ import java.time.Instant
 class MeetingApproval private constructor(
     val id: String,
     val projectId: String,
-    val noteId: String,
+    val noteId: String?,
     val approvedBy: String,
     val requestBody: String,
     val approvalVersion: Long,
@@ -38,7 +38,7 @@ class MeetingApproval private constructor(
         fun restore(
             id: String,
             projectId: String,
-            noteId: String,
+            noteId: String?,
             approvedBy: String,
             requestBody: String,
             approvalVersion: Long,

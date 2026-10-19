@@ -71,8 +71,15 @@ internal object MeetingReviewDocumentation {
                 enumValues = ProposalKind.entries.filter { it != ProposalKind.ACTION_ITEM }.map { it.name },
             ),
         text("$prefix.items[].replacements[].target.content", "지식 노드 내용"),
-        tsidField("$prefix.items[].replacements[].target.noteId", "그 노드를 확정한 회의", DocsFixtures.NOTE_ID),
-        text("$prefix.items[].replacements[].target.noteTitle", "그 회의의 제목"),
+        tsidField(
+            "$prefix.items[].replacements[].target.noteId",
+            "그 노드를 확정한 회의. 삭제하면 null",
+            DocsFixtures.NOTE_ID,
+            optional = true,
+            nullable = true,
+        ),
+        fieldWithPath("$prefix.items[].replacements[].target.noteTitle").description("그 회의의 제목. 삭제하면 null")
+            .docsField(JsonFieldType.STRING, optional = true, nullable = true, contractRequired = true),
         fieldWithPath("$prefix.items[].replacements[].target.approvedAt").description("그 노드를 확정한 시각")
             .docsField(JsonFieldType.STRING, format = "date-time"),
         fieldWithPath("$prefix.items[].replacements[].target.endedAt")

@@ -42,13 +42,10 @@ import com.heymoa.integration.application.exception.OAuthExchangeException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.integration.application.exception.UnsupportedToolProviderException
 import com.heymoa.note.application.exception.InvalidNoteAgendasException
-import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteAgendaFrozenException
 import com.heymoa.note.application.exception.NoteAgendaNotFoundException
 import com.heymoa.note.application.exception.NoteAgendasClosedException
-import com.heymoa.note.application.exception.NoteAnalyzedException
-import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.note.application.exception.NoteResultMailRateLimitedException
@@ -319,12 +316,6 @@ class GlobalExceptionHandler {
         is TranscriptSegmentNotFoundException -> AppErrorType.TRANSCRIPT_SEGMENT_NOT_FOUND
 
         is SegmentNotDiarizedException -> AppErrorType.SEGMENT_NOT_DIARIZED
-
-        is MeetingInProgressException -> AppErrorType.MEETING_IN_PROGRESS
-
-        is NoteApprovedException -> AppErrorType.NOTE_APPROVED
-
-        is NoteAnalyzedException -> AppErrorType.NOTE_ANALYZED
 
         is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
 

@@ -59,9 +59,6 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
 
     // note
     NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, "노트를 찾을 수 없습니다."),
-    MEETING_IN_PROGRESS(HttpStatus.CONFLICT, "기록 중인 회의는 삭제할 수 없습니다."),
-    NOTE_APPROVED(HttpStatus.CONFLICT, "승인이 끝난 회의는 삭제할 수 없습니다."),
-    NOTE_ANALYZED(HttpStatus.CONFLICT, "분석이 끝난 회의는 삭제할 수 없습니다."),
     NOT_WORKSPACE_MEMBER(HttpStatus.BAD_REQUEST, "워크스페이스 멤버만 참여자로 등록할 수 있습니다."),
 
     // 전체 교체의 기준 목록이 지금과 다르다. 화면은 다시 읽어 내 변경만 얹고 한 번 더 보낸다 (APP-777)

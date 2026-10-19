@@ -82,8 +82,8 @@ data class MeetingReviewItemResponse(
         val revision: Long,
         val kind: ProposalKind,
         val content: String,
-        val noteId: String,
-        val noteTitle: String,
+        val noteId: String?,
+        val noteTitle: String?,
         val approvedAt: Instant,
         val endedAt: Instant?,
         /** 이 노드가 된 검토 항목의 원래 명제. 사람이 더한 항목이면 null 입니다. */
