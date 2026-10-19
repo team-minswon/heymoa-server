@@ -1,7 +1,7 @@
 # 에이전트 조건·연결·근거 조회 구현 순서
 
 - 이슈: [APP-1159](https://linear.app/minswon/issue/APP-1159)
-- spec: docs `docs/app-1159/merge-ready:projects/PRO-56-인앱-에이전트-도구와-컨텍스트/spec/APP-1159/spec.md` @ `6bb718f`
+- spec: docs `docs/app-1159/agent-connected-queries:projects/PRO-56-인앱-에이전트-도구와-컨텍스트/spec/APP-1159/spec.md` @ `6bb718f`
 - 프로젝트 브랜치: 없음. 레지스트리는 프로젝트 브랜치를 권하지만 현재 server AGENTS.md의 `dev` 기반 작업 지침을 우선한다.
 - APP 브랜치: `feature/app-1159-agent-connected-queries` ← `dev @ 68f7a877`; 병합 준비 사본은 `feature/app-1159-merge-ready` (`dev @ 78db7326`)
 - 병합: 로컬 검증과 변경 리뷰 후 APP → dev squash PR. 병합은 구현 검증 뒤 별도 마감 절차로 수행한다.
