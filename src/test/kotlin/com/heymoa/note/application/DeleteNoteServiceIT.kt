@@ -1,18 +1,33 @@
 package com.heymoa.note.application
 
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
+import com.heymoa.analysis.application.EndedMeetingQueryDao
+import com.heymoa.analysis.application.GetMeetingAnalysisRequestBodyService
+import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
+import com.heymoa.analysis.application.ReceiveMeetingAnalysisCallbackService
+import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
+import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
+import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.ReviewOriginalProposalRef
+import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
 import com.heymoa.note.domain.NoteOutboxEvent
+import com.heymoa.project.application.ProjectKnowledgeRepository
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.infra.DiarizationProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.meetingAnalysisResponse
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.ObjectMapper
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -25,8 +40,14 @@ class DeleteNoteServiceIT(
     private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
     private val capture: CaptureMeetingAnalysisRequestHandler,
-    private val jdbc: org.springframework.jdbc.core.JdbcTemplate,
-    private val knowledge: com.heymoa.project.application.ProjectKnowledgeRepository,
+    private val jdbc: JdbcTemplate,
+    private val knowledge: ProjectKnowledgeRepository,
+    private val analysisRequests: MeetingAnalysisRequestRepository,
+    private val requestBody: GetMeetingAnalysisRequestBodyService,
+    private val endedMeetings: EndedMeetingQueryDao,
+    private val callbackReader: MeetingAnalysisCallbackReader,
+    private val receiveCallback: ReceiveMeetingAnalysisCallbackService,
+    private val mapper: ObjectMapper,
 ) : AbstractIntegrationTest() {
     @Test
     fun `노트를 지우면 녹음 정리 둘과 ai 삭제 알림 하나가 아웃박스에 남는다`() {
@@ -89,14 +110,14 @@ class DeleteNoteServiceIT(
     @Test
     fun `승인 결정의 원래 명제와 인용을 지워도 항목과 할 일 이력은 프로젝트에 남는다`() {
         val f = fixtures.memberWithNote()
-        val proposal = fixtures.proposals(f.noteId, com.heymoa.shared.domain.ProposalKind.DECISION to "승계한 결정").single()
+        val proposal = fixtures.proposals(f.noteId, ProposalKind.DECISION to "승계한 결정").single()
         val approval = fixtures.meetingApproval(f, requestBody = "회의의 비공개 요청 원문")
         val node = fixtures.approvedNodes(
             f,
-            com.heymoa.shared.domain.ProposalKind.DECISION to "승계한 결정",
+            ProposalKind.DECISION to "승계한 결정",
             approval = approval,
             origins = listOf(
-                com.heymoa.analysis.domain.ReviewOriginalProposalRef(proposal.proposalId, proposal.revision),
+                ReviewOriginalProposalRef(proposal.proposalId, proposal.revision),
             ),
         ).single()
         jdbc.update(
@@ -108,7 +129,7 @@ class DeleteNoteServiceIT(
             f.projectId,
             "독립 할 일",
             approvalId = approval.id,
-            assignee = com.heymoa.analysis.domain.Assignee.speaker(f.noteId, "1"),
+            assignee = Assignee.speaker(f.noteId, "1"),
         )
 
         deleteNote(f.userId, f.noteId)
@@ -169,5 +190,40 @@ class DeleteNoteServiceIT(
         val deleted = outboxEvents.findAll().single { it.eventType == NoteOutboxEvent.NOTE_DELETED.name }
         assertThat(deleted.payload["analysisRequestIds"] as List<*>).isEmpty()
         assertThat(deleted.payload["analysisRequestIdsTruncated"]).isEqualTo(true)
+    }
+
+    @Test
+    fun `다른 회의의 옛 입력에 복사된 삭제 회의는 비우고 지연 콜백과 성공 결과 대체 조회도 차단한다`() {
+        val f = fixtures.memberWithNote()
+        val survivor = fixtures.note(f.project, "생존 회의")
+        val affected = fixtures.meetingAnalysis(survivor, f.userId)
+        val otherSurvivor = fixtures.note(f.project, "입력이 무관한 회의")
+        val unrelated = fixtures.meetingAnalysis(otherSurvivor, f.userId)
+        jdbc.update(
+            "UPDATE meeting_analysis_requests SET request_body = jsonb_set(request_body::jsonb, '{inputs,priorNotes}', jsonb_build_array(jsonb_build_object('noteId', CAST(? AS text), 'content', '삭제할 회의 원문')))::text WHERE id = ?",
+            f.noteId,
+            affected.id,
+        )
+        val response = meetingAnalysisResponse(
+            mapper,
+            affected.requestBody,
+            terminal = true,
+        )
+        val command = callbackReader.read(affected.id, response.toString())
+
+        deleteNote(f.userId, f.noteId)
+
+        val stored = requireNotNull(analysisRequests.findById(affected.id))
+        assertThat(stored.inputInvalidated).isTrue()
+        assertThat(stored.requestBody).doesNotContain(f.noteId, "삭제할 회의 원문")
+        assertThatThrownBy { requestBody(affected.id) }
+            .isInstanceOf(MeetingAnalysisRequestNotFoundException::class.java)
+        assertThatThrownBy { receiveCallback(affected.id, command) }
+            .isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
+        assertThat(endedMeetings.findRelationsCallbacks(listOf(requireNotNull(survivor.id)))).isEmpty()
+        assertThat(analysisRequests.findById(unrelated.id)?.inputInvalidated).isFalse()
+        assertThat(endedMeetings.findRelationsCallbacks(listOf(requireNotNull(otherSurvivor.id))))
+            .extracting<String> { it.requestId }.containsExactly(unrelated.id)
+        assertThat(notes.existsById(requireNotNull(survivor.id))).isTrue()
     }
 }

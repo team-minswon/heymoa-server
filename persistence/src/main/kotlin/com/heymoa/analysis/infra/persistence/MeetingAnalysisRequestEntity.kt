@@ -21,6 +21,10 @@ class MeetingAnalysisRequestEntity private constructor(
     @Column(name = "requested_regions", columnDefinition = "TEXT", nullable = false, updatable = false)
     val requestedRegionNames: String,
 ) : AuditableJpaEntity() {
+    @Column(length = 13, updatable = false)
+    var invalidatedByNoteId: String? = null
+        protected set
+
     @Column(length = 13)
     var runId: String? = null
         protected set
@@ -77,6 +81,7 @@ class MeetingAnalysisRequestEntity private constructor(
         settledAt = settledAt,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        inputInvalidated = invalidatedByNoteId != null,
     )
 
     companion object {

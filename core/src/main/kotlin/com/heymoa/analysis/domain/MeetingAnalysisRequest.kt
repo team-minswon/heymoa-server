@@ -28,6 +28,7 @@ class MeetingAnalysisRequest private constructor(
     settledAt: Instant?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val inputInvalidated: Boolean = false,
 ) {
 
     /** 평가를 요청한 것은 옛 모양(판 없음) 요청뿐입니다. 판 2 요청은 평가를 요청하지 않습니다. */
@@ -140,10 +141,11 @@ class MeetingAnalysisRequest private constructor(
             settledAt: Instant?,
             createdAt: Instant,
             updatedAt: Instant,
+            inputInvalidated: Boolean = false,
         ) = MeetingAnalysisRequest(
             id, noteId, requestedBy, requestBody, requestedRegions.toList(),
             runId, inputVersion, callbackBody, rejectedAt, rejection, expiredAt, lateCallbackAt, settledAt,
-            createdAt, updatedAt,
+            createdAt, updatedAt, inputInvalidated,
         )
     }
 }

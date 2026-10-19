@@ -53,7 +53,11 @@ class ReceiveMeetingAnalysisCallbackService(
 ) {
     @Transactional
     operator fun invoke(requestId: String, command: ReceiveMeetingAnalysisCommand) {
+        if (!requests.lockSourceForUpdate(requestId)) throw MeetingAnalysisRequestNotFoundException()
         val request = requests.findByIdForUpdate(requestId) ?: throw MeetingAnalysisRequestNotFoundException()
+        if (request.inputInvalidated) {
+            throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.INPUT_INVALIDATED)
+        }
         val scope = source.match(request, command.receipt)
         val relations = command.results[MeetingAnalysisRegion.RELATIONS] as? MeetingRelationsResult
         val enrichment = command.results[MeetingAnalysisRegion.ITEM_ENRICHMENT] as? MeetingItemEnrichmentResult

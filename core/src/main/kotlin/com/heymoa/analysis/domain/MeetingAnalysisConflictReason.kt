@@ -11,5 +11,6 @@ enum class MeetingAnalysisConflictReason {
     EXECUTION_REBOUND,
     CALLBACK_BODY_DIFFERENT,
     REJECTED,
+    INPUT_INVALIDATED,
     FLOW_NOT_RETRYABLE,
 }

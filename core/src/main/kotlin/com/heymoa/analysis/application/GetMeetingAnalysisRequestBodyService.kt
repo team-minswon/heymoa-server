@@ -19,6 +19,7 @@ class GetMeetingAnalysisRequestBodyService(
 ) {
     operator fun invoke(requestId: String): String {
         val request = requests.findById(requestId) ?: throw MeetingAnalysisRequestNotFoundException()
+        if (request.inputInvalidated) throw MeetingAnalysisRequestNotFoundException()
         // ponytail: 최신은 앱이 매긴 created_at 순이다. 인스턴스 시계가 재요청 간격(초)보다 크게 어긋나면 새 요청이 밀린
         // 것으로 보여 버려진다. 흐름 상태도 같은 순서를 쓰니 화면과는 어긋나지 않는다. 필요해지면 DB 가 매기는 순서로 바꾼다
         // 구형 A(SUMMARY·RELATIONS)의 관계만 새 B가 대체해도 요약은 실행해야 합니다.

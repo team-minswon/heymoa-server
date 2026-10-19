@@ -62,6 +62,19 @@ class ProjectNoteDeletionCleanup(private val entityManager: EntityManager) : Not
             "noteId",
             noteId,
         )
+        // 항목 자체는 독립 자산입니다. 삭제 회의에서 나온 관계와 그 발화에만 연결된 근거는 끊습니다.
+        update(
+            """
+            DELETE FROM knowledge_relations WHERE approval_id IN (
+                SELECT id FROM meeting_approvals WHERE note_id = :noteId
+            ) OR id IN (
+                SELECT e.relation_id FROM knowledge_relation_evidence e
+                JOIN transcript_segments s ON s.id = e.segment_id WHERE s.note_id = :noteId
+            )
+            """.trimIndent(),
+            "noteId",
+            noteId,
+        )
         // 승계 노드는 그대로 둡니다. 회의에만 속한 항목은 검토본과 함께 지웁니다.
         update(
             """

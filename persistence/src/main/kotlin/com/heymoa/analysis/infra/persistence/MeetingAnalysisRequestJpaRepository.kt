@@ -27,6 +27,7 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
         value = "SELECT note_id AS \"noteId\", id AS \"id\", callback_body AS \"callbackBody\" " +
             "FROM meeting_analysis_requests WHERE note_id IN (:noteIds) " +
             "AND :region = ANY(string_to_array(requested_regions, ',')) AND callback_body IS NOT NULL " +
+            "AND invalidated_by_note_id IS NULL " +
             "ORDER BY note_id, created_at DESC, id DESC",
         nativeQuery = true,
     )
