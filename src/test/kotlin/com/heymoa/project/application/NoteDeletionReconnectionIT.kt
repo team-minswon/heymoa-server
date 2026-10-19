@@ -42,6 +42,7 @@ class NoteDeletionReconnectionIT(
     private val jdbc: JdbcTemplate,
     private val mapper: ObjectMapper,
     private val priorNotes: com.heymoa.analysis.application.ReadPriorNotesHandler,
+    private val priorAgendaLinks: com.heymoa.analysis.application.PriorAgendaLinksReader,
     transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     private val tx = TransactionTemplate(transactionManager)
@@ -232,6 +233,13 @@ class NoteDeletionReconnectionIT(
                         assertThat(previous?.noteId).isEqualTo(expected.single().target.noteId)
                         assertThat(previous?.agendaId).isEqualTo(expected.single().target.agendaId)
                     }
+                }
+            }
+            if (multiple) {
+                val bounded = meetings.findBefore(requireNotNull(next.id), 3)
+                assertThat(bounded.map { it.noteId }).doesNotContain(g.before.first())
+                assertThat(priorAgendaLinks.read(requireNotNull(next.id), bounded)).noneSatisfy {
+                    assertThat(it.source.noteId).isIn(g.after)
                 }
             }
         }

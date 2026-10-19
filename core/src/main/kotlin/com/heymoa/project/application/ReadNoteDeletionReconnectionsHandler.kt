@@ -22,7 +22,12 @@ class ReadNoteDeletionReconnectionsHandler(
     private val summaries: MeetingSummaryReader,
     private val agendaLinks: ReadMeetingAgendaLinksHandler,
 ) {
-    fun apply(projectId: String, original: ProjectMeetingLinks, ended: List<EndedMeeting>): ProjectMeetingLinks {
+    fun apply(
+        projectId: String,
+        original: ProjectMeetingLinks,
+        ended: List<EndedMeeting>,
+        singleAgendaPredecessor: Boolean = false,
+    ): ProjectMeetingLinks {
         var current = original
         val accepted = requests.findReconnections(projectId).mapNotNull { request ->
             val body = request.callbackBody ?: return@mapNotNull null
@@ -133,7 +138,16 @@ class ReadNoteDeletionReconnectionsHandler(
                 addedAgendas += answer.agendaLinks.filter { link ->
                     link.source.noteId !in renewedAgendas &&
                         alive[link.source.noteId]?.agendas.orEmpty().any { it.id == link.source.agendaId } &&
-                        alive[link.target.noteId]?.agendas.orEmpty().any { it.id == link.target.agendaId }
+                        (
+                            alive[link.target.noteId]?.agendas.orEmpty().any { it.id == link.target.agendaId } ||
+                                (
+                                    singleAgendaPredecessor && link.target.noteId !in alive &&
+                                        facts[link.target.noteId]?.agendas.orEmpty().any {
+                                            it.agendaId ==
+                                                link.target.agendaId
+                                        }
+                                    )
+                            )
                 }.map {
                     ProjectMeetingLinks.AgendaLink(
                         ProjectMeetingLinks.AgendaEnd(it.source.noteId, it.source.agendaId),
@@ -163,7 +177,10 @@ class ReadNoteDeletionReconnectionsHandler(
                 it.source.noteId in visible &&
                     (it.target.noteId == null || it.target.noteId in visible)
             },
-            agendaLinks = current.agendaLinks.filter { it.source.noteId in visible && it.target.noteId in visible },
+            // 단일 previous는 창 밖 수락 끝점도 다중성 계산에만 씁니다. 입력에는 창 안 끝점만 반환합니다.
+            agendaLinks = current.agendaLinks.groupBy { it.source }.values
+                .filter { !singleAgendaPredecessor || it.map { link -> link.target }.distinct().size == 1 }
+                .flatten().filter { it.source.noteId in visible && it.target.noteId in visible },
         )
     }
 }

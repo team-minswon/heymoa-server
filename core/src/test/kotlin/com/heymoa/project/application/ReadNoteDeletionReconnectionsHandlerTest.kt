@@ -102,6 +102,7 @@ class ReadNoteDeletionReconnectionsHandlerTest :
                     ProjectMeetingLinks.AgendaEnd("N1", "AN1"),
                 ),
             )
+            handler.apply("P", original, ended, singleAgendaPredecessor = true).agendaLinks shouldBe emptyList()
 
             verify(exactly = 0) { meetings.findReconnectionInputs(any(), any()) }
             verify(exactly = 0) { meetings.findInProject(any(), any()) }

@@ -28,7 +28,7 @@ class ReadPriorAgendaLinksHandler(
                 )
             },
         )
-        return reconnections.apply(projectId, original, prior).agendaLinks.map {
+        return reconnections.apply(projectId, original, prior, singleAgendaPredecessor = true).agendaLinks.map {
             ReadMeetingAgendaLinksHandler.Link(
                 AgendaReference(it.source.noteId, it.source.agendaId),
                 AgendaReference(it.target.noteId, it.target.agendaId),
