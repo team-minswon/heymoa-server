@@ -1,6 +1,7 @@
 package com.heymoa.agentcontext.presentation.api.dto
 
 import com.heymoa.agentcontext.application.dto.AgentMeetingLinksQuery
+import com.heymoa.agentcontext.application.dto.MeetingLinkReadPhase
 import org.springframework.format.annotation.DateTimeFormat
 import java.time.Instant
 
@@ -11,6 +12,16 @@ data class AgentMeetingLinksRequest(
     val beforeCreatedAt: Instant? = null,
     val beforeRequestId: String? = null,
     val limit: Int? = null,
+    val summaryRequestId: String? = null,
+    val phase: MeetingLinkReadPhase = MeetingLinkReadPhase.RELATIONS,
 ) {
-    fun toQuery() = AgentMeetingLinksQuery(requestId, afterLinkIndex, beforeCreatedAt, beforeRequestId, limit)
+    fun toQuery() = AgentMeetingLinksQuery(
+        requestId,
+        afterLinkIndex,
+        beforeCreatedAt,
+        beforeRequestId,
+        limit,
+        summaryRequestId,
+        phase,
+    )
 }

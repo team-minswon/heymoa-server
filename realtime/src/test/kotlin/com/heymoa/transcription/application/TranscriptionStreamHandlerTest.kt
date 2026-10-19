@@ -914,7 +914,7 @@ internal class TranscriptionStreamHandlerTest :
                 val second = mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true) {
                     every { answeredAudioBytes() } returns frameBytes.toLong()
                 }
-                every { fixture.client.connect(any(), any(), capture(fixture.onProvider)) } returns second
+                every { fixture.client.connect(any(), any(), any(), capture(fixture.onProvider)) } returns second
 
                 fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Error("401", "bad key", "unauthenticated"))
                 fixture.frame(1)
@@ -930,7 +930,7 @@ internal class TranscriptionStreamHandlerTest :
 
             it("업체에 붙지 못해도 소리는 저장되고 ACK 가 나간다") {
                 val fixture = fixture()
-                every { fixture.client.connect(any(), any(), any()) } throws
+                every { fixture.client.connect(any(), any(), any(), any()) } throws
                     SonioxRealtimeTranscriptionException.Connection("down")
                 val sink = fixture.attach()
 
@@ -950,7 +950,7 @@ internal class TranscriptionStreamHandlerTest :
 
                 repeat(3) { fixture.frame(it) }
 
-                verify(timeout = 3_000, atLeast = 2) { fixture.client.connect(any(), any(), any()) }
+                verify(timeout = 3_000, atLeast = 2) { fixture.client.connect(any(), any(), any(), any()) }
             }
 
             it("스트림 원점은 벽시계가 아니라 그 스트림에 처음 보낸 조각의 캡처 위치다") {

@@ -6,9 +6,11 @@ import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
 import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
+import com.heymoa.analysis.domain.ReviewTaskChange
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.ProposalKind
@@ -55,7 +57,15 @@ data class MeetingReviewItemResponse(
     val replacements: List<ReplacementResponse>,
     val taskChanges: List<TaskChangeResponse>,
     val suggestedAssignment: SuggestedAssignmentResponse?,
+    val decisions: List<DecisionResponse> = emptyList(),
 ) {
+    /** 현재 제안에서 사라져도 저장된 선택과 초안을 복원합니다. APPLIED는 변경할 수 없는 이력입니다. */
+    data class DecisionResponse(
+        val targetId: String,
+        val decision: MeetingSuggestionDecision,
+        val taskChange: TaskChangeDraftResponse?,
+    )
+
     data class CitationResponse(val segmentId: String, val role: CitationRole)
     data class OriginalProposalResponse(val proposalId: String, val revision: Long)
 
@@ -72,8 +82,8 @@ data class MeetingReviewItemResponse(
         val revision: Long,
         val kind: ProposalKind,
         val content: String,
-        val noteId: String,
-        val noteTitle: String,
+        val noteId: String?,
+        val noteTitle: String?,
         val approvedAt: Instant,
         val endedAt: Instant?,
         /** 이 노드가 된 검토 항목의 원래 명제. 사람이 더한 항목이면 null 입니다. */
@@ -97,6 +107,7 @@ data class MeetingReviewItemResponse(
         val due: DueValueResponse?,
         val reason: String,
         val decision: MeetingSuggestionDecision?,
+        val draft: TaskChangeDraftResponse? = null,
     )
 
     /** 화자 분리 뒤 판정한 이 할 일의 담당 · 기한 제안. 사람이 받으면 항목 수정으로 반영합니다. */
@@ -104,6 +115,34 @@ data class MeetingReviewItemResponse(
 
     data class AssigneeValueResponse(val value: AssigneeResponse?)
     data class DueValueResponse(val value: LocalDate?)
+
+    /** 저장한 편집값입니다. 담당은 조회 시점 화자 풀이 없이 요청한 참조를 그대로 돌려줍니다. */
+    data class TaskChangeDraftResponse(
+        val expectedRevision: Long,
+        val status: KnowledgeTaskStatus?,
+        val assignee: DraftAssigneeValueResponse?,
+        val due: DueValueResponse?,
+    ) {
+        companion object {
+            fun from(draft: ReviewTaskChange) = TaskChangeDraftResponse(
+                draft.expectedRevision,
+                draft.status,
+                draft.assignee?.let { DraftAssigneeValueResponse(it.value?.let(DraftAssigneeResponse::from)) },
+                draft.due?.let { DueValueResponse(it.value) },
+            )
+        }
+    }
+
+    data class DraftAssigneeValueResponse(val value: DraftAssigneeResponse?)
+    data class DraftAssigneeResponse(val type: AssigneeType, val id: String?, val label: String?) {
+        companion object {
+            fun from(assignee: Assignee) = DraftAssigneeResponse(
+                assignee.type,
+                assignee.id.takeIf { assignee.person },
+                assignee.label,
+            )
+        }
+    }
 
     companion object {
         fun from(
@@ -115,6 +154,9 @@ data class MeetingReviewItemResponse(
             taskOrigins: Map<String, ReviewOriginalProposalRef>,
         ): MeetingReviewItemResponse {
             val decided = item.decisions.associate { it.targetId to it.decision }
+            val drafts = item.decisions.mapNotNull { choice ->
+                choice.taskChange?.let { choice.targetId to it }
+            }.toMap()
             return MeetingReviewItemResponse(
                 item.itemId, item.revision, item.kind, item.content, item.included,
                 item.citations.map { CitationResponse(it.segmentId, it.role) },
@@ -132,11 +174,19 @@ data class MeetingReviewItemResponse(
                 },
                 suggestions?.taskChanges.orEmpty().map {
                     taskChange(noteId, it, assignees, decided[it.target.itemId], taskOrigins[it.target.itemId])
+                        .copy(draft = drafts[it.target.itemId]?.let(TaskChangeDraftResponse::from))
                 },
                 suggestions?.assignment?.let { assignment ->
                     SuggestedAssignmentResponse(
                         assignment.assignee?.toAssignee(noteId)?.let(assignees::get)?.let(AssigneeResponse::from),
                         assignment.due,
+                    )
+                },
+                item.decisions.map { choice ->
+                    DecisionResponse(
+                        choice.targetId,
+                        choice.decision,
+                        choice.taskChange?.let(TaskChangeDraftResponse::from),
                     )
                 },
             )

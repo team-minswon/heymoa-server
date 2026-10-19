@@ -34,6 +34,7 @@ import com.heymoa.agentcontext.application.dto.AgentProposalSource
 import com.heymoa.agentcontext.application.dto.AgentSpeaker
 import com.heymoa.agentcontext.application.dto.AgentTranscriptPage
 import com.heymoa.agentcontext.application.dto.InternalTranscriptSegmentProjection
+import com.heymoa.agentcontext.application.dto.MeetingLinkReadPhase
 import com.heymoa.agentcontext.application.dto.ProposalGraphContinuation
 import com.heymoa.agentcontext.application.dto.TraversedProposalRelation
 import com.heymoa.agentcontext.application.exception.AgentQueryInvalidException
@@ -158,7 +159,9 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
     private val meetingDescription = "카드 범위의 끝난 회의 제목만 시작 시각·ID 내림차순으로 읽는다. 다음 두 위치를 함께 유지한다."
     private val linksSummary = "에이전트 출발 회의의 연결 페이지 조회"
     private val linksDescription = "저장된 outgoing 연결이며 들어오는 연결 전체가 아니다. 실패 callback은 앞선 성공분을 사용하고 " +
-        "성공한 0건은 그대로 반환한다. requestId와 nextLinkIndex로 이어 읽는다. 위치는 meetingLinks 다음 agendaLinks이다. " +
+        "성공한 0건은 그대로 반환한다. requestId·summaryRequestId·phase와 nextLinkIndex로 이어 읽는다. " +
+        "위치는 meetingLinks·agendaLinks·conflicts 순이다. " +
+        "삭제 후 전용 재연결과 그 대체 규칙은 포함하지 않는다. 빈 결과로 프로젝트 연결 부재를 판단하지 않는다. " +
         "callback 예산 소진은 nextBeforeCreatedAt와 nextBeforeRequestId로 재개한다. 새 스냅샷은 만들지 않는다."
     private val meetingPath = "/internal/v2/projects/{projectId}/query/meetings"
     private val linksPath = "$meetingPath/{sourceNoteId}/links"
@@ -582,9 +585,22 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
                                     .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),
                                 fieldWithPath("data.origins.items[].content").description("확정 내용")
                                     .docsField(JsonFieldType.STRING, example = "확정 결정"),
-                                tsidField("data.origins.items[].noteId", "출처 회의", DocsFixtures.NOTE_ID),
-                                fieldWithPath("data.origins.items[].noteTitle").description("회의 제목")
-                                    .docsField(JsonFieldType.STRING, example = "주간 회의"),
+                                tsidField(
+                                    "data.origins.items[].noteId",
+                                    "출처 회의; 삭제 후 null",
+                                    DocsFixtures.NOTE_ID,
+                                    optional = true,
+                                    nullable = true,
+                                    contractRequired = true,
+                                ),
+                                fieldWithPath("data.origins.items[].noteTitle").description("회의 제목; 삭제 후 null")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        optional = true,
+                                        nullable = true,
+                                        contractRequired = true,
+                                        example = "주간 회의",
+                                    ),
                                 instantField("data.origins.items[].approvedAt", "승인 시각"),
                                 fieldWithPath("data.origins.items[].endedAt").description("종료 시각; 현재 유효하면 null")
                                     .docsField(
@@ -1452,7 +1468,14 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
                         ),
                     ),
                 ),
-                2, null, null, 3, 1, true, KnowledgeTraversalStop.LIMIT,
+                3, null, null, 3, 2, true, KnowledgeTraversalStop.LIMIT,
+                summaryRequestId = DocsFixtures.ANALYSIS_ID,
+                conflicts = listOf(
+                    AgentMeetingLinks.MeetingLink(
+                        2,
+                        ProjectMeetingLinks.MeetingLink("CONTRADICTS", "상충", emptyList(), source, target),
+                    ),
+                ),
             )
         mockMvc.perform(read(linksPath, DocsFixtures.PROJECT_ID, DocsFixtures.NOTE_ID))
             .andExpect(status().isOk).andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -1475,6 +1498,21 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
                                     optional = true,
                                     nullable = true,
                                     contractRequired = true,
+                                ),
+                                tsidField(
+                                    "data.summaryRequestId",
+                                    "선택한 SUMMARY 원본; null은 선택 없음",
+                                    DocsFixtures.ANALYSIS_ID,
+                                    optional = true,
+                                    nullable = true,
+                                    contractRequired = true,
+                                ),
+                                fieldWithPath("data.phase").description("다음 요청에서 유지할 원본 탐색 단계").docsField(
+                                    JsonFieldType.STRING,
+                                    example = "LINKS",
+                                    enumValues = MeetingLinkReadPhase.entries.map {
+                                        it.name
+                                    },
                                 ),
                                 *meetingHeaderFields("data.notes"),
                                 fieldWithPath("data.meetingLinks")
@@ -1501,6 +1539,30 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
                                     .docsField(JsonFieldType.ARRAY, itemType = "integer", itemExample = 1),
                                 *meetingEndpointFields("data.meetingLinks[].link.source"),
                                 *meetingEndpointFields("data.meetingLinks[].link.target"),
+                                fieldWithPath("data.conflicts")
+                                    .description("선택한 충돌 연결")
+                                    .docsField(JsonFieldType.ARRAY),
+                                number("data.conflicts[].index", "callback 안 연결 위치", 0),
+                                fieldWithPath("data.conflicts[].link")
+                                    .description("저장된 연결")
+                                    .docsField(JsonFieldType.OBJECT),
+                                fieldWithPath("data.conflicts[].link.kind")
+                                    .description("원본 관계 종류")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        example = "SUPERSEDES",
+                                    ),
+                                fieldWithPath("data.conflicts[].link.reason")
+                                    .description("저장된 이유")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        example = "일정 변경",
+                                    ),
+                                fieldWithPath("data.conflicts[].link.evidenceSequences")
+                                    .description("출발 회의의 전사 순번")
+                                    .docsField(JsonFieldType.ARRAY, itemType = "integer", itemExample = 1),
+                                *meetingEndpointFields("data.conflicts[].link.source"),
+                                *meetingEndpointFields("data.conflicts[].link.target"),
                                 fieldWithPath("data.agendaLinks")
                                     .description("선택한 안건 연결")
                                     .docsField(JsonFieldType.ARRAY),
@@ -1518,7 +1580,7 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
                                         nullable = true,
                                         contractRequired = true,
                                         format = "int32",
-                                        example = 2,
+                                        example = 3,
                                     ),
                                 fieldWithPath("data.nextBeforeCreatedAt")
                                     .description("callback 예산 소진 시 다음 beforeCreatedAt")
@@ -1608,13 +1670,25 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
                 "성공 응답의 기존 분석 요청; nextLinkIndex와 유지",
                 DocsFixtures.ANALYSIS_ID,
             ).docsParameter(optional = true),
-            parameterWithName("afterLinkIndex").description("처음 0; 양수이면 requestId 필수")
+            tsidParameter(
+                "summaryRequestId",
+                "처음 선택한 SUMMARY 요청 ID; 이어 읽기에서는 null도 그대로 유지",
+                DocsFixtures.ANALYSIS_ID,
+            ).docsParameter(optional = true),
+            parameterWithName("phase").description("처음 RELATIONS; 응답의 phase를 다음 요청에 유지").docsParameter(
+                optional = true,
+                example = "RELATIONS",
+                enumValues = MeetingLinkReadPhase.entries.map {
+                    it.name
+                },
+            ),
+            parameterWithName("afterLinkIndex").description("처음 0; 양수이면 선택한 원본 ID 필요")
                 .docsParameter(format = "int32", optional = true, minimum = 0, example = 0),
             parameterWithName("beforeCreatedAt").description("callback 예산 소진 후 받은 위치; beforeRequestId와 함께 사용")
                 .docsParameter(optional = true, format = "date-time", example = DocsFixtures.OCCURRED_AT),
             tsidParameter(
                 "beforeRequestId",
-                "callback 조회 예산 소진 후의 기존 요청 위치; requestId와 동시 지정 불가",
+                "현재 phase의 callback 위치; SUMMARY 단계에서는 선택한 requestId도 유지",
                 DocsFixtures.ANALYSIS_ID,
             )
                 .docsParameter(optional = true),
@@ -1629,13 +1703,46 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
         instantField("$prefix[].startedAt", "기존 노트 목록의 시작 정렬 시각"),
     )
     private fun meetingEndpointFields(prefix: String): Array<FieldDescriptor> = arrayOf(
-        fieldWithPath(prefix).description("철회되지 않은 최신 명제; callback 판과 다를 수 있음").docsField(JsonFieldType.OBJECT),
-        tsidField("$prefix.noteId", "회의 ID", DocsFixtures.NOTE_ID),
-        tsidField("$prefix.proposalId", "원본 명제 ID", DocsFixtures.MEETING_ITEM_ID),
-        number("$prefix.revision", "원본의 현재 판", 1),
+        fieldWithPath(prefix).description("callback이 선택한 정확한 명제 또는 승인 항목 판").docsField(JsonFieldType.OBJECT),
+        tsidField(
+            "$prefix.noteId",
+            "원본 회의; 승인 끝점은 null",
+            DocsFixtures.NOTE_ID,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
+        tsidField(
+            "$prefix.proposalId",
+            "원본 명제; 승인 끝점은 null",
+            DocsFixtures.MEETING_ITEM_ID,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
+        fieldWithPath(
+            "$prefix.type",
+        ).description(
+            "승인 끝점은 APPROVED, 원본은 null",
+        ).docsField(
+            JsonFieldType.STRING,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+            example = "APPROVED",
+        ),
+        tsidField(
+            "$prefix.itemId",
+            "승인 끝점 항목; 원본은 null",
+            DocsFixtures.MEETING_ITEM_ID,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
+        number("$prefix.revision", "관계가 선택한 판", 1),
         fieldWithPath("$prefix.proposalKind").description("명제 종류")
             .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }, example = "DECISION"),
-        fieldWithPath("$prefix.content").description("현재 명제 원문").docsField(JsonFieldType.STRING, example = "결정 원문"),
+        fieldWithPath("$prefix.content").description("선택한 판의 원문").docsField(JsonFieldType.STRING, example = "결정 원문"),
     )
     private fun agendaEndFields(prefix: String): Array<FieldDescriptor> = arrayOf(
         fieldWithPath(prefix).description("안건 끝점; 본문은 안건 ID로 별도 조회").docsField(JsonFieldType.OBJECT),

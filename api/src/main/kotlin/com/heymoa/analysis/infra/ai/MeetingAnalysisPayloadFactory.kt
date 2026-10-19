@@ -10,6 +10,7 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.Agenda
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.infra.AnalysisProperties
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
@@ -59,12 +60,17 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
                 "content" to proposal.content,
                 "status" to proposal.status,
                 "closeReason" to proposal.closeReason,
+                "taskStatus" to source.taskStatuses[proposal.proposalId].takeIf {
+                    proposal.kind == ProposalKind.ACTION_ITEM
+                },
                 "citations" to proposal.citations.map { mapOf("segmentId" to it.segmentId, "role" to it.role) },
                 "resolves" to proposal.resolvesProposalId?.let { targetId ->
                     val target = facts.proposals.single { it.proposalId == targetId }
                     mapOf("proposalId" to targetId, "revision" to target.revision)
                 },
-            )
+            ).let {
+                if (stage.schemaVersion == null || !properties.finalSummaryInputs) it - "taskStatus" else it
+            }
         }
         val inputs = mapOf(
             "noteId" to source.noteId,
@@ -95,10 +101,12 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
         )
     }
 
-    /** 회의 간 연결(APP-827)의 입력. 판 2 의 RELATIONS 를 요청할 때만 싣습니다. */
+    /** 안건·명제 연결의 입력. 판 2 SUMMARY 와 RELATIONS 요청에 싣습니다. */
     private fun priorNotesOf(stage: MeetingAnalysisStage, notes: List<PriorNote>): Map<String, Any?> {
         // 앞선 노트가 없으면(설정으로 꺼졌거나 첫 회의) 키를 싣지 않습니다. 옛 heymoa-ai 는 모르는 칸을 거절합니다
-        if (stage.schemaVersion == null || MeetingAnalysisRegion.RELATIONS !in stage.regions || notes.isEmpty()) {
+        if (stage.schemaVersion == null || notes.isEmpty() ||
+            stage.regions.none { it == MeetingAnalysisRegion.SUMMARY || it == MeetingAnalysisRegion.RELATIONS }
+        ) {
             return emptyMap()
         }
         fun sentences(sentences: List<Agenda.Sentence>) =
@@ -117,7 +125,10 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
                             "description" to sentences(agenda.description),
                             "conclusions" to sentences(agenda.conclusions),
                             "openItems" to sentences(agenda.openItems),
-                        )
+                            "previous" to note.previousAgendas[agenda.id]?.let {
+                                mapOf("noteId" to it.noteId, "agendaId" to it.agendaId)
+                            },
+                        ).let { if (properties.finalSummaryInputs) it else it - "previous" }
                     },
                     "proposals" to note.proposals.map { proposal ->
                         mapOf(
@@ -125,10 +136,11 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
                             "kind" to proposal.kind,
                             "content" to proposal.content,
                             "status" to proposal.status,
+                            "taskStatus" to proposal.taskStatus.takeIf { proposal.kind == ProposalKind.ACTION_ITEM },
                             "evidence" to proposal.evidence.map {
                                 mapOf("sequence" to it.sequence, "speakerId" to it.speakerId, "text" to it.text)
                             },
-                        )
+                        ).let { if (properties.finalSummaryInputs) it else it - "taskStatus" }
                     },
                     "speakers" to note.speakers.map { mapOf("id" to it.id, "name" to it.name) },
                 )

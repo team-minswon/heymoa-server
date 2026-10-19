@@ -8,7 +8,8 @@ import java.time.Instant
 /** Querydsl 이 읽는 행이다. `@QueryProjection` 은 영속 모듈에만 있고 포트에는 [WorkspaceMemberProjection] 으로 나간다. */
 data class WorkspaceMemberRow @QueryProjection constructor(
     val userId: String,
-    val name: String,
+    val accountName: String,
+    val displayName: String?,
     val email: String,
     val image: String?,
     val role: WorkspaceMemberRole,
@@ -16,10 +17,12 @@ data class WorkspaceMemberRow @QueryProjection constructor(
 ) {
     fun toProjection(): WorkspaceMemberProjection = WorkspaceMemberProjection(
         userId = userId,
-        name = name,
+        name = displayName ?: accountName,
         email = email,
         image = image,
         role = role,
         joinedAt = joinedAt,
+        displayName = displayName,
+        accountName = accountName,
     )
 }

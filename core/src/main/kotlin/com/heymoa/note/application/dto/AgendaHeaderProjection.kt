@@ -8,4 +8,5 @@ data class AgendaHeaderProjection(
     val completed: Boolean,
     val summary: String?,
     val origin: Agenda.Origin? = null,
+    val ordinal: Int? = null,
 )

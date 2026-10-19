@@ -149,6 +149,8 @@ SES 거부 메시지에 수신자 이메일이 들어갈 수 있어 예외를 �
 |---|---|
 | 로그 메시지 `전사 공백 기록`과 키 `kind=` | 대시보드가 `\|= "전사 공백 기록"`과 `regexp kind=(?P<kind>[a-z_]+)`로 읽습니다 |
 | 로그 메시지 접두 `전사 부착: `과 키 `reason=`(소문자·밑줄 값)·`disconnectedMs=`(숫자) | 대시보드가 `\|= "전사 부착: " != "reason=initial"`과 regexp로 읽습니다. 문구·키·값 형식 모두 유지합니다 |
+| 로그 메시지 `신규 가입 완료: `와 키 `userId=`·`userName=`·`provider=` | 운영 알림 규칙(Grafana → Slack)이 `\|= "신규 가입 완료"`로 읽습니다. **`userName`(구글 계정 이름) 포함은 사용자 요청에 따른 의도된 예외**입니다. 이메일·사진은 싣지 않습니다. 문구·키를 바꾸면 알림을 먼저 확인합니다 |
+| 로그 메시지 `신규 워크스페이스 회의 시작: `과 키 `userId=`·`userName=`·`workspaceAgeDays=` | 운영 알림 규칙(Grafana → Slack)이 `\|= "신규 워크스페이스 회의 시작"`으로 읽습니다. **`userName`(구글 계정 이름) 포함은 사용자 요청에 따른 의도된 예외**입니다. 이메일·회의 제목·참석자 이름은 싣지 않습니다. 문구·키를 바꾸면 알림을 먼저 확인합니다 |
 | 로거 이름 (`scope_name` = 클래스 정규화 이름, 예 `com.heymoa.transcription.*`)과 위 두 줄의 레벨 | 대시보드 쿼리 |
 | `OutboundHttpLoggingInterceptor`의 외부 호출 시작·응답 줄 (`INFO`) | 시험 2개가 2줄을 단언합니다. 수정 금지 |
 | `TranscriptionStreamHandler` 로거를 공유하는 5개 분할 클래스의 로거 이름 | 공유 유지 |

@@ -1,18 +1,33 @@
 package com.heymoa.note.application
 
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
+import com.heymoa.analysis.application.EndedMeetingQueryDao
+import com.heymoa.analysis.application.GetMeetingAnalysisRequestBodyService
+import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
+import com.heymoa.analysis.application.ReceiveMeetingAnalysisCallbackService
+import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
+import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
+import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.ReviewOriginalProposalRef
+import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
 import com.heymoa.note.domain.NoteOutboxEvent
+import com.heymoa.project.application.ProjectKnowledgeRepository
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.infra.DiarizationProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.meetingAnalysisResponse
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.ObjectMapper
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -25,7 +40,89 @@ class DeleteNoteServiceIT(
     private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
     private val capture: CaptureMeetingAnalysisRequestHandler,
+    private val flow: com.heymoa.analysis.application.ReadMeetingAnalysisFlowHandler,
+    private val jdbc: JdbcTemplate,
+    private val knowledge: ProjectKnowledgeRepository,
+    private val analysisRequests: MeetingAnalysisRequestRepository,
+    private val requestBody: GetMeetingAnalysisRequestBodyService,
+    private val endedMeetings: EndedMeetingQueryDao,
+    private val callbackReader: MeetingAnalysisCallbackReader,
+    private val receiveCallback: ReceiveMeetingAnalysisCallbackService,
+    private val mapper: ObjectMapper,
 ) : AbstractIntegrationTest() {
+    @Test
+    fun `이전 회의 삭제로 중단된 요약은 바로 재시도하고 이미 성공한 요약은 보존한다`() {
+        listOf(false, true).forEach { summaryReady ->
+            val f = fixtures.memberWithNote()
+            val survivor = fixtures.note(f.project)
+            val survivorId = requireNotNull(survivor.id)
+            jdbc.update("UPDATE notes SET meeting_status = 'ENDED', meeting_ended_at = now() WHERE id = ?", survivorId)
+            fixtures.proposals(survivorId, ProposalKind.DECISION to "생존 결정")
+            val summary = if (summaryReady) {
+                arrayOf("""{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"fixture","result":{}}""")
+            } else {
+                emptyArray()
+            }
+            val request = fixtures.meetingAnalysisV2(
+                survivor,
+                f.userId,
+                listOf(com.heymoa.shared.domain.MeetingAnalysisRegion.SUMMARY),
+                *summary,
+            )
+            jdbc.update(
+                "UPDATE meeting_analysis_requests SET " +
+                    "request_body = jsonb_set(request_body::jsonb, '{inputs,priorNotes}', " +
+                    "jsonb_build_array(jsonb_build_object('noteId', CAST(? AS text))))::text, " +
+                    "callback_body = jsonb_set(callback_body::jsonb, '{status}', '\"RUNNING\"'::jsonb)::text, " +
+                    "settled_at = NULL WHERE id = ?",
+                f.noteId,
+                request.id,
+            )
+
+            deleteNote(f.userId, f.noteId)
+
+            val current = flow.flow(survivorId)
+            assertThat(current.status).isEqualTo(
+                if (summaryReady) {
+                    com.heymoa.shared.domain.MeetingAnalysisFlowStatus.REVIEWABLE
+                } else {
+                    com.heymoa.shared.domain.MeetingAnalysisFlowStatus.ANALYSIS_FAILED
+                },
+            )
+            assertThat(current.regions.first().state).isEqualTo(
+                if (summaryReady) {
+                    com.heymoa.shared.domain.MeetingAnalysisRegionState.SUCCEEDED
+                } else {
+                    com.heymoa.shared.domain.MeetingAnalysisRegionState.FAILED
+                },
+            )
+            if (!summaryReady) {
+                val retryId = TestTsid.of("retry-after-delete")
+                assertThat(capture.retryable(f.userId, survivorId, retryId)).doesNotContain(f.noteId)
+                assertThat(analysisRequests.findById(retryId)).isNotNull()
+            }
+        }
+    }
+
+    @Test
+    fun `회의 화자로 풀리던 사람 담당과 할 일 이력은 출처 삭제 후에도 같은 사람으로 남는다`() {
+        val f = fixtures.memberWithNote()
+        val assignee = fixtures.speakerLabelResolvedTo(f)
+        val task = fixtures.task(f.projectId, "담당을 보존할 할 일", assignee = assignee)
+
+        deleteNote(f.userId, f.noteId)
+
+        assertThat(knowledge.findTask(f.projectId, requireNotNull(task.id))?.assignee)
+            .isEqualTo(Assignee.user(f.userId))
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT assignee_id FROM project_task_revisions WHERE task_id = ?",
+                String::class.java,
+                task.id,
+            ),
+        ).isEqualTo(f.userId)
+    }
+
     @Test
     fun `노트를 지우면 녹음 정리 둘과 ai 삭제 알림 하나가 아웃박스에 남는다`() {
         val f = fixtures.memberWithNote()
@@ -85,6 +182,77 @@ class DeleteNoteServiceIT(
     }
 
     @Test
+    fun `승인 결정의 원래 명제와 인용을 지워도 항목과 할 일 이력은 프로젝트에 남는다`() {
+        val f = fixtures.memberWithNote()
+        val proposal = fixtures.proposals(f.noteId, ProposalKind.DECISION to "승계한 결정").single()
+        val approval = fixtures.meetingApproval(f, requestBody = "회의의 비공개 요청 원문")
+        val node = fixtures.approvedNodes(
+            f,
+            ProposalKind.DECISION to "승계한 결정",
+            approval = approval,
+            origins = listOf(
+                ReviewOriginalProposalRef(proposal.proposalId, proposal.revision),
+            ),
+        ).single()
+        jdbc.update(
+            "INSERT INTO meeting_review_item_citations(item_id, segment_id, role) SELECT ?, id, 'SUPPORTS' FROM transcript_segments WHERE note_id = ?",
+            node.itemId,
+            f.noteId,
+        )
+        val task = fixtures.task(
+            f.projectId,
+            "독립 할 일",
+            approvalId = approval.id,
+            assignee = Assignee.speaker(f.noteId, "1"),
+        )
+
+        deleteNote(f.userId, f.noteId)
+
+        assertThat(knowledge.findNode(f.projectId, node.itemId)?.toItem()?.content).isEqualTo("승계한 결정")
+        assertThat(
+            jdbc.queryForObject("SELECT note_id FROM meeting_approvals WHERE id = ?", String::class.java, approval.id),
+        ).isNull()
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT request_body FROM meeting_approvals WHERE id = ?",
+                String::class.java,
+                approval.id,
+            ),
+        ).isEqualTo("{}")
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT proposal_id FROM meeting_review_items WHERE item_id = ?",
+                String::class.java,
+                node.itemId,
+            ),
+        ).isNull()
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM meeting_review_item_citations WHERE item_id = ?",
+                Int::class.java,
+                node.itemId,
+            ),
+        ).isZero()
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM project_task_revisions WHERE task_id = ?",
+                Int::class.java,
+                task.id,
+            ),
+        ).isEqualTo(1)
+        assertThat(
+            jdbc.queryForObject("SELECT assignee_id FROM project_tasks WHERE id = ?", String::class.java, task.id),
+        ).isNull()
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT assignee_id FROM project_task_revisions WHERE task_id = ?",
+                String::class.java,
+                task.id,
+            ),
+        ).isNull()
+    }
+
+    @Test
     fun `분석 요청 ID 가 페이로드 상한을 넘기면 목록을 비우고 잘렸다고 표시한다`() {
         val f = fixtures.memberWithNote()
         val userId = requireNotNull(f.user.id)
@@ -96,5 +264,45 @@ class DeleteNoteServiceIT(
         val deleted = outboxEvents.findAll().single { it.eventType == NoteOutboxEvent.NOTE_DELETED.name }
         assertThat(deleted.payload["analysisRequestIds"] as List<*>).isEmpty()
         assertThat(deleted.payload["analysisRequestIdsTruncated"]).isEqualTo(true)
+    }
+
+    @Test
+    fun `다른 회의의 옛 입력에 복사된 삭제 회의는 비우고 지연 콜백과 성공 결과 대체 조회도 차단한다`() {
+        val f = fixtures.memberWithNote()
+        val survivor = fixtures.note(f.project, "생존 회의")
+        val affected = fixtures.meetingAnalysis(survivor, f.userId)
+        val otherSurvivor = fixtures.note(f.project, "입력이 무관한 회의")
+        val unrelated = fixtures.meetingAnalysis(otherSurvivor, f.userId)
+        jdbc.update(
+            "UPDATE meeting_analysis_requests SET request_body = jsonb_set(request_body::jsonb, '{inputs,priorNotes}', jsonb_build_array(jsonb_build_object('noteId', CAST(? AS text), 'content', '삭제할 회의 원문')))::text WHERE id = ?",
+            f.noteId,
+            affected.id,
+        )
+        val response = meetingAnalysisResponse(
+            mapper,
+            affected.requestBody,
+            terminal = true,
+        )
+        val command = callbackReader.read(affected.id, response.toString())
+
+        deleteNote(f.userId, f.noteId)
+
+        val stored = requireNotNull(analysisRequests.findById(affected.id))
+        assertThat(stored.inputInvalidated).isTrue()
+        val current = flow.currentRequest(
+            requireNotNull(survivor.id),
+            com.heymoa.shared.domain.MeetingAnalysisRegion.RELATIONS,
+        )
+        assertThat(current?.id).isEqualTo(affected.id)
+        assertThat(stored.requestBody).doesNotContain(f.noteId, "삭제할 회의 원문")
+        assertThatThrownBy { requestBody(affected.id) }
+            .isInstanceOf(MeetingAnalysisRequestNotFoundException::class.java)
+        assertThatThrownBy { receiveCallback(affected.id, command) }
+            .isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
+        assertThat(endedMeetings.findRelationsCallbacks(listOf(requireNotNull(survivor.id)))).isEmpty()
+        assertThat(analysisRequests.findById(unrelated.id)?.inputInvalidated).isFalse()
+        assertThat(endedMeetings.findRelationsCallbacks(listOf(requireNotNull(otherSurvivor.id))))
+            .extracting<String> { it.requestId }.containsExactly(unrelated.id)
+        assertThat(notes.existsById(requireNotNull(survivor.id))).isTrue()
     }
 }

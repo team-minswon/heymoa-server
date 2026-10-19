@@ -12,6 +12,27 @@ class TranscriptGapRecorderTest :
     DescribeSpec({
         val sessionId = "0HZX2K7M9Q4AB"
 
+        it("회의 삭제 후 대기 공백과 늦은 콜백을 버려 재시도하지 않는다") {
+            var attempts = 0
+            val repository = mockk<TranscriptGapRepository> {
+                every { save(any()) } answers {
+                    attempts++
+                    throw CannotCreateTransactionException("db down")
+                }
+            }
+            val recorder = TranscriptGapRecorder(sessionId, 3, repository)
+            recorder.add(TranscriptGap.Kind.TRIM, 0, 1000)
+            recorder.flush()
+            recorder.hasUnsaved() shouldBe true
+            recorder.discard()
+            recorder.add(TranscriptGap.Kind.TRIM, 1000, 2000) shouldBe 0L
+            recorder.close()
+            recorder.flush()
+
+            recorder.hasUnsaved() shouldBe false
+            attempts shouldBe 1
+        }
+
         class Saved(val gap: TranscriptGap, val endedAtMs: Long)
 
         fun repository(saved: MutableList<Saved>, failures: Int = 0): TranscriptGapRepository {

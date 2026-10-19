@@ -38,7 +38,7 @@ class SendNoteResultMailService(
 
     @Transactional
     operator fun invoke(command: SendNoteResultMailCommand): NoteResultMailResult {
-        val project = noteAccessHandler.requireNoteWithProject(command.userId, command.noteId).project
+        val project = noteAccessHandler.requireNoteWithProjectForUpdate(command.userId, command.noteId).project
         requireWithinRateLimit(command.userId)
         val recipientUserIds = resolveRecipients(project.workspaceId, command)
 

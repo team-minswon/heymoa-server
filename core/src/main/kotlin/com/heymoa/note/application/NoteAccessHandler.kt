@@ -22,6 +22,13 @@ class NoteAccessHandler(
 
     fun requireNoteMember(userId: String, noteId: String): Note = requireNoteWithProject(userId, noteId).note
 
+    /** 승인이 프로젝트 → 노트 순서로 잠그므로, 삭제도 같은 순서로 잠급니다. */
+    fun requireNoteMemberForDeletion(userId: String, noteId: String): Note {
+        val initial = requireNoteWithProject(userId, noteId)
+        projectReader.findByIdForUpdate(initial.project.id) ?: throw ProjectNotFoundException()
+        return requireNoteMemberForUpdate(userId, noteId)
+    }
+
     /**
      * 검증이 이미 읽은 [ProjectView] 를 버리지 않고 같이 돌려준다.
      *

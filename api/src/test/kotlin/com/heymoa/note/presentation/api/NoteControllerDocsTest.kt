@@ -8,6 +8,7 @@ import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.GetWorkspaceNotesService
+import com.heymoa.note.application.UpdateNoteContextService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
 import com.heymoa.note.application.dto.NoteListCursor
@@ -17,11 +18,10 @@ import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.application.dto.UpdateNoteCommand
-import com.heymoa.note.application.exception.MeetingInProgressException
-import com.heymoa.note.application.exception.NoteAnalyzedException
-import com.heymoa.note.application.exception.NoteApprovedException
+import com.heymoa.note.application.dto.UpdateNoteContextCommand
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
@@ -46,6 +46,7 @@ import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.del
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.put
 import org.springframework.restdocs.payload.FieldDescriptor
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
@@ -75,6 +76,9 @@ class NoteControllerDocsTest : AbstractDocsTest() {
 
     @Autowired
     private lateinit var updateNoteService: UpdateNoteService
+
+    @Autowired
+    private lateinit var updateNoteContextService: UpdateNoteContextService
 
     @Autowired
     private lateinit var deleteNoteService: DeleteNoteService
@@ -324,6 +328,63 @@ class NoteControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `회의 맥락을 바꾼다`() {
+        every { updateNoteContextService(contextCommand()) } returns noteResult()
+
+        performUpdateContext()
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.contextTopic").value("분기 로드맵 점검"))
+            .andExpect(jsonPath("$.data.contextBackground").value("3분기 출시 일정과 담당자를 정한다."))
+            .andDo(
+                document(
+                    identifier = "updateNoteContext_Success",
+                    resourceDetails = noteResource(
+                        CONTEXT_SUMMARY,
+                        CONTEXT_DESCRIPTION,
+                        "NoteContextRequest",
+                        "NoteResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        requestFields(*contextRequestFields().toTypedArray()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *NoteDocumentation.noteResponseFields("data").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { updateNoteContextService(contextCommand()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `회의 맥락 요청의 길이가 넘으면 잘못된 요청을 응답한다`() {
+        performUpdateContext(
+            """{"topic":"${"가".repeat(201)}"}""",
+        ).andDocumentContextError(400, "BAD_REQUEST", "BadRequest")
+        performUpdateContext("""{"background":"${"가".repeat(1001)}"}""").andExpect(status().isBadRequest)
+
+        verify(exactly = 0) { updateNoteContextService(any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `회의 맥락 수정의 찾을 수 없음과 종료 예외를 구분해 응답한다`() {
+        listOf(
+            Triple(NoteNotFoundException(), 404, "NOTE_NOT_FOUND"),
+            Triple(WorkspaceNotFoundException(), 404, "WORKSPACE_NOT_FOUND"),
+            Triple(MeetingAlreadyEndedException(), 409, "MEETING_ALREADY_ENDED"),
+        ).forEach { (exception, status, code) ->
+            every { updateNoteContextService(any()) } throws exception
+            performUpdateContext().andDocumentContextError(status, code, exception.javaClass.simpleName)
+        }
+    }
+
+    @Test
+    @WithMockMember
     fun `노트 본문 요청이 유효하지 않으면 잘못된 요청을 응답한다`() {
         performCreateNote("""{"title":""}""").andDocumentError(
             400,
@@ -419,7 +480,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 code,
                 "deleteNote_$suffix",
                 "노트 삭제",
-                "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
+                "회의 상태·분석·승인과 무관하게 노트를 삭제한다. 전사·요약·검토본과 회의 지식이 함께 사라지며 되돌릴 수 없다. 프로젝트 할 일과 개인 대화는 유지한다.",
                 pathParameters = listOf(noteIdParameter()),
             )
         }
@@ -437,58 +498,13 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                     identifier = "deleteNote_Success",
                     resourceDetails = noteResource(
                         "노트 삭제",
-                        "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
+                        "회의 상태·분석·승인과 무관하게 노트를 삭제한다. 전사·요약·검토본과 회의 지식이 함께 사라지며 되돌릴 수 없다. 프로젝트 할 일과 개인 대화는 유지한다.",
                     ),
                     snippets = arrayOf(pathParameters(noteIdParameter())),
                 ),
             )
 
         verify(exactly = 1) { deleteNoteService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
-    }
-
-    @Test
-    @WithMockMember
-    fun `기록 중인 회의는 삭제할 수 없다`() {
-        every { deleteNoteService(any(), any()) } throws MeetingInProgressException()
-
-        performDeleteNote().andDocumentError(
-            409,
-            "MEETING_IN_PROGRESS",
-            "deleteNote_MeetingInProgressException",
-            "노트 삭제",
-            "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
-            pathParameters = listOf(noteIdParameter()),
-        )
-    }
-
-    @Test
-    @WithMockMember
-    fun `승인 근거가 된 회의는 삭제할 수 없다`() {
-        every { deleteNoteService(any(), any()) } throws NoteApprovedException()
-
-        performDeleteNote().andDocumentError(
-            409,
-            "NOTE_APPROVED",
-            "deleteNote_NoteApprovedException",
-            "노트 삭제",
-            "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
-            pathParameters = listOf(noteIdParameter()),
-        )
-    }
-
-    @Test
-    @WithMockMember
-    fun `분석이 끝난 회의는 삭제할 수 없다`() {
-        every { deleteNoteService(any(), any()) } throws NoteAnalyzedException()
-
-        performDeleteNote().andDocumentError(
-            409,
-            "NOTE_ANALYZED",
-            "deleteNote_NoteAnalyzedException",
-            "노트 삭제",
-            "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
-            pathParameters = listOf(noteIdParameter()),
-        )
     }
 
     private fun performCreateNote(content: String = validNoteRequest()): ResultActions = mockMvc.perform(
@@ -507,6 +523,48 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             .contentType(MediaType.APPLICATION_JSON)
             .accept(MediaType.APPLICATION_JSON)
             .content(content),
+    )
+
+    private fun performUpdateContext(
+        content: String = """{"topic":"분기 로드맵 점검","background":"3분기 출시 일정과 담당자를 정한다."}""",
+    ) = mockMvc.perform(
+        put("/v1/notes/{noteId}/context", DocsFixtures.NOTE_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .accept(MediaType.APPLICATION_JSON)
+            .content(content),
+    )
+
+    private fun ResultActions.andDocumentContextError(status: Int, code: String, suffix: String) = andDocumentError(
+        status,
+        code,
+        "updateNoteContext_$suffix",
+        CONTEXT_SUMMARY,
+        CONTEXT_DESCRIPTION,
+        "NoteContextRequest",
+        listOf(noteIdParameter()),
+        contextRequestFields(),
+    )
+
+    private fun contextCommand() = UpdateNoteContextCommand(
+        DocsFixtures.MEMBER_ID,
+        DocsFixtures.NOTE_ID,
+        "분기 로드맵 점검",
+        "3분기 출시 일정과 담당자를 정한다.",
+    )
+
+    private fun contextRequestFields(): List<FieldDescriptor> = listOf(
+        fieldWithPath("topic")
+            .description("회의 주제(한 줄, 200자). 생략하거나 비우면 지워진다")
+            .docsField(JsonFieldType.STRING, optional = true, nullable = true, example = "분기 로드맵 점검", maxLength = 200),
+        fieldWithPath("background")
+            .description("회의 배경(여러 줄, 1,000자). 생략하거나 비우면 지워진다")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                example = "3분기 출시 일정과 담당자를 정한다.",
+                maxLength = 1000,
+            ),
     )
 
     private fun performDeleteNote(noteId: String = DocsFixtures.NOTE_ID): ResultActions = mockMvc.perform(
@@ -639,6 +697,8 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.OCCURRED_AT,
         meetingStartedBy(),
         participants(),
+        contextTopic = "분기 로드맵 점검",
+        contextBackground = "3분기 출시 일정과 담당자를 정한다.",
     )
 
     private fun notStartedNoteResult() = NoteResult(
@@ -656,6 +716,8 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         null,
         null,
         participants(),
+        contextTopic = "분기 로드맵 점검",
+        contextBackground = "3분기 출시 일정과 담당자를 정한다.",
     )
 
     private fun noteProjection() = NoteListProjection(
@@ -705,6 +767,10 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         ),
     )
 }
+
+private const val CONTEXT_SUMMARY = "회의 맥락 수정"
+private const val CONTEXT_DESCRIPTION =
+    "회의의 주제와 배경을 통째로 바꾼다(앞뒤 공백은 지우고 빈 값은 비운다). 종료된 회의는 409 MEETING_ALREADY_ENDED. 열린 전사 연결에는 반영되지 않고 다음 연결(재연결·재개)부터 전사 인식에 쓰인다."
 
 private const val PAGING_DESCRIPTION =
     "limit 과 (afterSortedAt, afterNoteId) 커서로 쪽을 끊을 수 있다. 커서는 둘을 함께 보내며, 유효한 커서 값 중 하나만 오면 처음부터 읽는다(범위 밖 시각은 먼저 400). limit 이 없으면 커서 뒤의 전건을 돌려준다."

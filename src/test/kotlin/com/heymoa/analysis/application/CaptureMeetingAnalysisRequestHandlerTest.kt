@@ -6,12 +6,14 @@ import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.MeetingAnalysisPayloadFactory
 import com.heymoa.diarization.application.DiarizationViewQueryDao
+import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.shared.application.dto.MeetingAnalysisFlow
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.MeetingAnalysisRegionState
 import com.heymoa.shared.infra.AnalysisProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -38,7 +40,7 @@ class CaptureMeetingAnalysisRequestHandlerTest :
         val requests = mockk<MeetingAnalysisRequestRepository>(relaxed = true)
         val outbox = mockk<OutboxEventRepository>()
         val notes = mockk<NoteRepository>()
-        val flow = mockk<ReadMeetingAnalysisFlowHandler>()
+        val flow = mockk<ReadMeetingAnalysisFlowHandler> { every { relationsRetryable(any()) } returns false }
         val diarizations = mockk<DiarizationViewQueryDao> { every { jobStatus(any()) } returns null }
 
         fun flowOf(status: MeetingAnalysisFlowStatus) = MeetingAnalysisFlow(status, emptyList())
@@ -61,13 +63,19 @@ class CaptureMeetingAnalysisRequestHandlerTest :
             mockk<ReadPriorNotesHandler> { every { read(NOTE_ID) } returns emptyList() },
             mockk<ApplicationEventPublisher>(relaxed = true),
             Clock.fixed(NOW, ZoneOffset.UTC),
+            mockk<com.heymoa.shared.application.ProjectReader> {
+                every { findByIdForUpdate(any()) } returns mockk()
+            },
         )
 
         beforeTest {
             clearMocks(requests, outbox, notes, flow, answers = false)
             saved.clear()
+            every { flow.relationsRetryable(any()) } returns false
+            every { diarizations.jobStatus(any()) } returns null
             every { outbox.save(capture(saved)) } answers { firstArg() }
             every { notes.findByIdForUpdate(NOTE_ID) } returns mockk()
+            every { notes.findById(NOTE_ID) } returns mockk { every { projectId } returns "project" }
             every { requests.findLatestByNoteIdRequesting(NOTE_ID, any()) } returns null
             every { requests.findLatestPrimaryByNoteId(NOTE_ID) } returns null
         }
@@ -122,6 +130,41 @@ class CaptureMeetingAnalysisRequestHandlerTest :
             }
         }
 
+        describe("요청 B 의 두 영역이 모두 실패하면") {
+            it("관계만 반복하지 않고 담당도 포함한 요청 B 를 다시 보관한다") {
+                every { flow.flow(NOTE_ID) } returns MeetingAnalysisFlow(
+                    MeetingAnalysisFlowStatus.REVIEWABLE,
+                    listOf(
+                        MeetingAnalysisFlow.Region(
+                            MeetingAnalysisRegion.ITEM_ENRICHMENT,
+                            MeetingAnalysisRegionState.FAILED,
+                        ),
+                    ),
+                )
+                every { flow.relationsRetryable(NOTE_ID) } returns true
+                every { diarizations.jobStatus(NOTE_ID) } returns mockk {
+                    every { outcome } returns DiarizationOutcome.SUCCEEDED
+                }
+                every { requests.findLatestPrimaryByNoteId(NOTE_ID) } returns
+                    MeetingAnalysisRequest.create(
+                        "0HZX2K7M9Q4AA",
+                        NOTE_ID,
+                        USER_ID,
+                        "{}",
+                        MeetingAnalysisStage.SUMMARY_FIRST.regions,
+                    )
+                val request = slot<MeetingAnalysisRequest>()
+                every { requests.save(capture(request)) } answers { firstArg() }
+
+                handler.retryable(USER_ID, NOTE_ID, REQUEST_ID)
+
+                request.captured.requestedRegions shouldBe listOf(
+                    MeetingAnalysisRegion.RELATIONS,
+                    MeetingAnalysisRegion.ITEM_ENRICHMENT,
+                )
+            }
+        }
+
         describe("요청 B 는") {
             it("판 2 요청 A 가 있고 요청 B 가 없을 때만 보관한다") {
                 every { requests.findLatestPrimaryByNoteId(NOTE_ID) } returns
@@ -136,7 +179,13 @@ class CaptureMeetingAnalysisRequestHandlerTest :
                 handler.automatic(USER_ID, NOTE_ID, REQUEST_ID, MeetingAnalysisStage.ITEM_ENRICHMENT) shouldBe true
 
                 every { requests.findLatestByNoteIdRequesting(NOTE_ID, MeetingAnalysisRegion.ITEM_ENRICHMENT) } returns
-                    mockk()
+                    MeetingAnalysisRequest.create(
+                        REQUEST_ID,
+                        NOTE_ID,
+                        USER_ID,
+                        "{}",
+                        MeetingAnalysisStage.ITEM_ENRICHMENT.regions,
+                    )
                 handler.automatic(USER_ID, NOTE_ID, REQUEST_ID, MeetingAnalysisStage.ITEM_ENRICHMENT) shouldBe false
             }
 

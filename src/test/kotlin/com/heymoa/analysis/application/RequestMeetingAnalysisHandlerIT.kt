@@ -190,12 +190,12 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(flow.status).isEqualTo(MeetingAnalysisFlowStatus.REVIEWABLE)
         assertThat(flow.regions.single { it.region == MeetingAnalysisRegion.RELATIONS }.state)
             .isEqualTo(MeetingAnalysisRegionState.PENDING)
-        assertThat(flows.relationsRetryPending(f.noteId)).isTrue()
+        assertThat(flows.relationsPending(f.noteId)).isTrue()
         // 재요청이 아직 답하지 않았으면 다시 요청할 실패가 없습니다
         assertThat(handler.retryRelations(f.noteId)).isNull()
 
         settle(first, """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"x"}}""")
-        assertThat(flows.relationsRetryPending(f.noteId)).isFalse()
+        assertThat(flows.relationsPending(f.noteId)).isFalse()
         val second = requireNotNull(handler.retryRelations(f.noteId))
         settle(second, """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"x"}}""")
 
@@ -213,8 +213,44 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(requests.countRelationsRetries(f.noteId)).isZero()
     }
 
+    @Test
+    fun `담당만 재시도하면 성공한 옛 요청 A 의 관계를 계속 조회한다`() {
+        val f = endedMeeting()
+        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
+        val primary = fixtures.meetingAnalysisV2(
+            f.note,
+            f.userId,
+            listOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS),
+            """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"v",""" +
+                """"result":{"headline":null,"decisions":[],"sections":[]}}""",
+            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"v",""" +
+                """"result":{"projectRelations":[],"taskChanges":[]}}""",
+        )
+        fixtures.meetingAnalysisV2(
+            f.note,
+            f.userId,
+            listOf(MeetingAnalysisRegion.ITEM_ENRICHMENT),
+            """{"region":"ITEM_ENRICHMENT","status":"FAILED","error":{"code":"MODEL","message":"x"}}""",
+        )
+        val before = requests.findLatestByNoteIdRequesting(f.noteId, MeetingAnalysisRegion.RELATIONS)
+
+        val retryId = handler.requestNowRetryable(f.userId, f.noteId)
+
+        assertThat(requests.findById(retryId)?.requestedRegions).containsExactly(MeetingAnalysisRegion.ITEM_ENRICHMENT)
+        settle(
+            retryId,
+            """{"region":"ITEM_ENRICHMENT","status":"FAILED","error":{"code":"MODEL","message":"x"}}""",
+        )
+        val after = requests.findLatestByNoteIdRequesting(f.noteId, MeetingAnalysisRegion.RELATIONS)
+        assertThat(after?.id).isEqualTo(primary.id)
+        assertThat(after?.callbackBody).isEqualTo(before?.callbackBody)
+        assertThat(flows.flow(f.noteId).regions.single { it.region == MeetingAnalysisRegion.RELATIONS }.state)
+            .isEqualTo(MeetingAnalysisRegionState.SUCCEEDED)
+    }
+
     /** 요약은 성공하고 프로젝트 대비만 [code] 로 실패해 종결된 판 2 요청 A. */
     private fun summaryFirstWithFailedRelations(f: MemberWithNote, code: String) {
+        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
         val requestId = TSID.Factory.getTsid().toString()
         val body = """{"schemaVersion":2,"requestId":"$requestId","requestedRegions":["SUMMARY","RELATIONS"],""" +
             """"inputs":{"noteId":"${f.noteId}","projectId":"${f.projectId}","proposals":[],"utterances":[]}}"""

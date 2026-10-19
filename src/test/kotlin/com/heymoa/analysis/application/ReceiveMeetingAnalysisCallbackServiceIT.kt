@@ -2,18 +2,24 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisRelationsFailedEvent
 import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
+import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
+import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
+import com.heymoa.diarization.application.DiarizationJobRepository
+import com.heymoa.diarization.domain.DiarizationJob
+import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.AgendaRepository
 import com.heymoa.note.application.NoteAgendasHandler
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.project.application.ProjectKnowledgeRepository
+import com.heymoa.project.application.ProjectMeetingLinksHandler
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
@@ -27,6 +33,7 @@ import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
+import com.heymoa.shared.domain.MeetingAnalysisRegionState
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.shared.infra.AnalysisRequestMetrics
@@ -40,8 +47,10 @@ import io.hypersistence.tsid.TSID
 import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Test
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.transaction.PlatformTransactionManager
@@ -50,9 +59,15 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.ObjectNode
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @RecordApplicationEvents
 class ReceiveMeetingAnalysisCallbackServiceIT(
@@ -84,7 +99,173 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private val changed: PublishMeetingAnalysisChangedHandler,
     private val agendaHandler: NoteAgendasHandler,
     private val agendas: AgendaRepository,
+    private val summary: GetMeetingReviewSummaryService,
+    private val links: ProjectMeetingLinksHandler,
+    private val diarizations: DiarizationJobRepository,
+    private val prior: ReadPriorNotesHandler,
+    private val jdbc: JdbcTemplate,
+    private val updateReview: UpdateMeetingReviewItemService,
 ) : AbstractIntegrationTest() {
+    @Test
+    fun `담당 선도착 뒤 요약과 관계를 누적 수신해 정리와 안건 사슬과 강약 관계를 재조회한다`() {
+        fun id() = TSID.Factory.getTsid().toString()
+        val tx = TransactionTemplate(transactions)
+        val f = fixtures.memberWithNote()
+        f.note.startMeetingBy(f.userId)
+        f.note.endMeeting(Instant.now())
+        notes.save(f.note)
+        val proposals = fixtures.proposals(
+            f.noteId,
+            ProposalKind.ACTION_ITEM to "옛 작업을 진행한다",
+            ProposalKind.DECISION to "옛 작업을 하지 않는다",
+        )
+        val first = proposals[0]
+        val second = proposals[1]
+        val task = fixtures.task(f.projectId, "이어서 확인할 작업")
+        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED, null) })
+        jdbc.update("update notes set title = '' where id = ?", f.noteId)
+        val a = id()
+        val b = id()
+        assertThat(capture.automatic(f.userId, f.noteId, a, MeetingAnalysisStage.SUMMARY_FIRST)).isTrue()
+        assertThat(capture.automatic(f.userId, f.noteId, b, MeetingAnalysisStage.ITEM_ENRICHMENT)).isTrue()
+        assertThat(capture.automatic(f.userId, f.noteId, id(), MeetingAnalysisStage.ITEM_ENRICHMENT)).isFalse()
+        val runA = id()
+        val runB = id()
+        val enrichment = """{"region":"ITEM_ENRICHMENT","status":"SUCCEEDED",
+            "resultVersion":"${id()}",
+            "result":{"assignments":[]}}"""
+        fun callback(run: String, status: String, vararg regions: String) =
+            """{"schemaVersion":2,"runId":"$run","inputVersion":"input","status":"$status",
+                "regions":[${regions.joinToString(",")}]}"""
+        fun send(requestId: String, body: String) = receive(requestId, callbackReader.read(requestId, body))
+        send(b, callback(runB, "RUNNING", enrichment))
+        assertThat(flow.flow(f.noteId).regions.associate { it.region to it.state })
+            .containsEntry(MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegionState.PENDING)
+            .containsEntry(MeetingAnalysisRegion.ITEM_ENRICHMENT, MeetingAnalysisRegionState.SUCCEEDED)
+        val summaryRegion = """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"${id()}",
+            "result":{
+            "asOfSequence":2,"headline":"작업 방향을 정했다","abstract":"기존 작업을 검토했다. 팀은 해당 작업을 중단하기로 했다.",
+            "decisions":[],"sections":[
+              {"ref":"a1","title":"기존 작업","completed":false,"proposalIds":["${first.proposalId}"],
+                "summary":"진행하던 작업을 확인했다.","description":[],"conclusions":[],"openItems":[]},
+              {"ref":"a2","title":"작업 중단","completed":true,"proposalIds":["${second.proposalId}"],
+                "summary":"작업을 중단하기로 했다.","description":[],"conclusions":[],"openItems":[]}],
+            "agendaLinks":[{"source":{"ref":"a2"},"target":{"noteId":"${f.noteId}","ref":"a1"}},
+              {"source":{"ref":"a1"},"target":{"noteId":"${f.noteId}","ref":"a2"}}]}}"""
+        val aRunning = callback(runA, "RUNNING", summaryRegion)
+        send(a, aRunning)
+        assertThat(notes.findById(f.noteId)?.title).isEqualTo("작업 방향을 정했다")
+        tx.executeWithoutResult {
+            val edited = requireNotNull(notes.findByIdForUpdate(f.noteId))
+            edited.updateTitle("사람이 고친 제목")
+            notes.save(edited)
+        }
+        send(a, callback(runA, "TERMINAL", summaryRegion))
+        val rows = agendas.findAllByNoteId(f.noteId)
+        assertThat(summary(f.userId, f.noteId).lead.map { it.text })
+            .containsExactly("기존 작업을 검토했다. 팀은 해당 작업을 중단하기로 했다.")
+        assertThat(callbackReader.overview(requireNotNull(requests.findById(a)?.callbackBody)))
+            .isEqualTo("기존 작업을 검토했다. 팀은 해당 작업을 중단하기로 했다.")
+        assertThat(notes.findById(f.noteId)?.title).isEqualTo("사람이 고친 제목")
+        val relationRegion = """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"${id()}",
+            "result":{
+            "projectRelations":[],"taskChanges":[],"agendaLinks":[],
+            "conflicts":[{"source":{"proposalId":"${second.proposalId}","revision":1},
+                "target":{"noteId":"${f.noteId}","proposalId":"${first.proposalId}","revision":1},
+                "kind":"CANCELS","reason":"해당 작업을 하지 않기로 했다","evidenceSequences":[2]}],
+            "meetingLinks":[{"source":{"proposalId":"${second.proposalId}","revision":1},
+                "target":{"type":"APPROVED","itemId":"${task.id}","revision":1},
+                "kind":"SUCCEEDS","reason":"다음 작업에서 이어 확인한다","evidenceSequences":[2]},
+                {"source":{"proposalId":"${second.proposalId}","revision":1},
+                "target":{"noteId":"${f.noteId}","proposalId":"${id()}","revision":1},
+                "kind":"SUCCEEDS","reason":"사라진 대상","evidenceSequences":[]},
+                {"source":{"proposalId":"${second.proposalId}","revision":1},
+                "target":{"noteId":"${f.noteId}","proposalId":"${first.proposalId}","revision":0},
+                "kind":"SUCCEEDS","reason":"잘못된 판","evidenceSequences":[]},
+                {"source":{"proposalId":"${second.proposalId}","revision":1},
+                "target":{"type":"APPROVED","itemId":"${task.id}","revision":0},
+                "kind":"SUCCEEDS","reason":"승격 대상의 잘못된 판","evidenceSequences":[]}]}}"""
+        val terminalB = callback(runB, "TERMINAL", enrichment, relationRegion)
+        send(b, terminalB)
+        send(b, terminalB)
+        send(a, aRunning)
+        task.revise(1, task.values().copy(content = "사람이 고친 작업"))
+        knowledge.saveTask(task)
+        val result = links.read(f.projectId, f.noteId)
+        assertThat(result.conflicts.single().kind).isEqualTo("CANCELS")
+        assertThat(result.conflicts.single().target.proposalId).isEqualTo(first.proposalId)
+        assertThat(result.meetingLinks.single().kind).isEqualTo("SUCCEEDS")
+        assertThat(result.meetingLinks.single().target.itemId).isEqualTo(task.id)
+        assertThat(result.meetingLinks.single().target.revision).isEqualTo(1)
+        assertThat(result.meetingLinks.single().target.content).isEqualTo("이어서 확인할 작업")
+        assertThat(result.agendaLinks.single().source.agendaId).isEqualTo(rows[1].id)
+        assertThat(result.agendaLinks.single().target.agendaId).isEqualTo(rows[0].id)
+        assertThat(flow.flow(f.noteId).regions.map { it.state }).containsOnly(MeetingAnalysisRegionState.SUCCEEDED)
+        assertThat(agendas.findAllByNoteId(f.noteId).map { it.id }).containsExactlyElementsOf(rows.map { it.id })
+        val next = fixtures.note(f.project)
+        val previous = tx.execute { prior.read(requireNotNull(next.id)) }.single()
+        assertThat(previous.previousAgendas[rows[1].id]?.agendaId).isEqualTo(rows[0].id)
+    }
+
+    @Test
+    fun `늦은 구형 요청의 요약과 담당 콜백이 사람 수정과 겹쳐도 교착하지 않는다`() {
+        val meeting = meeting()
+        val tx = TransactionTemplate(transactions)
+        val review = tx.execute { createReview.ensure(meeting.noteId) }
+        val item = review.items.first()
+        jdbc.update(
+            "update meeting_analysis_requests set created_at = now() - interval '20 minutes' where id = ?",
+            meeting.requestId,
+        )
+        val body = """{"schemaVersion":2,"runId":"${TSID.Factory.getTsid()}","inputVersion":"input",
+            "status":"TERMINAL","regions":[
+            {"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"x"}},
+            {"region":"EVALUATION","status":"FAILED","error":{"code":"MODEL","message":"x"}},
+            {"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}",
+                "result":{"headline":"요약","decisions":[],"sections":[]}},
+            {"region":"ITEM_ENRICHMENT","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}",
+                "result":{"assignments":[]}}]}"""
+        val command = callbackReader.read(meeting.requestId, body)
+        val callbackPid = AtomicInteger()
+        val started = CountDownLatch(1)
+        val pool = Executors.newSingleThreadExecutor()
+        var callback: Future<*>? = null
+        try {
+            tx.executeWithoutResult {
+                notes.findByIdForUpdate(meeting.noteId)
+                val editorPid = jdbc.queryForObject("select pg_backend_pid()", Int::class.java)!!
+                callback = pool.submit {
+                    tx.executeWithoutResult {
+                        callbackPid.set(jdbc.queryForObject("select pg_backend_pid()", Int::class.java)!!)
+                        started.countDown()
+                        receive(meeting.requestId, command)
+                    }
+                }
+                check(started.await(10, TimeUnit.SECONDS))
+                await().atMost(Duration.ofSeconds(10)).until {
+                    jdbc.queryForObject(
+                        "select ? = any(pg_blocking_pids(?))",
+                        Boolean::class.java,
+                        editorPid,
+                        callbackPid.get(),
+                    ) == true
+                }
+                updateReview(
+                    meeting.userId,
+                    meeting.noteId,
+                    item.itemId,
+                    UpdateMeetingReviewItemCommand(review.revision, item.revision, content = "사람이 수정한 내용"),
+                )
+            }
+            checkNotNull(callback).get(10, TimeUnit.SECONDS)
+        } finally {
+            pool.shutdownNow()
+            check(pool.awaitTermination(10, TimeUnit.SECONDS))
+        }
+        assertThat(reviews.findByNoteId(meeting.noteId)?.items?.first()?.content).isEqualTo("사람이 수정한 내용")
+        assertThat(requests.findById(meeting.requestId)?.lateCallbackAt).isNotNull()
+    }
+
     @Test
     fun `한도를 넘긴 뒤 온 콜백은 그대로 수락하고 지각 시각만 적으며 흐름 판정은 검토 가능입니다`() {
         val meeting = meeting()

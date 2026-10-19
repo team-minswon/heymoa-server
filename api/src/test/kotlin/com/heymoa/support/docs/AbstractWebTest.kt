@@ -82,6 +82,9 @@ import com.heymoa.diarization.application.AssignNoteSpeakerService
 import com.heymoa.diarization.application.AssignNoteSpeakersService
 import com.heymoa.diarization.application.AssignSegmentSpeakerService
 import com.heymoa.diarization.presentation.api.PyannoteWebhookController
+import com.heymoa.feedback.application.CreateFeedbackService
+import com.heymoa.feedback.application.ListMyFeedbacksService
+import com.heymoa.feedback.application.MarkFeedbackAnswersSeenService
 import com.heymoa.integration.application.CompleteToolConnectionService
 import com.heymoa.integration.application.DesktopConnectionPort
 import com.heymoa.integration.application.DisconnectToolService
@@ -103,6 +106,7 @@ import com.heymoa.note.application.ReplaceNoteParticipantsService
 import com.heymoa.note.application.SendNoteResultMailService
 import com.heymoa.note.application.SendNoteShareMailService
 import com.heymoa.note.application.SettleNoteAgendasService
+import com.heymoa.note.application.UpdateNoteContextService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.notification.application.GetNotificationsService
 import com.heymoa.notification.application.MarkNotificationReadService
@@ -112,6 +116,7 @@ import com.heymoa.project.application.CreateProjectTaskService
 import com.heymoa.project.application.DeleteProjectService
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
 import com.heymoa.project.application.GetAgentTasksService
+import com.heymoa.project.application.GetNoteDeletionReconnectionService
 import com.heymoa.project.application.GetProjectAnalysisRequestBodyService
 import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
@@ -124,9 +129,11 @@ import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.PatchProjectTaskHandler
 import com.heymoa.project.application.ReadProjectConceptSummaryService
+import com.heymoa.project.application.ReceiveNoteDeletionReconnectionService
 import com.heymoa.project.application.ReceiveProjectSummaryCallbackService
 import com.heymoa.project.application.UpdateProjectService
 import com.heymoa.project.application.UpdateProjectTaskService
+import com.heymoa.project.infra.ai.NoteDeletionReconnectionJsonCodec
 import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
 import com.heymoa.proposal.application.AppendRelationEventsService
@@ -148,21 +155,27 @@ import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.user.application.GetCurrentUserInfoService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationByTokenService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationService
+import com.heymoa.workspace.application.AddWorkspaceTermService
+import com.heymoa.workspace.application.AddWorkspaceTermsService
 import com.heymoa.workspace.application.CancelWorkspaceInvitationService
 import com.heymoa.workspace.application.ChangeWorkspaceMemberRoleService
 import com.heymoa.workspace.application.CreateWorkspaceInvitationService
 import com.heymoa.workspace.application.CreateWorkspaceService
 import com.heymoa.workspace.application.DeclineWorkspaceInvitationService
 import com.heymoa.workspace.application.DeleteWorkspaceGuestService
+import com.heymoa.workspace.application.DeleteWorkspaceTermService
 import com.heymoa.workspace.application.GetWorkspaceGuestsService
 import com.heymoa.workspace.application.GetWorkspaceInvitationsService
 import com.heymoa.workspace.application.GetWorkspaceMembersService
 import com.heymoa.workspace.application.GetWorkspaceService
+import com.heymoa.workspace.application.GetWorkspaceTermsService
 import com.heymoa.workspace.application.GetWorkspacesService
 import com.heymoa.workspace.application.LeaveWorkspaceService
 import com.heymoa.workspace.application.LinkWorkspaceGuestService
 import com.heymoa.workspace.application.PreviewWorkspaceGuestLinkService
 import com.heymoa.workspace.application.RemoveWorkspaceMemberService
+import com.heymoa.workspace.application.RenameWorkspaceGuestService
+import com.heymoa.workspace.application.RenameWorkspaceMemberService
 import com.heymoa.workspace.application.UpdateWorkspaceService
 import com.ninjasquad.springmockk.MockkBean
 import com.ninjasquad.springmockk.MockkSpyBean
@@ -219,6 +232,8 @@ import tools.jackson.databind.ObjectMapper
         AssignSegmentSpeakerService::class,
         AssigneeHandler::class,
         BatchPatchMeetingReviewItemsService::class,
+        AddWorkspaceTermService::class,
+        AddWorkspaceTermsService::class,
         CancelAgentChatTurnService::class,
         CancelWorkspaceInvitationService::class,
         ChangeWorkspaceAgentAccessService::class,
@@ -236,6 +251,7 @@ import tools.jackson.databind.ObjectMapper
         DeleteNoteService::class,
         DeleteProjectService::class,
         DeleteWorkspaceGuestService::class,
+        DeleteWorkspaceTermService::class,
         DenyAgentOAuthConsentService::class,
         DisconnectToolService::class,
         EndMeetingService::class,
@@ -276,8 +292,13 @@ import tools.jackson.databind.ObjectMapper
         GetNoteTidyStatusService::class,
         GetNoteTranscriptService::class,
         GetNotesService::class,
+        CreateFeedbackService::class,
+        ListMyFeedbacksService::class,
+        MarkFeedbackAnswersSeenService::class,
         GetNotificationsService::class,
         GetProjectAnalysisRequestBodyService::class,
+        GetNoteDeletionReconnectionService::class,
+        ReceiveNoteDeletionReconnectionService::class,
         GetProjectKnowledgeChangesService::class,
         GetProjectKnowledgeService::class,
         GetProjectMeetingLinksService::class,
@@ -296,6 +317,7 @@ import tools.jackson.databind.ObjectMapper
         GetTranscriptionSessionService::class,
         GetWorkspaceAgentDelegationsService::class,
         GetWorkspaceGuestsService::class,
+        GetWorkspaceTermsService::class,
         GetWorkspaceInvitationsService::class,
         GetWorkspaceMembersService::class,
         GetWorkspaceNotesService::class,
@@ -320,6 +342,8 @@ import tools.jackson.databind.ObjectMapper
         ReceiveProjectSummaryCallbackService::class,
         RefreshTokensService::class,
         RemoveWorkspaceMemberService::class,
+        RenameWorkspaceGuestService::class,
+        RenameWorkspaceMemberService::class,
         ReplaceNoteGuestParticipantsService::class,
         ReplaceNoteParticipantsService::class,
         ReplacementTargetHandler::class,
@@ -336,6 +360,7 @@ import tools.jackson.databind.ObjectMapper
         StartToolConnectionService::class,
         StartTranscriptionSessionService::class,
         UpdateMeetingReviewItemService::class,
+        UpdateNoteContextService::class,
         UpdateNoteService::class,
         UpdateProjectService::class,
         UpdateProjectTaskService::class,
@@ -372,6 +397,7 @@ import tools.jackson.databind.ObjectMapper
     MeetingAnalysisResponseReader::class,
     ProjectAnalysisCallbackReader::class,
     ProjectAnalysisResponseReader::class,
+    NoteDeletionReconnectionJsonCodec::class,
 )
 abstract class AbstractWebTest {
     @Autowired

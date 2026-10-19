@@ -81,7 +81,7 @@ class PatchMeetingReviewItemHandler(
         if (assignee != null && !assignees.assignableOnNote(userId, noteId, assignee)) {
             throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_UNKNOWN)
         }
-        requireDecisionsAllowed(noteId, item, command.decisions)
+        requireDecisionsAllowed(userId, noteId, item, command.decisions)
         val changed = item.copy(
             content = command.content ?: item.content,
             included = command.included ?: item.included,
@@ -102,27 +102,72 @@ class PatchMeetingReviewItemHandler(
         review.items.singleOrNull { it.itemId == itemId } ?: throw MeetingReviewNotFoundException()
 
     /** 선택은 그 항목의 현재 제안에만 둡니다. 대체는 끝내기·유지, 기존 할 일 변경은 반영·유지만 받습니다. */
-    private fun requireDecisionsAllowed(noteId: String, item: MeetingReviewItem, changes: List<DecisionChange>) {
+    private fun requireDecisionsAllowed(
+        userId: String,
+        noteId: String,
+        item: MeetingReviewItem,
+        changes: List<DecisionChange>,
+    ) {
         if (changes.isEmpty()) return
+        val removable = item.decisions.map { it.targetId }.toSet()
         val suggested = suggestions.suggestions(noteId, listOf(item))[item.itemId]
         val replacements = suggested?.replacements.orEmpty().map { it.target.itemId }.toSet()
-        val taskChanges = suggested?.taskChanges.orEmpty().map { it.target.itemId }.toSet()
+        val taskChanges = suggested?.taskChanges.orEmpty().associateBy { it.target.itemId }
         reject(
             MeetingReviewRejectReason.DECISION_TARGET_UNKNOWN to
-                changes.any { it.targetId !in replacements && it.targetId !in taskChanges },
-            MeetingReviewRejectReason.DECISION_NOT_ALLOWED to changes.any {
-                (it.targetId in replacements && it.decision == MeetingSuggestionDecision.APPLIED) ||
-                    (it.targetId in taskChanges && it.decision == MeetingSuggestionDecision.END)
-            },
+                changes.any {
+                    it.targetId !in replacements && it.targetId !in taskChanges &&
+                        !(it.decision == null && it.targetId in removable)
+                },
         ) { MeetingReviewInvalidException(it) }
+        changes.forEach { change ->
+            val allowed = if (change.targetId in replacements) {
+                setOf(null, MeetingSuggestionDecision.END, MeetingSuggestionDecision.KEEP)
+            } else {
+                setOf(
+                    null,
+                    MeetingSuggestionDecision.APPLY,
+                    MeetingSuggestionDecision.APPLIED,
+                    MeetingSuggestionDecision.KEEP,
+                )
+            }
+            val previous = item.decisions.singleOrNull { it.targetId == change.targetId }
+            if (change.decision !in allowed ||
+                (previous?.decision == MeetingSuggestionDecision.APPLIED && change.decision != previous.decision)
+            ) {
+                throw MeetingReviewInvalidException(MeetingReviewRejectReason.DECISION_NOT_ALLOWED)
+            }
+            val draft = change.taskChange
+            if (draft == null) {
+                if (change.decision == MeetingSuggestionDecision.APPLY) {
+                    throw MeetingReviewInvalidException(MeetingReviewRejectReason.DECISION_NOT_ALLOWED)
+                }
+                return@forEach
+            }
+            val target = taskChanges[change.targetId]?.target
+            if (change.decision !in setOf(MeetingSuggestionDecision.APPLY, MeetingSuggestionDecision.KEEP) ||
+                target == null || draft.expectedRevision != target.revision
+            ) {
+                throw MeetingReviewInvalidException(MeetingReviewRejectReason.DECISION_NOT_ALLOWED)
+            }
+            val assignee = draft.assignee?.value
+            if (assignee != null && !assignees.assignableOnNote(userId, noteId, assignee)) {
+                throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_UNKNOWN)
+            }
+        }
     }
 
     private fun decided(current: List<ReviewDecision>, changes: List<DecisionChange>): List<ReviewDecision> {
-        val byTarget = current.associate { it.targetId to it.decision }.toMutableMap()
+        val byTarget = current.associateBy { it.targetId }.toMutableMap()
         changes.forEach { change ->
             val decision = change.decision
-            if (decision == null) byTarget.remove(change.targetId) else byTarget[change.targetId] = decision
+            if (decision == null) {
+                byTarget.remove(change.targetId)
+            } else {
+                val draft = change.taskChange ?: byTarget[change.targetId]?.taskChange
+                byTarget[change.targetId] = ReviewDecision(change.targetId, decision, draft)
+            }
         }
-        return byTarget.map { (targetId, decision) -> ReviewDecision(targetId, decision) }.sortedBy { it.targetId }
+        return byTarget.values.sortedBy { it.targetId }
     }
 }

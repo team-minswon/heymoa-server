@@ -1,11 +1,13 @@
 package com.heymoa.workspace.application
 
+import com.heymoa.shared.application.event.WorkspaceCreatedEvent
 import com.heymoa.workspace.application.dto.CreateWorkspaceCommand
 import com.heymoa.workspace.application.dto.CreateWorkspaceResult
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -13,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional
 class CreateWorkspaceService(
     private val workspaceRepository: WorkspaceRepository,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -28,6 +31,7 @@ class CreateWorkspaceService(
                 role = role,
             ),
         )
+        eventPublisher.publishEvent(WorkspaceCreatedEvent(workspaceId))
         log.info("워크스페이스 생성 완료: userId={}, workspaceId={}", command.userId, workspaceId)
         return CreateWorkspaceResult(
             workspaceId = workspaceId,

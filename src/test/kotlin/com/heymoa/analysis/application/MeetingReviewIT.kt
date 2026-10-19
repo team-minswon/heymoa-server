@@ -16,7 +16,6 @@ import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewDecision
 import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.NoteRepository
-import com.heymoa.note.application.exception.NoteAnalyzedException
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.ProposalViewerQueryDao
@@ -83,7 +82,7 @@ class MeetingReviewIT(
     }
 
     @Test
-    fun `제안에 없는 대상과 제안 종류에 맞지 않는 선택은 거절하고 반영 선택은 할 일을 바꾸지 않으며 null 은 선택을 지웁니다`() {
+    fun `제안에 맞지 않는 선택은 거절하고 이미 적용한 옛 이력은 업무를 바꾸거나 선택을 지우지 않는다`() {
         val s = suggestedMeeting()
         val cases = listOf(
             Triple(
@@ -121,13 +120,14 @@ class MeetingReviewIT(
         assertThat(requireNotNull(knowledge.findTask(s.f.projectId, s.task)).revision).isEqualTo(taskRevision)
         val action = applied.items.single { it.itemId == s.action.itemId }
         assertThat(action.decisions).containsExactly(ReviewDecision(s.task, MeetingSuggestionDecision.APPLIED))
-        val cleared = update(
-            s.userId,
-            s.noteId,
-            action.itemId,
-            command(applied.revision, action, listOf(DecisionChange(s.task, null))),
-        )
-        assertThat(cleared.items.single { it.itemId == action.itemId }.decisions).isEmpty()
+        assertThatThrownBy {
+            update(
+                s.userId,
+                s.noteId,
+                action.itemId,
+                command(applied.revision, action, listOf(DecisionChange(s.task, null))),
+            )
+        }.isInstanceOf(MeetingReviewInvalidException::class.java)
     }
 
     @Test
@@ -359,7 +359,7 @@ class MeetingReviewIT(
     }
 
     @Test
-    fun `검토본이 있는 노트는 삭제를 거부하고 검토본과 분석 요청을 남깁니다`() {
+    fun `검토본이 있는 노트도 검토본과 분석 요청을 함께 삭제한다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
@@ -367,10 +367,10 @@ class MeetingReviewIT(
         fixtures.meetingReview(f.noteId)
         val requestId = TSID.Factory.getTsid().toString()
         capture(f.userId, f.noteId, requestId)
-        assertThatThrownBy { deleteNote(f.userId, f.noteId) }.isInstanceOf(NoteAnalyzedException::class.java)
-        assertThat(notes.findById(f.noteId)).isNotNull()
-        assertThat(reviews.findByNoteId(f.noteId)).isNotNull()
-        assertThat(requests.findById(requestId)).isNotNull()
+        deleteNote(f.userId, f.noteId)
+        assertThat(notes.findById(f.noteId)).isNull()
+        assertThat(reviews.findByNoteId(f.noteId)).isNull()
+        assertThat(requests.findById(requestId)).isNull()
     }
 
     private data class SuggestedMeeting(

@@ -54,6 +54,7 @@ class TranscriptionStreamHandler(
     private val handoverHandler: TranscriptionHandoverHandler,
     private val persistTranscriptSegmentHandler: PersistTranscriptSegmentHandler,
     private val sonioxClient: SonioxRealtimeTranscriptionClient,
+    private val transcriptionContext: TranscriptionContextPort,
     private val properties: TranscriptionProperties,
     private val metrics: TranscriptionMetrics,
     private val eventPublisher: ApplicationEventPublisher,
@@ -95,6 +96,7 @@ class TranscriptionStreamHandler(
         clock,
         metrics,
         sonioxClient,
+        transcriptionContext,
         audioIngestHandler,
         lifecycleHandler,
         handoverHandler,
@@ -419,10 +421,28 @@ class TranscriptionStreamHandler(
                 LeaseState.HELD -> Unit
                 LeaseState.SUPERSEDED -> supersede(attachment)
                 LeaseState.CLOSED -> fold(attachment)
+                LeaseState.DELETED -> discardDeleted(attachment)
             }
         }
         if (flushing?.isAlive != true) {
             flushing = Thread.ofVirtual().name("transcription-flush").start(::flushDeferred)
+        }
+    }
+
+    /** 삭제된 회의의 메모리 버퍼를 올리지 않고 업체 연결과 소켓을 닫습니다. */
+    private fun discardDeleted(attachment: TranscriptionAttachment) {
+        if (!attachment.claim()) return
+        attachments.remove(attachment.sessionId, attachment)
+        attachment.durable?.abandon()
+        attachment.gaps.discard()
+        attachment.utterances.discard()
+        Thread.ofVirtual().name("transcription-deleted-${attachment.sessionId}").start {
+            windDown(attachment, terminal = true) { attachment.branch.close(waits.providerFinish) }
+            providerSentThrough.remove(attachment.sessionId)
+            attachment.emit(TranscriptionStreamEvent.Completed(attachment.sessionId))
+            attachment.sink.close()
+            orphans.remove(attachment)
+            ended(attachment, EndCause.CLOSED)
         }
     }
 
@@ -656,7 +676,12 @@ class TranscriptionStreamHandler(
             state,
             idleMs,
         )
-        if (state == LeaseState.SUPERSEDED) supersede(attachment) else fold(attachment)
+        when (state) {
+            LeaseState.SUPERSEDED -> supersede(attachment)
+            LeaseState.DELETED -> discardDeleted(attachment)
+            LeaseState.CLOSED -> fold(attachment)
+            LeaseState.HELD -> Unit
+        }
     }
 
     /**

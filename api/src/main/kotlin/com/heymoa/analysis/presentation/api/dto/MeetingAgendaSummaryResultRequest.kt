@@ -21,6 +21,8 @@ data class MeetingAgendaSummaryResultRequest(
     val decisions: List<@Valid Sentence>,
     val sections: List<@Valid Section>,
     @field:Min(0) val asOfSequence: Long? = null,
+    val abstract: String? = null,
+    val agendaLinks: List<@Valid MeetingPriorLinksResultRequest.AgendaLink>? = null,
 ) {
     /** [asOfSequence] 가 있으면 새 모양, 없으면 옛 모양입니다. 안건 없이 끝난 회의(빈 섹션)도 새 모양으로 받습니다. */
     @JsonIgnore
@@ -39,6 +41,8 @@ data class MeetingAgendaSummaryResultRequest(
         decisions.map { it.toSentence() },
         sections.map { it.toSection() },
         asOfSequence,
+        abstract?.trim()?.takeIf { it.isNotEmpty() },
+        agendaLinks?.map { it.toLink() },
     )
 
     data class Section(
@@ -53,7 +57,7 @@ data class MeetingAgendaSummaryResultRequest(
         @field:Size(max = 100) val ref: String? = null,
         val completed: Boolean = false,
         val proposalIds: List<String>? = null,
-        /** 안건 한 줄 요약. 새 모양만 싣고, 없거나 비었으면 null 로 저장합니다(web 은 null 이면 그 줄을 비웁니다). */
+        /** 안건 요약. 새 모양만 싣고, 없거나 비었으면 null 로 저장합니다(web 은 null 이면 그 줄을 비웁니다). */
         @field:Size(max = Agenda.MAX_CONTENT_LENGTH) val summary: String? = null,
     ) {
         /**

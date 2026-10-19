@@ -9,4 +9,7 @@ interface NoteShareMailPdfStore {
 
     /** 없는 키면 null 입니다. 수명 주기(30일)가 지운 뒤 DLQ 를 다시 흘리면 그렇습니다. */
     fun get(key: String): ByteArray?
+
+    /** 없는 키도 성공입니다. 실패는 호출자가 재시도합니다. */
+    fun delete(key: String)
 }

@@ -46,6 +46,7 @@ class GetAgentQuerySourcesServiceIT(
     private val segments: TranscriptSegmentRepository,
     private val updateTask: UpdateProjectTaskService,
     private val fixtures: Fixtures,
+    private val deleteNote: com.heymoa.note.application.DeleteNoteService,
     transactions: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     private val tx = TransactionTemplate(transactions)
@@ -260,5 +261,17 @@ class GetAgentQuerySourcesServiceIT(
         assertThatThrownBy { approved(f.projectId, outside.itemId, setOf(f.noteId), AgentKnowledgeSourceQuery()) }
             .isInstanceOf(AgentQueryItemNotFoundException::class.java)
         assertThat(historical.origins.items).isEmpty()
+    }
+
+    @Test
+    fun `출처 회의를 삭제해도 승인 항목의 출처 판을 null 회의로 조회한다`() {
+        val f = fixtures.memberWithNote()
+        val item = fixtures.approvedNodes(f, ProposalKind.DECISION to "보존할 승인 결정").single()
+        deleteNote(f.userId, f.noteId)
+        val result = approved(f.projectId, item.itemId, null, AgentKnowledgeSourceQuery())
+        assertThat(result.origins.items.single().content).isEqualTo("보존할 승인 결정")
+        assertThat(result.origins.items.single().noteId).isNull()
+        assertThat(result.origins.items.single().noteTitle).isNull()
+        assertThat(queries.sourcePage(f.projectId, item.itemId, setOf(f.noteId), null, 10)).isEmpty()
     }
 }

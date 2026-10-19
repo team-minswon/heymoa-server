@@ -9,6 +9,8 @@ import com.heymoa.analysis.application.dto.DecisionChange
 import com.heymoa.analysis.application.dto.DueChange
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
+import com.heymoa.analysis.domain.ReviewTaskChange
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
@@ -61,12 +63,43 @@ class UpdateMeetingReviewItemRequest(
         included,
         if (assigneeGiven) AssigneeChange(assignee?.toAssignee(noteId)) else null,
         if (dueGiven) DueChange(due) else null,
-        decisions.map { DecisionChange(it.targetId, it.decision) },
+        decisions.map { DecisionChange(it.targetId, it.decision, it.taskChange?.toChange(noteId)) },
     )
 
     /** 분석 제안 하나에 대한 선택. 대체 제안은 대상 노드 ID, 할 일 변경 제안은 대상 할 일 ID 로 가리킨다. null 이면 지운다. */
     data class DecisionRequest(
         val targetId: String,
         @param:JsonProperty(required = true) val decision: MeetingSuggestionDecision?,
-    )
+        @field:Valid val taskChange: TaskChangeRequest? = null,
+    ) {
+        @JsonIgnore
+        @AssertTrue(message = "APPLY에는 업무 변경 초안이 필요하며 초안은 APPLY·KEEP에서만 받습니다.")
+        fun isTaskChangeAllowed() = (decision != MeetingSuggestionDecision.APPLY || taskChange != null) &&
+            (
+                taskChange == null ||
+                    decision in setOf(MeetingSuggestionDecision.APPLY, MeetingSuggestionDecision.KEEP)
+                )
+    }
+
+    data class TaskChangeRequest(
+        @field:Min(1) val expectedRevision: Long,
+        val status: KnowledgeTaskStatus? = null,
+        @field:Valid val assignee: AssigneeValueRequest? = null,
+        val due: DueValueRequest? = null,
+    ) {
+        fun toChange(noteId: String) = ReviewTaskChange(
+            expectedRevision,
+            status,
+            assignee?.let { ReviewTaskChange.AssigneeValue(it.value?.toAssignee(noteId)) },
+            due?.let { ReviewTaskChange.DueValue(it.value) },
+        )
+    }
+
+    data class AssigneeValueRequest(@param:JsonProperty(required = true) val value: AssigneeRequest?) {
+        @JsonIgnore
+        @AssertTrue(message = "사람 담당은 id, 회의 라벨 담당은 label만 가집니다.")
+        fun isShapeValid() = value?.isShapeValid() != false
+    }
+
+    data class DueValueRequest(@param:JsonProperty(required = true) val value: LocalDate?)
 }

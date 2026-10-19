@@ -1,10 +1,13 @@
 package com.heymoa.analysis.infra.persistence
 
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
+import com.heymoa.analysis.domain.MeetingAnalysisRequestKind
 import com.heymoa.common.infra.persistence.AuditableJpaEntity
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
@@ -20,7 +23,14 @@ class MeetingAnalysisRequestEntity private constructor(
     /** 본문의 `requestedRegions` 와 같은 값이다. 영역을 요청한 최신 요청을 본문을 읽지 않고 고르려고 따로 둔다. */
     @Column(name = "requested_regions", columnDefinition = "TEXT", nullable = false, updatable = false)
     val requestedRegionNames: String,
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false)
+    val kind: MeetingAnalysisRequestKind = MeetingAnalysisRequestKind.ANALYSIS,
 ) : AuditableJpaEntity() {
+    @Column(length = 13, updatable = false)
+    var invalidatedByNoteId: String? = null
+        protected set
+
     @Column(length = 13)
     var runId: String? = null
         protected set
@@ -77,6 +87,8 @@ class MeetingAnalysisRequestEntity private constructor(
         settledAt = settledAt,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        inputInvalidated = invalidatedByNoteId != null,
+        kind = kind,
     )
 
     companion object {
@@ -88,6 +100,7 @@ class MeetingAnalysisRequestEntity private constructor(
             request.requestedBy,
             request.requestBody,
             request.requestedRegions.joinToString(REGION_SEPARATOR),
+            request.kind,
         ).also { it.reflect(request) }
     }
 }

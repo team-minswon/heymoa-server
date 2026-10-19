@@ -77,6 +77,10 @@
           "value": "true"
         },
         {
+          "name": "SONIOX_CONTEXT_MEETING_ENABLED",
+          "value": "true"
+        },
+        {
           "name": "ANALYSIS_PRIOR_NOTES",
           "value": "30"
         },
@@ -183,6 +187,10 @@
         {
           "name": "ANALYSIS_AI_CALLBACK_BASE_URL",
           "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:ANALYSIS_AI_CALLBACK_BASE_URL::"
+        },
+        {
+          "name": "ANALYSIS_FINAL_SUMMARY_INPUTS",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:ANALYSIS_FINAL_SUMMARY_INPUTS::"
         },
         {
           "name": "OTEL_EXPORTER_OTLP_HEADERS",

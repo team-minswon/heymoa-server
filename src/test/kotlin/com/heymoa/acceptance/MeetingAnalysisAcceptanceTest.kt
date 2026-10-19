@@ -35,7 +35,7 @@ class MeetingAnalysisAcceptanceTest(private val 분석: AnalysisSteps, private v
         val 요청A = 분석.분석을_요청한다(회의)
         분석.요청_본문을_받는다(요청A)
             .body("schemaVersion", equalTo(2))
-            .body("requestedRegions", contains("SUMMARY", "RELATIONS"))
+            .body("requestedRegions", contains("SUMMARY"))
             .body("inputs.speakers", empty<Any>())
 
         분석.콜백을_보낸다(요청A, 판2(RUNNING, 요약(할일.proposalId, 결정.proposalId))).statusCode(204)
@@ -45,13 +45,13 @@ class MeetingAnalysisAcceptanceTest(private val 분석: AnalysisSteps, private v
             .body("data.topics[0].relations.kind", contains("SUPPORTS"))
         분석.흐름을_조회한다(회의).body("data.status", equalTo("ANALYZING"))
 
-        분석.콜백을_보낸다(요청A, 판2(TERMINAL, 요약(할일.proposalId, 결정.proposalId), 관계())).statusCode(204)
+        분석.콜백을_보낸다(요청A, 판2(TERMINAL, 요약(할일.proposalId, 결정.proposalId))).statusCode(204)
         분석.흐름을_조회한다(회의).body("data.status", equalTo("REVIEWABLE"))
 
         분석.화자_분리를_마친_잡을_만든다(회의.noteId)
         val 요청B = 분석.분석을_요청한다(회의)
-        분석.요청_본문을_받는다(요청B).body("requestedRegions", contains("ITEM_ENRICHMENT"))
-        분석.콜백을_보낸다(요청B, 판2(TERMINAL, 담당(할일.proposalId, 회의.userId), runId = TSID.Factory.getTsid().toString()))
+        분석.요청_본문을_받는다(요청B).body("requestedRegions", contains("RELATIONS", "ITEM_ENRICHMENT"))
+        분석.콜백을_보낸다(요청B, 판2(TERMINAL, 관계(), 담당(할일.proposalId, 회의.userId), runId = TSID.Factory.getTsid().toString()))
             .statusCode(204)
 
         val 항목 = "data.items.find { it.originalProposalRef.proposalId == '${할일.proposalId}' }"
@@ -86,7 +86,7 @@ class MeetingAnalysisAcceptanceTest(private val 분석: AnalysisSteps, private v
         val (할일, 결정) = 명제
         분석.시작한_사람을_참여자로_둔다(회의)
         val 요청A = 분석.분석을_요청한다(회의)
-        분석.콜백을_보낸다(요청A, 판2(TERMINAL, 요약(할일.proposalId, 결정.proposalId), 관계())).statusCode(204)
+        분석.콜백을_보낸다(요청A, 판2(TERMINAL, 요약(할일.proposalId, 결정.proposalId))).statusCode(204)
 
         val 항목 = "data.items.find { it.originalProposalRef.proposalId == '${할일.proposalId}' }"
         val 처음 = 분석.검토본을_조회한다(회의).extract()
@@ -100,7 +100,7 @@ class MeetingAnalysisAcceptanceTest(private val 분석: AnalysisSteps, private v
 
         분석.화자_분리를_마친_잡을_만든다(회의.noteId)
         val 요청B = 분석.분석을_요청한다(회의)
-        분석.콜백을_보낸다(요청B, 판2(TERMINAL, 담당(할일.proposalId, null), runId = TSID.Factory.getTsid().toString()))
+        분석.콜백을_보낸다(요청B, 판2(TERMINAL, 관계(), 담당(할일.proposalId, null), runId = TSID.Factory.getTsid().toString()))
             .statusCode(204)
 
         분석.검토본을_조회한다(회의)

@@ -56,7 +56,7 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
             """
             {"schemaVersion":2,"runId":"${DocsFixtures.ANALYSIS_ID}","inputVersion":"input-version","status":"TERMINAL",
              "regions":[{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"${DocsFixtures.ANALYSIS_ID}",
-                         "result":{"headline":"배포 일정을 정했다","decisions":[],"sections":[]}},
+                         "result":{"headline":"배포 일정을 정했다","abstract":"배포 일정을 검토하고 목요일로 정했다.","agendaLinks":[],"decisions":[],"sections":[]}},
                         {"region":"RELATIONS","status":"FAILED","error":{"code":"SOURCE_BINDING_UNAVAILABLE","message":"출처 부재"}}]}
             """.trimIndent(),
         )
@@ -111,7 +111,9 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                                 optional = true,
                             ),
                             subsectionWithPath("regions[].result")
-                                .description("APP-463의 영역별 본문. 원본 참조·근거를 대조하고 열린 kind·label·definitionVersion을 보존합니다.")
+                                .description(
+                                    "SUMMARY는 abstract·agendaLinks와 안건 요약, RELATIONS는 conflicts·meetingLinks를 받습니다. 새 칸과 옛 칸·배정을 함께 수용하며 원본 참조와 AI의 관계 종류를 보존합니다.",
+                                )
                                 .type(JsonFieldType.OBJECT).optional(),
                             fieldWithPath("regions[].error")
                                 .description("실패 영역의 오류")

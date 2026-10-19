@@ -11,6 +11,7 @@ data class AgendaHeaderRow @QueryProjection constructor(
     val summary: String?,
     val sourceRequestId: String?,
     val sourceRef: String?,
+    val ordinal: Int?,
 ) {
     fun toProjection() = AgendaHeaderProjection(
         agendaId,
@@ -18,5 +19,6 @@ data class AgendaHeaderRow @QueryProjection constructor(
         completed,
         summary,
         sourceRequestId?.let { requestId -> sourceRef?.let { Agenda.Origin(requestId, it) } },
+        ordinal,
     )
 }

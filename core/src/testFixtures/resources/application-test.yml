@@ -28,6 +28,7 @@ auth:
 analysis:
   # 앞선 노트(회의 간 연결 입력)는 운영에서 heymoa-ai 배포 뒤에 켜므로 기본이 꺼짐이다. 시험은 켜서 본다
   prior-notes: 30
+  final-summary-inputs: true
   ai:
     # `base-url` 은 `MockServerInitializer` 가 공유 MockWebServer 주소로 덮는다.
     # 콜백은 아무도 안 부르지만 `AiProperties` 가 non-null 이라 값이 있어야 바인딩된다

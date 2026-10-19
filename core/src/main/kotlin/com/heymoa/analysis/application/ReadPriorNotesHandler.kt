@@ -6,7 +6,9 @@ import com.heymoa.analysis.application.dto.PriorNote
 import com.heymoa.analysis.application.dto.SegmentSpeaker
 import com.heymoa.proposal.application.ProposalQueryDao
 import com.heymoa.proposal.application.dto.ProposalCitationRowProjection
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.ProposalCloseReason
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.infra.AnalysisProperties
 import org.springframework.stereotype.Component
 
@@ -20,6 +22,8 @@ class ReadPriorNotesHandler(
     private val meetings: EndedMeetingQueryDao,
     private val proposals: ProposalQueryDao,
     private val properties: AnalysisProperties,
+    private val tasks: MeetingTaskStatusQueryDao,
+    private val agendaLinks: PriorAgendaLinksReader,
 ) {
     /** 설정의 노트 수가 0 이면 아무것도 읽지 않습니다(요청 본문에 칸이 실리지 않습니다). */
     fun read(noteId: String): List<PriorNote> {
@@ -35,13 +39,25 @@ class ReadPriorNotesHandler(
                 rows.distinctBy { it.sequence }.sortedBy { it.sequence }.take(properties.priorEvidenceLines)
             }
         val speakers = meetings.findSpeakers(evidence.values.flatten().map { it.segmentId }.toSet())
-        return prior.map { priorNote(it, evidence, speakers) }
+        val taskStatuses = if (properties.finalSummaryInputs) {
+            tasks.findByNoteIds(prior.map { it.noteId })
+        } else {
+            emptyMap()
+        }
+        val previous = if (properties.finalSummaryInputs) {
+            agendaLinks.read(noteId, prior).groupBy { it.source.noteId }
+        } else {
+            emptyMap()
+        }
+        return prior.map { priorNote(it, evidence, speakers, taskStatuses, previous[it.noteId].orEmpty()) }
     }
 
     private fun priorNote(
         meeting: EndedMeeting,
         evidence: Map<String, List<ProposalCitationRowProjection>>,
         speakers: Map<String, SegmentSpeaker>,
+        taskStatuses: Map<String, KnowledgeTaskStatus>,
+        previous: List<ReadMeetingAgendaLinksHandler.Link>,
     ): PriorNote {
         val (retracted, heads) = meeting.heads.partition { it.closeReason == ProposalCloseReason.RETRACTED }
         val retractedIds = retracted.map { it.key.proposalId }.toSet()
@@ -64,11 +80,16 @@ class ReadPriorNotesHandler(
                         }
                         PriorNote.Evidence(row.sequence, speakerId, row.text)
                     },
+                    taskStatus = taskStatuses[head.key.proposalId].takeIf { head.kind == ProposalKind.ACTION_ITEM },
                 )
             },
             speakers = noteSpeakers.sortedBy { it.label }.map {
                 PriorNote.Speaker(MeetingAssigneeReference.LABEL_PREFIX + it.label, it.name)
             },
+            // 옛 단일 previous 계약에서는 다중 선행을 임의 선택하지 않습니다. 전용 재연결은 배열을 사용합니다.
+            previousAgendas = previous.groupBy { it.source.agendaId }.mapNotNull { (source, links) ->
+                links.singleOrNull()?.let { source to it.target }
+            }.toMap(),
         )
     }
 }

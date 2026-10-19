@@ -47,6 +47,7 @@ class AgendaQueryDaoImpl(private val query: JPAQueryFactory) : AgendaQueryDao {
         noteAgendaEntity.summary,
         noteAgendaEntity.sourceRequestId,
         noteAgendaEntity.sourceRef,
+        noteAgendaEntity.ordinal,
     )
 
     override fun headers(

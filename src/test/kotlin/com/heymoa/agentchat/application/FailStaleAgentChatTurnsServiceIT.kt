@@ -17,7 +17,7 @@ import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.fixture.ToolApprovalStore
 import com.heymoa.support.fixture.TurnStreams
 import com.heymoa.support.log.LogCapture
-import com.heymoa.user.application.UserNameHandler
+import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import io.mockk.every
 import io.mockk.spyk
 import io.mockk.verify
@@ -56,7 +56,7 @@ class FailStaleAgentChatTurnsServiceIT(
     private val reader: AgentChatStreamReader,
     private val writer: AgentChatStreamWriter,
     private val agentChatRepository: AgentChatRepository,
-    private val userNameHandler: UserNameHandler,
+    private val memberNames: WorkspaceMemberNameHandler,
     private val parser: AgentChatEventParser,
     private val turnRows: TurnRows,
     private val toolApprovals: ToolApprovals,
@@ -90,7 +90,7 @@ class FailStaleAgentChatTurnsServiceIT(
             downableWriter,
             turnRepository,
             agentChatRepository,
-            userNameHandler,
+            memberNames,
             parser,
             turnRows,
             toolApprovals,

@@ -8,9 +8,12 @@ import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.GetWorkspaceNotesService
+import com.heymoa.note.application.UpdateNoteContextService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
 import com.heymoa.note.application.dto.UpdateNoteCommand
+import com.heymoa.note.application.dto.UpdateNoteContextCommand
+import com.heymoa.note.presentation.api.dto.NoteContextRequest
 import com.heymoa.note.presentation.api.dto.NoteListResponse
 import com.heymoa.note.presentation.api.dto.NoteRequest
 import com.heymoa.note.presentation.api.dto.NoteResponse
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
@@ -37,6 +41,7 @@ class NoteController(
     private val getWorkspaceNotesService: GetWorkspaceNotesService,
     private val getNoteService: GetNoteService,
     private val updateNoteService: UpdateNoteService,
+    private val updateNoteContextService: UpdateNoteContextService,
     private val deleteNoteService: DeleteNoteService,
 ) {
     @PostMapping("/v1/projects/{projectId}/notes")
@@ -99,6 +104,18 @@ class NoteController(
     ): ResponseEntity<AppResponse<NoteResponse>> {
         val command = UpdateNoteCommand(principal.userId, noteId, request.title)
         val result = updateNoteService(command)
+        return ResponseEntity.ok(AppResponse.success(NoteResponse.from(result)))
+    }
+
+    /** 회의 맥락(주제·배경)을 통째로 바꾼다. 종료된 회의는 409 `MEETING_ALREADY_ENDED`. 열린 연결에는 다음 연결부터 반영된다. */
+    @PutMapping("/v1/notes/{noteId}/context")
+    fun updateNoteContext(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable noteId: String,
+        @Valid @RequestBody request: NoteContextRequest,
+    ): ResponseEntity<AppResponse<NoteResponse>> {
+        val command = UpdateNoteContextCommand(principal.userId, noteId, request.topic, request.background)
+        val result = updateNoteContextService(command)
         return ResponseEntity.ok(AppResponse.success(NoteResponse.from(result)))
     }
 

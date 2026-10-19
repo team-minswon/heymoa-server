@@ -96,8 +96,9 @@ class InternalMeetingAnalysisControllerDocsTest : AbstractDocsTest() {
         .description(
             "큐(heymoa-meeting-analysis)에서 요청 ID 를 받은 heymoa-ai 가 본문을 되받는다. 예전에 server 가 " +
                 "POST 로 보내던 본문과 한 글자도 다르지 않다. 봉투로 감싸지 않는다. 요청이나 그 노트가 지워졌거나, 같은 노트의 " +
-                "새 요청에 밀렸거나, 요청 뒤 analysis.request-timeout 을 넘겼으면 404 이고 ai 는 메시지를 버린다 — 흐름 " +
-                "상태가 분석 실패로 보는 요청은 돌리지 않는다. X-Internal-Token 필요.",
+                "현재 분석 주기보다 이전이거나 모든 요청 영역이 새 요청으로 대체됐거나, analysis.request-timeout 을 " +
+                "넘겼으면 404 이고 ai 는 메시지를 버린다. 일부 영역만 대체되고 유효한 영역이 남으면 원문을 그대로 준다. " +
+                "흐름 상태가 분석 실패로 보는 요청은 돌리지 않는다. X-Internal-Token 필요.",
         )
         .responseSchema(Schema(responseSchema))
 

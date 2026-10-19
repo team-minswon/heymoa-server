@@ -1,10 +1,12 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.note.application.AgendaRepository
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.Agenda
 import com.heymoa.note.domain.Note
 import com.heymoa.project.domain.Project
+import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -59,5 +61,26 @@ class ReadPriorNotesHandlerIT(
         assertThat(latest.proposals.single().content).isEqualTo("화요일에 배포한다")
         assertThat(latest.proposals.single().evidence.map { it.text }).containsExactly("발언")
         assertThat(prior.last().agendas).isEmpty()
+    }
+
+    @Test
+    fun `이전 입력은 원본 명제에 연결한 실제 업무 상태를 읽는다`() {
+        val f = fixtures.memberWithNote()
+        val proposals = fixtures.proposals(
+            f.noteId,
+            ProposalKind.ACTION_ITEM to "완료 업무",
+            ProposalKind.ACTION_ITEM to "업무가 없는 명제",
+        )
+        val task = fixtures.task(f.projectId, taskStatus = KnowledgeTaskStatus.COMPLETED)
+        fixtures.approvedTaskItem(f, requireNotNull(task.id), ReviewOriginalProposalRef(proposals[0].proposalId, 1))
+        f.note.startMeetingBy(f.userId)
+        f.note.endMeeting(Instant.now())
+        notes.save(f.note)
+        val next = fixtures.note(f.project)
+
+        val previous = tx.execute { handler.read(requireNotNull(next.id)) }.single()
+
+        assertThat(previous.proposals.first().taskStatus).isEqualTo(KnowledgeTaskStatus.COMPLETED)
+        assertThat(previous.proposals.last().taskStatus).isNull()
     }
 }

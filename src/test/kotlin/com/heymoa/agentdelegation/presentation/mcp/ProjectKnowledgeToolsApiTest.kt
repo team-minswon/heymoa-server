@@ -229,20 +229,20 @@ class ProjectKnowledgeToolsApiTest(
         assertThat(broken.at("/result/content/0/text").asString()).contains("처음부터 다시")
     }
 
-    /**
-     * 「지운 회의의 항목·발화가 결과에 나오지 않는다」는 지울 수 없게 막아서 지킨다 — 항목이 나온 회의는 승인된 회의이고,
-     * 승인된 회의는 삭제가 막혀 있다(`ApprovedNoteDeletionGuard`). 이 막힘이 풀리면 도구 결과에 지운 회의가 남는다.
-     */
     @Test
-    fun `항목이 나온 회의는 지울 수 없어 지운 회의의 항목과 발화가 결과에 남지 않는다`() {
+    fun `회의를 삭제해도 승계 항목은 남고 삭제한 회의의 발화와 출처는 도구에 나오지 않는다`() {
         val f = fixtures.memberWithNote()
         val seeded = seed(f)
+        val agentToken = token(f)
 
         given().cookie(cookieName(), accessToken(f.user)).delete("/v1/notes/${f.noteId}")
-            .then().statusCode(409)
-        val detail = call(token(f), "get_project_item", "projectId" to f.projectId, "itemId" to seeded.decisionId)
+            .then().statusCode(204)
+        val detail = call(agentToken, "get_project_item", "projectId" to f.projectId, "itemId" to seeded.decisionId)
+        val task = call(agentToken, "get_project_item", "projectId" to f.projectId, "itemId" to seeded.taskId)
 
-        assertThat(detail.at("/evidence/items/0/meetingId").asString()).isEqualTo(f.noteId)
+        assertThat(detail.toString()).contains("결제 재시도는 3회까지").doesNotContain(f.noteId, QUOTE)
+        assertThat(detail.at("/evidence/items").toList()).isEmpty()
+        assertThat(task.toString()).contains("결제 재시도 로그 정리").doesNotContain(f.noteId)
     }
 
     private fun token(f: MemberWithNote): String = createAgentDelegationService(f.userId, f.workspaceId, "노트북").token

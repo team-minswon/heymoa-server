@@ -122,6 +122,7 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
         bufferLimit: DataSize = DataSize.ofMegabytes(10),
         reconcileBeforeAttach: Duration = Duration.ofSeconds(2),
         finalDrainTimeout: Duration = Duration.ofSeconds(2),
+        flushInterval: Duration = Duration.ofSeconds(5),
     ) = TranscriptionProperties(
         readyTimeout = Duration.ofMinutes(1),
         websocket = TranscriptionProperties.WebSocketProperties(
@@ -153,7 +154,7 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
         audio = TranscriptionProperties.AudioProperties(
             bucket = "bucket",
             region = "ap-northeast-2",
-            flushInterval = Duration.ofSeconds(5),
+            flushInterval = flushInterval,
             flushBytes = DataSize.ofBytes(flushBytes),
             bufferLimit = bufferLimit,
             reconcileBeforeAttach = reconcileBeforeAttach,
@@ -176,6 +177,7 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
         reconcileBeforeAttach: Duration = Duration.ofSeconds(2),
         waits: TranscriptionWaits = periodsShortened,
         finalDrainTimeout: Duration = Duration.ofSeconds(2),
+        flushInterval: Duration = Duration.ofSeconds(5),
     ): Fixture {
         val lifecycle = mockk<TranscriptionSessionLifecycleHandler>()
         val handover = mockk<TranscriptionHandoverHandler>()
@@ -185,7 +187,15 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
         val ingest = mockk<AudioIngestHandler>()
         val onProvider = slot<(SonioxRealtimeTranscriptionEvent) -> Unit>()
         val puts = CopyOnWriteArrayList<SessionAudioBuffer.PendingObject>()
-        val props = properties(flushBytes, responseTimeout, bufferLimit, reconcileBeforeAttach, finalDrainTimeout)
+        val props =
+            properties(
+                flushBytes,
+                responseTimeout,
+                bufferLimit,
+                reconcileBeforeAttach,
+                finalDrainTimeout,
+                flushInterval,
+            )
         val gaps = CopyOnWriteArrayList<TranscriptGap>()
         val gapRepository = mockk<TranscriptGapRepository> {
             every { save(any()) } answers { firstArg<TranscriptGap>().also(gaps::add) }
@@ -224,7 +234,7 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
             puts += arg<SessionAudioBuffer.PendingObject>(3)
             true
         }
-        every { client.connect(any(), any(), capture(onProvider)) } returns connection
+        every { client.connect(any(), any(), any(), capture(onProvider)) } returns connection
         // 진짜 업체처럼 finish 에 곧바로 답한다. 안 답하면 끊긴 부착마다 3초를 기다린다
         every { connection.finish() } answers { onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished) }
         every { persistence(any()) } answers {
@@ -243,6 +253,7 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
             handover,
             persistence,
             client,
+            mockk<TranscriptionContextPort>(relaxed = true),
             props,
             TranscriptionMetrics(),
             mockk<ApplicationEventPublisher>(relaxed = true),

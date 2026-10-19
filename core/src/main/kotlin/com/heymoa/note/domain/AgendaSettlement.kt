@@ -43,7 +43,8 @@ object AgendaSettlement {
     }
 
     /**
-     * 이어 쓴 안건은 원래 자리를 지키고, 새 안건은 끝에 붙습니다. [noteProposals] 는 이 노트의 명제 id 입니다.
+     * 회의 중에는 이어 쓴 안건의 자리를 지키고 새 안건을 끝에 붙입니다. 회의 뒤 분석은 최종 섹션 순서를 따릅니다.
+     * [noteProposals] 는 이 노트의 명제 id 입니다.
      * 분석은 회의 뒤 정본이라, 출발점을 읽은 뒤 회의 중 확정이 지운 안건을 가리켜도 거절하지 않고 새 안건으로 받습니다.
      */
     fun settle(
@@ -92,8 +93,15 @@ object AgendaSettlement {
                 origin = originOf(draft, writer) ?: before?.origin,
                 summary = draft.summary,
             )
-        }.sortedBy { agenda -> order.indexOf(agenda.id).takeIf { agenda.id != null && it >= 0 } ?: Int.MAX_VALUE }
-        return Result.Settled(agendas)
+        }
+        val ordered = if (writer is Writer.Analysis) {
+            agendas
+        } else {
+            agendas.sortedBy { agenda ->
+                order.indexOf(agenda.id).takeIf { agenda.id != null && it >= 0 } ?: Int.MAX_VALUE
+            }
+        }
+        return Result.Settled(ordered)
     }
 
     /** 이 안건이 잇는 직전 안건의 id. 같은 분석 요청이 같은 ref 를 다시 보내면 처음 만든 안건입니다. */

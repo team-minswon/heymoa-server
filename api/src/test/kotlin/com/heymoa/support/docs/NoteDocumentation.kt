@@ -80,7 +80,7 @@ object NoteDocumentation {
                     nullable = true,
                 )
             },
-        ) + meetingStartedByFields(prefix) + participantFields(prefix)
+        ) + meetingStartedByFields(prefix) + participantFields(prefix) + noteContextFields(prefix)
 
     fun notStartedNoteResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) +
         noteScopeFields(prefix) + listOf(
@@ -96,7 +96,18 @@ object NoteDocumentation {
                 "$prefix.activeSessionStartedAt",
                 "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
             ),
-        ) + meetingStartedByFields(prefix, parentIsNull = true) + participantFields(prefix)
+        ) + meetingStartedByFields(prefix, parentIsNull = true) + participantFields(prefix) +
+        noteContextFields(prefix)
+
+    /** 사용자가 적은 회의 맥락. 안 적었으면 둘 다 null. */
+    fun noteContextFields(prefix: String): List<FieldDescriptor> = listOf(
+        fieldWithPath("$prefix.contextTopic")
+            .description("회의 주제(한 줄). 전사 인식에 가장 크게 반영된다. 안 적었으면 null")
+            .docsField(JsonFieldType.STRING, nullable = true, example = "분기 로드맵 점검", maxLength = 200),
+        fieldWithPath("$prefix.contextBackground")
+            .description("회의 배경(여러 줄). 전사 인식에 참고로 쓰인다. 안 적었으면 null")
+            .docsField(JsonFieldType.STRING, nullable = true, example = "3분기 출시 일정과 담당자를 정한다.", maxLength = 1000),
+    )
 
     fun noteListResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
         fieldWithPath("$prefix.projectName")

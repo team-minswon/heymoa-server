@@ -320,8 +320,8 @@ internal class TranscriptionStreamHandlerDrainTest :
                 val otherSession = TSID.fast().toString()
                 val fixture = fixture(waits = endpointWaits)
                 val providers = CopyOnWriteArrayList<(SonioxRealtimeTranscriptionEvent) -> Unit>()
-                every { fixture.client.connect(any(), any(), any()) } answers {
-                    val onEvent = thirdArg<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+                every { fixture.client.connect(any(), any(), any(), any()) } answers {
+                    val onEvent = arg<(SonioxRealtimeTranscriptionEvent) -> Unit>(3)
                     providers += onEvent
                     mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true) {
                         every { finish() } answers { onEvent(SonioxRealtimeTranscriptionEvent.Finished) }

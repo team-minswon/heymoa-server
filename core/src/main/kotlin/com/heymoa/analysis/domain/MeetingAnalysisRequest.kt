@@ -28,11 +28,17 @@ class MeetingAnalysisRequest private constructor(
     settledAt: Instant?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val inputInvalidated: Boolean = false,
+    val kind: MeetingAnalysisRequestKind = MeetingAnalysisRequestKind.ANALYSIS,
 ) {
 
     /** 평가를 요청한 것은 옛 모양(판 없음) 요청뿐입니다. 판 2 요청은 평가를 요청하지 않습니다. */
     val legacy: Boolean
         get() = MeetingAnalysisRegion.EVALUATION in requestedRegions
+
+    /** 최신 요청 SQL 과 같은 (생성 시각, ID) 순서로 분석 주기를 구분합니다. */
+    fun isNotOlderThan(other: MeetingAnalysisRequest): Boolean =
+        compareValuesBy(this, other, { it.createdAt }, { it.id }) >= 0
 
     var runId: String? = runId
         private set
@@ -111,11 +117,12 @@ class MeetingAnalysisRequest private constructor(
             requestedBy: String,
             body: String,
             requestedRegions: List<MeetingAnalysisRegion> = MeetingAnalysisSchema.LEGACY_REGIONS,
+            kind: MeetingAnalysisRequestKind = MeetingAnalysisRequestKind.ANALYSIS,
         ): MeetingAnalysisRequest {
             require(requestedRegions.isNotEmpty()) { "요청 영역이 비었습니다." }
             return MeetingAnalysisRequest(
                 id, noteId, requestedBy, body, requestedRegions.toList(),
-                null, null, null, null, null, null, null, null, Instant.EPOCH, Instant.EPOCH,
+                null, null, null, null, null, null, null, null, Instant.EPOCH, Instant.EPOCH, false, kind,
             )
         }
 
@@ -136,10 +143,12 @@ class MeetingAnalysisRequest private constructor(
             settledAt: Instant?,
             createdAt: Instant,
             updatedAt: Instant,
+            inputInvalidated: Boolean = false,
+            kind: MeetingAnalysisRequestKind = MeetingAnalysisRequestKind.ANALYSIS,
         ) = MeetingAnalysisRequest(
             id, noteId, requestedBy, requestBody, requestedRegions.toList(),
             runId, inputVersion, callbackBody, rejectedAt, rejection, expiredAt, lateCallbackAt, settledAt,
-            createdAt, updatedAt,
+            createdAt, updatedAt, inputInvalidated, kind,
         )
     }
 }

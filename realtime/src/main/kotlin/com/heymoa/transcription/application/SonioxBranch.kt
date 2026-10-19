@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.shared.infra.TranscriptionProperties
+import com.heymoa.transcription.application.dto.TranscriptionContext
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.StreamClock
@@ -42,6 +43,8 @@ class SonioxBranch(
     private val nanoTime: () -> Long = System::nanoTime,
     private val pollMillis: Long = POLL_MILLIS,
     private val noteId: String = sessionId,
+    /** 연결을 열 때마다 부른다(첫 연결·재연결·재개). 던지면 맥락 없이 연다 — 맥락 때문에 녹음이 안 시작되면 안 된다. */
+    private val contextOf: (String) -> TranscriptionContext = { TranscriptionContext.EMPTY },
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -80,6 +83,14 @@ class SonioxBranch(
 
     @Volatile
     private var broken: String? = null
+
+    /** 업체가 맥락 때문에 시작을 거절했다. 이 갈래는 그 뒤로 맥락 없이 연다 — 같은 맥락을 다시 보내 같은 거절을 되풀이하지 않는다. */
+    @Volatile
+    private var contextRejected = false
+
+    /** 지금 스트림을 맥락과 함께 열었는지, 그리고 업체가 토큰으로 답한 적이 있는지. [lock] 안에서 읽고 쓴다. */
+    private var streamHasContext = false
+    private var streamAnswered = false
 
     private var connection: SonioxRealtimeTranscriptionConnection? = null
 
@@ -163,7 +174,12 @@ class SonioxBranch(
         while (!closing) {
             alertIfDegradedTooLong()
             broken?.let {
-                dropStream(it)
+                if (it == CONTEXT_REJECTED_REASON) {
+                    // 장애가 아니다. 백오프도 DEGRADED 도 없이 곧바로 맥락 없이 다시 연다
+                    dropStream(reason = null)
+                } else {
+                    dropStream(it)
+                }
                 continue
             }
             val current = connection
@@ -200,12 +216,40 @@ class SonioxBranch(
         }
     }
 
+    private fun meetingContext(): TranscriptionContext = if (!properties.context.meetingEnabled || contextRejected) {
+        TranscriptionContext.EMPTY
+    } else {
+        try {
+            contextOf(noteId).also {
+                log.info(
+                    "전사 맥락 조립 완료: sessionId={}, generalCount={}, termCount={}, termChars={}",
+                    sessionId,
+                    it.general.size,
+                    it.terms.size,
+                    it.terms.sumOf { term ->
+                        term.length
+                    },
+                )
+            }
+        } catch (exception: Exception) {
+            log.warn("전사 맥락 조립 실패: sessionId={}, exception={}", sessionId, exception.javaClass.simpleName)
+            TranscriptionContext.EMPTY
+        }
+    }
+
     private fun openStream() {
         reportTrimmed()
         attempts++
-        val seq = lock.withLock { streamSeq }
+        val meeting = meetingContext()
+        val seq = lock.withLock {
+            streamHasContext = meeting != TranscriptionContext.EMPTY
+            streamAnswered = false
+            streamSeq
+        }
         val opened = try {
-            client.connect(CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) { onProviderEvent(seq, it) }
+            client.connect(CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT, meeting) {
+                onProviderEvent(seq, it)
+            }
         } catch (exception: Exception) {
             metrics.providerConnectFailed()
             val delay = scheduleReconnect()
@@ -223,7 +267,7 @@ class SonioxBranch(
         metrics.providerConnectSucceeded()
         metrics.providerStreamOpened()
         connection = opened
-        broken = null
+        // broken 을 여기서 지우지 않는다. connect 가 돌아오기 전에 온 업체 오류(맥락 거절)를 잃는다. dropStream 이 이미 지웠다
         finished = CountDownLatch(1)
         lastSentAtNanos = nanoTime()
     }
@@ -310,6 +354,7 @@ class SonioxBranch(
             if (seq != streamSeq) return
             when (event) {
                 is SonioxRealtimeTranscriptionEvent.Tokens -> {
+                    streamAnswered = true
                     backoff = MIN_BACKOFF
                     clock?.let { listener.onTokens(event.tokens, meetingMsOf(it)) }
                 }
@@ -318,18 +363,36 @@ class SonioxBranch(
 
                 is SonioxRealtimeTranscriptionEvent.Error -> if (finishing) {
                     finished.countDown()
-                } else {
+                } else if (rejectsContext(event)) {
+                    contextRejected = true
+                    log.warn(
+                        "전사 맥락 때문에 연결 거절: 맥락 없이 재연결: sessionId={}, epoch={}, statusCode={}, errorCode={}",
+                        sessionId,
+                        epoch,
+                        event.code,
+                        event.type,
+                    )
+                    broken = CONTEXT_REJECTED_REASON
+                } else if (broken != CONTEXT_REJECTED_REASON) {
                     broken = "providerError:${event.code}:${event.type}"
                 }
 
                 is SonioxRealtimeTranscriptionEvent.Closed -> if (finishing) {
                     finished.countDown()
-                } else {
+                } else if (broken != CONTEXT_REJECTED_REASON) {
                     broken = "providerClosed:${event.statusCode}"
                 }
             }
         }
     }
+
+    /**
+     * 회의 맥락([contextOf])을 싣은 스트림이 한 번도 답하기 전에 업체가 요청 오류(400)를 보냈다. 업체가 오류 원인을 따로 알리지 않아 맥락 때문이라고
+     * 단정할 수는 없지만, 맥락 없이 한 번 다시 열어 보는 비용은 연결 하나다. 운영자가 정한 전역 힌트(`SONIOX_CONTEXT_*`)는
+     * 빼지 않는다 — 회의 맥락이 비었으면 재시도하지 않는다. [lock] 안에서 부른다.
+     */
+    private fun rejectsContext(event: SonioxRealtimeTranscriptionEvent.Error): Boolean =
+        !contextRejected && streamHasContext && !streamAnswered && event.code == BAD_REQUEST_CODE
 
     /**
      * 끊긴 동안 쌓인 줄에서 마지막 3초만 남긴다. 새 스트림에 몰아 보내면 따라잡는다.
@@ -440,6 +503,8 @@ class SonioxBranch(
         private val DEGRADED_ALERT_AFTER: Duration = Duration.ofSeconds(60)
         private const val LIVE = "LIVE"
         private const val DEGRADED = "DEGRADED"
+        private const val CONTEXT_REJECTED_REASON = "contextRejected"
+        private const val BAD_REQUEST_CODE = "400"
         private const val CONNECT_FAILED_CAUSE = "connectFailed"
         private const val ANSWERED_CAUSE = "answered"
 

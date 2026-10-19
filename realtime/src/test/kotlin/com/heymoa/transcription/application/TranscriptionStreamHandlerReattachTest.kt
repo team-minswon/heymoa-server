@@ -150,6 +150,26 @@ internal class TranscriptionStreamHandlerReattachTest :
             fun Fixture.marked(seq: Int) =
                 handler.receiveAudio(sessionId, "socket-1", seq, seq * 1_600L, ByteArray(frameBytes) { seq.toByte() })
 
+            it("삭제된 회의가 재개되면 대기 소리와 공백을 버리고 업로드하지 않는다") {
+                val clock = MutableClock()
+                val fixture =
+                    fixture(clock = clock, flushBytes = frameBytes * 100L, flushInterval = Duration.ofMinutes(1))
+                val sink = fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000, exactly = 1) { fixture.connection.sendAudio(any()) }
+                clock.now = clock.now.plusSeconds(10)
+                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.DELETED
+
+                fixture.frame(1)
+                eventually { sink.closed }
+
+                fixture.puts shouldBe emptyList()
+                fixture.gaps shouldBe emptyList()
+                verify(exactly = 1) { fixture.connection.sendAudio(any()) }
+                verify(exactly = 0) { fixture.lifecycle.sealAudio(any(), any(), any(), any(), any(), any(), any()) }
+                sink.all<TranscriptionStreamEvent.Completed>().size shouldBe 1
+            }
+
             it("세션이 회의 종료로 닫혔으면 업체로 안 보내고 MEETING_ENDED 로 알린 뒤 끊는다") {
                 val idle = idleAttachment()
                 val fixture = idle.fixture
@@ -272,8 +292,8 @@ internal class TranscriptionStreamHandlerReattachTest :
                 val callbacks = CopyOnWriteArrayList<(SonioxRealtimeTranscriptionEvent) -> Unit>()
 
                 init {
-                    every { fixture.client.connect(any(), any(), any()) } answers {
-                        callbacks += thirdArg<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+                    every { fixture.client.connect(any(), any(), any(), any()) } answers {
+                        callbacks += arg<(SonioxRealtimeTranscriptionEvent) -> Unit>(3)
                         if (callbacks.size == 1) old else new
                     }
                     every { new.finish() } answers { callbacks[1](SonioxRealtimeTranscriptionEvent.Finished) }

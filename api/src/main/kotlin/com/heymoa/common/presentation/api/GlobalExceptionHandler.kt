@@ -36,6 +36,7 @@ import com.heymoa.diarization.application.exception.DiarizationNotMappedExceptio
 import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
 import com.heymoa.diarization.application.exception.SpeakerLabelNotFoundException
 import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundException
+import com.heymoa.feedback.application.exception.FeedbackRateLimitedException
 import com.heymoa.integration.application.exception.IntegrationNotFoundException
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
@@ -43,11 +44,8 @@ import com.heymoa.integration.application.exception.OAuthExchangeException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.integration.application.exception.UnsupportedToolProviderException
 import com.heymoa.note.application.exception.InvalidNoteAgendasException
-import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteAgendasClosedException
-import com.heymoa.note.application.exception.NoteAnalyzedException
-import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.note.application.exception.NoteResultMailRateLimitedException
@@ -78,6 +76,7 @@ import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRange
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
+import com.heymoa.shared.application.exception.TermLimitExceededException
 import com.heymoa.shared.domain.BaseException
 import com.heymoa.shared.domain.RetryLater
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
@@ -282,6 +281,8 @@ class GlobalExceptionHandler {
 
         is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
 
+        is TermLimitExceededException -> AppErrorType.TERM_LIMIT_EXCEEDED
+
         is AiResultInvalidException -> AppErrorType.BAD_REQUEST
 
         is AgentQueryInvalidException -> AppErrorType.BAD_REQUEST
@@ -316,12 +317,6 @@ class GlobalExceptionHandler {
 
         is SegmentNotDiarizedException -> AppErrorType.SEGMENT_NOT_DIARIZED
 
-        is MeetingInProgressException -> AppErrorType.MEETING_IN_PROGRESS
-
-        is NoteApprovedException -> AppErrorType.NOTE_APPROVED
-
-        is NoteAnalyzedException -> AppErrorType.NOTE_ANALYZED
-
         is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
 
         is NoteResultMailRateLimitedException -> AppErrorType.NOTE_RESULT_MAIL_RATE_LIMITED
@@ -337,6 +332,8 @@ class GlobalExceptionHandler {
         is NoteShareMailInvalidRecipientException -> AppErrorType.SHARE_MAIL_INVALID_RECIPIENT
 
         is NoteShareMailMessageTooLongException -> AppErrorType.SHARE_MAIL_MESSAGE_TOO_LONG
+
+        is FeedbackRateLimitedException -> AppErrorType.FEEDBACK_RATE_LIMITED
 
         is NoteShareMailRateLimitedException -> AppErrorType.SHARE_MAIL_RATE_LIMITED
 

@@ -203,6 +203,7 @@ private val LAYER_ORDER = listOf(
     "integration",
     "auth",
     "notification",
+    "feedback",
     "note",
     "proposal",
     "transcription",

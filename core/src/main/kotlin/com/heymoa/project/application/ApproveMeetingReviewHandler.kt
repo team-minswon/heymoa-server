@@ -13,6 +13,7 @@ import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.dto.MeetingApprovalResult
+import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
@@ -29,7 +30,7 @@ import java.time.Clock
 
 /**
  * 회의 확정의 트랜잭션 본체입니다. 같은 요청은 저장한 결과로 수렴하고, 최초 확정은 프로젝트 → 회의 → 검토본 잠금 아래
- * 할 일 승격·종료할 노드·분석 관계·확정 기록을 한 트랜잭션으로 씁니다. 재확정은 지원하지 않습니다.
+ * 할 일 승격·기존 할 일 변경·종료할 노드·분석 관계·확정 기록을 한 트랜잭션으로 씁니다. 재확정은 지원하지 않습니다.
  * 경합(직렬화 실패)은 [ApproveMeetingReviewService] 가 트랜잭션 밖에서 받습니다.
  *
  * 프로젝트 지식을 복사하지 않습니다. 할 일이 아닌 포함 항목은 확정되는 순간 그 자체로 지식 노드이고, 이전 회의의
@@ -44,6 +45,7 @@ class ApproveMeetingReviewHandler(
     private val record: RecordMeetingApprovalHandler,
     private val ledger: ReadNoteRelationsHandler,
     private val clock: Clock,
+    private val taskChanges: ApplyMeetingTaskChangesHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -58,6 +60,7 @@ class ApproveMeetingReviewHandler(
         val result = record(basis.project, review, command.requestId, command.requestedBy, command.requestBody) {
             val now = clock.instant()
             val endpoints = included.associate { item -> item.itemId to promote(basis.project, review, item, it) }
+            taskChanges(basis.project, command.noteId, included, basis.relations, it)
             ends.forEach { node ->
                 node.end(now, it)
                 knowledge.saveNode(node)
@@ -78,7 +81,7 @@ class ApproveMeetingReviewHandler(
 
     /**
      * 포함된 검토 항목에서 사람이 끝내기(END)로 저장한 노드입니다. 제외된 항목은 노드가 되지 않아 대체할 것이 없습니다.
-     * 선택은 저장 때 그 항목의 현재 대체 제안만 받았고 검토본이 생긴 뒤에는 분석을 다시 요청할 수 없으므로, 제안에 없는 대상이나
+     * 재분석으로 사라진 제안의 선택은 충돌로 돌려주며, 선택을 지운 뒤 다시 확정할 수 있습니다.
      * 이 프로젝트에 없는 노드는 불변식 위반입니다. 다른 확정이 먼저 끝낸 노드는 [MeetingReviewItemRecord.end] 가 건너뜁니다.
      */
     private fun endTargets(
@@ -90,9 +93,7 @@ class ApproveMeetingReviewHandler(
         return included.flatMap { item ->
             val replaced = suggested[item.itemId]?.replacements.orEmpty().map { it.target.itemId }.toSet()
             item.decisions.filter { it.decision == MeetingSuggestionDecision.END }.map { decision ->
-                check(decision.targetId in replaced) {
-                    "끝내기로 저장한 대상이 현재 대체 제안에 없습니다: itemId=${item.itemId}, targetId=${decision.targetId}"
-                }
+                if (decision.targetId !in replaced) throw ProjectKnowledgeConflictException()
                 decision.targetId
             }
         }.distinct().map { nodeId ->

@@ -209,9 +209,19 @@ class AudioIngestHandler(
         repository.save(draft.toEntity())
         true
     } catch (exception: DataIntegrityViolationException) {
-        // 같은 행이 이미 있다 — 커밋 뒤 응답 전에 끊긴 재시도거나, S3 대조가 줄과 같은 오브젝트를 먼저 남겼다.
-        log.warn("오디오 오브젝트 행 저장 무시: sessionId={}, key={}, reason=already_exists", draft.sessionId, draft.key)
-        true
+        try {
+            if (sessionRepository.findNoteIdById(draft.sessionId) == null) {
+                // 삭제 정리 뒤 올라온 파일도 회수합니다. 조회나 회수가 실패하면 다음 flush에서 다시 시도합니다.
+                store.delete(listOf(draft.key))
+                log.info("삭제된 세션의 오디오 정리 완료: sessionId={}, key={}", draft.sessionId, draft.key)
+            } else {
+                log.info("오디오 오브젝트 행 저장 무시: sessionId={}, key={}, reason=already_exists", draft.sessionId, draft.key)
+            }
+            true
+        } catch (failure: Exception) {
+            log.warn("오디오 오브젝트 재확인 실패: sessionId={}, exception={}", draft.sessionId, failure.javaClass.simpleName)
+            false
+        }
     } catch (exception: Exception) {
         log.warn(
             "오디오 오브젝트 행 저장 실패: sessionId={}, key={}, exception={}",

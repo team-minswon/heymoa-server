@@ -1,6 +1,7 @@
 package com.heymoa.auth.application
 
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
+import com.heymoa.auth.application.dto.ResolvedOAuthUser
 import com.heymoa.auth.domain.Account
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.shared.application.ProductEvent
@@ -29,7 +30,7 @@ class ResolveOAuthUserHandler(
     }
 
     @Transactional
-    fun resolve(command: OAuth2LoginCommand): String {
+    fun resolve(command: OAuth2LoginCommand): ResolvedOAuthUser {
         val account = accountRepository.findByProviderIdAndAccountId(command.provider, command.providerAccountId)
         val user = if (account == null) {
             provisionGoogleUserHandler(command).also { newUser ->
@@ -37,13 +38,19 @@ class ResolveOAuthUserHandler(
                     Account.create(requireNotNull(newUser.id), command.provider, command.providerAccountId),
                 )
                 // 같은 계정의 동시 첫 로그인은 한쪽이 유니크 위반으로 롤백된다 — 커밋된 쪽만 센다
-                afterCommit { userMetrics.signedUp(command.provider.name.lowercase()) }
+                val newUserId = requireNotNull(newUser.id)
+                val provider = command.provider.name.lowercase()
+                afterCommit {
+                    userMetrics.signedUp(provider)
+                    // 운영 알림(Grafana)이 이 줄을 읽는다 — 이름 포함은 사용자 요청, 이메일·사진은 싣지 않는다
+                    log.info("신규 가입 완료: userId={}, userName={}, provider={}", newUserId, newUser.name, provider)
+                }
                 // web 은 신규인지 모른다 — 가입은 여기서만 안다(APP-1071)
                 productEvents.record(
                     ProductEvent(
                         ProductEventName.USER_SIGNED_UP,
-                        requireNotNull(newUser.id),
-                        properties = mapOf("provider" to command.provider.name.lowercase()),
+                        newUserId,
+                        properties = mapOf("provider" to provider),
                     ),
                 )
             }
@@ -52,6 +59,6 @@ class ResolveOAuthUserHandler(
         }
         val userId = requireNotNull(user.id)
         log.info("OAuth2 사용자 확인 완료: userId={}, isNewUser={}", userId, account == null)
-        return userId
+        return ResolvedOAuthUser(userId, newUser = account == null)
     }
 }

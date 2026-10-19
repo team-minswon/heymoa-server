@@ -83,7 +83,8 @@ class MeetingAnalysisCallbackReader(
         val node = succeeded(payload.regions, MeetingAnalysisRegion.SUMMARY) ?: return null
         if (payload.schemaVersion != null) {
             val result = storedAiResult { agendaSummary.readValue<MeetingAgendaSummaryResultRequest>(node) }.toResult()
-            return (listOfNotNull(result.headline) + result.decisions.map { it.text }).joinToString("\n")
+            return result.abstract
+                ?: (listOfNotNull(result.headline) + result.decisions.map { it.text }).joinToString("\n")
         }
         val result = summaryOf(node)
         return (listOfNotNull(result.headline?.text) + result.lead.map { it.text }).joinToString("\n")

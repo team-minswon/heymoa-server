@@ -17,6 +17,7 @@ import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.infra.AgentQueryProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import io.hypersistence.tsid.TSID
 import jakarta.persistence.EntityManager
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -34,6 +35,11 @@ class GetAgentMeetingLinksServiceIT(
     private val repository: ProposalRepository,
     private val agendas: AgendaRepository,
     private val agendaQueries: AgendaQueryDao,
+    private val requests: com.heymoa.analysis.application.MeetingAnalysisRequestRepository,
+    private val summaries: com.heymoa.analysis.application.MeetingSummaryReader,
+    private val agendaLinks: com.heymoa.analysis.application.ReadMeetingAgendaLinksHandler,
+    private val targets: com.heymoa.project.application.ProjectMeetingLinkTargetQueryDao,
+    private val knowledge: com.heymoa.project.application.ProjectKnowledgeQueryDao,
     private val entityManager: EntityManager,
     private val fixtures: Fixtures,
     transactionManager: PlatformTransactionManager,
@@ -124,7 +130,7 @@ class GetAgentMeetingLinksServiceIT(
             reader,
             proposals,
             agendaQueries,
-            AgentQueryProperties(maxCandidates = 1),
+            AgentQueryProperties(maxCandidates = 1), summaries, agendaLinks, targets, knowledge,
         )
         val first = tx.execute { limited(f.projectId, laterId, null, AgentMeetingLinksQuery()) }
         assertThat(first.meetingLinks).isEmpty()
@@ -199,7 +205,13 @@ class GetAgentMeetingLinksServiceIT(
             )
         }.single()
         val tinyBudget =
-            GetAgentMeetingLinksService(meetings, reader, proposals, agendaQueries, AgentQueryProperties(maxNodes = 1))
+            GetAgentMeetingLinksService(
+                meetings, reader, proposals, agendaQueries,
+                AgentQueryProperties(
+                    maxNodes = 1,
+                ),
+                summaries, agendaLinks, targets, knowledge,
+            )
         val partial = tx.execute { tinyBudget(f.projectId, laterId, null, AgentMeetingLinksQuery()) }
         assertThat(partial.stopReason).isEqualTo(KnowledgeTraversalStop.NODE_LIMIT)
         assertThat(partial.nextLinkIndex).isZero()
@@ -207,7 +219,7 @@ class GetAgentMeetingLinksServiceIT(
         fixtures.meetingAnalysis(later, f.userId, relations = MeetingRegionStatus.FAILED)
         val first = service(f.projectId, laterId, null, AgentMeetingLinksQuery(limit = 1))
         assertThat(first.requestId).isEqualTo(callback.id)
-        assertThat(first.callbackQueries).isEqualTo(2)
+        assertThat(first.callbackQueries).isEqualTo(3)
         assertThat(first.meetingLinks.single().link.target.content).isEqualTo("기존 결정")
         assertThat(first.nextLinkIndex).isEqualTo(1)
         assertThat(first.stopReason).isEqualTo(KnowledgeTraversalStop.LIMIT)
@@ -226,7 +238,7 @@ class GetAgentMeetingLinksServiceIT(
         val empty = service(f.projectId, laterId, null, AgentMeetingLinksQuery())
         assertThat(empty.meetingLinks).isEmpty()
         assertThat(empty.hasMore).isFalse()
-        assertThat(empty.callbackQueries).isEqualTo(1)
+        assertThat(empty.callbackQueries).isEqualTo(2)
     }
 
     @Test
@@ -302,8 +314,213 @@ class GetAgentMeetingLinksServiceIT(
             )
         val next = service(f.projectId, noteId, null, query)
         assertThat(next.requestId).isEqualTo(success.id)
-        assertThat(next.callbackQueries).isEqualTo(2)
+        assertThat(next.callbackQueries).isEqualTo(3)
         assertThat(next.hasMore).isFalse()
         assertThat(meetings.findRelationsCallbacks(listOf(noteId))).hasSize(32)
+    }
+
+    @Test
+    fun `같은 회의 관계와 충돌에서 선택한 과거 판과 승인 끝점을 보존한다`() {
+        val f = fixtures.memberWithNote()
+        val note = fixtures.endedNote(f.project, f.userId)
+        val noteId = requireNotNull(note.id)
+        val (source, target) = fixtures.proposals(
+            noteId,
+            ProposalKind.DECISION to "결정 원본",
+            ProposalKind.ACTION_ITEM to "초기 업무",
+        )
+        val original = proposals.findAllByProposalId(noteId, target.proposalId).single()
+        repository.saveProposal(original.revise(original.originChangeId, "변경된 업무", "{}"))
+        val approved = fixtures.approvedNodes(f, ProposalKind.DECISION to "승인 결정").single()
+        val from = """{"proposalId":"${source.proposalId}","revision":1}"""
+        fixtures.meetingAnalysis(
+            note,
+            f.userId,
+            schemaVersion = 2,
+            relationsResult = """{
+            "projectRelations":[],"taskChanges":[],
+            "meetingLinks":[{"source":$from,"target":{"noteId":"$noteId","proposalId":"${target.proposalId}","revision":1},
+            "kind":"CAUSES","evidenceSequences":[],"reason":"업무 근거"}],
+            "conflicts":[{"source":$from,"target":{"type":"APPROVED","itemId":"${approved.itemId}","revision":1},
+            "kind":"CONTRADICTS","evidenceSequences":[],"reason":"승인과 상충"}]}""",
+        )
+        val result = service(f.projectId, noteId, null, AgentMeetingLinksQuery())
+        assertThat(result.meetingLinks.single().link.target.content).isEqualTo("초기 업무")
+        assertThat(result.meetingLinks.single().link.target.revision).isEqualTo(1)
+        assertThat(result.conflicts.single().link.target.itemId).isEqualTo(approved.itemId)
+        assertThat(service(f.projectId, noteId, setOf(noteId), AgentMeetingLinksQuery()).conflicts).isEmpty()
+    }
+
+    @Test
+    fun `SUMMARY만 있는 같은 회의 안건을 ordinal과 ref로 읽고 원본을 고정해 재개한다`() {
+        val f = fixtures.memberWithNote()
+        val note = fixtures.endedNote(f.project, f.userId)
+        val noteId = requireNotNull(note.id)
+        val values = tx.execute {
+            val saved = agendas.replaceAll(
+                noteId,
+                listOf(
+                    Agenda(null, noteId, "나중 안건", false, emptyList()),
+                    Agenda(null, noteId, "앞선 안건", false, emptyList()),
+                ),
+                null,
+            )
+            agendas.replaceAll(noteId, saved.reversed(), null)
+        }
+        val before = requireNotNull(values[0].id)
+        val after = requireNotNull(values[1].id)
+        val payload = """{"headline":null,"decisions":[],"sections":[
+            {"title":"나중 안건","ref":"a","agendaId":"$after","completed":false,"proposalIds":[],"description":[],"conclusions":[],"openItems":[]},
+            {"title":"앞선 안건","ref":"b","agendaId":"$before","completed":false,"proposalIds":[],"description":[],"conclusions":[],"openItems":[]}],
+            "asOfSequence":0,"agendaLinks":[
+            {"source":{"ref":"a"},"target":{"noteId":"$noteId","ref":"b"}},
+            {"source":{"ref":"a"},"target":{"noteId":"$noteId","ref":"b"}}]}"""
+        val callback = fixtures.meetingAnalysisV2(
+            note,
+            f.userId,
+            listOf(com.heymoa.shared.domain.MeetingAnalysisRegion.SUMMARY),
+            """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"r1","result":$payload}""",
+        )
+        val first = service(f.projectId, noteId, null, AgentMeetingLinksQuery(limit = 1))
+        assertThat(first.requestId).isNull()
+        assertThat(first.summaryRequestId).isEqualTo(callback.id)
+        assertThat(first.agendaLinks.single().link.target.agendaId).isEqualTo(before)
+        fixtures.meetingAnalysis(
+            note,
+            f.userId,
+            schemaVersion = 2,
+            summaryResult = """{"headline":null,"decisions":[],"sections":[],"agendaLinks":[]}""",
+        )
+        val resume = AgentMeetingLinksQuery(
+            afterLinkIndex = 1,
+            limit = 1,
+            summaryRequestId = first.summaryRequestId,
+            phase = com.heymoa.agentcontext.application.dto.MeetingLinkReadPhase.LINKS,
+        )
+        val next = service(f.projectId, noteId, null, resume)
+        assertThat(next.agendaLinks.single().link.target.agendaId).isEqualTo(before)
+        assertThat(service(f.projectId, noteId, null, resume)).isEqualTo(next)
+        assertThat(service(f.projectId, noteId, null, AgentMeetingLinksQuery()).agendaLinks).isEmpty()
+    }
+
+    @Test
+    fun `SUMMARY 탐색 예산 소진은 선택한 RELATIONS와 SUMMARY 위치를 함께 유지한다`() {
+        val f = fixtures.memberWithNote()
+        val note = fixtures.endedNote(f.project, f.userId)
+        val noteId = requireNotNull(note.id)
+        fixtures.meetingAnalysis(
+            note,
+            f.userId,
+            schemaVersion = 2,
+            relationsResult = """{"projectRelations":[],"taskChanges":[]}""",
+            summaryResult = """{"headline":null,"decisions":[],"sections":[],"agendaLinks":[]}""",
+        )
+        repeat(30) {
+            fixtures.meetingAnalysisV2(
+                note,
+                f.userId,
+                listOf(com.heymoa.shared.domain.MeetingAnalysisRegion.SUMMARY),
+                """{"region":"SUMMARY","status":"FAILED","error":{"code":"MODEL","message":"fixture"}}""",
+            )
+        }
+        val first = service(f.projectId, noteId, null, AgentMeetingLinksQuery())
+        assertThat(first.phase).isEqualTo(com.heymoa.agentcontext.application.dto.MeetingLinkReadPhase.SUMMARY)
+        assertThat(first.hasMore).isTrue()
+        val next = service(
+            f.projectId,
+            noteId,
+            null,
+            AgentMeetingLinksQuery(
+                requestId = first.requestId,
+                phase = first.phase,
+                beforeCreatedAt = first.nextBeforeCreatedAt,
+                beforeRequestId = first.nextBeforeRequestId,
+            ),
+        )
+        assertThat(next.hasMore).isFalse()
+        assertThat(next.requestId).isEqualTo(first.requestId)
+        assertThat(next.summaryRequestId).isNotNull()
+    }
+
+    @Test
+    fun `재연결 callback을 일반 RELATIONS 원문으로 해석하지 않는다`() {
+        val f = fixtures.memberWithNote()
+        val note = fixtures.endedNote(f.project, f.userId)
+        val noteId = requireNotNull(note.id)
+        val normal = fixtures.meetingAnalysis(
+            note,
+            f.userId,
+            schemaVersion = 2,
+            relationsResult = """{"projectRelations":[],"taskChanges":[]}""",
+        )
+        val request = com.heymoa.analysis.domain.MeetingAnalysisRequest.create(
+            TSID.Factory.getTsid().toString(),
+            noteId,
+            f.userId,
+            "{}",
+            listOf(com.heymoa.shared.domain.MeetingAnalysisRegion.RELATIONS),
+            com.heymoa.analysis.domain.MeetingAnalysisRequestKind.NOTE_DELETION_RECONNECTION,
+        )
+        request.storeCallback("""{"status":"SUCCEEDED","groups":[]}""", Instant.now())
+        requests.save(request)
+        assertThat(service(f.projectId, noteId, null, AgentMeetingLinksQuery()).requestId).isEqualTo(normal.id)
+    }
+
+    @Test
+    fun `옛 ordinal null 안건의 헤더도 읽는다`() {
+        val f = fixtures.memberWithNote()
+        val agenda = tx.execute {
+            agendas.replaceAll(
+                f.noteId,
+                listOf(Agenda(null, f.noteId, "옛 안건", false, emptyList())),
+                null,
+            )
+        }.single()
+        tx.executeWithoutResult {
+            entityManager.createQuery("update NoteAgendaEntity a set a.ordinal = null where a.id = :id")
+                .setParameter("id", agenda.id).executeUpdate()
+        }
+        val header = agendaQueries.headers(f.noteId, null, 10).single()
+        assertThat(header.agendaId).isEqualTo(agenda.id)
+        assertThat(header.ordinal).isNull()
+    }
+
+    @Test
+    fun `callback 예산 한 번이어도 두 원본 선택 뒤 페이지를 재개한다`() {
+        val f = fixtures.memberWithNote()
+        val note = fixtures.endedNote(f.project, f.userId)
+        val noteId = requireNotNull(note.id)
+        fixtures.meetingAnalysis(
+            note,
+            f.userId,
+            schemaVersion = 2,
+            relationsResult = """{"projectRelations":[],"taskChanges":[]}""",
+            summaryResult = """{"headline":null,"decisions":[],"sections":[],"agendaLinks":[]}""",
+        )
+        val limited = GetAgentMeetingLinksService(
+            meetings, reader, proposals, agendaQueries,
+            AgentQueryProperties(maxRelationQueries = 1), summaries, agendaLinks, targets, knowledge,
+        )
+        val first = tx.execute { limited(f.projectId, noteId, null, AgentMeetingLinksQuery()) }
+        assertThat(first.phase).isEqualTo(com.heymoa.agentcontext.application.dto.MeetingLinkReadPhase.SUMMARY)
+        val second = tx.execute {
+            limited(f.projectId, noteId, null, AgentMeetingLinksQuery(requestId = first.requestId, phase = first.phase))
+        }
+        assertThat(second.phase).isEqualTo(com.heymoa.agentcontext.application.dto.MeetingLinkReadPhase.LINKS)
+        assertThat(second.nextLinkIndex).isZero()
+        val third = tx.execute {
+            limited(
+                f.projectId,
+                noteId,
+                null,
+                AgentMeetingLinksQuery(
+                    requestId = second.requestId,
+                    summaryRequestId = second.summaryRequestId,
+                    phase = second.phase,
+                ),
+            )
+        }
+        assertThat(third.hasMore).isFalse()
+        assertThat(third.callbackQueries).isEqualTo(1)
     }
 }

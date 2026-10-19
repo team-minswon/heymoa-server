@@ -65,6 +65,88 @@ class StartTranscriptionSessionServiceIT(
         assertThat(result.readyExpiresAt).isAfter(clock.instant())
     }
 
+    private fun firstRecordingAt(userId: String): java.time.Instant? = jdbcTemplate.queryForObject(
+        "select first_recording_at from users where id = ?",
+        java.sql.Timestamp::class.java,
+        userId,
+    )?.toInstant()
+
+    @Test
+    fun `사용자의 첫 세션 생성만 첫 녹음이고 표식이 남는다`() {
+        val fixture = fixtures.memberWithNote()
+        val userId = requireNotNull(fixture.user.id)
+        assertThat(firstRecordingAt(userId)).isNull()
+
+        val first = service(command(fixture))
+        assertThat(first.firstRecording).isTrue()
+        assertThat(firstRecordingAt(userId)).isNotNull()
+
+        // 열린 세션 재사용(200)은 새로 만든 것이 없다
+        assertThat(service(command(fixture)).firstRecording).isFalse()
+
+        // 다른 노트에서 새로 시작해도 이미 센 사용자다
+        val other = fixtures.note(fixture.project)
+        val second = service(StartTranscriptionSessionCommand(userId, requireNotNull(other.id), null))
+        assertThat(second.created).isTrue()
+        assertThat(second.firstRecording).isFalse()
+    }
+
+    @Test
+    fun `세션 생성이 거절되면 첫 녹음 표식도 남지 않는다`() {
+        val fixture = fixtures.memberWithNote()
+        fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
+        fixture.note.endMeeting(clock.instant())
+        noteStore.saveAndFlush(fixture.note)
+
+        assertThatThrownBy { service(command(fixture)) }.isInstanceOf(MeetingAlreadyEndedException::class.java)
+
+        assertThat(firstRecordingAt(requireNotNull(fixture.user.id))).isNull()
+    }
+
+    @Test
+    fun `두 노트에서 동시에 시작해도 첫 녹음은 정확히 한 번이다`() {
+        val fixture = fixtures.memberWithNote()
+        val userId = requireNotNull(fixture.user.id)
+        val other = fixtures.note(fixture.project)
+
+        val results = runConcurrently(
+            { service(command(fixture)) },
+            { service(StartTranscriptionSessionCommand(userId, requireNotNull(other.id), null)) },
+        )
+
+        assertThat(results).allMatch { it.isSuccess }
+        assertThat(results.count { it.getOrThrow().firstRecording }).isEqualTo(1)
+        assertThat(results.count { it.getOrThrow().created }).isEqualTo(2)
+    }
+
+    @Test
+    fun `백필은 이미 녹음한 사용자를 최초 세션 생성 시각으로 채우고 아닌 사용자는 비운다`() {
+        val recorded = fixtures.memberWithNote()
+        val recordedId = requireNotNull(recorded.user.id)
+        val never = fixtures.memberWithNote()
+        val otherNote = fixtures.note(recorded.project)
+        val early = java.sql.Timestamp.from(Instant.parse("2026-01-01T00:00:00Z"))
+        val late = java.sql.Timestamp.from(Instant.parse("2026-02-01T00:00:00Z"))
+        listOf(recorded.note to late, otherNote to early).forEach { (note, at) ->
+            val session = fixtures.session(requireNotNull(note.id))
+            jdbcTemplate.update(
+                "update transcription_sessions set started_by_user_id = ?, created_at = ? where id = ?",
+                recordedId,
+                at,
+                session.id,
+            )
+        }
+        jdbcTemplate.update("update users set first_recording_at = null")
+
+        val script = requireNotNull(
+            javaClass.classLoader.getResource("db/migration/V20261019_1050__user_first_recording_at.sql"),
+        ).readText()
+        jdbcTemplate.execute(script.substring(script.lastIndexOf("UPDATE users u")))
+
+        assertThat(firstRecordingAt(recordedId)).isEqualTo(early.toInstant())
+        assertThat(firstRecordingAt(requireNotNull(never.user.id))).isNull()
+    }
+
     @Test
     fun `같은 사용자가 다시 시작하면 열린 READY 세션을 그대로 돌려준다`() {
         val fixture = fixtures.memberWithNote()

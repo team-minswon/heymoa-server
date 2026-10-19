@@ -13,7 +13,9 @@ import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
+import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.application.dto.MeetingAnalysisFlow
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.domain.MeetingAnalysisRegionState
@@ -47,10 +49,19 @@ class CaptureMeetingAnalysisRequestHandler(
     private val priorNotes: ReadPriorNotesHandler,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
+    private val projects: ProjectReader,
 ) {
     @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
-    operator fun invoke(userId: String, noteId: String, requestId: String): String =
-        capture(userId, noteId, requestId, MeetingAnalysisStage.LEGACY)
+    operator fun invoke(userId: String, noteId: String, requestId: String): String {
+        lockSource(noteId)
+        return capture(userId, noteId, requestId, MeetingAnalysisStage.LEGACY)
+    }
+
+    private fun lockSource(noteId: String) {
+        val note = notes.findById(noteId) ?: throw NoteNotFoundException()
+        projects.findByIdForUpdate(note.projectId) ?: throw ProjectNotFoundException()
+        notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
+    }
 
     /**
      * 회의 종료, 녹음 봉인, 화자 분리 완료, 발화 반영 완료가 겹쳐 들어와도 자동 요청은 단계마다 노트당 한 번만 보관합니다.
@@ -60,57 +71,86 @@ class CaptureMeetingAnalysisRequestHandler(
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun automatic(userId: String, noteId: String, requestId: String, stage: MeetingAnalysisStage): Boolean {
-        notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
+        lockSource(noteId)
         val primary = requests.findLatestPrimaryByNoteId(noteId)
         val ready = when (stage) {
             MeetingAnalysisStage.ITEM_ENRICHMENT ->
                 primary != null && !primary.legacy &&
-                    requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT) == null
+                    requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT)
+                        ?.let { it.isNotOlderThan(primary) } != true
 
             MeetingAnalysisStage.RELATIONS_RETRY ->
-                flow.relationsRetryable(noteId) &&
+                diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED &&
+                    flow.relationsRetryable(noteId) &&
                     requests.countRelationsRetries(noteId) < properties.relationsRetryAttempts
 
             else -> primary == null
         }
         if (!ready) return false
-        capture(userId, noteId, requestId, stage)
+        val requestedStage = if (stage == MeetingAnalysisStage.ITEM_ENRICHMENT &&
+            MeetingAnalysisRegion.RELATIONS in primary?.requestedRegions.orEmpty()
+        ) {
+            enrichmentStage(flow.flow(noteId))
+        } else {
+            stage
+        }
+        capture(userId, noteId, requestId, requestedStage)
         return true
     }
 
     /**
      * 두 재요청이 같은 이전 상태를 읽지 않도록 노트를 잠그고 READ_COMMITTED 에서 다시 판정합니다. 분석 실패이거나 요청 전이면
      * 요청 A 를 보냅니다. 검토 가능 상태에서 담당 영역이 실패했거나, 화자 분리가 끝났는데 요청 B 가
-     * 없으면 요청 B 를 보냅니다.
+     * 없으면 요청 B 를 보냅니다. 관계가 이미 성공했으면 그 결과를 유지하고 담당만 다시 요청합니다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun retryable(userId: String, noteId: String, requestId: String): String {
-        notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
+        lockSource(noteId)
         val current = flow.flow(noteId)
         val stage = when {
             current.status in RETRYABLE -> MeetingAnalysisStage.SUMMARY_FIRST
 
             current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) ->
-                MeetingAnalysisStage.ITEM_ENRICHMENT
+                enrichmentStage(current)
+
+            current.status == MeetingAnalysisFlowStatus.REVIEWABLE && flow.relationsRetryable(noteId) &&
+                diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED ->
+                MeetingAnalysisStage.RELATIONS_RETRY
 
             else -> throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
         }
         return capture(userId, noteId, requestId, stage)
     }
 
+    /** 옛 요청 A 가 성공한 관계는 자동 B 와 담당 재시도 모두 대체하지 않습니다. */
+    private fun enrichmentStage(current: MeetingAnalysisFlow): MeetingAnalysisStage {
+        val relationsSucceeded = current.regions.any {
+            it.region == MeetingAnalysisRegion.RELATIONS && it.state == MeetingAnalysisRegionState.SUCCEEDED
+        }
+        return if (relationsSucceeded) {
+            MeetingAnalysisStage.ITEM_ENRICHMENT_RETRY
+        } else {
+            MeetingAnalysisStage.ITEM_ENRICHMENT
+        }
+    }
+
     private fun enrichmentRetryable(noteId: String, current: MeetingAnalysisFlow): Boolean {
         val state = current.regions.singleOrNull { it.region == MeetingAnalysisRegion.ITEM_ENRICHMENT }?.state
         val diarized = diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED
-        val sent = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT) != null
+        val primary = requests.findLatestPrimaryByNoteId(noteId)
+        val sent = requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT)
+            ?.let { primary != null && it.isNotOlderThan(primary) } == true
         // 옛 요청은 담당 영역을 요청 안에 함께 요청하므로 요청 B 를 따로 보내지 않습니다
-        val twoPhase = requests.findLatestPrimaryByNoteId(noteId)?.legacy == false
+        val twoPhase = primary?.legacy == false
         return twoPhase && diarized &&
             (state == MeetingAnalysisRegionState.FAILED || (state == MeetingAnalysisRegionState.PENDING && !sent))
     }
 
     private fun capture(userId: String, noteId: String, requestId: String, stage: MeetingAnalysisStage): String {
-        // 회의 간 연결은 판 2 의 RELATIONS 가 판정하므로 그 영역을 요청할 때만 앞선 노트를 싣습니다
-        val prior = if (stage.schemaVersion != null && MeetingAnalysisRegion.RELATIONS in stage.regions) {
+        // SUMMARY 의 안건 연결과 RELATIONS 의 명제 관계가 함께 이전 회의 입력을 사용합니다
+        val prior = if (stage.schemaVersion != null &&
+            stage.regions.any { it == MeetingAnalysisRegion.SUMMARY || it == MeetingAnalysisRegion.RELATIONS }
+        ) {
             priorNotes.read(noteId)
         } else {
             emptyList()

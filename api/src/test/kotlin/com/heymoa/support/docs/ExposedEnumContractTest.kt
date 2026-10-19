@@ -5,6 +5,7 @@ import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.AgentWriteTargetKind
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentcontext.application.dto.MeetingLinkReadPhase
 import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.domain.AgentDelegationStatus
@@ -19,12 +20,14 @@ import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.auth.presentation.api.dto.AuthSessionState
+import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.NoteShareMailInclude
 import com.heymoa.note.domain.NoteShareMailRecipientStatus
 import com.heymoa.note.presentation.api.dto.NoteResultMailResponse
 import com.heymoa.notification.domain.NotificationType
 import com.heymoa.project.application.dto.KnowledgeTraversalStop
+import com.heymoa.project.application.dto.NoteDeletionReconnectionResult
 import com.heymoa.project.application.dto.RelationDirection
 import com.heymoa.project.domain.ProjectAnalysisOutcome
 import com.heymoa.project.domain.ProjectAnalysisPurpose
@@ -49,6 +52,7 @@ import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.ProposalOperationKind
 import com.heymoa.shared.domain.ProposalRevisionSource
 import com.heymoa.shared.domain.ProposalStatus
+import com.heymoa.shared.domain.TermRejectReason
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.shared.domain.TranscriptAnalysisApplyStatus
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
@@ -79,6 +83,7 @@ class ExposedEnumContractTest {
         ).containsExactly("RELATIONS", "EVALUATION", "SUMMARY", "ITEM_ENRICHMENT")
         assertThat(names<MeetingAnalysisStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
         assertThat(names<MeetingRegionStatus>()).containsExactly("PENDING", "SUCCEEDED", "FAILED")
+        assertThat(names<NoteDeletionReconnectionResult.Status>()).containsExactly("SUCCEEDED", "FAILED")
         assertThat(names<MeetingAnalysisRegionState>()).containsExactly("PENDING", "SUCCEEDED", "FAILED", "SKIPPED")
         assertThat(names<MeetingRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")
         assertThat(names<MeetingEvaluationAxis>())
@@ -93,7 +98,7 @@ class ExposedEnumContractTest {
             "CONFIRMED",
         )
         assertThat(names<MeetingReviewSummaryStatus>()).containsExactly("SUCCEEDED", "FAILED", "NOT_AVAILABLE")
-        assertThat(names<MeetingSuggestionDecision>()).containsExactly("END", "KEEP", "APPLIED")
+        assertThat(names<MeetingSuggestionDecision>()).containsExactly("END", "KEEP", "APPLIED", "APPLY")
 
         assertThat(names<KnowledgeTaskStatus>()).containsExactly("OPEN", "COMPLETED", "CANCELLED")
         assertThat(names<AssigneeType>()).containsExactly("USER", "GUEST", "SPEAKER_LABEL")
@@ -102,6 +107,7 @@ class ExposedEnumContractTest {
             names<ProjectSummarySection>(),
         ).containsExactly("PURPOSE_SCOPE", "CONCEPTS", "DIRECTION", "OPEN_QUESTIONS")
         assertThat(names<ProjectAnalysisRunStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
+        assertThat(names<MeetingLinkReadPhase>()).containsExactly("RELATIONS", "SUMMARY", "LINKS")
         assertThat(names<KnowledgeTraversalStop>()).containsExactly(
             "EXHAUSTED",
             "DEPTH",
@@ -139,6 +145,8 @@ class ExposedEnumContractTest {
             // legacy — APP-218에서 생산 경로가 사라졌지만 과거 행이 갖고 있어 값은 남는다.
             "MEETING_PAUSED",
         )
+        // APP-1226: 용어 일괄 추가에서 항목마다 들어가지 못한 이유
+        assertThat(names<TermRejectReason>()).containsExactly("LIMIT", "TOO_LONG", "BLANK")
         assertThat(names<ToolProvider>()).containsExactly("LINEAR", "GITHUB")
         // APP-801: 외부 에이전트 연결 화면이 상태와 회수 사유를 그린다
         assertThat(names<AgentDelegationStatus>()).containsExactly("ACTIVE", "EXPIRED", "REVOKED")
@@ -170,6 +178,8 @@ class ExposedEnumContractTest {
         // APP-148: 이메일 초대 1일 만료로 EXPIRED 추가 — 의도된 계약 변경 (웹 상태 라벨도 함께 반영)
         assertThat(names<WorkspaceInvitationStatus>())
             .containsExactly("PENDING", "ACCEPTED", "DECLINED", "CANCELED", "EXPIRED")
+        // APP-1174: 문의 종류 — 웹의 분류 타일과 짝
+        assertThat(names<FeedbackKind>()).containsExactly("INCIDENT", "QUESTION", "SUGGESTION", "OTHER")
         assertThat(names<NotificationType>()).containsExactly("WORKSPACE_INVITATION")
         assertThat(names<ProposalKind>()).containsExactly(
             "AGENDA",

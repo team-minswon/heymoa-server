@@ -1,9 +1,9 @@
 # 에이전트 조건·연결·근거 조회 구현 순서
 
 - 이슈: [APP-1159](https://linear.app/minswon/issue/APP-1159)
-- spec: docs `docs/app-1159/agent-connected-queries:projects/PRO-56-인앱-에이전트-도구와-컨텍스트/spec/APP-1159/spec.md` @ `ee5a8ca`
+- spec: docs `docs/app-1159/merge-ready:projects/PRO-56-인앱-에이전트-도구와-컨텍스트/spec/APP-1159/spec.md` @ `6bb718f`
 - 프로젝트 브랜치: 없음. 레지스트리는 프로젝트 브랜치를 권하지만 현재 server AGENTS.md의 `dev` 기반 작업 지침을 우선한다.
-- APP 브랜치: `feature/app-1159-agent-connected-queries` ← `dev @ 68f7a877`
+- APP 브랜치: `feature/app-1159-agent-connected-queries` ← `dev @ 68f7a877`; 병합 준비 사본은 `feature/app-1159-merge-ready` (`dev @ 78db7326`)
 - 병합: 로컬 검증과 변경 리뷰 후 APP → dev squash PR. 병합은 구현 검증 뒤 별도 마감 절차로 수행한다.
 - 검증: `./gradlew spotlessCheck build`
 
@@ -93,7 +93,7 @@
 | 원본 명제 관계 | `RelationEventQueryDao`에서 끝점·종류·방향·ID 위치·한도를 적용한 원장 조회를 추가한다. 현재 상태의 접기는 `RelationEvent.open`을 재사용한다. 현재 상태를 판정할 관계 키를 먼저 제한하고 그 키의 열림/닫힘 사건만 읽는다. | ASSERTED 이후 INVALIDATED/WITHDRAWN, 재개방, 판정 당시 끝점 판 유지, 이력 포함을 이력 전용으로 해석하지 않음 |
 | 승인 지식·다중 홉 | `ProjectKnowledgeQueryDao.itemPage/itemsByIds/relationsTouching`에 필요한 원본 조건·범위·관계 ID 위치를 추가한다. 기존 BFS를 `ProjectKnowledgeTraversalHandler`로 추출하고 기존 서비스와 새 서비스가 함께 사용한다. 새 경로는 반환 관계·방문 노드·다음 frontier를 구분하고 대상 필터를 확장 WHERE에 넣지 않는다. | 두 홉 뒤 목표, 고차수 이어 읽기, 순환·합류, 방향/종류, 승인 버전 충돌, 경로 노드의 권한, 한도·미확인 범위 |
 | 근거 묶음·사람 | 선택된 ID에 대해 기존 `nodeOrigins/taskOrigins/sources/evidenceByIds`, 명제 인용, `AssigneeHandler`와 화자 지정 조회를 순차 조립한다. 근거는 별도 페이지로 제한하고 원본 타입의 DTO를 유지한다. | 무제한 일대다 조인 방지, 담당자와 발언자 구분, 동명이인·미지정 라벨 보존, 잘린 근거를 완전하다고 표시하지 않음 |
-| 회의 간 연결 | 기존 최근 N 경로는 유지한다. 새 경로는 `EndedMeetingQueryDao`에서 헤더만 `(startedAt DESC, noteId DESC)` 페이지 조회하고, 출발 노트 하나의 callback을 Querydsl로 한 건씩 읽는다. 기존 Reader와 `ProjectMeetingLinkAssembly.connections`를 재사용하고 선택한 연결 끝점의 최신 명제·안건 ID/출처만 읽는다. | 카드 조건을 헤더 한도 전에 적용, 이전 성공 결과·0건 교체, callback 조회 예산과 기존 요청 위치, 연결 배열 페이지 재시도, 앞선 회의·철회·ref 의미 유지 |
+| 회의 간 연결 | 기존 최근 N 경로는 유지한다. 새 경로는 `EndedMeetingQueryDao`에서 헤더만 `(startedAt DESC, noteId DESC)` 페이지 조회하고, 출발 노트 하나의 callback을 Querydsl로 한 건씩 읽는다. 기존 Reader와 `ProjectMeetingLinkAssembly.connections`를 재사용하고 선택한 연결 끝점의 현재 head와 callback이 선택한 정확한 명제 판·승인 대상·안건 ID/출처만 읽는다. | 카드 조건을 헤더 한도 전에 적용, 이전 성공 결과·0건 교체, callback 조회 예산과 기존 요청 위치, 연결 배열 페이지 재시도, 앞선 회의·철회·ref 의미 유지 |
 
 각 원본의 API는 기존 DTO를 재사용하거나 전용 Response로 변환한다. 하나의 거대한 nullable 필드 Node나 새 그래프 저장 모델을 계약으로 만들지 않는다. 신규 공개 enum은 `ExposedEnumContractTest`, 신규 예외가 꼭 필요하면 전역 매핑 검사까지 함께 수정한다.
 
@@ -102,7 +102,7 @@
 - 명제·승인 지식 후보는 동일 길이의 `candidateIds`와 `candidateRevisions` 배열로 기존 판을 전달한다. 긴 후보 배열은 쉼표로 구분해 기본 HTTP 요청 줄 한도 안에서 보낸다. `nextCandidateIndex`로 재개하며 lookahead를 포함할 수 있는 `examinedThroughCandidateIndex`를 재개 위치로 사용하지 않는다.
 - 승인 지식 목록의 `currentOnly=false`는 끝난 노드와 현재 할 일 기록을 함께 읽는다. 과거 할 일 판은 알려진 ID와 revision으로 직접 읽는다. 현재 원본 후보가 없다고 과거 판의 부재를 선언하지 않는다.
 - 관계의 `stopOnTarget=true`는 루트부터 첫 일치 frontier에서 멈추는 기본 동작이다. false는 목표 일치를 모으며 깊이·한도까지 계속한다. LIMIT/NODE_LIMIT 부분 페이지에도 읽은 끝점의 일치를 보존한다. 모든 continuation의 `remainingHops`와 상대 `hopOffset`을 소비자가 이어 처리한다.
-- 회의 연결은 출발 노트의 outgoing 연결이다. 들어오는 변경을 모으려면 허용된 회의 목록을 이어 읽으며 다른 출발 회의도 조회한다. callback 탐색 예산을 다 쓰면 기존 `(createdAt, requestId)` 앞에서 재개한다. 성공 callback은 requestId와 `afterLinkIndex`로 재개하며 meetingLinks 다음 agendaLinks 순서다. 이 ID는 기존 분석 요청 ID이고 새 버전이나 고정 스냅샷이 아니다.
+- 회의 연결은 출발 노트의 outgoing 연결이다. 들어오는 변경을 모으려면 허용된 회의 목록을 이어 읽으며 다른 출발 회의도 조회한다. callback 탐색 예산을 다 쓰면 기존 `(createdAt, requestId)` 앞에서 재개한다. 성공 callback은 `requestId`·`summaryRequestId`·`phase`와 `afterLinkIndex`로 재개하며 meetingLinks·agendaLinks·conflicts 순서다. 이 ID는 기존 분석 요청 ID이고 새 버전이나 고정 스냅샷이 아니다.
 - 관계 DAO 호출 수와 callback 조회 수를 제한한다. 시간 예산은 호출 사이에서 확인하며 실행 중인 SQL을 강제로 끊지 않는다. 근거·안건 출처는 별도 페이지로 읽는다.
 
 ### 1. 제한 조회의 공통 값과 원본 읽기
@@ -153,3 +153,17 @@
 ## 안 하는 것
 
 새 그래프 DB, server 벡터 색인, AI 모델·reranker 선정, AI의 도구 루프·보충·최종 답변 변경, 조회용 지문·버전 원장·스냅샷·기록, 추가 락·강제 격리 수준·중복 검증 계층, 턴 간 캐시, 원문 마스킹·재작성·공통 정규화, 쓰기 멱등성 재설계, web UI 변경은 하지 않는다. 공개 API와 현재 사용하는 내부 소비자를 교체하지 않는다. 폐기한 사전 안건 CRUD의 제거 범위는 위 표를 따른다.
+
+## 최신 dev 대비 병합 준비
+
+실제 dev/PR 병합은 보류하고 최신 dev를 기반으로 한 별도 준비 WT에서 기존 APP 변경을 재적용한다. 기존 APP 브랜치와 실험 SHA는 보존한다. public API·정본 v1 재연결·설정 기본값은 최신 dev를 기준으로 검사한다.
+
+회의 연결은 RELATIONS→SUMMARY→LINKS 세 단계로 원본을 선택한다. 예산 소진 시 응답의 phase·기존 요청 위치·이미 선택한 requestId를 유지한다. 연결 페이지에는 두 원본 ID와 LINKS를 전달하고, null도 최초 원본 없음으로 유지한다. SUMMARY의 명시적 빈 연결은 정본이고 칸이 없는 옛 결과만 RELATIONS를 쓴다. 같은 회의 안건의 실제 ordinal과 ref→기존 안건 ID 매핑을 사용한다. 정확한 판·승인 대상·conflicts 판정은 v1과 공유한다. 이 v2는 지정한 callback 원본의 outgoing이며 삭제 후 전용 재연결 결과를 합친 정본 주변 조회를 대체하지 않는다.
+
+워크스페이스 표시 이름 조인과 선택 라벨·참여자 제한을 함께 유지한다. 할 일 과거 판은 프로젝트의 workspaceId로 담당 이름을 푼다. 전사 맥락의 새 소비자는 폐기 포트 대신 정본 AgendaRepository를 사용한다. 삭제 후 승인 출처의 noteId·noteTitle null과 프로젝트 기준 조회를 유지한다.
+
+준비 결과에는 새 전체 gate·clean OpenAPI·계약 차이·피어리뷰 증거를 기록한다. 기존 이미지의 pair 결과를 새 준비 코드의 결과로 옮기지 않는다. AI 소비 전환과 실제 pair 재실행은 AI 담당과 별도로 확인한다.
+
+예산 1회 회귀에서 재개 정체를 확인한 뒤, SUMMARY 단계에서는 고정 RELATIONS 복원을 미루고 LINKS에서 `selectedCallbacks`로 두 ID를 단일 제한 조회한다. 복원도 기존 callback 예산에 포함한다. 예산이 소진되면 원본 ID와 LINKS·배열 위치를 유지해 다음 요청에서 복원한다.
+
+최신 docs 대비 public 요청·응답 구조와 도달 스키마는 동일하다. 생성물에는 여섯 public 경로의 매개변수 설명문 차이만 있어 byte 동일로 기록하지 않는다. web의 기능·타입 변경은 없다.
