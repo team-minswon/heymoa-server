@@ -2,8 +2,10 @@ package com.heymoa.analysis.infra.persistence
 
 import com.heymoa.analysis.application.EndedMeetingQueryDao
 import com.heymoa.analysis.application.dto.EndedMeeting
+import com.heymoa.analysis.application.dto.EndedMeetingHeader
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.RelationsCallback
+import com.heymoa.analysis.application.dto.RelationsCallbackSelection
 import com.heymoa.analysis.application.dto.SegmentSpeaker
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.infra.persistence.NoteAgendaJpaRepository
@@ -17,6 +19,8 @@ import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
+import java.time.Instant
+import com.heymoa.analysis.infra.persistence.QMeetingAnalysisRequestEntity.Companion.meetingAnalysisRequestEntity as request
 import com.heymoa.diarization.infra.persistence.QSpeakerAssignmentEntity.Companion.speakerAssignmentEntity as speakerAssignment
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity as note
 import com.heymoa.note.infra.persistence.QNoteParticipantEntity.Companion.noteParticipantEntity as participant
@@ -47,6 +51,71 @@ class EndedMeetingQueryDaoImpl(
             String::class.java,
         ).setParameter("projectId", projectId).setParameter("noteId", noteId).resultList.map { it as String }
     private val sortedAt = NoteSortExpressions.sortedAt
+
+    override fun headers(
+        projectId: String,
+        noteIds: Set<String>?,
+        afterStartedAt: Instant?,
+        afterNoteId: String?,
+        limit: Int,
+        selectedIds: Collection<String>?,
+    ): List<EndedMeetingHeader> = queryFactory
+        .select(QEndedMeetingHeaderRow(note.id, note.title, sortedAt))
+        .from(note)
+        .where(
+            note.projectId.eq(projectId),
+            note.meetingStatus.eq(MeetingStatus.ENDED),
+            noteIds?.let { note.id.`in`(it) },
+            selectedIds?.let { note.id.`in`(it) },
+            afterStartedAt?.let { time ->
+                sortedAt.lt(time).or(sortedAt.eq(time).and(note.id.lt(checkNotNull(afterNoteId))))
+            },
+        )
+        .orderBy(sortedAt.desc(), note.id.desc()).limit(limit.toLong()).fetch().map { it.toProjection() }
+
+    override fun relationCallback(
+        noteId: String,
+        requestId: String?,
+        beforeCreatedAt: Instant?,
+        beforeRequestId: String?,
+        region: MeetingAnalysisRegion,
+    ): RelationsCallbackSelection? {
+        val regionName = region.name
+        val regions = request.requestedRegionNames
+        return queryFactory
+            .select(QRelationsCallbackSelectionRow(request.id, request.createdAt, request.callbackBody))
+            .from(request)
+            .where(
+                request.noteId.eq(noteId),
+                request.kind.eq(com.heymoa.analysis.domain.MeetingAnalysisRequestKind.ANALYSIS),
+                request.callbackBody.isNotNull,
+                regions.eq(regionName).or(regions.startsWith("$regionName,"))
+                    .or(regions.endsWith(",$regionName")).or(regions.contains(",$regionName,")),
+                requestId?.let { request.id.eq(it) },
+                beforeCreatedAt?.let { time ->
+                    request.createdAt.lt(time).or(
+                        request.createdAt.eq(time).and(request.id.lt(checkNotNull(beforeRequestId))),
+                    )
+                },
+            )
+            .orderBy(request.createdAt.desc(), request.id.desc()).fetchFirst()?.toProjection()
+    }
+
+    override fun selectedCallbacks(
+        noteId: String,
+        requestId: String?,
+        summaryRequestId: String?,
+    ): List<RelationsCallbackSelection> {
+        val ids = listOfNotNull(requestId, summaryRequestId).toSet()
+        if (ids.isEmpty()) return emptyList()
+        return queryFactory.select(QRelationsCallbackSelectionRow(request.id, request.createdAt, request.callbackBody))
+            .from(request).where(
+                request.noteId.eq(noteId),
+                request.id.`in`(ids),
+                request.kind.eq(com.heymoa.analysis.domain.MeetingAnalysisRequestKind.ANALYSIS),
+                request.callbackBody.isNotNull,
+            ).limit(2).fetch().map { it.toProjection() }
+    }
 
     override fun findBefore(noteId: String, limit: Int): List<EndedMeeting> {
         val current = queryFactory.select(note.projectId, sortedAt)

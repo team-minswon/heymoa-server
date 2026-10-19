@@ -3,33 +3,24 @@ package com.heymoa.agentchat.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.ResourceSnippetDetails
 import com.heymoa.agentchat.domain.AgentWriteTargetKind
-import com.heymoa.note.application.CreateNoteAgendaService
 import com.heymoa.note.application.CreateNoteGuestParticipantService
 import com.heymoa.note.application.CreateNoteService
-import com.heymoa.note.application.DeleteNoteAgendaService
-import com.heymoa.note.application.GetNoteAgendasService
 import com.heymoa.note.application.GetNoteService
-import com.heymoa.note.application.PatchNoteAgendaHandler
 import com.heymoa.note.application.PatchNoteHandler
 import com.heymoa.note.application.ReplaceNoteGuestParticipantsService
 import com.heymoa.note.application.ReplaceNoteParticipantsService
 import com.heymoa.note.application.dto.CreateNoteCommand
 import com.heymoa.note.application.dto.CreateNoteGuestParticipantCommand
 import com.heymoa.note.application.dto.CreatedNoteGuestParticipant
-import com.heymoa.note.application.dto.NoteAgendaResult
 import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.dto.NoteUserInfo
-import com.heymoa.note.application.dto.PatchNoteAgendaCommand
 import com.heymoa.note.application.dto.PatchNoteCommand
 import com.heymoa.note.application.dto.ReplaceNoteGuestParticipantsCommand
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
-import com.heymoa.note.application.exception.NoteAgendaFrozenException
-import com.heymoa.note.application.exception.NoteAgendaNotFoundException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
-import com.heymoa.note.domain.NoteAgenda
 import com.heymoa.shared.application.FieldPatch
 import com.heymoa.shared.application.Patched
 import com.heymoa.support.docs.AGENT_TOKEN
@@ -74,17 +65,9 @@ import java.time.Instant
 class InternalNoteAgentControllerDocsTest : AbstractDocsTest() {
     @Autowired private lateinit var getNoteService: GetNoteService
 
-    @Autowired private lateinit var getAgendas: GetNoteAgendasService
-
     @Autowired private lateinit var createNoteService: CreateNoteService
 
     @Autowired private lateinit var patchNote: PatchNoteHandler
-
-    @Autowired private lateinit var createAgenda: CreateNoteAgendaService
-
-    @Autowired private lateinit var patchAgenda: PatchNoteAgendaHandler
-
-    @Autowired private lateinit var deleteAgenda: DeleteNoteAgendaService
 
     @Autowired private lateinit var replaceParticipants: ReplaceNoteParticipantsService
 
@@ -94,18 +77,12 @@ class InternalNoteAgentControllerDocsTest : AbstractDocsTest() {
 
     private val note = DocsFixtures.NOTE_ID
     private val user = DocsFixtures.MEMBER_ID
-    private val agendaId = DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID
     private val noteDescription = "노트의 기본 정보와 참석자를 조회한다."
     private val project = DocsFixtures.PROJECT_ID
     private val createNoteDescription = "프로젝트에 노트를 만든다. 만든 사람이 첫 참여자다. 공개 경로와 같은 요청이다."
     private val updateNoteDescription =
         "노트 제목을 바꾼다. 판 대신 승인 카드에 보인 바뀌기 전 제목(`before`)을 받고, 노트를 잠근 뒤 지금 제목이 그와 " +
             "다르면 에이전트 제목으로 덮고 `overwritten` 에 `title` 을 싣는다."
-    private val createAgendaDescription = "노트에 사전 안건을 더한다. 회의가 끝났으면 거절한다. 공개 경로와 같은 요청이다."
-    private val updateAgendaDescription =
-        "사전 안건 내용을 바꾼다. 판 대신 승인 카드에 보인 바뀌기 전 내용(`before`)을 받고, 지금 내용이 그와 다르면 " +
-            "에이전트 내용으로 덮고 `overwritten` 에 `content` 를 싣는다. 회의가 끝났으면 거절한다."
-    private val deleteAgendaDescription = "사전 안건을 지운다. 지운 뒤라 `data` 없이 `target` 만 싣는다. 회의가 끝났으면 거절한다."
     private val replaceParticipantsDescription =
         "노트의 계정 참여자를 보낸 목록으로 통째로 바꾼다. 공개 경로와 같은 요청이고, 에이전트는 `expectedUserIds` 를 " +
             "보내지 않아 비교 없이 덮는다. 응답 참여자에 이메일이 없다."
@@ -160,21 +137,6 @@ class InternalNoteAgentControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
-    }
-
-    /**
-     * 옛 사전 안건 읽기(`turnId` 가 있는 GET)는 server ② 에서 지울 경로라 문서를 만들지 않습니다. 같은 경로·메서드의 안건 정본
-     * 읽기와 계약에서 operation 하나로 합쳐져 새 경로의 응답·파라미터를 덮기 때문입니다. 동작만 봅니다.
-     */
-    @Test
-    fun `에이전트가 사전 안건 목록을 읽는다`() {
-        every { getAgendas(user, note) } returns listOf(
-            NoteAgendaResult(agendaId, "배포 일정 확인", user, Instant.parse(DocsFixtures.OCCURRED_AT.toString())),
-        )
-
-        performRead("/internal/v1/notes/{noteId}/agendas")
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.agendas[0].agendaId").value(agendaId))
     }
 
     @Test
@@ -273,163 +235,6 @@ class InternalNoteAgentControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isBadRequest)
 
         verify(exactly = 0) { patchNote(any()) }
-    }
-
-    @Test
-    fun `에이전트가 승인받은 사전 안건을 더한다`() {
-        every { createAgenda(user, note, "배포 일정 확인") } returns agendaResult("배포 일정 확인")
-
-        performWrite(post("/internal/v1/notes/{noteId}/agendas", note), """{"content":"배포 일정 확인"}""")
-            .andExpect(status().isCreated)
-            .andExpect(jsonPath("$.data.target.id").value(agendaId))
-            .andDo(
-                document(
-                    identifier = "createAgentNoteAgenda_Success",
-                    resourceDetails = agentWriteResource(
-                        "에이전트용 사전 안건 생성",
-                        createAgendaDescription,
-                        "AgentWriteNoteAgendaResponse",
-                        "NoteAgendaRequest",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(noteParameter()),
-                        agentWriteQueryParameters(),
-                        requestFields(agendaContentField("content")),
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(
-                                *agendaFields("data.data").toTypedArray(),
-                                *agentWriteFields(AgentWriteTargetKind.AGENDA, agendaId).toTypedArray(),
-                            ).toTypedArray(),
-                        ),
-                    ),
-                ),
-            )
-    }
-
-    @Test
-    fun `회의가 끝난 노트에는 에이전트가 사전 안건을 더하지 못한다`() {
-        every { createAgenda(user, note, "배포 일정 확인") } throws NoteAgendaFrozenException()
-
-        performWrite(post("/internal/v1/notes/{noteId}/agendas", note), """{"content":"배포 일정 확인"}""")
-            .andExpect(status().isConflict)
-            .andExpect(jsonPath("$.error.code").value("MEETING_ALREADY_ENDED"))
-            .andDo(
-                errorDocument(
-                    "createAgentNoteAgenda_NoteAgendaFrozenException",
-                    agentWriteResource(
-                        "에이전트용 사전 안건 생성",
-                        createAgendaDescription,
-                        "AppErrorResponse",
-                        "NoteAgendaRequest",
-                    ),
-                    noteParameter(),
-                ),
-            )
-    }
-
-    @Test
-    fun `에이전트가 바꾼 사전 안건은 바꾼 필드만 덮는다`() {
-        val command = PatchNoteAgendaCommand(user, note, agendaId, FieldPatch("content", "배포 일정 다시 확인", "배포 일정 확인"))
-        every { patchAgenda(command) } returns Patched(agendaResult("배포 일정 다시 확인"), emptyList())
-
-        performWrite(put(AGENDA_PATH, note, agendaId), agendaChange())
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.overwritten").isEmpty)
-            .andDo(
-                document(
-                    identifier = "updateAgentNoteAgenda_Success",
-                    resourceDetails = agentWriteResource(
-                        "에이전트용 사전 안건 수정",
-                        updateAgendaDescription,
-                        "AgentPatchNoteAgendaResponse",
-                        "PatchNoteAgendaRequest",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(noteParameter(), agendaParameter()),
-                        agentWriteQueryParameters(),
-                        requestFields(
-                            fieldWithPath("content").description("바꿀 내용과 승인 카드에 보인 바뀌기 전 내용")
-                                .docsField(JsonFieldType.OBJECT),
-                            agendaContentField("content.value"),
-                            fieldWithPath("content.before").description("승인 카드에 보인 바뀌기 전 내용")
-                                .docsField(JsonFieldType.STRING, example = "배포 일정 확인"),
-                        ),
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(
-                                *agendaFields("data.data").toTypedArray(),
-                                *agentWriteFields(AgentWriteTargetKind.AGENDA, agendaId, patch = true).toTypedArray(),
-                            ).toTypedArray(),
-                        ),
-                    ),
-                ),
-            )
-    }
-
-    @Test
-    fun `에이전트가 없는 사전 안건을 바꾸면 찾을 수 없다`() {
-        every { patchAgenda(any()) } throws NoteAgendaNotFoundException()
-
-        performWrite(put(AGENDA_PATH, note, agendaId), agendaChange())
-            .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
-            .andDo(
-                errorDocument(
-                    "updateAgentNoteAgenda_NoteAgendaNotFoundException",
-                    agentWriteResource(
-                        "에이전트용 사전 안건 수정",
-                        updateAgendaDescription,
-                        "AppErrorResponse",
-                        "PatchNoteAgendaRequest",
-                    ),
-                    noteParameter(),
-                    agendaParameter(),
-                ),
-            )
-    }
-
-    @Test
-    fun `에이전트가 승인받은 사전 안건을 지운다`() {
-        every { deleteAgenda(user, note, agendaId) } returns Unit
-
-        performWrite(delete(AGENDA_PATH, note, agendaId), null)
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.data").doesNotExist())
-            .andExpect(jsonPath("$.data.target.kind").value("AGENDA"))
-            .andDo(
-                document(
-                    identifier = "deleteAgentNoteAgenda_Success",
-                    resourceDetails = agentWriteResource(
-                        "에이전트용 사전 안건 삭제",
-                        deleteAgendaDescription,
-                        "AgentWriteTargetResponse",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(noteParameter(), agendaParameter()),
-                        agentWriteQueryParameters(),
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(
-                                *agentWriteFields(AgentWriteTargetKind.AGENDA, agendaId).toTypedArray(),
-                            ).toTypedArray(),
-                        ),
-                    ),
-                ),
-            )
-    }
-
-    @Test
-    fun `에이전트가 없는 사전 안건을 지우면 찾을 수 없다`() {
-        every { deleteAgenda(user, note, agendaId) } throws NoteAgendaNotFoundException()
-
-        performWrite(delete(AGENDA_PATH, note, agendaId), null)
-            .andExpect(status().isNotFound)
-            .andDo(
-                errorDocument(
-                    "deleteAgentNoteAgenda_NoteAgendaNotFoundException",
-                    agentWriteResource("에이전트용 사전 안건 삭제", deleteAgendaDescription, "AppErrorResponse"),
-                    noteParameter(),
-                    agendaParameter(),
-                ),
-            )
     }
 
     @Test
@@ -654,14 +459,7 @@ class InternalNoteAgentControllerDocsTest : AbstractDocsTest() {
 
     private fun titleChange() = """{"title":{"value":"${DocsFixtures.NOTE_TITLE}","before":"지난 주간 회의"}}"""
 
-    private fun agendaChange() = """{"content":{"value":"배포 일정 다시 확인","before":"배포 일정 확인"}}"""
-
     private fun projectParameter() = tsidParameter("projectId", "프로젝트의 13자리 TSID", project)
-
-    private fun agendaParameter() = tsidParameter("agendaId", "사전 안건의 13자리 TSID", agendaId)
-
-    private fun agendaResult(content: String) =
-        NoteAgendaResult(agendaId, content, user, Instant.parse(DocsFixtures.OCCURRED_AT.toString()))
 
     private fun titleField(path: String) = fieldWithPath(path).description("노트 제목")
         .docsField(
@@ -669,14 +467,6 @@ class InternalNoteAgentControllerDocsTest : AbstractDocsTest() {
             example = DocsFixtures.NOTE_TITLE,
             minLength = 1,
             maxLength = Note.MAX_TITLE_LENGTH,
-        )
-
-    private fun agendaContentField(path: String) = fieldWithPath(path).description("안건 내용")
-        .docsField(
-            JsonFieldType.STRING,
-            example = "배포 일정 다시 확인",
-            minLength = 1,
-            maxLength = NoteAgenda.MAX_CONTENT_LENGTH,
         )
 
     private fun internalNoteFields(prefix: String): List<FieldDescriptor> = NoteDocumentation.noteResponseFields(prefix)
@@ -696,14 +486,6 @@ class InternalNoteAgentControllerDocsTest : AbstractDocsTest() {
     )
 
     private fun noteParameter() = tsidParameter("noteId", "노트의 13자리 TSID", note)
-
-    private fun agendaFields(prefix: String): List<FieldDescriptor> = listOf(
-        tsidField("$prefix.agendaId", "사전 안건의 13자리 TSID", agendaId),
-        fieldWithPath("$prefix.content").description("안건 내용")
-            .docsField(JsonFieldType.STRING, example = "배포 일정 확인", minLength = 1),
-        tsidField("$prefix.createdBy", "만든 사람의 사용자 ID", user),
-        instantField("$prefix.createdAt", "만든 시각"),
-    )
 
     private fun noteResult() = NoteResult(
         note,
@@ -740,6 +522,5 @@ class InternalNoteAgentControllerDocsTest : AbstractDocsTest() {
     )
 
     private companion object {
-        const val AGENDA_PATH = "/internal/v1/notes/{noteId}/agendas/{agendaId}"
     }
 }

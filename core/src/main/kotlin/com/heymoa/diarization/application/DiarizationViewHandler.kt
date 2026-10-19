@@ -76,10 +76,12 @@ class DiarizationViewHandler(
      * `null` 지정(「참석자 중에 없다」)도 그대로 싣는다 — 이름이 없는 화자다.
      */
     @Transactional(readOnly = true)
-    fun labelAssignments(noteId: String): Map<String, String?>? {
+    fun labelAssignments(noteId: String, labels: Set<String>? = null): Map<String, String?>? {
         val job = viewQuery.jobStatus(noteId) ?: return null
         if (statusOf(job.stage, job.outcome) != NoteTranscript.Diarization.Status.MAPPED) return null
-        return assignmentRepository.findAssignedByNoteId(noteId).associate { it.speakerLabel to it.participantId }
+        return assignmentRepository.findAssignedByNoteId(noteId, labels).associate {
+            it.speakerLabel to it.participantId
+        }
     }
 
     /**

@@ -5,6 +5,7 @@ import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.AgentWriteTargetKind
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentcontext.application.dto.MeetingLinkReadPhase
 import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.domain.AgentDelegationStatus
@@ -25,6 +26,7 @@ import com.heymoa.note.domain.NoteShareMailInclude
 import com.heymoa.note.domain.NoteShareMailRecipientStatus
 import com.heymoa.note.presentation.api.dto.NoteResultMailResponse
 import com.heymoa.notification.domain.NotificationType
+import com.heymoa.project.application.dto.KnowledgeTraversalStop
 import com.heymoa.project.application.dto.NoteDeletionReconnectionResult
 import com.heymoa.project.application.dto.RelationDirection
 import com.heymoa.project.domain.ProjectAnalysisOutcome
@@ -105,6 +107,16 @@ class ExposedEnumContractTest {
             names<ProjectSummarySection>(),
         ).containsExactly("PURPOSE_SCOPE", "CONCEPTS", "DIRECTION", "OPEN_QUESTIONS")
         assertThat(names<ProjectAnalysisRunStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
+        assertThat(names<MeetingLinkReadPhase>()).containsExactly("RELATIONS", "SUMMARY", "LINKS")
+        assertThat(names<KnowledgeTraversalStop>()).containsExactly(
+            "EXHAUSTED",
+            "DEPTH",
+            "LIMIT",
+            "TARGET_FOUND",
+            "NODE_LIMIT",
+            "QUERY_LIMIT",
+            "TIME_LIMIT",
+        )
         assertThat(names<RelationDirection>()).containsExactly("OUTGOING", "INCOMING", "BOTH")
         assertThat(names<ProjectRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")
         assertThat(names<ProjectAnalysisOutcome>()).containsExactly("PENDING", "SUCCEEDED", "FAILED")

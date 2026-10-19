@@ -21,6 +21,8 @@ data class WorkspaceTaskFilter(
     val dueBefore: LocalDate? = null,
     /** 기한이 없는 할 일만. */
     val dueMissing: Boolean = false,
+    /** 카드가 허용한 프로젝트 집합입니다. null은 제한 없음, 빈 집합은 허용 없음입니다. */
+    val projectIds: Set<String>? = null,
 )
 
 /**

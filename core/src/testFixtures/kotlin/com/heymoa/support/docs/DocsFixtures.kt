@@ -8,6 +8,11 @@ object DocsFixtures {
     const val WORKSPACE_ID = "0HZX2K7M9Q4AD"
     const val PROJECT_ID = "0HZX2K7M9Q4AE"
     const val NOTE_ID = "0HZX2K7M9Q4AF"
+    const val OTHER_NOTE_ID = "0HZX2K7M9Q4AV"
+    const val AGENDA_ID = "0HZX2K7M9Q4AW"
+    const val OTHER_AGENDA_ID = "0HZX2K7M9Q4AX"
+    const val CITATION_ID = "0HZX2K7M9Q4AZ"
+    const val OTHER_PROPOSAL_ID = "0HZX2K7M9Q4B0"
 
     // 참여 기록 id와 그 주인의 id는 **다른 값**이다. 같은 상수를 쓰면 둘을 뒤바꿔 읽는
     // 실수가 테스트에서 안 잡힌다 — 화자 지정이 가리키는 것은 참여 기록 쪽이다.

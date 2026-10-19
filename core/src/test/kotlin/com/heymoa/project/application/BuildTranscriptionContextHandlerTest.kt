@@ -1,10 +1,10 @@
 package com.heymoa.project.application
 
-import com.heymoa.note.application.NoteAgendaRepository
+import com.heymoa.note.application.AgendaRepository
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.domain.Agenda
 import com.heymoa.note.domain.Note
-import com.heymoa.note.domain.NoteAgenda
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.project.domain.Project
 import com.heymoa.transcription.application.dto.TranscriptionContext
@@ -26,7 +26,7 @@ class BuildTranscriptionContextHandlerTest :
         val participants = mockk<NoteParticipantRepository>()
         val names = mockk<WorkspaceMemberNameHandler>()
         val guests = mockk<WorkspaceGuestRepository>()
-        val agendas = mockk<NoteAgendaRepository>()
+        val agendas = mockk<AgendaRepository>()
         val workspaceTerms = mockk<WorkspaceTermRepository>()
         val handler = BuildTranscriptionContextHandler(
             notes,
@@ -69,7 +69,7 @@ class BuildTranscriptionContextHandlerTest :
                 every { guests.findAllByIdIn(listOf("G")) } returns
                     listOf(mockk<WorkspaceGuest> { every { displayName } returns "박동우 멘토님" })
                 every { agendas.findAllByNoteId("N") } returns
-                    listOf(mockk<NoteAgenda> { every { content } returns "출시 일정" })
+                    listOf(mockk<Agenda> { every { title } returns "출시 일정" })
 
                 handler.contextOf("N") shouldBe TranscriptionContext(
                     general = listOf(

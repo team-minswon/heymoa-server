@@ -21,6 +21,10 @@ data class Agenda(
     /** 안건 요약. 회의 뒤 분석만 채우고 회의 중에는 null 입니다. */
     val summary: String? = null,
 ) {
+    companion object {
+        const val MAX_CONTENT_LENGTH = 1_000
+    }
+
     data class Sentence(val text: String, val proposalIds: List<String>)
 
     data class Origin(val requestId: String, val ref: String)

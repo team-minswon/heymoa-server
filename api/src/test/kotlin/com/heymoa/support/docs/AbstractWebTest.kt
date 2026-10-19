@@ -14,6 +14,20 @@ import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.presentation.api.AgentChatStreamPump
 import com.heymoa.agentchat.presentation.api.AgentWriteRunner
+import com.heymoa.agentcontext.application.ExpandAgentProposalRelationsService
+import com.heymoa.agentcontext.application.GetAgentAgendaPageService
+import com.heymoa.agentcontext.application.GetAgentKnowledgeCandidatesService
+import com.heymoa.agentcontext.application.GetAgentKnowledgePageService
+import com.heymoa.agentcontext.application.GetAgentKnowledgeRelationsService
+import com.heymoa.agentcontext.application.GetAgentKnowledgeSourceService
+import com.heymoa.agentcontext.application.GetAgentMeetingLinksService
+import com.heymoa.agentcontext.application.GetAgentMeetingPageService
+import com.heymoa.agentcontext.application.GetAgentProposalCandidatesService
+import com.heymoa.agentcontext.application.GetAgentProposalPageService
+import com.heymoa.agentcontext.application.GetAgentProposalSourceService
+import com.heymoa.agentcontext.application.GetAgentTaskCandidatesService
+import com.heymoa.agentcontext.application.GetAgentTaskPageService
+import com.heymoa.agentcontext.application.GetAgentTranscriptPageService
 import com.heymoa.agentcontext.application.GetInternalNoteContextService
 import com.heymoa.agentcontext.application.GetInternalTranscriptSegmentsService
 import com.heymoa.agentcontext.application.GetInternalTranscriptUpdatesService
@@ -77,18 +91,14 @@ import com.heymoa.integration.application.DisconnectToolService
 import com.heymoa.integration.application.GetToolConnectionsService
 import com.heymoa.integration.application.OAuthStateHandler
 import com.heymoa.integration.application.StartToolConnectionService
-import com.heymoa.note.application.CreateNoteAgendaService
 import com.heymoa.note.application.CreateNoteGuestParticipantService
 import com.heymoa.note.application.CreateNoteService
-import com.heymoa.note.application.DeleteNoteAgendaService
 import com.heymoa.note.application.DeleteNoteService
-import com.heymoa.note.application.GetNoteAgendasService
 import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNoteShareMailService
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.GetWorkspaceNotesService
 import com.heymoa.note.application.NoteAgendasHandler
-import com.heymoa.note.application.PatchNoteAgendaHandler
 import com.heymoa.note.application.PatchNoteHandler
 import com.heymoa.note.application.ReadNoteAgendasService
 import com.heymoa.note.application.ReplaceNoteGuestParticipantsService
@@ -96,7 +106,6 @@ import com.heymoa.note.application.ReplaceNoteParticipantsService
 import com.heymoa.note.application.SendNoteResultMailService
 import com.heymoa.note.application.SendNoteShareMailService
 import com.heymoa.note.application.SettleNoteAgendasService
-import com.heymoa.note.application.UpdateNoteAgendaService
 import com.heymoa.note.application.UpdateNoteContextService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.notification.application.GetNotificationsService
@@ -232,7 +241,6 @@ import tools.jackson.databind.ObjectMapper
         CompleteToolConnectionService::class,
         CreateAgentChatService::class,
         CreateAgentDelegationService::class,
-        CreateNoteAgendaService::class,
         CreateNoteGuestParticipantService::class,
         CreateNoteService::class,
         CreateProjectService::class,
@@ -240,7 +248,6 @@ import tools.jackson.databind.ObjectMapper
         CreateWorkspaceInvitationService::class,
         CreateWorkspaceService::class,
         DeclineWorkspaceInvitationService::class,
-        DeleteNoteAgendaService::class,
         DeleteNoteService::class,
         DeleteProjectService::class,
         DeleteWorkspaceGuestService::class,
@@ -258,6 +265,20 @@ import tools.jackson.databind.ObjectMapper
         GetAuthSessionService::class,
         GetCurrentUserInfoService::class,
         GetInternalNoteContextService::class,
+        GetAgentKnowledgeRelationsService::class,
+        ExpandAgentProposalRelationsService::class,
+        GetAgentProposalSourceService::class,
+        GetAgentKnowledgeSourceService::class,
+        GetAgentProposalCandidatesService::class,
+        GetAgentKnowledgePageService::class,
+        GetAgentKnowledgeCandidatesService::class,
+        GetAgentMeetingPageService::class,
+        GetAgentMeetingLinksService::class,
+        GetAgentAgendaPageService::class,
+        GetAgentProposalPageService::class,
+        GetAgentTaskPageService::class,
+        GetAgentTaskCandidatesService::class,
+        GetAgentTranscriptPageService::class,
         GetInternalTranscriptSegmentsService::class,
         GetInternalTranscriptUpdatesService::class,
         GetInternalWorkspaceNotesService::class,
@@ -266,7 +287,6 @@ import tools.jackson.databind.ObjectMapper
         GetMeetingAnalysisRequestBodyService::class,
         GetMeetingReviewService::class,
         GetMeetingReviewSummaryService::class,
-        GetNoteAgendasService::class,
         GetNoteRelationsService::class,
         GetNoteService::class,
         GetNoteTidyStatusService::class,
@@ -313,7 +333,6 @@ import tools.jackson.databind.ObjectMapper
         MeetingReviewSuggestionHandler::class,
         NoteAgendasHandler::class,
         PatchMeetingReviewItemHandler::class,
-        PatchNoteAgendaHandler::class,
         PatchNoteHandler::class,
         PatchProjectTaskHandler::class,
         PreviewWorkspaceGuestLinkService::class,
@@ -341,7 +360,6 @@ import tools.jackson.databind.ObjectMapper
         StartToolConnectionService::class,
         StartTranscriptionSessionService::class,
         UpdateMeetingReviewItemService::class,
-        UpdateNoteAgendaService::class,
         UpdateNoteContextService::class,
         UpdateNoteService::class,
         UpdateProjectService::class,

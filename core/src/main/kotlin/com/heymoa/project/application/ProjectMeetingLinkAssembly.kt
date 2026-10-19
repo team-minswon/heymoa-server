@@ -1,6 +1,7 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.application.dto.EndedMeeting
+import com.heymoa.analysis.application.dto.EndedMeetingHeader
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
@@ -24,8 +25,50 @@ object ProjectMeetingLinkAssembly {
         revisions: Map<String, List<Proposal>>,
         agendaLinks: List<ProjectMeetingLinks.AgendaLink>,
     ): ProjectMeetingLinks {
-        val heads = meetings.associate { meeting ->
-            meeting.noteId to meeting.heads
+        val heads = meetings.associate { it.noteId to it.heads }
+        val connections = connections(
+            meetings.map { EndedMeetingHeader(it.noteId, it.title, it.startedAt) },
+            heads,
+            sources,
+            approved,
+            revisions,
+        )
+        val notes = meetings.map { meeting ->
+            val alive = heads.getValue(meeting.noteId).filterNot {
+                it.closeReason == ProposalCloseReason.RETRACTED
+            }.map { it.key.proposalId }.toSet()
+            ProjectMeetingLinks.Note(
+                meeting.noteId,
+                meeting.title,
+                meeting.startedAt,
+                meeting.agendas.map { agenda ->
+                    ProjectMeetingLinks.Agenda(
+                        requireNotNull(agenda.id),
+                        agenda.title,
+                        agenda.completed,
+                        agenda.proposalIds.filter(alive::contains),
+                    )
+                },
+            )
+        }
+        return ProjectMeetingLinks(notes, connections.meetingLinks, agendaLinks, connections.conflicts)
+    }
+
+    data class Connections(
+        val meetingLinks: List<ProjectMeetingLinks.MeetingLink>,
+        val conflicts: List<ProjectMeetingLinks.MeetingLink>,
+    )
+
+    /** 선택한 끝점만으로 정본과 같은 판·철회·시간 규칙을 적용합니다. */
+    fun connections(
+        meetings: List<EndedMeetingHeader>,
+        proposals: Map<String, List<Proposal>>,
+        sources: List<Source>,
+        approved: List<ProjectKnowledgeItem>,
+        revisions: Map<String, List<Proposal>>,
+    ): Connections {
+        val heads = proposals.mapValues { (_, values) ->
+            values
                 .filterNot { it.closeReason == ProposalCloseReason.RETRACTED }
                 .associateBy { it.key.proposalId }
         }
@@ -36,8 +79,8 @@ object ProjectMeetingLinkAssembly {
         fun earlier(target: String, source: String) = (position[target] ?: -1) > (position[source] ?: Int.MAX_VALUE) &&
             starts[target]?.let { it.isBefore(starts.getValue(source)) } == true
 
-        val exact = meetings.associate { meeting ->
-            meeting.noteId to (meeting.heads + revisions[meeting.noteId].orEmpty()).associateBy { it.key }
+        val exact = proposals.mapValues { (noteId, values) ->
+            (values + revisions[noteId].orEmpty()).associateBy { it.key }
         }
         fun endpoint(noteId: String, reference: MeetingAnalysisReference): ProjectMeetingLinks.Endpoint? {
             if (reference.revision < 1 || reference.proposalId !in heads[noteId].orEmpty()) return null
@@ -86,23 +129,7 @@ object ProjectMeetingLinkAssembly {
         }
         val meetingLinks = sources.flatMap { source -> source.links.meetingLinks.mapNotNull { linkOf(source, it) } }
         val conflicts = sources.flatMap { source -> source.links.conflicts.mapNotNull { linkOf(source, it) } }
-        val notes = meetings.map { meeting ->
-            val alive = heads.getValue(meeting.noteId).keys
-            ProjectMeetingLinks.Note(
-                meeting.noteId,
-                meeting.title,
-                meeting.startedAt,
-                meeting.agendas.map { agenda ->
-                    ProjectMeetingLinks.Agenda(
-                        requireNotNull(agenda.id),
-                        agenda.title,
-                        agenda.completed,
-                        agenda.proposalIds.filter(alive::contains),
-                    )
-                },
-            )
-        }
-        return ProjectMeetingLinks(notes, meetingLinks, agendaLinks, conflicts)
+        return Connections(meetingLinks, conflicts)
     }
 
     /** [noteId] 가 출발이나 도착인 연결과, 그 연결의 양 끝 노트(와 그 노트 자신)만 남깁니다. */

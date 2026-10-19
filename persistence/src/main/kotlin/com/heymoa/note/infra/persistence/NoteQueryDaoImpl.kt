@@ -138,7 +138,10 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
      * 쪽이든 반대쪽 조인은 안 맞는다. `join`이면 임시 참여자가 **에러도 로그도 없이 목록에서
      * 빠진다** — 만들기는 성공하고 화면에만 안 나오는, 사람이 눈으로 봐야만 잡히는 실패다.
      */
-    override fun findParticipantsByNoteIds(noteIds: List<String>): List<NoteParticipantProjection> {
+    override fun findParticipantsByNoteIds(
+        noteIds: List<String>,
+        participantIds: Collection<String>?,
+    ): List<NoteParticipantProjection> {
         if (noteIds.isEmpty()) return emptyList()
         // 계정 참여자는 이 워크스페이스에서 보이는 이름(표시 이름, 없으면 계정 이름)이다(APP-1204).
         // 멤버십도 leftJoin 이다 — 떠난 사람은 표시 이름이 없으니 계정 이름으로 남는다.
@@ -164,7 +167,12 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
             .join(project).on(project.id.eq(noteEntity.projectId))
             .leftJoin(workspaceMember)
             .on(workspaceMember.userId.eq(user.id).and(workspaceMember.workspaceId.eq(project.workspaceId)))
-            .where(noteParticipantEntity.noteId.`in`(noteIds))
+            .where(
+                noteParticipantEntity.noteId.`in`(noteIds),
+                participantIds?.let {
+                    noteParticipantEntity.id.`in`(it)
+                },
+            )
             // 계정 참여자와 임시 참여자가 한 목록에 섞이므로 채워진 쪽 이름으로 정렬한다.
             // user.name 만 쓰면 임시 참여자가 전부 NULL 이라 한 덩어리로 몰린다.
             .orderBy(displayName.asc(), noteParticipantEntity.id.asc())
