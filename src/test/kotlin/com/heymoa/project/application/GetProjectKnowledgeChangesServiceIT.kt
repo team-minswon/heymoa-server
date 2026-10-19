@@ -24,6 +24,7 @@ class GetProjectKnowledgeChangesServiceIT(
     private val jdbc: JdbcTemplate,
     private val transactionManager: PlatformTransactionManager,
     private val updateTask: UpdateProjectTaskService,
+    private val deleteNote: com.heymoa.note.application.DeleteNoteService,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
     private lateinit var kept: String
@@ -106,6 +107,18 @@ class GetProjectKnowledgeChangesServiceIT(
         assertThat(result.approvalVersion).isEqualTo(4)
         assertThat(result.items.map { it.reference.itemId to it.content }).containsExactly(task to "고친 할 일")
         assertThat(result.endedItemIds).isEmpty()
+    }
+
+    @Test
+    fun `회의를 삭제하면 승계 결정은 유지하고 근거가 바뀐 항목을 새 판의 변경분으로 돌려준다`() {
+        deleteNote(f.userId, f.noteId)
+
+        val result = changes(f.userId, f.workspaceId, f.projectId, 3, null, 100)
+        assertThat(result.approvalVersion).isEqualTo(4)
+        assertThat(result.items.map { it.reference.itemId }).contains(kept)
+        assertThat(result.endedItemIds).contains(ended)
+        assertThat(knowledge.findNode(f.projectId, kept)).isNotNull()
+        assertThat(knowledge.findNode(f.projectId, ended)?.endedAt).isNotNull()
     }
 
     private fun read(since: Long) = changes(f.userId, f.workspaceId, f.projectId, since, null, 100)

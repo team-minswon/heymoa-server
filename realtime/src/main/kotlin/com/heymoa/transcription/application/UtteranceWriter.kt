@@ -49,6 +49,7 @@ internal class UtteranceWriter(
     private var activeUtteranceId: String = TSID.Factory.getTsid().toString()
     private val pendingUtterances = ArrayDeque<PendingUtterance>()
     private var emittedTail = ""
+    private var discarded = false
 
     /** 마지막으로 받은 토큰의 시계. 확정 전인 말을 자르거나 털 때 같은 시계로 옮긴다. */
     private var lastAxis: (Long) -> Long = SAME_AXIS
@@ -61,6 +62,7 @@ internal class UtteranceWriter(
         private set
 
     fun accept(tokens: List<TranscriptToken>, axis: (Long) -> Long) {
+        if (discarded) return
         lastAxis = axis
         val result = accumulator.accept(tokens, axis)
         if (result.discardedPartials > 0) {
@@ -80,11 +82,13 @@ internal class UtteranceWriter(
 
     /** `<end>` 없이 남은 확정 토큰을 발화로 낸다. */
     fun drain(axis: (Long) -> Long = lastAxis) {
+        if (discarded) return
         accumulator.drain(axis)?.let(::persist)
     }
 
     /** 확정된 말의 마지막 어절 앞에서 자르고 그 앞을 낸다. 자른 자리, 확정된 말이 없으면 null. */
     fun cutBeforeLastWord(notBeforeMs: Long): Long? {
+        if (discarded) return null
         val (utterance, cutMs) = accumulator.cutBeforeLastWord(lastAxis, notBeforeMs)
         utterance?.let(::persist)
         return cutMs
@@ -107,7 +111,15 @@ internal class UtteranceWriter(
 
     fun pendingCount(): Int = lock.withLock { pendingUtterances.size }
 
+    /** 삭제된 회의의 대기 발화를 버리고 늦은 업체 콜백도 받지 않습니다. */
+    fun discard() = lock.withLock {
+        discarded = true
+        pendingUtterances.clear()
+        emittedTail = ""
+    }
+
     fun emitPartial(confirmedText: String, pendingText: String) {
+        if (discarded) return
         if (!showsPartial()) return
         if (confirmedText.isBlank() && pendingText.isBlank()) return
         publishTopicEvent(
@@ -123,6 +135,7 @@ internal class UtteranceWriter(
     }
 
     private fun persist(utterance: UtteranceAccumulator.Utterance) {
+        if (discarded) return
         emittedTail = "$emittedTail ${utterance.text}".takeLast(TAIL_CHARS)
         lastEmittedEndMs = utterance.endedAtMs
         val pending = PendingUtterance(activeUtteranceId, utterance, clock.instant())

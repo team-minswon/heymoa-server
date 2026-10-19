@@ -19,9 +19,8 @@ import jakarta.persistence.Table
  */
 @Entity
 @Table(name = "meeting_reviews")
-class MeetingReviewEntity private constructor(
-    @Column(length = 13, nullable = false, updatable = false) val noteId: String,
-) : AuditableJpaEntity() {
+class MeetingReviewEntity private constructor(@Column(length = 13, updatable = false) val noteId: String?) :
+    AuditableJpaEntity() {
     @Id @Tsid
     @Column(length = 13)
     val id: String? = null
@@ -56,7 +55,7 @@ class MeetingReviewEntity private constructor(
 
     fun toDomain(): MeetingReview = MeetingReview.restore(
         id = requireNotNull(id) { "저장되지 않은 검토본 엔티티는 도메인 모델로 옮길 수 없습니다" },
-        noteId = noteId,
+        noteId = requireNotNull(noteId) { "회의에서 분리한 프로젝트 지식은 회의 검토본으로 조회할 수 없습니다" },
         revision = revision,
         approvalId = approvalId,
         records = records.map { it.toDomain() },

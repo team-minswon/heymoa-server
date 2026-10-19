@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component
 @Component
 class ReplacementTargetHandler(private val notes: NoteRepository, private val knowledge: ProjectKnowledgeReader) {
     /**
-     * 대상 노드 ID 로 찾은 내용과 출처입니다. 수신이 대상을 이 프로젝트의 노드로 확인했고, 확정된 회의는 지워지지 않으며 노트의 프로젝트는
-     * 바뀌지 않으므로 하나라도 없으면 불변식 위반입니다.
+     * 대상 노드 ID 로 찾은 내용과 출처입니다. 수신이 대상을 이 프로젝트의 노드로 확인했습니다.
+     * 원본 회의를 삭제해도 승계된 노드는 프로젝트에 남으며 출처 회의만 비어 있습니다.
      */
     fun targets(noteId: String, suggestions: Collection<MeetingReviewSuggestions>): Map<String, KnowledgeNodeOrigin> {
         val ids = suggestions.flatMap { suggested -> suggested.replacements.map { it.target.itemId } }.toSet()

@@ -25,6 +25,8 @@ class DeleteNoteServiceIT(
     private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
     private val capture: CaptureMeetingAnalysisRequestHandler,
+    private val jdbc: org.springframework.jdbc.core.JdbcTemplate,
+    private val knowledge: com.heymoa.project.application.ProjectKnowledgeRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `노트를 지우면 녹음 정리 둘과 ai 삭제 알림 하나가 아웃박스에 남는다`() {
@@ -82,6 +84,77 @@ class DeleteNoteServiceIT(
 
         assertThat(notes.existsById(noteId)).isTrue()
         assertThat(outboxEvents.findAll()).isEmpty()
+    }
+
+    @Test
+    fun `승인 결정의 원래 명제와 인용을 지워도 항목과 할 일 이력은 프로젝트에 남는다`() {
+        val f = fixtures.memberWithNote()
+        val proposal = fixtures.proposals(f.noteId, com.heymoa.shared.domain.ProposalKind.DECISION to "승계한 결정").single()
+        val approval = fixtures.meetingApproval(f, requestBody = "회의의 비공개 요청 원문")
+        val node = fixtures.approvedNodes(
+            f,
+            com.heymoa.shared.domain.ProposalKind.DECISION to "승계한 결정",
+            approval = approval,
+            origins = listOf(
+                com.heymoa.analysis.domain.ReviewOriginalProposalRef(proposal.proposalId, proposal.revision),
+            ),
+        ).single()
+        jdbc.update(
+            "INSERT INTO meeting_review_item_citations(item_id, segment_id, role) SELECT ?, id, 'SUPPORTS' FROM transcript_segments WHERE note_id = ?",
+            node.itemId,
+            f.noteId,
+        )
+        val task = fixtures.task(
+            f.projectId,
+            "독립 할 일",
+            approvalId = approval.id,
+            assignee = com.heymoa.analysis.domain.Assignee.speaker(f.noteId, "1"),
+        )
+
+        deleteNote(f.userId, f.noteId)
+
+        assertThat(knowledge.findNode(f.projectId, node.itemId)?.toItem()?.content).isEqualTo("승계한 결정")
+        assertThat(
+            jdbc.queryForObject("SELECT note_id FROM meeting_approvals WHERE id = ?", String::class.java, approval.id),
+        ).isNull()
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT request_body FROM meeting_approvals WHERE id = ?",
+                String::class.java,
+                approval.id,
+            ),
+        ).isEqualTo("{}")
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT proposal_id FROM meeting_review_items WHERE item_id = ?",
+                String::class.java,
+                node.itemId,
+            ),
+        ).isNull()
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM meeting_review_item_citations WHERE item_id = ?",
+                Int::class.java,
+                node.itemId,
+            ),
+        ).isZero()
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM project_task_revisions WHERE task_id = ?",
+                Int::class.java,
+                task.id,
+            ),
+        ).isEqualTo(1)
+        assertThat(
+            jdbc.queryForObject("SELECT assignee_id FROM project_tasks WHERE id = ?", String::class.java, task.id),
+        ).isNull()
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT assignee_id FROM project_task_revisions WHERE task_id = ?",
+                String::class.java,
+                task.id,
+            ),
+        ).isNull()
     }
 
     @Test

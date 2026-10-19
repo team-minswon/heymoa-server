@@ -7,12 +7,17 @@ import org.springframework.stereotype.Component
 
 @Component
 class ProjectReaderImpl(private val projectJpaRepository: ProjectJpaRepository) : ProjectReader {
-    override fun findById(id: String): ProjectView? = projectJpaRepository.findByIdOrNull(id)?.let {
-        ProjectView(
-            id = requireNotNull(it.id) { "저장된 프로젝트 ID가 없습니다." },
-            workspaceId = it.workspaceId,
-            name = it.name,
-            approvalVersion = it.approvalVersion,
-        )
+    override fun findById(id: String): ProjectView? = projectJpaRepository.findByIdOrNull(id)?.view()
+
+    override fun findByIdForUpdate(id: String): ProjectView? {
+        val project = projectJpaRepository.findByIdOrNull(id) ?: return null
+        return projectJpaRepository.findByIdAndWorkspaceIdForUpdate(id, project.workspaceId)?.view()
     }
+
+    private fun ProjectEntity.view() = ProjectView(
+        id = requireNotNull(id) { "저장된 프로젝트 ID가 없습니다." },
+        workspaceId = workspaceId,
+        name = name,
+        approvalVersion = approvalVersion,
+    )
 }

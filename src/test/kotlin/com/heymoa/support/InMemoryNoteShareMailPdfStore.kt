@@ -18,6 +18,10 @@ class InMemoryNoteShareMailPdfStore : NoteShareMailPdfStore {
     }
 
     override fun get(key: String): ByteArray? = objects[key]
+
+    override fun delete(key: String) {
+        objects.remove(key)
+    }
 }
 
 @TestConfiguration

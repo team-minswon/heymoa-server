@@ -1,10 +1,9 @@
 package com.heymoa.note.application
 
-import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
+import com.heymoa.shared.domain.ProjectView
 import com.heymoa.shared.infra.DiarizationProperties
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.every
 import io.mockk.just
@@ -22,7 +21,7 @@ private const val NOTE_ID = "0HZX2K7M9Q4AB"
 private fun service(accessHandler: NoteAccessHandler, noteRepository: NoteRepository) = DeleteNoteService(
     accessHandler,
     noteRepository,
-    listOf(NoteDeletionGuard {}),
+    listOf(NoteDeletionCleanup { _, _, _ -> }),
     listOf(NoteDeletionContributor { emptyList() }),
     mockk(relaxed = true),
     mockk<DiarizationProperties> { every { leaseDuration } returns Duration.ofMinutes(15) },
@@ -32,32 +31,26 @@ private fun service(accessHandler: NoteAccessHandler, noteRepository: NoteReposi
 class DeleteNoteServiceTest :
     DescribeSpec({
         describe("노트를 삭제하면") {
-            listOf(MeetingStatus.NOT_STARTED, MeetingStatus.PAUSED, MeetingStatus.ENDED).forEach { status ->
-                it("기록 중이 아닌 $status 노트는 락을 획득해 지운다") {
+            MeetingStatus.entries.forEach { status ->
+                it("$status 노트는 락을 획득해 지운다") {
                     val accessHandler = mockk<NoteAccessHandler>()
                     val noteRepository = mockk<NoteRepository>()
                     val service = service(accessHandler, noteRepository)
-                    val note = mockk<Note> { every { meetingStatus } returns status }
-                    every { accessHandler.requireNoteMemberForUpdate(USER_ID, NOTE_ID) } returns note
+                    val note = mockk<Note> {
+                        every { meetingStatus } returns status
+                        every { projectId } returns
+                            "project"
+                    }
+                    every { accessHandler.requireNoteMemberForDeletion(USER_ID, NOTE_ID) } returns note
+                    every { accessHandler.requireProjectMember(USER_ID, "project") } returns
+                        ProjectView("project", "ws", "프로젝트", 1)
                     every { noteRepository.delete(note) } just runs
 
                     service(USER_ID, NOTE_ID)
 
-                    verify(exactly = 1) { accessHandler.requireNoteMemberForUpdate(USER_ID, NOTE_ID) }
+                    verify(exactly = 1) { accessHandler.requireNoteMemberForDeletion(USER_ID, NOTE_ID) }
                     verify(exactly = 1) { noteRepository.delete(note) }
                 }
-            }
-
-            it("기록 중이면 지우지 않고 예외를 던진다") {
-                val accessHandler = mockk<NoteAccessHandler>()
-                val noteRepository = mockk<NoteRepository>()
-                val service = service(accessHandler, noteRepository)
-                val note = mockk<Note> { every { meetingStatus } returns MeetingStatus.IN_PROGRESS }
-                every { accessHandler.requireNoteMemberForUpdate(USER_ID, NOTE_ID) } returns note
-
-                shouldThrow<MeetingInProgressException> { service(USER_ID, NOTE_ID) }
-
-                verify(exactly = 0) { noteRepository.delete(any()) }
             }
         }
     })

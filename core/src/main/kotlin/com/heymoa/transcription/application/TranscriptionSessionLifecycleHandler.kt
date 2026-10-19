@@ -185,7 +185,11 @@ class TranscriptionSessionLifecycleHandler(
         if (sessionRepository.renewLease(sessionId, epoch, now, now.plus(TranscriptionSession.LEASE_TTL))) {
             return LeaseState.HELD
         }
-        return if (sessionRepository.isActive(sessionId)) LeaseState.SUPERSEDED else LeaseState.CLOSED
+        return when {
+            sessionRepository.isActive(sessionId) -> LeaseState.SUPERSEDED
+            sessionRepository.findNoteIdById(sessionId) == null -> LeaseState.DELETED
+            else -> LeaseState.CLOSED
+        }
     }
 
     /**
