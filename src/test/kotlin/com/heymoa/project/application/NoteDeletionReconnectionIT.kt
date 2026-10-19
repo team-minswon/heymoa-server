@@ -241,6 +241,10 @@ class NoteDeletionReconnectionIT(
                 assertThat(priorAgendaLinks.read(requireNotNull(next.id), bounded)).noneSatisfy {
                     assertThat(it.source.noteId).isIn(g.after)
                 }
+                tx.executeWithoutResult { agendas.replaceAll(g.before.first(), emptyList(), 1) }
+                assertThat(priorAgendaLinks.read(requireNotNull(next.id), bounded)).hasSize(4).allSatisfy {
+                    assertThat(it.target.noteId).isEqualTo(g.before.last())
+                }
             }
         }
     }

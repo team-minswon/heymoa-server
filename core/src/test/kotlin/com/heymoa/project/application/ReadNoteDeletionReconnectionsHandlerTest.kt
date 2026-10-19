@@ -5,6 +5,7 @@ import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.dto.EndedMeeting
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisRequestKind
+import com.heymoa.note.application.AgendaRepository
 import com.heymoa.note.domain.Agenda
 import com.heymoa.project.application.dto.NoteDeletionReconnectionInput
 import com.heymoa.project.application.dto.NoteDeletionReconnectionResult
@@ -25,7 +26,8 @@ class ReadNoteDeletionReconnectionsHandlerTest :
             }
             val meetings = mockk<EndedMeetingQueryDao>()
             val original = ProjectMeetingLinks(emptyList(), emptyList(), emptyList())
-            val handler = ReadNoteDeletionReconnectionsHandler(requests, mockk(), meetings, mockk(), mockk(), mockk())
+            val handler =
+                ReadNoteDeletionReconnectionsHandler(requests, mockk(), meetings, mockk(), mockk(), mockk(), mockk())
 
             handler.apply("P", original, emptyList()) shouldBe original
 
@@ -91,7 +93,11 @@ class ReadNoteDeletionReconnectionsHandlerTest :
                 emptyList(),
                 emptyList(),
             )
-            val handler = ReadNoteDeletionReconnectionsHandler(requests, codec, meetings, mockk(), mockk(), mockk())
+            val agendas = mockk<AgendaRepository> {
+                every { findAllByNoteId("N3") } returns listOf(Agenda("AN3", "N3", "창 밖 안건", false, emptyList()))
+            }
+            val handler =
+                ReadNoteDeletionReconnectionsHandler(requests, codec, meetings, mockk(), mockk(), mockk(), agendas)
 
             val ended = listOf("N2", "N1").map {
                 EndedMeeting(it, "회의", Instant.EPOCH, listOf(Agenda("A$it", it, "안건", false, emptyList())), emptyList())
@@ -103,6 +109,13 @@ class ReadNoteDeletionReconnectionsHandlerTest :
                 ),
             )
             handler.apply("P", original, ended, singleAgendaPredecessor = true).agendaLinks shouldBe emptyList()
+            every { agendas.findAllByNoteId("N3") } returns emptyList()
+            handler.apply("P", original, ended, singleAgendaPredecessor = true).agendaLinks shouldBe listOf(
+                ProjectMeetingLinks.AgendaLink(
+                    ProjectMeetingLinks.AgendaEnd("N2", "AN2"),
+                    ProjectMeetingLinks.AgendaEnd("N1", "AN1"),
+                ),
+            )
 
             verify(exactly = 0) { meetings.findReconnectionInputs(any(), any()) }
             verify(exactly = 0) { meetings.findInProject(any(), any()) }

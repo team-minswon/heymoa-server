@@ -7,6 +7,7 @@ import com.heymoa.analysis.application.MeetingSummaryReader
 import com.heymoa.analysis.application.ReadMeetingAgendaLinksHandler
 import com.heymoa.analysis.application.dto.EndedMeeting
 import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.note.application.AgendaRepository
 import com.heymoa.project.application.dto.NoteDeletionReconnectionResult
 import com.heymoa.project.application.dto.ProjectMeetingLinks
 import com.heymoa.shared.domain.ProposalCloseReason
@@ -21,6 +22,7 @@ class ReadNoteDeletionReconnectionsHandler(
     private val relations: MeetingRelationsResultReader,
     private val summaries: MeetingSummaryReader,
     private val agendaLinks: ReadMeetingAgendaLinksHandler,
+    private val agendas: AgendaRepository,
 ) {
     fun apply(
         projectId: String,
@@ -38,6 +40,15 @@ class ReadNoteDeletionReconnectionsHandler(
         if (accepted.isEmpty()) return original
         val visible = original.notes.map { it.noteId }.toSet()
         val alive = ended.associateBy { it.noteId }
+        val outsideAgendas = if (singleAgendaPredecessor) {
+            accepted.flatMap { (_, _, result) -> result.groups.flatMap { it.agendaLinks } }
+                .filter { it.source.noteId in alive && it.target.noteId !in alive }
+                .map { it.target.noteId }.distinct().associateWith { noteId ->
+                    agendas.findAllByNoteId(noteId).mapNotNull { it.id }.toSet()
+                }
+        } else {
+            emptyMap()
+        }
         accepted.forEach { (request, input, result) ->
             val facts = input.meetings.associateBy { it.noteId }
             val addedMeetings = mutableListOf<ProjectMeetingLinks.MeetingLink>()
@@ -142,10 +153,7 @@ class ReadNoteDeletionReconnectionsHandler(
                             alive[link.target.noteId]?.agendas.orEmpty().any { it.id == link.target.agendaId } ||
                                 (
                                     singleAgendaPredecessor && link.target.noteId !in alive &&
-                                        facts[link.target.noteId]?.agendas.orEmpty().any {
-                                            it.agendaId ==
-                                                link.target.agendaId
-                                        }
+                                        link.target.agendaId in outsideAgendas[link.target.noteId].orEmpty()
                                     )
                             )
                 }.map {
