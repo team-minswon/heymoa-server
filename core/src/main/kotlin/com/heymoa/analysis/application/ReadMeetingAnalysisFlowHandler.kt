@@ -137,8 +137,8 @@ class ReadMeetingAnalysisFlowHandler(
         }
     }
 
-    private fun stopped(request: MeetingAnalysisRequest) =
-        request.rejectedAt != null || request.expired(properties.requestTimeout, clock.instant())
+    private fun stopped(request: MeetingAnalysisRequest) = request.inputInvalidated || request.rejectedAt != null ||
+        request.expired(properties.requestTimeout, clock.instant())
 
     private fun diarizationProgress(noteId: String): DiarizationProgress {
         val job = diarizations.jobStatus(noteId) ?: return DiarizationProgress.ABSENT

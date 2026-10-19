@@ -4,6 +4,7 @@ import com.heymoa.analysis.application.dto.EndedMeeting
 import com.heymoa.analysis.application.dto.MeetingAgendaSummaryResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.PriorNote.AgendaReference
+import com.heymoa.analysis.application.dto.RelationsCallback
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.domain.Agenda
 import org.springframework.stereotype.Component
@@ -35,8 +36,21 @@ class ReadMeetingAgendaLinksHandler(
         sourceNoteIds: Set<String>? = null,
     ): List<Link> {
         if (ended.isEmpty()) return emptyList()
+        val callbacks = meetings.findSummaryCallbacks(sourceNoteIds ?: ended.map { it.noteId }).groupBy { it.noteId }
+        return resolve(ended, relationSources, sourceNoteIds, callbacks)
+    }
+
+    /** 삭제 후 새 RELATIONS 성공이 대체한 source는 그 결과만 읽어 이전 SUMMARY를 되살리지 않습니다. */
+    fun readRelations(ended: List<EndedMeeting>, relationSources: Map<String, Source>): List<Link> =
+        resolve(ended, relationSources, relationSources.keys, emptyMap())
+
+    private fun resolve(
+        ended: List<EndedMeeting>,
+        relationSources: Map<String, Source>,
+        sourceNoteIds: Set<String>?,
+        summaryCallbacks: Map<String, List<RelationsCallback>>,
+    ): List<Link> {
         val ids = ended.map { it.noteId }
-        val summaryCallbacks = meetings.findSummaryCallbacks(sourceNoteIds ?: ids).groupBy { it.noteId }
         val byNote = ended.associateBy { it.noteId }
         val position = ids.withIndex().associate { it.value to it.index }
         return ended.flatMap { meeting ->

@@ -33,6 +33,7 @@ import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
 import org.springframework.restdocs.payload.PayloadDocumentation.subsectionWithPath
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 class NoteDeletionReconnectionControllerDocsTest : AbstractDocsTest() {
@@ -118,6 +119,32 @@ class NoteDeletionReconnectionControllerDocsTest : AbstractDocsTest() {
                 )
         }
         verify(exactly = 2) { receive(id, expected) }
+    }
+
+    @Test
+    fun `소멸했거나 다른 종류인 요청의 결과는 404로 거절한다`() {
+        val body = fixture("result")
+        val expected = codec.readResult(body)
+        every { receive(id, expected) } throws MeetingAnalysisRequestNotFoundException()
+        mockMvc.perform(
+            post("/internal/v1/callbacks/note-deletion-reconnections/{requestId}", id)
+                .header("X-Internal-Token", "test-internal-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("MEETING_ANALYSIS_REQUEST_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "receiveNoteDeletionReconnection_MeetingAnalysisRequestNotFoundException",
+                    resourceDetails = resultResource().responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("requestId", "삭제 재연결 요청", id)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+        verify(exactly = 1) { receive(id, expected) }
     }
 
     @Test
@@ -278,6 +305,7 @@ class NoteDeletionReconnectionControllerDocsTest : AbstractDocsTest() {
         .summary("AI 내부 — 삭제 재연결 입력")
         .description("기존 SQS에서 받은 requestId의 고정 생존 그룹 입력. X-Internal-Token 필요. 무효·처리완료·시한초과는404.")
     private fun resultResource() = resourceDetails().tag("NoteDeletionReconnection")
+        .requestSchema(Schema("NoteDeletionReconnectionResult"))
         .summary("AI 내부 — 삭제 재연결 결과")
-        .description("생존 그룹 연결을 원자 적용한다. 동일 중복204, 판 변경409, 범위 위반400.")
+        .description("생존 그룹 연결을 원자 적용한다. 동일 중복204, 요청 소멸·종류 불일치404, 판 변경409, 범위 위반400.")
 }

@@ -676,7 +676,12 @@ class TranscriptionStreamHandler(
             state,
             idleMs,
         )
-        if (state == LeaseState.SUPERSEDED) supersede(attachment) else fold(attachment)
+        when (state) {
+            LeaseState.SUPERSEDED -> supersede(attachment)
+            LeaseState.DELETED -> discardDeleted(attachment)
+            LeaseState.CLOSED -> fold(attachment)
+            LeaseState.HELD -> Unit
+        }
     }
 
     /**

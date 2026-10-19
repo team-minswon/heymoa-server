@@ -65,6 +65,6 @@ class ProjectMeetingLinksHandler(
             )
         }
         val all = ProjectMeetingLinkAssembly.assemble(ended, sources, approved, revisions, agendas)
-        return reconnections?.apply(projectId, all) ?: all
+        return reconnections?.apply(projectId, all, ended) ?: all
     }
 }

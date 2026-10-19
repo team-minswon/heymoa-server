@@ -41,6 +41,7 @@ class NoteDeletionReconnectionIT(
     private val outbox: OutboxEventStore,
     private val jdbc: JdbcTemplate,
     private val mapper: ObjectMapper,
+    private val priorNotes: com.heymoa.analysis.application.ReadPriorNotesHandler,
     transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     private val tx = TransactionTemplate(transactionManager)
@@ -178,6 +179,62 @@ class NoteDeletionReconnectionIT(
                 )
             },
         )
+    }
+
+    @Test
+    fun `수락한 단일 선행은 후속 분석에 반영하고 다중 선행은 임의 선택하지 않는다`() {
+        listOf(false, true).forEach { multiple ->
+            val g = graph()
+            val input = input(g)
+            val selected = success(input)
+            val result = if (!multiple) {
+                selected
+            } else {
+                selected.copy(
+                    groups = selected.groups.map { resultGroup ->
+                        val group = input.groups.single { it.groupId == resultGroup.groupId }
+                        resultGroup.copy(
+                            agendaLinks = group.successors.flatMap { source ->
+                                group.predecessors.map { target ->
+                                    NoteDeletionReconnectionResult.AgendaLink(
+                                        NoteDeletionReconnectionResult.AgendaReference(
+                                            source.noteId,
+                                            source.agendaIds.single(),
+                                        ),
+                                        NoteDeletionReconnectionResult.AgendaReference(
+                                            target.noteId,
+                                            target.agendaIds.single(),
+                                        ),
+                                    )
+                                }
+                            },
+                        )
+                    },
+                )
+            }
+            receive(input.requestId, result)
+            val next = fixtures.note(requireNotNull(projects.findById(g.projectId)))
+            jdbc.update(
+                "UPDATE notes SET meeting_started_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(Instant.parse("2026-10-02T00:00:00Z")),
+                next.id,
+            )
+            val visible = links.read(g.projectId).agendaLinks
+            assertThat(visible).hasSize(if (multiple) 8 else 4)
+            val prior = priorNotes.read(requireNotNull(next.id)).associateBy { it.noteId }
+            g.after.forEach { source ->
+                agendas.findAllByNoteId(source).forEach { agenda ->
+                    val expected = visible.filter { it.source.noteId == source && it.source.agendaId == agenda.id }
+                    val previous = prior.getValue(source).previousAgendas[agenda.id]
+                    if (multiple) {
+                        assertThat(previous).isNull()
+                    } else {
+                        assertThat(previous?.noteId).isEqualTo(expected.single().target.noteId)
+                        assertThat(previous?.agendaId).isEqualTo(expected.single().target.agendaId)
+                    }
+                }
+            }
+        }
     }
 
     @Test
@@ -430,6 +487,74 @@ class NoteDeletionReconnectionIT(
         val actual = links.read(g.projectId)
         assertThat(actual.meetingLinks).hasSize(4)
         assertThat(actual.agendaLinks).hasSize(2).allSatisfy {
+            assertThat(it.source.noteId).isEqualTo(g.after.last())
+        }
+    }
+
+    @Test
+    fun `새 관계의 빈 안건 결과는 재연결 전 요약의 생존 연결도 되살리지 않는다`() {
+        val g = graph()
+        val sourceAgendas = agendas.findAllByNoteId(g.after.first())
+        val oldTargetAgendas = listOf(g.deleted, g.before.last()).associateWith(agendas::findAllByNoteId)
+        fixtures.meetingAnalysisV2(
+            requireNotNull(notes.findById(g.after.first())),
+            g.userId,
+            listOf(com.heymoa.shared.domain.MeetingAnalysisRegion.SUMMARY),
+            mapper.writeValueAsString(
+                mapOf(
+                    "region" to "SUMMARY",
+                    "status" to "SUCCEEDED",
+                    "resultVersion" to "old",
+                    "result" to mapOf(
+                        "headline" to null,
+                        "decisions" to emptyList<Any>(),
+                        "asOfSequence" to 1,
+                        "sections" to sourceAgendas.map {
+                            mapOf(
+                                "agendaId" to it.id,
+                                "title" to it.title,
+                                "completed" to it.completed,
+                                "proposalIds" to it.proposalIds,
+                                "description" to emptyList<Any>(),
+                                "conclusions" to emptyList<Any>(),
+                                "openItems" to emptyList<Any>(),
+                            )
+                        },
+                        "agendaLinks" to sourceAgendas.flatMapIndexed { index, agenda ->
+                            oldTargetAgendas.map { (targetId, targets) ->
+                                mapOf(
+                                    "source" to mapOf("agendaId" to agenda.id),
+                                    "target" to mapOf("noteId" to targetId, "agendaId" to targets[index].id),
+                                )
+                            }
+                        },
+                    ),
+                ),
+            ),
+        )
+        val input = input(g)
+        receive(input.requestId, success(input))
+        assertThat(links.read(g.projectId).agendaLinks).hasSize(4)
+        fixtures.meetingAnalysisV2(
+            requireNotNull(notes.findById(g.after.first())),
+            g.userId,
+            listOf(com.heymoa.shared.domain.MeetingAnalysisRegion.RELATIONS),
+            mapper.writeValueAsString(
+                mapOf(
+                    "region" to "RELATIONS",
+                    "status" to "SUCCEEDED",
+                    "resultVersion" to "new",
+                    "result" to mapOf(
+                        "projectRelations" to emptyList<Any>(),
+                        "taskChanges" to emptyList<Any>(),
+                        "meetingLinks" to emptyList<Any>(),
+                        "agendaLinks" to emptyList<Any>(),
+                    ),
+                ),
+            ),
+        )
+
+        assertThat(links.read(g.projectId).agendaLinks).hasSize(2).allSatisfy {
             assertThat(it.source.noteId).isEqualTo(g.after.last())
         }
     }

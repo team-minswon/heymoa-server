@@ -4,6 +4,8 @@ import com.heymoa.analysis.application.EndedMeetingQueryDao
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.MeetingRelationsResultReader
 import com.heymoa.analysis.application.MeetingSummaryReader
+import com.heymoa.analysis.application.ReadMeetingAgendaLinksHandler
+import com.heymoa.analysis.application.dto.EndedMeeting
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.project.application.dto.NoteDeletionReconnectionResult
 import com.heymoa.project.application.dto.ProjectMeetingLinks
@@ -18,15 +20,20 @@ class ReadNoteDeletionReconnectionsHandler(
     private val meetings: EndedMeetingQueryDao,
     private val relations: MeetingRelationsResultReader,
     private val summaries: MeetingSummaryReader,
+    private val agendaLinks: ReadMeetingAgendaLinksHandler,
 ) {
-    fun apply(projectId: String, original: ProjectMeetingLinks): ProjectMeetingLinks {
+    fun apply(projectId: String, original: ProjectMeetingLinks, ended: List<EndedMeeting>): ProjectMeetingLinks {
         var current = original
-        val alive = meetings.findInProject(projectId, Int.MAX_VALUE).associateBy { it.noteId }
-        requests.findReconnections(projectId).forEach { request ->
-            val body = request.callbackBody ?: return@forEach
+        val accepted = requests.findReconnections(projectId).mapNotNull { request ->
+            val body = request.callbackBody ?: return@mapNotNull null
             val result = codec.readResult(body)
-            if (result.status != NoteDeletionReconnectionResult.Status.SUCCEEDED) return@forEach
-            val input = codec.readInput(request.requestBody)
+            if (result.status != NoteDeletionReconnectionResult.Status.SUCCEEDED) return@mapNotNull null
+            Triple(request, codec.readInput(request.requestBody), result)
+        }
+        if (accepted.isEmpty()) return original
+        val visible = original.notes.map { it.noteId }.toSet()
+        val alive = ended.associateBy { it.noteId }
+        accepted.forEach { (request, input, result) ->
             val facts = input.meetings.associateBy { it.noteId }
             val addedMeetings = mutableListOf<ProjectMeetingLinks.MeetingLink>()
             val addedConflicts = mutableListOf<ProjectMeetingLinks.MeetingLink>()
@@ -34,21 +41,43 @@ class ReadNoteDeletionReconnectionsHandler(
             result.groups.forEach { answer ->
                 val group = input.groups.single { it.groupId == answer.groupId }
                 // 적용 때 입력 판을 검증했습니다. 그 뒤 다른 후보가 삭제되어도 생존 끝점의 수락된 연결은 보존합니다.
-                val renewedMeetings = group.successors.filter { scope ->
-                    val source = meetings.findLinkCallbacks(listOf(scope.noteId)).firstNotNullOfOrNull {
-                        if (relations.relations(it.body) != null) it.requestId else null
-                    }
-                    source?.let { requests.findById(it)?.isNotOlderThan(request) } == true
-                }.map { it.noteId }.toSet()
-                val renewedAgendas = renewedMeetings + group.successors.filter { scope ->
-                    val source = meetings.findSummaryCallbacks(listOf(scope.noteId)).firstNotNullOfOrNull { callback ->
+                val renewedRelations = group.successors.mapNotNull { scope ->
+                    val source = meetings.findLinkCallbacks(listOf(scope.noteId)).firstNotNullOfOrNull { callback ->
+                        relations.relations(callback.body)?.let { callback.requestId to it }
+                    } ?: return@mapNotNull null
+                    if (requests.findById(source.first)?.isNotOlderThan(request) != true) return@mapNotNull null
+                    scope.noteId to ReadMeetingAgendaLinksHandler.Source(source.first, source.second.agendaLinks)
+                }.toMap()
+                val renewedMeetings = renewedRelations.keys
+                val summarySources = group.successors.mapNotNull { scope ->
+                    meetings.findSummaryCallbacks(listOf(scope.noteId)).firstNotNullOfOrNull { callback ->
                         val summary = summaries.summary(callback.body)
                         callback.requestId.takeIf {
                             summary?.status == MeetingRegionStatus.SUCCEEDED && summary.agenda?.agendaLinks != null
                         }
-                    }
-                    source?.let { requests.findById(it)?.isNotOlderThan(request) } == true
-                }.map { it.noteId }
+                    }?.let { scope.noteId to it }
+                }.toMap()
+                val renewedAgendas = renewedMeetings + summarySources.filterValues {
+                    requests.findById(it)?.isNotOlderThan(request) == true
+                }.keys
+                val replacedAgendas = renewedRelations.filter { (noteId, source) ->
+                    val summary = summarySources[noteId]?.let(requests::findById)
+                    summary == null || (
+                        source.requestId != summary.id &&
+                            requests.findById(source.requestId)?.isNotOlderThan(summary) == true
+                        )
+                }
+                if (replacedAgendas.isNotEmpty()) {
+                    current = current.copy(
+                        agendaLinks = current.agendaLinks.filterNot { it.source.noteId in replacedAgendas } +
+                            agendaLinks.readRelations(ended, replacedAgendas).map {
+                                ProjectMeetingLinks.AgendaLink(
+                                    ProjectMeetingLinks.AgendaEnd(it.source.noteId, it.source.agendaId),
+                                    ProjectMeetingLinks.AgendaEnd(it.target.noteId, it.target.agendaId),
+                                )
+                            },
+                    )
+                }
                 fun scoped(link: ProjectMeetingLinks.MeetingLink): Boolean =
                     link.source.noteId !in renewedMeetings && group.successors.any { scope ->
                         scope.noteId == link.source.noteId &&
@@ -125,7 +154,6 @@ class ReadNoteDeletionReconnectionsHandler(
                 agendaLinks = (current.agendaLinks + addedAgendas).distinct(),
             )
         }
-        val visible = original.notes.map { it.noteId }.toSet()
         return current.copy(
             meetingLinks = current.meetingLinks.filter {
                 it.source.noteId in visible &&

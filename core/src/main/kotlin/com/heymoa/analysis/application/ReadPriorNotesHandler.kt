@@ -23,7 +23,7 @@ class ReadPriorNotesHandler(
     private val proposals: ProposalQueryDao,
     private val properties: AnalysisProperties,
     private val tasks: MeetingTaskStatusQueryDao,
-    private val agendaLinks: ReadMeetingAgendaLinksHandler,
+    private val agendaLinks: PriorAgendaLinksReader,
 ) {
     /** 설정의 노트 수가 0 이면 아무것도 읽지 않습니다(요청 본문에 칸이 실리지 않습니다). */
     fun read(noteId: String): List<PriorNote> {
@@ -45,7 +45,7 @@ class ReadPriorNotesHandler(
             emptyMap()
         }
         val previous = if (properties.finalSummaryInputs) {
-            agendaLinks.read(prior).groupBy { it.source.noteId }
+            agendaLinks.read(noteId, prior).groupBy { it.source.noteId }
         } else {
             emptyMap()
         }

@@ -51,6 +51,60 @@ class DeleteNoteServiceIT(
     private val mapper: ObjectMapper,
 ) : AbstractIntegrationTest() {
     @Test
+    fun `이전 회의 삭제로 중단된 요약은 바로 재시도하고 이미 성공한 요약은 보존한다`() {
+        listOf(false, true).forEach { summaryReady ->
+            val f = fixtures.memberWithNote()
+            val survivor = fixtures.note(f.project)
+            val survivorId = requireNotNull(survivor.id)
+            jdbc.update("UPDATE notes SET meeting_status = 'ENDED', meeting_ended_at = now() WHERE id = ?", survivorId)
+            fixtures.proposals(survivorId, ProposalKind.DECISION to "생존 결정")
+            val summary = if (summaryReady) {
+                arrayOf("""{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"fixture","result":{}}""")
+            } else {
+                emptyArray()
+            }
+            val request = fixtures.meetingAnalysisV2(
+                survivor,
+                f.userId,
+                listOf(com.heymoa.shared.domain.MeetingAnalysisRegion.SUMMARY),
+                *summary,
+            )
+            jdbc.update(
+                "UPDATE meeting_analysis_requests SET " +
+                    "request_body = jsonb_set(request_body::jsonb, '{inputs,priorNotes}', " +
+                    "jsonb_build_array(jsonb_build_object('noteId', CAST(? AS text))))::text, " +
+                    "callback_body = jsonb_set(callback_body::jsonb, '{status}', '\"RUNNING\"'::jsonb)::text, " +
+                    "settled_at = NULL WHERE id = ?",
+                f.noteId,
+                request.id,
+            )
+
+            deleteNote(f.userId, f.noteId)
+
+            val current = flow.flow(survivorId)
+            assertThat(current.status).isEqualTo(
+                if (summaryReady) {
+                    com.heymoa.shared.domain.MeetingAnalysisFlowStatus.REVIEWABLE
+                } else {
+                    com.heymoa.shared.domain.MeetingAnalysisFlowStatus.ANALYSIS_FAILED
+                },
+            )
+            assertThat(current.regions.first().state).isEqualTo(
+                if (summaryReady) {
+                    com.heymoa.shared.domain.MeetingAnalysisRegionState.SUCCEEDED
+                } else {
+                    com.heymoa.shared.domain.MeetingAnalysisRegionState.FAILED
+                },
+            )
+            if (!summaryReady) {
+                val retryId = TestTsid.of("retry-after-delete")
+                assertThat(capture.retryable(f.userId, survivorId, retryId)).doesNotContain(f.noteId)
+                assertThat(analysisRequests.findById(retryId)).isNotNull()
+            }
+        }
+    }
+
+    @Test
     fun `회의 화자로 풀리던 사람 담당과 할 일 이력은 출처 삭제 후에도 같은 사람으로 남는다`() {
         val f = fixtures.memberWithNote()
         val assignee = fixtures.speakerLabelResolvedTo(f)

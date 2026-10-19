@@ -28,7 +28,7 @@ class ReadPriorNotesHandlerTest :
             priorNotes = 30,
         )
         val tasks = mockk<MeetingTaskStatusQueryDao>()
-        val agendaLinks = mockk<ReadMeetingAgendaLinksHandler>()
+        val agendaLinks = mockk<PriorAgendaLinksReader>()
         val handler = ReadPriorNotesHandler(
             meetings,
             proposals,
@@ -92,8 +92,8 @@ class ReadPriorNotesHandlerTest :
                     from,
                     com.heymoa.analysis.application.dto.PriorNote.AgendaReference("OLDER2", "A3"),
                 )
-                val links = mockk<ReadMeetingAgendaLinksHandler> {
-                    every { read(prior) } returnsMany listOf(listOf(first, second), listOf(second, first))
+                val links = mockk<PriorAgendaLinksReader> {
+                    every { read("NOTE", prior) } returnsMany listOf(listOf(first, second), listOf(second, first))
                 }
                 val reader = ReadPriorNotesHandler(
                     query,

@@ -9,7 +9,9 @@ import com.heymoa.proposal.domain.RelationEvent
 import com.heymoa.proposal.domain.RelationEventCycle
 import com.heymoa.proposal.domain.RelationEventDraft
 import com.heymoa.proposal.domain.RelationEventRejectReason
+import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.application.event.RelationChangedEvent
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
@@ -32,11 +34,14 @@ class AppendRelationEventsService(
     private val mapper: ObjectMapper,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
+    private val projects: ProjectReader,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
     operator fun invoke(command: AppendRelationEventsCommand): List<RelationAppendResult> {
+        val initial = notes.findById(command.noteId) ?: throw NoteNotFoundException()
+        projects.findByIdForUpdate(initial.projectId) ?: throw ProjectNotFoundException()
         notes.findByIdForUpdate(command.noteId) ?: throw NoteNotFoundException()
         repository.findCycle(command.noteId, command.cycleKey)?.let { cycle ->
             log.info("관계 사건 바퀴 재전송 무시: noteId={}, cycleKey={}", command.noteId, command.cycleKey)
