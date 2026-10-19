@@ -24,12 +24,14 @@ class DeleteNoteService(
     private val outboxEvents: OutboxEventRepository,
     private val diarization: DiarizationProperties,
     private val clock: Clock,
+    private val reconnections: List<NoteDeletionReconnectionPort> = emptyList(),
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
     operator fun invoke(userId: String, noteId: String) {
         val note = noteAccessHandler.requireNoteMemberForDeletion(userId, noteId)
+        reconnections.forEach { it.capture(noteId, note.projectId, userId) }
         cleanups.forEach { it.deleteReferences(noteId, note.projectId, userId) }
         // 요청 행은 CASCADE 로 같이 사라진다. 지우기 전에 모아야 ai 가 요청 ID 로만 찾는 행을 지운다
         writeOutbox(

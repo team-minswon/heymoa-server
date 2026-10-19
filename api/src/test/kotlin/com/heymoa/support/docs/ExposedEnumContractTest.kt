@@ -25,6 +25,7 @@ import com.heymoa.note.domain.NoteShareMailInclude
 import com.heymoa.note.domain.NoteShareMailRecipientStatus
 import com.heymoa.note.presentation.api.dto.NoteResultMailResponse
 import com.heymoa.notification.domain.NotificationType
+import com.heymoa.project.application.dto.NoteDeletionReconnectionResult
 import com.heymoa.project.application.dto.RelationDirection
 import com.heymoa.project.domain.ProjectAnalysisOutcome
 import com.heymoa.project.domain.ProjectAnalysisPurpose
@@ -80,6 +81,7 @@ class ExposedEnumContractTest {
         ).containsExactly("RELATIONS", "EVALUATION", "SUMMARY", "ITEM_ENRICHMENT")
         assertThat(names<MeetingAnalysisStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
         assertThat(names<MeetingRegionStatus>()).containsExactly("PENDING", "SUCCEEDED", "FAILED")
+        assertThat(names<NoteDeletionReconnectionResult.Status>()).containsExactly("SUCCEEDED", "FAILED")
         assertThat(names<MeetingAnalysisRegionState>()).containsExactly("PENDING", "SUCCEEDED", "FAILED", "SKIPPED")
         assertThat(names<MeetingRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")
         assertThat(names<MeetingEvaluationAxis>())

@@ -107,6 +107,7 @@ import com.heymoa.project.application.CreateProjectTaskService
 import com.heymoa.project.application.DeleteProjectService
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
 import com.heymoa.project.application.GetAgentTasksService
+import com.heymoa.project.application.GetNoteDeletionReconnectionService
 import com.heymoa.project.application.GetProjectAnalysisRequestBodyService
 import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
@@ -119,9 +120,11 @@ import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.PatchProjectTaskHandler
 import com.heymoa.project.application.ReadProjectConceptSummaryService
+import com.heymoa.project.application.ReceiveNoteDeletionReconnectionService
 import com.heymoa.project.application.ReceiveProjectSummaryCallbackService
 import com.heymoa.project.application.UpdateProjectService
 import com.heymoa.project.application.UpdateProjectTaskService
+import com.heymoa.project.infra.ai.NoteDeletionReconnectionJsonCodec
 import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
 import com.heymoa.proposal.application.AppendRelationEventsService
@@ -274,6 +277,8 @@ import tools.jackson.databind.ObjectMapper
         MarkFeedbackAnswersSeenService::class,
         GetNotificationsService::class,
         GetProjectAnalysisRequestBodyService::class,
+        GetNoteDeletionReconnectionService::class,
+        ReceiveNoteDeletionReconnectionService::class,
         GetProjectKnowledgeChangesService::class,
         GetProjectKnowledgeService::class,
         GetProjectMeetingLinksService::class,
@@ -374,6 +379,7 @@ import tools.jackson.databind.ObjectMapper
     MeetingAnalysisResponseReader::class,
     ProjectAnalysisCallbackReader::class,
     ProjectAnalysisResponseReader::class,
+    NoteDeletionReconnectionJsonCodec::class,
 )
 abstract class AbstractWebTest {
     @Autowired

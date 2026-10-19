@@ -86,7 +86,10 @@ class ReadPriorNotesHandler(
             speakers = noteSpeakers.sortedBy { it.label }.map {
                 PriorNote.Speaker(MeetingAssigneeReference.LABEL_PREFIX + it.label, it.name)
             },
-            previousAgendas = previous.associate { it.source.agendaId to it.target },
+            // 옛 단일 previous 계약에서는 다중 선행을 임의 선택하지 않습니다. 전용 재연결은 배열을 사용합니다.
+            previousAgendas = previous.groupBy { it.source.agendaId }.mapNotNull { (source, links) ->
+                links.singleOrNull()?.let { source to it.target }
+            }.toMap(),
         )
     }
 }

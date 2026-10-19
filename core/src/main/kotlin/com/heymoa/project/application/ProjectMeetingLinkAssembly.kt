@@ -32,7 +32,9 @@ object ProjectMeetingLinkAssembly {
 
         // meetings 는 최근 순입니다. 같은 회의와 앞선 회의의 명제, 같은 프로젝트의 승격 항목을 허용합니다.
         val position = meetings.withIndex().associate { (index, meeting) -> meeting.noteId to index }
-        fun earlier(target: String, source: String) = (position[target] ?: -1) > (position[source] ?: Int.MAX_VALUE)
+        val starts = meetings.associate { it.noteId to it.startedAt }
+        fun earlier(target: String, source: String) = (position[target] ?: -1) > (position[source] ?: Int.MAX_VALUE) &&
+            starts[target]?.let { it.isBefore(starts.getValue(source)) } == true
 
         val exact = meetings.associate { meeting ->
             meeting.noteId to (meeting.heads + revisions[meeting.noteId].orEmpty()).associateBy { it.key }

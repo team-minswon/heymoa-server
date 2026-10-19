@@ -62,4 +62,48 @@ class ReadPriorNotesHandlerTest :
                 verify { agendaLinks wasNot Called }
             }
         }
+        describe("옛 단일 previous 입력은") {
+            it("다중 선행에서 입력 순서로 하나를 임의 선택하지 않는다") {
+                val prior = listOf(
+                    EndedMeeting(
+                        "PRIOR",
+                        "앞선 회의",
+                        Instant.EPOCH,
+                        listOf(com.heymoa.note.domain.Agenda("A1", "PRIOR", "안건", false, emptyList())),
+                        emptyList(),
+                    ),
+                )
+                val query = mockk<EndedMeetingQueryDao> {
+                    every { findBefore("NOTE", 30) } returns prior
+                    every { findSpeakers(any()) } returns emptyMap()
+                }
+                val citations = mockk<ProposalQueryDao> {
+                    every { findCitations(emptyList()) } returns emptyList()
+                }
+                val taskStates = mockk<MeetingTaskStatusQueryDao> {
+                    every { findByNoteIds(listOf("PRIOR")) } returns emptyMap()
+                }
+                val from = com.heymoa.analysis.application.dto.PriorNote.AgendaReference("PRIOR", "A1")
+                val first = ReadMeetingAgendaLinksHandler.Link(
+                    from,
+                    com.heymoa.analysis.application.dto.PriorNote.AgendaReference("OLDER1", "A2"),
+                )
+                val second = ReadMeetingAgendaLinksHandler.Link(
+                    from,
+                    com.heymoa.analysis.application.dto.PriorNote.AgendaReference("OLDER2", "A3"),
+                )
+                val links = mockk<ReadMeetingAgendaLinksHandler> {
+                    every { read(prior) } returnsMany listOf(listOf(first, second), listOf(second, first))
+                }
+                val reader = ReadPriorNotesHandler(
+                    query,
+                    citations,
+                    properties.copy(finalSummaryInputs = true),
+                    taskStates,
+                    links,
+                )
+
+                repeat(2) { reader.read("NOTE").single().previousAgendas shouldBe emptyMap() }
+            }
+        }
     })

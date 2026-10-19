@@ -87,10 +87,8 @@ class ReadMeetingAnalysisFlowHandler(
     /** 현재 요약 요청보다 오래된 영역 결과는 새 검토의 제안으로 사용하지 않습니다. */
     fun currentRequest(noteId: String, region: MeetingAnalysisRegion): MeetingAnalysisRequest? {
         val primary = primary(noteId) ?: return null
-        return requests.findLatestByNoteIdRequesting(noteId, region)
-            ?.takeIf {
-                it.isNotOlderThan(primary) && (region != MeetingAnalysisRegion.RELATIONS || !it.inputInvalidated)
-            }
+        // 삭제로 무효인 회의 간 연결은 전용 조회에서 격리합니다. 독립 프로젝트 항목의 검토 제안은 유지합니다.
+        return requests.findLatestByNoteIdRequesting(noteId, region)?.takeIf { it.isNotOlderThan(primary) }
     }
 
     /**

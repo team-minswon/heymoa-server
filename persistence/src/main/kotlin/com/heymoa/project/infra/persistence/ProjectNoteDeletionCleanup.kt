@@ -1,12 +1,19 @@
 package com.heymoa.project.infra.persistence
 
+import com.heymoa.analysis.application.SpeakerAssigneeQueryDao
 import com.heymoa.note.application.NoteDeletionCleanup
+import com.heymoa.note.application.NoteParticipantRepository
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 
 @Repository
-class ProjectNoteDeletionCleanup(private val entityManager: EntityManager) : NoteDeletionCleanup {
+class ProjectNoteDeletionCleanup(
+    private val entityManager: EntityManager,
+    private val speakers: SpeakerAssigneeQueryDao,
+    private val participants: NoteParticipantRepository,
+) : NoteDeletionCleanup {
     override fun deleteReferences(noteId: String, projectId: String, requestedBy: String) {
+        preservePeople(noteId)
         // 프로젝트 → 회의 잠금을 잡은 뒤입니다. 늦은 요약 콜백도 같은 프로젝트 잠금에서 직렬화됩니다.
         val approved = entityManager.createNativeQuery(
             "SELECT EXISTS (SELECT 1 FROM meeting_approvals WHERE note_id = :noteId)",
@@ -114,5 +121,34 @@ class ProjectNoteDeletionCleanup(private val entityManager: EntityManager) : Not
 
     private fun update(sql: String, parameter: String, value: String) {
         entityManager.createNativeQuery(sql).setParameter(parameter, value).executeUpdate()
+    }
+
+    /** 조회에서 한 사람으로 풀리던 담당은 회의 라벨 출처를 지워도 같은 사람으로 유지합니다. */
+    private fun preservePeople(noteId: String) {
+        val labels = entityManager.createNativeQuery(
+            """
+            SELECT assignee_label FROM project_tasks WHERE assignee_type = 'SPEAKER_LABEL' AND assignee_id = :id
+            UNION SELECT assignee_label FROM project_task_revisions
+                WHERE assignee_type = 'SPEAKER_LABEL' AND assignee_id = :id
+            UNION SELECT i.assignee_label FROM meeting_review_items i JOIN meeting_reviews r ON r.id = i.review_id
+                WHERE r.note_id = :id AND i.assignee_type = 'SPEAKER_LABEL'
+            """.trimIndent(),
+            String::class.java,
+        ).setParameter("id", noteId).resultList
+        val effective = speakers.effectiveParticipants(labels.map { noteId to it as String })
+        val ids = effective.values.mapNotNull { it.singleOrNull() }.toSet()
+        val people = participants.findAllByIdIn(ids).associateBy { it.id }
+        effective.forEach { (pair, candidates) ->
+            val participant = candidates.singleOrNull()?.let { people[it] } ?: return@forEach
+            val id = participant.userId ?: participant.guestId ?: return@forEach
+            val type = if (participant.userId != null) "USER" else "GUEST"
+            listOf("project_tasks", "project_task_revisions", "meeting_review_items").forEach { table ->
+                entityManager.createNativeQuery(
+                    "UPDATE $table SET assignee_type = :type, assignee_id = :person, assignee_label = NULL " +
+                        "WHERE assignee_type = 'SPEAKER_LABEL' AND assignee_id = :note AND assignee_label = :label",
+                ).setParameter("type", type).setParameter("person", id)
+                    .setParameter("note", noteId).setParameter("label", pair.second).executeUpdate()
+            }
+        }
     }
 }

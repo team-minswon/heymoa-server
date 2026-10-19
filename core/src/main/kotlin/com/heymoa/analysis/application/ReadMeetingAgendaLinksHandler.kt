@@ -29,13 +29,18 @@ class ReadMeetingAgendaLinksHandler(
     }
 
     /** 프로젝트 연결 조회가 이미 읽은 RELATIONS를 재사용합니다. */
-    fun read(ended: List<EndedMeeting>, relationSources: Map<String, Source>): List<Link> {
+    fun read(
+        ended: List<EndedMeeting>,
+        relationSources: Map<String, Source>,
+        sourceNoteIds: Set<String>? = null,
+    ): List<Link> {
         if (ended.isEmpty()) return emptyList()
         val ids = ended.map { it.noteId }
-        val summaryCallbacks = meetings.findSummaryCallbacks(ids).groupBy { it.noteId }
+        val summaryCallbacks = meetings.findSummaryCallbacks(sourceNoteIds ?: ids).groupBy { it.noteId }
         val byNote = ended.associateBy { it.noteId }
         val position = ids.withIndex().associate { it.value to it.index }
         return ended.flatMap { meeting ->
+            if (sourceNoteIds != null && meeting.noteId !in sourceNoteIds) return@flatMap emptyList()
             val summary = summaryCallbacks[meeting.noteId].orEmpty().firstNotNullOfOrNull { callback ->
                 summaries.summary(callback.body)?.takeIf { it.status == MeetingRegionStatus.SUCCEEDED }
                     ?.agenda?.let { callback.requestId to it }
@@ -59,14 +64,16 @@ class ReadMeetingAgendaLinksHandler(
                 val to = resolve(link.targetNoteId, link.targetAgendaId, link.targetRef) ?: return@mapNotNull null
                 if (link.targetNoteId == meeting.noteId) {
                     if (meeting.agendas.indexOf(to) >= meeting.agendas.indexOf(from)) return@mapNotNull null
-                } else if ((position[link.targetNoteId] ?: -1) <= position.getValue(meeting.noteId)) {
+                } else if ((position[link.targetNoteId] ?: -1) <= position.getValue(meeting.noteId) ||
+                    byNote[link.targetNoteId]?.startedAt?.isBefore(meeting.startedAt) != true
+                ) {
                     return@mapNotNull null
                 }
                 Link(
                     AgendaReference(meeting.noteId, requireNotNull(from.id)),
                     AgendaReference(link.targetNoteId, requireNotNull(to.id)),
                 )
-            }.distinct().groupBy { it.source }.values.mapNotNull { it.singleOrNull() }
+            }.distinct()
         }
     }
 

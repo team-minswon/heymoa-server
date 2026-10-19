@@ -40,6 +40,7 @@ class DeleteNoteServiceIT(
     private val transactionManager: PlatformTransactionManager,
     private val fixtures: Fixtures,
     private val capture: CaptureMeetingAnalysisRequestHandler,
+    private val flow: com.heymoa.analysis.application.ReadMeetingAnalysisFlowHandler,
     private val jdbc: JdbcTemplate,
     private val knowledge: ProjectKnowledgeRepository,
     private val analysisRequests: MeetingAnalysisRequestRepository,
@@ -49,6 +50,25 @@ class DeleteNoteServiceIT(
     private val receiveCallback: ReceiveMeetingAnalysisCallbackService,
     private val mapper: ObjectMapper,
 ) : AbstractIntegrationTest() {
+    @Test
+    fun `회의 화자로 풀리던 사람 담당과 할 일 이력은 출처 삭제 후에도 같은 사람으로 남는다`() {
+        val f = fixtures.memberWithNote()
+        val assignee = fixtures.speakerLabelResolvedTo(f)
+        val task = fixtures.task(f.projectId, "담당을 보존할 할 일", assignee = assignee)
+
+        deleteNote(f.userId, f.noteId)
+
+        assertThat(knowledge.findTask(f.projectId, requireNotNull(task.id))?.assignee)
+            .isEqualTo(Assignee.user(f.userId))
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT assignee_id FROM project_task_revisions WHERE task_id = ?",
+                String::class.java,
+                task.id,
+            ),
+        ).isEqualTo(f.userId)
+    }
+
     @Test
     fun `노트를 지우면 녹음 정리 둘과 ai 삭제 알림 하나가 아웃박스에 남는다`() {
         val f = fixtures.memberWithNote()
@@ -215,6 +235,11 @@ class DeleteNoteServiceIT(
 
         val stored = requireNotNull(analysisRequests.findById(affected.id))
         assertThat(stored.inputInvalidated).isTrue()
+        val current = flow.currentRequest(
+            requireNotNull(survivor.id),
+            com.heymoa.shared.domain.MeetingAnalysisRegion.RELATIONS,
+        )
+        assertThat(current?.id).isEqualTo(affected.id)
         assertThat(stored.requestBody).doesNotContain(f.noteId, "삭제할 회의 원문")
         assertThatThrownBy { requestBody(affected.id) }
             .isInstanceOf(MeetingAnalysisRequestNotFoundException::class.java)

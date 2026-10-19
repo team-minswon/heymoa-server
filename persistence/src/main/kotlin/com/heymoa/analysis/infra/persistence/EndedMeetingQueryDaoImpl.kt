@@ -15,6 +15,7 @@ import com.heymoa.workspace.infra.persistence.MemberNameExpressions
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
+import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 import com.heymoa.diarization.infra.persistence.QSpeakerAssignmentEntity.Companion.speakerAssignmentEntity as speakerAssignment
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity as note
@@ -32,7 +33,19 @@ class EndedMeetingQueryDaoImpl(
     private val queryFactory: JPAQueryFactory,
     private val agendas: NoteAgendaJpaRepository,
     private val requests: MeetingAnalysisRequestJpaRepository,
+    private val entityManager: EntityManager,
 ) : EndedMeetingQueryDao {
+    override fun findLinkSourceNoteIds(projectId: String, noteId: String): List<String> =
+        entityManager.createNativeQuery(
+            """
+            SELECT DISTINCT r.note_id FROM meeting_analysis_requests r JOIN notes n ON n.id = r.note_id
+            WHERE n.project_id = :projectId AND r.kind = 'ANALYSIS' AND r.callback_body IS NOT NULL
+                AND (r.note_id = :noteId OR jsonb_path_exists(r.callback_body::jsonb,
+                    '$.**.target.noteId ? (@ == ${'$'}deleted)',
+                    jsonb_build_object('deleted', CAST(:noteId AS text))))
+            """.trimIndent(),
+            String::class.java,
+        ).setParameter("projectId", projectId).setParameter("noteId", noteId).resultList.map { it as String }
     private val sortedAt = NoteSortExpressions.sortedAt
 
     override fun findBefore(noteId: String, limit: Int): List<EndedMeeting> {
@@ -49,8 +62,16 @@ class EndedMeetingQueryDaoImpl(
 
     override fun findInProject(projectId: String, limit: Int): List<EndedMeeting> = find(projectId, null, limit)
 
+    override fun findReconnectionInputs(projectId: String, noteIds: Collection<String>): List<EndedMeeting> =
+        if (noteIds.isEmpty()) emptyList() else find(projectId, note.id.`in`(noteIds), Int.MAX_VALUE, true)
+
     /** 노트 한 번, 안건 한 번(문장·소속은 SUBSELECT 로 묶여 함께), 명제 현재 판 한 번입니다. 같은 시작 시각이면 id 역순입니다. */
-    private fun find(projectId: String, condition: BooleanExpression?, limit: Int): List<EndedMeeting> {
+    private fun find(
+        projectId: String,
+        condition: BooleanExpression?,
+        limit: Int,
+        refreshAgendas: Boolean = false,
+    ): List<EndedMeeting> {
         val notes = queryFactory.select(note.id, note.title, sortedAt)
             .from(note)
             .where(note.projectId.eq(projectId), note.meetingStatus.eq(MeetingStatus.ENDED), condition)
@@ -59,7 +80,9 @@ class EndedMeetingQueryDaoImpl(
             .fetch()
         val noteIds = notes.map { requireNotNull(it.get(note.id)) }
         if (noteIds.isEmpty()) return emptyList()
-        val agendasByNote = agendas.findAllByNoteIdInOrderByOrdinalAscIdAsc(noteIds)
+        val agendaRows = agendas.findAllByNoteIdInOrderByOrdinalAscIdAsc(noteIds)
+        if (refreshAgendas) agendaRows.forEach(entityManager::refresh)
+        val agendasByNote = agendaRows
             .groupBy({ it.noteId }, { it.toAgenda() })
         val headsByNote = heads(noteIds)
         return notes.map { row ->
@@ -102,7 +125,13 @@ class EndedMeetingQueryDaoImpl(
 
     override fun findSummaryCallbacks(noteIds: Collection<String>): List<RelationsCallback> {
         if (noteIds.isEmpty()) return emptyList()
-        return requests.findCallbacksByNoteIdIn(noteIds, MeetingAnalysisRegion.SUMMARY.name)
+        return requests.findCallbacksByNoteIdIn(noteIds, MeetingAnalysisRegion.SUMMARY.name, true)
+            .map { RelationsCallback(it.noteId, it.id, it.callbackBody) }
+    }
+
+    override fun findLinkCallbacks(noteIds: Collection<String>): List<RelationsCallback> {
+        if (noteIds.isEmpty()) return emptyList()
+        return requests.findCallbacksByNoteIdIn(noteIds, MeetingAnalysisRegion.RELATIONS.name, true)
             .map { RelationsCallback(it.noteId, it.id, it.callbackBody) }
     }
 

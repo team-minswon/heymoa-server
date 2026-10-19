@@ -27,6 +27,8 @@ class MeetingAnalysisRequestRepositoryImpl(
     }
 
     override fun findById(id: String): MeetingAnalysisRequest? = jpa.findByIdOrNull(id)?.toDomain()
+    override fun findReconnections(projectId: String): List<MeetingAnalysisRequest> =
+        jpa.findReconnections(projectId).map { it.toDomain() }
     override fun findLatestByNoteId(noteId: String): MeetingAnalysisRequest? =
         jpa.findFirstByNoteIdOrderByCreatedAtDescIdDesc(noteId)?.toDomain()
     override fun findLatestByNoteIdRequesting(noteId: String, region: MeetingAnalysisRegion): MeetingAnalysisRequest? =
