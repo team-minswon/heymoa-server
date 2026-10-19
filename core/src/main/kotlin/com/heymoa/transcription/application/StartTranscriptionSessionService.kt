@@ -15,6 +15,7 @@ import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.RecorderDisconnectedException
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.user.application.UserRepository
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
@@ -34,6 +35,7 @@ class StartTranscriptionSessionService(
     private val openSessionCleanupHandler: OpenTranscriptionSessionCleanupHandler,
     private val transactionTemplate: TransactionTemplate,
     private val newWorkspaceMeetingStartAlert: NewWorkspaceMeetingStartAlert,
+    private val userRepository: UserRepository,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -115,6 +117,10 @@ class StartTranscriptionSessionService(
             }
             throw e
         }
+        // 새 세션을 만드는 이 한 경로만 「녹음 시작」이다 — 열린 세션 재사용(200)·재개도 새 세션이면 여기를 지나지만
+        // 조건부 UPDATE 가 사용자당 정확히 한 번만 true 로 만든다. 노트 잠금 → 세션 → 사용자 행 순이고 같은 트랜잭션이라
+        // 위 INSERT 가 롤백되면 표식도 롤백된다. 세션 생성이지 마이크 부착이 아니다: 생성 뒤 부착 전에 이탈해도 표식은 남는다
+        val firstRecording = userRepository.markFirstRecording(command.userId, now)
         val result = TranscriptionSessionResult.from(saved)
         if (meetingStarts) {
             // 재개·재연결은 meetingStartedById 가 이미 있어 여기 안 온다. 커밋 뒤에 조회하므로 시작을 느리게 하지 않는다
@@ -132,12 +138,13 @@ class StartTranscriptionSessionService(
             )
         }
         log.info(
-            "전사 세션 생성 완료: userId={}, noteId={}, sessionId={}, readyExpiresAt={}",
+            "전사 세션 생성 완료: userId={}, noteId={}, sessionId={}, readyExpiresAt={}, firstRecording={}",
             command.userId,
             command.noteId,
             result.sessionId,
             result.readyExpiresAt,
+            firstRecording,
         )
-        return StartedTranscriptionSession(result, created = true)
+        return StartedTranscriptionSession(result, created = true, firstRecording = firstRecording)
     }
 }

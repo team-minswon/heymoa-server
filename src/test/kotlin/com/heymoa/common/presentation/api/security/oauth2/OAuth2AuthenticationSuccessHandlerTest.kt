@@ -4,6 +4,7 @@ import com.heymoa.auth.application.OAuth2LoginService
 import com.heymoa.auth.application.ResolveOAuthUserHandler
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.application.dto.OAuth2LoginResult
+import com.heymoa.auth.application.dto.ResolvedOAuthUser
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.presentation.api.AuthCookieWriter
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
@@ -83,6 +84,29 @@ class OAuth2AuthenticationSuccessHandlerTest :
                 response.getHeaders(HttpHeaders.SET_COOKIE).joinToString() shouldContain "refresh_token"
             }
 
+            it("신규 가입이면 signup=1 한 개만 더 붙인다 — returnTo 는 그대로다") {
+                every { oauth2LoginService(any()) } returns
+                    OAuth2LoginResult("access-token", "refresh-token", "user-id", newUser = true)
+                val response = MockHttpServletResponse()
+
+                handler.onAuthenticationSuccess(MockHttpServletRequest(), response, authentication(fullAttributes))
+
+                response.redirectedUrl shouldBe
+                    "https://app.heymoa.com/auth/callback?returnTo=%2Fworkspaces%2F1&signup=1"
+            }
+
+            it("신규 가입이어도 데스크톱 로그인에는 붙이지 않는다") {
+                every { desktopBrowser.ticket(any()) } returns "ticket"
+                every { resolveUser.resolve(any()) } returns ResolvedOAuthUser("user-id", newUser = true)
+                every { desktopBrowser.success("ticket", "user-id", any()) } returns
+                    "app.heymoa:/auth/callback?code=c&state=s"
+                val response = MockHttpServletResponse()
+
+                handler.onAuthenticationSuccess(MockHttpServletRequest(), response, authentication(fullAttributes))
+
+                response.contentAsString.contains("signup") shouldBe false
+            }
+
             it("쿼리를 품은 returnTo 를 잘리지 않게 인코딩해 붙인다 — web 콜백이 디코딩하면 원문이다") {
                 val returnTo =
                     "/oauth/authorize?response_type=code&client_id=c1&redirect_uri=http%3A%2F%2F127.0.0.1%3A5%2Fcb" +
@@ -127,7 +151,7 @@ class OAuth2AuthenticationSuccessHandlerTest :
         describe("Desktop 로그인이 성공하면") {
             it("브라우저 세션을 발급하지 않고 인증된 userId만 일회용 교환 흐름으로 보낸다") {
                 every { desktopBrowser.ticket(any()) } returns "ticket"
-                every { resolveUser.resolve(any()) } returns "user-id"
+                every { resolveUser.resolve(any()) } returns ResolvedOAuthUser("user-id", newUser = true)
                 every { desktopBrowser.success("ticket", "user-id", any()) } returns
                     "app.heymoa:/auth/callback?code=one-use&state=state"
                 val response = MockHttpServletResponse()

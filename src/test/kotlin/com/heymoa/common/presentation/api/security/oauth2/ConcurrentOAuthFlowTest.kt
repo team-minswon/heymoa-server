@@ -54,7 +54,8 @@ class ConcurrentOAuthFlowTest :
             every { cookies.createRefreshTokenCookie(any()) } returns
                 ResponseCookie.from("refresh_token", "refresh").build()
             every { login(any()) } returns OAuth2LoginResult("access", "refresh", "user")
-            every { user.resolve(any()) } returns "user"
+            every { user.resolve(any()) } returns
+                com.heymoa.auth.application.dto.ResolvedOAuthUser("user", newUser = false)
             every { flows.authenticate(ticket, "user") } returns
                 DesktopAuthHandler.BrowserResult(nativeState, "code", null, null)
         }

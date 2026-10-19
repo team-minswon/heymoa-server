@@ -54,7 +54,7 @@ class OAuth2AuthenticationSuccessHandler(
         if (desktopTicket != null) {
             val target = desktopBrowserAuthHandler.success(
                 desktopTicket,
-                resolveOAuthUserHandler.resolve(command),
+                resolveOAuthUserHandler.resolve(command).userId,
                 response,
             )
             if (DesktopAuthCompletionPage.write(response, target)) return
@@ -71,12 +71,15 @@ class OAuth2AuthenticationSuccessHandler(
         // returnTo 는 쿼리를 품은 주소일 수 있다(외부 에이전트 인가 요청 `/oauth/authorize?a=…&b=…`, APP-885).
         // 인코딩 없이 붙이면 `&` 뒤가 콜백의 다른 파라미터로 갈라져 잘린다. 쿼리 값 인코딩(UriUtils)은 `+` 를 남기는데
         // web(URLSearchParams)은 `+` 를 공백으로 읽으므로 폼 인코딩으로 전부 감싼다
-        val redirectUri = UriComponentsBuilder
+        val callback = UriComponentsBuilder
             .fromUriString(authProperties.google.successRedirectUri)
             .path("/auth/callback")
             .queryParam("returnTo", URLEncoder.encode(returnTo, Charsets.UTF_8))
-            .build(true)
-            .toUriString()
+        // oauth2LoginService 가 바깥 트랜잭션이라 이 줄에 닿았다면 가입은 이미 커밋됐다 — 동시 첫 로그인에서 롤백된 쪽은
+        // 여기 오기 전에 예외로 끝난다. 그래서 newUser 를 커밋 뒤 값으로 믿어도 된다.
+        // 신규 가입에만 붙인다 — web 이 광고 전환(GA4 sign_up)을 한 번 보내는 표식(APP-1249)
+        if (result.newUser) callback.queryParam("signup", "1")
+        val redirectUri = callback.build(true).toUriString()
 
         response.addHeader(
             HttpHeaders.SET_COOKIE,

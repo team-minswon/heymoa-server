@@ -115,6 +115,10 @@ class OAuth2LoginServiceTest :
                     }
                 }
 
+                it("결과에 신규 가입 표시를 싣는다") {
+                    service(command).newUser shouldBe true
+                }
+
                 it("신규 사용자를 구성하고 계정을 한 번 저장한다") {
                     service(command)
 
@@ -148,6 +152,10 @@ class OAuth2LoginServiceTest :
 
                         capture.lines("신규 가입 완료") shouldBe emptyList()
                     }
+                }
+
+                it("결과에 신규 가입 표시를 싣지 않는다") {
+                    service(command).newUser shouldBe false
                 }
 
                 it("신규 사용자 구성과 계정 저장을 생략한다") {

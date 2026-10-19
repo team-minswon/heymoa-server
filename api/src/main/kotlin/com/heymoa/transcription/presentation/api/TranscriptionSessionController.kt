@@ -31,7 +31,7 @@ class TranscriptionSessionController(
         val clientInstanceId = request?.clientInstanceId?.takeIf { it.isNotBlank() }
         val command = StartTranscriptionSessionCommand(principal.userId, noteId, clientInstanceId)
         val started = startService(command)
-        val response = TranscriptionSessionResponse.from(started.session)
+        val response = TranscriptionSessionResponse.from(started.session, started.firstRecording)
         // 같은 사람이 이미 연 세션이면 새로 만든 것이 없다. 브라우저는 둘을 가리지 않고 같은 세션에 붙는다
         val status = if (started.created) HttpStatus.CREATED else HttpStatus.OK
         return ResponseEntity.status(status).body(AppResponse.success(response))

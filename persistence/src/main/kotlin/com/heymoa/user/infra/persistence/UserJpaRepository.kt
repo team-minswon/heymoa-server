@@ -1,11 +1,22 @@
 package com.heymoa.user.infra.persistence
 
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
+import java.time.Instant
 
 interface UserJpaRepository : JpaRepository<UserEntity, String> {
     // users.email은 OAuth 값 그대로 저장되어 대소문자가 섞일 수 있다 — 조회 쪽에서 소문자로 맞춘다.
     // `IgnoreCase` 는 `upper()` 를 내서 `uk_users_email_lower`(V21) 를 못 탄다. 호출자가 소문자를 준다
     @Query("select u from UserEntity u where lower(u.email) = :email")
     fun findByEmailLower(email: String): UserEntity?
+
+    // first_recording_at 은 엔티티에 매핑하지 않는다 — 이 문장 말고는 쓰지 않는 열이라 save 가 덮을 일이 없다(APP-1249).
+    // 영속성 컨텍스트를 비우지 않는다: 호출자 트랜잭션이 들고 있는 노트·세션을 잃는다
+    @Modifying
+    @Query(
+        value = "update users set first_recording_at = :at where id = :userId and first_recording_at is null",
+        nativeQuery = true,
+    )
+    fun markFirstRecording(userId: String, at: Instant): Int
 }

@@ -7,5 +7,11 @@ interface UserRepository {
     fun findById(id: String): User?
     fun findByEmail(email: String): User?
     fun count(): Long
+
+    /**
+     * 사용자의 첫 녹음 시각을 처음으로 기록하면 true. 이미 기록돼 있으면 false — 두 기기가 동시에 시작해도 한쪽만 true 다.
+     * 조건부 UPDATE 한 문장이라 호출자의 트랜잭션에 묶이고, 그 트랜잭션이 롤백되면 표식도 사라진다(APP-1249).
+     */
+    fun markFirstRecording(userId: String, at: java.time.Instant): Boolean
     fun findAllByIdIn(ids: Collection<String>): List<User>
 }
