@@ -36,7 +36,9 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var approve: ApproveMeetingReviewService
 
-    private val description = "노트 멤버가 검토본을 확정합니다. 검토본을 동결하고, 포함된 할 일 항목을 할 일로 승격하고, " +
+    private val description = "노트 멤버가 검토본을 확정합니다. 결정·할 일은 포함되어 있고 projectSelected=true인 항목만 프로젝트에 반영합니다. " +
+        "다른 종류의 기존 포함 정책은 유지합니다. 미선택 항목은 회의록에 남습니다. projectSelectionConfirmed=true를 요구하며 " +
+        "옛 화면의 요청은 새로고침 안내와 함께 400으로 거절합니다. 검토본을 동결하고, 선택한 할 일 항목을 할 일로 승격하고, " +
         "포함 항목에 APPLY로 저장한 기존 할 일 변경 초안을 적용합니다. KEEP·제외 항목과 이미 반영한 APPLIED 이력은 적용하지 않습니다. " +
         "포함 항목의 대체 제안 중 검토에서 끝내기(END)로 저장한 기존 노드의 현재성을 끝내고(다른 확정이 이미 끝낸 노드는 " +
         "건너뜁니다), 최신 분석의 회의 안 관계 중 포함 항목끼리의 관계를 저장하고, 프로젝트 승인 판을 올리는 일을 한 트랜잭션으로 " +
@@ -79,6 +81,23 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 0) { approve(any()) }
     }
 
+    @Test
+    @WithMockMember
+    fun `명시적 선택을 확인하지 않은 옛 화면의 승인은 거절합니다`() {
+        for (value in listOf(
+            body().put("projectSelectionConfirmed", false),
+            body().apply {
+                remove("projectSelectionConfirmed")
+            },
+        )) {
+            mockMvc.perform(
+                post("/v1/notes/{noteId}/approval", DocsFixtures.NOTE_ID)
+                    .contentType(MediaType.APPLICATION_JSON).content(value.toString()),
+            ).andExpect(status().isBadRequest)
+        }
+        verify(exactly = 0) { approve(any()) }
+    }
+
     private fun perform(suffix: String, body: ObjectNode, httpStatus: Int = 200, errorCode: String? = null) =
         mockMvc.perform(
             post("/v1/notes/{noteId}/approval", DocsFixtures.NOTE_ID)
@@ -107,12 +126,15 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
         put("requestId", DocsFixtures.ANALYSIS_ID)
         put("reviewId", DocsFixtures.NOTE_ID)
         put("reviewRevision", 3)
+        put("projectSelectionConfirmed", true)
     }
 
     private fun requestFields(): List<FieldDescriptor> = listOf(
         tsidField("requestId", "확정 요청 식별자. 같은 ID 와 같은 본문의 재전송은 저장 결과로 수렴", DocsFixtures.ANALYSIS_ID),
         tsidField("reviewId", "확정할 검토본", DocsFixtures.NOTE_ID),
         version("reviewRevision", "검토본의 현재 판", 1),
+        fieldWithPath("projectSelectionConfirmed").description("명시적 반영 선택을 확인한 새 화면의 승인 요청. true만 허용합니다")
+            .docsField(JsonFieldType.BOOLEAN),
     )
 
     private fun version(path: String, description: String, minimum: Int) = fieldWithPath(path).description(description)

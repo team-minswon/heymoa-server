@@ -61,7 +61,17 @@ class MeetingAnalysisAcceptanceTest(private val 분석: AnalysisSteps, private v
             .body("$항목.due", equalTo("2026-10-09"))
             .extract()
         분석.회의_관계를_조회한다(회의).body("data.relations.label", contains("뒷받침"))
-        val 확정 = 분석.확정한다(회의, 검토본.path("data.reviewId"), 검토본.path<Number>("data.reviewVersion").toLong())
+        var 선택한검토본 = 검토본
+        for (원본명제 in listOf(할일, 결정)) {
+            val 선택항목 = "data.items.find { it.originalProposalRef.proposalId == '${원본명제.proposalId}' }"
+            선택한검토본 = 분석.항목을_프로젝트에_추가한다(
+                회의,
+                선택한검토본.path("$선택항목.itemId"),
+                선택한검토본.path<Number>("data.reviewVersion").toLong(),
+                선택한검토본.path<Number>("$선택항목.revision").toLong(),
+            ).extract()
+        }
+        val 확정 = 분석.확정한다(회의, 선택한검토본.path("data.reviewId"), 선택한검토본.path<Number>("data.reviewVersion").toLong())
             .statusCode(200)
             .extract()
         val 검토항목ID = 검토본.path<String>("$항목.itemId")

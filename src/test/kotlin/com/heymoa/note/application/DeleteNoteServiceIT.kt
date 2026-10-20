@@ -253,6 +253,36 @@ class DeleteNoteServiceIT(
     }
 
     @Test
+    fun `노트 삭제는 프로젝트에 추가하지 않은 결정을 지우고 승인한 결정만 보존한다`() {
+        val f = fixtures.memberWithNote()
+        val (selected, unselected) = fixtures.approvedNodes(
+            f,
+            ProposalKind.DECISION to "프로젝트에 추가한 결정",
+            ProposalKind.DECISION to "회의에만 남긴 결정",
+        )
+        jdbc.update("UPDATE meeting_review_items SET project_selected = false WHERE item_id = ?", unselected.itemId)
+
+        deleteNote(f.userId, f.noteId)
+
+        assertThat(knowledge.findNode(f.projectId, selected.itemId)?.toItem()?.content)
+            .isEqualTo("프로젝트에 추가한 결정")
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM meeting_review_items WHERE item_id = ?",
+                Int::class.java,
+                unselected.itemId,
+            ),
+        ).isZero()
+        assertThat(
+            jdbc.queryForList(
+                "SELECT item_id FROM project_knowledge_deletion_changes WHERE project_id = ?",
+                String::class.java,
+                f.projectId,
+            ),
+        ).contains(selected.itemId).doesNotContain(unselected.itemId)
+    }
+
+    @Test
     fun `분석 요청 ID 가 페이로드 상한을 넘기면 목록을 비우고 잘렸다고 표시한다`() {
         val f = fixtures.memberWithNote()
         val userId = requireNotNull(f.user.id)

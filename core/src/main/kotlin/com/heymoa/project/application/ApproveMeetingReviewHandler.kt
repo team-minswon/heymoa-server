@@ -55,7 +55,7 @@ class ApproveMeetingReviewHandler(
         val basis = readBasis(command)
         val projectId = requireNotNull(basis.project.id)
         val review = reviews.findByNoteIdForUpdate(command.noteId) ?: throw MeetingReviewNotFoundException()
-        val included = basis.review.items.filter { item -> item.included }
+        val included = basis.review.items.filter { item -> item.isProjectIncluded() }
         val ends = endTargets(projectId, included, basis.relations)
         val result = record(basis.project, review, command.requestId, command.requestedBy, command.requestBody) {
             val now = clock.instant()

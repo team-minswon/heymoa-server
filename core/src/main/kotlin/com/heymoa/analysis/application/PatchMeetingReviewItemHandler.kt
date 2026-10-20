@@ -81,16 +81,27 @@ class PatchMeetingReviewItemHandler(
         if (assignee != null && !assignees.assignableOnNote(userId, noteId, assignee)) {
             throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_UNKNOWN)
         }
+        if (command.projectSelected != null &&
+            (
+                !MeetingReviewItem.requiresProjectSelection(item.kind) ||
+                    (command.projectSelected && !(command.included ?: item.included))
+                )
+        ) {
+            throw MeetingReviewInvalidException(MeetingReviewRejectReason.PROJECT_SELECTION_NOT_ALLOWED)
+        }
         requireDecisionsAllowed(userId, noteId, item, command.decisions)
         val changed = item.copy(
             content = command.content ?: item.content,
             included = command.included ?: item.included,
+            projectSelected = (command.projectSelected ?: item.projectSelected) &&
+                (command.included ?: item.included),
             assignee = if (command.assignee != null) assignee else item.assignee,
             due = if (command.due != null) command.due.value else item.due,
             decisions = decided(item.decisions, command.decisions),
         )
         // 선택만 바뀐 것은 사람이 항목을 고친 것이 아니라 edited 를 올리지 않는다
-        val edited = item.edited || changed.copy(decisions = item.decisions) != item
+        val edited =
+            item.edited || changed.copy(decisions = item.decisions, projectSelected = item.projectSelected) != item
         val before = review.revision
         review.replace(command.expectedReviewVersion, command.expectedItemRevision, changed.copy(edited = edited))
         val snapshot = MeetingReviewSnapshot.of(reviews.save(review))

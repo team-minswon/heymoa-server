@@ -3,6 +3,7 @@ package com.heymoa.project.infra.persistence
 import com.heymoa.analysis.domain.MeetingReviewItemRecord
 import com.heymoa.analysis.infra.persistence.MeetingReviewItemJpaRepository
 import com.heymoa.analysis.infra.persistence.QMeetingReviewItemEntity
+import com.heymoa.analysis.infra.persistence.projectIncluded
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
@@ -41,7 +42,7 @@ class ProjectKnowledgeRepositoryImpl(
             .where(
                 meetingApproval.projectId.eq(projectId),
                 node.itemId.eq(itemId),
-                node.included.isTrue,
+                node.projectIncluded(),
                 node.kind.ne(ProposalKind.ACTION_ITEM),
             )
             .fetchOne()
@@ -102,7 +103,7 @@ class ProjectKnowledgeRepositoryImpl(
         val record = QMeetingReviewItemEntity("record")
         return query.select(record.originalProposalRef.proposalId, record.itemId, record.kind, record.taskId)
             .from(meetingReview).join(meetingReview.records, record)
-            .where(meetingReview.noteId.eq(noteId), meetingReview.approvalId.isNotNull, record.included.isTrue)
+            .where(meetingReview.noteId.eq(noteId), meetingReview.approvalId.isNotNull, record.projectIncluded())
             .fetch()
             .mapNotNull { row ->
                 val proposalId = row.get(record.originalProposalRef.proposalId) ?: return@mapNotNull null

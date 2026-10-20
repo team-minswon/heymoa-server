@@ -135,9 +135,23 @@ class AnalysisSteps(
         .then()
         .statusCode(200)
 
+    fun 항목을_프로젝트에_추가한다(f: MemberWithNote, 항목ID: String, 검토본판: Long, 항목판: Long): ValidatableResponse = auth.로그인한(f.user)
+        .contentType(ContentType.JSON)
+        .body(mapOf("expectedReviewVersion" to 검토본판, "expectedItemRevision" to 항목판, "projectSelected" to true))
+        .patch("/v1/notes/${f.noteId}/meeting-review/items/$항목ID")
+        .then()
+        .statusCode(200)
+
     fun 확정한다(f: MemberWithNote, 검토본ID: String, 판: Long): ValidatableResponse = auth.로그인한(f.user)
         .contentType(ContentType.JSON)
-        .body(mapOf("requestId" to TSID.Factory.getTsid().toString(), "reviewId" to 검토본ID, "reviewRevision" to 판))
+        .body(
+            mapOf(
+                "requestId" to TSID.Factory.getTsid().toString(),
+                "reviewId" to 검토본ID,
+                "reviewRevision" to 판,
+                "projectSelectionConfirmed" to true,
+            ),
+        )
         .post("/v1/notes/${f.noteId}/approval")
         .then()
 

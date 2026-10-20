@@ -46,6 +46,10 @@ class MeetingReviewItemEntity private constructor(
     var included: Boolean = true
         protected set
 
+    @Column(nullable = false)
+    var projectSelected: Boolean = false
+        protected set
+
     @ElementCollection(fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "meeting_review_item_citations", joinColumns = [JoinColumn(name = "item_id")])
@@ -91,6 +95,7 @@ class MeetingReviewItemEntity private constructor(
         revision = record.revision
         content = record.content
         included = record.included
+        projectSelected = record.projectSelected
         record.citations.map(ReviewCitationEmbeddable::from).toSet().let {
             if (it != citations) {
                 citations.clear()
@@ -132,6 +137,7 @@ class MeetingReviewItemEntity private constructor(
             decisions.map { it.toDomain() },
             topicOrdinal,
             topicAgendaId,
+            projectSelected,
         ),
         taskId,
         taskRevision,

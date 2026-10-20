@@ -61,6 +61,7 @@ class ApproveMeetingReviewControllerApiTest(
                         listOf(ReviewCitation(segmentId, CitationRole.SUPPORTS)),
                         null,
                         f.userId,
+                        projectSelected = true,
                     ),
                 ),
             ),
@@ -70,6 +71,7 @@ class ApproveMeetingReviewControllerApiTest(
             "requestId" to id(),
             "reviewId" to review.id,
             "reviewRevision" to review.revision,
+            "projectSelectionConfirmed" to true,
         )
     }
 

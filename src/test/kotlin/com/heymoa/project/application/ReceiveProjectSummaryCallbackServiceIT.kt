@@ -82,6 +82,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
             listOf(ReviewCitation(evidenceId, CitationRole.SUPPORTS)),
             null,
             null,
+            projectSelected = true,
         )
         reviews.save(MeetingReview.create(f.noteId, listOf(item)).apply { approve(approval.id) })
         val task = fixtures.task(f.projectId, approvalId = approval.id)

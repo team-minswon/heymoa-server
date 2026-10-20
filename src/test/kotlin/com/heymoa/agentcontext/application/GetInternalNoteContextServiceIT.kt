@@ -229,7 +229,7 @@ class GetInternalNoteContextServiceIT(
         val review = reviews.save(
             com.heymoa.analysis.domain.MeetingReview.create(
                 fixture.noteId,
-                listOf(reviewItem(ProposalKind.ACTION_ITEM, "체크리스트를 만든다", fixture.userId)),
+                listOf(reviewItem(ProposalKind.ACTION_ITEM, "체크리스트를 만든다", fixture.userId).copy(projectSelected = true)),
             ),
         )
         fixtures.meetingAnalysis(fixture.note, fixture.userId, relationsResult = """{"contexts":[],"relations":[]}""")

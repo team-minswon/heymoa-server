@@ -70,8 +70,10 @@ class ReadProjectKnowledgeServiceIT(
         val proof = listOf(ReviewCitation(segmentId, CitationRole.SUPPORTS))
         val task = fixtures.task(f.projectId, "승인 업무", approvalId = approval.id)
         val taskId = requireNotNull(task.id)
-        fun reviewItem(kind: ProposalKind, content: String) =
-            MeetingReviewItem(TSID.Factory.getTsid().toString(), 1, kind, content, true, proof, null, null)
+        fun reviewItem(kind: ProposalKind, content: String) = MeetingReviewItem(
+            TSID.Factory.getTsid().toString(), 1, kind, content, true, proof, null, null,
+            projectSelected = true,
+        )
         val decision = reviewItem(ProposalKind.DECISION, "승인 결정")
         val action = reviewItem(ProposalKind.ACTION_ITEM, "승인 업무")
         reviews.save(

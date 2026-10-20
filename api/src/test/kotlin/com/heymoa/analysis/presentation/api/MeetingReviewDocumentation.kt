@@ -28,6 +28,9 @@ internal object MeetingReviewDocumentation {
             .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),
         fieldWithPath("$prefix.items[].content").description("검토한 내용").docsField(JsonFieldType.STRING, minLength = 1),
         fieldWithPath("$prefix.items[].included").description("검토 대상 포함 여부").type(JsonFieldType.BOOLEAN),
+        fieldWithPath(
+            "$prefix.items[].projectSelected",
+        ).description("결정·할 일의 프로젝트 반영 선택. 기본 false이며 검토 완료 때 승인됩니다").type(JsonFieldType.BOOLEAN),
         fieldWithPath("$prefix.items[].edited").description("사람이 수정한 항목 여부").type(JsonFieldType.BOOLEAN),
         *assigneeFields(
             "$prefix.items[].assignee",
@@ -200,6 +203,8 @@ internal object MeetingReviewDocumentation {
         number("expectedItemRevision", "읽은 항목 버전"),
         text("content", "생략 시 유지. null과 빈 내용은 거절합니다", optional = true),
         fieldWithPath("included").description("포함/제외. 생략 시 유지, null은 거절합니다")
+            .docsField(JsonFieldType.BOOLEAN, optional = true),
+        fieldWithPath("projectSelected").description("결정·할 일의 프로젝트 반영 선택. 생략 시 유지, null은 거절합니다")
             .docsField(JsonFieldType.BOOLEAN, optional = true),
         *assigneeFields(
             "assignee",

@@ -58,6 +58,7 @@ data class MeetingReviewItemResponse(
     val taskChanges: List<TaskChangeResponse>,
     val suggestedAssignment: SuggestedAssignmentResponse?,
     val decisions: List<DecisionResponse> = emptyList(),
+    val projectSelected: Boolean = false,
 ) {
     /** 현재 제안에서 사라져도 저장된 선택과 초안을 복원합니다. APPLIED는 변경할 수 없는 이력입니다. */
     data class DecisionResponse(
@@ -189,6 +190,7 @@ data class MeetingReviewItemResponse(
                         choice.taskChange?.let(TaskChangeDraftResponse::from),
                     )
                 },
+                item.projectSelected,
             )
         }
 

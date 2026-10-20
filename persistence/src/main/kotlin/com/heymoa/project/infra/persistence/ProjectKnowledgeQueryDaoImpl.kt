@@ -5,6 +5,7 @@ import com.heymoa.analysis.application.dto.KnowledgeNodeOrigin
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.analysis.infra.persistence.QMeetingReviewItemEntity
 import com.heymoa.analysis.infra.persistence.QReviewCitationEmbeddable
+import com.heymoa.analysis.infra.persistence.projectIncluded
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
 import com.heymoa.project.application.dto.KnowledgeChange
@@ -271,7 +272,7 @@ class ProjectKnowledgeQueryDaoImpl(
 
     /** 노드의 범위. 확정된 검토본(`approval_id` 가 있음)의 포함 항목 중 할 일이 아닌 것이다. */
     private fun nodeScope(projectId: String): BooleanExpression = meetingApproval.projectId.eq(projectId)
-        .and(node.included.isTrue)
+        .and(node.projectIncluded())
         .and(node.kind.ne(ProposalKind.ACTION_ITEM))
 
     private fun nodes(
@@ -404,7 +405,7 @@ class ProjectKnowledgeQueryDaoImpl(
                 .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
                 .join(noteEntity).on(noteEntity.id.eq(meetingReview.noteId))
                 .join(project).on(project.id.eq(noteEntity.projectId))
-                .where(inWorkspace, node.included.isTrue, node.itemId.`in`(itemIds)).fetch()
+                .where(inWorkspace, node.projectIncluded(), node.itemId.`in`(itemIds)).fetch()
                 .map { requireNotNull(it.get(node.itemId)) to requireNotNull(it.get(meetingReview.noteId)) }
         }
         // 할 일은 편입된 검토 항목의 회의들이다. 근거([taskEvidence])와 같은 연결을 탄다
@@ -491,7 +492,11 @@ class ProjectKnowledgeQueryDaoImpl(
         val allowed = JPAExpressions.select(
             allowedNode.itemId,
         ).from(allowedReview).join(allowedReview.records, allowedNode)
-            .where(allowedReview.noteId.`in`(noteIds), allowedReview.approvalId.isNotNull, allowedNode.included.isTrue)
+            .where(
+                allowedReview.noteId.`in`(noteIds),
+                allowedReview.approvalId.isNotNull,
+                allowedNode.projectIncluded(),
+            )
         val source = relation.source.kind.eq(KnowledgeEndpointKind.TASK).or(relation.source.id.`in`(allowed))
         val target = relation.target.kind.eq(KnowledgeEndpointKind.TASK).or(relation.target.id.`in`(allowed))
         val origin = JPAExpressions.selectOne().from(meetingApproval)
@@ -660,7 +665,7 @@ class ProjectKnowledgeQueryDaoImpl(
         .leftJoin(noteEntity).on(noteEntity.id.eq(meetingReview.noteId))
         .where(
             meetingApproval.projectId.eq(projectId),
-            node.included.isTrue,
+            node.projectIncluded(),
 
             node.itemId.eq(itemId).or(node.taskId.eq(itemId)),
             noteIds?.let { meetingReview.noteId.`in`(it) },
@@ -697,7 +702,7 @@ class ProjectKnowledgeQueryDaoImpl(
             .join(noteEntity).on(noteEntity.id.eq(transcriptSegment.noteId))
             .where(
                 meetingApproval.projectId.eq(projectId),
-                node.included.isTrue,
+                node.projectIncluded(),
                 noteEntity.projectId.eq(projectId),
 
                 node.itemId.eq(itemId).or(node.taskId.eq(itemId)),

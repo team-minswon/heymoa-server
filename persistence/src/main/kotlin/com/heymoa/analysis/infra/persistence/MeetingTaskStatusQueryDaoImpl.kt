@@ -22,7 +22,7 @@ class MeetingTaskStatusQueryDaoImpl(private val query: JPAQueryFactory) : Meetin
             .join(task).on(task.id.eq(item.taskId), task.projectId.eq(approval.projectId))
             .where(
                 review.noteId.`in`(noteIds),
-                item.included.isTrue,
+                item.projectIncluded(),
                 item.kind.eq(ProposalKind.ACTION_ITEM),
                 item.originalProposalRef.proposalId.isNotNull,
             )

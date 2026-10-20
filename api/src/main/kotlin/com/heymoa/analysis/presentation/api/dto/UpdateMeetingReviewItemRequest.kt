@@ -21,6 +21,7 @@ class UpdateMeetingReviewItemRequest(
     @field:Min(1) val expectedItemRevision: Long,
     @param:JsonSetter(nulls = Nulls.FAIL) val content: String? = null,
     @param:JsonSetter(nulls = Nulls.FAIL) val included: Boolean? = null,
+    @param:JsonSetter(nulls = Nulls.FAIL) val projectSelected: Boolean? = null,
     @param:JsonSetter(nulls = Nulls.FAIL) val decisions: List<@Valid DecisionRequest> = emptyList(),
 ) {
     private var assigneeGiven = false
@@ -64,6 +65,7 @@ class UpdateMeetingReviewItemRequest(
         if (assigneeGiven) AssigneeChange(assignee?.toAssignee(noteId)) else null,
         if (dueGiven) DueChange(due) else null,
         decisions.map { DecisionChange(it.targetId, it.decision, it.taskChange?.toChange(noteId)) },
+        projectSelected,
     )
 
     /** 분석 제안 하나에 대한 선택. 대체 제안은 대상 노드 ID, 할 일 변경 제안은 대상 할 일 ID 로 가리킨다. null 이면 지운다. */

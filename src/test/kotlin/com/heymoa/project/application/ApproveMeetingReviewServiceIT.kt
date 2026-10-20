@@ -181,6 +181,50 @@ class ApproveMeetingReviewServiceIT(
     }
 
     @Test
+    fun `미선택 결정과 할 일은 회의록에 남고 승인 결과와 프로젝트에서는 빠진다`() {
+        val updated = update(
+            f.userId,
+            f.noteId,
+            decision.itemId,
+            UpdateMeetingReviewItemCommand(
+                expectedReviewVersion = review.revision,
+                expectedItemRevision = decision.revision,
+                projectSelected = false,
+            ),
+        )
+        val result = approve(command(updated.revision))
+        assertThat(result.items.map { it.review.itemId }).containsExactly(action.itemId)
+        assertThat(knowledge.findNode(f.projectId, decision.itemId)).isNull()
+        val stored = requireNotNull(reviews.findByNoteId(f.noteId)).items.single { it.itemId == decision.itemId }
+        assertThat(stored.included).isTrue()
+        assertThat(stored.projectSelected).isFalse()
+        assertThat(stored.edited).isFalse()
+    }
+
+    @Test
+    fun `미선택 할 일은 확정해도 생성하지 않는다`() {
+        val updated = update(
+            f.userId,
+            f.noteId,
+            action.itemId,
+            UpdateMeetingReviewItemCommand(
+                expectedReviewVersion = review.revision,
+                expectedItemRevision = action.revision,
+                projectSelected = false,
+            ),
+        )
+        val before = tasks.count()
+        val result = approve(command(updated.revision))
+        assertThat(result.items.map { it.review.itemId }).containsExactly(decision.itemId)
+        assertThat(tasks.count()).isEqualTo(before)
+        assertThat(
+            requireNotNull(reviews.findByNoteId(f.noteId)).items.single {
+                it.itemId == action.itemId
+            }.included,
+        ).isTrue()
+    }
+
+    @Test
     fun `회의 시작자가 아닌 멤버도 검토본을 확정한다`() {
         val peer = requireNotNull(fixtures.addMember(f.workspace).id)
 
@@ -907,6 +951,7 @@ class ApproveMeetingReviewServiceIT(
         ReviewOriginalProposalRef(original.proposalId, original.revision),
         null,
         assignee = assignee,
+        projectSelected = included,
     )
 
     private fun delta(kind: ProposalKind, content: String, segmentId: String) = ProposalDelta(
