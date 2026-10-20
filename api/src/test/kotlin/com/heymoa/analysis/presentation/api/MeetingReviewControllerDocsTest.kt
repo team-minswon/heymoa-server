@@ -319,6 +319,11 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
     @Test fun `멤버의 회의 요약 조회를 문서화합니다`() {
         every { getSummary(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns summary()
         performSummary(200).andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
+            .andExpect(jsonPath("$.data.agendas[0].memberships[0].secondary").value(false))
+            .andExpect(jsonPath("$.data.agendas[0].memberships[1].secondary").value(true))
+            .andExpect(jsonPath("$.data.agendas[0].memberships[1].itemId").value(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID))
+            .andExpect(jsonPath("$.data.topics[0].members[0].itemId").value(DocsFixtures.MEETING_ITEM_ID))
+            .andExpect(jsonPath("$.data.agendas[0].alsoItemIds[0]").value(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID))
         verify(exactly = 1) { getSummary(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
     }
 
@@ -347,7 +352,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                     item,
                     item,
                     listOf(MeetingReviewSummary.Member(item, ProposalKind.DECISION)),
-                    listOf(item),
+                    listOf(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID),
                     listOf(MeetingReviewSummary.Relation(item, item, "RESOLVES", "해결")),
                     listOf(MeetingReviewSummary.Sentence("목요일에 배포하기로 했습니다", listOf(item))),
                     listOf(item),

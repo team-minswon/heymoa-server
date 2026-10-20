@@ -63,6 +63,13 @@ internal object MeetingReviewSummaryDocumentation {
             fieldWithPath("$topic.members[].kind").description("항목 종류")
                 .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),
             itemIds("$topic.alsoItemIds", "이 주제에도 걸치지만 다른 주제에 소속된 항목. 안건 요약에서는 빈 배열"),
+            fieldWithPath("$topic.memberships")
+                .description("주·보조 소속을 구분한 검토 항목. 같은 항목은 주 소속을 우선하며 기존 members는 유지합니다")
+                .type(JsonFieldType.ARRAY),
+            tsidField("$topic.memberships[].itemId", "검토 항목 ID", DocsFixtures.MEETING_ITEM_ID),
+            fieldWithPath("$topic.memberships[].secondary")
+                .description("보조 소속 여부. 모든 주제의 false 소속을 먼저 모은 뒤 true 소속을 더해야 주 소속이 보존됩니다")
+                .docsField(JsonFieldType.BOOLEAN, example = false),
             fieldWithPath("$topic.relations").description("양 끝이 이 주제의 항목인 회의 안 관계. 없으면 빈 배열").type(JsonFieldType.ARRAY),
             *relationKey("$topic.relations[]"),
             text("$topic.relations[].label", "관계 이름"),
@@ -80,7 +87,7 @@ internal object MeetingReviewSummaryDocumentation {
             ),
             fieldWithPath("$topic.completed").description("안건 완료 여부. 옛 노트는 false")
                 .docsField(JsonFieldType.BOOLEAN, example = false),
-            *sentenceFields("$topic.description", "안건 설명 문장. sentences 를 나눈 것이고 옛 원문 요약은 빈 배열"),
+            *sentenceFields("$topic.description", "안건 설명 문장. 옛 원문 요약에서는 전문과 문장별 항목 참조를 보존합니다"),
             *sentenceFields("$topic.conclusions", "안건 결론 문장"),
             *sentenceFields("$topic.openItems", "결론 없이 남은 일 문장"),
             fieldWithPath("$topic.summary").optional()

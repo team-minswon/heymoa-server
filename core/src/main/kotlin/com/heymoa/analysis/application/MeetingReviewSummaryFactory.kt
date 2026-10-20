@@ -138,7 +138,7 @@ class MeetingReviewSummaryFactory {
                 items.items(cluster.also),
                 paragraph.sentences.map { MeetingReviewSummary.Sentence(it.text, items.items(it.proposals)) },
                 items.items(paragraph.open),
-            )
+            ).let { it.copy(description = it.sentences) }
         }
         return MeetingReviewSummary(
             MeetingReviewSummaryStatus.SUCCEEDED,
