@@ -337,6 +337,10 @@ class InternalAnalysisAgentControllerDocsTest : AbstractDocsTest() {
         performRead("$base/meeting-review/summary")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
+            .andExpect(jsonPath("$.data.agendas[0].memberships[0].secondary").value(false))
+            .andExpect(jsonPath("$.data.agendas[0].memberships[1].secondary").value(true))
+            .andExpect(jsonPath("$.data.agendas[0].memberships[1].itemId").value(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID))
+            .andExpect(jsonPath("$.data.agendas[0].sentences[0].text").value("목요일에 배포하기로 했습니다"))
             .andDo(
                 document(
                     identifier = "getAgentMeetingReviewSummary_Success",
@@ -730,7 +734,7 @@ class InternalAnalysisAgentControllerDocsTest : AbstractDocsTest() {
                     item,
                     item,
                     listOf(MeetingReviewSummary.Member(item, ProposalKind.DECISION)),
-                    listOf(item),
+                    listOf(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID),
                     listOf(MeetingReviewSummary.Relation(item, item, "RESOLVES", "해결")),
                     listOf(MeetingReviewSummary.Sentence("목요일에 배포하기로 했습니다", listOf(item))),
                     listOf(item),

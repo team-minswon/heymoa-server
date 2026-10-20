@@ -209,7 +209,59 @@ class MeetingReviewSummaryFactoryTest :
                 topic.centerItemId shouldBe decisionItem
                 topic.members.map { it.itemId } shouldContainExactly listOf(decisionItem, insightItem)
                 topic.sentences.single().itemIds shouldContainExactly listOf(decisionItem)
+                topic.description shouldBe topic.sentences
                 topic.relations.single().label shouldBe "뒷받침"
+            }
+
+            it("옛 전문의 줄바꿈과 순서와 항목 참조를 설명에도 보존한다") {
+                val original = legacy()
+                val sentences = listOf(
+                    MeetingSummaryResult.Sentence("첫 설명\n다음 줄", listOf(decision), emptyList()),
+                    MeetingSummaryResult.Sentence("마지막 설명", listOf(insight), emptyList()),
+                )
+                val source = original.copy(
+                    paragraphs = listOf(original.paragraphs.single().copy(sentences = sentences)),
+                )
+
+                val topic = factory.create(legacyRegion(source), reviewItems, emptyList()).topics.single()
+
+                topic.description shouldContainExactly listOf(
+                    MeetingReviewSummary.Sentence("첫 설명\n다음 줄", listOf(decisionItem)),
+                    MeetingReviewSummary.Sentence("마지막 설명", listOf(insightItem)),
+                )
+                topic.sentences shouldBe topic.description
+                topic.conclusions.shouldBeEmpty()
+                topic.openItems.shouldBeEmpty()
+            }
+
+            it("앞 주제의 보조 소속과 뒤 주제의 주 소속을 구분하고 기존 목록은 바꾸지 않는다") {
+                val original = legacy()
+                val cluster = original.clusters.single()
+                val source = original.copy(
+                    clusters = listOf(
+                        cluster.copy(
+                            center = insight,
+                            members = listOf(MeetingSummaryResult.Member(insight, ProposalKind.INSIGHT, true)),
+                            also = listOf(decision, insight, decision),
+                        ),
+                        cluster.copy(ordinal = 2),
+                    ),
+                    paragraphs = original.paragraphs + original.paragraphs.single().copy(ordinal = 2),
+                )
+
+                val topics = factory.create(legacyRegion(source), reviewItems, listOf(supports)).topics
+
+                topics[0].members.map { it.itemId } shouldContainExactly listOf(insightItem)
+                topics[0].alsoItemIds shouldContainExactly listOf(decisionItem, insightItem, decisionItem)
+                topics[0].memberships shouldContainExactly listOf(
+                    MeetingReviewSummary.Membership(insightItem, false),
+                    MeetingReviewSummary.Membership(decisionItem, true),
+                )
+                topics[1].memberships shouldContainExactly listOf(
+                    MeetingReviewSummary.Membership(decisionItem, false),
+                    MeetingReviewSummary.Membership(insightItem, false),
+                )
+                topics[0].relations.single().label shouldBe "뒷받침"
             }
 
             it("관계가 없어도 요약은 조립된다") {
@@ -218,6 +270,18 @@ class MeetingReviewSummaryFactoryTest :
                     reviewItems,
                     emptyList(),
                 ).topics.single().relations.shouldBeEmpty()
+            }
+
+            it("주 소속 없이 보조 소속만 있는 항목도 보존한다") {
+                val original = legacy()
+                val source = original.copy(
+                    clusters = listOf(original.clusters.single().copy(members = emptyList(), also = listOf(insight))),
+                )
+
+                val topic = factory.create(legacyRegion(source), reviewItems, emptyList()).topics.single()
+
+                topic.members.shouldBeEmpty()
+                topic.memberships shouldContainExactly listOf(MeetingReviewSummary.Membership(insightItem, true))
             }
 
             it("짝인 문단이 없는 클러스터는 불변식 위반이다") {
@@ -238,6 +302,7 @@ class MeetingReviewSummaryFactoryTest :
 
                 topic.members.map { it.itemId } shouldContainExactly listOf(decisionItem, insightItem, human)
                 topic.members.last() shouldBe MeetingReviewSummary.Member(human, ProposalKind.ACTION_ITEM)
+                topic.memberships.last() shouldBe MeetingReviewSummary.Membership(human, false)
             }
 
             it("안건 id 를 기억한 항목은 재분석으로 주제 번호가 밀려도 같은 안건에 붙는다") {
