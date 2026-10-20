@@ -31,15 +31,22 @@ data class MeetingReviewSummary(
         /** 노트 안건의 id. 회의 뒤 안건 확정이 쓴 노트만 있고 옛 노트는 null 입니다. */
         val agendaId: String? = null,
         val completed: Boolean = false,
-        /** [sentences] 를 설명·결론·남은 일로 나눈 것. 판 2 안건 요약만 있고 옛 원문 요약은 빈 배열입니다. */
+        /** 옛 원문 요약은 전문을 설명에 보존하고, 안건 요약은 설명·결론·남은 일을 나눕니다. */
         val description: List<Sentence> = emptyList(),
         val conclusions: List<Sentence> = emptyList(),
         val openItems: List<Sentence> = emptyList(),
         /** 안건 요약. 회의 뒤 안건 확정이 쓴 노트에서 ai 가 보냈을 때만 있습니다. */
         val summary: String? = null,
-    )
+    ) {
+        /** 기존 members는 그대로 두어 옛 소비자의 주 소속 선택을 보존합니다. */
+        val memberships: List<Membership>
+            get() = (members.map { Membership(it.itemId, false) } + alsoItemIds.map { Membership(it, true) })
+                .distinctBy { it.itemId }
+    }
 
     data class Member(val itemId: String, val kind: ProposalKind)
+
+    data class Membership(val itemId: String, val secondary: Boolean)
 
     data class Relation(val sourceItemId: String, val targetItemId: String, val kind: String, val label: String)
 

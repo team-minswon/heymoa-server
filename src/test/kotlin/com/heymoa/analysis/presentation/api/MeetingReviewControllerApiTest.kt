@@ -21,6 +21,8 @@ import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Instant
 import java.time.LocalDate
 
@@ -137,12 +139,20 @@ class MeetingReviewControllerApiTest(
 
         fixtures.meetingReview(f.noteId)
         fixtures.meetingAnalysis(f.note, f.userId, relationsResult = RELATIONS, summaryResult = SUMMARY)
-        given().cookie(cookieName(), accessToken(fixtures.addMember(f.workspace))).get(path).then().statusCode(200)
+        val response = given().cookie(cookieName(), accessToken(fixtures.addMember(f.workspace)))
+            .get(path).then().statusCode(200)
             .body("data.status", org.hamcrest.Matchers.equalTo("SUCCEEDED"))
             .body("data.resultVersion", org.hamcrest.Matchers.notNullValue())
             .body("data.headline.text", org.hamcrest.Matchers.equalTo("회의를 정리했다"))
             .body("data.headline.topics", org.hamcrest.Matchers.contains(1))
             .body("data.topics[0].title", org.hamcrest.Matchers.equalTo("일정"))
+            .body("data.agendas[0].description[0].text", org.hamcrest.Matchers.equalTo("옛 설명 첫 줄\n둘째 줄"))
+            .body("data.agendas[0].sentences[0].text", org.hamcrest.Matchers.equalTo("옛 설명 첫 줄\n둘째 줄"))
+            .body("data.agendas[0].memberships.size()", org.hamcrest.Matchers.equalTo(0))
+            .extract().asString()
+        // 실제 HTTP 응답을 소비자 pair 검사에 넘깁니다. 합성 fixture만 포함합니다.
+        Files.createDirectories(Path.of("build/pair"))
+        Files.writeString(Path.of("build/pair/legacy-summary.json"), response)
 
         val outsider = fixtures.memberWithNote()
         given().cookie(cookieName(), accessToken(outsider.user)).get(path).then().statusCode(404)
@@ -318,6 +328,6 @@ class MeetingReviewControllerApiTest(
                 """"headline":{"text":"회의를 정리했다","clusters":[1]},""" +
                 """"lead":[{"text":"일정을 정했다","clusters":[1]}],""" +
                 """"paragraphs":[{"ordinal":1,"topic":"일정","slots":{"decisions":[],"actions":[],"issues":[],""" +
-                """"observations":[]},"sentences":[],"open":[]}]}"""
+                """"observations":[]},"sentences":[{"text":"옛 설명 첫 줄\n둘째 줄","proposals":[],"relations":[]}],"open":[]}]}"""
     }
 }
