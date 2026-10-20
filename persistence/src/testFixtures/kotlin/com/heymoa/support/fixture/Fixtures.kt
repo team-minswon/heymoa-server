@@ -208,6 +208,14 @@ class Fixtures(
     fun note(project: Project, title: String = "회의"): Note =
         noteStore.saveAndFlush(Note.create(requireNotNull(project.id), title))
 
+    /** 시작·종료 상태만 사용하는 끝난 회의입니다. 제목이 검증 대상이면 직접 지정합니다. */
+    fun endedNote(project: Project, userId: String, title: String = "회의"): Note = noteStore.saveAndFlush(
+        note(project, title).apply {
+            startMeetingBy(userId)
+            endMeeting(Instant.now())
+        },
+    )
+
     /**
      * 개인 대화 하나입니다.
      *
@@ -299,12 +307,13 @@ class Fixtures(
         relationsResult: String? = null,
         summaryResult: String? = null,
         summary: MeetingRegionStatus? = summaryResult?.let { MeetingRegionStatus.SUCCEEDED },
+        schemaVersion: Int? = null,
     ): MeetingAnalysisRequest {
         val noteId = requireNotNull(note.id)
         val requestId = TSID.Factory.getTsid().toString()
         val requested = listOfNotNull(
             MeetingAnalysisRegion.RELATIONS,
-            MeetingAnalysisRegion.EVALUATION,
+            if (schemaVersion == null) MeetingAnalysisRegion.EVALUATION else null,
             summary?.let { MeetingAnalysisRegion.SUMMARY },
         )
         val regions = requested.joinToString(",", "[", "]") { "\"${it.name}\"" }
@@ -326,11 +335,17 @@ class Fixtures(
             """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"fixture"}}"""
         }
         val runId = TSID.Factory.getTsid().toString()
+        val version = schemaVersion?.let { "\"schemaVersion\":$it," }.orEmpty()
+        val evaluation = if (schemaVersion == null) {
+            """,{"region":"EVALUATION","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}"""
+        } else {
+            ""
+        }
         val receipt =
-            """{"requestId":"$requestId","runId":"$runId","noteId":"$noteId","projectId":"${note.projectId}",""" +
+            """{$version"requestId":"$requestId","runId":"$runId","noteId":"$noteId",""" +
+                """"projectId":"${note.projectId}",""" +
                 """"inputVersion":"fixture-input","status":"TERMINAL",""" +
-                """"requestedRegions":$regions,"regions":[$relationsRegion,""" +
-                """{"region":"EVALUATION","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}$summaryRegion]}"""
+                """"requestedRegions":$regions,"regions":[$relationsRegion$evaluation$summaryRegion]}"""
         val request = MeetingAnalysisRequest.create(requestId, noteId, userId, body, requested)
         if (callback) {
             request.bindExecution(runId, "fixture-input")

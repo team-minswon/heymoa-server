@@ -2,7 +2,6 @@ package com.heymoa.note.infra.persistence
 
 import com.heymoa.common.infra.persistence.AuditableJpaEntity
 import com.heymoa.note.domain.Agenda
-import com.heymoa.note.domain.NoteAgenda
 import com.heymoa.note.infra.persistence.NoteAgendaSentenceEntity.Section
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.CascadeType
@@ -22,7 +21,7 @@ import org.hibernate.annotations.FetchMode
 /**
  * 노트 안건의 JPA 매핑이다. 규칙은 도메인 모델 [Agenda] 가 갖고, 여기는 열·컬렉션과 id 부여만 안다.
  *
- * 사전 안건([NoteAgenda])도 같은 행이다. 옛 사전 안건 CRUD 와 에이전트 안건 도구가 server ② 까지 이 매핑을 쓴다.
+ * 옛 사전 안건 행의 createdBy와 ordinal=null은 보존하며 현재 정본도 같은 행에서 읽는다.
  */
 @Entity
 @Table(name = "note_agendas")
@@ -34,7 +33,7 @@ class NoteAgendaEntity private constructor(
     @Column(length = 13)
     val id: String? = null
 
-    @Column(length = NoteAgenda.MAX_CONTENT_LENGTH, nullable = false)
+    @Column(length = Agenda.MAX_CONTENT_LENGTH, nullable = false)
     var content: String = ""
         protected set
 
@@ -53,7 +52,7 @@ class NoteAgendaEntity private constructor(
     var sourceRef: String? = null
         protected set
 
-    @Column(length = NoteAgenda.MAX_CONTENT_LENGTH)
+    @Column(length = Agenda.MAX_CONTENT_LENGTH)
     var summary: String? = null
         protected set
 
@@ -72,11 +71,6 @@ class NoteAgendaEntity private constructor(
     @JoinColumn(name = "agenda_id", nullable = false)
     @OrderColumn(name = "ordinal")
     val sentences: MutableList<NoteAgendaSentenceEntity> = mutableListOf()
-
-    /** 사전 안건 CRUD 가 바꿀 수 있는 값만 옮긴다. */
-    fun reflect(agenda: NoteAgenda) {
-        content = agenda.content
-    }
 
     /**
      * 정본 안건을 옮긴다. 소속은 같으면 건드리지 않는다 — 회의 중 확정마다 소속 행을 지웠다 다시 넣지 않으려는 것이다.
@@ -110,19 +104,7 @@ class NoteAgendaEntity private constructor(
         )
     }
 
-    fun toDomain(): NoteAgenda = NoteAgenda.restore(
-        id = requireNotNull(id) { "저장되지 않은 안건 엔티티는 도메인 모델로 옮길 수 없습니다" },
-        noteId = noteId,
-        createdBy = requireNotNull(createdBy) { "사람이 적지 않은 안건은 사전 안건으로 옮길 수 없습니다" },
-        content = content,
-        createdAt = createdAt,
-        updatedAt = updatedAt,
-    )
-
     companion object {
-        fun from(agenda: NoteAgenda): NoteAgendaEntity =
-            NoteAgendaEntity(agenda.noteId, agenda.createdBy).also { it.reflect(agenda) }
-
         fun from(agenda: Agenda, ordinal: Int): NoteAgendaEntity =
             NoteAgendaEntity(agenda.noteId, null).also { it.reflect(agenda, ordinal) }
 

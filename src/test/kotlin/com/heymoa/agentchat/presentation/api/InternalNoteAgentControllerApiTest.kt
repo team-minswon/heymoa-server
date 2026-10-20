@@ -3,8 +3,6 @@ package com.heymoa.agentchat.presentation.api
 import com.heymoa.agentchat.application.ToolApprovalRepository
 import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.domain.ScopeRefKind
-import com.heymoa.note.application.CreateNoteAgendaService
-import com.heymoa.note.application.GetNoteAgendasService
 import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.UpdateNoteService
@@ -26,8 +24,6 @@ class InternalNoteAgentControllerApiTest(
     private val fixtures: Fixtures,
     private val getNotes: GetNotesService,
     private val getNote: GetNoteService,
-    private val getAgendas: GetNoteAgendasService,
-    private val createAgenda: CreateNoteAgendaService,
     private val updateNote: UpdateNoteService,
     private val approvals: ToolApprovalRepository,
 ) : AbstractApiTest() {
@@ -108,43 +104,20 @@ class InternalNoteAgentControllerApiTest(
     }
 
     @Test
-    fun `에이전트가 만들고 고치고 지운 안건이 그대로 저장된다`() {
+    fun `제거한 사전 안건 CRUD는 정본 안건 경로로 넘어가지 않는다`() {
         val t = fixtures.liveTurn()
-
-        val agendaId = write(fixtures.toolApproval(t, AgentWriteOperation.AGENDA_CREATE), t)
-            .body("""{"content":"배포 일정"}""")
-            .post("/internal/v1/notes/{noteId}/agendas", t.f.noteId)
-            .then().statusCode(201)
-            .body("data.target.kind", equalTo("AGENDA"))
-            .extract().path<String>("data.target.id")
-        assertThat(getAgendas(t.userId, t.f.noteId).map { it.content }).containsExactly("배포 일정")
-
-        write(fixtures.toolApproval(t, AgentWriteOperation.AGENDA_UPDATE), t)
-            .body("""{"content":{"value":"배포 일정 확정","before":"배포 일정"}}""")
-            .put("/internal/v1/notes/{noteId}/agendas/{agendaId}", t.f.noteId, agendaId)
-            .then().statusCode(200)
-            .body("data.overwritten", empty<String>())
-        assertThat(getAgendas(t.userId, t.f.noteId).map { it.content }).containsExactly("배포 일정 확정")
-
-        write(fixtures.toolApproval(t, AgentWriteOperation.AGENDA_DELETE), t)
-            .delete("/internal/v1/notes/{noteId}/agendas/{agendaId}", t.f.noteId, agendaId)
-            .then().statusCode(200)
-            .body("data.target.id", equalTo(agendaId))
-        assertThat(getAgendas(t.userId, t.f.noteId)).isEmpty()
-    }
-
-    @Test
-    fun `승인 뒤 사람이 안건을 고쳤으면 에이전트 내용으로 덮고 그 필드를 알린다`() {
-        val t = fixtures.liveTurn()
-        val agendaId = createAgenda(t.userId, t.f.noteId, "사람이 고친 안건").agendaId
-
-        write(fixtures.toolApproval(t, AgentWriteOperation.AGENDA_UPDATE), t)
-            .body("""{"content":{"value":"에이전트 안건","before":"카드에 보인 안건"}}""")
-            .put("/internal/v1/notes/{noteId}/agendas/{agendaId}", t.f.noteId, agendaId)
-            .then().statusCode(200)
-            .body("data.overwritten", contains("content"))
-
-        assertThat(getAgendas(t.userId, t.f.noteId).single().content).isEqualTo("에이전트 안건")
+        val path = "/internal/v1/notes/${t.f.noteId}/agendas"
+        given().header("X-Internal-Token", "test-internal-token").get(path).then().statusCode(200)
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParam("turnId", t.turnId).queryParam("requestedBy", t.userId)
+            .get(path).then().statusCode(400)
+        given().header("X-Internal-Token", "test-internal-token").contentType("application/json")
+            .body("""{"content":"옛 사전 안건"}""").post(path).then().statusCode(405)
+        given().header("X-Internal-Token", "test-internal-token").contentType("application/json")
+            .body("""{"content":{"value":"옛 수정"}}""")
+            .put("$path/${t.f.noteId}").then().statusCode(404)
+        given().header("X-Internal-Token", "test-internal-token")
+            .delete("$path/${t.f.noteId}").then().statusCode(404)
     }
 
     @Test

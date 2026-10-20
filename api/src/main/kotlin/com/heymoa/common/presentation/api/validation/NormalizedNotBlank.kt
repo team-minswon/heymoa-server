@@ -23,7 +23,7 @@ import kotlin.reflect.KClass
  * 그래서 판정을 도메인과 **같은 함수**로 한다. 여기서 [singleLine] 을 직접 부르므로 정규화
  * 규칙이 바뀌어도 두 층이 갈리지 않는다.
  *
- * 도메인이 정규화하지 않는 필드(`NoteAgenda.content`, `AgentChatMessage.content`)에 붙으면 이 제약이
+ * 도메인이 정규화하지 않는 필드(`AgentChatMessage.content`)에 붙으면 이 제약이
  * 도메인보다 **조금 엄격하다** — 제어문자만 있는 값을 도메인은 받지만 여기서 막는다. 거절이 느는
  * 방향이라 500 이 되지는 않고, 저장할 가치가 없는 값이라 그대로 둔다.
  *

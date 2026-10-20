@@ -11,6 +11,8 @@ import com.heymoa.agentchat.application.exception.AgentScopeDeniedException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
+import com.heymoa.agentcontext.application.exception.AgentQueryInvalidException
+import com.heymoa.agentcontext.application.exception.AgentQueryItemNotFoundException
 import com.heymoa.agentdelegation.application.exception.AgentAccessDisabledException
 import com.heymoa.agentdelegation.application.exception.AgentDelegationNotFoundException
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
@@ -43,8 +45,6 @@ import com.heymoa.integration.application.exception.OAuthRefreshRequiredExceptio
 import com.heymoa.integration.application.exception.UnsupportedToolProviderException
 import com.heymoa.note.application.exception.InvalidNoteAgendasException
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
-import com.heymoa.note.application.exception.NoteAgendaFrozenException
-import com.heymoa.note.application.exception.NoteAgendaNotFoundException
 import com.heymoa.note.application.exception.NoteAgendasClosedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.application.exception.NoteParticipantsConflictException
@@ -285,6 +285,10 @@ class GlobalExceptionHandler {
 
         is AiResultInvalidException -> AppErrorType.BAD_REQUEST
 
+        is AgentQueryInvalidException -> AppErrorType.BAD_REQUEST
+
+        is AgentQueryItemNotFoundException -> AppErrorType.NOT_FOUND
+
         is ProjectKnowledgeItemNotFoundException -> AppErrorType.NOT_FOUND
 
         is ProjectKnowledgePageInvalidException -> AppErrorType.BAD_REQUEST
@@ -296,10 +300,6 @@ class GlobalExceptionHandler {
         is ProjectKnowledgeUnavailableException -> AppErrorType.PROJECT_KNOWLEDGE_UNAVAILABLE
 
         is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
-
-        is NoteAgendaNotFoundException -> AppErrorType.NOT_FOUND
-
-        is NoteAgendaFrozenException -> AppErrorType.MEETING_ALREADY_ENDED
 
         is NoteAgendasClosedException -> AppErrorType.MEETING_ALREADY_ENDED
 

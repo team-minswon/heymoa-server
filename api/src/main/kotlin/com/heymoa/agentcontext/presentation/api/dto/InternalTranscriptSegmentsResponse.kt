@@ -1,6 +1,7 @@
 package com.heymoa.agentcontext.presentation.api.dto
 
 import com.heymoa.agentcontext.application.dto.InternalNoteTranscriptSegments
+import com.heymoa.agentcontext.application.dto.InternalTranscriptSegmentProjection
 import java.time.Instant
 
 data class InternalTranscriptSegmentsResponse(
@@ -17,22 +18,24 @@ data class InternalTranscriptSegmentsResponse(
         val endedAtMs: Long,
         val finalizedAt: Instant,
         val speakerLabel: String?,
-    )
+    ) {
+        companion object {
+            fun from(segment: InternalTranscriptSegmentProjection) = InternalTranscriptSegmentResponse(
+                segment.segmentId,
+                segment.sequence,
+                segment.text,
+                segment.startedAtMs,
+                segment.endedAtMs,
+                segment.finalizedAt,
+                segment.speakerLabel,
+            )
+        }
+    }
 
     companion object {
         fun from(result: InternalNoteTranscriptSegments): InternalTranscriptSegmentsResponse =
             InternalTranscriptSegmentsResponse(
-                segments = result.segments.map {
-                    InternalTranscriptSegmentResponse(
-                        segmentId = it.segmentId,
-                        sequence = it.sequence,
-                        text = it.text,
-                        startedAtMs = it.startedAtMs,
-                        endedAtMs = it.endedAtMs,
-                        finalizedAt = it.finalizedAt,
-                        speakerLabel = it.speakerLabel,
-                    )
-                },
+                segments = result.segments.map(InternalTranscriptSegmentResponse::from),
                 meetingEnded = result.meetingEnded,
                 boundarySequence = result.boundarySequence,
             )

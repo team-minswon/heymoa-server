@@ -2,12 +2,12 @@ package com.heymoa.note.presentation.api.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.heymoa.note.domain.AgendaSettlement
-import com.heymoa.note.domain.NoteAgenda
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
+import com.heymoa.note.domain.Agenda as DomainAgenda
 
 /** 회의 중 확정 하나. 안건 목록 전체이고, 목록에 없는 명제는 소속이 없습니다. */
 data class SettleNoteAgendasRequest(@field:Min(0) val asOfSequence: Long?, val agendas: List<@Valid Agenda>) {
@@ -15,7 +15,7 @@ data class SettleNoteAgendasRequest(@field:Min(0) val asOfSequence: Long?, val a
     data class Agenda(
         val agendaId: String?,
         @field:Size(max = REF_MAX_LENGTH) val ref: String?,
-        @field:NotBlank @field:Size(max = NoteAgenda.MAX_CONTENT_LENGTH) val title: String,
+        @field:NotBlank @field:Size(max = DomainAgenda.MAX_CONTENT_LENGTH) val title: String,
         val completed: Boolean,
         val proposalIds: List<String>,
     ) {

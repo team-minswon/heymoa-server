@@ -13,4 +13,9 @@ data class ProjectKnowledgeRelationsResult(
     val items: List<ProjectKnowledgeItem>,
     val truncated: Boolean,
     val truncatedAtHop: Int?,
+    val stopReason: KnowledgeTraversalStop = KnowledgeTraversalStop.EXHAUSTED,
+    val reachedDepth: Int = 0,
+    val continuations: List<KnowledgeTraversalContinuation> = emptyList(),
+    val matchedItemIds: Set<String> = emptySet(),
+    val relationQueries: Int = 0,
 )

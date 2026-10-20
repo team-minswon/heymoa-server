@@ -9,9 +9,6 @@ package com.heymoa.agentchat.domain
 enum class AgentWriteOperation(val toolName: String) {
     NOTE_CREATE("heymoa_create_note"),
     NOTE_UPDATE("heymoa_update_note"),
-    AGENDA_CREATE("heymoa_create_agenda"),
-    AGENDA_UPDATE("heymoa_update_agenda"),
-    AGENDA_DELETE("heymoa_delete_agenda"),
     NOTE_PARTICIPANTS_REPLACE("heymoa_replace_note_participants"),
     NOTE_GUEST_PARTICIPANT_CREATE("heymoa_create_note_guest_participant"),
     NOTE_GUEST_PARTICIPANTS_REPLACE("heymoa_replace_note_guest_participants"),

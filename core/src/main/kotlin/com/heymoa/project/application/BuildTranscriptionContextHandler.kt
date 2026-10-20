@@ -1,6 +1,6 @@
 package com.heymoa.project.application
 
-import com.heymoa.note.application.NoteAgendaRepository
+import com.heymoa.note.application.AgendaRepository
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.transcription.application.TranscriptionContextPort
@@ -30,7 +30,7 @@ class BuildTranscriptionContextHandler(
     private val participantRepository: NoteParticipantRepository,
     private val memberNames: WorkspaceMemberNameHandler,
     private val guestRepository: WorkspaceGuestRepository,
-    private val agendaRepository: NoteAgendaRepository,
+    private val agendaRepository: AgendaRepository,
     private val workspaceTermRepository: WorkspaceTermRepository,
 ) : TranscriptionContextPort {
     @Transactional(readOnly = true)
@@ -46,7 +46,7 @@ class BuildTranscriptionContextHandler(
 
         val agendas = agendaRepository.findAllByNoteId(noteId)
             .take(MAX_AGENDAS)
-            .map { it.content.trim().take(MAX_AGENDA_CHARS) }
+            .map { it.title.trim().take(MAX_AGENDA_CHARS) }
 
         val general = buildList {
             project?.name?.let { add("project" to it) }

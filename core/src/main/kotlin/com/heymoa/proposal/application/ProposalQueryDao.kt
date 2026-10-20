@@ -3,9 +3,44 @@ package com.heymoa.proposal.application
 import com.heymoa.proposal.application.dto.ProposalCitationRowProjection
 import com.heymoa.proposal.domain.Proposal
 import com.heymoa.proposal.domain.ProposalChange
+import com.heymoa.proposal.domain.ProposalKey
+import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.ProposalStatus
 
 interface ProposalQueryDao {
+    /** 원본 판을 ID·판 순서로 제한 조회합니다. 안건 소속은 철회된 명제를 제외합니다. */
+    fun page(
+        noteId: String,
+        currentOnly: Boolean,
+        kind: ProposalKind?,
+        status: ProposalStatus?,
+        after: ProposalKey?,
+        limit: Int,
+        agendaId: String? = null,
+        proposalIds: Collection<String>? = null,
+    ): List<Proposal>
+
+    fun ranked(
+        noteId: String,
+        keys: List<ProposalKey>,
+        currentOnly: Boolean,
+        kind: ProposalKind?,
+        status: ProposalStatus?,
+        agendaId: String?,
+        limit: Int,
+    ): List<Proposal>
+
+    /** 알려진 명제 판만 직접 읽습니다. 다른 노트의 판은 반환하지 않습니다. */
+    fun revisionsByKeys(noteId: String, keys: Collection<ProposalKey>): List<Proposal>
+
+    /** 선택한 명제 판의 인용만 ID 순으로 제한 조회합니다. */
+    fun citationPage(
+        noteId: String,
+        key: ProposalKey,
+        afterCitationId: String?,
+        limit: Int,
+    ): List<ProposalCitationRowProjection>
+
     /** 노트의 명제마다 가장 높은 판. 태어난 줄 순. */
     fun findHeads(noteId: String): List<Proposal>
 

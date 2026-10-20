@@ -1,11 +1,13 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.EndedMeeting
+import com.heymoa.analysis.application.dto.EndedMeetingHeader
 import com.heymoa.analysis.application.dto.MeetingAgendaSummaryResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.PriorNote.AgendaReference
 import com.heymoa.analysis.application.dto.RelationsCallback
 import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.note.application.dto.AgendaHeaderProjection
 import com.heymoa.note.domain.Agenda
 import org.springframework.stereotype.Component
 
@@ -50,9 +52,6 @@ class ReadMeetingAgendaLinksHandler(
         sourceNoteIds: Set<String>?,
         summaryCallbacks: Map<String, List<RelationsCallback>>,
     ): List<Link> {
-        val ids = ended.map { it.noteId }
-        val byNote = ended.associateBy { it.noteId }
-        val position = ids.withIndex().associate { it.value to it.index }
         return ended.flatMap { meeting ->
             if (sourceNoteIds != null && meeting.noteId !in sourceNoteIds) return@flatMap emptyList()
             val summary = summaryCallbacks[meeting.noteId].orEmpty().firstNotNullOfOrNull { callback ->
@@ -64,31 +63,55 @@ class ReadMeetingAgendaLinksHandler(
             } else {
                 relationSources[meeting.noteId]
             } ?: return@flatMap emptyList()
-            fun resolve(noteId: String, id: String?, ref: String?): Agenda? {
-                if ((id == null) == (ref == null)) return null
-                val agendas = byNote[noteId]?.agendas.orEmpty()
-                if (id != null) return agendas.firstOrNull { it.id == id }
-                if (noteId != meeting.noteId) return null
-                val existingId = source.summary?.sections?.firstOrNull { it.ref == ref }?.agendaId
-                return existingId?.let { id -> agendas.firstOrNull { it.id == id } }
-                    ?: agendas.firstOrNull { it.origin == Agenda.Origin(source.requestId, checkNotNull(ref)) }
-            }
-            source.links.mapNotNull { link ->
-                val from = resolve(meeting.noteId, link.sourceAgendaId, link.sourceRef) ?: return@mapNotNull null
-                val to = resolve(link.targetNoteId, link.targetAgendaId, link.targetRef) ?: return@mapNotNull null
-                if (link.targetNoteId == meeting.noteId) {
-                    if (meeting.agendas.indexOf(to) >= meeting.agendas.indexOf(from)) return@mapNotNull null
-                } else if ((position[link.targetNoteId] ?: -1) <= position.getValue(meeting.noteId) ||
-                    byNote[link.targetNoteId]?.startedAt?.isBefore(meeting.startedAt) != true
-                ) {
-                    return@mapNotNull null
+            val headers = ended.map { EndedMeetingHeader(it.noteId, it.title, it.startedAt) }
+            val agendas = ended.associate { note ->
+                note.noteId to note.agendas.mapIndexed { index, agenda ->
+                    AgendaHeaderProjection(
+                        requireNotNull(agenda.id),
+                        agenda.title,
+                        agenda.completed,
+                        agenda.summary,
+                        agenda.origin,
+                        index,
+                    )
                 }
-                Link(
-                    AgendaReference(meeting.noteId, requireNotNull(from.id)),
-                    AgendaReference(link.targetNoteId, requireNotNull(to.id)),
-                )
-            }.distinct()
+            }
+            source.links.mapNotNull { resolveLink(headers, agendas, meeting.noteId, source, it) }.distinct()
         }
+    }
+
+    /** 선택한 안건만으로 정본과 같은 ref·시간·순서 규칙을 적용합니다. */
+    fun resolveLink(
+        meetings: List<EndedMeetingHeader>,
+        agendas: Map<String, List<AgendaHeaderProjection>>,
+        sourceNoteId: String,
+        source: Source,
+        link: MeetingRelationsResult.AgendaLink,
+    ): Link? {
+        fun resolve(noteId: String, id: String?, ref: String?): AgendaHeaderProjection? {
+            if ((id == null) == (ref == null)) return null
+            val values = agendas[noteId].orEmpty()
+            if (id != null) return values.firstOrNull { it.agendaId == id }
+            if (noteId != sourceNoteId) return null
+            val existingId = source.summary?.sections?.firstOrNull { it.ref == ref }?.agendaId
+            return existingId?.let { id -> values.firstOrNull { it.agendaId == id } }
+                ?: values.firstOrNull { it.origin == Agenda.Origin(source.requestId, checkNotNull(ref)) }
+        }
+        val from = resolve(sourceNoteId, link.sourceAgendaId, link.sourceRef) ?: return null
+        val to = resolve(link.targetNoteId, link.targetAgendaId, link.targetRef) ?: return null
+        if (link.targetNoteId == sourceNoteId) {
+            val fromPosition = from.ordinal ?: return null
+            val toPosition = to.ordinal ?: return null
+            if (toPosition >= fromPosition) return null
+        } else {
+            val started = meetings.firstOrNull { it.noteId == sourceNoteId }?.startedAt ?: return null
+            if (meetings.firstOrNull { it.noteId == link.targetNoteId }?.startedAt?.isBefore(started) !=
+                true
+            ) {
+                return null
+            }
+        }
+        return Link(AgendaReference(sourceNoteId, from.agendaId), AgendaReference(link.targetNoteId, to.agendaId))
     }
 
     data class Source(
