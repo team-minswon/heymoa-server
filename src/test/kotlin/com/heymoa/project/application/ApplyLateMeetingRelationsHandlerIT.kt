@@ -85,6 +85,7 @@ class ApplyLateMeetingRelationsHandlerIT(
                 emptyList(),
                 ReviewOriginalProposalRef(it.proposalId, it.revision),
                 null,
+                projectSelected = true,
             )
         }
         val review = MeetingReview.create(noteId, items)

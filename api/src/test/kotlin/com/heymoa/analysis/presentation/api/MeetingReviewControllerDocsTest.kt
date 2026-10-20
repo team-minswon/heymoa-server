@@ -113,7 +113,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         "assignee":{"type":"USER","id":"${DocsFixtures.MEMBER_ID}"},"due":"2026-09-18",
         "citations":[{"segmentId":"${DocsFixtures.SEGMENT_ID}","role":"SUPPORTS"}],"topicOrdinal":1}"""
     private val updateBody = """{"expectedReviewVersion":1,"expectedItemRevision":1,"content":"검토한 업무",
-        "included":true,"assignee":null,"due":"2026-09-18",
+        "included":true,"projectSelected":true,"assignee":null,"due":"2026-09-18",
         "decisions":[{"targetId":"${DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID}","decision":"APPLY",
         "taskChange":{"expectedRevision":2,"status":"COMPLETED",
         "assignee":{"value":{"type":"USER","id":"${DocsFixtures.MEMBER_ID}"}},"due":{"value":null}}}]}"""
@@ -125,6 +125,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         AssigneeChange(null),
         DueChange(due),
         listOf(DecisionChange(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, MeetingSuggestionDecision.APPLY, draft)),
+        projectSelected = true,
     )
 
     @BeforeEach

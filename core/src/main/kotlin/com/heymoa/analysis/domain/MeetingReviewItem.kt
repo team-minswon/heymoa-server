@@ -26,6 +26,8 @@ data class MeetingReviewItem(
      * 번호 대신 이것으로 찾는다. 옛 요약(안건 확정 전)의 주제에는 없다.
      */
     val topicAgendaId: String? = null,
+    /** 회의록 포함과 별개인 프로젝트 반영 선택입니다. 최종 검토 완료 때만 승인됩니다. */
+    val projectSelected: Boolean = false,
 ) {
     init {
         // 사용자 입력은 DTO 가 먼저 막는다. 여기는 코드가 잘못 만든 항목을 잡는 가드다.
@@ -35,7 +37,12 @@ data class MeetingReviewItem(
         require(decisions.distinctBy { it.targetId }.size == decisions.size) { "같은 대상의 선택이 중복됩니다." }
     }
 
+    fun isProjectIncluded() = included && (!requiresProjectSelection(kind) || projectSelected)
+
     companion object {
+        fun requiresProjectSelection(kind: ProposalKind) =
+            kind == ProposalKind.DECISION || kind == ProposalKind.ACTION_ITEM
+
         private val ASSIGNABLE = setOf(ProposalKind.ACTION_ITEM, ProposalKind.ISSUE, ProposalKind.QUESTION)
 
         /** 사람이 새로 쓴 항목의 첫 판입니다. */

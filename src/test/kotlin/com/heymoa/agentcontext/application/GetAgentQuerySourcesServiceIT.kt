@@ -122,6 +122,7 @@ class GetAgentQuerySourcesServiceIT(
             proof.map { ReviewCitation(it, CitationRole.SUPPORTS) },
             null,
             null,
+            projectSelected = true,
         )
         val target = item.copy(itemId = TSID.Factory.getTsid().toString(), content = "연결 대상", citations = emptyList())
         reviews.save(MeetingReview.create(f.noteId, listOf(item, target)).apply { approve(approval.id) })
@@ -173,6 +174,7 @@ class GetAgentQuerySourcesServiceIT(
                 listOf(ReviewCitation(segmentId, CitationRole.SUPPORTS)),
                 null,
                 null,
+                projectSelected = true,
             )
         }
         reviews.save(MeetingReview.create(f.noteId, items).apply { approve(approval.id) })

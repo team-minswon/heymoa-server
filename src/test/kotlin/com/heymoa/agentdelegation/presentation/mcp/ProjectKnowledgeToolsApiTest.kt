@@ -322,6 +322,7 @@ class ProjectKnowledgeToolsApiTest(
         listOfNotNull(cited).map { ReviewCitation(it, CitationRole.SUPPORTS) },
         null,
         null,
+        projectSelected = true,
     )
 
     private companion object {

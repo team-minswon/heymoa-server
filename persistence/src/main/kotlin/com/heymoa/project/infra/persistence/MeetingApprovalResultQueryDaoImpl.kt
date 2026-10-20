@@ -2,6 +2,7 @@ package com.heymoa.project.infra.persistence
 
 import com.heymoa.analysis.infra.persistence.QMeetingReviewItemEntity
 import com.heymoa.analysis.infra.persistence.QReviewCitationEmbeddable
+import com.heymoa.analysis.infra.persistence.projectIncluded
 import com.heymoa.project.application.MeetingApprovalResultQueryDao
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.domain.MeetingApprovedItem
@@ -26,7 +27,7 @@ class MeetingApprovalResultQueryDaoImpl(private val query: JPAQueryFactory) : Me
         val item = QMeetingReviewItemEntity("item")
         val items = query.select(item.itemId, item.revision, item.kind, item.taskId, item.taskRevision)
             .from(meetingReview).join(meetingReview.records, item)
-            .where(meetingReview.approvalId.eq(approvalId), item.included.isTrue)
+            .where(meetingReview.approvalId.eq(approvalId), item.projectIncluded())
             .orderBy(item.itemId.asc()).fetch()
             .mapNotNull {
                 val review =
@@ -50,7 +51,7 @@ class MeetingApprovalResultQueryDaoImpl(private val query: JPAQueryFactory) : Me
         val citation = QReviewCitationEmbeddable("citation")
         val cited = query.select(citation.segmentId)
             .from(meetingReview).join(meetingReview.records, item).join(item.citations, citation)
-            .where(meetingReview.approvalId.eq(approvalId), item.included.isTrue).fetch()
+            .where(meetingReview.approvalId.eq(approvalId), item.projectIncluded()).fetch()
         val relationEvidence = Expressions.stringPath("evidence")
         val relationCited = query.select(relationEvidence).from(knowledgeRelation)
             .join(knowledgeRelation.evidence, relationEvidence)

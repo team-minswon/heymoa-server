@@ -192,6 +192,7 @@ class ProjectKnowledgeControllerApiTest(
             listOf(ReviewCitation(proof[0], CitationRole.SUPPORTS)),
             null,
             null,
+            projectSelected = true,
         )
         val target = MeetingReviewItem(
             TSID.Factory.getTsid().toString(),

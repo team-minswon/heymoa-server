@@ -21,6 +21,7 @@ class MeetingReviewItemRecord private constructor(
     revision: Long,
     content: String,
     included: Boolean,
+    projectSelected: Boolean,
     citations: Set<ReviewCitation>,
     decisions: Set<ReviewDecision>,
     edited: Boolean,
@@ -38,6 +39,9 @@ class MeetingReviewItemRecord private constructor(
         private set
 
     var included: Boolean = included
+        private set
+
+    var projectSelected: Boolean = projectSelected
         private set
 
     private val citationSet: MutableSet<ReviewCitation> = citations.toMutableSet()
@@ -99,6 +103,7 @@ class MeetingReviewItemRecord private constructor(
         decisionSet.sortedBy { it.targetId },
         topicOrdinal,
         topicAgendaId,
+        projectSelected,
     )
 
     fun update(next: MeetingReviewItem) {
@@ -108,6 +113,7 @@ class MeetingReviewItemRecord private constructor(
         revision = next.revision
         content = next.content
         included = next.included
+        projectSelected = next.projectSelected
         citationSet.clear()
         citationSet.addAll(next.citations)
         edited = next.edited
@@ -137,6 +143,7 @@ class MeetingReviewItemRecord private constructor(
             item.revision,
             item.content,
             item.included,
+            item.projectSelected,
             item.citations.toSet(),
             item.decisions.toSet(),
             item.edited,

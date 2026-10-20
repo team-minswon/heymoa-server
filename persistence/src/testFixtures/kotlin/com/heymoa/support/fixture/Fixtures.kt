@@ -415,6 +415,7 @@ class Fixtures(
                 emptyList(),
                 origins.getOrNull(index),
                 null,
+                projectSelected = true,
             )
         }
         val review = MeetingReview.create(requireNotNull(note.id), reviewItems)
@@ -434,6 +435,7 @@ class Fixtures(
             emptyList(),
             origin,
             null,
+            projectSelected = true,
         )
         val review = MeetingReview.create(requireNotNull(note.id), listOf(item))
         review.linkTask(item.itemId, taskId, 1)

@@ -32,6 +32,7 @@ class ProjectNoteDeletionCleanup(
                 SELECT i.item_id, i.ended_at IS NOT NULL AS ended FROM meeting_review_items i
                 JOIN meeting_reviews r ON r.id = i.review_id
                 WHERE r.note_id = :noteId AND r.approval_id IS NOT NULL AND i.included AND i.kind <> 'ACTION_ITEM'
+                    AND (i.kind <> 'DECISION' OR i.project_selected)
                 UNION
                 SELECT i.item_id, true FROM meeting_review_items i
                 JOIN meeting_approvals a ON a.id = i.ended_by_approval_id WHERE a.note_id = :noteId
@@ -87,7 +88,8 @@ class ProjectNoteDeletionCleanup(
             """
             DELETE FROM meeting_review_items i USING meeting_reviews r
             WHERE i.review_id = r.id AND r.note_id = :noteId
-                AND (r.approval_id IS NULL OR NOT i.included OR i.kind = 'ACTION_ITEM')
+                AND (r.approval_id IS NULL OR NOT i.included OR i.kind = 'ACTION_ITEM'
+                    OR (i.kind = 'DECISION' AND NOT i.project_selected))
             """.trimIndent(),
             "noteId",
             noteId,
