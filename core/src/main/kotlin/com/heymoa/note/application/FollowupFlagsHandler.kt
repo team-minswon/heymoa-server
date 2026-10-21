@@ -2,6 +2,7 @@ package com.heymoa.note.application
 
 import com.heymoa.note.application.dto.FollowupFlags
 import com.heymoa.note.domain.BusinessDays
+import com.heymoa.shared.application.MeetingAutoEndSwitch
 import com.heymoa.shared.infra.MeetingFollowupProperties
 import org.springframework.stereotype.Component
 import java.time.Instant
@@ -14,7 +15,7 @@ import java.time.Instant
 class FollowupFlagsHandler(
     private val repository: PausedMeetingFollowupRepository,
     private val properties: MeetingFollowupProperties,
-) {
+) : MeetingAutoEndSwitch {
     fun read(): FollowupFlags {
         val rows = repository.findFlags()
         val defaults = properties.flagDefaults
@@ -25,6 +26,8 @@ class FollowupFlagsHandler(
             eligibleSince = rows[ELIGIBLE_SINCE]?.second,
         )
     }
+
+    override fun isActive(): Boolean = read().autoEndExecute && !properties.dryRun
 
     /**
      * 처음 실제로 켤 때 `eligible_since` 를 [now] 의 몇 영업일 전으로 한 번 써 넣고, 이미 있으면 그 값을 돌려준다.

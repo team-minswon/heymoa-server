@@ -73,6 +73,7 @@ class StartTranscriptionSessionServiceTest :
                 TransactionTemplate(mockk(relaxed = true)),
                 alert,
                 mockk(relaxed = true),
+                mockk(relaxed = true),
             )
         }
 

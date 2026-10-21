@@ -194,6 +194,13 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
 
     // analysis
     MEETING_ALREADY_ENDED(HttpStatus.CONFLICT, "이미 종료된 회의입니다.", "This meeting has already ended."),
+
+    // 위와 가른다(APP-1328). 사용자가 끝낸 적 없는 회의라 왜 막혔는지를 말한다 — 시작·재개 요청에서만 난다
+    MEETING_AUTO_ENDED(
+        HttpStatus.CONFLICT,
+        "회의가 자동으로 종료되어 이어서 녹음할 수 없습니다.",
+        "This meeting was ended automatically, so recording can't be resumed.",
+    ),
     MEETING_NOT_STARTED(HttpStatus.CONFLICT, "아직 시작하지 않은 회의입니다.", "This meeting hasn't started yet."),
     MEETING_RECORDING(HttpStatus.CONFLICT, "기록 중인 회의는 중지한 뒤 종료할 수 있습니다.", "Stop recording before you end the meeting."),
     MEETING_REVIEW_CONFLICT(

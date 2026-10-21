@@ -83,6 +83,7 @@ import com.heymoa.shared.application.exception.TermLimitExceededException
 import com.heymoa.shared.domain.BaseException
 import com.heymoa.shared.domain.RetryLater
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.application.exception.MeetingAutoEndedException
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.RecorderDisconnectedException
 import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
@@ -365,6 +366,8 @@ class GlobalExceptionHandler {
         is RecorderDisconnectedException -> AppErrorType.RECORDER_DISCONNECTED
 
         is MeetingAlreadyEndedException -> AppErrorType.MEETING_ALREADY_ENDED
+
+        is MeetingAutoEndedException -> AppErrorType.MEETING_AUTO_ENDED
 
         is MeetingNotStartedException -> AppErrorType.MEETING_NOT_STARTED
 

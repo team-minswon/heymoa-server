@@ -14,9 +14,8 @@ class GetMailUnsubscribeService(private val handler: MailUnsubscribeHandler) {
     @Transactional(readOnly = true)
     operator fun invoke(token: String): MailUnsubscribeResult {
         val verified = handler.verify(token)
-        return MailUnsubscribeResult(
-            kind = verified.settingKind,
-            maskedEmail = verified.maskedEmail,
+        return handler.result(
+            verified,
             unsubscribed = !verified.settings.choice(verified.settingKind, NotificationChannel.EMAIL),
         )
     }

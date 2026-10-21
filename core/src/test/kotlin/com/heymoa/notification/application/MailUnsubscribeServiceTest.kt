@@ -8,6 +8,7 @@ import com.heymoa.notification.domain.NotificationChannel.EMAIL
 import com.heymoa.notification.domain.NotificationKind.MEETING_AUTO_ENDED
 import com.heymoa.notification.domain.NotificationKind.MEETING_PAUSED_REMINDER
 import com.heymoa.notification.domain.NotificationSettings
+import com.heymoa.shared.application.MeetingAutoEndSwitch
 import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEventPort
@@ -38,6 +39,7 @@ class MailUnsubscribeServiceTest :
         val userRepository = mockk<UserRepository>()
         val rateLimit = mockk<MailUnsubscribeRateLimitPort>()
         val eventPort = mockk<ProductEventPort>(relaxed = true)
+        val autoEnd = mockk<MeetingAutoEndSwitch>()
         val handler = MailUnsubscribeHandler(
             tokenPort,
             settingsRepository,
@@ -45,6 +47,7 @@ class MailUnsubscribeServiceTest :
             rateLimit,
             WebProperties("https://heymoa.app"),
             MailUnsubscribeProperties(apiBaseUrl = "https://api.heymoa.app"),
+            autoEnd,
         )
         val get = GetMailUnsubscribeService(handler)
         val unsubscribe =
@@ -56,6 +59,7 @@ class MailUnsubscribeServiceTest :
             clearMocks(tokenPort, settingsRepository, userRepository, rateLimit, eventPort)
             settings = NotificationSettings()
             every { tokenPort.read(TOKEN) } returns UnsubscribeToken(USER_ID, MEETING_AUTO_ENDED, 0)
+            every { autoEnd.isActive() } returns false
             every { rateLimit.tryAcquire(USER_ID, any(), any()) } returns true
             every { settingsRepository.find(USER_ID) } answers { settings }
             every { userRepository.findById(USER_ID) } returns
@@ -72,6 +76,12 @@ class MailUnsubscribeServiceTest :
                 result.unsubscribed shouldBe false
                 verify(exactly = 0) { settingsRepository.savePreference(any(), any(), any(), any()) }
                 verify(exactly = 0) { eventPort.capture(any()) }
+            }
+
+            it("자동 종료가 실제로 돌고 있는지를 함께 돌려준다") {
+                get(TOKEN).autoEndActive shouldBe false
+                every { autoEnd.isActive() } returns true
+                get(TOKEN).autoEndActive shouldBe true
             }
         }
 

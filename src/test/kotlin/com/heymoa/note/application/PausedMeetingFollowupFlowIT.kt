@@ -25,8 +25,11 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
+import com.heymoa.transcription.application.exception.MeetingAutoEndedException
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.user.application.UserRepository
@@ -76,6 +79,7 @@ class PausedMeetingFollowupFlowIT(
     private val transactionTemplate: TransactionTemplate,
     private val jdbc: JdbcTemplate,
     private val getNote: GetNoteService,
+    private val startSession: StartTranscriptionSessionService,
 ) : AbstractIntegrationTest() {
     // 목 14:00 KST(발송 허용 시간 안). 중지는 화 16:20 → 리마인더 수 16:20, 자동 종료 고정 기한 금 16:20
     private val now = kst("2026-10-22T14:00")
@@ -342,6 +346,9 @@ class PausedMeetingFollowupFlowIT(
         assertThat(info?.endedBy).isEqualTo(MeetingEndedBy.SYSTEM)
         assertThat(info?.reason).isEqualTo(MeetingEndReason.PAUSE_TIMEOUT)
         assertThat(info?.pausedBusinessDays).isEqualTo(BusinessDays.between(pausedAt, after.autoEndedAt!!))
+        // 녹음 재개는 사람이 끝낸 회의와 다른 거절로 알린다 (APP-1328)
+        assertThatThrownBy { startSession(StartTranscriptionSessionCommand(f.userId, f.noteId, null)) }
+            .isInstanceOf(MeetingAutoEndedException::class.java)
     }
 
     @Test
@@ -472,6 +479,15 @@ class PausedMeetingFollowupFlowIT(
         assertThat(handler(live.copy(workspaces = setOf("0000000000000"))).noteAutoEnd(note(f), f.workspaceId)).isNull()
         flags(produce = true, consume = true, autoEnd = false)
         assertThat(handler(live).noteAutoEnd(note(f), f.workspaceId)).isNull()
+    }
+
+    @Test
+    fun `수신거부 화면의 자동 종료 실행 여부는 실행 플래그와 시험 모드를 함께 본다`() {
+        flags(autoEnd = true)
+        assertThat(FollowupFlagsHandler(followups, live).isActive()).isTrue()
+        assertThat(FollowupFlagsHandler(followups, live.copy(dryRun = true)).isActive()).isFalse()
+        flags(autoEnd = false)
+        assertThat(FollowupFlagsHandler(followups, live).isActive()).isFalse()
     }
 
     @Test
