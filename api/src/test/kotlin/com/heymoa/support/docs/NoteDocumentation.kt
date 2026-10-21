@@ -1,5 +1,7 @@
 package com.heymoa.support.docs
 
+import com.heymoa.note.domain.MeetingEndReason
+import com.heymoa.note.domain.MeetingEndedBy
 import com.heymoa.note.domain.MeetingStatus
 import org.springframework.restdocs.payload.FieldDescriptor
 import org.springframework.restdocs.payload.JsonFieldType
@@ -47,6 +49,7 @@ object NoteDocumentation {
         prefix: String,
         endedAtIsNull: Boolean = true,
         activeSessionIsNull: Boolean = false,
+        autoEndIsNull: Boolean = true,
     ): List<FieldDescriptor> = baseNoteFields(prefix) +
         noteScopeFields(prefix) + listOf(
             fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
@@ -84,7 +87,8 @@ object NoteDocumentation {
                     nullable = true,
                 )
             },
-        ) + meetingStartedByFields(prefix) + participantFields(prefix) + noteContextFields(prefix)
+        ) + meetingStartedByFields(prefix) + participantFields(prefix) + noteContextFields(prefix) +
+        autoEndFields(prefix, parentIsNull = autoEndIsNull) + nullableInstantField("$prefix.pausedAt", PAUSED_AT)
 
     fun notStartedNoteResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) +
         noteScopeFields(prefix) + listOf(
@@ -101,7 +105,44 @@ object NoteDocumentation {
                 "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
             ),
         ) + meetingStartedByFields(prefix, parentIsNull = true) + participantFields(prefix) +
-        noteContextFields(prefix)
+        noteContextFields(prefix) + autoEndFields(prefix) + nullableInstantField("$prefix.pausedAt", PAUSED_AT)
+
+    /**
+     * 자동 종료 예정·결과(PRO-67 I19). 예고된 중지 중 노트면 `scheduledAt` 만, 시스템이 종료한 노트면 나머지가 있다.
+     * 후속 행이 없거나 사람이 종료한 노트는 `autoEnd` 가 null 이다.
+     */
+    fun autoEndFields(prefix: String, parentIsNull: Boolean = true): List<FieldDescriptor> = listOf(
+        fieldWithPath("$prefix.autoEnd")
+            .description("자동 종료 예정·결과. 후속 조치 행이 없거나 사람이 종료한 노트는 null")
+            .docsField(if (parentIsNull) JsonFieldType.NULL else JsonFieldType.OBJECT, nullable = true),
+        fieldWithPath("$prefix.autoEnd.scheduledAt").optional()
+            .description("자동 종료 예정 시각. 중지 중이고 자동 종료가 예고된 회의만 있다(약속하는 값이라 뒤로만 움직인다)")
+            .docsField(JsonFieldType.STRING, nullable = true, contractRequired = true, format = "date-time"),
+        fieldWithPath("$prefix.autoEnd.endedBy").optional()
+            .description("회의를 종료한 주체. 자동 종료면 SYSTEM")
+            .docsField(
+                JsonFieldType.STRING,
+                nullable = true,
+                contractRequired = true,
+                example = "SYSTEM",
+                enumValues = MeetingEndedBy.entries.map { it.name },
+            ),
+        fieldWithPath("$prefix.autoEnd.reason").optional()
+            .description("시스템이 종료한 사유. PAUSE_TIMEOUT = 마지막 중지 후 정한 영업일이 지남")
+            .docsField(
+                JsonFieldType.STRING,
+                nullable = true,
+                contractRequired = true,
+                example = "PAUSE_TIMEOUT",
+                enumValues = MeetingEndReason.entries.map { it.name },
+            ),
+        fieldWithPath("$prefix.autoEnd.pausedAt").optional()
+            .description("자동 종료의 기준이 된 마지막 중지 시각")
+            .docsField(JsonFieldType.STRING, nullable = true, contractRequired = true, format = "date-time"),
+        fieldWithPath("$prefix.autoEnd.pausedBusinessDays").optional()
+            .description("중지부터 자동 종료까지 지난 영업일 수(KST 월~금)")
+            .docsField(JsonFieldType.NUMBER, nullable = true, contractRequired = true, example = 3),
+    )
 
     /** 사용자가 적은 회의 맥락. 안 적었으면 둘 다 null. */
     fun noteContextFields(prefix: String): List<FieldDescriptor> = listOf(

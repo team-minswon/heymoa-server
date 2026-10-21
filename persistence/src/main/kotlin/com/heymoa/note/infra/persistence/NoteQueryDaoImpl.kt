@@ -237,6 +237,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         activeSessionStartedAt = filter { it.status == TranscriptionSessionStatus.ACTIVE }
             .mapNotNull { it.startedAt }
             .maxOrNull(),
+        // 지표 행은 started_at 이 있는 세션만이라 READY 만료 시도는 여기 없다
+        lastRecordedEndedAt = maxByOrNull { requireNotNull(it.startedAt) }?.endedAt,
     )
 
     private fun List<NoteRecordingMetricRow>.terminalMetrics() = filter {

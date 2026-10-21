@@ -21,6 +21,8 @@ import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.auth.presentation.api.dto.AuthSessionState
 import com.heymoa.feedback.domain.FeedbackKind
+import com.heymoa.note.domain.MeetingEndReason
+import com.heymoa.note.domain.MeetingEndedBy
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.NoteShareMailInclude
 import com.heymoa.note.domain.NoteShareMailRecipientStatus
@@ -127,6 +129,9 @@ class ExposedEnumContractTest {
         assertThat(names<ProjectConceptSummaryStatus>())
             .containsExactly("NOT_REQUESTED", "GENERATING", "SUCCEEDED", "UNAVAILABLE", "FAILED")
         assertThat(names<MeetingStatus>()).containsExactly("NOT_STARTED", "IN_PROGRESS", "PAUSED", "ENDED")
+        // PRO-67 I19: 노트 응답의 자동 종료 정보
+        assertThat(names<MeetingEndedBy>()).containsExactly("USER", "SYSTEM")
+        assertThat(names<MeetingEndReason>()).containsExactly("PAUSE_TIMEOUT")
         // 요청 multipart 의 `include` 값입니다
         assertThat(names<NoteShareMailInclude>()).containsExactly("AGENDA_LOG", "TRANSCRIPT")
         // 공유 메일 조회 응답의 수신자별 발송 상태입니다

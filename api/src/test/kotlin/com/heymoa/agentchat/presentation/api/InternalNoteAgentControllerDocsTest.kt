@@ -470,7 +470,10 @@ class InternalNoteAgentControllerDocsTest : AbstractDocsTest() {
         )
 
     private fun internalNoteFields(prefix: String): List<FieldDescriptor> = NoteDocumentation.noteResponseFields(prefix)
-        .filterNot { it.path.endsWith(".email") || it.path.contains(".context") }
+        .filterNot {
+            it.path.endsWith(".email") || it.path.contains(".context") || it.path.contains(".autoEnd") ||
+                it.path.endsWith(".pausedAt")
+        }
 
     private fun internalParticipantFields(prefix: String): List<FieldDescriptor> =
         NoteDocumentation.participantFields(prefix).filterNot { it.path.endsWith(".email") }
