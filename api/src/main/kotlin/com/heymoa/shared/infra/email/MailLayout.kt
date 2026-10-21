@@ -14,7 +14,9 @@ object MailLayout {
     const val SUBJECT_PREFIX = "[HeyMoa] "
 
     const val REQUIRED_NOTICE = "서비스 이용에 필요한 안내라 수신 설정과 관계없이 보내는 메일입니다."
-    const val UNSUBSCRIBE_LABEL = "이 종류의 메일 받지 않기"
+
+    /** 서비스 알림 메일이라 광고 메일 관행인 「수신거부」를 쓰지 않는다. 끄는 범위는 누른 뒤 확인 화면이 알려 준다. */
+    const val UNSUBSCRIBE_LABEL = "이 메일 받지 않기"
     const val NO_REPLY_NOTICE = "발신 전용 주소라 회신을 받지 않습니다."
 
     /** 버튼 아래 문장과 푸터 종류 설명의 길이 상한. 한 문장 안내면 충분하고, 넘으면 홍보 자리가 됩니다(APP-1323). */
