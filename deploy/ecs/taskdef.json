@@ -77,6 +77,10 @@
           "value": "true"
         },
         {
+          "name": "MEETING_FOLLOWUP_DRY_RUN",
+          "value": "false"
+        },
+        {
           "name": "SONIOX_CONTEXT_MEETING_ENABLED",
           "value": "true"
         },
