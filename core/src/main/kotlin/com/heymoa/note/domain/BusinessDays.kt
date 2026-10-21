@@ -38,6 +38,13 @@ object BusinessDays {
         return count
     }
 
+    /** [at] 이 속한 날 다음의 첫 영업일 [time] 시각. 하루 상한을 넘은 메일은 이 시각으로 이월한다(금·토·일 → 월). */
+    fun nextBusinessDayAt(at: Instant, time: LocalTime, zone: ZoneId = SERVICE_ZONE): Instant {
+        var date = at.atZone(zone).toLocalDate().plusDays(1)
+        while (!isBusinessDay(date)) date = date.plusDays(1)
+        return date.atTime(time).atZone(zone).toInstant()
+    }
+
     /**
      * 발송 허용 시간에 맞춘다. 영업일의 [start] 이상 [end] 미만이면 그대로, 밖이면 [at] 뒤의 첫 영업일 [fallback] 시각이다.
      * 09:00 은 안, 19:00 은 밖이다. 화 08:00 은 같은 날 10:00, 월 22:30 은 화 10:00, 일요일은 월 10:00 이다.

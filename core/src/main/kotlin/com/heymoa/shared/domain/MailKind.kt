@@ -7,6 +7,12 @@ enum class MailKind {
 
     /** 사용자가 회의록 PDF 를 첨부해 직접 고른 주소로 보내는 메일입니다. */
     NOTE_SHARE,
+
+    /** 중지한 회의마다 한 통 가는 리마인더(PRO-67 I17). 선택 메일이다 */
+    PAUSED_MEETING_REMINDER,
+
+    /** 시스템이 중지된 회의를 자동으로 종료했다는 안내(PRO-67 I30). 선택 메일이고 리마인더와 한 설정 항목이다 */
+    MEETING_AUTO_END_NOTICE,
     ;
 
     /**

@@ -1,0 +1,128 @@
+package com.heymoa.shared.infra.email
+
+import com.heymoa.note.application.MeetingAutoEndNoticeEmail
+import com.heymoa.note.application.NoteResultEmail
+import com.heymoa.note.application.NoteShareEmail
+import com.heymoa.note.application.PausedMeetingReminderEmail
+import com.heymoa.note.infra.email.MeetingAutoEndNoticeEmailContent
+import com.heymoa.note.infra.email.NoteResultEmailContent
+import com.heymoa.note.infra.email.NoteShareEmailContent
+import com.heymoa.note.infra.email.PausedMeetingReminderEmailContent
+import com.heymoa.notification.application.dto.UnsubscribeLinks
+import com.heymoa.shared.application.WebLinks
+import com.heymoa.shared.application.email.EmailAttachment
+import com.heymoa.shared.application.email.EmailContent
+import com.heymoa.shared.application.email.EmailMessage
+import com.heymoa.shared.domain.MailKind
+import com.heymoa.workspace.application.InvitationEmail
+import com.heymoa.workspace.infra.email.InvitationEmailContent
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import java.io.File
+import java.time.Instant
+
+/**
+ * 메일 미리보기 산출(발송 없음). 사람이 시험 메일을 보내거나 눈으로 볼 수 있게 종류마다 `build/mail-preview/<종류>` 에
+ * `.html`·`.txt`·`.subject.txt`·`.headers.txt` 를 쓴다. 값은 예시이고 수신거부 링크의 토큰은 실제 토큰이 아니다(`t=preview`).
+ *
+ * ```
+ * ./gradlew test --tests '*MailPreviewExport*' --rerun
+ * ```
+ */
+class MailPreviewExportTest {
+    private val engine = emailTemplateEngine()
+    private val out = File("build/mail-preview")
+    private val web = "https://heymoa.app"
+    private val unsubscribe = UnsubscribeLinks(
+        pageUrl = "$web/unsubscribe?t=preview",
+        oneClickUrl = "https://api.heymoa.app/v1/mail/unsubscribe?t=preview",
+    )
+    private val pausedAt = Instant.parse("2026-10-20T07:20:00Z")
+    private val endsAt = Instant.parse("2026-10-23T07:20:00Z")
+    private val to = "preview@example.com"
+    private val title = "주간 제품 회의"
+    private val workspace = "제품팀"
+
+    @Test
+    fun `메일 종류마다 미리보기 파일을 쓴다`() {
+        out.mkdirs()
+        val reminderUrl = noteUrl(MailKind.PAUSED_MEETING_REMINDER)
+        val reminder = PausedMeetingReminderEmail(
+            "PREVIEW", to, workspace, title, pausedAt, 1, endsAt, reminderUrl, unsubscribe,
+        )
+        val written = listOf(
+            export(
+                "invitation",
+                InvitationEmailContent(engine),
+                InvitationEmail(
+                    invitationId = "PREVIEW",
+                    to = to,
+                    workspaceName = workspace,
+                    inviterName = "이서연",
+                    acceptUrl = WebLinks.invite(web, "preview"),
+                    expiresAt = Instant.parse("2026-10-24T07:20:00Z"),
+                ),
+            ),
+            export(
+                "note-result",
+                NoteResultEmailContent(engine),
+                NoteResultEmail(
+                    mailId = "PREVIEW",
+                    to = to,
+                    replyTo = "requester@example.com",
+                    requesterName = "이서연",
+                    subject = "주간 제품 회의 결과 공유",
+                    body = "오늘 회의에서 정한 일을 정리했습니다.\n\n- 출시 일정 확정\n- 담당 배정",
+                    noteUrl = "$web/w/0KXH3M7QW2B9C/notes/0KXJ5R2TN8D4F",
+                ),
+            ),
+            export(
+                "note-share",
+                NoteShareEmailContent(engine),
+                NoteShareEmail(
+                    mailId = "PREVIEW",
+                    to = to,
+                    replyTo = "requester@example.com",
+                    requesterName = "이서연",
+                    subject = "주간 제품 회의 회의록",
+                    noteTitle = title,
+                    meetingAt = pausedAt,
+                    message = "회의록을 공유합니다.",
+                    attachment = EmailAttachment("주간 제품 회의.pdf", "application/pdf", ByteArray(0)),
+                ),
+            ),
+            export("paused-meeting-reminder-announced", PausedMeetingReminderEmailContent(engine), reminder),
+            export(
+                "paused-meeting-reminder",
+                PausedMeetingReminderEmailContent(engine),
+                reminder.copy(autoEndAt = null),
+            ),
+            export(
+                "meeting-auto-end-notice",
+                MeetingAutoEndNoticeEmailContent(engine),
+                MeetingAutoEndNoticeEmail(
+                    "PREVIEW", to, workspace, title, pausedAt, endsAt, 3,
+                    noteUrl(MailKind.MEETING_AUTO_END_NOTICE), unsubscribe,
+                ),
+            ),
+        )
+
+        written.forEach { assertThat(File(out, "$it.html")).exists() }
+    }
+
+    private fun noteUrl(kind: MailKind) = WebLinks.fromMail(WebLinks.note(web, "0KXH3M7QW2B9C", "0KXJ5R2TN8D4F"), kind)
+
+    private fun export(name: String, content: EmailContent, email: EmailMessage): String {
+        val rendered = content.render(email)
+        File(out, "$name.html").writeText(rendered.html.orEmpty())
+        File(out, "$name.txt").writeText(rendered.text)
+        File(out, "$name.subject.txt").writeText(rendered.subject)
+        val headers = linkedMapOf(
+            "From" to "${email.fromName ?: "HeyMoa"} <no-reply@heymoa.app>",
+            "To" to email.to,
+            "Subject" to rendered.subject,
+        ) + email.replyTo?.let { mapOf("Reply-To" to it) }.orEmpty() + email.headers
+        File(out, "$name.headers.txt").writeText(headers.entries.joinToString("\n") { "${it.key}: ${it.value}" } + "\n")
+        return name
+    }
+}

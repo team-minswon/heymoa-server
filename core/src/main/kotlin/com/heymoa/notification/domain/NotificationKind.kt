@@ -21,12 +21,18 @@ enum class NotificationKind(val policy: NotificationPolicy) {
             Category.MEETING,
             Nature.INFORMATIONAL,
             setOf(EMAIL),
+            MailKind.PAUSED_MEETING_REMINDER,
         ).copy(defaultOn = setOf(EMAIL)),
     ),
 
     // 자동 종료 안내 메일은 리마인더와 한 설정 항목(「중지된 회의 메일」)이다. 수신거부도 그 항목을 끈다
     MEETING_AUTO_ENDED(
-        NotificationPolicy.optional(Category.MEETING, Nature.INFORMATIONAL, setOf(EMAIL))
+        NotificationPolicy.optional(
+            Category.MEETING,
+            Nature.INFORMATIONAL,
+            setOf(EMAIL),
+            MailKind.MEETING_AUTO_END_NOTICE,
+        )
             .copy(defaultOn = setOf(EMAIL), settingOwner = MEETING_PAUSED_REMINDER),
     ),
 }

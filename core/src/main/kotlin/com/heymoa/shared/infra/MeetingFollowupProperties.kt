@@ -29,11 +29,32 @@ data class MeetingFollowupProperties(
     /** 시험 모드가 「재개 충돌률」을 셀 때 거슬러 보는 기간. */
     val dryRunLookback: Duration = Duration.ofDays(90),
     val flagDefaults: FlagDefaults = FlagDefaults(),
+    /** 메일 접수 틱 하나가 접수하는 행 수 상한(리마인더·안내 각각). 근거 없는 제안값이다 — 시험 모드 결과로 조정한다. */
+    val intakePerTick: Int = 20,
+    /** 사용자당 하루(KST) 메일 상한. 리마인더와 자동 종료 안내를 함께 센다. 근거 없는 제안값이다. */
+    val dailyMailCap: Int = 3,
+    /** 자동 종료 틱 하나가 종료하는 노트 수 상한. */
+    val autoEndPerTick: Int = 10,
+    /**
+     * 접수 표식이 이만큼 지나도 소비되지 않은 행을 `delivery_failed` 로 마감한다. 큐 가시성 120초 × 3번 수신(그 뒤 DLQ)보다
+     * 넉넉히 길어야 정상 재배달 중인 메시지를 마감하지 않는다.
+     */
+    val queueRetryDeadline: Duration = Duration.ofMinutes(15),
+    /** 소비 때 기능이 꺼져 있었던(또는 허용 목록 밖) 행을 다시 접수할 때까지 기다리는 시간. */
+    val featureOffRetry: Duration = Duration.ofHours(1),
+    /** 자동 종료 직전 이 시간 안에 세션(READY 포함)이 만들어졌으면 그 생성 시각 + 이만큼으로 기한을 한 번 미룬다(완충). */
+    val autoEndGrace: Duration = Duration.ofHours(24),
+    /** 자동 종료한 뒤 이만큼 지나도 분석 요청이 없는 노트를 센다(경보). 값은 시험 모드 뒤 정한다. */
+    val autoEndAnalysisAlertAfter: Duration = Duration.ofHours(2),
 ) {
     init {
         require(minUtterances >= 0 && reminderBusinessDays > 0 && autoEndBusinessDays >= reminderBusinessDays)
         require(eligibleSinceBusinessDays >= 0 && sendWindowStart.isBefore(sendWindowEnd))
+        require(intakePerTick > 0 && dailyMailCap > 0 && autoEndPerTick > 0)
     }
+
+    /** 허용 목록이 비어 있으면 전체다. */
+    fun allows(workspaceId: String): Boolean = workspaces.isEmpty() || workspaceId in workspaces
 
     data class FlagDefaults(
         val reminderProduce: Boolean = false,

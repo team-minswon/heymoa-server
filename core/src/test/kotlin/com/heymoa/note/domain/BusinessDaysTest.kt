@@ -68,4 +68,12 @@ class BusinessDaysTest :
                 BusinessDays.between(kst("2026-10-27T22:30"), kst("2026-10-23T22:30")) shouldBe 0
             }
         }
+
+        describe("하루 상한을 넘은 메일은 다음 영업일 10시로 이월한다") {
+            it("평일이면 이튿날, 금·토·일이면 월요일 10시다") {
+                BusinessDays.nextBusinessDayAt(kst("2026-10-22T14:00"), fallback) shouldBe kst("2026-10-23T10:00")
+                BusinessDays.nextBusinessDayAt(kst("2026-10-23T09:30"), fallback) shouldBe kst("2026-10-26T10:00")
+                BusinessDays.nextBusinessDayAt(kst("2026-10-25T23:00"), fallback) shouldBe kst("2026-10-26T10:00")
+            }
+        }
     })
