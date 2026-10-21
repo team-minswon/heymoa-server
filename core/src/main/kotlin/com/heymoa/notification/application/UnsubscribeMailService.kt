@@ -45,6 +45,6 @@ class UnsubscribeMailService(
             via.wire,
             changed,
         )
-        return MailUnsubscribeResult(verified.settingKind, verified.maskedEmail, unsubscribed = true)
+        return handler.result(verified, unsubscribed = true)
     }
 }

@@ -22,6 +22,7 @@ import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.dto.StartedTranscriptionSession
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.application.exception.MeetingAutoEndedException
 import com.heymoa.transcription.application.exception.RecorderDisconnectedException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
@@ -180,6 +181,13 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 409,
                 "MEETING_ALREADY_ENDED",
                 "MeetingAlreadyEndedException",
+            ),
+            // 중지된 채 기한이 지나 시스템이 끝낸 회의 (APP-1328). 사용자가 끝낸 적이 없어 문구를 가른다
+            ErrorCase(
+                MeetingAutoEndedException(),
+                409,
+                "MEETING_AUTO_ENDED",
+                "MeetingAutoEndedException",
             ),
         )
 

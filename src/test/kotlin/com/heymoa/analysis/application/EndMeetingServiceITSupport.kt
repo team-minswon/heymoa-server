@@ -61,6 +61,9 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
     protected lateinit var getNoteService: GetNoteService
 
     @Autowired
+    protected lateinit var followupRepository: com.heymoa.note.application.PausedMeetingFollowupRepository
+
+    @Autowired
     protected lateinit var lifecycleHandler: TranscriptionSessionLifecycleHandler
 
     @Autowired
@@ -190,6 +193,7 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
         transactionTemplate,
         newWorkspaceMeetingStartAlert,
         userRepository,
+        followupRepository,
     )
 
     protected fun endMeetingService(audioIngest: AudioIngestHandler) = EndMeetingService(

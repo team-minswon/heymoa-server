@@ -41,7 +41,7 @@ class MailUnsubscribeControllerDocsTest : AbstractDocsTest() {
     private lateinit var unsubscribeMailService: UnsubscribeMailService
 
     private fun result(unsubscribed: Boolean) =
-        MailUnsubscribeResult(MEETING_PAUSED_REMINDER, "al***@example.com", unsubscribed)
+        MailUnsubscribeResult(MEETING_PAUSED_REMINDER, "al***@example.com", unsubscribed, autoEndActive = true)
 
     private val tokenParameter = queryParameters(
         parameterWithName("t")
@@ -61,6 +61,12 @@ class MailUnsubscribeControllerDocsTest : AbstractDocsTest() {
                 example = "al***@example.com",
             ),
             fieldWithPath("data.unsubscribed").description("그 설정 항목의 메일이 꺼져 있는가. POST 응답은 늘 true 다")
+                .docsField(JsonFieldType.BOOLEAN),
+            fieldWithPath("data.autoEndActive")
+                .description(
+                    "중지된 회의 자동 종료가 실제로 실행 중인가(실행 플래그 켜짐이고 시험 모드 아님). true 면 화면이 " +
+                        "「메일을 꺼도 중지된 회의는 일정대로 자동 종료됩니다」를 함께 알린다",
+                )
                 .docsField(JsonFieldType.BOOLEAN),
         ).toTypedArray(),
     )
@@ -95,6 +101,7 @@ class MailUnsubscribeControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.kind").value("MEETING_PAUSED_REMINDER"))
             .andExpect(jsonPath("$.data.email").value("al***@example.com"))
             .andExpect(jsonPath("$.data.unsubscribed").value(false))
+            .andExpect(jsonPath("$.data.autoEndActive").value(true))
             .andDo(
                 document(
                     identifier = "getMailUnsubscribe_Success",

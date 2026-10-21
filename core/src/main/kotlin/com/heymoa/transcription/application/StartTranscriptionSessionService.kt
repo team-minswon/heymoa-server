@@ -2,7 +2,9 @@ package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.PausedMeetingFollowupRepository
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
+import com.heymoa.note.domain.AutoEndStatus
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.application.DbConstraint
 import com.heymoa.shared.application.DbConstraint.Companion.violates
@@ -13,6 +15,7 @@ import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.dto.StartedTranscriptionSession
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.application.exception.MeetingAutoEndedException
 import com.heymoa.transcription.application.exception.RecorderDisconnectedException
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.user.application.UserRepository
@@ -36,6 +39,7 @@ class StartTranscriptionSessionService(
     private val transactionTemplate: TransactionTemplate,
     private val newWorkspaceMeetingStartAlert: NewWorkspaceMeetingStartAlert,
     private val userRepository: UserRepository,
+    private val followups: PausedMeetingFollowupRepository,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -48,7 +52,7 @@ class StartTranscriptionSessionService(
 
     private fun start(command: StartTranscriptionSessionCommand): StartedTranscriptionSession {
         val note = noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
-        if (note.meetingStatus == MeetingStatus.ENDED) throw MeetingAlreadyEndedException()
+        if (note.meetingStatus == MeetingStatus.ENDED) throw endedException(command.noteId)
         // 시작·재개를 시작자로 제한하지 않는다. 둘이 동시에 눌러도 노트 잠금과 열린 세션 유일 제약이
         // 둘째를 「이미 녹음 중」으로 막는다 — 그것이 사용자에게 사실인 말이다.
         val meetingStarts = note.meetingStartedById == null
@@ -147,4 +151,15 @@ class StartTranscriptionSessionService(
         )
         return StartedTranscriptionSession(result, created = true, firstRecording = firstRecording)
     }
+
+    /**
+     * 자동 종료된 회의는 따로 알린다 — 노트 응답의 자동 종료 정보와 같은 판정(가장 최근 중지의 후속 행이 `ENDED`)이다.
+     * 종료된 회의는 다시 중지되지 않으므로 가장 최근 행이 곧 종료를 낸 행이다.
+     */
+    private fun endedException(noteId: String) =
+        if (followups.findLatestByNoteId(noteId)?.autoEndStatus == AutoEndStatus.ENDED) {
+            MeetingAutoEndedException()
+        } else {
+            MeetingAlreadyEndedException()
+        }
 }

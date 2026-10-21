@@ -1,11 +1,13 @@
 package com.heymoa.notification.application
 
+import com.heymoa.notification.application.dto.MailUnsubscribeResult
 import com.heymoa.notification.application.dto.UnsubscribeLinks
 import com.heymoa.notification.application.exception.InvalidUnsubscribeTokenException
 import com.heymoa.notification.application.exception.InvalidUnsubscribeTokenException.Reason
 import com.heymoa.notification.application.exception.MailUnsubscribeRateLimitedException
 import com.heymoa.notification.domain.NotificationKind
 import com.heymoa.notification.domain.NotificationSettings
+import com.heymoa.shared.application.MeetingAutoEndSwitch
 import com.heymoa.shared.infra.MailUnsubscribeProperties
 import com.heymoa.shared.infra.WebProperties
 import com.heymoa.user.application.UserRepository
@@ -24,6 +26,7 @@ class MailUnsubscribeHandler(
     private val rateLimit: MailUnsubscribeRateLimitPort,
     private val web: WebProperties,
     private val properties: MailUnsubscribeProperties,
+    private val autoEnd: MeetingAutoEndSwitch,
 ) {
     /** 선택 메일 한 통의 링크. 메일을 보내는 소비자가 발송 직전에 부른다. */
     fun links(userId: String, kind: NotificationKind): UnsubscribeLinks {
@@ -43,6 +46,10 @@ class MailUnsubscribeHandler(
         val user = userRepository.findById(read.userId) ?: throw InvalidUnsubscribeTokenException(Reason.REVOKED)
         return Verified(read.userId, read.kind, read.kind.policy.settingOwner ?: read.kind, settings, mask(user.email))
     }
+
+    /** 확인·완료 화면이 같은 모양을 받는다. [MailUnsubscribeResult.autoEndActive] 는 조회 시점의 운영 플래그다. */
+    fun result(verified: Verified, unsubscribed: Boolean) =
+        MailUnsubscribeResult(verified.settingKind, verified.maskedEmail, unsubscribed, autoEnd.isActive())
 
     /** [mailKind] 는 링크가 실린 메일, [settingKind] 는 꺼지는 설정 항목이다(리마인더와 자동 종료 안내는 한 항목). */
     data class Verified(
