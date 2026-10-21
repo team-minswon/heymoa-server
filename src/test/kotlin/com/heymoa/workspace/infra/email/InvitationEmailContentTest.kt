@@ -2,6 +2,7 @@ package com.heymoa.workspace.infra.email
 
 import com.heymoa.shared.infra.email.MailLayout
 import com.heymoa.shared.infra.email.emailTemplateEngine
+import com.heymoa.shared.infra.email.withoutMsoComments
 import com.heymoa.workspace.application.InvitationEmail
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -43,7 +44,7 @@ class InvitationEmailContentTest :
                 html shouldContain "&lt;script&gt;"
             }
             it("템플릿 주석은 본문에 안 실린다 — 받는 사람에게 가는 글이다") {
-                content.html(email()) shouldNotContain "<!--"
+                withoutMsoComments(content.html(email())) shouldNotContain "<!--"
             }
             it("수락 링크는 서버가 만든 값에 고정 UTM 만 더해 버튼에 싣는다") {
                 content.html(email()) shouldContain """href="${trackedUrl.replace("&", "&amp;")}""""
@@ -63,6 +64,9 @@ class InvitationEmailContentTest :
 
                 h1 shouldContain "제품팀"
                 h1 shouldNotContain "<br>"
+            }
+            it("만료 시각은 한 줄로 묶는다 — 좁은 폭에서 「오전 9」 「시」로 갈라지지 않게") {
+                content.html(email()) shouldContain """<span style="white-space:nowrap">8월 4일 오전 9시</span>"""
             }
             it("본문도 왼쪽 정렬이다 — 공통 틀과 한 축으로 읽힌다") {
                 content.html(email()) shouldNotContain "text-align:center"
