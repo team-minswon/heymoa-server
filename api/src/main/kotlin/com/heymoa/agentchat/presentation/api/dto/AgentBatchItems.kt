@@ -15,7 +15,7 @@ import kotlin.reflect.KClass
 @Retention(AnnotationRetention.RUNTIME)
 @Constraint(validatedBy = [AgentBatchItemsValidator::class])
 annotation class AgentBatchItems(
-    val message: String = "항목은 1개 이상, 한 번에 보낼 수 있는 수 이하여야 합니다.",
+    val message: String = "{heymoa.AgentBatchItems.message}",
     val groups: Array<KClass<*>> = [],
     val payload: Array<KClass<out Payload>> = [],
 )

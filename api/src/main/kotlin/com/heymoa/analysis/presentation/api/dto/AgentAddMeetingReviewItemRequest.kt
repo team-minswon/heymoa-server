@@ -22,7 +22,7 @@ data class AgentAddMeetingReviewItemRequest(
     val topicOrdinal: Int? = null,
 ) {
     @JsonIgnore
-    @AssertTrue(message = "같은 발화를 두 번 인용할 수 없습니다.")
+    @AssertTrue(message = "{heymoa.review.duplicateQuote}")
     fun isCitationsDistinct() = citations.map { it.segmentId }.distinct().size == citations.size
 
     fun toCommand(userId: String, noteId: String) = AddMeetingReviewItemCommand(

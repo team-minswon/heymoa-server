@@ -14,7 +14,7 @@ data class MeetingApprovalRequest(
     val reviewId: String,
     @field:Min(1) val reviewRevision: Long,
     @param:JsonSetter(nulls = Nulls.FAIL)
-    @field:AssertTrue(message = "승인 방식이 변경되었습니다. 화면을 새로고침한 뒤 다시 확인해 주세요.")
+    @field:AssertTrue(message = "{heymoa.approval.modeChanged}")
     val projectSelectionConfirmed: Boolean = false,
 ) {
     fun toCommand(requestedBy: String, noteId: String, body: String) =

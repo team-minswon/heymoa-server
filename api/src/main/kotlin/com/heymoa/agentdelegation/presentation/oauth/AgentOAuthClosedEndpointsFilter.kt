@@ -35,7 +35,7 @@ class AgentOAuthClosedEndpointsFilter(private val responseWriter: AppResponseWri
         filterChain: FilterChain,
     ) {
         if (closed.matches(request)) {
-            responseWriter.writeError(response, AppErrorType.FORBIDDEN)
+            responseWriter.writeError(request, response, AppErrorType.FORBIDDEN)
             return
         }
         filterChain.doFilter(request, response)

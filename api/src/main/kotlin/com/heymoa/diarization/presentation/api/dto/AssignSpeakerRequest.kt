@@ -32,6 +32,6 @@ data class AssignSpeakerRequest(
      * 500 이 나고, 계약에도 안 실린다. 서비스에도 같은 `require` 가 남아 있지만 그쪽은 코드에서
      * 잘못 부르는 것을 막는 다른 경계다 — 이름 길이를 DTO 와 도메인 양쪽에서 보는 것과 같다.
      */
-    @AssertTrue(message = "participantId·userId·guestId 중 하나만 보낼 수 있습니다.")
+    @AssertTrue(message = "{heymoa.speaker.oneTarget}")
     fun isTargetExclusive(): Boolean = listOfNotNull(participantId, userId, guestId).size <= 1
 }

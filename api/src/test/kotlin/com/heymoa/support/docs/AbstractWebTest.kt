@@ -69,6 +69,7 @@ import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.auth.presentation.api.AuthCookieWriter
+import com.heymoa.common.presentation.api.ApiLocaleResolver
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
@@ -388,6 +389,7 @@ import tools.jackson.databind.ObjectMapper
 @EnableConfigurationProperties(AuthProperties::class, AgentBatchWriteProperties::class)
 @Import(
     SecurityConfig::class,
+    ApiLocaleResolver::class,
     GlobalExceptionHandler::class,
     AppResponseWriter::class,
     RestAuthenticationEntryPoint::class,

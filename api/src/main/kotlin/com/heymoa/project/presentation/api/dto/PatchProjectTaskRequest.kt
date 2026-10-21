@@ -22,7 +22,7 @@ data class PatchProjectTaskRequest(
     val due: Due? = null,
 ) {
     @JsonIgnore
-    @AssertTrue(message = "바꿀 필드가 하나는 있어야 합니다.")
+    @AssertTrue(message = "{heymoa.patch.empty}")
     fun isAnyFieldPresent() = listOfNotNull(content, taskStatus, assignee, due).isNotEmpty()
 
     fun toCommand(userId: String, workspaceId: String, projectId: String, taskId: String) = PatchProjectTaskCommand(

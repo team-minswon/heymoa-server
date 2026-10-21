@@ -54,7 +54,7 @@ class AgentTokenAuthenticationFilter(
     ) {
         if (request.getHeader(HttpHeaders.ORIGIN) != null) {
             log.debug("외부 에이전트 요청 거절: uri={}, reason=browser_origin", request.requestURI)
-            responseWriter.writeError(response, AppErrorType.FORBIDDEN)
+            responseWriter.writeError(request, response, AppErrorType.FORBIDDEN)
             return
         }
         val now = clock.instant()
@@ -71,7 +71,7 @@ class AgentTokenAuthenticationFilter(
                 ceilSeconds(retryAfter),
             )
             response.setHeader(HttpHeaders.RETRY_AFTER, ceilSeconds(retryAfter).toString())
-            responseWriter.writeError(response, AppErrorType.AGENT_REQUEST_RATE_LIMITED)
+            responseWriter.writeError(request, response, AppErrorType.AGENT_REQUEST_RATE_LIMITED)
             return
         }
 
@@ -119,7 +119,7 @@ class AgentTokenAuthenticationFilter(
             HttpHeaders.WWW_AUTHENTICATE,
             resourceMetadataUrl?.let { "Bearer resource_metadata=\"$it\"" } ?: "Bearer",
         )
-        responseWriter.writeError(response, AppErrorType.UNAUTHORIZED)
+        responseWriter.writeError(request, response, AppErrorType.UNAUTHORIZED)
     }
 
     private fun authenticate(

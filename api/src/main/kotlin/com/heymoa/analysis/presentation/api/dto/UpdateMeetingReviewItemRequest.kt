@@ -43,16 +43,16 @@ class UpdateMeetingReviewItemRequest(
     }
 
     @JsonIgnore
-    @AssertTrue(message = "내용은 비울 수 없습니다.")
+    @AssertTrue(message = "{heymoa.review.contentBlank}")
     fun isContentPresentOrAbsent() = content?.isBlank() != true
 
     @JsonIgnore
-    @AssertTrue(message = "사람 담당은 id, 회의 라벨 담당은 label 만 가집니다.")
+    @AssertTrue(message = "{heymoa.assignee.idOrLabel}")
     fun isAssigneeShapeValid() = assignee?.isShapeValid() != false
 
     /** Jackson 코틀린 모듈은 `[null]` 원소를 통과시키므로 원소 null 도 여기서 막는다. */
     @JsonIgnore
-    @AssertTrue(message = "같은 대상을 두 번 고를 수 없습니다.")
+    @AssertTrue(message = "{heymoa.review.duplicateTarget}")
     @Suppress("SENSELESS_COMPARISON")
     fun isDecisionTargetsDistinct() =
         decisions.all { it != null } && decisions.distinctBy { it.targetId }.size == decisions.size
@@ -75,7 +75,7 @@ class UpdateMeetingReviewItemRequest(
         @field:Valid val taskChange: TaskChangeRequest? = null,
     ) {
         @JsonIgnore
-        @AssertTrue(message = "APPLY에는 업무 변경 초안이 필요하며 초안은 APPLY·KEEP에서만 받습니다.")
+        @AssertTrue(message = "{heymoa.review.taskDraft}")
         fun isTaskChangeAllowed() = (decision != MeetingSuggestionDecision.APPLY || taskChange != null) &&
             (
                 taskChange == null ||
@@ -99,7 +99,7 @@ class UpdateMeetingReviewItemRequest(
 
     data class AssigneeValueRequest(@param:JsonProperty(required = true) val value: AssigneeRequest?) {
         @JsonIgnore
-        @AssertTrue(message = "사람 담당은 id, 회의 라벨 담당은 label만 가집니다.")
+        @AssertTrue(message = "{heymoa.assignee.idOrLabel}")
         fun isShapeValid() = value?.isShapeValid() != false
     }
 

@@ -32,7 +32,7 @@ import kotlin.reflect.KClass
 @Constraint(validatedBy = [TrimmedSizeValidator::class])
 annotation class TrimmedSize(
     val max: Int,
-    val message: String = "길이가 상한을 넘습니다.",
+    val message: String = "{heymoa.TrimmedSize.message}",
     val groups: Array<KClass<*>> = [],
     val payload: Array<KClass<out Payload>> = [],
 )

@@ -31,6 +31,6 @@ class RestAuthenticationEntryPoint(private val appResponseWriter: AppResponseWri
             authException.javaClass.simpleName,
         )
 
-        appResponseWriter.writeError(response, AppErrorType.UNAUTHORIZED)
+        appResponseWriter.writeError(request, response, AppErrorType.UNAUTHORIZED)
     }
 }

@@ -8,7 +8,7 @@ import jakarta.validation.constraints.AssertTrue
 /** 사람이 고른 담당. 사람은 `{type: USER|GUEST, id}`, 회의 라벨은 `{type: SPEAKER_LABEL, label}` 이고 노트는 경로가 정한다. */
 data class AssigneeRequest(val type: AssigneeType, val id: String? = null, val label: String? = null) {
     @JsonIgnore
-    @AssertTrue(message = "사람 담당은 id, 회의 라벨 담당은 label 만 가집니다.")
+    @AssertTrue(message = "{heymoa.assignee.idOrLabel}")
     fun isShapeValid() = when (type) {
         AssigneeType.USER, AssigneeType.GUEST -> id != null && label == null
         AssigneeType.SPEAKER_LABEL -> id == null && !label.isNullOrBlank() && label.length <= MAX_LABEL_LENGTH

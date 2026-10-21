@@ -26,6 +26,6 @@ class RestAccessDeniedHandler(private val appResponseWriter: AppResponseWriter) 
             accessDeniedException.javaClass.simpleName,
         )
 
-        appResponseWriter.writeError(response, AppErrorType.FORBIDDEN)
+        appResponseWriter.writeError(request, response, AppErrorType.FORBIDDEN)
     }
 }
