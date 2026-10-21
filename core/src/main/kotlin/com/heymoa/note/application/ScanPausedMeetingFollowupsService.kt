@@ -32,6 +32,7 @@ class ScanPausedMeetingFollowupsService(
     private val properties: MeetingFollowupProperties,
     private val metrics: MeetingFollowupMetrics,
     private val testTraffic: TestTraffic,
+    private val requesters: ResolveMeetingAnalysisRequesterHandler,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -95,8 +96,8 @@ class ScanPausedMeetingFollowupsService(
                 utterances.percentile(90),
                 utterances.lastOrNull() ?: 0,
             ).joinToString(","),
-            // TODO(APP-1306): 분석 요청자 해석기가 생기면 그것으로 센다. 지금은 회의 시작자가 현재 멤버인지로 근사한다
-            eligible.count { !it.starterIsMember },
+            // 자동 분석·자동 종료와 같은 해소기로 센다(APP-1306). 시험 모드에서만 후보마다 푼다
+            eligible.count { requesters.resolve(it.noteId) == null },
             mailsPerUserDay(eligible, now),
             resumeConflictRates(now),
         )

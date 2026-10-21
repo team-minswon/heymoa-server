@@ -30,6 +30,7 @@ class ScanPausedMeetingFollowupsServiceIT(
     private val properties: MeetingFollowupProperties,
     private val metrics: MeetingFollowupMetrics,
     private val jdbc: JdbcTemplate,
+    private val requesters: ResolveMeetingAnalysisRequesterHandler,
 ) : AbstractIntegrationTest() {
     // 목 14:00 KST. 처음 실제로 켜면 eligible_since 는 3영업일 전인 월 14:00 이다
     private val now = kst("2026-10-22T14:00")
@@ -239,6 +240,7 @@ class ScanPausedMeetingFollowupsServiceIT(
         properties.copy(dryRun = dryRun, workspaces = workspaces),
         metrics,
         testTraffic,
+        requesters,
         Clock.fixed(at, SERVICE_ZONE),
     )()
 

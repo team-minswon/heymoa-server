@@ -5,6 +5,7 @@ import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.ResolveMeetingAnalysisRequesterHandler
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.shared.infra.AnalysisRequestMetrics

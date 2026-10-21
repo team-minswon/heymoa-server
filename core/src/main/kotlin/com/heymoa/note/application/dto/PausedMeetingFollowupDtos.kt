@@ -14,11 +14,6 @@ data class PausedMeetingCandidate(
     /** 그 세션 시작자, 없으면 회의 시작자. */
     val recipientUserId: String?,
     val utteranceCount: Long,
-    /**
-     * 회의 시작자가 지금 그 워크스페이스 멤버인가. 분석 요청자 조건의 근사다 — 요청자를 현재 멤버로 풀어 주는 해석기(APP-1306)가
-     * 생기면 그것으로 바꾼다.
-     */
-    val starterIsMember: Boolean,
 )
 
 data class NewPausedMeetingFollowup(

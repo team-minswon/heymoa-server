@@ -1,4 +1,4 @@
-package com.heymoa.analysis.application
+package com.heymoa.note.application
 
 import com.heymoa.note.domain.Note
 import com.heymoa.shared.application.ProjectReader
@@ -15,14 +15,19 @@ import org.springframework.stereotype.Component
  * 후보 순서는 회의 시작자 → 녹음을 시작한 마지막 세션의 시작자 → 가장 먼저 들어온 관리자이고, 모두 지금 멤버여야 합니다.
  * 접수를 잡을 때마다 다시 풉니다. 앞서 풀어 둔 값을 재사용하지 않습니다. 풀린 사람이 직후에 떠나면 접수는 거절되고,
  * 현재 멤버가 다시 요청하는 것이 정상 경로입니다. 제품 사건의 사람이 실제로 누르지 않은 멤버가 될 수 있습니다.
+ *
+ * 분석 접수와 중지 회의 후속(시험 모드의 요청자 조건, 리마인더 예고·자동 종료 재판정)이 같은 해소기를 쓰도록 노트 쪽에 둡니다.
  */
 @Component
 class ResolveMeetingAnalysisRequesterHandler(
+    private val notes: NoteRepository,
     private val projects: ProjectReader,
     private val members: WorkspaceMemberRepository,
     private val sessions: TranscriptionSessionRepository,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    fun resolve(noteId: String): String? = notes.findById(noteId)?.let(::resolve)
 
     /** 풀 수 없으면 null 입니다. 이때 자동 분석·자동 종료·자동 종료 예고를 하지 않습니다. */
     fun resolve(note: Note): String? {

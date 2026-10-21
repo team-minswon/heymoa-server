@@ -23,10 +23,7 @@ class PausedMeetingFollowupRepositoryImpl(private val jdbcTemplate: JdbcTemplate
         """
             select n.id as note_id, p.workspace_id, last.id as session_id, last.ended_at,
                    coalesce(last.started_by_user_id, n.meeting_started_by_user_id) as recipient_user_id,
-                   (select count(*) from transcript_segments t where t.note_id = n.id) as utterance_count,
-                   exists (select 1 from workspace_members m
-                           where m.workspace_id = p.workspace_id and m.user_id = n.meeting_started_by_user_id)
-                     as starter_is_member
+                   (select count(*) from transcript_segments t where t.note_id = n.id) as utterance_count
             from notes n
             join projects p on p.id = n.project_id
             join lateral (
@@ -50,7 +47,6 @@ class PausedMeetingFollowupRepositoryImpl(private val jdbcTemplate: JdbcTemplate
             pausedAt = rs.instant("ended_at"),
             recipientUserId = rs.getString("recipient_user_id"),
             utteranceCount = rs.getLong("utterance_count"),
-            starterIsMember = rs.getBoolean("starter_is_member"),
         )
     }
 

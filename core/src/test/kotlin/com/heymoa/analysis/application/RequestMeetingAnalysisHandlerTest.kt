@@ -2,6 +2,7 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.ResolveMeetingAnalysisRequesterHandler
 import com.heymoa.note.domain.Note
 import com.heymoa.shared.infra.AnalysisRequestMetrics
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
