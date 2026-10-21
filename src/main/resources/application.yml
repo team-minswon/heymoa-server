@@ -265,7 +265,7 @@ transcription:
     # 모델을 v5 밖으로 내리면 endpoint 의 latency-adjustment-level·sensitivity 를 비워야 기동한다
     model: ${SONIOX_MODEL:stt-rt-v5}
     # 한영 혼용은 둘 다 넣는다. 쉼표로 나눈다
-    language-hints: ${SONIOX_LANGUAGE_HINTS:ko,en}
+    language-hints: ${SONIOX_LANGUAGE_HINTS:ko}
     # true 면 힌트 밖 언어로 옮기지 않는다
     language-hints-strict: ${SONIOX_LANGUAGE_HINTS_STRICT:}
     enable-language-identification: ${SONIOX_ENABLE_LANGUAGE_IDENTIFICATION:true}

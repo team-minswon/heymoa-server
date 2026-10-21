@@ -120,7 +120,7 @@ data class TranscriptionProperties(
          * 아무것도 안 보낸다면 긴 침묵마다 헛재연결이 난다. 진짜 업체로 재기 전까지 넉넉히 둔다.
          */
         val responseTimeout: Duration = Duration.ofSeconds(15),
-        val languageHints: List<String> = listOf("ko", "en"),
+        val languageHints: List<String> = listOf("ko"),
         val languageHintsStrict: Boolean? = null,
         val enableLanguageIdentification: Boolean = true,
         /**
