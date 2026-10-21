@@ -24,7 +24,7 @@ rule [`docs-layout`](rules/docs-layout.md)이 하네스 안에 설계 문서를 
 
 | skill | 언제 |
 |---|---|
-| [`pr-flow`](skills/pr-flow/SKILL.md) | 워크트리를 파고, PR을 올리고, 병합할 때. 계약 미러가 같이 움직여야 하는 자리 |
+| [`pr-flow`](skills/pr-flow/SKILL.md) | 워크트리를 파고, 여러 이슈를 PR 하나로 올리고, 병합할 때. 계약 미러가 같이 움직여야 하는 자리, 운영 DB·배포를 건드리지 않는 선 |
 | [`code-review`](skills/code-review/SKILL.md) | 리뷰할 때. codex와 리뷰 subagent가 같이 씁니다. 리뷰 방법의 원본이고 루트 `AGENTS.md`는 여기로 보내기만 합니다 |
 
 ## hook은 두지 않습니다
