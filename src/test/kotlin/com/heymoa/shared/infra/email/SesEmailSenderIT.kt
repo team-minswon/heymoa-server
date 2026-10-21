@@ -55,6 +55,33 @@ class SesEmailSenderIT {
         assertThat(simple.path("Subject").path("Data").asString()).isEqualTo("제목 INVITATION")
         assertThat(simple.path("Body").path("Text").path("Data").asString()).isEqualTo("본문")
         assertThat(simple.path("Body").path("Html").path("Data").asString()).isEqualTo("<p>본문</p>")
+        assertThat(simple.path("Headers").isMissingNode).isTrue()
+    }
+
+    @Test
+    fun `헤더가 있는 메일은 단순 형식에 수신거부 원클릭 헤더를 순서대로 싣는다`() {
+        val request = send(
+            Message(
+                MailKind.INVITATION,
+                headers = linkedMapOf(
+                    "List-Unsubscribe" to "<https://api.heymoa.app/v1/mail/unsubscribe?t=a.b.c>",
+                    "List-Unsubscribe-Post" to "List-Unsubscribe=One-Click",
+                ),
+            ),
+        )
+
+        val headers = request.path("Content").path("Simple").path("Headers")
+        assertThat(
+            (0 until headers.size()).map {
+                headers[it].path("Name").asString() to
+                    headers[it].path("Value").asString()
+            },
+        ).isEqualTo(
+            listOf(
+                "List-Unsubscribe" to "<https://api.heymoa.app/v1/mail/unsubscribe?t=a.b.c>",
+                "List-Unsubscribe-Post" to "List-Unsubscribe=One-Click",
+            ),
+        )
     }
 
     @Test
@@ -134,6 +161,7 @@ class SesEmailSenderIT {
         override val replyTo: String? = null,
         override val fromName: String? = null,
         override val attachments: List<EmailAttachment> = emptyList(),
+        override val headers: Map<String, String> = emptyMap(),
     ) : EmailMessage {
         override val referenceId = "0HZXEC1MK6P2Z"
         override val to = TO

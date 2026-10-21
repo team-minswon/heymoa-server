@@ -136,6 +136,14 @@ email:
   enabled: ${INVITATION_EMAIL_ENABLED:false}
   from: no-reply@heymoa.app
   region: ap-northeast-2
+  # 수신거부 링크의 서명 키(APP-1311). JWT·OAuth state 와 나눈 새 비밀이다. 운영 값은 Secrets Manager 에 등록하고 태스크 정의에
+  # 이어야 한다(등록 + 태스크 정의 수정 + 새 태스크 정의 배포가 한 묶음). 비어 있으면 선택 메일의 링크를 만들지 못하고 모든 링크를
+  # 거절한다 — 선택 메일(APP-1315)을 켜기 전에 넣는다. 회전은 key-id 를 올리고 key 를 바꾼다(이전 링크는 모두 죽는다).
+  # 프로필 문서에는 email.* 를 두지 않는다(ApplicationYamlTest). 로컬에서 링크를 만들려면 환경변수로 키를 준다.
+  unsubscribe:
+    key-id: ${MAIL_UNSUBSCRIBE_KEY_ID:1}
+    key: ${MAIL_UNSUBSCRIBE_SIGNING_KEY:}
+    api-base-url: ${app.api.base-url}
 
 invitation:
   # 초대 하나가 메일 한 통이다(APP-776). 같은 사람 → 같은 주소는 좁게, 주소 하나가 받는 전체는 넉넉하게 —

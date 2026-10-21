@@ -16,6 +16,8 @@ internal object OperationNormalizer {
         OperationKey("/v1/auth/refresh", "post"),
         OperationKey("/v1/auth/logout", "post"),
         OperationKey("/v1/integrations/{provider}/callback", "get"),
+        OperationKey("/v1/mail/unsubscribe", "get"),
+        OperationKey("/v1/mail/unsubscribe", "post"),
     )
 
     private val refreshTokenCookieOperations = setOf(

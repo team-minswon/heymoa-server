@@ -14,11 +14,17 @@ import org.springframework.stereotype.Repository
 @Repository
 class NotificationSettingsRepositoryImpl(private val jdbcTemplate: JdbcTemplate) : NotificationSettingsRepository {
     override fun find(userId: String): NotificationSettings {
-        val mutes = jdbcTemplate.query(
-            "select mute_all, mute_email from notification_settings where user_id = ?",
-            { rs, _ -> rs.getBoolean("mute_all") to rs.getBoolean("mute_email") },
+        val row = jdbcTemplate.query(
+            "select mute_all, mute_email, unsubscribe_token_version from notification_settings where user_id = ?",
+            { rs, _ ->
+                NotificationSettings(
+                    rs.getBoolean("mute_all"),
+                    rs.getBoolean("mute_email"),
+                    unsubscribeTokenVersion = rs.getInt("unsubscribe_token_version"),
+                )
+            },
             userId,
-        ).firstOrNull() ?: (false to false)
+        ).firstOrNull() ?: NotificationSettings()
         val kinds = NotificationKind.entries.associateBy { it.name }
         val choices = jdbcTemplate.query(
             "select type, channel, enabled from notification_preferences where user_id = ?",
@@ -29,7 +35,7 @@ class NotificationSettingsRepositoryImpl(private val jdbcTemplate: JdbcTemplate)
             },
             userId,
         ).filterNotNull().toMap()
-        return NotificationSettings(mutes.first, mutes.second, choices)
+        return row.copy(choices = choices)
     }
 
     override fun saveMutes(userId: String, muteAll: Boolean, muteEmail: Boolean) {
