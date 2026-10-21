@@ -95,6 +95,22 @@ class InvitationEmailContentTest :
             }
         }
 
+        describe("이름이 「워크스페이스」로 끝날 때") {
+            val named = email(workspaceName = "한지원's 워크스페이스")
+
+            it("HTML 본문은 「워크스페이스」를 덧붙이지 않는다") {
+                val html = content.html(named)
+                html shouldContain "<span>한지원&#39;s 워크스페이스</span>에 초대했습니다."
+                html shouldNotContain "워크스페이스</span> 워크스페이스"
+            }
+            it("평문 본문은 「워크스페이스」를 덧붙이지 않는다") {
+                content.text(named) shouldContain "회원님을 한지원's 워크스페이스에 초대했습니다."
+            }
+            it("미리보기 줄도 한 번만 쓴다") {
+                content.html(named) shouldNotContain "워크스페이스 워크스페이스"
+            }
+        }
+
         describe("만료 안내") {
             it("HTML은 만료를 실제 시각(KST)으로 알린다 — '1일 후'로는 언제까지인지 알 수 없다") {
                 // 2026-08-04T00:00:00Z = KST 8월 4일 오전 9시

@@ -44,6 +44,7 @@ class InvitationEmailContent(private val templateEngine: SpringTemplateEngine) :
         val context = MailLayout.context(preheader, ACTION_LABEL, acceptUrl(email), MailFooter.Required).apply {
             setVariable("workspaceName", email.workspaceName)
             setVariable("inviterName", email.inviterName)
+            setVariable("workspaceSuffix", needsWorkspaceSuffix(email.workspaceName))
             setVariable("expiresAt", expiresAtText(email))
         }
         // 앞머리의 파서 주석이 남기고 간 빈 줄을 턴다
@@ -59,7 +60,7 @@ class InvitationEmailContent(private val templateEngine: SpringTemplateEngine) :
      */
     fun text(email: InvitationEmail): String =
         """
-        ${singleLine(email.inviterName)}님이 회원님을 ${singleLine(email.workspaceName)} 워크스페이스에 초대했습니다.
+        ${singleLine(email.inviterName)}님이 회원님을 ${workspaceLabel(email.workspaceName)}에 초대했습니다.
         초대를 수락하면 바로 참여할 수 있습니다.
 
         아래 주소를 열어 초대를 수락하세요.
@@ -68,6 +69,12 @@ class InvitationEmailContent(private val templateEngine: SpringTemplateEngine) :
         이 링크는 ${expiresAtText(email)}에 만료됩니다.
         본인이 요청하지 않았다면 무시하세요.
         """.trimIndent() + "\n\n" + MailLayout.textFooter(MailFooter.Required)
+
+    /** 본문은 「{이름} 워크스페이스에」로 쓰되, 이름이 이미 그 말로 끝나면 덧붙이지 않는다(두 번 반복되지 않게). */
+    private fun needsWorkspaceSuffix(name: String) = !singleLine(name).trimEnd().endsWith(WORKSPACE)
+
+    private fun workspaceLabel(name: String) =
+        if (needsWorkspaceSuffix(name)) "${singleLine(name)} $WORKSPACE" else singleLine(name)
 
     private fun acceptUrl(email: InvitationEmail) = WebLinks.fromMail(email.acceptUrl, kind)
 
@@ -90,6 +97,7 @@ class InvitationEmailContent(private val templateEngine: SpringTemplateEngine) :
     companion object {
         const val TEMPLATE = "email/invitation"
         private const val ACTION_LABEL = "초대 수락하기"
+        private const val WORKSPACE = "워크스페이스"
 
         /** 지금 제품이 한국어 사용자만 상대하므로 만료 시각도 KST로 읽는다. */
         private val DISPLAY_ZONE = ZoneId.of("Asia/Seoul")
