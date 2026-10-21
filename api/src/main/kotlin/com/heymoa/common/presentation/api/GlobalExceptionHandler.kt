@@ -58,6 +58,7 @@ import com.heymoa.note.application.exception.NoteShareMailRateLimitedException
 import com.heymoa.note.application.exception.NoteShareMailTooManyRecipientsException
 import com.heymoa.note.application.exception.ParticipantNotInNoteException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
+import com.heymoa.notification.application.exception.NotificationPreferenceNotChangeableException
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
 import com.heymoa.project.application.exception.ProjectAnalysisRequestNotFoundException
 import com.heymoa.project.application.exception.ProjectAnalysisRequestSupersededException
@@ -406,6 +407,9 @@ class GlobalExceptionHandler {
         is AgentChatStreamGoneException -> AppErrorType.AGENT_CHAT_STREAM_GONE
 
         is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
+
+        // 화면은 필수·미제공 채널의 스위치를 보이지 않는다. 오면 요청이 틀린 것이라 따로 처리할 코드가 없다
+        is NotificationPreferenceNotChangeableException -> AppErrorType.BAD_REQUEST
 
         is ApprovalNotFoundException -> AppErrorType.APPROVAL_NOT_FOUND
 

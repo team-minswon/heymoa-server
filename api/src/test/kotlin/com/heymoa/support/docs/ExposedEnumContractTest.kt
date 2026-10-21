@@ -25,6 +25,8 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.NoteShareMailInclude
 import com.heymoa.note.domain.NoteShareMailRecipientStatus
 import com.heymoa.note.presentation.api.dto.NoteResultMailResponse
+import com.heymoa.notification.domain.NotificationChannel
+import com.heymoa.notification.domain.NotificationKind
 import com.heymoa.notification.domain.NotificationType
 import com.heymoa.project.application.dto.KnowledgeTraversalStop
 import com.heymoa.project.application.dto.NoteDeletionReconnectionResult
@@ -184,6 +186,12 @@ class ExposedEnumContractTest {
         // APP-1276: 필수 동의 문서 — 웹의 로그인 동의 체크박스와 짝
         assertThat(names<ConsentDocumentType>()).containsExactly("PRIVACY", "TERMS")
         assertThat(names<NotificationType>()).containsExactly("WORKSPACE_INVITATION")
+        assertThat(names<NotificationKind>()).containsExactly(
+            "WORKSPACE_INVITATION",
+            "MEETING_PAUSED_REMINDER",
+            "MEETING_AUTO_ENDED",
+        )
+        assertThat(names<NotificationChannel>()).containsExactly("WEB", "EMAIL")
         assertThat(names<ProposalKind>()).containsExactly(
             "AGENDA",
             "DECISION",
