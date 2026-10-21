@@ -20,6 +20,7 @@ presentation/api/ApiLocaleResolver.kt api all-domains
 presentation/api/ClientIp.kt api all-domains
 presentation/api/GlobalExceptionHandler.kt api all-domains
 presentation/api/logging/MdcRequestFilter.kt api all-domains
+presentation/api/logging/UnsubscribeTokenTraceFilter.kt api notification
 presentation/api/response/AppErrorBody.kt api all-domains
 presentation/api/response/AppErrorDetail.kt api all-domains
 presentation/api/response/AppErrorType.kt api all-domains

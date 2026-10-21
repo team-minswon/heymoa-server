@@ -16,6 +16,7 @@ import software.amazon.awssdk.services.sesv2.model.Attachment
 import software.amazon.awssdk.services.sesv2.model.AttachmentContentDisposition
 import software.amazon.awssdk.services.sesv2.model.AttachmentContentTransferEncoding
 import software.amazon.awssdk.services.sesv2.model.BadRequestException
+import software.amazon.awssdk.services.sesv2.model.MessageHeader
 import software.amazon.awssdk.services.sesv2.model.MessageRejectedException
 import java.time.Duration
 import java.util.Base64
@@ -87,6 +88,14 @@ class SesEmailSender(
                             // 받지 않고, 대체본이 있는 메일에 스팸 필터가 더 낮은 점수를 준다
                             content.html?.let { html -> body.html { it.data(html).charset(Charsets.UTF_8.name()) } }
                             body.text { it.data(content.text).charset(Charsets.UTF_8.name()) }
+                        }
+                        // 헤더가 있는 메일(선택 메일의 수신거부 원클릭)에만 싣습니다. 순서를 지킵니다 — List-Unsubscribe 가 먼저입니다
+                        if (email.headers.isNotEmpty()) {
+                            simple.headers(
+                                email.headers.map { (name, value) ->
+                                    MessageHeader.builder().name(name).value(value).build()
+                                },
+                            )
                         }
                         // 첨부가 있는 메일에만 싣습니다 — 빈 목록을 명시해 보내지 않습니다
                         if (email.attachments.isNotEmpty()) {

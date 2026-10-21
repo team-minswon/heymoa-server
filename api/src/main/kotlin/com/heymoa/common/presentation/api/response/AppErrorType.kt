@@ -293,6 +293,18 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
     // notification
     NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다.", "We couldn't find this notification."),
 
+    // 메일 수신거부 링크(APP-1311). 서명·키·종류·무효화 중 무엇이 틀렸는지는 응답에 싣지 않는다 — 화면은 「유효하지 않은 링크」 하나로 안내한다
+    UNSUBSCRIBE_LINK_INVALID(
+        HttpStatus.BAD_REQUEST,
+        "유효하지 않은 수신거부 링크입니다. 알림 설정에서 메일을 끌 수 있습니다.",
+        "This unsubscribe link isn't valid. You can turn off emails in notification settings.",
+    ),
+    UNSUBSCRIBE_RATE_LIMITED(
+        HttpStatus.TOO_MANY_REQUESTS,
+        "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+        "Too many requests. Please try again in a moment.",
+    ),
+
     // agent chat
     AGENT_CHAT_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅 세션을 찾을 수 없습니다.", "We couldn't find this chat."),
 

@@ -19,6 +19,12 @@ interface EmailMessage {
 
     /** 비우면 첨부 없이 지금까지와 같은 형식으로 나갑니다. */
     val attachments: List<EmailAttachment> get() = emptyList()
+
+    /**
+     * 메시지 헤더(이름 → 값). 선택 메일의 수신거부 원클릭 헤더(`UnsubscribeLinks.headers`, APP-1311)를 싣는다.
+     * 비우면 헤더 없이 지금까지와 같은 요청이 나간다. SES 가 정하는 헤더(From·To·Subject 등)는 넣지 않는다.
+     */
+    val headers: Map<String, String> get() = emptyMap()
 }
 
 /** 메일에 붙는 파일 하나입니다. 파일 이름과 형식은 서버가 정한 값만 싣습니다 — 클라이언트가 보낸 이름을 쓰지 않습니다. */

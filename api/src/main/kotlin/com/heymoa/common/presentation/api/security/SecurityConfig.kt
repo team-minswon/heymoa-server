@@ -153,6 +153,9 @@ class SecurityConfig(
                 // 외부(pyannote)가 부른다. internal 체인은 토큰 필터가 막으므로 여기다.
                 // **서명 검증이 유일한 문지기다** — 경로가 공개라 아무나 POST 할 수 있다
                 authorize(HttpMethod.POST, "/v1/webhooks/pyannote", permitAll)
+                // 메일 수신거부(APP-1311). 로그인 없이 메일 앱과 확인 화면이 부른다. **서명 토큰이 유일한 문지기다**
+                authorize(HttpMethod.GET, "/v1/mail/unsubscribe", permitAll)
+                authorize(HttpMethod.POST, "/v1/mail/unsubscribe", permitAll)
                 authorize(anyRequest, authenticated)
             }
         }

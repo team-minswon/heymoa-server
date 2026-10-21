@@ -111,10 +111,12 @@ import com.heymoa.note.application.UpdateNoteContextService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.notification.application.ChangeNotificationMutesService
 import com.heymoa.notification.application.ChangeNotificationPreferenceService
+import com.heymoa.notification.application.GetMailUnsubscribeService
 import com.heymoa.notification.application.GetNotificationSettingsService
 import com.heymoa.notification.application.GetNotificationsService
 import com.heymoa.notification.application.MarkNotificationReadService
 import com.heymoa.notification.application.ResetNotificationSettingsService
+import com.heymoa.notification.application.UnsubscribeMailService
 import com.heymoa.project.application.ApproveMeetingReviewService
 import com.heymoa.project.application.CreateProjectService
 import com.heymoa.project.application.CreateProjectTaskService
@@ -309,6 +311,8 @@ import tools.jackson.databind.ObjectMapper
         ChangeNotificationMutesService::class,
         ChangeNotificationPreferenceService::class,
         ResetNotificationSettingsService::class,
+        GetMailUnsubscribeService::class,
+        UnsubscribeMailService::class,
         GetProjectAnalysisRequestBodyService::class,
         GetNoteDeletionReconnectionService::class,
         ReceiveNoteDeletionReconnectionService::class,

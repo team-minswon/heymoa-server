@@ -34,6 +34,8 @@ dependencies {
     implementation("software.amazon.awssdk:sesv2")
     implementation(platform(libs.spring.cloud.aws.bom))
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
+    // 수신거부 경로의 서버 스팬에서 토큰 쿼리를 지운다(APP-1311). 버전은 Boot BOM, 실행 중 구현은 OTel 자바 에이전트가 잇는다
+    implementation("io.opentelemetry:opentelemetry-api")
 }
 
 // ── 테스트: 문서화·MVC 슬라이스 (APP-965). 서버 전체 컨텍스트가 아니라 `@WebMvcTest` 한 벌이라 DB·컨테이너가 필요 없다 ──

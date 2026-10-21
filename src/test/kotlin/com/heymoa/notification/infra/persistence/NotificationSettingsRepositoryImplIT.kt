@@ -98,7 +98,7 @@ class NotificationSettingsRepositoryImplIT(
         val once = repository.find(userId)
         repository.reset(userId)
 
-        assertThat(once).isEqualTo(NotificationSettings())
+        assertThat(once).isEqualTo(NotificationSettings(unsubscribeTokenVersion = 3))
         assertThat(repository.find(userId)).isEqualTo(once)
         assertThat(once.receives(WORKSPACE_INVITATION, WEB)).isTrue()
         assertThat(once.receives(WORKSPACE_INVITATION, EMAIL)).isTrue()

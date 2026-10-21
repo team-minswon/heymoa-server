@@ -3,11 +3,13 @@ package com.heymoa.notification.domain
 /**
  * 한 사용자의 알림 설정. [choices] 에는 사용자가 고른 (종류, 채널) 값만 있고, 없으면 정책 표의 기본값이다.
  * 두 전체 끄기는 [choices] 를 지우지 않고 가려서, 풀면 이전 선택이 그대로 돌아온다.
+ * [unsubscribeTokenVersion] 은 수신거부 링크의 사용자별 무효화 번호다(APP-1311). 토큰의 번호와 다르면 그 링크를 거절한다.
  */
 data class NotificationSettings(
     val muteAll: Boolean = false,
     val muteEmail: Boolean = false,
     val choices: Map<Pair<NotificationKind, NotificationChannel>, Boolean> = emptyMap(),
+    val unsubscribeTokenVersion: Int = 0,
 ) {
     /** 사용자의 선택(전체 끄기 반영 전). 필수는 켜짐, 제공하지 않는 채널은 꺼짐, 설정을 공유하는 종류는 주인 종류의 선택이다. */
     fun choice(kind: NotificationKind, channel: NotificationChannel): Boolean {

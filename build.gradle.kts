@@ -114,6 +114,8 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation(libs.mockwebserver)
     testImplementation(libs.rest.assured)
+    // 수신거부 경로의 스팬에서 토큰 쿼리를 지우는지 본다(UnsubscribeTokenTraceFilterTest, APP-1311). 버전은 Boot BOM
+    testImplementation("io.opentelemetry:opentelemetry-sdk-testing")
 }
 
 // ── REST 계약 (`./gradlew clean openapi3`) ───────────────────────────────────────

@@ -57,6 +57,8 @@ import com.heymoa.note.application.exception.NoteShareMailNotPdfException
 import com.heymoa.note.application.exception.NoteShareMailRateLimitedException
 import com.heymoa.note.application.exception.NoteShareMailTooManyRecipientsException
 import com.heymoa.note.application.exception.ParticipantNotInNoteException
+import com.heymoa.notification.application.exception.InvalidUnsubscribeTokenException
+import com.heymoa.notification.application.exception.MailUnsubscribeRateLimitedException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.notification.application.exception.NotificationPreferenceNotChangeableException
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
@@ -200,6 +202,17 @@ class GlobalExceptionHandler {
                 )
 
             e is InvalidRefreshTokenException ->
+                log.info(
+                    "요청 거절: exception={}, reason={}, status={}, method={}, uri={}",
+                    exception,
+                    e.reason,
+                    status,
+                    request.method,
+                    request.requestURI,
+                )
+
+            // 경로만 싣는다 — 토큰은 쿼리에 있어 uri 에 안 실린다
+            e is InvalidUnsubscribeTokenException ->
                 log.info(
                     "요청 거절: exception={}, reason={}, status={}, method={}, uri={}",
                     exception,
@@ -407,6 +420,10 @@ class GlobalExceptionHandler {
         is AgentChatStreamGoneException -> AppErrorType.AGENT_CHAT_STREAM_GONE
 
         is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
+
+        is InvalidUnsubscribeTokenException -> AppErrorType.UNSUBSCRIBE_LINK_INVALID
+
+        is MailUnsubscribeRateLimitedException -> AppErrorType.UNSUBSCRIBE_RATE_LIMITED
 
         // 화면은 필수·미제공 채널의 스위치를 보이지 않는다. 오면 요청이 틀린 것이라 따로 처리할 코드가 없다
         is NotificationPreferenceNotChangeableException -> AppErrorType.BAD_REQUEST
