@@ -9,7 +9,7 @@
     <span th:text="${workspaceName}">제품팀</span>에 초대합니다
   </h1>
   <p class="mail-text" style="margin:12px 0 0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:14px;line-height:1.8;color:#44403c">
-    <span th:text="${inviterName}">관리자</span>님이 회원님을 이 워크스페이스로 부릅니다.<br>수락하면 바로 합류합니다.
+    <span th:text="${inviterName}">관리자</span>님이 회원님을 <span th:text="${workspaceName}">제품팀</span> 워크스페이스에 초대했습니다.<br>초대를 수락하면 바로 참여할 수 있습니다.
   </p>
   <p class="mail-muted" style="margin:18px 0 0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:12px;line-height:1.75;color:#6b6560">
     <span style="white-space:nowrap" th:text="${expiresAt}">8월 4일 오전 9시</span>에 만료됩니다.<br>본인이 요청하지 않았다면 무시하세요.

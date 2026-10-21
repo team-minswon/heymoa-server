@@ -1,7 +1,9 @@
 package com.heymoa.note.infra.email
 
 import com.heymoa.note.application.NoteResultEmail
+import com.heymoa.shared.infra.email.MailLayout
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.thymeleaf.spring6.SpringTemplateEngine
@@ -42,6 +44,17 @@ class NoteResultEmailContentTest :
             rendered.text shouldContain "요청자님의 요청으로 보낸 메일입니다"
             rendered.html!! shouldContain "요청자님의 요청으로 보낸 메일입니다"
             rendered.html!! shouldContain "보낸 메일입니다.</span><br><span>회신하면 요청자님에게 전달됩니다."
-            rendered.text shouldContain "보낸 메일입니다. 회신하면 요청자님에게 전달됩니다."
+            rendered.text shouldContain "보낸 메일입니다.\n회신하면 요청자님에게 전달됩니다."
+        }
+
+        it("공통 틀 위에 그리고 제목은 요청자가 정한 그대로다 — 회신을 받으므로 발신 전용·수신거부 문구가 없다") {
+            val rendered = content.render(email)
+
+            rendered.subject shouldBe "회의 결과"
+            rendered.html!! shouldContain "max-width:480px"
+            rendered.html!! shouldContain "white-space:pre-wrap"
+            rendered.html!! shouldContain ">노트 보기</a>"
+            listOf(MailLayout.NO_REPLY_NOTICE, MailLayout.REQUIRED_NOTICE, MailLayout.UNSUBSCRIBE_LABEL)
+                .forEach { (rendered.html + rendered.text) shouldNotContain it }
         }
     })

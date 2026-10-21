@@ -59,8 +59,8 @@ class InvitationEmailContent(private val templateEngine: SpringTemplateEngine) :
      */
     fun text(email: InvitationEmail): String =
         """
-        ${singleLine(email.inviterName)}님이 회원님을 HeyMoa의 ${singleLine(email.workspaceName)}에 초대했습니다.
-        수락하면 바로 합류합니다.
+        ${singleLine(email.inviterName)}님이 회원님을 ${singleLine(email.workspaceName)} 워크스페이스에 초대했습니다.
+        초대를 수락하면 바로 참여할 수 있습니다.
 
         아래 주소를 열어 초대를 수락하세요.
         ${acceptUrl(email)}

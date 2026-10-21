@@ -2,6 +2,7 @@ package com.heymoa.note.infra.email
 
 import com.heymoa.note.application.NoteShareEmail
 import com.heymoa.shared.application.email.EmailAttachment
+import com.heymoa.shared.infra.email.MailLayout
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -51,6 +52,16 @@ class NoteShareEmailContentTest :
             rendered.text shouldContain "회의명: 주간 회의"
             rendered.text shouldContain "일시: 2026년 10월 15일 오후 2시 30분"
             rendered.text shouldContain "회신하면 홍길동님에게 전달됩니다."
+        }
+
+        it("공통 틀 위에 그리고 버튼·수신거부·발신 전용 문구가 없다 — 첨부가 본문이고 회신은 요청자에게 간다") {
+            val rendered = content.render(email("확인 부탁드립니다"))
+
+            rendered.html!! shouldContain "max-width:480px"
+            rendered.html!! shouldNotContain "<a "
+            rendered.html!! shouldNotContain "<v:roundrect"
+            listOf(MailLayout.NO_REPLY_NOTICE, MailLayout.REQUIRED_NOTICE, MailLayout.UNSUBSCRIBE_LABEL)
+                .forEach { (rendered.html + rendered.text) shouldNotContain it }
         }
 
         it("메시지가 없으면 그 자리를 그리지 않는다") {

@@ -86,6 +86,22 @@ class MailLayoutTest :
             }
         }
 
+        describe("사람이 시작한 메일 푸터") {
+            val footer = MailFooter.OnBehalf(listOf("홍길동님이 보낸 메일입니다.", "회신하면 홍길동님에게 전달됩니다."))
+            val html = engine.process("email/layout-probe", MailLayout.context("p", null, null, footer))
+
+            it("보낸 사람·회신 문장만 적고 발신 전용·필수 안내·수신거부가 없다 — 회신을 받고, 외부인이 받을 수 있다") {
+                html shouldContain "<span>홍길동님이 보낸 메일입니다.</span><br><span>회신하면 홍길동님에게 전달됩니다.</span>"
+                listOf(MailLayout.NO_REPLY_NOTICE, MailLayout.REQUIRED_NOTICE, MailLayout.UNSUBSCRIBE_LABEL)
+                    .forEach { html shouldNotContain it }
+                MailLayout.textFooter(footer) shouldBe "---\n홍길동님이 보낸 메일입니다.\n회신하면 홍길동님에게 전달됩니다."
+            }
+            it("버튼 주소가 없으면 버튼을 그리지 않는다 — 첨부만 보내는 회의록 공유") {
+                hrefs(html) shouldBe emptyList()
+                html shouldNotContain "<v:roundrect"
+            }
+        }
+
         describe("버튼 아래 한 문장") {
             it("있으면 버튼 뒤에 한 번 그린다") {
                 val html = render(MailFooter.Required, afterAction)
@@ -139,7 +155,9 @@ class MailLayoutTest :
 
                 names shouldContainExactlyInAnyOrder setOf(
                     "title", "body", "preheader", "actionUrl", "actionLabel", "afterAction",
-                    "unsubscribeUrl", "footerKindNotice", "requiredNotice", "unsubscribeLabel", "noReplyNotice",
+                    "footerLines", "unsubscribeUrl", "unsubscribeLabel",
+                    // 푸터 문장 반복의 지역 변수
+                    "line", "at",
                 )
             }
         }
@@ -171,6 +189,15 @@ class MailLayoutTest :
             it("Outlook 에서 한글이 맑은 고딕으로 나온다") {
                 html shouldContain "'Malgun Gothic','맑은 고딕',sans-serif"
                 html shouldContain "h1{font-family:'Malgun Gothic',Arial,sans-serif !important}"
+            }
+            it("로고도 본문과 같은 고딕 굵은 글씨다 — 웹폰트가 없는 클라이언트에서 기기 기본 세리프로 바뀌지 않게") {
+                val logo = checkNotNull(Regex("<td[^>]*>HeyMoa</td>").find(html)).value
+
+                logo shouldContain
+                    "font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif"
+                logo shouldContain "font-weight:700"
+                html shouldNotContain "Garamond"
+                html shouldNotContain "Georgia"
             }
             it("본문 템플릿이 쓸 다크 모드 클래스(표 선·강조 상자)가 있다") {
                 html shouldContain ".mail-line { border-color:#292524 !important; }"
