@@ -1,0 +1,32 @@
+package com.heymoa.notification.domain
+
+import com.heymoa.notification.domain.NotificationChannel.EMAIL
+import com.heymoa.notification.domain.NotificationChannel.WEB
+import com.heymoa.notification.domain.NotificationPolicy.Category
+import com.heymoa.notification.domain.NotificationPolicy.Nature
+import com.heymoa.shared.domain.MailKind
+
+/**
+ * 알림 설정과 발송 직전 확인이 쓰는 종류와 그 정책 표(PRO-67). 알림 행의 종류([NotificationType])와 달리 메일만 나가는 종류도
+ * 담는다. DB `notification_preferences.type` 에 이름으로 저장하고 CHECK 를 두지 않는다 — 표에서 빠진 이름의 행은 읽을 때 무시한다.
+ */
+enum class NotificationKind(val policy: NotificationPolicy) {
+    WORKSPACE_INVITATION(
+        NotificationPolicy.required(Category.WORKSPACE, Nature.ACTION_REQUIRED, setOf(WEB, EMAIL), MailKind.INVITATION),
+    ),
+
+    // 기본값 규칙의 명시 예외: 앱을 떠난 사람에게 알리는 것이 목적이라 메일이 기본 켜짐이다
+    MEETING_PAUSED_REMINDER(
+        NotificationPolicy.optional(
+            Category.MEETING,
+            Nature.INFORMATIONAL,
+            setOf(EMAIL),
+        ).copy(defaultOn = setOf(EMAIL)),
+    ),
+
+    // 자동 종료 안내 메일은 리마인더와 한 설정 항목(「중지된 회의 메일」)이다. 수신거부도 그 항목을 끈다
+    MEETING_AUTO_ENDED(
+        NotificationPolicy.optional(Category.MEETING, Nature.INFORMATIONAL, setOf(EMAIL))
+            .copy(defaultOn = setOf(EMAIL), settingOwner = MEETING_PAUSED_REMINDER),
+    ),
+}

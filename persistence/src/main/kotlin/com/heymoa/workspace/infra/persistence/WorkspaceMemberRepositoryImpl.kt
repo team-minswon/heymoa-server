@@ -30,4 +30,7 @@ class WorkspaceMemberRepositoryImpl(private val workspaceMemberJpaRepository: Wo
 
     override fun countByWorkspaceIdAndRole(workspaceId: String, role: WorkspaceMemberRole): Long =
         workspaceMemberJpaRepository.countByWorkspaceIdAndRole(workspaceId, role)
+
+    override fun findFirstUserIdByRole(workspaceId: String, role: WorkspaceMemberRole): String? =
+        workspaceMemberJpaRepository.findFirstByWorkspaceIdAndRoleOrderByCreatedAtAscIdAsc(workspaceId, role)?.userId
 }

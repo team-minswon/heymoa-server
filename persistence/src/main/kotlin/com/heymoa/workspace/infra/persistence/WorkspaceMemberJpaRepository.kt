@@ -11,4 +11,9 @@ interface WorkspaceMemberJpaRepository : JpaRepository<WorkspaceMemberEntity, St
     fun findUserIds(workspaceId: String, userIds: Collection<String>): List<String>
 
     fun countByWorkspaceIdAndRole(workspaceId: String, role: WorkspaceMemberRole): Long
+
+    fun findFirstByWorkspaceIdAndRoleOrderByCreatedAtAscIdAsc(
+        workspaceId: String,
+        role: WorkspaceMemberRole,
+    ): WorkspaceMemberEntity?
 }

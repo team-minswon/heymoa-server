@@ -7,4 +7,11 @@ enum class MailKind {
 
     /** 사용자가 회의록 PDF 를 첨부해 직접 고른 주소로 보내는 메일입니다. */
     NOTE_SHARE,
+    ;
+
+    /**
+     * 메일 링크의 `utm_campaign` 값입니다. 소문자에 낱말 사이는 `-` — docs `analytics-and-search.md` 4절의 UTM 규칙을 따르고,
+     * 이 프로젝트의 메일 종류 이름(밑줄)과 다르게 씁니다(PRO-67 risks 의 「`utm_campaign` 값 규칙」, APP-1304 에서 하이픈으로 정함).
+     */
+    val utmCampaign: String get() = name.lowercase().replace('_', '-')
 }

@@ -1,18 +1,23 @@
 package com.heymoa.workspace.infra.email
 
+import com.heymoa.shared.application.WebLinks
 import com.heymoa.shared.application.email.EmailContent
 import com.heymoa.shared.application.email.EmailMessage
 import com.heymoa.shared.application.email.RenderedEmail
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.domain.singleLine
+import com.heymoa.shared.infra.email.MailFooter
+import com.heymoa.shared.infra.email.MailLayout
 import com.heymoa.workspace.application.InvitationEmail
 import org.springframework.stereotype.Component
-import org.thymeleaf.context.Context
 import org.thymeleaf.spring6.SpringTemplateEngine
 import java.time.ZoneId
 
 /**
- * 초대 메일 제목·본문을 만든다. HTML 본문은 `templates/email/invitation.html` 이 그리고,
+ * 초대 메일 제목·본문을 만든다. HTML 본문은 공통 틀(`templates/email/layout.html`, [MailLayout]) 위에서
+ * `templates/email/invitation.html` 이 본문 자리만 그린다. 초대는 필수 메일이라 푸터에 설정·수신거부 링크가 없다.
+ * 수락 링크에는 고정 UTM 을 붙인다([WebLinks.fromMail]).
+ *
  * 워크스페이스 이름과 초대자 이름은 사용자 입력이라 `th:text`·`th:href` 가 이스케이프한다 —
  * 메일 안에 공격자 마크업이 실리면 안 된다.
  *
@@ -32,13 +37,13 @@ class InvitationEmailContent(private val templateEngine: SpringTemplateEngine) :
 
     /** 워크스페이스 이름 뒤에 "워크스페이스"를 붙이지 않는다 — 이름이 그 말로 끝나면 두 번 반복된다. */
     fun subject(email: InvitationEmail): String =
-        "${singleLine(email.inviterName)}님이 ${singleLine(email.workspaceName)}에 초대했습니다"
+        "${MailLayout.SUBJECT_PREFIX}${singleLine(email.inviterName)}님이 ${singleLine(email.workspaceName)}에 초대했습니다"
 
     fun html(email: InvitationEmail): String {
-        val context = Context().apply {
+        val preheader = "${singleLine(email.inviterName)}님이 ${singleLine(email.workspaceName)}에 초대했습니다."
+        val context = MailLayout.context(preheader, ACTION_LABEL, acceptUrl(email), MailFooter.Required).apply {
             setVariable("workspaceName", email.workspaceName)
             setVariable("inviterName", email.inviterName)
-            setVariable("acceptUrl", email.acceptUrl)
             setVariable("expiresAt", expiresAtText(email))
         }
         // 앞머리의 파서 주석이 남기고 간 빈 줄을 턴다
@@ -58,11 +63,13 @@ class InvitationEmailContent(private val templateEngine: SpringTemplateEngine) :
         수락하면 바로 합류합니다.
 
         아래 주소를 열어 초대를 수락하세요.
-        ${email.acceptUrl}
+        ${acceptUrl(email)}
 
         이 링크는 ${expiresAtText(email)}에 만료됩니다.
         본인이 요청하지 않았다면 무시하세요.
-        """.trimIndent()
+        """.trimIndent() + "\n\n" + MailLayout.textFooter(MailFooter.Required)
+
+    private fun acceptUrl(email: InvitationEmail) = WebLinks.fromMail(email.acceptUrl, kind)
 
     /**
      * `8월 5일 오전 10시 45분`. 날짜만 주면 오늘인지 내일인지를 받는 사람이 세어야 하므로 시각까지 적는다.
@@ -82,6 +89,7 @@ class InvitationEmailContent(private val templateEngine: SpringTemplateEngine) :
 
     companion object {
         const val TEMPLATE = "email/invitation"
+        private const val ACTION_LABEL = "초대 수락하기"
 
         /** 지금 제품이 한국어 사용자만 상대하므로 만료 시각도 KST로 읽는다. */
         private val DISPLAY_ZONE = ZoneId.of("Asia/Seoul")

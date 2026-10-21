@@ -19,7 +19,13 @@ class AnalysisRequestMetrics {
             expiredCounter(it).increment(0.0)
             lateCallbackCounter(it).increment(0.0)
         }
+        requesterLeftCounter().increment(0.0)
     }
+
+    /** 자동 분석 요청자를 풀었는데 접수를 잡기 전에 그 사람이 워크스페이스를 떠나 거절된 접수 하나(APP-1306). */
+    fun requesterLeft() = requesterLeftCounter().increment()
+
+    private fun requesterLeftCounter() = registry.counter(REQUESTER_LEFT)
 
     /** 스윕이 이번 주기에 `expired_at` 을 새로 적은 행 수. */
     fun expired(kind: String, count: Int) = expiredCounter(kind).increment(count.toDouble())
@@ -34,6 +40,7 @@ class AnalysisRequestMetrics {
     companion object {
         const val REQUEST_EXPIRED = "analysis.request.expired"
         const val CALLBACK_LATE = "analysis.callback.late"
+        const val REQUESTER_LEFT = "analysis.request.requester_left"
         const val KIND_MEETING = "meeting"
         const val KIND_PROJECT = "project"
         private val KINDS = listOf(KIND_MEETING, KIND_PROJECT)

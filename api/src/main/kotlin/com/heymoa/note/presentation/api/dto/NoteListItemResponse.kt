@@ -16,6 +16,7 @@ data class NoteListItemResponse(
     val lastRecordedAt: Instant?,
     val recordedDurationMs: Long,
     val activeSessionStartedAt: Instant?,
+    val pausedAt: Instant?,
     val meetingStartedBy: NoteUserResponse?,
     val participants: List<NoteParticipantResponse>,
 ) {
@@ -32,6 +33,7 @@ data class NoteListItemResponse(
             projection.lastRecordedAt,
             projection.recordedDurationMs,
             projection.activeSessionStartedAt,
+            projection.pausedAt,
             projection.meetingStartedBy?.let { NoteUserResponse.from(it) },
             projection.participants.map(NoteParticipantResponse::from),
         )

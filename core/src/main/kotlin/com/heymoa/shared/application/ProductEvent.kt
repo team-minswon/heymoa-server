@@ -6,8 +6,11 @@ package com.heymoa.shared.application
  *
  * 이름은 web `lib/analytics/track.ts` 와 같은 규칙(과거형 snake_case)이다. 무엇을 언제 보내는지는 docs
  * `projects/PRO-58-서비스-온보딩과-사용자-문서/spec/APP-1071/spec.md` 가 정한다.
+ *
+ * [rules] 가 있는 사건은 속성 키가 정확히 그 집합이고 값이 규칙에 맞아야 만들어진다([ProductEvent] init).
+ * 없는 사건(APP-1071 의 아홉 개)은 금지 키 검사만 받는다. `workspace_id` 는 속성이 아니라 [ProductEvent.workspaceId] 로 싣는다.
  */
-enum class ProductEventName {
+enum class ProductEventName(val rules: Map<String, PropertyRule>? = null) {
     USER_SIGNED_UP,
     MEETING_ANALYSIS_COMPLETED,
     MEETING_ANALYSIS_FAILED,
@@ -17,6 +20,28 @@ enum class ProductEventName {
     DESKTOP_LOGIN_COMPLETED,
     AGENT_FIRST_USED,
     INVITATION_EMAIL_SENT,
+
+    /** 중지 회의 리마인더를 SES 가 접수했다(도착이 아니다). 사람은 수신자 (PRO-67) */
+    MEETING_PAUSED_REMINDER_SENT(mapOf("idle_days" to PropertyRule.Count, "late" to PropertyRule.Flag)),
+
+    /** 알림 메일을 건너뛰었다. 사람은 수신자. `kind` 는 메일 종류 enum 의 소문자 이름 (PRO-67) */
+    NOTIFICATION_MAIL_SKIPPED(
+        mapOf(
+            "kind" to PropertyRule.EnumName,
+            "reason" to PropertyRule.OneOf(
+                "no_recipient",
+                "no_email",
+                "not_member",
+                "muted",
+                "opted_out",
+                "recipient_invalid",
+                "delivery_failed",
+            ),
+        ),
+    ),
+
+    /** 수신거부 토큰으로 설정이 바뀌었다. 사람은 토큰의 사용자 (PRO-67) */
+    EMAIL_UNSUBSCRIBED(mapOf("kind" to PropertyRule.EnumName, "via" to PropertyRule.OneOf("link", "one_click"))),
     ;
 
     val wire: String get() = name.lowercase()
@@ -33,7 +58,52 @@ data class ProductEvent(
     val userId: String,
     val workspaceId: String? = null,
     val properties: Map<String, Any> = emptyMap(),
-)
+) {
+    init {
+        // 사람을 가리키는 글이 분석 도구로 새지 않게 한다 — 키 이름에 이것이 들어가면 거절한다
+        properties.keys.forEach { key ->
+            val normalized = key.lowercase().replace("_", "")
+            require(FORBIDDEN_KEY_PARTS.none { it in normalized }) { "제품 사건에 실을 수 없는 속성: event=${name.wire}, key=$key" }
+        }
+        name.rules?.let { rules ->
+            require(properties.keys == rules.keys) { "제품 사건 속성 키가 다르다: event=${name.wire}, keys=${properties.keys}" }
+            properties.forEach { (key, value) ->
+                require(rules.getValue(key).accepts(value)) { "제품 사건 속성 값이 규칙과 다르다: event=${name.wire}, key=$key" }
+            }
+        }
+    }
+
+    private companion object {
+        val FORBIDDEN_KEY_PARTS = listOf("noteid", "email", "name", "title")
+    }
+}
+
+/** 제품 사건 속성 값의 종류. enum·개수·참거짓만 있다 — 자유문을 받는 종류는 두지 않는다. */
+sealed interface PropertyRule {
+    fun accepts(value: Any): Boolean
+
+    /** 0 이상의 정수 */
+    data object Count : PropertyRule {
+        override fun accepts(value: Any) = (value is Int || value is Long) && (value as Number).toLong() >= 0
+    }
+
+    data object Flag : PropertyRule {
+        override fun accepts(value: Any) = value is Boolean
+    }
+
+    /** 코드 enum 의 소문자 이름(`invitation`, `meeting_paused_reminder` 등). 값 목록이 아직 정본에 없을 때 쓴다 */
+    data object EnumName : PropertyRule {
+        private val pattern = Regex("[a-z][a-z0-9_]*")
+
+        override fun accepts(value: Any) = value is String && pattern.matches(value)
+    }
+
+    class OneOf(vararg values: String) : PropertyRule {
+        private val allowed = values.toSet()
+
+        override fun accepts(value: Any) = value in allowed
+    }
+}
 
 /** 제품 사건을 바깥 분석 도구로 보내는 포트. 구현은 `infra` 모듈의 PostHog 어댑터이고, 본 요청을 붙잡지 않게 자기 실행기에서 보낸다. */
 interface ProductEventPort {

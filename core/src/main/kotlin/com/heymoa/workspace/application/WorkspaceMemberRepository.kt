@@ -14,4 +14,7 @@ interface WorkspaceMemberRepository {
     fun delete(workspaceMember: WorkspaceMember)
 
     fun countByWorkspaceIdAndRole(workspaceId: String, role: WorkspaceMemberRole): Long
+
+    /** [role] 인 멤버 중 가장 먼저 들어온 사람. 같은 시각이면 id 순입니다. */
+    fun findFirstUserIdByRole(workspaceId: String, role: WorkspaceMemberRole): String?
 }

@@ -6,6 +6,7 @@ import com.heymoa.note.application.dto.NoteListPage
 import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteParticipantProjection
 import com.heymoa.note.application.dto.NoteTimingSnapshot
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.note.infra.persistence.QNoteParticipantEntity.Companion.noteParticipantEntity
 import com.heymoa.shared.domain.TranscriptionSessionStatus
@@ -43,8 +44,12 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         sortedAt,
     )
 
-    override fun findPageByProjectId(projectId: String, limit: Int?, after: NoteListCursor?): NoteListPage =
-        findPageWhere(noteEntity.projectId.eq(projectId), limit, after)
+    override fun findPageByProjectId(
+        projectId: String,
+        limit: Int?,
+        after: NoteListCursor?,
+        meetingStatus: MeetingStatus?,
+    ): NoteListPage = findPageWhere(noteEntity.projectId.eq(projectId), limit, after, meetingStatus)
 
     /**
      * 워크스페이스의 노트. 화면 단위가 워크스페이스인데 엔드포인트가 프로젝트 단위뿐이라
@@ -53,15 +58,25 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
      * 조립부는 프로젝트 단위와 한 벌이다 — 정렬 규칙이 두 곳에 생기면 팬아웃을 없애도
      * 순서가 갈린다.
      */
-    override fun findPageByWorkspaceId(workspaceId: String, limit: Int?, after: NoteListCursor?): NoteListPage =
-        findPageWhere(project.workspaceId.eq(workspaceId), limit, after)
+    override fun findPageByWorkspaceId(
+        workspaceId: String,
+        limit: Int?,
+        after: NoteListCursor?,
+        meetingStatus: MeetingStatus?,
+    ): NoteListPage = findPageWhere(project.workspaceId.eq(workspaceId), limit, after, meetingStatus)
 
     /**
      * 정렬과 자르기는 DB 가 하고, 한 건 더 읽어 `hasMore` 를 센다. [limit] 이 null 이면 [after] 뒤의 **전건**이다
      * (커서도 없으면 처음부터 전건). 참여자·녹음 지표는 **자른 쪽의 노트에만** 붙인다.
      * 정렬 식은 [NoteSortExpressions.sortedAt] 이고 아래 조립부의 `meetingStartedAt ?: createdAt` 과 같은 값이다.
+     * [meetingStatus] 는 자르기 전 조건이다 — 자른 뒤 거르면 뒤쪽 쪽의 노트가 빠진다.
      */
-    private fun findPageWhere(condition: BooleanExpression, limit: Int?, after: NoteListCursor?): NoteListPage {
+    private fun findPageWhere(
+        condition: BooleanExpression,
+        limit: Int?,
+        after: NoteListCursor?,
+        meetingStatus: MeetingStatus?,
+    ): NoteListPage {
         val query = queryFactory
             .select(projection)
             .from(noteEntity)
@@ -69,7 +84,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
             .leftJoin(user).on(user.id.eq(noteEntity.meetingStartedById))
             .leftJoin(workspaceMember)
             .on(workspaceMember.userId.eq(user.id).and(workspaceMember.workspaceId.eq(project.workspaceId)))
-            .where(condition, olderThan(after))
+            .where(condition, olderThan(after), meetingStatus?.let { noteEntity.meetingStatus.eq(it) })
             .orderBy(sortedAt.desc(), noteEntity.id.desc())
         if (limit != null) query.limit(limit + 1L)
         val fetched = query.fetch()
@@ -116,6 +131,12 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 lastRecordedAt = metrics.terminalMetrics().mapNotNull { it.startedAt }.maxOrNull(),
                 recordedDurationMs = timingSnapshot.recordedDurationMs,
                 activeSessionStartedAt = timingSnapshot.activeSessionStartedAt,
+                // 지표 행은 started_at 이 있는 세션만이라 READY 만료 시도는 여기 없다.
+                pausedAt = if (projection.meetingStatus == MeetingStatus.PAUSED) {
+                    metrics.maxByOrNull { requireNotNull(it.startedAt) }?.endedAt
+                } else {
+                    null
+                },
                 meetingStartedBy = projection.toStarter(),
                 participants = participantsByNoteId[projection.noteId].orEmpty().map { it.toInfo() },
             )
