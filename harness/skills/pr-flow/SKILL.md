@@ -1,6 +1,6 @@
 ---
 name: pr-flow
-description: Use when opening or landing a PR in heymoa-server — covers the branch/commit format, the PR body template, the local gate (CI is paused), and the docs-repo contract mirror that must move in the same flow
+description: Use when opening or landing a PR in heymoa-server — covers batching several issues into one PR, the branch/commit format, the PR body template, the local gate, the docs-repo contract mirror, and production safety (prod DB, deploy)
 metadata:
   short-description: PR을 올리고 병합하는 절차
 ---
@@ -17,6 +17,18 @@ CI는 그물이지 게이트가 아닙니다.
 - 커밋 제목은 **conventional prefix + 한글 요약**입니다 (`feat: 회의 종료 서비스와 분석 잡 생성 추가`, `fix:`, `test:`, `style:`, `docs:`).
 - **PR 제목은 `[APP-{번호}] 제목`입니다.** conventional prefix는 커밋에만 붙이고 PR 제목에는 붙이지 않습니다. 두 형식이 다른 것이 자주 틀리는 자리입니다.
 - **`dev`에 남는 이름은 PR 제목입니다.** 브랜치의 커밋 제목이 아닙니다 — squash가 어느 쪽을 가져가는지는 §5.
+- **직접 push하지 않습니다.** `dev`·프로젝트 브랜치에는 PR 병합으로만 들어갑니다.
+
+## 여러 이슈는 한 브랜치·PR 하나로 모읍니다
+
+이슈마다 PR을 쪼개지 않습니다. push·PR마다 CI가 돌고 GitHub Actions 한도가 얼마 남지 않았습니다
+(2026-10-21). 함께 나갈 이슈들을 한 브랜치에 쌓아 PR 하나로 올립니다.
+
+- 브랜치는 먼저 잡은 이슈 번호로 땁니다(`feature/app-{첫 번호}-{설명}`).
+- **커밋은 이슈마다 나누고** 본문에 그 이슈 번호를 적습니다(`APP-1303`). PR 하나가 이슈 여럿을 닫아도 커밋으로 되짚을 수 있게.
+- PR 제목은 `[APP-1303·1304·1306] 제목`, squash 제목은 `[APP-1303·1304·1306] 제목 (#N)`. Related Issue에 전부 링크합니다.
+- push는 묶음이 끝난 뒤 한 번입니다. 그 전에 §1 게이트를 로컬에서 끝냅니다 — CI를 확인 도구로 쓰지 않습니다.
+- PRO 프로젝트 브랜치(`pro-N/슬러그`)가 있으면 PR의 base를 그 브랜치로 하고, 프로젝트가 끝나면 pro → `dev` PR을 **rebase merge**(`gh pr merge --rebase`)합니다. APP 커밋이 `dev`에 하나씩 보여야 해서 squash하지 않습니다.
 
 ## 0. 워크트리를 팝니다
 
@@ -106,11 +118,12 @@ Checklist / Notes)를 따릅니다.
 - **Impact** — API / DB·마이그레이션 / 설정·배포 / 모니터링 / **계약 미러**. 해당 없으면 `없음`.
 - **Notes** — **확인한 사실과 추정을 구분합니다.** 리뷰어가 판단할 설계 선택과 알려진 갭을 적습니다.
 
-## 4. 리뷰
+## 4. 리뷰 — 사용자가 요청할 때만
 
-병합 전 `codex exec review --base dev`를 돌립니다. 무엇을 어떤 라벨로 적는지는 skill
-[`code-review`](../code-review/SKILL.md)가 정합니다. P1·P2를 고치고 다시 돌립니다.
-회차 기록은 PR 코멘트에 남습니다 — 레포에 리뷰 기록 파일을 만들지 않습니다.
+codex 리뷰는 기본으로 돌리지 않습니다. 오래 걸리고, §1 게이트로 충분하다는 것이 사용자
+판단입니다(2026-10-18). 요청받았을 때는 `codex exec review --base dev`를 돌립니다. 무엇을 어떤
+라벨로 적는지는 skill [`code-review`](../code-review/SKILL.md)가 정합니다. P1·P2를 고치고 다시
+돌립니다. 회차 기록은 PR 코멘트에 남습니다 — 레포에 리뷰 기록 파일을 만들지 않습니다.
 
 병합되면 Linear 이슈를 Done으로 옮기고 완료 댓글을 답니다
 (rule [`issue-tracking`](../../rules/issue-tracking.md) ⑤).
@@ -121,6 +134,7 @@ squash로 병합하고 **제목을 직접 넘깁니다.**
 
 ```bash
 gh pr merge <번호> --squash --subject "[APP-{번호}] {PR 제목} (#<번호>)"
+# 여러 이슈: --subject "[APP-1303·1304·1306] {PR 제목} (#<번호>)"
 ```
 
 `--subject` 없이 병합하면 GitHub이 **PR의 커밋 수에 따라 다른 것**을 가져갑니다.
@@ -152,6 +166,15 @@ git push --force-with-lease=<브랜치>:<old> origin <브랜치>
 **`dev`로의 force push는 배포를 건드리지 않습니다.** `deploy.yml`은 `workflow_dispatch`
 전용이라 push로는 안 돕니다. CI만 다시 돕니다.
 
+## 운영은 건드리지 않습니다
+
+병합과 배포는 다른 일입니다. 사용자가 실제로 쓰는 환경이라 되돌릴 수 없는 일이 생깁니다.
+
+- **배포(`deploy.yml` 수동 실행)는 사용자가 명시적으로 지시할 때만** 합니다. 병합했다고, 급해 보인다고 돌리지 않습니다.
+- **운영 DB는 매번 사용자 허락을 받은 뒤 읽기 전용으로만** 조회합니다(읽기 전용 세션, 개수·상태 위주). 한 번 받은 허락을 다음 조회에 이어 쓰지 않습니다. `INSERT`·`UPDATE`·`DELETE`·DDL은 하지 않습니다.
+- **운영에서 시험하지 않습니다.** 부하·연속 요청·시험 워크스페이스 생성은 lab에서 합니다. 운영은 배포 뒤 로그·지표 관측만입니다(2026-10-02, 운영에 버스트 시험을 돌렸다가 중단당했습니다).
+- 운영에 닿으려고 lab을 거쳤으면 끝나고 **터널(SSM 포워딩)과 임시 파일을 정리합니다.** lab 인스턴스 자체의 켜고 끄기는 사용자 몫입니다.
+
 ## 자주 틀리는 것
 
 - 커밋은 `feat:`, PR 제목은 `[APP-N]`. 섞어 쓰는 일이 잦습니다.
@@ -159,3 +182,5 @@ git push --force-with-lease=<브랜치>:<old> origin <브랜치>
 - build 산출물(`build/api-spec/openapi3.yml`)을 커밋하기. `.gitignore`가 막지만 경로를 우회하면 들어갑니다.
 - 계약만 바꾸고 미러를 안 옮기기. web이 조용히 낡습니다.
 - Verification을 안 돌리고 체크하기.
+- 이슈마다 PR을 하나씩 올리기. 묶어서 하나로 올립니다.
+- 병합 뒤 묻지 않고 배포하기.

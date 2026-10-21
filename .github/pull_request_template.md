@@ -53,7 +53,7 @@ flowchart TD
 - [ ] PR 범위가 issue의 scope와 일치합니다.
 - [ ] 필요한 테스트, 문서, 설정, 마이그레이션을 함께 반영했습니다.
 - [ ] secret, token, 개인정보가 포함되지 않았습니다.
-- [ ] `codex exec review --base dev`를 돌리고 P1·P2를 처리했습니다.
+- [ ] (사용자가 codex 리뷰를 요청한 경우) `codex exec review --base dev`를 돌리고 P1·P2를 처리했습니다.
 
 ## Notes
 
