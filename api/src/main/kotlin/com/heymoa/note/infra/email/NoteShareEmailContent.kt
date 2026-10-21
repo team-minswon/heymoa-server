@@ -6,15 +6,17 @@ import com.heymoa.shared.application.email.EmailMessage
 import com.heymoa.shared.application.email.RenderedEmail
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.domain.SERVICE_ZONE
+import com.heymoa.shared.domain.singleLine
+import com.heymoa.shared.infra.email.MailFooter
+import com.heymoa.shared.infra.email.MailLayout
 import org.springframework.stereotype.Component
-import org.thymeleaf.context.Context
 import org.thymeleaf.spring6.SpringTemplateEngine
 import java.time.Instant
 
 /**
- * 회의록 PDF 를 붙인 공유 메일의 짧은 안내를 고정 틀(`templates/email/note-share.html`)에 넣습니다. 보낸 사람의 메시지는
- * `th:text` 가 이스케이프해 마크업이 실리지 않고, 줄바꿈은 `white-space:pre-wrap` 이 살립니다. 회의록 내용은 본문에 싣지 않고
- * 첨부로만 보냅니다. 문구는 HTML 과 평문이 같은 함수를 씁니다.
+ * 회의록 PDF 를 붙인 공유 메일의 짧은 안내를 공통 틀([MailLayout]) 위 `templates/email/note-share.html` 에 넣습니다. 보낸 사람의
+ * 메시지는 `th:text` 가 이스케이프해 마크업이 실리지 않고, 줄바꿈은 `white-space:pre-wrap` 이 살립니다. 회의록 내용은 본문에
+ * 싣지 않고 첨부로만 보내므로 버튼이 없습니다. 사람이 시작한 메일이라 푸터는 [MailFooter.OnBehalf] 이고 수신거부 링크가 없습니다.
  */
 @Component
 class NoteShareEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
@@ -23,31 +25,33 @@ class NoteShareEmailContent(private val templateEngine: SpringTemplateEngine) : 
     override fun render(email: EmailMessage): RenderedEmail {
         check(email is NoteShareEmail) { "회의록 공유 메일이 아닙니다: ${email.kind}" }
         val meetingAt = meetingAtText(email.meetingAt)
-        val context = Context().apply {
+        val who = singleLine(email.requesterName).ifEmpty { "HeyMoa 사용자" }
+        val footer = MailFooter.OnBehalf(
+            listOf("${who}님이 HeyMoa 에서 보낸 회의록입니다.", "회신하면 ${who}님에게 전달됩니다."),
+        )
+        val preheader = "${who}님이 보낸 \"${singleLine(email.noteTitle)}\" 회의록입니다."
+        val context = MailLayout.context(preheader, null, null, footer).apply {
             setVariable("message", email.message)
             setVariable("noteTitle", email.noteTitle)
             setVariable("meetingAt", meetingAt)
             setVariable("guide", GUIDE)
-            setVariable("footer", footerLines(email.requesterName))
         }
-        return RenderedEmail(email.subject, templateEngine.process(TEMPLATE, context).trim(), text(email, meetingAt))
+        return RenderedEmail(
+            email.subject,
+            templateEngine.process(TEMPLATE, context).trim(),
+            text(email, meetingAt, footer),
+        )
     }
 
-    private fun text(email: NoteShareEmail, meetingAt: String): String = listOfNotNull(
+    private fun text(email: NoteShareEmail, meetingAt: String, footer: MailFooter): String = listOfNotNull(
         email.message?.let { "$it\n" },
-        "회의명: ${email.noteTitle}",
+        "회의명: ${singleLine(email.noteTitle)}",
         "일시: $meetingAt",
         "",
         GUIDE,
         "",
-        "---",
-        footerLines(email.requesterName).joinToString(" "),
+        MailLayout.textFooter(footer),
     ).joinToString("\n")
-
-    private fun footerLines(requester: String): List<String> {
-        val who = requester.ifEmpty { "HeyMoa 사용자" }
-        return listOf("${who}님이 HeyMoa 에서 보낸 회의록입니다.", "회신하면 ${who}님에게 전달됩니다.")
-    }
 
     /** `2026년 10월 15일 오후 2시 30분`(KST). 정각이면 분을 생략합니다. */
     private fun meetingAtText(instant: Instant): String {

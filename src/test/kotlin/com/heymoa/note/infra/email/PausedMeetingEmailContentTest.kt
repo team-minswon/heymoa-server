@@ -103,6 +103,15 @@ class PausedMeetingEmailContentTest :
                 html shouldContain "종료된 회의에는 이어서 녹음할 수 없습니다."
                 html shouldContain "10월 23일(금) 오후 4시 20분"
             }
+            it("본문 자리에 템플릿 원문이 이스케이프된 채 찍히지 않는다") {
+                // 문장 변수를 공통 틀의 본문 자리 이름(`body`)으로 넣으면 틀이 본문 조각 대신 그 문장을 끼워
+                // 템플릿 원문(`th:fragment`…)이 글자로 나간다. 문장 포함 단언만으로는 원문 속 같은 문장에 속는다
+                val html = noticeContent.html(notice)
+
+                html shouldNotContain "th:fragment"
+                html shouldNotContain "&lt;div"
+                html shouldContain "<h1"
+            }
             it("취소·되돌리기 링크가 없고 권유·효익·내부 처리 문구가 없다") {
                 val all = noticeContent.html(notice) + noticeContent.text(notice)
                 (forbidden + listOf("취소", "되돌리")).forEach { all shouldNotContain it }

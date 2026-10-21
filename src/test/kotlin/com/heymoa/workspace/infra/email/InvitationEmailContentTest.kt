@@ -56,6 +56,7 @@ class InvitationEmailContentTest :
                 html shouldContain MailLayout.REQUIRED_NOTICE
                 html shouldNotContain MailLayout.UNSUBSCRIBE_LABEL
                 html shouldContain ">관리자님이 제품팀에 초대했습니다.</div>"
+                html shouldContain "<span>관리자</span>님이 회원님을 <span>제품팀</span> 워크스페이스에 초대했습니다.<br>초대를 수락하면 바로 참여할 수 있습니다."
                 html shouldContain "@media (prefers-color-scheme: dark)"
                 html shouldContain ">초대 수락하기</a>"
             }
@@ -124,8 +125,8 @@ class InvitationEmailContentTest :
             it("UTM 을 붙인 수락 링크와 필수 메일 푸터를 담는다 — HTML을 못 읽는 클라이언트도 수락할 수 있어야 한다") {
                 content.text(email()) shouldBe
                     """
-                    관리자님이 회원님을 HeyMoa의 제품팀에 초대했습니다.
-                    수락하면 바로 합류합니다.
+                    관리자님이 회원님을 제품팀 워크스페이스에 초대했습니다.
+                    초대를 수락하면 바로 참여할 수 있습니다.
 
                     아래 주소를 열어 초대를 수락하세요.
                     $trackedUrl

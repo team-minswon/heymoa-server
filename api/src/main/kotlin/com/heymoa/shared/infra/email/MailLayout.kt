@@ -3,9 +3,9 @@ package com.heymoa.shared.infra.email
 import org.thymeleaf.context.Context
 
 /**
- * 시스템 메일(초대, 앞으로 리마인더·자동 종료 안내)이 함께 쓰는 틀 `templates/email/layout.html` 의 값입니다(APP-1304).
- * 종류별 템플릿은 본문 자리만 채우고, 로고·버튼 하나·버튼 아래 한 문장·푸터·다크 모드·숨김 미리보기 문구는 레이아웃이 그립니다.
- * 사람이 시작한 회의 결과·공유 메일은 이 틀을 쓰지 않습니다.
+ * 모든 메일이 함께 쓰는 틀 `templates/email/layout.html` 의 값입니다(APP-1304). 종류별 템플릿은 본문 자리만 채우고,
+ * 로고·버튼 하나·버튼 아래 한 문장·푸터·다크 모드·숨김 미리보기 문구는 레이아웃이 그립니다.
+ * 사람이 시작한 회의 결과·공유 메일도 같은 틀을 쓰되 푸터는 [MailFooter.OnBehalf] 이고 제목 접두어를 붙이지 않습니다(APP-1327).
  *
  * 레이아웃이 읽는 값은 [context] 가 넣는 것뿐입니다 — 홍보·재방문 권유 문구를 실을 자리를 두지 않습니다.
  */
@@ -14,7 +14,9 @@ object MailLayout {
     const val SUBJECT_PREFIX = "[HeyMoa] "
 
     const val REQUIRED_NOTICE = "서비스 이용에 필요한 안내라 수신 설정과 관계없이 보내는 메일입니다."
-    const val UNSUBSCRIBE_LABEL = "이 종류의 메일 받지 않기"
+
+    /** 서비스 알림 메일이라 광고 메일 관행인 「수신거부」를 쓰지 않는다. 끄는 범위는 누른 뒤 확인 화면이 알려 준다. */
+    const val UNSUBSCRIBE_LABEL = "이 메일 받지 않기"
     const val NO_REPLY_NOTICE = "발신 전용 주소라 회신을 받지 않습니다."
 
     /** 버튼 아래 문장과 푸터 종류 설명의 길이 상한. 한 문장 안내면 충분하고, 넘으면 홍보 자리가 됩니다(APP-1323). */
@@ -22,35 +24,38 @@ object MailLayout {
 
     /**
      * [afterAction] 은 버튼 아래 흐린 글씨 한 문장입니다(예: 자동 종료 안내의 「종료된 회의에는 이어서 녹음할 수 없습니다.」).
-     * 없으면 자리 자체를 그리지 않습니다.
+     * 없으면 자리 자체를 그리지 않습니다. [actionUrl] 이 없으면 버튼을 그리지 않습니다(첨부만 보내는 회의록 공유).
      */
     fun context(
         preheader: String,
-        actionLabel: String,
-        actionUrl: String,
+        actionLabel: String?,
+        actionUrl: String?,
         footer: MailFooter,
         afterAction: String? = null,
     ): Context {
         afterAction?.let { requireOneSentence(it, "afterAction") }
+        require((actionLabel == null) == (actionUrl == null)) { "버튼 문구와 주소는 함께 있거나 함께 없어야 합니다" }
         return Context().apply {
             setVariable("preheader", preheader)
             setVariable("actionLabel", actionLabel)
             setVariable("actionUrl", actionUrl)
             setVariable("afterAction", afterAction)
+            setVariable("footerLines", footerLines(footer))
             setVariable("unsubscribeUrl", (footer as? MailFooter.Optional)?.unsubscribeUrl)
-            setVariable("footerKindNotice", (footer as? MailFooter.Optional)?.kindNotice)
-            setVariable("requiredNotice", REQUIRED_NOTICE)
             setVariable("unsubscribeLabel", UNSUBSCRIBE_LABEL)
-            setVariable("noReplyNotice", NO_REPLY_NOTICE)
         }
     }
 
-    /** 평문 본문 끝에 붙는 푸터. HTML 푸터와 같은 문구·같은 순서입니다. */
-    fun textFooter(footer: MailFooter): String = when (footer) {
-        MailFooter.Required -> "---\n$REQUIRED_NOTICE\n$NO_REPLY_NOTICE"
+    private fun footerLines(footer: MailFooter): List<String> = when (footer) {
+        MailFooter.Required -> listOf(REQUIRED_NOTICE, NO_REPLY_NOTICE)
+        is MailFooter.Optional -> listOf(footer.kindNotice, NO_REPLY_NOTICE)
+        is MailFooter.OnBehalf -> footer.lines
+    }
 
-        is MailFooter.Optional ->
-            "---\n${footer.kindNotice}\n$NO_REPLY_NOTICE\n$UNSUBSCRIBE_LABEL: ${footer.unsubscribeUrl}"
+    /** 평문 본문 끝에 붙는 푸터. HTML 푸터와 같은 문구·같은 순서입니다. */
+    fun textFooter(footer: MailFooter): String {
+        val unsubscribe = (footer as? MailFooter.Optional)?.let { listOf("$UNSUBSCRIBE_LABEL: ${it.unsubscribeUrl}") }
+        return (listOf("---") + footerLines(footer) + unsubscribe.orEmpty()).joinToString("\n")
     }
 
     /** 줄바꿈 없이, 문장 끝 부호가 끝에 하나뿐인 짧은 한 문장. 종류별 메일 코드가 넘기는 상수라 어기면 코드 버그입니다. */
@@ -80,4 +85,10 @@ sealed interface MailFooter {
             MailLayout.requireOneSentence(kindNotice, "kindNotice")
         }
     }
+
+    /**
+     * 사람이 시작한 메일(회의 결과·회의록 공유). 누가 보냈고 회신이 그 사람에게 간다는 문장([lines])만 적습니다 —
+     * 회신을 받으므로 「발신 전용」 안내가 없고, 받는 사람이 외부인일 수 있어 수신거부 링크도 없습니다.
+     */
+    data class OnBehalf(val lines: List<String>) : MailFooter
 }

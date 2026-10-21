@@ -95,7 +95,8 @@ class MeetingAutoEndNoticeEmailContent(private val templateEngine: SpringTemplat
             footer(email),
             AFTER_ACTION,
         ).apply {
-            setVariable("body", body(email))
+            // 공통 틀(layout)의 본문 자리 이름이 `body` 라 겹치면 틀이 문장을 본문 조각으로 갈아 끼운다
+            setVariable("summary", body(email))
             setVariable("workspaceName", email.workspaceName)
             setVariable("noteTitle", email.noteTitle)
             setVariable("pausedAt", PausedMeetingMailText.at(email.pausedAt))

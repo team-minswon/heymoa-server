@@ -114,6 +114,8 @@ class MailPreviewExportTest {
 
     private fun export(name: String, content: EmailContent, email: EmailMessage): String {
         val rendered = content.render(email)
+        // 틀의 자리 이름(`title`·`body`)과 같은 이름의 변수를 넣으면 템플릿 원문이 글자로 나간다(APP-1326) — 모든 종류에서 막는다
+        assertThat(rendered.html.orEmpty()).`as`(name).doesNotContainPattern("""\sth:[a-z]""").doesNotContain("&lt;div")
         File(out, "$name.html").writeText(rendered.html.orEmpty())
         File(out, "$name.txt").writeText(rendered.text)
         File(out, "$name.subject.txt").writeText(rendered.subject)
