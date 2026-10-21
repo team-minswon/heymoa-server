@@ -26,6 +26,9 @@ import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.workspace.application.WorkspaceMemberRepository
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -46,6 +49,7 @@ class RequestMeetingAnalysisHandlerIT(
     private val sources: MeetingAnalysisSourceQueryDao,
     private val outboxEvents: OutboxEventStore,
     private val flows: ReadMeetingAnalysisFlowHandler,
+    private val members: WorkspaceMemberRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `한 번도 연결하지 않은 READY 세션을 종료해도 분석을 이분간 기다리지 않는다`() {
@@ -289,5 +293,102 @@ class RequestMeetingAnalysisHandlerIT(
         f.note.endMeeting(Instant.now())
         notes.save(f.note)
         return f
+    }
+
+    @Test
+    fun `회의 시작자가 떠났으면 녹음을 시작한 마지막 세션의 시작자로 요청하고 본문 권한 문맥에도 싣는다`() {
+        val f = endedMeeting()
+        val earlier = fixtures.addMember(f.workspace, "먼저 녹음한 사람")
+        val later = fixtures.addMember(f.workspace, "나중에 녹음한 사람")
+        recordedSession(f.noteId, requireNotNull(earlier.id), Instant.now().minusSeconds(120))
+        recordedSession(f.noteId, requireNotNull(later.id), Instant.now().minusSeconds(60))
+        leave(f, f.userId)
+
+        val requestId = requireNotNull(handler.request(f.noteId))
+
+        val stored = requireNotNull(requests.findById(requestId))
+        assertThat(stored.requestedBy).isEqualTo(later.id)
+        assertThat(stored.requestBody).contains("\"requestedBy\":\"${later.id}\"")
+    }
+
+    @Test
+    fun `시작자와 마지막 녹음 시작자가 모두 떠났으면 관리자로 요청한다`() {
+        val f = endedMeeting()
+        val recorder = fixtures.addMember(f.workspace, "녹음한 사람")
+        val admin = fixtures.addMember(f.workspace, "관리자", WorkspaceMemberRole.ADMIN)
+        recordedSession(f.noteId, requireNotNull(recorder.id), Instant.now().minusSeconds(60))
+        leave(f, f.userId)
+        leave(f, requireNotNull(recorder.id))
+
+        val requestId = requireNotNull(handler.request(f.noteId))
+
+        assertThat(requests.findById(requestId)?.requestedBy).isEqualTo(admin.id)
+    }
+
+    @Test
+    fun `요청자로 풀 수 있는 멤버가 없으면 요청하지 않는다`() {
+        val f = endedMeeting()
+        leave(f, f.userId)
+
+        assertThat(handler.request(f.noteId)).isNull()
+        assertThat(requests.findLatestByNoteId(f.noteId)).isNull()
+        assertThat(outboxEvents.findAll()).isEmpty()
+    }
+
+    @Test
+    fun `시작자가 떠난 노트의 요청 B 도 지금 멤버로 요청한다`() {
+        val f = endedMeeting()
+        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
+        fixtures.meetingAnalysisV2(
+            f.note,
+            f.userId,
+            listOf(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegion.RELATIONS),
+            """{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"v",""" +
+                """"result":{"headline":null,"decisions":[],"sections":[]}}""",
+        )
+        val admin = fixtures.addMember(f.workspace, "관리자", WorkspaceMemberRole.ADMIN)
+        leave(f, f.userId)
+
+        val requestId = requireNotNull(handler.requestEnrichment(f.noteId))
+
+        val stored = requireNotNull(requests.findById(requestId))
+        assertThat(stored.requestedBy).isEqualTo(admin.id)
+        assertThat(stored.requestedRegions).contains(MeetingAnalysisRegion.ITEM_ENRICHMENT)
+    }
+
+    @Test
+    fun `시작자가 떠난 노트의 관계 재시도도 지금 멤버로 요청한다`() {
+        val f = endedMeeting()
+        summaryFirstWithFailedRelations(f, "MODEL")
+        val admin = fixtures.addMember(f.workspace, "관리자", WorkspaceMemberRole.ADMIN)
+        leave(f, f.userId)
+
+        val requestId = requireNotNull(handler.retryRelations(f.noteId))
+
+        assertThat(requests.findById(requestId)?.requestedBy).isEqualTo(admin.id)
+    }
+
+    @Test
+    fun `수동 재요청은 시작자가 떠났어도 부른 멤버를 요청자로 쓴다`() {
+        val f = endedMeeting()
+        val caller = fixtures.addMember(f.workspace, "다시 요청한 사람")
+        val callerId = requireNotNull(caller.id)
+        leave(f, f.userId)
+        assertThat(handler.request(f.noteId)).isNull()
+
+        val requestId = handler.requestNowRetryable(callerId, f.noteId)
+
+        assertThat(requests.findById(requestId)?.requestedBy).isEqualTo(callerId)
+    }
+
+    private fun recordedSession(noteId: String, startedBy: String, startedAt: Instant) {
+        val session = TranscriptionSession.create(noteId, startedBy, startedAt.plusSeconds(600))
+        session.activate(startedAt, 0, 16_000, 1)
+        session.complete(startedAt.plusSeconds(30))
+        sessions.saveAndFlush(session)
+    }
+
+    private fun leave(f: MemberWithNote, userId: String) {
+        members.delete(requireNotNull(members.findByWorkspaceIdAndUserId(f.workspaceId, userId)))
     }
 }

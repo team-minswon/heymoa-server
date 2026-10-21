@@ -7,7 +7,9 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
+import com.heymoa.shared.infra.AnalysisRequestMetrics
 import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -17,6 +19,9 @@ import org.springframework.stereotype.Component
  * 재요청이 [requestNowRetryable] 을 부릅니다. heymoa-ai 로 보내는 것은 같은 트랜잭션에 쓴 아웃박스 행입니다.
  *
  * 콜백이 분석 상한 안에 안 오면 흐름 상태가 분석 실패가 되고, 멤버가 재요청합니다.
+ *
+ * 자동 계기 셋은 요청자를 [ResolveMeetingAnalysisRequesterHandler] 로 매번 다시 풉니다. 회의 시작자가 떠났어도 지금 멤버인
+ * 사람으로 접수되고, 그 사람이 본문의 `requestedBy` 가 됩니다.
  */
 @Component
 class RequestMeetingAnalysisHandler(
@@ -27,6 +32,8 @@ class RequestMeetingAnalysisHandler(
     private val sources: MeetingAnalysisSourceQueryDao,
     private val sessions: TranscriptionSessionRepository,
     private val capture: CaptureMeetingAnalysisRequestHandler,
+    private val requesters: ResolveMeetingAnalysisRequesterHandler,
+    private val metrics: AnalysisRequestMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -37,7 +44,6 @@ class RequestMeetingAnalysisHandler(
      */
     fun request(noteId: String): String? {
         val note = notes.findById(noteId) ?: return null
-        val requestedBy = note.meetingStartedById ?: return decline(noteId, "NO_STARTER")
         if (note.meetingStatus != MeetingStatus.ENDED) return decline(noteId, "NOT_ENDED", quiet = true)
         if (legacy.findLatestResultByNoteId(noteId) != null) return decline(noteId, "LEGACY_RESULT", quiet = true)
         // 종료가 스트림의 메모리 버퍼보다 먼저 커밋됐으면, 화자 분리 여부가 아직 결정되지 않았다.
@@ -48,8 +54,9 @@ class RequestMeetingAnalysisHandler(
             return decline(noteId, "RUN_IN_PROGRESS")
         }
         firstUncovered(contents)?.let { return decline(noteId, "UNCOVERED", detail = it) }
+        val requestedBy = requesters.resolve(note) ?: return decline(noteId, NO_REQUESTER)
         val requestId = TSID.Factory.getTsid().toString()
-        val captured = capture.automatic(requestedBy, noteId, requestId, MeetingAnalysisStage.SUMMARY_FIRST)
+        val captured = captureAs(requestedBy, noteId, requestId, MeetingAnalysisStage.SUMMARY_FIRST)
         if (!captured) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
         return requestId
     }
@@ -61,14 +68,14 @@ class RequestMeetingAnalysisHandler(
      */
     fun requestEnrichment(noteId: String): String? {
         val note = notes.findById(noteId) ?: return null
-        val requestedBy = note.meetingStartedById ?: return decline(noteId, "NO_STARTER")
         if (diarizations.jobStatus(noteId)?.outcome != DiarizationOutcome.SUCCEEDED) {
             return decline(noteId, "NOT_DIARIZED", quiet = true)
         }
         val primary = requests.findLatestPrimaryByNoteId(noteId)
         if (primary == null || primary.legacy) return decline(noteId, "NO_SUMMARY_FIRST_REQUEST", quiet = true)
+        val requestedBy = requesters.resolve(note) ?: return decline(noteId, NO_REQUESTER)
         val requestId = TSID.Factory.getTsid().toString()
-        val captured = capture.automatic(requestedBy, noteId, requestId, MeetingAnalysisStage.ITEM_ENRICHMENT)
+        val captured = captureAs(requestedBy, noteId, requestId, MeetingAnalysisStage.ITEM_ENRICHMENT)
         if (!captured) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
         return requestId
     }
@@ -80,11 +87,27 @@ class RequestMeetingAnalysisHandler(
      */
     fun retryRelations(noteId: String): String? {
         val note = notes.findById(noteId) ?: return null
-        val requestedBy = note.meetingStartedById ?: return decline(noteId, "NO_STARTER")
+        val requestedBy = requesters.resolve(note) ?: return decline(noteId, NO_REQUESTER)
         val requestId = TSID.Factory.getTsid().toString()
-        val captured = capture.automatic(requestedBy, noteId, requestId, MeetingAnalysisStage.RELATIONS_RETRY)
+        val captured = captureAs(requestedBy, noteId, requestId, MeetingAnalysisStage.RELATIONS_RETRY)
         if (!captured) return decline(noteId, "RELATIONS_NOT_RETRYABLE")
         return requestId
+    }
+
+    /**
+     * 해소한 뒤 잠그기 전에 요청자가 떠나면 원본 읽기의 멤버 검사가 거절합니다. 새 요청자를 찾아 다시 접수하지 않고 따로 셉니다.
+     * 예외는 계기 쪽이 거절로 남기도록 그대로 던집니다.
+     */
+    private fun captureAs(
+        requestedBy: String,
+        noteId: String,
+        requestId: String,
+        stage: MeetingAnalysisStage,
+    ): Boolean = try {
+        capture.automatic(requestedBy, noteId, requestId, stage)
+    } catch (error: WorkspaceNotFoundException) {
+        metrics.requesterLeft()
+        throw error
     }
 
     /** [detail] 은 사유 코드에 딸린 값(결과 종류, 비는 구간의 시작 번호)이다. 코드 문자열에 섞지 않고 따로 싣는다. */
@@ -119,6 +142,8 @@ class RequestMeetingAnalysisHandler(
     }
 
     private companion object {
+        const val NO_REQUESTER = "NO_REQUESTER"
+
         // heymoa-ai meeting_readiness._READ_PAIRS 와 같아야 한다. 어긋나면 자동 분석이 조용히 멈춘다.
         val COVERING = setOf(
             TranscriptAnalysisRunStatus.APPLIED,
