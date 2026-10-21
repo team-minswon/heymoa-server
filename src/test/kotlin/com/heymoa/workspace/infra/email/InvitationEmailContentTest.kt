@@ -58,6 +58,15 @@ class InvitationEmailContentTest :
                 html shouldContain "@media (prefers-color-scheme: dark)"
                 html shouldContain ">초대 수락하기</a>"
             }
+            it("큰 제목은 h1 이고 강제 줄바꿈이 없다 — 화면 낭독기가 제목으로 읽고 좁은 폭에서 어긋나지 않는다") {
+                val h1 = checkNotNull(Regex("(?s)<h1[^>]*>(.*?)</h1>").find(content.html(email()))).groupValues[1]
+
+                h1 shouldContain "제품팀"
+                h1 shouldNotContain "<br>"
+            }
+            it("본문도 왼쪽 정렬이다 — 공통 틀과 한 축으로 읽힌다") {
+                content.html(email()) shouldNotContain "text-align:center"
+            }
             it("수락 링크에 따옴표가 섞여도 href 속성이 깨지지 않는다") {
                 // 지금은 토큰이 Base64 라 안 나지만, 그 안전은 이 파일 밖 사실(토큰 인코딩·base-url 설정)에
                 // 기대고 있다. 따옴표가 &quot; 로 닫히면 onclick 은 속성값 안의 죽은 글자로 남는다.

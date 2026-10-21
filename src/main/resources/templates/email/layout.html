@@ -1,6 +1,7 @@
 <!--/*
   시스템 메일 공통 틀(APP-1304). 종류별 템플릿은 `th:replace="~{email/layout :: mail(~{::title}, ~{::mailBody})}"` 로
   제목과 본문 자리만 넘기고, 나머지 값은 `MailLayout.context` 가 넣는다. 홍보·재방문 권유 자리는 두지 않는다.
+  전부 왼쪽 정렬이다(APP-1323) — 정보 표가 있는 메일과 한 축으로 읽히게. 로고·푸터 좌우 33px 은 카드 테두리 1 + 안쪽 32 다.
 */-->
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="ko" th:fragment="mail(title, body)">
@@ -27,23 +28,26 @@
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="mail-bg" style="background:#f5f5f4">
   <tr><td align="center" style="padding:40px 16px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
-      <tr><td align="center" style="padding-bottom:24px">
+      <tr><td align="left" style="padding:0 33px 24px">
         <div class="mail-ink" style="font-family:'EB Garamond',Georgia,serif;font-size:20px;color:#0c0a09;letter-spacing:.02em">HeyMoa</div>
       </td></tr>
-      <tr><td class="mail-card" style="background:#ffffff;border:1px solid #e7e5e4;border-radius:20px;padding:40px 32px">
+      <tr><td align="left" class="mail-card" style="background:#ffffff;border:1px solid #e7e5e4;border-radius:20px;padding:40px 32px">
         <div th:replace="${body}">본문</div>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-          <tr><td align="center" style="padding-top:28px">
+          <tr><td align="left" style="padding-top:28px">
             <a th:href="${actionUrl}" href="https://heymoa.app" class="mail-button"
                style="display:inline-block;background:#0c0a09;color:#ffffff;font-family:Inter,-apple-system,'Apple SD Gothic Neo',sans-serif;font-size:14px;font-weight:500;text-decoration:none;padding:13px 30px;border-radius:9999px"
                th:text="${actionLabel}">열기</a>
           </td></tr>
+          <tr th:if="${afterAction != null}"><td align="left" class="mail-muted" style="padding-top:16px;font-family:Inter,-apple-system,'Apple SD Gothic Neo',sans-serif;font-size:13px;line-height:1.7;color:#78716c" th:text="${afterAction}">버튼 아래 한 문장</td></tr>
         </table>
       </td></tr>
-      <tr><td align="center" style="padding-top:24px">
+      <tr><td align="left" style="padding:24px 33px 0">
         <p class="mail-muted" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo',sans-serif;font-size:12px;line-height:1.75;color:#78716c">
-          <span th:if="${unsubscribeUrl == null}" th:text="${requiredNotice}">필수 안내</span><a th:if="${unsubscribeUrl != null}" th:href="${unsubscribeUrl}" href="https://heymoa.app" class="mail-muted" style="color:#78716c;text-decoration:underline" th:text="${unsubscribeLabel}">수신거부</a><br>
+          <th:block th:if="${unsubscribeUrl == null}"><span th:text="${requiredNotice}">필수 안내</span><br></th:block>
+          <th:block th:if="${unsubscribeUrl != null}"><span th:text="${footerKindNotice}">종류 설명</span><br></th:block>
           <span th:text="${noReplyNotice}">회신 안내</span>
+          <th:block th:if="${unsubscribeUrl != null}"><br><a th:href="${unsubscribeUrl}" href="https://heymoa.app" class="mail-muted" style="color:#78716c;text-decoration:underline" th:text="${unsubscribeLabel}">수신거부</a></th:block>
         </p>
       </td></tr>
     </table>
