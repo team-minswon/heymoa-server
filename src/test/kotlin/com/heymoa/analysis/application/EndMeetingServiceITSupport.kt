@@ -196,11 +196,8 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
         noteAccessHandler,
         meetingStarterHandler,
         noteParticipantHandler,
-        noteQueryDao,
-        noteRepository,
         cleanupHandler(audioIngest),
-        eventPublisher,
-        clock,
+        EndMeetingHandler(noteQueryDao, noteRepository, cleanupHandler(audioIngest), eventPublisher, clock),
         transactionTemplate,
     )
 

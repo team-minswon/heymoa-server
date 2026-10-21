@@ -14,10 +14,12 @@ data class LockedNoteSession(val note: Note, val session: TranscriptionSession)
  * |---|---|---|
  * | `StartTranscriptionSessionService` (시작) | S3 정합 `reconcileStreamlessSession` | 노트 → 열린 세션 |
  * | `analysis.EndMeetingService` (종료) | S3 정합 `reconcileStreamlessSession` | 노트 → 열린 세션 |
+ * | `analysis.AutoEndPausedMeetingService` (자동 종료, APP-1316) | 후속 행 후보 조회(잠금 없음) | 노트 → 후속 행 → 열린 세션 |
  * | `TranscriptionSessionLifecycleHandler` (부착·봉인·재봉인·완료·중단) | 세션의 노트 id 읽기 | 노트 → 세션 |
  * | `SettleTimedOutMeetingAudioHandler`·`CloseStaleTranscriptionSessionsService` (워치독 정산) | 후보 조회·S3 정합 | 노트 → 세션 |
  *
- * 회의 종료 유스케이스는 로거를 선언한 클래스라 `analysis` 에 둔다. 진입점 선언은 `BoundaryRuleTest` 의
+ * 회의 종료 유스케이스는 로거를 선언한 클래스라 `analysis` 에 둔다. 사람의 종료와 자동 종료는 행위자와 무관한 종료를
+ * `analysis.EndMeetingHandler` 로 함께 부른다(PAUSED 노트라 자동 종료에는 S3 정합이 필요 없다). 진입점 선언은 `BoundaryRuleTest` 의
  * `MEETING_LIFECYCLE_ENTRYPOINTS` 가 정본이다.
  *
  * 회의 행 → 세션 행 순서로 잠근다. 세션을 잠그는 경로는 전부 이 순서라야 워치독·복구·발화 저장이 서로 물리지 않는다.

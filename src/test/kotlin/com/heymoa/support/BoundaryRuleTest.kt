@@ -225,6 +225,7 @@ private val UNITS = listOf(setOf("note", "transcription"))
 private val MEETING_LIFECYCLE_ENTRYPOINTS = listOf(
     "com/heymoa/transcription/application/StartTranscriptionSessionService.kt",
     "com/heymoa/analysis/application/EndMeetingService.kt",
+    "com/heymoa/analysis/application/AutoEndPausedMeetingService.kt",
     "com/heymoa/transcription/application/TranscriptionSessionLifecycleHandler.kt",
     "com/heymoa/transcription/application/SettleTimedOutMeetingAudioHandler.kt",
     "com/heymoa/transcription/application/CloseStaleTranscriptionSessionsService.kt",
