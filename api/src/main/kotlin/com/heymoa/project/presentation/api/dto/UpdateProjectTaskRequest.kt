@@ -44,7 +44,7 @@ data class UpdateProjectTaskRequest(
         val label: String? = null,
     ) {
         @JsonIgnore
-        @AssertTrue(message = "사람 담당은 id, 회의 라벨 담당은 noteId·label 만 가집니다.")
+        @AssertTrue(message = "{heymoa.task.assigneeIdOrNoteLabel}")
         fun isShapeValid() = when (type) {
             AssigneeType.SPEAKER_LABEL ->
                 noteId != null && AssigneeRequest(type, id, label).isShapeValid()

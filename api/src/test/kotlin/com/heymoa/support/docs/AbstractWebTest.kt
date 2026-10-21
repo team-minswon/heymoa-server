@@ -69,6 +69,7 @@ import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.auth.presentation.api.AuthCookieWriter
+import com.heymoa.common.presentation.api.ApiLocaleResolver
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
@@ -152,7 +153,9 @@ import com.heymoa.transcription.application.GetNoteTranscriptService
 import com.heymoa.transcription.application.GetTranscriptSegmentsAfterService
 import com.heymoa.transcription.application.GetTranscriptionSessionService
 import com.heymoa.transcription.application.StartTranscriptionSessionService
+import com.heymoa.user.application.ChangeUserLanguageService
 import com.heymoa.user.application.GetCurrentUserInfoService
+import com.heymoa.user.application.RecordConsentService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationByTokenService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationService
 import com.heymoa.workspace.application.AddWorkspaceTermService
@@ -264,6 +267,8 @@ import tools.jackson.databind.ObjectMapper
         GetAgentTasksService::class,
         GetAuthSessionService::class,
         GetCurrentUserInfoService::class,
+        ChangeUserLanguageService::class,
+        RecordConsentService::class,
         GetInternalNoteContextService::class,
         GetAgentKnowledgeRelationsService::class,
         ExpandAgentProposalRelationsService::class,
@@ -384,6 +389,7 @@ import tools.jackson.databind.ObjectMapper
 @EnableConfigurationProperties(AuthProperties::class, AgentBatchWriteProperties::class)
 @Import(
     SecurityConfig::class,
+    ApiLocaleResolver::class,
     GlobalExceptionHandler::class,
     AppResponseWriter::class,
     RestAuthenticationEntryPoint::class,

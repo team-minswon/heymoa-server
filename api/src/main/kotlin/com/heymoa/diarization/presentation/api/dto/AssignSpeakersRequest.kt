@@ -27,7 +27,7 @@ data class AssignSpeakersRequest(
         val userId: String? = null,
         val guestId: String? = null,
     ) {
-        @AssertTrue(message = "participantId·userId·guestId 중 하나만 보낼 수 있습니다.")
+        @AssertTrue(message = "{heymoa.speaker.oneTarget}")
         fun isTargetExclusive(): Boolean = listOfNotNull(participantId, userId, guestId).size <= 1
 
         fun toCommand() = SpeakerAssignmentCommand(label, participantId, userId, guestId)
@@ -37,7 +37,7 @@ data class AssignSpeakersRequest(
      * 같은 라벨을 두 번 실으면 거절한다. 뒤엣것이 이기는 것은 사람이 의도한 적 없는 규칙이고,
      * 조용히 이기면 화면이 보낸 것과 저장된 것이 달라진다.
      */
-    @AssertTrue(message = "같은 화자 라벨을 두 번 보낼 수 없습니다.")
+    @AssertTrue(message = "{heymoa.speaker.duplicateLabel}")
     fun isLabelUnique(): Boolean = assignments.map { it.label }.toSet().size == assignments.size
 
     companion object {

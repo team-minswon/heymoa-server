@@ -32,7 +32,7 @@ data class SendAgentChatMessageRequest(
      * 선언 타입만 믿고 읽으면 400 이어야 할 것이 500 이 된다. 타입으로는 못 막는 자리라
      * 검증으로 막는다.
      */
-    @get:AssertTrue(message = "범위 id 는 비울 수 없습니다.")
+    @get:AssertTrue(message = "{heymoa.chat.scopeIdBlank}")
     val isScopeIdPresent: Boolean
         @Suppress("SENSELESS_COMPARISON")
         get() = (noteIds + projectIds).all { it != null }

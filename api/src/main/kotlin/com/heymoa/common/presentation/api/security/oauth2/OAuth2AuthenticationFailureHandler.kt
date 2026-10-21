@@ -41,8 +41,8 @@ class OAuth2AuthenticationFailureHandler(
         val ticket = desktopBrowserAuthHandler.ticket(request)
         if (ticket != null) {
             val target = desktopBrowserAuthHandler.failure(ticket)
-            if (DesktopAuthCompletionPage.write(response, target)) return
-            redirectStrategy.sendRedirect(request, response, target)
+            if (DesktopAuthCompletionPage.write(response, target.url, target.language)) return
+            redirectStrategy.sendRedirect(request, response, target.url)
             return
         }
         redirectStrategy.sendRedirect(request, response, authProperties.google.failureRedirectUri)

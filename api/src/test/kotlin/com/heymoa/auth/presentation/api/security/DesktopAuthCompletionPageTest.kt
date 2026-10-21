@@ -1,5 +1,6 @@
 package com.heymoa.auth.presentation.api.security
 
+import com.heymoa.shared.domain.Language
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -17,6 +18,7 @@ class DesktopAuthCompletionPageTest {
         assertEquals("no-referrer", response.getHeader("Referrer-Policy"))
         assertTrue(response.getHeader("Content-Security-Policy")!!.contains("default-src 'none'"))
         assertTrue(response.contentAsString.contains("브라우저 인증을 마쳤습니다"))
+        assertTrue(response.contentAsString.contains("<html lang=\"ko\">"))
         assertTrue(response.contentAsString.contains("state=state&amp;code=one-use"))
         assertTrue(response.contentAsString.contains("history.replaceState"))
         // 앱을 연 뒤 일회용 code 가 든 href 를 DOM 에서 지운다.
@@ -31,6 +33,22 @@ class DesktopAuthCompletionPageTest {
         assertTrue(response.contentAsString.contains("로그인을 마치지 못했습니다"))
         assertTrue(response.contentAsString.contains("&quot;&lt;script&gt;"))
         assertFalse(response.contentAsString.contains("브라우저 인증을 마쳤습니다"))
+    }
+
+    @Test
+    fun `영어로 시작한 로그인은 성공과 실패를 영어로 그린다`() {
+        val success = MockHttpServletResponse()
+        assertTrue(DesktopAuthCompletionPage.write(success, "app.heymoa:/auth/callback?state=s&code=c", Language.EN))
+        assertTrue(success.contentAsString.contains("<html lang=\"en\">"))
+        assertTrue(success.contentAsString.contains("You're signed in"))
+        assertTrue(success.contentAsString.contains("Open HeyMoa"))
+        assertFalse(success.contentAsString.contains("브라우저 인증을 마쳤습니다"))
+
+        val failed = MockHttpServletResponse()
+        val callback = "app.heymoa:/auth/callback?state=s&error=authentication_failed"
+        assertTrue(DesktopAuthCompletionPage.write(failed, callback, Language.EN))
+        assertTrue(failed.contentAsString.contains("We couldn't sign you in"))
+        assertFalse(failed.contentAsString.contains("로그인을 마치지 못했습니다"))
     }
 
     @Test

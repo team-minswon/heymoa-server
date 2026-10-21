@@ -21,7 +21,7 @@ data class PatchMeetingReviewItemRequest(
     val due: Due? = null,
 ) {
     @JsonIgnore
-    @AssertTrue(message = "바꿀 필드가 하나는 있어야 합니다.")
+    @AssertTrue(message = "{heymoa.patch.empty}")
     fun isAnyFieldPresent() = listOfNotNull(content, included, assignee, due).isNotEmpty()
 
     fun toCommand(userId: String, noteId: String, itemId: String) = PatchMeetingReviewItemCommand(

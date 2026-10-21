@@ -12,7 +12,7 @@ import jakarta.validation.constraints.AssertTrue
  */
 data class AgentPatchMeetingReviewItemsRequest(@field:AgentBatchItems val items: List<@Valid Item>) {
     @JsonIgnore
-    @AssertTrue(message = "같은 검토 항목을 두 번 보낼 수 없습니다.")
+    @AssertTrue(message = "{heymoa.review.duplicateItem}")
     fun isItemIdsUnique() = items.map { it.itemId }.toSet().size == items.size
 
     fun toCommands(userId: String, noteId: String) = items.map { it.changes.toCommand(userId, noteId, it.itemId) }

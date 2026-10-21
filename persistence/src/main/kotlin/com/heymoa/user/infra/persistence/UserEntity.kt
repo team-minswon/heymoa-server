@@ -26,6 +26,13 @@ class UserEntity private constructor(
     var image: String? = null
         protected set
 
+    /**
+     * 화면 언어(`ko`·`en`, PRO-65). 조회 투영만 읽는다. 쓰기는 [UserJpaRepository.changeLanguage] 한 문장이라, 같은 트랜잭션에서
+     * 먼저 읽힌 엔티티가 저장될 때 덮지 않게 INSERT·UPDATE 에서 뺀다.
+     */
+    @Column(length = 2, insertable = false, updatable = false)
+    val language: String? = null
+
     /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. [name]·[email] 은 처음 저장할 때만 쓰인다. */
     fun reflect(user: User) {
         image = user.image

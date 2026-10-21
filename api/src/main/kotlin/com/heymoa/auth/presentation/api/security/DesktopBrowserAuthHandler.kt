@@ -7,6 +7,7 @@ import com.heymoa.integration.application.StartToolConnectionService
 import com.heymoa.integration.application.dto.DesktopConnectionClaim
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.shared.domain.BaseException
+import com.heymoa.shared.domain.Language
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
@@ -35,7 +36,7 @@ class DesktopBrowserAuthHandler(
         return saved.attributes["desktopTicket"] as? String
     }
 
-    fun success(ticket: String, userId: String, response: HttpServletResponse): String {
+    fun success(ticket: String, userId: String, response: HttpServletResponse): Target {
         val result = try {
             handler.authenticate(ticket, userId)
         } catch (exception: Exception) {
@@ -61,19 +62,22 @@ class DesktopBrowserAuthHandler(
                             true,
                         ).sameSite("Lax").path("/v1/integrations").maxAge(Duration.ofMinutes(10)).build().toString(),
                 )
-                started.authorizeUrl
+                Target(started.authorizeUrl, result.language)
             } catch (exception: Exception) {
                 logFailure("start_provider", exception)
                 failure(ticket)
             }
         }
-        return callback(result, "success")
+        return Target(callback(result, "success"), result.language)
     }
 
-    fun failure(ticket: String): String {
-        val result = handler.fail(ticket) ?: return "app.heymoa:/auth/callback?error=invalid_flow"
-        return callback(result, "error")
+    fun failure(ticket: String): Target {
+        val result = handler.fail(ticket) ?: return Target("app.heymoa:/auth/callback?error=invalid_flow", null)
+        return Target(callback(result, "error"), result.language)
     }
+
+    /** 브라우저를 보낼 곳과, 앱 콜백이면 완료 화면을 그릴 언어(흐름에 저장된 값, 없으면 null). */
+    data class Target(val url: String, val language: Language?)
 
     private fun logFailure(operation: String, exception: Exception) {
         if (exception is BaseException && !exception.logsStackTrace) {

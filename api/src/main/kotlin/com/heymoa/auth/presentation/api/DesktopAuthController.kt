@@ -35,7 +35,7 @@ class DesktopAuthController(
         request: HttpServletRequest,
     ): ResponseEntity<AppResponse<DesktopAuthorizeResponse>> {
         admission.admit(clientIpOf(request))
-        val ticket = handler.start(body.state, body.codeChallenge)
+        val ticket = handler.start(body.state, body.codeChallenge, language = body.toLanguage())
         return ResponseEntity.ok(
             AppResponse.success(DesktopAuthorizeResponse("$apiBaseUrl/v1/auth/desktop/authorize?ticket=$ticket")),
         )

@@ -18,6 +18,6 @@ data class AssignSegmentSpeakerRequest(
     val guestId: String? = null,
 ) {
     /** 둘 이상 보내면 거절한다. 서로 다른 사람을 가리키면 서버가 고를 근거가 없다. */
-    @AssertTrue(message = "participantId·userId·guestId 중 하나만 보낼 수 있습니다.")
+    @AssertTrue(message = "{heymoa.speaker.oneTarget}")
     fun isTargetExclusive(): Boolean = listOfNotNull(participantId, userId, guestId).size <= 1
 }

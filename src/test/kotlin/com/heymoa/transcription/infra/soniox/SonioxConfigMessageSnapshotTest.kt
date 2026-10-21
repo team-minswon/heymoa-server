@@ -52,7 +52,7 @@ class SonioxConfigMessageSnapshotTest :
                     """"num_channels":1,"enable_endpoint_detection":true,"endpoint_latency_adjustment_level":2,""" +
                     """"endpoint_sensitivity":0.3,"max_endpoint_delay_ms":1000,""" +
                     """"enable_language_identification":true,""" +
-                    """"enable_speaker_diarization":false,"language_hints":["ko","en"]}"""
+                    """"enable_speaker_diarization":false,"language_hints":["ko"]}"""
             }
         }
 

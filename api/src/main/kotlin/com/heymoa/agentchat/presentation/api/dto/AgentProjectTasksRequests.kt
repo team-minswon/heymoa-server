@@ -21,7 +21,7 @@ data class AgentCreateProjectTasksRequest(@field:AgentBatchItems val items: List
  */
 data class AgentPatchProjectTasksRequest(@field:AgentBatchItems val items: List<@Valid Item>) {
     @JsonIgnore
-    @AssertTrue(message = "같은 할 일을 두 번 보낼 수 없습니다.")
+    @AssertTrue(message = "{heymoa.task.duplicate}")
     fun isTargetsUnique() = items.map { it.projectId to it.taskId }.toSet().size == items.size
 
     data class Item(val projectId: String, val taskId: String, @field:Valid val changes: PatchProjectTaskRequest)

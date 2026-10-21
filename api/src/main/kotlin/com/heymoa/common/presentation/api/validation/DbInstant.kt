@@ -17,7 +17,7 @@ import kotlin.reflect.KClass
 @Retention(AnnotationRetention.RUNTIME)
 @Constraint(validatedBy = [DbInstantValidator::class])
 annotation class DbInstant(
-    val message: String = "지원하지 않는 범위의 시각입니다.",
+    val message: String = "{heymoa.DbInstant.message}",
     val groups: Array<KClass<*>> = [],
     val payload: Array<KClass<out Payload>> = [],
 )

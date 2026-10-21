@@ -1,5 +1,6 @@
 package com.heymoa.auth.domain
 
+import com.heymoa.shared.domain.Language
 import java.time.Instant
 
 /**
@@ -16,6 +17,8 @@ class DesktopAuthFlow private constructor(
     val codeChallenge: String?,
     val workspaceId: String?,
     val provider: String?,
+    /** 앱이 로그인을 시작할 때 보낸 화면 언어. 구버전 앱은 보내지 않는다(PRO-65) */
+    val language: Language?,
     userId: String?,
     val expiresAt: Instant,
     phase: String,
@@ -64,6 +67,7 @@ class DesktopAuthFlow private constructor(
             provider: String? = null,
             userId: String? = null,
             expiresAt: Instant,
+            language: Language? = null,
         ): DesktopAuthFlow = DesktopAuthFlow(
             id = null,
             ticketHash = ticketHash,
@@ -71,6 +75,7 @@ class DesktopAuthFlow private constructor(
             codeChallenge = codeChallenge,
             workspaceId = workspaceId,
             provider = provider,
+            language = language,
             userId = userId,
             expiresAt = expiresAt,
             phase = "STARTED",
@@ -88,6 +93,7 @@ class DesktopAuthFlow private constructor(
             codeChallenge: String?,
             workspaceId: String?,
             provider: String?,
+            language: Language?,
             userId: String?,
             expiresAt: Instant,
             phase: String,
@@ -96,7 +102,7 @@ class DesktopAuthFlow private constructor(
             createdAt: Instant,
             updatedAt: Instant,
         ): DesktopAuthFlow = DesktopAuthFlow(
-            id, ticketHash, state, codeChallenge, workspaceId, provider, userId, expiresAt,
+            id, ticketHash, state, codeChallenge, workspaceId, provider, language, userId, expiresAt,
             phase, codeHash, providerStateHash, createdAt, updatedAt,
         )
     }

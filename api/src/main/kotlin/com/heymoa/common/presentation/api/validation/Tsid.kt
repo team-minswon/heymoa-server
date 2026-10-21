@@ -23,7 +23,7 @@ import kotlin.reflect.KClass
 @Retention(AnnotationRetention.RUNTIME)
 @Constraint(validatedBy = [TsidValidator::class])
 annotation class Tsid(
-    val message: String = "TSID 형식이 아닙니다.",
+    val message: String = "{heymoa.Tsid.message}",
     val groups: Array<KClass<*>> = [],
     val payload: Array<KClass<out Payload>> = [],
 )

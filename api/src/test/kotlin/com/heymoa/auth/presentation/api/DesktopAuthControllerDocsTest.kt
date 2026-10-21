@@ -9,6 +9,7 @@ import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableExc
 import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
 import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
+import com.heymoa.shared.domain.Language
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.docsField
@@ -55,6 +56,9 @@ class DesktopAuthControllerDocsTest : AbstractDocsTest() {
         fieldWithPath(
             "codeChallenge",
         ).description("S256 PKCE challenge").docsField(JsonFieldType.STRING, minLength = 43, maxLength = 43),
+        fieldWithPath("language")
+            .description("앱 화면 언어. 브라우저 인증 완료 화면을 이 언어로 그린다. 없으면 한국어(구버전 앱)")
+            .docsField(JsonFieldType.STRING, optional = true, example = "en", enumValues = listOf("ko", "en")),
     )
     private fun exchangeFields() = requestFields(
         fieldWithPath(
@@ -70,8 +74,9 @@ class DesktopAuthControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `로그인을 시작하면 시스템 브라우저 URL을 반환한다`() {
-        every { handler.start(state, secret) } returns secret
-        mockMvc.perform(post("/v1/auth/desktop/start").contentType(MediaType.APPLICATION_JSON).content(startBody()))
+        every { handler.start(state, secret, language = Language.EN) } returns secret
+        val body = """{"state":"$state","codeChallenge":"$secret","language":"en"}"""
+        mockMvc.perform(post("/v1/auth/desktop/start").contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isOk).andExpect(
                 jsonPath("$.data.authorizeUrl").value(
                     "http://localhost:8080/v1/auth/desktop/authorize?ticket=$secret",
@@ -93,7 +98,23 @@ class DesktopAuthControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
-        verify(exactly = 1) { handler.start(state, secret) }
+        verify(exactly = 1) { handler.start(state, secret, language = Language.EN) }
+    }
+
+    @Test
+    fun `언어 없이 보내는 구버전 앱 요청도 시작한다`() {
+        every { handler.start(state, secret) } returns secret
+        mockMvc.perform(post("/v1/auth/desktop/start").contentType(MediaType.APPLICATION_JSON).content(startBody()))
+            .andExpect(status().isOk)
+        verify(exactly = 1) { handler.start(state, secret, language = null) }
+    }
+
+    @Test
+    fun `지원하지 않는 언어는 시작하지 않는다`() {
+        val body = """{"state":"$state","codeChallenge":"$secret","language":"ja"}"""
+        mockMvc.perform(post("/v1/auth/desktop/start").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest)
+        verify(exactly = 0) { handler.start(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import com.heymoa.integration.application.StartToolConnectionService
 import com.heymoa.integration.application.dto.ToolConnectionStartResult
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.ToolProvider
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldBeNull
@@ -58,14 +59,19 @@ class DesktopBrowserAuthHandlerTest :
             it("로그인 성공은 session token 대신 고정 callback과 일회용 code만 전달한다") {
                 every { flows.authenticate(ticket, "user") } returns
                     DesktopAuthHandler.BrowserResult(state, "one-use-code", null, null)
-                handler.success(ticket, "user", MockHttpServletResponse()) shouldBe
+                handler.success(ticket, "user", MockHttpServletResponse()).url shouldBe
                     "app.heymoa:/auth/callback?state=$state&code=one-use-code"
                 verify(exactly = 0) { connections(any(), any(), any(), any()) }
+            }
+            it("흐름에 저장된 언어를 완료 화면으로 넘긴다") {
+                every { flows.authenticate(ticket, "user") } returns
+                    DesktopAuthHandler.BrowserResult(state, "one-use-code", null, null, Language.EN)
+                handler.success(ticket, "user", MockHttpServletResponse()).language shouldBe Language.EN
             }
             it("내부 인증 실패 메시지는 native callback에 노출하지 않는다") {
                 every { flows.authenticate(ticket, "user") } throws IllegalStateException("secret-token-in-error")
                 every { flows.fail(ticket) } returns DesktopAuthHandler.BrowserResult(state, null, null, null)
-                handler.success(ticket, "user", MockHttpServletResponse()) shouldBe
+                handler.success(ticket, "user", MockHttpServletResponse()).url shouldBe
                     "app.heymoa:/auth/callback?state=$state&error=authentication_failed"
                 verify(exactly = 0) { connections(any(), any(), any(), any()) }
             }
@@ -77,7 +83,7 @@ class DesktopBrowserAuthHandlerTest :
                 every { flows.fail(ticket) } returns
                     DesktopAuthHandler.BrowserResult(state, null, "workspace", ToolProvider.LINEAR)
                 val response = MockHttpServletResponse()
-                handler.success(ticket, "user", response) shouldBe
+                handler.success(ticket, "user", response).url shouldBe
                     "app.heymoa:/integrations/callback?state=$state&provider=LINEAR&status=error"
                 response.getHeaders("Set-Cookie").isEmpty() shouldBe true
                 verify(exactly = 0) { flows.awaitProvider(any(), any()) }
@@ -94,7 +100,7 @@ class DesktopBrowserAuthHandlerTest :
                     ToolConnectionStartResult("https://linear.app/oauth/authorize?state=provider-state", "nonce")
                 every { flows.awaitProvider(ticket, "provider-state") } returns Unit
                 val response = MockHttpServletResponse()
-                handler.success(ticket, "user", response) shouldBe
+                handler.success(ticket, "user", response).url shouldBe
                     "https://linear.app/oauth/authorize?state=provider-state"
                 response.getHeader("Set-Cookie")!!.contains("integration_desktop_oauth_nonce_LINEAR=nonce") shouldBe
                     true

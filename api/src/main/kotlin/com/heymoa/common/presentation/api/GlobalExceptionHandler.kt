@@ -85,6 +85,7 @@ import com.heymoa.transcription.application.exception.RecorderDisconnectedExcept
 import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
+import com.heymoa.user.application.exception.ConsentVersionOutdatedException
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.ConcurrentGuestLinkException
@@ -105,6 +106,7 @@ import jakarta.servlet.http.HttpServletRequest
 import org.apache.catalina.connector.ClientAbortException
 import org.slf4j.LoggerFactory
 import org.springframework.beans.TypeMismatchException
+import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.core.NestedExceptionUtils
 import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.dao.TransientDataAccessException
@@ -133,6 +135,7 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.servlet.NoHandlerFoundException
 import org.springframework.web.servlet.resource.NoResourceFoundException
 import org.springframework.web.util.DisconnectedClientHelper
+import java.util.Locale
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
@@ -248,6 +251,8 @@ class GlobalExceptionHandler {
         is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
 
         is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
+
+        is ConsentVersionOutdatedException -> AppErrorType.CONSENT_VERSION_OUTDATED
 
         is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
 
@@ -589,10 +594,18 @@ class GlobalExceptionHandler {
      */
     private fun detailOf(error: FieldError): AppErrorDetail? = when {
         error.codes?.any { it.startsWith(TYPE_MISMATCH_CODE) } == true ->
-            AppErrorDetail(error.field, "형식이 올바르지 않습니다.")
+            AppErrorDetail(error.field, typeMismatchMessage())
 
         else -> error.defaultMessage?.let { AppErrorDetail(error.field, it) }
     }
+
+    /** 검증 번들의 `Pattern` 문장과 같다. 바인딩 실패는 번들을 안 타서 여기서 언어를 고른다(PRO-65). */
+    private fun typeMismatchMessage(): String =
+        if (LocaleContextHolder.getLocale().language == Locale.ENGLISH.language) {
+            "The format isn't valid."
+        } else {
+            "형식이 올바르지 않습니다."
+        }
 
     /**
      * 거절 한 줄. 4xx 는 INFO, 5xx 는 WARN(낙관적 락 409 는 [warn] 으로 WARN)이고 스택은 안 붙인다 — 예상된 이상이다.

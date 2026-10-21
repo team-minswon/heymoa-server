@@ -6,6 +6,7 @@ import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.shared.infra.DesktopAuthProperties
 import com.heymoa.workspace.application.WorkspaceAccessHandler
@@ -38,6 +39,7 @@ class DesktopAuthHandler(
         userId: String? = null,
         workspaceId: String? = null,
         provider: ToolProvider? = null,
+        language: Language? = null,
     ): String {
         if (!STATE.matches(state) ||
             (challenge != null && !CHALLENGE.matches(challenge))
@@ -55,6 +57,7 @@ class DesktopAuthHandler(
                 provider?.name,
                 userId,
                 clock.instant().plus(properties.flowTtl),
+                language,
             ),
         )
         return ticket
@@ -82,12 +85,13 @@ class DesktopAuthHandler(
                 null,
                 flow.workspaceId,
                 ToolProvider.valueOf(requireNotNull(flow.provider)),
+                flow.language,
             )
         }
         val code = randomSecret()
         flow.authenticate(userId, hash(code))
         repository.save(flow)
-        return BrowserResult(flow.state, code, null, null)
+        return BrowserResult(flow.state, code, null, null, flow.language)
     }
 
     @Transactional
@@ -105,7 +109,7 @@ class DesktopAuthHandler(
         if (flow.provider != provider.name) throw InvalidDesktopAuthException()
         flow.consume()
         repository.save(flow)
-        return BrowserResult(flow.state, null, flow.workspaceId, provider)
+        return BrowserResult(flow.state, null, flow.workspaceId, provider, flow.language)
     }
 
     @Transactional
@@ -137,7 +141,13 @@ class DesktopAuthHandler(
         if (flow.phase == "CONSUMED") return null
         flow.consume()
         repository.save(flow)
-        return BrowserResult(flow.state, null, flow.workspaceId, flow.provider?.let(ToolProvider::valueOf))
+        return BrowserResult(
+            flow.state,
+            null,
+            flow.workspaceId,
+            flow.provider?.let(ToolProvider::valueOf),
+            flow.language,
+        )
     }
 
     private fun byTicket(ticket: String): DesktopAuthFlow =
@@ -156,6 +166,8 @@ class DesktopAuthHandler(
         val code: String?,
         val workspaceId: String?,
         val provider: ToolProvider?,
+        /** 인증 완료 화면을 그릴 언어. 흐름에 없으면 null(한국어) */
+        val language: Language? = null,
     )
     companion object {
         private val STATE = Regex("[A-Za-z0-9_-]{32,128}")

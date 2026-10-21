@@ -60,7 +60,7 @@ dependencies {
 // 서버가 뜰 때와 같은 기본값(쿠키·토큰 수명 등)과 같은 검증 메시지로 문서 스니펫이 만들어진다
 tasks.named<ProcessResources>("processTestResources") {
     from(rootProject.layout.projectDirectory.dir("src/main/resources")) {
-        include("application.yml", "ValidationMessages.properties")
+        include("application.yml", "ValidationMessages*.properties")
     }
 }
 

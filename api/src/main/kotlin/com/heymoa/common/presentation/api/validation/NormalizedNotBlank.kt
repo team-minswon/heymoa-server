@@ -34,7 +34,7 @@ import kotlin.reflect.KClass
 @Retention(AnnotationRetention.RUNTIME)
 @Constraint(validatedBy = [NormalizedNotBlankValidator::class])
 annotation class NormalizedNotBlank(
-    val message: String = "비울 수 없습니다.",
+    val message: String = "{heymoa.NormalizedNotBlank.message}",
     val groups: Array<KClass<*>> = [],
     val payload: Array<KClass<out Payload>> = [],
 )

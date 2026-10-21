@@ -15,7 +15,7 @@ data class CreateProjectTaskRequest(
     val due: LocalDate? = null,
 ) {
     @JsonIgnore
-    @AssertTrue(message = "프로젝트에서 고르는 담당은 사람(USER·GUEST)만 됩니다.")
+    @AssertTrue(message = "{heymoa.task.assigneePersonOnly}")
     fun isAssigneePerson() = assignee?.type != AssigneeType.SPEAKER_LABEL
 
     fun toCommand(userId: String, workspaceId: String, projectId: String) =

@@ -37,7 +37,7 @@ class AgentOAuthRegistrationLimitFilter(
             if (retryAfter != null) {
                 // MCP 상한과 같이 초 단위로 올린다
                 response.setHeader(HttpHeaders.RETRY_AFTER, ((retryAfter.toMillis() + 999) / 1000).toString())
-                responseWriter.writeError(response, AppErrorType.AGENT_REQUEST_RATE_LIMITED)
+                responseWriter.writeError(request, response, AppErrorType.AGENT_REQUEST_RATE_LIMITED)
                 return
             }
         }

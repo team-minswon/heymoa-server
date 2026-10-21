@@ -16,6 +16,7 @@ infra/persistence/JpaConfig.kt persistence all-domains
 infra/persistence/QuerydslConfig.kt persistence all-domains
 infra/scheduling/MdcTaskDecorator.kt shared outbox
 infra/scheduling/SchedulingConfig.kt assembly api,realtime
+presentation/api/ApiLocaleResolver.kt api all-domains
 presentation/api/ClientIp.kt api all-domains
 presentation/api/GlobalExceptionHandler.kt api all-domains
 presentation/api/logging/MdcRequestFilter.kt api all-domains
