@@ -153,6 +153,10 @@
           "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:INTEGRATION_OAUTH_STATE_KEY::"
         },
         {
+          "name": "MAIL_UNSUBSCRIBE_SIGNING_KEY",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:MAIL_UNSUBSCRIBE_SIGNING_KEY::"
+        },
+        {
           "name": "INTERNAL_API_TOKEN",
           "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:INTERNAL_API_TOKEN::"
         },
