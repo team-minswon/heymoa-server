@@ -22,7 +22,7 @@ class UserEntity private constructor(
     @Column(length = 13, nullable = false, updatable = false)
     val id: String? = null
 
-    @Column
+    @Column(columnDefinition = "TEXT")
     var image: String? = null
         protected set
 
