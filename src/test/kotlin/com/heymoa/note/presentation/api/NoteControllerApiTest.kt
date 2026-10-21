@@ -49,6 +49,32 @@ class NoteControllerApiTest(
     }
 
     @Test
+    fun `중지 필터로도 다른 워크스페이스의 노트는 볼 수 없다`() {
+        val owner = fixtures.memberWithNote(title = "중지된 회의")
+        owner.note.startMeetingBy(owner.userId)
+        owner.note.pauseMeeting()
+        notes.save(owner.note)
+        val outsider = fixtures.memberWithNote()
+
+        given().cookie(cookieName(), accessToken(owner.user))
+            .queryParam("meetingStatus", "PAUSED")
+            .get("/v1/workspaces/${owner.workspaceId}/notes")
+            .then().statusCode(200)
+            .body("data.notes.noteId", equalTo(listOf(owner.note.id)))
+
+        given().cookie(cookieName(), accessToken(outsider.user))
+            .queryParam("meetingStatus", "PAUSED")
+            .get("/v1/workspaces/${owner.workspaceId}/notes")
+            .then().statusCode(404)
+            .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
+        given().cookie(cookieName(), accessToken(outsider.user))
+            .queryParam("meetingStatus", "PAUSED")
+            .get("/v1/projects/${owner.projectId}/notes")
+            .then().statusCode(404)
+            .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
+    }
+
+    @Test
     fun `다른 워크스페이스 사용자는 노트를 조회할 수 없다`() {
         val owner = fixtures.memberWithNote()
         val outsider = fixtures.memberWithNote()

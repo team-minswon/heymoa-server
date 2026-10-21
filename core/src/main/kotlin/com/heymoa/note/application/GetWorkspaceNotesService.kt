@@ -2,6 +2,7 @@ package com.heymoa.note.application
 
 import com.heymoa.note.application.dto.NoteListCursor
 import com.heymoa.note.application.dto.NoteListPage
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -28,6 +29,7 @@ class GetWorkspaceNotesService(
         limit: Int? = null,
         afterSortedAt: Instant? = null,
         afterNoteId: String? = null,
+        meetingStatus: MeetingStatus? = null,
     ): NoteListPage {
         workspaceAccessHandler.requireMember(workspaceId, userId)
         // 커서는 둘을 함께 받는다. 유효한 값 중 하나만 오면 처음부터다(범위 밖 시각은 컨트롤러가 먼저 400 으로 거절한다).
@@ -38,6 +40,6 @@ class GetWorkspaceNotesService(
         } else {
             null
         }
-        return noteQueryDao.findPageByWorkspaceId(workspaceId, limit, after)
+        return noteQueryDao.findPageByWorkspaceId(workspaceId, limit, after, meetingStatus)
     }
 }

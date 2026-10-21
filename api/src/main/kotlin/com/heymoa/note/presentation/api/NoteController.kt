@@ -13,6 +13,7 @@ import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
 import com.heymoa.note.application.dto.UpdateNoteCommand
 import com.heymoa.note.application.dto.UpdateNoteContextCommand
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.presentation.api.dto.NoteContextRequest
 import com.heymoa.note.presentation.api.dto.NoteListResponse
 import com.heymoa.note.presentation.api.dto.NoteRequest
@@ -58,6 +59,7 @@ class NoteController(
     /**
      * 커서는 `afterSortedAt`·`afterNoteId` 를 함께 보낸다. 유효한 값 중 하나만 오면 처음부터 읽고, 범위 밖 시각은
      * 짝 여부와 무관하게 먼저 400 이다. `limit` 이 없으면 커서 뒤(커서도 없으면 처음부터)의 전건이다.
+     * `meetingStatus` 를 주면 그 상태의 노트만이다(쪽을 자르기 전에 거른다). 없는 값은 400 이다.
      */
     @GetMapping("/v1/projects/{projectId}/notes")
     fun getNotes(
@@ -66,8 +68,9 @@ class NoteController(
         @RequestParam(required = false) @Min(1) @Max(MAX_LIMIT) limit: Int?,
         @RequestParam(required = false) @DbInstant afterSortedAt: Instant?,
         @RequestParam(required = false) afterNoteId: String?,
+        @RequestParam(required = false) meetingStatus: MeetingStatus?,
     ): ResponseEntity<AppResponse<NoteListResponse>> {
-        val page = getNotesService(principal.userId, projectId, limit, afterSortedAt, afterNoteId)
+        val page = getNotesService(principal.userId, projectId, limit, afterSortedAt, afterNoteId, meetingStatus)
         return ResponseEntity.ok(AppResponse.success(NoteListResponse.from(page)))
     }
 
@@ -82,8 +85,10 @@ class NoteController(
         @RequestParam(required = false) @Min(1) @Max(MAX_LIMIT) limit: Int?,
         @RequestParam(required = false) @DbInstant afterSortedAt: Instant?,
         @RequestParam(required = false) afterNoteId: String?,
+        @RequestParam(required = false) meetingStatus: MeetingStatus?,
     ): ResponseEntity<AppResponse<NoteListResponse>> {
-        val page = getWorkspaceNotesService(principal.userId, workspaceId, limit, afterSortedAt, afterNoteId)
+        val page =
+            getWorkspaceNotesService(principal.userId, workspaceId, limit, afterSortedAt, afterNoteId, meetingStatus)
         return ResponseEntity.ok(AppResponse.success(NoteListResponse.from(page)))
     }
 

@@ -10,6 +10,10 @@ import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
  * 노트 CRUD 와 회의 종료다. 두 벌로 적으면 한쪽만 고쳐져 계약이 갈린다.
  */
 object NoteDocumentation {
+    private const val ACTIVE_SESSION_STARTED_AT = "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)"
+    private const val PAUSED_AT =
+        "중지 시각. 실제로 녹음이 시작된 마지막 전사 세션의 종료 시각이고, 녹음 없이 끝난 시도(READY 만료)는 세지 않는다. meetingStatus 가 PAUSED 가 아니면 null"
+
     /** 참여자 사진 예시. 문서와 문서를 찍는 테스트가 같은 값을 쓰게 한 자리에 둔다. */
     const val PARTICIPANT_IMAGE = "https://cdn.example.com/avatars/hong.png"
 
@@ -109,28 +113,35 @@ object NoteDocumentation {
             .docsField(JsonFieldType.STRING, nullable = true, example = "3분기 출시 일정과 담당자를 정한다.", maxLength = 1000),
     )
 
-    fun noteListResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
-        fieldWithPath("$prefix.projectName")
-            .description("그 노트가 속한 프로젝트 이름. 워크스페이스 단위 조회에서 노트마다 다르다")
-            .docsField(JsonFieldType.STRING, example = DocsFixtures.PROJECT_NAME, minLength = 1, maxLength = 100),
-        fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
-            type = JsonFieldType.STRING,
-            example = "IN_PROGRESS",
-            enumValues = MeetingStatus.entries.map { it.name },
-        ),
-        instantField(
-            "$prefix.meetingStartedAt",
-            "최초 ACTIVE 전사 세션의 시작 시각 (한 번도 ACTIVE가 아니면 null)",
-            nullable = true,
-        ),
-        instantField("$prefix.lastRecordedAt", "가장 최근 종료된 전사 세션의 시작 시각", nullable = true),
-        recordedDurationField("$prefix.recordedDurationMs", 6_500),
-        instantField(
-            "$prefix.activeSessionStartedAt",
-            "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
-            nullable = true,
-        ),
-    ) + meetingStartedByFields(prefix) + participantFields(prefix)
+    /** [paused] 면 중지된 노트 예시다 — 활성 세션 시각이 null 이고 중지 시각이 있다. 아니면 그 반대다. */
+    fun noteListResponseFields(prefix: String, paused: Boolean = false): List<FieldDescriptor> =
+        baseNoteFields(prefix) + listOf(
+            fieldWithPath("$prefix.projectName")
+                .description("그 노트가 속한 프로젝트 이름. 워크스페이스 단위 조회에서 노트마다 다르다")
+                .docsField(JsonFieldType.STRING, example = DocsFixtures.PROJECT_NAME, minLength = 1, maxLength = 100),
+            fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
+                type = JsonFieldType.STRING,
+                example = "IN_PROGRESS",
+                enumValues = MeetingStatus.entries.map { it.name },
+            ),
+            instantField(
+                "$prefix.meetingStartedAt",
+                "최초 ACTIVE 전사 세션의 시작 시각 (한 번도 ACTIVE가 아니면 null)",
+                nullable = true,
+            ),
+            instantField("$prefix.lastRecordedAt", "가장 최근 종료된 전사 세션의 시작 시각", nullable = true),
+            recordedDurationField("$prefix.recordedDurationMs", 6_500),
+            if (paused) {
+                nullableInstantField("$prefix.activeSessionStartedAt", ACTIVE_SESSION_STARTED_AT)
+            } else {
+                instantField("$prefix.activeSessionStartedAt", ACTIVE_SESSION_STARTED_AT, nullable = true)
+            },
+            if (paused) {
+                instantField("$prefix.pausedAt", PAUSED_AT, nullable = true)
+            } else {
+                nullableInstantField("$prefix.pausedAt", PAUSED_AT)
+            },
+        ) + meetingStartedByFields(prefix) + participantFields(prefix)
 
     fun meetingStartedByFields(prefix: String, parentIsNull: Boolean = false): List<FieldDescriptor> = listOf(
         fieldWithPath("$prefix.meetingStartedBy")

@@ -133,9 +133,16 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 20,
                 DocsFixtures.OCCURRED_AT,
                 DocsFixtures.NOTE_ID,
+                MeetingStatus.PAUSED,
             )
         } returns NoteListPage(
-            listOf(noteProjection()),
+            listOf(
+                noteProjection().copy(
+                    meetingStatus = MeetingStatus.PAUSED,
+                    activeSessionStartedAt = null,
+                    pausedAt = DocsFixtures.OCCURRED_AT,
+                ),
+            ),
             hasMore = true,
             nextCursor = NoteListCursor(DocsFixtures.OCCURRED_AT, DocsFixtures.NOTE_ID),
         )
@@ -145,10 +152,13 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 .param("limit", "20")
                 .param("afterSortedAt", DocsFixtures.OCCURRED_AT.toString())
                 .param("afterNoteId", DocsFixtures.NOTE_ID)
+                .param("meetingStatus", "PAUSED")
                 .accept(MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.notes[0].noteId").value(DocsFixtures.NOTE_ID))
+            .andExpect(jsonPath("$.data.notes[0].meetingStatus").value("PAUSED"))
+            .andExpect(jsonPath("$.data.notes[0].pausedAt").value(DocsFixtures.OCCURRED_AT.toString()))
             .andExpect(jsonPath("$.data.hasMore").value(true))
             .andExpect(jsonPath("$.data.nextSortedAt").value(DocsFixtures.OCCURRED_AT.toString()))
             .andExpect(jsonPath("$.data.nextNoteId").value(DocsFixtures.NOTE_ID))
@@ -168,7 +178,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                             *AppResponseDocumentation.successResponseFields(
                                 *pagingResponseFields().toTypedArray(),
                                 fieldWithPath("data.notes").description("노트 목록").docsField(JsonFieldType.ARRAY),
-                                *NoteDocumentation.noteListResponseFields("data.notes[]").toTypedArray(),
+                                *NoteDocumentation.noteListResponseFields("data.notes[]", paused = true).toTypedArray(),
                             ).toTypedArray(),
                         ),
                     ),
@@ -196,6 +206,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.notes[0].lastRecordedAt").value(DocsFixtures.OCCURRED_AT.toString()))
             .andExpect(jsonPath("$.data.notes[0].recordedDurationMs").value(6_500))
             .andExpect(jsonPath("$.data.notes[0].activeSessionStartedAt").value(DocsFixtures.OCCURRED_AT.toString()))
+            .andExpect(jsonPath("$.data.notes[0].pausedAt").value(nullValue()))
             .andDo(
                 document(
                     identifier = "getNotes_Success",
@@ -235,8 +246,23 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             ).andExpect(status().isBadRequest)
         }
 
-        verify(exactly = 0) { getNotesService(any(), any(), any(), any(), any()) }
-        verify(exactly = 0) { getWorkspaceNotesService(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { getNotesService(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { getWorkspaceNotesService(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `노트 목록의 회의 상태 필터가 없는 값이면 잘못된 요청을 응답한다`() {
+        listOf(
+            "/v1/projects/${DocsFixtures.PROJECT_ID}/notes",
+            "/v1/workspaces/${DocsFixtures.WORKSPACE_ID}/notes",
+        ).forEach {
+            mockMvc.perform(get(it).param("meetingStatus", "STOPPED").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest)
+        }
+
+        verify(exactly = 0) { getNotesService(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { getWorkspaceNotesService(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -261,8 +287,8 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             ).andExpect(status().isBadRequest)
         }
 
-        verify(exactly = 0) { getNotesService(any(), any(), any(), any(), any()) }
-        verify(exactly = 0) { getWorkspaceNotesService(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { getNotesService(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { getWorkspaceNotesService(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -428,7 +454,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 listOf(titleRequestField()),
             )
 
-            every { getNotesService(any(), any(), any(), any(), any()) } throws exception
+            every { getNotesService(any(), any(), any(), any(), any(), any()) } throws exception
             mockMvc.perform(
                 get("/v1/projects/{projectId}/notes", DocsFixtures.PROJECT_ID)
                     .accept(MediaType.APPLICATION_JSON),
@@ -620,6 +646,11 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         parameterWithName("afterNoteId")
             .description("커서의 짝. 같은 시각 안에서 이 id 보다 작은 것부터. 응답의 nextNoteId 를 그대로 보낸다")
             .docsParameter(optional = true, example = DocsFixtures.NOTE_ID, pattern = DocsFixtures.TSID_PATTERN),
+        parameterWithName("meetingStatus")
+            .description(
+                "이 회의 상태의 노트만(예: PAUSED 로 중지된 회의만). 쪽을 자르기 전에 거르므로 커서로 끝까지 읽으면 빠짐이 없다. 보내지 않으면 모든 상태, 없는 값이면 400",
+            )
+            .docsParameter(optional = true, example = "PAUSED", enumValues = MeetingStatus.entries.map { it.name }),
     )
 
     private fun pagingResponseFields(): List<FieldDescriptor> = listOf(
@@ -732,6 +763,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.OCCURRED_AT,
         6_500,
         DocsFixtures.OCCURRED_AT,
+        null,
         meetingStartedBy(),
         participants(),
     )

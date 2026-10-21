@@ -15,7 +15,9 @@ import com.heymoa.support.fixture.UserStore
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.user.domain.User
+import jakarta.persistence.EntityManagerFactory
 import org.assertj.core.api.Assertions.assertThat
+import org.hibernate.SessionFactory
 import org.junit.jupiter.api.Test
 import java.time.Instant
 
@@ -26,6 +28,7 @@ class NoteQueryDaoIT(
     private val userStore: UserStore,
     private val noteParticipantRepository: NoteParticipantRepository,
     private val fixtures: Fixtures,
+    private val entityManagerFactory: EntityManagerFactory,
 ) : AbstractIntegrationTest() {
     /**
      * 워크스페이스 단위 조회는 **프로젝트 경계를 넘고 워크스페이스 경계는 안 넘는다.**
@@ -355,6 +358,111 @@ class NoteQueryDaoIT(
         assertThat(rest.hasMore).isFalse()
         assertThat(rest.nextCursor).isNull()
         assertThat(rest.notes.map { it.noteId }).containsExactly(notes[1].id, notes[0].id)
+    }
+
+    /** 자른 뒤 거르면 뒤쪽 쪽의 중지 회의가 빠진다. 거르기는 쪽을 자르기 전이어야 한다(APP-1310). */
+    @Test
+    fun `중지 필터는 쪽을 자르기 전에 걸려 커서로 끝까지 읽어도 중지 노트가 빠지지 않는다`() {
+        val workspace = fixtures.workspace()
+        val projectA = fixtures.project(workspace, "출시")
+        val projectB = fixtures.project(workspace, "운영")
+        val starter = requireNotNull(fixtures.user().id)
+        val start = Instant.parse("2026-07-15T00:00:00Z")
+        val paused = mutableListOf<String>()
+        (0L until 7L).forEach { i ->
+            val note = fixtures.note(if (i % 2 == 0L) projectA else projectB, "회의 $i")
+            saveCompletedSession(requireNotNull(note.id), start.plusSeconds(i * 60))
+            // 중지·진행 중이 섞여 쪽 경계마다 걸리게 둔다.
+            if (i % 3 != 1L) {
+                pause(note, starter)
+                paused += requireNotNull(note.id)
+            }
+        }
+        fixtures.note(fixtures.project(fixtures.workspace("남의 팀")), "남의 회의").also { pause(it, starter) }
+        val workspaceId = requireNotNull(workspace.id)
+        val expected = noteQueryDao.findPageByWorkspaceId(workspaceId).notes.filter {
+            it.meetingStatus == MeetingStatus.PAUSED
+        }
+        assertThat(expected.map { it.noteId }).containsExactlyInAnyOrderElementsOf(paused)
+
+        for (size in 1..3) {
+            val collected = mutableListOf<NoteListProjection>()
+            var cursor: NoteListCursor? = null
+            do {
+                val page = noteQueryDao.findPageByWorkspaceId(workspaceId, size, cursor, MeetingStatus.PAUSED)
+                // 쪽이 꽉 차지 않았는데 뒤가 있다고 하면 자른 뒤 거른 것이다.
+                if (page.hasMore) assertThat(page.notes).hasSize(size)
+                collected += page.notes
+                cursor = page.nextCursor
+            } while (cursor != null)
+            assertThat(collected).isEqualTo(expected)
+        }
+        val projectPaused = noteQueryDao.findPageByProjectId(requireNotNull(projectA.id), 1, null, MeetingStatus.PAUSED)
+        assertThat(projectPaused.notes.single().meetingStatus).isEqualTo(MeetingStatus.PAUSED)
+    }
+
+    @Test
+    fun `중지 시각은 녹음이 시작된 마지막 세션의 종료 시각이고 READY 만료 시도는 세지 않는다`() {
+        val project = fixtures.project(fixtures.workspace())
+        val starter = requireNotNull(fixtures.user().id)
+        val first = Instant.parse("2026-07-15T00:00:00Z")
+        val second = Instant.parse("2026-07-15T01:00:00Z")
+        val pausedNote = fixtures.note(project, "중지된 회의")
+        val pausedId = requireNotNull(pausedNote.id)
+        saveCompletedSession(pausedId, first)
+        saveCompletedSession(pausedId, second)
+        // 재개를 눌렀지만 마이크가 안 붙어 READY 만료로 끝난 시도. 녹음이 시작되지 않았으니 기산점이 아니다.
+        transcriptionSessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(pausedId, null, second.plusSeconds(3600)).apply {
+                interrupt(
+                    com.heymoa.shared.domain.TranscriptionSessionEndReason.CLIENT_DISCONNECTED,
+                    second.plusSeconds(3660),
+                )
+            },
+        )
+        pause(pausedNote, starter)
+        val running = fixtures.note(project, "진행 중 회의")
+        saveCompletedSession(requireNotNull(running.id), first)
+
+        val notes = noteQueryDao.findPageByProjectId(requireNotNull(project.id)).notes.associateBy { it.noteId }
+
+        assertThat(notes.getValue(pausedId).pausedAt).isEqualTo(second.plusSeconds(10))
+        assertThat(notes.getValue(requireNotNull(running.id)).pausedAt).isNull()
+    }
+
+    /** 중지 시각은 이미 붙이던 녹음 지표 조회에 얹었다. 필터를 걸어도 문장 수가 늘면 안 된다. */
+    @Test
+    fun `중지 필터를 걸어도 목록 조회의 SQL 문장 수는 같다`() {
+        val workspace = fixtures.workspace()
+        val project = fixtures.project(workspace)
+        val starter = requireNotNull(fixtures.user().id)
+        repeat(4) { i ->
+            val note = fixtures.note(project, "회의 $i")
+            saveCompletedSession(requireNotNull(note.id), Instant.parse("2026-07-15T00:00:00Z").plusSeconds(i * 60L))
+            if (i % 2 == 0) pause(note, starter)
+        }
+        val workspaceId = requireNotNull(workspace.id)
+        val statistics = entityManagerFactory.unwrap(SessionFactory::class.java).statistics
+        val wasEnabled = statistics.isStatisticsEnabled
+        statistics.isStatisticsEnabled = true
+        try {
+            fun statementsOf(meetingStatus: MeetingStatus?): Long {
+                statistics.clear()
+                val page = noteQueryDao.findPageByWorkspaceId(workspaceId, 2, null, meetingStatus)
+                assertThat(page.notes).isNotEmpty()
+                return statistics.prepareStatementCount
+            }
+            assertThat(statementsOf(MeetingStatus.PAUSED)).isEqualTo(statementsOf(null))
+        } finally {
+            statistics.clear()
+            statistics.isStatisticsEnabled = wasEnabled
+        }
+    }
+
+    private fun pause(note: com.heymoa.note.domain.Note, starter: String) {
+        note.startMeetingBy(starter)
+        note.pauseMeeting()
+        noteStore.saveAndFlush(note)
     }
 
     private fun saveCompletedSession(noteId: String, startedAt: Instant): TranscriptionSession {
