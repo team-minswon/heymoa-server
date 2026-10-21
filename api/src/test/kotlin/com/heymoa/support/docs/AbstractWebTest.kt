@@ -153,6 +153,7 @@ import com.heymoa.transcription.application.GetTranscriptSegmentsAfterService
 import com.heymoa.transcription.application.GetTranscriptionSessionService
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.user.application.GetCurrentUserInfoService
+import com.heymoa.user.application.RecordConsentService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationByTokenService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationService
 import com.heymoa.workspace.application.AddWorkspaceTermService
@@ -264,6 +265,7 @@ import tools.jackson.databind.ObjectMapper
         GetAgentTasksService::class,
         GetAuthSessionService::class,
         GetCurrentUserInfoService::class,
+        RecordConsentService::class,
         GetInternalNoteContextService::class,
         GetAgentKnowledgeRelationsService::class,
         ExpandAgentProposalRelationsService::class,

@@ -30,6 +30,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     // user
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다."),
 
+    // 동의를 받는 사이 문서 버전이 바뀌었다. 화면은 내 정보를 다시 읽어 새 버전으로 다시 동의를 받는다 (APP-1276)
+    CONSENT_VERSION_OUTDATED(HttpStatus.CONFLICT, "약관이 새로 바뀌었습니다. 다시 확인한 뒤 동의해 주세요."),
+
     // workspace
     WORKSPACE_NOT_FOUND(HttpStatus.NOT_FOUND, "워크스페이스를 찾을 수 없습니다."),
     WORKSPACE_ACCESS_DENIED(HttpStatus.FORBIDDEN, "워크스페이스를 변경할 권한이 없습니다."),

@@ -12,6 +12,8 @@ dependencies {
     // 엔티티·Repository·Q 타입이 쓴다. 공용 계층이 들고 있던 것을 영속 모듈이 직접 선언한다(I46). 새 라이브러리 없음
     api("org.springframework.boot:spring-boot-starter-data-jpa")
     api(libs.hypersistence.utils)
+    // UserConsentRepositoryImpl: 네이티브 INSERT 라 @Tsid 생성기를 안 거쳐 TSID 를 직접 만든다
+    implementation(libs.hypersistence.tsid)
     // ToolApprovalRepositoryImpl: 승인 카드를 네이티브 INSERT 의 jsonb 인자로 직렬화한다. 조립 모듈이 이미 같은 버전을 쓴다
     implementation("tools.jackson.core:jackson-databind")
 }

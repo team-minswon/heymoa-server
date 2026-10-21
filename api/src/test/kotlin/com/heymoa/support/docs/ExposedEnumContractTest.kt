@@ -59,6 +59,7 @@ import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.domain.TranscriptGap
+import com.heymoa.user.domain.ConsentDocumentType
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
@@ -180,6 +181,8 @@ class ExposedEnumContractTest {
             .containsExactly("PENDING", "ACCEPTED", "DECLINED", "CANCELED", "EXPIRED")
         // APP-1174: 문의 종류 — 웹의 분류 타일과 짝
         assertThat(names<FeedbackKind>()).containsExactly("INCIDENT", "QUESTION", "SUGGESTION", "OTHER")
+        // APP-1276: 필수 동의 문서 — 웹의 로그인 동의 체크박스와 짝
+        assertThat(names<ConsentDocumentType>()).containsExactly("PRIVACY", "TERMS")
         assertThat(names<NotificationType>()).containsExactly("WORKSPACE_INVITATION")
         assertThat(names<ProposalKind>()).containsExactly(
             "AGENDA",

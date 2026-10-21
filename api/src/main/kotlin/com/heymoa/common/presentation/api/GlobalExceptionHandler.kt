@@ -85,6 +85,7 @@ import com.heymoa.transcription.application.exception.RecorderDisconnectedExcept
 import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
+import com.heymoa.user.application.exception.ConsentVersionOutdatedException
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.ConcurrentGuestLinkException
@@ -248,6 +249,8 @@ class GlobalExceptionHandler {
         is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
 
         is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
+
+        is ConsentVersionOutdatedException -> AppErrorType.CONSENT_VERSION_OUTDATED
 
         is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
 
