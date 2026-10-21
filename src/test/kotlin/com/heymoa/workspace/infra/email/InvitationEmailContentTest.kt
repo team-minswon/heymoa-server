@@ -1,30 +1,19 @@
 package com.heymoa.workspace.infra.email
 
+import com.heymoa.shared.infra.email.MailLayout
+import com.heymoa.shared.infra.email.emailTemplateEngine
 import com.heymoa.workspace.application.InvitationEmail
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
-import org.thymeleaf.spring6.SpringTemplateEngine
-import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver
 import java.time.Instant
 
-/**
- * 운영에서는 Boot 가 엔진을 만들지만 여기서는 직접 만든다 — 리졸버 설정만 같으면 되는 일에
- * Spring 컨텍스트를 한 벌 더 띄우지 않는다.
- */
 class InvitationEmailContentTest :
     DescribeSpec({
-        val content = InvitationEmailContent(
-            SpringTemplateEngine().apply {
-                setTemplateResolver(
-                    ClassLoaderTemplateResolver().apply {
-                        prefix = "templates/"
-                        suffix = ".html"
-                        characterEncoding = Charsets.UTF_8.name()
-                    },
-                )
-            },
-        )
+        val content = InvitationEmailContent(emailTemplateEngine())
+        val trackedUrl = "https://heymoa.app/invite?token=abc" +
+            "&utm_source=heymoa&utm_medium=email&utm_campaign=invitation"
 
         fun email(
             workspaceName: String = "제품팀",
@@ -56,8 +45,18 @@ class InvitationEmailContentTest :
             it("템플릿 주석은 본문에 안 실린다 — 받는 사람에게 가는 글이다") {
                 content.html(email()) shouldNotContain "<!--"
             }
-            it("수락 링크는 서버가 만든 값이라 그대로 남는다") {
-                content.html(email()) shouldContain "https://heymoa.app/invite?token=abc"
+            it("수락 링크는 서버가 만든 값에 고정 UTM 만 더해 버튼에 싣는다") {
+                content.html(email()) shouldContain """href="${trackedUrl.replace("&", "&amp;")}""""
+            }
+            it("공통 틀 위에 그린다 — 480px 카드, 필수 메일 푸터, 숨김 미리보기, 다크 모드") {
+                val html = content.html(email())
+
+                html shouldContain "max-width:480px"
+                html shouldContain MailLayout.REQUIRED_NOTICE
+                html shouldNotContain MailLayout.UNSUBSCRIBE_LABEL
+                html shouldContain ">관리자님이 제품팀에 초대했습니다.</div>"
+                html shouldContain "@media (prefers-color-scheme: dark)"
+                html shouldContain ">초대 수락하기</a>"
             }
             it("수락 링크에 따옴표가 섞여도 href 속성이 깨지지 않는다") {
                 // 지금은 토큰이 Base64 라 안 나지만, 그 안전은 이 파일 밖 사실(토큰 인코딩·base-url 설정)에
@@ -70,6 +69,9 @@ class InvitationEmailContentTest :
         }
 
         describe("제목") {
+            it("시스템 메일이라 [HeyMoa] 로 시작한다") {
+                content.subject(email()) shouldBe "[HeyMoa] 관리자님이 제품팀에 초대했습니다"
+            }
             it("제목은 평문이라 이스케이프하지 않는다") {
                 content.subject(email(workspaceName = "R&D")) shouldContain "R&D"
             }
@@ -106,8 +108,22 @@ class InvitationEmailContentTest :
         }
 
         describe("plain-text 본문") {
-            it("수락 링크를 담는다 — HTML을 못 읽는 클라이언트도 수락할 수 있어야 한다") {
-                content.text(email()) shouldContain "https://heymoa.app/invite?token=abc"
+            it("UTM 을 붙인 수락 링크와 필수 메일 푸터를 담는다 — HTML을 못 읽는 클라이언트도 수락할 수 있어야 한다") {
+                content.text(email()) shouldBe
+                    """
+                    관리자님이 회원님을 HeyMoa의 제품팀에 초대했습니다.
+                    수락하면 바로 합류합니다.
+
+                    아래 주소를 열어 초대를 수락하세요.
+                    $trackedUrl
+
+                    이 링크는 8월 4일 오전 9시에 만료됩니다.
+                    본인이 요청하지 않았다면 무시하세요.
+
+                    ---
+                    ${MailLayout.REQUIRED_NOTICE}
+                    ${MailLayout.NO_REPLY_NOTICE}
+                    """.trimIndent()
             }
             it("태그를 담지 않는다") {
                 content.text(email()) shouldNotContain "<"
@@ -130,6 +146,18 @@ class InvitationEmailContentTest :
         describe("제목") {
             it("줄바꿈을 담지 않는다 — 헤더에 들어가는 값이다") {
                 content.subject(email(workspaceName = "제품팀\n가짜")) shouldNotContain "\n"
+            }
+        }
+
+        describe("발신 표시 이름") {
+            it("초대자 (HeyMoa) 로 보낸다") {
+                email().fromName shouldBe "관리자 (HeyMoa)"
+            }
+            it("초대자 이름의 줄바꿈을 접는다 — 헤더에 들어가는 값이다") {
+                email(inviterName = "관리자\nBcc: x@evil.test").fromName shouldBe "관리자 Bcc: x@evil.test (HeyMoa)"
+            }
+            it("초대자 이름이 비면 HeyMoa 로 보낸다") {
+                email(inviterName = " ").fromName shouldBe "HeyMoa"
             }
         }
     })
