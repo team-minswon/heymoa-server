@@ -1,5 +1,8 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.heymoa.auth.application.OAuth2LoginService
 import com.heymoa.auth.application.ResolveOAuthUserHandler
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
@@ -18,6 +21,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseCookie
 import org.springframework.mock.web.MockHttpServletRequest
@@ -215,6 +219,31 @@ class OAuth2AuthenticationSuccessHandlerTest :
                 )
 
                 command.captured.name shouldBe "Anonymous User"
+            }
+        }
+
+        describe("OAuth 로그인 처리가 실패하면") {
+            it("개인정보 없이 provider와 예외 종류를 로그에 남기고 예외를 다시 던진다") {
+                val logger = LoggerFactory.getLogger(OAuth2AuthenticationSuccessHandler::class.java) as Logger
+                val appender = ListAppender<ILoggingEvent>().apply { start() }
+                logger.addAppender(appender)
+                every { oauth2LoginService(any()) } throws IllegalStateException("hong@example.com")
+
+                try {
+                    shouldThrow<IllegalStateException> {
+                        handler.onAuthenticationSuccess(
+                            MockHttpServletRequest("GET", "/login/oauth2/code/google"),
+                            MockHttpServletResponse(),
+                            authentication(fullAttributes),
+                        )
+                    }
+
+                    appender.list.single().formattedMessage shouldContain
+                        "provider=google, exception=IllegalStateException, method=GET, uri=/login/oauth2/code/google"
+                    appender.list.single().formattedMessage.contains("hong@example.com") shouldBe false
+                } finally {
+                    logger.detachAppender(appender)
+                }
             }
         }
     })

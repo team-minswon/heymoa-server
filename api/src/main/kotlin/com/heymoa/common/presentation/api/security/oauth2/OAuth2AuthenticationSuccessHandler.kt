@@ -11,6 +11,7 @@ import com.heymoa.common.presentation.api.clientIpOf
 import com.heymoa.shared.infra.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.security.core.Authentication
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken
@@ -28,12 +29,34 @@ class OAuth2AuthenticationSuccessHandler(
     private val desktopBrowserAuthHandler: DesktopBrowserAuthHandler,
     private val resolveOAuthUserHandler: ResolveOAuthUserHandler,
 ) : SimpleUrlAuthenticationSuccessHandler() {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     override fun onAuthenticationSuccess(
         request: HttpServletRequest,
         response: HttpServletResponse,
         authentication: Authentication,
     ) {
         val oauth2Authentication = authentication as OAuth2AuthenticationToken
+        try {
+            handleAuthenticationSuccess(request, response, oauth2Authentication)
+        } catch (e: Exception) {
+            log.error(
+                "OAuth 로그인 처리 실패: provider={}, exception={}, method={}, uri={}",
+                oauth2Authentication.authorizedClientRegistrationId,
+                e.javaClass.simpleName,
+                request.method,
+                request.requestURI,
+                e,
+            )
+            throw e
+        }
+    }
+
+    private fun handleAuthenticationSuccess(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        oauth2Authentication: OAuth2AuthenticationToken,
+    ) {
         val oauth2User = oauth2Authentication.principal
         val provider = AccountProvider.valueOf(oauth2Authentication.authorizedClientRegistrationId.uppercase())
 
