@@ -1,5 +1,7 @@
 package com.heymoa.note.application.dto
 
+import com.heymoa.note.domain.MeetingEndReason
+import com.heymoa.note.domain.MeetingEndedBy
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.shared.domain.ProjectView
@@ -34,6 +36,13 @@ data class NoteResult(
     val contextTopic: String? = null,
     /** 사용자가 적은 회의 배경. 없으면 null. */
     val contextBackground: String? = null,
+    /**
+     * 중지 시각. `PAUSED` 노트에서만 있고 실제로 녹음이 시작된 마지막 세션의 `ended_at` 이다(목록 항목과 같은 정의, PRO-67).
+     * 메일 링크로 바로 들어온 노트가 중지 일수를 셀 수 있게 상세에도 싣는다.
+     */
+    val pausedAt: Instant? = null,
+    /** 자동 종료 예정·결과. 후속 행이 없거나 사람이 종료한 노트는 null 이라 예전 응답과 같다(노트 상세 조회만 채운다). */
+    val autoEnd: NoteAutoEndInfo? = null,
 ) {
     companion object {
         fun from(
@@ -42,6 +51,7 @@ data class NoteResult(
             meetingStartedBy: NoteUserInfo?,
             timingSnapshot: NoteTimingSnapshot,
             participants: List<NoteParticipantInfo>,
+            autoEnd: NoteAutoEndInfo? = null,
         ): NoteResult = NoteResult(
             noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." },
             projectId = note.projectId,
@@ -55,10 +65,26 @@ data class NoteResult(
             meetingEndedAt = note.meetingEndedAt,
             recordedDurationMs = timingSnapshot.recordedDurationMs,
             activeSessionStartedAt = timingSnapshot.activeSessionStartedAt,
+            pausedAt = timingSnapshot.lastRecordedEndedAt.takeIf { note.meetingStatus == MeetingStatus.PAUSED },
             meetingStartedBy = meetingStartedBy,
             participants = participants,
             contextTopic = note.contextTopic,
             contextBackground = note.contextBackground,
+            autoEnd = autoEnd,
         )
     }
 }
+
+/**
+ * 노트 응답의 자동 종료 정보(PRO-67 I19). 후속 행에서 읽고 노트 표에는 열을 두지 않는다.
+ * - 중지 중이고 **자동 종료가 예고된 회의**면 [scheduledAt] 만 있다. 예고하지 않았거나 지금 실행할 수 없는 회의(기능 꺼짐·허용 목록 밖·
+ *   시험 모드)에는 약속하지 않으려고 아예 내지 않는다
+ * - 시스템이 종료한 회의면 [endedBy]·[reason]·[pausedAt]·[pausedBusinessDays] 가 있다
+ */
+data class NoteAutoEndInfo(
+    val scheduledAt: Instant? = null,
+    val endedBy: MeetingEndedBy? = null,
+    val reason: MeetingEndReason? = null,
+    val pausedAt: Instant? = null,
+    val pausedBusinessDays: Int? = null,
+)

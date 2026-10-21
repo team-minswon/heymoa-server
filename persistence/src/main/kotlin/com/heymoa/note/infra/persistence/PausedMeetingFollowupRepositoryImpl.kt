@@ -1,10 +1,17 @@
 package com.heymoa.note.infra.persistence
 
+import com.heymoa.note.application.FollowupRef
 import com.heymoa.note.application.PausedMeetingFollowupRepository
 import com.heymoa.note.application.dto.FollowupBacklog
 import com.heymoa.note.application.dto.NewPausedMeetingFollowup
 import com.heymoa.note.application.dto.PauseResumeGap
 import com.heymoa.note.application.dto.PausedMeetingCandidate
+import com.heymoa.note.domain.AutoEndStatus
+import com.heymoa.note.domain.FollowupMail
+import com.heymoa.note.domain.FollowupMailState
+import com.heymoa.note.domain.FollowupMailStatus
+import com.heymoa.note.domain.PausedMeetingFollowup
+import com.heymoa.note.domain.PausedMeetingSessionState
 import io.hypersistence.tsid.TSID
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
@@ -132,6 +139,178 @@ class PausedMeetingFollowupRepositoryImpl(private val jdbcTemplate: JdbcTemplate
         Timestamp.from(eligibleSince),
         Timestamp.from(now),
     )
+
+    override fun findDueMails(kind: FollowupMail, now: Instant, limit: Int): List<FollowupRef> = refs(
+        if (kind == FollowupMail.REMINDER) {
+            """
+                select id, note_id from paused_meeting_followups
+                where closed_at is null and reminder_status = 'PENDING' and reminder_queued_at is null
+                  and reminder_next_attempt_at <= ?
+                order by reminder_due_at, id limit ?
+            """
+        } else {
+            """
+                select id, note_id from paused_meeting_followups
+                where closed_at is null and notice_status = 'PENDING' and notice_queued_at is null
+                  and notice_next_attempt_at <= ?
+                order by auto_ended_at, id limit ?
+            """
+        },
+        Timestamp.from(now),
+        limit,
+    )
+
+    override fun findStaleQueued(kind: FollowupMail, before: Instant, limit: Int): List<FollowupRef> {
+        val prefix = if (kind == FollowupMail.REMINDER) "reminder" else "notice"
+        return refs(
+            """
+                select id, note_id from paused_meeting_followups
+                where closed_at is null and ${prefix}_status = 'PENDING' and ${prefix}_queued_at < ?
+                order by ${prefix}_queued_at, id limit ?
+            """,
+            Timestamp.from(before),
+            limit,
+        )
+    }
+
+    override fun findDueAutoEnds(now: Instant, limit: Int): List<FollowupRef> = refs(
+        """
+            select id, note_id from paused_meeting_followups
+            where closed_at is null and auto_end_status = 'PENDING' and reminder_status <> 'PENDING'
+              and auto_end_due_at <= ?
+            order by auto_end_due_at, id limit ?
+        """,
+        Timestamp.from(now),
+        limit,
+    )
+
+    override fun findByIdForUpdate(id: String): PausedMeetingFollowup? = jdbcTemplate.query(
+        "select * from paused_meeting_followups where id = ? for update",
+        { rs, _ -> rs.followup() },
+        id,
+    ).firstOrNull()
+
+    override fun findLatestByNoteId(noteId: String): PausedMeetingFollowup? = jdbcTemplate.query(
+        "select * from paused_meeting_followups where note_id = ? order by paused_at desc, id desc limit 1",
+        { rs, _ -> rs.followup() },
+        noteId,
+    ).firstOrNull()
+
+    override fun update(row: PausedMeetingFollowup, now: Instant) {
+        val notice = row.notice
+        jdbcTemplate.update(
+            """
+                update paused_meeting_followups set
+                    reminder_status = ?, reminder_reason = ?, reminder_defer_reason = ?, reminder_next_attempt_at = ?,
+                    reminder_queued_at = ?, reminder_settled_at = ?,
+                    auto_end_due_at = ?, auto_end_announced = ?, auto_end_status = ?, auto_end_reason = ?,
+                    auto_end_grace_at = ?, auto_ended_at = ?,
+                    notice_status = ?, notice_reason = ?, notice_next_attempt_at = ?, notice_queued_at = ?,
+                    notice_settled_at = ?,
+                    closed_at = ?, closed_reason = ?, updated_at = ?
+                where id = ?
+            """.trimIndent(),
+            row.reminder.status.name,
+            row.reminder.reason,
+            row.reminder.deferReason,
+            ts(row.reminder.nextAttemptAt),
+            ts(row.reminder.queuedAt),
+            ts(row.reminder.settledAt),
+            ts(row.autoEndDueAt),
+            row.autoEndAnnounced,
+            row.autoEndStatus.name,
+            row.autoEndReason,
+            ts(row.autoEndGraceAt),
+            ts(row.autoEndedAt),
+            notice?.status?.name,
+            notice?.reason,
+            ts(notice?.nextAttemptAt),
+            ts(notice?.queuedAt),
+            ts(notice?.settledAt),
+            ts(row.closedAt),
+            row.closedReason,
+            Timestamp.from(now),
+            row.id,
+        )
+    }
+
+    override fun sessionState(noteId: String, pauseSessionId: String): PausedMeetingSessionState =
+        jdbcTemplate.queryForObject(
+            """
+                select
+                    exists (select 1 from transcription_sessions o
+                            where o.note_id = ? and o.status in ('READY', 'ACTIVE')) as has_open,
+                    exists (select 1 from transcription_sessions p
+                            join transcription_sessions s on s.note_id = p.note_id
+                            where p.id = ? and s.started_at > p.started_at) as superseded,
+                    (select max(created_at) from transcription_sessions where note_id = ?) as latest_created_at
+            """.trimIndent(),
+            { rs, _ ->
+                PausedMeetingSessionState(
+                    hasOpenSession = rs.getBoolean("has_open"),
+                    superseded = rs.getBoolean("superseded"),
+                    latestSessionCreatedAt = rs.getTimestamp("latest_created_at")?.toInstant(),
+                )
+            },
+            noteId,
+            pauseSessionId,
+            noteId,
+        )!!
+
+    override fun countAutoEndedWithoutAnalysis(before: Instant): Long = jdbcTemplate.queryForObject(
+        """
+            select count(*) from paused_meeting_followups f
+            where f.auto_end_status = 'ENDED' and f.auto_ended_at < ?
+              and not exists (select 1 from meeting_analysis_requests r where r.note_id = f.note_id)
+        """.trimIndent(),
+        Long::class.java,
+        Timestamp.from(before),
+    )!!
+
+    private fun refs(sql: String, vararg args: Any): List<FollowupRef> = jdbcTemplate.query(sql.trimIndent(), { rs, _ ->
+        FollowupRef(rs.getString("id"), rs.getString("note_id"))
+    }, *args)
+
+    private fun ResultSet.followup() = PausedMeetingFollowup(
+        id = getString("id"),
+        noteId = getString("note_id"),
+        pauseSessionId = getString("pause_session_id"),
+        pausedAt = instant("paused_at"),
+        recipientUserId = getString("recipient_user_id"),
+        reminderDueAt = instant("reminder_due_at"),
+        reminder = FollowupMailState(
+            status = FollowupMailStatus.valueOf(getString("reminder_status")),
+            reason = getString("reminder_reason"),
+            deferReason = getString("reminder_defer_reason"),
+            nextAttemptAt = instantOrNull("reminder_next_attempt_at"),
+            queuedAt = instantOrNull("reminder_queued_at"),
+            settledAt = instantOrNull("reminder_settled_at"),
+        ),
+        baseAutoEndDueAt = instant("base_auto_end_due_at"),
+        autoEndDueAt = instant("auto_end_due_at"),
+        autoEndAnnounced = getObject("auto_end_announced") as Boolean?,
+        autoEndStatus = AutoEndStatus.valueOf(getString("auto_end_status")),
+        autoEndReason = getString("auto_end_reason"),
+        autoEndGraceAt = instantOrNull("auto_end_grace_at"),
+        autoEndedAt = instantOrNull("auto_ended_at"),
+        notice = getString("notice_status")?.let {
+            FollowupMailState(
+                status = FollowupMailStatus.valueOf(it),
+                reason = getString("notice_reason"),
+                deferReason = null,
+                nextAttemptAt = instantOrNull("notice_next_attempt_at"),
+                queuedAt = instantOrNull("notice_queued_at"),
+                settledAt = instantOrNull("notice_settled_at"),
+            )
+        },
+        closedAt = instantOrNull("closed_at"),
+        closedReason = getString("closed_reason"),
+        createdAt = instant("created_at"),
+    )
+
+    private fun ts(at: Instant?): Timestamp? = at?.let(Timestamp::from)
+
+    private fun ResultSet.instantOrNull(column: String): Instant? = getTimestamp(column)?.toInstant()
 
     private fun ResultSet.instant(column: String): Instant = getTimestamp(column).toInstant()
 }

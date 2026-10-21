@@ -26,6 +26,7 @@ class MeetingFollowupMetrics(private val clock: Clock) {
     private val excluded = AtomicReference<Map<String, Long>>(emptyMap())
     private val dryRunCandidates = AtomicLong()
     private val dryRunUsers = AtomicLong()
+    private val autoEndUnrequested = AtomicLong()
 
     init {
         gauge(SCAN_SINCE_SUCCESS, "후속 스캔이 마지막으로 성공한 뒤 지난 초") {
@@ -37,6 +38,9 @@ class MeetingFollowupMetrics(private val clock: Clock) {
         }
         gauge(DRY_RUN_CANDIDATES, "시험 모드에서 행을 만들었을 후보 수") { dryRunCandidates.get().toDouble() }
         gauge(DRY_RUN_USERS, "시험 모드에서 리마인더를 받았을 사용자 수") { dryRunUsers.get().toDouble() }
+        gauge(AUTO_END_UNREQUESTED, "자동 종료한 지 정한 시간이 지났는데 분석 요청이 없는 노트 수") {
+            autoEndUnrequested.get().toDouble()
+        }
         EXCLUDE_REASONS.forEach { reason ->
             registry.find(SCAN_EXCLUDED).tag("reason", reason).gauge()?.let(registry::remove)
             Gauge.builder(SCAN_EXCLUDED) { (excluded.get()[reason] ?: 0L).toDouble() }
@@ -47,6 +51,16 @@ class MeetingFollowupMetrics(private val clock: Clock) {
         // 첫 사건에서 계열이 태어나면 increase() 가 그 사건을 못 센다. 0 으로 미리 낸다 (APP-755)
         registry.counter(ROWS_CREATED).increment(0.0)
         CLOSE_REASONS.forEach { registry.counter(ROWS_CLOSED, "reason", it).increment(0.0) }
+        MAIL_KINDS.forEach { kind ->
+            registry.counter(MAIL_QUEUED, "kind", kind).increment(0.0)
+            SKIP_REASONS.forEach { registry.counter(MAIL_SKIPPED, "kind", kind, "reason", it).increment(0.0) }
+            DEFER_REASONS.forEach { registry.counter(MAIL_DEFERRED, "kind", kind, "reason", it).increment(0.0) }
+            HOLD_REASONS.forEach { registry.counter(MAIL_HELD, "kind", kind, "reason", it).increment(0.0) }
+            REJECT_REASONS.forEach { registry.counter(MAIL_REJECTED, "kind", kind, "reason", it).increment(0.0) }
+        }
+        registry.counter(AUTO_END_ENDED).increment(0.0)
+        AUTO_END_SKIP_REASONS.forEach { registry.counter(AUTO_END_SKIPPED, "reason", it).increment(0.0) }
+        HOLD_REASONS.forEach { registry.counter(AUTO_END_HELD, "reason", it).increment(0.0) }
     }
 
     fun scanSucceeded(at: Instant) = lastSuccessAt.set(at)
@@ -71,6 +85,29 @@ class MeetingFollowupMetrics(private val clock: Clock) {
         if (count > 0) registry.counter(ROWS_CLOSED, "reason", reason).increment(count.toDouble())
     }
 
+    fun mailQueued(kind: String) = registry.counter(MAIL_QUEUED, "kind", kind).increment()
+
+    fun mailSkipped(kind: String, reason: String) =
+        registry.counter(MAIL_SKIPPED, "kind", kind, "reason", reason).increment()
+
+    /** 이월 횟수. 이월은 건너뜀이 아니라 제품 사건을 만들지 않고 운영 지표로만 센다. */
+    fun mailDeferred(kind: String, reason: String) =
+        registry.counter(MAIL_DEFERRED, "kind", kind, "reason", reason).increment()
+
+    fun mailHeld(kind: String, reason: String) = registry.counter(MAIL_HELD, "kind", kind, "reason", reason).increment()
+
+    /** SES 거절. `request_or_content_rejected` 는 우리 쪽 결함이라 이 계열에 경보를 따로 둔다. */
+    fun mailRejected(kind: String, reason: String) =
+        registry.counter(MAIL_REJECTED, "kind", kind, "reason", reason).increment()
+
+    fun autoEnded() = registry.counter(AUTO_END_ENDED).increment()
+
+    fun autoEndSkipped(reason: String) = registry.counter(AUTO_END_SKIPPED, "reason", reason).increment()
+
+    fun autoEndHeld(reason: String) = registry.counter(AUTO_END_HELD, "reason", reason).increment()
+
+    fun autoEndUnrequested(count: Long) = autoEndUnrequested.set(count)
+
     private fun gauge(name: String, description: String, value: () -> Double) {
         // 같은 이름의 게이지는 처음 것이 남는다. 검사처럼 빈이 다시 뜨면 앞 인스턴스의 값을 읽게 되니 갈아 끼운다
         registry.find(name).gauge()?.let(registry::remove)
@@ -86,6 +123,52 @@ class MeetingFollowupMetrics(private val clock: Clock) {
         const val DRY_RUN_USERS = "meeting_followup.dry_run.users"
         const val ROWS_CREATED = "meeting_followup.rows.created"
         const val ROWS_CLOSED = "meeting_followup.rows.closed"
+
+        const val MAIL_QUEUED = "meeting_followup.mail.queued"
+        const val MAIL_SKIPPED = "meeting_followup.mail.skipped"
+        const val MAIL_DEFERRED = "meeting_followup.mail.deferred"
+        const val MAIL_HELD = "meeting_followup.mail.held"
+        const val MAIL_REJECTED = "meeting_followup.mail.rejected"
+        const val AUTO_END_ENDED = "meeting_followup.auto_end.ended"
+        const val AUTO_END_SKIPPED = "meeting_followup.auto_end.skipped"
+        const val AUTO_END_HELD = "meeting_followup.auto_end.held"
+        const val AUTO_END_UNREQUESTED = "meeting_followup.auto_end.unrequested.rows"
+
+        /** `MailKind` 이름. shared 는 도메인을 모르지만 MailKind 는 shared 에 있다 */
+        private val MAIL_KINDS = listOf("PAUSED_MEETING_REMINDER", "MEETING_AUTO_END_NOTICE")
+
+        const val SKIP_NO_RECIPIENT = "no_recipient"
+        const val SKIP_NO_EMAIL = "no_email"
+        const val SKIP_NOT_MEMBER = "not_member"
+        const val SKIP_MUTED = "muted"
+        const val SKIP_RECIPIENT_INVALID = "recipient_invalid"
+        const val SKIP_DELIVERY_FAILED = "delivery_failed"
+        private val SKIP_REASONS = listOf(
+            SKIP_NO_RECIPIENT,
+            SKIP_NO_EMAIL,
+            SKIP_NOT_MEMBER,
+            SKIP_MUTED,
+            SKIP_RECIPIENT_INVALID,
+            SKIP_DELIVERY_FAILED,
+        )
+
+        const val DEFER_OUTSIDE_WINDOW = "outside_window"
+        const val DEFER_DAILY_CAP = "daily_cap"
+        const val DEFER_FEATURE_OFF = "feature_off"
+        private val DEFER_REASONS = listOf(DEFER_OUTSIDE_WINDOW, DEFER_DAILY_CAP, DEFER_FEATURE_OFF)
+
+        const val HOLD_OPEN_SESSION = "open_session"
+        const val HOLD_OUTSIDE_ALLOWLIST = "outside_allowlist"
+        const val HOLD_FEATURE_OFF = "feature_off"
+        const val HOLD_BEFORE_ELIGIBLE_SINCE = "before_eligible_since"
+        private val HOLD_REASONS =
+            listOf(HOLD_OPEN_SESSION, HOLD_OUTSIDE_ALLOWLIST, HOLD_FEATURE_OFF, HOLD_BEFORE_ELIGIBLE_SINCE)
+
+        const val REJECT_RECIPIENT_INVALID = "recipient_invalid"
+        const val REJECT_REQUEST_OR_CONTENT = "request_or_content_rejected"
+        private val REJECT_REASONS = listOf(REJECT_RECIPIENT_INVALID, REJECT_REQUEST_OR_CONTENT)
+
+        private val AUTO_END_SKIP_REASONS = listOf("not_announced", "no_analysis_requester")
 
         const val CLOSE_SUPERSEDED = "superseded"
         const val CLOSE_ENDED = "ended"

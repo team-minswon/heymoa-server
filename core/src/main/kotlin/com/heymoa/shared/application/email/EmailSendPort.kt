@@ -9,5 +9,10 @@ interface EmailSendPort {
     fun send(email: EmailMessage)
 }
 
-/** SES 가 이 메일을 받는 사람 탓으로 거절했습니다. [reason] 은 SES 오류 코드입니다. 원문 메시지는 주소를 담을 수 있어 싣지 않습니다. */
-class EmailRejectedException(val reason: String, cause: Throwable? = null) : RuntimeException(reason, cause)
+/**
+ * SES 가 이 메일을 거절했습니다 — 다시 보내도 같은 결과입니다. [reason] 은 SES 오류 코드입니다. 원문 메시지는 주소를 담을 수 있어
+ * 싣지 않습니다. [byRecipient] 는 받는 주소 탓(형식이 틀린 주소 — `BadRequest`)이면 참이고, 요청·내용 탓(`MessageRejected`:
+ * 내용 거부·발신 정보 등 우리 쪽 결함)이면 거짓입니다. 중지 회의 메일은 둘을 다르게 마감합니다(PRO-67 I17).
+ */
+class EmailRejectedException(val reason: String, val byRecipient: Boolean = true, cause: Throwable? = null) :
+    RuntimeException(reason, cause)

@@ -115,9 +115,17 @@ class SesEmailSender(
                 }
             }
         } catch (e: MessageRejectedException) {
-            throw EmailRejectedException(e.awsErrorDetails()?.errorCode() ?: "MessageRejected", e)
+            throw EmailRejectedException(
+                e.awsErrorDetails()?.errorCode() ?: "MessageRejected",
+                byRecipient = false,
+                cause = e,
+            )
         } catch (e: BadRequestException) {
-            throw EmailRejectedException(e.awsErrorDetails()?.errorCode() ?: "BadRequest", e)
+            throw EmailRejectedException(
+                e.awsErrorDetails()?.errorCode() ?: "BadRequest",
+                byRecipient = true,
+                cause = e,
+            )
         }
         log.info(
             "이메일 발송 완료: kind={}, referenceId={}, statusCode={}, messageId={}, attachmentCount={}, elapsedMs={}",

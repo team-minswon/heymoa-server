@@ -16,4 +16,10 @@ enum class NoteOutboxEvent {
 
     /** 사용자가 회의록 PDF 를 첨부해 보내는 메일. 큐 소비자가 id 로 메일과 PDF 를 다시 읽어 수신자마다 보냅니다. */
     NOTE_SHARE_MAIL_REQUESTED,
+
+    /** 중지 회의 리마인더 한 통. 큐 소비자가 후속 행 id 로 행·노트·수신자를 다시 읽고 재확인한 뒤 보냅니다(PRO-67). */
+    PAUSED_MEETING_REMINDER_REQUESTED,
+
+    /** 자동 종료 안내 한 통. 리마인더와 같은 방식입니다(PRO-67). */
+    MEETING_AUTO_END_NOTICE_REQUESTED,
 }

@@ -11,6 +11,7 @@ import com.heymoa.note.application.GetWorkspaceNotesService
 import com.heymoa.note.application.UpdateNoteContextService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
+import com.heymoa.note.application.dto.NoteAutoEndInfo
 import com.heymoa.note.application.dto.NoteListCursor
 import com.heymoa.note.application.dto.NoteListPage
 import com.heymoa.note.application.dto.NoteListProjection
@@ -20,6 +21,8 @@ import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.application.dto.UpdateNoteCommand
 import com.heymoa.note.application.dto.UpdateNoteContextCommand
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.note.domain.MeetingEndReason
+import com.heymoa.note.domain.MeetingEndedBy
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
@@ -315,6 +318,52 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 *NoteDocumentation.noteResponseFields("data").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `자동으로 종료된 노트를 조회하면 종료 주체와 사유를 함께 응답한다`() {
+        val ended = noteResult().copy(
+            meetingStatus = MeetingStatus.ENDED,
+            meetingEndedAt = DocsFixtures.OCCURRED_AT,
+            activeSessionStartedAt = null,
+            autoEnd = NoteAutoEndInfo(
+                endedBy = MeetingEndedBy.SYSTEM,
+                reason = MeetingEndReason.PAUSE_TIMEOUT,
+                pausedAt = DocsFixtures.OCCURRED_AT,
+                pausedBusinessDays = 3,
+            ),
+        )
+        every { getNoteService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns ended
+
+        performGetNote()
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.autoEnd.endedBy").value("SYSTEM"))
+            .andExpect(jsonPath("$.data.autoEnd.reason").value("PAUSE_TIMEOUT"))
+            .andExpect(jsonPath("$.data.autoEnd.scheduledAt").value(nullValue()))
+            .andDo(
+                document(
+                    identifier = "getNote_AutoEnded",
+                    resourceDetails = noteResource(
+                        "노트 조회",
+                        "노트의 기본 정보를 조회한다.",
+                        responseSchema = "NoteResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *NoteDocumentation.noteResponseFields(
+                                    "data",
+                                    endedAtIsNull = false,
+                                    activeSessionIsNull = true,
+                                    autoEndIsNull = false,
+                                ).toTypedArray(),
                             ).toTypedArray(),
                         ),
                     ),
