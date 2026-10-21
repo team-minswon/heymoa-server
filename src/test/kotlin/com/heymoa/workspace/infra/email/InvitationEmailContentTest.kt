@@ -2,6 +2,7 @@ package com.heymoa.workspace.infra.email
 
 import com.heymoa.shared.infra.email.MailLayout
 import com.heymoa.shared.infra.email.emailTemplateEngine
+import com.heymoa.shared.infra.email.withoutMsoComments
 import com.heymoa.workspace.application.InvitationEmail
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -43,7 +44,7 @@ class InvitationEmailContentTest :
                 html shouldContain "&lt;script&gt;"
             }
             it("템플릿 주석은 본문에 안 실린다 — 받는 사람에게 가는 글이다") {
-                content.html(email()) shouldNotContain "<!--"
+                withoutMsoComments(content.html(email())) shouldNotContain "<!--"
             }
             it("수락 링크는 서버가 만든 값에 고정 UTM 만 더해 버튼에 싣는다") {
                 content.html(email()) shouldContain """href="${trackedUrl.replace("&", "&amp;")}""""
@@ -57,6 +58,18 @@ class InvitationEmailContentTest :
                 html shouldContain ">관리자님이 제품팀에 초대했습니다.</div>"
                 html shouldContain "@media (prefers-color-scheme: dark)"
                 html shouldContain ">초대 수락하기</a>"
+            }
+            it("큰 제목은 h1 이고 강제 줄바꿈이 없다 — 화면 낭독기가 제목으로 읽고 좁은 폭에서 어긋나지 않는다") {
+                val h1 = checkNotNull(Regex("(?s)<h1[^>]*>(.*?)</h1>").find(content.html(email()))).groupValues[1]
+
+                h1 shouldContain "제품팀"
+                h1 shouldNotContain "<br>"
+            }
+            it("만료 시각은 한 줄로 묶는다 — 좁은 폭에서 「오전 9」 「시」로 갈라지지 않게") {
+                content.html(email()) shouldContain """<span style="white-space:nowrap">8월 4일 오전 9시</span>"""
+            }
+            it("본문도 왼쪽 정렬이다 — 공통 틀과 한 축으로 읽힌다") {
+                content.html(email()) shouldNotContain "text-align:center"
             }
             it("수락 링크에 따옴표가 섞여도 href 속성이 깨지지 않는다") {
                 // 지금은 토큰이 Base64 라 안 나지만, 그 안전은 이 파일 밖 사실(토큰 인코딩·base-url 설정)에
