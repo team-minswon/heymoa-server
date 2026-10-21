@@ -103,7 +103,7 @@ class OAuth2AuthenticationSuccessHandlerTest :
                 every { desktopBrowser.ticket(any()) } returns "ticket"
                 every { resolveUser.resolve(any()) } returns ResolvedOAuthUser("user-id", newUser = true)
                 every { desktopBrowser.success("ticket", "user-id", any()) } returns
-                    "app.heymoa:/auth/callback?code=c&state=s"
+                    DesktopBrowserAuthHandler.Target("app.heymoa:/auth/callback?code=c&state=s", null)
                 val response = MockHttpServletResponse()
 
                 handler.onAuthenticationSuccess(MockHttpServletRequest(), response, authentication(fullAttributes))
@@ -157,7 +157,7 @@ class OAuth2AuthenticationSuccessHandlerTest :
                 every { desktopBrowser.ticket(any()) } returns "ticket"
                 every { resolveUser.resolve(any()) } returns ResolvedOAuthUser("user-id", newUser = true)
                 every { desktopBrowser.success("ticket", "user-id", any()) } returns
-                    "app.heymoa:/auth/callback?code=one-use&state=state"
+                    DesktopBrowserAuthHandler.Target("app.heymoa:/auth/callback?code=one-use&state=state", null)
                 val response = MockHttpServletResponse()
                 handler.onAuthenticationSuccess(MockHttpServletRequest(), response, authentication(fullAttributes))
                 response.status shouldBe 200

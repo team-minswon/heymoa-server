@@ -1,5 +1,6 @@
 package com.heymoa.user.infra.persistence
 
+import com.heymoa.shared.domain.Language
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.domain.User
 import org.springframework.data.repository.findByIdOrNull
@@ -23,6 +24,9 @@ class UserRepositoryImpl(private val userJpaRepository: UserJpaRepository) : Use
 
     override fun markFirstRecording(userId: String, at: Instant): Boolean =
         userJpaRepository.markFirstRecording(userId, at) == 1
+
+    override fun changeLanguage(userId: String, language: Language): Boolean =
+        userJpaRepository.changeLanguage(userId, language.code) == 1
 
     override fun findAllByIdIn(ids: Collection<String>): List<User> =
         userJpaRepository.findAllById(ids).map { it.toDomain() }

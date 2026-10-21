@@ -10,6 +10,7 @@ import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.integration.infra.OAuthStateCodec
 import com.heymoa.integration.integrationProperties
 import com.heymoa.integration.presentation.api.IntegrationController
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.shared.infra.DesktopAuthProperties
 import com.heymoa.support.AbstractIntegrationTest
@@ -51,6 +52,27 @@ class DesktopAuthHandlerIT(
         val ticket = handler.start(state, challenge)
         handler.launch(ticket)
         return handler.authenticate(ticket, requireNotNull(fixtures.user().id))
+    }
+
+    @Test
+    fun `시작할 때 받은 언어를 흐름에 남겨 성공과 실패 화면으로 넘긴다`() {
+        val ticket = handler.start(state, challenge, language = Language.EN)
+        val stored = jdbc.queryForObject(
+            "select language from desktop_auth_flows where ticket_hash = ?",
+            String::class.java,
+            DesktopAuthHandler.hash(ticket),
+        )
+        assertThat(stored).isEqualTo("en")
+        handler.launch(ticket)
+        assertThat(handler.authenticate(ticket, requireNotNull(fixtures.user().id)).language).isEqualTo(Language.EN)
+
+        val failed = handler.start("f".repeat(43), challenge, language = Language.EN)
+        assertThat(handler.fail(failed)?.language).isEqualTo(Language.EN)
+    }
+
+    @Test
+    fun `언어 없이 시작한 흐름은 언어가 없다`() {
+        assertThat(authenticated().language).isNull()
     }
 
     @Test

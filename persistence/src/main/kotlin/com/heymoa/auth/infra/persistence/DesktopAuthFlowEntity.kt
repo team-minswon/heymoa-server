@@ -2,6 +2,7 @@ package com.heymoa.auth.infra.persistence
 
 import com.heymoa.auth.domain.DesktopAuthFlow
 import com.heymoa.common.infra.persistence.AuditableJpaEntity
+import com.heymoa.shared.domain.Language
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -18,6 +19,7 @@ class DesktopAuthFlowEntity private constructor(
     @Column(length = 43) val codeChallenge: String?,
     @Column(length = 13) val workspaceId: String?,
     @Column(length = 32) val provider: String?,
+    @Column(length = 2) val language: String?,
     @Column(nullable = false) val expiresAt: Instant,
 ) : AuditableJpaEntity() {
     @Id
@@ -56,6 +58,7 @@ class DesktopAuthFlowEntity private constructor(
         codeChallenge = codeChallenge,
         workspaceId = workspaceId,
         provider = provider,
+        language = language?.let(Language::of),
         userId = userId,
         expiresAt = expiresAt,
         phase = phase,
@@ -72,6 +75,7 @@ class DesktopAuthFlowEntity private constructor(
             flow.codeChallenge,
             flow.workspaceId,
             flow.provider,
+            flow.language?.code,
             flow.expiresAt,
         ).also { it.reflect(flow) }
     }

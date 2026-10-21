@@ -80,11 +80,11 @@ class OAuth2AuthenticationSuccessHandler(
                 resolveOAuthUserHandler.resolve(command).userId,
                 response,
             )
-            if (DesktopAuthCompletionPage.write(response, target)) return
+            if (DesktopAuthCompletionPage.write(response, target.url, target.language)) return
             redirectStrategy.sendRedirect(
                 request,
                 response,
-                target,
+                target.url,
             )
             return
         }

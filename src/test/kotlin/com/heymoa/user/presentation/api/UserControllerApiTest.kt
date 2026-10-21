@@ -51,6 +51,63 @@ class UserControllerApiTest(
     }
 
     @Test
+    fun `언어를 고르지 않은 사용자는 null 언어를 반환한다`() {
+        val user = fixtures.user("홍길동")
+
+        given()
+            .cookie(cookieName(), accessToken(user))
+            .get("/v1/users/me")
+            .then()
+            .statusCode(200)
+            .body("data", hasKey("language"))
+            .body("data.language", nullValue())
+    }
+
+    @Test
+    fun `화면 언어를 바꾸면 로그인 세션 사용자에도 실린다`() {
+        val user = fixtures.user("홍길동")
+
+        // 같은 값을 두 번 보내도 결과가 같다
+        repeat(2) {
+            given()
+                .cookie(cookieName(), accessToken(user))
+                .contentType(ContentType.JSON)
+                .body("""{"language":"en"}""")
+                .patch("/v1/users/me")
+                .then()
+                .statusCode(200)
+                .body("data.userId", equalTo(user.id))
+                .body("data.language", equalTo("en"))
+        }
+
+        given()
+            .cookie(cookieName(), accessToken(user))
+            .get("/v1/auth/session")
+            .then()
+            .statusCode(200)
+            .body("data.state", equalTo("authenticated"))
+            .body("data.user.language", equalTo("en"))
+    }
+
+    @Test
+    fun `지원하지 않는 언어는 저장하지 않고 잘못된 요청이다`() {
+        val user = fixtures.user("홍길동")
+
+        given()
+            .cookie(cookieName(), accessToken(user))
+            .contentType(ContentType.JSON)
+            .body("""{"language":"ja"}""")
+            .patch("/v1/users/me")
+            .then()
+            .statusCode(400)
+            .body("error.code", equalTo("BAD_REQUEST"))
+
+        assertThat(
+            jdbcTemplate.queryForObject("select language from users where id = ?", String::class.java, user.id),
+        ).isNull()
+    }
+
+    @Test
     fun `토큰의 사용자가 존재하지 않으면 찾을 수 없음으로 응답한다`() {
         given()
             .cookie(cookieName(), tokenProvider.issueAccessToken("0HZX2K7M9Q4AC"))

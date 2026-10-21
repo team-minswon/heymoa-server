@@ -12,6 +12,7 @@ import com.heymoa.auth.application.dto.RefreshTokensCommand
 import com.heymoa.auth.application.dto.RefreshTokensResult
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.auth.presentation.api.dto.AuthSessionState
+import com.heymoa.shared.domain.Language
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -46,7 +47,7 @@ class AuthControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `세션 읽기 응답의 세 상태를 문서화합니다`() {
-        val user = CurrentUserInfoProjection(DocsFixtures.MEMBER_ID, "문서 사용자", "user@example.com", null)
+        val user = CurrentUserInfoProjection(DocsFixtures.MEMBER_ID, "문서 사용자", "user@example.com", null, Language.EN)
         for ((state, result) in listOf(
             AuthSessionState.AUTHENTICATED to AuthSessionResult.Authenticated(user),
             AuthSessionState.ANONYMOUS to AuthSessionResult.Anonymous,
@@ -102,6 +103,16 @@ class AuthControllerDocsTest : AbstractDocsTest() {
                                         nullable = true,
                                         contractRequired = true,
                                     ),
+                                    fieldWithPath("data.user.language")
+                                        .description("계정 화면 언어. 고르지 않았으면 null")
+                                        .docsField(
+                                            JsonFieldType.STRING,
+                                            optional = true,
+                                            nullable = true,
+                                            contractRequired = true,
+                                            example = "en",
+                                            enumValues = listOf("ko", "en"),
+                                        ),
                                 ).toTypedArray(),
                             ),
                         ),

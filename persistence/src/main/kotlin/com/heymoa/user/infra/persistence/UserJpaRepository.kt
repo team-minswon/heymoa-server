@@ -19,4 +19,9 @@ interface UserJpaRepository : JpaRepository<UserEntity, String> {
         nativeQuery = true,
     )
     fun markFirstRecording(userId: String, at: Instant): Int
+
+    // language 도 엔티티 저장으로는 안 쓴다(UserEntity.language). 같은 값을 다시 써도 결과가 같다
+    @Modifying
+    @Query(value = "update users set language = :language where id = :userId", nativeQuery = true)
+    fun changeLanguage(userId: String, language: String): Int
 }

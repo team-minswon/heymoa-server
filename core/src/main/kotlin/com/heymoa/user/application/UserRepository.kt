@@ -1,5 +1,6 @@
 package com.heymoa.user.application
 
+import com.heymoa.shared.domain.Language
 import com.heymoa.user.domain.User
 
 interface UserRepository {
@@ -13,5 +14,8 @@ interface UserRepository {
      * 조건부 UPDATE 한 문장이라 호출자의 트랜잭션에 묶이고, 그 트랜잭션이 롤백되면 표식도 사라진다(APP-1249).
      */
     fun markFirstRecording(userId: String, at: java.time.Instant): Boolean
+
+    /** 화면 언어를 바꾼다. 사용자가 없으면 false. 같은 값을 다시 써도 true 다. */
+    fun changeLanguage(userId: String, language: Language): Boolean
     fun findAllByIdIn(ids: Collection<String>): List<User>
 }
