@@ -4,6 +4,8 @@ import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
+import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.withLogContext
 import io.awspring.cloud.sqs.annotation.SqsListener
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -43,7 +45,11 @@ class SqsMessageListener(consumers: List<MessageConsumer>) {
     @SqsListener("\${aws.sqs.queues.outbound}", maxConcurrentMessages = "2", maxMessagesPerPoll = "2")
     fun outbound(message: OutboxMessage) = dispatch(Destination.OUTBOUND, message)
 
-    private fun dispatch(destination: String, message: OutboxMessage) {
+    // 리스너 스레드는 재사용된다. 대상 식별자를 실은 봉투면 처리 동안만 MDC 에 싣는다(APP-1362)
+    private fun dispatch(destination: String, message: OutboxMessage) = withLogContext(
+        LogContext.NOTE_ID to message.payload[LogContext.NOTE_ID] as? String,
+        LogContext.WORKSPACE_ID to message.payload[LogContext.WORKSPACE_ID] as? String,
+    ) {
         val consumer = byKey[destination to message.eventType]
             // 삼키면 조용히 지워진다. 던져야 재배달되고 끝내 DLQ 로 간다
             ?: throw UnknownEventTypeException("$destination 에 소비자가 없습니다: ${message.eventType}")

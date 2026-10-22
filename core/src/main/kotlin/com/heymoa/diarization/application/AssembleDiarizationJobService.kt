@@ -3,6 +3,8 @@ package com.heymoa.diarization.application
 import com.heymoa.diarization.application.dto.DiarizeApiRequest
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.DiarizationProperties
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.domain.CaptureContract
@@ -54,6 +56,11 @@ class AssembleDiarizationJobService(
         // 디스크만 쓰고 아무것도 안 남는다
         if (!properties.pyannote.enabled) return false
         val claimed = state.claim() ?: return false
+        // 합본·인코딩·업로드·제출 줄은 jobId 만 적는다. 노트 타임라인에 묶이게 처리 동안 noteId 를 싣는다(APP-1362)
+        return withLogContext(LogContext.NOTE_ID to claimed.noteId) { assemble(claimed) }
+    }
+
+    private fun assemble(claimed: DiarizationJobStateHandler.Claimed): Boolean {
         val attempt = Attempt()
         var deferred = false
         runCatching { process(claimed, attempt) }

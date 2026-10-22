@@ -19,6 +19,7 @@ infra/scheduling/SchedulingConfig.kt assembly api,realtime
 presentation/api/ApiLocaleResolver.kt api all-domains
 presentation/api/ClientIp.kt api all-domains
 presentation/api/GlobalExceptionHandler.kt api all-domains
+presentation/api/logging/LogContextInterceptor.kt api all-domains
 presentation/api/logging/MdcRequestFilter.kt api all-domains
 presentation/api/logging/UnsubscribeTokenTraceFilter.kt api notification
 presentation/api/response/AppErrorBody.kt api all-domains

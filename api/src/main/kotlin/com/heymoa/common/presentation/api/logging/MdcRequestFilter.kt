@@ -48,6 +48,7 @@ class MdcRequestFilter : OncePerRequestFilter() {
             MDC.remove(REQUEST_ID)
             MDC.remove(CLIENT_IP)
             MDC.remove(USER_AGENT)
+            LogContextInterceptor.clear()
         }
     }
 

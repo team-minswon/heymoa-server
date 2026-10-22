@@ -23,6 +23,20 @@ log.info("전사 세션 생성 완료: userId={}, noteId={}, sessionId={}", user
 
 `requestId`는 `MdcRequestFilter`가 자동으로 붙입니다. 메시지에 다시 넣지 않습니다.
 
+## MDC 대상 식별자 — `userId`·`noteId`·`workspaceId`
+
+OTel 에이전트가 MDC 를 통째로 Loki structured metadata 로 싣습니다(`trace_id`·`span_id` 는 에이전트가 따로 붙입니다). 그래서
+MDC 에 대상 식별자가 있으면 메시지에 그 키를 안 적은 줄도 `| noteId="…"` 로 한 노트의 타임라인에 들어옵니다(APP-1362).
+
+| 경로 | 누가 싣나 |
+|---|---|
+| REST 요청 | `LogContextInterceptor` — 인증 주체 `userId`, 경로 변수 `noteId`·`workspaceId`. 경로 `{userId}` 는 대상이라 안 싣습니다 |
+| 요청에서 제출한 실행기 작업 | `MdcTaskDecorator` 가 제출 시점 MDC 를 복사합니다 |
+| 큐·스케줄러·가상 스레드처럼 요청 밖에서 한 노트를 처리하는 자리 | 처리 단위를 `withLogContext(LogContext.NOTE_ID to …) { }` 로 감쌉니다. 지금 큐 소비자·화자 분리 조립과 결과 수신·전사 세션 생애가 감쌉니다 |
+
+**`MDC.put` 만 하고 두지 않습니다.** 스레드가 재사용돼 다음 작업 줄에 남의 노트가 붙습니다. `withLogContext` 는 들어오기 전 값으로
+되돌립니다. 가상 스레드는 MDC 를 물려받지 않으니 스레드 안에서 감쌉니다. 메시지의 `key=` 는 그대로 둡니다 — 대시보드가 읽습니다.
+
 ## INFO — 재구성할 수 있게
 
 기준은 이 로그만 보고 사용자 한 명의 요청을 처음부터 끝까지 따라갈 수 있는가입니다.
