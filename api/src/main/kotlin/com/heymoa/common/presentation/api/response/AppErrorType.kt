@@ -324,6 +324,18 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
     ),
     AGENT_CHAT_TURN_IN_PROGRESS(HttpStatus.CONFLICT, "이미 답변을 만들고 있습니다.", "A reply is already being written."),
     AGENT_CHAT_TURN_NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 턴을 찾을 수 없습니다.", "We couldn't find that reply."),
+
+    // 이벤트 스트림(APP-1331). 인스턴스 상한은 Retry-After 와 함께, 사용자당 상한은 그 탭이 폴링으로 돈다
+    EVENT_STREAM_CAPACITY_EXCEEDED(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "지금은 연결이 많아 이벤트 스트림을 열 수 없습니다.",
+        "There are too many connections right now, so the event stream couldn't open.",
+    ),
+    EVENT_STREAM_CONNECTION_LIMIT_EXCEEDED(
+        HttpStatus.TOO_MANY_REQUESTS,
+        "이벤트 스트림 연결이 너무 많습니다.",
+        "Too many event stream connections are open.",
+    ),
     AGENT_CHAT_CAPACITY_EXCEEDED(
         HttpStatus.SERVICE_UNAVAILABLE,
         "지금은 연결이 많아 스트림을 열 수 없습니다.",

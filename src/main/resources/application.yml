@@ -471,6 +471,23 @@ note-topic:
     max-pool-size: 4
     queue-capacity: 1000
 
+# 사용자 단위 이벤트 스트림 GET /v1/events 와 힌트 발행 (APP-1331, PRO-67 트랙 C).
+# **기본은 꺼짐이다** -- 꺼져 있으면 경로가 404(web 은 폴링을 유지한다)이고 Valkey 구독도 힌트 발행도 하지 않는다.
+# 켤 때는 환경 변수 USER_EVENT_STREAM_ENABLED=true 로 덮는다. 상한·수명·주기는 부하 시험 전 제안값이다(미확인).
+user-event-stream:
+  enabled: false
+  heartbeat-interval: 15s
+  max-lifetime: 25m
+  max-lifetime-jitter: 2m
+  membership-recheck-interval: 45s
+  max-connections-per-user: 10
+  max-connections-per-instance: 1000
+  retry-after: 30s
+  max-pending-hints: 100
+  drain-window: 10s
+  shutdown-window: 2s
+  publish-queue-capacity: 1000
+
 integration:
   encryption:
     key: ${INTEGRATION_TOKEN_ENCRYPTION_KEY}

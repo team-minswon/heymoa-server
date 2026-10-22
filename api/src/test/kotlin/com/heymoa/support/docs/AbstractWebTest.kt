@@ -83,6 +83,7 @@ import com.heymoa.diarization.application.AssignNoteSpeakerService
 import com.heymoa.diarization.application.AssignNoteSpeakersService
 import com.heymoa.diarization.application.AssignSegmentSpeakerService
 import com.heymoa.diarization.presentation.api.PyannoteWebhookController
+import com.heymoa.eventstream.presentation.api.EventStreamRegistry
 import com.heymoa.feedback.application.CreateFeedbackService
 import com.heymoa.feedback.application.ListMyFeedbacksService
 import com.heymoa.feedback.application.MarkFeedbackAnswersSeenService
@@ -157,6 +158,7 @@ import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
 import com.heymoa.shared.infra.AgentBatchWriteProperties
 import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.shared.infra.IntegrationProperties
+import com.heymoa.shared.infra.UserEventStreamProperties
 import com.heymoa.transcription.application.GetNoteTranscriptService
 import com.heymoa.transcription.application.GetTranscriptSegmentsAfterService
 import com.heymoa.transcription.application.GetTranscriptionSessionService
@@ -396,13 +398,19 @@ import tools.jackson.databind.ObjectMapper
         OAuthStateHandler::class,
         AgentChatTurnRepository::class,
         RecordMeetingAnalysisRejectionHandler::class,
+        // 컨텍스트 종료 때 드레인 리스너가 불린다
+        EventStreamRegistry::class,
     ],
     relaxed = true,
 )
 @MockkBean(name = "agentChatSubscriptionExecutor", types = [TaskExecutor::class])
 @MockkSpyBean(types = [MeetingAnalysisCallbackReader::class])
 @ActiveProfiles("test")
-@EnableConfigurationProperties(AuthProperties::class, AgentBatchWriteProperties::class)
+@EnableConfigurationProperties(
+    AuthProperties::class,
+    AgentBatchWriteProperties::class,
+    UserEventStreamProperties::class,
+)
 @Import(
     SecurityConfig::class,
     ApiLocaleResolver::class,

@@ -180,6 +180,6 @@ class SecurityConfig(
     private fun jwtAuthenticationConverter(): Converter<Jwt, AbstractAuthenticationToken> = Converter { jwt ->
         val userId = jwt.subject?.takeIf { it.isNotBlank() }
             ?: throw IllegalArgumentException("JWT subject가 올바르지 않습니다.")
-        UserAuthenticationToken.authenticated(userId)
+        UserAuthenticationToken.authenticated(userId, tokenExpiresAt = jwt.expiresAt)
     }
 }

@@ -85,7 +85,7 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 `PackageLayoutTest`가 애너테이션으로 이 배치를 지킵니다. 테스트 패키지도 같은 자리를 씁니다.
 
 도메인은 `note` `analysis` `transcription` `diarization` `outbox` `auth` `notification` `integration` `agentchat`
-`agentcontext` `agentdelegation` `proposal` `workspace` `user` `project`이고, 가로지르는 것은 `common`과 `shared`입니다(`shared`는 여러 도메인이 쓰는 예외·열거형·값 객체·이벤트 타입의 자리 — rule `architecture`).
+`agentcontext` `agentdelegation` `proposal` `workspace` `user` `project` `eventstream`(사용자 단위 이벤트 스트림)이고, 가로지르는 것은 `common`과 `shared`입니다(`shared`는 여러 도메인이 쓰는 예외·열거형·값 객체·이벤트 타입의 자리 — rule `architecture`).
 
 | 경로 | 무엇 |
 |---|---|

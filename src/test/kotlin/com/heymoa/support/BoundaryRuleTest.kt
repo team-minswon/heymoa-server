@@ -213,6 +213,8 @@ private val LAYER_ORDER = listOf(
     "agentchat",
     "agentcontext",
     "agentdelegation",
+    // 이벤트 스트림(APP-1331). 노트·화자 분리·분석·프로젝트의 사실을 힌트로 바꾸므로 그 위에 둔다. 힌트 포트·타입은 shared 다
+    "eventstream",
 )
 
 /** 한 유스케이스 트랜잭션 경계로 묶는 도메인 단위. 단위 안의 import 는 도메인 사이로 세지 않는다. */
