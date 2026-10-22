@@ -7,8 +7,10 @@ import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.event.NotificationRequested
+import com.heymoa.support.log.LogCapture
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.justRun
@@ -19,6 +21,7 @@ import io.mockk.verify
 private const val USER_ID = "0HZX2K7M9Q4AA"
 private const val INVITATION_ID = "0HZX2K7M9Q4AK"
 private const val WORKSPACE_ID = "0HZX2K7M9Q4AW"
+private const val NOTIFICATION_ID = "0HZX2K7M9Q4AN"
 
 class NotificationDispatcherTest :
     DescribeSpec({
@@ -43,11 +46,18 @@ class NotificationDispatcherTest :
             every { settings.receives(USER_ID, NotificationKind.WORKSPACE_INVITATION, NotificationChannel.WEB) } returns
                 true
             val inserted = slot<Notification>()
-            every { repository.insertIfAbsent(capture(inserted)) } returns true
+            every { repository.insertIfAbsent(capture(inserted)) } returns NOTIFICATION_ID
             val event = slot<ProductEvent>()
             justRun { productEvents.record(capture(event)) }
 
-            dispatcher.on(request)
+            val lines = LogCapture(NotificationDispatcher::class).use {
+                dispatcher.on(request)
+                it.lines("알림 생성 완료")
+            }
+
+            // 같은 사용자·종류의 알림이 여럿이어도 어느 행인지 가린다. 수신자는 대상 키로 남긴다
+            lines.single() shouldContain "notificationId=$NOTIFICATION_ID"
+            lines.single() shouldContain "targetUserId=$USER_ID"
 
             inserted.captured.dedupeKey shouldBe "WORKSPACE_INVITATION:$INVITATION_ID"
             inserted.captured.payload shouldBe request.payload
@@ -58,7 +68,7 @@ class NotificationDispatcherTest :
 
         it("같은 키의 행이 이미 있으면 사건을 남기지 않는다") {
             every { settings.receives(any(), any(), any()) } returns true
-            every { repository.insertIfAbsent(any()) } returns false
+            every { repository.insertIfAbsent(any()) } returns null
 
             dispatcher.on(request)
 

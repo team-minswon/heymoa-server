@@ -7,8 +7,8 @@ interface NotificationRepository {
     /** 반환값이 id·감사 시각이 채워진 모델이다. 넘긴 인스턴스는 바뀌지 않는다. */
     fun save(notification: Notification): Notification
 
-    /** 새 알림을 넣는다. 같은 사용자에게 같은 `dedupeKey` 의 행이 이미 있으면 넣지 않고 거짓이다(예외가 아니다). */
-    fun insertIfAbsent(notification: Notification): Boolean
+    /** 새 알림을 넣고 그 id 를 돌려준다. 같은 사용자에게 같은 `dedupeKey` 의 행이 이미 있으면 넣지 않고 null 이다(예외가 아니다). */
+    fun insertIfAbsent(notification: Notification): String?
 
     fun findById(id: String): Notification?
 

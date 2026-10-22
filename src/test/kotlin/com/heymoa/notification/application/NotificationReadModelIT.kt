@@ -6,6 +6,7 @@ import com.heymoa.notification.domain.Notification
 import com.heymoa.notification.domain.NotificationType
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.log.LogCapture
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -112,8 +113,13 @@ class NotificationReadModelIT(
         // 목록을 본 뒤 도착한 알림 — 기준 시각보다 뒤에 만들어졌다
         jdbc.update("update notifications set created_at = ? where id = ?", Timestamp.from(upTo.plusSeconds(1)), after)
 
-        val first = markAllNotificationsReadService(recipientId, upTo)
-        val second = markAllNotificationsReadService(recipientId, upTo)
+        val (first, second) = LogCapture(MarkAllNotificationsReadService::class).use { logs ->
+            val counts =
+                markAllNotificationsReadService(recipientId, upTo) to markAllNotificationsReadService(recipientId, upTo)
+            // 바뀐 것이 있는 호출만 커밋 뒤 한 줄 남긴다
+            assertThat(logs.lines("알림 모두 읽음 완료")).containsExactly("알림 모두 읽음 완료: userId=$recipientId, count=1")
+            counts
+        }
 
         assertThat(first).isEqualTo(1)
         assertThat(second).isZero()

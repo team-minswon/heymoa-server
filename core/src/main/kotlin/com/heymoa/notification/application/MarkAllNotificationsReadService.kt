@@ -1,7 +1,9 @@
 package com.heymoa.notification.application
 
 import com.heymoa.shared.application.UserEventHints
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.domain.UserEventHint
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -17,12 +19,18 @@ class MarkAllNotificationsReadService(
     private val clock: Clock,
     private val hints: UserEventHints,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     /** 이번에 읽음으로 바뀐 행 수. */
     @Transactional
     operator fun invoke(userId: String, upTo: Instant): Int {
         val now = clock.instant()
         val changed = notificationRepository.markAllRead(userId, minOf(upTo, now), now)
-        if (changed > 0) hints.publishAfterCommit(UserEventHint.NotificationsChanged(userId))
+        if (changed > 0) {
+            hints.publishAfterCommit(UserEventHint.NotificationsChanged(userId))
+            // 바뀐 것이 없는 호출(이미 다 읽음)은 남기지 않는다
+            afterCommit { log.info("알림 모두 읽음 완료: userId={}, count={}", userId, changed) }
+        }
         return changed
     }
 }
