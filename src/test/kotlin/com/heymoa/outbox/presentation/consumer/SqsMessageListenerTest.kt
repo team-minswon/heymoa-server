@@ -4,12 +4,15 @@ import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
+import com.heymoa.shared.application.LogContext
 import io.awspring.cloud.sqs.annotation.SqsListener
 import io.awspring.cloud.sqs.listener.SqsContainerOptions
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.ints.shouldBeLessThan
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import org.slf4j.MDC
 
 /**
  * 소비자를 고르는 분기만 본다. **컨테이너가 필요 없는 층이다** -- 폴링·삭제·재배달은
@@ -55,6 +58,29 @@ class SqsMessageListenerTest :
 
                 shouldThrow<UnknownEventTypeException> { listener.outbound(message("MEMBER_INVITED")) }
                 other.seen shouldBe emptyList()
+            }
+        }
+
+        describe("로그 문맥은") {
+            // 리스너 스레드는 재사용된다. 처리 동안만 대상 노트를 싣고, 끝나면 다음 메시지로 새지 않게 지운다
+            it("봉투의 noteId·workspaceId 를 처리 동안만 MDC 에 싣는다") {
+                var seen: Map<String, String?> = emptyMap()
+                val consumer = object : MessageConsumer {
+                    override val destination = Destination.OUTBOUND
+                    override val eventType = "PAUSED_MEETING_REMINDER"
+
+                    override fun consume(message: OutboxMessage) {
+                        seen = listOf(LogContext.NOTE_ID, LogContext.WORKSPACE_ID).associateWith { MDC.get(it) }
+                    }
+                }
+                val envelope = message("PAUSED_MEETING_REMINDER")
+                    .copy(payload = mapOf("noteId" to "0NOTE00000001", "workspaceId" to "0WS0000000001"))
+
+                SqsMessageListener(listOf(consumer)).outbound(envelope)
+
+                seen shouldBe mapOf(LogContext.NOTE_ID to "0NOTE00000001", LogContext.WORKSPACE_ID to "0WS0000000001")
+                MDC.get(LogContext.NOTE_ID).shouldBeNull()
+                MDC.get(LogContext.WORKSPACE_ID).shouldBeNull()
             }
         }
 

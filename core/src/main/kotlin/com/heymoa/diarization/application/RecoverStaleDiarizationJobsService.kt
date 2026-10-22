@@ -3,6 +3,8 @@ package com.heymoa.diarization.application
 import com.heymoa.diarization.application.dto.DiarizationApiResult
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.DiarizationProperties
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
@@ -82,7 +84,11 @@ class RecoverStaleDiarizationJobsService(
                 }
                 .onSuccess { (result, raw) ->
                     // 아직 도는 중이면 다음 주기에 다시 본다
-                    if (result.isTerminal()) receiveDiarizationResult.receive(result, raw, DiarizationJob.ORIGIN_POLL)
+                    if (result.isTerminal()) {
+                        withLogContext(LogContext.NOTE_ID to job.noteId) {
+                            receiveDiarizationResult.receive(result, raw, DiarizationJob.ORIGIN_POLL)
+                        }
+                    }
                 }
         }
     }

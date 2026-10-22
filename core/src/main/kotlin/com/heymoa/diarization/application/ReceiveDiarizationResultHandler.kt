@@ -8,9 +8,11 @@ import com.heymoa.diarization.domain.DiarizationTurn
 import com.heymoa.diarization.domain.SpeakerLabel
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.RecordNoteProductEventHandler
+import com.heymoa.shared.application.LogContext
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
+import org.slf4j.MDC
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -50,6 +52,9 @@ class ReceiveDiarizationResultHandler(
                 log.warn("화자 분리 결과 무시: providerJobId={}, reason=unknown_job", result.jobId)
                 return false
             }
+        // 콜백 줄은 jobId 만 적는다. 노트 타임라인에 묶이게 noteId 를 싣는다(APP-1362). 지우는 것은 부르는 쪽이다 —
+        // webhook 은 요청 필터가, 워치독은 잡마다 감싼 withLogContext 가 되돌린다
+        MDC.put(LogContext.NOTE_ID, job.noteId)
         // **두 번째 도착은 정상이다.** 업체가 재전송하고, 워치독과 webhook 이 겹칠 수도 있다
         if (job.hasResult()) {
             log.info("화자 분리 결과 무시: providerJobId={}, jobId={}, reason=already_received", result.jobId, job.id)

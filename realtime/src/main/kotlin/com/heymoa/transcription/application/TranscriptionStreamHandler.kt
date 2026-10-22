@@ -2,7 +2,9 @@ package com.heymoa.transcription.application
 
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
+import com.heymoa.shared.application.LogContext
 import com.heymoa.shared.application.event.NoteTopicEvent
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.domain.BaseException
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.infra.TranscriptionProperties
@@ -284,11 +286,13 @@ class TranscriptionStreamHandler(
         if (!attachment.claim()) return
         // 끝날 때까지 맵에 둔다 — 리스 갱신이 계속 민다. stop 은 최대 20초(S3 10초 + 업체 10초)이고, 그 사이 리스가
         // 식으면 남이 회의를 끝내 마지막 발화가 거절된다
-        try {
-            complete(attachment, finalChunkSeq)
-        } finally {
-            attachments.remove(sessionId, attachment)
-            ended(attachment, EndCause.STOP)
+        attachment.logContext {
+            try {
+                complete(attachment, finalChunkSeq)
+            } finally {
+                attachments.remove(sessionId, attachment)
+                ended(attachment, EndCause.STOP)
+            }
         }
     }
 
@@ -388,7 +392,7 @@ class TranscriptionStreamHandler(
     private fun release(attachment: TranscriptionAttachment, cause: EndCause) {
         if (!attachment.claim()) return
         attachments.remove(attachment.sessionId, attachment)
-        Thread.ofVirtual().name("transcription-detach-${attachment.sessionId}").start {
+        attachment.startLogged("transcription-detach-${attachment.sessionId}") {
             // S3 는 최대 10초라 업체 마무리(3초)를 그 뒤에 세우면 걸친 문장이 기다리다 잘린다
             val provider = Thread.ofVirtual().name("transcription-finish-${attachment.sessionId}")
                 .start { attachment.finishProvider() }
@@ -436,7 +440,7 @@ class TranscriptionStreamHandler(
         attachment.durable?.abandon()
         attachment.gaps.discard()
         attachment.utterances.discard()
-        Thread.ofVirtual().name("transcription-deleted-${attachment.sessionId}").start {
+        attachment.startLogged("transcription-deleted-${attachment.sessionId}") {
             windDown(attachment, terminal = true) { attachment.branch.close(waits.providerFinish) }
             providerSentThrough.remove(attachment.sessionId)
             attachment.emit(TranscriptionStreamEvent.Completed(attachment.sessionId))
@@ -499,7 +503,7 @@ class TranscriptionStreamHandler(
         val deadline = startedAt + budget.toNanos()
         all.mapIndexed { index, attachment ->
             val spreadMs = waits.drainSpreadMs(index, all.size)
-            Thread.ofVirtual().name("transcription-drain-${attachment.sessionId}").start {
+            attachment.startLogged("transcription-drain-${attachment.sessionId}") {
                 Thread.sleep(spreadMs)
                 drain(attachment, spreadMs, waits.drainEndpoint, stopAt)?.let(results::add)
             }
@@ -634,6 +638,16 @@ class TranscriptionStreamHandler(
             overlap = overlap,
         )
 
+    /**
+     * 세션 생애 줄(완료·봉인·종료)은 sessionId 만 적는다. 처리 동안 noteId·userId 를 MDC 에 실어 노트·사용자 타임라인에 묶는다
+     * (APP-1362). 가상 스레드는 MDC 를 물려받지 않아 스레드 안에서 다시 싣는다.
+     */
+    private fun <T> TranscriptionAttachment.logContext(block: () -> T): T =
+        withLogContext(LogContext.NOTE_ID to noteId, LogContext.USER_ID to userId, block = block)
+
+    private fun TranscriptionAttachment.startLogged(name: String, block: () -> Unit): Thread =
+        Thread.ofVirtual().name(name).start { logContext(block) }
+
     private fun find(sessionId: String, socketId: String): TranscriptionAttachment? =
         attachments[sessionId]?.takeIf { it.socketId == socketId }
 
@@ -653,7 +667,7 @@ class TranscriptionStreamHandler(
             ended(attachment, EndCause.SUPERSEDED)
             return
         }
-        Thread.ofVirtual().name("transcription-supersede-${attachment.sessionId}").start {
+        attachment.startLogged("transcription-supersede-${attachment.sessionId}") {
             windDown(attachment, terminal = false) { attachment.finishProvider() }
             ended(attachment, EndCause.SUPERSEDED)
         }
@@ -691,7 +705,7 @@ class TranscriptionStreamHandler(
     private fun fold(attachment: TranscriptionAttachment) {
         if (!attachment.claim()) return
         attachments.remove(attachment.sessionId, attachment)
-        Thread.ofVirtual().name("transcription-fold-${attachment.sessionId}").start {
+        attachment.startLogged("transcription-fold-${attachment.sessionId}") {
             attachment.durable?.finish(waits.flush)
             windDown(attachment, terminal = true) { attachment.branch.close(waits.providerFinish) }
             // 누가 닫았는지는 행에 있다. 워치독·새 시작·회의 종료가 모두 이 길로 온다. 중단은 닫은 쪽이 이미 셌다
