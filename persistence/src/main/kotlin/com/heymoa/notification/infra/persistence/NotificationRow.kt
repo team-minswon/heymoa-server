@@ -10,7 +10,7 @@ import java.time.Instant
 /** Querydsl 이 읽는 행이다. `@QueryProjection` 은 영속 모듈에만 있고 포트에는 [NotificationProjection] 으로 나간다. */
 data class NotificationRow @QueryProjection constructor(
     val notificationId: String,
-    val type: NotificationType,
+    val type: String,
     val readAt: Instant?,
     val createdAt: Instant,
     val invitationId: String,
@@ -23,7 +23,7 @@ data class NotificationRow @QueryProjection constructor(
 ) {
     fun toProjection(): NotificationProjection = NotificationProjection(
         notificationId = notificationId,
-        type = type,
+        type = NotificationType.valueOf(type),
         readAt = readAt,
         createdAt = createdAt,
         invitationId = invitationId,

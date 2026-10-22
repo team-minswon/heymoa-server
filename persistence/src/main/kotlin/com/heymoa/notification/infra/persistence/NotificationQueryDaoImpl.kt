@@ -2,6 +2,7 @@ package com.heymoa.notification.infra.persistence
 
 import com.heymoa.notification.application.NotificationQueryDao
 import com.heymoa.notification.application.dto.NotificationProjection
+import com.heymoa.notification.domain.NotificationType
 import com.heymoa.user.infra.persistence.QUserEntity
 import com.heymoa.workspace.infra.persistence.MemberNameExpressions
 import com.heymoa.workspace.infra.persistence.QWorkspaceMemberEntity
@@ -47,12 +48,18 @@ class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Noti
             .join(inviter).on(inviter.id.eq(workspaceInvitation.inviterUserId))
             .leftJoin(inviterMember)
             .on(inviterMember.userId.eq(inviter.id).and(inviterMember.workspaceId.eq(workspace.id)))
-            .where(notification.userId.eq(userId), olderThan(afterCreatedAt, afterId))
+            .where(notification.userId.eq(userId), invitationOnly(), olderThan(afterCreatedAt, afterId))
             .orderBy(notification.createdAt.desc(), notification.id.desc())
             .limit(limit)
             .fetch()
             .map { it.toProjection() }
     }
+
+    /**
+     * 종류 CHECK 가 없어진 뒤(APP-1332)에는 이 판이 그리지 못하는 종류의 행이 생길 수 있다. 그런 행은 목록에도 개수에도 내지
+     * 않는다 — 셀 수 있는 것과 보여줄 수 있는 것이 같아야 한다.
+     */
+    private fun invitationOnly(): BooleanExpression = notification.type.eq(NotificationType.WORKSPACE_INVITATION.name)
 
     /**
      * 커서는 **`(createdAt, id)` 복합**이다. 정렬 축이 그 둘이고 `createdAt` 단독은 유일하지
@@ -82,7 +89,7 @@ class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Noti
             .join(workspaceInvitation).on(workspaceInvitation.id.eq(notification.resourceId))
             .join(workspace).on(workspace.id.eq(workspaceInvitation.workspaceId))
             .join(inviter).on(inviter.id.eq(workspaceInvitation.inviterUserId))
-            .where(notification.userId.eq(userId), notification.readAt.isNull)
+            .where(notification.userId.eq(userId), invitationOnly(), notification.readAt.isNull)
             .fetchOne() ?: 0L
     }
 }
