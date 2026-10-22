@@ -1,5 +1,7 @@
 package com.heymoa.notification.application
 
+import com.heymoa.shared.application.UserEventHints
+import com.heymoa.shared.domain.UserEventHint
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -13,11 +15,14 @@ import java.time.Instant
 class MarkAllNotificationsReadService(
     private val notificationRepository: NotificationRepository,
     private val clock: Clock,
+    private val hints: UserEventHints,
 ) {
     /** 이번에 읽음으로 바뀐 행 수. */
     @Transactional
     operator fun invoke(userId: String, upTo: Instant): Int {
         val now = clock.instant()
-        return notificationRepository.markAllRead(userId, minOf(upTo, now), now)
+        val changed = notificationRepository.markAllRead(userId, minOf(upTo, now), now)
+        if (changed > 0) hints.publishAfterCommit(UserEventHint.NotificationsChanged(userId))
+        return changed
     }
 }

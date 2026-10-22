@@ -22,6 +22,7 @@ import com.heymoa.support.fixture.TurnStreams
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.spyk
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -495,6 +496,7 @@ class SettleAgentChatTurnHandlerIT(
             objectMapper,
             clock,
             transactionTemplate,
+            mockk(relaxed = true),
         )
         val proxied = ProxyFactory(target).apply {
             isProxyTargetClass = true

@@ -19,8 +19,8 @@ class UpdateNoteContextServiceTest :
         val access = mockk<NoteAccessHandler>()
         val patch = mockk<PatchNoteHandler>()
         val notes = mockk<NoteRepository>()
-        val service = UpdateNoteContextService(access, patch, notes)
-        val project = mockk<ProjectView>()
+        val service = UpdateNoteContextService(access, patch, notes, mockk(relaxed = true))
+        val project = mockk<ProjectView>(relaxed = true)
         val command = UpdateNoteContextCommand("U", "N", " 분기 로드맵 ", " 배경 ")
 
         beforeTest { clearMocks(access, patch, notes) }

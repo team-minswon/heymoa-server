@@ -19,6 +19,7 @@ import com.heymoa.support.fixture.TurnStreams
 import com.heymoa.support.log.LogCapture
 import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
@@ -100,6 +101,7 @@ class FailStaleAgentChatTurnsServiceIT(
             objectMapper,
             clock,
             transactionTemplate,
+            mockk(relaxed = true),
         )
         FailStaleAgentChatTurnsService(turnRepository, downableReader, downableWriter, settle, clock, turnMetrics)
     }

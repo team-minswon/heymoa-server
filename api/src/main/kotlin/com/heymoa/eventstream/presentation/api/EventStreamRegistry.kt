@@ -41,7 +41,8 @@ import kotlin.random.Random
  * 연결마다 가상 스레드 하나가 [Connection.run] 에서 잠들어 있다가 힌트·하트비트·마감에 깬다. 같은 `(종류, 대상)` 은 합쳐지고
  * 쌓인 수가 상한을 넘으면 `resync` 한 건으로 대체하므로 느린 클라이언트도 메모리가 유계다.
  *
- * - **보내기 전에 거른다.** 연결마다 허용 워크스페이스를 30~60초마다 다시 계산한다(정본). 추방 힌트가 유실돼도 한 주기 안에 멈춘다
+ * - **보내기 전에 거른다.** 연결마다 허용 워크스페이스를 30~60초마다 다시 계산한다(정본). 추방 힌트가 유실돼도 한 주기 안에 멈춘다.
+ *   `membership.changed` 를 받으면 그 사용자의 연결은 다음 깸에 곧바로 다시 계산한다(APP-1343)
  * - **수명** = `min(시작 + 최대 수명 ± 지터, 인증 토큰 만료)`. 토큰이 만료된 연결을 열어 두지 않는다
  * - **드레인**: ALB 가 이 태스크를 뺐을 때(`LoadBalancerDrainingEvent`)와 종료(`ContextClosedEvent`) 때 연결마다 창 안의
  *   난수 시각에 스스로 닫는다. 열린 SSE 는 처리 중 요청이라 스스로 끝내지 않으면 graceful shutdown 을 다 기다린다
@@ -132,7 +133,12 @@ class EventStreamRegistry(
 
             channel.startsWith(UserEventHint.USER_CHANNEL_PREFIX) -> {
                 val userId = channel.removePrefix(UserEventHint.USER_CHANNEL_PREFIX)
-                connections.filter { it.userId == userId }.forEach { it.offer(hint) }
+                val membership = hint.name == UserEventHint.MEMBERSHIP_CHANGED
+                connections.filter { it.userId == userId }.forEach {
+                    // 구독자 스레드에서 DB 를 읽지 않는다. 표시만 하고 연결 스레드가 보내기 전에 다시 계산한다
+                    if (membership) it.recheckNow()
+                    it.offer(hint)
+                }
             }
         }
     }
@@ -197,6 +203,9 @@ class EventStreamRegistry(
         @Volatile
         private var drainAt: Instant? = null
 
+        @Volatile
+        private var recheckRequested = false
+
         init {
             emitter.onCompletion { closeFromClient() }
             emitter.onTimeout { closeFromClient() }
@@ -215,6 +224,11 @@ class EventStreamRegistry(
                 }
             }
             wake.release()
+        }
+
+        /** 다음 깸에서 허용 워크스페이스를 다시 계산하게 한다. 깨우기는 뒤따르는 [offer] 가 한다. */
+        fun recheckNow() {
+            recheckRequested = true
         }
 
         fun degrade(reason: String) {
@@ -263,7 +277,9 @@ class EventStreamRegistry(
                 var now = clock.instant()
                 drainAt?.let { if (!now.isBefore(it)) return CLOSE_DRAIN }
                 if (!now.isBefore(deadline)) return deadlineReason
-                if (!now.isBefore(recheckAt)) {
+                if (recheckRequested || !now.isBefore(recheckAt)) {
+                    // 계산 전에 내린다 — 계산하는 동안 들어온 요청은 다음 바퀴에서 다시 계산한다
+                    recheckRequested = false
                     if (!recheck()) continue
                     recheckAt = nextRecheck(now)
                 }
@@ -276,9 +292,14 @@ class EventStreamRegistry(
                     lastSentAt = now
                 }
                 for (hint in hints) {
-                    // 보내기 직전에 거른다. 구독자가 넣은 뒤 재확인으로 빠진 워크스페이스일 수 있다
+                    // 보내기 직전에 거른다. 구독자가 넣은 뒤 재확인으로 빠진 워크스페이스일 수 있다. 멤버십 힌트는 빠진
+                    // 워크스페이스의 것이어도 그 사용자에게 간다 — 추방을 알리는 힌트다
                     val workspaceId = hint.data["workspaceId"] as? String
-                    if (workspaceId != null && workspaceId !in allowed) continue
+                    if (workspaceId != null && workspaceId !in allowed &&
+                        hint.name != UserEventHint.MEMBERSHIP_CHANGED
+                    ) {
+                        continue
+                    }
                     if (!send(event(hint.name, hint.data))) return CLOSE_CLIENT_GONE
                     metrics.delivered(hint.name)
                     lastSentAt = now
@@ -320,9 +341,14 @@ class EventStreamRegistry(
         }
 
         private fun merge(old: WireHint, new: WireHint): WireHint {
-            val a = old.data["aspects"] as? List<*> ?: return new
-            val b = new.data["aspects"] as? List<*> ?: return new
-            return new.copy(data = new.data + ("aspects" to (a + b).distinct().map { it.toString() }.sorted()))
+            val a = old.data["aspects"] as? List<*>
+            val b = new.data["aspects"] as? List<*>
+            if (a != null && b != null) {
+                return new.copy(data = new.data + ("aspects" to (a + b).distinct().map { it.toString() }.sorted()))
+            }
+            // notes.changed: 다른 프로젝트 둘이 합쳐지면 워크스페이스 전체 목록으로 넓힌다
+            if (old.data["projectId"] != new.data["projectId"]) return new.copy(data = new.data - "projectId")
+            return new
         }
 
         /** 전송 실패 = 브라우저가 끊겼다. 조용히 나간다. */

@@ -3,6 +3,8 @@ package com.heymoa.note.application
 import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
+import com.heymoa.shared.application.UserEventHints
+import com.heymoa.shared.domain.UserEventHint
 import com.heymoa.shared.infra.DiarizationProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -24,6 +26,7 @@ class DeleteNoteService(
     private val outboxEvents: OutboxEventRepository,
     private val diarization: DiarizationProperties,
     private val clock: Clock,
+    private val hints: UserEventHints,
     private val reconnections: List<NoteDeletionReconnectionPort> = emptyList(),
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -34,13 +37,17 @@ class DeleteNoteService(
         reconnections.forEach { it.capture(noteId, note.projectId, userId) }
         cleanups.forEach { it.deleteReferences(noteId, note.projectId, userId) }
         // 요청 행은 CASCADE 로 같이 사라진다. 지우기 전에 모아야 ai 가 요청 ID 로만 찾는 행을 지운다
+        val project = noteAccessHandler.requireProjectMember(userId, note.projectId)
         writeOutbox(
             noteId,
             note.projectId,
-            noteAccessHandler.requireProjectMember(userId, note.projectId).approvalVersion,
-            contributors.flatMap { it.analysisRequestIds(noteId) },
+            project.approvalVersion,
+            contributors.flatMap {
+                it.analysisRequestIds(noteId)
+            },
         )
         noteRepository.delete(note)
+        hints.publishAfterCommit(UserEventHint.NotesChanged(project.workspaceId, project.id))
         log.info("노트 삭제 완료: userId={}, noteId={}, meetingStatus={}", userId, noteId, note.meetingStatus)
     }
 

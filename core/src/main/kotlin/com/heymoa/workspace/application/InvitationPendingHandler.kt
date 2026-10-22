@@ -1,6 +1,8 @@
 package com.heymoa.workspace.application
 
+import com.heymoa.shared.application.UserEventHints
 import com.heymoa.shared.application.afterCommit
+import com.heymoa.shared.domain.UserEventHint
 import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.domain.WorkspaceInvitation
 import org.springframework.stereotype.Component
@@ -17,6 +19,7 @@ import java.time.Instant
 class InvitationPendingHandler(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val metrics: WorkspaceInvitationMetrics,
+    private val hints: UserEventHints,
 ) {
     fun require(invitation: WorkspaceInvitation, now: Instant) {
         try {
@@ -24,6 +27,8 @@ class InvitationPendingHandler(
         } catch (e: InvitationExpiredException) {
             workspaceInvitationRepository.save(invitation)
             afterCommit { metrics.expired() }
+            // 예외를 던져도 부르는 쪽의 noRollbackFor 가 만료 전이를 커밋하므로 힌트도 커밋 뒤에 나간다
+            invitation.inviteeUserId?.let { hints.publishAfterCommit(UserEventHint.NotificationsChanged(it)) }
             throw e
         }
     }

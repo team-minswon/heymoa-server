@@ -7,7 +7,9 @@ import com.heymoa.notification.domain.NotificationType
 import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
+import com.heymoa.shared.application.UserEventHints
 import com.heymoa.shared.application.event.NotificationRequested
+import com.heymoa.shared.domain.UserEventHint
 import org.slf4j.LoggerFactory
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
@@ -28,6 +30,7 @@ class NotificationDispatcher(
     private val notificationRepository: NotificationRepository,
     private val settings: NotificationSettingsHandler,
     private val productEvents: ProductEvents,
+    private val hints: UserEventHints,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -49,6 +52,7 @@ class NotificationDispatcher(
             return
         }
         log.info("알림 생성 완료: userId={}, type={}", request.recipientUserId, type)
+        hints.publishAfterCommit(UserEventHint.NotificationsChanged(request.recipientUserId))
         productEvents.record(
             ProductEvent(
                 ProductEventName.NOTIFICATION_CREATED,

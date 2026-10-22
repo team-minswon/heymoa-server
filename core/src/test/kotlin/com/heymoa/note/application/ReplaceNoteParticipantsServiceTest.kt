@@ -56,6 +56,7 @@ class ReplaceNoteParticipantsServiceTest :
                 participantHandler,
                 participantRepository,
                 memberQueryDao,
+                mockk(relaxed = true),
             )
             val project =
                 ProjectView(id = "0HZX2K7M9Q4AB", workspaceId = WORKSPACE_ID, name = "프로젝트", approvalVersion = 0)

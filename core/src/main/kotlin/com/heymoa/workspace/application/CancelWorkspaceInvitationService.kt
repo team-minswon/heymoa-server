@@ -1,5 +1,7 @@
 package com.heymoa.workspace.application
 
+import com.heymoa.shared.application.UserEventHints
+import com.heymoa.shared.domain.UserEventHint
 import com.heymoa.workspace.application.dto.WorkspaceInvitationResult
 import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
@@ -14,6 +16,7 @@ class CancelWorkspaceInvitationService(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val invitationPendingHandler: InvitationPendingHandler,
     private val clock: Clock,
+    private val hints: UserEventHints,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -29,6 +32,8 @@ class CancelWorkspaceInvitationService(
         invitationPendingHandler.require(invitation, clock.instant())
         invitation.cancel()
         val canceled = workspaceInvitationRepository.save(invitation)
+        // 받는 사람의 초대 알림 상태가 바뀐다. 미가입자 초대는 볼 사람이 없다
+        invitation.inviteeUserId?.let { hints.publishAfterCommit(UserEventHint.NotificationsChanged(it)) }
 
         log.info("워크스페이스 초대 취소 완료: invitationId={}, userId={}", invitationId, userId)
         return WorkspaceInvitationResult.from(canceled)

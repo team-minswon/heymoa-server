@@ -103,7 +103,10 @@ class NoteChangedHintListenerTest :
 
                     deliver(listener, event)
 
-                    published shouldContainExactly listOf(UserEventHint.NoteChanged(workspaceId, noteId, aspects))
+                    // 회의 상태가 바뀌면 목록 행도 바뀌어 notes.changed 를 같이 낸다(APP-1343)
+                    val list = listOf(UserEventHint.NotesChanged(workspaceId, projectId)).takeIf { MEETING in aspects }
+                    published shouldContainExactly
+                        listOf(UserEventHint.NoteChanged(workspaceId, noteId, aspects)) + list.orEmpty()
                 }
             }
 

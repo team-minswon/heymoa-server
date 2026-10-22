@@ -220,7 +220,7 @@ class ToolApprovalResolutionHandlerIT(
         val (f, chatId, turnId) = waitingApproval()
         handler.validateAndClaim(f.userId, chatId, APPROVAL_ID, ToolApprovalDecision.APPROVED)
 
-        handler.releaseClaim(APPROVAL_ID, turnId)
+        handler.releaseClaim(APPROVAL_ID, turnId, f.userId, f.workspaceId)
 
         assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
         assertThat(approval().decision).isNull()

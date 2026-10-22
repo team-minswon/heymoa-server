@@ -27,14 +27,14 @@ class ResolveToolApprovalService(
         try {
             dispatchAgentChatHandler.resume(chatId, approvalId, decision, userId, claimed)
         } catch (e: AgentChatUpstreamRejectedException) {
-            toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId)
+            toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId, userId, claimed.workspaceId)
             throw ApprovalNotFoundException("heymoa-ai 가 멈춰 선 자리가 이 승인이 아닙니다: $approvalId", e)
         } catch (e: AgentChatAiBusyException) {
-            toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId)
+            toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId, userId, claimed.workspaceId)
             metrics.sendRejected(AgentChatMetrics.REJECTED_AI_BUSY, metrics.trafficOf { claimed.workspaceId })
             throw AgentChatBusyException(e.retryAfterSeconds)
         } catch (e: Exception) {
-            toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId)
+            toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId, userId, claimed.workspaceId)
             // claim 은 되돌렸다. 던지는 예외는 전역 핸들러가 로그하고 여기는 승인 id 를 잇는 한 줄만 남긴다.
             log.warn(
                 "승인 재개 전달 실패: chatId={}, approvalId={}, exception={}",

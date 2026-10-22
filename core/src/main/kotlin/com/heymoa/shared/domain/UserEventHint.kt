@@ -39,19 +39,50 @@ sealed interface UserEventHint {
             )
     }
 
-    /** 실제 발행은 I29(APP-1343)가 한다. 포트가 낼 수 있게만 열어 둔다. */
+    /** 노트 목록 행이 바뀌었다(APP-1343). [projectId] 가 없으면 워크스페이스 전체 목록을 다시 읽는다. */
+    data class NotesChanged(val workspaceId: String, val projectId: String?) : UserEventHint {
+        override val name get() = NOTES_CHANGED
+        override val scope get() = Scope.Workspace(workspaceId)
+        override val data
+            get() = buildMap {
+                put("workspaceId", workspaceId)
+                projectId?.let { put("projectId", it) }
+            }
+    }
+
+    /** 그 사용자의 채팅 목록이 바뀌었다(APP-1343). 채팅은 주인만 보므로 사용자 힌트다. */
+    data class ChatsChanged(val userId: String, val workspaceId: String) : UserEventHint {
+        override val name get() = CHATS_CHANGED
+        override val scope get() = Scope.User(userId)
+        override val data get() = mapOf("workspaceId" to workspaceId)
+    }
+
+    /** 알림 목록·안 읽은 개수가 바뀌었다(APP-1343). */
     data class NotificationsChanged(val userId: String) : UserEventHint {
         override val name get() = NOTIFICATIONS_CHANGED
         override val scope get() = Scope.User(userId)
         override val data get() = emptyMap<String, Any>()
     }
 
+    /**
+     * 그 사용자의 워크스페이스 멤버십이 바뀌었다(APP-1343) — 추가·역할 변경·이탈·추방. 받는 인스턴스는 그 사용자 연결의 허용
+     * 워크스페이스를 곧바로 다시 계산한다(정본은 주기적 재확인). 추방된 워크스페이스의 것이어도 그 사용자에게는 전달한다.
+     */
+    data class MembershipChanged(val userId: String, val workspaceId: String) : UserEventHint {
+        override val name get() = MEMBERSHIP_CHANGED
+        override val scope get() = Scope.User(userId)
+        override val data get() = mapOf("workspaceId" to workspaceId)
+    }
+
     companion object {
         const val NOTE_CHANGED = "note.changed"
+        const val NOTES_CHANGED = "notes.changed"
+        const val CHATS_CHANGED = "chats.changed"
         const val NOTIFICATIONS_CHANGED = "notifications.changed"
+        const val MEMBERSHIP_CHANGED = "membership.changed"
 
         /** 이 서버가 내는 힌트 이름 전부. 지표 라벨을 0 으로 먼저 더하는 데 쓴다. */
-        val NAMES = listOf(NOTE_CHANGED, NOTIFICATIONS_CHANGED)
+        val NAMES = listOf(NOTE_CHANGED, NOTES_CHANGED, CHATS_CHANGED, NOTIFICATIONS_CHANGED, MEMBERSHIP_CHANGED)
 
         /**
          * Valkey 채널. 발행기(infra)와 인스턴스당 구독자(api)가 같은 이름을 써야 해서 여기 둔다. 구독자는 접두 패턴 하나로 둘 다

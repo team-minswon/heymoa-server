@@ -1,5 +1,7 @@
 package com.heymoa.workspace.application
 
+import com.heymoa.shared.application.UserEventHints
+import com.heymoa.shared.domain.UserEventHint
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.slf4j.LoggerFactory
@@ -11,6 +13,7 @@ class ChangeWorkspaceMemberRoleService(
     private val workspaceMemberChangeHandler: WorkspaceMemberChangeHandler,
     private val workspaceAccessHandler: WorkspaceAccessHandler,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
+    private val hints: UserEventHints,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -38,6 +41,7 @@ class ChangeWorkspaceMemberRoleService(
         }
         target.changeRole(role)
         workspaceMemberRepository.save(target)
+        hints.publishAfterCommit(UserEventHint.MembershipChanged(targetUserId, workspaceId))
         log.info(
             "워크스페이스 멤버 역할 변경 완료: workspaceId={}, userId={}, targetUserId={}, role={}",
             workspaceId,

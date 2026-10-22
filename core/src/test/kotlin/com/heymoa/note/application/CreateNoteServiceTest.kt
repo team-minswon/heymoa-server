@@ -22,7 +22,13 @@ class CreateNoteServiceTest :
                 val repository = mockk<NoteRepository>()
                 val participantRepository = mockk<NoteParticipantRepository>()
                 val service =
-                    CreateNoteService(accessHandler, participantHandler, repository, participantRepository)
+                    CreateNoteService(
+                        accessHandler,
+                        participantHandler,
+                        repository,
+                        participantRepository,
+                        mockk(relaxed = true),
+                    )
                 val command = CreateNoteCommand("0HZX2K7M9Q4AA", "0HZX2K7M9Q4AB", " 회의 ")
                 val noteSlot = slot<Note>()
                 val now = Instant.parse("2026-07-13T00:00:00Z")

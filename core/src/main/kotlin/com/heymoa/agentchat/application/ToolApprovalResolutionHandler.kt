@@ -4,6 +4,8 @@ import com.heymoa.agentchat.application.dto.ClaimedApproval
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.domain.ToolApprovalDecision
+import com.heymoa.shared.application.UserEventHints
+import com.heymoa.shared.domain.UserEventHint
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -30,6 +32,7 @@ class ToolApprovalResolutionHandler(
     private val turnRepository: AgentChatTurnRepository,
     private val messageRepository: AgentChatMessageRepository,
     private val clock: Clock,
+    private val hints: UserEventHints,
 ) {
     /**
      * 검증과 claim을 한 트랜잭션 안에서 끝낸다. 대화는 회의록에 매달리지 않으므로 노트 행을 잠글
@@ -88,6 +91,8 @@ class ToolApprovalResolutionHandler(
         // 보낸 값을 믿으면 승인 한 번으로 다른 질문·다른 범위를 실행시킬 수 있다.
         val question = messageRepository.findUserMessageByTurnId(turnId)
             ?: throw ApprovalNotFoundException("그 턴의 질문을 찾을 수 없습니다: $approvalId")
+        // 승인 대기 → 진행. 롤백되면(위 거절) 나가지 않는다
+        hints.publishAfterCommit(UserEventHint.ChatsChanged(userId, chat.workspaceId))
         return ClaimedApproval(
             turnId,
             chat.workspaceId,
@@ -103,8 +108,9 @@ class ToolApprovalResolutionHandler(
      * 면하지만 여기서 굳히면 답을 절반 받은 턴이 죽는다. 둘을 한 트랜잭션에 둔다.
      */
     @Transactional
-    fun releaseClaim(approvalId: String, turnId: String) {
+    fun releaseClaim(approvalId: String, turnId: String, userId: String, workspaceId: String) {
         toolApprovalRepository.releaseClaim(approvalId)
         turnRepository.backToApproval(turnId, clock.instant())
+        hints.publishAfterCommit(UserEventHint.ChatsChanged(userId, workspaceId))
     }
 }
