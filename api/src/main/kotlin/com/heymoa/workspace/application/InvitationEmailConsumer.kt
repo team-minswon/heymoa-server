@@ -7,6 +7,7 @@ import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.WebLinks
+import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
@@ -123,6 +124,15 @@ class InvitationEmailConsumer(
      */
     private fun logSendFailure(invitationId: String, e: Exception) {
         when (e) {
+            is EmailRejectedException -> log.warn(
+                "초대 이메일 발송 거절: invitationId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}",
+                invitationId,
+                e.javaClass.simpleName,
+                e.statusCode,
+                e.errorCode,
+                e.awsRequestId,
+            )
+
             is AwsServiceException -> log.warn(
                 "초대 이메일 발송 실패: invitationId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}",
                 invitationId,

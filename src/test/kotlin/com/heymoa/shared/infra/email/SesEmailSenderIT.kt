@@ -143,8 +143,12 @@ class SesEmailSenderIT {
         LogCapture(SesEmailSender::class).use { logs ->
             assertThatThrownBy { sender.send(Message(MailKind.NOTE_SHARE)) }
                 .isInstanceOfSatisfying(EmailRejectedException::class.java) {
-                    assertThat(it.reason).isEqualTo("MessageRejected")
-                    assertThat(it.message).doesNotContain(TO)
+                    assertThat(it.errorCode).isEqualTo("MessageRejected")
+                    assertThat(it.statusCode).isEqualTo(400)
+                    assertThat(it.awsRequestId).isEqualTo("req-1")
+                    // 원본 SES 예외를 cause 로 안지 않는다 — 이 예외를 로그에 넘기는 어느 곳도 SES 원문(받는 주소)을 찍지 못한다
+                    assertThat(it.cause).isNull()
+                    assertThat(it.stackTraceToString()).doesNotContain(TO)
                 }
 
             // SES 거부 메시지에 받는 주소가 들어 있어도 로그에는 구조 필드만 남는다

@@ -219,7 +219,7 @@ class SendPausedMeetingMailService(
                 locked.row.id,
                 mailKind,
                 MeetingFollowupMetrics.REJECT_REQUEST_OR_CONTENT,
-                e.reason,
+                e.errorCode,
             )
             throw e
         }
