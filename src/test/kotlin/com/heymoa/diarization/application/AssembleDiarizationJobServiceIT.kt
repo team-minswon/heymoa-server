@@ -5,15 +5,19 @@ import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
+import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
+import com.heymoa.note.domain.Note
+import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.shared.application.AudioObjectStore
 import com.heymoa.shared.infra.DiarizationProperties
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.AudioIngestHandler
@@ -35,6 +39,8 @@ import java.io.OutputStream
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempFile
 import kotlin.io.path.deleteIfExists
@@ -67,6 +73,8 @@ class AssembleDiarizationJobServiceIT(
     private val noteParticipantRepository: NoteParticipantRepository,
     private val createJobOnMeetingEnd: CreateDiarizationJobOnMeetingEnd,
     private val jdbcTemplate: JdbcTemplate,
+    private val deleteNoteService: DeleteNoteService,
+    private val outboxEvents: OutboxEventStore,
 ) : AbstractIntegrationTest() {
     /** 조각 하나를 읽는 자리. 키에 없는 것을 달라고 하면 그것 자체가 결함이다. */
     private val pieces = mutableMapOf<String, ByteArray>()
@@ -184,15 +192,18 @@ class AssembleDiarizationJobServiceIT(
     )
 
     /** 소리 한 조각이 붙은 회의. 조립할 것이 있는 상태다. */
-    private fun noteWithAudio(samples: Int = 8_000, participantCount: Int? = null): String {
-        val noteId = audioOnly(samples)
+    private fun noteWithAudio(
+        samples: Int = 8_000,
+        participantCount: Int? = null,
+        note: Note = fixtures.noteOnly(),
+    ): String {
+        val noteId = audioOnly(samples, note)
         jobId = requireNotNull(jobRepository.save(DiarizationJob.create(noteId, participantCount)).id)
         return noteId
     }
 
     /** 소리만 붙은 회의. 잡은 부르는 쪽이 만든다. */
-    private fun audioOnly(samples: Int = 8_000): String {
-        val note = fixtures.noteOnly()
+    private fun audioOnly(samples: Int = 8_000, note: Note = fixtures.noteOnly()): String {
         val noteId = requireNotNull(note.id)
         val session = sessionRepository.save(
             TranscriptionSession.create(noteId, null, clock.instant().plusSeconds(600)),
@@ -475,6 +486,43 @@ class AssembleDiarizationJobServiceIT(
             assertThat(log.lines("화자 분리 조립 건너뜀", Level.INFO)).hasSize(1)
         }
         assertThat(deleted).containsExactly("notes/$noteId/merged/${requireNotNull(jobId)}.flac")
+    }
+
+    /**
+     * 위 둘은 SQL 로 노트를 지운다. 여기는 **실제 삭제 서비스**가 다른 스레드에서 조립이 합본을 올린 순간에 커밋한다 —
+     * 정리 아웃박스 둘이 남고, 조립은 기록에 실패해 올린 합본을 스스로 지우며 업체에는 아무것도 안 간다.
+     */
+    @Test
+    fun `조립 스레드가 합본을 올린 순간 노트 삭제가 커밋되면 합본을 지우고 업체에 제출하지 않는다`() {
+        val f = fixtures.memberWithNote()
+        noteWithAudio(note = f.note)
+        val uploadedSignal = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        afterUpload = {
+            uploadedSignal.countDown()
+            check(resume.await(10, TimeUnit.SECONDS)) { "삭제가 끝나지 않았습니다." }
+        }
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val assembling = executor.submit<Boolean> { service()() }
+            assertThat(uploadedSignal.await(10, TimeUnit.SECONDS)).isTrue()
+
+            deleteNoteService(f.userId, f.noteId)
+            resume.countDown()
+
+            assertThat(assembling.get(20, TimeUnit.SECONDS)).isTrue()
+        } finally {
+            executor.shutdownNow()
+        }
+        assertThat(uploaded).hasSize(1)
+        assertThat(deleted).containsExactlyElementsOf(uploaded)
+        assertThat(jobRepository.findById(requireNotNull(jobId))).isNull()
+        assertThat(noRequestArrived()).isTrue()
+        assertThat(
+            outboxEvents.findAll().filter {
+                it.aggregateId == f.noteId && it.eventType == NoteOutboxEvent.NOTE_AUDIO_PURGE.name
+            },
+        ).hasSize(2)
     }
 
     /** 조립은 됐는데 제출에서 깨졌다. **합본은 남는다** — 다시 만들 이유가 없다. */
