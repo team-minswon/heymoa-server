@@ -30,6 +30,9 @@ enum class ProductEventName(val rules: Map<String, PropertyRule>? = null) {
     /** 자동 종료 안내 메일을 SES 가 접수했다. 사람은 수신자 (PRO-67 I30) */
     MEETING_AUTO_END_NOTICE_SENT(mapOf("idle_days" to PropertyRule.Count)),
 
+    /** 웹 알림 행을 만들었다. 사람은 수신자. `type` 은 알림 종류의 소문자 이름 (PRO-67 I07) */
+    NOTIFICATION_CREATED(mapOf("type" to PropertyRule.EnumName)),
+
     /** 알림 메일을 건너뛰었다. 사람은 수신자. `kind` 는 메일 종류 enum 의 소문자 이름 (PRO-67) */
     NOTIFICATION_MAIL_SKIPPED(
         mapOf(
