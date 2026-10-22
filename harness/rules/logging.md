@@ -171,6 +171,11 @@ MDC 에 대상 식별자가 있으면 메시지에 그 키를 안 적은 줄도 
 | `TranscriptionStreamHandler` 로거를 공유하는 5개 분할 클래스의 로거 이름 | 공유 유지 |
 | 알림 규칙 `heymoa error logs` | `ERROR` 줄을 숫자·ID를 `*`로 치환한 메시지로 묶어 알립니다. `ERROR`→`WARN`으로 내리면 알림 대상이 줄고, `ERROR` 문구를 바꾸면 같은 오류가 새 묶음으로 한 번 더 울립니다. `ERROR` 문구는 민감정보·규약 위반일 때만 바꾸고 레벨을 바꾸면 보고합니다 |
 
-## 현황: IP·User-Agent
+## IP·User-Agent
 
-IP와 User-Agent는 `MdcRequestFilter`가 MDC에 넣고 로그 패턴에는 없습니다. 정책 변경은 별도 결정이며 이 문서의 규약이 아닙니다.
+MDC는 OTel 로그 내보내기를 거쳐 Loki structured metadata로 그대로 나갑니다. 그래서 MDC에 넣는 것이 곧 운영 로그에 남기는 것입니다.
+
+- **클라이언트 IP는 로그에 남기지 않습니다.** MDC에도, 메시지에도 넣지 않습니다. 로그와 PostHog를 잇는 키는 `userId`입니다(PostHog `distinct_id`, web identify, MDC `userId`). IP를 읽던 곳은 인증 거절 DEBUG 한 줄뿐이라 수집을 최소화했습니다(APP-1365).
+- **IP가 필요한 곳은 요청에서 직접 읽습니다.** 로그인 세션 DB 저장과 레이트 리밋은 `clientIpOf(request)`를 씁니다. MDC를 거치지 않습니다.
+- **User-Agent는 MDC에 둡니다**(`userAgent`, 200자로 자름). 데스크톱 앱 버전·브라우저별 문제 추적에 씁니다. 로그 패턴에는 넣지 않습니다.
+- 이 정책 전에 쌓인 Loki의 `clientIp` 줄은 보존 기간(약 14일)이 지나면 사라집니다. 따로 지우지 않습니다.

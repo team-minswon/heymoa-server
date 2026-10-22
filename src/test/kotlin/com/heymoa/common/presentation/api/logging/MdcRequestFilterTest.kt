@@ -14,6 +14,8 @@ import org.springframework.mock.web.MockHttpServletResponse
 class MdcRequestFilterTest :
     DescribeSpec({
 
+        // 예전 키. 다시 심기면 잡으려고 문자열로 둔다.
+        val clientIpKey = "clientIp"
         val filter = MdcRequestFilter()
 
         /** 체인이 도는 **그 순간**의 MDC를 잡아 둔다. 필터가 finally에서 지우기 때문이다. */
@@ -21,7 +23,7 @@ class MdcRequestFilterTest :
             val captured = mutableMapOf<String, String?>()
             val chain = FilterChain { _, _ ->
                 captured[MdcRequestFilter.REQUEST_ID] = MDC.get(MdcRequestFilter.REQUEST_ID)
-                captured[MdcRequestFilter.CLIENT_IP] = MDC.get(MdcRequestFilter.CLIENT_IP)
+                captured[clientIpKey] = MDC.get(clientIpKey)
                 captured[MdcRequestFilter.USER_AGENT] = MDC.get(MdcRequestFilter.USER_AGENT)
             }
             filter.doFilter(request, MockHttpServletResponse() as HttpServletResponse, chain)
@@ -53,14 +55,15 @@ class MdcRequestFilterTest :
                 captured[MdcRequestFilter.REQUEST_ID]!!.shouldHaveLength(64)
             }
 
-            it("클라이언트 IP 는 헤더가 아니라 컨테이너가 복원한 remoteAddr 를 심는다") {
+            // MDC 는 Loki structured metadata 로 나간다. IP 는 운영 로그에 남기지 않는다(APP-1365).
+            it("클라이언트 IP 는 심지 않는다") {
                 val request = MockHttpServletRequest()
                 request.addHeader("X-Forwarded-For", "1.2.3.4, 10.0.0.1")
                 request.remoteAddr = "203.0.113.7"
 
                 val captured = runWith(request)
 
-                captured[MdcRequestFilter.CLIENT_IP] shouldBe "203.0.113.7"
+                captured[clientIpKey].shouldBeNull()
             }
 
             it("User-Agent를 심는다") {
@@ -72,12 +75,11 @@ class MdcRequestFilterTest :
                 captured[MdcRequestFilter.USER_AGENT] shouldBe "heymoa-web/1.0"
             }
 
-            // 스레드는 재사용된다. 안 지우면 다음 요청의 로그에 남의 IP와 상관 ID가 붙는다.
+            // 스레드는 재사용된다. 안 지우면 다음 요청의 로그에 남의 User-Agent와 상관 ID가 붙는다.
             it("요청이 끝나면 MDC를 비운다") {
                 runWith(MockHttpServletRequest())
 
                 MDC.get(MdcRequestFilter.REQUEST_ID).shouldBeNull()
-                MDC.get(MdcRequestFilter.CLIENT_IP).shouldBeNull()
                 MDC.get(MdcRequestFilter.USER_AGENT).shouldBeNull()
             }
 
@@ -93,7 +95,7 @@ class MdcRequestFilterTest :
                 }
 
                 MDC.get(MdcRequestFilter.REQUEST_ID).shouldBeNull()
-                MDC.get(MdcRequestFilter.CLIENT_IP).shouldBeNull()
+                MDC.get(MdcRequestFilter.USER_AGENT).shouldBeNull()
             }
         }
     })

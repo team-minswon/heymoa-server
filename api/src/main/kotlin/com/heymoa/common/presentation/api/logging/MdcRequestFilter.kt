@@ -1,6 +1,5 @@
 package com.heymoa.common.presentation.api.logging
 
-import com.heymoa.common.presentation.api.clientIpOf
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -19,8 +18,10 @@ import java.util.UUID
  * 4xx는 코드 위치가 아니라 요청의 출처가 궁금한 것들입니다.
  *
  * `requestId`만 로그 패턴에 넣습니다(`application.yml`의 `logging.pattern.level`).
- * IP와 User-Agent는 MDC에 두되 패턴에는 안 넣습니다 — 모든 줄에 붙이면 다시 부피가 늘고,
- * IP는 개인정보에 가깝습니다. 필요한 자리(인증 실패)에서만 꺼내 씁니다.
+ * User-Agent는 MDC에 두되 패턴에는 안 넣습니다 — 모든 줄에 붙이면 다시 부피가 늡니다.
+ * 클라이언트 IP는 MDC에 넣지 않습니다. MDC는 Loki structured metadata로 그대로 나가는데,
+ * 로그·PostHog 연결은 userId로 충분하고 IP를 읽던 곳은 DEBUG 한 줄뿐이었습니다(APP-1365).
+ * IP가 필요한 곳(로그인 세션 저장·레이트 리밋)은 요청에서 `clientIpOf`로 직접 읽습니다.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -38,7 +39,6 @@ class MdcRequestFilter : OncePerRequestFilter() {
             ?: UUID.randomUUID().toString().replace("-", "").take(GENERATED_REQUEST_ID_LENGTH)
 
         MDC.put(REQUEST_ID, requestId)
-        MDC.put(CLIENT_IP, clientIpOf(request))
         request.getHeader("User-Agent")?.take(MAX_USER_AGENT_LENGTH)?.let { MDC.put(USER_AGENT, it) }
 
         try {
@@ -46,7 +46,6 @@ class MdcRequestFilter : OncePerRequestFilter() {
         } finally {
             // 스레드는 재사용됩니다. 안 지우면 다음 요청의 로그에 남의 맥락이 붙습니다.
             MDC.remove(REQUEST_ID)
-            MDC.remove(CLIENT_IP)
             MDC.remove(USER_AGENT)
             LogContextInterceptor.clear()
         }
@@ -54,7 +53,6 @@ class MdcRequestFilter : OncePerRequestFilter() {
 
     companion object {
         const val REQUEST_ID = "requestId"
-        const val CLIENT_IP = "clientIp"
         const val USER_AGENT = "userAgent"
 
         private const val REQUEST_ID_HEADER = "X-Request-Id"
