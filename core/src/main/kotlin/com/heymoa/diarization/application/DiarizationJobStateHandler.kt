@@ -1,11 +1,13 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.application.event.DiarizationFailedEvent
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.infra.DiarizationProperties
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -25,6 +27,7 @@ class DiarizationJobStateHandler(
     private val properties: DiarizationProperties,
     private val clock: Clock,
     private val productEvent: RecordNoteProductEventHandler,
+    private val events: ApplicationEventPublisher,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -75,6 +78,7 @@ class DiarizationJobStateHandler(
         val job = jobRepository.findByIdForUpdate(jobId) ?: return null
         val result = job.interrupt(owner, reason, submitStarted)
         if (result != DiarizationJob.Interruption.NOT_OWNER) jobRepository.save(job)
+        if (result == DiarizationJob.Interruption.FAILED) events.publishEvent(DiarizationFailedEvent(job.noteId))
         return result
     }
 
@@ -126,6 +130,7 @@ class DiarizationJobStateHandler(
             jobRepository.save(job)
             // 성공 마감은 소리가 없어 화자 분리를 건너뛴 회의다. 분리한 것이 아니라 세지 않는다
             if (outcome == DiarizationOutcome.FAILED) {
+                events.publishEvent(DiarizationFailedEvent(job.noteId))
                 productEvent(
                     ProductEventName.DIARIZATION_FAILED,
                     job.noteId,

@@ -21,8 +21,10 @@ import com.heymoa.project.domain.Project
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.proposal.application.ReadNoteRelationsHandler
+import com.heymoa.shared.application.event.MeetingReviewConfirmedEvent
 import com.heymoa.shared.domain.ProposalKind
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
@@ -46,6 +48,7 @@ class ApproveMeetingReviewHandler(
     private val ledger: ReadNoteRelationsHandler,
     private val clock: Clock,
     private val taskChanges: ApplyMeetingTaskChangesHandler,
+    private val events: ApplicationEventPublisher,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -67,6 +70,7 @@ class ApproveMeetingReviewHandler(
             }
             saveRelations(command.noteId, projectId, it, basis.relations, included, endpoints)
         }
+        events.publishEvent(MeetingReviewConfirmedEvent(command.noteId))
         log.info(
             "회의 확정 완료: noteId={}, projectId={}, approvalVersion={}, itemCount={}, endedNodeCount={}, relationCount={}",
             command.noteId,

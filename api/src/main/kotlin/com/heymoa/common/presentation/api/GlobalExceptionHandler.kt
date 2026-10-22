@@ -36,6 +36,8 @@ import com.heymoa.diarization.application.exception.DiarizationNotMappedExceptio
 import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
 import com.heymoa.diarization.application.exception.SpeakerLabelNotFoundException
 import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundException
+import com.heymoa.eventstream.application.exception.EventStreamCapacityExceededException
+import com.heymoa.eventstream.application.exception.EventStreamConnectionLimitExceededException
 import com.heymoa.feedback.application.exception.FeedbackRateLimitedException
 import com.heymoa.integration.application.exception.IntegrationNotFoundException
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
@@ -417,6 +419,10 @@ class GlobalExceptionHandler {
         is AgentScopeDeniedException -> AppErrorType.AGENT_SCOPE_DENIED
 
         is AgentChatSubscriptionRejectedException -> AppErrorType.AGENT_CHAT_CAPACITY_EXCEEDED
+
+        is EventStreamCapacityExceededException -> AppErrorType.EVENT_STREAM_CAPACITY_EXCEEDED
+
+        is EventStreamConnectionLimitExceededException -> AppErrorType.EVENT_STREAM_CONNECTION_LIMIT_EXCEEDED
 
         is AgentChatBusyException -> AppErrorType.AGENT_CHAT_AI_BUSY
 

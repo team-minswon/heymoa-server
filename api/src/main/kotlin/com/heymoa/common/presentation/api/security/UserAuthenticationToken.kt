@@ -2,6 +2,7 @@ package com.heymoa.common.presentation.api.security
 
 import org.springframework.security.authentication.AbstractAuthenticationToken
 import org.springframework.security.core.GrantedAuthority
+import java.time.Instant
 
 class UserAuthenticationToken private constructor(
     private val userPrincipal: UserPrincipal,
@@ -22,8 +23,9 @@ class UserAuthenticationToken private constructor(
         fun authenticated(
             userId: String,
             authorities: Collection<GrantedAuthority> = emptyList(),
+            tokenExpiresAt: Instant? = null,
         ): UserAuthenticationToken = UserAuthenticationToken(
-            userPrincipal = UserPrincipal(userId),
+            userPrincipal = UserPrincipal(userId, tokenExpiresAt),
             userAuthorities = authorities,
         )
     }

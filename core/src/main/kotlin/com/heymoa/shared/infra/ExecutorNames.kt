@@ -4,3 +4,4 @@ package com.heymoa.shared.infra
 const val ANALYSIS_DISPATCH_EXECUTOR = "analysisDispatchExecutor"
 const val OUTBOX_KICK_EXECUTOR = "outboxKickExecutor"
 const val PRODUCT_EVENT_EXECUTOR = "productEventExecutor"
+const val USER_EVENT_HINT_EXECUTOR = "userEventHintExecutor"

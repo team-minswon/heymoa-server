@@ -2,6 +2,7 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.application.dto.DiarizationApiResult
 import com.heymoa.diarization.application.event.DiarizationCompletedEvent
+import com.heymoa.diarization.application.event.DiarizationFailedEvent
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
 import com.heymoa.diarization.domain.SpeakerLabel
@@ -67,6 +68,7 @@ class ReceiveDiarizationResultHandler(
             // **화자가 없어도 확인 대기까지 간다.** 안 그러면 그 회의가 영영 멈춘다
             job.awaitReview(DiarizationOutcome.FAILED, "업체가 ${result.status} 로 끝냈습니다.")
             jobRepository.save(job)
+            events.publishEvent(DiarizationFailedEvent(job.noteId))
             log.warn("화자 분리 실패: jobId={}, providerJobId={}, status={}", job.id, result.jobId, result.status)
             productEvent(
                 ProductEventName.DIARIZATION_FAILED,
@@ -90,6 +92,7 @@ class ReceiveDiarizationResultHandler(
         val plan = planFactory.of(job.noteId) ?: run {
             job.awaitReview(DiarizationOutcome.FAILED, "합본 계획을 다시 만들 수 없습니다.")
             jobRepository.save(job)
+            events.publishEvent(DiarizationFailedEvent(job.noteId))
             log.error("결과를 받았는데 합본 계획이 없습니다: jobId={}, noteId={}", job.id, job.noteId)
             productEvent(
                 ProductEventName.DIARIZATION_FAILED,
