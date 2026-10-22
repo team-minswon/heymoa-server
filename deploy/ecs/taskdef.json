@@ -81,6 +81,10 @@
           "value": "false"
         },
         {
+          "name": "USER_EVENT_STREAM_ENABLED",
+          "value": "true"
+        },
+        {
           "name": "SONIOX_CONTEXT_MEETING_ENABLED",
           "value": "true"
         },
