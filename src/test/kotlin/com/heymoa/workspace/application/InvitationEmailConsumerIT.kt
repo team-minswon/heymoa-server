@@ -4,6 +4,7 @@ import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.log.LogCapture
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.heymoa.workspace.domain.WorkspaceOutboxEvent
@@ -93,6 +94,27 @@ class InvitationEmailConsumerIT(
         assertThat(emailSentAt(invited.invitationId)).isNotNull()
     }
 
+    /** 운영에서 메일이 나갔는지·왜 안 나갔는지를 로그만으로 짚을 수 있어야 한다. 받는 주소는 남기지 않는다. */
+    @Test
+    fun `보내면 초대 id 로 완료 줄을, 안 보내면 사유를 남기고 받는 주소는 남기지 않는다`() {
+        val sent = invite()
+        val cancelled = invite()
+        cancelWorkspaceInvitationService(cancelled.workspaceId, cancelled.invitationId, cancelled.inviterId)
+
+        LogCapture(InvitationEmailConsumer::class).use { logs ->
+            invitationEmailConsumer.consume(envelope(sent.invitationId))
+            invitationEmailConsumer.consume(envelope(cancelled.invitationId))
+
+            assertThat(logs.lines("초대 이메일 발송 완료")).containsExactly(
+                "초대 이메일 발송 완료: invitationId=${sent.invitationId}, workspaceId=${sent.workspaceId}",
+            )
+            assertThat(logs.lines("초대 이메일 발송 건너뜀").single())
+                .contains("invitationId=${cancelled.invitationId}", "reason=not_pending")
+            assertThat(logs.lines("초대 이메일 발송 완료") + logs.lines("초대 이메일 발송 건너뜀"))
+                .noneMatch { it.contains(INVITEE_EMAIL) }
+        }
+    }
+
     /**
      * SES 가 접수하고 응답만 늦으면 메일은 이미 도착해 있다. 그때 실패한 시도가 digest 를
      * 갈아 두면 **도착한 링크까지 죽는다.**
@@ -125,7 +147,7 @@ class InvitationEmailConsumerIT(
             CreateWorkspaceInvitationCommand(
                 workspaceId = workspaceId,
                 inviterUserId = inviterId,
-                email = "invitee@heymoa.com",
+                email = INVITEE_EMAIL,
                 role = WorkspaceMemberRole.MEMBER,
             ),
         )
@@ -156,4 +178,8 @@ class InvitationEmailConsumerIT(
         java.sql.Timestamp::class.java,
         invitationId,
     )
+
+    private companion object {
+        const val INVITEE_EMAIL = "invitee@heymoa.com"
+    }
 }

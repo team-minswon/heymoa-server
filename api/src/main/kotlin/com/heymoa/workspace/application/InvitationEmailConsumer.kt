@@ -114,6 +114,7 @@ class InvitationEmailConsumer(
         productEvents.record(
             ProductEvent(ProductEventName.INVITATION_EMAIL_SENT, invitation.inviterUserId, invitation.workspaceId),
         )
+        log.info("초대 이메일 발송 완료: invitationId={}, workspaceId={}", invitationId, invitation.workspaceId)
     }
 
     /**
