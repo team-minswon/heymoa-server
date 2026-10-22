@@ -6,6 +6,8 @@ import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.note.domain.ParticipantReplacement
+import com.heymoa.shared.application.UserEventHints
+import com.heymoa.shared.domain.UserEventHint
 import com.heymoa.workspace.application.WorkspaceMemberQueryDao
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -36,6 +38,7 @@ class ReplaceNoteParticipantsService(
     private val noteParticipantHandler: NoteParticipantHandler,
     private val noteParticipantRepository: NoteParticipantRepository,
     private val workspaceMemberQueryDao: WorkspaceMemberQueryDao,
+    private val hints: UserEventHints,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -89,6 +92,7 @@ class ReplaceNoteParticipantsService(
             noteParticipantRepository.saveAll(added.map { NoteParticipant.member(command.noteId, it) })
         }
 
+        hints.publishAfterCommit(UserEventHint.NotesChanged(project.workspaceId, project.id))
         log.info(
             "노트 참여자 교체 완료: userId={}, noteId={}, participantCount={}, addedCount={}, removedCount={}",
             command.userId,

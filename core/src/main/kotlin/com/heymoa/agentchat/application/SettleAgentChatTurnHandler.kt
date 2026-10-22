@@ -6,7 +6,9 @@ import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.shared.application.Traffic
+import com.heymoa.shared.application.UserEventHints
 import com.heymoa.shared.application.afterCommit
+import com.heymoa.shared.domain.UserEventHint
 import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -39,6 +41,7 @@ class SettleAgentChatTurnHandler(
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
+    private val hints: UserEventHints,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -102,6 +105,10 @@ class SettleAgentChatTurnHandler(
             // 승인 등록에 실패했다. 카드를 안 세우므로 UPDATE 도 되돌린다 — 턴은 IN_PROGRESS 로 남는다.
             tx.setRollbackOnly()
             return false
+        }
+        // 펌프·중지·워치독 셋이 모두 여기를 지난다 — 종결·취소·오래된 턴 정리·승인 대기 전이
+        agentChatRepository.findById(chatId)?.let {
+            hints.publishAfterCommit(UserEventHint.ChatsChanged(it.userId, it.workspaceId))
         }
         if (writeTerminalFrame) {
             TurnFrames.terminalFrameOf(turnId, outcome, objectMapper)?.let { (name, data) ->

@@ -4,6 +4,8 @@ import com.heymoa.note.application.dto.CreateNoteGuestParticipantCommand
 import com.heymoa.note.application.dto.CreatedNoteGuestParticipant
 import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.domain.NoteParticipant
+import com.heymoa.shared.application.UserEventHints
+import com.heymoa.shared.domain.UserEventHint
 import com.heymoa.workspace.application.WorkspaceGuestRepository
 import com.heymoa.workspace.domain.WorkspaceGuest
 import org.slf4j.LoggerFactory
@@ -26,6 +28,7 @@ class CreateNoteGuestParticipantService(
     private val noteParticipantHandler: NoteParticipantHandler,
     private val noteParticipantRepository: NoteParticipantRepository,
     private val workspaceGuestRepository: WorkspaceGuestRepository,
+    private val hints: UserEventHints,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -44,6 +47,7 @@ class CreateNoteGuestParticipantService(
             .single()
         val participantId = requireNotNull(created.id) { "저장된 참여 기록 ID가 없습니다." }
 
+        hints.publishAfterCommit(UserEventHint.NotesChanged(project.workspaceId, project.id))
         log.info(
             "임시 참여자 생성 완료: userId={}, noteId={}, workspaceId={}, guestId={}",
             command.userId,

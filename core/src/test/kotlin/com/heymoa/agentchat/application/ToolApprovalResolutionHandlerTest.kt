@@ -39,6 +39,7 @@ class ToolApprovalResolutionHandlerTest :
             turnRepository,
             messageRepository,
             Clock.systemUTC(),
+            mockk(relaxed = true),
         )
 
         fun approval(turnId: String? = TURN) =

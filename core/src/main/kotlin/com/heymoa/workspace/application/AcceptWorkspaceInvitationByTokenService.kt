@@ -1,6 +1,8 @@
 package com.heymoa.workspace.application
 
+import com.heymoa.shared.application.UserEventHints
 import com.heymoa.shared.application.afterCommit
+import com.heymoa.shared.domain.UserEventHint
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.dto.WorkspaceInvitationResult
@@ -24,6 +26,7 @@ class AcceptWorkspaceInvitationByTokenService(
     private val invitationTokenCodec: InvitationTokenCodec,
     private val metrics: WorkspaceInvitationMetrics,
     private val clock: Clock,
+    private val hints: UserEventHints,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -53,6 +56,9 @@ class AcceptWorkspaceInvitationByTokenService(
         // 초대 대상 연결과 수락 두 변경을 한 번에 저장한다
         val accepted = workspaceInvitationRepository.save(invitation)
         afterCommit { metrics.accepted() }
+        // 새 워크스페이스를 구독하게 하고, 초대 알림의 상태를 다시 읽게 한다
+        hints.publishAfterCommit(UserEventHint.MembershipChanged(userId, invitation.workspaceId))
+        hints.publishAfterCommit(UserEventHint.NotificationsChanged(userId))
 
         log.info("워크스페이스 초대 토큰 수락 완료: invitationId={}, userId={}", invitation.id, userId)
         return WorkspaceInvitationResult.from(accepted)

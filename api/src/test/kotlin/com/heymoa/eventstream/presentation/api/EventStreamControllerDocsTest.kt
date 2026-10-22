@@ -43,11 +43,15 @@ class EventStreamControllerDocsTest : AbstractDocsTest() {
         "사용자 단위 이벤트 스트림(SSE). 무엇이 바뀌었는지만 알리고 값은 싣지 않는다 — 받은 쪽이 해당 REST 를 다시 읽는다. " +
             "구독 등록이 끝난 뒤 ready {v, connectionId, serverTime, maxAgeSec} 가 먼저 오고, 그 뒤에 커밋된 변경은 힌트로 온다. " +
             "힌트: note.changed {workspaceId, noteId, aspects[meeting|analysis]}(워크스페이스 멤버), " +
-            "notifications.changed {}(그 사용자), resync {reason}(서버가 유실을 알 때 소유 쿼리 전체를 다시 읽는다), " +
+            "notes.changed {workspaceId, projectId?}(워크스페이스 멤버, projectId 가 없으면 워크스페이스 전체 목록), " +
+            "chats.changed {workspaceId}(그 사용자), notifications.changed {}(그 사용자), " +
+            "membership.changed {workspaceId}(그 사용자 — 추방된 워크스페이스의 것도 온다), " +
+            "resync {reason}(서버가 유실을 알 때 소유 쿼리 전체를 다시 읽는다), " +
             "degraded {reason}(구독 상실 등 — 원래 간격의 폴링으로 돌아간다. 이어서 닫힐 수 있다). " +
             "모르는 이벤트 이름과 필드는 무시한다. id 줄과 Last-Event-ID·재생은 없다. 하트비트는 주석 `: keepalive` 15초 안팎. " +
             "서버가 min(약 25분 ± 지터, 인증 토큰 만료) 또는 배포 드레인에서 정상 종료하면 곧바로 다시 붙는다. " +
-            "허용 워크스페이스는 연결 중에도 30~60초마다 다시 확인해 보내기 전에 거른다. " +
+            "허용 워크스페이스는 연결 중에도 30~60초마다 다시 확인해 보내기 전에 거르고, " +
+            "membership.changed 때 곧바로 다시 계산한다. " +
             "꺼진 서버는 404 다 — 재시도를 멈추고 지금 간격의 폴링을 유지한다. 이벤트 계약은 asyncapi-web-server.yml."
 
     @Test

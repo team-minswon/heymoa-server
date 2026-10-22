@@ -4,7 +4,9 @@ import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.dto.PatchNoteCommand
 import com.heymoa.note.domain.Note
 import com.heymoa.shared.application.Patched
+import com.heymoa.shared.application.UserEventHints
 import com.heymoa.shared.domain.ProjectView
+import com.heymoa.shared.domain.UserEventHint
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -17,6 +19,7 @@ class PatchNoteHandler(
     private val noteParticipantHandler: NoteParticipantHandler,
     private val noteQueryDao: NoteQueryDao,
     private val noteRepository: NoteRepository,
+    private val hints: UserEventHints,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -34,6 +37,7 @@ class PatchNoteHandler(
         note.updateTitle(title)
         // 노트 모델은 변경 감지로 저장되지 않는다
         val result = saveAndResult(noteRepository.save(note), project)
+        hints.publishAfterCommit(UserEventHint.NotesChanged(project.workspaceId, project.id))
         log.info("노트 수정 완료: userId={}, noteId={}", userId, result.noteId)
         return result
     }

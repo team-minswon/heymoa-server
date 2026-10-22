@@ -4,6 +4,8 @@ import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.ReplaceNoteGuestParticipantsCommand
 import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.note.domain.NoteParticipant
+import com.heymoa.shared.application.UserEventHints
+import com.heymoa.shared.domain.UserEventHint
 import com.heymoa.workspace.application.WorkspaceGuestRepository
 import com.heymoa.workspace.application.exception.WorkspaceGuestNotFoundException
 import org.slf4j.LoggerFactory
@@ -26,6 +28,7 @@ class ReplaceNoteGuestParticipantsService(
     private val noteParticipantHandler: NoteParticipantHandler,
     private val noteParticipantRepository: NoteParticipantRepository,
     private val workspaceGuestRepository: WorkspaceGuestRepository,
+    private val hints: UserEventHints,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -81,6 +84,7 @@ class ReplaceNoteGuestParticipantsService(
             noteParticipantRepository.saveAll(added.map { NoteParticipant.guest(command.noteId, it) })
         }
 
+        hints.publishAfterCommit(UserEventHint.NotesChanged(project.workspaceId, project.id))
         log.info(
             "노트 임시 참여자 교체 완료: userId={}, noteId={}, guestCount={}, addedCount={}, removedCount={}",
             command.userId,

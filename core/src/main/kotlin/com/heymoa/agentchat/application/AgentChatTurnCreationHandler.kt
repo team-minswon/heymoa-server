@@ -10,6 +10,8 @@ import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.analysis.application.ReadMeetingAnalysisFlowHandler
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.shared.application.UserEventHints
+import com.heymoa.shared.domain.UserEventHint
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -29,6 +31,7 @@ class AgentChatTurnCreationHandler(
     private val noteRepository: NoteRepository,
     private val readMeetingAnalysisFlowHandler: ReadMeetingAnalysisFlowHandler,
     private val clock: Clock,
+    private val hints: UserEventHints,
 ) {
     /**
      * 소유권을 한 번 더 본다. 스트림을 열기 전 검증이 이미 봤지만, 여기서 안 보면 이 핸들러는
@@ -52,6 +55,8 @@ class AgentChatTurnCreationHandler(
         // 목록 정렬이 참이 되는 자리다. 메시지도 턴도 다른 표라 대화 행을 건드리는 것이
         // 없으면 정렬이 조용히 생성 역순이 되고, 그 거짓이 화면상 멀쩡하다.
         agentChatRepository.touch(chatId, clock.instant())
+        // 도는 턴이 생겼다 — 목록의 진행 표시가 바뀐다
+        hints.publishAfterCommit(UserEventHint.ChatsChanged(chat.userId, chat.workspaceId))
 
         return turnId
     }
@@ -73,8 +78,12 @@ class AgentChatTurnCreationHandler(
      */
     @Transactional
     fun discard(turnId: String) {
-        if (turnRepository.findByIdForUpdate(turnId)?.status != AgentChatTurnStatus.IN_PROGRESS) return
+        val turn = turnRepository.findByIdForUpdate(turnId)
+        if (turn?.status != AgentChatTurnStatus.IN_PROGRESS) return
         messageRepository.deleteByTurnId(turnId)
         turnRepository.delete(turnId)
+        agentChatRepository.findById(turn.chatId)?.let {
+            hints.publishAfterCommit(UserEventHint.ChatsChanged(it.userId, it.workspaceId))
+        }
     }
 }

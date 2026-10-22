@@ -25,7 +25,7 @@ class NotificationDispatcherTest :
         val repository = mockk<NotificationRepository>()
         val settings = mockk<NotificationSettingsHandler>()
         val productEvents = mockk<ProductEvents>()
-        val dispatcher = NotificationDispatcher(repository, settings, productEvents)
+        val dispatcher = NotificationDispatcher(repository, settings, productEvents, mockk(relaxed = true))
         val request = NotificationRequested(
             kind = NotificationKind.WORKSPACE_INVITATION.name,
             recipientUserId = USER_ID,

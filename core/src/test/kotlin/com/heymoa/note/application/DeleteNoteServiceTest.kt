@@ -26,6 +26,7 @@ private fun service(accessHandler: NoteAccessHandler, noteRepository: NoteReposi
     mockk(relaxed = true),
     mockk<DiarizationProperties> { every { leaseDuration } returns Duration.ofMinutes(15) },
     Clock.fixed(Instant.parse("2026-09-29T00:00:00Z"), ZoneOffset.UTC),
+    mockk(relaxed = true),
 )
 
 class DeleteNoteServiceTest :

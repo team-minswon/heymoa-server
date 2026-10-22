@@ -130,6 +130,90 @@ class EventStreamRegistryIT(
         assertThat(emitter.nextEvent(Duration.ofMillis(500))).isNull()
     }
 
+    /** 재확인 주기를 길게 잡아 `membership.changed` 만으로 다시 계산하는지 본다(APP-1343). */
+    private fun slowRecheckRegistry() = newRegistry(properties.copy(membershipRecheckInterval = Duration.ofMinutes(10)))
+
+    private fun notesChanged(workspaceId: String) = wire(UserEventHint.NotesChanged(workspaceId, null)) to
+        UserEventHint.channel(UserEventHint.Scope.Workspace(workspaceId))
+
+    private fun EventStreamRegistry.deliver(hint: Pair<ByteArray, String>) = dispatch(hint.second, hint.first)
+
+    private fun EventStreamRegistry.membershipChanged(userId: String, workspaceId: String) = dispatch(
+        UserEventHint.channel(UserEventHint.Scope.User(userId)),
+        wire(UserEventHint.MembershipChanged(userId, workspaceId)),
+    )
+
+    @Test
+    fun `추방 힌트를 받으면 그 워크스페이스 힌트를 곧바로 거르고 다른 워크스페이스 힌트는 계속 받는다`() {
+        val f = fixtures.memberWithNote()
+        val other = fixtures.workspace("다른팀").also { fixtures.member(it, f.user) }
+        val otherId = requireNotNull(other.id)
+        val slow = slowRecheckRegistry()
+        val emitter = recorder().also { slow.open(f.userId, null, it) }
+        ready(emitter)
+
+        members.delete(requireNotNull(members.findByWorkspaceIdAndUserId(f.workspaceId, f.userId)))
+        slow.membershipChanged(f.userId, f.workspaceId)
+
+        // 추방을 알리는 힌트는 빠진 워크스페이스의 것이어도 그 사용자에게 간다
+        val membership = emitter.nextEvent()
+        assertThat(membership?.name).isEqualTo(UserEventHint.MEMBERSHIP_CHANGED)
+        assertThat(membership?.payload).containsEntry("workspaceId", f.workspaceId)
+        slow.deliver(notesChanged(f.workspaceId))
+        slow.dispatch(UserEventHint.channel(UserEventHint.Scope.Workspace(f.workspaceId)), wire(noteChanged(f)))
+        slow.deliver(notesChanged(otherId))
+
+        val next = emitter.nextEvent()
+        assertThat(next?.name).isEqualTo(UserEventHint.NOTES_CHANGED)
+        assertThat(next?.payload).containsEntry("workspaceId", otherId)
+        assertThat(emitter.nextEvent(Duration.ofMillis(500))).isNull()
+    }
+
+    @Test
+    fun `멤버가 추가됐다는 힌트를 받으면 재확인 주기를 기다리지 않고 새 워크스페이스를 구독한다`() {
+        val f = fixtures.memberWithNote()
+        val joined = fixtures.workspace("새팀")
+        val joinedId = requireNotNull(joined.id)
+        val slow = slowRecheckRegistry()
+        val emitter = recorder().also { slow.open(f.userId, null, it) }
+        ready(emitter)
+
+        fixtures.member(joined, f.user)
+        slow.deliver(notesChanged(joinedId))
+        assertThat(emitter.nextEvent(Duration.ofMillis(500))).isNull()
+
+        slow.membershipChanged(f.userId, joinedId)
+        assertThat(emitter.nextEvent()?.name).isEqualTo(UserEventHint.MEMBERSHIP_CHANGED)
+        slow.deliver(notesChanged(joinedId))
+        assertThat(emitter.nextEvent()?.payload).containsEntry("workspaceId", joinedId)
+    }
+
+    @Test
+    fun `프로젝트가 다른 노트 목록 힌트가 합쳐지면 워크스페이스 전체로 넓힌다`() {
+        val f = fixtures.memberWithNote()
+        val gate = CountDownLatch(1)
+        val emitter = recorder(gate).also { registry.open(f.userId, null, it) }
+        ready(emitter)
+        val channel = UserEventHint.channel(UserEventHint.Scope.Workspace(f.workspaceId))
+
+        // 첫 힌트를 보내는 자리에서 막아 두고, 그동안 온 둘이 대기 집합에서 합쳐지게 한다
+        registry.dispatch(
+            UserEventHint.channel(UserEventHint.Scope.User(f.userId)),
+            wire(UserEventHint.NotificationsChanged(f.userId)),
+        )
+        val deadline = Instant.now().plusSeconds(5)
+        while (!emitter.blocked && Instant.now().isBefore(deadline)) Thread.sleep(10)
+        registry.dispatch(channel, wire(UserEventHint.NotesChanged(f.workspaceId, "0K9GVJT2C4Q5A")))
+        registry.dispatch(channel, wire(UserEventHint.NotesChanged(f.workspaceId, "0K9GVJT2C4Q5B")))
+        gate.countDown()
+
+        assertThat(emitter.nextEvent()?.name).isEqualTo(UserEventHint.NOTIFICATIONS_CHANGED)
+        val merged = emitter.nextEvent()
+        assertThat(merged?.name).isEqualTo(UserEventHint.NOTES_CHANGED)
+        assertThat(merged?.payload).containsEntry("workspaceId", f.workspaceId).doesNotContainKey("projectId")
+        assertThat(emitter.nextEvent(Duration.ofMillis(500))).isNull()
+    }
+
     @Test
     fun `토큰 만료가 최대 수명보다 이르면 그 시각에 닫힌다`() {
         val f = fixtures.memberWithNote()
