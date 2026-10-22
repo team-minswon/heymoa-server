@@ -15,14 +15,56 @@ data class NotificationInvitationResponse(
     val workspaceName: String,
     val inviterName: String,
     val expiresAt: Instant,
-)
+) {
+    companion object {
+        fun from(invitation: NotificationProjection.Invitation): NotificationInvitationResponse =
+            NotificationInvitationResponse(
+                invitationId = invitation.invitationId,
+                status = invitation.status,
+                role = invitation.role,
+                workspaceId = invitation.workspaceId,
+                workspaceName = invitation.workspaceName,
+                inviterName = invitation.inviterName,
+                expiresAt = invitation.expiresAt,
+            )
+    }
+}
+
+/**
+ * 알림을 만든 순간의 표시용 값(APP-1337). 종류마다 채워지는 칸이 다르고 나머지는 null 이다. 문장·사람 이름은 싣지 않는다 —
+ * 문장은 web 의 문구 파일이 언어 설정에 맞춰 만든다.
+ */
+data class NotificationPayloadResponse(
+    val workspaceId: String?,
+    val workspaceName: String?,
+    val invitationId: String?,
+    val inviterUserId: String?,
+    val noteId: String?,
+    val noteTitle: String?,
+    val autoEnded: Boolean?,
+    val pausedBusinessDays: Int?,
+) {
+    companion object {
+        fun from(payload: Map<String, Any?>): NotificationPayloadResponse = NotificationPayloadResponse(
+            workspaceId = payload["workspaceId"] as? String,
+            workspaceName = payload["workspaceName"] as? String,
+            invitationId = payload["invitationId"] as? String,
+            inviterUserId = payload["inviterUserId"] as? String,
+            noteId = payload["noteId"] as? String,
+            noteTitle = payload["noteTitle"] as? String,
+            autoEnded = payload["autoEnded"] as? Boolean,
+            pausedBusinessDays = (payload["pausedBusinessDays"] as? Number)?.toInt(),
+        )
+    }
+}
 
 data class NotificationResponse(
     val notificationId: String,
     val type: NotificationType,
     val readAt: Instant?,
     val createdAt: Instant,
-    val invitation: NotificationInvitationResponse,
+    val invitation: NotificationInvitationResponse?,
+    val payload: NotificationPayloadResponse?,
 ) {
     companion object {
         fun from(projection: NotificationProjection): NotificationResponse = NotificationResponse(
@@ -30,15 +72,8 @@ data class NotificationResponse(
             type = projection.type,
             readAt = projection.readAt,
             createdAt = projection.createdAt,
-            invitation = NotificationInvitationResponse(
-                invitationId = projection.invitationId,
-                status = projection.invitationStatus,
-                role = projection.role,
-                workspaceId = projection.workspaceId,
-                workspaceName = projection.workspaceName,
-                inviterName = projection.inviterName,
-                expiresAt = projection.expiresAt,
-            ),
+            invitation = projection.invitation?.let(NotificationInvitationResponse::from),
+            payload = projection.payload?.let(NotificationPayloadResponse::from),
         )
     }
 }
@@ -53,6 +88,7 @@ data class NotificationListResponse(
     val hasMore: Boolean,
     val nextCreatedAt: Instant?,
     val nextNotificationId: String?,
+    val serverTime: Instant,
 ) {
     companion object {
         fun from(result: NotificationsResult): NotificationListResponse = NotificationListResponse(
@@ -61,8 +97,15 @@ data class NotificationListResponse(
             hasMore = result.hasMore,
             nextCreatedAt = result.nextCreatedAt,
             nextNotificationId = result.nextNotificationId,
+            serverTime = result.serverTime,
         )
     }
 }
 
 data class MarkNotificationReadResponse(val notificationId: String)
+
+data class UnreadNotificationCountResponse(val unreadCount: Long)
+
+data class MarkAllNotificationsReadRequest(val upTo: Instant)
+
+data class MarkAllNotificationsReadResponse(val readCount: Int)

@@ -4,6 +4,7 @@ import com.heymoa.notification.application.NotificationRepository
 import com.heymoa.notification.domain.Notification
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
+import java.time.Instant
 
 @Repository
 class NotificationRepositoryImpl(private val notificationJpaRepository: NotificationJpaRepository) :
@@ -24,4 +25,7 @@ class NotificationRepositoryImpl(private val notificationJpaRepository: Notifica
 
     override fun findByIdForUpdate(id: String): Notification? =
         notificationJpaRepository.findByIdForUpdate(id)?.toDomain()
+
+    override fun markAllRead(userId: String, upTo: Instant, now: Instant): Int =
+        notificationJpaRepository.markAllRead(userId, upTo, now)
 }

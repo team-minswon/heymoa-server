@@ -27,6 +27,7 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.NoteShareMailInclude
 import com.heymoa.note.domain.NoteShareMailRecipientStatus
 import com.heymoa.note.presentation.api.dto.NoteResultMailResponse
+import com.heymoa.notification.application.dto.NotificationFilter
 import com.heymoa.notification.domain.NotificationChannel
 import com.heymoa.notification.domain.NotificationKind
 import com.heymoa.notification.domain.NotificationType
@@ -197,6 +198,8 @@ class ExposedEnumContractTest {
             "MEETING_AUTO_ENDED",
         )
         assertThat(names<NotificationChannel>()).containsExactly("WEB", "EMAIL")
+        // APP-1337: 알림 목록 필터 — 쪽을 자르기 전에 서버가 거른다
+        assertThat(names<NotificationFilter>()).containsExactly("ALL", "UNREAD", "ACTION_REQUIRED")
         assertThat(names<ProposalKind>()).containsExactly(
             "AGENDA",
             "DECISION",
