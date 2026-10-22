@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component
  *   필수 종류는 설정을 보지 않는다.
  * - 같은 `dedupeKey` 의 두 번째 요청은 행을 만들지 않는다(`(user_id, dedupe_key)` 유일 제약 + `ON CONFLICT DO NOTHING`).
  * - 메일은 여기서 만들지 않는다. 지금 메일이 있는 종류는 각자 길이 있다 — 초대는 outbox(`InvitationEmailConsumer`), 중지 회의
- *   메일은 후속 행 스케줄러. 메일을 디스패처로 접수하는 종류가 생기면 그때 메일 분기(이메일 없음 `reason=no_email` 포함)를 더한다.
+ *   메일은 후속 행 스케줄러, 문의 답변은 outbox(`SendInquiryAnsweredMailService`). 메일을 디스패처로 접수하는 종류가 생기면 그때 메일 분기(이메일 없음 `reason=no_email` 포함)를 더한다.
  */
 @Component
 class NotificationDispatcher(

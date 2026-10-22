@@ -87,6 +87,7 @@ import com.heymoa.eventstream.presentation.api.EventStreamRegistry
 import com.heymoa.feedback.application.CreateFeedbackService
 import com.heymoa.feedback.application.ListMyFeedbacksService
 import com.heymoa.feedback.application.MarkFeedbackAnswersSeenService
+import com.heymoa.feedback.application.RegisterFeedbackAnswerService
 import com.heymoa.integration.application.CompleteToolConnectionService
 import com.heymoa.integration.application.DesktopConnectionPort
 import com.heymoa.integration.application.DisconnectToolService
@@ -310,6 +311,7 @@ import tools.jackson.databind.ObjectMapper
         CreateFeedbackService::class,
         ListMyFeedbacksService::class,
         MarkFeedbackAnswersSeenService::class,
+        RegisterFeedbackAnswerService::class,
         GetNotificationsService::class,
         GetUnreadNotificationCountService::class,
         MarkAllNotificationsReadService::class,

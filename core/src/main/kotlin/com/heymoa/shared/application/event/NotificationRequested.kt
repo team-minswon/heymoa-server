@@ -15,7 +15,9 @@ data class NotificationRequested(
     val payload: Map<String, Any?>,
     /** 제품 사건의 `workspace_id` 와 시험 워크스페이스 판정에 쓴다. */
     val workspaceId: String?,
-) {
-    /** 같은 사건의 알림이 사용자당 한 행이게 하는 키. `(user_id, dedupe_key)` 유일 제약이 지킨다. */
-    val dedupeKey: String get() = "$kind:$resourceId"
-}
+    /**
+     * 같은 사건의 알림이 사용자당 한 행이게 하는 키. `(user_id, dedupe_key)` 유일 제약이 지킨다. 같은 원본에 사건이 여러 번 날 수 있는
+     * 종류(문의 답변 재알림)는 사건을 가르는 값을 붙여 넘긴다. DB 상한 100자.
+     */
+    val dedupeKey: String = "$kind:$resourceId",
+)

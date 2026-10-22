@@ -12,7 +12,7 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/** 문의의 JPA 매핑이다. 답변 열은 운영자가 DB 에서 채우므로 쓰지 않고 읽기만 한다. 읽음 열은 일괄 갱신 쿼리로만 쓴다. */
+/** 문의의 JPA 매핑이다. 답변 열은 답변 등록 쿼리(`FeedbackJpaRepository.registerAnswer`)로만 쓰고, 읽음 열은 일괄 갱신 쿼리로만 쓴다. */
 @Entity
 @Table(name = "feedbacks")
 class FeedbackEntity private constructor(

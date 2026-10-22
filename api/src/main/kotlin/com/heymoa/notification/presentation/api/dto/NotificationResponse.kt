@@ -43,6 +43,8 @@ data class NotificationPayloadResponse(
     val noteTitle: String?,
     val autoEnded: Boolean?,
     val pausedBusinessDays: Int?,
+    /** 문의 답변(INQUIRY_ANSWERED)이 가리키는 문의(APP-1398). */
+    val feedbackId: String?,
 ) {
     companion object {
         fun from(payload: Map<String, Any?>): NotificationPayloadResponse = NotificationPayloadResponse(
@@ -54,6 +56,7 @@ data class NotificationPayloadResponse(
             noteTitle = payload["noteTitle"] as? String,
             autoEnded = payload["autoEnded"] as? Boolean,
             pausedBusinessDays = (payload["pausedBusinessDays"] as? Number)?.toInt(),
+            feedbackId = payload["feedbackId"] as? String,
         )
     }
 }

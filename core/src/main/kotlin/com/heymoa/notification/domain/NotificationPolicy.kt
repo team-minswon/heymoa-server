@@ -19,7 +19,7 @@ data class NotificationPolicy(
     val mailKind: MailKind? = null,
     val settingOwner: NotificationKind? = null,
 ) {
-    enum class Category { WORKSPACE, MEETING }
+    enum class Category { WORKSPACE, MEETING, SUPPORT }
 
     /** 「처리 필요」(목록에서 버튼으로 처리하는 것)와 「알려 줌」(읽으면 끝) 둘뿐이다. */
     enum class Nature { ACTION_REQUIRED, INFORMATIONAL }
@@ -46,7 +46,7 @@ data class NotificationPolicy(
         ) = NotificationPolicy(category, nature, channels, required = true, defaultOn = channels, mailKind = mailKind)
 
         /**
-         * 선택 종류의 기본값 규칙: **웹 켜짐·메일 꺼짐**. 이 규칙의 유일한 예외는 중지된 회의 메일(리마인더·자동 종료 안내)이고
+         * 선택 종류의 기본값 규칙: **웹 켜짐·메일 꺼짐**. 이 규칙의 예외는 중지된 회의 메일(리마인더·자동 종료 안내)과 문의 답변이고
          * [NotificationKind] 에서 명시해 덮는다. 이미 나간 종류의 기본값은 바꾸지 않는다(행이 없는 사용자의 수신이 바뀐다).
          */
         fun optional(

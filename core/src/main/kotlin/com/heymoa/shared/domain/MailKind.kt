@@ -13,6 +13,9 @@ enum class MailKind {
 
     /** 시스템이 중지된 회의를 자동으로 종료했다는 안내(PRO-67 I30). 선택 메일이고 리마인더와 한 설정 항목이다 */
     MEETING_AUTO_END_NOTICE,
+
+    /** 운영자가 문의에 답변을 등록했다는 안내(APP-1398). 선택 메일이고 기본 켜짐이다 */
+    INQUIRY_ANSWERED,
     ;
 
     /**

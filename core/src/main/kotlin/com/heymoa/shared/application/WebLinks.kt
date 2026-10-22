@@ -9,6 +9,9 @@ object WebLinks {
     /** 설정 > 알림 탭으로 보내는 web 리다이렉트 라우트(APP-1341). 로그인 뒤 마지막으로 연 워크스페이스에서 연다. 식별자를 싣지 않는다. */
     fun notificationSettings(baseUrl: String): String = "$baseUrl/settings/notifications"
 
+    /** 「내 문의」의 그 항목을 여는 web 리다이렉트 라우트(APP-1399). 로그인 뒤 마지막으로 연 워크스페이스에서 연다. */
+    fun inquiry(baseUrl: String, feedbackId: String): String = "$baseUrl/inquiries/$feedbackId"
+
     fun invite(baseUrl: String, token: String): String = "$baseUrl/invite?token=$token"
 
     /**

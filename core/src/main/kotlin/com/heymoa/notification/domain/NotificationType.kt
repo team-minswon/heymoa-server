@@ -6,4 +6,7 @@ enum class NotificationType {
 
     /** 회의 분석이 검토할 수 있게 됐다(PRO-67 I22). 생산은 DB 운영 플래그 `analysis_ready_produce` 뒤에 있다 */
     ANALYSIS_READY,
+
+    /** 운영자가 문의에 답변을 등록했다(APP-1398). `payload.feedbackId` 로 「내 문의」의 그 항목을 연다 */
+    INQUIRY_ANSWERED,
 }

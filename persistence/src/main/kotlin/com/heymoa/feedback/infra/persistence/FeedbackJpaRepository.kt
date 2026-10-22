@@ -21,4 +21,15 @@ interface FeedbackJpaRepository : JpaRepository<FeedbackEntity, String> {
         nativeQuery = true,
     )
     fun markAnswersSeen(userId: String): Int
+
+    /**
+     * 답변 등록(APP-1398). `answered_at` 은 읽음 처리와 같은 이유로 **DB 시계**다. 트랜잭션 안의 `now()` 는 시작 시각이라 같은
+     * 트랜잭션에서 다시 읽으면 같은 값이다. 영속성 컨텍스트를 비워 뒤이은 조회가 고친 행을 읽게 한다.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+        value = "UPDATE feedbacks SET answer = :answer, answered_at = now(), updated_at = now() WHERE id = :id",
+        nativeQuery = true,
+    )
+    fun registerAnswer(id: String, answer: String): Int
 }

@@ -191,12 +191,15 @@ class ExposedEnumContractTest {
         assertThat(names<FeedbackKind>()).containsExactly("INCIDENT", "QUESTION", "SUGGESTION", "OTHER")
         // APP-1276: 필수 동의 문서 — 웹의 로그인 동의 체크박스와 짝
         assertThat(names<ConsentDocumentType>()).containsExactly("PRIVACY", "TERMS")
-        assertThat(names<NotificationType>()).containsExactly("WORKSPACE_INVITATION", "ANALYSIS_READY")
+        assertThat(
+            names<NotificationType>(),
+        ).containsExactly("WORKSPACE_INVITATION", "ANALYSIS_READY", "INQUIRY_ANSWERED")
         assertThat(names<NotificationKind>()).containsExactly(
             "WORKSPACE_INVITATION",
             "ANALYSIS_READY",
             "MEETING_PAUSED_REMINDER",
             "MEETING_AUTO_ENDED",
+            "INQUIRY_ANSWERED",
         )
         assertThat(names<NotificationChannel>()).containsExactly("WEB", "EMAIL")
         // APP-1337: 알림 목록 필터 — 쪽을 자르기 전에 서버가 거른다

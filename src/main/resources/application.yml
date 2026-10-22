@@ -132,6 +132,11 @@ auth:
     allow-credentials: true
 
 # 모든 메일(초대·회의 결과)의 발송 설정입니다. 환경변수 이름은 초대 메일 하나뿐이던 때의 것을 그대로 잇습니다
+feedback:
+  admin:
+    # 문의 답변을 등록할 수 있는 운영자 이메일(APP-1398). 쉼표로 여럿. 아니면 답변 등록 API 는 404 다
+    emails: ${FEEDBACK_ADMIN_EMAILS:minswon@gmail.com}
+
 email:
   enabled: ${INVITATION_EMAIL_ENABLED:false}
   from: no-reply@heymoa.app
