@@ -84,7 +84,7 @@ class DiarizationJobPersistenceBehaviorIT(
     fun `이미 업체 잡 ID 가 있는 잡에는 owner 가 같아도 제출을 못 적는다`() {
         val id = readyJob()
         jdbc.update(
-            "UPDATE diarization_jobs SET stage = 'ASSEMBLING', lease_owner = 'o', provider_job_id = 'p-first' WHERE id = ?",
+            "UPDATE diarization_jobs SET stage = 'SUBMITTING', lease_owner = 'o', provider_job_id = 'p-first' WHERE id = ?",
             id,
         )
 
@@ -92,6 +92,6 @@ class DiarizationJobPersistenceBehaviorIT(
 
         val job = requireNotNull(repository.findById(id))
         assertThat(job.providerJobId).isEqualTo("p-first")
-        assertThat(job.stage).isEqualTo(DiarizationStage.ASSEMBLING)
+        assertThat(job.stage).isEqualTo(DiarizationStage.SUBMITTING)
     }
 }

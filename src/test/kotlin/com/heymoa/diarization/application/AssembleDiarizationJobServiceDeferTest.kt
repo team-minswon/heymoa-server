@@ -31,7 +31,7 @@ class AssembleDiarizationJobServiceDeferTest :
             every { properties.pyannote.enabled } returns true
             every { state.claim() } returns claimed
             every { state.recordMerged(any(), any(), any(), any()) } returns true
-            every { state.holdsLease(any(), any()) } returns true
+            every { state.beginSubmit(any(), any()) } returns DiarizationJobStateHandler.SubmitStart.STARTED
             every { planFactory.of("note-1") } returns mockk<MergePlan> { every { expectedBytes } returns 320L }
             every { encoder.encode<Unit>(any(), any()) } returns Unit
             val breaker = CircuitBreaker.ofDefaults("pyannote").also { it.transitionToOpenState() }

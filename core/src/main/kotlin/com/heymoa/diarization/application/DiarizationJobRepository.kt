@@ -27,7 +27,7 @@ interface DiarizationJobRepository {
     /** lease 주인이 [owner] 이고 조립 중일 때만 쓴다. @return 썼으면 `true`. 남이 집었으면 `false` */
     fun recordMerged(id: String, owner: String, key: String, samples: Long, now: Instant): Boolean
 
-    /** [recordMerged] 와 같은 조건에 더해 아직 제출 전일 때만 쓴다. 두 번째 제출은 기록되지 않는다. */
+    /** lease 주인이 [owner] 이고 제출 중([com.heymoa.diarization.domain.DiarizationStage.SUBMITTING])일 때만 쓴다. 두 번째 제출은 기록되지 않는다. */
     fun recordSubmitted(id: String, owner: String, providerJobId: String, now: Instant): Boolean
 
     /**
@@ -41,4 +41,7 @@ interface DiarizationJobRepository {
 
     /** 제출됐는데 오래도록 결과가 안 온 잡. 워치독이 조회로 주워 온다. */
     fun findStaleSubmitted(submittedBefore: Instant, limit: Int): List<DiarizationJob>
+
+    /** 제출 중인 채 lease 가 만료된 잡. 작업자가 업체 호출 도중 죽었다 — 업체가 받았는지 모른다. */
+    fun findStaleSubmittingIds(now: Instant, limit: Int): List<String>
 }

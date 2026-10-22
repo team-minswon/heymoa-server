@@ -25,8 +25,9 @@ import java.time.Duration
  * lease 를 건다          여기서 죽으면 → 만료 뒤 다시 집힌다
  * 조각 → FLAC → S3
  * merged_s3_key 저장     여기서 죽으면 → 조립만 다시. 입력이 불변이라 같은 결과
- * 업체에 제출            이 호출에 들어간 뒤의 종료 인터럽트는 lease 를 안 놓고 실패로 마감한다 (APP-757)
- * provider_job_id 저장   여기 전에 죽으면 → **가장 나쁘다.** 잡이 도는데 우리가 모른다
+ * SUBMITTING 으로 옮김   잡 행 잠금 아래. 노트 삭제와 직렬화되는 자리 (APP-1390). 이 뒤의 종료 인터럽트·죽음은 실패로 마감한다 (APP-757)
+ * 업체에 제출
+ * provider_job_id 저장   여기 전에 죽으면 → **가장 나쁘다.** 잡이 도는데 우리가 모른다. 워치독이 실패로 마감한다
  * ```
  *
  * **트랜잭션을 안 연다.** 몇 분짜리 외부 작업을 한 트랜잭션으로 묶으면 커넥션 풀이 마른다 —
@@ -61,9 +62,8 @@ class AssembleDiarizationJobService(
     }
 
     private fun assemble(claimed: DiarizationJobStateHandler.Claimed): Boolean {
-        val attempt = Attempt()
         var deferred = false
-        runCatching { process(claimed, attempt) }
+        runCatching { process(claimed) }
             .onFailure { failure ->
                 // **차단기가 막은 것은 실패가 아니라 「지금은 그만」이다.** 영구 실패로 마감하면
                 // 방금 만든 합본을 버리고 그 회의를 끝내 버린다 -- 30초 뒤면 될 일을. 잡을
@@ -88,14 +88,7 @@ class AssembleDiarizationJobService(
                     // 인터럽트 표시가 남으면 커넥션을 기다리다 또 끊겨 제출 뒤 잡이 lease 만료로 다시 집힌다
                     Thread.interrupted()
                     // 종료 중이라 DB 가 이미 닫혔을 수 있다. 못 써도 lease 만료에 다시 집히니 ERROR 알람을 울리지 않는다
-                    runCatching {
-                        state.interrupted(
-                            claimed.jobId,
-                            claimed.owner,
-                            SUBMIT_INTERRUPTED_REASON,
-                            attempt.submitStarted,
-                        )
-                    }
+                    runCatching { state.interrupted(claimed.jobId, claimed.owner, SUBMIT_INTERRUPTED_REASON) }
                         .onSuccess { logInterrupted(claimed, it) }
                         .onFailure { log.warn("화자 분리 잡 상태 기록 실패: jobId={}, reason=shutdown", claimed.jobId) }
                     Thread.currentThread().interrupt()
@@ -149,12 +142,7 @@ class AssembleDiarizationJobService(
         }
     }
 
-    /** 이번 시도가 어디까지 갔나. 종료 인터럽트가 같은 스레드에서 오므로 메모리 표시로 충분하다. */
-    private class Attempt {
-        var submitStarted = false
-    }
-
-    private fun process(claimed: DiarizationJobStateHandler.Claimed, attempt: Attempt) {
+    private fun process(claimed: DiarizationJobStateHandler.Claimed) {
         // 실시간 적재가 S3 에 올리고 행을 남기기 전에 죽었으면 그 소리는 S3 에만 있다
         audioIngest.reconcileNote(claimed.noteId)
         val plan = planFactory.of(claimed.noteId)
@@ -174,7 +162,7 @@ class AssembleDiarizationJobService(
             use = { flac -> store.upload(key, flac) },
         )
         if (!state.recordMerged(claimed.jobId, claimed.owner, key, samples)) {
-            skipSubmit(claimed, key)
+            skipSubmit(claimed, key, noteDeleted = !state.exists(claimed.jobId))
             return
         }
         log.info(
@@ -193,18 +181,17 @@ class AssembleDiarizationJobService(
             webhook = properties.pyannote.webhookUrl,
             options = options,
         )
-        // 합본 기록 뒤 서명하는 사이 노트가 지워졌으면 삭제된 회의 녹음을 업체에 내보내게 된다(APP-1390).
-        // 확인 뒤 제출 사이의 창은 남는다 -- 아래 recordSubmitted 실패 분기가 받는다
-        if (!state.holdsLease(claimed.jobId, claimed.owner)) {
-            skipSubmit(claimed, key)
-            return
-        }
+        // 잡 행 잠금 아래 SUBMITTING 으로 옮긴다. 삭제가 먼저 커밋됐으면 삭제된 회의 녹음을 업체에 내보내지 않는다(APP-1390).
         // 여기부터는 업체가 받았을 수 있다. 끊겨도 다시 내지 않는다
-        attempt.submitStarted = true
+        when (state.beginSubmit(claimed.jobId, claimed.owner)) {
+            DiarizationJobStateHandler.SubmitStart.STARTED -> Unit
+            DiarizationJobStateHandler.SubmitStart.NOTE_DELETED -> return skipSubmit(claimed, key, noteDeleted = true)
+            DiarizationJobStateHandler.SubmitStart.LEASE_LOST -> return skipSubmit(claimed, key, noteDeleted = false)
+        }
         val response = api.diarize(request)
         // **응답을 받은 다음 줄에서 쓴다.**
         if (!state.recordSubmitted(claimed.jobId, claimed.owner, response.jobId)) {
-            // 제출 도중 노트가 지워졌다. 사용자의 정상 삭제라 알람이 아니다. 업체 쪽 결과는 받을 곳이 없어 버려진다
+            // 제출을 시작한 뒤 노트가 지워졌다 -- 이미 낸 회의를 지운 것과 같은 정상 삭제라 알람이 아니다. 업체 결과는 받을 곳이 없다
             if (!state.exists(claimed.jobId)) {
                 store.delete(key)
                 log.info(
@@ -234,10 +221,10 @@ class AssembleDiarizationJobService(
 
     /**
      * 제출하지 않고 끝낸다. 노트가 지워졌으면 합본을 지운다 -- 두 번째 정리보다 늦게 올린 합본이면 여기서 안 지우면 고아로 남는다.
-     * 잡이 남아 있으면 조립이 lease 를 넘겨 남이 다시 집은 것이고, 여기서 제출하면 같은 회의를 두 번 낸다.
+     * 아니면 조립이 lease 를 넘겨 남이 다시 집은 것이고, 여기서 제출하면 같은 회의를 두 번 낸다.
      */
-    private fun skipSubmit(claimed: DiarizationJobStateHandler.Claimed, key: String) {
-        if (!state.exists(claimed.jobId)) {
+    private fun skipSubmit(claimed: DiarizationJobStateHandler.Claimed, key: String, noteDeleted: Boolean) {
+        if (noteDeleted) {
             store.delete(key)
             log.info(
                 "합본 삭제 완료: jobId={}, noteId={}, key={}, reason=note_deleted",

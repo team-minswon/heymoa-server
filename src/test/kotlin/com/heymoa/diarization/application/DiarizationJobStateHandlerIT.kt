@@ -3,9 +3,13 @@ package com.heymoa.diarization.application
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationStage
+import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.MemberWithNote
+import jakarta.persistence.EntityManager
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -29,6 +33,8 @@ class DiarizationJobStateHandlerIT(
     private val clock: Clock,
     private val jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate,
     private val transactionManager: PlatformTransactionManager,
+    private val deleteNote: DeleteNoteService,
+    private val entityManager: EntityManager,
 ) : AbstractIntegrationTest() {
     private fun readyJob(): DiarizationJob =
         jobRepository.save(DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)))
@@ -40,6 +46,83 @@ class DiarizationJobStateHandlerIT(
             java.sql.Timestamp.from(clock.instant().minusSeconds(60)),
             jobId,
         )
+    }
+
+    /** 합본을 기록하고 업체에 내기 직전까지 간 잡. */
+    private fun mergedJobOfMemberNote(): Pair<MemberWithNote, DiarizationJobStateHandler.Claimed> {
+        val f = fixtures.memberWithNote()
+        jobRepository.save(DiarizationJob.create(f.noteId))
+        val claimed = requireNotNull(handler.claim())
+        assertThat(
+            handler.recordMerged(claimed.jobId, claimed.owner, "notes/${f.noteId}/merged/x.flac", 16_000),
+        ).isTrue()
+        return f to claimed
+    }
+
+    /**
+     * 삭제가 노트를 지워 CASCADE 가 잡 행을 쥔 채 커밋 전이다. 제출 시작은 그 뒤에 줄 서고, 커밋 뒤에는 「노트 삭제됨」을 받아야
+     * 삭제된 회의 녹음을 업체에 안 낸다(APP-1390).
+     */
+    @Test
+    fun `노트 삭제 뒤에 줄 선 제출 시작은 노트 삭제됨을 받는다`() {
+        val (f, claimed) = mergedJobOfMemberNote()
+
+        commitBehind(
+            transactionManager,
+            held = {
+                deleteNote(f.userId, f.noteId)
+                entityManager.flush()
+            },
+            blocked = {
+                assertThat(handler.beginSubmit(claimed.jobId, claimed.owner))
+                    .isEqualTo(DiarizationJobStateHandler.SubmitStart.NOTE_DELETED)
+            },
+        )
+    }
+
+    /** 반대 순서. 제출 시작이 잡 행을 쥔 동안 삭제는 기다리고, 그 뒤 「이미 낸 회의를 지운 것」과 같게 지워진다. */
+    @Test
+    fun `제출 시작이 잡 행을 쥔 동안 노트 삭제는 기다린다`() {
+        val (f, claimed) = mergedJobOfMemberNote()
+
+        commitBehind(
+            transactionManager,
+            held = {
+                assertThat(handler.beginSubmit(claimed.jobId, claimed.owner))
+                    .isEqualTo(DiarizationJobStateHandler.SubmitStart.STARTED)
+            },
+            blocked = {
+                deleteNote(f.userId, f.noteId)
+            },
+        )
+
+        assertThat(jobRepository.findById(claimed.jobId)).isNull()
+    }
+
+    @Test
+    fun `남이 다시 집은 잡은 제출을 시작하지 않는다`() {
+        val (_, claimed) = mergedJobOfMemberNote()
+
+        assertThat(handler.beginSubmit(claimed.jobId, "assembler-other"))
+            .isEqualTo(DiarizationJobStateHandler.SubmitStart.LEASE_LOST)
+        assertThat(jobRepository.findById(claimed.jobId)?.stage).isEqualTo(DiarizationStage.ASSEMBLING)
+    }
+
+    /** 업체 호출 도중 작업자가 죽은 잡. 다시 집으면 두 번 내므로 집지 않고, 워치독이 실패로 마감한다(APP-757 과 같은 판정). */
+    @Test
+    fun `제출 중에 죽은 잡은 다시 집히지 않고 실패로 마감된다`() {
+        val (_, claimed) = mergedJobOfMemberNote()
+        handler.beginSubmit(claimed.jobId, claimed.owner)
+        expireLease(claimed.jobId)
+
+        assertThat(handler.claim()).isNull()
+        assertThat(handler.failStaleSubmitting(claimed.jobId, clock.instant())).isTrue()
+
+        val job = requireNotNull(jobRepository.findById(claimed.jobId))
+        assertThat(job.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
+        assertThat(job.outcome).isEqualTo(DiarizationOutcome.FAILED)
+        // 다시 불러도 바꿀 것이 없다
+        assertThat(handler.failStaleSubmitting(claimed.jobId, clock.instant())).isFalse()
     }
 
     @Test
@@ -79,6 +162,7 @@ class DiarizationJobStateHandlerIT(
         val job = readyJob()
         val claimed = requireNotNull(handler.claim())
         handler.recordMerged(claimed.jobId, claimed.owner, "notes/x/merged.flac", 16_000)
+        handler.beginSubmit(claimed.jobId, claimed.owner)
         handler.recordSubmitted(claimed.jobId, claimed.owner, "p-already-submitted")
         expireLease(claimed.jobId)
 

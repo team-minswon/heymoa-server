@@ -54,7 +54,7 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJobEntity, Stri
                j.stage = com.heymoa.diarization.domain.DiarizationStage.SUBMITTED,
                j.leaseOwner = null, j.leaseExpiresAt = null
          where j.id = :id and j.leaseOwner = :owner and j.providerJobId is null
-           and j.stage = com.heymoa.diarization.domain.DiarizationStage.ASSEMBLING
+           and j.stage = com.heymoa.diarization.domain.DiarizationStage.SUBMITTING
         """,
     )
     fun recordSubmitted(
@@ -69,6 +69,9 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJobEntity, Stri
      *
      * 두 번째 조건이 **재개 경로**다 — lease 가 만료된 `ASSEMBLING` 은 그 잡을 들고 있던
      * 서버가 죽었다는 뜻이라 다시 집어야 한다. 아직 제출 전이므로 다시 조립해도 안전하다.
+     *
+     * **`SUBMITTING` 도 넣지 않는다.** 업체 호출 도중 죽은 작업자의 잡이라 업체가 받았는지 모른다 — 다시 내면 두 번 과금이다.
+     * 워치독이 실패로 마감한다([findStaleSubmittingIds]).
      *
      * **`SUBMITTED` 를 여기 넣지 않는다.** 업체가 lease 보다 오래 걸리면(워치독은 「도는
      * 중」이면 그대로 둔다) 그 잡이 조립 큐로 돌아와 **다시 조립되고 다시 제출된다** —
@@ -98,6 +101,16 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJobEntity, Stri
         """,
     )
     fun findStaleSubmitted(@Param("before") before: Instant): List<DiarizationJobEntity>
+
+    @Query(
+        """
+        select j.id from DiarizationJobEntity j
+         where j.stage = com.heymoa.diarization.domain.DiarizationStage.SUBMITTING
+           and j.leaseExpiresAt < :now
+         order by j.leaseExpiresAt
+        """,
+    )
+    fun findStaleSubmittingIds(@Param("now") now: Instant): List<String>
 }
 
 interface DiarizationTurnJpaRepository : JpaRepository<DiarizationTurnEntity, String> {

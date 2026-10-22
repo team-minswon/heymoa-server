@@ -3,6 +3,7 @@ package com.heymoa.diarization.application
 import com.heymoa.diarization.application.event.DiarizationFailedEvent
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.infra.DiarizationProperties
@@ -11,6 +12,7 @@ import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -69,14 +71,9 @@ class DiarizationJobStateHandler(
      * @return 잡이 사라졌으면 `null`
      */
     @Transactional
-    fun interrupted(
-        jobId: String,
-        owner: String,
-        reason: String,
-        submitStarted: Boolean,
-    ): DiarizationJob.Interruption? {
+    fun interrupted(jobId: String, owner: String, reason: String): DiarizationJob.Interruption? {
         val job = jobRepository.findByIdForUpdate(jobId) ?: return null
-        val result = job.interrupt(owner, reason, submitStarted)
+        val result = job.interrupt(owner, reason)
         if (result != DiarizationJob.Interruption.NOT_OWNER) jobRepository.save(job)
         if (result == DiarizationJob.Interruption.FAILED) events.publishEvent(DiarizationFailedEvent(job.noteId))
         return result
@@ -94,8 +91,40 @@ class DiarizationJobStateHandler(
     /** 노트가 지워지면 잡도 CASCADE 로 사라진다. 조립 도중 그것을 알아챌 자리다. */
     fun exists(jobId: String): Boolean = jobRepository.findById(jobId) != null
 
-    /** 업체에 내기 직전, 잡이 아직 있고 lease 가 내 것인가. 지워졌거나 남이 다시 집었으면 `false` (APP-1390). */
-    fun holdsLease(jobId: String, owner: String): Boolean = jobRepository.findById(jobId)?.leaseOwner == owner
+    /**
+     * 업체에 내기 직전, 잡 행을 잠그고 [com.heymoa.diarization.domain.DiarizationStage.SUBMITTING] 으로 옮긴다 (APP-1390).
+     *
+     * **노트 삭제와 직렬화되는 자리다.** 삭제는 CASCADE 로 이 행을 지우려면 이 잠금을 기다린다. 그래서 여기서 [SubmitStart.STARTED]
+     * 를 받으면 「제출 시작 뒤 삭제」(이미 낸 회의를 지운 것과 같다)이고, 삭제가 먼저 커밋됐으면 [SubmitStart.NOTE_DELETED] 라 내보내지
+     * 않는다. 업체 호출은 이 트랜잭션 밖이다 — 몇 초짜리 외부 호출 동안 행을 쥐면 삭제가 그만큼 막힌다.
+     */
+    @Transactional
+    fun beginSubmit(jobId: String, owner: String): SubmitStart {
+        val job = jobRepository.findByIdForUpdate(jobId) ?: return SubmitStart.NOTE_DELETED
+        if (!job.beginSubmit(owner)) return SubmitStart.LEASE_LOST
+        jobRepository.save(job)
+        return SubmitStart.STARTED
+    }
+
+    enum class SubmitStart { STARTED, NOTE_DELETED, LEASE_LOST }
+
+    /**
+     * 제출 중인 채 lease 가 만료된 잡을 실패로 마감한다. 작업자가 업체 호출 도중 죽었다(배포 SIGKILL·장애) — 업체가 받았는지 모르므로
+     * 다시 내지 않는다(APP-757 과 같은 판정). 잡의 잠금 아래 다시 확인한다 — 그 사이 늦게 돌아온 작업자가 제출을 기록했을 수 있다.
+     *
+     * @return 마감했으면 `true`
+     */
+    @Transactional
+    fun failStaleSubmitting(jobId: String, now: Instant): Boolean {
+        val job = jobRepository.findByIdForUpdate(jobId) ?: return false
+        val expiresAt = job.leaseExpiresAt
+        if (job.stage != DiarizationStage.SUBMITTING || expiresAt == null || !expiresAt.isBefore(now)) return false
+        job.awaitReview(DiarizationOutcome.FAILED, STALE_SUBMITTING_REASON)
+        jobRepository.save(job)
+        events.publishEvent(DiarizationFailedEvent(job.noteId))
+        productEvent(ProductEventName.DIARIZATION_FAILED, job.noteId, properties = mapOf("reason" to "submit_lost"))
+        return true
+    }
 
     /**
      * 업체가 받았다. **가장 급한 쓰기다** — 이 전에 죽으면 잡이 도는데 우리가 모르고,
@@ -145,6 +174,7 @@ class DiarizationJobStateHandler(
 
     private companion object {
         const val OWNER_PREFIX = "assembler-"
+        const val STALE_SUBMITTING_REASON = "업체 제출 도중 작업자가 끊겨 접수 여부를 모릅니다"
     }
 
     data class Claimed(val jobId: String, val noteId: String, val owner: String, val participantCount: Int? = null)

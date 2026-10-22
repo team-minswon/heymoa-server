@@ -13,6 +13,7 @@ import org.springframework.web.client.RestClientResponseException
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 /**
  * 결과가 안 온 잡을 **조회로 주워 온다** (APP-419).
@@ -39,6 +40,7 @@ class RecoverStaleDiarizationJobsService(
     operator fun invoke() {
         if (!properties.pyannote.enabled) return
         val now = clock.instant()
+        failStaleSubmitting(now)
         val stale = jobRepository.findStaleSubmitted(now.minus(properties.watchdog.pollAfter), BATCH_SIZE)
         if (stale.isEmpty()) return
 
@@ -90,6 +92,18 @@ class RecoverStaleDiarizationJobsService(
                         }
                     }
                 }
+        }
+    }
+
+    /**
+     * 제출 중([com.heymoa.diarization.domain.DiarizationStage.SUBMITTING])인 채 lease 가 만료된 잡. 작업자가 업체 호출 도중 죽었다.
+     * 업체가 받았는지 모르므로 다시 내지 않고 실패로 마감한다 -- 받았다면 결과를 받을 곳이 없고 과금은 나가 사람이 봐야 한다.
+     */
+    private fun failStaleSubmitting(now: Instant) {
+        jobRepository.findStaleSubmittingIds(now, BATCH_SIZE).forEach { jobId ->
+            if (state.failStaleSubmitting(jobId, now)) {
+                log.error("업체 제출 도중 작업자가 끊겨 다시 내지 않고 실패로 마감합니다: jobId={}", jobId)
+            }
         }
     }
 
