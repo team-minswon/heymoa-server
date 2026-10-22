@@ -20,6 +20,7 @@ class NoteShareEmail(
     val meetingAt: Instant,
     val message: String?,
     attachment: EmailAttachment,
+    override val recipientId: String? = null,
 ) : EmailMessage {
     override val kind get() = MailKind.NOTE_SHARE
     override val referenceId get() = mailId

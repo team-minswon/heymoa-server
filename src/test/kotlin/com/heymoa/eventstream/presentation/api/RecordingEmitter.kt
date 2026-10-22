@@ -28,13 +28,22 @@ class RecordingEmitter(private val gate: CountDownLatch? = null) : SseEmitter(Du
     @Volatile
     private var gone = false
 
+    @Volatile
+    private var broken: RuntimeException? = null
+
     /** 브라우저가 끊긴 것처럼 다음 전송부터 실패한다. 연결은 다음 하트비트에 스스로 빠진다. */
     fun disconnect() {
         gone = true
     }
 
+    /** 브라우저는 붙어 있는데 서버 쪽 전송(직렬화·컨버터)이 [failure] 로 실패한다. */
+    fun breakWith(failure: RuntimeException) {
+        broken = failure
+    }
+
     override fun send(builder: SseEventBuilder) {
         if (gone) throw IOException("끊김")
+        broken?.let { throw it }
         var name: String? = null
         var comment: String? = null
         var data: Any? = null

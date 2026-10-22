@@ -1,5 +1,6 @@
 package com.heymoa.note.application
 
+import com.heymoa.note.application.dto.NewPausedMeetingFollowup
 import com.heymoa.note.domain.BusinessDays
 import com.heymoa.shared.application.TestTraffic
 import com.heymoa.shared.domain.SERVICE_ZONE
@@ -9,11 +10,16 @@ import com.heymoa.shared.infra.MeetingFollowupProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.log.LogCapture
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.workspace.application.WorkspaceMemberRepository
+import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Clock
@@ -31,6 +37,7 @@ class ScanPausedMeetingFollowupsServiceIT(
     private val metrics: MeetingFollowupMetrics,
     private val jdbc: JdbcTemplate,
     private val requesters: ResolveMeetingAnalysisRequesterHandler,
+    private val members: WorkspaceMemberRepository,
 ) : AbstractIntegrationTest() {
     // 목 14:00 KST. 처음 실제로 켜면 eligible_since 는 3영업일 전인 월 14:00 이다
     private val now = kst("2026-10-22T14:00")
@@ -223,22 +230,81 @@ class ScanPausedMeetingFollowupsServiceIT(
         scan()
 
         // 화 15:00 + 1영업일 = 수 15:00 이 기한이고 지금은 목 14:00 이다
-        val backlog = repository.reminderBacklog(now)
+        val backlog = repository.reminderBacklog(now, now.minus(properties.queueRetryDeadline))
 
         assertThat(backlog.overdueCount).isEqualTo(1)
         assertThat(backlog.oldestDueAt).isEqualTo(kst("2026-10-21T15:00"))
+        assertThat(backlog.staleQueuedCount).isZero()
+    }
+
+    @Test
+    fun `접수 표식이 재시도 기한보다 오래 남은 행을 따로 세고 소비가 꺼져 있어도 게이지에 낸다`() {
+        flag("reminder_produce", true)
+        val stale = fixtures.memberWithNote().also { record(it, kst("2026-10-20T15:00")) }
+        val fresh = fixtures.memberWithNote().also { record(it, kst("2026-10-20T16:00")) }
+        scan()
+        queuedAt(stale, now.minus(properties.queueRetryDeadline).minusSeconds(60))
+        queuedAt(fresh, now.minusSeconds(60))
+        flag("reminder_produce", false)
+        // 게이지는 전역 레지스트리에 마지막으로 만든 인스턴스 것이 남는다. 다른 컨텍스트의 빈이 갈아 끼웠을 수 있어 여기서 새로 만든다
+        val own = MeetingFollowupMetrics(Clock.fixed(now, SERVICE_ZONE))
+
+        scan(meters = own)
+
+        assertThat(gauge(MeetingFollowupMetrics.REMINDER_STALE_QUEUED_ROWS)).isEqualTo(1.0)
+        // 접수된 행은 「접수되지 않은 행」에서 빠진다 — 두 지표가 겹치지 않는다
+        assertThat(gauge(MeetingFollowupMetrics.REMINDER_OVERDUE_ROWS)).isZero()
+    }
+
+    @Test
+    fun `생성 중간에 실패해도 이미 커밋된 행은 지표와 요약에 남는다`() {
+        flag("reminder_produce", true)
+        repeat(2) { fixtures.memberWithNote().also { record(it, recently) } }
+        var calls = 0
+        val failingSecond = object : PausedMeetingFollowupRepository by repository {
+            override fun insertIfAbsent(row: NewPausedMeetingFollowup, now: Instant): Int {
+                check(++calls < 2) { "두 번째 삽입 실패" }
+                return repository.insertIfAbsent(row, now)
+            }
+        }
+
+        MeterCapture().use { meters ->
+            LogCapture(ScanPausedMeetingFollowupsService::class).use { logs ->
+                assertThatThrownBy { scan(repo = failingSecond) }.isInstanceOf(IllegalStateException::class.java)
+
+                assertThat(rows()).hasSize(1)
+                assertThat(meters.counter(MeetingFollowupMetrics.ROWS_CREATED)).isEqualTo(1.0)
+                assertThat(logs.lines("중지 회의 후속 행 스캔 완료").single()).contains("createdCount=1")
+            }
+        }
+    }
+
+    @Test
+    fun `시험 모드는 후보마다 요청자를 풀어도 해소 줄을 남기지 않는다`() {
+        val leaver = fixtures.memberWithNote().also { record(it, recently) }
+        members.delete(requireNotNull(members.findByWorkspaceIdAndUserId(leaver.workspaceId, leaver.userId)))
+
+        LogCapture(ResolveMeetingAnalysisRequesterHandler::class).use { logs ->
+            flag("reminder_produce", true)
+            scan(dryRun = true)
+            scan(dryRun = true)
+
+            assertThat(logs.lines("회의 분석 요청자 해소 실패") + logs.lines("회의 분석 요청자 대체")).isEmpty()
+        }
     }
 
     private fun scan(
         dryRun: Boolean = false,
+        repo: PausedMeetingFollowupRepository = repository,
+        meters: MeetingFollowupMetrics = metrics,
         at: Instant = now,
         testTraffic: TestTraffic = TestTraffic.NONE,
         workspaces: Set<String> = emptySet(),
     ) = ScanPausedMeetingFollowupsService(
-        repository,
+        repo,
         FollowupFlagsHandler(repository, properties),
         properties.copy(dryRun = dryRun, workspaces = workspaces),
-        metrics,
+        meters,
         testTraffic,
         requesters,
         Clock.fixed(at, SERVICE_ZONE),
@@ -301,7 +367,15 @@ class ScanPausedMeetingFollowupsServiceIT(
         )
     }
 
+    private fun gauge(name: String): Double? = Metrics.globalRegistry.find(name).gauge()?.value()
+
     private fun rows() = jdbc.queryForList("select * from paused_meeting_followups")
+
+    private fun queuedAt(fixture: MemberWithNote, at: Instant) = jdbc.update(
+        "update paused_meeting_followups set reminder_queued_at = ? where note_id = ?",
+        java.sql.Timestamp.from(at),
+        fixture.noteId,
+    )
 
     private fun rowsOf(fixture: MemberWithNote) =
         jdbc.queryForList("select * from paused_meeting_followups where note_id = ?", fixture.noteId)

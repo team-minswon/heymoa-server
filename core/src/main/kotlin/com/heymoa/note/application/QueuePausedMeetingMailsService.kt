@@ -8,6 +8,7 @@ import com.heymoa.note.domain.FollowupMailStatus
 import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.infra.MeetingFollowupMetrics
 import com.heymoa.shared.infra.MeetingFollowupProperties
 import org.slf4j.LoggerFactory
@@ -40,34 +41,43 @@ class QueuePausedMeetingMailsService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** 지난 틱에 실패한 (행, 메일, 예외). 같은 행이 같은 이유로 계속 실패하면 매 틱 찍지 않고, 성공하거나 이유가 바뀌면 다시 찍는다. */
+    @Volatile
+    private var lastFailures: Set<String> = emptySet()
+
     /** 이번 틱에 접수한 메일 수. 꺼져 있으면 0 이다. */
     operator fun invoke(): Int {
         val now = clock.instant()
         val flag = flags.read()
         if (!flag.reminderProduce || properties.dryRun) return 0
         var queued = 0
+        val failures = mutableSetOf<String>()
         FollowupMail.entries.forEach { kind ->
             followups.findStaleQueued(kind, now.minus(properties.queueRetryDeadline), properties.intakePerTick)
-                .forEach { ref -> perRow(ref, kind) { expire(ref, kind, now, flag) } }
+                .forEach { ref -> perRow(ref, kind, failures) { expire(ref, kind, now, flag) } }
+            // 커밋이 끝난 뒤에 센다 — 커밋이 실패한 행을 접수 건수에 넣지 않는다
             followups.findDueMails(kind, now, properties.intakePerTick)
-                .forEach { ref -> perRow(ref, kind) { if (queue(ref, kind, now, flag)) queued++ } }
+                .forEach { ref -> if (perRow(ref, kind, failures) { queue(ref, kind, now, flag) } == true) queued++ }
         }
+        lastFailures = failures
         if (queued > 0) log.info("중지 회의 메일 접수 완료: count={}", queued)
         return queued
     }
 
-    /** 한 행의 실패가 틱의 나머지 행을 막지 않게 한다. 행은 그대로라 다음 틱이 다시 읽는다. */
-    private fun perRow(ref: FollowupRef, kind: FollowupMail, block: () -> Unit) {
-        runCatching { transactionTemplate.executeWithoutResult { block() } }.onFailure {
+    /** 한 행의 실패가 틱의 나머지 행을 막지 않게 한다. 행은 그대로라 다음 틱이 다시 읽는다. 커밋까지 끝나야 [block] 의 결과를 돌려준다. */
+    private fun <T> perRow(ref: FollowupRef, kind: FollowupMail, failures: MutableSet<String>, block: () -> T): T? =
+        runCatching { transactionTemplate.execute { block() } }.onFailure {
+            val key = "${ref.id}:$kind:${it.javaClass.simpleName}"
+            failures += key
+            if (key in lastFailures) return@onFailure
             log.warn(
                 "중지 회의 메일 접수 실패: noteId={}, followupId={}, kind={}, exception={}",
                 ref.noteId,
                 ref.id,
-                kind,
+                PausedMeetingFollowupHandler.mailKind(kind),
                 it.javaClass.simpleName,
             )
-        }
-    }
+        }.getOrNull()
 
     private fun queue(ref: FollowupRef, kind: FollowupMail, now: Instant, flag: FollowupFlags): Boolean {
         val locked = handler.lock(ref) ?: return false
@@ -95,7 +105,7 @@ class QueuePausedMeetingMailsService(
         // DB 정밀도(마이크로초)로 자른다. 소비자는 메시지의 표식과 행의 표식이 같을 때만 처리한다
         val queuedAt = now.truncatedTo(ChronoUnit.MICROS)
         followups.update(locked.row.withMail(kind, mail.queued(queuedAt)), now)
-        outbox.save(
+        val event = outbox.save(
             OutboxEvent.of(
                 eventType = eventType(kind).name,
                 aggregateId = locked.row.id,
@@ -105,13 +115,18 @@ class QueuePausedMeetingMailsService(
                 now = now,
             ),
         )
-        metrics.mailQueued(PausedMeetingFollowupHandler.mailKind(kind).name)
-        log.info(
-            "중지 회의 메일 접수 완료: noteId={}, followupId={}, kind={}",
-            locked.row.noteId,
-            locked.row.id,
-            PausedMeetingFollowupHandler.mailKind(kind),
-        )
+        val mailKind = PausedMeetingFollowupHandler.mailKind(kind)
+        afterCommit {
+            metrics.mailQueued(mailKind.name)
+            // eventId 가 이 행과 큐 메시지·소비자 로그를 잇는다
+            log.info(
+                "중지 회의 메일 접수 완료: noteId={}, followupId={}, kind={}, eventId={}",
+                locked.row.noteId,
+                locked.row.id,
+                mailKind,
+                event.id,
+            )
+        }
         return true
     }
 

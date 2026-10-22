@@ -23,8 +23,8 @@ import java.time.Duration
  * 분석 흐름이 검토 가능이 되면 분석 요청자에게 「검토할 결과가 준비되었습니다」 웹 알림을 요청한다(PRO-67 I22).
  *
  * **커밋 뒤 + 새 트랜잭션**이다. 이 이벤트는 분석 콜백을 저장하는 트랜잭션 안에서 나오므로 같은 트랜잭션에서 알림을 만들다 실패하면
- * 콜백 저장이 롤백된다. 알림은 분석 결과보다 덜 중요하다. 실패는 WARN 으로 남기고 버린다 — 커밋 직후 죽으면 알림 하나를 잃고,
- * 소급 스위퍼는 두지 않는다.
+ * 콜백 저장이 롤백된다. 알림은 분석 결과보다 덜 중요하다. 실패는 버린다 — 재시도·소급 스위퍼가 없어 그 알림은 영영 사라지므로
+ * ERROR 로 남겨 `heymoa error logs` 경보에 걸리게 한다. 커밋 직후 죽으면 알림 하나를 잃는다.
  *
  * - 생산은 DB 운영 플래그 `analysis_ready_produce` 가 켜졌을 때만 한다(기본 꺼짐). 호환 reader 가 모든 인스턴스에 나가고 새 종류를
  *   그리는 web 이 배포된 뒤에 켠다.
@@ -57,10 +57,12 @@ class RequestAnalysisReadyNotificationOnReviewable(
         // 꺼져 있으면(기본) 새 트랜잭션·연결을 열지 않는다. 플래그는 실행 직전에 읽는다
         runCatching { if (flags.read().analysisReadyProduce) newTransaction.executeWithoutResult { request(event) } }
             .onFailure {
-                log.warn(
-                    "검토 결과 준비 알림 요청 실패: noteId={}, exception={}",
+                // 예외 객체는 넘기지 않는다 — SQL 예외가 알림 payload(회의 제목)를 메시지에 안고 올 수 있다
+                log.error(
+                    "검토 결과 준비 알림 요청 실패: noteId={}, exception={}, causeException={}",
                     event.noteId,
                     it.javaClass.simpleName,
+                    it.cause?.javaClass?.simpleName ?: "-",
                 )
             }
     }

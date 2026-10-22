@@ -38,4 +38,5 @@ private fun command(kind: FollowupMail, message: OutboxMessage) = SendPausedMeet
     followupId = message.aggregateId,
     noteId = requireNotNull(message.payload[QueuePausedMeetingMailsService.NOTE_ID] as String?),
     queuedAt = Instant.parse(requireNotNull(message.payload[QueuePausedMeetingMailsService.QUEUED_AT] as String?)),
+    eventId = message.eventId,
 )

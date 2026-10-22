@@ -15,6 +15,7 @@ import com.heymoa.note.domain.PausedMeetingFollowup
 import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.infra.MeetingFollowupMetrics
 import com.heymoa.shared.infra.MeetingFollowupProperties
 import org.slf4j.LoggerFactory
@@ -51,6 +52,10 @@ class AutoEndPausedMeetingService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** 지난 틱에 실패한 (행, 예외). 같은 행이 같은 이유로 계속 실패하면 매 틱 찍지 않고, 성공하거나 이유가 바뀌면 다시 찍는다. */
+    @Volatile
+    private var lastFailures: Set<String> = emptySet()
+
     /** 이번 틱에 종료한 노트 수. */
     operator fun invoke(): Int {
         val now = clock.instant()
@@ -61,10 +66,15 @@ class AutoEndPausedMeetingService(
         val flag = flags.read()
         if (!flag.autoEndExecute || properties.dryRun) return 0
         var ended = 0
+        val failures = mutableSetOf<String>()
         followups.findDueAutoEnds(now, properties.autoEndPerTick).forEach { ref ->
+            // 커밋이 끝난 뒤에 센다 — execute 가 돌아왔으면 커밋된 것이다
             runCatching { transactionTemplate.execute { endOne(ref, flag, now) } }
                 .onSuccess { if (it == true) ended++ }
                 .onFailure {
+                    val key = "${ref.id}:${it.javaClass.simpleName}"
+                    failures += key
+                    if (key in lastFailures) return@onFailure
                     log.warn(
                         "회의 자동 종료 실패: noteId={}, followupId={}, exception={}",
                         ref.noteId,
@@ -73,6 +83,7 @@ class AutoEndPausedMeetingService(
                     )
                 }
         }
+        lastFailures = failures
         if (ended > 0) log.info("회의 자동 종료 틱 완료: count={}", ended)
         return ended
     }
@@ -95,17 +106,21 @@ class AutoEndPausedMeetingService(
         val graceUntil = handler.sessionState(locked).latestSessionCreatedAt?.plus(properties.autoEndGrace)
         if (row.autoEndGraceAt == null && graceUntil != null && graceUntil.isAfter(now)) {
             followups.update(row.graced(graceUntil), now)
-            log.info("회의 자동 종료 미룸: noteId={}, followupId={}, reason=recent_session", row.noteId, row.id)
+            afterCommit {
+                log.info("회의 자동 종료 미룸: noteId={}, followupId={}, reason=recent_session", row.noteId, row.id)
+            }
             return false
         }
         // 접수를 잡을 때 분석 접수 경로가 한 번 더 푼다. 여기서는 종료할지를 정한다
-        val requester = requesters.resolve(locked.note)
+        val requester = requesters.peek(locked.note)
             ?: return skip(locked, PausedMeetingFollowup.NO_ANALYSIS_REQUESTER, now)
 
         endMeetingHandler.end(locked.note)
         followups.update(row.autoEnded(now, now), now)
-        metrics.autoEnded()
-        log.info("회의 자동 종료 완료: noteId={}, followupId={}", row.noteId, row.id)
+        afterCommit {
+            metrics.autoEnded()
+            log.info("회의 자동 종료 완료: noteId={}, followupId={}", row.noteId, row.id)
+        }
         productEvents.record(
             ProductEvent(
                 ProductEventName.MEETING_AUTO_ENDED,
@@ -122,8 +137,7 @@ class AutoEndPausedMeetingService(
 
     private fun skip(locked: Locked, reason: String, now: Instant): Boolean {
         followups.update(locked.row.autoEndSkipped(reason), now)
-        metrics.autoEndSkipped(reason)
-        log.info("회의 자동 종료 건너뜀: noteId={}, followupId={}, reason={}", locked.row.noteId, locked.row.id, reason)
+        handler.autoEndSkipped(locked.row, reason)
         return false
     }
 

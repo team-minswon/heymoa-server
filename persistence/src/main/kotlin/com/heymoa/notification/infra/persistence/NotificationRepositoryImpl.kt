@@ -27,15 +27,19 @@ class NotificationRepositoryImpl(
         return notificationJpaRepository.save(entity).toDomain()
     }
 
-    override fun insertIfAbsent(notification: Notification): Boolean = notificationJpaRepository.insertIfAbsent(
-        id = TSID.Factory.getTsid().toString(),
-        userId = notification.userId,
-        type = notification.type,
-        resourceId = notification.resourceId,
-        payload = notification.payload?.let(objectMapper::writeValueAsString),
-        dedupeKey = notification.dedupeKey,
-        now = clock.instant(),
-    ) > 0
+    override fun insertIfAbsent(notification: Notification): String? {
+        val id = TSID.Factory.getTsid().toString()
+        val inserted = notificationJpaRepository.insertIfAbsent(
+            id = id,
+            userId = notification.userId,
+            type = notification.type,
+            resourceId = notification.resourceId,
+            payload = notification.payload?.let(objectMapper::writeValueAsString),
+            dedupeKey = notification.dedupeKey,
+            now = clock.instant(),
+        )
+        return id.takeIf { inserted > 0 }
+    }
 
     override fun findById(id: String): Notification? = notificationJpaRepository.findByIdOrNull(id)?.toDomain()
 

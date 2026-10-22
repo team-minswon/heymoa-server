@@ -12,6 +12,7 @@ data class NoteResultEmail(
     val subject: String,
     val body: String,
     val noteUrl: String,
+    override val recipientId: String? = null,
 ) : EmailMessage {
     override val kind get() = MailKind.NOTE_RESULT
     override val referenceId get() = mailId

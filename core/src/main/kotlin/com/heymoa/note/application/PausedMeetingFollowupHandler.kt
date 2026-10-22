@@ -21,6 +21,7 @@ import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.application.TestTraffic
 import com.heymoa.shared.application.Traffic
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MeetingFollowupMetrics
 import com.heymoa.shared.infra.MeetingFollowupProperties
@@ -109,8 +110,15 @@ class PausedMeetingFollowupHandler(
     /** 행을 닫고 저장한다. 닫힌 행은 두 축 모두 더 처리하지 않는다. */
     fun close(locked: Locked, reason: String, now: Instant) {
         followups.update(locked.row.close(reason, now), now)
-        metrics.closed(reason, 1)
-        log.info("중지 회의 후속 행 닫기 완료: noteId={}, followupId={}, reason={}", locked.row.noteId, locked.row.id, reason)
+        afterCommit {
+            metrics.closed(reason, 1)
+            log.info(
+                "중지 회의 후속 행 닫기 완료: noteId={}, followupId={}, reason={}",
+                locked.row.noteId,
+                locked.row.id,
+                reason,
+            )
+        }
     }
 
     /**
@@ -146,7 +154,7 @@ class PausedMeetingFollowupHandler(
      */
     fun announces(locked: Locked, flags: FollowupFlags): Boolean = canAutoEnd(locked.workspaceId, flags) &&
         locked.note.meetingStatus == MeetingStatus.PAUSED &&
-        requesters.resolve(locked.note) != null
+        requesters.peek(locked.note) != null
 
     /**
      * 노트 응답의 자동 종료 정보(I19). 후속 행 조회가 하나 늘고, 예고된 중지 중 노트일 때만 운영 플래그를 한 번 더 읽는다
@@ -196,18 +204,30 @@ class PausedMeetingFollowupHandler(
         }
         followups.update(settled, now)
         if (status == FollowupMailStatus.SKIPPED && reason != null) skipped(locked, kind, reason)
+        // 예고하지 않은 리마인더 마감이 자동 종료를 닫는 주된 경로다. 자동 종료 틱은 PENDING 만 보므로 여기서 센다
+        if (row.autoEndStatus == AutoEndStatus.PENDING && settled.autoEndStatus == AutoEndStatus.SKIPPED) {
+            autoEndSkipped(settled, requireNotNull(settled.autoEndReason))
+        }
         return settled
     }
 
+    /** 자동 종료를 하지 않기로 닫았다. 자동 종료 틱과 리마인더 마감이 함께 쓴다. 커밋된 뒤에만 센다. */
+    fun autoEndSkipped(row: PausedMeetingFollowup, reason: String) = afterCommit {
+        metrics.autoEndSkipped(reason)
+        log.info("회의 자동 종료 건너뜀: noteId={}, followupId={}, reason={}", row.noteId, row.id, reason)
+    }
+
     private fun skipped(locked: Locked, kind: FollowupMail, reason: String) {
-        metrics.mailSkipped(mailKind(kind).name, reason)
-        log.info(
-            "중지 회의 메일 건너뜀: noteId={}, followupId={}, kind={}, reason={}",
-            locked.row.noteId,
-            locked.row.id,
-            mailKind(kind),
-            reason,
-        )
+        afterCommit {
+            metrics.mailSkipped(mailKind(kind).name, reason)
+            log.info(
+                "중지 회의 메일 건너뜀: noteId={}, followupId={}, kind={}, reason={}",
+                locked.row.noteId,
+                locked.row.id,
+                mailKind(kind),
+                reason,
+            )
+        }
         val userId = locked.row.recipientUserId ?: return
         if (reason !in SKIP_EVENT_REASONS) return
         productEvents.record(

@@ -96,15 +96,25 @@ class PausedMeetingFollowupRepositoryImpl(private val jdbcTemplate: JdbcTemplate
         Timestamp.from(now),
     )
 
-    override fun reminderBacklog(now: Instant): FollowupBacklog = jdbcTemplate.queryForObject(
+    override fun reminderBacklog(now: Instant, queuedBefore: Instant): FollowupBacklog = jdbcTemplate.queryForObject(
         """
-            select count(*) as overdue, min(reminder_due_at) as oldest_due_at
+            select count(*) filter (where reminder_queued_at is null and reminder_next_attempt_at <= ?) as overdue,
+                   min(reminder_due_at) filter (where reminder_queued_at is null and reminder_next_attempt_at <= ?)
+                       as oldest_due_at,
+                   count(*) filter (where reminder_queued_at < ?) as stale_queued
             from paused_meeting_followups
-            where closed_at is null and reminder_status = 'PENDING' and reminder_queued_at is null
-              and reminder_next_attempt_at <= ?
+            where closed_at is null and reminder_status = 'PENDING'
         """.trimIndent(),
-        { rs, _ -> FollowupBacklog(rs.getLong("overdue"), rs.getTimestamp("oldest_due_at")?.toInstant()) },
+        { rs, _ ->
+            FollowupBacklog(
+                rs.getLong("overdue"),
+                rs.getTimestamp("oldest_due_at")?.toInstant(),
+                rs.getLong("stale_queued"),
+            )
+        },
         Timestamp.from(now),
+        Timestamp.from(now),
+        Timestamp.from(queuedBefore),
     )!!
 
     /** 회의가 끝난 노트의 마지막 녹음은 중지가 아니라 종료였을 수 있어 뺀다(근사). */

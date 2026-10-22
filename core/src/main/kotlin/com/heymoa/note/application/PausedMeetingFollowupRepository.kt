@@ -19,7 +19,8 @@ interface PausedMeetingFollowupRepository {
     /** 중지 세션보다 늦게 녹음이 시작된 세션이 있는 열린 행을 `superseded` 로 닫는다. 닫은 행 수. */
     fun closeSuperseded(now: Instant): Int
 
-    fun reminderBacklog(now: Instant): FollowupBacklog
+    /** [queuedBefore] 보다 먼저 찍힌 접수 표식이 남은 행을 [FollowupBacklog.staleQueuedCount] 로 센다. */
+    fun reminderBacklog(now: Instant, queuedBefore: Instant): FollowupBacklog
 
     fun findPauseResumeGaps(since: Instant): List<PauseResumeGap>
 

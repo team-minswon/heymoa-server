@@ -43,8 +43,9 @@ class ScanPausedMeetingFollowupsService(
 
     operator fun invoke(): PausedMeetingFollowupScan {
         val now = clock.instant()
-        val backlog = repository.reminderBacklog(now)
-        metrics.backlog(backlog.overdueCount, backlog.oldestDueAt)
+        // 플래그와 무관하게 센다 — 소비를 꺼도 큐에 남은 행은 보여야 한다
+        val backlog = repository.reminderBacklog(now, now.minus(properties.queueRetryDeadline))
+        metrics.backlog(backlog.overdueCount, backlog.oldestDueAt, backlog.staleQueuedCount)
         val flag = flags.read()
         val result = when {
             !flag.reminderProduce -> PausedMeetingFollowupScan.OFF
@@ -59,14 +60,24 @@ class ScanPausedMeetingFollowupsService(
     }
 
     private fun produce(now: Instant, eligibleSince: Instant): PausedMeetingFollowupScan {
+        // 트랜잭션이 없어 문장마다 커밋된다. 뒤에서 실패해도 이미 커밋된 닫기·생성이 지표와 요약에서 빠지지 않게 문장마다 센다
         val superseded = repository.closeSuperseded(now)
-        val (eligible, excluded) = partition(repository.findCandidates(), eligibleSince)
-        val created = eligible.count { repository.insertIfAbsent(newRow(it), now) == 1 }
         metrics.closed(MeetingFollowupMetrics.CLOSE_SUPERSEDED, superseded)
-        metrics.created(created)
-        metrics.excluded(excluded)
-        if (created > 0 || superseded > 0) {
-            log.info("중지 회의 후속 행 스캔 완료: createdCount={}, supersededCount={}", created, superseded)
+        var created = 0
+        val (eligible, excluded) = try {
+            partition(repository.findCandidates(), eligibleSince).also { (eligible, excluded) ->
+                metrics.excluded(excluded)
+                eligible.forEach {
+                    if (repository.insertIfAbsent(newRow(it), now) == 1) {
+                        created++
+                        metrics.created(1)
+                    }
+                }
+            }
+        } finally {
+            if (created > 0 || superseded > 0) {
+                log.info("중지 회의 후속 행 스캔 완료: createdCount={}, supersededCount={}", created, superseded)
+            }
         }
         return PausedMeetingFollowupScan(true, false, eligible.size, created, superseded, excluded)
     }
@@ -97,7 +108,7 @@ class ScanPausedMeetingFollowupsService(
                 utterances.lastOrNull() ?: 0,
             ).joinToString(","),
             // 자동 분석·자동 종료와 같은 해소기로 센다(APP-1306). 시험 모드에서만 후보마다 푼다
-            eligible.count { requesters.resolve(it.noteId) == null },
+            eligible.count { requesters.peek(it.noteId) == null },
             mailsPerUserDay(eligible, now),
             resumeConflictRates(now),
         )

@@ -11,7 +11,6 @@ import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.shared.application.email.EmailAttachment
-import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
@@ -19,8 +18,6 @@ import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
-import software.amazon.awssdk.awscore.exception.AwsServiceException
-import software.amazon.awssdk.core.exception.SdkException
 
 /**
  * 큐에서 받은 봉투 하나를 수신자별 공유 메일로 바꿉니다. 봉투에는 `mailId` 만 있고 **메일 행과 PDF 는 여기서 다시 읽습니다**
@@ -89,11 +86,12 @@ class NoteShareMailConsumer(
                     meetingAt = mail.meetingAt,
                     message = mail.message,
                     attachment = attachment,
+                    recipientId = recipient.id,
                 ),
             )
         }
 
-        // 봉투 하나에 한 줄입니다. 수신자별 성공 줄은 SesEmailSender 의 `이메일 발송 완료`(referenceId=mailId)가 남깁니다
+        // 봉투 하나에 한 줄입니다. 수신자별 성공 줄은 SesEmailSender 의 `이메일 발송 완료`(referenceId=mailId, recipientId)가 남깁니다
         val sent = deliveries.count { it == Delivery.Sent }
         if (sent > 0) {
             log.info(
@@ -127,8 +125,8 @@ class NoteShareMailConsumer(
         } catch (e: Exception) {
             val failure = sendError
             if (failure != null) {
+                // 실패 줄은 SesEmailSender 가 referenceId(=mailId)·recipientId 로 한 번 남긴다. 여기서는 세기만 한다
                 mailMetrics.failed(MailKind.NOTE_SHARE)
-                logSendFailure(email.mailId, recipientId, failure)
             } else {
                 // 발송 전 잠금 조회나 발송 뒤 sent_at 저장에서 난 DB 오류입니다. 발송 실패로 세지 않습니다
                 log.error(
@@ -167,41 +165,6 @@ class NoteShareMailConsumer(
                 )
                 Delivery.Skipped
             }
-        }
-    }
-
-    /** SES 거부 메시지에는 수신자 이메일이 들어갈 수 있습니다 — `InvitationEmailConsumer` 와 같이 예외를 통째로 넘기지 않습니다. */
-    private fun logSendFailure(mailId: String, recipientId: String, e: Exception) {
-        when (e) {
-            is EmailRejectedException -> log.warn(
-                "회의록 공유 메일 발송 거절: mailId={}, recipientId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}",
-                mailId,
-                recipientId,
-                e.javaClass.simpleName,
-                e.statusCode,
-                e.errorCode,
-                e.awsRequestId,
-            )
-
-            is AwsServiceException -> log.warn(
-                "회의록 공유 메일 발송 실패: mailId={}, recipientId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}",
-                mailId,
-                recipientId,
-                e.javaClass.simpleName,
-                e.statusCode(),
-                e.awsErrorDetails()?.errorCode(),
-                e.requestId(),
-            )
-
-            is SdkException -> log.warn(
-                "회의록 공유 메일 발송 실패: mailId={}, recipientId={}, exception={}, cause={}",
-                mailId,
-                recipientId,
-                e.javaClass.simpleName,
-                e.cause?.javaClass?.simpleName ?: "-",
-            )
-
-            else -> log.error("회의록 공유 메일 발송 실패: mailId={}, recipientId={}", mailId, recipientId, e)
         }
     }
 

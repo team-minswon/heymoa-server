@@ -27,10 +27,18 @@ class ResolveMeetingAnalysisRequesterHandler(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun resolve(noteId: String): String? = notes.findById(noteId)?.let(::resolve)
+    /** 풀 수 없으면 null 입니다. 분석 접수가 요청자를 정할 때 부르고, 대체·실패를 로그로 남깁니다. */
+    fun resolve(note: Note): String? = resolve(note, quiet = false)
 
-    /** 풀 수 없으면 null 입니다. 이때 자동 분석·자동 종료·자동 종료 예고를 하지 않습니다. */
-    fun resolve(note: Note): String? {
+    /**
+     * 로그 없이 풉니다. 요청자를 정하지 않고 「풀 수 있는가」만 보는 자리(시험 모드 계산·예고 판정·자동 종료 판정)가 씁니다 —
+     * 매 틱 후보마다 같은 대체 줄이 쌓이지 않게 하고, 실제 선택은 분석 접수가 [resolve] 로 다시 풀며 한 번 남깁니다.
+     */
+    fun peek(note: Note): String? = resolve(note, quiet = true)
+
+    fun peek(noteId: String): String? = notes.findById(noteId)?.let(::peek)
+
+    private fun resolve(note: Note, quiet: Boolean): String? {
         val noteId = requireNotNull(note.id)
         val workspaceId = projects.findById(note.projectId)?.workspaceId ?: return null
         val starter = note.meetingStartedById
@@ -41,6 +49,7 @@ class ResolveMeetingAnalysisRequesterHandler(
             ?.startedByUserId
         val resolved = lastRecorder?.takeIf { isMember(workspaceId, it) }
             ?: members.findFirstUserIdByRole(workspaceId, WorkspaceMemberRole.ADMIN)
+        if (quiet) return resolved
         if (resolved == null) {
             log.info("회의 분석 요청자 해소 실패: noteId={}, reason={}", noteId, "NO_MEMBER_CANDIDATE")
         } else {

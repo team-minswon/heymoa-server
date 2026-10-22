@@ -28,8 +28,11 @@ data class NewPausedMeetingFollowup(
 /** 이미 녹음이 시작된 세션이 끝난 시각과, 같은 노트에서 그다음 녹음이 시작된 시각(없으면 null). 재개 충돌률을 센다. */
 data class PauseResumeGap(val pausedAt: Instant, val resumedAt: Instant?)
 
-/** 기한이 지났는데 접수되지 않은 리마인더 행. [oldestDueAt] 은 그중 가장 오래 기다린 행의 처음 도래 시각이다. */
-data class FollowupBacklog(val overdueCount: Long, val oldestDueAt: Instant?)
+/**
+ * 기한이 지났는데 접수되지 않은 리마인더 행. [oldestDueAt] 은 그중 가장 오래 기다린 행의 처음 도래 시각이다.
+ * [staleQueuedCount] 는 접수 표식이 재시도 기한보다 오래 남은(큐에 넣었는데 소비되지 않은) 열린 리마인더 행 수다.
+ */
+data class FollowupBacklog(val overdueCount: Long, val oldestDueAt: Instant?, val staleQueuedCount: Long)
 
 /** 한 틱의 결과. [eligible] 은 행을 만들(시험 모드면 만들었을) 후보 수, [excluded] 는 후보에서 뺀 사유별 수다. */
 data class PausedMeetingFollowupScan(

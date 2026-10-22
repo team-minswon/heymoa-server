@@ -1,5 +1,6 @@
 package com.heymoa.eventstream.presentation.api
 
+import ch.qos.logback.classic.Level
 import com.heymoa.eventstream.application.exception.EventStreamCapacityExceededException
 import com.heymoa.shared.application.UserEventHintPort
 import com.heymoa.shared.domain.NoteChangeAspect
@@ -9,6 +10,7 @@ import com.heymoa.shared.infra.UserEventStreamProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.log.LogCapture
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.workspace.application.GetWorkspacesService
 import com.heymoa.workspace.application.WorkspaceMemberRepository
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.data.redis.connection.RedisConnectionFactory
 import org.springframework.data.redis.listener.PatternTopic
 import org.springframework.data.redis.listener.RedisMessageListenerContainer
+import org.springframework.http.converter.HttpMessageNotWritableException
 import org.springframework.test.util.ReflectionTestUtils
 import tools.jackson.databind.ObjectMapper
 import java.lang.management.ManagementFactory
@@ -240,6 +243,68 @@ class EventStreamRegistryIT(
             assertThat(ready(emitter).payload["maxAgeSec"]).isEqualTo(1L)
             assertThat(emitter.awaitCompleted(Duration.ofSeconds(3))).isTrue()
             assertThat(meters.counter(UserEventStreamMetrics.CLOSED, "reason", "max_age")).isEqualTo(1.0)
+        }
+    }
+
+    @Test
+    fun `연결과 종료를 connectionId 로 한 번씩 남긴다`() {
+        val f = fixtures.memberWithNote()
+        val short = newRegistry(properties.copy(maxLifetime = Duration.ofSeconds(1), maxLifetimeJitter = Duration.ZERO))
+        val emitter = recorder()
+
+        LogCapture(EventStreamRegistry::class).use { logs ->
+            short.open(f.userId, clock.instant().plusSeconds(3600), emitter)
+            val connectionId = ready(emitter).payload["connectionId"]
+            assertThat(emitter.awaitCompleted(Duration.ofSeconds(3))).isTrue()
+
+            // 다른 검사의 연결도 같은 로거로 남으므로 이 연결의 줄만 본다
+            assertThat(logs.lines("이벤트 스트림 연결 완료").filter { it.contains("connectionId=$connectionId,") })
+                .singleElement().asString().contains("userId=${f.userId}")
+            assertThat(logs.lines("이벤트 스트림 연결 종료 완료").filter { it.contains("connectionId=$connectionId,") })
+                .singleElement().asString().contains("reason=max_age", "elapsedMs=")
+        }
+    }
+
+    @Test
+    fun `브라우저 끊김이 아닌 전송 오류는 client_gone 에 섞지 않고 ERROR 로 남긴다`() {
+        val f = fixtures.memberWithNote()
+        val emitter = recorder()
+
+        MeterCapture().use { meters ->
+            LogCapture(EventStreamRegistry::class).use { logs ->
+                registry.open(f.userId, null, emitter)
+                val connectionId = ready(emitter).payload["connectionId"]
+                emitter.breakWith(HttpMessageNotWritableException("직렬화 실패"))
+                registry.dispatch(
+                    UserEventHint.channel(UserEventHint.Scope.Workspace(f.workspaceId)),
+                    wire(noteChanged(f)),
+                )
+
+                assertThat(emitter.awaitCompleted(Duration.ofSeconds(3))).isTrue()
+                assertThat(meters.counter(UserEventStreamMetrics.CLOSED, "reason", "send_failed")).isEqualTo(1.0)
+                assertThat(meters.counter(UserEventStreamMetrics.CLOSED, "reason", "client_gone")).isZero()
+                assertThat(logs.lines("이벤트 스트림 전송 실패", Level.ERROR))
+                    .singleElement().asString().contains("connectionId=$connectionId")
+            }
+        }
+    }
+
+    @Test
+    fun `읽지 못한 본문과 이름 없는 힌트는 버림으로 세고 같은 이유는 한 번만 찍는다`() {
+        val channel = UserEventHint.channel(UserEventHint.Scope.User("0HZX2K7M9Q4AA"))
+        val fresh = newRegistry()
+        val unnamed = objectMapper.writeValueAsBytes(mapOf("name" to "", "data" to emptyMap<String, Any>()))
+
+        MeterCapture().use { meters ->
+            LogCapture(EventStreamRegistry::class).use { logs ->
+                fresh.dispatch(channel, "{깨짐".toByteArray())
+                fresh.dispatch(channel, "{깨짐".toByteArray())
+                fresh.dispatch(channel, unnamed)
+
+                assertThat(meters.counter(UserEventStreamMetrics.DROPPED, "reason", "unreadable")).isEqualTo(2.0)
+                assertThat(meters.counter(UserEventStreamMetrics.DROPPED, "reason", "unnamed")).isEqualTo(1.0)
+                assertThat(logs.lines("힌트 배달 무시", Level.WARN)).hasSize(1)
+            }
         }
     }
 

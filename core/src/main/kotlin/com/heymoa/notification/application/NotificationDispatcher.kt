@@ -8,6 +8,7 @@ import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.UserEventHints
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.event.NotificationRequested
 import com.heymoa.shared.domain.UserEventHint
 import org.slf4j.LoggerFactory
@@ -40,18 +41,38 @@ class NotificationDispatcher(
         // 웹 채널이 있는 종류는 알림 행의 종류이기도 하다 — 없으면 정책 표와 행 종류가 어긋난 코드 오류다
         if (NotificationChannel.WEB !in kind.policy.channels) return
         val type = NotificationType.valueOf(kind.name)
+        // 수신자는 행위자가 아니라 대상이다. 건너뜀은 행이 없어 원인 자원 id 로 가린다
         if (!settings.receives(request.recipientUserId, kind, NotificationChannel.WEB)) {
-            log.info("알림 생성 건너뜀: userId={}, type={}, reason=muted", request.recipientUserId, type)
+            log.info(
+                "알림 생성 건너뜀: targetUserId={}, type={}, resourceId={}, reason=muted",
+                request.recipientUserId,
+                type,
+                request.resourceId,
+            )
             return
         }
-        val created = notificationRepository.insertIfAbsent(
+        val notificationId = notificationRepository.insertIfAbsent(
             Notification.create(request.recipientUserId, type, request.resourceId, request.payload, request.dedupeKey),
         )
-        if (!created) {
-            log.info("알림 생성 건너뜀: userId={}, type={}, reason=duplicate", request.recipientUserId, type)
+        if (notificationId == null) {
+            log.info(
+                "알림 생성 건너뜀: targetUserId={}, type={}, resourceId={}, reason=duplicate",
+                request.recipientUserId,
+                type,
+                request.resourceId,
+            )
             return
         }
-        log.info("알림 생성 완료: userId={}, type={}", request.recipientUserId, type)
+        // 발행한 트랜잭션이 롤백되면 행도 없다. 커밋된 뒤에만 남긴다
+        afterCommit {
+            log.info(
+                "알림 생성 완료: notificationId={}, targetUserId={}, type={}, resourceId={}",
+                notificationId,
+                request.recipientUserId,
+                type,
+                request.resourceId,
+            )
+        }
         hints.publishAfterCommit(UserEventHint.NotificationsChanged(request.recipientUserId))
         productEvents.record(
             ProductEvent(
