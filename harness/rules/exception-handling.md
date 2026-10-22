@@ -50,6 +50,9 @@ DTO 제약은 **도메인과 같은 기준으로** 써야 합니다. 표준 `@No
 `@NormalizedNotBlank`와 `@TrimmedSize`입니다. 왜 표준으로는 안 되는지는 그 KDoc이 정합니다.
 상한 숫자는 도메인 상수를 가리켜 두 층이 갈리지 않게 합니다.
 
+**컨테이너 요소 검증은 타입 인자에 답니다** — `List<@Valid X>`. 필드에 `@field:Valid val xs: List<X>` 로
+달면 요청마다 `HV000271` WARN 이 납니다(APP-1391). `ContainerValidAnnotationTest` 가 막습니다.
+
 내부 콜백(ai → server)은 다릅니다. 거기 값이 도메인 가드에 걸리면 **부르는 쪽 버그**라
 500 + ERROR가 맞습니다.
 

@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.Size
 
-data class RecordConsentRequest(@field:NotEmpty @field:Size(max = 10) @field:Valid val consents: List<ConsentItem>) {
+data class RecordConsentRequest(@field:NotEmpty @field:Size(max = 10) val consents: List<@Valid ConsentItem>) {
     data class ConsentItem(
         val documentType: ConsentDocumentType,
         @field:NotBlank @field:Size(max = ConsentVersion.MAX_VERSION_LENGTH) val version: String,
