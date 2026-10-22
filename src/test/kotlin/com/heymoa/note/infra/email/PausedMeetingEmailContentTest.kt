@@ -21,6 +21,8 @@ class PausedMeetingEmailContentTest :
             "https://heymoa.app/unsubscribe?t=tok",
             "https://api.heymoa.app/v1/mail/unsubscribe?t=tok",
         )
+        val settingsUrl = "https://heymoa.app/settings/notifications?utm_source=heymoa&utm_medium=email" +
+            "&utm_campaign=paused-meeting-reminder"
         val noteUrl = "https://heymoa.app/w/W/notes/N?utm_source=heymoa&utm_medium=email" +
             "&utm_campaign=paused-meeting-reminder"
 
@@ -35,6 +37,7 @@ class PausedMeetingEmailContentTest :
                 autoEndAt = autoEndAt,
                 noteUrl = noteUrl,
                 unsubscribe = links,
+                settingsUrl = settingsUrl,
             )
 
         val notice = MeetingAutoEndNoticeEmail(
@@ -47,6 +50,7 @@ class PausedMeetingEmailContentTest :
             businessDays = 3,
             noteUrl = noteUrl,
             unsubscribe = links,
+            settingsUrl = settingsUrl,
         )
 
         // 홍보·재방문 권유·효익·내부 처리 순서 문구가 새지 않는다(PRO-67 문구 축소 2026-10-22)
@@ -71,11 +75,15 @@ class PausedMeetingEmailContentTest :
                 reminderContent.text(reminder(autoEndAt = null)) shouldNotContain "자동 종료"
                 reminderContent.preheader(reminder(autoEndAt = null)) shouldBe "10월 20일(화) 오후 4시 20분부터 중지 상태입니다(1일째)."
             }
-            it("선택 메일 푸터에 종류 설명과 수신거부 링크를 단다 — 수신거부 링크에는 UTM 이 없다") {
+            it("선택 메일 푸터에 종류 설명과 알림 설정·수신거부 링크를 단다 — 수신거부 링크에는 UTM 이 없다") {
                 val html = reminderContent.html(reminder())
 
                 html shouldContain PausedMeetingMailText.KIND_NOTICE
                 html shouldContain """href="https://heymoa.app/unsubscribe?t=tok""""
+                html shouldContain """href="${settingsUrl.replace("&", "&amp;")}" """
+                html shouldContain ">${MailLayout.SETTINGS_LABEL}</a>"
+                reminderContent.text(reminder()) shouldContain "${MailLayout.SETTINGS_LABEL}: $settingsUrl"
+                noticeContent.html(notice) shouldContain ">${MailLayout.SETTINGS_LABEL}</a>"
                 html shouldNotContain MailLayout.REQUIRED_NOTICE
                 html shouldContain ">회의 열기</a>"
             }

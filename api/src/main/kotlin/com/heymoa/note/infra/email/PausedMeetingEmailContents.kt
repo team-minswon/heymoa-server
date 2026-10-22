@@ -17,7 +17,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * 중지 회의 리마인더(PRO-67 I17)의 제목·본문. 공통 틀 위에 그리고 선택 메일 푸터(종류 설명·회신 안내·수신거부)를 단다.
+ * 중지 회의 리마인더(PRO-67 I17)의 제목·본문. 공통 틀 위에 그리고 선택 메일 푸터(종류 설명·회신 안내·알림 설정·수신거부)를 단다.
  * 문구는 docs PRO-67 합의안 그대로다(2026-10-22 축소: 본문 문장 없이 큰 제목·예정 줄·정보 표·버튼). 재방문 권유·효익 문구는 없다.
  * 회의 제목·워크스페이스 이름은 사용자 입력이라 HTML 은 `th:text` 가 이스케이프하고, 제목줄·평문은 [singleLine] 으로 한 줄로 접는다.
  */
@@ -66,7 +66,7 @@ class PausedMeetingReminderEmailContent(private val templateEngine: SpringTempla
     private fun autoEndLine(at: Instant) = "계속 중지 상태라면 ${PausedMeetingMailText.at(at)} 이후 자동 종료될 예정입니다."
 
     private fun footer(email: PausedMeetingReminderEmail) =
-        MailFooter.Optional(email.unsubscribe.pageUrl, PausedMeetingMailText.KIND_NOTICE)
+        MailFooter.Optional(email.unsubscribe.pageUrl, email.settingsUrl, PausedMeetingMailText.KIND_NOTICE)
 
     companion object {
         const val TEMPLATE = "email/paused-meeting-reminder"
@@ -125,7 +125,7 @@ class MeetingAutoEndNoticeEmailContent(private val templateEngine: SpringTemplat
         "마지막 중지 후 ${email.businessDays}영업일이 지나 아래 회의를 자동으로 종료하고 분석을 시작했습니다."
 
     private fun footer(email: MeetingAutoEndNoticeEmail) =
-        MailFooter.Optional(email.unsubscribe.pageUrl, PausedMeetingMailText.KIND_NOTICE)
+        MailFooter.Optional(email.unsubscribe.pageUrl, email.settingsUrl, PausedMeetingMailText.KIND_NOTICE)
 
     companion object {
         const val TEMPLATE = "email/meeting-auto-end-notice"

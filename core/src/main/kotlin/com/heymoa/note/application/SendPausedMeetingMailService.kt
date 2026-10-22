@@ -164,6 +164,8 @@ class SendPausedMeetingMailService(
             PausedMeetingFollowupHandler.mailKind(kind),
         )
         val links = unsubscribe.links(requireNotNull(user.id), PausedMeetingFollowupHandler.notificationKind(kind))
+        val settingsUrl =
+            WebLinks.fromMail(WebLinks.notificationSettings(web.baseUrl), PausedMeetingFollowupHandler.mailKind(kind))
         return when (kind) {
             FollowupMail.REMINDER -> PausedMeetingReminderEmail(
                 followupId = row.id,
@@ -176,6 +178,7 @@ class SendPausedMeetingMailService(
                 autoEndAt = if (announced) maxOf(row.autoEndDueAt, handler.autoEndFloor(now)) else null,
                 noteUrl = noteUrl,
                 unsubscribe = links,
+                settingsUrl = settingsUrl,
             )
 
             FollowupMail.NOTICE -> MeetingAutoEndNoticeEmail(
@@ -188,6 +191,7 @@ class SendPausedMeetingMailService(
                 businessDays = properties.autoEndBusinessDays,
                 noteUrl = noteUrl,
                 unsubscribe = links,
+                settingsUrl = settingsUrl,
             )
         }
     }

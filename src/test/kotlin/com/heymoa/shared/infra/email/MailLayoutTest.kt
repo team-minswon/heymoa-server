@@ -45,6 +45,7 @@ class MailLayoutTest :
         val engine = emailTemplateEngine()
 
         val kindNotice = "중지된 회의를 알려 드리는 HeyMoa 메일입니다."
+        val settingsUrl = "https://heymoa.app/settings/notifications?utm_source=heymoa&utm_medium=email&utm_campaign=x"
         val afterAction = "종료된 회의에는 이어서 녹음할 수 없습니다."
 
         fun render(footer: MailFooter, afterAction: String? = null) = engine.process(
@@ -62,26 +63,33 @@ class MailLayoutTest :
             it("끌 수 없는 안내를 적고 버튼 말고는 링크가 없다 — 설정·수신거부 링크를 두지 않는다") {
                 html shouldContain MailLayout.REQUIRED_NOTICE
                 html shouldNotContain MailLayout.UNSUBSCRIBE_LABEL
+                html shouldNotContain MailLayout.SETTINGS_LABEL
                 hrefs(html) shouldBe listOf("https://heymoa.app/x?utm_source=heymoa")
             }
         }
 
         describe("선택 메일 푸터") {
-            val html = render(MailFooter.Optional("https://api.heymoa.app/v1/unsubscribe?t=tok", kindNotice))
+            val html =
+                render(MailFooter.Optional("https://api.heymoa.app/v1/unsubscribe?t=tok", settingsUrl, kindNotice))
 
-            it("수신거부 링크를 받은 그대로 렌더하고 UTM 을 붙이지 않는다") {
+            it("알림 설정·수신거부 링크를 받은 그대로 렌더한다 — 수신거부에는 UTM 을 붙이지 않는다") {
                 html shouldContain MailLayout.UNSUBSCRIBE_LABEL
+                html shouldContain MailLayout.SETTINGS_LABEL
                 html shouldNotContain MailLayout.REQUIRED_NOTICE
-                hrefs(html) shouldBe
-                    listOf("https://heymoa.app/x?utm_source=heymoa", "https://api.heymoa.app/v1/unsubscribe?t=tok")
+                hrefs(html).map { it.replace("&amp;", "&") } shouldBe listOf(
+                    "https://heymoa.app/x?utm_source=heymoa",
+                    settingsUrl,
+                    "https://api.heymoa.app/v1/unsubscribe?t=tok",
+                )
             }
             it("종류 설명 → 회신 안내 → 수신거부 링크 순서다 — 무슨 메일인지 읽은 뒤에 끄는 링크가 나온다") {
                 html.indexOf(kindNotice) shouldBeLessThan html.indexOf(MailLayout.NO_REPLY_NOTICE)
-                html.indexOf(MailLayout.NO_REPLY_NOTICE) shouldBeLessThan html.indexOf(MailLayout.UNSUBSCRIBE_LABEL)
+                html.indexOf(MailLayout.NO_REPLY_NOTICE) shouldBeLessThan html.indexOf(MailLayout.SETTINGS_LABEL)
+                html.indexOf(MailLayout.SETTINGS_LABEL) shouldBeLessThan html.indexOf(MailLayout.UNSUBSCRIBE_LABEL)
             }
             it("종류 설명은 한 문장만 받는다 — 푸터가 홍보 자리가 되지 않게") {
                 shouldThrow<IllegalArgumentException> {
-                    MailFooter.Optional("https://u", "알림 메일입니다. 새 기능도 써 보세요.")
+                    MailFooter.Optional("https://u", settingsUrl, "알림 메일입니다. 새 기능도 써 보세요.")
                 }
             }
         }
@@ -92,7 +100,12 @@ class MailLayoutTest :
 
             it("보낸 사람·회신 문장만 적고 발신 전용·필수 안내·수신거부가 없다 — 회신을 받고, 외부인이 받을 수 있다") {
                 html shouldContain "<span>홍길동님이 보낸 메일입니다.</span><br><span>회신하면 홍길동님에게 전달됩니다.</span>"
-                listOf(MailLayout.NO_REPLY_NOTICE, MailLayout.REQUIRED_NOTICE, MailLayout.UNSUBSCRIBE_LABEL)
+                listOf(
+                    MailLayout.NO_REPLY_NOTICE,
+                    MailLayout.REQUIRED_NOTICE,
+                    MailLayout.UNSUBSCRIBE_LABEL,
+                    MailLayout.SETTINGS_LABEL,
+                )
                     .forEach { html shouldNotContain it }
                 MailLayout.textFooter(footer) shouldBe "---\n홍길동님이 보낸 메일입니다.\n회신하면 홍길동님에게 전달됩니다."
             }
@@ -155,7 +168,7 @@ class MailLayoutTest :
 
                 names shouldContainExactlyInAnyOrder setOf(
                     "title", "body", "preheader", "actionUrl", "actionLabel", "afterAction",
-                    "footerLines", "unsubscribeUrl", "unsubscribeLabel",
+                    "footerLines", "unsubscribeUrl", "unsubscribeLabel", "settingsUrl", "settingsLabel",
                     // 푸터 문장 반복의 지역 변수
                     "line", "at",
                 )
@@ -163,7 +176,7 @@ class MailLayoutTest :
         }
 
         describe("Outlook·다크 모드·줄바꿈") {
-            val html = render(MailFooter.Optional("https://api.heymoa.app/u?t=1", kindNotice), afterAction)
+            val html = render(MailFooter.Optional("https://api.heymoa.app/u?t=1", settingsUrl, kindNotice), afterAction)
 
             it("Outlook 은 VML 버튼을 보고, 같은 주소·문구를 이스케이프해 싣는다") {
                 val quoted = engine.process(
@@ -226,9 +239,12 @@ class MailLayoutTest :
             it("필수 메일은 링크 없이 안내만 적는다") {
                 MailLayout.textFooter(MailFooter.Required) shouldNotContain "http"
             }
-            it("선택 메일은 HTML 과 같은 순서로 종류 설명·회신 안내·수신거부 주소를 적는다") {
-                MailLayout.textFooter(MailFooter.Optional("https://api.heymoa.app/u?t=1", kindNotice)) shouldBe
-                    "---\n$kindNotice\n${MailLayout.NO_REPLY_NOTICE}\n${MailLayout.UNSUBSCRIBE_LABEL}: https://api.heymoa.app/u?t=1"
+            it("선택 메일은 HTML 과 같은 순서로 종류 설명·회신 안내·알림 설정·수신거부 주소를 적는다") {
+                MailLayout.textFooter(
+                    MailFooter.Optional("https://api.heymoa.app/u?t=1", settingsUrl, kindNotice),
+                ) shouldBe
+                    "---\n$kindNotice\n${MailLayout.NO_REPLY_NOTICE}\n${MailLayout.SETTINGS_LABEL}: $settingsUrl\n" +
+                    "${MailLayout.UNSUBSCRIBE_LABEL}: https://api.heymoa.app/u?t=1"
             }
         }
     })
