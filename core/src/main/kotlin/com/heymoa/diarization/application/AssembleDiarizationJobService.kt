@@ -174,19 +174,7 @@ class AssembleDiarizationJobService(
             use = { flac -> store.upload(key, flac) },
         )
         if (!state.recordMerged(claimed.jobId, claimed.owner, key, samples)) {
-            // 조립 중 노트가 지워졌다. 두 번째 정리보다 늦게 올린 합본이면 여기서 안 지우면 고아로 남는다
-            if (!state.exists(claimed.jobId)) {
-                store.delete(key)
-                log.info(
-                    "합본 삭제 완료: jobId={}, noteId={}, key={}, reason=note_deleted",
-                    claimed.jobId,
-                    claimed.noteId,
-                    key,
-                )
-                return
-            }
-            // 조립이 lease 를 넘겨 남이 다시 집었다. 여기서 제출하면 같은 회의를 두 번 낸다
-            log.warn("화자 분리 제출 건너뜀: jobId={}, owner={}, reason=lease_lost", claimed.jobId, claimed.owner)
+            skipSubmit(claimed, key)
             return
         }
         log.info(
@@ -205,11 +193,28 @@ class AssembleDiarizationJobService(
             webhook = properties.pyannote.webhookUrl,
             options = options,
         )
+        // 합본 기록 뒤 서명하는 사이 노트가 지워졌으면 삭제된 회의 녹음을 업체에 내보내게 된다(APP-1390).
+        // 확인 뒤 제출 사이의 창은 남는다 -- 아래 recordSubmitted 실패 분기가 받는다
+        if (!state.holdsLease(claimed.jobId, claimed.owner)) {
+            skipSubmit(claimed, key)
+            return
+        }
         // 여기부터는 업체가 받았을 수 있다. 끊겨도 다시 내지 않는다
         attempt.submitStarted = true
         val response = api.diarize(request)
         // **응답을 받은 다음 줄에서 쓴다.**
         if (!state.recordSubmitted(claimed.jobId, claimed.owner, response.jobId)) {
+            // 제출 도중 노트가 지워졌다. 사용자의 정상 삭제라 알람이 아니다. 업체 쪽 결과는 받을 곳이 없어 버려진다
+            if (!state.exists(claimed.jobId)) {
+                store.delete(key)
+                log.info(
+                    "화자 분리 제출 기록 건너뜀: jobId={}, noteId={}, providerJobId={}, reason=note_deleted",
+                    claimed.jobId,
+                    claimed.noteId,
+                    response.jobId,
+                )
+                return
+            }
             // 업체는 이미 받았다. 이 제출의 결과는 받을 곳이 없고 과금은 나간다 -- 사람이 봐야 한다
             log.error(
                 "화자 분리 제출 기록 실패: jobId={}, owner={}, providerJobId={}",
@@ -225,6 +230,24 @@ class AssembleDiarizationJobService(
             options.maxSpeakers,
             Duration.between(submittedAt, clock.instant()).toMillis(),
         )
+    }
+
+    /**
+     * 제출하지 않고 끝낸다. 노트가 지워졌으면 합본을 지운다 -- 두 번째 정리보다 늦게 올린 합본이면 여기서 안 지우면 고아로 남는다.
+     * 잡이 남아 있으면 조립이 lease 를 넘겨 남이 다시 집은 것이고, 여기서 제출하면 같은 회의를 두 번 낸다.
+     */
+    private fun skipSubmit(claimed: DiarizationJobStateHandler.Claimed, key: String) {
+        if (!state.exists(claimed.jobId)) {
+            store.delete(key)
+            log.info(
+                "합본 삭제 완료: jobId={}, noteId={}, key={}, reason=note_deleted",
+                claimed.jobId,
+                claimed.noteId,
+                key,
+            )
+            return
+        }
+        log.warn("화자 분리 제출 건너뜀: jobId={}, owner={}, reason=lease_lost", claimed.jobId, claimed.owner)
     }
 
     /** 올렸는지 모르므로 무조건 지운다(없는 키도 성공). 못 지우면 두 번째 정리가 줍는다. */
