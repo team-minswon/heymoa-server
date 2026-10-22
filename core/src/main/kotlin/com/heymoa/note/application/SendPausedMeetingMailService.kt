@@ -13,6 +13,7 @@ import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.WebLinks
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.email.EmailMessage
 import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
@@ -29,12 +30,16 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
 
-/** 큐에서 받은 중지 회의 메일 한 통. [queuedAt] 은 접수 표식이다 — 행의 표식과 다르면 이미 처리된 중복 배달이다. */
+/**
+ * 큐에서 받은 중지 회의 메일 한 통. [queuedAt] 은 접수 표식이다 — 행의 표식과 다르면 이미 처리된 중복 배달이다.
+ * [eventId] 는 아웃박스 행 id 로, 접수 로그·큐 처리 로그와 이 소비 로그를 잇는 데만 쓴다.
+ */
 data class SendPausedMeetingMailCommand(
     val kind: FollowupMail,
     val followupId: String,
     val noteId: String,
     val queuedAt: Instant,
+    val eventId: Long? = null,
 )
 
 /**
@@ -82,10 +87,11 @@ class SendPausedMeetingMailService(
             mail.queuedAt != command.queuedAt
         ) {
             log.info(
-                "중지 회의 메일 발송 건너뜀: noteId={}, followupId={}, kind={}, reason=already_handled",
+                "중지 회의 메일 발송 건너뜀: noteId={}, followupId={}, kind={}, eventId={}, reason=already_handled",
                 command.noteId,
                 command.followupId,
-                kind,
+                PausedMeetingFollowupHandler.mailKind(kind),
+                command.eventId,
             )
             return
         }
@@ -134,29 +140,28 @@ class SendPausedMeetingMailService(
             rejected(locked, kind, e, flag, announced, now, userId)
             return
         } catch (e: Exception) {
+            // 실패 줄은 SesEmailSender 가 referenceId(=followupId)로 한 번 남긴다. 여기서는 세기만 하고 던진다
             mailMetrics.failed(email.kind)
-            log.warn(
-                "중지 회의 메일 발송 실패: noteId={}, followupId={}, kind={}, exception={}",
+            throw e
+        }
+        // SES 는 이미 받았다. 마감 커밋이 실패하면 재배달이 한 통 더 보낼 수 있다(표식은 보낸 뒤에 찍는다)
+        mailMetrics.sent(email.kind)
+        handler.settle(locked, kind, FollowupMailStatus.SENT, null, now, flag, announced)
+        afterCommit {
+            log.info(
+                "중지 회의 메일 발송 완료: noteId={}, followupId={}, kind={}, eventId={}, userId={}, idleDays={}, " +
+                    "announced={}, late={}",
                 locked.row.noteId,
                 locked.row.id,
                 email.kind,
-                e.javaClass.simpleName,
+                command.eventId,
+                userId,
+                PausedMeetingFollowup.idleDays(locked.row.pausedAt, now),
+                announced,
+                // 늦은 리마인더(행이 생길 때 이미 기한이 지남)인가. 제품 사건의 `late` 와 같은 판정입니다
+                kind == FollowupMail.REMINDER && locked.row.createdAt.isAfter(locked.row.reminderDueAt),
             )
-            throw e
         }
-        mailMetrics.sent(email.kind)
-        handler.settle(locked, kind, FollowupMailStatus.SENT, null, now, flag, announced)
-        log.info(
-            "중지 회의 메일 발송 완료: noteId={}, followupId={}, kind={}, userId={}, idleDays={}, announced={}, late={}",
-            locked.row.noteId,
-            locked.row.id,
-            email.kind,
-            userId,
-            PausedMeetingFollowup.idleDays(locked.row.pausedAt, now),
-            announced,
-            // 늦은 리마인더(행이 생길 때 이미 기한이 지남)인가. 제품 사건의 `late` 와 같은 판정입니다
-            kind == FollowupMail.REMINDER && locked.row.createdAt.isAfter(locked.row.reminderDueAt),
-        )
         productEvents.record(sentEvent(locked, kind, userId, now))
     }
 
@@ -212,15 +217,8 @@ class SendPausedMeetingMailService(
         val mailKind = PausedMeetingFollowupHandler.mailKind(kind)
         mailMetrics.failed(mailKind)
         if (!e.byRecipient) {
+            // 거절 줄(errorCode)은 SesEmailSender 가 referenceId(=followupId)로 한 번 남긴다
             metrics.mailRejected(mailKind.name, MeetingFollowupMetrics.REJECT_REQUEST_OR_CONTENT)
-            log.warn(
-                "중지 회의 메일 발송 거절: noteId={}, followupId={}, kind={}, reason={}, errorCode={}",
-                locked.row.noteId,
-                locked.row.id,
-                mailKind,
-                MeetingFollowupMetrics.REJECT_REQUEST_OR_CONTENT,
-                e.errorCode,
-            )
             throw e
         }
         metrics.mailRejected(mailKind.name, MeetingFollowupMetrics.REJECT_RECIPIENT_INVALID)
@@ -241,28 +239,32 @@ class SendPausedMeetingMailService(
     private fun defer(locked: Locked, kind: FollowupMail, until: Instant, reason: String, now: Instant) {
         val mail = requireNotNull(locked.row.mail(kind))
         followups.update(locked.row.withMail(kind, mail.deferred(until, reason)), now)
-        metrics.mailDeferred(PausedMeetingFollowupHandler.mailKind(kind).name, reason)
-        log.info(
-            "중지 회의 메일 이월 완료: noteId={}, followupId={}, kind={}, reason={}",
-            locked.row.noteId,
-            locked.row.id,
-            PausedMeetingFollowupHandler.mailKind(kind),
-            reason,
-        )
+        afterCommit {
+            metrics.mailDeferred(PausedMeetingFollowupHandler.mailKind(kind).name, reason)
+            log.info(
+                "중지 회의 메일 이월 완료: noteId={}, followupId={}, kind={}, reason={}",
+                locked.row.noteId,
+                locked.row.id,
+                PausedMeetingFollowupHandler.mailKind(kind),
+                reason,
+            )
+        }
     }
 
     /** 보류. 행은 그대로 두고 접수 표식만 지워 다음 틱이 다시 판정하게 한다. */
     private fun hold(locked: Locked, kind: FollowupMail, reason: String, now: Instant) {
         val mail = requireNotNull(locked.row.mail(kind))
         followups.update(locked.row.withMail(kind, mail.released()), now)
-        metrics.mailHeld(PausedMeetingFollowupHandler.mailKind(kind).name, reason)
-        log.info(
-            "중지 회의 메일 보류 완료: noteId={}, followupId={}, kind={}, reason={}",
-            locked.row.noteId,
-            locked.row.id,
-            PausedMeetingFollowupHandler.mailKind(kind),
-            reason,
-        )
+        afterCommit {
+            metrics.mailHeld(PausedMeetingFollowupHandler.mailKind(kind).name, reason)
+            log.info(
+                "중지 회의 메일 보류 완료: noteId={}, followupId={}, kind={}, reason={}",
+                locked.row.noteId,
+                locked.row.id,
+                PausedMeetingFollowupHandler.mailKind(kind),
+                reason,
+            )
+        }
     }
 
     private fun sentEvent(locked: Locked, kind: FollowupMail, userId: String, now: Instant): ProductEvent {

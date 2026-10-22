@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicReference
  * 중지 회의 후속 스캔의 계측 (PRO-67). 레지스트리를 [Metrics.globalRegistry] 에서 잡는 이유는 [OutboxMetrics] 와 같다.
  *
  * 「스케줄러가 돌지 않는다」는 [SCAN_SINCE_SUCCESS] 가, 「돌고 있는데 처리하지 못한다」는 [REMINDER_OVERDUE_ROWS] 가 가른다.
+ * 접수한 뒤 소비되지 않는 행(큐·소비자가 멈춤)은 [REMINDER_STALE_QUEUED_ROWS] 가 센다 — 앞의 둘은 접수 전 행만 센다.
  * 둘 다 있어야 경보가 둘을 구분한다. 라벨은 사유 코드뿐이고 노트·사용자 id 는 싣지 않는다.
  */
 @Component
@@ -23,6 +24,7 @@ class MeetingFollowupMetrics(private val clock: Clock) {
     private val lastSuccessAt = AtomicReference(clock.instant())
     private val overdueRows = AtomicLong()
     private val oldestOverdueDueAt = AtomicReference<Instant?>(null)
+    private val staleQueuedRows = AtomicLong()
     private val excluded = AtomicReference<Map<String, Long>>(emptyMap())
     private val dryRunCandidates = AtomicLong()
     private val dryRunUsers = AtomicLong()
@@ -35,6 +37,9 @@ class MeetingFollowupMetrics(private val clock: Clock) {
         gauge(REMINDER_OVERDUE_ROWS, "기한이 지났는데 접수되지 않은 열린 리마인더 행 수") { overdueRows.get().toDouble() }
         gauge(REMINDER_OLDEST_AGE, "기한이 지난 PENDING 리마인더 중 가장 오래 기다린 행의 나이(초)") {
             oldestOverdueDueAt.get()?.let { Duration.between(it, clock.instant()).toMillis() / 1000.0 } ?: 0.0
+        }
+        gauge(REMINDER_STALE_QUEUED_ROWS, "접수 표식이 재시도 기한보다 오래 남은 열린 리마인더 행 수(큐에 넣었는데 소비되지 않음)") {
+            staleQueuedRows.get().toDouble()
         }
         gauge(DRY_RUN_CANDIDATES, "시험 모드에서 행을 만들었을 후보 수") { dryRunCandidates.get().toDouble() }
         gauge(DRY_RUN_USERS, "시험 모드에서 리마인더를 받았을 사용자 수") { dryRunUsers.get().toDouble() }
@@ -65,9 +70,10 @@ class MeetingFollowupMetrics(private val clock: Clock) {
 
     fun scanSucceeded(at: Instant) = lastSuccessAt.set(at)
 
-    fun backlog(overdueCount: Long, oldestDueAt: Instant?) {
+    fun backlog(overdueCount: Long, oldestDueAt: Instant?, staleQueuedCount: Long) {
         overdueRows.set(overdueCount)
         oldestOverdueDueAt.set(oldestDueAt)
+        staleQueuedRows.set(staleQueuedCount)
     }
 
     fun excluded(counts: Map<String, Long>) = excluded.set(counts.toMap())
@@ -118,6 +124,7 @@ class MeetingFollowupMetrics(private val clock: Clock) {
         const val SCAN_SINCE_SUCCESS = "meeting_followup.scan.since_success_seconds"
         const val SCAN_EXCLUDED = "meeting_followup.scan.excluded"
         const val REMINDER_OVERDUE_ROWS = "meeting_followup.reminder.overdue.rows"
+        const val REMINDER_STALE_QUEUED_ROWS = "meeting_followup.reminder.queued.stale.rows"
         const val REMINDER_OLDEST_AGE = "meeting_followup.reminder.pending.oldest_age_seconds"
         const val DRY_RUN_CANDIDATES = "meeting_followup.dry_run.candidates"
         const val DRY_RUN_USERS = "meeting_followup.dry_run.users"

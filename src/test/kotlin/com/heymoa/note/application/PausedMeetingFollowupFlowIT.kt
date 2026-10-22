@@ -1,5 +1,6 @@
 package com.heymoa.note.application
 
+import ch.qos.logback.classic.Level
 import com.heymoa.analysis.application.AutoEndPausedMeetingService
 import com.heymoa.analysis.application.EndMeetingHandler
 import com.heymoa.note.domain.BusinessDays
@@ -25,6 +26,8 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.log.LogCapture
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
@@ -36,6 +39,8 @@ import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.WorkspaceMemberRepository
 import com.heymoa.workspace.application.WorkspaceRepository
 import io.micrometer.core.instrument.Metrics
+import io.mockk.every
+import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -86,11 +91,13 @@ class PausedMeetingFollowupFlowIT(
     private val pausedAt = kst("2026-10-20T16:20")
     private val live = properties.copy(dryRun = false)
     private val queued = mutableListOf<OutboxEvent>()
+    private var outboxFailing = false
 
     @BeforeEach
     fun clear() {
         sender.reset()
         queued.clear()
+        outboxFailing = false
     }
 
     @Test
@@ -131,6 +138,80 @@ class PausedMeetingFollowupFlowIT(
     }
 
     @Test
+    fun `접수 로그는 아웃박스 eventId 를 싣고 소비 로그가 같은 eventId 로 이어진다`() {
+        flags(produce = true, consume = true)
+        val f = paused()
+
+        val queuedLine = LogCapture(QueuePausedMeetingMailsService::class).use { logs ->
+            queue(live)()
+            logs.lines("중지 회의 메일 접수 완료").first { it.contains("followupId=") }
+        }
+        val row = rowOf(f)
+        val eventId = EVENT_ID_BASE + queued.size
+        assertThat(queuedLine).contains("followupId=${row.id}", "eventId=$eventId")
+
+        val sentLine = LogCapture(SendPausedMeetingMailService::class).use { logs ->
+            send(command(row.id, f, requireNotNull(row.reminder.queuedAt)).copy(eventId = eventId))
+            logs.lines("중지 회의 메일 발송 완료").single()
+        }
+        assertThat(sentLine).contains("followupId=${row.id}", "eventId=$eventId")
+    }
+
+    @Test
+    fun `커밋하지 못한 행은 접수 건수·지표·완료 줄에 들지 않고 같은 실패는 틱마다 다시 찍지 않는다`() {
+        flags(produce = true)
+        val f = paused()
+        outboxFailing = true
+
+        MeterCapture().use { meters ->
+            LogCapture(QueuePausedMeetingMailsService::class).use { logs ->
+                val service = queue(live)
+                assertThat(service()).isZero()
+                assertThat(service()).isZero()
+
+                assertThat(logs.lines("중지 회의 메일 접수 실패", Level.WARN)).hasSize(1)
+                assertThat(logs.lines("중지 회의 메일 접수 완료")).isEmpty()
+                assertThat(meters.counter(MeetingFollowupMetrics.MAIL_QUEUED)).isZero()
+                assertThat(rowOf(f).reminder.queuedAt).isNull()
+
+                // 성공하면 기억을 지우고, 다시 실패하면 다시 찍는다
+                outboxFailing = false
+                assertThat(service()).isEqualTo(1)
+                assertThat(meters.counter(MeetingFollowupMetrics.MAIL_QUEUED)).isEqualTo(1.0)
+                jdbc.update(
+                    "update paused_meeting_followups set reminder_queued_at = null where id = ?",
+                    rowOf(f).id,
+                )
+                outboxFailing = true
+                service()
+                assertThat(logs.lines("중지 회의 메일 접수 실패", Level.WARN)).hasSize(2)
+            }
+        }
+    }
+
+    @Test
+    fun `자동 종료가 같은 행에서 계속 실패하면 첫 틱만 찍는다`() {
+        flags(produce = true, consume = true, autoEnd = true)
+        val f = paused()
+        settledReminder(f, announced = true, due = now.minusSeconds(60))
+        val failing = mockk<EndMeetingHandler>()
+        every { failing.end(any()) } throws IllegalStateException("종료 실패")
+        val service = autoEnd(live, end = failing)
+
+        MeterCapture().use { meters ->
+            LogCapture(AutoEndPausedMeetingService::class).use { logs ->
+                assertThat(service()).isZero()
+                assertThat(service()).isZero()
+
+                assertThat(logs.lines("회의 자동 종료 실패", Level.WARN)).hasSize(1)
+                assertThat(logs.lines("회의 자동 종료 완료")).isEmpty()
+                assertThat(meters.counter(MeetingFollowupMetrics.AUTO_END_ENDED)).isZero()
+            }
+        }
+        assertThat(rowOf(f).autoEndStatus.name).isEqualTo("PENDING")
+    }
+
+    @Test
     fun `예고된 회의는 확정한 기한이 든 예정 줄을 싣고 보낸 뒤 마감하고 기한을 올린다`() {
         flags(produce = true, consume = true, autoEnd = true)
         val f = paused()
@@ -161,7 +242,18 @@ class PausedMeetingFollowupFlowIT(
         val f = paused()
         val row = queueOne(f)
 
-        send(command(row.id, f, requireNotNull(row.reminder.queuedAt)))
+        MeterCapture().use { meters ->
+            LogCapture(PausedMeetingFollowupHandler::class).use { logs ->
+                send(command(row.id, f, requireNotNull(row.reminder.queuedAt)))
+
+                // 자동 종료 틱은 PENDING 만 보므로 이 전이는 리마인더 마감이 센다
+                assertThat(
+                    meters.counter(MeetingFollowupMetrics.AUTO_END_SKIPPED, "reason", "not_announced"),
+                ).isEqualTo(1.0)
+                assertThat(logs.lines("회의 자동 종료 건너뜀").single())
+                    .contains("followupId=${row.id}", "reason=not_announced")
+            }
+        }
 
         assertThat((sender.sent.single() as PausedMeetingReminderEmail).autoEndAt).isNull()
         val after = rowOf(f)
@@ -525,19 +617,23 @@ class PausedMeetingFollowupFlowIT(
         followups,
         handler(props),
         FollowupFlagsHandler(followups, props),
-        RecordingOutbox(queued),
+        RecordingOutbox(queued) { outboxFailing },
         props,
         metrics,
         transactionTemplate,
         Clock.fixed(at, SERVICE_ZONE),
     )
 
-    private fun autoEnd(props: MeetingFollowupProperties, at: Instant = now) = AutoEndPausedMeetingService(
+    private fun autoEnd(
+        props: MeetingFollowupProperties,
+        at: Instant = now,
+        end: EndMeetingHandler = endMeetingHandler,
+    ) = AutoEndPausedMeetingService(
         followups,
         handler(props),
         FollowupFlagsHandler(followups, props),
         requesters,
-        endMeetingHandler,
+        end,
         props,
         metrics,
         productEvents,
@@ -675,9 +771,34 @@ class PausedMeetingFollowupFlowIT(
 
     private fun kst(text: String): Instant = LocalDateTime.parse(text).atZone(SERVICE_ZONE).toInstant()
 
-    /** 저장만 기록한다. 실제 저장소는 커밋 직후 발행을 걸어 소비자 빈이 행을 건드린다. */
-    private class RecordingOutbox(private val saved: MutableList<OutboxEvent>) : OutboxEventRepository {
-        override fun save(event: OutboxEvent): OutboxEvent = event.also { saved += it }
+    private companion object {
+        const val EVENT_ID_BASE = 7_000L
+    }
+
+    /**
+     * 저장만 기록하고 일련 번호를 붙여 돌려준다. 실제 저장소는 커밋 직후 발행을 걸어 소비자 빈이 행을 건드린다.
+     * [failing] 이 참이면 저장에서 던져 그 행의 트랜잭션을 롤백한다.
+     */
+    private class RecordingOutbox(private val saved: MutableList<OutboxEvent>, private val failing: () -> Boolean) :
+        OutboxEventRepository {
+        override fun save(event: OutboxEvent): OutboxEvent {
+            check(!failing()) { "아웃박스 저장 실패" }
+            saved += event
+            return OutboxEvent.restore(
+                EVENT_ID_BASE + saved.size,
+                event.eventType,
+                event.groupKey,
+                event.aggregateId,
+                event.payload,
+                event.status,
+                event.retryCount,
+                event.lastError,
+                event.nextAttemptAt,
+                event.publishedAt,
+                Instant.EPOCH,
+                Instant.EPOCH,
+            )
+        }
 
         override fun claimPending(now: Instant, limit: Int) = emptyList<OutboxEvent>()
 
