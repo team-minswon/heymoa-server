@@ -38,6 +38,7 @@ import com.heymoa.diarization.application.exception.SpeakerLabelNotFoundExceptio
 import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundException
 import com.heymoa.eventstream.application.exception.EventStreamCapacityExceededException
 import com.heymoa.eventstream.application.exception.EventStreamConnectionLimitExceededException
+import com.heymoa.feedback.application.exception.FeedbackNotFoundException
 import com.heymoa.feedback.application.exception.FeedbackRateLimitedException
 import com.heymoa.integration.application.exception.IntegrationNotFoundException
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
@@ -356,6 +357,8 @@ class GlobalExceptionHandler {
         is NoteShareMailMessageTooLongException -> AppErrorType.SHARE_MAIL_MESSAGE_TOO_LONG
 
         is FeedbackRateLimitedException -> AppErrorType.FEEDBACK_RATE_LIMITED
+
+        is FeedbackNotFoundException -> AppErrorType.FEEDBACK_NOT_FOUND
 
         is NoteShareMailRateLimitedException -> AppErrorType.SHARE_MAIL_RATE_LIMITED
 

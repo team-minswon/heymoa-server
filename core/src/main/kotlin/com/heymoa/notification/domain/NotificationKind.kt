@@ -38,4 +38,15 @@ enum class NotificationKind(val policy: NotificationPolicy) {
         )
             .copy(defaultOn = setOf(EMAIL), settingOwner = MEETING_PAUSED_REMINDER),
     ),
+
+    // 운영자가 문의에 답변을 등록했다(APP-1398). 기본값 규칙의 두 번째 명시 예외: 사용자가 먼저 물은 것의 답이라 메일도 기본 켜짐이다
+    INQUIRY_ANSWERED(
+        NotificationPolicy.optional(
+            Category.SUPPORT,
+            Nature.INFORMATIONAL,
+            setOf(WEB, EMAIL),
+            MailKind.INQUIRY_ANSWERED,
+        )
+            .copy(defaultOn = setOf(WEB, EMAIL)),
+    ),
 }

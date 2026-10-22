@@ -269,6 +269,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "메일을 너무 자주 보냈습니다. 잠시 후 다시 시도해 주세요.",
         "You're sending emails too often. Please try again in a moment.",
     ),
+
+    // 운영자가 아닌 사람의 답변 등록도 이 404 다(APP-1398) — 운영자 API 가 있다는 것을 드러내지 않는다
+    FEEDBACK_NOT_FOUND(HttpStatus.NOT_FOUND, "문의를 찾을 수 없습니다.", "We couldn't find this inquiry."),
     FEEDBACK_RATE_LIMITED(
         HttpStatus.TOO_MANY_REQUESTS,
         "문의를 너무 자주 보냈습니다. 잠시 후 다시 시도해 주세요.",

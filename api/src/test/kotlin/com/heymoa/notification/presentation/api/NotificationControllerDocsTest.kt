@@ -281,6 +281,7 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
                                     "자동 종료 전 중지된 영업일 수(자동 종료일 때만)",
                                     null,
                                 ),
+                                payloadField("feedbackId", JsonFieldType.STRING, "답변이 등록된 문의 식별자(문의 답변 알림)", null),
                                 fieldWithPath("data.unreadCount")
                                     .description(
                                         "읽지 않은 알림 개수. **목록과 같은 기준**으로 센다(schema 표식 포함) - " +

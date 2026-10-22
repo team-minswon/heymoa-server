@@ -1,6 +1,10 @@
 package com.heymoa.shared.infra.email
 
+import com.heymoa.shared.domain.SERVICE_ZONE
 import org.thymeleaf.context.Context
+import java.time.Instant
+import java.time.format.TextStyle
+import java.util.Locale
 
 /**
  * 모든 메일이 함께 쓰는 틀 `templates/email/layout.html` 의 값입니다(APP-1304). 종류별 템플릿은 본문 자리만 채우고,
@@ -74,6 +78,17 @@ object MailLayout {
         require(!SENTENCE_END.containsMatchIn(value.trimEnd().dropLast(1))) {
             "$name 은 한 문장이어야 합니다: $value"
         }
+    }
+
+    /** `10월 23일(금) 오후 4시 20분`(KST). 정각이면 분을 생략한다. 날짜를 사람이 세지 않게 요일까지 적는다. */
+    fun at(instant: Instant): String {
+        val at = instant.atZone(SERVICE_ZONE)
+        val meridiem = if (at.hour < 12) "오전" else "오후"
+        // 12시간제에서 자정과 정오는 둘 다 12다
+        val hour = if (at.hour % 12 == 0) 12 else at.hour % 12
+        val minute = if (at.minute == 0) "" else " ${at.minute}분"
+        val day = at.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.KOREAN)
+        return "${at.monthValue}월 ${at.dayOfMonth}일($day) $meridiem ${hour}시$minute"
     }
 
     private val SENTENCE_END = Regex("""[.!?。]""")

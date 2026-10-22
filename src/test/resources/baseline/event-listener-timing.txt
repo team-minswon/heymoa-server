@@ -68,6 +68,7 @@ afterCommit | AcceptWorkspaceInvitationByTokenService#invoke | tx=ANNOT
 afterCommit | AcceptWorkspaceInvitationService#invoke | tx=ANNOT
 afterCommit | CreateWorkspaceInvitationService#invoke | tx=ANNOT
 afterCommit | CreateWorkspaceInvitationService#invoke | tx=ANNOT
+afterCommit | RegisterFeedbackAnswerService#invoke | tx=ANNOT
 afterCommit | InvitationPendingHandler#require | tx=UNDECLARED(헬퍼 계약 - 호출 서비스의 트랜잭션 안이면 커밋 뒤 안 롤백이면 안 돔, 지표라 되돌릴 것이 없음)
 afterCommit | ResolveOAuthUserHandler#resolve | tx=ANNOT
 # 로그인 성공 로그만 커밋 뒤로 옮깁니다. 리스너 순서에 영향이 없고 단순 로그이므로 재시도하지 않습니다(APP-1351).
@@ -119,6 +120,7 @@ publish | ApproveMeetingReviewHandler#invoke | MeetingReviewConfirmedEvent | tx=
 publish | CaptureMeetingAnalysisRequestHandler#capture | MeetingAnalysisRequestCapturedEvent | tx=UNDECLARED(private 이고 호출자 invoke·automatic·retryable 이 @Transactional(REQUIRES_NEW))
 publish | CreateDiarizationJobOnMeetingEnd#createIfAudioRetained | DiarizationJobCreatedEvent | tx=UNDECLARED(SYNC 리스너가 부르는 연쇄 발행이라 종료·봉인 이벤트를 낸 트랜잭션 안. 받는 쪽은 커밋 뒤 조립 깨움)
 publish | CreateWorkspaceInvitationService#invoke | NotificationRequested | tx=ANNOT
+publish | RegisterFeedbackAnswerService#notify | NotificationRequested | tx=UNDECLARED(private 이고 @Transactional invoke 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 답변 등록과 같은 트랜잭션에서 행을 넣는다)
 publish | CreateWorkspaceService#invoke | WorkspaceCreatedEvent | tx=ANNOT
 publish | DiarizationJobStateHandler#finish | DiarizationFailedEvent | tx=ANNOT
 publish | DiarizationJobStateHandler#interrupted | DiarizationFailedEvent | tx=ANNOT

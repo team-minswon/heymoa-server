@@ -1,5 +1,8 @@
 package com.heymoa.shared.infra.email
 
+import com.heymoa.feedback.application.InquiryAnsweredEmail
+import com.heymoa.feedback.domain.FeedbackKind
+import com.heymoa.feedback.infra.email.InquiryAnsweredEmailContent
 import com.heymoa.note.application.MeetingAutoEndNoticeEmail
 import com.heymoa.note.application.NoteResultEmail
 import com.heymoa.note.application.NoteShareEmail
@@ -105,6 +108,20 @@ class MailPreviewExportTest {
                     "PREVIEW", to, workspace, title, pausedAt, endsAt, 3,
                     noteUrl(MailKind.MEETING_AUTO_END_NOTICE), unsubscribe,
                     settingsUrl(MailKind.MEETING_AUTO_END_NOTICE),
+                ),
+            ),
+            export(
+                "inquiry-answered",
+                InquiryAnsweredEmailContent(engine),
+                InquiryAnsweredEmail(
+                    "PREVIEW",
+                    to,
+                    FeedbackKind.QUESTION,
+                    pausedAt,
+                    endsAt,
+                    WebLinks.fromMail(WebLinks.inquiry(web, "0KXK7P3QW9B2C"), MailKind.INQUIRY_ANSWERED),
+                    unsubscribe,
+                    settingsUrl(MailKind.INQUIRY_ANSWERED),
                 ),
             ),
         )

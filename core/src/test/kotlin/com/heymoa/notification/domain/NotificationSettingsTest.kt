@@ -3,6 +3,7 @@ package com.heymoa.notification.domain
 import com.heymoa.notification.domain.NotificationChannel.EMAIL
 import com.heymoa.notification.domain.NotificationChannel.WEB
 import com.heymoa.notification.domain.NotificationKind.ANALYSIS_READY
+import com.heymoa.notification.domain.NotificationKind.INQUIRY_ANSWERED
 import com.heymoa.notification.domain.NotificationKind.MEETING_AUTO_ENDED
 import com.heymoa.notification.domain.NotificationKind.MEETING_PAUSED_REMINDER
 import com.heymoa.notification.domain.NotificationKind.WORKSPACE_INVITATION
@@ -75,16 +76,20 @@ class NotificationSettingsTest :
         }
 
         describe("정책 표의 기본값은") {
-            it("중지된 회의 메일(리마인더·자동 종료 안내)만 메일이 기본 켜짐이다") {
+            it("중지된 회의 메일(리마인더·자동 종료 안내)과 문의 답변만 메일이 기본 켜짐이다") {
                 val defaults = NotificationSettings()
                 NotificationKind.entries.filter { !it.policy.required && defaults.choice(it, EMAIL) }
-                    .toSet() shouldBe setOf(MEETING_PAUSED_REMINDER, MEETING_AUTO_ENDED)
+                    .toSet() shouldBe setOf(MEETING_PAUSED_REMINDER, MEETING_AUTO_ENDED, INQUIRY_ANSWERED)
+                defaults.choice(INQUIRY_ANSWERED, WEB) shouldBe true
             }
 
             it("그 밖의 선택 종류는 제공하는 채널에서 웹 켜짐·메일 꺼짐이다") {
                 val defaults = NotificationSettings()
                 NotificationKind.entries
-                    .filter { !it.policy.required && it !in setOf(MEETING_PAUSED_REMINDER, MEETING_AUTO_ENDED) }
+                    .filter {
+                        !it.policy.required &&
+                            it !in setOf(MEETING_PAUSED_REMINDER, MEETING_AUTO_ENDED, INQUIRY_ANSWERED)
+                    }
                     .forEach { kind ->
                         defaults.choice(kind, WEB) shouldBe (WEB in kind.policy.channels)
                         defaults.choice(kind, EMAIL) shouldBe false
@@ -142,7 +147,7 @@ class NotificationSettingsTest :
 
             it("설정 화면에 한 줄로만 나온다") {
                 NotificationSettings.items shouldBe
-                    listOf(WORKSPACE_INVITATION, ANALYSIS_READY, MEETING_PAUSED_REMINDER)
+                    listOf(WORKSPACE_INVITATION, ANALYSIS_READY, MEETING_PAUSED_REMINDER, INQUIRY_ANSWERED)
             }
         }
 

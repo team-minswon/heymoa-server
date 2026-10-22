@@ -6,15 +6,12 @@ import com.heymoa.shared.application.email.EmailContent
 import com.heymoa.shared.application.email.EmailMessage
 import com.heymoa.shared.application.email.RenderedEmail
 import com.heymoa.shared.domain.MailKind
-import com.heymoa.shared.domain.SERVICE_ZONE
 import com.heymoa.shared.domain.singleLine
 import com.heymoa.shared.infra.email.MailFooter
 import com.heymoa.shared.infra.email.MailLayout
 import org.springframework.stereotype.Component
 import org.thymeleaf.spring6.SpringTemplateEngine
 import java.time.Instant
-import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * 중지 회의 리마인더(PRO-67 I17)의 제목·본문. 공통 틀 위에 그리고 선택 메일 푸터(종류 설명·회신 안내·알림 설정·수신거부)를 단다.
@@ -139,14 +136,5 @@ object PausedMeetingMailText {
     /** 선택 메일 푸터의 종류 설명. 리마인더와 안내가 한 설정 항목이라 같은 문장이다. */
     const val KIND_NOTICE = "중지된 회의를 알려 드리는 HeyMoa 메일입니다."
 
-    /** `10월 23일(금) 오후 4시 20분`(KST). 정각이면 분을 생략한다. 날짜를 사람이 세지 않게 요일까지 적는다. */
-    fun at(instant: Instant): String {
-        val at = instant.atZone(SERVICE_ZONE)
-        val meridiem = if (at.hour < 12) "오전" else "오후"
-        // 12시간제에서 자정과 정오는 둘 다 12다
-        val hour = if (at.hour % 12 == 0) 12 else at.hour % 12
-        val minute = if (at.minute == 0) "" else " ${at.minute}분"
-        val day = at.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.KOREAN)
-        return "${at.monthValue}월 ${at.dayOfMonth}일($day) $meridiem ${hour}시$minute"
-    }
+    fun at(instant: Instant): String = MailLayout.at(instant)
 }
