@@ -48,6 +48,24 @@ class AuthControllerApiTest(
         )
 
     @Test
+    fun `긴 브라우저 정보로 세션을 갱신해도 잘리지 않고 저장한다`() {
+        val user = fixtures.user("테스트 사용자")
+        val rawToken = "long-browser-refresh"
+        val session = sessionOf(user, rawToken)
+        val userAgent = "Instagram Android ".repeat(200) + "1.0"
+
+        given()
+            .cookie(refreshCookieName, rawToken)
+            .header(HttpHeaders.USER_AGENT, userAgent)
+            .post("/v1/auth/refresh")
+            .then()
+            .statusCode(200)
+
+        assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().userAgent)
+            .isEqualTo(userAgent)
+    }
+
+    @Test
     fun `유효한 리프레시 쿠키는 같은 값의 리프레시 쿠키를 남은 수명으로 다시 내리고 access 쿠키를 새로 발급한다`() {
         val user = fixtures.user("테스트 사용자")
         val rawToken = "refresh-raw-token"

@@ -2,6 +2,7 @@ package com.heymoa.auth.application
 
 import com.heymoa.auth.application.dto.OAuth2LoginResult
 import com.heymoa.auth.domain.Session
+import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.infra.AuthProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -30,7 +31,7 @@ class IssueSessionHandler(
                 userAgent,
             ),
         )
-        log.info("OAuth2 로그인 완료: userId={}, sessionId={}", userId, session.id)
+        afterCommit { log.info("OAuth2 로그인 완료: userId={}, sessionId={}", userId, session.id) }
         return OAuth2LoginResult(tokenProvider.issueAccessToken(userId), refresh, userId)
     }
 }

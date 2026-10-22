@@ -19,6 +19,7 @@ import org.springframework.security.web.authentication.SimpleUrlAuthenticationSu
 import org.springframework.stereotype.Component
 import org.springframework.web.util.UriComponentsBuilder
 import java.net.URLEncoder
+import java.sql.SQLException
 
 @Component
 class OAuth2AuthenticationSuccessHandler(
@@ -40,13 +41,15 @@ class OAuth2AuthenticationSuccessHandler(
         try {
             handleAuthenticationSuccess(request, response, oauth2Authentication)
         } catch (e: Exception) {
+            val cause = generateSequence<Throwable>(e) { it.cause }.last()
             log.error(
-                "OAuth 로그인 처리 실패: provider={}, exception={}, method={}, uri={}",
+                "OAuth 로그인 처리 실패: provider={}, exception={}, method={}, uri={}, cause={}, sqlState={}",
                 oauth2Authentication.authorizedClientRegistrationId,
                 e.javaClass.simpleName,
                 request.method,
                 request.requestURI,
-                e,
+                cause.javaClass.simpleName,
+                (cause as? SQLException)?.sqlState,
             )
             throw e
         }

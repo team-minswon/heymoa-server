@@ -12,9 +12,9 @@ import jakarta.persistence.Table
 @Entity
 @Table(name = "users")
 class UserEntity private constructor(
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "TEXT")
     val name: String,
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, unique = true, length = 320)
     val email: String,
 ) : AuditableJpaEntity() {
     @Id
