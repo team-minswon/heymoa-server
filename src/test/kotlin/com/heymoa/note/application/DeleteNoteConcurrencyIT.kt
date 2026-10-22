@@ -6,6 +6,7 @@ import com.heymoa.analysis.application.ProjectAnalysisExpiryRecorder
 import com.heymoa.analysis.application.PublishMeetingAnalysisChangedHandler
 import com.heymoa.analysis.application.RecordExpiredAnalysisRequestsHandler
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
+import com.heymoa.note.application.dto.NewPausedMeetingFollowup
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.proposal.application.RejectTranscriptAnalysisRunHandler
@@ -35,6 +36,7 @@ import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSession
+import jakarta.persistence.EntityManager
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -74,6 +76,8 @@ class DeleteNoteConcurrencyIT(
     private val startRun: StartTranscriptAnalysisRunHandler,
     private val rejectRun: RejectTranscriptAnalysisRunHandler,
     private val runs: TranscriptAnalysisRunRepository,
+    private val followups: PausedMeetingFollowupRepository,
+    private val entityManager: EntityManager,
 ) : AbstractIntegrationTest() {
     @Test
     fun `같은 노트를 셋이 동시에 지워도 하나만 성공하고 정리 아웃박스는 한 벌만 남는다`() {
@@ -284,6 +288,28 @@ class DeleteNoteConcurrencyIT(
 
         assertThat(runs.findById(beforeRun.id)).isNull()
         assertThat(runs.findById(behindRun.id)).isNull()
+    }
+
+    /**
+     * 후속 행 스캔이 후보를 읽은 뒤 그 노트가 지워진다. FK 위반으로 회차를 멈추지 않고 0행으로 넘어가야 나머지 후보가 만들어집니다
+     * (APP-1395).
+     */
+    @Test
+    fun `중지 회의 후속 행 생성이 노트 삭제 뒤에 줄 서면 FK 위반 없이 0행이다`() {
+        val f = fixtures.memberWithNote()
+        val sessionId = requireNotNull(fixtures.session(f.noteId).id)
+        val now = clock.instant()
+        val row = NewPausedMeetingFollowup(f.noteId, sessionId, now, f.userId, now, now)
+
+        commitBehind(
+            transactionManager,
+            // JPA 는 DELETE 를 커밋 때 내보낸다. 노트 행이 실제로 지워진(커밋 전) 순간에 줄 세우려고 먼저 내보낸다
+            held = {
+                deleteNote(f.userId, f.noteId)
+                entityManager.flush()
+            },
+            blocked = { assertThat(followups.insertIfAbsent(row, now)).isZero() },
+        )
     }
 
     /** 다른 커넥션 하나가 행 잠금을 기다리기 시작할 때까지. 고정 대기 대신 DB 가 보는 상태로 판정합니다. */
