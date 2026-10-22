@@ -491,7 +491,7 @@ histogram_count(sum(rate(http_server_request_duration_seconds[5m])))
 | | 값 |
 |---|---|
 | 스트림 라벨 (`{}` 안에 쓸 수 있다) | `service_name` `service_namespace` `service_instance_id` `deployment_environment` `deployment_environment_name` |
-| 구조화 메타데이터 (`\|` 뒤에 쓴다) | `trace_id` `span_id` `scope_name` `severity_text` `exception_type` `exception_message` `exception_stacktrace` `requestId` `clientIp` `userAgent` … |
+| 구조화 메타데이터 (`\|` 뒤에 쓴다) | `trace_id` `span_id` `scope_name` `severity_text` `exception_type` `exception_message` `exception_stacktrace` `requestId` `userAgent` `userId` `workspaceId` `noteId` … |
 
 `{scope_name=~"com.heymoa.agentchat.*"}`는 **오류 없이 0건**을 돌려준다. 로거나 레벨로 거르려면
 셀렉터 뒤에 파이프로 붙인다.

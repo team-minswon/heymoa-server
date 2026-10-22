@@ -20,7 +20,7 @@ class LogContextInterceptorApiTest(private val fixtures: Fixtures) : AbstractApi
         val outsider = fixtures.memberWithNote()
 
         val mdc = StackLogCapture(GlobalExceptionHandler::class).use { capture ->
-            given().cookie(cookieName(), accessToken(outsider.user))
+            given().cookie(cookieName(), accessToken(outsider.user)).header("User-Agent", "heymoa-desktop/1.0")
                 .get("/v1/notes/${owner.note.id}")
                 .then().statusCode(404)
             capture.events.single().mdcPropertyMap
@@ -28,5 +28,8 @@ class LogContextInterceptorApiTest(private val fixtures: Fixtures) : AbstractApi
 
         assertThat(mdc).containsEntry(LogContext.USER_ID, outsider.userId)
         assertThat(mdc).containsEntry(LogContext.NOTE_ID, owner.note.id)
+        // 연결 키는 userId 다. IP 는 Loki 로 나가지 않는다(APP-1365).
+        assertThat(mdc).containsEntry(MdcRequestFilter.USER_AGENT, "heymoa-desktop/1.0")
+        assertThat(mdc).doesNotContainKey("clientIp")
     }
 }
