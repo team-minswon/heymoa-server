@@ -2,10 +2,17 @@ package com.heymoa.note.application
 
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
+import com.heymoa.analysis.application.ProjectAnalysisExpiryRecorder
+import com.heymoa.analysis.application.PublishMeetingAnalysisChangedHandler
+import com.heymoa.analysis.application.RecordExpiredAnalysisRequestsHandler
+import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.shared.application.AudioObjectStore
+import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.domain.ProposalKind
+import com.heymoa.shared.infra.AnalysisProperties
+import com.heymoa.shared.infra.AnalysisRequestMetrics
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
@@ -25,8 +32,13 @@ import com.heymoa.transcription.domain.TranscriptionSession
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * 노트 삭제가 다른 쓰기와 **실제로 겹칠 때** 무엇이 남는가. 순서를 정해 부르는 검사는 `DeleteNoteServiceIT` 에 있고, 여기는
@@ -45,6 +57,13 @@ class DeleteNoteConcurrencyIT(
     private val fixtures: Fixtures,
     private val jdbc: JdbcTemplate,
     private val clock: Clock,
+    private val transactionManager: PlatformTransactionManager,
+    private val analysisProperties: AnalysisProperties,
+    private val projectExpiry: ProjectAnalysisExpiryRecorder,
+    private val meetingLifecycle: MeetingAnalysisLifecycle,
+    private val analysisChanged: PublishMeetingAnalysisChangedHandler,
+    private val productEvents: RecordNoteProductEventHandler,
+    private val noteRepository: NoteRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `같은 노트를 셋이 동시에 지워도 하나만 성공하고 정리 아웃박스는 한 벌만 남는다`() {
@@ -157,6 +176,77 @@ class DeleteNoteConcurrencyIT(
         assertThat(store.deleted).singleElement().asString().startsWith("notes/${f.noteId}/sessions/$sessionId/")
         assertThat(audioObjects.findAllBySessionId(sessionId)).isEmpty()
         assertThat(sessions.findNoteIdById(sessionId)).isNull()
+    }
+
+    /**
+     * 만료 기록은 한 트랜잭션에서 요청 행을 오래된 것부터 잠그고, 삭제는 노트를 잠근 뒤 CASCADE 로 요청 행을 지운다. 한 노트에
+     * 만료 요청이 둘이면 첫 행을 잠근 만료 기록 뒤에 삭제가 끼어도 둘 다 끝나야 합니다 — 교착으로 한쪽이 지면 안 됩니다(APP-1397).
+     */
+    @Test
+    fun `분석 요청 만료 기록 도중 노트를 지워도 교착하지 않는다`() {
+        val f = fixtures.memberWithNote()
+        val older = analysisRequests.save(
+            MeetingAnalysisRequest.create(TestTsid.of("expiry-old"), f.noteId, f.userId, "{}"),
+        )
+        analysisRequests.save(MeetingAnalysisRequest.create(TestTsid.of("expiry-new"), f.noteId, f.userId, "{}"))
+        val firstMarked = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val paused = object : MeetingAnalysisRequestRepository by analysisRequests {
+            override fun markExpired(id: String, now: java.time.Instant): Int =
+                analysisRequests.markExpired(id, now).also {
+                    if (id == older.id) {
+                        firstMarked.countDown()
+                        check(resume.await(10, TimeUnit.SECONDS)) { "재개 신호가 안 왔습니다." }
+                    }
+                }
+        }
+        val expiry = RecordExpiredAnalysisRequestsHandler(
+            paused,
+            noteRepository,
+            projectExpiry,
+            analysisProperties,
+            AnalysisRequestMetrics(),
+            meetingLifecycle,
+            analysisChanged,
+            productEvents,
+            TransactionTemplate(transactionManager),
+        )
+        val at = clock.instant().plus(analysisProperties.requestTimeout).plusSeconds(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val expiring = pool.submit<Int> { expiry.record(at) }
+            assertThat(firstMarked.await(10, TimeUnit.SECONDS)).isTrue()
+            val deleting = pool.submit { deleteNote(f.userId, f.noteId) }
+            // 삭제가 만료 기록이 쥔 행에서 줄 선 뒤에 만료 기록을 이어 가야 교착 순서가 만들어진다
+            awaitLockWaiter()
+            resume.countDown()
+
+            val results =
+                listOf(
+                    runCatching {
+                        expiring.get(20, TimeUnit.SECONDS)
+                    },
+                    runCatching { deleting.get(20, TimeUnit.SECONDS) },
+                )
+            assertThat(results.mapNotNull { it.exceptionOrNull()?.cause }).isEmpty()
+        } finally {
+            pool.shutdownNow()
+        }
+        assertThat(countNotes(f.noteId)).isZero()
+    }
+
+    /** 다른 커넥션 하나가 행 잠금을 기다리기 시작할 때까지. 고정 대기 대신 DB 가 보는 상태로 판정합니다. */
+    private fun awaitLockWaiter() {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline) {
+            val waiting = jdbc.queryForObject(
+                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()",
+                Int::class.java,
+            )
+            if (waiting != null && waiting > 0) return
+            Thread.onSpinWait()
+        }
+        error("잠금을 기다리는 커넥션이 나타나지 않았습니다.")
     }
 
     private fun countNotes(noteId: String): Int =
