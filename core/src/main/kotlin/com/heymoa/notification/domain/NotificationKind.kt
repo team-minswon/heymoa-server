@@ -15,6 +15,9 @@ enum class NotificationKind(val policy: NotificationPolicy) {
         NotificationPolicy.required(Category.WORKSPACE, Nature.ACTION_REQUIRED, setOf(WEB, EMAIL), MailKind.INVITATION),
     ),
 
+    // 「검토할 결과가 준비되었습니다」. 웹만 있고 선택 종류 기본값(웹 켜짐)을 따른다(PRO-67 I22)
+    ANALYSIS_READY(NotificationPolicy.optional(Category.MEETING, Nature.INFORMATIONAL, setOf(WEB))),
+
     // 기본값 규칙의 명시 예외: 앱을 떠난 사람에게 알리는 것이 목적이라 메일이 기본 켜짐이다
     MEETING_PAUSED_REMINDER(
         NotificationPolicy.optional(

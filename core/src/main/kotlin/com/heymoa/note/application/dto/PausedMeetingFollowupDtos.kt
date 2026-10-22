@@ -51,4 +51,6 @@ data class FollowupFlags(
     val reminderConsume: Boolean,
     val autoEndExecute: Boolean,
     val eligibleSince: Instant?,
+    /** 「검토할 결과가 준비되었습니다」 알림 생산(PRO-67 I22). 후속 조치가 아니지만 같은 운영 플래그 표에 둔다. */
+    val analysisReadyProduce: Boolean = false,
 )

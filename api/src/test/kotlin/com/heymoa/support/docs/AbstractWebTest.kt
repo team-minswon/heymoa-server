@@ -114,6 +114,8 @@ import com.heymoa.notification.application.ChangeNotificationPreferenceService
 import com.heymoa.notification.application.GetMailUnsubscribeService
 import com.heymoa.notification.application.GetNotificationSettingsService
 import com.heymoa.notification.application.GetNotificationsService
+import com.heymoa.notification.application.GetUnreadNotificationCountService
+import com.heymoa.notification.application.MarkAllNotificationsReadService
 import com.heymoa.notification.application.MarkNotificationReadService
 import com.heymoa.notification.application.ResetNotificationSettingsService
 import com.heymoa.notification.application.UnsubscribeMailService
@@ -307,6 +309,8 @@ import tools.jackson.databind.ObjectMapper
         ListMyFeedbacksService::class,
         MarkFeedbackAnswersSeenService::class,
         GetNotificationsService::class,
+        GetUnreadNotificationCountService::class,
+        MarkAllNotificationsReadService::class,
         GetNotificationSettingsService::class,
         ChangeNotificationMutesService::class,
         ChangeNotificationPreferenceService::class,

@@ -2,6 +2,7 @@ package com.heymoa.notification.domain
 
 import com.heymoa.notification.domain.NotificationChannel.EMAIL
 import com.heymoa.notification.domain.NotificationChannel.WEB
+import com.heymoa.notification.domain.NotificationKind.ANALYSIS_READY
 import com.heymoa.notification.domain.NotificationKind.MEETING_AUTO_ENDED
 import com.heymoa.notification.domain.NotificationKind.MEETING_PAUSED_REMINDER
 import com.heymoa.notification.domain.NotificationKind.WORKSPACE_INVITATION
@@ -123,7 +124,8 @@ class NotificationSettingsTest :
             }
 
             it("설정 화면에 한 줄로만 나온다") {
-                NotificationSettings.items shouldBe listOf(WORKSPACE_INVITATION, MEETING_PAUSED_REMINDER)
+                NotificationSettings.items shouldBe
+                    listOf(WORKSPACE_INVITATION, ANALYSIS_READY, MEETING_PAUSED_REMINDER)
             }
         }
 

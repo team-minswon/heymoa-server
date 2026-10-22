@@ -5,7 +5,7 @@ import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.shared.application.DbConstraint
 import com.heymoa.shared.application.DbConstraint.Companion.violates
 import com.heymoa.shared.application.afterCommit
-import com.heymoa.shared.application.event.WorkspaceInvitationCreatedEvent
+import com.heymoa.shared.application.event.NotificationRequested
 import com.heymoa.shared.infra.InvitationRateLimitProperties
 import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
@@ -29,6 +29,7 @@ class CreateWorkspaceInvitationService(
     private val userRepository: UserRepository,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
+    private val workspaceRepository: WorkspaceRepository,
     private val eventPublisher: ApplicationEventPublisher,
     private val invitationTokenCodec: InvitationTokenCodec,
     private val outboxEventRepository: OutboxEventRepository,
@@ -93,8 +94,21 @@ class CreateWorkspaceInvitationService(
         }
         val invitationId = requireNotNull(invitation.id) { "저장된 초대 ID가 없습니다." }
         if (invitee != null) {
-            // 알림 리스너가 같은 트랜잭션에서 돈다 — 던지면 초대도 롤백된다
-            eventPublisher.publishEvent(WorkspaceInvitationCreatedEvent(requireNotNull(invitee.id), invitationId))
+            // 알림 디스패처가 같은 트랜잭션에서 돈다 — 던지면 초대도 롤백된다. 표시용 값은 원인인 여기서 채운다(사람 이름은 없다)
+            eventPublisher.publishEvent(
+                NotificationRequested(
+                    kind = NOTIFICATION_KIND,
+                    recipientUserId = requireNotNull(invitee.id),
+                    resourceId = invitationId,
+                    payload = mapOf(
+                        "invitationId" to invitationId,
+                        "workspaceId" to command.workspaceId,
+                        "workspaceName" to workspaceRepository.findById(command.workspaceId)?.name,
+                        "inviterUserId" to command.inviterUserId,
+                    ),
+                    workspaceId = command.workspaceId,
+                ),
+            )
         }
 
         // **같은 트랜잭션이다.** 초대가 커밋되면 발송 의도도 같이 커밋된다 -- 초대만 남고
@@ -149,5 +163,8 @@ class CreateWorkspaceInvitationService(
 
     companion object {
         private val EXPIRY: Duration = Duration.ofDays(1)
+
+        /** 알림 정책 표의 초대 종류 이름. 워크스페이스는 알림 도메인보다 아래 층이라 enum 을 import 하지 않는다. */
+        private const val NOTIFICATION_KIND = "WORKSPACE_INVITATION"
     }
 }

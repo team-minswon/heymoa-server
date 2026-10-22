@@ -55,8 +55,17 @@ class CreateWorkspaceInvitationServiceIT(
         assertThat(workspaceInvitationRepository.findById(result.invitationId)).isNotNull()
         val notifications = notificationJpaRepository.findAll().filter { it.userId == f.inviteeId }
         assertThat(notifications).hasSize(1)
-        assertThat(notifications.first().type).isEqualTo(NotificationType.WORKSPACE_INVITATION)
+        assertThat(notifications.first().type).isEqualTo(NotificationType.WORKSPACE_INVITATION.name)
         assertThat(notifications.first().resourceId).isEqualTo(result.invitationId)
+        // 표시용 값은 원인(초대)이 채우고 사람 이름은 담지 않는다(APP-1338)
+        assertThat(notifications.first().dedupeKey).isEqualTo("WORKSPACE_INVITATION:${result.invitationId}")
+        assertThat(notifications.first().payload).containsOnlyKeys(
+            "invitationId",
+            "workspaceId",
+            "workspaceName",
+            "inviterUserId",
+        )
+        assertThat(notifications.first().payload).containsEntry("workspaceId", f.workspaceId)
     }
 
     @Test

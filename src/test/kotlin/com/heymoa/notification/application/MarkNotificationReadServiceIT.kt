@@ -73,13 +73,13 @@ class MarkNotificationReadServiceIT(
         assertThat(result.items.map { it.notificationId })
             .containsExactly(secondNotificationId, firstNotificationId)
         assertThat(result.unreadCount).isEqualTo(1L)
-        val latest = result.items.first()
+        val latest = requireNotNull(result.items.first().invitation)
+        assertThat(result.items.first().readAt).isNull()
         assertThat(latest.invitationId).isEqualTo(secondInvitationId)
-        assertThat(latest.invitationStatus).isEqualTo(WorkspaceInvitationStatus.PENDING)
+        assertThat(latest.status).isEqualTo(WorkspaceInvitationStatus.PENDING)
         assertThat(latest.role).isEqualTo(WorkspaceMemberRole.MEMBER)
         assertThat(latest.workspaceName).isEqualTo("제품팀")
         assertThat(latest.inviterName).isEqualTo("둘째초대자")
-        assertThat(latest.readAt).isNull()
     }
 
     // 멤버십은 만들지 않는다 — 알림 조회는 초대 행만 본다.

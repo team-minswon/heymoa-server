@@ -24,6 +24,7 @@ class FollowupFlagsHandler(
             reminderConsume = rows[REMINDER_CONSUME]?.first ?: defaults.reminderConsume,
             autoEndExecute = rows[AUTO_END_EXECUTE]?.first ?: defaults.autoEndExecute,
             eligibleSince = rows[ELIGIBLE_SINCE]?.second,
+            analysisReadyProduce = rows[ANALYSIS_READY_PRODUCE]?.first ?: defaults.analysisReadyProduce,
         )
     }
 
@@ -43,5 +44,6 @@ class FollowupFlagsHandler(
         const val REMINDER_CONSUME = "reminder_consume"
         const val AUTO_END_EXECUTE = "auto_end_execute"
         const val ELIGIBLE_SINCE = "eligible_since"
+        const val ANALYSIS_READY_PRODUCE = "analysis_ready_produce"
     }
 }
