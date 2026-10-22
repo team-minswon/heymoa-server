@@ -67,10 +67,6 @@ class EventStreamRegistry(
     @Volatile
     private var closeWindow: Pair<Instant, Duration>? = null
 
-    /** 구독이 끊겨 있는 동안 새로 붙은 연결은 힌트를 못 받으므로 곧바로 `degraded` 다. */
-    @Volatile
-    private var subscribed = true
-
     val openCount: Int get() = connections.size
 
     init {
@@ -113,7 +109,6 @@ class EventStreamRegistry(
             }
             connections += connection
         }
-        if (!subscribed) connection.degrade(DEGRADED_VALKEY)
         closeWindow?.let { (from, width) -> connection.closeBy(from.plusMillis(Random.nextLong(width.toMillis() + 1))) }
         threads.newThread(connection::run).start()
         return connection
@@ -142,16 +137,18 @@ class EventStreamRegistry(
         }
     }
 
-    /** Valkey 구독이 끊겼다. 그 사이의 힌트는 잃었으니 열린 연결 모두를 폴링으로 돌린다. 드레인 중이면 드레인이 닫는다. */
+    /**
+     * Valkey 구독 연결이 끊겼다. 그 사이의 힌트는 잃었을 수 있으니 열린 연결 모두를 폴링으로 돌린다(다시 붙으면 `ready` 뒤 전체를
+     * 다시 읽는다). 드레인 중이면 드레인이 닫는다.
+     *
+     * ponytail: Lettuce 클라이언트의 Pub/Sub 연결이면 어느 컨테이너 것이든 끊김으로 본다(노트 토픽 컨테이너 포함). 끊겨 있는 동안
+     * 새로 붙은 연결은 Lettuce 가 구독을 되살릴 때까지 힌트를 못 받을 수 있고, 그 틈은 안전망 폴링이 메운다. 이 컨테이너의 연결만
+     * 가려 상태로 들고 싶으면 컨테이너의 구독 연결을 직접 감시한다.
+     */
     fun subscriptionLost() {
-        subscribed = false
         if (closeWindow != null) return
         log.warn("이벤트 스트림 구독 끊김: count={}", connections.size)
         connections.forEach { it.degrade(DEGRADED_VALKEY) }
-    }
-
-    fun subscriptionRestored() {
-        subscribed = true
     }
 
     @EventListener(LoadBalancerDrainingEvent::class)

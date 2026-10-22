@@ -191,11 +191,6 @@ class EventStreamRegistryIT(
         assertThat(degraded?.name).isEqualTo("degraded")
         assertThat(degraded?.payload).containsEntry("reason", "valkey")
         assertThat(emitter.awaitCompleted(Duration.ofSeconds(3))).isTrue()
-
-        // 구독이 끊겨 있는 동안 붙은 연결도 힌트를 못 받으므로 곧바로 폴링으로 돌린다
-        val late = recorder().also { lost.open(f.userId, null, it) }
-        ready(late)
-        assertThat(late.nextEvent()?.name).isEqualTo("degraded")
     }
 
     @Test

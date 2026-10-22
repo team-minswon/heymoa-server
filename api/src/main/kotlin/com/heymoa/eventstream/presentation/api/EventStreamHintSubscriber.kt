@@ -15,7 +15,6 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.data.redis.listener.PatternTopic
 import org.springframework.data.redis.listener.RedisMessageListenerContainer
 import org.springframework.stereotype.Component
-import java.net.SocketAddress
 import java.util.concurrent.Executors
 
 /** 인스턴스당 하나. 받은 힌트를 레지스트리에 넘겨 로컬 연결로 나눠 준다 (APP-1331). */
@@ -27,10 +26,6 @@ class EventStreamHintSubscriber(private val registry: EventStreamRegistry) : Mes
 
     /** Pub/Sub 연결만 본다. Lettuce 가 스스로 다시 붙이고 구독을 되살리므로 컨테이너에서는 단절이 안 보인다. */
     fun subscriptionListener(): RedisConnectionStateListener = object : RedisConnectionStateListener {
-        override fun onRedisConnected(connection: RedisChannelHandler<*, *>, socketAddress: SocketAddress) {
-            if (connection is StatefulRedisPubSubConnection<*, *>) registry.subscriptionRestored()
-        }
-
         override fun onRedisDisconnected(connection: RedisChannelHandler<*, *>) {
             if (connection is StatefulRedisPubSubConnection<*, *>) registry.subscriptionLost()
         }
