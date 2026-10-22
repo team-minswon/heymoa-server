@@ -5,6 +5,8 @@ import io.opentelemetry.api.trace.Span
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 
@@ -13,9 +15,13 @@ import org.springframework.web.filter.OncePerRequestFilter
  * OTel 자바 에이전트는 서버 스팬에 `url.query` 를 그대로 싣는다. 에이전트(v2.30)의 민감 쿼리 이름 목록은 서버 스팬에 설정으로
  * 넘길 길이 없어(`HttpServerAttributesExtractorBuilder` 의 기본 목록뿐) 여기서 덮어쓴다.
  *
+ * **보안 체인보다 먼저 돈다**(APP-1360). 순서가 없으면 맨 뒤라, 보안 체인이 401 등으로 먼저 끝낸 요청은 여기 닿지 않아 토큰이
+ * 스팬에 그대로 남았다.
+ *
  * 에이전트가 없는 환경(로컬·테스트)에서는 `Span.current()` 가 아무 일도 하지 않는다.
  */
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
 class UnsubscribeTokenTraceFilter : OncePerRequestFilter() {
     override fun shouldNotFilter(request: HttpServletRequest): Boolean = request.requestURI != PATH
 

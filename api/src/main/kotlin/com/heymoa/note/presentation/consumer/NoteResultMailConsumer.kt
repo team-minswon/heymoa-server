@@ -11,6 +11,7 @@ import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.shared.application.WebLinks
+import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
@@ -163,6 +164,15 @@ class NoteResultMailConsumer(
     /** SES 거부 메시지에는 수신자 이메일이 들어갈 수 있습니다 — `InvitationEmailConsumer` 와 같이 예외를 통째로 넘기지 않습니다. */
     private fun logSendFailure(mailId: String, e: Exception) {
         when (e) {
+            is EmailRejectedException -> log.warn(
+                "회의 결과 메일 발송 거절: mailId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}",
+                mailId,
+                e.javaClass.simpleName,
+                e.statusCode,
+                e.errorCode,
+                e.awsRequestId,
+            )
+
             is AwsServiceException -> log.warn(
                 "회의 결과 메일 발송 실패: mailId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}",
                 mailId,

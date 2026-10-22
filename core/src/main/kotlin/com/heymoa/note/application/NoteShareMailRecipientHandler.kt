@@ -30,7 +30,7 @@ class NoteShareMailRecipientHandler(
         } catch (e: EmailRejectedException) {
             recipient.markFailed()
             noteShareMailRepository.saveRecipients(listOf(recipient))
-            return Result.Rejected(e.reason)
+            return Result.Rejected(e.errorCode)
         }
         // 보낸 뒤에 찍습니다. 먼저 찍으면 실패한 메일이 보낸 것으로 남아 재배달이 와도 안 나갑니다
         recipient.markSent(clock.instant())

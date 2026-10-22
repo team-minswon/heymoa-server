@@ -11,6 +11,7 @@ class CookieBearerTokenResolver(private val authProperties: AuthProperties) : Be
     override fun resolve(request: HttpServletRequest): String? {
         if (request.requestURI == "/v1/auth/desktop/authorize" ||
             (request.method == "GET" && request.requestURI == "/v1/auth/session") ||
+            request.requestURI == MAIL_UNSUBSCRIBE_PATH ||
             isPublicIntegrationCallback(request) ||
             (request.method == "POST" && request.requestURI in ACCESS_TOKEN_FREE_PATHS)
         ) {
@@ -36,5 +37,8 @@ class CookieBearerTokenResolver(private val authProperties: AuthProperties) : Be
         // 필터가 검증하고, 깨졌거나 만료돼 있으면 컨트롤러 전에 401을 내 재발급 자체가 막힌다 (APP-599).
         private val ACCESS_TOKEN_FREE_PATHS =
             setOf("/v1/auth/refresh", "/v1/auth/logout", "/v1/auth/desktop/start", "/v1/auth/desktop/exchange")
+
+        // 메일 수신거부는 서명 토큰(`t=`)만으로 끝난다. 만료 쿠키가 붙은 브라우저에서 열어도 401 로 막히지 않게 쿠키를 읽지 않는다(APP-1360)
+        private const val MAIL_UNSUBSCRIBE_PATH = "/v1/mail/unsubscribe"
     }
 }

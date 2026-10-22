@@ -119,15 +119,8 @@ class SesEmailSender(
         } catch (e: AwsServiceException) {
             logFailure(email, e, startedAt)
             throw when (e) {
-                is MessageRejectedException ->
-                    EmailRejectedException(e.awsErrorDetails()?.errorCode() ?: "MessageRejected", false, e)
-
-                is BadRequestException -> EmailRejectedException(
-                    e.awsErrorDetails()?.errorCode() ?: "BadRequest",
-                    true,
-                    e,
-                )
-
+                is MessageRejectedException -> rejected(e, "MessageRejected", byRecipient = false)
+                is BadRequestException -> rejected(e, "BadRequest", byRecipient = true)
                 else -> e
             }
         } catch (e: SdkException) {
@@ -144,6 +137,14 @@ class SesEmailSender(
             System.currentTimeMillis() - startedAt,
         )
     }
+
+    /** 원본은 cause 로 넘기지 않습니다 — SES 원문 메시지에 수신 주소가 들어갈 수 있습니다([EmailRejectedException]). */
+    private fun rejected(e: AwsServiceException, fallbackCode: String, byRecipient: Boolean) = EmailRejectedException(
+        errorCode = e.awsErrorDetails()?.errorCode() ?: fallbackCode,
+        byRecipient = byRecipient,
+        statusCode = e.statusCode(),
+        awsRequestId = e.requestId(),
+    )
 
     /**
      * SES 거부 메시지에는 수신자 이메일이 들어갈 수 있어 예외를 통째로 넘기지 않고 구조 필드만 남깁니다. 받는 사람·내용 탓의

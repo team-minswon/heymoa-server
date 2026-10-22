@@ -40,6 +40,11 @@ class CookieBearerTokenResolverTest :
                 resolver.resolve(request("POST", "/v1/auth/refresh")).shouldBeNull()
             }
 
+            it("메일 수신거부 요청에서는 넘기지 않는다") {
+                resolver.resolve(request("GET", "/v1/mail/unsubscribe")).shouldBeNull()
+                resolver.resolve(request("POST", "/v1/mail/unsubscribe")).shouldBeNull()
+            }
+
             it("로그아웃 요청에서는 넘기지 않는다") {
                 resolver.resolve(request("POST", "/v1/auth/logout")).shouldBeNull()
             }
