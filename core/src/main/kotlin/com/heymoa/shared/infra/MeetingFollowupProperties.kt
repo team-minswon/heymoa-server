@@ -60,5 +60,7 @@ data class MeetingFollowupProperties(
         val reminderProduce: Boolean = false,
         val reminderConsume: Boolean = false,
         val autoEndExecute: Boolean = false,
+        /** 「검토할 결과가 준비되었습니다」 알림 생산. 호환 reader 가 모든 인스턴스에 나가고 그리는 web 이 배포된 뒤에 켠다 */
+        val analysisReadyProduce: Boolean = false,
     )
 }

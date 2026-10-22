@@ -106,7 +106,7 @@ class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
         mockMvc.perform(get("/v1/notification-settings").accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.items[0].type").value("WORKSPACE_INVITATION"))
-            .andExpect(jsonPath("$.data.items[1].channels[1].enabled").value(false))
+            .andExpect(jsonPath("$.data.items[2].channels[1].enabled").value(false))
             .andDo(
                 document(
                     identifier = "getNotificationSettings_Success",
@@ -199,7 +199,7 @@ class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
 
         mockMvc.perform(itemRequest(MEETING_PAUSED_REMINDER))
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.items[1].channels[1].effective").value(false))
+            .andExpect(jsonPath("$.data.items[2].channels[1].effective").value(false))
             .andDo(
                 document(
                     identifier = "updateNotificationPreference_Success",
@@ -246,7 +246,7 @@ class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
         mockMvc.perform(delete("/v1/notification-settings").accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.muteAll").value(false))
-            .andExpect(jsonPath("$.data.items[1].channels[1].enabled").value(true))
+            .andExpect(jsonPath("$.data.items[2].channels[1].enabled").value(true))
             .andDo(
                 document(
                     identifier = "resetNotificationSettings_Success",
