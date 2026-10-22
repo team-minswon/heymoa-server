@@ -134,8 +134,8 @@ class UserControllerApiTest(
     @Test
     fun `같은 버전 동의를 두 번 보내도 기록은 하나이고 처음 시각이 남는다`() {
         val user = fixtures.user("홍길동")
-        val body = """{"consents":[{"documentType":"PRIVACY","version":"2026-10-21"},""" +
-            """{"documentType":"TERMS","version":"2026-10-21"}]}"""
+        val body = """{"consents":[{"documentType":"PRIVACY","version":"2026-10-22"},""" +
+            """{"documentType":"TERMS","version":"2026-10-22"}]}"""
 
         repeat(2) {
             if (it == 1) {
