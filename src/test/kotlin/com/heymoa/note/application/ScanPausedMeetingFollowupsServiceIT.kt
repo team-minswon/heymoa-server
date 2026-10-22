@@ -17,6 +17,7 @@ import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.workspace.application.WorkspaceMemberRepository
+import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -245,14 +246,14 @@ class ScanPausedMeetingFollowupsServiceIT(
         queuedAt(stale, now.minus(properties.queueRetryDeadline).minusSeconds(60))
         queuedAt(fresh, now.minusSeconds(60))
         flag("reminder_produce", false)
+        // 게이지는 전역 레지스트리에 마지막으로 만든 인스턴스 것이 남는다. 다른 컨텍스트의 빈이 갈아 끼웠을 수 있어 여기서 새로 만든다
+        val own = MeetingFollowupMetrics(Clock.fixed(now, SERVICE_ZONE))
 
-        MeterCapture().use { meters ->
-            scan()
+        scan(meters = own)
 
-            assertThat(meters.gauge(MeetingFollowupMetrics.REMINDER_STALE_QUEUED_ROWS)).isEqualTo(1.0)
-            // 접수된 행은 「접수되지 않은 행」에서 빠진다 — 두 지표가 겹치지 않는다
-            assertThat(meters.gauge(MeetingFollowupMetrics.REMINDER_OVERDUE_ROWS)).isZero()
-        }
+        assertThat(gauge(MeetingFollowupMetrics.REMINDER_STALE_QUEUED_ROWS)).isEqualTo(1.0)
+        // 접수된 행은 「접수되지 않은 행」에서 빠진다 — 두 지표가 겹치지 않는다
+        assertThat(gauge(MeetingFollowupMetrics.REMINDER_OVERDUE_ROWS)).isZero()
     }
 
     @Test
@@ -295,6 +296,7 @@ class ScanPausedMeetingFollowupsServiceIT(
     private fun scan(
         dryRun: Boolean = false,
         repo: PausedMeetingFollowupRepository = repository,
+        meters: MeetingFollowupMetrics = metrics,
         at: Instant = now,
         testTraffic: TestTraffic = TestTraffic.NONE,
         workspaces: Set<String> = emptySet(),
@@ -302,7 +304,7 @@ class ScanPausedMeetingFollowupsServiceIT(
         repo,
         FollowupFlagsHandler(repository, properties),
         properties.copy(dryRun = dryRun, workspaces = workspaces),
-        metrics,
+        meters,
         testTraffic,
         requesters,
         Clock.fixed(at, SERVICE_ZONE),
@@ -364,6 +366,8 @@ class ScanPausedMeetingFollowupsServiceIT(
             enabled,
         )
     }
+
+    private fun gauge(name: String): Double? = Metrics.globalRegistry.find(name).gauge()?.value()
 
     private fun rows() = jdbc.queryForList("select * from paused_meeting_followups")
 
