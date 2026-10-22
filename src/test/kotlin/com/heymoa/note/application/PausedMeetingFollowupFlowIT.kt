@@ -24,6 +24,7 @@ import com.heymoa.shared.infra.MeetingFollowupProperties
 import com.heymoa.shared.infra.WebProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.log.LogCapture
@@ -85,6 +86,7 @@ class PausedMeetingFollowupFlowIT(
     private val jdbc: JdbcTemplate,
     private val getNote: GetNoteService,
     private val startSession: StartTranscriptionSessionService,
+    private val deleteNote: DeleteNoteService,
 ) : AbstractIntegrationTest() {
     // 목 14:00 KST(발송 허용 시간 안). 중지는 화 16:20 → 리마인더 수 16:20, 자동 종료 고정 기한 금 16:20
     private val now = kst("2026-10-22T14:00")
@@ -598,6 +600,49 @@ class PausedMeetingFollowupFlowIT(
         assertThat(getNote(fresh.userId, fresh.noteId).pausedAt).isNull()
     }
 
+    /**
+     * 자동 종료는 노트 → 후속 행, 삭제는 프로젝트 → 노트 순서로 잠급니다. 둘이 같은 노트를 동시에 치면 한쪽이 기다렸다
+     * 이어 가야 하고, 어느 쪽이 먼저든 노트와 후속 행이 함께 사라져야 합니다. 경합 순서가 매번 달라 몇 바퀴 돌립니다.
+     */
+    @Test
+    fun `자동 종료와 노트 삭제가 동시에 일어나도 삭제는 성공하고 후속 행이 남지 않는다`() {
+        flags(produce = true, consume = true, autoEnd = true)
+        repeat(RACE_ROUNDS) {
+            val f = paused()
+            settledReminder(f, announced = true, due = now.minusSeconds(60))
+            val autoEnder = autoEnd(live)
+
+            val (ended, deleted) = runConcurrently({ autoEnder() }, { deleteNote(f.userId, f.noteId) })
+
+            assertThat(deleted.isSuccess).isTrue()
+            assertThat(ended.isSuccess).isTrue()
+            assertThat(notes.findById(f.noteId)).isNull()
+            assertThat(followupCount(f.noteId)).isZero()
+        }
+    }
+
+    @Test
+    fun `리마인더를 큐에 실은 뒤 노트가 지워지면 메일을 보내지 않고 건너뛴다`() {
+        flags(produce = true, consume = true, autoEnd = true)
+        val f = paused()
+        val row = queueOne(f)
+
+        deleteNote(f.userId, f.noteId)
+
+        LogCapture(SendPausedMeetingMailService::class).use { log ->
+            send(command(row.id, f, requireNotNull(row.reminder.queuedAt)))
+
+            assertThat(log.lines("중지 회의 메일 발송 건너뜀", Level.INFO)).singleElement().asString()
+                .contains("reason=already_handled")
+        }
+        assertThat(sender.sent).isEmpty()
+        assertThat(followupCount(f.noteId)).isZero()
+    }
+
+    private fun followupCount(noteId: String): Int = requireNotNull(
+        jdbc.queryForObject("select count(*) from paused_meeting_followups where note_id = ?", Int::class.java, noteId),
+    )
+
     private fun handler(props: MeetingFollowupProperties) = PausedMeetingFollowupHandler(
         notes,
         followups,
@@ -773,6 +818,7 @@ class PausedMeetingFollowupFlowIT(
 
     private companion object {
         const val EVENT_ID_BASE = 7_000L
+        const val RACE_ROUNDS = 5
     }
 
     /**
