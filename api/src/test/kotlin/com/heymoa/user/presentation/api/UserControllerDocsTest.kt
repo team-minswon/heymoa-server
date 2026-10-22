@@ -291,6 +291,14 @@ class UserControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 0) { recordConsentService(any(), any()) }
     }
 
+    @Test
+    @WithMockMember
+    fun `동의 문서 하나의 버전이 비어 있으면 요소 검증으로 잘못된 요청이다`() {
+        mockMvc.perform(consentRequest(version = " ")).andExpect(status().isBadRequest)
+
+        verify(exactly = 0) { recordConsentService(any(), any()) }
+    }
+
     private fun updateResource() = resourceDetails()
         .tag("Users")
         .summary("현재 사용자 변경")

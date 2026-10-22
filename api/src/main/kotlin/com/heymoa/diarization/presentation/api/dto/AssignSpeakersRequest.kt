@@ -16,8 +16,7 @@ import jakarta.validation.constraints.Size
 data class AssignSpeakersRequest(
     @field:NotEmpty
     @field:Size(max = MAX_ASSIGNMENTS)
-    @field:Valid
-    val assignments: List<Item> = emptyList(),
+    val assignments: List<@Valid Item> = emptyList(),
 ) {
     data class Item(
         // 단건 경로의 path 제약과 같은 모양이다. 이유는 `SpeakerController.assign` 에 있다.
