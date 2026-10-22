@@ -8,6 +8,9 @@ import com.heymoa.analysis.application.RecordExpiredAnalysisRequestsHandler
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.NoteOutboxEvent
+import com.heymoa.proposal.application.StartTranscriptAnalysisRunHandler
+import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
+import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.shared.application.AudioObjectStore
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.domain.ProposalKind
@@ -15,6 +18,7 @@ import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.shared.infra.AnalysisRequestMetrics
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.OutboxEventStore
@@ -30,6 +34,7 @@ import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSession
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
@@ -64,6 +69,8 @@ class DeleteNoteConcurrencyIT(
     private val analysisChanged: PublishMeetingAnalysisChangedHandler,
     private val productEvents: RecordNoteProductEventHandler,
     private val noteRepository: NoteRepository,
+    private val startRun: StartTranscriptAnalysisRunHandler,
+    private val runs: TranscriptAnalysisRunRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `같은 노트를 셋이 동시에 지워도 하나만 성공하고 정리 아웃박스는 한 벌만 남는다`() {
@@ -233,6 +240,22 @@ class DeleteNoteConcurrencyIT(
             pool.shutdownNow()
         }
         assertThat(countNotes(f.noteId)).isZero()
+    }
+
+    /** ai 가 run 을 처음 보낸 순간 삭제가 커밋된다. FK 위반 500 이 아니라 노트 없음(404)이어야 합니다(APP-1393). */
+    @Test
+    fun `전사 분석 run 접수가 노트 삭제 뒤에 줄 서면 노트 없음으로 거절된다`() {
+        val f = fixtures.memberWithNote()
+        val command =
+            ApplyTranscriptAnalysisRunCommand(f.noteId, TestTsid.of("run-start-race"), 1, 1, emptyList(), emptyList())
+
+        commitBehind(
+            transactionManager,
+            held = { deleteNote(f.userId, f.noteId) },
+            blocked = { assertThatThrownBy { startRun(command) }.isInstanceOf(NoteNotFoundException::class.java) },
+        )
+
+        assertThat(runs.findById(command.runId)).isNull()
     }
 
     /** 다른 커넥션 하나가 행 잠금을 기다리기 시작할 때까지. 고정 대기 대신 DB 가 보는 상태로 판정합니다. */
