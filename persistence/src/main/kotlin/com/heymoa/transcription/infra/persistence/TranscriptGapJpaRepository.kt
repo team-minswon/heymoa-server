@@ -10,4 +10,8 @@ interface TranscriptGapJpaRepository : JpaRepository<TranscriptGapEntity, String
             "order by s.startedAt asc, g.startedAtMs asc",
     )
     fun findAllByNoteId(noteId: String): List<TranscriptGapEntity>
+
+    /** 삭제(노트 → 세션 CASCADE)와 직렬화한다. 리스 갱신(`FOR NO KEY UPDATE`)과는 겹치지 않는다. */
+    @Query(value = "select id from transcription_sessions where id = :sessionId for key share", nativeQuery = true)
+    fun lockSessionForKeyShare(sessionId: String): String?
 }

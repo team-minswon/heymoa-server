@@ -1,5 +1,6 @@
 package com.heymoa.note.application
 
+import ch.qos.logback.classic.Level
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.ProjectAnalysisExpiryRecorder
@@ -26,15 +27,19 @@ import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.log.LogCapture
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.application.AudioObjectRepository
 import com.heymoa.transcription.application.StartTranscriptionSessionService
+import com.heymoa.transcription.application.TranscriptGapRecorder
+import com.heymoa.transcription.application.TranscriptGapRepository
 import com.heymoa.transcription.application.TranscriptionMetrics
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
+import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSession
 import jakarta.persistence.EntityManager
 import org.assertj.core.api.Assertions.assertThat
@@ -78,6 +83,7 @@ class DeleteNoteConcurrencyIT(
     private val runs: TranscriptAnalysisRunRepository,
     private val followups: PausedMeetingFollowupRepository,
     private val entityManager: EntityManager,
+    private val gapRepository: TranscriptGapRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `같은 노트를 셋이 동시에 지워도 하나만 성공하고 정리 아웃박스는 한 벌만 남는다`() {
@@ -310,6 +316,34 @@ class DeleteNoteConcurrencyIT(
             },
             blocked = { assertThat(followups.insertIfAbsent(row, now)).isZero() },
         )
+    }
+
+    /**
+     * 녹음 중 노트가 지워지는 순간 전사 공백을 쓴다. FK 위반 WARN 을 남기고 같은 공백을 다시 쓰려 들지 말고, 세션이 사라진 것을 알아
+     * 스스로 버려야 합니다(APP-1396).
+     */
+    @Test
+    fun `전사 공백 기록이 노트 삭제 뒤에 줄 서면 WARN 없이 스스로 버린다`() {
+        val f = fixtures.memberWithNote()
+        val sessionId = requireNotNull(fixtures.session(f.noteId).id)
+        val recorder = TranscriptGapRecorder(sessionId, 1, gapRepository)
+        recorder.add(TranscriptGap.Kind.TRIM, 0, 1_000)
+
+        LogCapture(TranscriptGapRecorder::class).use { log ->
+            commitBehind(
+                transactionManager,
+                held = {
+                    deleteNote(f.userId, f.noteId)
+                    entityManager.flush()
+                },
+                blocked = { recorder.flush() },
+            )
+
+            assertThat(log.lines("전사 공백 기록 실패")).isEmpty()
+            assertThat(log.lines("전사 공백 기록 건너뜀", Level.INFO)).hasSize(1)
+        }
+        assertThat(recorder.hasUnsaved()).isFalse()
+        assertThat(recorder.add(TranscriptGap.Kind.TRIM, 1_000, 2_000)).isZero()
     }
 
     /** 다른 커넥션 하나가 행 잠금을 기다리기 시작할 때까지. 고정 대기 대신 DB 가 보는 상태로 판정합니다. */

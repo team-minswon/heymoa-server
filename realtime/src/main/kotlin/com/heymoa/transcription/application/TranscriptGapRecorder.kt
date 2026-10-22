@@ -64,6 +64,12 @@ class TranscriptGapRecorder(
                 synchronized(this) { if (!discarded) unsaved += batch.drop(index) }
                 return
             }
+            if (saved == null) {
+                // 노트가 지워져 세션이 CASCADE 로 사라졌다. 늦은 업체 콜백도 더 이상 공백 행을 만들지 않게 버린다
+                log.info("전사 공백 기록 건너뜀: sessionId={}, reason=session_deleted", sessionId)
+                discardUnlocked()
+                return
+            }
             synchronized(this) { adopt(gap, saved) }
             log.info(
                 "전사 공백 기록: sessionId={}, epoch={}, kind={}, fromMs={}, toMs={}",
@@ -93,12 +99,13 @@ class TranscriptGapRecorder(
     fun hasUnsaved(): Boolean = unsaved.isNotEmpty()
 
     /** 회의가 삭제됐습니다. 늦은 업체 콜백도 더 이상 공백 행을 만들지 않습니다. */
-    fun discard() = synchronized(flushing) {
-        synchronized(this) {
-            discarded = true
-            unsaved.clear()
-            latest.clear()
-        }
+    fun discard() = synchronized(flushing) { discardUnlocked() }
+
+    /** [flushing] 을 이미 쥔 [flush] 안에서도 부른다. */
+    private fun discardUnlocked() = synchronized(this) {
+        discarded = true
+        unsaved.clear()
+        latest.clear()
     }
 
     fun close() {
