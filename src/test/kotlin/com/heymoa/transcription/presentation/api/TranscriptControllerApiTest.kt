@@ -22,7 +22,10 @@ class TranscriptControllerApiTest(
         val noteId = fixture.noteId
         val sessionId = requireNotNull(fixtures.session(noteId).id)
         segments.save(TranscriptSegment.create(sessionId, noteId, 1, "옛 스트림의 마지막 말", 8_000, 11_000))
-        val gap = transcriptGaps.save(TranscriptGap.create(sessionId, 2, TranscriptGap.Kind.UNANSWERED, 0, 15_000))
+        val gap =
+            requireNotNull(
+                transcriptGaps.save(TranscriptGap.create(sessionId, 2, TranscriptGap.Kind.UNANSWERED, 0, 15_000)),
+            )
         gap.extend(15_000, 20_000)
         transcriptGaps.save(gap)
 

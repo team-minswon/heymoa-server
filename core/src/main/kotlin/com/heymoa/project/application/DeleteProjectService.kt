@@ -19,7 +19,8 @@ class DeleteProjectService(
     @Transactional
     operator fun invoke(userId: String, workspaceId: String, projectId: String) {
         workspaceAccessHandler.requireAdmin(workspaceId, userId)
-        val project = projectRepository.findByIdAndWorkspaceId(projectId, workspaceId)
+        // 노트 생성이 같은 행을 FOR SHARE 로 읽는다. 잠근 뒤에 노트를 세야 커밋 전 노트를 놓치지 않는다(APP-1389)
+        val project = projectRepository.findByIdAndWorkspaceIdForUpdate(projectId, workspaceId)
             ?: throw ProjectNotFoundException()
         if (noteRepository.existsByProjectId(projectId)) {
             throw ProjectHasNotesException()

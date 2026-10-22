@@ -130,6 +130,17 @@ class DiarizationJob private constructor(
     }
 
     /**
+     * 업체에 내기 직전. 잡 행의 잠금 아래에서 부른다 — 노트 삭제와 직렬화되는 자리다([DiarizationStage.SUBMITTING]).
+     *
+     * @return 내 lease 이고 합본까지 기록한 조립 단계일 때만 `true`. 남이 다시 집었으면 `false` 이고, 제출하면 같은 회의를 두 번 낸다
+     */
+    fun beginSubmit(owner: String): Boolean {
+        if (leaseOwner != owner || stage != DiarizationStage.ASSEMBLING || mergedS3Key == null) return false
+        stage = DiarizationStage.SUBMITTING
+        return true
+    }
+
+    /**
      * 업체에 보냈다. **HTTP 응답을 받은 다음 줄에서 부른다.**
      *
      * 제출은 됐는데 이 값을 못 쓰고 죽는 것이 가장 나쁘다 — 잡이 도는데 우리가 모르고,
@@ -196,15 +207,13 @@ class DiarizationJob private constructor(
     /**
      * 종료(배포) 인터럽트로 조립이 끊겼다 (APP-757).
      *
-     * **업체 제출 호출에 들어갔으면 놓지 않고 실패로 확인 대기에 보낸다.** 업체가 이미 받았을 수 있다 — 놓으면 남이 다시
-     * 조립해 **두 번 내고**, 첫 업체 잡 번호는 영영 모른다. 들어가기 전(조립·업로드·URL 서명)이면 조립만 다시 하면 되므로
-     * 놓아서 다시 집히게 한다.
-     *
-     * @param submitStarted 이번 시도가 업체 제출 호출에 들어갔나. 같은 프로세스 안의 판정이라 조립 작업자가 들고 있다
+     * **[DiarizationStage.SUBMITTING] 이면 놓지 않고 실패로 확인 대기에 보낸다.** 업체가 이미 받았을 수 있다 — 놓으면 남이 다시
+     * 조립해 **두 번 내고**, 첫 업체 잡 번호는 영영 모른다. 그 전(조립·업로드·URL 서명)이면 조립만 다시 하면 되므로
+     * 놓아서 다시 집히게 한다. 판정은 메모리 표시가 아니라 이 단계다 — 프로세스가 죽어도 남는다.
      */
-    fun interrupt(owner: String, reason: String, submitStarted: Boolean): Interruption {
+    fun interrupt(owner: String, reason: String): Interruption {
         if (leaseOwner != owner) return Interruption.NOT_OWNER
-        if (submitStarted) {
+        if (stage == DiarizationStage.SUBMITTING) {
             awaitReview(DiarizationOutcome.FAILED, reason)
             return Interruption.FAILED
         }

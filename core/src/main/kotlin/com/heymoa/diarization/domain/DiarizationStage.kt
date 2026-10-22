@@ -7,8 +7,8 @@ package com.heymoa.diarization.domain
  * 대기까지 왔다」를 적을 자리가 없고, 그러면 **실패했다는 사실이 사라진다.**
  *
  * ```
- * READY → ASSEMBLING → SUBMITTED → AWAITING_REVIEW → CONFIRMED
- *              ↓            ↓
+ * READY → ASSEMBLING → SUBMITTING → SUBMITTED → AWAITING_REVIEW → CONFIRMED
+ *              ↓            ↓             ↓
  *        AWAITING_REVIEW (조립·업체 실패도 여기로 온다)
  * ```
  */
@@ -18,6 +18,16 @@ enum class DiarizationStage {
 
     /** 조각을 잇는 중. lease 가 걸려 있다. */
     ASSEMBLING,
+
+    /**
+     * 업체에 보내는 중. lease 가 걸려 있고 합본이 있다 (APP-1390).
+     *
+     * 업체 호출 **직전에 잡 행을 잠근 짧은 트랜잭션에서** 여기로 옮긴다. 노트 삭제는 CASCADE 로 잡 행을 지우려면 이 잠금을 기다리므로,
+     * 둘은 「제출 시작 → 삭제」(이미 낸 회의를 지운 것과 같다) 아니면 「삭제 → 제출 안 함」으로만 끝난다. 삭제가 커밋된 뒤에 새 제출이
+     * 시작되는 일은 없다. 종료 인터럽트도 이 단계를 보고 판정한다 — 여기면 업체가 받았을 수 있어 다시 내지 않고 실패로 마감한다(APP-757).
+     * **집는 쿼리에 넣지 않는다.** lease 가 만료된 이 단계는 업체가 받았는지 모르므로 워치독이 실패로 마감한다.
+     */
+    SUBMITTING,
 
     /** 업체에 보냈다. `provider_job_id` 가 반드시 있다. */
     SUBMITTED,

@@ -105,6 +105,25 @@ class RecoverStaleDiarizationJobsServiceIT(
         assertThat(noRequestArrived()).isTrue()
     }
 
+    /** 업체 호출 도중 작업자가 죽어 제출 중인 채 lease 가 만료됐다. 받았는지 모르므로 다시 내지 않고 실패로 마감한다(APP-1390). */
+    @Test
+    fun `제출 중인 채 lease 가 만료된 잡은 업체에 묻지 않고 실패로 마감한다`() {
+        val job = jobRepository.save(
+            DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)).apply {
+                startAssembling("assembler-dead", clock.instant().minusSeconds(60))
+                recordMerged("notes/x/merged.flac", 16_000, false)
+                check(beginSubmit("assembler-dead"))
+            },
+        )
+
+        recover()
+
+        val reloaded = requireNotNull(jobRepository.findByNoteId(job.noteId))
+        assertThat(reloaded.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
+        assertThat(reloaded.outcome).isEqualTo(DiarizationOutcome.FAILED)
+        assertThat(noRequestArrived()).isTrue()
+    }
+
     @Test
     fun `보존 한도를 넘기면 물어보지 않고 실패로 마감한다`() {
         // 결과가 이미 지워졌다. 물어봐야 소용없고, 그래도 확인 대기까지는 가야 한다

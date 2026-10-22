@@ -46,7 +46,8 @@ class CreateNoteServiceTest :
                 }
                 val project =
                     ProjectView(id = "0HZX2K7M9Q4AB", workspaceId = "0HZX2K7M9Q4AW", name = "출시", approvalVersion = 0)
-                every { accessHandler.requireProjectMember(command.userId, command.projectId) } returns project
+                every { accessHandler.requireProjectMemberForNoteCreation(command.userId, command.projectId) } returns
+                    project
                 every { repository.save(capture(noteSlot)) } returns saved
                 val participantSlot = slot<List<NoteParticipant>>()
                 every { participantRepository.saveAll(capture(participantSlot)) } returns emptyList()

@@ -24,14 +24,12 @@ class TranscriptGapRecorderIT(
         val sessionId = requireNotNull(fixtures.session(requireNotNull(fixtures.noteOnly().id)).id)
         var rollbacks = 1
         val flaky = object : TranscriptGapRepository by repository {
-            override fun save(gap: TranscriptGap): TranscriptGap {
+            override fun save(gap: TranscriptGap): TranscriptGap? {
                 if (rollbacks-- <= 0) return repository.save(gap)
-                return requireNotNull(
-                    TransactionTemplate(transactionManager).execute {
-                        repository.save(gap)
-                        throw IllegalStateException("커밋 직전 연결이 끊겼다")
-                    },
-                )
+                return TransactionTemplate(transactionManager).execute {
+                    repository.save(gap)
+                    throw IllegalStateException("커밋 직전 연결이 끊겼다")
+                }
             }
         }
         val recorder = TranscriptGapRecorder(sessionId, 1, flaky)

@@ -57,7 +57,10 @@ class PausedMeetingFollowupRepositoryImpl(private val jdbcTemplate: JdbcTemplate
         )
     }
 
-    /** 후보를 읽은 뒤 노트가 지워졌으면 FK 위반 대신 0행이다. */
+    /**
+     * 후보를 읽은 뒤 노트가 지워졌으면 FK 위반 대신 0행이다. 노트 행을 `FOR KEY SHARE` 로 잠가야 그렇다 — 잠그지 않은 exists 는
+     * 커밋 전 삭제를 못 보고 통과하고, FK 검사만 삭제 커밋을 기다렸다가 실패한다(APP-1395). 잠그면 삭제 커밋을 기다린 뒤 다시 보아 0행이다.
+     */
     override fun insertIfAbsent(row: NewPausedMeetingFollowup, now: Instant): Int = jdbcTemplate.update(
         """
             insert into paused_meeting_followups (
@@ -66,7 +69,7 @@ class PausedMeetingFollowupRepositoryImpl(private val jdbcTemplate: JdbcTemplate
             )
             select ?, ?, ?, ?::timestamptz, ?, ?::timestamptz, ?::timestamptz, ?::timestamptz, ?::timestamptz,
                    ?::timestamptz, ?::timestamptz
-            where exists (select 1 from notes where id = ?)
+            where exists (select 1 from notes where id = ? for key share)
             on conflict (note_id, pause_session_id) do nothing
         """.trimIndent(),
         TSID.Factory.getTsid().toString(),

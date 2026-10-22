@@ -124,6 +124,29 @@ com/heymoa/shared/
 
 함께 바꾸는 진입점(시작·종료·봉인·워치독 정산)은 `MEETING_LIFECYCLE_ENTRYPOINTS`, 잠금 순서와 잠그기 전·후 구분은 `NoteSessionLock.kt` KDoc이 정본입니다. 외부 호출(S3·소켓)은 잠금 구간 밖에서 먼저 하고, 새 진입점이 두 도메인을 함께 바꾸면 노트를 먼저 잠급니다. 회의 종료 유스케이스(`EndMeetingService`)는 로거를 선언한 클래스라 `analysis`에 둡니다.
 
+## 삭제와 겹치는 쓰기는 한 잠금 규칙을 따릅니다
+
+노트·프로젝트는 물리 삭제이고 딸린 행은 FK CASCADE로 사라집니다. 삭제는 **프로젝트 → 노트**를 잠근 뒤 지웁니다. 삭제와 겹칠 수 있는 쓰기(요청·스케줄러·콜백·큐 소비자)는 아래 셋을 지킵니다. 정본은 `NoteSessionLock.kt` KDoc의 「삭제와 겹치는 쓰기」이고, 경합 테스트는 `DeleteNoteConcurrencyIT`·`DeleteProjectServiceIT`·`DiarizationJobStateHandlerIT`에 모읍니다(APP-1389·1390·1393~1397).
+
+1. **부모 행을 잠근 뒤 존재를 확인하고 씁니다.** 잠그지 않은 `findById`·`exists`는 커밋 전 삭제를 못 보고, 뒤의 INSERT가 FK 위반 500으로 끝납니다. 없으면 업무 예외(404)나 INFO로 건너뜁니다. 부모를 바꾸지 않고 자식만 넣으면 `FOR SHARE`·`FOR KEY SHARE`로 잠가 서로를 막지 않습니다.
+2. **여럿을 잠그면 프로젝트 → 노트 → 자식 행(세션·잡·요청) 순서입니다.** 부분집합은 괜찮습니다. 자식 행 여럿을 부모 없이 한 트랜잭션에서 잠그면 CASCADE와 순서가 엇갈려 교착합니다 — 부모마다 트랜잭션을 나눕니다.
+3. **잠금 밖에서 외부로 내보내는 일은 「의도 기록 → 부작용 → 결과 기록」으로 나눕니다.** 의도 기록은 삭제가 지우는 행을 잠근 짧은 트랜잭션입니다. 외부 호출 동안 잠금을 쥐지 않습니다.
+
+```mermaid
+sequenceDiagram
+    participant W as 조립 작업자
+    participant J as 잡 행 (diarization_jobs)
+    participant D as 노트 삭제
+    participant P as 업체 (pyannote)
+    W->>J: 잠금 + ASSEMBLING → SUBMITTING (짧은 트랜잭션)
+    D->>J: CASCADE 삭제 — 잠금을 기다린다
+    W->>P: 제출 (잠금 밖)
+    Note over D,J: 삭제가 먼저 커밋됐으면 W 는 NOTE_DELETED 를 받고 내보내지 않는다
+    W->>J: provider_job_id 기록 (잡이 사라졌으면 INFO, 합본 삭제)
+```
+
+삭제가 커밋된 뒤에 새 부작용이 시작되는 일은 없습니다. 「의도 기록 뒤 삭제」는 이미 내보낸 것을 지운 것과 같게 다룹니다 — 합본은 즉시 정리가 지워 서명 URL이 404가 됩니다.
+
 ## 회의 검토본 확정은 프로젝트 소속입니다
 
 확정(`ApproveMeetingReviewHandler`)은 한 `REPEATABLE_READ` 트랜잭션에서 분석의 검토본을 읽고 프로젝트 지식을 쓰고 승인을 기록하고 이벤트를 발행합니다. 프로젝트 → 분석이라 허용 방향이라 포트로 가르지 않고, 단위(`UNITS`)로 묶지도 않으며, 소속은 프로젝트입니다. 반대 방향(분석 → 프로젝트)은 분석이 소유한 포트(`ProjectKnowledgeReader`·`ProjectAnalysisExpiryRecorder`)와 공용 `ProjectReader`로 풀고 구현은 프로젝트가 가집니다. 포트 구현은 호출자의 트랜잭션에 참여하므로 격리 수준과 스냅샷이 그대로입니다.

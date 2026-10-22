@@ -93,7 +93,9 @@ class DiarizationViewHandler(
         when {
             outcome == DiarizationOutcome.FAILED -> NoteTranscript.Diarization.Status.FAILED
 
-            stage == DiarizationStage.READY || stage == DiarizationStage.ASSEMBLING ->
+            // 제출 중은 업체가 받았다는 답을 아직 못 받았다. 화면에는 조립 중과 같게 보인다
+            stage == DiarizationStage.READY || stage == DiarizationStage.ASSEMBLING ||
+                stage == DiarizationStage.SUBMITTING ->
                 NoteTranscript.Diarization.Status.ASSEMBLING
 
             stage == DiarizationStage.SUBMITTED -> NoteTranscript.Diarization.Status.SUBMITTED

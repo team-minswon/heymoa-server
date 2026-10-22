@@ -20,6 +20,15 @@ class NoteAccessHandler(
         return requireProjectMember(project, userId)
     }
 
+    /**
+     * 프로젝트 삭제가 프로젝트를 `FOR UPDATE` 로 잠그고 노트가 있나 보므로, 생성은 같은 행을 `FOR SHARE` 로 읽는다.
+     * 삭제가 이기면 여기서 프로젝트 없음, 생성이 이기면 삭제가 노트 있음으로 끝난다 — FK 위반 500 이 아니다(APP-1389).
+     */
+    fun requireProjectMemberForNoteCreation(userId: String, projectId: String): ProjectView {
+        val project = projectReader.findByIdForShare(projectId) ?: throw ProjectNotFoundException()
+        return requireProjectMember(project, userId)
+    }
+
     fun requireNoteMember(userId: String, noteId: String): Note = requireNoteWithProject(userId, noteId).note
 
     /** 승인이 프로젝트 → 노트 순서로 잠그므로, 삭제도 같은 순서로 잠급니다. */

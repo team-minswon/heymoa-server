@@ -14,6 +14,8 @@ class ProjectReaderImpl(private val projectJpaRepository: ProjectJpaRepository) 
         return projectJpaRepository.findByIdAndWorkspaceIdForUpdate(id, project.workspaceId)?.view()
     }
 
+    override fun findByIdForShare(id: String): ProjectView? = projectJpaRepository.findByIdForShare(id)?.view()
+
     private fun ProjectEntity.view() = ProjectView(
         id = requireNotNull(id) { "저장된 프로젝트 ID가 없습니다." },
         workspaceId = workspaceId,

@@ -23,7 +23,7 @@ class CreateNoteService(
 
     @Transactional
     operator fun invoke(command: CreateNoteCommand): NoteResult {
-        val project = noteAccessHandler.requireProjectMember(command.userId, command.projectId)
+        val project = noteAccessHandler.requireProjectMemberForNoteCreation(command.userId, command.projectId)
         val note = noteRepository.save(Note.create(command.projectId, command.title))
         val noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." }
         // 만든 사람은 참여자다. 빈 목록으로 시작하면 매번 자기부터 체크해야 한다.

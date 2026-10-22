@@ -133,6 +133,7 @@ class AssembleDiarizationJobServiceIT(
 
     /** 합본을 기록한 뒤, 업체에 보내기 전. 서명 URL 을 만드는 자리가 그 사이에 있다. */
     private var presignFailure: RuntimeException? = null
+    private var beforePresign: (() -> Unit)? = null
 
     private val store = object : MergedAudioStore {
         override fun upload(key: String, file: Path): String {
@@ -150,6 +151,7 @@ class AssembleDiarizationJobServiceIT(
          * 「업체에 보내기 전에 합본을 남겼나」를 그대로 볼 수 있다.
          */
         override fun presignedGetUrl(key: String, ttl: Duration): String {
+            beforePresign?.invoke()
             jobAtPresign = jobRepository.findById(requireNotNull(jobId))
             presignFailure?.let { throw it }
             return "https://example.test/$key?sig=1"
@@ -523,6 +525,55 @@ class AssembleDiarizationJobServiceIT(
                 it.aggregateId == f.noteId && it.eventType == NoteOutboxEvent.NOTE_AUDIO_PURGE.name
             },
         ).hasSize(2)
+    }
+
+    /** 합본 기록 뒤 서명하는 사이 실제 삭제 서비스가 노트를 지웠다. 삭제된 회의 녹음이 업체로 나가면 안 된다(APP-1390). */
+    @Test
+    fun `합본 기록 뒤 제출 전에 노트가 지워지면 합본을 지우고 업체에 제출하지 않는다`() {
+        val f = fixtures.memberWithNote()
+        noteWithAudio(note = f.note)
+        beforePresign = {
+            beforePresign = null
+            deleteNoteService(f.userId, f.noteId)
+        }
+
+        LogCapture(AssembleDiarizationJobService::class).use { log ->
+            assertThat(service()()).isTrue()
+
+            assertThat(log.lines("화자 분리 제출 기록 실패")).isEmpty()
+            assertThat(log.lines("합본 삭제 완료", Level.INFO)).hasSize(1)
+        }
+        assertThat(deleted).containsExactlyElementsOf(uploaded)
+        assertThat(noRequestArrived()).isTrue()
+    }
+
+    /** 확인 뒤 업체 호출 도중 지워진 창. 업체는 받았지만 정상 삭제라 ERROR 가 아니고 합본은 지운다(APP-1390). */
+    @Test
+    fun `업체 제출 도중 노트가 지워지면 ERROR 없이 합본을 지운다`() {
+        val noteId = noteWithAudio()
+        MockServers.pyannote.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"jobId":"p-deleted-mid-submit","status":"pending"}""")
+                .setHeadersDelay(2, TimeUnit.SECONDS),
+        )
+
+        LogCapture(AssembleDiarizationJobService::class).use { log ->
+            val executor = Executors.newSingleThreadExecutor()
+            try {
+                val assembling = executor.submit<Boolean> { service()() }
+                requireNotNull(MockServers.pyannote.takeRequest(10, TimeUnit.SECONDS)) { "제출 요청이 안 왔습니다" }
+                deleteNote(noteId)
+
+                assertThat(assembling.get(20, TimeUnit.SECONDS)).isTrue()
+            } finally {
+                executor.shutdownNow()
+            }
+
+            assertThat(log.lines("화자 분리 제출 기록 실패")).isEmpty()
+            assertThat(log.lines("화자 분리 제출 기록 건너뜀", Level.INFO)).hasSize(1)
+        }
+        assertThat(deleted).containsExactlyElementsOf(uploaded)
     }
 
     /** 조립은 됐는데 제출에서 깨졌다. **합본은 남는다** — 다시 만들 이유가 없다. */

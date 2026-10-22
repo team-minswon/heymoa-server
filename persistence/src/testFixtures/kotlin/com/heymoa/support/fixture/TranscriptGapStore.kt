@@ -15,7 +15,9 @@ class TranscriptGapStore(
     private val gapRepository: TranscriptGapRepository,
     private val gapJpaRepository: TranscriptGapJpaRepository,
 ) {
-    fun saveAndFlush(gap: TranscriptGap): TranscriptGap = gapRepository.save(gap).also { gapJpaRepository.flush() }
+    fun saveAndFlush(gap: TranscriptGap): TranscriptGap = requireNotNull(gapRepository.save(gap)) {
+        "세션이 없습니다: ${gap.transcriptionSessionId}"
+    }.also { gapJpaRepository.flush() }
 
     fun findById(id: String): Optional<TranscriptGap> = gapJpaRepository.findById(id).map { it.toDomain() }
 
