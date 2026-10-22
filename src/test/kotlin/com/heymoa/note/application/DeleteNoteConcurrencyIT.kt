@@ -8,9 +8,11 @@ import com.heymoa.analysis.application.RecordExpiredAnalysisRequestsHandler
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.NoteOutboxEvent
+import com.heymoa.proposal.application.RejectTranscriptAnalysisRunHandler
 import com.heymoa.proposal.application.StartTranscriptAnalysisRunHandler
 import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
+import com.heymoa.proposal.domain.TranscriptAnalysisRun
 import com.heymoa.shared.application.AudioObjectStore
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.domain.ProposalKind
@@ -70,6 +72,7 @@ class DeleteNoteConcurrencyIT(
     private val productEvents: RecordNoteProductEventHandler,
     private val noteRepository: NoteRepository,
     private val startRun: StartTranscriptAnalysisRunHandler,
+    private val rejectRun: RejectTranscriptAnalysisRunHandler,
     private val runs: TranscriptAnalysisRunRepository,
 ) : AbstractIntegrationTest() {
     @Test
@@ -256,6 +259,31 @@ class DeleteNoteConcurrencyIT(
         )
 
         assertThat(runs.findById(command.runId)).isNull()
+    }
+
+    /**
+     * 적용이 무효(400)로 롤백된 뒤 거절을 적는 사이 노트가 지워진다. run 은 CASCADE 로 사라졌으므로 적을 곳이 없고, 500 으로 바뀌지
+     * 않고 조용히 끝나야 원래 400 이 나갑니다(APP-1394). 이미 지운 뒤와 삭제 뒤에 줄 선 경우를 둘 다 봅니다.
+     */
+    @Test
+    fun `전사 분석 run 거절 기록 중 노트가 지워지면 조용히 건너뛴다`() {
+        val before = fixtures.memberWithNote()
+        val beforeRun = TranscriptAnalysisRun.start(TestTsid.of("run-reject-before"), before.noteId, 1, 1, emptyList())
+        TransactionTemplate(transactionManager).executeWithoutResult { runs.saveIfAbsent(beforeRun) }
+        deleteNote(before.userId, before.noteId)
+        rejectRun(beforeRun.id, "SEQUENCE_RANGE_INVALID")
+
+        val behind = fixtures.memberWithNote()
+        val behindRun = TranscriptAnalysisRun.start(TestTsid.of("run-reject-behind"), behind.noteId, 1, 1, emptyList())
+        TransactionTemplate(transactionManager).executeWithoutResult { runs.saveIfAbsent(behindRun) }
+        commitBehind(
+            transactionManager,
+            held = { deleteNote(behind.userId, behind.noteId) },
+            blocked = { rejectRun(behindRun.id, "SEQUENCE_RANGE_INVALID") },
+        )
+
+        assertThat(runs.findById(beforeRun.id)).isNull()
+        assertThat(runs.findById(behindRun.id)).isNull()
     }
 
     /** 다른 커넥션 하나가 행 잠금을 기다리기 시작할 때까지. 고정 대기 대신 DB 가 보는 상태로 판정합니다. */
