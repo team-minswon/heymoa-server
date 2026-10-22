@@ -82,7 +82,7 @@ class UserEventHintSourcesIT(
 
     @Test
     fun `노트를 만들고 지우면 같은 워크스페이스의 다른 멤버가 notes changed 를 받고 롤백되면 받지 않는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val other = connect(requireNotNull(fixtures.addMember(f.workspace).id))
 
         rolledBack { createNote(CreateNoteCommand(f.userId, f.projectId, "되돌릴 회의")) }
@@ -99,7 +99,7 @@ class UserEventHintSourcesIT(
 
     @Test
     fun `채팅을 만들면 chats changed 는 그 주인에게만 가고 롤백되면 가지 않는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val owner = connect(f.userId)
         val other = connect(requireNotNull(fixtures.addMember(f.workspace).id))
 

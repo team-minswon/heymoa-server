@@ -67,7 +67,8 @@ class NoteShareMailConsumer(
             return
         }
 
-        val requester = userRepository.findById(mail.requestedBy)
+        // 탈퇴한 요청자의 주소는 자리표시라 회신 주소로 쓰지 않는다(PRO-69, APP-1377)
+        val requester = userRepository.findById(mail.requestedBy)?.takeUnless { it.isDeleted }
         // 보낸 사람 이름은 그 워크스페이스에서 보이는 이름이다(APP-1204)
         val requesterName = requester?.let {
             memberNames.namesOf(mail.workspaceId, listOf(mail.requestedBy))[mail.requestedBy]

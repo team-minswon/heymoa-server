@@ -7,6 +7,7 @@ import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -35,7 +36,7 @@ class GetProjectKnowledgeChangesServiceIT(
     /** 판 1 확정이 노드 둘을, 판 2 확정이 노드 하나를 만들고 판 1 노드 하나를 끝냅니다. 판 3 은 사람이 만든 할 일입니다. */
     @BeforeEach
     fun prepare() {
-        f = fixtures.memberWithNote()
+        f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val first = fixtures.meetingApproval(f, approvalVersion = 1)
         val (a, b) = fixtures.approvedNodes(
             f,

@@ -29,6 +29,7 @@ import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -496,7 +497,7 @@ class AssembleDiarizationJobServiceIT(
      */
     @Test
     fun `조립 스레드가 합본을 올린 순간 노트 삭제가 커밋되면 합본을 지우고 업체에 제출하지 않는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         noteWithAudio(note = f.note)
         val uploadedSignal = CountDownLatch(1)
         val resume = CountDownLatch(1)
@@ -530,7 +531,7 @@ class AssembleDiarizationJobServiceIT(
     /** 합본 기록 뒤 서명하는 사이 실제 삭제 서비스가 노트를 지웠다. 삭제된 회의 녹음이 업체로 나가면 안 된다(APP-1390). */
     @Test
     fun `합본 기록 뒤 제출 전에 노트가 지워지면 합본을 지우고 업체에 제출하지 않는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         noteWithAudio(note = f.note)
         beforePresign = {
             beforePresign = null

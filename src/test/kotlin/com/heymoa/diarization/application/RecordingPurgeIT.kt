@@ -17,6 +17,7 @@ import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.support.mockserver.MockServers
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import jakarta.persistence.EntityManager
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
@@ -245,7 +246,7 @@ class RecordingPurgeIT(
 
     @Test
     fun `노트 삭제가 먼저 커밋되면 뒤에 줄 선 결과 수신은 녹음 삭제를 안 쓴다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         submitted("p-deleted", f.noteId)
 
         commitBehind(
@@ -271,7 +272,7 @@ class RecordingPurgeIT(
 
     @Test
     fun `결과 수신이 먼저 커밋되면 뒤에 줄 선 노트 삭제는 그대로 지우고 두 정리가 모두 남는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val job = submitted("p-first", f.noteId)
 
         commitBehind(

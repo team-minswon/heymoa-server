@@ -13,12 +13,26 @@ class User private constructor(
     val image: String?,
     val createdAt: Instant?,
     val updatedAt: Instant?,
+    /**
+     * 탈퇴한 시각(PRO-69). 차 있으면 이메일은 자리표시 주소이고 로그인·토큰·세션이 거절된다. 이 열은 탈퇴 한 문장
+     * (`UserRepository.markDeleted`)만 쓴다.
+     */
+    val deletedAt: Instant? = null,
 ) {
+    val isDeleted: Boolean get() = deletedAt != null
+
     companion object {
         fun create(name: String, email: String, image: String?) = User(null, name, email, image, null, null)
 
         /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
-        fun restore(id: String, name: String, email: String, image: String?, createdAt: Instant, updatedAt: Instant) =
-            User(id, name, email, image, createdAt, updatedAt)
+        fun restore(
+            id: String,
+            name: String,
+            email: String,
+            image: String?,
+            createdAt: Instant,
+            updatedAt: Instant,
+            deletedAt: Instant? = null,
+        ) = User(id, name, email, image, createdAt, updatedAt, deletedAt)
     }
 }

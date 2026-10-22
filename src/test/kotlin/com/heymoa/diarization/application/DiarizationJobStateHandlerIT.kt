@@ -9,6 +9,7 @@ import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import jakarta.persistence.EntityManager
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -50,7 +51,7 @@ class DiarizationJobStateHandlerIT(
 
     /** 합본을 기록하고 업체에 내기 직전까지 간 잡. */
     private fun mergedJobOfMemberNote(): Pair<MemberWithNote, DiarizationJobStateHandler.Claimed> {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         jobRepository.save(DiarizationJob.create(f.noteId))
         val claimed = requireNotNull(handler.claim())
         assertThat(

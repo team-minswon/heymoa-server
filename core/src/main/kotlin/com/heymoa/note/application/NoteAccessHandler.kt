@@ -6,7 +6,9 @@ import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.shared.domain.ProjectView
 import com.heymoa.workspace.application.WorkspaceMemberRepository
+import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.springframework.stereotype.Component
 
 @Component
@@ -31,11 +33,29 @@ class NoteAccessHandler(
 
     fun requireNoteMember(userId: String, noteId: String): Note = requireNoteWithProject(userId, noteId).note
 
-    /** 승인이 프로젝트 → 노트 순서로 잠그므로, 삭제도 같은 순서로 잠급니다. */
-    fun requireNoteMemberForDeletion(userId: String, noteId: String): Note {
+    /**
+     * 사람이 지우는 경로. 승인이 프로젝트 → 노트 순서로 잠그므로, 삭제도 같은 순서로 잠급니다. 노트는 워크스페이스 관리자만
+     * 지웁니다(PRO-69, APP-1377) — 멤버가 아니면 404, 멤버지만 관리자가 아니면 403 이고 아무것도 바뀌지 않습니다.
+     */
+    fun requireNoteAdminForDeletion(userId: String, noteId: String): NoteWithProject {
         val initial = requireNoteWithProject(userId, noteId)
-        projectReader.findByIdForUpdate(initial.project.id) ?: throw ProjectNotFoundException()
-        return requireNoteMemberForUpdate(userId, noteId)
+        val project = projectReader.findByIdForUpdate(initial.project.id) ?: throw ProjectNotFoundException()
+        val note = noteRepository.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
+        val member = workspaceMemberRepository.findByWorkspaceIdAndUserId(project.workspaceId, userId)
+            ?: throw WorkspaceNotFoundException()
+        if (member.role != WorkspaceMemberRole.ADMIN) throw WorkspaceAccessDeniedException()
+        return NoteWithProject(note, project)
+    }
+
+    /**
+     * 사람 권한을 보지 않는 시스템 삭제(워크스페이스 삭제)의 잠금. 사람 경로와 같은 프로젝트 → 노트 순서다. 그사이 지워졌으면
+     * null 이다 — 같은 노트를 두 번 지워도 성공으로 넘어간다(멱등).
+     */
+    fun lockNoteForSystemDeletion(noteId: String): NoteWithProject? {
+        val note = noteRepository.findById(noteId) ?: return null
+        val project = projectReader.findByIdForUpdate(note.projectId) ?: return null
+        val locked = noteRepository.findByIdForUpdate(noteId) ?: return null
+        return NoteWithProject(locked, project)
     }
 
     /**
