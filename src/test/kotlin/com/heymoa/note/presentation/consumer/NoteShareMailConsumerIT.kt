@@ -124,7 +124,9 @@ class NoteShareMailConsumerIT(
                 runCatching { consumer.consume(envelope(mailId)) }
 
                 val logs = service.rendered() + "\n" + sending.rendered()
-                assertThat(logs).contains("회의록 공유 메일 접수 완료", "회의록 공유 메일 발송 실패")
+                assertThat(logs).contains("회의록 공유 메일 접수 완료")
+                // 발송 실패 줄은 sender 한 곳이 남긴다. 소비자는 세기만 한다 — 같은 실패가 여러 줄이 되지 않는다
+                assertThat(logs).doesNotContain("회의록 공유 메일 발송 실패")
                 RECIPIENTS.forEach { assertThat(logs).doesNotContain(it) }
                 assertThat(logs).doesNotContain(MESSAGE)
             }

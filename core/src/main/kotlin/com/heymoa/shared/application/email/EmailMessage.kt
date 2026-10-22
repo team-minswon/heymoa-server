@@ -9,6 +9,12 @@ interface EmailMessage {
     /** 로그에서 이 메일을 가리키는 id(초대 id, 결과 메일 id)입니다. */
     val referenceId: String
 
+    /**
+     * 한 [referenceId] 가 여러 사람에게 나가는 메일(결과·공유)의 수신자 행 id 입니다. 로그가 `sesMessageId` 를 수신자와 잇습니다.
+     * 주소가 아니라 행 id 라 로그에 남겨도 됩니다. 한 통짜리 메일은 비웁니다.
+     */
+    val recipientId: String? get() = null
+
     val to: String
 
     /** 비우면 발신 주소로만 갑니다. */

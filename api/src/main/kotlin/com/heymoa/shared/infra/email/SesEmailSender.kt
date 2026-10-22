@@ -69,11 +69,31 @@ class SesEmailSender(
         client.close()
     }
 
+    /**
+     * 발송 실패를 남기는 곳은 여기 한 곳입니다. 부르는 쪽(소비자)은 지표만 세고 다시 던집니다 — 같은 실패가 여러 줄로 남지 않게
+     * 합니다. 줄은 `referenceId`(도메인 id)와 `recipientId` 로 찾습니다.
+     */
     override fun send(email: EmailMessage) {
-        val content = checkNotNull(contentByKind[email.kind]) { "본문을 그리는 곳이 없는 메일 종류입니다: ${email.kind}" }
-            .render(email)
+        val content = try {
+            checkNotNull(contentByKind[email.kind]) { "본문을 그리는 곳이 없는 메일 종류입니다: ${email.kind}" }.render(email)
+        } catch (e: Exception) {
+            // 우리 쪽 결함이다. SES 를 부르기 전이라 외부 응답을 안고 있지 않다
+            log.error(
+                "이메일 본문 생성 실패: kind={}, referenceId={}, recipientId={}",
+                email.kind,
+                email.referenceId,
+                email.recipientId,
+                e,
+            )
+            throw e
+        }
         // 외부 호출 경계 — 나갈 때·돌아올 때를 식별자로 남깁니다. 수신자·이름·본문 원문은 로그에 넣지 않습니다
-        log.info("이메일 발송 시작: kind={}, referenceId={}", email.kind, email.referenceId)
+        log.info(
+            "이메일 발송 시작: kind={}, referenceId={}, recipientId={}",
+            email.kind,
+            email.referenceId,
+            email.recipientId,
+        )
         val startedAt = System.currentTimeMillis()
         val response = try {
             client.sendEmail { request ->
@@ -128,9 +148,11 @@ class SesEmailSender(
             throw e
         }
         log.info(
-            "이메일 발송 완료: kind={}, referenceId={}, statusCode={}, sesMessageId={}, attachmentCount={}, elapsedMs={}",
+            "이메일 발송 완료: kind={}, referenceId={}, recipientId={}, statusCode={}, sesMessageId={}, attachmentCount={}, " +
+                "elapsedMs={}",
             email.kind,
             email.referenceId,
+            email.recipientId,
             response.sdkHttpResponse().statusCode(),
             response.messageId(),
             email.attachments.size,
@@ -154,10 +176,12 @@ class SesEmailSender(
         val elapsedMs = System.currentTimeMillis() - startedAt
         when (e) {
             is AwsServiceException -> log.warn(
-                "이메일 발송 {}: kind={}, referenceId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}, elapsedMs={}",
+                "이메일 발송 {}: kind={}, referenceId={}, recipientId={}, exception={}, statusCode={}, errorCode={}, " +
+                    "awsRequestId={}, elapsedMs={}",
                 if (e is MessageRejectedException || e is BadRequestException) "거절" else "실패",
                 email.kind,
                 email.referenceId,
+                email.recipientId,
                 e.javaClass.simpleName,
                 e.statusCode(),
                 e.awsErrorDetails()?.errorCode(),
@@ -166,9 +190,10 @@ class SesEmailSender(
             )
 
             else -> log.warn(
-                "이메일 발송 실패: kind={}, referenceId={}, exception={}, causeException={}, elapsedMs={}",
+                "이메일 발송 실패: kind={}, referenceId={}, recipientId={}, exception={}, causeException={}, elapsedMs={}",
                 email.kind,
                 email.referenceId,
+                email.recipientId,
                 e.javaClass.simpleName,
                 e.cause?.javaClass?.simpleName ?: "-",
                 elapsedMs,

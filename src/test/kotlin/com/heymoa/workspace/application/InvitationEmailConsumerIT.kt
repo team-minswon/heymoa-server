@@ -1,6 +1,5 @@
 package com.heymoa.workspace.application
 
-import ch.qos.logback.classic.Level
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.support.AbstractIntegrationTest
@@ -140,11 +139,11 @@ class InvitationEmailConsumerIT(
     }
 
     /**
-     * SES 거절은 예상된 이상이라 WARN 에 구조 필드만 남긴다(APP-1360). 전에는 `else` 로 떨어져 ERROR 에 예외 객체를 넘겼고,
-     * 그 cause 인 SES 원문에 받는 주소가 실렸다. 재배달 정책은 그대로다 — 다시 던져 큐가 재배달하고 상한을 넘기면 DLQ 로 간다.
+     * SES 거절은 예상된 이상이라 sender(`SesEmailSender`)가 구조 필드만 WARN 으로 한 번 남긴다(APP-1360·APP-1359). 소비자는
+     * 세기만 하고 다시 던져 같은 실패가 두 줄이 되지 않는다. 재배달 정책은 그대로다 — 큐가 재배달하고 상한을 넘기면 DLQ 로 간다.
      */
     @Test
-    fun `SES 가 거절하면 WARN 에 구조 필드만 남기고 다시 던지며 어느 줄에도 받는 주소가 없다`() {
+    fun `SES 가 거절하면 소비자는 실패 줄을 남기지 않고 다시 던진다`() {
         val invited = invite()
         recordingSender.failNextSend(EmailRejectedException("MessageRejected", false, 400, "req-1"))
 
@@ -152,11 +151,7 @@ class InvitationEmailConsumerIT(
             assertThatThrownBy { invitationEmailConsumer.consume(envelope(invited.invitationId)) }
                 .isInstanceOf(EmailRejectedException::class.java)
 
-            assertThat(logs.lines("초대 이메일 발송 거절", Level.WARN).single()).isEqualTo(
-                "초대 이메일 발송 거절: invitationId=${invited.invitationId}, exception=EmailRejectedException, " +
-                    "statusCode=400, errorCode=MessageRejected, awsRequestId=req-1",
-            )
-            assertThat(logs.lines("초대 이메일 발송 실패")).isEmpty()
+            assertThat(logs.lines("초대 이메일 발송 거절") + logs.lines("초대 이메일 발송 실패")).isEmpty()
         }
         assertThat(emailSentAt(invited.invitationId)).isNull()
     }

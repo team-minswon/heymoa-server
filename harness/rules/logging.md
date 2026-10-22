@@ -114,9 +114,10 @@ log.info("전사 세션 생성 완료: userId={}, noteId={}, sessionId={}", user
 | 예상 못 한 실패 | `ERROR` | 예외 객체를 마지막 인자로 넘겨 스택을 붙입니다. 외부 응답·요청 본문을 안고 오는 예외면 넘기지 않습니다 |
 | 로그하고 다시 던짐 | | 한 지점만 로그합니다 (중복 금지) |
 
-표준 예는 `InvitationEmailConsumer.logSendFailure`입니다. `AwsServiceException`은 `statusCode`·`errorCode`·`awsRequestId`,
-`SdkException`은 `exception`·`cause`만 `WARN`으로 남기고, 그 밖의 예외만 `ERROR`에 스택을 붙입니다.
-SES 거부 메시지에 수신자 이메일이 들어갈 수 있어 예외를 통째로 넘기지 않는 것입니다.
+표준 예는 `SesEmailSender.logFailure`입니다. `AwsServiceException`은 `statusCode`·`errorCode`·`awsRequestId`,
+`SdkException`은 `exception`·`causeException`만 `WARN`으로 남깁니다. SES 거부 메시지에 수신자 이메일이 들어갈 수 있어 예외를
+통째로 넘기지 않는 것입니다. 메일 발송 실패는 sender 한 곳만 남기고(`referenceId`·`recipientId`로 도메인 행을 찾습니다), 소비자는
+지표만 세고 다시 던집니다.
 
 ## 폴링·스케줄러
 

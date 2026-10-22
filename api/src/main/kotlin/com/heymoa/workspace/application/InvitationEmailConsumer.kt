@@ -7,7 +7,6 @@ import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.WebLinks
-import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
@@ -17,8 +16,6 @@ import com.heymoa.workspace.domain.WorkspaceOutboxEvent
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
-import software.amazon.awssdk.awscore.exception.AwsServiceException
-import software.amazon.awssdk.core.exception.SdkException
 import java.time.Clock
 
 /**
@@ -100,9 +97,9 @@ class InvitationEmailConsumer(
                 ),
             )
         } catch (e: Exception) {
-            // 던지면 트랜잭션이 롤백돼 재발급한 digest 도 같이 돌아간다 -- 이미 도착한 링크가 산다
+            // 던지면 트랜잭션이 롤백돼 재발급한 digest 도 같이 돌아간다 -- 이미 도착한 링크가 산다.
+            // 실패 줄은 SesEmailSender 가 referenceId(=invitationId)로 한 번 남긴다. 여기서는 세기만 한다
             mailMetrics.failed(MailKind.INVITATION)
-            logSendFailure(invitationId, e)
             throw e
         }
 
@@ -116,40 +113,5 @@ class InvitationEmailConsumer(
             ProductEvent(ProductEventName.INVITATION_EMAIL_SENT, invitation.inviterUserId, invitation.workspaceId),
         )
         log.info("초대 이메일 발송 완료: invitationId={}, workspaceId={}", invitationId, invitation.workspaceId)
-    }
-
-    /**
-     * **SES 거부 메시지에는 수신자 이메일이 들어갈 수 있습니다**(미인증 identity 목록 등).
-     * 그래서 예외를 통째로 넘기지 않고 구조화 필드만 남깁니다.
-     */
-    private fun logSendFailure(invitationId: String, e: Exception) {
-        when (e) {
-            is EmailRejectedException -> log.warn(
-                "초대 이메일 발송 거절: invitationId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}",
-                invitationId,
-                e.javaClass.simpleName,
-                e.statusCode,
-                e.errorCode,
-                e.awsRequestId,
-            )
-
-            is AwsServiceException -> log.warn(
-                "초대 이메일 발송 실패: invitationId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}",
-                invitationId,
-                e.javaClass.simpleName,
-                e.statusCode(),
-                e.awsErrorDetails()?.errorCode(),
-                e.requestId(),
-            )
-
-            is SdkException -> log.warn(
-                "초대 이메일 발송 실패: invitationId={}, exception={}, cause={}",
-                invitationId,
-                e.javaClass.simpleName,
-                e.cause?.javaClass?.simpleName ?: "-",
-            )
-
-            else -> log.error("초대 이메일 발송 실패: invitationId={}", invitationId, e)
-        }
     }
 }

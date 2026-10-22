@@ -132,6 +132,17 @@ class SesEmailSenderIT {
     }
 
     @Test
+    fun `여러 사람에게 나가는 메일은 수신자 행 id 를 같이 남겨 SES 메시지 id 를 수신자와 잇는다`() {
+        LogCapture(SesEmailSender::class).use { logs ->
+            send(Message(MailKind.NOTE_RESULT, recipientId = RECIPIENT_ID))
+
+            assertThat(logs.lines("이메일 발송 시작").single()).contains("recipientId=$RECIPIENT_ID")
+            assertThat(logs.lines("이메일 발송 완료").single())
+                .contains("referenceId=$REFERENCE_ID", "recipientId=$RECIPIENT_ID", "sesMessageId=m-1")
+        }
+    }
+
+    @Test
     fun `SES 가 받는 사람 탓으로 거절하면 오류 코드만 실은 EmailRejectedException 이다`() {
         server.enqueue(
             MockResponse().setResponseCode(400)
@@ -202,6 +213,7 @@ class SesEmailSenderIT {
         override val fromName: String? = null,
         override val attachments: List<EmailAttachment> = emptyList(),
         override val headers: Map<String, String> = emptyMap(),
+        override val recipientId: String? = null,
     ) : EmailMessage {
         override val referenceId = REFERENCE_ID
         override val to = TO
@@ -211,5 +223,6 @@ class SesEmailSenderIT {
         const val FROM = "no-reply@heymoa.app"
         const val TO = "to@example.com"
         const val REFERENCE_ID = "0HZXEC1MK6P2Z"
+        const val RECIPIENT_ID = "0HZXEC1MK6P3R"
     }
 }
