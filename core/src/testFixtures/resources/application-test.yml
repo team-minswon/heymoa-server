@@ -47,6 +47,13 @@ agent-chat:
     heartbeat-interval: PT0.2S
     poll-interval: PT0.05S
 
+user-event-stream:
+  # 시험은 켜서 본다. 주기는 줄이되 하트비트 < 재확인 < 수명 비율을 지킨다
+  enabled: true
+  heartbeat-interval: PT0.3S
+  membership-recheck-interval: PT0.6S
+  max-connections-per-user: 3
+
 integration:
   encryption:
     key: test-integration-encryption-key

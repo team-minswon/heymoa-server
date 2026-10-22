@@ -13,4 +13,12 @@ dependencies {
     implementation("software.amazon.awssdk:s3")
     // PostHogProductEventSender 가 주입받은 RestClient 로 보낸다(APP-1071). Boot BOM 이 관리하는 같은 버전이라 새 의존성이 아니다
     implementation("org.springframework:spring-web")
+    // ValkeyUserEventHintPublisher 가 힌트를 Valkey 로 보낸다(APP-1331). 루트·realtime 이 이미 같은 버전으로 선언하는 것이라 새 의존성이 아니다
+    implementation("org.springframework.boot:spring-boot-starter-data-redis")
+    implementation("tools.jackson.core:jackson-databind")
+
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation(libs.mockk)
+    testImplementation(testFixtures(project(":core")))
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
