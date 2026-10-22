@@ -13,4 +13,8 @@ interface ProjectJpaRepository : JpaRepository<ProjectEntity, String> {
         "select p from ProjectEntity p where p.id = :id and p.workspaceId = :workspaceId",
     )
     fun findByIdAndWorkspaceIdForUpdate(id: String, workspaceId: String): ProjectEntity?
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select p from ProjectEntity p where p.id = :id")
+    fun findByIdForShare(id: String): ProjectEntity?
 }

@@ -2,6 +2,8 @@ package com.heymoa.project.application
 
 import com.heymoa.note.application.CreateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
+import com.heymoa.project.application.exception.ProjectHasNotesException
+import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
@@ -39,11 +41,11 @@ class DeleteProjectServiceIT(
     }
 
     /**
-     * 삭제는 프로젝트를 잠그지 않고 「노트가 있나」만 봅니다. 그 사이 커밋 전 노트가 끼면 FK 가 마지막 방어선이고, 어느 쪽이
-     * 이기든 **프로젝트 없는 노트**나 **노트가 있는데 사라진 프로젝트**가 남으면 안 됩니다. 진 쪽의 예외 종류는 여기서 안 봅니다.
+     * 삭제는 프로젝트를 `FOR UPDATE`, 노트 생성은 `FOR SHARE` 로 잡아 직렬화됩니다. 어느 쪽이 이기든 **프로젝트 없는 노트**나
+     * **노트가 있는데 사라진 프로젝트**가 남으면 안 되고, 진 쪽은 FK 위반(500)이 아니라 업무 예외로 끝나야 합니다(APP-1389).
      */
     @Test
-    fun `프로젝트 삭제와 노트 생성이 겹쳐도 한쪽만 성공하고 프로젝트 없는 노트가 남지 않는다`() {
+    fun `프로젝트 삭제와 노트 생성이 겹쳐도 한쪽만 성공하고 진 쪽은 업무 예외로 거절된다`() {
         repeat(ROUNDS) {
             val workspace = fixtures.workspace()
             val workspaceId = requireNotNull(workspace.id)
@@ -64,9 +66,11 @@ class DeleteProjectServiceIT(
                 projectId,
             )
             if (created.isSuccess) {
+                assertThat(deleted.exceptionOrNull()).isInstanceOf(ProjectHasNotesException::class.java)
                 assertThat(projects.findById(projectId)).isNotNull()
                 assertThat(notes).isEqualTo(1)
             } else {
+                assertThat(created.exceptionOrNull()).isInstanceOf(ProjectNotFoundException::class.java)
                 assertThat(projects.findById(projectId)).isNull()
                 assertThat(notes).isZero()
             }
@@ -74,6 +78,6 @@ class DeleteProjectServiceIT(
     }
 
     private companion object {
-        const val ROUNDS = 5
+        const val ROUNDS = 10
     }
 }

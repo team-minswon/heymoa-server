@@ -28,7 +28,7 @@ class DeleteProjectServiceTest :
         describe("프로젝트를 삭제하면") {
             it("경로 워크스페이스에 프로젝트가 없으면 찾을 수 없음으로 처리한다") {
                 every { accessHandler.requireAdmin(workspaceId, userId) } returns mockk()
-                every { repository.findByIdAndWorkspaceId(projectId, workspaceId) } returns null
+                every { repository.findByIdAndWorkspaceIdForUpdate(projectId, workspaceId) } returns null
 
                 shouldThrow<ProjectNotFoundException> {
                     service(userId, workspaceId, projectId)
