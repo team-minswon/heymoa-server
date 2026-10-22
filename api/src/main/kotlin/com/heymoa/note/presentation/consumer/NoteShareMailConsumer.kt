@@ -92,6 +92,17 @@ class NoteShareMailConsumer(
             )
         }
 
+        // 봉투 하나에 한 줄입니다. 수신자별 성공 줄은 SesEmailSender 의 `이메일 발송 완료`(referenceId=mailId)가 남깁니다
+        val sent = deliveries.count { it == Delivery.Sent }
+        if (sent > 0) {
+            log.info(
+                "회의록 공유 메일 발송 완료: mailId={}, noteId={}, count={}, failedCount={}",
+                mailId,
+                mail.noteId,
+                sent,
+                deliveries.count { it is Delivery.Failed || it == Delivery.Rejected },
+            )
+        }
         val alreadySent = deliveries.count { it == Delivery.AlreadySent }
         if (alreadySent > 0) {
             log.info("회의록 공유 메일 발송 건너뜀: mailId={}, count={}, reason=already_sent", mailId, alreadySent)

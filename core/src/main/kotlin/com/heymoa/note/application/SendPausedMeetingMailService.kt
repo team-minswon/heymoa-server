@@ -147,11 +147,15 @@ class SendPausedMeetingMailService(
         mailMetrics.sent(email.kind)
         handler.settle(locked, kind, FollowupMailStatus.SENT, null, now, flag, announced)
         log.info(
-            "중지 회의 메일 발송 완료: noteId={}, followupId={}, kind={}, announced={}",
+            "중지 회의 메일 발송 완료: noteId={}, followupId={}, kind={}, userId={}, idleDays={}, announced={}, late={}",
             locked.row.noteId,
             locked.row.id,
             email.kind,
+            userId,
+            PausedMeetingFollowup.idleDays(locked.row.pausedAt, now),
             announced,
+            // 늦은 리마인더(행이 생길 때 이미 기한이 지남)인가. 제품 사건의 `late` 와 같은 판정입니다
+            kind == FollowupMail.REMINDER && locked.row.createdAt.isAfter(locked.row.reminderDueAt),
         )
         productEvents.record(sentEvent(locked, kind, userId, now))
     }
@@ -252,6 +256,13 @@ class SendPausedMeetingMailService(
         val mail = requireNotNull(locked.row.mail(kind))
         followups.update(locked.row.withMail(kind, mail.released()), now)
         metrics.mailHeld(PausedMeetingFollowupHandler.mailKind(kind).name, reason)
+        log.info(
+            "중지 회의 메일 보류 완료: noteId={}, followupId={}, kind={}, reason={}",
+            locked.row.noteId,
+            locked.row.id,
+            PausedMeetingFollowupHandler.mailKind(kind),
+            reason,
+        )
     }
 
     private fun sentEvent(locked: Locked, kind: FollowupMail, userId: String, now: Instant): ProductEvent {

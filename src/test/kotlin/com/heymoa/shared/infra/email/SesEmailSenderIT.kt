@@ -1,11 +1,13 @@
 package com.heymoa.shared.infra.email
 
+import ch.qos.logback.classic.Level
 import com.heymoa.shared.application.email.EmailAttachment
 import com.heymoa.shared.application.email.EmailContent
 import com.heymoa.shared.application.email.EmailMessage
 import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.RenderedEmail
 import com.heymoa.shared.domain.MailKind
+import com.heymoa.support.log.LogCapture
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat
@@ -112,18 +114,52 @@ class SesEmailSenderIT {
     }
 
     @Test
+    fun `보내면 SES 메시지 id 와 소요 시간을 남기고 받는 주소·제목은 남기지 않는다`() {
+        LogCapture(SesEmailSender::class).use { logs ->
+            send(Message(MailKind.INVITATION))
+
+            val done = logs.lines("이메일 발송 완료").single()
+            assertThat(done).contains(
+                "kind=INVITATION",
+                "referenceId=$REFERENCE_ID",
+                "statusCode=200",
+                "sesMessageId=m-1",
+                "attachmentCount=0",
+                "elapsedMs=",
+            )
+            assertThat(logs.lines("이메일 발송 시작") + done).noneMatch { it.contains(TO) || it.contains("제목") }
+        }
+    }
+
+    @Test
     fun `SES 가 받는 사람 탓으로 거절하면 오류 코드만 실은 EmailRejectedException 이다`() {
         server.enqueue(
             MockResponse().setResponseCode(400)
                 .setHeader("x-amzn-ErrorType", "MessageRejected")
+                .setHeader("x-amzn-RequestId", "req-1")
                 .setBody("""{"message":"Email address is not verified: to@example.com"}"""),
         )
 
-        assertThatThrownBy { sender.send(Message(MailKind.NOTE_SHARE)) }
-            .isInstanceOfSatisfying(EmailRejectedException::class.java) {
-                assertThat(it.reason).isEqualTo("MessageRejected")
-                assertThat(it.message).doesNotContain(TO)
-            }
+        LogCapture(SesEmailSender::class).use { logs ->
+            assertThatThrownBy { sender.send(Message(MailKind.NOTE_SHARE)) }
+                .isInstanceOfSatisfying(EmailRejectedException::class.java) {
+                    assertThat(it.reason).isEqualTo("MessageRejected")
+                    assertThat(it.message).doesNotContain(TO)
+                }
+
+            // SES 거부 메시지에 받는 주소가 들어 있어도 로그에는 구조 필드만 남는다
+            val rejected = logs.lines("이메일 발송 거절", Level.WARN).single()
+            assertThat(rejected).contains(
+                "kind=NOTE_SHARE",
+                "referenceId=$REFERENCE_ID",
+                "exception=MessageRejectedException",
+                "statusCode=400",
+                "errorCode=MessageRejected",
+                "awsRequestId=req-1",
+                "elapsedMs=",
+            ).doesNotContain(TO)
+            assertThat(logs.lines("이메일 발송 완료")).isEmpty()
+        }
     }
 
     @Test
@@ -163,12 +199,13 @@ class SesEmailSenderIT {
         override val attachments: List<EmailAttachment> = emptyList(),
         override val headers: Map<String, String> = emptyMap(),
     ) : EmailMessage {
-        override val referenceId = "0HZXEC1MK6P2Z"
+        override val referenceId = REFERENCE_ID
         override val to = TO
     }
 
     private companion object {
         const val FROM = "no-reply@heymoa.app"
         const val TO = "to@example.com"
+        const val REFERENCE_ID = "0HZXEC1MK6P2Z"
     }
 }

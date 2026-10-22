@@ -9,7 +9,9 @@ import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
+import software.amazon.awssdk.awscore.exception.AwsServiceException
 import software.amazon.awssdk.core.SdkBytes
+import software.amazon.awssdk.core.exception.SdkException
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.sesv2.SesV2Client
 import software.amazon.awssdk.services.sesv2.model.Attachment
@@ -114,21 +116,26 @@ class SesEmailSender(
                     }
                 }
             }
-        } catch (e: MessageRejectedException) {
-            throw EmailRejectedException(
-                e.awsErrorDetails()?.errorCode() ?: "MessageRejected",
-                byRecipient = false,
-                cause = e,
-            )
-        } catch (e: BadRequestException) {
-            throw EmailRejectedException(
-                e.awsErrorDetails()?.errorCode() ?: "BadRequest",
-                byRecipient = true,
-                cause = e,
-            )
+        } catch (e: AwsServiceException) {
+            logFailure(email, e, startedAt)
+            throw when (e) {
+                is MessageRejectedException ->
+                    EmailRejectedException(e.awsErrorDetails()?.errorCode() ?: "MessageRejected", false, e)
+
+                is BadRequestException -> EmailRejectedException(
+                    e.awsErrorDetails()?.errorCode() ?: "BadRequest",
+                    true,
+                    e,
+                )
+
+                else -> e
+            }
+        } catch (e: SdkException) {
+            logFailure(email, e, startedAt)
+            throw e
         }
         log.info(
-            "이메일 발송 완료: kind={}, referenceId={}, statusCode={}, messageId={}, attachmentCount={}, elapsedMs={}",
+            "이메일 발송 완료: kind={}, referenceId={}, statusCode={}, sesMessageId={}, attachmentCount={}, elapsedMs={}",
             email.kind,
             email.referenceId,
             response.sdkHttpResponse().statusCode(),
@@ -136,6 +143,36 @@ class SesEmailSender(
             email.attachments.size,
             System.currentTimeMillis() - startedAt,
         )
+    }
+
+    /**
+     * SES 거부 메시지에는 수신자 이메일이 들어갈 수 있어 예외를 통째로 넘기지 않고 구조 필드만 남깁니다. 받는 사람·내용 탓의
+     * 거절은 다시 보내도 같아 `거절`, 그 밖(스로틀링·5xx·네트워크)은 큐가 다시 보내는 `실패`입니다.
+     */
+    private fun logFailure(email: EmailMessage, e: SdkException, startedAt: Long) {
+        val elapsedMs = System.currentTimeMillis() - startedAt
+        when (e) {
+            is AwsServiceException -> log.warn(
+                "이메일 발송 {}: kind={}, referenceId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}, elapsedMs={}",
+                if (e is MessageRejectedException || e is BadRequestException) "거절" else "실패",
+                email.kind,
+                email.referenceId,
+                e.javaClass.simpleName,
+                e.statusCode(),
+                e.awsErrorDetails()?.errorCode(),
+                e.requestId(),
+                elapsedMs,
+            )
+
+            else -> log.warn(
+                "이메일 발송 실패: kind={}, referenceId={}, exception={}, causeException={}, elapsedMs={}",
+                email.kind,
+                email.referenceId,
+                e.javaClass.simpleName,
+                e.cause?.javaClass?.simpleName ?: "-",
+                elapsedMs,
+            )
+        }
     }
 
     /**
