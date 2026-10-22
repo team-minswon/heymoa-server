@@ -17,6 +17,9 @@ object MailLayout {
 
     /** 서비스 알림 메일이라 광고 메일 관행인 「수신거부」를 쓰지 않는다. 끄는 범위는 누른 뒤 확인 화면이 알려 준다. */
     const val UNSUBSCRIBE_LABEL = "이 메일 받지 않기"
+
+    /** 선택 메일 푸터에서 설정 > 알림 탭으로 가는 링크 문구(APP-1346). */
+    const val SETTINGS_LABEL = "알림 설정"
     const val NO_REPLY_NOTICE = "발신 전용 주소라 회신을 받지 않습니다."
 
     /** 버튼 아래 문장과 푸터 종류 설명의 길이 상한. 한 문장 안내면 충분하고, 넘으면 홍보 자리가 됩니다(APP-1323). */
@@ -43,6 +46,8 @@ object MailLayout {
             setVariable("footerLines", footerLines(footer))
             setVariable("unsubscribeUrl", (footer as? MailFooter.Optional)?.unsubscribeUrl)
             setVariable("unsubscribeLabel", UNSUBSCRIBE_LABEL)
+            setVariable("settingsUrl", (footer as? MailFooter.Optional)?.settingsUrl)
+            setVariable("settingsLabel", SETTINGS_LABEL)
         }
     }
 
@@ -54,8 +59,10 @@ object MailLayout {
 
     /** 평문 본문 끝에 붙는 푸터. HTML 푸터와 같은 문구·같은 순서입니다. */
     fun textFooter(footer: MailFooter): String {
-        val unsubscribe = (footer as? MailFooter.Optional)?.let { listOf("$UNSUBSCRIBE_LABEL: ${it.unsubscribeUrl}") }
-        return (listOf("---") + footerLines(footer) + unsubscribe.orEmpty()).joinToString("\n")
+        val links = (footer as? MailFooter.Optional)?.let {
+            listOf("$SETTINGS_LABEL: ${it.settingsUrl}", "$UNSUBSCRIBE_LABEL: ${it.unsubscribeUrl}")
+        }
+        return (listOf("---") + footerLines(footer) + links.orEmpty()).joinToString("\n")
     }
 
     /** 줄바꿈 없이, 문장 끝 부호가 끝에 하나뿐인 짧은 한 문장. 종류별 메일 코드가 넘기는 상수라 어기면 코드 버그입니다. */
@@ -74,13 +81,13 @@ object MailLayout {
 
 /**
  * 필수 메일(초대)은 끌 수 없음을 적고 설정·수신거부 링크를 두지 않습니다 — 받는 사람이 가입자가 아닐 수 있습니다.
- * 선택 메일은 무슨 메일인지 한 문장([kindNotice], 예: 「중지된 회의를 알려 드리는 HeyMoa 메일입니다.」)과 수신거부 링크 하나를
- * 둡니다(알림 설정 링크는 I31). 수신거부 링크에는 UTM 을 붙이지 않습니다.
+ * 선택 메일은 무슨 메일인지 한 문장([kindNotice], 예: 「중지된 회의를 알려 드리는 HeyMoa 메일입니다.」)과 알림 설정 링크·수신거부
+ * 링크를 둡니다. 수신거부 링크에는 UTM 을 붙이지 않고, 알림 설정 링크([settingsUrl], web 리다이렉트 라우트)에는 붙입니다(APP-1346).
  */
 sealed interface MailFooter {
     data object Required : MailFooter
 
-    data class Optional(val unsubscribeUrl: String, val kindNotice: String) : MailFooter {
+    data class Optional(val unsubscribeUrl: String, val settingsUrl: String, val kindNotice: String) : MailFooter {
         init {
             MailLayout.requireOneSentence(kindNotice, "kindNotice")
         }

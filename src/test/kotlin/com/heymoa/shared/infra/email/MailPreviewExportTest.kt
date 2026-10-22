@@ -49,6 +49,7 @@ class MailPreviewExportTest {
         val reminderUrl = noteUrl(MailKind.PAUSED_MEETING_REMINDER)
         val reminder = PausedMeetingReminderEmail(
             "PREVIEW", to, workspace, title, pausedAt, 1, endsAt, reminderUrl, unsubscribe,
+            settingsUrl(MailKind.PAUSED_MEETING_REMINDER),
         )
         val written = listOf(
             export(
@@ -103,12 +104,15 @@ class MailPreviewExportTest {
                 MeetingAutoEndNoticeEmail(
                     "PREVIEW", to, workspace, title, pausedAt, endsAt, 3,
                     noteUrl(MailKind.MEETING_AUTO_END_NOTICE), unsubscribe,
+                    settingsUrl(MailKind.MEETING_AUTO_END_NOTICE),
                 ),
             ),
         )
 
         written.forEach { assertThat(File(out, "$it.html")).exists() }
     }
+
+    private fun settingsUrl(kind: MailKind) = WebLinks.fromMail(WebLinks.notificationSettings(web), kind)
 
     private fun noteUrl(kind: MailKind) = WebLinks.fromMail(WebLinks.note(web, "0KXH3M7QW2B9C", "0KXJ5R2TN8D4F"), kind)
 

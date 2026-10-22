@@ -20,6 +20,8 @@ data class PausedMeetingReminderEmail(
     val autoEndAt: Instant?,
     val noteUrl: String,
     val unsubscribe: UnsubscribeLinks,
+    /** 푸터의 알림 설정 링크(UTM 포함, 노트 id·이메일 없음) */
+    val settingsUrl: String,
 ) : EmailMessage {
     override val kind get() = MailKind.PAUSED_MEETING_REMINDER
     override val referenceId get() = followupId
@@ -39,6 +41,8 @@ data class MeetingAutoEndNoticeEmail(
     val businessDays: Int,
     val noteUrl: String,
     val unsubscribe: UnsubscribeLinks,
+    /** 푸터의 알림 설정 링크(UTM 포함, 노트 id·이메일 없음) */
+    val settingsUrl: String,
 ) : EmailMessage {
     override val kind get() = MailKind.MEETING_AUTO_END_NOTICE
     override val referenceId get() = followupId

@@ -8,7 +8,7 @@
   - <a> 의 padding·radius 를 무시하므로 버튼은 VML 둥근 사각형으로 그리고, 나머지 클라이언트는 <td bgcolor> 칸 안 <a> 를 본다
   - 스택 앞 글꼴이 없으면 바탕·Times 로 떨어지므로 로고까지 맑은 고딕을 강제한다
   로고는 본문과 같은 고딕 스택이다(APP-1327) — 메일 클라이언트에는 웹폰트가 없어 세리프를 적으면 기기 기본 세리프로 바뀐다.
-  버튼(actionUrl)은 없을 수 있다 — 첨부만 보내는 회의록 공유. 푸터 문장은 `footerLines` 로 받고 수신거부 링크만 따로 단다.
+  버튼(actionUrl)은 없을 수 있다 — 첨부만 보내는 회의록 공유. 푸터 문장은 `footerLines` 로 받고 알림 설정·수신거부 링크만 따로 단다.
   주석 안에서는 th: 속성이 안 돌아 `[[${…}]]` 인라인으로 넣는다 — 인라인도 HTML 이스케이프한다.
 
   본문 템플릿이 정보 표 선·강조 상자를 그릴 때는 인라인 색과 함께 `.mail-line`·`.mail-callout` 을 단다(다크 모드).
@@ -65,6 +65,7 @@
       </td></tr>
       <tr><td align="left" class="mail-muted" style="padding:24px 33px 0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:12px;line-height:1.9;color:#6b6560;word-break:keep-all;overflow-wrap:anywhere">
         <th:block th:each="line, at : ${footerLines}"><br th:unless="${at.first}"><span th:text="${line}">푸터 문장</span></th:block>
+        <th:block th:if="${settingsUrl != null}"><br><a th:href="${settingsUrl}" href="https://heymoa.app" class="mail-muted" style="color:#6b6560;text-decoration:underline" th:text="${settingsLabel}">알림 설정</a></th:block>
         <th:block th:if="${unsubscribeUrl != null}"><br><a th:href="${unsubscribeUrl}" href="https://heymoa.app" class="mail-muted" style="color:#6b6560;text-decoration:underline" th:text="${unsubscribeLabel}">수신거부</a></th:block>
       </td></tr>
     </table>
