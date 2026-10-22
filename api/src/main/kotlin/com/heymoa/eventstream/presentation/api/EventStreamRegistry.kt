@@ -9,6 +9,7 @@ import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_CLIENT_GON
 import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_DEGRADED
 import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_DRAIN
 import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_MAX_AGE
+import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_SEND_FAILED
 import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_TOKEN_EXPIRED
 import com.heymoa.shared.infra.UserEventStreamProperties
 import com.heymoa.workspace.application.GetWorkspacesService
@@ -25,6 +26,7 @@ import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import tools.jackson.databind.ObjectMapper
+import java.io.IOException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -63,6 +65,10 @@ class EventStreamRegistry(
 
     /** 연결마다 가상 스레드 하나. 이름에 번호가 붙어 스레드 덤프에서 센다. */
     private val threads = Thread.ofVirtual().name("event-stream-", 0).factory()
+
+    /** 직전에 버린 깨진 본문의 예외. 같은 이유가 이어지면 한 번만 찍고, 읽히는 본문이 오면 지운다. */
+    @Volatile
+    private var lastUnreadable: String? = null
 
     /** 드레인이 시작된 시각과 창. 그 뒤에 붙은 연결도 같은 창 안에서 닫는다. */
     @Volatile
@@ -111,6 +117,8 @@ class EventStreamRegistry(
             connections += connection
         }
         closeWindow?.let { (from, width) -> connection.closeBy(from.plusMillis(Random.nextLong(width.toMillis() + 1))) }
+        // 한 사용자의 여러 탭을 가르는 키는 connectionId 다. 종료 줄과 짝을 이룬다
+        log.info("이벤트 스트림 연결 완료: connectionId={}, userId={}", connection.id, userId)
         threads.newThread(connection::run).start()
         return connection
     }
@@ -120,10 +128,19 @@ class EventStreamRegistry(
         val hint = try {
             objectMapper.readValue(body, WireHint::class.java)
         } catch (e: Exception) {
-            log.warn("힌트 배달 무시: reason=unreadable, exception={}", e.javaClass.simpleName)
+            metrics.dropped(UserEventStreamMetrics.DROP_UNREADABLE)
+            val exception = e.javaClass.simpleName
+            if (exception != lastUnreadable) {
+                log.warn("힌트 배달 무시: reason=unreadable, exception={}", exception)
+                lastUnreadable = exception
+            }
             return
         }
-        if (hint.name.isBlank()) return
+        lastUnreadable = null
+        if (hint.name.isBlank()) {
+            metrics.dropped(UserEventStreamMetrics.DROP_UNNAMED)
+            return
+        }
         // ponytail: 힌트마다 연결 전체를 훑는다. 인스턴스 상한 안이고 힌트는 사람 행동 단위라 충분하다
         when {
             channel.startsWith(UserEventHint.WORKSPACE_CHANNEL_PREFIX) -> {
@@ -206,6 +223,9 @@ class EventStreamRegistry(
         @Volatile
         private var recheckRequested = false
 
+        /** 마지막 전송 실패의 닫힘 사유. 브라우저 끊김이면 `client_gone`, 그 밖이면 `send_failed` 다. */
+        private var sendFailure = CLOSE_CLIENT_GONE
+
         init {
             emitter.onCompletion { closeFromClient() }
             emitter.onTimeout { closeFromClient() }
@@ -254,6 +274,13 @@ class EventStreamRegistry(
             } finally {
                 connections.remove(this)
                 metrics.closed(reason)
+                log.info(
+                    "이벤트 스트림 연결 종료 완료: connectionId={}, userId={}, reason={}, elapsedMs={}",
+                    id,
+                    userId,
+                    reason,
+                    Duration.between(openedAt, clock.instant()).toMillis(),
+                )
                 if (reason != CLOSE_CLIENT_GONE) runCatching { emitter.complete() }
             }
         }
@@ -265,7 +292,7 @@ class EventStreamRegistry(
                 "serverTime" to openedAt.toString(),
                 "maxAgeSec" to Duration.between(openedAt, deadline).seconds.coerceAtLeast(0),
             )
-            if (!send(event(READY, ready))) return CLOSE_CLIENT_GONE
+            if (!send(event(READY, ready))) return sendFailure
             var lastSentAt = clock.instant()
             var recheckAt = nextRecheck(openedAt)
             while (true) {
@@ -287,7 +314,7 @@ class EventStreamRegistry(
                 if (overflow) {
                     metrics.resync(UserEventStreamMetrics.RESYNC_OVERFLOW)
                     if (!send(event(RESYNC, mapOf("reason" to UserEventStreamMetrics.RESYNC_OVERFLOW)))) {
-                        return CLOSE_CLIENT_GONE
+                        return sendFailure
                     }
                     lastSentAt = now
                 }
@@ -300,12 +327,12 @@ class EventStreamRegistry(
                     ) {
                         continue
                     }
-                    if (!send(event(hint.name, hint.data))) return CLOSE_CLIENT_GONE
+                    if (!send(event(hint.name, hint.data))) return sendFailure
                     metrics.delivered(hint.name)
                     lastSentAt = now
                 }
                 if (Duration.between(lastSentAt, now) >= properties.heartbeatInterval) {
-                    if (!send(SseEmitter.event().comment(KEEPALIVE))) return CLOSE_CLIENT_GONE
+                    if (!send(SseEmitter.event().comment(KEEPALIVE))) return sendFailure
                     lastSentAt = now
                 }
                 now = clock.instant()
@@ -327,7 +354,12 @@ class EventStreamRegistry(
             allowed = allowedWorkspaces(userId)
             true
         } catch (e: Exception) {
-            log.warn("이벤트 스트림 권한 재확인 실패: userId={}, exception={}", userId, e.javaClass.simpleName)
+            log.warn(
+                "이벤트 스트림 권한 재확인 실패: connectionId={}, userId={}, exception={}",
+                id,
+                userId,
+                e.javaClass.simpleName,
+            )
             degrade(DEGRADED_SERVER)
             false
         }
@@ -351,8 +383,25 @@ class EventStreamRegistry(
             return new
         }
 
-        /** 전송 실패 = 브라우저가 끊겼다. 조용히 나간다. */
-        private fun send(event: SseEmitter.SseEventBuilder): Boolean = runCatching { emitter.send(event) }.isSuccess
+        /**
+         * 보낸다. 실패하면 사유를 [sendFailure] 에 남긴다. 입출력 오류·이미 끝난 emitter 는 브라우저가 끊긴 것이라 조용히 나가고,
+         * 그 밖(직렬화·컨버터)은 서버 결함이라 ERROR 로 남겨 `client_gone` 에 섞이지 않게 한다.
+         */
+        private fun send(event: SseEmitter.SseEventBuilder): Boolean {
+            try {
+                emitter.send(event)
+                return true
+            } catch (_: IOException) {
+                sendFailure = CLOSE_CLIENT_GONE
+            } catch (_: IllegalStateException) {
+                sendFailure = CLOSE_CLIENT_GONE
+            } catch (e: Exception) {
+                sendFailure = CLOSE_SEND_FAILED
+                // 힌트 본문은 식별자뿐이라 스택을 붙인다
+                log.error("이벤트 스트림 전송 실패: connectionId={}, userId={}", id, userId, e)
+            }
+            return false
+        }
 
         /** `id:` 줄을 쓰지 않는다 — 재생이 없으므로 브라우저가 `Last-Event-ID` 를 보낼 이유를 만들지 않는다. */
         private fun event(name: String, data: Any): SseEmitter.SseEventBuilder =

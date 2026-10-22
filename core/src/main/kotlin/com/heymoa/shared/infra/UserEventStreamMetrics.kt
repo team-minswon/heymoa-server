@@ -58,7 +58,13 @@ class UserEventStreamMetrics {
 
         const val DROP_QUEUE_FULL = "queue_full"
         const val DROP_UNRESOLVED = "unresolved"
-        val DROP_REASONS = listOf(DROP_QUEUE_FULL, DROP_UNRESOLVED)
+
+        /** 구독자가 받은 본문을 읽지 못했다(깨진 JSON). */
+        const val DROP_UNREADABLE = "unreadable"
+
+        /** 읽었지만 힌트 이름이 비었다. */
+        const val DROP_UNNAMED = "unnamed"
+        val DROP_REASONS = listOf(DROP_QUEUE_FULL, DROP_UNRESOLVED, DROP_UNREADABLE, DROP_UNNAMED)
 
         val PUBLISH_FAILURE_REASONS = listOf("timeout", "connection", "other")
 
@@ -67,7 +73,18 @@ class UserEventStreamMetrics {
         const val CLOSE_DRAIN = "drain"
         const val CLOSE_DEGRADED = "degraded"
         const val CLOSE_CLIENT_GONE = "client_gone"
-        val CLOSE_REASONS = listOf(CLOSE_MAX_AGE, CLOSE_TOKEN_EXPIRED, CLOSE_DRAIN, CLOSE_DEGRADED, CLOSE_CLIENT_GONE)
+
+        /** 브라우저 끊김이 아닌 전송 오류(직렬화·컨버터). 서버 결함이라 `client_gone` 과 가른다. */
+        const val CLOSE_SEND_FAILED = "send_failed"
+        val CLOSE_REASONS =
+            listOf(
+                CLOSE_MAX_AGE,
+                CLOSE_TOKEN_EXPIRED,
+                CLOSE_DRAIN,
+                CLOSE_DEGRADED,
+                CLOSE_CLIENT_GONE,
+                CLOSE_SEND_FAILED,
+            )
 
         const val RESYNC_OVERFLOW = "overflow"
         val RESYNC_REASONS = listOf(RESYNC_OVERFLOW)
