@@ -2,7 +2,8 @@ package com.heymoa.notification.domain
 
 /**
  * 한 사용자의 알림 설정. [choices] 에는 사용자가 고른 (종류, 채널) 값만 있고, 없으면 정책 표의 기본값이다.
- * 두 전체 끄기는 [choices] 를 지우지 않고 가려서, 풀면 이전 선택이 그대로 돌아온다.
+ * 두 전체 끄기 — [muteAll] 「인앱 알림 모두 끄기」(웹만)·[muteEmail] 「메일 모두 끄기」(메일만) — 는 채널별로 서로 독립이고,
+ * [choices] 를 지우지 않고 가려서 풀면 이전 선택이 그대로 돌아온다. 저장 열 `mute_all` 의 이름은 하위 호환을 위해 그대로 둔다.
  * [unsubscribeTokenVersion] 은 수신거부 링크의 사용자별 무효화 번호다(APP-1311). 토큰의 번호와 다르면 그 링크를 거절한다.
  */
 data class NotificationSettings(

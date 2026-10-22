@@ -57,9 +57,9 @@ class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
     )
 
     private fun settingsFields(): Array<FieldDescriptor> = AppResponseDocumentation.successResponseFields(
-        fieldWithPath("data.muteAll").description("선택 알림 모두 끄기. 켜져 있으면 선택 알림을 웹·메일 모두 받지 않는다")
+        fieldWithPath("data.muteAll").description("인앱 알림 모두 끄기. 켜져 있으면 선택 알림을 인앱(웹)으로만 받지 않는다. 메일에는 영향이 없다")
             .docsField(JsonFieldType.BOOLEAN),
-        fieldWithPath("data.muteEmail").description("선택 메일 모두 끄기. 켜져 있으면 선택 메일만 받지 않는다")
+        fieldWithPath("data.muteEmail").description("메일 모두 끄기. 켜져 있으면 선택 메일을 받지 않는다. 인앱(웹) 알림에는 영향이 없다")
             .docsField(JsonFieldType.BOOLEAN),
         fieldWithPath("data.items").description("설정 화면의 종류별 줄. 설정을 공유하는 종류(자동 종료 안내)는 따로 나오지 않는다")
             .docsField(JsonFieldType.ARRAY),
@@ -117,8 +117,8 @@ class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
     }
 
     private val mutesFields = requestFields(
-        fieldWithPath("muteAll").description("선택 알림 모두 끄기").docsField(JsonFieldType.BOOLEAN),
-        fieldWithPath("muteEmail").description("선택 메일 모두 끄기").docsField(JsonFieldType.BOOLEAN),
+        fieldWithPath("muteAll").description("인앱 알림 모두 끄기(인앱만, 메일과 독립)").docsField(JsonFieldType.BOOLEAN),
+        fieldWithPath("muteEmail").description("메일 모두 끄기(메일만, 인앱과 독립)").docsField(JsonFieldType.BOOLEAN),
     )
 
     @Test
@@ -263,7 +263,8 @@ class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
                 "선택 알림은 웹 켜짐·메일 꺼짐이고 중지된 회의 메일만 켜짐이다."
         const val MUTES_SUMMARY = "알림 전체 끄기 변경"
         const val MUTES_DESCRIPTION =
-            "선택 알림 모두 끄기·선택 메일 모두 끄기를 함께 바꾸고 바뀐 설정을 돌려준다. 종류별 선택은 지우지 않아 풀면 이전 선택이 돌아온다."
+            "인앱 알림 모두 끄기(muteAll, 인앱만)·메일 모두 끄기(muteEmail, 메일만)를 함께 바꾸고 바뀐 설정을 돌려준다. " +
+                "두 값은 채널별로 서로 독립이다. 종류별 선택은 지우지 않아 풀면 이전 선택이 돌아온다."
         const val ITEM_SUMMARY = "알림 하나 변경"
         const val ITEM_DESCRIPTION =
             "(종류, 채널) 하나를 켜고 끄고 바뀐 설정을 돌려준다. 같은 값을 다시 보내도 결과가 같다. 필수 종류, 그 종류가 제공하지 " +
