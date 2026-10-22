@@ -362,6 +362,32 @@ aws s3api get-bucket-policy --bucket heymoa-audio --query Policy --output text
 aws s3api get-public-access-block --bucket heymoa-audio      # 4개 true
 ```
 
+### 직후 삭제 전에 쌓인 녹음 일괄 삭제 (APP-1374)
+
+직후 삭제가 운영에 나간 **뒤** 한 번 돌린다(먼저 돌리면 그사이 새 녹음이 쌓인다). `scripts/purge-legacy-recordings.py` 가
+녹음 접두어(`notes/*/sessions/`, `notes/*/merged/`)만 보고, DB(읽기 전용)로 노트마다 판정한다.
+
+| 판정 | 처리 |
+|---|---|
+| 화자 분리 잡이 결과를 받은 종료 회의 | 지운다 |
+| 잡 없이 끝난 지 하루가 넘은 종료 회의 | 지운다 |
+| DB 에 없는 노트(지운 노트의 남은 조각) | 지운다 |
+| 시작 전·진행 중·중지 회의, 결과를 기다리는 잡, 끝난 지 하루가 안 된 잡 없는 회의 | 남긴다 |
+
+`share-mails/`·`notes/warmup/` 은 대상이 아니다. 운영 DB 는 lab 경유 SSM 포트포워딩(127.0.0.1:15432)으로 붙고,
+스크립트가 `default_transaction_read_only=on` 을 건다.
+
+```bash
+export PGHOST=127.0.0.1 PGPORT=15432 PGDATABASE=postgres PGUSER=... PGPASSWORD=...   # RDS 마스터 비밀
+OUT=<작업 폴더>                                                   # 레포 밖. 키 목록이 들어간다
+scripts/purge-legacy-recordings.py plan   --out $OUT   # 개수·용량만. 지우지 않는다 → 사람이 plan.json 을 본다
+scripts/purge-legacy-recordings.py apply  --out $OUT   # targets.txt 의 키만 지운다. 삭제 수 = plan 의 targetObjects 여야 한다
+scripts/purge-legacy-recordings.py verify --out $OUT   # 대상 잔여 0, share-mails/ 개수(새 메일·30일 만료로 바뀔 수 있다)
+scripts/purge-legacy-recordings.py plan   --out $OUT/after   # 다시 세어 delete:* 가 0 인지 본다
+```
+
+결과는 Linear APP-1374 댓글에 남긴다(plan·apply·verify 의 JSON). 지운 녹음은 되돌릴 수 없다.
+
 ### IAM — `heymoa-ecs-task-role` 인라인 `heymoa-s3-audio`
 
 SES·Secrets Manager와 같은 방식이다. **자격증명을 compose에 넣지 않는다.**
