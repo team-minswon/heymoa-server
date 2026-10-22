@@ -26,7 +26,7 @@ class NotificationSettingsTest :
         ) = channel in policy.channels &&
             when (channel) {
                 WEB -> policy.required || (choice && !muteAll)
-                EMAIL -> policy.required || (choice && !muteAll && !muteEmail)
+                EMAIL -> policy.required || (choice && !muteEmail)
             }
 
         describe("유효 설정은") {
@@ -99,7 +99,24 @@ class NotificationSettingsTest :
             }
         }
 
-        describe("선택 알림 모두 끄기를") {
+        describe("인앱 알림 모두 끄기는") {
+            it("켜도 메일은 그대로 나가고 인앱만 꺼진다") {
+                val inAppOff = NotificationSettings(muteAll = true)
+
+                inAppOff.receives(MEETING_PAUSED_REMINDER, EMAIL) shouldBe true
+                inAppOff.receives(MEETING_AUTO_ENDED, EMAIL) shouldBe true
+                inAppOff.receives(ANALYSIS_READY, WEB) shouldBe false
+            }
+
+            it("메일 모두 끄기는 인앱을 가리지 않는다") {
+                val mailOff = NotificationSettings(muteEmail = true)
+
+                mailOff.receives(ANALYSIS_READY, WEB) shouldBe true
+                mailOff.receives(MEETING_PAUSED_REMINDER, EMAIL) shouldBe false
+            }
+        }
+
+        describe("두 전체 끄기를") {
             it("켰다 풀면 종류별 선택이 그대로 돌아온다") {
                 val chosen = NotificationSettings(choices = mapOf((MEETING_PAUSED_REMINDER to EMAIL) to false))
                 val muted = chosen.copy(muteAll = true, muteEmail = true)

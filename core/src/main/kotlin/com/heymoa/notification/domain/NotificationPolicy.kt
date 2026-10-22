@@ -28,12 +28,13 @@ data class NotificationPolicy(
     fun isChangeable(channel: NotificationChannel): Boolean = !required && settingOwner == null && channel in channels
 
     /**
-     * 유효 설정. 웹은 `필수 또는 (선택 그리고 mute_all 아님)`, 메일은 `필수 또는 (선택 그리고 mute_all 아님 그리고 mute_email 아님)`
-     * 이고, 제공하지 않는 채널은 늘 받지 않는다. 전체 끄기는 [choice] 를 지우지 않고 가리기만 한다.
+     * 유효 설정. 웹은 `필수 또는 (선택 그리고 mute_all 아님)`, 메일은 `필수 또는 (선택 그리고 mute_email 아님)` 이고, 제공하지 않는
+     * 채널은 늘 받지 않는다. 두 전체 끄기는 채널별로 서로 독립이다 — [muteAll] 은 「인앱 알림 모두 끄기」라 웹만, [muteEmail] 은
+     * 「메일 모두 끄기」라 메일만 가린다(APP-1353). 전체 끄기는 [choice] 를 지우지 않고 가리기만 한다.
      */
     fun receives(channel: NotificationChannel, choice: Boolean, muteAll: Boolean, muteEmail: Boolean): Boolean =
         channel in channels &&
-            (required || (choice && !muteAll && (channel == NotificationChannel.WEB || !muteEmail)))
+            (required || (choice && if (channel == NotificationChannel.WEB) !muteAll else !muteEmail))
 
     companion object {
         /** 필수 종류. 설정과 관계없이 제공하는 채널로 늘 받는다. */
