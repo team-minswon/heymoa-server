@@ -54,7 +54,8 @@ class RequestAnalysisReadyNotificationOnReviewable(
     @TransactionalEventListener
     fun on(event: MeetingAnalysisChangedEvent) {
         if (event.flow.status != MeetingAnalysisFlowStatus.REVIEWABLE) return
-        runCatching { newTransaction.executeWithoutResult { request(event) } }
+        // 꺼져 있으면(기본) 새 트랜잭션·연결을 열지 않는다. 플래그는 실행 직전에 읽는다
+        runCatching { if (flags.read().analysisReadyProduce) newTransaction.executeWithoutResult { request(event) } }
             .onFailure {
                 log.warn(
                     "검토 결과 준비 알림 요청 실패: noteId={}, exception={}",
@@ -65,7 +66,6 @@ class RequestAnalysisReadyNotificationOnReviewable(
     }
 
     private fun request(event: MeetingAnalysisChangedEvent) {
-        if (!flags.read().analysisReadyProduce) return
         val primary = requests.findLatestPrimaryByNoteId(event.noteId) ?: return
         val touchedAt = listOfNotNull(
             primary.updatedAt,
