@@ -274,20 +274,25 @@ ECS Fargate. 클러스터 `heymoa`, 서비스 `heymoa-server`, 태스크 정의 
 | 버전 관리 | 끔 — 조건부 PUT(`If-None-Match: *`)이 불변을 보장한다 |
 | 암호화 | SSE-S3(AES256) + 버킷 키 |
 | 객체 소유권 | `BucketOwnerEnforced` (ACL 끔) |
-| 버킷 정책 | TLS 강제 Deny 하나 |
-| 수명주기 | **없다.** 보존 기간이 제품 결정이라 보류했다 — 아래 |
+| 버킷 정책 | TLS 강제 Deny + 서버 태스크 역할 밖의 객체 읽기·쓰기 Deny — 아래 「버킷 정책」 |
+| 수명주기 | `share-mails/` 30일 · `notes/` 30일 · 미완료 멀티파트 1일 — 아래 「수명주기」 |
 
 키 레이아웃.
 
 ```
-notes/{noteId}/sessions/{sessionId}/{objectSeq:000000}.pcm
+notes/{noteId}/sessions/{sessionId}/{epoch}-{firstChunkSeq}.pcm
 notes/{noteId}/merged/{jobId}.flac
 ```
+
+**녹음은 화자 분리가 끝나면 지운다**(APP-1374). 잡이 결과(성공·실패)를 받는 종결 전이와 같은 트랜잭션에
+`NOTE_RECORDING_PURGE` 아웃박스 행이 둘(즉시 + lease 만료 뒤) 생기고, 디스패처가 그 노트의 `sessions/`·`merged/`
+두 접두어만 지운다. 결과를 받은 뒤 늦게 봉인된 소리는 봉인 때 바로 지운다. 실패는 `outbox.failed.rows`
+(`eventType=NOTE_RECORDING_PURGE`)와 「회의 녹음 정리 완료」 줄이 없는 것으로 보인다. 놓친 것은 `notes/` 30일 만료가 줍는다.
 
 `notes/{noteId}/` **하나가 삭제 뿌리다.** 노트를 지울 때 그 접두어만 쓸면 되고 나중에 무엇을
 더 넣어도 삭제가 따라온다. 합본만 만료시키는 규칙을 접두어로 못 거는 이유가 이것이다 —
 수명주기 필터의 `Prefix`는 순수 접두어 매칭이라 `notes/*/merged/` 같은 중간 와일드카드가 없다.
-**그래서 태그를 쓸 계획이었다. 아직 안 붙인다** — 수명주기가 보류라 붙일 이유가 없다.
+태그로 합본만 만료시킬 계획이었지만 필요 없어졌다 — 녹음 전체(`notes/`)를 30일에 만료시키고(APP-1375) 화자 분리가 끝나면 바로 지운다(APP-1374).
 
 ### 회의록 공유 메일 PDF — `share-mails/` (APP-1113)
 
@@ -297,19 +302,91 @@ notes/{noteId}/merged/{jobId}.flac
 
 | 무엇 | 지금 상태 |
 |---|---|
-| 수명 주기: `share-mails/` 30일 만료 | **걸었다**(2026-10-16, 규칙 ID `share-mails-30d`). 버킷의 유일한 규칙이다 — 규칙을 더할 때는 아래처럼 읽고 합쳐 넣는다 |
+| 수명 주기: `share-mails/` 30일 만료 | **걸었다**(2026-10-16, 규칙 ID `share-mails-30d`). 규칙을 더할 때는 아래 「수명주기」처럼 읽고 합쳐 넣는다 |
 | 권한 | 추가 없음 — 아래 `heymoa-s3-audio` 의 `s3:PutObject`·`s3:GetObject` 가 `heymoa-audio/*` 전체에 걸려 있다 |
 
+### 수명주기 (APP-1375, 2026-10-23)
+
+| 규칙 ID | 대상 | 동작 |
+|---|---|---|
+| `share-mails-30d` | `share-mails/` | 30일 뒤 만료 |
+| `notes-recording-30d` | `notes/` | 30일 뒤 만료. 직후 삭제가 놓친 녹음의 그물이다. `notes/warmup/` 은 목록만 읽고 쓰지 않아 객체가 없다 |
+| `abort-incomplete-multipart-1d` | 버킷 전체 | 미완료 멀티파트 1일 뒤 정리. 합본 FLAC 은 SDK 가 멀티파트로 올려 조립 중 죽으면 조각이 남는다 |
+
+**30일 넘게 중지·재개를 반복한 회의는 앞 조각이 만료돼 화자 분리 전체가 실패한다.** 회의 최대 기간을 두지 않기로 해서
+받아들였다(docs PRO-69 `risks.md`).
+
 **`put-bucket-lifecycle-configuration` 은 규칙 전체를 덮어쓴다.** 먼저 `get-bucket-lifecycle-configuration` 으로
-지금 규칙을 읽고(없으면 `NoSuchLifecycleConfiguration`), 있으면 거기에 아래 규칙을 더해 넣는다.
+지금 규칙을 읽고, 거기에 더해 넣는다. `TransitionDefaultMinimumObjectSize` 도 같이 넘긴다.
 
 ```bash
-aws s3api put-bucket-lifecycle-configuration --bucket heymoa-audio --lifecycle-configuration '{
+aws s3api put-bucket-lifecycle-configuration --bucket heymoa-audio \
+  --transition-default-minimum-object-size all_storage_classes_128K --lifecycle-configuration '{
   "Rules": [
-    {"ID": "share-mails-30d", "Status": "Enabled", "Filter": {"Prefix": "share-mails/"}, "Expiration": {"Days": 30}}
+    {"ID": "share-mails-30d", "Status": "Enabled", "Filter": {"Prefix": "share-mails/"}, "Expiration": {"Days": 30}},
+    {"ID": "notes-recording-30d", "Status": "Enabled", "Filter": {"Prefix": "notes/"}, "Expiration": {"Days": 30}},
+    {"ID": "abort-incomplete-multipart-1d", "Status": "Enabled", "Filter": {"Prefix": ""},
+     "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}}
   ]
 }'
 ```
+
+**버전 관리는 꺼진 채로 둔다.** 켜면 지운 녹음이 이전 버전으로 남아 삭제가 숨김이 된다. 켜야 하면 비현재 버전 만료 규칙을 같이 건다.
+
+### 버킷 정책 (APP-1375, 2026-10-23)
+
+TLS 강제 Deny(`DenyInsecureTransport`)에 하나를 더했다. **서버 태스크 역할이 아닌 주체의 객체 읽기·쓰기를 거부한다** —
+사람(SSO)·다른 역할은 녹음을 내려받거나 올릴 수 없고, 목록·삭제(일괄 삭제·장애 정리)만 된다. pyannote 는 태스크 역할이
+서명한 1시간짜리 presigned URL 로만 받으므로 그대로 된다.
+
+```json
+{
+  "Sid": "DenyObjectReadWriteExceptServerTask",
+  "Effect": "Deny",
+  "Principal": "*",
+  "Action": ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:RestoreObject"],
+  "Resource": "arn:aws:s3:::heymoa-audio/*",
+  "Condition": {"ArnNotEquals": {"aws:PrincipalArn": "arn:aws:iam::110080810555:role/heymoa-ecs-task-role"}}
+}
+```
+
+태스크 역할 이름을 바꾸면 이 조건도 같이 바꾼다. 안 바꾸면 적재·조립이 전부 `AccessDenied` 다.
+
+확인 명령(완료 기준):
+
+```bash
+aws s3api get-bucket-lifecycle-configuration --bucket heymoa-audio --query 'Rules[].ID'
+aws s3api get-bucket-versioning --bucket heymoa-audio        # 빈 출력 = 한 번도 안 켰다
+aws s3api get-bucket-encryption --bucket heymoa-audio        # AES256 + BucketKeyEnabled
+aws s3api get-bucket-policy --bucket heymoa-audio --query Policy --output text
+aws s3api get-public-access-block --bucket heymoa-audio      # 4개 true
+```
+
+### 직후 삭제 전에 쌓인 녹음 일괄 삭제 (APP-1374)
+
+직후 삭제가 운영에 나간 **뒤** 한 번 돌린다(먼저 돌리면 그사이 새 녹음이 쌓인다). `scripts/purge-legacy-recordings.py` 가
+녹음 접두어(`notes/*/sessions/`, `notes/*/merged/`)만 보고, DB(읽기 전용)로 노트마다 판정한다.
+
+| 판정 | 처리 |
+|---|---|
+| 화자 분리 잡이 결과를 받은 종료 회의 | 지운다 |
+| 잡 없이 끝난 지 하루가 넘은 종료 회의 | 지운다 |
+| DB 에 없는 노트(지운 노트의 남은 조각) | 지운다 |
+| 시작 전·진행 중·중지 회의, 결과를 기다리는 잡, 끝난 지 하루가 안 된 잡 없는 회의 | 남긴다 |
+
+`share-mails/`·`notes/warmup/` 은 대상이 아니다. 운영 DB 는 lab 경유 SSM 포트포워딩(127.0.0.1:15432)으로 붙고,
+스크립트가 `default_transaction_read_only=on` 을 건다.
+
+```bash
+export PGHOST=127.0.0.1 PGPORT=15432 PGDATABASE=postgres PGUSER=... PGPASSWORD=...   # RDS 마스터 비밀
+OUT=<작업 폴더>                                                   # 레포 밖. 키 목록이 들어간다
+scripts/purge-legacy-recordings.py plan   --out $OUT   # 개수·용량만. 지우지 않는다 → 사람이 plan.json 을 본다
+scripts/purge-legacy-recordings.py apply  --out $OUT   # targets.txt 의 키만 지운다. 삭제 수 = plan 의 targetObjects 여야 한다
+scripts/purge-legacy-recordings.py verify --out $OUT   # 대상 잔여 0, share-mails/ 개수(새 메일·30일 만료로 바뀔 수 있다)
+scripts/purge-legacy-recordings.py plan   --out $OUT/after   # 다시 세어 delete:* 가 0 인지 본다
+```
+
+결과는 Linear APP-1374 댓글에 남긴다(plan·apply·verify 의 JSON). 지운 녹음은 되돌릴 수 없다.
 
 ### IAM — `heymoa-ecs-task-role` 인라인 `heymoa-s3-audio`
 
@@ -358,8 +435,6 @@ SES·Secrets Manager와 같은 방식이다. **자격증명을 compose에 넣지
 
 | 무엇 | 지금 상태 |
 |---|---|
-| 수명주기: 미완료 멀티파트 1일 | **보류.** 합본 FLAC 은 SDK 가 자동으로 멀티파트로 올려서, 조립 중 죽으면 조각난 업로드가 **콘솔에 안 보이면서 과금된다** |
-| 수명주기: 합본 만료 | **보류** — 보존 기간이 제품 결정이다. 거는 순간 태그를 붙이는 코드도 필요하다 |
 | 디스크 여유 | 아래. **아직 안 늘렸다** |
 
 ### pyannote webhook 때문에 열 것은 없다
