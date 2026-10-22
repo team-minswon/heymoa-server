@@ -20,6 +20,9 @@ import org.springframework.stereotype.Component
  *
  * **같은 트랜잭션에서 돈다** (`AFTER_COMMIT` 이 아니다). 회의 종료가 되돌려지면 잡도 같이
  * 사라져야 하고, 중복은 `uk_diarization_jobs_note` 가 막는다.
+ *
+ * 잡이 이미 결과를 받은 뒤 소리가 늦게 봉인되면(종료 뒤 스트림 꼬리·S3 대조로 되살린 행) 그 녹음 삭제를 다시 요청한다. 봉인은 노트를
+ * 잠근 트랜잭션이고 그 소리는 행보다 먼저 S3 에 올라가 있으니, 여기서 잡을 결과 전으로 읽었으면 뒤에 올 종결의 삭제가 그 소리까지 쓴다.
  */
 @Component
 class CreateDiarizationJobOnMeetingEnd(
@@ -28,6 +31,7 @@ class CreateDiarizationJobOnMeetingEnd(
     private val noteParticipantRepository: NoteParticipantRepository,
     private val properties: DiarizationProperties,
     private val events: ApplicationEventPublisher,
+    private val recordingPurge: RecordingPurgeHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -48,7 +52,14 @@ class CreateDiarizationJobOnMeetingEnd(
             log.info("화자 분리 잡 생성 건너뜀: noteId={}, reason=no_audio", noteId)
             return
         }
-        if (jobRepository.existsByNoteId(noteId)) return
+        jobRepository.findByNoteId(noteId)?.let { job ->
+            // 결과를 받은 뒤 봉인된 소리는 화자 분리에 다시 안 쓰인다. 30일 만료를 기다리지 않고 지운다(APP-1374)
+            if (job.hasResult()) {
+                recordingPurge.lateAudio(job)
+                log.info("늦게 봉인된 회의 녹음 정리 요청 완료: noteId={}, jobId={}", noteId, job.id)
+            }
+            return
+        }
 
         val participantCount = noteParticipantRepository.findAllByNoteId(noteId).size
         val job = jobRepository.save(DiarizationJob.create(noteId, participantCount))

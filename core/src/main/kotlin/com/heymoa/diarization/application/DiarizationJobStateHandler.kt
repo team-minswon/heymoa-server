@@ -22,6 +22,9 @@ import java.util.UUID
  * `@Transactional` 이 프록시를 안 지나 **아무 트랜잭션도 안 열린다.** 그리고 조립은
  * 몇 분짜리라 그 전체를 한 트랜잭션으로 묶으면 커넥션 풀이 마른다 — 상태를 쓰는
  * 짧은 트랜잭션만 여기서 열고, 외부 작업은 락 밖에서 돈다.
+ *
+ * **종결 전이(확인 대기로 보내기)마다 같은 트랜잭션에 녹음 삭제 의도를 쓴다**([RecordingPurgeHandler], APP-1374). 여기 셋(마감·
+ * 인터럽트 실패·제출 유실)과 [ReceiveDiarizationResultHandler] 가 종결 전이의 전부다. 새 종결 자리를 더하면 거기도 부른다.
  */
 @Component
 class DiarizationJobStateHandler(
@@ -30,6 +33,7 @@ class DiarizationJobStateHandler(
     private val clock: Clock,
     private val productEvent: RecordNoteProductEventHandler,
     private val events: ApplicationEventPublisher,
+    private val recordingPurge: RecordingPurgeHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -75,7 +79,10 @@ class DiarizationJobStateHandler(
         val job = jobRepository.findByIdForUpdate(jobId) ?: return null
         val result = job.interrupt(owner, reason)
         if (result != DiarizationJob.Interruption.NOT_OWNER) jobRepository.save(job)
-        if (result == DiarizationJob.Interruption.FAILED) events.publishEvent(DiarizationFailedEvent(job.noteId))
+        if (result == DiarizationJob.Interruption.FAILED) {
+            recordingPurge.concluded(job)
+            events.publishEvent(DiarizationFailedEvent(job.noteId))
+        }
         return result
     }
 
@@ -121,6 +128,7 @@ class DiarizationJobStateHandler(
         if (job.stage != DiarizationStage.SUBMITTING || expiresAt == null || !expiresAt.isBefore(now)) return false
         job.awaitReview(DiarizationOutcome.FAILED, STALE_SUBMITTING_REASON)
         jobRepository.save(job)
+        recordingPurge.concluded(job)
         events.publishEvent(DiarizationFailedEvent(job.noteId))
         productEvent(ProductEventName.DIARIZATION_FAILED, job.noteId, properties = mapOf("reason" to "submit_lost"))
         return true
@@ -160,6 +168,7 @@ class DiarizationJobStateHandler(
         if (!job.hasResult()) {
             job.awaitReview(outcome, reason)
             jobRepository.save(job)
+            recordingPurge.concluded(job)
             // 성공 마감은 소리가 없어 화자 분리를 건너뛴 회의다. 분리한 것이 아니라 세지 않는다
             if (outcome == DiarizationOutcome.FAILED) {
                 events.publishEvent(DiarizationFailedEvent(job.noteId))
