@@ -44,11 +44,11 @@ class SessionEntity private constructor(
     var previousTokenHealUntil: Instant? = null
         protected set
 
-    @Column
+    @Column(columnDefinition = "TEXT")
     var ipAddress: String? = null
         protected set
 
-    @Column
+    @Column(columnDefinition = "TEXT")
     var userAgent: String? = null
         protected set
 

@@ -22,6 +22,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseCookie
 import org.springframework.mock.web.MockHttpServletRequest
@@ -31,6 +32,7 @@ import org.springframework.security.oauth2.client.authentication.OAuth2Authentic
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User
 import org.springframework.web.util.UriComponentsBuilder
 import java.net.URLDecoder
+import java.sql.SQLException
 
 class OAuth2AuthenticationSuccessHandlerTest :
     DescribeSpec({
@@ -241,8 +243,39 @@ class OAuth2AuthenticationSuccessHandlerTest :
                     appender.list.single().formattedMessage shouldContain
                         "provider=google, exception=IllegalStateException, method=GET, uri=/login/oauth2/code/google"
                     appender.list.single().formattedMessage.contains("hong@example.com") shouldBe false
+                    appender.list.single().throwableProxy shouldBe null
                 } finally {
                     logger.detachAppender(appender)
+                }
+            }
+
+            it("DB 오류의 SQL 상태만 남기고 바인딩된 토큰과 개인정보는 로그에 싣지 않는다") {
+                val logger = LoggerFactory.getLogger(OAuth2AuthenticationSuccessHandler::class.java) as Logger
+                val appender = ListAppender<ILoggingEvent>().apply { start() }
+                logger.addAppender(appender)
+                val failure = DataIntegrityViolationException(
+                    "insert token=secret-refresh-token email=hong@example.com",
+                    SQLException("secret-refresh-token", "22001"),
+                )
+                every { oauth2LoginService(any()) } throws failure
+
+                try {
+                    shouldThrow<DataIntegrityViolationException> {
+                        handler.onAuthenticationSuccess(
+                            MockHttpServletRequest("GET", "/v1/auth/oauth2/callback/google"),
+                            MockHttpServletResponse(),
+                            authentication(fullAttributes),
+                        )
+                    } shouldBe failure
+
+                    val event = appender.list.single()
+                    event.formattedMessage shouldContain "cause=SQLException, sqlState=22001"
+                    event.formattedMessage.contains("secret-refresh-token") shouldBe false
+                    event.formattedMessage.contains("hong@example.com") shouldBe false
+                    event.throwableProxy shouldBe null
+                } finally {
+                    logger.detachAppender(appender)
+                    appender.stop()
                 }
             }
         }
