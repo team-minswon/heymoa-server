@@ -16,8 +16,8 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 큐에서 받은 문의 답변 안내 메일 한 통을 보낸다(APP-1398). 봉투에는 문의 id 만 있고 문의(답변 본문 포함)·수신자·설정은 **보내기 직전에**
- * 다시 읽는다 — 그 사이 메일을 끈 사용자에게 보내지 않고, 고친 답이면 고친 답을 싣는다. 답변 본문은 로그에 남기지 않는다(APP-1404).
+ * 큐에서 받은 문의 답변 안내 메일 한 통을 보낸다(APP-1398). 봉투에는 문의 id 만 있고 문의(문의·답변 본문 포함)·수신자·설정은 **보내기 직전에**
+ * 다시 읽는다 — 그 사이 메일을 끈 사용자에게 보내지 않고, 고친 답이면 고친 답을 싣는다. 문의·답변 본문은 로그에 남기지 않는다(APP-1404·1410).
  *
  * 발송 표식을 따로 두지 않는다. Standard 큐의 드문 중복 배달은 같은 안내가 두 통 가는 것으로 끝나고 그것을 허용한다(운영자가 손으로
  * 등록하는 양이다). 받는 주소 탓 거절은 건너뜀으로 끝내고, 그 밖의 실패는 던져 큐가 재배달하게 한다.
@@ -60,6 +60,7 @@ class SendInquiryAnsweredMailService(
             to = user.email,
             feedbackKind = feedback.kind,
             receivedAt = requireNotNull(feedback.createdAt),
+            question = feedback.message,
             answer = answer,
             inquiryUrl = WebLinks.fromMail(WebLinks.inquiry(web.baseUrl, feedbackId), MailKind.INQUIRY_ANSWERED),
             unsubscribe = unsubscribe.links(feedback.userId, KIND),

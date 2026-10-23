@@ -49,10 +49,10 @@ class InvitationEmailContentTest :
             it("수락 링크는 서버가 만든 값에 고정 UTM 만 더해 버튼에 싣는다") {
                 content.html(email()) shouldContain """href="${trackedUrl.replace("&", "&amp;")}""""
             }
-            it("공통 틀 위에 그린다 — 480px 카드, 필수 메일 푸터, 숨김 미리보기, 다크 모드") {
+            it("공통 틀 위에 그린다 — 600px 카드, 필수 메일 푸터, 숨김 미리보기, 다크 모드") {
                 val html = content.html(email())
 
-                html shouldContain "max-width:480px"
+                html shouldContain "max-width:600px"
                 html shouldContain MailLayout.REQUIRED_NOTICE
                 html shouldNotContain MailLayout.UNSUBSCRIBE_LABEL
                 html shouldContain ">관리자님이 제품팀에 초대했습니다.</div>"

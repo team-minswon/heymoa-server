@@ -118,6 +118,7 @@ class MailPreviewExportTest {
                     to,
                     FeedbackKind.QUESTION,
                     pausedAt,
+                    INQUIRY_QUESTION,
                     INQUIRY_ANSWER,
                     WebLinks.fromMail(WebLinks.inquiry(web, "0KXK7P3QW9B2C"), MailKind.INQUIRY_ANSWERED),
                     unsubscribe,
@@ -150,9 +151,17 @@ class MailPreviewExportTest {
     }
 
     private companion object {
-        /** 문의 답변 미리보기의 답변 예시(약 1,800자). 번호 제목·빈 줄·「- 」 목록·주소·`<`·`&` 가 어떻게 보이는지 눈으로 확인하는 자리다 */
+        /** 문의 미리보기의 사용자 문의 예시. web 이 붙이는 화면·환경 꼬리까지 넣어 메일에서 빠지는지 본다 */
+        val INQUIRY_QUESTION = "회의를 녹음하다가 일시정지했는데 다시 이어서 녹음하려면 어떻게 해야 하나요?\n" +
+            "회의록 공유 메일은 외부 사람에게도 보낼 수 있는지도 궁금합니다.\n\n\n" +
+            "그리고 계정을 지우면 노트가 언제까지 남는지 알려 주세요.\n\n---\n화면: /w/0KXH3M7QW2B9C/notes/0KXJ5R2TN8D4F\n" +
+            "환경: Chrome 141 / macOS"
+
+        /** 문의 답변 미리보기의 답변 예시(약 1,800자). 번호 제목·빈 줄(연속 빈 줄 포함)·「- 」 목록·주소·`<`·`&` 가 어떻게 보이는지 눈으로 확인하는 자리다 */
         val INQUIRY_ANSWER = """
             안녕하세요, HeyMoa 입니다. 보내 주신 문의에 답변드립니다(미리보기용 예시 답변).
+
+
 
             1. 녹음과 전사
 
