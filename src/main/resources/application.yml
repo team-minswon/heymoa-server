@@ -119,6 +119,12 @@ auth:
       same-site: Lax
       secure: true
       http-only: true
+  # 탈퇴·워크스페이스 삭제의 Google 재로그인 증명(PRO-69, APP-1378). Google 은 ID 토큰 auth_time 을 콘솔 설정을 켠 클라이언트에만
+  # 싣는다 — 켠 뒤 AUTH_REAUTH_REQUIRE_AUTH_TIME=true 로 바꾸면 auth_time 없는 재로그인을 거절한다
+  reauth:
+    proof-ttl: 5m
+    max-auth-age: 10m
+    require-auth-time: ${AUTH_REAUTH_REQUIRE_AUTH_TIME:false}
   google:
     success-redirect-uri: ${app.web.base-url}
     # web에 `/oauth2/failure` 라우트가 없어 동의 취소가 404로 떨어졌습니다. 라우트를 새로

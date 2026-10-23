@@ -40,6 +40,8 @@ class SendInquiryAnsweredMailService(
         val answeredAt = feedback?.answeredAt
         if (feedback == null || answeredAt == null) return skip(feedbackId, eventId, "feedback_not_found")
         val user = userRepository.findById(feedback.userId) ?: return skip(feedbackId, eventId, "user_not_found")
+        // 탈퇴한 사람의 문의는 1년 남지만 주소는 자리표시다. 보내지 않는다(PRO-69, APP-1377)
+        if (user.isDeleted) return skip(feedbackId, eventId, "user_deleted")
         if (!settings.receives(
                 feedback.userId,
                 KIND,

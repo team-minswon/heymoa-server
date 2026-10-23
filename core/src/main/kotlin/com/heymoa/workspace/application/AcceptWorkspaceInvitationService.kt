@@ -8,6 +8,7 @@ import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberExceptio
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
 import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceMember
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -22,12 +23,19 @@ class AcceptWorkspaceInvitationService(
     private val metrics: WorkspaceInvitationMetrics,
     private val clock: Clock,
     private val hints: UserEventHints,
+    private val memberChange: WorkspaceMemberChangeHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional(noRollbackFor = [InvitationExpiredException::class])
     operator fun invoke(invitationId: String, userId: String): WorkspaceInvitationResult {
+        // 워크스페이스 락을 먼저 잡는다(PRO-69). 삭제 상태 기계가 워크스페이스 → 초대 순서로 잠그므로 초대를 먼저 잠그면 교착하고,
+        // 삭제 중인 워크스페이스에 멤버가 생긴다
+        val workspaceId = workspaceInvitationRepository.findWorkspaceIdById(invitationId)
+            ?: throw InvitationNotFoundException()
+        if (memberChange.lock(workspaceId).isDeleting) throw WorkspaceNotFoundException()
         val invitation = workspaceInvitationRepository.findByIdForUpdate(invitationId)
+            ?.takeIf { it.workspaceId == workspaceId }
             ?: throw InvitationNotFoundException()
         if (invitation.inviteeUserId != userId) {
             throw InvitationAccessDeniedException()

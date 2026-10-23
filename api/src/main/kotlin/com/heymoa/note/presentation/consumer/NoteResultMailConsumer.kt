@@ -70,7 +70,8 @@ class NoteResultMailConsumer(
             log.info("회의 결과 메일 발송 건너뜀: mailId={}, count={}, reason=not_workspace_member", mailId, departed.size)
         }
 
-        val requester = userRepository.findById(mail.requestedBy)
+        // 탈퇴한 요청자의 주소는 자리표시라 회신 주소로 쓰지 않는다(PRO-69, APP-1377)
+        val requester = userRepository.findById(mail.requestedBy)?.takeUnless { it.isDeleted }
         val users = userRepository.findAllByIdIn(members.map { it.userId }).associateBy { it.id }
         val noteUrl = WebLinks.note(web.baseUrl, mail.workspaceId, mail.noteId)
         // 요청한 사람 이름은 그 워크스페이스에서 보이는 이름이다(APP-1204)

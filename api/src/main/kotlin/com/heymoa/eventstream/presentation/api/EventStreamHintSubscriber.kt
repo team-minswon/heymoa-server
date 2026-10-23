@@ -1,5 +1,6 @@
 package com.heymoa.eventstream.presentation.api
 
+import com.heymoa.shared.domain.UserAccessRevocation
 import com.heymoa.shared.domain.UserEventHint
 import io.lettuce.core.RedisChannelHandler
 import io.lettuce.core.RedisConnectionStateListener
@@ -12,6 +13,7 @@ import org.springframework.data.redis.connection.Message
 import org.springframework.data.redis.connection.MessageListener
 import org.springframework.data.redis.connection.RedisConnectionFactory
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory
+import org.springframework.data.redis.listener.ChannelTopic
 import org.springframework.data.redis.listener.PatternTopic
 import org.springframework.data.redis.listener.RedisMessageListenerContainer
 import org.springframework.stereotype.Component
@@ -21,8 +23,11 @@ import java.util.concurrent.Executors
 @Component
 @ConditionalOnProperty("user-event-stream.enabled", havingValue = "true")
 class EventStreamHintSubscriber(private val registry: EventStreamRegistry) : MessageListener {
-    override fun onMessage(message: Message, pattern: ByteArray?) =
-        registry.dispatch(String(message.channel), message.body)
+    override fun onMessage(message: Message, pattern: ByteArray?) {
+        val channel = String(message.channel)
+        if (channel == UserAccessRevocation.CHANNEL) return registry.revoke(String(message.body))
+        registry.dispatch(channel, message.body)
+    }
 
     /** Pub/Sub 연결만 본다. Lettuce 가 스스로 다시 붙이고 구독을 되살리므로 컨테이너에서는 단절이 안 보인다. */
     fun subscriptionListener(): RedisConnectionStateListener = object : RedisConnectionStateListener {
@@ -50,5 +55,6 @@ class EventStreamHintSubscriberConfig {
         setTaskExecutor(Executors.newSingleThreadExecutor { Thread(it, "event-stream-relay") })
         setSubscriptionExecutor(SimpleAsyncTaskExecutor("event-stream-subscribe-"))
         addMessageListener(subscriber, PatternTopic("${UserEventHint.CHANNEL_PREFIX}*"))
+        addMessageListener(subscriber, ChannelTopic(UserAccessRevocation.CHANNEL))
     }
 }

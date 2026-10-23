@@ -76,6 +76,9 @@ class UserEventStreamMetrics {
 
         /** 브라우저 끊김이 아닌 전송 오류(직렬화·컨버터). 서버 결함이라 `client_gone` 과 가른다. */
         const val CLOSE_SEND_FAILED = "send_failed"
+
+        /** 탈퇴로 접근이 끊긴 사용자의 연결(PRO-69, APP-1378) */
+        const val CLOSE_REVOKED = "revoked"
         val CLOSE_REASONS =
             listOf(
                 CLOSE_MAX_AGE,
@@ -84,6 +87,7 @@ class UserEventStreamMetrics {
                 CLOSE_DEGRADED,
                 CLOSE_CLIENT_GONE,
                 CLOSE_SEND_FAILED,
+                CLOSE_REVOKED,
             )
 
         const val RESYNC_OVERFLOW = "overflow"

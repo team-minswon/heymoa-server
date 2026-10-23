@@ -14,7 +14,25 @@ class Workspace private constructor(
     agentAccessAllowed: Boolean,
     val createdAt: Instant?,
     val updatedAt: Instant?,
+    status: WorkspaceStatus = WorkspaceStatus.ACTIVE,
+    deletingSince: Instant? = null,
 ) {
+    /** 삭제 상태(PRO-69). 바꾸는 길은 [beginDeletion] 하나이고 워크스페이스 락 안에서 부른다. */
+    var status: WorkspaceStatus = status
+        private set
+
+    var deletingSince: Instant? = deletingSince
+        private set
+
+    val isDeleting: Boolean get() = status == WorkspaceStatus.DELETING
+
+    /** ACTIVE → DELETING. 이미 삭제 중이면 바꾸지 않는다(취소·되돌림 없음). */
+    fun beginDeletion(now: Instant) {
+        check(status == WorkspaceStatus.ACTIVE) { "이미 삭제 중인 워크스페이스입니다: id=$id" }
+        status = WorkspaceStatus.DELETING
+        deletingSince = now
+    }
+
     var name: String = name
         private set
 
@@ -58,7 +76,9 @@ class Workspace private constructor(
             agentAccessAllowed: Boolean,
             createdAt: Instant,
             updatedAt: Instant,
-        ) = Workspace(id, name, description, agentAccessAllowed, createdAt, updatedAt)
+            status: WorkspaceStatus = WorkspaceStatus.ACTIVE,
+            deletingSince: Instant? = null,
+        ) = Workspace(id, name, description, agentAccessAllowed, createdAt, updatedAt, status, deletingSince)
 
         private fun defaultName(userName: String): String =
             userName.trim().take(MAX_NAME_LENGTH - DEFAULT_NAME_SUFFIX.length) + DEFAULT_NAME_SUFFIX

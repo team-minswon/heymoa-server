@@ -20,6 +20,8 @@ import com.heymoa.support.fixture.NoteStore
 import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.support.fixture.TestTsid
 import com.heymoa.support.fixture.meetingAnalysisResponse
+import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.within
@@ -49,11 +51,12 @@ class DeleteNoteServiceIT(
     private val callbackReader: MeetingAnalysisCallbackReader,
     private val receiveCallback: ReceiveMeetingAnalysisCallbackService,
     private val mapper: ObjectMapper,
+    private val systemDeletion: NoteDeletionHandler,
 ) : AbstractIntegrationTest() {
     @Test
     fun `이전 회의 삭제로 중단된 요약은 바로 재시도하고 이미 성공한 요약은 보존한다`() {
         listOf(false, true).forEach { summaryReady ->
-            val f = fixtures.memberWithNote()
+            val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
             val survivor = fixtures.note(f.project)
             val survivorId = requireNotNull(survivor.id)
             jdbc.update("UPDATE notes SET meeting_status = 'ENDED', meeting_ended_at = now() WHERE id = ?", survivorId)
@@ -106,7 +109,7 @@ class DeleteNoteServiceIT(
 
     @Test
     fun `회의 화자로 풀리던 사람 담당과 할 일 이력은 출처 삭제 후에도 같은 사람으로 남는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val assignee = fixtures.speakerLabelResolvedTo(f)
         val task = fixtures.task(f.projectId, "담당을 보존할 할 일", assignee = assignee)
 
@@ -125,7 +128,7 @@ class DeleteNoteServiceIT(
 
     @Test
     fun `노트를 지우면 녹음 정리 둘과 ai 삭제 알림 하나가 아웃박스에 남는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val noteId = requireNotNull(f.note.id)
         val userId = requireNotNull(f.user.id)
         val requestIds = List(2) { fixtures.meetingAnalysis(f.note, userId).id }
@@ -151,7 +154,7 @@ class DeleteNoteServiceIT(
 
     @Test
     fun `아직 큐에 있는 분석 요청이 있어도 노트를 지우고 ai 삭제 알림에 그 요청 ID 를 싣는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val noteId = requireNotNull(f.note.id)
         val userId = requireNotNull(f.user.id)
         val requestId = TestTsid.of("queued")
@@ -169,7 +172,7 @@ class DeleteNoteServiceIT(
 
     @Test
     fun `삭제 트랜잭션이 롤백되면 아웃박스도 남지 않는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val noteId = requireNotNull(f.note.id)
 
         TransactionTemplate(transactionManager).executeWithoutResult { status ->
@@ -183,7 +186,7 @@ class DeleteNoteServiceIT(
 
     @Test
     fun `승인 결정의 원래 명제와 인용을 지워도 항목과 할 일 이력은 프로젝트에 남는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val proposal = fixtures.proposals(f.noteId, ProposalKind.DECISION to "승계한 결정").single()
         val approval = fixtures.meetingApproval(f, requestBody = "회의의 비공개 요청 원문")
         val node = fixtures.approvedNodes(
@@ -254,7 +257,7 @@ class DeleteNoteServiceIT(
 
     @Test
     fun `노트 삭제는 프로젝트에 추가하지 않은 결정을 지우고 승인한 결정만 보존한다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val (selected, unselected) = fixtures.approvedNodes(
             f,
             ProposalKind.DECISION to "프로젝트에 추가한 결정",
@@ -284,7 +287,7 @@ class DeleteNoteServiceIT(
 
     @Test
     fun `분석 요청 ID 가 페이로드 상한을 넘기면 목록을 비우고 잘렸다고 표시한다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val userId = requireNotNull(f.user.id)
         // 13자 ID 150개면 JSON 으로 2,048자를 넘는다
         repeat(150) { fixtures.meetingAnalysis(f.note, userId) }
@@ -298,7 +301,7 @@ class DeleteNoteServiceIT(
 
     @Test
     fun `다른 회의의 옛 입력에 복사된 삭제 회의는 비우고 지연 콜백과 성공 결과 대체 조회도 차단한다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val survivor = fixtures.note(f.project, "생존 회의")
         val affected = fixtures.meetingAnalysis(survivor, f.userId)
         val otherSurvivor = fixtures.note(f.project, "입력이 무관한 회의")
@@ -334,5 +337,32 @@ class DeleteNoteServiceIT(
         assertThat(endedMeetings.findRelationsCallbacks(listOf(requireNotNull(otherSurvivor.id))))
             .extracting<String> { it.requestId }.containsExactly(unrelated.id)
         assertThat(notes.existsById(requireNotNull(survivor.id))).isTrue()
+    }
+
+    @Test
+    fun `관리자가 아닌 멤버의 노트 삭제는 403 이고 아무것도 바뀌지 않는다`() {
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.MEMBER)
+
+        assertThatThrownBy { deleteNote(f.userId, f.noteId) }
+            .isInstanceOf(WorkspaceAccessDeniedException::class.java)
+
+        assertThat(notes.existsById(f.noteId)).isTrue()
+        assertThat(outboxEvents.findAll().filter { it.aggregateId == f.noteId }).isEmpty()
+    }
+
+    @Test
+    fun `시스템 진입점은 권한을 보지 않고 같은 연쇄로 지우며 두 번째는 건너뛴다`() {
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.MEMBER)
+
+        assertThat(systemDeletion.deleteBySystem(f.noteId, f.userId)).isTrue()
+        assertThat(systemDeletion.deleteBySystem(f.noteId, f.userId)).isFalse()
+
+        assertThat(notes.existsById(f.noteId)).isFalse()
+        assertThat(outboxEvents.findAll().filter { it.aggregateId == f.noteId }.map { it.eventType })
+            .containsExactlyInAnyOrder(
+                NoteOutboxEvent.NOTE_AUDIO_PURGE.name,
+                NoteOutboxEvent.NOTE_AUDIO_PURGE.name,
+                NoteOutboxEvent.NOTE_DELETED.name,
+            )
     }
 }

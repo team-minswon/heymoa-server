@@ -53,6 +53,16 @@ class TranscriptionSocketRegistry(private val clock: Clock) {
         }
     }
 
+    /**
+     * 탈퇴로 접근이 끊긴 사용자의 소켓을 모두 닫는다(PRO-69, APP-1378). 주체 이름이 사용자 id 다(핸드셰이크가 쿠키 체인을 지난다).
+     * 탈퇴는 녹음 중이면 거절되므로 여기 닿는 소켓은 노트 토픽 구독뿐이다. 다시 붙으려 해도 핸드셰이크가 401 로 막힌다.
+     */
+    fun closeUser(userId: String): Int {
+        val owned = sessions.values.filter { it.principal?.name == userId }
+        owned.forEach { runCatching { it.close(CloseStatus.POLICY_VIOLATION) } }
+        return owned.size
+    }
+
     private companion object {
         val CLOSE_GRACE: Duration = Duration.ofMillis(500)
     }

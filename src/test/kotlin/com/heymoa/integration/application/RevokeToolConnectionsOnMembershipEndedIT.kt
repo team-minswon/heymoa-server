@@ -44,7 +44,7 @@ class RevokeToolConnectionsOnMembershipEndedIT(
         val connector = fixtures.addMember(workspace, role = WorkspaceMemberRole.ADMIN)
         fixtures.toolConnection(workspace, connector, ToolProvider.LINEAR)
 
-        leaveWorkspaceService(requireNotNull(workspace.id), requireNotNull(connector.id))
+        leaveWorkspaceService(requireNotNull(workspace.id), requireNotNull(connector.id), "제품팀")
 
         assertThat(
             toolConnectionJpaRepository.findByWorkspaceIdAndProvider(requireNotNull(workspace.id), ToolProvider.LINEAR),
@@ -59,7 +59,7 @@ class RevokeToolConnectionsOnMembershipEndedIT(
         fixtures.toolConnection(workspace, stayer, ToolProvider.GITHUB)
         fixtures.toolConnection(workspace, leaver, ToolProvider.LINEAR)
 
-        leaveWorkspaceService(requireNotNull(workspace.id), requireNotNull(leaver.id))
+        leaveWorkspaceService(requireNotNull(workspace.id), requireNotNull(leaver.id), "제품팀")
 
         val workspaceId = requireNotNull(workspace.id)
         assertThat(toolConnectionJpaRepository.findByWorkspaceIdAndProvider(workspaceId, ToolProvider.GITHUB))
@@ -78,7 +78,7 @@ class RevokeToolConnectionsOnMembershipEndedIT(
         fixtures.toolConnection(left, connector, ToolProvider.LINEAR)
         fixtures.toolConnection(other, connector, ToolProvider.LINEAR)
 
-        leaveWorkspaceService(requireNotNull(left.id), requireNotNull(connector.id))
+        leaveWorkspaceService(requireNotNull(left.id), requireNotNull(connector.id), "제품팀")
 
         assertThat(
             toolConnectionJpaRepository.findByWorkspaceIdAndProvider(requireNotNull(other.id), ToolProvider.LINEAR),

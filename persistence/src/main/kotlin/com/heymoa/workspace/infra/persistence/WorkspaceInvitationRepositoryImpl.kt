@@ -55,4 +55,22 @@ class WorkspaceInvitationRepositoryImpl(
 
     override fun countCreatedForInviteeSince(inviteeEmail: String, since: Instant): Long =
         workspaceInvitationJpaRepository.countByInviteeEmailAndCreatedAtGreaterThanEqual(inviteeEmail, since)
+
+    override fun findWorkspaceIdById(id: String): String? = workspaceInvitationJpaRepository.findWorkspaceIdById(id)
+
+    override fun findWorkspaceIdByTokenDigest(tokenDigest: String): String? =
+        workspaceInvitationJpaRepository.findWorkspaceIdByTokenDigest(tokenDigest)
+
+    override fun expirePendingByWorkspaceId(workspaceId: String, now: Instant): List<String> {
+        val invitees = workspaceInvitationJpaRepository.findPendingInviteeUserIds(workspaceId)
+        workspaceInvitationJpaRepository.expirePendingByWorkspaceId(workspaceId, now)
+        return invitees
+    }
+
+    override fun expirePendingForInvitee(userId: String, inviteeEmail: String, now: Instant): Int =
+        workspaceInvitationJpaRepository.expirePendingForInvitee(
+            userId,
+            WorkspaceInvitation.normalizeEmail(inviteeEmail),
+            now,
+        )
 }

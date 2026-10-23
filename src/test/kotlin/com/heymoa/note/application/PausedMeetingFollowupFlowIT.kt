@@ -39,6 +39,7 @@ import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.WorkspaceMemberRepository
 import com.heymoa.workspace.application.WorkspaceRepository
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.micrometer.core.instrument.Metrics
 import io.mockk.every
 import io.mockk.mockk
@@ -567,7 +568,7 @@ class PausedMeetingFollowupFlowIT(
         flags(produce = true, consume = true, autoEnd = true)
         val f = paused()
         settledReminder(f, announced = true, due = now.plus(Duration.ofDays(1)))
-        val noRow = fixtures.memberWithNote()
+        val noRow = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
 
         assertThat(
             handler(live).noteAutoEnd(note(f), f.workspaceId)?.scheduledAt,
@@ -596,7 +597,7 @@ class PausedMeetingFollowupFlowIT(
 
         assertThat(result.pausedAt).isEqualTo(pausedAt)
         assertThat(result.autoEnd).isNull()
-        val fresh = fixtures.memberWithNote()
+        val fresh = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         assertThat(getNote(fresh.userId, fresh.noteId).pausedAt).isNull()
     }
 
@@ -724,7 +725,13 @@ class PausedMeetingFollowupFlowIT(
 
     /** 녹음을 한 번 하고 [at] 에 중지한 노트와 그 후속 행. 기한은 스캔과 같은 계산이다. */
     private fun paused(user: com.heymoa.user.domain.User? = null, at: Instant = pausedAt): MemberWithNote {
-        val f = if (user == null) fixtures.memberWithNote() else fixtures.memberWithNote(user = user)
+        val f = if (user ==
+            null
+        ) {
+            fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
+        } else {
+            fixtures.memberWithNote(user = user)
+        }
         val sessionId = record(f, at)
         followups.insertIfAbsent(
             com.heymoa.note.application.dto.NewPausedMeetingFollowup(

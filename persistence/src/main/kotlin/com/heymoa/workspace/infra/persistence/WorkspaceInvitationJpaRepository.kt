@@ -4,6 +4,7 @@ import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.Instant
@@ -37,4 +38,37 @@ interface WorkspaceInvitationJpaRepository : JpaRepository<WorkspaceInvitationEn
     ): Long
 
     fun countByInviteeEmailAndCreatedAtGreaterThanEqual(inviteeEmail: String, since: Instant): Long
+
+    @Query("select i.workspaceId from WorkspaceInvitationEntity i where i.id = :id")
+    fun findWorkspaceIdById(@Param("id") id: String): String?
+
+    @Query("select i.workspaceId from WorkspaceInvitationEntity i where i.tokenDigest = :tokenDigest")
+    fun findWorkspaceIdByTokenDigest(@Param("tokenDigest") tokenDigest: String): String?
+
+    @Query(
+        value = "SELECT invitee_user_id FROM workspace_invitations " +
+            "WHERE workspace_id = :workspaceId AND status = 'PENDING' AND invitee_user_id IS NOT NULL",
+        nativeQuery = true,
+    )
+    fun findPendingInviteeUserIds(@Param("workspaceId") workspaceId: String): List<String>
+
+    @Modifying
+    @Query(
+        value = "UPDATE workspace_invitations SET status = 'EXPIRED', updated_at = :now " +
+            "WHERE workspace_id = :workspaceId AND status = 'PENDING'",
+        nativeQuery = true,
+    )
+    fun expirePendingByWorkspaceId(@Param("workspaceId") workspaceId: String, @Param("now") now: Instant): Int
+
+    @Modifying
+    @Query(
+        value = "UPDATE workspace_invitations SET status = 'EXPIRED', updated_at = :now " +
+            "WHERE status = 'PENDING' AND (invitee_user_id = :userId OR invitee_email = :email)",
+        nativeQuery = true,
+    )
+    fun expirePendingForInvitee(
+        @Param("userId") userId: String,
+        @Param("email") email: String,
+        @Param("now") now: Instant,
+    ): Int
 }

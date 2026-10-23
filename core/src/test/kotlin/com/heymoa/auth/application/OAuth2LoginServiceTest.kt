@@ -57,6 +57,8 @@ class OAuth2LoginServiceTest :
                     refreshTokenGenerator,
                     authProperties,
                     Clock.systemUTC(),
+                    userRepository,
+                    mockk(relaxed = true),
                 ),
             )
 
@@ -73,6 +75,7 @@ class OAuth2LoginServiceTest :
                 every { refreshTokenProperties.ttl } returns Duration.ofDays(14)
                 every { tokenProvider.issueAccessToken(any()) } returns "access-token"
                 every { refreshTokenGenerator.generate() } returns "refresh-token"
+                every { userRepository.isActive(any()) } returns true
                 every { refreshTokenGenerator.hash("refresh-token") } returns "hashed-refresh-token"
                 every { sessionRepository.save(any()) } returns savedSession
             }

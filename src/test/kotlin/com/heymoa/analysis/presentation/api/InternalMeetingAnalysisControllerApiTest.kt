@@ -8,6 +8,7 @@ import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -20,7 +21,7 @@ class InternalMeetingAnalysisControllerApiTest(
 ) : AbstractApiTest() {
     @Test
     fun `보관한 요청 본문을 한 글자도 바꾸지 않고 돌려준다`() {
-        val fixture = fixtures.memberWithNote()
+        val fixture = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val id = TestTsid.of("body-get")
         val body = capture(fixture.userId, fixture.noteId, id)
 
@@ -37,7 +38,7 @@ class InternalMeetingAnalysisControllerApiTest(
 
     @Test
     fun `같은 노트에 새 요청이 보관되면 옛 요청 본문은 404이고 새 요청 본문은 준다`() {
-        val fixture = fixtures.memberWithNote()
+        val fixture = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val old = TestTsid.of("body-superseded")
         val new = TestTsid.of("body-superseding")
         capture(fixture.userId, fixture.noteId, old)
@@ -51,7 +52,7 @@ class InternalMeetingAnalysisControllerApiTest(
     // 흐름 상태가 곧바로 분석 실패로 보는 요청이다. 중복 큐 메시지가 본문을 받아 가면 실패한 작업을 다시 돌린다
     @Test
     fun `최신 요청의 RELATIONS 가 실패한 콜백을 받았으면 본문은 404다`() {
-        val fixture = fixtures.memberWithNote()
+        val fixture = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val request = fixtures.meetingAnalysis(fixture.note, fixture.userId, relations = MeetingRegionStatus.FAILED)
 
         get(request.id).then().statusCode(404)
@@ -60,7 +61,7 @@ class InternalMeetingAnalysisControllerApiTest(
 
     @Test
     fun `최신 요청의 콜백을 계약 위반으로 거절했으면 본문은 404다`() {
-        val fixture = fixtures.memberWithNote()
+        val fixture = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val id = TestTsid.of("body-rejected")
         capture(fixture.userId, fixture.noteId, id)
         recordRejection(id, AiResultInvalidException(id))
@@ -70,7 +71,7 @@ class InternalMeetingAnalysisControllerApiTest(
 
     @Test
     fun `노트를 지우면 그 노트의 요청 본문은 404다`() {
-        val fixture = fixtures.memberWithNote()
+        val fixture = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val id = TestTsid.of("body-deleted")
         capture(fixture.userId, fixture.noteId, id)
 

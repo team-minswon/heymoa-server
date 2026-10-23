@@ -16,6 +16,7 @@ import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.OutboxEventStore
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -59,7 +60,7 @@ class NoteDeletionReconnectionIT(
     )
 
     private fun graph(): Graph {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val before = List(2) { requireNotNull(fixtures.note(f.project).id) }
         val after = List(2) { requireNotNull(fixtures.note(f.project).id) }
         val all = before + f.noteId + after

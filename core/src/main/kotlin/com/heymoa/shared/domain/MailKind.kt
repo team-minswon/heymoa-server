@@ -16,6 +16,12 @@ enum class MailKind {
 
     /** 운영자가 문의에 답변을 등록했다는 안내(APP-1398). 선택 메일이고 기본 켜짐이다 */
     INQUIRY_ANSWERED,
+
+    /** 워크스페이스가 삭제됐다는 안내(PRO-69). 멤버 전원에게 가는 필수 메일이다 */
+    WORKSPACE_DELETED,
+
+    /** 탈퇴한 관리자에게서 관리자를 넘겨받았다는 안내(PRO-69). 필수 메일이다 */
+    WORKSPACE_ADMIN_TRANSFERRED,
     ;
 
     /**

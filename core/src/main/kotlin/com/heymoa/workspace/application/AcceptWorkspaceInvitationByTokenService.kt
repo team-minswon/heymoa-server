@@ -10,6 +10,7 @@ import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberExceptio
 import com.heymoa.workspace.application.exception.InvitationEmailMismatchException
 import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceMember
 import org.slf4j.LoggerFactory
@@ -27,13 +28,20 @@ class AcceptWorkspaceInvitationByTokenService(
     private val metrics: WorkspaceInvitationMetrics,
     private val clock: Clock,
     private val hints: UserEventHints,
+    private val memberChange: WorkspaceMemberChangeHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     // EXPIRED 전이를 커밋하면서 409를 던지기 위해 noRollbackFor
     @Transactional(noRollbackFor = [InvitationExpiredException::class])
     operator fun invoke(token: String, userId: String): WorkspaceInvitationResult {
-        val invitation = workspaceInvitationRepository.findByTokenDigestForUpdate(invitationTokenCodec.digest(token))
+        val digest = invitationTokenCodec.digest(token)
+        // 워크스페이스 락을 먼저 잡는다(PRO-69) — id 경로와 같은 이유다
+        val workspaceId = workspaceInvitationRepository.findWorkspaceIdByTokenDigest(digest)
+            ?: throw InvitationNotFoundException()
+        if (memberChange.lock(workspaceId).isDeleting) throw WorkspaceNotFoundException()
+        val invitation = workspaceInvitationRepository.findByTokenDigestForUpdate(digest)
+            ?.takeIf { it.workspaceId == workspaceId }
             ?: throw InvitationNotFoundException()
         invitationPendingHandler.require(invitation, clock.instant())
         val user = userRepository.findById(userId) ?: throw UserNotFoundException()

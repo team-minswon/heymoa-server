@@ -3,6 +3,7 @@ package com.heymoa.auth.infra.persistence
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 
 interface SessionJpaRepository : JpaRepository<SessionEntity, String> {
@@ -27,4 +28,12 @@ interface SessionJpaRepository : JpaRepository<SessionEntity, String> {
         """,
     )
     fun findByPreviousTokenForUpdate(previousToken: String): SessionEntity?
+
+    // refresh 의 비관적 락과 같은 행 잠금을 UPDATE 가 잡으므로, 동시에 돌던 refresh 가 폐기를 null 로 되돌리지 못한다
+    @Modifying
+    @Query(
+        value = "update sessions set revoked_at = :now where user_id = :userId and revoked_at is null",
+        nativeQuery = true,
+    )
+    fun revokeAllByUserId(userId: String, now: java.time.Instant): Int
 }

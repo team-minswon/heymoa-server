@@ -3,6 +3,8 @@ package com.heymoa.workspace.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.shared.application.exception.ReauthRequiredException
+import com.heymoa.shared.application.exception.RecordingInProgressException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -10,6 +12,7 @@ import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
 import com.heymoa.workspace.application.CreateWorkspaceService
+import com.heymoa.workspace.application.DeleteWorkspaceService
 import com.heymoa.workspace.application.GetWorkspaceService
 import com.heymoa.workspace.application.GetWorkspacesService
 import com.heymoa.workspace.application.UpdateWorkspaceService
@@ -19,13 +22,16 @@ import com.heymoa.workspace.application.dto.UpdateWorkspaceCommand
 import com.heymoa.workspace.application.dto.UpdateWorkspaceResult
 import com.heymoa.workspace.application.dto.WorkspaceSummaryProjection
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
+import com.heymoa.workspace.application.exception.WorkspaceNameMismatchException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.mockk.every
 import io.mockk.verify
+import jakarta.servlet.http.Cookie
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.put
@@ -52,6 +58,9 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
 
     @Autowired
     private lateinit var updateWorkspaceService: UpdateWorkspaceService
+
+    @Autowired
+    private lateinit var deleteWorkspaceService: DeleteWorkspaceService
 
     @Test
     @WithMockMember
@@ -340,6 +349,102 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
         )
     }
 
+    @Test
+    @WithMockMember
+    fun `관리자가 이름과 재로그인 증명으로 워크스페이스를 지운다`() {
+        every {
+            deleteWorkspaceService(
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.WORKSPACE_NAME,
+                PROOF,
+            )
+        } returns Unit
+
+        mockMvc.perform(deleteWorkspaceRequest(DocsFixtures.WORKSPACE_NAME))
+            .andExpect(status().isNoContent)
+            .andDo(
+                document(
+                    identifier = "deleteWorkspace_Success",
+                    resourceDetails = deleteWorkspaceResource(),
+                    snippets = arrayOf(
+                        pathParameters(workspaceIdParameter()),
+                        requestFields(deleteWorkspaceFields()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) {
+            deleteWorkspaceService(
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.WORKSPACE_NAME,
+                PROOF,
+            )
+        }
+    }
+
+    @Test
+    @WithMockMember
+    fun `이름이 없으면 400 이고 지우지 않는다`() {
+        mockMvc.perform(deleteWorkspaceRequest(null))
+            .andExpect(status().isBadRequest)
+            .andDo(deleteWorkspaceError("deleteWorkspace_BadRequest", documentBody = false))
+
+        verify(exactly = 0) { deleteWorkspaceService(any(), any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `워크스페이스 삭제의 핵심 예외`() {
+        listOf(
+            Triple(WorkspaceNameMismatchException(), 400, "WORKSPACE_NAME_MISMATCH"),
+            Triple(ReauthRequiredException(), 403, "REAUTH_REQUIRED"),
+            Triple(WorkspaceAccessDeniedException(), 403, "WORKSPACE_ACCESS_DENIED"),
+            Triple(WorkspaceNotFoundException(), 404, "WORKSPACE_NOT_FOUND"),
+            Triple(RecordingInProgressException(), 409, "RECORDING_IN_PROGRESS"),
+        ).forEach { (exception, code, errorCode) ->
+            every { deleteWorkspaceService(any(), any(), any(), any()) } throws exception
+
+            mockMvc.perform(deleteWorkspaceRequest(DocsFixtures.WORKSPACE_NAME))
+                .andExpect(status().`is`(code))
+                .andExpect(jsonPath("$.error.code").value(errorCode))
+                .andDo(deleteWorkspaceError("deleteWorkspace_${exception.javaClass.simpleName}"))
+        }
+    }
+
+    private fun deleteWorkspaceRequest(name: String?) =
+        delete("/v1/workspaces/{workspaceId}", DocsFixtures.WORKSPACE_ID)
+            .cookie(Cookie("reauth_proof", PROOF))
+            .contentType(MediaType.APPLICATION_JSON)
+            .accept(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(mapOf("workspaceName" to name)))
+
+    private fun deleteWorkspaceError(identifier: String, documentBody: Boolean = true) = document(
+        identifier = identifier,
+        resourceDetails = deleteWorkspaceResource().responseSchema(Schema("AppErrorResponse")),
+        snippets = listOfNotNull(
+            pathParameters(workspaceIdParameter()),
+            requestFields(deleteWorkspaceFields()).takeIf { documentBody },
+            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+        ).toTypedArray(),
+    )
+
+    private fun deleteWorkspaceResource() = resourceDetails()
+        .tag("Workspaces")
+        .summary("워크스페이스 삭제")
+        .description(
+            "ADMIN 만. 본문의 이름이 지금 이름과(앞뒤 공백만 걷고) 같고, HttpOnly 쿠키 reauth_proof 에 " +
+                "WORKSPACE_DELETION 재로그인 증명(`/v1/auth/oauth2/authorize/google?reauth=WORKSPACE_DELETION`, 5분·1회)이 " +
+                "있어야 한다. 성공하면 모든 멤버의 접근이 즉시 막히고(이후 404) 실제 삭제는 비동기로 끝나며 멤버 전원에게 메일이 " +
+                "간다. 녹음 중인 회의가 있으면 409. 성공 응답은 증명 쿠키를 지운다.",
+        )
+        .requestSchema(Schema("WorkspaceNameConfirmationRequest"))
+
+    private fun deleteWorkspaceFields() = fieldWithPath("workspaceName")
+        .description("확인으로 입력한 워크스페이스 이름. 지금 이름과 앞뒤 공백만 걷고 정확히 같아야 한다")
+        .docsField(JsonFieldType.STRING, maxLength = 200)
+
     private fun documentUpdateWorkspaceError(identifier: String, status: Int, expectedCode: String) {
         mockMvc.perform(
             put("/v1/workspaces/{workspaceId}", DocsFixtures.WORKSPACE_ID)
@@ -483,4 +588,8 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
         role = WorkspaceMemberRole.ADMIN,
         agentAccessAllowed = true,
     )
+
+    private companion object {
+        const val PROOF = "reauth-proof-example"
+    }
 }

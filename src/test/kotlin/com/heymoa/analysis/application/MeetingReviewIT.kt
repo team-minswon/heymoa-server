@@ -32,6 +32,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -132,7 +133,7 @@ class MeetingReviewIT(
 
     @Test
     fun `사람 추가와 담당 기한을 원장 변경 없이 보존합니다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
         notes.save(f.note)
@@ -188,7 +189,7 @@ class MeetingReviewIT(
     fun `요약에 없는 번호와 성공하지 않은 요약과 요약 없는 노트의 주제 번호는 TOPIC_UNKNOWN 으로 거절하고 저장하지 않습니다`() {
         val f = endedMeetingWithSummary()
         val review = fixtures.meetingReview(f.noteId)
-        val failed = fixtures.memberWithNote().also { endMeeting(it) }
+        val failed = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN).also { endMeeting(it) }
         val failedReview = fixtures.meetingReview(failed.noteId)
         fixtures.meetingAnalysis(
             failed.note,
@@ -196,7 +197,7 @@ class MeetingReviewIT(
             relationsResult = RELATIONS,
             summary = MeetingRegionStatus.FAILED,
         )
-        val none = fixtures.memberWithNote().also { endMeeting(it) }
+        val none = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN).also { endMeeting(it) }
         val noneReview = fixtures.meetingReview(none.noteId)
 
         listOf(Triple(f, review, 3), Triple(failed, failedReview, 1), Triple(none, noneReview, 1))
@@ -219,7 +220,7 @@ class MeetingReviewIT(
 
     /** 주제 1·2 가 있는 성공한 SUMMARY 를 가진 종료 회의. 클러스터는 멤버가 없다. */
     private fun endedMeetingWithSummary(): MemberWithNote {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         endMeeting(f)
         val signals = """{"proposals":0,"conclusions":0,"open":0,"agendaSequence":null}"""
         fun cluster(n: Int) =
@@ -238,7 +239,7 @@ class MeetingReviewIT(
 
     @Test
     fun `이슈·질문은 담당·기한을 받고 할 일·이슈·질문이 아닌 항목의 담당·기한은 거절합니다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
         notes.save(f.note)
@@ -273,7 +274,7 @@ class MeetingReviewIT(
 
     @Test
     fun `동시 항목 추가는 하나만 반영하고 다른 편집은 충돌로 남깁니다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
         notes.save(f.note)
@@ -290,7 +291,7 @@ class MeetingReviewIT(
 
     @Test
     fun `시작자가 아닌 멤버도 읽고 수정합니다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
         notes.save(f.note)
@@ -328,7 +329,7 @@ class MeetingReviewIT(
 
     @Test
     fun `공백만인 원장 명제도 검토본으로 복사합니다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
         notes.save(f.note)
@@ -360,7 +361,7 @@ class MeetingReviewIT(
 
     @Test
     fun `검토본이 있는 노트도 검토본과 분석 요청을 함께 삭제한다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
         notes.save(f.note)
@@ -387,7 +388,7 @@ class MeetingReviewIT(
 
     /** 결정 명제에는 옛 노드를 끝내자는 대체 제안이, 할 일 명제에는 기존 할 일 변경 제안이 붙은 종료 회의. */
     private fun suggestedMeeting(): SuggestedMeeting {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
         notes.save(f.note)

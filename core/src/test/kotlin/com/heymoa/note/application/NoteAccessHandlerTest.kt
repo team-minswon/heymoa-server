@@ -82,7 +82,8 @@ class NoteAccessHandlerTest :
                     ProjectView(id = "0HZX2K7M9Q4AB", workspaceId = workspaceId, name = "프로젝트", approvalVersion = 0)
                 every { noteRepository.findByIdForUpdate(noteId) } returns note
                 every { projectReader.findById(projectId) } returns project
-                every { memberRepository.findByWorkspaceIdAndUserId(workspaceId, userId) } returns mockk()
+                // 멤버 행을 FOR SHARE 로 읽는다 — 탈퇴·워크스페이스 삭제의 멤버 삭제가 이 쓰기 뒤에 줄 선다(PRO-69)
+                every { memberRepository.findByWorkspaceIdAndUserIdForShare(workspaceId, userId) } returns mockk()
 
                 handler.requireNoteMemberForUpdate(userId, noteId) shouldBe note
             }

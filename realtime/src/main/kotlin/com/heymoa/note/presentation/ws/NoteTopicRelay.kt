@@ -1,6 +1,8 @@
 package com.heymoa.note.presentation.ws
 
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
+import com.heymoa.shared.domain.UserAccessRevocation
+import com.heymoa.transcription.presentation.ws.UserRevocationSocketCloser
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -10,6 +12,7 @@ import org.springframework.data.redis.connection.MessageListener
 import org.springframework.data.redis.connection.RedisConnectionFactory
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory
 import org.springframework.data.redis.core.StringRedisTemplate
+import org.springframework.data.redis.listener.ChannelTopic
 import org.springframework.data.redis.listener.PatternTopic
 import org.springframework.data.redis.listener.RedisMessageListenerContainer
 import org.springframework.messaging.simp.SimpMessagingTemplate
@@ -98,6 +101,7 @@ class NoteTopicRelayConfig {
         connectionFactory: RedisConnectionFactory,
         subscriber: NoteTopicSubscriber,
         metrics: NoteTopicMetrics,
+        revocations: UserRevocationSocketCloser,
     ): RedisMessageListenerContainer = RedisMessageListenerContainer().apply {
         // Lettuce 가 구독 연결을 스스로 다시 붙이고 구독을 복구하므로 컨테이너에서는 단절이 안 보인다.
         // 시험 컨텍스트처럼 Lettuce 가 아니면 달 곳이 없다.
@@ -107,5 +111,7 @@ class NoteTopicRelayConfig {
         setTaskExecutor(Executors.newSingleThreadExecutor { Thread(it, "note-topic-relay") })
         setSubscriptionExecutor(SimpleAsyncTaskExecutor("note-topic-subscribe-"))
         addMessageListener(subscriber, PatternTopic(NoteTopicRelay.CHANNEL_PATTERN))
+        // 탈퇴 알림도 이 컨테이너가 받는다 — 같은 구독 연결 하나로 충분하다(PRO-69, APP-1378)
+        addMessageListener(revocations, ChannelTopic(UserAccessRevocation.CHANNEL))
     }
 }

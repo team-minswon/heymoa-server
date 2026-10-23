@@ -30,4 +30,8 @@ class UserRepositoryImpl(private val userJpaRepository: UserJpaRepository) : Use
 
     override fun findAllByIdIn(ids: Collection<String>): List<User> =
         userJpaRepository.findAllById(ids).map { it.toDomain() }
+
+    override fun isActive(id: String): Boolean = userJpaRepository.existsByIdAndDeletedAtIsNull(id)
+
+    override fun markDeleted(id: String, now: Instant): Boolean = userJpaRepository.markDeleted(id, now) == 1
 }

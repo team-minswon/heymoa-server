@@ -45,7 +45,7 @@ class RevokeAgentDelegationsOnMembershipEndedIT(
         val member = fixtures.addMember(workspace)
         val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
 
-        leaveWorkspaceService(workspace.id!!, member.id!!)
+        leaveWorkspaceService(workspace.id!!, member.id!!, "제품팀")
 
         assertThat(resolveAgentDelegationHandler.resolve(created.token, Instant.now())).isNull()
     }
@@ -60,7 +60,7 @@ class RevokeAgentDelegationsOnMembershipEndedIT(
         val kept = createAgentDelegationService(requireNotNull(member.id), requireNotNull(other.id), "노트북")
         createAgentDelegationService(member.id!!, requireNotNull(left.id), "노트북")
 
-        leaveWorkspaceService(left.id!!, member.id!!)
+        leaveWorkspaceService(left.id!!, member.id!!, "제품팀")
 
         assertThat(resolveAgentDelegationHandler.resolve(kept.token, Instant.now())).isNotNull()
     }
@@ -73,7 +73,7 @@ class RevokeAgentDelegationsOnMembershipEndedIT(
         val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
         revokeAgentDelegationService(member.id!!, created.delegation.delegationId)
 
-        leaveWorkspaceService(workspace.id!!, member.id!!)
+        leaveWorkspaceService(workspace.id!!, member.id!!, "제품팀")
 
         assertThat(reasonOf(created.delegation.delegationId)).isEqualTo(AgentDelegationRevokeReason.USER)
     }
@@ -89,7 +89,7 @@ class RevokeAgentDelegationsOnMembershipEndedIT(
         commitBehind(
             transactionManager,
             held = { revokeAgentDelegationService(member.id!!, created.delegation.delegationId) },
-            blocked = { leaveWorkspaceService(workspace.id!!, member.id!!) },
+            blocked = { leaveWorkspaceService(workspace.id!!, member.id!!, "제품팀") },
         )
 
         assertThat(reasonOf(created.delegation.delegationId)).isEqualTo(AgentDelegationRevokeReason.USER)

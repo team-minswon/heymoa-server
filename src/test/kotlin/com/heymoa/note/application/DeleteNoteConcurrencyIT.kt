@@ -41,6 +41,7 @@ import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import jakarta.persistence.EntityManager
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -87,7 +88,7 @@ class DeleteNoteConcurrencyIT(
 ) : AbstractIntegrationTest() {
     @Test
     fun `같은 노트를 셋이 동시에 지워도 하나만 성공하고 정리 아웃박스는 한 벌만 남는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
 
         val results = runConcurrently(
             { deleteNote(f.userId, f.noteId) },
@@ -114,7 +115,7 @@ class DeleteNoteConcurrencyIT(
     @Test
     fun `분석 요청 보관과 노트 삭제가 겹쳐도 보관된 요청은 반드시 ai 삭제 알림에 실린다`() {
         repeat(ROUNDS) { round ->
-            val f = fixtures.memberWithNote()
+            val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
             jdbc.update("UPDATE notes SET meeting_status = 'ENDED', meeting_ended_at = now() WHERE id = ?", f.noteId)
             fixtures.proposals(f.noteId, ProposalKind.DECISION to "경합 결정")
             val requestId = TestTsid.of("race-$round")
@@ -142,7 +143,7 @@ class DeleteNoteConcurrencyIT(
     @Test
     fun `녹음 시작과 노트 삭제가 겹쳐도 지워진 노트에 세션이 남지 않고 진 쪽은 노트 없음으로 거절된다`() {
         repeat(ROUNDS) {
-            val f = fixtures.memberWithNote()
+            val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
 
             val (started, deleted) = runConcurrently(
                 { startSession(StartTranscriptionSessionCommand(f.userId, f.noteId, null)) },
@@ -170,7 +171,7 @@ class DeleteNoteConcurrencyIT(
      */
     @Test
     fun `녹음 중 노트를 지운 뒤 늦게 도착한 조각은 행 없이 저장소에서 회수된다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val session = sessions.save(
             TranscriptionSession.create(f.noteId, f.userId, clock.instant().plusSeconds(600)).apply {
                 activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
@@ -204,7 +205,7 @@ class DeleteNoteConcurrencyIT(
      */
     @Test
     fun `분석 요청 만료 기록 도중 노트를 지워도 교착하지 않는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val older = analysisRequests.save(
             MeetingAnalysisRequest.create(TestTsid.of("expiry-old"), f.noteId, f.userId, "{}"),
         )
@@ -258,7 +259,7 @@ class DeleteNoteConcurrencyIT(
     /** ai 가 run 을 처음 보낸 순간 삭제가 커밋된다. FK 위반 500 이 아니라 노트 없음(404)이어야 합니다(APP-1393). */
     @Test
     fun `전사 분석 run 접수가 노트 삭제 뒤에 줄 서면 노트 없음으로 거절된다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val command =
             ApplyTranscriptAnalysisRunCommand(f.noteId, TestTsid.of("run-start-race"), 1, 1, emptyList(), emptyList())
 
@@ -277,13 +278,13 @@ class DeleteNoteConcurrencyIT(
      */
     @Test
     fun `전사 분석 run 거절 기록 중 노트가 지워지면 조용히 건너뛴다`() {
-        val before = fixtures.memberWithNote()
+        val before = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val beforeRun = TranscriptAnalysisRun.start(TestTsid.of("run-reject-before"), before.noteId, 1, 1, emptyList())
         TransactionTemplate(transactionManager).executeWithoutResult { runs.saveIfAbsent(beforeRun) }
         deleteNote(before.userId, before.noteId)
         rejectRun(beforeRun.id, "SEQUENCE_RANGE_INVALID")
 
-        val behind = fixtures.memberWithNote()
+        val behind = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val behindRun = TranscriptAnalysisRun.start(TestTsid.of("run-reject-behind"), behind.noteId, 1, 1, emptyList())
         TransactionTemplate(transactionManager).executeWithoutResult { runs.saveIfAbsent(behindRun) }
         commitBehind(
@@ -302,7 +303,7 @@ class DeleteNoteConcurrencyIT(
      */
     @Test
     fun `중지 회의 후속 행 생성이 노트 삭제 뒤에 줄 서면 FK 위반 없이 0행이다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val sessionId = requireNotNull(fixtures.session(f.noteId).id)
         val now = clock.instant()
         val row = NewPausedMeetingFollowup(f.noteId, sessionId, now, f.userId, now, now)
@@ -324,7 +325,7 @@ class DeleteNoteConcurrencyIT(
      */
     @Test
     fun `전사 공백 기록이 노트 삭제 뒤에 줄 서면 WARN 없이 스스로 버린다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val sessionId = requireNotNull(fixtures.session(f.noteId).id)
         val recorder = TranscriptGapRecorder(sessionId, 1, gapRepository)
         recorder.add(TranscriptGap.Kind.TRIM, 0, 1_000)

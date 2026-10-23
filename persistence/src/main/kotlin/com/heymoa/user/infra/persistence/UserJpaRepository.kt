@@ -24,4 +24,16 @@ interface UserJpaRepository : JpaRepository<UserEntity, String> {
     @Modifying
     @Query(value = "update users set language = :language where id = :userId", nativeQuery = true)
     fun changeLanguage(userId: String, language: String): Int
+
+    fun existsByIdAndDeletedAtIsNull(id: String): Boolean
+
+    // 자리표시 주소는 사용자 id 로 유일하고 `.invalid` 라 어디로도 배달되지 않는다(RFC 2606). 엔티티를 거치지 않아 같은 트랜잭션에서
+    // 먼저 읽힌 엔티티가 저장돼도 email 을 덮지 않는다(email 은 처음 저장 때만 쓰인다)
+    @Modifying
+    @Query(
+        value = "update users set deleted_at = :now, email = 'deleted+' || id || '@deleted.heymoa.invalid', " +
+            "image = null, updated_at = :now where id = :id and deleted_at is null",
+        nativeQuery = true,
+    )
+    fun markDeleted(id: String, now: Instant): Int
 }

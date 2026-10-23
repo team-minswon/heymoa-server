@@ -11,6 +11,7 @@ import com.heymoa.workspace.presentation.api.dto.ChangeWorkspaceMemberRoleReques
 import com.heymoa.workspace.presentation.api.dto.RenameWorkspaceMemberRequest
 import com.heymoa.workspace.presentation.api.dto.WorkspaceMemberListResponse
 import com.heymoa.workspace.presentation.api.dto.WorkspaceMemberResponse
+import com.heymoa.workspace.presentation.api.dto.WorkspaceNameConfirmationRequest
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -75,13 +76,15 @@ class WorkspaceMemberController(
         return ResponseEntity.noContent().build()
     }
 
-    // 정적 경로라 Spring이 {userId}보다 먼저 매칭한다
+    // 정적 경로라 Spring이 {userId}보다 먼저 매칭한다. 확인으로 입력한 이름을 본문으로 받는다(PRO-69) — 없으면 400,
+    // 다르면 400 WORKSPACE_NAME_MISMATCH
     @DeleteMapping("/v1/workspaces/{workspaceId}/members/me")
     fun leaveWorkspace(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable workspaceId: String,
+        @Valid @RequestBody request: WorkspaceNameConfirmationRequest,
     ): ResponseEntity<Unit> {
-        leaveWorkspaceService(workspaceId, principal.userId)
+        leaveWorkspaceService(workspaceId, principal.userId, requireNotNull(request.workspaceName))
         return ResponseEntity.noContent().build()
     }
 }

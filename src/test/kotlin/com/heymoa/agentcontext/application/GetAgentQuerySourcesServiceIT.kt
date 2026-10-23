@@ -27,6 +27,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -53,7 +54,7 @@ class GetAgentQuerySourcesServiceIT(
 
     @Test
     fun `알려진 명제 판의 인용과 안건을 별도 위치로 이어 읽는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val key = fixtures.proposals(f.noteId, ProposalKind.DECISION to "결정").single()
         val original = proposals.findAllByProposalId(f.noteId, key.proposalId).single()
         val citation = proposals.findCitations(listOf(key.proposalId)).single()
@@ -96,7 +97,7 @@ class GetAgentQuerySourcesServiceIT(
 
     @Test
     fun `천 건이 넘는 인용도 관계 페이지와 독립적으로 누락 중복 없이 제한 조회한다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val approval = fixtures.meetingApproval(f)
         val session = requireNotNull(fixtures.session(f.noteId).id)
         val proof = (1L..1001L).map { sequence ->
@@ -156,7 +157,7 @@ class GetAgentQuerySourcesServiceIT(
 
     @Test
     fun `직접 근거와 관계 근거 위치는 읽되 다른 항목과 카드 밖 위치는 거절한다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val approval = fixtures.meetingApproval(f)
         val session = requireNotNull(fixtures.session(f.noteId).id)
         val proof = (1L..3L).map { sequence ->
@@ -246,7 +247,7 @@ class GetAgentQuerySourcesServiceIT(
 
     @Test
     fun `할 일의 지정한 과거 판을 읽고 노트 카드 밖 출처는 싣지 않는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val task = fixtures.task(f.projectId, "과거 내용")
         val taskId = requireNotNull(task.id)
         updateTask(
@@ -267,7 +268,7 @@ class GetAgentQuerySourcesServiceIT(
 
     @Test
     fun `출처 회의를 삭제해도 승인 항목의 출처 판을 null 회의로 조회한다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val item = fixtures.approvedNodes(f, ProposalKind.DECISION to "보존할 승인 결정").single()
         deleteNote(f.userId, f.noteId)
         val result = approved(f.projectId, item.itemId, null, AgentKnowledgeSourceQuery())

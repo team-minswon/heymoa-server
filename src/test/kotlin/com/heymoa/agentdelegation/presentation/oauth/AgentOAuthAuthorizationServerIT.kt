@@ -327,6 +327,13 @@ class AgentOAuthAuthorizationServerIT(
 
     private fun send(builder: HttpRequest.Builder, userId: String?): HttpResponse<String> {
         userId?.let {
+            // 토큰 검증이 없는(또는 탈퇴한) 사용자를 거절한다(PRO-69) — 쿠키의 사람이 실제로 있어야 한다
+            jdbcTemplate.update(
+                "INSERT INTO users (id, name, email, created_at, updated_at) VALUES (?, '동의자', ? , now(), now()) " +
+                    "ON CONFLICT (id) DO NOTHING",
+                it,
+                "$it@example.com",
+            )
             builder.header("Cookie", "${authProperties.accessToken.cookie.name}=${tokenProvider.issueAccessToken(it)}")
         }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString())
@@ -351,6 +358,6 @@ class AgentOAuthAuthorizationServerIT(
     private companion object {
         const val API = "http://localhost:8080"
         const val WEB = "http://localhost:3000"
-        const val USER = "user-0000000001"
+        const val USER = "0OAUTHUSER001"
     }
 }

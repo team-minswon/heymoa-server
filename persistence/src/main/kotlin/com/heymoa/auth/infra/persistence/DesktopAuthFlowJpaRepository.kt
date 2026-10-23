@@ -36,4 +36,8 @@ interface DesktopAuthFlowJpaRepository :
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select f from DesktopAuthFlowEntity f where f.providerStateHash = :hash")
     fun findByProviderStateHashForUpdate(hash: String): DesktopAuthFlowEntity?
+
+    @Modifying
+    @Query(value = "DELETE FROM desktop_auth_flows WHERE user_id = :userId", nativeQuery = true)
+    fun deleteByUserId(userId: String): Int
 }

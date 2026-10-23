@@ -23,7 +23,7 @@ class UserEventHintSourceCoverageTest :
             "CreateNoteService" to notes,
             "PatchNoteHandler" to notes,
             "UpdateNoteContextService" to notes,
-            "DeleteNoteService" to notes,
+            "NoteDeletionHandler" to notes,
             "ReplaceNoteParticipantsService" to notes,
             "ReplaceNoteGuestParticipantsService" to notes,
             "CreateNoteGuestParticipantService" to notes,
@@ -43,6 +43,8 @@ class UserEventHintSourceCoverageTest :
             "MarkNotificationReadService" to notifications,
             "MarkAllNotificationsReadService" to notifications,
             "DeclineWorkspaceInvitationService" to notifications,
+            // 워크스페이스 삭제가 대기 초대를 만료시킨다(PRO-69)
+            "WorkspaceDeletionHandler" to notifications,
             "CancelWorkspaceInvitationService" to notifications,
             "InvitationPendingHandler" to notifications,
         )

@@ -20,6 +20,9 @@ interface NoteRepository {
 
     fun findByIdForUpdate(id: String): Note?
 
+    /** 이 워크스페이스에 남은 노트 하나(id 순). 워크스페이스 삭제가 하나씩 지운다(PRO-69). */
+    fun findFirstIdByWorkspaceId(workspaceId: String): String?
+
     /** **id 순으로 잠근다.** 여러 회의를 한 번에 잡는 자리에서 순서가 엇갈리면 서로 물린다. */
     fun findAllByIdInForUpdate(ids: Collection<String>): List<Note>
 

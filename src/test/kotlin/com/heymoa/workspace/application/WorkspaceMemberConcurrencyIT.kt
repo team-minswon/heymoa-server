@@ -53,8 +53,8 @@ class WorkspaceMemberConcurrencyIT(
         val second = requireNotNull(fixtures.addMember(workspace, "둘째", WorkspaceMemberRole.ADMIN).id)
 
         val results = runConcurrently(
-            { leaveWorkspaceService(workspaceId, first) },
-            { leaveWorkspaceService(workspaceId, second) },
+            { leaveWorkspaceService(workspaceId, first, "제품팀") },
+            { leaveWorkspaceService(workspaceId, second, "제품팀") },
         )
 
         assertThat(results.count { it.isSuccess }).isEqualTo(1)
@@ -70,7 +70,7 @@ class WorkspaceMemberConcurrencyIT(
         val demoter = requireNotNull(fixtures.addMember(workspace, "내려가는 관리자", WorkspaceMemberRole.ADMIN).id)
 
         val results = runConcurrently(
-            { leaveWorkspaceService(workspaceId, leaver) },
+            { leaveWorkspaceService(workspaceId, leaver, "제품팀") },
             { changeWorkspaceMemberRoleService(workspaceId, demoter, demoter, WorkspaceMemberRole.MEMBER) },
         )
 
@@ -88,7 +88,7 @@ class WorkspaceMemberConcurrencyIT(
 
         val (removed, left) = runConcurrently(
             { removeWorkspaceMemberService(workspaceId, admin, target) },
-            { leaveWorkspaceService(workspaceId, target) },
+            { leaveWorkspaceService(workspaceId, target, "제품팀") },
         )
 
         assertThat(listOf(removed, left).count { it.isSuccess }).isEqualTo(1)
@@ -114,7 +114,7 @@ class WorkspaceMemberConcurrencyIT(
 
             val (accepted, left) = runConcurrently(
                 { acceptWorkspaceInvitationService(requireNotNull(invitation.id), invitee) },
-                { leaveWorkspaceService(workspaceId, admin) },
+                { leaveWorkspaceService(workspaceId, admin, "제품팀") },
             )
 
             assertThat(accepted.isSuccess).isTrue()
