@@ -135,7 +135,7 @@ auth:
 feedback:
   admin:
     # 문의 답변을 등록할 수 있는 운영자 이메일(APP-1398). 쉼표로 여럿. 아니면 답변 등록 API 는 404 다
-    emails: ${FEEDBACK_ADMIN_EMAILS:minswon@gmail.com}
+    emails: ${FEEDBACK_ADMIN_EMAILS:team.minswon@gmail.com}
 
 email:
   enabled: ${INVITATION_EMAIL_ENABLED:false}

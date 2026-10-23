@@ -33,7 +33,7 @@ class AdminFeedbackControllerApiTest(
 
     @BeforeEach
     fun setUp() {
-        admin = fixtures.user(email = "MinsWon@gmail.com")
+        admin = fixtures.user(email = "Team.MinsWon@gmail.com")
         asker = fixtures.user(email = "asker@example.com")
         feedbackId = requireNotNull(
             feedbacks.save(Feedback.receive(requireNotNull(asker.id), FeedbackKind.QUESTION, "녹음은 어떻게 하나요?")).id,

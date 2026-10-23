@@ -7,6 +7,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties
  * 답변 등록 API 는 404 로 존재를 숨긴다. 운영자 역할 체계가 없어 목록 하나로 둔다.
  */
 @ConfigurationProperties("feedback.admin")
-data class FeedbackAdminProperties(val emails: List<String> = listOf("minswon@gmail.com")) {
+data class FeedbackAdminProperties(val emails: List<String> = listOf("team.minswon@gmail.com")) {
     fun allows(email: String): Boolean = emails.any { it.trim().equals(email, ignoreCase = true) }
 }
