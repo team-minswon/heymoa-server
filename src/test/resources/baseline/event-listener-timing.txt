@@ -32,6 +32,7 @@
 
 listener | AgentChatStreamPump | ContextClosedEvent | SYNC
 listener | AgentChatStreamPump | LoadBalancerDrainingEvent | SYNC
+listener | DeleteAgentChatsOnMembershipEnded | WorkspaceMembershipEndedEvent | SYNC
 listener | NotificationDispatcher | NotificationRequested | SYNC
 listener | CreateDefaultProjectOnWorkspaceCreated | WorkspaceCreatedEvent | SYNC
 listener | ApplyLateMeetingRelationsHandler | RelationChangedEvent | SYNC
@@ -164,7 +165,7 @@ order | MeetingAnalysisChangedEvent | NoteChangedHintListener[AFTER_COMMIT+FALLB
 order | NoteAudioSealedAfterMeetingEndEvent | CreateDiarizationJobOnMeetingEnd[SYNC] > NoteChangedHintListener[AFTER_COMMIT+FALLBACK], RequestMeetingAnalysisOnMeetingSettled[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 잡 생성은 같은 트랜잭션이고 분석 요청은 커밋 뒤라 잡 행이 보인다. 커밋 뒤 이벤트 스트림 힌트는 큐에 넣기만 하고 분석 요청 전달의 상태를 읽지 않는다
 order | RelationChangedEvent | ApplyLateMeetingRelationsHandler[SYNC] > NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 단계로 고정 | 영향 없음 - 승인 지식 반영(같은 트랜잭션)이 먼저고 화면 알림은 커밋 뒤다. 발행 지점이 @Transactional 이라 fallback 은 타지 않는다
 order | TranscriptAnalysisRunCompletedEvent | RequestMeetingAnalysisOnMeetingSettled[AFTER_COMMIT], TranscriptAnalysisPublishScheduler[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 분석 요청 전달과 발행 kick 은 서로 다른 일이고 둘 다 커밋 뒤 배경 작업이다. 발행 kick 은 tick 이 줍는다
-order | WorkspaceMembershipEndedEvent | RevokeAgentDelegationsOnMembershipEnded[SYNC], RevokeToolConnectionsOnMembershipEnded[SYNC] > MembershipEndedHintListener[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 위임과 도구 연동은 서로 다른 테이블이고 같은 트랜잭션·워크스페이스 락 안이다. 한쪽이 실패하면 전체가 롤백된다. 멤버십 힌트(APP-1343)는 단계로 늘 커밋 뒤라 락을 쥔 동안 Valkey 를 기다리지 않고 롤백된 이탈은 내지 않는다
+order | WorkspaceMembershipEndedEvent | DeleteAgentChatsOnMembershipEnded[SYNC], RevokeAgentDelegationsOnMembershipEnded[SYNC], RevokeToolConnectionsOnMembershipEnded[SYNC] > MembershipEndedHintListener[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 대화·위임·도구 연동은 서로 다른 테이블이고 같은 트랜잭션·워크스페이스 락 안이다. 한쪽이 실패하면 전체가 롤백된다. 멤버십 힌트(APP-1343)는 단계로 늘 커밋 뒤라 락을 쥔 동안 Valkey 를 기다리지 않고 롤백된 이탈은 내지 않는다
 order | DiarizationCompletedEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], RequestMeetingAnalysisOnMeetingSettled[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다(APP-1331)
 order | NoteMeetingStartedEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다(APP-1331)
 order | NoteMeetingStateEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다(APP-1331)

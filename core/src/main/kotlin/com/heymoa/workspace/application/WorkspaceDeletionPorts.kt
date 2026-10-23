@@ -15,8 +15,8 @@ interface WorkspaceNoteDeletionPort {
 }
 
 /**
- * 워크스페이스 삭제·탈퇴가 여러 도메인의 행을 읽고 지우는 자리(PRO-69). 영속 모듈이 표 이름으로 한다 — 워크스페이스는 채팅·위임·
- * 연동·전사보다 낮은 층이라 그 도메인을 import 하지 않는다. 삭제 순서와 남기는 것은 구현의 KDoc 이 정본이다.
+ * 워크스페이스 삭제·탈퇴가 여러 도메인의 행을 읽고 지우는 자리(PRO-69). 영속 모듈이 표 이름으로 한다 — 워크스페이스는 위임·
+ * 연동·전사보다 낮은 층이라 그 도메인을 import 하지 않는다. 채팅만은 대화를 지우는 길이 하나라 포트로 지운다(APP-1415). 삭제 순서와 남기는 것은 구현의 KDoc 이 정본이다.
  */
 interface WorkspaceDeletionStorePort {
     /** 이 워크스페이스의 노트에 열린 전사 세션(READY·ACTIVE)이 있나. */
@@ -33,9 +33,10 @@ interface WorkspaceDeletionStorePort {
 
     fun hasNotes(workspaceId: String): Boolean
 
-    fun chatIds(workspaceId: String): List<String>
-
-    /** 노트가 모두 지워진 뒤 나머지 전부와 워크스페이스 행을 지운다. 멤버·초대·용어·게스트는 FK CASCADE 다. */
+    /**
+     * 노트가 모두 지워진 뒤 나머지 전부와 워크스페이스 행을 지운다. 멤버·초대·용어·게스트는 FK CASCADE 다. 채팅은 부르는 쪽이
+     * 먼저 `AgentChatPurgePort` 로 지운다.
+     */
     fun purge(workspaceId: String)
 
     /** [since] 전부터 DELETING 인데 진행 중인 WORKSPACE_DELETED 아웃박스 행이 없는 워크스페이스. */
