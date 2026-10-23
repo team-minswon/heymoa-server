@@ -32,7 +32,7 @@ class SettleAgentChatTurnHandlerTest :
                 mockk { every { readAll("T") } returns emptyList() },
                 mockk(relaxed = true),
                 mockk(relaxed = true) { every { settle("T", any(), any(), any()) } returns true },
-                mockk(relaxed = true),
+                mockk(relaxed = true) { every { lockForKeyShare("C") } returns true },
                 mockk(relaxed = true),
                 mockk { every { parse(emptyList()) } returns emptyList() },
                 mockk(relaxed = true) { every { of(any(), any(), any(), any(), any(), any()) } returns emptyList() },

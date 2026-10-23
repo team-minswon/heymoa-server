@@ -2,6 +2,7 @@ package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
+import com.heymoa.agentchat.application.DeleteAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.GetAgentChatsService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
@@ -22,6 +23,7 @@ import jakarta.validation.constraints.Min
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -42,6 +44,7 @@ class AgentChatController(
     private val sendAgentChatMessageService: SendAgentChatMessageService,
     private val resolveToolApprovalService: ResolveToolApprovalService,
     private val cancelAgentChatTurnService: CancelAgentChatTurnService,
+    private val deleteAgentChatService: DeleteAgentChatService,
 ) {
     /** 컬렉션은 소유자 아래 중첩한다. 요청 본문에 `workspaceId` 가 없다 — 경로가 말한다. */
     @PostMapping("/v1/workspaces/{workspaceId}/agent-chats")
@@ -110,6 +113,13 @@ class AgentChatController(
     ): ResponseEntity<AppResponse<AgentChatTurnStartedResponse>> {
         val turnId = resolveToolApprovalService(principal.userId, chatId, approvalId, request.toDecision())
         return accepted(turnId)
+    }
+
+    /** 내 대화를 지운다. 본문이 없고 204 다. 없거나 남의 대화면 404 — 두 번 눌러도 둘째는 404 다. */
+    @DeleteMapping("/v1/agent-chats/{chatId}")
+    fun delete(@AuthenticationPrincipal principal: UserPrincipal, @PathVariable chatId: String): ResponseEntity<Unit> {
+        deleteAgentChatService(principal.userId, chatId)
+        return ResponseEntity.noContent().build()
     }
 
     @GetMapping("/v1/agent-chats/{chatId}/messages")

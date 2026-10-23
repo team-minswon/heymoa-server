@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional
 /**
  * 히스토리의 `scope`·`refs`를 읽을 때 다시 확인한다.
  *
- * 대화가 노트를 참조하지 않게 되면서 노트 삭제가 채팅에 닿지 않는다. 그래서 JSONB에 죽은 id가
+ * 대화가 노트를 참조하지 않아 노트 삭제는 그 노트만 본 대화만 지운다(APP-1409). 다른 범위도 본 대화의 JSONB에는 죽은 id가
  * 남는다. 존재·권한을 다시 보고 제목을 지운다.
  *
  * 삭제와 권한 상실을 같은 값으로 접는다 — 갈라 표시하면 존재가 샌다

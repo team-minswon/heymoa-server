@@ -37,6 +37,15 @@ class NoteRepositoryImpl(private val noteJpaRepository: NoteJpaRepository, priva
         String::class.java,
     ).setParameter("workspaceId", workspaceId).resultList.firstOrNull() as String?
 
+    override fun lockAllForShare(ids: Collection<String>): Set<String> = if (ids.isEmpty()) {
+        emptySet()
+    } else {
+        entityManager.createNativeQuery(
+            "SELECT id FROM notes WHERE id IN (:ids) ORDER BY id FOR SHARE",
+            String::class.java,
+        ).setParameter("ids", ids).resultList.map { it as String }.toSet()
+    }
+
     override fun findAllByIdInForUpdate(ids: Collection<String>): List<Note> =
         if (ids.isEmpty()) emptyList() else noteJpaRepository.findAllByIdInForUpdate(ids).map { it.toDomain() }
 

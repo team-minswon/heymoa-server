@@ -29,6 +29,7 @@ import java.time.Clock
 class ToolApprovalResolutionHandler(
     private val toolApprovalRepository: ToolApprovalRepository,
     private val agentChatAccessHandler: AgentChatAccessHandler,
+    private val agentChatRepository: AgentChatRepository,
     private val turnRepository: AgentChatTurnRepository,
     private val messageRepository: AgentChatMessageRepository,
     private val clock: Clock,
@@ -58,6 +59,10 @@ class ToolApprovalResolutionHandler(
             ToolApprovalGate.Verdict.OK -> Unit
         }
         requireNotNull(approval)
+        // 대화 → 승인·턴 순서다. 대화가 그 사이 지워졌으면 승인도 함께 사라졌다(APP-1409).
+        if (!agentChatRepository.lockForKeyShare(chatId)) {
+            throw ApprovalNotFoundException("승인 요청이 없거나 이미 처리됐습니다: $approvalId")
+        }
         // 3) 지금도 멤버인가. 승인은 스트림 밖 별도 요청이라 그 사이 워크스페이스에서 빠졌을 수 있다.
         val chat = agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
 
@@ -109,6 +114,8 @@ class ToolApprovalResolutionHandler(
      */
     @Transactional
     fun releaseClaim(approvalId: String, turnId: String, userId: String, workspaceId: String) {
+        val chatId = turnRepository.findById(turnId)?.chatId ?: return
+        if (!agentChatRepository.lockForKeyShare(chatId)) return
         toolApprovalRepository.releaseClaim(approvalId)
         turnRepository.backToApproval(turnId, clock.instant())
         hints.publishAfterCommit(UserEventHint.ChatsChanged(userId, workspaceId))

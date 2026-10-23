@@ -1,6 +1,7 @@
 package com.heymoa.eventstream.application
 
 import com.heymoa.agentchat.application.CreateAgentChatService
+import com.heymoa.agentchat.application.DeleteAgentChatService
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.eventstream.presentation.api.EmittedFrame
 import com.heymoa.eventstream.presentation.api.EventStreamRegistry
@@ -43,6 +44,7 @@ class UserEventHintSourcesIT(
     private val createNote: CreateNoteService,
     private val deleteNote: DeleteNoteService,
     private val createChat: CreateAgentChatService,
+    private val deleteChat: DeleteAgentChatService,
     private val markRead: MarkNotificationReadService,
     private val decline: DeclineWorkspaceInvitationService,
     private val accept: AcceptWorkspaceInvitationService,
@@ -107,6 +109,21 @@ class UserEventHintSourcesIT(
         owner.nothing(UserEventHint.CHATS_CHANGED)
 
         createChat(f.userId, f.workspaceId, CreateAgentChatCommand(null))
+        assertThat(owner.next(UserEventHint.CHATS_CHANGED)?.payload).containsEntry("workspaceId", f.workspaceId)
+        other.nothing(UserEventHint.CHATS_CHANGED)
+    }
+
+    @Test
+    fun `채팅을 지우면 chats changed 는 그 주인에게만 가고 롤백되면 가지 않는다`() {
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
+        val chatId = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
+        val owner = connect(f.userId)
+        val other = connect(requireNotNull(fixtures.addMember(f.workspace).id))
+
+        rolledBack { deleteChat(f.userId, chatId) }
+        owner.nothing(UserEventHint.CHATS_CHANGED)
+
+        deleteChat(f.userId, chatId)
         assertThat(owner.next(UserEventHint.CHATS_CHANGED)?.payload).containsEntry("workspaceId", f.workspaceId)
         other.nothing(UserEventHint.CHATS_CHANGED)
     }

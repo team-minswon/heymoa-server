@@ -8,6 +8,34 @@ import java.time.Instant
 interface AgentChatJpaRepository : JpaRepository<AgentChatEntity, String> {
     fun findByIdAndUserId(id: String, userId: String): AgentChatEntity?
 
+    @Query(value = "select * from agent_chats where id = :id and user_id = :userId for update", nativeQuery = true)
+    fun findByIdAndUserIdForUpdate(id: String, userId: String): AgentChatEntity?
+
+    @Query(value = "select id from agent_chats where id = :id for key share", nativeQuery = true)
+    fun lockForKeyShare(id: String): String?
+
+    /**
+     * 질문 행(`USER`)만 본다. 범위가 비면 `scope` 가 null 로 저장되므로 「모든 질문이 이 노트 하나」에서 빠진다. 워크스페이스로
+     * 먼저 좁히고(`idx_agent_chats_workspace_id`) 메시지는 `chat_id` 인덱스로 읽는다.
+     */
+    @Query(
+        value = """
+        select c.* from agent_chats c
+        where c.workspace_id = (select p.workspace_id from projects p where p.id = :projectId)
+          and exists (select 1 from agent_chat_messages m where m.chat_id = c.id and m.role = 'USER')
+          and not exists (
+              select 1 from agent_chat_messages m
+              where m.chat_id = c.id and m.role = 'USER'
+                and not (m.scope is not null and jsonb_array_length(m.scope) = 1
+                         and m.scope @> jsonb_build_array(jsonb_build_object('kind', 'NOTE', 'id', cast(:noteId as text))))
+          )
+        order by c.id
+        for update of c
+        """,
+        nativeQuery = true,
+    )
+    fun findAllOnlyAboutNoteForUpdate(noteId: String, projectId: String): List<AgentChatEntity>
+
     /**
      * 정렬이 참이 되는 자리다. 목록이 `updated_at` 역순인데 메시지도 턴도 다른 표라,
      * 대화 행 자체를 건드리는 것이 없으면 정렬이 조용히 생성 역순이 되고 「옛 대화에 이어

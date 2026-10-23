@@ -5,6 +5,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetai
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
+import com.heymoa.agentchat.application.DeleteAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.GetAgentChatsService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
@@ -60,6 +61,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.restdocs.headers.HeaderDocumentation.headerWithName
 import org.springframework.restdocs.headers.HeaderDocumentation.responseHeaders
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
 import org.springframework.restdocs.payload.JsonFieldType
@@ -93,6 +95,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     @Autowired
     private lateinit var cancelAgentChatTurnService: CancelAgentChatTurnService
+
+    @Autowired
+    private lateinit var deleteAgentChatService: DeleteAgentChatService
 
     private val chatId = "0K9GVJT2C4Q2A"
     private val turnId = "0K9GVJT2C4Q3B"
@@ -177,6 +182,11 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             "그때까지 흘린 token 을 이어 붙인 부분 답이 히스토리에 남고, 붙어 있던 스트림은 turn_cancelled 로 닫힌다. " +
             "소유권 판정이 턴 판정보다 먼저라 없거나 소유하지 않은 대화는 404로 끝나 남의 턴 존재가 새지 않고, " +
             "그 대화에 그 턴이 없으면 **대화 없음(AGENT_CHAT_NOT_FOUND)으로 접지 않은** 별도 404다."
+
+    private val deleteDescription =
+        "내 대화를 지운다. 메시지·턴·승인이 함께 사라지고 heymoa-ai 의 대화 기억도 지운다(CHAT_DELETED). " +
+            "답이 도는 중이어도 지운다 — 그 턴은 멈추고 붙어 있던 스트림은 더 이어지지 않는다. " +
+            "없거나 소유하지 않은 대화는 404 AGENT_CHAT_NOT_FOUND 다 — 이미 지운 대화를 다시 지워도 404 다."
 
     private val historyDescription =
         "채팅 세션의 표시용 메시지를 시간순 조회한다. TOOL 메시지는 승인/도구 실행 기록(toolEvent)을 포함한다. " +
@@ -529,6 +539,48 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) { cancelAgentChatTurnService(DocsFixtures.MEMBER_ID, chatId, turnId) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `내 대화를 지운다`() {
+        every { deleteAgentChatService(DocsFixtures.MEMBER_ID, chatId) } just Runs
+
+        mockMvc.perform(delete("/v1/agent-chats/{chatId}", chatId))
+            .andExpect(status().isNoContent)
+            .andDo(
+                document(
+                    identifier = "deleteAgentChat_Success",
+                    resourceDetails = agentChatResource("대화 삭제", deleteDescription),
+                    snippets = arrayOf(pathParameters(tsidParameter("chatId", "지울 채팅 세션의 13자리 TSID", chatId))),
+                ),
+            )
+
+        verify(exactly = 1) { deleteAgentChatService(DocsFixtures.MEMBER_ID, chatId) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `없거나 남의 대화를 지우면 404 다`() {
+        every { deleteAgentChatService(any(), any()) } throws AgentChatNotFoundException()
+
+        mockMvc.perform(delete("/v1/agent-chats/{chatId}", chatId))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "deleteAgentChat_AgentChatNotFoundException",
+                    resourceDetails = agentChatResource(
+                        "대화 삭제",
+                        deleteDescription,
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "지울 채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
     }
 
     /** 같은 path·method·status 의 업무 예외를 생략하지 않는다 — 둘 다 404지만 코드가 다르다. */

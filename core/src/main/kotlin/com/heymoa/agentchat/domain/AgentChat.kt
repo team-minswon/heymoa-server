@@ -7,8 +7,8 @@ import java.time.Instant
  * 개인 에이전트 대화.
  *
  * 스코프(어느 회의록·프로젝트를 볼지)를 이 엔티티가 갖지 않는다. 턴마다 바뀌므로 메시지
- * 행이 갖는다([AgentChatMessage.scope]). 그래서 회의록에 들어가도 대화가 갈리지 않고,
- * 회의록이 지워져도 대화는 남는다.
+ * 행이 갖는다([AgentChatMessage.scope]). 그래서 회의록에 들어가도 대화가 갈리지 않는다. 회의록을 지우면 모든 질문이 그
+ * 회의록만 본 대화만 함께 지워지고(APP-1409, `AgentChatNoteDeletionCleanup`) 다른 대화는 남는다.
  *
  * 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `AgentChatEntity` 가 한다(APP-999).
  * [id] 는 저장 전에는 null 이고 [createdAt]·[updatedAt] 은 저장 전에는 [Instant.EPOCH] 이다(전에 감사 기반 클래스가 그랬듯).

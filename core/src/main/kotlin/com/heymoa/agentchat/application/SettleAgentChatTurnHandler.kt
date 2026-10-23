@@ -89,6 +89,10 @@ class SettleAgentChatTurnHandler(
         // 꼬리 카드가 이미 선 승인이면 재개가 다시 연 턴이다. ai 가 첫 프레임을 쓰기 전이라 굳힐 것이 없다.
         if (outcome.status == AgentChatTurnStatus.WAITING_APPROVAL && toolApprovals.isStanding(tail)) return false
 
+        // 대화 → 턴 순서로 잡는다. 대화가 지워졌으면 굳힐 것도 쓸 곳도 없다(APP-1409) — 대화 삭제의 CASCADE 와 순서가 엇갈리면
+        // 턴을 쥔 정산과 대화를 쥔 삭제가 서로 물린다.
+        if (!agentChatRepository.lockForKeyShare(chatId)) return false
+
         // UPDATE 가 먼저다. 0행이면 남이 먼저 굳혔다 — 행을 하나도 안 쓴다.
         val now = clock.instant()
         val guard = (forced as? Forced.Failed)?.timeoutGuard
