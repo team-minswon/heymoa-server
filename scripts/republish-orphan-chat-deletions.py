@@ -8,8 +8,9 @@
 생긴 까닭: APP-1379(ai 가 CHAT_DELETED 를 소비) 전에 server 가 지운 채팅의 체크포인트가 ai 에 남았다. 지금은 대화를 지우는 길이
 하나(APP-1415)라 새로 생기지 않는다.
 
-- 채팅 thread = ai `checkpoints`·`checkpoint_blobs`·`checkpoint_writes` 의 `thread_id` 중 TSID(13자) 모양인 것. 회의 연결 그래프의
-  thread(`{noteId}:{이름}`)는 모양이 달라 안 센다.
+- 채팅 thread = ai `checkpoints`·`checkpoint_blobs`·`checkpoint_writes` 의 `thread_id` 중 TSID(Crockford base32 13자, I·L·O·U
+  없음)인 것. ai 는 TSID 가 아닌 chatId 를 거절해 DLQ 로 보내므로 재발행 대상에서 뺀다. 회의 연결 그래프의 thread(`{noteId}:{이름}`)도
+  안 센다. 그 밖의 thread(시험용 probe 등)는 「TSID 아닌 thread」로 따로 출력한다 — 재발행으로는 못 지우고 사람이 판단한다.
 - 남은 채팅 = 그 thread 중 server `agent_chats` 에 없는 것. 채팅 행은 첫 체크포인트보다 먼저 생기므로 만드는 중인 채팅과 헷갈리지 않는다.
 - apply 는 server DB 한 트랜잭션에서 넣고, 같은 chat id 로 PENDING 인 CHAT_DELETED 가 이미 있으면 건너뛴다. ai 소비는 멱등이라 두 번
   돌려도 해가 없다(체크포인트 삭제·펜스 닫기).
@@ -26,13 +27,14 @@ import sys
 
 SERVER_DB = os.environ.get("SERVER_DB", "postgres")
 AI_DB = os.environ.get("AI_DB", "heymoa_ai")
-TSID = re.compile(r"^[0-9A-Z]{13}$")
+TSID_CHARS = "[0-9A-HJKMNP-TV-Z]"
+TSID = re.compile(rf"^{TSID_CHARS}{{13}}$")
 
-AI_THREADS_SQL = r"""
-SELECT thread_id FROM checkpoints WHERE thread_id ~ '^[0-9A-Z]{13}$'
-UNION SELECT thread_id FROM checkpoint_blobs WHERE thread_id ~ '^[0-9A-Z]{13}$'
-UNION SELECT thread_id FROM checkpoint_writes WHERE thread_id ~ '^[0-9A-Z]{13}$'
+AI_THREADS_SQL = """
+SELECT thread_id FROM checkpoints UNION SELECT thread_id FROM checkpoint_blobs UNION SELECT thread_id FROM checkpoint_writes
 """
+# 회의 연결 그래프의 thread 다(ai `live/link/threads.py`). 채팅이 아니다
+NOTE_LINK = re.compile(rf"^{TSID_CHARS}{{13}}:")
 SERVER_CHATS_SQL = "SELECT id FROM agent_chats"
 
 
@@ -47,10 +49,13 @@ def query(database: str, sql: str, read_only: bool = True) -> list[str]:
     return [line for line in out.splitlines() if line]
 
 
-def orphans() -> list[str]:
+def scan() -> tuple[list[str], list[str]]:
+    """(server 에 없는 채팅 thread, TSID 가 아닌 thread)."""
     threads = set(query(AI_DB, AI_THREADS_SQL))
+    chat_threads = {t for t in threads if TSID.match(t)}
+    other = sorted(t for t in threads - chat_threads if not NOTE_LINK.match(t))
     chats = set(query(SERVER_DB, SERVER_CHATS_SQL))
-    return sorted(threads - chats)
+    return sorted(chat_threads - chats), other
 
 
 def insert_sql(chat_ids: list[str]) -> str:
@@ -76,8 +81,9 @@ def main() -> None:
     parser.add_argument("mode", nargs="?", choices=["count", "apply", "verify"], default="count")
     mode = parser.parse_args().mode
 
-    found = orphans()
+    found, other = scan()
     print(f"server 에 없는 채팅 thread: {len(found)}")
+    print(f"TSID 아닌 thread(재발행 대상 아님): {len(other)}" + "".join(f"\n  {t}" for t in other))
     if mode == "verify":
         sys.exit(0 if not found else 1)
     if mode == "count" or not found:
