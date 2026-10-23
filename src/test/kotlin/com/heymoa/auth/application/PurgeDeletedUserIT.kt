@@ -1,0 +1,146 @@
+package com.heymoa.auth.application
+
+import com.heymoa.shared.application.ReauthProofPort
+import com.heymoa.shared.domain.AiDeletionOutboxEvent
+import com.heymoa.shared.domain.ReauthPurpose
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.OutboxEventStore
+import com.heymoa.support.outbox.OutboxDrain
+import com.heymoa.user.domain.User
+import com.heymoa.workspace.domain.WorkspaceMemberRole
+import io.hypersistence.tsid.TSID
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+
+/** 탈퇴 개인 데이터 정리(USER_DELETED)와 남기는 기록·보관 기간(PRO-69, APP-1382). */
+class PurgeDeletedUserIT(
+    private val withdraw: WithdrawAccountService,
+    private val purge: PurgeDeletedUserHandler,
+    private val sessions: IssueSessionHandler,
+    private val retention: PurgeExpiredRecordsService,
+    private val proofs: ReauthProofPort,
+    private val fixtures: Fixtures,
+    private val outbox: OutboxEventStore,
+    private val drain: OutboxDrain,
+    private val jdbc: JdbcTemplate,
+    private val transactionManager: PlatformTransactionManager,
+) : AbstractIntegrationTest() {
+    private fun count(sql: String, vararg args: Any): Int = jdbc.queryForObject(sql, Int::class.java, *args)!!
+
+    private fun tsid() = TSID.Factory.getTsid().toString()
+
+    private fun withdraw(user: User) = withdraw(
+        WithdrawAccountService.Command(
+            user.id!!,
+            "회원 탈퇴",
+            proofs.issue(user.id!!, ReauthPurpose.ACCOUNT_DELETION),
+            emptyMap(),
+            null,
+            null,
+        ),
+    )
+
+    private fun personalRows(userId: String) = listOf(
+        "sessions" to "user_id",
+        "desktop_auth_flows" to "user_id",
+        "accounts" to "user_id",
+        "notifications" to "user_id",
+        "notification_settings" to "user_id",
+        "agent_chats" to "user_id",
+    ).associate { (table, column) -> table to count("SELECT count(*) FROM $table WHERE $column = ?", userId) }
+
+    @Test
+    fun `탈퇴 뒤 개인 행은 0 이고 동의·문의·로그인 기록과 팀 기록 속 이름은 남는다`() {
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.MEMBER)
+        val teammate = fixtures.addMember(f.workspace, role = WorkspaceMemberRole.ADMIN)
+        val userId = f.userId
+        sessions.issue(userId, "203.0.113.1", "브라우저")
+        val chat = fixtures.agentChat(userId, f.workspaceId)
+        fixtures.invitationNotification(userId)
+        jdbc.update(
+            "INSERT INTO notification_settings (user_id) VALUES (?)",
+            userId,
+        )
+        jdbc.update(
+            "INSERT INTO user_consents (id, user_id, document_type, document_version, agreed_at) VALUES (?, ?, 'PRIVACY', 'v1', now())",
+            tsid(),
+            userId,
+        )
+        jdbc.update(
+            "INSERT INTO feedbacks (id, user_id, kind, message, created_at, updated_at) VALUES (?, ?, 'QUESTION', '문의', now(), now())",
+            tsid(),
+            userId,
+        )
+        jdbc.update(
+            "INSERT INTO note_participants (id, note_id, user_id, created_at, updated_at) VALUES (?, ?, ?, now(), now())",
+            tsid(),
+            f.noteId,
+            userId,
+        )
+
+        withdraw(f.user)
+        drain()
+
+        assertThat(personalRows(userId)).allSatisfy { _, n -> assertThat(n).isZero() }
+        assertThat(
+            outbox.findAll().filter {
+                it.eventType == AiDeletionOutboxEvent.CHAT_DELETED.name
+            }.map { it.aggregateId },
+        )
+            .containsExactly(chat.id)
+        assertThat(count("SELECT count(*) FROM users WHERE id = ? AND data_purged_at IS NOT NULL", userId)).isEqualTo(1)
+        assertThat(count("SELECT count(*) FROM user_consents WHERE user_id = ?", userId)).isEqualTo(1)
+        assertThat(count("SELECT count(*) FROM feedbacks WHERE user_id = ?", userId)).isEqualTo(1)
+        assertThat(count("SELECT count(*) FROM login_records WHERE user_id = ?", userId)).isEqualTo(1)
+        // 팀 기록: 참석자 행이 남고 이름은 users.name 으로 보인다
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT u.name FROM note_participants p JOIN users u ON u.id = p.user_id WHERE p.note_id = ?",
+                String::class.java,
+                f.noteId,
+            ),
+        ).isEqualTo(f.user.name)
+        assertThat(count("SELECT count(*) FROM workspace_members WHERE user_id = ?", teammate.id!!)).isEqualTo(1)
+
+        // 다시 받아도 아무것도 안 한다
+        TransactionTemplate(transactionManager).executeWithoutResult { purge.purge(userId) }
+        assertThat(outbox.findAll().count { it.eventType == AiDeletionOutboxEvent.CHAT_DELETED.name }).isEqualTo(1)
+    }
+
+    @Test
+    fun `로그인 한 번이 한 줄로 남고 보관 기간이 지난 기록만 지워진다`() {
+        val active = fixtures.user()
+        val oldDeleted = fixtures.user()
+        val recentDeleted = fixtures.user()
+        sessions.issue(active.id!!, null, null)
+        jdbc.update(
+            "INSERT INTO login_records (user_id, logged_in_at) VALUES (?, now() - interval '4 months')",
+            active.id!!,
+        )
+        listOf(oldDeleted to "400 days", recentDeleted to "300 days").forEach { (user, ago) ->
+            jdbc.update("UPDATE users SET deleted_at = now() - interval '$ago' WHERE id = ?", user.id!!)
+            jdbc.update(
+                "INSERT INTO user_consents (id, user_id, document_type, document_version, agreed_at) VALUES (?, ?, 'TERMS', 'v1', now())",
+                tsid(),
+                user.id!!,
+            )
+            jdbc.update(
+                "INSERT INTO feedbacks (id, user_id, kind, message, created_at, updated_at) VALUES (?, ?, 'OTHER', '문의', now(), now())",
+                tsid(),
+                user.id!!,
+            )
+        }
+
+        retention()
+
+        assertThat(count("SELECT count(*) FROM login_records WHERE user_id = ?", active.id!!)).isEqualTo(1)
+        assertThat(count("SELECT count(*) FROM user_consents WHERE user_id = ?", oldDeleted.id!!)).isZero()
+        assertThat(count("SELECT count(*) FROM feedbacks WHERE user_id = ?", oldDeleted.id!!)).isZero()
+        assertThat(count("SELECT count(*) FROM user_consents WHERE user_id = ?", recentDeleted.id!!)).isEqualTo(1)
+        assertThat(count("SELECT count(*) FROM feedbacks WHERE user_id = ?", recentDeleted.id!!)).isEqualTo(1)
+    }
+}

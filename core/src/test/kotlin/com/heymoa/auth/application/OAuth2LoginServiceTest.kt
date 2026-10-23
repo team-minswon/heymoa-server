@@ -58,6 +58,7 @@ class OAuth2LoginServiceTest :
                     authProperties,
                     Clock.systemUTC(),
                     userRepository,
+                    mockk(relaxed = true),
                 ),
             )
 
