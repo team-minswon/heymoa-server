@@ -44,7 +44,7 @@ class MailLayoutTest :
     DescribeSpec({
         val engine = emailTemplateEngine()
 
-        val kindNotice = "중지된 회의를 알려 드리는 HeyMoa 메일입니다."
+        val kindNotice = "일시정지된 회의를 알려 드리는 HeyMoa 메일입니다."
         val settingsUrl = "https://heymoa.app/settings/notifications?utm_source=heymoa&utm_medium=email&utm_campaign=x"
         val afterAction = "종료된 회의에는 이어서 녹음할 수 없습니다."
 

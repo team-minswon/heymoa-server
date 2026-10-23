@@ -230,7 +230,11 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "This meeting was ended automatically, so recording can't be resumed.",
     ),
     MEETING_NOT_STARTED(HttpStatus.CONFLICT, "아직 시작하지 않은 회의입니다.", "This meeting hasn't started yet."),
-    MEETING_RECORDING(HttpStatus.CONFLICT, "기록 중인 회의는 중지한 뒤 종료할 수 있습니다.", "Stop recording before you end the meeting."),
+    MEETING_RECORDING(
+        HttpStatus.CONFLICT,
+        "기록 중인 회의는 일시정지한 뒤 종료할 수 있습니다.",
+        "Pause recording before you end the meeting.",
+    ),
     MEETING_REVIEW_CONFLICT(
         HttpStatus.CONFLICT,
         "검토본이 변경되었습니다. 다시 읽은 뒤 저장해 주세요.",
