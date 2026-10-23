@@ -1,6 +1,5 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
-import com.heymoa.auth.application.IssueReauthProofService
 import com.heymoa.auth.application.OAuth2LoginService
 import com.heymoa.auth.application.ResolveOAuthUserHandler
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
@@ -9,8 +8,6 @@ import com.heymoa.auth.presentation.api.AuthCookieWriter
 import com.heymoa.auth.presentation.api.security.DesktopAuthCompletionPage
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.common.presentation.api.clientIpOf
-import com.heymoa.common.presentation.api.security.ReauthProofCookies
-import com.heymoa.shared.domain.ReauthPurpose
 import com.heymoa.shared.infra.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -18,9 +15,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.security.core.Authentication
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken
-import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
-import org.springframework.security.oauth2.core.oidc.user.OidcUser
-import org.springframework.security.oauth2.core.user.OAuth2User
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler
 import org.springframework.stereotype.Component
 import org.springframework.web.util.UriComponentsBuilder
@@ -35,8 +29,6 @@ class OAuth2AuthenticationSuccessHandler(
     private val cookieOAuth2AuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
     private val desktopBrowserAuthHandler: DesktopBrowserAuthHandler,
     private val resolveOAuthUserHandler: ResolveOAuthUserHandler,
-    private val issueReauthProof: IssueReauthProofService,
-    private val reauthProofCookies: ReauthProofCookies,
 ) : SimpleUrlAuthenticationSuccessHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -70,22 +62,6 @@ class OAuth2AuthenticationSuccessHandler(
     ) {
         val oauth2User = oauth2Authentication.principal
         val provider = AccountProvider.valueOf(oauth2Authentication.authorizedClientRegistrationId.uppercase())
-        val authorizationRequest = request.getAttribute(
-            HttpCookieOAuth2AuthorizationRequestRepository.DESKTOP_REQUEST_ATTRIBUTE,
-        )
-            as? OAuth2AuthorizationRequest
-        val reauthPurpose = (
-            authorizationRequest?.attributes?.get(
-                ReauthAuthorizationRequestResolver.PURPOSE_ATTRIBUTE,
-            ) as? String
-            )
-            ?.let(ReauthPurpose::valueOf)
-        if (reauthPurpose != null) {
-            val startedBy = authorizationRequest?.attributes?.get(
-                ReauthAuthorizationRequestResolver.USER_ATTRIBUTE,
-            ) as? String
-            return completeReauth(request, response, provider, oauth2User, reauthPurpose, startedBy)
-        }
 
         val ipAddress = clientIpOf(request)
         val userAgent = request.getHeader(HttpHeaders.USER_AGENT)
@@ -141,52 +117,5 @@ class OAuth2AuthenticationSuccessHandler(
         )
 
         redirectStrategy.sendRedirect(request, response, redirectUri)
-    }
-
-    /**
-     * 재로그인 왕복의 끝(PRO-69, APP-1378). 세션은 새로 만들지 않는다 — 이미 로그인한 사람이 「본인이 맞다」를 증명하는 왕복이다.
-     * 통과하면 증명을 HttpOnly 쿠키로 내리고 `returnTo` 로 돌려보낸다. 결과는 `reauth=ok|failed`(실패면 `reason`)로만 알린다 —
-     * 증명 원문은 주소에 싣지 않는다.
-     */
-    private fun completeReauth(
-        request: HttpServletRequest,
-        response: HttpServletResponse,
-        provider: AccountProvider,
-        oauth2User: OAuth2User,
-        purpose: ReauthPurpose,
-        startedBy: String?,
-    ) {
-        val outcome = if (startedBy == null) {
-            IssueReauthProofService.Outcome.Rejected(REAUTH_NOT_SIGNED_IN)
-        } else {
-            issueReauthProof(
-                IssueReauthProofService.Command(
-                    provider = provider,
-                    providerAccountId = oauth2User.attributes["sub"] as String,
-                    expectedUserId = startedBy,
-                    purpose = purpose,
-                    authTime = (oauth2User as? OidcUser)?.authenticatedAt,
-                ),
-            )
-        }
-        val returnTo = cookieOAuth2AuthorizationRequestRepository.loadReturnTo(request)
-        val target = UriComponentsBuilder.fromUriString(authProperties.google.successRedirectUri + returnTo)
-        when (outcome) {
-            is IssueReauthProofService.Outcome.Issued -> {
-                response.addHeader(
-                    HttpHeaders.SET_COOKIE,
-                    reauthProofCookies.issue(outcome.proof).toString(),
-                )
-                target.replaceQueryParam("reauth", "ok")
-            }
-
-            is IssueReauthProofService.Outcome.Rejected ->
-                target.replaceQueryParam("reauth", "failed").replaceQueryParam("reason", outcome.reason)
-        }
-        redirectStrategy.sendRedirect(request, response, target.build().toUriString())
-    }
-
-    private companion object {
-        const val REAUTH_NOT_SIGNED_IN = "not_signed_in"
     }
 }

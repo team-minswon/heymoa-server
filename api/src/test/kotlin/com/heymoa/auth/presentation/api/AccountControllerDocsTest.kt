@@ -5,7 +5,6 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetai
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.auth.application.WithdrawAccountService
 import com.heymoa.auth.application.exception.WithdrawalConfirmationMismatchException
-import com.heymoa.shared.application.exception.ReauthRequiredException
 import com.heymoa.shared.application.exception.RecordingInProgressException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
@@ -24,7 +23,6 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.mockk.every
 import io.mockk.slot
 import io.mockk.verify
-import jakarta.servlet.http.Cookie
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -132,7 +130,6 @@ class AccountControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        assertThat(command.captured.reauthProof).isEqualTo(PROOF)
         assertThat(command.captured.decisions.getValue(DocsFixtures.WORKSPACE_ID).decision)
             .isEqualTo(WorkspaceWithdrawalDecision.TRANSFER)
         assertThat(command.captured.reasonCode).isEqualTo(AccountDeletionReasonCode.OTHER)
@@ -157,7 +154,6 @@ class AccountControllerDocsTest : AbstractDocsTest() {
     fun `회원 탈퇴의 핵심 예외`() {
         listOf(
             Triple(WithdrawalConfirmationMismatchException(), 400, "WITHDRAWAL_CONFIRMATION_MISMATCH"),
-            Triple(ReauthRequiredException(), 403, "REAUTH_REQUIRED"),
             Triple(DeletionPlanChangedException(), 409, "DELETION_PLAN_CHANGED"),
             Triple(RecordingInProgressException(), 409, "RECORDING_IN_PROGRESS"),
         ).forEach { (exception, code, errorCode) ->
@@ -171,7 +167,6 @@ class AccountControllerDocsTest : AbstractDocsTest() {
     }
 
     private fun withdrawRequest(body: String) = delete("/v1/users/me")
-        .cookie(Cookie("reauth_proof", PROOF))
         .contentType(MediaType.APPLICATION_JSON)
         .accept(MediaType.APPLICATION_JSON)
         .content(body)
@@ -219,14 +214,12 @@ class AccountControllerDocsTest : AbstractDocsTest() {
         .tag("Account")
         .summary("회원 탈퇴")
         .description(
-            "유예 없이 즉시 탈퇴한다(PRO-69). HttpOnly 쿠키 reauth_proof 에 ACCOUNT_DELETION 재로그인 증명(5분·1회)이 있어야 한다. " +
-                "서버가 처리 목록을 다시 계산해 보낸 선택과 다르면 409 DELETION_PLAN_CHANGED, 녹음 중이면 409. 성공하면 " +
-                "모든 기기의 접근이 끊기고 로그인·증명 쿠키를 지운다.",
+            "유예 없이 즉시 탈퇴한다(PRO-69). 재로그인은 받지 않는다. 서버가 처리 목록을 다시 계산해 보낸 선택과 다르면 409 " +
+                "DELETION_PLAN_CHANGED, 녹음 중이면 409. 성공하면 모든 기기의 접근이 끊기고 로그인 쿠키를 지운다.",
         )
         .requestSchema(Schema("DeleteAccountRequest"))
 
     private companion object {
-        const val PROOF = "reauth-proof-example"
         val BODY = """
             {"confirmation":"회원 탈퇴",
              "workspaces":[{"workspaceId":"${DocsFixtures.WORKSPACE_ID}","decision":"TRANSFER","successorUserId":"${DocsFixtures.OTHER_MEMBER_ID}"}],

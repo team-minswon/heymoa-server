@@ -1,7 +1,6 @@
 package com.heymoa.workspace.presentation.api
 
 import com.heymoa.common.presentation.api.response.AppResponse
-import com.heymoa.common.presentation.api.security.ReauthProofCookies
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.workspace.application.CreateWorkspaceService
 import com.heymoa.workspace.application.DeleteWorkspaceService
@@ -18,11 +17,9 @@ import com.heymoa.workspace.presentation.api.dto.WorkspaceListResponse
 import com.heymoa.workspace.presentation.api.dto.WorkspaceNameConfirmationRequest
 import com.heymoa.workspace.presentation.api.dto.WorkspaceResponse
 import jakarta.validation.Valid
-import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.web.bind.annotation.CookieValue
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -38,7 +35,6 @@ class WorkspaceController(
     private val getWorkspaceService: GetWorkspaceService,
     private val updateWorkspaceService: UpdateWorkspaceService,
     private val deleteWorkspaceService: DeleteWorkspaceService,
-    private val reauthProofCookies: ReauthProofCookies,
 ) {
     @PostMapping("/v1/workspaces")
     fun createWorkspace(
@@ -89,19 +85,15 @@ class WorkspaceController(
     }
 
     /**
-     * 관리자만(PRO-69, APP-1380). 본문의 이름과 쿠키의 재로그인 증명이 맞으면 모든 멤버의 접근이 즉시 막히고 실제 삭제는 비동기다.
-     * 녹음 중이면 409. 증명 쿠키는 성공하면 지운다(한 번만 쓴다).
+     * 관리자만(PRO-69, APP-1380). 본문의 이름이 맞으면 모든 멤버의 접근이 즉시 막히고 실제 삭제는 비동기다. 녹음 중이면 409.
      */
     @DeleteMapping("/v1/workspaces/{workspaceId}")
     fun deleteWorkspace(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable workspaceId: String,
         @Valid @RequestBody request: WorkspaceNameConfirmationRequest,
-        @CookieValue(ReauthProofCookies.NAME, required = false) reauthProof: String?,
     ): ResponseEntity<AppResponse<Unit>> {
-        deleteWorkspaceService(principal.userId, workspaceId, requireNotNull(request.workspaceName), reauthProof)
-        return ResponseEntity.noContent()
-            .header(HttpHeaders.SET_COOKIE, reauthProofCookies.expire().toString())
-            .build()
+        deleteWorkspaceService(principal.userId, workspaceId, requireNotNull(request.workspaceName))
+        return ResponseEntity.noContent().build()
     }
 }

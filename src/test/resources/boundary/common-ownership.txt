@@ -28,7 +28,6 @@ presentation/api/response/AppErrorType.kt api all-domains
 presentation/api/response/AppResponse.kt api all-domains
 presentation/api/security/AppResponseWriter.kt api all-domains
 presentation/api/security/CookieBearerTokenResolver.kt api all-domains
-presentation/api/security/ReauthProofCookies.kt api auth,workspace
 presentation/api/security/InternalTokenAuthenticationFilter.kt api all-domains
 presentation/api/security/RestAccessDeniedHandler.kt api all-domains
 presentation/api/security/RestAuthenticationEntryPoint.kt api all-domains
@@ -39,7 +38,6 @@ presentation/api/security/oauth2/HttpCookieOAuth2AuthorizationRequestRepository.
 presentation/api/security/oauth2/OAuth2AuthenticationFailureHandler.kt api all-domains
 presentation/api/security/oauth2/OAuth2AuthenticationSuccessHandler.kt api all-domains
 presentation/api/security/oauth2/OAuth2LoginHttpClientConfig.kt api all-domains
-presentation/api/security/oauth2/ReauthAuthorizationRequestResolver.kt api auth
 presentation/api/validation/DbInstant.kt api all-domains
 presentation/api/validation/NormalizedNotBlank.kt api all-domains
 presentation/api/validation/TrimmedSize.kt api all-domains

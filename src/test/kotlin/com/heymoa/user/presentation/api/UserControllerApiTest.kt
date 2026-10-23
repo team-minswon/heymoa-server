@@ -1,6 +1,7 @@
 package com.heymoa.user.presentation.api
 
 import com.heymoa.auth.application.TokenProvider
+import com.heymoa.shared.infra.ConsentProperties
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.UserStore
@@ -20,6 +21,7 @@ class UserControllerApiTest(
     // 존재하지 않는 사용자 ID로 직접 토큰을 발급하는 테스트가 있어 이것만 남긴다.
     private val tokenProvider: TokenProvider,
     private val jdbcTemplate: JdbcTemplate,
+    private val consent: ConsentProperties,
 ) : AbstractApiTest() {
     @Test
     fun `인증 사용자는 자신의 정보를 조회한다`() {
@@ -134,8 +136,8 @@ class UserControllerApiTest(
     @Test
     fun `같은 버전 동의를 두 번 보내도 기록은 하나이고 처음 시각이 남는다`() {
         val user = fixtures.user("홍길동")
-        val body = """{"consents":[{"documentType":"PRIVACY","version":"2026-10-22"},""" +
-            """{"documentType":"TERMS","version":"2026-10-22"}]}"""
+        val body = """{"consents":[{"documentType":"PRIVACY","version":"${consent.privacyVersion}"},""" +
+            """{"documentType":"TERMS","version":"${consent.termsVersion}"}]}"""
 
         repeat(2) {
             if (it == 1) {

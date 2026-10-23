@@ -65,7 +65,6 @@ import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
 import com.heymoa.analysis.presentation.api.MeetingReviewResponseAssembler
 import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.auth.application.GetAuthSessionService
-import com.heymoa.auth.application.IssueReauthProofService
 import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.application.WithdrawAccountService
@@ -75,14 +74,12 @@ import com.heymoa.common.presentation.api.ApiLocaleResolver
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
-import com.heymoa.common.presentation.api.security.ReauthProofCookies
 import com.heymoa.common.presentation.api.security.RestAccessDeniedHandler
 import com.heymoa.common.presentation.api.security.RestAuthenticationEntryPoint
 import com.heymoa.common.presentation.api.security.SecurityConfig
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationFailureHandler
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationSuccessHandler
-import com.heymoa.common.presentation.api.security.oauth2.ReauthAuthorizationRequestResolver
 import com.heymoa.diarization.application.AssignNoteSpeakerService
 import com.heymoa.diarization.application.AssignNoteSpeakersService
 import com.heymoa.diarization.application.AssignSegmentSpeakerService
@@ -242,7 +239,6 @@ import tools.jackson.databind.ObjectMapper
         DeleteWorkspaceService::class,
         GetAccountDeletionPlanService::class,
         WithdrawAccountService::class,
-        IssueReauthProofService::class,
         AgentChatStreamReader::class,
         AgentChatTurnStreamAccessHandler::class,
         AgentScopeHandler::class,
@@ -425,7 +421,6 @@ import tools.jackson.databind.ObjectMapper
 )
 @Import(
     SecurityConfig::class,
-    ReauthAuthorizationRequestResolver::class,
     ApiLocaleResolver::class,
     GlobalExceptionHandler::class,
     AppResponseWriter::class,
@@ -435,7 +430,6 @@ import tools.jackson.databind.ObjectMapper
     AgentChatStreamPump::class,
     AgentChatTurnMetrics::class,
     AuthCookieWriter::class,
-    ReauthProofCookies::class,
     MeetingReviewResponseAssembler::class,
     MeetingAnalysisCallbackReader::class,
     MeetingAnalysisResponseReader::class,

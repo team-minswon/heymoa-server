@@ -12,8 +12,8 @@ class CookieBearerTokenResolver(private val authProperties: AuthProperties) : Be
         if (request.requestURI == "/v1/auth/desktop/authorize" ||
             (request.method == "GET" && request.requestURI == "/v1/auth/session") ||
             request.requestURI == MAIL_UNSUBSCRIBE_PATH ||
-            // 로그인·재로그인 왕복은 쿠키 인증을 쓰지 않는다. 탈퇴로 끊긴 쿠키가 남은 기기에서 새로 가입하는 콜백이 401 로 막히지 않게
-            // 읽지 않는다(PRO-69). 재로그인을 시작한 사람은 인가 요청 해석기가 직접 읽는다
+            // 로그인 왕복은 쿠키 인증을 쓰지 않는다. 탈퇴로 끊긴 쿠키가 남은 기기에서 새로 가입하는 콜백이 401 로 막히지 않게
+            // 읽지 않는다(PRO-69)
             request.requestURI.startsWith(OAUTH2_PATH_PREFIX) ||
             isPublicIntegrationCallback(request) ||
             (request.method == "POST" && request.requestURI in ACCESS_TOKEN_FREE_PATHS)

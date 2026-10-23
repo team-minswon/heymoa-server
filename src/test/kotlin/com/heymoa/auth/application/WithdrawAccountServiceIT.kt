@@ -3,10 +3,7 @@ package com.heymoa.auth.application
 import com.heymoa.auth.application.exception.WithdrawalConfirmationMismatchException
 import com.heymoa.auth.domain.Account
 import com.heymoa.auth.domain.AccountProvider
-import com.heymoa.shared.application.ReauthProofPort
-import com.heymoa.shared.application.exception.ReauthRequiredException
 import com.heymoa.shared.application.exception.RecordingInProgressException
-import com.heymoa.shared.domain.ReauthPurpose
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
@@ -35,7 +32,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 class WithdrawAccountServiceIT(
     private val withdraw: WithdrawAccountService,
     private val leave: LeaveWorkspaceService,
-    private val proofs: ReauthProofPort,
     private val accounts: AccountRepository,
     private val startSession: StartTranscriptionSessionService,
     private val fixtures: Fixtures,
@@ -48,12 +44,10 @@ class WithdrawAccountServiceIT(
         user: User,
         decisions: Map<String, WithdrawAccountService.Decision> = emptyMap(),
         confirmation: String = "회원 탈퇴",
-        proof: String? = proofs.issue(user.id!!, ReauthPurpose.ACCOUNT_DELETION),
         detail: String? = null,
     ) = WithdrawAccountService.Command(
         user.id!!,
         confirmation,
-        proof,
         decisions,
         AccountDeletionReasonCode.OTHER,
         detail,
@@ -215,17 +209,13 @@ class WithdrawAccountServiceIT(
     }
 
     @Test
-    fun `녹음 중이거나 문구가 틀리거나 증명이 없으면 거절되고 아무것도 바뀌지 않는다`() {
+    fun `녹음 중이거나 문구가 틀리면 거절되고 아무것도 바뀌지 않는다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         startSession(StartTranscriptionSessionCommand(f.userId, f.noteId, "client"))
 
         assertThatThrownBy { withdraw(command(f.user)) }.isInstanceOf(RecordingInProgressException::class.java)
         assertThatThrownBy { withdraw(command(f.user, confirmation = "회원탈퇴")) }
             .isInstanceOf(WithdrawalConfirmationMismatchException::class.java)
-        assertThatThrownBy { withdraw(command(f.user, proof = null)) }.isInstanceOf(ReauthRequiredException::class.java)
-        assertThatThrownBy {
-            withdraw(command(f.user, proof = proofs.issue(f.userId, ReauthPurpose.WORKSPACE_DELETION)))
-        }.isInstanceOf(ReauthRequiredException::class.java)
 
         unchanged(f.user, f.workspace)
         assertThat(outbox.findAll().filter { it.eventType == UserOutboxEvent.USER_DELETED.name }).isEmpty()
@@ -254,11 +244,10 @@ class WithdrawAccountServiceIT(
             val admin = member(workspace, WorkspaceMemberRole.ADMIN)
             val leaver = member(workspace, WorkspaceMemberRole.MEMBER)
             val withdrawal = command(leaver)
-            val proof = proofs.issue(admin.id!!, ReauthPurpose.WORKSPACE_DELETION)
 
             val results = runConcurrently(
                 { withdraw(withdrawal) },
-                { deleteWorkspace(admin.id!!, workspace.id!!, workspace.name, proof) },
+                { deleteWorkspace(admin.id!!, workspace.id!!, workspace.name) },
             )
 
             assertThat(results).allMatch { it.isSuccess }
@@ -285,11 +274,10 @@ class WithdrawAccountServiceIT(
                 admin,
                 mapOf(workspace.id!! to WithdrawAccountService.Decision(WorkspaceWithdrawalDecision.DELETE, null)),
             )
-            val proof = proofs.issue(admin.id!!, ReauthPurpose.WORKSPACE_DELETION)
 
             val (withdrew, deleted) = runConcurrently(
                 { withdraw(withdrawal) },
-                { deleteWorkspace(admin.id!!, workspace.id!!, workspace.name, proof) },
+                { deleteWorkspace(admin.id!!, workspace.id!!, workspace.name) },
             )
 
             // 탈퇴는 늘 성공한다(삭제가 먼저면 이미 지워지는 중이라 성공으로 본다). 삭제 요청은 탈퇴가 먼저면 멤버가 아니라 404 다

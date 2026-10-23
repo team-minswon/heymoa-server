@@ -3,7 +3,6 @@ package com.heymoa.common.presentation.api.security
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationFailureHandler
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationSuccessHandler
-import com.heymoa.common.presentation.api.security.oauth2.ReauthAuthorizationRequestResolver
 import com.heymoa.shared.infra.AuthProperties
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
@@ -37,7 +36,6 @@ class SecurityConfig(
     private val oauth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler,
     private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
     private val cookieBearerTokenResolver: CookieBearerTokenResolver,
-    private val reauthAuthorizationRequestResolver: ReauthAuthorizationRequestResolver,
     @Value("\${internal-api.token}") private val internalApiToken: String,
 ) {
 
@@ -128,10 +126,8 @@ class SecurityConfig(
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             oauth2Login {
                 authorizationEndpoint {
-                    baseUri = ReauthAuthorizationRequestResolver.AUTHORIZATION_BASE_URI
+                    baseUri = "/v1/auth/oauth2/authorize"
                     authorizationRequestRepository = cookieAuthorizationRequestRepository
-                    // 재로그인(`?reauth=`)이면 계정 선택·auth_time 을 청하고 시작한 사람을 싣는다(PRO-69, APP-1378)
-                    authorizationRequestResolver = reauthAuthorizationRequestResolver
                 }
                 redirectionEndpoint { baseUri = "/v1/auth/oauth2/callback/*" }
                 authenticationSuccessHandler = oauth2AuthenticationSuccessHandler

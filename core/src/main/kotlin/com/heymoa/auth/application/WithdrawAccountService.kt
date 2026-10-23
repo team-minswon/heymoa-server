@@ -6,11 +6,8 @@ import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
-import com.heymoa.shared.application.ReauthProofPort
 import com.heymoa.shared.application.afterCommit
-import com.heymoa.shared.application.exception.ReauthRequiredException
 import com.heymoa.shared.application.exception.RecordingInProgressException
-import com.heymoa.shared.domain.ReauthPurpose
 import com.heymoa.shared.domain.SERVICE_ZONE
 import com.heymoa.user.application.AccountDeletionReasonRepository
 import com.heymoa.user.application.UserRepository
@@ -35,13 +32,13 @@ import java.time.temporal.ChronoUnit
 /**
  * 계정 탈퇴(PRO-69, APP-1381). 유예 없이 즉시이고 한 트랜잭션이다 — 실패하면 아무것도 바뀌지 않는다.
  *
- * 1. 「회원 탈퇴」 문구와 계정 탈퇴용 재로그인 증명을 검사한다
+ * 1. 「회원 탈퇴」 문구를 검사한다(재로그인은 받지 않는다 — 2026-10-23 사용자 결정)
  * 2. 내가 속한 워크스페이스를 id 순으로 잠그고, 락 아래에서 처리 목록을 다시 계산해 화면이 보낸 선택과 맞댄다(공동 관리자 동시 탈퇴·
  *    승계 대상 이탈은 여기서 [DeletionPlanChangedException]). 워크스페이스마다 나가기·넘기기·삭제(상태 기계)를 한다
  * 3. 그 뒤 내가 연 녹음이 열려 있으면 거절한다 — 멤버 행 DELETE 가 진행 중이던 녹음 시작을 기다렸으므로 그것도 보인다
  * 4. 나에게 온 대기 초대를 만료시키고, 세션을 모두 폐기하고, 데스크톱 인증 흐름·로그인 수단을 지우고, 이메일을 자리표시로 바꾸고
  *    사진을 지우고 탈퇴 시각을 적는다(이름은 남긴다). 사유는 사용자와 떼어 통계 표에 남기고 `USER_DELETED` 를 쓴다
- * 5. 커밋 뒤 모든 인스턴스에서 접근을 끊고(토큰 판정·SSE·WebSocket), 증명을 쓰고, PostHog `account_deleted` 를 보낸다
+ * 5. 커밋 뒤 모든 인스턴스에서 접근을 끊고(토큰 판정·SSE·WebSocket), PostHog `account_deleted` 를 보낸다
  */
 @Service
 class WithdrawAccountService(
@@ -58,7 +55,6 @@ class WithdrawAccountService(
     private val reasons: AccountDeletionReasonRepository,
     private val outbox: OutboxEventRepository,
     private val revocation: UserAccessRevocationPort,
-    private val proofs: ReauthProofPort,
     private val productEvents: ProductEvents,
     private val clock: Clock,
 ) {
@@ -68,9 +64,6 @@ class WithdrawAccountService(
     operator fun invoke(command: Command) {
         val userId = command.userId
         if (command.confirmation.trim() != CONFIRMATION) throw WithdrawalConfirmationMismatchException()
-        if (!proofs.isValid(command.reauthProof, userId, ReauthPurpose.ACCOUNT_DELETION)) {
-            throw ReauthRequiredException()
-        }
         val user = users.findById(userId)?.takeUnless { it.isDeleted } ?: throw UserNotFoundException()
 
         val locked = plans.plan(userId).map { it.workspaceId }.sorted().associateWith { memberChange.lock(it) }
@@ -123,10 +116,7 @@ class WithdrawAccountService(
                 },
             ),
         )
-        afterCommit {
-            revocation.revoke(userId)
-            proofs.consume(requireNotNull(command.reauthProof))
-        }
+        afterCommit { revocation.revoke(userId) }
         // 사유 자유 입력은 싣지 않는다
         log.info(
             "계정 탈퇴 완료: userId={}, deletedWorkspaces={}, leftWorkspaces={}, transferredWorkspaces={}, reasonCode={}",
@@ -143,7 +133,6 @@ class WithdrawAccountService(
     data class Command(
         val userId: String,
         val confirmation: String,
-        val reauthProof: String?,
         val decisions: Map<String, Decision>,
         val reasonCode: AccountDeletionReasonCode?,
         val reasonDetail: String?,
