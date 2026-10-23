@@ -16,8 +16,8 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 큐에서 받은 문의 답변 안내 메일 한 통을 보낸다(APP-1398). 봉투에는 문의 id 만 있고 문의·수신자·설정은 **보내기 직전에** 다시 읽는다 —
- * 그 사이 메일을 끈 사용자에게 보내지 않는다.
+ * 큐에서 받은 문의 답변 안내 메일 한 통을 보낸다(APP-1398). 봉투에는 문의 id 만 있고 문의(답변 본문 포함)·수신자·설정은 **보내기 직전에**
+ * 다시 읽는다 — 그 사이 메일을 끈 사용자에게 보내지 않고, 고친 답이면 고친 답을 싣는다. 답변 본문은 로그에 남기지 않는다(APP-1404).
  *
  * 발송 표식을 따로 두지 않는다. Standard 큐의 드문 중복 배달은 같은 안내가 두 통 가는 것으로 끝나고 그것을 허용한다(운영자가 손으로
  * 등록하는 양이다). 받는 주소 탓 거절은 건너뜀으로 끝내고, 그 밖의 실패는 던져 큐가 재배달하게 한다.
@@ -37,8 +37,12 @@ class SendInquiryAnsweredMailService(
     @Transactional(readOnly = true)
     operator fun invoke(feedbackId: String, eventId: Long?) {
         val feedback = feedbackRepository.findById(feedbackId)
-        val answeredAt = feedback?.answeredAt
-        if (feedback == null || answeredAt == null) return skip(feedbackId, eventId, "feedback_not_found")
+        val answer = feedback?.answer
+        if (feedback == null || feedback.answeredAt == null ||
+            answer == null
+        ) {
+            return skip(feedbackId, eventId, "feedback_not_found")
+        }
         val user = userRepository.findById(feedback.userId) ?: return skip(feedbackId, eventId, "user_not_found")
         // 탈퇴한 사람의 문의는 1년 남지만 주소는 자리표시다. 보내지 않는다(PRO-69, APP-1377)
         if (user.isDeleted) return skip(feedbackId, eventId, "user_deleted")
@@ -56,7 +60,7 @@ class SendInquiryAnsweredMailService(
             to = user.email,
             feedbackKind = feedback.kind,
             receivedAt = requireNotNull(feedback.createdAt),
-            answeredAt = answeredAt,
+            answer = answer,
             inquiryUrl = WebLinks.fromMail(WebLinks.inquiry(web.baseUrl, feedbackId), MailKind.INQUIRY_ANSWERED),
             unsubscribe = unsubscribe.links(feedback.userId, KIND),
             settingsUrl = WebLinks.fromMail(WebLinks.notificationSettings(web.baseUrl), MailKind.INQUIRY_ANSWERED),
