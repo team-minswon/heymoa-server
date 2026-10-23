@@ -117,14 +117,17 @@ class WithdrawAccountService(
             ),
         )
         afterCommit { revocation.revoke(userId) }
-        // 사유 자유 입력은 싣지 않는다
+        // 운영 알림 규칙(Grafana → Slack)이 `|= "회원 탈퇴 완료"` 로 읽는다(APP-1405). 이름·이메일·사유 자유 입력은 싣지 않고 유무만
         log.info(
-            "계정 탈퇴 완료: userId={}, deletedWorkspaces={}, leftWorkspaces={}, transferredWorkspaces={}, reasonCode={}",
+            "회원 탈퇴 완료: userId={}, reasonCode={}, accountAgeDays={}, deletedWorkspaces={}, leftWorkspaces={}, " +
+                "transferredWorkspaces={}, hasDetail={}",
             userId,
+            reason,
+            days,
             outcomes.count { it == AccountDeletionAction.DELETE },
             outcomes.count { it == AccountDeletionAction.LEAVE },
             outcomes.count { it == AccountDeletionAction.TRANSFER_OR_DELETE },
-            reason,
+            !command.reasonDetail.isNullOrBlank(),
         )
     }
 

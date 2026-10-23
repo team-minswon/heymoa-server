@@ -104,7 +104,12 @@ class WithdrawAccountServiceIT(
                     detail = detail,
                 ),
             )
-            assertThat(log.lines("계정 탈퇴 완료")).hasSize(1).allMatch { !it.contains(detail) }
+            // 운영 알림 규칙이 읽는 문구·키다(APP-1405). 자유 입력은 유무만, 이메일은 싣지 않는다
+            assertThat(log.lines("회원 탈퇴 완료")).singleElement().satisfies({
+                assertThat(it).startsWith("회원 탈퇴 완료: userId=${user.id}, reasonCode=")
+                assertThat(it).contains("accountAgeDays=", "deletedWorkspaces=", "leftWorkspaces=", "hasDetail=true")
+                assertThat(it).doesNotContain(detail, user.email)
+            })
         }
 
         assertThat(count("SELECT count(*) FROM workspace_members WHERE user_id = ?", user.id!!)).isZero()
