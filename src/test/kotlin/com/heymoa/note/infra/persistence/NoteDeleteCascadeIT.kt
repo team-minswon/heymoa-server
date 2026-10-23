@@ -38,6 +38,7 @@ import java.time.Instant
  * ★ **채팅은 이제 이 사슬에 없다.** V30이 `agent_chats.note_id`를 걷어 회의록 참조를 끊었다 —
  * 대화가 회의를 가로지르는 것이 이 프로젝트의 요점이라, 회의록을 지웠다고 그것을 언급한
  * 대화까지 사라지면 그 말이 성립하지 않는다. 아래 둘째 테스트가 그 **끊김**을 지킨다.
+ * 그 노트만 물은 대화를 지우는 것은 FK 가 아니라 노트 삭제 유스케이스의 정리가 한다(APP-1409, `AgentChatDeletionIT`).
  */
 class NoteDeleteCascadeIT(
     private val noteStore: NoteStore,
@@ -109,6 +110,7 @@ class NoteDeleteCascadeIT(
     /**
      * ★ **끊는 것이 목적이다.** 대화가 회의를 가로지른다는 말이 성립하려면, 범위로 언급한
      * 회의록이 사라져도 대화는 남아야 한다. 죽은 id는 조회 시 재검증이 `unavailable`로 표시한다.
+     * 여기는 FK 수준이다 — 노트 행 삭제가 대화로 번지지 않는다.
      */
     @Test
     fun `노트를 지워도 그 노트를 범위로 쓰던 대화와 승인은 남는다`() {

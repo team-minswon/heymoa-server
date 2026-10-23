@@ -6,6 +6,7 @@ import com.heymoa.agentchat.application.AgentChatTurnStreamAccessHandler
 import com.heymoa.agentchat.application.AgentScopeHandler
 import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
+import com.heymoa.agentchat.application.DeleteAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.GetAgentChatsService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
@@ -260,6 +261,7 @@ import tools.jackson.databind.ObjectMapper
         ChangeWorkspaceMemberRoleService::class,
         CompleteToolConnectionService::class,
         CreateAgentChatService::class,
+        DeleteAgentChatService::class,
         CreateAgentDelegationService::class,
         CreateNoteGuestParticipantService::class,
         CreateNoteService::class,

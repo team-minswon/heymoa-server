@@ -26,6 +26,13 @@ interface NoteRepository {
     /** **id 순으로 잠근다.** 여러 회의를 한 번에 잡는 자리에서 순서가 엇갈리면 서로 물린다. */
     fun findAllByIdInForUpdate(ids: Collection<String>): List<Note>
 
+    /**
+     * 노트를 바꾸지 않고 노트를 범위로 쓰는 쓰기(에이전트 질문)가 id 순으로 `FOR SHARE` 로 잡는다(APP-1409). `FOR KEY SHARE` 로는
+     * 모자란다 — 노트 삭제가 먼저 잡는 [findByIdForUpdate] 가 `FOR NO KEY UPDATE` 라 그것과 겹치지 않고, 삭제가 정리(커밋 전 질문을
+     * 못 보는 조회)를 다 마친 뒤 행 DELETE 에서야 기다린다. 지워진 노트는 빠진 채 돌려준다.
+     */
+    fun lockAllForShare(ids: Collection<String>): Set<String>
+
     fun existsByProjectId(projectId: String): Boolean
 
     fun delete(note: Note)

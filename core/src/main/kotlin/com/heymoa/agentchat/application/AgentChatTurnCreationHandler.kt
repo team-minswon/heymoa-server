@@ -40,6 +40,11 @@ class AgentChatTurnCreationHandler(
      */
     @Transactional
     fun create(userId: String, chatId: String, message: String, scope: List<ScopeRef>): String {
+        // 삭제와 겹치는 쓰기 규칙이다(APP-1409). 범위 노트(`FOR SHARE`) → 대화(`FOR KEY SHARE`) 순서로 잡는다. 노트 삭제(프로젝트 →
+        // 노트 → 대화)가 이 질문을 보고 「노트에 딸린 대화」를 판정하고, 대화 삭제 뒤에 줄 선 질문은 404 로 끝난다(FK 위반 500 이 아니라).
+        // 범위 검증은 앞에서 끝났다. 그 사이 지워진 노트는 잠글 것이 없을 뿐이고, 죽은 id 는 조회 때 재검증이 다룬다.
+        noteRepository.lockAllForShare(scope.filter { it.kind == ScopeRefKind.NOTE }.map { it.id }.sorted())
+        if (!agentChatRepository.lockForKeyShare(chatId)) throw AgentChatNotFoundException()
         val chat = agentChatRepository.findByIdAndUserId(chatId, userId) ?: throw AgentChatNotFoundException()
 
         // 흔한 쪽을 여기서 거른다 — 답이 도는 중에 또 보낸 경우다. DB 제약을 예외로 받으면
@@ -78,6 +83,9 @@ class AgentChatTurnCreationHandler(
      */
     @Transactional
     fun discard(turnId: String) {
+        // 대화 → 턴 순서다. 대화 삭제의 CASCADE 와 순서가 엇갈리면 서로 물린다(APP-1409).
+        val chatId = turnRepository.findById(turnId)?.chatId ?: return
+        if (!agentChatRepository.lockForKeyShare(chatId)) return
         val turn = turnRepository.findByIdForUpdate(turnId)
         if (turn?.status != AgentChatTurnStatus.IN_PROGRESS) return
         messageRepository.deleteByTurnId(turnId)

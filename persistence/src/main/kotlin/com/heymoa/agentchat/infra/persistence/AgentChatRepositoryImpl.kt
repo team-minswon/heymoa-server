@@ -26,6 +26,18 @@ class AgentChatRepositoryImpl(private val jpaRepository: AgentChatJpaRepository)
     override fun findByIdAndUserId(id: String, userId: String): AgentChat? =
         jpaRepository.findByIdAndUserId(id, userId)?.toDomain()
 
+    override fun findByIdAndUserIdForUpdate(id: String, userId: String): AgentChat? =
+        jpaRepository.findByIdAndUserIdForUpdate(id, userId)?.toDomain()
+
+    override fun lockForKeyShare(id: String): Boolean = jpaRepository.lockForKeyShare(id) != null
+
+    override fun findAllOnlyAboutNoteForUpdate(noteId: String, projectId: String): List<AgentChat> =
+        jpaRepository.findAllOnlyAboutNoteForUpdate(noteId, projectId).map { it.toDomain() }
+
+    override fun deleteAll(ids: Collection<String>) {
+        if (ids.isNotEmpty()) jpaRepository.deleteAllByIdInBatch(ids)
+    }
+
     @Transactional
     override fun touch(chatId: String, now: Instant) {
         jpaRepository.touch(chatId, now)

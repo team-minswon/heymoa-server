@@ -33,9 +33,11 @@ class ToolApprovalResolutionHandlerTest :
         val access = mockk<AgentChatAccessHandler>()
         val turnRepository = mockk<AgentChatTurnRepository>()
         val messageRepository = mockk<AgentChatMessageRepository>()
+        val chatRepository = mockk<AgentChatRepository>()
         val handler = ToolApprovalResolutionHandler(
             toolApprovalRepository,
             access,
+            chatRepository,
             turnRepository,
             messageRepository,
             Clock.systemUTC(),
@@ -49,6 +51,7 @@ class ToolApprovalResolutionHandlerTest :
 
         beforeEach {
             io.mockk.clearAllMocks()
+            every { chatRepository.lockForKeyShare(CHAT) } returns true
             every { toolApprovalRepository.findById(APPROVAL) } returns approval()
             every { access.requireOwnedChatWithCurrentMembership(OWNER, CHAT) } returns
                 mockk<AgentChat> { every { workspaceId } returns "ws-1" }
