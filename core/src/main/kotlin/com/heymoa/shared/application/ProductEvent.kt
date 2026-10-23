@@ -19,6 +19,8 @@ enum class ProductEventName(val rules: Map<String, PropertyRule>? = null) {
     RECORDING_INTERRUPTED,
     DESKTOP_LOGIN_COMPLETED,
     AGENT_FIRST_USED,
+
+    /** 초대 메일을 SES 가 접수했다(도착이 아니다, APP-1305). `_sent` 사건은 모두 이 뜻이다 */
     INVITATION_EMAIL_SENT,
 
     /** 중지 회의 리마인더를 SES 가 접수했다(도착이 아니다). 사람은 수신자 (PRO-67) */
