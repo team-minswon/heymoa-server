@@ -269,8 +269,8 @@ meeting-followup:
 # 필수 동의 문서(개인정보처리방침·이용약관)의 현재 버전(APP-1276). 문서 본문은 web 에 있어 web 이 문서를 고쳐 배포할 때 같이 올린다.
 # 올리면 내 정보의 consentRequired 가 모두 true 가 되어 다시 동의를 받는다
 consent:
-  privacy-version: ${CONSENT_PRIVACY_VERSION:2026-10-22}
-  terms-version: ${CONSENT_TERMS_VERSION:2026-10-22}
+  privacy-version: ${CONSENT_PRIVACY_VERSION:2026-10-23}
+  terms-version: ${CONSENT_TERMS_VERSION:2026-10-23}
 
 # 신규 워크스페이스 회의 시작 알림. 만든 지 window 안 된 워크스페이스에서 회의가 시작되면 로그 한 줄을 남기고 Grafana 가 읽는다
 alerts:
