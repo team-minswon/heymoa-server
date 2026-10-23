@@ -108,13 +108,13 @@ class UserControllerApiTest(
     }
 
     @Test
-    fun `토큰의 사용자가 존재하지 않으면 찾을 수 없음으로 응답한다`() {
+    fun `토큰의 사용자가 존재하지 않으면 인증 실패로 응답한다`() {
+        // 토큰 검증이 「없거나 탈퇴한 사용자」를 거절한다(PRO-69, APP-1378). 예전에는 컨트롤러까지 가서 404 였다
         given()
             .cookie(cookieName(), tokenProvider.issueAccessToken("0HZX2K7M9Q4AC"))
             .get("/v1/users/me")
             .then()
-            .statusCode(404)
-            .body("error.code", equalTo("USER_NOT_FOUND"))
+            .statusCode(401)
     }
 
     @Test

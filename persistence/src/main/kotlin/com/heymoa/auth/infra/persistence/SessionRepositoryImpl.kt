@@ -24,4 +24,7 @@ class SessionRepositoryImpl(private val sessionJpaRepository: SessionJpaReposito
 
     override fun findByPreviousTokenForUpdate(previousToken: String): Session? =
         sessionJpaRepository.findByPreviousTokenForUpdate(previousToken)?.toDomain()
+
+    override fun revokeAllByUserId(userId: String, now: java.time.Instant): Int =
+        sessionJpaRepository.revokeAllByUserId(userId, now)
 }

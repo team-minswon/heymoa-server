@@ -25,4 +25,6 @@ class DesktopAuthFlowRepositoryImpl(private val repository: DesktopAuthFlowJpaRe
     override fun findByCodeHashForUpdate(hash: String) = repository.findByCodeHashForUpdate(hash)?.toDomain()
     override fun findByProviderStateHashForUpdate(hash: String) =
         repository.findByProviderStateHashForUpdate(hash)?.toDomain()
+
+    override fun deleteByUserId(userId: String): Int = repository.deleteByUserId(userId)
 }

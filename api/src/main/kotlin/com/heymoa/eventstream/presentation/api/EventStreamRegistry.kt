@@ -9,6 +9,7 @@ import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_CLIENT_GON
 import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_DEGRADED
 import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_DRAIN
 import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_MAX_AGE
+import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_REVOKED
 import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_SEND_FAILED
 import com.heymoa.shared.infra.UserEventStreamMetrics.Companion.CLOSE_TOKEN_EXPIRED
 import com.heymoa.shared.infra.UserEventStreamProperties
@@ -174,6 +175,13 @@ class EventStreamRegistry(
         connections.forEach { it.degrade(DEGRADED_VALKEY) }
     }
 
+    /** 탈퇴로 접근이 끊긴 사용자의 연결을 닫는다(PRO-69, APP-1378). 다시 붙으려 해도 토큰 검증이 401 로 막는다. */
+    fun revoke(userId: String) {
+        val revoked = connections.filter { it.userId == userId }
+        revoked.forEach { it.revoke() }
+        if (revoked.isNotEmpty()) log.info("이벤트 스트림 접근 차단 종료 예약 완료: userId={}, count={}", userId, revoked.size)
+    }
+
     @EventListener(LoadBalancerDrainingEvent::class)
     fun onDraining() = scheduleClose(properties.drainWindow)
 
@@ -223,6 +231,9 @@ class EventStreamRegistry(
         @Volatile
         private var recheckRequested = false
 
+        @Volatile
+        private var revoked = false
+
         /** 마지막 전송 실패의 닫힘 사유. 브라우저 끊김이면 `client_gone`, 그 밖이면 `send_failed` 다. */
         private var sendFailure = CLOSE_CLIENT_GONE
 
@@ -249,6 +260,11 @@ class EventStreamRegistry(
         /** 다음 깸에서 허용 워크스페이스를 다시 계산하게 한다. 깨우기는 뒤따르는 [offer] 가 한다. */
         fun recheckNow() {
             recheckRequested = true
+        }
+
+        fun revoke() {
+            revoked = true
+            wake.release()
         }
 
         fun degrade(reason: String) {
@@ -297,6 +313,7 @@ class EventStreamRegistry(
             var recheckAt = nextRecheck(openedAt)
             while (true) {
                 if (closed.get()) return CLOSE_CLIENT_GONE
+                if (revoked) return CLOSE_REVOKED
                 degradedReason?.let {
                     send(event(DEGRADED, mapOf("reason" to it)))
                     return CLOSE_DEGRADED

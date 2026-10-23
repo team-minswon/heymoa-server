@@ -24,4 +24,6 @@ interface UserJpaRepository : JpaRepository<UserEntity, String> {
     @Modifying
     @Query(value = "update users set language = :language where id = :userId", nativeQuery = true)
     fun changeLanguage(userId: String, language: String): Int
+
+    fun existsByIdAndDeletedAtIsNull(id: String): Boolean
 }

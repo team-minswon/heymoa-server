@@ -18,4 +18,7 @@ interface UserRepository {
     /** 화면 언어를 바꾼다. 사용자가 없으면 false. 같은 값을 다시 써도 true 다. */
     fun changeLanguage(userId: String, language: Language): Boolean
     fun findAllByIdIn(ids: Collection<String>): List<User>
+
+    /** 있고 탈퇴하지 않은 사용자인가(PRO-69). 토큰 검증 캐시가 비었을 때와 세션 발급이 묻는다. */
+    fun isActive(id: String): Boolean
 }

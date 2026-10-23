@@ -26,6 +26,7 @@ import com.heymoa.analysis.application.exception.MeetingReviewConfirmedException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
+import com.heymoa.auth.application.exception.DeletedUserException
 import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableException
 import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
@@ -82,6 +83,7 @@ import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRange
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
+import com.heymoa.shared.application.exception.ReauthRequiredException
 import com.heymoa.shared.application.exception.TermLimitExceededException
 import com.heymoa.shared.domain.BaseException
 import com.heymoa.shared.domain.RetryLater
@@ -267,6 +269,10 @@ class GlobalExceptionHandler {
         is DesktopLoginAdmissionUnavailableException -> AppErrorType.SERVICE_UNAVAILABLE
 
         is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
+
+        is DeletedUserException -> AppErrorType.UNAUTHORIZED
+
+        is ReauthRequiredException -> AppErrorType.REAUTH_REQUIRED
 
         is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
 
