@@ -84,7 +84,6 @@ import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRange
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
-import com.heymoa.shared.application.exception.ReauthRequiredException
 import com.heymoa.shared.application.exception.RecordingInProgressException
 import com.heymoa.shared.application.exception.TermLimitExceededException
 import com.heymoa.shared.domain.BaseException
@@ -275,8 +274,6 @@ class GlobalExceptionHandler {
         is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
 
         is DeletedUserException -> AppErrorType.UNAUTHORIZED
-
-        is ReauthRequiredException -> AppErrorType.REAUTH_REQUIRED
 
         is WorkspaceNameMismatchException -> AppErrorType.WORKSPACE_NAME_MISMATCH
 

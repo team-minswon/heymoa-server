@@ -3,7 +3,6 @@ package com.heymoa.common.presentation.api.security.oauth2
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.heymoa.auth.application.IssueReauthProofService
 import com.heymoa.auth.application.OAuth2LoginService
 import com.heymoa.auth.application.ResolveOAuthUserHandler
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
@@ -12,7 +11,6 @@ import com.heymoa.auth.application.dto.ResolvedOAuthUser
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.presentation.api.AuthCookieWriter
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
-import com.heymoa.common.presentation.api.security.ReauthProofCookies
 import com.heymoa.shared.infra.AuthProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -31,7 +29,6 @@ import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken
-import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User
 import org.springframework.web.util.UriComponentsBuilder
 import java.net.URLDecoder
@@ -45,8 +42,6 @@ class OAuth2AuthenticationSuccessHandlerTest :
         val cookieRepository = mockk<HttpCookieOAuth2AuthorizationRequestRepository>()
         val desktopBrowser = mockk<DesktopBrowserAuthHandler>()
         val resolveUser = mockk<ResolveOAuthUserHandler>()
-        val issueProof = mockk<IssueReauthProofService>()
-        val reauthCookies = mockk<ReauthProofCookies>()
         val handler = OAuth2AuthenticationSuccessHandler(
             oauth2LoginService,
             authCookieWriter,
@@ -54,8 +49,6 @@ class OAuth2AuthenticationSuccessHandlerTest :
             cookieRepository,
             desktopBrowser,
             resolveUser,
-            issueProof,
-            reauthCookies,
         )
 
         fun authentication(attributes: Map<String, Any>): OAuth2AuthenticationToken {
@@ -81,46 +74,6 @@ class OAuth2AuthenticationSuccessHandlerTest :
             every { authProperties.google } returns
                 AuthProperties.GoogleProperties("https://app.heymoa.com", "https://app.heymoa.com/login")
             every { cookieRepository.loadReturnTo(any()) } returns "/workspaces/1"
-        }
-
-        describe("재로그인 왕복이면(PRO-69)") {
-            fun reauthRequest(startedBy: String?) = MockHttpServletRequest().apply {
-                val attributes = buildMap {
-                    put(ReauthAuthorizationRequestResolver.PURPOSE_ATTRIBUTE, "ACCOUNT_DELETION")
-                    startedBy?.let { put(ReauthAuthorizationRequestResolver.USER_ATTRIBUTE, it) }
-                }
-                setAttribute(
-                    HttpCookieOAuth2AuthorizationRequestRepository.DESKTOP_REQUEST_ATTRIBUTE,
-                    OAuth2AuthorizationRequest.authorizationCode()
-                        .authorizationUri("https://accounts.google.com/o/oauth2/v2/auth")
-                        .clientId("c")
-                        .attributes { it.putAll(attributes) }
-                        .build(),
-                )
-            }
-
-            it("세션을 새로 만들지 않고 증명 쿠키만 내린 뒤 reauth=ok 로 돌려보낸다") {
-                every { issueProof(any()) } returns IssueReauthProofService.Outcome.Issued("proof")
-                every { reauthCookies.issue("proof") } returns
-                    ResponseCookie.from("reauth_proof", "proof").path("/").build()
-                val response = MockHttpServletResponse()
-
-                handler.onAuthenticationSuccess(reauthRequest("user-id"), response, authentication(fullAttributes))
-
-                response.redirectedUrl shouldBe "https://app.heymoa.com/workspaces/1?reauth=ok"
-                response.getHeaders(HttpHeaders.SET_COOKIE).joinToString() shouldContain "reauth_proof"
-                response.redirectedUrl!!.contains("proof=") shouldBe false
-                verify(exactly = 0) { oauth2LoginService(any()) }
-            }
-
-            it("시작한 사람이 없으면 증명을 만들지 않고 실패로 돌려보낸다") {
-                val response = MockHttpServletResponse()
-
-                handler.onAuthenticationSuccess(reauthRequest(null), response, authentication(fullAttributes))
-
-                response.redirectedUrl shouldBe "https://app.heymoa.com/workspaces/1?reauth=failed&reason=not_signed_in"
-                response.getHeaders(HttpHeaders.SET_COOKIE).size shouldBe 0
-            }
         }
 
         describe("OAuth2 로그인이 성공하면") {

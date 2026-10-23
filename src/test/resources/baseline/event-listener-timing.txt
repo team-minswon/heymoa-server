@@ -188,7 +188,6 @@ retry | RequestMeetingAnalysisOnMeetingSettled | NoteAudioSealedAfterMeetingEndE
 retry | RequestMeetingAnalysisOnMeetingSettled | NoteMeetingEndedEvent | MANUAL:RequestMeetingAnalysisService
 retry | RequestMeetingAnalysisOnMeetingSettled | TranscriptAnalysisRunCompletedEvent | MANUAL:RequestMeetingAnalysisService
 retry | TranscriptAnalysisPublishScheduler | TranscriptAnalysisRunCompletedEvent | SCHEDULED:TranscriptAnalysisPublishScheduler#tick
-afterCommit | DeleteWorkspaceService#invoke | tx=ANNOT
 publish | WorkspaceDeletionHandler#begin | WorkspaceMembershipEndedEvent | tx=ANNOT
 afterCommit | WithdrawAccountService#invoke | tx=ANNOT
 publish | WithdrawFromWorkspaceHandler#leave | WorkspaceMembershipEndedEvent | tx=UNDECLARED(private 이고 호출자 apply 가 @Transactional(MANDATORY). 탈퇴 트랜잭션 안에서 SYNC 리스너(위임·연동 회수)가 돈다)

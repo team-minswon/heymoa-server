@@ -1,12 +1,8 @@
 package com.heymoa.auth.application
 
 import com.heymoa.auth.application.exception.DeletedUserException
-import com.heymoa.auth.domain.Account
-import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.eventstream.presentation.api.EventStreamRegistry
 import com.heymoa.eventstream.presentation.api.RecordingEmitter
-import com.heymoa.shared.application.ReauthProofPort
-import com.heymoa.shared.domain.ReauthPurpose
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.stomp.TranscriptionSocketClient
@@ -16,7 +12,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Duration
-import java.time.Instant
 
 /**
  * 탈퇴 즉시 접근 차단(PRO-69, APP-1378). 같은 접근 토큰의 REST 가 401 이고, 세션 발급이 거절되고, 열려 있던 SSE·WebSocket 이
@@ -28,9 +23,6 @@ class UserAccessRevocationIT(
     private val sessions: IssueSessionHandler,
     private val registry: EventStreamRegistry,
     private val socketClient: TranscriptionSocketClient,
-    private val proofs: ReauthProofPort,
-    private val issueProof: IssueReauthProofService,
-    private val accounts: AccountRepository,
     private val jdbc: JdbcTemplate,
 ) : AbstractApiTest() {
     private fun delete(userId: String) = jdbc.update(
@@ -98,48 +90,5 @@ class UserAccessRevocationIT(
             assertThat(socket.awaitClosed(Duration.ofSeconds(5))).isTrue()
         }
         assertThatThrownBy { socketClient.subscribeNoteTopic(f.noteId, cookie) }.isNotNull()
-    }
-
-    @Test
-    fun `재로그인 증명은 그 사람과 작업에만 맞고 쓰면 사라진다`() {
-        val user = fixtures.user()
-        val userId = requireNotNull(user.id)
-        val proof = proofs.issue(userId, ReauthPurpose.ACCOUNT_DELETION)
-
-        assertThat(proofs.isValid(proof, userId, ReauthPurpose.ACCOUNT_DELETION)).isTrue()
-        assertThat(proofs.isValid(proof, userId, ReauthPurpose.WORKSPACE_DELETION)).isFalse()
-        assertThat(proofs.isValid(proof, requireNotNull(fixtures.user().id), ReauthPurpose.ACCOUNT_DELETION)).isFalse()
-        assertThat(proofs.isValid("forged", userId, ReauthPurpose.ACCOUNT_DELETION)).isFalse()
-
-        proofs.consume(proof)
-
-        assertThat(proofs.isValid(proof, userId, ReauthPurpose.ACCOUNT_DELETION)).isFalse()
-    }
-
-    @Test
-    fun `재로그인 콜백은 시작한 사람과 다른 계정이나 오래된 auth_time 을 거절한다`() {
-        val user = fixtures.user()
-        val userId = requireNotNull(user.id)
-        accounts.save(Account.create(userId, AccountProvider.GOOGLE, "google-$userId"))
-        fun issue(sub: String, startedBy: String, authTime: Instant?) = issueProof(
-            IssueReauthProofService.Command(
-                AccountProvider.GOOGLE,
-                sub,
-                startedBy,
-                ReauthPurpose.ACCOUNT_DELETION,
-                authTime,
-            ),
-        )
-
-        assertThat(issue("google-$userId", userId, Instant.now()))
-            .isInstanceOf(IssueReauthProofService.Outcome.Issued::class.java)
-        assertThat(issue("google-$userId", userId, null))
-            .isInstanceOf(IssueReauthProofService.Outcome.Issued::class.java)
-        assertThat(issue("google-other", userId, Instant.now()))
-            .isEqualTo(IssueReauthProofService.Outcome.Rejected(IssueReauthProofService.REASON_ACCOUNT_MISMATCH))
-        assertThat(issue("google-$userId", requireNotNull(fixtures.user().id), Instant.now()))
-            .isEqualTo(IssueReauthProofService.Outcome.Rejected(IssueReauthProofService.REASON_ACCOUNT_MISMATCH))
-        assertThat(issue("google-$userId", userId, Instant.now().minus(Duration.ofHours(1))))
-            .isEqualTo(IssueReauthProofService.Outcome.Rejected(IssueReauthProofService.REASON_STALE_LOGIN))
     }
 }

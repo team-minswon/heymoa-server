@@ -48,8 +48,6 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "Your session has expired. Please sign in again.",
     ),
 
-    // 탈퇴·워크스페이스 삭제에 최근 Google 재로그인 증명이 없다(PRO-69). 화면은 재로그인을 다시 시작한다. 401 이 아닌 것은 web 이
-    // 401 을 「세션 끊김」으로 읽어 refresh·로그아웃을 하기 때문이다
     // 삭제·나가기 확인의 워크스페이스 이름이 지금 이름과 다르다(PRO-69). 화면은 입력 칸을 다시 보여 준다
     WORKSPACE_NAME_MISMATCH(
         HttpStatus.BAD_REQUEST,
@@ -76,11 +74,6 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         HttpStatus.CONFLICT,
         "그사이 워크스페이스 상황이 바뀌었습니다. 목록을 다시 확인해 주세요.",
         "Your workspaces changed in the meantime. Please review them again.",
-    ),
-    REAUTH_REQUIRED(
-        HttpStatus.FORBIDDEN,
-        "본인 확인이 필요합니다. Google 로 다시 로그인해 주세요.",
-        "Please confirm it's you by signing in with Google again.",
     ),
     DESKTOP_LOGIN_RATE_LIMITED(
         HttpStatus.TOO_MANY_REQUESTS,

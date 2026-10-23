@@ -1,8 +1,6 @@
 package com.heymoa.auth.application
 
-import com.heymoa.shared.application.ReauthProofPort
 import com.heymoa.shared.domain.AiDeletionOutboxEvent
-import com.heymoa.shared.domain.ReauthPurpose
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.OutboxEventStore
@@ -22,7 +20,6 @@ class PurgeDeletedUserIT(
     private val purge: PurgeDeletedUserHandler,
     private val sessions: IssueSessionHandler,
     private val retention: PurgeExpiredRecordsService,
-    private val proofs: ReauthProofPort,
     private val fixtures: Fixtures,
     private val outbox: OutboxEventStore,
     private val drain: OutboxDrain,
@@ -37,7 +34,6 @@ class PurgeDeletedUserIT(
         WithdrawAccountService.Command(
             user.id!!,
             "회원 탈퇴",
-            proofs.issue(user.id!!, ReauthPurpose.ACCOUNT_DELETION),
             emptyMap(),
             null,
             null,
