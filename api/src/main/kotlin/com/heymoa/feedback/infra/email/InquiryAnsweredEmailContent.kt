@@ -12,9 +12,11 @@ import org.springframework.stereotype.Component
 import org.thymeleaf.spring6.SpringTemplateEngine
 
 /**
- * 문의 답변 안내(APP-1398)의 제목·본문. 같은 틀(큰 제목·강조 상자·버튼)과 선택 메일 푸터다. 답변 전문을 줄바꿈 그대로 싣고(APP-1404)
- * 원래 문의 내용은 싣지 않는다 — 종류·보낸 날짜 한 줄로 어느 문의인지 알린다. 버튼은 「내 문의」의 그 항목을 연다.
- * 문의 종류 이름은 web 문의 창의 이름과 같다.
+ * 문의 답변 안내(APP-1398)의 제목·본문. 같은 틀(큰 제목·버튼)과 선택 메일 푸터다. 「보내 주신 문의」 인용(APP-1410) 아래에
+ * 「HeyMoa 답변」 전문(APP-1404)을 싣는다. 버튼은 「내 문의」의 그 항목을 연다. 문의 종류 이름은 web 문의 창의 이름과 같다.
+ *
+ * 문단은 빈 줄로 나눈다 — 빈 줄이 여럿이어도 문단 간격 하나다(저장값은 그대로). 문의는 web 이 자동으로 붙인 화면·환경 꼬리를 빼고
+ * [QUESTION_MAX] 자까지만 싣는다.
  */
 @Component
 class InquiryAnsweredEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
@@ -28,35 +30,71 @@ class InquiryAnsweredEmailContent(private val templateEngine: SpringTemplateEngi
     fun subject() = "${MailLayout.SUBJECT_PREFIX}$HEADING"
 
     fun html(email: InquiryAnsweredEmail): String {
-        val context = MailLayout.context(PREHEADER, ACTION_LABEL, email.inquiryUrl, footer(email), NO_REPLY).apply {
-            setVariable("inquiryLine", inquiryLine(email))
-            setVariable("answerLines", answerLines(email.answer).map(::segments))
+        val question = question(email.question)
+        val context = MailLayout.context(PREHEADER, ACTION_LABEL, email.inquiryUrl, footer(email)).apply {
+            setVariable("questionLabel", questionLabel(email))
+            setVariable("question", paragraphs(question.text).map { it.map(::segments) })
+            setVariable("questionCut", question.cut)
+            setVariable("answer", paragraphs(email.answer).map { it.map(::segments) })
         }
         return templateEngine.process(TEMPLATE, context).trim()
     }
 
-    fun text(email: InquiryAnsweredEmail): String = listOf(
-        HEADING,
-        "",
-        inquiryLine(email),
-        "",
-        answerLines(email.answer).joinToString("\n"),
-        "",
-        "$ACTION_LABEL: ${email.inquiryUrl}",
-        NO_REPLY,
-    ).joinToString("\n") + "\n\n" + MailLayout.textFooter(footer(email))
+    fun text(email: InquiryAnsweredEmail): String {
+        val question = question(email.question)
+        val quoted = paragraphs(question.text).joinToString("\n>\n") { it.joinToString("\n") { line -> "> $line" } } +
+            if (question.cut) "\n> …\n> $MORE_LABEL: ${email.inquiryUrl}" else ""
+        return listOf(
+            HEADING,
+            "",
+            questionLabel(email),
+            quoted,
+            "",
+            ANSWER_LABEL,
+            paragraphs(email.answer).joinToString("\n\n") { it.joinToString("\n") },
+            "",
+            "$ACTION_LABEL: ${email.inquiryUrl}",
+        ).joinToString("\n") + "\n\n" + MailLayout.textFooter(footer(email))
+    }
 
     private fun footer(email: InquiryAnsweredEmail) =
         MailFooter.Optional(email.unsubscribe.pageUrl, email.settingsUrl, KIND_NOTICE)
 
-    /** 「보내 주신 문의(사용 문의, 10월 20일(화))」. 날짜는 [MailLayout.at] 의 날짜 부분이다 */
-    private fun inquiryLine(email: InquiryAnsweredEmail): String {
+    /** 「보내 주신 문의 · 사용 문의 · 10월 20일(화)」. 날짜는 [MailLayout.at] 의 날짜 부분이다 */
+    private fun questionLabel(email: InquiryAnsweredEmail): String {
         val date = MailLayout.at(email.receivedAt).substringBefore(") ") + ")"
-        return "보내 주신 문의(${label(email.feedbackKind)}, $date)"
+        return "$QUESTION_LABEL · ${label(email.feedbackKind)} · $date"
     }
 
-    /** CRLF·CR 을 LF 로 맞춰 줄로 나눈다. 앞뒤 빈 줄은 떼고 가운데 빈 줄은 남긴다 */
-    private fun answerLines(answer: String) = answer.replace("\r\n", "\n").replace('\r', '\n').trim('\n').split('\n')
+    private data class Question(val text: String, val cut: Boolean)
+
+    /** web 문의 창이 붙이는 `\n\n---\n화면: …` 꼬리를 떼고 [QUESTION_MAX] 자로 자른다(web feedback-dialog 와 같은 표식) */
+    private fun question(message: String): Question {
+        val body = normalize(message).let { m ->
+            m.indexOf(AUTO_TAIL).let {
+                if (it >=
+                    0
+                ) {
+                    m.substring(0, it)
+                } else {
+                    m
+                }
+            }
+        }.trim('\n')
+        return if (body.length <=
+            QUESTION_MAX
+        ) {
+            Question(body, false)
+        } else {
+            Question(body.take(QUESTION_MAX).trimEnd(), true)
+        }
+    }
+
+    private fun normalize(s: String) = s.replace("\r\n", "\n").replace('\r', '\n')
+
+    /** 빈 줄(공백만 있는 줄 포함)로 문단을 나눈다. 빈 줄이 여럿이어도 문단 경계 하나다. 문단은 줄 목록이다 */
+    private fun paragraphs(s: String): List<List<String>> =
+        normalize(s).split(BLANK_LINES).map { it.trim('\n') }.filter { it.isNotBlank() }.map { it.split('\n') }
 
     /**
      * 한 줄을 글자 조각과 링크 조각으로 나눈다. http·https 주소만 링크로 만들고 끝 문장부호는 링크에서 뺀다. 이스케이프는 템플릿의
@@ -90,7 +128,14 @@ class InquiryAnsweredEmailContent(private val templateEngine: SpringTemplateEngi
         const val HEADING = "문의에 답변이 등록되었습니다"
         const val PREHEADER = "보내 주신 문의에 HeyMoa 가 답변했습니다."
         const val ACTION_LABEL = "서비스에서 보기"
-        const val NO_REPLY = "더 궁금한 점은 이 메일에 답장하지 말고 서비스의 문의하기로 남겨 주세요."
+        const val QUESTION_LABEL = "보내 주신 문의"
+        const val ANSWER_LABEL = "HeyMoa 답변"
+        const val MORE_LABEL = "서비스에서 전체 보기"
+
+        /** 문의 인용 상한. 답이 주인공이라 문의는 앞부분만 보이고 나머지는 서비스로 보낸다 */
+        const val QUESTION_MAX = 600
+        private const val AUTO_TAIL = "\n\n---\n화면: "
+        private val BLANK_LINES = Regex("""\n[ \t]*\n(?:[ \t]*\n)*""")
 
         /** RFC 3986 문자만 주소로 본다 — 주소 바로 뒤에 붙은 한글(「…/privacy에서」)이 링크에 끼지 않게 */
         // ponytail: 괄호 짝을 보지 않는다 — `)` 로 끝나는 주소는 `)` 가 빠진다. 그런 주소가 답변에 들어오면 짝 검사를 더한다

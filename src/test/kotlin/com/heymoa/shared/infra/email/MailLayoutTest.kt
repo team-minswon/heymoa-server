@@ -161,7 +161,7 @@ class MailLayoutTest :
                 html shouldContain """>미리보기</div>"""
                 html shouldContain "display:none"
                 html shouldContain "@media (prefers-color-scheme: dark)"
-                html shouldContain "max-width:480px"
+                html shouldContain "max-width:600px"
                 html shouldContain "border-radius:20px"
             }
             it("템플릿 주석은 본문에 안 실린다 — Outlook 조건 주석만 남는다") {
@@ -202,8 +202,8 @@ class MailLayoutTest :
                 html shouldContain """<td class="mail-button" bgcolor="#292524""""
                 html shouldContain "mso-padding-alt:0"
             }
-            it("Outlook 에서 480 폭을 고스트 테이블로 지킨다") {
-                html shouldContain """<!--[if mso]><table role="presentation" width="480" align="center""""
+            it("Outlook 에서 600 폭을 고스트 테이블로 지킨다") {
+                html shouldContain """<!--[if mso]><table role="presentation" width="600" align="center""""
             }
             it("Outlook 에서 한글이 맑은 고딕으로 나온다") {
                 html shouldContain "'Malgun Gothic','맑은 고딕',sans-serif"

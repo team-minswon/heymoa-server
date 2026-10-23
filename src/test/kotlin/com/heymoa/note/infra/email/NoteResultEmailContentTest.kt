@@ -51,7 +51,7 @@ class NoteResultEmailContentTest :
             val rendered = content.render(email)
 
             rendered.subject shouldBe "회의 결과"
-            rendered.html!! shouldContain "max-width:480px"
+            rendered.html!! shouldContain "max-width:600px"
             rendered.html!! shouldContain "white-space:pre-wrap"
             rendered.html!! shouldContain ">노트 보기</a>"
             listOf(MailLayout.NO_REPLY_NOTICE, MailLayout.REQUIRED_NOTICE, MailLayout.UNSUBSCRIBE_LABEL)
