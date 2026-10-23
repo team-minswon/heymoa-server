@@ -13,4 +13,6 @@ class AccountRepositoryImpl(private val accountJpaRepository: AccountJpaReposito
 
     override fun findByProviderIdAndAccountId(provider: AccountProvider, accountId: String): Account? =
         accountJpaRepository.findByProviderAndAccountId(provider, accountId)?.toDomain()
+
+    override fun deleteByUserId(userId: String): Int = accountJpaRepository.deleteAllByUserId(userId)
 }

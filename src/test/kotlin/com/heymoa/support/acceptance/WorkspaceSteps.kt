@@ -83,6 +83,9 @@ class WorkspaceSteps(private val auth: AcceptanceAuth, private val fixtures: Fix
 
     fun 나간다(사용자: User, 워크스페이스: Workspace) {
         auth.로그인한(사용자)
+            // 확인으로 입력한 워크스페이스 이름을 본문에 싣는다(PRO-69)
+            .contentType("application/json")
+            .body(mapOf("workspaceName" to 워크스페이스.name))
             .delete("/v1/workspaces/${워크스페이스.id}/members/me")
             .then()
             .statusCode(204)

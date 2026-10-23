@@ -22,6 +22,7 @@ import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
 import com.heymoa.workspace.application.exception.SelfRemovalNotAllowedException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
+import com.heymoa.workspace.application.exception.WorkspaceNameMismatchException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
@@ -492,9 +493,11 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `워크스페이스를 나간다`() {
-        every { leaveWorkspaceService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) } returns Unit
+        every {
+            leaveWorkspaceService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_NAME)
+        } returns Unit
 
-        mockMvc.perform(delete("/v1/workspaces/{workspaceId}/members/me", DocsFixtures.WORKSPACE_ID))
+        mockMvc.perform(leaveRequest())
             .andExpect(status().isNoContent)
             .andDo(
                 document(
@@ -504,19 +507,22 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
                         pathParameters(
                             tsidParameter("workspaceId", "나갈 워크스페이스 식별자", DocsFixtures.WORKSPACE_ID),
                         ),
+                        requestFields(leaveFields()),
                     ),
                 ),
             )
 
-        verify(exactly = 1) { leaveWorkspaceService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) }
+        verify(exactly = 1) {
+            leaveWorkspaceService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_NAME)
+        }
     }
 
     @Test
     @WithMockMember
     fun `멤버가 아니면 나갈 워크스페이스를 찾을 수 없다`() {
-        every { leaveWorkspaceService(any(), any()) } throws WorkspaceNotFoundException()
+        every { leaveWorkspaceService(any(), any(), any()) } throws WorkspaceNotFoundException()
 
-        mockMvc.perform(delete("/v1/workspaces/{workspaceId}/members/me", DocsFixtures.WORKSPACE_ID))
+        mockMvc.perform(leaveRequest())
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
             .andDo(errorDocument("leaveWorkspace_WorkspaceNotFoundException", leaveWorkspaceResource()))
@@ -525,13 +531,46 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `마지막 관리자는 나갈 수 없다`() {
-        every { leaveWorkspaceService(any(), any()) } throws LastWorkspaceAdminException()
+        every { leaveWorkspaceService(any(), any(), any()) } throws LastWorkspaceAdminException()
 
-        mockMvc.perform(delete("/v1/workspaces/{workspaceId}/members/me", DocsFixtures.WORKSPACE_ID))
+        mockMvc.perform(leaveRequest())
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.error.code").value("LAST_WORKSPACE_ADMIN"))
             .andDo(errorDocument("leaveWorkspace_LastWorkspaceAdminException", leaveWorkspaceResource()))
     }
+
+    @Test
+    @WithMockMember
+    fun `확인으로 입력한 이름이 다르면 나가지 않는다`() {
+        every { leaveWorkspaceService(any(), any(), any()) } throws WorkspaceNameMismatchException()
+
+        mockMvc.perform(leaveRequest())
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NAME_MISMATCH"))
+            .andDo(errorDocument("leaveWorkspace_WorkspaceNameMismatchException", leaveWorkspaceResource()))
+    }
+
+    @Test
+    @WithMockMember
+    fun `이름 없이 나가면 400 이고 나가지 않는다`() {
+        mockMvc.perform(
+            delete("/v1/workspaces/{workspaceId}/members/me", DocsFixtures.WORKSPACE_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"),
+        )
+            .andExpect(status().isBadRequest)
+            .andDo(errorDocument("leaveWorkspace_BadRequest", leaveWorkspaceResource()))
+
+        verify(exactly = 0) { leaveWorkspaceService(any(), any(), any()) }
+    }
+
+    private fun leaveRequest() = delete("/v1/workspaces/{workspaceId}/members/me", DocsFixtures.WORKSPACE_ID)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("""{"workspaceName":"${DocsFixtures.WORKSPACE_NAME}"}""")
+
+    private fun leaveFields() = fieldWithPath("workspaceName")
+        .description("확인으로 입력한 워크스페이스 이름. 지금 이름과 앞뒤 공백만 걷고 정확히 같아야 한다(PRO-69)")
+        .docsField(JsonFieldType.STRING, maxLength = 200)
 
     // 에러 문서는 responseSchema만 AppErrorResponse로 덮어써 성공 케이스와 tag·summary·description·
     // requestSchema를 공유한다. 오퍼레이션마다 한 곳(아래 xxxResource)에서만 선언하므로 "같은
@@ -626,6 +665,10 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
     private fun leaveWorkspaceResource(responseSchema: String? = null) = resourceDetails()
         .tag("Workspace Members")
         .summary("워크스페이스 나가기")
-        .description("본인이 워크스페이스에서 나간다. 마지막 ADMIN은 나갈 수 없다.")
+        .description(
+            "본인이 워크스페이스에서 나간다. 마지막 ADMIN은 나갈 수 없다. 확인으로 입력한 워크스페이스 이름을 본문으로 받아 " +
+                "지금 이름과 다르면 400 WORKSPACE_NAME_MISMATCH 다.",
+        )
+        .requestSchema(Schema("WorkspaceNameConfirmationRequest"))
         .apply { responseSchema?.let { responseSchema(Schema(it)) } }
 }

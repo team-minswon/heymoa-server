@@ -21,4 +21,10 @@ interface UserRepository {
 
     /** 있고 탈퇴하지 않은 사용자인가(PRO-69). 토큰 검증 캐시가 비었을 때와 세션 발급이 묻는다. */
     fun isActive(id: String): Boolean
+
+    /**
+     * 탈퇴 표시(PRO-69). 이메일을 자리표시 주소로 바꾸고 사진을 지우고 탈퇴 시각을 적는다. 이름은 남긴다(지난 팀 기록의 이름). 이미
+     * 탈퇴했으면 false. 같은 주소로 새로 가입할 수 있게 이 트랜잭션에서 바로 바꾼다(`uk_users_email_lower`).
+     */
+    fun markDeleted(id: String, now: java.time.Instant): Boolean
 }

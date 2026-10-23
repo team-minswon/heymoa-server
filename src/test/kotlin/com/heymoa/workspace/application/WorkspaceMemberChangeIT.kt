@@ -161,7 +161,7 @@ class WorkspaceMemberChangeIT(
         val leaver = fixtures.user()
         fixtures.member(workspace, leaver, WorkspaceMemberRole.MEMBER)
 
-        leaveWorkspaceService(requireNotNull(workspace.id), requireNotNull(leaver.id))
+        leaveWorkspaceService(requireNotNull(workspace.id), requireNotNull(leaver.id), "제품팀")
 
         assertThat(
             workspaceMemberStore.findByWorkspaceIdAndUserId(
@@ -178,7 +178,7 @@ class WorkspaceMemberChangeIT(
         fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
 
         assertThatThrownBy {
-            leaveWorkspaceService(requireNotNull(workspace.id), requireNotNull(admin.id))
+            leaveWorkspaceService(requireNotNull(workspace.id), requireNotNull(admin.id), "제품팀")
         }.isInstanceOf(LastWorkspaceAdminException::class.java)
     }
 }

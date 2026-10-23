@@ -51,6 +51,12 @@ enum class ProductEventName(val rules: Map<String, PropertyRule>? = null) {
 
     /** 수신거부 토큰으로 설정이 바뀌었다. 사람은 토큰의 사용자 (PRO-67) */
     EMAIL_UNSUBSCRIBED(mapOf("kind" to PropertyRule.EnumName, "via" to PropertyRule.OneOf("link", "one_click"))),
+
+    /**
+     * 계정을 탈퇴했다(PRO-69). 사람은 탈퇴한 사용자. `days_since_signup`(가입 뒤 지난 날 수)과, 사유를 골랐으면 `reason`(사유 코드의
+     * 소문자)이다. 고르지 않으면 `reason` 이 없어 키 집합 규칙을 두지 않고 값만 아래 규칙에 맞게 싣는다. 자유 입력은 싣지 않는다
+     */
+    ACCOUNT_DELETED,
     ;
 
     val wire: String get() = name.lowercase()
