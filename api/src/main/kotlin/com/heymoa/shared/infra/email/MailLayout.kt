@@ -24,6 +24,9 @@ object MailLayout {
 
     /** 선택 메일 푸터에서 설정 > 알림 탭으로 가는 링크 문구(APP-1346). */
     const val SETTINGS_LABEL = "알림 설정"
+
+    /** 모든 메일 푸터 맨 아래 사이트 한 줄의 평문(APP-1404). HTML 은 「HeyMoa · heymoa.app」 링크다. */
+    const val SITE_LINE = "HeyMoa · https://heymoa.app"
     const val NO_REPLY_NOTICE = "발신 전용 주소라 회신을 받지 않습니다."
 
     /** 버튼 아래 문장과 푸터 종류 설명의 길이 상한. 한 문장 안내면 충분하고, 넘으면 홍보 자리가 됩니다(APP-1323). */
@@ -66,7 +69,7 @@ object MailLayout {
         val links = (footer as? MailFooter.Optional)?.let {
             listOf("$SETTINGS_LABEL: ${it.settingsUrl}", "$UNSUBSCRIBE_LABEL: ${it.unsubscribeUrl}")
         }
-        return (listOf("---") + footerLines(footer) + links.orEmpty()).joinToString("\n")
+        return (listOf("---") + footerLines(footer) + links.orEmpty() + SITE_LINE).joinToString("\n")
     }
 
     /** 줄바꿈 없이, 문장 끝 부호가 끝에 하나뿐인 짧은 한 문장. 종류별 메일 코드가 넘기는 상수라 어기면 코드 버그입니다. */

@@ -118,7 +118,7 @@ class MailPreviewExportTest {
                     to,
                     FeedbackKind.QUESTION,
                     pausedAt,
-                    endsAt,
+                    INQUIRY_ANSWER,
                     WebLinks.fromMail(WebLinks.inquiry(web, "0KXK7P3QW9B2C"), MailKind.INQUIRY_ANSWERED),
                     unsubscribe,
                     settingsUrl(MailKind.INQUIRY_ANSWERED),
@@ -147,5 +147,49 @@ class MailPreviewExportTest {
         ) + email.replyTo?.let { mapOf("Reply-To" to it) }.orEmpty() + email.headers
         File(out, "$name.headers.txt").writeText(headers.entries.joinToString("\n") { "${it.key}: ${it.value}" } + "\n")
         return name
+    }
+
+    private companion object {
+        /** 문의 답변 미리보기의 답변 예시(약 1,800자). 번호 제목·빈 줄·「- 」 목록·주소·`<`·`&` 가 어떻게 보이는지 눈으로 확인하는 자리다 */
+        val INQUIRY_ANSWER = """
+            안녕하세요, HeyMoa 입니다. 보내 주신 문의에 답변드립니다(미리보기용 예시 답변).
+
+            1. 녹음과 전사
+
+            이 문단은 미리보기용 예시 문장입니다. 실제 메일에는 운영자가 쓴 답변 원문이 그대로 들어가며, 줄바꿈과 빈 줄도 원문 그대로 유지됩니다. 이 문단은 미리보기용 예시 문장입니다. 실제 메일에는 운영자가 쓴 답변 원문이 그대로 들어가며, 줄바꿈과 빈 줄도 원문 그대로 유지됩니다. 이 문단은 미리보기용 예시 문장입니다. 실제 메일에는 운영자가 쓴 답변 원문이 그대로 들어가며, 줄바꿈과 빈 줄도 원문 그대로 유지됩니다.
+
+            - 첫째 항목: <꺾쇠> & 앰퍼샌드가 글자 그대로 보입니다.
+            - 둘째 항목: 목록 앞의 「- 」는 원문 그대로 둡니다.
+            - 자세한 내용은 https://heymoa.app/privacy 를 참고해 주세요.
+
+            2. 회의록 공유
+
+            이 문단은 미리보기용 예시 문장입니다. 실제 메일에는 운영자가 쓴 답변 원문이 그대로 들어가며, 줄바꿈과 빈 줄도 원문 그대로 유지됩니다. 이 문단은 미리보기용 예시 문장입니다. 실제 메일에는 운영자가 쓴 답변 원문이 그대로 들어가며, 줄바꿈과 빈 줄도 원문 그대로 유지됩니다. 이 문단은 미리보기용 예시 문장입니다. 실제 메일에는 운영자가 쓴 답변 원문이 그대로 들어가며, 줄바꿈과 빈 줄도 원문 그대로 유지됩니다.
+
+            - 첫째 항목: <꺾쇠> & 앰퍼샌드가 글자 그대로 보입니다.
+            - 둘째 항목: 목록 앞의 「- 」는 원문 그대로 둡니다.
+            - 자세한 내용은 https://heymoa.app/privacy 를 참고해 주세요.
+
+            3. 계정과 보관 기간
+
+            이 문단은 미리보기용 예시 문장입니다. 실제 메일에는 운영자가 쓴 답변 원문이 그대로 들어가며, 줄바꿈과 빈 줄도 원문 그대로 유지됩니다. 이 문단은 미리보기용 예시 문장입니다. 실제 메일에는 운영자가 쓴 답변 원문이 그대로 들어가며, 줄바꿈과 빈 줄도 원문 그대로 유지됩니다. 이 문단은 미리보기용 예시 문장입니다. 실제 메일에는 운영자가 쓴 답변 원문이 그대로 들어가며, 줄바꿈과 빈 줄도 원문 그대로 유지됩니다.
+
+            - 첫째 항목: <꺾쇠> & 앰퍼샌드가 글자 그대로 보입니다.
+            - 둘째 항목: 목록 앞의 「- 」는 원문 그대로 둡니다.
+            - 자세한 내용은 https://heymoa.app/privacy 를 참고해 주세요.
+
+            4. 알림과 메일
+
+            이 문단은 미리보기용 예시 문장입니다. 실제 메일에는 운영자가 쓴 답변 원문이 그대로 들어가며, 줄바꿈과 빈 줄도 원문 그대로 유지됩니다. 이 문단은 미리보기용 예시 문장입니다. 실제 메일에는 운영자가 쓴 답변 원문이 그대로 들어가며, 줄바꿈과 빈 줄도 원문 그대로 유지됩니다. 이 문단은 미리보기용 예시 문장입니다. 실제 메일에는 운영자가 쓴 답변 원문이 그대로 들어가며, 줄바꿈과 빈 줄도 원문 그대로 유지됩니다.
+
+            - 첫째 항목: <꺾쇠> & 앰퍼샌드가 글자 그대로 보입니다.
+            - 둘째 항목: 목록 앞의 「- 」는 원문 그대로 둡니다.
+            - 자세한 내용은 https://heymoa.app/privacy 를 참고해 주세요.
+
+            아주 긴 주소도 상자 밖으로 밀려나지 않아야 합니다: https://heymoa.app/inquiries/0KXK7P3QW9B2C?utm_source=mail&utm_medium=email&utm_campaign=inquiry_answered_preview_long_parameter_value.
+
+            감사합니다.
+            HeyMoa 드림
+        """.trimIndent()
     }
 }

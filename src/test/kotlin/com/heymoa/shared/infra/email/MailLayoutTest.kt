@@ -53,6 +53,9 @@ class MailLayoutTest :
             MailLayout.context("미리보기", "회의 열기", "https://heymoa.app/x?utm_source=heymoa", footer, afterAction),
         )
 
+        // 로고와 푸터 맨 아래 사이트 줄(APP-1404)은 모든 메일에 있다
+        val site = "https://heymoa.app"
+
         // Outlook 의 VML 버튼은 같은 버튼 링크라 따로 본다
         fun hrefs(html: String) =
             Regex("""href="([^"]*)"""").findAll(withoutMsoComments(html)).map { it.groupValues[1] }.toList()
@@ -64,7 +67,7 @@ class MailLayoutTest :
                 html shouldContain MailLayout.REQUIRED_NOTICE
                 html shouldNotContain MailLayout.UNSUBSCRIBE_LABEL
                 html shouldNotContain MailLayout.SETTINGS_LABEL
-                hrefs(html) shouldBe listOf("https://heymoa.app/x?utm_source=heymoa")
+                hrefs(html) shouldBe listOf(site, "https://heymoa.app/x?utm_source=heymoa", site)
             }
         }
 
@@ -77,9 +80,11 @@ class MailLayoutTest :
                 html shouldContain MailLayout.SETTINGS_LABEL
                 html shouldNotContain MailLayout.REQUIRED_NOTICE
                 hrefs(html).map { it.replace("&amp;", "&") } shouldBe listOf(
+                    site,
                     "https://heymoa.app/x?utm_source=heymoa",
                     settingsUrl,
                     "https://api.heymoa.app/v1/unsubscribe?t=tok",
+                    site,
                 )
             }
             it("종류 설명 → 회신 안내 → 수신거부 링크 순서다 — 무슨 메일인지 읽은 뒤에 끄는 링크가 나온다") {
@@ -107,10 +112,11 @@ class MailLayoutTest :
                     MailLayout.SETTINGS_LABEL,
                 )
                     .forEach { html shouldNotContain it }
-                MailLayout.textFooter(footer) shouldBe "---\n홍길동님이 보낸 메일입니다.\n회신하면 홍길동님에게 전달됩니다."
+                MailLayout.textFooter(footer) shouldBe
+                    "---\n홍길동님이 보낸 메일입니다.\n회신하면 홍길동님에게 전달됩니다.\n${MailLayout.SITE_LINE}"
             }
             it("버튼 주소가 없으면 버튼을 그리지 않는다 — 첨부만 보내는 회의록 공유") {
-                hrefs(html) shouldBe emptyList()
+                hrefs(html) shouldBe listOf(site, site)
                 html shouldNotContain "<v:roundrect"
             }
         }
@@ -204,13 +210,21 @@ class MailLayoutTest :
                 html shouldContain "h1{font-family:'Malgun Gothic',Arial,sans-serif !important}"
             }
             it("로고도 본문과 같은 고딕 굵은 글씨다 — 웹폰트가 없는 클라이언트에서 기기 기본 세리프로 바뀌지 않게") {
-                val logo = checkNotNull(Regex("<td[^>]*>HeyMoa</td>").find(html)).value
+                val logo = checkNotNull(
+                    Regex("<td[^>]*><a href=\"https://heymoa.app\"[^>]*>HeyMoa</a></td>").find(html),
+                ).value
 
                 logo shouldContain
                     "font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif"
                 logo shouldContain "font-weight:700"
                 html shouldNotContain "Garamond"
                 html shouldNotContain "Georgia"
+            }
+            it("로고와 푸터 맨 아래 사이트 줄이 heymoa.app 으로 간다") {
+                html shouldContain
+                    """<br><a href="https://heymoa.app" class="mail-muted" style="color:#6b6560;text-decoration:underline">HeyMoa · heymoa.app</a>"""
+                render(MailFooter.Required) shouldContain ">HeyMoa · heymoa.app</a>"
+                render(MailFooter.OnBehalf(listOf("앨리스님이 보냈습니다."))) shouldContain ">HeyMoa · heymoa.app</a>"
             }
             it("본문 템플릿이 쓸 다크 모드 클래스(표 선·강조 상자)가 있다") {
                 html shouldContain ".mail-line { border-color:#292524 !important; }"
@@ -236,15 +250,15 @@ class MailLayoutTest :
         }
 
         describe("평문 푸터") {
-            it("필수 메일은 링크 없이 안내만 적는다") {
-                MailLayout.textFooter(MailFooter.Required) shouldNotContain "http"
+            it("필수 메일은 사이트 줄 말고는 링크 없이 안내만 적는다") {
+                MailLayout.textFooter(MailFooter.Required).removeSuffix(MailLayout.SITE_LINE) shouldNotContain "http"
             }
             it("선택 메일은 HTML 과 같은 순서로 종류 설명·회신 안내·알림 설정·수신거부 주소를 적는다") {
                 MailLayout.textFooter(
                     MailFooter.Optional("https://api.heymoa.app/u?t=1", settingsUrl, kindNotice),
                 ) shouldBe
                     "---\n$kindNotice\n${MailLayout.NO_REPLY_NOTICE}\n${MailLayout.SETTINGS_LABEL}: $settingsUrl\n" +
-                    "${MailLayout.UNSUBSCRIBE_LABEL}: https://api.heymoa.app/u?t=1"
+                    "${MailLayout.UNSUBSCRIBE_LABEL}: https://api.heymoa.app/u?t=1\n${MailLayout.SITE_LINE}"
             }
         }
     })

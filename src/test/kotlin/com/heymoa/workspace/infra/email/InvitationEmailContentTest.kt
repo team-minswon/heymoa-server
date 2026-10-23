@@ -153,6 +153,7 @@ class InvitationEmailContentTest :
                     ---
                     ${MailLayout.REQUIRED_NOTICE}
                     ${MailLayout.NO_REPLY_NOTICE}
+                    ${MailLayout.SITE_LINE}
                     """.trimIndent()
             }
             it("태그를 담지 않는다") {

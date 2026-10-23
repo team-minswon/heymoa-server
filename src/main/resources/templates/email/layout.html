@@ -8,6 +8,7 @@
   - <a> 의 padding·radius 를 무시하므로 버튼은 VML 둥근 사각형으로 그리고, 나머지 클라이언트는 <td bgcolor> 칸 안 <a> 를 본다
   - 스택 앞 글꼴이 없으면 바탕·Times 로 떨어지므로 로고까지 맑은 고딕을 강제한다
   로고는 본문과 같은 고딕 스택이다(APP-1327) — 메일 클라이언트에는 웹폰트가 없어 세리프를 적으면 기기 기본 세리프로 바뀐다.
+  로고와 푸터 맨 아래 「HeyMoa · heymoa.app」은 사이트로 가는 고정 링크다(APP-1404).
   버튼(actionUrl)은 없을 수 있다 — 첨부만 보내는 회의록 공유. 푸터 문장은 `footerLines` 로 받고 알림 설정·수신거부 링크만 따로 단다.
   주석 안에서는 th: 속성이 안 돌아 `[[${…}]]` 인라인으로 넣는다 — 인라인도 HTML 이스케이프한다.
 
@@ -44,7 +45,7 @@
   <tr><td align="center" style="padding:40px 16px">
     <!--[if mso]><table role="presentation" width="480" align="center" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
-      <tr><td align="left" class="mail-ink" style="padding:0 33px 24px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:20px;line-height:1.2;font-weight:700;color:#0c0a09">HeyMoa</td></tr>
+      <tr><td align="left" class="mail-ink" style="padding:0 33px 24px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:20px;line-height:1.2;font-weight:700;color:#0c0a09"><a href="https://heymoa.app" class="mail-ink" style="color:#0c0a09;text-decoration:none">HeyMoa</a></td></tr>
       <tr><td align="left" class="mail-card" style="background:#ffffff;border:1px solid #e7e5e4;border-radius:20px;padding:32px;word-break:keep-all;overflow-wrap:anywhere">
         <div th:replace="${body}">본문</div>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
@@ -67,6 +68,7 @@
         <th:block th:each="line, at : ${footerLines}"><br th:unless="${at.first}"><span th:text="${line}">푸터 문장</span></th:block>
         <th:block th:if="${settingsUrl != null}"><br><a th:href="${settingsUrl}" href="https://heymoa.app" class="mail-muted" style="color:#6b6560;text-decoration:underline" th:text="${settingsLabel}">알림 설정</a></th:block>
         <th:block th:if="${unsubscribeUrl != null}"><br><a th:href="${unsubscribeUrl}" href="https://heymoa.app" class="mail-muted" style="color:#6b6560;text-decoration:underline" th:text="${unsubscribeLabel}">수신거부</a></th:block>
+        <br><a href="https://heymoa.app" class="mail-muted" style="color:#6b6560;text-decoration:underline">HeyMoa · heymoa.app</a>
       </td></tr>
     </table>
     <!--[if mso]></td></tr></table><![endif]-->
