@@ -224,6 +224,70 @@ aws sesv2 send-email --region ap-northeast-2 --from-email-address no-reply@heymo
 정책 저장 후 전파에 수십 초가 걸린다. 바로 재시도해서 같은 403을 보고 정책이 틀렸다고
 오진하지 않는다.
 
+### SES 전달 신호 (APP-1305, 2026-10-23 확인)
+
+**「발송 성공」은 SES 접수다. 전달이 아니다.** `mail.send{outcome=sent}` 와 제품 사건 `..._sent`
+(`invitation_email_sent`·`meeting_paused_reminder_sent`·`meeting_auto_end_notice_sent`)는 `SendEmail` 이
+성공한 순간에 찍힌다. 억제 목록에 걸려 버려진 메일도 `sent` 다. 전달·반송·컴플레인은 아래 구성 세트
+이벤트만 말한다.
+
+계정: 서울, 프로덕션 액세스, 일일 5만·초당 14, `EnforcementStatus=HEALTHY`.
+최근 14일(10-09~10-23) `Send` 29 · `Delivery` 28 · `Bounce` 1 · `Complaint` 1 — 반송·컴플레인은 10-22 시뮬레이터 시험분.
+
+**DNS** — `dig` 읽기 전용, 2026-10-23
+
+| 레코드 | 값 | 판정 |
+|---|---|---|
+| DKIM | CNAME 3개 → `*.dkim.amazonses.com`, SES `DkimAttributes.Status=SUCCESS`·서명 켬 | 통과. DMARC 정렬은 이것으로 된다 |
+| SPF `heymoa.app` | `v=spf1 include:_spf.mx.cloudflare.net ~all` | Cloudflare 수신용. SES 는 기본 MAIL FROM(`amazonses.com`)이라 SPF 는 정렬되지 않는다 |
+| DMARC `_dmarc` | `v=DMARC1; p=none; rua=mailto:…@dmarc-reports.cloudflare.net` | 보고서는 Cloudflare DMARC Management 로 모인다(10-22 사람이 설정) |
+
+사람이 할 것(급하지 않음)
+
+- [ ] DMARC 보고서로 정렬 실패가 없는지 몇 주 본 뒤 `p=quarantine` 검토
+- [ ] 원하면 커스텀 MAIL FROM(`mail.heymoa.app` MX·SPF)으로 SPF 정렬 추가
+
+**구성 세트** — `my-first-configuration-set`. 도메인 identity `heymoa.app` 의 **기본 구성 세트**라
+`SesEmailSender` 가 이름을 넘기지 않아도 모든 발송에 붙는다(그래서 코드 설정이 없다). IAM 이 identity 와
+구성 세트 두 리소스를 다 허용해야 하는 까닭이 이것이다(위 정책).
+
+이벤트 대상 `heymoa-delivery-cloudwatch`: `SEND`·`DELIVERY`·`BOUNCE`·`COMPLAINT`·`REJECT`·`DELIVERY_DELAY`·
+`RENDERING_FAILURE` → CloudWatch `AWS/SES`(차원 `ses:configuration-set`).
+
+**경보 → 중단선** — 전부 SNS `heymoa-alerts` → Slack #alert. 10-22 메일박스 시뮬레이터 반송·컴플레인으로
+두 건수 경보가 #alert 에 실제로 도착했다.
+
+| 경보 | 지표 | 조건 | AWS 기준 |
+|---|---|---|---|
+| `heymoa-ses-bounce-count` | `Bounce` | 5분 합 ≥ 1 | — |
+| `heymoa-ses-complaint-count` | `Complaint` | 5분 합 ≥ 1 | — |
+| `heymoa-ses-bounce-rate` | `Reputation.BounceRate` | 1시간 ≥ 2% | 5% 검토 · 10% 중지 가능 |
+| `heymoa-ses-complaint-rate` | `Reputation.ComplaintRate` | 1시간 ≥ 0.05% | 0.1% 검토 · 0.5% 중지 가능 |
+
+- **내부 워크스페이스 단계는 비율이 아니라 절대 건수로 판정한다.** 분모가 수십 통이라 비율은 한 통에
+  출렁인다. 반송 또는 컴플레인 1건 = 그 메일 종류를 멈추고 원인을 본다.
+- 비율 경보는 공개 단계용이다. 기준: [Sending review FAQ](https://docs.aws.amazon.com/ses/latest/dg/faqs-enforcement.html)(반송 Q4, 컴플레인 피드백 루프 Q5).
+- **컴플레인 0건은 불만 없음이 아니다.** Gmail 은 컴플레인을 SES 에 주지 않는다. 수신거부 건수와 문의를 같이 본다.
+
+**억제 목록** — 계정 수준, 사유 `BOUNCE`·`COMPLAINT` 켬. 2026-10-23 1건(`BOUNCE`). 주소를 보지 않고 개수만 센다.
+
+```bash
+aws sesv2 list-suppressed-destinations --profile heymoa --region ap-northeast-2 \
+  --query 'length(SuppressedDestinationSummaries)'
+```
+
+억제된 주소로 보내면 SES 는 **거절하지 않고 접수한 뒤 보내지 않는다.** 그 메일은 `Bounce`·`Complaint`
+지표에는 세지만 `Reputation.*Rate` 에는 안 들어가고, 일일 한도는 쓴다
+([account-level suppression list](https://docs.aws.amazon.com/ses/latest/dg/sending-email-suppression-list.html) 「considerations」).
+그래서 앱은 `sent` 로 기록하고, 건수 경보가 울린다.
+
+**보는 곳** — Grafana 에 CloudWatch 데이터소스가 없다(2026-10-23 확인). SES 지표는 콘솔에서 본다.
+
+- CloudWatch → 지표 → `AWS/SES` → 「계정 지표」(`Send`·`Delivery`·`Reputation.BounceRate`·`Reputation.ComplaintRate`)
+  또는 `ses:configuration-set` = `my-first-configuration-set`
+- SES 콘솔 → 「평판 지표」(계정 상태와 두 비율)
+- 앱 쪽 접수 건수는 Grafana `mail_send_total`(`kind`·`outcome`)
+
 > 🔴 2026-09-02 — 여기 있던 **IMDS hop limit** 항목을 지웠다. EC2 브리지 네트워크를
 > 한 번 거치느라 컨테이너만 자격증명을 못 받던 문제이고, Fargate 는 태스크 역할을
 > `ECS_CONTAINER_CREDENTIALS_RELATIVE_URI` 로 직접 받아 해당이 없다.
