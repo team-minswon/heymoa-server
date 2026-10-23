@@ -21,12 +21,20 @@ class WorkspaceMemberRepositoryImpl(private val workspaceMemberJpaRepository: Wo
     override fun findByWorkspaceIdAndUserId(workspaceId: String, userId: String): WorkspaceMember? =
         workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(workspaceId, userId)?.toDomain()
 
+    override fun findByWorkspaceIdAndUserIdForShare(workspaceId: String, userId: String): WorkspaceMember? =
+        workspaceMemberJpaRepository.findByWorkspaceIdAndUserIdForShare(workspaceId, userId)?.toDomain()
+
     override fun findMemberUserIds(workspaceId: String, userIds: Collection<String>): Set<String> =
         if (userIds.isEmpty()) emptySet() else workspaceMemberJpaRepository.findUserIds(workspaceId, userIds).toSet()
 
     override fun delete(workspaceMember: WorkspaceMember) {
         workspaceMember.id?.let(workspaceMemberJpaRepository::deleteById)
     }
+
+    override fun findAllByWorkspaceId(workspaceId: String): List<WorkspaceMember> =
+        workspaceMemberJpaRepository.findAllByWorkspaceIdOrderByCreatedAtAscIdAsc(workspaceId).map { it.toDomain() }
+
+    override fun flush() = workspaceMemberJpaRepository.flush()
 
     override fun countByWorkspaceIdAndRole(workspaceId: String, role: WorkspaceMemberRole): Long =
         workspaceMemberJpaRepository.countByWorkspaceIdAndRole(workspaceId, role)

@@ -16,6 +16,7 @@ import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.mcp.McpTestClient
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
@@ -231,7 +232,7 @@ class ProjectKnowledgeToolsApiTest(
 
     @Test
     fun `회의를 삭제해도 승계 항목은 남고 삭제한 회의의 발화와 출처는 도구에 나오지 않는다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(role = WorkspaceMemberRole.ADMIN)
         val seeded = seed(f)
         val agentToken = token(f)
 

@@ -50,6 +50,33 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
 
     // 탈퇴·워크스페이스 삭제에 최근 Google 재로그인 증명이 없다(PRO-69). 화면은 재로그인을 다시 시작한다. 401 이 아닌 것은 web 이
     // 401 을 「세션 끊김」으로 읽어 refresh·로그아웃을 하기 때문이다
+    // 삭제·나가기 확인의 워크스페이스 이름이 지금 이름과 다르다(PRO-69). 화면은 입력 칸을 다시 보여 준다
+    WORKSPACE_NAME_MISMATCH(
+        HttpStatus.BAD_REQUEST,
+        "워크스페이스 이름이 맞지 않습니다. 다시 입력해 주세요.",
+        "The workspace name doesn't match. Please type it again.",
+    ),
+
+    // 녹음 중인 회의가 있어 탈퇴·워크스페이스 삭제를 받지 않는다(PRO-69). 화면은 녹음 종료를 안내한다
+    RECORDING_IN_PROGRESS(
+        HttpStatus.CONFLICT,
+        "녹음 중인 회의가 있습니다. 녹음을 끝낸 뒤 다시 시도해 주세요.",
+        "A meeting is still recording. Stop the recording and try again.",
+    ),
+
+    // 「회원 탈퇴」 확인 문구가 다르다(PRO-69)
+    WITHDRAWAL_CONFIRMATION_MISMATCH(
+        HttpStatus.BAD_REQUEST,
+        "확인 문구가 맞지 않습니다. 「회원 탈퇴」를 정확히 입력해 주세요.",
+        "The confirmation text doesn't match. Please type it exactly.",
+    ),
+
+    // 탈퇴 화면이 보낸 워크스페이스별 선택이 지금 상태와 다르다(PRO-69). 화면은 처리 목록을 다시 읽어 다시 고르게 한다
+    DELETION_PLAN_CHANGED(
+        HttpStatus.CONFLICT,
+        "그사이 워크스페이스 상황이 바뀌었습니다. 목록을 다시 확인해 주세요.",
+        "Your workspaces changed in the meantime. Please review them again.",
+    ),
     REAUTH_REQUIRED(
         HttpStatus.FORBIDDEN,
         "본인 확인이 필요합니다. Google 로 다시 로그인해 주세요.",

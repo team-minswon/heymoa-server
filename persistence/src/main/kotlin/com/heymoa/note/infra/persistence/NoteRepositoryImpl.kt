@@ -31,6 +31,12 @@ class NoteRepositoryImpl(private val noteJpaRepository: NoteJpaRepository, priva
 
     override fun findByIdForUpdate(id: String): Note? = noteJpaRepository.findByIdForUpdate(id)?.toDomain()
 
+    override fun findFirstIdByWorkspaceId(workspaceId: String): String? = entityManager.createNativeQuery(
+        "SELECT n.id FROM notes n JOIN projects p ON p.id = n.project_id WHERE p.workspace_id = :workspaceId " +
+            "ORDER BY n.id LIMIT 1",
+        String::class.java,
+    ).setParameter("workspaceId", workspaceId).resultList.firstOrNull() as String?
+
     override fun findAllByIdInForUpdate(ids: Collection<String>): List<Note> =
         if (ids.isEmpty()) emptyList() else noteJpaRepository.findAllByIdInForUpdate(ids).map { it.toDomain() }
 

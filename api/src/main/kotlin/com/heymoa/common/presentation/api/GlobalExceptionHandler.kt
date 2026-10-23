@@ -30,6 +30,7 @@ import com.heymoa.auth.application.exception.DeletedUserException
 import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableException
 import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
+import com.heymoa.auth.application.exception.WithdrawalConfirmationMismatchException
 import com.heymoa.common.presentation.api.response.AppErrorDetail
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
@@ -84,6 +85,7 @@ import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.shared.application.exception.ReauthRequiredException
+import com.heymoa.shared.application.exception.RecordingInProgressException
 import com.heymoa.shared.application.exception.TermLimitExceededException
 import com.heymoa.shared.domain.BaseException
 import com.heymoa.shared.domain.RetryLater
@@ -98,6 +100,7 @@ import com.heymoa.user.application.exception.ConsentVersionOutdatedException
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.ConcurrentGuestLinkException
+import com.heymoa.workspace.application.exception.DeletionPlanChangedException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
 import com.heymoa.workspace.application.exception.InvitationEmailMismatchException
@@ -110,6 +113,7 @@ import com.heymoa.workspace.application.exception.SelfRemovalNotAllowedException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceGuestNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
+import com.heymoa.workspace.application.exception.WorkspaceNameMismatchException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import jakarta.servlet.http.HttpServletRequest
 import org.apache.catalina.connector.ClientAbortException
@@ -273,6 +277,14 @@ class GlobalExceptionHandler {
         is DeletedUserException -> AppErrorType.UNAUTHORIZED
 
         is ReauthRequiredException -> AppErrorType.REAUTH_REQUIRED
+
+        is WorkspaceNameMismatchException -> AppErrorType.WORKSPACE_NAME_MISMATCH
+
+        is RecordingInProgressException -> AppErrorType.RECORDING_IN_PROGRESS
+
+        is WithdrawalConfirmationMismatchException -> AppErrorType.WITHDRAWAL_CONFIRMATION_MISMATCH
+
+        is DeletionPlanChangedException -> AppErrorType.DELETION_PLAN_CHANGED
 
         is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
 

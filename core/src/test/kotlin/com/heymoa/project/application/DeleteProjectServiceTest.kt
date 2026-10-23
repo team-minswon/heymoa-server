@@ -16,7 +16,14 @@ class DeleteProjectServiceTest :
         val accessHandler = mockk<WorkspaceAccessHandler>()
         val repository = mockk<ProjectRepository>()
         val noteRepository = mockk<NoteRepository>()
-        val service = DeleteProjectService(accessHandler, repository, noteRepository)
+        val service =
+            DeleteProjectService(
+                accessHandler,
+                repository,
+                noteRepository,
+                mockk(relaxed = true),
+                java.time.Clock.systemUTC(),
+            )
         val userId = "0HZX2K7M9Q4AC"
         val workspaceId = "0HZX2K7M9Q4AB"
         val projectId = "0HZX2K7M9Q4AD"

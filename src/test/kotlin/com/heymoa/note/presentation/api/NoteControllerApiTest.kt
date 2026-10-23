@@ -13,6 +13,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
@@ -91,7 +92,7 @@ class NoteControllerApiTest(
 
     @Test
     fun `승인 근거가 된 회의도 삭제한다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(role = WorkspaceMemberRole.ADMIN)
         fixtures.meetingReview(f.noteId)
         val approved = fixtures.meetingApproval(f)
 
@@ -106,7 +107,7 @@ class NoteControllerApiTest(
 
     @Test
     fun `분석이 끝나 인용이 있는 노트도 검토본과 함께 삭제한다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(role = WorkspaceMemberRole.ADMIN)
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
         notes.save(f.note)
@@ -139,7 +140,7 @@ class NoteControllerApiTest(
 
     @Test
     fun `기록 중인 회의도 삭제한다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(role = WorkspaceMemberRole.ADMIN)
         f.note.startMeetingBy(f.userId)
         notes.save(f.note)
         fixtures.session(f.noteId)
@@ -165,7 +166,7 @@ class NoteControllerApiTest(
 
     @Test
     fun `분석을 요청만 했거나 분석이 실패한 노트는 지운다`() {
-        val f = fixtures.memberWithNote()
+        val f = fixtures.memberWithNote(role = WorkspaceMemberRole.ADMIN)
         fixtures.meetingAnalysis(f.note, f.userId, callback = false)
         fixtures.meetingAnalysis(f.note, f.userId, relations = MeetingRegionStatus.FAILED)
 

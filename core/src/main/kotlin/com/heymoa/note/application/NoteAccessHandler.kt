@@ -82,9 +82,16 @@ class NoteAccessHandler(
     fun requireNoteMemberForUpdate(userId: String, noteId: String): Note =
         requireNoteWithProjectForUpdate(userId, noteId).note
 
+    /**
+     * 노트를 잠그고 멤버 행을 `FOR SHARE` 로 확인한다(잠금 순서 노트 → 멤버 행). 탈퇴·워크스페이스 삭제가 멤버 행을 지운 뒤 열린 녹음을
+     * 확인하므로, 이 길로 시작한 녹음은 그 확인에 반드시 보이거나 「멤버 아님」으로 막힌다(PRO-69).
+     */
     fun requireNoteWithProjectForUpdate(userId: String, noteId: String): NoteWithProject {
         val note = noteRepository.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
-        return NoteWithProject(note, requireProjectMember(userId, note.projectId))
+        val project = projectReader.findById(note.projectId) ?: throw ProjectNotFoundException()
+        workspaceMemberRepository.findByWorkspaceIdAndUserIdForShare(project.workspaceId, userId)
+            ?: throw WorkspaceNotFoundException()
+        return NoteWithProject(note, project)
     }
 
     private fun requireProjectMember(project: ProjectView, userId: String): ProjectView {
