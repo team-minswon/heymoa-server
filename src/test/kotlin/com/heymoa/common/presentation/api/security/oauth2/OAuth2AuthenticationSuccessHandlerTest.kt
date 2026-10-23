@@ -12,6 +12,7 @@ import com.heymoa.auth.application.dto.ResolvedOAuthUser
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.presentation.api.AuthCookieWriter
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
+import com.heymoa.common.presentation.api.security.ReauthProofCookies
 import com.heymoa.shared.infra.AuthProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -45,6 +46,7 @@ class OAuth2AuthenticationSuccessHandlerTest :
         val desktopBrowser = mockk<DesktopBrowserAuthHandler>()
         val resolveUser = mockk<ResolveOAuthUserHandler>()
         val issueProof = mockk<IssueReauthProofService>()
+        val reauthCookies = mockk<ReauthProofCookies>()
         val handler = OAuth2AuthenticationSuccessHandler(
             oauth2LoginService,
             authCookieWriter,
@@ -53,6 +55,7 @@ class OAuth2AuthenticationSuccessHandlerTest :
             desktopBrowser,
             resolveUser,
             issueProof,
+            reauthCookies,
         )
 
         fun authentication(attributes: Map<String, Any>): OAuth2AuthenticationToken {
@@ -98,7 +101,7 @@ class OAuth2AuthenticationSuccessHandlerTest :
 
             it("세션을 새로 만들지 않고 증명 쿠키만 내린 뒤 reauth=ok 로 돌려보낸다") {
                 every { issueProof(any()) } returns IssueReauthProofService.Outcome.Issued("proof")
-                every { authCookieWriter.createReauthProofCookie("proof") } returns
+                every { reauthCookies.issue("proof") } returns
                     ResponseCookie.from("reauth_proof", "proof").path("/").build()
                 val response = MockHttpServletResponse()
 

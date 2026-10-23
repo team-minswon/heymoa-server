@@ -40,7 +40,9 @@ class JwtConfig(private val authProperties: AuthProperties) {
         override fun validate(token: Jwt): OAuth2TokenValidatorResult {
             val userId = token.subject?.takeIf { it.isNotBlank() } ?: return OAuth2TokenValidatorResult.success()
             if (!revocation.isRevoked(userId)) return OAuth2TokenValidatorResult.success()
-            return OAuth2TokenValidatorResult.failure(OAuth2Error("invalid_token", "사용자 접근이 끊겼습니다.", null))
+            return OAuth2TokenValidatorResult.failure(
+                OAuth2Error(UserAccessRevocationPort.REVOKED_ERROR_CODE, "사용자 접근이 끊겼습니다.", null),
+            )
         }
     }
 

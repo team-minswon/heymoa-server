@@ -9,6 +9,7 @@ import com.heymoa.auth.presentation.api.AuthCookieWriter
 import com.heymoa.auth.presentation.api.security.DesktopAuthCompletionPage
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.common.presentation.api.clientIpOf
+import com.heymoa.common.presentation.api.security.ReauthProofCookies
 import com.heymoa.shared.domain.ReauthPurpose
 import com.heymoa.shared.infra.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
@@ -35,6 +36,7 @@ class OAuth2AuthenticationSuccessHandler(
     private val desktopBrowserAuthHandler: DesktopBrowserAuthHandler,
     private val resolveOAuthUserHandler: ResolveOAuthUserHandler,
     private val issueReauthProof: IssueReauthProofService,
+    private val reauthProofCookies: ReauthProofCookies,
 ) : SimpleUrlAuthenticationSuccessHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -173,7 +175,7 @@ class OAuth2AuthenticationSuccessHandler(
             is IssueReauthProofService.Outcome.Issued -> {
                 response.addHeader(
                     HttpHeaders.SET_COOKIE,
-                    authCookieWriter.createReauthProofCookie(outcome.proof).toString(),
+                    reauthProofCookies.issue(outcome.proof).toString(),
                 )
                 target.replaceQueryParam("reauth", "ok")
             }

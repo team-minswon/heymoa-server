@@ -35,7 +35,8 @@ class ConcurrentOAuthFlowTest :
         val properties = mockk<AuthProperties>()
         val cookies = mockk<AuthCookieWriter>()
         val desktop = DesktopBrowserAuthHandler(flows, mockk<StartToolConnectionService>(), repository)
-        val success = OAuth2AuthenticationSuccessHandler(login, cookies, properties, repository, desktop, user, mockk())
+        val success =
+            OAuth2AuthenticationSuccessHandler(login, cookies, properties, repository, desktop, user, mockk(), mockk())
         val failure = OAuth2AuthenticationFailureHandler(properties, repository, desktop)
         val ticket = "t".repeat(43)
         val nativeState = "n".repeat(43)

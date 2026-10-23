@@ -10,4 +10,9 @@ interface UserAccessRevocationPort {
 
     /** 탈퇴 커밋 뒤에 부른다. 실패해도 던지지 않는다 — 판정 정본은 DB 라 캐시가 늦어도 짧은 수명 안에 맞춰진다. */
     fun revoke(userId: String)
+
+    companion object {
+        /** 토큰 검증이 끊긴 사용자를 거절할 때 쓰는 오류 코드. 세션 조회가 이것을 보고 refresh 를 권하지 않는다. */
+        const val REVOKED_ERROR_CODE = "user_revoked"
+    }
 }
