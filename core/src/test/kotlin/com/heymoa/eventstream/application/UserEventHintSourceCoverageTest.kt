@@ -28,7 +28,7 @@ class UserEventHintSourceCoverageTest :
             "ReplaceNoteGuestParticipantsService" to notes,
             "CreateNoteGuestParticipantService" to notes,
             "NoteChangedHintListener" to setOf("NoteChanged", "NotesChanged"),
-            // chats.changed: 생성·삭제(사람·노트 삭제, APP-1409)·턴 시작·접수 전 거절로 지운 턴·정산(펌프·중지·워치독)·승인 재개와 되돌림
+            // chats.changed: 생성·삭제(대화를 지우는 하나의 길, APP-1409·1415)·턴 시작·접수 전 거절로 지운 턴·정산(펌프·중지·워치독)·승인 재개와 되돌림
             "CreateAgentChatService" to chats,
             "AgentChatDeletionHandler" to chats,
             "AgentChatTurnCreationHandler" to chats,

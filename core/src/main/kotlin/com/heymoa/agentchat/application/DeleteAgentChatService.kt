@@ -13,16 +13,13 @@ import org.springframework.transaction.annotation.Transactional
  * [AgentChatDeletionHandler] 에 있다.
  */
 @Service
-class DeleteAgentChatService(
-    private val agentChatRepository: AgentChatRepository,
-    private val deletion: AgentChatDeletionHandler,
-) {
+class DeleteAgentChatService(private val deletion: AgentChatDeletionHandler) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
     operator fun invoke(userId: String, chatId: String) {
-        val chat = agentChatRepository.findByIdAndUserIdForUpdate(chatId, userId) ?: throw AgentChatNotFoundException()
-        deletion.delete(listOf(chat))
+        val chat = deletion.delete(AgentChatDeletionTarget.One(chatId, userId)).singleOrNull()
+            ?: throw AgentChatNotFoundException()
         afterCommit { log.info("에이전트 챗 삭제 완료: userId={}, workspaceId={}, chatId={}", userId, chat.workspaceId, chatId) }
     }
 }

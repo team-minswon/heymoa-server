@@ -17,6 +17,9 @@ interface AgentChatTurnRepository {
     /** 이 대화에서 아직 안 끝난 턴. 대화당 최대 하나다(`uq_agent_chat_turns_live`). */
     fun findLiveByChatId(chatId: String): AgentChatTurn?
 
+    /** 여러 대화의 살아 있는 턴. 대화 일괄 삭제가 취소 키를 걸 턴을 한 번에 읽는다. */
+    fun findAllLiveByChatIds(chatIds: Collection<String>): List<AgentChatTurn>
+
     /**
      * 이 대화의 마지막 턴(확정 여부 무관). 화면이 「앞 답이 실패했다」 배너를 그리는 근거다.
      * 도는 턴이 있으면 그것이 곧 마지막 턴이라 `activeTurn`과 같은 행을 가리킨다 —

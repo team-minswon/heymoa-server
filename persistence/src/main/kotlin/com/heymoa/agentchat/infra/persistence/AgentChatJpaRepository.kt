@@ -9,7 +9,25 @@ interface AgentChatJpaRepository : JpaRepository<AgentChatEntity, String> {
     fun findByIdAndUserId(id: String, userId: String): AgentChatEntity?
 
     @Query(value = "select * from agent_chats where id = :id and user_id = :userId for update", nativeQuery = true)
-    fun findByIdAndUserIdForUpdate(id: String, userId: String): AgentChatEntity?
+    fun lockMine(id: String, userId: String): AgentChatEntity?
+
+    /** `idx_agent_chats_user_workspace_updated` 의 앞 두 열로 읽는다. */
+    @Query(
+        value = """
+        select * from agent_chats where user_id = :userId and workspace_id = :workspaceId order by id for update
+        """,
+        nativeQuery = true,
+    )
+    fun lockOwnedIn(userId: String, workspaceId: String): List<AgentChatEntity>
+
+    @Query(
+        value = "select * from agent_chats where workspace_id = :workspaceId order by id for update",
+        nativeQuery = true,
+    )
+    fun lockAllIn(workspaceId: String): List<AgentChatEntity>
+
+    @Query(value = "select * from agent_chats where user_id = :userId order by id for update", nativeQuery = true)
+    fun lockAllOf(userId: String): List<AgentChatEntity>
 
     @Query(value = "select id from agent_chats where id = :id for key share", nativeQuery = true)
     fun lockForKeyShare(id: String): String?
@@ -34,7 +52,7 @@ interface AgentChatJpaRepository : JpaRepository<AgentChatEntity, String> {
         """,
         nativeQuery = true,
     )
-    fun findAllOnlyAboutNoteForUpdate(noteId: String, projectId: String): List<AgentChatEntity>
+    fun lockOnlyAboutNote(noteId: String, projectId: String): List<AgentChatEntity>
 
     /**
      * 정렬이 참이 되는 자리다. 목록이 `updated_at` 역순인데 메시지도 턴도 다른 표라,

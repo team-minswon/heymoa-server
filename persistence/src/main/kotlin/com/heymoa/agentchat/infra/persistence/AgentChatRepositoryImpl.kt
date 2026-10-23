@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.infra.persistence
 
+import com.heymoa.agentchat.application.AgentChatDeletionTarget
 import com.heymoa.agentchat.application.AgentChatRepository
 import com.heymoa.agentchat.domain.AgentChat
 import org.springframework.data.repository.findByIdOrNull
@@ -26,13 +27,16 @@ class AgentChatRepositoryImpl(private val jpaRepository: AgentChatJpaRepository)
     override fun findByIdAndUserId(id: String, userId: String): AgentChat? =
         jpaRepository.findByIdAndUserId(id, userId)?.toDomain()
 
-    override fun findByIdAndUserIdForUpdate(id: String, userId: String): AgentChat? =
-        jpaRepository.findByIdAndUserIdForUpdate(id, userId)?.toDomain()
-
     override fun lockForKeyShare(id: String): Boolean = jpaRepository.lockForKeyShare(id) != null
 
-    override fun findAllOnlyAboutNoteForUpdate(noteId: String, projectId: String): List<AgentChat> =
-        jpaRepository.findAllOnlyAboutNoteForUpdate(noteId, projectId).map { it.toDomain() }
+    /** 고르는 규칙은 [AgentChatDeletionTarget] 이 정본이다. 잠금은 모두 id 순 `FOR UPDATE` 다. */
+    override fun lockForDeletion(target: AgentChatDeletionTarget): List<AgentChat> = when (target) {
+        is AgentChatDeletionTarget.One -> listOfNotNull(jpaRepository.lockMine(target.chatId, target.userId))
+        is AgentChatDeletionTarget.OnlyAboutNote -> jpaRepository.lockOnlyAboutNote(target.noteId, target.projectId)
+        is AgentChatDeletionTarget.OwnedIn -> jpaRepository.lockOwnedIn(target.userId, target.workspaceId)
+        is AgentChatDeletionTarget.AllIn -> jpaRepository.lockAllIn(target.workspaceId)
+        is AgentChatDeletionTarget.AllOf -> jpaRepository.lockAllOf(target.userId)
+    }.map { it.toDomain() }
 
     override fun deleteAll(ids: Collection<String>) {
         if (ids.isNotEmpty()) jpaRepository.deleteAllByIdInBatch(ids)

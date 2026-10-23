@@ -10,9 +10,7 @@ interface UserDataPurgePort {
     /** 정리 대상이면(탈퇴했고 아직 안 끝났으면) 사용자 행을 잠그고 true. */
     fun lockUnpurged(userId: String): Boolean
 
-    fun chatIds(userId: String): List<String>
-
-    /** 남은 개인 행을 지우고 정리 끝 시각을 적는다. */
+    /** 남은 개인 행(채팅 밖)을 지우고 정리 끝 시각을 적는다. 채팅은 부르는 쪽이 먼저 지운다. */
     fun purge(userId: String, now: Instant)
 
     /** [since] 전에 탈퇴했는데 정리가 안 끝났고 진행 중인 USER_DELETED 행도 없는 사용자. */

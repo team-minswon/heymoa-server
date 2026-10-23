@@ -147,6 +147,8 @@ sequenceDiagram
 
 삭제가 커밋된 뒤에 새 부작용이 시작되는 일은 없습니다. 「의도 기록 뒤 삭제」는 이미 내보낸 것을 지운 것과 같게 다룹니다 — 합본은 즉시 정리가 지워 서명 URL이 404가 됩니다.
 
+**에이전트 대화를 지우는 길은 `AgentChatDeletionHandler` 하나입니다(APP-1415).** 직접 삭제·노트 삭제·나가기·추방·탈퇴·워크스페이스 삭제가 모두 이것을 지나 하위 행(CASCADE)·도는 턴 취소 키·`CHAT_DELETED` 아웃박스·`chats.changed` 힌트를 같게 처리합니다. 무엇을 지울지는 `AgentChatDeletionTarget` 에 대상을 더하고, 낮은 층(워크스페이스·탈퇴)은 `AgentChatPurgePort` 로 부릅니다. `agent_chats` 를 원시 SQL 로 지우거나 `CHAT_DELETED` 를 따로 쓰지 않습니다.
+
 ## 회의 검토본 확정은 프로젝트 소속입니다
 
 확정(`ApproveMeetingReviewHandler`)은 한 `REPEATABLE_READ` 트랜잭션에서 분석의 검토본을 읽고 프로젝트 지식을 쓰고 승인을 기록하고 이벤트를 발행합니다. 프로젝트 → 분석이라 허용 방향이라 포트로 가르지 않고, 단위(`UNITS`)로 묶지도 않으며, 소속은 프로젝트입니다. 반대 방향(분석 → 프로젝트)은 분석이 소유한 포트(`ProjectKnowledgeReader`·`ProjectAnalysisExpiryRecorder`)와 공용 `ProjectReader`로 풀고 구현은 프로젝트가 가집니다. 포트 구현은 호출자의 트랜잭션에 참여하므로 격리 수준과 스냅샷이 그대로입니다.
