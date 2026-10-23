@@ -47,20 +47,20 @@ class PausedMeetingReminderEmailContent(private val templateEngine: SpringTempla
         "",
         "워크스페이스: ${singleLine(email.workspaceName)}",
         "회의: ${singleLine(email.noteTitle)}",
-        "중지한 시각: ${PausedMeetingMailText.at(email.pausedAt)}",
+        "일시정지한 시각: ${PausedMeetingMailText.at(email.pausedAt)}",
         "",
         "$ACTION_LABEL: ${email.noteUrl}",
     ).joinToString("\n") + "\n\n" + MailLayout.textFooter(footer(email))
 
     /** 받은편지함 미리보기. 예고한 회의는 예정 줄을 먼저 쓴다. */
     fun preheader(email: PausedMeetingReminderEmail): String {
-        val since = "${PausedMeetingMailText.at(email.pausedAt)}부터 중지 상태입니다"
+        val since = "${PausedMeetingMailText.at(email.pausedAt)}부터 일시정지 상태입니다"
         return email.autoEndAt?.let { "${autoEndLine(it)} $since." } ?: "$since(${email.idleDays}일째)."
     }
 
-    private fun heading(email: PausedMeetingReminderEmail) = "회의가 ${email.idleDays}일째 중지 상태입니다"
+    private fun heading(email: PausedMeetingReminderEmail) = "회의가 ${email.idleDays}일째 일시정지 상태입니다"
 
-    private fun autoEndLine(at: Instant) = "계속 중지 상태라면 ${PausedMeetingMailText.at(at)} 이후 자동 종료될 예정입니다."
+    private fun autoEndLine(at: Instant) = "계속 일시정지 상태라면 ${PausedMeetingMailText.at(at)} 이후 자동 종료될 예정입니다."
 
     private fun footer(email: PausedMeetingReminderEmail) =
         MailFooter.Optional(email.unsubscribe.pageUrl, email.settingsUrl, PausedMeetingMailText.KIND_NOTICE)
@@ -109,17 +109,18 @@ class MeetingAutoEndNoticeEmailContent(private val templateEngine: SpringTemplat
         "",
         "워크스페이스: ${singleLine(email.workspaceName)}",
         "회의: ${singleLine(email.noteTitle)}",
-        "중지한 시각: ${PausedMeetingMailText.at(email.pausedAt)}",
+        "일시정지한 시각: ${PausedMeetingMailText.at(email.pausedAt)}",
         "종료한 시각: ${PausedMeetingMailText.at(email.endedAt)}",
         "",
         "${PausedMeetingReminderEmailContent.ACTION_LABEL}: ${email.noteUrl}",
         AFTER_ACTION,
     ).joinToString("\n") + "\n\n" + MailLayout.textFooter(footer(email))
 
-    fun preheader(email: MeetingAutoEndNoticeEmail) = "마지막 중지 후 ${email.businessDays}영업일이 지나 회의를 자동으로 종료하고 분석을 시작했습니다."
+    fun preheader(email: MeetingAutoEndNoticeEmail) =
+        "마지막 일시정지 후 ${email.businessDays}영업일이 지나 회의를 자동으로 종료하고 분석을 시작했습니다."
 
     private fun body(email: MeetingAutoEndNoticeEmail) =
-        "마지막 중지 후 ${email.businessDays}영업일이 지나 아래 회의를 자동으로 종료하고 분석을 시작했습니다."
+        "마지막 일시정지 후 ${email.businessDays}영업일이 지나 아래 회의를 자동으로 종료하고 분석을 시작했습니다."
 
     private fun footer(email: MeetingAutoEndNoticeEmail) =
         MailFooter.Optional(email.unsubscribe.pageUrl, email.settingsUrl, PausedMeetingMailText.KIND_NOTICE)
@@ -134,7 +135,7 @@ class MeetingAutoEndNoticeEmailContent(private val templateEngine: SpringTemplat
 /** 두 메일이 함께 쓰는 문구. */
 object PausedMeetingMailText {
     /** 선택 메일 푸터의 종류 설명. 리마인더와 안내가 한 설정 항목이라 같은 문장이다. */
-    const val KIND_NOTICE = "중지된 회의를 알려 드리는 HeyMoa 메일입니다."
+    const val KIND_NOTICE = "일시정지된 회의를 알려 드리는 HeyMoa 메일입니다."
 
     fun at(instant: Instant): String = MailLayout.at(instant)
 }

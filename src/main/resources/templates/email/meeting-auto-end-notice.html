@@ -8,13 +8,13 @@
 <div th:fragment="mailBody">
   <h1 class="mail-ink" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:24px;line-height:1.4;font-weight:400;color:#0c0a09">회의를 자동으로 종료했습니다</h1>
   <p class="mail-text" style="margin:12px 0 0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.75;color:#44403c"
-     th:text="${summary}">마지막 중지 후 3영업일이 지나 아래 회의를 자동으로 종료하고 분석을 시작했습니다.</p>
+     th:text="${summary}">마지막 일시정지 후 3영업일이 지나 아래 회의를 자동으로 종료하고 분석을 시작했습니다.</p>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
     <tr><td style="padding-top:24px">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="mail-line" style="border-top:1px solid #e7e5e4">
         <tr th:replace="~{email/paused-meeting-rows :: row('워크스페이스', ${workspaceName}, false)}"></tr>
         <tr th:replace="~{email/paused-meeting-rows :: row('회의', ${noteTitle}, false)}"></tr>
-        <tr th:replace="~{email/paused-meeting-rows :: row('중지한 시각', ${pausedAt}, true)}"></tr>
+        <tr th:replace="~{email/paused-meeting-rows :: row('일시정지한 시각', ${pausedAt}, true)}"></tr>
         <tr th:replace="~{email/paused-meeting-rows :: row('종료한 시각', ${endedAt}, true)}"></tr>
       </table>
     </td></tr>

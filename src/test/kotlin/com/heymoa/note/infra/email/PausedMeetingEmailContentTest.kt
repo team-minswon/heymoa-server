@@ -63,17 +63,17 @@ class PausedMeetingEmailContentTest :
             it("예고된 회의는 확정한 날짜·시각이 든 예정 줄 한 줄을 싣는다") {
                 val html = reminderContent.html(reminder())
 
-                html shouldContain "회의가 1일째 중지 상태입니다"
-                html shouldContain "계속 중지 상태라면 <span style=\"white-space:nowrap\">10월 23일(금) 오후 4시 20분</span> 이후"
+                html shouldContain "회의가 1일째 일시정지 상태입니다"
+                html shouldContain "계속 일시정지 상태라면 <span style=\"white-space:nowrap\">10월 23일(금) 오후 4시 20분</span> 이후"
                 reminderContent.preheader(reminder()) shouldBe
-                    "계속 중지 상태라면 10월 23일(금) 오후 4시 20분 이후 자동 종료될 예정입니다. 10월 20일(화) 오후 4시 20분부터 중지 상태입니다."
+                    "계속 일시정지 상태라면 10월 23일(금) 오후 4시 20분 이후 자동 종료될 예정입니다. 10월 20일(화) 오후 4시 20분부터 일시정지 상태입니다."
             }
             it("예고하지 않은 회의에는 예정 줄이 없다") {
                 val html = reminderContent.html(reminder(autoEndAt = null))
 
                 html shouldNotContain "자동 종료될"
                 reminderContent.text(reminder(autoEndAt = null)) shouldNotContain "자동 종료"
-                reminderContent.preheader(reminder(autoEndAt = null)) shouldBe "10월 20일(화) 오후 4시 20분부터 중지 상태입니다(1일째)."
+                reminderContent.preheader(reminder(autoEndAt = null)) shouldBe "10월 20일(화) 오후 4시 20분부터 일시정지 상태입니다(1일째)."
             }
             it("선택 메일 푸터에 종류 설명과 알림 설정·수신거부 링크를 단다 — 수신거부 링크에는 UTM 이 없다") {
                 val html = reminderContent.html(reminder())
@@ -107,7 +107,7 @@ class PausedMeetingEmailContentTest :
 
                 noticeContent.subject(notice) shouldBe "[HeyMoa] \"주간 제품 회의\" 회의를 자동으로 종료했습니다"
                 html shouldContain "회의를 자동으로 종료했습니다"
-                html shouldContain "마지막 중지 후 3영업일이 지나 아래 회의를 자동으로 종료하고 분석을 시작했습니다."
+                html shouldContain "마지막 일시정지 후 3영업일이 지나 아래 회의를 자동으로 종료하고 분석을 시작했습니다."
                 html shouldContain "종료된 회의에는 이어서 녹음할 수 없습니다."
                 html shouldContain "10월 23일(금) 오후 4시 20분"
             }
