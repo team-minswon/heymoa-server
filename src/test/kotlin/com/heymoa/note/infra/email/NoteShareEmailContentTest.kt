@@ -58,7 +58,9 @@ class NoteShareEmailContentTest :
             val rendered = content.render(email("확인 부탁드립니다"))
 
             rendered.html!! shouldContain "max-width:480px"
-            rendered.html!! shouldNotContain "<a "
+            // 링크는 로고와 푸터 맨 아래 사이트 줄뿐이다
+            Regex("""<a href="([^"]*)"""").findAll(rendered.html!!).map { it.groupValues[1] }.toList() shouldBe
+                listOf("https://heymoa.app", "https://heymoa.app")
             rendered.html!! shouldNotContain "<v:roundrect"
             listOf(MailLayout.NO_REPLY_NOTICE, MailLayout.REQUIRED_NOTICE, MailLayout.UNSUBSCRIBE_LABEL)
                 .forEach { (rendered.html + rendered.text) shouldNotContain it }
