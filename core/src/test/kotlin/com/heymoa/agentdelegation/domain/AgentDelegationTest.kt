@@ -9,7 +9,13 @@ class AgentDelegationTest :
     DescribeSpec({
         val createdAt = Instant.parse("2026-10-01T00:00:00Z")
 
-        fun delegation() = AgentDelegation.create("0HZX2K7M9Q4AB", "0HZX2K7M9Q4AA", "노트북 Claude Code", createdAt)
+        fun delegation() = AgentDelegation.create(
+            "0HZX2K7M9Q4AB",
+            "0HZX2K7M9Q4AA",
+            "노트북 Claude Code",
+            createdAt,
+            AgentCredentialKind.PERSONAL_TOKEN,
+        )
 
         describe("만료는") {
             it("쓴 적이 없으면 만든 시각부터 90일째에 온다") {

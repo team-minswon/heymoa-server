@@ -27,6 +27,7 @@ class ChangeWorkspaceAgentAccessService(
     private val workspaceAccessHandler: WorkspaceAccessHandler,
     private val workspaceRepository: WorkspaceRepository,
     private val delegationRepository: AgentDelegationRepository,
+    private val revocation: AgentDelegationRevocationHandler,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -48,12 +49,8 @@ class ChangeWorkspaceAgentAccessService(
     }
 
     private fun revokeAll(workspaceId: String): Int {
-        val now = clock.instant()
         val unrevoked = delegationRepository.findUnrevokedByWorkspaceIdForUpdate(workspaceId)
-        unrevoked.forEach {
-            it.revoke(AgentDelegationRevokeReason.AGENT_ACCESS_DISABLED, now)
-            delegationRepository.save(it)
-        }
+        revocation.revoke(unrevoked, AgentDelegationRevokeReason.AGENT_ACCESS_DISABLED, clock.instant())
         return unrevoked.size
     }
 }

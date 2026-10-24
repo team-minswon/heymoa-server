@@ -1,5 +1,6 @@
 package com.heymoa.agentdelegation.application
 
+import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
@@ -30,6 +31,7 @@ class ResolveAgentDelegationHandlerTest :
             null,
             now.minus(Duration.ofDays(1)),
             now.minus(Duration.ofDays(1)),
+            AgentCredentialKind.PERSONAL_TOKEN,
         )
 
         beforeEach {

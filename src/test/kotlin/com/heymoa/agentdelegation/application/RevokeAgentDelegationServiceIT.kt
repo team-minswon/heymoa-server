@@ -1,6 +1,7 @@
 package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.application.exception.AgentDelegationNotFoundException
+import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.AgentDelegationStore
@@ -9,6 +10,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Instant
 
 class RevokeAgentDelegationServiceIT(
@@ -16,8 +18,36 @@ class RevokeAgentDelegationServiceIT(
     private val revokeAgentDelegationService: RevokeAgentDelegationService,
     private val resolveAgentDelegationHandler: ResolveAgentDelegationHandler,
     private val delegationStore: AgentDelegationStore,
+    private val getAgentDelegations: GetAgentDelegationsService,
     private val fixtures: Fixtures,
+    private val jdbc: JdbcTemplate,
 ) : AbstractIntegrationTest() {
+    @Test
+    fun `회수하면 자격과 인가 기록이 지워지고 위임은 끊긴 연결로 목록에 남는다`() {
+        val workspace = fixtures.workspace()
+        val member = fixtures.addMember(workspace)
+        val personal = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
+        val authorizationId = java.util.UUID.randomUUID().toString()
+        val oauth = fixtures.oauthDelegation(member.id!!, workspace.id!!, authorizationId = authorizationId)
+
+        revokeAgentDelegationService(member.id!!, personal.delegation.delegationId)
+        revokeAgentDelegationService(member.id!!, oauth.id!!)
+
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM agent_credentials WHERE delegation_id IN (?, ?)",
+                Int::class.java,
+                personal.delegation.delegationId,
+                oauth.id,
+            ),
+        ).isZero()
+        assertThat(getAgentDelegations(member.id!!).map { it.delegationId to it.credentialKind })
+            .containsExactlyInAnyOrder(
+                personal.delegation.delegationId to AgentCredentialKind.PERSONAL_TOKEN,
+                oauth.id!! to AgentCredentialKind.OAUTH,
+            )
+    }
+
     @Test
     fun `회수하면 그 토큰으로 위임을 찾을 수 없다`() {
         val workspace = fixtures.workspace()

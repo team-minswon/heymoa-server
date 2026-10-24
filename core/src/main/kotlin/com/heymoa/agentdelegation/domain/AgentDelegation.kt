@@ -26,6 +26,11 @@ class AgentDelegation private constructor(
     revokeReason: AgentDelegationRevokeReason?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    /**
+     * 무엇으로 증명하는 연결인가. 자격([AgentCredential])과 같은 값이지만 회수하면 자격 행을 지우므로(APP-1420) 목록이 끊긴 연결의
+     * 종류를 보이려고 여기 둔다. 한 번 정하면 바뀌지 않는다.
+     */
+    val credentialKind: AgentCredentialKind,
 ) {
     /** 화면의 「최근 사용」. 쓴 적이 없으면 null 이다. [TOUCH_INTERVAL] 보다 촘촘하게는 갱신하지 않는다. */
     var lastUsedAt: Instant? = lastUsedAt
@@ -71,7 +76,13 @@ class AgentDelegation private constructor(
 
         val TOUCH_INTERVAL: Duration = Duration.ofHours(1)
 
-        fun create(userId: String, workspaceId: String, name: String, now: Instant): AgentDelegation {
+        fun create(
+            userId: String,
+            workspaceId: String,
+            name: String,
+            now: Instant,
+            credentialKind: AgentCredentialKind,
+        ): AgentDelegation {
             val trimmed = name.trim()
             require(trimmed.isNotEmpty() && trimmed.length <= MAX_NAME_LENGTH)
             return AgentDelegation(
@@ -85,6 +96,7 @@ class AgentDelegation private constructor(
                 null,
                 Instant.EPOCH,
                 Instant.EPOCH,
+                credentialKind,
             )
         }
 
@@ -100,6 +112,7 @@ class AgentDelegation private constructor(
             revokeReason: AgentDelegationRevokeReason?,
             createdAt: Instant,
             updatedAt: Instant,
+            credentialKind: AgentCredentialKind,
         ): AgentDelegation = AgentDelegation(
             id,
             userId,
@@ -111,6 +124,7 @@ class AgentDelegation private constructor(
             revokeReason,
             createdAt,
             updatedAt,
+            credentialKind,
         )
     }
 }

@@ -35,7 +35,9 @@ class GetAgentDelegationsServiceIT(
         assertThat(listed.map { it.status })
             .containsExactly(AgentDelegationStatus.ACTIVE, AgentDelegationStatus.REVOKED)
         assertThat(listed[1].revokeReason).isEqualTo(AgentDelegationRevokeReason.USER)
-        assertThat(listed.map { it.tokenHint }).containsExactly(newer.delegation.tokenHint, older.delegation.tokenHint)
+        // 끊으면 자격이 지워져 토큰 앞자리도 사라진다(APP-1420). 종류는 남는다
+        assertThat(listed.map { it.tokenHint }).containsExactly(newer.delegation.tokenHint, null)
+        assertThat(listed[1].credentialKind).isEqualTo(older.delegation.credentialKind)
     }
 
     /** APP-886: OAuth 동의로 만든 연결도 같은 목록에 종류와 함께 보인다. 개인 토큰이 없으니 앞자리도 없다. */

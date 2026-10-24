@@ -18,6 +18,7 @@ import java.time.Clock
 class RevokeWorkspaceAgentDelegationService(
     private val workspaceAccessHandler: WorkspaceAccessHandler,
     private val repository: AgentDelegationRepository,
+    private val revocation: AgentDelegationRevocationHandler,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -30,8 +31,7 @@ class RevokeWorkspaceAgentDelegationService(
             ?: throw AgentDelegationNotFoundException()
         val now = clock.instant()
         if (!delegation.isActive(now)) return
-        delegation.revoke(AgentDelegationRevokeReason.ADMIN, now)
-        repository.save(delegation)
+        revocation.revoke(listOf(delegation), AgentDelegationRevokeReason.ADMIN, now)
         log.info(
             "관리자 외부 에이전트 위임 회수 완료: userId={}, targetUserId={}, workspaceId={}, delegationId={}, reason=admin",
             userId,
