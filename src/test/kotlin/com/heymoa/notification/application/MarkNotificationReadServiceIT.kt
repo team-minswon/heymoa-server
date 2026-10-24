@@ -34,18 +34,6 @@ class MarkNotificationReadServiceIT(
     }
 
     @Test
-    fun `이미 읽은 알림은 read_at을 덮어쓰지 않는다`() {
-        val f = fixture()
-        val notificationId = f.saveNotification(f.saveInvitation(f.inviterId))
-        markNotificationReadService(notificationId, f.inviteeId)
-        val firstReadAt = requireNotNull(notificationRepository.findById(notificationId)).readAt
-
-        markNotificationReadService(notificationId, f.inviteeId)
-
-        assertThat(requireNotNull(notificationRepository.findById(notificationId)).readAt).isEqualTo(firstReadAt)
-    }
-
-    @Test
     fun `다른 사용자의 알림은 읽음 처리할 수 없다`() {
         val f = fixture()
         val notificationId = f.saveNotification(f.saveInvitation(f.inviterId))

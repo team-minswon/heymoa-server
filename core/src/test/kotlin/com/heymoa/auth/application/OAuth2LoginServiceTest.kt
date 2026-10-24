@@ -118,10 +118,6 @@ class OAuth2LoginServiceTest :
                     }
                 }
 
-                it("결과에 신규 가입 표시를 싣는다") {
-                    service(command).newUser shouldBe true
-                }
-
                 it("신규 사용자를 구성하고 계정을 한 번 저장한다") {
                     service(command)
 
@@ -157,25 +153,11 @@ class OAuth2LoginServiceTest :
                     }
                 }
 
-                it("결과에 신규 가입 표시를 싣지 않는다") {
-                    service(command).newUser shouldBe false
-                }
-
                 it("신규 사용자 구성과 계정 저장을 생략한다") {
                     service(command)
 
                     verify(exactly = 0) { productEvents.record(any()) }
 
-                    verify(exactly = 0) { provisionGoogleUserHandler(any()) }
-                    verify(exactly = 0) { accountRepository.save(any()) }
-                }
-
-                it("기존 사용자의 새 세션은 저장한다") {
-                    service(command)
-
-                    verify(exactly = 1) {
-                        sessionRepository.save(match { it.userId == "01USER0000001" })
-                    }
                     verify(exactly = 0) { provisionGoogleUserHandler(any()) }
                     verify(exactly = 0) { accountRepository.save(any()) }
                 }

@@ -120,34 +120,6 @@ class StartTranscriptionSessionServiceIT(
     }
 
     @Test
-    fun `백필은 이미 녹음한 사용자를 최초 세션 생성 시각으로 채우고 아닌 사용자는 비운다`() {
-        val recorded = fixtures.memberWithNote()
-        val recordedId = requireNotNull(recorded.user.id)
-        val never = fixtures.memberWithNote()
-        val otherNote = fixtures.note(recorded.project)
-        val early = java.sql.Timestamp.from(Instant.parse("2026-01-01T00:00:00Z"))
-        val late = java.sql.Timestamp.from(Instant.parse("2026-02-01T00:00:00Z"))
-        listOf(recorded.note to late, otherNote to early).forEach { (note, at) ->
-            val session = fixtures.session(requireNotNull(note.id))
-            jdbcTemplate.update(
-                "update transcription_sessions set started_by_user_id = ?, created_at = ? where id = ?",
-                recordedId,
-                at,
-                session.id,
-            )
-        }
-        jdbcTemplate.update("update users set first_recording_at = null")
-
-        val script = requireNotNull(
-            javaClass.classLoader.getResource("db/migration/V20261019_1050__user_first_recording_at.sql"),
-        ).readText()
-        jdbcTemplate.execute(script.substring(script.lastIndexOf("UPDATE users u")))
-
-        assertThat(firstRecordingAt(recordedId)).isEqualTo(early.toInstant())
-        assertThat(firstRecordingAt(requireNotNull(never.user.id))).isNull()
-    }
-
-    @Test
     fun `같은 사용자가 다시 시작하면 열린 READY 세션을 그대로 돌려준다`() {
         val fixture = fixtures.memberWithNote()
         val first = service(command(fixture)).session

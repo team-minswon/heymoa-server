@@ -22,6 +22,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class EndMeetingServiceIT : EndMeetingServiceITBase() {
+    /** data class 동등이라 감사 시각도 DB 가 저장한 그대로(마이크로초)인지까지 본다 (APP-978). */
     @Test
     fun `종료 응답은 직후 노트 조회와 같은 값을 돌려준다`() {
         val fixture = fixtures.memberWithNote()
@@ -37,24 +38,8 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
         assertThat(ended.meetingEndedAt).isNotNull()
     }
 
-    /** 도메인 모델이 영속 엔티티를 쥐지 않아도 응답의 감사 시각이 DB 가 저장한 그대로(마이크로초)여야 직후 GET 과 맞는다 (APP-978). */
     @Test
-    fun `종료 응답의 갱신 시각은 직후 조회한 노트의 갱신 시각과 같다`() {
-        val fixture = fixtures.memberWithNote()
-        startAndPause(fixture)
-        val userId = requireNotNull(fixture.user.id)
-        val noteId = requireNotNull(fixture.note.id)
-
-        val ended = service(userId, noteId)
-        val reloaded = getNoteService(userId, noteId)
-
-        assertThat(ended.updatedAt).isEqualTo(reloaded.updatedAt)
-        assertThat(ended.updatedAt).isEqualTo(ended.updatedAt.truncatedTo(ChronoUnit.MICROS))
-        assertThat(ended.createdAt).isEqualTo(reloaded.createdAt)
-    }
-
-    @Test
-    fun `회의를 종료하면 종료 시각이 상태와 함께 기록된다`() {
+    fun `회의를 종료하면 종료 시각과 함께 ENDED가 되고 종료 이벤트를 발행한다`() {
         val fixture = fixtures.memberWithNote()
         startAndPause(fixture)
         assertThat(findNote(fixture).meetingEndedAt).isNull()
@@ -66,6 +51,8 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
         assertThat(
             note.meetingEndedAt,
         ).isCloseTo(clock.instant(), org.assertj.core.api.Assertions.within(10, ChronoUnit.SECONDS))
+        assertThat(applicationEvents.stream(NoteMeetingEndedEvent::class.java).map { it.noteId })
+            .containsExactly(fixture.note.id)
     }
 
     /**
@@ -82,18 +69,6 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
             .isInstanceOf(MeetingRecordingException::class.java)
 
         assertUntouchedWhileRecording(fixture, session)
-    }
-
-    @Test
-    fun `회의를 종료하면 노트가 ENDED가 되고 종료 이벤트를 발행한다`() {
-        val fixture = fixtures.memberWithNote()
-        startAndPause(fixture)
-
-        service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
-
-        assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
-        assertThat(applicationEvents.stream(NoteMeetingEndedEvent::class.java).map { it.noteId })
-            .containsExactly(fixture.note.id)
     }
 
     @Test

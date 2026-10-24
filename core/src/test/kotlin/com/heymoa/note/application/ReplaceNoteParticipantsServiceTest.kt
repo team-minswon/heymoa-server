@@ -68,48 +68,7 @@ class ReplaceNoteParticipantsServiceTest :
         }
 
         describe("참여자를 교체하면") {
-            // **이 세 개가 APP-480 의 회귀 방어다.** 남는 사람의 참여 기록 행을 지우면
-            // speaker_assignments 가 ON DELETE CASCADE 로 함께 사라져 화자 매핑이 풀린다.
-            it("이미 있는 사람은 건드리지 않고 새로 들어온 사람만 넣는다") {
-                currentIs(MEMBER_ID)
-                val saved = slot<List<NoteParticipant>>()
-                every { participantRepository.saveAll(capture(saved)) } returns emptyList()
-
-                service(ReplaceNoteParticipantsCommand(CALLER_ID, NOTE_ID, listOf(MEMBER_ID, CALLER_ID)))
-
-                saved.captured.map { it.userId } shouldBe listOf(CALLER_ID)
-                verify(exactly = 0) { participantRepository.deleteAllByNoteIdAndUserIdIn(any(), any()) }
-            }
-
-            it("빠진 사람의 행만 지우고 남는 사람은 건드리지 않는다") {
-                currentIs(MEMBER_ID, CALLER_ID)
-
-                service(ReplaceNoteParticipantsCommand(CALLER_ID, NOTE_ID, listOf(MEMBER_ID)))
-
-                verify(exactly = 1) { participantRepository.deleteAllByNoteIdAndUserIdIn(NOTE_ID, setOf(CALLER_ID)) }
-                verify(exactly = 0) { participantRepository.saveAll(any()) }
-            }
-
-            it("목록이 그대로면 아무 행도 지우거나 넣지 않는다") {
-                currentIs(MEMBER_ID, CALLER_ID)
-
-                service(ReplaceNoteParticipantsCommand(CALLER_ID, NOTE_ID, listOf(CALLER_ID, MEMBER_ID)))
-
-                verify(exactly = 0) { participantRepository.deleteAllByNoteIdAndUserIdIn(any(), any()) }
-                verify(exactly = 0) { participantRepository.saveAll(any()) }
-            }
-
-            it("한 명을 빼고 한 명을 넣으면 각각 그 사람만 대상으로 부른다") {
-                currentIs(MEMBER_ID)
-                val saved = slot<List<NoteParticipant>>()
-                every { participantRepository.saveAll(capture(saved)) } returns emptyList()
-
-                service(ReplaceNoteParticipantsCommand(CALLER_ID, NOTE_ID, listOf(CALLER_ID)))
-
-                saved.captured.map { it.userId } shouldBe listOf(CALLER_ID)
-                verify(exactly = 1) { participantRepository.deleteAllByNoteIdAndUserIdIn(NOTE_ID, setOf(MEMBER_ID)) }
-            }
-
+            // APP-480 회귀(남는 사람의 행을 지우면 화자 매핑이 CASCADE 로 풀림)는 ReplaceNoteParticipantsServiceIT 가 DB 로 본다.
             it("요청한 목록을 그대로 돌려준다") {
                 every { participantHandler.resolve(NOTE_ID) } returns listOf(
                     NoteParticipantInfo(

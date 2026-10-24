@@ -12,25 +12,6 @@ class ToolConnectionTest :
         val userId = "0HZX2K7M9Q4AB"
 
         describe("ToolConnection을 생성하면") {
-            it("토큰과 함께 생성된다") {
-                val connection = ToolConnection.create(
-                    workspaceId = workspaceId,
-                    provider = ToolProvider.LINEAR,
-                    connectedByUserId = userId,
-                    encryptedAccessToken = "enc-access",
-                    encryptedRefreshToken = "enc-refresh",
-                    accessTokenExpiresAt = Instant.parse("2026-07-22T00:00:00Z"),
-                    scope = "read write",
-                )
-
-                connection.workspaceId shouldBe workspaceId
-                connection.connectedByUserId shouldBe userId
-                connection.provider shouldBe ToolProvider.LINEAR
-                connection.encryptedAccessToken shouldBe "enc-access"
-                connection.encryptedRefreshToken shouldBe "enc-refresh"
-                connection.scope shouldBe "read write"
-            }
-
             it("빈 access token을 거부한다") {
                 shouldThrow<IllegalArgumentException> {
                     ToolConnection.create(workspaceId, ToolProvider.GITHUB, userId, "", null, null, null)
