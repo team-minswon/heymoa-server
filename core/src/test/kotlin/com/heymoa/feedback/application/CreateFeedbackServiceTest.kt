@@ -3,7 +3,6 @@ package com.heymoa.feedback.application
 import com.heymoa.feedback.application.exception.FeedbackRateLimitedException
 import com.heymoa.feedback.domain.Feedback
 import com.heymoa.feedback.domain.FeedbackKind
-import com.heymoa.user.application.UserRepository
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -19,8 +18,7 @@ class CreateFeedbackServiceTest :
     DescribeSpec({
         val repository = mockk<FeedbackRepository>()
         val rateLimit = mockk<FeedbackRateLimitPort>()
-        val users = mockk<UserRepository>(relaxed = true)
-        val service = CreateFeedbackService(repository, rateLimit, users)
+        val service = CreateFeedbackService(repository, rateLimit)
 
         describe("문의를 접수하면") {
             it("앞뒤 공백을 지우고 저장한다") {
@@ -51,7 +49,7 @@ class CreateFeedbackServiceTest :
                 every { rateLimit.trySubmit(USER_ID, 5, Feedback.RATE_WINDOW) } returns false
 
                 shouldThrow<FeedbackRateLimitedException> {
-                    CreateFeedbackService(blocked, rateLimit, users)(USER_ID, FeedbackKind.OTHER, "안녕하세요")
+                    CreateFeedbackService(blocked, rateLimit)(USER_ID, FeedbackKind.OTHER, "안녕하세요")
                 }
                 verify(exactly = 0) { blocked.save(any()) }
             }
