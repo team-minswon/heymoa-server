@@ -5,6 +5,7 @@ import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.DeleteAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.GetAgentChatsService
+import com.heymoa.agentchat.application.RenameAgentChatService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.SendAgentChatMessageService
 import com.heymoa.agentchat.presentation.api.dto.AgentChatMessagesResponse
@@ -12,6 +13,7 @@ import com.heymoa.agentchat.presentation.api.dto.AgentChatResponse
 import com.heymoa.agentchat.presentation.api.dto.AgentChatTurnStartedResponse
 import com.heymoa.agentchat.presentation.api.dto.AgentChatsResponse
 import com.heymoa.agentchat.presentation.api.dto.CreateAgentChatRequest
+import com.heymoa.agentchat.presentation.api.dto.RenameAgentChatRequest
 import com.heymoa.agentchat.presentation.api.dto.ResolveToolApprovalRequest
 import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
 import com.heymoa.common.presentation.api.response.AppResponse
@@ -25,6 +27,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -45,6 +48,7 @@ class AgentChatController(
     private val resolveToolApprovalService: ResolveToolApprovalService,
     private val cancelAgentChatTurnService: CancelAgentChatTurnService,
     private val deleteAgentChatService: DeleteAgentChatService,
+    private val renameAgentChatService: RenameAgentChatService,
 ) {
     /** 컬렉션은 소유자 아래 중첩한다. 요청 본문에 `workspaceId` 가 없다 — 경로가 말한다. */
     @PostMapping("/v1/workspaces/{workspaceId}/agent-chats")
@@ -120,6 +124,20 @@ class AgentChatController(
     fun delete(@AuthenticationPrincipal principal: UserPrincipal, @PathVariable chatId: String): ResponseEntity<Unit> {
         deleteAgentChatService(principal.userId, chatId)
         return ResponseEntity.noContent().build()
+    }
+
+    /**
+     * 내 대화의 이름을 바꾼다(APP-1431). 바꾼 뒤로는 첫 질문·AI 제목이 덮지 않는다. 같은 이름이면 그대로 200 이고, 목록 정렬 시각은
+     * 안 바뀐다. 없거나 남의 대화면 404.
+     */
+    @PatchMapping("/v1/agent-chats/{chatId}")
+    fun rename(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable chatId: String,
+        @Valid @RequestBody request: RenameAgentChatRequest,
+    ): ResponseEntity<AppResponse<AgentChatResponse>> {
+        val result = renameAgentChatService(principal.userId, chatId, request.title)
+        return ResponseEntity.ok(AppResponse.success(AgentChatResponse.from(result)))
     }
 
     @GetMapping("/v1/agent-chats/{chatId}/messages")

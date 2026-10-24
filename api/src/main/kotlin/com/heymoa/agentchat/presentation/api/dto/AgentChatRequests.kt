@@ -13,6 +13,13 @@ data class CreateAgentChatRequest(@field:TrimmedSize(max = AgentChat.MAX_TITLE_L
 }
 
 /**
+ * 이름 변경(APP-1431). 한 줄로 접고 양끝 공백을 걷은 뒤 1~100자다. 길이는 새 값에만 본다 — 지금 제목이 더 길어도 된다.
+ */
+data class RenameAgentChatRequest(
+    @field:NormalizedNotBlank @field:TrimmedSize(max = AgentChat.MAX_NAMED_TITLE_LENGTH) val title: String,
+)
+
+/**
  * 한 턴. 스코프가 여기 실린다 — 대화가 아니라 메시지가 갖는다.
  *
  * 배열이 원본이다. 그래서 사용자가 본문을 어떻게 편집해도 계약이 안 깨진다.

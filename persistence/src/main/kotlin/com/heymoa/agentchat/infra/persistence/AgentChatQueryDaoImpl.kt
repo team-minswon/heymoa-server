@@ -21,7 +21,7 @@ class AgentChatQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentCh
     ): AgentChatListPage {
         // 한 건 더 읽어 뒤에 더 있는지 안다.
         val rows = queryFactory
-            .select(QAgentChatRow(agentChat.id, agentChat.title, agentChat.updatedAt))
+            .select(QAgentChatRow(agentChat.id, agentChat.title, agentChat.titleSource, agentChat.updatedAt))
             .from(agentChat)
             // 순서가 계약이다 — `idx_agent_chats_user_workspace_updated_id` 와 같은 축이다.
             .where(
@@ -60,6 +60,7 @@ class AgentChatQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentCh
                 chatId = row.chatId,
                 // 엔티티가 `nullable = false` 라 절대 null 이 아니다 — 빈 값이면 "새 대화" 다.
                 title = row.title,
+                titleSource = row.titleSource,
                 updatedAt = row.updatedAt,
                 runningTurn = running[row.chatId]?.let { RunningTurn(it.turnId, it.status) },
             )

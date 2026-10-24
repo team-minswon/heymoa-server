@@ -39,12 +39,9 @@ class AgentChatTest :
                 AgentChat.create(userId, workspaceId, "   ").title shouldBe "새 대화"
             }
 
-            it("updateTitle로 바꾸고 빈 값은 기본값으로 되돌린다") {
-                val chat = AgentChat.create(userId, workspaceId, "원래")
-                chat.updateTitle("정리된 제목")
-                chat.title shouldBe "정리된 제목"
-                chat.updateTitle("  ")
-                chat.title shouldBe "새 대화"
+            it("직접 준 제목은 사용자 제목이고 없으면 기본값이다") {
+                AgentChat.create(userId, workspaceId, "원래").titleSource shouldBe AgentChatTitleSource.USER
+                AgentChat.create(userId, workspaceId, null).titleSource shouldBe AgentChatTitleSource.DEFAULT
             }
 
             it("제어문자를 공백으로 접는다") {
@@ -52,23 +49,31 @@ class AgentChatTest :
             }
 
             it("200자를 넘는 제목을 거부한다") {
-                val chat = AgentChat.create(userId, workspaceId, null)
-                shouldThrow<IllegalArgumentException> { chat.updateTitle("가".repeat(201)) }
+                shouldThrow<IllegalArgumentException> { AgentChat.create(userId, workspaceId, "가".repeat(201)) }
             }
         }
 
         describe("첫 질문으로 짓는 제목은") {
-            // 되돌리기가 자르기보다 먼저다. 뒤에 풀면 200자 경계에서 마커가 반쯤 잘린 채 남는다.
-            it("마커 표기를 풀어 이름만 남긴다") {
+            // 범위 이름으로 풀지 않고 뺀다(APP-1431). 남은 공백은 하나로 줄인다.
+            it("범위 칩을 빼고 질문 본문만 남긴다") {
                 val chat = AgentChat.create(userId, workspaceId, null)
-                chat.titleFromFirstQuestion("@[9월 킥오프](noteId:0HZX2K7M9Q4AC) 에서 뭐라고 했지")
-                chat.title shouldBe "9월 킥오프 에서 뭐라고 했지"
+                chat.titleFromFirstQuestion("@[9월 킥오프](noteId:0HZX2K7M9Q4AC)  에서 @[출시](projectId:0HZX2K7M9Q4AD) 뭐라고 했지")
+                chat.title shouldBe "에서 뭐라고 했지"
+                chat.titleSource shouldBe AgentChatTitleSource.QUESTION
             }
 
+            it("범위 칩만 있는 질문이면 새 대화로 남는다") {
+                val chat = AgentChat.create(userId, workspaceId, null)
+                chat.titleFromFirstQuestion("@[9월 킥오프](noteId:0HZX2K7M9Q4AC) ")
+                chat.title shouldBe "새 대화"
+                chat.titleSource shouldBe AgentChatTitleSource.DEFAULT
+            }
+
+            // 빼기가 자르기보다 먼저다. 뒤에 빼면 200자 경계에서 마커가 반쯤 잘린 채 남는다.
             it("마커가 200자 경계에 걸려도 반쯤 잘린 표기가 안 남는다") {
                 val chat = AgentChat.create(userId, workspaceId, null)
                 chat.titleFromFirstQuestion("가".repeat(190) + "@[회의](noteId:0HZX2K7M9Q4AC) 뒤")
-                chat.title shouldBe "가".repeat(190) + "회의 뒤"
+                chat.title shouldBe "가".repeat(190) + " 뒤"
             }
 
             it("한 줄로 접히고 상한을 넘으면 거절하지 않고 자른다") {

@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.agentchat.domain.AgentChatTitleSource
 import java.time.Instant
 
 interface AgentChatRepository {
@@ -30,4 +31,23 @@ interface AgentChatRepository {
      * 건드리는 것이 이것뿐이다.
      */
     fun touch(chatId: String, now: Instant)
+
+    /**
+     * 출처가 [onlyIfSourceIn] 일 때만 제목을 바꾼다(APP-1431). 첫 질문·AI 제목이 그 사이 사용자가 바꾼 이름을 덮지 않게 하는 자리다.
+     * 정렬 시각(`updated_at`)은 안 건드린다. 바꿨으면 true — 대화가 지워졌거나 출처가 달라졌으면 false.
+     */
+    fun replaceTitle(
+        chatId: String,
+        title: String,
+        source: AgentChatTitleSource,
+        onlyIfSourceIn: Collection<AgentChatTitleSource>,
+    ): Boolean
+
+    /** 사용자 이름 변경. 정렬 시각은 안 건드린다. 내 대화가 아니거나 없으면 false. */
+    fun rename(chatId: String, userId: String, title: String): Boolean
+
+    /**
+     * AI 제목 요청 표식을 찍는다. 아직 안 찍었고 출처가 자동 제목일 때만이다 — 대화당 요청은 한 번이다. 찍었으면 true.
+     */
+    fun markTitleAiRequested(chatId: String, now: Instant): Boolean
 }

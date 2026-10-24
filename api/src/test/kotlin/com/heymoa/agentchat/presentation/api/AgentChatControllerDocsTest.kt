@@ -8,6 +8,7 @@ import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.DeleteAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.GetAgentChatsService
+import com.heymoa.agentchat.application.RenameAgentChatService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.SendAgentChatMessageService
 import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
@@ -27,6 +28,7 @@ import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.domain.AgentChatTitleSource
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ApprovalCard
@@ -63,6 +65,7 @@ import org.springframework.restdocs.headers.HeaderDocumentation.headerWithName
 import org.springframework.restdocs.headers.HeaderDocumentation.responseHeaders
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
@@ -98,6 +101,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     @Autowired
     private lateinit var deleteAgentChatService: DeleteAgentChatService
+
+    @Autowired
+    private lateinit var renameAgentChatService: RenameAgentChatService
 
     private val chatId = "0K9GVJT2C4Q2A"
     private val turnId = "0K9GVJT2C4Q3B"
@@ -188,6 +194,12 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             "답이 도는 중이어도 지운다 — 그 턴은 멈추고 붙어 있던 스트림은 더 이어지지 않는다. " +
             "없거나 소유하지 않은 대화는 404 AGENT_CHAT_NOT_FOUND 다 — 이미 지운 대화를 다시 지워도 404 다."
 
+    private val renameDescription =
+        "내 대화의 이름을 바꾼다. 한 줄로 접고 양끝 공백을 걷은 뒤 1~100자이고 빈 값·초과는 400 BAD_REQUEST 다(길이는 새 값에만 본다). " +
+            "**바꾼 뒤로는 첫 질문·AI 제목이 덮지 않는다**(titleSource USER). 같은 이름이면 아무것도 안 바꾸고 200 이다. " +
+            "목록 정렬 시각(updatedAt)은 안 바뀐다. 바뀌면 사용자 이벤트 스트림에 chats.changed 가 나간다. " +
+            "없거나 소유하지 않은 대화는 404 AGENT_CHAT_NOT_FOUND 다."
+
     private val historyDescription =
         "채팅 세션의 표시용 메시지를 시간순 조회한다. TOOL 메시지는 승인/도구 실행 기록(toolEvent)을 포함한다. " +
             "**도는 턴이 있으면 아직 안 굳은 구간도 행으로 실어 준다** — 밀린 것을 한 덩어리로 받는 자리다. " +
@@ -213,7 +225,13 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     fun `채팅 세션을 생성한다`() {
         every {
             createAgentChatService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID, CreateAgentChatCommand("질문"))
-        } returns AgentChatResult(chatId, DocsFixtures.WORKSPACE_ID, "질문", Instant.parse("2026-07-22T00:00:00Z"))
+        } returns AgentChatResult(
+            chatId,
+            DocsFixtures.WORKSPACE_ID,
+            "질문",
+            AgentChatTitleSource.USER,
+            Instant.parse("2026-07-22T00:00:00Z"),
+        )
 
         mockMvc.perform(
             post("/v1/workspaces/{workspaceId}/agent-chats", DocsFixtures.WORKSPACE_ID)
@@ -246,6 +264,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                 tsidField("data.workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID),
                                 fieldWithPath("data.title").description("대화 제목")
                                     .docsField(JsonFieldType.STRING, example = "질문"),
+                                titleSourceField("data.titleSource", "USER"),
                                 instantField("data.createdAt", "생성 시각"),
                             ).toTypedArray(),
                         ),
@@ -582,6 +601,132 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 ),
             )
     }
+
+    @Test
+    @WithMockMember
+    fun `내 대화의 이름을 바꾼다`() {
+        every { renameAgentChatService(DocsFixtures.MEMBER_ID, chatId, "배포 게이트 정리") } returns renamed("배포 게이트 정리")
+
+        mockMvc.perform(
+            patch("/v1/agent-chats/{chatId}", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"배포 게이트 정리"}"""),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.title").value("배포 게이트 정리"))
+            .andExpect(jsonPath("$.data.titleSource").value("USER"))
+            .andDo(
+                document(
+                    identifier = "renameAgentChat_Success",
+                    resourceDetails = agentChatResource(
+                        "대화 이름 변경",
+                        renameDescription,
+                        "RenameAgentChatRequest",
+                        "AgentChatResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        requestFields(
+                            fieldWithPath("title").description("새 이름. 한 줄로 접고 양끝 공백을 걷은 뒤 1~100자")
+                                .docsField(JsonFieldType.STRING, maxLength = 100, example = "배포 게이트 정리"),
+                        ),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                tsidField("data.chatId", "채팅 세션의 13자리 TSID", chatId),
+                                tsidField("data.workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID),
+                                fieldWithPath("data.title").description("대화 제목")
+                                    .docsField(JsonFieldType.STRING, example = "배포 게이트 정리"),
+                                titleSourceField("data.titleSource", "USER"),
+                                instantField("data.createdAt", "생성 시각"),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `빈 이름은 400 이다`() {
+        mockMvc.perform(
+            patch("/v1/agent-chats/{chatId}", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"   "}"""),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "renameAgentChat_BadRequest",
+                    resourceDetails = agentChatResource(
+                        "대화 이름 변경",
+                        renameDescription,
+                        "RenameAgentChatRequest",
+                        "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray())),
+                ),
+            )
+
+        verify(exactly = 0) { renameAgentChatService(any(), any(), any()) }
+    }
+
+    /** 길이는 양끝 공백을 걷고 잰다 — 100자는 통과하고 101자는 400 이다. */
+    @Test
+    @WithMockMember
+    fun `100자를 넘는 이름은 400 이다`() {
+        every { renameAgentChatService(any(), any(), any()) } returns renamed("가".repeat(100))
+
+        mockMvc.perform(
+            patch("/v1/agent-chats/{chatId}", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"${"가".repeat(101)}"}"""),
+        ).andExpect(status().isBadRequest)
+        mockMvc.perform(
+            patch("/v1/agent-chats/{chatId}", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":" ${"가".repeat(100)} "}"""),
+        ).andExpect(status().isOk)
+
+        verify(exactly = 1) { renameAgentChatService(any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `없거나 남의 대화의 이름을 바꾸면 404 다`() {
+        every { renameAgentChatService(any(), any(), any()) } throws AgentChatNotFoundException()
+
+        mockMvc.perform(
+            patch("/v1/agent-chats/{chatId}", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"새 이름"}"""),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "renameAgentChat_AgentChatNotFoundException",
+                    resourceDetails = agentChatResource(
+                        "대화 이름 변경",
+                        renameDescription,
+                        "RenameAgentChatRequest",
+                        "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    private fun renamed(title: String) = AgentChatResult(
+        chatId,
+        DocsFixtures.WORKSPACE_ID,
+        title,
+        AgentChatTitleSource.USER,
+        Instant.parse("2026-07-22T00:00:00Z"),
+    )
 
     /** 같은 path·method·status 의 업무 예외를 생략하지 않는다 — 둘 다 404지만 코드가 다르다. */
     @Test
@@ -1009,10 +1154,17 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 AgentChatSummary(
                     chatId,
                     "배포 게이트를 만들어줘",
+                    AgentChatTitleSource.QUESTION,
                     Instant.parse("2026-07-22T00:00:02Z"),
                     RunningTurn(turnId, AgentChatTurnStatus.WAITING_APPROVAL),
                 ),
-                AgentChatSummary("0K9GVJT2C4Q9Z", "새 대화", Instant.parse("2026-07-21T00:00:00Z"), null),
+                AgentChatSummary(
+                    "0K9GVJT2C4Q9Z",
+                    "새 대화",
+                    AgentChatTitleSource.DEFAULT,
+                    Instant.parse("2026-07-21T00:00:00Z"),
+                    null,
+                ),
             ),
             hasMore = true,
             nextCursor = AgentChatListCursor(Instant.parse("2026-07-21T00:00:00Z"), "0K9GVJT2C4Q9Z"),
@@ -1094,7 +1246,8 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                 fieldWithPath("data.chats[].title").description(
                                     "대화 제목. **절대 null 이 아니다** — 빈 값이면 「새 대화」다",
                                 ).docsField(JsonFieldType.STRING, example = "배포 게이트를 만들어줘"),
-                                instantField("data.chats[].updatedAt", "마지막 활동 시각"),
+                                titleSourceField("data.chats[].titleSource", "QUESTION"),
+                                instantField("data.chats[].updatedAt", "마지막 활동 시각. 이름 변경·AI 제목은 이 값을 안 바꾼다"),
                                 fieldWithPath("data.chats[].runningTurn").description(
                                     "살아 있는 턴. 없으면 null 이고 그때 이 줄에는 배지가 안 붙는다. " +
                                         "**본문도 대기 중인 승인도 안 싣는다** — 목록은 폴링으로 돌고 " +
@@ -1169,6 +1322,11 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 ),
             )
     }
+
+    private fun titleSourceField(path: String, example: String) = fieldWithPath(path).description(
+        "제목이 어디서 왔나(DEFAULT 새 대화 · QUESTION 첫 질문 · AI 첫 답변 뒤 요약 · USER 사용자가 지음). " +
+            "표시용이 아니다 — 모르는 클라이언트는 무시해도 된다",
+    ).docsField(JsonFieldType.STRING, example = example, enumValues = AgentChatTitleSource.entries.map { it.name })
 
     private fun turnPathParameters() = listOf(
         tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId),
