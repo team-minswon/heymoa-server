@@ -4,6 +4,7 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.project.application.exception.ProjectHasNotesException
+import com.heymoa.shared.application.AgentChatPurgePort
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.shared.domain.AiDeletionOutboxEvent
 import com.heymoa.workspace.application.WorkspaceAccessHandler
@@ -18,6 +19,7 @@ class DeleteProjectService(
     private val projectRepository: ProjectRepository,
     private val noteRepository: NoteRepository,
     private val outbox: OutboxEventRepository,
+    private val chats: AgentChatPurgePort,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -31,6 +33,8 @@ class DeleteProjectService(
         if (noteRepository.existsByProjectId(projectId)) {
             throw ProjectHasNotesException()
         }
+        // 범위가 이 프로젝트뿐인 대화는 노트 삭제처럼 대화를 지우는 하나의 길로 지운다(APP-1420)
+        val chatCount = chats.deleteAllAboutProject(projectId, workspaceId)
         projectRepository.delete(project)
         // ai 의 프로젝트 지식 색인도 지운다(PRO-69, docs `contracts/server-ai.md`)
         val now = clock.instant()
@@ -43,10 +47,11 @@ class DeleteProjectService(
             ),
         )
         log.info(
-            "프로젝트 삭제 완료: userId={}, workspaceId={}, projectId={}",
+            "프로젝트 삭제 완료: userId={}, workspaceId={}, projectId={}, chatCount={}",
             userId,
             workspaceId,
             projectId,
+            chatCount,
         )
     }
 }

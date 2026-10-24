@@ -7,6 +7,7 @@ import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.note.application.DeleteNoteService
+import com.heymoa.project.application.DeleteProjectService
 import com.heymoa.shared.domain.AiDeletionOutboxEvent
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
@@ -28,6 +29,7 @@ import java.time.Instant
 class AgentChatDeletionIT(
     private val deleteChat: DeleteAgentChatService,
     private val deleteNote: DeleteNoteService,
+    private val deleteProject: DeleteProjectService,
     private val startTurn: StartAgentChatTurnHandler,
     private val settle: SettleAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
@@ -84,6 +86,24 @@ class AgentChatDeletionIT(
         assertThat(
             listOf(movedOn, together, unscoped, untouched, empty).map(chats::findByIdOrNull),
         ).doesNotContainNull()
+        assertThat(chatDeletedNotices()).containsExactly(onlyThis)
+    }
+
+    @Test
+    fun `프로젝트를 지우면 모든 질문이 그 프로젝트만 본 대화는 지우고 다른 범위도 본 대화는 남긴다`() {
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
+        val emptyProject = requireNotNull(fixtures.project(f.workspace, "지울 프로젝트").id)
+        val project = ScopeRef(ScopeRefKind.PROJECT, emptyProject)
+        val otherProject = ScopeRef(ScopeRefKind.PROJECT, f.projectId)
+
+        val onlyThis = chatWithTurns(f.userId, f.workspaceId, listOf(project), listOf(project))
+        val movedOn = chatWithTurns(f.userId, f.workspaceId, listOf(project), listOf(otherProject))
+        val unscoped = chatWithTurns(f.userId, f.workspaceId, emptyList())
+
+        deleteProject(f.userId, f.workspaceId, emptyProject)
+
+        assertThat(chats.findByIdOrNull(onlyThis)).isNull()
+        assertThat(listOf(movedOn, unscoped).map(chats::findByIdOrNull)).doesNotContainNull()
         assertThat(chatDeletedNotices()).containsExactly(onlyThis)
     }
 

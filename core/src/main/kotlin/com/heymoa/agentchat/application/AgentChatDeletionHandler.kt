@@ -16,7 +16,7 @@ import java.time.Clock
 
 /**
  * **에이전트 대화를 지우는 길은 이것 하나다(APP-1409·1415).** 직접 삭제([DeleteAgentChatService]), 노트 삭제
- * ([AgentChatNoteDeletionCleanup]), 나가기·추방·탈퇴 중 나가기([DeleteAgentChatsOnMembershipEnded]), 워크스페이스 삭제의 마지막
+ * ([AgentChatNoteDeletionCleanup]), 프로젝트 삭제, 나가기·추방·탈퇴 중 나가기([DeleteAgentChatsOnMembershipEnded]), 워크스페이스 삭제의 마지막
  * 걸음과 탈퇴 정리([AgentChatPurgePort])가 모두 여기를 지난다. 무엇을 고르는지는 [AgentChatDeletionTarget] 이 정한다.
  *
  * 부르는 쪽 트랜잭션에서 대화 행을 id 순으로 `FOR UPDATE` 로 잠가 읽고 지운다. 메시지·턴·승인·승인 실행 기록은 FK CASCADE 로
@@ -72,6 +72,10 @@ class AgentChatDeletionHandler(
 
     @Transactional(propagation = Propagation.MANDATORY)
     override fun deleteAllOfUser(userId: String): Int = delete(AgentChatDeletionTarget.AllOf(userId)).size
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun deleteAllAboutProject(projectId: String, workspaceId: String): Int =
+        delete(AgentChatDeletionTarget.OnlyAboutProject(projectId, workspaceId)).size
 
     private fun cancel(turnId: String) {
         runCatching { streamWriter.markCancelled(turnId) }.onFailure {
