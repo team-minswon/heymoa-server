@@ -39,7 +39,6 @@ object MeetingAxis {
      * 했던 시간이다 — 빼면 [다시 녹음]한 새 세션이 그만큼 당겨져 끊긴 시간이 축에서도 화면에서도 사라진다.
      * 그 몫은 `AudioGaps` 가 UPLOAD 공백으로 그린다.
      *
-     * `TranscriptionSessionJpaRepository.sumEndedDurationMs` 의 SQL 이 같은 규칙이다.
      */
     fun sessionLengthMs(
         startedAt: Instant,
@@ -56,6 +55,41 @@ object MeetingAxis {
         abandonedUntil ?: return captured
         return maxOf(captured, Duration.between(startedAt, abandonedUntil).toMillis())
     }
+
+    /** 회의 축 위의 세션 하나. 시작한 세션만 만든다 — 시작 안 한 세션은 축에 자리가 없다. */
+    data class SessionSpan(
+        val noteOffsetMs: Long,
+        val startedAt: Instant,
+        val endedAt: Instant?,
+        val captureSpanSamples: Long?,
+        val sampleRate: Int?,
+        val endReason: TranscriptionSessionEndReason?,
+        val leaseUntil: Instant?,
+    ) {
+        /** 이 세션이 회의 축에서 끝난 자리. 열려 있으면 [now] 까지, [now] 가 없으면 원점에 선다. */
+        fun endMs(now: Instant?): Long {
+            val ended = endedAt
+                ?: return noteOffsetMs + (now?.let { Duration.between(startedAt, it).toMillis().coerceAtLeast(0) } ?: 0)
+            return noteOffsetMs +
+                sessionLengthMs(
+                    startedAt,
+                    ended,
+                    captureSpanSamples,
+                    sampleRate,
+                    abandonedUntil(endReason, ended, leaseUntil),
+                )
+        }
+    }
+
+    /**
+     * 회의 길이 — 회의 축의 끝. 전사의 `durationMs`, 노트의 `recordedDurationMs`, 다음 세션의 원점이 모두 이 값이다.
+     *
+     * 세션들이 끝난 자리 중 가장 늦은 곳이다. 정렬상 마지막 세션을 쓰면 시작 안 한 세션(`started_at` 이 NULL 이라 뒤로 간다)이
+     * 골라져 0 이 된다. 길이 합을 쓰면 원점이 길이 합과 어긋난 옛 세션 뒤로 축이 짧아진다.
+     *
+     * [now] 가 있으면 열린 세션은 지금까지, 없으면 원점까지다 — 화면이 `activeSessionStartedAt` 부터 시계를 잰다.
+     */
+    fun lengthMs(spans: Iterable<SessionSpan>, now: Instant? = null): Long = spans.maxOfOrNull { it.endMs(now) } ?: 0
 
     /**
      * 워치독(또는 같은 탭의 새 시작)이 닫은 세션이 회의 축에서 끝나는 실제 시각. 종료와 리스 끝 중 이른 쪽이다 —

@@ -139,7 +139,6 @@ class CloseStaleTranscriptionSessionsServiceIT(
         val sealed = sessionJpaRepository.findById(sessionId).orElseThrow()
         assertThat(sealed.audioSamples).isEqualTo(800_000)
         assertThat(sealed.captureSpanSamples).isEqualTo(928_000)
-        assertThat(sessionJpaRepository.sumEndedDurationMs(session.noteId)).isEqualTo(58_000)
         assertThat(applicationEvents.stream(NoteRecordingStoppedEvent::class.java).map { it.recordedDurationMs })
             .containsExactly(58_000L)
     }

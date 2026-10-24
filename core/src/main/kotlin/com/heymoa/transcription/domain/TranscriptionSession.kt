@@ -258,17 +258,11 @@ class TranscriptionSession private constructor(
      *
      * 아직 안 끝났으면 [now] 까지로 친다 — 진행 중인 화면의 시계가 그 위에 선다.
      */
-    fun recordedDurationMsAt(now: Instant): Long {
-        val offset = noteOffsetMs ?: 0
-        val started = startedAt ?: return offset
-        val ended = endedAt ?: return offset + Duration.between(started, now).toMillis().coerceAtLeast(0)
-        return offset + MeetingAxis.sessionLengthMs(
-            started,
-            ended,
-            captureSpanSamples,
-            sampleRate,
-            MeetingAxis.abandonedUntil(endReason, ended, leaseUntil),
-        )
+    fun recordedDurationMsAt(now: Instant): Long = axisSpan()?.endMs(now) ?: (noteOffsetMs ?: 0)
+
+    /** 회의 축 위의 이 세션. 시작하지 않았으면 null. */
+    fun axisSpan(captureSpanSamples: Long? = this.captureSpanSamples): MeetingAxis.SessionSpan? = startedAt?.let {
+        MeetingAxis.SessionSpan(noteOffsetMs ?: 0, it, endedAt, captureSpanSamples, sampleRate, endReason, leaseUntil)
     }
 
     /** 브라우저가 보냈다고 말한 마지막 조각 번호. 봉인을 `COMPLETE`/`TRUNCATED` 로 가른다. */

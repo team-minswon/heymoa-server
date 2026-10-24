@@ -7,9 +7,9 @@ import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptGaps
-import com.heymoa.transcription.domain.TranscriptionSession
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
 
 @Service
 class GetNoteTranscriptService(
@@ -19,10 +19,12 @@ class GetNoteTranscriptService(
     private val audioObjectRepository: AudioObjectRepository,
     private val diarizationView: TranscriptDiarizationReader,
     private val transcriptGapRepository: TranscriptGapRepository,
+    private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
     operator fun invoke(userId: String, noteId: String): NoteTranscript {
         val note = noteAccessHandler.requireNoteMember(userId, noteId)
+        val now = clock.instant()
         val sessions = sessionRepository.findAllByNoteIdOrderByStartedAt(noteId)
         val objectsBySession = AudioObject.retain(audioObjectRepository.findAllByNoteIdOrderByCapture(noteId))
             .groupBy { it.source.transcriptionSessionId }
@@ -46,7 +48,7 @@ class GetNoteTranscriptService(
                 },
                 recordedOriginSamples = session.captureOriginSamples,
                 lostUntilMs = MeetingAxis.abandonedUntil(session.endReason, session.endedAt, session.leaseUntil)
-                    ?.let { (session.noteOffsetMs ?: 0) + axisLengthMs(session) },
+                    ?.let { session.recordedDurationMsAt(now) },
             )
         }
 
@@ -57,7 +59,7 @@ class GetNoteTranscriptService(
                 // 화면이 원점 없이는 아무것도 못 그리고, 그 노트에는 그릴 것도 없다.
                 startedAt = views.firstOrNull()?.anchorAt ?: requireNotNull(note.createdAt) { "저장된 노트의 생성 시각이 없습니다." },
                 seal = note.recordingSeal,
-                durationMs = durationMs(sessions),
+                durationMs = MeetingAxis.lengthMs(sessions.mapNotNull { it.axisSpan() }, now),
                 audioRetained = note.audioRetained,
             ),
             diarization = diarizationView.of(noteId),
@@ -67,27 +69,6 @@ class GetNoteTranscriptService(
                 transcriptGapRepository.findAllByNoteId(noteId),
                 segments.map { it.startedAtMs to it.endedAtMs },
             ),
-        )
-    }
-
-    /**
-     * 마지막 세션의 원점 + 그 세션의 길이. 길이 규칙은 원점을 만든 규칙과 같다
-     * ([com.heymoa.transcription.domain.MeetingAxis.sessionLengthMs]).
-     */
-    private fun durationMs(sessions: List<TranscriptionSession>): Long {
-        val last = sessions.lastOrNull() ?: return 0
-        return (last.noteOffsetMs ?: 0) + axisLengthMs(last)
-    }
-
-    private fun axisLengthMs(session: TranscriptionSession): Long {
-        val startedAt = session.startedAt ?: return 0
-        val endedAt = session.endedAt ?: return 0
-        return MeetingAxis.sessionLengthMs(
-            startedAt,
-            endedAt,
-            session.captureSpanSamples,
-            session.sampleRate,
-            MeetingAxis.abandonedUntil(session.endReason, endedAt, session.leaseUntil),
         )
     }
 }

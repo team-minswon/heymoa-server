@@ -467,14 +467,18 @@ class NoteQueryDaoIT(
 
     private fun saveCompletedSession(noteId: String, startedAt: Instant): TranscriptionSession {
         val session = TranscriptionSession.create(noteId, null, startedAt.plusSeconds(30))
-        session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        // 활성화처럼 원점은 지금까지의 회의 축 끝이다
+        session.activate(startedAt, axisEndMs(noteId), CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         session.complete(startedAt.plusSeconds(10))
         return transcriptionSessionJpaRepository.saveAndFlush(session)
     }
 
+    private fun axisEndMs(noteId: String) = noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs
+
     private fun saveActiveSession(noteId: String, startedAt: Instant): TranscriptionSession {
         val session = TranscriptionSession.create(noteId, null, startedAt.plusSeconds(30))
-        session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        // 활성화처럼 원점은 지금까지의 회의 축 끝이다
+        session.activate(startedAt, axisEndMs(noteId), CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         return transcriptionSessionJpaRepository.saveAndFlush(session)
     }
 }

@@ -29,6 +29,7 @@ class NoteQueryDaoAssemblyTest {
         null,
         null,
         null,
+        0,
     )
 
     @Test

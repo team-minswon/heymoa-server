@@ -29,22 +29,6 @@ class TranscriptionSessionRepositoryIT(
         }.isInstanceOf(DataIntegrityViolationException::class.java)
     }
 
-    /**
-     * **밀리초까지 센다.** 전에는 양 끝을 각각 초 단위로 버린 뒤 1000 을 곱해서 세션마다
-     * 최대 ~2초가 어긋났고, 같은 길이를 `Duration.between` 으로 재는 `NoteQueryDaoImpl` 과
-     * 값이 달랐다. 그 위에 이벤트를 세우면 새로고침할 때마다 녹음 시계가 튄다.
-     */
-    @Test
-    fun `끝난 세션들의 길이 합을 밀리초까지 센다`() {
-        val note = fixtures.noteOnly()
-        val noteId = requireNotNull(note.id)
-        // 1.5초 + 2.25초. 초 단위로 버리면 1000 + 2000 = 3000 이 나온다.
-        saveEnded(noteId, "2026-07-13T00:00:00.500Z", "2026-07-13T00:00:02.000Z")
-        saveEnded(noteId, "2026-07-13T00:01:00.750Z", "2026-07-13T00:01:03.000Z")
-
-        assertThat(sessionJpaRepository.sumEndedDurationMs(noteId)).isEqualTo(3_750)
-    }
-
     @Test
     fun `밀리초 미만 세션은 각자 버리고 시계 역행은 0으로 맞춘다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)
@@ -58,14 +42,13 @@ class TranscriptionSessionRepositoryIT(
         sessionJpaRepository.saveAndFlush(backwards)
 
         assertThat(backwards.endedAt).isEqualTo(startedAt)
-        assertThat(sessionJpaRepository.sumEndedDurationMs(noteId)).isZero()
         assertThat(noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs).isZero()
     }
 
     /**
-     * **다음 세션의 원점은 앞 세션의 소리 길이다.** 벽시계 60초 중 소리가 58.75초면 1.25초가
+     * **세션 길이는 봉인된 캡처 길이다.** 벽시계 60초 중 소리가 58.75초면 1.25초가
      * 소리 없는 자리로 남아, 전사와 합본이 서로는 맞아도 둘 다 소리와 어긋난다.
-     * 조회(`NoteQueryDaoImpl`)도 같은 값을 말해야 새로고침에 시계가 안 튄다.
+     * 노트의 녹음 시간은 회의 축 끝(원점 + 길이의 최댓값)이다.
      */
     @Test
     fun `봉인된 세션은 캡처 길이로, 봉인 안 된 세션은 벽시계로 센다`() {
@@ -73,20 +56,18 @@ class TranscriptionSessionRepositoryIT(
         // 벽시계 60초, 캡처 58.75초
         saveEnded(noteId, "2026-07-13T00:00:00Z", "2026-07-13T00:01:00Z", captureSpanSamples = 940_000)
         // 봉인 전에 죽었다. 벽시계 30초
-        saveEnded(noteId, "2026-07-13T00:02:00Z", "2026-07-13T00:02:30Z")
+        saveEnded(noteId, "2026-07-13T00:02:00Z", "2026-07-13T00:02:30Z", noteOffsetMs = 58_750)
         // 적재가 꺼져 0 으로 봉인됐다. 벽시계 10초
-        saveEnded(noteId, "2026-07-13T00:03:00Z", "2026-07-13T00:03:10Z", captureSpanSamples = 0)
+        saveEnded(noteId, "2026-07-13T00:03:00Z", "2026-07-13T00:03:10Z", captureSpanSamples = 0, noteOffsetMs = 88_750)
 
-        assertThat(sessionJpaRepository.sumEndedDurationMs(noteId)).isEqualTo(98_750)
         assertThat(noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs).isEqualTo(98_750)
     }
 
     /**
-     * D-25 의 짝 검사. 원점(SQL)과 녹음 시간(`NoteQueryDaoImpl`)이 같은 규칙이어야 새로고침할 때 녹음 시계가
-     * 뒤로 가지 않는다. 끊겨 닫힌 세션은 소리가 끊긴 뒤 리스가 식을 때까지가 그 세션의 길이다.
+     * D-25 의 짝 검사. 끊겨 닫힌 세션은 소리가 끊긴 뒤 리스가 식을 때까지가 그 세션의 길이다.
      */
     @Test
-    fun `워치독이 닫은 세션은 리스가 식은 자리까지를 원점과 녹음 시간에 똑같이 센다`() {
+    fun `워치독이 닫은 세션은 리스가 식은 자리까지를 녹음 시간에 센다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)
         val startedAt = Instant.parse("2026-07-13T00:00:00Z")
         val abandoned = TranscriptionSession.create(noteId, null, startedAt.plusSeconds(60))
@@ -97,9 +78,14 @@ class TranscriptionSessionRepositoryIT(
         abandoned.interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, startedAt.plusSeconds(150))
         sessionJpaRepository.saveAndFlush(abandoned)
         // 사람이 멈춘 세션은 그대로 소리 길이다. 벽시계 60초, 캡처 10초
-        saveEnded(noteId, "2026-07-13T00:05:00Z", "2026-07-13T00:06:00Z", captureSpanSamples = 160_000)
+        saveEnded(
+            noteId,
+            "2026-07-13T00:05:00Z",
+            "2026-07-13T00:06:00Z",
+            captureSpanSamples = 160_000,
+            noteOffsetMs = 90_000,
+        )
 
-        assertThat(sessionJpaRepository.sumEndedDurationMs(noteId)).isEqualTo(100_000)
         assertThat(noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs).isEqualTo(100_000)
     }
 
@@ -136,9 +122,20 @@ class TranscriptionSessionRepositoryIT(
             .isEqualTo(TranscriptionSessionStatus.ACTIVE)
     }
 
-    private fun saveEnded(noteId: String, startedAt: String, endedAt: String, captureSpanSamples: Long? = null) {
+    private fun saveEnded(
+        noteId: String,
+        startedAt: String,
+        endedAt: String,
+        captureSpanSamples: Long? = null,
+        noteOffsetMs: Long = 0,
+    ) {
         val session = TranscriptionSession.create(noteId, null, Instant.parse(endedAt).plusSeconds(60))
-        session.activate(Instant.parse(startedAt), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        session.activate(
+            Instant.parse(startedAt),
+            noteOffsetMs,
+            CaptureContract.SAMPLE_RATE,
+            CaptureContract.CHANNEL_COUNT,
+        )
         captureSpanSamples?.let { session.recordAudio(0, it) }
         session.complete(Instant.parse(endedAt))
         sessionJpaRepository.saveAndFlush(session)

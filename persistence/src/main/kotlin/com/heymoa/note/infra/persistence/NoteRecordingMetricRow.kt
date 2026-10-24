@@ -15,4 +15,5 @@ data class NoteRecordingMetricRow @QueryProjection constructor(
     val sampleRate: Int?,
     val endReason: TranscriptionSessionEndReason?,
     val leaseUntil: Instant?,
+    val noteOffsetMs: Long?,
 )

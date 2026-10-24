@@ -29,7 +29,5 @@ class TranscriptionSessionStore(
 
     fun findAll(): List<TranscriptionSession> = sessionJpaRepository.findAll().map { it.toDomain() }
 
-    fun sumEndedDurationMs(noteId: String): Long = sessionRepository.sumEndedDurationMs(noteId)
-
     fun findActiveAbandoned(deadline: java.time.Instant) = sessionRepository.findActiveAbandoned(deadline)
 }

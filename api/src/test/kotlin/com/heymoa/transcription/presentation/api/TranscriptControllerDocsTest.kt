@@ -125,7 +125,7 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                                     .description("봉인 판정. OPEN 은 오류가 아니라 아직 판정 전이다")
                                     .docsField(JsonFieldType.STRING, example = "COMPLETE"),
                                 fieldWithPath("data.recording.durationMs")
-                                    .description("회의 축 길이. OPEN 이면 지금까지")
+                                    .description("회의 축 길이. 시작한 세션마다 원점 + 길이 중 가장 늦은 자리이고, 진행 중 세션은 지금까지")
                                     .docsField(
                                         JsonFieldType.NUMBER,
                                         example = 1_820_000,

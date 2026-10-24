@@ -2,7 +2,6 @@ package com.heymoa.transcription.infra.persistence
 
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
-import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
@@ -13,7 +12,6 @@ import com.heymoa.support.fixture.TranscriptionSessionStore
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.application.lockNoteThenSession
 import com.heymoa.transcription.domain.CaptureContract
-import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import org.assertj.core.api.Assertions.assertThat
@@ -234,42 +232,6 @@ class TranscriptionPersistenceBehaviorIT(
         assertThat(row["tokens"]).isEqualTo("[]")
     }
 
-    /**
-     * 같은 규칙이 SQL(`sumEndedDurationMs`)과 Kotlin(`MeetingAxis`)에 복제돼 있다. 갈리면 다음 세션의 원점과 화면의 녹음 시계가
-     * 어긋난다. 입력마다 노트 하나·세션 하나로 SQL 합을 얻고, `MeetingAxis` 가 같은 행에서 낸 값과 맞댄다.
-     */
-    @Test
-    fun `회의 축 길이는 SQL 과 MeetingAxis 가 같은 입력에서 같은 값을 낸다`() {
-        val cases = listOf(
-            EndedCase("벽시계만", endedAfterMs = 60_000),
-            EndedCase("봉인된 캡처 길이", endedAfterMs = 60_000, captureSpan = 940_000),
-            EndedCase("0 으로 봉인되면 벽시계", endedAfterMs = 10_000, captureSpan = 0),
-            EndedCase("레이트가 다른 캡처", endedAfterMs = 60_000, captureSpan = 100_000, sampleRate = 44_100),
-            EndedCase("레이트가 비면 계약 레이트", endedAfterMs = 60_000, captureSpan = 100_000, sampleRate = null),
-            EndedCase("밀리초 미만은 버린다", endedAfterMs = 0, endedExtraMicros = 900),
-            EndedCase("시계가 거꾸로 가면 0", endedAfterMs = -1),
-            EndedCase("끊김 - 리스가 종료보다 늦으면 종료까지", 150_000, HEARTBEAT, 800_000, leaseAfterMs = 200_000),
-            EndedCase("끊김 - 리스가 식은 자리가 소리보다 길면 그 자리", 150_000, HEARTBEAT, 800_000, leaseAfterMs = 90_000),
-            EndedCase("끊김 - 리스가 소리보다 짧으면 소리", 150_000, HEARTBEAT, 800_000, leaseAfterMs = 20_000),
-            EndedCase("끊김 - 리스가 없으면 종료까지", 150_000, HEARTBEAT, 800_000),
-            EndedCase("끊김이 아니면 리스를 안 본다", 150_000, MEETING_ENDED, 800_000, leaseAfterMs = 90_000),
-        )
-
-        cases.forEach { case ->
-            val noteId = requireNotNull(fixtures.noteOnly().id)
-            val session = sessions.findById(saveEnded(noteId, case)).orElseThrow()
-            val expected = MeetingAxis.sessionLengthMs(
-                requireNotNull(session.startedAt),
-                requireNotNull(session.endedAt),
-                session.captureSpanSamples,
-                session.sampleRate,
-                MeetingAxis.abandonedUntil(session.endReason, session.endedAt, session.leaseUntil),
-            )
-
-            assertThat(sessionJpaRepository.sumEndedDurationMs(noteId)).describedAs(case.name).isEqualTo(expected)
-        }
-    }
-
     private fun <T : Any> inTx(block: () -> T): T = requireNotNull(tx.execute { block() })
 
     private fun noteRowLockFailure(noteId: String): Throwable? {
@@ -288,33 +250,7 @@ class TranscriptionPersistenceBehaviorIT(
         return sessions.saveAndFlush(session)
     }
 
-    private fun saveEnded(noteId: String, case: EndedCase): String {
-        val endedAt = T0.plusMillis(case.endedAfterMs).plusNanos(case.endedExtraMicros * 1_000)
-        val session = TranscriptionSession.create(noteId, null, T0.plusSeconds(60))
-        session.activate(T0, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
-        case.leaseAfterMs?.let { session.attach(null, T0.plusMillis(it).minus(TranscriptionSession.LEASE_TTL)) }
-        case.captureSpan?.let { session.recordAudio(0, it) }
-        if (case.reason == null) session.complete(endedAt) else session.interrupt(case.reason, endedAt)
-        val id = requireNotNull(sessions.saveAndFlush(session).id)
-        if (case.sampleRate != CaptureContract.SAMPLE_RATE) {
-            jdbc.update("update transcription_sessions set sample_rate = ? where id = ?", case.sampleRate, id)
-        }
-        return id
-    }
-
-    private data class EndedCase(
-        val name: String,
-        val endedAfterMs: Long,
-        val reason: TranscriptionSessionEndReason? = null,
-        val captureSpan: Long? = null,
-        val sampleRate: Int? = CaptureContract.SAMPLE_RATE,
-        val leaseAfterMs: Long? = null,
-        val endedExtraMicros: Long = 0,
-    )
-
     private companion object {
         val T0: Instant = Instant.parse("2026-07-13T00:00:00Z")
-        val HEARTBEAT = TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
-        val MEETING_ENDED = TranscriptionSessionEndReason.MEETING_ENDED
     }
 }

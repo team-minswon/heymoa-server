@@ -140,4 +140,40 @@ class MeetingAxisTest {
                 .isInstanceOf(IllegalArgumentException::class.java)
         }
     }
+
+    @Nested
+    inner class LengthMs {
+        private val t0 = Instant.parse("2026-07-13T00:00:00Z")
+
+        private fun span(offsetMs: Long, startedAfterS: Long, lengthS: Long?) = MeetingAxis.SessionSpan(
+            noteOffsetMs = offsetMs,
+            startedAt = t0.plusSeconds(startedAfterS),
+            endedAt = lengthS?.let { t0.plusSeconds(startedAfterS + it) },
+            captureSpanSamples = null,
+            sampleRate = null,
+            endReason = null,
+            leaseUntil = null,
+        )
+
+        @Test
+        fun `순서와 상관없이 끝이 가장 늦은 세션의 끝이다`() {
+            // 원점이 길이 합보다 늦게 굳은 옛 세션 뒤라 합(60초)보다 길다
+            val spans = listOf(span(70_000, 100, 20), span(0, 0, 40))
+
+            assertThat(MeetingAxis.lengthMs(spans)).isEqualTo(90_000)
+        }
+
+        @Test
+        fun `열린 세션은 now 가 있으면 지금까지, 없으면 원점까지다`() {
+            val spans = listOf(span(0, 0, 40), span(40_000, 100, null))
+
+            assertThat(MeetingAxis.lengthMs(spans, t0.plusSeconds(130))).isEqualTo(70_000)
+            assertThat(MeetingAxis.lengthMs(spans)).isEqualTo(40_000)
+        }
+
+        @Test
+        fun `세션이 없으면 0 이다`() {
+            assertThat(MeetingAxis.lengthMs(emptyList())).isZero()
+        }
+    }
 }
