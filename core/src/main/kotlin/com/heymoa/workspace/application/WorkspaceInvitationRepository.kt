@@ -23,8 +23,11 @@ interface WorkspaceInvitationRepository {
     /** 이 워크스페이스의 대기 초대를 만료시키고, 이미 가입자에게 간 초대의 받는 사람 id 를 돌려준다(PRO-69). */
     fun expirePendingByWorkspaceId(workspaceId: String, now: Instant): List<String>
 
-    /** 이 사람(가입자 id 또는 주소)에게 온 대기 초대를 만료시킨다(탈퇴, PRO-69). 만료시킨 수를 돌려준다. */
-    fun expirePendingForInvitee(userId: String, inviteeEmail: String, now: Instant): Int
+    /**
+     * 이 사람(가입자 id 또는 주소)에게 온 대기 초대를 만료시키고, 그 사람에게 온 초대 전부의 받는 주소를 자리표시로 바꾼다(탈퇴, PRO-69,
+     * APP-1420). 만료시킨 수를 돌려준다.
+     */
+    fun expireAndForgetInvitee(userId: String, inviteeEmail: String, now: Instant): Int
 
     /**
      * [since] 이후 이 사람이 만든 초대 수. 상태를 가리지 않는다 — 발송 전에 취소되면 메일이 안 나가지만, 만든 수를

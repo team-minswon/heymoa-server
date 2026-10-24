@@ -1,5 +1,6 @@
 package com.heymoa.workspace.application
 
+import com.heymoa.shared.application.exception.RecordingInProgressException
 import com.heymoa.workspace.application.event.WorkspaceMembershipEndedEvent
 import com.heymoa.workspace.application.exception.WorkspaceNameMismatchException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional
 class LeaveWorkspaceService(
     private val workspaceMemberChangeHandler: WorkspaceMemberChangeHandler,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
+    private val store: WorkspaceDeletionStorePort,
     private val eventPublisher: ApplicationEventPublisher,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -27,6 +29,10 @@ class LeaveWorkspaceService(
 
         workspaceMemberChangeHandler.requireAdminRemains(member)
         workspaceMemberRepository.delete(member)
+        // 내가 연 녹음이 이 워크스페이스에 열려 있으면 거절한다 — 탈퇴와 같은 규칙·같은 오류다(APP-1420). 멤버 행 DELETE 를 먼저 내보내
+        // 진행 중이던 녹음 시작이 그 뒤에 줄 서게 하므로 그것도 보인다
+        workspaceMemberRepository.flush()
+        if (store.hasOpenRecordingBy(userId, workspaceId)) throw RecordingInProgressException()
         eventPublisher.publishEvent(
             WorkspaceMembershipEndedEvent(workspaceId, userId, WorkspaceMembershipEndedEvent.Cause.LEAVE),
         )

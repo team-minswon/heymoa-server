@@ -67,10 +67,10 @@ class WorkspaceInvitationRepositoryImpl(
         return invitees
     }
 
-    override fun expirePendingForInvitee(userId: String, inviteeEmail: String, now: Instant): Int =
-        workspaceInvitationJpaRepository.expirePendingForInvitee(
-            userId,
-            WorkspaceInvitation.normalizeEmail(inviteeEmail),
-            now,
-        )
+    override fun expireAndForgetInvitee(userId: String, inviteeEmail: String, now: Instant): Int {
+        val email = WorkspaceInvitation.normalizeEmail(inviteeEmail)
+        val expired = workspaceInvitationJpaRepository.expirePendingForInvitee(userId, email, now)
+        workspaceInvitationJpaRepository.forgetInviteeEmail(userId, email, now)
+        return expired
+    }
 }

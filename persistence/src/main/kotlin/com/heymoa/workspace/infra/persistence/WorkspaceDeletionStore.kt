@@ -36,6 +36,15 @@ class WorkspaceDeletionStore(private val entityManager: EntityManager) : Workspa
         userId,
     )
 
+    override fun hasOpenRecordingBy(userId: String, workspaceId: String): Boolean = entityManager.createNativeQuery(
+        """
+        SELECT EXISTS (SELECT 1 FROM transcription_sessions s JOIN notes n ON n.id = s.note_id
+            JOIN projects p ON p.id = n.project_id
+            WHERE s.started_by_user_id = :userId AND p.workspace_id = :workspaceId AND s.status IN ('READY', 'ACTIVE'))
+        """.trimIndent(),
+        Boolean::class.java,
+    ).setParameter("userId", userId).setParameter("workspaceId", workspaceId).singleResult == true
+
     override fun cancelPausedMeetingFollowups(workspaceId: String): Int = update(
         """
         DELETE FROM paused_meeting_followups f USING notes n, projects p
