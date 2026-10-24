@@ -29,7 +29,7 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 /**
- * 대화 제목의 출처 규칙(APP-1431). 첫 질문 → 처음 정상 완료된 턴 뒤 AI 제목 한 번 → 사용자 이름은 무엇도 덮지 않는다.
+ * 대화 제목의 출처 규칙(APP-1431). 첫 질문 → 그 질문을 세울 때 AI 제목 한 번(APP-1443) → 사용자 이름은 무엇도 덮지 않는다.
  * ai 는 공유 목 서버이고 아웃박스는 [OutboxDrain] 이 그 자리에서 소비자까지 잇는다.
  */
 class AgentChatTitleIT(
@@ -82,9 +82,9 @@ class AgentChatTitleIT(
     }
 
     @Test
-    fun `처음 정상 완료된 턴 뒤 AI 제목을 한 번 받아 적용하고 정렬 시각은 그대로다`() {
+    fun `첫 질문을 세우면 답을 기다리지 않고 AI 제목을 한 번 받아 적용하고 정렬 시각은 그대로다`() {
         val t = fixtures.liveTurn(message = "@[출시](projectId:0HZX2K7M9Q4AD) 배포 게이트 언제 켜?")
-        complete(t)
+        // 턴은 아직 돈다 — 답과 나란히 짓는다
         assertThat(requests(t.chatId)).isEqualTo(1)
         val before = updatedAt(t.chatId)
 
@@ -99,11 +99,11 @@ class AgentChatTitleIT(
         val body = objectMapper.readTree(sent.body.readUtf8())
         assertThat(body.propertyNames().asSequence().toSet()).containsExactlyInAnyOrder("question", "answer")
         assertThat(body["question"].asString()).isEqualTo("배포 게이트 언제 켜?")
-        assertThat(body["answer"].asString()).isEqualTo("배포 게이트는 금요일에 켭니다.")
+        assertThat(body["answer"].asString()).isEmpty()
     }
 
     @Test
-    fun `두 번째 완료 턴은 AI 제목을 요청하지 않는다`() {
+    fun `두 번째 질문은 AI 제목을 요청하지 않는다`() {
         val t = fixtures.liveTurn(message = "첫 질문")
         complete(t)
         complete(nextTurn(t, "두 번째 질문"))
@@ -112,38 +112,39 @@ class AgentChatTitleIT(
     }
 
     @Test
-    fun `첫 턴이 실패하면 다음 정상 턴에서 요청한다`() {
+    fun `첫 턴이 실패해도 요청은 이미 나갔고 다음 질문은 다시 요청하지 않는다`() {
         val t = fixtures.liveTurn(message = "첫 질문")
+        assertThat(requests(t.chatId)).isEqualTo(1)
         settle.settle(
             t.chatId,
             t.turnId,
             Settler.STOP,
             SettleAgentChatTurnHandler.Forced.Failed(TurnFailureCode.UPSTREAM_ERROR),
         )
-        assertThat(requests(t.chatId)).isZero()
 
         complete(nextTurn(t, "다시 묻는 질문"))
         assertThat(requests(t.chatId)).isEqualTo(1)
     }
 
     @Test
-    fun `범위 칩만 있는 질문은 요청하지 않고 다음 정상 턴의 질문으로 요청한다`() {
+    fun `범위 칩만 있는 질문은 요청하지 않고 본문이 있는 다음 질문으로 요청한다`() {
         val t = fixtures.liveTurn(ScopeRefKind.NOTE, message = "@[9월 킥오프](noteId:0HZX2K7M9Q4AC)")
-        complete(t)
         assertThat(requests(t.chatId)).isZero()
+        complete(t)
 
-        complete(nextTurn(t, "그 회의 결론만"))
+        nextTurn(t, "그 회의 결론만")
         assertThat(requests(t.chatId)).isEqualTo(1)
     }
 
     @Test
-    fun `이미 이름을 바꾼 대화는 요청하지 않는다`() {
-        val t = fixtures.liveTurn(message = "첫 질문")
-        rename(t.f.userId, t.chatId, "내 이름")
-        complete(t)
+    fun `첫 질문 전에 이름을 바꾼 대화는 요청하지 않는다`() {
+        val f = fixtures.memberWithNote()
+        val chatId = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
+        rename(f.userId, chatId, "내 이름")
+        startTurn.start(f.userId, chatId, "첫 질문", emptyList())
 
-        assertThat(requests(t.chatId)).isZero()
-        assertThat(chat(t.chatId).title).isEqualTo("내 이름")
+        assertThat(requests(chatId)).isZero()
+        assertThat(chat(chatId).title).isEqualTo("내 이름")
     }
 
     @Test
@@ -228,10 +229,9 @@ class AgentChatTitleIT(
     }
 
     @Test
-    fun `답변이 없는 턴이면 빈 답변으로 묻고 짓지 못하면 failed 를 남긴다`() {
+    fun `답이 끝난 뒤 재배달돼도 질문과 빈 답변으로 묻고 짓지 못하면 failed 를 남긴다`() {
         val t = fixtures.liveTurn(message = "도구만 쓰는 질문")
-        streams.xadd(t.turnId, AgentChatFrames.messageStart(), AgentChatFrames.messageEnd(""))
-        settle.settle(t.chatId, t.turnId, Settler.PUMP)
+        complete(t)
         var asked: Pair<String, String>? = null
 
         applying(

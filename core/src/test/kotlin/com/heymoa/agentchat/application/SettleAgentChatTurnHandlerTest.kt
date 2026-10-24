@@ -44,7 +44,6 @@ class SettleAgentChatTurnHandlerTest :
                 Clock.systemUTC(),
                 transactions,
                 mockk(relaxed = true),
-                mockk(relaxed = true),
             )
 
             MeterCapture().use { meters ->
