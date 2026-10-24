@@ -37,13 +37,21 @@ class AgentDelegationRepositoryIT(
 
     private fun newDelegation(): AgentDelegation {
         val f = fixtures.memberWithNote()
-        return delegations.save(AgentDelegation.create(f.userId, f.workspaceId, "노트북 Claude", now))
+        return delegations.save(
+            AgentDelegation.create(f.userId, f.workspaceId, "노트북 Claude", now, AgentCredentialKind.PERSONAL_TOKEN),
+        )
     }
 
     @Test
     fun `위임을 저장하면 식별자와 감사 시각이 채워진 모델을 돌려주고 넘긴 모델은 그대로다`() {
         val f = fixtures.memberWithNote()
-        val unsaved = AgentDelegation.create(f.userId, f.workspaceId, "노트북 Claude", now)
+        val unsaved = AgentDelegation.create(
+            f.userId,
+            f.workspaceId,
+            "노트북 Claude",
+            now,
+            AgentCredentialKind.PERSONAL_TOKEN,
+        )
 
         val saved = delegations.save(unsaved)
 

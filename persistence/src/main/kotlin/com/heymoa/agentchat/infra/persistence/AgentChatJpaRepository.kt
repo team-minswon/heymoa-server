@@ -54,6 +54,25 @@ interface AgentChatJpaRepository : JpaRepository<AgentChatEntity, String> {
     )
     fun lockOnlyAboutNote(noteId: String, projectId: String): List<AgentChatEntity>
 
+    /** [lockOnlyAboutNote] 와 같은 규칙으로 범위가 이 프로젝트 하나뿐인 대화. */
+    @Query(
+        value = """
+        select c.* from agent_chats c
+        where c.workspace_id = :workspaceId
+          and exists (select 1 from agent_chat_messages m where m.chat_id = c.id and m.role = 'USER')
+          and not exists (
+              select 1 from agent_chat_messages m
+              where m.chat_id = c.id and m.role = 'USER'
+                and not (m.scope is not null and jsonb_array_length(m.scope) = 1
+                         and m.scope @> jsonb_build_array(jsonb_build_object('kind', 'PROJECT', 'id', cast(:projectId as text))))
+          )
+        order by c.id
+        for update of c
+        """,
+        nativeQuery = true,
+    )
+    fun lockOnlyAboutProject(projectId: String, workspaceId: String): List<AgentChatEntity>
+
     /**
      * 정렬이 참이 되는 자리다. 목록이 `updated_at` 역순인데 메시지도 턴도 다른 표라,
      * 대화 행 자체를 건드리는 것이 없으면 정렬이 조용히 생성 역순이 되고 「옛 대화에 이어

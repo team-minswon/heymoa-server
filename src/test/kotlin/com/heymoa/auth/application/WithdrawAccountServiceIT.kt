@@ -139,7 +139,7 @@ class WithdrawAccountServiceIT(
         assertThat(count("SELECT count(*) FROM accounts WHERE user_id = ?", user.id!!)).isZero()
         // 사유는 사용자와 떼어 남는다
         assertThat(jdbc.queryForList("SELECT * FROM account_deletion_reasons WHERE detail = ?", detail).single().keys)
-            .containsExactlyInAnyOrder("id", "reason_code", "detail", "deleted_at", "days_since_signup")
+            .containsExactlyInAnyOrder("id", "reason_code", "detail", "deleted_on", "days_since_signup")
         val events = outbox.findAll()
         assertThat(events.filter { it.eventType == UserOutboxEvent.USER_DELETED.name }.map { it.aggregateId })
             .containsExactly(user.id)
@@ -243,6 +243,18 @@ class WithdrawAccountServiceIT(
     }
 
     @Test
+    fun `이 워크스페이스에서 녹음 중이면 나가기가 탈퇴와 같은 오류로 거절된다`() {
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.MEMBER)
+        fixtures.addMember(f.workspace, role = WorkspaceMemberRole.ADMIN)
+        startSession(StartTranscriptionSessionCommand(f.userId, f.noteId, "client"))
+
+        assertThatThrownBy { leave(f.workspaceId, f.userId, f.workspace.name) }
+            .isInstanceOf(RecordingInProgressException::class.java)
+
+        unchanged(f.user, f.workspace)
+    }
+
+    @Test
     fun `탈퇴와 관리자의 워크스페이스 삭제가 겹쳐도 둘 다 성공하고 한 번만 지운다`() {
         repeat(ROUNDS) {
             val workspace = fixtures.workspace()
@@ -326,6 +338,51 @@ class WithdrawAccountServiceIT(
                 unchanged(f.user, f.workspace)
             }
         }
+    }
+
+    @Test
+    fun `같은 탈퇴가 동시에 두 번 와도 둘 다 성공하고 한 번만 처리된다`() {
+        repeat(ROUNDS) {
+            val workspace = fixtures.workspace()
+            member(workspace, WorkspaceMemberRole.ADMIN)
+            val user = member(workspace, WorkspaceMemberRole.MEMBER)
+            val alone = fixtures.user()
+            listOf(command(user), command(alone)).forEach { withdrawal ->
+                val results = runConcurrently({ withdraw(withdrawal) }, { withdraw(withdrawal) })
+
+                assertThat(results).allMatch { it.isSuccess }
+                assertThat(
+                    outbox.findAll().filter {
+                        it.eventType == UserOutboxEvent.USER_DELETED.name && it.aggregateId == withdrawal.userId
+                    },
+                ).hasSize(1)
+            }
+        }
+        // 이미 탈퇴한 뒤 다시 와도 성공이다
+        val user = fixtures.user()
+        withdraw(command(user))
+        withdraw(command(user))
+    }
+
+    @Test
+    fun `탈퇴하면 그 사람에게 온 초대의 받는 주소가 자리표시로 바뀐다`() {
+        val user = fixtures.user()
+        val workspace = fixtures.workspace()
+        val inviter = member(workspace, WorkspaceMemberRole.ADMIN)
+        val other = fixtures.workspace()
+        fixtures.invitation(workspace, inviter.id!!, inviteeId = user.id, inviteeEmail = user.email.lowercase())
+        fixtures.invitation(other, inviter.id!!, inviteeEmail = user.email.lowercase())
+
+        withdraw(command(user))
+
+        assertThat(count("SELECT count(*) FROM workspace_invitations WHERE invitee_email = ?", user.email.lowercase()))
+            .isZero()
+        assertThat(
+            count(
+                "SELECT count(*) FROM workspace_invitations WHERE invitee_email = ? AND status = 'EXPIRED'",
+                "deleted+${user.id}@deleted.heymoa.invalid",
+            ),
+        ).isEqualTo(2)
     }
 
     @org.springframework.beans.factory.annotation.Autowired

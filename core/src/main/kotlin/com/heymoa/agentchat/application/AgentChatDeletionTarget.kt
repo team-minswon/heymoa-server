@@ -17,6 +17,12 @@ sealed interface AgentChatDeletionTarget {
      */
     data class OnlyAboutNote(val noteId: String, val projectId: String) : AgentChatDeletionTarget
 
+    /**
+     * 프로젝트를 지운다(APP-1420) — 질문이 하나 이상이고 모든 질문의 범위가 정확히 그 프로젝트 하나인 대화. 노트 삭제와 같은 규칙이다.
+     * 프로젝트는 노트가 없어야 지워지므로 그 안 노트 범위 대화는 이미 노트 삭제가 지웠다.
+     */
+    data class OnlyAboutProject(val projectId: String, val workspaceId: String) : AgentChatDeletionTarget
+
     /** 그 사람이 워크스페이스를 떠났다(나가기·추방·탈퇴 중 나가기) — 그 워크스페이스의 그 사람 대화. */
     data class OwnedIn(val userId: String, val workspaceId: String) : AgentChatDeletionTarget
 

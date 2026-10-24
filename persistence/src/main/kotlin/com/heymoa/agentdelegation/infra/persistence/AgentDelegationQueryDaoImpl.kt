@@ -18,7 +18,8 @@ import com.heymoa.workspace.infra.persistence.QWorkspaceMemberEntity.Companion.w
 
 @Repository
 class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentDelegationQueryDao {
-    // 위임 하나에 자격은 하나다(개인 토큰이든 OAuth 든 위임과 같이 만든다). 그래서 내부 조인이 줄을 늘리지도 줄이지도 않는다.
+    // 위임 하나에 자격은 많아야 하나다(개인 토큰이든 OAuth 든 위임과 같이 만든다). 끊은 위임은 자격이 지워져(APP-1420) 왼쪽 조인으로
+    // 토큰 앞자리만 비고, 종류는 위임 행이 갖는다.
     override fun findAllByUserId(userId: String): List<AgentDelegationProjection> = queryFactory
         .select(
             QAgentDelegationRow(
@@ -26,7 +27,7 @@ class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : A
                 agentDelegation.name,
                 agentDelegation.workspaceId,
                 workspace.name,
-                agentCredential.kind,
+                agentDelegation.credentialKind,
                 agentCredential.tokenHint,
                 agentDelegation.createdAt,
                 agentDelegation.lastUsedAt,
@@ -37,7 +38,7 @@ class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : A
         )
         .from(agentDelegation)
         .join(workspace).on(workspace.id.eq(agentDelegation.workspaceId))
-        .join(agentCredential).on(agentCredential.delegationId.eq(agentDelegation.id))
+        .leftJoin(agentCredential).on(agentCredential.delegationId.eq(agentDelegation.id))
         .where(agentDelegation.userId.eq(userId))
         .orderBy(agentDelegation.createdAt.desc(), agentDelegation.id.desc())
         .fetch()
@@ -49,7 +50,7 @@ class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : A
                 QWorkspaceAgentDelegationRow(
                     agentDelegation.id,
                     agentDelegation.name,
-                    agentCredential.kind,
+                    agentDelegation.credentialKind,
                     agentDelegation.userId,
                     MemberNameExpressions.effective(workspaceMember, user.name),
                     agentDelegation.createdAt,
@@ -57,7 +58,6 @@ class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : A
                 ),
             )
             .from(agentDelegation)
-            .join(agentCredential).on(agentCredential.delegationId.eq(agentDelegation.id))
             .join(user).on(user.id.eq(agentDelegation.userId))
             .leftJoin(workspaceMember)
             .on(workspaceMember.userId.eq(user.id).and(workspaceMember.workspaceId.eq(agentDelegation.workspaceId)))

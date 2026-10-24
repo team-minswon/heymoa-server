@@ -22,6 +22,7 @@ class DeleteProjectServiceTest :
                 repository,
                 noteRepository,
                 mockk(relaxed = true),
+                mockk(relaxed = true),
                 java.time.Clock.systemUTC(),
             )
         val userId = "0HZX2K7M9Q4AC"

@@ -3,6 +3,7 @@ package com.heymoa.agentdelegation.application
 import com.heymoa.agentdelegation.application.exception.AgentAccessDisabledException
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
 import com.heymoa.agentdelegation.domain.AgentCredential
+import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import com.heymoa.workspace.application.WorkspaceMemberChangeHandler
@@ -44,7 +45,13 @@ class ApproveAgentOAuthConsentService(
         if (!workspace.agentAccessAllowed) throw AgentAccessDisabledException()
         val delegation =
             delegationRepository.save(
-                AgentDelegation.create(userId, workspaceId, connectionName(consent), clock.instant()),
+                AgentDelegation.create(
+                    userId,
+                    workspaceId,
+                    connectionName(consent),
+                    clock.instant(),
+                    AgentCredentialKind.OAUTH,
+                ),
             )
         val delegationId = requireNotNull(delegation.id)
         val redirectUri = authorizations.approve(consent, userId)

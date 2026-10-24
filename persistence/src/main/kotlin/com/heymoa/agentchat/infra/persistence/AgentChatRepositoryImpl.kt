@@ -32,9 +32,16 @@ class AgentChatRepositoryImpl(private val jpaRepository: AgentChatJpaRepository)
     /** 고르는 규칙은 [AgentChatDeletionTarget] 이 정본이다. 잠금은 모두 id 순 `FOR UPDATE` 다. */
     override fun lockForDeletion(target: AgentChatDeletionTarget): List<AgentChat> = when (target) {
         is AgentChatDeletionTarget.One -> listOfNotNull(jpaRepository.lockMine(target.chatId, target.userId))
+
         is AgentChatDeletionTarget.OnlyAboutNote -> jpaRepository.lockOnlyAboutNote(target.noteId, target.projectId)
+
+        is AgentChatDeletionTarget.OnlyAboutProject ->
+            jpaRepository.lockOnlyAboutProject(target.projectId, target.workspaceId)
+
         is AgentChatDeletionTarget.OwnedIn -> jpaRepository.lockOwnedIn(target.userId, target.workspaceId)
+
         is AgentChatDeletionTarget.AllIn -> jpaRepository.lockAllIn(target.workspaceId)
+
         is AgentChatDeletionTarget.AllOf -> jpaRepository.lockAllOf(target.userId)
     }.map { it.toDomain() }
 

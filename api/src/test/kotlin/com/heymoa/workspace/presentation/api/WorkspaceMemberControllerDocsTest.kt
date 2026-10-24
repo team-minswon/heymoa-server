@@ -4,6 +4,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.ResourceSnippetDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.shared.application.exception.RecordingInProgressException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -552,6 +553,17 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `이 워크스페이스에서 녹음 중이면 나가지 않는다`() {
+        every { leaveWorkspaceService(any(), any(), any()) } throws RecordingInProgressException()
+
+        mockMvc.perform(leaveRequest())
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("RECORDING_IN_PROGRESS"))
+            .andDo(errorDocument("leaveWorkspace_RecordingInProgressException", leaveWorkspaceResource()))
+    }
+
+    @Test
+    @WithMockMember
     fun `이름 없이 나가면 400 이고 나가지 않는다`() {
         mockMvc.perform(
             delete("/v1/workspaces/{workspaceId}/members/me", DocsFixtures.WORKSPACE_ID)
@@ -667,7 +679,8 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
         .summary("워크스페이스 나가기")
         .description(
             "본인이 워크스페이스에서 나간다. 마지막 ADMIN은 나갈 수 없다. 확인으로 입력한 워크스페이스 이름을 본문으로 받아 " +
-                "지금 이름과 다르면 400 WORKSPACE_NAME_MISMATCH 다.",
+                "지금 이름과 다르면 400 WORKSPACE_NAME_MISMATCH 다. 본인이 이 워크스페이스에서 연 녹음이 열려 있으면 " +
+                "409 RECORDING_IN_PROGRESS 다(탈퇴와 같다).",
         )
         .requestSchema(Schema("WorkspaceNameConfirmationRequest"))
         .apply { responseSchema?.let { responseSchema(Schema(it)) } }

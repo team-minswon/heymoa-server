@@ -26,6 +26,7 @@ import com.heymoa.workspace.application.exception.DeletionPlanChangedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.interceptor.TransactionAspectSupport
 import java.time.Clock
 import java.time.temporal.ChronoUnit
 
@@ -39,6 +40,9 @@ import java.time.temporal.ChronoUnit
  * 4. 나에게 온 대기 초대를 만료시키고, 세션을 모두 폐기하고, 데스크톱 인증 흐름·로그인 수단을 지우고, 이메일을 자리표시로 바꾸고
  *    사진을 지우고 탈퇴 시각을 적는다(이름은 남긴다). 사유는 사용자와 떼어 통계 표에 남기고 `USER_DELETED` 를 쓴다
  * 5. 커밋 뒤 모든 인스턴스에서 접근을 끊고(토큰 판정·SSE·WebSocket), PostHog `account_deleted` 를 보낸다
+ *
+ * 같은 탈퇴가 두 번 오면(두 번 누름·재시도) 늦은 쪽은 아무것도 바꾸지 않고 성공한다(APP-1420). 이미 탈퇴했거나, 워크스페이스 락을
+ * 기다린 사이 앞선 탈퇴가 커밋됐거나, 탈퇴 표시가 0행이면 그렇다.
  */
 @Service
 class WithdrawAccountService(
@@ -64,9 +68,11 @@ class WithdrawAccountService(
     operator fun invoke(command: Command) {
         val userId = command.userId
         if (command.confirmation.trim() != CONFIRMATION) throw WithdrawalConfirmationMismatchException()
-        val user = users.findById(userId)?.takeUnless { it.isDeleted } ?: throw UserNotFoundException()
+        val user = users.findById(userId) ?: throw UserNotFoundException()
+        if (user.isDeleted) return
 
         val locked = plans.plan(userId).map { it.workspaceId }.sorted().associateWith { memberChange.lock(it) }
+        if (!users.isActive(userId)) return
         val current = plans.plan(userId).associateBy { it.workspaceId }
         // 잠그는 사이 새로 들어간 워크스페이스가 있으면 화면이 본 목록이 아니다. 그사이 다른 경로(관리자 삭제)가 삭제를 시작해 목록에서
         // 빠진 워크스페이스는 이미 지워지는 중이라 성공으로 본다(같은 워크스페이스를 두 경로가 따로 지우지 않는다)
@@ -88,16 +94,25 @@ class WithdrawAccountService(
         if (store.hasOpenRecordingBy(userId)) throw RecordingInProgressException()
 
         val now = clock.instant()
-        invitations.expirePendingForInvitee(userId, user.email, now)
+        if (!users.markDeleted(userId, now)) {
+            // 워크스페이스가 없어 락 없이 앞선 탈퇴와 겹쳤다. 앞에서 바꾼 것을 되돌리고 성공으로 끝낸다
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
+            return
+        }
+        invitations.expireAndForgetInvitee(userId, user.email, now)
         sessions.revokeAllByUserId(userId, now)
         desktopFlows.deleteByUserId(userId)
         accounts.deleteByUserId(userId)
-        users.markDeleted(userId, now)
         val days = user.createdAt
             ?.let { ChronoUnit.DAYS.between(it.atZone(SERVICE_ZONE), now.atZone(SERVICE_ZONE)).toInt() }
             ?.coerceAtLeast(0) ?: 0
         val reason = command.reasonCode
-        reasons.record(reason, command.reasonDetail?.trim()?.takeIf { it.isNotEmpty() }, now, days)
+        reasons.record(
+            reason,
+            command.reasonDetail?.trim()?.takeIf { it.isNotEmpty() },
+            now.atZone(SERVICE_ZONE).toLocalDate(),
+            days,
+        )
         outbox.save(
             OutboxEvent.of(
                 eventType = UserOutboxEvent.USER_DELETED.name,

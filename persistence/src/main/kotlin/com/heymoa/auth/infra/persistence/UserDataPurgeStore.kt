@@ -2,6 +2,7 @@ package com.heymoa.auth.infra.persistence
 
 import com.heymoa.auth.application.UserDataPurgePort
 import com.heymoa.auth.application.UserDataPurgePort.RetentionResult
+import com.heymoa.shared.domain.SERVICE_ZONE
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 import java.sql.Timestamp
@@ -17,8 +18,9 @@ import java.time.Instant
  * 남기는 것과 이유:
  * - 사용자 행(이름만, 이메일은 자리표시) — 팀 기록(참석·승인·화자·할 일 담당·검토 작성)이 가리킨다
  * - 동의 기록(문서 종류·버전·일시만 있다), 문의 기록 — 탈퇴 뒤 1년([deleteExpiredRecords])
+ * - 탈퇴 사유 통계 — 사용자와 떼어 남기고 자유 입력만 1년 뒤 비운다([deleteExpiredRecords])
  * - 로그인 기록(사용자 id·시각) — 3개월([deleteExpiredRecords])
- * - 회수된 외부 에이전트 위임 — 사용 내역은 그 워크스페이스의 기록이다. 토큰은 회수로 막혔고 인가 기록은 기존 정리 스케줄러가 지운다
+ * - 회수된 외부 에이전트 위임 — 사용 내역은 그 워크스페이스의 기록이다. 자격과 인가 기록(토큰)은 회수가 지웠다(APP-1420)
  * - FK 없이 사용자 id 를 든 팀 기록 열(분석 요청·회의 결과 메일 요청자·수신자, 공유 메일 요청자, 검토 항목 작성자, 안건 작성자,
  *   할 일 담당, 중지 회의 후속 수신자) — id 만 있고 개인정보가 아니다. 후속 수신자는 멤버 행이 없어 메일이 안 나간다
  */
@@ -74,6 +76,9 @@ class UserDataPurgeStore(private val entityManager: EntityManager) : UserDataPur
                 "DELETE FROM feedbacks f USING users u WHERE f.user_id = u.id AND u.deleted_at < :at",
                 deletedBefore,
             ),
+            reasonDetails = entityManager.createNativeQuery(
+                "UPDATE account_deletion_reasons SET detail = NULL WHERE detail IS NOT NULL AND deleted_on < :on",
+            ).setParameter("on", deletedBefore.atZone(SERVICE_ZONE).toLocalDate()).executeUpdate(),
         )
     }
 }

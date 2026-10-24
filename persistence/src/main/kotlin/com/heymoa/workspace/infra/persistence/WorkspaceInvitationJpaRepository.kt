@@ -71,4 +71,19 @@ interface WorkspaceInvitationJpaRepository : JpaRepository<WorkspaceInvitationEn
         @Param("email") email: String,
         @Param("now") now: Instant,
     ): Int
+
+    // 탈퇴자에게 온 초대(상태 무관)의 주소를 사용자 행과 같은 자리표시로 바꾼다(APP-1420). 만료 뒤에 부르므로 대기 초대 유일 인덱스와
+    // 부딪히지 않는다
+    @Modifying
+    @Query(
+        value =
+        "UPDATE workspace_invitations SET invitee_email = 'deleted+' || :userId || '@deleted.heymoa.invalid', " +
+            "updated_at = :now WHERE invitee_user_id = :userId OR invitee_email = :email",
+        nativeQuery = true,
+    )
+    fun forgetInviteeEmail(
+        @Param("userId") userId: String,
+        @Param("email") email: String,
+        @Param("now") now: Instant,
+    ): Int
 }

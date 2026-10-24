@@ -11,6 +11,7 @@ import com.heymoa.agentchat.domain.ToolApprovalDecision
 import com.heymoa.agentdelegation.application.AgentCredentialRepository
 import com.heymoa.agentdelegation.application.AgentDelegationRepository
 import com.heymoa.agentdelegation.domain.AgentCredential
+import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
@@ -633,7 +634,9 @@ class Fixtures(
         authorizationId: String = UUID.randomUUID().toString(),
         now: Instant = Instant.now(),
     ): AgentDelegation {
-        val delegation = agentDelegationRepository.save(AgentDelegation.create(userId, workspaceId, name, now))
+        val delegation = agentDelegationRepository.save(
+            AgentDelegation.create(userId, workspaceId, name, now, AgentCredentialKind.OAUTH),
+        )
         agentCredentialRepository.save(
             AgentCredential.oauth(requireNotNull(delegation.id), registeredClientId, authorizationId),
         )

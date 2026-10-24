@@ -317,7 +317,8 @@ ai 가 콜백 주소의 신뢰 origin 을 그것으로 판정한다(APP-160). �
 ## 앱이 도는 곳
 
 ECS Fargate. 클러스터 `heymoa`, 서비스 `heymoa-server`, 태스크 정의 `heymoa-server:N`.
-로그와 지표는 Grafana Cloud 로 간다 — 컨테이너에 `awslogs` 를 안 붙였다.
+로그와 지표는 OTel 에이전트로 Grafana Cloud 에 간다. 컨테이너 표준 출력도 `awslogs` 드라이버로 CloudWatch 로그 그룹
+`/ecs/heymoa-server`(스트림 접두어 `ecs`)에 남는다(`deploy/ecs/taskdef.json`). 조회는 Grafana 가 기본이다.
 
 ```logql
 {service_name="heymoa-server", cloud_region="ap-northeast-2"}
@@ -360,9 +361,10 @@ notes/{noteId}/merged/{jobId}.flac
 
 ### 회의록 공유 메일 PDF — `share-mails/` (APP-1113)
 
-사용자가 메일로 보낸 회의록 PDF 가 같은 버킷의 `share-mails/{uuid}.pdf` 에 놓인다. 발송 소비자가 다시 읽어 첨부한다.
+사용자가 메일로 보낸 회의록 PDF 가 같은 버킷의 `share-mails/{noteId}/{uuid}.pdf` 에 놓인다. 발송 소비자가 다시 읽어 첨부한다.
 **30일 뒤 지운다**(제품 결정). `notes/{noteId}/` 밖에 둔 이유가 이것이다 — 접두어 하나로 만료 규칙을 걸 수 있다.
-노트를 지워도 이 파일은 안 지우고 만료가 지운다. 발송 기록(`note_share_mails`)은 남는다.
+노트를 지우면 `NOTE_AUDIO_PURGE` 디스패처가 그 노트의 `notes/{noteId}/` 와 함께 `share-mails/{noteId}/` 도 지운다. 접수가 실패한
+메일의 PDF 는 바로 지우고, 그 삭제도 실패하면 `NOTE_SHARE_PDF_PURGE` 아웃박스가 다시 지운다. 발송 기록(`note_share_mails`)은 남는다.
 
 | 무엇 | 지금 상태 |
 |---|---|

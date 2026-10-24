@@ -1,5 +1,6 @@
 package com.heymoa.agentdelegation.infra.persistence
 
+import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.common.infra.persistence.AuditableJpaEntity
@@ -23,6 +24,9 @@ class AgentDelegationEntity private constructor(
     @Column(length = AgentDelegation.MAX_NAME_LENGTH, nullable = false)
     val name: String,
     expiresAt: Instant,
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20, nullable = false, updatable = false)
+    val credentialKind: AgentCredentialKind,
 ) : AuditableJpaEntity() {
     @Id
     @Tsid
@@ -63,11 +67,17 @@ class AgentDelegationEntity private constructor(
         revokeReason = revokeReason,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        credentialKind = credentialKind,
     )
 
     companion object {
-        fun from(delegation: AgentDelegation): AgentDelegationEntity =
-            AgentDelegationEntity(delegation.userId, delegation.workspaceId, delegation.name, delegation.expiresAt)
-                .also { it.reflect(delegation) }
+        fun from(delegation: AgentDelegation): AgentDelegationEntity = AgentDelegationEntity(
+            delegation.userId,
+            delegation.workspaceId,
+            delegation.name,
+            delegation.expiresAt,
+            delegation.credentialKind,
+        )
+            .also { it.reflect(delegation) }
     }
 }

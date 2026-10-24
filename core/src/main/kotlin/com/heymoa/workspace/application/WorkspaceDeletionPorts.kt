@@ -25,6 +25,9 @@ interface WorkspaceDeletionStorePort {
     /** 이 사용자가 연 전사 세션이 어느 워크스페이스에서든 열려 있나. */
     fun hasOpenRecordingBy(userId: String): Boolean
 
+    /** 이 사용자가 이 워크스페이스에서 연 전사 세션이 열려 있나(나가기, APP-1420). */
+    fun hasOpenRecordingBy(userId: String, workspaceId: String): Boolean
+
     /** 이 워크스페이스 노트의 중지 회의 후속(리마인더·자동 종료)을 지운다. 삭제 중에 메일·자동 종료가 돌지 않게. */
     fun cancelPausedMeetingFollowups(workspaceId: String): Int
 

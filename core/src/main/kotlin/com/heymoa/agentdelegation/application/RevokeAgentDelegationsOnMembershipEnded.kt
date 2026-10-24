@@ -16,16 +16,16 @@ import java.time.Clock
 @Component
 class RevokeAgentDelegationsOnMembershipEnded(
     private val repository: AgentDelegationRepository,
+    private val revocation: AgentDelegationRevocationHandler,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @EventListener
     fun on(event: WorkspaceMembershipEndedEvent) {
-        val now = clock.instant()
-        repository.findUnrevokedByWorkspaceIdAndUserIdForUpdate(event.workspaceId, event.userId).forEach { delegation ->
-            delegation.revoke(AgentDelegationRevokeReason.MEMBERSHIP_ENDED, now)
-            repository.save(delegation)
+        val unrevoked = repository.findUnrevokedByWorkspaceIdAndUserIdForUpdate(event.workspaceId, event.userId)
+        revocation.revoke(unrevoked, AgentDelegationRevokeReason.MEMBERSHIP_ENDED, clock.instant())
+        unrevoked.forEach { delegation ->
             log.info(
                 "떠난 멤버 외부 에이전트 위임 회수 완료: workspaceId={}, targetUserId={}, delegationId={}, reason={}",
                 event.workspaceId,

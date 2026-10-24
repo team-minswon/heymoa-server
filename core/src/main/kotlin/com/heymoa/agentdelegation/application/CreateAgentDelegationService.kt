@@ -4,6 +4,7 @@ import com.heymoa.agentdelegation.application.dto.AgentDelegationResult
 import com.heymoa.agentdelegation.application.dto.CreatedAgentDelegationResult
 import com.heymoa.agentdelegation.application.exception.AgentAccessDisabledException
 import com.heymoa.agentdelegation.domain.AgentCredential
+import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import com.heymoa.agentdelegation.domain.AgentDelegation
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import com.heymoa.workspace.application.WorkspaceMemberChangeHandler
@@ -36,7 +37,9 @@ class CreateAgentDelegationService(
         workspaceAccessHandler.requireMember(workspaceId, userId)
         if (!workspace.agentAccessAllowed) throw AgentAccessDisabledException()
         val now = clock.instant()
-        val delegation = delegationRepository.save(AgentDelegation.create(userId, workspaceId, name, now))
+        val delegation = delegationRepository.save(
+            AgentDelegation.create(userId, workspaceId, name, now, AgentCredentialKind.PERSONAL_TOKEN),
+        )
         val delegationId = requireNotNull(delegation.id)
         val issued = tokenCodec.issue()
         val credential = credentialRepository.save(
