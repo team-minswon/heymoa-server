@@ -3,6 +3,7 @@ package com.heymoa.agentchat.presentation.api.dto
 import com.heymoa.agentchat.application.dto.AgentChatListPage
 import com.heymoa.agentchat.application.dto.AgentChatSummary
 import com.heymoa.agentchat.application.dto.RunningTurn
+import com.heymoa.agentchat.domain.AgentChatTitleSource
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import java.time.Instant
 
@@ -37,6 +38,8 @@ data class AgentChatsResponse(
 data class AgentChatSummaryResponse(
     val chatId: String,
     val title: String,
+    /** 제목이 어디서 왔나. 표시용이 아니다(APP-1431). */
+    val titleSource: AgentChatTitleSource,
     val updatedAt: Instant,
     /** 살아 있는 턴. 없으면 `null` 이고 그때 이 줄에는 배지가 안 붙는다. */
     val runningTurn: RunningTurnResponse?,
@@ -45,6 +48,7 @@ data class AgentChatSummaryResponse(
         fun from(summary: AgentChatSummary): AgentChatSummaryResponse = AgentChatSummaryResponse(
             chatId = summary.chatId,
             title = summary.title,
+            titleSource = summary.titleSource,
             updatedAt = summary.updatedAt,
             runningTurn = summary.runningTurn?.let(RunningTurnResponse::from),
         )

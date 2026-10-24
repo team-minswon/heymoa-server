@@ -34,6 +34,9 @@ class UserEventHintSourceCoverageTest :
             "AgentChatTurnCreationHandler" to chats,
             "SettleAgentChatTurnHandler" to chats,
             "ToolApprovalResolutionHandler" to chats,
+            // 이름 변경과 AI 제목(APP-1431)
+            "RenameAgentChatService" to chats,
+            "ApplyAiAgentChatTitleService" to chats,
             // membership.changed + 초대 알림 상태
             "AcceptWorkspaceInvitationService" to membership + notifications,
             "AcceptWorkspaceInvitationByTokenService" to membership + notifications,

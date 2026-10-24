@@ -497,6 +497,7 @@ class SettleAgentChatTurnHandlerIT(
             clock,
             transactionTemplate,
             mockk(relaxed = true),
+            mockk(relaxed = true),
         )
         val proxied = ProxyFactory(target).apply {
             isProxyTargetClass = true

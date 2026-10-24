@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.infra.persistence
 
+import com.heymoa.agentchat.domain.AgentChatTitleSource
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -88,4 +89,38 @@ interface AgentChatJpaRepository : JpaRepository<AgentChatEntity, String> {
     @Modifying(flushAutomatically = true)
     @Query("update AgentChatEntity c set c.updatedAt = :now where c.id = :id")
     fun touch(id: String, now: Instant): Int
+
+    /** 제목 UPDATE 셋은 `updatedAt` 을 안 민다 — 이름만 바꿨다고 목록 맨 위로 오면 안 된다(APP-1431). */
+    @Modifying(flushAutomatically = true)
+    @Query(
+        """
+        update AgentChatEntity c set c.title = :title, c.titleSource = :source
+        where c.id = :id and c.titleSource in :onlyIfSourceIn
+        """,
+    )
+    fun replaceTitle(
+        id: String,
+        title: String,
+        source: AgentChatTitleSource,
+        onlyIfSourceIn: Collection<AgentChatTitleSource>,
+    ): Int
+
+    @Modifying(flushAutomatically = true)
+    @Query(
+        """
+        update AgentChatEntity c set c.title = :title, c.titleSource = :source
+        where c.id = :id and c.userId = :userId
+        """,
+    )
+    fun rename(id: String, userId: String, title: String, source: AgentChatTitleSource): Int
+
+    @Modifying
+    @Query(
+        value = """
+        update agent_chats set title_ai_requested_at = :now
+        where id = :id and title_ai_requested_at is null and title_source in ('DEFAULT', 'QUESTION')
+        """,
+        nativeQuery = true,
+    )
+    fun markTitleAiRequested(id: String, now: Instant): Int
 }

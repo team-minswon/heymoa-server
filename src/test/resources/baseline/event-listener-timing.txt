@@ -78,6 +78,7 @@ afterCommit | ProductEvents#record | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 
 afterCommit | CreateAgentChatService#invoke | tx=ANNOT
 # 대화 삭제(APP-1409) — 삭제 로그와 도는 턴의 취소 키. 롤백되면 안 돈다.
 afterCommit | DeleteAgentChatService#invoke | tx=ANNOT
+afterCommit | RenameAgentChatService#invoke | tx=ANNOT
 afterCommit | AgentChatDeletionHandler#delete | tx=ANNOT
 afterCommit | MeetingAnalysisLifecycleLog#captured | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | MeetingAnalysisLifecycleLog#completed | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))

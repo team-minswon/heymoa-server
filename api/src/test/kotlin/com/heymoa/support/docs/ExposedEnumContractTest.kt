@@ -1,6 +1,7 @@
 package com.heymoa.support.docs
 
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.domain.AgentChatTitleSource
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.AgentWriteTargetKind
 import com.heymoa.agentchat.domain.ScopeRefKind
@@ -253,6 +254,8 @@ class ExposedEnumContractTest {
         // 부분 인덱스를 가는 사이 진입한 턴이 제약 없이 샌다.
         assertThat(names<AgentChatTurnStatus>())
             .containsExactly("IN_PROGRESS", "WAITING_APPROVAL", "COMPLETED", "FAILED", "CANCELLED")
+        // 대화 제목의 출처(APP-1431). 값이 DB 체크 제약 `ck_agent_chats_title_source` 와 같아야 한다
+        assertThat(names<AgentChatTitleSource>()).containsExactly("DEFAULT", "QUESTION", "AI", "USER")
         // 「다시 시도」 버튼의 근거. ai 의 error.code 를 그대로 안 쓰는 이유는 그쪽 코드 공간이
         // 프롬프트·모델·도구가 늘 때마다 같이 늘어서 화면 분기의 근거로 못 쓰기 때문이다.
         assertThat(names<TurnFailureCode>()).containsExactly(

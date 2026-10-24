@@ -181,7 +181,7 @@ class GetAgentChatsServiceIT(
     fun `목록 한 줄이 본문도 승인 카드도 안 든다`() {
         val fields = com.heymoa.agentchat.application.dto.AgentChatSummary::class.java.declaredFields.map { it.name }
 
-        assertThat(fields).containsExactlyInAnyOrder("chatId", "title", "updatedAt", "runningTurn")
+        assertThat(fields).containsExactlyInAnyOrder("chatId", "title", "titleSource", "updatedAt", "runningTurn")
     }
 
     private fun newChat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)

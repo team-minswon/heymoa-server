@@ -2,6 +2,7 @@ package com.heymoa.eventstream.application
 
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.DeleteAgentChatService
+import com.heymoa.agentchat.application.RenameAgentChatService
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.eventstream.presentation.api.EmittedFrame
 import com.heymoa.eventstream.presentation.api.EventStreamRegistry
@@ -45,6 +46,7 @@ class UserEventHintSourcesIT(
     private val deleteNote: DeleteNoteService,
     private val createChat: CreateAgentChatService,
     private val deleteChat: DeleteAgentChatService,
+    private val renameChat: RenameAgentChatService,
     private val markRead: MarkNotificationReadService,
     private val decline: DeclineWorkspaceInvitationService,
     private val accept: AcceptWorkspaceInvitationService,
@@ -126,6 +128,23 @@ class UserEventHintSourcesIT(
         deleteChat(f.userId, chatId)
         assertThat(owner.next(UserEventHint.CHATS_CHANGED)?.payload).containsEntry("workspaceId", f.workspaceId)
         other.nothing(UserEventHint.CHATS_CHANGED)
+    }
+
+    /** 같은 이름이면 쓰지 않으니 알림도 없다(APP-1431). AI 제목의 알림은 같은 힌트라 여기서는 이름 변경만 본다. */
+    @Test
+    fun `채팅 이름을 바꾸면 chats changed 가 주인에게 가고 롤백되거나 같은 이름이면 가지 않는다`() {
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
+        val chatId = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
+        val owner = connect(f.userId)
+
+        rolledBack { renameChat(f.userId, chatId, "되돌릴 이름") }
+        owner.nothing(UserEventHint.CHATS_CHANGED)
+
+        renameChat(f.userId, chatId, "새 이름")
+        assertThat(owner.next(UserEventHint.CHATS_CHANGED)?.payload).containsEntry("workspaceId", f.workspaceId)
+
+        renameChat(f.userId, chatId, "새 이름")
+        owner.nothing(UserEventHint.CHATS_CHANGED)
     }
 
     @Test

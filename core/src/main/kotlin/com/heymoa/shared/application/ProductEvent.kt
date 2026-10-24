@@ -59,6 +59,12 @@ enum class ProductEventName(val rules: Map<String, PropertyRule>? = null) {
      * 소문자)이다. 고르지 않으면 `reason` 이 없어 키 집합 규칙을 두지 않고 값만 아래 규칙에 맞게 싣는다. 자유 입력은 싣지 않는다
      */
     ACCOUNT_DELETED,
+
+    /**
+     * 에이전트 대화의 AI 제목 요청을 처리했다(APP-1431). 사람은 대화 주인. `applied` 적용, `discarded` 그 사이 사용자가 이름을
+     * 바꿔 버림, `failed` ai 가 짓지 못함(422·빈 값). 큐 재배달로 다시 시도하는 실패와 이미 지워진 대화는 세지 않는다
+     */
+    CHAT_TITLE_GENERATED(mapOf("outcome" to PropertyRule.OneOf("applied", "discarded", "failed"))),
     ;
 
     val wire: String get() = name.lowercase()

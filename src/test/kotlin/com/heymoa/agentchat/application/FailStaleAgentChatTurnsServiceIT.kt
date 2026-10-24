@@ -102,6 +102,7 @@ class FailStaleAgentChatTurnsServiceIT(
             clock,
             transactionTemplate,
             mockk(relaxed = true),
+            mockk(relaxed = true),
         )
         FailStaleAgentChatTurnsService(turnRepository, downableReader, downableWriter, settle, clock, turnMetrics)
     }

@@ -3,6 +3,7 @@ package com.heymoa.agentchat.infra.persistence
 import com.heymoa.agentchat.application.AgentChatDeletionTarget
 import com.heymoa.agentchat.application.AgentChatRepository
 import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.agentchat.domain.AgentChatTitleSource
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
@@ -53,4 +54,20 @@ class AgentChatRepositoryImpl(private val jpaRepository: AgentChatJpaRepository)
     override fun touch(chatId: String, now: Instant) {
         jpaRepository.touch(chatId, now)
     }
+
+    @Transactional
+    override fun replaceTitle(
+        chatId: String,
+        title: String,
+        source: AgentChatTitleSource,
+        onlyIfSourceIn: Collection<AgentChatTitleSource>,
+    ): Boolean = jpaRepository.replaceTitle(chatId, title, source, onlyIfSourceIn) > 0
+
+    @Transactional
+    override fun rename(chatId: String, userId: String, title: String): Boolean =
+        jpaRepository.rename(chatId, userId, title, AgentChatTitleSource.USER) > 0
+
+    @Transactional
+    override fun markTitleAiRequested(chatId: String, now: Instant): Boolean =
+        jpaRepository.markTitleAiRequested(chatId, now) > 0
 }

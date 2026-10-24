@@ -3,6 +3,7 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
 import com.heymoa.agentchat.domain.AgentChatMessage
+import com.heymoa.agentchat.domain.AgentChatTitleSource
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.NoteState
@@ -54,9 +55,10 @@ class AgentChatTurnCreationHandler(
         val turn = turnRepository.save(AgentChatTurn.start(chatId))
         val turnId = requireNotNull(turn.id)
         messageRepository.save(AgentChatMessage.createUser(chatId, turnId, message, scope, noteStatesOf(scope)))
-        chat.titleFromFirstQuestion(message)
-        // 모델은 변경 감지로 저장되지 않는다. 제목을 `touch` 의 flush 가 내보내게 그 앞에서 저장한다.
-        agentChatRepository.save(chat)
+        // 조건부 UPDATE 다 — 그 사이 사용자가 이름을 바꿨으면 덮지 않는다(APP-1431).
+        if (chat.titleFromFirstQuestion(message)) {
+            agentChatRepository.replaceTitle(chatId, chat.title, chat.titleSource, listOf(AgentChatTitleSource.DEFAULT))
+        }
         // 목록 정렬이 참이 되는 자리다. 메시지도 턴도 다른 표라 대화 행을 건드리는 것이
         // 없으면 정렬이 조용히 생성 역순이 되고, 그 거짓이 화면상 멀쩡하다.
         agentChatRepository.touch(chatId, clock.instant())
