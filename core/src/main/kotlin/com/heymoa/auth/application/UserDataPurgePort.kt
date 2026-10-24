@@ -18,8 +18,11 @@ interface UserDataPurgePort {
 
     fun unpurgedCount(): Long
 
-    /** 보관 기간이 지난 기록을 지운다: 로그인 기록([loginBefore] 전), 탈퇴([deletedBefore] 전)한 사람의 동의·문의 기록. */
+    /**
+     * 보관 기간이 지난 기록을 지운다: 로그인 기록([loginBefore] 전), 탈퇴([deletedBefore] 전)한 사람의 동의·문의 기록, [deletedBefore] 의
+     * 서비스 달력 날짜 전에 남긴 탈퇴 사유의 자유 입력(행은 통계로 남기고 입력만 비운다, APP-1420).
+     */
     fun deleteExpiredRecords(loginBefore: Instant, deletedBefore: Instant): RetentionResult
 
-    data class RetentionResult(val loginRecords: Int, val consents: Int, val feedbacks: Int)
+    data class RetentionResult(val loginRecords: Int, val consents: Int, val feedbacks: Int, val reasonDetails: Int)
 }

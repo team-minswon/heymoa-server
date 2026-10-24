@@ -108,6 +108,21 @@ class PurgeDeletedUserIT(
     }
 
     @Test
+    fun `정리는 발행 트랜잭션과 따로 커밋되어 바깥이 롤백돼도 남는다`() {
+        val user = fixtures.user()
+        withdraw(user)
+
+        // 발행 트랜잭션이 실패 표시를 커밋하려면 정리가 그 트랜잭션을 롤백 전용으로 만들지 않아야 한다(APP-1420)
+        TransactionTemplate(transactionManager).executeWithoutResult { status ->
+            purge.purge(user.id!!)
+            status.setRollbackOnly()
+        }
+
+        assertThat(count("SELECT count(*) FROM users WHERE id = ? AND data_purged_at IS NOT NULL", user.id!!))
+            .isEqualTo(1)
+    }
+
+    @Test
     fun `로그인 한 번이 한 줄로 남고 보관 기간이 지난 기록만 지워진다`() {
         val active = fixtures.user()
         val oldDeleted = fixtures.user()
@@ -131,6 +146,14 @@ class PurgeDeletedUserIT(
             )
         }
 
+        listOf("400 days" to "오래된 자유 입력", "300 days" to "최근 자유 입력").forEach { (ago, detail) ->
+            jdbc.update(
+                "INSERT INTO account_deletion_reasons (reason_code, detail, deleted_on, days_since_signup) " +
+                    "VALUES ('OTHER', ?, current_date - interval '$ago', 0)",
+                detail,
+            )
+        }
+
         retention()
 
         assertThat(count("SELECT count(*) FROM login_records WHERE user_id = ?", active.id!!)).isEqualTo(1)
@@ -138,5 +161,8 @@ class PurgeDeletedUserIT(
         assertThat(count("SELECT count(*) FROM feedbacks WHERE user_id = ?", oldDeleted.id!!)).isZero()
         assertThat(count("SELECT count(*) FROM user_consents WHERE user_id = ?", recentDeleted.id!!)).isEqualTo(1)
         assertThat(count("SELECT count(*) FROM feedbacks WHERE user_id = ?", recentDeleted.id!!)).isEqualTo(1)
+        // 탈퇴 사유는 통계로 남고 1년 지난 자유 입력만 비워진다(APP-1420)
+        assertThat(count("SELECT count(*) FROM account_deletion_reasons WHERE detail = '오래된 자유 입력'")).isZero()
+        assertThat(count("SELECT count(*) FROM account_deletion_reasons WHERE detail = '최근 자유 입력'")).isEqualTo(1)
     }
 }
