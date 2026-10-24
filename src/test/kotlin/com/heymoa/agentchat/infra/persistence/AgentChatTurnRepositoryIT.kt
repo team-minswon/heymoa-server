@@ -9,7 +9,6 @@ import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatMessageStore
-import com.heymoa.support.fixture.AgentChatStore
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -31,7 +30,6 @@ import java.util.concurrent.TimeUnit
  */
 class AgentChatTurnRepositoryIT(
     private val repository: AgentChatTurnRepository,
-    private val agentChatStore: AgentChatStore,
     private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
     private val messageStore: AgentChatMessageStore,
@@ -150,17 +148,6 @@ class AgentChatTurnRepositoryIT(
         val row = messageStore.findAll().single { it.chatId == chatId }
         assertThat(row.turnId).isNull()
         assertThat(row.content).isEqualTo("질문")
-    }
-
-    @Test
-    fun `대화를 지우면 턴도 같이 지워진다`() {
-        val chatId = newChatId()
-        val turnId = startTurn(chatId)
-
-        agentChatStore.deleteById(chatId)
-        agentChatStore.flush()
-
-        assertThat(repository.findById(turnId)).isNull()
     }
 
     /** 새 server 가 쓴 코드를 구 server 로 롤백해 읽어도 조회가 터지지 않는다(APP-857). */

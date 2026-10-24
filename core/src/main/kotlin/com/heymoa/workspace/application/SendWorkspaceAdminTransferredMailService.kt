@@ -7,6 +7,7 @@ import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
 import com.heymoa.shared.infra.WebProperties
 import com.heymoa.user.application.UserRepository
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -30,6 +31,7 @@ class SendWorkspaceAdminTransferredMailService(
     operator fun invoke(workspaceId: String, recipientUserId: String) {
         val workspace = workspaces.findById(workspaceId)?.takeUnless { it.isDeleting }
         val member = members.findByWorkspaceIdAndUserId(workspaceId, recipientUserId)
+            ?.takeIf { it.role == WorkspaceMemberRole.ADMIN }
         val user = users.findById(recipientUserId)?.takeUnless { it.isDeleted }
         if (workspace == null || member == null || user == null) {
             log.info(

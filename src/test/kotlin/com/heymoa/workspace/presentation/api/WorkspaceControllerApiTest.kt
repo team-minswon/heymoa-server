@@ -313,33 +313,28 @@ class WorkspaceControllerApiTest(
     }
 
     @Test
-    fun `빈 워크스페이스 이름을 거부한다`() {
+    fun `빈 이름이나 천 자를 넘는 설명으로는 워크스페이스를 고치지 않는다`() {
         val workspace = fixtures.workspace("기존 이름")
         val admin = fixtures.user("관리자")
         fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
+        val before = workspaceStore.findById(requireNotNull(workspace.id)).orElseThrow()
 
-        given()
-            .cookie(cookieName(), accessToken(admin))
-            .body(mapOf<String, Any?>("name" to "   ", "description" to null))
-            .put("/v1/workspaces/${workspace.id}")
-            .then()
-            .statusCode(400)
-            .body("error.code", equalTo("BAD_REQUEST"))
-    }
+        listOf(
+            mapOf<String, Any?>("name" to "   ", "description" to null),
+            mapOf<String, Any?>("name" to "제품팀", "description" to "가".repeat(1_001)),
+        ).forEach { body ->
+            given()
+                .cookie(cookieName(), accessToken(admin))
+                .body(body)
+                .put("/v1/workspaces/${workspace.id}")
+                .then()
+                .statusCode(400)
+                .body("error.code", equalTo("BAD_REQUEST"))
+        }
 
-    @Test
-    fun `천 자를 넘는 워크스페이스 설명을 거부한다`() {
-        val workspace = fixtures.workspace("기존 이름")
-        val admin = fixtures.user("관리자")
-        fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
-
-        given()
-            .cookie(cookieName(), accessToken(admin))
-            .body(mapOf("name" to "제품팀", "description" to "가".repeat(1_001)))
-            .put("/v1/workspaces/${workspace.id}")
-            .then()
-            .statusCode(400)
-            .body("error.code", equalTo("BAD_REQUEST"))
+        val after = workspaceStore.findById(requireNotNull(workspace.id)).orElseThrow()
+        assertThat(after.name).isEqualTo("기존 이름")
+        assertThat(after.description).isEqualTo(before.description)
     }
 
     @Test

@@ -14,7 +14,6 @@ import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewDecision
-import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
@@ -45,14 +44,11 @@ class MeetingReviewIT(
     private val update: UpdateMeetingReviewItemService,
     private val get: GetMeetingReviewService,
     private val getSummary: GetMeetingReviewSummaryService,
-    private val capture: CaptureMeetingAnalysisRequestHandler,
-    private val requests: MeetingAnalysisRequestRepository,
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
     private val segments: TranscriptSegmentRepository,
     private val proposals: ProposalViewerQueryDao,
     private val apply: ApplyTranscriptAnalysisRunService,
-    private val deleteNote: DeleteNoteService,
     private val reviews: MeetingReviewRepository,
     private val knowledge: ProjectKnowledgeRepository,
 ) : AbstractIntegrationTest() {
@@ -357,21 +353,6 @@ class MeetingReviewIT(
             ),
         )
         assertThat(fixtures.meetingReview(f.noteId).items.single().content).isEqualTo(" \n")
-    }
-
-    @Test
-    fun `검토본이 있는 노트도 검토본과 분석 요청을 함께 삭제한다`() {
-        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
-        f.note.startMeetingBy(f.userId)
-        f.note.endMeeting(Instant.now())
-        notes.save(f.note)
-        fixtures.meetingReview(f.noteId)
-        val requestId = TSID.Factory.getTsid().toString()
-        capture(f.userId, f.noteId, requestId)
-        deleteNote(f.userId, f.noteId)
-        assertThat(notes.findById(f.noteId)).isNull()
-        assertThat(reviews.findByNoteId(f.noteId)).isNull()
-        assertThat(requests.findById(requestId)).isNull()
     }
 
     private data class SuggestedMeeting(

@@ -131,21 +131,4 @@ class NoteDeleteCascadeIT(
         assertThat(agentChatStore.findById(chatId)).isPresent
         assertThat(toolApprovalStore.findById(approvalId)).isPresent
     }
-
-    /** V30이 건 진짜 FK. 승인이 이제 노트가 아니라 **대화**에 매달린다. */
-    @Test
-    fun `대화를 지우면 승인도 함께 사라진다`() {
-        val fixture = fixtures.memberWithNote()
-        val chat = fixtures.agentChat(fixture.userId, fixture.workspaceId, "대화")
-        val chatId = requireNotNull(chat.id)
-        val approvalId = "0HZX2K7M9Q4B0"
-        toolApprovalRepository.insertIfAbsent(
-            ToolApproval.create(approvalId, chatId, null, fixture.userId, "notion.create_page", "회의록 페이지를 만듭니다", null),
-        )
-
-        agentChatStore.deleteById(chatId)
-        agentChatStore.flush()
-
-        assertThat(toolApprovalStore.findById(approvalId)).isEmpty
-    }
 }

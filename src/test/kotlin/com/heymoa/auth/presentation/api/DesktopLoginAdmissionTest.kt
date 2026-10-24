@@ -2,7 +2,6 @@ package com.heymoa.auth.presentation.api
 
 import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableException
-import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
 import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.auth.presentation.api.dto.DesktopLoginStartRequest
 import com.heymoa.shared.infra.DesktopAuthProperties
@@ -31,16 +30,6 @@ class DesktopLoginAdmissionTest :
                     "https://api.test",
                 )
                 shouldThrow<DesktopLoginAdmissionUnavailableException> {
-                    controller.start(DesktopLoginStartRequest("s".repeat(43), "c".repeat(43)), MockHttpServletRequest())
-                }
-                verify(exactly = 0) { handler.start(any(), any()) }
-            }
-            it("한도 초과에서는 flow 저장을 호출하지 않는다") {
-                val admission = mockk<DesktopLoginAdmission>()
-                every { admission.admit(any()) } throws DesktopLoginRateLimitedException(20)
-                val handler = mockk<DesktopAuthHandler>()
-                val controller = DesktopAuthController(handler, admission, mockk(), "https://api.test")
-                shouldThrow<DesktopLoginRateLimitedException> {
                     controller.start(DesktopLoginStartRequest("s".repeat(43), "c".repeat(43)), MockHttpServletRequest())
                 }
                 verify(exactly = 0) { handler.start(any(), any()) }

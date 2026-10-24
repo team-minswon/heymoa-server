@@ -3,11 +3,14 @@ package com.heymoa.integration.infra
 import com.heymoa.integration.application.OAuthTokenPort
 import com.heymoa.integration.application.dto.TokenResponse
 import com.heymoa.integration.application.exception.OAuthExchangeException
+import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.shared.infra.IntegrationProperties
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.util.LinkedMultiValueMap
+import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 
@@ -29,6 +32,10 @@ class OAuthTokenClient(restClientBuilder: RestClient.Builder, private val proper
         return post(config.tokenUri, form, provider)
     }
 
+    /**
+     * provider 가 refresh grant 를 4xx(`invalid_grant` 등)로 거절하면 refresh token 이 폐기된 것이라 재연동만이 답이다 —
+     * 재인증 예외로 바꾼다. 429·5xx·네트워크 실패는 일시 오류라 [OAuthExchangeException] 그대로 둔다.
+     */
     override fun refreshAccessToken(provider: ToolProvider, refreshToken: String): TokenResponse {
         val config = properties.provider(provider)
         val form = LinkedMultiValueMap<String, String>().apply {
@@ -37,7 +44,13 @@ class OAuthTokenClient(restClientBuilder: RestClient.Builder, private val proper
             add("client_id", config.clientId)
             add("client_secret", config.clientSecret)
         }
-        return post(config.tokenUri, form, provider)
+        return try {
+            post(config.tokenUri, form, provider)
+        } catch (e: OAuthExchangeException) {
+            val rejected = e.cause as? HttpClientErrorException
+            if (rejected == null || rejected.statusCode.value() == HttpStatus.TOO_MANY_REQUESTS.value()) throw e
+            throw OAuthRefreshRequiredException("$provider 연동의 재인증이 필요합니다.", e)
+        }
     }
 
     private fun post(
