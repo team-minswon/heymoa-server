@@ -42,7 +42,6 @@ class SettleAgentChatTurnHandler(
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
     private val hints: UserEventHints,
-    private val titleRequests: RequestAgentChatTitleHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -110,10 +109,6 @@ class SettleAgentChatTurnHandler(
             // 승인 등록에 실패했다. 카드를 안 세우므로 UPDATE 도 되돌린다 — 턴은 IN_PROGRESS 로 남는다.
             tx.setRollbackOnly()
             return false
-        }
-        // 처음 정상 완료된 턴이면 AI 제목을 한 번 요청한다(APP-1431). 표식과 아웃박스가 이 정산과 함께 커밋된다
-        if (outcome.status == AgentChatTurnStatus.COMPLETED) {
-            titleRequests.requestOnce(chatId, turnId, agentChatRepository.findById(chatId)?.workspaceId, now)
         }
         // 펌프·중지·워치독 셋이 모두 여기를 지난다 — 종결·취소·오래된 턴 정리·승인 대기 전이
         agentChatRepository.findById(chatId)?.let {

@@ -74,10 +74,8 @@ class ApplyAiAgentChatTitleService(
         val question = messageRepository.findUserMessageByTurnId(turnId)?.content
             ?.let { AgentChat.namedTitleOf(ScopeMarkers.strip(it)).take(MAX_QUESTION_LENGTH) }
             ?.ifEmpty { null } ?: return null
-        // 승인 카드·도구로만 끝난 턴은 답변이 없다. 빈 답변으로 보내고 ai 는 질문만으로 짓는다
-        val answer = messageRepository.findFirstAssistantMessageByTurnId(turnId)?.content.orEmpty()
-            .take(MAX_ANSWER_LENGTH)
-        return Input(question, answer)
+        // 질문을 세울 때 요청하므로(APP-1443) 답은 아직 없다. 빈 답변으로 보내고 ai 는 질문만으로 짓는다
+        return Input(question, "")
     }
 
     private fun discarded(chat: AgentChat, reason: String) {
@@ -97,7 +95,6 @@ class ApplyAiAgentChatTitleService(
 
     companion object {
         const val MAX_QUESTION_LENGTH = 1000
-        const val MAX_ANSWER_LENGTH = 1500
 
         const val OUTCOME_APPLIED = "applied"
         const val OUTCOME_DISCARDED = "discarded"

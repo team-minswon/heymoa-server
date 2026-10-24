@@ -33,6 +33,7 @@ class AgentChatTurnCreationHandler(
     private val readMeetingAnalysisFlowHandler: ReadMeetingAnalysisFlowHandler,
     private val clock: Clock,
     private val hints: UserEventHints,
+    private val titleRequests: RequestAgentChatTitleHandler,
 ) {
     /**
      * 소유권을 한 번 더 본다. 스트림을 열기 전 검증이 이미 봤지만, 여기서 안 보면 이 핸들러는
@@ -61,7 +62,10 @@ class AgentChatTurnCreationHandler(
         }
         // 목록 정렬이 참이 되는 자리다. 메시지도 턴도 다른 표라 대화 행을 건드리는 것이
         // 없으면 정렬이 조용히 생성 역순이 되고, 그 거짓이 화면상 멀쩡하다.
-        agentChatRepository.touch(chatId, clock.instant())
+        val now = clock.instant()
+        agentChatRepository.touch(chatId, now)
+        // 본문이 있는 첫 질문이면 AI 제목을 한 번 요청한다 — 답과 나란히 짓게(APP-1443). 두 번째부터는 표식이 막는다
+        titleRequests.requestOnce(chatId, turnId, message, chat.workspaceId, now)
         // 도는 턴이 생겼다 — 목록의 진행 표시가 바뀐다
         hints.publishAfterCommit(UserEventHint.ChatsChanged(chat.userId, chat.workspaceId))
 
