@@ -212,6 +212,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 transcriptionSessionEntity.sampleRate,
                 transcriptionSessionEntity.endReason,
                 transcriptionSessionEntity.leaseUntil,
+                transcriptionSessionEntity.noteOffsetMs,
             ),
         )
         .from(transcriptionSessionEntity)
@@ -233,7 +234,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
 
     private fun List<NoteRecordingMetricRow>.toTimingSnapshot() = NoteTimingSnapshot(
         meetingStartedAt = mapNotNull { it.startedAt }.minOrNull(),
-        recordedDurationMs = terminalMetrics().sumOf { it.recordedDurationMs() },
+        // 열린 세션은 원점까지다. 그 뒤는 화면이 activeSessionStartedAt 부터 잰다
+        recordedDurationMs = MeetingAxis.lengthMs(mapNotNull { it.axisSpan() }),
         activeSessionStartedAt = filter { it.status == TranscriptionSessionStatus.ACTIVE }
             .mapNotNull { it.startedAt }
             .maxOrNull(),
@@ -245,16 +247,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         it.status == TranscriptionSessionStatus.COMPLETED || it.status == TranscriptionSessionStatus.INTERRUPTED
     }
 
-    private fun NoteRecordingMetricRow.recordedDurationMs(): Long {
-        val started = startedAt ?: return 0
-        val ended = endedAt ?: return 0
-        return MeetingAxis.sessionLengthMs(
-            started,
-            ended,
-            captureSpanSamples,
-            sampleRate,
-            MeetingAxis.abandonedUntil(endReason, ended, leaseUntil),
-        )
+    private fun NoteRecordingMetricRow.axisSpan() = startedAt?.let {
+        MeetingAxis.SessionSpan(noteOffsetMs ?: 0, it, endedAt, captureSpanSamples, sampleRate, endReason, leaseUntil)
     }
 
     private companion object {

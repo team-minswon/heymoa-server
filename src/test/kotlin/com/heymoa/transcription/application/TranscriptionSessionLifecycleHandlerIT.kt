@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
@@ -48,6 +49,7 @@ class TranscriptionSessionLifecycleHandlerIT(
     private val transactionManager: PlatformTransactionManager,
     private val getNoteTranscript: GetNoteTranscriptService,
     private val closeStale: CloseStaleTranscriptionSessionsService,
+    private val noteQueryDao: NoteQueryDao,
 ) : AbstractIntegrationTest() {
     @Autowired
     private lateinit var applicationEvents: ApplicationEvents
@@ -591,6 +593,73 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(attached.noteOffsetMs).isEqualTo(50_000)
         val gaps = getNoteTranscript(userId, requireNotNull(fixture.note.id)).gaps
         assertThat(gaps.map { it.kind }).containsExactly(AudioGaps.Kind.PAUSE)
+    }
+
+    /**
+     * 봉인 전에 끝난 세션 뒤의 원점은 남은 오브젝트의 캡처 끝이다. 벽시계(60초)로 굳히면 나중에 봉인돼 길이가 50초로 줄어도
+     * 원점은 그대로라 10초가 어떤 공백도 덮지 않는 무음으로 남는다.
+     */
+    @Test
+    fun `봉인 전에 끊긴 세션 뒤 다시 녹음하면 원점은 벽시계가 아니라 캡처 끝이다`() {
+        val fixture = saveStartedFixture()
+        val startedAt = clock.instant().minusSeconds(300)
+        val disconnected = saveAbandonedWithAudio(fixture, startedAt)
+        disconnected.interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, startedAt.plusSeconds(60))
+        sessionJpaRepository.saveAndFlush(disconnected)
+
+        val next = saveReadySession(fixture)
+        val attached = handler.attach(requireNotNull(fixture.user.id), requireNotNull(next.id), "tab-a")
+
+        assertThat(attached.noteOffsetMs).isEqualTo(50_000)
+    }
+
+    /** 시작 안 한 세션은 `started_at` 이 NULL 이라 정렬상 마지막이다. 그 세션을 회의 끝으로 고르면 길이가 0 이 된다. */
+    @Test
+    fun `시작 안 한 세션이 마지막에 있어도 회의 길이는 시작한 세션의 끝이고 두 길이 필드가 같다`() {
+        val fixture = saveStartedFixture()
+        val noteId = requireNotNull(fixture.note.id)
+        saveEnded(fixture, offsetMs = 0, startedBeforeS = 300, captureS = 40)
+        saveEnded(fixture, offsetMs = 40_000, startedBeforeS = 200, captureS = 20)
+        sessionJpaRepository.saveAndFlush(
+            saveReadySession(fixture).also {
+                it.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, clock.instant())
+            },
+        )
+
+        assertThat(getNoteTranscript(requireNotNull(fixture.user.id), noteId).recording.durationMs).isEqualTo(60_000)
+        assertThat(noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs).isEqualTo(60_000)
+    }
+
+    /** 전사는 지금까지, 노트는 열린 세션의 원점까지다 — 화면이 activeSessionStartedAt 부터 시계를 잰다. */
+    @Test
+    fun `진행 중인 세션은 전사 길이에 지금까지 들어가고 노트 녹음 시간은 원점에 선다`() {
+        val fixture = saveStartedFixture()
+        val noteId = requireNotNull(fixture.note.id)
+        saveEnded(fixture, offsetMs = 0, startedBeforeS = 300, captureS = 40)
+        sessionJpaRepository.saveAndFlush(
+            saveReadySession(fixture).also {
+                it.activate(
+                    clock.instant().minusSeconds(30),
+                    40_000,
+                    CaptureContract.SAMPLE_RATE,
+                    CaptureContract.CHANNEL_COUNT,
+                )
+            },
+        )
+
+        assertThat(getNoteTranscript(requireNotNull(fixture.user.id), noteId).recording.durationMs)
+            .isGreaterThanOrEqualTo(70_000)
+        assertThat(noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs).isEqualTo(40_000)
+    }
+
+    private fun saveEnded(fixture: MemberWithNote, offsetMs: Long, startedBeforeS: Long, captureS: Long) {
+        val startedAt = clock.instant().minusSeconds(startedBeforeS)
+        val session = saveReadySession(fixture)
+        session.activate(startedAt, offsetMs, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        session.recordAudio(0, captureS * CaptureContract.SAMPLE_RATE)
+        // 벽시계는 캡처보다 길다. 봉인된 캡처 길이가 정본이다
+        session.complete(startedAt.plusSeconds(captureS + 5))
+        sessionJpaRepository.saveAndFlush(session)
     }
 
     /** 소리 50초. 마지막 리스 갱신이 75초라 90초에 식었다. */

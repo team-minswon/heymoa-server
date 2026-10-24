@@ -134,11 +134,11 @@ class TranscriptionSessionLifecycleHandler(
             )
             throw TranscriptionSessionNotActiveException()
         }
-        // 앞선 세션들의 길이 합이 이 세션의 회의 축 원점이다. 여기서 확정해 두면 이 세션이
+        // 끝난 세션들이 회의 축에서 끝난 자리가 이 세션의 원점이다. 여기서 확정해 두면 이 세션이
         // 저장하는 모든 발화가 같은 원점을 쓴다.
         session.activate(
             now,
-            sessionRepository.sumEndedDurationMs(noteId),
+            originAtActivation(noteId),
             CaptureContract.SAMPLE_RATE,
             CaptureContract.CHANNEL_COUNT,
         )
@@ -154,12 +154,29 @@ class TranscriptionSessionLifecycleHandler(
                 sessionId,
                 note.meetingStatus,
                 note.meetingStartedAt,
-                // 이 세션은 방금 열렸다 — 길이는 앞선 세션들의 합 그대로다.
+                // 이 세션은 방금 열렸다 — 길이는 원점 그대로다.
                 session.noteOffsetMs ?: 0,
                 now,
             ),
         )
     }
+
+    /**
+     * 끝난 세션들의 회의 축 끝([MeetingAxis.lengthMs]). 원점은 여기서 한 번 굳어 나중에 못 고친다.
+     *
+     * 봉인 전에 끝난 세션은 벽시계 대신 남은 오브젝트의 캡처 끝까지로 잰다 — 벽시계로 굳히면 나중에 봉인돼 길이가 캡처
+     * 길이로 줄어도 이 원점은 그대로라, 그 차이가 어떤 공백도 덮지 않는 무음으로 축에 남는다. 오브젝트가 없으면 벽시계다.
+     */
+    private fun originAtActivation(noteId: String): Long = MeetingAxis.lengthMs(
+        sessionRepository.findAllByNoteIdOrderByStartedAt(noteId).filter {
+            it.endedAt != null
+        }.mapNotNull { ended ->
+            if (ended.captureSpanSamples != null || ended.startedAt == null) return@mapNotNull ended.axisSpan()
+            val objects = audioObjectRepository.findAllBySessionId(requireNotNull(ended.id))
+            val (_, objectSpan) = AudioObject.measure(objects, ended.captureOriginSamples)
+            ended.axisSpan(captureSpanSamples = objectSpan.takeIf { it > 0 })
+        },
+    )
 
     /**
      * 이 세션의 오디오를 보내는 기기의 주인만 그 스트림을 연결하고 활성화한다. 남의 마이크를 못 끄는 것이 제약이라 노트가
