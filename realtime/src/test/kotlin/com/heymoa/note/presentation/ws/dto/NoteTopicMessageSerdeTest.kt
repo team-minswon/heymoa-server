@@ -52,10 +52,8 @@ class NoteTopicMessageSerdeTest :
                     }
                 }
             }
-
         }
     })
 
 /** APP-685 전의 Valkey 수신 DTO 가 알던 필드만 둔다. */
 private data class LegacyMeetingMessage(val type: String, val transcriptionSessionId: String? = null)
-

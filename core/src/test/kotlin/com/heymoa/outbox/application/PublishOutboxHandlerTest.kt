@@ -5,6 +5,7 @@ import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.outbox.domain.OutboxEventStatus
 import com.heymoa.shared.infra.OutboxMetrics
 import com.heymoa.support.metrics.MeterCapture
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -160,6 +161,34 @@ class PublishOutboxHandlerTest :
                 listOf("FUTURE_A", "FUTURE_B").forEach { future ->
                     capture.registry.find(OutboxMetrics.FAILED_ROWS).tag("event_type", future).gauge() shouldBe null
                 }
+            }
+        }
+
+        // 롤링 배포 중 옛 인스턴스가 새 이벤트를 집는 자리다. 재시도로 세면 MAX_RETRY 까지 올라 격리되고 발행이 영영 안 나간다
+        it("디스패처가 없는 이벤트는 재시도로 세지 않고 미뤘다가 아는 인스턴스가 집어 보낸다") {
+            val fixture = Fixture(clockAt(t0), mutableListOf({}))
+
+            PublishOutboxHandler(fixture.repository, emptyList(), clockAt(t0), fixture.metrics).publishNext() shouldBe
+                true
+
+            fixture.event.status shouldBe OutboxEventStatus.PENDING
+            fixture.event.retryCount shouldBe 0
+            fixture.event.nextAttemptAt shouldBe t0.plusSeconds(60)
+            fixture.handler(t0.plusSeconds(59)).publishNext() shouldBe false
+            fixture.handler(t0.plusSeconds(60)).publishNext() shouldBe true
+            fixture.event.status shouldBe OutboxEventStatus.PUBLISHED
+        }
+
+        it("같은 eventType 디스패처가 둘이면 기동에서 실패한다") {
+            val fixture = Fixture(clockAt(t0), mutableListOf())
+
+            shouldThrow<IllegalArgumentException> {
+                PublishOutboxHandler(
+                    fixture.repository,
+                    listOf(fixture.dispatcher, fixture.dispatcher),
+                    clockAt(t0),
+                    fixture.metrics,
+                )
             }
         }
     })

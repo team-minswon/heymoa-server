@@ -1,6 +1,7 @@
 package com.heymoa.integration.application
 
 import com.heymoa.integration.application.dto.TokenResponse
+import com.heymoa.integration.application.exception.OAuthExchangeException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.infra.TokenEncryptor
@@ -16,6 +17,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 class GetToolAccessTokenHandlerIT(
     private val handler: GetToolAccessTokenHandler,
@@ -155,5 +157,62 @@ class GetToolAccessTokenHandlerIT(
 
         assertThatThrownBy { handler.invoke(workspaceId, ToolProvider.GITHUB) }
             .isInstanceOf(OAuthRefreshRequiredException::class.java)
+    }
+
+    /** provider 가 refresh grant 를 거절하면(폐기된 refresh token) 재연동 말고는 답이 없다. 저장된 토큰은 건드리지 않는다. */
+    @Test
+    fun `provider가 갱신을 거절하면 재인증 예외를 던지고 저장된 토큰은 그대로 둔다`() {
+        val (workspaceId, userId) = fixture()
+        val expiresAt = Instant.now().truncatedTo(ChronoUnit.MICROS)
+        toolConnectionJpaRepository.saveAndFlush(
+            ToolConnectionEntity.from(
+                ToolConnection.create(
+                    workspaceId,
+                    ToolProvider.LINEAR,
+                    userId,
+                    tokenEncryptor.encrypt("at-old"),
+                    tokenEncryptor.encrypt("rt-revoked"),
+                    expiresAt,
+                    "read",
+                ),
+            ),
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(400).setHeader("Content-Type", "application/json")
+                .setBody("""{"error":"invalid_grant"}"""),
+        )
+
+        assertThatThrownBy { handler.invoke(workspaceId, ToolProvider.LINEAR) }
+            .isInstanceOf(OAuthRefreshRequiredException::class.java)
+
+        assertThat(server.takeRequest().body.readUtf8()).contains("refresh_token=rt-revoked")
+        val row =
+            requireNotNull(toolConnectionJpaRepository.findByWorkspaceIdAndProvider(workspaceId, ToolProvider.LINEAR))
+        assertThat(tokenEncryptor.decrypt(row.encryptedAccessToken)).isEqualTo("at-old")
+        assertThat(tokenEncryptor.decrypt(requireNotNull(row.encryptedRefreshToken))).isEqualTo("rt-revoked")
+        assertThat(row.accessTokenExpiresAt).isEqualTo(expiresAt)
+    }
+
+    @Test
+    fun `provider가 5xx를 주면 재인증이 아니라 일시 오류로 남긴다`() {
+        val (workspaceId, userId) = fixture()
+        toolConnectionJpaRepository.saveAndFlush(
+            ToolConnectionEntity.from(
+                ToolConnection.create(
+                    workspaceId,
+                    ToolProvider.LINEAR,
+                    userId,
+                    tokenEncryptor.encrypt("at-old"),
+                    tokenEncryptor.encrypt("rt"),
+                    Instant.now(),
+                    "read",
+                ),
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(503))
+
+        assertThatThrownBy { handler.invoke(workspaceId, ToolProvider.LINEAR) }
+            .isInstanceOf(OAuthExchangeException::class.java)
+        assertThat(server.takeRequest().body.readUtf8()).contains("grant_type=refresh_token")
     }
 }

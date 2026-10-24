@@ -3,14 +3,17 @@ package com.heymoa.analysis.presentation.api
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.ReadMeetingAnalysisFlowHandler
+import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
 import com.heymoa.support.fixture.meetingAnalysisResponse
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.ObjectNode
 
@@ -20,6 +23,8 @@ class MeetingAnalysisCallbackControllerApiTest(
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,
     private val flow: ReadMeetingAnalysisFlowHandler,
+    private val deleteNote: DeleteNoteService,
+    private val jdbc: JdbcTemplate,
 ) : AbstractApiTest() {
     @Test
     fun `종결 저장 후 204로 확인하고 중복은 같은 결과로 수렴합니다`() {
@@ -72,6 +77,24 @@ class MeetingAnalysisCallbackControllerApiTest(
         post(id, relations(capture(fixture.userId, fixture.noteId, id), List(2) { assignment(outsider) }), 400)
 
         assertThat(flow(fixture.noteId)).isEqualTo(MeetingAnalysisFlowStatus.ANALYSIS_FAILED)
+    }
+
+    /** 노트 삭제가 커밋된 뒤 늦게 도착한 콜백이 지운 노트 밑에 검토본·안건을 되살리지 않는다. */
+    @Test
+    fun `노트를 지운 뒤 도착한 콜백은 404 이고 검토본과 안건을 만들지 않습니다`() {
+        val fixture = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
+        val id = TestTsid.of("callback-after-delete")
+        val callback = meetingAnalysisResponse(mapper, capture(fixture.userId, fixture.noteId, id), true)
+
+        deleteNote(fixture.userId, fixture.noteId)
+        post(id, callback.toString(), 404)
+
+        listOf("meeting_reviews", "note_agendas").forEach { table ->
+            assertThat(
+                jdbc.queryForObject("SELECT count(*) FROM $table WHERE note_id = ?", Int::class.java, fixture.noteId),
+            )
+                .isZero()
+        }
     }
 
     private fun post(id: String, body: String, status: Int) {

@@ -20,6 +20,7 @@ class PurgeDeletedUserIT(
     private val purge: PurgeDeletedUserHandler,
     private val sessions: IssueSessionHandler,
     private val retention: PurgeExpiredRecordsService,
+    private val watch: WatchUserDeletionsService,
     private val fixtures: Fixtures,
     private val outbox: OutboxEventStore,
     private val drain: OutboxDrain,
@@ -29,6 +30,12 @@ class PurgeDeletedUserIT(
     private fun count(sql: String, vararg args: Any): Int = jdbc.queryForObject(sql, Int::class.java, *args)!!
 
     private fun tsid() = TSID.Factory.getTsid().toString()
+
+    private fun userDeletedRows(userId: String) =
+        count("SELECT count(*) FROM outbox_events WHERE event_type = 'USER_DELETED' AND aggregate_id = ?", userId)
+
+    private fun purged(userId: String) =
+        count("SELECT count(*) FROM users WHERE id = ? AND data_purged_at IS NOT NULL", userId) == 1
 
     private fun withdraw(user: User) = withdraw(
         WithdrawAccountService.Command(
@@ -164,5 +171,66 @@ class PurgeDeletedUserIT(
         // 탈퇴 사유는 통계로 남고 1년 지난 자유 입력만 비워진다(APP-1420)
         assertThat(count("SELECT count(*) FROM account_deletion_reasons WHERE detail = '오래된 자유 입력'")).isZero()
         assertThat(count("SELECT count(*) FROM account_deletion_reasons WHERE detail = '최근 자유 입력'")).isEqualTo(1)
+    }
+
+    /** 개인정보 삭제의 마지막 안전망. 재시도를 다 써 격리된 정리만 다시 걸고, 진행 중이거나 끝난 것은 건드리지 않는다. */
+    @Test
+    fun `재시도를 다 쓴 탈퇴 정리만 다시 걸고 드레인하면 개인 행이 0 이 된다`() {
+        val stalled = fixtures.user()
+        val pending = fixtures.user()
+        val done = fixtures.user()
+        listOf(stalled, pending, done).forEach { withdraw(it) }
+        jdbc.update("INSERT INTO notification_settings (user_id) VALUES (?)", stalled.id!!)
+        val userDeleted = "event_type = 'USER_DELETED' AND aggregate_id = ?"
+        jdbc.update("UPDATE outbox_events SET status = 'FAILED' WHERE $userDeleted", stalled.id!!)
+        jdbc.update("UPDATE outbox_events SET status = 'PUBLISHED', published_at = now() WHERE $userDeleted", done.id!!)
+        jdbc.update("UPDATE users SET data_purged_at = now() WHERE id = ?", done.id!!)
+
+        watch(java.time.Duration.ZERO)
+
+        assertThat(userDeletedRows(stalled.id!!)).isEqualTo(2)
+        assertThat(userDeletedRows(pending.id!!)).isEqualTo(1)
+        assertThat(userDeletedRows(done.id!!)).isEqualTo(1)
+
+        drain()
+
+        assertThat(personalRows(stalled.id!!)).allSatisfy { _, n -> assertThat(n).isZero() }
+        assertThat(purged(stalled.id!!)).isTrue()
+    }
+
+    /** 정리가 실제로 터져도 그 행은 실패로 표시되어 뒤로 밀리고, 뒤의 행은 막히지 않는다(APP-1420). */
+    @Test
+    fun `정리가 실패하면 그 행만 재시도로 미뤄지고 다음 사용자의 정리는 끝난다`() {
+        val failing = fixtures.user()
+        val next = fixtures.user()
+        withdraw(failing)
+        withdraw(next)
+        jdbc.execute(
+            """
+            CREATE FUNCTION fail_user_purge() RETURNS trigger LANGUAGE plpgsql AS ${'$'}${'$'}
+            BEGIN RAISE EXCEPTION 'purge blocked'; END ${'$'}${'$'}
+            """.trimIndent(),
+        )
+        jdbc.execute(
+            "CREATE TRIGGER fail_user_purge BEFORE UPDATE OF data_purged_at ON users FOR EACH ROW " +
+                "WHEN (NEW.id = '${failing.id}' AND NEW.data_purged_at IS NOT NULL) EXECUTE FUNCTION fail_user_purge()",
+        )
+        try {
+            drain()
+        } finally {
+            jdbc.execute("DROP TRIGGER fail_user_purge ON users")
+            jdbc.execute("DROP FUNCTION fail_user_purge()")
+        }
+
+        val failed = jdbc.queryForMap(
+            "SELECT status, retry_count, next_attempt_at > created_at AS deferred FROM outbox_events " +
+                "WHERE event_type = 'USER_DELETED' AND aggregate_id = ?",
+            failing.id!!,
+        )
+        assertThat(failed["status"]).isEqualTo("PENDING")
+        assertThat(failed["retry_count"]).isEqualTo(1)
+        assertThat(failed["deferred"]).isEqualTo(true)
+        assertThat(purged(failing.id!!)).isFalse()
+        assertThat(purged(next.id!!)).isTrue()
     }
 }
