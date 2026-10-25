@@ -2,11 +2,13 @@ package com.heymoa.notification.presentation.api
 
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
+import com.heymoa.notification.application.ChangeMarketingConsentService
 import com.heymoa.notification.application.ChangeNotificationMutesService
 import com.heymoa.notification.application.ChangeNotificationPreferenceService
 import com.heymoa.notification.application.GetNotificationSettingsService
 import com.heymoa.notification.application.ResetNotificationSettingsService
 import com.heymoa.notification.presentation.api.dto.NotificationSettingsResponse
+import com.heymoa.notification.presentation.api.dto.UpdateMarketingConsentRequest
 import com.heymoa.notification.presentation.api.dto.UpdateNotificationMutesRequest
 import com.heymoa.notification.presentation.api.dto.UpdateNotificationPreferenceRequest
 import jakarta.validation.Valid
@@ -25,6 +27,7 @@ class NotificationSettingsController(
     private val changeNotificationMutesService: ChangeNotificationMutesService,
     private val changeNotificationPreferenceService: ChangeNotificationPreferenceService,
     private val resetNotificationSettingsService: ResetNotificationSettingsService,
+    private val changeMarketingConsentService: ChangeMarketingConsentService,
 ) {
     @GetMapping("/v1/notification-settings")
     fun getNotificationSettings(
@@ -61,7 +64,17 @@ class NotificationSettingsController(
         return ResponseEntity.ok(AppResponse.success(NotificationSettingsResponse.from(settings)))
     }
 
-    /** 멱등이다. 두 번 불러도 결과가 같다. */
+    /** 광고성 정보 수신 동의(APP-1392). 멱등이다 — 같은 값을 다시 보내면 아무것도 바꾸지 않고 확인 메일도 보내지 않는다. */
+    @PutMapping("/v1/notification-settings/marketing-email")
+    fun updateMarketingConsent(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @Valid @RequestBody request: UpdateMarketingConsentRequest,
+    ): ResponseEntity<AppResponse<NotificationSettingsResponse>> {
+        val settings = changeMarketingConsentService(principal.userId, requireNotNull(request.agreed))
+        return ResponseEntity.ok(AppResponse.success(NotificationSettingsResponse.from(settings)))
+    }
+
+    /** 멱등이다. 두 번 불러도 결과가 같다. 광고성 정보 수신 동의는 건드리지 않는다. */
     @DeleteMapping("/v1/notification-settings")
     fun resetNotificationSettings(
         @AuthenticationPrincipal principal: UserPrincipal,

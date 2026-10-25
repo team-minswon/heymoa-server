@@ -1,11 +1,14 @@
 package com.heymoa.notification.infra.persistence
 
 import com.heymoa.notification.application.NotificationSettingsRepository
+import com.heymoa.notification.domain.MarketingConsent
 import com.heymoa.notification.domain.NotificationChannel
 import com.heymoa.notification.domain.NotificationKind
 import com.heymoa.notification.domain.NotificationSettings
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
+import java.sql.Timestamp
+import java.time.Instant
 
 /**
  * 설정 두 표는 엔티티 없이 `JdbcTemplate` 으로 읽고 쓴다. 쓰기는 모두 `INSERT … ON CONFLICT … DO UPDATE` 한 문장이라
@@ -35,7 +38,12 @@ class NotificationSettingsRepositoryImpl(private val jdbcTemplate: JdbcTemplate)
             },
             userId,
         ).filterNotNull().toMap()
-        return row.copy(choices = choices)
+        val marketing = jdbcTemplate.query(
+            "select agreed, updated_at from marketing_consents where user_id = ?",
+            { rs, _ -> MarketingConsent(rs.getBoolean("agreed"), rs.getTimestamp("updated_at").toInstant()) },
+            userId,
+        ).firstOrNull() ?: MarketingConsent()
+        return row.copy(choices = choices, marketingEmail = marketing)
     }
 
     override fun saveMutes(userId: String, muteAll: Boolean, muteEmail: Boolean) {
@@ -71,4 +79,36 @@ class NotificationSettingsRepositoryImpl(private val jdbcTemplate: JdbcTemplate)
             userId,
         )
     }
+
+    // 동의는 행이 없으면 만들고, 철회는 동의한 행만 바꾼다(행이 없으면 이미 동의하지 않은 것). 둘 다 값이 다를 때만 써서 바뀐 행 수가
+    // 「실제로 바꿨는가」다
+    override fun changeMarketingConsent(userId: String, agreed: Boolean, now: Instant): Boolean {
+        val at = Timestamp.from(now)
+        val changed = if (agreed) {
+            jdbcTemplate.update(
+                "insert into marketing_consents (user_id, agreed, agreed_at, updated_at) values (?, true, ?, ?) " +
+                    "on conflict (user_id) do update set agreed = true, agreed_at = excluded.agreed_at, " +
+                    "updated_at = excluded.updated_at where not marketing_consents.agreed",
+                userId,
+                at,
+                at,
+            )
+        } else {
+            jdbcTemplate.update(
+                "update marketing_consents set agreed = false, withdrawn_at = ?, updated_at = ? where user_id = ? and agreed",
+                at,
+                at,
+                userId,
+            )
+        }
+        return changed > 0
+    }
+
+    override fun countMarketingConsentsAgreedBefore(agreedBefore: Instant): Long = requireNotNull(
+        jdbcTemplate.queryForObject(
+            "select count(*) from marketing_consents where agreed and agreed_at <= ?",
+            Long::class.java,
+            Timestamp.from(agreedBefore),
+        ),
+    )
 }
