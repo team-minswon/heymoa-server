@@ -114,6 +114,7 @@ import com.heymoa.note.application.SendNoteShareMailService
 import com.heymoa.note.application.SettleNoteAgendasService
 import com.heymoa.note.application.UpdateNoteContextService
 import com.heymoa.note.application.UpdateNoteService
+import com.heymoa.notification.application.ChangeMarketingConsentService
 import com.heymoa.notification.application.ChangeNotificationMutesService
 import com.heymoa.notification.application.ChangeNotificationPreferenceService
 import com.heymoa.notification.application.GetMailUnsubscribeService
@@ -329,6 +330,7 @@ import tools.jackson.databind.ObjectMapper
         ChangeNotificationMutesService::class,
         ChangeNotificationPreferenceService::class,
         ResetNotificationSettingsService::class,
+        ChangeMarketingConsentService::class,
         GetMailUnsubscribeService::class,
         UnsubscribeMailService::class,
         GetProjectAnalysisRequestBodyService::class,

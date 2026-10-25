@@ -53,6 +53,7 @@ class PurgeDeletedUserIT(
         "accounts" to "user_id",
         "notifications" to "user_id",
         "notification_settings" to "user_id",
+        "marketing_consents" to "user_id",
         "agent_chats" to "user_id",
     ).associate { (table, column) -> table to count("SELECT count(*) FROM $table WHERE $column = ?", userId) }
 
@@ -66,6 +67,10 @@ class PurgeDeletedUserIT(
         fixtures.invitationNotification(userId)
         jdbc.update(
             "INSERT INTO notification_settings (user_id) VALUES (?)",
+            userId,
+        )
+        jdbc.update(
+            "INSERT INTO marketing_consents (user_id, agreed, agreed_at, updated_at) VALUES (?, true, now(), now())",
             userId,
         )
         jdbc.update(

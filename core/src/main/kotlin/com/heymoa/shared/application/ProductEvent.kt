@@ -65,6 +65,9 @@ enum class ProductEventName(val rules: Map<String, PropertyRule>? = null) {
      * 바꿔 버림, `failed` ai 가 짓지 못함(422·빈 값). 큐 재배달로 다시 시도하는 실패와 이미 지워진 대화는 세지 않는다
      */
     CHAT_TITLE_GENERATED(mapOf("outcome" to PropertyRule.OneOf("applied", "discarded", "failed"))),
+
+    /** 광고성 정보 수신 동의를 실제로 바꿨다(같은 값 재요청은 세지 않는다). 사람은 그 사용자 (APP-1392) */
+    MARKETING_CONSENT_CHANGED(mapOf("agreed" to PropertyRule.Flag)),
     ;
 
     val wire: String get() = name.lowercase()

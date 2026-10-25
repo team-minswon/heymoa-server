@@ -11,7 +11,7 @@ import java.time.Instant
 /**
  * 탈퇴한 사용자의 개인 데이터 정리와 보관 기간(PRO-69, APP-1382).
  *
- * 지우는 것: 세션(로그인 기기·IP·브라우저), 데스크톱 인증 흐름, 로그인 수단, 그 사람의 알림·알림 설정·알림 선호·메일 하루 상한 카운터,
+ * 지우는 것: 세션(로그인 기기·IP·브라우저), 데스크톱 인증 흐름, 로그인 수단, 그 사람의 알림·알림 설정·알림 선호·광고성 정보 수신 동의·메일 하루 상한 카운터,
  * 그 사람이 연결해 둔 도구 연동. 개인 채팅은 여기서 지우지 않는다 — 부르는 쪽이 대화를 지우는 하나의 길(`AgentChatPurgePort`)로
  * 먼저 지운다(APP-1415).
  *
@@ -39,6 +39,7 @@ class UserDataPurgeStore(private val entityManager: EntityManager) : UserDataPur
             "DELETE FROM notifications WHERE user_id = :id",
             "DELETE FROM notification_preferences WHERE user_id = :id",
             "DELETE FROM notification_settings WHERE user_id = :id",
+            "DELETE FROM marketing_consents WHERE user_id = :id",
             "DELETE FROM user_mail_daily_counters WHERE user_id = :id",
             "DELETE FROM tool_connections WHERE connected_by_user_id = :id",
         ).forEach { entityManager.createNativeQuery(it).setParameter("id", userId).executeUpdate() }

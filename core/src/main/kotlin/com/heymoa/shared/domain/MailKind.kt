@@ -22,6 +22,9 @@ enum class MailKind {
 
     /** 탈퇴한 관리자에게서 관리자를 넘겨받았다는 안내(PRO-69). 필수 메일이다 */
     WORKSPACE_ADMIN_TRANSFERRED,
+
+    /** 광고성 정보 수신에 동의·철회했다는 확인(APP-1392, 정보통신망법 제50조). 광고가 아닌 필수 안내다 */
+    MARKETING_CONSENT_CHANGED,
     ;
 
     /**

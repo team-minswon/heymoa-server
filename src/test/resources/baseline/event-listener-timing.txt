@@ -106,6 +106,7 @@ afterCommit | TranscriptionMetrics#sessionSealed | tx=UNDECLARED(헬퍼 계약 -
 afterCommit | StartTranscriptionSessionService#start | tx=UNDECLARED(TransactionTemplate 안 - 커밋 뒤 롤백이면 안 돔, 운영 알림 로그라 되돌릴 것이 없고 실패는 삼킴)
 afterCommit | AutoEndPausedMeetingService#endOne | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
 afterCommit | AutoEndPausedMeetingService#endOne | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
+afterCommit | ChangeMarketingConsentService#invoke | tx=ANNOT
 afterCommit | ChangeNotificationMutesService#invoke | tx=ANNOT
 afterCommit | ChangeNotificationPreferenceService#invoke | tx=ANNOT
 afterCommit | MarkAllNotificationsReadService#invoke | tx=ANNOT

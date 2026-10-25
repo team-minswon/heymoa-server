@@ -4,11 +4,13 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.ResourceSnippetDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.notification.application.ChangeMarketingConsentService
 import com.heymoa.notification.application.ChangeNotificationMutesService
 import com.heymoa.notification.application.ChangeNotificationPreferenceService
 import com.heymoa.notification.application.GetNotificationSettingsService
 import com.heymoa.notification.application.ResetNotificationSettingsService
 import com.heymoa.notification.application.exception.NotificationPreferenceNotChangeableException
+import com.heymoa.notification.domain.MarketingConsent
 import com.heymoa.notification.domain.NotificationChannel
 import com.heymoa.notification.domain.NotificationChannel.EMAIL
 import com.heymoa.notification.domain.NotificationKind
@@ -20,6 +22,7 @@ import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.instantField
 import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.Test
@@ -35,6 +38,7 @@ import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Instant
 
 class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
     @Autowired
@@ -49,11 +53,15 @@ class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var resetNotificationSettingsService: ResetNotificationSettingsService
 
+    @Autowired
+    private lateinit var changeMarketingConsentService: ChangeMarketingConsentService
+
     /** 선택 메일을 모두 끄고 중지된 회의 메일을 끈 상태. 선택 값(enabled)과 실제 수신(effective)이 갈리는 모습을 보인다. */
     private val customized = NotificationSettings(
         muteAll = false,
         muteEmail = true,
         choices = mapOf((MEETING_PAUSED_REMINDER to EMAIL) to false),
+        marketingEmail = MarketingConsent(false, Instant.parse("2026-10-20T01:00:00Z")),
     )
 
     private fun settingsFields(): Array<FieldDescriptor> = AppResponseDocumentation.successResponseFields(
@@ -84,6 +92,11 @@ class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.BOOLEAN),
         fieldWithPath("data.items[].channels[].effective").description("전체 끄기까지 반영해 지금 실제로 받는가")
             .docsField(JsonFieldType.BOOLEAN),
+        fieldWithPath("data.marketingEmail").description("광고성 정보(제품 소식·혜택 메일) 수신 동의. 서비스 알림과 별개이고 기본은 동의하지 않음")
+            .docsField(JsonFieldType.OBJECT),
+        fieldWithPath("data.marketingEmail.agreed").description("수신 동의 여부. 두 전체 끄기·기본값으로 되돌리기와 무관하다")
+            .docsField(JsonFieldType.BOOLEAN),
+        instantField("data.marketingEmail.changedAt", "마지막으로 동의·거부한 시각. 바꾼 적이 없으면 null", nullable = true),
     ).toTypedArray()
 
     private fun resource(
@@ -241,12 +254,14 @@ class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `기본값으로 되돌리고 되돌린 설정을 돌려준다`() {
-        every { resetNotificationSettingsService(DocsFixtures.MEMBER_ID) } returns NotificationSettings()
+        every { resetNotificationSettingsService(DocsFixtures.MEMBER_ID) } returns
+            NotificationSettings(marketingEmail = MarketingConsent(true, Instant.parse(CHANGED_AT)))
 
         mockMvc.perform(delete("/v1/notification-settings").accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.muteAll").value(false))
             .andExpect(jsonPath("$.data.items[2].channels[1].enabled").value(true))
+            .andExpect(jsonPath("$.data.marketingEmail.agreed").value(true))
             .andDo(
                 document(
                     identifier = "resetNotificationSettings_Success",
@@ -256,7 +271,40 @@ class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
             )
     }
 
+    @Test
+    @WithMockMember
+    fun `광고성 정보 수신 동의를 바꾸고 바뀐 설정을 돌려준다`() {
+        every { changeMarketingConsentService(DocsFixtures.MEMBER_ID, true) } returns
+            customized.copy(marketingEmail = MarketingConsent(true, Instant.parse(CHANGED_AT)))
+
+        mockMvc.perform(
+            put("/v1/notification-settings/marketing-email").contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON).content("""{"agreed":true}"""),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.marketingEmail.agreed").value(true))
+            .andExpect(jsonPath("$.data.marketingEmail.changedAt").value(CHANGED_AT))
+            .andDo(
+                document(
+                    identifier = "updateMarketingConsent_Success",
+                    resourceDetails = resource(
+                        MARKETING_SUMMARY,
+                        MARKETING_DESCRIPTION,
+                        "UpdateMarketingConsentRequest",
+                        "NotificationSettingsResponse",
+                    ),
+                    snippets = arrayOf(
+                        requestFields(
+                            fieldWithPath("agreed").description("제품 소식·혜택 메일을 받을지 여부").docsField(JsonFieldType.BOOLEAN),
+                        ),
+                        responseFields(*settingsFields()),
+                    ),
+                ),
+            )
+    }
+
     private companion object {
+        const val CHANGED_AT = "2026-10-25T13:30:00Z"
         const val GET_SUMMARY = "알림 설정 조회"
         const val GET_DESCRIPTION =
             "내 알림 설정을 종류·채널별로 조회한다. 모든 워크스페이스에 같이 적용된다. 고른 적이 없는 값은 기본값이다 — " +
@@ -270,8 +318,13 @@ class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
             "(종류, 채널) 하나를 켜고 끄고 바뀐 설정을 돌려준다. 같은 값을 다시 보내도 결과가 같다. 필수 종류, 그 종류가 제공하지 " +
                 "않는 채널, 다른 종류의 설정을 따르는 종류는 400 BAD_REQUEST 로 거절한다. 중지된 회의 메일(MEETING_PAUSED_REMINDER)은 " +
                 "자동 종료 안내 메일도 함께 켜고 끈다."
+        const val MARKETING_SUMMARY = "광고성 정보 수신 동의 변경"
+        const val MARKETING_DESCRIPTION =
+            "제품 소식·혜택 메일(광고성 정보) 수신에 동의하거나 거부하고 바뀐 설정을 돌려준다. 실제로 바뀌면 그 시각을 적고 처리 결과 " +
+                "확인 메일을 보낸다. 같은 값을 다시 보내면 아무것도 바꾸지 않고 메일도 보내지 않는다."
         const val RESET_SUMMARY = "알림 설정 기본값으로 되돌리기"
         const val RESET_DESCRIPTION =
-            "종류별 선택을 지우고 두 전체 끄기를 풀어 기본값으로 되돌린 설정을 돌려준다. 멱등이고 필수 알림은 영향이 없다."
+            "종류별 선택을 지우고 두 전체 끄기를 풀어 기본값으로 되돌린 설정을 돌려준다. 멱등이고 필수 알림과 광고성 정보 수신 동의는 " +
+                "영향이 없다."
     }
 }
