@@ -4,12 +4,8 @@ import com.heymoa.agentdelegation.application.dto.AgentTranscriptLine
 import com.heymoa.agentdelegation.application.dto.AgentTranscriptPage
 import com.heymoa.diarization.application.DiarizationViewHandler
 import com.heymoa.note.application.NoteParticipantHandler
-import com.heymoa.note.application.NoteRepository
-import com.heymoa.note.application.exception.NoteNotFoundException
-import com.heymoa.project.application.ProjectRepository
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
-import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -17,14 +13,11 @@ import org.springframework.transaction.annotation.Transactional
  * 외부 에이전트가 읽는 회의 하나의 확정 전사. 저장되는 발화는 모두 확정본이라(잠정 발화는 이벤트로만 흐른다) 거를 것이
  * 없고, 진행 중인 회의는 그 시점까지 저장된 발화만 나온다.
  *
- * 회의는 **위임한 워크스페이스 안**이어야 한다. 노트 접근 확인(`NoteAccessHandler`)은 멤버인지만 보므로 여기서 묶는다 —
- * 밖이면 없는 회의와 같은 예외다(`ResolveAgentScreenService` 와 같은 판정).
+ * 회의는 **위임한 워크스페이스 안**이어야 한다([AgentMeetingScopeHandler]). 밖이면 없는 회의와 같은 예외다.
  */
 @Service
 class GetAgentMeetingTranscriptService(
-    private val access: WorkspaceAccessHandler,
-    private val projects: ProjectRepository,
-    private val notes: NoteRepository,
+    private val scope: AgentMeetingScopeHandler,
     private val transcripts: TranscriptQueryDao,
     private val participants: NoteParticipantHandler,
     private val diarization: DiarizationViewHandler,
@@ -37,9 +30,7 @@ class GetAgentMeetingTranscriptService(
         afterStartedAtMs: Long?,
         afterSequence: Long?,
     ): AgentTranscriptPage {
-        access.requireMember(workspaceId, userId)
-        val note = notes.findById(meetingId) ?: throw NoteNotFoundException()
-        projects.findByIdAndWorkspaceId(note.projectId, workspaceId) ?: throw NoteNotFoundException()
+        val note = scope.requireNote(userId, workspaceId, meetingId)
 
         // 커서가 없으면 처음부터다. 회의 축은 0 부터라 (-1, -1) 뒤는 전부다
         val page = transcripts.findAfter(meetingId, afterStartedAtMs ?: -1, afterSequence ?: -1, PAGE_SIZE + 1L)

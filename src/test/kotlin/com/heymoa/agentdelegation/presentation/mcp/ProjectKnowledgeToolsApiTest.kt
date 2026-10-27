@@ -2,6 +2,7 @@ package com.heymoa.agentdelegation.presentation.mcp
 
 import com.heymoa.agentdelegation.application.CreateAgentDelegationService
 import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
@@ -9,6 +10,7 @@ import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
@@ -244,6 +246,136 @@ class ProjectKnowledgeToolsApiTest(
         assertThat(detail.toString()).contains("결제 재시도는 3회까지").doesNotContain(f.noteId, QUOTE)
         assertThat(detail.at("/evidence/items").toList()).isEmpty()
         assertThat(task.toString()).contains("결제 재시도 로그 정리").doesNotContain(f.noteId)
+    }
+
+    /** 조건이 있으면 화면 할 일 목록과 같은 거르기·순서로 읽는다. 조건이 없으면 지금처럼 미완료만 ID 순이다. */
+    @Test
+    fun `할 일을 담당과 상태로 거르면 내 끝난 할 일만 나오고 상태를 안 주면 미완료만이다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val me = Assignee.user(f.userId)
+        fixtures.task(f.projectId, "내가 끝낸 일", KnowledgeTaskStatus.COMPLETED, assignee = me)
+        fixtures.task(f.projectId, "내가 할 일", assignee = me)
+        fixtures.task(f.projectId, "남이 끝낸 일", KnowledgeTaskStatus.COMPLETED)
+
+        val done = call(token, "list_open_tasks", "assignee" to "me", "status" to "COMPLETED")
+        val open = call(token, "list_open_tasks")
+        // 상태를 안 주면 조건이 있어도 미완료만이고, false 플래그는 조건이 아니다
+        val mineOpen = call(token, "list_open_tasks", "assignee" to "me")
+        val falseFlags = call(token, "list_open_tasks", "overdue" to false, "dueMissing" to false)
+        val badDate = mcp.json(mcp.callTool(token, "list_open_tasks", mapOf("dueBefore" to "2026-13-40")))
+
+        assertThat(done.at("/tasks").values().map { it.at("/content").asString() }).containsExactly("내가 끝낸 일")
+        assertThat(done.at("/tasks/0/task/status").asString()).isEqualTo("COMPLETED")
+        assertThat(open.at("/tasks").values().map { it.at("/content").asString() }).containsExactly("내가 할 일")
+        assertThat(mineOpen.at("/tasks").values().map { it.at("/content").asString() }).containsExactly("내가 할 일")
+        assertThat(falseFlags).isEqualTo(open)
+        assertThat(badDate.at("/result/isError").asBoolean()).isTrue()
+        assertThat(badDate.at("/result/content/0/text").asString()).contains("dueBefore")
+    }
+
+    @Test
+    fun `조건 조회도 커서로 이어 읽고 다른 범위의 커서는 거절한다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        (1..3).forEach { fixtures.task(f.projectId, "할 일 $it", due = java.time.LocalDate.of(2026, 11, it)) }
+        val elsewhere = requireNotNull(fixtures.task(fixtures.project(f.workspace, "다른 프로젝트").id!!, "다른 일").id)
+
+        val first = call(token, "list_open_tasks", "projectId" to f.projectId, "status" to "OPEN", "limit" to 2)
+        val rest = call(
+            token,
+            "list_open_tasks",
+            "projectId" to f.projectId,
+            "status" to "OPEN",
+            "cursor" to first["nextCursor"].asString(),
+        )
+        val foreign = mcp.json(
+            mcp.callTool(
+                token,
+                "list_open_tasks",
+                mapOf("projectId" to f.projectId, "status" to "OPEN", "cursor" to ":$elsewhere"),
+            ),
+        )
+
+        val read = (first.at("/tasks").values() + rest.at("/tasks").values()).map { it.at("/content").asString() }
+        assertThat(read).containsExactly("할 일 1", "할 일 2", "할 일 3")
+        assertThat(rest.has("nextCursor")).isFalse()
+        assertThat(foreign.at("/result/content/0/text").asString()).contains("처음부터 다시")
+    }
+
+    /** 안건의 정본은 노트 안건이다. 프로젝트 기억의 `AGENDA` 는 비어 있어 선택지에서 뺐고 안건 도구로 안내한다. */
+    @Test
+    fun `항목 종류로 AGENDA 를 넘기면 입력 오류다`() {
+        val f = fixtures.memberWithNote()
+
+        val response = mcp.json(
+            mcp.callTool(token(f), "list_project_items", mapOf("projectId" to f.projectId, "kind" to "AGENDA")),
+        )
+
+        assertThat(response.at("/result/isError").asBoolean()).isTrue()
+        assertThat(response.at("/result/content/0/text").asString()).startsWith("입력이 도구 형식과 다릅니다")
+    }
+
+    /** 회의 간 연결은 AI 판정뿐이라 근거 발화를 같이 준다. 근거 순번은 연결을 만든 회의(출발 쪽)의 것이다. */
+    @Test
+    fun `회의 간 연결이 AI 제안으로 나오고 근거 발화는 연결을 만든 회의의 것이다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val earlier = fixtures.endedNote(f.project, f.userId, "지난 회의")
+        val later = fixtures.endedNote(f.project, f.userId, "이번 회의")
+        val earlierId = requireNotNull(earlier.id)
+        val laterId = requireNotNull(later.id)
+        val decided = fixtures.proposals(earlierId, ProposalKind.DECISION to "화요일에 배포한다").single()
+        val changed = fixtures.proposals(laterId, ProposalKind.DECISION to "목요일로 바꾼다").single()
+        // 두 회의 모두 순번 1 발화가 있다 — 근거는 이번 회의 것이어야 한다
+        val laterSegment = requireNotNull(segments.findAllByNoteIdOrderByStartedAtMs(laterId).single().id)
+        val link = """{"source":{"proposalId":"${changed.proposalId}","revision":${changed.revision}},""" +
+            """"target":{"noteId":"$earlierId",""" +
+            """"proposalId":"${decided.proposalId}","revision":${decided.revision}},""" +
+            """"kind":"SUPERSEDES","evidenceSequences":[1],"reason":"요일이 바뀌었다"}"""
+        fixtures.meetingAnalysisV2(
+            later,
+            f.userId,
+            listOf(MeetingAnalysisRegion.RELATIONS),
+            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}",""" +
+                """"result":{"projectRelations":[],"taskChanges":[],"meetingLinks":[$link]}}""",
+        )
+
+        val links = call(token, "list_meeting_links", "projectId" to f.projectId)
+        val around = call(token, "list_meeting_links", "projectId" to f.projectId, "meetingId" to f.noteId)
+
+        assertThat(links.at("/scope/recentEndedMeetings").asInt()).isPositive()
+        val found = links.at("/links/0")
+        assertThat(found.at("/kind").asString()).isEqualTo("SUPERSEDES")
+        assertThat(found.at("/trust").asString()).isEqualTo("AI_PROPOSAL")
+        assertThat(found.at("/from/meetingId").asString()).isEqualTo(laterId)
+        assertThat(found.at("/to/meetingId").asString()).isEqualTo(earlierId)
+        assertThat(found.at("/to/content").asString()).isEqualTo("화요일에 배포한다")
+        assertThat(found.at("/to/projectItemId").isNull).isTrue()
+        assertThat(found.at("/evidence/0/meetingId").asString()).isEqualTo(laterId)
+        assertThat(found.at("/evidence/0/segmentId").asString()).isEqualTo(laterSegment)
+        assertThat(links.at("/meetings").values().map { it.at("/meetingId").asString() }).contains(laterId, earlierId)
+        // 연결이 닿지 않는 회의로 좁히면 비어 있다
+        assertThat(around.at("/links").values()).isEmpty()
+    }
+
+    /** 다른 프로젝트의 회의로 좁히면 빈 결과가 「연결 없음」으로 읽힌다 — 없는 회의와 같게 거절한다. */
+    @Test
+    fun `회의 간 연결은 위임 밖 프로젝트와 다른 프로젝트의 회의를 없는 대상과 같게 거절한다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val elsewhere = fixtures.workspace(name = "다른 팀")
+        fixtures.member(elsewhere, f.user)
+        val theirProject = requireNotNull(fixtures.project(elsewhere).id)
+        val otherProjectMeeting = requireNotNull(fixtures.note(fixtures.project(f.workspace, "다른 프로젝트")).id)
+        val missing = TSID.Factory.getTsid().toString()
+        fun raw(vararg arguments: Pair<String, Any>) =
+            mcp.json(mcp.callTool(token, "list_meeting_links", mapOf(*arguments))).at("/result")
+
+        assertThat(raw("projectId" to theirProject)).isEqualTo(raw("projectId" to missing))
+        assertThat(raw("projectId" to f.projectId, "meetingId" to otherProjectMeeting))
+            .isEqualTo(raw("projectId" to f.projectId, "meetingId" to missing))
+        assertThat(raw("projectId" to missing).at("/content/0/text").asString()).isEqualTo("찾을 수 없습니다. 목록 도구로 다시 고르세요.")
     }
 
     private fun token(f: MemberWithNote): String = createAgentDelegationService(f.userId, f.workspaceId, "노트북").token

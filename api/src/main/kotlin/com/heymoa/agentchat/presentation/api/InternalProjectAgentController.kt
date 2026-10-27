@@ -134,7 +134,7 @@ class InternalProjectAgentController(
         val assigneeQuery = assigneeQueryOf(assignee)
         val query = GetAgentTasksService.Query(projectId, status, assigneeQuery, dueBefore, dueMissing, overdue)
         val visible = scopeHandler.visibleProjects(turnId)
-        val tasks = searchTasks(requestedBy, workspaceId, query).within(visible) { it.projectId }
+        val tasks = searchTasks(requestedBy, workspaceId, query).tasks.within(visible) { it.projectId }
         return ResponseEntity.ok(AppResponse.success(ProjectTaskListResponse(tasks.map(ProjectTaskResponse::from))))
     }
 

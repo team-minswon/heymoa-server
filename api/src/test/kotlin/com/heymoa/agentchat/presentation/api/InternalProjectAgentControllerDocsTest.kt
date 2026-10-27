@@ -299,7 +299,8 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
     @Test
     fun `에이전트가 조건으로 거른 할 일을 읽는다`() {
         val query = GetAgentTasksService.Query(project, KnowledgeTaskStatus.OPEN, AssigneeQuery.Me, due, false, true)
-        every { searchTasks(user, workspace, query) } returns listOf(taskResult())
+        every { searchTasks(user, workspace, query) } returns
+            WorkspaceTaskPage(listOf(taskResult()), 1, TaskStatusCounts(1, 0, 0), false, null)
 
         mockMvc.perform(
             get("$base/tasks/search", workspace)

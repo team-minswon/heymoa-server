@@ -45,7 +45,7 @@ class GetAgentTaskPageServiceIT(
         val wasEnabled = statistics.isStatisticsEnabled
         statistics.isStatisticsEnabled = true
         try {
-            val expected = all(f.userId, f.workspaceId, query).filter { it.projectId == f.projectId }
+            val expected = all(f.userId, f.workspaceId, query).tasks.filter { it.projectId == f.projectId }
             val actual = page(f.userId, f.workspaceId, query, setOf(f.projectId), 12, null)
             assertThat(actual.tasks).containsExactlyElementsOf(expected.take(12))
             assertThat(actual.totalCount).isEqualTo(2000)
@@ -61,7 +61,7 @@ class GetAgentTaskPageServiceIT(
                     val started = System.nanoTime()
                     val response = if (mode == "all") {
                         ProjectTaskListResponse(
-                            all(f.userId, f.workspaceId, query).filter { it.projectId == f.projectId }
+                            all(f.userId, f.workspaceId, query).tasks.filter { it.projectId == f.projectId }
                                 .map(ProjectTaskResponse::from),
                         )
                     } else {
@@ -96,7 +96,7 @@ class GetAgentTaskPageServiceIT(
             logger.addAppender(capture)
             logger.level = Level.DEBUG
             try {
-                all(f.userId, f.workspaceId, query)
+                all(f.userId, f.workspaceId, query).tasks
                 page(f.userId, f.workspaceId, query, setOf(f.projectId), 12, null)
             } finally {
                 logger.level = previousLevel

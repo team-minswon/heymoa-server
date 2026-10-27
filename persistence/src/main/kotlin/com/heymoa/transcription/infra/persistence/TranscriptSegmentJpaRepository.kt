@@ -41,6 +41,8 @@ interface TranscriptSegmentJpaRepository : JpaRepository<TranscriptSegmentEntity
 
     fun findAllByNoteIdAndIdIn(noteId: String, ids: Collection<String>): List<TranscriptSegmentEntity>
 
+    fun findAllByNoteIdAndSequenceIn(noteId: String, sequences: Collection<Long>): List<TranscriptSegmentEntity>
+
     /** 이유는 `TranscriptSegmentRepository.findByNoteIdAndIdForUpdate`. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from TranscriptSegmentEntity s where s.noteId = :noteId and s.id = :id")
