@@ -11,11 +11,15 @@ internal object McpVocabulary {
     /** AI 가 정리했고 사람이 확정하지 않은 글. 회의 요약·안건·회의 간 연결이 이 등급이다. 사실은 항목과 근거로 확인한다. */
     const val AI_PROPOSAL = "AI_PROPOSAL"
 
-    /** 항목 종류 선택지. 프로젝트 기억과 회의록 항목이 같은 선택지를 쓴다. */
+    /**
+     * 항목 종류 선택지. 프로젝트 기억과 회의록 항목이 같은 선택지를 쓴다. `AGENDA` 는 뺐다 — 안건의 정본은 노트 안건(APP-925)이고
+     * 프로젝트 기억에는 실측 0개였다(APP-1460). 안건은 `list_meeting_agendas` 로 읽는다.
+     */
     val KIND = mapOf(
         "type" to "string",
-        "enum" to ProposalKind.entries.map { it.name },
-        "description" to "이 종류만 냅니다. DECISION 결정, ACTION_ITEM 할 일, QUESTION 질문, ISSUE 쟁점 등.",
+        "enum" to ProposalKind.entries.filter { it != ProposalKind.AGENDA }.map { it.name },
+        "description" to "이 종류만 냅니다. DECISION 결정, ACTION_ITEM 할 일, QUESTION 질문, ISSUE 쟁점 등. " +
+            "안건은 list_meeting_agendas 로 읽습니다.",
     )
 
     /** 담당. 사람은 이름과 종류, 한 사람으로 풀리지 않은 회의 라벨은 라벨과 그 회의다. 이메일·사진은 싣지 않는다. */

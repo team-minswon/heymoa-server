@@ -23,8 +23,16 @@ class McpToolsIT(
         val called = mcp.json(mcp.callTool(token, "get_connection"))
 
         assertThat(initialized.at("/result/serverInfo/name").asString()).isEqualTo("heymoa")
-        assertThat(tools.at("/result/tools").toList().map { it["name"].asString() }).contains("get_connection")
-        assertThat(tools.at("/result/tools/0/annotations/readOnlyHint").asBoolean()).isTrue()
+        val listed = tools.at("/result/tools").toList()
+        assertThat(listed.map { it["name"].asString() }).contains(
+            "get_connection",
+            "get_meeting",
+            "get_meeting_record",
+            "get_meeting_summary",
+            "list_meeting_agendas",
+            "list_meeting_links",
+        )
+        assertThat(listed.map { it.at("/annotations/readOnlyHint").asBoolean() }).containsOnly(true)
         assertThat(called.at("/result/structuredContent/workspaceName").asString()).isEqualTo("결제 개편 팀")
         assertThat(called.at("/result/structuredContent/connectionName").asString()).isEqualTo("노트북")
         assertThat(called.at("/result/isError").asBoolean()).isFalse()

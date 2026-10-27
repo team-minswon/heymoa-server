@@ -298,6 +298,19 @@ class ProjectKnowledgeToolsApiTest(
         assertThat(foreign.at("/result/content/0/text").asString()).contains("처음부터 다시")
     }
 
+    /** 안건의 정본은 노트 안건이다. 프로젝트 기억의 `AGENDA` 는 비어 있어 선택지에서 뺐고 안건 도구로 안내한다. */
+    @Test
+    fun `항목 종류로 AGENDA 를 넘기면 입력 오류다`() {
+        val f = fixtures.memberWithNote()
+
+        val response = mcp.json(
+            mcp.callTool(token(f), "list_project_items", mapOf("projectId" to f.projectId, "kind" to "AGENDA")),
+        )
+
+        assertThat(response.at("/result/isError").asBoolean()).isTrue()
+        assertThat(response.at("/result/content/0/text").asString()).startsWith("입력이 도구 형식과 다릅니다")
+    }
+
     /** 회의 간 연결은 AI 판정뿐이라 근거 발화를 같이 준다. 근거 순번은 연결을 만든 회의(출발 쪽)의 것이다. */
     @Test
     fun `회의 간 연결이 AI 제안으로 나오고 근거 발화는 연결을 만든 회의의 것이다`() {
