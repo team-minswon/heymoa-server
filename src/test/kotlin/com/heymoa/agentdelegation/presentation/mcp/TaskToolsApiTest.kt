@@ -163,7 +163,7 @@ class TaskToolsApiTest(
     }
 
     @Test
-    fun `같은 할 일을 한 호출에서 두 번 고치거나 없는 날짜를 보내면 호출 전체를 거절한다`() {
+    fun `같은 할 일을 두 번 고치거나 Long 을 넘는 판이나 없는 날짜를 보내면 호출 전체를 거절한다`() {
         val f = fixtures.memberWithNote()
         val connection = connect(f)
         val taskId = requireNotNull(fixtures.task(f.projectId, "한 번만").id)
@@ -180,7 +180,17 @@ class TaskToolsApiTest(
             ),
         )
 
+        // 2^64 + 1 은 Long 으로 접으면 1 이 되어 판 검사를 비켜 간다
+        val wrapped = mcp.json(
+            mcp.callTool(
+                connection.token,
+                "update_tasks",
+                mapOf("items" to listOf(twice + ("revision" to java.math.BigInteger("18446744073709551617")))),
+            ),
+        )
+
         assertThat(duplicated.at("/result/isError").asBoolean()).isTrue()
+        assertThat(wrapped.at("/result/isError").asBoolean()).isTrue()
         assertThat(impossible.at("/result/isError").asBoolean()).isTrue()
         assertThat(fixtures.changeSources(taskId)).containsExactly("MEMBER")
         assertThat(screenTasks(f).map { it["content"] }).doesNotContain("없는 날")
