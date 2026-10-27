@@ -49,6 +49,7 @@ class TaskTools(private val tools: McpToolFactory) {
             ),
             required = listOf("items"),
         ),
+        destructive = false,
     ) { delegation, args ->
         val items = args.items().map { item ->
             AgentTaskCreateItem(
@@ -92,6 +93,7 @@ class TaskTools(private val tools: McpToolFactory) {
             ),
             required = listOf("items"),
         ),
+        destructive = true,
     ) { delegation, args ->
         val raw = args.items()
         if (raw.map { it["taskId"] }.distinct().size != raw.size) return@writeTool ToolOutput.refused(DUPLICATE_TASK)

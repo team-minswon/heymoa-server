@@ -68,11 +68,13 @@ class ResolveAgentDelegationHandler(
     }
 
     /**
-     * OAuth 토큰은 위임의 허용에 더해 **그 토큰의 범위**도 본다(APP-1461). 쓰기를 허락한 연결이어도 refresh 로 `mcp:read` 만
-     * 받은 토큰은 쓰지 못한다 — 클라이언트가 스스로 좁힌 범위를 서버가 넓히지 않는다.
+     * OAuth 토큰은 위임의 허용에 더해 **그 토큰의 범위**도 본다(APP-1461). 클라이언트가 refresh 로 스스로 좁힌 범위를 서버가
+     * 넓히지 않는다. `mcp:read` 가 없는 토큰은 거절한다 — 모든 도구가 읽기를 전제하고, 쓰기 도구도 판을 읽은 뒤에 쓴다.
+     * `mcp:read` 만 있는 토큰은 쓰기 연결이어도 쓰지 못한다.
      */
     private fun resolveOAuth(rawToken: String, now: Instant): ActiveAgentDelegation? {
         val token = oauthAuthorizations?.findActiveAccessToken(rawToken, now) ?: return null
+        if (AgentOAuthScopes.READ !in token.scopes) return null
         val credential = credentialRepository.findByOauthAuthorizationId(token.authorizationId) ?: return null
         val delegation = activeDelegationOf(credential, now) ?: return null
         return delegation.copy(

@@ -45,19 +45,25 @@ class McpToolFactory(private val objectMapper: ObjectMapper) {
         description: String,
         inputSchema: Map<String, Any>,
         handler: (ActiveAgentDelegation, Map<String, Any>) -> ToolOutput,
-    ): SyncToolSpecification = tool(name, title, description, inputSchema, readOnly = true, handler)
+    ): SyncToolSpecification =
+        tool(name, title, description, inputSchema, readOnly = true, destructive = false, handler)
 
     /**
      * 쓰기 도구를 만든다(APP-1461). 할 일 변경을 허용하지 않은 위임이면 [handler] 를 부르기 전에 거절한다 — 허용은 연결할 때 사람이
-     * 고른다. 같은 호출을 다시 보내면 한 번 더 반영되므로 멱등이 아니다고 알린다. 지우는 도구는 없어 파괴적이지 않다.
+     * 고른다. 같은 호출을 다시 보내면 한 번 더 반영되므로 멱등이 아니다고 알린다. [destructive] 는 MCP 정의대로 있는 값을 덮어쓰는가다
+     * — 더하기만 하는 만들기는 거짓, 지금 값을 바꾸는 고치기는 참이다.
      */
     fun writeTool(
         name: String,
         title: String,
         description: String,
         inputSchema: Map<String, Any>,
+        destructive: Boolean,
         handler: (ActiveAgentDelegation, Map<String, Any>) -> ToolOutput,
-    ): SyncToolSpecification = tool(name, title, description, inputSchema, readOnly = false) { delegation, arguments ->
+    ): SyncToolSpecification = tool(name, title, description, inputSchema, readOnly = false, destructive) {
+            delegation,
+            arguments,
+        ->
         if (delegation.allowsTaskChanges) handler(delegation, arguments) else ToolOutput.refused(WRITE_NOT_ALLOWED)
     }
 
@@ -67,6 +73,7 @@ class McpToolFactory(private val objectMapper: ObjectMapper) {
         description: String,
         inputSchema: Map<String, Any>,
         readOnly: Boolean,
+        destructive: Boolean,
         handler: (ActiveAgentDelegation, Map<String, Any>) -> ToolOutput,
     ): SyncToolSpecification {
         val tool = McpSchema.Tool.builder()
@@ -78,7 +85,7 @@ class McpToolFactory(private val objectMapper: ObjectMapper) {
                 McpSchema.ToolAnnotations.builder()
                     .title(title)
                     .readOnlyHint(readOnly)
-                    .destructiveHint(false)
+                    .destructiveHint(destructive)
                     .idempotentHint(readOnly)
                     .openWorldHint(false)
                     .build(),

@@ -123,6 +123,19 @@ class AgentOAuthTokenFlowIT(
     }
 
     @Test
+    fun `refresh 로 쓰기만 받은 토큰은 읽기 범위가 없어 MCP 에서 401 이다`() {
+        val approved = approve(scope = SCOPE_READ_WRITE, allowTaskChanges = true)
+        val first = json(oauth.exchange(approved.client.clientId, approved.code))
+
+        val narrowed = json(
+            oauth.refresh(approved.client.clientId, first["refresh_token"] as String, scope = AgentOAuthScopes.WRITE),
+        )
+
+        assertThat(narrowed["scope"]).isEqualTo(AgentOAuthScopes.WRITE)
+        assertThat(mcp.callTool(narrowed["access_token"] as String, "list_projects").status).isEqualTo(401)
+    }
+
+    @Test
     fun `쓰기를 요청했어도 허용하지 않으면 읽기만 허락한다`() {
         val approved = approve(scope = SCOPE_READ_WRITE)
 
