@@ -2,8 +2,10 @@ package com.heymoa.agentdelegation.infra.persistence
 
 import com.heymoa.agentdelegation.application.AgentMeetingQueryDao
 import com.heymoa.agentdelegation.application.dto.AgentMeeting
+import com.heymoa.agentdelegation.application.dto.AgentNoteScope
 import com.heymoa.note.infra.persistence.NoteSortExpressions
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
+import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity
 import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.JPAExpressions
@@ -41,6 +43,14 @@ class AgentMeetingQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Agen
         .where(noteEntity.projectId.eq(projectId), olderThan(afterSortedAt, afterId))
         .orderBy(sortedAt.desc(), noteEntity.id.desc())
         .limit(limit)
+        .fetch()
+        .map { it.toProjection() }
+
+    override fun findNoteScope(workspaceId: String, projectId: String?): List<AgentNoteScope> = queryFactory
+        .select(QAgentNoteScopeRow(noteEntity.id, noteEntity.projectId))
+        .from(noteEntity)
+        .join(projectEntity).on(projectEntity.id.eq(noteEntity.projectId))
+        .where(projectEntity.workspaceId.eq(workspaceId), projectId?.let(noteEntity.projectId::eq))
         .fetch()
         .map { it.toProjection() }
 

@@ -1,6 +1,7 @@
 package com.heymoa.agentdelegation.infra.persistence
 
 import com.heymoa.agentdelegation.application.dto.AgentMeeting
+import com.heymoa.agentdelegation.application.dto.AgentNoteScope
 import com.heymoa.note.domain.MeetingStatus
 import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
@@ -18,4 +19,8 @@ data class AgentMeetingRow @QueryProjection constructor(
 ) {
     fun toProjection(): AgentMeeting =
         AgentMeeting(meetingId, title, status, sortedAt, startedAt, createdAt, endedAt, segmentCount)
+}
+
+data class AgentNoteScopeRow @QueryProjection constructor(val noteId: String, val projectId: String) {
+    fun toProjection(): AgentNoteScope = AgentNoteScope(noteId, projectId)
 }
