@@ -66,7 +66,9 @@ class McpServerConfig {
 
         private const val INSTRUCTIONS =
             "HeyMoa 에 맡겨진 워크스페이스 하나의 프로젝트 기억(결정·할 일·질문과 그 근거·관계)과 회의를 읽는 서버입니다. " +
-                "읽기와 화면 열기만 하고 아무것도 바꾸지 않습니다. list_projects 로 프로젝트를 고른 뒤 다른 도구를 씁니다. " +
+                "할 일 변경을 허용한 연결에서는 사용자가 요청한 할 일만 create_tasks·update_tasks 로 만들고 고칩니다. " +
+                "결정·회의 검토는 바꾸지 않습니다. 고치기 전에 할 일을 읽어 그 revision 을 넘기세요. " +
+                "list_projects 로 프로젝트를 고른 뒤 다른 도구를 씁니다. " +
                 "회의는 list_meetings 로 고르고 get_meeting 으로 검토 상태를 본 뒤, 사실은 get_meeting_record, 흐름은 " +
                 "get_meeting_summary·list_meeting_agendas, 회의 사이의 이어짐은 list_meeting_links 로 읽습니다. " +
                 "결과마다 출처(source)와 신뢰 등급(trust)이 붙습니다. REVIEWED 는 사람이 확인한 사실(AI 제안 아님)이고, " +

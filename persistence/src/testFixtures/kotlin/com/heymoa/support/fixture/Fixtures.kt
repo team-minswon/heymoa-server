@@ -614,6 +614,10 @@ class Fixtures(
     fun changeSources(taskId: String): List<String?> =
         taskRevisions.findAll().filter { it.taskId == taskId }.sortedBy { it.revision }.map { it.changeSource?.name }
 
+    /** 할 일 판마다 남은 위임 id. 외부 에이전트가 만든 판에만 있다(APP-1461). */
+    fun revisionDelegations(taskId: String): List<String?> =
+        taskRevisions.findAll().filter { it.taskId == taskId }.sortedBy { it.revision }.map { it.delegationId }
+
     /** `workspace → ADMIN 관리자 → [userId] 에게 보낸 초대 → 그 초대 알림`. 알림이 가리킬 초대를 함께 만듭니다. */
     fun invitationNotification(userId: String): Notification {
         val workspace = workspace("초대하는팀")
