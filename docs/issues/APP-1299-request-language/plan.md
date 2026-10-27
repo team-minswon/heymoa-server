@@ -1,7 +1,8 @@
 # 사용자 언어 전달과 회의 언어 고정 구현 순서
 
 - 이슈: [APP-1299](https://linear.app/minswon/issue/APP-1299)
-- spec: 2026-10-27 대화별 언어 고정 사용자 결정과 이를 반영한 로컬 spec 수정본을 함께 적용합니다. 기존 checkpoint는 docs `origin/docs/app-1299/request-language:projects/PRO-66-웹-국제화/spec/APP-1299/spec.md` @ `7d876c1a`
+- spec: docs `origin/docs/app-1299/request-language:projects/PRO-66-웹-국제화/spec/APP-1299/spec.md` @ `0c2867ee` (사용자가 확정한 대화별 언어 고정을 포함합니다)
+- 생성 계약 미러: docs `origin/docs/app-1299/server-contract:contracts/specs/openapi3-server.yml` @ `67e98694`
 - 프로젝트 브랜치: 없음(원격 확인 결과). 저장소 AGENTS.md의 dev 기반 PR 규칙을 적용합니다.
 - APP 브랜치: `feature/app-1299-request-language` ← `dev`
 - 병합: 로컬 검증과 AI 호환성 확인 뒤 APP → dev PR squash입니다. 배포는 별도입니다.
