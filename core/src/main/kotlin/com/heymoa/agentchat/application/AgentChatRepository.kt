@@ -2,6 +2,7 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatTitleSource
+import com.heymoa.shared.domain.Language
 import java.time.Instant
 
 interface AgentChatRepository {
@@ -10,6 +11,9 @@ interface AgentChatRepository {
     fun findById(id: String): AgentChat?
 
     fun findByIdAndUserId(id: String, userId: String): AgentChat?
+
+    /** 첫 메시지와 같은 트랜잭션에서 미확정(NULL) 대화에만 언어를 기록합니다. 이후에는 바꾸지 않습니다. */
+    fun initializeLanguage(chatId: String, language: Language)
 
     /**
      * 대화 행을 `FOR KEY SHARE` 로 잡는다. 턴·메시지·승인을 쓰는 트랜잭션이 자식 행보다 먼저 부른다 — 삭제(`FOR UPDATE`)와만

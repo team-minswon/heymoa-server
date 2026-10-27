@@ -16,6 +16,7 @@ import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
+import org.hibernate.validator.HibernateValidator
 import org.springframework.core.MethodParameter
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
@@ -24,6 +25,7 @@ import org.springframework.validation.BeanPropertyBindingResult
 import org.springframework.validation.FieldError
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.servlet.resource.NoResourceFoundException
+import java.util.Locale
 
 private const val REJECTED = "sk-live-0000-secret-value"
 
@@ -125,7 +127,8 @@ class ValidationErrorDetailsTest :
                 @field:Pattern(regexp = "^[A-Za-z0-9_-]{1,64}$") val token: String,
             )
 
-            val validator = Validation.buildDefaultValidatorFactory().validator
+            val validator = Validation.byProvider(HibernateValidator::class.java).configure()
+                .defaultLocale(Locale.KOREAN).buildValidatorFactory().validator
             val violations = validator
                 .validate(Sample("", emptyList(), null, "너무긴닉네임입니다", 0, 11, "not-an-email", "!!!"))
                 .associate { it.propertyPath.toString() to it.message }

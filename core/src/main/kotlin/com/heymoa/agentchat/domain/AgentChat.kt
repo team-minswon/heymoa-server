@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.domain
 
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.singleLine
 import java.time.Instant
 
@@ -25,6 +26,7 @@ class AgentChat private constructor(
     titleSource: AgentChatTitleSource?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val language: Language?,
 ) {
     var title: String = normalizeTitle(title)
         protected set
@@ -66,7 +68,7 @@ class AgentChat private constructor(
         private val SPACES = Regex("\\s{2,}")
 
         fun create(userId: String, workspaceId: String, title: String?): AgentChat =
-            AgentChat(null, userId, workspaceId, title, null, Instant.EPOCH, Instant.EPOCH)
+            AgentChat(null, userId, workspaceId, title, null, Instant.EPOCH, Instant.EPOCH, null)
 
         /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
         fun restore(
@@ -77,7 +79,8 @@ class AgentChat private constructor(
             titleSource: AgentChatTitleSource,
             createdAt: Instant,
             updatedAt: Instant,
-        ): AgentChat = AgentChat(id, userId, workspaceId, title, titleSource, createdAt, updatedAt)
+            language: Language? = null,
+        ): AgentChat = AgentChat(id, userId, workspaceId, title, titleSource, createdAt, updatedAt, language)
 
         /** 질문에서 범위 칩을 뺀 한 줄(앞 200자). 칩만 있으면 빈 문자열이다 — 첫 질문 제목과 AI 제목 요청이 같은 값을 쓴다. */
         fun questionTitleOf(message: String): String = namedTitleOf(ScopeMarkers.strip(message)).take(MAX_TITLE_LENGTH)

@@ -32,4 +32,5 @@ data class AgentChatMessageApiRequest(
     val noteStates: List<NoteState>? = null,
     /** 턴 시각(`Asia/Seoul` 오프셋이 붙은 ISO-8601). `noteStates` 와 같이 켜고 끕니다. */
     val requestedAt: String? = null,
+    val language: String? = null,
 )

@@ -7,6 +7,7 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.Agenda
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.ProposalStatus
 import com.heymoa.shared.infra.AnalysisProperties
@@ -54,6 +55,23 @@ class MeetingAnalysisPayloadFactoryTest :
 
         fun body(stage: MeetingAnalysisStage) =
             mapper.readTree(factory.create("0HZX2K7M9Q4AR", diarized, "0HZX2K7M9Q4AU", stage))
+
+        describe("회의 언어") {
+            it("언어는 최상위에만 싣고 입력 사실은 바꾸지 않습니다") {
+                val english = mapper.readTree(
+                    factory.create(
+                        "0HZX2K7M9Q4AR",
+                        diarized.copy(language = Language.EN),
+                        "0HZX2K7M9Q4AU",
+                        MeetingAnalysisStage.SUMMARY_FIRST,
+                    ),
+                )
+                val legacy = body(MeetingAnalysisStage.SUMMARY_FIRST)
+                english["language"].stringValue() shouldBe "en"
+                english["inputs"] shouldBe legacy["inputs"]
+                legacy.has("language") shouldBe false
+            }
+        }
 
         describe("요청 A") {
             it("판 2 로 요약을 요청하고 화자 처리 전으로 보낸다") {

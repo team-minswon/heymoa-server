@@ -1,6 +1,7 @@
 package com.heymoa.analysis.domain
 
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
+import com.heymoa.analysis.application.GetMeetingAnalysisRequestBodyService
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.ReceiveMeetingAnalysisCallbackService
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
@@ -14,13 +15,17 @@ import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.shared.application.exception.AiResultInvalidException
 import com.heymoa.shared.domain.CitationRole
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
 import com.heymoa.support.fixture.meetingAnalysisResponse
+import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.transcription.application.TranscriptSegmentRepository
+import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.user.application.ChangeUserLanguageService
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -38,6 +43,9 @@ class MeetingAnalysisRequestIT(
     private val speakerLabels: com.heymoa.diarization.application.SpeakerAssignmentRepository,
     private val projectRepository: com.heymoa.project.application.ProjectRepository,
     private val capture: CaptureMeetingAnalysisRequestHandler,
+    private val changeLanguage: ChangeUserLanguageService,
+    private val start: StartTranscriptionSessionService,
+    private val requestBody: GetMeetingAnalysisRequestBodyService,
     private val receiver: ReceiveMeetingAnalysisCallbackService,
     private val callbackReader: com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader,
     private val requests: MeetingAnalysisRequestRepository,
@@ -50,6 +58,34 @@ class MeetingAnalysisRequestIT(
     private val diarizationJobs: com.heymoa.diarization.application.DiarizationJobRepository,
     private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
+    @Test
+    fun `영어 회의 분석은 캡처한 최상위 언어를 재조회에도 유지합니다`() {
+        val f = fixtures.memberWithNote()
+        changeLanguage(f.userId, Language.EN)
+        start(StartTranscriptionSessionCommand(f.userId, f.noteId))
+        val note = requireNotNull(notes.findById(f.noteId))
+        note.endMeeting(Instant.parse("2026-10-27T08:00:00Z"))
+        notes.save(note)
+        val id = TestTsid.of("english-language")
+        val body = mapper.readTree(capture(f.userId, f.noteId, id))
+        assertThat(body["language"].stringValue()).isEqualTo("en")
+        assertThat(body["inputs"].has("language")).isFalse()
+        assertThat(body["inputs"]["analysisDate"].stringValue()).isEqualTo("2026-10-27")
+        exportRequest("english-language.request.json", body.toString())
+
+        changeLanguage(f.userId, Language.KO)
+        assertThat(mapper.readTree(requestBody(id))["language"].stringValue()).isEqualTo("en")
+        val next = mapper.readTree(capture(f.userId, f.noteId, TestTsid.of("english-again")))
+        assertThat(next["language"].stringValue()).isEqualTo("en")
+    }
+
+    @Test
+    fun `언어가 없는 옛 회의의 분석 본문은 필드를 생략합니다`() {
+        val f = fixtures.memberWithNote()
+        val body = mapper.readTree(capture(f.userId, f.noteId, TestTsid.of("no-language")))
+        assertThat(body.has("language")).isFalse()
+    }
+
     private fun receive(id: String, body: JsonNode) = receiver(id, callbackReader.read(id, body.toString()))
 
     @Test

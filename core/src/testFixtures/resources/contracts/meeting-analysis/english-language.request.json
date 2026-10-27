@@ -1,0 +1,37 @@
+{
+  "requestId": "1SS0B3EE85W9G",
+  "language": "en",
+  "workspaceId": "0S1W5K8R61W1N",
+  "requestedBy": "0S1W5K8QT1W3X",
+  "requestedRegions": [
+    "RELATIONS",
+    "EVALUATION",
+    "SUMMARY",
+    "ITEM_ENRICHMENT"
+  ],
+  "callbackUrl": "http://localhost:8080/internal/v1/callbacks/meeting-analyses/1SS0B3EE85W9G",
+  "inputs": {
+    "noteId": "0S1W5K8RP1W3W",
+    "projectId": "0S1W5K8RJ1W3G",
+    "read": {
+      "transcriptRevision": null,
+      "speakerRevision": null,
+      "speakerSourceRevision": null,
+      "complete": true,
+      "consistent": true,
+      "boundarySequence": 0,
+      "meetingEnded": true,
+      "speakersProcessed": false,
+      "speakerSourceSegmentIds": null,
+      "applyOrderKnown": true,
+      "applies": []
+    },
+    "proposals": [],
+    "utterances": [],
+    "speakers": [],
+    "analysisDate": "2026-10-27",
+    "approvalVersion": 0,
+    "participants": [],
+    "agendas": []
+  }
+}

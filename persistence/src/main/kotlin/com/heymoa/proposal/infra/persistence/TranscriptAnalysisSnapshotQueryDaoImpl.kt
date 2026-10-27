@@ -20,6 +20,7 @@ class TranscriptAnalysisSnapshotQueryDaoImpl(private val queryFactory: JPAQueryF
                 JPAExpressions.select(transcriptSegment.sequence.max().coalesce(0L))
                     .from(transcriptSegment)
                     .where(transcriptSegment.noteId.eq(noteEntity.id)),
+                noteEntity.language,
             ),
         )
         .from(noteEntity)

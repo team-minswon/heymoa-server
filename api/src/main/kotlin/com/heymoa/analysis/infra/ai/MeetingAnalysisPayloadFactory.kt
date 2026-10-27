@@ -92,6 +92,7 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
             listOfNotNull(
                 stage.schemaVersion?.let { "schemaVersion" to it },
                 "requestId" to requestId,
+                source.language?.let { "language" to it.code },
                 "workspaceId" to source.workspaceId,
                 "requestedBy" to requestedBy,
                 "requestedRegions" to stage.regions,

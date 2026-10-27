@@ -4,6 +4,7 @@ import com.heymoa.common.infra.persistence.AuditableJpaEntity
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.shared.domain.Language
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -46,6 +47,10 @@ class NoteEntity private constructor(
     var meetingStartedById: String? = null
         protected set
 
+    @Column(length = 2)
+    var language: String? = null
+        protected set
+
     @Enumerated(EnumType.STRING)
     @Column(length = 16)
     var recordingSeal: RecordingSeal? = null
@@ -81,6 +86,7 @@ class NoteEntity private constructor(
         meetingStartedAt = note.meetingStartedAt
         meetingEndedAt = note.meetingEndedAt
         meetingStartedById = note.meetingStartedById
+        language = note.language?.code
         recordingSeal = note.recordingSeal
         audioRetained = note.audioRetained
         contextTopic = note.contextTopic
@@ -95,6 +101,7 @@ class NoteEntity private constructor(
         meetingStartedAt = meetingStartedAt,
         meetingEndedAt = meetingEndedAt,
         meetingStartedById = meetingStartedById,
+        language = language?.let(Language::of),
         recordingSeal = recordingSeal,
         audioRetained = audioRetained,
         contextTopic = contextTopic,

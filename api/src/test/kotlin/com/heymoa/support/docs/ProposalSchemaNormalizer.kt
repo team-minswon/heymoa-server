@@ -46,6 +46,7 @@ internal object ProposalSchemaNormalizer {
 
     private fun normalizeContextSnapshotResponse(schema: JsonNode) {
         val data = schema.path("properties").path("data") as? ObjectNode ?: return
+        val language = data.path("properties").get("language")
         val properties = jsonMapper.createObjectNode()
         data.set("properties", properties)
         data.put("additionalProperties", false)
@@ -54,6 +55,7 @@ internal object ProposalSchemaNormalizer {
                 .forEach(required::add)
         }
         properties.set("noteId", refSchema("Tsid"))
+        language?.let { properties.set("language", it) }
         properties.set("batch", refSchema("SnapshotBatch"))
         properties.set("beforeSequence", arrayOfRef("SnapshotSegment"))
         properties.set("proposals", arrayOfRef("ProposalHead"))

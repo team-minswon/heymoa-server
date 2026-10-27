@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.note.application.MeetingStarterHandler
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.PausedMeetingFollowupRepository
@@ -40,6 +41,7 @@ class StartTranscriptionSessionService(
     private val newWorkspaceMeetingStartAlert: NewWorkspaceMeetingStartAlert,
     private val userRepository: UserRepository,
     private val followups: PausedMeetingFollowupRepository,
+    private val meetingStarter: MeetingStarterHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -103,7 +105,7 @@ class StartTranscriptionSessionService(
                 }
             }
         }
-        note.startMeetingBy(command.userId)
+        note.startMeetingBy(command.userId, if (meetingStarts) meetingStarter.languageOf(command.userId) else null)
         noteRepository.save(note)
         val session = TranscriptionSession.create(
             command.noteId,

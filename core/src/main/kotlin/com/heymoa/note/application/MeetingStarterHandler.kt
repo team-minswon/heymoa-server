@@ -12,6 +12,8 @@ import org.springframework.stereotype.Component
  */
 @Component
 class MeetingStarterHandler(private val userDao: UserDao, private val memberNames: WorkspaceMemberNameHandler) {
+    fun languageOf(userId: String) = userDao.findCurrentUserInfo(userId)?.language
+
     fun resolve(note: Note, workspaceId: String): NoteUserInfo? = note.meetingStartedById?.let { starterId ->
         userDao.findCurrentUserInfo(starterId)?.let {
             val name = memberNames.namesOf(workspaceId, listOf(starterId))[starterId] ?: it.name

@@ -41,6 +41,27 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
         toolCredentials = emptyMap(),
     )
 
+    @Test
+    fun `채팅 시작과 승인 재개는 영어를 본문으로 보내고 미설정이면 필드를 생략합니다`() {
+        for (language in listOf("en", null)) {
+            server.enqueue(MockResponse().setResponseCode(202))
+            client.start("0HZX2K7M9Q4AB", request().copy(language = language))
+            val start = tools.jackson.module.kotlin.jacksonMapperBuilder().build()
+                .readTree(server.takeRequest().body.readUtf8())
+            server.enqueue(MockResponse().setResponseCode(202))
+            client.resume("0HZX2K7M9Q4AB", "0K9GVJT2C4Q1Z", resumeRequest().copy(language = language))
+            val resumed = tools.jackson.module.kotlin.jacksonMapperBuilder().build()
+                .readTree(server.takeRequest().body.readUtf8())
+            for (body in listOf(start, resumed)) {
+                if (language == null) {
+                    assertThat(body.has("language")).isFalse()
+                } else {
+                    assertThat(body["language"].stringValue()).isEqualTo(language)
+                }
+            }
+        }
+    }
+
     private fun failureCodeOf(block: () -> Unit): TurnFailureCode =
         runCatching(block).exceptionOrNull().let { (it as AgentChatDispatchException).failureCode }
 

@@ -26,6 +26,7 @@ class ReadMeetingAnalysisSourceHandler(
             approvalVersion = project.approvalVersion,
             meetingStatus = note.meetingStatus,
             meetingEndedAt = note.meetingEndedAt,
+            language = note.language,
             contents = sourceDao.findByNoteId(noteId),
             taskStatuses = if (properties.finalSummaryInputs) tasks.findByNoteIds(listOf(noteId)) else emptyMap(),
         )

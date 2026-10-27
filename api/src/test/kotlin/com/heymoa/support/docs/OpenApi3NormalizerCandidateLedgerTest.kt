@@ -12,6 +12,40 @@ class OpenApi3NormalizerCandidateLedgerTest {
     lateinit var tempDir: Path
 
     @Test
+    fun `스냅샷 구조를 정규화해도 문서에서 만든 선택 언어 필드를 보존합니다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets)
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths: {}
+            components:
+              schemas:
+                TranscriptAnalysisSnapshotResponse:
+                  type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        language: {type: string, enum: [ko, en], nullable: false}
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val data = openApiYamlMapper.readTree(target.toFile())
+            .at("/components/schemas/TranscriptAnalysisSnapshotResponse/properties/data")
+        assertThat(data.at("/properties/language/enum").values().map(JsonNode::asString))
+            .containsExactly("ko", "en")
+        assertThat(data.at("/properties/language/nullable").booleanValue()).isFalse()
+        assertThat(data.path("required").values().map(JsonNode::asString)).doesNotContain("language")
+    }
+
+    @Test
     fun `analysis 후보 원장과 출처 pair를 공유 schema로 고정한다`() {
         val source = tempDir.resolve("openapi3.yaml")
         val snippets = tempDir.resolve("snippets")

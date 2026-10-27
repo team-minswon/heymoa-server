@@ -76,6 +76,19 @@ class NoteTest :
             }
         }
 
+        describe("회의 언어") {
+            it("최초 시작 때 고정하고 다른 언어로 재개해도 바뀌지 않습니다") {
+                for (initial in listOf(com.heymoa.shared.domain.Language.EN, null)) {
+                    val note = Note.create(PROJECT_ID, "회의")
+                    note.startMeetingBy(STARTER_ID, initial)
+                    note.language shouldBe initial
+                    note.pauseMeeting()
+                    note.startMeetingBy(OTHER_USER_ID, com.heymoa.shared.domain.Language.KO)
+                    note.language shouldBe initial
+                }
+            }
+        }
+
         describe("회의를 시작하면") {
             it("최초 호출 유저를 시작자로 기록하고 진행 중 상태가 된다") {
                 val note = Note.create(PROJECT_ID, "회의")

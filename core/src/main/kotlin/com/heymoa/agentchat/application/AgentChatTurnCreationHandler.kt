@@ -12,7 +12,9 @@ import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.analysis.application.ReadMeetingAnalysisFlowHandler
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.shared.application.UserEventHints
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.UserEventHint
+import com.heymoa.user.application.UserDao
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -34,6 +36,7 @@ class AgentChatTurnCreationHandler(
     private val clock: Clock,
     private val hints: UserEventHints,
     private val titleRequests: RequestAgentChatTitleHandler,
+    private val users: UserDao,
 ) {
     /**
      * 소유권을 한 번 더 본다. 스트림을 열기 전 검증이 이미 봤지만, 여기서 안 보면 이 핸들러는
@@ -52,6 +55,10 @@ class AgentChatTurnCreationHandler(
         // 흔한 쪽을 여기서 거른다 — 답이 도는 중에 또 보낸 경우다. DB 제약을 예외로 받으면
         // 트랜잭션이 죽어서 「어느 턴이 도나」를 그 자리에서 못 물어본다.
         turnRepository.findLiveByChatId(chatId)?.let { throw AgentChatTurnInProgressException(it.id) }
+
+        if (chat.language == null) {
+            agentChatRepository.initializeLanguage(chatId, users.findCurrentUserInfo(userId)?.language ?: Language.KO)
+        }
 
         val turn = turnRepository.save(AgentChatTurn.start(chatId))
         val turnId = requireNotNull(turn.id)

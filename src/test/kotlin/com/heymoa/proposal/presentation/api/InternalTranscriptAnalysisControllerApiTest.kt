@@ -1,12 +1,17 @@
 package com.heymoa.proposal.presentation.api
 
+import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
+import com.heymoa.shared.domain.Language
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.user.application.ChangeUserLanguageService
 import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
@@ -16,10 +21,34 @@ import java.time.Instant
 
 class InternalTranscriptAnalysisControllerApiTest(
     private val fixtures: Fixtures,
+    private val notes: NoteRepository,
+    private val changeLanguage: ChangeUserLanguageService,
+    private val start: StartTranscriptionSessionService,
     private val runs: TranscriptAnalysisRunRepository,
     private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
 ) : AbstractApiTest() {
+    @Test
+    fun `실시간 조회는 최초 회의 언어를 쓰며 미설정은 필드를 생략합니다`() {
+        for (language in listOf(Language.EN, null)) {
+            val f = fixtures.memberWithNote()
+            if (language != null) changeLanguage(f.userId, language)
+            val session = start(StartTranscriptionSessionCommand(f.userId, f.noteId)).session
+            segments.save(TranscriptSegment.create(session.sessionId, f.noteId, 1, "결정합니다", 0, 10))
+            changeLanguage(f.userId, Language.KO)
+            val response = given().header("X-Internal-Token", "test-internal-token")
+                .queryParam("afterSequence", 0).queryParam("toSequence", 1)
+                .get("/internal/v1/notes/" + f.noteId + "/transcript-analysis-snapshot")
+                .then().statusCode(200).extract().jsonPath()
+            val data = response.getMap<String, Any>("data")
+            if (language == null) {
+                assertThat(data).doesNotContainKey("language")
+            } else {
+                assertThat(data["language"]).isEqualTo("en")
+            }
+        }
+    }
+
     /**
      * **`runId` 는 조회 키가 아니라 그대로 `transcript_analysis_runs.id` 가 된다**(`VARCHAR(13)`).
      * 형식을 여기서 안 보면 저장에서 터져 **400 이어야 할 것이 500 으로 나간다** — ai 가 무엇을

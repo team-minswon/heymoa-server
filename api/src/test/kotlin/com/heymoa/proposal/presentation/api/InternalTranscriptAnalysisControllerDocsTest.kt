@@ -21,6 +21,7 @@ import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNotFoundEx
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNoteMismatchException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
 import com.heymoa.proposal.domain.TranscriptAnalysisRejectReason
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.ProposalStatus
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
@@ -73,7 +74,7 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
     @Test
     fun `전사 분석 스냅샷을 조회한다`() {
         every { snapshotService(DocsFixtures.NOTE_ID, TranscriptAnalysisSnapshotQuery(1, 2, 1)) } returns
-            snapshot(1, 2, 1)
+            snapshot(1, 2, 1).copy(language = Language.EN)
 
         mockMvc.perform(
             get("/internal/v1/notes/{noteId}/transcript-analysis-snapshot", DocsFixtures.NOTE_ID)
@@ -87,6 +88,7 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.batch.fromSequence").value(2))
             .andExpect(jsonPath("$.data.beforeSequence[0].sequence").value(1))
             .andExpect(jsonPath("$.data.proposals[0].revision").value(1))
+            .andExpect(jsonPath("$.data.language").value("en"))
             .andExpect(jsonPath("$.data.snapshotKey").doesNotExist())
             .andExpect(jsonPath("$.data.proposals[0].ordinal").doesNotExist())
             .andDo(
@@ -113,6 +115,16 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 fieldWithPath("data.noteId").type(JsonFieldType.STRING).description("노트 식별자"),
+                                fieldWithPath("data.language").type(JsonFieldType.STRING)
+                                    .description("최초 회의 시작 때 고정한 결과물 언어. 미설정과 옛 회의는 생략")
+                                    .docsField(
+                                        type = JsonFieldType.STRING,
+                                        optional = true,
+                                        enumValues = Language.entries.map {
+                                            it.code
+                                        },
+                                        example = "en",
+                                    ),
                                 fieldWithPath(
                                     "data.maxSequence",
                                 ).type(JsonFieldType.NUMBER).description("현재 최대 sequence"),
