@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.AgentChatDeletionTarget
 import com.heymoa.agentchat.application.AgentChatRepository
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatTitleSource
+import com.heymoa.shared.domain.Language
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
@@ -29,6 +30,10 @@ class AgentChatRepositoryImpl(private val jpaRepository: AgentChatJpaRepository)
         jpaRepository.findByIdAndUserId(id, userId)?.toDomain()
 
     override fun lockForKeyShare(id: String): Boolean = jpaRepository.lockForKeyShare(id) != null
+
+    override fun initializeLanguage(chatId: String, language: Language) {
+        jpaRepository.initializeLanguage(chatId, language.code)
+    }
 
     /** 고르는 규칙은 [AgentChatDeletionTarget] 이 정본이다. 잠금은 모두 id 순 `FOR UPDATE` 다. */
     override fun lockForDeletion(target: AgentChatDeletionTarget): List<AgentChat> = when (target) {

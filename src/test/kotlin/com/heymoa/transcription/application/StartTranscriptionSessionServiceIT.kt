@@ -3,11 +3,13 @@ package com.heymoa.transcription.application
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.AbstractIntegrationTest
@@ -25,6 +27,7 @@ import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.user.application.ChangeUserLanguageService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -41,6 +44,8 @@ import ch.qos.logback.classic.Logger as LogbackLogger
 @RecordApplicationEvents
 class StartTranscriptionSessionServiceIT(
     private val service: StartTranscriptionSessionService,
+    private val changeLanguage: ChangeUserLanguageService,
+    private val notes: NoteRepository,
     private val sessionJpaRepository: TranscriptionSessionStore,
     private val audioObjectJpaRepository: TranscriptAudioObjectStore,
     private val segmentJpaRepository: TranscriptSegmentStore,
@@ -63,6 +68,42 @@ class StartTranscriptionSessionServiceIT(
         assertThat(result.status).isEqualTo(TranscriptionSessionStatus.READY)
         assertThat(result.noteId).isEqualTo(fixture.note.id)
         assertThat(result.readyExpiresAt).isAfter(clock.instant())
+    }
+
+    @Test
+    fun `회의 시작 때의 계정 언어를 저장하고 설정 변경 뒤 재사용해도 바뀌지 않습니다`() {
+        val f = fixtures.memberWithNote()
+        changeLanguage(f.userId, Language.EN)
+        service(command(f))
+        assertThat(notes.findById(f.noteId)?.language).isEqualTo(Language.EN)
+
+        changeLanguage(f.userId, Language.KO)
+        service(command(f))
+        assertThat(notes.findById(f.noteId)?.language).isEqualTo(Language.EN)
+    }
+
+    @Test
+    fun `미설정 사용자가 회의를 시작하면 언어는 비어 있습니다`() {
+        val f = fixtures.memberWithNote()
+        service(command(f))
+        assertThat(notes.findById(f.noteId)?.language).isNull()
+    }
+
+    @Test
+    fun `다른 언어를 고른 멤버가 회의를 재개해도 최초 언어와 NULL을 보존합니다`() {
+        for (language in listOf(Language.EN, null)) {
+            val f = fixtures.memberWithNote()
+            val note = requireNotNull(notes.findById(f.noteId))
+            note.startMeetingBy(f.userId, language)
+            note.pauseMeeting()
+            notes.save(note)
+            val other = requireNotNull(fixtures.addMember(f.workspace, "참여자").id)
+            changeLanguage(other, Language.KO)
+
+            service(StartTranscriptionSessionCommand(other, f.noteId))
+
+            assertThat(notes.findById(f.noteId)?.language).isEqualTo(language)
+        }
     }
 
     private fun firstRecordingAt(userId: String): java.time.Instant? = jdbcTemplate.queryForObject(

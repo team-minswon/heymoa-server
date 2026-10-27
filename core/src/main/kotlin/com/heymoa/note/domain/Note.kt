@@ -1,5 +1,6 @@
 package com.heymoa.note.domain
 
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.singleLine
 import java.time.Instant
 
@@ -20,6 +21,7 @@ class Note private constructor(
     meetingStartedAt: Instant?,
     meetingEndedAt: Instant?,
     meetingStartedById: String?,
+    language: Language?,
     recordingSeal: RecordingSeal?,
     audioRetained: Boolean,
     contextTopic: String?,
@@ -48,6 +50,10 @@ class Note private constructor(
         private set
 
     var meetingStartedById: String? = meetingStartedById
+        private set
+
+    /** 최초 시작 때 고정한 결과물 언어입니다. 미설정과 옛 회의는 null을 유지합니다. */
+    var language: Language? = language
         private set
 
     /**
@@ -122,12 +128,13 @@ class Note private constructor(
      * 둘이 동시에 재개해도 열린 세션 유일 제약이 둘째를 막는다 — 「이미 녹음 중」이지
      * 「당신은 시작자가 아님」이 아니다.
      */
-    fun startMeetingBy(userId: String) {
+    fun startMeetingBy(userId: String, language: Language? = null) {
         check(meetingStatus == MeetingStatus.NOT_STARTED || meetingStatus == MeetingStatus.PAUSED) {
             "시작하거나 재개할 수 있는 회의가 아닙니다."
         }
         if (meetingStartedById == null) {
             meetingStartedById = userId
+            this.language = language
         }
         meetingStatus = MeetingStatus.IN_PROGRESS
     }
@@ -187,6 +194,7 @@ class Note private constructor(
             meetingStartedAt = null,
             meetingEndedAt = null,
             meetingStartedById = null,
+            language = null,
             recordingSeal = null,
             audioRetained = false,
             contextTopic = null,
@@ -210,9 +218,10 @@ class Note private constructor(
             contextBackground: String?,
             createdAt: Instant,
             updatedAt: Instant,
+            language: Language? = null,
         ): Note = Note(
-            id, projectId, title, meetingStatus, meetingStartedAt, meetingEndedAt, meetingStartedById, recordingSeal,
-            audioRetained, contextTopic, contextBackground, createdAt, updatedAt,
+            id, projectId, title, meetingStatus, meetingStartedAt, meetingEndedAt, meetingStartedById, language,
+            recordingSeal, audioRetained, contextTopic, contextBackground, createdAt, updatedAt,
         )
 
         private fun normalizeTitle(value: String): String = singleLine(value).also {

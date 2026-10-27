@@ -9,6 +9,10 @@ import java.time.Instant
 interface AgentChatJpaRepository : JpaRepository<AgentChatEntity, String> {
     fun findByIdAndUserId(id: String, userId: String): AgentChatEntity?
 
+    @Modifying(flushAutomatically = true)
+    @Query("update AgentChatEntity c set c.language = :language where c.id = :id and c.language is null")
+    fun initializeLanguage(id: String, language: String): Int
+
     @Query(value = "select * from agent_chats where id = :id and user_id = :userId for update", nativeQuery = true)
     fun lockMine(id: String, userId: String): AgentChatEntity?
 

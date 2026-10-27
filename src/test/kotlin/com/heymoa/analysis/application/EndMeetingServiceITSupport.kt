@@ -194,6 +194,7 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
         newWorkspaceMeetingStartAlert,
         userRepository,
         followupRepository,
+        meetingStarterHandler,
     )
 
     protected fun endMeetingService(audioIngest: AudioIngestHandler) = EndMeetingService(

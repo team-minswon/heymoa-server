@@ -37,6 +37,7 @@ class GetTranscriptAnalysisSnapshotService(
         val lastCited = proposalQueryDao.findLastCitedSequences(heads.map { it.key.proposalId })
         return TranscriptAnalysisSnapshot(
             noteId = noteId,
+            language = state.language,
             afterSequence = afterSequence,
             toSequence = toSequence,
             maxSequence = state.maxSequence,

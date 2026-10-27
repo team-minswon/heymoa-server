@@ -3,6 +3,7 @@ package com.heymoa.agentchat.infra.persistence
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatTitleSource
 import com.heymoa.common.infra.persistence.AuditableJpaEntity
+import com.heymoa.shared.domain.Language
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -21,6 +22,8 @@ class AgentChatEntity private constructor(
     val workspaceId: String,
     title: String,
     titleSource: AgentChatTitleSource,
+    @Column(length = 2, updatable = false)
+    val language: String?,
 ) : AuditableJpaEntity() {
     @Id
     @Tsid
@@ -54,10 +57,11 @@ class AgentChatEntity private constructor(
         titleSource = titleSource,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        language = language?.let(Language::of),
     )
 
     companion object {
         fun from(chat: AgentChat): AgentChatEntity =
-            AgentChatEntity(chat.userId, chat.workspaceId, chat.title, chat.titleSource)
+            AgentChatEntity(chat.userId, chat.workspaceId, chat.title, chat.titleSource, chat.language?.code)
     }
 }

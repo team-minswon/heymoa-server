@@ -4,6 +4,7 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.application.dto.ProposalRevisionProjection
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import java.time.Instant
@@ -19,6 +20,7 @@ data class MeetingAnalysisSource(
     val meetingEndedAt: Instant?,
     val contents: Contents,
     val taskStatuses: Map<String, KnowledgeTaskStatus> = emptyMap(),
+    val language: Language? = null,
 ) {
     data class Contents(
         val utterances: List<TranscriptSegmentProjection>,

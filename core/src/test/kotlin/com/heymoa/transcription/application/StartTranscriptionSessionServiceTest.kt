@@ -74,6 +74,7 @@ class StartTranscriptionSessionServiceTest :
                 alert,
                 mockk(relaxed = true),
                 mockk(relaxed = true),
+                mockk(relaxed = true),
             )
         }
 
