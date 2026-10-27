@@ -32,7 +32,10 @@ class McpToolsIT(
             "list_meeting_agendas",
             "list_meeting_links",
         )
-        assertThat(listed.map { it.at("/annotations/readOnlyHint").asBoolean() }).containsOnly(true)
+        // 쓰기 도구는 할 일 둘뿐이다(APP-1461). 목록에는 늘 나오고, 허용하지 않은 연결이 부르면 실행 전에 거절한다
+        val writes = listed.filterNot { it.at("/annotations/readOnlyHint").asBoolean() }
+        assertThat(writes.map { it["name"].asString() }).containsExactlyInAnyOrder("create_tasks", "update_tasks")
+        assertThat(writes.map { it.at("/annotations/destructiveHint").asBoolean() }).containsOnly(false)
         assertThat(called.at("/result/structuredContent/workspaceName").asString()).isEqualTo("결제 개편 팀")
         assertThat(called.at("/result/structuredContent/connectionName").asString()).isEqualTo("노트북")
         assertThat(called.at("/result/isError").asBoolean()).isFalse()
