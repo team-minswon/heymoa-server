@@ -249,17 +249,22 @@ class AgentOAuthSecurityConfig(
      * 인가 요청에 scope 가 없으면 받을 수 있는 범위 전부(`mcp:read`·`mcp:write`)로 채운다. scope 는 선택 파라미터인데, SAS 는
      * 비어 있으면 빈 채로 저장하고 동의 화면에도 빈 scope 를 넘긴다. 등록 클라이언트는 모두 두 범위를 받으므로 클라이언트마다
      * 등록 값을 찾지 않는다. 쓰기를 실제로 허락할지는 동의 화면에서 사람이 정한다(APP-1461).
+     *
+     * scope 가 있는데 `mcp:read` 가 빠졌으면(쓰기만 요청) 읽기를 더한다. 연결은 늘 읽기를 허락하므로, 요청에 읽기가 없으면
+     * 허락할 범위가 요청의 부분집합이 아니게 되어 SAS 가 동의를 거절한다.
      */
     private fun defaultScope(delegate: AuthenticationConverter) = AuthenticationConverter { request ->
         val converted = delegate.convert(request)
-        if (converted is OAuth2AuthorizationCodeRequestAuthenticationToken && converted.scopes.isEmpty()) {
+        if (converted is OAuth2AuthorizationCodeRequestAuthenticationToken &&
+            AgentOAuthScopes.READ !in converted.scopes
+        ) {
             OAuth2AuthorizationCodeRequestAuthenticationToken(
                 converted.authorizationUri,
                 converted.clientId,
                 converted.principal as Authentication,
                 converted.redirectUri,
                 converted.state,
-                AgentOAuthScopes.ALL,
+                if (converted.scopes.isEmpty()) AgentOAuthScopes.ALL else converted.scopes + AgentOAuthScopes.READ,
                 converted.additionalParameters,
             )
         } else {

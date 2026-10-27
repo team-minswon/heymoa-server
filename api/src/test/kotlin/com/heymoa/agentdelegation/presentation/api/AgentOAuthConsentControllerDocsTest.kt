@@ -74,7 +74,10 @@ class AgentOAuthConsentControllerDocsTest : AbstractDocsTest() {
                                     .description("허락하면 브라우저가 돌아갈 곳의 호스트(에이전트의 콜백)")
                                     .docsField(JsonFieldType.STRING, example = REDIRECT_HOST),
                                 fieldWithPath("data.scopes")
-                                    .description("요청한 범위. 지금은 읽기 하나다")
+                                    .description(
+                                        "요청한 범위. mcp:read 는 읽기이고 늘 있다(없이 요청해도 서버가 더한다). mcp:write 는 " +
+                                            "할 일 만들기·고치기이고, 있을 때만 허락하며 할 일 변경 허용(allowTaskChanges)을 고르게 한다",
+                                    )
                                     .docsField(JsonFieldType.ARRAY, example = AgentOAuthScopes.ALL.toList()),
                             ).toTypedArray(),
                         ),

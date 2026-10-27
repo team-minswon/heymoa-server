@@ -170,13 +170,19 @@ class AgentOAuthTestClient(
     )
 
     /** 공개 클라이언트처럼 `client_id` 만 실어 refresh 로 갱신한다. 값을 null 로 주면 그 파라미터를 뺀다. */
-    fun refresh(clientId: String, refreshToken: String, resource: String? = RESOURCE): HttpResponse<String> = post(
+    fun refresh(
+        clientId: String,
+        refreshToken: String,
+        resource: String? = RESOURCE,
+        scope: String? = null,
+    ): HttpResponse<String> = post(
         "/oauth2/token",
         buildList {
             add("grant_type" to "refresh_token")
             add("client_id" to clientId)
             add("refresh_token" to refreshToken)
             resource?.let { add("resource" to it) }
+            scope?.let { add("scope" to it) }
         }.joinToString("&") { (key, value) -> "$key=${encode(value)}" },
     )
 

@@ -2,6 +2,7 @@ package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.application.dto.ActiveAgentDelegation
 import com.heymoa.agentdelegation.domain.AgentCredential
+import com.heymoa.agentdelegation.domain.AgentOAuthScopes
 import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
@@ -37,8 +38,14 @@ class ResolveAgentDelegationHandler(
      * 직접 확인하는 쪽이 정의에 맞고, 회수가 어떤 이유로 빠져도 여기서 막힌다. 읽기만 하므로 잠그지 않는다.
      */
     @Transactional(readOnly = true)
-    fun resolve(rawToken: String, now: Instant): ActiveAgentDelegation? =
-        credentialOf(rawToken, now)?.let { activeDelegationOf(it, now) }
+    fun resolve(rawToken: String, now: Instant): ActiveAgentDelegation? = when {
+        rawToken.startsWith(AgentTokenCodec.OAUTH_PREFIX) -> resolveOAuth(rawToken, now)
+
+        rawToken.startsWith(AgentTokenCodec.PREFIX) ->
+            credentialRepository.findByTokenDigest(tokenCodec.digest(rawToken))?.let { activeDelegationOf(it, now) }
+
+        else -> null
+    }
 
     /**
      * OAuth 인가 기록이 가리키는 위임을 같은 기준으로 판정한다(APP-887). refresh 갱신은 토큰 원문이 아니라 refresh 로 찾은
@@ -60,16 +67,18 @@ class ResolveAgentDelegationHandler(
         )
     }
 
-    private fun credentialOf(rawToken: String, now: Instant): AgentCredential? = when {
-        rawToken.startsWith(AgentTokenCodec.OAUTH_PREFIX) ->
-            oauthAuthorizations?.findActiveAuthorizationId(rawToken, now)
-                ?.let(credentialRepository::findByOauthAuthorizationId)
-
-        rawToken.startsWith(
-            AgentTokenCodec.PREFIX,
-        ) -> credentialRepository.findByTokenDigest(tokenCodec.digest(rawToken))
-
-        else -> null
+    /**
+     * OAuth 토큰은 위임의 허용에 더해 **그 토큰의 범위**도 본다(APP-1461). 쓰기를 허락한 연결이어도 refresh 로 `mcp:read` 만
+     * 받은 토큰은 쓰지 못한다 — 클라이언트가 스스로 좁힌 범위를 서버가 넓히지 않는다.
+     */
+    private fun resolveOAuth(rawToken: String, now: Instant): ActiveAgentDelegation? {
+        val token = oauthAuthorizations?.findActiveAccessToken(rawToken, now) ?: return null
+        val credential = credentialRepository.findByOauthAuthorizationId(token.authorizationId) ?: return null
+        val delegation = activeDelegationOf(credential, now) ?: return null
+        return delegation.copy(
+            allowsTaskChanges =
+            delegation.allowsTaskChanges && AgentOAuthScopes.WRITE in token.scopes,
+        )
     }
 
     /**

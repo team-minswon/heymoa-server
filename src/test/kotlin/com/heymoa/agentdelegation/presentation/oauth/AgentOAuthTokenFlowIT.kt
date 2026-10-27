@@ -93,6 +93,36 @@ class AgentOAuthTokenFlowIT(
     }
 
     @Test
+    fun `쓰기만 요청한 인가도 읽기를 더해 허락하고 할 일 변경을 허용하면 두 범위를 준다`() {
+        val approved = approve(scope = AgentOAuthScopes.WRITE, allowTaskChanges = true)
+
+        val token = json(oauth.exchange(approved.client.clientId, approved.code))
+
+        assertThat((token["scope"] as String).split(" ")).containsExactlyInAnyOrderElementsOf(AgentOAuthScopes.ALL)
+    }
+
+    @Test
+    fun `쓰기를 허락한 연결도 refresh 로 읽기만 받은 토큰은 할 일 쓰기 도구를 부르지 못한다`() {
+        val approved = approve(scope = SCOPE_READ_WRITE, allowTaskChanges = true)
+        val first = json(oauth.exchange(approved.client.clientId, approved.code))
+
+        val narrowed = json(
+            oauth.refresh(approved.client.clientId, first["refresh_token"] as String, scope = AgentOAuthScopes.READ),
+        )
+        val called = mcp.json(
+            mcp.callTool(
+                narrowed["access_token"] as String,
+                "create_tasks",
+                mapOf("items" to listOf(mapOf("projectId" to "0PROJECT00001", "content" to "좁힌 토큰으로"))),
+            ),
+        )
+
+        assertThat(narrowed["scope"]).isEqualTo(AgentOAuthScopes.READ)
+        assertThat(called.at("/result/isError").asBoolean()).isTrue()
+        assertThat(called.at("/result/content/0/text").asString()).contains("허용하지 않았습니다")
+    }
+
+    @Test
     fun `쓰기를 요청했어도 허용하지 않으면 읽기만 허락한다`() {
         val approved = approve(scope = SCOPE_READ_WRITE)
 

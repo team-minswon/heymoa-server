@@ -22,11 +22,17 @@ interface AgentOAuthAuthorizations {
     fun deny(consent: PendingAgentOAuthConsent, userId: String): String
 
     /**
-     * access 토큰 원문이 가리키는 인가 기록 id. 토큰이 [now] 에 만료됐거나 무효로 표시됐으면(코드 재사용) null 이다. 위임이
-     * 살았는지는 여기서 보지 않는다 — 부르는 쪽이 개인 토큰과 같은 위임 판정을 한다.
+     * access 토큰 원문이 가리키는 인가 기록 id 와 그 토큰의 범위. 토큰이 [now] 에 만료됐거나 무효로 표시됐으면(코드 재사용) null
+     * 이다. 위임이 살았는지는 여기서 보지 않는다 — 부르는 쪽이 개인 토큰과 같은 위임 판정을 한다.
      */
-    fun findActiveAuthorizationId(accessToken: String, now: Instant): String?
+    fun findActiveAccessToken(accessToken: String, now: Instant): ActiveOAuthAccessToken?
 }
+
+/**
+ * 살아 있는 OAuth access 토큰. [scopes] 는 그 토큰에 실린 범위다 — refresh 때 클라이언트가 더 좁은 범위를 요청할 수 있어
+ * (RFC 6749 §6) 위임이 허락한 범위보다 좁을 수 있다(APP-1461).
+ */
+data class ActiveOAuthAccessToken(val authorizationId: String, val scopes: Set<String>)
 
 /** 동의 화면에 보일 진행 중 인가 요청. [authorizationId]·[registeredClientId] 는 OAuth 자격이 가리킬 SAS 기록이다. */
 data class PendingAgentOAuthConsent(
