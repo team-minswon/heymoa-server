@@ -3,6 +3,8 @@ package com.heymoa.project.application
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.project.application.GetAgentTasksService.AssigneeQuery
 import com.heymoa.project.application.dto.ProjectTaskResult
+import com.heymoa.project.application.dto.WorkspaceTaskCursor
+import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.shared.domain.SERVICE_ZONE
 import com.heymoa.support.AbstractIntegrationTest
@@ -41,7 +43,7 @@ class GetAgentTasksServiceIT(
 
         val workspaceId = requireNotNull(workspace.id)
         fun contents(q: GetAgentTasksService.Query): List<String> =
-            service(me.id!!, workspaceId, q).map(ProjectTaskResult::content)
+            service(me.id!!, workspaceId, q).tasks.map(ProjectTaskResult::content)
 
         assertThat(contents(query(assignee = AssigneeQuery.Me))).containsExactlyInAnyOrder("지난 내 것", "오늘 내 것")
         assertThat(contents(query(assignee = AssigneeQuery.Me, overdue = true))).containsExactly("지난 내 것")
@@ -55,9 +57,32 @@ class GetAgentTasksServiceIT(
         fixtures.task(f.projectId, "라벨 담당", assignee = fixtures.speakerLabelResolvedTo(f))
         fixtures.task(f.projectId, "담당 없음")
 
-        val found = service(f.userId, f.workspaceId, query(AssigneeQuery.Me)).map(ProjectTaskResult::content)
+        val found = service(f.userId, f.workspaceId, query(AssigneeQuery.Me)).tasks.map(ProjectTaskResult::content)
 
         assertThat(found).containsExactly("라벨 담당")
+    }
+
+    /** 외부 에이전트는 화면 할 일 목록과 같은 순서·커서로 쪽을 넘긴다. 다른 범위의 커서는 앞쪽을 조용히 건너뛰므로 거절한다. */
+    @Test
+    fun `쪽 크기와 커서로 이어 읽으면 빠짐도 겹침도 없고 다른 프로젝트의 커서는 거절한다`() {
+        val f = fixtures.memberWithNote()
+        val today = LocalDate.now(clock.withZone(SERVICE_ZONE))
+        fixtures.task(f.projectId, "내일", due = today.plusDays(1))
+        fixtures.task(f.projectId, "모레", due = today.plusDays(2))
+        fixtures.task(f.projectId, "기한 없음")
+        val foreign = requireNotNull(fixtures.task(requireNotNull(fixtures.project(f.workspace, "다른").id), "남의 일").id)
+        val scoped = query(projectId = f.projectId)
+
+        val first = service(f.userId, f.workspaceId, scoped, limit = 2)
+        val rest = service(f.userId, f.workspaceId, scoped, limit = 2, after = first.nextCursor)
+
+        assertThat((first.tasks + rest.tasks).map(ProjectTaskResult::content)).containsExactly("내일", "모레", "기한 없음")
+        assertThat(first.hasMore).isTrue()
+        assertThat(rest.hasMore).isFalse()
+        assertThatThrownBy {
+            service(f.userId, f.workspaceId, scoped, limit = 2, after = WorkspaceTaskCursor(null, foreign))
+        }
+            .isInstanceOf(ProjectKnowledgePageInvalidException::class.java)
     }
 
     @Test

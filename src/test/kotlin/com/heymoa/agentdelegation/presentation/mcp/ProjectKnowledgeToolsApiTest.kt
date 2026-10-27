@@ -2,6 +2,7 @@ package com.heymoa.agentdelegation.presentation.mcp
 
 import com.heymoa.agentdelegation.application.CreateAgentDelegationService
 import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
@@ -245,6 +246,56 @@ class ProjectKnowledgeToolsApiTest(
         assertThat(detail.toString()).contains("결제 재시도는 3회까지").doesNotContain(f.noteId, QUOTE)
         assertThat(detail.at("/evidence/items").toList()).isEmpty()
         assertThat(task.toString()).contains("결제 재시도 로그 정리").doesNotContain(f.noteId)
+    }
+
+    /** 조건이 있으면 화면 할 일 목록과 같은 거르기·순서로 읽는다. 조건이 없으면 지금처럼 미완료만 ID 순이다. */
+    @Test
+    fun `할 일을 담당과 상태로 거르면 내 끝난 할 일만 나오고 조건 없는 호출은 미완료만이다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val me = Assignee.user(f.userId)
+        fixtures.task(f.projectId, "내가 끝낸 일", KnowledgeTaskStatus.COMPLETED, assignee = me)
+        fixtures.task(f.projectId, "내가 할 일", assignee = me)
+        fixtures.task(f.projectId, "남이 끝낸 일", KnowledgeTaskStatus.COMPLETED)
+
+        val done = call(token, "list_open_tasks", "assignee" to "me", "status" to "COMPLETED")
+        val open = call(token, "list_open_tasks")
+        val badDate = mcp.json(mcp.callTool(token, "list_open_tasks", mapOf("dueBefore" to "2026-13-40")))
+
+        assertThat(done.at("/tasks").values().map { it.at("/content").asString() }).containsExactly("내가 끝낸 일")
+        assertThat(done.at("/tasks/0/task/status").asString()).isEqualTo("COMPLETED")
+        assertThat(open.at("/tasks").values().map { it.at("/content").asString() }).containsExactly("내가 할 일")
+        assertThat(badDate.at("/result/isError").asBoolean()).isTrue()
+        assertThat(badDate.at("/result/content/0/text").asString()).contains("dueBefore")
+    }
+
+    @Test
+    fun `조건 조회도 커서로 이어 읽고 다른 범위의 커서는 거절한다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        (1..3).forEach { fixtures.task(f.projectId, "할 일 $it", due = java.time.LocalDate.of(2026, 11, it)) }
+        val elsewhere = requireNotNull(fixtures.task(fixtures.project(f.workspace, "다른 프로젝트").id!!, "다른 일").id)
+
+        val first = call(token, "list_open_tasks", "projectId" to f.projectId, "status" to "OPEN", "limit" to 2)
+        val rest = call(
+            token,
+            "list_open_tasks",
+            "projectId" to f.projectId,
+            "status" to "OPEN",
+            "cursor" to first["nextCursor"].asString(),
+        )
+        val foreign = mcp.json(
+            mcp.callTool(
+                token,
+                "list_open_tasks",
+                mapOf("projectId" to f.projectId, "status" to "OPEN", "cursor" to ":$elsewhere"),
+            ),
+        )
+
+        val read = (first.at("/tasks").values() + rest.at("/tasks").values()).map { it.at("/content").asString() }
+        assertThat(read).containsExactly("할 일 1", "할 일 2", "할 일 3")
+        assertThat(rest.has("nextCursor")).isFalse()
+        assertThat(foreign.at("/result/content/0/text").asString()).contains("처음부터 다시")
     }
 
     /** 회의 간 연결은 AI 판정뿐이라 근거 발화를 같이 준다. 근거 순번은 연결을 만든 회의(출발 쪽)의 것이다. */

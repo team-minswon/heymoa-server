@@ -5,6 +5,7 @@ import com.heymoa.agentdelegation.application.dto.AgentMeetingLink
 import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
 import com.heymoa.project.application.GetKnowledgeSourcesService
+import com.heymoa.project.application.GetAgentTasksService
 import com.heymoa.project.application.GetOpenTasksService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.GetProjectsService
@@ -19,6 +20,7 @@ import com.heymoa.project.application.dto.ProjectKnowledgeRelationsQuery
 import com.heymoa.project.application.dto.ProjectMeetingLinks
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.RelationDirection
+import com.heymoa.project.application.dto.WorkspaceTaskCursor
 import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.KnowledgeTaskStatus
@@ -27,6 +29,7 @@ import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecifi
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 /**
  * 위임한 워크스페이스의 프로젝트 기억을 읽는 도구들. 화면·ai 가 쓰는 서비스를 위임한 사람으로 그대로 불러, 같은 저장소에서
@@ -247,37 +250,85 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
         }
 
     @Bean
-    fun listOpenTasksTool(getOpenTasks: GetOpenTasksService): SyncToolSpecification = tools.readTool(
-        name = "list_open_tasks",
-        title = "미완료 할 일",
-        description = "아직 끝나지 않은 할 일을 담당자·기한과 함께 돌려줍니다. projectId 를 주면 그 프로젝트만, 비우면 맡은 " +
-            "워크스페이스 전체입니다. 결과가 더 있으면 nextCursor 를 cursor 로 넘겨 이어 읽습니다.",
-        inputSchema = schema(
-            "projectId" to ID,
-            "limit" to LIMIT,
-            "cursor" to CURSOR,
-        ),
-    ) { delegation, args ->
-        // 할 일에는 승인 판이 없어 커서는 마지막 할 일 ID 다. 그 범위의 할 일인지는 서비스가 본다
-        val page = getOpenTasks(
-            delegation.userId,
-            delegation.workspaceId,
-            args.optString("projectId"),
-            args.optString("cursor"),
-            args.limit(),
-        )
-        val found = sources(
-            delegation.userId,
-            delegation.workspaceId,
-            page.items.map { KnowledgeReference(it.taskId, it.revision) },
-        )
-        val structured = buildMap<String, Any?> {
-            put("tasks", page.items.map { task(it, found) })
-            put("meetings", meetings(found))
-            page.nextAfterId?.let { put("nextCursor", it) }
+    fun listOpenTasksTool(getOpenTasks: GetOpenTasksService, searchTasks: GetAgentTasksService): SyncToolSpecification =
+        tools.readTool(
+            name = "list_open_tasks",
+            title = "할 일",
+            description = "할 일을 담당자·기한과 함께 돌려줍니다. 조건이 없으면 아직 끝나지 않은 할 일입니다. status 를 주면 끝난 " +
+                "할 일(COMPLETED·CANCELLED)도 읽고, assignee 는 me(나)·none(담당 없음)·계정 ID 로 거릅니다. dueBefore 는 그 날짜 " +
+                "전 기한, overdue 는 기한이 지난 미완료, dueMissing 은 기한 없는 할 일입니다. projectId 를 주면 그 프로젝트만, " +
+                "비우면 맡은 워크스페이스 전체입니다. 결과가 더 있으면 nextCursor 를 cursor 로 넘겨 같은 조건으로 이어 읽습니다.",
+            inputSchema = schema(
+                "projectId" to ID,
+                "status" to mapOf(
+                    "type" to "string",
+                    "enum" to KnowledgeTaskStatus.entries.map { it.name },
+                    "description" to "이 상태만. OPEN 미완료, COMPLETED 완료, CANCELLED 취소.",
+                ),
+                "assignee" to mapOf(
+                    "type" to "string",
+                    "minLength" to 2,
+                    "maxLength" to 13,
+                    "description" to "me(나) · none(담당 없음) · 계정 ID.",
+                ),
+                "dueBefore" to mapOf(
+                    "type" to "string",
+                    "pattern" to "^\\d{4}-\\d{2}-\\d{2}$",
+                    "description" to "이 날짜(YYYY-MM-DD)보다 기한이 앞인 것만.",
+                ),
+                "overdue" to flagProperty("기한이 오늘보다 앞인 미완료 할 일만."),
+                "dueMissing" to flagProperty("기한이 없는 할 일만."),
+                "limit" to LIMIT,
+                "cursor" to CURSOR,
+            ),
+        ) { delegation, args ->
+            val conditioned = CONDITIONS.any { args[it] != null }
+            val dueBefore = try {
+                args.optString("dueBefore")?.let(LocalDate::parse)
+            } catch (_: DateTimeParseException) {
+                return@readTool ToolOutput.refused(DUE_BEFORE_INVALID)
+            }
+            // 조건이 없으면 지금 경로 그대로다 — 이미 이어 읽던 클라이언트의 순서와 커서가 바뀌지 않게
+            val (items, nextCursor) = if (!conditioned) {
+                // 할 일에는 승인 판이 없어 커서는 마지막 할 일 ID 다. 그 범위의 할 일인지는 서비스가 본다
+                val page = getOpenTasks(
+                    delegation.userId,
+                    delegation.workspaceId,
+                    args.optString("projectId"),
+                    args.optString("cursor"),
+                    args.limit(),
+                )
+                page.items to page.nextAfterId
+            } else {
+                val query = GetAgentTasksService.Query(
+                    projectId = args.optString("projectId"),
+                    status = args.optString("status")?.let(KnowledgeTaskStatus::valueOf),
+                    assignee = when (val assignee = args.optString("assignee")) {
+                        null -> null
+                        ASSIGNEE_ME -> GetAgentTasksService.AssigneeQuery.Me
+                        ASSIGNEE_NONE -> GetAgentTasksService.AssigneeQuery.Unassigned
+                        else -> GetAgentTasksService.AssigneeQuery.User(assignee)
+                    },
+                    dueBefore = dueBefore,
+                    dueMissing = args.flag("dueMissing"),
+                    overdue = args.flag("overdue"),
+                )
+                val after = args.optString("cursor")?.let(TaskCursor::parse)
+                val page = searchTasks(delegation.userId, delegation.workspaceId, query, args.limit(), after)
+                page.tasks to page.nextCursor?.let { TaskCursor.encode(it) }
+            }
+            val found = sources(
+                delegation.userId,
+                delegation.workspaceId,
+                items.map { KnowledgeReference(it.taskId, it.revision) },
+            )
+            val structured = buildMap<String, Any?> {
+                put("tasks", items.map { task(it, found) })
+                put("meetings", meetings(found))
+                nextCursor?.let { put("nextCursor", it) }
+            }
+            ToolOutput(structured, items.size)
         }
-        ToolOutput(structured, page.items.size)
-    }
 
     @Bean
     fun listMeetingLinksTool(getLinks: GetAgentProjectMeetingLinksService): SyncToolSpecification = tools.readTool(
@@ -413,6 +464,25 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
         .map { (meetingId, title) -> mapOf("meetingId" to meetingId, "title" to title) }
 
     /** 승인 판에 묶인 이어 읽기 자리. 「판:마지막 ID」 하나로 주고받고, 판이 바뀌었으면 서비스가 거절한다. */
+    /**
+     * 조건 조회의 이어 읽기 자리 — 화면 할 일 목록과 같은 정렬 축 (기한, 할 일 ID). 기한 없는 할 일은 기한 칸이 비어 있다.
+     * 조건에는 묶지 않는다(화면과 같다). 다른 범위의 할 일이면 서비스가 거절한다.
+     */
+    private object TaskCursor {
+        fun encode(cursor: WorkspaceTaskCursor) = "${cursor.due ?: ""}:${cursor.taskId}"
+
+        fun parse(value: String): WorkspaceTaskCursor {
+            val parts = value.split(':')
+            if (parts.size != 2 || parts[1].isEmpty()) throw ProjectKnowledgePageInvalidException()
+            val due = try {
+                parts[0].takeIf { it.isNotEmpty() }?.let(LocalDate::parse)
+            } catch (_: DateTimeParseException) {
+                throw ProjectKnowledgePageInvalidException()
+            }
+            return WorkspaceTaskCursor(due, parts[1])
+        }
+    }
+
     private data class Cursor(val approvalVersion: Long, val afterId: String) {
         fun encode() = "$approvalVersion:$afterId"
 
@@ -428,6 +498,14 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
     }
 
     private companion object {
+        const val ASSIGNEE_ME = "me"
+        const val ASSIGNEE_NONE = "none"
+
+        /** 하나라도 있으면 조건 조회다. 없으면 미완료 할 일을 지금처럼 ID 순으로 읽는다. */
+        val CONDITIONS = listOf("status", "assignee", "dueBefore", "overdue", "dueMissing")
+
+        const val DUE_BEFORE_INVALID = "dueBefore 는 있는 날짜(YYYY-MM-DD)여야 합니다."
+
         /** 회의 간 연결의 끝점이 회의의 명제가 아니라 승인된 프로젝트 항목이라는 표시(`ProjectMeetingLinkAssembly`). */
         const val APPROVED_ENDPOINT = "APPROVED"
 
