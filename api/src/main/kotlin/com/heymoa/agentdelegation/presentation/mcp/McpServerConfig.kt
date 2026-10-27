@@ -68,6 +68,8 @@ class McpServerConfig {
             "HeyMoa 에 맡겨진 워크스페이스 하나의 프로젝트 기억(결정·할 일·질문과 그 근거·관계)과 회의를 읽는 서버입니다. " +
                 "할 일 변경을 허용한 연결에서는 사용자가 요청한 할 일만 create_tasks·update_tasks 로 만들고 고칩니다. " +
                 "결정·회의 검토는 바꾸지 않습니다. 고치기 전에 할 일을 읽어 그 revision 을 넘기세요. " +
+                "무엇을 찾을 때는 search 를 먼저 쓰고, 결과 ID 로 읽기 도구를 이어 부릅니다. search 의 대상 묶음 status 가 " +
+                "UNAVAILABLE 이면 그 대상은 못 찾은 것이지 없는 것이 아닙니다. " +
                 "list_projects 로 프로젝트를 고른 뒤 다른 도구를 씁니다. " +
                 "회의는 list_meetings 로 고르고 get_meeting 으로 검토 상태를 본 뒤, 사실은 get_meeting_record, 흐름은 " +
                 "get_meeting_summary·list_meeting_agendas, 회의 사이의 이어짐은 list_meeting_links 로 읽습니다. " +

@@ -228,6 +228,11 @@ agent-query:
   max-relation-queries: ${AGENT_QUERY_MAX_RELATION_QUERIES:30}
   max-traversal-millis: ${AGENT_QUERY_MAX_TRAVERSAL_MILLIS:5000}
 
+# MCP `search` 가 ai 대상 검색 하나를 기다리는 시간(APP-1463). 대상들은 병렬이라 도구가 늦어지는 한도는 read-timeout 하나다
+agent-search:
+  connect-timeout: ${AGENT_SEARCH_CONNECT_TIMEOUT:PT2S}
+  read-timeout: ${AGENT_SEARCH_READ_TIMEOUT:PT10S}
+
 project-knowledge:
   # 승인 관계 확장 조회의 예산. 홉 하나가 질의 하나라 지연이 홉 수에 비례한다.
   traversal:

@@ -19,6 +19,9 @@ data class AgentMeeting(
     val segmentCount: Long,
 )
 
+/** 검색 범위의 노트 하나와 그 프로젝트. [title] 은 결과가 가리킨 회의의 제목 표에 쓴다. */
+data class AgentNoteScope(val noteId: String, val projectId: String, val title: String)
+
 /** [recordedDurationMs] 는 회의 ID → 화면 노트 목록과 같은 녹음 길이(ms). 녹음하지 않은 회의는 0 이다. */
 data class AgentMeetingsPage(
     val meetings: List<AgentMeeting>,

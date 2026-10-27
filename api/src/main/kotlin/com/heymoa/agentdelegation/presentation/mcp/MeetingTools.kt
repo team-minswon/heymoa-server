@@ -250,36 +250,7 @@ class MeetingTools(private val tools: McpToolFactory) {
             )
             put(
                 "items",
-                page.items.map { record ->
-                    val item = record.item
-                    buildMap {
-                        put("itemId", item.itemId)
-                        put("revision", item.revision)
-                        put("kind", item.kind.name)
-                        put("content", item.content)
-                        put("inProject", record.inProject)
-                        put("projectItemId", record.projectItemId)
-                        if (MeetingReviewItem.acceptsAssignee(item.kind)) {
-                            put("assignee", McpVocabulary.assignee(record.assignee))
-                            put("due", item.due?.toString())
-                        }
-                        put("edited", item.edited)
-                        put("trust", McpVocabulary.REVIEWED)
-                        put(
-                            "source",
-                            mapOf(
-                                "meetingId" to page.meetingId,
-                                "revisionBy" to McpVocabulary.MEETING_APPROVAL,
-                            ),
-                        )
-                        put(
-                            "evidence",
-                            record.evidence.map {
-                                mapOf("segmentId" to it.segmentId, "atMs" to it.atMs, "role" to it.role.name)
-                            },
-                        )
-                    }
-                },
+                page.items.map { McpRendering.recordItem(it, page.meetingId) },
             )
             if (page.hasMore) {
                 put(
