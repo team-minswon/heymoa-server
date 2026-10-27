@@ -14,8 +14,8 @@ class AgentMeetingQueryDaoImplIT(private val dao: AgentMeetingQueryDao, private 
         val workspace = fixtures.workspace()
         val launch = fixtures.project(workspace, "출시")
         val pricing = fixtures.project(workspace, "가격")
-        val launchNotes = List(2) { fixtures.note(launch) }
-        val pricingNote = fixtures.note(pricing)
+        val launchNotes = List(2) { fixtures.note(launch, "출시 회의 $it") }
+        val pricingNote = fixtures.note(pricing, "가격 회의")
         fixtures.note(fixtures.project(fixtures.workspace("남의 팀")))
 
         val whole = dao.findNoteScope(requireNotNull(workspace.id), null)
@@ -23,12 +23,14 @@ class AgentMeetingQueryDaoImplIT(private val dao: AgentMeetingQueryDao, private 
 
         assertThat(whole).containsExactlyInAnyOrder(
             *(
-                launchNotes.map { AgentNoteScope(requireNotNull(it.id), requireNotNull(launch.id)) } +
-                    AgentNoteScope(requireNotNull(pricingNote.id), requireNotNull(pricing.id))
+                launchNotes.map { AgentNoteScope(requireNotNull(it.id), requireNotNull(launch.id), it.title) } +
+                    AgentNoteScope(requireNotNull(pricingNote.id), requireNotNull(pricing.id), pricingNote.title)
                 ).toTypedArray(),
         )
         assertThat(onlyLaunch).containsExactlyInAnyOrder(
-            *launchNotes.map { AgentNoteScope(requireNotNull(it.id), requireNotNull(launch.id)) }.toTypedArray(),
+            *launchNotes.map {
+                AgentNoteScope(requireNotNull(it.id), requireNotNull(launch.id), it.title)
+            }.toTypedArray(),
         )
     }
 

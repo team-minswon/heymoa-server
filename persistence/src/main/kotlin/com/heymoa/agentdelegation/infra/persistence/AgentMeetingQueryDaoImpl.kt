@@ -47,7 +47,7 @@ class AgentMeetingQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Agen
         .map { it.toProjection() }
 
     override fun findNoteScope(workspaceId: String, projectId: String?): List<AgentNoteScope> = queryFactory
-        .select(QAgentNoteScopeRow(noteEntity.id, noteEntity.projectId))
+        .select(QAgentNoteScopeRow(noteEntity.id, noteEntity.projectId, noteEntity.title))
         .from(noteEntity)
         .join(projectEntity).on(projectEntity.id.eq(noteEntity.projectId))
         .where(projectEntity.workspaceId.eq(workspaceId), projectId?.let(noteEntity.projectId::eq))

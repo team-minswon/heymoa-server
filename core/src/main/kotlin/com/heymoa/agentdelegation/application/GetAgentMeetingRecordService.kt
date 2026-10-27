@@ -3,11 +3,8 @@ package com.heymoa.agentdelegation.application
 import com.heymoa.agentdelegation.application.dto.AgentMeetingRecordItem
 import com.heymoa.agentdelegation.application.dto.AgentMeetingRecordPage
 import com.heymoa.agentdelegation.application.dto.AgentMeetingReviewState
-import com.heymoa.agentdelegation.application.dto.AgentRecordEvidence
-import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import com.heymoa.shared.domain.ProposalKind
-import com.heymoa.transcription.application.TranscriptSegmentRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -22,8 +19,7 @@ import org.springframework.transaction.annotation.Transactional
 class GetAgentMeetingRecordService(
     private val scope: AgentMeetingScopeHandler,
     private val reviews: AgentMeetingReviewReader,
-    private val assignees: AssigneeHandler,
-    private val segments: TranscriptSegmentRepository,
+    private val records: AgentMeetingRecordHandler,
 ) {
     @Transactional(readOnly = true)
     operator fun invoke(userId: String, workspaceId: String, meetingId: String, query: Query): AgentMeetingRecordPage {
@@ -54,31 +50,7 @@ class GetAgentMeetingRecordService(
         } ?: 0
         val slice = matching.drop(start).take(query.limit)
 
-        val names = assignees.resolveOnNote(meetingId, slice.mapNotNull { it.assignee })
-        val atMs = segments.findAllByNoteIdAndIdIn(
-            meetingId,
-            slice.flatMap { item ->
-                item.citations.map { it.segmentId }
-            },
-        )
-            .associate { requireNotNull(it.id) to it.startedAtMs }
-        val items = slice.map { item ->
-            val inProject = item.isProjectIncluded()
-            AgentMeetingRecordItem(
-                item = item,
-                inProject = inProject,
-                projectItemId = when {
-                    !inProject -> null
-                    item.kind == ProposalKind.ACTION_ITEM -> review.taskIdOf(item.itemId)
-                    else -> item.itemId
-                },
-                assignee = item.assignee?.let { names[it] },
-                // 노트에 없는 발화(지워진 것)는 뺀다 — 근거로 따라갈 수 없는 ID 를 건네지 않는다
-                evidence = item.citations.mapNotNull { citation ->
-                    atMs[citation.segmentId]?.let { AgentRecordEvidence(citation.segmentId, it, citation.role) }
-                },
-            )
-        }
+        val items = records.assemble(meetingId, review, slice)
         return page(items, matching.size > start + slice.size)
     }
 

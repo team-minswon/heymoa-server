@@ -21,6 +21,10 @@ data class AgentMeetingRow @QueryProjection constructor(
         AgentMeeting(meetingId, title, status, sortedAt, startedAt, createdAt, endedAt, segmentCount)
 }
 
-data class AgentNoteScopeRow @QueryProjection constructor(val noteId: String, val projectId: String) {
-    fun toProjection(): AgentNoteScope = AgentNoteScope(noteId, projectId)
+data class AgentNoteScopeRow @QueryProjection constructor(
+    val noteId: String,
+    val projectId: String,
+    val title: String,
+) {
+    fun toProjection(): AgentNoteScope = AgentNoteScope(noteId, projectId, title)
 }
