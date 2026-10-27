@@ -26,13 +26,14 @@ data class ToolOutput(val structured: Any, val resultCount: Int, val refusal: St
 }
 
 /**
- * 읽기 도구를 만든다. 위임을 맥락에서 꺼내 넘기고, 사용 내역 상자에 도구 이름·건수·실패 여부만 적는다 —
+ * 읽기·쓰기 도구를 만든다. 위임을 맥락에서 꺼내 넘기고, 사용 내역 상자에 도구 이름·건수·실패 여부만 적는다 —
  * 인자와 결과 본문은 적지 않는다.
  *
  * 입력 형식도 여기서 본다. SDK 의 앞단 검사는 꺼 두었다([McpServerConfig]) — 거기서 걸리면 도구에 닿지 않아
  * 형식이 틀린 호출이 「도구 없음·성공」으로 남는다.
  *
- * 읽기 전용 표시는 클라이언트용 힌트일 뿐이다. 실제로 막는 것은 인증 필터의 판정과 도구가 부르는 서비스다.
+ * 읽기 전용 표시는 클라이언트용 힌트일 뿐이다. 실제로 막는 것은 인증 필터의 판정, 쓰기 도구의 위임 허용 판정, 도구가 부르는
+ * 서비스다.
  */
 @Component
 class McpToolFactory(private val objectMapper: ObjectMapper) {
@@ -44,6 +45,36 @@ class McpToolFactory(private val objectMapper: ObjectMapper) {
         description: String,
         inputSchema: Map<String, Any>,
         handler: (ActiveAgentDelegation, Map<String, Any>) -> ToolOutput,
+    ): SyncToolSpecification =
+        tool(name, title, description, inputSchema, readOnly = true, destructive = false, handler)
+
+    /**
+     * 쓰기 도구를 만든다(APP-1461). 할 일 변경을 허용하지 않은 위임이면 [handler] 를 부르기 전에 거절한다 — 허용은 연결할 때 사람이
+     * 고른다. 같은 호출을 다시 보내면 한 번 더 반영되므로 멱등이 아니다고 알린다. [destructive] 는 MCP 정의대로 있는 값을 덮어쓰는가다
+     * — 더하기만 하는 만들기는 거짓, 지금 값을 바꾸는 고치기는 참이다.
+     */
+    fun writeTool(
+        name: String,
+        title: String,
+        description: String,
+        inputSchema: Map<String, Any>,
+        destructive: Boolean,
+        handler: (ActiveAgentDelegation, Map<String, Any>) -> ToolOutput,
+    ): SyncToolSpecification = tool(name, title, description, inputSchema, readOnly = false, destructive) {
+            delegation,
+            arguments,
+        ->
+        if (delegation.allowsTaskChanges) handler(delegation, arguments) else ToolOutput.refused(WRITE_NOT_ALLOWED)
+    }
+
+    private fun tool(
+        name: String,
+        title: String,
+        description: String,
+        inputSchema: Map<String, Any>,
+        readOnly: Boolean,
+        destructive: Boolean,
+        handler: (ActiveAgentDelegation, Map<String, Any>) -> ToolOutput,
     ): SyncToolSpecification {
         val tool = McpSchema.Tool.builder()
             .name(name)
@@ -53,9 +84,9 @@ class McpToolFactory(private val objectMapper: ObjectMapper) {
             .annotations(
                 McpSchema.ToolAnnotations.builder()
                     .title(title)
-                    .readOnlyHint(true)
-                    .destructiveHint(false)
-                    .idempotentHint(true)
+                    .readOnlyHint(readOnly)
+                    .destructiveHint(destructive)
+                    .idempotentHint(readOnly)
                     .openWorldHint(false)
                     .build(),
             )
@@ -122,5 +153,9 @@ class McpToolFactory(private val objectMapper: ObjectMapper) {
             "관계 따라가기 상한을 넘었습니다. 홉 수·시작 항목 수·결과 수를 줄이세요."
 
         else -> null
+    }
+
+    private companion object {
+        const val WRITE_NOT_ALLOWED = "이 연결은 할 일 변경을 허용하지 않았습니다. HeyMoa 에서 새로 연결하며 허용하세요."
     }
 }

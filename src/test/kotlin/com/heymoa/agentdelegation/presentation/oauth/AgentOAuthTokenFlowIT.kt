@@ -2,6 +2,7 @@ package com.heymoa.agentdelegation.presentation.oauth
 
 import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
+import com.heymoa.agentdelegation.domain.AgentOAuthScopes
 import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
@@ -77,6 +78,84 @@ class AgentOAuthTokenFlowIT(
         assertThat((token["expires_in"] as Number).toLong()).isBetween(3_590L, 3_600L)
         assertThat(token["scope"]).isEqualTo("mcp:read")
         assertThat(token["refresh_token"] as String).startsWith("hmr_")
+    }
+
+    // ── 할 일 변경 허용(APP-1461) ─────────────────────────────────
+
+    @Test
+    fun `쓰기를 요청한 인가에 할 일 변경을 허용하면 토큰에 쓰기 범위가 실리고 위임이 허용으로 남는다`() {
+        val approved = approve(scope = SCOPE_READ_WRITE, allowTaskChanges = true)
+
+        val token = json(oauth.exchange(approved.client.clientId, approved.code))
+
+        assertThat((token["scope"] as String).split(" ")).containsExactlyInAnyOrderElementsOf(AgentOAuthScopes.ALL)
+        assertThat(delegationOf(approved).allowsTaskChanges).isTrue()
+    }
+
+    @Test
+    fun `쓰기만 요청한 인가도 읽기를 더해 허락하고 할 일 변경을 허용하면 두 범위를 준다`() {
+        val approved = approve(scope = AgentOAuthScopes.WRITE, allowTaskChanges = true)
+
+        val token = json(oauth.exchange(approved.client.clientId, approved.code))
+
+        assertThat((token["scope"] as String).split(" ")).containsExactlyInAnyOrderElementsOf(AgentOAuthScopes.ALL)
+    }
+
+    @Test
+    fun `쓰기를 허락한 연결도 refresh 로 읽기만 받은 토큰은 할 일 쓰기 도구를 부르지 못한다`() {
+        val approved = approve(scope = SCOPE_READ_WRITE, allowTaskChanges = true)
+        val first = json(oauth.exchange(approved.client.clientId, approved.code))
+
+        val narrowed = json(
+            oauth.refresh(approved.client.clientId, first["refresh_token"] as String, scope = AgentOAuthScopes.READ),
+        )
+        val called = mcp.json(
+            mcp.callTool(
+                narrowed["access_token"] as String,
+                "create_tasks",
+                mapOf("items" to listOf(mapOf("projectId" to "0PROJECT00001", "content" to "좁힌 토큰으로"))),
+            ),
+        )
+
+        assertThat(narrowed["scope"]).isEqualTo(AgentOAuthScopes.READ)
+        assertThat(called.at("/result/isError").asBoolean()).isTrue()
+        assertThat(called.at("/result/content/0/text").asString()).contains("허용하지 않았습니다")
+    }
+
+    @Test
+    fun `refresh 로 쓰기만 받은 토큰은 읽기 범위가 없어 MCP 에서 401 이다`() {
+        val approved = approve(scope = SCOPE_READ_WRITE, allowTaskChanges = true)
+        val first = json(oauth.exchange(approved.client.clientId, approved.code))
+
+        val narrowed = json(
+            oauth.refresh(approved.client.clientId, first["refresh_token"] as String, scope = AgentOAuthScopes.WRITE),
+        )
+
+        assertThat(narrowed["scope"]).isEqualTo(AgentOAuthScopes.WRITE)
+        assertThat(mcp.callTool(narrowed["access_token"] as String, "list_projects").status).isEqualTo(401)
+    }
+
+    @Test
+    fun `쓰기를 요청했어도 허용하지 않으면 읽기만 허락한다`() {
+        val approved = approve(scope = SCOPE_READ_WRITE)
+
+        val token = json(oauth.exchange(approved.client.clientId, approved.code))
+
+        assertThat(token["scope"]).isEqualTo(AgentOAuthScopes.READ)
+        assertThat(delegationOf(approved).allowsTaskChanges).isFalse()
+    }
+
+    @Test
+    fun `쓰기를 요청하지 않은 인가에 할 일 변경을 허용하면 400 이고 위임이 생기지 않는다`() {
+        val workspace = fixtures.workspace()
+        val userId = requireNotNull(fixtures.addMember(workspace).id)
+        val client = oauth.client()
+        val state = oauth.pendingConsent(client.clientId, userId)
+
+        val response = postApprove(state, requireNotNull(workspace.id), userId, allowTaskChanges = true)
+
+        assertThat(response.statusCode()).isEqualTo(400)
+        assertThat(delegationStore.findAllDelegations()).noneMatch { it.userId == userId }
     }
 
     // ── 갱신(APP-887) ──────────────────────────────────────────────
@@ -331,20 +410,20 @@ class AgentOAuthTokenFlowIT(
         assertThat(json(accepted)["access_token"] as String).startsWith("hmo_")
     }
 
-    private fun approve(resource: String? = AgentOAuthTestClient.RESOURCE): Approved {
+    private fun approve(
+        resource: String? = AgentOAuthTestClient.RESOURCE,
+        scope: String = AgentOAuthScopes.READ,
+        allowTaskChanges: Boolean? = null,
+    ): Approved {
         val workspace = fixtures.workspace()
         val userId = requireNotNull(fixtures.addMember(workspace).id)
         val client = oauth.client()
         val state = oauth.pendingConsent(
             client.clientId,
             userId,
-            oauth.authorizeQuery(client.clientId, resource = resource),
+            oauth.authorizeQuery(client.clientId, resource = resource, scope = scope),
         )
-        val response = oauth.postJson(
-            "/v1/agent-oauth/consent/approve",
-            mapper.writeValueAsString(mapOf("state" to state, "workspaceId" to workspace.id)),
-            userId,
-        )
+        val response = postApprove(state, requireNotNull(workspace.id), userId, allowTaskChanges)
         val redirectUri = (json(response)["data"] as Map<*, *>)["redirectUri"] as String
         return Approved(
             client,
@@ -353,6 +432,16 @@ class AgentOAuthTokenFlowIT(
             response.headers().allValues("Set-Cookie"),
         )
     }
+
+    private fun postApprove(state: String, workspaceId: String, userId: String, allowTaskChanges: Boolean?) =
+        oauth.postJson(
+            "/v1/agent-oauth/consent/approve",
+            mapper.writeValueAsString(
+                mapOf("state" to state, "workspaceId" to workspaceId, "allowTaskChanges" to allowTaskChanges)
+                    .filterValues { it != null },
+            ),
+            userId,
+        )
 
     private fun delegationOf(approved: Approved) = delegationStore.findAllDelegations().single {
         it.userId ==
@@ -369,6 +458,10 @@ class AgentOAuthTokenFlowIT(
     private fun json(response: HttpResponse<String>, status: Int = 200): Map<*, *> {
         assertThat(response.statusCode()).withFailMessage { response.body() }.isEqualTo(status)
         return mapper.readValue(response.body(), Map::class.java)
+    }
+
+    private companion object {
+        val SCOPE_READ_WRITE = "${AgentOAuthScopes.READ} ${AgentOAuthScopes.WRITE}"
     }
 
     private data class Approved(

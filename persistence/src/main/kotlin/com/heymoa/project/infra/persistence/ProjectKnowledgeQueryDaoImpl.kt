@@ -6,15 +6,18 @@ import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.analysis.infra.persistence.QMeetingReviewItemEntity
 import com.heymoa.analysis.infra.persistence.QReviewCitationEmbeddable
 import com.heymoa.analysis.infra.persistence.projectIncluded
+import com.heymoa.analysis.infra.persistence.recordOnly
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
 import com.heymoa.project.application.dto.KnowledgeChange
 import com.heymoa.project.application.dto.KnowledgeSources
+import com.heymoa.project.application.dto.MeetingRecordChange
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
 import com.heymoa.project.application.dto.RelationDirection
 import com.heymoa.project.domain.KnowledgeEndpointKind
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.ProposalKind
 import com.querydsl.core.types.dsl.BooleanExpression
@@ -149,6 +152,37 @@ class ProjectKnowledgeQueryDaoImpl(
         }
         return (nodes + tasks + deleted).distinctBy { it.itemId }.sortedBy { it.itemId }.take(limit)
     }
+
+    override fun meetingRecordChanges(
+        projectId: String,
+        since: Long,
+        after: String?,
+        limit: Int,
+    ): List<MeetingRecordChange> = query.select(node, meetingReview.noteId, meetingApproval.approvalVersion)
+        .from(meetingReview).join(meetingReview.records, node)
+        .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+        .where(
+            meetingApproval.projectId.eq(projectId),
+            meetingApproval.approvalVersion.gt(since),
+            node.recordOnly(),
+            after?.let { node.itemId.gt(it) },
+        )
+        .orderBy(node.itemId.asc()).limit(limit.toLong()).fetch()
+        .map { row ->
+            // 인용은 항목 엔티티의 컬렉션이다 — 배치 조회로 쪽마다 몇 번에 나눠 실린다
+            val item = requireNotNull(row.get(node)).toDomain()
+            MeetingRecordChange(
+                itemId = item.itemId,
+                revision = item.revision,
+                noteId = requireNotNull(row.get(meetingReview.noteId)),
+                approvalVersion = requireNotNull(row.get(meetingApproval.approvalVersion)),
+                kind = item.kind,
+                content = item.content,
+                assignee = item.assignee,
+                due = item.due,
+                evidence = item.citations.map { it.segmentId }.sorted(),
+            )
+        }
 
     override fun unversionedCeiling(projectId: String, current: Long): Long {
         val revision = projectTaskRevision
@@ -440,20 +474,24 @@ class ProjectKnowledgeQueryDaoImpl(
                 .where(inWorkspace, noteEntity.id.`in`(meetings.toSet())).fetch()
                 .associate { requireNotNull(it.get(noteEntity.id)) to requireNotNull(it.get(noteEntity.title)) }
         }
-        // 준 판을 누가 썼나. 그 판의 이력 행이 확정 기록이 아니면 멤버가 쓴 것이다. 노드 ID 는 이력 표에 없어 걸리지 않는다
+        // 준 판을 누가 썼나. 그 판의 이력 행이 확정 기록이 아니면 그 행의 변경 경로다(열이 생기기 전 행은 멤버). 노드 ID 는 이력
+        // 표에 없어 걸리지 않는다
         val revision = projectTaskRevision
-        val memberRevised = if (items.isEmpty()) {
-            emptySet()
+        val revisedBy = if (items.isEmpty()) {
+            emptyMap()
         } else {
             val asked = items.map { revision.taskId.eq(it.itemId).and(revision.revision.eq(it.revision)) }
                 .reduce(BooleanExpression::or)
-            query.select(revision.taskId).from(revision)
+            query.select(revision.taskId, revision.changeSource).from(revision)
                 .join(task).on(task.id.eq(revision.taskId))
                 .join(project).on(project.id.eq(task.projectId))
                 .where(inWorkspace, asked, revision.approvalId.isNull).fetch()
-                .filterNotNull().toSet()
+                .associate {
+                    requireNotNull(it.get(revision.taskId)) to
+                        (it.get(revision.changeSource) ?: ProjectTaskChangeSource.MEMBER)
+                }
         }
-        return KnowledgeSources(itemMeetings, relationMeetings, titles, memberRevised)
+        return KnowledgeSources(itemMeetings, relationMeetings, titles, revisedBy)
     }
 
     override fun relationsTouching(

@@ -27,6 +27,8 @@ class AgentDelegationEntity private constructor(
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false, updatable = false)
     val credentialKind: AgentCredentialKind,
+    @Column(nullable = false, updatable = false)
+    val allowsTaskChanges: Boolean,
 ) : AuditableJpaEntity() {
     @Id
     @Tsid
@@ -68,6 +70,7 @@ class AgentDelegationEntity private constructor(
         createdAt = createdAt,
         updatedAt = updatedAt,
         credentialKind = credentialKind,
+        allowsTaskChanges = allowsTaskChanges,
     )
 
     companion object {
@@ -77,6 +80,7 @@ class AgentDelegationEntity private constructor(
             delegation.name,
             delegation.expiresAt,
             delegation.credentialKind,
+            delegation.allowsTaskChanges,
         )
             .also { it.reflect(delegation) }
     }

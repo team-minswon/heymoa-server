@@ -63,6 +63,26 @@ class AgentDelegationRepositoryIT(
     }
 
     @Test
+    fun `할 일 변경 허용은 만들 때 저장되고 회수해 다시 저장해도 그대로다`() {
+        val f = fixtures.memberWithNote()
+        val saved = delegations.save(
+            AgentDelegation.create(
+                f.userId,
+                f.workspaceId,
+                "노트북 Claude",
+                now,
+                AgentCredentialKind.PERSONAL_TOKEN,
+                allowsTaskChanges = true,
+            ),
+        )
+
+        saved.revoke(AgentDelegationRevokeReason.USER, now)
+        delegations.save(saved)
+
+        assertThat(requireNotNull(delegations.findById(requireNotNull(saved.id))).allowsTaskChanges).isTrue()
+    }
+
+    @Test
     fun `회수는 저장해야 반영되고 이미 회수된 위임의 처음 사유는 그대로다`() {
         val delegationId = requireNotNull(newDelegation().id)
         val delegation = requireNotNull(delegations.findById(delegationId))

@@ -2,9 +2,6 @@ package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.application.dto.AgentMeetingsPage
 import com.heymoa.note.application.NoteQueryDao
-import com.heymoa.project.application.ProjectRepository
-import com.heymoa.shared.application.exception.ProjectNotFoundException
-import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -15,8 +12,7 @@ import java.time.Instant
  */
 @Service
 class GetAgentMeetingsService(
-    private val access: WorkspaceAccessHandler,
-    private val projects: ProjectRepository,
+    private val scope: AgentMeetingScopeHandler,
     private val dao: AgentMeetingQueryDao,
     private val notes: NoteQueryDao,
 ) {
@@ -29,8 +25,7 @@ class GetAgentMeetingsService(
         afterSortedAt: Instant?,
         afterId: String?,
     ): AgentMeetingsPage {
-        access.requireMember(workspaceId, userId)
-        projects.findByIdAndWorkspaceId(projectId, workspaceId) ?: throw ProjectNotFoundException()
+        scope.requireProject(userId, workspaceId, projectId)
         // 한 건 더 읽어 「더 있나」를 정한다(선례: 알림 목록)
         val page = dao.findMeetings(projectId, limit + 1L, afterSortedAt, afterId)
         val meetings = page.take(limit)

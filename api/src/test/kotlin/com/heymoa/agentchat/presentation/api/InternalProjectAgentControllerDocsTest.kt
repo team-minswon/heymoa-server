@@ -299,7 +299,8 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
     @Test
     fun `에이전트가 조건으로 거른 할 일을 읽는다`() {
         val query = GetAgentTasksService.Query(project, KnowledgeTaskStatus.OPEN, AssigneeQuery.Me, due, false, true)
-        every { searchTasks(user, workspace, query) } returns listOf(taskResult())
+        every { searchTasks(user, workspace, query) } returns
+            WorkspaceTaskPage(listOf(taskResult()), 1, TaskStatusCounts(1, 0, 0), false, null)
 
         mockMvc.perform(
             get("$base/tasks/search", workspace)
@@ -395,6 +396,7 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
                 due,
                 null,
                 user,
+                ProjectTaskChangeSource.EXTERNAL_AGENT,
                 Instant.parse(DocsFixtures.OCCURRED_AT.toString()),
             ),
         )
@@ -910,6 +912,19 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
             nullable = true,
             contractRequired = true,
         ),
+        fieldWithPath("$prefix.changeSource")
+            .description(
+                "이 판을 누가 바꿨나. MEMBER 는 멤버가 화면에서, AGENT_CHAT 은 앱 안 에이전트가 멤버의 승인을 받아, " +
+                    "EXTERNAL_AGENT 는 외부 에이전트 연결이 changedBy 의 이름으로. 회의 확정이 만든 판이면 null",
+            )
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                example = ProjectTaskChangeSource.EXTERNAL_AGENT.name,
+                enumValues = ProjectTaskChangeSource.entries.map { it.name },
+                contractRequired = true,
+            ),
         instantField("$prefix.changedAt", "이 판을 저장한 시각"),
     )
 

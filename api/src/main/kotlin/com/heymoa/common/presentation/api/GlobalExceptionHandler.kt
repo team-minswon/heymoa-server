@@ -16,6 +16,7 @@ import com.heymoa.agentcontext.application.exception.AgentQueryItemNotFoundExcep
 import com.heymoa.agentdelegation.application.exception.AgentAccessDisabledException
 import com.heymoa.agentdelegation.application.exception.AgentDelegationNotFoundException
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
+import com.heymoa.agentdelegation.application.exception.AgentOAuthWriteScopeNotRequestedException
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
@@ -419,6 +420,8 @@ class GlobalExceptionHandler {
         is AgentDelegationNotFoundException -> AppErrorType.AGENT_DELEGATION_NOT_FOUND
 
         is AgentOAuthRequestNotFoundException -> AppErrorType.AGENT_OAUTH_REQUEST_NOT_FOUND
+
+        is AgentOAuthWriteScopeNotRequestedException -> AppErrorType.BAD_REQUEST
 
         is AgentAccessDisabledException -> AppErrorType.AGENT_ACCESS_DISABLED
 

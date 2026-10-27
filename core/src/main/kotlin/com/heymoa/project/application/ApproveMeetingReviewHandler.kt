@@ -11,6 +11,8 @@ import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewItemRecord
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
+import com.heymoa.outbox.application.OutboxEventRepository
+import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
@@ -18,6 +20,7 @@ import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.Project
+import com.heymoa.project.domain.ProjectAnalysisOutboxEvent
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.proposal.application.ReadNoteRelationsHandler
@@ -49,6 +52,7 @@ class ApproveMeetingReviewHandler(
     private val clock: Clock,
     private val taskChanges: ApplyMeetingTaskChangesHandler,
     private val events: ApplicationEventPublisher,
+    private val outbox: OutboxEventRepository,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -70,6 +74,7 @@ class ApproveMeetingReviewHandler(
             }
             saveRelations(command.noteId, projectId, it, basis.relations, included, endpoints)
         }
+        approved(basis.project, command, result.approvalVersion)
         events.publishEvent(MeetingReviewConfirmedEvent(command.noteId))
         log.info(
             "회의 확정 완료: noteId={}, projectId={}, approvalVersion={}, itemCount={}, endedNodeCount={}, relationCount={}",
@@ -81,6 +86,30 @@ class ApproveMeetingReviewHandler(
             result.relationIds.size,
         )
         return result
+    }
+
+    /**
+     * ai 가 이 프로젝트의 지식·회의록 색인을 따라잡게 승인 사건을 같은 트랜잭션에 남깁니다(APP-1459). 승인이 롤백되면 사건도
+     * 없고, 같은 요청의 재생은 위에서 일찍 끝나 두 번 쓰지 않습니다. 식별자와 판·시각만 싣습니다.
+     */
+    private fun approved(project: Project, command: ApproveMeetingReviewCommand, approvalVersion: Long) {
+        val projectId = requireNotNull(project.id)
+        val now = clock.instant()
+        outbox.save(
+            OutboxEvent.of(
+                eventType = ProjectAnalysisOutboxEvent.MEETING_REVIEW_APPROVED.name,
+                aggregateId = projectId,
+                payload = mapOf(
+                    "projectId" to projectId,
+                    "workspaceId" to project.workspaceId,
+                    "noteId" to command.noteId,
+                    "approvalVersion" to approvalVersion,
+                    "approvedBy" to command.requestedBy,
+                    "approvedAt" to now.toString(),
+                ),
+                now = now,
+            ),
+        )
     }
 
     /**

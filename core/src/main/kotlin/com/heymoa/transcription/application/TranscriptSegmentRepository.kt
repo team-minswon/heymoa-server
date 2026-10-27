@@ -37,6 +37,12 @@ interface TranscriptSegmentRepository {
     fun findAllByNoteIdAndIdIn(noteId: String, ids: Collection<String>): List<TranscriptSegment>
 
     /**
+     * 노트 안의 순번으로 발화들. 회의 간 연결의 근거가 순번으로 오는데 외부 에이전트에게는 발화 ID·시각으로 넘긴다.
+     * `noteId` 를 같이 받는 것은 [findAllByNoteIdAndIdIn] 과 같은 신뢰 경계다.
+     */
+    fun findAllByNoteIdAndSequenceIn(noteId: String, sequences: Collection<Long>): List<TranscriptSegment>
+
+    /**
      * 발화 하나를 잠그고 읽는다. 발화 단위 화자 지정의 「보고 없으면 만든다」 구간을
      * 같은 발화끼리 직렬화한다 — 안 그러면 동시 요청 하나가 유니크 위반 500 으로 끝난다.
      */

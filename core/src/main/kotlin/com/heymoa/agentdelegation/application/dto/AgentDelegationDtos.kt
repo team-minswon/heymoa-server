@@ -14,6 +14,7 @@ data class AgentDelegationProjection(
     val workspaceId: String,
     val workspaceName: String,
     val credentialKind: AgentCredentialKind,
+    val allowsTaskChanges: Boolean,
     val tokenHint: String?,
     val createdAt: Instant,
     val lastUsedAt: Instant?,
@@ -30,6 +31,7 @@ data class WorkspaceAgentDelegationProjection(
     val delegationId: String,
     val name: String,
     val credentialKind: AgentCredentialKind,
+    val allowsTaskChanges: Boolean,
     val userId: String,
     val userName: String,
     val createdAt: Instant,
@@ -42,6 +44,7 @@ data class AgentDelegationResult(
     val workspaceId: String,
     val workspaceName: String,
     val credentialKind: AgentCredentialKind,
+    val allowsTaskChanges: Boolean,
     val tokenHint: String?,
     val status: AgentDelegationStatus,
     val createdAt: Instant,
@@ -57,6 +60,7 @@ data class AgentDelegationResult(
             workspaceId = row.workspaceId,
             workspaceName = row.workspaceName,
             credentialKind = row.credentialKind,
+            allowsTaskChanges = row.allowsTaskChanges,
             tokenHint = row.tokenHint,
             status = AgentDelegationStatus.of(row.revokedAt, row.expiresAt, now),
             createdAt = row.createdAt,
@@ -73,6 +77,7 @@ data class AgentDelegationResult(
                 workspaceId = delegation.workspaceId,
                 workspaceName = workspaceName,
                 credentialKind = credential.kind,
+                allowsTaskChanges = delegation.allowsTaskChanges,
                 tokenHint = credential.tokenHint,
                 status = delegation.status(now),
                 createdAt = delegation.createdAt,
@@ -87,8 +92,16 @@ data class AgentDelegationResult(
 /** 만든 직후 한 번만 나가는 결과. [token] 원문은 이 뒤로 어디서도 다시 얻을 수 없다. */
 data class CreatedAgentDelegationResult(val delegation: AgentDelegationResult, val token: String)
 
-/** 요청을 들고 온 토큰이 지금 가리키는 살아 있는 위임. APP-803 의 MCP 인증이 이것으로 요청자를 정한다. */
-data class ActiveAgentDelegation(val delegationId: String, val userId: String, val workspaceId: String)
+/**
+ * 요청을 들고 온 토큰이 지금 가리키는 살아 있는 위임. APP-803 의 MCP 인증이 이것으로 요청자를 정한다. [allowsTaskChanges] 가
+ * 거짓이면 쓰기 도구는 실행 전에 거절한다(APP-1461).
+ */
+data class ActiveAgentDelegation(
+    val delegationId: String,
+    val userId: String,
+    val workspaceId: String,
+    val allowsTaskChanges: Boolean,
+)
 
 /** 연결 정보 도구가 돌려주는 것. 연결 이름은 맡긴 사람이 붙인 것이다. */
 data class AgentConnectionResult(val connectionName: String, val workspaceId: String, val workspaceName: String)

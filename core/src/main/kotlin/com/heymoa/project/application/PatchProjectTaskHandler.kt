@@ -87,7 +87,13 @@ class PatchProjectTaskHandler(
             project.advanceApproval()
             projects.save(project)
             knowledge.saveTaskRevision(
-                ProjectTaskRevision.byChange(command.changeSource, task, command.userId, project.approvalVersion),
+                ProjectTaskRevision.byChange(
+                    command.changeSource,
+                    task,
+                    command.userId,
+                    project.approvalVersion,
+                    command.delegationId,
+                ),
             )
             log.info(
                 "할 일 수정 완료: userId={}, projectId={}, taskId={}, revision={}, approvalVersion={}, changeSource={}",

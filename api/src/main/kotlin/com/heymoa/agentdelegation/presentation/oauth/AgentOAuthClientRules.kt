@@ -46,8 +46,8 @@ object AgentOAuthClientRules {
     const val MAX_CLIENT_NAME = 200
     const val MAX_REDIRECT_URIS = 1000
 
-    /** 등록에서 받는 scope 는 `mcp:read` 하나뿐이다. 비어 있으면 서버가 `mcp:read` 를 준다. */
-    fun isRegistrableScope(scopes: Collection<String>, allowed: String): Boolean = scopes.all { it == allowed }
+    /** 등록에서 받는 scope 는 [allowed] 의 부분집합이다(`mcp:read`·`mcp:write`). 비어 있어도 된다. */
+    fun isRegistrableScope(scopes: Collection<String>, allowed: Set<String>): Boolean = scopes.all { it in allowed }
 
     /** 공개 클라이언트(`none`)와 client secret 방식만 받는다. 비어 있으면 SAS 가 `client_secret_basic` 으로 채운다. */
     fun isRegistrableAuthMethod(method: String?): Boolean =

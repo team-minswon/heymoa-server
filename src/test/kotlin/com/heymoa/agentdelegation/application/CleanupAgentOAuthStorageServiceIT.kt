@@ -1,6 +1,6 @@
 package com.heymoa.agentdelegation.application
 
-import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
+import com.heymoa.agentdelegation.domain.AgentOAuthScopes
 import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
@@ -225,7 +225,7 @@ class CleanupAgentOAuthStorageServiceIT(
         .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
         .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
         .redirectUri("https://claude.ai/api/mcp/auth_callback")
-        .scope(AgentOAuthEndpoints.SCOPE)
+        .scope(AgentOAuthScopes.READ)
         .build()
         .also(clients::save)
 

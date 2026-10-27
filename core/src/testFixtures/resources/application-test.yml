@@ -80,6 +80,10 @@ integration:
 internal-api:
   token: test-internal-token
 
+# 시간 초과 시험이 기다리는 만큼이다
+agent-search:
+  read-timeout: PT1S
+
 email:
   enabled: false
   unsubscribe:

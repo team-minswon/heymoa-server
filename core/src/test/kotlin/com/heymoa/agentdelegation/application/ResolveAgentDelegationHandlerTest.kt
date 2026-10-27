@@ -32,6 +32,7 @@ class ResolveAgentDelegationHandlerTest :
             now.minus(Duration.ofDays(1)),
             now.minus(Duration.ofDays(1)),
             AgentCredentialKind.PERSONAL_TOKEN,
+            false,
         )
 
         beforeEach {

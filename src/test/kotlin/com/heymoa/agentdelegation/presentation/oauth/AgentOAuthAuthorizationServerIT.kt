@@ -1,6 +1,6 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
-import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
+import com.heymoa.agentdelegation.domain.AgentOAuthScopes
 import com.heymoa.auth.application.TokenProvider
 import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.support.AbstractIntegrationTest
@@ -61,7 +61,9 @@ class AgentOAuthAuthorizationServerIT(
 
             assertThat(metadata["resource"]).isEqualTo("$API/mcp")
             assertThat(metadata["authorization_servers"]).isEqualTo(listOf(API))
-            assertThat(metadata["scopes_supported"]).isEqualTo(listOf(AgentOAuthEndpoints.SCOPE))
+            assertThat(
+                metadata["scopes_supported"] as List<*>,
+            ).containsExactlyInAnyOrderElementsOf(AgentOAuthScopes.ALL)
             assertThat(metadata["bearer_methods_supported"]).isEqualTo(listOf("header"))
         }
     }
@@ -100,7 +102,7 @@ class AgentOAuthAuthorizationServerIT(
     }
 
     @Test
-    fun `scope 를 빼고 인가를 요청하면 mcp_read 로 채워 동의 화면에 넘긴다`() {
+    fun `scope 를 빼고 인가를 요청하면 읽기·쓰기 scope 로 채워 동의 화면에 넘긴다`() {
         val client = client("http://127.0.0.1/callback")
 
         val response =
@@ -110,7 +112,8 @@ class AgentOAuthAuthorizationServerIT(
             )
 
         val consent = UriComponentsBuilder.fromUriString(location(response)).build()
-        assertThat(decode(requireNotNull(consent.queryParams.getFirst("scope")))).isEqualTo(AgentOAuthEndpoints.SCOPE)
+        assertThat(decode(requireNotNull(consent.queryParams.getFirst("scope"))).split(" "))
+            .containsExactlyInAnyOrderElementsOf(AgentOAuthScopes.ALL)
         val stored = jdbcTemplate.queryForObject(
             "select authorized_scopes from oauth2_authorization where state = ?",
             String::class.java,
@@ -118,7 +121,7 @@ class AgentOAuthAuthorizationServerIT(
         )
         assertThat(stored).isNull()
         assertThat(jdbcTemplate.queryForObject("select attributes from oauth2_authorization", String::class.java))
-            .contains(AgentOAuthEndpoints.SCOPE)
+            .contains(AgentOAuthScopes.READ, AgentOAuthScopes.WRITE)
     }
 
     @Test
@@ -179,13 +182,13 @@ class AgentOAuthAuthorizationServerIT(
     }
 
     @Test
-    fun `공개 등록한 클라이언트는 mcp_read 와 PKCE·동의 필수를 받고 그대로 인가 요청까지 간다`() {
+    fun `공개 등록한 클라이언트는 읽기·쓰기 scope 와 PKCE·동의 필수를 받고 그대로 인가 요청까지 간다`() {
         val response =
-            register(redirectUris = listOf("http://127.0.0.1:53682/callback"), scope = AgentOAuthEndpoints.SCOPE)
+            register(redirectUris = listOf("http://127.0.0.1:53682/callback"), scope = AgentOAuthScopes.READ)
 
         assertThat(response.statusCode()).isEqualTo(201)
         val body = mapper.readValue(response.body(), Map::class.java)
-        assertThat(body["scope"]).isEqualTo(AgentOAuthEndpoints.SCOPE)
+        assertThat((body["scope"] as String).split(" ")).containsExactlyInAnyOrderElementsOf(AgentOAuthScopes.ALL)
         assertThat(body["token_endpoint_auth_method"]).isEqualTo("none")
         val clientId = body["client_id"] as String
         val saved = requireNotNull(clients.findByClientId(clientId))
@@ -196,11 +199,14 @@ class AgentOAuthAuthorizationServerIT(
     }
 
     @Test
-    fun `scope 없이 등록해도 mcp_read 를 준다`() {
-        val response = register(redirectUris = listOf("http://localhost:3118/callback"), scope = null)
+    fun `scope 없이 등록하거나 쓰기만 요청해도 읽기·쓰기 scope 를 준다`() {
+        listOf(null, AgentOAuthScopes.WRITE).forEach { scope ->
+            val response = register(redirectUris = listOf("http://localhost:3118/callback"), scope = scope)
 
-        assertThat(response.statusCode()).isEqualTo(201)
-        assertThat(mapper.readValue(response.body(), Map::class.java)["scope"]).isEqualTo(AgentOAuthEndpoints.SCOPE)
+            assertThat(response.statusCode()).isEqualTo(201)
+            assertThat((mapper.readValue(response.body(), Map::class.java)["scope"] as String).split(" "))
+                .containsExactlyInAnyOrderElementsOf(AgentOAuthScopes.ALL)
+        }
     }
 
     @Test
@@ -254,7 +260,7 @@ class AgentOAuthAuthorizationServerIT(
 
     private fun register(
         redirectUris: List<String>,
-        scope: String? = AgentOAuthEndpoints.SCOPE,
+        scope: String? = AgentOAuthScopes.READ,
         grantTypes: List<String> = listOf("authorization_code", "refresh_token"),
         clientName: String = "Codex",
         authMethod: String = "none",
@@ -291,7 +297,7 @@ class AgentOAuthAuthorizationServerIT(
         .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
         .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
         .redirectUri(redirectUri)
-        .scope(AgentOAuthEndpoints.SCOPE)
+        .scopes { it.addAll(AgentOAuthScopes.ALL) }
         .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(true).build())
         .build()
         .also(clients::save)
@@ -301,7 +307,7 @@ class AgentOAuthAuthorizationServerIT(
         redirectUri: String,
         challenge: String? = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
         method: String = "S256",
-        scope: String? = AgentOAuthEndpoints.SCOPE,
+        scope: String? = AgentOAuthScopes.READ,
     ): String = buildList {
         add("response_type" to "code")
         add("client_id" to clientId)

@@ -131,6 +131,7 @@ import com.heymoa.project.application.CreateProjectTaskService
 import com.heymoa.project.application.DeleteProjectService
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
 import com.heymoa.project.application.GetAgentTasksService
+import com.heymoa.project.application.GetMeetingRecordChangesService
 import com.heymoa.project.application.GetNoteDeletionReconnectionService
 import com.heymoa.project.application.GetProjectAnalysisRequestBodyService
 import com.heymoa.project.application.GetProjectKnowledgeChangesService
@@ -339,6 +340,7 @@ import tools.jackson.databind.ObjectMapper
         GetNoteDeletionReconnectionService::class,
         ReceiveNoteDeletionReconnectionService::class,
         GetProjectKnowledgeChangesService::class,
+        GetMeetingRecordChangesService::class,
         GetProjectKnowledgeService::class,
         GetProjectMeetingLinksService::class,
         GetProjectService::class,

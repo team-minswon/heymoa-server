@@ -29,7 +29,6 @@ class AgentOAuthEndpoints(
     val webConsent: String = "$web/oauth/consent"
 
     companion object {
-        const val SCOPE = "mcp:read"
         const val RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource"
     }
 }

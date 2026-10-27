@@ -76,10 +76,12 @@ class AgentOAuthClientRulesTest :
         }
 
         describe("등록 scope 와 grant type 은") {
-            it("mcp:read 와 인가 코드·갱신만 받는다") {
-                AgentOAuthClientRules.isRegistrableScope(emptyList(), "mcp:read") shouldBe true
-                AgentOAuthClientRules.isRegistrableScope(listOf("mcp:read"), "mcp:read") shouldBe true
-                AgentOAuthClientRules.isRegistrableScope(listOf("mcp:read", "openid"), "mcp:read") shouldBe false
+            it("mcp:read·mcp:write 와 인가 코드·갱신만 받는다") {
+                val allowed = setOf("mcp:read", "mcp:write")
+                AgentOAuthClientRules.isRegistrableScope(emptyList(), allowed) shouldBe true
+                AgentOAuthClientRules.isRegistrableScope(listOf("mcp:read"), allowed) shouldBe true
+                AgentOAuthClientRules.isRegistrableScope(listOf("mcp:read", "mcp:write"), allowed) shouldBe true
+                AgentOAuthClientRules.isRegistrableScope(listOf("mcp:read", "openid"), allowed) shouldBe false
                 AgentOAuthClientRules.isRegistrableGrantTypes(listOf("authorization_code", "refresh_token")) shouldBe
                     true
                 AgentOAuthClientRules.isRegistrableGrantTypes(listOf("client_credentials")) shouldBe false

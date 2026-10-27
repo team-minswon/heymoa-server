@@ -28,7 +28,7 @@ class AgentTokenAuthenticationFilterTest :
 
         afterEach { SecurityContextHolder.clearContext() }
 
-        val delegation = ActiveAgentDelegation("0DELEGATION01", "0USER0000001", "0WORKSPACE01")
+        val delegation = ActiveAgentDelegation("0DELEGATION01", "0USER0000001", "0WORKSPACE01", false)
 
         fun usageHandler() = mockk<AgentDelegationUsageHandler>(relaxed = true) {
             every { retryAfter(delegation.delegationId, any()) } returns null

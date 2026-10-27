@@ -63,6 +63,13 @@ class TranscriptSegmentRepositoryImpl(private val transcriptSegmentJpaRepository
             }
         }
 
+    override fun findAllByNoteIdAndSequenceIn(noteId: String, sequences: Collection<Long>): List<TranscriptSegment> =
+        if (sequences.isEmpty()) {
+            emptyList()
+        } else {
+            transcriptSegmentJpaRepository.findAllByNoteIdAndSequenceIn(noteId, sequences).map { it.toDomain() }
+        }
+
     override fun findByNoteIdAndIdForUpdate(noteId: String, id: String): TranscriptSegment? =
         transcriptSegmentJpaRepository.findByNoteIdAndIdForUpdate(noteId, id)?.toDomain()
 }

@@ -396,6 +396,23 @@ class Fixtures(
     )
 
     /**
+     * [note] 의 검토본 하나와 [items]. [approved] 면 [approvalVersion] 판의 승인 기록을 남기고 승인한다 — 승인된 검토본의 프로젝트 반영 항목
+     * (`isProjectIncluded`)이 그대로 프로젝트 지식 노드로 읽힌다. 할 일 승격은 하지 않는다([approvedTaskItem]).
+     * 항목의 포함·반영·인용은 시험이 정한다.
+     */
+    fun review(
+        f: MemberWithNote,
+        items: List<MeetingReviewItem>,
+        note: Note = f.note,
+        approved: Boolean = true,
+        approvalVersion: Long = 1,
+    ) {
+        val review = MeetingReview.create(requireNotNull(note.id), items)
+        if (approved) review.approve(meetingApproval(f, note, approvalVersion).id)
+        meetingReviewRepository.save(review)
+    }
+
+    /**
      * 확정된 검토본 하나와 그 포함 항목들. 할 일이 아닌 항목이 그대로 프로젝트 지식 노드가 된다.
      * 회의당 확정은 하나이므로 노드를 여러 회의에 두려면 [note] 를 따로 준다. 인용은 없다.
      */
@@ -464,12 +481,14 @@ class Fixtures(
         assignee: com.heymoa.analysis.domain.Assignee? = null,
         approvalVersion: Long = 1,
         due: java.time.LocalDate? = null,
+        changeSource: ProjectTaskChangeSource = ProjectTaskChangeSource.MEMBER,
+        delegationId: String? = null,
     ): ProjectTask {
         val task = projectKnowledgeRepository.saveTask(
             ProjectTask.create(projectId, content, taskStatus, assignee, due),
         )
         val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it, approvalVersion) }
-            ?: ProjectTaskRevision.byChange(ProjectTaskChangeSource.MEMBER, task, changedBy, approvalVersion)
+            ?: ProjectTaskRevision.byChange(changeSource, task, changedBy, approvalVersion, delegationId)
         projectKnowledgeRepository.saveTaskRevision(revision)
         return task
     }
@@ -594,6 +613,10 @@ class Fixtures(
     /** 할 일 [taskId] 의 판마다 저장된 변경 경로(`change_source`)를 판 순서로 읽습니다. 조회 API 가 내주지 않는 열입니다. */
     fun changeSources(taskId: String): List<String?> =
         taskRevisions.findAll().filter { it.taskId == taskId }.sortedBy { it.revision }.map { it.changeSource?.name }
+
+    /** 할 일 판마다 남은 위임 id. 외부 에이전트가 만든 판에만 있다(APP-1461). */
+    fun revisionDelegations(taskId: String): List<String?> =
+        taskRevisions.findAll().filter { it.taskId == taskId }.sortedBy { it.revision }.map { it.delegationId }
 
     /** `workspace → ADMIN 관리자 → [userId] 에게 보낸 초대 → 그 초대 알림`. 알림이 가리킬 초대를 함께 만듭니다. */
     fun invitationNotification(userId: String): Notification {
