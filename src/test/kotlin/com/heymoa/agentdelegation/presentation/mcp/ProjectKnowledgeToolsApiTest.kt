@@ -250,7 +250,7 @@ class ProjectKnowledgeToolsApiTest(
 
     /** 조건이 있으면 화면 할 일 목록과 같은 거르기·순서로 읽는다. 조건이 없으면 지금처럼 미완료만 ID 순이다. */
     @Test
-    fun `할 일을 담당과 상태로 거르면 내 끝난 할 일만 나오고 조건 없는 호출은 미완료만이다`() {
+    fun `할 일을 담당과 상태로 거르면 내 끝난 할 일만 나오고 상태를 안 주면 미완료만이다`() {
         val f = fixtures.memberWithNote()
         val token = token(f)
         val me = Assignee.user(f.userId)
@@ -260,11 +260,16 @@ class ProjectKnowledgeToolsApiTest(
 
         val done = call(token, "list_open_tasks", "assignee" to "me", "status" to "COMPLETED")
         val open = call(token, "list_open_tasks")
+        // 상태를 안 주면 조건이 있어도 미완료만이고, false 플래그는 조건이 아니다
+        val mineOpen = call(token, "list_open_tasks", "assignee" to "me")
+        val falseFlags = call(token, "list_open_tasks", "overdue" to false, "dueMissing" to false)
         val badDate = mcp.json(mcp.callTool(token, "list_open_tasks", mapOf("dueBefore" to "2026-13-40")))
 
         assertThat(done.at("/tasks").values().map { it.at("/content").asString() }).containsExactly("내가 끝낸 일")
         assertThat(done.at("/tasks/0/task/status").asString()).isEqualTo("COMPLETED")
         assertThat(open.at("/tasks").values().map { it.at("/content").asString() }).containsExactly("내가 할 일")
+        assertThat(mineOpen.at("/tasks").values().map { it.at("/content").asString() }).containsExactly("내가 할 일")
+        assertThat(falseFlags).isEqualTo(open)
         assertThat(badDate.at("/result/isError").asBoolean()).isTrue()
         assertThat(badDate.at("/result/content/0/text").asString()).contains("dueBefore")
     }

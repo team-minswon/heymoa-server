@@ -282,7 +282,8 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
                 "cursor" to CURSOR,
             ),
         ) { delegation, args ->
-            val conditioned = CONDITIONS.any { args[it] != null }
+            // 불리언은 true 일 때만 조건이다 — 선택 인자를 false 로 채워 보내는 클라이언트가 조건 없는 호출과 같은 결과를 받게
+            val conditioned = VALUE_CONDITIONS.any { args[it] != null } || FLAG_CONDITIONS.any { args.flag(it) }
             val dueBefore = try {
                 args.optString("dueBefore")?.let(LocalDate::parse)
             } catch (_: DateTimeParseException) {
@@ -302,7 +303,8 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
             } else {
                 val query = GetAgentTasksService.Query(
                     projectId = args.optString("projectId"),
-                    status = args.optString("status")?.let(KnowledgeTaskStatus::valueOf),
+                    // 상태를 안 주면 조건 없는 호출과 같이 미완료만이다(spec 「status 비우면 지금처럼 미완료」)
+                    status = args.optString("status")?.let(KnowledgeTaskStatus::valueOf) ?: KnowledgeTaskStatus.OPEN,
                     assignee = when (val assignee = args.optString("assignee")) {
                         null -> null
                         ASSIGNEE_ME -> GetAgentTasksService.AssigneeQuery.Me
@@ -501,8 +503,9 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
         const val ASSIGNEE_ME = "me"
         const val ASSIGNEE_NONE = "none"
 
-        /** 하나라도 있으면 조건 조회다. 없으면 미완료 할 일을 지금처럼 ID 순으로 읽는다. */
-        val CONDITIONS = listOf("status", "assignee", "dueBefore", "overdue", "dueMissing")
+        /** 값이 있거나 플래그가 켜져 있으면 조건 조회다. 아니면 미완료 할 일을 지금처럼 ID 순으로 읽는다. */
+        val VALUE_CONDITIONS = listOf("status", "assignee", "dueBefore")
+        val FLAG_CONDITIONS = listOf("overdue", "dueMissing")
 
         const val DUE_BEFORE_INVALID = "dueBefore 는 있는 날짜(YYYY-MM-DD)여야 합니다."
 
