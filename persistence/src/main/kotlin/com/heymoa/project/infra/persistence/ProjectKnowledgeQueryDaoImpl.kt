@@ -17,6 +17,7 @@ import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
 import com.heymoa.project.application.dto.RelationDirection
 import com.heymoa.project.domain.KnowledgeEndpointKind
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.ProposalKind
 import com.querydsl.core.types.dsl.BooleanExpression
@@ -473,20 +474,24 @@ class ProjectKnowledgeQueryDaoImpl(
                 .where(inWorkspace, noteEntity.id.`in`(meetings.toSet())).fetch()
                 .associate { requireNotNull(it.get(noteEntity.id)) to requireNotNull(it.get(noteEntity.title)) }
         }
-        // 준 판을 누가 썼나. 그 판의 이력 행이 확정 기록이 아니면 멤버가 쓴 것이다. 노드 ID 는 이력 표에 없어 걸리지 않는다
+        // 준 판을 누가 썼나. 그 판의 이력 행이 확정 기록이 아니면 그 행의 변경 경로다(열이 생기기 전 행은 멤버). 노드 ID 는 이력
+        // 표에 없어 걸리지 않는다
         val revision = projectTaskRevision
-        val memberRevised = if (items.isEmpty()) {
-            emptySet()
+        val revisedBy = if (items.isEmpty()) {
+            emptyMap()
         } else {
             val asked = items.map { revision.taskId.eq(it.itemId).and(revision.revision.eq(it.revision)) }
                 .reduce(BooleanExpression::or)
-            query.select(revision.taskId).from(revision)
+            query.select(revision.taskId, revision.changeSource).from(revision)
                 .join(task).on(task.id.eq(revision.taskId))
                 .join(project).on(project.id.eq(task.projectId))
                 .where(inWorkspace, asked, revision.approvalId.isNull).fetch()
-                .filterNotNull().toSet()
+                .associate {
+                    requireNotNull(it.get(revision.taskId)) to
+                        (it.get(revision.changeSource) ?: ProjectTaskChangeSource.MEMBER)
+                }
         }
-        return KnowledgeSources(itemMeetings, relationMeetings, titles, memberRevised)
+        return KnowledgeSources(itemMeetings, relationMeetings, titles, revisedBy)
     }
 
     override fun relationsTouching(

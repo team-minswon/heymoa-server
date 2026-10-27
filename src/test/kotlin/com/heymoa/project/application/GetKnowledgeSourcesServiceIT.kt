@@ -3,6 +3,7 @@ package com.heymoa.project.application
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.ProposalKind
@@ -48,8 +49,13 @@ class GetKnowledgeSourcesServiceIT(
         // 1판을 읽은 뒤 멤버가 2판을 쓴 경우 — 응답에 실린 1판은 여전히 회의가 승인한 것이다
         val readBeforeEdit = getKnowledgeSourcesService(f.userId, f.workspaceId, listOf(ref(edited.id, 1)))
 
-        assertThat(current.memberRevisedTaskIds).containsExactlyInAnyOrder(edited.id, typed.id)
-        assertThat(readBeforeEdit.memberRevisedTaskIds).isEmpty()
+        assertThat(current.taskRevisedBy).containsExactlyInAnyOrderEntriesOf(
+            mapOf(
+                requireNotNull(edited.id) to ProjectTaskChangeSource.MEMBER,
+                requireNotNull(typed.id) to ProjectTaskChangeSource.MEMBER,
+            ),
+        )
+        assertThat(readBeforeEdit.taskRevisedBy).isEmpty()
     }
 
     @Test

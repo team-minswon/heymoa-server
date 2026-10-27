@@ -481,12 +481,14 @@ class Fixtures(
         assignee: com.heymoa.analysis.domain.Assignee? = null,
         approvalVersion: Long = 1,
         due: java.time.LocalDate? = null,
+        changeSource: ProjectTaskChangeSource = ProjectTaskChangeSource.MEMBER,
+        delegationId: String? = null,
     ): ProjectTask {
         val task = projectKnowledgeRepository.saveTask(
             ProjectTask.create(projectId, content, taskStatus, assignee, due),
         )
         val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it, approvalVersion) }
-            ?: ProjectTaskRevision.byChange(ProjectTaskChangeSource.MEMBER, task, changedBy, approvalVersion)
+            ?: ProjectTaskRevision.byChange(changeSource, task, changedBy, approvalVersion, delegationId)
         projectKnowledgeRepository.saveTaskRevision(revision)
         return task
     }

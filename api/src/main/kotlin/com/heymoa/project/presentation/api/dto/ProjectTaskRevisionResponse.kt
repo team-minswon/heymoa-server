@@ -2,6 +2,7 @@ package com.heymoa.project.presentation.api.dto
 
 import com.heymoa.analysis.presentation.api.dto.AssigneeResponse
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import java.time.Instant
 import java.time.LocalDate
@@ -14,6 +15,7 @@ data class ProjectTaskRevisionResponse(
     val due: LocalDate?,
     val approvalId: String?,
     val changedBy: String?,
+    val changeSource: ProjectTaskChangeSource?,
     val changedAt: Instant,
 ) {
     companion object {
@@ -25,6 +27,7 @@ data class ProjectTaskRevisionResponse(
             result.due,
             result.approvalId,
             result.changedBy,
+            result.changeSource,
             result.changedAt,
         )
     }

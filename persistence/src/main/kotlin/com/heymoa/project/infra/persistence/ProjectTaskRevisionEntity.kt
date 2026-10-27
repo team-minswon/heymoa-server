@@ -31,6 +31,7 @@ class ProjectTaskRevisionEntity private constructor(
     @Column(updatable = false) val approvalVersion: Long?,
     @Enumerated(EnumType.STRING) @Column(name = "change_source", length = 16, updatable = false)
     val changeSource: ProjectTaskChangeSource?,
+    @Column(length = 13, updatable = false) val delegationId: String?,
 ) : AuditableJpaEntity() {
     @Id @Tsid
     @Column(length = 13)
@@ -48,6 +49,7 @@ class ProjectTaskRevisionEntity private constructor(
         due = due,
         approvalVersion = approvalVersion,
         changeSource = changeSource,
+        delegationId = delegationId,
         createdAt = createdAt,
     )
 
@@ -63,6 +65,7 @@ class ProjectTaskRevisionEntity private constructor(
             revision.due,
             revision.approvalVersion,
             revision.storedChangeSource,
+            revision.delegationId,
         )
     }
 }

@@ -265,7 +265,13 @@ class MeetingTools(private val tools: McpToolFactory) {
                         }
                         put("edited", item.edited)
                         put("trust", McpVocabulary.REVIEWED)
-                        put("source", mapOf("meetingId" to page.meetingId, "revisionBy" to "MEETING_APPROVAL"))
+                        put(
+                            "source",
+                            mapOf(
+                                "meetingId" to page.meetingId,
+                                "revisionBy" to McpVocabulary.MEETING_APPROVAL,
+                            ),
+                        )
                         put(
                             "evidence",
                             record.evidence.map {

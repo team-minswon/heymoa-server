@@ -8,6 +8,7 @@ import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
@@ -117,6 +118,16 @@ class ProjectKnowledgeToolsApiTest(
         val seeded = seed(f)
         fixtures.task(f.projectId, "끝난 일", KnowledgeTaskStatus.COMPLETED)
         val typed = requireNotNull(fixtures.task(f.projectId, "멤버가 적은 일").id)
+        val chatted =
+            requireNotNull(fixtures.task(f.projectId, "채팅이 적은 일", changeSource = ProjectTaskChangeSource.AGENT_CHAT).id)
+        val external = requireNotNull(
+            fixtures.task(
+                f.projectId,
+                "외부 에이전트가 적은 일",
+                changeSource = ProjectTaskChangeSource.EXTERNAL_AGENT,
+                delegationId = "0DELEGATION01",
+            ).id,
+        )
 
         val tasks = call(token(f), "list_open_tasks")
         val screen = given().cookie(cookieName(), accessToken(f.user))
@@ -138,6 +149,9 @@ class ProjectKnowledgeToolsApiTest(
         assertThat(byId.getValue(seeded.taskId).at("/source/meetingIds/0").asString()).isEqualTo(f.noteId)
         assertThat(byId.getValue(typed).at("/source/revisionBy").asString()).isEqualTo("MEMBER")
         assertThat(byId.getValue(typed).at("/source/meetingIds").toList()).isEmpty()
+        // 앱 안 챗봇과 외부 에이전트가 쓴 판은 멤버와 갈린다(APP-1461)
+        assertThat(byId.getValue(chatted).at("/source/revisionBy").asString()).isEqualTo("AGENT_CHAT")
+        assertThat(byId.getValue(external).at("/source/revisionBy").asString()).isEqualTo("EXTERNAL_AGENT")
     }
 
     @Test

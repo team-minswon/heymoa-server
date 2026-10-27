@@ -35,7 +35,13 @@ class CreateProjectTaskService(
         project.advanceApproval()
         projects.save(project)
         knowledge.saveTaskRevision(
-            ProjectTaskRevision.byChange(command.changeSource, task, command.userId, project.approvalVersion),
+            ProjectTaskRevision.byChange(
+                command.changeSource,
+                task,
+                command.userId,
+                project.approvalVersion,
+                command.delegationId,
+            ),
         )
         log.info(
             "할 일 생성 완료: userId={}, projectId={}, taskId={}, approvalVersion={}",
