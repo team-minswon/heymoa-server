@@ -3,6 +3,7 @@ package com.heymoa.agentdelegation.application.dto
 import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.shared.domain.CitationRole
@@ -76,3 +77,29 @@ data class AgentMeetingRecordPage(
     val items: List<AgentMeetingRecordItem>,
     val hasMore: Boolean,
 )
+
+/** AI 가 쓴 문장 하나와 그 근거 항목. [itemIds] 는 승인 뒤 `get_meeting_record` 로 읽을 수 있는 항목만이다. */
+data class AgentSentence(val text: String, val itemIds: List<String>)
+
+/** 요약의 주제 또는 노트 안건 하나. 옛 요약의 주제는 [agendaId] 가 없다. */
+data class AgentAgendaSection(
+    val agendaId: String?,
+    val title: String,
+    val completed: Boolean,
+    val summary: String?,
+    val description: List<AgentSentence>,
+    val conclusions: List<AgentSentence>,
+    val openItems: List<AgentSentence>,
+)
+
+/** `get_meeting_summary` 의 결과. 성공이 아니면 헤드라인·리드·주제가 비어 있다. */
+data class AgentMeetingSummary(
+    val status: MeetingReviewSummaryStatus,
+    val review: AgentMeetingReviewState,
+    val headline: String?,
+    val lead: List<String>,
+    val topics: List<AgentAgendaSection>,
+)
+
+/** `list_meeting_agendas` 의 결과. 회의 중과 회의 뒤가 같은 모양이다. */
+data class AgentMeetingAgendas(val review: AgentMeetingReviewState, val agendas: List<AgentAgendaSection>)

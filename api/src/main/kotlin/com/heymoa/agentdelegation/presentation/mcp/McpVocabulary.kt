@@ -8,6 +8,9 @@ internal object McpVocabulary {
     /** 사람이 검토한 사실. 프로젝트 기억과 승인된 회의록 항목이 이 등급이다. */
     const val REVIEWED = "REVIEWED"
 
+    /** AI 가 정리했고 사람이 확정하지 않은 글. 회의 요약·안건·회의 간 연결이 이 등급이다. 사실은 항목과 근거로 확인한다. */
+    const val AI_PROPOSAL = "AI_PROPOSAL"
+
     /** 항목 종류 선택지. 프로젝트 기억과 회의록 항목이 같은 선택지를 쓴다. */
     val KIND = mapOf(
         "type" to "string",

@@ -2,12 +2,16 @@ package com.heymoa.agentdelegation.presentation.mcp
 
 import com.heymoa.agentdelegation.application.CreateAgentDelegationService
 import com.heymoa.agentdelegation.application.GetAgentMeetingTranscriptService
+import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
+import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.diarization.application.SegmentSpeakerAssignmentRepository
 import com.heymoa.diarization.domain.SegmentSpeakerAssignment
+import com.heymoa.note.application.AgendaRepository
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteQueryDao
+import com.heymoa.note.domain.Agenda
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.shared.domain.CitationRole
@@ -22,6 +26,8 @@ import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.JsonNode
 import java.sql.Timestamp
 import java.time.Duration
@@ -36,7 +42,11 @@ class MeetingToolsIT(
     private val segmentSpeakers: SegmentSpeakerAssignmentRepository,
     private val jdbcTemplate: JdbcTemplate,
     private val noteQueryDao: NoteQueryDao,
+    private val agendas: AgendaRepository,
+    transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
+    private val tx = TransactionTemplate(transactionManager)
+
     /** 항목이 하나도 없는 회의·시작하지 않은 회의도 고를 수 있어야 전사에 닿는다. 순서는 화면 목록과 같다. */
     @Test
     fun `회의 목록이 시작 시각(없으면 만든 시각) 최근 것부터 나오고 이어 읽어도 빠짐이 없다`() {
@@ -390,6 +400,108 @@ class MeetingToolsIT(
         assertThat(taskItem.has("assignee")).isTrue()
     }
 
+    /** 요약은 승인 대상이 아닌 AI 글이다. 없음·실패는 빈 성공처럼 보이지 않게 그 상태로 낸다. */
+    @Test
+    fun `회의 요약은 AI 제안으로 나오고 없음과 실패를 그대로 낸다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        fun summary(meetingId: String) =
+            call(token, "get_meeting_summary", "meetingId" to meetingId).at("/result/structuredContent")
+
+        assertThat(summary(f.noteId).at("/status").asString()).isEqualTo("NOT_AVAILABLE")
+
+        val failed = fixtures.note(f.project)
+        fixtures.meetingAnalysis(failed, f.userId, summary = MeetingRegionStatus.FAILED)
+        assertThat(summary(requireNotNull(failed.id)).at("/status").asString()).isEqualTo("FAILED")
+        assertThat(summary(requireNotNull(failed.id)).at("/topics").values()).isEmpty()
+
+        val proposal = fixtures.proposals(f.noteId, ProposalKind.DECISION to "세 번 재시도").single().proposalId
+        fixtures.review(f, listOf(decision("세 번 재시도", origin = proposal)))
+        fixtures.meetingAnalysis(f.note, f.userId, summaryResult = legacySummary(proposal))
+        val succeeded = summary(f.noteId)
+        assertThat(succeeded.at("/status").asString()).isEqualTo("SUCCEEDED")
+        assertThat(succeeded.at("/trust").asString()).isEqualTo("AI_PROPOSAL")
+        assertThat(succeeded.at("/headline/text").asString()).isEqualTo("재시도 정책을 정했다")
+        assertThat(succeeded.at("/topics/0/title").asString()).isEqualTo("재시도")
+        assertThat(succeeded.at("/topics/0/description/0/text").asString()).isEqualTo("세 번 재시도하기로 했다")
+    }
+
+    /** 근거 ID 는 `get_meeting_record` 가 내는 것만 건넨다 — 승인 전 항목과 회의록에서 뺀 항목은 따라갈 수 없다. */
+    @Test
+    fun `요약 문장의 근거 항목은 승인 뒤 회의록에 남은 것만 나온다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val (kept, dropped) = fixtures.proposals(
+            f.noteId,
+            ProposalKind.DECISION to "남긴 결정",
+            ProposalKind.DECISION to "뺀 결정",
+        ).map { it.proposalId }
+        val keptItem = decision("남긴 결정", origin = kept)
+        val pending = fixtures.note(f.project)
+        val pendingProposal = fixtures.proposals(requireNotNull(pending.id), ProposalKind.DECISION to "검토 중").single()
+        fixtures.review(
+            f,
+            listOf(decision("검토 중", origin = pendingProposal.proposalId)),
+            note = pending,
+            approved = false,
+        )
+        fixtures.meetingAnalysis(pending, f.userId, summaryResult = legacySummary(pendingProposal.proposalId))
+        fixtures.review(f, listOf(keptItem, decision("뺀 결정", included = false, origin = dropped)))
+        fixtures.meetingAnalysis(f.note, f.userId, summaryResult = legacySummary(kept, dropped))
+
+        val beforeApproval = call(token, "get_meeting_summary", "meetingId" to requireNotNull(pending.id))
+        val approved = call(token, "get_meeting_summary", "meetingId" to f.noteId)
+
+        assertThat(beforeApproval.at("/result/structuredContent/review/state").asString()).isEqualTo("PENDING")
+        assertThat(beforeApproval.at("/result/structuredContent/topics/0/description/0/itemIds").values()).isEmpty()
+        assertThat(
+            approved.at("/result/structuredContent/topics/0/description/0/itemIds").values().map {
+                it.asString()
+            },
+        )
+            .containsExactly(keptItem.itemId)
+    }
+
+    /** 안건 정본은 노트 안건이다(APP-925). 회의 중에도 화면에 보이니 그때부터 낸다. 명제 ID 는 검토 항목 ID 로 바꾼다. */
+    @Test
+    fun `안건이 설명과 결론과 함께 AI 제안으로 나오고 근거는 승인 뒤 검토 항목 ID 로 잇는다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val proposal = fixtures.proposals(f.noteId, ProposalKind.DECISION to "화요일에 배포한다").single()
+        tx.executeWithoutResult {
+            agendas.replaceAll(
+                f.noteId,
+                listOf(
+                    Agenda(
+                        null,
+                        f.noteId,
+                        "배포 일정",
+                        true,
+                        listOf(proposal.proposalId),
+                        conclusions = listOf(Agenda.Sentence("화요일에 배포한다", listOf(proposal.proposalId))),
+                        summary = "배포일을 화요일로 정했다",
+                    ),
+                ),
+                1,
+            )
+        }
+
+        val live = call(token, "list_meeting_agendas", "meetingId" to f.noteId).at("/result/structuredContent")
+        val item = decision("화요일에 배포한다", origin = proposal.proposalId)
+        fixtures.review(f, listOf(item))
+        val approved = call(token, "list_meeting_agendas", "meetingId" to f.noteId).at("/result/structuredContent")
+
+        assertThat(live.at("/trust").asString()).isEqualTo("AI_PROPOSAL")
+        assertThat(live.at("/review/state").asString()).isEqualTo("NONE")
+        assertThat(live.at("/agendas/0/title").asString()).isEqualTo("배포 일정")
+        assertThat(live.at("/agendas/0/completed").asBoolean()).isTrue()
+        assertThat(live.at("/agendas/0/summary").asString()).isEqualTo("배포일을 화요일로 정했다")
+        assertThat(live.at("/agendas/0/conclusions/0/itemIds").values()).isEmpty()
+        assertThat(approved.at("/agendas/0/conclusions/0/itemIds").values().map { it.asString() })
+            .containsExactly(item.itemId)
+        assertThat(approved.toString()).doesNotContain(proposal.proposalId)
+    }
+
     /** 같은 사람이 속한 다른 워크스페이스도 위임 밖이다 — 노트 접근 확인은 멤버인지만 보므로 도구가 따로 묶는다. */
     @Test
     fun `위임 밖 회의와 프로젝트는 없는 대상과 같은 응답이다`() {
@@ -409,12 +521,19 @@ class MeetingToolsIT(
         val noMeeting = call(token, "get_meeting", "meetingId" to missing)
         val otherRecord = call(token, "get_meeting_record", "meetingId" to theirMeeting)
         val noRecord = call(token, "get_meeting_record", "meetingId" to missing)
+        val otherSummary = call(token, "get_meeting_summary", "meetingId" to theirMeeting)
+        val noSummary = call(token, "get_meeting_summary", "meetingId" to missing)
+        val otherAgendas = call(token, "list_meeting_agendas", "meetingId" to theirMeeting)
+        val noAgendas = call(token, "list_meeting_agendas", "meetingId" to missing)
 
         assertThat(otherTranscript.at("/result")).isEqualTo(noTranscript.at("/result"))
         assertThat(otherMeeting.at("/result")).isEqualTo(noMeeting.at("/result"))
         assertThat(noMeeting.at("/result/isError").asBoolean()).isTrue()
         assertThat(otherRecord.at("/result")).isEqualTo(noRecord.at("/result"))
         assertThat(noRecord.at("/result/isError").asBoolean()).isTrue()
+        assertThat(otherSummary.at("/result")).isEqualTo(noSummary.at("/result"))
+        assertThat(otherAgendas.at("/result")).isEqualTo(noAgendas.at("/result"))
+        assertThat(noAgendas.at("/result/isError").asBoolean()).isTrue()
         assertThat(otherList.at("/result")).isEqualTo(noList.at("/result"))
         assertThat(noTranscript.at("/result/content/0/text").asString()).isEqualTo("찾을 수 없습니다. 목록 도구로 다시 고르세요.")
     }
@@ -524,16 +643,31 @@ class MeetingToolsIT(
         ).id,
     )
 
-    private fun decision(content: String, included: Boolean = true, projectSelected: Boolean = true) =
-        MeetingReviewItem(
-            TSID.Factory.getTsid().toString(),
-            1,
-            ProposalKind.DECISION,
-            content,
-            included,
-            emptyList(),
-            null,
-            null,
-            projectSelected = projectSelected,
-        )
+    private fun decision(
+        content: String,
+        included: Boolean = true,
+        projectSelected: Boolean = true,
+        origin: String? = null,
+    ) = MeetingReviewItem(
+        TSID.Factory.getTsid().toString(),
+        1,
+        ProposalKind.DECISION,
+        content,
+        included,
+        emptyList(),
+        origin?.let { ReviewOriginalProposalRef(it, 1) },
+        null,
+        projectSelected = projectSelected,
+    )
+
+    /** 옛 클러스터 모양 요약 하나. 주제 하나의 문장 하나가 [proposalIds] 를 근거로 든다. */
+    private fun legacySummary(vararg proposalIds: String): String {
+        val refs = proposalIds.joinToString(",") { """{"proposalId":"$it","revision":1}""" }
+        return """{"clusters":[{"ordinal":1,"agenda":null,"center":null,"members":[],"relations":[],"also":[],""" +
+            """"signals":{"proposals":0,"conclusions":0,"open":0,"agendaSequence":null}}],""" +
+            """"headline":{"text":"재시도 정책을 정했다","clusters":[1]},""" +
+            """"lead":[{"text":"세 번까지 재시도한다","clusters":[1]}],""" +
+            """"paragraphs":[{"ordinal":1,"topic":"재시도","slots":{"decisions":[],"actions":[],"issues":[],""" +
+            """"observations":[]},"sentences":[{"text":"세 번 재시도하기로 했다","proposals":[$refs],"relations":[]}],"open":[]}]}"""
+    }
 }
