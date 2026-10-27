@@ -325,7 +325,8 @@ class ProjectKnowledgeToolsApiTest(
         // 두 회의 모두 순번 1 발화가 있다 — 근거는 이번 회의 것이어야 한다
         val laterSegment = requireNotNull(segments.findAllByNoteIdOrderByStartedAtMs(laterId).single().id)
         val link = """{"source":{"proposalId":"${changed.proposalId}","revision":${changed.revision}},""" +
-            """"target":{"noteId":"$earlierId","proposalId":"${decided.proposalId}","revision":${decided.revision}},""" +
+            """"target":{"noteId":"$earlierId",""" +
+            """"proposalId":"${decided.proposalId}","revision":${decided.revision}},""" +
             """"kind":"SUPERSEDES","evidenceSequences":[1],"reason":"요일이 바뀌었다"}"""
         fixtures.meetingAnalysisV2(
             later,

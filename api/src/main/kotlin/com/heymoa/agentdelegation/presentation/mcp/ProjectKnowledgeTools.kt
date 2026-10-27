@@ -4,8 +4,8 @@ import com.heymoa.agentdelegation.application.GetAgentProjectMeetingLinksService
 import com.heymoa.agentdelegation.application.dto.AgentMeetingLink
 import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
-import com.heymoa.project.application.GetKnowledgeSourcesService
 import com.heymoa.project.application.GetAgentTasksService
+import com.heymoa.project.application.GetKnowledgeSourcesService
 import com.heymoa.project.application.GetOpenTasksService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.GetProjectsService
@@ -463,7 +463,6 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
     private fun meetings(found: KnowledgeSources) = found.meetingTitles.entries.sortedBy { it.key }
         .map { (meetingId, title) -> mapOf("meetingId" to meetingId, "title" to title) }
 
-    /** 승인 판에 묶인 이어 읽기 자리. 「판:마지막 ID」 하나로 주고받고, 판이 바뀌었으면 서비스가 거절한다. */
     /**
      * 조건 조회의 이어 읽기 자리 — 화면 할 일 목록과 같은 정렬 축 (기한, 할 일 ID). 기한 없는 할 일은 기한 칸이 비어 있다.
      * 조건에는 묶지 않는다(화면과 같다). 다른 범위의 할 일이면 서비스가 거절한다.
@@ -483,6 +482,7 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
         }
     }
 
+    /** 승인 판에 묶인 이어 읽기 자리. 「판:마지막 ID」 하나로 주고받고, 판이 바뀌었으면 서비스가 거절한다. */
     private data class Cursor(val approvalVersion: Long, val afterId: String) {
         fun encode() = "$approvalVersion:$afterId"
 
