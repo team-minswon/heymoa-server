@@ -23,6 +23,7 @@ import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
@@ -30,6 +31,7 @@ import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.MeetingApproval
+import com.heymoa.project.domain.ProjectAnalysisOutboxEvent
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectTaskJpaRepository
@@ -93,6 +95,7 @@ class ApproveMeetingReviewServiceIT(
     private val analysisRequests: RequestMeetingAnalysisHandler,
     private val diarizations: DiarizationJobRepository,
     private val suggestions: MeetingReviewSuggestionHandler,
+    private val outbox: OutboxEventJpaRepository,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
     private lateinit var segmentIds: List<String>
@@ -357,6 +360,7 @@ class ApproveMeetingReviewServiceIT(
     }
 
     private fun assertUnapproved(version: Long, history: Long) {
+        assertThat(approvedEvents()).isEmpty()
         assertThat(approvals.findByNoteId(f.noteId)).isNull()
         assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()
         assertThat(approvalVersion()).isEqualTo(version)
@@ -518,7 +522,20 @@ class ApproveMeetingReviewServiceIT(
         assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isEqualTo(command.requestId)
         assertThat(approve(command)).isEqualTo(result)
         assertThat(approvalVersion()).isEqualTo(before + 1)
+        // ai 가 색인을 따라잡게 승인 사건이 하나 남고, 같은 요청을 다시 보내도 늘지 않는다(APP-1459)
+        val event = approvedEvents().single()
+        assertThat(event.aggregateId).isEqualTo(f.projectId)
+        assertThat(event.groupKey).isNull()
+        assertThat(event.payload).containsEntry("projectId", f.projectId)
+            .containsEntry("workspaceId", f.workspaceId)
+            .containsEntry("noteId", f.noteId)
+            .containsEntry("approvedBy", f.userId)
+            .containsKey("approvedAt")
+        assertThat((event.payload["approvalVersion"] as Number).toLong()).isEqualTo(result.approvalVersion)
     }
+
+    private fun approvedEvents() =
+        outbox.findAll().filter { it.eventType == ProjectAnalysisOutboxEvent.MEETING_REVIEW_APPROVED.name }
 
     @Test
     fun `제외된 항목의 END 와 KEEP 으로 고른 대상은 끝내지 않는다`() {
