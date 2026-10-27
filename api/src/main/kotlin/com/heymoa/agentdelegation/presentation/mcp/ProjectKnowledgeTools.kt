@@ -98,8 +98,8 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
         val structured = buildMap<String, Any?> {
             put("projectId", projectId)
             put("approvalVersion", result.approvalVersion)
-            put("items", items.map { item(it, projectId, found) })
-            put("meetings", meetings(found))
+            put("items", items.map { McpRendering.knowledgeItem(it, projectId, found) })
+            put("meetings", McpRendering.meetings(found.meetingTitles))
             result.page.nextAfterId?.let { put("nextCursor", Cursor(result.approvalVersion, it).encode()) }
         }
         ToolOutput(structured, items.size)
@@ -155,7 +155,7 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
         val structured = buildMap<String, Any?> {
             put("projectId", projectId)
             put("approvalVersion", result.approvalVersion)
-            put("item", item(result.item, projectId, found))
+            put("item", McpRendering.knowledgeItem(result.item, projectId, found))
             result.relations?.let { page ->
                 put(
                     "relations",
@@ -175,7 +175,7 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
                     },
                 )
             }
-            put("meetings", meetings(found))
+            put("meetings", McpRendering.meetings(found.meetingTitles))
         }
         ToolOutput(structured, 1 + relations.size + evidence.size)
     }
@@ -241,10 +241,10 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
                 put("projectId", projectId)
                 put("approvalVersion", result.approvalVersion)
                 put("relations", result.relations.map { relation(it.relation, projectId, found) + ("hop" to it.hop) })
-                put("items", result.items.map { item(it, projectId, found) })
+                put("items", result.items.map { McpRendering.knowledgeItem(it, projectId, found) })
                 put("truncated", result.truncated)
                 result.truncatedAtHop?.let { put("truncatedAtHop", it) }
-                put("meetings", meetings(found))
+                put("meetings", McpRendering.meetings(found.meetingTitles))
             }
             ToolOutput(structured, result.relations.size)
         }
@@ -326,7 +326,7 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
             )
             val structured = buildMap<String, Any?> {
                 put("tasks", items.map { task(it, found) })
-                put("meetings", meetings(found))
+                put("meetings", McpRendering.meetings(found.meetingTitles))
                 nextCursor?.let { put("nextCursor", it) }
             }
             ToolOutput(structured, items.size)
@@ -394,51 +394,20 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
         "projectItemId" to endpoint.itemId?.takeIf { endpoint.type == APPROVED_ENDPOINT },
     )
 
-    private fun item(item: ProjectKnowledgeItem, projectId: String, found: KnowledgeSources) = buildMap<String, Any?> {
-        put("itemId", item.reference.itemId)
-        put("revision", item.reference.revision)
-        put("kind", item.kind.name)
-        put("content", item.content)
-        put("current", item.current)
-        if (item.kind == ProposalKind.ACTION_ITEM) put("task", taskState(item.taskStatus, item.assignee, item.due))
-        put("trust", McpVocabulary.REVIEWED)
-        put(
-            "source",
-            mapOf(
-                "projectId" to projectId,
-                "meetingIds" to found.itemMeetings[item.reference.itemId].orEmpty(),
-                "revisionBy" to revisionBy(item.reference.itemId, found),
-            ),
-        )
-    }
-
     private fun task(task: ProjectTaskResult, found: KnowledgeSources) = mapOf(
         "itemId" to task.taskId,
         "revision" to task.revision,
         "kind" to ProposalKind.ACTION_ITEM.name,
         "content" to task.content,
         "current" to true,
-        "task" to taskState(task.taskStatus, task.assignee, task.due),
+        "task" to McpRendering.taskState(task.taskStatus, task.assignee, task.due),
         "trust" to McpVocabulary.REVIEWED,
         "source" to mapOf(
             "projectId" to task.projectId,
             "projectName" to task.projectName,
             "meetingIds" to found.itemMeetings[task.taskId].orEmpty(),
-            "revisionBy" to revisionBy(task.taskId, found),
+            "revisionBy" to McpRendering.revisionBy(task.taskId, found),
         ),
-    )
-
-    /**
-     * 지금 판을 쓴 쪽. 노드는 동결된 확정본이라 늘 회의 승인이고, 할 일만 멤버·에이전트 채팅·외부 에이전트가 고칠 수 있다
-     * (APP-1461 — 전에는 셋을 모두 `MEMBER` 로 냈다).
-     */
-    private fun revisionBy(itemId: String, found: KnowledgeSources) =
-        found.taskRevisedBy[itemId]?.name ?: McpVocabulary.MEETING_APPROVAL
-
-    private fun taskState(status: KnowledgeTaskStatus?, assignee: ResolvedAssignee?, due: LocalDate?) = mapOf(
-        "status" to status?.name,
-        "assignee" to McpVocabulary.assignee(assignee),
-        "due" to due?.toString(),
     )
 
     private fun relation(relation: ProjectKnowledgeRelation, projectId: String, found: KnowledgeSources) = mapOf(
@@ -464,9 +433,6 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
         evidence.atMs?.let { put("atMs", it) }
         put("quote", mapOf("by" to "MEETING_PARTICIPANT", "text" to evidence.text))
     }
-
-    private fun meetings(found: KnowledgeSources) = found.meetingTitles.entries.sortedBy { it.key }
-        .map { (meetingId, title) -> mapOf("meetingId" to meetingId, "title" to title) }
 
     /**
      * 조건 조회의 이어 읽기 자리 — 화면 할 일 목록과 같은 정렬 축 (기한, 할 일 ID). 기한 없는 할 일은 기한 칸이 비어 있다.

@@ -31,6 +31,7 @@ class McpToolsIT(
             "get_meeting_summary",
             "list_meeting_agendas",
             "list_meeting_links",
+            "search",
         )
         // 쓰기 도구는 할 일 둘뿐이다(APP-1461). 목록에는 늘 나오고, 허용하지 않은 연결이 부르면 실행 전에 거절한다
         val writes = listed.filterNot { it.at("/annotations/readOnlyHint").asBoolean() }
