@@ -170,7 +170,7 @@ class SearchAgentKnowledgeServiceIT(
         val f = fixtures.memberWithNote()
         val session = requireNotNull(fixtures.session(f.noteId).id)
         val segmentId =
-            requireNotNull(segments.save(TranscriptSegment.create(session, f.noteId, 1, "세 번", 4_000, 5_000)).id)
+            requireNotNull(segments.save(TranscriptSegment.create(session, f.noteId, 1, "재시도는", 4_000, 5_000)).id)
         val foreign = fixtures.memberWithNote()
         answer(
             "transcripts" to listOf(
@@ -188,6 +188,26 @@ class SearchAgentKnowledgeServiceIT(
         assertThat(items.single().atMs).isEqualTo(4_000)
         assertThat(items.single().text).isEqualTo("재시도는 세 번")
         assertThat(result.meetingTitles).containsOnlyKeys(f.noteId)
+    }
+
+    /** ai 조각은 시작 시각과 본문만 준다. 같은 시각의 앞 발화 ID 를 뒤 발화 본문에 붙이면 따라간 원문이 다르다. */
+    @Test
+    fun `같은 시각에 시작하는 발화가 여럿이면 조각의 앞머리 본문으로 고르고 못 고르면 뺀다`() {
+        val f = fixtures.memberWithNote()
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        segments.save(TranscriptSegment.create(session, f.noteId, 1, "네", 4_000, 4_500))
+        val later =
+            requireNotNull(segments.save(TranscriptSegment.create(session, f.noteId, 2, "재시도는 세 번", 4_000, 6_000)).id)
+        answer(
+            "transcripts" to listOf(
+                mapOf("noteId" to f.noteId, "startMs" to 4_000, "text" to "재시도는 세 번 그렇게 하죠"),
+                mapOf("noteId" to f.noteId, "startMs" to 4_000, "text" to "다시 정리되어 없는 말"),
+            ),
+        )
+
+        val items = run(f, query(AgentSearchTarget.TRANSCRIPT)).transcripts.found()
+
+        assertThat(items).singleElement().satisfies({ assertThat(it.segmentId).isEqualTo(later) })
     }
 
     @Test

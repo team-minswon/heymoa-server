@@ -52,7 +52,7 @@ class SearchToolsApiTest(
         val token = token(f)
         val session = requireNotNull(fixtures.session(f.noteId).id)
         val segmentId =
-            requireNotNull(segments.save(TranscriptSegment.create(session, f.noteId, 1, "말", 2_000, 3_000)).id)
+            requireNotNull(segments.save(TranscriptSegment.create(session, f.noteId, 1, "재시도는 세 번으로", 2_000, 3_000)).id)
         val inProject = decision("재시도는 세 번", projectSelected = true, segmentId = segmentId)
         val recordOnly = decision("환불은 다음 분기", projectSelected = false, segmentId = segmentId)
         fixtures.review(f, listOf(inProject, recordOnly))

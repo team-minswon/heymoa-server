@@ -170,10 +170,17 @@ class SearchAgentKnowledgeService(
         )
     }
 
-    /** 조각이 시작하는 발화를 찾는다. 전사가 다시 정리돼 그 시각에 시작하는 발화가 없으면 뺀다. */
+    /**
+     * 조각이 시작하는 발화를 찾는다. ai 는 조각의 시작 시각과 본문만 주고, 같은 시각에 시작하는 발화는 여럿일 수 있다. ai 조각은
+     * 발화를 (시작, 끝) 순으로 빈칸으로 이은 것이라 첫 발화의 본문이 조각의 앞머리다 — 그 시각의 발화 가운데 본문이 조각의
+     * 앞머리인 것을 ai 와 같은 순서로 고른다. 맞는 것이 없으면(전사가 다시 정리됨) 뺀다. 다른 발화의 ID 를 붙이지 않는다.
+     */
     private fun transcripts(hits: List<TranscriptSearchHit>): List<AgentTranscriptSearchItem> = hits.mapNotNull { hit ->
-        transcripts.findAfter(hit.noteId, hit.startMs, -1, 1).firstOrNull()
-            ?.takeIf { it.startedAtMs == hit.startMs }
+        val chunk = hit.text.trimStart()
+        transcripts.findAfter(hit.noteId, hit.startMs, -1, SAME_START_SEGMENTS)
+            .takeWhile { it.startedAtMs == hit.startMs }
+            .filter { it.text.isNotBlank() && chunk.startsWith(it.text.trim()) }
+            .minWithOrNull(compareBy({ it.endedAtMs }, { it.sequence }))
             ?.let { AgentTranscriptSearchItem(hit.noteId, it.segmentId, it.startedAtMs, hit.text) }
     }.distinctBy { it.meetingId to it.segmentId }
 
@@ -238,6 +245,11 @@ class SearchAgentKnowledgeService(
     private fun <T, R> AgentSearchHits<T>.map(transform: (List<T>) -> List<R>): AgentSearchHits<R> = when (this) {
         is AgentSearchHits.Found -> AgentSearchHits.Found(transform(items))
         AgentSearchHits.Unavailable -> AgentSearchHits.Unavailable
+    }
+
+    private companion object {
+        /** 한 시각에 시작하는 발화를 이만큼까지 본다. 그보다 많으면 뒤의 것은 이을 수 없어 빠진다. */
+        const val SAME_START_SEGMENTS = 20L
     }
 
     private data class Range(val notes: List<AgentNoteScope>, val projectIds: List<String>)
