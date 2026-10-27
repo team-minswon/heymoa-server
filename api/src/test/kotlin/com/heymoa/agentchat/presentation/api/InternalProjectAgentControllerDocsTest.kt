@@ -50,7 +50,9 @@ import com.heymoa.support.docs.assigneeFields
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.dueField
+import com.heymoa.support.docs.externalAgentChangeFields
 import com.heymoa.support.docs.instantField
+import com.heymoa.support.docs.taskChangeConnectionFields
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import io.mockk.every
@@ -884,6 +886,7 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
         taskStatusField("$prefix.taskStatus"),
         *assigneeFields("$prefix.assignee", "할 일 담당. 회의 라벨은 조회 시점 화자 지정으로 풉니다. 없으면 null"),
         dueField("$prefix.due"),
+        *externalAgentChangeFields("$prefix.externalAgentChange"),
     )
 
     private fun revisionResponseFields(prefix: String): List<FieldDescriptor> = listOf(
@@ -926,6 +929,7 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
                 contractRequired = true,
             ),
         instantField("$prefix.changedAt", "이 판을 저장한 시각"),
+        *taskChangeConnectionFields("$prefix.connection", "0HZX2K7M9Q4BD", "노트북의 Claude Code"),
     )
 
     private fun taskStatusField(path: String) = fieldWithPath(path)

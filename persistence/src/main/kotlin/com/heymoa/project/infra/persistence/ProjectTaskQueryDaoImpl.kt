@@ -5,12 +5,15 @@ import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.project.application.ProjectTaskQueryDao
+import com.heymoa.project.application.dto.ExternalAgentChange
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
+import com.heymoa.project.application.dto.TaskChangeConnection
 import com.heymoa.project.application.dto.TaskStatusCounts
 import com.heymoa.project.application.dto.WorkspaceTaskCursor
 import com.heymoa.project.application.dto.WorkspaceTaskFilter
 import com.heymoa.project.application.dto.WorkspaceTaskPage
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.querydsl.core.types.OrderSpecifier
@@ -19,6 +22,7 @@ import com.querydsl.core.types.dsl.CaseBuilder
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.agentdelegation.infra.persistence.QAgentDelegationEntity.Companion.agentDelegationEntity as delegation
 import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
 import com.heymoa.project.infra.persistence.QProjectTaskEntity.Companion.projectTaskEntity as projectTask
 import com.heymoa.project.infra.persistence.QProjectTaskRevisionEntity.Companion.projectTaskRevisionEntity as projectTaskRevision
@@ -29,6 +33,9 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
     ProjectTaskQueryDao {
     private val task = projectTask
     private val revision = projectTaskRevision
+
+    /** 목록이 읽는 할 일의 지금 판. 이력을 읽는 [revision] 과 같은 표라 별칭을 따로 둔다. */
+    private val current = QProjectTaskRevisionEntity("currentRevision")
 
     override fun tasks(projectId: String): List<ProjectTaskResult> = tasksWhere(task.projectId.eq(projectId))
 
@@ -183,9 +190,19 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         limit: Int? = null,
         order: Array<OrderSpecifier<*>> = arrayOf(task.id.asc()),
     ): List<ProjectTaskResult> {
-        val select = query.select(task, project.name, project.workspaceId)
+        // 지금 판(`(task_id, revision)` 유일)과 그 판의 연결을 왼쪽 조인해, 외부 에이전트가 쓴 판인지 한 쿼리로 안다
+        val select = query.select(
+            task,
+            project.name,
+            project.workspaceId,
+            current.changeSource,
+            current.createdAt,
+            delegation.name,
+        )
             .from(task)
             .join(project).on(project.id.eq(task.projectId))
+            .leftJoin(current).on(current.taskId.eq(task.id), current.revision.eq(task.revision))
+            .leftJoin(delegation).on(delegation.id.eq(current.delegationId))
             .where(*condition)
             .orderBy(*order)
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
@@ -194,7 +211,10 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         val resolved = assignees.resolve(tasks.mapNotNull { it.assignee }, rows.firstOrNull()?.get(project.workspaceId))
         return rows.mapNotNull { row ->
             val found = row.get(task)?.toDomain() ?: return@mapNotNull null
-            ProjectTaskResult.from(found, row.get(project.name).orEmpty(), resolved)
+            val agentChange = row.get(current.createdAt)
+                ?.takeIf { row.get(current.changeSource) == ProjectTaskChangeSource.EXTERNAL_AGENT }
+                ?.let { ExternalAgentChange(row.get(delegation.name), it) }
+            ProjectTaskResult.from(found, row.get(project.name).orEmpty(), resolved, agentChange)
         }
     }
 
@@ -215,6 +235,26 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         val revisions = rows.map { it.toDomain() }
         val workspaceId = query.select(project.workspaceId).from(project).where(project.id.eq(projectId)).fetchOne()
         val resolved = assignees.resolve(revisions.mapNotNull { it.assignee }, workspaceId)
-        return revisions.map { ProjectTaskRevisionResult.from(it, resolved) }
+        val connections = connections(
+            revisions.filter {
+                it.changeSource == ProjectTaskChangeSource.EXTERNAL_AGENT
+            }.mapNotNull { it.delegationId },
+        )
+        return revisions.map { ProjectTaskRevisionResult.from(it, resolved, it.delegationId?.let(connections::get)) }
+    }
+
+    /**
+     * 판을 바꾼 연결의 이름. 판 이력은 연결에 외래 키가 없어(APP-1461) 연결 행이 없으면 빠진다 — 워크스페이스 삭제로 함께 지워진
+     * 경우뿐이고 그때는 할 일도 없다. 회수된 연결은 행이 남아 이름이 나온다.
+     */
+    private fun connections(delegationIds: List<String>): Map<String, TaskChangeConnection> {
+        if (delegationIds.isEmpty()) return emptyMap()
+        return query.select(delegation.id, delegation.name).from(delegation)
+            .where(delegation.id.`in`(delegationIds.distinct()))
+            .fetch()
+            .associate { row ->
+                val id = requireNotNull(row.get(delegation.id))
+                id to TaskChangeConnection(id, requireNotNull(row.get(delegation.name)))
+            }
     }
 }

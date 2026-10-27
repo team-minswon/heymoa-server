@@ -4,6 +4,7 @@ import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import java.time.Instant
 import java.time.LocalDate
 
 data class ProjectTaskResult(
@@ -20,18 +21,28 @@ data class ProjectTaskResult(
     val taskStatus: KnowledgeTaskStatus,
     val assignee: ResolvedAssignee?,
     val due: LocalDate?,
+    /** 지금 판을 외부 에이전트가 썼으면 그 표시. 사람이 이어서 고치면 null 이 된다(APP-1464). */
+    val externalAgentChange: ExternalAgentChange? = null,
 ) {
     companion object {
-        fun from(task: ProjectTask, projectName: String, assignees: Map<Assignee, ResolvedAssignee>) =
-            ProjectTaskResult(
-                requireNotNull(task.id),
-                task.projectId,
-                projectName,
-                task.revision,
-                task.content,
-                task.taskStatus,
-                task.assignee?.let(assignees::get),
-                task.due,
-            )
+        fun from(
+            task: ProjectTask,
+            projectName: String,
+            assignees: Map<Assignee, ResolvedAssignee>,
+            externalAgentChange: ExternalAgentChange? = null,
+        ) = ProjectTaskResult(
+            requireNotNull(task.id),
+            task.projectId,
+            projectName,
+            task.revision,
+            task.content,
+            task.taskStatus,
+            task.assignee?.let(assignees::get),
+            task.due,
+            externalAgentChange,
+        )
     }
 }
+
+/** 지금 판을 쓴 외부 에이전트 연결의 이름과 그 판의 시각. 연결 행이 없으면 [connectionName] 은 null 이다. */
+data class ExternalAgentChange(val connectionName: String?, val changedAt: Instant)

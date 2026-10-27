@@ -12,8 +12,10 @@ import com.heymoa.project.application.GetProjectTasksService
 import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.UpdateProjectTaskService
 import com.heymoa.project.application.dto.CreateProjectTaskCommand
+import com.heymoa.project.application.dto.ExternalAgentChange
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
+import com.heymoa.project.application.dto.TaskChangeConnection
 import com.heymoa.project.application.dto.TaskStatusCounts
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.application.dto.WorkspaceTaskCursor
@@ -32,7 +34,9 @@ import com.heymoa.support.docs.assigneeFields
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.dueField
+import com.heymoa.support.docs.externalAgentChangeFields
 import com.heymoa.support.docs.instantField
+import com.heymoa.support.docs.taskChangeConnectionFields
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import io.mockk.every
@@ -92,7 +96,7 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
     fun `워크스페이스의 할 일 목록을 조회한다`() {
         val filter = WorkspaceTaskFilter(KnowledgeTaskStatus.OPEN, member, project)
         every { getAllTasks(member, workspace, filter, 20, due, taskId) } returns WorkspaceTaskPage(
-            listOf(taskResult()),
+            listOf(taskResult().copy(externalAgentChange = agentChange())),
             totalCount = 57,
             counts = TaskStatusCounts(57, 12, 3),
             hasMore = true,
@@ -108,6 +112,7 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.tasks[0].taskId").value(taskId))
             .andExpect(jsonPath("$.data.tasks[0].projectName").value(DocsFixtures.PROJECT_NAME))
+            .andExpect(jsonPath("$.data.tasks[0].externalAgentChange.connectionName").value(CONNECTION_NAME))
             .andExpect(jsonPath("$.data.totalCount").value(57))
             .andExpect(jsonPath("$.data.counts.completed").value(12))
             .andExpect(jsonPath("$.data.hasMore").value(true))
@@ -269,12 +274,14 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
                 member,
                 ProjectTaskChangeSource.EXTERNAL_AGENT,
                 Instant.parse(DocsFixtures.OCCURRED_AT.toString()),
+                TaskChangeConnection(DELEGATION_ID, CONNECTION_NAME),
             ),
         )
 
         mockMvc.perform(get("$task/revisions", workspace, project, taskId).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.revisions[0].changedBy").value(member))
+            .andExpect(jsonPath("$.data.revisions[0].connection.name").value(CONNECTION_NAME))
             .andDo(
                 document(
                     identifier = "getProjectTaskRevisions_Success",
@@ -460,6 +467,7 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
         taskStatusField("$prefix.taskStatus"),
         *assigneeFields("$prefix.assignee", "할 일 담당. 회의 라벨은 조회 시점 화자 지정으로 풉니다. 없으면 null"),
         dueField("$prefix.due"),
+        *externalAgentChangeFields("$prefix.externalAgentChange"),
     )
 
     private fun revisionResponseFields(prefix: String): List<FieldDescriptor> = listOf(
@@ -502,6 +510,7 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
                 contractRequired = true,
             ),
         instantField("$prefix.changedAt", "이 판을 저장한 시각"),
+        *taskChangeConnectionFields("$prefix.connection", DELEGATION_ID, CONNECTION_NAME),
     )
 
     private fun workspaceTaskParameters(): List<ParameterDescriptor> = listOf(
@@ -582,6 +591,8 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
         due,
     )
 
+    private fun agentChange() = ExternalAgentChange(CONNECTION_NAME, Instant.parse(DocsFixtures.OCCURRED_AT.toString()))
+
     private fun createCommand() =
         CreateProjectTaskCommand(member, workspace, project, "배포 체크리스트를 만든다", Assignee.user(member), due)
 
@@ -602,4 +613,9 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
 
     private fun validUpdateRequest() = """{"revision":1,"content":"배포 체크리스트를 만든다","taskStatus":"COMPLETED",""" +
         """"assignee":{"type":"USER","id":"$member"},"due":"2026-09-18"}"""
+
+    private companion object {
+        const val DELEGATION_ID = "0HZX2K7M9Q4BD"
+        const val CONNECTION_NAME = "노트북의 Claude Code"
+    }
 }
