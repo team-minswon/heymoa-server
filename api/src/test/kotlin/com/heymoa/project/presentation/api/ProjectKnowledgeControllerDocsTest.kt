@@ -4,12 +4,16 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.analysis.application.dto.ResolvedAssignee
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
+import com.heymoa.project.application.GetMeetingRecordChangesService
 import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.ReadProjectConceptSummaryService
+import com.heymoa.project.application.dto.MeetingRecordChange
+import com.heymoa.project.application.dto.MeetingRecordChangesResult
 import com.heymoa.project.application.dto.ProjectConceptSummaryResult
 import com.heymoa.project.application.dto.ProjectKnowledgeChangesResult
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailQuery
@@ -75,6 +79,8 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
     @Autowired private lateinit var summary: ReadProjectConceptSummaryService
 
     @Autowired private lateinit var changes: GetProjectKnowledgeChangesService
+
+    @Autowired private lateinit var recordChanges: GetMeetingRecordChangesService
 
     private val project = DocsFixtures.PROJECT_ID
     private val workspace = DocsFixtures.WORKSPACE_ID
@@ -693,6 +699,119 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
+    fun `회의록 전용 항목 변경분과 이어 읽기 계약을 생성합니다`() {
+        val path = "/internal/v1/projects/{projectId}/meeting-records/changes"
+        val cursor = ProjectKnowledgeChangeCursorCodec.encode(4, itemId)
+        val change = MeetingRecordChange(
+            itemId = itemId,
+            revision = 2,
+            noteId = DocsFixtures.NOTE_ID,
+            approvalVersion = 3,
+            kind = ProposalKind.ACTION_ITEM,
+            content = "결제 재시도 정책 문서를 정리한다",
+            assignee = Assignee.user(user),
+            due = LocalDate.parse("2026-11-01"),
+            evidence = listOf(DocsFixtures.SEGMENT_ID),
+        )
+        val resolved = ResolvedAssignee.Person(AssigneeType.USER, user, "한지원", ASSIGNEE_IMAGE)
+        every { recordChanges(user, workspace, project, 2, null, 100) } returns
+            MeetingRecordChangesResult(4, listOf(MeetingRecordChangesResult.Item(change, resolved)), itemId)
+        every { recordChanges(user, workspace, project, 2, 3L to itemId, 100) } throws
+            ProjectKnowledgeConflictException()
+
+        mockMvc.perform(
+            get(path, project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user).param("since", "2"),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.items[0].itemId").value(itemId))
+            .andExpect(jsonPath("$.data.items[0].approvalVersion").value(3))
+            .andExpect(jsonPath("$.data.items[0].assignee.name").value("한지원"))
+            .andExpect(jsonPath("$.data.nextCursor").value(cursor))
+            .andDo(
+                document(
+                    "getMeetingRecordChanges_Success",
+                    resourceDetails = operationDetails("getMeetingRecordChanges")
+                        .responseSchema(Schema("MeetingRecordChangesResponse")),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("projectId", "선택 프로젝트", project)),
+                        queryParameters(
+                            tsidParameter("workspaceId", "runtime workspace. 실제 소속을 서버에서 대조합니다", workspace),
+                            tsidParameter("requestedBy", "runtime 요청자. 현재 멤버 권한을 서버에서 대조합니다", user),
+                            parameterWithName("since").description("이 승인 판 뒤에 승인된 항목. 첫 따라잡기는 0")
+                                .docsParameter(minimum = 0, example = 2, format = "int64"),
+                            parameterWithName("cursor").description("앞 쪽의 nextCursor 그대로. 첫 쪽은 생략")
+                                .docsParameter(
+                                    optional = true,
+                                    pattern = ProjectKnowledgeChangeCursorCodec.PATTERN,
+                                    example = cursor,
+                                ),
+                            parameterWithName("limit").description("쪽 크기. 1..500, 기본 100")
+                                .docsParameter(
+                                    optional = true,
+                                    minimum = 1,
+                                    maximum = 500,
+                                    format = "int32",
+                                    example = 100,
+                                ),
+                        ),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                number("data.approvalVersion", "이 응답이 본 프로젝트 승인 판. 마지막 쪽의 값이 다음 since", 0),
+                                fieldWithPath("data.items").description("승인된 회의록 전용 결정·할 일. 항목 ID 오름차순")
+                                    .type(JsonFieldType.ARRAY),
+                                tsidField("data.items[].itemId", "검토 항목 ID", itemId),
+                                number("data.items[].revision", "검토 항목 판", 1),
+                                tsidField("data.items[].noteId", "항목이 나온 회의", DocsFixtures.NOTE_ID),
+                                number("data.items[].approvalVersion", "이 항목을 승인한 판", 1),
+                                fieldWithPath("data.items[].kind").description("결정 또는 할 일")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        enumValues = listOf(ProposalKind.DECISION.name, ProposalKind.ACTION_ITEM.name),
+                                    ),
+                                string("data.items[].content", "항목 내용"),
+                                *assigneeFields(
+                                    "data.items[].assignee",
+                                    "할 일 담당. 회의 라벨은 조회 시점 화자 지정으로 풉니다. 결정이거나 담당이 없으면 null",
+                                ),
+                                dueField("data.items[].due", "할 일 기한. 결정이거나 기한이 없으면 null"),
+                                ids("data.items[].evidence", "인용 발화 ID. 원문은 싣지 않는다"),
+                                bool("data.hasMore", "다음 쪽이 있으면 true"),
+                                fieldWithPath("data.nextCursor").optional().description("다음 쪽 커서. 마지막 쪽이면 null")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        nullable = true,
+                                        contractRequired = true,
+                                        pattern = ProjectKnowledgeChangeCursorCodec.PATTERN,
+                                        example = cursor,
+                                    ),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+
+        mockMvc.perform(
+            get(path, project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user).param("since", "2")
+                .param("cursor", "3:$itemId"),
+        )
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("PROJECT_KNOWLEDGE_CONFLICT"))
+            .andDo(
+                document(
+                    "getMeetingRecordChanges_ProjectKnowledgeConflictException",
+                    resourceDetails = operationDetails("getMeetingRecordChanges")
+                        .responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("projectId", "선택 프로젝트", project)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
     fun `목록 승인 판 충돌과 원본 불일치의 오류 계약을 생성합니다`() {
         every { list(user, workspace, project, ProjectKnowledgeListQuery(approvalVersion = 3)) } throws
             ProjectKnowledgeConflictException()
@@ -1028,6 +1147,8 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
 
                 "expandProjectKnowledgeRelations" -> "승인 관계 홉 제한 확장 조회"
 
+                "getMeetingRecordChanges" -> "승인 판 뒤 승인된 회의록 전용 결정·할 일 조회"
+
                 "getProjectKnowledgeChanges" -> "승인 판 뒤 바뀐 승인 항목 조회"
 
                 else -> "프로젝트 개념 요약 조회"
@@ -1041,6 +1162,10 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
 
                 "expandProjectKnowledgeRelations" ->
                     "항목 묶음에서 홉만큼 넓혀 관계와 끝점을 냅니다. 근거와 이어 읽기는 없고, 상한을 넘으면 잘림과 멈춘 홉을 싣습니다."
+
+                "getMeetingRecordChanges" ->
+                    "회의록에 포함했지만 프로젝트에 반영하지 않은 결정·할 일을 승인 판으로 따라잡습니다. 반영된 항목은 지식 변경분에 " +
+                        "있습니다. 권한·이어 읽기·409 는 지식 변경분과 같고 끝난 항목 목록은 없습니다(노트 삭제로만 사라짐)."
 
                 else -> "무변경 조회입니다. 최신 요청 상태와 마지막 성공을 분리하며 성공 기준 판이 현재와 다르면 stale=true입니다."
             },
