@@ -396,6 +396,17 @@ class Fixtures(
     )
 
     /**
+     * [note] 의 검토본 하나와 [items]. [approved] 면 승인 기록을 남기고 승인한다 — 승인된 검토본의 프로젝트 반영 항목
+     * (`isProjectIncluded`)이 그대로 프로젝트 지식 노드로 읽힌다. 할 일 승격은 하지 않는다([approvedTaskItem]).
+     * 항목의 포함·반영·인용은 시험이 정한다.
+     */
+    fun review(f: MemberWithNote, items: List<MeetingReviewItem>, note: Note = f.note, approved: Boolean = true) {
+        val review = MeetingReview.create(requireNotNull(note.id), items)
+        if (approved) review.approve(meetingApproval(f, note).id)
+        meetingReviewRepository.save(review)
+    }
+
+    /**
      * 확정된 검토본 하나와 그 포함 항목들. 할 일이 아닌 항목이 그대로 프로젝트 지식 노드가 된다.
      * 회의당 확정은 하나이므로 노드를 여러 회의에 두려면 [note] 를 따로 준다. 인용은 없다.
      */

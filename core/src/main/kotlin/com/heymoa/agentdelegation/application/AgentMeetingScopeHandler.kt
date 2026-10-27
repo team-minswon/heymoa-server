@@ -1,9 +1,11 @@
 package com.heymoa.agentdelegation.application
 
+import com.heymoa.note.application.NoteAccessHandler.NoteWithProject
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.Note
 import com.heymoa.project.application.ProjectRepository
+import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Component
@@ -19,13 +21,19 @@ import org.springframework.stereotype.Component
 class AgentMeetingScopeHandler(
     private val access: WorkspaceAccessHandler,
     private val projects: ProjectRepository,
+    private val projectViews: ProjectReader,
     private val notes: NoteRepository,
 ) {
-    fun requireNote(userId: String, workspaceId: String, meetingId: String): Note {
+    fun requireNote(userId: String, workspaceId: String, meetingId: String): Note =
+        requireNoteWithProject(userId, workspaceId, meetingId).note
+
+    /** 노트 상세처럼 프로젝트 이름까지 쓰는 자리. 판정은 [requireNote] 와 같다. */
+    fun requireNoteWithProject(userId: String, workspaceId: String, meetingId: String): NoteWithProject {
         access.requireMember(workspaceId, userId)
         val note = notes.findById(meetingId) ?: throw NoteNotFoundException()
-        projects.findByIdAndWorkspaceId(note.projectId, workspaceId) ?: throw NoteNotFoundException()
-        return note
+        val project = projectViews.findById(note.projectId)?.takeIf { it.workspaceId == workspaceId }
+            ?: throw NoteNotFoundException()
+        return NoteWithProject(note, project)
     }
 
     fun requireProject(userId: String, workspaceId: String, projectId: String) {
