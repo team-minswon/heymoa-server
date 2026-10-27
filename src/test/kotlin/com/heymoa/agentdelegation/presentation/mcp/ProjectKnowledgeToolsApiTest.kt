@@ -9,6 +9,7 @@ import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.KnowledgeTaskStatus
+import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
@@ -244,6 +245,67 @@ class ProjectKnowledgeToolsApiTest(
         assertThat(detail.toString()).contains("결제 재시도는 3회까지").doesNotContain(f.noteId, QUOTE)
         assertThat(detail.at("/evidence/items").toList()).isEmpty()
         assertThat(task.toString()).contains("결제 재시도 로그 정리").doesNotContain(f.noteId)
+    }
+
+    /** 회의 간 연결은 AI 판정뿐이라 근거 발화를 같이 준다. 근거 순번은 연결을 만든 회의(출발 쪽)의 것이다. */
+    @Test
+    fun `회의 간 연결이 AI 제안으로 나오고 근거 발화는 연결을 만든 회의의 것이다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val earlier = fixtures.endedNote(f.project, f.userId, "지난 회의")
+        val later = fixtures.endedNote(f.project, f.userId, "이번 회의")
+        val earlierId = requireNotNull(earlier.id)
+        val laterId = requireNotNull(later.id)
+        val decided = fixtures.proposals(earlierId, ProposalKind.DECISION to "화요일에 배포한다").single()
+        val changed = fixtures.proposals(laterId, ProposalKind.DECISION to "목요일로 바꾼다").single()
+        // 두 회의 모두 순번 1 발화가 있다 — 근거는 이번 회의 것이어야 한다
+        val laterSegment = requireNotNull(segments.findAllByNoteIdOrderByStartedAtMs(laterId).single().id)
+        val link = """{"source":{"proposalId":"${changed.proposalId}","revision":${changed.revision}},""" +
+            """"target":{"noteId":"$earlierId","proposalId":"${decided.proposalId}","revision":${decided.revision}},""" +
+            """"kind":"SUPERSEDES","evidenceSequences":[1],"reason":"요일이 바뀌었다"}"""
+        fixtures.meetingAnalysisV2(
+            later,
+            f.userId,
+            listOf(MeetingAnalysisRegion.RELATIONS),
+            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}",""" +
+                """"result":{"projectRelations":[],"taskChanges":[],"meetingLinks":[$link]}}""",
+        )
+
+        val links = call(token, "list_meeting_links", "projectId" to f.projectId)
+        val around = call(token, "list_meeting_links", "projectId" to f.projectId, "meetingId" to f.noteId)
+
+        assertThat(links.at("/scope/recentEndedMeetings").asInt()).isPositive()
+        val found = links.at("/links/0")
+        assertThat(found.at("/kind").asString()).isEqualTo("SUPERSEDES")
+        assertThat(found.at("/trust").asString()).isEqualTo("AI_PROPOSAL")
+        assertThat(found.at("/from/meetingId").asString()).isEqualTo(laterId)
+        assertThat(found.at("/to/meetingId").asString()).isEqualTo(earlierId)
+        assertThat(found.at("/to/content").asString()).isEqualTo("화요일에 배포한다")
+        assertThat(found.at("/to/projectItemId").isNull).isTrue()
+        assertThat(found.at("/evidence/0/meetingId").asString()).isEqualTo(laterId)
+        assertThat(found.at("/evidence/0/segmentId").asString()).isEqualTo(laterSegment)
+        assertThat(links.at("/meetings").values().map { it.at("/meetingId").asString() }).contains(laterId, earlierId)
+        // 연결이 닿지 않는 회의로 좁히면 비어 있다
+        assertThat(around.at("/links").values()).isEmpty()
+    }
+
+    /** 다른 프로젝트의 회의로 좁히면 빈 결과가 「연결 없음」으로 읽힌다 — 없는 회의와 같게 거절한다. */
+    @Test
+    fun `회의 간 연결은 위임 밖 프로젝트와 다른 프로젝트의 회의를 없는 대상과 같게 거절한다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val elsewhere = fixtures.workspace(name = "다른 팀")
+        fixtures.member(elsewhere, f.user)
+        val theirProject = requireNotNull(fixtures.project(elsewhere).id)
+        val otherProjectMeeting = requireNotNull(fixtures.note(fixtures.project(f.workspace, "다른 프로젝트")).id)
+        val missing = TSID.Factory.getTsid().toString()
+        fun raw(vararg arguments: Pair<String, Any>) =
+            mcp.json(mcp.callTool(token, "list_meeting_links", mapOf(*arguments))).at("/result")
+
+        assertThat(raw("projectId" to theirProject)).isEqualTo(raw("projectId" to missing))
+        assertThat(raw("projectId" to f.projectId, "meetingId" to otherProjectMeeting))
+            .isEqualTo(raw("projectId" to f.projectId, "meetingId" to missing))
+        assertThat(raw("projectId" to missing).at("/content/0/text").asString()).isEqualTo("찾을 수 없습니다. 목록 도구로 다시 고르세요.")
     }
 
     private fun token(f: MemberWithNote): String = createAgentDelegationService(f.userId, f.workspaceId, "노트북").token
