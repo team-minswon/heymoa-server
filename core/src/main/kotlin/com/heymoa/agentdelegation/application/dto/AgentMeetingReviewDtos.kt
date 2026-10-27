@@ -1,8 +1,11 @@
 package com.heymoa.agentdelegation.application.dto
 
+import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.note.application.dto.NoteResult
+import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.shared.domain.CitationRole
 
 /** 외부 에이전트에게 보이는 회의 검토 상태. 화면에는 같은 판정이 없다 — 화면은 검토본을 통째로 준다. */
 enum class AgentMeetingReviewState {
@@ -48,3 +51,28 @@ class AgentMeetingReview(val state: AgentMeetingReviewState, private val review:
 
 /** `get_meeting` 의 결과. 노트 상세는 화면 노트 상세와 같은 조립이다. */
 data class AgentMeetingDetail(val note: NoteResult, val review: AgentMeetingReviewState)
+
+/** 회의록 항목의 근거 발화. 원문은 싣지 않는다 — `get_meeting_transcript(fromMs)` 로 읽는다. */
+data class AgentRecordEvidence(val segmentId: String, val atMs: Long, val role: CitationRole)
+
+/**
+ * 회의록 항목 하나. [inProject] 는 프로젝트 기억에 반영됐는가(`isProjectIncluded`)이고, [projectItemId] 는 반영됐을 때
+ * `get_project_item` 에 넘길 ID 다 — 할 일은 확정이 만든 프로젝트 할 일, 그 밖은 같은 ID 의 지식 노드다.
+ */
+data class AgentMeetingRecordItem(
+    val item: MeetingReviewItem,
+    val inProject: Boolean,
+    val projectItemId: String?,
+    val assignee: ResolvedAssignee?,
+    val evidence: List<AgentRecordEvidence>,
+)
+
+data class AgentMeetingRecordPage(
+    val meetingId: String,
+    val title: String,
+    val status: MeetingStatus,
+    val review: AgentMeetingReviewState,
+    val revision: Long?,
+    val items: List<AgentMeetingRecordItem>,
+    val hasMore: Boolean,
+)

@@ -1,9 +1,12 @@
 package com.heymoa.agentdelegation.presentation.mcp
 
+import com.heymoa.agentdelegation.application.GetAgentMeetingRecordService
 import com.heymoa.agentdelegation.application.GetAgentMeetingService
 import com.heymoa.agentdelegation.application.GetAgentMeetingTranscriptService
 import com.heymoa.agentdelegation.application.GetAgentMeetingsService
+import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
+import com.heymoa.shared.domain.ProposalKind
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -196,6 +199,88 @@ class MeetingTools(private val tools: McpToolFactory) {
         ToolOutput(structured, 1)
     }
 
+    @Bean
+    fun getMeetingRecordTool(getRecord: GetAgentMeetingRecordService): SyncToolSpecification = tools.readTool(
+        name = "get_meeting_record",
+        title = "회의록 항목",
+        description = "승인된 회의의 회의록 항목(결정·할 일·질문·쟁점 등)을 근거 발화 위치와 함께 돌려줍니다. 사람이 검토해 " +
+            "승인한 항목만 나오고(trust=REVIEWED), 검토 중인 회의는 review.state 만 주고 items 가 비어 있습니다. " +
+            "inProject=false 인 결정·할 일은 회의록에만 남기고 프로젝트 결정으로 올리지 않은 것입니다 — 현재 프로젝트 결정을 " +
+            "물으면 list_project_items 를 먼저 보세요. projectItemId 가 있으면 get_project_item 으로 지금 상태를 읽습니다. " +
+            "근거 원문은 evidence 의 atMs 를 get_meeting_transcript 의 fromMs 로 넘겨 읽습니다. 결과가 더 있으면 nextCursor 를 " +
+            "cursor 로 넘겨 이어 읽습니다.",
+        inputSchema = schema(
+            "meetingId" to ID,
+            "kind" to McpVocabulary.KIND,
+            "inProject" to mapOf(
+                "type" to "boolean",
+                "description" to "false 면 회의록에만 남긴 것만, true 면 프로젝트에 반영된 것만. 비우면 전부.",
+            ),
+            "limit" to LIMIT,
+            "cursor" to CURSOR,
+            required = listOf("meetingId"),
+        ),
+    ) { delegation, arguments ->
+        val meetingId = arguments["meetingId"] as String
+        val cursor = (arguments["cursor"] as String?)?.let(RecordCursor::parse)
+        val page = getRecord(
+            delegation.userId,
+            delegation.workspaceId,
+            meetingId,
+            GetAgentMeetingRecordService.Query(
+                kind = (arguments["kind"] as String?)?.let(ProposalKind::valueOf),
+                inProject = arguments["inProject"] as Boolean?,
+                limit = (arguments["limit"] as Number?)?.toInt() ?: 20,
+                afterRevision = cursor?.revision,
+                afterItemId = cursor?.itemId,
+            ),
+        )
+        val structured = buildMap {
+            put("meeting", mapOf("meetingId" to page.meetingId, "title" to page.title, "status" to page.status.name))
+            put(
+                "review",
+                buildMap {
+                    put("state", page.review.name)
+                    page.revision?.let { put("revision", it) }
+                },
+            )
+            put(
+                "items",
+                page.items.map { record ->
+                    val item = record.item
+                    buildMap {
+                        put("itemId", item.itemId)
+                        put("revision", item.revision)
+                        put("kind", item.kind.name)
+                        put("content", item.content)
+                        put("inProject", record.inProject)
+                        put("projectItemId", record.projectItemId)
+                        if (MeetingReviewItem.acceptsAssignee(item.kind)) {
+                            put("assignee", McpVocabulary.assignee(record.assignee))
+                            put("due", item.due?.toString())
+                        }
+                        put("edited", item.edited)
+                        put("trust", McpVocabulary.REVIEWED)
+                        put("source", mapOf("meetingId" to page.meetingId, "revisionBy" to "MEETING_APPROVAL"))
+                        put(
+                            "evidence",
+                            record.evidence.map {
+                                mapOf("segmentId" to it.segmentId, "atMs" to it.atMs, "role" to it.role.name)
+                            },
+                        )
+                    }
+                },
+            )
+            if (page.hasMore) {
+                put(
+                    "nextCursor",
+                    RecordCursor(checkNotNull(page.revision), page.items.last().item.itemId).encode(),
+                )
+            }
+        }
+        ToolOutput(structured, page.items.size)
+    }
+
     /**
      * 회의 목록의 이어 읽기 자리 — 정렬 축 (시각, ID). 시각은 µs 까지 저장돼 ISO 문자열 그대로 주고받는다.
      * 프로젝트에 묶는다 — 다른 프로젝트의 커서는 그 시각보다 최근 회의를 조용히 빼므로 형식 오류로 거절한다.
@@ -214,6 +299,27 @@ class MeetingTools(private val tools: McpToolFactory) {
                 } catch (_: DateTimeParseException) {
                     throw ProjectKnowledgePageInvalidException()
                 }
+            }
+        }
+    }
+
+    /**
+     * 회의록 항목의 이어 읽기 자리 — 검토판과 마지막 항목. 승인된 검토본은 바뀌지 않아 판이 다르면 노트가 지워졌다 다시 생긴
+     * 경우뿐이고, 서비스가 형식 오류와 같이 거절한다.
+     */
+    private data class RecordCursor(val revision: Long, val itemId: String) {
+        fun encode() = "$revision:$itemId"
+
+        companion object {
+            fun parse(value: String): RecordCursor {
+                val parts = value.split(':')
+                val revision = parts.getOrNull(0)?.toLongOrNull()
+                if (parts.size != 2 || revision == null ||
+                    parts[1].isEmpty()
+                ) {
+                    throw ProjectKnowledgePageInvalidException()
+                }
+                return RecordCursor(revision, parts[1])
             }
         }
     }

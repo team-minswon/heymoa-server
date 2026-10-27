@@ -3,12 +3,14 @@ package com.heymoa.agentdelegation.presentation.mcp
 import com.heymoa.agentdelegation.application.CreateAgentDelegationService
 import com.heymoa.agentdelegation.application.GetAgentMeetingTranscriptService
 import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.diarization.application.SegmentSpeakerAssignmentRepository
 import com.heymoa.diarization.domain.SegmentSpeakerAssignment
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.NoteParticipant
+import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -285,6 +287,109 @@ class MeetingToolsIT(
             .isTrue()
     }
 
+    /** APP-1269 뒤로 결정·할 일은 「프로젝트에 추가」가 기본 꺼짐이라, 회의록에만 남은 결정을 여기서만 읽는다. */
+    @Test
+    fun `승인된 회의록 항목이 프로젝트 반영 여부로 갈리고 반영 안 한 결정은 프로젝트 기억에 없다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val inProject = decision("결제 재시도는 세 번")
+        val recordOnly = decision("환불 정책은 다음 분기에", projectSelected = false)
+        val dropped = decision("회의록에서 뺀 결정", included = false)
+        fixtures.review(f, listOf(inProject, recordOnly, dropped))
+
+        val record = call(token, "get_meeting_record", "meetingId" to f.noteId).at("/result/structuredContent")
+        val projectDecisions = call(token, "list_project_items", "projectId" to f.projectId, "kind" to "DECISION")
+            .at("/result/structuredContent/items").values().map { it.at("/itemId").asString() }
+
+        assertThat(record.at("/review/state").asString()).isEqualTo("APPROVED")
+        val items = record.at("/items").values().associateBy { it.at("/itemId").asString() }
+        assertThat(items.keys).containsExactlyInAnyOrder(inProject.itemId, recordOnly.itemId)
+        assertThat(items.getValue(inProject.itemId).at("/inProject").asBoolean()).isTrue()
+        assertThat(items.getValue(inProject.itemId).at("/projectItemId").asString()).isEqualTo(inProject.itemId)
+        assertThat(items.getValue(recordOnly.itemId).at("/inProject").asBoolean()).isFalse()
+        assertThat(items.getValue(recordOnly.itemId).at("/projectItemId").isNull).isTrue()
+        assertThat(items.getValue(recordOnly.itemId).at("/trust").asString()).isEqualTo("REVIEWED")
+        assertThat(projectDecisions).contains(inProject.itemId).doesNotContain(recordOnly.itemId)
+
+        val onlyRecord = call(token, "get_meeting_record", "meetingId" to f.noteId, "inProject" to false)
+        assertThat(onlyRecord.at("/result/structuredContent/items").values().map { it.at("/itemId").asString() })
+            .containsExactly(recordOnly.itemId)
+    }
+
+    /** 사람이 아직 안 본 내용을 사실(`REVIEWED`)로 내보내지 않는다. */
+    @Test
+    fun `검토 중인 회의는 회의록 항목이 비고 검토 상태만 나온다`() {
+        val f = fixtures.memberWithNote()
+        fixtures.review(f, listOf(decision("아직 검토 중인 결정")), approved = false)
+
+        val record = call(token(f), "get_meeting_record", "meetingId" to f.noteId).at("/result/structuredContent")
+
+        assertThat(record.at("/review/state").asString()).isEqualTo("PENDING")
+        assertThat(record.at("/items").values()).isEmpty()
+        assertThat(record.at("/nextCursor").isMissingNode).isTrue()
+    }
+
+    /** 원문은 싣지 않고 위치만 준다. 그 위치로 전사를 열면 같은 발화가 나와야 근거를 따라갈 수 있다. */
+    @Test
+    fun `근거 발화의 atMs 로 전사를 열면 그 발화부터 나온다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        segment(session, f.noteId, 1, "앞선 이야기", 1_000)
+        val cited = segment(session, f.noteId, 2, "세 번까지 재시도합시다", 812_340)
+        val item = decision("결제 재시도는 세 번").copy(citations = listOf(ReviewCitation(cited, CitationRole.SUPPORTS)))
+        fixtures.review(f, listOf(item))
+
+        val evidence = call(token, "get_meeting_record", "meetingId" to f.noteId)
+            .at("/result/structuredContent/items/0/evidence/0")
+        val transcript = call(
+            token,
+            "get_meeting_transcript",
+            "meetingId" to f.noteId,
+            "fromMs" to evidence.at("/atMs").asLong(),
+        )
+
+        assertThat(evidence.at("/segmentId").asString()).isEqualTo(cited)
+        assertThat(evidence.at("/atMs").asLong()).isEqualTo(812_340)
+        assertThat(evidence.at("/role").asString()).isEqualTo("SUPPORTS")
+        assertThat(
+            transcript.at("/result/structuredContent/transcript/segments/0/segmentId").asString(),
+        ).isEqualTo(cited)
+    }
+
+    @Test
+    fun `회의록 항목을 이어 읽으면 빠짐도 겹침도 없고 반영된 할 일은 프로젝트 할 일 ID 로 잇는다`() {
+        val f = fixtures.memberWithNote()
+        val token = token(f)
+        val decisions = listOf(decision("첫째"), decision("둘째"), decision("셋째"))
+        fixtures.review(f, decisions)
+        val taskNote = fixtures.note(f.project)
+        val task = requireNotNull(fixtures.task(f.projectId).id)
+        fixtures.approvedTaskItem(f, task, null, note = taskNote)
+
+        val first = call(token, "get_meeting_record", "meetingId" to f.noteId, "limit" to 2)
+        val second = call(
+            token,
+            "get_meeting_record",
+            "meetingId" to f.noteId,
+            "limit" to 2,
+            "cursor" to first.at("/result/structuredContent/nextCursor").asString(),
+        )
+        val taskItem = call(token, "get_meeting_record", "meetingId" to requireNotNull(taskNote.id))
+            .at("/result/structuredContent/items/0")
+
+        val ids = (
+            first.at("/result/structuredContent/items").values() +
+                second.at("/result/structuredContent/items").values()
+            )
+            .map { it.at("/itemId").asString() }
+        assertThat(ids).containsExactly(*decisions.map { it.itemId }.toTypedArray())
+        assertThat(second.at("/result/structuredContent/nextCursor").isMissingNode).isTrue()
+        assertThat(taskItem.at("/kind").asString()).isEqualTo("ACTION_ITEM")
+        assertThat(taskItem.at("/projectItemId").asString()).isEqualTo(task)
+        assertThat(taskItem.has("assignee")).isTrue()
+    }
+
     /** 같은 사람이 속한 다른 워크스페이스도 위임 밖이다 — 노트 접근 확인은 멤버인지만 보므로 도구가 따로 묶는다. */
     @Test
     fun `위임 밖 회의와 프로젝트는 없는 대상과 같은 응답이다`() {
@@ -302,10 +407,14 @@ class MeetingToolsIT(
         val noList = call(token, "list_meetings", "projectId" to missing)
         val otherMeeting = call(token, "get_meeting", "meetingId" to theirMeeting)
         val noMeeting = call(token, "get_meeting", "meetingId" to missing)
+        val otherRecord = call(token, "get_meeting_record", "meetingId" to theirMeeting)
+        val noRecord = call(token, "get_meeting_record", "meetingId" to missing)
 
         assertThat(otherTranscript.at("/result")).isEqualTo(noTranscript.at("/result"))
         assertThat(otherMeeting.at("/result")).isEqualTo(noMeeting.at("/result"))
         assertThat(noMeeting.at("/result/isError").asBoolean()).isTrue()
+        assertThat(otherRecord.at("/result")).isEqualTo(noRecord.at("/result"))
+        assertThat(noRecord.at("/result/isError").asBoolean()).isTrue()
         assertThat(otherList.at("/result")).isEqualTo(noList.at("/result"))
         assertThat(noTranscript.at("/result/content/0/text").asString()).isEqualTo("찾을 수 없습니다. 목록 도구로 다시 고르세요.")
     }
