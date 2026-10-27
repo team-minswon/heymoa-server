@@ -12,6 +12,12 @@ internal object McpVocabulary {
     const val AI_PROPOSAL = "AI_PROPOSAL"
 
     /**
+     * `source.revisionBy` 에서 회의 확정이 쓴 판. 나머지 값(`MEMBER`·`AGENT_CHAT`·`EXTERNAL_AGENT`)은 할 일 판 이력의 변경
+     * 경로 이름 그대로다(APP-1461).
+     */
+    const val MEETING_APPROVAL = "MEETING_APPROVAL"
+
+    /**
      * 항목 종류 선택지. 프로젝트 기억과 회의록 항목이 같은 선택지를 쓴다. `AGENDA` 는 뺐다 — 안건의 정본은 노트 안건(APP-925)이고
      * 프로젝트 기억에는 실측 0개였다(APP-1460). 안건은 `list_meeting_agendas` 로 읽는다.
      */

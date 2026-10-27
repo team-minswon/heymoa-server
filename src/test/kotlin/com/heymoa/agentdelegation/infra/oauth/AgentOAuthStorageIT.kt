@@ -1,5 +1,6 @@
 package com.heymoa.agentdelegation.infra.oauth
 
+import com.heymoa.agentdelegation.domain.AgentOAuthScopes
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
@@ -46,7 +47,7 @@ class AgentOAuthStorageIT(
         val found = requireNotNull(clients.findByClientId(client.clientId))
         assertThat(found.id).isEqualTo(client.id)
         assertThat(found.redirectUris).containsExactly("http://127.0.0.1/callback")
-        assertThat(found.scopes).containsExactly(AgentOAuthEndpoints.SCOPE)
+        assertThat(found.scopes).containsExactly(AgentOAuthScopes.READ)
         assertThat(found.clientAuthenticationMethods).containsExactly(ClientAuthenticationMethod.NONE)
         assertThat(found.clientSettings.isRequireProofKey).isTrue()
         assertThat(found.clientIdIssuedAt).isEqualTo(client.clientIdIssuedAt)
@@ -65,7 +66,7 @@ class AgentOAuthStorageIT(
             .authorizationUri("http://localhost:8080/oauth2/authorize")
             .clientId(client.clientId)
             .redirectUri("http://127.0.0.1:53682/callback")
-            .scopes(setOf(AgentOAuthEndpoints.SCOPE))
+            .scopes(setOf(AgentOAuthScopes.READ))
             .state("agent-state")
             .additionalParameters(mapOf("code_challenge" to "c", "code_challenge_method" to "S256"))
             .build()
@@ -197,7 +198,7 @@ class AgentOAuthStorageIT(
                     accessToken,
                     now,
                     now.plusSeconds(3600),
-                    setOf(AgentOAuthEndpoints.SCOPE),
+                    setOf(AgentOAuthScopes.READ),
                 ),
             )
             .build()
@@ -210,7 +211,7 @@ class AgentOAuthStorageIT(
         .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
         .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
         .redirectUri("http://127.0.0.1/callback")
-        .scope(AgentOAuthEndpoints.SCOPE)
+        .scope(AgentOAuthScopes.READ)
         .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(true).build())
         .build()
 }

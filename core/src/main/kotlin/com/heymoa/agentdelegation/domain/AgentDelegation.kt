@@ -31,6 +31,11 @@ class AgentDelegation private constructor(
      * 종류를 보이려고 여기 둔다. 한 번 정하면 바뀌지 않는다.
      */
     val credentialKind: AgentCredentialKind,
+    /**
+     * 에이전트가 맡긴 사람 이름으로 할 일을 만들고 고쳐도 되는가(APP-1461). 연결할 때 사람이 고르고 바뀌지 않는다 — 바꾸려면
+     * 새로 연결한다. 허용해도 읽기·쓰기 범위는 맡긴 사람의 그 시점 권한을 넘지 못한다.
+     */
+    val allowsTaskChanges: Boolean,
 ) {
     /** 화면의 「최근 사용」. 쓴 적이 없으면 null 이다. [TOUCH_INTERVAL] 보다 촘촘하게는 갱신하지 않는다. */
     var lastUsedAt: Instant? = lastUsedAt
@@ -82,6 +87,7 @@ class AgentDelegation private constructor(
             name: String,
             now: Instant,
             credentialKind: AgentCredentialKind,
+            allowsTaskChanges: Boolean = false,
         ): AgentDelegation {
             val trimmed = name.trim()
             require(trimmed.isNotEmpty() && trimmed.length <= MAX_NAME_LENGTH)
@@ -97,6 +103,7 @@ class AgentDelegation private constructor(
                 Instant.EPOCH,
                 Instant.EPOCH,
                 credentialKind,
+                allowsTaskChanges,
             )
         }
 
@@ -113,6 +120,7 @@ class AgentDelegation private constructor(
             createdAt: Instant,
             updatedAt: Instant,
             credentialKind: AgentCredentialKind,
+            allowsTaskChanges: Boolean,
         ): AgentDelegation = AgentDelegation(
             id,
             userId,
@@ -125,6 +133,7 @@ class AgentDelegation private constructor(
             createdAt,
             updatedAt,
             credentialKind,
+            allowsTaskChanges,
         )
     }
 }

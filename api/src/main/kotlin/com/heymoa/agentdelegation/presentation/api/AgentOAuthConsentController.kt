@@ -44,7 +44,12 @@ class AgentOAuthConsentController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @Valid @RequestBody request: ApproveAgentOAuthConsentRequest,
     ): ResponseEntity<AppResponse<AgentOAuthConsentRedirectResponse>> {
-        val redirectUri = approveAgentOAuthConsentService(principal.userId, request.state, request.workspaceId)
+        val redirectUri = approveAgentOAuthConsentService(
+            principal.userId,
+            request.state,
+            request.workspaceId,
+            request.allowTaskChanges,
+        )
         return ResponseEntity.ok(AppResponse.success(AgentOAuthConsentRedirectResponse(redirectUri)))
     }
 

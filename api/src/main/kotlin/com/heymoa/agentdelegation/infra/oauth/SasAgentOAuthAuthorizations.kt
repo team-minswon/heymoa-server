@@ -1,5 +1,6 @@
 package com.heymoa.agentdelegation.infra.oauth
 
+import com.heymoa.agentdelegation.application.ActiveOAuthAccessToken
 import com.heymoa.agentdelegation.application.AgentOAuthAuthorizations
 import com.heymoa.agentdelegation.application.PendingAgentOAuthConsent
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
@@ -64,8 +65,8 @@ class SasAgentOAuthAuthorizations(
         )
     }
 
-    override fun approve(consent: PendingAgentOAuthConsent, userId: String): String {
-        val result = authenticate(consent, userId, consent.scopes)
+    override fun approve(consent: PendingAgentOAuthConsent, userId: String, scopes: Set<String>): String {
+        val result = authenticate(consent, userId, scopes)
         val code = requireNotNull(result.authorizationCode) { "SAS 동의 처리가 인가 코드 없이 끝났다" }
         return redirect(requireNotNull(result.redirectUri), result.state) {
             queryParam(OAuth2ParameterNames.CODE, code.tokenValue)
@@ -87,11 +88,12 @@ class SasAgentOAuthAuthorizations(
         error("SAS 동의 처리가 scope 없는 동의를 거절하지 않았다")
     }
 
-    override fun findActiveAuthorizationId(accessToken: String, now: Instant): String? {
+    override fun findActiveAccessToken(accessToken: String, now: Instant): ActiveOAuthAccessToken? {
         val authorization = authorizationService.findByToken(accessToken, OAuth2TokenType.ACCESS_TOKEN) ?: return null
         val token = authorization.accessToken ?: return null
         val expiresAt = token.token.expiresAt ?: return null
-        return authorization.id.takeIf { !token.isInvalidated && now.isBefore(expiresAt) }
+        if (token.isInvalidated || !now.isBefore(expiresAt)) return null
+        return ActiveOAuthAccessToken(authorization.id, token.token.scopes)
     }
 
     /** SAS 가 요청을 찾지 못하면(그사이 다른 탭에서 끝났거나 정리됐다) 없는 요청으로 본다. */

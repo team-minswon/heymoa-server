@@ -21,6 +21,7 @@ import com.heymoa.project.application.dto.WorkspaceTaskFilter
 import com.heymoa.project.application.dto.WorkspaceTaskPage
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.support.docs.ASSIGNEE_IMAGE
 import com.heymoa.support.docs.AbstractDocsTest
@@ -266,6 +267,7 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
                 due,
                 null,
                 member,
+                ProjectTaskChangeSource.EXTERNAL_AGENT,
                 Instant.parse(DocsFixtures.OCCURRED_AT.toString()),
             ),
         )
@@ -486,6 +488,19 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
             nullable = true,
             contractRequired = true,
         ),
+        fieldWithPath("$prefix.changeSource")
+            .description(
+                "이 판을 누가 바꿨나. MEMBER 는 멤버가 화면에서, AGENT_CHAT 은 앱 안 에이전트가 멤버의 승인을 받아, " +
+                    "EXTERNAL_AGENT 는 외부 에이전트 연결이 changedBy 의 이름으로. 회의 확정이 만든 판이면 null",
+            )
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                example = ProjectTaskChangeSource.EXTERNAL_AGENT.name,
+                enumValues = ProjectTaskChangeSource.entries.map { it.name },
+                contractRequired = true,
+            ),
         instantField("$prefix.changedAt", "이 판을 저장한 시각"),
     )
 

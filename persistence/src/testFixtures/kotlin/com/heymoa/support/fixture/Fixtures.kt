@@ -481,12 +481,14 @@ class Fixtures(
         assignee: com.heymoa.analysis.domain.Assignee? = null,
         approvalVersion: Long = 1,
         due: java.time.LocalDate? = null,
+        changeSource: ProjectTaskChangeSource = ProjectTaskChangeSource.MEMBER,
+        delegationId: String? = null,
     ): ProjectTask {
         val task = projectKnowledgeRepository.saveTask(
             ProjectTask.create(projectId, content, taskStatus, assignee, due),
         )
         val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it, approvalVersion) }
-            ?: ProjectTaskRevision.byChange(ProjectTaskChangeSource.MEMBER, task, changedBy, approvalVersion)
+            ?: ProjectTaskRevision.byChange(changeSource, task, changedBy, approvalVersion, delegationId)
         projectKnowledgeRepository.saveTaskRevision(revision)
         return task
     }
@@ -611,6 +613,10 @@ class Fixtures(
     /** 할 일 [taskId] 의 판마다 저장된 변경 경로(`change_source`)를 판 순서로 읽습니다. 조회 API 가 내주지 않는 열입니다. */
     fun changeSources(taskId: String): List<String?> =
         taskRevisions.findAll().filter { it.taskId == taskId }.sortedBy { it.revision }.map { it.changeSource?.name }
+
+    /** 할 일 판마다 남은 위임 id. 외부 에이전트가 만든 판에만 있다(APP-1461). */
+    fun revisionDelegations(taskId: String): List<String?> =
+        taskRevisions.findAll().filter { it.taskId == taskId }.sortedBy { it.revision }.map { it.delegationId }
 
     /** `workspace → ADMIN 관리자 → [userId] 에게 보낸 초대 → 그 초대 알림`. 알림이 가리킬 초대를 함께 만듭니다. */
     fun invitationNotification(userId: String): Notification {

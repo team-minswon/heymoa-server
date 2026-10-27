@@ -109,6 +109,7 @@ class WorkspaceAgentAccessControllerDocsTest : AbstractDocsTest() {
                     delegationId = DELEGATION_ID,
                     name = "Claude Code",
                     credentialKind = AgentCredentialKind.OAUTH,
+                    allowsTaskChanges = false,
                     userId = DocsFixtures.OTHER_MEMBER_ID,
                     userName = DELEGATOR_NAME,
                     createdAt = CREATED_AT,
@@ -137,6 +138,9 @@ class WorkspaceAgentAccessControllerDocsTest : AbstractDocsTest() {
                                         "연결 이름. 개인 토큰은 맡긴 사람이 지은 이름, OAuth 는 에이전트가 스스로 등록한 이름이다",
                                     )
                                     .docsField(JsonFieldType.STRING, example = "Claude Code"),
+                                fieldWithPath("data.delegations[].allowTaskChanges")
+                                    .description("에이전트가 할 일을 만들고 고쳐도 되는가. 연결할 때 맡긴 사람이 정했다")
+                                    .docsField(JsonFieldType.BOOLEAN, example = false),
                                 fieldWithPath("data.delegations[].credentialKind")
                                     .description("연결 자격 종류. 개인 토큰으로 만든 연결과 OAuth 동의로 만든 연결이 있다")
                                     .docsField(

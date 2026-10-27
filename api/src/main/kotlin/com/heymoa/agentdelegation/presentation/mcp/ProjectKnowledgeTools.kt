@@ -36,7 +36,7 @@ import java.time.format.DateTimeParseException
  * 같은 사실이 나간다. 답의 조립은 에이전트가 한다(PRO-54 PRD 「정한 것」 2).
  *
  * **결과마다 출처와 신뢰 등급을 붙인다.** 출처는 프로젝트·항목(판)·회의, 그리고 지금 판을 누가 썼나(`revisionBy` —
- * 회의 승인인가 멤버인가)다. 신뢰 등급은 모두 `REVIEWED` 다. 제품 정의(`model.md` 「근거와 신뢰 등급」)의 세 등급
+ * 회의 승인·멤버·에이전트 채팅·외부 에이전트)다. 신뢰 등급은 모두 `REVIEWED` 다. 제품 정의(`model.md` 「근거와 신뢰 등급」)의 세 등급
  * 「잠정 분류·AI 제안·사람 검토 결과」 가운데, 프로젝트 지식은 회의 승인으로만 들어오고 할 일은 그 뒤 멤버가 화면에서 고칠 수
  * 있으니 모두 사람의 결과다. 회의 승인인지 멤버가 고친 것인지는 등급이 아니라 `revisionBy` 로 가른다 — 멤버가 고친 할 일에
  * 회의를 출처로 붙여도 지금 내용을 그 회의의 승인으로 읽지 않게. AI 가 만든 개념 요약은 이 도구들에 넣지 않았다.
@@ -428,9 +428,12 @@ class ProjectKnowledgeTools(private val tools: McpToolFactory, private val sourc
         ),
     )
 
-    /** 지금 판을 쓴 쪽. 노드는 동결된 확정본이라 늘 회의 승인이고, 할 일만 멤버가 화면에서 고칠 수 있다. */
+    /**
+     * 지금 판을 쓴 쪽. 노드는 동결된 확정본이라 늘 회의 승인이고, 할 일만 멤버·에이전트 채팅·외부 에이전트가 고칠 수 있다
+     * (APP-1461 — 전에는 셋을 모두 `MEMBER` 로 냈다).
+     */
     private fun revisionBy(itemId: String, found: KnowledgeSources) =
-        if (itemId in found.memberRevisedTaskIds) "MEMBER" else "MEETING_APPROVAL"
+        found.taskRevisedBy[itemId]?.name ?: McpVocabulary.MEETING_APPROVAL
 
     private fun taskState(status: KnowledgeTaskStatus?, assignee: ResolvedAssignee?, due: LocalDate?) = mapOf(
         "status" to status?.name,
