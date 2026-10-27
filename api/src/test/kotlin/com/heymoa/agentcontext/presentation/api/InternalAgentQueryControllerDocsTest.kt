@@ -84,6 +84,7 @@ import com.heymoa.support.docs.assigneeFields
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.dueField
+import com.heymoa.support.docs.externalAgentChangeFields
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
@@ -2171,6 +2172,7 @@ class InternalAgentQueryControllerDocsTest : AbstractDocsTest() {
                 example = "OPEN",
             ),
         *assigneeFields("data.tasks[].assignee", "기존 규칙으로 해석한 담당자"), dueField("data.tasks[].due"),
+        *externalAgentChangeFields("data.tasks[].externalAgentChange"),
     )
     private fun number(path: String, description: String, example: Int) = fieldWithPath(path)
         .description(description)

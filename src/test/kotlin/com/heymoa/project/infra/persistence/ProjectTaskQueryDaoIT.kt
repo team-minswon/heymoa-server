@@ -257,4 +257,24 @@ class ProjectTaskQueryDaoIT(
         assertThat(revisions[0].connection?.name).isEqualTo("노트북의 Claude Code")
         assertThat(revisions[1].connection).isNull()
     }
+
+    @Test
+    fun `목록은 지금 판이 외부 에이전트 변경인 할 일에만 연결 이름을 싣고 멤버가 고치면 뺀다`() {
+        val f = fixtures.memberWithNote()
+        val connection = fixtures.oauthDelegation(f.userId, f.workspaceId, name = "노트북의 Claude Code")
+        val byAgent = agentTask(f.projectId, f.userId, requireNotNull(connection.id))
+        val revised = agentTask(f.projectId, f.userId, requireNotNull(connection.id))
+        memberRevises(f.projectId, revised, f.userId, "멤버가 고친 할 일")
+        val byMember = requireNotNull(fixtures.task(f.projectId, "멤버가 만든 할 일").id)
+
+        val inProject = tasks.tasks(f.projectId).associateBy { it.taskId }
+        val inWorkspace = tasks.workspaceTaskPage(f.workspaceId, all, null, null).tasks.associateBy { it.taskId }
+
+        listOf(inProject, inWorkspace).forEach { found ->
+            assertThat(found.getValue(byAgent).externalAgentChange?.connectionName).isEqualTo("노트북의 Claude Code")
+            assertThat(found.getValue(byAgent).externalAgentChange?.changedAt).isNotNull()
+            assertThat(found.getValue(revised).externalAgentChange).isNull()
+            assertThat(found.getValue(byMember).externalAgentChange).isNull()
+        }
+    }
 }

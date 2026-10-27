@@ -5,6 +5,7 @@ import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.project.application.ProjectTaskQueryDao
+import com.heymoa.project.application.dto.ExternalAgentChange
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
 import com.heymoa.project.application.dto.TaskChangeConnection
@@ -32,6 +33,9 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
     ProjectTaskQueryDao {
     private val task = projectTask
     private val revision = projectTaskRevision
+
+    /** 목록이 읽는 할 일의 지금 판. 이력을 읽는 [revision] 과 같은 표라 별칭을 따로 둔다. */
+    private val current = QProjectTaskRevisionEntity("currentRevision")
 
     override fun tasks(projectId: String): List<ProjectTaskResult> = tasksWhere(task.projectId.eq(projectId))
 
@@ -186,9 +190,19 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         limit: Int? = null,
         order: Array<OrderSpecifier<*>> = arrayOf(task.id.asc()),
     ): List<ProjectTaskResult> {
-        val select = query.select(task, project.name, project.workspaceId)
+        // 지금 판(`(task_id, revision)` 유일)과 그 판의 연결을 왼쪽 조인해, 외부 에이전트가 쓴 판인지 한 쿼리로 안다
+        val select = query.select(
+            task,
+            project.name,
+            project.workspaceId,
+            current.changeSource,
+            current.createdAt,
+            delegation.name,
+        )
             .from(task)
             .join(project).on(project.id.eq(task.projectId))
+            .leftJoin(current).on(current.taskId.eq(task.id), current.revision.eq(task.revision))
+            .leftJoin(delegation).on(delegation.id.eq(current.delegationId))
             .where(*condition)
             .orderBy(*order)
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
@@ -197,7 +211,10 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         val resolved = assignees.resolve(tasks.mapNotNull { it.assignee }, rows.firstOrNull()?.get(project.workspaceId))
         return rows.mapNotNull { row ->
             val found = row.get(task)?.toDomain() ?: return@mapNotNull null
-            ProjectTaskResult.from(found, row.get(project.name).orEmpty(), resolved)
+            val agentChange = row.get(current.createdAt)
+                ?.takeIf { row.get(current.changeSource) == ProjectTaskChangeSource.EXTERNAL_AGENT }
+                ?.let { ExternalAgentChange(row.get(delegation.name), it) }
+            ProjectTaskResult.from(found, row.get(project.name).orEmpty(), resolved, agentChange)
         }
     }
 

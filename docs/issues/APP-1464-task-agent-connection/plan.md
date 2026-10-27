@@ -10,7 +10,7 @@
 
 | 관점 | 물은 것 | 답 |
 |---|---|---|
-| 계약 | 발행한 약속과 어긋나나 | 응답 필드 둘이 는다(선택·nullable). 경로는 그대로다. **`ProjectTaskResponse` 는 web 목록뿐 아니라 앱 안 에이전트 내부 경로(`InternalProjectAgentController`·`AgentTaskCandidatesResponse`)도 같이 쓴다** — 같은 필드가 그쪽에도 실린다. ai 는 모르는 필드를 무시한다(pydantic extra 허용, 계약 README §3). 그 두 DocsTest 의 응답 필드 문서도 같이 고친다 |
+| 계약 | 발행한 약속과 어긋나나 | 응답 필드 둘이 는다(선택·nullable). 경로는 그대로다. **`ProjectTaskResponse` 는 web 목록뿐 아니라 앱 안 에이전트 내부 경로(`InternalProjectAgentController`·`AgentTaskCandidatesResponse`)도 같이 쓴다** — 같은 필드가 그쪽에도 실린다. ai 는 모르는 필드를 무시한다(pydantic extra 허용, 계약 README §3). 이력 응답(`ProjectTaskRevisionResponse`)도 앱 안 에이전트의 이력 읽기가 같이 써서 `connection` 이 그쪽에도 실린다. 그 DocsTest 들의 응답 필드 문서도 같이 고치고, 두 필드의 문서는 api 시험 지원 코드 `TaskChangeDocumentation` 한곳에 둔다 |
 | 실측 | 근거 숫자 | 목록 쿼리에 왼쪽 조인 둘이 는다. 판 이력 표는 `(task_id, revision)` 유일 인덱스가 있어 지금 판 한 행을 인덱스로 찾는다. 재지 않았다 |
 | 경계 | 호출자·테스트 더블 | `ProjectTaskResult`·`ProjectTaskRevisionResult` 를 직접 만드는 테스트(DocsTest 셋)는 새 필드를 기본값 null 로 두면 그대로 컴파일된다 |
 | 되돌리기 | 복구 비용 | 읽기 응답 필드만 는다. revert 로 원상복구 |
