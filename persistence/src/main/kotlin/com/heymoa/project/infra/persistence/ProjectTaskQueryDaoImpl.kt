@@ -7,10 +7,12 @@ import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.project.application.ProjectTaskQueryDao
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
+import com.heymoa.project.application.dto.TaskChangeConnection
 import com.heymoa.project.application.dto.TaskStatusCounts
 import com.heymoa.project.application.dto.WorkspaceTaskCursor
 import com.heymoa.project.application.dto.WorkspaceTaskFilter
 import com.heymoa.project.application.dto.WorkspaceTaskPage
+import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.querydsl.core.types.OrderSpecifier
@@ -19,6 +21,7 @@ import com.querydsl.core.types.dsl.CaseBuilder
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import com.heymoa.agentdelegation.infra.persistence.QAgentDelegationEntity.Companion.agentDelegationEntity as delegation
 import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEntity as project
 import com.heymoa.project.infra.persistence.QProjectTaskEntity.Companion.projectTaskEntity as projectTask
 import com.heymoa.project.infra.persistence.QProjectTaskRevisionEntity.Companion.projectTaskRevisionEntity as projectTaskRevision
@@ -215,6 +218,26 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         val revisions = rows.map { it.toDomain() }
         val workspaceId = query.select(project.workspaceId).from(project).where(project.id.eq(projectId)).fetchOne()
         val resolved = assignees.resolve(revisions.mapNotNull { it.assignee }, workspaceId)
-        return revisions.map { ProjectTaskRevisionResult.from(it, resolved) }
+        val connections = connections(
+            revisions.filter {
+                it.changeSource == ProjectTaskChangeSource.EXTERNAL_AGENT
+            }.mapNotNull { it.delegationId },
+        )
+        return revisions.map { ProjectTaskRevisionResult.from(it, resolved, it.delegationId?.let(connections::get)) }
+    }
+
+    /**
+     * 판을 바꾼 연결의 이름. 판 이력은 연결에 외래 키가 없어(APP-1461) 연결 행이 없으면 빠진다 — 워크스페이스 삭제로 함께 지워진
+     * 경우뿐이고 그때는 할 일도 없다. 회수된 연결은 행이 남아 이름이 나온다.
+     */
+    private fun connections(delegationIds: List<String>): Map<String, TaskChangeConnection> {
+        if (delegationIds.isEmpty()) return emptyMap()
+        return query.select(delegation.id, delegation.name).from(delegation)
+            .where(delegation.id.`in`(delegationIds.distinct()))
+            .fetch()
+            .associate { row ->
+                val id = requireNotNull(row.get(delegation.id))
+                id to TaskChangeConnection(id, requireNotNull(row.get(delegation.name)))
+            }
     }
 }

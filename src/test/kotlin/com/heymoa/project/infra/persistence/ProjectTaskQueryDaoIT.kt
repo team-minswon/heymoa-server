@@ -5,9 +5,12 @@ import com.heymoa.diarization.application.SpeakerAssignmentRepository
 import com.heymoa.diarization.domain.SpeakerAssignment
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.domain.NoteParticipant
+import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.application.ProjectTaskQueryDao
 import com.heymoa.project.application.dto.WorkspaceTaskCursor
 import com.heymoa.project.application.dto.WorkspaceTaskFilter
+import com.heymoa.project.domain.ProjectTaskChangeSource
+import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -30,6 +33,7 @@ class ProjectTaskQueryDaoIT(
     private val segments: TranscriptSegmentRepository,
     private val participants: NoteParticipantRepository,
     private val labels: SpeakerAssignmentRepository,
+    private val knowledge: ProjectKnowledgeRepository,
 ) : AbstractIntegrationTest() {
     private val all = WorkspaceTaskFilter()
     private fun d(day: Int) = LocalDate.of(2026, 10, day)
@@ -217,5 +221,40 @@ class ProjectTaskQueryDaoIT(
         ).containsExactly("내 것 기한 전")
         assertThat(found(WorkspaceTaskFilter(projectId = ops, status = KnowledgeTaskStatus.COMPLETED)))
             .containsExactly("내 것 완료")
+    }
+
+    /** 외부 에이전트가 만든 할 일(판 1)과, 그 뒤 멤버가 [content] 로 고친 판. */
+    private fun agentTask(projectId: String, userId: String, delegationId: String): String {
+        val task = fixtures.task(
+            projectId,
+            "에이전트가 만든 할 일",
+            changedBy = userId,
+            changeSource = ProjectTaskChangeSource.EXTERNAL_AGENT,
+            delegationId = delegationId,
+        )
+        return requireNotNull(task.id)
+    }
+
+    private fun memberRevises(projectId: String, taskId: String, userId: String, content: String) {
+        val task = requireNotNull(knowledge.findTask(projectId, taskId))
+        task.revise(task.revision, task.values().copy(content = content))
+        val saved = knowledge.saveTask(task)
+        knowledge.saveTaskRevision(ProjectTaskRevision.byChange(ProjectTaskChangeSource.MEMBER, saved, userId, 1))
+    }
+
+    @Test
+    fun `이력 판에 외부 에이전트가 바꾼 판만 연결 이름이 실린다`() {
+        val f = fixtures.memberWithNote()
+        val connection = fixtures.oauthDelegation(f.userId, f.workspaceId, name = "노트북의 Claude Code")
+        val taskId = agentTask(f.projectId, f.userId, requireNotNull(connection.id))
+        memberRevises(f.projectId, taskId, f.userId, "멤버가 고친 할 일")
+
+        val revisions = tasks.revisions(f.projectId, taskId)
+
+        assertThat(revisions.map { it.changeSource })
+            .containsExactly(ProjectTaskChangeSource.EXTERNAL_AGENT, ProjectTaskChangeSource.MEMBER)
+        assertThat(revisions[0].connection?.delegationId).isEqualTo(connection.id)
+        assertThat(revisions[0].connection?.name).isEqualTo("노트북의 Claude Code")
+        assertThat(revisions[1].connection).isNull()
     }
 }

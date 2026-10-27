@@ -14,6 +14,7 @@ import com.heymoa.project.application.UpdateProjectTaskService
 import com.heymoa.project.application.dto.CreateProjectTaskCommand
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
+import com.heymoa.project.application.dto.TaskChangeConnection
 import com.heymoa.project.application.dto.TaskStatusCounts
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.application.dto.WorkspaceTaskCursor
@@ -269,12 +270,14 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
                 member,
                 ProjectTaskChangeSource.EXTERNAL_AGENT,
                 Instant.parse(DocsFixtures.OCCURRED_AT.toString()),
+                TaskChangeConnection(DELEGATION_ID, CONNECTION_NAME),
             ),
         )
 
         mockMvc.perform(get("$task/revisions", workspace, project, taskId).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.revisions[0].changedBy").value(member))
+            .andExpect(jsonPath("$.data.revisions[0].connection.name").value(CONNECTION_NAME))
             .andDo(
                 document(
                     identifier = "getProjectTaskRevisions_Success",
@@ -502,7 +505,30 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
                 contractRequired = true,
             ),
         instantField("$prefix.changedAt", "이 판을 저장한 시각"),
+        fieldWithPath("$prefix.connection")
+            .description("외부 에이전트(EXTERNAL_AGENT)가 바꾼 판이면 그 연결. 그 밖의 판이거나 연결 행이 없으면 null")
+            .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = true),
+        tsidField(
+            "$prefix.connection.delegationId",
+            "연결의 13자리 TSID",
+            DELEGATION_ID,
+            optional = true,
+            contractRequired = true,
+        ),
+        connectionNameField("$prefix.connection.name"),
     )
+
+    /** 연결 이름은 연결을 만든 사람이 붙인다(OAuth 는 등록 클라이언트 이름). 회수된 연결도 이름이 나온다. */
+    private fun connectionNameField(path: String): FieldDescriptor = fieldWithPath(path)
+        .description("연결을 만든 사람이 붙인 이름. 회수된 연결도 나온다")
+        .docsField(
+            JsonFieldType.STRING,
+            optional = true,
+            contractRequired = true,
+            example = CONNECTION_NAME,
+            minLength = 1,
+            maxLength = 50,
+        )
 
     private fun workspaceTaskParameters(): List<ParameterDescriptor> = listOf(
         parameterWithName("status").description("이 상태만. 보내지 않으면 모든 상태")
@@ -602,4 +628,9 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
 
     private fun validUpdateRequest() = """{"revision":1,"content":"배포 체크리스트를 만든다","taskStatus":"COMPLETED",""" +
         """"assignee":{"type":"USER","id":"$member"},"due":"2026-09-18"}"""
+
+    private companion object {
+        const val DELEGATION_ID = "0HZX2K7M9Q4BD"
+        const val CONNECTION_NAME = "노트북의 Claude Code"
+    }
 }
