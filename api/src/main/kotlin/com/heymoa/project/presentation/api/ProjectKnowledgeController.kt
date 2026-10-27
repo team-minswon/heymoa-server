@@ -2,10 +2,12 @@ package com.heymoa.project.presentation.api
 
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
+import com.heymoa.project.application.GetMeetingRecordChangesService
 import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.ReadProjectConceptSummaryService
+import com.heymoa.project.presentation.api.dto.MeetingRecordChangesResponse
 import com.heymoa.project.presentation.api.dto.ProjectConceptSummaryResponse
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeChangeCursorCodec
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeChangesResponse
@@ -33,6 +35,7 @@ class ProjectKnowledgeController(
     private val expandRelations: ExpandProjectKnowledgeRelationsService,
     private val readSummary: ReadProjectConceptSummaryService,
     private val getChanges: GetProjectKnowledgeChangesService,
+    private val getRecordChanges: GetMeetingRecordChangesService,
 ) {
     @GetMapping("/internal/v1/projects/{projectId}/knowledge/items")
     fun list(
@@ -98,5 +101,29 @@ class ProjectKnowledgeController(
             limit,
         )
         return ResponseEntity.ok(AppResponse.success(ProjectKnowledgeChangesResponse.from(result)))
+    }
+
+    /**
+     * 승인 판 [since] 뒤에 승인된 회의록 전용 결정·할 일입니다(APP-1459). 매개변수·커서·충돌은 [changes] 와 같습니다.
+     * 처음 따라잡을 때는 0 을 줍니다.
+     */
+    @GetMapping("/internal/v1/projects/{projectId}/meeting-records/changes")
+    fun meetingRecordChanges(
+        @PathVariable projectId: String,
+        @RequestParam workspaceId: String,
+        @RequestParam requestedBy: String,
+        @RequestParam @Min(0) since: Long,
+        @RequestParam(required = false) @Pattern(regexp = ProjectKnowledgeChangeCursorCodec.PATTERN) cursor: String?,
+        @RequestParam(defaultValue = "100") @Min(1) @Max(500) limit: Int,
+    ): ResponseEntity<AppResponse<MeetingRecordChangesResponse>> {
+        val result = getRecordChanges(
+            requestedBy,
+            workspaceId,
+            projectId,
+            since,
+            cursor?.let(ProjectKnowledgeChangeCursorCodec::decode),
+            limit,
+        )
+        return ResponseEntity.ok(AppResponse.success(MeetingRecordChangesResponse.from(result)))
     }
 }

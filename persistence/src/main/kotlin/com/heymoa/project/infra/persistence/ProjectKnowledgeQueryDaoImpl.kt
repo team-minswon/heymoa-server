@@ -6,10 +6,12 @@ import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.analysis.infra.persistence.QMeetingReviewItemEntity
 import com.heymoa.analysis.infra.persistence.QReviewCitationEmbeddable
 import com.heymoa.analysis.infra.persistence.projectIncluded
+import com.heymoa.analysis.infra.persistence.recordOnly
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
 import com.heymoa.project.application.dto.KnowledgeChange
 import com.heymoa.project.application.dto.KnowledgeSources
+import com.heymoa.project.application.dto.MeetingRecordChange
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
@@ -149,6 +151,37 @@ class ProjectKnowledgeQueryDaoImpl(
         }
         return (nodes + tasks + deleted).distinctBy { it.itemId }.sortedBy { it.itemId }.take(limit)
     }
+
+    override fun meetingRecordChanges(
+        projectId: String,
+        since: Long,
+        after: String?,
+        limit: Int,
+    ): List<MeetingRecordChange> = query.select(node, meetingReview.noteId, meetingApproval.approvalVersion)
+        .from(meetingReview).join(meetingReview.records, node)
+        .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+        .where(
+            meetingApproval.projectId.eq(projectId),
+            meetingApproval.approvalVersion.gt(since),
+            node.recordOnly(),
+            after?.let { node.itemId.gt(it) },
+        )
+        .orderBy(node.itemId.asc()).limit(limit.toLong()).fetch()
+        .map { row ->
+            // 인용은 항목 엔티티의 컬렉션이다 — 배치 조회로 쪽마다 몇 번에 나눠 실린다
+            val item = requireNotNull(row.get(node)).toDomain()
+            MeetingRecordChange(
+                itemId = item.itemId,
+                revision = item.revision,
+                noteId = requireNotNull(row.get(meetingReview.noteId)),
+                approvalVersion = requireNotNull(row.get(meetingApproval.approvalVersion)),
+                kind = item.kind,
+                content = item.content,
+                assignee = item.assignee,
+                due = item.due,
+                evidence = item.citations.map { it.segmentId }.sorted(),
+            )
+        }
 
     override fun unversionedCeiling(projectId: String, current: Long): Long {
         val revision = projectTaskRevision

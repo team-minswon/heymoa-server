@@ -4,6 +4,7 @@ import com.heymoa.analysis.application.dto.KnowledgeNodeOrigin
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.project.application.dto.KnowledgeChange
 import com.heymoa.project.application.dto.KnowledgeSources
+import com.heymoa.project.application.dto.MeetingRecordChange
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
@@ -46,6 +47,13 @@ interface ProjectKnowledgeQueryDao {
      * 판이나 끝낸 확정의 판이, 할 일은 판 이력의 승인 판이 [since] 보다 크면 나옵니다. [since] 가 null 이면 모든 항목입니다.
      */
     fun changes(projectId: String, since: Long?, after: String?, limit: Int): List<KnowledgeChange>
+
+    /**
+     * 승인 판 [since] 뒤에 승인된 회의록 전용 항목(포함 · 결정·할 일 · 프로젝트 반영 안 함, APP-1459)을 ID 오름차순으로 `after`
+     * 다음부터 `limit` 개 냅니다. 검토본은 승인 뒤 바뀌지 않아 승인 판만 봅니다. 노트가 지워진 승인의 항목은 검토본과 함께 사라져
+     * 나오지 않습니다.
+     */
+    fun meetingRecordChanges(projectId: String, since: Long, after: String?, limit: Int): List<MeetingRecordChange>
 
     /**
      * 승인 판 칼럼이 없는 사람의 할 일 판이 놓일 수 있는 가장 높은 판입니다. 그런 판이 없으면 0 입니다. 그 판들은 칼럼이 생긴
