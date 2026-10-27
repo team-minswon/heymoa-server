@@ -40,7 +40,12 @@ class AgentDelegationController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @Valid @RequestBody request: CreateAgentDelegationRequest,
     ): ResponseEntity<AppResponse<CreatedAgentDelegationResponse>> {
-        val result = createAgentDelegationService(principal.userId, request.workspaceId, request.name)
+        val result = createAgentDelegationService(
+            principal.userId,
+            request.workspaceId,
+            request.name,
+            request.allowTaskChanges,
+        )
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(AppResponse.success(CreatedAgentDelegationResponse.from(result)))
     }

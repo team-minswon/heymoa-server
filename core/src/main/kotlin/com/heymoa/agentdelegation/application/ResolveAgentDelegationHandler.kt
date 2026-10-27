@@ -52,7 +52,12 @@ class ResolveAgentDelegationHandler(
         val delegation = checkNotNull(delegationRepository.findById(credential.delegationId))
         if (!delegation.isActive(now)) return null
         workspaceMemberRepository.findByWorkspaceIdAndUserId(delegation.workspaceId, delegation.userId) ?: return null
-        return ActiveAgentDelegation(requireNotNull(delegation.id), delegation.userId, delegation.workspaceId)
+        return ActiveAgentDelegation(
+            requireNotNull(delegation.id),
+            delegation.userId,
+            delegation.workspaceId,
+            delegation.allowsTaskChanges,
+        )
     }
 
     private fun credentialOf(rawToken: String, now: Instant): AgentCredential? = when {

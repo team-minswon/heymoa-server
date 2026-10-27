@@ -4,6 +4,7 @@ import com.heymoa.agentdelegation.application.AgentOAuthRefreshHandler
 import com.heymoa.agentdelegation.application.AgentOAuthRegistrationLimitHandler
 import com.heymoa.agentdelegation.application.AgentOAuthStorageRepository
 import com.heymoa.agentdelegation.application.AgentTokenCodec
+import com.heymoa.agentdelegation.domain.AgentOAuthScopes
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
 import com.heymoa.agentdelegation.infra.oauth.AgentOAuthTokenGenerator
 import com.heymoa.agentdelegation.infra.oauth.DigestOAuth2AuthorizationStore
@@ -227,7 +228,7 @@ class AgentOAuthSecurityConfig(
                 }
                 if (!AgentOAuthClientRules.isRegistrableScope(
                         registration.scopes.orEmpty(),
-                        AgentOAuthEndpoints.SCOPE,
+                        AgentOAuthScopes.ALL,
                     )
                 ) {
                     throw registrationError("invalid_client_metadata", "scope")
@@ -245,8 +246,9 @@ class AgentOAuthSecurityConfig(
             }
 
     /**
-     * 인가 요청에 scope 가 없으면 `mcp:read` 로 채운다. scope 는 선택 파라미터인데, SAS 는 비어 있으면 빈 채로 저장하고
-     * 동의 화면에도 빈 scope 를 넘긴다. 받을 수 있는 scope 가 이것 하나라 클라이언트마다 등록 값을 찾지 않는다.
+     * 인가 요청에 scope 가 없으면 받을 수 있는 범위 전부(`mcp:read`·`mcp:write`)로 채운다. scope 는 선택 파라미터인데, SAS 는
+     * 비어 있으면 빈 채로 저장하고 동의 화면에도 빈 scope 를 넘긴다. 등록 클라이언트는 모두 두 범위를 받으므로 클라이언트마다
+     * 등록 값을 찾지 않는다. 쓰기를 실제로 허락할지는 동의 화면에서 사람이 정한다(APP-1461).
      */
     private fun defaultScope(delegate: AuthenticationConverter) = AuthenticationConverter { request ->
         val converted = delegate.convert(request)
@@ -257,7 +259,7 @@ class AgentOAuthSecurityConfig(
                 converted.principal as Authentication,
                 converted.redirectUri,
                 converted.state,
-                setOf(AgentOAuthEndpoints.SCOPE),
+                AgentOAuthScopes.ALL,
                 converted.additionalParameters,
             )
         } else {
@@ -265,13 +267,16 @@ class AgentOAuthSecurityConfig(
         }
     }
 
-    /** 등록한 클라이언트는 scope `mcp:read` 하나, PKCE 필수, 동의 필수다. 토큰 수명·형식은 APP-886·887 이 정한다. */
+    /**
+     * 등록한 클라이언트는 scope `mcp:read`·`mcp:write` 둘(APP-1461), PKCE 필수, 동의 필수다. 등록에서 하나만 요청해도 둘을 준다 —
+     * 범위는 인가 요청과 동의가 정한다. 토큰 수명·형식은 APP-886·887 이 정한다.
+     */
     private fun toRegisteredClient(registration: OAuth2ClientRegistration): RegisteredClient {
         val base = requireNotNull(REGISTRATION_CONVERTER.convert(registration))
         return RegisteredClient.from(base)
             .scopes {
                 it.clear()
-                it.add(AgentOAuthEndpoints.SCOPE)
+                it.addAll(AgentOAuthScopes.ALL)
             }
             .clientSettings(
                 ClientSettings.withSettings(base.clientSettings.settings)
@@ -303,7 +308,8 @@ class AgentOAuthSecurityConfig(
         setProtectedResourceMetadataCustomizer { metadata ->
             metadata.resource(endpoints.resource)
                 .authorizationServer(endpoints.issuer)
-                .scope(AgentOAuthEndpoints.SCOPE)
+                .scope(AgentOAuthScopes.READ)
+                .scope(AgentOAuthScopes.WRITE)
                 .resourceName("HeyMoa")
                 .tlsClientCertificateBoundAccessTokens(false)
         }

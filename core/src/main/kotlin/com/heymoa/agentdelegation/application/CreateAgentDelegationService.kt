@@ -32,13 +32,25 @@ class CreateAgentDelegationService(
      * 외부 에이전트 끄기도 같은 락을 잡고 회수하므로, 허용 여부도 락 뒤에 본다(APP-939).
      */
     @Transactional
-    operator fun invoke(userId: String, workspaceId: String, name: String): CreatedAgentDelegationResult {
+    operator fun invoke(
+        userId: String,
+        workspaceId: String,
+        name: String,
+        allowTaskChanges: Boolean = false,
+    ): CreatedAgentDelegationResult {
         val workspace = workspaceMemberChangeHandler.lock(workspaceId)
         workspaceAccessHandler.requireMember(workspaceId, userId)
         if (!workspace.agentAccessAllowed) throw AgentAccessDisabledException()
         val now = clock.instant()
         val delegation = delegationRepository.save(
-            AgentDelegation.create(userId, workspaceId, name, now, AgentCredentialKind.PERSONAL_TOKEN),
+            AgentDelegation.create(
+                userId,
+                workspaceId,
+                name,
+                now,
+                AgentCredentialKind.PERSONAL_TOKEN,
+                allowTaskChanges,
+            ),
         )
         val delegationId = requireNotNull(delegation.id)
         val issued = tokenCodec.issue()
@@ -46,10 +58,11 @@ class CreateAgentDelegationService(
             AgentCredential.personalToken(delegationId, issued.digest, issued.hint),
         )
         log.info(
-            "외부 에이전트 위임 생성 완료: userId={}, workspaceId={}, delegationId={}",
+            "외부 에이전트 위임 생성 완료: userId={}, workspaceId={}, delegationId={}, allowTaskChanges={}",
             userId,
             workspaceId,
             delegationId,
+            allowTaskChanges,
         )
         return CreatedAgentDelegationResult(
             delegation = AgentDelegationResult.from(delegation, workspace.name, credential, now),

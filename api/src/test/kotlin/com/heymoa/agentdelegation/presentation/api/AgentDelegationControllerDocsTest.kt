@@ -66,10 +66,10 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `외부 에이전트 연결을 만들면 토큰 원문을 한 번만 돌려준다`() {
         every {
-            createAgentDelegationService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID, CONNECTION_NAME)
+            createAgentDelegationService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID, CONNECTION_NAME, true)
         } returns CreatedAgentDelegationResult(delegationResult(), TOKEN)
 
-        performCreate(CONNECTION_NAME)
+        performCreate(CONNECTION_NAME, allowTaskChanges = true)
             .andExpect(status().isCreated)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.data.token").value(TOKEN))
@@ -94,7 +94,7 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) {
-            createAgentDelegationService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID, CONNECTION_NAME)
+            createAgentDelegationService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID, CONNECTION_NAME, true)
         }
     }
 
@@ -115,13 +115,13 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 0) { createAgentDelegationService(any(), any(), any()) }
+        verify(exactly = 0) { createAgentDelegationService(any(), any(), any(), any()) }
     }
 
     @Test
     @WithMockMember
     fun `멤버가 아닌 워크스페이스로 연결을 만들면 워크스페이스를 찾을 수 없다고 응답한다`() {
-        every { createAgentDelegationService(any(), any(), any()) } throws WorkspaceNotFoundException()
+        every { createAgentDelegationService(any(), any(), any(), any()) } throws WorkspaceNotFoundException()
 
         performCreate(CONNECTION_NAME)
             .andExpect(status().isNotFound)
@@ -141,7 +141,7 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `외부 에이전트가 꺼진 워크스페이스로 연결을 만들면 막혀 있다고 응답한다`() {
-        every { createAgentDelegationService(any(), any(), any()) } throws AgentAccessDisabledException()
+        every { createAgentDelegationService(any(), any(), any(), any()) } throws AgentAccessDisabledException()
 
         performCreate(CONNECTION_NAME)
             .andExpect(status().isForbidden)
@@ -359,12 +359,19 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
 
     private fun usagesDelegationIdParameter() = tsidParameter("delegationId", "내역을 볼 연결의 13자리 TSID", DELEGATION_ID)
 
-    private fun performCreate(name: String) = mockMvc.perform(
+    private fun performCreate(name: String, allowTaskChanges: Boolean? = null) = mockMvc.perform(
         post("/v1/agent-delegations")
             .contentType(MediaType.APPLICATION_JSON)
             .accept(MediaType.APPLICATION_JSON)
             .content(
-                objectMapper.writeValueAsString(mapOf("workspaceId" to DocsFixtures.WORKSPACE_ID, "name" to name)),
+                objectMapper.writeValueAsString(
+                    mapOf(
+                        "workspaceId" to DocsFixtures.WORKSPACE_ID,
+                        "name" to name,
+                        "allowTaskChanges" to allowTaskChanges,
+                    )
+                        .filterValues { it != null },
+                ),
             ),
     )
 
@@ -393,6 +400,9 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
                 minLength = 1,
                 maxLength = AgentDelegation.MAX_NAME_LENGTH,
             ),
+        fieldWithPath("allowTaskChanges")
+            .description("에이전트가 내 이름으로 할 일을 만들고 고쳐도 되는가. 안 보내면 거짓이고, 만든 뒤에는 바꿀 수 없다")
+            .docsField(JsonFieldType.BOOLEAN, optional = true, example = true),
     )
 
     /**
@@ -414,6 +424,9 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
                 enumValues = AgentCredentialKind.entries.map { it.name },
                 example = AgentCredentialKind.PERSONAL_TOKEN.name,
             ),
+        fieldWithPath("${prefix}allowTaskChanges")
+            .description("에이전트가 할 일을 만들고 고쳐도 되는가. 연결할 때 정하고 바뀌지 않는다")
+            .docsField(JsonFieldType.BOOLEAN, example = true),
         fieldWithPath("${prefix}tokenHint")
             .description("개인 토큰 앞자리. 어느 토큰인지 알아보는 용도이고 원문을 다시 만들 수 없다. OAuth 연결은 null")
             .docsField(JsonFieldType.STRING, nullable = true, example = TOKEN_HINT),
@@ -476,6 +489,7 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
         workspaceId = DocsFixtures.WORKSPACE_ID,
         workspaceName = DocsFixtures.WORKSPACE_NAME,
         credentialKind = AgentCredentialKind.PERSONAL_TOKEN,
+        allowsTaskChanges = true,
         tokenHint = TOKEN_HINT,
         status = AgentDelegationStatus.ACTIVE,
         createdAt = CREATED_AT,

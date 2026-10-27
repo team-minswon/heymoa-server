@@ -1,7 +1,7 @@
 package com.heymoa.agentdelegation.application
 
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
-import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
+import com.heymoa.agentdelegation.domain.AgentOAuthScopes
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.oauth.AgentOAuthTestClient
@@ -24,7 +24,7 @@ class GetAgentOAuthConsentServiceIT(
 
         assertThat(consent.clientName).isEqualTo("Claude Code (heymoa)")
         assertThat(consent.redirectHost).isEqualTo("127.0.0.1")
-        assertThat(consent.scopes).containsExactly(AgentOAuthEndpoints.SCOPE)
+        assertThat(consent.scopes).containsExactly(AgentOAuthScopes.READ)
     }
 
     @Test

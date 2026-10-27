@@ -11,12 +11,12 @@ interface AgentOAuthAuthorizations {
     fun findPendingConsent(state: String, userId: String): PendingAgentOAuthConsent?
 
     /**
-     * 허락한다. SAS 동의 처리가 state·주체·클라이언트를 다시 검사하고 인가 코드를 만들어 기록에 저장한다. 그사이 요청이
+     * [scopes] 를 허락한다. 요청한 범위의 부분집합이어야 한다 — 부르는 쪽이 고른다. SAS 동의 처리가 state·주체·클라이언트를 다시 검사하고 인가 코드를 만들어 기록에 저장한다. 그사이 요청이
      * 사라졌으면 [com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException] 이다.
      *
      * @return 인가 코드와 에이전트의 state 를 붙인 돌아갈 주소
      */
-    fun approve(consent: PendingAgentOAuthConsent, userId: String): String
+    fun approve(consent: PendingAgentOAuthConsent, userId: String, scopes: Set<String>): String
 
     /** 거절한다. SAS 가 인가 기록을 지우고, `error=access_denied` 를 붙인 돌아갈 주소를 돌려준다. */
     fun deny(consent: PendingAgentOAuthConsent, userId: String): String

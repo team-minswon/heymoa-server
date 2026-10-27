@@ -64,8 +64,8 @@ class SasAgentOAuthAuthorizations(
         )
     }
 
-    override fun approve(consent: PendingAgentOAuthConsent, userId: String): String {
-        val result = authenticate(consent, userId, consent.scopes)
+    override fun approve(consent: PendingAgentOAuthConsent, userId: String, scopes: Set<String>): String {
+        val result = authenticate(consent, userId, scopes)
         val code = requireNotNull(result.authorizationCode) { "SAS 동의 처리가 인가 코드 없이 끝났다" }
         return redirect(requireNotNull(result.redirectUri), result.state) {
             queryParam(OAuth2ParameterNames.CODE, code.tokenValue)

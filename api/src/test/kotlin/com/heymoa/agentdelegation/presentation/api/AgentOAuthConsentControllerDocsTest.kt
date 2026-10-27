@@ -9,7 +9,8 @@ import com.heymoa.agentdelegation.application.GetAgentOAuthConsentService
 import com.heymoa.agentdelegation.application.PendingAgentOAuthConsent
 import com.heymoa.agentdelegation.application.exception.AgentAccessDisabledException
 import com.heymoa.agentdelegation.application.exception.AgentOAuthRequestNotFoundException
-import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
+import com.heymoa.agentdelegation.application.exception.AgentOAuthWriteScopeNotRequestedException
+import com.heymoa.agentdelegation.domain.AgentOAuthScopes
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -74,7 +75,7 @@ class AgentOAuthConsentControllerDocsTest : AbstractDocsTest() {
                                     .docsField(JsonFieldType.STRING, example = REDIRECT_HOST),
                                 fieldWithPath("data.scopes")
                                     .description("요청한 범위. 지금은 읽기 하나다")
-                                    .docsField(JsonFieldType.ARRAY, example = listOf(AgentOAuthEndpoints.SCOPE)),
+                                    .docsField(JsonFieldType.ARRAY, example = AgentOAuthScopes.ALL.toList()),
                             ).toTypedArray(),
                         ),
                     ),
@@ -108,10 +109,10 @@ class AgentOAuthConsentControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `허락하면 위임을 만들고 인가 코드를 실은 돌아갈 주소를 돌려준다`() {
         every {
-            approveAgentOAuthConsentService(DocsFixtures.MEMBER_ID, STATE, DocsFixtures.WORKSPACE_ID)
+            approveAgentOAuthConsentService(DocsFixtures.MEMBER_ID, STATE, DocsFixtures.WORKSPACE_ID, true)
         } returns APPROVED_REDIRECT
 
-        performApprove(DocsFixtures.WORKSPACE_ID)
+        performApprove(DocsFixtures.WORKSPACE_ID, allowTaskChanges = true)
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.redirectUri").value(APPROVED_REDIRECT))
             .andDo(
@@ -126,7 +127,7 @@ class AgentOAuthConsentControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) {
-            approveAgentOAuthConsentService(DocsFixtures.MEMBER_ID, STATE, DocsFixtures.WORKSPACE_ID)
+            approveAgentOAuthConsentService(DocsFixtures.MEMBER_ID, STATE, DocsFixtures.WORKSPACE_ID, true)
         }
     }
 
@@ -147,13 +148,14 @@ class AgentOAuthConsentControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 0) { approveAgentOAuthConsentService(any(), any(), any()) }
+        verify(exactly = 0) { approveAgentOAuthConsentService(any(), any(), any(), any()) }
     }
 
     @Test
     @WithMockMember
     fun `없거나 끝났거나 남의 인가 요청을 허락하면 찾을 수 없다고 응답한다`() {
-        every { approveAgentOAuthConsentService(any(), any(), any()) } throws AgentOAuthRequestNotFoundException()
+        every { approveAgentOAuthConsentService(any(), any(), any(), any()) } throws
+            AgentOAuthRequestNotFoundException()
 
         performApprove(DocsFixtures.WORKSPACE_ID)
             .andExpect(status().isNotFound)
@@ -173,7 +175,7 @@ class AgentOAuthConsentControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `멤버가 아닌 워크스페이스로 허락하면 워크스페이스를 찾을 수 없다고 응답한다`() {
-        every { approveAgentOAuthConsentService(any(), any(), any()) } throws WorkspaceNotFoundException()
+        every { approveAgentOAuthConsentService(any(), any(), any(), any()) } throws WorkspaceNotFoundException()
 
         performApprove(DocsFixtures.WORKSPACE_ID)
             .andExpect(status().isNotFound)
@@ -193,7 +195,7 @@ class AgentOAuthConsentControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `외부 에이전트가 꺼진 워크스페이스로 허락하면 막혀 있다고 응답하고 요청은 남는다`() {
-        every { approveAgentOAuthConsentService(any(), any(), any()) } throws AgentAccessDisabledException()
+        every { approveAgentOAuthConsentService(any(), any(), any(), any()) } throws AgentAccessDisabledException()
 
         performApprove(DocsFixtures.WORKSPACE_ID)
             .andExpect(status().isForbidden)
@@ -201,6 +203,27 @@ class AgentOAuthConsentControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "approveAgentOAuthConsent_AgentAccessDisabledException",
+                    resourceDetails = approveResource(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        requestFields(approveRequestFields()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `쓰기 범위를 요청하지 않은 인가에 할 일 변경을 허용하면 잘못된 요청을 응답한다`() {
+        every { approveAgentOAuthConsentService(any(), any(), any(), any()) } throws
+            AgentOAuthWriteScopeNotRequestedException()
+
+        performApprove(DocsFixtures.WORKSPACE_ID, allowTaskChanges = true)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "approveAgentOAuthConsent_AgentOAuthWriteScopeNotRequestedException",
                     resourceDetails = approveResource(Schema("AppErrorResponse")),
                     snippets = arrayOf(
                         requestFields(approveRequestFields()),
@@ -256,11 +279,16 @@ class AgentOAuthConsentControllerDocsTest : AbstractDocsTest() {
         get("/v1/agent-oauth/consent").queryParam("state", STATE).accept(MediaType.APPLICATION_JSON),
     )
 
-    private fun performApprove(workspaceId: String) = mockMvc.perform(
+    private fun performApprove(workspaceId: String, allowTaskChanges: Boolean? = null) = mockMvc.perform(
         post("/v1/agent-oauth/consent/approve")
             .contentType(MediaType.APPLICATION_JSON)
             .accept(MediaType.APPLICATION_JSON)
-            .content(objectMapper.writeValueAsString(mapOf("state" to STATE, "workspaceId" to workspaceId))),
+            .content(
+                objectMapper.writeValueAsString(
+                    mapOf("state" to STATE, "workspaceId" to workspaceId, "allowTaskChanges" to allowTaskChanges)
+                        .filterValues { it != null },
+                ),
+            ),
     )
 
     private fun performDeny() = mockMvc.perform(
@@ -307,6 +335,12 @@ class AgentOAuthConsentControllerDocsTest : AbstractDocsTest() {
     private fun approveRequestFields(): List<FieldDescriptor> = listOf(
         stateField(),
         tsidField("workspaceId", "맡길 워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID),
+        fieldWithPath("allowTaskChanges")
+            .description(
+                "에이전트가 내 이름으로 할 일을 만들고 고쳐도 되는가. 안 보내면 거짓이고 읽기만 허락한다. 참이면 쓰기 범위" +
+                    "(`mcp:write`)도 허락한다 — 에이전트가 그 범위를 요청하지 않았으면 400 이다",
+            )
+            .docsField(JsonFieldType.BOOLEAN, optional = true, example = true),
     )
 
     private fun denyRequestFields(): List<FieldDescriptor> = listOf(stateField())
@@ -325,7 +359,7 @@ class AgentOAuthConsentControllerDocsTest : AbstractDocsTest() {
         clientId = "CtH-od-kweF28aFEedOlHnU5ntH3XSC5vUzp51k-p_k",
         clientName = CLIENT_NAME,
         redirectHost = REDIRECT_HOST,
-        scopes = setOf(AgentOAuthEndpoints.SCOPE),
+        scopes = AgentOAuthScopes.ALL,
     )
 
     companion object {

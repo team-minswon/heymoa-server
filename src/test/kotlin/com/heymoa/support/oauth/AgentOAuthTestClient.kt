@@ -1,7 +1,7 @@
 package com.heymoa.support.oauth
 
 import com.heymoa.agentdelegation.application.AgentTokenCodec
-import com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints
+import com.heymoa.agentdelegation.domain.AgentOAuthScopes
 import com.heymoa.auth.application.TokenProvider
 import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.support.fixture.Fixtures
@@ -70,7 +70,7 @@ class AgentOAuthTestClient(
         .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
         .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
         .redirectUri(redirectUri)
-        .scope(AgentOAuthEndpoints.SCOPE)
+        .scopes { it.addAll(AgentOAuthScopes.ALL) }
         .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(true).build())
         .build()
         .also(clients::save)
@@ -94,7 +94,7 @@ class AgentOAuthTestClient(
             value,
             tokenExpiresAt.minus(Duration.ofHours(1)),
             tokenExpiresAt,
-            setOf(AgentOAuthEndpoints.SCOPE),
+            setOf(AgentOAuthScopes.READ),
         )
         val principal = UsernamePasswordAuthenticationToken.authenticated(userId, null, emptyList())
         val issued = OAuth2Authorization.withRegisteredClient(client)
@@ -125,7 +125,7 @@ class AgentOAuthTestClient(
         redirectUri: String = CALLBACK,
         challenge: String? = CHALLENGE,
         method: String = "S256",
-        scope: String? = AgentOAuthEndpoints.SCOPE,
+        scope: String? = AgentOAuthScopes.READ,
         resource: String? = RESOURCE,
         state: String = AGENT_STATE,
     ): String = buildList {
