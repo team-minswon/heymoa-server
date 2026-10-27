@@ -13,6 +13,7 @@ import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
+import com.heymoa.workspace.application.CreateWorkspaceGuestService
 import com.heymoa.workspace.application.DeleteWorkspaceGuestService
 import com.heymoa.workspace.application.GetWorkspaceGuestsService
 import com.heymoa.workspace.application.LinkWorkspaceGuestService
@@ -78,6 +79,11 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
             "임시 참여자의 이름을 고친다. 같은 행의 이름만 바뀌므로 참석자 연결과 화자 지정은 그대로 유지된다. " +
                 "ADMIN만 부를 수 있고, 같은 이름의 임시 참여자를 허용한다(만들 때와 같다). " +
                 "이름은 앞뒤 공백을 지우고 1~100자여야 하며, 응답은 목록 항목과 같은 모양이다."
+        const val CREATE_SUMMARY = "워크스페이스 임시 참여자 생성"
+        const val CREATE_DESCRIPTION =
+            "계정 없는 임시 참여자를 어느 회의에도 붙이지 않고 만든다. 멤버 누구나 부를 수 있고(회의의 참여자 추가와 같은 권한), " +
+                "같은 이름의 임시 참여자를 허용한다. 이름은 앞뒤 공백을 지우고 1~100자여야 하며, 응답은 목록 항목과 같은 모양이고 " +
+                "noteCount 는 0이다. 회의에 넣으면서 만들려면 /v1/notes/{noteId}/participants/guests 를 쓴다."
         const val DELETE_SUMMARY = "워크스페이스 임시 참여자 삭제"
         const val DELETE_DESCRIPTION =
             "임시 참여자를 지운다. **되돌릴 수 없다** - 그 사람의 회의 참여 기록과 거기 붙어 있던 화자 연결이 함께 사라진다. " +
@@ -86,6 +92,9 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
 
     @Autowired
     private lateinit var getWorkspaceGuestsService: GetWorkspaceGuestsService
+
+    @Autowired
+    private lateinit var createWorkspaceGuestService: CreateWorkspaceGuestService
 
     @Autowired
     private lateinit var renameWorkspaceGuestService: RenameWorkspaceGuestService
@@ -255,6 +264,70 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `회의 없이 임시 참여자를 만들고 만든 항목을 돌려준다`() {
+        every {
+            createWorkspaceGuestService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID, DocsFixtures.GUEST_NAME)
+        } returns WorkspaceGuestProjection(
+            guestId = DocsFixtures.GUEST_ID,
+            displayName = DocsFixtures.GUEST_NAME,
+            noteCount = 0,
+            createdAt = DocsFixtures.OCCURRED_AT,
+        )
+
+        performCreate(renameBody(DocsFixtures.GUEST_NAME))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.data.guestId").value(DocsFixtures.GUEST_ID))
+            .andExpect(jsonPath("$.data.noteCount").value(0))
+            .andDo(
+                document(
+                    identifier = "createWorkspaceGuest_Success",
+                    resourceDetails = createResource(Schema("WorkspaceGuestResponse")),
+                    snippets = arrayOf(
+                        pathParameters(workspaceIdParameter()),
+                        requestFields(createRequestField()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                tsidField("data.guestId", "임시 참여자의 13자리 TSID", DocsFixtures.GUEST_ID),
+                                fieldWithPath("data.displayName")
+                                    .description("저장된 임시 참여자 이름")
+                                    .docsField(JsonFieldType.STRING, example = DocsFixtures.GUEST_NAME),
+                                fieldWithPath("data.noteCount")
+                                    .description("이 임시 참여자가 참여자로 들어가 있는 회의 수. 방금 만들어 0이다")
+                                    .docsField(JsonFieldType.NUMBER, example = 0, format = "int64", minimum = 0),
+                                instantField("data.createdAt", "임시 참여자가 만들어진 시각"),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `빈 이름이나 상한을 넘는 이름으로는 임시 참여자를 만들지 않는다`() {
+        performCreate(renameBody(" "))
+            .andExpect(status().isBadRequest)
+            .andDo(createErrorDocument("BadRequest"))
+        performCreate(
+            renameBody("가".repeat(WorkspaceGuest.MAX_DISPLAY_NAME_LENGTH + 1)),
+        ).andExpect(status().isBadRequest)
+
+        verify(exactly = 0) { createWorkspaceGuestService(any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버가 아니면 임시 참여자를 만들 수 없다`() {
+        every { createWorkspaceGuestService(any(), any(), any()) } throws WorkspaceNotFoundException()
+
+        performCreate(renameBody(DocsFixtures.GUEST_NAME))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+            .andDo(createErrorDocument("WorkspaceNotFoundException"))
+    }
+
+    @Test
+    @WithMockMember
     fun `임시 참여자 이름을 바꾸고 바뀐 항목을 돌려준다`() {
         every {
             renameWorkspaceGuestService(
@@ -344,6 +417,38 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
 
     private fun renameBody(displayName: String): String =
         objectMapper.writeValueAsString(mapOf("displayName" to displayName))
+
+    private fun performCreate(body: String): ResultActions = mockMvc.perform(
+        post("/v1/workspaces/{workspaceId}/guests", DocsFixtures.WORKSPACE_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .accept(MediaType.APPLICATION_JSON)
+            .content(body),
+    )
+
+    private fun createErrorDocument(suffix: String) = document(
+        identifier = "createWorkspaceGuest_$suffix",
+        resourceDetails = createResource(Schema("AppErrorResponse")),
+        snippets = arrayOf(
+            pathParameters(workspaceIdParameter()),
+            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+        ),
+    )
+
+    private fun createResource(responseSchema: Schema): ResourceSnippetDetails = resourceDetails()
+        .tag("Workspaces")
+        .summary(CREATE_SUMMARY)
+        .description(CREATE_DESCRIPTION)
+        .requestSchema(Schema("CreateWorkspaceGuestRequest"))
+        .responseSchema(responseSchema)
+
+    private fun createRequestField(): FieldDescriptor = fieldWithPath("displayName")
+        .description("새 임시 참여자 이름. 앞뒤 공백과 제어문자는 저장 전에 정리된다")
+        .docsField(
+            JsonFieldType.STRING,
+            example = DocsFixtures.GUEST_NAME,
+            minLength = 1,
+            maxLength = WorkspaceGuest.MAX_DISPLAY_NAME_LENGTH,
+        )
 
     private fun performRename(body: String): ResultActions = mockMvc.perform(
         patch(

@@ -177,6 +177,7 @@ import com.heymoa.workspace.application.AddWorkspaceTermService
 import com.heymoa.workspace.application.AddWorkspaceTermsService
 import com.heymoa.workspace.application.CancelWorkspaceInvitationService
 import com.heymoa.workspace.application.ChangeWorkspaceMemberRoleService
+import com.heymoa.workspace.application.CreateWorkspaceGuestService
 import com.heymoa.workspace.application.CreateWorkspaceInvitationService
 import com.heymoa.workspace.application.CreateWorkspaceService
 import com.heymoa.workspace.application.DeclineWorkspaceInvitationService
@@ -270,6 +271,7 @@ import tools.jackson.databind.ObjectMapper
         CreateNoteService::class,
         CreateProjectService::class,
         CreateProjectTaskService::class,
+        CreateWorkspaceGuestService::class,
         CreateWorkspaceInvitationService::class,
         CreateWorkspaceService::class,
         DeclineWorkspaceInvitationService::class,
