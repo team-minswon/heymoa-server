@@ -84,6 +84,26 @@ class InterruptOpenTranscriptionSessionHandler(
     }
 
     /**
+     * 만료된 READY 를 닫고 회의를 일시정지로 돌린다. 붙기 전이라 남은 소리는 없지만, 같은 노트를 보는 다른 기기는 녹음 중으로
+     * 보고 있으므로 멈춘 것을 알린다. 만료 뒤 늦게 붙으려는 부착과 워치독이 이 한 길로 닫는다. 새 시작의 걷어 내기는 곧 새
+     * 세션으로 회의를 다시 진행 중으로 돌리므로 알리지 않고 [interrupt] 를 바로 부른다.
+     */
+    fun expireReady(note: Note, session: TranscriptionSession, closedAt: Instant) {
+        require(session.isReadyExpired(closedAt)) { "만료된 READY 세션만 닫습니다." }
+        interrupt(note, session, TranscriptionSessionEndReason.READY_TIMEOUT, closedAt)
+        eventPublisher.publishEvent(
+            NoteRecordingStoppedEvent(
+                requireNotNull(note.id) { "저장된 노트 ID가 없습니다." },
+                requireNotNull(session.id),
+                note.meetingStatus,
+                note.meetingStartedAt,
+                session.recordedDurationMsAt(closedAt),
+                activeSessionStartedAt = null,
+            ),
+        )
+    }
+
+    /**
      * 스트림이 봉인을 못 하고 죽었다 (SIGKILL·호스트 장애). 길이를 비워 두면 다음 세션의
      * 원점이 벽시계(시작 → 지금)로 떨어져, 죽은 뒤 이 워치독이나 다음 시작이 걷기까지의 1~2분이 소리 없이
      * 회의 축에 끼어든다.

@@ -38,14 +38,14 @@ class CloseStaleTranscriptionSessionsServiceTest :
             val ingest = mockk<AudioIngestHandler>()
             val interrupt = mockk<InterruptOpenTranscriptionSessionHandler>()
             val session = mockk<TranscriptionSession>(relaxed = true) {
-                every { isAbandoned(now, any()) } returns true
+                every { staleReason(now, any()) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
             }
             val note = mockk<com.heymoa.note.domain.Note> {
                 every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                 every { recordingSeal } returns RecordingSeal.TRUNCATED
                 every { projectId } returns "0HZX2K7M9Q4AD"
             }
-            every { sessions.findActiveAbandoned(any()) } returns listOf(TranscriptionSessionRef(sessionId, noteId))
+            every { sessions.findStale(any(), any()) } returns listOf(TranscriptionSessionRef(sessionId, noteId))
             every { sessions.findByIdForUpdate(sessionId) } returns session
             every { notes.findByIdForUpdate(noteId) } returns note
             every { ingest.reconcileSession(sessionId) } just Runs
@@ -85,7 +85,7 @@ class CloseStaleTranscriptionSessionsServiceTest :
             val ingest = mockk<AudioIngestHandler>()
             val interrupt = mockk<InterruptOpenTranscriptionSessionHandler>()
             val session = mockk<TranscriptionSession>(relaxed = true) {
-                every { isAbandoned(now, any()) } returns true
+                every { staleReason(now, any()) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
             }
             val note = mockk<com.heymoa.note.domain.Note> {
                 every { meetingStatus } returns MeetingStatus.IN_PROGRESS
@@ -99,7 +99,7 @@ class CloseStaleTranscriptionSessionsServiceTest :
                 )
             }
             val down = org.springframework.dao.DataAccessResourceFailureException("db down")
-            every { sessions.findActiveAbandoned(any()) } throws down andThenThrows down andThen
+            every { sessions.findStale(any(), any()) } throws down andThenThrows down andThen
                 listOf(TranscriptionSessionRef(sessionId, noteId))
             every { sessions.findByIdForUpdate(sessionId) } returns session
             every { notes.findByIdForUpdate(noteId) } returns note
@@ -137,13 +137,13 @@ class CloseStaleTranscriptionSessionsServiceTest :
                 val notes = mockk<NoteRepository>()
                 val interrupt = mockk<InterruptOpenTranscriptionSessionHandler>()
                 val session = mockk<TranscriptionSession>(relaxed = true) {
-                    every { isAbandoned(now, any()) } returns true
+                    every { staleReason(now, any()) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
                 }
                 val note = mockk<com.heymoa.note.domain.Note>(relaxed = true) {
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                     every { projectId } returns "0HZX2K7M9Q4AD"
                 }
-                every { sessions.findActiveAbandoned(any()) } returns
+                every { sessions.findStale(any(), any()) } returns
                     listOf(TranscriptionSessionRef(sessionId, noteId))
                 every { sessions.findByIdForUpdate(sessionId) } returns session
                 every { notes.findByIdForUpdate(noteId) } returns note

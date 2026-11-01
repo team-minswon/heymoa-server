@@ -118,8 +118,9 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     fun findAllByNoteIdOrderByStartedAtAsc(noteId: String): List<TranscriptionSessionEntity>
 
     /**
-     * 마지막으로 살아 있던 시각이 [deadline] 전인 ACTIVE 세션의 id. 리스·`last_chunk_at`·시작 시각 중 늦은 것이다 —
-     * `last_chunk_at` 은 롤링 배포 중 옛 서버가 리스 없이 미는 값이다. `TranscriptionSession.isAbandoned` 와 같은 판정.
+     * 마지막으로 살아 있던 시각이 [deadline] 전인 ACTIVE 세션과, 부착 없이 [now] 에 만료된 READY 세션의 id. ACTIVE 는 리스·
+     * `last_chunk_at`·시작 시각 중 늦은 것을 본다 — `last_chunk_at` 은 롤링 배포 중 옛 서버가 리스 없이 미는 값이다.
+     * READY 는 만료 시각 정각부터다. `TranscriptionSession.staleReason` 과 같은 판정.
      *
      * 엔티티가 아니라 id 다. 엔티티로 실으면 잠근 뒤의 `findByIdForUpdate` 가 영속성 컨텍스트의
      * 그 스냅샷을 그대로 돌려줘, 잠금 아래의 재판정이 잠그기 전 상태를 본다.
@@ -127,10 +128,11 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     @Query(
         "select new com.heymoa.transcription.application.dto.TranscriptionSessionRef(s.id, s.noteId) " +
             "from TranscriptionSessionEntity s " +
-            "where s.status = com.heymoa.shared.domain.TranscriptionSessionStatus.ACTIVE " +
-            "and greatest(s.leaseUntil, s.lastChunkAt, s.startedAt) < :deadline",
+            "where (s.status = com.heymoa.shared.domain.TranscriptionSessionStatus.ACTIVE " +
+            "and greatest(s.leaseUntil, s.lastChunkAt, s.startedAt) < :deadline) " +
+            "or (s.status = com.heymoa.shared.domain.TranscriptionSessionStatus.READY and s.readyExpiresAt <= :now)",
     )
-    fun findActiveAbandoned(deadline: Instant): List<TranscriptionSessionRef>
+    fun findStale(deadline: Instant, now: Instant): List<TranscriptionSessionRef>
 
     @Query(
         "select count(s) > 0 from TranscriptionSessionEntity s " +

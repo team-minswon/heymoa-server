@@ -29,5 +29,5 @@ class TranscriptionSessionStore(
 
     fun findAll(): List<TranscriptionSession> = sessionJpaRepository.findAll().map { it.toDomain() }
 
-    fun findActiveAbandoned(deadline: java.time.Instant) = sessionRepository.findActiveAbandoned(deadline)
+    fun findStale(deadline: java.time.Instant, now: java.time.Instant) = sessionRepository.findStale(deadline, now)
 }

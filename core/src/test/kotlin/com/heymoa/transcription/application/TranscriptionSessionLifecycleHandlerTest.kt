@@ -45,6 +45,15 @@ class TranscriptionSessionLifecycleHandlerTest :
         val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
         val audioObjectRepository = mockk<AudioObjectRepository>()
         val segmentRepository = mockk<TranscriptSegmentRepository> { every { maxEndedAtMs(any()) } returns null }
+        val interruptHandler = InterruptOpenTranscriptionSessionHandler(
+            repository,
+            noteRepository,
+            audioObjectRepository,
+            eventPublisher,
+            segmentRepository,
+            TranscriptionMetrics(),
+            mockk(relaxed = true),
+        )
         val handler = TranscriptionSessionLifecycleHandler(
             repository,
             noteAccessHandler,
@@ -55,6 +64,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             segmentRepository,
             TranscriptionMetrics(),
             mockk(relaxed = true),
+            interruptHandler,
         )
         val userId = "0HZX2K7M9Q4AA"
         val sessionId = "0HZX2K7M9Q4AB"
@@ -78,11 +88,13 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { status } returns TranscriptionSessionStatus.READY
                     every { isReadyExpired(now) } returns true
                     every { recordedDurationMsAt(now) } returns 0
+                    every { leaseHeld(now) } returns false
                     every { interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) } just Runs
                 }
                 every { repository.findNoteIdById(sessionId) } returns noteId
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 val note = mockk<Note>(relaxUnitFun = true) {
+                    every { id } returns noteId
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                     every { meetingStartedAt } returns now
                 }
@@ -456,6 +468,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 segmentRepository,
                 TranscriptionMetrics(TestTraffic(setOf("W-TEST")), projects),
                 mockk(relaxed = true),
+                interruptHandler,
             )
             every { repository.findNoteIdById(sessionId) } returns noteId
             every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns inProgressNote().also {
