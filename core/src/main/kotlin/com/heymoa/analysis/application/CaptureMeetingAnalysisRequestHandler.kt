@@ -114,29 +114,40 @@ class CaptureMeetingAnalysisRequestHandler(
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun retryable(userId: String, noteId: String, requestId: String): String {
         lockSource(noteId)
-        val current = flow.flow(noteId)
-        val stage = when {
-            // 종료 뒤의 화자 분리 중은 입력이 준비 전이라는 뜻이라([FlowLadder]) 사유를 INPUT_NOT_READY 로 가릅니다
-            current.status in RETRYABLE || (current.status == MeetingAnalysisFlowStatus.DIARIZING && ended(noteId)) -> {
-                if (input.pending(noteId) != null) {
-                    throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.INPUT_NOT_READY)
-                }
-                if (current.status !in RETRYABLE) {
-                    throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
-                }
-                MeetingAnalysisStage.SUMMARY_FIRST
+        return when (val decision = retryDecision(noteId, flow.flow(noteId))) {
+            is RetryDecision.Accept -> capture(userId, noteId, requestId, decision.stage)
+            is RetryDecision.Reject -> throw MeetingAnalysisRequestConflictException(decision.reason)
+        }
+    }
+
+    /**
+     * 지금 [current] 에서 수동 재요청을 받으면 어느 단계를 보낼지, 못 받으면 왜인지. [retryable] 과 흐름 조회의 `retryable` 이 이 판정
+     * 하나를 씁니다 — 화면이 버튼을 내놓는 조건과 서버가 요청을 받는 조건이 갈리면 누를 때마다 409 가 나는 버튼이 생깁니다.
+     * 읽기만 합니다. 보관 전 판정은 [retryable] 이 노트를 잠근 뒤 다시 부릅니다.
+     */
+    fun retryDecision(noteId: String, current: MeetingAnalysisFlow): RetryDecision = when {
+        // 종료 뒤의 화자 분리 중은 입력이 준비 전이라는 뜻이라([FlowLadder]) 사유를 INPUT_NOT_READY 로 가릅니다
+        current.status in RETRYABLE || (current.status == MeetingAnalysisFlowStatus.DIARIZING && ended(noteId)) ->
+            when {
+                input.pending(noteId) != null -> RetryDecision.Reject(MeetingAnalysisConflictReason.INPUT_NOT_READY)
+                current.status !in RETRYABLE -> RetryDecision.Reject(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
+                else -> RetryDecision.Accept(MeetingAnalysisStage.SUMMARY_FIRST)
             }
 
-            current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) ->
-                enrichmentStage(current)
+        current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) ->
+            RetryDecision.Accept(enrichmentStage(current))
 
-            current.status == MeetingAnalysisFlowStatus.REVIEWABLE && flow.relationsRetryable(noteId) &&
-                diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED ->
-                MeetingAnalysisStage.RELATIONS_RETRY
+        current.status == MeetingAnalysisFlowStatus.REVIEWABLE && flow.relationsRetryable(noteId) &&
+            diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED ->
+            RetryDecision.Accept(MeetingAnalysisStage.RELATIONS_RETRY)
 
-            else -> throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
-        }
-        return capture(userId, noteId, requestId, stage)
+        else -> RetryDecision.Reject(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
+    }
+
+    sealed interface RetryDecision {
+        data class Accept(val stage: MeetingAnalysisStage) : RetryDecision
+
+        data class Reject(val reason: MeetingAnalysisConflictReason) : RetryDecision
     }
 
     private fun ended(noteId: String) = notes.findById(noteId)?.meetingStatus == MeetingStatus.ENDED

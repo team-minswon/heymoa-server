@@ -22,6 +22,7 @@ import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.shared.infra.AnalysisRequestMetrics
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
@@ -239,7 +240,7 @@ class DeleteNoteConcurrencyIT(
             assertThat(firstMarked.await(10, TimeUnit.SECONDS)).isTrue()
             val deleting = pool.submit { deleteNote(f.userId, f.noteId) }
             // 삭제가 만료 기록이 쥔 행에서 줄 선 뒤에 만료 기록을 이어 가야 교착 순서가 만들어진다
-            awaitLockWaiter()
+            awaitLockWaiters(jdbc)
             resume.countDown()
 
             val results =
@@ -345,20 +346,6 @@ class DeleteNoteConcurrencyIT(
         }
         assertThat(recorder.hasUnsaved()).isFalse()
         assertThat(recorder.add(TranscriptGap.Kind.TRIM, 1_000, 2_000)).isZero()
-    }
-
-    /** 다른 커넥션 하나가 행 잠금을 기다리기 시작할 때까지. 고정 대기 대신 DB 가 보는 상태로 판정합니다. */
-    private fun awaitLockWaiter() {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (System.nanoTime() < deadline) {
-            val waiting = jdbc.queryForObject(
-                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()",
-                Int::class.java,
-            )
-            if (waiting != null && waiting > 0) return
-            Thread.onSpinWait()
-        }
-        error("잠금을 기다리는 커넥션이 나타나지 않았습니다.")
     }
 
     private fun countNotes(noteId: String): Int =

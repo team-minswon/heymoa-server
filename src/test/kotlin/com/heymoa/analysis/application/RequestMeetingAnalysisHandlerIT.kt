@@ -29,6 +29,7 @@ import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
@@ -44,6 +45,7 @@ import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
 import java.time.Instant
@@ -70,6 +72,8 @@ class RequestMeetingAnalysisHandlerIT(
     private val runs: TranscriptAnalysisRunRepository,
     private val analysisProperties: AnalysisProperties,
     private val transactionManager: PlatformTransactionManager,
+    private val jdbc: JdbcTemplate,
+    private val getFlow: GetMeetingAnalysisFlowService,
 ) : AbstractIntegrationTest() {
     @Test
     fun `한 번도 연결하지 않은 READY 세션을 종료해도 분석을 이분간 기다리지 않는다`() {
@@ -192,9 +196,10 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(flows(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
         assertThat(handler.request(f.noteId)).isNull()
 
-        // 상한 안이면 닫지 않는다
-        assertThat(rejectAbandonedAt(Instant.now().plus(analysisProperties.requestTimeout).minusSeconds(30))).isZero()
-        assertThat(rejectAbandonedAt(Instant.now().plus(analysisProperties.requestTimeout).plusSeconds(1))).isEqualTo(1)
+        // 정각 경계는 RejectAbandonedTranscriptAnalysisRunsServiceIT 가 본다
+        assertThat(
+            rejectAbandonedAt(Instant.now().plus(analysisProperties.requestTimeout).plusSeconds(60)),
+        ).isEqualTo(1)
 
         val closed = requireNotNull(runs.findById(orphan))
         assertThat(closed.completed).isTrue()
@@ -238,7 +243,9 @@ class RequestMeetingAnalysisHandlerIT(
                 emptyList(),
             ),
         )
-        rejectAbandonedAt(Instant.now().plus(analysisProperties.requestTimeout).plusSeconds(1))
+        assertThat(
+            rejectAbandonedAt(Instant.now().plus(analysisProperties.requestTimeout).plusSeconds(60)),
+        ).isEqualTo(1)
 
         assertThat(handler.request(f.noteId)).isNull()
         assertThat(requests.findLatestByNoteId(f.noteId)).isNull()
@@ -261,10 +268,51 @@ class RequestMeetingAnalysisHandlerIT(
                 )
             },
             blocked = { assertThat(handler.request(f.noteId)).isNull() },
+            // 요청이 밖의 준비 검사를 지나 노트 잠금 대기에 들어간 것을 DB 로 확인한 뒤 커밋한다. 잠금 전에 잠그는 것은 없다
+            beforeCommit = { awaitLockWaiters(jdbc) },
         )
 
         assertThat(requests.findLatestByNoteId(f.noteId)).isNull()
         assertThat(outboxEvents.findAll()).isEmpty()
+    }
+
+    /**
+     * 입력 준비가 상한을 넘겨 분석 실패로 보이는 것과 실제 분석 실패를 화면이 가르게, 흐름 조회의 retryable 이 수동 재요청과 같은 답을 낸다.
+     */
+    @Test
+    fun `입력 준비가 상한을 넘겨 분석 실패로 보여도 다시 요청할 수 없다고 말하고 준비되면 받는다`() {
+        val f = endedMeeting(endedAt = Instant.now().minus(analysisProperties.requestTimeout).minusSeconds(60))
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        segments.save(TranscriptSegment.create(session, f.noteId, 1, "발화", 0, 1_000))
+
+        val overdue = getFlow(f.userId, f.noteId)
+        assertThat(overdue.flow.status).isEqualTo(MeetingAnalysisFlowStatus.ANALYSIS_FAILED)
+        assertThat(overdue.retryable).isFalse()
+        assertThatThrownBy { handler.requestNowRetryable(f.userId, f.noteId) }
+            .isInstanceOfSatisfying(MeetingAnalysisRequestConflictException::class.java) {
+                assertThat(it.reasons).containsExactly(MeetingAnalysisConflictReason.INPUT_NOT_READY)
+            }
+
+        apply(
+            ApplyTranscriptAnalysisRunCommand(
+                f.noteId,
+                TSID.Factory.getTsid().toString(),
+                1,
+                1,
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        val ready = getFlow(f.userId, f.noteId)
+        assertThat(ready.flow.status).isEqualTo(MeetingAnalysisFlowStatus.NOT_REQUESTED)
+        assertThat(ready.retryable).isTrue()
+        val requestId = handler.requestNowRetryable(f.userId, f.noteId)
+        assertThat(requests.findById(requestId)?.requestedRegions).contains(MeetingAnalysisRegion.SUMMARY)
+
+        // 요청 뒤 분석 중이면 다시 요청할 수 없다
+        val analyzing = getFlow(f.userId, f.noteId)
+        assertThat(analyzing.flow.status).isEqualTo(MeetingAnalysisFlowStatus.ANALYZING)
+        assertThat(analyzing.retryable).isFalse()
     }
 
     private fun rejectAbandonedAt(now: Instant): Int = RejectAbandonedTranscriptAnalysisRunsService(
@@ -433,10 +481,10 @@ class RequestMeetingAnalysisHandlerIT(
         requests.save(request)
     }
 
-    private fun endedMeeting(): MemberWithNote {
+    private fun endedMeeting(endedAt: Instant = Instant.now()): MemberWithNote {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeeting(Instant.now())
+        f.note.endMeeting(endedAt)
         notes.save(f.note)
         return f
     }
