@@ -10,6 +10,7 @@ import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
@@ -50,6 +51,7 @@ class CaptureMeetingAnalysisRequestHandler(
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
     private val projects: ProjectReader,
+    private val input: CheckMeetingAnalysisInputHandler,
 ) {
     @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
     operator fun invoke(userId: String, noteId: String, requestId: String): String {
@@ -84,6 +86,9 @@ class CaptureMeetingAnalysisRequestHandler(
                     flow.relationsRetryable(noteId) &&
                     requests.countRelationsRetries(noteId) < properties.relationsRetryAttempts
 
+            // 준비 판정을 이 잠금 안에서 다시 합니다. 밖에서 본 뒤 잠그기 전에 새 반영이 접수되면 도는 반영을 본문에 굳힙니다
+            MeetingAnalysisStage.SUMMARY_FIRST -> primary == null && input.pending(noteId) == null
+
             else -> primary == null
         }
         if (!ready) return false
@@ -102,25 +107,50 @@ class CaptureMeetingAnalysisRequestHandler(
      * 두 재요청이 같은 이전 상태를 읽지 않도록 노트를 잠그고 READ_COMMITTED 에서 다시 판정합니다. 분석 실패이거나 요청 전이면
      * 요청 A 를 보냅니다. 검토 가능 상태에서 담당 영역이 실패했거나, 화자 분리가 끝났는데 요청 B 가
      * 없으면 요청 B 를 보냅니다. 관계가 이미 성공했으면 그 결과를 유지하고 담당만 다시 요청합니다.
+     *
+     * 요청 A 는 자동 요청과 같은 입력 준비 판정([CheckMeetingAnalysisInputHandler])을 지나야 합니다. 요청 전 상태는 흐름이 이미
+     * 그 판정을 거쳤지만, 분석 실패 뒤에도 늦은 녹음이 봉인·반영 중일 수 있습니다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun retryable(userId: String, noteId: String, requestId: String): String {
         lockSource(noteId)
-        val current = flow.flow(noteId)
-        val stage = when {
-            current.status in RETRYABLE -> MeetingAnalysisStage.SUMMARY_FIRST
-
-            current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) ->
-                enrichmentStage(current)
-
-            current.status == MeetingAnalysisFlowStatus.REVIEWABLE && flow.relationsRetryable(noteId) &&
-                diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED ->
-                MeetingAnalysisStage.RELATIONS_RETRY
-
-            else -> throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
+        return when (val decision = retryDecision(noteId, flow.flow(noteId))) {
+            is RetryDecision.Accept -> capture(userId, noteId, requestId, decision.stage)
+            is RetryDecision.Reject -> throw MeetingAnalysisRequestConflictException(decision.reason)
         }
-        return capture(userId, noteId, requestId, stage)
     }
+
+    /**
+     * 지금 [current] 에서 수동 재요청을 받으면 어느 단계를 보낼지, 못 받으면 왜인지. [retryable] 과 흐름 조회의 `retryable` 이 이 판정
+     * 하나를 씁니다 — 화면이 버튼을 내놓는 조건과 서버가 요청을 받는 조건이 갈리면 누를 때마다 409 가 나는 버튼이 생깁니다.
+     * 읽기만 합니다. 보관 전 판정은 [retryable] 이 노트를 잠근 뒤 다시 부릅니다.
+     */
+    fun retryDecision(noteId: String, current: MeetingAnalysisFlow): RetryDecision = when {
+        // 종료 뒤의 화자 분리 중은 입력이 준비 전이라는 뜻이라([FlowLadder]) 사유를 INPUT_NOT_READY 로 가릅니다
+        current.status in RETRYABLE || (current.status == MeetingAnalysisFlowStatus.DIARIZING && ended(noteId)) ->
+            when {
+                input.pending(noteId) != null -> RetryDecision.Reject(MeetingAnalysisConflictReason.INPUT_NOT_READY)
+                current.status !in RETRYABLE -> RetryDecision.Reject(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
+                else -> RetryDecision.Accept(MeetingAnalysisStage.SUMMARY_FIRST)
+            }
+
+        current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) ->
+            RetryDecision.Accept(enrichmentStage(current))
+
+        current.status == MeetingAnalysisFlowStatus.REVIEWABLE && flow.relationsRetryable(noteId) &&
+            diarizations.jobStatus(noteId)?.outcome == DiarizationOutcome.SUCCEEDED ->
+            RetryDecision.Accept(MeetingAnalysisStage.RELATIONS_RETRY)
+
+        else -> RetryDecision.Reject(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
+    }
+
+    sealed interface RetryDecision {
+        data class Accept(val stage: MeetingAnalysisStage) : RetryDecision
+
+        data class Reject(val reason: MeetingAnalysisConflictReason) : RetryDecision
+    }
+
+    private fun ended(noteId: String) = notes.findById(noteId)?.meetingStatus == MeetingStatus.ENDED
 
     /** 옛 요청 A 가 성공한 관계는 자동 B 와 담당 재시도 모두 대체하지 않습니다. */
     private fun enrichmentStage(current: MeetingAnalysisFlow): MeetingAnalysisStage {

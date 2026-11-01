@@ -45,6 +45,7 @@ class TranscriptionSessionLifecycleHandler(
     private val segmentRepository: TranscriptSegmentRepository,
     private val metrics: TranscriptionMetrics,
     private val productEvent: RecordNoteProductEventHandler,
+    private val interruptHandler: InterruptOpenTranscriptionSessionHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -116,22 +117,8 @@ class TranscriptionSessionLifecycleHandler(
         val noteId = session.noteId
         val sessionId = requireNotNull(session.id)
         if (session.isReadyExpired(now)) {
-            session.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now)
-            // `noRollbackFor` 라 커밋된다 — 아래에서 던지기 전에 명시 저장한다
-            sessionRepository.save(session)
-            note.pauseMeeting()
-            noteRepository.save(note)
-            // `noRollbackFor` 라 이 상태 변경은 커밋된다. 같은 노트를 보는 다른 사람들도 알아야 한다.
-            eventPublisher.publishEvent(
-                NoteRecordingStoppedEvent(
-                    noteId,
-                    sessionId,
-                    note.meetingStatus,
-                    note.meetingStartedAt,
-                    session.recordedDurationMsAt(now),
-                    activeSessionStartedAt = null,
-                ),
-            )
+            // `noRollbackFor` 라 닫은 것이 커밋된다 — 저장과 알림을 던지기 전에 끝낸다
+            interruptHandler.expireReady(note, session, now)
             throw TranscriptionSessionNotActiveException()
         }
         // 끝난 세션들이 회의 축에서 끝난 자리가 이 세션의 원점이다. 여기서 확정해 두면 이 세션이

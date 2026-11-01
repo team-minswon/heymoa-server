@@ -1,7 +1,9 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.dto.NoteTimingSnapshot
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
@@ -45,6 +47,18 @@ class TranscriptionSessionLifecycleHandlerTest :
         val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
         val audioObjectRepository = mockk<AudioObjectRepository>()
         val segmentRepository = mockk<TranscriptSegmentRepository> { every { maxEndedAtMs(any()) } returns null }
+        val interruptHandler = InterruptOpenTranscriptionSessionHandler(
+            repository,
+            noteRepository,
+            audioObjectRepository,
+            eventPublisher,
+            segmentRepository,
+            TranscriptionMetrics(),
+            mockk(relaxed = true),
+            mockk<NoteQueryDao> {
+                every { findTimingSnapshotByNoteId(any()) } returns NoteTimingSnapshot(null, 60_000, null)
+            },
+        )
         val handler = TranscriptionSessionLifecycleHandler(
             repository,
             noteAccessHandler,
@@ -55,6 +69,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             segmentRepository,
             TranscriptionMetrics(),
             mockk(relaxed = true),
+            interruptHandler,
         )
         val userId = "0HZX2K7M9Q4AA"
         val sessionId = "0HZX2K7M9Q4AB"
@@ -78,11 +93,13 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { status } returns TranscriptionSessionStatus.READY
                     every { isReadyExpired(now) } returns true
                     every { recordedDurationMsAt(now) } returns 0
+                    every { leaseHeld(now) } returns false
                     every { interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) } just Runs
                 }
                 every { repository.findNoteIdById(sessionId) } returns noteId
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 val note = mockk<Note>(relaxUnitFun = true) {
+                    every { id } returns noteId
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                     every { meetingStartedAt } returns now
                 }
@@ -98,6 +115,8 @@ class TranscriptionSessionLifecycleHandlerTest :
                 verify(exactly = 1) { eventPublisher.publishEvent(capture(stopped)) }
                 stopped.captured.transcriptionSessionId shouldBe sessionId
                 stopped.captured.activeSessionStartedAt shouldBe null
+                // 붙지 않은 세션의 길이(0)가 아니라 회의의 누적 길이다
+                stopped.captured.recordedDurationMs shouldBe 60_000
             }
 
             it("회의가 이미 종료된 노트의 세션은 부착을 거부한다") {
@@ -456,6 +475,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 segmentRepository,
                 TranscriptionMetrics(TestTraffic(setOf("W-TEST")), projects),
                 mockk(relaxed = true),
+                interruptHandler,
             )
             every { repository.findNoteIdById(sessionId) } returns noteId
             every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns inProgressNote().also {

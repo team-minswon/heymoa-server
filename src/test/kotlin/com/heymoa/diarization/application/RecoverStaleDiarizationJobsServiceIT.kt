@@ -11,7 +11,9 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.annotation.Transactional
+import java.sql.Timestamp
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -28,7 +30,25 @@ class RecoverStaleDiarizationJobsServiceIT(
     private val fixtures: Fixtures,
     private val clock: Clock,
     private val circuitBreakers: CircuitBreakerRegistry,
+    private val state: DiarizationJobStateHandler,
+    private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
+    /** 업체에 내기 전 잡. [owner] 를 주면 그 작업자가 lease 를 쥐고 조립 중이다. 생성 시각은 감사가 찍으므로 행을 고쳐 되돌린다. */
+    private fun unsubmitted(createdAt: Instant, owner: String? = null): DiarizationJob {
+        val note = fixtures.noteOnly()
+        val job = jobRepository.save(
+            DiarizationJob.create(requireNotNull(note.id)).apply {
+                owner?.let { startAssembling(it, clock.instant().plus(Duration.ofMinutes(15))) }
+            },
+        )
+        jdbcTemplate.update(
+            "UPDATE diarization_jobs SET created_at = ? WHERE id = ?",
+            Timestamp.from(createdAt),
+            job.id,
+        )
+        return job
+    }
+
     @Transactional
     fun submitted(providerJobId: String, submittedAt: Instant): DiarizationJob {
         val note = fixtures.noteOnly()
@@ -192,5 +212,47 @@ class RecoverStaleDiarizationJobsServiceIT(
         val reloaded = requireNotNull(jobRepository.findByNoteId(job.noteId))
         assertThat(reloaded.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
         assertThat(turnRepository.countByJobId(requireNotNull(job.id))).isZero()
+    }
+
+    @Test
+    fun `업체에 내지 못한 채 시한을 넘긴 조립 대기 잡을 실패로 마감한다`() {
+        val job = unsubmitted(clock.instant().minus(Duration.ofHours(25)))
+
+        recover()
+
+        val reloaded = requireNotNull(jobRepository.findById(requireNotNull(job.id)))
+        assertThat(reloaded.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
+        assertThat(reloaded.outcome).isEqualTo(DiarizationOutcome.FAILED)
+        assertThat(noRequestArrived()).isTrue()
+    }
+
+    /** 조립 중인 작업자가 lease 를 쥐고 있어도 마감한다. 그 작업자의 늦은 기록·제출 시작은 주인·단계 조건에 걸려 아무것도 쓰지 않는다. */
+    @Test
+    fun `시한을 넘긴 조립 중 잡은 작업자가 lease 를 쥐고 있어도 마감하고 그 작업자는 제출하지 못한다`() {
+        val owner = "assembler-held"
+        val job = unsubmitted(clock.instant().minus(Duration.ofHours(25)), owner = owner)
+        val jobId = requireNotNull(job.id)
+
+        recover()
+
+        val reloaded = requireNotNull(jobRepository.findById(jobId))
+        assertThat(reloaded.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
+        assertThat(reloaded.outcome).isEqualTo(DiarizationOutcome.FAILED)
+        assertThat(reloaded.leaseOwner).isNull()
+        assertThat(state.recordMerged(jobId, owner, "merged/key", 16_000)).isFalse()
+        assertThat(state.beginSubmit(jobId, owner)).isEqualTo(DiarizationJobStateHandler.SubmitStart.LEASE_LOST)
+    }
+
+    @Test
+    fun `시한 안의 조립 대기·조립 중 잡은 그대로 둔다`() {
+        val ready = unsubmitted(clock.instant().minus(Duration.ofHours(23)))
+        val assembling = unsubmitted(clock.instant().minus(Duration.ofHours(23)), owner = "assembler-fresh")
+
+        recover()
+
+        assertThat(requireNotNull(jobRepository.findById(requireNotNull(ready.id))).stage)
+            .isEqualTo(DiarizationStage.READY)
+        assertThat(requireNotNull(jobRepository.findById(requireNotNull(assembling.id))).stage)
+            .isEqualTo(DiarizationStage.ASSEMBLING)
     }
 }

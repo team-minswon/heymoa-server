@@ -13,4 +13,7 @@ enum class MeetingAnalysisConflictReason {
     REJECTED,
     INPUT_INVALIDATED,
     FLOW_NOT_RETRYABLE,
+
+    /** 녹음 봉인·발화 반영이 끝나지 않아 요청 A 본문을 굳힐 수 없다. */
+    INPUT_NOT_READY,
 }

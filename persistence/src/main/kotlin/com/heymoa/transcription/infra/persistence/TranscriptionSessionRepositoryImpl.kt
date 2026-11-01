@@ -79,8 +79,8 @@ class TranscriptionSessionRepositoryImpl(
             OPEN_STATUSES,
         )?.toDomain()
 
-    override fun findActiveAbandoned(deadline: java.time.Instant): List<TranscriptionSessionRef> =
-        transcriptionSessionJpaRepository.findActiveAbandoned(deadline)
+    override fun findStale(deadline: java.time.Instant, now: java.time.Instant): List<TranscriptionSessionRef> =
+        transcriptionSessionJpaRepository.findStale(deadline, now)
 
     override fun hasUnsealedMeetingEndedSession(noteId: String): Boolean =
         transcriptionSessionJpaRepository.hasUnsealedMeetingEndedSession(noteId)

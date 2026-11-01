@@ -1,15 +1,12 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.application.dto.MeetingAnalysisSource
 import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.ResolveMeetingAnalysisRequesterHandler
 import com.heymoa.note.domain.MeetingStatus
-import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.shared.infra.AnalysisRequestMetrics
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory
@@ -30,8 +27,7 @@ class RequestMeetingAnalysisHandler(
     private val legacy: AnalysisJobQueryDao,
     private val requests: MeetingAnalysisRequestRepository,
     private val diarizations: DiarizationViewQueryDao,
-    private val sources: MeetingAnalysisSourceQueryDao,
-    private val sessions: TranscriptionSessionRepository,
+    private val input: CheckMeetingAnalysisInputHandler,
     private val capture: CaptureMeetingAnalysisRequestHandler,
     private val requesters: ResolveMeetingAnalysisRequesterHandler,
     private val metrics: AnalysisRequestMetrics,
@@ -47,18 +43,22 @@ class RequestMeetingAnalysisHandler(
         val note = notes.findById(noteId) ?: return null
         if (note.meetingStatus != MeetingStatus.ENDED) return decline(noteId, "NOT_ENDED", quiet = true)
         if (legacy.findLatestResultByNoteId(noteId) != null) return decline(noteId, "LEGACY_RESULT", quiet = true)
-        // 종료가 스트림의 메모리 버퍼보다 먼저 커밋됐으면, 화자 분리 여부가 아직 결정되지 않았다.
-        if (sessions.hasUnsealedMeetingEndedSession(noteId)) return decline(noteId, "UNSEALED_SESSION", quiet = true)
         if (requests.findLatestByNoteId(noteId) != null) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
-        val contents = sources.findByNoteId(noteId)
-        if (contents.runs.any { it.status == TranscriptAnalysisRunStatus.IN_PROGRESS }) {
-            return decline(noteId, "RUN_IN_PROGRESS")
+        // 반영 전에 굳힌 본문은 heymoa-ai 가 분석하지 못하므로, 준비 전이면 반영 완료·봉인 계기가 다시 부른다.
+        // 여기는 사유를 남기고 일찍 빠지는 자리이고, 보관 여부는 [CaptureMeetingAnalysisRequestHandler.automatic] 의 잠금 안에서 다시 정한다
+        input.pending(noteId)?.let {
+            return decline(
+                noteId,
+                it.reason,
+                quiet = it.reason == CheckMeetingAnalysisInputHandler.UNSEALED_SESSION,
+                detail = it.detail,
+            )
         }
-        firstUncovered(contents)?.let { return decline(noteId, "UNCOVERED", detail = it) }
         val requestedBy = requesters.resolve(note) ?: return decline(noteId, NO_REQUESTER)
         val requestId = TSID.Factory.getTsid().toString()
         val captured = captureAs(requestedBy, noteId, requestId, MeetingAnalysisStage.SUMMARY_FIRST)
-        if (!captured) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
+        // 잠금 안의 재판정에서 졌습니다. 다른 계기가 먼저 보관했거나, 잠그기 전에 새 반영이 접수됐습니다
+        if (!captured) return decline(noteId, "RECHECK_DECLINED", quiet = true)
         return requestId
     }
 
@@ -130,26 +130,7 @@ class RequestMeetingAnalysisHandler(
         return requestId
     }
 
-    /** 1번부터 종료 경계까지 반영 구간으로 이어서 덮이지 않은 첫 발화 번호. 다 덮였으면 null. */
-    private fun firstUncovered(contents: MeetingAnalysisSource.Contents): Long? {
-        val boundary = contents.utterances.maxOfOrNull { it.sequence } ?: return null
-        val covering = contents.runs.filter { it.status in COVERING }
-        var next = 1L
-        for (run in covering.sortedBy { it.fromSequence }) {
-            if (run.fromSequence > next) break
-            next = maxOf(next, run.toSequence + 1)
-        }
-        return next.takeIf { it <= boundary }
-    }
-
     private companion object {
         const val NO_REQUESTER = "NO_REQUESTER"
-
-        // heymoa-ai meeting_readiness._READ_PAIRS 와 같아야 한다. 어긋나면 자동 분석이 조용히 멈춘다.
-        val COVERING = setOf(
-            TranscriptAnalysisRunStatus.APPLIED,
-            TranscriptAnalysisRunStatus.PARTIAL_RECORDED,
-            TranscriptAnalysisRunStatus.REJECTED_OUTPUT,
-        )
     }
 }

@@ -12,7 +12,6 @@ import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.domain.MeetingAnalysisRegionState
 import com.heymoa.shared.infra.AnalysisProperties
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
@@ -29,7 +28,7 @@ class ReadMeetingAnalysisFlowHandler(
     private val requests: MeetingAnalysisRequestRepository,
     private val receipts: MeetingAnalysisResponseReadPort,
     private val diarizations: DiarizationViewQueryDao,
-    private val sessions: TranscriptionSessionRepository,
+    private val input: CheckMeetingAnalysisInputHandler,
     private val properties: AnalysisProperties,
     private val clock: Clock,
 ) {
@@ -37,10 +36,21 @@ class ReadMeetingAnalysisFlowHandler(
         hasLegacyResult = { legacy.findLatestResultByNoteId(noteId) != null },
         confirmed = { reviews.findByNoteId(noteId)?.approvalId != null },
         latestRequestStatus = { primary(noteId)?.let(::statusOf) },
-        hasUnsealedEndedSession = { sessions.hasUnsealedMeetingEndedSession(noteId) },
         noteEnded = { notes.findById(noteId)?.meetingStatus == MeetingStatus.ENDED },
+        inputPending = { input.pending(noteId) != null },
+        inputOverdue = { inputOverdue(noteId) },
         inAutoRequestGrace = { inAutoRequestGrace(noteId) },
     )
+
+    /**
+     * 종료한 뒤 [AnalysisProperties.requestTimeout] 이 지났는지. 요청 뒤 콜백을 기다리는 상한과 같은 값을 입력 준비에도 씁니다 — 종료부터
+     * 분석 실패가 보이기까지가 요청이 있든 없든 같은 상한 안입니다. 고아 반영은 같은 상한으로 닫히므로(`RejectAbandonedTranscriptAnalysisRunsService`)
+     * 대개 이보다 먼저 풀립니다.
+     */
+    private fun inputOverdue(noteId: String): Boolean {
+        val endedAt = notes.findById(noteId)?.meetingEndedAt ?: return false
+        return endedAt.plus(properties.requestTimeout).isBefore(clock.instant())
+    }
 
     /** 자동 요청이 켜져 있고 종료한 지 [AnalysisProperties.autoRequestGrace] 안이면, 요청 행이 아직 없어도 곧 생기는 중입니다. */
     private fun inAutoRequestGrace(noteId: String): Boolean {

@@ -5,7 +5,7 @@ enum class MeetingAnalysisFlowStatus {
     /** 구형 분석 결과가 있는 지난 노트. 새 흐름을 타지 않는다. */
     NOT_APPLICABLE,
 
-    /** 회의가 끝나기 전이거나 화자 분리가 아직 도는 중. */
+    /** 회의가 끝나기 전이거나, 끝났지만 녹음 봉인·발화 반영이 아직 끝나지 않아 분석 입력이 준비되지 않은 중. */
     DIARIZING,
 
     /**

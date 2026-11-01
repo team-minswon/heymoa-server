@@ -21,6 +21,7 @@ import com.heymoa.analysis.application.dto.AssigneeChange
 import com.heymoa.analysis.application.dto.DecisionChange
 import com.heymoa.analysis.application.dto.DueChange
 import com.heymoa.analysis.application.dto.KnowledgeNodeOrigin
+import com.heymoa.analysis.application.dto.MeetingAnalysisFlowResult
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.MeetingAssigneeReference
 import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
@@ -360,18 +361,25 @@ class InternalAnalysisAgentControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `에이전트가 회의 뒤 분석 흐름을 읽는다`() {
-        every { getFlow(user, note) } returns MeetingAnalysisFlow(
-            MeetingAnalysisFlowStatus.REVIEWABLE,
-            listOf(
-                MeetingAnalysisFlow.Region(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegionState.SUCCEEDED),
-                MeetingAnalysisFlow.Region(MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegionState.SUCCEEDED),
-                MeetingAnalysisFlow.Region(MeetingAnalysisRegion.ITEM_ENRICHMENT, MeetingAnalysisRegionState.PENDING),
+        every { getFlow(user, note) } returns MeetingAnalysisFlowResult(
+            MeetingAnalysisFlow(
+                MeetingAnalysisFlowStatus.REVIEWABLE,
+                listOf(
+                    MeetingAnalysisFlow.Region(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegionState.SUCCEEDED),
+                    MeetingAnalysisFlow.Region(MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegionState.SUCCEEDED),
+                    MeetingAnalysisFlow.Region(
+                        MeetingAnalysisRegion.ITEM_ENRICHMENT,
+                        MeetingAnalysisRegionState.PENDING,
+                    ),
+                ),
             ),
+            retryable = false,
         )
 
         performRead("$base/analyses/flow")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.status").value("REVIEWABLE"))
+            .andExpect(jsonPath("$.data.retryable").value(false))
             .andDo(
                 document(
                     identifier = "getAgentAnalysisFlow_Success",
@@ -388,14 +396,22 @@ class InternalAnalysisAgentControllerDocsTest : AbstractDocsTest() {
                                 tsidField("data.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
                                 fieldWithPath("data.status")
                                     .description(
-                                        "흐름 상태. 분석 실패·요청 전이면 회의 시작자가 다시 요청할 수 있다. " +
-                                            "DIARIZING 은 이름만 옛 것이고 회의 종료 전이거나 녹음 봉인 전(분석 전)을 뜻한다",
+                                        "흐름 상태. 다시 요청할 수 있는지는 retryable 이 정한다. DIARIZING 은 이름만 옛 것이고 " +
+                                            "회의 종료 전이거나, 종료 뒤 녹음 봉인·발화 반영이 끝나지 않아 분석 입력이 준비 전인 것이다. " +
+                                            "종료 뒤 analysis.request-timeout 이 지나도 준비되지 않으면 ANALYSIS_FAILED(retryable=false) 다",
                                     )
                                     .docsField(
                                         JsonFieldType.STRING,
                                         example = "REVIEWABLE",
                                         enumValues = MeetingAnalysisFlowStatus.entries.map { it.name },
                                     ),
+                                fieldWithPath("data.retryable")
+                                    .description(
+                                        "지금 분석을 다시 요청하면(POST /v1/notes/{noteId}/analyses) 서버가 받아들이는지. " +
+                                            "수동 재요청과 같은 판정이다. 요청 전·분석 실패라도 분석 입력이 준비 전이면 false 이고 " +
+                                            "그때 요청은 409 다. 검토 가능이면 담당·관계를 다시 보낼 수 있을 때만 true",
+                                    )
+                                    .type(JsonFieldType.BOOLEAN),
                                 fieldWithPath("data.regions")
                                     .description("분석 영역별 진행. 분석 요청 전이면 빈 배열")
                                     .type(JsonFieldType.ARRAY),

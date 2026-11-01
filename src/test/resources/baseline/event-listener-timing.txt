@@ -128,11 +128,11 @@ publish | CreateDiarizationJobOnMeetingEnd#createIfAudioRetained | DiarizationJo
 publish | CreateWorkspaceInvitationService#invoke | NotificationRequested | tx=ANNOT
 publish | RegisterFeedbackAnswerService#notify | NotificationRequested | tx=UNDECLARED(private 이고 @Transactional invoke 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 답변 등록과 같은 트랜잭션에서 행을 넣는다)
 publish | CreateWorkspaceService#invoke | WorkspaceCreatedEvent | tx=ANNOT
-publish | DiarizationJobStateHandler#finish | DiarizationFailedEvent | tx=ANNOT
+publish | DiarizationJobStateHandler#concludeFailed | DiarizationFailedEvent | tx=UNDECLARED(private 이고 호출자 finish·failStaleSubmitting·failUnsubmitted 가 @Transactional)
 publish | DiarizationJobStateHandler#interrupted | DiarizationFailedEvent | tx=ANNOT
-publish | DiarizationJobStateHandler#failStaleSubmitting | DiarizationFailedEvent | tx=ANNOT
 publish | EndMeetingHandler#end | NoteMeetingEndedEvent | tx=UNDECLARED(부르는 쪽이 노트를 잠근 트랜잭션 안에서만 부른다. 사람 종료와 자동 종료 둘 다 TransactionTemplate 이 연다)
 publish | InterruptOpenTranscriptionSessionHandler#interrupt | NoteRecordingStoppedEvent | tx=UNDECLARED(호출자가 노트와 세션을 잠근 트랜잭션에서 부른다(KDoc). 받는 쪽은 fallbackExecution 리스너뿐(노트 토픽·이벤트 스트림 힌트)이라 트랜잭션 유무와 무관)
+publish | InterruptOpenTranscriptionSessionHandler#expireReady | NoteRecordingStoppedEvent | tx=UNDECLARED(호출자(부착 attach·워치독)가 노트와 세션을 잠근 트랜잭션에서 부른다. 받는 쪽은 fallbackExecution 리스너뿐(노트 토픽·이벤트 스트림 힌트))
 publish | ProvisionGoogleUserHandler#invoke | WorkspaceCreatedEvent | tx=UNDECLARED(호출자 ResolveOAuthUserHandler 가 @Transactional. 기본 프로젝트 저장이 실패하면 가입의 워크스페이스·사용자도 같이 롤백된다)
 publish | LeaveWorkspaceService#invoke | WorkspaceMembershipEndedEvent | tx=ANNOT
 publish | NoteAgendasHandler#replace | NoteAgendasChangedEvent | tx=UNDECLARED(호출자(안건 PUT·회의 뒤 callback)가 노트를 잠근 트랜잭션에서 부른다. 받는 쪽은 NoteTopicEvent 의 fallbackExecution 리스너뿐이라 트랜잭션 유무와 무관)
@@ -150,7 +150,6 @@ publish | SettleTimedOutMeetingAudioHandler#settle | NoteAudioSealedAfterMeeting
 publish | StartTranscriptionSessionService#start | NoteMeetingStartedEvent | tx=UNDECLARED(TransactionTemplate.execute 안에서 호출된다. 받는 쪽은 fallbackExecution 리스너뿐(노트 토픽·이벤트 스트림 힌트))
 publish | TranscriptionDrainScheduler#run | LoadBalancerDrainingEvent | tx=UNDECLARED(스케줄러 스레드의 트랜잭션 없는 발행. 받는 SYNC 리스너는 트랜잭션과 무관한 종료 준비)
 publish | TranscriptionSessionLifecycleHandler#activate | NoteRecordingStartedEvent | tx=UNDECLARED(private 이고 호출자 attach 가 @Transactional. 받는 쪽은 fallbackExecution 리스너뿐(노트 토픽·이벤트 스트림 힌트))
-publish | TranscriptionSessionLifecycleHandler#activate | NoteRecordingStoppedEvent | tx=UNDECLARED(private 이고 호출자 attach 가 @Transactional. 받는 쪽은 fallbackExecution 리스너뿐(노트 토픽·이벤트 스트림 힌트))
 publish | TranscriptionSessionLifecycleHandler#complete | NoteRecordingStoppedEvent | tx=ANNOT
 publish | TranscriptionSessionLifecycleHandler#interrupt | NoteRecordingStoppedEvent | tx=ANNOT
 publish | TranscriptionSessionLifecycleHandler#resealClosed | NoteAudioSealedAfterMeetingEndEvent | tx=ANNOT

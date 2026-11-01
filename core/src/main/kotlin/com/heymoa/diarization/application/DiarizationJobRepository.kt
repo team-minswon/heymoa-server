@@ -44,4 +44,7 @@ interface DiarizationJobRepository {
 
     /** 제출 중인 채 lease 가 만료된 잡. 작업자가 업체 호출 도중 죽었다 — 업체가 받았는지 모른다. */
     fun findStaleSubmittingIds(now: Instant, limit: Int): List<String>
+
+    /** [createdBefore] 전에 만들어졌는데 아직 업체에 내지 못한(조립 대기·조립 중) 잡. 워치독이 실패로 마감한다. */
+    fun findUnsubmittedCreatedBeforeIds(createdBefore: Instant, limit: Int): List<String>
 }

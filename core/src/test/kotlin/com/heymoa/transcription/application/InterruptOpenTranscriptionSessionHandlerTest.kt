@@ -28,6 +28,7 @@ class InterruptOpenTranscriptionSessionHandlerTest :
             mockk<TranscriptSegmentRepository> { every { maxEndedAtMs(any()) } returns null },
             metrics,
             mockk(relaxed = true),
+            mockk(relaxed = true),
         )
 
         fun session(status: TranscriptionSessionStatus = TranscriptionSessionStatus.ACTIVE) =

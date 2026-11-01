@@ -8,7 +8,6 @@ import com.heymoa.note.domain.Note
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.infra.AnalysisProperties
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -61,7 +60,7 @@ class ReadMeetingAnalysisFlowHandlerTest :
                 requests = requests,
                 receipts = MeetingAnalysisResponseReader(mapper, validator),
                 diarizations = mockk(),
-                sessions = mockk(),
+                input = mockk(),
                 properties = AnalysisProperties(
                     ai = AnalysisProperties.AiProperties(URI.create("http://ai"), URI.create("http://server")),
                     requestTimeout = timeout,
@@ -77,6 +76,7 @@ class ReadMeetingAnalysisFlowHandlerTest :
             sinceEnd: Duration,
             endedAt: Instant? = Instant.EPOCH,
             graceFor: Duration = grace,
+            pending: CheckMeetingAnalysisInputHandler.Pending? = null,
         ): MeetingAnalysisFlowStatus {
             val ended = Instant.EPOCH
             val handler = ReadMeetingAnalysisFlowHandler(
@@ -93,17 +93,30 @@ class ReadMeetingAnalysisFlowHandlerTest :
                 },
                 receipts = MeetingAnalysisResponseReader(mapper, validator),
                 diarizations = mockk(),
-                sessions = mockk<TranscriptionSessionRepository> {
-                    every { hasUnsealedMeetingEndedSession(NOTE_ID) } returns false
-                },
+                input = mockk<CheckMeetingAnalysisInputHandler> { every { pending(NOTE_ID) } returns pending },
                 properties = AnalysisProperties(
                     ai = AnalysisProperties.AiProperties(URI.create("http://ai"), URI.create("http://server")),
                     autoRequest = autoRequest,
                     autoRequestGrace = graceFor,
+                    requestTimeout = timeout,
                 ),
                 clock = Clock.fixed(ended.plus(sinceEnd), ZoneOffset.UTC),
             )
             return handler(NOTE_ID)
+        }
+
+        describe("종료했는데 분석 입력이 준비 전이면") {
+            val running = CheckMeetingAnalysisInputHandler.Pending("RUN_IN_PROGRESS")
+
+            it("요청 상한 안에서는 화자 분리 중이다") {
+                flowWithoutRequest(autoRequest = true, sinceEnd = timeout, pending = running) shouldBe
+                    MeetingAnalysisFlowStatus.DIARIZING
+            }
+
+            it("요청 상한을 넘기면 무기한 처리 중이 아니라 분석 실패다") {
+                flowWithoutRequest(autoRequest = true, sinceEnd = timeout.plusMillis(1), pending = running) shouldBe
+                    MeetingAnalysisFlowStatus.ANALYSIS_FAILED
+            }
         }
 
         describe("종료했는데 요청 행이 아직 없으면") {

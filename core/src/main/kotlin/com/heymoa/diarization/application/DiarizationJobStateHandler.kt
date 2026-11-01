@@ -126,12 +126,35 @@ class DiarizationJobStateHandler(
         val job = jobRepository.findByIdForUpdate(jobId) ?: return false
         val expiresAt = job.leaseExpiresAt
         if (job.stage != DiarizationStage.SUBMITTING || expiresAt == null || !expiresAt.isBefore(now)) return false
-        job.awaitReview(DiarizationOutcome.FAILED, STALE_SUBMITTING_REASON)
+        concludeFailed(job, STALE_SUBMITTING_REASON, failureCode = "submit_lost")
+        return true
+    }
+
+    /**
+     * 업체에 내지 못한 채(조립 대기·조립 중) 전체 시한을 넘긴 잡을 실패로 마감한다. 차단기가 계속 열려 있거나, 조립 중 매번
+     * 프로세스가 죽거나, 잡을 만든 뒤 기능을 껐으면 이 잡은 아무도 끝내지 않고 회의 확정이 화자 분리를 무기한 기다린다.
+     *
+     * 잡의 잠금 아래 단계를 다시 본다. 그 사이 조립 작업자가 제출을 시작했으면(SUBMITTING) 업체가 받았을 수 있어 건드리지 않는다.
+     * 조립 중인 작업자의 lease 는 마감이 지운다 — 그 작업자의 합본 기록·제출 시작은 주인·단계 조건에 걸려 아무것도 쓰지 않는다
+     * ([recordMerged]·[beginSubmit]).
+     *
+     * @return 마감했으면 `true`
+     */
+    @Transactional
+    fun failUnsubmitted(jobId: String): Boolean {
+        val job = jobRepository.findByIdForUpdate(jobId) ?: return false
+        if (job.stage != DiarizationStage.READY && job.stage != DiarizationStage.ASSEMBLING) return false
+        concludeFailed(job, UNSUBMITTED_EXPIRED_REASON, failureCode = "assembly_expired")
+        return true
+    }
+
+    /** 잠근 잡을 실패로 확인 대기에 보낸다. 녹음 삭제 의도·실패 이벤트·제품 사건을 같은 트랜잭션에서 남긴다. */
+    private fun concludeFailed(job: DiarizationJob, reason: String?, failureCode: String) {
+        job.awaitReview(DiarizationOutcome.FAILED, reason)
         jobRepository.save(job)
         recordingPurge.concluded(job)
         events.publishEvent(DiarizationFailedEvent(job.noteId))
-        productEvent(ProductEventName.DIARIZATION_FAILED, job.noteId, properties = mapOf("reason" to "submit_lost"))
-        return true
+        productEvent(ProductEventName.DIARIZATION_FAILED, job.noteId, properties = mapOf("reason" to failureCode))
     }
 
     /**
@@ -165,25 +188,21 @@ class DiarizationJobStateHandler(
             return
         }
         // 수신 성공과 같은 잠금 아래 재확인합니다. 늦은 실패로 처리 출처를 지우지 않습니다.
-        if (!job.hasResult()) {
-            job.awaitReview(outcome, reason)
-            jobRepository.save(job)
-            recordingPurge.concluded(job)
-            // 성공 마감은 소리가 없어 화자 분리를 건너뛴 회의다. 분리한 것이 아니라 세지 않는다
-            if (outcome == DiarizationOutcome.FAILED) {
-                events.publishEvent(DiarizationFailedEvent(job.noteId))
-                productEvent(
-                    ProductEventName.DIARIZATION_FAILED,
-                    job.noteId,
-                    properties = mapOf("reason" to failureCode),
-                )
-            }
+        if (job.hasResult()) return
+        if (outcome == DiarizationOutcome.FAILED) {
+            concludeFailed(job, reason, failureCode)
+            return
         }
+        // 성공 마감은 소리가 없어 화자 분리를 건너뛴 회의다. 분리한 것이 아니라 세지 않는다
+        job.awaitReview(outcome, reason)
+        jobRepository.save(job)
+        recordingPurge.concluded(job)
     }
 
     private companion object {
         const val OWNER_PREFIX = "assembler-"
         const val STALE_SUBMITTING_REASON = "업체 제출 도중 작업자가 끊겨 접수 여부를 모릅니다"
+        const val UNSUBMITTED_EXPIRED_REASON = "업체에 내지 못한 채 화자 분리 시한(24시간)을 넘겼습니다."
     }
 
     data class Claimed(val jobId: String, val noteId: String, val owner: String, val participantCount: Int? = null)

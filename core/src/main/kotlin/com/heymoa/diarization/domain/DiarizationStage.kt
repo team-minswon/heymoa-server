@@ -56,13 +56,4 @@ enum class DiarizationStage {
      * 생 SQL 로 직접 넣는다. **DB CHECK 에서 빼면 그 시드가 죽는다.**
      */
     CONFIRMED,
-    ;
-
-    /**
-     * 여기서 더 갈 데가 없나.
-     *
-     * **지금 부르는 곳이 없다.** 워치독이 쓴다고 적혀 있었는데 아니다 — `findStaleSubmitted`
-     * 가 `stage = SUBMITTED` 로 직접 거른다. 위 [CONFIRMED] 배선이 생기면 그때 쓸 자리가 된다.
-     */
-    fun isTerminal(): Boolean = this == CONFIRMED
 }

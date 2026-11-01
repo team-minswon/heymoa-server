@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import ch.qos.logback.classic.Level
+import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
@@ -45,6 +46,7 @@ class CloseStaleTranscriptionSessionsServiceIT(
     @Autowired private val clock: Clock,
     @Autowired private val transactionManager: PlatformTransactionManager,
     @Autowired private val jdbcTemplate: JdbcTemplate,
+    @Autowired private val noteQueryDao: NoteQueryDao,
 ) : AbstractIntegrationTest() {
     @Autowired
     private lateinit var applicationEvents: ApplicationEvents
@@ -251,6 +253,67 @@ class CloseStaleTranscriptionSessionsServiceIT(
             .isEqualTo(TranscriptionSessionStatus.ACTIVE)
     }
 
+    @Test
+    fun `부착 없이 만료된 READY 세션을 READY_TIMEOUT 으로 닫고 회의를 멈추며 다른 기기에 알린다`() {
+        val session = saveReadySession(expiresAt = clock.instant().minusSeconds(1))
+        val sessionId = requireNotNull(session.id)
+
+        service()
+
+        val closed = sessionJpaRepository.findById(sessionId).orElseThrow()
+        assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(closed.endReason).isEqualTo(TranscriptionSessionEndReason.READY_TIMEOUT)
+        assertThat(noteStore.findById(closed.noteId).orElseThrow().meetingStatus).isEqualTo(MeetingStatus.PAUSED)
+        val stopped = applicationEvents.stream(NoteRecordingStoppedEvent::class.java).toList().single()
+        assertThat(stopped.transcriptionSessionId).isEqualTo(sessionId)
+        assertThat(stopped.meetingStatus).isEqualTo(MeetingStatus.PAUSED)
+        assertThat(stopped.activeSessionStartedAt).isNull()
+    }
+
+    /**
+     * 재개한 READY 가 만료되면 이벤트는 회의의 누적 길이를 실어야 한다. 화면(`note-lifecycle-cache.ts`)은 캐시보다 짧은 길이의
+     * 이벤트를 늦게 온 옛 프레임으로 보고 상태까지 버린다 — 0 을 보내면 다른 기기가 진행 중으로 남는다.
+     */
+    @Test
+    fun `녹음한 뒤 재개한 READY 가 만료되면 알림이 회의의 누적 길이를 싣는다`() {
+        val session = saveReadySession(expiresAt = clock.instant().minusSeconds(1), recordedMs = 60_000)
+        val before = noteQueryDao.findTimingSnapshotByNoteId(session.noteId).recordedDurationMs
+        assertThat(before).isEqualTo(60_000)
+
+        service()
+
+        val stopped = applicationEvents.stream(NoteRecordingStoppedEvent::class.java).toList().single()
+        assertThat(stopped.meetingStatus).isEqualTo(MeetingStatus.PAUSED)
+        assertThat(stopped.recordedDurationMs).isEqualTo(before)
+        assertThat(stopped.recordedDurationMs)
+            .isEqualTo(noteQueryDao.findTimingSnapshotByNoteId(session.noteId).recordedDurationMs)
+    }
+
+    @Test
+    fun `만료 전 READY 세션은 그대로 둔다`() {
+        val session = saveReadySession(expiresAt = clock.instant().plusSeconds(30))
+
+        service()
+
+        val kept = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
+        assertThat(kept.status).isEqualTo(TranscriptionSessionStatus.READY)
+        assertThat(noteStore.findById(kept.noteId).orElseThrow().meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
+    }
+
+    @Test
+    fun `회의가 이미 끝난 노트의 만료된 READY 는 건드리지 않는다`() {
+        val session = saveReadySession(expiresAt = clock.instant().minusSeconds(1))
+        val note = noteStore.findById(session.noteId).orElseThrow()
+        note.endMeeting(clock.instant())
+        noteStore.saveAndFlush(note)
+
+        service()
+
+        assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().status)
+            .isEqualTo(TranscriptionSessionStatus.READY)
+        assertThat(noteStore.findById(session.noteId).orElseThrow().meetingStatus).isEqualTo(MeetingStatus.ENDED)
+    }
+
     /** 목록 조회(SQL)와 잠근 뒤 재판정(도메인)이 갈리면, 목록에 안 뜨거나 떠도 못 닫는 세션이 생긴다. */
     @Test
     fun `버려짐 판정은 SQL 과 도메인이 같다`() {
@@ -271,13 +334,19 @@ class CloseStaleTranscriptionSessionsServiceIT(
             id
         }
 
-        val listed = sessionJpaRepository.findActiveAbandoned(now.minus(window)).map { it.sessionId }.toSet()
+        // READY 는 만료 시각 정각부터 만료다
+        val readyCases = listOf(now.minusSeconds(1), now, now.plusSeconds(1)).map {
+            requireNotNull(saveReadySession(expiresAt = it).id)
+        }
 
-        cases.forEach { id ->
-            val domain = sessionJpaRepository.findById(id).orElseThrow().isAbandoned(now, window)
+        val listed = sessionJpaRepository.findStale(now.minus(window), now).map { it.sessionId }.toSet()
+
+        (cases + readyCases).forEach { id ->
+            val domain = sessionJpaRepository.findById(id).orElseThrow().staleReason(now, window) != null
             assertThat(listed.contains(id)).describedAs("sessionId=$id").isEqualTo(domain)
         }
         assertThat(listed.intersect(cases.toSet())).hasSize(4)
+        assertThat(listed.intersect(readyCases.toSet())).hasSize(2)
     }
 
     /**
@@ -313,6 +382,25 @@ class CloseStaleTranscriptionSessionsServiceIT(
             Timestamp.from(at),
             sessionId,
         )
+    }
+
+    /** [recordedMs] 를 주면 그 길이의 끝난 녹음 하나 뒤에 재개한 READY 다. */
+    private fun saveReadySession(expiresAt: Instant, recordedMs: Long? = null): TranscriptionSession {
+        val fixture = fixtures.memberWithNote()
+        val note = fixture.note
+        note.startMeetingBy(requireNotNull(fixture.user.id))
+        noteStore.saveAndFlush(note)
+        val noteId = requireNotNull(note.id)
+        recordedMs?.let {
+            val startedAt = clock.instant().minusSeconds(600)
+            val recorded = TranscriptionSession.create(noteId, null, startedAt.plusSeconds(60))
+            recorded.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+            val samples = it * CaptureContract.SAMPLE_RATE / 1_000
+            recorded.recordAudio(samples, samples)
+            recorded.complete(startedAt.plusMillis(it))
+            sessionJpaRepository.saveAndFlush(recorded)
+        }
+        return sessionJpaRepository.saveAndFlush(TranscriptionSession.create(noteId, null, expiresAt))
     }
 
     private fun saveActiveSession(

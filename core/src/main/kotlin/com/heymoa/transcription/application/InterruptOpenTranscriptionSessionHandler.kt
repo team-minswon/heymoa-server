@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
@@ -29,6 +30,7 @@ class InterruptOpenTranscriptionSessionHandler(
     private val segmentRepository: TranscriptSegmentRepository,
     private val metrics: TranscriptionMetrics,
     private val productEvent: RecordNoteProductEventHandler,
+    private val noteQueryDao: NoteQueryDao,
 ) {
     /** ACTIVE만 봉인하고 알린다. READY에는 남은 오디오가 없다. */
     fun interrupt(
@@ -81,6 +83,29 @@ class InterruptOpenTranscriptionSessionHandler(
             )
         }
         return wasActive
+    }
+
+    /**
+     * 만료된 READY 를 닫고 회의를 일시정지로 돌린다. 붙기 전이라 남은 소리는 없지만, 같은 노트를 보는 다른 기기는 녹음 중으로
+     * 보고 있으므로 멈춘 것을 알린다. 만료 뒤 늦게 붙으려는 부착과 워치독이 이 한 길로 닫는다. 새 시작의 걷어 내기는 곧 새
+     * 세션으로 회의를 다시 진행 중으로 돌리므로 알리지 않고 [interrupt] 를 바로 부른다.
+     */
+    fun expireReady(note: Note, session: TranscriptionSession, closedAt: Instant) {
+        require(session.isReadyExpired(closedAt)) { "만료된 READY 세션만 닫습니다." }
+        interrupt(note, session, TranscriptionSessionEndReason.READY_TIMEOUT, closedAt)
+        val noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." }
+        eventPublisher.publishEvent(
+            NoteRecordingStoppedEvent(
+                noteId,
+                requireNotNull(session.id),
+                note.meetingStatus,
+                note.meetingStartedAt,
+                // 붙지 않은 세션에는 길이가 없다(0). 회의의 누적 길이를 보내야 화면이 줄어든 길이로 보고 상태까지 버리지 않는다.
+                // 노트 상세·종료 이벤트와 같은 계산이다
+                noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs,
+                activeSessionStartedAt = null,
+            ),
+        )
     }
 
     /**

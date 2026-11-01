@@ -8,6 +8,7 @@ import com.heymoa.analysis.application.GetLatestAnalysisService
 import com.heymoa.analysis.application.GetMeetingAnalysisFlowService
 import com.heymoa.analysis.application.RequestMeetingAnalysisService
 import com.heymoa.analysis.application.dto.AnalysisResultView
+import com.heymoa.analysis.application.dto.MeetingAnalysisFlowResult
 import com.heymoa.analysis.application.dto.MeetingAnalysisRequestResult
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
@@ -77,13 +78,19 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     fun `회의 뒤 분석 흐름 상태를 조회한다`() {
         every {
             getAnalysisFlowService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID)
-        } returns MeetingAnalysisFlow(
-            MeetingAnalysisFlowStatus.REVIEWABLE,
-            listOf(
-                MeetingAnalysisFlow.Region(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegionState.SUCCEEDED),
-                MeetingAnalysisFlow.Region(MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegionState.SUCCEEDED),
-                MeetingAnalysisFlow.Region(MeetingAnalysisRegion.ITEM_ENRICHMENT, MeetingAnalysisRegionState.PENDING),
+        } returns MeetingAnalysisFlowResult(
+            MeetingAnalysisFlow(
+                MeetingAnalysisFlowStatus.REVIEWABLE,
+                listOf(
+                    MeetingAnalysisFlow.Region(MeetingAnalysisRegion.SUMMARY, MeetingAnalysisRegionState.SUCCEEDED),
+                    MeetingAnalysisFlow.Region(MeetingAnalysisRegion.RELATIONS, MeetingAnalysisRegionState.SUCCEEDED),
+                    MeetingAnalysisFlow.Region(
+                        MeetingAnalysisRegion.ITEM_ENRICHMENT,
+                        MeetingAnalysisRegionState.PENDING,
+                    ),
+                ),
             ),
+            retryable = false,
         )
 
         mockMvc.perform(
@@ -91,6 +98,7 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.status").value("REVIEWABLE"))
+            .andExpect(jsonPath("$.data.retryable").value(false))
             .andDo(
                 document(
                     identifier = "getAnalysisFlow_Success",
@@ -106,14 +114,22 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                                 tsidField("data.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
                                 fieldWithPath("data.status")
                                     .description(
-                                        "흐름 상태. 분석 실패·요청 전이면 회의 시작자가 다시 요청할 수 있다. " +
-                                            "DIARIZING 은 이름만 옛 것이고 회의 종료 전이거나 녹음 봉인 전(분석 전)을 뜻한다",
+                                        "흐름 상태. 다시 요청할 수 있는지는 retryable 이 정한다. DIARIZING 은 이름만 옛 것이고 " +
+                                            "회의 종료 전이거나, 종료 뒤 녹음 봉인·발화 반영이 끝나지 않아 분석 입력이 준비 전인 것이다. " +
+                                            "종료 뒤 analysis.request-timeout 이 지나도 준비되지 않으면 ANALYSIS_FAILED(retryable=false) 다",
                                     )
                                     .docsField(
                                         JsonFieldType.STRING,
                                         example = "REVIEWABLE",
                                         enumValues = MeetingAnalysisFlowStatus.entries.map { it.name },
                                     ),
+                                fieldWithPath("data.retryable")
+                                    .description(
+                                        "지금 분석을 다시 요청하면(POST /v1/notes/{noteId}/analyses) 서버가 받아들이는지. " +
+                                            "수동 재요청과 같은 판정이다. 요청 전·분석 실패라도 분석 입력이 준비 전이면 false 이고 " +
+                                            "그때 요청은 409 다. 검토 가능이면 담당·관계를 다시 보낼 수 있을 때만 true",
+                                    )
+                                    .type(JsonFieldType.BOOLEAN),
                                 fieldWithPath("data.regions")
                                     .description("분석 영역별 진행. 분석 요청 전이면 빈 배열")
                                     .type(JsonFieldType.ARRAY),
@@ -627,10 +643,11 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
 
     companion object {
         private const val FLOW_DESCRIPTION =
-            "노트의 회의 뒤 분석 흐름 상태를 조회한다. 워크스페이스 멤버가 읽고, 저장된 사실에서 조회 때 계산한다."
+            "노트의 회의 뒤 분석 흐름 상태를 조회한다. 워크스페이스 멤버가 읽고, 저장된 사실에서 조회 때 계산한다. " +
+                "retryable 은 지금 다시 요청하면 받아들여지는지이고 다시 요청 API 와 같은 판정이다."
         private const val REQUEST_DESCRIPTION =
-            "**워크스페이스 멤버 누구나** 분석 실패·요청 전 노트의 회의 분석을 다시 요청한다. " +
-                "다른 상태면 409 이고, 결과는 콜백으로 온다. 응답에 **요청 뒤의 흐름 상태**가 실린다."
+            "**워크스페이스 멤버 누구나** 노트의 회의 분석을 다시 요청한다. 흐름 조회의 retryable 이 true 일 때만 받고 " +
+                "아니면 409 이다(분석 입력 준비 전 포함). 결과는 콜백으로 온다. 응답에 **요청 뒤의 흐름 상태**가 실린다."
         private const val END_MEETING_DESCRIPTION =
             "**워크스페이스 멤버 누구나** 노트의 회의를 종료한다. PAUSED 회의도 이 API로 종료하며 별도 pause/resume HTTP API는 없다. " +
                 "**응답이 갱신된 노트다** - 없는 동안 화면이 종료 시각을 브라우저의 Date.now() 로 지어냈다. " +

@@ -145,7 +145,10 @@ data class DiarizationProperties(
         val interval: Duration,
         /** 제출하고 이만큼 지나도록 webhook 이 안 오면 조회로 주워 온다. */
         val pollAfter: Duration,
-        /** **업체의 결과 보존 한도.** 넘기면 복구가 불가능하므로 실패로 마감한다. */
+        /**
+         * **업체의 결과 보존 한도.** 넘기면 복구가 불가능하므로 실패로 마감한다. 업체에 내지 못한 잡(조립 대기·조립 중)도 생성부터
+         * 이만큼이 지나면 실패로 마감한다 — 회의 확정이 화자 분리를 이 하루보다 오래 기다리지 않는다.
+         */
         val resultTtl: Duration,
     )
 }

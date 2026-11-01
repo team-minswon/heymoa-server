@@ -131,11 +131,21 @@ class TranscriptionSession private constructor(
         status == TranscriptionSessionStatus.READY && !readyExpiresAt.isAfter(now)
 
     /**
-     * 부착 없이 [window] 가 지난 `ACTIVE` 세션인지. `findActiveAbandoned` 의 SQL 과 같은 판정이다 —
+     * 부착 없이 [window] 가 지난 `ACTIVE` 세션인지. `findStale` 의 SQL 과 같은 판정이다 —
      * 목록으로 뜬 뒤 잠그기 전에 브라우저가 다시 붙을 수 있으므로, 잠근 뒤 이것으로 다시 본다.
      */
     fun isAbandoned(now: Instant, window: Duration): Boolean = status == TranscriptionSessionStatus.ACTIVE &&
         lastAliveAt()?.isBefore(now.minus(window)) == true
+
+    /**
+     * 아무도 닫지 않으면 열린 채 남을 세션의 닫을 사유. 만료된 READY 는 `READY_TIMEOUT`, 버려진 ACTIVE 는 `HEARTBEAT_TIMEOUT`,
+     * 아니면 null 이다. 워치독(`findStale` 의 SQL 과 같은 판정)과 새 시작의 걷어 내기가 이 하나로 가른다.
+     */
+    fun staleReason(now: Instant, window: Duration): TranscriptionSessionEndReason? = when {
+        isReadyExpired(now) -> TranscriptionSessionEndReason.READY_TIMEOUT
+        isAbandoned(now, window) -> TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
+        else -> null
+    }
 
     /** 리스·옛 서버의 조각 시각·시작 시각 중 가장 늦은 것. SQL 의 `greatest(...)` 와 같다 — 널은 건너뛴다. */
     private fun lastAliveAt(): Instant? = listOfNotNull(leaseUntil, lastChunkAt, startedAt).maxOrNull()
