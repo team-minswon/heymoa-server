@@ -30,16 +30,14 @@ object OpenSessionTakeover {
     ): OpenSessionVerdict {
         val stale = open.staleReason(now, abandonAfter)
         return when {
+            // 워치독이 닫을 세션(만료된 READY·버려진 ACTIVE)은 다음 판을 기다리지 않고 같은 사유로 걷는다. 만료는 재사용보다 먼저다
+            stale != null -> OpenSessionVerdict.Interrupt(stale)
+
             // 같은 사람의 READY 는 아직 소리가 없으니 그대로 준다. ACTIVE 는 돌려주지 않는다 — 시작은 늘 새 캡처 시계
             // (조각 번호 0, 새 AudioContext)라 이어 붙이면 번호가 확정분 아래로 버려지고 캡처 좌표가 옛 소리와 겹친다.
             // 끊긴 녹음을 잇는 길은 같은 세션으로의 부착(STOMP)이다.
-            open.startedByUserId == userId && open.status == TranscriptionSessionStatus.READY && !open.isReadyExpired(
-                now,
-            ) ->
+            open.startedByUserId == userId && open.status == TranscriptionSessionStatus.READY ->
                 OpenSessionVerdict.Reuse
-
-            // 워치독이 닫을 세션(만료된 READY·버려진 ACTIVE)은 다음 판을 기다리지 않고 같은 사유로 걷는다
-            stale != null -> OpenSessionVerdict.Interrupt(stale)
 
             // 자기 세션은 재개 창을 기다리지 않는다. 리스가 살아 있어도 그 세션을 연 탭이 다시 누른 것이면 그 탭은
             // 이미 떠났다 — detach 는 리스를 안 지워서, 기다리면 새로고침 뒤 10~15초 동안 409 다
