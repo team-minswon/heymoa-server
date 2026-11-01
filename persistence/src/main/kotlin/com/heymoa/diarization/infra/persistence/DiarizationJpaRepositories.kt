@@ -111,6 +111,18 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJobEntity, Stri
         """,
     )
     fun findStaleSubmittingIds(@Param("now") now: Instant): List<String>
+
+    /** 조립 대기·조립 중인 채 [before] 전에 만들어진 잡. 다른 작업자가 조립 중이어도 뜬다 — 마감은 잡 잠금 아래에서 가린다. */
+    @Query(
+        """
+        select j.id from DiarizationJobEntity j
+         where j.stage in (com.heymoa.diarization.domain.DiarizationStage.READY,
+                           com.heymoa.diarization.domain.DiarizationStage.ASSEMBLING)
+           and j.createdAt < :before
+         order by j.createdAt
+        """,
+    )
+    fun findUnsubmittedCreatedBeforeIds(@Param("before") before: Instant): List<String>
 }
 
 interface DiarizationTurnJpaRepository : JpaRepository<DiarizationTurnEntity, String> {

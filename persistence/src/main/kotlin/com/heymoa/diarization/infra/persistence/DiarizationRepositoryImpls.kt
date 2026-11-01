@@ -59,6 +59,9 @@ class DiarizationJobRepositoryImpl(private val jpa: DiarizationJobJpaRepository)
 
     override fun findStaleSubmittingIds(now: Instant, limit: Int): List<String> =
         jpa.findStaleSubmittingIds(now).take(limit)
+
+    override fun findUnsubmittedCreatedBeforeIds(createdBefore: Instant, limit: Int): List<String> =
+        jpa.findUnsubmittedCreatedBeforeIds(createdBefore).take(limit)
 }
 
 @Repository

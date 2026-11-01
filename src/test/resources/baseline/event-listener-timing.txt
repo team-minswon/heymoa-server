@@ -128,9 +128,8 @@ publish | CreateDiarizationJobOnMeetingEnd#createIfAudioRetained | DiarizationJo
 publish | CreateWorkspaceInvitationService#invoke | NotificationRequested | tx=ANNOT
 publish | RegisterFeedbackAnswerService#notify | NotificationRequested | tx=UNDECLARED(private 이고 @Transactional invoke 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 답변 등록과 같은 트랜잭션에서 행을 넣는다)
 publish | CreateWorkspaceService#invoke | WorkspaceCreatedEvent | tx=ANNOT
-publish | DiarizationJobStateHandler#finish | DiarizationFailedEvent | tx=ANNOT
+publish | DiarizationJobStateHandler#concludeFailed | DiarizationFailedEvent | tx=UNDECLARED(private 이고 호출자 finish·failStaleSubmitting·failUnsubmitted 가 @Transactional)
 publish | DiarizationJobStateHandler#interrupted | DiarizationFailedEvent | tx=ANNOT
-publish | DiarizationJobStateHandler#failStaleSubmitting | DiarizationFailedEvent | tx=ANNOT
 publish | EndMeetingHandler#end | NoteMeetingEndedEvent | tx=UNDECLARED(부르는 쪽이 노트를 잠근 트랜잭션 안에서만 부른다. 사람 종료와 자동 종료 둘 다 TransactionTemplate 이 연다)
 publish | InterruptOpenTranscriptionSessionHandler#interrupt | NoteRecordingStoppedEvent | tx=UNDECLARED(호출자가 노트와 세션을 잠근 트랜잭션에서 부른다(KDoc). 받는 쪽은 fallbackExecution 리스너뿐(노트 토픽·이벤트 스트림 힌트)이라 트랜잭션 유무와 무관)
 publish | InterruptOpenTranscriptionSessionHandler#expireReady | NoteRecordingStoppedEvent | tx=UNDECLARED(호출자(부착 attach·워치독)가 노트와 세션을 잠근 트랜잭션에서 부른다. 받는 쪽은 fallbackExecution 리스너뿐(노트 토픽·이벤트 스트림 힌트))

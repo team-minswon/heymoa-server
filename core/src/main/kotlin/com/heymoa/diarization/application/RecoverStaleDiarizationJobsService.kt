@@ -38,8 +38,10 @@ class RecoverStaleDiarizationJobsService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     operator fun invoke() {
-        if (!properties.pyannote.enabled) return
         val now = clock.instant()
+        // 기능을 끈 뒤에도 돈다. 끄기 전에 만든 잡은 조립 작업자가 더 집지 않으므로 여기서만 끝난다
+        failUnsubmittedPastDeadline(now)
+        if (!properties.pyannote.enabled) return
         failStaleSubmitting(now)
         val stale = jobRepository.findStaleSubmitted(now.minus(properties.watchdog.pollAfter), BATCH_SIZE)
         if (stale.isEmpty()) return
@@ -103,6 +105,21 @@ class RecoverStaleDiarizationJobsService(
         jobRepository.findStaleSubmittingIds(now, BATCH_SIZE).forEach { jobId ->
             if (state.failStaleSubmitting(jobId, now)) {
                 log.error("업체 제출 도중 작업자가 끊겨 다시 내지 않고 실패로 마감합니다: jobId={}", jobId)
+            }
+        }
+    }
+
+    /**
+     * 업체에 내지 못한 채 [DiarizationProperties.WatchdogProperties.resultTtl] 을 넘긴 잡(조립 대기·조립 중). 제출한 잡이 결과를 하루
+     * 안에 못 받으면 실패로 끝나는 것과 같은 하루를 잡 생성부터 센다 — 회의 확정이 화자 분리를 그보다 오래 기다리지 않는다.
+     */
+    private fun failUnsubmittedPastDeadline(now: Instant) {
+        jobRepository.findUnsubmittedCreatedBeforeIds(
+            now.minus(properties.watchdog.resultTtl),
+            BATCH_SIZE,
+        ).forEach { jobId ->
+            if (state.failUnsubmitted(jobId)) {
+                log.warn("화자 분리 잡 실패 마감 완료: jobId={}, reason=assembly_expired", jobId)
             }
         }
     }
