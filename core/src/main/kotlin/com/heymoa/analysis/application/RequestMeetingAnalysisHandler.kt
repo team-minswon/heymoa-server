@@ -44,14 +44,16 @@ class RequestMeetingAnalysisHandler(
         if (note.meetingStatus != MeetingStatus.ENDED) return decline(noteId, "NOT_ENDED", quiet = true)
         if (legacy.findLatestResultByNoteId(noteId) != null) return decline(noteId, "LEGACY_RESULT", quiet = true)
         if (requests.findLatestByNoteId(noteId) != null) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
-        // 반영 전에 굳힌 본문은 heymoa-ai 가 분석하지 못하므로, 준비 전이면 반영 완료·봉인 계기가 다시 부른다
+        // 반영 전에 굳힌 본문은 heymoa-ai 가 분석하지 못하므로, 준비 전이면 반영 완료·봉인 계기가 다시 부른다.
+        // 여기는 사유를 남기고 일찍 빠지는 자리이고, 보관 여부는 [CaptureMeetingAnalysisRequestHandler.automatic] 의 잠금 안에서 다시 정한다
         input.pending(noteId)?.let {
             return decline(noteId, it.reason, quiet = it.reason == UNSEALED_SESSION, detail = it.detail)
         }
         val requestedBy = requesters.resolve(note) ?: return decline(noteId, NO_REQUESTER)
         val requestId = TSID.Factory.getTsid().toString()
         val captured = captureAs(requestedBy, noteId, requestId, MeetingAnalysisStage.SUMMARY_FIRST)
-        if (!captured) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
+        // 잠금 안의 재판정에서 졌습니다. 다른 계기가 먼저 보관했거나, 잠그기 전에 새 반영이 접수됐습니다
+        if (!captured) return decline(noteId, "RECHECK_DECLINED", quiet = true)
         return requestId
     }
 

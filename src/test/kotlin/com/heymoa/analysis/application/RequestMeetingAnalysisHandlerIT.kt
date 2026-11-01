@@ -1,14 +1,22 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
+import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
+import com.heymoa.proposal.application.RejectAbandonedTranscriptAnalysisRunsService
+import com.heymoa.proposal.application.RejectTranscriptAnalysisRunHandler
+import com.heymoa.proposal.application.StartTranscriptAnalysisRunHandler
+import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
+import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
+import com.heymoa.proposal.domain.TranscriptAnalysisRejectReason
+import com.heymoa.proposal.domain.TranscriptAnalysisRun
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
@@ -19,7 +27,9 @@ import com.heymoa.shared.domain.MeetingAnalysisRegionState
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.fixture.OutboxEventStore
@@ -34,7 +44,10 @@ import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.transaction.PlatformTransactionManager
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -52,6 +65,11 @@ class RequestMeetingAnalysisHandlerIT(
     private val outboxEvents: OutboxEventStore,
     private val flows: ReadMeetingAnalysisFlowHandler,
     private val members: WorkspaceMemberRepository,
+    private val startRun: StartTranscriptAnalysisRunHandler,
+    private val rejectRun: RejectTranscriptAnalysisRunHandler,
+    private val runs: TranscriptAnalysisRunRepository,
+    private val analysisProperties: AnalysisProperties,
+    private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     @Test
     fun `한 번도 연결하지 않은 READY 세션을 종료해도 분석을 이분간 기다리지 않는다`() {
@@ -138,7 +156,9 @@ class RequestMeetingAnalysisHandlerIT(
 
         assertThat(flows(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
         assertThatThrownBy { handler.requestNowRetryable(f.userId, f.noteId) }
-            .isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
+            .isInstanceOfSatisfying(MeetingAnalysisRequestConflictException::class.java) {
+                assertThat(it.reasons).containsExactly(MeetingAnalysisConflictReason.INPUT_NOT_READY)
+            }
         assertThat(requests.findLatestByNoteId(f.noteId)).isNull()
         assertThat(outboxEvents.findAll()).isEmpty()
 
@@ -152,8 +172,107 @@ class RequestMeetingAnalysisHandlerIT(
                 emptyList(),
             ),
         )
-        assertThat(flows(f.noteId)).isNotEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
+        // 준비되면 요청 전이고, 자동 요청이 실제로 요청 A 를 보관한다
+        assertThat(flows(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.NOT_REQUESTED)
+        val requestId = requireNotNull(handler.request(f.noteId))
+        assertThat(requests.findById(requestId)?.requestedRegions).contains(MeetingAnalysisRegion.SUMMARY)
     }
+
+    /**
+     * 접수 커밋 뒤 서버가 죽은 run 은 IN_PROGRESS 로 남고, heymoa-ai 는 그 run 이 도는 동안 같은 구간을 다시 내지 않는다. 상한 뒤 거절로
+     * 닫으면 늦은 apply 는 거절되고, ai 가 새 run 으로 낸 반영이 종결되면 자동 요청이 보관된다.
+     */
+    @Test
+    fun `접수만 되고 종결되지 않은 run 을 상한 뒤 거절로 닫으면 새 반영으로 분석을 요청한다`() {
+        val f = endedMeeting()
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        segments.save(TranscriptSegment.create(session, f.noteId, 1, "발화", 0, 1_000))
+        val orphan = TSID.Factory.getTsid().toString()
+        startRun(ApplyTranscriptAnalysisRunCommand(f.noteId, orphan, 1, 1, emptyList(), emptyList()))
+        assertThat(flows(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
+        assertThat(handler.request(f.noteId)).isNull()
+
+        // 상한 안이면 닫지 않는다
+        assertThat(rejectAbandonedAt(Instant.now().plus(analysisProperties.requestTimeout).minusSeconds(30))).isZero()
+        assertThat(rejectAbandonedAt(Instant.now().plus(analysisProperties.requestTimeout).plusSeconds(1))).isEqualTo(1)
+
+        val closed = requireNotNull(runs.findById(orphan))
+        assertThat(closed.completed).isTrue()
+        assertThat(closed.rejectionReason).isEqualTo(TranscriptAnalysisRejectReason.RUN_ABANDONED.name)
+        assertThatThrownBy {
+            apply(ApplyTranscriptAnalysisRunCommand(f.noteId, orphan, 1, 1, emptyList(), emptyList()))
+        }.isInstanceOfSatisfying(TranscriptAnalysisApplyInvalidException::class.java) {
+            assertThat(it.reason).isEqualTo(TranscriptAnalysisRejectReason.RUN_ABANDONED.name)
+        }
+        // 거절된 구간은 뒤의 반영이 다시 덮기 전까지 준비 전이다(heymoa-ai 와 같은 규칙)
+        assertThat(handler.request(f.noteId)).isNull()
+
+        apply(
+            ApplyTranscriptAnalysisRunCommand(
+                f.noteId,
+                TSID.Factory.getTsid().toString(),
+                1,
+                1,
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        assertThat(requireNotNull(handler.request(f.noteId)).let(requests::findById)?.requestedBy).isEqualTo(f.userId)
+    }
+
+    /** 종결 순서상 거절보다 앞선 반영이 같은 구간을 덮었어도 heymoa-ai 는 그 거절을 복구된 것으로 보지 않는다. */
+    @Test
+    fun `거절된 반영보다 먼저 종결된 반영만 그 구간을 덮으면 요청하지 않는다`() {
+        val f = endedMeeting()
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        segments.save(TranscriptSegment.create(session, f.noteId, 1, "발화", 0, 1_000))
+        val orphan = TSID.Factory.getTsid().toString()
+        startRun(ApplyTranscriptAnalysisRunCommand(f.noteId, orphan, 1, 1, emptyList(), emptyList()))
+        apply(
+            ApplyTranscriptAnalysisRunCommand(
+                f.noteId,
+                TSID.Factory.getTsid().toString(),
+                1,
+                1,
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        rejectAbandonedAt(Instant.now().plus(analysisProperties.requestTimeout).plusSeconds(1))
+
+        assertThat(handler.request(f.noteId)).isNull()
+        assertThat(requests.findLatestByNoteId(f.noteId)).isNull()
+    }
+
+    /**
+     * 밖의 준비 검사를 지난 뒤 잠그기 전에 새 반영이 접수될 수 있다. 노트를 잠근 트랜잭션이 run 을 넣고 커밋할 때까지 자동 요청을
+     * 줄 세운다. 보관은 잠금 안에서 다시 본 판정을 따라야 한다.
+     */
+    @Test
+    fun `준비 검사 뒤 잠그기 전에 반영이 접수되면 자동 요청은 도는 반영을 본문에 굳히지 않는다`() {
+        val f = endedMeeting()
+
+        commitBehind(
+            transactionManager,
+            held = {
+                notes.findByIdForUpdate(f.noteId)
+                runs.saveIfAbsent(
+                    TranscriptAnalysisRun.start(TSID.Factory.getTsid().toString(), f.noteId, 1, 1, emptyList()),
+                )
+            },
+            blocked = { assertThat(handler.request(f.noteId)).isNull() },
+        )
+
+        assertThat(requests.findLatestByNoteId(f.noteId)).isNull()
+        assertThat(outboxEvents.findAll()).isEmpty()
+    }
+
+    private fun rejectAbandonedAt(now: Instant): Int = RejectAbandonedTranscriptAnalysisRunsService(
+        runs,
+        rejectRun,
+        analysisProperties,
+        Clock.fixed(now, ZoneOffset.UTC),
+    )()
 
     @Test
     fun `실시간 분석이 항목 일부를 버린 구간도 반영된 것으로 보고 요청한다`() {

@@ -39,6 +39,9 @@ class TranscriptAnalysisRunRepositoryImpl(
 
     override fun nextCompletionOrder(noteId: String): Long = jpaRepository.nextCompletionOrder(noteId)
 
+    override fun findAbandonedIds(startedBefore: java.time.Instant, limit: Int): List<String> =
+        jpaRepository.findAbandonedIds(startedBefore, Pageable.ofSize(limit))
+
     override fun claimUnpublished(limit: Int): List<TranscriptAnalysisRun> =
         jpaRepository.findUnpublished(Pageable.ofSize(limit)).map { it.toDomain() }
 }

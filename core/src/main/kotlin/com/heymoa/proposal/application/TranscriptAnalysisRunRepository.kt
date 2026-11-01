@@ -21,6 +21,9 @@ interface TranscriptAnalysisRunRepository {
     /** 호출자가 note 잠금을 보유한 종결 트랜잭션에서만 발급합니다. */
     fun nextCompletionOrder(noteId: String): Long
 
+    /** [startedBefore] 전에 접수했는데 아직 종결되지 않은 run 의 id 를 먼저 접수한 순으로 최대 [limit]건. */
+    fun findAbandonedIds(startedBefore: java.time.Instant, limit: Int): List<String>
+
     /** 발행 대기 run 을 끝난 순으로 최대 [limit]건 잠가서. 다른 트랜잭션이 잠근 행은 건너뛴다. */
     fun claimUnpublished(limit: Int): List<TranscriptAnalysisRun>
 }

@@ -10,6 +10,7 @@ import com.heymoa.diarization.application.DiarizationViewQueryDao
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
@@ -85,6 +86,9 @@ class CaptureMeetingAnalysisRequestHandler(
                     flow.relationsRetryable(noteId) &&
                     requests.countRelationsRetries(noteId) < properties.relationsRetryAttempts
 
+            // 준비 판정을 이 잠금 안에서 다시 합니다. 밖에서 본 뒤 잠그기 전에 새 반영이 접수되면 도는 반영을 본문에 굳힙니다
+            MeetingAnalysisStage.SUMMARY_FIRST -> primary == null && input.pending(noteId) == null
+
             else -> primary == null
         }
         if (!ready) return false
@@ -112,9 +116,13 @@ class CaptureMeetingAnalysisRequestHandler(
         lockSource(noteId)
         val current = flow.flow(noteId)
         val stage = when {
-            current.status in RETRYABLE -> {
+            // 종료 뒤의 화자 분리 중은 입력이 준비 전이라는 뜻이라([FlowLadder]) 사유를 INPUT_NOT_READY 로 가릅니다
+            current.status in RETRYABLE || (current.status == MeetingAnalysisFlowStatus.DIARIZING && ended(noteId)) -> {
                 if (input.pending(noteId) != null) {
                     throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.INPUT_NOT_READY)
+                }
+                if (current.status !in RETRYABLE) {
+                    throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
                 }
                 MeetingAnalysisStage.SUMMARY_FIRST
             }
@@ -130,6 +138,8 @@ class CaptureMeetingAnalysisRequestHandler(
         }
         return capture(userId, noteId, requestId, stage)
     }
+
+    private fun ended(noteId: String) = notes.findById(noteId)?.meetingStatus == MeetingStatus.ENDED
 
     /** 옛 요청 A 가 성공한 관계는 자동 B 와 담당 재시도 모두 대체하지 않습니다. */
     private fun enrichmentStage(current: MeetingAnalysisFlow): MeetingAnalysisStage {

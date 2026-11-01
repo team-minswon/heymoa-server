@@ -21,6 +21,16 @@ interface TranscriptAnalysisRunJpaRepository : JpaRepository<TranscriptAnalysisR
     @Query("select r from TranscriptAnalysisRunEntity r where r.id = :id")
     fun findByIdForUpdate(id: String): TranscriptAnalysisRunEntity?
 
+    /** 종결되지 않은 채 [startedBefore] 전에 접수한 run. 부분 색인 `idx_transcript_analysis_runs_in_progress` 를 탄다. */
+    @Query(
+        """
+        select r.id from TranscriptAnalysisRunEntity r
+        where r.completedAt is null and r.createdAt < :startedBefore
+        order by r.createdAt, r.id
+        """,
+    )
+    fun findAbandonedIds(startedBefore: java.time.Instant, pageable: Pageable): List<String>
+
     /** 발행 대기 run 을 끝난 순으로. lock.timeout -2 는 Hibernate 의 SKIP LOCKED 라 인스턴스끼리 나눠 집는다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints(QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))

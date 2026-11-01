@@ -18,6 +18,7 @@ private class Facts(
     val request: MeetingAnalysisFlowStatus? = null,
     val ended: Boolean = false,
     val pending: Boolean = false,
+    val overdue: Boolean = false,
     val grace: Boolean = false,
 ) {
     val asked = mutableListOf<String>()
@@ -42,6 +43,10 @@ private class Facts(
         inputPending = {
             asked += "pending"
             pending
+        },
+        inputOverdue = {
+            asked += "overdue"
+            overdue
         },
         inAutoRequestGrace = {
             asked += "grace"
@@ -71,7 +76,12 @@ class FlowLadderTest :
 
             it("회의가 끝났어도 분석 입력이 준비 전이면 요청 전이 아니라 화자 분리 중이다") {
                 decided(Facts(ended = true, pending = true)) shouldBe
-                    (DIARIZING to listOf("legacy", "confirmed", "request", "ended", "pending"))
+                    (DIARIZING to listOf("legacy", "confirmed", "request", "ended", "pending", "overdue"))
+            }
+
+            it("입력 준비가 상한을 넘기면 무기한 화자 분리 중이 아니라 분석 실패다") {
+                decided(Facts(ended = true, pending = true, overdue = true, grace = true)) shouldBe
+                    (ANALYSIS_FAILED to listOf("legacy", "confirmed", "request", "ended", "pending", "overdue"))
             }
 
             it("회의가 끝났고 입력이 준비됐으면 요청 전이다") {
@@ -125,7 +135,12 @@ class FlowLadderTest :
 
             it("입력 준비 전으로 정해지면 틈을 조회하지 않는다") {
                 decided(Facts(ended = true, pending = true)).second shouldBe
-                    listOf("legacy", "confirmed", "request", "ended", "pending")
+                    listOf("legacy", "confirmed", "request", "ended", "pending", "overdue")
+            }
+
+            it("입력이 준비됐으면 상한을 조회하지 않는다") {
+                decided(Facts(ended = true)).second shouldBe
+                    listOf("legacy", "confirmed", "request", "ended", "pending", "grace")
             }
         }
     })
