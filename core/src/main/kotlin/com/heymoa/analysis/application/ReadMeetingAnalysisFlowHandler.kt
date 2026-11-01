@@ -12,7 +12,6 @@ import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.domain.MeetingAnalysisRegionState
 import com.heymoa.shared.infra.AnalysisProperties
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
@@ -29,7 +28,7 @@ class ReadMeetingAnalysisFlowHandler(
     private val requests: MeetingAnalysisRequestRepository,
     private val receipts: MeetingAnalysisResponseReadPort,
     private val diarizations: DiarizationViewQueryDao,
-    private val sessions: TranscriptionSessionRepository,
+    private val input: CheckMeetingAnalysisInputHandler,
     private val properties: AnalysisProperties,
     private val clock: Clock,
 ) {
@@ -37,8 +36,8 @@ class ReadMeetingAnalysisFlowHandler(
         hasLegacyResult = { legacy.findLatestResultByNoteId(noteId) != null },
         confirmed = { reviews.findByNoteId(noteId)?.approvalId != null },
         latestRequestStatus = { primary(noteId)?.let(::statusOf) },
-        hasUnsealedEndedSession = { sessions.hasUnsealedMeetingEndedSession(noteId) },
         noteEnded = { notes.findById(noteId)?.meetingStatus == MeetingStatus.ENDED },
+        inputPending = { input.pending(noteId) != null },
         inAutoRequestGrace = { inAutoRequestGrace(noteId) },
     )
 

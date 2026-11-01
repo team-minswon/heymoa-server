@@ -16,8 +16,8 @@ private class Facts(
     val legacy: Boolean = false,
     val confirmed: Boolean = false,
     val request: MeetingAnalysisFlowStatus? = null,
-    val unsealed: Boolean = false,
     val ended: Boolean = false,
+    val pending: Boolean = false,
     val grace: Boolean = false,
 ) {
     val asked = mutableListOf<String>()
@@ -35,13 +35,13 @@ private class Facts(
             asked += "request"
             request
         },
-        hasUnsealedEndedSession = {
-            asked += "unsealed"
-            unsealed
-        },
         noteEnded = {
             asked += "ended"
             ended
+        },
+        inputPending = {
+            asked += "pending"
+            pending
         },
         inAutoRequestGrace = {
             asked += "grace"
@@ -69,24 +69,24 @@ class FlowLadderTest :
                 decided(Facts(request = ANALYSIS_FAILED)).first shouldBe ANALYSIS_FAILED
             }
 
-            it("미봉인 종료 세션이 있으면 화자 분리 중이다") {
-                decided(Facts(unsealed = true)) shouldBe
-                    (DIARIZING to listOf("legacy", "confirmed", "request", "unsealed"))
+            it("회의가 끝났어도 분석 입력이 준비 전이면 요청 전이 아니라 화자 분리 중이다") {
+                decided(Facts(ended = true, pending = true)) shouldBe
+                    (DIARIZING to listOf("legacy", "confirmed", "request", "ended", "pending"))
             }
 
-            it("회의가 끝났으면 화자 분리를 묻지 않고 요청 전이다") {
+            it("회의가 끝났고 입력이 준비됐으면 요청 전이다") {
                 decided(Facts(ended = true)) shouldBe
-                    (NOT_REQUESTED to listOf("legacy", "confirmed", "request", "unsealed", "ended", "grace"))
+                    (NOT_REQUESTED to listOf("legacy", "confirmed", "request", "ended", "pending", "grace"))
             }
 
             it("종료 직후 자동 요청이 행을 만들기 전의 틈은 분석 중이다") {
                 decided(Facts(ended = true, grace = true)) shouldBe
-                    (ANALYZING to listOf("legacy", "confirmed", "request", "unsealed", "ended", "grace"))
+                    (ANALYZING to listOf("legacy", "confirmed", "request", "ended", "pending", "grace"))
             }
 
-            it("회의가 끝나지 않았으면 틈을 묻지 않는다") {
-                decided(Facts(ended = false, grace = true)) shouldBe
-                    (DIARIZING to listOf("legacy", "confirmed", "request", "unsealed", "ended"))
+            it("회의가 끝나지 않았으면 입력 준비와 틈을 묻지 않는다") {
+                decided(Facts(ended = false, pending = true, grace = true)) shouldBe
+                    (DIARIZING to listOf("legacy", "confirmed", "request", "ended"))
             }
 
             it("회의가 끝나지 않았으면 분석 전(화자 분리 중)이다") {
@@ -100,7 +100,7 @@ class FlowLadderTest :
 
         describe("앞 단계가 뒤 단계보다 우선한다") {
             it("옛 결과와 확정이 같이 있으면 적용 대상 아님이다") {
-                Facts(legacy = true, confirmed = true, request = REVIEWABLE, unsealed = true).decide() shouldBe
+                Facts(legacy = true, confirmed = true, request = REVIEWABLE, pending = true).decide() shouldBe
                     NOT_APPLICABLE
             }
 
@@ -108,24 +108,24 @@ class FlowLadderTest :
                 Facts(confirmed = true, request = ANALYZING).decide() shouldBe CONFIRMED
             }
 
-            it("요청이 있으면 미봉인 세션보다 요청의 상태다") {
-                Facts(request = ANALYSIS_FAILED, unsealed = true).decide() shouldBe ANALYSIS_FAILED
+            it("요청이 있으면 입력 준비보다 요청의 상태다") {
+                Facts(request = ANALYSIS_FAILED, ended = true, pending = true).decide() shouldBe ANALYSIS_FAILED
             }
 
-            it("미봉인 세션이 있으면 회의가 끝났어도 화자 분리 중이다") {
-                Facts(unsealed = true, ended = true).decide() shouldBe DIARIZING
+            it("입력이 준비 전이면 틈 안이어도 화자 분리 중이다") {
+                Facts(ended = true, pending = true, grace = true).decide() shouldBe DIARIZING
             }
         }
 
         describe("앞에서 정해지면 뒤 단계는 묻지 않는다") {
-            it("요청이 있으면 세션·노트를 조회하지 않는다") {
-                val facts = Facts(request = REVIEWABLE, unsealed = true)
+            it("요청이 있으면 노트·입력을 조회하지 않는다") {
+                val facts = Facts(request = REVIEWABLE, ended = true, pending = true)
                 decided(facts).second shouldBe listOf("legacy", "confirmed", "request")
             }
 
-            it("미봉인 세션으로 정해지면 노트를 조회하지 않는다") {
-                decided(Facts(unsealed = true, ended = true)).second shouldBe
-                    listOf("legacy", "confirmed", "request", "unsealed")
+            it("입력 준비 전으로 정해지면 틈을 조회하지 않는다") {
+                decided(Facts(ended = true, pending = true)).second shouldBe
+                    listOf("legacy", "confirmed", "request", "ended", "pending")
             }
         }
     })

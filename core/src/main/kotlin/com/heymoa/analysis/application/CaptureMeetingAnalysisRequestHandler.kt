@@ -50,6 +50,7 @@ class CaptureMeetingAnalysisRequestHandler(
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
     private val projects: ProjectReader,
+    private val input: CheckMeetingAnalysisInputHandler,
 ) {
     @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
     operator fun invoke(userId: String, noteId: String, requestId: String): String {
@@ -102,13 +103,21 @@ class CaptureMeetingAnalysisRequestHandler(
      * 두 재요청이 같은 이전 상태를 읽지 않도록 노트를 잠그고 READ_COMMITTED 에서 다시 판정합니다. 분석 실패이거나 요청 전이면
      * 요청 A 를 보냅니다. 검토 가능 상태에서 담당 영역이 실패했거나, 화자 분리가 끝났는데 요청 B 가
      * 없으면 요청 B 를 보냅니다. 관계가 이미 성공했으면 그 결과를 유지하고 담당만 다시 요청합니다.
+     *
+     * 요청 A 는 자동 요청과 같은 입력 준비 판정([CheckMeetingAnalysisInputHandler])을 지나야 합니다. 요청 전 상태는 흐름이 이미
+     * 그 판정을 거쳤지만, 분석 실패 뒤에도 늦은 녹음이 봉인·반영 중일 수 있습니다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun retryable(userId: String, noteId: String, requestId: String): String {
         lockSource(noteId)
         val current = flow.flow(noteId)
         val stage = when {
-            current.status in RETRYABLE -> MeetingAnalysisStage.SUMMARY_FIRST
+            current.status in RETRYABLE -> {
+                if (input.pending(noteId) != null) {
+                    throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.INPUT_NOT_READY)
+                }
+                MeetingAnalysisStage.SUMMARY_FIRST
+            }
 
             current.status == MeetingAnalysisFlowStatus.REVIEWABLE && enrichmentRetryable(noteId, current) ->
                 enrichmentStage(current)

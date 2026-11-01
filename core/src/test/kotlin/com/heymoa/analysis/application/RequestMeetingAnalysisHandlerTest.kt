@@ -35,7 +35,6 @@ class RequestMeetingAnalysisHandlerTest :
                     mockk(),
                     mockk(),
                     mockk(),
-                    mockk(),
                     capture,
                     requesters,
                     metrics,

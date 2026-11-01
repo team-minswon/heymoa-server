@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationJob
@@ -31,6 +32,7 @@ import com.heymoa.workspace.application.WorkspaceMemberRepository
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.concurrent.CyclicBarrier
@@ -126,6 +128,31 @@ class RequestMeetingAnalysisHandlerIT(
         val runId = TSID.Factory.getTsid().toString()
         apply(ApplyTranscriptAnalysisRunCommand(f.noteId, runId, 1, 1, emptyList(), emptyList()))
         assertThat(handler.request(f.noteId)).isNotNull()
+    }
+
+    @Test
+    fun `종료 경계까지 발화가 반영되기 전에는 흐름이 요청 전이 아니고 수동 재요청도 요청 행을 만들지 않는다`() {
+        val f = endedMeeting()
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        segments.save(TranscriptSegment.create(session, f.noteId, 1, "발화", 0, 1_000))
+
+        assertThat(flows(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
+        assertThatThrownBy { handler.requestNowRetryable(f.userId, f.noteId) }
+            .isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
+        assertThat(requests.findLatestByNoteId(f.noteId)).isNull()
+        assertThat(outboxEvents.findAll()).isEmpty()
+
+        apply(
+            ApplyTranscriptAnalysisRunCommand(
+                f.noteId,
+                TSID.Factory.getTsid().toString(),
+                1,
+                1,
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        assertThat(flows(f.noteId)).isNotEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
     }
 
     @Test

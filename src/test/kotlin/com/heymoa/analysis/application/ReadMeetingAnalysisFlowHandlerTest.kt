@@ -8,7 +8,6 @@ import com.heymoa.note.domain.Note
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import com.heymoa.shared.infra.AnalysisProperties
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -61,7 +60,7 @@ class ReadMeetingAnalysisFlowHandlerTest :
                 requests = requests,
                 receipts = MeetingAnalysisResponseReader(mapper, validator),
                 diarizations = mockk(),
-                sessions = mockk(),
+                input = mockk(),
                 properties = AnalysisProperties(
                     ai = AnalysisProperties.AiProperties(URI.create("http://ai"), URI.create("http://server")),
                     requestTimeout = timeout,
@@ -93,9 +92,7 @@ class ReadMeetingAnalysisFlowHandlerTest :
                 },
                 receipts = MeetingAnalysisResponseReader(mapper, validator),
                 diarizations = mockk(),
-                sessions = mockk<TranscriptionSessionRepository> {
-                    every { hasUnsealedMeetingEndedSession(NOTE_ID) } returns false
-                },
+                input = mockk<CheckMeetingAnalysisInputHandler> { every { pending(NOTE_ID) } returns null },
                 properties = AnalysisProperties(
                     ai = AnalysisProperties.AiProperties(URI.create("http://ai"), URI.create("http://server")),
                     autoRequest = autoRequest,

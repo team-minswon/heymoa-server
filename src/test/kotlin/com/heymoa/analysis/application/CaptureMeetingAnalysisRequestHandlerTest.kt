@@ -1,6 +1,7 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
+import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisStage
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
@@ -42,6 +43,7 @@ class CaptureMeetingAnalysisRequestHandlerTest :
         val notes = mockk<NoteRepository>()
         val flow = mockk<ReadMeetingAnalysisFlowHandler> { every { relationsRetryable(any()) } returns false }
         val diarizations = mockk<DiarizationViewQueryDao> { every { jobStatus(any()) } returns null }
+        val input = mockk<CheckMeetingAnalysisInputHandler>()
 
         fun flowOf(status: MeetingAnalysisFlowStatus) = MeetingAnalysisFlow(status, emptyList())
         val saved = slot<OutboxEvent>()
@@ -66,10 +68,12 @@ class CaptureMeetingAnalysisRequestHandlerTest :
             mockk<com.heymoa.shared.application.ProjectReader> {
                 every { findByIdForUpdate(any()) } returns mockk()
             },
+            input,
         )
 
         beforeTest {
-            clearMocks(requests, outbox, notes, flow, answers = false)
+            clearMocks(requests, outbox, notes, flow, input, answers = false)
+            every { input.pending(NOTE_ID) } returns null
             saved.clear()
             every { flow.relationsRetryable(any()) } returns false
             every { diarizations.jobStatus(any()) } returns null
@@ -117,6 +121,19 @@ class CaptureMeetingAnalysisRequestHandlerTest :
 
                 shouldThrow<MeetingAnalysisRequestConflictException> { handler.retryable(USER_ID, NOTE_ID, REQUEST_ID) }
 
+                verify(exactly = 0) { outbox.save(any()) }
+            }
+
+            it("분석 실패 뒤 재요청도 입력이 준비 전이면 요청 행을 만들지 않는다") {
+                every { flow.flow(NOTE_ID) } returns flowOf(MeetingAnalysisFlowStatus.ANALYSIS_FAILED)
+                every { input.pending(NOTE_ID) } returns CheckMeetingAnalysisInputHandler.Pending("RUN_IN_PROGRESS")
+
+                val error = shouldThrow<MeetingAnalysisRequestConflictException> {
+                    handler.retryable(USER_ID, NOTE_ID, REQUEST_ID)
+                }
+
+                error.reasons shouldBe listOf(MeetingAnalysisConflictReason.INPUT_NOT_READY)
+                verify(exactly = 0) { requests.save(any()) }
                 verify(exactly = 0) { outbox.save(any()) }
             }
 

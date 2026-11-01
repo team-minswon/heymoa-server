@@ -44,7 +44,7 @@ class GetMeetingAnalysisRequestBodyServiceTest :
                 requests = requests,
                 receipts = mockk(),
                 diarizations = mockk(),
-                sessions = mockk(),
+                input = mockk(),
                 properties = AnalysisProperties(
                     ai = AnalysisProperties.AiProperties(URI.create("http://ai"), URI.create("http://server")),
                     requestTimeout = timeout,
