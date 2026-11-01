@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
@@ -29,6 +30,7 @@ class InterruptOpenTranscriptionSessionHandler(
     private val segmentRepository: TranscriptSegmentRepository,
     private val metrics: TranscriptionMetrics,
     private val productEvent: RecordNoteProductEventHandler,
+    private val noteQueryDao: NoteQueryDao,
 ) {
     /** ACTIVE만 봉인하고 알린다. READY에는 남은 오디오가 없다. */
     fun interrupt(
@@ -91,13 +93,16 @@ class InterruptOpenTranscriptionSessionHandler(
     fun expireReady(note: Note, session: TranscriptionSession, closedAt: Instant) {
         require(session.isReadyExpired(closedAt)) { "만료된 READY 세션만 닫습니다." }
         interrupt(note, session, TranscriptionSessionEndReason.READY_TIMEOUT, closedAt)
+        val noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." }
         eventPublisher.publishEvent(
             NoteRecordingStoppedEvent(
-                requireNotNull(note.id) { "저장된 노트 ID가 없습니다." },
+                noteId,
                 requireNotNull(session.id),
                 note.meetingStatus,
                 note.meetingStartedAt,
-                session.recordedDurationMsAt(closedAt),
+                // 붙지 않은 세션에는 길이가 없다(0). 회의의 누적 길이를 보내야 화면이 줄어든 길이로 보고 상태까지 버리지 않는다.
+                // 노트 상세·종료 이벤트와 같은 계산이다
+                noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs,
                 activeSessionStartedAt = null,
             ),
         )

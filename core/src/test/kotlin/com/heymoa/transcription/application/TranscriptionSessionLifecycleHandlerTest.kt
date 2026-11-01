@@ -1,7 +1,9 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.dto.NoteTimingSnapshot
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
@@ -53,6 +55,9 @@ class TranscriptionSessionLifecycleHandlerTest :
             segmentRepository,
             TranscriptionMetrics(),
             mockk(relaxed = true),
+            mockk<NoteQueryDao> {
+                every { findTimingSnapshotByNoteId(any()) } returns NoteTimingSnapshot(null, 60_000, null)
+            },
         )
         val handler = TranscriptionSessionLifecycleHandler(
             repository,
@@ -110,6 +115,8 @@ class TranscriptionSessionLifecycleHandlerTest :
                 verify(exactly = 1) { eventPublisher.publishEvent(capture(stopped)) }
                 stopped.captured.transcriptionSessionId shouldBe sessionId
                 stopped.captured.activeSessionStartedAt shouldBe null
+                // 붙지 않은 세션의 길이(0)가 아니라 회의의 누적 길이다
+                stopped.captured.recordedDurationMs shouldBe 60_000
             }
 
             it("회의가 이미 종료된 노트의 세션은 부착을 거부한다") {
