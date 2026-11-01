@@ -4,6 +4,7 @@ import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.application.DiarizationTurnRepository
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationTurn
+import org.springframework.data.domain.Pageable
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import java.time.Instant
@@ -55,13 +56,13 @@ class DiarizationJobRepositoryImpl(private val jpa: DiarizationJobJpaRepository)
     }
 
     override fun findStaleSubmitted(submittedBefore: Instant, limit: Int): List<DiarizationJob> =
-        jpa.findStaleSubmitted(submittedBefore).take(limit).map { it.toDomain() }
+        jpa.findStaleSubmitted(submittedBefore, Pageable.ofSize(limit)).map { it.toDomain() }
 
     override fun findStaleSubmittingIds(now: Instant, limit: Int): List<String> =
-        jpa.findStaleSubmittingIds(now).take(limit)
+        jpa.findStaleSubmittingIds(now, Pageable.ofSize(limit))
 
     override fun findUnsubmittedCreatedBeforeIds(createdBefore: Instant, limit: Int): List<String> =
-        jpa.findUnsubmittedCreatedBeforeIds(createdBefore).take(limit)
+        jpa.findUnsubmittedCreatedBeforeIds(createdBefore, Pageable.ofSize(limit))
 }
 
 @Repository

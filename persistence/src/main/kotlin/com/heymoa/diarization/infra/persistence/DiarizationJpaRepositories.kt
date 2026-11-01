@@ -1,6 +1,7 @@
 package com.heymoa.diarization.infra.persistence
 
 import jakarta.persistence.LockModeType
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
@@ -100,7 +101,7 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJobEntity, Stri
          order by j.submittedAt
         """,
     )
-    fun findStaleSubmitted(@Param("before") before: Instant): List<DiarizationJobEntity>
+    fun findStaleSubmitted(@Param("before") before: Instant, pageable: Pageable): List<DiarizationJobEntity>
 
     @Query(
         """
@@ -110,7 +111,7 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJobEntity, Stri
          order by j.leaseExpiresAt
         """,
     )
-    fun findStaleSubmittingIds(@Param("now") now: Instant): List<String>
+    fun findStaleSubmittingIds(@Param("now") now: Instant, pageable: Pageable): List<String>
 
     /** 조립 대기·조립 중인 채 [before] 전에 만들어진 잡. 다른 작업자가 조립 중이어도 뜬다 — 마감은 잡 잠금 아래에서 가린다. */
     @Query(
@@ -122,7 +123,7 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJobEntity, Stri
          order by j.createdAt
         """,
     )
-    fun findUnsubmittedCreatedBeforeIds(@Param("before") before: Instant): List<String>
+    fun findUnsubmittedCreatedBeforeIds(@Param("before") before: Instant, pageable: Pageable): List<String>
 }
 
 interface DiarizationTurnJpaRepository : JpaRepository<DiarizationTurnEntity, String> {
