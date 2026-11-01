@@ -23,6 +23,7 @@ import com.heymoa.shared.infra.AnalysisRequestMetrics
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.awaitLockWaiters
+import com.heymoa.support.concurrent.backendPid
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
@@ -55,6 +56,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 노트 삭제가 다른 쓰기와 **실제로 겹칠 때** 무엇이 남는가. 순서를 정해 부르는 검사는 `DeleteNoteServiceIT` 에 있고, 여기는
@@ -213,10 +215,13 @@ class DeleteNoteConcurrencyIT(
         analysisRequests.save(MeetingAnalysisRequest.create(TestTsid.of("expiry-new"), f.noteId, f.userId, "{}"))
         val firstMarked = CountDownLatch(1)
         val resume = CountDownLatch(1)
+        // 만료 기록이 첫 행을 잠근 트랜잭션의 커넥션. 삭제가 이 커넥션 뒤에 줄 선 것을 확인한다
+        val holder = AtomicInteger()
         val paused = object : MeetingAnalysisRequestRepository by analysisRequests {
             override fun markExpired(id: String, now: java.time.Instant): Int =
                 analysisRequests.markExpired(id, now).also {
                     if (id == older.id) {
+                        holder.set(backendPid(jdbc))
                         firstMarked.countDown()
                         check(resume.await(10, TimeUnit.SECONDS)) { "재개 신호가 안 왔습니다." }
                     }
@@ -240,7 +245,7 @@ class DeleteNoteConcurrencyIT(
             assertThat(firstMarked.await(10, TimeUnit.SECONDS)).isTrue()
             val deleting = pool.submit { deleteNote(f.userId, f.noteId) }
             // 삭제가 만료 기록이 쥔 행에서 줄 선 뒤에 만료 기록을 이어 가야 교착 순서가 만들어진다
-            awaitLockWaiters(jdbc)
+            awaitLockWaiters(jdbc, holder.get())
             resume.countDown()
 
             val results =

@@ -30,6 +30,7 @@ import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.awaitLockWaiters
+import com.heymoa.support.concurrent.backendPid
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
@@ -269,7 +270,7 @@ class RequestMeetingAnalysisHandlerIT(
             },
             blocked = { assertThat(handler.request(f.noteId)).isNull() },
             // 요청이 밖의 준비 검사를 지나 노트 잠금 대기에 들어간 것을 DB 로 확인한 뒤 커밋한다. 잠금 전에 잠그는 것은 없다
-            beforeCommit = { awaitLockWaiters(jdbc) },
+            beforeCommit = { awaitLockWaiters(jdbc, backendPid(jdbc)) },
         )
 
         assertThat(requests.findLatestByNoteId(f.noteId)).isNull()

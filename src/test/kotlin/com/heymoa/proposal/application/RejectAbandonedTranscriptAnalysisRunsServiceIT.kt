@@ -8,6 +8,7 @@ import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.awaitLockWaiters
+import com.heymoa.support.concurrent.backendPid
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -146,10 +147,11 @@ class RejectAbandonedTranscriptAnalysisRunsServiceIT(
             val futures = requireNotNull(
                 TransactionTemplate(transactionManager).execute {
                     notes.findByIdForUpdate(noteId)
+                    val holder = backendPid(jdbc)
                     val a = pool.submit(Callable { first() })
-                    awaitLockWaiters(jdbc, 1)
+                    awaitLockWaiters(jdbc, holder, 1)
                     val b = pool.submit(Callable { second() })
-                    awaitLockWaiters(jdbc, 2)
+                    awaitLockWaiters(jdbc, holder, 2)
                     a to b
                 },
             )
