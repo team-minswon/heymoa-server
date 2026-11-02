@@ -41,13 +41,9 @@ concurrency:
 jobs:
   build:
     name: Build and format
-    # 러너는 저장소 변수 `RUNNER` 로 고릅니다. 비어 있으면 호스티드 ARM 입니다.
-    # 2026-09-02 에 self-hosted 로 옮겼다 되돌린 것은 속도 때문이었고(CI 8:24 → 10:11, 러너 하나라
-    # 잡이 직렬), 2026-09-27 에 무료 분(월 2,000분)을 다 써서 잡이 아예 안 뜨자 `gorae`(OCI ARM
-    # 2코어, self-hosted)로 돌릴 스위치로 되살렸습니다. 느린 대신 분을 안 씁니다.
     # ARM 이어야 하는 이유는 아래 `image` 잡의 가드에 적혀 있습니다.
-    runs-on: ${{ vars.RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 30 # gorae(2코어)에서 호스티드보다 느립니다
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
 
     permissions:
       contents: read
@@ -79,8 +75,8 @@ jobs:
             exit 1
           fi
 
-      # 테스트는 저장소 변수 `CI_TESTS=true` 일 때만 돕니다(APP-718). gorae 에서 한 판이 12분을 넘어
-      # 잠깐 뺐습니다 — 그동안 빨간 테스트인 커밋도 이미지가 되므로 머지 전 로컬 `build` 가 그물입니다.
+      # 테스트는 저장소 변수 `CI_TESTS=true` 일 때만 돕니다(APP-718). 느려서 꺼 둡니다 — 빨간 테스트인
+      # 커밋도 이미지가 되므로 머지 전 로컬 `build` 가 그물입니다.
       # 되살리기: `gh variable set CI_TESTS -b true -R team-minswon/heymoa-server`
       # 포맷 검사와 빌드를 한 번의 Gradle 호출로 묶습니다(APP-1053). 호출마다 6개 프로젝트를 다시 구성하는 비용이
       # 있고, 모듈별 spotless 가 컴파일과 병렬로 돕니다. 포맷이 틀리면 빌드도 실패합니다.
@@ -140,7 +136,7 @@ jobs:
     # `if` — PR에서는 안 굽습니다. 올릴 데가 없는 이미지입니다.
     needs: build
     if: github.event_name != 'pull_request'
-    runs-on: ${{ vars.RUNNER || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
 
     permissions:
@@ -232,7 +228,7 @@ jobs:
           push: true
           provenance: false
           # 🔴 setup-buildx 가 판마다 새 빌더를 만들어 로컬 캐시는 매번 비어 있습니다(apt 56초가 매번).
-          # 캐시는 러너 밖(GitHub Actions 캐시)에 둬야 gorae 와 호스티드 어느 쪽에서도 이어집니다.
+          # 캐시는 러너 밖(GitHub Actions 캐시)에 둬야 판끼리 이어집니다.
           # 베이스 태그가 새 digest 를 가리키면 그 아래 레이어는 캐시에서 안 맞으므로 apt 도 다시 돕니다.
           # 캐시 올리기가 실패해도 잡은 초록이어야 합니다. 이미지는 이미 ECR 에 있어서, 빨간 잡을 재실행하면
           # IMMUTABLE 검사가 건너뛰기만 합니다.
