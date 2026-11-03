@@ -1,23 +1,35 @@
 package com.heymoa.analysis.application
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunHandler
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
+import com.heymoa.proposal.application.StartTranscriptAnalysisRunHandler
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.awaitLockWaiters
+import com.heymoa.support.concurrent.backendPid
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import ch.qos.logback.classic.Logger as LogbackLogger
 
 class RecoverUnrequestedMeetingAnalysisHandlerIT(
     private val watch: MeetingAnalysisInputWatchRepository,
@@ -28,9 +40,12 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
     private val notes: NoteRepository,
     private val segments: TranscriptSegmentRepository,
     private val apply: ApplyTranscriptAnalysisRunService,
+    private val startRun: StartTranscriptAnalysisRunHandler,
+    private val completeRun: ApplyTranscriptAnalysisRunHandler,
     private val fixtures: Fixtures,
     private val analysisProperties: AnalysisProperties,
     private val transactionTemplate: TransactionTemplate,
+    private val transactionManager: PlatformTransactionManager,
     private val jdbc: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     private val sweeper = sweeper()
@@ -54,7 +69,9 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
         val barrier = CyclicBarrier(2)
         val instances = (1..2).map { sweeper(watch = afterSelection { barrier.await(5, TimeUnit.SECONDS) }) }
 
-        assertThat(concurrently(instances) { it.sweep(Instant.now()) }.sum()).isEqualTo(1)
+        val swept = withoutSweepFailures { concurrently(instances) { it.sweep(Instant.now()) }.sum() }
+
+        assertThat(swept).isEqualTo(1)
         assertThat(requests.findIdsByNoteId(noteId)).hasSize(1)
     }
 
@@ -86,7 +103,9 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
         val barrier = CyclicBarrier(2)
         val instances = (1..2).map { sweeper(watch = afterSelection { barrier.await(5, TimeUnit.SECONDS) }) }
 
-        assertThat(concurrently(instances) { it.sweep(Instant.now()) }.sum()).isEqualTo(1)
+        val swept = withoutSweepFailures { concurrently(instances) { it.sweep(Instant.now()) }.sum() }
+
+        assertThat(swept).isEqualTo(1)
         assertThat(sweeper.sweep(Instant.now())).isZero()
 
         assertThat(reportCount(noteId)).isEqualTo(1)
@@ -107,6 +126,46 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
 
         assertThat(reportCount(noteId)).isZero()
         assertThat(requests.findIdsByNoteId(noteId)).hasSize(1)
+    }
+
+    @Test
+    fun `뒤로 새 후보가 tick 마다 생겨도 바퀴가 끝나 앞에서 준비된 회의를 복구한다`() {
+        val start = Instant.now()
+        val earlier = endedWithUtterance(start.minus(Duration.ofMinutes(10)))
+        val oneAtATime = sweeper(batchSize = 1)
+        assertThat(oneAtATime.sweep(start)).isZero()
+        applyRun(earlier)
+
+        // 매 tick 직전에 그 tick 기준으로 유예가 지난 새 후보(준비 전)가 하나씩 생긴다
+        val recovered = (1L..3L).sumOf { minute ->
+            val tick = start.plus(Duration.ofMinutes(minute))
+            endedWithUtterance(tick.minusSeconds(30))
+            oneAtATime.sweep(tick)
+        }
+
+        assertThat(recovered).isEqualTo(1)
+        assertThat(requests.findIdsByNoteId(earlier)).hasSize(1)
+    }
+
+    /** 반영 적용은 노트를 FOR UPDATE 로 잡는다. 알리려는 FOR SHARE 가 그 뒤에 줄 섰다가, 커밋된 반영을 보고 알리지 않아야 한다. */
+    @Test
+    fun `알리려는 잠금이 반영 커밋을 기다렸으면 준비된 것을 보고 알리지 않는다`() {
+        val noteId = endedWithUtterance(overdue())
+        // 접수는 따로 커밋된다(REQUIRES_NEW). 도는 반영도 준비 전이라 점검은 알리는 쪽으로 간다
+        val command =
+            ApplyTranscriptAnalysisRunCommand(noteId, TSID.Factory.getTsid().toString(), 1, 1, emptyList(), emptyList())
+        startRun(command)
+        val swept = AtomicInteger(-1)
+
+        commitBehind(
+            transactionManager,
+            held = { completeRun(command) },
+            blocked = { swept.set(sweeper.sweep(Instant.now())) },
+            beforeCommit = { awaitLockWaiters(jdbc, backendPid(jdbc)) },
+        )
+
+        assertThat(swept.get()).isZero()
+        assertThat(reportCount(noteId)).isZero()
     }
 
     @Test
@@ -174,6 +233,21 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
                 executor.shutdownNow()
             }
             return notes.lockAllForShare(ids)
+        }
+    }
+
+    /** 점검이 항목 실패를 삼키면 WARN 만 남는다. 경합 시험이 그 실패로 결과를 맞추지 않게 WARN 이 없음을 함께 본다. */
+    private fun <T> withoutSweepFailures(block: () -> T): T {
+        val logger = LoggerFactory.getLogger(RecoverUnrequestedMeetingAnalysisHandler::class.java) as LogbackLogger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        try {
+            return block().also {
+                assertThat(appender.list.filter { it.level.isGreaterOrEqual(Level.WARN) && it.level != Level.ERROR })
+                    .isEmpty()
+            }
+        } finally {
+            logger.detachAppender(appender)
         }
     }
 

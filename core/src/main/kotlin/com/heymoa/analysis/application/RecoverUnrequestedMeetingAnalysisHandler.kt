@@ -20,8 +20,9 @@ import java.util.concurrent.ConcurrentHashMap
  * - 종료 뒤 [AnalysisProperties.requestTimeout] 이 지나도 준비 전이면 화면은 다시 요청할 수 없는 분석 실패입니다. 사람이 봐야 하므로
  *   노트마다 한 번 ERROR 를 남깁니다(Grafana `heymoa error logs` → Slack). 한 번은 표 행의 INSERT 충돌이 server 여러 대·재기동에도 지킵니다.
  *
- * 한 tick 에 [batchSize] 건씩 키셋으로 넘깁니다. 준비 전으로 남는 회의가 앞을 막아도 창 안의 회의를 모두 차례로 봅니다. 커서는 인스턴스
- * 메모리라 재기동하면 처음부터 다시 돕니다.
+ * 한 tick 에 [batchSize] 건씩 키셋으로 넘깁니다. 한 바퀴는 시작할 때 정한 종료 상한까지만 돌고, 덜 찬 쪽이 나오면 처음으로 돌아갑니다.
+ * 준비 전으로 남는 회의가 앞을 막아도, 뒤로 새 후보가 계속 생겨도 창 안의 회의를 모두 차례로 봅니다. 커서는 인스턴스 메모리라
+ * 재기동하면 처음부터 다시 돕니다. 한 인스턴스에서는 스케줄러 스레드 하나만 부릅니다.
  */
 @Component
 class RecoverUnrequestedMeetingAnalysisHandler(
@@ -40,21 +41,35 @@ class RecoverUnrequestedMeetingAnalysisHandler(
     @Volatile
     private var cursor: MeetingAnalysisInputWatchRepository.UnrequestedMeeting? = null
 
-    /** 노트마다 마지막 실패 유형. 같은 실패가 매 분 이어지면 유형이 바뀔 때만 적는다(rule logging 「폴링·스케줄러」). */
-    // ponytail: 실패한 채 창을 벗어난 노트는 항목이 남는다. 실패가 드물어 비우지 않는다
-    private val lastFailure = ConcurrentHashMap<String, String>()
+    /** 이번 바퀴의 종료 상한. 바퀴를 시작할 때 정해, 그 뒤에 생긴 후보가 바퀴를 끝없이 늘이지 않게 한다. */
+    @Volatile
+    private var cycleEnd: Instant? = null
+
+    /**
+     * 이번·지난 바퀴의 노트별 실패 유형. 같은 실패가 바퀴마다 이어지면 유형이 바뀔 때만 적는다(rule logging 「폴링·스케줄러」).
+     * 바퀴마다 갈아 끼워 두 바퀴치만 남는다 — 성공했거나 창을 벗어난 노트는 다음 바퀴에 사라진다.
+     */
+    @Volatile
+    private var failures = ConcurrentHashMap<String, String>()
+
+    @Volatile
+    private var previousFailures: Map<String, String> = emptyMap()
 
     /** 복구한 요청과 새로 알린 시한 초과를 합한 수. */
     fun sweep(now: Instant): Int {
+        val end = cycleEnd ?: startCycle(now.minus(properties.autoRequestGrace))
         // ponytail: 종료 1일 안만 본다. 그보다 오래 멈춘 회의는 이미 알렸거나(시한 12분) 서버가 하루 넘게 멈춘 경우다
-        val page = watch.findUnrequestedEnded(
-            now.minus(LOOKBACK),
-            now.minus(properties.autoRequestGrace),
-            cursor,
-            batchSize,
-        )
-        cursor = if (page.size < batchSize) null else page.last()
+        val page = watch.findUnrequestedEnded(now.minus(LOOKBACK), end, cursor, batchSize)
+        if (page.size < batchSize) cycleEnd = null else cursor = page.last()
         return page.count { withLogContext(LogContext.NOTE_ID to it.noteId) { visit(it, now) } }
+    }
+
+    private fun startCycle(end: Instant): Instant {
+        cycleEnd = end
+        cursor = null
+        previousFailures = failures
+        failures = ConcurrentHashMap()
+        return end
     }
 
     private fun visit(meeting: MeetingAnalysisInputWatchRepository.UnrequestedMeeting, now: Instant): Boolean = try {
@@ -64,10 +79,11 @@ class RecoverUnrequestedMeetingAnalysisHandler(
             pending == null -> recover(meeting.noteId)
             meeting.endedAt.plus(properties.requestTimeout).isBefore(now) -> report(meeting.noteId, now)
             else -> false
-        }.also { lastFailure.remove(meeting.noteId) }
+        }
     } catch (error: RuntimeException) {
         val type = error.javaClass.simpleName
-        if (lastFailure.put(meeting.noteId, type) != type) {
+        failures[meeting.noteId] = type
+        if (previousFailures[meeting.noteId] != type) {
             log.warn("회의 분석 입력 점검 실패: noteId={}, exception={}", meeting.noteId, type)
         }
         false
