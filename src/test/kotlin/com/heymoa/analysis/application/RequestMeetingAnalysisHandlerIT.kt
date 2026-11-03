@@ -347,6 +347,55 @@ class RequestMeetingAnalysisHandlerIT(
     }
 
     @Test
+    fun `거절된 구간을 뒤의 처리 불가 닫기가 덮으면 준비된다`() {
+        val f = endedMeeting()
+        val segment = segmentAt(f.noteId, 1)
+        runCatching { applyAt(f.noteId, listOf(invalidDelta(segment)), emptyList()) }
+        assertThat(checkInput.pending(f.noteId)?.reason).isEqualTo("REJECTED_UNRECOVERED")
+
+        applyAt(f.noteId, emptyList(), listOf(TranscriptAnalysisDropReason.UNPROCESSABLE))
+
+        assertThat(sources.findByNoteId(f.noteId).runs.map { it.status })
+            .containsExactly(TranscriptAnalysisRunStatus.REJECTED_INVALID, TranscriptAnalysisRunStatus.REJECTED_OUTPUT)
+        assertThat(checkInput.pending(f.noteId)).isNull()
+    }
+
+    @Test
+    fun `처리 불가로 닫은 구간에 늦게 정상 반영이 와도 준비된 채다`() {
+        val f = endedMeeting()
+        segmentAt(f.noteId, 1)
+        applyAt(f.noteId, emptyList(), listOf(TranscriptAnalysisDropReason.UNPROCESSABLE))
+        assertThat(checkInput.pending(f.noteId)).isNull()
+
+        applyAt(f.noteId, emptyList(), emptyList())
+
+        assertThat(sources.findByNoteId(f.noteId).runs.map { it.status })
+            .containsExactly(TranscriptAnalysisRunStatus.REJECTED_OUTPUT, TranscriptAnalysisRunStatus.APPLIED)
+        assertThat(checkInput.pending(f.noteId)).isNull()
+        assertThat(handler.request(f.noteId)).isNotNull()
+    }
+
+    private fun segmentAt(noteId: String, sequence: Long): TranscriptSegment {
+        val session = requireNotNull(fixtures.session(noteId).id)
+        return segments.save(TranscriptSegment.create(session, noteId, sequence, "발화", 0, 1_000))
+    }
+
+    private fun applyAt(noteId: String, deltas: List<ProposalDelta>, drops: List<TranscriptAnalysisDropReason>) =
+        apply(ApplyTranscriptAnalysisRunCommand(noteId, TSID.Factory.getTsid().toString(), 1, 1, deltas, drops))
+
+    /** 내용이 빈 새 명제라 apply 전체가 거절된다(REJECTED_INVALID). */
+    private fun invalidDelta(segment: TranscriptSegment) = ProposalDelta(
+        CreateOperation,
+        null,
+        ProposalKind.DECISION,
+        "",
+        emptyList(),
+        listOf(Citation(requireNotNull(segment.id), CitationRole.SUPPORTS, "{}")),
+        "{}",
+        "{}",
+    )
+
+    @Test
     fun `apply 가 거절된 구간이 있으면 요청하지 않는다`() {
         val noteId = coveredWith(TranscriptAnalysisRunStatus.REJECTED_INVALID)
 
