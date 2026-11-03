@@ -288,6 +288,59 @@ aws sesv2 list-suppressed-destinations --profile heymoa --region ap-northeast-2 
 - SES 콘솔 → 「평판 지표」(계정 상태와 두 비율)
 - 앱 쪽 접수 건수는 Grafana `mail_send_total`(`kind`·`outcome`)
 
+### SES 전달 이벤트 진단 (APP-1494)
+
+구성 세트의 기존 `heymoa-events-eventbridge` 대상 → 기본 EventBridge 버스 →
+[`ses-feedback.yml`](ses-feedback.yml)의 전용 규칙·SQS → `SesFeedbackListener` 순서입니다.
+기존 CloudWatch 대상과 건수·비율 경보는 그대로 둡니다. `RENDERING_FAILURE`도 EventBridge 대상에 포함합니다.
+
+**로그 사건·레벨** — `SES 전달 이벤트 수신`에 `eventType`, 수신 `domain`, `bounceType`,
+`bounceSubType`, RFC 상태 코드 `statusCode`, `sesMessageId`만 남깁니다. 반송·컴플레인·거절·렌더링 실패는
+ERROR(기존 `heymoa error logs` → Slack), 전달 지연은 WARN, 접수·전달은 INFO입니다.
+전체 주소·이름·헤더·본문·`diagnosticCode`는 기록하지 않습니다. 허용하지 않은 코드·도메인은 `UNKNOWN`입니다.
+Slack 요약은 길이 제한이 있으므로 자세한 발송 ID는 같은 사건의 Loki 원문에서 확인합니다.
+발송 접수 로그의 `sesMessageId`와 대조하면 `referenceId`·메일 종류로 이어집니다. 도메인만으로 개인을 특정하지 않습니다.
+
+**중복과 실패** — 최소 한 번 전달이라 같은 발송 ID의 진단이 다시 남을 수 있습니다.
+재발송이나 업무 상태 변경은 없습니다. 문자열을 수신해 직접 파싱하고 수동 ACK합니다.
+파싱·ACK 실패는 원문·예외 객체를 던지지 않고 `SES 전달 이벤트 처리 실패` ERROR만 남깁니다.
+ACK가 없으면 큐가 재전달하고, 한도를 넘으면 DLQ로 이동합니다. DLQ 경보는 기존 `heymoa-alerts`로 갑니다.
+SES → EventBridge는 최선형 전달이므로 이 로그를 완전한 메일 전달 원장으로 간주하지 않습니다.
+
+**원문 보관 경계** — 큐와 DLQ는 SSE-SQS로 암호화합니다. 보존 기간·재시도·권한의 정본은 템플릿입니다.
+일반 큐는 1일, DLQ는 4일 보존합니다. EventBridge에는 해당 규칙에서 두 큐로 보내는 권한만,
+server task role에는 일반 큐를 읽고 삭제하는 권한만 추가합니다. DLQ 원문 열람·재전송은 AWS 운영 IAM 관리자만 합니다.
+운영자가 기존에 가진 광역 권한은 별도로 유지됩니다. 원문은 터미널·공유 로그·Slack에 복사하지 않습니다.
+DLQ를 재처리할 때는 장애를 고친 뒤 AWS 콘솔의 SQS redrive를 사용하며, 보존 기간 이후의 원문은 복구하지 못합니다.
+
+**배포 순서**
+
+1. 큐·규칙·IAM·DLQ 경보를 먼저 만듭니다. 기존 경보는 수정하지 않습니다.
+
+   ```bash
+   aws cloudformation deploy --profile heymoa --region ap-northeast-2 \
+     --stack-name heymoa-ses-feedback --template-file deploy/app/ses-feedback.yml \
+     --capabilities CAPABILITY_NAMED_IAM
+   ```
+
+2. 기존 SES EventBridge 대상의 이벤트 목록에 `RENDERING_FAILURE`를 추가합니다(CloudWatch 대상은 유지).
+3. 운영의 `transcription_sessions status='ACTIVE'`를 확인하고 녹음 중이면 승인을 받은 뒤 server를 배포합니다.
+   운영 taskdef는 `AWS_SQS_SES_FEEDBACK_ENABLED=true`를 설정합니다. 로컬·lab 기본값은 꺼짐입니다.
+4. SES 메일박스 시뮬레이터 `bounce@simulator.amazonses.com` 한 건으로 접수 ID·도메인·반송 유형을
+   로그에서 대조하고 Slack의 상세 진단과 기존 건수 경보를 확인합니다. 실수신자에게 시험 메일을 보내지 않습니다.
+5. 기존 `heymoa-ses-events` 규칙의 `logs` 대상은 원문 저장을 막기 위해 제거하고 규칙을 끕니다.
+   기존 `/heymoa/ses-events` 로그 그룹은 30일 보존이며 새 진단 경로에서는 쓰지 않습니다.
+
+**롤백** — 새 규칙만 끄거나 `AWS_SQS_SES_FEEDBACK_ENABLED=false`로 server를 배포합니다.
+원문 로그 대상은 다시 켜지 않습니다. 소비자를 끄면 보존 기간 동안만 큐에 쌓입니다.
+
+```bash
+aws events disable-rule --profile heymoa --region ap-northeast-2 --name heymoa-ses-feedback
+```
+
+기존 SES 지표·건수 경보와 메일 발송은 계속 동작합니다. 스택을 삭제하면 대기 중인 이벤트도 삭제되므로,
+롤백만을 위해 스택을 삭제하지 않습니다.
+
 > 🔴 2026-09-02 — 여기 있던 **IMDS hop limit** 항목을 지웠다. EC2 브리지 네트워크를
 > 한 번 거치느라 컨테이너만 자격증명을 못 받던 문제이고, Fargate 는 태스크 역할을
 > `ECS_CONTAINER_CREDENTIALS_RELATIVE_URI` 로 직접 받아 해당이 없다.

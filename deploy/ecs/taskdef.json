@@ -111,6 +111,10 @@
         {
           "name": "JAVA_OPTS",
           "value": "-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError"
+        },
+        {
+          "name": "AWS_SQS_SES_FEEDBACK_ENABLED",
+          "value": "true"
         }
       ],
       "mountPoints": [],
