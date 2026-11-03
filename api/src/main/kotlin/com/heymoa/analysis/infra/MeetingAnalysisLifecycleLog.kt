@@ -76,7 +76,7 @@ class MeetingAnalysisLifecycleLog(private val clock: Clock) : MeetingAnalysisLif
         }
 
     /** 1분 스윕이 이번 주기에 `expired_at` 을 새로 적은 행 수. 0 이면 부르지 않는다. */
-    override fun expired(count: Int) = afterCommit { log.info("회의 분석 요청 만료 기록 완료: count={}", count) }
+    override fun expired(count: Int) = afterCommit { log.error("회의 분석 요청 만료 기록 완료: count={}", count) }
 
     private fun elapsedSeconds(requestedAt: Instant) = Duration.between(requestedAt, clock.instant()).seconds
 }
