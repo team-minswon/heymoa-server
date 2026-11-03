@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 종료했는데 분석 요청이 없는 회의를 1분마다 다시 봅니다(APP-1482). 자동 요청은 커밋 뒤 계기(종료·봉인·반영 완료)만 부르므로, 마지막
@@ -18,6 +19,9 @@ import java.time.Instant
  * - 준비됐으면 자동 요청을 다시 부릅니다. 노트 잠금 안의 재판정과 중복 방지는 [RequestMeetingAnalysisHandler.request] 가 그대로 합니다.
  * - 종료 뒤 [AnalysisProperties.requestTimeout] 이 지나도 준비 전이면 화면은 다시 요청할 수 없는 분석 실패입니다. 사람이 봐야 하므로
  *   노트마다 한 번 ERROR 를 남깁니다(Grafana `heymoa error logs` → Slack). 한 번은 표 행의 INSERT 충돌이 server 여러 대·재기동에도 지킵니다.
+ *
+ * 한 tick 에 [batchSize] 건씩 키셋으로 넘깁니다. 준비 전으로 남는 회의가 앞을 막아도 창 안의 회의를 모두 차례로 봅니다. 커서는 인스턴스
+ * 메모리라 재기동하면 처음부터 다시 돕니다.
  */
 @Component
 class RecoverUnrequestedMeetingAnalysisHandler(
@@ -25,26 +29,47 @@ class RecoverUnrequestedMeetingAnalysisHandler(
     private val input: CheckMeetingAnalysisInputHandler,
     private val autoRequest: RequestMeetingAnalysisHandler,
     private val notes: NoteRepository,
+    private val requests: MeetingAnalysisRequestRepository,
+    private val legacy: AnalysisJobQueryDao,
     private val properties: AnalysisProperties,
     private val transactionTemplate: TransactionTemplate,
+    private val batchSize: Int = BATCH_SIZE,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    @Volatile
+    private var cursor: MeetingAnalysisInputWatchRepository.UnrequestedMeeting? = null
+
+    /** 노트마다 마지막 실패 유형. 같은 실패가 매 분 이어지면 유형이 바뀔 때만 적는다(rule logging 「폴링·스케줄러」). */
+    // ponytail: 실패한 채 창을 벗어난 노트는 항목이 남는다. 실패가 드물어 비우지 않는다
+    private val lastFailure = ConcurrentHashMap<String, String>()
+
     /** 복구한 요청과 새로 알린 시한 초과를 합한 수. */
-    fun sweep(now: Instant): Int = // ponytail: 종료 1일 안만 본다. 그보다 오래 멈춘 회의는 이미 알렸거나(시한 12분) 서버가 하루 넘게 멈춘 경우다
-        watch.findUnrequestedEnded(now.minus(LOOKBACK), now.minus(properties.autoRequestGrace), BATCH_SIZE)
-            .count { withLogContext(LogContext.NOTE_ID to it.noteId) { visit(it, now) } }
+    fun sweep(now: Instant): Int {
+        // ponytail: 종료 1일 안만 본다. 그보다 오래 멈춘 회의는 이미 알렸거나(시한 12분) 서버가 하루 넘게 멈춘 경우다
+        val page = watch.findUnrequestedEnded(
+            now.minus(LOOKBACK),
+            now.minus(properties.autoRequestGrace),
+            cursor,
+            batchSize,
+        )
+        cursor = if (page.size < batchSize) null else page.last()
+        return page.count { withLogContext(LogContext.NOTE_ID to it.noteId) { visit(it, now) } }
+    }
 
     private fun visit(meeting: MeetingAnalysisInputWatchRepository.UnrequestedMeeting, now: Instant): Boolean = try {
-        // ponytail: 준비 전으로 멈춘 회의는 조회 창 안에서 매 분 원본을 다시 읽는다. 그런 회의는 드물어서 그대로 둔다
+        // ponytail: 준비 전으로 멈춘 회의는 창 안에서 돌 때마다 원본을 다시 읽는다. 그런 회의는 드물어서 그대로 둔다
         val pending = input.pending(meeting.noteId)
         when {
             pending == null -> recover(meeting.noteId)
-            meeting.endedAt.plus(properties.requestTimeout).isBefore(now) -> report(meeting.noteId, pending, now)
+            meeting.endedAt.plus(properties.requestTimeout).isBefore(now) -> report(meeting.noteId, now)
             else -> false
-        }
+        }.also { lastFailure.remove(meeting.noteId) }
     } catch (error: RuntimeException) {
-        log.warn("회의 분석 입력 점검 실패: noteId={}, exception={}", meeting.noteId, error.javaClass.simpleName)
+        val type = error.javaClass.simpleName
+        if (lastFailure.put(meeting.noteId, type) != type) {
+            log.warn("회의 분석 입력 점검 실패: noteId={}, exception={}", meeting.noteId, type)
+        }
         false
     }
 
@@ -55,20 +80,25 @@ class RecoverUnrequestedMeetingAnalysisHandler(
         return true
     }
 
-    private fun report(noteId: String, pending: CheckMeetingAnalysisInputHandler.Pending, now: Instant): Boolean {
-        // 삭제와 겹치는 쓰기다. 노트를 잠근 뒤 있으면 적는다(rule architecture 「삭제와 겹치는 쓰기」)
-        val first = transactionTemplate.execute {
-            notes.lockAllForShare(listOf(noteId)).isNotEmpty() && watch.markOverdueReported(noteId, now)
-        } == true
-        if (first) {
-            log.error(
-                "회의 분석 입력 준비 시한 초과: noteId={}, reason={}, detail={}",
-                noteId,
-                pending.reason,
-                pending.detail,
-            )
-        }
-        return first
+    /**
+     * 노트를 `FOR SHARE` 로 잠근 뒤 다시 봅니다. 반영 적용과 요청 보관은 노트를 `FOR UPDATE` 로 잡으므로, 잠금 밖에서 준비 전으로 본 사이
+     * 반영이 끝나고 요청이 생겼으면 여기서 보입니다. 삭제된 노트·옛 결과가 있는 노트(흐름 상태가 해당 없음)도 알리지 않습니다.
+     */
+    private fun report(noteId: String, now: Instant): Boolean {
+        val reported = transactionTemplate.execute {
+            if (notes.lockAllForShare(listOf(noteId)).isEmpty()) return@execute null
+            if (requests.findLatestByNoteId(noteId) != null) return@execute null
+            if (legacy.findLatestResultByNoteId(noteId) != null) return@execute null
+            val pending = input.pending(noteId) ?: return@execute null
+            pending.takeIf { watch.markOverdueReported(noteId, now) }
+        } ?: return false
+        log.error(
+            "회의 분석 입력 준비 시한 초과: noteId={}, reason={}, detail={}",
+            noteId,
+            reported.reason,
+            reported.detail,
+        )
+        return true
     }
 
     private companion object {

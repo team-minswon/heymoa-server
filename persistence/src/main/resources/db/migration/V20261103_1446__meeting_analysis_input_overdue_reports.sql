@@ -10,7 +10,8 @@ CREATE TABLE meeting_analysis_input_overdue_reports (
   CONSTRAINT fk_meeting_analysis_input_overdue_reports_note FOREIGN KEY (note_id) REFERENCES notes (id) ON DELETE CASCADE
 );
 
--- 1분마다 최근 종료 회의를 찾는다. 종료 회의만 담는 부분 색인이다. 운영 표 크기는 재지 않았다(운영 접속 없이 작성).
+-- 1분마다 최근 종료 회의를 찾는다. 종료 회의만 담는 부분 색인이다. 운영 notes 는 200~300행 규모라(코디네이터 확인, 직접 재지 않음)
+-- CONCURRENTLY 없이 만들어도 위 5초 안에 끝난다고 본다. 넘으면 트랜잭션이 롤백되고 새 태스크만 기동에 실패한다.
 CREATE INDEX idx_notes_meeting_ended_at ON notes (meeting_ended_at) WHERE meeting_status = 'ENDED';
 
 -- 되돌리기: 기존 행은 바꾸지 않는다. DROP INDEX idx_notes_meeting_ended_at; DROP TABLE meeting_analysis_input_overdue_reports;
