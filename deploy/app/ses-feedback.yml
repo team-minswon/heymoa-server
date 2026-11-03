@@ -1,0 +1,117 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: APP-1494 SES EventBridge feedback queue and restricted server consumption
+Parameters:
+  TaskRoleName:
+    Type: String
+    Default: heymoa-ecs-task-role
+  AlertsTopicArn:
+    Type: String
+    Default: arn:aws:sns:ap-northeast-2:110080810555:heymoa-alerts
+Resources:
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: heymoa-ses-feedback-dlq
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 345600
+      RedriveAllowPolicy:
+        redrivePermission: byQueue
+        sourceQueueArns:
+          - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:heymoa-ses-feedback
+  FeedbackQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: heymoa-ses-feedback
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 86400
+      VisibilityTimeout: 60
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DeadLetterQueue.Arn
+        maxReceiveCount: 5
+  FeedbackRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: heymoa-ses-feedback
+      Description: SES diagnostics consumed by server after privacy filtering
+      State: ENABLED
+      EventPattern:
+        source: [aws.ses]
+        account: [!Ref AWS::AccountId]
+        detail-type:
+          - Email Sent
+          - Email Delivered
+          - Email Bounced
+          - Email Complaint Received
+          - Email Rejected
+          - Email Delivery Delayed
+          - Email Rendering Failed
+      Targets:
+        - Id: feedback
+          Arn: !GetAtt FeedbackQueue.Arn
+          DeadLetterConfig:
+            Arn: !GetAtt DeadLetterQueue.Arn
+          RetryPolicy:
+            MaximumEventAgeInSeconds: 86400
+            MaximumRetryAttempts: 185
+  QueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref FeedbackQueue, !Ref DeadLetterQueue]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: [!GetAtt FeedbackQueue.Arn, !GetAtt DeadLetterQueue.Arn]
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt FeedbackRule.Arn
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+          - Effect: Deny
+            Principal: '*'
+            Action: sqs:*
+            Resource: [!GetAtt FeedbackQueue.Arn, !GetAtt DeadLetterQueue.Arn]
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+  ConsumerPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: heymoa-ses-feedback-consume
+      Roles: [!Ref TaskRoleName]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action:
+              - sqs:GetQueueUrl
+              - sqs:GetQueueAttributes
+              - sqs:ReceiveMessage
+              - sqs:DeleteMessage
+              - sqs:ChangeMessageVisibility
+            Resource: !GetAtt FeedbackQueue.Arn
+  DeadLetterAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: heymoa-ses-feedback-dlq
+      AlarmDescription: SES feedback could not be delivered or processed; inspect restricted DLQ without copying raw payload
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt DeadLetterQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopicArn]
+Outputs:
+  QueueUrl:
+    Value: !Ref FeedbackQueue
+  RuleArn:
+    Value: !GetAtt FeedbackRule.Arn

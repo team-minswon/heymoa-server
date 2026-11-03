@@ -541,6 +541,10 @@ aws:
       ai: ${SQS_QUEUE_AI:heymoa-ai}
       analysis: ${SQS_QUEUE_ANALYSIS:heymoa-meeting-analysis}
       project-analysis: ${SQS_QUEUE_PROJECT_ANALYSIS:heymoa-project-analysis}
+      ses-feedback: ${SQS_QUEUE_SES_FEEDBACK:heymoa-ses-feedback}
+    ses-feedback:
+      # 전용 큐·권한을 먼저 만들고 운영에서만 켭니다(APP-1494).
+      enabled: ${AWS_SQS_SES_FEEDBACK_ENABLED:false}
     # 아웃박스 `SendMessage` 한 건의 시한 (APP-875, SqsSendTimeoutConfig). 전송이 DB 트랜잭션을 쥔 채 단일
     # poller 에서 나가 한 건이 매달리면 뒤가 다 선다. call-timeout 은 outbox.publish.interval 보다 짧아야
     # 뜬다. 잰 값이 아니다 -- outbox_send_duration 이 쌓이면 다시 본다
