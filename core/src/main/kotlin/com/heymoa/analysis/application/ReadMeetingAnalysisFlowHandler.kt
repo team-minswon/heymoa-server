@@ -120,7 +120,7 @@ class ReadMeetingAnalysisFlowHandler(
 
     /**
      * 프로젝트 대비를 다시 요청할 만한지 봅니다. 판 2 요청 A 가 검토 가능이고, 가장 최근에 RELATIONS 를 요청한 요청에서 그 영역이
-     * 실패했으며, 입력이 너무 커서 실패한 것이 아니어야 합니다. 같은 입력으로는 같은 이유로 다시 실패하기 때문입니다.
+     * 실패했으며, 입력 한도나 제공사 차단으로 실패한 것이 아니어야 합니다. 같은 입력은 다시 실패하기 때문입니다.
      */
     fun relationsRetryable(noteId: String): Boolean {
         val primary = primary(noteId) ?: return false
@@ -130,7 +130,7 @@ class ReadMeetingAnalysisFlowHandler(
         val relations = latest.callbackBody?.let { body ->
             receipts.stored(body).regions.singleOrNull { it.region == MeetingAnalysisRegion.RELATIONS }
         }
-        return relations?.error?.code != INPUT_TOO_LARGE
+        return relations?.error?.code !in setOf(INPUT_TOO_LARGE, "MODERATION_BLOCKED")
     }
 
     private fun stateOf(request: MeetingAnalysisRequest, region: MeetingAnalysisRegion): MeetingAnalysisRegionState {

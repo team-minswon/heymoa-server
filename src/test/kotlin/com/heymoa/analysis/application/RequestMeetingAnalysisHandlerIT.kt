@@ -46,6 +46,8 @@ import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
@@ -467,10 +469,11 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(flows.flow(f.noteId).status).isEqualTo(MeetingAnalysisFlowStatus.REVIEWABLE)
     }
 
-    @Test
-    fun `입력이 커서 실패한 프로젝트 대비는 다시 요청하지 않는다`() {
+    @ParameterizedTest
+    @ValueSource(strings = ["INPUT_TOO_LARGE", "MODERATION_BLOCKED"])
+    fun `입력이 크거나 제공사가 차단한 프로젝트 대비는 다시 요청하지 않는다`(errorCode: String) {
         val f = endedMeeting()
-        summaryFirstWithFailedRelations(f, "INPUT_TOO_LARGE")
+        summaryFirstWithFailedRelations(f, errorCode)
 
         assertThat(handler.retryRelations(f.noteId)).isNull()
         assertThat(requests.countRelationsRetries(f.noteId)).isZero()
