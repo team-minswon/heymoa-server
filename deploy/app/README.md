@@ -326,10 +326,11 @@ DLQ를 재처리할 때는 장애를 고친 뒤 AWS 콘솔의 SQS redrive를 사
 2. 기존 SES EventBridge 대상의 이벤트 목록에 `RENDERING_FAILURE`를 추가합니다(CloudWatch 대상은 유지).
 3. 운영의 `transcription_sessions status='ACTIVE'`를 확인하고 녹음 중이면 승인을 받은 뒤 server를 배포합니다.
    운영 taskdef는 `AWS_SQS_SES_FEEDBACK_ENABLED=true`를 설정합니다. 로컬·lab 기본값은 꺼짐입니다.
-4. SES 메일박스 시뮬레이터 `bounce@simulator.amazonses.com` 한 건으로 접수 ID·도메인·반송 유형을
-   로그에서 대조하고 Slack의 상세 진단과 기존 건수 경보를 확인합니다. 실수신자에게 시험 메일을 보내지 않습니다.
-5. 기존 `heymoa-ses-events` 규칙의 `logs` 대상은 원문 저장을 막기 위해 제거하고 규칙을 끕니다.
+4. 새 큐·권한이 준비됐으면 시뮬레이터 발송 전에 기존 `heymoa-ses-events` 규칙의 `logs` 대상을
+   제거하고 규칙을 끕니다. 원문이 일반 로그로 다시 저장되는 것을 막습니다.
    기존 `/heymoa/ses-events` 로그 그룹은 30일 보존이며 새 진단 경로에서는 쓰지 않습니다.
+5. SES 메일박스 시뮬레이터 `bounce@simulator.amazonses.com` 한 건으로 접수 ID·도메인·반송 유형을
+   로그에서 대조하고 Slack의 상세 진단과 기존 건수 경보를 확인합니다. 실수신자에게 시험 메일을 보내지 않습니다.
 
 **롤백** — 새 규칙만 끄거나 `AWS_SQS_SES_FEEDBACK_ENABLED=false`로 server를 배포합니다.
 원문 로그 대상은 다시 켜지 않습니다. 소비자를 끄면 보존 기간 동안만 큐에 쌓입니다.
