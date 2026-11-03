@@ -53,10 +53,10 @@ Resources:
           RetryPolicy:
             MaximumEventAgeInSeconds: 86400
             MaximumRetryAttempts: 185
-  QueuePolicy:
+  FeedbackQueuePolicy:
     Type: AWS::SQS::QueuePolicy
     Properties:
-      Queues: [!Ref FeedbackQueue, !Ref DeadLetterQueue]
+      Queues: [!Ref FeedbackQueue]
       PolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -64,7 +64,7 @@ Resources:
             Principal:
               Service: events.amazonaws.com
             Action: sqs:SendMessage
-            Resource: [!GetAtt FeedbackQueue.Arn, !GetAtt DeadLetterQueue.Arn]
+            Resource: !GetAtt FeedbackQueue.Arn
             Condition:
               ArnEquals:
                 aws:SourceArn: !GetAtt FeedbackRule.Arn
@@ -73,7 +73,31 @@ Resources:
           - Effect: Deny
             Principal: '*'
             Action: sqs:*
-            Resource: [!GetAtt FeedbackQueue.Arn, !GetAtt DeadLetterQueue.Arn]
+            Resource: !GetAtt FeedbackQueue.Arn
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+  DeadLetterQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref DeadLetterQueue]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt DeadLetterQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt FeedbackRule.Arn
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+          - Effect: Deny
+            Principal: '*'
+            Action: sqs:*
+            Resource: !GetAtt DeadLetterQueue.Arn
             Condition:
               Bool:
                 aws:SecureTransport: false
