@@ -75,6 +75,7 @@ class RequestMeetingAnalysisHandlerIT(
     private val transactionManager: PlatformTransactionManager,
     private val jdbc: JdbcTemplate,
     private val getFlow: GetMeetingAnalysisFlowService,
+    private val checkInput: CheckMeetingAnalysisInputHandler,
 ) : AbstractIntegrationTest() {
     @Test
     fun `한 번도 연결하지 않은 READY 세션을 종료해도 분석을 이분간 기다리지 않는다`() {
@@ -335,6 +336,16 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(handler.request(noteId)).isNotNull()
     }
 
+    // APP-1482: 제공자가 막은 구간을 ai 가 변경 없이 UNPROCESSABLE 로 닫으면 그 구간이 덮여 분석이 시작된다
+    @Test
+    fun `ai 가 처리하지 못해 변경 없이 닫은 구간도 반영된 것으로 보고 요청한다`() {
+        val noteId =
+            coveredWith(TranscriptAnalysisRunStatus.REJECTED_OUTPUT, TranscriptAnalysisDropReason.UNPROCESSABLE)
+
+        assertThat(checkInput.pending(noteId)).isNull()
+        assertThat(handler.request(noteId)).isNotNull()
+    }
+
     @Test
     fun `apply 가 거절된 구간이 있으면 요청하지 않는다`() {
         val noteId = coveredWith(TranscriptAnalysisRunStatus.REJECTED_INVALID)
@@ -342,8 +353,11 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(handler.request(noteId)).isNull()
     }
 
-    /** 화자 분리가 끝난 회의의 발화 1..3 을 실행 셋이 빈틈없이 덮고, 가운데 실행만 [middle] 상태다. */
-    private fun coveredWith(middle: TranscriptAnalysisRunStatus): String {
+    /** 화자 분리가 끝난 회의의 발화 1..3 을 실행 셋이 빈틈없이 덮고, 가운데 실행만 [middle] 상태다. 버림이 있으면 사유는 [drop] 이다. */
+    private fun coveredWith(
+        middle: TranscriptAnalysisRunStatus,
+        drop: TranscriptAnalysisDropReason = TranscriptAnalysisDropReason.SCHEMA_INVALID,
+    ): String {
         val f = endedMeeting()
         diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
         val session = requireNotNull(fixtures.session(f.noteId).id)
@@ -364,8 +378,9 @@ class RequestMeetingAnalysisHandlerIT(
             )
             val deltas = if (status == TranscriptAnalysisRunStatus.REJECTED_OUTPUT) emptyList() else listOf(delta)
             val drops = when (status) {
-                TranscriptAnalysisRunStatus.PARTIAL_RECORDED, TranscriptAnalysisRunStatus.REJECTED_OUTPUT ->
-                    listOf(TranscriptAnalysisDropReason.SCHEMA_INVALID)
+                TranscriptAnalysisRunStatus.PARTIAL_RECORDED, TranscriptAnalysisRunStatus.REJECTED_OUTPUT -> listOf(
+                    drop,
+                )
 
                 else -> emptyList()
             }

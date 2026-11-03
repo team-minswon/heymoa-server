@@ -20,6 +20,9 @@ enum class TranscriptAnalysisDropReason {
     SCREENED_JUDGE,
     SCREENED_PRECISION,
 
+    /** ai 가 그 구간을 분석하지 못해(제공자 차단·반복 실패) 변경 없이 닫았다. 회의 분석이 그 구간에서 멈추지 않게 한다. */
+    UNPROCESSABLE,
+
     @JsonEnumDefaultValue
     UNKNOWN,
 }

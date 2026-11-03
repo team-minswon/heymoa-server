@@ -239,7 +239,9 @@ class ExposedEnumContractTest {
             "INVALID_TARGET_KIND", "INVALID_TARGET_REVISION", "DUPLICATE_TARGET", "INVALID_EVIDENCE_ROLE",
             "OPERATION_INVARIANT", "SEMANTIC_UNIT_LIMIT", "AGENDA_OUT_OF_WINDOW",
             // APP-768: ai(APP-600)가 거른 새 명제의 사유. ai DropReason 과 같은 순서 — 의도된 계약 변경
-            "SCREENED_ANSWER", "SCREENED_JUDGE", "SCREENED_PRECISION", "UNKNOWN",
+            "SCREENED_ANSWER", "SCREENED_JUDGE", "SCREENED_PRECISION",
+            // APP-1482: ai 가 분석하지 못한 구간을 변경 없이 닫는 사유. REJECTED_OUTPUT 으로 구간을 덮는다 — 의도된 계약 변경
+            "UNPROCESSABLE", "UNKNOWN",
         )
         assertThat(names<TranscriptAnalysisRunStatus>())
             .containsExactly(

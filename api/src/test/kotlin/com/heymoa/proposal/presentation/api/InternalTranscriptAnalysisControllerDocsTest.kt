@@ -337,7 +337,7 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
-    fun `ai 가 거른 새 명제의 버림 사유를 받는다`() {
+    fun `ai 의 버림 사유를 원래 이름으로 받는다`() {
         val command = slot<ApplyTranscriptAnalysisRunCommand>()
         every { applyService(capture(command)) } returns result(TranscriptAnalysisRunStatus.PARTIAL_RECORDED)
 
@@ -348,13 +348,13 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
                 .content(
                     VALID_BODY.replace(
                         "\"SEMANTIC_UNIT_LIMIT\"",
-                        "\"SCREENED_ANSWER\",\"SCREENED_JUDGE\",\"SCREENED_PRECISION\"",
+                        "\"SCREENED_ANSWER\",\"SCREENED_JUDGE\",\"SCREENED_PRECISION\",\"UNPROCESSABLE\"",
                     ),
                 ),
         )
             .andExpect(status().isOk)
         assertThat(command.captured.drops.map { it.name })
-            .containsExactly("SCREENED_ANSWER", "SCREENED_JUDGE", "SCREENED_PRECISION")
+            .containsExactly("SCREENED_ANSWER", "SCREENED_JUDGE", "SCREENED_PRECISION", "UNPROCESSABLE")
     }
 
     // ai 가 버림 사유를 늘릴 때마다 server 가 요청 전체를 400 으로 거절하면 lane 이 멈춘다. 사유는 기록용이다.
