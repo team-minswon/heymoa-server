@@ -36,4 +36,3 @@ MeetingAnalysisLifecycleLog 만료 레벨, TranscriptAnalysisRunWatchdogSchedule
 ## 안 하는 것
 
 취소한 다섯 이슈 구현, SES 운영 설정 변경(APP-1494)은 하지 않는다.
-
