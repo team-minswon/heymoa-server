@@ -157,12 +157,14 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
         startRun(command)
         val swept = AtomicInteger(-1)
 
-        commitBehind(
-            transactionManager,
-            held = { completeRun(command) },
-            blocked = { swept.set(sweeper.sweep(Instant.now())) },
-            beforeCommit = { awaitLockWaiters(jdbc, backendPid(jdbc)) },
-        )
+        withoutSweepFailures {
+            commitBehind(
+                transactionManager,
+                held = { completeRun(command) },
+                blocked = { swept.set(sweeper.sweep(Instant.now())) },
+                beforeCommit = { awaitLockWaiters(jdbc, backendPid(jdbc)) },
+            )
+        }
 
         assertThat(swept.get()).isZero()
         assertThat(reportCount(noteId)).isZero()
