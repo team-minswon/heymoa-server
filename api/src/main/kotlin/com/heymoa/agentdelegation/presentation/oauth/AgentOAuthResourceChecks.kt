@@ -43,7 +43,7 @@ class AgentOAuthResourceChecks(private val resource: String) {
         delegate.convert(request)?.also {
             val values = request.getParameterValues(RESOURCE)?.toList().orEmpty()
             if (!AgentOAuthClientRules.isAcceptableResource(values, resource)) {
-                log.info("외부 에이전트 OAuth 토큰 요청 거절: reason=invalid_target")
+                // 거절 로그는 토큰 엔드포인트 핸들러 한 곳이 남긴다
                 throw OAuth2AuthenticationException(INVALID_TARGET)
             }
         }

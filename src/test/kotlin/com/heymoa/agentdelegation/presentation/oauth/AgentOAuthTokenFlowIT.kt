@@ -1,5 +1,6 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
+import ch.qos.logback.classic.Level
 import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.domain.AgentOAuthScopes
@@ -9,6 +10,7 @@ import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentDelegationStore
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.WorkspaceMemberStore
+import com.heymoa.support.log.LogCapture
 import com.heymoa.support.mcp.McpTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient
 import com.heymoa.support.oauth.AgentOAuthTestClient.Companion.AGENT_STATE
@@ -281,6 +283,22 @@ class AgentOAuthTokenFlowIT(
             val response = oauth.refresh(approved.client.clientId, refresh)
             assertThat(json(response, status = 400)["error"]).isEqualTo("invalid_grant")
         }
+    }
+
+    @Test
+    fun `회수된 위임의 refresh 거절은 클라이언트와 사유를 남기고 토큰 값은 남기지 않는다`() {
+        val revoked = approve()
+        val refresh = json(oauth.exchange(revoked.client.clientId, revoked.code))["refresh_token"] as String
+        revokeAgentDelegationService(revoked.userId, requireNotNull(delegationOf(revoked).id))
+
+        val lines = LogCapture(AgentOAuthTokenEndpointHandler::class).use { logs ->
+            oauth.refresh(revoked.client.clientId, refresh)
+            logs.lines("외부 에이전트 OAuth 토큰 발급 거절", Level.INFO)
+        }
+
+        assertThat(lines).containsExactly(
+            "외부 에이전트 OAuth 토큰 발급 거절: clientId=${revoked.client.clientId}, grantType=refresh_token, reason=invalid_grant",
+        )
     }
 
     @Test
