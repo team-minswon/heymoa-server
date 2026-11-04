@@ -101,20 +101,39 @@ class UtteranceAccumulatorTest :
                 utterance.endedAtMs shouldBe 600_500
             }
 
-            it("저장할 토큰에는 스트림 시각을 둔 채 회의 축 시각을 덧붙이고 표시 토큰은 그대로 둔다") {
+            it("저장할 토큰마다 스트림 시각을 둔 채 제 회의 축 시각을 덧붙인다") {
                 val accumulator = UtteranceAccumulator()
-                accumulator.accept(listOf(token("이어서", 100, 500, true).inStream("s1"))) { 600_000 + it }
-                val end = token(TranscriptToken.END_MARKER, 500, 500, true)
-
-                val stored = accumulator.accept(listOf(end)) { 600_000 + it }.completed.single().tokensForStorage()
-
-                stored.map { it.startMs to it.extra } shouldBe listOf(
-                    100L to mapOf(
-                        TranscriptToken.STREAM to "s1",
-                        TranscriptToken.MEETING_START_MS to 600_100L,
-                        TranscriptToken.MEETING_END_MS to 600_500L,
-                    ),
+                // 스트림 시계 1000ms 앞뒤로 회의 축 원점이 달라진다(캡처 구멍)
+                val axis = { ms: Long -> if (ms < 1_000) 600_000 + ms else 900_000 + ms }
+                accumulator.accept(
+                    listOf(token(" 앞", 100, 400, true).inStream("s1"), token(" 뒤", 1_200, 1_500, true).inStream("s1")),
+                    axis,
                 )
+
+                val stored = accumulator.accept(listOf(token(TranscriptToken.END_MARKER, 1_500, 1_500, true)), axis)
+                    .completed.single().tokensForStorage()
+
+                stored.map {
+                    listOf(
+                        it.startMs,
+                        it.extra[TranscriptToken.MEETING_START_MS],
+                        it.extra[TranscriptToken.MEETING_END_MS],
+                    )
+                } shouldBe
+                    listOf(listOf(100L, 600_100L, 600_400L), listOf(1_200L, 901_200L, 901_500L))
+                stored.map { it.extra[TranscriptToken.STREAM] } shouldBe listOf("s1", "s1")
+            }
+
+            it("다른 부착이 저장한 구간을 뺀 뒤에도 남은 토큰이 제 회의 축 시각을 단다") {
+                val accumulator = UtteranceAccumulator()
+                val axis = { ms: Long -> 600_000 + ms }
+                accumulator.accept(listOf(token(" 앞", 100, 400, true), token(" 뒤", 1_200, 1_500, true)), axis)
+                val utterance = accumulator.accept(listOf(token(TranscriptToken.END_MARKER, 1_500, 1_500, true)), axis)
+                    .completed.single()
+
+                val kept = requireNotNull(utterance.outside(listOf(600_000L until 601_000L))).tokensForStorage()
+
+                kept.map { it.text to it.extra[TranscriptToken.MEETING_START_MS] } shouldBe listOf(" 뒤" to 601_200L)
             }
 
             it("빈 발화는 안 낸다") {

@@ -541,6 +541,7 @@ class SonioxBranchTest :
                     branch.start()
                     branch.frame(0)
                     eventually { provider.streams.size == 1 && provider.streams[0].sent.get() > 0 }
+                    provider.streams[0].answer(SonioxRealtimeTranscriptionEvent.Tokens(listOf(token, token)))
                     provider.streams[0].answer(SonioxRealtimeTranscriptionEvent.Tokens(listOf(token)))
                     provider.streams[0].answer(
                         SonioxRealtimeTranscriptionEvent.Error("503", "down", "service_unavailable"),
@@ -548,9 +549,12 @@ class SonioxBranchTest :
                     (1..5).forEach { branch.frame(it) }
                     eventually { provider.streams.size == 2 && provider.streams[1].sent.get() > 0 }
                     provider.streams[1].answer(SonioxRealtimeTranscriptionEvent.Tokens(listOf(token)))
-                    eventually { streamIds.size == 2 }
+                    eventually { streamIds.size == 4 }
 
-                    streamIds.toSet().size shouldBe 2
+                    val first = streamIds.take(3).toSet().single()
+                    val second = streamIds[3]
+                    listOf(first, second).forEach { (it as String).matches(Regex("[0-9a-f]{8}")) shouldBe true }
+                    (first == second) shouldBe false
                 } finally {
                     branch.close(Duration.ofSeconds(3))
                     provider.scheduler.shutdownNow()
