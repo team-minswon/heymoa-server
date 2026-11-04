@@ -101,6 +101,22 @@ class UtteranceAccumulatorTest :
                 utterance.endedAtMs shouldBe 600_500
             }
 
+            it("저장할 토큰에는 스트림 시각을 둔 채 회의 축 시각을 덧붙이고 표시 토큰은 그대로 둔다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token("이어서", 100, 500, true).inStream("s1"))) { 600_000 + it }
+                val end = token(TranscriptToken.END_MARKER, 500, 500, true)
+
+                val stored = accumulator.accept(listOf(end)) { 600_000 + it }.completed.single().tokensForStorage()
+
+                stored.map { it.startMs to it.extra } shouldBe listOf(
+                    100L to mapOf(
+                        TranscriptToken.STREAM to "s1",
+                        TranscriptToken.MEETING_START_MS to 600_100L,
+                        TranscriptToken.MEETING_END_MS to 600_500L,
+                    ),
+                )
+            }
+
             it("빈 발화는 안 낸다") {
                 val accumulator = UtteranceAccumulator()
 

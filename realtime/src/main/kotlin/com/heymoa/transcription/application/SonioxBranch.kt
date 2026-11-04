@@ -246,9 +246,10 @@ class SonioxBranch(
             streamAnswered = false
             streamSeq
         }
+        val streamId = newStreamId()
         val opened = try {
             client.connect(CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT, meeting) {
-                onProviderEvent(seq, it)
+                onProviderEvent(seq, streamId, it)
             }
         } catch (exception: Exception) {
             metrics.providerConnectFailed()
@@ -349,14 +350,16 @@ class SonioxBranch(
         listener.onGap(TranscriptGap.Kind.UNANSWERED, toMeetingMs(streamMsOf(answered)), toMeetingMs(streamMsOf(sent)))
     }
 
-    private fun onProviderEvent(seq: Int, event: SonioxRealtimeTranscriptionEvent) {
+    private fun onProviderEvent(seq: Int, streamId: String, event: SonioxRealtimeTranscriptionEvent) {
         lock.withLock {
             if (seq != streamSeq) return
             when (event) {
                 is SonioxRealtimeTranscriptionEvent.Tokens -> {
                     streamAnswered = true
                     backoff = MIN_BACKOFF
-                    clock?.let { listener.onTokens(event.tokens, meetingMsOf(it)) }
+                    clock?.let {
+                        listener.onTokens(event.tokens.map { token -> token.inStream(streamId) }, meetingMsOf(it))
+                    }
                 }
 
                 SonioxRealtimeTranscriptionEvent.Finished -> finished.countDown()
@@ -419,6 +422,9 @@ class SonioxBranch(
         trimmedFrom = null
         listener.onGap(TranscriptGap.Kind.TRIM, listener.meetingMsOf(from), listener.meetingMsOf(trimmedTo))
     }
+
+    /** 업체 스트림 하나를 가르는 짧은 값. 세션 안에서만 다르면 된다 — 저장된 토큰을 스트림끼리 묶는 데만 쓴다. */
+    private fun newStreamId(): String = "%08x".format(ThreadLocalRandom.current().nextInt())
 
     /** 시계는 조각을 하나 이상 보낸 뒤에만 있으므로 되짚기가 늘 된다. */
     private fun meetingMsOf(clock: StreamClock): (Long) -> Long =

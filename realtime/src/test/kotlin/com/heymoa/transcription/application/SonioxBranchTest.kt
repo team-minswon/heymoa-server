@@ -526,6 +526,38 @@ class SonioxBranchTest :
             }
         }
 
+        describe("토큰은") {
+            it("낸 업체 스트림을 달고 오고 다시 연 스트림은 다른 값을 단다") {
+                val provider = FakeProvider()
+                val streamIds = CopyOnWriteArrayList<Any?>()
+                val listener = object : SonioxBranch.Listener by RecordingListener() {
+                    override fun onTokens(tokens: List<TranscriptToken>, toMeetingMs: (Long) -> Long) {
+                        tokens.forEach { streamIds += it.extra[TranscriptToken.STREAM] }
+                    }
+                }
+                val token = TranscriptToken("네", 0, 100, true, null, null)
+                val branch = branch(provider, listener)
+                try {
+                    branch.start()
+                    branch.frame(0)
+                    eventually { provider.streams.size == 1 && provider.streams[0].sent.get() > 0 }
+                    provider.streams[0].answer(SonioxRealtimeTranscriptionEvent.Tokens(listOf(token)))
+                    provider.streams[0].answer(
+                        SonioxRealtimeTranscriptionEvent.Error("503", "down", "service_unavailable"),
+                    )
+                    (1..5).forEach { branch.frame(it) }
+                    eventually { provider.streams.size == 2 && provider.streams[1].sent.get() > 0 }
+                    provider.streams[1].answer(SonioxRealtimeTranscriptionEvent.Tokens(listOf(token)))
+                    eventually { streamIds.size == 2 }
+
+                    streamIds.toSet().size shouldBe 2
+                } finally {
+                    branch.close(Duration.ofSeconds(3))
+                    provider.scheduler.shutdownNow()
+                }
+            }
+        }
+
         describe("버린 스트림은") {
             it("마지막 응답부터 마지막으로 보낸 곳까지를 UNANSWERED 공백으로 알린다") {
                 val provider = FakeProvider()

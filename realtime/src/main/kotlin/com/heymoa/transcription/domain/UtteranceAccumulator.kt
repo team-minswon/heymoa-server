@@ -42,6 +42,21 @@ class UtteranceAccumulator(
          */
         val cutByLength: Boolean = false,
     ) {
+        /** 발화 행에 저장할 토큰. 표시가 아닌 토큰마다 [spans] 의 회의 축 시각을 덧붙인다. */
+        fun tokensForStorage(): List<TranscriptToken> = tokens.zip(spans) { token, span ->
+            if (token.isMarker) {
+                token
+            } else {
+                token.copy(
+                    extra = token.extra +
+                        mapOf(
+                            TranscriptToken.MEETING_START_MS to span.startedAtMs,
+                            TranscriptToken.MEETING_END_MS to span.endedAtMs,
+                        ),
+                )
+            }
+        }
+
         /**
          * [covered] 안에서 시작하는 말을 뺀다. 다 빠지면 `null`. 같은 세션의 발화는 시간이 안 겹치므로 겹친 말은
          * 다른 부착이 같은 소리를 먼저 저장한 것이다.
