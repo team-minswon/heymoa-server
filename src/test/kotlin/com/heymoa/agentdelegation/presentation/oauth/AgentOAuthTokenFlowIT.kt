@@ -1,5 +1,6 @@
 package com.heymoa.agentdelegation.presentation.oauth
 
+import ch.qos.logback.classic.Level
 import com.heymoa.agentdelegation.application.RevokeAgentDelegationService
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.agentdelegation.domain.AgentOAuthScopes
@@ -292,7 +293,7 @@ class AgentOAuthTokenFlowIT(
 
         val lines = LogCapture(AgentOAuthTokenEndpointHandler::class).use { logs ->
             oauth.refresh(revoked.client.clientId, refresh)
-            logs.lines("외부 에이전트 OAuth 토큰 발급 거절")
+            logs.lines("외부 에이전트 OAuth 토큰 발급 거절", Level.INFO)
         }
 
         assertThat(lines).containsExactly(

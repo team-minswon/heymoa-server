@@ -86,7 +86,7 @@ class AgentOAuthSecurityConfig(
     fun agentOAuthSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
         val authorizationServer = OAuth2AuthorizationServerConfigurer()
         val resourceChecks = AgentOAuthResourceChecks(endpoints.resource)
-        val tokenEndpointHandler = AgentOAuthTokenEndpointHandler(authorizationStore)
+        val tokenEndpointHandler = AgentOAuthTokenEndpointHandler(authorizationStore, registeredClients)
         val resourceMetadata = PathPatternRequestMatcher.withDefaults()
             .matcher("${AgentOAuthEndpoints.RESOURCE_METADATA_PATH}/**")
         val authorize = PathPatternRequestMatcher.withDefaults()
