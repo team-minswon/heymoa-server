@@ -50,6 +50,23 @@ class SesFeedbackListenerTest {
     }
 
     @Test
+    fun `일시 반송은 장애가 아니라 WARN으로 남긴다`() {
+        val transient = bounce().toMutableMap().apply {
+            this["bounceType"] = "Transient"
+            this["bounceSubType"] = "MailboxFull"
+            this["bouncedRecipients"] = listOf(recipient("private-person@example.com", "4.4.7"))
+        }
+        LogCapture(SesFeedbackListener::class).use { capture ->
+            listener.receive(event("Email Bounced", transient), acknowledgement)
+
+            assertThat(capture.lines("SES 전달 이벤트 수신", Level.ERROR)).isEmpty()
+            assertThat(capture.lines("SES 전달 이벤트 수신", Level.WARN).single())
+                .contains("bounceType=Transient", "bounceSubType=MailboxFull", "statusCode=4.4.7")
+            verify(exactly = 1) { acknowledgement.acknowledge() }
+        }
+    }
+
+    @Test
     fun `여러 수신자는 도메인과 상태 별로 기록하고 같은 값은 묶는다`() {
         val bounce = bounce().toMutableMap().apply {
             this["bouncedRecipients"] = listOf(
@@ -167,9 +184,9 @@ class SesFeedbackListenerTest {
         }
     }
 
-    private fun recipient(address: String) = mapOf(
+    private fun recipient(address: String, status: String = "5.1.1") = mapOf(
         "emailAddress" to address,
-        "status" to "5.1.1",
+        "status" to status,
         "diagnosticCode" to "private-diagnostic",
     )
 
