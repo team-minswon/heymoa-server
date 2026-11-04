@@ -89,6 +89,10 @@
           "value": "true"
         },
         {
+          "name": "SONIOX_ENABLE_SPEAKER_DIARIZATION",
+          "value": "true"
+        },
+        {
           "name": "ANALYSIS_PRIOR_NOTES",
           "value": "30"
         },

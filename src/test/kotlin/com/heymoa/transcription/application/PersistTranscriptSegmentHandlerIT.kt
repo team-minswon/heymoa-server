@@ -59,6 +59,21 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(tokens).contains("\"speaker\": \"2\"", "\"text\": \" 안녕 \"")
     }
 
+    @Test
+    fun `tokens 열의 토큰은 스트림 시각과 함께 회의 축 시각을 남긴다`() {
+        val session = saveSession(active = true)
+        val command = PersistTranscriptSegmentCommand(
+            requireNotNull(session.id),
+            utterance(token(" 이어서 ", 200, 700)) { 600_000 + it },
+            clock.instant(),
+        )
+
+        val result = requireNotNull(handler(command))
+
+        val tokens = requireNotNull(segmentJpaRepository.findById(result.segmentId).get().tokens)
+        assertThat(tokens).contains("\"startMs\": 200", "\"meetingStartMs\": 600200", "\"meetingEndMs\": 600700")
+    }
+
     // 옛 부착은 밀려난 걸 알기 전까지 업체 응답을 저장하고, 새 부착은 같은 소리를 다시 받아 전사한다.
     // 둘 다 사는 발화는 먼저 저장된 것 하나다(docker 실측 re/0925-201730-web-reset)
     @Test

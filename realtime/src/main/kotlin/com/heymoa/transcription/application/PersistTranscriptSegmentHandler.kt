@@ -92,7 +92,7 @@ class PersistTranscriptSegmentHandler(
             utterance.text,
             utterance.startedAtMs,
             utterance.endedAtMs,
-            runCatching { objectMapper.writeValueAsString(utterance.tokens) }.getOrNull(),
+            runCatching { objectMapper.writeValueAsString(utterance.tokensForStorage()) }.getOrNull(),
         )
         return TranscriptSegmentResult.from(segmentRepository.save(segment))
     }
