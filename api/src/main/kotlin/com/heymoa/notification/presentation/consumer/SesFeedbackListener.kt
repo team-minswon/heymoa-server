@@ -63,8 +63,13 @@ class SesFeedbackListener(private val objectMapper: ObjectMapper) {
                 domain to status
             }.distinct()
             val level = when (kind) {
-                "BOUNCE", "COMPLAINT", "REJECT", "RENDERING_FAILURE" -> Level.ERROR
+                // 일시 반송(받는 쪽 사서함 가득 참 등)은 우리 발송 문제가 아니라 장애 알림에서 뺀다(APP-1504)
+                "BOUNCE" -> if (bounceType == "Transient") Level.WARN else Level.ERROR
+
+                "COMPLAINT", "REJECT", "RENDERING_FAILURE" -> Level.ERROR
+
                 "DELIVERY_DELAY" -> Level.WARN
+
                 else -> Level.INFO
             }
             destinations.forEach { (domain, status) ->

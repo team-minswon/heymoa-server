@@ -259,11 +259,16 @@ aws sesv2 send-email --region ap-northeast-2 --from-email-address no-reply@heymo
 
 | 경보 | 지표 | 조건 | AWS 기준 |
 |---|---|---|---|
-| `heymoa-ses-bounce-count` | `Bounce` | 5분 합 ≥ 1 | — |
+| `heymoa-ses-bounce-count` | `HeyMoa/SES PermanentBounce`(아래) | 5분 합 ≥ 1 | — |
 | `heymoa-ses-complaint-count` | `Complaint` | 5분 합 ≥ 1 | — |
 | `heymoa-ses-bounce-rate` | `Reputation.BounceRate` | 1시간 ≥ 2% | 5% 검토 · 10% 중지 가능 |
 | `heymoa-ses-complaint-rate` | `Reputation.ComplaintRate` | 1시간 ≥ 0.05% | 0.1% 검토 · 0.5% 중지 가능 |
 
+- **반송 건수 경보는 영구 반송만 센다.** `AWS/SES Bounce` 는 받는 쪽 사서함이 가득 찬 일시 반송(`Transient`)까지
+  세서 우리 발송과 무관하게 울렸다(2026-11-04). 그래서 서버 로그 지표 필터 `heymoa-ses-permanent-bounce`
+  (`/ecs/heymoa-server`, 패턴 `"SES 전달 이벤트 수신" "eventType=BOUNCE" -"bounceType=Transient"`)가 만드는
+  `HeyMoa/SES PermanentBounce` 를 본다. 서버도 일시 반송은 WARN 으로만 남긴다. 서버가 이벤트를 못 받으면
+  이 경보도 못 울리므로 `heymoa-ses-feedback-dlq` 경보와 같이 본다.
 - **내부 워크스페이스 단계는 비율이 아니라 절대 건수로 판정한다.** 분모가 수십 통이라 비율은 한 통에
   출렁인다. 반송 또는 컴플레인 1건 = 그 메일 종류를 멈추고 원인을 본다.
 - 비율 경보는 공개 단계용이다. 기준: [Sending review FAQ](https://docs.aws.amazon.com/ses/latest/dg/faqs-enforcement.html)(반송 Q4, 컴플레인 피드백 루프 Q5).
