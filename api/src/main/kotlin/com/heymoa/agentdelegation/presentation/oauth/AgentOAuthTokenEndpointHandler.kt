@@ -91,7 +91,7 @@ class AgentOAuthTokenEndpointHandler(
 
     /** 요청이 보낸 client_id 가 등록된 클라이언트면 그 id, 아니면 null. */
     private fun registeredClientId(request: HttpServletRequest): String? {
-        val clientId = request.getParameter(OAuth2ParameterNames.CLIENT_ID) ?: return null
+        val clientId = request.getParameter(OAuth2ParameterNames.CLIENT_ID)?.takeIf { it.isNotBlank() } ?: return null
         return registeredClients.findByClientId(clientId)?.clientId
     }
 
