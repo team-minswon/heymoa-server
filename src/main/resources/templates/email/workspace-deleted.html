@@ -1,20 +1,20 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="ko" th:replace="~{email/layout :: mail(~{::title}, ~{::mailBody})}">
 <head>
-  <title>HeyMoa 워크스페이스 삭제</title>
+  <title th:text="${t.title}">HeyMoa 워크스페이스 삭제</title>
 </head>
 <body>
 <!--/* 워크스페이스 삭제 안내(PRO-69). 어느 워크스페이스가 언제 지워졌는지만 담는다 — 노트 내용은 싣지 않는다 */-->
 <div th:fragment="mailBody">
-  <h1 class="mail-ink" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:24px;line-height:1.4;font-weight:400;color:#0c0a09">워크스페이스가 삭제되었습니다</h1>
+  <h1 class="mail-ink" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:24px;line-height:1.4;font-weight:400;color:#0c0a09" th:text="${t.heading}">워크스페이스가 삭제되었습니다</h1>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
     <tr><td style="padding-top:24px">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="mail-line" style="border-top:1px solid #e7e5e4">
-        <tr th:replace="~{email/paused-meeting-rows :: row('워크스페이스', ${workspaceName}, false)}"></tr>
-        <tr th:replace="~{email/paused-meeting-rows :: row('삭제한 시각', ${deletedAt}, true)}"></tr>
+        <tr th:replace="~{email/paused-meeting-rows :: row(${t.workspaceLabel}, ${workspaceName}, false)}"></tr>
+        <tr th:replace="~{email/paused-meeting-rows :: row(${t.deletedAtLabel}, ${deletedAt}, true)}"></tr>
       </table>
     </td></tr>
-    <tr><td class="mail-text" style="padding-top:24px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.7;color:#44403c">이 워크스페이스의 노트·전사·프로젝트는 차례로 지워지며 되돌릴 수 없습니다. 백업에는 최대 7일 남습니다.</td></tr>
+    <tr><td class="mail-text" style="padding-top:24px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.7;color:#44403c" th:text="${t.notice}">이 워크스페이스의 노트·전사·프로젝트는 차례로 지워지며 되돌릴 수 없습니다. 백업에는 최대 7일 남습니다.</td></tr>
   </table>
 </div>
 </body>

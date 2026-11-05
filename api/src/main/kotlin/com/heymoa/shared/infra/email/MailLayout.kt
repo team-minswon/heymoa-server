@@ -1,8 +1,10 @@
 package com.heymoa.shared.infra.email
 
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.SERVICE_ZONE
 import org.thymeleaf.context.Context
 import java.time.Instant
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -12,6 +14,9 @@ import java.util.Locale
  * 사람이 시작한 회의 결과·공유 메일도 같은 틀을 쓰되 푸터는 [MailFooter.OnBehalf] 이고 제목 접두어를 붙이지 않습니다(APP-1327).
  *
  * 레이아웃이 읽는 값은 [context] 가 넣는 것뿐입니다 — 홍보·재방문 권유 문구를 실을 자리를 두지 않습니다.
+ *
+ * 문구는 메일의 언어([Language])마다 한 벌입니다(APP-1509). 아래 상수는 한국어판이고 영어판은 [Text] 가 갖습니다. 종류별 메일도
+ * 같은 모양으로 언어마다 문구를 두고 템플릿에는 변수로만 넘깁니다 — 템플릿에 한 언어의 글을 박지 않습니다.
  */
 object MailLayout {
     /** 시스템 메일 제목 접두어. 회의 결과·공유 메일 제목은 요청자가 정한 그대로입니다. */
@@ -29,6 +34,27 @@ object MailLayout {
     const val SITE_LINE = "HeyMoa · https://heymoa.app"
     const val NO_REPLY_NOTICE = "발신 전용 주소라 회신을 받지 않습니다."
 
+    /** 틀이 쓰는 문구 한 벌. */
+    data class Text(
+        val requiredNotice: String,
+        val unsubscribeLabel: String,
+        val settingsLabel: String,
+        val noReplyNotice: String,
+    )
+
+    private val KO = Text(REQUIRED_NOTICE, UNSUBSCRIBE_LABEL, SETTINGS_LABEL, NO_REPLY_NOTICE)
+    private val EN = Text(
+        requiredNotice = "This is a service notice, so it's sent regardless of your email settings.",
+        unsubscribeLabel = "Stop these emails",
+        settingsLabel = "Notification settings",
+        noReplyNotice = "This address doesn't receive replies.",
+    )
+
+    fun text(language: Language): Text = when (language) {
+        Language.KO -> KO
+        Language.EN -> EN
+    }
+
     /** 버튼 아래 문장과 푸터 종류 설명의 길이 상한. 한 문장 안내면 충분하고, 넘으면 홍보 자리가 됩니다(APP-1323). */
     const val SHORT_NOTICE_MAX_LENGTH = 60
 
@@ -42,34 +68,38 @@ object MailLayout {
         actionUrl: String?,
         footer: MailFooter,
         afterAction: String? = null,
+        language: Language = Language.KO,
     ): Context {
         afterAction?.let { requireOneSentence(it, "afterAction") }
         require((actionLabel == null) == (actionUrl == null)) { "버튼 문구와 주소는 함께 있거나 함께 없어야 합니다" }
+        val text = text(language)
         return Context().apply {
+            setVariable("lang", language.code)
             setVariable("preheader", preheader)
             setVariable("actionLabel", actionLabel)
             setVariable("actionUrl", actionUrl)
             setVariable("afterAction", afterAction)
-            setVariable("footerLines", footerLines(footer))
+            setVariable("footerLines", footerLines(footer, text))
             setVariable("unsubscribeUrl", (footer as? MailFooter.Optional)?.unsubscribeUrl)
-            setVariable("unsubscribeLabel", UNSUBSCRIBE_LABEL)
+            setVariable("unsubscribeLabel", text.unsubscribeLabel)
             setVariable("settingsUrl", (footer as? MailFooter.Optional)?.settingsUrl)
-            setVariable("settingsLabel", SETTINGS_LABEL)
+            setVariable("settingsLabel", text.settingsLabel)
         }
     }
 
-    private fun footerLines(footer: MailFooter): List<String> = when (footer) {
-        MailFooter.Required -> listOf(REQUIRED_NOTICE, NO_REPLY_NOTICE)
-        is MailFooter.Optional -> listOf(footer.kindNotice, NO_REPLY_NOTICE)
+    private fun footerLines(footer: MailFooter, text: Text): List<String> = when (footer) {
+        MailFooter.Required -> listOf(text.requiredNotice, text.noReplyNotice)
+        is MailFooter.Optional -> listOf(footer.kindNotice, text.noReplyNotice)
         is MailFooter.OnBehalf -> footer.lines
     }
 
     /** 평문 본문 끝에 붙는 푸터. HTML 푸터와 같은 문구·같은 순서입니다. */
-    fun textFooter(footer: MailFooter): String {
+    fun textFooter(footer: MailFooter, language: Language = Language.KO): String {
+        val text = text(language)
         val links = (footer as? MailFooter.Optional)?.let {
-            listOf("$SETTINGS_LABEL: ${it.settingsUrl}", "$UNSUBSCRIBE_LABEL: ${it.unsubscribeUrl}")
+            listOf("${text.settingsLabel}: ${it.settingsUrl}", "${text.unsubscribeLabel}: ${it.unsubscribeUrl}")
         }
-        return (listOf("---") + footerLines(footer) + links.orEmpty() + SITE_LINE).joinToString("\n")
+        return (listOf("---") + footerLines(footer, text) + links.orEmpty() + SITE_LINE).joinToString("\n")
     }
 
     /** 줄바꿈 없이, 문장 끝 부호가 끝에 하나뿐인 짧은 한 문장. 종류별 메일 코드가 넘기는 상수라 어기면 코드 버그입니다. */
@@ -83,9 +113,13 @@ object MailLayout {
         }
     }
 
-    /** `10월 23일(금) 오후 4시 20분`(KST). 정각이면 분을 생략한다. 날짜를 사람이 세지 않게 요일까지 적는다. */
-    fun at(instant: Instant): String {
+    /**
+     * `10월 23일(금) 오후 4시 20분`(KST). 정각이면 분을 생략한다. 날짜를 사람이 세지 않게 요일까지 적는다.
+     * 영어판은 `Fri, Oct 23, 4:20 PM KST` 다 — 시각은 서울 기준 그대로이고, 다른 시간대의 사람이 제 시각으로 읽지 않게 끝에 시간대를 적는다.
+     */
+    fun at(instant: Instant, language: Language = Language.KO): String {
         val at = instant.atZone(SERVICE_ZONE)
+        if (language == Language.EN) return at.format(if (at.minute == 0) EN_AT_HOUR else EN_AT) + " KST"
         val meridiem = if (at.hour < 12) "오전" else "오후"
         // 12시간제에서 자정과 정오는 둘 다 12다
         val hour = if (at.hour % 12 == 0) 12 else at.hour % 12
@@ -93,6 +127,16 @@ object MailLayout {
         val day = at.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.KOREAN)
         return "${at.monthValue}월 ${at.dayOfMonth}일($day) $meridiem ${hour}시$minute"
     }
+
+    /** 영어판 날짜(요일·월·일). [at] 의 날짜 부분이고 문의 답변의 접수 날짜가 쓴다. */
+    fun date(instant: Instant, language: Language): String = when (language) {
+        Language.KO -> at(instant).substringBefore(") ") + ")"
+        Language.EN -> instant.atZone(SERVICE_ZONE).format(EN_DATE)
+    }
+
+    private val EN_AT = DateTimeFormatter.ofPattern("EEE, MMM d, h:mm a", Locale.US)
+    private val EN_AT_HOUR = DateTimeFormatter.ofPattern("EEE, MMM d, h a", Locale.US)
+    private val EN_DATE = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 
     private val SENTENCE_END = Regex("""[.!?。]""")
 }

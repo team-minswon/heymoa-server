@@ -12,6 +12,7 @@ import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.shared.application.WebLinks
 import com.heymoa.shared.application.email.EmailSendPort
+import com.heymoa.shared.application.email.mailLanguage
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
 import com.heymoa.shared.infra.WebProperties
@@ -119,6 +120,7 @@ class NoteResultMailConsumer(
             body = mail.body,
             noteUrl = noteUrl,
             recipientId = recipient.id,
+            language = mailLanguage(user.language, requester?.language),
         )
         var sendError: Exception? = null
         val result = try {

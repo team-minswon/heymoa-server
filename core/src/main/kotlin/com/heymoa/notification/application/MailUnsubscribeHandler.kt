@@ -8,6 +8,7 @@ import com.heymoa.notification.application.exception.MailUnsubscribeRateLimitedE
 import com.heymoa.notification.domain.NotificationKind
 import com.heymoa.notification.domain.NotificationSettings
 import com.heymoa.shared.application.MeetingAutoEndSwitch
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.infra.MailUnsubscribeProperties
 import com.heymoa.shared.infra.WebProperties
 import com.heymoa.user.application.UserRepository
@@ -28,11 +29,14 @@ class MailUnsubscribeHandler(
     private val properties: MailUnsubscribeProperties,
     private val autoEnd: MeetingAutoEndSwitch,
 ) {
-    /** 선택 메일 한 통의 링크. 메일을 보내는 소비자가 발송 직전에 부른다. */
-    fun links(userId: String, kind: NotificationKind): UnsubscribeLinks {
+    /**
+     * 선택 메일 한 통의 링크. 메일을 보내는 소비자가 발송 직전에 부른다. 확인 화면 주소에는 메일의 [language] 를 실어 web 이 같은
+     * 언어로 그린다(APP-1509). 원클릭 주소는 화면이 없어 싣지 않는다.
+     */
+    fun links(userId: String, kind: NotificationKind, language: Language): UnsubscribeLinks {
         val token = tokenPort.issue(userId, kind, settingsRepository.find(userId).unsubscribeTokenVersion)
         return UnsubscribeLinks(
-            pageUrl = "${web.baseUrl}/unsubscribe?t=$token",
+            pageUrl = "${web.baseUrl}/unsubscribe?t=$token&lang=${language.code}",
             oneClickUrl = "${properties.apiBaseUrl}/v1/mail/unsubscribe?t=$token",
         )
     }

@@ -1,5 +1,6 @@
 package com.heymoa.user.domain
 
+import com.heymoa.shared.domain.Language
 import java.time.Instant
 
 /**
@@ -18,6 +19,8 @@ class User private constructor(
      * (`UserRepository.markDeleted`)만 쓴다.
      */
     val deletedAt: Instant? = null,
+    /** 고른 화면 언어(PRO-65). 고르지 않았으면 null 이다. 이 열은 언어 변경 한 문장(`UserRepository.changeLanguage`)만 쓴다. */
+    val language: Language? = null,
 ) {
     val isDeleted: Boolean get() = deletedAt != null
 
@@ -33,6 +36,7 @@ class User private constructor(
             createdAt: Instant,
             updatedAt: Instant,
             deletedAt: Instant? = null,
-        ) = User(id, name, email, image, createdAt, updatedAt, deletedAt)
+            language: Language? = null,
+        ) = User(id, name, email, image, createdAt, updatedAt, deletedAt, language)
     }
 }

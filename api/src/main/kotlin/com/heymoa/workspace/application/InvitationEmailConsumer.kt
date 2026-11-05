@@ -8,9 +8,11 @@ import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.WebLinks
 import com.heymoa.shared.application.email.EmailSendPort
+import com.heymoa.shared.application.email.mailLanguage
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
 import com.heymoa.shared.infra.WebProperties
+import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceOutboxEvent
 import org.slf4j.LoggerFactory
@@ -37,6 +39,7 @@ class InvitationEmailConsumer(
     private val memberNames: WorkspaceMemberNameHandler,
     private val mailMetrics: MailMetrics,
     private val productEvents: ProductEvents,
+    private val userRepository: UserRepository,
 ) : MessageConsumer {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -94,6 +97,11 @@ class InvitationEmailConsumer(
                     inviterName = inviterName,
                     acceptUrl = WebLinks.invite(web.baseUrl, issued.token),
                     expiresAt = invitation.expiresAt,
+                    // 받는 사람이 이미 가입자면 그 사람의 언어, 아니면 초대한 사람의 언어다(APP-1509)
+                    language = mailLanguage(
+                        userRepository.findByEmail(invitation.inviteeEmail)?.language,
+                        userRepository.findById(invitation.inviterUserId)?.language,
+                    ),
                 ),
             )
         } catch (e: Exception) {

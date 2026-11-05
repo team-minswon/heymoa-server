@@ -175,6 +175,8 @@ class MailLayoutTest :
                 names shouldContainExactlyInAnyOrder setOf(
                     "title", "body", "preheader", "actionUrl", "actionLabel", "afterAction",
                     "footerLines", "unsubscribeUrl", "unsubscribeLabel", "settingsUrl", "settingsLabel",
+                    // 메일 언어(<html lang>, APP-1509)
+                    "lang",
                     // 푸터 문장 반복의 지역 변수
                     "line", "at",
                 )

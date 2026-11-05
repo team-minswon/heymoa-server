@@ -7,6 +7,7 @@ import com.heymoa.notification.domain.NotificationKind
 import com.heymoa.shared.application.WebLinks
 import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
+import com.heymoa.shared.application.email.mailLanguage
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
 import com.heymoa.shared.infra.WebProperties
@@ -55,6 +56,7 @@ class SendInquiryAnsweredMailService(
             return skip(feedbackId, eventId, "muted")
         }
 
+        val language = mailLanguage(user.language)
         val email = InquiryAnsweredEmail(
             feedbackId = feedbackId,
             to = user.email,
@@ -63,8 +65,9 @@ class SendInquiryAnsweredMailService(
             question = feedback.message,
             answer = answer,
             inquiryUrl = WebLinks.fromMail(WebLinks.inquiry(web.baseUrl, feedbackId), MailKind.INQUIRY_ANSWERED),
-            unsubscribe = unsubscribe.links(feedback.userId, KIND),
+            unsubscribe = unsubscribe.links(feedback.userId, KIND, language),
             settingsUrl = WebLinks.fromMail(WebLinks.notificationSettings(web.baseUrl), MailKind.INQUIRY_ANSWERED),
+            language = language,
         )
         try {
             emailSendPort.send(email)

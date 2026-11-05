@@ -5,6 +5,7 @@ import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.shared.application.email.EmailContent
 import com.heymoa.shared.application.email.EmailMessage
 import com.heymoa.shared.application.email.RenderedEmail
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.email.MailFooter
 import com.heymoa.shared.infra.email.MailLayout
@@ -16,7 +17,7 @@ import org.thymeleaf.spring6.SpringTemplateEngine
  * 「HeyMoa 답변」 전문(APP-1404)을 싣는다. 버튼은 「내 문의」의 그 항목을 연다. 문의 종류 이름은 web 문의 창의 이름과 같다.
  *
  * 문단은 빈 줄로 나눈다 — 빈 줄이 여럿이어도 문단 간격 하나다(저장값은 그대로). 문의는 web 이 자동으로 붙인 화면·환경 꼬리를 빼고
- * [QUESTION_MAX] 자까지만 싣는다.
+ * [QUESTION_MAX] 자까지만 싣는다. 틀 문구는 메일 언어마다 한 벌이다([Text], APP-1509). 문의·답변 본문은 쓴 그대로다.
  */
 @Component
 class InquiryAnsweredEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
@@ -24,14 +25,22 @@ class InquiryAnsweredEmailContent(private val templateEngine: SpringTemplateEngi
 
     override fun render(email: EmailMessage): RenderedEmail {
         check(email is InquiryAnsweredEmail) { "문의 답변 안내가 아닙니다: ${email.kind}" }
-        return RenderedEmail(subject(), html(email), text(email))
+        return RenderedEmail(subject(email.language), html(email), text(email))
     }
 
-    fun subject() = "${MailLayout.SUBJECT_PREFIX}$HEADING"
+    fun subject(language: Language = Language.KO) = "${MailLayout.SUBJECT_PREFIX}${text(language).heading}"
 
     fun html(email: InquiryAnsweredEmail): String {
+        val t = text(email.language)
         val question = question(email.question)
-        val context = MailLayout.context(PREHEADER, ACTION_LABEL, email.inquiryUrl, footer(email)).apply {
+        val context = MailLayout.context(
+            t.preheader,
+            t.actionLabel,
+            email.inquiryUrl,
+            footer(email),
+            language = email.language,
+        ).apply {
+            setVariable("t", t)
             setVariable("questionLabel", questionLabel(email))
             setVariable("question", paragraphs(question.text).map { it.map(::segments) })
             setVariable("questionCut", question.cut)
@@ -41,29 +50,31 @@ class InquiryAnsweredEmailContent(private val templateEngine: SpringTemplateEngi
     }
 
     fun text(email: InquiryAnsweredEmail): String {
+        val t = text(email.language)
         val question = question(email.question)
         val quoted = paragraphs(question.text).joinToString("\n>\n") { it.joinToString("\n") { line -> "> $line" } } +
-            if (question.cut) "\n> …\n> $MORE_LABEL: ${email.inquiryUrl}" else ""
+            if (question.cut) "\n> …\n> ${t.moreLabel}: ${email.inquiryUrl}" else ""
         return listOf(
-            HEADING,
+            t.heading,
             "",
             questionLabel(email),
             quoted,
             "",
-            ANSWER_LABEL,
+            t.answerLabel,
             paragraphs(email.answer).joinToString("\n\n") { it.joinToString("\n") },
             "",
-            "$ACTION_LABEL: ${email.inquiryUrl}",
-        ).joinToString("\n") + "\n\n" + MailLayout.textFooter(footer(email))
+            "${t.actionLabel}: ${email.inquiryUrl}",
+        ).joinToString("\n") + "\n\n" + MailLayout.textFooter(footer(email), email.language)
     }
 
     private fun footer(email: InquiryAnsweredEmail) =
-        MailFooter.Optional(email.unsubscribe.pageUrl, email.settingsUrl, KIND_NOTICE)
+        MailFooter.Optional(email.unsubscribe.pageUrl, email.settingsUrl, text(email.language).kindNotice)
 
-    /** 「보내 주신 문의 · 사용 문의 · 10월 20일(화)」. 날짜는 [MailLayout.at] 의 날짜 부분이다 */
+    /** 「보내 주신 문의 · 사용 문의 · 10월 20일(화)」. 날짜는 [MailLayout.date] 다 */
     private fun questionLabel(email: InquiryAnsweredEmail): String {
-        val date = MailLayout.at(email.receivedAt).substringBefore(") ") + ")"
-        return "$QUESTION_LABEL · ${label(email.feedbackKind)} · $date"
+        val t = text(email.language)
+        val date = MailLayout.date(email.receivedAt, email.language)
+        return "${t.questionLabel} · ${t.kindLabel(email.feedbackKind)} · $date"
     }
 
     private data class Question(val text: String, val cut: Boolean)
@@ -116,12 +127,18 @@ class InquiryAnsweredEmailContent(private val templateEngine: SpringTemplateEngi
     /** 템플릿이 읽는 답변 한 조각. [href] 가 있으면 링크다. */
     data class Segment(val text: String, val href: String?)
 
-    private fun label(kind: FeedbackKind) = when (kind) {
-        FeedbackKind.INCIDENT -> "장애·오류"
-        FeedbackKind.QUESTION -> "사용 문의"
-        FeedbackKind.SUGGESTION -> "기능 제안"
-        FeedbackKind.OTHER -> "기타"
-    }
+    /** 문의 답변 안내 문구 한 벌. 문의 종류 이름은 web 문의 창의 이름과 같다. */
+    class Text(
+        val title: String,
+        val heading: String,
+        val preheader: String,
+        val actionLabel: String,
+        val questionLabel: String,
+        val answerLabel: String,
+        val moreLabel: String,
+        val kindNotice: String,
+        val kindLabel: (FeedbackKind) -> String,
+    )
 
     companion object {
         const val TEMPLATE = "email/inquiry-answered"
@@ -142,5 +159,48 @@ class InquiryAnsweredEmailContent(private val templateEngine: SpringTemplateEngi
         private val URL = Regex("""https?://[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+""")
         private val TRAILING = ".,;:!?)]}」』'\"".toCharArray()
         const val KIND_NOTICE = "보내 주신 문의의 답변을 알려 드리는 HeyMoa 메일입니다."
+
+        private val KO = Text(
+            title = "HeyMoa 문의 답변",
+            heading = HEADING,
+            preheader = PREHEADER,
+            actionLabel = ACTION_LABEL,
+            questionLabel = QUESTION_LABEL,
+            answerLabel = ANSWER_LABEL,
+            moreLabel = MORE_LABEL,
+            kindNotice = KIND_NOTICE,
+            kindLabel = {
+                when (it) {
+                    FeedbackKind.INCIDENT -> "장애·오류"
+                    FeedbackKind.QUESTION -> "사용 문의"
+                    FeedbackKind.SUGGESTION -> "기능 제안"
+                    FeedbackKind.OTHER -> "기타"
+                }
+            },
+        )
+
+        private val EN = Text(
+            title = "HeyMoa inquiry answered",
+            heading = "We've answered your inquiry",
+            preheader = "HeyMoa has replied to your inquiry.",
+            actionLabel = "View in HeyMoa",
+            questionLabel = "Your inquiry",
+            answerLabel = "HeyMoa's answer",
+            moreLabel = "View all in HeyMoa",
+            kindNotice = "HeyMoa sends this email when your inquiry is answered.",
+            kindLabel = {
+                when (it) {
+                    FeedbackKind.INCIDENT -> "Bug or error"
+                    FeedbackKind.QUESTION -> "Question"
+                    FeedbackKind.SUGGESTION -> "Feature request"
+                    FeedbackKind.OTHER -> "Other"
+                }
+            },
+        )
+
+        fun text(language: Language): Text = when (language) {
+            Language.KO -> KO
+            Language.EN -> EN
+        }
     }
 }

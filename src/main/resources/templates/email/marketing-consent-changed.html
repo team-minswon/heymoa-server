@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="ko" th:replace="~{email/layout :: mail(~{::title}, ~{::mailBody})}">
 <head>
-  <title>HeyMoa 제품 소식·혜택 메일 수신 설정</title>
+  <title th:text="${t.title}">HeyMoa 제품 소식·혜택 메일 수신 설정</title>
 </head>
 <body>
 <!--/* 광고성 정보 수신 동의·철회 확인(APP-1392). 처리 내용·일시·바꾸는 곳만 담고 광고 문구를 싣지 않는다 */-->
@@ -10,8 +10,8 @@
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
     <tr><td style="padding-top:24px">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="mail-line" style="border-top:1px solid #e7e5e4">
-        <tr th:replace="~{email/paused-meeting-rows :: row('처리 내용', ${result}, false)}"></tr>
-        <tr th:replace="~{email/paused-meeting-rows :: row('처리 일시', ${changedAt}, true)}"></tr>
+        <tr th:replace="~{email/paused-meeting-rows :: row(${t.resultLabel}, ${result}, false)}"></tr>
+        <tr th:replace="~{email/paused-meeting-rows :: row(${t.changedAtLabel}, ${changedAt}, true)}"></tr>
       </table>
     </td></tr>
     <tr><td class="mail-text" style="padding-top:24px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.7;color:#44403c" th:text="${howToChange}">설정 > 알림의 「제품 소식·혜택」에서 언제든 바꿀 수 있습니다.</td></tr>

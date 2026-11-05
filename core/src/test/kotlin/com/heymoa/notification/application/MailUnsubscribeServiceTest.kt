@@ -14,6 +14,7 @@ import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEventPort
 import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.TestTraffic
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.infra.MailUnsubscribeProperties
 import com.heymoa.shared.infra.WebProperties
 import com.heymoa.user.application.UserRepository
@@ -136,13 +137,13 @@ class MailUnsubscribeServiceTest :
         }
 
         describe("링크를 만들면") {
-            it("지금 무효화 번호로 서명하고, 사람용은 web 확인 화면·원클릭은 server 주소다") {
+            it("지금 무효화 번호로 서명하고, 사람용은 메일 언어를 실은 web 확인 화면·원클릭은 server 주소다") {
                 settings = NotificationSettings(unsubscribeTokenVersion = 3)
                 every { tokenPort.issue(USER_ID, MEETING_PAUSED_REMINDER, 3) } returns "1.p.s"
 
-                val links = handler.links(USER_ID, MEETING_PAUSED_REMINDER)
+                val links = handler.links(USER_ID, MEETING_PAUSED_REMINDER, Language.EN)
 
-                links.pageUrl shouldBe "https://heymoa.app/unsubscribe?t=1.p.s"
+                links.pageUrl shouldBe "https://heymoa.app/unsubscribe?t=1.p.s&lang=en"
                 links.oneClickUrl shouldBe "https://api.heymoa.app/v1/mail/unsubscribe?t=1.p.s"
                 links.headers.toList() shouldBe listOf(
                     "List-Unsubscribe" to "<https://api.heymoa.app/v1/mail/unsubscribe?t=1.p.s>",

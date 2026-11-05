@@ -1,5 +1,6 @@
 package com.heymoa.shared.application.email
 
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.MailKind
 
 /** 한 통의 메일이 가진 공통 값입니다. 종류별 입력은 구현이 더합니다. 로그에는 [referenceId] 만 찍고 [to] 는 찍지 않습니다. */
@@ -17,6 +18,9 @@ interface EmailMessage {
 
     val to: String
 
+    /** 제목·본문·푸터를 그리는 언어(APP-1509). 메일을 만드는 쪽이 [mailLanguage] 로 정한다. */
+    val language: Language get() = Language.KO
+
     /** 비우면 발신 주소로만 갑니다. */
     val replyTo: String? get() = null
 
@@ -32,6 +36,12 @@ interface EmailMessage {
      */
     val headers: Map<String, String> get() = emptyMap()
 }
+
+/**
+ * 메일 한 통의 언어(APP-1509). 받는 사람의 계정 언어이고, 받는 사람이 계정이 없거나 고르지 않았으면 보낸 사람의 언어, 그것도 없으면
+ * 한국어다. 시스템이 보내는 메일은 보낸 사람이 없다.
+ */
+fun mailLanguage(recipient: Language?, sender: Language? = null): Language = recipient ?: sender ?: Language.KO
 
 /** 메일에 붙는 파일 하나입니다. 파일 이름과 형식은 서버가 정한 값만 싣습니다 — 클라이언트가 보낸 이름을 쓰지 않습니다. */
 class EmailAttachment(val fileName: String, val contentType: String, val content: ByteArray)

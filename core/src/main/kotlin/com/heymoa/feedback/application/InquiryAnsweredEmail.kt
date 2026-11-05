@@ -3,6 +3,7 @@ package com.heymoa.feedback.application
 import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.notification.application.dto.UnsubscribeLinks
 import com.heymoa.shared.application.email.EmailMessage
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.MailKind
 import java.time.Instant
 
@@ -23,6 +24,7 @@ data class InquiryAnsweredEmail(
     val unsubscribe: UnsubscribeLinks,
     /** 푸터의 알림 설정 링크(UTM 포함, 식별자 없음) */
     val settingsUrl: String,
+    override val language: Language = Language.KO,
 ) : EmailMessage {
     override val kind get() = MailKind.INQUIRY_ANSWERED
     override val referenceId get() = feedbackId

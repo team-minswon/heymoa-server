@@ -2,6 +2,7 @@ package com.heymoa.note.application
 
 import com.heymoa.shared.application.email.EmailAttachment
 import com.heymoa.shared.application.email.EmailMessage
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.domain.singleLine
 import java.time.Instant
@@ -21,6 +22,7 @@ class NoteShareEmail(
     val message: String?,
     attachment: EmailAttachment,
     override val recipientId: String? = null,
+    override val language: Language = Language.KO,
 ) : EmailMessage {
     override val kind get() = MailKind.NOTE_SHARE
     override val referenceId get() = mailId
