@@ -12,6 +12,7 @@ import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.shared.application.email.EmailAttachment
 import com.heymoa.shared.application.email.EmailSendPort
+import com.heymoa.shared.application.email.mailLanguage
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
 import com.heymoa.user.application.UserRepository
@@ -88,6 +89,8 @@ class NoteShareMailConsumer(
                     message = mail.message,
                     attachment = attachment,
                     recipientId = recipient.id,
+                    // 받는 사람이 가입자면 그 사람의 언어, 아니면 보낸 사람의 언어다(APP-1509)
+                    language = mailLanguage(userRepository.findByEmail(recipient.email)?.language, requester?.language),
                 ),
             )
         }

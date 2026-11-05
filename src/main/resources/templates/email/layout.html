@@ -16,7 +16,7 @@
   날짜·시각은 `<span style="white-space:nowrap">` 로 묶는다. 회의 제목처럼 길이를 모르는 값은 묶지 않는다 — 좁은 폭에서 표를 밀어낸다.
 */-->
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" lang="ko" th:fragment="mail(title, body)">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" lang="ko" th:lang="${lang}" th:fragment="mail(title, body)">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">

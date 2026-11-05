@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="ko" th:replace="~{email/layout :: mail(~{::title}, ~{::mailBody})}">
 <head>
-  <title>HeyMoa 문의 답변</title>
+  <title th:text="${t.title}">HeyMoa 문의 답변</title>
 </head>
 <body>
 <!--/*
@@ -11,14 +11,14 @@
   긴 주소는 틀의 overflow-wrap:anywhere 가 접는다.
 */-->
 <div th:fragment="mailBody">
-  <h1 class="mail-ink" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:24px;line-height:1.4;font-weight:400;color:#0c0a09">문의에 답변이 등록되었습니다</h1>
+  <h1 class="mail-ink" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:24px;line-height:1.4;font-weight:400;color:#0c0a09" th:text="${t.heading}">문의에 답변이 등록되었습니다</h1>
   <th:block th:unless="${question.isEmpty()}">
   <p class="mail-muted" style="margin:28px 0 8px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:12px;line-height:1.6;font-weight:600;color:#6b6560" th:text="${questionLabel}">보내 주신 문의 · 사용 문의 · 10월 20일(화)</p>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-    <td class="mail-line mail-muted" style="border-left:3px solid #e7e5e4;padding:0 0 0 14px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:14px;line-height:1.7;color:#6b6560"><p th:each="para, pa : ${question}" style="margin:0;" th:styleappend="${pa.first} ? '' : 'margin-top:12px'"><th:block th:each="line, at : ${para}"><br th:unless="${at.first}"><th:block th:each="part : ${line}"><a th:if="${part.href != null}" th:href="${part.href}" href="https://heymoa.app" class="mail-muted" style="color:#6b6560;text-decoration:underline" th:text="${part.text}">https://heymoa.app</a><th:block th:if="${part.href == null}" th:text="${part.text}">문의 글</th:block></th:block></th:block></p><p th:if="${questionCut}" style="margin:12px 0 0">… <a th:href="${actionUrl}" href="https://heymoa.app" class="mail-muted" style="color:#6b6560;text-decoration:underline">서비스에서 전체 보기</a></p></td>
+    <td class="mail-line mail-muted" style="border-left:3px solid #e7e5e4;padding:0 0 0 14px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:14px;line-height:1.7;color:#6b6560"><p th:each="para, pa : ${question}" style="margin:0;" th:styleappend="${pa.first} ? '' : 'margin-top:12px'"><th:block th:each="line, at : ${para}"><br th:unless="${at.first}"><th:block th:each="part : ${line}"><a th:if="${part.href != null}" th:href="${part.href}" href="https://heymoa.app" class="mail-muted" style="color:#6b6560;text-decoration:underline" th:text="${part.text}">https://heymoa.app</a><th:block th:if="${part.href == null}" th:text="${part.text}">문의 글</th:block></th:block></th:block></p><p th:if="${questionCut}" style="margin:12px 0 0">… <a th:href="${actionUrl}" href="https://heymoa.app" class="mail-muted" style="color:#6b6560;text-decoration:underline" th:text="${t.moreLabel}">서비스에서 전체 보기</a></p></td>
   </tr></table>
   </th:block>
-  <p class="mail-muted" style="margin:28px 0 8px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:12px;line-height:1.6;font-weight:600;color:#6b6560">HeyMoa 답변</p>
+  <p class="mail-muted" style="margin:28px 0 8px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:12px;line-height:1.6;font-weight:600;color:#6b6560" th:text="${t.answerLabel}">HeyMoa 답변</p>
   <p th:each="para, pa : ${answer}" class="mail-ink" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.7;color:#0c0a09;" th:styleappend="${pa.first} ? '' : 'margin-top:14px'"><th:block th:each="line, at : ${para}"><br th:unless="${at.first}"><th:block th:each="part : ${line}"><a th:if="${part.href != null}" th:href="${part.href}" href="https://heymoa.app" class="mail-ink" style="color:#0c0a09;text-decoration:underline" th:text="${part.text}">https://heymoa.app</a><th:block th:if="${part.href == null}" th:text="${part.text}">답변 글</th:block></th:block></th:block></p>
 </div>
 </body>

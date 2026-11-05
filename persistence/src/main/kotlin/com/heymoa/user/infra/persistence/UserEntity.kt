@@ -1,6 +1,7 @@
 package com.heymoa.user.infra.persistence
 
 import com.heymoa.common.infra.persistence.AuditableJpaEntity
+import com.heymoa.shared.domain.Language
 import com.heymoa.user.domain.User
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
@@ -51,6 +52,7 @@ class UserEntity private constructor(
         createdAt = createdAt,
         updatedAt = updatedAt,
         deletedAt = deletedAt,
+        language = language?.let(Language::of),
     )
 
     companion object {

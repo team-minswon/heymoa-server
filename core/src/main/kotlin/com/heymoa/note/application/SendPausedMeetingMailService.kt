@@ -17,6 +17,7 @@ import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.email.EmailMessage
 import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
+import com.heymoa.shared.application.email.mailLanguage
 import com.heymoa.shared.domain.SERVICE_ZONE
 import com.heymoa.shared.infra.MailMetrics
 import com.heymoa.shared.infra.MeetingFollowupMetrics
@@ -172,7 +173,9 @@ class SendPausedMeetingMailService(
             WebLinks.note(web.baseUrl, locked.workspaceId, row.noteId),
             PausedMeetingFollowupHandler.mailKind(kind),
         )
-        val links = unsubscribe.links(requireNotNull(user.id), PausedMeetingFollowupHandler.notificationKind(kind))
+        val language = mailLanguage(user.language)
+        val links =
+            unsubscribe.links(requireNotNull(user.id), PausedMeetingFollowupHandler.notificationKind(kind), language)
         val settingsUrl =
             WebLinks.fromMail(WebLinks.notificationSettings(web.baseUrl), PausedMeetingFollowupHandler.mailKind(kind))
         return when (kind) {
@@ -188,6 +191,7 @@ class SendPausedMeetingMailService(
                 noteUrl = noteUrl,
                 unsubscribe = links,
                 settingsUrl = settingsUrl,
+                language = language,
             )
 
             FollowupMail.NOTICE -> MeetingAutoEndNoticeEmail(
@@ -201,6 +205,7 @@ class SendPausedMeetingMailService(
                 noteUrl = noteUrl,
                 unsubscribe = links,
                 settingsUrl = settingsUrl,
+                language = language,
             )
         }
     }

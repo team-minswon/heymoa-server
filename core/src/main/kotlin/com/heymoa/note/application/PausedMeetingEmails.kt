@@ -2,6 +2,7 @@ package com.heymoa.note.application
 
 import com.heymoa.notification.application.dto.UnsubscribeLinks
 import com.heymoa.shared.application.email.EmailMessage
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.MailKind
 import java.time.Instant
 
@@ -22,6 +23,7 @@ data class PausedMeetingReminderEmail(
     val unsubscribe: UnsubscribeLinks,
     /** 푸터의 알림 설정 링크(UTM 포함, 노트 id·이메일 없음) */
     val settingsUrl: String,
+    override val language: Language = Language.KO,
 ) : EmailMessage {
     override val kind get() = MailKind.PAUSED_MEETING_REMINDER
     override val referenceId get() = followupId
@@ -43,6 +45,7 @@ data class MeetingAutoEndNoticeEmail(
     val unsubscribe: UnsubscribeLinks,
     /** 푸터의 알림 설정 링크(UTM 포함, 노트 id·이메일 없음) */
     val settingsUrl: String,
+    override val language: Language = Language.KO,
 ) : EmailMessage {
     override val kind get() = MailKind.MEETING_AUTO_END_NOTICE
     override val referenceId get() = followupId

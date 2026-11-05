@@ -3,6 +3,7 @@ package com.heymoa.workspace.application
 import com.heymoa.shared.application.WebLinks
 import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
+import com.heymoa.shared.application.email.mailLanguage
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.shared.infra.MailMetrics
 import com.heymoa.shared.infra.WebProperties
@@ -46,6 +47,7 @@ class SendWorkspaceAdminTransferredMailService(
             to = user.email,
             workspaceName = workspace.name,
             workspaceUrl = WebLinks.fromMail("${web.baseUrl}/w/$workspaceId", MailKind.WORKSPACE_ADMIN_TRANSFERRED),
+            language = mailLanguage(user.language),
         )
         try {
             emailSendPort.send(email)

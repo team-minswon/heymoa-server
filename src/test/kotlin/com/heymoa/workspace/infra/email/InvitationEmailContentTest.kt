@@ -56,7 +56,7 @@ class InvitationEmailContentTest :
                 html shouldContain MailLayout.REQUIRED_NOTICE
                 html shouldNotContain MailLayout.UNSUBSCRIBE_LABEL
                 html shouldContain ">관리자님이 제품팀에 초대했습니다.</div>"
-                html shouldContain "<span>관리자</span>님이 회원님을 <span>제품팀</span> 워크스페이스에 초대했습니다.<br>초대를 수락하면 바로 참여할 수 있습니다."
+                html shouldContain "관리자님이 회원님을 제품팀 워크스페이스에 초대했습니다.<br>초대를 수락하면 바로 참여할 수 있습니다."
                 html shouldContain "@media (prefers-color-scheme: dark)"
                 html shouldContain ">초대 수락하기</a>"
             }
@@ -100,8 +100,8 @@ class InvitationEmailContentTest :
 
             it("HTML 본문은 「워크스페이스」를 덧붙이지 않는다") {
                 val html = content.html(named)
-                html shouldContain "<span>한지원&#39;s 워크스페이스</span>에 초대했습니다."
-                html shouldNotContain "워크스페이스</span> 워크스페이스"
+                html shouldContain "회원님을 한지원&#39;s 워크스페이스에 초대했습니다."
+                html shouldNotContain "워크스페이스 워크스페이스"
             }
             it("평문 본문은 「워크스페이스」를 덧붙이지 않는다") {
                 content.text(named) shouldContain "회원님을 한지원's 워크스페이스에 초대했습니다."
