@@ -88,6 +88,13 @@ class InvitationEmailConsumer(
         val issued = invitationTokenCodec.issue()
         invitation.reissueToken(issued.digest)
 
+        // 받는 사람이 이미 가입자면 그 사람의 언어, 아니면 초대한 사람의 언어다(APP-1509).
+        // 발송 try 밖에서 읽는다 -- 조회 실패를 메일 발송 실패로 세지 않는다(APP-1513)
+        val language = mailLanguage(
+            userRepository.findByEmail(invitation.inviteeEmail)?.language,
+            userRepository.findById(invitation.inviterUserId)?.language,
+        )
+
         try {
             emailSendPort.send(
                 InvitationEmail(
@@ -97,11 +104,7 @@ class InvitationEmailConsumer(
                     inviterName = inviterName,
                     acceptUrl = WebLinks.invite(web.baseUrl, issued.token),
                     expiresAt = invitation.expiresAt,
-                    // 받는 사람이 이미 가입자면 그 사람의 언어, 아니면 초대한 사람의 언어다(APP-1509)
-                    language = mailLanguage(
-                        userRepository.findByEmail(invitation.inviteeEmail)?.language,
-                        userRepository.findById(invitation.inviterUserId)?.language,
-                    ),
+                    language = language,
                 ),
             )
         } catch (e: Exception) {
