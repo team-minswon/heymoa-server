@@ -246,7 +246,7 @@
         "interval": 10,
         "timeout": 5,
         "retries": 3,
-        "startPeriod": 60
+        "startPeriod": 240
       },
       "systemControls": []
     }
@@ -264,6 +264,6 @@
   "requiresCompatibilities": [
     "FARGATE"
   ],
-  "cpu": "1024",
-  "memory": "4096"
+  "cpu": "512",
+  "memory": "3072"
 }

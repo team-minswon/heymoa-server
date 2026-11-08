@@ -152,6 +152,7 @@ jobs:
           aws ecs update-service \
             --cluster "${CLUSTER}" --service "${SERVICE}" \
             --task-definition "${TASK_FAMILY}:${{ steps.register.outputs.revision }}" \
+            --health-check-grace-period-seconds 240 \
             --query 'service.deployments[0].{td:taskDefinition,rollout:rolloutState}' --output json
 
       # `aws ecs wait services-stable`을 안 씁니다. 그건 실패해도 10분을 채우고 나서야
