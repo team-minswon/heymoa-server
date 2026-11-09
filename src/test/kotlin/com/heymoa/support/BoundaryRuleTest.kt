@@ -205,6 +205,8 @@ private val LAYER_ORDER = listOf(
     "notification",
     "feedback",
     "note",
+    // 첫 가입 안내 메일(PRO-73). 평일 계산(note.domain.BusinessDays)을 import 하므로 노트 위에 둔다
+    "onboardingmail",
     "proposal",
     "transcription",
     "diarization",

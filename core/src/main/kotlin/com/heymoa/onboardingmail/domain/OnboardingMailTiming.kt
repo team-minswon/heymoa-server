@@ -1,0 +1,24 @@
+package com.heymoa.onboardingmail.domain
+
+import com.heymoa.note.domain.BusinessDays
+import com.heymoa.shared.domain.SERVICE_ZONE
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+
+/**
+ * 첫 가입 안내 메일의 발송 시각(PRO-73). 가입 후 [delay] 이상 지난 첫 평일 [time] 이다 — 재방문을 부르는 메일이라 가입 시각과
+ * 떨어져야 한다. 평일은 주말만 거르고 공휴일은 보지 않는다([BusinessDays]).
+ *
+ * 월 02:00 → 월 08:30, 월 05:00 → 화 08:30(6시간이 안 지나 하루 미룬다), 금 14:00 → 월 08:30.
+ */
+object OnboardingMailTiming {
+    fun sendAt(signedUpAt: Instant, delay: Duration, time: LocalTime, zone: ZoneId = SERVICE_ZONE): Instant {
+        val earliest = signedUpAt.plus(delay).atZone(zone)
+        var at = earliest.toLocalDate().atTime(time).atZone(zone)
+        if (at.isBefore(earliest)) at = at.plusDays(1)
+        while (!BusinessDays.isBusinessDay(at.toLocalDate())) at = at.plusDays(1)
+        return at.toInstant()
+    }
+}
