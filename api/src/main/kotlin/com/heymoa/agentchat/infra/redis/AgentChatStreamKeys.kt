@@ -16,6 +16,9 @@ object AgentChatStreamKeys {
     /** 상한이 아니라 안전밸브다. `MAXLEN ~` 이라 실제 길이가 조금 넘을 수 있다. */
     const val MAX_LEN = 20_000L
 
+    /** 취소 키를 세운 뒤 턴 id 를 알리는 채널이다. 알림은 가속이고 정본은 취소 키다. */
+    const val CANCEL_CHANNEL = "heymoa:turn-cancel"
+
     fun streamKey(turnId: String): String = PREFIX + turnId
 
     fun heartbeatKey(turnId: String): String = PREFIX + turnId + ":heartbeat"
