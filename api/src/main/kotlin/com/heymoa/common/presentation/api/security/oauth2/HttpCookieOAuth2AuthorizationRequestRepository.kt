@@ -1,5 +1,6 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
+import com.heymoa.shared.domain.Language
 import jakarta.servlet.http.Cookie
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -36,7 +37,11 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
         } else {
             authorizationRequest
         }
-        val cookieValue = serialize(scopedRequest)
+        val language = request.getParameter("language")?.takeIf { it == "ko" || it == "en" }
+        val localizedRequest = OAuth2AuthorizationRequest.from(scopedRequest).attributes {
+            if (language != null) it["language"] = language
+        }.build()
+        val cookieValue = serialize(localizedRequest)
         val desktop = scopedRequest.attributes["desktopTicket"] != null
         val cookieName = if (desktop) {
             DESKTOP_AUTHORIZATION_REQUEST_COOKIE_NAME
@@ -77,6 +82,13 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
             }
         }
         return authorizationRequest
+    }
+
+    fun language(request: HttpServletRequest): Language? {
+        val saved = (request.getAttribute(DESKTOP_REQUEST_ATTRIBUTE) as? OAuth2AuthorizationRequest)
+            ?: loadAuthorizationRequest(request) ?: return null
+        if (saved.state != request.getParameter("state")) return null
+        return (saved.attributes["language"] as? String)?.takeIf { it == "ko" || it == "en" }?.let(Language::of)
     }
 
     fun loadReturnTo(request: HttpServletRequest): String {

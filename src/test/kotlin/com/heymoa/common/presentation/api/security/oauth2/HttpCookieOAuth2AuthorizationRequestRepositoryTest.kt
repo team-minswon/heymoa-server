@@ -1,5 +1,6 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
+import com.heymoa.shared.domain.Language
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
@@ -30,6 +31,31 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest :
         fun MockHttpServletResponse.cookie(name: String): Cookie? = cookies.firstOrNull { it.name == name }
 
         describe("인가 요청을 저장할 때") {
+            it("콜백 state에 묶인 언어만 되살리고 모르는 언어는 저장하지 않는다") {
+                for (language in listOf("en", "ko", "fr")) {
+                    val response = MockHttpServletResponse()
+                    repository.saveAuthorizationRequest(
+                        sampleRequest(),
+                        MockHttpServletRequest().apply {
+                            setParameter("language", language)
+                        },
+                        response,
+                    )
+                    val callback = MockHttpServletRequest().apply {
+                        setCookies(response.cookie(AUTH_COOKIE)!!)
+                        setParameter("state", "state-123")
+                    }
+                    repository.language(callback) shouldBe
+                        when (language) {
+                            "en" -> Language.EN
+                            "ko" -> Language.KO
+                            else -> null
+                        }
+                    callback.setParameter("state", "wrong-state")
+                    repository.language(callback).shouldBeNull()
+                }
+            }
+
             it("인가요청 쿠키와 returnTo 쿠키를 httpOnly·maxAge로 추가한다") {
                 val request = MockHttpServletRequest().apply { setParameter("returnTo", "/workspaces/1") }
                 val response = MockHttpServletResponse()

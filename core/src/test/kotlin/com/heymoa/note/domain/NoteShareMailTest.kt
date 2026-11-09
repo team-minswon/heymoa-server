@@ -1,5 +1,6 @@
 package com.heymoa.note.domain
 
+import com.heymoa.shared.domain.Language
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -56,6 +57,8 @@ class NoteShareMailTest :
                     message = null,
                 )
 
+                mail.subject(Language.EN) shouldBe "[Meeting notes] Q4/계획: \"최종\""
+                mail.attachmentFileName(Language.EN) shouldBe "Meeting_notes_Q4_계획_ _최종__20261016.pdf"
                 mail.attachmentFileName shouldBe "회의록_Q4_계획_ _최종__20261016.pdf"
                 mail.subject shouldBe "[회의록] Q4/계획: \"최종\""
             }

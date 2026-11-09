@@ -11,6 +11,7 @@ import com.heymoa.auth.application.dto.ResolvedOAuthUser
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.presentation.api.AuthCookieWriter
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.infra.AuthProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -66,6 +67,7 @@ class OAuth2AuthenticationSuccessHandlerTest :
         beforeEach {
             clearMocks(oauth2LoginService, recordedCalls = true, answers = false)
             every { desktopBrowser.ticket(any()) } returns null
+            every { cookieRepository.language(any()) } returns null
             every { oauth2LoginService(any()) } returns OAuth2LoginResult("access-token", "refresh-token", "user-id")
             every { authCookieWriter.createAccessTokenCookie(any()) } returns
                 ResponseCookie.from("access_token", "access-token").path("/").build()
@@ -77,6 +79,16 @@ class OAuth2AuthenticationSuccessHandlerTest :
         }
 
         describe("OAuth2 로그인이 성공하면") {
+            it("인증 왕복에서 보존한 언어를 가입 커맨드에 전달한다") {
+                every { cookieRepository.language(any()) } returns Language.EN
+                handler.onAuthenticationSuccess(
+                    MockHttpServletRequest(),
+                    MockHttpServletResponse(),
+                    authentication(fullAttributes),
+                )
+                verify { oauth2LoginService(match { it.language == Language.EN }) }
+            }
+
             it("returnTo를 붙인 콜백으로 리다이렉트하고 토큰 쿠키 2개를 심는다") {
                 val request = MockHttpServletRequest()
                 val response = MockHttpServletResponse()

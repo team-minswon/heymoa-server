@@ -194,7 +194,21 @@ class DesktopAuthControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
+    fun `영어 앱의 인증 진입은 흐름에 저장된 언어를 인가 왕복으로 전달한다`() {
+        every { handler.launch(secret) } returns Language.EN
+        mockMvc.perform(get("/v1/auth/desktop/authorize").queryParam("ticket", secret))
+            .andExpect(status().isFound)
+            .andExpect { result ->
+                assertThat(result.response.getHeader(HttpHeaders.LOCATION))
+                    .isEqualTo(
+                        "http://localhost:8080/v1/auth/oauth2/authorize/google?desktopTicket=$secret&language=en",
+                    )
+            }
+    }
+
+    @Test
     fun `시작 ticket은 등록된 Google 경로로만 이동한다`() {
+        every { handler.launch(secret) } returns null
         mockMvc.perform(get("/v1/auth/desktop/authorize").queryParam("ticket", secret))
             .andExpect(status().isFound)
             .andExpect { result ->

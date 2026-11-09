@@ -64,11 +64,12 @@ class DesktopAuthHandler(
     }
 
     @Transactional
-    fun launch(ticket: String) {
+    fun launch(ticket: String): Language? {
         val flow = byTicket(ticket)
         flow.requirePhase("STARTED")
         flow.launch()
         repository.save(flow)
+        return flow.language
     }
 
     @Transactional

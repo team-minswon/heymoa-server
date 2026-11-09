@@ -1,5 +1,6 @@
 package com.heymoa.workspace.domain
 
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.singleLine
 import java.time.Instant
 
@@ -66,7 +67,8 @@ class Workspace private constructor(
             updatedAt = null,
         )
 
-        fun createDefault(userName: String): Workspace = create(defaultName(userName))
+        fun createDefault(userName: String, language: Language? = null): Workspace =
+            create(defaultName(userName, language))
 
         /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다 — 저장된 값은 이미 정규화돼 있어 다시 검증하지 않는다. */
         fun restore(
@@ -80,8 +82,10 @@ class Workspace private constructor(
             deletingSince: Instant? = null,
         ) = Workspace(id, name, description, agentAccessAllowed, createdAt, updatedAt, status, deletingSince)
 
-        private fun defaultName(userName: String): String =
-            userName.trim().take(MAX_NAME_LENGTH - DEFAULT_NAME_SUFFIX.length) + DEFAULT_NAME_SUFFIX
+        private fun defaultName(userName: String, language: Language?): String {
+            val suffix = if (language == Language.EN) "'s workspace" else DEFAULT_NAME_SUFFIX
+            return userName.trim().take(MAX_NAME_LENGTH - suffix.length) + suffix
+        }
 
         private fun normalizeName(value: String): String = singleLine(value).also {
             require(it.isNotEmpty() && it.length <= MAX_NAME_LENGTH) {

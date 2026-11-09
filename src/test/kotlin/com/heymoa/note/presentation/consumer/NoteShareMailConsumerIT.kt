@@ -8,6 +8,7 @@ import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.note.domain.NoteShareMailRecipientStatus
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.shared.application.email.EmailRejectedException
+import com.heymoa.shared.domain.Language
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.InMemoryNoteShareMailPdfStore
 import com.heymoa.support.RecordingInvitationEmailSender
@@ -19,6 +20,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 
 /** 봉투 하나가 수신자별 첨부 메일이 되기까지 — 중간에 실패해도, 같은 봉투를 또 받아도 이미 나간 주소에는 다시 안 나가는가. */
 class NoteShareMailConsumerIT(
@@ -28,6 +30,7 @@ class NoteShareMailConsumerIT(
     private val noteShareMailRepository: NoteShareMailRepository,
     private val pdfStore: InMemoryNoteShareMailPdfStore,
     private val fixtures: Fixtures,
+    private val jdbc: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() {
@@ -100,6 +103,22 @@ class NoteShareMailConsumerIT(
         assertThat(email.replyTo).isEqualTo(f.user.email)
         assertThat(email.subject).isEqualTo("[회의록] ${f.note.title}")
         assertThat(email.message).isEqualTo(MESSAGE)
+    }
+
+    @Test
+    fun `한국어와 영어 수신자의 제목과 첨부 이름은 각자의 본문 언어를 따른다`() {
+        val f = fixtures.memberWithNote()
+        val english = fixtures.user(email = "english@example.com")
+        jdbc.update("update users set language = 'en' where id = ?", english.id)
+        val mailId = queued(f, listOf(english.email, RECIPIENTS[0]))
+        consumer.consume(envelope(mailId))
+        val sent = recordingSender.sent.map { it as NoteShareEmail }
+        assertThat(sent[0].language).isEqualTo(Language.EN)
+        assertThat(sent[0].subject).isEqualTo("[Meeting notes] ${f.note.title}")
+        assertThat(sent[0].attachments.single().fileName).startsWith("Meeting_notes_")
+        assertThat(sent[1].language).isEqualTo(Language.KO)
+        assertThat(sent[1].subject).isEqualTo("[회의록] ${f.note.title}")
+        assertThat(sent[1].attachments.single().fileName).startsWith("회의록_")
     }
 
     @Test

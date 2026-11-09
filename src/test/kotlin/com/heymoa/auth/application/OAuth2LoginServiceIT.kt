@@ -4,6 +4,7 @@ import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.infra.persistence.AccountJpaRepository
 import com.heymoa.auth.infra.persistence.SessionJpaRepository
+import com.heymoa.shared.domain.Language
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.UserStore
 import com.heymoa.support.fixture.WorkspaceMemberStore
@@ -38,6 +39,17 @@ class OAuth2LoginServiceIT(
         assertThat(member.userId).isEqualTo(user.id)
         assertThat(member.role).isEqualTo(WorkspaceMemberRole.ADMIN)
         assertThat(sessionJpaRepository.findAll().single().userId).isEqualTo(user.id)
+    }
+
+    @Test
+    fun `영어 가입은 계정과 기본 이름에 언어를 저장하고 재로그인이 기존 이름을 바꾸지 않는다`() {
+        oauth2LoginService(command().copy(language = Language.EN))
+        assertThat(userStore.findAll().single().language).isEqualTo(Language.EN)
+        val workspace = workspaceStore.findAll().single()
+        assertThat(workspace.name).isEqualTo("신규 사용자's workspace")
+        oauth2LoginService(command().copy(language = Language.KO))
+        assertThat(workspaceStore.findAll().single().name).isEqualTo(workspace.name)
+        assertThat(userStore.findAll().single().language).isEqualTo(Language.EN)
     }
 
     @Test

@@ -20,7 +20,7 @@ class ProvisionGoogleUserHandler(
     private val eventPublisher: ApplicationEventPublisher,
 ) {
     operator fun invoke(command: OAuth2LoginCommand): User {
-        val workspace = workspaceRepository.save(Workspace.createDefault(command.name))
+        val workspace = workspaceRepository.save(Workspace.createDefault(command.name, command.language))
         val workspaceId = requireNotNull(workspace.id) { "저장된 워크스페이스 ID가 생성되지 않았습니다." }
         eventPublisher.publishEvent(WorkspaceCreatedEvent(workspaceId))
         val user = userRepository.save(
@@ -31,6 +31,7 @@ class ProvisionGoogleUserHandler(
             ),
         )
         val userId = requireNotNull(user.id) { "저장된 사용자 ID가 생성되지 않았습니다." }
+        command.language?.let { userRepository.changeLanguage(userId, it) }
         workspaceMemberRepository.save(
             WorkspaceMember.create(
                 workspaceId = workspaceId,

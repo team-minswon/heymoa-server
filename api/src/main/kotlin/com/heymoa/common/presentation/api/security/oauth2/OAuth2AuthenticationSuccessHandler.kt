@@ -75,6 +75,7 @@ class OAuth2AuthenticationSuccessHandler(
             image = oauth2User.attributes["picture"] as String?,
             ipAddress = ipAddress,
             userAgent = userAgent,
+            language = cookieOAuth2AuthorizationRequestRepository.language(request),
         )
         val desktopTicket = desktopBrowserAuthHandler.ticket(request)
         if (desktopTicket != null) {

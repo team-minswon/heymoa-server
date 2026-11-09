@@ -1,5 +1,6 @@
 package com.heymoa.note.domain
 
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.SERVICE_ZONE
 import com.heymoa.shared.domain.singleLine
 import java.time.Duration
@@ -37,14 +38,24 @@ class NoteShareMail private constructor(
     }
 
     /** 제목은 헤더로 나가므로 한 줄입니다. 회의명은 노트가 이미 한 줄로 접어 둔 값입니다. */
-    val subject: String get() = "[회의록] $noteTitle"
+    val subject: String get() = subject(Language.KO)
+
+    fun subject(language: Language): String = if (language ==
+        Language.EN
+    ) {
+        "[Meeting notes] $noteTitle"
+    } else {
+        "[회의록] $noteTitle"
+    }
 
     /** 클라이언트가 보낸 파일 이름을 쓰지 않고 서버가 짓습니다. 파일 시스템이 거부하는 글자는 밑줄로 바꿉니다. */
-    val attachmentFileName: String
-        get() {
-            val title = singleLine(noteTitle).replace(UNSAFE_FILE_NAME_CHARS, "_").take(MAX_FILE_NAME_TITLE_LENGTH)
-            return "회의록_${title}_${FILE_DATE.format(meetingAt.atZone(SERVICE_ZONE))}.pdf"
-        }
+    val attachmentFileName: String get() = attachmentFileName(Language.KO)
+
+    fun attachmentFileName(language: Language): String {
+        val title = singleLine(noteTitle).replace(UNSAFE_FILE_NAME_CHARS, "_").take(MAX_FILE_NAME_TITLE_LENGTH)
+        val prefix = if (language == Language.EN) "Meeting_notes" else "회의록"
+        return "${prefix}_${title}_${FILE_DATE.format(meetingAt.atZone(SERVICE_ZONE))}.pdf"
+    }
 
     companion object {
         /** 한 번에 받는 사람 상한입니다. 같은 주소를 합친 뒤에 셉니다. */

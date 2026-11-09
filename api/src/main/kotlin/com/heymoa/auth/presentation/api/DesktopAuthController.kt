@@ -43,9 +43,9 @@ class DesktopAuthController(
 
     @GetMapping("/v1/auth/desktop/authorize")
     fun authorize(@RequestParam ticket: String): ResponseEntity<Void> {
-        handler.launch(ticket)
+        val language = handler.launch(ticket)?.let { "&language=${it.code}" }.orEmpty()
         return ResponseEntity.status(HttpStatus.FOUND)
-            .location(URI.create("$apiBaseUrl/v1/auth/oauth2/authorize/google?desktopTicket=$ticket"))
+            .location(URI.create("$apiBaseUrl/v1/auth/oauth2/authorize/google?desktopTicket=$ticket$language"))
             .build()
     }
 

@@ -1,5 +1,6 @@
 package com.heymoa.workspace.domain
 
+import com.heymoa.shared.domain.Language
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldBeNull
@@ -8,6 +9,12 @@ import io.kotest.matchers.shouldBe
 class WorkspaceTest :
     DescribeSpec({
         describe("워크스페이스는") {
+            it("영어 가입은 영어 기본 이름을 만들고 긴 이름도 제한을 지킨다") {
+                Workspace.createDefault("Alex", Language.EN).name shouldBe "Alex's workspace"
+                Workspace.createDefault("가".repeat(150), Language.EN).name.length shouldBe 100
+                Workspace.createDefault("Alex", Language.KO).name shouldBe "Alex's 워크스페이스"
+            }
+
             it("정적 팩토리로 생성할 때 이름과 설명의 공백을 정규화한다") {
                 val workspace = Workspace.create("  제품팀  ", "  회의 기록  ")
 

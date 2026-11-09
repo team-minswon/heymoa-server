@@ -74,8 +74,9 @@ class NoteShareMailConsumer(
         val requesterName = requester?.let {
             memberNames.namesOf(mail.workspaceId, listOf(mail.requestedBy))[mail.requestedBy]
         }
-        val attachment = EmailAttachment(mail.attachmentFileName, NoteShareMail.PDF_CONTENT_TYPE, pdf)
         val deliveries = pending.map { recipient ->
+            val language = mailLanguage(userRepository.findByEmail(recipient.email)?.language, requester?.language)
+            val attachment = EmailAttachment(mail.attachmentFileName(language), NoteShareMail.PDF_CONTENT_TYPE, pdf)
             sendTo(
                 recipient,
                 NoteShareEmail(
@@ -83,14 +84,14 @@ class NoteShareMailConsumer(
                     to = recipient.email,
                     replyTo = requester?.email,
                     requesterName = requesterName ?: "",
-                    subject = mail.subject,
+                    subject = mail.subject(language),
                     noteTitle = mail.noteTitle,
                     meetingAt = mail.meetingAt,
                     message = mail.message,
                     attachment = attachment,
                     recipientId = recipient.id,
                     // 받는 사람이 가입자면 그 사람의 언어, 아니면 보낸 사람의 언어다(APP-1509)
-                    language = mailLanguage(userRepository.findByEmail(recipient.email)?.language, requester?.language),
+                    language = language,
                 ),
             )
         }
