@@ -13,8 +13,8 @@ import java.time.LocalTime
 @ConfigurationProperties("onboarding-mail")
 data class OnboardingMailProperties(
     val enabled: Boolean = false,
-    /** 이 시각 이후에 가입한 사용자만 대상이다(마지막 수동 발송 대상의 가입 시각). 이전 가입자는 행을 만들지 않는다. */
-    val since: Instant = Instant.parse("2026-11-08T20:58:00Z"),
+    /** 이 시각 이후에 가입한 사용자만 대상이다(마지막 수동 발송 대상의 가입 시각, 2026-11-10 08:45 KST 수동 발송까지). 이전 가입자는 행을 만들지 않는다. */
+    val since: Instant = Instant.parse("2026-11-09T15:35:30Z"),
     val delay: Duration = Duration.ofHours(6),
     /** 발송 시각(KST). */
     val sendTime: LocalTime = LocalTime.of(8, 30),
