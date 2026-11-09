@@ -79,6 +79,7 @@ gorae 에는 `heymoa-runner-prune.timer` 가 매일 18:30 UTC 에 72시간 넘�
 | `OTEL_EXPORTER_OTLP_HEADERS` | 관측(APP-254). **필수.** 값은 `Authorization=Basic base64("인스턴스ID:glc_토큰")` **전체**다 — `glc_` 토큰 자체가 아니고, `Authorization=Basic ` 접두도 값에 들어 있다. 2026-09-02에 `GRAFANA_CLOUD_OTLP_TOKEN`을 대체했다 |
 | `AWS_SQS_LISTENER_ENABLED` | 큐 소비자. **평소엔 넣지 않는다**(기본 `true`). 리스너가 기동에서 `GetQueueUrl` 을 기다려 SQS 가 안 닿으면 컨테이너가 통째로 안 뜨는데, `false` 를 넣으면 소비자만 떼고 뜬다 — 사고 때의 탈출구다. **빈 값으로 두지 않는다**, 빈 문자열은 꺼진 것으로 읽힌다 |
 | `INVITATION_EMAIL_ENABLED` | 초대 이메일 SES 발송(APP-148). `true`가 아니면 초대는 만들어지지만 메일이 안 간다(no-op 발송자). **AWS 액세스 키를 함께 넣지 않는다** — 자격증명은 태스크 역할 `heymoa-ecs-task-role` 에서 온다. SES가 샌드박스인 동안은 인증된 수신자에게만 도착한다 |
+| `ONBOARDING_MAIL_ENABLED` | 첫 가입 안내 메일 자동 발송(PRO-73). `true`가 아니면 예약 행은 만들지만 보내지 않는다. 켜기 전에 `onboarding_mail_schedules` 의 `PENDING` 행에서 보내지 않을 사용자(팀·시험 계정)를 `CANCELLED`(+`skipped_reason`)로 바꾼다. 기준 가입 시각·간격·발송 시각의 기본값은 `OnboardingMailProperties` 가 정본이다 |
 
 `DB_USERNAME`·`DB_PASSWORD`는 **여기 넣지 않는다.** RDS 관리형 Secret이 7일마다 회전하므로
 복사해두면 회전 즉시 낡는다. **태스크 정의가 `rds!db-...` 를 직접 가리킨다** — `username`·
