@@ -25,6 +25,9 @@ enum class MailKind {
 
     /** 광고성 정보 수신에 동의·철회했다는 확인(APP-1392, 정보통신망법 제50조). 광고가 아닌 필수 안내다 */
     MARKETING_CONSENT_CHANGED,
+
+    /** 가입한 사람에게 가입과 떨어진 평일 아침에 한 번 가는 첫 회의 안내(PRO-73). 정보성이고 `utm_campaign` 은 `first-meeting-guide` 다 */
+    FIRST_MEETING_GUIDE,
     ;
 
     /**
