@@ -81,6 +81,10 @@
           "value": "false"
         },
         {
+          "name": "ONBOARDING_MAIL_ENABLED",
+          "value": "true"
+        },
+        {
           "name": "USER_EVENT_STREAM_ENABLED",
           "value": "true"
         },
