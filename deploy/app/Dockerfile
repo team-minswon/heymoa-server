@@ -56,12 +56,14 @@ RUN mkdir -p /var/tmp/diarization
 ARG OTEL_AGENT_VERSION=v2.30.0
 ARG OTEL_AGENT_SHA256=9d6bc2ad8dd8fb7f730984988e57b8ac0a82d81c7b3b8ae795378718733a509d
 
-ADD --chmod=644 \
-    https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/${OTEL_AGENT_VERSION}/opentelemetry-javaagent.jar \
-    /opt/otel/javaagent.jar
-
-# 검증을 빌드 단계에서 끊는다. 런타임에 확인하면 이미 기동에 실패한 뒤다.
-RUN echo "${OTEL_AGENT_SHA256}  /opt/otel/javaagent.jar" | sha256sum -c -
+# GitHub의 일시적인 5xx는 재시도하되 고정된 체크섬이 맞아야 이미지를 만듭니다.
+RUN mkdir -p /opt/otel \
+    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 \
+        --connect-timeout 15 --max-time 120 \
+        "https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/${OTEL_AGENT_VERSION}/opentelemetry-javaagent.jar" \
+        -o /opt/otel/javaagent.jar \
+    && echo "${OTEL_AGENT_SHA256}  /opt/otel/javaagent.jar" | sha256sum -c - \
+    && chmod 644 /opt/otel/javaagent.jar
 
 # 관측 소음 기본값 (APP-648). 태스크 정의의 환경변수가 이것을 덮으므로 운영에서 조정할
 # 여지는 남는다. **여기 두는 이유는 지금 서버의 OTel 설정이 git 에 하나도 없기 때문이다** —
