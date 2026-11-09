@@ -15,8 +15,8 @@ class CreateFeedbackService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * 알림(Grafana → Slack)이 `문의 접수 완료` 문구와 `kind=` 키를 읽는다. 보낸 사람 이름과 본문은 싣지 않는다 — 처리방침이 문의
-     * 기록을 따로 보관 기한으로 다루는데 로그에 남으면 그 기한 밖에 남는다(APP-1420). 운영자는 `feedbackId` 로 관리 API 에서 읽는다.
+     * 사용자 요청(APP-1522)에 따라 기존 Grafana → Slack 알림에 본문을 싣습니다. 저장 원문은 유지하고 알림 값만 단일 줄로
+     * 이스케이프해 가짜 로그 줄과 Slack 특수 멘션을 막습니다. 알림이 읽는 접두·kind 키는 유지합니다.
      */
     @Transactional
     operator fun invoke(userId: String, kind: FeedbackKind, message: String): Feedback {
@@ -25,12 +25,39 @@ class CreateFeedbackService(
         }
         val saved = feedbackRepository.save(Feedback.receive(userId, kind, message.trim()))
         log.info(
-            "문의 접수 완료: feedbackId={}, userId={}, kind={}, messageLength={}",
+            "문의 접수 완료: feedbackId={}, userId={}, kind={}, messageLength={}, message={}",
             saved.id,
             userId,
             kind,
             saved.message.length,
+            alertMessage(saved.message),
         )
         return saved
+    }
+
+    private fun alertMessage(message: String): String = buildString {
+        message.forEach { character ->
+            when (character) {
+                '\\' -> append("\\\\")
+
+                '\n' -> append("\\n")
+
+                '\r' -> append("\\r")
+
+                '\t' -> append("\\t")
+
+                '&' -> append("&amp;")
+
+                '<' -> append("&lt;")
+
+                '>' -> append("&gt;")
+
+                else -> if (character.isISOControl() || character == '\u2028' || character == '\u2029') {
+                    append("\\u").append(character.code.toString(16).padStart(4, '0'))
+                } else {
+                    append(character)
+                }
+            }
+        }
     }
 }
