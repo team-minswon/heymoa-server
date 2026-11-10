@@ -1,5 +1,7 @@
 package com.heymoa.transcription.presentation.scheduler
 
+import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.transcription.application.SettleTimedOutMeetingAudioHandler
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import org.slf4j.LoggerFactory
@@ -26,7 +28,9 @@ class SettleTimedOutMeetingAudioScheduler(
         val deadline = clock.instant().minus(MAX_FINALIZATION_WAIT)
         var failed = false
         sessions.findUnsealedMeetingEndedBefore(deadline).forEach { ref ->
-            runCatching { settle.settle(ref.noteId, ref.sessionId, deadline) }
+            runCatching {
+                withLogContext(LogContext.NOTE_ID to ref.noteId) { settle.settle(ref.noteId, ref.sessionId, deadline) }
+            }
                 .onFailure {
                     failed = true
                     val type = it.javaClass.simpleName

@@ -75,7 +75,7 @@ internal class HandoverSender(
     fun <T> keepingAlive(block: () -> T): T {
         val done = CountDownLatch(1)
         // 인터럽트로 멈추지 않는다 — 가상 스레드는 소켓 입출력 중 인터럽트되면 그 JDBC 연결을 닫는다
-        Thread.ofVirtual().name("transcription-handover-alive-$sessionId").start {
+        attachment.startLogged("transcription-handover-alive-$sessionId") {
             do {
                 runCatching { handoverHandler.markHandoverAlive(sessionId, epoch) }
             } while (!done.await(waits.poll.toMillis(), TimeUnit.MILLISECONDS))

@@ -12,7 +12,7 @@ dependencies {
     implementation(project(":core"))
     // AgentOAuthStorageConfig(JdbcTemplate). 예전엔 공용 계층의 data-jpa 가 끌어왔다
     implementation("org.springframework:spring-jdbc")
-    implementation(libs.hypersistence.tsid) // TSID(TranscriptionStreamHandler·TsidValidator)
+    implementation(libs.hypersistence.tsid) // TSID(TsidValidator)
     // 옮겨 온 api 소속 어댑터(APP-990)가 쓴다. 전부 루트가 이미 같은 버전으로 선언하는 것이라 새 의존성이 아니다
     implementation("org.springframework.boot:spring-boot-starter-restclient") // ai 클라이언트·연동 토큰 클라이언트(RestClient)
     implementation("org.springframework.boot:spring-boot-starter-validation")
@@ -47,8 +47,14 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // `SecurityConfig` 의 actuator 체인(`EndpointRequest`)이 기동 때 읽는다. 서버에서는 조립 모듈이 actuator 스타터를 얹는다
     testRuntimeOnly("org.springframework.boot:spring-boot-starter-actuator")
+    // 이 모듈 소스를 대상으로 하는 단위 테스트(Kotest·MockK)와 외부 HTTP 목
+    testImplementation(libs.kotest.runner.junit5)
+    testImplementation(libs.kotest.assertions.core)
     testImplementation(libs.mockk)
     testImplementation(libs.springmockk)
+    testImplementation(libs.mockwebserver)
+    // 수신거부 경로의 스팬에서 토큰 쿼리를 지우는지 본다(UnsubscribeTokenTraceFilterTest, APP-1311). 버전은 Boot BOM
+    testImplementation("io.opentelemetry:opentelemetry-sdk-testing")
     testImplementation(testFixtures(project(":core")))
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
     testImplementation(libs.restdocs.api.spec.mockmvc) {

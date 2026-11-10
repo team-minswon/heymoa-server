@@ -43,8 +43,8 @@ import io.kotest.matchers.shouldNotBe
  *
  * 회의 검토본 확정은 [UNITS] 가 아니다. 한 REPEATABLE_READ 트랜잭션이 분석의 검토본을 읽고 프로젝트 지식을 쓰고 승인을 기록하고
  * 이벤트를 발행하지만(`ApproveMeetingReviewHandler`) 프로젝트 → 분석이라 허용 방향이고, 소속은 프로젝트다(APP-952).
- * 분석 → 프로젝트의 읽기 두 곳(콜백 검증·대체 대상 조회)과 만료 정리는 분석이 소유한 포트로 푼다(`ProjectKnowledgeReader`·
- * `ProjectAnalysisExpiryRecorder`, 구현은 프로젝트 application).
+ * 분석 → 프로젝트의 읽기 두 곳(콜백 검증·대체 대상 조회)은 분석이 소유한 포트로 푼다(`ProjectKnowledgeReader`, 구현은 프로젝트
+ * application).
  *
  * ## 층 순서
  * 아래가 낮은 층이고 낮은 층은 높은 층을 import 하지 않는다. 도메인 import 그래프에서 후방 간선이 가장 적은

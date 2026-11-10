@@ -34,6 +34,7 @@ class DiarizationJobStateHandler(
     private val productEvent: RecordNoteProductEventHandler,
     private val events: ApplicationEventPublisher,
     private val recordingPurge: RecordingPurgeHandler,
+    private val metrics: DiarizationMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -45,6 +46,7 @@ class DiarizationJobStateHandler(
         val owner = "$OWNER_PREFIX${UUID.randomUUID()}"
         val now = clock.instant()
         val job = jobRepository.claimNext(owner, now, now.plus(properties.leaseDuration)) ?: return null
+        metrics.claimed(job, now)
         log.info("화자 분리 잡 점유 완료: jobId={}, noteId={}, owner={}", job.id, job.noteId, owner)
         return Claimed(requireNotNull(job.id), job.noteId, owner, job.participantCount)
     }

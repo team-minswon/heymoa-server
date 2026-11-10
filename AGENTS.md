@@ -87,13 +87,44 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 도메인은 `note` `analysis` `transcription` `diarization` `outbox` `auth` `notification` `integration` `agentchat`
 `agentcontext` `agentdelegation` `proposal` `workspace` `user` `project` `eventstream`(사용자 단위 이벤트 스트림)이고, 가로지르는 것은 `common`과 `shared`입니다(`shared`는 여러 도메인이 쓰는 예외·열거형·값 객체·이벤트 타입의 자리 — rule `architecture`).
 
+### 도메인은 어느 모듈에 있나
+
+도메인 하나는 모듈 여럿에 같은 패키지(`com.heymoa.<도메인>`)로 걸칩니다. 도메인 이름으로 찾을 때 이 표에서 모듈을 고르고, 그 안에서 계층 폴더를 봅니다.
+`core`=`domain`·`application` · `persistence`=`infra/persistence` · `api`=`presentation`·외부 어댑터 · `realtime`=전사·노트 토픽.
+
+| 도메인 | core | persistence | api | realtime | infra |
+|---|:-:|:-:|:-:|:-:|:-:|
+| `note` `transcription` | ● | ● | ● | ● | `transcription` 만 |
+| `agentchat` `agentcontext` `agentdelegation` `analysis` `auth` `diarization` `feedback` `integration` `notification` `outbox` `project` `proposal` `user` `workspace` | ● | ● | ● | | |
+| `eventstream` | ● | | ● | | ● |
+| `shared` | ● | | ● | | ● |
+| `common`(해체 대상, 새 코드 금지) | ● | ● | ● | | 루트 `src/` 에 `infra` |
+
+개수는 적지 않습니다. 낡습니다. 다시 뽑을 때는 `for m in core persistence api realtime infra; do ls $m/src/main/kotlin/com/heymoa; done | sort | uniq -c`.
+`.worktrees/`는 소스 전체의 사본이라 검색·인덱싱에서 제외합니다(`rg`는 `.gitignore`를 따르니 그대로 두면 됩니다).
+현재 구현만 찾을 때는 `rg <패턴> core persistence api realtime infra src` 처럼 소스 폴더로 제한합니다. `docs/`에는 과거 계획·기준선이 있어 클래스 이름이 옛 모양으로 걸립니다.
+
+### 진입점을 찾는 명령
+
+개수·목록은 낡으니 적지 않고 명령으로 뽑습니다(`<소스>` = `core persistence api realtime infra src/main`).
+
+| 무엇 | 명령 |
+|---|---|
+| REST·SSE 컨트롤러(`api`) | `rg -l '@RestController' <소스> --glob '!**/src/test/**'` |
+| WebSocket STOMP(`realtime`) | `rg -l '@MessageMapping\|@SubscribeMapping' <소스>` |
+| 큐 소비자 | `rg -l '@SqsListener' <소스>` |
+| 스케줄러 | `rg -l '@Scheduled' <소스>` |
+| MCP·에이전트 OAuth | `api/src/main/kotlin/com/heymoa/agentdelegation/presentation/{mcp,oauth}/` |
+| 보안 체인(0 actuator·1 `/internal/**`·2 `/mcp`·3 에이전트 OAuth·4 any) | `rg -l 'SecurityFilterChain' api` |
+| 큰 파일 | `find core persistence api realtime infra -path '*/src/main/*' -name '*.kt' \| xargs wc -l \| sort -rn \| head` |
+
 | 경로 | 무엇 |
 |---|---|
 | `settings.gradle.kts` | 모듈 선언(`include`). 의존 방향은 각 모듈의 `build.gradle.kts` |
 | `src/main/kotlin/` · `src/main/resources/` | 루트 조립 모듈. `Application`·설정 클래스(`ClockConfig`·`SchedulingConfig`)와 `application.yml` |
 | `build-logic/` | 빌드 공통 설정(규약 플러그인). 컴파일러 옵션·테스트 환경·포맷은 루트 `build.gradle.kts` 가 아니라 여기서 고칩니다 |
 | `gradle/libs.versions.toml` | 버전 카탈로그. 플러그인·Boot 가 관리하지 않는 라이브러리·명시적 BOM 만 둡니다. Boot 관리 라이브러리는 버전 없이 선언합니다 |
-| `core/` · `persistence/` · `infra/` · `api/` · `realtime/` | 하위 모듈. 각각 `src/main/kotlin/`(필요하면 `src/test/`·`src/testFixtures/`). 마이그레이션은 `persistence/src/main/resources/db/migration/` |
+| `core/` · `persistence/` · `infra/` · `api/` · `realtime/` | 하위 모듈. 각각 `src/main/kotlin/`(필요하면 `src/test/`·`src/testFixtures/`). 마이그레이션은 `persistence/src/main/resources/db/migration/`, 메일 템플릿은 `api/src/main/resources/templates/email/` |
 | `asyncapi.yml` | WebSocket 계약 **원본**. 루트에 하나 |
 | `build/api-spec/openapi3.yml` | REST 계약 **생성물**. 커밋하지 않습니다 |
 | `src/test/kotlin/com/heymoa/support/` | 서버 전체 컨텍스트 기반 클래스(`AbstractIntegrationTest` · `AbstractApiTest`)와 경계 규칙 테스트 |
@@ -102,7 +133,7 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 | `src/test/resources/boundary/` | 경계 규칙 테스트의 허용 목록·분류표(줄이기만 합니다) |
 | `persistence/src/testFixtures/kotlin/com/heymoa/support/fixture/` | 엔티티 저장 fixture(`Fixtures`). 컨테이너 초기화·데이터 정리(`support/postgres`·`support/valkey`)도 같은 모듈 |
 | `realtime/src/testFixtures/kotlin/com/heymoa/support/stomp/` | 전사 STOMP 테스트 클라이언트. Soniox 목(`support/soniox`)도 같은 모듈 |
-| `api/src/test/kotlin/com/heymoa/support/docs/` | REST 문서화 테스트 지원 코드와 `*DocsTest`. 문서 응답 상수(`DocsFixtures`)·공유 테스트 리소스·`application-test.yml` 은 `core/src/testFixtures/` |
+| `api/src/test/kotlin/com/heymoa/support/docs/` | REST 문서화 테스트 **지원 코드**(`AbstractWebTest`·`AbstractDocsTest` 등). 실제 `*DocsTest` 는 도메인별 `api/src/test/kotlin/com/heymoa/<도메인>/presentation/api/` 에 있습니다. 문서 응답 상수(`DocsFixtures`)·공유 테스트 리소스·`application-test.yml` 은 `core/src/testFixtures/` |
 | `realtime/src/test/kotlin/com/heymoa/support/docs/asyncapi/` | WebSocket 계약 시험 지원 코드 |
 
 **모듈 구조나 의존 방향이 바뀌면 루트 [`README.md`](README.md)의 mermaid 그림과 모듈 표도 같은 PR에서 고칩니다.**
@@ -117,7 +148,7 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 |---|---|
 | REST 문서화 테스트·지원 코드 | [`api/src/test/.../support/docs/AGENTS.md`](api/src/test/kotlin/com/heymoa/support/docs/AGENTS.md) |
 | WebSocket 계약·DTO | [`realtime/src/test/.../support/docs/asyncapi/AGENTS.md`](realtime/src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md) |
-| 공용 계약이 어디가 원본인가 | docs repo(`../docs`) `main`의 `INDEX.md` → 현재 단계 폴더의 `interfaces/api-registry.md` |
+| 공용 계약이 어디가 원본인가 | docs repo(`../docs`) `main`의 `contracts/README.md` (`INDEX.md`는 폐기됐습니다) |
 | 하네스 자체 | [`harness/README.md`](harness/README.md) |
 
 ## 코드 리뷰

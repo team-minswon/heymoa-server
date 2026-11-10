@@ -11,10 +11,8 @@ import com.heymoa.project.application.GetMeetingRecordChangesService
 import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.ListProjectKnowledgeService
-import com.heymoa.project.application.ReadProjectConceptSummaryService
 import com.heymoa.project.application.dto.MeetingRecordChange
 import com.heymoa.project.application.dto.MeetingRecordChangesResult
-import com.heymoa.project.application.dto.ProjectConceptSummaryResult
 import com.heymoa.project.application.dto.ProjectKnowledgeChangesResult
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailQuery
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailResult
@@ -32,10 +30,6 @@ import com.heymoa.project.application.exception.ProjectKnowledgeConflictExceptio
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.application.exception.ProjectKnowledgeTraversalInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
-import com.heymoa.project.domain.ProjectConceptSummaryStatus
-import com.heymoa.project.domain.ProjectSummaryContent
-import com.heymoa.project.domain.ProjectSummaryGeneration
-import com.heymoa.project.domain.ProjectSummarySuccess
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeChangeCursorCodec
 import com.heymoa.proposal.domain.ProposalKey
 import com.heymoa.shared.domain.KnowledgeReference
@@ -75,8 +69,6 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
     @Autowired private lateinit var detail: GetProjectKnowledgeService
 
     @Autowired private lateinit var expand: ExpandProjectKnowledgeRelationsService
-
-    @Autowired private lateinit var summary: ReadProjectConceptSummaryService
 
     @Autowired private lateinit var changes: GetProjectKnowledgeChangesService
 
@@ -382,238 +374,6 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
-    fun `요약은 현재 기준과 마지막 성공의 생성 기준을 나눠 문서화합니다`() {
-        val source = ProjectSummaryContent.Source(
-            com.heymoa.project.domain.ProjectSummarySourceType.APPROVED,
-            null,
-            item.reference,
-            item.evidence,
-        )
-        val description = ProjectSummaryContent.Source(
-            com.heymoa.project.domain.ProjectSummarySourceType.DESCRIPTION,
-            1,
-            null,
-            emptyList(),
-        )
-        val body = ProjectSummaryContent(
-            listOf(
-                ProjectSummaryContent.Statement(
-                    com.heymoa.project.domain.ProjectSummarySection.PURPOSE_SCOPE,
-                    "목적",
-                    "승인 원본의 설명",
-                    listOf(
-                        source,
-                        description,
-                    ),
-                ),
-            ),
-            "승인 명제와 설명",
-            null,
-        )
-        val success = ProjectSummarySuccess(
-            DocsFixtures.NOTE_ID,
-            DocsFixtures.SESSION_ID,
-            "input-version",
-            DocsFixtures.MEETING_ITEM_ID,
-            1,
-            3,
-            body,
-        )
-        every { summary(user, workspace, project, null) } returns ProjectConceptSummaryResult(
-            project,
-            2,
-            4,
-            ProjectConceptSummaryStatus.FAILED,
-            ProjectSummaryGeneration(
-                DocsFixtures.ANALYSIS_ID,
-                2,
-                4,
-                "MODEL_FAILED",
-            ),
-            success,
-            true,
-        )
-        mockMvc.perform(
-            get("$base/concept-summary", project).header("X-Internal-Token", "test-internal-token")
-                .param("workspaceId", workspace).param("requestedBy", user),
-        )
-            .andExpect(status().isOk).andExpect(jsonPath("$.data.stale").value(true))
-            .andDo(
-                document(
-                    "getProjectConceptSummary_Success",
-                    resourceDetails = operationDetails("getProjectConceptSummary")
-                        .responseSchema(Schema("ProjectConceptSummaryResponse")),
-                    snippets = arrayOf(
-                        pathParameters(
-                            tsidParameter(
-                                "projectId",
-                                "선택 프로젝트",
-                                project,
-                            ),
-                        ),
-                        queryParameters(*scopeParameters()),
-
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(
-                                tsidField(
-                                    "data.projectId",
-                                    "선택 프로젝트",
-                                    project,
-                                ),
-                                number(
-                                    "data.descriptionRevision",
-                                    "현재 설명 판",
-                                    0,
-                                ),
-
-                                number("data.approvalVersion", "현재 승인 판", 0),
-                                fieldWithPath("data.status")
-                                    .description("최신 요청의 상태")
-                                    .docsField(
-                                        JsonFieldType.STRING,
-                                        enumValues = ProjectConceptSummaryStatus.entries.map { it.name },
-                                    ),
-
-                                obj(
-                                    "data.generation",
-                                    "최신 요청. 미접수 시 null",
-                                    true,
-                                ),
-                                tsidField(
-                                    "data.generation.requestId",
-                                    "최신 요청",
-                                    DocsFixtures.ANALYSIS_ID,
-                                ),
-
-                                number(
-                                    "data.generation.descriptionRevision",
-                                    "요청 설명 판",
-                                    0,
-                                ),
-                                number(
-                                    "data.generation.approvalVersion",
-                                    "요청 승인 판",
-                                    0,
-                                ),
-
-                                string(
-                                    "data.generation.errorCode",
-                                    "실패 코드",
-                                    true,
-                                ),
-                                string(
-                                    "data.generation.unavailableReason",
-                                    "근거 부족 원문",
-                                    true,
-                                ),
-
-                                obj(
-                                    "data.result",
-                                    "마지막 성공. 없으면 null",
-                                    true,
-                                ),
-                                tsidField(
-                                    "data.result.requestId",
-                                    "성공 요청",
-                                    success.requestId,
-                                ),
-
-                                tsidField(
-                                    "data.result.runId",
-                                    "성공 AI 실행",
-                                    success.runId,
-                                ),
-                                string(
-                                    "data.result.inputVersion",
-                                    "AI 입력 버전",
-                                ),
-
-                                tsidField(
-                                    "data.result.resultVersion",
-                                    "AI 결과 버전",
-                                    success.resultVersion,
-                                ),
-                                number(
-                                    "data.result.descriptionRevision",
-                                    "성공 생성 설명 판",
-                                    0,
-                                ),
-
-                                number(
-                                    "data.result.approvalVersion",
-                                    "성공 생성 승인 판",
-                                    0,
-                                ),
-                                obj("data.result.summary", "성공 요약 본문"),
-                                fieldWithPath("data.result.summary.statements")
-                                    .description("근거가 연결된 설명")
-                                    .type(JsonFieldType.ARRAY),
-
-                                string(
-                                    "data.result.summary.statements[].section",
-                                    "AI 요약 섹션",
-                                ),
-                                string(
-                                    "data.result.summary.statements[].title",
-                                    "설명 제목",
-                                ),
-
-                                string("data.result.summary.statements[].explanation", "파생 설명 본문"),
-                                fieldWithPath("data.result.summary.statements[].sources")
-                                    .description("생성 당시 근거")
-                                    .type(JsonFieldType.ARRAY),
-
-                                fieldWithPath("data.result.summary.statements[].sources[].type")
-                                    .description("원본 종류")
-                                    .docsField(
-                                        JsonFieldType.STRING,
-                                        enumValues = listOf(
-                                            "DESCRIPTION",
-                                            "APPROVED",
-                                        ),
-                                    ),
-
-                                fieldWithPath("data.result.summary.statements[].sources[].revision")
-                                    .description("DESCRIPTION 설명 판, 그 외 null")
-                                    .docsField(
-                                        JsonFieldType.NUMBER,
-                                        nullable = true,
-                                        optional = true,
-                                        contractRequired = true,
-                                        minimum = 0,
-                                    ),
-
-                                *referenceFields("data.result.summary.statements[].sources[].item", true),
-                                ids(
-                                    "data.result.summary.statements[].sources[].evidence",
-                                    "APPROVED 실제 근거 ID. 설명 출처는 빈 배열",
-                                ),
-                                string(
-                                    "data.result.summary.criteria",
-                                    "생성 기준 설명",
-                                ),
-                                string(
-                                    "data.result.summary.unavailableReason",
-                                    "성공 요약에서는 null",
-                                    true,
-                                ),
-
-                                fieldWithPath("data.stale")
-                                    .description("마지막 성공의 두 기준 판이 현재와 다르면 true. 성공 없으면 null")
-                                    .docsField(
-                                        JsonFieldType.BOOLEAN,
-                                        nullable = true,
-                                    ),
-
-                            ).toTypedArray(),
-                        ),
-                    ),
-                ),
-            )
-        verify(exactly = 1) { summary(user, workspace, project, null) }
-    }
-
-    @Test
     fun `승인 판 뒤 변경분과 이어 읽기 계약을 생성합니다`() {
         val cursor = ProjectKnowledgeChangeCursorCodec.encode(4, DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID)
         every { changes(user, workspace, project, 2, null, 100) } returns
@@ -864,15 +624,13 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
-    fun `상세와 요약의 기준 판 충돌을 각각 문서화합니다`() {
+    fun `상세의 기준 판 충돌과 없는 항목을 문서화합니다`() {
         every { detail(user, workspace, project, itemId, ProjectKnowledgeDetailQuery()) } throws
             ProjectKnowledgeConflictException()
         documentReadError("getProjectKnowledge", "items/{itemId}", "ProjectKnowledgeConflictException", 409)
         every { detail(user, workspace, project, itemId, ProjectKnowledgeDetailQuery()) } throws
             ProjectKnowledgeItemNotFoundException()
         documentReadError("getProjectKnowledge", "items/{itemId}", "ProjectKnowledgeItemNotFoundException", 404)
-        every { summary(user, workspace, project, null) } throws ProjectKnowledgeConflictException()
-        documentReadError("getProjectConceptSummary", "concept-summary", "ProjectKnowledgeConflictException", 409)
     }
 
     private fun documentReadError(operation: String, suffix: String, error: String, code: Int) {
@@ -1138,20 +896,11 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
         .summary(
             when (operation) {
                 "listProjectKnowledge" -> "프로젝트 승인 항목 목록"
-
                 "getProjectKnowledge" -> "승인 항목과 직접 관계·근거 조회"
-
-                "getProjectKnowledgeChanges" ->
-                    "since 판 뒤에 생기거나 바뀐 항목과 끝난 항목 ID 를 ID 오름차순으로 냅니다. 바뀐 뒤 끝난 항목은 끝난 쪽에만 있습니다. " +
-                        "이어 읽기는 첫 쪽의 판에 고정되고 판이 오르면 409 입니다. 할 일 판에 승인 판을 적기 전의 사람 변경보다 앞선 since 는 전체를 돌려줍니다."
-
-                "expandProjectKnowledgeRelations" -> "승인 관계 홉 제한 확장 조회"
-
-                "getMeetingRecordChanges" -> "승인 판 뒤 승인된 회의록 전용 결정·할 일 조회"
-
                 "getProjectKnowledgeChanges" -> "승인 판 뒤 바뀐 승인 항목 조회"
-
-                else -> "프로젝트 개념 요약 조회"
+                "expandProjectKnowledgeRelations" -> "승인 관계 홉 제한 확장 조회"
+                "getMeetingRecordChanges" -> "승인 판 뒤 승인된 회의록 전용 결정·할 일 조회"
+                else -> error("문서화하지 않은 operation 입니다: $operation")
             },
         )
         .description(
@@ -1167,7 +916,11 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
                     "회의록에 포함했지만 프로젝트에 반영하지 않은 결정·할 일을 승인 판으로 따라잡습니다. 반영된 항목은 지식 변경분에 " +
                         "있습니다. 권한·이어 읽기·409 는 지식 변경분과 같고 끝난 항목 목록은 없습니다(노트 삭제로만 사라짐)."
 
-                else -> "무변경 조회입니다. 최신 요청 상태와 마지막 성공을 분리하며 성공 기준 판이 현재와 다르면 stale=true입니다."
+                "getProjectKnowledgeChanges" ->
+                    "since 판 뒤에 생기거나 바뀐 항목과 끝난 항목 ID 를 ID 오름차순으로 냅니다. 바뀐 뒤 끝난 항목은 끝난 쪽에만 있습니다. " +
+                        "이어 읽기는 첫 쪽의 판에 고정되고 판이 오르면 409 입니다. 할 일 판에 승인 판을 적기 전의 사람 변경보다 앞선 since 는 전체를 돌려줍니다."
+
+                else -> error("문서화하지 않은 operation 입니다: $operation")
             },
         )
 

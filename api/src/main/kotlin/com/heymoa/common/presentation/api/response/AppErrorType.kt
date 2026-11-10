@@ -249,11 +249,6 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "보관한 분석 요청을 찾을 수 없습니다.",
         "We couldn't find the saved analysis request.",
     ),
-    PROJECT_ANALYSIS_REQUEST_NOT_FOUND(
-        HttpStatus.NOT_FOUND,
-        "보관한 프로젝트 분석 요청을 찾을 수 없습니다.",
-        "We couldn't find the saved project analysis request.",
-    ),
     MEETING_ANALYSIS_CONFLICT(
         HttpStatus.CONFLICT,
         "저장된 분석 요청 또는 결과와 일치하지 않습니다.",

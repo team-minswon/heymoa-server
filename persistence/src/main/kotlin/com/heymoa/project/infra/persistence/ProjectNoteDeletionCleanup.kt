@@ -14,13 +14,14 @@ class ProjectNoteDeletionCleanup(
 ) : NoteDeletionCleanup {
     override fun deleteReferences(noteId: String, projectId: String, requestedBy: String) {
         preservePeople(noteId)
-        // 프로젝트 → 회의 잠금을 잡은 뒤입니다. 늦은 요약 콜백도 같은 프로젝트 잠금에서 직렬화됩니다.
+        // 프로젝트 → 회의 잠금을 잡은 뒤입니다.
         val approved = entityManager.createNativeQuery(
             "SELECT EXISTS (SELECT 1 FROM meeting_approvals WHERE note_id = :noteId)",
             Boolean::class.java,
         ).setParameter("noteId", noteId).singleResult == true
         if (approved) {
-            // 요청 스냅샷에도 삭제할 회의 내용이 있으므로 결과와 요청을 함께 걷습니다.
+            // 요약 생성은 멈췄고 코드도 걷었지만(APP-1541) 표와 옛 행은 남아 있습니다. 요청 스냅샷에도 삭제할 회의 내용이
+            // 있으므로 결과와 요청을 함께 걷습니다. 표를 지우는 마이그레이션이 나가면 이 두 줄도 같이 지웁니다.
             update("DELETE FROM project_concept_summaries WHERE project_id = :projectId", "projectId", projectId)
             update("DELETE FROM project_analysis_requests WHERE project_id = :projectId", "projectId", projectId)
         }

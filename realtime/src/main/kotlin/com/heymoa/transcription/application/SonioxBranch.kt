@@ -1,5 +1,7 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.application.dto.TranscriptionContext
 import com.heymoa.transcription.domain.CaptureContract
@@ -43,6 +45,7 @@ class SonioxBranch(
     private val nanoTime: () -> Long = System::nanoTime,
     private val pollMillis: Long = POLL_MILLIS,
     private val noteId: String = sessionId,
+    private val userId: String? = null,
     /** 연결을 열 때마다 부른다(첫 연결·재연결·재개). 던지면 맥락 없이 연다 — 맥락 때문에 녹음이 안 시작되면 안 된다. */
     private val contextOf: (String) -> TranscriptionContext = { TranscriptionContext.EMPTY },
 ) {
@@ -116,9 +119,13 @@ class SonioxBranch(
     private var trimmedFrom: Long? = null
     private var trimmedTo = 0L
 
-    private val thread = Thread.ofVirtual().name("transcription-soniox-$sessionId").unstarted(::run)
+    private val thread = Thread.ofVirtual().name("transcription-soniox-$sessionId").unstarted { logContext(::run) }
 
     fun start() = thread.start()
+
+    /** 갈래 스레드도 업체 콜백 스레드도 요청 밖이라 MDC 가 비어 있다. 갈래의 줄이 노트 타임라인에 들게 안에서 싣는다. */
+    private fun logContext(block: () -> Unit) =
+        withLogContext(LogContext.NOTE_ID to noteId, LogContext.USER_ID to userId, block = block)
 
     /** 막지 않는다. 끝내는 중이라 안 받았으면 false. */
     fun offer(chunkSeq: Int, captureSamples: Long, audio: ByteArray): Boolean {
@@ -249,7 +256,7 @@ class SonioxBranch(
         val streamId = newStreamId()
         val opened = try {
             client.connect(CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT, meeting) {
-                onProviderEvent(seq, streamId, it)
+                logContext { onProviderEvent(seq, streamId, it) }
             }
         } catch (exception: Exception) {
             metrics.providerConnectFailed()

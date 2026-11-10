@@ -49,7 +49,7 @@ class OutboxEventSaveIT(private val repository: OutboxEventRepository, private v
         }
 
         assertThat(events.stream(OutboxEventSaved::class.java).count()).isEqualTo(1L)
-        assertThat(repository.findOldestPendingCreatedAt()).isNull()
+        assertThat(repository.findOldestOverdueSince(now)).isNull()
         assertThat(saved.id).isNotNull()
     }
 

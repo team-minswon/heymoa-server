@@ -36,7 +36,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-websocket")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("tools.jackson.module:jackson-module-kotlin")
-    // 초대 메일 본문 템플릿 (`resources/templates/email/`)
+    // 메일 본문 템플릿 엔진. 템플릿은 `api/src/main/resources/templates/email/`
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
 
     // ── 외부 에이전트 연결 (MCP, PRO-54) ───────────────────────────────────────────

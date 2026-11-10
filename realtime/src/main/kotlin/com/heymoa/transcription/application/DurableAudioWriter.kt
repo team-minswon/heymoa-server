@@ -1,5 +1,7 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.transcription.domain.ChunkSeqCoverage
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import org.slf4j.LoggerFactory
@@ -26,6 +28,7 @@ import java.util.concurrent.TimeUnit
  */
 class DurableAudioWriter(
     private val noteId: String,
+    private val userId: String,
     private val sessionId: String,
     private val epoch: Int,
     durableThroughSeq: Int,
@@ -60,7 +63,10 @@ class DurableAudioWriter(
         private set
 
     private var retryAtNanos = 0L
-    private val thread = Thread.ofVirtual().name("transcription-durable-$sessionId").unstarted(::run)
+    private val thread = Thread.ofVirtual().name("transcription-durable-$sessionId").unstarted {
+        // 가상 스레드는 MDC 를 물려받지 않는다. 적재 실패 줄이 노트 타임라인에 들게 안에서 싣는다
+        withLogContext(LogContext.NOTE_ID to noteId, LogContext.USER_ID to userId, block = ::run)
+    }
 
     fun start() = thread.start()
 

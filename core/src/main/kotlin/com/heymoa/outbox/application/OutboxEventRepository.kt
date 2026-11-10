@@ -25,8 +25,14 @@ interface OutboxEventRepository {
      */
     fun claimPendingById(id: Long, now: Instant): OutboxEvent?
 
-    /** 아직 안 나간(`PENDING`) 행 중 가장 이른 생성 시각. 백오프 중인 것도 든다 -- 안 나간 것은 안 나간 것이다. */
-    fun findOldestPendingCreatedAt(): Instant?
+    /**
+     * 나갔어야 하는데 아직 안 나간(`PENDING`) 행 중 가장 오래 밀린 것이 **언제부터 밀렸나**. 없으면 null.
+     *
+     * - 한 번도 시도하지 않은 행은 나갈 시각(`nextAttemptAt`)이 지난 것만 세고, 그 시각부터 잰다. 일부러 미뤄 쓴 행(lease 만료 뒤의
+     *   두 번째 정리 등)은 그 시각이 올 때까지 밀린 것이 아니다 -- 생성 시각으로 재면 회의가 끝날 때마다 20분짜리 정체가 찍힌다.
+     * - 한 번이라도 실패한 행은 백오프 중이어도 세고, 생성 시각부터 잰다 -- 안 나간 것은 안 나간 것이다.
+     */
+    fun findOldestOverdueSince(now: Instant): Instant?
 
     fun countFailedByEventType(): Map<String, Long>
 }

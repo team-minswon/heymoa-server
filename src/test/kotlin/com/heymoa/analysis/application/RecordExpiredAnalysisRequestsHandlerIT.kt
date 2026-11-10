@@ -1,9 +1,6 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
-import com.heymoa.project.application.ProjectAnalysisRequestRepository
-import com.heymoa.project.domain.ProjectAnalysisPurpose
-import com.heymoa.project.domain.ProjectAnalysisRequest
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.shared.infra.AnalysisRequestMetrics
 import com.heymoa.support.AbstractIntegrationTest
@@ -20,7 +17,6 @@ import java.time.temporal.ChronoUnit
 class RecordExpiredAnalysisRequestsHandlerIT(
     private val handler: RecordExpiredAnalysisRequestsHandler,
     private val meetings: MeetingAnalysisRequestRepository,
-    private val projects: ProjectAnalysisRequestRepository,
     private val properties: AnalysisProperties,
     private val fixtures: Fixtures,
     private val transactions: PlatformTransactionManager,
@@ -30,17 +26,6 @@ class RecordExpiredAnalysisRequestsHandlerIT(
         val f = fixtures.memberWithNote()
         val meeting = meetings.save(
             MeetingAnalysisRequest.create(TSID.Factory.getTsid().toString(), f.noteId, f.userId, "{}"),
-        )
-        val project = projects.save(
-            ProjectAnalysisRequest.create(
-                TSID.Factory.getTsid().toString(),
-                f.projectId,
-                f.userId,
-                ProjectAnalysisPurpose.CONCEPT_SUMMARY,
-                1,
-                0,
-                "{}",
-            ),
         )
         val answered = meetings.save(
             MeetingAnalysisRequest.create(TSID.Factory.getTsid().toString(), f.noteId, f.userId, "{}")
@@ -53,15 +38,13 @@ class RecordExpiredAnalysisRequestsHandlerIT(
 
         // DB 는 마이크로초까지 저장합니다. 나노초 시계로 만든 시각을 그대로 비교하면 저장 정밀도만큼 어긋납니다
         val first = deadline.plusSeconds(1).truncatedTo(ChronoUnit.MICROS)
-        assertThat(handler.record(first)).isEqualTo(2)
+        assertThat(handler.record(first)).isEqualTo(1)
         assertThat(meetings.findById(meeting.id)?.expiredAt).isEqualTo(first)
-        assertThat(projects.findById(project.id)?.expiredAt).isEqualTo(first)
         assertThat(meetings.findById(answered.id)?.expiredAt).isNull()
 
         // 스케줄러가 다시 돌아도(다른 인스턴스여도) 값은 처음 것 그대로다
         assertThat(handler.record(first.plusSeconds(60))).isZero()
         assertThat(meetings.findById(meeting.id)?.expiredAt).isEqualTo(first)
-        assertThat(projects.findById(project.id)?.expiredAt).isEqualTo(first)
     }
 
     @Test
@@ -88,33 +71,18 @@ class RecordExpiredAnalysisRequestsHandlerIT(
         val rejected = meetings.save(
             MeetingAnalysisRequest.create(TSID.Factory.getTsid().toString(), f.noteId, f.userId, "{}"),
         )
-        val project = projects.save(
-            ProjectAnalysisRequest.create(
-                TSID.Factory.getTsid().toString(),
-                f.projectId,
-                f.userId,
-                ProjectAnalysisPurpose.CONCEPT_SUMMARY,
-                1,
-                0,
-                "{}",
-            ),
-        )
         val late = meeting.createdAt.plus(properties.requestTimeout).plusSeconds(1)
         // 스윕이 후보로 읽었다고 치고, UPDATE 전에 콜백·거절이 커밋된다
         assertThat(meetings.findExpiryCandidateIds(late)).contains(meeting.id, rejected.id)
-        assertThat(projects.findExpiryCandidateIds(late)).contains(project.id)
         meetings.save(meeting.apply { storeCallback(FAILED_CALLBACK, Instant.now()) })
         meetings.save(rejected.apply { reject(late, "{}") })
-        projects.save(project.apply { storeCallback("{}") })
 
         TransactionTemplate(transactions).executeWithoutResult {
             assertThat(meetings.markExpired(meeting.id, late)).isZero()
             assertThat(meetings.markExpired(rejected.id, late)).isZero()
-            assertThat(projects.markExpired(project.id, late)).isZero()
         }
         assertThat(meetings.findById(meeting.id)?.expiredAt).isNull()
         assertThat(meetings.findById(rejected.id)?.expiredAt).isNull()
-        assertThat(projects.findById(project.id)?.expiredAt).isNull()
     }
 
     @Test

@@ -133,7 +133,6 @@ import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
 import com.heymoa.project.application.GetAgentTasksService
 import com.heymoa.project.application.GetMeetingRecordChangesService
 import com.heymoa.project.application.GetNoteDeletionReconnectionService
-import com.heymoa.project.application.GetProjectAnalysisRequestBodyService
 import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.GetProjectMeetingLinksService
@@ -144,14 +143,10 @@ import com.heymoa.project.application.GetProjectsService
 import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.PatchProjectTaskHandler
-import com.heymoa.project.application.ReadProjectConceptSummaryService
 import com.heymoa.project.application.ReceiveNoteDeletionReconnectionService
-import com.heymoa.project.application.ReceiveProjectSummaryCallbackService
 import com.heymoa.project.application.UpdateProjectService
 import com.heymoa.project.application.UpdateProjectTaskService
 import com.heymoa.project.infra.ai.NoteDeletionReconnectionJsonCodec
-import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
-import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
 import com.heymoa.proposal.application.AppendRelationEventsService
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetNoteRelationsService
@@ -336,7 +331,6 @@ import tools.jackson.databind.ObjectMapper
         ChangeMarketingConsentService::class,
         GetMailUnsubscribeService::class,
         UnsubscribeMailService::class,
-        GetProjectAnalysisRequestBodyService::class,
         GetNoteDeletionReconnectionService::class,
         ReceiveNoteDeletionReconnectionService::class,
         GetProjectKnowledgeChangesService::class,
@@ -378,9 +372,7 @@ import tools.jackson.databind.ObjectMapper
         PatchProjectTaskHandler::class,
         PreviewWorkspaceGuestLinkService::class,
         ReadNoteAgendasService::class,
-        ReadProjectConceptSummaryService::class,
         ReceiveMeetingAnalysisCallbackService::class,
-        ReceiveProjectSummaryCallbackService::class,
         RefreshTokensService::class,
         RemoveWorkspaceMemberService::class,
         RenameWorkspaceGuestService::class,
@@ -443,8 +435,6 @@ import tools.jackson.databind.ObjectMapper
     MeetingReviewResponseAssembler::class,
     MeetingAnalysisCallbackReader::class,
     MeetingAnalysisResponseReader::class,
-    ProjectAnalysisCallbackReader::class,
-    ProjectAnalysisResponseReader::class,
     NoteDeletionReconnectionJsonCodec::class,
 )
 abstract class AbstractWebTest {

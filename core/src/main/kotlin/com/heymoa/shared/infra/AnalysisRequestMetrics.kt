@@ -8,17 +8,15 @@ import org.springframework.stereotype.Component
  * [com.heymoa.transcription.application.TranscriptionMetrics]의 주석에 있다.
  *
  * 첫 사건에서 계열이 태어나면 `increase()` 가 그 사건을 못 세므로 기동 때 0 으로 등록한다 (APP-755 와 같은 판단).
- * `kind` 는 회의·프로젝트 둘뿐이다.
+ * `kind` 는 회의 하나다. 프로젝트 요약 생성 경로를 걷으며 `project` 계열은 없앴다(APP-1541).
  */
 @Component
 class AnalysisRequestMetrics {
     private val registry = Metrics.globalRegistry
 
     init {
-        KINDS.forEach {
-            expiredCounter(it).increment(0.0)
-            lateCallbackCounter(it).increment(0.0)
-        }
+        expiredCounter(KIND_MEETING).increment(0.0)
+        lateCallbackCounter(KIND_MEETING).increment(0.0)
         requesterLeftCounter().increment(0.0)
     }
 
@@ -42,7 +40,5 @@ class AnalysisRequestMetrics {
         const val CALLBACK_LATE = "analysis.callback.late"
         const val REQUESTER_LEFT = "analysis.request.requester_left"
         const val KIND_MEETING = "meeting"
-        const val KIND_PROJECT = "project"
-        private val KINDS = listOf(KIND_MEETING, KIND_PROJECT)
     }
 }

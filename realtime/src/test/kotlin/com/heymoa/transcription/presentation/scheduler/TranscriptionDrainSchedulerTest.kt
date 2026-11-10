@@ -48,6 +48,39 @@ class TranscriptionDrainSchedulerTest {
         verify(timeout = 1_000, exactly = 1) { handler.drainAll(any()) }
     }
 
+    // 폴백으로 떨어져도 녹음은 이어진다. 어느 길로 열렸는지가 줄에 없으면 권한이 빠져 매번 폴백이어도 모른다
+    @Test
+    fun `드레인을 연 길을 한 번만 남기고 제어면 길이 열린 뒤의 종료 신호는 다시 남기지 않는다`() {
+        every { metadata.isStopping() } returns true
+        every { metadata.isOutOfLoadBalancer() } returns true
+
+        scheduler.run()
+        scheduler.run()
+        scheduler.onShutdown()
+
+        assertThat(appender.list.map { it.formattedMessage }.filter { it.startsWith("전사 드레인 시작") })
+            .containsExactly("전사 드레인 시작: trigger=control_plane, noticeMs=55000")
+    }
+
+    @Test
+    fun `제어면 신호 없이 종료 신호에서 처음 옮기면 shutdown 으로 남긴다`() {
+        scheduler.onShutdown()
+
+        assertThat(appender.list.map { it.formattedMessage }.filter { it.startsWith("전사 드레인 시작") })
+            .containsExactly("전사 드레인 시작: trigger=shutdown, noticeMs=25000")
+    }
+
+    @Test
+    fun `ALB 조회가 실패해 확인 없이 옮기면 alb_unknown 으로 남긴다`() {
+        every { metadata.isStopping() } returns true
+        every { metadata.isOutOfLoadBalancer() } throws IllegalStateException("권한 없음")
+
+        scheduler.run()
+
+        assertThat(appender.list.map { it.formattedMessage }.filter { it.startsWith("전사 드레인 시작") })
+            .containsExactly("전사 드레인 시작: trigger=alb_unknown, noticeMs=55000")
+    }
+
     // APP-738 제어면은 ALB 가 대상을 빼기 11~32초 전에 STOPPED 가 된다. 그 사이 옮기면 ALB 가 새 소켓을 아직 옛 태스크로 보낸다
     @Test
     fun `제어면이 멈추기로 했어도 ALB 가 아직 나를 보내는 동안은 옮기지 않는다`() {

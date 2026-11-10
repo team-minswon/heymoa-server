@@ -39,6 +39,7 @@ class ReceiveDiarizationResultHandler(
     private val clock: Clock,
     private val productEvent: RecordNoteProductEventHandler,
     private val recordingPurge: RecordingPurgeHandler,
+    private val metrics: DiarizationMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -67,6 +68,8 @@ class ReceiveDiarizationResultHandler(
         val turns = result.output?.diarization
         if (result.succeeded() && turns == null) return false
 
+        // 여기부터는 이 결과로 잡을 종결합니다. 중복·미완 도착은 위에서 걸렀습니다
+        metrics.resultReceived(origin)
         if (!job.keepRawResult(raw, origin, clock.instant())) {
             log.warn("화자 분리 원문 저장 건너뜀: jobId={}, bytes={}, reason=too_large", job.id, raw.toByteArray().size)
         }

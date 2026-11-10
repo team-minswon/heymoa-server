@@ -4,21 +4,10 @@ import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
-import com.heymoa.project.application.ProjectAnalysisRequestRepository
-import com.heymoa.project.application.ProjectConceptSummaryRepository
 import com.heymoa.project.application.ProjectKnowledgeRepository
-import com.heymoa.project.application.ProjectRepository
-import com.heymoa.project.application.ProjectSummaryStatementRepository
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
-import com.heymoa.project.domain.ProjectAnalysisExecution
-import com.heymoa.project.domain.ProjectAnalysisPurpose
-import com.heymoa.project.domain.ProjectAnalysisRequest
-import com.heymoa.project.domain.ProjectConceptSummary
-import com.heymoa.project.domain.ProjectSummaryContent
-import com.heymoa.project.domain.ProjectSummarySection
-import com.heymoa.project.domain.ProjectSummarySourceType
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
@@ -46,12 +35,8 @@ import java.time.Instant
 
 class ProjectKnowledgeControllerApiTest(
     private val fixtures: Fixtures,
-    private val projects: ProjectRepository,
     private val knowledge: ProjectKnowledgeRepository,
     private val reviews: MeetingReviewRepository,
-    private val summaries: ProjectConceptSummaryRepository,
-    private val requests: ProjectAnalysisRequestRepository,
-    private val statements: ProjectSummaryStatementRepository,
     private val segments: TranscriptSegmentRepository,
     private val transactions: PlatformTransactionManager,
 ) : AbstractApiTest() {
@@ -257,112 +242,6 @@ class ProjectKnowledgeControllerApiTest(
         given().header("X-Internal-Token", "test-internal-token")
             .queryParams("workspaceId", other.workspaceId, "requestedBy", other.userId)
             .get(path).then().statusCode(404)
-    }
-
-    @Test
-    fun `요약은 생성과 실패 중에도 이전 성공의 출처와 오래됨을 보존합니다`() {
-        val f = fixtures.memberWithNote()
-        val path = "/internal/v1/projects/${f.projectId}/knowledge/concept-summary"
-        fun get(exportName: String? = null) =
-            given().filter(export(exportName)).header("X-Internal-Token", "test-internal-token")
-                .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId).get(path).then().statusCode(200)
-        get().body("data.status", equalTo("NOT_REQUESTED")).body("data.stale", nullValue())
-        assertThat(summaries.findByProjectId(f.projectId)).isNull()
-        val first = TSID.Factory.getTsid().toString()
-        val second = TSID.Factory.getTsid().toString()
-        val resultVersion = TSID.Factory.getTsid().toString()
-        fun request(id: String, descriptionRevision: Long) = requests.save(
-            ProjectAnalysisRequest.create(
-                id,
-                f.projectId,
-                f.userId,
-                ProjectAnalysisPurpose.CONCEPT_SUMMARY,
-                descriptionRevision,
-                0,
-                "{}",
-            ),
-        )
-        TransactionTemplate(transactions).executeWithoutResult {
-            projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
-            requests.save(
-                request(first, 0).apply {
-                    bindExecution(
-                        ProjectAnalysisExecution(
-                            first,
-                            TSID.Factory.getTsid().toString(),
-                            f.projectId,
-                            "actual-input",
-                            ProjectAnalysisPurpose.CONCEPT_SUMMARY,
-                        ),
-                    )
-                },
-            )
-            statements.saveAll(
-                first,
-                listOf(
-                    ProjectSummaryContent.Statement(
-                        ProjectSummarySection.PURPOSE_SCOPE,
-                        "목적",
-                        "프로젝트 설명",
-                        listOf(
-                            ProjectSummaryContent.Source(
-                                ProjectSummarySourceType.DESCRIPTION,
-                                0,
-                                null,
-                                emptyList(),
-                            ),
-                        ),
-                    ),
-                ),
-            )
-            summaries.save(
-                ProjectConceptSummary.create(f.projectId).apply {
-                    begin(first)
-                    succeed(first, 0, 0, resultVersion, "승인 원본 기준")
-                },
-            )
-        }
-        get().body("data.stale", equalTo(false)).body("data.result.resultVersion", equalTo(resultVersion))
-        TransactionTemplate(transactions).executeWithoutResult {
-            projects.save(
-                requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
-                    .apply { update("프로젝트", "바뀐 설명") },
-            )
-            request(second, 1)
-            summaries.save(requireNotNull(summaries.findByProjectId(f.projectId)).apply { begin(second) })
-        }
-        get().body("data.status", equalTo("GENERATING")).body("data.descriptionRevision", equalTo(1))
-            .body("data.generation.descriptionRevision", equalTo(1)).body("data.result.descriptionRevision", equalTo(0))
-            .body("data.stale", equalTo(true))
-        TransactionTemplate(transactions).executeWithoutResult {
-            projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
-            summaries.save(
-                requireNotNull(summaries.findByProjectId(f.projectId)).apply {
-                    succeed(first, 0, 0, resultVersion, "승인 원본 기준")
-                    fail(second, "MODEL_FAILED")
-                },
-            )
-        }
-        get(
-            "summary-failed",
-        ).body("data.status", equalTo("FAILED")).body("data.generation.errorCode", equalTo("MODEL_FAILED"))
-            .body("data.result.resultVersion", equalTo(resultVersion)).body("data.stale", equalTo(true))
-        val third = TSID.Factory.getTsid().toString()
-        TransactionTemplate(transactions).executeWithoutResult {
-            projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
-            request(third, 1)
-            summaries.save(
-                requireNotNull(summaries.findByProjectId(f.projectId)).apply {
-                    begin(third)
-                    unavailable(third, "근거 부족")
-                },
-            )
-        }
-        get().body("data.status", equalTo("UNAVAILABLE")).body("data.generation.unavailableReason", equalTo("근거 부족"))
-            .body("data.result.resultVersion", equalTo(resultVersion))
-        val other = fixtures.memberWithNote()
-        given().header("X-Internal-Token", "test-internal-token")
-            .queryParams("workspaceId", f.workspaceId, "requestedBy", other.userId).get(path).then().statusCode(404)
     }
 
     private fun export(name: String?): Filter = Filter { request, response, context ->

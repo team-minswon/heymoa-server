@@ -6,6 +6,7 @@ import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.log.StackLogCapture
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.support.mockserver.MockServers
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import okhttp3.mockwebserver.MockResponse
@@ -88,6 +89,22 @@ class RecoverStaleDiarizationJobsServiceIT(
         val request = requireNotNull(MockServers.pyannote.takeRequest())
         assertThat(request.path).isEqualTo("/jobs/p-recover")
         assertThat(request.getHeader("Authorization")).startsWith("Bearer ")
+    }
+
+    @Test
+    fun `조회로 주워 온 결과는 재조회 경로와 성공 종결로 한 번씩 센다`() {
+        submitted("p-recover-metric", clock.instant().minus(Duration.ofHours(2)))
+        enqueue("""{"jobId":"p-recover-metric","status":"succeeded","output":{"diarization":[]}}""")
+
+        MeterCapture().use { capture ->
+            recover()
+
+            assertThat(capture.counter(DiarizationMetrics.RESULT_RECEIVED, "origin", "poll")).isEqualTo(1.0)
+            assertThat(capture.counter(DiarizationMetrics.RESULT_RECEIVED, "origin", "webhook")).isEqualTo(0.0)
+            assertThat(capture.counter(DiarizationMetrics.JOB_CONCLUDED, "outcome", "succeeded")).isEqualTo(1.0)
+            assertThat(capture.counter(DiarizationMetrics.JOB_CONCLUDED, "outcome", "failed")).isEqualTo(0.0)
+        }
+        assertThat(requireNotNull(MockServers.pyannote.takeRequest()).path).isEqualTo("/jobs/p-recover-metric")
     }
 
     @Test

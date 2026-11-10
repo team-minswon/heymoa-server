@@ -6,6 +6,7 @@ import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationSegmentMapping
 import com.heymoa.diarization.domain.DiarizationStage
+import com.heymoa.diarization.presentation.api.PyannoteWebhookController.Companion.MAX_BODY_BYTES
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.log.StackLogCapture
@@ -122,6 +123,31 @@ class PyannoteWebhookControllerApiTest(
 
         post(""" $signed""", sign("${clock.instant().epochSecond}.$signed"), clock.instant().epochSecond.toString())
             .statusCode(401)
+    }
+
+    // 경로가 공개이고 서명은 본문을 다 읽어야 볼 수 있다. 한도가 없으면 인증 없는 요청이 본문만큼 힙을 쓴다
+    @Test
+    fun `한도를 넘는 본문은 서명이 맞아도 읽다가 끊고 413 이다`() {
+        val job = submittedJob("p-huge")
+        val huge = """{"jobId":"p-huge","status":"failed","pad":"${"x".repeat(MAX_BODY_BYTES)}"}"""
+
+        send(huge).statusCode(413)
+
+        assertThat(jobRepository.findByNoteId(job.noteId)?.stage).isEqualTo(DiarizationStage.SUBMITTED)
+    }
+
+    // 서명 검증 전의 헤더는 아무나 채운다. 원문을 실으면 개행·긴 문자열로 로그 줄을 꾸밀 수 있다
+    @Test
+    fun `숫자가 아닌 시각 헤더는 로그에 원문을 남기지 않는다`() {
+        val forged = "1700000000 userId=forged"
+
+        StackLogCapture(PyannoteWebhookController::class).use { logs ->
+            post(failedBody("p-forged"), signature = "aGVsbG8=", timestamp = forged).statusCode(401)
+
+            val rendered = logs.rendered()
+            assertThat(rendered).contains("timestamp=형식오류")
+            assertThat(rendered).doesNotContain("forged")
+        }
     }
 
     @Test

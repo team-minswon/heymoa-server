@@ -28,8 +28,7 @@ class AgentChatTurnRepositoryImpl(private val jpaRepository: AgentChatTurnJpaRep
     override fun findLatestByChatId(chatId: String): AgentChatTurn? =
         jpaRepository.findFirstByChatIdOrderByCreatedAtDescIdDesc(chatId)?.toDomain()
 
-    override fun findAllLive(): List<AgentChatTurn> =
-        jpaRepository.findAllByStatusIn(AgentChatTurnStatus.LIVE).map { it.toDomain() }
+    override fun findAllLive(): List<AgentChatTurn> = jpaRepository.findAllLive().map { it.toDomain() }
 
     override fun findByIdForUpdate(id: String): AgentChatTurn? = jpaRepository.findForUpdate(id)?.toDomain()
 

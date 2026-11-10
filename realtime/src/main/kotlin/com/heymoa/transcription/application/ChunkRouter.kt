@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 internal class ChunkRouter(
     attached: AttachedTranscriptionSession,
+    private val userId: String,
     /** 브라우저가 이 다음 번호부터 다시 보낸다. */
     private val durableThroughAtAttach: Int,
     private val reconcile: Thread,
@@ -37,6 +38,7 @@ internal class ChunkRouter(
 ) {
     private val log = LoggerFactory.getLogger(TranscriptionStreamHandler::class.java)
     private val sessionId = attached.sessionId
+    private val noteId = attached.noteId
     private val epoch = attached.epoch
     private val noteOffsetMs = attached.noteOffsetMs
     private val transcribedThroughMs = attached.transcribedThroughMs
@@ -126,7 +128,7 @@ internal class ChunkRouter(
                 highestBeforeResume = highestChunkSeq
                 checkingOwner = true
             }
-            Thread.ofVirtual().name("transcription-resume-$sessionId").start { onResume(idleMs) }
+            startSessionThread("transcription-resume-$sessionId", noteId, userId) { onResume(idleMs) }
         }
         if (received.covers(chunkSeq)) return false
         received.add(chunkSeq, chunkSeq)
@@ -215,7 +217,7 @@ internal class ChunkRouter(
     /** 대조가 끝난 뒤(성공·실패 모두) 원점을 정하고 든 조각을 받은 순서대로 가른다. */
     private fun startOriginResolver() {
         if (!resolvingOrigin.compareAndSet(false, true)) return
-        Thread.ofVirtual().name("transcription-origin-$sessionId").start {
+        startSessionThread("transcription-origin-$sessionId", noteId, userId) {
             reconcile.join()
             val rowOrigin = try {
                 audioIngestHandler.captureOriginSamples(sessionId)
@@ -244,7 +246,7 @@ internal class ChunkRouter(
                 // 정할 것이 없던 사이에 조각이 들었다. 그 조각으로 다시 정한다
                 if (origin == null && awaitingOrigin.isNotEmpty()) {
                     startOriginResolver()
-                    return@start
+                    return@startSessionThread
                 }
                 captureOriginSamples = origin
                 originPending = false

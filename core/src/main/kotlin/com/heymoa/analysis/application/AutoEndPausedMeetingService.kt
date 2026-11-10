@@ -12,10 +12,12 @@ import com.heymoa.note.domain.AutoEndStatus
 import com.heymoa.note.domain.FollowupMail
 import com.heymoa.note.domain.FollowupMailStatus
 import com.heymoa.note.domain.PausedMeetingFollowup
+import com.heymoa.shared.application.LogContext
 import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.afterCommit
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.MeetingFollowupMetrics
 import com.heymoa.shared.infra.MeetingFollowupProperties
 import org.slf4j.LoggerFactory
@@ -69,7 +71,11 @@ class AutoEndPausedMeetingService(
         val failures = mutableSetOf<String>()
         followups.findDueAutoEnds(now, properties.autoEndPerTick).forEach { ref ->
             // 커밋이 끝난 뒤에 센다 — execute 가 돌아왔으면 커밋된 것이다
-            runCatching { transactionTemplate.execute { endOne(ref, flag, now) } }
+            runCatching {
+                withLogContext(LogContext.NOTE_ID to ref.noteId) {
+                    transactionTemplate.execute { endOne(ref, flag, now) }
+                }
+            }
                 .onSuccess { if (it == true) ended++ }
                 .onFailure {
                     val key = "${ref.id}:${it.javaClass.simpleName}"

@@ -50,6 +50,10 @@ class TranscriptionDrainScheduler(
     @Volatile
     private var announcedDraining = false
 
+    /** 드레인이 어느 길로 시작됐는지 한 번만 남긴다. 제어면 길이 한 번이라도 열렸으면 종료 신호는 폴백이 아니다. */
+    @Volatile
+    private var drainTriggerLogged = false
+
     @Scheduled(fixedDelayString = "PT5S")
     fun run() {
         val stopping = runCatching { metadata.isStopping() }
@@ -66,6 +70,7 @@ class TranscriptionDrainScheduler(
             announcedDraining = true
             events.publishEvent(LoadBalancerDrainingEvent)
         }
+        logDrainTrigger(exit.trigger, CONTROL_PLANE_NOTICE)
         // 옮긴 뒤 밀린 행·발화를 DB 에 쓰는 데는 마감이 없다. 공용 스케줄러 스레드를 거기 묶지 않는다. 두 번째부터는 곧바로 끝난다
         Thread.ofVirtual().name("transcription-drain").start {
             streamHandler.drainAll(CONTROL_PLANE_NOTICE)
@@ -86,7 +91,21 @@ class TranscriptionDrainScheduler(
     }
 
     /** 녹음은 셋 다에서 옮긴다. 노트 토픽·채팅을 먼저 닫는 것은 [CONFIRMED] 에서만이다. */
-    private enum class AlbExit { CONFIRMED, UNKNOWN, TIMED_OUT }
+    private enum class AlbExit(val trigger: String) {
+        CONFIRMED("control_plane"),
+        UNKNOWN("alb_unknown"),
+        TIMED_OUT("alb_timeout"),
+    }
+
+    /**
+     * 드레인을 연 길을 남긴다. `control_plane` 이 정상이고 나머지는 폴백이다 — ALB 조회 권한이 빠지거나 제어면 감지를 통째로 놓쳐
+     * 매번 폴백으로 가도 녹음은 이어지므로, 이 줄이 없으면 그 사실이 어디에도 안 보인다.
+     */
+    private fun logDrainTrigger(trigger: String, notice: Duration) {
+        if (drainTriggerLogged) return
+        drainTriggerLogged = true
+        log.info("전사 드레인 시작: trigger={}, noticeMs={}", trigger, notice.toMillis())
+    }
 
     private fun warnAlbOnce(message: String, vararg args: Any) {
         if (warnedAlb) return
@@ -98,10 +117,14 @@ class TranscriptionDrainScheduler(
     @Order(Ordered.LOWEST_PRECEDENCE)
     @EventListener(ContextClosedEvent::class)
     fun onShutdown() {
+        logDrainTrigger(SHUTDOWN_TRIGGER, STOP_NOTICE)
         streamHandler.drainAll(STOP_NOTICE)
     }
 
     private companion object {
+        /** 제어면 신호 없이 종료 신호(SIGTERM)에서 처음 옮긴다. ECS 에서는 감지를 놓쳤다는 뜻이다. */
+        const val SHUTDOWN_TRIGGER = "shutdown"
+
         /** 제어면 `STOPPED` 뒤 ALB draining 까지 최대 32초 + 여유. 넘겨 옮겨도 ALB 가 끊기까지 55초 넘게 남는다. */
         val ALB_WAIT: Duration = Duration.ofSeconds(40)
 

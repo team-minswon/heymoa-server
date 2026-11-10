@@ -7,7 +7,7 @@ import com.heymoa.agentchat.domain.AgentApprovalExecution
 import com.heymoa.agentchat.domain.AgentScopeTarget
 import com.heymoa.agentchat.domain.AgentWriteOperation
 import com.heymoa.agentchat.domain.ToolApproval
-import com.heymoa.common.presentation.api.GlobalExceptionHandler
+import com.heymoa.common.presentation.api.errorTypeOf
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.shared.domain.BaseException
 import jakarta.servlet.http.HttpServletRequest
@@ -41,7 +41,6 @@ class AgentApiAspect(
     private val runner: AgentWriteRunner,
     private val mapper: JsonMapper,
     private val metrics: AgentApiMetrics,
-    private val exceptionHandler: GlobalExceptionHandler,
 ) {
     @Around(value = "@annotation(read)", argNames = "joinPoint,read")
     fun guardRead(joinPoint: ProceedingJoinPoint, read: AgentRead): Any? {
@@ -105,7 +104,7 @@ class AgentApiAspect(
         } catch (e: Exception) {
             metrics.writeFinished(
                 operation,
-                if (e is BaseException) exceptionHandler.errorTypeOf(e).name else AgentApiMetrics.ERROR,
+                if (e is BaseException) errorTypeOf(e).name else AgentApiMetrics.ERROR,
             )
             throw e
         }

@@ -9,7 +9,9 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.mockk.Runs
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import java.time.Clock
 import java.time.Instant
@@ -37,7 +39,7 @@ class PublishOutboxHandlerTest :
                 }
                 // 모델은 같은 인스턴스를 돌려받는 것으로 충분하다(저장 반영은 영속 시험이 본다)
                 every { save(any()) } answers { firstArg() }
-                every { findOldestPendingCreatedAt() } answers
+                every { findOldestOverdueSince(any()) } answers
                     { t0.takeIf { event.status == OutboxEventStatus.PENDING } }
                 every { countFailedByEventType() } answers {
                     if (event.status == OutboxEventStatus.FAILED) mapOf(type to 1L) else emptyMap()
@@ -49,7 +51,8 @@ class PublishOutboxHandlerTest :
                 override fun dispatch(event: OutboxEvent) = sends.removeFirst()()
             }
             val metrics = OutboxMetrics(clock)
-            fun handler(at: Instant) = PublishOutboxHandler(repository, listOf(dispatcher), clockAt(at), metrics)
+            fun handler(at: Instant) =
+                PublishOutboxHandler(repository, listOf(dispatcher), emptyList(), clockAt(at), metrics)
         }
 
         it("기동하면 실패·재발행 카운터를 0 으로 내고 최오래 나이 게이지를 낸다") {
@@ -168,8 +171,8 @@ class PublishOutboxHandlerTest :
         it("디스패처가 없는 이벤트는 재시도로 세지 않고 미뤘다가 아는 인스턴스가 집어 보낸다") {
             val fixture = Fixture(clockAt(t0), mutableListOf({}))
 
-            PublishOutboxHandler(fixture.repository, emptyList(), clockAt(t0), fixture.metrics).publishNext() shouldBe
-                true
+            PublishOutboxHandler(fixture.repository, emptyList(), emptyList(), clockAt(t0), fixture.metrics)
+                .publishNext() shouldBe true
 
             fixture.event.status shouldBe OutboxEventStatus.PENDING
             fixture.event.retryCount shouldBe 0
@@ -186,6 +189,34 @@ class PublishOutboxHandlerTest :
                 PublishOutboxHandler(
                     fixture.repository,
                     listOf(fixture.dispatcher, fixture.dispatcher),
+                    emptyList(),
+                    clockAt(t0),
+                    fixture.metrics,
+                )
+            }
+        }
+
+        it("큐로 넘기는 표의 줄을 그 목적지로 보내고 디스패처와 eventType 이 겹치면 기동에서 실패한다") {
+            val fixture = Fixture(clockAt(t0), mutableListOf())
+            val sent = mutableListOf<ProduceMessageCommand>()
+            val producer = mockk<MessageProducer> { every { send(capture(sent)) } just Runs }
+            val routes = OutboxQueueRoutes(producer, type to Destination.AI)
+            val saved = OutboxEvent.restore(
+                7L, type, null, "N-1", emptyMap(), OutboxEventStatus.PENDING, 0, null, t0, null, t0, t0,
+            )
+            every { fixture.repository.claimPending(any(), 1) } returns listOf(saved)
+
+            PublishOutboxHandler(fixture.repository, emptyList(), listOf(routes), clockAt(t0), fixture.metrics)
+                .publishNext() shouldBe true
+
+            sent.single().destination shouldBe Destination.AI
+            sent.single().message.eventId shouldBe 7L
+            saved.status shouldBe OutboxEventStatus.PUBLISHED
+            shouldThrow<IllegalArgumentException> {
+                PublishOutboxHandler(
+                    fixture.repository,
+                    listOf(fixture.dispatcher),
+                    listOf(routes),
                     clockAt(t0),
                     fixture.metrics,
                 )

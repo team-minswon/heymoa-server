@@ -18,8 +18,18 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurnEntity, String
         statuses: Collection<AgentChatTurnStatus>,
     ): List<AgentChatTurnEntity>
 
-    /** `uq_agent_chat_turns_live` 의 조건과 같은 집합을 넘기면 그 부분 인덱스를 탄다. */
-    fun findAllByStatusIn(statuses: Collection<AgentChatTurnStatus>): List<AgentChatTurnEntity>
+    /**
+     * 워치독이 1초마다 부른다. **상태를 리터럴로 적는다** — 바인드 값으로 넘기면 준비된 문장이 일반 계획으로 굳을 때
+     * 부분 인덱스 `uq_agent_chat_turns_live` 의 조건을 증명하지 못해, 턴이 쌓일수록 느려지는 전체 스캔이 된다(운영에서
+     * 이 표의 순차 스캔이 초당 한 번꼴로 쌓였다). [AgentChatTurnStatus.LIVE] 와 갈리지 않는지는
+     * `AgentChatTurnRepositoryIT` 가 모든 상태로 맞대어 본다.
+     */
+    @Query(
+        "select t from AgentChatTurnEntity t where t.status in (" +
+            "com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS, " +
+            "com.heymoa.agentchat.domain.AgentChatTurnStatus.WAITING_APPROVAL)",
+    )
+    fun findAllLive(): List<AgentChatTurnEntity>
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from AgentChatTurnEntity t where t.id = :id")

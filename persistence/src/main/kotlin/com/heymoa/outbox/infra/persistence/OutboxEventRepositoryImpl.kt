@@ -50,7 +50,7 @@ class OutboxEventRepositoryImpl(
     override fun claimPendingById(id: Long, now: Instant): OutboxEvent? =
         jpa.claimPendingId(id, now).firstOrNull()?.let { jpa.findByIdOrNull(it) }?.toDomain()
 
-    override fun findOldestPendingCreatedAt(): Instant? = jpa.findOldestPendingCreatedAt()
+    override fun findOldestOverdueSince(now: Instant): Instant? = jpa.findOldestOverdueSince(now)
 
     override fun countFailedByEventType(): Map<String, Long> =
         jpa.countFailedByEventType().associate { it.eventType to it.amount }

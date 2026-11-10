@@ -1,5 +1,7 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.LeaseState
@@ -110,6 +112,7 @@ internal class TranscriptionAttachment(
     val durable = if (context.audioIngestHandler.enabled) {
         DurableAudioWriter(
             noteId,
+            userId,
             sessionId,
             epoch,
             durableThroughAtAttach,
@@ -133,11 +136,13 @@ internal class TranscriptionAttachment(
         this,
         pollMillis = waits.poll.toMillis(),
         noteId = noteId,
+        userId = userId,
         contextOf = context.transcriptionContext::contextOf,
     )
 
     val chunks = ChunkRouter(
         attached,
+        userId,
         durableThroughAtAttach,
         reconcile,
         branch,
@@ -194,6 +199,15 @@ internal class TranscriptionAttachment(
 
     /** 끝내는 길은 하나만 탄다. */
     fun claim(): Boolean = claimed.compareAndSet(false, true)
+
+    /**
+     * 세션 생애 줄(완료·봉인·종료)은 sessionId 만 적는다. 처리 동안 noteId·userId 를 MDC 에 실어 노트·사용자 타임라인에 묶는다
+     * (APP-1362).
+     */
+    fun <T> logContext(block: () -> T): T =
+        withLogContext(LogContext.NOTE_ID to noteId, LogContext.USER_ID to userId, block = block)
+
+    fun startLogged(name: String, block: () -> Unit): Thread = startSessionThread(name, noteId, userId, block)
 
     /**
      * 조각이 최근에 왔거나 stop·드레인이 도는 동안만 리스를 민다(stop 은 조각 없이 돈다). 망이 먹통이면 소켓은 하트비트로 끊길
@@ -349,6 +363,15 @@ internal class TranscriptionAttachment(
         utterances.drain(if (meetingAxisTokens) SAME_AXIS else toMeetingMs)
     }
 }
+
+/**
+ * 한 세션을 위해 도는 가상 스레드를 띄운다. 가상 스레드는 MDC 를 물려받지 않아 스레드 안에서 noteId·userId 를 다시 싣는다 — 안 실으면
+ * 갈래·적재·넘기기 스레드의 줄이 노트 타임라인에서 빠진다(APP-1537).
+ */
+internal fun startSessionThread(name: String, noteId: String, userId: String?, block: () -> Unit): Thread =
+    Thread.ofVirtual().name(name).start {
+        withLogContext(LogContext.NOTE_ID to noteId, LogContext.USER_ID to userId, block = block)
+    }
 
 /** 이미 회의 축인 토큰의 시계. */
 internal val SAME_AXIS: (Long) -> Long = { it }
