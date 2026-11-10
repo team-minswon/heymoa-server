@@ -7,8 +7,8 @@ metadata:
 
 # PR을 올리고 병합하는 절차
 
-heymoa-web과 달리 **이 레포는 PR로 병합합니다.** CI는 2026-09-01에 되살아났습니다(APP-532) —
-PR과 `dev`·`main` push에서 `spotlessCheck build`가 돕니다. 그래도 로컬에서 먼저 돌리세요.
+heymoa-web과 달리 **이 레포는 PR로 병합합니다.** CI는 PR과 `dev`·`main` push에서
+`spotlessCheck`를 돌고, 테스트는 `CI_TESTS=true`일 때만 돕니다(평소엔 `bootJar`, 정본은 `.github/workflows/ci.yml`). 그래서 로컬에서 먼저 돌리세요.
 CI는 그물이지 게이트가 아닙니다.
 
 ## 브랜치와 커밋

@@ -72,7 +72,7 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 
 조립 모듈(루트) `src/test/`에 남는 것은 아래입니다.
 
-- `AbstractIntegrationTest`·`AbstractApiTest`·`AbstractAcceptanceTest`·`AbstractWebTest`를 쓰는 통합·API·인수·`DocsTest`. **영속 계층 통합 테스트(`infra/persistence` 아래 전부)도 여기입니다** — 영속 모듈은 api·realtime을 못 보고, 영속 전용 컨텍스트를 두면 컨텍스트가 늘어납니다
+- `AbstractIntegrationTest`·`AbstractApiTest`·`AbstractAcceptanceTest`를 쓰는 통합·API·인수. (`AbstractWebTest` 슬라이스와 `*DocsTest`는 `api` 모듈 소속입니다.) **영속 계층 통합 테스트(`infra/persistence` 아래 전부)도 여기입니다** — 영속 모듈은 api·realtime을 못 보고, 영속 전용 컨텍스트를 두면 컨텍스트가 늘어납니다
 - 여러 모듈의 소스·설정·계약 파일을 읽는 테스트(`PackageLayoutTest`·`ApplicationYamlTest`·`BaseExceptionMappingTest`·경계 규칙 테스트). 계약을 만들거나 읽는 테스트(`*DocsTest`·`AsyncApi*`)는 이미 `api`·`realtime` 으로 옮겨져 있습니다
 - 대상이 `api`·`realtime`에 있는 옛 단위 테스트 — 모듈 이동 때 소스만 옮겨졌고 이 테스트들은 루트에 남았습니다. 새로 쓰는 단위 테스트는 대상 모듈의 `src/test/`에 둡니다
 - 클래스패스 전체를 전제하는 테스트(`OutboundHttpClientFactoryTest`는 Apache 클라이언트가 실행 클래스패스에 있어야 의미가 있습니다)
@@ -201,8 +201,8 @@ HTTP 버전 협상과 커넥션, 실제 직렬화를 원리적으로 못 봅니�
 
 ## 무엇이 보이고 무엇이 안 보이나
 
-CI는 2026-09-01에 되살아났습니다(APP-532) — PR과 `dev`·`main` push에서 `spotlessCheck build`가
-돕니다. **그것이 아래를 덮어주지는 않습니다.**
+CI는 PR과 `dev`·`main` push에서 `spotlessCheck`를 돌지만 테스트는 저장소 변수 `CI_TESTS=true`일 때만
+돌고 평소엔 `bootJar`만 만듭니다(동작은 `.github/workflows/ci.yml`이 정본). **그것이 아래를 덮어주지는 않습니다.**
 
 spotless target은 `src/**/*.kt`와 `*.gradle.kts`, 그리고 `build-logic/`(규약 플러그인)뿐입니다. 아래는 **어떤 도구도 안 봅니다.**
 
@@ -276,5 +276,5 @@ Querydsl KSP 생성물은 `annotatedBy("com.querydsl.core.annotations.Generated"
 ./gradlew spotlessCheck build
 ```
 
-ktlint가 `build`를 게이트합니다. CI가 PR에서 같은 것을 돌지만(APP-532) **먼저 로컬에서
-돌리세요** — CI가 잡으면 이미 올린 뒤이고, 되돌리는 커밋이 하나 더 남습니다.
+ktlint가 `build`를 게이트합니다. CI는 평소 테스트를 돌지 않으니 **로컬이 유일한 테스트입니다.**
+먼저 로컬에서 돌리세요 — CI가 잡으면 이미 올린 뒤이고, 되돌리는 커밋이 하나 더 남습니다.

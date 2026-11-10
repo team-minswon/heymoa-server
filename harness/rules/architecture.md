@@ -61,6 +61,8 @@ Service → Handler → Repository/Infra
 **강한 규칙** — `Service → Service` 직접 호출은 두지 않습니다. 순환 참조가 생기고 결합도가
 올라갑니다.
 
+도메인 층 순서(`LAYER_ORDER`)와 한 단위로 묶는 도메인(`UNITS`)의 원본은 [`BoundaryRuleTest.kt`](../../src/test/kotlin/com/heymoa/support/BoundaryRuleTest.kt)입니다 — 여기 옮겨 적지 않습니다.
+
 감지기는 테스트입니다. `PackageLayoutTest`가 Service → Service 주입을 소스에서 읽어 잡고,
 `BoundaryRuleTest`가 **도메인 사이** import를 같은 방식으로 지킵니다 — 층 순서를 거스르는 후방
 import, 도메인 순환, **영속 모듈 밖**의 허용 목록 밖 새 엔티티 선언입니다(영속 모듈에 두는 것은 막지 않습니다).

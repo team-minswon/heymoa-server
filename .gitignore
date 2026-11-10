@@ -58,3 +58,8 @@ out/
 
 # JVM 힙 덤프. gradle 이 Metaspace 로 죽으면 수백 MB 짜리가 루트에 떨어진다
 *.hprof
+
+### Python / 에이전트 도구 산출물 ###
+__pycache__/
+*.pyc
+.playwright-mcp/
