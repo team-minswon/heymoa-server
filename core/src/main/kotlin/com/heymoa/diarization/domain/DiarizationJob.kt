@@ -1,5 +1,6 @@
 package com.heymoa.diarization.domain
 
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -36,6 +37,9 @@ class DiarizationJob private constructor(
     rawResultOrigin: String?,
     rawResultAt: Instant?,
     mappings: Lazy<List<DiarizationSegmentMapping>>,
+    /** 행의 감사 시각입니다. 저장 전에는 null 이고 저장소가 되살린 모델에만 있습니다. */
+    val createdAt: Instant? = null,
+    val updatedAt: Instant? = null,
 ) {
     var stage: DiarizationStage = stage
         private set
@@ -223,6 +227,19 @@ class DiarizationJob private constructor(
 
     enum class Interruption { RELEASED, FAILED, NOT_OWNER }
 
+    /**
+     * 처음 집힌 잡이 만들어진 뒤 [now] 까지 기다린 시간입니다. 다시 집힌 잡(반납·lease 만료)과 저장 전 잡은 null 입니다.
+     * **집은 직후, 그 트랜잭션이 flush 하기 전의 모델에서만 맞습니다** — 감사 시각이 아직 집기 전 값입니다.
+     *
+     * shortcut: 첫 집음을 「수정 시각 = 생성 시각」으로 판정합니다(집기·반납·마감은 모두 행을 고쳐 수정 시각을 옮깁니다).
+     * 집기 전에 잡 행을 고치는 경로가 생기면 첫 집음 시각 열을 따로 둬야 합니다.
+     */
+    fun firstClaimWait(now: Instant): Duration? {
+        val created = createdAt ?: return null
+        if (updatedAt != created) return null
+        return Duration.between(created, now).coerceAtLeast(Duration.ZERO)
+    }
+
     /** 이미 결과를 받은 잡인가. webhook 이 두 번 와도 turn 을 다시 안 쓰게 가른다. */
     fun hasResult(): Boolean = outcome != null
 
@@ -273,10 +290,12 @@ class DiarizationJob private constructor(
             rawResultOrigin: String?,
             rawResultAt: Instant?,
             mappings: () -> List<DiarizationSegmentMapping>,
+            createdAt: Instant? = null,
+            updatedAt: Instant? = null,
         ): DiarizationJob = DiarizationJob(
             id, noteId, participantCount, stage, outcome, mergedS3Key, mergedSamples, mergedResampled,
             providerJobId, submittedAt, leaseOwner, leaseExpiresAt, failureReason, mappedAt,
-            rawResult, rawResultOrigin, rawResultAt, lazy(mappings),
+            rawResult, rawResultOrigin, rawResultAt, lazy(mappings), createdAt, updatedAt,
         )
     }
 }

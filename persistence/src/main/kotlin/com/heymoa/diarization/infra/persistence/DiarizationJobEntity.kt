@@ -146,6 +146,8 @@ class DiarizationJobEntity private constructor(
         rawResultAt = rawResultAt,
         // 컬렉션을 지금 읽지 않는다. 모델이 처음 읽을 때(트랜잭션 안) 한 문장으로 싣는다
         mappings = { mappings.map { it.toDomain() } },
+        createdAt = createdAt,
+        updatedAt = updatedAt,
     )
 
     companion object {

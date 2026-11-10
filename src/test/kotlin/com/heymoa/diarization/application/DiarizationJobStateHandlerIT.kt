@@ -9,6 +9,7 @@ import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import jakarta.persistence.EntityManager
 import org.assertj.core.api.Assertions.assertThat
@@ -214,6 +215,26 @@ class DiarizationJobStateHandlerIT(
         handler.releaseLease(claimed.jobId, claimed.owner)
 
         assertThat(handler.claim()?.jobId).isEqualTo(job.id)
+    }
+
+    /**
+     * SLI ① 「잡 생성 → 집음」은 줄을 선 시간이다. 반납한 잡을 다시 집을 때마다 세면 업체 장애로 반납이 되풀이되는 동안
+     * 앞선 조립 시간이 섞인 표본이 쌓여 SLI 가 줄과 무관하게 무너진다.
+     */
+    @Test
+    fun `잡 생성부터 집음까지는 처음 집을 때만 세고 놓았다 다시 집은 것은 세지 않는다`() {
+        MeterCapture().use { capture ->
+            readyJob()
+            val claimed = requireNotNull(handler.claim())
+            assertThat(capture.counter(DiarizationMetrics.JOB_CLAIMED)).isEqualTo(1.0)
+            assertThat(capture.timerCount(DiarizationMetrics.JOB_CLAIM_WAIT)).isEqualTo(1L)
+
+            handler.releaseLease(claimed.jobId, claimed.owner)
+            requireNotNull(handler.claim())
+
+            assertThat(capture.counter(DiarizationMetrics.JOB_CLAIMED)).isEqualTo(1.0)
+            assertThat(capture.timerCount(DiarizationMetrics.JOB_CLAIM_WAIT)).isEqualTo(1L)
+        }
     }
 
     /**

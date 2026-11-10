@@ -767,6 +767,17 @@ count by (__name__) ({__name__=~"transcription_.*|agentchat_.*", job="heymoa/hey
 | `outbox_pending_oldest_age_seconds` | 없음 | 안 나간 행 중 가장 오래된 것의 나이. poller 가 멈추면 계속 자란다 |
 | `outbox_send_duration` | `event_type` `outcome` | 디스패처 호출 소요. 표본이 있어야 계열이 생긴다 |
 
+### 화자 분리 SLI (APP-1538)
+
+SLO 의 정본은 docs repo `projects/PRO-51-…/docs/slo-전체.md` 「④ 회의 종료 뒤 화자 분리」다. 카운터는 0 선등록이고 커밋 뒤에만 센다.
+
+| 계측 | 태그 | 볼 것 |
+|---|---|---|
+| `diarization_job_claimed_total` | `slo`(`met`·`missed`) | SLI ① 잡 생성 → 첫 집음이 15초 안인가. `met` 비율 ≥ 95%. 다시 집힌 잡은 안 센다 |
+| `diarization_job_claim_wait` | 없음 | SLI ① 의 기다린 시간. 표본이 있어야 계열이 생긴다 |
+| `diarization_job_concluded_total` | `outcome`(`succeeded`·`failed`) | SLI ② 결과가 난 비율. `succeeded` 에는 소리가 없어 건너뛴 회의도 들어간다 |
+| `diarization_result_received_total` | `origin`(`webhook`·`poll`·`other`) | `poll` 비율이 오르면 webhook 이 새고 있다 |
+
 ### 비용과 한도
 
 무료 티어는 **활성 시리즈 10k**이고 넘으면 초과분이 **조용히 버려진다.** 알림이 없어 나중에

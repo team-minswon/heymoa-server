@@ -27,6 +27,7 @@ class RecordingPurgeHandler(
     private val outboxEvents: OutboxEventRepository,
     private val properties: DiarizationProperties,
     private val clock: Clock,
+    private val metrics: DiarizationMetrics,
 ) {
     /**
      * 종결 전이 직후 부른다. 행을 둘 쓴다 — 지금 하나, lease 만료 뒤 하나.
@@ -36,6 +37,8 @@ class RecordingPurgeHandler(
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun concluded(job: DiarizationJob) {
+        // 종결 전이가 모두 여기를 지납니다. 잡 결과를 세는 자리도 이 한 곳입니다 (APP-1538)
+        metrics.concluded(job)
         outboxEvents.save(event(job, Cause.CONCLUDED))
         outboxEvents.save(
             event(job, Cause.CONCLUDED).also {

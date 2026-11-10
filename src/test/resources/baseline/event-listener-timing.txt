@@ -103,6 +103,10 @@ afterCommit | UserEventHints#publishAfterCommit | tx=UNDECLARED(헬퍼 계약 - 
 afterCommit | TranscriptionMetrics#reattachAbandoned | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | TranscriptionMetrics#sessionInterrupted | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | TranscriptionMetrics#sessionSealed | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+# 화자 분리 SLI 카운터(APP-1538)는 커밋된 집음·종결·수신만 셉니다. 롤백되면 같은 사건이 다시 일어나 그때 셉니다.
+afterCommit | DiarizationMetrics#claimed | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | DiarizationMetrics#concluded | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
+afterCommit | DiarizationMetrics#resultReceived | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | StartTranscriptionSessionService#start | tx=UNDECLARED(TransactionTemplate 안 - 커밋 뒤 롤백이면 안 돔, 운영 알림 로그라 되돌릴 것이 없고 실패는 삼킴)
 afterCommit | AutoEndPausedMeetingService#endOne | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
 afterCommit | AutoEndPausedMeetingService#endOne | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
