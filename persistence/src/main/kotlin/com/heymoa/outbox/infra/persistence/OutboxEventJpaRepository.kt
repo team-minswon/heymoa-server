@@ -38,9 +38,11 @@ interface OutboxEventJpaRepository : JpaRepository<OutboxEventEntity, Long> {
 
     /** enum 을 리터럴로 둔다 -- SQL 에 `'PENDING'` 이 박혀야 부분 인덱스 `idx_outbox_events_pending` 을 탄다. */
     @Query(
-        "SELECT MIN(e.createdAt) FROM OutboxEventEntity e WHERE e.status = com.heymoa.outbox.domain.OutboxEventStatus.PENDING",
+        "SELECT MIN(CASE WHEN e.retryCount = 0 THEN e.nextAttemptAt ELSE e.createdAt END) FROM OutboxEventEntity e " +
+            "WHERE e.status = com.heymoa.outbox.domain.OutboxEventStatus.PENDING " +
+            "AND (e.retryCount > 0 OR e.nextAttemptAt <= :now)",
     )
-    fun findOldestPendingCreatedAt(): Instant?
+    fun findOldestOverdueSince(@Param("now") now: Instant): Instant?
 
     @Query(
         "SELECT e.eventType AS eventType, COUNT(e) AS amount FROM OutboxEventEntity e " +

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.transaction.IllegalTransactionStateException
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -135,25 +136,52 @@ class OutboxEventRepositoryIT(
      * 없으면 둘째는 **막혀서 기다리다 타임아웃**하거나 같은 행을 준다.
      */
     @Test
-    fun `아직 안 나간 행 중 가장 이른 생성 시각을 준다`() {
-        assertThat(repository.findOldestPendingCreatedAt()).isNull()
+    fun `밀린 행 중 가장 오래된 것이 밀리기 시작한 시각을 주고 나간 행은 뺀다`() {
+        assertThat(repository.findOldestOverdueSince(Instant.now())).isNull()
         val first = save("AGG0000000001")
         val second = save("AGG0000000002")
-        val secondCreatedAt = inTx { repository.claimPendingById(second, Instant.now())!!.createdAt }
+        val secondDueAt = inTx { repository.claimPendingById(second, Instant.now())!!.nextAttemptAt }
 
         inTx {
             repository.claimPendingById(first, Instant.now())!!.apply { markPublished(Instant.now()) }
                 .let(repository::save)
         }
 
-        // 나간 행은 빠진다 -- 남은 것의 생성 시각이다
-        assertThat(repository.findOldestPendingCreatedAt()).isEqualTo(secondCreatedAt)
+        // 나간 행은 빠진다 -- 남은 것이 나갈 수 있게 된 시각이다
+        assertThat(repository.findOldestOverdueSince(Instant.now())).isEqualTo(secondDueAt)
 
         inTx {
             repository.claimPendingById(second, Instant.now())!!.apply { markPublished(Instant.now()) }
                 .let(repository::save)
         }
-        assertThat(repository.findOldestPendingCreatedAt()).isNull()
+        assertThat(repository.findOldestOverdueSince(Instant.now())).isNull()
+    }
+
+    // 정리 행은 lease 만료 뒤에 한 번 더 지우려고 미뤄서 쓴다. 생성 시각으로 재면 회의가 끝날 때마다 20분짜리 정체가 찍힌다
+    @Test
+    fun `일부러 미뤄 둔 행은 나갈 시각이 올 때까지 밀린 것으로 세지 않는다`() {
+        val id = save("AGG0000000003")
+        val dueAt = Instant.now().plusSeconds(1200).truncatedTo(ChronoUnit.MICROS)
+        inTx {
+            repository.claimPendingById(id, Instant.now())!!.apply { deferUntil(dueAt) }.let(repository::save)
+        }
+
+        assertThat(repository.findOldestOverdueSince(Instant.now())).isNull()
+        // 나갈 시각이 지나면 그 시각부터 밀린 것이다
+        assertThat(repository.findOldestOverdueSince(dueAt.plusSeconds(30))).isEqualTo(dueAt)
+    }
+
+    // 실패해 백오프 중인 행은 다음 시도 시각이 미래여도 밀린 것이다 -- 안 나간 것은 안 나간 것이다
+    @Test
+    fun `한 번이라도 실패한 행은 백오프 중이어도 생성 시각부터 밀린 것으로 센다`() {
+        val id = save("AGG0000000004")
+        val createdAt = inTx {
+            val event = repository.claimPendingById(id, Instant.now())!!
+            repository.save(event.apply { markFailed("TestException", Instant.now()) })
+            event.createdAt
+        }
+
+        assertThat(repository.findOldestOverdueSince(Instant.now())).isEqualTo(createdAt)
     }
 
     @Test

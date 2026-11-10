@@ -69,11 +69,11 @@ class PublishOutboxHandler(
     }
 
     /**
-     * 아직 안 나간 행 중 가장 오래된 것의 나이를 지표에 둔다. 발행 poller 가 주기마다 부른다 --
+     * 나갔어야 하는데 아직 안 나간 행 중 가장 오래 밀린 것의 나이를 지표에 둔다. 발행 poller 가 주기마다 부른다 --
      * 지표를 내보내는 스레드가 DB 를 부르면 풀이 마를 때 그 스레드까지 선다.
      */
     fun observeOldestPending() {
-        metrics.oldestPending(repository.findOldestPendingCreatedAt())
+        metrics.oldestPending(repository.findOldestOverdueSince(clock.instant()))
         metrics.failedRows(repository.countFailedByEventType())
     }
 

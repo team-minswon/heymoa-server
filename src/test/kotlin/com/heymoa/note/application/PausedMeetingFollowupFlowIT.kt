@@ -857,7 +857,7 @@ class PausedMeetingFollowupFlowIT(
 
         override fun claimPendingById(id: Long, now: Instant): OutboxEvent? = null
 
-        override fun findOldestPendingCreatedAt(): Instant? = null
+        override fun findOldestOverdueSince(now: Instant): Instant? = null
 
         override fun countFailedByEventType() = emptyMap<String, Long>()
     }

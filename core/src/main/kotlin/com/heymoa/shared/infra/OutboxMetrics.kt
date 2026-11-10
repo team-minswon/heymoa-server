@@ -19,7 +19,7 @@ class OutboxMetrics(private val clock: Clock) {
     private val registry = Metrics.globalRegistry
 
     /** 주기마다 [oldestPending] 이 갈아 끼운다. 내보내기 스레드가 DB 를 안 부르게 값만 둔다. */
-    private val oldestPendingCreatedAt = AtomicReference<Instant?>(null)
+    private val oldestOverdueSince = AtomicReference<Instant?>(null)
     private val failedRows = AtomicReference<Map<String, Long>>(emptyMap())
 
     init {
@@ -27,8 +27,8 @@ class OutboxMetrics(private val clock: Clock) {
         registry.find(PENDING_OLDEST_AGE).gauge()?.let(registry::remove)
         // poller 가 멈추면 기준값이 그대로라 읽는 시각만큼 나이가 자란다 -- 정체가 그대로 보인다
         Gauge.builder(PENDING_OLDEST_AGE) {
-            oldestPendingCreatedAt.get()?.let { Duration.between(it, clock.instant()).toMillis() / 1000.0 } ?: 0.0
-        }.description("아직 안 나간 아웃박스 행 중 가장 오래된 것의 나이(초)").register(registry)
+            oldestOverdueSince.get()?.let { Duration.between(it, clock.instant()).toMillis() / 1000.0 } ?: 0.0
+        }.description("나갈 시각이 지났는데 아직 안 나간 아웃박스 행 중 가장 오래 밀린 것의 나이(초)").register(registry)
     }
 
     /**
@@ -65,7 +65,8 @@ class OutboxMetrics(private val clock: Clock) {
         failed(eventType, reason).increment()
     }
 
-    fun oldestPending(createdAt: Instant?) = oldestPendingCreatedAt.set(createdAt)
+    /** [since] 는 가장 오래 밀린 행이 밀리기 시작한 시각이다. 일부러 미뤄 둔 행은 들어오지 않는다(`OutboxEventRepository.findOldestOverdueSince`). */
+    fun oldestPending(since: Instant?) = oldestOverdueSince.set(since)
 
     fun failedRows(counts: Map<String, Long>) = failedRows.set(counts.toMap())
 
