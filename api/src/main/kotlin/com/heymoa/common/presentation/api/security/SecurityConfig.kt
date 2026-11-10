@@ -1,5 +1,7 @@
 package com.heymoa.common.presentation.api.security
 
+import com.heymoa.auth.application.RealtimeTicketPort
+import com.heymoa.auth.presentation.api.security.RealtimeTicketAuthenticationFilter
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationFailureHandler
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationSuccessHandler
@@ -18,6 +20,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.security.web.savedrequest.NullRequestCache
@@ -36,6 +39,7 @@ class SecurityConfig(
     private val oauth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler,
     private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
     private val cookieBearerTokenResolver: CookieBearerTokenResolver,
+    private val realtimeTicketPort: RealtimeTicketPort,
     @Value("\${internal-api.token}") private val internalApiToken: String,
 ) {
 
@@ -141,6 +145,8 @@ class SecurityConfig(
                 authenticationEntryPoint = this@SecurityConfig.authenticationEntryPoint
                 accessDeniedHandler = this@SecurityConfig.accessDeniedHandler
             }
+            // 소켓 핸드셰이크의 연결 티켓(APP-1546). 티켓이 있으면 쿠키 리졸버가 쿠키를 건너뛰어 bearer 필터는 아무것도 안 한다
+            addFilterBefore<BearerTokenAuthenticationFilter>(RealtimeTicketAuthenticationFilter(realtimeTicketPort))
             authorizeHttpRequests {
                 authorize(HttpMethod.POST, "/v1/auth/desktop/start", permitAll)
                 authorize(HttpMethod.POST, "/v1/auth/desktop/exchange", permitAll)

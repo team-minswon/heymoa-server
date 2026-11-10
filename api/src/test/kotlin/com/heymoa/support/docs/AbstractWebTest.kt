@@ -68,6 +68,7 @@ import com.heymoa.analysis.presentation.api.MeetingReviewResponseAssembler
 import com.heymoa.auth.application.DesktopAuthHandler
 import com.heymoa.auth.application.GetAuthSessionService
 import com.heymoa.auth.application.LogoutService
+import com.heymoa.auth.application.RealtimeTicketPort
 import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.application.WithdrawAccountService
 import com.heymoa.auth.infra.DesktopLoginAdmission
@@ -404,6 +405,7 @@ import tools.jackson.databind.ObjectMapper
     types = [
         DesktopAuthHandler::class,
         DesktopConnectionPort::class,
+        RealtimeTicketPort::class,
         DesktopLoginAdmission::class,
         OAuthStateHandler::class,
         AgentChatTurnRepository::class,

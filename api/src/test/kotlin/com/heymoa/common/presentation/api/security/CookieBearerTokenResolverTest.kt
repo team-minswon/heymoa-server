@@ -30,6 +30,15 @@ class CookieBearerTokenResolverTest :
                 resolver.resolve(request("POST", "/v1/auth/session")) shouldBe "x.y.z"
                 resolver.resolve(request("GET", "/v1/auth/session/")) shouldBe "x.y.z"
             }
+            it("연결 티켓이 붙은 소켓 핸드셰이크에서는 넘기지 않고, 티켓이 없으면 넘긴다") {
+                resolver.resolve(
+                    request("GET", "/ws/transcriptions").apply {
+                        setParameter("ticket", "t")
+                    },
+                ).shouldBeNull()
+                resolver.resolve(request("GET", "/ws/transcriptions")) shouldBe "x.y.z"
+                resolver.resolve(request("GET", "/v1/users/me").apply { setParameter("ticket", "t") }) shouldBe "x.y.z"
+            }
             it("일반 요청에서는 그 값을 bearer 토큰으로 넘긴다") {
                 resolver.resolve(request("GET", "/v1/users/me")) shouldBe "x.y.z"
             }
