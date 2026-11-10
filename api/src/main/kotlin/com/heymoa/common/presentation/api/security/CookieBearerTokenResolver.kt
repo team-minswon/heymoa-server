@@ -1,5 +1,6 @@
 package com.heymoa.common.presentation.api.security
 
+import com.heymoa.auth.presentation.api.security.RealtimeTicketAuthenticationFilter
 import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.shared.infra.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
@@ -16,6 +17,8 @@ class CookieBearerTokenResolver(private val authProperties: AuthProperties) : Be
             // 읽지 않는다(PRO-69)
             request.requestURI.startsWith(OAUTH2_PATH_PREFIX) ||
             isPublicIntegrationCallback(request) ||
+            // 연결 티켓이 붙은 소켓 핸드셰이크는 티켓만 본다. 만료된 쿠키가 같이 와도 티켓이 우선한다(APP-1546)
+            RealtimeTicketAuthenticationFilter.ticketOf(request) != null ||
             (request.method == "POST" && request.requestURI in ACCESS_TOKEN_FREE_PATHS)
         ) {
             return null

@@ -1,6 +1,9 @@
 package com.heymoa.transcription.presentation.ws
 
+import com.heymoa.auth.application.UserAccessRevocationPort
+import com.heymoa.auth.infra.jwt.RealtimeTicketCodec
 import com.heymoa.note.domain.Note
+import com.heymoa.shared.infra.AuthProperties
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TranscriptSegmentStore
@@ -10,10 +13,14 @@ import com.heymoa.support.stomp.TranscriptionSocket
 import com.heymoa.support.stomp.TranscriptionSocketClient
 import com.heymoa.support.stomp.TranscriptionSocketClient.Companion.ALLOWED_ORIGIN
 import com.heymoa.transcription.application.TranscriptionStreamHandler
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
 /**
@@ -26,7 +33,58 @@ class TranscriptionStompControllerApiTest(
     private val fixtures: Fixtures,
     private val segmentJpaRepository: TranscriptSegmentStore,
     private val socketClient: TranscriptionSocketClient,
+    private val authProperties: AuthProperties,
+    private val revocation: UserAccessRevocationPort,
 ) : AbstractApiTest() {
+    @Test
+    fun `연결 티켓만으로 STOMP handshake를 통과하고 만료된 쿠키가 같이 와도 티켓이 우선한다`() {
+        val fixture = fixtures.memberWithNote()
+        val token = accessToken(fixture.user)
+        val sessionId = createSession(fixture.note, token)
+
+        socketClient.connect(sessionId, null, ALLOWED_ORIGIN, ticket = issueTicket(token)).use { socket ->
+            assertThat(socket.await("connected")["sessionId"].asString()).isEqualTo(sessionId)
+        }
+        socketClient.connect(
+            sessionId,
+            "${cookieName()}=broken.cookie.value",
+            ALLOWED_ORIGIN,
+            ticket = issueTicket(token),
+        )
+            .use { socket -> assertThat(socket.await("connected")["sessionId"].asString()).isEqualTo(sessionId) }
+    }
+
+    @Test
+    fun `만료된 티켓과 티켓 자리에 넣은 접근 토큰은 유효한 쿠키가 있어도 STOMP handshake를 거부한다`() {
+        val fixture = fixtures.memberWithNote()
+        val token = accessToken(fixture.user)
+        val sessionId = createSession(fixture.note, token)
+        val expired = RealtimeTicketCodec(
+            authProperties,
+            revocation,
+            Clock.fixed(Instant.now().minus(RealtimeTicketCodec.TTL).minusSeconds(1), ZoneOffset.UTC),
+            SimpleMeterRegistry(),
+        ).issue(requireNotNull(fixture.user.id)).value
+        val cookie = "${cookieName()}=$token"
+
+        assertThatThrownBy { socketClient.connect(sessionId, cookie, ALLOWED_ORIGIN, ticket = expired) }
+        assertThatThrownBy { socketClient.connect(sessionId, cookie, ALLOWED_ORIGIN, ticket = token) }
+    }
+
+    @Test
+    fun `티켓을 접근 토큰 쿠키에 넣은 REST 요청은 401 이다`() {
+        val fixture = fixtures.memberWithNote()
+        val ticket = issueTicket(accessToken(fixture.user))
+
+        given().cookie(cookieName(), ticket).get("/v1/users/me").then().statusCode(401)
+    }
+
+    private fun issueTicket(token: String): String = given()
+        .cookie(cookieName(), token)
+        .post("/v1/realtime/tickets")
+        .then().statusCode(200)
+        .extract().path("data.ticket")
+
     @Test
     fun `인증 쿠키가 없으면 STOMP handshake를 거부한다`() {
         val fixture = fixtures.memberWithNote()

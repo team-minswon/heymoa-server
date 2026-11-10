@@ -50,12 +50,14 @@ class TranscriptionSocketClient(mapper: JsonMapper, private val environment: Env
      * 연결하고 `connect` 액션까지 보낸 소켓을 돌려준다.
      *
      * @param cookie `이름=값` 형태의 인증 쿠키. `null`이면 붙이지 않는다 — handshake 거부를 보는 테스트가 쓴다.
+     * @param ticket 연결 티켓(APP-1546). 있으면 주소의 `ticket` 쿼리로 붙인다.
      */
     fun connect(
         sessionId: String,
         cookie: String?,
         origin: String = ALLOWED_ORIGIN,
         clientInstanceId: String? = null,
+        ticket: String? = null,
     ): TranscriptionSocket {
         val messages = LinkedBlockingQueue<JsonNode>()
         val ready = CompletableFuture<TranscriptionSocket>()
@@ -86,7 +88,8 @@ class TranscriptionSocketClient(mapper: JsonMapper, private val environment: Env
             }
         }
         client.connectAsync(
-            "ws://localhost:${environment.getRequiredProperty("local.server.port")}/ws/transcriptions",
+            "ws://localhost:${environment.getRequiredProperty("local.server.port")}/ws/transcriptions" +
+                (ticket?.let { "?ticket=$it" } ?: ""),
             headers,
             StompHeaders(),
             handler,
