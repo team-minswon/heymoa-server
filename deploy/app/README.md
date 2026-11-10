@@ -22,10 +22,10 @@ Actions → Deploy → Run workflow → sha: <커밋 SHA>
 이미지는 `dev`·`main` push 때 `ci.yml` 의 `image` 잡이 굽는다. **테스트가 초록인 커밋만**
 이미지가 되므로, 태그 목록이 곧 되돌릴 수 있는 지점의 목록이다.
 
-⚠️ **배포마다 정지 창이 있다.** `minimumHealthyPercent: 0` 이라 옛 태스크가 완전히 사라져야
-새것이 뜬다. 실측 7분 26초였고 `deregistration_delay` 를 60으로 내려 줄였다. 없애려면
-APP-541 뒤에 `100/200` 으로 되돌려야 한다. 전문은
-`docs/projects/PRO-43-서버-이중화/spec/APP-534/spec.md`(docs 레포).
+배포는 롤링이다(`minimumHealthyPercent: 100` / `maximumPercent: 200`). 새 태스크가 뜬 뒤 옛 태스크가 내려가고, 진행 중인 녹음은
+옛 태스크가 새 태스크로 넘긴다(`TranscriptionDrainScheduler`). 넘기기가 정상 길로 열렸는지는 로그 `전사 드레인 시작: trigger=` 로
+본다 — `control_plane` 이 정상이고 `alb_unknown`·`alb_timeout`·`shutdown` 은 폴백이다. 부착·전사 경로를 건드린 배포는 진행 중인
+녹음이 없을 때 누른다: 새 리비전의 부착이 깨져 있으면 넘긴 녹음이 30초 뒤 멈춘다.
 
 `Dockerfile` 은 이 디렉터리에 그대로 있다 — `ci.yml` 이 그것으로 이미지를 굽는다. 타깃이 둘이다.
 `--target` 없이 부르면 소스에서 굽고(`runtime`), CI 는 `build` 잡의 jar 를 COPY 만 하는
