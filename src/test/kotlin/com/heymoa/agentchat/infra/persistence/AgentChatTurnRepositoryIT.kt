@@ -114,6 +114,19 @@ class AgentChatTurnRepositoryIT(
         assertThat(repository.findAllLive().map { it.id }).contains(running, waiting).doesNotContain(done)
     }
 
+    /** 조회는 부분 인덱스를 타려고 상태를 리터럴로 적는다. 상태가 늘거나 바뀌면 여기서 갈라진 것이 드러난다. */
+    @Test
+    fun `findAllLive 가 고르는 상태는 LIVE 정의와 같다`() {
+        val turnIdByStatus = AgentChatTurnStatus.entries.associateWith { status ->
+            startTurn(newChatId()).also { forceStatus(it, status) }
+        }
+
+        val found = repository.findAllLive().map { it.id }.toSet()
+
+        val picked = turnIdByStatus.filterValues { it in found }.keys
+        assertThat(picked).containsExactlyInAnyOrderElementsOf(AgentChatTurnStatus.LIVE)
+    }
+
     /** 카드를 다시 굳히면 카드까지의 행이 두 벌이 된다. 승인 대기로 가는 길은 실행에서뿐이다. */
     @Test
     fun `승인 대기 턴을 다시 승인 대기로 굳힐 수 없다`() {
