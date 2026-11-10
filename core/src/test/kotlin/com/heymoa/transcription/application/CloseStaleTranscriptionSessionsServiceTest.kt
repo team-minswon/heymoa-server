@@ -130,6 +130,101 @@ class CloseStaleTranscriptionSessionsServiceTest :
             }
         }
 
+        // 한 판을 한 트랜잭션에 묶으면 한 세션의 실패가 나머지를 함께 되돌리고 판마다 되풀이된다
+        it("한 세션을 닫다가 실패해도 나머지 세션은 닫고, 다음 판에도 실패한 세션에 막히지 않는다") {
+            val brokenSessionId = "0HZX2K7M9Q4AE"
+            val brokenNoteId = "0HZX2K7M9Q4AA"
+            val sessions = mockk<TranscriptionSessionRepository>()
+            val notes = mockk<NoteRepository>()
+            val interrupt = mockk<InterruptOpenTranscriptionSessionHandler>()
+            val session = mockk<TranscriptionSession>(relaxed = true) {
+                every { staleReason(now, any()) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
+            }
+            val brokenSession = mockk<TranscriptionSession>(relaxed = true) {
+                every { staleReason(now, any()) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
+            }
+            val note = mockk<com.heymoa.note.domain.Note>(relaxed = true) {
+                every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+            }
+            val brokenNote = mockk<com.heymoa.note.domain.Note>(relaxed = true) {
+                every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+            }
+            every { sessions.findStale(any(), any()) } returns listOf(
+                TranscriptionSessionRef(brokenSessionId, brokenNoteId),
+                TranscriptionSessionRef(sessionId, noteId),
+            )
+            every { sessions.findByIdForUpdate(brokenSessionId) } returns brokenSession
+            every { sessions.findByIdForUpdate(sessionId) } returns session
+            every { notes.findByIdForUpdate(brokenNoteId) } returns brokenNote
+            every { notes.findByIdForUpdate(noteId) } returns note
+            every { interrupt.interrupt(brokenNote, brokenSession, any(), now) } throws IllegalStateException("깨진 행")
+            every { interrupt.interrupt(note, session, any(), now) } returns true
+            val properties = mockk<TranscriptionProperties> {
+                every { watchdog } returns TranscriptionProperties.WatchdogProperties(
+                    Duration.ofSeconds(30),
+                    Duration.ofSeconds(60),
+                )
+            }
+            val transactions = mockk<PlatformTransactionManager>(relaxed = true)
+            val service = CloseStaleTranscriptionSessionsService(
+                sessions,
+                notes,
+                properties,
+                Clock.fixed(now, ZoneOffset.UTC),
+                interrupt,
+                mockk<AudioIngestHandler>(relaxed = true),
+                TransactionTemplate(transactions),
+                mockk<TranscriptionMetrics>(relaxed = true),
+            )
+
+            service()
+            service()
+
+            verify(exactly = 2) { interrupt.interrupt(note, session, any(), now) }
+            // 세션마다 트랜잭션이 따로다. 실패한 세션만 되돌리고 나머지는 커밋한다
+            verify(exactly = 2) { transactions.rollback(any()) }
+            verify(exactly = 2) { transactions.commit(any()) }
+        }
+
+        // 제약 위반은 그 행의 문제다. DB 가 멎은 것으로 치면 다음 판을 건너뛰어 멀쩡한 세션까지 한 판씩 늦는다
+        it("DB 가 멎으면 판을 끝내고 실패를 올리지만, 한 행의 제약 위반은 그 세션만 건너뛴다") {
+            val sessions = mockk<TranscriptionSessionRepository>()
+            val notes = mockk<NoteRepository>()
+            val interrupt = mockk<InterruptOpenTranscriptionSessionHandler>()
+            val session = mockk<TranscriptionSession>(relaxed = true) {
+                every { staleReason(now, any()) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
+            }
+            val note = mockk<com.heymoa.note.domain.Note>(relaxed = true) {
+                every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+            }
+            every { sessions.findStale(any(), any()) } returns listOf(TranscriptionSessionRef(sessionId, noteId))
+            every { sessions.findByIdForUpdate(sessionId) } returns session
+            every { notes.findByIdForUpdate(noteId) } returns note
+            every { interrupt.interrupt(note, session, any(), now) } throws
+                org.springframework.dao.DataIntegrityViolationException("제약 위반") andThenThrows
+                org.springframework.dao.DataAccessResourceFailureException("db down")
+            val properties = mockk<TranscriptionProperties> {
+                every { watchdog } returns TranscriptionProperties.WatchdogProperties(
+                    Duration.ofSeconds(30),
+                    Duration.ofSeconds(60),
+                )
+            }
+            val service = CloseStaleTranscriptionSessionsService(
+                sessions,
+                notes,
+                properties,
+                Clock.fixed(now, ZoneOffset.UTC),
+                interrupt,
+                mockk<AudioIngestHandler>(relaxed = true),
+                TransactionTemplate(mockk<PlatformTransactionManager>(relaxed = true)),
+                mockk<TranscriptionMetrics>(relaxed = true),
+            )
+
+            service()
+
+            shouldThrow<org.springframework.dao.DataAccessResourceFailureException> { service() }
+        }
+
         // 창이 끝나도록 못 붙은 세션은 재연결 SLI 의 missed 다 (APP-877)
         describe("워치독이 세션을 닫으면") {
             fun run(closed: Boolean, meters: MeterCapture): Double {
