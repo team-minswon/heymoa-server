@@ -29,8 +29,7 @@ import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class ReadProjectKnowledgeServiceIT(
-    private val read: ReadProjectKnowledgeService,
+class ReadProjectKnowledgeHandlerIT(
     private val handler: ReadProjectKnowledgeHandler,
     private val projects: ProjectRepository,
     private val knowledge: ProjectKnowledgeRepository,
@@ -127,6 +126,17 @@ class ReadProjectKnowledgeServiceIT(
             pool.shutdownNow()
         }
     }
+
+    /**
+     * 핸들러는 트랜잭션을 선언하지 않고 부르는 쪽 것에 참여합니다. 읽기 유스케이스들이 여는 것과 같은 조건(새 트랜잭션·
+     * REPEATABLE_READ·읽기 전용)으로 감싸 부릅니다.
+     */
+    private fun read(userId: String, workspaceId: String, projectId: String, approvalVersion: Long? = null) =
+        TransactionTemplate(transactions).apply {
+            propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+            isolationLevel = TransactionDefinition.ISOLATION_REPEATABLE_READ
+            isReadOnly = true
+        }.execute { handler(userId, workspaceId, projectId, approvalVersion) }!!
 
     @Test
     fun `동시 설명 수정은 실제 저장 변경 횟수를 잃지 않습니다`() {
