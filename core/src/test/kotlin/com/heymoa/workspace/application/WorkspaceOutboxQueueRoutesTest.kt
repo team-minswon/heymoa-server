@@ -14,10 +14,10 @@ import io.mockk.mockk
 import io.mockk.slot
 
 /**
- * 디스패처가 **무엇을 어디로** 보내는지만 본다. 보낸 뒤의 일은 [InvitationEmailConsumerIT] 가
+ * 초대 메일 줄이 **무엇을 어디로** 보내는지만 본다. 보낸 뒤의 일은 [InvitationEmailConsumerIT] 가
  * 본다 -- 둘 사이는 큐이고 이 검사는 그것을 안 건넌다.
  */
-class InvitationEmailDispatcherTest :
+class WorkspaceOutboxQueueRoutesTest :
     DescribeSpec({
         describe("아웃박스 행을 발행하면") {
             it("논리 큐 이름과 봉투 넷을 실어 보낸다") {
@@ -32,7 +32,9 @@ class InvitationEmailDispatcherTest :
                     every { payload } returns mapOf("invitationId" to "0HZX2K7M9Q4AA")
                 }
 
-                InvitationEmailDispatcher(producer).dispatch(event)
+                WorkspaceOutboxQueueRoutes(producer).dispatchers.single {
+                    it.eventType == event.eventType
+                }.dispatch(event)
 
                 // **큐 이름이 아니라 논리 이름이다.** 실제 이름은 설정이 소유한다
                 sent.captured.destination shouldBe Destination.OUTBOUND

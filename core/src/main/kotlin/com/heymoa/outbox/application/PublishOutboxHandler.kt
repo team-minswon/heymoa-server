@@ -15,6 +15,7 @@ import java.time.Instant
 class PublishOutboxHandler(
     private val repository: OutboxEventRepository,
     dispatchers: List<OutboxDispatcher>,
+    queueRoutes: List<OutboxQueueRoutes>,
     private val clock: Clock,
     private val metrics: OutboxMetrics,
 ) {
@@ -23,8 +24,9 @@ class PublishOutboxHandler(
     /**
      * `eventType` 이 문자열이라 **둘이 같은 값을 선언해도 컴파일이 안 잡는다.** `associateBy`
      * 는 조용히 하나를 버리고, 그러면 한쪽 도메인의 발행이 영영 안 나간다. 기동에서 터뜨린다.
+     * 큐로 그대로 넘기는 표([OutboxQueueRoutes])의 줄도 같은 자리에서 같이 본다.
      */
-    private val byType: Map<String, OutboxDispatcher> = dispatchers
+    private val byType: Map<String, OutboxDispatcher> = (dispatchers + queueRoutes.flatMap { it.dispatchers })
         .groupBy { it.eventType }
         .also { grouped ->
             val duplicated = grouped.filterValues { it.size > 1 }

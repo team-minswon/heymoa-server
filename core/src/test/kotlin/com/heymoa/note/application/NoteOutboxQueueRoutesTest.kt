@@ -13,7 +13,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 
-class NoteDeletedDispatcherTest :
+class NoteOutboxQueueRoutesTest :
     DescribeSpec({
         describe("노트 삭제 알림을 발행하면") {
             it("ai 큐로 페이로드를 그대로 보낸다") {
@@ -29,7 +29,7 @@ class NoteDeletedDispatcherTest :
                     every { this@mockk.payload } returns payload
                 }
 
-                NoteDeletedDispatcher(producer).dispatch(event)
+                NoteOutboxQueueRoutes(producer).dispatchers.single { it.eventType == event.eventType }.dispatch(event)
 
                 sent.captured.destination shouldBe Destination.AI
                 sent.captured.message.payload shouldBe payload

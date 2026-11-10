@@ -57,7 +57,7 @@ class CaptureNoteDeletionReconnectionHandler(
         )
         outbox.save(
             OutboxEvent.of(
-                eventType = NoteDeletionReconnectionRequestedDispatcher.EVENT_TYPE,
+                eventType = ProjectOutboxQueueRoutes.NOTE_DELETION_RECONNECTION_REQUESTED,
                 aggregateId = requestId,
                 payload = mapOf(
                     "requestId" to requestId,
