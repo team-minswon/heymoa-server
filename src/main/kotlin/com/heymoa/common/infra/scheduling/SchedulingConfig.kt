@@ -1,5 +1,6 @@
 package com.heymoa.common.infra.scheduling
 
+import com.heymoa.shared.infra.ScheduledTaskErrorHandler
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Profile
@@ -23,6 +24,7 @@ class SchedulingConfig {
     fun applicationTaskScheduler(): ThreadPoolTaskScheduler = ThreadPoolTaskScheduler().apply {
         poolSize = 4
         setThreadNamePrefix("application-scheduler-")
+        setErrorHandler(ScheduledTaskErrorHandler())
     }
 
     /**
