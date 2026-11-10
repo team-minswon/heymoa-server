@@ -2,9 +2,11 @@ package com.heymoa.analysis.application
 
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.RecordNoteProductEventHandler
+import com.heymoa.shared.application.LogContext
 import com.heymoa.shared.application.MeetingAnalysisLifecycle
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.afterCommit
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.AnalysisProperties
 import com.heymoa.shared.infra.AnalysisRequestMetrics
 import org.springframework.stereotype.Component
@@ -40,7 +42,9 @@ class RecordExpiredAnalysisRequestsHandler(
             .mapNotNull { meetings.findById(it) }
             .groupBy({ it.noteId }, { it.id })
         val meeting = byNote.keys.sorted().sumOf { noteId ->
-            transactionTemplate.execute { expireNote(noteId, byNote.getValue(noteId), now) } ?: 0
+            withLogContext(LogContext.NOTE_ID to noteId) {
+                transactionTemplate.execute { expireNote(noteId, byNote.getValue(noteId), now) } ?: 0
+            }
         }
         // 부르는 쪽이 트랜잭션을 열었으면 노트마다의 커밋이 그 트랜잭션에 합쳐진다. 그 커밋 뒤에만 센다
         if (meeting > 0) {

@@ -2,6 +2,8 @@ package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.transcription.application.dto.TranscriptionSessionRef
@@ -83,7 +85,7 @@ class CloseStaleTranscriptionSessionsService(
         // 세션마다 트랜잭션을 나눈다. 한 판을 한 트랜잭션에 묶으면 한 세션의 실패가 나머지를 함께 되돌리고
         // 다음 판에도 같은 실패가 되풀이돼, 멀쩡한 버려진 회의까지 영영 진행 중으로 남는다.
         // 회의를 한 번에 하나만 잠그므로 다른 경로와 잠금 순서를 맞출 일도 없다
-        stale.forEach { closeIsolated(it, now, window) }
+        stale.forEach { withLogContext(LogContext.NOTE_ID to it.noteId) { closeIsolated(it, now, window) } }
         failedSessionIds.retainAll(stale.mapTo(HashSet()) { it.sessionId })
     }
 
