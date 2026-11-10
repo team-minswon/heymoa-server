@@ -1,8 +1,10 @@
 package com.heymoa.transcription.application
 
 import ch.qos.logback.classic.Level
+import com.heymoa.shared.application.LogContext
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.log.LogCapture
+import com.heymoa.support.log.StackLogCapture
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.TranscriptionContext
 import com.heymoa.transcription.domain.TranscriptGap
@@ -19,6 +21,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.slf4j.MDC
 import java.net.URI
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
@@ -438,6 +441,69 @@ class SonioxBranchTest :
                 lines.size shouldBe 1
                 listOf("sessionId=$sessionId", "degradedMs=", "attempts=", "lastCause=connectFailed")
                     .forEach { key -> check(lines[0].contains(key)) { "$key 가 없습니다: ${lines[0]}" } }
+            }
+        }
+
+        // 가상 스레드는 MDC 를 물려받지 않는다. 안 실으면 녹음 사고의 핵심 줄(연결 실패·갈래 멈춤)이 `| noteId="…"` 타임라인에서 빠진다
+        describe("갈래가 남기는 줄은") {
+            val noteId = "0HZX2K7M9Q4AN"
+            val userId = "0HZX2K7M9Q4AA"
+
+            fun loggedBranch(provider: FakeProvider, contextOf: (String) -> TranscriptionContext) = SonioxBranch(
+                sessionId,
+                1,
+                provider.client,
+                properties.copy(context = TranscriptionProperties.ContextProperties(meetingEnabled = true)),
+                TranscriptionMetrics(),
+                RecordingListener(),
+                pollMillis = 10,
+                noteId = noteId,
+                userId = userId,
+                contextOf = contextOf,
+            )
+
+            fun StackLogCapture.mdcOf(event: String) =
+                events.firstOrNull { it.formattedMessage.startsWith("$event:") }?.mdcPropertyMap
+
+            it("갈래 스레드에서 남겨도 MDC 에 noteId 와 userId 가 실린다") {
+                val provider = FakeProvider().apply { failConnects = 1 }
+                val branch = loggedBranch(provider) { TranscriptionContext.EMPTY }
+                try {
+                    StackLogCapture(SonioxBranch::class).use { logs ->
+                        branch.start()
+                        branch.frame(0)
+                        eventually { logs.mdcOf("전사 업체 연결 실패") != null }
+
+                        logs.mdcOf("전사 업체 연결 실패") shouldBe
+                            mapOf(LogContext.NOTE_ID to noteId, LogContext.USER_ID to userId)
+                    }
+                } finally {
+                    branch.close(Duration.ofSeconds(3))
+                    provider.scheduler.shutdownNow()
+                }
+            }
+
+            it("업체 콜백 스레드에서 남겨도 실리고 그 스레드의 MDC 는 되돌린다") {
+                val provider = FakeProvider()
+                val branch = loggedBranch(provider) { TranscriptionContext(emptyList(), listOf("핀볼")) }
+                try {
+                    StackLogCapture(SonioxBranch::class).use { logs ->
+                        branch.start()
+                        branch.frame(0)
+                        eventually { provider.streams.size == 1 }
+                        // 콜백은 업체 클라이언트의 스레드가 부른다. 여기서는 이 시험 스레드다
+                        provider.streams[0].answer(
+                            SonioxRealtimeTranscriptionEvent.Error("400", "context too long", "invalid_request"),
+                        )
+
+                        logs.mdcOf("전사 맥락 때문에 연결 거절") shouldBe
+                            mapOf(LogContext.NOTE_ID to noteId, LogContext.USER_ID to userId)
+                        MDC.get(LogContext.NOTE_ID) shouldBe null
+                    }
+                } finally {
+                    branch.close(Duration.ofSeconds(3))
+                    provider.scheduler.shutdownNow()
+                }
             }
         }
 

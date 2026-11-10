@@ -143,7 +143,8 @@ class TranscriptionStreamHandler(
         } else {
             properties.audio.reconcileBeforeAttach
         }
-        val reconcile = reconcileWithin(sessionId, wait) { elapsedMs ->
+        // 노트는 부착(lifecycleHandler.attach)이 돌려줘야 안다. 대조는 그 앞에 띄우므로 사용자만 싣는다
+        val reconcile = reconcileWithin(sessionId, noteId = null, userId, wait) { elapsedMs ->
             log.warn("부착 전 오디오 대조 실패: sessionId={}, reason=timeout, elapsedMs={}", sessionId, elapsedMs)
         }
         val attached = lifecycleHandler.attach(userId, sessionId, clientInstanceId)
@@ -220,12 +221,17 @@ class TranscriptionStreamHandler(
      */
     private fun reconcileWithin(
         sessionId: String,
+        noteId: String?,
+        userId: String,
         wait: Duration = properties.audio.reconcileBeforeAttach,
         onLate: (elapsedMs: Long) -> Unit,
     ): Thread {
         val startedAt = System.nanoTime()
-        val reconcile = Thread.ofVirtual().name("transcription-reconcile-$sessionId")
-            .start { audioIngestHandler.reconcileSession(sessionId) }
+        val reconcile = Thread.ofVirtual().name("transcription-reconcile-$sessionId").start {
+            withLogContext(LogContext.NOTE_ID to noteId, LogContext.USER_ID to userId) {
+                audioIngestHandler.reconcileSession(sessionId)
+            }
+        }
         if (wait.isZero) return reconcile
         if (!reconcile.join(wait)) {
             onLate(millisSince(startedAt))
@@ -394,8 +400,9 @@ class TranscriptionStreamHandler(
         attachments.remove(attachment.sessionId, attachment)
         attachment.startLogged("transcription-detach-${attachment.sessionId}") {
             // S3 는 최대 10초라 업체 마무리(3초)를 그 뒤에 세우면 걸친 문장이 기다리다 잘린다
-            val provider = Thread.ofVirtual().name("transcription-finish-${attachment.sessionId}")
-                .start { attachment.finishProvider() }
+            val provider = attachment.startLogged("transcription-finish-${attachment.sessionId}") {
+                attachment.finishProvider()
+            }
             attachment.durable?.finish(waits.flush)
             // 행을 곧바로 남긴다. 브라우저는 1초 안에 다른 인스턴스로 다시 붙고, 그쪽 durable 은 행에서 센다.
             // 리스 주기(5초)를 기다리면 이미 올린 꼬리를 다시 받아 S3 에 두 번, 업체에도 두 번 간다
@@ -414,18 +421,21 @@ class TranscriptionStreamHandler(
      */
     fun renewLeases() {
         var dbReachable = true
+        // 리스·미룬 저장은 부착 여럿을 한 스레드가 훑는다. 부착 하나를 다루는 동안만 그 노트를 싣는다
         attachments.values.forEach { attachment ->
-            if (!attachment.wantsLease() || !dbReachable) return@forEach
-            val state = attachment.renewLeaseOrHeld {
-                dbReachable = false
-                logLeaseFailure(attachment, it)
-            }
-            if (!dbReachable) return@forEach
-            when (state) {
-                LeaseState.HELD -> Unit
-                LeaseState.SUPERSEDED -> supersede(attachment)
-                LeaseState.CLOSED -> fold(attachment)
-                LeaseState.DELETED -> discardDeleted(attachment)
+            attachment.logContext {
+                if (!attachment.wantsLease() || !dbReachable) return@logContext
+                val state = attachment.renewLeaseOrHeld {
+                    dbReachable = false
+                    logLeaseFailure(attachment, it)
+                }
+                if (!dbReachable) return@logContext
+                when (state) {
+                    LeaseState.HELD -> Unit
+                    LeaseState.SUPERSEDED -> supersede(attachment)
+                    LeaseState.CLOSED -> fold(attachment)
+                    LeaseState.DELETED -> discardDeleted(attachment)
+                }
             }
         }
         if (flushing?.isAlive != true) {
@@ -452,20 +462,22 @@ class TranscriptionStreamHandler(
 
     private fun flushDeferred() {
         audioIngestHandler.retryPendingRows()
-        attachments.values.forEach { it.flushDeferred() }
+        attachments.values.forEach { it.logContext(it::flushDeferred) }
         flushOrphans()
     }
 
     private fun flushOrphans() {
         orphans.forEach { orphan ->
-            orphan.flushDeferred()
-            if (orphan.hasUnsaved() || !orphans.remove(orphan)) return@forEach
-            // 뺀 사이 업체 갈래가 또 남겼으면 도로 넣는다. 그쪽은 이미 들어 있다고 보고 안 넣었을 수 있다
-            if (orphan.hasUnsaved()) {
-                orphans += orphan
-                return@forEach
+            orphan.logContext {
+                orphan.flushDeferred()
+                if (orphan.hasUnsaved() || !orphans.remove(orphan)) return@logContext
+                // 뺀 사이 업체 갈래가 또 남겼으면 도로 넣는다. 그쪽은 이미 들어 있다고 보고 안 넣었을 수 있다
+                if (orphan.hasUnsaved()) {
+                    orphans += orphan
+                    return@logContext
+                }
+                log.info("끝난 전사 부착의 밀린 발화 저장 완료: sessionId={}, epoch={}", orphan.sessionId, orphan.epoch)
             }
-            log.info("끝난 전사 부착의 밀린 발화 저장 완료: sessionId={}, epoch={}", orphan.sessionId, orphan.epoch)
         }
     }
 
@@ -637,16 +649,6 @@ class TranscriptionStreamHandler(
             reason = reason,
             overlap = overlap,
         )
-
-    /**
-     * 세션 생애 줄(완료·봉인·종료)은 sessionId 만 적는다. 처리 동안 noteId·userId 를 MDC 에 실어 노트·사용자 타임라인에 묶는다
-     * (APP-1362). 가상 스레드는 MDC 를 물려받지 않아 스레드 안에서 다시 싣는다.
-     */
-    private fun <T> TranscriptionAttachment.logContext(block: () -> T): T =
-        withLogContext(LogContext.NOTE_ID to noteId, LogContext.USER_ID to userId, block = block)
-
-    private fun TranscriptionAttachment.startLogged(name: String, block: () -> Unit): Thread =
-        Thread.ofVirtual().name(name).start { logContext(block) }
 
     private fun find(sessionId: String, socketId: String): TranscriptionAttachment? =
         attachments[sessionId]?.takeIf { it.socketId == socketId }
@@ -836,7 +838,7 @@ class TranscriptionStreamHandler(
      */
     private fun seal(attachment: TranscriptionAttachment, finalChunkSeq: Int?, caller: String, cause: SealCause) {
         audioIngestHandler.retryPendingRows()
-        reconcileWithin(attachment.sessionId) { elapsedMs ->
+        reconcileWithin(attachment.sessionId, attachment.noteId, attachment.userId) { elapsedMs ->
             log.warn(
                 "봉인 전 오디오 대조 실패: caller={}, noteId={}, sessionId={}, reason=timeout, elapsedMs={}",
                 caller,

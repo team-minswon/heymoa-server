@@ -12,7 +12,13 @@ import kotlin.reflect.KClass
  */
 class StackLogCapture(type: KClass<*>) : AutoCloseable {
     private val logger = LoggerFactory.getLogger(type.java) as Logger
-    private val appender = ListAppender<ILoggingEvent>().apply { start() }
+    private val appender = object : ListAppender<ILoggingEvent>() {
+        // MDC 는 처음 읽는 스레드에서 붙는다. 줄을 남긴 스레드에서 붙들어야 다른 스레드가 남긴 줄의 MDC 를 단언할 수 있다
+        override fun append(event: ILoggingEvent) {
+            event.prepareForDeferredProcessing()
+            super.append(event)
+        }
+    }.apply { start() }
 
     init {
         logger.addAppender(appender)

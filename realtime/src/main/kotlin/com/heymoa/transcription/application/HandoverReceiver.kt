@@ -66,7 +66,7 @@ internal class HandoverReceiver(
      * 가장 늦게 저장된 발화를 자른 자리로 보고 이은 뒤 넘기기를 거둔다. 자른 자리를 안 뒤로도 그만큼 새 스트림이 이음매 너머를
      * 확정하지 않으면 그때 잇는다 — 들고 있는 동안은 이 부착을 겹쳐서 넘기지 못한다.
      */
-    fun watch(): Thread = Thread.ofVirtual().name("transcription-handover-$sessionId").start {
+    fun watch(): Thread = attachment.startLogged("transcription-handover-$sessionId") {
         val deadline = System.nanoTime() + waits.handoverHold.toNanos()
         var settleBy: Long? = null
         var reportedHeardMs: Long? = null
@@ -107,7 +107,7 @@ internal class HandoverReceiver(
                 released
             }
             if (expired) runCatching { handoverHandler.abandonHandover(sessionId, fromEpoch) }
-            if (released) return@start
+            if (released) return@startLogged
             Thread.sleep(waits.poll.toMillis())
         }
     }

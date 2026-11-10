@@ -2,6 +2,8 @@ package com.heymoa.transcription.application
 
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.shared.infra.TranscriptionProperties
@@ -67,8 +69,10 @@ class OpenTranscriptionSessionCleanupHandler(
             return
         }
         val startedAt = System.nanoTime()
-        val reconcile = Thread.ofVirtual().name("transcription-reconcile-$sessionId")
-            .start { audioIngestHandler.reconcileSession(sessionId) }
+        // 가상 스레드는 요청 스레드의 MDC 를 물려받지 않는다
+        val reconcile = Thread.ofVirtual().name("transcription-reconcile-$sessionId").start {
+            withLogContext(LogContext.NOTE_ID to noteId) { audioIngestHandler.reconcileSession(sessionId) }
+        }
         if (reconcile.join(properties.audio.reconcileBeforeAttach)) return
         log.warn(
             "봉인 전 오디오 대조 실패: caller={}, noteId={}, sessionId={}, reason=timeout, elapsedMs={}",
