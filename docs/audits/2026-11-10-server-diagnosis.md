@@ -98,7 +98,7 @@ CREATE INDEX CONCURRENTLY idx_diarization_jobs_provider_job ON diarization_jobs 
 |---|---|---|---|
 | 4-1 | 스케줄러가 노트 하나를 처리하는 구간에 `noteId` MDC 가 없어 외부 호출·SQL 실패 줄이 노트 타임라인에서 빠짐 | 워치독·오디오 정산·자동 종료·만료 스윕 | ✅ `withLogContext` |
 | 4-2 | 실시간 가상 스레드(Soniox 갈래·오디오 적재·핸드오버) 대부분이 MDC 없이 돎 | `realtime` 에서 `withLogContext` 는 한 곳뿐 | ⬜ noteId 를 생성자로 넘겨야 해 범위가 큼 |
-| 4-3 | Valkey 가 죽으면 인증 요청마다 WARN 한 줄 + 최대 2초 지연, 억제·지표 없음 | `ValkeyUserAccessRevocation` | ⬜ |
+| 4-3 | Valkey 가 죽으면 인증 요청마다 WARN 한 줄 + 최대 2초 지연. 폴백 분기를 보는 테스트도 없었음 | `ValkeyUserAccessRevocation` | ✅ 실패 뒤 10초는 DB 로 바로 판정 |
 | 4-4 | 화자 분리에 지표가 없음(적체·webhook 유실은 로그뿐) | `diarization` 에 `MeterRegistry` 사용 0건 | ⬜ |
 | 4-5 | prod 문서의 `management.metrics.enable` 접두사 차단을 보는 테스트가 없음(APP-405 에서 지표 15개를 열흘 죽인 자리) | `ApplicationYamlTest` | ⬜ |
 | 4-6 | Micrometer 가 Spring Security 필터 체인·스케줄 작업 관측을 지표로 내보내 계열 수를 씀(스케줄 계열만 168개) | Prometheus 계열 수 | 🟡 Grafana 무료 한도(1만 계열)와 함께 볼 것 |
@@ -123,7 +123,7 @@ CREATE INDEX CONCURRENTLY idx_diarization_jobs_provider_job ON diarization_jobs 
 
 | # | 문제 | 근거 | 상태 |
 |---|---|---|---|
-| 6-1 | 매 세션 자동 로드되는 규칙이 112KB(약 3.5만 토큰). `architecture.md` 45KB 의 절반 이상이 「어느 이슈에서 무엇을 옮겼나」 이력 | `wc -c harness/rules/*` | 아래 권장안 |
+| 6-1 | 매 세션 자동 로드되는 규칙이 112KB(약 3.5만 토큰). `architecture.md` 45KB 의 절반 이상이 「어느 이슈에서 무엇을 옮겼나」 이력 | `wc -c harness/rules/*` | 「모듈 의존 방향」 문단만 ✅, 나머지는 아래 권장안 |
 | 6-2 | `docs/` 에 과거 계획 215개 파일(3.3MB). `docs/superpowers/plans` 48건 중 26건이 지금 없는 경로를 가리킴 | 경로 존재 확인 | 🟡 보존 방침 결정 |
 | 6-3 | rule `issue-tracking` 의 「번호 없이 코드를 건드리지 않는다」는 이번 작업처럼 여러 문제를 묶어 보는 정리와 맞지 않음 | — | 아래 권장안 |
 
