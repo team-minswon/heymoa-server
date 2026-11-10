@@ -62,33 +62,17 @@ IDOR·인증 우회 같은 높음 등급은 찾지 못했습니다(`/internal/**
 | # | 문제 | 운영 근거 | 상태 |
 |---|---|---|---|
 | 3-1 | 채팅 턴 워치독(1초 주기)이 `status in (?, ?)` 바인드라 부분 인덱스를 못 탐 | `agent_chat_turns` 순차 스캔 344만 회·읽은 행 14억 | ✅ 리터럴 조건 |
-| 3-2 | 분석 요청 만료 스윕의 조건(`settled_at is null`)과 부분 인덱스 조건(`callback_body is null`)이 어긋남 | `meeting_analysis_requests` 순차 스캔 10.5만 회, `project_analysis_requests` 9.9만 회 | 🟡 마이그레이션 필요(아래 DDL) |
-| 3-3 | 인덱스 없는 FK 18개. 프로젝트 삭제 때 `meeting_approvals.project_id`(CASCADE)와 그 승인을 가리키는 FK 3개가 순차 스캔 | `pg_constraint` 조회 | 🟡 마이그레이션 필요 |
-| 3-4 | `workspace_members` 에 `user_id` 선두 인덱스 없음(내 워크스페이스 목록) | 유니크가 `(workspace_id, user_id)` | 🟡 마이그레이션 필요 |
+| 3-2 | 분석 요청 만료 스윕의 조건(`settled_at is null`)과 부분 인덱스 조건(`callback_body is null`)이 어긋남 | `meeting_analysis_requests` 순차 스캔 10.5만 회 | ✅ `V20261110_1056`. 프로젝트 쪽 스윕은 조건이 인덱스와 맞아 그대로 둠 |
+| 3-3 | 인덱스 없는 FK 18개. 프로젝트 삭제 때 `meeting_approvals.project_id`(CASCADE)와 그 승인을 가리키는 FK 3개가 순차 스캔 | `pg_constraint` 조회 | ✅ 확정 기록 쪽 넷은 `V20261110_1057`. 나머지 14개는 `users` 를 가리키거나 한 행짜리 표라 그대로 둠(`users` 는 물리 삭제가 없음) |
+| 3-4 | `workspace_members` 에 `user_id` 선두 인덱스 없음(내 워크스페이스 목록) | 유니크가 `(workspace_id, user_id)` | ✅ `V20261110_1058` |
 | 3-5 | 한 번도 안 쓰인 인덱스: `idx_diarization_jobs_submitted`, `idx_notes_paused`, `uk_audio_objects_s3_key`(13.9MB), `uk_users_email`(조회는 `lower(email)`) 등 | `idx_scan = 0` | 🟡 유니크는 제약이라 유지, 일반 인덱스 둘은 삭제 후보 |
 | 3-6 | 회의 목록 정렬 키가 식(`coalesce(meeting_started_at, 첫 세션 시각, created_at)`)이라 인덱스를 못 쓰고 `limit` 이 선택값 | `notes` 순차 스캔 1,070만 회(319행이라 지금은 쌈) | 🟡 열 백필 + 인덱스(마이그레이션) |
-| 3-7 | 화자 분리 웹훅이 `provider_job_id` 로 두 번 조회하는데 인덱스 없음 | `diarization_jobs` 순차 스캔 61.7만 회(대부분 조립 poller) | 🟡 마이그레이션 필요 |
+| 3-7 | 화자 분리 웹훅이 `provider_job_id` 로 두 번 조회하는데 인덱스 없음 | `diarization_jobs` 순차 스캔 61.7만 회(대부분 조립 poller) | ✅ `V20261110_1058`(유니크 아님) |
 | 3-8 | 무제한 목록: 대화 메시지 전체, 워크스페이스 노트 전체(ai 내부 호출), 분석 콜백 본문 이력 전체 | 코드 | ⬜ 계약 변경이 따름 |
 
-권장 DDL(모두 `CREATE INDEX CONCURRENTLY`, 파일 하나에 인덱스 하나):
+3-2·3-3·3-4·3-7 은 마이그레이션 셋(`V20261110_1056`~`1058`)으로 넣었습니다. 처음 권장안은 `CREATE INDEX CONCURRENTLY` 였는데, 이 레포의 기존 판단(V20260929_2224: 표가 작아 생성이 짧으니 `lock_timeout` 만 건다)을 따랐습니다. 대상 표가 모두 수백~2만 행이고, Flyway 가 다른 연결에서 잠금을 쥔 채 `CONCURRENTLY` 를 돌리면 기동이 멎는 알려진 문제를 피하려는 것입니다. 표가 수백만 행이 되면 그때 다시 정합니다.
 
-```sql
--- 3-2
-CREATE INDEX CONCURRENTLY idx_meeting_analysis_requests_unsettled ON meeting_analysis_requests (created_at)
-  WHERE kind = 'ANALYSIS' AND settled_at IS NULL AND rejected_at IS NULL AND expired_at IS NULL;
-DROP INDEX CONCURRENTLY idx_meeting_analysis_requests_expiry;
--- 3-3
-CREATE INDEX CONCURRENTLY idx_meeting_approvals_project_version ON meeting_approvals (project_id, approval_version);
-CREATE INDEX CONCURRENTLY idx_meeting_reviews_approval ON meeting_reviews (approval_id);
-CREATE INDEX CONCURRENTLY idx_project_task_revisions_approval ON project_task_revisions (approval_id) WHERE approval_id IS NOT NULL;
-CREATE INDEX CONCURRENTLY idx_meeting_review_items_ended_by ON meeting_review_items (ended_by_approval_id) WHERE ended_by_approval_id IS NOT NULL;
--- 3-4
-CREATE INDEX CONCURRENTLY idx_workspace_members_user_created ON workspace_members (user_id, created_at, id);
--- 3-7 (유니크가 맞는지 업무 규칙 확인)
-CREATE INDEX CONCURRENTLY idx_diarization_jobs_provider_job ON diarization_jobs (provider_job_id) WHERE provider_job_id IS NOT NULL;
-```
-
-지금까지의 마이그레이션은 모두 `CONCURRENTLY` 없이 `lock_timeout` 만 걸고 인덱스를 만들었습니다. 표가 커지면 rule `data-migration` 에 「큰 표의 인덱스는 CONCURRENTLY, 파일 하나에 하나」를 더하는 것을 권합니다.
+만료 스윕과 채팅 턴 워치독이 실제로 부분 인덱스를 타는지는 `PartialIndexUsageIT` 가 저장소가 내는 SQL 을 잡아 계획으로 확인합니다.
 
 ### 4. 로그·관측
 
@@ -132,5 +116,5 @@ CREATE INDEX CONCURRENTLY idx_diarization_jobs_provider_job ON diarization_jobs 
 1. **`architecture.md` 를 규범과 이력으로 가릅니다.** 「모듈 의존 방향」 문단처럼 APP 번호별 이동 이력을 한 문단에 이어 붙인 서술은 규칙이 아니라 기록입니다. 규칙(표·금지·기준 구현)만 남기고 이력은 docs repo 의 PRO-57 문서로 보내면 절반 이하가 됩니다.
 2. **애그리거트별 모델·엔티티 분리 규약**(「조건부 갱신」「자식 컬렉션」「덧붙이기만」「에이전트 대화」「프로젝트」 다섯 절)은 그 애그리거트의 영속 파일 KDoc 이 원본이 되는 편이 낫습니다. 규칙 문서에는 공통 표 하나와 「명시 저장에서 지킬 것 넷」만 두는 것을 권합니다.
 3. **`issue-tracking`**: 번호 예외에 「진단·정리 묶음은 커밋 본문에 근거를 적는다」를 더하는 것을 권합니다.
-4. **`data-migration`**: 큰 표의 `CREATE INDEX CONCURRENTLY` 와 `NOT VALID → VALIDATE` 를 더합니다.
+4. **`data-migration`**: 인덱스 생성의 기준(지금은 `lock_timeout` 만 걸고 일반 생성, 몇 행부터 `CONCURRENTLY` 로 가는지)을 규칙에 적습니다. 지금은 마이그레이션 주석끼리 서로를 가리키는 것으로만 전해집니다.
 5. **`docs-layout`**: 끝난 계획 문서의 수명(예: 병합 뒤 docs repo 로 옮기거나 지운다)을 정합니다. 지금은 「작업과 함께 굳는다」만 있어 쌓이기만 합니다.
