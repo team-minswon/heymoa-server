@@ -18,6 +18,7 @@ infra/scheduling/MdcTaskDecorator.kt shared outbox
 infra/scheduling/SchedulingConfig.kt assembly api,realtime
 presentation/api/ApiLocaleResolver.kt api all-domains
 presentation/api/ClientIp.kt api all-domains
+presentation/api/ErrorTypeMapping.kt api all-domains
 presentation/api/GlobalExceptionHandler.kt api all-domains
 presentation/api/logging/LogContextInterceptor.kt api all-domains
 presentation/api/logging/MdcRequestFilter.kt api all-domains

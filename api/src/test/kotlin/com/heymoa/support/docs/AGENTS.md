@@ -17,7 +17,7 @@
 
 ## 먼저 확인할 코드
 
-문서화 테스트를 작성하기 전에 실제 Controller, presentation 요청·응답 DTO, Controller가 호출하는 application service, `GlobalExceptionHandler`, `SecurityConfig`를 확인한다. 기존 DocsTest만 복사하여 실제 동작과 다른 예외나 계약을 만들지 않는다.
+문서화 테스트를 작성하기 전에 실제 Controller, presentation 요청·응답 DTO, Controller가 호출하는 application service, `GlobalExceptionHandler`와 매핑 표 `ErrorTypeMapping.kt`, `SecurityConfig`를 확인한다. 기존 DocsTest만 복사하여 실제 동작과 다른 예외나 계약을 만들지 않는다.
 
 ## 지원 코드 지도
 
@@ -49,7 +49,7 @@
 
 - identifier는 `{operationId}_Success`, `{operationId}_{ExceptionName}`, `{operationId}_Unauthorized`, `{operationId}_Forbidden`, `{operationId}_BadRequest` 중 하나를 사용한다.
 - 같은 path/method/status에서 여러 업무 예외가 발생하면 예외별 테스트와 identifier를 각각 만든다. 최종 OpenAPI에서는 `error.code`를 key로 한 여러 response example로 병합되므로 테스트를 합치거나 하나를 생략하지 않는다.
-- 문서화할 업무 예외는 `GlobalExceptionHandler`에 명시적으로 매핑되고 요청자가 조치할 수 있는 핵심 예외로 제한한다.
+- 문서화할 업무 예외는 `ErrorTypeMapping.kt`의 `errorTypeOf`에 명시적으로 매핑되고 요청자가 조치할 수 있는 핵심 예외로 제한한다.
 - `resourceDetails()`에 tag, summary, description과 성공 또는 오류 response schema를 명시한다. 같은 operation의 모든 테스트에서 tag, summary, description을 동일하게 유지한다 — 갈리면 어느 문구가 살아남는지를 snippet 열거 순서가 정해 계약 diff가 비결정이 되므로, `OpenApi3Normalizer`가 생성 시점에 불일치를 실패로 끊는다. 문구는 공유 `private val`로 두고 성공·오류 테스트가 같이 쓴다.
 - **요청 본문이 있으면 `requestSchema(Schema("..."))`를 준다. 그 operation의 오류 테스트에도 똑같이 준다.** 안 주면 생성기가 경로 해시로 이름을 짓고(`v1-agent-chats-chatId-messages-553441631`), 계약을 읽는 쪽이 그 이름으로 타입을 만든다. **성공 테스트만 주면 소용없다** — 같은 path/method의 resource들을 합칠 때 이름이 갈리면 자동 이름으로 떨어진다. 실제로 그렇게 해시가 남았다.
 

@@ -7,7 +7,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
 
 /**
- * 예외 → `AppErrorType` 매핑은 핸들러의 `when` 에 있다. 도메인 예외가 HTTP 상태와 화면 문구를 든
+ * 예외 → `AppErrorType` 매핑은 `ErrorTypeMapping.kt` 의 `errorTypeOf` `when` 에 있다(APP-1540 에서 핸들러 파일에서 갈랐다). 도메인 예외가 HTTP 상태와 화면 문구를 든
  * presentation enum 을 모르게 두려는 선택이다(APP-662). 대가는 **새 예외를 만들고 `when` 을 안
  * 고쳐도 컴파일이 아무것도 안 알려 주는 것**이라, 그 빈자리를 여기서 메운다.
  *
@@ -20,8 +20,8 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
  * 없어진다. 그래서 넷을 막는다.
  *
  * - **주석과 KDoc.** 분기를 주석 처리해도 이름은 남는다. 훑기 전에 지운다
- * - **두 번째 `when`.** 핸들러에는 응답 본문을 고르는 `when` 이 하나 더 있다. 거기에만 있는
- *   이름이 매핑으로 세어지면 안 되므로 `errorTypeOf` 의 `when` 블록만 봅니다. 그 블록의 앞뒤 표지가 없으면
+ * - **다른 `when`.** 핸들러(`GlobalExceptionHandler.kt`)에는 로그 레벨과 응답 본문을 고르는 `when` 이 따로 있다. 거기에만 있는
+ *   이름이 매핑으로 세어지면 안 되므로 매핑 파일의 `errorTypeOf` `when` 블록만 봅니다. 그 블록의 앞뒤 표지가 없으면
  *   (함수 이름이 바뀌면) 빈 문자열을 읽어 「훑기 자체가」 검사가 빨갛게 됩니다 — 파일 전체로 물러나지 않습니다
  * - **파일당 클래스 하나.** 한 파일에 예외가 둘이면 뒤엣것이 안 보인다. 전부 모은다
  * - **간접 상속.** `A : BaseException`, `B : A` 면 `B` 는 직접 상속이 아니다. 더 안 나올 때까지 잇는다
@@ -60,9 +60,9 @@ class BaseExceptionMappingTest :
             }
         }
 
-        val handler = sources.single { it.name == "GlobalExceptionHandler.kt" }.readText().withoutComments()
-        // `errorTypeOf` 의 `when` 블록만 봅니다. 아래 응답 본문 `when` 에만 있는 이름은 매핑이 아닙니다.
-        val mappingBlock = handler.substringAfter(
+        val mapping = sources.single { it.name == "ErrorTypeMapping.kt" }.readText().withoutComments()
+        // `errorTypeOf` 의 `when` 블록만 봅니다. 파일에 다른 선언이 더해져도 그 이름은 매핑이 아닙니다.
+        val mappingBlock = mapping.substringAfter(
             "fun errorTypeOf(e: BaseException): AppErrorType = when (e) {",
             missingDelimiterValue = "",
         ).substringBefore("else -> AppErrorType.INTERNAL_SERVER_ERROR", missingDelimiterValue = "")
@@ -79,13 +79,13 @@ class BaseExceptionMappingTest :
         }
 
         describe("BaseException 의 하위 클래스는") {
-            it("전부 핸들러 when 의 명시적 가지로 간다 — else 로 떨어지면 조용히 500 이 된다") {
-                withClue("핸들러 when 에 없는 예외: ${subclasses - mapped}") {
+            it("전부 매핑 when 의 명시적 가지로 간다 — else 로 떨어지면 조용히 500 이 된다") {
+                withClue("매핑 when 에 없는 예외: ${subclasses - mapped}") {
                     (subclasses - mapped).shouldBeEmpty()
                 }
             }
 
-            it("핸들러 when 에 이미 없어진 예외가 남아 있지 않다") {
+            it("매핑 when 에 이미 없어진 예외가 남아 있지 않다") {
                 withClue("하위 클래스가 아닌데 when 에 있는 이름: ${mapped - subclasses}") {
                     (mapped - subclasses).shouldBeEmpty()
                 }
