@@ -49,4 +49,18 @@ class OnboardingMailTimingTest :
                 sendAt("2026-11-09T11:07") shouldBe kst("2026-11-10T08:30")
             }
         }
+
+        describe("발송 창은 평일 08:30 부터 3시간이다") {
+            val window = Duration.ofHours(3)
+            fun inWindow(at: String) = OnboardingMailTiming.inWindow(kst(at), time, window)
+            it("08:30 은 안, 08:29 와 11:30 은 밖이다") {
+                inWindow("2026-11-09T08:30") shouldBe true
+                inWindow("2026-11-09T11:29") shouldBe true
+                inWindow("2026-11-09T08:29") shouldBe false
+                inWindow("2026-11-09T11:30") shouldBe false
+            }
+            it("토요일 08:30 은 밖이다") {
+                inWindow("2026-11-14T08:30") shouldBe false
+            }
+        }
     })
