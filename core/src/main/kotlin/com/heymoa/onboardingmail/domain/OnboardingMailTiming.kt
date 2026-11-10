@@ -21,4 +21,15 @@ object OnboardingMailTiming {
         while (!BusinessDays.isBusinessDay(at.toLocalDate())) at = at.plusDays(1)
         return at.toInstant()
     }
+
+    /**
+     * 실제로 내보내도 되는 때인가 — 평일 [time] 이상 [time] + [window] 미만. 장애나 꺼짐 뒤에 밀린 메일이 토요일이나 한낮에 나가지 않고
+     * 다음 평일 아침을 기다린다. 08:30 에 3시간이면 08:30 은 안, 11:30 은 밖이다.
+     */
+    fun inWindow(now: Instant, time: LocalTime, window: Duration, zone: ZoneId = SERVICE_ZONE): Boolean {
+        val local = now.atZone(zone)
+        if (!BusinessDays.isBusinessDay(local.toLocalDate())) return false
+        val start = local.toLocalDate().atTime(time).atZone(zone).toInstant()
+        return !now.isBefore(start) && now.isBefore(start.plus(window))
+    }
 }
