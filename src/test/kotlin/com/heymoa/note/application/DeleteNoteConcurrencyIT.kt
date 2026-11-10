@@ -3,7 +3,6 @@ package com.heymoa.note.application
 import ch.qos.logback.classic.Level
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
-import com.heymoa.analysis.application.ProjectAnalysisExpiryRecorder
 import com.heymoa.analysis.application.PublishMeetingAnalysisChangedHandler
 import com.heymoa.analysis.application.RecordExpiredAnalysisRequestsHandler
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
@@ -77,7 +76,6 @@ class DeleteNoteConcurrencyIT(
     private val clock: Clock,
     private val transactionManager: PlatformTransactionManager,
     private val analysisProperties: AnalysisProperties,
-    private val projectExpiry: ProjectAnalysisExpiryRecorder,
     private val meetingLifecycle: MeetingAnalysisLifecycle,
     private val analysisChanged: PublishMeetingAnalysisChangedHandler,
     private val productEvents: RecordNoteProductEventHandler,
@@ -230,7 +228,6 @@ class DeleteNoteConcurrencyIT(
         val expiry = RecordExpiredAnalysisRequestsHandler(
             paused,
             noteRepository,
-            projectExpiry,
             analysisProperties,
             AnalysisRequestMetrics(),
             meetingLifecycle,

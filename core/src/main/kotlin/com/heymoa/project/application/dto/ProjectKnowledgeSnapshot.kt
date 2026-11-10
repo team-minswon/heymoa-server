@@ -8,15 +8,4 @@ data class ProjectKnowledgeSnapshot(
     val items: List<ProjectKnowledgeItem>,
     val relations: List<ProjectKnowledgeRelation>,
     val evidence: List<ProjectKnowledgeEvidence>,
-) {
-    fun current(): ProjectKnowledgeSnapshot {
-        val currentItems = items.filter { it.current }
-        val currentRelations = relations.filter { it.current }
-        val usedEvidence = (currentItems.flatMap { it.evidence } + currentRelations.flatMap { it.evidence }).toSet()
-        return copy(
-            items = currentItems,
-            relations = currentRelations,
-            evidence = evidence.filter { it.id in usedEvidence },
-        )
-    }
-}
+)

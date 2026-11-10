@@ -93,7 +93,7 @@ class ReadProjectKnowledgeServiceIT(
         TransactionTemplate(transactions).executeWithoutResult {
             fixtures.advanceApproval(f.projectId, f.workspaceId)
         }
-        val result = read(f.userId, f.workspaceId, f.projectId).current()
+        val result = read(f.userId, f.workspaceId, f.projectId)
         assertThat(result.approvalVersion).isEqualTo(1)
         // 할 일로 편입된 검토 항목은 노드가 아닙니다. 노드 하나와 할 일 하나입니다.
         assertThat(result.items.map { it.reference.itemId }).containsExactlyInAnyOrder(decision.itemId, taskId)

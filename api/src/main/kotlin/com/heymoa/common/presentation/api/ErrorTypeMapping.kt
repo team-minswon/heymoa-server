@@ -66,8 +66,6 @@ import com.heymoa.notification.application.exception.MailUnsubscribeRateLimitedE
 import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.notification.application.exception.NotificationPreferenceNotChangeableException
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
-import com.heymoa.project.application.exception.ProjectAnalysisRequestNotFoundException
-import com.heymoa.project.application.exception.ProjectAnalysisRequestSupersededException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
@@ -260,11 +258,6 @@ fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
 
     is MeetingAnalysisRequestNotFoundException -> AppErrorType.MEETING_ANALYSIS_REQUEST_NOT_FOUND
-
-    is ProjectAnalysisRequestNotFoundException -> AppErrorType.PROJECT_ANALYSIS_REQUEST_NOT_FOUND
-
-    // 응답은 요청 없음과 같다. ai 가 이 코드로 메시지를 지운다. 예외만 달라 로그에서 갈린다(APP-832)
-    is ProjectAnalysisRequestSupersededException -> AppErrorType.PROJECT_ANALYSIS_REQUEST_NOT_FOUND
 
     is MeetingAnalysisRequestConflictException -> AppErrorType.MEETING_ANALYSIS_CONFLICT
 

@@ -35,7 +35,7 @@ java {
 kotlin {
     compilerOptions {
         // `-Xemit-jvm-type-annotations` 가 없으면 `List<@Valid T>` 의 `@Valid` 가 바이트코드에 안 실려
-        // Hibernate Validator 가 원소 검증을 **조용히** 건너뛴다. `ProjectSummaryResultRequestTest` 가
+        // Hibernate Validator 가 원소 검증을 **조용히** 건너뛴다. `AppendRelationEventsRequestTest` 가
         // 이 플래그를 지킨다 (APP-681).
         freeCompilerArgs.addAll(
             "-Xjsr305=strict",

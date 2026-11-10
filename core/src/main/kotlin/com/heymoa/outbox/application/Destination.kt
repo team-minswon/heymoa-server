@@ -10,5 +10,4 @@ object Destination {
     const val OUTBOUND = "outbound"
     const val AI = "ai"
     const val ANALYSIS = "analysis"
-    const val PROJECT_ANALYSIS = "project-analysis"
 }

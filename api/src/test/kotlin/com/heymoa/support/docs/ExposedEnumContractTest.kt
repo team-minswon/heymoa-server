@@ -35,13 +35,7 @@ import com.heymoa.notification.domain.NotificationType
 import com.heymoa.project.application.dto.KnowledgeTraversalStop
 import com.heymoa.project.application.dto.NoteDeletionReconnectionResult
 import com.heymoa.project.application.dto.RelationDirection
-import com.heymoa.project.domain.ProjectAnalysisOutcome
-import com.heymoa.project.domain.ProjectAnalysisPurpose
-import com.heymoa.project.domain.ProjectAnalysisRunStatus
-import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import com.heymoa.project.domain.ProjectRelationJudgment
-import com.heymoa.project.domain.ProjectSummarySection
-import com.heymoa.project.domain.ProjectSummarySourceType
 import com.heymoa.project.domain.ProjectTaskChangeSource
 import com.heymoa.proposal.domain.RelationAppendStatus
 import com.heymoa.proposal.domain.RelationEventActor
@@ -110,11 +104,6 @@ class ExposedEnumContractTest {
 
         assertThat(names<KnowledgeTaskStatus>()).containsExactly("OPEN", "COMPLETED", "CANCELLED")
         assertThat(names<AssigneeType>()).containsExactly("USER", "GUEST", "SPEAKER_LABEL")
-        assertThat(names<ProjectAnalysisPurpose>()).containsExactly("CONCEPT_SUMMARY")
-        assertThat(
-            names<ProjectSummarySection>(),
-        ).containsExactly("PURPOSE_SCOPE", "CONCEPTS", "DIRECTION", "OPEN_QUESTIONS")
-        assertThat(names<ProjectAnalysisRunStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
         assertThat(names<MeetingLinkReadPhase>()).containsExactly("RELATIONS", "SUMMARY", "LINKS")
         assertThat(names<KnowledgeTraversalStop>()).containsExactly(
             "EXHAUSTED",
@@ -127,10 +116,6 @@ class ExposedEnumContractTest {
         )
         assertThat(names<RelationDirection>()).containsExactly("OUTGOING", "INCOMING", "BOTH")
         assertThat(names<ProjectRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")
-        assertThat(names<ProjectAnalysisOutcome>()).containsExactly("PENDING", "SUCCEEDED", "FAILED")
-        assertThat(names<ProjectSummarySourceType>()).containsExactly("DESCRIPTION", "APPROVED")
-        assertThat(names<ProjectConceptSummaryStatus>())
-            .containsExactly("NOT_REQUESTED", "GENERATING", "SUCCEEDED", "UNAVAILABLE", "FAILED")
         assertThat(names<MeetingStatus>()).containsExactly("NOT_STARTED", "IN_PROGRESS", "PAUSED", "ENDED")
         // PRO-67 I19: 노트 응답의 자동 종료 정보
         assertThat(names<MeetingEndedBy>()).containsExactly("USER", "SYSTEM")

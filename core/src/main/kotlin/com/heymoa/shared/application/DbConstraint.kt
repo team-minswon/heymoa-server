@@ -13,8 +13,6 @@ enum class DbConstraint(val constraintName: String) {
     AGENT_CHAT_TURN_LIVE("uq_agent_chat_turns_live"),
     WORKSPACE_INVITATION_PENDING("uk_workspace_invitations_pending"),
     TOOL_CONNECTION_WORKSPACE_PROVIDER("uq_tool_connections_workspace_provider"),
-    PROJECT_ANALYSIS_REQUEST_PK("pk_project_analysis_requests"),
-    PROJECT_CONCEPT_SUMMARY_PK("pk_project_concept_summaries"),
     ;
 
     companion object {

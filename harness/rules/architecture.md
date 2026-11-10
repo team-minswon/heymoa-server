@@ -122,7 +122,7 @@ com/heymoa/shared/
 - **이벤트 타입은 발행하는 쪽이 아니라 `shared/application/event`에 둡니다.** 리스너는 반응하는 쪽에 남습니다. 이벤트가 싣는 payload(투영·값 객체·열거형)도 같이 `shared`에 둡니다 — 안 옮기면 `shared`가 `analysis`·`proposal`을 거꾸로 import 합니다. 값 객체가 엔티티를 참조하면 그 보조 함수를 값 객체에서 갈라 엔티티 쪽으로 옮깁니다(`RelationKey.open` → `RelationEvent.open`). 옮겨도 `@EventListener`·`@TransactionalEventListener`의 처리 시점은 그대로입니다(`EventListenerTimingBaselineTest`)
 - **같은 이벤트·같은 종류의 리스너가 둘 이상이고 순서가 결과를 가르면 `@Order`로 고정합니다.** 실행 순서가 빈 등록 순서에 기대면 모듈 컷이 그 순서를 바꿉니다. 예: 컨텍스트 종료 때 채팅 펌프의 닫기 창 예약이 전사 드레인(최대 25초 블로킹)보다 먼저여야 합니다(`ShutdownListenerOrderTest`). `@Order` 값은 `EventTimingScanner`가 읽을 수 있게 숫자나 `Ordered.LOWEST_PRECEDENCE - n` 꼴로 씁니다. 드레인 신호(`LoadBalancerDrainingEvent`)도 이 이벤트 자리에 있고 발행은 전사 드레인 스케줄러, 구독은 노트 구독 인터셉터와 채팅 펌프가 합니다
 - 옮기기 전에 문자열 속 전체 이름(JPQL·`select new`)을 `rg '"[^"]*com\.heymoa\.'`로 찾아 같이 고칩니다. 컴파일러가 못 잡고 영속 통합 테스트로만 드러납니다
-- 로거를 선언한 클래스는 옮기지 않습니다(로그 `scope_name`에 의존하는 대시보드, rule [`logging`](logging.md)). **모듈 사이 이동은 패키지·클래스 이름이 같아 `scope_name` 이 안 바뀌므로 이 문장이 막는 것이 아닙니다** — 로거 이름이 바뀌는 패키지 이동에만 걸립니다. application 이 그런 `*LifecycleLog` 를 부를 때는 구현 클래스를 import 하지 않고 포트(`MeetingAnalysisLifecycle` 등, `shared/application`)를 받습니다. 구현은 제자리에 두고 포트를 구현합니다. 파라미터가 도메인 타입이면 포트는 그 도메인의 `application` 이 소유합니다(`ProjectAnalysisLifecycle`)
+- 로거를 선언한 클래스는 옮기지 않습니다(로그 `scope_name`에 의존하는 대시보드, rule [`logging`](logging.md)). **모듈 사이 이동은 패키지·클래스 이름이 같아 `scope_name` 이 안 바뀌므로 이 문장이 막는 것이 아닙니다** — 로거 이름이 바뀌는 패키지 이동에만 걸립니다. application 이 그런 `*LifecycleLog` 를 부를 때는 구현 클래스를 import 하지 않고 포트(`MeetingAnalysisLifecycle` 등, `shared/application`)를 받습니다. 구현은 제자리에 두고 포트를 구현합니다. 파라미터가 도메인 타입이면 포트는 그 도메인의 `application` 이 소유합니다
 - **지표(`*Metrics`)는 application 이 부르면 `infra` 에 두지 않습니다.** 도메인 타입을 안 받으면 `shared/infra`, 받으면 그 도메인의 `application` 입니다(`TranscriptAnalysisMetrics` 와 같은 자리). 지표 이름·태그·등록 방식은 이동으로 바뀌지 않습니다
 
 ## 노트와 전사는 한 단위입니다
@@ -158,7 +158,7 @@ sequenceDiagram
 
 ## 회의 검토본 확정은 프로젝트 소속입니다
 
-확정(`ApproveMeetingReviewHandler`)은 한 `REPEATABLE_READ` 트랜잭션에서 분석의 검토본을 읽고 프로젝트 지식을 쓰고 승인을 기록하고 이벤트를 발행합니다. 프로젝트 → 분석이라 허용 방향이라 포트로 가르지 않고, 단위(`UNITS`)로 묶지도 않으며, 소속은 프로젝트입니다. 반대 방향(분석 → 프로젝트)은 분석이 소유한 포트(`ProjectKnowledgeReader`·`ProjectAnalysisExpiryRecorder`)와 공용 `ProjectReader`로 풀고 구현은 프로젝트가 가집니다. 포트 구현은 호출자의 트랜잭션에 참여하므로 격리 수준과 스냅샷이 그대로입니다.
+확정(`ApproveMeetingReviewHandler`)은 한 `REPEATABLE_READ` 트랜잭션에서 분석의 검토본을 읽고 프로젝트 지식을 쓰고 승인을 기록하고 이벤트를 발행합니다. 프로젝트 → 분석이라 허용 방향이라 포트로 가르지 않고, 단위(`UNITS`)로 묶지도 않으며, 소속은 프로젝트입니다. 반대 방향(분석 → 프로젝트)은 분석이 소유한 포트(`ProjectKnowledgeReader`)와 공용 `ProjectReader`로 풀고 구현은 프로젝트가 가집니다. 포트 구현은 호출자의 트랜잭션에 참여하므로 격리 수준과 스냅샷이 그대로입니다.
 
 ## 조회는 DAO로 가릅니다
 
@@ -168,7 +168,7 @@ sequenceDiagram
 
 ## 엔티티는 스스로를 지킵니다
 
-모든 애그리거트가 도메인 모델(`core`)과 JPA 엔티티(`persistence`)로 갈려 있습니다(알림 APP-949, 인증·연동 APP-959, 노트·참여자·안건 APP-978, 분석 요청·검토본 APP-983, 제안·관계 사건·분석 run APP-985, 워크스페이스·사용자 APP-997, 개인 에이전트 대화·외부 에이전트 위임 APP-999, 화자 분리·아웃박스 APP-948, 프로젝트·할 일·지식 관계·확정 기록·분석 요청·개념 요약 APP-991). 아래 네 줄은 엔티티(`persistence`) 쪽이 지키는 것이고, 모델과 엔티티를 가르는 법은 「도메인 모델과 엔티티를 가른 애그리거트」를 따릅니다.
+모든 애그리거트가 도메인 모델(`core`)과 JPA 엔티티(`persistence`)로 갈려 있습니다(알림 APP-949, 인증·연동 APP-959, 노트·참여자·안건 APP-978, 분석 요청·검토본 APP-983, 제안·관계 사건·분석 run APP-985, 워크스페이스·사용자 APP-997, 개인 에이전트 대화·외부 에이전트 위임 APP-999, 화자 분리·아웃박스 APP-948, 프로젝트·할 일·지식 관계·확정 기록 APP-991). 아래 네 줄은 엔티티(`persistence`) 쪽이 지키는 것이고, 모델과 엔티티를 가르는 법은 「도메인 모델과 엔티티를 가른 애그리거트」를 따릅니다.
 
 - 생성 시 불변식 검증이나 정규화가 필요하면 주 생성자를 `private`으로 두고 의미 있는 정적 팩토리를 엽니다. Hibernate용 기본 생성자는 Hibernate 몫으로 남깁니다.
 - 검증·정규화는 private 생성자의 프로퍼티 초기화 시점에 둡니다. 그래야 모든 팩토리 경로가 같은 불변식을 지납니다.
@@ -220,13 +220,12 @@ sequenceDiagram
 - **바뀌는 모델은 둘뿐입니다.** 대화(제목)와 위임(사용·만료·회수). 위임을 바꾸는 길(사용 기록·본인 회수·멤버십 종료 리스너·refresh 재사용 회수)은 모두 잠그고 읽은 인스턴스를 바꾼 뒤 `save` 합니다. 대화 제목은 같은 흐름의 조건부 `touch` 앞에서 저장합니다(`touch` 의 flush 가 제목을 내보냅니다).
 - **감사 시각은 저장 전 `Instant.EPOCH`** 입니다(분석 요청과 같습니다). 턴의 `createdAt`·`updatedAt` 을 읽는 워치독·정산·승인 대기 시간이 널 처리 없이 전과 같은 코드로 읽습니다.
 
-**프로젝트·할 일·지식 관계·확정 기록·분석 요청·개념 요약**(프로젝트, APP-991)은 다음을 따릅니다.
+**프로젝트·할 일·지식 관계·확정 기록**(프로젝트, APP-991)은 다음을 따릅니다.
 
 - **프로젝트(`Project`)는 `Workspace` 와 같은 모양입니다.** `id` 는 저장 전 null, 감사 시각은 저장 전 `Instant.EPOCH` 이고, 프로젝트를 바꾸는 길(설명 수정·승인 판 올림)은 모두 바꾼 뒤 `save` 합니다. 승인 판을 올리는 세 곳(할 일 만들기·고치기, 회의 확정, 확정 뒤 관계 반영)은 프로젝트 잠금을 쥔 채 올리고 곧바로 저장합니다.
 - **지식 노드는 모델이 아닙니다.** 노드는 확정된 검토 항목이라 검토본 엔티티가 갖고, 프로젝트 쪽은 `saveNode` 로 종료 열만 씁니다. 할 일·할 일 판·관계·확정 기록은 프로젝트 모델이 갖는 다른 표라 노드 저장과 겹치는 열이 없습니다.
-- **바뀌는 모델과 바뀌는 열.** 할 일(`revise`: 판·값), 관계(`end`: 닫힌 시각 하나), 분석 요청(실행 정보·콜백·지각 콜백), 개념 요약(상태·성공 기록). 할 일 판·확정 기록은 한 번 넣으면 바뀌지 않아 엔티티에 `reflect` 가 없습니다. 분석 요청의 만료 시각은 스윕의 조건부 UPDATE 만 쓰고 `reflect` 는 건드리지 않습니다.
+- **바뀌는 모델과 바뀌는 열.** 할 일(`revise`: 판·값), 관계(`end`: 닫힌 시각 하나). 할 일 판·확정 기록은 한 번 넣으면 바뀌지 않아 엔티티에 `reflect` 가 없습니다.
 - **값 컬렉션을 모델이 들면 엔티티가 EAGER 로 읽습니다.** 관계의 근거 발화(`evidence`)는 모델이 들고 있어 트랜잭션 밖에서도 모델로 옮길 수 있도록 `EAGER` + `SUBSELECT` 입니다.
-- **도메인 값이 이미 있으면 모델을 또 만들지 않습니다.** 요약 진술·소스는 `ProjectSummaryContent.Statement`·`Source` 값이 이미 있어 도메인 모델이 없고, 포트(`saveAll(requestId, statements)`)가 값을 받아 엔티티(`ProjectSummaryStatementEntity`·소스·근거)가 cascade 로 넣습니다. 소스의 `KnowledgeReference` 는 영속 모듈의 `KnowledgeReferenceEmbeddable` 이 열(`item_id`·`item_revision`)을 덮어씁니다.
 
 **지연 로딩 값 컬렉션과 큐 행이 있는 애그리거트**(화자 분리 잡·아웃박스, APP-948)는 다음을 따릅니다.
 

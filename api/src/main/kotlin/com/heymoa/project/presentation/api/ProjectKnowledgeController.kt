@@ -6,9 +6,7 @@ import com.heymoa.project.application.GetMeetingRecordChangesService
 import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.ListProjectKnowledgeService
-import com.heymoa.project.application.ReadProjectConceptSummaryService
 import com.heymoa.project.presentation.api.dto.MeetingRecordChangesResponse
-import com.heymoa.project.presentation.api.dto.ProjectConceptSummaryResponse
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeChangeCursorCodec
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeChangesResponse
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeDetailRequest
@@ -33,7 +31,6 @@ class ProjectKnowledgeController(
     private val listKnowledge: ListProjectKnowledgeService,
     private val getKnowledge: GetProjectKnowledgeService,
     private val expandRelations: ExpandProjectKnowledgeRelationsService,
-    private val readSummary: ReadProjectConceptSummaryService,
     private val getChanges: GetProjectKnowledgeChangesService,
     private val getRecordChanges: GetMeetingRecordChangesService,
 ) {
@@ -69,17 +66,6 @@ class ProjectKnowledgeController(
     ): ResponseEntity<AppResponse<ProjectKnowledgeRelationsResponse>> {
         val result = expandRelations(requestedBy, workspaceId, projectId, request.toQuery())
         return ResponseEntity.ok(AppResponse.success(ProjectKnowledgeRelationsResponse.from(result)))
-    }
-
-    @GetMapping("/internal/v1/projects/{projectId}/knowledge/concept-summary")
-    fun summary(
-        @PathVariable projectId: String,
-        @RequestParam workspaceId: String,
-        @RequestParam requestedBy: String,
-        @RequestParam(required = false) @Min(0) approvalVersion: Long?,
-    ): ResponseEntity<AppResponse<ProjectConceptSummaryResponse>> {
-        val result = readSummary(requestedBy, workspaceId, projectId, approvalVersion)
-        return ResponseEntity.ok(AppResponse.success(ProjectConceptSummaryResponse.from(result)))
     }
 
     /** 승인 판 [since] 뒤에 바뀐 항목입니다. 처음 따라잡을 때는 0 을 줍니다. */
