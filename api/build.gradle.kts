@@ -47,8 +47,14 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // `SecurityConfig` 의 actuator 체인(`EndpointRequest`)이 기동 때 읽는다. 서버에서는 조립 모듈이 actuator 스타터를 얹는다
     testRuntimeOnly("org.springframework.boot:spring-boot-starter-actuator")
+    // 이 모듈 소스를 대상으로 하는 단위 테스트(Kotest·MockK)와 외부 HTTP 목
+    testImplementation(libs.kotest.runner.junit5)
+    testImplementation(libs.kotest.assertions.core)
     testImplementation(libs.mockk)
     testImplementation(libs.springmockk)
+    testImplementation(libs.mockwebserver)
+    // 수신거부 경로의 스팬에서 토큰 쿼리를 지우는지 본다(UnsubscribeTokenTraceFilterTest, APP-1311). 버전은 Boot BOM
+    testImplementation("io.opentelemetry:opentelemetry-sdk-testing")
     testImplementation(testFixtures(project(":core")))
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
     testImplementation(libs.restdocs.api.spec.mockmvc) {
