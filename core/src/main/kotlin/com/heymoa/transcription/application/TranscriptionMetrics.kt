@@ -34,7 +34,7 @@ class TranscriptionMetrics(
      * 게다가 이 레포에는 레지스트리 구현 의존성이 없어 그 빈은 `SimpleMeterRegistry`입니다.
      * 내보낼 곳이 아예 없는 레지스트리라 실패조차 남지 않습니다.
      *
-     * 짝이 되는 설정은 `deploy/app/compose.yml`의 `OTEL_INSTRUMENTATION_MICROMETER_ENABLED`이고
+     * 짝이 되는 설정은 `deploy/ecs/taskdef.json`의 `OTEL_INSTRUMENTATION_MICROMETER_ENABLED`이고
      * 기본값이 false입니다. **둘 중 하나만 있으면 여전히 0입니다.**
      */
     private val registry = Metrics.globalRegistry

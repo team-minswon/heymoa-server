@@ -74,7 +74,7 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 
 - `AbstractIntegrationTest`·`AbstractApiTest`·`AbstractAcceptanceTest`를 쓰는 통합·API·인수. (`AbstractWebTest` 슬라이스와 `*DocsTest`는 `api` 모듈 소속입니다.) **영속 계층 통합 테스트(`infra/persistence` 아래 전부)도 여기입니다** — 영속 모듈은 api·realtime을 못 보고, 영속 전용 컨텍스트를 두면 컨텍스트가 늘어납니다
 - 여러 모듈의 소스·설정·계약 파일을 읽는 테스트(`PackageLayoutTest`·`ApplicationYamlTest`·`BaseExceptionMappingTest`·경계 규칙 테스트). 계약을 만들거나 읽는 테스트(`*DocsTest`·`AsyncApi*`)는 이미 `api`·`realtime` 으로 옮겨져 있습니다
-- 대상이 `api`·`realtime`에 있는 옛 단위 테스트 — 모듈 이동 때 소스만 옮겨졌고 이 테스트들은 루트에 남았습니다. 새로 쓰는 단위 테스트는 대상 모듈의 `src/test/`에 둡니다
+- 루트의 테스트 지원 코드(`com.heymoa.support.*`)나 다른 모듈의 구현(`persistence`·`infra`)을 함께 써야 하는 옛 단위 테스트 — 대상 모듈에서는 그 클래스가 안 보입니다. 그 밖의 단위 테스트는 대상 모듈의 `src/test/`에 둡니다
 - 클래스패스 전체를 전제하는 테스트(`OutboundHttpClientFactoryTest`는 Apache 클라이언트가 실행 클래스패스에 있어야 의미가 있습니다)
 
 ### 지원 코드는 모듈별 testFixtures에 둡니다
@@ -206,7 +206,7 @@ CI는 PR과 `dev`·`main` push에서 `spotlessCheck`를 돌지만 테스트는 �
 
 spotless target은 `src/**/*.kt`와 `*.gradle.kts`, 그리고 `build-logic/`(규약 플러그인)뿐입니다. 아래는 **어떤 도구도 안 봅니다.**
 
-- `deploy/` 아래 전부 (`compose.yml`·`deploy.sh`·`Dockerfile`)
+- `deploy/` 아래 전부 (`Dockerfile`·`taskdef.json`·로컬 DB compose)
 
 **`./gradlew spotlessCheck build` 초록불이 "검증 끝"이 아닙니다.**
 

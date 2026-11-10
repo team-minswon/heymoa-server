@@ -124,7 +124,7 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 | `src/main/kotlin/` · `src/main/resources/` | 루트 조립 모듈. `Application`·설정 클래스(`ClockConfig`·`SchedulingConfig`)와 `application.yml` |
 | `build-logic/` | 빌드 공통 설정(규약 플러그인). 컴파일러 옵션·테스트 환경·포맷은 루트 `build.gradle.kts` 가 아니라 여기서 고칩니다 |
 | `gradle/libs.versions.toml` | 버전 카탈로그. 플러그인·Boot 가 관리하지 않는 라이브러리·명시적 BOM 만 둡니다. Boot 관리 라이브러리는 버전 없이 선언합니다 |
-| `core/` · `persistence/` · `infra/` · `api/` · `realtime/` | 하위 모듈. 각각 `src/main/kotlin/`(필요하면 `src/test/`·`src/testFixtures/`). 마이그레이션은 `persistence/src/main/resources/db/migration/` |
+| `core/` · `persistence/` · `infra/` · `api/` · `realtime/` | 하위 모듈. 각각 `src/main/kotlin/`(필요하면 `src/test/`·`src/testFixtures/`). 마이그레이션은 `persistence/src/main/resources/db/migration/`, 메일 템플릿은 `api/src/main/resources/templates/email/` |
 | `asyncapi.yml` | WebSocket 계약 **원본**. 루트에 하나 |
 | `build/api-spec/openapi3.yml` | REST 계약 **생성물**. 커밋하지 않습니다 |
 | `src/test/kotlin/com/heymoa/support/` | 서버 전체 컨텍스트 기반 클래스(`AbstractIntegrationTest` · `AbstractApiTest`)와 경계 규칙 테스트 |
