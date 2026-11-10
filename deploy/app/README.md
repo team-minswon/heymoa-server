@@ -714,7 +714,7 @@ histogram_count(sum(rate(http_server_request_duration_seconds[5m])))
 
 | 어디 | 무엇 |
 |---|---|
-| `compose.yml` | `OTEL_INSTRUMENTATION_MICROMETER_ENABLED=true` (기본값 false) |
+| `deploy/ecs/taskdef.json` | `OTEL_INSTRUMENTATION_MICROMETER_ENABLED=true` (기본값 false) |
 | 코드 | `Metrics.globalRegistry`에 기록 (주입받은 `MeterRegistry` 빈은 그 **자식**이라 위로 안 간다) |
 
 배포 뒤 Grafana Explore에서 확인한다. 값이 없으면 위 둘 중 하나가 빠진 것이다.
