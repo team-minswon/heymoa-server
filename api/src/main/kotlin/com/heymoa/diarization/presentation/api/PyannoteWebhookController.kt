@@ -60,7 +60,8 @@ class PyannoteWebhookController(
             log.warn(
                 "화자 분리 웹훅 서명 검증 거절: signatureLength={}, timestamp={}, nowEpochSec={}, bodyLength={}",
                 signature?.length ?: -1,
-                timestamp ?: "없음",
+                // 인증 전 헤더라 원문을 싣지 않는다. 숫자가 아니면 형식이 다르다는 것만 남긴다
+                timestamp?.let { if (it.length <= MAX_EPOCH_DIGITS && it.all(Char::isDigit)) it else "형식오류" } ?: "없음",
                 clock.instant().epochSecond,
                 rawBody.length,
             )
@@ -95,6 +96,9 @@ class PyannoteWebhookController(
     companion object {
         private const val SIGNATURE_HEADER = "X-Signature"
         private const val TIMESTAMP_HEADER = "X-Request-Timestamp"
+
+        /** epoch 초·밀리초를 넉넉히 담는 자릿수. */
+        private const val MAX_EPOCH_DIGITS = 16
 
         /** 원문을 보관하는 상한(`DiarizationJob.RAW_RESULT_MAX_BYTES`)의 네 배. 긴 회의의 결과도 이 안이다. */
         const val MAX_BODY_BYTES = 4 * DiarizationJob.RAW_RESULT_MAX_BYTES

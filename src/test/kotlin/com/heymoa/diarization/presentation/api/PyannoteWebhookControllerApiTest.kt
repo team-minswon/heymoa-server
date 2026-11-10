@@ -136,6 +136,20 @@ class PyannoteWebhookControllerApiTest(
         assertThat(jobRepository.findByNoteId(job.noteId)?.stage).isEqualTo(DiarizationStage.SUBMITTED)
     }
 
+    // 서명 검증 전의 헤더는 아무나 채운다. 원문을 실으면 개행·긴 문자열로 로그 줄을 꾸밀 수 있다
+    @Test
+    fun `숫자가 아닌 시각 헤더는 로그에 원문을 남기지 않는다`() {
+        val forged = "1700000000 userId=forged"
+
+        StackLogCapture(PyannoteWebhookController::class).use { logs ->
+            post(failedBody("p-forged"), signature = "aGVsbG8=", timestamp = forged).statusCode(401)
+
+            val rendered = logs.rendered()
+            assertThat(rendered).contains("timestamp=형식오류")
+            assertThat(rendered).doesNotContain("forged")
+        }
+    }
+
     @Test
     fun `읽지 못한 본문은 400 이고 로그에는 본문 조각이 아니라 예외 이름만 남는다`() {
         // Jackson 오류 메시지는 본문 조각을 싣는다. 로그에 reason 으로 옮기면 그 조각이 Loki 로 간다
