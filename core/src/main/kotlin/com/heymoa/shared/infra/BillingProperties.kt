@@ -1,6 +1,5 @@
 package com.heymoa.shared.infra
 
-import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
@@ -15,8 +14,6 @@ import java.time.Duration
 data class BillingProperties(
     val enforcedWorkspaceIds: Set<String> = emptySet(),
     val defaultProvider: BillingProvider = BillingProvider.FAKE,
-    /** 새 contract 를 만들 provider 의 시험 안내 기본값에만 쓴다. contract 의 mode·상점은 어댑터가 선언한 scope 다. */
-    val mode: BillingMode = BillingMode.TEST,
     val plan: Plan = Plan(),
     val free: Free = Free(),
     /** 주문서 동의 문구의 버전. 동의 snapshot 에 같이 굳는다. */

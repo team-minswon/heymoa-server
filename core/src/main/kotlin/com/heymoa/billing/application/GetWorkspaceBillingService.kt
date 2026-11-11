@@ -14,7 +14,6 @@ import com.heymoa.billing.domain.PlanSnapshot
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionStatus
-import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import com.heymoa.workspace.domain.WorkspaceMemberRole
@@ -37,6 +36,7 @@ class GetWorkspaceBillingService(
     private val methods: PaymentMethodRepository,
     private val setups: SetupRepository,
     private val grants: EntitlementGrantRepository,
+    private val registry: BillingProviderRegistry,
     private val refunds: RefundRepository,
     private val usage: RecordingUsageRepository,
     private val properties: BillingProperties,
@@ -51,8 +51,8 @@ class GetWorkspaceBillingService(
         val root = subscriptions.findByWorkspaceId(workspaceId)
         val subscriptionId = root?.id
         val contract = root?.activeContractId?.let(contracts::findById)
-        val notice =
-            contract?.scope?.testPaymentNotice ?: TestPaymentNotice.of(properties.mode)
+        // 계약 전에는 새 계약이 받을 상점(기본 PG 어댑터의 scope)으로 안내한다
+        val notice = (contract?.scope ?: registry.contractScopeFor(properties.defaultProvider))?.testPaymentNotice
         val effective = subscriptionId?.let { grants.findEffective(it, now) }.orEmpty()
         // 미납 유예(GRACE)도 유료 권한이다. 승인된 PAID 가 있으면 그것을 먼저 보인다
         val paid = effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }

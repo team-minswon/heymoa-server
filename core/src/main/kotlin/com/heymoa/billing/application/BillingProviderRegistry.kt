@@ -19,8 +19,6 @@ class BillingProviderRegistry(ports: List<BillingProviderPort>) {
     fun portFor(scope: ProviderScope): BillingProviderPort =
         checkNotNull(byProvider[scope.provider]) { "PG 어댑터가 없습니다: provider=${scope.provider}" }
 
-    fun supports(provider: BillingProvider): Boolean = provider in byProvider
-
     /** 새 contract 의 scope. 어댑터가 없거나 상점을 선언하지 않았으면 null 이다. */
     fun contractScopeFor(provider: BillingProvider): ProviderScope? = byProvider[provider]?.merchantScope
 }

@@ -268,7 +268,6 @@ onboarding-mail:
 billing:
   enforced-workspace-ids: ${BILLING_ENFORCED_WORKSPACE_IDS:}
   default-provider: ${BILLING_DEFAULT_PROVIDER:FAKE}
-  mode: ${BILLING_MODE:TEST}
   fake:
     enabled: ${BILLING_FAKE_ENABLED:false}
     # 독립 프로세스 fake PG(docs/issues/PRO-75-billing/fake-pg) 접속값. enabled=true 일 때만 어댑터가 쓴다
