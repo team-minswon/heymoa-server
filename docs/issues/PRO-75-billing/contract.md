@@ -105,7 +105,7 @@
 - 공간·멤버를 읽지 않는다. 공간 삭제 뒤에도 끝까지 간다.
 - 가드: 미정산(PENDING/PROCESSING/UNKNOWN)·수동 확인 환불이 있으면 새 구매(setup 생성·complete)·재결제를 `BILLING_IN_PROGRESS` 로 막는다(`existsUnsettledBySubscriptionId` 가 attempt·refund 두 표를 본다). SUCCEEDED 뒤에는 새 구매 가능.
 - 조회: 시도 요약(`latestAttempt`·`originAttempt`)에 `refundStatus`·`refundOrigin`(nullable), 공간 요금제 ADMIN 상세에 `detail.refundedAttempt`(가장 최근 환불이 걸린 시도). 등록 상태는 승인 뒤 환불이 걸리면 `ACCESS / PROCESSING|UNKNOWN`(보상 취소 진행 중), `ACCESS / CANCELED`(완료, START_PURCHASE), `ACCESS / ACTION_REQUIRED`(거절·격리).
-- 사용자 환불(APP-1559): 아래 「사용자 전액 환불」.
+- 운영자 환불(2026-11-11 「환불은 문의로만」): 아래 「운영자 전액 환불」.
 
 ## 카드 변경 (REPLACE setup, APP-1559)
 
@@ -120,12 +120,12 @@
 - worker: 복구 tick 이 `BillingKeyDeletionHandler.deleteDue` 를 부른다(공간별 집행 여부와 무관). root → method 를 잠그고 **미정산 승인·환불이 없을 때만** 보낸다(결과 불명 승인의 같은 키 재전송에 빌링키가 필요하다). 보내기 전에 다음 시각을 리스만큼 미뤄 겹침을 줄이고(겹쳐도 삭제는 멱등), Unknown 이면 `recheckAfter(회수)` 뒤 다시, `recovery-claim-limit` 번 보내고도 모르면 `key_deletion_manual_review` 를 세워(`V20261111_2112`) 후보에서 빼고 WARN `결제 빌링키 삭제 수동 확인 전환` 한 줄을 남긴다 — 자동으로 다시 보내지 않는다(codex 4회차 6번). 로그에 빌링키를 남기지 않는다(`BillingPgHttpLog` 경로 템플릿).
 - 사용자 명령(`DeleteBillingPaymentMethodService`, ADMIN): 구독이 없거나(FREE·ENDED) 해지 예약 중일 때만 ACTIVE 카드를 지운다. 살아 있는 구독(해지 예약 없는 ACTIVE·PAST_DUE)의 ACTIVE 카드는 409 `BILLING_METHOD_IN_USE`(새 오류 코드). 지운 뒤 재개는 수단이 없어 409 `BILLING_STATE_CHANGED`. 이미 지웠거나 지우는 중이면 무효과.
 
-## 사용자 전액 환불 (USER, APP-1559)
+## 운영자 전액 환불 (USER, 2026-11-11 결정 · APP-1576 운영자 명령의 일부)
 
-- 명령 `RequestBillingRefundService`(ADMIN, 잠금 workspace → root): 본문이 `paymentId`(승인 시도 id)·금액·`expectedVersion` 을 고정한다. 대상은 **지금 유료 cycle(current_paid_cycle)의 SUCCEEDED 승인** 하나뿐이고, 아니거나 금액·version 이 다르거나 root 가 ACTIVE/PAST_DUE 가 아니면 409 `BILLING_STATE_CHANGED`. 미정산 거래·같은 승인의 효과 슬롯 환불이 있으면 409 `BILLING_IN_PROGRESS`. 같은 requestKey 재전송은 같은 환불.
-- 환불 조건(**정책 미정**, 잠정): 승인 완료 뒤 `billing.refund.window`(7일) 안이고, 그 결제 기간의 봉인된 녹음(갱신이면 그 cycle 의 GRACE 기간 사용 포함)이 `billing.refund.max-usage`(60분) 이하. 밖이면 409 `BILLING_REFUND_NOT_ALLOWED`(새 오류 코드). 그 공간에 닫히지 않은(READY·ACTIVE) 전사 세션이 있어도 같은 409 다 — 봉인 전 녹음은 사용량 합에 아직 없어 합으로는 녹음 중인 것을 못 본다. 공간 요금제 조회의 `REQUEST_REFUND` 도 같은 조건으로 뺀다(codex 4회차 2번).
-- PG 를 부르지 않고 USER 환불 PENDING(원 attempt·계약·scope·금액 고정, 새 멱등키, reasonCode `USER_REQUESTED`)만 남긴다. 실행·복구·결과는 COMPENSATION 과 같은 worker(`CancelRefundHandler`·`ApplyRefundResultHandler`)이고, 공간이 그 뒤 목록에서 빠져도 보낸다(환불 명령 자체는 집행 검사를 거친다).
-- 성공 TX: refund SUCCEEDED·원 cycle REFUNDED·연결 PAID 지급 REVOKED·(갱신 cycle 이면) 그 cycle 의 GRACE 지급도 REVOKED·**current paid cycle 이 대상과 같을 때만** root ENDED/REFUNDED. root 를 닫을 때 열린 미납 갱신 cycle 이 있으면 ABANDONED, 그 GRACE 지급도 REVOKED 로 같은 TX 에서 닫는다(PAST_DUE 중 이전 결제 환불, codex 4회차 7번). 그 갱신 cycle 에 미정산 시도가 있으면 요청이 `BILLING_IN_PROGRESS` 로 먼저 막힌다. **C02**: 늦게 온 결과는 이미 반영된 같은 사실이면 무효과라, 그 사이 새로 산 구독의 root·지급을 건드리지 않는다(`RequestBillingRefundServiceIT`).
+- 사용자 환불 명령·조건(`billing.refund.*`)·녹음 중 거절 가드·`BILLING_REFUND_NOT_ALLOWED`·`allowedActions` 의 `REQUEST_REFUND` 는 지웠다. 환불은 문의로 받고, 문의를 받은 운영자가 `RequestOperatorRefundService` 로 실행하는 것이 유일한 입구다. 조건 검사는 없다(사람이 판단했다).
+- 입구 `POST /v1/billing/operator/payments/{paymentId}/refunds` 본문 `{reason, requestKey}`(사유 1~500자 필수) → 202 `{refundId, paymentId, amountKrw, origin, status}`. 기존 사용자 인증(쿠키 JWT) 위에 `billing.operator-user-ids` 에 든 사용자만 부르고, 아니면 결제가 없을 때와 같은 404 `BILLING_PAYMENT_NOT_FOUND` 다. 공간 멤버·ADMIN 일 필요는 없다. web 이 부르지 않아 DocsTest 를 두지 않으므로 OpenAPI·web 미러에 없다(동작은 `BillingOperatorControllerApiTest`). 잠금은 root `FOR UPDATE` 하나(결과 TX 와 같은 줄). 승인되지 않은(결과 불명 포함) 결제는 409 `BILLING_STATE_CHANGED`, 같은 구독에 미정산 시도가 있으면 409 `BILLING_IN_PROGRESS`, 같은 결제에 진행 중이거나 끝난 환불(효과 슬롯)이 있으면 새로 만들지 않고 그 환불을 돌려준다. 같은 requestKey 는 같은 환불, 같은 키·다른 본문은 409 `REQUEST_KEY_CONFLICT`(멱등 기록의 행위자는 운영자).
+- PG 를 부르지 않고 USER 환불 PENDING(원 attempt·계약·scope·금액 고정, 새 멱등키, reasonCode `USER_REQUESTED`, `requested_by_user_id`=운영자, `reason_note`=사유 — `V20261111_2500`, PG 로 보내지 않는다)과 갱신 중단(`cancelAtPeriodEnd`, 환불이 거절돼도 유지)을 한 TX 에 남긴다(취소 의도를 먼저 기록한 뒤 실행). 출처 값은 web 계약에 노출돼 `USER` 그대로다. 로그는 `결제 운영자 환불 접수 완료: userId=…, workspaceId=…, refundId=…, attemptId=…` 한 줄(사유 원문·카드·결제 키 없음). 실행·복구·결과는 COMPENSATION 과 같은 worker(`CancelRefundHandler`·`ApplyRefundResultHandler`)이고, 집행 목록과 상관없이 보낸다(이미 생긴 행을 처리하는 쪽은 목록을 보지 않는다).
+- 성공 TX: refund SUCCEEDED·원 cycle REFUNDED·연결 PAID 지급 REVOKED·(갱신 cycle 이면) 그 cycle 의 GRACE 지급도 REVOKED·**current paid cycle 이 대상과 같을 때만** root ENDED/REFUNDED. root 를 닫을 때 열린 미납 갱신 cycle 이 있으면 ABANDONED, 그 GRACE 지급도 REVOKED 로 같은 TX 에서 닫는다(PAST_DUE 중 이전 결제 환불, codex 4회차 7번). 그 갱신 cycle 에 미정산 시도가 있으면 요청이 `BILLING_IN_PROGRESS` 로 먼저 막힌다. **C02**: 늦게 온 결과는 이미 반영된 같은 사실이면 무효과라, 그 사이 새로 산 구독의 root·지급을 건드리지 않는다(`RequestOperatorRefundServiceIT`).
 
 ## 기간
 
@@ -140,7 +140,7 @@
 - 잠근 뒤 다시 본다: 기간이 아직 안 끝남이면 무효과(공간이 목록에서 빠졌어도 갱신한다 — 이미 시작한 구독이다). 해지 예약(`cancel_at_period_end`)·청구 중단(담당자 이탈·강등·공간 삭제가 세운 같은 플래그·`accept_new_grants=false`)이면 청구 없이 `ENDED/EXPIRED`. 상품 버전(`billing.plan.policy-version`)이 root 의 동의 버전과 다르면 새 동의 없이 청구하지 않고 `ENDED/EXPIRED`(WARN 아님, INFO `reason=policy_changed`). 미정산 거래가 있으면 다음 tick 에 다시 본다. ACTIVE 수단이 없거나 계약이 다르면 `ENDED/EXPIRED`(`reason=no_method`). 갱신을 연 뒤 청구가 중단돼 시도가 보내지지 않고 `CHARGE_HALTED` 로 닫혔으면(거절이 아니라 PAST_DUE 로 가지 않는다) 그 cycle 의 시도가 모두 확정 실패(수동 확인 없음)일 때 cycle 을 `ABANDONED`, GRACE 지급을 회수하고 해지 예약과 같은 `ENDED/EXPIRED`(`reason=canceled`)로 닫는다 — 고치기 전에는 ACTIVE 로 영구히 남았다(APP-1582). 후보 조회(`findRenewalDueIds`)는 이 중 무효과로 끝날 행(OPEN cycle 이 있음 — 위 청구 중단으로 닫을 것은 넣는다 —·끝낼 까닭 없이 미정산 대기, PAST_DUE 의 결과 불명·수동 확인 시도)을 SQL 로 뺀다 — 앞 행이 상한을 채워 뒤 root 가 영영 안 잡히지 않게(codex 4회차 3번).
 - 금액: `planSnapshotOf`(core `billing/application/BillingPlans.kt`) 한 곳에서 `단가 × 수량`, 수량은 지금 1(`BILLED_QUANTITY`). 구매 등록과 갱신이 같은 함수를 쓴다.
 - **미납(PAST_DUE)·유예**: 갱신을 열 때 같은 TX 에서 `GRACE` 지급(출처 키 `GRACE:{cycleId}`, 예정 기간 시작부터 `billing.past-due-grace`, 무제한)을 남긴다. 승인되면 PAID 가 먼저 읽히고(사용량·조회는 PAID → GRACE → FREE 순), 갱신 승인이 **확정 거절**되면 root `ACTIVE → PAST_DUE`. 자동 재청구는 없다 — 기존 재결제 명령(`POST …/cycles/{cycleId}/attempts`)으로만 다시 청구하고, 성공하면 예정 기간으로 `ACTIVE`. 유예가 끝나면(그 cycle 에 저장한 GRACE 지급의 `ends_at <= now` — 설정을 바꿔도 이미 준 지급의 끝과 같은 시각이다, codex 4회차 8번) 갱신 tick 이 그 cycle 을 `ABANDONED`(확정 실패만 있을 때), root 를 `ENDED/UNPAID` 로 닫고 GRACE 지급은 끝 시각으로 저절로 만료돼 Free 로 돌아간다. 결과 불명·수동 확인 시도가 있으면 닫지 않고 기존 복구 경로(조회)가 확정하기를 기다린다. **`billing.past-due-grace` 는 정책 미정, 잠정 기본 7일.** (`V20261111_2004` 가 `GRACE` 를 CHECK 에 더함)
-- **해지 예약·재개**(`CancelBillingSubscriptionService`·`ResumeBillingSubscriptionService`): PG 를 부르지 않는다. 잠금은 명령과 같다(workspace → ADMIN → root). 기간 안의 ACTIVE 만 받는다(기간이 끝나 갱신 대기면 409 `BILLING_STATE_CHANGED`). 해지는 ADMIN 누구나, 미정산 거래가 있으면 409 `BILLING_IN_PROGRESS`. 재개는 ACTIVE 수단의 **결제자 본인만**(아니면 403 `WORKSPACE_ACCESS_DENIED`)이고 새 권한 금지(공간 삭제)면 거절 — 결제자가 나가거나 강등돼 청구가 멈춘 구독은 그 사람이 ADMIN 이 아니라 재개에 닿지 못한다. **C01**: 같은 requestKey 재전송은 다시 적용하지 않고 지금 상태를 돌려주며, 새 키라도 `expectedVersion` 이 지금 root version 과 다르면 409. 해지 예약 플래그는 청구 중단(`haltCharges`)과 같은 `cancel_at_period_end` 이다.
+- **해지 예약·재개**(`CancelBillingSubscriptionService`·`ResumeBillingSubscriptionService`): PG 를 부르지 않는다. 잠금은 명령과 같다(workspace → ADMIN → root). 기간 안의 ACTIVE 만 받는다(기간이 끝나 갱신 대기면 409 `BILLING_STATE_CHANGED`). 해지는 ADMIN 누구나, 미정산 거래가 있으면 409 `BILLING_IN_PROGRESS`. 재개는 **ADMIN 누구나**(2026-11-11 결정) — 단 ACTIVE 수단이 있고 그 결제자가 아직 이 공간의 ADMIN 일 때만이고 새 권한 금지(공간 삭제)면 거절한다. 결제자가 나가거나 강등돼 청구가 멈춘 구독은 카드가 REVOKED 라 409 `BILLING_STATE_CHANGED` 이고 재개로 풀리지 않는다(`CancelBillingSubscriptionServiceIT`). `allowedActions` 의 `RESUME_SUBSCRIPTION` 도 같은 조건이다. **C01**: 같은 requestKey 재전송은 다시 적용하지 않고 지금 상태를 돌려주며, 새 키라도 `expectedVersion` 이 지금 root version 과 다르면 409. 해지 예약 플래그는 청구 중단(`haltCharges`)과 같은 `cancel_at_period_end` 이다.
 - 결과 TX(`ApplyChargeResultHandler`): RENEWAL 은 예정 기간 그대로 cycle PAID·root `renew`(PAST_DUE 면 ACTIVE 로)·PAID 지급. 지급하지 못하는 경우(금액 불일치 외) 보상 환불 — 청구 중단·cycle 닫힘에 더해 `period_moved`(root 가 ACTIVE/PAST_DUE 가 아니거나 지금 기간이 예정 기간 바로 앞이 아님).
 
 ## 집행 범위와 fixture
@@ -164,14 +164,14 @@
 - `POST /v1/workspaces/{id}/billing/cycles/{cycleId}/attempts` 확정 거절 뒤 명시적 재결제
 - `GET /v1/billing/returns/success|fail` 공개 callback intake → 303 `{web}/billing/setups/{setupId}`
 - 구독 관리(APP-1559, `BillingSubscriptionController`):
-  - `POST /v1/workspaces/{id}/billing/subscription/cancel` · `…/resume` 본문 `{requestKey, expectedVersion}` → 200 `{subscriptionId, status, cancelAtPeriodEnd, currentPeriod, subscriptionVersion}`. 재개는 결제자 본인만(403)
+  - `POST /v1/workspaces/{id}/billing/subscription/cancel` · `…/resume` 본문 `{requestKey, expectedVersion}` → 200 `{subscriptionId, status, cancelAtPeriodEnd, currentPeriod, subscriptionVersion}`. 재개는 ADMIN 누구나(비ADMIN 403), 결제자가 ADMIN 이 아니게 됐으면 409
   - 카드 변경 시작: 기존 `POST …/billing/setups` 에 `purpose=REPLACE`(새 엔드포인트 없음)
-  - `POST /v1/workspaces/{id}/billing/payments/{paymentId}/refunds` 본문 `{requestKey, amountKrw, expectedVersion}` → 202 `{refundId, paymentId, amountKrw, origin, status}`. 요청 즉시 미래 갱신을 멈춘다(`cancelAtPeriodEnd`, 환불이 거절돼도 유지)
+  - (지움, 2026-11-11) 사용자 환불 `POST /v1/workspaces/{id}/billing/payments/{paymentId}/refunds`. 환불은 「운영자 전액 환불」의 운영자 입구로만 한다
   - `GET /v1/workspaces/{id}/billing/payments/{paymentId}` 공간 결제 상세(ADMIN). 비멤버 404 `WORKSPACE_NOT_FOUND`, 비ADMIN 403, 다른 공간 결제는 404 `BILLING_PAYMENT_NOT_FOUND`
   - `GET /v1/me/billing/payments` 내 결제 내역 — 내가 결제자인 수단의 시도만(PENDING 제외, 최신순 100). 멤버십을 보지 않아 나간·지운 공간의 내 결제도 남고(공간 이름 스냅샷) 남의 결제는 같은 공간이어도 안 보인다
   - `DELETE /v1/workspaces/{id}/billing/payment-methods/{methodId}` → 204. 살아 있는 구독의 카드는 409 `BILLING_METHOD_IN_USE`
-  - 요금제 조회 `allowedActions` 에 `CANCEL_SUBSCRIPTION`·`RESUME_SUBSCRIPTION`·`CHANGE_CARD`·`REQUEST_REFUND`(기간 조건만, 사용량은 명령이 본다)·`DELETE_PAYMENT_METHOD`, ADMIN `detail` 에 `currentPaymentId`·`methodId`
-  - 새 오류 코드: `BILLING_REFUND_NOT_ALLOWED`(409)·`BILLING_METHOD_IN_USE`(409)·`BILLING_PAYMENT_NOT_FOUND`(404). 새 노출 enum 값: `GrantSourceKind.GRACE`, `BillingAction` 다섯, `CycleKind`·`CycleStatus`(결제 상세)
+  - 요금제 조회 `allowedActions` 에 `CANCEL_SUBSCRIPTION`·`RESUME_SUBSCRIPTION`·`CHANGE_CARD`·`DELETE_PAYMENT_METHOD`, ADMIN `detail` 에 `currentPaymentId`·`methodId`
+  - 새 오류 코드(`BILLING_REFUND_NOT_ALLOWED` 는 2026-11-11 지움): `BILLING_METHOD_IN_USE`(409)·`BILLING_PAYMENT_NOT_FOUND`(404). 새 노출 enum 값: `GrantSourceKind.GRACE`, `BillingAction` 넷(`REQUEST_REFUND` 는 지움), `CycleKind`·`CycleStatus`(결제 상세)
 - 명령은 `requestKey` 를 받는다. 같은 키·같은 본문은 같은 결과, 같은 키·다른 본문은 409 `REQUEST_KEY_CONFLICT`, 확인한 상태가 바뀌었으면 409 `BILLING_STATE_CHANGED`.
 - complete 의 업무 키는 setupId 자체다. 새 requestKey 로도 첫 승인을 복제하지 못한다.
 
@@ -199,7 +199,7 @@
 - 닫힘: 세션이 닫히는 세 곳(`complete`·`interrupt`·`InterruptOpenTranscriptionSessionHandler.interrupt`, READY 만료·워치독 포함)과 노트 삭제가 `RecordingUsageCloseHandler` 한 길로 닫는다 — 저장된 오디오 행을 다시 재어(`AudioObject.measure`) 봉인값과 큰 쪽으로 `settle`, 오디오도 봉인값도 없으면 할 일이 없다. 다시 재는 까닭: stop 봉인이 커밋된 뒤 완료 전에 죽고 재부착해 더 저장한 ACTIVE 세션을 워치독이 닫으면 봉인값이 있어 `sealFromLeftovers` 를 건너뛰어 더 저장한 소리가 빠졌다(codex 리뷰 2회차 7번). **녹음 본체의 `audio_samples` 는 이 경우 여전히 첫 봉인값으로 남는다** — 사용량만 실제 길이를 세고 본체는 고치지 않았다(범위 밖, 발견 사항). 늦은 봉인은 닫힌 세션에도 늘어난 만큼 센다.
 - 집행 전·목록 밖에서 시작해 사용 기록 행이 없는 세션은 정산하지 않는다(소급 차감 없음, 로그 없음 — 공간을 찾아 집행 여부를 보던 INFO 는 APP-1582 에서 지웠다).
 - 잠금: 정산은 노트 → 세션 → 사용량 잔고 → 사용 기록, 시작은 노트 → 세션까지(사용량 행은 읽고 넣기만 한다). subscription 행은 잠그지 않는다(결제 결과 TX 와 교착 방지).
-- 진행 중인 녹음: 사용 기록에 열림 상태를 두지 않고 **녹음 본체의 세션 상태**(`transcription_sessions.status` READY·ACTIVE, 노트 → 프로젝트 → 공간 조인)를 본다(`countOpenRecordingsByWorkspaceId`). 세션을 닫는 모든 경로가 이미 그 상태를 바꾸므로 풀어야 할 두 번째 표시가 없다. 환불 거절·`REQUEST_REFUND` 제외와 조회 응답의 `reservedSamples` 가 이것을 쓴다.
+- 진행 중인 녹음: 사용 기록에 열림 상태를 두지 않고 **녹음 본체의 세션 상태**(`transcription_sessions.status` READY·ACTIVE, 노트 → 프로젝트 → 공간 조인)를 본다(`countOpenRecordingsByWorkspaceId`). 세션을 닫는 모든 경로가 이미 그 상태를 바꾸므로 풀어야 할 두 번째 표시가 없다. 조회 응답의 `recordingInProgress` 가 이것을 쓴다.
 - 노트·공간 삭제, 환불로 인한 grant REVOKED 는 사용량을 돌려주지 않는다(행 유지).
 - **삭제 직전 정산(APP-1562 2차).** 노트를 지우기 직전 같은 TX 에서 `RecordingUsageCloseHandler`(`NoteDeletionCleanup` 구현)이 그 노트의 모든 세션을 닫힘과 같은 계산으로 닫는다 — 남아 있는 오디오 행을 `AudioObject.measure`(봉인과 같은 계산)로 재어 저장된 `audio_samples` 와 큰 쪽으로 `settle`. 수정 전에는 세션·오디오 행이 CASCADE 로 사라져 녹음 중·봉인 전 노트의 사용량이 영영 안 남았다(녹음 → 종료 전 삭제로 Free 한도 우회). 잠금은 프로젝트 → 노트(삭제가 쥔다) → 기간 잔고 → 사용 기록이고 workspace 를 잠그지 않는다. **정산은 삭제와 같은 TX 다** — 정산이 실패하면(잠금 시간 초과 등) 예외가 `NoteDeletionHandler` 까지 올라가 삭제도 롤백된다. 정산을 건너뛰고 지워 사용량이 사라지는 쪽(한도 우회)을 막으려고 고른 것이고, 「정산 실패가 삭제를 막지 않는다」는 보장은 없다 (codex 3회차 6번). 노트 잠금 뒤에 줄 선 봉인·재봉인·완료는 깨면 세션이 없어 조용히 건너뛴다. **무엇을 정산하는지는 봉인과 같은 규칙이다**(codex 리뷰 3회차 5번): 집행 목록이 비면 SQL 0, 비어 있지 않으면 세션 목록을 읽고 **사용 기록 행이 있는 세션만** 오디오를 읽어 정산한다. 지금 집행 대상인지는 보지 않는다 — 녹음을 시작한 공간을 목록에서 뺀 뒤 지워도 저장된 소리를 센다(`RecordingUsageCloseHandlerIT` 「녹음을 시작한 뒤 집행 목록에서 빼고…」). 세션 닫힘(`close`)도 같은 규칙이다.
 
@@ -213,7 +213,7 @@
 | 세션만 지우는 다른 경로 | 없음(`transcription_sessions` DELETE 는 노트 CASCADE 뿐) | — | — |
 
 - 한계: 삭제 직전 정산 뒤 S3 에 늦게 올라와 행이 생기는 오디오(행 생성 지연)는 세지 않는다 — 세션이 없어 재봉인도 없다. 집행 목록이 완전히 비면 SQL 0 규칙 때문에 그 뒤 봉인되는 녹음은 세지 않는다(남는 수량은 없어 다시 넣어도 한도를 깎지 않는다).
-- 조회: `GET /v1/workspaces/{id}/billing/usage`(멤버). `enforced`·`periodKind`(FREE|PAID)·기간·`unlimited`·`*Samples`·`*Minutes`·`sampleRate`. `remainingSamples` = `max(allowance − used, 0)`. `reservedSamples` 는 계약 이름을 그대로 두고 값만 **이 공간의 열린 녹음 수**다(0 이면 없음, 양수면 「녹음 중인 회의는 끝난 뒤 반영」 — web 은 0 인지만 본다). 조회는 행을 만들지 않는다.
+- 조회: `GET /v1/workspaces/{id}/billing/usage`(멤버). `enforced`·`periodKind`(FREE|PAID)·기간·`unlimited`·`*Samples`·`*Minutes`·`sampleRate`. `remainingSamples` = `max(allowance − used, 0)`. `recordingInProgress`(불리언, 2026-11-11 `reservedSamples` 를 바꿈)는 **이 공간에 닫히지 않은 녹음이 있는가**다(true 면 「녹음 중인 회의는 끝난 뒤 반영」). 집행 대상이 아니면 null. 조회는 행을 만들지 않는다.
 - **정책: 진행 중인 회의는 끝까지 녹음한다.** 한도 검사는 시작할 때만이다. 녹음 도중 FREE 한도를 넘겨도 끊지 않고 봉인 때 실제 길이로 기록하며(used 가 allowance 를 넘을 수 있다), 다음 시작이 거절된다. 그래서 녹음 중 한도 도달 종료·시작 때의 예약은 만들지 않는다.
 - 귀속: 한 세션은 시작 때의 기간에 통째로 귀속된다(월 경계를 넘는 녹음·늦은 업로드도 시작 기간). 기간 경계로 나누지 않는다.
 
@@ -223,8 +223,7 @@
 | --- | --- | --- |
 | `billing.free.recording-allowance-minutes` | 1800 | Free 달력월 제공량(제품 결정: 공간당 월 30시간) |
 | `billing.past-due-grace` | P7D | 갱신 거절 뒤 권한 유지 기간. **정책 미정(잠정)** |
-| `billing.refund.window` | P7D | 결제 뒤 사용자 환불을 받는 기간. **정책 미정(잠정)** |
-| `billing.refund.max-usage` | PT60M | 그 결제 기간의 녹음이 이 이하일 때만 환불. **정책 미정(잠정)** |
+| `billing.operator-user-ids` | (빈 값) | 문의로 받은 환불을 실행할 수 있는 운영자 사용자 id(쉼표로 여럿). 비면 아무도 못 부른다. `billing.refund.window`·`max-usage` 는 2026-11-11 지웠다 |
 | `billing.tick.renew-interval` | PT1M | 갱신 tick 간격 |
 
 **기본 운영 설정에서의 무영향**: 집행 목록(`billing.enforced-workspace-ids`)이 비면 실행·복구·갱신·수집 tick 이 SQL 없이 끝나고, 새 명령은 모두 `lockAsAdmin` 의 집행 검사로 403 `BILLING_NOT_AVAILABLE` 이다. 조회 두 개(공간 결제 상세·내 결제 내역)는 결제 행이 없으면 빈 결과다. 복구 tick 이 쉬므로 그 끝의 빌링키 삭제·등록 만료·결제 이상 감시(집계 SQL 1개 — 밀린 일·수동 확인은 부분 인덱스, 감사는 결제 행 수만큼의 순차 읽기, 빈 DB 에서 EXPLAIN ANALYZE 0.06ms)도 돌지 않는다. 청구 중단 리스너는 root 가 없으면 지금처럼 조회 1개로 끝난다. `V20261111_2300` 은 그 수동 확인 셋의 부분 인덱스만 더한다. 마이그레이션 넷(`V20261111_2004` GRACE CHECK·`_2045` 키 삭제 열·`_2110` 결제자 인덱스·`_2112` 키 삭제 수동 확인 열)은 새 열·CHECK·인덱스만 더한다. Free 제공량 기본값 변경(120→1800분)은 집행 공간에만 쓰인다. `V20261111_1536`·`_1650`·`_2004` 는 어느 공유 DB 에도 적용된 적이 없어 APP-1582 에서 미사용 열·CHECK(사용량 예약 포함)를 파일에서 지웠고 `_2111` 은 파일째 지웠다(로컬·하네스 DB 는 다시 만든다).
@@ -236,7 +235,7 @@
 - **배포 게이트: 상점 자격증명(scope)을 바꾸기 전에 미정산 시도·환불이 0건인지 확인한다.** 어댑터는 provider 마다 하나이고 자기 `merchantScope` 와 다른 scope 의 요청은 보내지 않는다. 상점(merchant·mode)을 바꾸면 옛 상점 계약에 걸린 UNKNOWN·PROCESSING 시도·환불은 조회할 어댑터가 없어 매번 Unknown 이 되고, 반복 한도를 넘으면 수동 확인으로 멈춘다(돈이 오갔는지 사람이 PG 관리 화면에서 본다). 바꾸기 전에 `billing_payment_attempts`·`billing_refunds` 에서 상태 PENDING·PROCESSING·UNKNOWN 이 0건인지 본다. 같은 provider 의 두 상점을 함께 등록해 옛 거래를 복구하는 무중단 상점 이전은 범위 밖이다 (codex 3회차 3번).
 - 토스 빌링키 삭제 `DELETE /v1/billing/{billingKey}` 는 문서 요약(WebFetch)으로 「빈 본문 200」만 확인했다. 이 경로의 에러 코드·없는 키 응답이 문서에 없어 200 이 아니면 모두 Unknown(재시도)이고, 이미 지운 키를 토스가 4xx 로 답하면 한도까지 재시도한 뒤 `key_deletion_manual_review` 로 멈추고(자동 재시도 후보에서 빠진다) 사람이 PG 관리 화면에서 확인한다(APP-1559).
 - 결제 직후 갱신까지의 틈: 갱신 tick 이 기간 끝 뒤에 돌아 GRACE 지급을 만들기 전 몇 초~1분은 Free 로 보인다(사용량 귀속이 그 사이 시작한 녹음만 Free 기간으로 간다).
-- 해지 예약 플래그(`cancel_at_period_end`)와 청구 중단 표시가 같은 열이다. 결제자가 그대로인 청구 중단(등록자만 이탈)은 결제자가 재개할 수 있다.
+- 해지 예약 플래그(`cancel_at_period_end`)와 청구 중단 표시가 같은 열이다. 결제자가 그대로인 청구 중단(등록자만 이탈)은 결제자가 아직 ADMIN 이라 ADMIN 누구나 재개할 수 있다(2026-11-11 재개 권한 변경).
 - 토스 테스트 키 보유 여부 미확인. 없으면 실제 E2E 는 미실행으로 남긴다.
 - 페이플 재전송 보장·callback 서버 검증 계약 미확인 → 어댑터 없음. 재전송 금지 정책 가지도 미리 두지 않는다(APP-1582).
 - fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
