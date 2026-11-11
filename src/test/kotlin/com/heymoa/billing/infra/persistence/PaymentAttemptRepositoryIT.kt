@@ -1,9 +1,7 @@
 package com.heymoa.billing.infra.persistence
 
-import com.heymoa.billing.application.ContractRepository
 import com.heymoa.billing.application.PaymentAttemptRepository
 import com.heymoa.billing.domain.AttemptStatus
-import com.heymoa.billing.domain.Contract
 import com.heymoa.shared.application.DbConstraint
 import com.heymoa.shared.application.DbConstraint.Companion.violates
 import com.heymoa.support.AbstractIntegrationTest
@@ -23,7 +21,6 @@ import java.util.concurrent.TimeUnit
 /** 효과 슬롯·같은 root/계약 복합 FK·`SKIP LOCKED` claim 은 실제 PostgreSQL 에서만 보인다. */
 class PaymentAttemptRepositoryIT(
     private val attempts: PaymentAttemptRepository,
-    private val contracts: ContractRepository,
     private val billing: BillingFixtures,
     private val jdbcTemplate: JdbcTemplate,
     private val transactionTemplate: TransactionTemplate,
@@ -77,26 +74,6 @@ class PaymentAttemptRepositoryIT(
 
         assertThatThrownBy {
             insertAttempt(a.subscriptionId, requireNotNull(cycleOfA.id), a.contractId, requireNotNull(methodOfB.id))
-        }.isInstanceOf(DataIntegrityViolationException::class.java)
-            .rootCause().hasMessageContaining("fk_billing_payment_attempts_method")
-    }
-
-    @Test
-    fun `같은 root 라도 다른 계약의 수단을 참조하는 시도를 FK 가 거절한다`() {
-        val root = billing.root()
-        val cycle = billing.cycle(root)
-        val retired = contracts.save(
-            Contract.connect(root.subscriptionId, BillingFixtures.FAKE_SCOPE).apply { retire(Instant.now()) },
-        )
-        val methodOfRetired = billing.method(root, contract = retired, activate = false)
-
-        assertThatThrownBy {
-            insertAttempt(
-                root.subscriptionId,
-                requireNotNull(cycle.id),
-                root.contractId,
-                requireNotNull(methodOfRetired.id),
-            )
         }.isInstanceOf(DataIntegrityViolationException::class.java)
             .rootCause().hasMessageContaining("fk_billing_payment_attempts_method")
     }

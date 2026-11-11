@@ -37,14 +37,6 @@ enum class SubscriptionClosedReason {
     UNPAID,
 }
 
-enum class ContractStatus {
-    ACTIVE,
-    RETIRED,
-    ;
-
-    fun canTransitionTo(next: ContractStatus): Boolean = this == ACTIVE && next == RETIRED
-}
-
 enum class CycleKind {
     PURCHASE,
     RENEWAL,

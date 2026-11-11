@@ -50,8 +50,6 @@ CREATE TABLE billing_contracts
   provider        VARCHAR(20)  NOT NULL,
   mode            VARCHAR(10)  NOT NULL,
   merchant_id     VARCHAR(100) NOT NULL,
-  status          VARCHAR(20)  NOT NULL,
-  retired_at      TIMESTAMPTZ,
   created_at      TIMESTAMPTZ  NOT NULL,
   updated_at      TIMESTAMPTZ  NOT NULL,
   CONSTRAINT pk_billing_contracts PRIMARY KEY (id),
@@ -63,12 +61,9 @@ CREATE TABLE billing_contracts
   CONSTRAINT uq_billing_contracts_scope UNIQUE (id, subscription_id, provider, mode, merchant_id),
   CONSTRAINT ck_billing_contracts_provider CHECK (provider IN ('FAKE', 'TOSS', 'PAYPLE')),
   CONSTRAINT ck_billing_contracts_mode CHECK (mode IN ('TEST', 'LIVE')),
-  CONSTRAINT ck_billing_contracts_status CHECK (status IN ('ACTIVE', 'RETIRED')),
-  CONSTRAINT ck_billing_contracts_retired CHECK ((status = 'RETIRED') = (retired_at IS NOT NULL))
+  -- root 당 계약 하나(PG 를 바꾸는 경로가 없다). 상점이 같은 root 가 여럿일 수 있어 merchant_id 자체는 유일하지 않다
+  CONSTRAINT uq_billing_contracts_subscription UNIQUE (subscription_id)
 );
-
--- root 당 ACTIVE 계약 하나. 상점이 같은 root 가 여럿일 수 있어 merchant_id 자체는 유일하지 않다
-CREATE UNIQUE INDEX uq_billing_contracts_active ON billing_contracts (subscription_id) WHERE status = 'ACTIVE';
 
 CREATE TABLE billing_cycles
 (

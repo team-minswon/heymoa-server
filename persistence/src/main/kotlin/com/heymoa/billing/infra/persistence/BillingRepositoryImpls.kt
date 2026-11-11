@@ -85,7 +85,7 @@ class SubscriptionRepositoryImpl(private val jpa: SubscriptionJpaRepository, pri
 @Repository
 class ContractRepositoryImpl(private val jpa: ContractJpaRepository) : ContractRepository {
     override fun save(contract: Contract): Contract =
-        jpa.upsert(contract.id, { ContractEntity.from(contract) }, { it.reflect(contract) }).toDomain()
+        jpa.upsert(contract.id, { ContractEntity.from(contract) }, {}).toDomain()
 
     override fun findById(id: String): Contract? = jpa.findByIdOrNull(id)?.toDomain()
 }
