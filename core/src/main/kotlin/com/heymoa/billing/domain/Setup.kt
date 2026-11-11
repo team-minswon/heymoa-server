@@ -140,6 +140,15 @@ class Setup private constructor(
         failureCode = code
     }
 
+    /** 발급 요청을 한 번도 보내지 않은 ISSUING 을 닫는다(보내기 전에 청구가 중단됐다). PG 에 남은 것이 없어 원격 고아가 없다. */
+    fun cancelUndispatched(code: String) {
+        check(status == SetupStatus.ISSUING && firstDispatchedAt == null) {
+            "보낸 적 있는 발급은 취소로 닫을 수 없습니다: status=$status, setupId=$id"
+        }
+        closeBeforeStart(SetupStatus.CANCELED)
+        failureCode = code
+    }
+
     /** 만료 sweep. 시작 전일 때만 부른다. */
     fun expire() = closeBeforeStart(SetupStatus.EXPIRED)
 

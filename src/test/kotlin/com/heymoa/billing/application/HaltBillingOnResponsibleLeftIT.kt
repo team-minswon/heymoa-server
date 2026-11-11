@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.application.dto.RetryBillingPaymentCommand
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.GrantStatus
@@ -28,6 +29,8 @@ import java.util.concurrent.TimeUnit
 /** 담당자 이탈과 승인 결과의 순서는 root 잠금이 정한다. 이탈이 먼저면 승인 사실만, 결과가 먼저면 지급을 유지한다. */
 class HaltBillingOnResponsibleLeftIT(
     private val runBillingTickService: RunBillingTickService,
+    private val retryBillingPaymentService: RetryBillingPaymentService,
+    private val getWorkspaceBillingService: GetWorkspaceBillingService,
     private val leaveWorkspaceService: LeaveWorkspaceService,
     private val changeWorkspaceMemberRoleService: ChangeWorkspaceMemberRoleService,
     private val deleteWorkspaceService: DeleteWorkspaceService,
@@ -118,6 +121,75 @@ class HaltBillingOnResponsibleLeftIT(
         assertThat(requireNotNull(setups.findById(created.setupId)).status).isEqualTo(SetupStatus.CANCELED)
     }
 
+    @Test
+    fun `결제자가 나간 뒤에는 재결제로 만든 아직 안 보낸 승인을 PG 로 보내지 않고 청구 중단으로 닫는다`() {
+        val team = scenario.team(admins = 2)
+        val retried = pendingRetry(team)
+
+        leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
+        runBillingTickService()
+
+        assertHaltedBeforeDispatch(retried)
+    }
+
+    @Test
+    fun `공간이 삭제된 뒤에는 재결제로 만든 아직 안 보낸 승인을 PG 로 보내지 않고 청구 중단으로 닫는다`() {
+        val team = scenario.team()
+        val retried = pendingRetry(team)
+
+        deleteWorkspaceService(team.adminId, team.workspaceId, team.name)
+        runBillingTickService()
+
+        assertHaltedBeforeDispatch(retried)
+    }
+
+    @Test
+    fun `등록자가 나간 뒤에는 아직 보내지 않은 카드 발급을 PG 로 보내지 않고 등록을 닫는다`() {
+        val team = scenario.team(admins = 2)
+        val setupId = scenario.completed(team)
+        assertThat(requireNotNull(setups.findById(setupId)).status).isEqualTo(SetupStatus.ISSUING)
+
+        leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
+        runBillingTickService()
+
+        val setup = requireNotNull(setups.findById(setupId))
+        assertThat(pg.issueRequests.get()).isZero()
+        assertThat(setup.status).isEqualTo(SetupStatus.CANCELED)
+        assertThat(setup.failureCode).isEqualTo(CHARGE_HALTED)
+        assertThat(count("billing_payment_attempts")).isZero()
+    }
+
+    /** 첫 승인이 확정 거절된 뒤 결제자 본인이 재결제를 요청해 A2 가 PENDING 으로 남은 상태. */
+    private fun pendingRetry(team: BillingScenario.Team): String {
+        pg.nextCharge(Charge.DECLINE)
+        scenario.completed(team)
+        runBillingTickService()
+        val failed = onlyAttempt()
+        assertThat(failed.status).isEqualTo(AttemptStatus.FAILED)
+        val detail = requireNotNull(getWorkspaceBillingService(team.workspaceId, team.adminId).detail)
+        return retryBillingPaymentService(
+            RetryBillingPaymentCommand(
+                team.workspaceId,
+                team.adminId,
+                failed.cycleId,
+                "retry",
+                requireNotNull(failed.id),
+                detail.subscriptionVersion,
+                requireNotNull(detail.methodVersion),
+            ),
+        ).attemptId
+    }
+
+    private fun assertHaltedBeforeDispatch(attemptId: String) {
+        val attempt = requireNotNull(attempts.findById(attemptId))
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+        assertThat(attempt.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(attempt.errorCode).isEqualTo(CHARGE_HALTED)
+        assertThat(attempt.firstDispatchedAt).isNull()
+        assertThat(count("billing_refunds")).isZero()
+        assertThat(pg.cancelRequests.get()).isZero()
+    }
+
     /** 승인이 PG 에서 효과를 남기고 응답이 붙들린 사이에 [halt] 를 커밋한 뒤 응답을 풀어 준다. */
     private fun haltDuringCharge(team: BillingScenario.Team, halt: () -> Unit) {
         pg.nextCharge(Charge.HOLD)
@@ -158,6 +230,10 @@ class HaltBillingOnResponsibleLeftIT(
             ).single().let(::requireNotNull),
         ),
     )
+
+    private companion object {
+        const val CHARGE_HALTED = "CHARGE_HALTED"
+    }
 
     private fun count(table: String): Int =
         requireNotNull(jdbcTemplate.queryForObject("SELECT count(*) FROM $table", Int::class.java))

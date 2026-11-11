@@ -24,6 +24,7 @@
 | 재결제는 유효한 담당자 동의로 | 다른 ADMIN 이 남의 카드로 청구할 수 있음 | 재결제는 ACTIVE 수단의 결제자 본인만(아니면 403 `WORKSPACE_ACCESS_DENIED`). 남은 수단 교체 등록으로 (APP-1556) |
 | 조회 반복 한도·backoff | attempt 에 조회 횟수 열이 없음 | claim_generation 을 회수로 본다. `billing.recovery-claim-limit`(20) 이상이면 수동 확인, 다음 조회는 `unknown-recheck × min(회수, 10)` (APP-1556) |
 | 늦은 승인은 보상 환불(19) | — | 승인 사실(SUCCEEDED·paymentKey)과 cycle PAID 는 남기고 root ACTIVE·지급은 하지 않는다. **같은 결과 TX 에서** COMPENSATION 환불 의도(PENDING)를 남기고 attempt 에는 `errorCode=COMPENSATION_REQUIRED` 만(수동 확인 아님). 금액이 다르면 `AMOUNT_MISMATCH` 수동 확인, 환불하지 않음 (APP-1556 → APP-1557) |
+| 중단 뒤 미전송 청구(19 「기간·갱신·이탈」) | 전송 조건이 집행 목록·재전송 기한뿐이라 이탈·삭제 뒤 PENDING 재결제·ISSUING 발급을 그대로 보냈다(codex 2회차 2번) | 전송 기록 TX 를 root → attempt/setup 순서로 잠그고, **한 번도 안 보낸** 것은 청구 세대가 바뀌었거나 새 권한 금지면 보내지 않고 attempt FAILED·setup CANCELED(`CHARGE_HALTED`)로 닫는다. PG 효과가 없어 슬롯을 비워도 안전. 이미 보낸 것의 조회·결과 반영은 그대로(→ 보상 환불) (APP-1556) |
 | 환불 표의 paymentKey(11 §8) | 주요 컬럼에 원 결제 키가 없음 | 환불 행에 두지 않고 원 attempt 의 paymentKey 를 읽는다(복합 FK 로 같은 root·계약). `requires_manual_review`·`error_code` 를 attempt 와 같은 뜻으로 더했다 (APP-1557) |
 | 환불 집행 필터 | 집행 목록은 구매·한도 범위 | COMPENSATION 은 집행 목록과 무관하게 집고 보낸다(돈을 돌려주는 일). 그 밖의 아직 안 보낸 환불은 집행 대상일 때만 (APP-1557) |
 | 늦은 환불 결과가 새 재구독을 끝내지 않음(11 §8) | 보상 환불은 root 의 current_paid_cycle 이 원 cycle 일 수 없다(지급 전이라) | 가드는 넣었지만 COMPENSATION 경로에서는 새 구매 가드(미정산 환불이면 거절) 때문에 재구독이 환불 확정 뒤에만 가능하다. 가드가 실제로 갈리는 경우는 USER 환불(APP-1559) (APP-1557) |
@@ -60,7 +61,7 @@
 - contract: `ACTIVE → RETIRED`. provider(FAKE/TOSS/PAYPLE)·mode(TEST/LIVE)·merchant_id 불변.
 - cycle: `OPEN → PAID → REFUNDED`, `OPEN → ABANDONED`. root 당 OPEN 하나.
 - attempt: `PENDING → PROCESSING → SUCCEEDED|FAILED|UNKNOWN`, `UNKNOWN → PROCESSING`(조회 복구 claim) `→ SUCCEEDED|FAILED`. UNKNOWN 을 사람이나 TTL 이 FAILED 로 바꾸지 않는다. cycle 당 효과 슬롯(PENDING/PROCESSING/UNKNOWN/SUCCEEDED) 하나.
-- setup: `CREATED → AUTHORIZED → ISSUING → ISSUED`, `ISSUING → ISSUE_UNKNOWN → ISSUED|ISSUE_UNRECOVERABLE`, `CREATED|AUTHORIZED → CANCELED|EXPIRED`. ISSUING 이후는 TTL 로 닫지 않는다.
+- setup: `CREATED → AUTHORIZED → ISSUING → ISSUED`, `ISSUING → ISSUE_UNKNOWN → ISSUED|ISSUE_UNRECOVERABLE`, `CREATED|AUTHORIZED → CANCELED|EXPIRED`, `ISSUING → CANCELED`(한 번도 발급을 보내지 않았고 그 사이 청구가 중단됐을 때만, `CHARGE_HALTED`). ISSUING 이후는 TTL 로 닫지 않는다.
 - method: `CANDIDATE → ACTIVE → RETIRED|REVOKED`. root 당 ACTIVE 하나.
 - refund: `PENDING → PROCESSING → SUCCEEDED|FAILED|UNKNOWN`, `UNKNOWN → PROCESSING`(조회 복구 claim) `→ SUCCEEDED|FAILED`. UNKNOWN 을 FAILED 로 바꾸는 경로 없음. origin USER/RECONCILIATION/COMPENSATION. 승인 한 건당 효과 슬롯(PENDING/PROCESSING/UNKNOWN/SUCCEEDED) 하나(origin 합산, `uq_billing_refunds_effect_slot`). FAILED(PG 확정 거절)는 수동 확인을 세운다.
 - grant: `ACTIVE → REVOKED`. 만료는 UPDATE 하지 않고 조회 때 `[starts_at, ends_at)` 로 판정.

@@ -114,6 +114,9 @@ class Subscription private constructor(
         version++
     }
 
+    /** [generationSnapshot] 으로 연 청구가 그 뒤 중단됐는가(세대가 바뀌었거나 새 권한 금지). */
+    fun haltedSince(generationSnapshot: Long): Boolean = chargeGeneration != generationSnapshot || !acceptNewGrants
+
     private fun moveTo(next: SubscriptionStatus) {
         check(status.canTransitionTo(next)) { "구독 상태 전이가 허용되지 않습니다: $status -> $next, subscriptionId=$id" }
         status = next

@@ -112,9 +112,14 @@ enum class SetupStatus {
 
     fun canTransitionTo(next: SetupStatus): Boolean = next in when (this) {
         CREATED -> setOf(AUTHORIZED, CANCELED, EXPIRED)
+
         AUTHORIZED -> setOf(ISSUING, CANCELED, EXPIRED)
-        ISSUING -> setOf(ISSUED, ISSUE_UNKNOWN, ISSUE_REJECTED)
+
+        // ISSUING → CANCELED 는 한 번도 발급을 보내지 않았을 때만이다(Setup.cancelUndispatched)
+        ISSUING -> setOf(ISSUED, ISSUE_UNKNOWN, ISSUE_REJECTED, CANCELED)
+
         ISSUE_UNKNOWN -> setOf(ISSUED, ISSUE_UNRECOVERABLE, ISSUE_REJECTED)
+
         ISSUED, ISSUE_REJECTED, ISSUE_UNRECOVERABLE, CANCELED, EXPIRED -> emptySet()
     }
 

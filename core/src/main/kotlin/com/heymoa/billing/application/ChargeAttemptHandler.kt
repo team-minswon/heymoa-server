@@ -3,6 +3,7 @@ package com.heymoa.billing.application
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.shared.infra.BillingProperties
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
@@ -15,6 +16,7 @@ import java.time.Clock
  *
  * 보낼지는 **보내기 직전에** 전송 기록 TX 안에서 잠근 행·지금 시각([clock])으로 다시 본다. 조회·앞선 항목의 HTTP·잠금 대기만큼 tick 시작
  * 시각은 낡았다. 집행 대상이 아닌 공간에는 보내지 않는다(첫 전송·재전송 모두). 조회와 결과 반영은 집행과 무관하게 한다.
+ * 아직 한 번도 안 보낸 시도는 그 사이 청구가 중단됐으면(청구 세대가 바뀌었거나 새 권한 금지) 보내지 않고 `CHARGE_HALTED` 로 닫는다.
  */
 @Component
 class ChargeAttemptHandler(
@@ -27,6 +29,8 @@ class ChargeAttemptHandler(
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     fun charge(claimed: PaymentAttempt, clock: Clock) {
         send(claimed, clock)
     }
@@ -48,11 +52,19 @@ class ChargeAttemptHandler(
         val policy = port.retryPolicy(claimed.scope)
         var blocked = false
         val dispatched = transactionTemplate.execute {
+            // 결과 TX 와 같은 줄(root → attempt)로 잠가 청구 중단과 선형화한다
+            val root = requireNotNull(subscriptions.findByIdForUpdate(claimed.subscriptionId))
             val attempt = attempts.findByIdForUpdate(attemptId)
                 ?.takeIf { it.claimGeneration == claimed.claimGeneration && it.status == AttemptStatus.PROCESSING }
                 ?: return@execute null // 다른 작업자가 다시 집었다
             val now = clock.instant()
-            blocked = !enforced(attempt) ||
+            if (attempt.firstDispatchedAt == null && root.haltedSince(attempt.chargeGenerationSnapshot)) {
+                // 한 번도 안 보냈으니 PG 효과가 없다. 슬롯을 비워도 안전하고, 보냈다면 보상 환불할 돈을 처음부터 만들지 않는다
+                attempts.save(attempt.apply { fail(CHARGE_HALTED, now) })
+                log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attemptId, CHARGE_HALTED)
+                return@execute null
+            }
+            blocked = !properties.enforces(root.workspaceId) ||
                 !policy.mayResend(attempt.firstDispatchedAt, attempt.mutationRetryDeadline, now)
             if (blocked) return@execute null
             attempt.recordDispatch(now, policy.deadlineFor(now))
@@ -80,6 +92,8 @@ class ChargeAttemptHandler(
         return true
     }
 
-    private fun enforced(attempt: PaymentAttempt): Boolean =
-        properties.enforces(requireNotNull(subscriptions.findById(attempt.subscriptionId)).workspaceId)
+    companion object {
+        /** 보내기 전에 청구가 중단돼(담당자 이탈·강등·공간 삭제) 보내지 않고 닫은 시도의 정제 코드. */
+        const val CHARGE_HALTED = "CHARGE_HALTED"
+    }
 }
