@@ -37,6 +37,7 @@ class AgentMeetingQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Agen
                 JPAExpressions.select(transcriptSegment.count())
                     .from(transcriptSegment)
                     .where(transcriptSegment.noteId.eq(noteEntity.id)),
+                noteEntity.meetingStartedAt,
             ),
         )
         .from(noteEntity)

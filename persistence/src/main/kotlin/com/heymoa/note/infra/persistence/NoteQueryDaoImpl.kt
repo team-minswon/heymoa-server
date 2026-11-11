@@ -35,7 +35,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         noteEntity.createdAt,
         noteEntity.updatedAt,
         noteEntity.meetingStatus,
-        noteEntity.meetingStartedAt,
+        NoteSortExpressions.startedAt,
         noteEntity.meetingStartedById,
         // 회의를 시작한 사람도 이 워크스페이스에서 보이는 이름으로 그린다(APP-1204)
         MemberNameExpressions.effective(workspaceMember, user.name),

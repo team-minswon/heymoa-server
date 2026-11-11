@@ -40,6 +40,8 @@ class CreateNoteServiceTest :
                     every { updatedAt } returns now
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                     every { meetingStartedAt } returns null
+                    every { displayStartedAt } returns null
+                    every { displayEndedAt } returns null
                     every { meetingEndedAt } returns null
                     every { contextTopic } returns null
                     every { contextBackground } returns null

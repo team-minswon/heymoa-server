@@ -39,6 +39,10 @@ class NoteEntity private constructor(
     var meetingStartedAt: Instant? = null
         protected set
 
+    @Column(name = "business_started_at", updatable = false)
+    var businessStartedAt: Instant? = null
+        protected set
+
     @Column(name = "meeting_ended_at")
     var meetingEndedAt: Instant? = null
         protected set
@@ -98,6 +102,7 @@ class NoteEntity private constructor(
         projectId = projectId,
         title = title,
         meetingStatus = meetingStatus,
+        businessStartedAt = businessStartedAt,
         meetingStartedAt = meetingStartedAt,
         meetingEndedAt = meetingEndedAt,
         meetingStartedById = meetingStartedById,
@@ -111,6 +116,9 @@ class NoteEntity private constructor(
     )
 
     companion object {
-        fun from(note: Note): NoteEntity = NoteEntity(note.projectId).also { it.reflect(note) }
+        fun from(note: Note): NoteEntity = NoteEntity(note.projectId).also {
+            it.reflect(note)
+            it.businessStartedAt = note.businessStartedAt
+        }
     }
 }

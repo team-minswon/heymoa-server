@@ -1,5 +1,6 @@
 package com.heymoa.note.infra.persistence
 
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.infra.persistence.QNoteEntity.Companion.noteEntity
 import com.heymoa.transcription.infra.persistence.QTranscriptionSessionEntity.Companion.transcriptionSessionEntity
 import com.querydsl.core.types.dsl.DateTimeExpression
@@ -13,13 +14,23 @@ import java.time.Instant
  */
 internal object NoteSortExpressions {
     /** 롤링 중 구 인스턴스가 시작한 회의는 열이 비어 있다 — 첫 세션 시작 시각으로 채운다. */
-    val startedAt: DateTimeExpression<Instant> = Expressions.dateTimeTemplate(
+    private val recordedStartedAt: DateTimeExpression<Instant> = Expressions.dateTimeTemplate(
         Instant::class.java,
         "coalesce({0}, {1})",
         noteEntity.meetingStartedAt,
         JPAExpressions.select(transcriptionSessionEntity.startedAt.min())
             .from(transcriptionSessionEntity)
             .where(transcriptionSessionEntity.noteId.eq(noteEntity.id)),
+    )
+
+    val startedAt: DateTimeExpression<Instant> = Expressions.dateTimeTemplate(
+        Instant::class.java,
+        "case when {0} = {1} and {4} is not null then coalesce({2}, {3}) else {3} end",
+        noteEntity.meetingStatus,
+        MeetingStatus.ENDED,
+        noteEntity.businessStartedAt,
+        recordedStartedAt,
+        noteEntity.meetingStartedAt,
     )
 
     /**

@@ -140,7 +140,7 @@ class TranscriptionSessionLifecycleHandler(
                 noteId,
                 sessionId,
                 note.meetingStatus,
-                note.meetingStartedAt,
+                note.displayStartedAt,
                 // 이 세션은 방금 열렸다 — 길이는 원점 그대로다.
                 session.noteOffsetMs ?: 0,
                 now,
@@ -333,7 +333,7 @@ class TranscriptionSessionLifecycleHandler(
                 session.noteId,
                 requireNotNull(session.id),
                 note.meetingStatus,
-                note.meetingStartedAt,
+                note.displayStartedAt,
                 session.recordedDurationMsAt(completedAt),
                 // 방금 닫았다 — 열린 세션이 없다.
                 activeSessionStartedAt = null,
@@ -379,7 +379,7 @@ class TranscriptionSessionLifecycleHandler(
                         session.noteId,
                         requireNotNull(session.id),
                         note.meetingStatus,
-                        note.meetingStartedAt,
+                        note.displayStartedAt,
                         session.recordedDurationMsAt(interruptedAt),
                         activeSessionStartedAt = null,
                     ),

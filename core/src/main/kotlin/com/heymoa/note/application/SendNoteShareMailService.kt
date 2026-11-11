@@ -64,7 +64,7 @@ class SendNoteShareMailService(
                             workspaceId = project.workspaceId,
                             requestedBy = command.userId,
                             noteTitle = note.title,
-                            meetingAt = note.meetingStartedAt ?: requireNotNull(note.createdAt),
+                            meetingAt = note.displayStartedAt ?: requireNotNull(note.createdAt),
                             objectKey = objectKey,
                             fileSha256 = sha256,
                             recipientCount = recipients.size,

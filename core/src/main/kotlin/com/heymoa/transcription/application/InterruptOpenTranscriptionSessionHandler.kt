@@ -76,7 +76,7 @@ class InterruptOpenTranscriptionSessionHandler(
                     noteId,
                     requireNotNull(session.id),
                     note.meetingStatus,
-                    note.meetingStartedAt,
+                    note.displayStartedAt,
                     session.recordedDurationMsAt(closedAt),
                     activeSessionStartedAt = null,
                 ),
@@ -99,7 +99,7 @@ class InterruptOpenTranscriptionSessionHandler(
                 noteId,
                 requireNotNull(session.id),
                 note.meetingStatus,
-                note.meetingStartedAt,
+                note.displayStartedAt,
                 // 붙지 않은 세션에는 길이가 없다(0). 회의의 누적 길이를 보내야 화면이 줄어든 길이로 보고 상태까지 버리지 않는다.
                 // 노트 상세·종료 이벤트와 같은 계산이다
                 noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs,

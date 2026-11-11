@@ -21,6 +21,7 @@ class UserEventHintSourceCoverageTest :
         val expected = mapOf(
             // notes.changed: 생성·제목·맥락·삭제·참석자 교체(계정·임시)·임시 참석자 추가·회의 상태
             "CreateNoteService" to notes,
+            "SetDemoMeetingDateService" to notes,
             "PatchNoteHandler" to notes,
             "UpdateNoteContextService" to notes,
             "NoteDeletionHandler" to notes,

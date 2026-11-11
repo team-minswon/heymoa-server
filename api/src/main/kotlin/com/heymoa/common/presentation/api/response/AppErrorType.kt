@@ -155,6 +155,11 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
     ),
 
     // note
+    DEMO_MEETING_DATE_CONFLICT(
+        HttpStatus.CONFLICT,
+        "녹음을 시작했거나 분석을 요청한 회의의 업무 날짜는 바꿀 수 없습니다.",
+        "The business date cannot change after recording or analysis starts.",
+    ),
     NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, "노트를 찾을 수 없습니다.", "We couldn't find this note."),
     NOT_WORKSPACE_MEMBER(
         HttpStatus.BAD_REQUEST,

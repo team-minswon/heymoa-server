@@ -102,6 +102,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { id } returns noteId
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                     every { meetingStartedAt } returns now
+                    every { displayStartedAt } returns now
                 }
                 every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns note
 

@@ -5,6 +5,8 @@ import com.heymoa.note.domain.Note
 import jakarta.persistence.EntityManager
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
 
 @Repository
 class NoteRepositoryImpl(private val noteJpaRepository: NoteJpaRepository, private val entityManager: EntityManager) :
@@ -26,6 +28,21 @@ class NoteRepositoryImpl(private val noteJpaRepository: NoteJpaRepository, priva
         ?.let { id -> requireNotNull(noteJpaRepository.findByIdOrNull(id)) { "노트가 없습니다: id=$id" } }
         ?.also { it.reflect(note) }
         ?: NoteEntity.from(note)
+
+    @Transactional
+    override fun setBusinessTimeIfNotStarted(noteId: String, startedAt: Instant): Boolean {
+        entityManager.flush()
+        val changed = entityManager.createNativeQuery(
+            """
+            UPDATE notes n SET business_started_at = :startedAt, updated_at = GREATEST(updated_at, clock_timestamp())
+            WHERE n.id = :noteId AND n.meeting_status = 'NOT_STARTED' AND n.meeting_started_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM transcription_sessions s WHERE s.note_id = n.id)
+                AND NOT EXISTS (SELECT 1 FROM meeting_analysis_requests r WHERE r.note_id = n.id)
+            """.trimIndent(),
+        ).setParameter("startedAt", startedAt).setParameter("noteId", noteId).executeUpdate() == 1
+        if (changed) entityManager.find(NoteEntity::class.java, noteId)?.let(entityManager::refresh)
+        return changed
+    }
 
     override fun findById(id: String): Note? = noteJpaRepository.findByIdOrNull(id)?.toDomain()
 
