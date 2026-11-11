@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""결제 「결과 불명 복구」 재현 하네스 (PRO-75, APP-1557). Python 3 표준 라이브러리만 씁니다.
+"""결제 「결과 불명 복구」·거래 대사 재현 하네스 (PRO-75, APP-1557·APP-1561). Python 3 표준 라이브러리만 씁니다.
 
 실행마다 전용 Postgres·Valkey 컨테이너, 독립 fake PG(sqlite), 앱 child JVM(bootJar)을 새로 띄우고 끝나면 모두 지웁니다.
 앱은 SIGKILL 로 죽였다 다시 띄울 수 있습니다. 결과는 evidence/<runId>/manifest.json 과 정제한 로그 요약으로 남깁니다.
@@ -45,7 +45,11 @@ PRODUCT_VERSION = 'TEST_MONTHLY_V1'
 AGREEMENT_VERSION = 'BILLING_TEST_V1'
 WORKSPACE_NAME = '결제하네스'
 CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
-SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1']
+SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'R1', 'R2']
+# 앱 fake 어댑터가 선언하는 상점(billing.fake.merchant-id 기본값). fake 서버 장부의 FAKE_MID 와 다른 이름이다
+APP_MID = 'heymoa-fake'
+# FakePgTransactionLister.requestContractVersion
+TRANSACTIONS_CONTRACT = 'fake-transactions-v1'
 
 
 def tsid():
@@ -322,7 +326,7 @@ class Run:
         greps = {name: {'app': text.count(p), 'fakePg': fake_text.count(p)} for name, p in patterns.items()}
         # 비밀값이 로그에 보이면 다른 검사가 다 맞아도 실패다
         checks = checks + [check('로그 비밀값·패턴 0건', sum(leaks.values()) + sum(sum(g.values()) for g in greps.values()), 0)]
-        billing = [line for line in text.splitlines() if re.search(r'결제|fake PG|billing', line)]
+        billing = [line for line in text.splitlines() if re.search(r'결제|거래|fake PG|billing', line)]
         mask = lambda line: re.sub('|'.join(re.escape(s) for s in self.secrets if s) or '$^', '****', line)
         (self.out / 'app-billing.log').write_text('\n'.join(mask(l)[:400] for l in billing[-400:]) + '\n')
         (self.out / 'fake-pg.jsonl').write_text('\n'.join(mask(l) for l in fake_text.splitlines()[-300:]) + '\n')
@@ -550,7 +554,127 @@ def parallel(n, fn):
     return results
 
 
-RUNNERS = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'B1': b1}
+def utc_floor(offset_s=0):
+    """초 단위로 자른 지금(UTC) + offset. Kotlin Instant.toString 과 같은 꼴로 쓰려고 초 아래를 버린다."""
+    return datetime.fromtimestamp(int(time.time()) + offset_s, timezone.utc)
+
+
+def iso(dt):
+    return dt.strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def create_scan(run, window_start, window_end, page_limit=100):
+    """거래 수집 scan 을 psql 로 넣는다. 앱에 scan 을 만드는 외부 진입점이 없어(내부 명령 CreateTransactionScanService 뿐,
+    운영자 명령은 APP-1576) 그 서비스가 만드는 것과 같은 행을 만든다. 조회 조건 지문은 TransactionQuery.fingerprint 와 같은 식이다
+    (다르면 수집이 QUERY_FINGERPRINT_MISMATCH 로 멈춰 드러난다). fake 는 lookback 이 없어 coverage_start = window_start."""
+    ws, we = iso(window_start), iso(window_end)
+    fp = hashlib.sha256('|'.join(['FAKE', 'TEST', APP_MID, ws, we, str(page_limit), TRANSACTIONS_CONTRACT]).encode()).hexdigest()
+    scan_id = tsid()
+    run.sql("INSERT INTO billing_transaction_scans (id, provider, mode, merchant_id, window_start, window_end, coverage_start, "
+            "page_limit, request_contract_version, query_fingerprint, page_number, fetched_count, inserted_count, status, "
+            "claim_generation, next_attempt_at, created_at, updated_at) "
+            f"VALUES ('{scan_id}', 'FAKE', 'TEST', '{APP_MID}', '{ws}', '{we}', '{ws}', {page_limit}, '{TRANSACTIONS_CONTRACT}', "
+            f"'{fp}', 0, 0, 0, 'PENDING', 0, now(), now(), now())")
+    run.mark('scan_created', windowStart=ws, windowEnd=we)
+    return scan_id
+
+
+def reconciliation_rows(run):
+    return {
+        'scans': [dict(zip(['status', 'errorCode', 'fetched', 'inserted'], r)) for r in run.sql(
+            "SELECT status, coalesce(error_code, ''), fetched_count, inserted_count FROM billing_transaction_scans")],
+        'staged': [dict(zip(['remoteStatus', 'status', 'reason', 'applyCode', 'claims'], r)) for r in run.sql(
+            "SELECT remote_status, status, coalesce(reason, ''), coalesce(apply_code, ''), claim_generation "
+            "FROM billing_remote_transactions ORDER BY occurred_at, remote_record_key")],
+    }
+
+
+def r1(run):
+    # 조회 두 번(복구 세대 2·3)이 500 으로 실패하면 세대 3 에서 수동 확인이 서고 다음 조회는 3s×3 뒤다. 그 틈에 대사가 확정해야 한다
+    run.app_args = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT3S', '--billing.tick.execute-interval=PT1S',
+                    '--billing.tick.recover-interval=PT1S', '--billing.fake.mutation-retry-window=PT1S',
+                    '--billing.recovery-claim-limit=3', '--billing.collection.interval=PT1S',
+                    '--billing.collection.apply-retry-after=PT1S']
+    run.start_app()
+    run.seed()
+    window_start = utc_floor(-60)
+    run.fault(op='charge', mode='DROP_RESPONSE_AFTER_EFFECT', match={}, times=1)
+    run.fault(op='find', mode='FAIL_BEFORE_EFFECT_500', match={}, times=2)
+    run.purchase()
+    run.wait(lambda: (lambda a: bool(a) and a[-1]['manualReview'] == 't')(run.attempt_rows()), 60, '복구 한도 소진(수동 확인)')
+    stalled = run.attempt_rows()[-1]
+    finds_at_stall = run.ledger()['httpRequests']['find']
+    run.mark('recovery_stalled', status=stalled['status'], claimGeneration=stalled['claimGeneration'], findHttp=finds_at_stall)
+    # 주입한 조회 장애 두 번은 복구가 다 썼다(장애 해제). 대사를 돌린다
+    time.sleep(1.1)
+    create_scan(run, window_start, utc_floor())
+    seen = run.wait_attempt('SUCCEEDED', seconds=30)
+    time.sleep(2)  # 늦은 중복 반영이 없는지 tick 몇 번을 더 본다
+    led, db, recon = run.ledger(), run.db_summary(), reconciliation_rows(run)
+    approval_rows = [s for s in recon['staged'] if s['reason'] == 'UNKNOWN_APPROVAL']
+    by_recon = [s['status'] for s in approval_rows] == ['APPLIED'] and approval_rows[0]['applyCode'] == 'EFFECT_APPLIED'
+    reached = stalled['status'] == 'UNKNOWN' and finds_at_stall == 2 and by_recon
+    return {
+        'reachedTarget': reached,
+        'inputs': {'faults': [{'op': 'charge', 'mode': 'DROP_RESPONSE_AFTER_EFFECT', 'times': 1},
+                              {'op': 'find', 'mode': 'FAIL_BEFORE_EFFECT_500', 'times': 2}],
+                   'config': {'billing.recovery-claim-limit': 3, 'billing.unknown-recheck': 'PT3S',
+                              'billing.fake.mutation-retry-window': 'PT1S'},
+                   'reconciliation': 'scan 행을 psql 로 넣음(외부 진입점 없음)'},
+        'expected': {'chargeHttp': 1, 'approvals': 1, 'paidGrants': 1, 'final': 'SUCCEEDED',
+                     'confirmedBy': 'reconciliation(APPLIED/EFFECT_APPLIED)'},
+        'actual': {'atStall': stalled, 'findHttpAtStall': finds_at_stall, 'attemptStatusSeen': seen,
+                   'fakePg': http_and_effects(led), 'db': db, 'reconciliation': recon},
+        'checks': [check('chargeHttp(승인 재전송 0)', led['httpRequests']['charge'], 1),
+                   check('approvals', led['effects']['approvals'], 1),
+                   check('paidGrants', sum(g['sourceKind'] == 'PAID' for g in db['grants']), 1),
+                   check('final', db['attempts'][-1]['status'], 'SUCCEEDED'),
+                   check('attemptCount', len(db['attempts']), 1)],
+        'limits': ['일반 복구는 수동 확인을 세운 뒤에도 backoff(unknown-recheck × 세대) 로 조회를 계속한다. 「복구가 멈춘 상태」는 '
+                   '수동 확인 표시와 다음 조회까지의 틈(9s)으로 근사했다. 대사가 확정하지 못하고 복구가 먼저 확정하면 '
+                   'applyCode=ALREADY_SETTLED 가 되고 verdict=inconclusive 다',
+                   'scan 은 운영자 명령(APP-1576) 대신 psql 로 넣었다'],
+    }
+
+
+def r2(run):
+    run.app_args = COMMON_ARGS + ['--billing.collection.interval=PT1S']
+    run.start_app()
+    run.seed()
+    window_start = utc_floor(-60)
+    run.purchase()
+    run.wait_attempt('SUCCEEDED')
+    payment_key = run.scalar('SELECT payment_key FROM billing_payment_attempts')
+    status, _, _ = run.fake_admin('POST', '/_admin/external-cancel',
+                                  {'merchantId': FAKE_MID, 'paymentKey': payment_key, 'reason': 'merchant-console'})
+    assert status == 200, status
+    run.mark('external_cancel')
+    time.sleep(1.1)
+    create_scan(run, window_start, utc_floor())
+    run.wait(lambda: run.scalar('SELECT status FROM billing_subscriptions') == 'ENDED', 30, '구독 종료')
+    run.mark('subscription_ended')
+    time.sleep(2)
+    led, db, recon = run.ledger(), run.db_summary(), reconciliation_rows(run)
+    cancel_rows = [s for s in recon['staged'] if s['remoteStatus'] == 'CANCELED']
+    return {
+        'inputs': {'action': 'fake PG /_admin/external-cancel 로 우리 서버를 거치지 않은 전액 취소',
+                   'reconciliation': 'scan 행을 psql 로 넣음(외부 진입점 없음)'},
+        'expected': {'cancelHttpFromServer': 0, 'cancels': 1, 'activePaidGrants': 0, 'subscription': ['ENDED', 'REFUNDED'],
+                     'refunds': [['RECONCILIATION', 'SUCCEEDED']]},
+        'actual': {'fakePg': http_and_effects(led), 'db': db, 'reconciliation': recon},
+        'checks': [check('cancelHttp(우리 서버가 보낸 취소)', led['httpRequests']['cancel'], 0),
+                   check('cancels', led['effects']['cancels'], 1),
+                   check('activePaidGrants', sum(g['sourceKind'] == 'PAID' and g['status'] == 'ACTIVE' for g in db['grants']), 0),
+                   check('subscription', [db['subscription'][0]['status'], db['subscription'][0]['closedReason']],
+                         ['ENDED', 'REFUNDED']),
+                   check('refunds', [[r['origin'], r['status']] for r in db['refunds']], [['RECONCILIATION', 'SUCCEEDED']]),
+                   check('취소 행 적용', [[s['status'], s['applyCode']] for s in cancel_rows], [['APPLIED', 'EFFECT_APPLIED']])],
+        'limits': ['scan 은 운영자 명령(APP-1576) 대신 psql 로 넣었다',
+                   '외부 취소는 fake 관리 경로가 만든다(토스 상점 화면 취소를 증명하지 않는다)'],
+    }
+
+
+RUNNERS = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'B1': b1, 'R1': r1, 'R2': r2}
 
 
 def run_one(name, args, jar, provenance):
