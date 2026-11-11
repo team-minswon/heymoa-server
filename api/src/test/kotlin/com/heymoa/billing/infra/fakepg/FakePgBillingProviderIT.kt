@@ -1,0 +1,244 @@
+package com.heymoa.billing.infra.fakepg
+
+import com.heymoa.billing.application.CancelCompleted
+import com.heymoa.billing.application.CancelLookupResult
+import com.heymoa.billing.application.CancelRequest
+import com.heymoa.billing.application.CancelUnknown
+import com.heymoa.billing.application.ChargeApproved
+import com.heymoa.billing.application.ChargeDeclined
+import com.heymoa.billing.application.ChargeLookupResult
+import com.heymoa.billing.application.ChargeRequest
+import com.heymoa.billing.application.ChargeUnknown
+import com.heymoa.billing.application.FindCancelRequest
+import com.heymoa.billing.application.FindChargeRequest
+import com.heymoa.billing.application.IssueBillingKeyRequest
+import com.heymoa.billing.application.IssueBillingKeyResult
+import com.heymoa.billing.application.ProviderUnknownReason
+import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.SecretText
+import com.heymoa.shared.domain.BillingMode
+import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.shared.infra.BillingProperties
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import org.springframework.web.client.RestClient
+import java.time.Duration
+import java.time.Instant
+import java.util.Base64
+
+/** 실제 소켓으로 fake PG 어댑터의 요청 모양과 결과 분류를 본다(실제 fake 서버는 부르지 않는다). */
+class FakePgBillingProviderIT {
+    private val server = MockWebServer().apply { start() }
+
+    private val provider = FakePgBillingProvider(
+        RestClient.builder(),
+        FakePgProperties(
+            baseUrl = server.url("/").toString().trimEnd('/'),
+            secretKey = "test_sk_fake_a",
+            readTimeout = Duration.ofMillis(300),
+        ),
+        BillingProperties(),
+    )
+
+    private val scope = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "FAKE_MID_A")
+
+    @AfterEach
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun `승인 성공은 요청 모양을 지키고 Approved 로 매핑한다`() {
+        server.enqueue(json(200, PAYMENT_DONE))
+
+        val result = provider.charge(charge())
+
+        assertThat(result).isEqualTo(ChargeApproved("pay_1", Instant.parse("2026-11-01T00:00:00.123Z"), 9_900))
+        val request = server.takeRequest()
+        assertThat(request.method).isEqualTo("POST")
+        assertThat(request.path).isEqualTo("/v1/billing/bk_secret")
+        assertThat(request.getHeader("Authorization"))
+            .isEqualTo("Basic " + Base64.getEncoder().encodeToString("test_sk_fake_a:".toByteArray()))
+        assertThat(request.getHeader("Idempotency-Key")).isEqualTo("idem-1")
+        assertThat(request.body.readUtf8())
+            .isEqualTo("""{"customerKey":"cus_1","amount":9900,"orderId":"order-1","orderName":"월 구독"}""")
+    }
+
+    @Test
+    fun `카드 거절은 확정 거절이다`() {
+        server.enqueue(json(403, """{"code":"REJECT_CARD_PAYMENT","message":"거절"}"""))
+
+        assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("REJECT_CARD_PAYMENT"))
+    }
+
+    @Test
+    fun `응답 없이 연결이 끊기면 Unknown 이다`() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+
+        val result = provider.charge(charge())
+
+        assertThat(result).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(
+            (result as ChargeUnknown).reason,
+        ).isIn(ProviderUnknownReason.CONNECTION, ProviderUnknownReason.TIMEOUT)
+    }
+
+    @Test
+    fun `읽기 타임아웃은 Unknown TIMEOUT 이다`() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+
+        assertThat(provider.charge(charge())).isEqualTo(ChargeUnknown(ProviderUnknownReason.TIMEOUT))
+    }
+
+    @Test
+    fun `500 은 Unknown SERVER_ERROR 이다`() {
+        server.enqueue(json(500, """{"code":"FAKE_PG_FAULT"}"""))
+
+        assertThat(provider.charge(charge())).isEqualTo(ChargeUnknown(ProviderUnknownReason.SERVER_ERROR))
+    }
+
+    @Test
+    fun `멱등 처리 중 409 와 해석할 수 없는 본문은 Unknown 이다`() {
+        server.enqueue(json(409, """{"code":"IDEMPOTENT_REQUEST_PROCESSING"}"""))
+        server.enqueue(json(200, "<html>ok</html>"))
+
+        assertThat(provider.charge(charge())).isEqualTo(ChargeUnknown(ProviderUnknownReason.SERVER_ERROR))
+        assertThat(provider.charge(charge())).isEqualTo(ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE))
+    }
+
+    @Test
+    fun `요청이 달라졌다는 응답은 성공도 거절도 아닌 Unknown 이다`() {
+        server.enqueue(json(422, """{"code":"IDEMPOTENT_REQUEST_BODY_MISMATCH"}"""))
+        server.enqueue(json(409, """{"code":"DUPLICATED_ORDER_ID"}"""))
+
+        assertThat(provider.charge(charge())).isEqualTo(ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE))
+        assertThat(provider.charge(charge())).isEqualTo(ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE))
+    }
+
+    @Test
+    fun `성공 응답의 금액이나 주문번호가 요청과 다르면 Unknown 이다`() {
+        server.enqueue(json(200, PAYMENT_DONE.replace("9900", "100")))
+        server.enqueue(json(200, PAYMENT_DONE.replace("order-1", "order-2")))
+
+        assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java)
+    }
+
+    @Test
+    fun `조회 404 는 NotFound 이고 200 은 DONE 과 CANCELED 모두 승인으로 매핑한다`() {
+        server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
+        server.enqueue(json(200, PAYMENT_DONE))
+        server.enqueue(json(200, PAYMENT_DONE.replace("DONE", "CANCELED")))
+        val find = FindChargeRequest(scope, "order-1", null)
+
+        assertThat(provider.findCharge(find)).isEqualTo(ChargeLookupResult.NotFound)
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/orders/order-1")
+        assertThat(provider.findCharge(find)).isInstanceOf(ChargeApproved::class.java)
+        assertThat(provider.findCharge(find)).isInstanceOf(ChargeApproved::class.java)
+    }
+
+    @Test
+    fun `발급 성공은 빌링키와 카드 표시값을 돌려주고 authKey 를 본문으로 보낸다`() {
+        server.enqueue(
+            json(
+                200,
+                """{"billingKey":"bk_1","customerKey":"cus_1","card":{"number":"1234****5678","issuerCode":"11"}}""",
+            ),
+        )
+
+        val result = provider.issueBillingKey(issue())
+
+        assertThat(result).isInstanceOf(IssueBillingKeyResult.Issued::class.java)
+        result as IssueBillingKeyResult.Issued
+        assertThat(result.billingKey.reveal()).isEqualTo("bk_1")
+        assertThat(result.maskedCard?.number).isEqualTo("1234****5678")
+        val request = server.takeRequest()
+        assertThat(request.path).isEqualTo("/v1/billing/authorizations/issue")
+        assertThat(request.getHeader("Idempotency-Key")).isEqualTo("idem-issue")
+        assertThat(request.body.readUtf8()).isEqualTo("""{"authKey":"fake-auth-approve-1","customerKey":"cus_1"}""")
+    }
+
+    @Test
+    fun `발급 거절은 Rejected 이고 500 은 Unknown 이다`() {
+        server.enqueue(json(400, """{"code":"INVALID_CARD_COMPANY","message":"거절"}"""))
+        server.enqueue(json(502, "bad gateway"))
+
+        assertThat(provider.issueBillingKey(issue())).isEqualTo(IssueBillingKeyResult.Rejected("INVALID_CARD_COMPANY"))
+        assertThat(provider.issueBillingKey(issue()))
+            .isEqualTo(IssueBillingKeyResult.Unknown(ProviderUnknownReason.SERVER_ERROR))
+    }
+
+    @Test
+    fun `취소 성공은 마지막 취소 거래로 매핑한다`() {
+        server.enqueue(json(200, PAYMENT_DONE.replace("DONE", "CANCELED").replace("\"cancels\":[]", CANCELS)))
+
+        val result = provider.cancel(cancel())
+
+        assertThat(result).isEqualTo(CancelCompleted("txn_1", Instant.parse("2026-11-02T00:00:00.000Z")))
+        val request = server.takeRequest()
+        assertThat(request.path).isEqualTo("/v1/payments/pay_1/cancel")
+        assertThat(request.getHeader("Idempotency-Key")).isEqualTo("idem-cancel")
+        assertThat(request.body.readUtf8()).isEqualTo("""{"cancelReason":"USER_REQUEST","cancelAmount":9900}""")
+    }
+
+    @Test
+    fun `이미 취소된 결제는 조회로 취소가 확인될 때만 성공이다`() {
+        server.enqueue(json(409, """{"code":"ALREADY_CANCELED_PAYMENT"}"""))
+        server.enqueue(json(200, PAYMENT_DONE.replace("DONE", "CANCELED").replace("\"cancels\":[]", CANCELS)))
+        server.enqueue(json(409, """{"code":"ALREADY_CANCELED_PAYMENT"}"""))
+        server.enqueue(json(500, "{}"))
+
+        assertThat(provider.cancel(cancel())).isInstanceOf(CancelCompleted::class.java)
+        assertThat(provider.cancel(cancel())).isInstanceOf(CancelUnknown::class.java)
+    }
+
+    @Test
+    fun `취소 조회는 취소 전이면 NotFound 이다`() {
+        server.enqueue(json(200, PAYMENT_DONE))
+        server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
+        val find = FindCancelRequest(scope, "pay_1")
+
+        assertThat(provider.findCancel(find)).isEqualTo(CancelLookupResult.NotFound)
+        assertThat(provider.findCancel(find)).isEqualTo(CancelLookupResult.NotFound)
+    }
+
+    @Test
+    fun `같은 attempt 로 두 번 부르면 멱등키가 같다`() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        server.enqueue(json(200, PAYMENT_DONE))
+        val request = charge()
+
+        provider.charge(request)
+        provider.charge(request)
+
+        assertThat(server.takeRequest().getHeader("Idempotency-Key")).isEqualTo("idem-1")
+        assertThat(server.takeRequest().getHeader("Idempotency-Key")).isEqualTo("idem-1")
+    }
+
+    @Test
+    fun `재전송 기간은 설정값을 그대로 돌려준다`() {
+        assertThat(provider.retryPolicy(scope).window).isEqualTo(Duration.ofDays(14))
+    }
+
+    private fun charge() = ChargeRequest(scope, SecretText("bk_secret"), "cus_1", "order-1", "월 구독", 9_900, "idem-1")
+
+    private fun issue() = IssueBillingKeyRequest(scope, "cus_1", SecretText("fake-auth-approve-1"), "idem-issue")
+
+    private fun cancel() = CancelRequest(scope, "pay_1", 9_900, "USER_REQUEST", "idem-cancel")
+
+    private fun json(status: Int, body: String) =
+        MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
+
+    private companion object {
+        const val PAYMENT_DONE =
+            """{"paymentKey":"pay_1","orderId":"order-1","status":"DONE","totalAmount":9900,""" +
+                """"approvedAt":"2026-11-01T00:00:00.123Z","currency":"KRW","cancels":[]}"""
+        const val CANCELS =
+            """"cancels":[{"transactionKey":"txn_1","canceledAt":"2026-11-02T00:00:00.000Z","cancelAmount":9900}]"""
+    }
+}

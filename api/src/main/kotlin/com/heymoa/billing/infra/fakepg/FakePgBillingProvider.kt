@@ -1,0 +1,328 @@
+package com.heymoa.billing.infra.fakepg
+
+import com.heymoa.billing.application.BillingProviderPort
+import com.heymoa.billing.application.CancelCompleted
+import com.heymoa.billing.application.CancelLookupResult
+import com.heymoa.billing.application.CancelRejected
+import com.heymoa.billing.application.CancelRequest
+import com.heymoa.billing.application.CancelResult
+import com.heymoa.billing.application.CancelUnknown
+import com.heymoa.billing.application.ChargeApproved
+import com.heymoa.billing.application.ChargeDeclined
+import com.heymoa.billing.application.ChargeLookupResult
+import com.heymoa.billing.application.ChargeRequest
+import com.heymoa.billing.application.ChargeResult
+import com.heymoa.billing.application.ChargeUnknown
+import com.heymoa.billing.application.FindCancelRequest
+import com.heymoa.billing.application.FindChargeRequest
+import com.heymoa.billing.application.IssueBillingKeyRequest
+import com.heymoa.billing.application.IssueBillingKeyResult
+import com.heymoa.billing.application.MutationRetryPolicy
+import com.heymoa.billing.application.ProviderUnknownReason
+import com.heymoa.billing.domain.MaskedCard
+import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.SecretText
+import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.shared.infra.BillingProperties
+import org.slf4j.LoggerFactory
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpMethod
+import org.springframework.http.MediaType
+import org.springframework.http.client.SimpleClientHttpRequestFactory
+import org.springframework.stereotype.Component
+import org.springframework.web.client.ResourceAccessException
+import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClientException
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.net.SocketTimeoutException
+import java.time.Instant
+import java.time.OffsetDateTime
+
+/**
+ * 독립 프로세스 fake PG 에 HTTP 로 붙는 [BillingProviderPort] 어댑터(APP-1557).
+ *
+ * **분류가 전부다.** 2xx + 요청과 맞는 본문만 확정 성공, PG 가 명시한 업무 거절(카드 거절·발급 거절)만 확정 거절, 조회 404 는 NotFound 이고
+ * 그 밖의 모든 것(연결 실패·타임아웃·응답 도중 종료·5xx·409 처리 중·해석 불가·요청과 다른 성공 응답)은 Unknown 이다. 예외는 밖으로 던지지
+ * 않는다. 멱등키는 포트가 준 것을 그대로 보낸다 — 여기서 새로 만들면 재전송이 새 요청이 된다.
+ *
+ * 로그에는 orderId·상태 코드·분류 결과만 남긴다(시크릿·authKey·billingKey·응답 본문 금지).
+ */
+@Component
+@ConditionalOnProperty("billing.fake.enabled", havingValue = "true")
+class FakePgBillingProvider(
+    restClientBuilder: RestClient.Builder,
+    private val properties: FakePgProperties,
+    private val billing: BillingProperties,
+) : BillingProviderPort {
+    private val log = LoggerFactory.getLogger(javaClass)
+    private val mapper = JsonMapper.builder().build()
+
+    // HTTP/1.1 평문 상대라 JDK HttpClient(h2c 업그레이드 시도) 대신 다른 평문 어댑터와 같은 Simple 팩토리를 쓴다
+    private val restClient = restClientBuilder
+        .baseUrl(properties.baseUrl)
+        .requestFactory(
+            SimpleClientHttpRequestFactory().apply {
+                setConnectTimeout(properties.connectTimeout)
+                setReadTimeout(properties.readTimeout)
+            },
+        )
+        .build()
+
+    override val provider = BillingProvider.FAKE
+
+    override fun retryPolicy(scope: ProviderScope) = MutationRetryPolicy(billing.fake.mutationRetryWindow)
+
+    override fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult {
+        val authKey = request.authKey?.reveal()
+        val customerKey = request.customerKey
+        if (authKey == null || customerKey == null) return IssueBillingKeyResult.Rejected("MISSING_AUTH_KEY")
+        return exec(
+            "issue",
+            null,
+            HttpMethod.POST,
+            "/v1/billing/authorizations/issue",
+            mapOf("authKey" to authKey, "customerKey" to customerKey),
+            request.idempotencyKey,
+            IssueBillingKeyResult::Unknown,
+        ) { http ->
+            val json = http.json
+            val code = http.code
+            when {
+                http.status == 200 && json.text("billingKey") != null && json.text("customerKey") == customerKey -> {
+                    val card = json?.path("card")
+                    IssueBillingKeyResult.Issued(
+                        SecretText(json.text("billingKey")!!),
+                        customerKey,
+                        MaskedCard(card.text("issuerCode"), card.text("number"), card.text("cardType")),
+                    )
+                }
+
+                http.status == 400 && code in ISSUE_REJECT_CODES -> IssueBillingKeyResult.Rejected(code!!)
+
+                else -> null
+            }
+        }
+    }
+
+    override fun charge(request: ChargeRequest): ChargeResult {
+        val body = buildMap {
+            request.customerKey?.let { put("customerKey", it) }
+            put("amount", request.amountKrw)
+            put("orderId", request.orderId)
+            put("orderName", request.orderName)
+        }
+        return exec(
+            "charge",
+            request.orderId,
+            HttpMethod.POST,
+            "/v1/billing/{billingKey}",
+            body,
+            request.idempotencyKey,
+            ::ChargeUnknown,
+            request.billingKey.reveal(),
+        ) { http ->
+            val json = http.json
+            when {
+                http.status == 200 && json.text("orderId") == request.orderId &&
+                    json.text("status") == "DONE" && json.long("totalAmount") == request.amountKrw ->
+                    approved(json)
+
+                http.status == 403 && http.code == CARD_REJECTED -> ChargeDeclined(CARD_REJECTED)
+
+                else -> null
+            }
+        }
+    }
+
+    override fun findCharge(request: FindChargeRequest): ChargeLookupResult = exec(
+        "findCharge",
+        request.orderId,
+        HttpMethod.GET,
+        "/v1/payments/orders/{orderId}",
+        null,
+        null,
+        ::ChargeUnknown,
+        request.orderId,
+    ) { http ->
+        val json = http.json
+        when {
+            http.status == 404 && http.code == NOT_FOUND_PAYMENT -> ChargeLookupResult.NotFound
+
+            // 승인된 뒤 취소돼도 승인 사실은 그대로다. 취소는 findCancel 의 몫이다
+            http.status == 200 && json.text("orderId") == request.orderId &&
+                json.text("status") in APPROVED_STATUSES -> approved(json)
+
+            else -> null
+        }
+    }
+
+    override fun cancel(request: CancelRequest): CancelResult = exec(
+        "cancel",
+        null,
+        HttpMethod.POST,
+        "/v1/payments/{paymentKey}/cancel",
+        mapOf("cancelReason" to request.reasonCode, "cancelAmount" to request.amountKrw),
+        request.idempotencyKey,
+        ::CancelUnknown,
+        request.paymentKey,
+    ) { http ->
+        when {
+            http.status == 200 && http.json.text("paymentKey") == request.paymentKey ->
+                canceled(http.json, request.amountKrw)
+
+            // 다른 키로 이미 취소된 결제. 취소가 PG 장부에 있는지 조회로 확인되면 성공이고, 확인 못 하면 Unknown 이다
+            http.status == 409 && http.code == ALREADY_CANCELED ->
+                findCancel(FindCancelRequest(request.scope, request.paymentKey)) as? CancelResult
+
+            else -> null
+        }
+    }
+
+    override fun findCancel(request: FindCancelRequest): CancelLookupResult = exec(
+        "findCancel",
+        null,
+        HttpMethod.GET,
+        "/v1/payments/{paymentKey}",
+        null,
+        null,
+        ::CancelUnknown,
+        request.paymentKey,
+    ) { http ->
+        val json = http.json
+        when {
+            http.status == 404 && http.code == NOT_FOUND_PAYMENT -> CancelLookupResult.NotFound
+
+            http.status == 200 && json.text("paymentKey") == request.paymentKey ->
+                if (json.text("status") == "CANCELED") canceled(json, null) else CancelLookupResult.NotFound
+
+            else -> null
+        }
+    }
+
+    private fun approved(json: JsonNode?): ChargeApproved? {
+        val paymentKey = json.text("paymentKey") ?: return null
+        val amount = json.long("totalAmount") ?: return null
+        val approvedAt = json.instant("approvedAt") ?: return null
+        return ChargeApproved(paymentKey, approvedAt, amount)
+    }
+
+    /** 마지막 취소 거래를 취소 사실로 본다. [expectedAmount] 가 있으면 요청 금액과 달라진 응답은 해석하지 않는다. */
+    private fun canceled(json: JsonNode?, expectedAmount: Long?): CancelCompleted? {
+        if (json.text("status") != "CANCELED") return null
+        val last =
+            json?.path("cancels")?.takeIf { it.isArray && it.size() > 0 }?.let { it[it.size() - 1] } ?: return null
+        if (expectedAmount != null && last.long("cancelAmount") != expectedAmount) return null
+        return CancelCompleted(last.text("transactionKey") ?: return null, last.instant("canceledAt") ?: return null)
+    }
+
+    /**
+     * 요청을 보내고 [map] 으로 분류한다. [map] 이 null 을 주면(정의한 성공·거절·NotFound 가 아니면) Unknown 이다.
+     * [pathVariable] 은 경로의 `{…}` 자리에 인코딩돼 들어간다(빌링키·결제키가 URL 을 깨지 않게).
+     */
+    private fun <T : Any> exec(
+        op: String,
+        orderId: String?,
+        method: HttpMethod,
+        path: String,
+        body: Map<String, Any>?,
+        idempotencyKey: String?,
+        unknown: (ProviderUnknownReason) -> T,
+        pathVariable: String? = null,
+        map: (Http) -> T?,
+    ): T {
+        val outcome = send(method, path, body, idempotencyKey, pathVariable)
+        val reason = (outcome as? Failed)?.reason
+        val http = outcome as? Http
+        val mapped = http?.let(map)
+        val result = mapped ?: unknown(reason ?: unknownReason(op, http!!))
+        log.info(
+            "fake PG 응답 분류 완료: op={}, orderId={}, status={}, result={}",
+            op,
+            orderId,
+            http?.status,
+            result.javaClass.simpleName,
+        )
+        return result
+    }
+
+    private fun unknownReason(op: String, http: Http): ProviderUnknownReason {
+        // 우리 요청이 원 요청과 달라졌다는 프로그래밍 오류 신호. 성공·거절로 바꾸지 않고 눈에 띄게만 남긴다
+        if (http.code in REQUEST_CHANGED_CODES) {
+            log.warn("fake PG 요청 불일치 감지: op={}, status={}, reason={}", op, http.status, http.code)
+        }
+        return if (http.status >= 500 || http.code == STILL_PROCESSING) {
+            ProviderUnknownReason.SERVER_ERROR
+        } else {
+            ProviderUnknownReason.UNREADABLE_RESPONSE
+        }
+    }
+
+    private fun send(
+        method: HttpMethod,
+        path: String,
+        body: Map<String, Any>?,
+        idempotencyKey: String?,
+        pathVariable: String?,
+    ): Outcome = try {
+        val spec = restClient.method(method)
+            .uri(path, *listOfNotNull(pathVariable).toTypedArray())
+            .headers {
+                it.setBasicAuth(properties.secretKey, "")
+                idempotencyKey?.let { key -> it.set(IDEMPOTENCY_KEY, key) }
+            }
+        if (body != null) spec.contentType(MediaType.APPLICATION_JSON).body(mapper.writeValueAsString(body))
+        spec.exchange { _, response -> Http(response.statusCode.value(), parse(response.body.readAllBytes())) }
+    } catch (e: ResourceAccessException) {
+        Failed(
+            if (generateSequence<Throwable>(e) {
+                    it.cause
+                }.any { it is SocketTimeoutException }
+            ) {
+                TIMEOUT
+            } else {
+                CONNECTION
+            },
+        )
+    } catch (e: RestClientException) {
+        Failed(ProviderUnknownReason.UNREADABLE_RESPONSE)
+    }
+
+    private fun parse(bytes: ByteArray): JsonNode? = try {
+        mapper.readTree(bytes).takeIf { it.isObject }
+    } catch (e: JacksonException) {
+        null
+    }
+
+    private sealed interface Outcome
+
+    private class Http(val status: Int, val json: JsonNode?) : Outcome {
+        val code: String? get() = json.text("code")?.takeIf(CODE_FORMAT::matches)
+    }
+
+    private class Failed(val reason: ProviderUnknownReason) : Outcome
+
+    private companion object {
+        const val IDEMPOTENCY_KEY = "Idempotency-Key"
+        const val CARD_REJECTED = "REJECT_CARD_PAYMENT"
+        const val NOT_FOUND_PAYMENT = "NOT_FOUND_PAYMENT"
+        const val ALREADY_CANCELED = "ALREADY_CANCELED_PAYMENT"
+        const val STILL_PROCESSING = "IDEMPOTENT_REQUEST_PROCESSING"
+        val ISSUE_REJECT_CODES = setOf("INVALID_CARD_COMPANY", "INVALID_AUTH_KEY")
+        val REQUEST_CHANGED_CODES = setOf("IDEMPOTENT_REQUEST_BODY_MISMATCH", "DUPLICATED_ORDER_ID")
+        val APPROVED_STATUSES = setOf("DONE", "CANCELED")
+        val CODE_FORMAT = Regex("[A-Z0-9_]{1,64}")
+        val TIMEOUT = ProviderUnknownReason.TIMEOUT
+        val CONNECTION = ProviderUnknownReason.CONNECTION
+    }
+}
+
+private fun JsonNode?.text(field: String): String? =
+    this?.path(field)?.takeIf { it.isString }?.asString()?.takeIf { it.isNotEmpty() }
+
+private fun JsonNode?.long(field: String): Long? = this?.path(field)?.takeIf { it.isIntegralNumber }?.asLong()
+
+private fun JsonNode?.instant(field: String): Instant? =
+    text(field)?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
