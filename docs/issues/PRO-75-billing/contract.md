@@ -57,7 +57,7 @@
 
 ## 상태와 허용 전이
 
-- subscription: `FREE → ACTIVE → PAST_DUE → ACTIVE`, `ACTIVE|PAST_DUE → ENDED`, `ENDED → ACTIVE`(새 구매). 문자열 ACTIVE 만으로 권한을 주지 않고 grant 로 판정.
+- subscription: `FREE → ACTIVE → PAST_DUE → ACTIVE`, `ACTIVE|PAST_DUE → ENDED`, `ENDED → ACTIVE`(새 구매). 문자열 ACTIVE 만으로 권한을 주지 않고 grant 로 판정. 종료 사유: `EXPIRED`(해지 예약·청구 중단·상품 버전 변경·수단 없음으로 기간 끝), `UNPAID`(미납 유예 끝), `REFUNDED`(지금 유료 cycle 환불). ACTIVE 안의 `cancel_at_period_end` 는 해지 예약(재개로 풂)이자 청구 중단 표시다(APP-1559).
 - contract: `ACTIVE → RETIRED`. provider(FAKE/TOSS/PAYPLE)·mode(TEST/LIVE)·merchant_id 불변.
 - cycle: `OPEN → PAID → REFUNDED`, `OPEN → ABANDONED`. root 당 OPEN 하나.
 - attempt: `PENDING → PROCESSING → SUCCEEDED|FAILED|UNKNOWN`, `UNKNOWN → PROCESSING`(조회 복구 claim) `→ SUCCEEDED|FAILED`. UNKNOWN 을 사람이나 TTL 이 FAILED 로 바꾸지 않는다. cycle 당 효과 슬롯(PENDING/PROCESSING/UNKNOWN/SUCCEEDED) 하나.
@@ -120,6 +120,7 @@
 - 잠근 뒤 다시 본다: 집행 밖·기간이 아직 안 끝남이면 무효과. 해지 예약(`cancel_at_period_end`)·청구 중단(담당자 이탈·강등·공간 삭제가 세운 같은 플래그·`accept_new_grants=false`)이면 청구 없이 `ENDED/EXPIRED`. 상품 버전(`billing.plan.policy-version`)이 root 의 동의 버전과 다르면 새 동의 없이 청구하지 않고 `ENDED/EXPIRED`(WARN 아님, INFO `reason=policy_changed`). 미정산 거래가 있으면 다음 tick 에 다시 본다. ACTIVE 수단이 없거나 계약이 다르면 `ENDED/EXPIRED`(`reason=no_method`).
 - 금액: `planSnapshotOf`(core `billing/application/BillingPlans.kt`) 한 곳에서 `단가 × 수량`, 수량은 지금 1(`BILLED_QUANTITY`). 구매 등록과 갱신이 같은 함수를 쓴다.
 - **미납(PAST_DUE)·유예**: 갱신을 열 때 같은 TX 에서 `GRACE` 지급(출처 키 `GRACE:{cycleId}`, 예정 기간 시작부터 `billing.past-due-grace`, 무제한)을 남긴다. 승인되면 PAID 가 먼저 읽히고(사용량·조회는 PAID → GRACE → FREE 순), 갱신 승인이 **확정 거절**되면 root `ACTIVE → PAST_DUE`. 자동 재청구는 없다 — 기존 재결제 명령(`POST …/cycles/{cycleId}/attempts`)으로만 다시 청구하고, 성공하면 예정 기간으로 `ACTIVE`. 유예가 끝나면(`current_period_end + grace <= now`) 갱신 tick 이 그 cycle 을 `ABANDONED`(확정 실패만 있을 때), root 를 `ENDED/UNPAID` 로 닫고 GRACE 지급은 끝 시각으로 저절로 만료돼 Free 로 돌아간다. 결과 불명·수동 확인 시도가 있으면 닫지 않고 기존 복구 경로(조회)가 확정하기를 기다린다. **`billing.past-due-grace` 는 정책 미정, 잠정 기본 7일.** (`V20261111_2004` 가 `GRACE` 를 CHECK 에 더함)
+- **해지 예약·재개**(`CancelBillingSubscriptionService`·`ResumeBillingSubscriptionService`): PG 를 부르지 않는다. 잠금은 명령과 같다(workspace → ADMIN → root). 기간 안의 ACTIVE 만 받는다(기간이 끝나 갱신 대기면 409 `BILLING_STATE_CHANGED`). 해지는 ADMIN 누구나, 미정산 거래가 있으면 409 `BILLING_IN_PROGRESS`. 재개는 ACTIVE 수단의 **결제자 본인만**(아니면 403 `WORKSPACE_ACCESS_DENIED`)이고 새 권한 금지(공간 삭제)면 거절 — 결제자가 나가거나 강등돼 청구가 멈춘 구독은 그 사람이 ADMIN 이 아니라 재개에 닿지 못한다. **C01**: 같은 requestKey 재전송은 다시 적용하지 않고 지금 상태를 돌려주며, 새 키라도 `expectedVersion` 이 지금 root version 과 다르면 409. 해지 예약 플래그는 청구 중단(`haltCharges`)과 같은 `cancel_at_period_end` 이다.
 - 결과 TX(`ApplyChargeResultHandler`): RENEWAL 은 예정 기간 그대로 cycle PAID·root `renew`(PAST_DUE 면 ACTIVE 로)·PAID 지급. 지급하지 못하는 경우(금액 불일치 외) 보상 환불 — 청구 중단·cycle 닫힘에 더해 `period_moved`(root 가 ACTIVE/PAST_DUE 가 아니거나 지금 기간이 예정 기간 바로 앞이 아님).
 
 ## 집행 범위와 fixture

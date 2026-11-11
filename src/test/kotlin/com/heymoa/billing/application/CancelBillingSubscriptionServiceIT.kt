@@ -1,0 +1,126 @@
+package com.heymoa.billing.application
+
+import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
+import com.heymoa.billing.application.exception.BillingStateChangedException
+import com.heymoa.billing.domain.Subscription
+import com.heymoa.billing.domain.SubscriptionClosedReason
+import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.billing.BillingScenario
+import com.heymoa.support.billing.ScriptedBillingProvider
+import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
+import java.time.Duration
+
+/** 해지 예약과 재개(APP-1559). PG 를 부르지 않는 명령이고 root version 으로 낡은 명령을 거른다. */
+class CancelBillingSubscriptionServiceIT(
+    private val cancelBillingSubscriptionService: CancelBillingSubscriptionService,
+    private val resumeBillingSubscriptionService: ResumeBillingSubscriptionService,
+    private val runBillingTickService: RunBillingTickService,
+    private val runBillingRenewalTickService: RunBillingRenewalTickService,
+    private val subscriptions: SubscriptionRepository,
+    private val scenario: BillingScenario,
+    private val pg: ScriptedBillingProvider,
+    private val jdbcTemplate: JdbcTemplate,
+) : AbstractIntegrationTest() {
+    @BeforeEach
+    fun reset() = pg.reset()
+
+    @AfterEach
+    fun verifyPg() = pg.verifyNoCallInTransaction()
+
+    @Test
+    fun `해지를 예약하면 PG 를 부르지 않고 기간 끝에 청구 없이 ENDED 가 된다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val requests = pg.chargeRequests.get()
+
+        val canceled = cancelBillingSubscriptionService(command(team, root, "cancel-1"))
+
+        assertThat(canceled.cancelAtPeriodEnd).isTrue()
+        assertThat(canceled.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        val end = requireNotNull(root.currentPeriod).end
+        runBillingRenewalTickService(end)
+        runBillingTickService(end + Duration.ofSeconds(1))
+        val ended = current(root)
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
+        assertThat(pg.chargeRequests.get()).isEqualTo(requests)
+        assertThat(count("billing_cycles WHERE kind = 'RENEWAL'")).isZero()
+    }
+
+    @Test
+    fun `기간 안에 재개하면 해지 예약이 풀리고 기간 끝에 갱신된다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val canceled = cancelBillingSubscriptionService(command(team, root, "cancel-1"))
+
+        val resumed = resumeBillingSubscriptionService(command(team, root, "resume-1", canceled.version))
+
+        assertThat(resumed.cancelAtPeriodEnd).isFalse()
+        val end = requireNotNull(root.currentPeriod).end
+        runBillingRenewalTickService(end)
+        runBillingTickService(end + Duration.ofSeconds(1))
+        assertThat(current(root).currentPeriod).isEqualTo(root.nextPeriod())
+    }
+
+    @Test
+    fun `옛 해지 명령의 재전송은 그 뒤 재개를 덮지 않고 낡은 버전의 새 해지는 거절한다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val cancel = command(team, root, "cancel-1")
+        val canceled = cancelBillingSubscriptionService(cancel)
+        resumeBillingSubscriptionService(command(team, root, "resume-1", canceled.version))
+
+        val replayed = cancelBillingSubscriptionService(cancel)
+
+        assertThat(replayed.cancelAtPeriodEnd).isFalse()
+        assertThat(current(root).cancelAtPeriodEnd).isFalse()
+        assertThatThrownBy { cancelBillingSubscriptionService(command(team, root, "cancel-2", root.version)) }
+            .isInstanceOf(BillingStateChangedException::class.java)
+    }
+
+    @Test
+    fun `재개는 수단의 결제자만 하고 기간이 끝난 뒤에는 해지·재개를 받지 않는다`() {
+        val team = scenario.team(admins = 2)
+        val root = purchased(team)
+        val canceled = cancelBillingSubscriptionService(command(team, root, "cancel-1", userId = team.adminIds[1]))
+
+        assertThatThrownBy {
+            resumeBillingSubscriptionService(command(team, root, "resume-1", canceled.version, team.adminIds[1]))
+        }.isInstanceOf(WorkspaceAccessDeniedException::class.java)
+
+        jdbcTemplate.update(
+            "UPDATE billing_subscriptions SET current_period_end = now() - interval '1 second', " +
+                "current_period_start = now() - interval '1 day' WHERE id = ?",
+            root.id,
+        )
+        assertThatThrownBy { resumeBillingSubscriptionService(command(team, root, "resume-2", canceled.version)) }
+            .isInstanceOf(BillingStateChangedException::class.java)
+    }
+
+    private fun command(
+        team: BillingScenario.Team,
+        root: Subscription,
+        requestKey: String,
+        version: Long = root.version,
+        userId: String = team.adminId,
+    ) = ChangeBillingSubscriptionCommand(team.workspaceId, userId, requestKey, version)
+
+    private fun purchased(team: BillingScenario.Team): Subscription {
+        scenario.completed(team)
+        runBillingTickService()
+        return requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+    }
+
+    private fun current(root: Subscription): Subscription =
+        requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+
+    private fun count(tableAndWhere: String): Int =
+        requireNotNull(jdbcTemplate.queryForObject("SELECT count(*) FROM $tableAndWhere", Int::class.java))
+}

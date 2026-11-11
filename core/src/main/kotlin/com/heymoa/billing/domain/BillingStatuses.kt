@@ -209,6 +209,8 @@ enum class BillingOperation {
     COMPLETE_SETUP,
     CANCEL_SETUP,
     RETRY_ATTEMPT,
+    CANCEL_SUBSCRIPTION,
+    RESUME_SUBSCRIPTION,
 }
 
 /** 시험 결제가 실제 카드에 무엇을 하는가. contract 기준으로 서버가 정하고 setup 에 snapshot 한다. 브라우저가 고르지 않는다. */

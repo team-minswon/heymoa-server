@@ -114,6 +114,20 @@ class Subscription private constructor(
 
     fun markPastDue() = moveTo(SubscriptionStatus.PAST_DUE)
 
+    /** 해지 예약. 기간 끝에 갱신하지 않고 ENDED 로 닫는다. PG 를 부르지 않는다. 가능한지(ACTIVE·기간 안)는 명령이 잠근 뒤 본다. */
+    fun scheduleCancel() {
+        check(status == SubscriptionStatus.ACTIVE) { "ACTIVE 구독만 해지를 예약합니다: status=$status, subscriptionId=$id" }
+        cancelAtPeriodEnd = true
+        version++
+    }
+
+    /** 해지 예약을 푼다. 청구 중단(새 권한 금지)은 풀지 않는다 — 그 판단은 명령이 결제자·권한으로 한다. */
+    fun resume() {
+        check(status == SubscriptionStatus.ACTIVE && acceptNewGrants) { "재개할 수 없는 구독입니다: subscriptionId=$id" }
+        cancelAtPeriodEnd = false
+        version++
+    }
+
     fun end(reason: SubscriptionClosedReason) {
         moveTo(SubscriptionStatus.ENDED)
         closedReason = reason

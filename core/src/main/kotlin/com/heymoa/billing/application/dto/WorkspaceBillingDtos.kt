@@ -78,3 +78,20 @@ data class BillingPaymentRetried(
     val attemptNumber: Int,
     val status: AttemptStatus,
 )
+
+/** 해지 예약·재개 명령. [expectedVersion] 은 화면이 본 root version 이다(`detail.subscriptionVersion`). */
+data class ChangeBillingSubscriptionCommand(
+    val workspaceId: String,
+    val userId: String,
+    val requestKey: String,
+    val expectedVersion: Long,
+)
+
+/** 해지 예약·재개 뒤 root 의 지금 상태. 같은 requestKey 재전송도 지금 상태를 돌려준다(옛 결과를 다시 적용하지 않는다). */
+data class BillingSubscriptionState(
+    val subscriptionId: String,
+    val status: SubscriptionStatus,
+    val cancelAtPeriodEnd: Boolean,
+    val currentPeriod: BillingPeriod?,
+    val version: Long,
+)
