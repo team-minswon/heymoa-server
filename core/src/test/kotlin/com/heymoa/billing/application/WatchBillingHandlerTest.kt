@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.domain.BillingReviewKind
 import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.metrics.MeterCapture
 import io.kotest.core.spec.style.DescribeSpec
@@ -17,6 +18,11 @@ class WatchBillingHandlerTest :
         class Counts(var value: BillingWatchCounts = BillingWatchCounts()) : BillingWatchRepository {
             override fun count(now: Instant, staleBefore: Instant, policyEndedSince: Instant, policyVersion: String) =
                 value
+
+            // 감시는 건수만 읽는다 — 운영자 목록(APP-1576)은 이 시험에서 쓰이지 않는다
+            override fun findReviews(): List<BillingReview> = emptyList()
+
+            override fun findReview(kind: BillingReviewKind, id: String): BillingReview? = null
         }
 
         describe("결제 이상 감시는") {
