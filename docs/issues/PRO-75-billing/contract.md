@@ -309,3 +309,22 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 - 대사(또는 일반 복구)가 승인을 확정하면 복구 한도가 세운 시도의 `requires_manual_review` 를 내린다(APP-1582, 「PG 포트」의 재전송 판정 참고). 모순으로 격리된 원격 거래가 이어진 시도는 사람이 풀 때까지 남는다.
 - 부분 취소·금액 모순·미매칭은 자동 적용하지 않는다. 사람이 PG 관리 화면과 맞춰 본다. 「목록에 없는 내부 완료 건」의 불일치 후보 만들기도 없다.
 - 수집 중 SIGKILL 하네스 시나리오는 없다(다음 회차가 처음부터 다시 읽으므로 잃을 진행 상태가 없다).
+
+## 지표와 알림용 로그 (APP-1575)
+
+지표는 `BillingMetrics`(core, `Metrics.globalRegistry` → OTel 브릿지)가 낸다. 태그는 값의 종류가 적은 것만이고 공간·시도 id·금액은 태그에 싣지 않는다. 결과 카운터는 결과 TX 가 커밋된 뒤에 센다(롤백 뒤 다시 반영해도 한 번).
+
+| 지표 | 종류 | 태그 | 뜻 |
+|---|---|---|---|
+| `billing.charge.results` | 카운터 | `outcome` = `approved`·`declined`·`unknown` | 승인 결과 handler 가 반영한 전이. 같은 사실의 재반영·모순 격리는 세지 않는다. 대사가 확정한 승인도 같은 handler 를 지나 센다 |
+| `billing.refund.results` | 카운터 | `outcome` = `succeeded`·`rejected`·`unknown` | 환불 결과 반영. `succeeded` 는 `settleMoney` 에서 세어 대사(RECONCILIATION) 환불도 들어간다 |
+| `billing.unknown.count` | 게이지 | `kind` = `attempt`·`refund` | 상태가 UNKNOWN 인 승인 시도·환불 수 |
+| `billing.unknown.oldest_age_seconds` | 게이지 | 없음 | UNKNOWN 승인·환불 중 가장 이른 첫 전송(`first_dispatched_at`, 없으면 `created_at`) 뒤 경과 초. 없으면 0 |
+| `billing.manual_review.count` | 게이지 | `kind` = `attempt`·`refund`·`key_deletion` | 수동 확인 플래그가 선 승인·환불, 삭제 수동 확인 수단 |
+| `billing.tick.runs` | 카운터 | `tick` = `execute`·`recover`·`renew`·`collect`·`apply`, `outcome` = `success`·`failure` | tick 이 한 번 돌 때마다 하나. 건수 0 인 tick 은 로그가 없으니 이것이 하트비트다 |
+
+- 게이지는 결제 이상 감시(`WatchBillingHandler`)가 복구 tick 끝에서 이미 도는 집계 SQL 하나(`BillingWatchRepositoryImpl`)에 부분 질의 셋을 더해 센 값을 들고 있다가 내보낸다. 내보내기 스레드는 DB 를 부르지 않고, 집행 목록이 비면(운영 기본) 감시가 돌지 않아 게이지는 0 이고 SQL 도 없다. 값은 복구 간격(30초)만큼 늦다. 결과 불명 건수·경과는 ERROR `결제 이상 감지` 의 건수와 반복 억제에 들지 않는다(경과가 tick 마다 달라 억제를 깨므로 — 밀린 불명은 이미 `stalled…Count` 로 센다).
+- 알림이 읽을 `WARN` 문구(정본은 `harness/rules/logging.md` 「운영 대시보드·알림이 의존하는 로그」): `결제 승인 결과 불명: `(`manualReview=true` 가 수동 확인으로 넘어간 것), `결제 결과 모순 격리: `, `결제 환불 거절 격리: `, `결제 환불 결과 불명: `, `결제 환불 결과 모순 격리: `, `결제 카드 발급 복구 중단: `, `결제 이중 승인 의심: `(결과 반영의 `APPROVAL_MISMATCH` — 이미 SUCCEEDED 인 시도에 다른 결제 키의 승인, 대사 분류의 `KEY_MISMATCH` — 같은 주문의 DONE 거래가 우리 SUCCEEDED 와 다른 결제 키). 승인·환불 줄은 `workspaceId`·`attemptId`·`orderId`(환불은 `refundId` 도)를 같은 줄에 싣고, 결과 TX 는 `withLogContext(workspaceId)` 로 감싸 그 안의 줄이 MDC 로도 공간에 묶인다. 금액·카드·이메일·빌링키·결제키는 싣지 않는다.
+- 식 예시 — 「결과 불명이 10분 넘게 남으면」: `max(billing_unknown_oldest_age_seconds) > 600`. 「tick 이 5분 동안 안 돈다」: `sum(increase(billing_tick_runs_total{tick="recover"}[5m])) == 0`(Prometheus 이름은 내보내기 규칙에 따라 접미가 붙는다 — 배포 뒤 실제 이름을 확인한다).
+- **Grafana 알림 규칙·대시보드는 만들지 않았다.** 이 문구·지표로 만드는 것은 따로 한다.
+- 남은 것: PG 호출 경계 줄(`결제 PG 호출 …`)은 결과 TX 밖이라 `workspaceId` MDC 가 없다(`orderId` 로 잇는다). 등록 → 승인은 `결제 첫 승인 예약 완료`(setupId·attemptId), 승인 → 환불은 환불 줄의 `attemptId` 로 잇는다.
