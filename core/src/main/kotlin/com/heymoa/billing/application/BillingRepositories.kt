@@ -1,0 +1,130 @@
+package com.heymoa.billing.application
+
+import com.heymoa.billing.domain.BillingCommand
+import com.heymoa.billing.domain.BillingOperation
+import com.heymoa.billing.domain.Contract
+import com.heymoa.billing.domain.Cycle
+import com.heymoa.billing.domain.EntitlementGrant
+import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.billing.domain.PaymentMethod
+import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.Setup
+import com.heymoa.billing.domain.Subscription
+import java.time.Instant
+
+/*
+ * 결제 저장소(PRO-75). 공통 규약:
+ * - `save` 는 저장된 모델을 돌려준다(id·감사 시각이 채워진 새 인스턴스). id 가 있으면 저장된 행을 읽어 바뀔 수 있는 값만 반영한다.
+ * - `save` 는 **그 자리에서 flush 한다.** 부분 UNIQUE(OPEN cycle·효과 슬롯·진행 중 등록·명령 키) 위반이 부르는 쪽의 `catch` 안에서
+ *   올라와야 하고(`DbConstraint.violates`), 확정 실패 UPDATE 가 새 시도 INSERT 보다 먼저 나가야 한다.
+ * - 잠금 순서는 contract.md 「잠금 순서」다. 명령: workspace → root → cycle → attempt. 결과: root → cycle → attempt → grant.
+ * - `claim*` 은 그 자체가 짧은 claim TX 다(`FOR UPDATE SKIP LOCKED` 로 집고 세대를 올리고 리스를 건 뒤 커밋). 외부 호출은 그 뒤에 한다.
+ */
+
+interface SubscriptionRepository {
+    fun save(subscription: Subscription): Subscription
+
+    fun findById(id: String): Subscription?
+
+    fun findByWorkspaceId(workspaceId: String): Subscription?
+
+    /** 명령 TX 에서 workspace 행을 잠근 뒤에 부른다. */
+    fun findByWorkspaceIdForUpdate(workspaceId: String): Subscription?
+
+    /** 결과 TX 의 첫 잠금. workspace 를 나중에 잠그지 않는다. */
+    fun findByIdForUpdate(id: String): Subscription?
+}
+
+interface ContractRepository {
+    fun save(contract: Contract): Contract
+
+    fun findById(id: String): Contract?
+}
+
+interface CycleRepository {
+    fun save(cycle: Cycle): Cycle
+
+    fun findById(id: String): Cycle?
+
+    fun findByIdForUpdate(id: String): Cycle?
+
+    /** root 잠금 아래에서 기존 OPEN 을 재사용하려고 읽는다. root 당 OPEN 은 하나다. */
+    fun findOpenBySubscriptionIdForUpdate(subscriptionId: String): Cycle?
+}
+
+interface PaymentAttemptRepository {
+    fun save(attempt: PaymentAttempt): PaymentAttempt
+
+    fun findById(id: String): PaymentAttempt?
+
+    /** 결과 TX 가 잠그고 `claimGeneration`·상태를 보고 반영 여부를 정한다. */
+    fun findByIdForUpdate(id: String): PaymentAttempt?
+
+    /** 시도 번호 순. 다음 번호는 마지막 번호 + 1 이다(`uq_billing_payment_attempts_number`). */
+    fun findAllByCycleId(cycleId: String): List<PaymentAttempt>
+
+    /** 새 구매·갱신 가드. PENDING·PROCESSING·UNKNOWN 이거나 수동 확인이 걸린 시도가 있는가. */
+    fun existsUnsettledBySubscriptionId(subscriptionId: String): Boolean
+
+    /** 실행 tick. 예정 시각이 된 PENDING 을 집어 PROCESSING·세대+1·리스로 바꿔 돌려준다. */
+    fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<PaymentAttempt>
+
+    /** 복구 tick. 리스가 지난 PROCESSING 과 예정 시각이 된 UNKNOWN 을 집는다(UNKNOWN → PROCESSING). 조회로 확정한다. */
+    fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<PaymentAttempt>
+}
+
+interface PaymentMethodRepository {
+    fun save(method: PaymentMethod): PaymentMethod
+
+    fun findById(id: String): PaymentMethod?
+
+    fun findActiveBySubscriptionId(subscriptionId: String): PaymentMethod?
+
+    /** 같은 상점에서 같은 원격 키가 이미 있는가. 다른 root·계약이면 자동 연결하지 않고 격리한다. */
+    fun findByScopeAndFingerprint(scope: ProviderScope, fingerprint: ByteArray): PaymentMethod?
+
+    /** 다음 수단 버전은 이 값 + 1 이다. 없으면 0. root 잠금 아래에서 부른다. */
+    fun maxMethodVersion(subscriptionId: String): Long
+}
+
+interface SetupRepository {
+    fun save(setup: Setup): Setup
+
+    fun findById(id: String): Setup?
+
+    fun findByIdForUpdate(id: String): Setup?
+
+    /** 공개 callback 이 root 없이 찾는다. */
+    fun findByStateDigestForUpdate(stateDigest: ByteArray): Setup?
+
+    fun findInProgressBySubscriptionId(subscriptionId: String): Setup?
+
+    /** 실행 tick. 예정 시각이 된 발급 대기 ISSUING(리스 없음)을 집는다. */
+    fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<Setup>
+
+    /** 복구 tick. 리스가 지난 ISSUING 과 예정 시각이 된 ISSUE_UNKNOWN 을 집는다. 상태는 그대로다. */
+    fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<Setup>
+
+    /** 만료 sweep 후보. 시작 전(CREATED·AUTHORIZED)이고 만료 시각이 지난 것의 id 다. 닫기는 행마다 잠그고 다시 본다. */
+    fun findExpiredBeforeStartIds(now: Instant, limit: Int): List<String>
+}
+
+interface BillingCommandRepository {
+    fun save(command: BillingCommand): BillingCommand
+
+    fun find(
+        actorUserId: String,
+        subscriptionId: String,
+        operation: BillingOperation,
+        requestKey: String,
+    ): BillingCommand?
+}
+
+interface EntitlementGrantRepository {
+    fun save(grant: EntitlementGrant): EntitlementGrant
+
+    /** [at] 에 유효한(ACTIVE 이고 `[startsAt, endsAt)` 안) 지급. 만료는 UPDATE 하지 않으므로 이 조회가 판정이다. */
+    fun findEffective(subscriptionId: String, at: Instant): List<EntitlementGrant>
+
+    fun findBySourcePaymentAttemptId(attemptId: String): EntitlementGrant?
+}

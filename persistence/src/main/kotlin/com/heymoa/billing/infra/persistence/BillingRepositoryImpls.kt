@@ -1,0 +1,193 @@
+package com.heymoa.billing.infra.persistence
+
+import com.heymoa.billing.application.BillingCommandRepository
+import com.heymoa.billing.application.ContractRepository
+import com.heymoa.billing.application.CycleRepository
+import com.heymoa.billing.application.EntitlementGrantRepository
+import com.heymoa.billing.application.PaymentAttemptRepository
+import com.heymoa.billing.application.PaymentMethodRepository
+import com.heymoa.billing.application.SetupRepository
+import com.heymoa.billing.application.SubscriptionRepository
+import com.heymoa.billing.domain.BillingCommand
+import com.heymoa.billing.domain.BillingOperation
+import com.heymoa.billing.domain.Contract
+import com.heymoa.billing.domain.Cycle
+import com.heymoa.billing.domain.EntitlementGrant
+import com.heymoa.billing.domain.MethodStatus
+import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.billing.domain.PaymentMethod
+import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.Setup
+import com.heymoa.billing.domain.SetupStatus
+import com.heymoa.billing.domain.Subscription
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.repository.findByIdOrNull
+import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
+
+/*
+ * 결제 저장소 구현. `save` 는 모두 그 자리에서 flush 한다(`BillingRepositories.kt` 의 공통 규약).
+ * id 가 있으면 저장된 행을 읽어 바뀔 수 있는 열만 반영한다 — 불변 열은 엔티티에서 `updatable = false` 다.
+ */
+
+/** id 가 없으면 새 행, 있으면 저장된 행에 [reflect] 로 반영하고 flush 한다. 이 파일의 저장소가 같은 모양을 쓴다. */
+private inline fun <E : Any> JpaRepository<E, String>.upsert(id: String?, create: () -> E, reflect: (E) -> Unit): E {
+    val entity = id?.let { requireNotNull(findByIdOrNull(it)) { "저장된 행이 없습니다: id=$it" }.also(reflect) } ?: create()
+    return saveAndFlush(entity)
+}
+
+@Repository
+class SubscriptionRepositoryImpl(private val jpa: SubscriptionJpaRepository) : SubscriptionRepository {
+    override fun save(subscription: Subscription): Subscription =
+        jpa.upsert(subscription.id, { SubscriptionEntity.from(subscription) }, { it.reflect(subscription) }).toDomain()
+
+    override fun findById(id: String): Subscription? = jpa.findByIdOrNull(id)?.toDomain()
+
+    override fun findByWorkspaceId(workspaceId: String): Subscription? = jpa.findByWorkspaceId(workspaceId)?.toDomain()
+
+    override fun findByWorkspaceIdForUpdate(workspaceId: String): Subscription? =
+        jpa.findByWorkspaceIdForUpdate(workspaceId)?.toDomain()
+
+    override fun findByIdForUpdate(id: String): Subscription? = jpa.findByIdForUpdate(id)?.toDomain()
+}
+
+@Repository
+class ContractRepositoryImpl(private val jpa: ContractJpaRepository) : ContractRepository {
+    override fun save(contract: Contract): Contract =
+        jpa.upsert(contract.id, { ContractEntity.from(contract) }, { it.reflect(contract) }).toDomain()
+
+    override fun findById(id: String): Contract? = jpa.findByIdOrNull(id)?.toDomain()
+}
+
+@Repository
+class CycleRepositoryImpl(private val jpa: CycleJpaRepository) : CycleRepository {
+    override fun save(cycle: Cycle): Cycle =
+        jpa.upsert(cycle.id, { CycleEntity.from(cycle) }, { it.reflect(cycle) }).toDomain()
+
+    override fun findById(id: String): Cycle? = jpa.findByIdOrNull(id)?.toDomain()
+
+    override fun findByIdForUpdate(id: String): Cycle? = jpa.findByIdForUpdate(id)?.toDomain()
+
+    override fun findOpenBySubscriptionIdForUpdate(subscriptionId: String): Cycle? =
+        jpa.findOpenBySubscriptionIdForUpdate(subscriptionId)?.toDomain()
+}
+
+@Repository
+class PaymentAttemptRepositoryImpl(private val jpa: PaymentAttemptJpaRepository) : PaymentAttemptRepository {
+    override fun save(attempt: PaymentAttempt): PaymentAttempt =
+        jpa.upsert(attempt.id, { PaymentAttemptEntity.from(attempt) }, { it.reflect(attempt) }).toDomain()
+
+    override fun findById(id: String): PaymentAttempt? = jpa.findByIdOrNull(id)?.toDomain()
+
+    override fun findByIdForUpdate(id: String): PaymentAttempt? = jpa.findByIdForUpdate(id)?.toDomain()
+
+    override fun findAllByCycleId(cycleId: String): List<PaymentAttempt> =
+        jpa.findAllByCycleIdOrderByAttemptNumber(cycleId).map { it.toDomain() }
+
+    override fun existsUnsettledBySubscriptionId(subscriptionId: String): Boolean = jpa.existsUnsettled(subscriptionId)
+
+    @Transactional
+    override fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<PaymentAttempt> =
+        claim(jpa.lockDueIds(now, limit), leaseUntil)
+
+    @Transactional
+    override fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<PaymentAttempt> =
+        claim(jpa.lockRecoverableIds(now, limit), leaseUntil)
+
+    // 집은 행은 이미 이 TX 가 잠갔다. 모델의 전이로 세대·리스를 바꾸고 곧바로 반영한다
+    private fun claim(ids: List<String>, leaseUntil: Instant): List<PaymentAttempt> = jpa.findAllById(ids)
+        .sortedBy { ids.indexOf(it.id) }
+        .map { entity ->
+            val attempt = entity.toDomain().apply { claim(leaseUntil) }
+            entity.reflect(attempt)
+            jpa.saveAndFlush(entity).toDomain()
+        }
+}
+
+@Repository
+class PaymentMethodRepositoryImpl(private val jpa: PaymentMethodJpaRepository) : PaymentMethodRepository {
+    override fun save(method: PaymentMethod): PaymentMethod =
+        jpa.upsert(method.id, { PaymentMethodEntity.from(method) }, { it.reflect(method) }).toDomain()
+
+    override fun findById(id: String): PaymentMethod? = jpa.findByIdOrNull(id)?.toDomain()
+
+    override fun findActiveBySubscriptionId(subscriptionId: String): PaymentMethod? =
+        jpa.findBySubscriptionIdAndStatus(subscriptionId, MethodStatus.ACTIVE)?.toDomain()
+
+    override fun findByScopeAndFingerprint(scope: ProviderScope, fingerprint: ByteArray): PaymentMethod? =
+        jpa.findByProviderAndModeAndMerchantIdAndBillingKeyFingerprint(
+            scope.provider,
+            scope.mode,
+            scope.merchantId,
+            fingerprint,
+        )
+            ?.toDomain()
+
+    override fun maxMethodVersion(subscriptionId: String): Long = jpa.maxMethodVersion(subscriptionId)
+}
+
+@Repository
+class SetupRepositoryImpl(private val jpa: SetupJpaRepository) : SetupRepository {
+    override fun save(setup: Setup): Setup =
+        jpa.upsert(setup.id, { SetupEntity.from(setup) }, { it.reflect(setup) }).toDomain()
+
+    override fun findById(id: String): Setup? = jpa.findByIdOrNull(id)?.toDomain()
+
+    override fun findByIdForUpdate(id: String): Setup? = jpa.findByIdForUpdate(id)?.toDomain()
+
+    override fun findByStateDigestForUpdate(stateDigest: ByteArray): Setup? =
+        jpa.findByStateDigestForUpdate(stateDigest)?.toDomain()
+
+    override fun findInProgressBySubscriptionId(subscriptionId: String): Setup? =
+        jpa.findBySubscriptionIdAndStatusIn(subscriptionId, SetupStatus.IN_PROGRESS)?.toDomain()
+
+    @Transactional
+    override fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<Setup> =
+        claim(jpa.lockDueIds(now, limit), leaseUntil)
+
+    @Transactional
+    override fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<Setup> =
+        claim(jpa.lockRecoverableIds(now, limit), leaseUntil)
+
+    override fun findExpiredBeforeStartIds(now: Instant, limit: Int): List<String> =
+        jpa.findExpiredBeforeStartIds(now, limit)
+
+    private fun claim(ids: List<String>, leaseUntil: Instant): List<Setup> = jpa.findAllById(ids)
+        .sortedBy { ids.indexOf(it.id) }
+        .map { entity ->
+            val setup = entity.toDomain().apply { claim(leaseUntil) }
+            entity.reflect(setup)
+            jpa.saveAndFlush(entity).toDomain()
+        }
+}
+
+@Repository
+class BillingCommandRepositoryImpl(private val jpa: BillingCommandJpaRepository) : BillingCommandRepository {
+    override fun save(command: BillingCommand): BillingCommand =
+        jpa.upsert(command.id, { BillingCommandEntity.from(command) }, { it.reflect(command) }).toDomain()
+
+    override fun find(
+        actorUserId: String,
+        subscriptionId: String,
+        operation: BillingOperation,
+        requestKey: String,
+    ): BillingCommand? = jpa.findByActorUserIdAndSubscriptionIdAndOperationAndRequestKey(
+        actorUserId,
+        subscriptionId,
+        operation,
+        requestKey,
+    )?.toDomain()
+}
+
+@Repository
+class EntitlementGrantRepositoryImpl(private val jpa: EntitlementGrantJpaRepository) : EntitlementGrantRepository {
+    override fun save(grant: EntitlementGrant): EntitlementGrant =
+        jpa.upsert(grant.id, { EntitlementGrantEntity.from(grant) }, { it.reflect(grant) }).toDomain()
+
+    override fun findEffective(subscriptionId: String, at: Instant): List<EntitlementGrant> =
+        jpa.findEffective(subscriptionId, at).map { it.toDomain() }
+
+    override fun findBySourcePaymentAttemptId(attemptId: String): EntitlementGrant? =
+        jpa.findBySourcePaymentAttemptId(attemptId)?.toDomain()
+}
