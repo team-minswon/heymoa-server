@@ -1,0 +1,19 @@
+{"event": "listening", "host": "127.0.0.1", "port": 51801, "merchants": ["FAKE_MID_A"]}
+{"ts": "2026-11-11T13:59:55.749Z", "method": "GET", "op": "admin", "path": "/_admin/health", "result": 200}
+{"ts": "2026-11-11T14:00:24.001Z", "method": "GET", "op": "authorize", "result": 302}
+{"ts": "2026-11-11T14:00:24.720Z", "method": "POST", "op": "issue", "merchantId": "FAKE_MID_A", "idem": "65c92f44", "result": 200}
+{"ts": "2026-11-11T14:00:24.980Z", "method": "POST", "op": "charge", "merchantId": "FAKE_MID_A", "orderId": "hmd26f1cb4d96f4eab8557c0069feff39a", "idem": "cb8f3e48", "billingKey": "00697f18", "result": 200}
+{"ts": "2026-11-11T14:00:25.455Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-11T14:00:25.471Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-11T14:00:25.538Z", "method": "POST", "op": "admin", "path": "/_admin/external-cancel", "result": 200}
+{"ts": "2026-11-11T14:00:26.487Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-11T14:00:26.510Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-11T14:00:26.568Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hmd26f1cb4d96f4eab8557c0069feff39a", "paymentKey": "pay_ccdede843135459e84cefcffae613054", "result": 200}
+{"ts": "2026-11-11T14:00:26.740Z", "method": "DELETE", "op": "delete_key", "merchantId": "FAKE_MID_A", "billingKey": "00697f18", "result": 200}
+{"ts": "2026-11-11T14:00:27.527Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-11T14:00:27.537Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-11T14:00:28.548Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-11T14:00:28.565Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-11T14:00:28.785Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-11T14:00:29.583Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-11T14:00:29.607Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
