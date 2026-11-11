@@ -9,8 +9,8 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * 거래 수집 tick(APP-1561). 집을 수 있는 scan 을 페이지 단위로 읽고, 그다음 분류 전 staging 행을 분류한다. scan·분류할 행이 없으면
- * 「할 일이 있나」 SQL 한 번으로 끝난다(scan 은 [CreateTransactionScanService] 로만 생긴다).
+ * 거래 수집 tick(APP-1561). 집을 수 있는 scan 을 페이지 단위로 읽고, 분류 전 staging 행을 분류한 뒤, 적용 대기 행을 PG 단건 조회로 확정해
+ * 반영한다(수집 → 분류 → 적용). 할 일이 없으면 「할 일이 있나」 SQL 한 번으로 끝난다(scan 은 [CreateTransactionScanService] 로만 생긴다).
  *
  * **트랜잭션 밖에서만 부른다**(claim·PG 조회·저장은 각자). 처리한 scan·행 수를 돌려준다.
  */
@@ -19,6 +19,7 @@ class RunTransactionCollectionTickService(
     private val repository: TransactionCollectionRepository,
     private val collect: CollectTransactionsHandler,
     private val classify: ClassifyRemoteTransactionsHandler,
+    private val apply: ApplyRemoteTransactionsHandler,
     private val properties: BillingCollectionProperties,
     private val clock: Clock,
 ) {
@@ -38,7 +39,15 @@ class RunTransactionCollectionTickService(
                     .isSuccess
             }
         val classified = classify.classifyReceived(properties.classifyBatchSize, clock)
-        if (scans + classified > 0) log.info("거래 수집 tick 완료: scanCount={}, classifiedCount={}", scans, classified)
-        return scans + classified
+        val applied = apply.applyDue(clock)
+        if (scans + classified + applied > 0) {
+            log.info(
+                "거래 수집 tick 완료: scanCount={}, classifiedCount={}, appliedCount={}",
+                scans,
+                classified,
+                applied,
+            )
+        }
+        return scans + classified + applied
     }
 }

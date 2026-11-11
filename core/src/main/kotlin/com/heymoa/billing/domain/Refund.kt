@@ -191,7 +191,45 @@ class Refund private constructor(
             )
         }
 
+        /**
+         * 우리 서버를 거치지 않은 전액 취소(PG 화면 취소 등)를 PG 단건 조회로 확인한 조정 기록(거래 대사, APP-1561). 취소 API 를 부르지 않으므로
+         * 처음부터 원 취소 키가 있는 SUCCEEDED 다(`ck_billing_refunds_reconciliation`). 멱등키·요청자가 없다.
+         */
+        fun reconciliation(
+            attempt: PaymentAttempt,
+            transactionKey: String,
+            canceledAt: Instant,
+            requestContractVersion: String,
+        ): Refund {
+            check(attempt.status == AttemptStatus.SUCCEEDED) { "승인되지 않은 시도는 환불할 수 없습니다: attemptId=${attempt.id}" }
+            return Refund(
+                id = null,
+                subscriptionId = attempt.subscriptionId,
+                contractId = attempt.contractId,
+                paymentAttemptId = requireNotNull(attempt.id) { "저장되지 않은 승인 시도입니다" },
+                scope = attempt.scope,
+                amountKrw = attempt.amountKrw,
+                origin = RefundOrigin.RECONCILIATION,
+                idempotencyKey = null,
+                reasonCode = EXTERNAL_CANCEL,
+                requestedByUserId = null,
+                requestContractVersion = requestContractVersion,
+                status = RefundStatus.SUCCEEDED,
+                remoteTransactionKey = transactionKey,
+                claimGeneration = 0,
+                firstDispatchedAt = null,
+                mutationRetryDeadline = null,
+                nextAttemptAt = null,
+                leaseUntil = null,
+                completedAt = canceledAt,
+                requiresManualReview = false,
+                errorCode = null,
+                createdAt = null,
+            )
+        }
+
         const val USER_REQUESTED = "USER_REQUESTED"
+        const val EXTERNAL_CANCEL = "EXTERNAL_CANCEL"
 
         fun restore(
             id: String,

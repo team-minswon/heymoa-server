@@ -1,6 +1,7 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.RemoteApplyCode
 import com.heymoa.billing.domain.RemoteTransaction
 import com.heymoa.billing.domain.RemoteTransactionReason
 import com.heymoa.billing.domain.RemoteTransactionStatus
@@ -20,7 +21,7 @@ interface TransactionCollectionRepository {
 
     fun findScan(id: String): TransactionScan?
 
-    /** 「할 일이 있나」 한 번. 예정 시각이 된 PENDING·리스가 지난 PROCESSING scan, 또는 분류 전 staging 행. */
+    /** 「할 일이 있나」 한 번. 예정 시각이 된 PENDING·리스가 지난 PROCESSING scan, 분류 전 staging 행, 또는 적용할 때가 된 행. */
     fun hasWork(now: Instant): Boolean
 
     /** 집을 수 있는 scan 을 `SKIP LOCKED` 로 집어 PROCESSING·세대+1·리스로 바꾼다(자기 TX). */
@@ -54,7 +55,34 @@ interface TransactionCollectionRepository {
 
     /** scan 이 처음 본 staging 행의 분류별 건수. */
     fun countStagedByStatus(scanId: String): Map<RemoteTransactionStatus, Long>
+
+    /** 다시 볼 때가 된 PENDING_APPLY·리스가 지난 APPLYING 을 `SKIP LOCKED` 로 집어 APPLYING·세대+1·리스로 바꾼다(자기 TX). */
+    fun claimApplicable(now: Instant, leaseUntil: Instant, limit: Int): List<ApplyClaim>
+
+    /** 행을 잠그고, 아직 APPLYING 이며 세대가 [claimGeneration] 일 때만 true 다. **부르는 쪽 TX 안에서** 부른다. */
+    fun lockApplying(id: String, claimGeneration: Long): Boolean
+
+    /** [lockApplying] 으로 잠근 행을 닫거나 다시 볼 시각으로 돌린다. 잠근 TX 안에서만 부른다. */
+    fun finishApply(id: String, outcome: ApplyOutcome, now: Instant)
 }
+
+/** 적용 작업자가 집은 행. 분류가 이은 시도([attempt])와 진행 중이던 환불([refundId])을 싣는다. */
+data class ApplyClaim(
+    val id: String,
+    val scope: ProviderScope,
+    val transaction: RemoteTransaction,
+    val reason: RemoteTransactionReason,
+    val attempt: AttemptLink,
+    val refundId: String?,
+    val claimGeneration: Long,
+)
+
+/** 적용 결과. [RemoteTransactionStatus.PENDING_APPLY] 면 [nextApplyAt] 에 다시 본다. */
+data class ApplyOutcome(
+    val status: RemoteTransactionStatus,
+    val code: RemoteApplyCode? = null,
+    val nextApplyAt: Instant? = null,
+)
 
 /** 페이지 저장·실패 뒤 scan 의 새 상태. cursor 는 저장한 페이지가 있을 때만 바뀐다. */
 data class ScanUpdate(

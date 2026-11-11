@@ -1,11 +1,15 @@
 package com.heymoa.billing.infra.persistence
 
+import com.heymoa.billing.application.ApplyClaim
+import com.heymoa.billing.application.ApplyOutcome
+import com.heymoa.billing.application.AttemptLink
 import com.heymoa.billing.application.Classification
 import com.heymoa.billing.application.ScanUpdate
 import com.heymoa.billing.application.StagedTransaction
 import com.heymoa.billing.application.TransactionCollectionRepository
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.RemoteTransaction
+import com.heymoa.billing.domain.RemoteTransactionReason
 import com.heymoa.billing.domain.RemoteTransactionStatus
 import com.heymoa.billing.domain.ScanStatus
 import com.heymoa.billing.domain.TransactionQuery
@@ -70,6 +74,9 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
             SELECT EXISTS (SELECT 1 FROM billing_transaction_scans WHERE status = 'PENDING' AND next_attempt_at <= :now)
                 OR EXISTS (SELECT 1 FROM billing_transaction_scans WHERE status = 'PROCESSING' AND lease_until <= :now)
                 OR EXISTS (SELECT 1 FROM billing_remote_transactions WHERE status = 'RECEIVED')
+                OR EXISTS (SELECT 1 FROM billing_remote_transactions
+                            WHERE status = 'PENDING_APPLY' AND (next_apply_at IS NULL OR next_apply_at <= :now))
+                OR EXISTS (SELECT 1 FROM billing_remote_transactions WHERE status = 'APPLYING' AND lease_until <= :now)
             """,
             mapOf("now" to ts(now)),
             Boolean::class.java,
@@ -184,16 +191,7 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
         StagedTransaction(
             id = rs.getString("id"),
             scope = scopeOf(rs),
-            transaction = RemoteTransaction(
-                remoteKey = rs.getString("remote_record_key"),
-                paymentKey = rs.getString("payment_key"),
-                orderId = rs.getString("order_id"),
-                status = rs.getString("remote_status"),
-                amount = rs.getLong("amount"),
-                currency = rs.getString("currency"),
-                occurredAt = rs.getTimestamp("occurred_at").toInstant(),
-                merchantId = rs.getString("merchant_id"),
-            ),
+            transaction = remoteTransactionOf(rs),
             conflictingFingerprint = rs.getString("conflicting_fingerprint"),
         )
     }.firstOrNull()
@@ -241,6 +239,66 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
         mapOf("id" to scanId),
     ) { rs, _ -> RemoteTransactionStatus.valueOf(rs.getString(1)) to rs.getLong(2) }.toMap()
 
+    /** `SKIP LOCKED` 라 두 작업자가 같은 행을 동시에 집지 않는다. 결과 TX 가 쥐고 있는 행도 건너뛴다. */
+    @Transactional
+    override fun claimApplicable(now: Instant, leaseUntil: Instant, limit: Int): List<ApplyClaim> = jdbc.query(
+        """
+        UPDATE billing_remote_transactions r
+           SET status = 'APPLYING', claim_generation = r.claim_generation + 1, lease_until = :leaseUntil,
+               next_apply_at = NULL, updated_at = :now
+         WHERE r.id IN (
+           SELECT id FROM billing_remote_transactions
+            WHERE (status = 'PENDING_APPLY' AND (next_apply_at IS NULL OR next_apply_at <= :now))
+               OR (status = 'APPLYING' AND lease_until <= :now)
+            ORDER BY id
+            LIMIT :limit
+              FOR UPDATE SKIP LOCKED)
+        RETURNING r.*
+        """,
+        mapOf("now" to ts(now), "leaseUntil" to ts(leaseUntil), "limit" to limit),
+    ) { rs, _ ->
+        ApplyClaim(
+            id = rs.getString("id"),
+            scope = scopeOf(rs),
+            transaction = remoteTransactionOf(rs),
+            reason = RemoteTransactionReason.valueOf(rs.getString("reason")),
+            attempt = AttemptLink(
+                rs.getString("matched_attempt_id"),
+                rs.getString("matched_subscription_id"),
+                rs.getString("matched_contract_id"),
+            ),
+            refundId = rs.getString("matched_refund_id"),
+            claimGeneration = rs.getLong("claim_generation"),
+        )
+    }.sortedBy { it.id }
+
+    override fun lockApplying(id: String, claimGeneration: Long): Boolean = jdbc.query(
+        """
+        SELECT id FROM billing_remote_transactions
+         WHERE id = :id AND status = 'APPLYING' AND claim_generation = :generation
+           FOR UPDATE
+        """,
+        mapOf("id" to id, "generation" to claimGeneration),
+    ) { rs, _ -> rs.getString(1) }.isNotEmpty()
+
+    override fun finishApply(id: String, outcome: ApplyOutcome, now: Instant) {
+        jdbc.update(
+            """
+            UPDATE billing_remote_transactions
+               SET status = :status, apply_code = :code, next_apply_at = :nextApplyAt, lease_until = NULL,
+                   applied_at = :appliedAt, updated_at = :now
+             WHERE id = :id AND status = 'APPLYING'
+            """,
+            MapSqlParameterSource()
+                .addValue("id", id)
+                .addValue("status", outcome.status.name)
+                .addValue("code", outcome.code?.name)
+                .addValue("nextApplyAt", outcome.nextApplyAt?.let(::ts))
+                .addValue("appliedAt", ts(now).takeIf { outcome.status == RemoteTransactionStatus.APPLIED })
+                .addValue("now", ts(now)),
+        )
+    }
+
     private fun params(scope: ProviderScope) = MapSqlParameterSource()
         .addValue("provider", scope.provider.name)
         .addValue("mode", scope.mode.name)
@@ -264,6 +322,17 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
             BillingProvider.valueOf(rs.getString("provider")),
             BillingMode.valueOf(rs.getString("mode")),
             rs.getString("merchant_id"),
+        )
+
+        fun remoteTransactionOf(rs: ResultSet) = RemoteTransaction(
+            remoteKey = rs.getString("remote_record_key"),
+            paymentKey = rs.getString("payment_key"),
+            orderId = rs.getString("order_id"),
+            status = rs.getString("remote_status"),
+            amount = rs.getLong("amount"),
+            currency = rs.getString("currency"),
+            occurredAt = rs.getTimestamp("occurred_at").toInstant(),
+            merchantId = rs.getString("merchant_id"),
         )
 
         fun ResultSet.instant(column: String): Instant? = getTimestamp(column)?.toInstant()

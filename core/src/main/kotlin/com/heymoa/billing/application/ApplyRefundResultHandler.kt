@@ -75,7 +75,8 @@ class ApplyRefundResultHandler(
         settleMoney(root, cycle, refund, now)
     }
 
-    private fun settleMoney(root: Subscription, cycle: Cycle, refund: Refund, now: Instant) {
+    /** 거래 대사(RECONCILIATION)도 이 반영을 쓴다. 부르는 쪽이 root → cycle 을 잠근 TX 안에서 부른다. */
+    internal fun settleMoney(root: Subscription, cycle: Cycle, refund: Refund, now: Instant) {
         // 늦은 승인이 닫힌 cycle 에 온 경우(ABANDONED)는 금융 사실을 cycle 에 적지 않았다
         if (cycle.status == CycleStatus.PAID) cycles.save(cycle.apply { markRefunded() })
         val grant = grants.findBySourcePaymentAttemptId(refund.paymentAttemptId)

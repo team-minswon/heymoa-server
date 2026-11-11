@@ -24,11 +24,20 @@ data class BillingCollectionProperties(
     /** tick 하나가 분류하는 staging 행 수. */
     val classifyBatchSize: Int = 100,
     val interval: Duration = Duration.ofMinutes(1),
+    /** tick 하나가 적용(PG 단건 조회 + 결과 반영)하는 staging 행 수. */
+    val applyBatchSize: Int = 20,
+    /** 한 행을 이만큼 집고도(조회 결과 불명·NotFound) 확정하지 못하면 격리하고 시도에 수동 확인을 세운다. */
+    val applyLookupLimit: Long = 5,
+    /** 조회가 확정하지 못했을 때 다시 보기까지. 집은 횟수만큼 늘린다. */
+    val applyRetryAfter: Duration = Duration.ofMinutes(5),
 ) {
     init {
-        require(pageLimit > 0 && pagesPerClaim > 0 && claimBatchSize > 0 && classifyBatchSize > 0) {
+        require(
+            pageLimit > 0 && pagesPerClaim > 0 && claimBatchSize > 0 && classifyBatchSize > 0 && applyBatchSize > 0 &&
+                applyLookupLimit > 0,
+        ) {
             "billing.collection 의 개수 설정은 양수여야 합니다"
         }
-        require(!lease.isNegative && !lease.isZero && !retryAfter.isNegative)
+        require(!lease.isNegative && !lease.isZero && !retryAfter.isNegative && !applyRetryAfter.isNegative)
     }
 }

@@ -5,7 +5,7 @@ import java.time.Instant
 
 /**
  * 거래 대사의 수집 절반(APP-1561). scan 하나는 한 상점(scope)의 고정 기간을 한 번 훑는 일이고, 거래 하나는 staging 행 하나다.
- * 수집 완료([ScanStatus.COMPLETED])와 금전 반영은 다른 checkpoint 다 — 분류([RemoteTransactionStatus])까지가 이번 범위다.
+ * 수집 완료([ScanStatus.COMPLETED])와 금전 반영은 다른 checkpoint 다 — 분류([RemoteTransactionStatus])와 그 뒤의 적용은 staging 행이 갖는다.
  */
 enum class ScanStatus {
     /** 다음 페이지를 기다린다(예정 시각 [TransactionScan.nextAttemptAt] 부터 집는다). */
@@ -28,11 +28,35 @@ enum class RemoteTransactionStatus {
     /** 우리 시도·환불이 이미 같은 사실을 안다. 할 일이 없다. */
     MATCHED,
 
-    /** 우리가 모르는 승인·취소다. 금전 효과 적용(후속)을 기다린다. */
+    /** 우리가 모르는 승인·취소다. 적용 작업자가 PG 단건 조회로 확정하기를 기다린다(다시 볼 시각 `next_apply_at`). */
     PENDING_APPLY,
 
-    /** 미매칭·금액/통화 모순·부분 취소·같은 키 다른 내용. 자동 적용하지 않는다. */
+    /** 적용 작업자가 집었다(리스). 리스가 지나면 다른 작업자가 다시 집고, 옛 작업자의 결과는 버려진다. */
+    APPLYING,
+
+    /** 단건 조회로 확정한 사실을 기존 결과 handler 로 반영했거나, 이미 다른 경로가 반영해 할 일이 없었다([RemoteApplyCode]). */
+    APPLIED,
+
+    /** 미매칭·금액/통화 모순·부분 취소·같은 키 다른 내용, 또는 적용 중 조회가 목록과 어긋났거나 한도를 넘었다. 자동 적용하지 않는다. */
     QUARANTINED,
+}
+
+/** 적용 작업자가 행을 닫은 까닭(`apply_code`). 분류 까닭([RemoteTransactionReason])은 그대로 둔다. */
+enum class RemoteApplyCode {
+    /** 이 작업자가 금전 효과(승인 반영·환불 확정)를 만들었다. */
+    EFFECT_APPLIED,
+
+    /** 일반 복구·환불 worker 가 먼저 같은 사실을 반영했다. 효과 없음. */
+    ALREADY_SETTLED,
+
+    /** 단건 조회가 목록과 다른 사실(승인 아님·다른 결제/취소 키)을 줬다. 효과 없음, 시도 수동 확인. */
+    LOOKUP_MISMATCH,
+
+    /** 조회가 한도까지 결과 불명·NotFound 였다. 효과 없음, 시도 수동 확인. */
+    LOOKUP_EXHAUSTED,
+
+    /** 결과 handler 가 반영하지 않고 격리했다(금액 불일치·거절 뒤 승인 등). handler 가 세운 수동 확인을 따른다. */
+    APPLY_CONTRADICTION,
 }
 
 /** 분류 까닭. 로그·보고서의 `reason` 이다. */
