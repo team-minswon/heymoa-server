@@ -28,12 +28,13 @@ import java.time.Clock
  * 녹음 중이거나 봉인 전인 노트를 지우면 사용량이 안 남고 예약이 새던 구멍(APP-1562)을 실제 PostgreSQL 과 실제 전사·삭제 경로로 본다.
  * 오디오 오브젝트 하나가 800_000 샘플(50초)이다.
  */
-class RecordingUsageNoteDeletionCleanupIT(
+class RecordingUsageCloseHandlerIT(
     private val deleteNote: DeleteNoteService,
     private val deleteWorkspace: DeleteWorkspaceService,
     private val drain: OutboxDrain,
     private val start: StartTranscriptionSessionService,
     private val lifecycle: TranscriptionSessionLifecycleHandler,
+    private val closeStale: CloseStaleTranscriptionSessionsService,
     private val usage: RecordingUsagePort,
     private val audioObjects: TranscriptAudioObjectStore,
     private val fixtures: Fixtures,
@@ -58,8 +59,10 @@ class RecordingUsageNoteDeletionCleanupIT(
     fun `종료했지만 봉인 전인 노트를 지우면 저장된 오디오 길이만큼 사용량을 남긴다`() {
         val f = enforcedNote()
         val sessionId = startOn(f)
-        record(f, sessionId)
+        lifecycle.attach(f.userId, sessionId, null)
         lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+        // 닫힌 뒤 ACK 된 소리의 행이 늦게 들어왔다. 봉인 전이라 재봉인도 없다
+        saveObject(f.note, sessionId, objectSeq = 0, epoch = 1)
         assertThat(period(f)).isEqualTo(Usage(used = 0, reserved = 0))
 
         deleteNote(f.userId, f.noteId)
@@ -113,9 +116,10 @@ class RecordingUsageNoteDeletionCleanupIT(
     fun `워크스페이스 삭제의 노트 걸음도 봉인 전 세션을 정산한다`() {
         val f = enforcedNote()
         val sessionId = startOn(f)
-        record(f, sessionId)
-        // 열린 녹음이 있으면 공간 삭제가 거절되므로 끊긴 채 봉인 전인 세션을 만든다
+        lifecycle.attach(f.userId, sessionId, null)
+        // 열린 녹음이 있으면 공간 삭제가 거절되므로 끊긴 채 봉인 전인 세션을 만들고, 닫힌 뒤 늦게 들어온 행을 둔다
         lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+        saveObject(f.note, sessionId, objectSeq = 0, epoch = 1)
 
         deleteWorkspace(f.userId, f.workspaceId, f.workspace.name)
         drain()
@@ -172,6 +176,49 @@ class RecordingUsageNoteDeletionCleanupIT(
         assertThat(session(sessionId)).isEqualTo(SessionRow(FIFTY_SECONDS, 0, "SETTLED"))
     }
 
+    /**
+     * codex 리뷰 2회차 7번. stop 의 봉인은 커밋됐는데 완료 전에 죽고, 재부착해 소리를 더 저장한 뒤 다시 죽었다. 봉인값이 있어 워치독은
+     * `sealFromLeftovers` 를 건너뛰지만 사용량은 저장된 오디오를 다시 재어 센다. 봉인값(`audio_samples`)은 녹음 본체의 값이라 그대로다.
+     */
+    @Test
+    fun `봉인 뒤 재부착해 더 저장한 ACTIVE 세션을 워치독이 닫으면 더 저장한 소리까지 사용량에 센다`() {
+        val f = enforcedNote()
+        val sessionId = startOn(f)
+        record(f, sessionId)
+        seal(sessionId, epoch = 1)
+        lifecycle.attach(f.userId, sessionId, null)
+        saveObject(f.note, sessionId, objectSeq = 1, epoch = 2)
+        // 두 번째 서버도 죽었다: 리스·조각 시각이 워치독 창 밖이다
+        val longAgo = java.sql.Timestamp.from(clock.instant().minusSeconds(3_600))
+        jdbc.update(
+            "update transcription_sessions set lease_until = ?, last_chunk_at = ?, started_at = ? where id = ?",
+            longAgo,
+            longAgo,
+            longAgo,
+            sessionId,
+        )
+
+        closeStale()
+
+        assertThat(
+            jdbc.queryForObject(
+                "select status from transcription_sessions where id = ?",
+                String::class.java,
+                sessionId,
+            ),
+        ).isEqualTo("INTERRUPTED")
+        assertThat(period(f)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS, reserved = 0))
+        assertThat(session(sessionId)).isEqualTo(SessionRow(2 * FIFTY_SECONDS, 0, "SETTLED"))
+        // 발견 사항으로 보고한다: 녹음 본체의 봉인값은 재부착 뒤 소리를 모른다(이 수정의 범위 밖)
+        assertThat(
+            jdbc.queryForObject(
+                "select audio_samples from transcription_sessions where id = ?",
+                Long::class.java,
+                sessionId,
+            ),
+        ).isEqualTo(FIFTY_SECONDS)
+    }
+
     @Test
     fun `집행 대상이 아닌 공간의 노트를 지우면 사용량 표를 건드리지 않는다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
@@ -197,17 +244,22 @@ class RecordingUsageNoteDeletionCleanupIT(
     /** 붙여 ACTIVE·epoch 1 로 만들고 50초짜리 오브젝트를 하나 넣는다. */
     private fun record(f: MemberWithNote, sessionId: String, note: Note = f.note) {
         lifecycle.attach(f.userId, sessionId, null)
+        saveObject(note, sessionId, objectSeq = 0, epoch = 1)
+    }
+
+    /** [objectSeq] 번째 50초 오브젝트. 캡처 축에서 앞 오브젝트 바로 뒤에 놓인다. */
+    private fun saveObject(note: Note, sessionId: String, objectSeq: Int, epoch: Int) {
         audioObjects.saveAndFlush(
             AudioObject.create(
                 transcriptionSessionId = sessionId,
-                objectSeq = 0,
-                s3Key = "audio/${note.id}/$sessionId/0.pcm",
+                objectSeq = objectSeq,
+                s3Key = "audio/${note.id}/$sessionId/$objectSeq.pcm",
                 bytes = FIFTY_SECONDS * 2,
                 checksum = "c",
-                firstChunkSeq = 0,
-                lastChunkSeq = 499,
-                captureStartSamples = 0,
-                epoch = 1,
+                firstChunkSeq = objectSeq * 500,
+                lastChunkSeq = objectSeq * 500 + 499,
+                captureStartSamples = objectSeq * FIFTY_SECONDS,
+                epoch = epoch,
             ),
         )
     }

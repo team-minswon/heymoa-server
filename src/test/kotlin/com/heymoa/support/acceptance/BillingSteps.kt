@@ -47,6 +47,10 @@ class BillingSteps(
         .get("/v1/workspaces/${공간.id}/billing")
         .then()
 
+    fun 녹음_사용량을_조회한다(사용자: User, 공간: Workspace): ValidatableResponse = auth.로그인한(사용자)
+        .get("/v1/workspaces/${공간.id}/billing/usage")
+        .then()
+
     fun 주문서를_만든다(관리자: User, 공간: Workspace): 카드_등록 {
         val data = auth.로그인한(관리자)
             .body(

@@ -1,11 +1,14 @@
 package com.heymoa.acceptance
 
 import com.heymoa.support.acceptance.AbstractAcceptanceTest
+import com.heymoa.support.acceptance.BillingSteps
 import com.heymoa.support.acceptance.NoteSteps
 import com.heymoa.support.acceptance.TranscriptionSteps
 import com.heymoa.support.soniox.MockSoniox
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.greaterThan
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 
@@ -18,8 +21,11 @@ import org.junit.jupiter.api.Test
  * `TranscriptionStompControllerApiTest`가 따로 본다. 여기서 보는 것은 **STOMP로 흘린 음성이
  * REST 전사문 조회에 같은 것으로 나타나는가** — 프로토콜을 건너뛰는 그 연결은 이렇게만 확인된다.
  */
-class TranscriptionAcceptanceTest(private val 노트: NoteSteps, private val 전사: TranscriptionSteps) :
-    AbstractAcceptanceTest() {
+class TranscriptionAcceptanceTest(
+    private val 노트: NoteSteps,
+    private val 전사: TranscriptionSteps,
+    private val 결제: BillingSteps,
+) : AbstractAcceptanceTest() {
     @Test
     fun `전사한 음성은 노트 전사문으로 남고 세션은 완료된다`() {
         val (사용자, 노트ID) = 노트.회의_노트를_준비한다("기록자", "recorder@example.com")
@@ -73,5 +79,39 @@ class TranscriptionAcceptanceTest(private val 노트: NoteSteps, private val 전
             .body("data.segments.size()", equalTo(2))
             .body("data.segments[0].text", equalTo("첫 번째 구간"))
             .body("data.segments[1].text", equalTo("두 번째 구간"))
+    }
+
+    /**
+     * 녹음 사용량(APP-1562)이 실제 전사 경로(REST 시작 → STOMP 음성 → stop 봉인 → 완료)로 잡히고 풀리는가. 포트를 직접 부르는
+     * `RecordingUsageHandlerIT` 가 못 보는 연결이다(codex 리뷰 2회차 12번). 시험 프로필은 S3 적재가 꺼져 오디오 행이 없으므로 봉인 길이는
+     * 0 이다 — 길이 계산은 `RecordingUsageHandlerIT`·`RecordingUsageCloseHandlerIT` 가 본다.
+     */
+    @Test
+    fun `집행 공간에서 전사를 시작하면 예약이 잡히고 stop 으로 끝내면 봉인 길이로 정산하고 예약이 풀린다`() {
+        val 공간 = 결제.결제_집행_공간을_만든다()
+        val 사용자 = 결제.구성원을_만든다(공간, WorkspaceMemberRole.MEMBER)
+        val 노트ID = 노트.노트를_만든다(사용자, 노트.프로젝트를_만든다(공간, "출시"), "주간 회의")
+        MockSoniox.server.enqueueTranscript(emptyList(), "사용량 구간")
+
+        val 세션ID = 전사.전사를_시작한다(사용자, 노트ID)
+        결제.녹음_사용량을_조회한다(사용자, 공간)
+            .statusCode(200)
+            .body("data.enforced", equalTo(true))
+            .body("data.periodKind", equalTo("FREE"))
+            .body("data.reservedSamples", greaterThan(0))
+
+        전사.접속한다(사용자, 세션ID).use { 연결 ->
+            연결.연결됐다()
+            연결.음성을_보낸다(byteArrayOf(0, 0, 1, 0))
+            연결.끝낸다()
+            연결.받는다("final")
+            연결.받는다("completed")
+        }
+        전사.세션이_상태가_되기를_기다린다(사용자, 세션ID, "COMPLETED")
+
+        결제.녹음_사용량을_조회한다(사용자, 공간)
+            .statusCode(200)
+            .body("data.usedSamples", equalTo(0))
+            .body("data.reservedSamples", equalTo(0))
     }
 }

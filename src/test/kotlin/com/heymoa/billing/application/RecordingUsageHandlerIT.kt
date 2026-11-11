@@ -8,7 +8,9 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.ScriptedBillingProvider
-import com.heymoa.support.concurrent.runConcurrently
+import com.heymoa.support.concurrent.awaitLockWaiters
+import com.heymoa.support.concurrent.backendPid
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.fixture.TranscriptAudioObjectStore
@@ -25,9 +27,12 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Instant
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * 녹음 사용량(APP-1562)을 실제 PostgreSQL 과 실제 전사 경로(시작·부착·봉인·완료·중단)로 본다. 단위는 16kHz 샘플이고, 오디오 오브젝트
@@ -45,6 +50,7 @@ class RecordingUsageHandlerIT(
     private val runBillingTick: RunBillingTickService,
     private val pg: ScriptedBillingProvider,
     private val transactionTemplate: TransactionTemplate,
+    private val transactionManager: PlatformTransactionManager,
     private val jdbcTemplate: JdbcTemplate,
     private val clock: Clock,
 ) : AbstractIntegrationTest() {
@@ -94,13 +100,30 @@ class RecordingUsageHandlerIT(
         assertThat(session(sessionId).status).isEqualTo("SETTLED")
     }
 
+    /**
+     * 두 시작이 실제로 잔고 행 잠금 뒤에 줄 선 것을 DB 로 확인한 뒤 풀어 준다(codex 리뷰 2회차 12번). 순차로 돌면 잠금 대기자가 둘이 안 돼
+     * 검사가 먼저 실패한다.
+     */
     @Test
     fun `한도 직전에 다른 노트 둘이 동시에 시작하면 잔여만큼만 예약되고 넘는 쪽은 거절되며 세션이 생기지 않는다`() {
         val f = enforcedNote()
         val other = fixtures.note(f.project)
         leaveRemaining(f, TEN_MINUTES)
+        val periodId = requireNotNull(usage.prepare(f.workspaceId, clock.instant())).usagePeriodId
+        val pool = Executors.newFixedThreadPool(2)
 
-        val results = runConcurrently({ startOn(f) }, { startOn(f, other) })
+        val results = try {
+            requireNotNull(
+                transactionTemplate.execute {
+                    jdbcTemplate.queryForList("select id from billing_usage_periods where id = ? for update", periodId)
+                    val starts = listOf(pool.submit<String> { startOn(f) }, pool.submit<String> { startOn(f, other) })
+                    awaitLockWaiters(jdbcTemplate, backendPid(jdbcTemplate), count = 2)
+                    starts
+                },
+            ).map { runCatching { it.get(10, TimeUnit.SECONDS) }.recoverCatching { e -> throw e.cause ?: e } }
+        } finally {
+            pool.shutdownNow()
+        }
 
         assertThat(results.count { it.isSuccess }).isEqualTo(1)
         assertThat(results.single { it.isFailure }.exceptionOrNull())
@@ -110,6 +133,34 @@ class RecordingUsageHandlerIT(
         assertThat(period.reserved + period.used).isEqualTo(allowanceOf(f))
         assertThat(count("select count(*) from transcription_sessions")).isEqualTo(1)
         assertThat(count("select count(*) from billing_usage_sessions")).isEqualTo(1)
+    }
+
+    /**
+     * codex 리뷰 2회차 6번. 준비는 노트 잠금 전이라 PAID 기간을 골랐는데, 노트 잠금을 기다리는 사이 PAID 가 회수됐다. 잠근 뒤 다시 확인해
+     * 그 달 FREE 기간으로 준비부터 다시 하고 FREE 한도 안에서 예약한다.
+     */
+    @Test
+    fun `노트 잠금을 기다리는 사이 PAID 가 끝나면 준비를 다시 해 FREE 기간에 예약한다`() {
+        val f = enforcedNote()
+        purchase(f)
+        var started: String? = null
+
+        commitBehind(
+            transactionManager,
+            held = { jdbcTemplate.queryForList("select id from notes where id = ? for update", f.noteId) },
+            blocked = { started = startOn(f) },
+            beforeCommit = {
+                awaitLockWaiters(jdbcTemplate, backendPid(jdbcTemplate))
+                jdbcTemplate.update(
+                    "update billing_entitlement_grants set status = 'REVOKED', revoked_at = now() " +
+                        "where source_kind = 'PAID'",
+                )
+            },
+        )
+
+        assertThat(freePeriodAt(f, clock.instant())).isEqualTo(Usage(used = 0, reserved = THIRTY_MINUTES))
+        assertThat(paidPeriod(f)).isEqualTo(Usage(used = 0, reserved = 0, unlimited = true))
+        assertThat(session(requireNotNull(started)).status).isEqualTo("RESERVED")
     }
 
     @Test

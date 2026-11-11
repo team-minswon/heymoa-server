@@ -3,7 +3,12 @@ package com.heymoa.billing.application
 import java.time.Instant
 
 /** 새 녹음이 사용량을 잡을 자리. 집행 대상 공간에서만 생긴다. */
-data class RecordingUsageTarget(val workspaceId: String, val usagePeriodId: String)
+data class RecordingUsageTarget(
+    val workspaceId: String,
+    val usagePeriodId: String,
+    val subscriptionId: String,
+    val grantId: String,
+)
 
 /**
  * 전사가 녹음 사용량을 잡고 정산하는 자리(APP-1562). 전사(높은 층)가 billing(낮은 층)을 부른다. 구현은 [RecordingUsageHandler] 하나다.
@@ -19,6 +24,12 @@ interface RecordingUsagePort {
      */
     fun prepare(workspaceId: String, at: Instant): RecordingUsageTarget?
 
+    /**
+     * [target] 이 [at] 에도 같은 지급(유효한 PAID, 없으면 FREE)을 가리키는지. 준비는 노트 잠금 전이라 잠금을 기다리는 사이 PAID 가 끝나거나
+     * 회수되거나 달이 바뀔 수 있다 — 새 세션을 만드는 트랜잭션이 노트를 잠근 뒤 확인하고, 아니면 준비부터 다시 한다.
+     */
+    fun isCurrent(target: RecordingUsageTarget, at: Instant): Boolean
+
     /** 새 세션을 만드는 트랜잭션 안에서 잔여 안의 예약을 잡는다. 잔여가 0 이면 `RecordingQuotaExceededException` 이다(세션도 롤백된다). */
     fun reserve(sessionId: String, target: RecordingUsageTarget)
 
@@ -31,6 +42,6 @@ interface RecordingUsagePort {
     /** 집행 대상 공간의 프로젝트인지. 목록이 비면(운영 기본) 조회 없이 false 다. 노트 삭제가 세션·오디오를 읽기 전에 거른다. */
     fun enforcesProject(projectId: String): Boolean
 
-    /** 세션이 닫힐 때 남은 예약을 푼다. 이미 정산했거나 행이 없으면 할 일이 없다. 늦은 봉인이 와도 [settle] 이 실제 길이를 센다. */
+    /** 세션이 닫힐 때 남은 예약을 푼다. 집행 목록이 비면 [settle] 과 같이 사용량 표에 닿지 않는다. 이미 정산했거나 행이 없으면 할 일이 없다. 늦은 봉인이 와도 [settle] 이 실제 길이를 센다. */
     fun release(sessionId: String)
 }

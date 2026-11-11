@@ -72,6 +72,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             mockk(relaxed = true),
             interruptHandler,
             mockk(relaxed = true),
+            mockk(relaxed = true),
         )
         val userId = "0HZX2K7M9Q4AA"
         val sessionId = "0HZX2K7M9Q4AB"
@@ -487,6 +488,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 TranscriptionMetrics(TestTraffic(setOf("W-TEST")), projects),
                 mockk(relaxed = true),
                 interruptHandler,
+                mockk(relaxed = true),
                 mockk(relaxed = true),
             )
             every { repository.findNoteIdById(sessionId) } returns noteId

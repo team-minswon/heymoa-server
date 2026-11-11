@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.billing.application.RecordingUsagePort
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
@@ -76,7 +77,8 @@ class StartTranscriptionSessionServiceTest :
                 mockk(relaxed = true),
                 mockk(relaxed = true),
                 mockk(relaxed = true),
-                mockk(relaxed = true),
+                // 집행 대상이 아닌 공간: 사용량을 준비하지 않는다
+                mockk<RecordingUsagePort> { every { prepare(any(), any()) } returns null },
             )
         }
 

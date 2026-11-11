@@ -52,21 +52,33 @@ class StartTranscriptionSessionService(
         // 버려진 세션을 봉인하기 전에 S3 를 맞춘다. S3 호출이라 잠그는 트랜잭션 밖이고, 멤버가 아니면 부르지 않는다
         val workspaceId = noteAccessHandler.requireNoteWithProject(command.userId, command.noteId).project.workspaceId
         openSessionCleanupHandler.reconcileStreamlessSession(command.noteId, caller = "start")
-        // 사용량 root·기간 행 준비는 workspace 잠금을 쓰므로 노트 잠금 전에 한다. 집행 대상이 아니면 null 이고 아무것도 안 바뀐다
-        val usageTarget = recordingUsage.prepare(workspaceId, clock.instant())
-        return requireNotNull(transactionTemplate.execute { start(command, usageTarget) })
+        // 사용량 root·기간 행 준비는 workspace 잠금을 쓰므로 노트 잠금 전에 한다. 집행 대상이 아니면 null 이고 아무것도 안 바뀐다.
+        // 노트 잠금을 기다리는 사이 고른 기간이 낡으면(PAID 만료·회수, 달 바뀜) 잠금을 풀고 준비부터 한 번 더 한다
+        repeat(USAGE_PREPARE_ATTEMPTS) {
+            val usageTarget = recordingUsage.prepare(workspaceId, clock.instant())
+            transactionTemplate.execute { start(command, usageTarget) }?.let { return it }
+            log.info(
+                "전사 세션 시작 재시도: userId={}, noteId={}, attempt={}, reason=usage_period_changed",
+                command.userId,
+                command.noteId,
+                it + 1,
+            )
+        }
+        error("사용량 기간이 연달아 바뀌어 녹음을 시작하지 못했습니다: noteId=${command.noteId}")
     }
 
+    /** 사용량 기간이 잠금을 기다리는 사이 바뀌었으면 아무것도 쓰지 않고 null 이다. */
     private fun start(
         command: StartTranscriptionSessionCommand,
         usageTarget: RecordingUsageTarget?,
-    ): StartedTranscriptionSession {
+    ): StartedTranscriptionSession? {
         val note = noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
         if (note.meetingStatus == MeetingStatus.ENDED) throw endedException(command.noteId)
+        val now = clock.instant()
+        if (usageTarget != null && !recordingUsage.isCurrent(usageTarget, now)) return null
         // 시작·재개를 시작자로 제한하지 않는다. 둘이 동시에 눌러도 노트 잠금과 열린 세션 유일 제약이
         // 둘째를 「이미 녹음 중」으로 막는다 — 그것이 사용자에게 사실인 말이다.
         val meetingStarts = note.meetingStartedById == null
-        val now = clock.instant()
         val open = transcriptionSessionRepository.findOpenByNoteIdForUpdate(command.noteId)
         // 남이 버린 세션은 여기서 걷는다. 워치독도 같은 판정으로 닫지만 주기가 있어서, 누가 바로 시작하면
         // 이 자리가 먼저 걷는다.
@@ -174,4 +186,9 @@ class StartTranscriptionSessionService(
         } else {
             MeetingAlreadyEndedException()
         }
+
+    private companion object {
+        /** 첫 준비 + 낡았을 때 한 번 더. 두 번 연달아 낡는 것은 잠금 대기 중 기간 경계가 두 번 지나야 한다. */
+        const val USAGE_PREPARE_ATTEMPTS = 2
+    }
 }

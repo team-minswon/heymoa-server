@@ -41,15 +41,23 @@ class RecordingUsageHandler(
         if (!properties.enforces(workspaceId)) return null
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "사용량 준비는 트랜잭션 밖에서 부릅니다" }
         val subscriptionId = requireNotNull((subscriptions.findByWorkspaceId(workspaceId) ?: openRoot(workspaceId)).id)
-        val effective = grants.findEffective(subscriptionId, at)
-        val grant = effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }
-            ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.FREE }
+        val grant = effectiveGrant(subscriptionId, at)
             ?: inTx { usage.insertFreeGrantIfAbsent(freeGrant(subscriptionId, at)) }
         val grantId = requireNotNull(grant.id)
         val period = usage.findPeriodByGrantId(grantId) ?: inTx {
             usage.openPeriodIfAbsent(UsagePeriod.open(subscriptionId, grantId, grant.recordingAllowanceSamples()))
         }
-        return RecordingUsageTarget(workspaceId, requireNotNull(period.id))
+        return RecordingUsageTarget(workspaceId, requireNotNull(period.id), subscriptionId, grantId)
+    }
+
+    override fun isCurrent(target: RecordingUsageTarget, at: Instant): Boolean =
+        effectiveGrant(target.subscriptionId, at)?.id == target.grantId
+
+    /** [at] 에 유효한 PAID 지급, 없으면 FREE 지급. 준비와 재확인이 같은 규칙으로 고른다. */
+    private fun effectiveGrant(subscriptionId: String, at: Instant): EntitlementGrant? {
+        val effective = grants.findEffective(subscriptionId, at)
+        return effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }
+            ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.FREE }
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -78,6 +86,8 @@ class RecordingUsageHandler(
 
     @Transactional(propagation = Propagation.MANDATORY)
     override fun settle(sessionId: String, projectId: String, audioSamples: Long, closed: Boolean) {
+        // 집행 목록이 비면(운영 기본) 사용량 표에 닿지 않는다. 비어 있지 않으면 세션만으로는 공간을 몰라 기록 행을 찾아본다
+        if (properties.enforcedWorkspaceIds.isEmpty()) return
         val periodId = usage.findUsagePeriodIdOfSession(sessionId) ?: return skipUnreserved(sessionId, projectId)
         val (period, session) = lock(periodId, sessionId)
         val statusBefore = session.status
@@ -105,6 +115,7 @@ class RecordingUsageHandler(
 
     @Transactional(propagation = Propagation.MANDATORY)
     override fun release(sessionId: String) {
+        if (properties.enforcedWorkspaceIds.isEmpty()) return
         val periodId = usage.findUsagePeriodIdOfSession(sessionId) ?: return
         val (period, session) = lock(periodId, sessionId)
         val settlement = session.release()
@@ -128,7 +139,6 @@ class RecordingUsageHandler(
 
     /** 집행 공간인데 예약이 없으면 집행 전에 시작한 녹음이다. 과거 사용량을 소급 차감하지 않는다. */
     private fun skipUnreserved(sessionId: String, projectId: String) {
-        if (properties.enforcedWorkspaceIds.isEmpty()) return
         val workspaceId = projectReader.findById(projectId)?.workspaceId ?: return
         if (!properties.enforces(workspaceId)) return
         log.info(

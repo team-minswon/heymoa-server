@@ -48,6 +48,7 @@ class TranscriptionSessionLifecycleHandler(
     private val productEvent: RecordNoteProductEventHandler,
     private val interruptHandler: InterruptOpenTranscriptionSessionHandler,
     private val recordingUsage: RecordingUsagePort,
+    private val usageClose: RecordingUsageCloseHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -332,7 +333,7 @@ class TranscriptionSessionLifecycleHandler(
         val completedAt = clock.instant()
         session.complete(completedAt)
         sessionRepository.save(session)
-        recordingUsage.onSessionClosed(session, note.projectId)
+        usageClose.close(session, note.projectId)
         note.pauseMeeting()
         noteRepository.save(note)
         eventPublisher.publishEvent(
@@ -378,7 +379,7 @@ class TranscriptionSessionLifecycleHandler(
             val interruptedAt = clock.instant()
             session.interrupt(reason, interruptedAt)
             sessionRepository.save(session)
-            recordingUsage.onSessionClosed(session, note.projectId)
+            usageClose.close(session, note.projectId)
             note.pauseMeeting()
             noteRepository.save(note)
             if (wasActive) {
