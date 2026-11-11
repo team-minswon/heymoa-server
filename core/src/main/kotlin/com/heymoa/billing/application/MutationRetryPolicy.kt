@@ -27,6 +27,14 @@ data class MutationRetryPolicy(val window: Duration?) {
         return now < deadline
     }
 
+    /**
+     * 첫 전송 때 굳힌 기한([recordedDeadline])과 지금 정책을 함께 본다 — 좁은 쪽을 따른다. 정책이 나중에 재전송을 막으면(페이플) 굳힌
+     * 기한이 남아 있어도 보내지 않고, 정책이 넓어져도 굳힌 기한을 늘려 잡지 않는다.
+     */
+    fun mayResend(firstDispatchedAt: Instant?, recordedDeadline: Instant?, now: Instant): Boolean =
+        firstDispatchedAt == null ||
+            (recordedDeadline != null && now < recordedDeadline && mayResend(firstDispatchedAt, now))
+
     companion object {
         val NO_RESEND = MutationRetryPolicy(null)
     }

@@ -1,0 +1,160 @@
+package com.heymoa.billing.application
+
+import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.BillingAnchor
+import com.heymoa.billing.domain.Cycle
+import com.heymoa.billing.domain.CycleStatus
+import com.heymoa.billing.domain.EntitlementGrant
+import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.billing.domain.Subscription
+import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.shared.infra.BillingProperties
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Component
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Instant
+
+/**
+ * 승인 결과 TX. 잠금은 **root → cycle → attempt → grant** 다. 승인·root ACTIVE·cycle PAID·PAID 지급 하나가 한 TX 에 묶인다.
+ *
+ * - **PG 가 확정한 사실(승인·거절)은 claim 세대가 달라도 버리지 않는다.** 이미 같은 사실이 반영돼 있으면 무효과로 끝낸다(지급·승인 중복 없음)
+ * - 승인이 확정됐지만 그 사이 청구 중단(세대 증가·새 권한 금지)이 먼저 커밋됐으면 승인 사실만 남기고 지급·ACTIVE 전이를 하지 않는다
+ *   (`COMPENSATION_REQUIRED`, 수동 확인)
+ * - 결과 불명·조회 NotFound 는 이 작업자의 claim 일 때만 UNKNOWN 으로 두고 다시 조회할 시각을 미룬다. 집은 횟수가 한도를 넘으면 수동
+ *   확인만 세우고 슬롯은 그대로 둔다
+ */
+@Component
+class ApplyChargeResultHandler(
+    private val subscriptions: SubscriptionRepository,
+    private val cycles: CycleRepository,
+    private val attempts: PaymentAttemptRepository,
+    private val grants: EntitlementGrantRepository,
+    private val properties: BillingProperties,
+    private val transactionTemplate: TransactionTemplate,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    fun apply(attemptId: String, claimGeneration: Long, result: ChargeLookupResult, now: Instant) {
+        transactionTemplate.executeWithoutResult {
+            val peek = attempts.findById(attemptId) ?: return@executeWithoutResult
+            val root = requireNotNull(subscriptions.findByIdForUpdate(peek.subscriptionId))
+            val cycle = requireNotNull(cycles.findByIdForUpdate(peek.cycleId))
+            val attempt = requireNotNull(attempts.findByIdForUpdate(attemptId))
+            when (result) {
+                is ChargeApproved -> approved(root, cycle, attempt, result, now)
+                is ChargeDeclined -> declined(attempt, result, now)
+                is ChargeUnknown, ChargeLookupResult.NotFound -> unknown(attempt, claimGeneration, now)
+            }
+        }
+    }
+
+    private fun approved(
+        root: Subscription,
+        cycle: Cycle,
+        attempt: PaymentAttempt,
+        result: ChargeApproved,
+        now: Instant,
+    ) {
+        when (attempt.status) {
+            AttemptStatus.SUCCEEDED -> {
+                if (attempt.paymentKey != result.paymentKey) contradiction(attempt, "APPROVAL_MISMATCH")
+                return
+            }
+
+            AttemptStatus.FAILED -> {
+                contradiction(attempt, "APPROVED_AFTER_DECLINE")
+                return
+            }
+
+            else -> settle(attempt, now)
+        }
+        attempt.succeed(result.paymentKey, now)
+        val period = BillingAnchor.firstPeriod(result.approvedAt)
+        val reason = when {
+            result.amountKrw != attempt.amountKrw -> "amount_mismatch"
+            root.chargeGeneration != attempt.chargeGenerationSnapshot || !root.acceptNewGrants -> "charges_halted"
+            cycle.status != CycleStatus.OPEN -> "cycle_closed"
+            root.status != SubscriptionStatus.FREE && root.status != SubscriptionStatus.ENDED -> "already_active"
+            else -> null
+        }
+        if (cycle.status == CycleStatus.OPEN) cycles.save(cycle.apply { markPaid(period) })
+        if (reason != null) {
+            if (reason ==
+                "amount_mismatch"
+            ) {
+                attempt.flagManualReview("AMOUNT_MISMATCH")
+            } else {
+                attempt.requireCompensation()
+            }
+            attempts.save(attempt)
+            // 보상 환불(COMPENSATION) 의도는 APP-1557 이 이 자리(같은 결과 TX)에서 함께 기록한다
+            log.warn("결제 승인 권한 반영 보류: attemptId={}, cycleId={}, reason={}", attempt.id, cycle.id, reason)
+            return
+        }
+        attempts.save(attempt)
+        val cycleId = requireNotNull(cycle.id)
+        val plan = cycle.planSnapshot
+        root.activate(plan.planCode, plan.policyVersion, BillingAnchor.of(result.approvedAt), period, cycleId)
+        subscriptions.save(root)
+        grants.save(
+            EntitlementGrant.paid(
+                requireNotNull(root.id),
+                requireNotNull(attempt.id),
+                period,
+                plan.recordingAllowanceMinutes * MS_PER_MINUTE,
+                plan.policyVersion,
+            ),
+        )
+        log.info(
+            "결제 승인 반영 완료: workspaceId={}, attemptId={}, cycleId={}, periodEnd={}",
+            root.workspaceId,
+            attempt.id,
+            cycleId,
+            period.end,
+        )
+    }
+
+    private fun declined(attempt: PaymentAttempt, result: ChargeDeclined, now: Instant) {
+        when (attempt.status) {
+            AttemptStatus.SUCCEEDED -> contradiction(attempt, "DECLINED_AFTER_APPROVAL")
+
+            AttemptStatus.FAILED -> Unit
+
+            else -> {
+                settle(attempt, now)
+                attempt.fail(ReceiveBillingCallbackService.sanitize(result.code), now)
+                attempts.save(attempt)
+                log.info("결제 거절 반영 완료: attemptId={}, errorCode={}", attempt.id, attempt.errorCode)
+            }
+        }
+    }
+
+    private fun unknown(attempt: PaymentAttempt, claimGeneration: Long, now: Instant) {
+        if (attempt.status != AttemptStatus.PROCESSING || attempt.claimGeneration != claimGeneration) return
+        attempt.markUnknown(now + properties.recheckAfter(claimGeneration), UNKNOWN_CODE)
+        if (claimGeneration >= properties.recoveryClaimLimit) attempt.flagManualReview()
+        attempts.save(attempt)
+        log.warn(
+            "결제 승인 결과 불명: attemptId={}, attempt={}, manualReview={}",
+            attempt.id,
+            claimGeneration,
+            attempt.requiresManualReview,
+        )
+    }
+
+    /** 늦게 온 확정 사실을 전이표 안에서 반영한다 — UNKNOWN 은 PROCESSING 을 거쳐서만 확정된다. */
+    private fun settle(attempt: PaymentAttempt, now: Instant) {
+        if (attempt.status != AttemptStatus.PROCESSING) attempt.claim(now + properties.lease)
+    }
+
+    private fun contradiction(attempt: PaymentAttempt, code: String) {
+        attempt.flagManualReview(code)
+        attempts.save(attempt)
+        log.warn("결제 결과 모순 격리: attemptId={}, reason={}", attempt.id, code)
+    }
+
+    companion object {
+        private const val MS_PER_MINUTE = 60_000L
+        private const val UNKNOWN_CODE = "PG_RESULT_UNKNOWN"
+    }
+}

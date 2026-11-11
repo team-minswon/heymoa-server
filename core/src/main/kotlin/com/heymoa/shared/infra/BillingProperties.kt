@@ -25,8 +25,10 @@ data class BillingProperties(
     val setupTtl: Duration = Duration.ofMinutes(30),
     /** 작업자 리스. 외부 호출 한 번의 최장 시간보다 넉넉해야 멀쩡히 도는 호출을 남이 다시 집지 않는다. */
     val lease: Duration = Duration.ofMinutes(2),
-    /** 결과 불명 뒤 다시 조회하기까지. */
+    /** 결과 불명 뒤 다시 조회하기까지. 집은 횟수만큼 늘린다([recheckAfter]). */
     val unknownRecheck: Duration = Duration.ofMinutes(1),
+    /** 한 시도를 이만큼 집고도 결과를 모르면 수동 확인을 세운다. 슬롯은 그대로 둔다. */
+    val recoveryClaimLimit: Long = 20,
     /** tick 하나가 집는 행 수 상한. */
     val claimBatchSize: Int = 10,
     val tick: Tick = Tick(),
@@ -34,11 +36,14 @@ data class BillingProperties(
 ) {
     init {
         require(merchantId.isNotBlank()) { "billing.merchant-id 가 비어 있습니다" }
-        require(claimBatchSize > 0) { "billing.claim-batch-size 는 양수여야 합니다: $claimBatchSize" }
+        require(claimBatchSize > 0 && recoveryClaimLimit > 0) { "billing.claim-batch-size 는 양수여야 합니다: $claimBatchSize" }
         require(!lease.isNegative && !lease.isZero && !setupTtl.isNegative && !setupTtl.isZero)
     }
 
     fun enforces(workspaceId: String): Boolean = workspaceId in enforcedWorkspaceIds
+
+    /** [claimGeneration] 번째로 집은 뒤 결과를 모를 때 다음 조회까지. 열 배에서 멈춘다. */
+    fun recheckAfter(claimGeneration: Long): Duration = unknownRecheck.multipliedBy(claimGeneration.coerceIn(1, 10))
 
     data class Plan(
         val code: String = "TEST_MONTHLY_V1",
