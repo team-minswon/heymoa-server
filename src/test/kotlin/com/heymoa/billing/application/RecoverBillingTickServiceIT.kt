@@ -1,6 +1,5 @@
 package com.heymoa.billing.application
 
-import com.heymoa.billing.application.dto.RetryBillingPaymentCommand
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.PaymentAttempt
@@ -26,8 +25,6 @@ import java.util.concurrent.TimeUnit
 class RecoverBillingTickServiceIT(
     private val recoverBillingTickService: RecoverBillingTickService,
     private val runBillingTickService: RunBillingTickService,
-    private val retryBillingPaymentService: RetryBillingPaymentService,
-    private val getWorkspaceBillingService: GetWorkspaceBillingService,
     private val subscriptions: SubscriptionRepository,
     private val attempts: PaymentAttemptRepository,
     private val scenario: BillingScenario,
@@ -42,7 +39,7 @@ class RecoverBillingTickServiceIT(
     fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
-    fun `응답을 잃은 승인은 UNKNOWN 동안 재결제·새 구매를 막고 복구 tick 이 조회로 승인을 반영한다`() {
+    fun `응답을 잃은 승인은 UNKNOWN 동안 새 구매를 막고 복구 tick 이 조회로 승인을 반영한다`() {
         val team = scenario.team()
         pg.nextCharge(Charge.LOSE_RESPONSE)
         scenario.completed(team)
@@ -52,20 +49,6 @@ class RecoverBillingTickServiceIT(
 
         val unknown = onlyAttempt()
         assertThat(unknown.status).isEqualTo(AttemptStatus.UNKNOWN)
-        val detail = requireNotNull(getWorkspaceBillingService(team.workspaceId, team.adminId).detail)
-        assertThatThrownBy {
-            retryBillingPaymentService(
-                RetryBillingPaymentCommand(
-                    team.workspaceId,
-                    team.adminId,
-                    unknown.cycleId,
-                    "retry",
-                    requireNotNull(unknown.id),
-                    detail.subscriptionVersion,
-                    requireNotNull(detail.methodVersion),
-                ),
-            )
-        }.isInstanceOf(BillingInProgressException::class.java)
         assertThatThrownBy { scenario.create(team) }.isInstanceOf(BillingInProgressException::class.java)
 
         recoverBillingTickService(start + Duration.ofMinutes(5))

@@ -123,7 +123,11 @@ class BillingTransitionTest :
             it("FREE 에서 바로 끝나지 않고 ENDED 에서 새 구매로 다시 ACTIVE 가 된다") {
                 SubscriptionStatus.FREE.canTransitionTo(SubscriptionStatus.ENDED) shouldBe false
                 SubscriptionStatus.ENDED.canTransitionTo(SubscriptionStatus.ACTIVE) shouldBe true
-                SubscriptionStatus.PAST_DUE.canTransitionTo(SubscriptionStatus.ACTIVE) shouldBe true
+            }
+
+            it("미납(PAST_DUE)으로 가는 전이도 나오는 전이도 없다") {
+                SubscriptionStatus.entries.none { it.canTransitionTo(SubscriptionStatus.PAST_DUE) } shouldBe true
+                SubscriptionStatus.entries.none { SubscriptionStatus.PAST_DUE.canTransitionTo(it) } shouldBe true
             }
 
             it("청구 중단은 세대를 올리고 갱신을 멈추며 삭제면 새 권한도 막는다") {

@@ -4,7 +4,7 @@ import java.time.Instant
 
 /**
  * 결제 업무 한 건(`billing_cycles`). root 당 OPEN 하나이고, 생성 때 contract 를 고정해 같은 OPEN cycle 의 재시도를 다른 PG 로 넘기지 않는다.
- * 거절된 시도가 있어도 OPEN 으로 남아 명시적 재결제를 받는다. 금액은 [planSnapshot] 에서 정해지고 덮어쓰지 않는다.
+ * 승인이 확정 거절되면 그 결과 TX 가 ABANDONED 로 닫는다(다시 청구하지 않는다, 2026-11-11). 금액은 [planSnapshot] 에서 정해지고 덮어쓰지 않는다.
  */
 class Cycle private constructor(
     val id: String?,

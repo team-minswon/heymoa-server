@@ -72,6 +72,9 @@ class ScriptedBillingProvider : BillingProviderPort {
         /** 효과 없이 늘 Unknown. 조회는 NotFound. */
         UNKNOWN_NO_EFFECT,
 
+        /** 효과 없이 첫 응답을 잃고(Unknown), 조회는 거절을 확정한다. */
+        UNKNOWN_THEN_DECLINED,
+
         /** 효과를 남긴 뒤 [release] 까지 응답을 붙든다. */
         HOLD,
     }
@@ -269,7 +272,7 @@ class ScriptedBillingProvider : BillingProviderPort {
                 }
             }
 
-            Charge.UNKNOWN_NO_EFFECT -> ChargeUnknown(ProviderUnknownReason.TIMEOUT)
+            Charge.UNKNOWN_NO_EFFECT, Charge.UNKNOWN_THEN_DECLINED -> ChargeUnknown(ProviderUnknownReason.TIMEOUT)
 
             Charge.HOLD -> effect(request).also {
                 held.countDown()
@@ -284,7 +287,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         findRequests.incrementAndGet()
         onFindCharge()
         if (lookupVisible) approvals.entries.firstOrNull { it.key.orderId == request.orderId }?.let { return it.value }
-        return if (chargeByOrder[request.orderId] == Charge.DECLINE) {
+        return if (chargeByOrder[request.orderId] in setOf(Charge.DECLINE, Charge.UNKNOWN_THEN_DECLINED)) {
             ChargeDeclined("REJECT_CARD_PAYMENT")
         } else {
             ChargeLookupResult.NotFound

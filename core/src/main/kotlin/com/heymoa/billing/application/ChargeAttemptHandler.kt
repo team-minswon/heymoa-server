@@ -83,7 +83,7 @@ class ChargeAttemptHandler(
             attempts.save(bound)
         }
         if (noMethod) {
-            // 묶을 수단이 없다. 보내지 않고 확정 거절과 같게 닫는다(갱신이면 미납 → 유예 끝에 UNPAID)
+            // 묶을 수단이 없다. 보내지 않고 확정 거절과 같게 닫는다(갱신이면 그 자리에서 ENDED/UNPAID)
             results.apply(attemptId, claimed.claimGeneration, ChargeDeclined(NO_ACTIVE_METHOD), clock.instant())
             log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attemptId, NO_ACTIVE_METHOD)
             return true

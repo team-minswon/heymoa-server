@@ -1,7 +1,6 @@
 package com.heymoa.billing.presentation.api.dto
 
 import com.heymoa.billing.domain.SetupPurpose
-import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 
@@ -21,11 +20,3 @@ data class CreateBillingSetupRequest(
         const val MAX_VERSION_LENGTH = 64
     }
 }
-
-/** 확정 거절 뒤 같은 cycle 의 재결제. 화면이 본 실패 시도·root 버전·수단 버전을 보내고, 금액은 cycle 이 정한다. */
-data class RetryBillingPaymentRequest(
-    @field:NotBlank @field:Size(max = CreateBillingSetupRequest.MAX_REQUEST_KEY_LENGTH) val requestKey: String,
-    @field:NotBlank val expectedFailedAttemptId: String,
-    @field:Min(0) val expectedVersion: Long,
-    @field:Min(0) val methodVersion: Long,
-)

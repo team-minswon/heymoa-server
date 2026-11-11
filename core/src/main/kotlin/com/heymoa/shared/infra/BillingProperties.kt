@@ -27,11 +27,6 @@ data class BillingProperties(
     val unknownRecheck: Duration = Duration.ofMinutes(1),
     /** 한 시도를 이만큼 집고도 결과를 모르면 수동 확인을 세운다. 슬롯은 그대로 둔다. */
     val recoveryClaimLimit: Long = 20,
-    /**
-     * 갱신 승인이 확정 거절된 뒤(PAST_DUE) 권한을 유지하는 기간. 예정 기간 시작(= 이전 기간 끝)부터 센다. 지나면 갱신 cycle 은 ABANDONED,
-     * 구독은 ENDED/UNPAID 가 되고 권한은 Free 로 돌아간다. **정책 미정** — 잠정 기본 7일(APP-1559).
-     */
-    val pastDueGrace: Duration = Duration.ofDays(7),
     /** tick 하나가 집는 행 수 상한. */
     val claimBatchSize: Int = 10,
     val tick: Tick = Tick(),
@@ -46,7 +41,6 @@ data class BillingProperties(
     init {
         require(claimBatchSize > 0 && recoveryClaimLimit > 0) { "billing.claim-batch-size 는 양수여야 합니다: $claimBatchSize" }
         require(!lease.isNegative && !lease.isZero && !setupTtl.isNegative && !setupTtl.isZero)
-        require(!pastDueGrace.isNegative && !pastDueGrace.isZero) { "billing.past-due-grace 는 양수여야 합니다" }
     }
 
     fun enforces(workspaceId: String): Boolean = workspaceId in enforcedWorkspaceIds

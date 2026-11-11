@@ -1,12 +1,13 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.CompleteBillingSetupCommand
-import com.heymoa.billing.application.dto.RetryBillingPaymentCommand
 import com.heymoa.billing.application.dto.SetupProgress
 import com.heymoa.billing.application.dto.SetupStage
 import com.heymoa.billing.application.exception.BillingNotAvailableException
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleStatus
+import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
@@ -29,7 +30,7 @@ import java.util.concurrent.TimeUnit
 class RunBillingTickServiceIT(
     private val runBillingTickService: RunBillingTickService,
     private val completeBillingSetupService: CompleteBillingSetupService,
-    private val retryBillingPaymentService: RetryBillingPaymentService,
+    private val methods: PaymentMethodRepository,
     private val getMyBillingSetupService: GetMyBillingSetupService,
     private val getWorkspaceBillingService: GetWorkspaceBillingService,
     private val subscriptions: SubscriptionRepository,
@@ -86,8 +87,12 @@ class RunBillingTickServiceIT(
         assertThat(status.paidPeriod?.start).isEqualTo(root.currentPeriod?.start)
     }
 
+    /**
+     * 2026-11-11 결정. 첫 구매 승인이 확정 거절되면 같은 결과 TX 에서 그 회차를 닫고(ABANDONED) 카드는 지운다(빌링키 삭제 의도, 수단 REVOKED).
+     * 다시 결제하는 길은 없고, 새 카드 등록으로 다시 구매하면 한 번에 된다. 구독은 시작된 적이 없어 FREE 그대로다.
+     */
     @Test
-    fun `확정 거절이면 root 는 FREE 이고 같은 cycle 의 새 시도로 다시 결제하며 같은 키 재전송은 같은 시도다`() {
+    fun `첫 구매가 확정 거절되면 회차를 닫고 카드를 지우며 새 등록으로 다시 구매하면 한 번에 된다`() {
         val team = scenario.team()
         pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
         val setupId = scenario.completed(team)
@@ -95,45 +100,35 @@ class RunBillingTickServiceIT(
         runBillingTickService()
 
         val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
-        val cycle = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
         val failed = onlyAttempt(root.id)
         assertThat(root.status).isEqualTo(SubscriptionStatus.FREE)
-        assertThat(cycle.status).isEqualTo(CycleStatus.OPEN)
         assertThat(failed.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(requireNotNull(cycles.findById(failed.cycleId)).status).isEqualTo(CycleStatus.ABANDONED)
+        assertThat(cycles.findOpenBySubscriptionId(requireNotNull(root.id))).isNull()
         assertThat(count("billing_entitlement_grants")).isZero()
-        assertThat(getMyBillingSetupService(team.adminId, setupId).status).isEqualTo(SetupProgress.DECLINED)
+        val card = requireNotNull(methods.findById(failed.paymentMethodId))
+        assertThat(card.status).isEqualTo(MethodStatus.REVOKED)
+        assertThat(card.keyDeletionRequestedAt).isNotNull()
+        val declined = getMyBillingSetupService(team.adminId, setupId)
+        assertThat(declined.status).isEqualTo(SetupProgress.DECLINED)
+        assertThat(declined.allowedActions).containsExactly(BillingAction.START_PURCHASE)
+        assertThat(getWorkspaceBillingService(team.workspaceId, team.adminId).allowedActions)
+            .contains(BillingAction.START_PURCHASE)
+            .doesNotContain(BillingAction.RETRY_PAYMENT)
 
-        val detail = requireNotNull(getWorkspaceBillingService(team.workspaceId, team.adminId).detail)
-        val retry = RetryBillingPaymentCommand(
-            team.workspaceId,
-            team.adminId,
-            requireNotNull(cycle.id),
-            "retry-1",
-            requireNotNull(failed.id),
-            detail.subscriptionVersion,
-            requireNotNull(detail.methodVersion),
-        )
-        val a2 = retryBillingPaymentService(retry)
-        val again = retryBillingPaymentService(retry)
-
-        assertThat(again.attemptId).isEqualTo(a2.attemptId)
-        assertThat(a2.cycleId).isEqualTo(cycle.id)
-        assertThat(a2.attemptNumber).isEqualTo(2)
-        val second = requireNotNull(attempts.findById(a2.attemptId))
-        assertThat(second.orderId).isNotEqualTo(failed.orderId)
-        assertThat(second.idempotencyKey).isNotEqualTo(failed.idempotencyKey)
-
+        scenario.completed(team)
         runBillingTickService()
 
-        assertThat(requireNotNull(attempts.findById(a2.attemptId)).status).isEqualTo(AttemptStatus.SUCCEEDED)
-        assertThat(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).status)
-            .isEqualTo(SubscriptionStatus.ACTIVE)
-        // 원 등록의 결과는 여전히 A1 이다
-        assertThat(getMyBillingSetupService(team.adminId, setupId).originAttempt?.attemptId).isEqualTo(failed.id)
+        val active = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+        assertThat(active.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(count("billing_cycles")).isEqualTo(2)
+        assertThat(pg.chargeRequests.get()).isEqualTo(2)
+        assertThat(requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(active.id))).id)
+            .isNotEqualTo(card.id)
     }
 
     @Test
-    fun `집행 목록에서 빠진 공간도 이미 시작한 발급·승인은 끝까지 보내고 새 재결제만 막힌다`() {
+    fun `집행 목록에서 빠진 공간도 이미 시작한 발급·승인은 끝까지 보내고 거절이면 회차를 닫는다`() {
         val team = scenario.team()
         // 목록이 통째로 비면 결제 기능이 꺼진 것이라 tick 이 쉰다. 다른 공간이 남아 있는 경우를 본다
         enforced.enforce(OTHER_WORKSPACE_ID)
@@ -148,20 +143,7 @@ class RunBillingTickServiceIT(
         val failed = onlyAttempt(root.id)
         assertThat(failed.status).isEqualTo(AttemptStatus.FAILED)
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
-        // 목록 밖이라 조회에는 청구 상세가 없다. 버전 값과 무관하게 명령의 집행 검사가 먼저 막는다
-        assertThatThrownBy {
-            retryBillingPaymentService(
-                RetryBillingPaymentCommand(
-                    team.workspaceId,
-                    team.adminId,
-                    failed.cycleId,
-                    "retry-1",
-                    requireNotNull(failed.id),
-                    0,
-                    0,
-                ),
-            )
-        }.isInstanceOf(BillingNotAvailableException::class.java)
+        assertThat(requireNotNull(cycles.findById(failed.cycleId)).status).isEqualTo(CycleStatus.ABANDONED)
     }
 
     @Test

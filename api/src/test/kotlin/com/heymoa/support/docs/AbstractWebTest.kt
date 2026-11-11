@@ -86,7 +86,6 @@ import com.heymoa.billing.application.GetWorkspaceBillingService
 import com.heymoa.billing.application.ReceiveBillingCallbackService
 import com.heymoa.billing.application.RequestOperatorRefundService
 import com.heymoa.billing.application.ResumeBillingSubscriptionService
-import com.heymoa.billing.application.RetryBillingPaymentService
 import com.heymoa.common.presentation.api.ApiLocaleResolver
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
 import com.heymoa.common.presentation.api.security.AppResponseWriter
@@ -258,7 +257,6 @@ import tools.jackson.databind.ObjectMapper
         GetMyBillingSetupService::class,
         GetWorkspaceBillingService::class,
         ReceiveBillingCallbackService::class,
-        RetryBillingPaymentService::class,
         CancelBillingSubscriptionService::class,
         ResumeBillingSubscriptionService::class,
         RequestOperatorRefundService::class,

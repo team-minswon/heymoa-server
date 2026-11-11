@@ -31,7 +31,7 @@ class BillingSetupViewHandler(
             ?.takeIf { setup.status == SetupStatus.ISSUED }
             ?.let(attempts::findAllByCycleId)
             .orEmpty()
-        // 이 등록이 만든 첫 승인(A1). 재결제(A2)가 생겨도 원 등록의 결과는 A1 이다
+        // 이 등록이 만든 첫 승인. 확정 거절 뒤 재결제가 없어(2026-11-11) cycle 의 시도는 하나다
         val origin = cycleAttempts.firstOrNull { it.paymentMethodId == setup.issuedMethodId }
         val latest = cycleAttempts.lastOrNull()
         val grant = origin?.takeIf { it.status == AttemptStatus.SUCCEEDED }
@@ -39,7 +39,7 @@ class BillingSetupViewHandler(
         val originRefund = origin?.takeIf {
             it.status == AttemptStatus.SUCCEEDED
         }?.id?.let(refunds::findLatestByAttemptId)
-        val view = viewOf(setup, origin, latest, grant != null, originRefund)
+        val view = viewOf(setup, origin, grant != null, originRefund)
         if (accessLost) {
             return BillingSetupStatusResult(
                 setupId = requireNotNull(setup.id), workspaceId = null, purpose = setup.purpose,
@@ -77,65 +77,56 @@ class BillingSetupViewHandler(
         val pollAfterSeconds: Int? = null,
     )
 
-    private fun viewOf(
-        setup: Setup,
-        origin: PaymentAttempt?,
-        latest: PaymentAttempt?,
-        granted: Boolean,
-        refund: Refund?,
-    ): View = when (setup.status) {
-        SetupStatus.CREATED -> View(
-            SetupStage.CARD_AUTH_REQUIRED,
-            SetupProgress.WAITING,
-            listOf(BillingAction.CANCEL_SETUP),
-        )
-
-        SetupStatus.AUTHORIZED -> View(
-            SetupStage.AUTH_CAPTURED,
-            SetupProgress.WAITING,
-            listOf(BillingAction.CONTINUE_SETUP, BillingAction.CANCEL_SETUP),
-        )
-
-        SetupStatus.ISSUING -> polling(SetupStage.BILLING_KEY, SetupProgress.PROCESSING, FAST_POLL)
-
-        SetupStatus.ISSUE_UNKNOWN -> polling(SetupStage.BILLING_KEY, SetupProgress.UNKNOWN, SLOW_POLL)
-
-        SetupStatus.ISSUE_REJECTED -> restart(SetupStage.BILLING_KEY, SetupProgress.DECLINED)
-
-        SetupStatus.ISSUE_UNRECOVERABLE -> restart(SetupStage.BILLING_KEY, SetupProgress.ACTION_REQUIRED)
-
-        SetupStatus.CANCELED -> restart(SetupStage.CLOSED, SetupProgress.CANCELED)
-
-        SetupStatus.EXPIRED -> restart(SetupStage.CLOSED, SetupProgress.EXPIRED)
-
-        SetupStatus.ISSUED -> if (setup.purpose == SetupPurpose.REPLACE) {
-            View(SetupStage.COMPLETED, SetupProgress.COMPLETED, emptyList())
-        } else {
-            paymentView(origin, latest, granted, refund)
-        }
-    }
-
-    private fun paymentView(origin: PaymentAttempt?, latest: PaymentAttempt?, granted: Boolean, refund: Refund?): View =
-        when (origin?.status) {
-            // 발급 결과 반영이 첫 승인을 아직 안 만들었거나 청구 중단으로 건너뛰었다
-            null, AttemptStatus.PENDING, AttemptStatus.PROCESSING ->
-                polling(SetupStage.PAYMENT, SetupProgress.PROCESSING, FAST_POLL)
-
-            AttemptStatus.UNKNOWN -> polling(SetupStage.PAYMENT, SetupProgress.UNKNOWN, SLOW_POLL)
-
-            AttemptStatus.FAILED -> View(
-                SetupStage.PAYMENT,
-                SetupProgress.DECLINED,
-                if (latest?.status == AttemptStatus.FAILED) listOf(BillingAction.RETRY_PAYMENT) else emptyList(),
+    private fun viewOf(setup: Setup, origin: PaymentAttempt?, granted: Boolean, refund: Refund?): View =
+        when (setup.status) {
+            SetupStatus.CREATED -> View(
+                SetupStage.CARD_AUTH_REQUIRED,
+                SetupProgress.WAITING,
+                listOf(BillingAction.CANCEL_SETUP),
             )
 
-            AttemptStatus.SUCCEEDED -> when {
-                refund != null -> refundView(refund)
-                granted -> View(SetupStage.COMPLETED, SetupProgress.COMPLETED, emptyList())
-                origin.requiresManualReview -> View(SetupStage.ACCESS, SetupProgress.ACTION_REQUIRED, emptyList())
-                else -> polling(SetupStage.ACCESS, SetupProgress.PROCESSING, SLOW_POLL)
+            SetupStatus.AUTHORIZED -> View(
+                SetupStage.AUTH_CAPTURED,
+                SetupProgress.WAITING,
+                listOf(BillingAction.CONTINUE_SETUP, BillingAction.CANCEL_SETUP),
+            )
+
+            SetupStatus.ISSUING -> polling(SetupStage.BILLING_KEY, SetupProgress.PROCESSING, FAST_POLL)
+
+            SetupStatus.ISSUE_UNKNOWN -> polling(SetupStage.BILLING_KEY, SetupProgress.UNKNOWN, SLOW_POLL)
+
+            SetupStatus.ISSUE_REJECTED -> restart(SetupStage.BILLING_KEY, SetupProgress.DECLINED)
+
+            SetupStatus.ISSUE_UNRECOVERABLE -> restart(SetupStage.BILLING_KEY, SetupProgress.ACTION_REQUIRED)
+
+            SetupStatus.CANCELED -> restart(SetupStage.CLOSED, SetupProgress.CANCELED)
+
+            SetupStatus.EXPIRED -> restart(SetupStage.CLOSED, SetupProgress.EXPIRED)
+
+            SetupStatus.ISSUED -> if (setup.purpose == SetupPurpose.REPLACE) {
+                View(SetupStage.COMPLETED, SetupProgress.COMPLETED, emptyList())
+            } else {
+                paymentView(origin, granted, refund)
             }
         }
+
+    private fun paymentView(origin: PaymentAttempt?, granted: Boolean, refund: Refund?): View = when (origin?.status) {
+        // 발급 결과 반영이 첫 승인을 아직 안 만들었거나 청구 중단으로 건너뛰었다
+        null, AttemptStatus.PENDING, AttemptStatus.PROCESSING ->
+            polling(SetupStage.PAYMENT, SetupProgress.PROCESSING, FAST_POLL)
+
+        AttemptStatus.UNKNOWN -> polling(SetupStage.PAYMENT, SetupProgress.UNKNOWN, SLOW_POLL)
+
+        // 확정 거절은 그 회차의 끝이다(카드도 지운다). 다시 쓰려면 카드 등록부터 새로 시작한다
+        AttemptStatus.FAILED -> restart(SetupStage.PAYMENT, SetupProgress.DECLINED)
+
+        AttemptStatus.SUCCEEDED -> when {
+            refund != null -> refundView(refund)
+            granted -> View(SetupStage.COMPLETED, SetupProgress.COMPLETED, emptyList())
+            origin.requiresManualReview -> View(SetupStage.ACCESS, SetupProgress.ACTION_REQUIRED, emptyList())
+            else -> polling(SetupStage.ACCESS, SetupProgress.PROCESSING, SLOW_POLL)
+        }
+    }
 
     /**
      * 승인은 됐지만 권한 대신 취소가 걸렸다(보상 취소·환불). 진행 중은 ACCESS / PROCESSING·UNKNOWN, 취소 완료는 ACCESS / CANCELED(새 구매 가능),

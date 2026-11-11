@@ -1,12 +1,11 @@
 package com.heymoa.billing.domain
 
-import java.time.Duration
 import java.time.Instant
 import java.time.YearMonth
 
 /**
  * 녹음 권한 지급(`billing_entitlement_grants`). 권한은 구독 상태 문자열이 아니라 이 행으로 판정한다.
- * 만료는 UPDATE 하지 않는다 — [isEffectiveAt] 이 `[startsAt, endsAt)` 로 본다. (root, 출처 종류, 출처 키) 가 유일해 Free 월 지급을
+ * 만료는 UPDATE 하지 않는다 — [isEffectiveAt] 이 `[startsAt, endsAt)` 로 본다(GRACE 는 예외: [grace]). (root, 출처 종류, 출처 키) 가 유일해 Free 월 지급을
  * 다시 실행해도 한 번이다. PAID 는 원 승인 시도 하나에 하나다.
  */
 class EntitlementGrant private constructor(
@@ -68,18 +67,19 @@ class EntitlementGrant private constructor(
         )
 
         /**
-         * 갱신을 연 뒤의 미납 유예 지급(무제한). 출처 키가 갱신 cycle(`GRACE:{cycleId}`)이라 한 갱신에 한 번이다. 승인되면 PAID 가 먼저
-         * 읽히고, 확정 거절되면 [startsAt] + 유예까지 권한이 이어진다.
+         * 갱신 승인의 결과를 기다리는 동안의 지급(무제한). 출처 키가 갱신 cycle(`GRACE:{cycleId}`)이라 한 갱신에 한 번이다. 유효한지는 끝 시각이
+         * 아니라 **그 cycle 이 OPEN 인가**로 본다(유효 지급 조회) — 결과를 모르는 동안은 끝 시각이 지나도 꺼지지 않는다. 끝 시각은 NOT NULL 을
+         * 채우는 값으로 예정 기간의 끝을 둔다.
          */
-        fun grace(
-            subscriptionId: String,
-            renewalCycleId: String,
-            startsAt: Instant,
-            grace: Duration,
-        ): EntitlementGrant = EntitlementGrant(
-            null, subscriptionId, GrantSourceKind.GRACE, graceSourceKey(renewalCycleId), null, startsAt,
-            startsAt + grace, null, GRACE_POLICY_VERSION, GrantStatus.ACTIVE, null, null,
-        )
+        fun grace(subscriptionId: String, renewalCycleId: String, scheduledPeriod: BillingPeriod): EntitlementGrant =
+            EntitlementGrant(
+                null, subscriptionId, GrantSourceKind.GRACE,
+                graceSourceKey(
+                    renewalCycleId,
+                ),
+                null, scheduledPeriod.start,
+                scheduledPeriod.end, null, GRACE_POLICY_VERSION, GrantStatus.ACTIVE, null, null,
+            )
 
         fun graceSourceKey(renewalCycleId: String): String = "GRACE:$renewalCycleId"
 

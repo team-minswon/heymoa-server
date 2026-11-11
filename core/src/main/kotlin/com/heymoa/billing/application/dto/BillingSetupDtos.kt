@@ -87,6 +87,8 @@ enum class BillingAction {
     START_PURCHASE,
     CONTINUE_SETUP,
     CANCEL_SETUP,
+
+    /** web 계약에 노출된 값이라 남는다. 확정 거절 뒤 재결제는 없앴고(2026-11-11) 이 값을 주는 곳이 없다. */
     RETRY_PAYMENT,
     REFRESH_STATUS,
 
@@ -111,7 +113,7 @@ data class BillingAttemptSummary(
 
 /**
  * 원 등록자에게 보이는 등록 상태. 권한을 잃었으면([SetupStage.ACCESS_LOST]) 공간·금액·기간·시도를 비우고 상태만 준다.
- * [originAttempt] 는 이 등록이 만든 첫 승인(A1)이고 [latestAttempt] 는 그 cycle 의 최신 시도다(재결제 뒤 갈린다).
+ * [originAttempt] 는 이 등록이 만든 첫 승인이고 [latestAttempt] 는 그 cycle 의 최신 시도다(재결제가 없어 지금은 같다).
  */
 data class BillingSetupStatusResult(
     val setupId: String,

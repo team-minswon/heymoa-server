@@ -1,6 +1,5 @@
 package com.heymoa.billing.application
 
-import com.heymoa.billing.application.dto.RetryBillingPaymentCommand
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.GrantStatus
@@ -22,6 +21,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -29,8 +29,7 @@ import java.util.concurrent.TimeUnit
 /** 담당자 이탈과 승인 결과의 순서는 root 잠금이 정한다. 이탈이 먼저면 승인 사실만, 결과가 먼저면 지급을 유지한다. */
 class HaltBillingOnResponsibleLeftIT(
     private val runBillingTickService: RunBillingTickService,
-    private val retryBillingPaymentService: RetryBillingPaymentService,
-    private val getWorkspaceBillingService: GetWorkspaceBillingService,
+    private val runBillingRenewalTickService: RunBillingRenewalTickService,
     private val leaveWorkspaceService: LeaveWorkspaceService,
     private val changeWorkspaceMemberRoleService: ChangeWorkspaceMemberRoleService,
     private val deleteWorkspaceService: DeleteWorkspaceService,
@@ -122,25 +121,25 @@ class HaltBillingOnResponsibleLeftIT(
     }
 
     @Test
-    fun `결제자가 나간 뒤에는 재결제로 만든 아직 안 보낸 승인을 PG 로 보내지 않고 청구 중단으로 닫는다`() {
+    fun `결제자가 나간 뒤에는 아직 안 보낸 갱신 승인을 PG 로 보내지 않고 청구 중단으로 닫는다`() {
         val team = scenario.team(admins = 2)
-        val retried = pendingRetry(team)
+        val (pending, due) = pendingRenewal(team)
 
         leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
-        runBillingTickService()
+        runBillingTickService(due)
 
-        assertHaltedBeforeDispatch(retried)
+        assertHaltedBeforeDispatch(pending)
     }
 
     @Test
-    fun `공간이 삭제된 뒤에는 재결제로 만든 아직 안 보낸 승인을 PG 로 보내지 않고 청구 중단으로 닫는다`() {
+    fun `공간이 삭제된 뒤에는 아직 안 보낸 갱신 승인을 PG 로 보내지 않고 청구 중단으로 닫는다`() {
         val team = scenario.team()
-        val retried = pendingRetry(team)
+        val (pending, due) = pendingRenewal(team)
 
         deleteWorkspaceService(team.adminId, team.workspaceId, team.name)
-        runBillingTickService()
+        runBillingTickService(due)
 
-        assertHaltedBeforeDispatch(retried)
+        assertHaltedBeforeDispatch(pending)
     }
 
     @Test
@@ -159,25 +158,17 @@ class HaltBillingOnResponsibleLeftIT(
         assertThat(count("billing_payment_attempts")).isZero()
     }
 
-    /** 첫 승인이 확정 거절된 뒤 결제자 본인이 재결제를 요청해 A2 가 PENDING 으로 남은 상태. */
-    private fun pendingRetry(team: BillingScenario.Team): String {
-        pg.nextCharge(Charge.DECLINE)
+    /** 첫 구매를 끝내고 기간 끝에 갱신을 열어 갱신 승인 시도가 아직 안 보낸 PENDING 으로 남은 상태. (시도 id, 실행 tick 시각) */
+    private fun pendingRenewal(team: BillingScenario.Team): Pair<String, Instant> {
         scenario.completed(team)
         runBillingTickService()
-        val failed = onlyAttempt()
-        assertThat(failed.status).isEqualTo(AttemptStatus.FAILED)
-        val detail = requireNotNull(getWorkspaceBillingService(team.workspaceId, team.adminId).detail)
-        return retryBillingPaymentService(
-            RetryBillingPaymentCommand(
-                team.workspaceId,
-                team.adminId,
-                failed.cycleId,
-                "retry",
-                requireNotNull(failed.id),
-                detail.subscriptionVersion,
-                requireNotNull(detail.methodVersion),
-            ),
-        ).attemptId
+        val end = requireNotNull(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).currentPeriod).end
+        runBillingRenewalTickService(end)
+        val pending = jdbcTemplate.queryForObject(
+            "SELECT id FROM billing_payment_attempts WHERE status = 'PENDING'",
+            String::class.java,
+        )
+        return requireNotNull(pending) to end + Duration.ofSeconds(1)
     }
 
     private fun assertHaltedBeforeDispatch(attemptId: String) {

@@ -52,7 +52,7 @@ class GetWorkspaceBillingService(
         // 계약 전에는 새 계약이 받을 상점(기본 PG 어댑터의 scope)으로 안내한다
         val notice = (contract?.scope ?: registry.contractScopeFor(properties.defaultProvider))?.testPaymentNotice
         val effective = subscriptionId?.let { grants.findEffective(it, now) }.orEmpty()
-        // 미납 유예(GRACE)도 유료 권한이다. 승인된 PAID 가 있으면 그것을 먼저 보인다
+        // 결과 대기 지급(GRACE — 갱신 승인 결과를 기다리는 동안)도 유료 권한이다. 승인된 PAID 가 있으면 그것을 먼저 보인다
         val paid = effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }
             ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.GRACE }
         val setup = subscriptionId?.let(setups::findInProgressBySubscriptionId)
@@ -80,9 +80,6 @@ class GetWorkspaceBillingService(
                     setup != null || unsettled -> add(BillingAction.REFRESH_STATUS)
 
                     else -> {
-                        if (latest?.status == AttemptStatus.FAILED && method?.payerUserId == userId) {
-                            add(BillingAction.RETRY_PAYMENT)
-                        }
                         if (paid == null && (status == SubscriptionStatus.FREE || status == SubscriptionStatus.ENDED)) {
                             add(BillingAction.START_PURCHASE)
                         }
@@ -150,8 +147,7 @@ class GetWorkspaceBillingService(
     private fun afterPurchaseActions(root: Subscription?, method: PaymentMethod?, now: Instant) = buildList {
         if (root == null) return@buildList
         val inPeriod = root.status == SubscriptionStatus.ACTIVE && !root.renewalDueAt(now)
-        val live = (root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd) ||
-            root.status == SubscriptionStatus.PAST_DUE
+        val live = root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd
         if (inPeriod && !root.cancelAtPeriodEnd) add(BillingAction.CANCEL_SUBSCRIPTION)
         // 재개 명령과 같은 조건 — 카드 등록자가 아직 ADMIN 이면 ADMIN 누구나
         if (inPeriod && root.cancelAtPeriodEnd && root.acceptNewGrants && method != null &&
@@ -159,9 +155,7 @@ class GetWorkspaceBillingService(
         ) {
             add(BillingAction.RESUME_SUBSCRIPTION)
         }
-        if (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE) {
-            add(BillingAction.CHANGE_CARD)
-        }
+        if (root.status == SubscriptionStatus.ACTIVE) add(BillingAction.CHANGE_CARD)
         if (method != null && method.keyDeletionRequestedAt == null && !live) add(BillingAction.DELETE_PAYMENT_METHOD)
     }
 

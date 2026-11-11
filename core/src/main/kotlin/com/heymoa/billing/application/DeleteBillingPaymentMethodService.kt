@@ -32,8 +32,7 @@ class DeleteBillingPaymentMethodService(
         val method = methods.findByIdForUpdate(command.methodId)?.takeIf { it.subscriptionId == subscriptionId }
             ?: throw BillingStateChangedException()
         if (method.keyDeletionRequestedAt != null || method.billingKeyCiphertext == null) return
-        val live = (root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd) ||
-            root.status == SubscriptionStatus.PAST_DUE
+        val live = root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd
         if (live && method.status == MethodStatus.ACTIVE) throw BillingMethodInUseException()
         methods.save(method.apply { requestKeyDeletion(clock.instant()) })
         log.info(

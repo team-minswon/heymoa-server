@@ -13,6 +13,8 @@ import com.heymoa.shared.domain.BillingMode
 enum class SubscriptionStatus {
     FREE,
     ACTIVE,
+
+    /** web 계약에 노출된 값이라 남는다. 갱신 거절은 바로 ENDED/UNPAID 라(2026-11-11) 이 상태로 가는 전이가 없고 DB CHECK 도 받지 않는다. */
     PAST_DUE,
     ENDED,
     ;
@@ -20,16 +22,16 @@ enum class SubscriptionStatus {
     fun canTransitionTo(next: SubscriptionStatus): Boolean = next in when (this) {
         FREE -> setOf(ACTIVE)
 
-        ACTIVE -> setOf(PAST_DUE, ENDED)
+        ACTIVE -> setOf(ENDED)
 
-        PAST_DUE -> setOf(ACTIVE, ENDED)
+        PAST_DUE -> emptySet()
 
         // 새 구매
         ENDED -> setOf(ACTIVE)
     }
 }
 
-/** 구독이 ENDED 로 닫힌 까닭. 화면 문구와 재구매 안내가 이것으로 갈린다. */
+/** 구독이 ENDED 로 닫힌 까닭. 화면 문구와 재구매 안내가 이것으로 갈린다. UNPAID 는 갱신 승인이 확정 거절돼 그 자리에서 끝난 것이다. */
 enum class SubscriptionClosedReason {
     REFUNDED,
     EXPIRED,
@@ -183,7 +185,10 @@ enum class GrantSourceKind {
     LEGACY_ACCESS,
     TEST,
 
-    /** 갱신을 연 뒤 미납 유예 동안의 무제한 권한(APP-1559). 갱신 cycle 하나에 하나이고 승인이 아니라 유예 기간이 근거다. */
+    /**
+     * 갱신 승인의 결과를 기다리는 동안의 무제한 권한(APP-1559). 갱신 cycle 하나에 하나이고 그 cycle 이 OPEN 인 동안만 유효하다 — 승인되면
+     * PAID 가, 확정 거절되면 그 자리의 종료가 이어받는다(2026-11-11). 이름은 web 계약(`entitlement.kind`)에 노출돼 그대로다.
+     */
     GRACE,
     ;
 
@@ -196,7 +201,6 @@ enum class BillingOperation {
     CREATE_SETUP,
     COMPLETE_SETUP,
     CANCEL_SETUP,
-    RETRY_ATTEMPT,
     CANCEL_SUBSCRIPTION,
     RESUME_SUBSCRIPTION,
     REQUEST_REFUND,

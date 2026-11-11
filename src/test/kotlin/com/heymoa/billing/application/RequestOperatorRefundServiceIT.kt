@@ -159,12 +159,11 @@ class RequestOperatorRefundServiceIT(
     }
 
     /**
-     * codex 4회차 7번. 갱신이 확정 거절돼 PAST_DUE 인 동안 지금 유료 cycle(이전 결제)을 환불하면 구독은 끝난다. 그 TX 에서 미납 갱신 cycle 을
-     * ABANDONED 로 닫고 그 cycle 의 GRACE 지급도 거둔다 — 남기면 ENDED 인데 OPEN cycle 과 무제한 유예 권한이 남는다. 결과 불명 갱신 시도가
-     * 있으면 요청 단계에서 BILLING_IN_PROGRESS 로 막힌다.
+     * 갱신 시도가 정해지기 전에는 이전 결제의 환불을 받지 않는다(BILLING_IN_PROGRESS). 갱신이 확정 거절되면 그 자리에서 구독이 ENDED/UNPAID 로
+     * 끝나고(2026-11-11), 그 뒤 이전 결제를 환불하면 그 결제의 지급만 거둔다 — 이미 끝난 구독의 종료 사유는 미납 그대로다.
      */
     @Test
-    fun `미납 중 이전 결제를 환불하면 구독을 끝내며 미납 갱신 cycle 을 닫고 유예 지급을 거둔다`() {
+    fun `갱신 거절로 끝난 뒤 이전 결제를 환불하면 지급만 거두고 종료 사유는 미납 그대로다`() {
         val team = scenario.team()
         val (root, paid) = purchased(team)
         val end = requireNotNull(root.currentPeriod).end
@@ -175,24 +174,17 @@ class RequestOperatorRefundServiceIT(
 
         pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
         runBillingTickService(end + Duration.ofSeconds(1))
-        val pastDue = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
-        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
-        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).closedReason)
+            .isEqualTo(SubscriptionClosedReason.UNPAID)
 
         requestOperatorRefundService(command(paid, "refund-2"))
         runBillingTickService(end + Duration.ofMinutes(6))
 
         val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
-        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.REFUNDED)
-        assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.ABANDONED)
-        assertThat(
-            grants.findBySource(
-                requireNotNull(root.id),
-                GrantSourceKind.GRACE,
-                EntitlementGrant.graceSourceKey(requireNotNull(renewal.id)),
-            )?.status,
-        ).isEqualTo(GrantStatus.REVOKED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
+        assertThat(grants.findBySourcePaymentAttemptId(requireNotNull(paid.id))?.status).isEqualTo(GrantStatus.REVOKED)
+        assertThat(cycles.findOpenBySubscriptionId(requireNotNull(root.id))).isNull()
     }
 
     /**

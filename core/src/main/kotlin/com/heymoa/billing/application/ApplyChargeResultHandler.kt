@@ -7,9 +7,12 @@ import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.CycleKind
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.EntitlementGrant
+import com.heymoa.billing.domain.GrantSourceKind
+import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.Subscription
+import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
@@ -36,6 +39,7 @@ class ApplyChargeResultHandler(
     private val grants: EntitlementGrantRepository,
     private val refunds: RefundRepository,
     private val remoteTransactions: TransactionCollectionRepository,
+    private val keyDeletion: BillingKeyDeletionHandler,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -150,8 +154,7 @@ class ApplyChargeResultHandler(
 
     /** 갱신 기간이 root 의 지금 기간에 바로 이어지는가. 그 사이 끝났거나(ENDED) 다른 결과가 기간을 옮겼으면 이 승인으로 권한을 주지 않는다. */
     private fun continuesInto(root: Subscription, period: BillingPeriod): Boolean =
-        (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE) &&
-            root.currentPeriod?.end == period.start
+        root.status == SubscriptionStatus.ACTIVE && root.currentPeriod?.end == period.start
 
     /** 같은 승인에 효과 슬롯의 환불이 이미 있으면 그것을 쓴다(origin 합산 슬롯 하나). 없으면 보상 환불 의도를 지금 실행 예정으로 남긴다. */
     private fun compensate(attempt: PaymentAttempt, reason: String, now: Instant): Refund =
@@ -181,21 +184,37 @@ class ApplyChargeResultHandler(
                 attempt.fail(ReceiveBillingCallbackService.sanitize(result.code), now)
                 attempts.save(attempt)
                 log.info("결제 거절 반영 완료: attemptId={}, errorCode={}", attempt.id, attempt.errorCode)
-                // 갱신 거절은 미납이다. 자동 재청구는 없고 수동 재결제(RetryBillingPaymentService)를 기다린다
-                val scheduled = cycle.scheduledPeriod
-                if (cycle.kind == CycleKind.RENEWAL && cycle.status == CycleStatus.OPEN &&
-                    root.status == SubscriptionStatus.ACTIVE && root.currentPeriod?.end == scheduled?.start
-                ) {
-                    subscriptions.save(root.apply { markPastDue() })
-                    log.info(
-                        "결제 구독 미납 전환 완료: workspaceId={}, subscriptionId={}, cycleId={}",
-                        root.workspaceId,
-                        root.id,
-                        cycle.id,
-                    )
-                }
+                if (cycle.status == CycleStatus.OPEN) closeDeclined(root, cycle, now)
             }
         }
+    }
+
+    /**
+     * 확정 거절은 그 청구 회차의 끝이다(2026-11-11, 첫 구매·갱신 공통). 다시 청구하지 않는다 — cycle 을 닫고, 그 카드는 지우고(빌링키 삭제
+     * 의도), 다시 쓰려면 카드 등록부터 새로 시작한다. 갱신이면 결과 대기 지급을 거두고 구독을 ENDED/UNPAID 로 끝낸다(공간은 Free).
+     * 결과를 **모르는** 시도는 여기 오지 않는다 — 조회 복구가 확정할 때까지 cycle 이 열려 있고 결과 대기 지급이 권한을 잇는다.
+     */
+    private fun closeDeclined(root: Subscription, cycle: Cycle, now: Instant) {
+        val subscriptionId = requireNotNull(root.id)
+        val cycleId = requireNotNull(cycle.id)
+        cycles.save(cycle.apply { abandon() })
+        val ended = cycle.kind == CycleKind.RENEWAL && root.status == SubscriptionStatus.ACTIVE &&
+            root.currentPeriod?.end == cycle.scheduledPeriod?.start
+        if (cycle.kind == CycleKind.RENEWAL) {
+            grants.findBySource(subscriptionId, GrantSourceKind.GRACE, EntitlementGrant.graceSourceKey(cycleId))
+                ?.takeIf { it.status == GrantStatus.ACTIVE }
+                ?.let { grants.save(it.apply { revoke(now) }) }
+        }
+        if (ended) subscriptions.save(root.apply { end(SubscriptionClosedReason.UNPAID) })
+        keyDeletion.request(subscriptionId, if (ended) "unpaid" else "declined", now)
+        log.info(
+            "결제 거절 회차 종료 완료: workspaceId={}, subscriptionId={}, cycleId={}, kind={}, rootEnded={}",
+            root.workspaceId,
+            subscriptionId,
+            cycleId,
+            cycle.kind,
+            ended,
+        )
     }
 
     private fun unknown(attempt: PaymentAttempt, claimGeneration: Long, now: Instant) {

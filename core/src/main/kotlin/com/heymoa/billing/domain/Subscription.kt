@@ -104,15 +104,14 @@ class Subscription private constructor(
     fun renewalDueAt(now: Instant): Boolean =
         status == SubscriptionStatus.ACTIVE && currentPeriod?.let { now >= it.end } == true
 
-    /** 갱신 승인이 확정됐다. 예정 기간을 그대로 지금 기간으로 삼는다. 미납(PAST_DUE)이었으면 ACTIVE 로 돌아온다. */
+    /** 갱신 승인이 확정됐다. 예정 기간을 그대로 지금 기간으로 삼는다. */
     fun renew(period: BillingPeriod, paidCycleId: String) {
+        check(status == SubscriptionStatus.ACTIVE) { "ACTIVE 구독만 갱신합니다: status=$status, subscriptionId=$id" }
         check(currentPeriod?.end == period.start) { "이어지지 않는 갱신 기간입니다: subscriptionId=$id" }
-        if (status == SubscriptionStatus.ACTIVE) version++ else moveTo(SubscriptionStatus.ACTIVE)
+        version++
         currentPeriod = period
         currentPaidCycleId = paidCycleId
     }
-
-    fun markPastDue() = moveTo(SubscriptionStatus.PAST_DUE)
 
     /** 해지 예약. 기간 끝에 갱신하지 않고 ENDED 로 닫는다. PG 를 부르지 않는다. 가능한지(ACTIVE·기간 안)는 명령이 잠근 뒤 본다. */
     fun scheduleCancel() {

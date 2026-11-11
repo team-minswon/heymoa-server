@@ -10,7 +10,6 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.restassured.RestAssured.given
 import io.restassured.config.RedirectConfig.redirectConfig
 import io.restassured.config.RestAssuredConfig
-import io.restassured.path.json.JsonPath
 import io.restassured.response.ValidatableResponse
 import org.springframework.stereotype.Component
 import java.util.UUID
@@ -95,18 +94,4 @@ class BillingSteps(
     fun 등록_상태를_조회한다(관리자: User, 등록: 카드_등록): ValidatableResponse = auth.로그인한(관리자)
         .get("/v1/me/billing/setups/${등록.setupId}")
         .then()
-
-    /** 요금제 조회가 준 청구 상세(실패 시도·버전)를 그대로 실어 다시 결제한다. */
-    fun 다시_결제한다(관리자: User, 공간: Workspace, 청구_상세: JsonPath): ValidatableResponse = auth.로그인한(관리자)
-        .body(
-            mapOf(
-                "requestKey" to UUID.randomUUID().toString(),
-                "expectedFailedAttemptId" to 청구_상세.getString("data.detail.latestAttempt.attemptId"),
-                "expectedVersion" to 청구_상세.getLong("data.detail.subscriptionVersion"),
-                "methodVersion" to 청구_상세.getLong("data.detail.methodVersion"),
-            ),
-        )
-        .post("/v1/workspaces/${공간.id}/billing/cycles/${청구_상세.getString("data.detail.openCycleId")}/attempts")
-        .then()
-        .statusCode(202)
 }

@@ -5,16 +5,12 @@ import com.heymoa.billing.application.CompleteBillingSetupService
 import com.heymoa.billing.application.CreateBillingSetupService
 import com.heymoa.billing.application.GetMyBillingSetupService
 import com.heymoa.billing.application.GetWorkspaceBillingService
-import com.heymoa.billing.application.RetryBillingPaymentService
 import com.heymoa.billing.application.dto.CancelBillingSetupCommand
 import com.heymoa.billing.application.dto.CompleteBillingSetupCommand
 import com.heymoa.billing.application.dto.CreateBillingSetupCommand
-import com.heymoa.billing.application.dto.RetryBillingPaymentCommand
-import com.heymoa.billing.presentation.api.dto.BillingPaymentRetriedResponse
 import com.heymoa.billing.presentation.api.dto.BillingSetupCreatedResponse
 import com.heymoa.billing.presentation.api.dto.BillingSetupStatusResponse
 import com.heymoa.billing.presentation.api.dto.CreateBillingSetupRequest
-import com.heymoa.billing.presentation.api.dto.RetryBillingPaymentRequest
 import com.heymoa.billing.presentation.api.dto.WorkspaceBillingResponse
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
@@ -39,7 +35,6 @@ class BillingController(
     private val completeBillingSetupService: CompleteBillingSetupService,
     private val cancelBillingSetupService: CancelBillingSetupService,
     private val getMyBillingSetupService: GetMyBillingSetupService,
-    private val retryBillingPaymentService: RetryBillingPaymentService,
 ) {
     @GetMapping("/v1/workspaces/{workspaceId}/billing")
     fun getWorkspaceBilling(
@@ -99,27 +94,5 @@ class BillingController(
     ): ResponseEntity<AppResponse<BillingSetupStatusResponse>> {
         val result = getMyBillingSetupService(principal.userId, setupId)
         return ResponseEntity.ok(AppResponse.success(BillingSetupStatusResponse.from(result)))
-    }
-
-    @PostMapping("/v1/workspaces/{workspaceId}/billing/cycles/{cycleId}/attempts")
-    fun retryBillingPayment(
-        @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable workspaceId: String,
-        @PathVariable cycleId: String,
-        @Valid @RequestBody request: RetryBillingPaymentRequest,
-    ): ResponseEntity<AppResponse<BillingPaymentRetriedResponse>> {
-        val command = RetryBillingPaymentCommand(
-            workspaceId = workspaceId,
-            userId = principal.userId,
-            cycleId = cycleId,
-            requestKey = request.requestKey,
-            expectedFailedAttemptId = request.expectedFailedAttemptId,
-            expectedVersion = request.expectedVersion,
-            methodVersion = request.methodVersion,
-        )
-        val result = retryBillingPaymentService(command)
-        return ResponseEntity.status(
-            HttpStatus.ACCEPTED,
-        ).body(AppResponse.success(BillingPaymentRetriedResponse.from(result)))
     }
 }

@@ -71,7 +71,7 @@ CREATE UNIQUE INDEX uq_billing_refunds_idempotency_key
 -- 실행 tick(PENDING)과 복구 tick(UNKNOWN 은 예정 시각, PROCESSING 은 리스 만료)
 CREATE INDEX ix_billing_refunds_due ON billing_refunds (next_attempt_at, id) WHERE status IN ('PENDING', 'UNKNOWN');
 CREATE INDEX ix_billing_refunds_lease ON billing_refunds (lease_until, id) WHERE status = 'PROCESSING';
--- 새 구매·재결제 가드: root 의 미정산·수동 확인 환불
+-- 새 구매·갱신 가드: root 의 미정산·수동 확인 환불
 CREATE INDEX ix_billing_refunds_unsettled
   ON billing_refunds (subscription_id)
   WHERE status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR requires_manual_review;

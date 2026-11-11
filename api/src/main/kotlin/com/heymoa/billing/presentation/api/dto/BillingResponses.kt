@@ -5,7 +5,6 @@ import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.BillingAdminDetail
 import com.heymoa.billing.application.dto.BillingAttemptSummary
 import com.heymoa.billing.application.dto.BillingEntitlementView
-import com.heymoa.billing.application.dto.BillingPaymentRetried
 import com.heymoa.billing.application.dto.BillingProductView
 import com.heymoa.billing.application.dto.BillingSetupCreated
 import com.heymoa.billing.application.dto.BillingSetupStatusResult
@@ -138,7 +137,7 @@ data class BillingAttemptSummaryResponse(
     }
 }
 
-/** ADMIN 전용. 재결제 요청의 `expectedVersion`·`methodVersion`·`expectedFailedAttemptId` 가 여기서 나온다. */
+/** ADMIN 전용. 해지·재개 요청의 `expectedVersion` 이 여기서 나온다. */
 data class BillingAdminDetailResponse(
     val subscriptionVersion: Long,
     val openCycleId: String?,
@@ -260,18 +259,6 @@ data class BillingSetupStatusResponse(
             paidPeriod = result.paidPeriod?.let(BillingPeriodResponse::from),
             statusUrl = statusUrlOf(result.setupId),
         )
-    }
-}
-
-data class BillingPaymentRetriedResponse(
-    val attemptId: String,
-    val cycleId: String,
-    val attemptNumber: Int,
-    val status: AttemptStatus,
-) {
-    companion object {
-        fun from(result: BillingPaymentRetried) =
-            BillingPaymentRetriedResponse(result.attemptId, result.cycleId, result.attemptNumber, result.status)
     }
 }
 

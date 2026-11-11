@@ -32,7 +32,7 @@ CREATE TABLE billing_subscriptions
   updated_at                TIMESTAMPTZ  NOT NULL,
   CONSTRAINT pk_billing_subscriptions PRIMARY KEY (id),
   CONSTRAINT uq_billing_subscriptions_workspace UNIQUE (workspace_id),
-  CONSTRAINT ck_billing_subscriptions_status CHECK (status IN ('FREE', 'ACTIVE', 'PAST_DUE', 'ENDED')),
+  CONSTRAINT ck_billing_subscriptions_status CHECK (status IN ('FREE', 'ACTIVE', 'ENDED')),
   CONSTRAINT ck_billing_subscriptions_closed CHECK ((status = 'ENDED') = (closed_reason IS NOT NULL)),
   CONSTRAINT ck_billing_subscriptions_plan CHECK (status = 'FREE' OR plan_code IS NOT NULL),
   CONSTRAINT ck_billing_subscriptions_counters CHECK (next_cycle_number >= 1 AND charge_generation >= 0 AND version >= 0),

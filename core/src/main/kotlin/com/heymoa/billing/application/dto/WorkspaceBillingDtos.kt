@@ -55,7 +55,7 @@ data class BillingEntitlementView(
     val period: BillingPeriod?,
 )
 
-/** ADMIN 전용. 재결제 명령이 보낼 [subscriptionVersion]·[methodVersion]·실패 시도 id 가 여기서 나온다. */
+/** ADMIN 전용. 해지·재개 명령이 보낼 [subscriptionVersion] 이 여기서 나온다. */
 data class BillingAdminDetail(
     val subscriptionVersion: Long,
     val openCycleId: String?,
@@ -69,23 +69,6 @@ data class BillingAdminDetail(
     val currentPaymentId: String? = null,
     /** ACTIVE 결제 수단(수단 삭제의 methodId). 없으면 null. */
     val methodId: String? = null,
-)
-
-data class RetryBillingPaymentCommand(
-    val workspaceId: String,
-    val userId: String,
-    val cycleId: String,
-    val requestKey: String,
-    val expectedFailedAttemptId: String,
-    val expectedVersion: Long,
-    val methodVersion: Long,
-)
-
-data class BillingPaymentRetried(
-    val attemptId: String,
-    val cycleId: String,
-    val attemptNumber: Int,
-    val status: AttemptStatus,
 )
 
 /** 해지 예약·재개 명령. [expectedVersion] 은 화면이 본 root version 이다(`detail.subscriptionVersion`). */

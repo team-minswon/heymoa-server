@@ -43,11 +43,10 @@ interface SubscriptionRepository {
     fun findByIdForUpdate(id: String): Subscription?
 
     /**
-     * 갱신 tick 후보. 유료 기간이 [now] 까지 끝난 ACTIVE root 와 유예가 끝난(그 갱신 cycle 의 GRACE 지급 끝, 지급이 없으면 기간 끝이 [pastDueCutoff] 이전) PAST_DUE root 의
-     * id 다(잠그지 않는다). **처리해도 무효과일 행(갱신이 이미 열림·미정산 대기·결과 불명 시도)은 뺀다** — 앞자리를 막지 않게.
+     * 갱신 tick 후보. 유료 기간이 [now] 까지 끝난 ACTIVE root 의 id 다(잠그지 않는다). **처리해도 무효과일 행(갱신이 이미 열림·미정산 대기·결과 불명 시도)은 뺀다** — 앞자리를 막지 않게.
      * [policyVersion] 은 지금 상품 버전이다(다르면 끝낼 행이라 미정산이 있어도 넣는다). 처리는 root 마다 잠그고 다시 본다.
      */
-    fun findRenewalDueIds(now: Instant, pastDueCutoff: Instant, policyVersion: String, limit: Int): List<String>
+    fun findRenewalDueIds(now: Instant, policyVersion: String, limit: Int): List<String>
 }
 
 interface ContractRepository {
@@ -84,7 +83,7 @@ interface PaymentAttemptRepository {
     fun findAllByCycleId(cycleId: String): List<PaymentAttempt>
 
     /**
-     * 새 구매·재결제·갱신 가드. PENDING·PROCESSING·UNKNOWN 이거나 수동 확인이 걸린 **승인 시도 또는 환불**이 있는가. 금전 결과가 정해지지
+     * 새 구매·갱신·해지 가드. PENDING·PROCESSING·UNKNOWN 이거나 수동 확인이 걸린 **승인 시도 또는 환불**이 있는가. 금전 결과가 정해지지
      * 않은 root 에 새 청구를 얹지 않는다 — 두 표를 한 질의로 본다(가드 자리가 넷이라 한쪽만 고치는 일이 없게).
      */
     fun existsUnsettledBySubscriptionId(subscriptionId: String): Boolean
@@ -199,6 +198,6 @@ interface EntitlementGrantRepository {
 
     fun findBySourcePaymentAttemptId(attemptId: String): EntitlementGrant?
 
-    /** (root, 출처 종류, 출처 키) 는 유일하다. 갱신 cycle 의 미납 유예 지급(`GRACE:{cycleId}`)을 찾는다. */
+    /** (root, 출처 종류, 출처 키) 는 유일하다. 갱신 cycle 의 결과 대기 지급(`GRACE:{cycleId}`)을 찾는다. */
     fun findBySource(subscriptionId: String, sourceKind: GrantSourceKind, sourceKey: String): EntitlementGrant?
 }

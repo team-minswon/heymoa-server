@@ -32,9 +32,9 @@ class CompleteBillingSetupServiceIT(
     fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
-    fun `확정 실패만 남은 OPEN cycle 의 상품 조건이 새 등록과 다르면 그 cycle 을 닫고 새 조건으로 새 cycle 을 연다`() {
+    fun `발급 거절로 시도 없이 남은 OPEN cycle 의 상품 조건이 새 등록과 다르면 그 cycle 을 닫고 새 조건으로 새 cycle 을 연다`() {
         val team = scenario.team()
-        val old = declinedCycle(team)
+        val old = issueRejectedCycle(team)
         olderPrice(old)
 
         val setupId = scenario.completed(team)
@@ -55,7 +55,8 @@ class CompleteBillingSetupServiceIT(
         val team = scenario.team()
         val old = declinedCycle(team)
         olderPrice(old)
-        // 정상 경로로는 생기지 않는 모양(OPEN cycle 의 승인)을 만들어 닫기 전 검사를 본다
+        // 정상 경로로는 생기지 않는 모양(OPEN cycle 의 승인)을 만들어 닫기 전 검사를 본다. 확정 거절은 cycle 을 닫으므로 다시 연다
+        jdbcTemplate.update("UPDATE billing_cycles SET status = 'OPEN' WHERE id = ?", old)
         jdbcTemplate.update(
             "UPDATE billing_payment_attempts SET status = 'SUCCEEDED', payment_key = 'pay-x', completed_at = now() " +
                 "WHERE cycle_id = ?",
@@ -68,6 +69,17 @@ class CompleteBillingSetupServiceIT(
             completeBillingSetupService(CompleteBillingSetupCommand(team.workspaceId, team.adminId, created.setupId))
         }.isInstanceOf(BillingStateChangedException::class.java)
         assertThat(requireNotNull(cycles.findById(old)).status).isEqualTo(CycleStatus.OPEN)
+    }
+
+    /** 카드 발급이 확정 거절돼 구매 cycle 이 시도 없이 OPEN 으로 남은 상태. 새 등록이 이 cycle 을 이어 쓰거나(같은 조건) 닫는다. */
+    private fun issueRejectedCycle(team: BillingScenario.Team): String {
+        pg.nextIssue(ScriptedBillingProvider.Issue.REJECT)
+        val setupId = scenario.completed(team)
+        runBillingTickService()
+        val cycleId = requireNotNull(requireNotNull(setups.findById(setupId)).purchaseCycleId)
+        assertThat(requireNotNull(cycles.findById(cycleId)).status).isEqualTo(CycleStatus.OPEN)
+        assertThat(attempts.findAllByCycleId(cycleId)).isEmpty()
+        return cycleId
     }
 
     private fun declinedCycle(team: BillingScenario.Team): String {

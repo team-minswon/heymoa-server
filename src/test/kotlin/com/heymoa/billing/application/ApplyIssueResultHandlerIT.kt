@@ -3,14 +3,16 @@ package com.heymoa.billing.application
 import com.heymoa.billing.application.dto.CancelBillingSetupCommand
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
 import com.heymoa.billing.application.dto.CompleteBillingSetupCommand
-import com.heymoa.billing.application.dto.RetryBillingPaymentCommand
+import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.Subscription
+import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
@@ -19,6 +21,7 @@ import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
 import com.heymoa.workspace.application.DeleteWorkspaceService
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -38,7 +41,6 @@ class ApplyIssueResultHandlerIT(
     private val completeBillingSetupService: CompleteBillingSetupService,
     private val cancelBillingSetupService: CancelBillingSetupService,
     private val cancelBillingSubscriptionService: CancelBillingSubscriptionService,
-    private val retryBillingPaymentService: RetryBillingPaymentService,
     private val subscriptions: SubscriptionRepository,
     private val methods: PaymentMethodRepository,
     private val cycles: CycleRepository,
@@ -136,7 +138,7 @@ class ApplyIssueResultHandlerIT(
     }
 
     @Test
-    fun `미납 상태에서 카드를 바꿔도 자동으로 재결제하지 않고 새 카드로 수동 재결제한다`() {
+    fun `갱신 거절로 끝난 구독에는 카드 교체 등록을 열지 않는다`() {
         val team = scenario.team()
         val root = purchased(team)
         val end = requireNotNull(root.currentPeriod).end
@@ -144,34 +146,10 @@ class ApplyIssueResultHandlerIT(
         runBillingRenewalTickService(end)
         runBillingTickService(end + Duration.ofSeconds(1))
         assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
-            .isEqualTo(SubscriptionStatus.PAST_DUE)
-        val chargesBefore = pg.chargeRequests.get()
+            .isEqualTo(SubscriptionStatus.ENDED)
 
-        replaced(team, team.adminId)
-        runBillingTickService(end + Duration.ofSeconds(2))
-
-        assertThat(pg.chargeRequests.get()).isEqualTo(chargesBefore)
-        val pastDue = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
-        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
-        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
-        val failed = attempts.findAllByCycleId(requireNotNull(renewal.id)).single()
-        val method = requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(root.id)))
-        retryBillingPaymentService(
-            RetryBillingPaymentCommand(
-                team.workspaceId,
-                team.adminId,
-                requireNotNull(renewal.id),
-                "retry-1",
-                requireNotNull(failed.id),
-                pastDue.version,
-                method.methodVersion,
-            ),
-        )
-        runBillingTickService(end + Duration.ofSeconds(3))
-
-        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
-            .isEqualTo(SubscriptionStatus.ACTIVE)
-        assertThat(attempts.findAllByCycleId(requireNotNull(renewal.id)).last().paymentMethodId).isEqualTo(method.id)
+        assertThatThrownBy { scenario.create(team, purpose = SetupPurpose.REPLACE) }
+            .isInstanceOf(BillingStateChangedException::class.java)
     }
 
     /**
@@ -206,23 +184,25 @@ class ApplyIssueResultHandlerIT(
     }
 
     @Test
-    fun `한 번도 안 보낸 갱신 시도의 수단이 사라졌으면 보내지 않고 확정 거절처럼 미납으로 둔다`() {
+    fun `한 번도 안 보낸 갱신 시도의 수단이 사라졌으면 보내지 않고 확정 거절처럼 미납 종료한다`() {
         val team = scenario.team()
         val root = purchased(team)
         val end = requireNotNull(root.currentPeriod).end
         runBillingRenewalTickService(end)
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
         jdbcTemplate.update("UPDATE billing_payment_methods SET status = 'RETIRED' WHERE subscription_id = ?", root.id)
 
         runBillingTickService(end + Duration.ofSeconds(1))
 
-        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
         val failed = attempts.findAllByCycleId(requireNotNull(renewal.id)).single()
         assertThat(failed.status).isEqualTo(AttemptStatus.FAILED)
         assertThat(failed.errorCode).isEqualTo(ChargeAttemptHandler.NO_ACTIVE_METHOD)
         assertThat(failed.firstDispatchedAt).isNull()
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
-        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
-            .isEqualTo(SubscriptionStatus.PAST_DUE)
+        assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.ABANDONED)
+        val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
     }
 
     /**

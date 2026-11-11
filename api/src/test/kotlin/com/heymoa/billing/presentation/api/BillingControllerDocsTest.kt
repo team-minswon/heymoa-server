@@ -9,19 +9,16 @@ import com.heymoa.billing.application.CreateBillingSetupService
 import com.heymoa.billing.application.GetMyBillingSetupService
 import com.heymoa.billing.application.GetWorkspaceBillingService
 import com.heymoa.billing.application.RegistrationStart
-import com.heymoa.billing.application.RetryBillingPaymentService
 import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.BillingAdminDetail
 import com.heymoa.billing.application.dto.BillingAttemptSummary
 import com.heymoa.billing.application.dto.BillingEntitlementView
-import com.heymoa.billing.application.dto.BillingPaymentRetried
 import com.heymoa.billing.application.dto.BillingProductView
 import com.heymoa.billing.application.dto.BillingSetupCreated
 import com.heymoa.billing.application.dto.BillingSetupStatusResult
 import com.heymoa.billing.application.dto.CancelBillingSetupCommand
 import com.heymoa.billing.application.dto.CompleteBillingSetupCommand
 import com.heymoa.billing.application.dto.CreateBillingSetupCommand
-import com.heymoa.billing.application.dto.RetryBillingPaymentCommand
 import com.heymoa.billing.application.dto.SetupProgress
 import com.heymoa.billing.application.dto.SetupStage
 import com.heymoa.billing.application.dto.WorkspaceBillingResult
@@ -88,9 +85,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
 
     @Autowired
     private lateinit var getMyBillingSetupService: GetMyBillingSetupService
-
-    @Autowired
-    private lateinit var retryBillingPaymentService: RetryBillingPaymentService
 
     // ── GET /v1/workspaces/{workspaceId}/billing ─────────────────────────────
 
@@ -406,90 +400,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             .andDo(documentError("getMyBillingSetup_BillingSetupNotFoundException", GET_MY_SETUP, setupIdParameter()))
     }
 
-    // ── POST .../cycles/{cycleId}/attempts ───────────────────────────────────
-
-    @Test
-    @WithMockMember
-    fun `확정 거절 뒤 같은 cycle 로 다시 결제한다`() {
-        every { retryBillingPaymentService(retryCommand()) } returns
-            BillingPaymentRetried(OTHER_ATTEMPT_ID, CYCLE_ID, 2, AttemptStatus.PENDING)
-
-        retry()
-            .andExpect(status().isAccepted)
-            .andExpect(jsonPath("$.data.attemptNumber").value(2))
-            .andExpect(jsonPath("$.data.status").value("PENDING"))
-            .andDo(
-                document(
-                    identifier = "retryBillingPayment_Success",
-                    resourceDetails = resource(
-                        RETRY_PAYMENT,
-                        requestSchema = "RetryBillingPaymentRequest",
-                        responseSchema = "BillingPaymentRetriedResponse",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(workspaceIdParameter(), cycleIdParameter()),
-                        requestFields(*retryRequestFields()),
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(
-                                tsidField("data.attemptId", "새 승인 시도 식별자", OTHER_ATTEMPT_ID),
-                                tsidField("data.cycleId", "청구 회차 식별자", CYCLE_ID),
-                                fieldWithPath("data.attemptNumber").description("회차 안의 시도 번호(1부터)")
-                                    .docsField(JsonFieldType.NUMBER, example = 2, format = "int32", minimum = 1),
-                                fieldWithPath("data.status").description("새 시도의 상태. 실행은 서버 tick 이 한다")
-                                    .docsField(
-                                        JsonFieldType.STRING,
-                                        example = "PENDING",
-                                        enumValues = names<AttemptStatus>(),
-                                    ),
-                            ).toTypedArray(),
-                        ),
-                    ),
-                ),
-            )
-
-        verify(exactly = 1) { retryBillingPaymentService(retryCommand()) }
-    }
-
-    @Test
-    @WithMockMember
-    fun `재결제 요청이 유효하지 않으면 잘못된 요청을 응답한다`() {
-        mockMvc.perform(
-            post(RETRY_PATH, DocsFixtures.WORKSPACE_ID, CYCLE_ID)
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(MediaType.APPLICATION_JSON)
-                .content("""{"requestKey":"","expectedFailedAttemptId":"","expectedVersion":-1,"methodVersion":1}"""),
-        )
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(retryError("retryBillingPayment_BadRequest"))
-
-        verify(exactly = 0) { retryBillingPaymentService(any()) }
-    }
-
-    @Test
-    @WithMockMember
-    fun `수단의 결제자가 아니면 다시 결제할 수 없다`() {
-        retryFails(WorkspaceAccessDeniedException(), 403, "WORKSPACE_ACCESS_DENIED")
-    }
-
-    @Test
-    @WithMockMember
-    fun `화면이 본 실패 시도나 버전이 바뀌었으면 다시 확인시킨다`() {
-        retryFails(BillingStateChangedException(), 409, "BILLING_STATE_CHANGED")
-    }
-
-    @Test
-    @WithMockMember
-    fun `결과 불명이나 처리 중인 시도가 있으면 다시 결제하지 않는다`() {
-        retryFails(BillingInProgressException(), 409, "BILLING_IN_PROGRESS")
-    }
-
-    @Test
-    @WithMockMember
-    fun `재결제의 같은 requestKey 에 다른 본문이면 충돌이다`() {
-        retryFails(BillingRequestKeyConflictException(), 409, "REQUEST_KEY_CONFLICT")
-    }
-
     // ── 공통 ────────────────────────────────────────────────────────────────
 
     private fun createSetup(): ResultActions = mockMvc.perform(
@@ -531,45 +441,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         ),
     )
 
-    private fun retry(): ResultActions = mockMvc.perform(
-        post(RETRY_PATH, DocsFixtures.WORKSPACE_ID, CYCLE_ID)
-            .contentType(MediaType.APPLICATION_JSON)
-            .accept(MediaType.APPLICATION_JSON)
-            .content(
-                objectMapper.writeValueAsString(
-                    mapOf(
-                        "requestKey" to REQUEST_KEY,
-                        "expectedFailedAttemptId" to ATTEMPT_ID,
-                        "expectedVersion" to 3,
-                        "methodVersion" to 1,
-                    ),
-                ),
-            ),
-    )
-
-    private fun retryFails(exception: BaseException, status: Int, code: String) {
-        every { retryBillingPaymentService(any()) } throws exception
-
-        retry()
-            .andExpect(status().`is`(status))
-            .andExpect(jsonPath("$.error.code").value(code))
-            .andDo(retryError("retryBillingPayment_${exception.javaClass.simpleName}"))
-    }
-
-    private fun retryError(identifier: String) = document(
-        identifier = identifier,
-        resourceDetails = resource(
-            RETRY_PAYMENT,
-            requestSchema = "RetryBillingPaymentRequest",
-            responseSchema = "AppErrorResponse",
-        ),
-        snippets = arrayOf(
-            pathParameters(workspaceIdParameter(), cycleIdParameter()),
-            requestFields(*retryRequestFields()),
-            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-        ),
-    )
-
     private fun documentError(identifier: String, operation: Operation, vararg parameters: ParameterDescriptor) =
         document(
             identifier = identifier,
@@ -594,8 +465,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
 
     private fun setupIdParameter() = tsidParameter("setupId", "카드 등록의 13자리 TSID", SETUP_ID)
 
-    private fun cycleIdParameter() = tsidParameter("cycleId", "확정 거절된 OPEN 청구 회차의 13자리 TSID", CYCLE_ID)
-
     private fun createSetupRequestFields(): Array<FieldDescriptor> = arrayOf(
         fieldWithPath("purpose").description("PURCHASE 첫 구매·재구매, REPLACE 카드 교체(추가 청구 없음)")
             .docsField(JsonFieldType.STRING, example = "PURCHASE", enumValues = names<SetupPurpose>()),
@@ -605,17 +474,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.STRING, example = AGREEMENT_VERSION, minLength = 1, maxLength = 64),
         fieldWithPath("requestKey").description("명령마다 화면이 새로 만드는 키. 같은 키·같은 본문은 같은 등록을 돌려준다")
             .docsField(JsonFieldType.STRING, example = REQUEST_KEY, minLength = 1, maxLength = 100),
-    )
-
-    private fun retryRequestFields(): Array<FieldDescriptor> = arrayOf(
-        fieldWithPath("requestKey").description("명령마다 화면이 새로 만드는 키. 같은 키·같은 본문은 같은 시도를 돌려준다")
-            .docsField(JsonFieldType.STRING, example = REQUEST_KEY, minLength = 1, maxLength = 100),
-        fieldWithPath("expectedFailedAttemptId").description("화면이 본 직전 실패 시도(`detail.latestAttempt.attemptId`)")
-            .docsField(JsonFieldType.STRING, example = ATTEMPT_ID, minLength = 1),
-        fieldWithPath("expectedVersion").description("화면이 본 구독 버전(`detail.subscriptionVersion`)")
-            .docsField(JsonFieldType.NUMBER, example = 3, format = "int64", minimum = 0),
-        fieldWithPath("methodVersion").description("화면이 본 결제 수단 버전(`detail.methodVersion`)")
-            .docsField(JsonFieldType.NUMBER, example = 1, format = "int64", minimum = 0),
     )
 
     private fun workspaceBillingFields(): Array<FieldDescriptor> = arrayOf(
@@ -718,11 +576,11 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         ).description(
             "청구 상세. ADMIN 에게만 있다",
         ).docsField(JsonFieldType.OBJECT, optional = true, contractRequired = true, nullable = true),
-        fieldWithPath("data.detail.subscriptionVersion").description("구독 버전. 재결제의 expectedVersion")
+        fieldWithPath("data.detail.subscriptionVersion").description("구독 버전. 해지·재개의 expectedVersion")
             .docsField(JsonFieldType.NUMBER, example = 3, format = "int64"),
         tsidField(
             "data.detail.openCycleId",
-            "열린 청구 회차. 재결제 경로의 cycleId",
+            "결과를 기다리는 열린 청구 회차. 없으면 null",
             CYCLE_ID,
             optional = true,
             contractRequired = true,
@@ -740,7 +598,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             "가장 최근 환불(보상 취소 포함)이 걸린 승인 시도. 열린 회차가 없어도 취소 진행·완료를 보인다. 없으면 null",
         ).docsField(JsonFieldType.OBJECT, optional = true, contractRequired = true, nullable = true),
         *attemptFields("data.detail.refundedAttempt"),
-        fieldWithPath("data.detail.methodVersion").description("유효한 결제 수단 버전. 재결제의 methodVersion")
+        fieldWithPath("data.detail.methodVersion").description("유효한 결제 수단 버전")
             .docsField(
                 JsonFieldType.NUMBER,
                 optional = true,
@@ -778,7 +636,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             nullable = true,
             example = "CREDIT",
         ),
-        fieldWithPath("data.detail.methodPayerIsMe").description("결제 수단의 결제자가 나인가. 재결제는 결제자 본인만 한다")
+        fieldWithPath("data.detail.methodPayerIsMe").description("결제 수단의 결제자가 나인가")
             .docsField(JsonFieldType.BOOLEAN, example = true),
         fieldWithPath("data.detail.currentPaymentId")
             .description("지금 유료 기간의 결제(환불 요청의 paymentId). 없으면 null")
@@ -924,7 +782,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             "이 등록이 만든 첫 승인 시도",
         ).docsField(JsonFieldType.OBJECT, optional = true, contractRequired = true, nullable = true),
         *attemptFields("data.originAttempt"),
-        fieldWithPath("data.latestAttempt").description("그 회차의 최신 시도(재결제 뒤 originAttempt 와 갈린다)")
+        fieldWithPath("data.latestAttempt").description("그 회차의 최신 시도. 재결제가 없어 originAttempt 와 같다")
             .docsField(JsonFieldType.OBJECT, optional = true, contractRequired = true, nullable = true),
         *attemptFields("data.latestAttempt"),
         fieldWithPath(
@@ -1015,7 +873,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
 
     private fun actionsField(path: String, description: String) = fieldWithPath(path)
         .description("$description. 값: ${names<BillingAction>().joinToString()}")
-        .docsField(JsonFieldType.ARRAY, itemType = "string", itemExample = "RETRY_PAYMENT")
+        .docsField(JsonFieldType.ARRAY, itemType = "string", itemExample = "START_PURCHASE")
 
     private fun createCommand() = CreateBillingSetupCommand(
         workspaceId = DocsFixtures.WORKSPACE_ID,
@@ -1024,16 +882,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         requestKey = REQUEST_KEY,
         expectedProductVersion = PRODUCT_VERSION,
         agreementVersion = AGREEMENT_VERSION,
-    )
-
-    private fun retryCommand() = RetryBillingPaymentCommand(
-        workspaceId = DocsFixtures.WORKSPACE_ID,
-        userId = DocsFixtures.MEMBER_ID,
-        cycleId = CYCLE_ID,
-        requestKey = REQUEST_KEY,
-        expectedFailedAttemptId = ATTEMPT_ID,
-        expectedVersion = 3,
-        methodVersion = 1,
     )
 
     private fun registration() = RegistrationStart(REDIRECT_URL, mapOf("customerKey" to CUSTOMER_KEY))
@@ -1125,7 +973,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         const val COMPLETE_PATH = "/v1/workspaces/{workspaceId}/billing/setups/{setupId}/complete"
         const val CANCEL_PATH = "/v1/workspaces/{workspaceId}/billing/setups/{setupId}/cancel"
         const val MY_SETUP_PATH = "/v1/me/billing/setups/{setupId}"
-        const val RETRY_PATH = "/v1/workspaces/{workspaceId}/billing/cycles/{cycleId}/attempts"
 
         const val SETUP_ID = "0HZX2K7M9Q4B1"
         const val CYCLE_ID = "0HZX2K7M9Q4B2"
@@ -1165,11 +1012,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         val GET_MY_SETUP = Operation(
             "내 카드 등록 상태",
             "원 등록자 전용 등록 상태. 남의 등록은 404. 그 공간의 ADMIN 이 아니게 됐으면 stage=ACCESS_LOST 와 상태만 준다. 조회는 실행을 트리거하지 않는다.",
-        )
-        val RETRY_PAYMENT = Operation(
-            "다시 결제",
-            "확정 거절된 OPEN 청구 회차에 새 승인 시도를 연다(수단의 결제자 본인만). 금액은 회차가 정한다. 화면이 본 실패 시도·버전이 다르면 " +
-                "409 BILLING_STATE_CHANGED, 결과 불명·처리 중이면 409 BILLING_IN_PROGRESS. 실행은 서버 tick 이 한다.",
         )
     }
 }

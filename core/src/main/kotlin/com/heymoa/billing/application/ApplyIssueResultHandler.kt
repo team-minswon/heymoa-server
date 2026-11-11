@@ -90,10 +90,7 @@ class ApplyIssueResultHandler(
         val existing = methods.findByScopeAndFingerprint(contract.scope, fingerprint)
         // 등록을 연 뒤 청구가 멈췄거나(이탈·강등·공간 삭제) 교체할 구독이 끝났다. 발급은 사실이니 남기되 쓰지 않고 지운다
         val stale = root.haltedSince(setup.chargeGenerationSnapshot) ||
-            (
-                setup.purpose == SetupPurpose.REPLACE && root.status != SubscriptionStatus.ACTIVE &&
-                    root.status != SubscriptionStatus.PAST_DUE
-                )
+            (setup.purpose == SetupPurpose.REPLACE && root.status != SubscriptionStatus.ACTIVE)
         val method = when {
             existing == null && stale -> methods.save(
                 candidateOf(contract, setup, result, fingerprint, now).apply { requestKeyDeletion(now) },

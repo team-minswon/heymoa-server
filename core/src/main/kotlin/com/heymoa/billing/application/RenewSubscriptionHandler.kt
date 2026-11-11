@@ -8,7 +8,6 @@ import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
-import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -40,7 +39,6 @@ class RenewSubscriptionHandler(
     /** 갱신을 열었거나 구독을 닫았으면 true. */
     fun renew(subscriptionId: String, now: Instant): Boolean = transactionTemplate.execute {
         val root = subscriptions.findByIdForUpdate(subscriptionId) ?: return@execute false
-        if (root.status == SubscriptionStatus.PAST_DUE) return@execute closeUnpaid(root, now)
         if (!root.renewalDueAt(now)) return@execute false
         // 갱신이 이미 열렸다(다른 작업자가 먼저 잠갔다). 결과는 그 cycle 의 시도가 정한다
         cycles.findOpenBySubscriptionIdForUpdate(subscriptionId)?.let { return@execute closeHalted(root, it, now) }
@@ -70,15 +68,8 @@ class RenewSubscriptionHandler(
         )
         subscriptions.save(root)
         val cycleId = requireNotNull(cycle.id)
-        // 승인되면 PAID 가 먼저 읽히고, 확정 거절이면 이 유예 동안 권한이 이어진다
-        grants.save(
-            EntitlementGrant.grace(
-                subscriptionId,
-                cycleId,
-                requireNotNull(cycle.scheduledPeriod).start,
-                properties.pastDueGrace,
-            ),
-        )
+        // 결과를 기다리는 동안 권한이 이어진다. 승인되면 PAID 가, 확정 거절이면 그 자리의 종료가 이어받는다
+        grants.save(EntitlementGrant.grace(subscriptionId, cycleId, requireNotNull(cycle.scheduledPeriod)))
         val attempt = attempts.save(
             PaymentAttempt.prepare(
                 cycle = cycle,
@@ -103,40 +94,8 @@ class RenewSubscriptionHandler(
     } ?: false
 
     /**
-     * 미납 유예(그 cycle 의 GRACE 지급 끝)가 끝났다. 갱신 cycle 에 확정 실패만 있으면 ABANDONED 로 닫고 구독을 ENDED/UNPAID 로 둔다(유예 지급은 끝 시각으로 저절로
-     * 만료된다). 결과가 정해지지 않은 시도·수동 확인이 있으면 닫지 않고 복구 경로가 확정하기를 기다린다.
-     */
-    private fun closeUnpaid(root: Subscription, now: Instant): Boolean {
-        val subscriptionId = requireNotNull(root.id)
-        val open = cycles.findOpenBySubscriptionIdForUpdate(subscriptionId)
-        // 유예 끝은 그 cycle 에 저장한 GRACE 지급의 끝이다 — 설정이 바뀌어도 권한 만료와 같은 시각에 닫는다
-        val graceEnd = open?.let {
-            grants.findBySource(
-                subscriptionId,
-                GrantSourceKind.GRACE,
-                EntitlementGrant.graceSourceKey(requireNotNull(it.id)),
-            )
-        }?.endsAt ?: (requireNotNull(root.currentPeriod).end + properties.pastDueGrace)
-        if (now < graceEnd) return false
-        if (open != null) {
-            val tried = attempts.findAllByCycleId(requireNotNull(open.id))
-            if (tried.any { it.status != AttemptStatus.FAILED || it.requiresManualReview }) return false
-            cycles.save(open.apply { abandon() })
-        }
-        subscriptions.save(root.apply { end(SubscriptionClosedReason.UNPAID) })
-        keyDeletion.request(requireNotNull(root.id), "unpaid", now)
-        log.info(
-            "결제 미납 구독 종료 완료: workspaceId={}, subscriptionId={}, cycleId={}",
-            root.workspaceId,
-            root.id,
-            open?.id,
-        )
-        return true
-    }
-
-    /**
-     * 갱신을 연 뒤 청구가 중단돼(담당자 이탈·강등·공간 삭제) 시도가 보내지지 않고 닫혔다. 거절이 아니라 미납(PAST_DUE)으로 가지 않으므로,
-     * 그 cycle 을 ABANDONED 로 닫고 유예 지급을 거둔 뒤 해지 예약과 같은 기간 끝 종료로 수렴한다. 결과가 정해지지 않은 시도·수동 확인이
+     * 갱신을 연 뒤 청구가 중단돼(담당자 이탈·강등·공간 삭제) 시도가 보내지지 않고 닫혔다. PG 거절이 아니라 미납(UNPAID)이 아니므로,
+     * 그 cycle 을 ABANDONED 로 닫고 결과 대기 지급을 거둔 뒤 해지 예약과 같은 기간 끝 종료로 수렴한다. 결과가 정해지지 않은 시도·수동 확인이
      * 있으면 그 결과를 기다린다(늦게 온 승인은 닫힌 cycle 이라 보상 환불로 간다).
      */
     private fun closeHalted(root: Subscription, open: Cycle, now: Instant): Boolean {
