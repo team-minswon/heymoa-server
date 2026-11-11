@@ -311,7 +311,7 @@ class Run:
             return [r[0] for r in c.execute('SELECT billing_key FROM billing_keys')]
 
     # ---- 증거 ----
-    def write_evidence(self, inputs, expected, actual, checks, first_pass, limits, error=None):
+    def write_evidence(self, inputs, expected, actual, checks, first_pass, limits, error=None, reached_target=True):
         self.out.mkdir(parents=True, exist_ok=True)
         self.secrets.update(self.fake_billing_keys())
         app_logs = sorted(self.tmp.glob('app-*.log'))
@@ -320,18 +320,24 @@ class Run:
         leaks = {'app': sum(text.count(s) for s in self.secrets if s), 'fakePg': sum(fake_text.count(s) for s in self.secrets if s)}
         patterns = {'authKeyPrefix': 'fake-auth-', 'stateParam': 'state=', 'secretKey': FAKE_SECRET}
         greps = {name: {'app': text.count(p), 'fakePg': fake_text.count(p)} for name, p in patterns.items()}
+        # 비밀값이 로그에 보이면 다른 검사가 다 맞아도 실패다
+        checks = checks + [check('로그 비밀값·패턴 0건', sum(leaks.values()) + sum(sum(g.values()) for g in greps.values()), 0)]
         billing = [line for line in text.splitlines() if re.search(r'결제|fake PG|billing', line)]
         mask = lambda line: re.sub('|'.join(re.escape(s) for s in self.secrets if s) or '$^', '****', line)
         (self.out / 'app-billing.log').write_text('\n'.join(mask(l)[:400] for l in billing[-400:]) + '\n')
         (self.out / 'fake-pg.jsonl').write_text('\n'.join(mask(l) for l in fake_text.splitlines()[-300:]) + '\n')
-        verdict = 'fail' if error or not all(c['ok'] for c in checks) else 'pass'
+        if error or not all(c['ok'] for c in checks):
+            verdict = 'fail'
+        elif not reached_target:
+            verdict = 'inconclusive'  # 검사는 맞지만 노린 지점을 재현하지 못했다
+        else:
+            verdict = 'pass'
         manifest = {
             'runId': self.run_id,
             'scenario': self.scenario,
-            'codeSha': subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=REPO, capture_output=True, text=True).stdout.strip(),
-            'workingTreeDirty': bool(subprocess.run(['git', 'status', '--porcelain', '--', 'core', 'persistence', 'api', 'src'],
-                                                    cwd=REPO, capture_output=True, text=True).stdout.strip()),
-            'command': ' '.join(['python3', '-I', 'docs/issues/PRO-75-billing/harness/harness.py', self.scenario]),
+            # 실행 시작 때 고정한 값이다(끝날 때 HEAD 가 아니다). 앱은 jarSha256 의 jar 로 돌았다
+            **self.provenance,
+            'reachedTarget': reached_target,
             'appCommand': ' '.join(Path(c).name if c.endswith('.jar') else c for c in self.app_cmd),
             'appStarts': self.app_starts,
             'inputs': inputs,
@@ -419,7 +425,10 @@ def a2(run, kill_after_effect_delay_ms=None):
     fault = ({'op': 'charge', 'mode': 'HOLD_AFTER_EFFECT', 'barrier': 'b1'} if kill_after_effect_delay_ms is None
              else {'op': 'charge', 'mode': 'DELAY_AFTER_EFFECT', 'delayMs': kill_after_effect_delay_ms})
     same = [(r['id'], r['orderId']) for r in before] == [(r['id'], r['orderId']) for r in after]
+    # A3 가 노린 지점은 「PG 응답 수신 뒤·결과 TX 전」이다. 죽은 순간 attempt 가 이미 PROCESSING 을 지났으면 정상 완료 뒤 재기동이라 재현이 아니다
+    reached = kill_after_effect_delay_ms is None or (bool(before) and before[-1]['status'] == 'PROCESSING')
     return {
+        'reachedTarget': reached,
         'inputs': {'faults': [fault], 'kill': 'SIGKILL 앱 JVM' + (' (PG 응답 대기 중)' if kill_after_effect_delay_ms is None
                                                              else f' (효과 뒤 {kill_after_effect_delay_ms}ms+{int(KILL_OFFSET_S * 1000)}ms)')},
         'expected': {'attemptCount': 1, 'sameAttemptAcrossRestart': True, 'approvals': 1, 'paidGrants': 1},
@@ -430,7 +439,8 @@ def a2(run, kill_after_effect_delay_ms=None):
                    check('paidGrants', sum(g['sourceKind'] == 'PAID' for g in db['grants']), 1)],
         'limits': (['재기동 뒤 복구는 리스(8s) 만료 뒤 복구 tick 이 조회로 확정한다'] if kill_after_effect_delay_ms is None else
                    ['종료 지점을 정확히 제어하지 못하는 근사다 — 응답 수신 직후·결과 TX 전에 죽었는지는 보장하지 않는다. '
-                    '실제 지점은 beforeKill 의 attempt 상태로만 짐작한다(PROCESSING 이면 결과 TX 전)']),
+                    '실제 지점은 beforeKill 의 attempt 상태로만 짐작한다(PROCESSING 이면 결과 TX 전). PROCESSING 이 아니면 '
+                    'verdict=inconclusive 다(지점을 놓친 실행은 통과가 아니다)']),
     }
 
 
@@ -543,9 +553,10 @@ def parallel(n, fn):
 RUNNERS = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'B1': b1}
 
 
-def run_one(name, args, jar):
+def run_one(name, args, jar, provenance):
     run = Run(name, args)
     run.jar = jar
+    run.provenance = provenance
     run.app_cmd = []
     result, error = None, None
     try:
@@ -562,7 +573,7 @@ def run_one(name, args, jar):
             except Exception:
                 pass
         manifest = run.write_evidence(r['inputs'], r['expected'], r['actual'], r['checks'], args.first_run,
-                                      r['limits'], error)
+                                      r['limits'], error, r.get('reachedTarget', True))
         print(json.dumps({'runId': run.run_id, 'verdict': manifest['verdict'], 'elapsedMs': manifest['elapsedMs']},
                          ensure_ascii=False), flush=True)
         return manifest['verdict']
@@ -582,14 +593,23 @@ def main():
                     help='이 시나리오가 처음부터 통과했는지 manifest 에 적는다(사람이 판정)')
     args = ap.parse_args()
     names = SCENARIOS if args.scenarios == ['all'] else args.scenarios
+    git = lambda *a: subprocess.run(['git', *a], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    # 빌드 전에 고정한다. --skip-build 면 jar 가 이 SHA 에서 만들어졌다는 보장이 없어 skipBuild 로 남긴다
+    provenance = {
+        'codeSha': git('rev-parse', 'HEAD'),
+        'workingTreeDirty': bool(git('status', '--porcelain')),
+        'argv': [Path(sys.executable).name, *sys.orig_argv[1:]] if hasattr(sys, 'orig_argv') else sys.argv,
+        'skipBuild': args.skip_build,
+    }
     if not args.skip_build:
         subprocess.run(['./gradlew', 'bootJar', '-q'], cwd=REPO, check=True)
     # 실행 중 다른 빌드가 jar 를 바꾸지 않게 복사본으로 돈다
     jar_dir = Path(tempfile.mkdtemp(prefix='pro75-jar-', dir=args.tmp))
     jar = jar_dir / JAR.name
     shutil.copy2(JAR, jar)
+    provenance['jarSha256'] = hashlib.sha256(jar.read_bytes()).hexdigest()
     try:
-        verdicts = {n: run_one(n, args, jar) for n in names}
+        verdicts = {n: run_one(n, args, jar, provenance) for n in names}
     finally:
         shutil.rmtree(jar_dir, ignore_errors=True)
     print(json.dumps(verdicts), flush=True)
