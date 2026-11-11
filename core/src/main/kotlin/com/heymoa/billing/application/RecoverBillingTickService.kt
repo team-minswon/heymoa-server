@@ -3,12 +3,15 @@ package com.heymoa.billing.application
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 
 /**
  * 복구 tick. 리스가 지난 ISSUING·PROCESSING 과 다시 볼 때가 된 ISSUE_UNKNOWN·UNKNOWN 을 집는다. 승인은 조회부터 하고, 재전송은 기한
- * 안에서 같은 키로만 한다. 리스 만료는 실패 확정이 아니다. **TX 를 열지 않는다.** [now] 는 시험이 시각을 앞당겨 보려고 넘긴다.
+ * 안에서 같은 키로만 한다. 리스 만료는 실패 확정이 아니다. 이미 보낸 승인은 집행 대상이 아니어도 조회로 확정한다.
+ * **트랜잭션 밖에서만 부른다**([RunBillingTickService] 와 같은 이유).
  */
 @Service
 class RecoverBillingTickService(
@@ -21,13 +24,24 @@ class RecoverBillingTickService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    operator fun invoke(now: Instant = clock.instant()): Int {
-        val leaseUntil = now + properties.lease
-        val issued = setups.claimRecoverable(now, leaseUntil, properties.claimBatchSize)
-            .count { runCatching { issue.issue(it, now) }.onFailure { e -> failed("setupId", it.id, e) }.isSuccess }
-        val recovered = attempts.claimRecoverable(now, leaseUntil, properties.claimBatchSize)
+    /** 시험이 리스·기한을 앞당겨 보려고 [now] 만큼 옮긴 시계로 돈다. 시계는 그 뒤에도 흐른다. */
+    operator fun invoke(now: Instant): Int = invoke(Clock.offset(clock, Duration.between(clock.instant(), now)))
+
+    operator fun invoke(clock: Clock = this.clock): Int {
+        check(!TransactionSynchronizationManager.isActualTransactionActive()) { "결제 복구 tick 은 트랜잭션 밖에서 불러야 합니다" }
+        val enforced = properties.enforcedWorkspaceIds
+        val issueAt = clock.instant()
+        val issued = setups.claimRecoverable(issueAt, issueAt + properties.lease, properties.claimBatchSize, enforced)
+            .count { runCatching { issue.issue(it, clock) }.onFailure { e -> failed("setupId", it.id, e) }.isSuccess }
+        val recoverAt = clock.instant()
+        val recovered = attempts.claimRecoverable(
+            recoverAt,
+            recoverAt + properties.lease,
+            properties.claimBatchSize,
+            enforced,
+        )
             .count {
-                runCatching { charge.recover(it, now) }.onFailure { e -> failed("attemptId", it.id, e) }.isSuccess
+                runCatching { charge.recover(it, clock) }.onFailure { e -> failed("attemptId", it.id, e) }.isSuccess
             }
         if (issued + recovered > 0) log.info("결제 복구 tick 완료: setupCount={}, attemptCount={}", issued, recovered)
         return issued + recovered

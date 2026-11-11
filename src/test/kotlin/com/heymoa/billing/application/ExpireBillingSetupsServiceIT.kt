@@ -6,6 +6,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.time.Duration
@@ -20,6 +21,9 @@ class ExpireBillingSetupsServiceIT(
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() = pg.reset()
+
+    @AfterEach
+    fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
     fun `만료 sweep 은 시작 전 등록만 닫고 발급을 시작한 등록은 건드리지 않는다`() {

@@ -25,8 +25,12 @@ import com.heymoa.shared.domain.BillingProvider
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
+import org.springframework.transaction.support.TransactionSynchronizationManager
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -36,10 +40,17 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 시험용 FAKE PG. 메모리 장부가 **요청 수**와 **승인 효과 수**를 따로 센다 — 응답을 잃은 요청을 같은 키로 다시 보내도 효과는 하나여야 한다.
+ * 효과는 **전송된 요청의 (orderId, 멱등키, 금액)** 으로 묶는다. 같은 주문이라도 멱등키나 금액이 다르면 새 효과로 세어, 재전송이 키·본문을
+ * 바꾸는 결함이 효과 수로 드러난다. 보낸 요청은 [sentCharges] 에 그대로 남는다.
  * 결과는 주문별 스크립트다: 주문이 처음 올 때 [nextCharge] 대기열의 앞을 꺼내 그 주문에 묶는다(비면 승인). 같은 주문의 재전송·조회는
- * 묶인 결과를 따른다. 실제 PG 의 재시도 계약을 증명하지 않는다.
+ * 묶인 결과를 따른다. 「승인은 있지만 조회에 아직 안 보인다」는 장부를 지우지 않고 [lookupVisible] 로 만든다. 실제 PG 의 재시도 계약을
+ * 증명하지 않는다.
  *
- * 공유 컨텍스트에 한 벌만 올린다([AbstractIntegrationTest] 의 `@Import`). 쓰는 시험은 `@BeforeEach` 에서 [reset] 한다.
+ * 발급·승인·조회는 **트랜잭션 밖에서만** 불려야 한다. 안에서 불리면 예외를 던지고 [verifyNoCallInTransaction] 이 실패한다 — tick 이
+ * 실패를 삼켜 로그로만 남기므로 예외만으로는 시험이 빨개지지 않는다.
+ *
+ * 공유 컨텍스트에 한 벌만 올린다([AbstractIntegrationTest] 의 `@Import`). 쓰는 시험은 `@BeforeEach` 에서 [reset] 하고 `@AfterEach` 에서
+ * [verifyNoCallInTransaction] 한다.
  */
 class ScriptedBillingProvider : BillingProviderPort {
     enum class Charge {
@@ -71,8 +82,21 @@ class ScriptedBillingProvider : BillingProviderPort {
     val chargeRequests = AtomicInteger()
     val findRequests = AtomicInteger()
 
-    /** 주문별 승인 효과. 크기가 실제 승인 수다. */
-    val approvals = ConcurrentHashMap<String, ChargeApproved>()
+    /** 승인 효과. 크기가 실제 승인 수다. */
+    val approvals = ConcurrentHashMap<Effect, ChargeApproved>()
+
+    /** 전송된 승인 요청. 재전송이 같은 키·같은 본문인지는 DB 가 아니라 여기서 본다. */
+    val sentCharges = ConcurrentLinkedQueue<ChargeRequest>()
+
+    /** false 면 효과는 남기되 조회는 NotFound 다(PG 가 아직 승인을 못 보여 준다). */
+    @Volatile
+    var lookupVisible = true
+
+    /** 조회가 불릴 때마다 돈다. 조회하는 사이 시계가 흐르는 것을 시험이 만든다. */
+    @Volatile
+    var onFindCharge: () -> Unit = {}
+
+    private val callsInTransaction = ConcurrentLinkedQueue<String>()
 
     private val nextCharges = ConcurrentLinkedQueue<Charge>()
     private val nextIssues = ConcurrentLinkedQueue<Issue>()
@@ -95,12 +119,19 @@ class ScriptedBillingProvider : BillingProviderPort {
 
     fun release() = released.countDown()
 
+    fun verifyNoCallInTransaction() =
+        check(callsInTransaction.isEmpty()) { "PG 를 트랜잭션 안에서 불렀습니다: ${callsInTransaction.toList()}" }
+
     fun reset() {
         retryWindow = Duration.ofDays(14)
         issueRequests.set(0)
         chargeRequests.set(0)
         findRequests.set(0)
         approvals.clear()
+        sentCharges.clear()
+        lookupVisible = true
+        onFindCharge = {}
+        callsInTransaction.clear()
         nextCharges.clear()
         nextIssues.clear()
         chargeByOrder.clear()
@@ -119,6 +150,7 @@ class ScriptedBillingProvider : BillingProviderPort {
     )
 
     override fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult {
+        outsideTransaction("issueBillingKey")
         issueRequests.incrementAndGet()
         return when (nextIssues.poll() ?: Issue.ISSUE) {
             Issue.ISSUE -> {
@@ -141,7 +173,9 @@ class ScriptedBillingProvider : BillingProviderPort {
     }
 
     override fun charge(request: ChargeRequest): ChargeResult {
+        outsideTransaction("charge")
         chargeRequests.incrementAndGet()
+        sentCharges += request
         val script = chargeByOrder.computeIfAbsent(request.orderId) { nextCharges.poll() ?: Charge.APPROVE }
         val call = callsByOrder.computeIfAbsent(request.orderId) { AtomicInteger() }.incrementAndGet()
         return when (script) {
@@ -169,8 +203,10 @@ class ScriptedBillingProvider : BillingProviderPort {
     }
 
     override fun findCharge(request: FindChargeRequest): ChargeLookupResult {
+        outsideTransaction("findCharge")
         findRequests.incrementAndGet()
-        approvals[request.orderId]?.let { return it }
+        onFindCharge()
+        if (lookupVisible) approvals.entries.firstOrNull { it.key.orderId == request.orderId }?.let { return it.value }
         return if (chargeByOrder[request.orderId] == Charge.DECLINE) {
             ChargeDeclined("REJECT_CARD_PAYMENT")
         } else {
@@ -183,9 +219,27 @@ class ScriptedBillingProvider : BillingProviderPort {
     override fun findCancel(request: FindCancelRequest): CancelLookupResult =
         throw UnsupportedOperationException("환불은 다음 묶음입니다")
 
-    private fun effect(request: ChargeRequest): ChargeApproved = approvals.computeIfAbsent(request.orderId) {
-        ChargeApproved("pay-${request.orderId}", Instant.now(), request.amountKrw)
+    private fun effect(request: ChargeRequest): ChargeApproved =
+        approvals.computeIfAbsent(Effect(request.orderId, request.idempotencyKey, request.amountKrw)) {
+            ChargeApproved("pay-" + UUID.randomUUID(), Instant.now(), request.amountKrw)
+        }
+
+    private fun outsideTransaction(call: String) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) return
+        callsInTransaction += call
+        error("PG 호출 $call 이 트랜잭션 안에서 불렸습니다")
     }
+
+    data class Effect(val orderId: String, val idempotencyKey: String, val amountKrw: Long)
+}
+
+/** 시험이 tick 도중에 앞당길 수 있는 시계. */
+class SteppedClock(@Volatile var now: Instant) : Clock() {
+    override fun instant(): Instant = now
+
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId): Clock = this
 }
 
 /** 시험이 집행 대상 공간을 더한다. 운영 기본값처럼 비어 시작한다. */
@@ -194,6 +248,10 @@ class EnforcedBillingWorkspaces {
 
     fun enforce(workspaceId: String) {
         ids += workspaceId
+    }
+
+    fun release(workspaceId: String) {
+        ids -= workspaceId
     }
 }
 

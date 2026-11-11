@@ -7,10 +7,13 @@ import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
+import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
+import com.heymoa.support.billing.SteppedClock
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -28,10 +31,14 @@ class RecoverBillingTickServiceIT(
     private val attempts: PaymentAttemptRepository,
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
+    private val enforced: EnforcedBillingWorkspaces,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() = pg.reset()
+
+    @AfterEach
+    fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
     fun `응답을 잃은 승인은 UNKNOWN 동안 재결제·새 구매를 막고 복구 tick 이 조회로 승인을 반영한다`() {
@@ -133,18 +140,69 @@ class RecoverBillingTickServiceIT(
         scenario.completed(team)
         val start = Instant.now()
         runBillingTickService(start)
-        val before = onlyAttempt()
-        // 조회가 승인을 못 보는 경우(PG 가 아직 못 봤다)를 만들려고 효과를 지운다
-        pg.approvals.clear()
+        // 승인 효과는 PG 에 있지만 조회에는 아직 안 보인다
+        pg.lookupVisible = false
 
         recoverBillingTickService(start + Duration.ofMinutes(5))
 
-        val after = onlyAttempt()
-        assertThat(after.status).isEqualTo(AttemptStatus.SUCCEEDED)
-        assertThat(after.orderId).isEqualTo(before.orderId)
-        assertThat(after.idempotencyKey).isEqualTo(before.idempotencyKey)
-        assertThat(pg.chargeRequests.get()).isEqualTo(2)
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
+        // DB 에 남은 키가 아니라 실제로 보낸 두 요청이 같은 주문·같은 키·같은 금액인지 본다
+        assertThat(pg.sentCharges).hasSize(2)
+        assertThat(pg.sentCharges.map { Triple(it.orderId, it.idempotencyKey, it.amountKrw) }.distinct()).hasSize(1)
+        assertThat(pg.approvals).hasSize(1)
         assertThat(count("billing_payment_attempts")).isEqualTo(1)
+    }
+
+    @Test
+    fun `집행 대상에서 빠진 공간이라도 이미 보낸 승인은 조회로 확정하고 다시 보내지는 않는다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.LOSE_RESPONSE)
+        scenario.completed(team)
+        val start = Instant.now()
+        runBillingTickService(start)
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
+        enforced.release(team.workspaceId)
+
+        recoverBillingTickService(start + Duration.ofMinutes(5))
+
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+        assertThat(count("billing_entitlement_grants")).isEqualTo(1)
+    }
+
+    @Test
+    fun `집행 대상에서 빠진 공간의 조회 NotFound 는 기한 안이어도 다시 보내지 않고 UNKNOWN 으로 둔다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
+        scenario.completed(team)
+        val start = Instant.now()
+        runBillingTickService(start)
+        enforced.release(team.workspaceId)
+
+        recoverBillingTickService(start + Duration.ofMinutes(5))
+
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+        assertThat(pg.findRequests.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `조회하는 사이 재전송 기한이 지나면 tick 시작 시각이 기한 안이었어도 승인을 다시 보내지 않는다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
+        scenario.completed(team)
+        val start = Instant.now()
+        runBillingTickService(start)
+        val deadline = requireNotNull(onlyAttempt().mutationRetryDeadline)
+        val clock = SteppedClock(deadline - Duration.ofSeconds(1))
+        // 조회가 오래 걸려 돌아왔을 때는 이미 기한이 지났다
+        pg.onFindCharge = { clock.now = deadline + Duration.ofSeconds(1) }
+
+        recoverBillingTickService(clock)
+
+        assertThat(pg.findRequests.get()).isEqualTo(1)
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
     }
 
     private fun onlyAttempt(): PaymentAttempt = requireNotNull(

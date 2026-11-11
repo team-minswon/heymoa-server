@@ -11,6 +11,7 @@ import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -23,6 +24,9 @@ class ReceiveBillingCallbackServiceIT(
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() = pg.reset()
+
+    @AfterEach
+    fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
     fun `위조한 state 는 등록을 찾지 못한 것으로 거절한다`() {

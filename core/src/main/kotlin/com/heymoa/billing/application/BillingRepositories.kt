@@ -18,8 +18,14 @@ import java.time.Instant
  * - `save` 는 **그 자리에서 flush 한다.** 부분 UNIQUE(OPEN cycle·효과 슬롯·진행 중 등록·명령 키) 위반이 부르는 쪽의 `catch` 안에서
  *   올라와야 하고(`DbConstraint.violates`), 확정 실패 UPDATE 가 새 시도 INSERT 보다 먼저 나가야 한다.
  * - 잠금 순서는 contract.md 「잠금 순서」다. 명령: workspace → root → cycle → attempt. 결과: root → cycle → attempt → grant.
+ * - `…ForUpdate` 는 **잠근 뒤의 DB 상태**를 돌려준다. 같은 TX 가 잠그기 전에 같은 행을 읽었어도 그 스냅샷이 아니다.
+ *   잠그기 전에 root 를 찾을 때는 엔티티를 올리지 않는 식별자 조회(`findRefById`·`findSubscriptionIdById`)를 쓴다.
  * - `claim*` 은 그 자체가 짧은 claim TX 다(`FOR UPDATE SKIP LOCKED` 로 집고 세대를 올리고 리스를 건 뒤 커밋). 외부 호출은 그 뒤에 한다.
+ *   집행 대상([enforcedWorkspaceIds]) 밖 공간의 행은 **아직 보내지 않은 것**을 집지 않는다. 이미 보낸 승인의 조회 복구만 집행과 무관하다.
  */
+
+/** 승인 시도가 속한 root·cycle. 결과 TX 가 잠그기 전에 읽는 값이라 엔티티가 아니다. */
+data class AttemptRef(val subscriptionId: String, val cycleId: String)
 
 interface SubscriptionRepository {
     fun save(subscription: Subscription): Subscription
@@ -60,6 +66,8 @@ interface PaymentAttemptRepository {
 
     fun findById(id: String): PaymentAttempt?
 
+    fun findRefById(id: String): AttemptRef?
+
     /** 결과 TX 가 잠그고 `claimGeneration`·상태를 보고 반영 여부를 정한다. */
     fun findByIdForUpdate(id: String): PaymentAttempt?
 
@@ -69,11 +77,19 @@ interface PaymentAttemptRepository {
     /** 새 구매·갱신 가드. PENDING·PROCESSING·UNKNOWN 이거나 수동 확인이 걸린 시도가 있는가. */
     fun existsUnsettledBySubscriptionId(subscriptionId: String): Boolean
 
-    /** 실행 tick. 예정 시각이 된 PENDING 을 집어 PROCESSING·세대+1·리스로 바꿔 돌려준다. */
-    fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<PaymentAttempt>
+    /** 실행 tick. 집행 대상 공간의, 예정 시각이 된 PENDING 을 집어 PROCESSING·세대+1·리스로 바꿔 돌려준다. */
+    fun claimDue(now: Instant, leaseUntil: Instant, limit: Int, enforcedWorkspaceIds: Set<String>): List<PaymentAttempt>
 
-    /** 복구 tick. 리스가 지난 PROCESSING 과 예정 시각이 된 UNKNOWN 을 집는다(UNKNOWN → PROCESSING). 조회로 확정한다. */
-    fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<PaymentAttempt>
+    /**
+     * 복구 tick. 리스가 지난 PROCESSING 과 예정 시각이 된 UNKNOWN 을 집는다(UNKNOWN → PROCESSING). 조회로 확정한다.
+     * 이미 보낸 시도는 집행 대상이 아니어도 집는다 — 돈이 나갔을 수 있다.
+     */
+    fun claimRecoverable(
+        now: Instant,
+        leaseUntil: Instant,
+        limit: Int,
+        enforcedWorkspaceIds: Set<String>,
+    ): List<PaymentAttempt>
 }
 
 interface PaymentMethodRepository {
@@ -95,6 +111,8 @@ interface SetupRepository {
 
     fun findById(id: String): Setup?
 
+    fun findSubscriptionIdById(id: String): String?
+
     fun findByIdForUpdate(id: String): Setup?
 
     /** 공개 callback 이 root 없이 찾는다. */
@@ -102,11 +120,14 @@ interface SetupRepository {
 
     fun findInProgressBySubscriptionId(subscriptionId: String): Setup?
 
-    /** 실행 tick. 예정 시각이 된 발급 대기 ISSUING(리스 없음)을 집는다. */
-    fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<Setup>
+    /** 실행 tick. 집행 대상 공간의, 예정 시각이 된 발급 대기 ISSUING(리스 없음)을 집는다. */
+    fun claimDue(now: Instant, leaseUntil: Instant, limit: Int, enforcedWorkspaceIds: Set<String>): List<Setup>
 
-    /** 복구 tick. 리스가 지난 ISSUING 과 예정 시각이 된 ISSUE_UNKNOWN 을 집는다. 상태는 그대로다. */
-    fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<Setup>
+    /**
+     * 복구 tick. 집행 대상 공간의, 리스가 지난 ISSUING 과 예정 시각이 된 ISSUE_UNKNOWN 을 집는다. 상태는 그대로다.
+     * 발급은 조회가 없어 복구가 곧 재전송이므로 집행 밖이면 집지 않는다.
+     */
+    fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int, enforcedWorkspaceIds: Set<String>): List<Setup>
 
     /** 만료 sweep 후보. 시작 전(CREATED·AUTHORIZED)이고 만료 시각이 지난 것의 id 다. 닫기는 행마다 잠그고 다시 본다. */
     fun findExpiredBeforeStartIds(now: Instant, limit: Int): List<String>

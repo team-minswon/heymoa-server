@@ -36,9 +36,10 @@ class ApplyChargeResultHandler(
 
     fun apply(attemptId: String, claimGeneration: Long, result: ChargeLookupResult, now: Instant) {
         transactionTemplate.executeWithoutResult {
-            val peek = attempts.findById(attemptId) ?: return@executeWithoutResult
-            val root = requireNotNull(subscriptions.findByIdForUpdate(peek.subscriptionId))
-            val cycle = requireNotNull(cycles.findByIdForUpdate(peek.cycleId))
+            // root 를 잠그기 전에는 시도 엔티티를 올리지 않는다 — 판단은 잠근 뒤 처음 읽은 상태로만 한다
+            val ref = attempts.findRefById(attemptId) ?: return@executeWithoutResult
+            val root = requireNotNull(subscriptions.findByIdForUpdate(ref.subscriptionId))
+            val cycle = requireNotNull(cycles.findByIdForUpdate(ref.cycleId))
             val attempt = requireNotNull(attempts.findByIdForUpdate(attemptId))
             when (result) {
                 is ChargeApproved -> approved(root, cycle, attempt, result, now)

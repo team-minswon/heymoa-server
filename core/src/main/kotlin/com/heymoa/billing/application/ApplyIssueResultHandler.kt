@@ -39,7 +39,8 @@ class ApplyIssueResultHandler(
 
     fun apply(setupId: String, claimGeneration: Long, result: IssueBillingKeyResult, now: Instant) {
         transactionTemplate.executeWithoutResult {
-            val subscriptionId = setups.findById(setupId)?.subscriptionId ?: return@executeWithoutResult
+            // root 를 잠그기 전에는 등록 엔티티를 올리지 않는다 — 판단은 잠근 뒤 처음 읽은 상태로만 한다
+            val subscriptionId = setups.findSubscriptionIdById(setupId) ?: return@executeWithoutResult
             val root = requireNotNull(subscriptions.findByIdForUpdate(subscriptionId))
             val setup = requireNotNull(setups.findByIdForUpdate(setupId))
             if (setup.status != SetupStatus.ISSUING && setup.status != SetupStatus.ISSUE_UNKNOWN) {

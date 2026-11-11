@@ -14,6 +14,7 @@ import com.heymoa.workspace.application.DeleteWorkspaceService
 import com.heymoa.workspace.application.LeaveWorkspaceService
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -37,6 +38,9 @@ class HaltBillingOnResponsibleLeftIT(
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() = pg.reset()
+
+    @AfterEach
+    fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
     fun `담당자가 나간 것이 승인 결과보다 먼저 커밋되면 지급 없이 승인 사실과 수동 확인만 남는다`() {

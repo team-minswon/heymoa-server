@@ -10,30 +10,50 @@ import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
-import com.heymoa.support.concurrent.runConcurrently
+import com.heymoa.support.concurrent.awaitLockWaiters
+import com.heymoa.support.concurrent.backendPid
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.support.TransactionTemplate
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class CreateBillingSetupServiceIT(
     private val createBillingSetupService: CreateBillingSetupService,
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
     private val jdbcTemplate: JdbcTemplate,
+    private val transactionTemplate: TransactionTemplate,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() = pg.reset()
+
+    @AfterEach
+    fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
     fun `두 ADMIN 이 다른 requestKey 로 동시에 열면 진행 중 등록은 하나이고 늦은 쪽은 팀의 처리 중을 받는다`() {
         val team = scenario.team(admins = 2)
 
-        val results = runConcurrently(
-            { scenario.create(team, team.adminIds[0]) },
-            { scenario.create(team, team.adminIds[1]) },
-        )
+        // 둘 다 workspace 잠금 뒤에 줄 선 것을 DB 로 확인한 뒤 놓는다 — 시작선만 맞추면 순차로 끝나도 통과한다
+        val pool = Executors.newFixedThreadPool(2)
+        val results = try {
+            val waiting = transactionTemplate.execute {
+                jdbcTemplate.queryForList("SELECT id FROM workspaces WHERE id = ? FOR UPDATE", team.workspaceId)
+                val calls = team.adminIds.map { admin ->
+                    pool.submit<Result<Any>> { runCatching { scenario.create(team, admin) } }
+                }
+                awaitLockWaiters(jdbcTemplate, backendPid(jdbcTemplate), count = 2)
+                calls
+            }
+            requireNotNull(waiting).map { it.get(10, TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdownNow()
+        }
 
         assertThat(results.count { it.isSuccess }).isEqualTo(1)
         assertThat(

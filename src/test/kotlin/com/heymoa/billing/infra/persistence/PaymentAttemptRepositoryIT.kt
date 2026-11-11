@@ -50,7 +50,15 @@ class PaymentAttemptRepositoryIT(
         val method = billing.method(root)
         val first = billing.attempt(cycle, method, attemptNumber = 1)
         val now = Instant.now()
-        val claimed = attempts.claimDue(now.plusSeconds(1), now.plusSeconds(60), 10).single { it.id == first.id }
+        val claimed = attempts.claimDue(
+            now.plusSeconds(1),
+            now.plusSeconds(60),
+            10,
+            setOf(root.subscription.workspaceId),
+        ).single {
+            it.id ==
+                first.id
+        }
         attempts.save(claimed.apply { fail("CARD_DECLINED", now) })
 
         val second = billing.attempt(cycle, method, attemptNumber = 2)
@@ -106,7 +114,7 @@ class PaymentAttemptRepositoryIT(
         try {
             val first = executor.submit<List<String?>> {
                 inTx {
-                    attempts.claimDue(now, leaseUntil, 10).map { it.id }.also {
+                    attempts.claimDue(now, leaseUntil, 10, setOf(root.subscription.workspaceId)).map { it.id }.also {
                         firstClaimed.countDown()
                         secondDone.await(5, TimeUnit.SECONDS)
                     }
@@ -114,7 +122,9 @@ class PaymentAttemptRepositoryIT(
             }
             assertThat(firstClaimed.await(5, TimeUnit.SECONDS)).isTrue()
             val second = executor.submit<List<String?>> {
-                inTx { attempts.claimDue(now, leaseUntil, 10).map { it.id } }.also { secondDone.countDown() }
+                inTx {
+                    attempts.claimDue(now, leaseUntil, 10, setOf(root.subscription.workspaceId)).map { it.id }
+                }.also { secondDone.countDown() }
             }
 
             assertThat(second.get(5, TimeUnit.SECONDS)).isEmpty()
@@ -127,8 +137,8 @@ class PaymentAttemptRepositoryIT(
         assertThat(claimed.status).isEqualTo(AttemptStatus.PROCESSING)
         assertThat(claimed.claimGeneration).isEqualTo(1)
         // 리스가 살아 있는 동안에는 실행·복구 어느 쪽도 다시 집지 않는다
-        assertThat(attempts.claimDue(now, leaseUntil, 10)).isEmpty()
-        assertThat(attempts.claimRecoverable(now, leaseUntil, 10)).isEmpty()
+        assertThat(attempts.claimDue(now, leaseUntil, 10, setOf(root.subscription.workspaceId))).isEmpty()
+        assertThat(attempts.claimRecoverable(now, leaseUntil, 10, setOf(root.subscription.workspaceId))).isEmpty()
     }
 
     @Test
@@ -139,11 +149,21 @@ class PaymentAttemptRepositoryIT(
         val otherRoot = billing.root()
         val unknown = billing.attempt(billing.cycle(otherRoot), billing.method(otherRoot))
         val now = Instant.now().plusSeconds(1)
-        attempts.claimDue(now, now.plusSeconds(10), 10)
+        attempts.claimDue(
+            now,
+            now.plusSeconds(10),
+            10,
+            setOf(root.subscription.workspaceId, otherRoot.subscription.workspaceId),
+        )
         val claimedUnknown = requireNotNull(attempts.findById(requireNotNull(unknown.id)))
         attempts.save(claimedUnknown.apply { markUnknown(now.plusSeconds(5), "TIMEOUT") })
 
-        val recovered = attempts.claimRecoverable(now.plusSeconds(30), now.plusSeconds(90), 10)
+        val recovered = attempts.claimRecoverable(
+            now.plusSeconds(30),
+            now.plusSeconds(90),
+            10,
+            setOf(root.subscription.workspaceId, otherRoot.subscription.workspaceId),
+        )
 
         assertThat(recovered.map { it.id }).containsExactlyInAnyOrder(stale.id, unknown.id)
         assertThat(recovered).allSatisfy {

@@ -1,5 +1,6 @@
 package com.heymoa.billing.infra.persistence
 
+import com.heymoa.billing.application.AttemptRef
 import com.heymoa.billing.domain.BillingOperation
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.MethodStatus
@@ -49,6 +50,12 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
     @Query("select a from PaymentAttemptEntity a where a.id = :id")
     fun findByIdForUpdate(@Param("id") id: String): PaymentAttemptEntity?
 
+    @Query(
+        "select new com.heymoa.billing.application.AttemptRef(a.subscriptionId, a.cycleId) " +
+            "from PaymentAttemptEntity a where a.id = :id",
+    )
+    fun findRefById(@Param("id") id: String): AttemptRef?
+
     fun findAllByCycleIdOrderByAttemptNumber(cycleId: String): List<PaymentAttemptEntity>
 
     @Query(
@@ -62,18 +69,26 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
     )
     fun existsUnsettled(@Param("subscriptionId") subscriptionId: String): Boolean
 
-    /** **`SKIP LOCKED` 가 있어야** 두 작업자가 같은 시도를 안 집는다. 집힌 행은 다른 작업자에게 안 보이고 건너뛴다. */
+    /**
+     * **`SKIP LOCKED` 가 있어야** 두 작업자가 같은 시도를 안 집는다. 집힌 행은 다른 작업자에게 안 보이고 건너뛴다.
+     * 집행 밖 공간은 `EXISTS` 로 거른다 — 조인하면 `FOR UPDATE` 가 root 행까지 잠가 결과 TX 와 엉킨다.
+     */
     @Query(
         value = """
-            SELECT id FROM billing_payment_attempts
-             WHERE status = 'PENDING' AND next_attempt_at <= :now
-             ORDER BY next_attempt_at, id
+            SELECT a.id FROM billing_payment_attempts a
+             WHERE a.status = 'PENDING' AND a.next_attempt_at <= :now
+               AND EXISTS (SELECT 1 FROM billing_subscriptions s WHERE s.id = a.subscription_id AND s.workspace_id IN (:enforced))
+             ORDER BY a.next_attempt_at, a.id
              LIMIT :limit
                FOR UPDATE SKIP LOCKED
         """,
         nativeQuery = true,
     )
-    fun lockDueIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<String>
+    fun lockDueIds(
+        @Param("now") now: Instant,
+        @Param("limit") limit: Int,
+        @Param("enforced") enforced: Collection<String>,
+    ): List<String>
 
     /**
      * 리스가 지난 PROCESSING 은 그 작업자가 죽었거나 늦은 것이고, UNKNOWN 은 조회할 때가 된 것이다. 둘 다 **조회로** 확정한다 —
@@ -81,16 +96,21 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
      */
     @Query(
         value = """
-            SELECT id FROM billing_payment_attempts
-             WHERE (status = 'PROCESSING' AND lease_until < :now)
-                OR (status = 'UNKNOWN' AND next_attempt_at <= :now)
-             ORDER BY id
+            SELECT a.id FROM billing_payment_attempts a
+             WHERE ((a.status = 'PROCESSING' AND a.lease_until < :now)
+                    OR (a.status = 'UNKNOWN' AND a.next_attempt_at <= :now))
+               AND (a.first_dispatched_at IS NOT NULL OR EXISTS (SELECT 1 FROM billing_subscriptions s WHERE s.id = a.subscription_id AND s.workspace_id IN (:enforced)))
+             ORDER BY a.id
              LIMIT :limit
                FOR UPDATE SKIP LOCKED
         """,
         nativeQuery = true,
     )
-    fun lockRecoverableIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<String>
+    fun lockRecoverableIds(
+        @Param("now") now: Instant,
+        @Param("limit") limit: Int,
+        @Param("enforced") enforced: Collection<String>,
+    ): List<String>
 }
 
 interface PaymentMethodJpaRepository : JpaRepository<PaymentMethodEntity, String> {
@@ -114,6 +134,9 @@ interface SetupJpaRepository : JpaRepository<SetupEntity, String> {
     @Query("select s from SetupEntity s where s.id = :id")
     fun findByIdForUpdate(@Param("id") id: String): SetupEntity?
 
+    @Query("select s.subscriptionId from SetupEntity s where s.id = :id")
+    fun findSubscriptionIdById(@Param("id") id: String): String?
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from SetupEntity s where s.stateDigest = :stateDigest")
     fun findByStateDigestForUpdate(@Param("stateDigest") stateDigest: ByteArray): SetupEntity?
@@ -122,30 +145,40 @@ interface SetupJpaRepository : JpaRepository<SetupEntity, String> {
 
     @Query(
         value = """
-            SELECT id FROM billing_setups
-             WHERE status = 'ISSUING' AND lease_until IS NULL AND next_attempt_at <= :now
-             ORDER BY next_attempt_at, id
+            SELECT u.id FROM billing_setups u
+             WHERE u.status = 'ISSUING' AND u.lease_until IS NULL AND u.next_attempt_at <= :now
+               AND EXISTS (SELECT 1 FROM billing_subscriptions s WHERE s.id = u.subscription_id AND s.workspace_id IN (:enforced))
+             ORDER BY u.next_attempt_at, u.id
              LIMIT :limit
                FOR UPDATE SKIP LOCKED
         """,
         nativeQuery = true,
     )
-    fun lockDueIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<String>
+    fun lockDueIds(
+        @Param("now") now: Instant,
+        @Param("limit") limit: Int,
+        @Param("enforced") enforced: Collection<String>,
+    ): List<String>
 
     /** ISSUE_UNKNOWN 은 집어도 상태가 그대로라 리스로 두 번 집지 않게 막는다. */
     @Query(
         value = """
-            SELECT id FROM billing_setups
-             WHERE (status = 'ISSUING' AND lease_until < :now)
-                OR (status = 'ISSUE_UNKNOWN' AND next_attempt_at <= :now
-                    AND (lease_until IS NULL OR lease_until < :now))
-             ORDER BY id
+            SELECT u.id FROM billing_setups u
+             WHERE ((u.status = 'ISSUING' AND u.lease_until < :now)
+                    OR (u.status = 'ISSUE_UNKNOWN' AND u.next_attempt_at <= :now
+                        AND (u.lease_until IS NULL OR u.lease_until < :now)))
+               AND EXISTS (SELECT 1 FROM billing_subscriptions s WHERE s.id = u.subscription_id AND s.workspace_id IN (:enforced))
+             ORDER BY u.id
              LIMIT :limit
                FOR UPDATE SKIP LOCKED
         """,
         nativeQuery = true,
     )
-    fun lockRecoverableIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<String>
+    fun lockRecoverableIds(
+        @Param("now") now: Instant,
+        @Param("limit") limit: Int,
+        @Param("enforced") enforced: Collection<String>,
+    ): List<String>
 
     @Query(
         value = """

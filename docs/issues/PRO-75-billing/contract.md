@@ -27,6 +27,10 @@
 | 공간 삭제의 청구 중단은 담당자일 때 | 삭제는 멤버 전원 이탈이라 담당자 판정이 무의미 | `WORKSPACE_DELETED` 는 담당자와 무관하게 첫 이벤트에서 세대+1·갱신 중단·새 권한 금지 (APP-1556) |
 | PG 포트 계약(17) | 등록 시작 파라미터를 만들 자리가 없음 | `BillingProviderPort.startRegistration`(외부 호출 없이 조립)과 `requestContractVersion`(기본 `{provider}-v1`) 추가 (APP-1556) |
 | test 프로필 fake 어댑터 | 시험 PG 대역과 운영 FAKE 어댑터가 같은 provider 로 겹침 | test yml 의 `billing.fake.enabled` 를 false 로. 시험은 `support/billing/ScriptedBillingProvider` 한 벌 (APP-1556) |
+| 집행 목록은 구매·한도 집행 범위 | 목록에서 빠진 공간의 대기 행을 worker 가 계속 실행했음 | 아직 PG 로 보내지 않은 발급·승인은 집행 대상일 때만 집는다(상태는 그대로 보류, 다시 넣으면 이어 감). 이미 보낸 승인의 조회·결과 반영은 집행과 무관하게 계속하고, 재전송은 집행 대상일 때만 (APP-1556, codex 1회차 4번) |
+| 재전송 판정 시각 | tick 시작 시각으로 판정해 조회 뒤 기한 밖 재전송이 가능했음 | 전송 기록 TX 안에서 잠근 행의 기한·지금 정책·`Clock` 의 현재 시각으로 다시 본다 (APP-1556, codex 1회차 2번) |
+| 실패 cycle 의 상품·동의 조건 변경(19) | complete 가 contractId 만 비교해 옛 금액 cycle 을 재사용했음 | plan snapshot 이 다르면 확정 실패만 있고 미정산·수동 확인·승인이 없을 때만 ABANDONED 로 닫고 새 cycle. 아니면 `BILLING_STATE_CHANGED` (APP-1556, codex 1회차 3번) |
+| tick 은 TX 밖 | 상위 TX 안에서 불리면 claim·HTTP·결과가 한 TX 가 됨 | Run·Recover·Expire 진입에서 활성 TX 면 `IllegalStateException`. 시험 PG 대역은 TX 안 호출을 실패로 센다 (APP-1556, codex 1회차 7번) |
 
 ## 패키지와 규칙
 
@@ -55,6 +59,12 @@
 - 이탈 구독자: 이미 workspace 가 잠긴 TX 안에서 subscription 을 잠근다(명령과 같은 순서).
 - 외부 HTTP 는 어떤 TX·행 잠금 안에서도 하지 않는다. `claim TX(상태→PROCESSING, claim_generation+1, lease_until) → HTTP → 결과 TX(claim_generation 일치 확인)`.
 - 결과 TX 는 claim_generation 이 달라도 **PG 가 확정한 사실(승인·거절)** 은 버리지 않는다. 이미 같은 사실이 반영됐으면 무효과로 끝낸다.
+- `…ForUpdate` 저장소는 잠근 뒤의 DB 상태를 돌려준다(이미 관리 중인 엔티티는 다시 읽는다). 결과 TX 는 root 를 잠그기 전에 엔티티를 올리지 않고 식별자만 읽는다 (APP-1556, codex 1회차 1번).
+
+### DB 가 강제하는 것 / 서비스 잠금이 강제하는 것
+
+- DB: 상태 값·짝 열의 동시 존재와 순서(CHECK), 같은 root·같은 계약(복합 FK), root 당 OPEN cycle·cycle 당 효과 슬롯·진행 중 등록 하나(부분 UNIQUE), PAID grant 의 출처 시도가 같은 root 의 시도일 것(FK).
+- 서비스(결과 TX 의 root → cycle → attempt 잠금): PAID grant 의 출처 시도가 **SUCCEEDED 일 것**, SUCCEEDED 가 역행하지 않을 것(도메인 전이표). 다른 표를 읽는 CHECK·트리거는 두지 않는다 — codex 1회차 6번은 이 범위로 기각.
 
 ## PG 포트
 
@@ -114,3 +124,5 @@
 - 토스 테스트 키 보유 여부 미확인. 없으면 실제 E2E 는 미실행으로 남긴다.
 - 페이플 재전송 보장·callback 서버 검증 계약 미확인 → 금전 재전송 비활성, method 활성화 경로 닫음.
 - fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
+- `ApplyChargeResultHandler` 는 현재 PURCHASE 전용이다 — 승인 시각으로 첫 기간을 잡고 ACTIVE·PAST_DUE root 는 `already_active` 로 보상 대상으로 돌린다. 갱신(APP-1559)을 연결할 때 RENEWAL 의 예정 기간·상태 전이를 분리해야 한다 (codex 1회차 10번, 보류).
+- 집행 목록이 비면 claim SQL 에 빈 문자열 하나를 넣어 `IN ()` 을 피한다. 목록이 커지면 배열 인자로 바꾼다.

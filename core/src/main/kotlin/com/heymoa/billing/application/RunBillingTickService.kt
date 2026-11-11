@@ -3,13 +3,17 @@ package com.heymoa.billing.application
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 
 /**
  * 실행 tick. 예정 시각이 된 발급 대기 setup 을 발급하고, 그다음 PENDING 승인 시도를 실행한다 — 같은 tick 에서 발급 결과가 만든 첫 승인까지
- * 이어진다. 조회·complete 재호출은 실행을 트리거하지 않고 이 tick 만이 한다. **TX 를 열지 않는다**(claim·결과는 각자 짧은 TX).
- * [now] 는 시험이 리스·기한을 앞당겨 보려고 넘긴다. 처리한 건수를 돌려준다.
+ * 이어진다. 조회·complete 재호출은 실행을 트리거하지 않고 이 tick 만이 한다. 집행 대상 공간의 것만 집는다.
+ *
+ * **트랜잭션 밖에서만 부른다**(claim·결과는 각자 짧은 TX). 상위 TX 가 있으면 claim·PG 호출·결과가 한 TX 에 묶여 HTTP 동안 잠금을 쥐므로
+ * 시작하지 않고 거절한다. 시각은 처리하는 자리마다 [Clock] 에서 다시 읽는다. 처리한 건수를 돌려준다.
  */
 @Service
 class RunBillingTickService(
@@ -22,12 +26,20 @@ class RunBillingTickService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    operator fun invoke(now: Instant = clock.instant()): Int {
-        val leaseUntil = now + properties.lease
-        val issued = setups.claimDue(now, leaseUntil, properties.claimBatchSize)
-            .count { runCatching { issue.issue(it, now) }.onFailure { e -> failed("setupId", it.id, e) }.isSuccess }
-        val charged = attempts.claimDue(now, leaseUntil, properties.claimBatchSize)
-            .count { runCatching { charge.charge(it, now) }.onFailure { e -> failed("attemptId", it.id, e) }.isSuccess }
+    /** 시험이 리스·기한을 앞당겨 보려고 [now] 만큼 옮긴 시계로 돈다. 시계는 그 뒤에도 흐른다. */
+    operator fun invoke(now: Instant): Int = invoke(Clock.offset(clock, Duration.between(clock.instant(), now)))
+
+    operator fun invoke(clock: Clock = this.clock): Int {
+        check(!TransactionSynchronizationManager.isActualTransactionActive()) { "결제 실행 tick 은 트랜잭션 밖에서 불러야 합니다" }
+        val enforced = properties.enforcedWorkspaceIds
+        val issueAt = clock.instant()
+        val issued = setups.claimDue(issueAt, issueAt + properties.lease, properties.claimBatchSize, enforced)
+            .count { runCatching { issue.issue(it, clock) }.onFailure { e -> failed("setupId", it.id, e) }.isSuccess }
+        val chargeAt = clock.instant()
+        val charged = attempts.claimDue(chargeAt, chargeAt + properties.lease, properties.claimBatchSize, enforced)
+            .count {
+                runCatching { charge.charge(it, clock) }.onFailure { e -> failed("attemptId", it.id, e) }.isSuccess
+            }
         if (issued + charged > 0) log.info("결제 실행 tick 완료: setupCount={}, attemptCount={}", issued, charged)
         return issued + charged
     }

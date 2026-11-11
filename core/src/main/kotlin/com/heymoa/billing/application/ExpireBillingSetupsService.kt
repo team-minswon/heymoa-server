@@ -3,6 +3,7 @@ package com.heymoa.billing.application
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Instant
@@ -21,6 +22,8 @@ class ExpireBillingSetupsService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     operator fun invoke(now: Instant = clock.instant()): Int {
+        // 행마다 짧은 TX 로 닫는다. 상위 TX 가 있으면 전부 한 TX 가 되어 complete 와 길게 엉킨다
+        check(!TransactionSynchronizationManager.isActualTransactionActive()) { "결제 등록 만료 sweep 은 트랜잭션 밖에서 불러야 합니다" }
         val expired = setups.findExpiredBeforeStartIds(now, properties.claimBatchSize).count { id ->
             transactionTemplate.execute {
                 val setup = setups.findByIdForUpdate(id)

@@ -18,6 +18,7 @@ import com.heymoa.workspace.application.dto.CreateWorkspaceCommand
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -42,6 +43,9 @@ class GetWorkspaceBillingServiceIT(
         outboxDrain()
         recordingSender.reset()
     }
+
+    @AfterEach
+    fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
     fun `집행 대상이 아닌 공간은 enforced=false 만 준다`() {

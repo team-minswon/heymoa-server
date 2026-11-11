@@ -2,56 +2,62 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.shared.infra.BillingProperties
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
-import java.time.Instant
+import java.time.Clock
 
 /**
  * 집힌(claim) 승인 시도 하나를 실행하거나 복구한다. **TX 밖에서 부른다.** 「전송 기록 TX → PG 호출 → 결과 TX」로 나눈다.
  *
  * 복구는 먼저 원 주문을 **조회**한다. 승인·거절이면 그대로 반영하고, NotFound·불명이면 재전송 기한 안일 때만 **같은 orderId·같은 멱등키**로
  * 다시 보낸다. 기한 밖이거나 PG 가 재전송을 보장하지 않으면 조회만 반복한다. 새 시도·새 키로 우회하지 않는다.
+ *
+ * 보낼지는 **보내기 직전에** 전송 기록 TX 안에서 잠근 행·지금 시각([clock])으로 다시 본다. 조회·앞선 항목의 HTTP·잠금 대기만큼 tick 시작
+ * 시각은 낡았다. 집행 대상이 아닌 공간에는 보내지 않는다(첫 전송·재전송 모두). 조회와 결과 반영은 집행과 무관하게 한다.
  */
 @Component
 class ChargeAttemptHandler(
     private val attempts: PaymentAttemptRepository,
+    private val subscriptions: SubscriptionRepository,
     private val methods: PaymentMethodRepository,
     private val registry: BillingProviderRegistry,
     private val secrets: BillingSecretPort,
     private val results: ApplyChargeResultHandler,
+    private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
-    fun charge(claimed: PaymentAttempt, now: Instant) = send(claimed, now)
+    fun charge(claimed: PaymentAttempt, clock: Clock) {
+        send(claimed, clock)
+    }
 
-    fun recover(claimed: PaymentAttempt, now: Instant) {
+    fun recover(claimed: PaymentAttempt, clock: Clock) {
         // 집고 나서 전송 기록 전에 죽었다. 아직 한 번도 안 보냈으니 첫 전송이다
-        if (claimed.firstDispatchedAt == null) return send(claimed, now)
+        if (claimed.firstDispatchedAt == null) return charge(claimed, clock)
         val port = registry.portFor(claimed.scope)
         val found = port.findCharge(FindChargeRequest(claimed.scope, claimed.orderId, claimed.paymentKey))
-        val resend = found !is ChargeApproved && found !is ChargeDeclined &&
-            port.retryPolicy(claimed.scope).mayResend(claimed.firstDispatchedAt, claimed.mutationRetryDeadline, now)
-        if (resend) {
-            send(
-                claimed,
-                now,
-            )
-        } else {
-            results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, now)
+        if (found is ChargeApproved || found is ChargeDeclined || !send(claimed, clock)) {
+            results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, clock.instant())
         }
     }
 
-    private fun send(claimed: PaymentAttempt, now: Instant) {
+    /** 보냈거나 다른 작업자가 다시 집었으면 true. 집행 범위·재전송 기한·정책이 막아 보내지 않았으면 false 다. */
+    private fun send(claimed: PaymentAttempt, clock: Clock): Boolean {
         val attemptId = requireNotNull(claimed.id)
         val port = registry.portFor(claimed.scope)
         val policy = port.retryPolicy(claimed.scope)
+        var blocked = false
         val dispatched = transactionTemplate.execute {
-            attempts.findByIdForUpdate(attemptId)
+            val attempt = attempts.findByIdForUpdate(attemptId)
                 ?.takeIf { it.claimGeneration == claimed.claimGeneration && it.status == AttemptStatus.PROCESSING }
-                ?.let { attempt ->
-                    attempt.recordDispatch(now, policy.deadlineFor(now))
-                    attempts.save(attempt)
-                }
-        } ?: return // 다른 작업자가 다시 집었다
+                ?: return@execute null // 다른 작업자가 다시 집었다
+            val now = clock.instant()
+            blocked = !enforced(attempt) ||
+                !policy.mayResend(attempt.firstDispatchedAt, attempt.mutationRetryDeadline, now)
+            if (blocked) return@execute null
+            attempt.recordDispatch(now, policy.deadlineFor(now))
+            attempts.save(attempt)
+        } ?: return !blocked
         val method = requireNotNull(methods.findById(dispatched.paymentMethodId))
         val billingKey = checkNotNull(method.billingKeyCiphertext) { "폐기된 수단으로 청구할 수 없습니다: methodId=${method.id}" }
         val result = port.charge(
@@ -70,6 +76,10 @@ class ChargeAttemptHandler(
             is ChargeDeclined -> result
             is ChargeUnknown -> result
         }
-        results.apply(attemptId, claimed.claimGeneration, lookup, now)
+        results.apply(attemptId, claimed.claimGeneration, lookup, clock.instant())
+        return true
     }
+
+    private fun enforced(attempt: PaymentAttempt): Boolean =
+        properties.enforces(requireNotNull(subscriptions.findById(attempt.subscriptionId)).workspaceId)
 }
