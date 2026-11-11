@@ -175,6 +175,7 @@ class InquiryAnsweredEmailContent(private val templateEngine: SpringTemplateEngi
                     FeedbackKind.QUESTION -> "사용 문의"
                     FeedbackKind.SUGGESTION -> "기능 제안"
                     FeedbackKind.OTHER -> "기타"
+                    FeedbackKind.BILLING -> "결제·환불"
                 }
             },
         )
@@ -194,6 +195,7 @@ class InquiryAnsweredEmailContent(private val templateEngine: SpringTemplateEngi
                     FeedbackKind.QUESTION -> "Question"
                     FeedbackKind.SUGGESTION -> "Feature request"
                     FeedbackKind.OTHER -> "Other"
+                    FeedbackKind.BILLING -> "Billing & refunds"
                 }
             },
         )

@@ -193,7 +193,7 @@ class ExposedEnumContractTest {
         assertThat(names<WorkspaceInvitationStatus>())
             .containsExactly("PENDING", "ACCEPTED", "DECLINED", "CANCELED", "EXPIRED")
         // APP-1174: 문의 종류 — 웹의 분류 타일과 짝
-        assertThat(names<FeedbackKind>()).containsExactly("INCIDENT", "QUESTION", "SUGGESTION", "OTHER")
+        assertThat(names<FeedbackKind>()).containsExactly("INCIDENT", "QUESTION", "SUGGESTION", "OTHER", "BILLING")
         // APP-1562: 녹음 사용량 기간의 종류 — FREE 는 달력월 한도, PAID 는 무제한
         assertThat(names<UsagePeriodKind>()).containsExactly("FREE", "PAID")
         // APP-1276: 필수 동의 문서 — 웹의 로그인 동의 체크박스와 짝
