@@ -39,8 +39,14 @@ interface RecordingUsagePort {
      */
     fun settle(sessionId: String, projectId: String, audioSamples: Long, closed: Boolean)
 
-    /** 집행 대상 공간의 프로젝트인지. 목록이 비면(운영 기본) 조회 없이 false 다. 노트 삭제가 세션·오디오를 읽기 전에 거른다. */
-    fun enforcesProject(projectId: String): Boolean
+    /** 집행 목록이 비어 있지 않은지. 비면(운영 기본) 사용 기록 행이 생기지 않으니 노트 삭제가 세션·오디오를 읽기 전에 거른다(조회 없음). */
+    fun tracksUsage(): Boolean
+
+    /**
+     * 이 세션의 사용 기록 행이 있는지. 목록이 비면 조회 없이 false 다. 지금 집행 대상인지는 보지 않는다 — 집행 목록에서 뺀 공간의 남은 예약도
+     * [settle] 처럼 정산·해제해야, 같은 달에 다시 집행 대상이 될 때 고아 예약이 한도를 깎지 않는다.
+     */
+    fun hasUsage(sessionId: String): Boolean
 
     /** 세션이 닫힐 때 남은 예약을 푼다. 집행 목록이 비면 [settle] 과 같이 사용량 표에 닿지 않는다. 이미 정산했거나 행이 없으면 할 일이 없다. 늦은 봉인이 와도 [settle] 이 실제 길이를 센다. */
     fun release(sessionId: String)

@@ -30,7 +30,8 @@ class RecordingUsageHandlerTest :
             handler.settle("S", "P", 1_000, closed = true)
             handler.release("S")
             handler.prepare("W", java.time.Instant.EPOCH) shouldBe null
-            handler.enforcesProject("P") shouldBe false
+            handler.tracksUsage() shouldBe false
+            handler.hasUsage("S") shouldBe false
 
             confirmVerified(usage, subscriptions, grants, projects)
         }

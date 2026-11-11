@@ -227,10 +227,32 @@ class RecordingUsageCloseHandlerIT(
 
         deleteNote(f.userId, f.noteId)
 
-        assertThat(usage.enforcesProject(f.projectId)).isFalse()
         assertThat(count("select count(*) from billing_usage_sessions")).isZero()
         assertThat(count("select count(*) from billing_usage_periods")).isZero()
         assertThat(count("select count(*) from billing_subscriptions")).isZero()
+    }
+
+    /**
+     * codex 리뷰 3회차 5번. 예약이 있던 공간을 집행 목록에서 뺀 뒤 노트를 지우면 예약이 RESERVED 로 남아, 같은 달에 다시 넣으면 그 고아
+     * 예약이 한도를 깎았다. 삭제도 봉인과 같은 규칙(목록이 비어 있지 않으면 사용 기록 행이 있는 세션만 정산)을 따른다. 목록이 완전히
+     * 비면 SQL 0 이라 예약이 남으므로, 다른 공간 하나를 집행 대상으로 둬 목록을 비우지 않는다.
+     */
+    @Test
+    fun `예약한 뒤 집행 목록에서 빼고 노트를 지우면 예약이 풀리고 저장된 소리만 센다`() {
+        val f = enforcedNote()
+        val sessionId = startOn(f)
+        record(f, sessionId)
+        assertThat(session(sessionId).status).isEqualTo("RESERVED")
+        enforced.enforce(OTHER_WORKSPACE)
+        enforced.release(f.workspaceId)
+        try {
+            deleteNote(f.userId, f.noteId)
+        } finally {
+            enforced.release(OTHER_WORKSPACE)
+        }
+
+        assertThat(period(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
+        assertThat(session(sessionId)).isEqualTo(SessionRow(FIFTY_SECONDS, 0, "SETTLED"))
     }
 
     // ── 준비 ──────────────────────────────────────────────
@@ -315,5 +337,6 @@ class RecordingUsageCloseHandlerIT(
         private const val PER_SECOND = 16_000L
         private const val FIFTY_SECONDS = 50 * PER_SECOND
         private const val TWO_MINUTES = 120 * PER_SECOND
+        private const val OTHER_WORKSPACE = "0OTHERWORKSPC"
     }
 }

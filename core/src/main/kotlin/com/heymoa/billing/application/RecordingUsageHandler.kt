@@ -108,10 +108,10 @@ class RecordingUsageHandler(
         )
     }
 
-    override fun enforcesProject(projectId: String): Boolean {
-        if (properties.enforcedWorkspaceIds.isEmpty()) return false
-        return projectReader.findById(projectId)?.workspaceId?.let(properties::enforces) ?: false
-    }
+    override fun tracksUsage(): Boolean = properties.enforcedWorkspaceIds.isNotEmpty()
+
+    override fun hasUsage(sessionId: String): Boolean =
+        tracksUsage() && usage.findUsagePeriodIdOfSession(sessionId) != null
 
     @Transactional(propagation = Propagation.MANDATORY)
     override fun release(sessionId: String) {
