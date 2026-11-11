@@ -67,8 +67,8 @@ class ReceiveBillingCallbackService(
         val fingerprint = secrets.digest("$authKey\u0000$customerKey")
         when (setup.status) {
             SetupStatus.CREATED -> {
-                // authKey 는 발급이 끝나거나 등록이 닫히면 지운다. 그 전까지 등록 만료 시각까지만 보관한다
-                setup.authorize(secrets.encrypt(SecretText(authKey)), setup.expiresAt, fingerprint)
+                // authKey 는 발급이 끝나거나 등록이 닫히면 지운다
+                setup.authorize(secrets.encrypt(SecretText(authKey)), fingerprint)
                 setups.save(setup)
                 log.info("결제 카드 인증 수신 완료: setupId={}", setup.id)
             }

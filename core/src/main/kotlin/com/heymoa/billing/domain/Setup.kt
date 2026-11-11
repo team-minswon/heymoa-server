@@ -25,7 +25,6 @@ class Setup private constructor(
     status: SetupStatus,
     callbackFingerprint: ByteArray?,
     authKeyCiphertext: ByteArray?,
-    authKeyRetainUntil: Instant?,
     issueIdempotencyKey: String?,
     firstDispatchedAt: Instant?,
     mutationRetryDeadline: Instant?,
@@ -44,8 +43,6 @@ class Setup private constructor(
     var callbackFingerprint: ByteArray? = callbackFingerprint
         private set
     var authKeyCiphertext: ByteArray? = authKeyCiphertext
-        private set
-    var authKeyRetainUntil: Instant? = authKeyRetainUntil
         private set
     var issueIdempotencyKey: String? = issueIdempotencyKey
         private set
@@ -74,10 +71,9 @@ class Setup private constructor(
     }
 
     /** PG 인증 콜백을 받았다. 같은 setup 의 콜백을 다른 결과로 덮지 않으므로 CREATED 에서만 온다. */
-    fun authorize(authKeyCiphertext: ByteArray?, retainUntil: Instant?, callbackFingerprint: ByteArray) {
+    fun authorize(authKeyCiphertext: ByteArray?, callbackFingerprint: ByteArray) {
         moveTo(SetupStatus.AUTHORIZED)
         this.authKeyCiphertext = authKeyCiphertext
-        authKeyRetainUntil = retainUntil
         this.callbackFingerprint = callbackFingerprint
     }
 
@@ -195,7 +191,6 @@ class Setup private constructor(
             status = SetupStatus.CREATED,
             callbackFingerprint = null,
             authKeyCiphertext = null,
-            authKeyRetainUntil = null,
             issueIdempotencyKey = null,
             firstDispatchedAt = null,
             mutationRetryDeadline = null,
@@ -224,7 +219,6 @@ class Setup private constructor(
             status: SetupStatus,
             callbackFingerprint: ByteArray?,
             authKeyCiphertext: ByteArray?,
-            authKeyRetainUntil: Instant?,
             issueIdempotencyKey: String?,
             firstDispatchedAt: Instant?,
             mutationRetryDeadline: Instant?,
@@ -238,7 +232,7 @@ class Setup private constructor(
         ): Setup = Setup(
             id, subscriptionId, contractId, actorUserId, purpose, stateDigest, providerCustomerKey, expiresAt,
             chargeGenerationSnapshot, requestContractVersion, plan, purchaseCycleId, status, callbackFingerprint,
-            authKeyCiphertext, authKeyRetainUntil, issueIdempotencyKey, firstDispatchedAt, mutationRetryDeadline,
+            authKeyCiphertext, issueIdempotencyKey, firstDispatchedAt, mutationRetryDeadline,
             issuedMethodId, issuedAt, claimGeneration, leaseUntil, nextAttemptAt, failureCode, createdAt,
         )
     }

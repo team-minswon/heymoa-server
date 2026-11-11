@@ -37,7 +37,7 @@ class SetupRepositoryIT(private val setups: SetupRepository, private val billing
         val cycle = billing.cycle(issuingRoot)
         val issuing = setups.save(
             billing.setup(issuingRoot, expiresAt = now.minusSeconds(1)).apply {
-                authorize(byteArrayOf(1), null, byteArrayOf(2))
+                authorize(byteArrayOf(1), byteArrayOf(2))
                 requestIssue(requireNotNull(cycle.id), now)
             },
         )

@@ -75,10 +75,6 @@ class SetupEntity private constructor(
     var authKeyCiphertext: ByteArray? = null
         protected set
 
-    @Column
-    var authKeyRetainUntil: Instant? = null
-        protected set
-
     @Column(length = 300)
     var issueIdempotencyKey: String? = null
         protected set
@@ -120,7 +116,6 @@ class SetupEntity private constructor(
         status = model.status
         callbackFingerprint = model.callbackFingerprint
         authKeyCiphertext = model.authKeyCiphertext
-        authKeyRetainUntil = model.authKeyRetainUntil
         issueIdempotencyKey = model.issueIdempotencyKey
         firstDispatchedAt = model.firstDispatchedAt
         mutationRetryDeadline = model.mutationRetryDeadline
@@ -148,7 +143,6 @@ class SetupEntity private constructor(
         status = status,
         callbackFingerprint = callbackFingerprint,
         authKeyCiphertext = authKeyCiphertext,
-        authKeyRetainUntil = authKeyRetainUntil,
         issueIdempotencyKey = issueIdempotencyKey,
         firstDispatchedAt = firstDispatchedAt,
         mutationRetryDeadline = mutationRetryDeadline,

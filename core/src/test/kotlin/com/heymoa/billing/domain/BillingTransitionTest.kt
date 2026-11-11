@@ -81,7 +81,7 @@ class BillingTransitionTest :
             it("시작 전에만 취소된다") {
                 setup().apply { cancel("USER_CANCELED") }.status shouldBe SetupStatus.CANCELED
                 val issuing = setup().apply {
-                    authorize(byteArrayOf(1), now, byteArrayOf(2))
+                    authorize(byteArrayOf(1), byteArrayOf(2))
                     requestIssue("0CYCLE0000001", now)
                 }
 

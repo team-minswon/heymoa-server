@@ -166,7 +166,6 @@ CREATE TABLE billing_setups
   mutation_retry_deadline    TIMESTAMPTZ,
   request_contract_version   VARCHAR(40) NOT NULL,
   auth_key_ciphertext        BYTEA,
-  auth_key_retain_until      TIMESTAMPTZ,
   expires_at                 TIMESTAMPTZ NOT NULL,
   issued_method_id           VARCHAR(13),
   issued_at                  TIMESTAMPTZ,
