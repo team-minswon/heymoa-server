@@ -9,7 +9,10 @@ import com.heymoa.support.fixture.BillingFixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
@@ -17,7 +20,19 @@ class CycleRepositoryIT(
     private val cycles: CycleRepository,
     private val billing: BillingFixtures,
     private val transactionTemplate: TransactionTemplate,
+    private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
+    @ParameterizedTest
+    @ValueSource(strings = ["period_start", "period_end", "scheduled_period_start", "scheduled_period_end"])
+    fun `기간 짝의 한쪽만 채운 cycle 은 DB 가 거절한다`(column: String) {
+        val cycle = billing.cycle(billing.root())
+
+        // 「둘 다 NULL 이거나 start < end」 꼴은 한쪽이 NULL 이면 UNKNOWN 이라 통과했다
+        assertThatThrownBy { jdbcTemplate.update("UPDATE billing_cycles SET $column = now() WHERE id = ?", cycle.id) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+            .rootCause().hasMessageContaining("ck_billing_cycles_")
+    }
+
     @Test
     fun `root 당 OPEN cycle 은 하나라 둘째 OPEN 을 DB 가 거절한다`() {
         val root = billing.root()
