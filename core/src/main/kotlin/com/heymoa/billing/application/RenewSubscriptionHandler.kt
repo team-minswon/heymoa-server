@@ -3,6 +3,7 @@ package com.heymoa.billing.application
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.EntitlementGrant
+import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
@@ -103,13 +104,21 @@ class RenewSubscriptionHandler(
     } ?: false
 
     /**
-     * 미납 유예가 끝났다. 갱신 cycle 에 확정 실패만 있으면 ABANDONED 로 닫고 구독을 ENDED/UNPAID 로 둔다(유예 지급은 끝 시각으로 저절로
+     * 미납 유예(그 cycle 의 GRACE 지급 끝)가 끝났다. 갱신 cycle 에 확정 실패만 있으면 ABANDONED 로 닫고 구독을 ENDED/UNPAID 로 둔다(유예 지급은 끝 시각으로 저절로
      * 만료된다). 결과가 정해지지 않은 시도·수동 확인이 있으면 닫지 않고 복구 경로가 확정하기를 기다린다.
      */
     private fun closeUnpaid(root: Subscription, now: Instant): Boolean {
-        val graceEnd = requireNotNull(root.currentPeriod).end + properties.pastDueGrace
+        val subscriptionId = requireNotNull(root.id)
+        val open = cycles.findOpenBySubscriptionIdForUpdate(subscriptionId)
+        // 유예 끝은 그 cycle 에 저장한 GRACE 지급의 끝이다 — 설정이 바뀌어도 권한 만료와 같은 시각에 닫는다
+        val graceEnd = open?.let {
+            grants.findBySource(
+                subscriptionId,
+                GrantSourceKind.GRACE,
+                EntitlementGrant.graceSourceKey(requireNotNull(it.id)),
+            )
+        }?.endsAt ?: (requireNotNull(root.currentPeriod).end + properties.pastDueGrace)
         if (now < graceEnd) return false
-        val open = cycles.findOpenBySubscriptionIdForUpdate(requireNotNull(root.id))
         if (open != null) {
             val tried = attempts.findAllByCycleId(requireNotNull(open.id))
             if (tried.any { it.status != AttemptStatus.FAILED || it.requiresManualReview }) return false

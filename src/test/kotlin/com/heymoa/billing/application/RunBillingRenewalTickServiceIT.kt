@@ -275,6 +275,41 @@ class RunBillingRenewalTickServiceIT(
             .doesNotContain(GrantSourceKind.PAID, GrantSourceKind.GRACE)
     }
 
+    /**
+     * codex 4회차 8번. 유예 끝은 지금 설정값이 아니라 그 갱신 cycle 에 저장된 GRACE 지급의 끝이다. 설정을 바꿔 띄운 것과 같게, 저장된 지급의
+     * 끝을 설정(7일)과 다르게 둔다 — 짧으면 그 시각에 닫고, 길면 설정 7일이 지나도 지급이 끝날 때까지 닫지 않는다.
+     */
+    @Test
+    fun `미납 유예 종료는 설정값이 아니라 그 cycle 에 저장된 GRACE 지급의 끝으로 판단한다`() {
+        val shorter = pastDue(scenario.team(), grace = Duration.ofDays(1))
+        val longer = pastDue(scenario.team(), grace = Duration.ofDays(10))
+
+        runBillingRenewalTickService(shorter.second + Duration.ofDays(1))
+        assertThat(requireNotNull(subscriptions.findById(shorter.first)).status).isEqualTo(SubscriptionStatus.ENDED)
+
+        runBillingRenewalTickService(longer.second + GRACE)
+        assertThat(requireNotNull(subscriptions.findById(longer.first)).status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        runBillingRenewalTickService(longer.second + Duration.ofDays(10))
+        assertThat(requireNotNull(subscriptions.findById(longer.first)).status).isEqualTo(SubscriptionStatus.ENDED)
+    }
+
+    /** 갱신 거절로 PAST_DUE 를 만들고 그 cycle 의 GRACE 지급 끝을 기간 끝 + [grace] 로 바꾼다. (root id, 기간 끝)을 돌려준다. */
+    private fun pastDue(team: BillingScenario.Team, grace: Duration): Pair<String, Instant> {
+        val root = purchased(team)
+        val subscriptionId = requireNotNull(root.id)
+        val end = requireNotNull(root.currentPeriod).end
+        pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
+        runBillingRenewalTickService(end)
+        runBillingTickService(end + TICK)
+        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        jdbcTemplate.update(
+            "UPDATE billing_entitlement_grants SET ends_at = ? WHERE subscription_id = ? AND source_kind = 'GRACE'",
+            Timestamp.from(end + grace),
+            subscriptionId,
+        )
+        return subscriptionId to end
+    }
+
     @Test
     fun `결과 불명 갱신은 유예가 지나도 닫지 않고 복구 조회로 승인되면 예정 기간으로 이어진다`() {
         val team = scenario.team()
