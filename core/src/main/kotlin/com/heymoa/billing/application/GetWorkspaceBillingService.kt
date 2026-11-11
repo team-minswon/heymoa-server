@@ -8,8 +8,11 @@ import com.heymoa.billing.application.dto.WorkspaceBillingResult
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.domain.GrantSourceKind
+import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.billing.domain.PaymentMethod
 import com.heymoa.billing.domain.PlanSnapshot
 import com.heymoa.billing.domain.SetupStatus
+import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.shared.infra.BillingProperties
@@ -18,6 +21,7 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Instant
 
 /**
  * 공간 요금제 조회(멤버 누구나). 집행 대상이 아니면 `enforced=false` 만 준다. root 가 없으면 FREE 로 답하고 **만들지 않는다**.
@@ -58,6 +62,8 @@ class GetWorkspaceBillingService(
         val method = subscriptionId?.let(methods::findActiveBySubscriptionId)
         val unsettled = subscriptionId?.let(attempts::existsUnsettledBySubscriptionId) ?: false
         val status = root?.status ?: SubscriptionStatus.FREE
+        val currentPayment = root?.currentPaidCycleId?.let(attempts::findAllByCycleId)
+            ?.singleOrNull { it.status == AttemptStatus.SUCCEEDED }
 
         val actions = if (!isAdmin) {
             emptyList()
@@ -81,6 +87,7 @@ class GetWorkspaceBillingService(
                         if (paid == null && (status == SubscriptionStatus.FREE || status == SubscriptionStatus.ENDED)) {
                             add(BillingAction.START_PURCHASE)
                         }
+                        addAll(afterPurchaseActions(root, method, currentPayment, userId, now))
                     }
                 }
             }
@@ -131,11 +138,44 @@ class GetWorkspaceBillingService(
                     methodVersion = method?.methodVersion,
                     maskedCard = method?.maskedCard,
                     methodPayerIsMe = method?.payerUserId == userId,
+                    currentPaymentId = currentPayment?.id,
+                    methodId = method?.id,
                 )
             } else {
                 null
             },
         )
+    }
+
+    /**
+     * 구매 이후 명령(APP-1559). 화면 분기용이고 서버가 명령마다 다시 검사한다 — 환불의 사용량 조건은 여기서 보지 않는다(명령이 409
+     * `BILLING_REFUND_NOT_ALLOWED` 로 답한다).
+     */
+    private fun afterPurchaseActions(
+        root: Subscription?,
+        method: PaymentMethod?,
+        currentPayment: PaymentAttempt?,
+        userId: String,
+        now: Instant,
+    ): List<BillingAction> = buildList {
+        if (root == null) return@buildList
+        val inPeriod = root.status == SubscriptionStatus.ACTIVE && !root.renewalDueAt(now)
+        val live = (root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd) ||
+            root.status == SubscriptionStatus.PAST_DUE
+        if (inPeriod && !root.cancelAtPeriodEnd) add(BillingAction.CANCEL_SUBSCRIPTION)
+        if (inPeriod && root.cancelAtPeriodEnd && root.acceptNewGrants && method?.payerUserId == userId) {
+            add(BillingAction.RESUME_SUBSCRIPTION)
+        }
+        if (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE) {
+            add(BillingAction.CHANGE_CARD)
+        }
+        val paidAt = currentPayment?.completedAt
+        if (paidAt != null && now < paidAt + properties.refund.window &&
+            refunds.findEffectSlotByAttemptId(requireNotNull(currentPayment.id)) == null
+        ) {
+            add(BillingAction.REQUEST_REFUND)
+        }
+        if (method != null && method.keyDeletionRequestedAt == null && !live) add(BillingAction.DELETE_PAYMENT_METHOD)
     }
 
     companion object {

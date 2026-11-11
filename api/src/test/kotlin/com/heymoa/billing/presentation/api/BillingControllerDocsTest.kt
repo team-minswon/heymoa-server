@@ -780,6 +780,23 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         ),
         fieldWithPath("data.detail.methodPayerIsMe").description("결제 수단의 결제자가 나인가. 재결제는 결제자 본인만 한다")
             .docsField(JsonFieldType.BOOLEAN, example = true),
+        fieldWithPath("data.detail.currentPaymentId")
+            .description("지금 유료 기간의 결제(환불 요청의 paymentId). 없으면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                example = ATTEMPT_ID,
+            ),
+        fieldWithPath("data.detail.methodId").description("ACTIVE 결제 수단(수단 삭제의 methodId). 없으면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                example = METHOD_ID,
+            ),
     )
 
     private fun setupCreatedFields(): Array<FieldDescriptor> = arrayOf(
@@ -1095,6 +1112,8 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             methodVersion = 1,
             maskedCard = MaskedCard("11", "1234****5678", "CREDIT"),
             methodPayerIsMe = true,
+            currentPaymentId = ATTEMPT_ID,
+            methodId = METHOD_ID,
         ),
     )
 
@@ -1112,6 +1131,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         const val CYCLE_ID = "0HZX2K7M9Q4B2"
         const val ATTEMPT_ID = "0HZX2K7M9Q4B3"
         const val OTHER_ATTEMPT_ID = "0HZX2K7M9Q4B4"
+        const val METHOD_ID = "0HZX2K7M9Q4B5"
         const val PRODUCT_VERSION = "TEST_MONTHLY_V1"
         const val PLAN_CODE = "PRO"
         const val AGREEMENT_VERSION = "BILLING_TEST_V1"

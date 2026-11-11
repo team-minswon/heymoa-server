@@ -32,6 +32,7 @@ import java.time.Instant
 @Service
 class RequestBillingRefundService(
     private val commandHandler: BillingCommandHandler,
+    private val subscriptions: SubscriptionRepository,
     private val attempts: PaymentAttemptRepository,
     private val refunds: RefundRepository,
     private val grants: EntitlementGrantRepository,
@@ -81,6 +82,10 @@ class RequestBillingRefundService(
             ),
         )
         val refundId = requireNotNull(refund.id)
+        // 환불을 요청하면 미래 갱신을 멈춘다. 환불이 거절돼도 사용자가 요청한 갱신 중단은 남는다(12번 설계 「구매 이후의 명령」)
+        if (root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd) {
+            subscriptions.save(root.apply { scheduleCancel() })
+        }
         commandHandler.record(
             command.userId,
             subscriptionId,

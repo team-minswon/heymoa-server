@@ -147,6 +147,8 @@ data class BillingAdminDetailResponse(
     val methodVersion: Long?,
     val maskedCard: MaskedCardResponse?,
     val methodPayerIsMe: Boolean,
+    val currentPaymentId: String?,
+    val methodId: String?,
 ) {
     companion object {
         fun from(detail: BillingAdminDetail) = BillingAdminDetailResponse(
@@ -157,6 +159,8 @@ data class BillingAdminDetailResponse(
             methodVersion = detail.methodVersion,
             maskedCard = detail.maskedCard?.let(MaskedCardResponse::from),
             methodPayerIsMe = detail.methodPayerIsMe,
+            currentPaymentId = detail.currentPaymentId,
+            methodId = detail.methodId,
         )
     }
 }

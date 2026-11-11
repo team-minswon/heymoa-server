@@ -163,6 +163,15 @@
 - `GET /v1/me/billing/setups/{setupId}` 원 등록자 전용 상태
 - `POST /v1/workspaces/{id}/billing/cycles/{cycleId}/attempts` 확정 거절 뒤 명시적 재결제
 - `GET /v1/billing/returns/success|fail` 공개 callback intake → 303 `{web}/billing/setups/{setupId}`
+- 구독 관리(APP-1559, `BillingSubscriptionController`):
+  - `POST /v1/workspaces/{id}/billing/subscription/cancel` · `…/resume` 본문 `{requestKey, expectedVersion}` → 200 `{subscriptionId, status, cancelAtPeriodEnd, currentPeriod, subscriptionVersion}`. 재개는 결제자 본인만(403)
+  - 카드 변경 시작: 기존 `POST …/billing/setups` 에 `purpose=REPLACE`(새 엔드포인트 없음)
+  - `POST /v1/workspaces/{id}/billing/payments/{paymentId}/refunds` 본문 `{requestKey, amountKrw, expectedVersion}` → 202 `{refundId, paymentId, amountKrw, origin, status}`. 요청 즉시 미래 갱신을 멈춘다(`cancelAtPeriodEnd`, 환불이 거절돼도 유지)
+  - `GET /v1/workspaces/{id}/billing/payments/{paymentId}` 공간 결제 상세(ADMIN). 비멤버 404 `WORKSPACE_NOT_FOUND`, 비ADMIN 403, 다른 공간 결제는 404 `BILLING_PAYMENT_NOT_FOUND`
+  - `GET /v1/me/billing/payments` 내 결제 내역 — 내가 결제자인 수단의 시도만(PENDING 제외, 최신순 100). 멤버십을 보지 않아 나간·지운 공간의 내 결제도 남고(공간 이름 스냅샷) 남의 결제는 같은 공간이어도 안 보인다
+  - `DELETE /v1/workspaces/{id}/billing/payment-methods/{methodId}` → 204. 살아 있는 구독의 카드는 409 `BILLING_METHOD_IN_USE`
+  - 요금제 조회 `allowedActions` 에 `CANCEL_SUBSCRIPTION`·`RESUME_SUBSCRIPTION`·`CHANGE_CARD`·`REQUEST_REFUND`(기간 조건만, 사용량은 명령이 본다)·`DELETE_PAYMENT_METHOD`, ADMIN `detail` 에 `currentPaymentId`·`methodId`
+  - 새 오류 코드: `BILLING_REFUND_NOT_ALLOWED`(409)·`BILLING_METHOD_IN_USE`(409)·`BILLING_PAYMENT_NOT_FOUND`(404). 새 노출 enum 값: `GrantSourceKind.GRACE`, `BillingAction` 다섯, `CycleKind`·`CycleStatus`(결제 상세)
 - 명령은 `requestKey` 를 받는다. 같은 키·같은 본문은 같은 결과, 같은 키·다른 본문은 409 `REQUEST_KEY_CONFLICT`, 확인한 상태가 바뀌었으면 409 `BILLING_STATE_CHANGED`.
 - complete 의 업무 키는 setupId 자체다. 새 requestKey 로도 첫 승인을 복제하지 못한다.
 

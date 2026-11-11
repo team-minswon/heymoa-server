@@ -1,0 +1,108 @@
+package com.heymoa.billing.presentation.api.dto
+
+import com.heymoa.billing.application.dto.BillingPaymentDetail
+import com.heymoa.billing.application.dto.BillingRefundRequested
+import com.heymoa.billing.application.dto.BillingSubscriptionState
+import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.CycleKind
+import com.heymoa.billing.domain.CycleStatus
+import com.heymoa.billing.domain.RefundOrigin
+import com.heymoa.billing.domain.RefundStatus
+import com.heymoa.billing.domain.SubscriptionStatus
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Size
+import java.time.Instant
+
+/** 해지 예약·재개. [expectedVersion] 은 화면이 본 `detail.subscriptionVersion` 이다. */
+data class ChangeBillingSubscriptionRequest(
+    @field:NotBlank @field:Size(max = CreateBillingSetupRequest.MAX_REQUEST_KEY_LENGTH) val requestKey: String,
+    @field:Min(0) val expectedVersion: Long,
+)
+
+/** 전액 환불. 화면이 본 결제 금액·구독 버전을 그대로 보낸다(금액은 검증용이고 환불 금액은 원 결제 금액이다). */
+data class RequestBillingRefundRequest(
+    @field:NotBlank @field:Size(max = CreateBillingSetupRequest.MAX_REQUEST_KEY_LENGTH) val requestKey: String,
+    @field:Min(1) val amountKrw: Long,
+    @field:Min(0) val expectedVersion: Long,
+)
+
+data class BillingSubscriptionStateResponse(
+    val subscriptionId: String,
+    val status: SubscriptionStatus,
+    val cancelAtPeriodEnd: Boolean,
+    val currentPeriod: BillingPeriodResponse?,
+    val subscriptionVersion: Long,
+) {
+    companion object {
+        fun from(state: BillingSubscriptionState) = BillingSubscriptionStateResponse(
+            subscriptionId = state.subscriptionId,
+            status = state.status,
+            cancelAtPeriodEnd = state.cancelAtPeriodEnd,
+            currentPeriod = state.currentPeriod?.let(BillingPeriodResponse::from),
+            subscriptionVersion = state.version,
+        )
+    }
+}
+
+data class BillingRefundResponse(
+    val refundId: String,
+    val paymentId: String,
+    val amountKrw: Long,
+    val origin: RefundOrigin,
+    val status: RefundStatus,
+) {
+    companion object {
+        fun from(result: BillingRefundRequested) = BillingRefundResponse(
+            result.refundId,
+            result.paymentAttemptId,
+            result.amountKrw,
+            result.origin,
+            result.status,
+        )
+    }
+}
+
+data class BillingPaymentResponse(
+    val paymentId: String,
+    val workspaceId: String,
+    val workspaceName: String,
+    val cycleId: String,
+    val kind: CycleKind,
+    val cycleStatus: CycleStatus,
+    val attemptNumber: Int,
+    val status: AttemptStatus,
+    val amountKrw: Long,
+    val currency: String,
+    val period: BillingPeriodResponse?,
+    val completedAt: Instant?,
+    val errorCode: String?,
+    val maskedCard: MaskedCardResponse?,
+    val payerIsMe: Boolean,
+    val refundStatus: RefundStatus?,
+    val refundOrigin: RefundOrigin?,
+) {
+    companion object {
+        fun from(detail: BillingPaymentDetail) = BillingPaymentResponse(
+            paymentId = detail.paymentId,
+            workspaceId = detail.workspaceId,
+            workspaceName = detail.workspaceName,
+            cycleId = detail.cycleId,
+            kind = detail.kind,
+            cycleStatus = detail.cycleStatus,
+            attemptNumber = detail.attemptNumber,
+            status = detail.status,
+            amountKrw = detail.amountKrw,
+            currency = detail.currency,
+            period = detail.period?.let(BillingPeriodResponse::from),
+            completedAt = detail.completedAt,
+            errorCode = detail.errorCode,
+            maskedCard = detail.maskedCard?.let(MaskedCardResponse::from),
+            payerIsMe = detail.payerIsMe,
+            refundStatus = detail.refundStatus,
+            refundOrigin = detail.refundOrigin,
+        )
+    }
+}
+
+data class MyBillingPaymentsResponse(val payments: List<BillingPaymentResponse>)

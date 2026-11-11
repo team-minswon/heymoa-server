@@ -122,6 +122,9 @@ class PaymentAttemptRepositoryImpl(private val jpa: PaymentAttemptJpaRepository,
 
     override fun existsUnsettledBySubscriptionId(subscriptionId: String): Boolean = jpa.existsUnsettled(subscriptionId)
 
+    override fun findAllByPayerUserId(userId: String, limit: Int): List<PaymentAttempt> =
+        jpa.findAllByPayerUserId(userId, limit).map { it.toDomain() }
+
     @Transactional
     override fun claimDue(
         now: Instant,

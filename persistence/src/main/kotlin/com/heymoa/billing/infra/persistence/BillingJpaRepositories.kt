@@ -94,6 +94,18 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
     )
     fun existsUnsettled(@Param("subscriptionId") subscriptionId: String): Boolean
 
+    @Query(
+        value = """
+            SELECT a.* FROM billing_payment_attempts a
+              JOIN billing_payment_methods m ON m.id = a.payment_method_id
+             WHERE m.payer_user_id = :userId AND a.status <> 'PENDING'
+             ORDER BY a.created_at DESC, a.id DESC
+             LIMIT :limit
+        """,
+        nativeQuery = true,
+    )
+    fun findAllByPayerUserId(@Param("userId") userId: String, @Param("limit") limit: Int): List<PaymentAttemptEntity>
+
     /**
      * **`SKIP LOCKED` 가 있어야** 두 작업자가 같은 시도를 안 집는다. 집힌 행은 다른 작업자에게 안 보이고 건너뛴다.
      * 집행 밖 공간은 `EXISTS` 로 거른다 — 조인하면 `FOR UPDATE` 가 root 행까지 잠가 결과 TX 와 엉킨다.

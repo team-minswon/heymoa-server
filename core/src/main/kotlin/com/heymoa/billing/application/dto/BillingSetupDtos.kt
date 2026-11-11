@@ -89,6 +89,13 @@ enum class BillingAction {
     CANCEL_SETUP,
     RETRY_PAYMENT,
     REFRESH_STATUS,
+
+    // 구매 이후(APP-1559)
+    CANCEL_SUBSCRIPTION,
+    RESUME_SUBSCRIPTION,
+    CHANGE_CARD,
+    REQUEST_REFUND,
+    DELETE_PAYMENT_METHOD,
 }
 
 data class BillingAttemptSummary(

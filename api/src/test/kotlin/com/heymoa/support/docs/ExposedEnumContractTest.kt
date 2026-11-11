@@ -25,6 +25,8 @@ import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.SetupProgress
 import com.heymoa.billing.application.dto.SetupStage
 import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.CycleKind
+import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
@@ -310,8 +312,20 @@ class ExposedEnumContractTest {
             "CANCELED",
             "EXPIRED",
         )
-        assertThat(names<BillingAction>())
-            .containsExactly("START_PURCHASE", "CONTINUE_SETUP", "CANCEL_SETUP", "RETRY_PAYMENT", "REFRESH_STATUS")
+        assertThat(names<BillingAction>()).containsExactly(
+            "START_PURCHASE",
+            "CONTINUE_SETUP",
+            "CANCEL_SETUP",
+            "RETRY_PAYMENT",
+            "REFRESH_STATUS",
+            "CANCEL_SUBSCRIPTION",
+            "RESUME_SUBSCRIPTION",
+            "CHANGE_CARD",
+            "REQUEST_REFUND",
+            "DELETE_PAYMENT_METHOD",
+        )
+        assertThat(names<CycleKind>()).containsExactly("PURCHASE", "RENEWAL")
+        assertThat(names<CycleStatus>()).containsExactly("OPEN", "PAID", "ABANDONED", "REFUNDED")
         assertThat(names<RefundStatus>()).containsExactly("PENDING", "PROCESSING", "UNKNOWN", "SUCCEEDED", "FAILED")
         assertThat(names<RefundOrigin>()).containsExactly("USER", "RECONCILIATION", "COMPENSATION")
         assertThat(names<GrantSourceKind>()).containsExactly("FREE", "PAID", "LEGACY_ACCESS", "TEST", "GRACE")

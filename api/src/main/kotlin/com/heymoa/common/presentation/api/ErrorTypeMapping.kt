@@ -36,6 +36,7 @@ import com.heymoa.billing.application.exception.BillingCallbackRejectedException
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingMethodInUseException
 import com.heymoa.billing.application.exception.BillingNotAvailableException
+import com.heymoa.billing.application.exception.BillingPaymentNotFoundException
 import com.heymoa.billing.application.exception.BillingRefundNotAllowedException
 import com.heymoa.billing.application.exception.BillingRequestKeyConflictException
 import com.heymoa.billing.application.exception.BillingSetupNotFoundException
@@ -299,6 +300,8 @@ fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is BillingRefundNotAllowedException -> AppErrorType.BILLING_REFUND_NOT_ALLOWED
 
     is BillingMethodInUseException -> AppErrorType.BILLING_METHOD_IN_USE
+
+    is BillingPaymentNotFoundException -> AppErrorType.BILLING_PAYMENT_NOT_FOUND
 
     is RecordingQuotaExceededException -> AppErrorType.RECORDING_QUOTA_EXCEEDED
 

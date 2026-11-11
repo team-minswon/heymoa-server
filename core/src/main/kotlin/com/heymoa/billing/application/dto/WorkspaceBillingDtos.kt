@@ -2,12 +2,15 @@ package com.heymoa.billing.application.dto
 
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingPeriod
+import com.heymoa.billing.domain.CycleKind
+import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.domain.TestPaymentNotice
+import java.time.Instant
 
 /**
  * 공간 요금제 조회. 집행 대상이 아니면 [enforced]=false 와 공간 id 만 있다. 청구 상세([detail])는 ADMIN 에게만 있다.
@@ -62,6 +65,10 @@ data class BillingAdminDetail(
     val methodVersion: Long?,
     val maskedCard: MaskedCard?,
     val methodPayerIsMe: Boolean,
+    /** 지금 유료 기간의 승인(환불 요청의 paymentId). 없으면 null. */
+    val currentPaymentId: String? = null,
+    /** ACTIVE 결제 수단(수단 삭제의 methodId). 없으면 null. */
+    val methodId: String? = null,
 )
 
 data class RetryBillingPaymentCommand(
@@ -120,3 +127,26 @@ data class BillingRefundRequested(
 )
 
 data class DeleteBillingPaymentMethodCommand(val workspaceId: String, val userId: String, val methodId: String)
+
+/** 결제 한 건(승인 시도)의 상세. 공간 ADMIN 이 보고, 내 결제 내역은 같은 모양을 공간 정보와 함께 쓴다. */
+data class BillingPaymentDetail(
+    val paymentId: String,
+    val workspaceId: String,
+    /** 결제 때의 공간 이름. 공간이 지워져도 남는다. */
+    val workspaceName: String,
+    val cycleId: String,
+    val kind: CycleKind,
+    val cycleStatus: CycleStatus,
+    val attemptNumber: Int,
+    val status: AttemptStatus,
+    val amountKrw: Long,
+    val currency: String,
+    /** 확정한 기간(첫 구매 OPEN 동안은 null)이나 갱신 예정 기간. */
+    val period: BillingPeriod?,
+    val completedAt: Instant?,
+    val errorCode: String?,
+    val maskedCard: MaskedCard?,
+    val payerIsMe: Boolean,
+    val refundStatus: RefundStatus?,
+    val refundOrigin: RefundOrigin?,
+)
