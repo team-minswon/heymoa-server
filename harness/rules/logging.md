@@ -172,6 +172,7 @@ MDC 에 대상 식별자가 있으면 메시지에 그 키를 안 적은 줄도 
 | `OutboundHttpLoggingInterceptor`의 외부 호출 시작·응답 줄 (`INFO`) | 시험 2개가 2줄을 단언합니다. 수정 금지 |
 | `TranscriptionStreamHandler` 로거를 공유하는 5개 분할 클래스의 로거 이름 | 공유 유지 |
 | 알림 규칙 `heymoa error logs` | `ERROR` 줄을 숫자·ID를 `*`로 치환한 메시지로 묶어 알립니다. `ERROR`→`WARN`으로 내리면 알림 대상이 줄고, `ERROR` 문구를 바꾸면 같은 오류가 새 묶음으로 한 번 더 울립니다. `ERROR` 문구는 민감정보·규약 위반일 때만 바꾸고 레벨을 바꾸면 보고합니다 |
+| 로그 메시지 `결제 이상 감지: `(`ERROR`, `WatchBillingHandler`)와 `xxxCount=` 키 13개 | 결제 복구 tick(30초)이 밀린 일·수동 확인 대기·불변식 감사·상품 버전 변경 종료를 세어 하나라도 0 이 아니면 남깁니다(APP-1575). 알림 규칙 `heymoa error logs` 가 이 줄로 사람에게 닿는 것이 목적이라 레벨을 내리지 않습니다. 같은 건수는 인스턴스마다 `billing.watch.repeat-every`(1시간)에 한 번, 건수가 바뀌면 바로입니다. 건수만 싣고 식별자·금액·카드·빌링키는 싣지 않습니다 — 대상 행은 DB 에서 찾습니다 |
 
 ## IP·User-Agent
 

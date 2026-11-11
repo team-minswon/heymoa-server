@@ -36,6 +36,7 @@ data class BillingProperties(
     val tick: Tick = Tick(),
     val fake: Fake = Fake(),
     val refund: Refund = Refund(),
+    val watch: Watch = Watch(),
 ) {
     init {
         require(claimBatchSize > 0 && recoveryClaimLimit > 0) { "billing.claim-batch-size 는 양수여야 합니다: $claimBatchSize" }
@@ -94,6 +95,22 @@ data class BillingProperties(
     data class Refund(val window: Duration = Duration.ofDays(7), val maxUsage: Duration = Duration.ofMinutes(60)) {
         init {
             require(!window.isNegative && !maxUsage.isNegative) { "billing.refund.* 는 음수일 수 없습니다" }
+        }
+    }
+
+    /**
+     * 결제 이상 감시(APP-1575). 예정 시각·리스가 [staleAfter] 넘게 지난 일을 밀린 것으로 센다. 같은 건수의 ERROR 는 인스턴스마다 [repeatEvery] 에
+     * 한 번이다. 상품 버전 변경으로 끝난 구독은 [policyEndedWithin] 안의 것만 센다.
+     */
+    data class Watch(
+        val staleAfter: Duration = Duration.ofMinutes(15),
+        val repeatEvery: Duration = Duration.ofHours(1),
+        val policyEndedWithin: Duration = Duration.ofHours(24),
+    ) {
+        init {
+            require(!staleAfter.isNegative && !staleAfter.isZero && !repeatEvery.isNegative && !policyEndedWithin.isNegative) {
+                "billing.watch.* 는 양수여야 합니다"
+            }
         }
     }
 }
