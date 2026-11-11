@@ -62,7 +62,7 @@
 - attempt: `PENDING → PROCESSING → SUCCEEDED|FAILED|UNKNOWN`, `UNKNOWN → PROCESSING`(조회 복구 claim) `→ SUCCEEDED|FAILED`. UNKNOWN 을 사람이나 TTL 이 FAILED 로 바꾸지 않는다. cycle 당 효과 슬롯(PENDING/PROCESSING/UNKNOWN/SUCCEEDED) 하나.
 - setup: `CREATED → AUTHORIZED → ISSUING → ISSUED`, `ISSUING → ISSUE_UNKNOWN → ISSUED|ISSUE_UNRECOVERABLE`, `CREATED|AUTHORIZED → CANCELED|EXPIRED`, `ISSUING → CANCELED`(한 번도 발급을 보내지 않았고 그 사이 청구가 중단됐을 때만, `CHARGE_HALTED`). ISSUING 이후는 TTL 로 닫지 않는다.
 - method: `CANDIDATE → ACTIVE → RETIRED|REVOKED`. root 당 ACTIVE 하나.
-- refund: `PENDING → PROCESSING → SUCCEEDED|FAILED|UNKNOWN`, `UNKNOWN → PROCESSING`(조회 복구 claim) `→ SUCCEEDED|FAILED`. UNKNOWN 을 FAILED 로 바꾸는 경로 없음. origin USER/RECONCILIATION/COMPENSATION. 승인 한 건당 효과 슬롯(PENDING/PROCESSING/UNKNOWN/SUCCEEDED) 하나(origin 합산, `uq_billing_refunds_effect_slot`). FAILED(PG 확정 거절)는 수동 확인을 세운다.
+- refund: `PENDING → PROCESSING → SUCCEEDED|FAILED|UNKNOWN`, `UNKNOWN → PROCESSING`(조회 복구 claim) `→ SUCCEEDED|FAILED`. UNKNOWN 을 FAILED 로 바꾸는 경로 없음. origin USER/RECONCILIATION/COMPENSATION. 승인 한 건당 효과 슬롯(PENDING/PROCESSING/UNKNOWN/SUCCEEDED) 하나(origin 합산, `uq_billing_refunds_effect_slot`). FAILED(PG 확정 거절)는 수동 확인을 세운다 — 운영자가 `NOT_COMPLETED` 로 끝내면 FAILED 는 효과 슬롯 밖이라 같은 승인에 운영자 환불을 다시 걸 수 있다(APP-1576).
 - grant: `ACTIVE → REVOKED`. 만료는 UPDATE 하지 않고 조회 때 `[starts_at, ends_at)` 로 판정. 출처 FREE/PAID/GRACE(갱신 승인의 결과 대기, APP-1559 — **그 갱신 cycle 이 OPEN 인 동안만 유효**하고 `ends_at` 은 보지 않는다, 2026-11-11). 무기한 지급은 없다(`ends_at` NOT NULL). `LEGACY_ACCESS`·`TEST` 는 web 계약(`entitlement.kind`)에 노출된 값이라 enum 에만 남고 만드는 코드도 DB CHECK 도 없다(APP-1582).
 
 ## 잠금 순서
@@ -127,6 +127,34 @@
 - PG 를 부르지 않고 USER 환불 PENDING(원 attempt·계약·scope·금액 고정, 새 멱등키, reasonCode `USER_REQUESTED`, `requested_by_user_id`=운영자, `reason_note`=사유 — `V20261111_2500`, PG 로 보내지 않는다)과 갱신 중단(`cancelAtPeriodEnd`, 환불이 거절돼도 유지. **대상이 지금 유료 cycle 의 결제일 때만** — 지난 기간 결제의 환불은 그 결제의 지급만 거두고 다음 갱신을 멈추지 않는다)을 한 TX 에 남긴다(취소 의도를 먼저 기록한 뒤 실행). 출처 값은 web 계약에 노출돼 `USER` 그대로다. 로그는 `결제 운영자 환불 접수 완료: userId=…, workspaceId=…, refundId=…, attemptId=…` 한 줄(사유 원문·카드·결제 키 없음). 실행·복구·결과는 COMPENSATION 과 같은 worker(`CancelRefundHandler`·`ApplyRefundResultHandler`)이고, 집행 목록과 상관없이 보낸다(이미 생긴 행을 처리하는 쪽은 목록을 보지 않는다).
 - 성공 TX: refund SUCCEEDED·원 cycle REFUNDED·연결 PAID 지급 REVOKED·**current paid cycle 이 대상과 같고 root 가 ACTIVE 일 때만** root ENDED/REFUNDED. root 를 닫을 때 결과를 기다리는 갱신 cycle 이 열려 있으면 ABANDONED, 그 GRACE 지급도 REVOKED 로 같은 TX 에서 닫는다 — 운영자 환불은 미정산 시도가 있으면 요청이 `BILLING_IN_PROGRESS` 로 먼저 막히지만 외부 전액 취소의 대사(`settleMoney`)는 결과 불명 갱신과 겹칠 수 있다. 갱신 거절로 이미 `ENDED/UNPAID` 인 구독의 이전 결제를 환불하면 지급만 거두고 종료 사유는 그대로다. **C02**: 늦게 온 결과는 이미 반영된 같은 사실이면 무효과라, 그 사이 새로 산 구독의 root·지급을 건드리지 않는다(`RequestOperatorRefundServiceIT`).
 
+## 운영 절차 (APP-1576)
+
+수동 확인이 선 결제는 그 공간의 새 구매·재개·카드 교체를 409 로 막고(해지 예약은 받는다) 감시 ERROR 를 매시간 울린다. 사람이 PG 관리 화면에서 확인한 뒤 아래 명령으로 끝낸다. **이 명령들은 PG 를 부르지 않는다.** web 이 부르지 않아 OpenAPI·web 미러에 없다(동작은 `BillingOperatorControllerApiTest`·`Resolve*ServiceIT`·`AcknowledgeBillingReviewServiceIT`).
+
+- **운영자 계정**: 환경변수 `BILLING_OPERATOR_USER_IDS`(= `billing.operator-user-ids`, 쉼표로 여럿, 사용자 TSID)에 넣고 배포한다. 운영자는 평소 로그인 쿠키(`access_token`)로 부르고, 목록 밖이면 모든 운영 경로가 본문·경로 값과 상관없이 404 `BILLING_PAYMENT_NOT_FOUND` 다.
+- **목록**: `GET /v1/billing/operator/reviews` → `reviews[]` 에 `kind`·`id`·`workspaceId`·`subscriptionId`·`orderId`·`amountKrw`·`status`·`reason`(오류 코드·격리 사유)·`createdAt`·`ageSeconds`. 빌링키·카드·이메일은 없다. 감시 건수와 같은 조건이다.
+- **종류별로 PG 화면에서 볼 것과 명령** (본문은 모두 `reason`(1~500자)·`requestKey` 필수):
+
+| kind | PG 화면에서 | 명령 |
+|---|---|---|
+| `ATTEMPT` | `orderId` 의 승인 여부·금액 | `POST /v1/billing/operator/attempts/{id}/resolution` `{outcome: APPROVED\|NOT_APPROVED, pgTransactionKey}` — APPROVED 는 PG 결제 키 필수. 결과 불명이면 결과 handler 로 반영(지급 또는 보상 환불 / 회차 닫힘·카드 삭제·갱신이면 ENDED/UNPAID·종료 알림). 이미 확정된 시도는 같은 결과(같은 결제 키)일 때만 수동 확인을 끝내고 다르면 409 |
+| `REFUND` | 그 결제의 취소 여부 | `POST /v1/billing/operator/refunds/{id}/resolution` `{outcome: COMPLETED\|NOT_COMPLETED, pgTransactionKey}` — COMPLETED 는 PG 취소 거래 키 필수. NOT_COMPLETED 로 닫으면 운영자 환불을 다시 걸 수 있다 |
+| `SETUP`(회복 불가 등록) | 그 고객의 빌링키가 남았는지(남았으면 PG 화면에서 지운다) | `POST /v1/billing/operator/reviews/SETUP/{id}/acknowledgement` |
+| `REMOTE_TRANSACTION`(격리 거래) | 그 거래가 우리 어느 결제인지·모순의 까닭 | `…/reviews/REMOTE_TRANSACTION/{id}/acknowledgement`. 이어진 시도에 수동 확인이 섰으면 그 시도는 위 `ATTEMPT` 명령으로 따로 끝낸다 |
+| `KEY_DELETION`(키 삭제 수동 확인) | 그 빌링키가 지워졌는지(남았으면 PG 화면에서 지운다) | `…/reviews/KEY_DELETION/{id}/acknowledgement` |
+
+「확인함」은 상태를 바꾸지 않고 감사 한 줄만 남기며, 그 줄이 있으면 목록과 감시 건수에서 빠진다. 같은 `requestKey` 재전송은 같은 응답·효과 한 번, 같은 키·다른 본문은 409 `REQUEST_KEY_CONFLICT`, 이미 끝난 대상에 다시 보내면 409 `BILLING_STATE_CHANGED` 다.
+
+```bash
+curl -s -b "access_token=<운영자 쿠키>" https://<api>/v1/billing/operator/reviews
+curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json' \
+  -d '{"outcome":"APPROVED","pgTransactionKey":"<PG 결제 키>","reason":"<문의 번호·확인 내용>","requestKey":"<새 UUID>"}' \
+  https://<api>/v1/billing/operator/attempts/<attemptId>/resolution
+```
+
+- **사람이 말한 결과와 PG 사실이 다를 때**: 확정한 시도·환불은 조회 복구가 다시 집지 않는다. 그 뒤 거래 대사가 다른 사실을 보면 기존 모순 격리가 받는다 — NOT_APPROVED 로 닫은 시도가 실제로 승인돼 있으면 적용이 `APPROVED_AFTER_DECLINE` 으로 그 시도에 수동 확인을 다시 세우고(원격 행 `APPLY_CONTRADICTION`), 다른 결제 키로 승인을 확정했으면 분류가 키 어긋남으로 격리한다. NOT_COMPLETED 로 닫은 환불이 실제로 취소돼 있으면 대사가 RECONCILIATION 환불로 지급 회수까지 반영한다. 대사가 없는 PG(토스)에서는 아무도 다시 보지 않는다.
+- **감사 기록**: `billing_operator_actions`(추가 전용, `V20261111_2600`) — 운영자·시각·명령(`ATTEMPT_APPROVED` … `ACKNOWLEDGE`·`REQUEST_REFUND`)·대상·공간·구독·사유·PG 키·requestKey. 상태를 바꾸는 명령은 같은 TX 에서 쓴다(쓰기가 실패하면 상태도 그대로). 운영자 환불 접수도 한 줄 남긴다. 보는 법: `SELECT created_at, operator_user_id, action, target_kind, target_id, workspace_id, reason FROM billing_operator_actions ORDER BY created_at DESC LIMIT 50;`(운영 DB 는 ECS 일회성 태스크로 읽는다).
+
 ## 기간
 
 - anchor = 첫 승인 시각의 Asia/Seoul 일·시각. 기간은 `[start, end)`.
@@ -180,7 +208,7 @@
 - `BillingTickScheduler`(api, `@Scheduled`, 전용 풀): ① 실행 tick — 예정 시각이 된 ISSUING 대기 setup·PENDING attempt·PENDING refund 를 claim 해서 실행 ② 복구 tick — lease 가 지난 PROCESSING·UNKNOWN(attempt·refund)을 claim 해서 조회하고, 끝에서 만료된 CREATED/AUTHORIZED setup 을 닫은 뒤(`ExpireBillingSetupsHandler`, 전용 tick 없음) 결제 이상 감시를 돈다(아래).
 - ④ 갱신 tick(APP-1559, `billingRenewScheduler`, `billing.tick.renew-interval` 1분) — 기간이 끝난 ACTIVE root 의 갱신 cycle·시도를 열고, 해지 예약·청구 중단이면 ENDED(갱신 확정 거절의 ENDED/UNPAID 는 승인 결과 TX 가 그 자리에서 한다). 집행 목록이 비면 SQL 없이 끝난다. 빌링키 삭제는 복구 tick 이 이어서 한다.
 - 집행 목록이 비면 실행·복구·갱신·수집 tick 이 진입 한 줄에서 SQL 없이 끝난다(운영 기본값, codex 2회차 11번). 이것이 worker 가 목록을 보는 유일한 자리이고 뜻은 「결제 기능이 꺼져 있다」다. 공간별 판정은 worker 에 없다 — claim 조회·전송 직전 검사·결과 반영·보상 환불은 집행 여부를 보지 않는다(APP-1582).
-- **결제 이상 감시(APP-1575 일부, `WatchBillingHandler`)**: 복구 tick 끝에서 집계 SQL 한 번(`BillingWatchRepositoryImpl`)으로 ① 밀린 일 — 예정 시각·리스가 `billing.watch.stale-after`(15분) 넘게 지난 PENDING·PROCESSING·UNKNOWN 승인·환불과 발급 대기·발급 중·결과 불명 등록 ② 수동 확인 대기 — 수동 확인 승인·환불, `ISSUE_UNRECOVERABLE` 등록, QUARANTINED 원격 거래, `key_deletion_manual_review` 수단 ③ 불변식 감사 — SUCCEEDED 승인인데 지급·효과 슬롯 환불·수동 확인이 모두 없음, PAID cycle 인데 SUCCEEDED 승인 없음, ACTIVE 구독인데 `[now − stale-after, now]` 와 겹치는 PAID 지급도, 갱신 cycle 이 열린 GRACE 지급도 없음(기간 끝과 갱신 tick 사이를 오탐하지 않게), 환불 SUCCEEDED 인데 그 승인의 지급이 ACTIVE ④ 최근 `billing.watch.policy-ended-within`(24시간) 안에 기간 끝으로 끝났는데 상품 버전이 지금 설정과 다른 구독(`reason=policy_changed` 의 근사 — 종료 사유 세부를 저장하지 않아 `updated_at`·`policy_version` 으로 센다)을 센다. 하나라도 0 이 아니면 ERROR `결제 이상 감지: …Count=…` 한 줄(건수만, 식별자·금액·카드·빌링키 없음)을 남겨 기존 알림 규칙 `heymoa error logs` 가 받는다. 같은 건수는 인스턴스마다 `billing.watch.repeat-every`(1시간)에 한 번, 건수가 바뀌면 바로, 모두 0 이 되면 기억을 지운다. 지표·대시보드·새 채널은 없다. 대상 행은 사람이 DB 에서 같은 조건으로 찾는다. 수동 확인을 푸는 명령은 아직 없다(APP-1576) — 그때까지 대기 건은 한 시간마다 다시 울린다.
+- **결제 이상 감시(APP-1575 일부, `WatchBillingHandler`)**: 복구 tick 끝에서 집계 SQL 한 번(`BillingWatchRepositoryImpl`)으로 ① 밀린 일 — 예정 시각·리스가 `billing.watch.stale-after`(15분) 넘게 지난 PENDING·PROCESSING·UNKNOWN 승인·환불과 발급 대기·발급 중·결과 불명 등록 ② 수동 확인 대기 — 수동 확인 승인·환불, `ISSUE_UNRECOVERABLE` 등록, QUARANTINED 원격 거래, `key_deletion_manual_review` 수단 ③ 불변식 감사 — SUCCEEDED 승인인데 지급·효과 슬롯 환불·수동 확인이 모두 없음, PAID cycle 인데 SUCCEEDED 승인 없음, ACTIVE 구독인데 `[now − stale-after, now]` 와 겹치는 PAID 지급도, 갱신 cycle 이 열린 GRACE 지급도 없음(기간 끝과 갱신 tick 사이를 오탐하지 않게), 환불 SUCCEEDED 인데 그 승인의 지급이 ACTIVE ④ 최근 `billing.watch.policy-ended-within`(24시간) 안에 기간 끝으로 끝났는데 상품 버전이 지금 설정과 다른 구독(`reason=policy_changed` 의 근사 — 종료 사유 세부를 저장하지 않아 `updated_at`·`policy_version` 으로 센다)을 센다. 하나라도 0 이 아니면 ERROR `결제 이상 감지: …Count=…` 한 줄(건수만, 식별자·금액·카드·빌링키 없음)을 남겨 기존 알림 규칙 `heymoa error logs` 가 받는다. 같은 건수는 인스턴스마다 `billing.watch.repeat-every`(1시간)에 한 번, 건수가 바뀌면 바로, 모두 0 이 되면 기억을 지운다. 지표·대시보드·새 채널은 없다. 대상 행은 운영자 목록(`GET /v1/billing/operator/reviews`, 아래 「운영 절차」)이 같은 질의로 보여 준다 — 수동 확인 다섯의 조건은 `BillingWatchRepositoryImpl.REVIEWS` 한 곳이다. 끝내는 명령은 「운영 절차」(APP-1576).
 - polling·complete 재호출은 실행을 트리거하지 않는다. test profile 은 `@EnableScheduling` 이 꺼져 있으므로 테스트는 tick Service 를 직접 부르고, 실제 배선은 `local-run.md` 스모크와 `harness/` 실행 증거로 확인한다.
 
 ## 사용량 (APP-1562 1차)
