@@ -1,6 +1,7 @@
 package com.heymoa.note.application
 
 import com.heymoa.note.domain.Note
+import java.time.Instant
 
 interface NoteRepository {
     /**
@@ -15,6 +16,9 @@ interface NoteRepository {
      * 나노초라, 되읽지 않으면 직후 GET 과 달라질 수 있다.
      */
     fun saveAndRefresh(note: Note): Note
+
+    /** 실제 세션·분석 요청이 없는 시작 전 행만 바꿉니다. 일반 save는 업무 날짜를 덮지 않습니다. */
+    fun setBusinessTimeIfNotStarted(noteId: String, startedAt: Instant): Boolean
 
     fun findById(id: String): Note?
 

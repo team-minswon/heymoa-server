@@ -47,6 +47,8 @@ import com.heymoa.integration.application.exception.InvalidOAuthStateException
 import com.heymoa.integration.application.exception.OAuthExchangeException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.integration.application.exception.UnsupportedToolProviderException
+import com.heymoa.note.application.exception.DemoMeetingDateConflictException
+import com.heymoa.note.application.exception.DemoMeetingDateInvalidException
 import com.heymoa.note.application.exception.InvalidNoteAgendasException
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteAgendasClosedException
@@ -210,6 +212,10 @@ fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
 
     is NoteResultMailRateLimitedException -> AppErrorType.NOTE_RESULT_MAIL_RATE_LIMITED
+
+    is DemoMeetingDateInvalidException -> AppErrorType.BAD_REQUEST
+
+    is DemoMeetingDateConflictException -> AppErrorType.DEMO_MEETING_DATE_CONFLICT
 
     is NoteParticipantsConflictException -> AppErrorType.NOTE_PARTICIPANTS_CONFLICT
 

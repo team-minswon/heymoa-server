@@ -112,6 +112,7 @@ import com.heymoa.note.application.ReplaceNoteGuestParticipantsService
 import com.heymoa.note.application.ReplaceNoteParticipantsService
 import com.heymoa.note.application.SendNoteResultMailService
 import com.heymoa.note.application.SendNoteShareMailService
+import com.heymoa.note.application.SetDemoMeetingDateService
 import com.heymoa.note.application.SettleNoteAgendasService
 import com.heymoa.note.application.UpdateNoteContextService
 import com.heymoa.note.application.UpdateNoteService
@@ -391,6 +392,7 @@ import tools.jackson.databind.ObjectMapper
         GetNoteShareMailService::class,
         SettleAgentChatTurnHandler::class,
         SettleNoteAgendasService::class,
+        SetDemoMeetingDateService::class,
         StartToolConnectionService::class,
         StartTranscriptionSessionService::class,
         UpdateMeetingReviewItemService::class,

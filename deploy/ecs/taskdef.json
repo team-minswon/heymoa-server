@@ -123,6 +123,10 @@
         {
           "name": "AWS_SQS_SES_FEEDBACK_ENABLED",
           "value": "true"
+        },
+        {
+          "name": "DEMO_MEETING_WORKSPACE_IDS",
+          "value": "0S6WBT5FTXWYH"
         }
       ],
       "mountPoints": [],

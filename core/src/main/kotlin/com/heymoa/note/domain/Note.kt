@@ -2,7 +2,9 @@ package com.heymoa.note.domain
 
 import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.singleLine
+import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 /**
  * 회의 노트의 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `NoteEntity` 가 한다(APP-978).
@@ -28,6 +30,7 @@ class Note private constructor(
     contextBackground: String?,
     val createdAt: Instant?,
     val updatedAt: Instant?,
+    businessStartedAt: Instant?,
 ) {
     // 옛 저장 행의 빈 제목은 복구할 수 있어야 합니다. 생성과 사람의 수정은 normalizeTitle 로 검사합니다.
     var title: String = singleLine(title).also { require(it.length <= MAX_TITLE_LENGTH) }
@@ -48,6 +51,34 @@ class Note private constructor(
 
     var meetingEndedAt: Instant? = meetingEndedAt
         private set
+
+    /** 데모 업무 시각이며 실제 녹음·복구 시각을 덮지 않습니다. */
+    var businessStartedAt: Instant? = businessStartedAt
+        private set
+
+    val displayStartedAt: Instant?
+        get() = if (meetingStatus == MeetingStatus.ENDED &&
+            meetingStartedAt != null
+        ) {
+            businessStartedAt ?: meetingStartedAt
+        } else {
+            meetingStartedAt
+        }
+
+    val displayEndedAt: Instant?
+        get() {
+            if (meetingStatus != MeetingStatus.ENDED) return meetingEndedAt
+            val start = meetingStartedAt ?: return meetingEndedAt
+            val end = meetingEndedAt ?: return null
+            return businessStartedAt?.plus(Duration.between(start, end))?.truncatedTo(ChronoUnit.MICROS) ?: end
+        }
+
+    fun scheduleBusinessTime(startedAt: Instant) {
+        check(meetingStatus == MeetingStatus.NOT_STARTED && meetingStartedAt == null) {
+            "녹음을 시작한 회의의 업무 날짜는 바꿀 수 없습니다."
+        }
+        businessStartedAt = startedAt.truncatedTo(ChronoUnit.MICROS)
+    }
 
     var meetingStartedById: String? = meetingStartedById
         private set
@@ -201,6 +232,7 @@ class Note private constructor(
             contextBackground = null,
             createdAt = null,
             updatedAt = null,
+            businessStartedAt = null,
         )
 
         /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다 — 새 노트는 만들 수 없다. */
@@ -219,9 +251,10 @@ class Note private constructor(
             createdAt: Instant,
             updatedAt: Instant,
             language: Language? = null,
+            businessStartedAt: Instant? = null,
         ): Note = Note(
             id, projectId, title, meetingStatus, meetingStartedAt, meetingEndedAt, meetingStartedById, language,
-            recordingSeal, audioRetained, contextTopic, contextBackground, createdAt, updatedAt,
+            recordingSeal, audioRetained, contextTopic, contextBackground, createdAt, updatedAt, businessStartedAt,
         )
 
         private fun normalizeTitle(value: String): String = singleLine(value).also {

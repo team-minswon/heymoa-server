@@ -52,7 +52,7 @@ class EndMeetingHandler(
             NoteMeetingEndedEvent(
                 noteId,
                 note.meetingStatus,
-                note.meetingStartedAt,
+                note.displayStartedAt,
                 timing.recordedDurationMs,
                 // 종료가 열린 세션을 닫은 뒤다 — 남은 활성 세션이 없다.
                 activeSessionStartedAt = null,

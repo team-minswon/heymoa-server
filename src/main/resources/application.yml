@@ -805,3 +805,7 @@ auth:
   refresh-token:
     cookie:
       domain: .heymoa.app
+
+# 데모 업무 날짜 지정은 명시한 워크스페이스에서만 허용합니다.
+demo-meetings:
+  workspace-ids: ${DEMO_MEETING_WORKSPACE_IDS:}
