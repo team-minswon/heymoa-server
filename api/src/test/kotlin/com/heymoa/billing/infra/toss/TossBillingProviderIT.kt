@@ -1,5 +1,6 @@
 package com.heymoa.billing.infra.toss
 
+import com.heymoa.billing.application.BillingProviderRegistry
 import com.heymoa.billing.application.CancelCompleted
 import com.heymoa.billing.application.CancelLookupResult
 import com.heymoa.billing.application.CancelRejected
@@ -462,6 +463,18 @@ class TossBillingProviderIT {
         assertThat(p.cancel(cancelRequest().copy(scope = other))).isInstanceOf(CancelUnknown::class.java)
         assertThat(p.findCancel(FindCancelRequest(other, "pk_1"))).isInstanceOf(CancelUnknown::class.java)
         assertThat(server.requestCount).isZero()
+    }
+
+    @Test
+    fun `새 계약의 상점 범위는 설정의 상점이고 요청 검증도 같은 값을 본다`() {
+        val p = provider()
+        assertThat(p.merchantScope).isEqualTo(scope)
+        assertThat(BillingProviderRegistry(listOf(p)).contractScopeFor(BillingProvider.TOSS)).isEqualTo(scope)
+    }
+
+    @Test
+    fun `상점 id 가 비면 어댑터가 뜨지 않는다`() {
+        assertThatThrownBy { provider(props().copy(merchantId = "")) }.hasMessageContaining("billing.toss.merchant-id")
     }
 
     @Test

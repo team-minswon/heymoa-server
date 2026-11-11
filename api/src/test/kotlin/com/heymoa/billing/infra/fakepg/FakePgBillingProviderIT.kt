@@ -1,5 +1,6 @@
 package com.heymoa.billing.infra.fakepg
 
+import com.heymoa.billing.application.BillingProviderRegistry
 import com.heymoa.billing.application.CancelCompleted
 import com.heymoa.billing.application.CancelLookupResult
 import com.heymoa.billing.application.CancelRequest
@@ -26,6 +27,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.web.client.RestClient
@@ -290,6 +292,30 @@ class FakePgBillingProviderIT {
         assertThat(provider.cancel(cancel().copy(scope = other))).isInstanceOf(CancelUnknown::class.java)
         assertThat(provider.findCancel(FindCancelRequest(other, "pay_1"))).isInstanceOf(CancelUnknown::class.java)
         assertThat(server.requestCount).isZero()
+    }
+
+    @Test
+    fun `새 계약의 상점 범위는 설정의 상점이고 요청 검증도 같은 값을 본다`() {
+        assertThat(provider.merchantScope).isEqualTo(scope)
+        assertThat(BillingProviderRegistry(listOf(provider)).contractScopeFor(BillingProvider.FAKE)).isEqualTo(scope)
+
+        server.enqueue(json(200, PAYMENT_DONE))
+        assertThat(
+            provider.charge(charge().copy(scope = provider.merchantScope!!)),
+        ).isInstanceOf(ChargeApproved::class.java)
+    }
+
+    @Test
+    fun `상점 id 가 비면 어댑터가 뜨지 않는다`() {
+        assertThatThrownBy {
+            FakePgBillingProvider(
+                RestClient.builder(),
+                FakePgProperties(baseUrl = server.url("/").toString(), merchantId = " "),
+                BillingProperties(),
+                "https://api.heymoa.test",
+                OutboundCallMetrics(SimpleMeterRegistry()),
+            )
+        }.hasMessageContaining("billing.fake.merchant-id")
     }
 
     private fun charge() = ChargeRequest(scope, SecretText("bk_secret"), "cus_1", "order-1", "월 구독", 9_900, "idem-1")

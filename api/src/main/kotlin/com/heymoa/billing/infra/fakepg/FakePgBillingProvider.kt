@@ -87,11 +87,16 @@ class FakePgBillingProvider(
 
     override val provider = BillingProvider.FAKE
 
-    private val scope = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, properties.merchantId)
+    init {
+        require(properties.merchantId.isNotBlank()) { "billing.fake.merchant-id 가 비어 있습니다" }
+    }
+
+    /** 새 contract 의 scope 이자 요청 검증의 기준. 둘이 같은 한 값을 본다. */
+    override val merchantScope = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, properties.merchantId)
 
     /** 요청의 scope 가 이 어댑터의 상점이 아니면 외부로 보내지 않는다(호출부가 결과 불명으로 돌려준다 — 확정 실패로 만들지 않는다). */
     private fun foreign(op: String, requestScope: ProviderScope): Boolean {
-        if (requestScope == scope) return false
+        if (requestScope == merchantScope) return false
         log.warn("fake PG 호출 생략: op={}, reason={}, requestMode={}", op, "SCOPE_MISMATCH", requestScope.mode)
         return true
     }

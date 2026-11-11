@@ -79,7 +79,8 @@ class TossBillingProvider(
 
     override val provider = BillingProvider.TOSS
 
-    private val scope = ProviderScope(BillingProvider.TOSS, properties.mode, properties.merchantId)
+    /** 새 contract 의 scope 이자 요청 검증의 기준. 둘이 같은 한 값을 본다. */
+    override val merchantScope = ProviderScope(BillingProvider.TOSS, properties.mode, properties.merchantId)
 
     private val testCode: String? = properties.testCode?.takeIf { it.isNotBlank() }
 
@@ -116,7 +117,7 @@ class TossBillingProvider(
 
     /** 요청의 scope 가 이 어댑터의 상점이 아니면 외부로 보내지 않는다 — 다른 상점의 거래를 이 상점 키로 조회·환불하지 않게. */
     private fun foreign(op: String, requestScope: ProviderScope): Boolean {
-        if (requestScope == scope) return false
+        if (requestScope == merchantScope) return false
         log.warn(
             "토스 호출 생략: op={}, reason={}, requestProvider={}, requestMode={}",
             op,

@@ -132,6 +132,7 @@ class ScriptedBillingProvider : BillingProviderPort {
     var onFindCharge: () -> Unit = {}
 
     private val callsInTransaction = ConcurrentLinkedQueue<String>()
+    private val foreignScopeCalls = ConcurrentLinkedQueue<String>()
 
     private val nextCharges = ConcurrentLinkedQueue<Charge>()
     private val nextIssues = ConcurrentLinkedQueue<Issue>()
@@ -169,8 +170,11 @@ class ScriptedBillingProvider : BillingProviderPort {
 
     fun release() = released.countDown()
 
-    fun verifyNoCallInTransaction() =
+    /** 트랜잭션 안 호출과, 선언한 상점과 다른 scope 의 요청(실제 어댑터처럼 보내지 않고 Unknown 으로 돌려준 것)이 없었는지 본다. */
+    fun verifyNoCallInTransaction() {
         check(callsInTransaction.isEmpty()) { "PG 를 트랜잭션 안에서 불렀습니다: ${callsInTransaction.toList()}" }
+        check(foreignScopeCalls.isEmpty()) { "선언한 상점과 다른 scope 로 PG 를 불렀습니다: ${foreignScopeCalls.toList()}" }
+    }
 
     fun reset() {
         retryWindow = Duration.ofDays(14)
@@ -183,6 +187,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         lookupVisible = true
         onFindCharge = {}
         callsInTransaction.clear()
+        foreignScopeCalls.clear()
         nextCharges.clear()
         nextIssues.clear()
         chargeByOrder.clear()
@@ -213,6 +218,9 @@ class ScriptedBillingProvider : BillingProviderPort {
 
     override fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult {
         outsideTransaction("issueBillingKey")
+        if (foreign("issueBillingKey", request.scope)) {
+            return IssueBillingKeyResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        }
         issueRequests.incrementAndGet()
         return when (nextIssues.poll() ?: Issue.ISSUE) {
             Issue.ISSUE -> {
@@ -236,6 +244,7 @@ class ScriptedBillingProvider : BillingProviderPort {
 
     override fun charge(request: ChargeRequest): ChargeResult {
         outsideTransaction("charge")
+        if (foreign("charge", request.scope)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         chargeRequests.incrementAndGet()
         sentCharges += request
         val script = chargeByOrder.computeIfAbsent(request.orderId) { nextCharges.poll() ?: Charge.APPROVE }
@@ -266,6 +275,7 @@ class ScriptedBillingProvider : BillingProviderPort {
 
     override fun findCharge(request: FindChargeRequest): ChargeLookupResult {
         outsideTransaction("findCharge")
+        if (foreign("findCharge", request.scope)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         findRequests.incrementAndGet()
         onFindCharge()
         if (lookupVisible) approvals.entries.firstOrNull { it.key.orderId == request.orderId }?.let { return it.value }
@@ -278,6 +288,7 @@ class ScriptedBillingProvider : BillingProviderPort {
 
     override fun cancel(request: CancelRequest): CancelResult {
         outsideTransaction("cancel")
+        if (foreign("cancel", request.scope)) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         cancelRequests.incrementAndGet()
         sentCancels += request
         val script = cancelByPayment.computeIfAbsent(request.paymentKey) { nextCancels.poll() ?: Cancel.COMPLETE }
@@ -300,6 +311,7 @@ class ScriptedBillingProvider : BillingProviderPort {
 
     override fun findCancel(request: FindCancelRequest): CancelLookupResult {
         outsideTransaction("findCancel")
+        if (foreign("findCancel", request.scope)) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         findCancelRequests.incrementAndGet()
         if (!cancelLookupVisible) return CancelLookupResult.NotFound
         return cancels.entries.firstOrNull { it.key.paymentKey == request.paymentKey }?.value
@@ -320,6 +332,14 @@ class ScriptedBillingProvider : BillingProviderPort {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) return
         callsInTransaction += call
         error("PG 호출 $call 이 트랜잭션 안에서 불렸습니다")
+    }
+
+    /** 실제 어댑터와 같은 계약: 요청 scope 가 [merchantScope] 와 다르면 보내지 않는다. 선언이 없으면(null) 어댑터가 없는 것과 같아 보지 않는다. */
+    private fun foreign(call: String, scope: ProviderScope): Boolean {
+        val own = merchantScope ?: return false
+        if (scope == own) return false
+        foreignScopeCalls += "$call(${scope.merchantId})"
+        return true
     }
 
     data class Effect(val orderId: String, val idempotencyKey: String, val amountKrw: Long)

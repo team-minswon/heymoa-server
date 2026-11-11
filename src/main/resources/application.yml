@@ -273,8 +273,8 @@ billing:
     enabled: ${BILLING_FAKE_ENABLED:false}
     # 독립 프로세스 fake PG(docs/issues/PRO-75-billing/fake-pg) 접속값. enabled=true 일 때만 어댑터가 쓴다
     base-url: ${BILLING_FAKE_BASE_URL:http://localhost:18080}
-    # fake 어댑터가 선언하는 상점. 새 contract 의 billing.merchant-id 와 같아야 어댑터가 요청을 받는다
-    merchant-id: ${BILLING_FAKE_MERCHANT_ID:${BILLING_MERCHANT_ID:heymoa-fake}}
+    # fake 어댑터가 선언하는 상점(merchantScope). 새 contract 의 scope 가 되고, 이와 다른 scope 의 요청은 보내지 않는다. 비우면 기동 실패
+    merchant-id: ${BILLING_FAKE_MERCHANT_ID:heymoa-fake}
     # 브라우저가 카드 인증 페이지로 가는 fake 주소. 비우면 base-url 과 같다
     browser-base-url: ${BILLING_FAKE_BROWSER_BASE_URL:}
     secret-key: ${BILLING_FAKE_SECRET_KEY:test_sk_fake_a}
