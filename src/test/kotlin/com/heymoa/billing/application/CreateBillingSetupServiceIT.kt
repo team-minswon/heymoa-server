@@ -36,6 +36,15 @@ class CreateBillingSetupServiceIT(
     fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
+    fun `유료 구독이 없으면 카드 교체 등록을 열지 않는다`() {
+        val team = scenario.team()
+
+        assertThatThrownBy { scenario.create(team, purpose = SetupPurpose.REPLACE) }
+            .isInstanceOf(BillingStateChangedException::class.java)
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM billing_setups", Int::class.java)).isZero()
+    }
+
+    @Test
     fun `새 구독의 계약 상점은 설정의 공통 값이 아니라 고른 PG 어댑터가 선언한 상점이다`() {
         val team = scenario.team()
 

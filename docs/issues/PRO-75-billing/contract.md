@@ -107,6 +107,11 @@
 - 조회: 시도 요약(`latestAttempt`·`originAttempt`)에 `refundStatus`·`refundOrigin`(nullable), 공간 요금제 ADMIN 상세에 `detail.refundedAttempt`(가장 최근 환불이 걸린 시도). 등록 상태는 승인 뒤 환불이 걸리면 `ACCESS / PROCESSING|UNKNOWN`(보상 취소 진행 중), `ACCESS / CANCELED`(완료, START_PURCHASE), `ACCESS / ACTION_REQUIRED`(거절·격리).
 - 사용자 환불(APP-1559): 아래 「사용자 전액 환불」.
 
+## 카드 변경 (REPLACE setup, APP-1559)
+
+- 기존 등록 흐름(`purpose=REPLACE`)을 그대로 쓴다. 지금 유료(ACTIVE·PAST_DUE) 구독일 때만 열린다(아니면 409 `BILLING_STATE_CHANGED`). 발급이 성공하면 결과 TX 가 옛 ACTIVE 수단을 RETIRED, 새 수단을 ACTIVE(새 `methodVersion`, 결제자 = 등록자)로 바꾸고 **cycle·승인 시도를 만들지 않는다** — 해지 예약·미납 상태도 그대로다. 미납이면 새 카드로 기존 재결제 명령을 부른다(새 `methodVersion` 을 보낸다).
+- 발급 거절·등록 취소·만료면 옛 수단이 ACTIVE 로 남는다.
+
 ## 사용자 전액 환불 (USER, APP-1559)
 
 - 명령 `RequestBillingRefundService`(ADMIN, 잠금 workspace → root): 본문이 `paymentId`(승인 시도 id)·금액·`expectedVersion` 을 고정한다. 대상은 **지금 유료 cycle(current_paid_cycle)의 SUCCEEDED 승인** 하나뿐이고, 아니거나 금액·version 이 다르거나 root 가 ACTIVE/PAST_DUE 가 아니면 409 `BILLING_STATE_CHANGED`. 미정산 거래·같은 승인의 효과 슬롯 환불이 있으면 409 `BILLING_IN_PROGRESS`. 같은 requestKey 재전송은 같은 환불.

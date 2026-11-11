@@ -73,6 +73,12 @@ class CreateBillingSetupService(
         }
         if (attempts.existsUnsettledBySubscriptionId(subscriptionId)) throw BillingInProgressException()
         if (command.purpose == SetupPurpose.PURCHASE && !purchasable(root, now)) throw BillingStateChangedException()
+        // 카드 교체는 지금 유료(ACTIVE·PAST_DUE) 구독의 수단만 바꾼다. 청구·갱신 재개는 하지 않는다(미납이면 재결제 명령이 따로 있다)
+        if (command.purpose == SetupPurpose.REPLACE &&
+            root.status != SubscriptionStatus.ACTIVE && root.status != SubscriptionStatus.PAST_DUE
+        ) {
+            throw BillingStateChangedException()
+        }
         if (command.expectedProductVersion != properties.plan.policyVersion ||
             command.agreementVersion != properties.agreementVersion
         ) {

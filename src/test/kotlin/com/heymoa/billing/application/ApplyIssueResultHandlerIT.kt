@@ -1,9 +1,17 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.application.dto.CancelBillingSetupCommand
+import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
+import com.heymoa.billing.application.dto.CompleteBillingSetupCommand
+import com.heymoa.billing.application.dto.RetryBillingPaymentCommand
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.MaskedCard
+import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.SecretText
+import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
+import com.heymoa.billing.domain.Subscription
+import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
@@ -15,12 +23,22 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 class ApplyIssueResultHandlerIT(
     private val applyIssueResultHandler: ApplyIssueResultHandler,
+    private val runBillingTickService: RunBillingTickService,
+    private val runBillingRenewalTickService: RunBillingRenewalTickService,
+    private val completeBillingSetupService: CompleteBillingSetupService,
+    private val cancelBillingSetupService: CancelBillingSetupService,
+    private val cancelBillingSubscriptionService: CancelBillingSubscriptionService,
+    private val retryBillingPaymentService: RetryBillingPaymentService,
+    private val subscriptions: SubscriptionRepository,
+    private val methods: PaymentMethodRepository,
+    private val cycles: CycleRepository,
     private val setups: SetupRepository,
     private val attempts: PaymentAttemptRepository,
     private val scenario: BillingScenario,
@@ -75,4 +93,99 @@ class ApplyIssueResultHandlerIT(
         )
         assertThat(prepared.map { it.status }).containsExactly(AttemptStatus.PENDING)
     }
+
+    @Test
+    fun `카드 교체 등록이 발급되면 수단만 바뀌고 청구·갱신 재개는 없다`() {
+        val team = scenario.team(admins = 2)
+        val root = purchased(team)
+        val before = requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(root.id)))
+        val canceled = cancelBillingSubscriptionService(
+            ChangeBillingSubscriptionCommand(team.workspaceId, team.adminId, "cancel-1", root.version),
+        )
+        val chargesBefore = pg.chargeRequests.get()
+
+        replaced(team, team.adminIds[1])
+
+        val after = requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(root.id)))
+        assertThat(after.id).isNotEqualTo(before.id)
+        assertThat(after.methodVersion).isEqualTo(before.methodVersion + 1)
+        assertThat(after.payerUserId).isEqualTo(team.adminIds[1])
+        assertThat(requireNotNull(methods.findById(requireNotNull(before.id))).status).isEqualTo(MethodStatus.RETIRED)
+        assertThat(pg.chargeRequests.get()).isEqualTo(chargesBefore)
+        assertThat(count("billing_cycles")).isEqualTo(1)
+        val current = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(current.cancelAtPeriodEnd).isEqualTo(canceled.cancelAtPeriodEnd).isTrue()
+    }
+
+    @Test
+    fun `카드 교체 발급이 거절되거나 등록을 취소하면 기존 카드를 그대로 쓴다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val before = requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(root.id)))
+
+        pg.nextIssue(ScriptedBillingProvider.Issue.REJECT)
+        val rejected = replaced(team, team.adminId)
+        assertThat(requireNotNull(setups.findById(rejected)).status).isEqualTo(SetupStatus.ISSUE_REJECTED)
+        val created = scenario.create(team, purpose = SetupPurpose.REPLACE)
+        cancelBillingSetupService(CancelBillingSetupCommand(team.workspaceId, team.adminId, created.setupId))
+
+        assertThat(requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(root.id))).id).isEqualTo(before.id)
+    }
+
+    @Test
+    fun `미납 상태에서 카드를 바꿔도 자동으로 재결제하지 않고 새 카드로 수동 재결제한다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val end = requireNotNull(root.currentPeriod).end
+        pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
+        runBillingRenewalTickService(end)
+        runBillingTickService(end + Duration.ofSeconds(1))
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
+            .isEqualTo(SubscriptionStatus.PAST_DUE)
+        val chargesBefore = pg.chargeRequests.get()
+
+        replaced(team, team.adminId)
+        runBillingTickService(end + Duration.ofSeconds(2))
+
+        assertThat(pg.chargeRequests.get()).isEqualTo(chargesBefore)
+        val pastDue = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
+        val failed = attempts.findAllByCycleId(requireNotNull(renewal.id)).single()
+        val method = requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(root.id)))
+        retryBillingPaymentService(
+            RetryBillingPaymentCommand(
+                team.workspaceId,
+                team.adminId,
+                requireNotNull(renewal.id),
+                "retry-1",
+                requireNotNull(failed.id),
+                pastDue.version,
+                method.methodVersion,
+            ),
+        )
+        runBillingTickService(end + Duration.ofSeconds(3))
+
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
+            .isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(attempts.findAllByCycleId(requireNotNull(renewal.id)).last().paymentMethodId).isEqualTo(method.id)
+    }
+
+    private fun purchased(team: BillingScenario.Team): Subscription {
+        scenario.completed(team)
+        runBillingTickService()
+        return requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+    }
+
+    /** 카드 교체 등록 → 인증 → complete → 발급 tick. 등록 id 를 돌려준다. */
+    private fun replaced(team: BillingScenario.Team, userId: String): String {
+        val created = scenario.create(team, userId, purpose = SetupPurpose.REPLACE)
+        scenario.authorize(created)
+        completeBillingSetupService(CompleteBillingSetupCommand(team.workspaceId, userId, created.setupId))
+        runBillingTickService()
+        return created.setupId
+    }
+
+    private fun count(table: String): Int =
+        requireNotNull(jdbcTemplate.queryForObject("SELECT count(*) FROM $table", Int::class.java))
 }
