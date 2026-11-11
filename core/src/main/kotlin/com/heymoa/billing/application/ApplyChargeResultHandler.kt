@@ -26,7 +26,7 @@ import java.time.Instant
  *   남긴다(같은 승인에 효과 슬롯의 환불이 있으면 재사용). 공간·멤버를 읽지 않으므로 공간이 지워져도 환불 worker 가 끝까지 간다
  * - 금액이 원 시도와 다르면 자동 보상으로 덮지 않고 수동 확인(`AMOUNT_MISMATCH`)만 세운다
  * - 결과 불명·조회 NotFound 는 이 작업자의 claim 일 때만 UNKNOWN 으로 두고 다시 조회할 시각을 미룬다. 집은 횟수가 한도를 넘으면 수동
- *   확인만 세우고 슬롯은 그대로 둔다
+ *   확인만 세우고 슬롯은 그대로 둔다. 그 뒤 확정 사실이 오면 수동 확인을 내린다([settle])
  */
 @Component
 class ApplyChargeResultHandler(
@@ -35,6 +35,7 @@ class ApplyChargeResultHandler(
     private val attempts: PaymentAttemptRepository,
     private val grants: EntitlementGrantRepository,
     private val refunds: RefundRepository,
+    private val remoteTransactions: TransactionCollectionRepository,
     private val registry: BillingProviderRegistry,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
@@ -212,9 +213,16 @@ class ApplyChargeResultHandler(
         )
     }
 
-    /** 늦게 온 확정 사실을 전이표 안에서 반영한다 — UNKNOWN 은 PROCESSING 을 거쳐서만 확정된다. */
+    /**
+     * 늦게 온 확정 사실을 전이표 안에서 반영한다 — UNKNOWN 은 PROCESSING 을 거쳐서만 확정된다. 일반 복구와 거래 대사가 모두 여기를 지난다.
+     * 결과 불명 때 세운 수동 확인(조회 한도·대사 조회 한도)은 확정 사실이 왔으니 내린다. 원격 거래가 모순으로 격리된 시도는 사람이 보도록
+     * 남긴다. 금액 모순은 이 뒤에 다시 세운다.
+     */
     private fun settle(attempt: PaymentAttempt, now: Instant) {
         if (attempt.status != AttemptStatus.PROCESSING) attempt.claim(now + properties.lease)
+        if (attempt.requiresManualReview && !remoteTransactions.existsContradictionFor(requireNotNull(attempt.id))) {
+            attempt.clearManualReview()
+        }
     }
 
     private fun contradiction(attempt: PaymentAttempt, code: String) {

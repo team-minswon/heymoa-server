@@ -53,6 +53,12 @@ interface TransactionCollectionRepository {
 
     fun findAttemptIdByOrderId(scope: ProviderScope, orderId: String): String?
 
+    /**
+     * 이 시도에 이어진 원격 거래 중 사람이 봐야 할 격리(목록·조회 모순)가 있는가. 조회 한도 초과(`LOOKUP_EXHAUSTED`)는 「몰랐다」일 뿐이라 세지
+     * 않는다. 승인 결과 TX 가 결과 불명 때 세운 수동 확인을 내려도 되는지 본다.
+     */
+    fun existsContradictionFor(attemptId: String): Boolean
+
     /** scan 이 처음 본 staging 행의 분류별 건수. */
     fun countStagedByStatus(scanId: String): Map<RemoteTransactionStatus, Long>
 

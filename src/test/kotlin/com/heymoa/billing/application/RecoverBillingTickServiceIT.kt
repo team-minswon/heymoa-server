@@ -80,6 +80,27 @@ class RecoverBillingTickServiceIT(
     }
 
     @Test
+    fun `복구 한도로 수동 확인이 선 결과 불명도 조회가 승인을 확정하면 수동 확인을 내린다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.LOSE_RESPONSE)
+        scenario.completed(team)
+        val start = Instant.now()
+        runBillingTickService(start)
+        // recovery-claim-limit 번 조회하고도 몰라 수동 확인을 세운 상태
+        jdbcTemplate.update(
+            "UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id = ?",
+            onlyAttempt().id,
+        )
+
+        recoverBillingTickService(start + Duration.ofMinutes(5))
+
+        val settled = onlyAttempt()
+        assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(settled.requiresManualReview).isFalse()
+        assertThat(attempts.existsUnsettledBySubscriptionId(settled.subscriptionId)).isFalse()
+    }
+
+    @Test
     fun `리스가 지나 둘째 작업자가 가져가도 승인 효과와 지급은 하나이고 늦게 돌아온 첫 작업자는 무효과다`() {
         val team = scenario.team()
         pg.nextCharge(Charge.HOLD)

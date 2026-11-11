@@ -234,6 +234,18 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
         String::class.java,
     ).firstOrNull()
 
+    override fun existsContradictionFor(attemptId: String): Boolean = requireNotNull(
+        jdbc.queryForObject(
+            """
+            SELECT EXISTS (
+              SELECT 1 FROM billing_remote_transactions
+               WHERE matched_attempt_id = :id AND status = 'QUARANTINED' AND apply_code IS DISTINCT FROM 'LOOKUP_EXHAUSTED')
+            """,
+            mapOf("id" to attemptId),
+            Boolean::class.java,
+        ),
+    )
+
     override fun countStagedByStatus(scanId: String): Map<RemoteTransactionStatus, Long> = jdbc.query(
         "SELECT status, count(*) FROM billing_remote_transactions WHERE first_scan_id = :id GROUP BY status",
         mapOf("id" to scanId),

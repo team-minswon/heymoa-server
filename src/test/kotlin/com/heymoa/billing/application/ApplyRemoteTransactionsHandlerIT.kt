@@ -88,6 +88,39 @@ class ApplyRemoteTransactionsHandlerIT(
     }
 
     @Test
+    fun `복구 한도가 세운 수동 확인은 대사가 승인을 확정하면 내려 새 청구를 막지 않는다`() {
+        val team = scenario.team()
+        val attempt = unknownPurchase(team)
+        // 일반 복구가 recovery-claim-limit 번 조회하고도 몰라 수동 확인을 세운 상태
+        jdbcTemplate.update("UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id = ?", attempt.id)
+
+        collect()
+
+        val settled = attemptOf(attempt)
+        assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(settled.requiresManualReview).isFalse()
+        assertThat(attempts.existsUnsettledBySubscriptionId(attempt.subscriptionId)).isFalse()
+        assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 1))
+    }
+
+    @Test
+    fun `원격 거래가 모순으로 격리된 시도는 일반 복구가 승인을 확정해도 수동 확인을 남긴다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.LOSE_RESPONSE)
+        val attempt = purchase(team)
+        val approved = pg.approvals.values.single()
+        source.add("t2", recent(), "DONE", attempt.amountKrw + 1, approved.paymentKey, attempt.orderId)
+        collect()
+        assertThat(attemptOf(attempt).requiresManualReview).isTrue()
+
+        recoverBillingTickService(Instant.now() + Duration.ofHours(1))
+
+        val settled = attemptOf(attempt)
+        assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(settled.requiresManualReview).isTrue()
+    }
+
+    @Test
     fun `일반 복구가 먼저 확정한 시도는 조회 없이 효과 없이 닫는다`() {
         val team = scenario.team()
         val attempt = unknownPurchase(team)

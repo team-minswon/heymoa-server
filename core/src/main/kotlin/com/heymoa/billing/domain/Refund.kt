@@ -81,8 +81,10 @@ class Refund private constructor(
         moveTo(RefundStatus.SUCCEEDED)
         remoteTransactionKey = transactionKey
         completedAt = at
-        // 결과 불명 때 남긴 코드를 지운다 — errorCode 는 거절·격리의 까닭이다
+        // 결과 불명 때 남긴 코드와 조회 한도가 세운 수동 확인을 지운다 — 확정된 환불이 사람이 풀 때까지 새 청구를 막지 않게.
+        // 수동 확인을 세우는 다른 자리(거절·모순)는 확정된 환불에서만 일어난다
         errorCode = null
+        requiresManualReview = false
         release()
     }
 

@@ -119,6 +119,15 @@ class PaymentAttempt private constructor(
     }
 
     /**
+     * 결과 불명이 오래 가 세운 수동 확인을 내린다. PG 가 확정한 사실을 반영하기 직전([AttemptStatus.PROCESSING])에만 부른다 — 확정된 시도가
+     * 사람이 풀 때까지 새 청구를 막지 않게. 모순 격리인지는 부르는 쪽이 가린다.
+     */
+    fun clearManualReview() {
+        check(status == AttemptStatus.PROCESSING) { "확정 직전이 아닌 시도의 수동 확인은 내리지 않습니다: status=$status, attemptId=$id" }
+        requiresManualReview = false
+    }
+
+    /**
      * 승인은 확정됐지만 권한으로 바꾸지 못한다(청구 중단이 먼저 커밋됐다). 승인 사실은 그대로 두고 까닭만 남긴다 — 돈은 같은 결과 TX 가 만든
      * 보상 환불(COMPENSATION)이 돌려주므로 수동 확인을 세우지 않는다.
      */
