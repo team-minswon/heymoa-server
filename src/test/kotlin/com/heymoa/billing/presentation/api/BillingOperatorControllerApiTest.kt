@@ -11,6 +11,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.application.UserRepository
 import io.restassured.RestAssured.given
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.hasItems
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -46,6 +47,32 @@ class BillingOperatorControllerApiTest(
             .body("data.paymentId", equalTo(paymentId))
             .body("data.origin", equalTo("USER"))
             .body("data.status", equalTo("PENDING"))
+    }
+
+    @Test
+    fun `운영자가 아니면 본문이 잘못됐거나 없거나 깨져도 검증보다 먼저 404 다`() {
+        val team = scenario.team()
+        val paymentId = purchased(team)
+        val operatorId = requireNotNull(fixtures.user().id)
+        val invalid = mapOf("reason" to " ", "requestKey" to "")
+
+        // 운영자 목록이 빈 기본값일 때(다른 시험이 더한 운영자를 비운다)
+        operators.ids.clear()
+        authed(team.adminId).body(invalid).post(refund(paymentId)).then().statusCode(404)
+            .body("error.code", equalTo("BILLING_PAYMENT_NOT_FOUND"))
+        authed(team.adminId).post(refund(paymentId)).then().statusCode(404)
+        authed(team.adminId).body("{\"reason\":").post(refund(paymentId)).then().statusCode(404)
+
+        // 목록에 다른 사람만 있을 때
+        operators.allow(operatorId)
+        authed(team.adminId).body(invalid).post(refund(paymentId)).then().statusCode(404)
+            .body("error.code", equalTo("BILLING_PAYMENT_NOT_FOUND"))
+        authed(team.adminId).post(refund(paymentId)).then().statusCode(404)
+        authed(team.adminId).body("{\"reason\":").post(refund(paymentId)).then().statusCode(404)
+
+        authed(operatorId).body(invalid).post(refund(paymentId)).then().statusCode(400)
+            .body("error.details.field", hasItems("reason", "requestKey"))
+        authed(operatorId).body("{\"reason\":").post(refund(paymentId)).then().statusCode(400)
     }
 
     private fun purchased(team: BillingScenario.Team): String {

@@ -173,6 +173,7 @@ import com.heymoa.proposal.application.GetTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
 import com.heymoa.shared.infra.AgentBatchWriteProperties
 import com.heymoa.shared.infra.AuthProperties
+import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.shared.infra.IntegrationProperties
 import com.heymoa.shared.infra.UserEventStreamProperties
 import com.heymoa.transcription.application.GetNoteTranscriptService
@@ -450,6 +451,7 @@ import tools.jackson.databind.ObjectMapper
     AuthProperties::class,
     AgentBatchWriteProperties::class,
     UserEventStreamProperties::class,
+    BillingProperties::class,
 )
 @Import(
     SecurityConfig::class,
