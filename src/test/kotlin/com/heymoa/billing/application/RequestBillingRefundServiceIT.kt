@@ -10,6 +10,7 @@ import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.Subscription
@@ -206,6 +207,39 @@ class RequestBillingRefundServiceIT(
                 EntitlementGrant.graceSourceKey(requireNotNull(renewal.id)),
             )?.status,
         ).isEqualTo(GrantStatus.REVOKED)
+    }
+
+    /**
+     * codex 4회차 9번. 위 시험은 늦은 응답이 「이미 반영된 같은 사실」로 무효과라 current paid cycle 비교에 닿지 않는다. 여기서는 아직 반영되지
+     * 않은 원 환불(이전 결제 대상)의 취소 완료가 current paid cycle 이 바뀐 뒤에 처음 도착한다 — 요청 가드는 이 상태를 만들지 않으므로 환불
+     * 행을 도메인 팩토리로 남기고 실제 환불 worker 로 보낸다. 원 cycle·지급은 정리하되 지금 구독은 끝내지 않는다.
+     */
+    @Test
+    fun `지금 유료 cycle 이 바뀐 뒤 처음 도착한 이전 결제의 환불 결과는 지금 구독을 끝내지 않는다`() {
+        val team = scenario.team()
+        val (root, purchase) = purchased(team)
+        val end = requireNotNull(root.currentPeriod).end
+        runBillingRenewalTickService(end)
+        runBillingTickService(end + Duration.ofSeconds(1))
+        val renewed = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(renewed.currentPaidCycleId).isNotEqualTo(purchase.cycleId)
+        val current = attempts.findAllByCycleId(requireNotNull(renewed.currentPaidCycleId)).single()
+        refunds.save(
+            Refund.user(purchase, team.adminId, "late-original-refund", pg.requestContractVersion, Instant.now()),
+        )
+
+        runBillingTickService(end + Duration.ofSeconds(2))
+
+        assertThat(pg.sentCancels.single().paymentKey).isEqualTo(purchase.paymentKey)
+        assertThat(requireNotNull(cycles.findById(purchase.cycleId)).status).isEqualTo(CycleStatus.REFUNDED)
+        assertThat(grants.findBySourcePaymentAttemptId(requireNotNull(purchase.id))?.status)
+            .isEqualTo(GrantStatus.REVOKED)
+        val after = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(after.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(after.currentPaidCycleId).isEqualTo(renewed.currentPaidCycleId)
+        assertThat(
+            grants.findBySourcePaymentAttemptId(requireNotNull(current.id))?.status,
+        ).isEqualTo(GrantStatus.ACTIVE)
     }
 
     @Test
