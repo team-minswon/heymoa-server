@@ -2,6 +2,7 @@ package com.heymoa.billing.infra
 
 import com.heymoa.shared.infra.BILLING_EXECUTE_SCHEDULER
 import com.heymoa.shared.infra.BILLING_RECOVER_SCHEDULER
+import com.heymoa.shared.infra.BILLING_RENEW_SCHEDULER
 import com.heymoa.shared.infra.BILLING_SWEEP_SCHEDULER
 import com.heymoa.shared.infra.ScheduledTaskErrorHandler
 import org.springframework.context.annotation.Bean
@@ -22,6 +23,10 @@ class BillingSchedulerConfig {
 
     @Bean(BILLING_SWEEP_SCHEDULER)
     fun billingSweepScheduler(): ThreadPoolTaskScheduler = scheduler("billing-sweep-")
+
+    /** 갱신 tick(APP-1559). PG 를 부르지 않고 갱신 cycle·승인 시도만 만든다. */
+    @Bean(BILLING_RENEW_SCHEDULER)
+    fun billingRenewScheduler(): ThreadPoolTaskScheduler = scheduler("billing-renew-")
 
     private fun scheduler(prefix: String) = ThreadPoolTaskScheduler().apply {
         poolSize = 1

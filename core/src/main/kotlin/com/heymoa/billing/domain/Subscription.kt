@@ -96,6 +96,22 @@ class Subscription private constructor(
         acceptNewGrants = true
     }
 
+    /** 지금 기간 바로 다음 기간. 갱신은 이 값을 예정 기간으로 미리 고정한다(늦게 성공해도 밀지 않는다). */
+    fun nextPeriod(): BillingPeriod = checkNotNull(anchor) { "기준점이 없는 구독입니다: subscriptionId=$id" }
+        .periodAfter(checkNotNull(currentPeriod) { "기간이 없는 구독입니다: subscriptionId=$id" })
+
+    /** 갱신할 때가 됐는가 — 유료 기간이 [now] 에 끝났다. 해지 예약·청구 중단 여부는 부르는 쪽이 본다. */
+    fun renewalDueAt(now: Instant): Boolean =
+        status == SubscriptionStatus.ACTIVE && currentPeriod?.let { now >= it.end } == true
+
+    /** 갱신 승인이 확정됐다. 예정 기간을 그대로 지금 기간으로 삼는다. 미납(PAST_DUE)이었으면 ACTIVE 로 돌아온다. */
+    fun renew(period: BillingPeriod, paidCycleId: String) {
+        check(currentPeriod?.end == period.start) { "이어지지 않는 갱신 기간입니다: subscriptionId=$id" }
+        if (status == SubscriptionStatus.ACTIVE) version++ else moveTo(SubscriptionStatus.ACTIVE)
+        currentPeriod = period
+        currentPaidCycleId = paidCycleId
+    }
+
     fun markPastDue() = moveTo(SubscriptionStatus.PAST_DUE)
 
     fun end(reason: SubscriptionClosedReason) {

@@ -113,6 +113,14 @@
 - n번째 기간의 시작 = 원 anchor 일을 그 달의 말일로 clamp 한 날짜의 anchor 시각(1/31 → 2/28(29) → 3/31).
 - 갱신은 예정 기간을 미리 고정하고 늦게 성공해도 밀지 않는다.
 
+## 갱신 (APP-1559)
+
+- 갱신 tick(`RunBillingRenewalTickService`, 전용 풀 `billingRenewScheduler`, `billing.tick.renew-interval` 기본 1분)이 집행 대상 공간의 `ACTIVE` 이고 `current_period_end <= now` 인 root 를 찾는다. **PG 를 부르지 않는다** — root 마다 짧은 TX(`RenewSubscriptionHandler`, 잠금 root → cycle → attempt)에서 다음 기간 `RENEWAL` cycle(예정 기간 = `anchor.periodAfter(current)`)과 PENDING 승인 시도 A1 을 만들고, 승인은 실행 tick 이 한다. 집행 목록이 비면 SQL 이 없다.
+- 주기당 cycle 하나: root 잠금 뒤 OPEN cycle 이 있으면 아무것도 하지 않고, `uq_billing_cycles_renewal_period (subscription_id, scheduled_period_start)` 가 받친다. 두 작업자가 같은 root 에 줄 서도 cycle·시도·승인·지급은 하나다(`RunBillingRenewalTickServiceIT`).
+- 잠근 뒤 다시 본다: 집행 밖·기간이 아직 안 끝남이면 무효과. 해지 예약(`cancel_at_period_end`)·청구 중단(담당자 이탈·강등·공간 삭제가 세운 같은 플래그·`accept_new_grants=false`)이면 청구 없이 `ENDED/EXPIRED`. 상품 버전(`billing.plan.policy-version`)이 root 의 동의 버전과 다르면 새 동의 없이 청구하지 않고 `ENDED/EXPIRED`(WARN 아님, INFO `reason=policy_changed`). 미정산 거래가 있으면 다음 tick 에 다시 본다. ACTIVE 수단이 없거나 계약이 다르면 `ENDED/EXPIRED`(`reason=no_method`).
+- 금액: `planSnapshotOf`(core `billing/application/BillingPlans.kt`) 한 곳에서 `단가 × 수량`, 수량은 지금 1(`BILLED_QUANTITY`). 구매 등록과 갱신이 같은 함수를 쓴다.
+- 결과 TX(`ApplyChargeResultHandler`): RENEWAL 은 예정 기간 그대로 cycle PAID·root `renew`(PAST_DUE 면 ACTIVE 로)·PAID 지급. 지급하지 못하는 경우(금액 불일치 외) 보상 환불 — 청구 중단·cycle 닫힘에 더해 `period_moved`(root 가 ACTIVE/PAST_DUE 가 아니거나 지금 기간이 예정 기간 바로 앞이 아님).
+
 ## 집행 범위와 fixture
 
 - `billing.enforced-workspace-ids` 에 있는 공간만 구매·한도 집행 대상. 밖의 공간은 billing API 가 `enforced=false` 를 돌려주고 구매 명령은 거절한다. 기본값은 빈 목록이라 운영에서 아무 공간도 바뀌지 않는다.
@@ -182,5 +190,4 @@
 - 토스 테스트 키 보유 여부 미확인. 없으면 실제 E2E 는 미실행으로 남긴다.
 - 페이플 재전송 보장·callback 서버 검증 계약 미확인 → 금전 재전송 비활성, method 활성화 경로 닫음.
 - fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
-- `ApplyChargeResultHandler` 는 현재 PURCHASE 전용이다 — 승인 시각으로 첫 기간을 잡고 ACTIVE·PAST_DUE root 는 `already_active` 로 보상 환불한다. 갱신(APP-1559)을 연결할 때 RENEWAL 의 예정 기간·상태 전이를 분리해야 한다 (codex 1회차 10번, 보류).
 - 집행 목록이 비면 실행 tick 은 SQL 이 없고, 복구 tick 의 claim SQL 은 빈 문자열 하나를 넣어 `IN ()` 을 피한다(부분 인덱스 조회만, 운영 기본에서 세 표 × 30초). 목록이 커지면 배열 인자로 바꾼다.

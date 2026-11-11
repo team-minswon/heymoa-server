@@ -2,9 +2,11 @@ package com.heymoa.billing.presentation.scheduler
 
 import com.heymoa.billing.application.ExpireBillingSetupsService
 import com.heymoa.billing.application.RecoverBillingTickService
+import com.heymoa.billing.application.RunBillingRenewalTickService
 import com.heymoa.billing.application.RunBillingTickService
 import com.heymoa.shared.infra.BILLING_EXECUTE_SCHEDULER
 import com.heymoa.shared.infra.BILLING_RECOVER_SCHEDULER
+import com.heymoa.shared.infra.BILLING_RENEW_SCHEDULER
 import com.heymoa.shared.infra.BILLING_SWEEP_SCHEDULER
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
@@ -19,6 +21,7 @@ class BillingTickScheduler(
     private val runBillingTickService: RunBillingTickService,
     private val recoverBillingTickService: RecoverBillingTickService,
     private val expireBillingSetupsService: ExpireBillingSetupsService,
+    private val runBillingRenewalTickService: RunBillingRenewalTickService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -31,6 +34,9 @@ class BillingTickScheduler(
 
     @Volatile
     private var lastSweepFailure: String? = null
+
+    @Volatile
+    private var lastRenewFailure: String? = null
 
     @Scheduled(fixedDelayString = "\${billing.tick.execute-interval:PT5S}", scheduler = BILLING_EXECUTE_SCHEDULER)
     fun execute() {
@@ -62,6 +68,17 @@ class BillingTickScheduler(
                 val type = it.javaClass.simpleName
                 if (type != lastSweepFailure) log.warn("결제 카드 등록 만료 tick 실패: exception={}", type)
                 lastSweepFailure = type
+            }
+    }
+
+    @Scheduled(fixedDelayString = "\${billing.tick.renew-interval:PT1M}", scheduler = BILLING_RENEW_SCHEDULER)
+    fun renew() {
+        runCatching { runBillingRenewalTickService() }
+            .onSuccess { lastRenewFailure = null }
+            .onFailure {
+                val type = it.javaClass.simpleName
+                if (type != lastRenewFailure) log.warn("결제 갱신 tick 실패: exception={}", type)
+                lastRenewFailure = type
             }
     }
 }

@@ -7,7 +7,6 @@ import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.BillingOperation
 import com.heymoa.billing.domain.Contract
 import com.heymoa.billing.domain.GrantSourceKind
-import com.heymoa.billing.domain.PlanSnapshot
 import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.Setup
 import com.heymoa.billing.domain.SetupPurpose
@@ -116,16 +115,7 @@ class CreateBillingSetupService(
         (root.status == SubscriptionStatus.FREE || root.status == SubscriptionStatus.ENDED) &&
             grants.findEffective(requireNotNull(root.id), now).none { it.sourceKind == GrantSourceKind.PAID }
 
-    private fun planOf(contract: Contract) = PlanSnapshot(
-        planCode = properties.plan.code,
-        policyVersion = properties.plan.policyVersion,
-        amountKrw = properties.plan.amountKrw,
-        currency = PlanSnapshot.KRW,
-        // 유료는 녹음 무제한이다
-        recordingAllowanceMinutes = null,
-        agreementVersion = properties.agreementVersion,
-        testPaymentNotice = contract.scope.testPaymentNotice,
-    )
+    private fun planOf(contract: Contract) = planSnapshotOf(properties, contract.scope.testPaymentNotice)
 
     private fun record(
         command: CreateBillingSetupCommand,

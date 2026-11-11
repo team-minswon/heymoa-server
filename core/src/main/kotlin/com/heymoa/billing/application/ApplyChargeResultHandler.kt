@@ -2,7 +2,9 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingAnchor
+import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.domain.Cycle
+import com.heymoa.billing.domain.CycleKind
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.PaymentAttempt
@@ -75,12 +77,27 @@ class ApplyChargeResultHandler(
             else -> settle(attempt, now)
         }
         attempt.succeed(result.paymentKey, now)
-        val period = BillingAnchor.firstPeriod(result.approvedAt)
+        val renewal = cycle.kind == CycleKind.RENEWAL
+        // 갱신은 예정 기간을 그대로 쓴다 — 늦게 성공해도 밀지 않는다. 첫 구매는 승인 시각으로 첫 기간을 잡는다
+        val period = if (renewal) {
+            requireNotNull(
+                cycle.scheduledPeriod,
+            )
+        } else {
+            BillingAnchor.firstPeriod(result.approvedAt)
+        }
         val reason = when {
             result.amountKrw != attempt.amountKrw -> "amount_mismatch"
+
             root.chargeGeneration != attempt.chargeGenerationSnapshot || !root.acceptNewGrants -> "charges_halted"
+
             cycle.status != CycleStatus.OPEN -> "cycle_closed"
-            root.status != SubscriptionStatus.FREE && root.status != SubscriptionStatus.ENDED -> "already_active"
+
+            renewal && !continuesInto(root, period) -> "period_moved"
+
+            !renewal && root.status != SubscriptionStatus.FREE && root.status != SubscriptionStatus.ENDED ->
+                "already_active"
+
             else -> null
         }
         if (cycle.status == CycleStatus.OPEN) cycles.save(cycle.apply { markPaid(period) })
@@ -106,7 +123,11 @@ class ApplyChargeResultHandler(
         attempts.save(attempt)
         val cycleId = requireNotNull(cycle.id)
         val plan = cycle.planSnapshot
-        root.activate(plan.planCode, plan.policyVersion, BillingAnchor.of(result.approvedAt), period, cycleId)
+        if (renewal) {
+            root.renew(period, cycleId)
+        } else {
+            root.activate(plan.planCode, plan.policyVersion, BillingAnchor.of(result.approvedAt), period, cycleId)
+        }
         subscriptions.save(root)
         grants.save(
             EntitlementGrant.paid(
@@ -118,13 +139,19 @@ class ApplyChargeResultHandler(
             ),
         )
         log.info(
-            "결제 승인 반영 완료: workspaceId={}, attemptId={}, cycleId={}, periodEnd={}",
+            "결제 승인 반영 완료: workspaceId={}, attemptId={}, cycleId={}, kind={}, periodEnd={}",
             root.workspaceId,
             attempt.id,
             cycleId,
+            cycle.kind,
             period.end,
         )
     }
+
+    /** 갱신 기간이 root 의 지금 기간에 바로 이어지는가. 그 사이 끝났거나(ENDED) 다른 결과가 기간을 옮겼으면 이 승인으로 권한을 주지 않는다. */
+    private fun continuesInto(root: Subscription, period: BillingPeriod): Boolean =
+        (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE) &&
+            root.currentPeriod?.end == period.start
 
     /** 같은 승인에 효과 슬롯의 환불이 이미 있으면 그것을 쓴다(origin 합산 슬롯 하나). 없으면 보상 환불 의도를 지금 실행 예정으로 남긴다. */
     private fun compensate(attempt: PaymentAttempt, reason: String, now: Instant): Refund =

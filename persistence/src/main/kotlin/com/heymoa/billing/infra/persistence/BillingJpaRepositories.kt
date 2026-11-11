@@ -26,6 +26,21 @@ interface SubscriptionJpaRepository : JpaRepository<SubscriptionEntity, String> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from SubscriptionEntity s where s.id = :id")
     fun findByIdForUpdate(@Param("id") id: String): SubscriptionEntity?
+
+    @Query(
+        value = """
+            SELECT s.id FROM billing_subscriptions s
+             WHERE s.status = 'ACTIVE' AND s.current_period_end <= :now AND s.workspace_id IN (:enforced)
+             ORDER BY s.current_period_end, s.id
+             LIMIT :limit
+        """,
+        nativeQuery = true,
+    )
+    fun findRenewalDueIds(
+        @Param("now") now: Instant,
+        @Param("limit") limit: Int,
+        @Param("enforced") enforced: Collection<String>,
+    ): List<String>
 }
 
 interface ContractJpaRepository : JpaRepository<ContractEntity, String>

@@ -77,6 +77,8 @@ data class BillingProperties(
         val recoverInterval: Duration = Duration.ofSeconds(30),
         /** 만료된 시작 전 setup 종료. */
         val sweepInterval: Duration = Duration.ofMinutes(1),
+        /** 유료 기간이 끝난 구독의 갱신 예약(APP-1559). */
+        val renewInterval: Duration = Duration.ofMinutes(1),
     )
 
     /**

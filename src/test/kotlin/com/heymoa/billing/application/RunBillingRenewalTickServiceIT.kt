@@ -1,0 +1,217 @@
+package com.heymoa.billing.application
+
+import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.BillingAnchor
+import com.heymoa.billing.domain.BillingPeriod
+import com.heymoa.billing.domain.CycleKind
+import com.heymoa.billing.domain.CycleStatus
+import com.heymoa.billing.domain.GrantSourceKind
+import com.heymoa.billing.domain.Subscription
+import com.heymoa.billing.domain.SubscriptionClosedReason
+import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.billing.BillingScenario
+import com.heymoa.support.billing.EnforcedBillingWorkspaces
+import com.heymoa.support.billing.ScriptedBillingProvider
+import com.heymoa.support.concurrent.awaitLockWaiters
+import com.heymoa.support.concurrent.backendPid
+import com.heymoa.workspace.application.DeleteWorkspaceService
+import com.heymoa.workspace.application.LeaveWorkspaceService
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.support.TransactionTemplate
+import java.sql.Timestamp
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDateTime
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+
+/** 월 구독 갱신(APP-1559). 첫 구매를 실제 흐름으로 끝낸 뒤 기간 끝 시각으로 갱신 tick 을 부른다. */
+class RunBillingRenewalTickServiceIT(
+    private val runBillingTickService: RunBillingTickService,
+    private val runBillingRenewalTickService: RunBillingRenewalTickService,
+    private val leaveWorkspaceService: LeaveWorkspaceService,
+    private val deleteWorkspaceService: DeleteWorkspaceService,
+    private val subscriptions: SubscriptionRepository,
+    private val cycles: CycleRepository,
+    private val attempts: PaymentAttemptRepository,
+    private val grants: EntitlementGrantRepository,
+    private val scenario: BillingScenario,
+    private val pg: ScriptedBillingProvider,
+    private val enforced: EnforcedBillingWorkspaces,
+    private val jdbcTemplate: JdbcTemplate,
+    private val transactionTemplate: TransactionTemplate,
+) : AbstractIntegrationTest() {
+    @BeforeEach
+    fun reset() = pg.reset()
+
+    @AfterEach
+    fun verifyPg() = pg.verifyNoCallInTransaction()
+
+    @Test
+    fun `기간이 끝난 구독은 다음 기간을 예정 기간으로 고정한 갱신 cycle 을 열고 늦게 승인돼도 기간을 밀지 않는다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val period = requireNotNull(root.currentPeriod)
+
+        assertThat(runBillingRenewalTickService(period.end - Duration.ofSeconds(1))).isZero()
+        assertThat(runBillingRenewalTickService(period.end)).isEqualTo(1)
+
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
+        val expected = requireNotNull(root.anchor).periodAfter(period)
+        assertThat(renewal.kind).isEqualTo(CycleKind.RENEWAL)
+        assertThat(renewal.scheduledPeriod).isEqualTo(expected)
+        assertThat(renewal.amountKrw).isEqualTo(9_900)
+        assertThat(attempts.findAllByCycleId(requireNotNull(renewal.id)).single().status)
+            .isEqualTo(AttemptStatus.PENDING)
+
+        // 사흘 늦게 승인돼도 기간은 예정 기간 그대로다
+        runBillingTickService(period.end + Duration.ofDays(3))
+
+        val renewed = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(renewed.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(renewed.currentPeriod).isEqualTo(expected)
+        assertThat(renewed.currentPaidCycleId).isEqualTo(renewal.id)
+        assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.PAID)
+        assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).period).isEqualTo(expected)
+        val paid = grants.findEffective(requireNotNull(root.id), expected.start + Duration.ofDays(10))
+            .single { it.sourceKind == GrantSourceKind.PAID }
+        assertThat(paid.startsAt).isEqualTo(expected.start)
+        assertThat(paid.endsAt).isEqualTo(expected.end)
+        assertThat(pg.approvals).hasSize(2)
+        // 같은 기간을 두 번 갱신하지 않는다
+        assertThat(runBillingRenewalTickService(period.end + Duration.ofDays(4))).isZero()
+        assertThat(count("billing_cycles")).isEqualTo(2)
+    }
+
+    @Test
+    fun `두 갱신 작업자가 같은 root 잠금에 줄 서도 갱신 cycle·시도·승인·지급은 하나다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val end = requireNotNull(root.currentPeriod).end
+
+        val racing = transactionTemplate.execute {
+            jdbcTemplate.queryForList("SELECT id FROM billing_subscriptions WHERE id = ? FOR UPDATE", root.id)
+            val first = CompletableFuture.supplyAsync { runBillingRenewalTickService(end) }
+            val second = CompletableFuture.supplyAsync { runBillingRenewalTickService(end) }
+            awaitLockWaiters(jdbcTemplate, backendPid(jdbcTemplate), count = 2)
+            first to second
+        }
+        val (first, second) = requireNotNull(racing)
+        first.get(20, TimeUnit.SECONDS)
+        second.get(20, TimeUnit.SECONDS)
+        runBillingTickService(end + TICK)
+        runBillingTickService(end + TICK)
+
+        val renewals = jdbcTemplate.queryForList(
+            "SELECT id FROM billing_cycles WHERE subscription_id = ? AND kind = 'RENEWAL'",
+            String::class.java,
+            root.id,
+        )
+        assertThat(renewals).hasSize(1)
+        assertThat(attempts.findAllByCycleId(requireNotNull(renewals.single()))).hasSize(1)
+        assertThat(pg.approvals).hasSize(2)
+        assertThat(count("billing_entitlement_grants WHERE source_kind = 'PAID'")).isEqualTo(2)
+    }
+
+    @Test
+    fun `집행 목록 밖 공간은 기간이 끝나도 갱신 tick 이 아무것도 만들거나 바꾸지 않는다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        enforced.release(team.workspaceId)
+
+        assertThat(runBillingRenewalTickService(requireNotNull(root.currentPeriod).end)).isZero()
+
+        assertThat(count("billing_cycles")).isEqualTo(1)
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
+            .isEqualTo(SubscriptionStatus.ACTIVE)
+    }
+
+    @Test
+    fun `담당자가 나간 구독은 기간 끝에 청구 없이 끝난다`() {
+        val team = scenario.team(admins = 2)
+        val root = purchased(team)
+        leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
+
+        runBillingRenewalTickService(requireNotNull(root.currentPeriod).end)
+        runBillingTickService(requireNotNull(root.currentPeriod).end + TICK)
+
+        val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
+        assertThat(count("billing_cycles")).isEqualTo(1)
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `공간을 지운 뒤에는 갱신 청구를 만들지 않는다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        deleteWorkspaceService(team.adminId, team.workspaceId, team.name)
+
+        runBillingRenewalTickService(requireNotNull(root.currentPeriod).end)
+        runBillingTickService(requireNotNull(root.currentPeriod).end + TICK)
+
+        assertThat(count("billing_cycles")).isEqualTo(1)
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `월말 기준일은 1월 31일에서 윤년 2월 29일, 3월 31일로 이어지고 짧은 달에 당긴 날짜가 굳지 않는다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val subscriptionId = requireNotNull(root.id)
+        val jan31 = kst("2028-01-31T10:00:00")
+        val feb29 = kst("2028-02-29T10:00:00")
+        val mar31 = kst("2028-03-31T10:00:00")
+        forgePeriod(subscriptionId, BillingPeriod(kst("2027-12-31T10:00:00"), jan31))
+
+        runBillingRenewalTickService(jan31)
+        runBillingTickService(jan31 + TICK)
+        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).currentPeriod)
+            .isEqualTo(BillingPeriod(jan31, feb29))
+
+        runBillingRenewalTickService(feb29)
+        runBillingTickService(feb29 + TICK)
+        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).currentPeriod)
+            .isEqualTo(BillingPeriod(feb29, mar31))
+
+        runBillingRenewalTickService(mar31)
+        runBillingTickService(mar31 + TICK)
+        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).currentPeriod)
+            .isEqualTo(BillingPeriod(mar31, kst("2028-04-30T10:00:00")))
+    }
+
+    private fun purchased(team: BillingScenario.Team): Subscription {
+        scenario.completed(team)
+        runBillingTickService()
+        val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+        assertThat(root.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        return root
+    }
+
+    /** 기준일 31일·10시(서울)와 그 기준의 지금 기간으로 바꾼다. 첫 승인 시각은 시험 시계라 원하는 날로 만들 수 없다. */
+    private fun forgePeriod(subscriptionId: String, period: BillingPeriod) {
+        jdbcTemplate.update(
+            "UPDATE billing_subscriptions SET billing_anchor_day = 31, billing_anchor_local_time = '10:00:00', " +
+                "current_period_start = ?, current_period_end = ? WHERE id = ?",
+            Timestamp.from(period.start),
+            Timestamp.from(period.end),
+            subscriptionId,
+        )
+    }
+
+    private fun kst(text: String): Instant = LocalDateTime.parse(text).atZone(BillingAnchor.SEOUL).toInstant()
+
+    private fun count(tableAndWhere: String): Int =
+        requireNotNull(jdbcTemplate.queryForObject("SELECT count(*) FROM $tableAndWhere", Int::class.java))
+
+    private companion object {
+        /** 갱신 tick 이 시도의 실행 예정 시각을 자기 시계로 찍으므로, 실행 tick 은 그보다 뒤 시각으로 돈다. */
+        val TICK: Duration = Duration.ofSeconds(1)
+    }
+}

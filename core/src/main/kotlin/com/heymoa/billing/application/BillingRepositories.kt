@@ -40,6 +40,11 @@ interface SubscriptionRepository {
 
     /** 결과 TX 의 첫 잠금. workspace 를 나중에 잠그지 않는다. */
     fun findByIdForUpdate(id: String): Subscription?
+
+    /**
+     * 갱신 tick 후보. 집행 대상 공간의, 유료 기간이 [now] 까지 끝난 ACTIVE root 의 id 다(잠그지 않는다). 처리는 root 마다 잠그고 다시 본다.
+     */
+    fun findRenewalDueIds(now: Instant, limit: Int, enforcedWorkspaceIds: Set<String>): List<String>
 }
 
 interface ContractRepository {
