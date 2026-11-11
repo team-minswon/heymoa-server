@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.Subscription
@@ -8,7 +9,10 @@ import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
+import com.heymoa.workspace.application.ChangeWorkspaceMemberRoleService
+import com.heymoa.workspace.application.LeaveWorkspaceService
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -21,6 +25,9 @@ import java.time.Duration
 class CancelBillingSubscriptionServiceIT(
     private val cancelBillingSubscriptionService: CancelBillingSubscriptionService,
     private val resumeBillingSubscriptionService: ResumeBillingSubscriptionService,
+    private val getWorkspaceBillingService: GetWorkspaceBillingService,
+    private val changeWorkspaceMemberRoleService: ChangeWorkspaceMemberRoleService,
+    private val leaveWorkspaceService: LeaveWorkspaceService,
     private val runBillingTickService: RunBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
     private val subscriptions: SubscriptionRepository,
@@ -86,13 +93,50 @@ class CancelBillingSubscriptionServiceIT(
     }
 
     @Test
-    fun `재개는 수단의 결제자만 하고 기간이 끝난 뒤에는 해지·재개를 받지 않는다`() {
+    fun `카드 등록자가 ADMIN 인 동안은 다른 ADMIN 도 재개하고 화면도 재개를 보인다`() {
         val team = scenario.team(admins = 2)
         val root = purchased(team)
-        val canceled = cancelBillingSubscriptionService(command(team, root, "cancel-1", userId = team.adminIds[1]))
+        val other = team.adminIds[1]
+        val canceled = cancelBillingSubscriptionService(command(team, root, "cancel-1", userId = other))
+        assertThat(getWorkspaceBillingService(team.workspaceId, other).allowedActions)
+            .contains(BillingAction.RESUME_SUBSCRIPTION)
+
+        val resumed = resumeBillingSubscriptionService(command(team, root, "resume-1", canceled.version, other))
+
+        assertThat(resumed.cancelAtPeriodEnd).isFalse()
+        assertThat(current(root).cancelAtPeriodEnd).isFalse()
+    }
+
+    /**
+     * 해지 예약과 청구 중단은 같은 열(cancel_at_period_end)을 쓴다. 카드 등록자가 강등되거나 나가 청구가 멈춘 구독은 남은 ADMIN 이
+     * 재개해도 풀리지 않는다 — 카드가 REVOKED 라 지금과 같이 409 다.
+     */
+    @Test
+    fun `카드 등록자가 강등되거나 나가 청구가 멈춘 구독은 남은 ADMIN 이 재개할 수 없다`() {
+        val demoted = scenario.team(admins = 2)
+        val demotedRoot = purchased(demoted)
+        changeWorkspaceMemberRoleService(
+            demoted.workspaceId,
+            demoted.adminIds[1],
+            demoted.adminId,
+            WorkspaceMemberRole.MEMBER,
+        )
+        assertHaltedAndNotResumable(demoted, demotedRoot)
+
+        val left = scenario.team(admins = 2)
+        val leftRoot = purchased(left)
+        leaveWorkspaceService(left.workspaceId, left.adminId, left.name)
+        assertHaltedAndNotResumable(left, leftRoot)
+    }
+
+    @Test
+    fun `ADMIN 이 아니거나 기간이 끝난 뒤에는 해지·재개를 받지 않는다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val canceled = cancelBillingSubscriptionService(command(team, root, "cancel-1"))
 
         assertThatThrownBy {
-            resumeBillingSubscriptionService(command(team, root, "resume-1", canceled.version, team.adminIds[1]))
+            resumeBillingSubscriptionService(command(team, root, "resume-1", canceled.version, team.memberId))
         }.isInstanceOf(WorkspaceAccessDeniedException::class.java)
 
         jdbcTemplate.update(
@@ -102,6 +146,18 @@ class CancelBillingSubscriptionServiceIT(
         )
         assertThatThrownBy { resumeBillingSubscriptionService(command(team, root, "resume-2", canceled.version)) }
             .isInstanceOf(BillingStateChangedException::class.java)
+    }
+
+    private fun assertHaltedAndNotResumable(team: BillingScenario.Team, root: Subscription) {
+        val halted = current(root)
+        assertThat(halted.cancelAtPeriodEnd).isTrue()
+        val remaining = team.adminIds[1]
+        assertThat(getWorkspaceBillingService(team.workspaceId, remaining).allowedActions)
+            .doesNotContain(BillingAction.RESUME_SUBSCRIPTION)
+        assertThatThrownBy {
+            resumeBillingSubscriptionService(command(team, root, "resume-halted", halted.version, remaining))
+        }.isInstanceOf(BillingStateChangedException::class.java)
+        assertThat(current(root).cancelAtPeriodEnd).isTrue()
     }
 
     private fun command(

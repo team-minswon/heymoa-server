@@ -142,7 +142,7 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `수단의 결제자가 아니면 재개할 수 없다`() {
+    fun `ADMIN 이 아니면 재개할 수 없다`() {
         changeFails(RESUME_PATH, RESUME, "resumeBillingSubscription", WorkspaceAccessDeniedException(), 403)
     }
 
@@ -493,8 +493,8 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         )
         val RESUME = Operation(
             "갱신 재개",
-            "기간 안에 해지 예약을 푼다. 결제 수단의 결제자 본인만 한다(아니면 403). 즉시 청구하지 않는다. " +
-                "기간이 끝났거나 카드가 지워졌거나 버전이 다르면 409 BILLING_STATE_CHANGED.",
+            "기간 안에 해지 예약을 푼다. ADMIN 누구나 한다(아니면 403). 즉시 청구하지 않는다. 기간이 끝났거나 카드가 지워졌거나 " +
+                "카드를 등록한 사람이 ADMIN 이 아니게 돼 청구가 멈췄거나 버전이 다르면 409 BILLING_STATE_CHANGED.",
         )
         val GET_PAYMENT = Operation(
             "공간 결제 상세",

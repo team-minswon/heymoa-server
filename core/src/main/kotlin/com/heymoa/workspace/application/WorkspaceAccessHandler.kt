@@ -20,6 +20,9 @@ class WorkspaceAccessHandler(private val workspaceMemberRepository: WorkspaceMem
         workspaceMemberRepository.findByWorkspaceIdAndUserIdForShare(workspaceId, userId)
             ?: throw WorkspaceNotFoundException()
 
+    fun isAdmin(workspaceId: String, userId: String): Boolean =
+        workspaceMemberRepository.findByWorkspaceIdAndUserId(workspaceId, userId)?.role == WorkspaceMemberRole.ADMIN
+
     fun requireAdmin(workspaceId: String, userId: String): WorkspaceMember {
         val member = requireMember(workspaceId, userId)
         if (member.role != WorkspaceMemberRole.ADMIN) {

@@ -86,7 +86,7 @@ class GetWorkspaceBillingService(
                         if (paid == null && (status == SubscriptionStatus.FREE || status == SubscriptionStatus.ENDED)) {
                             add(BillingAction.START_PURCHASE)
                         }
-                        addAll(afterPurchaseActions(root, method, userId, now))
+                        addAll(afterPurchaseActions(root, method, now))
                     }
                 }
             }
@@ -147,18 +147,16 @@ class GetWorkspaceBillingService(
     }
 
     /** 구매 이후 명령(APP-1559). 화면 분기용이고 서버가 명령마다 다시 검사한다. 환불은 문의로만 받아 여기 없다. */
-    private fun afterPurchaseActions(
-        root: Subscription?,
-        method: PaymentMethod?,
-        userId: String,
-        now: Instant,
-    ): List<BillingAction> = buildList {
+    private fun afterPurchaseActions(root: Subscription?, method: PaymentMethod?, now: Instant) = buildList {
         if (root == null) return@buildList
         val inPeriod = root.status == SubscriptionStatus.ACTIVE && !root.renewalDueAt(now)
         val live = (root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd) ||
             root.status == SubscriptionStatus.PAST_DUE
         if (inPeriod && !root.cancelAtPeriodEnd) add(BillingAction.CANCEL_SUBSCRIPTION)
-        if (inPeriod && root.cancelAtPeriodEnd && root.acceptNewGrants && method?.payerUserId == userId) {
+        // 재개 명령과 같은 조건 — 카드 등록자가 아직 ADMIN 이면 ADMIN 누구나
+        if (inPeriod && root.cancelAtPeriodEnd && root.acceptNewGrants && method != null &&
+            access.isAdmin(root.workspaceId, method.payerUserId)
+        ) {
             add(BillingAction.RESUME_SUBSCRIPTION)
         }
         if (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE) {
