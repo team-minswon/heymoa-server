@@ -18,6 +18,15 @@
 | setup 의 state_digest·issue_idempotency_key 는 scope 안 유일 | setup 표에 provider/mode/merchant 열이 없음 | 전역 UNIQUE(더 엄격). 공개 callback 은 root 없이 digest 로 찾음 |
 | attempt 의 test_code·outbound_request_fingerprint·scenario_id | 토스 Test-Code·변조 시험 전이라 쓰는 코드가 없음 | 이번 마이그레이션에 넣지 않음. 토스 어댑터 단계에서 ALTER 로 추가 |
 | subscription `version` 은 낙관적 수정 버전 | 엔티티를 모델과 갈라 `@Version` 으로는 모델 스냅샷 비교가 안 됨 | `@Version` 아님. 도메인 메서드가 올리고 명령이 `expectedVersion` 과 비교 |
+| 강등 이벤트를 `shared/application/event` 에 | 이벤트가 `WorkspaceMemberRole`(workspace 도메인)을 싣는다. 같은 성격의 `WorkspaceMembershipEndedEvent` 도 workspace 에 있음 | `WorkspaceMemberRoleChangedEvent` 는 `workspace/application/event`. billing 이 workspace 를 import 하는 것은 층 순서상 허용 (APP-1556) |
+| 실패 callback·발급 거절의 정제된 코드를 setup 에 저장 | setup 표에 코드 열이 없음 | `V20261111_1800` 으로 `billing_setups.failure_code` 추가 (APP-1556) |
+| 같은 requestKey 재전송은 같은 setup | state 원문은 저장하지 않아 다시 줄 수 없음 | 재전송·본인 진행 중 등록은 setup 만 돌려주고 등록 파라미터(`registration`)는 null. 이어 가려면 취소 후 새 등록 (APP-1556) |
+| 재결제는 유효한 담당자 동의로 | 다른 ADMIN 이 남의 카드로 청구할 수 있음 | 재결제는 ACTIVE 수단의 결제자 본인만(아니면 403 `WORKSPACE_ACCESS_DENIED`). 남은 수단 교체 등록으로 (APP-1556) |
+| 조회 반복 한도·backoff | attempt 에 조회 횟수 열이 없음 | claim_generation 을 회수로 본다. `billing.recovery-claim-limit`(20) 이상이면 수동 확인, 다음 조회는 `unknown-recheck × min(회수, 10)` (APP-1556) |
+| 늦은 승인은 보상 환불(19) | 보상 환불 표는 APP-1557 | 승인 사실(SUCCEEDED·paymentKey)과 cycle PAID 는 남기고 root ACTIVE·지급은 하지 않으며 `COMPENSATION_REQUIRED`+수동 확인. 금액이 다르면 `AMOUNT_MISMATCH` 수동 확인 (APP-1556) |
+| 공간 삭제의 청구 중단은 담당자일 때 | 삭제는 멤버 전원 이탈이라 담당자 판정이 무의미 | `WORKSPACE_DELETED` 는 담당자와 무관하게 첫 이벤트에서 세대+1·갱신 중단·새 권한 금지 (APP-1556) |
+| PG 포트 계약(17) | 등록 시작 파라미터를 만들 자리가 없음 | `BillingProviderPort.startRegistration`(외부 호출 없이 조립)과 `requestContractVersion`(기본 `{provider}-v1`) 추가 (APP-1556) |
+| test 프로필 fake 어댑터 | 시험 PG 대역과 운영 FAKE 어댑터가 같은 provider 로 겹침 | test yml 의 `billing.fake.enabled` 를 false 로. 시험은 `support/billing/ScriptedBillingProvider` 한 벌 (APP-1556) |
 
 ## 패키지와 규칙
 
