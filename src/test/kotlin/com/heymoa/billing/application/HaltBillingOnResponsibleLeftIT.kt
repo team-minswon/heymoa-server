@@ -1,8 +1,11 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.billing.domain.RefundOrigin
+import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
@@ -32,6 +35,8 @@ class HaltBillingOnResponsibleLeftIT(
     private val setups: SetupRepository,
     private val attempts: PaymentAttemptRepository,
     private val grants: EntitlementGrantRepository,
+    private val refunds: RefundRepository,
+    private val cycles: CycleRepository,
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
     private val jdbcTemplate: JdbcTemplate,
@@ -43,7 +48,7 @@ class HaltBillingOnResponsibleLeftIT(
     fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
-    fun `담당자가 나간 것이 승인 결과보다 먼저 커밋되면 지급 없이 승인 사실과 수동 확인만 남는다`() {
+    fun `담당자가 나간 것이 승인 결과보다 먼저 커밋되면 지급 없이 승인 사실을 남기고 보상 취소로 돈을 돌려준다`() {
         val team = scenario.team(admins = 2)
         haltDuringCharge(team) { leaveWorkspaceService(team.workspaceId, team.adminId, team.name) }
 
@@ -51,7 +56,7 @@ class HaltBillingOnResponsibleLeftIT(
     }
 
     @Test
-    fun `담당자가 강등된 것이 승인 결과보다 먼저 커밋되면 지급 없이 승인 사실과 수동 확인만 남는다`() {
+    fun `담당자가 강등된 것이 승인 결과보다 먼저 커밋되면 지급 없이 승인 사실을 남기고 보상 취소로 돈을 돌려준다`() {
         val team = scenario.team(admins = 2)
         haltDuringCharge(team) {
             changeWorkspaceMemberRoleService(
@@ -66,7 +71,7 @@ class HaltBillingOnResponsibleLeftIT(
     }
 
     @Test
-    fun `공간 삭제가 승인 결과보다 먼저 커밋되면 지급 없이 승인 사실과 수동 확인만 남고 새 권한 반영이 막힌다`() {
+    fun `공간 삭제가 승인 결과보다 먼저 커밋되면 지급 없이 멤버·공간이 없어도 보상 취소가 끝까지 가고 새 권한 반영이 막힌다`() {
         val team = scenario.team()
         haltDuringCharge(team) { deleteWorkspaceService(team.adminIds[0], team.workspaceId, team.name) }
 
@@ -124,13 +129,23 @@ class HaltBillingOnResponsibleLeftIT(
         tick.get(20, TimeUnit.SECONDS)
     }
 
+    /** 같은 tick 에서 승인 결과 TX 가 보상 환불 의도를 남기고, 이어서 환불 worker 가 취소를 끝낸다. */
     private fun assertCompensationRequired(team: BillingScenario.Team) {
         val attempt = onlyAttempt()
         assertThat(attempt.status).isEqualTo(AttemptStatus.SUCCEEDED)
         assertThat(attempt.paymentKey).isNotNull()
-        assertThat(attempt.requiresManualReview).isTrue()
+        // 돈은 보상 환불이 돌려주므로 수동 확인으로 새 구매를 막지 않는다
+        assertThat(attempt.requiresManualReview).isFalse()
         assertThat(attempt.errorCode).isEqualTo(PaymentAttempt.COMPENSATION_REQUIRED)
         assertThat(count("billing_entitlement_grants")).isZero()
+        val refund = requireNotNull(refunds.findEffectSlotByAttemptId(requireNotNull(attempt.id)))
+        assertThat(refund.origin).isEqualTo(RefundOrigin.COMPENSATION)
+        assertThat(refund.status).isEqualTo(RefundStatus.SUCCEEDED)
+        assertThat(refund.amountKrw).isEqualTo(attempt.amountKrw)
+        assertThat(pg.cancels).hasSize(1)
+        assertThat(pg.cancelRequests.get()).isEqualTo(1)
+        assertThat(pg.sentCancels.single().paymentKey).isEqualTo(attempt.paymentKey)
+        assertThat(requireNotNull(cycles.findById(attempt.cycleId)).status).isEqualTo(CycleStatus.REFUNDED)
         assertThat(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).status)
             .isEqualTo(SubscriptionStatus.FREE)
     }

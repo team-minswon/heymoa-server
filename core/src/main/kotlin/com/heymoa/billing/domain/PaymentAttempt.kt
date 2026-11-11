@@ -117,10 +117,13 @@ class PaymentAttempt private constructor(
         if (code != null) errorCode = code
     }
 
-    /** 승인은 확정됐지만 권한으로 바꾸지 못한다(청구 중단이 먼저 커밋됐다). 승인 사실은 그대로 두고 보상 대상으로 격리한다. */
+    /**
+     * 승인은 확정됐지만 권한으로 바꾸지 못한다(청구 중단이 먼저 커밋됐다). 승인 사실은 그대로 두고 까닭만 남긴다 — 돈은 같은 결과 TX 가 만든
+     * 보상 환불(COMPENSATION)이 돌려주므로 수동 확인을 세우지 않는다.
+     */
     fun requireCompensation() {
         check(status == AttemptStatus.SUCCEEDED) { "승인되지 않은 시도는 보상 대상이 아닙니다: status=$status, attemptId=$id" }
-        flagManualReview(COMPENSATION_REQUIRED)
+        errorCode = COMPENSATION_REQUIRED
     }
 
     private fun release() {

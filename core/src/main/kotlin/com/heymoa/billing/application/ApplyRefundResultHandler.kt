@@ -1,0 +1,135 @@
+package com.heymoa.billing.application
+
+import com.heymoa.billing.domain.Cycle
+import com.heymoa.billing.domain.CycleStatus
+import com.heymoa.billing.domain.GrantStatus
+import com.heymoa.billing.domain.Refund
+import com.heymoa.billing.domain.RefundStatus
+import com.heymoa.billing.domain.Subscription
+import com.heymoa.billing.domain.SubscriptionClosedReason
+import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.shared.infra.BillingProperties
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Component
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Instant
+
+/**
+ * 환불 결과 TX. 잠금은 **root → cycle → refund → grant** 다(승인 결과와 같은 줄, attempt 는 바꾸지 않아 잠그지 않는다).
+ *
+ * - 취소 완료: refund SUCCEEDED·원 cycle REFUNDED·연결된 PAID grant 가 있으면 REVOKED 를 함께 반영한다. root 는 **current_paid_cycle 이 이
+ *   cycle 일 때만** ENDED/REFUNDED 로 닫는다 — 늦게 온 환불 결과가 그 사이의 새 재구독을 끝내지 않는다.
+ * - PG 가 확정한 사실(취소·거절)은 claim 세대가 달라도 버리지 않는다. 같은 사실이 이미 반영됐으면 무효과, 어긋나면 격리한다.
+ * - 결과 불명·조회 NotFound 는 이 작업자의 claim 일 때만 UNKNOWN 으로 두고 다시 볼 시각을 미룬다. UNKNOWN 을 FAILED 로 바꾸지 않는다.
+ * - 공간·멤버를 읽지 않는다. 공간이 지워져도 끝까지 간다.
+ */
+@Component
+class ApplyRefundResultHandler(
+    private val subscriptions: SubscriptionRepository,
+    private val cycles: CycleRepository,
+    private val attempts: PaymentAttemptRepository,
+    private val refunds: RefundRepository,
+    private val grants: EntitlementGrantRepository,
+    private val properties: BillingProperties,
+    private val transactionTemplate: TransactionTemplate,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    fun apply(refundId: String, claimGeneration: Long, result: CancelLookupResult, now: Instant) {
+        transactionTemplate.executeWithoutResult {
+            // 잠그기 전에는 엔티티를 올리지 않고 식별자만 읽는다
+            val ref = refunds.findRefById(refundId) ?: return@executeWithoutResult
+            val cycleId = requireNotNull(attempts.findRefById(ref.paymentAttemptId)).cycleId
+            val root = requireNotNull(subscriptions.findByIdForUpdate(ref.subscriptionId))
+            val cycle = requireNotNull(cycles.findByIdForUpdate(cycleId))
+            val refund = requireNotNull(refunds.findByIdForUpdate(refundId))
+            when (result) {
+                is CancelCompleted -> completed(root, cycle, refund, result, now)
+                is CancelRejected -> rejected(refund, result, now)
+                is CancelUnknown, CancelLookupResult.NotFound -> unknown(refund, claimGeneration, now)
+            }
+        }
+    }
+
+    private fun completed(root: Subscription, cycle: Cycle, refund: Refund, result: CancelCompleted, now: Instant) {
+        when (refund.status) {
+            RefundStatus.SUCCEEDED -> {
+                if (refund.remoteTransactionKey != result.transactionKey) contradiction(refund, "CANCEL_MISMATCH")
+                return
+            }
+
+            RefundStatus.FAILED -> {
+                contradiction(refund, "CANCELED_AFTER_REJECT")
+                return
+            }
+
+            else -> claimIfNeeded(refund, now)
+        }
+        refund.succeed(result.transactionKey, now)
+        refunds.save(refund)
+        settleMoney(root, cycle, refund, now)
+    }
+
+    private fun settleMoney(root: Subscription, cycle: Cycle, refund: Refund, now: Instant) {
+        // 늦은 승인이 닫힌 cycle 에 온 경우(ABANDONED)는 금융 사실을 cycle 에 적지 않았다
+        if (cycle.status == CycleStatus.PAID) cycles.save(cycle.apply { markRefunded() })
+        val grant = grants.findBySourcePaymentAttemptId(refund.paymentAttemptId)
+            ?.takeIf { it.status == GrantStatus.ACTIVE }
+            ?.also { grants.save(it.apply { revoke(now) }) }
+        val ended = root.currentPaidCycleId == cycle.id &&
+            (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE)
+        if (ended) subscriptions.save(root.apply { end(SubscriptionClosedReason.REFUNDED) })
+        log.info(
+            "결제 환불 반영 완료: subscriptionId={}, refundId={}, attemptId={}, origin={}, grantRevoked={}, rootEnded={}",
+            root.id,
+            refund.id,
+            refund.paymentAttemptId,
+            refund.origin,
+            grant != null,
+            ended,
+        )
+    }
+
+    private fun rejected(refund: Refund, result: CancelRejected, now: Instant) {
+        when (refund.status) {
+            RefundStatus.SUCCEEDED -> contradiction(refund, "REJECTED_AFTER_CANCEL")
+
+            RefundStatus.FAILED -> Unit
+
+            else -> {
+                claimIfNeeded(refund, now)
+                refund.reject(ReceiveBillingCallbackService.sanitize(result.code), now)
+                refunds.save(refund)
+                log.warn("결제 환불 거절 격리: refundId={}, errorCode={}", refund.id, refund.errorCode)
+            }
+        }
+    }
+
+    private fun unknown(refund: Refund, claimGeneration: Long, now: Instant) {
+        if (refund.status != RefundStatus.PROCESSING || refund.claimGeneration != claimGeneration) return
+        refund.markUnknown(now + properties.recheckAfter(claimGeneration), UNKNOWN_CODE)
+        if (claimGeneration >= properties.recoveryClaimLimit) refund.flagManualReview()
+        refunds.save(refund)
+        log.warn(
+            "결제 환불 결과 불명: refundId={}, attempt={}, manualReview={}",
+            refund.id,
+            claimGeneration,
+            refund.requiresManualReview,
+        )
+    }
+
+    /** 늦게 온 확정 사실을 전이표 안에서 반영한다 — UNKNOWN·PENDING 은 PROCESSING 을 거쳐서만 확정된다. */
+    private fun claimIfNeeded(refund: Refund, now: Instant) {
+        if (refund.status != RefundStatus.PROCESSING) refund.claim(now + properties.lease)
+    }
+
+    private fun contradiction(refund: Refund, code: String) {
+        refund.flagManualReview(code)
+        refunds.save(refund)
+        log.warn("결제 환불 결과 모순 격리: refundId={}, reason={}", refund.id, code)
+    }
+
+    companion object {
+        private const val UNKNOWN_CODE = "PG_RESULT_UNKNOWN"
+    }
+}

@@ -9,7 +9,7 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * 복구 tick. 리스가 지난 ISSUING·PROCESSING 과 다시 볼 때가 된 ISSUE_UNKNOWN·UNKNOWN 을 집는다. 승인은 조회부터 하고, 재전송은 기한
+ * 복구 tick. 리스가 지난 ISSUING·PROCESSING 과 다시 볼 때가 된 ISSUE_UNKNOWN·UNKNOWN 을 집는다(승인 시도·환불). 승인은 조회부터 하고, 재전송은 기한
  * 안에서 같은 키로만 한다. 리스 만료는 실패 확정이 아니다. 이미 보낸 승인은 집행 대상이 아니어도 조회로 확정한다.
  * **트랜잭션 밖에서만 부른다**([RunBillingTickService] 와 같은 이유).
  */
@@ -19,6 +19,8 @@ class RecoverBillingTickService(
     private val attempts: PaymentAttemptRepository,
     private val issue: IssueBillingKeyHandler,
     private val charge: ChargeAttemptHandler,
+    private val refunds: RefundRepository,
+    private val refund: CancelRefundHandler,
     private val properties: BillingProperties,
     private val clock: Clock,
 ) {
@@ -43,8 +45,26 @@ class RecoverBillingTickService(
             .count {
                 runCatching { charge.recover(it, clock) }.onFailure { e -> failed("attemptId", it.id, e) }.isSuccess
             }
-        if (issued + recovered > 0) log.info("결제 복구 tick 완료: setupCount={}, attemptCount={}", issued, recovered)
-        return issued + recovered
+        val refundAt = clock.instant()
+        val refunded = refunds.claimRecoverable(
+            refundAt,
+            refundAt + properties.lease,
+            properties.claimBatchSize,
+            enforced,
+        )
+            .count {
+                runCatching { refund.recover(it, clock) }.onFailure { e -> failed("refundId", it.id, e) }.isSuccess
+            }
+        val total = issued + recovered + refunded
+        if (total > 0) {
+            log.info(
+                "결제 복구 tick 완료: setupCount={}, attemptCount={}, refundCount={}",
+                issued,
+                recovered,
+                refunded,
+            )
+        }
+        return total
     }
 
     private fun failed(key: String, id: String?, e: Throwable) =

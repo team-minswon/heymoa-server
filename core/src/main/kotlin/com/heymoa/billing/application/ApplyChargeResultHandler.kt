@@ -6,6 +6,7 @@ import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.infra.BillingProperties
@@ -18,8 +19,10 @@ import java.time.Instant
  * 승인 결과 TX. 잠금은 **root → cycle → attempt → grant** 다. 승인·root ACTIVE·cycle PAID·PAID 지급 하나가 한 TX 에 묶인다.
  *
  * - **PG 가 확정한 사실(승인·거절)은 claim 세대가 달라도 버리지 않는다.** 이미 같은 사실이 반영돼 있으면 무효과로 끝낸다(지급·승인 중복 없음)
- * - 승인이 확정됐지만 그 사이 청구 중단(세대 증가·새 권한 금지)이 먼저 커밋됐으면 승인 사실만 남기고 지급·ACTIVE 전이를 하지 않는다
- *   (`COMPENSATION_REQUIRED`, 수동 확인)
+ * - 승인이 확정됐지만 권한을 줄 수 없으면(청구 중단·새 권한 금지가 먼저 커밋됐다, cycle 이 닫혔다, 이미 유료다) 승인 사실과 cycle 금융
+ *   사실만 남기고 지급·ACTIVE 전이를 하지 않는다. **같은 TX 에서** 보상 환불(COMPENSATION) 의도를 원 attempt·계약·금액으로 고정해
+ *   남긴다(같은 승인에 효과 슬롯의 환불이 있으면 재사용). 공간·멤버를 읽지 않으므로 공간이 지워져도 환불 worker 가 끝까지 간다
+ * - 금액이 원 시도와 다르면 자동 보상으로 덮지 않고 수동 확인(`AMOUNT_MISMATCH`)만 세운다
  * - 결과 불명·조회 NotFound 는 이 작업자의 claim 일 때만 UNKNOWN 으로 두고 다시 조회할 시각을 미룬다. 집은 횟수가 한도를 넘으면 수동
  *   확인만 세우고 슬롯은 그대로 둔다
  */
@@ -29,6 +32,8 @@ class ApplyChargeResultHandler(
     private val cycles: CycleRepository,
     private val attempts: PaymentAttemptRepository,
     private val grants: EntitlementGrantRepository,
+    private val refunds: RefundRepository,
+    private val registry: BillingProviderRegistry,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -79,17 +84,23 @@ class ApplyChargeResultHandler(
             else -> null
         }
         if (cycle.status == CycleStatus.OPEN) cycles.save(cycle.apply { markPaid(period) })
-        if (reason != null) {
-            if (reason ==
-                "amount_mismatch"
-            ) {
-                attempt.flagManualReview("AMOUNT_MISMATCH")
-            } else {
-                attempt.requireCompensation()
-            }
+        if (reason == "amount_mismatch") {
+            attempt.flagManualReview("AMOUNT_MISMATCH")
             attempts.save(attempt)
-            // 보상 환불(COMPENSATION) 의도는 APP-1557 이 이 자리(같은 결과 TX)에서 함께 기록한다
             log.warn("결제 승인 권한 반영 보류: attemptId={}, cycleId={}, reason={}", attempt.id, cycle.id, reason)
+            return
+        }
+        if (reason != null) {
+            attempt.requireCompensation()
+            val saved = attempts.save(attempt)
+            val refund = compensate(saved, reason, now)
+            log.warn(
+                "결제 승인 권한 반영 보류: attemptId={}, cycleId={}, reason={}, refundId={}",
+                attempt.id,
+                cycle.id,
+                reason,
+                refund.id,
+            )
             return
         }
         attempts.save(attempt)
@@ -114,6 +125,18 @@ class ApplyChargeResultHandler(
             period.end,
         )
     }
+
+    /** 같은 승인에 효과 슬롯의 환불이 이미 있으면 그것을 쓴다(origin 합산 슬롯 하나). 없으면 보상 환불 의도를 지금 실행 예정으로 남긴다. */
+    private fun compensate(attempt: PaymentAttempt, reason: String, now: Instant): Refund =
+        refunds.findEffectSlotByAttemptId(requireNotNull(attempt.id)) ?: refunds.save(
+            Refund.compensation(
+                attempt = attempt,
+                idempotencyKey = newIdempotencyKey(),
+                requestContractVersion = registry.portFor(attempt.scope).requestContractVersion,
+                reasonCode = reason.uppercase(),
+                runAt = now,
+            ),
+        )
 
     private fun declined(attempt: PaymentAttempt, result: ChargeDeclined, now: Instant) {
         when (attempt.status) {
