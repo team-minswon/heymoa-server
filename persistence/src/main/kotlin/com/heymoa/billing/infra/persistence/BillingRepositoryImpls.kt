@@ -7,6 +7,8 @@ import com.heymoa.billing.application.CycleRepository
 import com.heymoa.billing.application.EntitlementGrantRepository
 import com.heymoa.billing.application.PaymentAttemptRepository
 import com.heymoa.billing.application.PaymentMethodRepository
+import com.heymoa.billing.application.RefundRef
+import com.heymoa.billing.application.RefundRepository
 import com.heymoa.billing.application.SetupRepository
 import com.heymoa.billing.application.SubscriptionRepository
 import com.heymoa.billing.domain.BillingCommand
@@ -19,6 +21,8 @@ import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.PaymentMethod
 import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.Refund
+import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.Setup
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.Subscription
@@ -134,6 +138,55 @@ class PaymentAttemptRepositoryImpl(private val jpa: PaymentAttemptJpaRepository,
             entity.reflect(attempt)
             jpa.saveAndFlush(entity).toDomain()
         }
+}
+
+@Repository
+class RefundRepositoryImpl(private val jpa: RefundJpaRepository, private val em: EntityManager) : RefundRepository {
+    override fun save(refund: Refund): Refund =
+        jpa.upsert(refund.id, { RefundEntity.from(refund) }, { it.reflect(refund) }).toDomain()
+
+    override fun findById(id: String): Refund? = jpa.findByIdOrNull(id)?.toDomain()
+
+    override fun findRefById(id: String): RefundRef? = jpa.findRefById(id)
+
+    override fun findByIdForUpdate(id: String): Refund? = em.lockedFresh(jpa.findByIdForUpdate(id))?.toDomain()
+
+    override fun findEffectSlotByAttemptId(attemptId: String): Refund? =
+        jpa.findByPaymentAttemptIdAndStatusIn(attemptId, EFFECT_SLOT)?.toDomain()
+
+    override fun findLatestByAttemptId(attemptId: String): Refund? =
+        jpa.findFirstByPaymentAttemptIdOrderByCreatedAtDescIdDesc(attemptId)?.toDomain()
+
+    override fun findLatestBySubscriptionId(subscriptionId: String): Refund? =
+        jpa.findFirstBySubscriptionIdOrderByCreatedAtDescIdDesc(subscriptionId)?.toDomain()
+
+    @Transactional
+    override fun claimDue(
+        now: Instant,
+        leaseUntil: Instant,
+        limit: Int,
+        enforcedWorkspaceIds: Set<String>,
+    ): List<Refund> = claim(jpa.lockDueIds(now, limit, enforcedWorkspaceIds.orNone()), leaseUntil)
+
+    @Transactional
+    override fun claimRecoverable(
+        now: Instant,
+        leaseUntil: Instant,
+        limit: Int,
+        enforcedWorkspaceIds: Set<String>,
+    ): List<Refund> = claim(jpa.lockRecoverableIds(now, limit, enforcedWorkspaceIds.orNone()), leaseUntil)
+
+    private fun claim(ids: List<String>, leaseUntil: Instant): List<Refund> = jpa.findAllById(ids)
+        .sortedBy { ids.indexOf(it.id) }
+        .map { entity ->
+            val refund = entity.toDomain().apply { claim(leaseUntil) }
+            entity.reflect(refund)
+            jpa.saveAndFlush(entity).toDomain()
+        }
+
+    private companion object {
+        val EFFECT_SLOT = RefundStatus.entries.filter { it.holdsEffectSlot }
+    }
 }
 
 @Repository

@@ -21,6 +21,7 @@ enum class DbConstraint(val constraintName: String) {
     BILLING_ATTEMPT_EFFECT_SLOT("uq_billing_payment_attempts_effect_slot"),
     BILLING_SETUP_IN_PROGRESS("uq_billing_setups_in_progress"),
     BILLING_COMMAND_REQUEST("uq_billing_commands_request"),
+    BILLING_REFUND_EFFECT_SLOT("uq_billing_refunds_effect_slot"),
     ;
 
     companion object {

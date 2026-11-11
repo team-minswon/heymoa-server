@@ -1,9 +1,11 @@
 package com.heymoa.billing.infra.persistence
 
 import com.heymoa.billing.application.AttemptRef
+import com.heymoa.billing.application.RefundRef
 import com.heymoa.billing.domain.BillingOperation
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.MethodStatus
+import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
@@ -64,6 +66,10 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
               SELECT 1 FROM billing_payment_attempts
                WHERE subscription_id = :subscriptionId
                  AND (status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR requires_manual_review))
+                OR EXISTS (
+              SELECT 1 FROM billing_refunds
+               WHERE subscription_id = :subscriptionId
+                 AND (status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR requires_manual_review))
         """,
         nativeQuery = true,
     )
@@ -101,6 +107,65 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
                     OR (a.status = 'UNKNOWN' AND a.next_attempt_at <= :now))
                AND (a.first_dispatched_at IS NOT NULL OR EXISTS (SELECT 1 FROM billing_subscriptions s WHERE s.id = a.subscription_id AND s.workspace_id IN (:enforced)))
              ORDER BY a.id
+             LIMIT :limit
+               FOR UPDATE SKIP LOCKED
+        """,
+        nativeQuery = true,
+    )
+    fun lockRecoverableIds(
+        @Param("now") now: Instant,
+        @Param("limit") limit: Int,
+        @Param("enforced") enforced: Collection<String>,
+    ): List<String>
+}
+
+interface RefundJpaRepository : JpaRepository<RefundEntity, String> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from RefundEntity r where r.id = :id")
+    fun findByIdForUpdate(@Param("id") id: String): RefundEntity?
+
+    @Query(
+        "select new com.heymoa.billing.application.RefundRef(r.subscriptionId, r.paymentAttemptId) " +
+            "from RefundEntity r where r.id = :id",
+    )
+    fun findRefById(@Param("id") id: String): RefundRef?
+
+    fun findByPaymentAttemptIdAndStatusIn(paymentAttemptId: String, statuses: Collection<RefundStatus>): RefundEntity?
+
+    fun findFirstByPaymentAttemptIdOrderByCreatedAtDescIdDesc(paymentAttemptId: String): RefundEntity?
+
+    fun findFirstBySubscriptionIdOrderByCreatedAtDescIdDesc(subscriptionId: String): RefundEntity?
+
+    /**
+     * 승인 시도의 `lockDueIds` 와 같다. 다만 **COMPENSATION 은 집행 목록과 무관하게** 집는다 — 이미 받은 돈을 돌려주는 일이라 집행에서
+     * 빠졌다고 보류하지 않는다.
+     */
+    @Query(
+        value = """
+            SELECT r.id FROM billing_refunds r
+             WHERE r.status = 'PENDING' AND r.next_attempt_at <= :now
+               AND (r.origin = 'COMPENSATION'
+                    OR EXISTS (SELECT 1 FROM billing_subscriptions s WHERE s.id = r.subscription_id AND s.workspace_id IN (:enforced)))
+             ORDER BY r.next_attempt_at, r.id
+             LIMIT :limit
+               FOR UPDATE SKIP LOCKED
+        """,
+        nativeQuery = true,
+    )
+    fun lockDueIds(
+        @Param("now") now: Instant,
+        @Param("limit") limit: Int,
+        @Param("enforced") enforced: Collection<String>,
+    ): List<String>
+
+    @Query(
+        value = """
+            SELECT r.id FROM billing_refunds r
+             WHERE ((r.status = 'PROCESSING' AND r.lease_until < :now)
+                    OR (r.status = 'UNKNOWN' AND r.next_attempt_at <= :now))
+               AND (r.first_dispatched_at IS NOT NULL OR r.origin = 'COMPENSATION'
+                    OR EXISTS (SELECT 1 FROM billing_subscriptions s WHERE s.id = r.subscription_id AND s.workspace_id IN (:enforced)))
+             ORDER BY r.id
              LIMIT :limit
                FOR UPDATE SKIP LOCKED
         """,

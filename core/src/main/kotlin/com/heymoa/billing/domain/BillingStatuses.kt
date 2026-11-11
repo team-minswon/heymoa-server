@@ -142,7 +142,10 @@ enum class MethodStatus {
     }
 }
 
-/** 환불은 승인 시도와 같은 꼴이다. 표는 다음 묶음(보상 환불)에서 만든다. */
+/**
+ * 환불은 승인 시도와 같은 꼴이다. UNKNOWN 을 FAILED 로 바꾸는 경로는 없다. 효과 슬롯([holdsEffectSlot])은 원 승인 한 건당 하나다
+ * (DB 부분 UNIQUE `uq_billing_refunds_effect_slot`, origin 합산).
+ */
 enum class RefundStatus {
     PENDING,
     PROCESSING,

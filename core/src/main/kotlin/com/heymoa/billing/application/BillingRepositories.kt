@@ -8,6 +8,7 @@ import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.PaymentMethod
 import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.Setup
 import com.heymoa.billing.domain.Subscription
 import java.time.Instant
@@ -74,7 +75,10 @@ interface PaymentAttemptRepository {
     /** 시도 번호 순. 다음 번호는 마지막 번호 + 1 이다(`uq_billing_payment_attempts_number`). */
     fun findAllByCycleId(cycleId: String): List<PaymentAttempt>
 
-    /** 새 구매·갱신 가드. PENDING·PROCESSING·UNKNOWN 이거나 수동 확인이 걸린 시도가 있는가. */
+    /**
+     * 새 구매·재결제·갱신 가드. PENDING·PROCESSING·UNKNOWN 이거나 수동 확인이 걸린 **승인 시도 또는 환불**이 있는가. 금전 결과가 정해지지
+     * 않은 root 에 새 청구를 얹지 않는다 — 두 표를 한 질의로 본다(가드 자리가 넷이라 한쪽만 고치는 일이 없게).
+     */
     fun existsUnsettledBySubscriptionId(subscriptionId: String): Boolean
 
     /** 실행 tick. 집행 대상 공간의, 예정 시각이 된 PENDING 을 집어 PROCESSING·세대+1·리스로 바꿔 돌려준다. */
@@ -90,6 +94,36 @@ interface PaymentAttemptRepository {
         limit: Int,
         enforcedWorkspaceIds: Set<String>,
     ): List<PaymentAttempt>
+}
+
+/** 환불이 속한 root·원 승인. 결과 TX 가 잠그기 전에 읽는 값이라 엔티티가 아니다. */
+data class RefundRef(val subscriptionId: String, val paymentAttemptId: String)
+
+/**
+ * 환불. 잠금은 결과 TX 의 root → cycle → attempt → **refund** → grant 다. claim 은 승인과 같은 패턴이지만 집행 필터가 다르다 —
+ * **COMPENSATION 은 집행 여부와 무관하게 집는다**(이미 받은 돈을 돌려주는 일이다). 그 밖의 아직 안 보낸 환불은 집행 대상일 때만 집는다.
+ */
+interface RefundRepository {
+    fun save(refund: Refund): Refund
+
+    fun findById(id: String): Refund?
+
+    fun findRefById(id: String): RefundRef?
+
+    fun findByIdForUpdate(id: String): Refund?
+
+    /** 원 승인의 효과 슬롯(PENDING·PROCESSING·UNKNOWN·SUCCEEDED)을 쥔 환불. 결과 TX 가 재사용하려고 읽는다. */
+    fun findEffectSlotByAttemptId(attemptId: String): Refund?
+
+    /** 조회 화면용. 원 승인의 가장 최근 환불. */
+    fun findLatestByAttemptId(attemptId: String): Refund?
+
+    /** 조회 화면용. root 의 가장 최근 환불. */
+    fun findLatestBySubscriptionId(subscriptionId: String): Refund?
+
+    fun claimDue(now: Instant, leaseUntil: Instant, limit: Int, enforcedWorkspaceIds: Set<String>): List<Refund>
+
+    fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int, enforcedWorkspaceIds: Set<String>): List<Refund>
 }
 
 interface PaymentMethodRepository {
