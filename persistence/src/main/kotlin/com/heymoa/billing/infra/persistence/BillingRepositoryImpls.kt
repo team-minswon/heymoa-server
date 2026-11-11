@@ -76,9 +76,10 @@ class SubscriptionRepositoryImpl(private val jpa: SubscriptionJpaRepository, pri
     override fun findRenewalDueIds(
         now: Instant,
         pastDueCutoff: Instant,
+        policyVersion: String,
         limit: Int,
         enforcedWorkspaceIds: Set<String>,
-    ): List<String> = jpa.findRenewalDueIds(now, pastDueCutoff, limit, enforcedWorkspaceIds.orNone())
+    ): List<String> = jpa.findRenewalDueIds(now, pastDueCutoff, policyVersion, limit, enforcedWorkspaceIds.orNone())
 }
 
 @Repository

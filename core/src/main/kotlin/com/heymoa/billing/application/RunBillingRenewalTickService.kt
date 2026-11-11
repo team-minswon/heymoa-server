@@ -34,6 +34,7 @@ class RunBillingRenewalTickService(
         val renewed = subscriptions.findRenewalDueIds(
             now,
             now - properties.pastDueGrace,
+            properties.plan.policyVersion,
             properties.claimBatchSize,
             enforced,
         )

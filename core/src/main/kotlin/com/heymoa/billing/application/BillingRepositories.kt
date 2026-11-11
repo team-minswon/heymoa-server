@@ -44,11 +44,13 @@ interface SubscriptionRepository {
 
     /**
      * 갱신 tick 후보. 집행 대상 공간의, 유료 기간이 [now] 까지 끝난 ACTIVE root 와 기간 끝이 [pastDueCutoff] 이전인(유예가 끝난) PAST_DUE root 의
-     * id 다(잠그지 않는다). 처리는 root 마다 잠그고 다시 본다.
+     * id 다(잠그지 않는다). **처리해도 무효과일 행(갱신이 이미 열림·미정산 대기·결과 불명 시도)은 뺀다** — 앞자리를 막지 않게.
+     * [policyVersion] 은 지금 상품 버전이다(다르면 끝낼 행이라 미정산이 있어도 넣는다). 처리는 root 마다 잠그고 다시 본다.
      */
     fun findRenewalDueIds(
         now: Instant,
         pastDueCutoff: Instant,
+        policyVersion: String,
         limit: Int,
         enforcedWorkspaceIds: Set<String>,
     ): List<String>

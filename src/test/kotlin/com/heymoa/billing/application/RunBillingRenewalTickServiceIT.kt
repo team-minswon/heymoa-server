@@ -122,6 +122,22 @@ class RunBillingRenewalTickServiceIT(
         assertThat(count("billing_entitlement_grants WHERE source_kind = 'PAID'")).isEqualTo(2)
     }
 
+    /**
+     * codex 4회차 3번. 갱신이 이미 열려 결과를 기다리는 구독(handler 가 무효과로 돌려주는 행) 10개가 후보 앞자리를 차지해도, 그 뒤에 기간이
+     * 끝난 구독의 갱신을 연다. 후보 상한(`billing.claim-batch-size`)이 10 이다.
+     */
+    @Test
+    fun `진전시킬 수 없는 구독 10개가 후보 앞에 있어도 뒤 구독의 갱신을 연다`() {
+        val stalled = List(10) { purchased(scenario.team()) }
+        val last = purchased(scenario.team())
+        // 앞의 10개는 갱신 cycle·PENDING 시도를 열고 승인 tick 을 돌리지 않아 결과를 기다리는 채로 둔다
+        assertThat(runBillingRenewalTickService(stalled.maxOf { requireNotNull(it.currentPeriod).end })).isEqualTo(10)
+
+        runBillingRenewalTickService(requireNotNull(last.currentPeriod).end)
+
+        assertThat(cycles.findOpenBySubscriptionId(requireNotNull(last.id))?.kind).isEqualTo(CycleKind.RENEWAL)
+    }
+
     @Test
     fun `집행 목록 밖 공간은 기간이 끝나도 갱신 tick 이 아무것도 만들거나 바꾸지 않는다`() {
         val team = scenario.team()
