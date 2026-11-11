@@ -56,6 +56,8 @@ class ClassifyRemoteTransactionsHandlerIT(
         assertThat(attempt.status).isEqualTo(AttemptStatus.UNKNOWN)
         val approved = pg.approvals.values.single()
         source.add("t1", recent(), "DONE", attempt.amountKrw, approved.paymentKey, attempt.orderId)
+        // 같은 tick 의 적용이 단건 조회로 확정하지 못하게 둔다(적용은 ApplyRemoteTransactionsHandlerIT 가 본다)
+        pg.lookupVisible = false
 
         collect()
 
@@ -75,7 +77,7 @@ class ClassifyRemoteTransactionsHandlerIT(
         assertThat(attempt.status).isEqualTo(AttemptStatus.SUCCEEDED)
         val paymentKey = requireNotNull(attempt.paymentKey)
         source.add("t1", recent(), "DONE", attempt.amountKrw, paymentKey, attempt.orderId)
-        // PG 관리 화면에서 직접 취소했다
+        // PG 관리 화면에서 직접 취소했다. 단건 조회(findCancel)에는 아직 안 보여 같은 tick 의 적용이 확정하지 않는다
         source.add("t2", recent() + Duration.ofMinutes(1), "CANCELED", attempt.amountKrw, paymentKey, attempt.orderId)
 
         collect()
