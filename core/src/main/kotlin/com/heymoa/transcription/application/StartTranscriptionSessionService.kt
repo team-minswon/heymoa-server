@@ -1,5 +1,7 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.billing.application.RecordingUsagePort
+import com.heymoa.billing.application.RecordingUsageTarget
 import com.heymoa.note.application.MeetingStarterHandler
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
@@ -42,17 +44,23 @@ class StartTranscriptionSessionService(
     private val userRepository: UserRepository,
     private val followups: PausedMeetingFollowupRepository,
     private val meetingStarter: MeetingStarterHandler,
+    private val recordingUsage: RecordingUsagePort,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     operator fun invoke(command: StartTranscriptionSessionCommand): StartedTranscriptionSession {
         // 버려진 세션을 봉인하기 전에 S3 를 맞춘다. S3 호출이라 잠그는 트랜잭션 밖이고, 멤버가 아니면 부르지 않는다
-        noteAccessHandler.requireNoteMember(command.userId, command.noteId)
+        val workspaceId = noteAccessHandler.requireNoteWithProject(command.userId, command.noteId).project.workspaceId
         openSessionCleanupHandler.reconcileStreamlessSession(command.noteId, caller = "start")
-        return requireNotNull(transactionTemplate.execute { start(command) })
+        // 사용량 root·기간 행 준비는 workspace 잠금을 쓰므로 노트 잠금 전에 한다. 집행 대상이 아니면 null 이고 아무것도 안 바뀐다
+        val usageTarget = recordingUsage.prepare(workspaceId, clock.instant())
+        return requireNotNull(transactionTemplate.execute { start(command, usageTarget) })
     }
 
-    private fun start(command: StartTranscriptionSessionCommand): StartedTranscriptionSession {
+    private fun start(
+        command: StartTranscriptionSessionCommand,
+        usageTarget: RecordingUsageTarget?,
+    ): StartedTranscriptionSession {
         val note = noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
         if (note.meetingStatus == MeetingStatus.ENDED) throw endedException(command.noteId)
         // 시작·재개를 시작자로 제한하지 않는다. 둘이 동시에 눌러도 노트 잠금과 열린 세션 유일 제약이
@@ -123,6 +131,8 @@ class StartTranscriptionSessionService(
             }
             throw e
         }
+        // 새 세션만 예약한다(재사용은 위에서 돌아갔다). 잔여가 없으면 던져 세션 INSERT 도 롤백된다
+        usageTarget?.let { recordingUsage.reserve(requireNotNull(saved.id), it) }
         // 새 세션을 만드는 이 한 경로만 「녹음 시작」이다 — 열린 세션 재사용(200)·재개도 새 세션이면 여기를 지나지만
         // 조건부 UPDATE 가 사용자당 정확히 한 번만 true 로 만든다. 노트 잠금 → 세션 → 사용자 행 순이고 같은 트랜잭션이라
         // 위 INSERT 가 롤백되면 표식도 롤백된다. 세션 생성이지 마이크 부착이 아니다: 생성 뒤 부착 전에 이탈해도 표식은 남는다

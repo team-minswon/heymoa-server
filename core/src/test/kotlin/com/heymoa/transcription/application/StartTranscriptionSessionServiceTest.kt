@@ -54,6 +54,7 @@ class StartTranscriptionSessionServiceTest :
             }
             val accessHandler = mockk<NoteAccessHandler> {
                 every { requireNoteMember(USER_ID, NOTE_ID) } returns note
+                every { requireNoteWithProject(USER_ID, NOTE_ID) } returns mockk(relaxed = true)
                 every { requireNoteMemberForUpdate(USER_ID, NOTE_ID) } returns note
             }
             val properties = mockk<TranscriptionProperties> {
@@ -72,6 +73,7 @@ class StartTranscriptionSessionServiceTest :
                 mockk(relaxed = true),
                 TransactionTemplate(mockk(relaxed = true)),
                 alert,
+                mockk(relaxed = true),
                 mockk(relaxed = true),
                 mockk(relaxed = true),
                 mockk(relaxed = true),

@@ -117,12 +117,22 @@
 - `BillingTickScheduler`(api, `@Scheduled`, 전용 풀): ① 실행 tick — 예정 시각이 된 ISSUING 대기 setup·PENDING attempt 를 claim 해서 실행 ② 복구 tick — lease 가 지난 PROCESSING·UNKNOWN 을 claim 해서 조회 ③ sweep — 만료된 CREATED/AUTHORIZED setup 종료.
 - polling·complete 재호출은 실행을 트리거하지 않는다. test profile 은 `@EnableScheduling` 이 꺼져 있으므로 테스트는 tick Service 를 직접 부르고, production 배선은 별도 스모크로 확인한다.
 
-## 사용량 (7단계에서 확정, 여기서는 방향만)
+## 사용량 (APP-1562 1차)
 
-- 정본: 봉인 시 `AudioObject.measure` 가 계산해 `transcription_sessions.audio_samples` 에 쓰는 값(16kHz, epoch 겹침 제거, 줄지 않음).
-- `usage_ledger(session_id PK, subscription_id, period_key, counted_samples)` 에 절댓값을 쓰고 차분만 balance 에 더한다. 재봉인·재시도에 멱등.
-- 시작 시 조건부 예약(잔여 > 0 일 때만, 원자적 UPDATE), 봉인 시 확정·남은 예약 해제. 봉인 경로의 기존 epoch 검사가 fencing 이다.
-- 한계: 녹음 중에는 정본 값이 없어 진행 중 초과는 예약 상한으로만 막는다.
+- 정본: 봉인 시 `AudioObject.measure` 가 계산해 `transcription_sessions.audio_samples` 에 쓰는 값. 단위는 16kHz 샘플 수(BIGINT)이고 분 올림이 없다. 분은 조회 응답에서만 내림으로 환산한다.
+- 집행 대상(`billing.enforced-workspace-ids`)이 아닌 공간은 행을 만들지 않고 녹음 동작이 바뀌지 않는다(시작 때 root·지급·잔고도 안 만든다).
+- 표(`V20261111_1650`): `billing_usage_periods`(grant 하나 = 기간 하나, `allowance_samples` NULL = 무제한, used·reserved) · `billing_usage_sessions`(전사 세션 id PK, **FK 없음** — 노트 삭제 CASCADE 뒤에도 남는다, 원장과 예약을 겸한다, RESERVED/SETTLED/RELEASED).
+- 기간: 시작 시각에 유효한 PAID 지급, 없으면 그 달(Asia/Seoul 달력월)의 FREE 지급(`FREE:2026-11`). FREE 지급·잔고 행은 첫 시작이 `ON CONFLICT DO NOTHING` 으로 지연 생성한다. root 가 없으면 결제 명령과 같은 잠금(workspace → `lockOrOpenRoot`)으로 연다.
+- **유료(PAID)는 녹음 무제한이다.** 판정은 `EntitlementGrant.isUnlimitedRecording()` 한 곳(지금은 `sourceKind == PAID`). 무제한 기간은 예약·한도 검사를 하지 않고 사용 합계만 표시용으로 센다. 한도는 FREE 기간에만 건다.
+- 시작(`StartTranscriptionSessionService`): 노트 잠금 전에 `RecordingUsagePort.prepare`(root·지급·잔고 준비, 각자 짧은 TX) → 새 세션을 만드는 TX 안에서 `reserve` — 잔고 행 `FOR UPDATE` 뒤 `min(잔여, billing.usage.session-reserve=30분)` 을 잡는다. FREE 잔여가 0 이면 409 `RECORDING_QUOTA_EXCEEDED` 이고 세션이 생기지 않는다. 열린 세션 재사용은 새로 예약하지 않는다.
+- 정산: 봉인 4경로(`sealAudio`·`resealClosed`·`SettleTimedOutMeetingAudioHandler.settle`·중단의 `sealFromLeftovers`)가 같은 TX 에서 `settle(sessionId, audioSamples)` — 세션 행의 counted 를 절댓값으로 올리고(줄지 않음) 차분만 used 에 더하며 남은 예약을 푼다. 같은 값 재호출·재봉인·재시도에 멱등. epoch 검사 뒤에서만 불려 밀려난 부착은 닿지 않는다.
+- 해제: 세션이 닫히는 세 곳(`complete`·`interrupt`·`InterruptOpenTranscriptionSessionHandler.interrupt`, READY 만료 포함)이 봉인됐으면 정산, 아니면 예약만 푼다. 리스 만료만으로는 풀지 않는다. 늦은 봉인은 RELEASED 행에도 실제 길이를 센다.
+- 집행 전에 시작해 예약 행이 없는 세션은 정산하지 않는다(소급 차감 없음, INFO `reason=no_reservation`).
+- 잠금: 노트 → 세션 → 사용량 잔고 → 사용 기록. subscription 행은 잠그지 않는다(결제 결과 TX 와 교착 방지).
+- 노트·공간 삭제, 환불로 인한 grant REVOKED 는 사용량을 돌려주지 않는다(행 유지).
+- 조회: `GET /v1/workspaces/{id}/billing/usage`(멤버). `enforced`·`periodKind`(FREE|PAID)·기간·`unlimited`·`*Samples`·`*Minutes`·`sampleRate`. 조회는 행을 만들지 않는다.
+- **정책: 진행 중인 회의는 끝까지 녹음한다.** 한도 검사는 시작할 때만이다. 녹음 도중 FREE 한도를 넘겨도 끊지 않고 봉인 때 실제 길이로 기록하며(used 가 allowance 를 넘을 수 있다), 다음 시작이 거절된다. 그래서 녹음 중 예약 연장·한도 도달 종료는 만들지 않는다.
+- 귀속: 한 세션은 시작 때의 기간에 통째로 귀속된다(월 경계를 넘는 녹음·늦은 업로드도 시작 기간). 기간 경계로 나누지 않는다.
 
 ## 미확인·제한
 

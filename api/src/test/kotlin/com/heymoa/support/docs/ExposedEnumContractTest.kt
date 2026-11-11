@@ -30,6 +30,7 @@ import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.domain.TestPaymentNotice
+import com.heymoa.billing.domain.UsagePeriodKind
 import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.note.domain.MeetingEndReason
 import com.heymoa.note.domain.MeetingEndedBy
@@ -188,6 +189,8 @@ class ExposedEnumContractTest {
             .containsExactly("PENDING", "ACCEPTED", "DECLINED", "CANCELED", "EXPIRED")
         // APP-1174: 문의 종류 — 웹의 분류 타일과 짝
         assertThat(names<FeedbackKind>()).containsExactly("INCIDENT", "QUESTION", "SUGGESTION", "OTHER")
+        // APP-1562: 녹음 사용량 기간의 종류 — FREE 는 달력월 한도, PAID 는 무제한
+        assertThat(names<UsagePeriodKind>()).containsExactly("FREE", "PAID")
         // APP-1276: 필수 동의 문서 — 웹의 로그인 동의 체크박스와 짝
         assertThat(names<ConsentDocumentType>()).containsExactly("PRIVACY", "TERMS")
         assertThat(

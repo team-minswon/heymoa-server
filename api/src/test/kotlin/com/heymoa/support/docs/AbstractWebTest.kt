@@ -77,6 +77,7 @@ import com.heymoa.billing.application.CancelBillingSetupService
 import com.heymoa.billing.application.CompleteBillingSetupService
 import com.heymoa.billing.application.CreateBillingSetupService
 import com.heymoa.billing.application.GetMyBillingSetupService
+import com.heymoa.billing.application.GetRecordingUsageService
 import com.heymoa.billing.application.GetWorkspaceBillingService
 import com.heymoa.billing.application.ReceiveBillingCallbackService
 import com.heymoa.billing.application.RetryBillingPaymentService
@@ -328,6 +329,7 @@ import tools.jackson.databind.ObjectMapper
         GetMeetingAnalysisRequestBodyService::class,
         GetMeetingReviewService::class,
         GetMeetingReviewSummaryService::class,
+        GetRecordingUsageService::class,
         GetNoteRelationsService::class,
         GetNoteService::class,
         GetNoteTidyStatusService::class,
