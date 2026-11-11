@@ -38,6 +38,7 @@ import com.heymoa.billing.application.exception.BillingNotAvailableException
 import com.heymoa.billing.application.exception.BillingRequestKeyConflictException
 import com.heymoa.billing.application.exception.BillingSetupNotFoundException
 import com.heymoa.billing.application.exception.BillingStateChangedException
+import com.heymoa.billing.application.exception.RecordingQuotaExceededException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.diarization.application.exception.DiarizationNotMappedException
 import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
@@ -292,6 +293,8 @@ fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is BillingNotAvailableException -> AppErrorType.BILLING_NOT_AVAILABLE
 
     is BillingSetupNotFoundException -> AppErrorType.BILLING_SETUP_NOT_FOUND
+
+    is RecordingQuotaExceededException -> AppErrorType.RECORDING_QUOTA_EXCEEDED
 
     // 공개 callback 의 값이 등록과 맞지 않는다. 화면은 등록 결과 화면에서 상태를 다시 읽을 뿐이라 따로 가르지 않는다
     is BillingCallbackRejectedException -> AppErrorType.BAD_REQUEST

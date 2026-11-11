@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.billing.application.RecordingUsagePort
 import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.RecordNoteProductEventHandler
@@ -31,6 +32,7 @@ class InterruptOpenTranscriptionSessionHandler(
     private val metrics: TranscriptionMetrics,
     private val productEvent: RecordNoteProductEventHandler,
     private val noteQueryDao: NoteQueryDao,
+    private val recordingUsage: RecordingUsagePort,
 ) {
     /** ACTIVE만 봉인하고 알린다. READY에는 남은 오디오가 없다. */
     fun interrupt(
@@ -50,6 +52,8 @@ class InterruptOpenTranscriptionSessionHandler(
         session.interrupt(reason, closedAt)
         // 봉인(`sealFromLeftovers`)과 중단을 한 번에 쓴다. 호출자(시작 서비스)가 곧 flush 해 열린 세션 유일 제약을 비운다
         sessionRepository.save(session)
+        // 남은 것으로 봉인했으면(sealFromLeftovers) 그 값으로 정산하고, 아니면 예약만 푼다
+        recordingUsage.onSessionClosed(session, note.projectId)
         note.pauseMeeting()
         val noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." }
         if (wasActive) {

@@ -33,6 +33,7 @@ data class BillingProperties(
     val claimBatchSize: Int = 10,
     val tick: Tick = Tick(),
     val fake: Fake = Fake(),
+    val usage: Usage = Usage(),
 ) {
     init {
         require(merchantId.isNotBlank()) { "billing.merchant-id 가 비어 있습니다" }
@@ -74,4 +75,14 @@ data class BillingProperties(
      * [mutationRetryWindow] 가 null 이면 fake 도 재전송을 금지한다(페이플과 같은 제한을 시험할 때).
      */
     data class Fake(val enabled: Boolean = false, val mutationRetryWindow: Duration? = Duration.ofDays(14))
+
+    /**
+     * 녹음 사용량(APP-1562). 새 세션은 시작할 때 잔여 안에서 [sessionReserve] 만큼 잡는다(잔여가 적으면 잔여만). 녹음 중 연장은 아직 없어서
+     * 예약보다 길게 녹음해도 끊지 않고 봉인 때 실제 길이를 센다.
+     */
+    data class Usage(val sessionReserve: Duration = Duration.ofMinutes(30)) {
+        init {
+            require(!sessionReserve.isNegative && !sessionReserve.isZero) { "billing.usage.session-reserve 는 양수여야 합니다" }
+        }
+    }
 }

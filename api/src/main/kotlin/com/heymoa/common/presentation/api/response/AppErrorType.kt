@@ -355,6 +355,13 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
     ),
     BILLING_SETUP_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록을 찾을 수 없습니다.", "We couldn't find this card registration."),
 
+    // 녹음 사용량(APP-1562). 화면이 요금제 안내를 띄운다. 한도류 관례(TERM_LIMIT_EXCEEDED)를 따라 409 다
+    RECORDING_QUOTA_EXCEEDED(
+        HttpStatus.CONFLICT,
+        "이번 달 녹음 시간을 모두 사용했습니다. 요금제를 확인해 주세요.",
+        "You've used all your recording time for this period. Please check your plan.",
+    ),
+
     // notification
     NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다.", "We couldn't find this notification."),
 

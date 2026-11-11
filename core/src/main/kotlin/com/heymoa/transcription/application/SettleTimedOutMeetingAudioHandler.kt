@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.billing.application.RecordingUsagePort
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.domain.MeetingStatus
@@ -23,6 +24,7 @@ class SettleTimedOutMeetingAudioHandler(
     private val events: ApplicationEventPublisher,
     private val metrics: TranscriptionMetrics,
     private val segments: TranscriptSegmentRepository,
+    private val recordingUsage: RecordingUsagePort,
 ) {
     @Transactional
     fun settle(noteId: String, sessionId: String, deadline: Instant) {
@@ -43,6 +45,7 @@ class SettleTimedOutMeetingAudioHandler(
         val (audioSamples, objectSpan) = AudioObject.measure(objects, session.captureOriginSamples)
         session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan))
         sessions.save(session)
+        recordingUsage.settle(sessionId, note.projectId, audioSamples)
         note.seal(RecordingSeal.TRUNCATED)
         // 전사된 곳까지는 서버가 받은 소리다
         val transcribedSpan = segments.maxEndedAtMs(sessionId)

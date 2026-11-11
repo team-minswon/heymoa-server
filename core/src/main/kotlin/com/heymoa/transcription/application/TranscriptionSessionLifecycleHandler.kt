@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.billing.application.RecordingUsagePort
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.RecordNoteProductEventHandler
@@ -46,6 +47,7 @@ class TranscriptionSessionLifecycleHandler(
     private val metrics: TranscriptionMetrics,
     private val productEvent: RecordNoteProductEventHandler,
     private val interruptHandler: InterruptOpenTranscriptionSessionHandler,
+    private val recordingUsage: RecordingUsagePort,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -235,6 +237,8 @@ class TranscriptionSessionLifecycleHandler(
         val wasUnsealed = session.audioSamples == null
         val firstRetainedAudio = !note.audioRetained && audioSamples > 0
         session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan, captureSpanHint))
+        // 위의 epoch 검사 뒤라 밀려난 부착은 여기 오지 않는다. 절댓값이라 같은 값 재호출은 사용량을 바꾸지 않는다
+        recordingUsage.settle(sessionId, note.projectId, audioSamples)
         if (wasUnsealed) {
             val lost =
                 AudioObject.missingSamples(
@@ -289,6 +293,7 @@ class TranscriptionSessionLifecycleHandler(
         if (audioSamples == sealedSamples && captureSpan == session.captureSpanSamples) return
         session.recordAudio(audioSamples, captureSpan)
         sessionRepository.save(session)
+        recordingUsage.settle(sessionId, note.projectId, audioSamples)
         if (audioSamples > 0) note.markAudioRetained()
         noteRepository.save(note)
         log.info(
@@ -326,6 +331,7 @@ class TranscriptionSessionLifecycleHandler(
         val completedAt = clock.instant()
         session.complete(completedAt)
         sessionRepository.save(session)
+        recordingUsage.onSessionClosed(session, note.projectId)
         note.pauseMeeting()
         noteRepository.save(note)
         eventPublisher.publishEvent(
@@ -371,6 +377,7 @@ class TranscriptionSessionLifecycleHandler(
             val interruptedAt = clock.instant()
             session.interrupt(reason, interruptedAt)
             sessionRepository.save(session)
+            recordingUsage.onSessionClosed(session, note.projectId)
             note.pauseMeeting()
             noteRepository.save(note)
             if (wasActive) {

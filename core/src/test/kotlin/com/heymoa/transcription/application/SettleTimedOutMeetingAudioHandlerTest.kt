@@ -47,6 +47,7 @@ class SettleTimedOutMeetingAudioHandlerTest :
                 mockk(relaxed = true),
                 TranscriptionMetrics(),
                 mockk<TranscriptSegmentRepository> { every { maxEndedAtMs("S") } returns null },
+                mockk(relaxed = true),
             )
 
             MeterCapture().use { meters ->
