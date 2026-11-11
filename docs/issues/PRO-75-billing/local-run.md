@@ -23,7 +23,7 @@ python3 -I docs/issues/PRO-75-billing/fake-pg/fake_pg.py --port 18080 --db <임�
 | `BILLING_FAKE_ENABLED` | `true` | fake PG 어댑터 빈 |
 | `BILLING_ENFORCED_WORKSPACE_IDS` | 집행할 공간 TSID 하나 | 기본 빈 목록이면 아무것도 안 돈다 |
 
-fake 접속값(`BILLING_FAKE_BASE_URL`·`BILLING_FAKE_SECRET_KEY`)과 callback 주소(`app.api.base-url`)는 local 기본값을 쓴다. 비밀값은 local 프로필 값이다.
+fake 접속값(`BILLING_FAKE_BASE_URL`·`BILLING_FAKE_SECRET_KEY`)·어댑터 상점(`BILLING_FAKE_MERCHANT_ID`, 기본 `heymoa-fake` — 새 contract 의 scope 가 이 값이다)과 callback 주소(`app.api.base-url`)는 local 기본값을 쓴다. fake 서버 장부의 상점 `FAKE_MID_A` 는 시크릿으로 정해지는 fake 쪽 이름이라 이 값과 다르다. 비밀값은 local 프로필 값이다.
 
 ```bash
 java -jar build/libs/heymoa-server-0.0.1-SNAPSHOT.jar

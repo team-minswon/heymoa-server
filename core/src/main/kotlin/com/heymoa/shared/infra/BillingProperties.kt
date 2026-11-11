@@ -77,7 +77,7 @@ data class BillingProperties(
     )
 
     /**
-     * 같은 프로세스 안 fake PG. [enabled] 일 때만 fake 인증 페이지 경로가 열린다. fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
+     * 독립 프로세스 fake PG 어댑터의 스위치. [enabled] 일 때만 어댑터 빈이 생긴다(접속값·상점은 api 의 `FakePgProperties`). fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
      * [mutationRetryWindow] 가 null 이면 fake 도 재전송을 금지한다(페이플과 같은 제한을 시험할 때).
      */
     data class Fake(val enabled: Boolean = false, val mutationRetryWindow: Duration? = Duration.ofDays(14))

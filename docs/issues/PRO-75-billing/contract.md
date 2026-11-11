@@ -16,7 +16,7 @@
 | setup 의 발급 확정 거절 상태가 없음(ISSUE_UNRECOVERABLE 만) | — | `ISSUE_REJECTED` 를 더함(ISSUING·ISSUE_UNKNOWN → ISSUE_REJECTED). 원격 고아 가능성이 남는 ISSUE_UNRECOVERABLE 과 가르려고. 진행 중 슬롯 밖 |
 | `BillingProvider`·`BillingMode` 는 billing 소유 | `shared/infra/BillingProperties` 가 기본값 타입으로 쓰면 shared → billing 후방 import | 두 enum 은 `shared/domain`, `ProviderScope` 는 contract·attempt 가 쓰므로 `billing/domain` |
 | setup 의 state_digest·issue_idempotency_key 는 scope 안 유일 | setup 표에 provider/mode/merchant 열이 없음 | 전역 UNIQUE(더 엄격). 공개 callback 은 root 없이 digest 로 찾음 |
-| attempt 의 test_code·outbound_request_fingerprint·scenario_id | 토스 Test-Code·변조 시험 전이라 쓰는 코드가 없음 | 이번 마이그레이션에 넣지 않음. 토스 어댑터 단계에서 ALTER 로 추가 |
+| attempt 의 test_code·outbound_request_fingerprint·scenario_id | 토스 Test-Code·변조 시험 전이라 쓰는 코드가 없음 | 넣지 않음. 토스 어댑터(APP-1558)는 Test-Code 를 서버 설정 `billing.toss.test-code` 로만 받아 승인 요청에 붙이고 attempt 에 굳히지 않는다. 요청 지문·시나리오 열은 변조 시험을 만들 때 ALTER 로 추가 |
 | subscription `version` 은 낙관적 수정 버전 | 엔티티를 모델과 갈라 `@Version` 으로는 모델 스냅샷 비교가 안 됨 | `@Version` 아님. 도메인 메서드가 올리고 명령이 `expectedVersion` 과 비교 |
 | 강등 이벤트를 `shared/application/event` 에 | 이벤트가 `WorkspaceMemberRole`(workspace 도메인)을 싣는다. 같은 성격의 `WorkspaceMembershipEndedEvent` 도 workspace 에 있음 | `WorkspaceMemberRoleChangedEvent` 는 `workspace/application/event`. billing 이 workspace 를 import 하는 것은 층 순서상 허용 (APP-1556) |
 | 실패 callback·발급 거절의 정제된 코드를 setup 에 저장 | setup 표에 코드 열이 없음 | `V20261111_1800` 으로 `billing_setups.failure_code` 추가 (APP-1556) |
@@ -31,7 +31,7 @@
 | 부분 취소·금액 모순 격리 | `CancelCompleted` 에 금액이 없음 | 어댑터가 전액이 아닌 취소를 Completed 로 주지 않는다(fake·토스 모두 Unknown). 반복 한도(`recovery-claim-limit`)를 넘으면 수동 확인으로 격리 (APP-1557) |
 | 공간 삭제의 청구 중단은 담당자일 때 | 삭제는 멤버 전원 이탈이라 담당자 판정이 무의미 | `WORKSPACE_DELETED` 는 담당자와 무관하게 첫 이벤트에서 세대+1·갱신 중단·새 권한 금지 (APP-1556) |
 | PG 포트 계약(17) | 등록 시작 파라미터를 만들 자리가 없음 | `BillingProviderPort.startRegistration`(외부 호출 없이 조립)과 `requestContractVersion`(기본 `{provider}-v1`) 추가 (APP-1556) |
-| test 프로필 fake 어댑터 | 시험 PG 대역과 운영 FAKE 어댑터가 같은 provider 로 겹침 | test yml 의 `billing.fake.enabled` 를 false 로. 시험은 `support/billing/ScriptedBillingProvider` 한 벌 (APP-1556) |
+| test 프로필 fake 어댑터 | 시험 PG 대역과 운영 FAKE 어댑터가 같은 provider 로 겹침 | test yml 의 `billing.fake.enabled` 를 false 로. 시험은 `support/billing/ScriptedBillingProvider` 한 벌이고 실제 어댑터와 같은 계약(선언한 `merchantScope` 와 다른 scope 의 요청은 보내지 않고 Unknown, 시험 끝 검사에서 실패)을 따른다 (APP-1556) |
 | 집행 목록은 구매·한도 집행 범위 | 목록에서 빠진 공간의 대기 행을 worker 가 계속 실행했음 | 아직 PG 로 보내지 않은 발급·승인은 집행 대상일 때만 집는다(상태는 그대로 보류, 다시 넣으면 이어 감). 이미 보낸 승인의 조회·결과 반영은 집행과 무관하게 계속하고, 재전송은 집행 대상일 때만 (APP-1556, codex 1회차 4번) |
 | 재전송 판정 시각 | tick 시작 시각으로 판정해 조회 뒤 기한 밖 재전송이 가능했음 | 전송 기록 TX 안에서 잠근 행의 기한·지금 정책·`Clock` 의 현재 시각으로 다시 본다 (APP-1556, codex 1회차 2번) |
 | 실패 cycle 의 상품·동의 조건 변경(19) | complete 가 contractId 만 비교해 옛 금액 cycle 을 재사용했음 | plan snapshot 이 다르면 확정 실패만 있고 미정산·수동 확인·승인이 없을 때만 ABANDONED 로 닫고 새 cycle. 아니면 `BILLING_STATE_CHANGED` (APP-1556, codex 1회차 3번) |
@@ -89,7 +89,8 @@
 - `findCharge(attempt) → Approved | Declined | NotFound | Unknown` — NotFound 는 실패 확정이 아니다.
 - `cancel(refund) → Canceled(transactionKey, canceledAt) | Rejected(code) | Unknown`, `findCancel(refund)`
 - `retryPolicy(scope) → MutationRetryPolicy(window: Duration?)` — TOSS 15일에서 여유를 뺀 값, PAYPLE null(금전 재전송 금지), FAKE 설정값.
-- 타임아웃·연결 끊김·5xx·해석 불가 응답은 전부 Unknown.
+- `merchantScope` — 어댑터 자격증명이 가리키는 상점(fake: `FAKE·TEST·billing.fake.merchant-id`, 토스: `TOSS·billing.toss.mode·billing.toss.merchant-id`). 새 contract 의 scope 이자 요청 검증의 기준인 **한 값**이고, 요청 scope 가 다르면 전송 없이 Unknown + WARN. 상점 id 가 비면 어댑터 생성이 실패해 기동하지 않는다 (APP-1556·APP-1558).
+- 타임아웃·연결 끊김·5xx·408·409(처리 중)·429·해석 불가 응답은 전부 Unknown. 확정 거절은 허용 코드 + 문서의 HTTP 상태(400/403) 조합일 때만이고, 조회의 실패 확정은 응답 orderId(취소는 paymentKey)가 요청과 같을 때만이다 (APP-1558).
 
 재전송 판정: `first_dispatched_at + window` 가 지났거나 window 가 null 이면 mutation 을 보내지 않고 `findCharge`/`findCancel` 만 한다. 조회도 불명이면 UNKNOWN 유지, 반복 한도를 넘으면 `requires_manual_review=true` 만 세우고 슬롯은 유지한다.
 
@@ -120,8 +121,8 @@
 
 ## fake PG (1단계)
 
-- 같은 프로세스 안 어댑터. 카드 등록은 서버가 준 `redirectUrl`(fake 인증 페이지)로 이동 → 시험 카드 선택(승인/거절/응답 없음) → success callback. 카드 종류는 authKey→billingKey 에 실려 fake 가 결과를 정한다. `billing.fake.enabled=true` 일 때만 경로가 열린다.
-- 2단계에서 앱 DB 와 독립된 프로세스의 HTTP fake 로 바꾸고 장부(멱등키별 효과, HTTP 요청 수)를 그쪽이 가진다.
+- 앱 DB 와 독립된 프로세스의 HTTP fake(`fake-pg/fake_pg.py`, APP-1557)와 그에 붙는 어댑터 `FakePgBillingProvider`. 장부(멱등키별 효과, HTTP 요청 수)는 fake 가 가진다. 카드 등록은 서버가 준 `redirectUrl`(fake 인증 페이지)로 이동 → 시험 카드 선택(승인/거절/응답 없음) → success callback. `billing.fake.enabled=true` 일 때만 어댑터 빈이 생긴다.
+- fake 서버의 상점(`--merchant 시크릿=MID`, 기본 `FAKE_MID_A`)은 시크릿으로 가르고, 앱 contract 의 상점은 어댑터 설정 `billing.fake.merchant-id`(기본 `heymoa-fake`)다. 두 이름은 서로 대조하지 않는다.
 
 ## REST (12번 문서 기준, 공통 envelope)
 
@@ -137,7 +138,7 @@
 
 - `BillingTickScheduler`(api, `@Scheduled`, 전용 풀): ① 실행 tick — 예정 시각이 된 ISSUING 대기 setup·PENDING attempt·PENDING refund 를 claim 해서 실행 ② 복구 tick — lease 가 지난 PROCESSING·UNKNOWN(attempt·refund)을 claim 해서 조회 ③ sweep — 만료된 CREATED/AUTHORIZED setup 종료.
 - 집행 목록이 비면 실행 tick 은 SQL 없이 끝난다(운영 기본값, codex 2회차 11번). 복구 tick·sweep 은 이미 보낸 거래의 복구 의무가 있어 그대로 돌고, 복구 tick 이 예정 시각이 된 PENDING COMPENSATION 도 집어 보상 환불이 실행 tick 의 휴식에 막히지 않는다.
-- polling·complete 재호출은 실행을 트리거하지 않는다. test profile 은 `@EnableScheduling` 이 꺼져 있으므로 테스트는 tick Service 를 직접 부르고, production 배선은 별도 스모크로 확인한다.
+- polling·complete 재호출은 실행을 트리거하지 않는다. test profile 은 `@EnableScheduling` 이 꺼져 있으므로 테스트는 tick Service 를 직접 부르고, 실제 배선은 `local-run.md` 스모크와 `harness/` 실행 증거로 확인한다.
 
 ## 사용량 (APP-1562 1차)
 
@@ -175,4 +176,4 @@
 - 페이플 재전송 보장·callback 서버 검증 계약 미확인 → 금전 재전송 비활성, method 활성화 경로 닫음.
 - fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
 - `ApplyChargeResultHandler` 는 현재 PURCHASE 전용이다 — 승인 시각으로 첫 기간을 잡고 ACTIVE·PAST_DUE root 는 `already_active` 로 보상 환불한다. 갱신(APP-1559)을 연결할 때 RENEWAL 의 예정 기간·상태 전이를 분리해야 한다 (codex 1회차 10번, 보류).
-- 집행 목록이 비면 claim SQL 에 빈 문자열 하나를 넣어 `IN ()` 을 피한다. 목록이 커지면 배열 인자로 바꾼다.
+- 집행 목록이 비면 실행 tick 은 SQL 이 없고, 복구 tick 의 claim SQL 은 빈 문자열 하나를 넣어 `IN ()` 을 피한다(부분 인덱스 조회만, 운영 기본에서 세 표 × 30초). 목록이 커지면 배열 인자로 바꾼다.
