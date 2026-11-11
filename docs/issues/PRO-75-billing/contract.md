@@ -153,7 +153,7 @@
 
 ## fake PG (1단계)
 
-- 앱 DB 와 독립된 프로세스의 HTTP fake(`fake-pg/fake_pg.py`, APP-1557)와 그에 붙는 어댑터 `FakePgBillingProvider`. 장부(멱등키별 효과, HTTP 요청 수)는 fake 가 가진다. 카드 등록은 서버가 준 `redirectUrl`(fake 인증 페이지)로 이동 → 시험 카드 선택(승인/거절/응답 없음) → success callback. `billing.fake.enabled=true` 일 때만 어댑터 빈이 생긴다.
+- 앱 DB 와 독립된 프로세스의 HTTP fake(`fake-pg/fake_pg.py`, APP-1557)와 그에 붙는 어댑터 `FakePgBillingProvider`. 장부(멱등키별 효과, HTTP 요청 수)는 fake 가 가진다. 카드 등록은 서버가 준 `redirectUrl`(fake 인증 페이지)로 이동 → 시험 카드 선택(승인/거절/응답 없음) → success callback. `billing.fake.enabled=true` 일 때만 어댑터 빈이 생긴다. `prod` 프로필에서 켜면 조용히 무시하지 않고 기동이 실패한다(어댑터 생성자의 `require`, `FakePgBillingProviderIT`).
 - fake 서버의 상점(`--merchant 시크릿=MID`, 기본 `FAKE_MID_A`)은 시크릿으로 가르고, 앱 contract 의 상점은 어댑터 설정 `billing.fake.merchant-id`(기본 `heymoa-fake`)다. 두 이름은 서로 대조하지 않는다.
 
 ## REST (12번 문서 기준, 공통 envelope)

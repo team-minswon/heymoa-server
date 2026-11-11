@@ -36,6 +36,8 @@ import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.core.env.Environment
+import org.springframework.core.env.StandardEnvironment
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
@@ -70,6 +72,7 @@ class FakePgBillingProvider(
     private val billing: BillingProperties,
     @Value("\${app.api.base-url}") private val apiBaseUrl: String,
     metrics: OutboundCallMetrics,
+    environment: Environment = StandardEnvironment(),
 ) : BillingProviderPort {
     private val log = LoggerFactory.getLogger(javaClass)
     private val mapper = JsonMapper.builder().build()
@@ -90,6 +93,8 @@ class FakePgBillingProvider(
     override val provider = BillingProvider.FAKE
 
     init {
+        // 시험용 결제 서버가 운영에서 켜지면 조용히 무시하지 않고 기동을 멈춘다(실제 돈이 오가는 자리에 가짜 승인이 들어가지 않게)
+        require(!environment.matchesProfiles("prod")) { "billing.fake.enabled 는 prod 프로필에서 켤 수 없습니다" }
         require(properties.merchantId.isNotBlank()) { "billing.fake.merchant-id 가 비어 있습니다" }
     }
 

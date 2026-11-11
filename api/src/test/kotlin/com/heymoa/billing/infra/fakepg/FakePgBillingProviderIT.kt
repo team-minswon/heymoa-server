@@ -32,6 +32,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.springframework.core.env.StandardEnvironment
 import org.springframework.web.client.RestClient
 import org.springframework.web.util.UriComponentsBuilder
 import java.net.URLDecoder
@@ -350,6 +351,20 @@ class FakePgBillingProviderIT {
                 OutboundCallMetrics(SimpleMeterRegistry()),
             )
         }.hasMessageContaining("billing.fake.merchant-id")
+    }
+
+    @Test
+    fun `prod 프로필에서 켜지면 기동을 멈춘다`() {
+        assertThatThrownBy {
+            FakePgBillingProvider(
+                RestClient.builder(),
+                FakePgProperties(baseUrl = server.url("/").toString(), merchantId = "mid-test"),
+                BillingProperties(),
+                "https://api.heymoa.test",
+                OutboundCallMetrics(SimpleMeterRegistry()),
+                StandardEnvironment().apply { setActiveProfiles("prod") },
+            )
+        }.hasMessageContaining("prod")
     }
 
     private fun charge() = ChargeRequest(scope, SecretText("bk_secret"), "cus_1", "order-1", "월 구독", 9_900, "idem-1")
