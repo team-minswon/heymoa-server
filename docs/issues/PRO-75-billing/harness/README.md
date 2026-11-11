@@ -18,13 +18,16 @@ bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변�
 |---|---|---|
 | A1 승인 응답 유실 | charge `DROP_RESPONSE_AFTER_EFFECT` | UNKNOWN → 조회로 SUCCEEDED. 승인 효과 1·승인 HTTP 1·PAID 지급 1 |
 | A2 승인 중 앱 종료 | charge `HOLD_AFTER_EFFECT` 동안 앱 SIGKILL → release → 재기동 | 새 attempt 없음, 재기동 전후 id·orderId 같음, 승인 효과 1·지급 1 |
-| A3 결과 TX 직전 종료(근사) | charge `DELAY_AFTER_EFFECT` 1.5s, 응답 직후 SIGKILL | A2 와 같음. 지점 제어는 근사(manifest `limits`) |
+| A3 결과 TX 직전 종료(근사) | charge `DELAY_AFTER_EFFECT` 1.5s, 응답 직후 SIGKILL | A2 와 같음. 죽인 순간 attempt 가 PROCESSING 이 아니면 지점을 놓친 것이라 `inconclusive` |
 | A4 재전송 기한 밖 재개 | 기한 2s, charge 유실 + find 500 두 번 | 승인 HTTP 1(재전송 0), 조회 3, 최종 SUCCEEDED |
 | A5 보상 환불 | charge HOLD 동안 결제자 나가기 → release | attempt SUCCEEDED·지급 0·COMPENSATION 환불 SUCCEEDED·승인 1·취소 1·구독 FREE |
 | B1 같은 명령 중복 | 같은 requestKey 로 setup 생성 10 동시 + complete 10 동시 | setup·cycle·attempt 1, 승인 1, 발급 1 |
 
-`manifest.json`: 코드 SHA·실행 명령·runId·주입·예상·실제(DB 요약, fake 장부의 **HTTP 요청 수**와 **금전 효과 수**를 따로)·판정·
+`manifest.json`: **실행 시작 때 고정한** 코드 SHA(`codeSha`)·작업 트리 dirty·실제 argv·`skipBuild`·실행한 jar 복사본의 SHA-256(`jarSha256`),
+runId·주입·예상·실제(DB 요약, fake 장부의 **HTTP 요청 수**와 **금전 효과 수**를 따로)·판정·`reachedTarget`·
 하네스 monotonic 경과 시간·타임라인·로그 비밀값 검사(state·authKey·billingKey·시크릿의 실제 값과 패턴 출현 수)·한계.
+판정은 `fail`(오류·검사 불일치·**로그 비밀값/패턴 1건 이상**) → `inconclusive`(검사는 맞지만 노린 지점 미도달, A3) → `pass` 순입니다.
+`--skip-build` 로 돌린 실행은 jar 가 `codeSha` 에서 빌드됐다는 보장이 없으니 `jarSha256` 로 대조합니다.
 `firstRunPassed` 는 사람이 `--first-run yes|no` 로 적는 값입니다(처음부터 통과한 방어 설계인지, 고친 뒤 통과인지).
 
 ## 2026-11-11 실행
@@ -52,5 +55,22 @@ bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변�
 | `A4-20261111T100840Z-a808b7` | pass | 승인 HTTP 1(재전송 0)·조회 3·세대 4 |
 | `A5-20261111T100927Z-0b681f` | pass | 승인 1·취소 HTTP 1·취소 효과 1, COMPENSATION SUCCEEDED, 지급 0 |
 | `B1-20261111T100940Z-8ec463` | pass | setup·cycle·attempt·승인·발급 각 1 |
+
+### codex 리뷰 3회차 반영 뒤 재실행 (`decdfd05`, 2026-11-11)
+
+하네스가 A3 의 지점 미도달을 `inconclusive` 로 판정하고, 실행 출처(시작 SHA·dirty·argv·jar SHA-256)와 비밀값 검사를 판정에 넣은 뒤
+빌드부터 `all` 을 돌렸습니다(`skipBuild=false`, 작업 트리 깨끗, jar `6092de30339d…`). **위 두 표의 A3 `pass` 는 지금 규칙이면
+`inconclusive` 입니다** — 두 번 모두 죽인 순간 이미 SUCCEEDED 였습니다. 결과 TX 직전 종료는 **아직 한 번도 재현하지 못했습니다.**
+
+| runId | 판정 | HTTP 요청(발급·승인·조회·취소) | 금전 효과(승인·취소) | 비고 |
+|---|---|---|---|---|
+| `A1-20261111T104151Z-3f4769` | pass | 1·1·1·0 | 1·0 | UNKNOWN → 조회로 SUCCEEDED |
+| `A2-20261111T104211Z-0be83d` | pass | 1·1·1·0 | 1·0 | 죽인 순간 PROCESSING(세대 1) → 재기동 뒤 같은 attempt SUCCEEDED(세대 2) |
+| `A3-20261111T104241Z-ff5d6c` | **inconclusive** | 1·1·0·0 | 1·0 | 재현 못 함: 죽인 순간 이미 SUCCEEDED(세대 1·조회 0). 결과 검사는 맞음 |
+| `A4-20261111T104305Z-2cc196` | pass | 1·1·3·0 | 1·0 | 승인 재전송 0 |
+| `A5-20261111T104353Z-82753f` | pass | 1·1·0·1 | 1·1 | COMPENSATION SUCCEEDED, 지급 0, 구독 FREE |
+| `B1-20261111T104405Z-9b5000` | pass | 1·1·0·0 | 1·0 | setup·cycle·attempt·승인·발급 각 1 |
+
+여섯 실행 모두 로그 비밀값·패턴 0건입니다.
 
 한계: fake 는 실제 PG 의 재시도·멱등 계약을 증명하지 않습니다. fake 어댑터 읽기 타임아웃(10s) 안에 HOLD 를 풀어야 A5 가 의도한 경로로 갑니다.
