@@ -178,6 +178,7 @@
 ## worker
 
 - `BillingTickScheduler`(api, `@Scheduled`, 전용 풀): ① 실행 tick — 예정 시각이 된 ISSUING 대기 setup·PENDING attempt·PENDING refund 를 claim 해서 실행 ② 복구 tick — lease 가 지난 PROCESSING·UNKNOWN(attempt·refund)을 claim 해서 조회 ③ sweep — 만료된 CREATED/AUTHORIZED setup 종료.
+- ④ 갱신 tick(APP-1559, `billingRenewScheduler`, `billing.tick.renew-interval` 1분) — 기간이 끝난 ACTIVE root 의 갱신 cycle·시도를 열고, 해지 예약·청구 중단이면 ENDED, 유예가 끝난 PAST_DUE 는 ENDED/UNPAID. 집행 목록이 비면 SQL 없이 끝난다. 빌링키 삭제는 복구 tick 이 이어서 한다.
 - 집행 목록이 비면 실행 tick 은 SQL 없이 끝난다(운영 기본값, codex 2회차 11번). 복구 tick·sweep 은 이미 보낸 거래의 복구 의무가 있어 그대로 돌고, 복구 tick 이 예정 시각이 된 PENDING COMPENSATION 도 집어 보상 환불이 실행 tick 의 휴식에 막히지 않는다.
 - polling·complete 재호출은 실행을 트리거하지 않는다. test profile 은 `@EnableScheduling` 이 꺼져 있으므로 테스트는 tick Service 를 직접 부르고, 실제 배선은 `local-run.md` 스모크와 `harness/` 실행 증거로 확인한다.
 
@@ -214,10 +215,25 @@
 - **정책: 진행 중인 회의는 끝까지 녹음한다.** 한도 검사는 시작할 때만이다. 녹음 도중 FREE 한도를 넘겨도 끊지 않고 봉인 때 실제 길이로 기록하며(used 가 allowance 를 넘을 수 있다), 다음 시작이 거절된다. 그래서 녹음 중 예약 연장·한도 도달 종료는 만들지 않는다.
 - 귀속: 한 세션은 시작 때의 기간에 통째로 귀속된다(월 경계를 넘는 녹음·늦은 업로드도 시작 기간). 기간 경계로 나누지 않는다.
 
+## 새 설정 (APP-1559)
+
+| 키 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `billing.free.recording-allowance-minutes` | 1800 | Free 달력월 제공량(제품 결정: 공간당 월 30시간) |
+| `billing.past-due-grace` | P7D | 갱신 거절 뒤 권한 유지 기간. **정책 미정(잠정)** |
+| `billing.refund.window` | P7D | 결제 뒤 사용자 환불을 받는 기간. **정책 미정(잠정)** |
+| `billing.refund.max-usage` | PT60M | 그 결제 기간의 녹음이 이 이하일 때만 환불. **정책 미정(잠정)** |
+| `billing.tick.renew-interval` | PT1M | 갱신 tick 간격 |
+
+**기본 운영 설정에서의 무영향**: 집행 목록(`billing.enforced-workspace-ids`)이 비면 갱신 tick 은 SQL 없이 끝나고, 새 명령은 모두 `lockAsAdmin` 의 집행 검사로 403 `BILLING_NOT_AVAILABLE` 이다. 조회 두 개(공간 결제 상세·내 결제 내역)는 결제 행이 없으면 빈 결과다. 복구 tick 에 더한 빌링키 삭제는 삭제 의도가 있는 행만 보는 부분 인덱스 조회 1개다(운영에 결제 행이 없으면 0건). 청구 중단 리스너는 root 가 없으면 지금처럼 조회 1개로 끝난다. 마이그레이션 셋(`V20261111_2004` GRACE CHECK·`_2045` 키 삭제 열·`_2110` 결제자 인덱스)은 새 열·CHECK·인덱스만 더한다. Free 제공량 기본값 변경(120→1800분)은 집행 공간에만 쓰인다.
+
 ## 미확인·제한
 
 - **토스 활성화 전 필수(배포 게이트): PG 클라이언트 스팬의 URL 가림 확인(APP-1558).** 운영 이미지의 OTel Java 에이전트(v2.30.0)는 CLIENT 스팬의 `url.full` 에 경로 전체를 싣는다. 로컬에서 같은 jar(체크섬은 Dockerfile 과 동일)를 붙여 `OTEL_TRACES_EXPORTER=logging` 으로 `POST /v1/billing/bk_SECRET_BILLING_KEY` 를 호출해 확인했다 — `HttpURLConnection`(fake 어댑터의 Simple 팩토리)·`java.net.http.HttpClient`(토스 어댑터의 Jdk 팩토리) 둘 다 `url.full=http://…/v1/billing/bk_SECRET_BILLING_KEY` 로 찍혔다(401 응답이어도). 앱 로그는 `BillingPgHttpLog` 가 막지만 스팬은 별개라 **빌링키가 Tempo 에 남는다.** 에이전트에는 경로를 가리는 설정이 없고, 우리 코드는 에이전트가 만드는 CLIENT 스팬에 닿을 수 없다(인터셉터는 그 스팬보다 바깥에서 돈다). 켜기 전에 둘 중 하나를 한다: (1) `OTEL_INSTRUMENTATION_JAVA_HTTP_CLIENT_ENABLED=false` — 다만 같은 팩토리를 쓰는 AI 클라이언트 스팬도 함께 사라진다, (2) 에이전트 확장·SpanProcessor 로 `url.full` 의 `/v1/billing/…` 를 템플릿으로 바꾼다. 확인 방법: 설정 반영 뒤 토스 승인 시험 한 건을 보내고 Grafana Tempo 에서 `{ span.url.full =~ ".*/v1/billing/.*" }` 가 0건인지, 그 시험의 CLIENT 스팬이 없거나 경로가 가려졌는지 본다. `deploy/` 는 이번에 고치지 않았다(어떤 도구도 그 파일을 검증하지 않고, 위 둘 다 관측 손실이나 새 확장이 필요하다).
 - **배포 게이트: 상점 자격증명(scope)을 바꾸기 전에 미정산 시도·환불이 0건인지 확인한다.** 어댑터는 provider 마다 하나이고 자기 `merchantScope` 와 다른 scope 의 요청은 보내지 않는다. 상점(merchant·mode)을 바꾸면 옛 상점 계약에 걸린 UNKNOWN·PROCESSING 시도·환불은 조회할 어댑터가 없어 매번 Unknown 이 되고, 반복 한도를 넘으면 수동 확인으로 멈춘다(돈이 오갔는지 사람이 PG 관리 화면에서 본다). 바꾸기 전에 `billing_payment_attempts`·`billing_refunds` 에서 상태 PENDING·PROCESSING·UNKNOWN 이 0건인지 본다. 같은 provider 의 두 상점을 함께 등록해 옛 거래를 복구하는 무중단 상점 이전은 범위 밖이다 (codex 3회차 3번).
+- 토스 빌링키 삭제 `DELETE /v1/billing/{billingKey}` 는 문서 요약(WebFetch)으로 「빈 본문 200」만 확인했다. 이 경로의 에러 코드·없는 키 응답이 문서에 없어 200 이 아니면 모두 Unknown(재시도)이고, 이미 지운 키를 토스가 4xx 로 답하면 한도까지 재시도한 뒤 WARN `manualReview=true` 로 멈춘다(APP-1559).
+- 결제 직후 갱신까지의 틈: 갱신 tick 이 기간 끝 뒤에 돌아 GRACE 지급을 만들기 전 몇 초~1분은 Free 로 보인다(사용량 귀속이 그 사이 시작한 녹음만 Free 기간으로 간다).
+- 해지 예약 플래그(`cancel_at_period_end`)와 청구 중단 표시가 같은 열이다. 결제자가 그대로인 청구 중단(등록자만 이탈)은 결제자가 재개할 수 있다.
 - 토스 테스트 키 보유 여부 미확인. 없으면 실제 E2E 는 미실행으로 남긴다.
 - 페이플 재전송 보장·callback 서버 검증 계약 미확인 → 금전 재전송 비활성, method 활성화 경로 닫음.
 - fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
