@@ -103,6 +103,30 @@ class RecoverBillingTickServiceIT(
     }
 
     @Test
+    fun `조회로 확정된 승인의 금액이 원 시도와 다르면 권한을 주지 않고 금액 모순으로 격리한다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
+        scenario.completed(team)
+        val start = Instant.now()
+        runBillingTickService(start)
+        val unknown = onlyAttempt()
+        // 어댑터의 조회는 금액을 모른 채 PG 장부의 승인을 그대로 돌려준다
+        pg.approvals[ScriptedBillingProvider.Effect(unknown.orderId, unknown.idempotencyKey, unknown.amountKrw)] =
+            ChargeApproved("pay-mismatch", start, unknown.amountKrw + 1)
+
+        recoverBillingTickService(start + Duration.ofMinutes(5))
+
+        val settled = onlyAttempt()
+        assertThat(pg.findRequests.get()).isEqualTo(1)
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+        assertThat(settled.requiresManualReview).isTrue()
+        assertThat(settled.errorCode).isEqualTo("AMOUNT_MISMATCH")
+        assertThat(count("billing_entitlement_grants")).isEqualTo(0)
+        assertThat(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).status)
+            .isNotEqualTo(SubscriptionStatus.ACTIVE)
+    }
+
+    @Test
     fun `재전송 기한이 지난 결과 불명은 승인을 다시 보내지 않고 조회만 한다`() {
         val team = scenario.team()
         pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
