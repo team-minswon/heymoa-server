@@ -21,7 +21,7 @@ import java.time.Instant
  *
  * 잠근 뒤 다시 본다. 주기당 cycle 하나는 root 잠금(이미 OPEN cycle 이 있으면 그대로 둔다)과 `uq_billing_cycles_renewal_period` 가 지킨다.
  * 해지 예약·청구 중단(담당자 이탈·강등·공간 삭제)이면 청구 없이 기간 끝에 ENDED 로 닫는다 — 갱신을 연 뒤 중단돼 시도가 보내지지 않고
- * 닫힌 경우도 같다. 집행 대상이 아니면 아무것도 바꾸지 않는다.
+ * 닫힌 경우도 같다.
  */
 @Component
 class RenewSubscriptionHandler(
@@ -40,7 +40,6 @@ class RenewSubscriptionHandler(
     /** 갱신을 열었거나 구독을 닫았으면 true. */
     fun renew(subscriptionId: String, now: Instant): Boolean = transactionTemplate.execute {
         val root = subscriptions.findByIdForUpdate(subscriptionId) ?: return@execute false
-        if (!properties.enforces(root.workspaceId)) return@execute false
         if (root.status == SubscriptionStatus.PAST_DUE) return@execute closeUnpaid(root, now)
         if (!root.renewalDueAt(now)) return@execute false
         // 갱신이 이미 열렸다(다른 작업자가 먼저 잠갔다). 결과는 그 cycle 의 시도가 정한다

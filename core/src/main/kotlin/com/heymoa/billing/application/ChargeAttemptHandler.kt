@@ -2,7 +2,6 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.PaymentAttempt
-import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
@@ -15,7 +14,7 @@ import java.time.Clock
  * 다시 보낸다. 기한 밖이거나 PG 가 재전송을 보장하지 않으면 조회만 반복한다. 새 시도·새 키로 우회하지 않는다.
  *
  * 보낼지는 **보내기 직전에** 전송 기록 TX 안에서 잠근 행·지금 시각([clock])으로 다시 본다. 조회·앞선 항목의 HTTP·잠금 대기만큼 tick 시작
- * 시각은 낡았다. 집행 대상이 아닌 공간에는 보내지 않는다(첫 전송·재전송 모두). 조회와 결과 반영은 집행과 무관하게 한다.
+ * 시각은 낡았다.
  * 아직 한 번도 안 보낸 시도는 그 사이 청구가 중단됐으면(청구 세대가 바뀌었거나 새 권한 금지) 보내지 않고 `CHARGE_HALTED` 로 닫는다.
  * 그 사이 카드가 바뀌었으면(교체로 옛 수단 RETIRED) 같은 계약의 지금 ACTIVE 수단으로 다시 묶어 보내고, 묶을 수단이 없으면 보내지 않고
  * 확정 거절(`NO_ACTIVE_METHOD`)로 닫는다. **한 번이라도 보낸 시도는 원래 수단·주문번호로만 복구한다.**
@@ -28,7 +27,6 @@ class ChargeAttemptHandler(
     private val registry: BillingProviderRegistry,
     private val secrets: BillingSecretPort,
     private val results: ApplyChargeResultHandler,
-    private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -47,7 +45,7 @@ class ChargeAttemptHandler(
         }
     }
 
-    /** 보냈거나 다른 작업자가 다시 집었으면 true. 집행 범위·재전송 기한·정책이 막아 보내지 않았으면 false 다. */
+    /** 보냈거나 다른 작업자가 다시 집었으면 true. 재전송 기한·정책이 막아 보내지 않았으면 false 다. */
     private fun send(claimed: PaymentAttempt, clock: Clock): Boolean {
         val attemptId = requireNotNull(claimed.id)
         val port = registry.portFor(claimed.scope)
@@ -67,8 +65,7 @@ class ChargeAttemptHandler(
                 log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attemptId, CHARGE_HALTED)
                 return@execute null
             }
-            blocked = !properties.enforces(root.workspaceId) ||
-                !policy.mayResend(attempt.firstDispatchedAt, attempt.mutationRetryDeadline, now)
+            blocked = !policy.mayResend(attempt.firstDispatchedAt, attempt.mutationRetryDeadline, now)
             if (blocked) return@execute null
             val bound = if (attempt.firstDispatchedAt == null) {
                 // 한 번도 안 보냈으니 PG 효과·멱등키가 없다. 그 사이 카드가 바뀌었으면 지금 ACTIVE 수단(결제자)으로 다시 묶는다

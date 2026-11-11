@@ -26,13 +26,12 @@
 | 늦은 승인은 보상 환불(19) | — | 승인 사실(SUCCEEDED·paymentKey)과 cycle PAID 는 남기고 root ACTIVE·지급은 하지 않는다. **같은 결과 TX 에서** COMPENSATION 환불 의도(PENDING)를 남기고 attempt 에는 `errorCode=COMPENSATION_REQUIRED` 만(수동 확인 아님). 금액이 다르면 `AMOUNT_MISMATCH` 수동 확인, 환불하지 않음 (APP-1556 → APP-1557) |
 | 중단 뒤 미전송 청구(19 「기간·갱신·이탈」) | 전송 조건이 집행 목록·재전송 기한뿐이라 이탈·삭제 뒤 PENDING 재결제·ISSUING 발급을 그대로 보냈다(codex 2회차 2번) | 전송 기록 TX 를 root → attempt/setup 순서로 잠그고, **한 번도 안 보낸** 것은 청구 세대가 바뀌었거나 새 권한 금지면 보내지 않고 attempt FAILED·setup CANCELED(`CHARGE_HALTED`)로 닫는다. PG 효과가 없어 슬롯을 비워도 안전. 이미 보낸 것의 조회·결과 반영은 그대로(→ 보상 환불) (APP-1556) |
 | 환불 표의 paymentKey(11 §8) | 주요 컬럼에 원 결제 키가 없음 | 환불 행에 두지 않고 원 attempt 의 paymentKey 를 읽는다(복합 FK 로 같은 root·계약). `requires_manual_review`·`error_code` 를 attempt 와 같은 뜻으로 더했다 (APP-1557) |
-| 환불 집행 필터 | 집행 목록은 구매·한도 범위 | COMPENSATION 은 집행 목록과 무관하게 집고 보낸다(돈을 돌려주는 일). 그 밖의 아직 안 보낸 환불은 집행 대상일 때만 (APP-1557) |
 | 늦은 환불 결과가 새 재구독을 끝내지 않음(11 §8) | 보상 환불은 root 의 current_paid_cycle 이 원 cycle 일 수 없다(지급 전이라) | 가드는 넣었지만 COMPENSATION 경로에서는 새 구매 가드(미정산 환불이면 거절) 때문에 재구독이 환불 확정 뒤에만 가능하다. 가드가 실제로 갈리는 경우는 USER 환불(APP-1559) (APP-1557) |
 | 부분 취소·금액 모순 격리 | `CancelCompleted` 에 금액이 없음 | 어댑터가 전액이 아닌 취소를 Completed 로 주지 않는다(fake·토스 모두 Unknown). 반복 한도(`recovery-claim-limit`)를 넘으면 수동 확인으로 격리 (APP-1557) |
 | 공간 삭제의 청구 중단은 담당자일 때 | 삭제는 멤버 전원 이탈이라 담당자 판정이 무의미 | `WORKSPACE_DELETED` 는 담당자와 무관하게 첫 이벤트에서 세대+1·갱신 중단·새 권한 금지 (APP-1556) |
 | PG 포트 계약(17) | 등록 시작 파라미터를 만들 자리가 없음 | `BillingProviderPort.startRegistration`(외부 호출 없이 조립) 추가 (APP-1556). 함께 넣었던 `requestContractVersion` 은 시도·등록·환불 어디서도 판단에 읽히지 않아 APP-1582 에서 포트·열째 지웠다 |
 | test 프로필 fake 어댑터 | 시험 PG 대역과 운영 FAKE 어댑터가 같은 provider 로 겹침 | test yml 의 `billing.fake.enabled` 를 false 로. 시험은 `support/billing/ScriptedBillingProvider` 한 벌이고 실제 어댑터와 같은 계약(선언한 `merchantScope` 와 다른 scope 의 요청은 보내지 않고 Unknown, 시험 끝 검사에서 실패)을 따른다 (APP-1556) |
-| 집행 목록은 구매·한도 집행 범위 | 목록에서 빠진 공간의 대기 행을 worker 가 계속 실행했음 | 아직 PG 로 보내지 않은 발급·승인은 집행 대상일 때만 집는다(상태는 그대로 보류, 다시 넣으면 이어 감). 이미 보낸 승인의 조회·결과 반영은 집행과 무관하게 계속하고, 재전송은 집행 대상일 때만 (APP-1556, codex 1회차 4번) |
+| 집행 목록은 「새로 시작할 수 있는가」만 가른다 | 목록이 worker 의 claim·전송 직전 검사·보상 환불 예외·사용량 조기 반환까지 번져 「목록에서 뺀 뒤」의 경우가 계속 생겼다(적대적 리뷰 지적 6건) | 목록을 보는 곳은 명령의 집행 검사(`lockAsAdmin`)·녹음 시작의 사용량 대상(`prepare`)·조회의 `enforced` 뿐이다. 이미 생긴 행(발급·승인·환불·갱신·키 삭제·사용량 정산)은 목록과 무관하게 끝까지 처리한다. 목록이 통째로 비면 결제 기능이 꺼진 것이라 tick 이 진입 한 줄에서 SQL 없이 끝난다 (APP-1556, APP-1582 에서 좁힘) |
 | 재전송 판정 시각 | tick 시작 시각으로 판정해 조회 뒤 기한 밖 재전송이 가능했음 | 전송 기록 TX 안에서 잠근 행의 기한·지금 정책·`Clock` 의 현재 시각으로 다시 본다 (APP-1556, codex 1회차 2번) |
 | 실패 cycle 의 상품·동의 조건 변경(19) | complete 가 contractId 만 비교해 옛 금액 cycle 을 재사용했음 | plan snapshot 이 다르면 확정 실패만 있고 미정산·수동 확인·승인이 없을 때만 ABANDONED 로 닫고 새 cycle. 아니면 `BILLING_STATE_CHANGED` (APP-1556, codex 1회차 3번) |
 | tick 은 TX 밖 | 상위 TX 안에서 불리면 claim·HTTP·결과가 한 TX 가 됨 | Run·Recover·Expire 진입에서 활성 TX 면 `IllegalStateException`. 시험 PG 대역은 TX 안 호출을 실패로 센다 (APP-1556, codex 1회차 7번) |
@@ -99,7 +98,7 @@
 ## 보상 환불 (COMPENSATION, APP-1557)
 
 - 언제: 승인이 확정됐지만 권한을 줄 수 없을 때 — 청구 세대 변경·새 권한 금지(이탈·강등·공간 삭제가 먼저 커밋), cycle 이 이미 닫힘, root 가 이미 유료. 금액 불일치는 제외(수동 확인).
-- **집행 목록에서 빠진 것은 보상 조건이 아니다(현재 결정, 정책이 바뀔 수 있다).** 집행 공간에서 보낸 승인이 결과 불명인 사이 공간을 목록에서 빼고, 복구 조회가 승인을 확인하면 위 조건에 걸리지 않는 한 **권한을 그대로 준다**(root ACTIVE·PAID grant). 이미 받은 돈에는 권한을 주고, 집행 밖이라 갱신 청구는 일어나지 않는다(아직 안 보낸 발급·승인·환불은 집행 대상일 때만 집는다). 결과 TX 의 지급 조건에 집행 여부를 넣지 않았다 (codex 3회차 2번).
+- **집행 목록에서 빠진 것은 보상 조건이 아니다.** 목록은 새 시작만 막는다 — 이미 보낸 승인을 조회가 확인하면 위 조건에 걸리지 않는 한 권한을 그대로 주고, 그 구독의 갱신·환불도 목록과 무관하게 이어 간다. 결과 TX 의 지급 조건에 집행 여부를 넣지 않았다 (codex 3회차 2번, APP-1582).
 - 결과 TX(`ApplyChargeResultHandler`): attempt SUCCEEDED + cycle PAID(열려 있었으면) + grant 미지급 + refund PENDING(원 attempt·contract·scope·금액 고정, 새 멱등키, `next_attempt_at=now`). 같은 승인에 효과 슬롯의 환불이 있으면 재사용.
 - worker(`CancelRefundHandler`): 실행 tick 이 PENDING 을, 복구 tick 이 리스 지난 PROCESSING·예정 시각이 된 UNKNOWN 을 집는다. claim TX → `cancel`(TX 밖, 저장한 멱등키) → 결과 TX. 복구는 `findCancel` 부터, 재전송은 `MutationRetryPolicy`·기한 안에서 같은 키로만(전송 기록 TX 안에서 Clock 재확인).
 - 결과 TX(`ApplyRefundResultHandler`, root → cycle → refund → grant): Completed → refund SUCCEEDED(transactionKey)·원 cycle PAID→REFUNDED·연결 PAID grant REVOKED·**root 의 current_paid_cycle 이 이 cycle 일 때만** ENDED/REFUNDED. Rejected → FAILED + 수동 확인. Unknown/NotFound → 이 claim 일 때만 UNKNOWN, 한도 넘으면 수동 확인. 이미 반영된 같은 사실은 무효과, 어긋나면 격리(`CANCEL_MISMATCH` 등).
@@ -118,14 +117,14 @@
 
 - 「의도 기록 → PG 삭제(TX 밖) → 성공하면 암호문 NULL」. 의도는 `billing_payment_methods.key_deletion_requested_at`(`V20261111_2045`)이고 ACTIVE 수단은 같은 TX 에서 REVOKED 로 내려 더 청구하지 않는다. **거래 기록(승인·환불 행)은 지우지 않는다**, 지문도 남긴다.
 - 의도를 남기는 자리: 구독이 끝나는 결과 TX(기간 만료 `EXPIRED`·미납 `UNPAID`·환불 `REFUNDED`), 청구 중단 리스너(**결제자** 이탈·강등, 공간 삭제 — 등록자만 떠난 경우는 결제자 카드가 그대로라 지우지 않는다), 사용자 명령, **늦은 발급 결과 TX**(등록을 연 뒤 청구가 멈췄거나 교체할 구독이 더는 유료가 아니면 setup 은 ISSUED 로 남기되 새 수단을 ACTIVE 로 두지 않고(CANDIDATE) 그 수단만 삭제 의도를 남긴다. 구매면 첫 승인도 만들지 않는다, codex 4회차 5번).
-- worker: 복구 tick 이 `BillingKeyDeletionHandler.deleteDue` 를 부른다(집행 목록과 무관). root → method 를 잠그고 **미정산 승인·환불이 없을 때만** 보낸다(결과 불명 승인의 같은 키 재전송에 빌링키가 필요하다). 보내기 전에 다음 시각을 리스만큼 미뤄 겹침을 줄이고(겹쳐도 삭제는 멱등), Unknown 이면 `recheckAfter(회수)` 뒤 다시, `recovery-claim-limit` 번 보내고도 모르면 `key_deletion_manual_review` 를 세워(`V20261111_2112`) 후보에서 빼고 WARN `결제 빌링키 삭제 수동 확인 전환` 한 줄을 남긴다 — 자동으로 다시 보내지 않는다(codex 4회차 6번). 로그에 빌링키를 남기지 않는다(`BillingPgHttpLog` 경로 템플릿).
+- worker: 복구 tick 이 `BillingKeyDeletionHandler.deleteDue` 를 부른다(공간별 집행 여부와 무관). root → method 를 잠그고 **미정산 승인·환불이 없을 때만** 보낸다(결과 불명 승인의 같은 키 재전송에 빌링키가 필요하다). 보내기 전에 다음 시각을 리스만큼 미뤄 겹침을 줄이고(겹쳐도 삭제는 멱등), Unknown 이면 `recheckAfter(회수)` 뒤 다시, `recovery-claim-limit` 번 보내고도 모르면 `key_deletion_manual_review` 를 세워(`V20261111_2112`) 후보에서 빼고 WARN `결제 빌링키 삭제 수동 확인 전환` 한 줄을 남긴다 — 자동으로 다시 보내지 않는다(codex 4회차 6번). 로그에 빌링키를 남기지 않는다(`BillingPgHttpLog` 경로 템플릿).
 - 사용자 명령(`DeleteBillingPaymentMethodService`, ADMIN): 구독이 없거나(FREE·ENDED) 해지 예약 중일 때만 ACTIVE 카드를 지운다. 살아 있는 구독(해지 예약 없는 ACTIVE·PAST_DUE)의 ACTIVE 카드는 409 `BILLING_METHOD_IN_USE`(새 오류 코드). 지운 뒤 재개는 수단이 없어 409 `BILLING_STATE_CHANGED`. 이미 지웠거나 지우는 중이면 무효과.
 
 ## 사용자 전액 환불 (USER, APP-1559)
 
 - 명령 `RequestBillingRefundService`(ADMIN, 잠금 workspace → root): 본문이 `paymentId`(승인 시도 id)·금액·`expectedVersion` 을 고정한다. 대상은 **지금 유료 cycle(current_paid_cycle)의 SUCCEEDED 승인** 하나뿐이고, 아니거나 금액·version 이 다르거나 root 가 ACTIVE/PAST_DUE 가 아니면 409 `BILLING_STATE_CHANGED`. 미정산 거래·같은 승인의 효과 슬롯 환불이 있으면 409 `BILLING_IN_PROGRESS`. 같은 requestKey 재전송은 같은 환불.
 - 환불 조건(**정책 미정**, 잠정): 승인 완료 뒤 `billing.refund.window`(7일) 안이고, 그 결제 기간의 봉인된 녹음(갱신이면 그 cycle 의 GRACE 기간 사용 포함)이 `billing.refund.max-usage`(60분) 이하. 밖이면 409 `BILLING_REFUND_NOT_ALLOWED`(새 오류 코드). 그 공간에 닫히지 않은(READY·ACTIVE) 전사 세션이 있어도 같은 409 다 — 봉인 전 녹음은 사용량 합에 아직 없어 합으로는 녹음 중인 것을 못 본다. 공간 요금제 조회의 `REQUEST_REFUND` 도 같은 조건으로 뺀다(codex 4회차 2번).
-- PG 를 부르지 않고 USER 환불 PENDING(원 attempt·계약·scope·금액 고정, 새 멱등키, reasonCode `USER_REQUESTED`)만 남긴다. 실행·복구·결과는 COMPENSATION 과 같은 worker(`CancelRefundHandler`·`ApplyRefundResultHandler`)이고, USER 는 집행 대상일 때만 보낸다.
+- PG 를 부르지 않고 USER 환불 PENDING(원 attempt·계약·scope·금액 고정, 새 멱등키, reasonCode `USER_REQUESTED`)만 남긴다. 실행·복구·결과는 COMPENSATION 과 같은 worker(`CancelRefundHandler`·`ApplyRefundResultHandler`)이고, 공간이 그 뒤 목록에서 빠져도 보낸다(환불 명령 자체는 집행 검사를 거친다).
 - 성공 TX: refund SUCCEEDED·원 cycle REFUNDED·연결 PAID 지급 REVOKED·(갱신 cycle 이면) 그 cycle 의 GRACE 지급도 REVOKED·**current paid cycle 이 대상과 같을 때만** root ENDED/REFUNDED. root 를 닫을 때 열린 미납 갱신 cycle 이 있으면 ABANDONED, 그 GRACE 지급도 REVOKED 로 같은 TX 에서 닫는다(PAST_DUE 중 이전 결제 환불, codex 4회차 7번). 그 갱신 cycle 에 미정산 시도가 있으면 요청이 `BILLING_IN_PROGRESS` 로 먼저 막힌다. **C02**: 늦게 온 결과는 이미 반영된 같은 사실이면 무효과라, 그 사이 새로 산 구독의 root·지급을 건드리지 않는다(`RequestBillingRefundServiceIT`).
 
 ## 기간
@@ -136,9 +135,9 @@
 
 ## 갱신 (APP-1559)
 
-- 갱신 tick(`RunBillingRenewalTickService`, 전용 풀 `billingRenewScheduler`, `billing.tick.renew-interval` 기본 1분)이 집행 대상 공간의 `ACTIVE` 이고 `current_period_end <= now` 인 root 를 찾는다. **PG 를 부르지 않는다** — root 마다 짧은 TX(`RenewSubscriptionHandler`, 잠금 root → cycle → attempt)에서 다음 기간 `RENEWAL` cycle(예정 기간 = `anchor.periodAfter(current)`)과 PENDING 승인 시도 A1 을 만들고, 승인은 실행 tick 이 한다. 집행 목록이 비면 SQL 이 없다.
+- 갱신 tick(`RunBillingRenewalTickService`, 전용 풀 `billingRenewScheduler`, `billing.tick.renew-interval` 기본 1분)이 `ACTIVE` 이고 `current_period_end <= now` 인 root 를 찾는다. **PG 를 부르지 않는다** — root 마다 짧은 TX(`RenewSubscriptionHandler`, 잠금 root → cycle → attempt)에서 다음 기간 `RENEWAL` cycle(예정 기간 = `anchor.periodAfter(current)`)과 PENDING 승인 시도 A1 을 만들고, 승인은 실행 tick 이 한다. 집행 목록이 비면 SQL 이 없다.
 - 주기당 cycle 하나: root 잠금 뒤 OPEN cycle 이 있으면 아무것도 하지 않고, `uq_billing_cycles_renewal_period (subscription_id, scheduled_period_start)` 가 받친다. 두 작업자가 같은 root 에 줄 서도 cycle·시도·승인·지급은 하나다(`RunBillingRenewalTickServiceIT`).
-- 잠근 뒤 다시 본다: 집행 밖·기간이 아직 안 끝남이면 무효과. 해지 예약(`cancel_at_period_end`)·청구 중단(담당자 이탈·강등·공간 삭제가 세운 같은 플래그·`accept_new_grants=false`)이면 청구 없이 `ENDED/EXPIRED`. 상품 버전(`billing.plan.policy-version`)이 root 의 동의 버전과 다르면 새 동의 없이 청구하지 않고 `ENDED/EXPIRED`(WARN 아님, INFO `reason=policy_changed`). 미정산 거래가 있으면 다음 tick 에 다시 본다. ACTIVE 수단이 없거나 계약이 다르면 `ENDED/EXPIRED`(`reason=no_method`). 갱신을 연 뒤 청구가 중단돼 시도가 보내지지 않고 `CHARGE_HALTED` 로 닫혔으면(거절이 아니라 PAST_DUE 로 가지 않는다) 그 cycle 의 시도가 모두 확정 실패(수동 확인 없음)일 때 cycle 을 `ABANDONED`, GRACE 지급을 회수하고 해지 예약과 같은 `ENDED/EXPIRED`(`reason=canceled`)로 닫는다 — 고치기 전에는 ACTIVE 로 영구히 남았다(APP-1582). 후보 조회(`findRenewalDueIds`)는 이 중 무효과로 끝날 행(OPEN cycle 이 있음 — 위 청구 중단으로 닫을 것은 넣는다 —·끝낼 까닭 없이 미정산 대기, PAST_DUE 의 결과 불명·수동 확인 시도)을 SQL 로 뺀다 — 앞 행이 상한을 채워 뒤 root 가 영영 안 잡히지 않게(codex 4회차 3번).
+- 잠근 뒤 다시 본다: 기간이 아직 안 끝남이면 무효과(공간이 목록에서 빠졌어도 갱신한다 — 이미 시작한 구독이다). 해지 예약(`cancel_at_period_end`)·청구 중단(담당자 이탈·강등·공간 삭제가 세운 같은 플래그·`accept_new_grants=false`)이면 청구 없이 `ENDED/EXPIRED`. 상품 버전(`billing.plan.policy-version`)이 root 의 동의 버전과 다르면 새 동의 없이 청구하지 않고 `ENDED/EXPIRED`(WARN 아님, INFO `reason=policy_changed`). 미정산 거래가 있으면 다음 tick 에 다시 본다. ACTIVE 수단이 없거나 계약이 다르면 `ENDED/EXPIRED`(`reason=no_method`). 갱신을 연 뒤 청구가 중단돼 시도가 보내지지 않고 `CHARGE_HALTED` 로 닫혔으면(거절이 아니라 PAST_DUE 로 가지 않는다) 그 cycle 의 시도가 모두 확정 실패(수동 확인 없음)일 때 cycle 을 `ABANDONED`, GRACE 지급을 회수하고 해지 예약과 같은 `ENDED/EXPIRED`(`reason=canceled`)로 닫는다 — 고치기 전에는 ACTIVE 로 영구히 남았다(APP-1582). 후보 조회(`findRenewalDueIds`)는 이 중 무효과로 끝날 행(OPEN cycle 이 있음 — 위 청구 중단으로 닫을 것은 넣는다 —·끝낼 까닭 없이 미정산 대기, PAST_DUE 의 결과 불명·수동 확인 시도)을 SQL 로 뺀다 — 앞 행이 상한을 채워 뒤 root 가 영영 안 잡히지 않게(codex 4회차 3번).
 - 금액: `planSnapshotOf`(core `billing/application/BillingPlans.kt`) 한 곳에서 `단가 × 수량`, 수량은 지금 1(`BILLED_QUANTITY`). 구매 등록과 갱신이 같은 함수를 쓴다.
 - **미납(PAST_DUE)·유예**: 갱신을 열 때 같은 TX 에서 `GRACE` 지급(출처 키 `GRACE:{cycleId}`, 예정 기간 시작부터 `billing.past-due-grace`, 무제한)을 남긴다. 승인되면 PAID 가 먼저 읽히고(사용량·조회는 PAID → GRACE → FREE 순), 갱신 승인이 **확정 거절**되면 root `ACTIVE → PAST_DUE`. 자동 재청구는 없다 — 기존 재결제 명령(`POST …/cycles/{cycleId}/attempts`)으로만 다시 청구하고, 성공하면 예정 기간으로 `ACTIVE`. 유예가 끝나면(그 cycle 에 저장한 GRACE 지급의 `ends_at <= now` — 설정을 바꿔도 이미 준 지급의 끝과 같은 시각이다, codex 4회차 8번) 갱신 tick 이 그 cycle 을 `ABANDONED`(확정 실패만 있을 때), root 를 `ENDED/UNPAID` 로 닫고 GRACE 지급은 끝 시각으로 저절로 만료돼 Free 로 돌아간다. 결과 불명·수동 확인 시도가 있으면 닫지 않고 기존 복구 경로(조회)가 확정하기를 기다린다. **`billing.past-due-grace` 는 정책 미정, 잠정 기본 7일.** (`V20261111_2004` 가 `GRACE` 를 CHECK 에 더함)
 - **해지 예약·재개**(`CancelBillingSubscriptionService`·`ResumeBillingSubscriptionService`): PG 를 부르지 않는다. 잠금은 명령과 같다(workspace → ADMIN → root). 기간 안의 ACTIVE 만 받는다(기간이 끝나 갱신 대기면 409 `BILLING_STATE_CHANGED`). 해지는 ADMIN 누구나, 미정산 거래가 있으면 409 `BILLING_IN_PROGRESS`. 재개는 ACTIVE 수단의 **결제자 본인만**(아니면 403 `WORKSPACE_ACCESS_DENIED`)이고 새 권한 금지(공간 삭제)면 거절 — 결제자가 나가거나 강등돼 청구가 멈춘 구독은 그 사람이 ADMIN 이 아니라 재개에 닿지 못한다. **C01**: 같은 requestKey 재전송은 다시 적용하지 않고 지금 상태를 돌려주며, 새 키라도 `expectedVersion` 이 지금 root version 과 다르면 409. 해지 예약 플래그는 청구 중단(`haltCharges`)과 같은 `cancel_at_period_end` 이다.
@@ -146,7 +145,7 @@
 
 ## 집행 범위와 fixture
 
-- `billing.enforced-workspace-ids` 에 있는 공간만 구매·한도 집행 대상. 밖의 공간은 billing API 가 `enforced=false` 를 돌려주고 구매 명령은 거절한다. 기본값은 빈 목록이라 운영에서 아무 공간도 바뀌지 않는다.
+- `billing.enforced-workspace-ids` 는 **새로 시작할 수 있는가**만 가른다. 밖의 공간은 billing API 가 `enforced=false` 를 돌려주고 결제 명령(구매·카드 등록·재결제·환불·해지·재개·카드 삭제)은 `lockAsAdmin` 에서 403 `BILLING_NOT_AVAILABLE`, 새 녹음은 사용량 행을 만들지 않는다. 이미 있는 구독·시도·환불·사용량 정산은 목록에서 빼도 끝까지 처리한다 — 유료 공간을 목록에서 빼서 청구를 멈추는 길은 없다(청구를 멈추는 것은 해지·청구 중단이다). 목록이 통째로 비면 결제 기능이 꺼진 것이고 worker tick 이 SQL 없이 끝난다. 기본값은 빈 목록이라 운영에서 아무 공간도 바뀌지 않는다.
 - 상품 fixture(시험 fixture, 판매 정책 아님): **Free**(코드 `FREE`) 1,800분(30시간)/달력월(Asia/Seoul)·인원 제한 없음(제품 결정, APP-1559), **Pro**(코드 `PRO`, 상품 버전 `TEST_MONTHLY_V1`) 9,900 KRW/월·**녹음 무제한**(지급·plan snapshot 의 제공량 null). 동의 버전 `BILLING_TEST_V1`. 등록 요청의 `expectedProductVersion` 은 상품 코드가 아니라 상품 버전(`product.policyVersion`)과 비교한다.
 - 응답의 제공량(`product.recordingAllowanceMinutes`·`entitlement.recordingAllowanceMinutes`·setup 응답의 같은 필드)은 null 이면 무제한. 비교표용으로 `product.freeRecordingAllowanceMinutes`(Free 제공량)를 함께 싣고, 지금 플랜은 `entitlement.planCode`(FREE|PRO)다. 등록 상태 응답(complete·cancel·`GET /v1/me/billing/setups/{setupId}`)에는 등록에 고정된 `provider`·`planCode` 를 싣는다(ACCESS_LOST 면 null).
 - `testPaymentNotice`: TEST → `SIMULATED_NO_CHARGE`, LIVE → null. contract 기준(계약 전에는 기본 PG 어댑터가 선언한 scope, `billing.mode` 설정은 지웠다)으로 서버가 정하고 setup 에 snapshot. `REAL_CARD_CHARGE_AUTO_CANCEL` 은 web 계약에 노출된 값이라 남지만 만드는 어댑터(페이플)가 없다(APP-1582).
@@ -180,14 +179,14 @@
 
 - `BillingTickScheduler`(api, `@Scheduled`, 전용 풀): ① 실행 tick — 예정 시각이 된 ISSUING 대기 setup·PENDING attempt·PENDING refund 를 claim 해서 실행 ② 복구 tick — lease 가 지난 PROCESSING·UNKNOWN(attempt·refund)을 claim 해서 조회하고, 끝에서 만료된 CREATED/AUTHORIZED setup 을 닫은 뒤(`ExpireBillingSetupsHandler`, 전용 tick 없음) 결제 이상 감시를 돈다(아래).
 - ④ 갱신 tick(APP-1559, `billingRenewScheduler`, `billing.tick.renew-interval` 1분) — 기간이 끝난 ACTIVE root 의 갱신 cycle·시도를 열고, 해지 예약·청구 중단이면 ENDED, 유예가 끝난 PAST_DUE 는 ENDED/UNPAID. 집행 목록이 비면 SQL 없이 끝난다. 빌링키 삭제는 복구 tick 이 이어서 한다.
-- 집행 목록이 비면 실행 tick 은 SQL 없이 끝난다(운영 기본값, codex 2회차 11번). 복구 tick 은 이미 보낸 거래의 복구 의무가 있어 그대로 돌고, 복구 tick 이 예정 시각이 된 PENDING COMPENSATION 도 집어 보상 환불이 실행 tick 의 휴식에 막히지 않는다.
+- 집행 목록이 비면 실행·복구·갱신·수집 tick 이 진입 한 줄에서 SQL 없이 끝난다(운영 기본값, codex 2회차 11번). 이것이 worker 가 목록을 보는 유일한 자리이고 뜻은 「결제 기능이 꺼져 있다」다. 공간별 판정은 worker 에 없다 — claim 조회·전송 직전 검사·결과 반영·보상 환불은 집행 여부를 보지 않는다(APP-1582).
 - **결제 이상 감시(APP-1575 일부, `WatchBillingHandler`)**: 복구 tick 끝에서 집계 SQL 한 번(`BillingWatchRepositoryImpl`)으로 ① 밀린 일 — 예정 시각·리스가 `billing.watch.stale-after`(15분) 넘게 지난 PENDING·PROCESSING·UNKNOWN 승인·환불과 발급 대기·발급 중·결과 불명 등록 ② 수동 확인 대기 — 수동 확인 승인·환불, `ISSUE_UNRECOVERABLE` 등록, QUARANTINED 원격 거래, `key_deletion_manual_review` 수단 ③ 불변식 감사 — SUCCEEDED 승인인데 지급·효과 슬롯 환불·수동 확인이 모두 없음, PAID cycle 인데 SUCCEEDED 승인 없음, ACTIVE 구독인데 `[now − stale-after, now]` 와 겹치는 PAID·GRACE 지급 없음(기간 끝과 갱신 tick 사이를 오탐하지 않게), 환불 SUCCEEDED 인데 그 승인의 지급이 ACTIVE ④ 최근 `billing.watch.policy-ended-within`(24시간) 안에 기간 끝으로 끝났는데 상품 버전이 지금 설정과 다른 구독(`reason=policy_changed` 의 근사 — 종료 사유 세부를 저장하지 않아 `updated_at`·`policy_version` 으로 센다)을 센다. 하나라도 0 이 아니면 ERROR `결제 이상 감지: …Count=…` 한 줄(건수만, 식별자·금액·카드·빌링키 없음)을 남겨 기존 알림 규칙 `heymoa error logs` 가 받는다. 같은 건수는 인스턴스마다 `billing.watch.repeat-every`(1시간)에 한 번, 건수가 바뀌면 바로, 모두 0 이 되면 기억을 지운다. 지표·대시보드·새 채널은 없다. 대상 행은 사람이 DB 에서 같은 조건으로 찾는다. 수동 확인을 푸는 명령은 아직 없다(APP-1576) — 그때까지 대기 건은 한 시간마다 다시 울린다.
 - polling·complete 재호출은 실행을 트리거하지 않는다. test profile 은 `@EnableScheduling` 이 꺼져 있으므로 테스트는 tick Service 를 직접 부르고, 실제 배선은 `local-run.md` 스모크와 `harness/` 실행 증거로 확인한다.
 
 ## 사용량 (APP-1562 1차)
 
 - 정본: 봉인 시 `AudioObject.measure` 가 계산해 `transcription_sessions.audio_samples` 에 쓰는 값. 단위는 16kHz 샘플 수(BIGINT)이고 분 올림이 없다. 분은 조회 응답에서만 내림으로 환산한다.
-- 집행 대상(`billing.enforced-workspace-ids`)이 아닌 공간은 행을 만들지 않고 녹음 동작이 바뀌지 않는다(시작 때 root·지급·잔고도 안 만든다). 그러나 **SQL 이 0 인 것은 목록이 비었을 때뿐이다** (codex 2회차 8번·3회차 7번):
+- 집행 대상(`billing.enforced-workspace-ids`)이 아닌 공간에서 **시작한** 녹음은 행을 만들지 않고 녹음 동작이 바뀌지 않는다(시작 때 root·지급·잔고도 안 만든다). 정산·닫힘·삭제는 목록을 보지 않고 사용 기록 행이 있는 세션만 센다. 그러나 **SQL 이 0 인 것은 목록이 비었을 때뿐이다** (codex 2회차 8번·3회차 7번):
   - 집행 목록이 비면(운영 기본) 녹음 경로(시작·봉인·닫힘·삭제)에 billing SQL 이 없다(`settle`·`hasUsage` 가 저장소 전에 반환).
   - 목록이 비어 있지 않으면 비대상 공간도 봉인·닫힘은 세션당 `billing_usage_sessions` 인덱스 조회 1개, 노트 삭제는 그 노트의 세션 목록 조회 1개 + 세션당 인덱스 조회 1개를 한다(세션만으로는 공간을 몰라서). 행이 없으면 거기서 끝나고 오디오는 읽지 않는다.
   - 멤버 이탈·ADMIN 강등·공간 삭제 이벤트(`HaltBillingOnResponsibleLeft`)는 **목록과 무관하게** subscription 조회 1개를 한다(root 가 없으면 끝).
@@ -198,7 +197,7 @@
 - 시작(`StartTranscriptionSessionService`): 노트 잠금 전에 `RecordingUsagePort.prepare`(root·지급·잔고 준비, 각자 짧은 TX) → 새 세션을 만드는 TX 안에서 `open` — 잔고 행을 **잠그지 않고** 읽어 봉인된 `used ≥ allowance` 면 409 `RECORDING_QUOTA_EXCEEDED`(세션이 생기지 않는다), 아니면 사용 기록 행만 넣는다. 수량을 미리 잡지 않는다(예약 없음, O4). **한도 직전에 동시에 시작한 녹음은 모두 통과한다** — 진행 중 회의를 끝까지 녹음하는 정책이 이미 한도 초과를 허용하므로 막을 기준이 없고, 끝난 뒤 각자의 실제 길이가 더해진다(`RecordingUsageHandlerIT` 「한도 직전에 다른 노트 둘이 동시에 시작하면 둘 다 통과…」). 열린 세션 재사용은 새 행을 넣지 않는다. 노트를 잠근 뒤 `isCurrent(target, now)` 로 준비한 기간이 지금도 같은 지급(유효한 PAID, 없으면 FREE)인지 다시 보고, 잠금을 기다리는 사이 PAID 가 끝나거나 회수되거나 달이 바뀌었으면 아무것도 쓰지 않고 잠금을 풀어 준비부터 한 번 더 한다(최대 2회, 연달아 낡으면 500) (codex 리뷰 2회차 6번).
 - 정산: 봉인 4경로(`sealAudio`·`resealClosed`·`SettleTimedOutMeetingAudioHandler.settle`·중단의 `sealFromLeftovers`)가 같은 TX 에서 `settle(sessionId, audioSamples)` — 세션 행의 counted 를 절댓값으로 올리고(줄지 않음) 차분만 used 에 더한다. 같은 값 재호출·재봉인·재부착 뒤 봉인·재시도에 멱등. epoch 검사 뒤에서만 불려 밀려난 부착은 닿지 않는다. 잠금은 기간 잔고 → 사용 기록이다.
 - 닫힘: 세션이 닫히는 세 곳(`complete`·`interrupt`·`InterruptOpenTranscriptionSessionHandler.interrupt`, READY 만료·워치독 포함)과 노트 삭제가 `RecordingUsageCloseHandler` 한 길로 닫는다 — 저장된 오디오 행을 다시 재어(`AudioObject.measure`) 봉인값과 큰 쪽으로 `settle`, 오디오도 봉인값도 없으면 할 일이 없다. 다시 재는 까닭: stop 봉인이 커밋된 뒤 완료 전에 죽고 재부착해 더 저장한 ACTIVE 세션을 워치독이 닫으면 봉인값이 있어 `sealFromLeftovers` 를 건너뛰어 더 저장한 소리가 빠졌다(codex 리뷰 2회차 7번). **녹음 본체의 `audio_samples` 는 이 경우 여전히 첫 봉인값으로 남는다** — 사용량만 실제 길이를 세고 본체는 고치지 않았다(범위 밖, 발견 사항). 늦은 봉인은 닫힌 세션에도 늘어난 만큼 센다.
-- 집행 전에 시작해 사용 기록 행이 없는 세션은 정산하지 않는다(소급 차감 없음, INFO `reason=no_usage_session`).
+- 집행 전·목록 밖에서 시작해 사용 기록 행이 없는 세션은 정산하지 않는다(소급 차감 없음, 로그 없음 — 공간을 찾아 집행 여부를 보던 INFO 는 APP-1582 에서 지웠다).
 - 잠금: 정산은 노트 → 세션 → 사용량 잔고 → 사용 기록, 시작은 노트 → 세션까지(사용량 행은 읽고 넣기만 한다). subscription 행은 잠그지 않는다(결제 결과 TX 와 교착 방지).
 - 진행 중인 녹음: 사용 기록에 열림 상태를 두지 않고 **녹음 본체의 세션 상태**(`transcription_sessions.status` READY·ACTIVE, 노트 → 프로젝트 → 공간 조인)를 본다(`countOpenRecordingsByWorkspaceId`). 세션을 닫는 모든 경로가 이미 그 상태를 바꾸므로 풀어야 할 두 번째 표시가 없다. 환불 거절·`REQUEST_REFUND` 제외와 조회 응답의 `reservedSamples` 가 이것을 쓴다.
 - 노트·공간 삭제, 환불로 인한 grant REVOKED 는 사용량을 돌려주지 않는다(행 유지).
@@ -228,7 +227,7 @@
 | `billing.refund.max-usage` | PT60M | 그 결제 기간의 녹음이 이 이하일 때만 환불. **정책 미정(잠정)** |
 | `billing.tick.renew-interval` | PT1M | 갱신 tick 간격 |
 
-**기본 운영 설정에서의 무영향**: 집행 목록(`billing.enforced-workspace-ids`)이 비면 갱신 tick 은 SQL 없이 끝나고, 새 명령은 모두 `lockAsAdmin` 의 집행 검사로 403 `BILLING_NOT_AVAILABLE` 이다. 조회 두 개(공간 결제 상세·내 결제 내역)는 결제 행이 없으면 빈 결과다. 복구 tick 에 더한 빌링키 삭제는 삭제 의도가 있는 행만 보는 부분 인덱스 조회 1개다(운영에 결제 행이 없으면 0건). 청구 중단 리스너는 root 가 없으면 지금처럼 조회 1개로 끝난다. 복구 tick 끝의 결제 이상 감시는 집계 SQL 1개다(밀린 일·수동 확인은 부분 인덱스, 감사는 결제 행 수만큼의 순차 읽기 — 빈 DB 에서 EXPLAIN ANALYZE 0.06ms)이고 모두 0 이면 로그가 없다. `V20261111_2300` 은 그 수동 확인 셋의 부분 인덱스만 더한다. 마이그레이션 넷(`V20261111_2004` GRACE CHECK·`_2045` 키 삭제 열·`_2110` 결제자 인덱스·`_2112` 키 삭제 수동 확인 열)은 새 열·CHECK·인덱스만 더한다. Free 제공량 기본값 변경(120→1800분)은 집행 공간에만 쓰인다. `V20261111_1536`·`_1650`·`_2004` 는 어느 공유 DB 에도 적용된 적이 없어 APP-1582 에서 미사용 열·CHECK(사용량 예약 포함)를 파일에서 지웠고 `_2111` 은 파일째 지웠다(로컬·하네스 DB 는 다시 만든다).
+**기본 운영 설정에서의 무영향**: 집행 목록(`billing.enforced-workspace-ids`)이 비면 실행·복구·갱신·수집 tick 이 SQL 없이 끝나고, 새 명령은 모두 `lockAsAdmin` 의 집행 검사로 403 `BILLING_NOT_AVAILABLE` 이다. 조회 두 개(공간 결제 상세·내 결제 내역)는 결제 행이 없으면 빈 결과다. 복구 tick 이 쉬므로 그 끝의 빌링키 삭제·등록 만료·결제 이상 감시(집계 SQL 1개 — 밀린 일·수동 확인은 부분 인덱스, 감사는 결제 행 수만큼의 순차 읽기, 빈 DB 에서 EXPLAIN ANALYZE 0.06ms)도 돌지 않는다. 청구 중단 리스너는 root 가 없으면 지금처럼 조회 1개로 끝난다. `V20261111_2300` 은 그 수동 확인 셋의 부분 인덱스만 더한다. 마이그레이션 넷(`V20261111_2004` GRACE CHECK·`_2045` 키 삭제 열·`_2110` 결제자 인덱스·`_2112` 키 삭제 수동 확인 열)은 새 열·CHECK·인덱스만 더한다. Free 제공량 기본값 변경(120→1800분)은 집행 공간에만 쓰인다. `V20261111_1536`·`_1650`·`_2004` 는 어느 공유 DB 에도 적용된 적이 없어 APP-1582 에서 미사용 열·CHECK(사용량 예약 포함)를 파일에서 지웠고 `_2111` 은 파일째 지웠다(로컬·하네스 DB 는 다시 만든다).
 
 ## 미확인·제한
 
@@ -241,7 +240,7 @@
 - 토스 테스트 키 보유 여부 미확인. 없으면 실제 E2E 는 미실행으로 남긴다.
 - 페이플 재전송 보장·callback 서버 검증 계약 미확인 → 어댑터 없음. 재전송 금지 정책 가지도 미리 두지 않는다(APP-1582).
 - fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
-- 집행 목록이 비면 실행 tick 은 SQL 이 없고, 복구 tick 의 claim SQL 은 빈 문자열 하나를 넣어 `IN ()` 을 피한다(부분 인덱스 조회만, 운영 기본에서 세 표 × 30초). 목록이 커지면 배열 인자로 바꾼다.
+- 목록을 통째로 비우면 결제 기능이 꺼진다 — 이미 보낸 승인의 조회 복구·보상 환불·빌링키 삭제도 멈춘다. 결제 행이 있는 운영에서 목록을 비우지 않는다(한 공간을 빼는 것은 새 시작만 막는다). 비상 정지 스위치는 따로 없다.
 
 ## 거래 대사 (APP-1561)
 

@@ -31,10 +31,10 @@ class RecordingUsageCloseHandler(
     private val recordingUsage: RecordingUsagePort,
 ) : NoteDeletionCleanup {
     /** 닫힌 세션 하나. */
-    fun close(session: TranscriptionSession, projectId: String) {
+    fun close(session: TranscriptionSession) {
         val sessionId = requireNotNull(session.id) { "저장된 세션 ID가 없습니다." }
         if (!recordingUsage.hasUsage(sessionId)) return
-        settle(session, projectId, audioObjects.findAllBySessionId(sessionId))
+        settle(session, audioObjects.findAllBySessionId(sessionId))
     }
 
     /** 지우기 직전의 노트. 세션 id 순(시작 순 ≈ 기간 순)으로 잠가 여러 기간에 걸친 노트끼리 잠금 순서가 엇갈리지 않는다. */
@@ -44,15 +44,15 @@ class RecordingUsageCloseHandler(
             .filter { recordingUsage.hasUsage(requireNotNull(it.id)) }
         if (tracked.isEmpty()) return
         val objectsBySession = audioObjects.findAllByNoteIdOrderByCapture(noteId).groupBy { it.transcriptionSessionId }
-        tracked.forEach { session -> settle(session, projectId, objectsBySession[session.id].orEmpty()) }
+        tracked.forEach { session -> settle(session, objectsBySession[session.id].orEmpty()) }
     }
 
-    private fun settle(session: TranscriptionSession, projectId: String, objects: List<AudioObject>) {
+    private fun settle(session: TranscriptionSession, objects: List<AudioObject>) {
         val sessionId = requireNotNull(session.id)
         val measured = objects.takeIf {
             it.isNotEmpty()
         }?.let { AudioObject.measure(it, session.captureOriginSamples).first }
         val audioSamples = listOfNotNull(session.audioSamples, measured).maxOrNull() ?: return
-        recordingUsage.settle(sessionId, projectId, audioSamples)
+        recordingUsage.settle(sessionId, audioSamples)
     }
 }

@@ -398,6 +398,11 @@ class EnforcedBillingWorkspaces {
     fun release(workspaceId: String) {
         ids -= workspaceId
     }
+
+    companion object {
+        /** 어느 공간과도 같지 않은 id. 목록에서 한 공간을 뺀 뒤에도 목록이 비지 않게(결제 기능이 켜진 채로) 둘 때 쓴다. */
+        const val OTHER_WORKSPACE_ID = "ZZZZZZZZZZZZZ"
+    }
 }
 
 /**

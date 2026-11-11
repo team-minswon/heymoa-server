@@ -13,6 +13,7 @@ import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
+import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
@@ -139,16 +140,15 @@ class RunBillingRenewalTickServiceIT(
     }
 
     @Test
-    fun `집행 목록 밖 공간은 기간이 끝나도 갱신 tick 이 아무것도 만들거나 바꾸지 않는다`() {
+    fun `집행 목록에서 빠진 공간도 이미 시작한 구독은 기간이 끝나면 갱신을 연다`() {
         val team = scenario.team()
+        enforced.enforce(OTHER_WORKSPACE_ID)
         val root = purchased(team)
         enforced.release(team.workspaceId)
 
-        assertThat(runBillingRenewalTickService(requireNotNull(root.currentPeriod).end)).isZero()
+        assertThat(runBillingRenewalTickService(requireNotNull(root.currentPeriod).end)).isEqualTo(1)
 
-        assertThat(count("billing_cycles")).isEqualTo(1)
-        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
-            .isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(cycles.findOpenBySubscriptionId(requireNotNull(root.id))?.kind).isEqualTo(CycleKind.RENEWAL)
     }
 
     @Test

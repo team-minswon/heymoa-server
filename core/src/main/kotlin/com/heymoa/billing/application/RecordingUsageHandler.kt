@@ -8,7 +8,6 @@ import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.UsagePeriod
 import com.heymoa.billing.domain.UsageSession
 import com.heymoa.billing.domain.recordingAllowanceSamples
-import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.workspace.application.WorkspaceMemberChangeHandler
 import org.slf4j.LoggerFactory
@@ -30,7 +29,6 @@ class RecordingUsageHandler(
     private val grants: EntitlementGrantRepository,
     private val commandHandler: BillingCommandHandler,
     private val workspaceMemberChangeHandler: WorkspaceMemberChangeHandler,
-    private val projectReader: ProjectReader,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) : RecordingUsagePort {
@@ -78,10 +76,10 @@ class RecordingUsageHandler(
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    override fun settle(sessionId: String, projectId: String, audioSamples: Long) {
-        // 집행 목록이 비면(운영 기본) 사용량 표에 닿지 않는다. 비어 있지 않으면 세션만으로는 공간을 몰라 기록 행을 찾아본다
+    override fun settle(sessionId: String, audioSamples: Long) {
+        // 집행 목록이 비면(운영 기본) 사용량 표에 닿지 않는다. 비어 있지 않으면 기록 행이 있는 세션만 센다(집행 전·목록 밖에서 시작한 녹음은 행이 없다)
         if (properties.enforcedWorkspaceIds.isEmpty()) return
-        val periodId = usage.findUsagePeriodIdOfSession(sessionId) ?: return skipUntracked(sessionId, projectId)
+        val periodId = usage.findUsagePeriodIdOfSession(sessionId) ?: return
         // 기간 → 기록 순으로 잠근다. 같은 기간의 다른 세션 정산과 used 를 덮어쓰지 않게
         val period = requireNotNull(usage.findPeriodByIdForUpdate(periodId)) { "기간 잔고가 없습니다: usagePeriodId=$periodId" }
         val session = requireNotNull(usage.findSessionForUpdate(sessionId)) { "사용 기록이 없습니다: sessionId=$sessionId" }
@@ -103,17 +101,6 @@ class RecordingUsageHandler(
 
     override fun hasUsage(sessionId: String): Boolean =
         tracksUsage() && usage.findUsagePeriodIdOfSession(sessionId) != null
-
-    /** 집행 공간인데 사용 기록이 없으면 집행 전에 시작한 녹음이다. 과거 사용량을 소급 차감하지 않는다. */
-    private fun skipUntracked(sessionId: String, projectId: String) {
-        val workspaceId = projectReader.findById(projectId)?.workspaceId ?: return
-        if (!properties.enforces(workspaceId)) return
-        log.info(
-            "녹음 사용량 정산 건너뜀: sessionId={}, workspaceId={}, reason=no_usage_session",
-            sessionId,
-            workspaceId,
-        )
-    }
 
     /** 결제 명령과 같은 잠금(workspace → root)으로 root 를 연다. 구매 시작과 겹쳐도 workspace 잠금이 한 줄로 세운다. */
     private fun openRoot(workspaceId: String): Subscription =

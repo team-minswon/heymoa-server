@@ -8,6 +8,7 @@ import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
+import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
 import com.heymoa.support.billing.SteppedClock
@@ -185,8 +186,9 @@ class RecoverBillingTickServiceIT(
     }
 
     @Test
-    fun `집행 대상에서 빠진 공간이라도 이미 보낸 승인은 조회로 확정하고 다시 보내지는 않는다`() {
+    fun `집행 목록에서 빠진 공간이라도 이미 보낸 승인은 조회로 확정한다`() {
         val team = scenario.team()
+        enforced.enforce(OTHER_WORKSPACE_ID)
         pg.nextCharge(Charge.LOSE_RESPONSE)
         scenario.completed(team)
         val start = Instant.now()
@@ -202,19 +204,22 @@ class RecoverBillingTickServiceIT(
     }
 
     @Test
-    fun `집행 대상에서 빠진 공간의 조회 NotFound 는 기한 안이어도 다시 보내지 않고 UNKNOWN 으로 둔다`() {
+    fun `집행 목록에서 빠진 공간이라도 조회 NotFound 면 기한 안에서 같은 키로 다시 보내 확정한다`() {
         val team = scenario.team()
-        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
+        enforced.enforce(OTHER_WORKSPACE_ID)
+        pg.nextCharge(Charge.LOSE_RESPONSE)
         scenario.completed(team)
         val start = Instant.now()
         runBillingTickService(start)
+        pg.lookupVisible = false
         enforced.release(team.workspaceId)
 
         recoverBillingTickService(start + Duration.ofMinutes(5))
 
-        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
-        assertThat(pg.chargeRequests.get()).isEqualTo(1)
-        assertThat(pg.findRequests.get()).isEqualTo(1)
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(pg.sentCharges.map { Triple(it.orderId, it.idempotencyKey, it.amountKrw) }.distinct()).hasSize(1)
+        assertThat(pg.sentCharges).hasSize(2)
+        assertThat(pg.approvals).hasSize(1)
     }
 
     @Test

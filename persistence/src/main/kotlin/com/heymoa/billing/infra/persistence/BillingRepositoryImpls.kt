@@ -46,12 +46,6 @@ import java.time.Instant
  */
 private fun <E : Any> EntityManager.lockedFresh(entity: E?): E? = entity?.also(::refresh)
 
-/**
- * 집행 목록이 비면 `IN ()` 이 되지 않게 어떤 공간 id(13자 TSID)와도 같지 않은 값 하나를 넣는다.
- * shortcut: 목록이 커지면(수천) 배열 인자(`= ANY(?)`)로 바꾼다.
- */
-private fun Set<String>.orNone(): Set<String> = ifEmpty { setOf("") }
-
 /** id 가 없으면 새 행, 있으면 저장된 행에 [reflect] 로 반영하고 flush 한다. 이 파일의 저장소가 같은 모양을 쓴다. */
 private inline fun <E : Any> JpaRepository<E, String>.upsert(id: String?, create: () -> E, reflect: (E) -> Unit): E {
     val entity = id?.let { requireNotNull(findByIdOrNull(it)) { "저장된 행이 없습니다: id=$it" }.also(reflect) } ?: create()
@@ -78,8 +72,7 @@ class SubscriptionRepositoryImpl(private val jpa: SubscriptionJpaRepository, pri
         pastDueCutoff: Instant,
         policyVersion: String,
         limit: Int,
-        enforcedWorkspaceIds: Set<String>,
-    ): List<String> = jpa.findRenewalDueIds(now, pastDueCutoff, policyVersion, limit, enforcedWorkspaceIds.orNone())
+    ): List<String> = jpa.findRenewalDueIds(now, pastDueCutoff, policyVersion, limit)
 }
 
 @Repository
@@ -140,20 +133,12 @@ class PaymentAttemptRepositoryImpl(private val jpa: PaymentAttemptJpaRepository,
         jpa.findAllByPayerUserId(userId, limit).map { it.toDomain() }
 
     @Transactional
-    override fun claimDue(
-        now: Instant,
-        leaseUntil: Instant,
-        limit: Int,
-        enforcedWorkspaceIds: Set<String>,
-    ): List<PaymentAttempt> = claim(jpa.lockDueIds(now, limit, enforcedWorkspaceIds.orNone()), leaseUntil)
+    override fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<PaymentAttempt> =
+        claim(jpa.lockDueIds(now, limit), leaseUntil)
 
     @Transactional
-    override fun claimRecoverable(
-        now: Instant,
-        leaseUntil: Instant,
-        limit: Int,
-        enforcedWorkspaceIds: Set<String>,
-    ): List<PaymentAttempt> = claim(jpa.lockRecoverableIds(now, limit, enforcedWorkspaceIds.orNone()), leaseUntil)
+    override fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<PaymentAttempt> =
+        claim(jpa.lockRecoverableIds(now, limit), leaseUntil)
 
     // 집은 행은 이미 이 TX 가 잠갔다. 모델의 전이로 세대·리스를 바꾸고 곧바로 반영한다
     private fun claim(ids: List<String>, leaseUntil: Instant): List<PaymentAttempt> = jpa.findAllById(ids)
@@ -186,20 +171,12 @@ class RefundRepositoryImpl(private val jpa: RefundJpaRepository, private val em:
         jpa.findFirstBySubscriptionIdOrderByCreatedAtDescIdDesc(subscriptionId)?.toDomain()
 
     @Transactional
-    override fun claimDue(
-        now: Instant,
-        leaseUntil: Instant,
-        limit: Int,
-        enforcedWorkspaceIds: Set<String>,
-    ): List<Refund> = claim(jpa.lockDueIds(now, limit, enforcedWorkspaceIds.orNone()), leaseUntil)
+    override fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<Refund> =
+        claim(jpa.lockDueIds(now, limit), leaseUntil)
 
     @Transactional
-    override fun claimRecoverable(
-        now: Instant,
-        leaseUntil: Instant,
-        limit: Int,
-        enforcedWorkspaceIds: Set<String>,
-    ): List<Refund> = claim(jpa.lockRecoverableIds(now, limit, enforcedWorkspaceIds.orNone()), leaseUntil)
+    override fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<Refund> =
+        claim(jpa.lockRecoverableIds(now, limit), leaseUntil)
 
     private fun claim(ids: List<String>, leaseUntil: Instant): List<Refund> = jpa.findAllById(ids)
         .sortedBy { ids.indexOf(it.id) }
@@ -262,20 +239,12 @@ class SetupRepositoryImpl(private val jpa: SetupJpaRepository, private val em: E
         jpa.findBySubscriptionIdAndStatusIn(subscriptionId, SetupStatus.IN_PROGRESS)?.toDomain()
 
     @Transactional
-    override fun claimDue(
-        now: Instant,
-        leaseUntil: Instant,
-        limit: Int,
-        enforcedWorkspaceIds: Set<String>,
-    ): List<Setup> = claim(jpa.lockDueIds(now, limit, enforcedWorkspaceIds.orNone()), leaseUntil)
+    override fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<Setup> =
+        claim(jpa.lockDueIds(now, limit), leaseUntil)
 
     @Transactional
-    override fun claimRecoverable(
-        now: Instant,
-        leaseUntil: Instant,
-        limit: Int,
-        enforcedWorkspaceIds: Set<String>,
-    ): List<Setup> = claim(jpa.lockRecoverableIds(now, limit, enforcedWorkspaceIds.orNone()), leaseUntil)
+    override fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<Setup> =
+        claim(jpa.lockRecoverableIds(now, limit), leaseUntil)
 
     override fun findExpiredBeforeStartIds(now: Instant, limit: Int): List<String> =
         jpa.findExpiredBeforeStartIds(now, limit)

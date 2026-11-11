@@ -37,10 +37,10 @@ interface RecordingUsagePort {
     fun open(sessionId: String, target: RecordingUsageTarget)
 
     /**
-     * 봉인·닫힘·삭제 경로가 같은 트랜잭션에서 부른다. 사용 기록 행이 없는 세션(집행 전 시작·집행 대상 아님)은 건너뛴다. 절댓값을 받아
+     * 봉인·닫힘·삭제 경로가 같은 트랜잭션에서 부른다. 사용 기록 행이 없는 세션(집행 전 시작·집행 대상 아님)은 건너뛴다(소급 차감 없음). 절댓값을 받아
      * 늘어난 만큼만 더하므로 열린 세션의 봉인(stop 직후 완료 전, 재부착으로 이어 녹음)과 닫힘의 재측정이 겹쳐도 한 번만 센다.
      */
-    fun settle(sessionId: String, projectId: String, audioSamples: Long)
+    fun settle(sessionId: String, audioSamples: Long)
 
     /** 집행 목록이 비어 있지 않은지. 비면(운영 기본) 사용 기록 행이 생기지 않으니 노트 삭제가 세션·오디오를 읽기 전에 거른다(조회 없음). */
     fun tracksUsage(): Boolean

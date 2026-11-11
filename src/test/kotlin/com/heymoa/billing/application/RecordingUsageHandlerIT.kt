@@ -184,8 +184,8 @@ class RecordingUsageHandlerIT(
         inTx { usage.open(lateSession, october) }
 
         val november = requireNotNull(usage.prepare(f.workspaceId, Instant.parse("2026-10-31T15:10:00Z")))
-        inTx { usage.settle(lateSession, f.projectId, FIFTY_SECONDS) }
-        inTx { usage.settle(lateSession, f.projectId, 2 * FIFTY_SECONDS) }
+        inTx { usage.settle(lateSession, FIFTY_SECONDS) }
+        inTx { usage.settle(lateSession, 2 * FIFTY_SECONDS) }
         val novemberSession = TSID.Factory.getTsid().toString()
         inTx { usage.open(novemberSession, november) }
 

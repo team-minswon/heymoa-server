@@ -150,7 +150,7 @@ class Refund private constructor(
             )
         }
 
-        /** 사용자가 요청한 전액 환불. 원 승인의 root·계약·scope·금액을 고정하고 [runAt] 에 실행 tick 이 집는다(집행 대상일 때만). */
+        /** 사용자가 요청한 전액 환불. 원 승인의 root·계약·scope·금액을 고정하고 [runAt] 에 실행 tick 이 집는다. */
         fun user(attempt: PaymentAttempt, requestedByUserId: String, idempotencyKey: String, runAt: Instant): Refund {
             check(attempt.status == AttemptStatus.SUCCEEDED) { "승인되지 않은 시도는 환불할 수 없습니다: attemptId=${attempt.id}" }
             return Refund(

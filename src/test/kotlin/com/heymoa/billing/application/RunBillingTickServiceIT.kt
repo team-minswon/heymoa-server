@@ -4,6 +4,7 @@ import com.heymoa.billing.application.dto.CompleteBillingSetupCommand
 import com.heymoa.billing.application.dto.RetryBillingPaymentCommand
 import com.heymoa.billing.application.dto.SetupProgress
 import com.heymoa.billing.application.dto.SetupStage
+import com.heymoa.billing.application.exception.BillingNotAvailableException
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.SetupStatus
@@ -11,6 +12,7 @@ import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
+import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
@@ -131,45 +133,35 @@ class RunBillingTickServiceIT(
     }
 
     @Test
-    fun `집행 대상에서 빠진 공간은 아직 보내지 않은 발급·승인을 보내지 않고 다시 집행되면 이어 간다`() {
+    fun `집행 목록에서 빠진 공간도 이미 시작한 발급·승인은 끝까지 보내고 새 재결제만 막힌다`() {
         val team = scenario.team()
+        // 목록이 통째로 비면 결제 기능이 꺼진 것이라 tick 이 쉰다. 다른 공간이 남아 있는 경우를 본다
+        enforced.enforce(OTHER_WORKSPACE_ID)
         pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
-        val setupId = scenario.completed(team)
+        scenario.completed(team)
         enforced.release(team.workspaceId)
 
         runBillingTickService()
 
-        assertThat(pg.issueRequests.get()).isZero()
-        assertThat(requireNotNull(setups.findById(setupId)).status).isEqualTo(SetupStatus.ISSUING)
-
-        enforced.enforce(team.workspaceId)
-        runBillingTickService()
+        assertThat(pg.issueRequests.get()).isEqualTo(1)
         val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
         val failed = onlyAttempt(root.id)
         assertThat(failed.status).isEqualTo(AttemptStatus.FAILED)
-        val detail = requireNotNull(getWorkspaceBillingService(team.workspaceId, team.adminId).detail)
-        val retried = retryBillingPaymentService(
-            RetryBillingPaymentCommand(
-                team.workspaceId,
-                team.adminId,
-                failed.cycleId,
-                "retry-1",
-                requireNotNull(failed.id),
-                detail.subscriptionVersion,
-                requireNotNull(detail.methodVersion),
-            ),
-        )
-        enforced.release(team.workspaceId)
-        val sentBefore = pg.chargeRequests.get()
-
-        runBillingTickService()
-
-        assertThat(pg.chargeRequests.get()).isEqualTo(sentBefore)
-        assertThat(requireNotNull(attempts.findById(retried.attemptId)).status).isEqualTo(AttemptStatus.PENDING)
-
-        enforced.enforce(team.workspaceId)
-        runBillingTickService()
-        assertThat(requireNotNull(attempts.findById(retried.attemptId)).status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+        // 목록 밖이라 조회에는 청구 상세가 없다. 버전 값과 무관하게 명령의 집행 검사가 먼저 막는다
+        assertThatThrownBy {
+            retryBillingPaymentService(
+                RetryBillingPaymentCommand(
+                    team.workspaceId,
+                    team.adminId,
+                    failed.cycleId,
+                    "retry-1",
+                    requireNotNull(failed.id),
+                    0,
+                    0,
+                ),
+            )
+        }.isInstanceOf(BillingNotAvailableException::class.java)
     }
 
     @Test

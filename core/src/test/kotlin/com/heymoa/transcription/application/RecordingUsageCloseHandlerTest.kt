@@ -20,7 +20,7 @@ class RecordingUsageCloseHandlerTest :
 
             val handler = RecordingUsageCloseHandler(sessions, audioObjects, usage)
             handler.deleteReferences("N", "P", "U")
-            handler.close(mockk<TranscriptionSession> { every { id } returns "S" }, "P")
+            handler.close(mockk<TranscriptionSession> { every { id } returns "S" })
 
             verify(exactly = 1) { usage.tracksUsage() }
             verify(exactly = 1) { usage.hasUsage("S") }

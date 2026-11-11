@@ -29,5 +29,31 @@ class RunBillingTickServiceTest :
 
                 confirmVerified(setups, attempts, refunds)
             }
+
+            it("복구 tick 도 저장소·삭제·만료·감시를 부르지 않고 바로 끝난다(결제 기능이 꺼져 있다)") {
+                val setups = mockk<SetupRepository>()
+                val attempts = mockk<PaymentAttemptRepository>()
+                val refunds = mockk<RefundRepository>()
+                val keyDeletion = mockk<BillingKeyDeletionHandler>()
+                val expire = mockk<ExpireBillingSetupsHandler>()
+                val watch = mockk<WatchBillingHandler>()
+                val tick = RecoverBillingTickService(
+                    setups,
+                    attempts,
+                    mockk(),
+                    mockk(),
+                    refunds,
+                    mockk(),
+                    keyDeletion,
+                    expire,
+                    watch,
+                    BillingProperties(enforcedWorkspaceIds = emptySet()),
+                    Clock.systemUTC(),
+                )
+
+                tick() shouldBe 0
+
+                confirmVerified(setups, attempts, refunds, keyDeletion, expire, watch)
+            }
         }
     })

@@ -240,7 +240,7 @@ class TranscriptionSessionLifecycleHandler(
         session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan, captureSpanHint))
         // 위의 epoch 검사 뒤라 밀려난 부착은 여기 오지 않는다. 절댓값이라 같은 값 재호출은 사용량을 바꾸지 않는다.
         // 봉인은 닫기 전에 온다. 완료가 밀려나 재부착으로 이어 녹음하면 닫힐 때 다시 재어 늘어난 만큼만 센다
-        recordingUsage.settle(sessionId, note.projectId, audioSamples)
+        recordingUsage.settle(sessionId, audioSamples)
         if (wasUnsealed) {
             val lost =
                 AudioObject.missingSamples(
@@ -295,7 +295,7 @@ class TranscriptionSessionLifecycleHandler(
         if (audioSamples == sealedSamples && captureSpan == session.captureSpanSamples) return
         session.recordAudio(audioSamples, captureSpan)
         sessionRepository.save(session)
-        recordingUsage.settle(sessionId, note.projectId, audioSamples)
+        recordingUsage.settle(sessionId, audioSamples)
         if (audioSamples > 0) note.markAudioRetained()
         noteRepository.save(note)
         log.info(
@@ -333,7 +333,7 @@ class TranscriptionSessionLifecycleHandler(
         val completedAt = clock.instant()
         session.complete(completedAt)
         sessionRepository.save(session)
-        usageClose.close(session, note.projectId)
+        usageClose.close(session)
         note.pauseMeeting()
         noteRepository.save(note)
         eventPublisher.publishEvent(
@@ -379,7 +379,7 @@ class TranscriptionSessionLifecycleHandler(
             val interruptedAt = clock.instant()
             session.interrupt(reason, interruptedAt)
             sessionRepository.save(session)
-            usageClose.close(session, note.projectId)
+            usageClose.close(session)
             note.pauseMeeting()
             noteRepository.save(note)
             if (wasActive) {

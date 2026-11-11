@@ -47,14 +47,13 @@ class SetupRepositoryIT(private val setups: SetupRepository, private val billing
             now.plusSeconds(1),
             now.plusSeconds(60),
             10,
-            setOf(issuingRoot.subscription.workspaceId),
         )
 
         assertThat(claimed.map { it.id }).containsExactly(issuing.id)
         assertThat(claimed.single().claimGeneration).isEqualTo(1)
         assertThat(claimed.single().status).isEqualTo(SetupStatus.ISSUING)
         assertThat(
-            setups.claimDue(now.plusSeconds(1), now.plusSeconds(60), 10, setOf(issuingRoot.subscription.workspaceId)),
+            setups.claimDue(now.plusSeconds(1), now.plusSeconds(60), 10),
         ).isEmpty()
         // ISSUING 은 만료 시각이 지나도 sweep 대상이 아니다
         assertThat(setups.findExpiredBeforeStartIds(now, 10)).containsExactly(expired.id)
