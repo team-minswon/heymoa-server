@@ -48,25 +48,35 @@ class BillingCommandHandler(
     fun lockRoot(workspaceId: String): Subscription? = subscriptions.findByWorkspaceIdForUpdate(workspaceId)
 
     /**
-     * 구매를 시작할 때만 root 를 만든다. root INSERT(FREE) → contract INSERT → root 의 계약 포인터 UPDATE 가 한 TX 다.
-     * contract 의 PG 는 서버 설정(`billing.default-provider`)이, 상점 범위는 그 PG 어댑터가 정한다(브라우저가 고르지 않는다). 새 행은 이 TX 만 보므로 따로 잠그지 않아도 된다.
+     * 구매 시작·첫 녹음(Free 사용량)이 root 를 만든다(FREE, **계약 없이**). 계약은 PG 가 필요한 구매를 시작할 때 [contractOf] 가 붙인다 —
+     * PG 어댑터가 없어도 녹음은 막히지 않게(2026-11-11). 새 행은 이 TX 만 보므로 따로 잠그지 않아도 된다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun lockOrOpenRoot(workspace: Workspace): Subscription {
         val workspaceId = requireNotNull(workspace.id)
         subscriptions.findByWorkspaceIdForUpdate(workspaceId)?.let { return it }
-        // 상점은 고른 PG 어댑터의 자격증명이 정한다. 어댑터가 없거나 상점을 선언하지 않았으면 구매를 시작하지 않는다
+        val root = subscriptions.save(Subscription.open(workspaceId, workspace.name))
+        log.info("결제 구독 root 생성 완료: workspaceId={}, subscriptionId={}", workspaceId, root.id)
+        return root
+    }
+
+    /**
+     * 잠근 root 의 계약. 없으면 contract INSERT → root 의 계약 포인터 UPDATE 를 이 TX 에서 한다. PG 는 서버 설정(`billing.default-provider`)이,
+     * 상점 범위는 그 PG 어댑터가 정한다(브라우저가 고르지 않는다). 어댑터가 없거나 상점을 선언하지 않았으면 구매를 시작하지 않는다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun contractOf(root: Subscription): Contract {
+        root.activeContractId?.let { return requireNotNull(contracts.findById(it)) }
         val scope = registry.contractScopeFor(properties.defaultProvider) ?: throw BillingNotAvailableException()
-        val opened = subscriptions.save(Subscription.open(workspaceId, workspace.name))
-        val contract = contracts.save(Contract.connect(requireNotNull(opened.id), scope))
-        val root = subscriptions.save(opened.apply { connectContract(requireNotNull(contract.id)) })
+        val contract = contracts.save(Contract.connect(requireNotNull(root.id), scope))
+        subscriptions.save(root.apply { connectContract(requireNotNull(contract.id)) })
         log.info(
-            "결제 구독 root 생성 완료: workspaceId={}, subscriptionId={}, provider={}",
-            workspaceId,
+            "결제 계약 연결 완료: workspaceId={}, subscriptionId={}, provider={}",
+            root.workspaceId,
             root.id,
             scope.provider,
         )
-        return root
+        return contract
     }
 
     /**

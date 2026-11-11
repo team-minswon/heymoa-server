@@ -83,7 +83,7 @@ class CreateBillingSetupService(
             throw BillingStateChangedException()
         }
 
-        val contract = requireNotNull(contracts.findById(requireNotNull(root.activeContractId)))
+        val contract = commandHandler.contractOf(root)
         val port = registry.portFor(contract.scope)
         val state = newState()
         val setup = setups.save(
