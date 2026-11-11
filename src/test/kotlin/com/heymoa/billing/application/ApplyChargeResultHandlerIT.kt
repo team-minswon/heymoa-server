@@ -1,6 +1,11 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.CycleStatus
+import com.heymoa.billing.domain.EntitlementGrant
+import com.heymoa.billing.domain.GrantSourceKind
+import com.heymoa.billing.domain.GrantStatus
+import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
@@ -8,12 +13,14 @@ import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
+import com.heymoa.support.log.LogCapture
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -21,7 +28,10 @@ import java.util.concurrent.TimeUnit
 class ApplyChargeResultHandlerIT(
     private val applyChargeResultHandler: ApplyChargeResultHandler,
     private val runBillingTickService: RunBillingTickService,
+    private val runBillingRenewalTickService: RunBillingRenewalTickService,
     private val subscriptions: SubscriptionRepository,
+    private val cycles: CycleRepository,
+    private val grants: EntitlementGrantRepository,
     private val attempts: PaymentAttemptRepository,
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
@@ -82,6 +92,74 @@ class ApplyChargeResultHandlerIT(
         ).isEqualTo(1)
         assertThat(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).status)
             .isEqualTo(SubscriptionStatus.ACTIVE)
+    }
+
+    /**
+     * 같은 갱신 시도의 확정 거절이 두 경로(승인 응답과 복구 조회, 또는 두 worker)로 와서 root 잠금에 함께 줄 선다. 앞 결과가 회차를 닫고 구독을
+     * 끝낸 뒤 뒤 결과는 이미 FAILED 인 시도를 보고 아무것도 하지 않는다 — 회차 닫힘·구독 종료·결과 대기 지급 회수·빌링키 삭제 의도가 한 번씩이다.
+     */
+    @Test
+    fun `같은 시도의 확정 거절 두 건이 root 잠금에 줄 서도 회차 닫힘과 구독 종료는 한 번이다`() {
+        val team = scenario.team()
+        scenario.completed(team)
+        runBillingTickService()
+        val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+        val subscriptionId = requireNotNull(root.id)
+        val end = requireNotNull(root.currentPeriod).end
+        runBillingRenewalTickService(end)
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(subscriptionId))
+        val attempt = attempts.findAllByCycleId(requireNotNull(renewal.id)).single()
+        val declined = ChargeDeclined("REJECT_CARD_COMPANY")
+        val now = end + Duration.ofSeconds(1)
+
+        LogCapture(ApplyChargeResultHandler::class).use { results ->
+            LogCapture(BillingKeyDeletionHandler::class).use { deletions ->
+                val pending = transactionTemplate.execute {
+                    jdbcTemplate.queryForList(
+                        "SELECT id FROM billing_subscriptions WHERE id = ? FOR UPDATE",
+                        subscriptionId,
+                    )
+                    val both = List(2) {
+                        CompletableFuture.runAsync {
+                            applyChargeResultHandler.apply(
+                                requireNotNull(attempt.id),
+                                attempt.claimGeneration,
+                                declined,
+                                now,
+                            )
+                        }
+                    }
+                    awaitLockWaiters(jdbcTemplate, backendPid(jdbcTemplate), count = 2)
+                    check(both.none { it.isDone }) { "거절 반영이 root 잠금 커밋 전에 끝났습니다." }
+                    both
+                }
+                requireNotNull(pending).forEach { it.get(10, TimeUnit.SECONDS) }
+
+                assertThat(results.lines("결제 거절 반영 완료")).hasSize(1)
+                assertThat(results.lines("결제 거절 회차 종료 완료")).hasSize(1)
+                assertThat(results.lines("결제 결과 모순 격리")).isEmpty()
+                assertThat(deletions.lines("결제 빌링키 삭제 예약 완료")).hasSize(1)
+            }
+        }
+
+        val failed = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
+        assertThat(failed.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(failed.requiresManualReview).isFalse()
+        assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.ABANDONED)
+        val ended = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
+        assertThat(
+            grants.findBySource(subscriptionId, GrantSourceKind.GRACE, EntitlementGrant.graceSourceKey(renewal.id!!))
+                ?.status,
+        ).isEqualTo(GrantStatus.REVOKED)
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM billing_payment_methods WHERE subscription_id = ? AND key_deletion_requested_at IS NOT NULL",
+                Int::class.java,
+                subscriptionId,
+            ),
+        ).isEqualTo(1)
     }
 
     private fun onlyAttempt() = requireNotNull(
