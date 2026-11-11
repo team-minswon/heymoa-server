@@ -144,22 +144,6 @@ class RecoverBillingTickServiceIT(
     }
 
     @Test
-    fun `PG 가 재전송을 보장하지 않으면 기한 안이어도 조회만 한다`() {
-        val team = scenario.team()
-        pg.retryWindow = null
-        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
-        scenario.completed(team)
-        val start = Instant.now()
-        runBillingTickService(start)
-
-        recoverBillingTickService(start + Duration.ofMinutes(5))
-
-        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
-        assertThat(pg.chargeRequests.get()).isEqualTo(1)
-        assertThat(pg.findRequests.get()).isEqualTo(1)
-    }
-
-    @Test
     fun `기한 안의 결과 불명은 같은 orderId 와 같은 멱등키로 다시 보낸다`() {
         val team = scenario.team()
         pg.nextCharge(Charge.LOSE_RESPONSE)

@@ -59,7 +59,7 @@ CREATE TABLE billing_contracts
   CONSTRAINT uq_billing_contracts_root UNIQUE (id, subscription_id),
   -- scope 를 함께 저장한 자식(수단·승인 시도)의 같은-계약·같은-scope 참조 대상
   CONSTRAINT uq_billing_contracts_scope UNIQUE (id, subscription_id, provider, mode, merchant_id),
-  CONSTRAINT ck_billing_contracts_provider CHECK (provider IN ('FAKE', 'TOSS', 'PAYPLE')),
+  CONSTRAINT ck_billing_contracts_provider CHECK (provider IN ('FAKE', 'TOSS')),
   CONSTRAINT ck_billing_contracts_mode CHECK (mode IN ('TEST', 'LIVE')),
   -- root 당 계약 하나(PG 를 바꾸는 경로가 없다). 상점이 같은 root 가 여럿일 수 있어 merchant_id 자체는 유일하지 않다
   CONSTRAINT uq_billing_contracts_subscription UNIQUE (subscription_id)

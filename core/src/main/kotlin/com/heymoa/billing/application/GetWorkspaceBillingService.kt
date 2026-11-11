@@ -52,7 +52,7 @@ class GetWorkspaceBillingService(
         val subscriptionId = root?.id
         val contract = root?.activeContractId?.let(contracts::findById)
         val notice =
-            contract?.scope?.testPaymentNotice ?: TestPaymentNotice.of(properties.defaultProvider, properties.mode)
+            contract?.scope?.testPaymentNotice ?: TestPaymentNotice.of(properties.mode)
         val effective = subscriptionId?.let { grants.findEffective(it, now) }.orEmpty()
         // 미납 유예(GRACE)도 유료 권한이다. 승인된 PAID 가 있으면 그것을 먼저 보인다
         val paid = effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }

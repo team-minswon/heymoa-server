@@ -139,13 +139,9 @@ class BillingTransitionTest :
         }
 
         describe("시험 결제 안내는") {
-            it("페이플 TEST 를 청구 없음으로 안내하지 않는다") {
-                TestPaymentNotice.of(BillingProvider.PAYPLE, BillingMode.TEST) shouldBe
-                    TestPaymentNotice.REAL_CARD_CHARGE_AUTO_CANCEL
-                val simulated = TestPaymentNotice.SIMULATED_NO_CHARGE
-                TestPaymentNotice.of(BillingProvider.TOSS, BillingMode.TEST) shouldBe simulated
-                TestPaymentNotice.of(BillingProvider.FAKE, BillingMode.TEST) shouldBe simulated
-                TestPaymentNotice.of(BillingProvider.TOSS, BillingMode.LIVE) shouldBe null
+            it("TEST 는 청구 없음이고 LIVE 는 안내가 없다") {
+                TestPaymentNotice.of(BillingMode.TEST) shouldBe TestPaymentNotice.SIMULATED_NO_CHARGE
+                TestPaymentNotice.of(BillingMode.LIVE) shouldBe null
             }
         }
     })

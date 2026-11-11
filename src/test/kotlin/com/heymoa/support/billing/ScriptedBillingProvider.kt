@@ -101,7 +101,7 @@ class ScriptedBillingProvider : BillingProviderPort {
     override var merchantScope: ProviderScope? = SCOPE
 
     @Volatile
-    var retryWindow: Duration? = Duration.ofDays(14)
+    var retryWindow: Duration = Duration.ofDays(14)
 
     val issueRequests = AtomicInteger()
     val chargeRequests = AtomicInteger()

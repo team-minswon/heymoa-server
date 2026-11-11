@@ -12,7 +12,7 @@ data class ProviderScope(val provider: BillingProvider, val mode: BillingMode, v
         require(merchantId.isNotBlank()) { "merchantId 가 비어 있습니다" }
     }
 
-    val testPaymentNotice: TestPaymentNotice? get() = TestPaymentNotice.of(provider, mode)
+    val testPaymentNotice: TestPaymentNotice? get() = TestPaymentNotice.of(mode)
 }
 
 /**

@@ -20,14 +20,4 @@ class MutationRetryPolicyTest :
             }
             it("기한은 첫 전송 시각부터 센다") { policy.deadlineFor(sentAt) shouldBe sentAt.plus(Duration.ofDays(14)) }
         }
-
-        describe("재전송 기간이 없으면(PG 보장 미확인)") {
-            val policy = MutationRetryPolicy.NO_RESEND
-
-            it("첫 전송은 한다") { policy.mayResend(null, sentAt) shouldBe true }
-            it("한 번 보낸 금전 요청은 바로 뒤에도 다시 보내지 않는다") {
-                policy.mayResend(sentAt, sentAt.plusSeconds(1)) shouldBe false
-            }
-            it("기한을 저장하지 않는다") { policy.deadlineFor(sentAt) shouldBe null }
-        }
     })
