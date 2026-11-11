@@ -263,9 +263,12 @@ onboarding-mail:
   enabled: ${ONBOARDING_MAIL_ENABLED:false}
   interval: PT1M
 
-# 결제(PRO-75). 집행은 허용 목록의 공간뿐이고 기본은 빈 목록이라 아무 공간도 바뀌지 않는다(쉼표로 여럿). 가격·제공량·간격의 기본값은
-# BillingProperties 가 정본이고 여기서는 배포마다 바꿀 것만 연다. fake PG 경로는 BILLING_FAKE_ENABLED=true 일 때만 열린다
+# 결제(PRO-75). 가격·제공량·간격의 기본값은 BillingProperties 가 정본이고 여기서는 배포마다 바꿀 것만 연다. fake PG 경로는
+# BILLING_FAKE_ENABLED=true 일 때만 열린다
 billing:
+  # 집행 목록 — 이 공간에서 결제·Free 한도를 새로 시작할 수 있는가. 세 상태: 빈 값 = 결제 기능 꺼짐(기본, worker SQL 0) / 공간 id(쉼표로 여럿)
+  # = 그 공간만 / `*` 하나 = 모든 공간(id 와 섞으면 기동 실패). 켜는 순서: 배포 직후 빈 값 → 시험 공간 id → 판매 개시 때 `*`.
+  # 결제 행이 생긴 뒤에는 빈 값으로 되돌리지 않는다(이미 보낸 승인의 복구·보상 환불·빌링키 삭제도 멈춘다)
   enforced-workspace-ids: ${BILLING_ENFORCED_WORKSPACE_IDS:}
   # 문의로 받은 환불을 실행할 수 있는 운영자 사용자 id(쉼표로 여럿). 기본은 빈 값이라 아무도 못 부른다
   operator-user-ids: ${BILLING_OPERATOR_USER_IDS:}

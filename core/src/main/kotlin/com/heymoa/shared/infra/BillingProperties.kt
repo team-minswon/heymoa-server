@@ -8,8 +8,9 @@ import java.time.Duration
  * 결제 설정(PRO-75). 가격·제공량은 **시험 fixture** 이고 판매 정책이 아니다.
  *
  * [enforcedWorkspaceIds] 는 **새로 시작할 수 있는가**만 가른다(명령의 집행 검사·녹음 시작의 사용량 대상·조회의 `enforced`). 이미 생긴 행은
- * 목록과 무관하게 끝까지 처리한다. 목록이 통째로 비면 결제 기능이 꺼진 것이라 worker tick 이 SQL 없이 끝난다 — 기본값이 빈 목록이라 운영에서
- * 아무 공간도 바뀌지 않는다(다른 허용 목록과 달리 「비면 전체」가 아니다). 새 contract 의 PG 는 [defaultProvider] 로 서버가 정한다.
+ * 목록과 무관하게 끝까지 처리한다. 세 상태다 — 빈 값: 결제 기능이 꺼진 것이라 worker tick 이 SQL 없이 끝난다(기본값, 「비면 전체」가 아니다) /
+ * 공간 id 목록: 그 공간만 / [ALL_WORKSPACES] 하나: 모든 공간(판매 개시). `*` 와 id 를 섞으면 뜻이 모호해 기동을 거절한다.
+ * 새 contract 의 PG 는 [defaultProvider] 로 서버가 정한다.
  */
 @ConfigurationProperties("billing")
 data class BillingProperties(
@@ -41,9 +42,13 @@ data class BillingProperties(
     init {
         require(claimBatchSize > 0 && recoveryClaimLimit > 0) { "billing.claim-batch-size 는 양수여야 합니다: $claimBatchSize" }
         require(!lease.isNegative && !lease.isZero && !setupTtl.isNegative && !setupTtl.isZero)
+        require(ALL_WORKSPACES !in enforcedWorkspaceIds || enforcedWorkspaceIds.size == 1) {
+            "billing.enforced-workspace-ids 는 `*` 하나이거나 공간 id 목록이어야 합니다(섞을 수 없습니다)"
+        }
     }
 
-    fun enforces(workspaceId: String): Boolean = workspaceId in enforcedWorkspaceIds
+    fun enforces(workspaceId: String): Boolean =
+        ALL_WORKSPACES in enforcedWorkspaceIds || workspaceId in enforcedWorkspaceIds
 
     fun isOperator(userId: String): Boolean = userId in operatorUserIds
 
@@ -104,5 +109,10 @@ data class BillingProperties(
                 "billing.watch.* 는 양수여야 합니다"
             }
         }
+    }
+
+    companion object {
+        /** 집행 목록의 「전체 공간」 값. */
+        const val ALL_WORKSPACES = "*"
     }
 }

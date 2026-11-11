@@ -4,6 +4,7 @@ import com.heymoa.billing.application.exception.RecordingQuotaExceededException
 import com.heymoa.billing.domain.UsagePeriodKind
 import com.heymoa.note.domain.Note
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
@@ -314,6 +315,36 @@ class RecordingUsageHandlerIT(
                 "select count(*) from billing_contracts c join billing_subscriptions s on s.id = c.subscription_id where s.workspace_id = '${f.workspaceId}'",
             ),
         ).isZero()
+    }
+
+    /** `*` 는 목록에 없는 공간도 대상으로 삼는다. 처음 녹음하는 기존 공간에서 동시에 둘이 시작해도 root·지급·잔고는 하나씩이다. */
+    @Test
+    fun `집행 목록이 전체면 처음 녹음하는 공간에서 동시에 둘이 시작해도 root·지급·잔고가 하나씩 생긴다`() {
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
+        val other = fixtures.note(f.project)
+        enforced.enforce(BillingProperties.ALL_WORKSPACES)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val sessions = listOf(pool.submit<String> { startOn(f) }, pool.submit<String> { startOn(f, other) })
+                .map { it.get(20, TimeUnit.SECONDS) }
+
+            assertThat(sessions).doesNotHaveDuplicates()
+            val where = "s.workspace_id = '${f.workspaceId}'"
+            assertThat(count("select count(*) from billing_subscriptions s where $where")).isEqualTo(1)
+            assertThat(
+                count(
+                    "select count(*) from billing_entitlement_grants g join billing_subscriptions s on s.id = g.subscription_id where $where",
+                ),
+            ).isEqualTo(1)
+            assertThat(count("select count(*) from $PERIODS where $where")).isEqualTo(1)
+            assertThat(
+                count("select count(*) from billing_usage_sessions where workspace_id = '${f.workspaceId}'"),
+            ).isEqualTo(2)
+            assertThat(getRecordingUsage(f.workspaceId, f.userId).enforced).isTrue()
+        } finally {
+            pool.shutdownNow()
+            enforced.release(BillingProperties.ALL_WORKSPACES)
+        }
     }
 
     @Test
