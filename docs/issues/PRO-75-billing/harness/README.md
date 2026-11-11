@@ -39,4 +39,18 @@ bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변�
 | `A5-20261111T093055Z-e1f634` | pass | 예 | 승인 1·취소 HTTP 1·취소 효과 1, COMPENSATION SUCCEEDED, 지급 0, 구독 FREE |
 | `B1-20261111T093112Z-0a9e30` | pass | 예 | 생성 201×1·200×9, complete 202×10, setup·cycle·attempt·승인·발급 각 1 |
 
+### 세 갈래 통합 뒤 재실행 (`8df610aa`, 2026-11-11)
+
+어댑터 결과 분류(APP-1558)·삭제 정산(APP-1562)을 합치고 fake 어댑터가 `merchantScope` 를 선언한 커밋에서 `all` 을 다시 돌렸습니다.
+수정 전(41c572b1 위에 어댑터 선언 없음)이었다면 구매 시작이 `BILLING_NOT_AVAILABLE` 이라 여섯 모두 시작하지 못했을 자리입니다(실행하지 않음, 시험으로 고정).
+
+| runId | 판정 | 비고 |
+|---|---|---|
+| `A1-20261111T100735Z-24e73c` | pass | 승인 HTTP 1·조회 1·승인 효과 1, `errorCode` 없음 |
+| `A2-20261111T100753Z-904979` | pass | 재기동 뒤 같은 attempt 가 조회로 SUCCEEDED(세대 2) |
+| `A3-20261111T100816Z-ae22a0` | pass | 이번에도 죽인 순간 이미 SUCCEEDED(세대 1·조회 0) — 의도 지점 미재현, A2 로 갈음 |
+| `A4-20261111T100840Z-a808b7` | pass | 승인 HTTP 1(재전송 0)·조회 3·세대 4 |
+| `A5-20261111T100927Z-0b681f` | pass | 승인 1·취소 HTTP 1·취소 효과 1, COMPENSATION SUCCEEDED, 지급 0 |
+| `B1-20261111T100940Z-8ec463` | pass | setup·cycle·attempt·승인·발급 각 1 |
+
 한계: fake 는 실제 PG 의 재시도·멱등 계약을 증명하지 않습니다. fake 어댑터 읽기 타임아웃(10s) 안에 HOLD 를 풀어야 A5 가 의도한 경로로 갑니다.
