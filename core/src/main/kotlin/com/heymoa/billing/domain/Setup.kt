@@ -124,9 +124,10 @@ class Setup private constructor(
         release()
     }
 
-    /** 키를 확보하지 못한 채 재전송 기한이 지났다. 원격 고아 가능성을 남겨 둔다. */
+    /** 키를 확보하지 못한 채 재전송 기한이 지났다. 원격 고아 가능성을 남겨 둔다. 종결 상태라 authKey 는 더 쓰지 않는다. */
     fun unrecoverable() {
         moveTo(SetupStatus.ISSUE_UNRECOVERABLE)
+        authKeyCiphertext = null
         release()
     }
 

@@ -95,6 +95,18 @@ class BillingTransitionTest :
                 SetupStatus.ISSUE_UNKNOWN.canTransitionTo(SetupStatus.ISSUE_UNRECOVERABLE) shouldBe true
             }
 
+            it("회복 불가로 닫으면 authKey 암호문을 남기지 않는다") {
+                val closed = setup().apply {
+                    authorize(byteArrayOf(1), byteArrayOf(2))
+                    requestIssue("0CYCLE0000001", now)
+                    issueUnknown(now)
+                    unrecoverable()
+                }
+
+                closed.status shouldBe SetupStatus.ISSUE_UNRECOVERABLE
+                closed.authKeyCiphertext shouldBe null
+            }
+
             it("진행 중 슬롯은 CREATED·AUTHORIZED·ISSUING·ISSUE_UNKNOWN 이다") {
                 SetupStatus.entries.filter { it.inProgress } shouldContainExactlyInAnyOrder
                     listOf(SetupStatus.CREATED, SetupStatus.AUTHORIZED, SetupStatus.ISSUING, SetupStatus.ISSUE_UNKNOWN)
