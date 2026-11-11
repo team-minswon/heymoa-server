@@ -405,6 +405,15 @@ class EnforcedBillingWorkspaces {
     }
 }
 
+/** 시험이 운영자(`billing.operator-user-ids`)를 더한다. 운영 기본값처럼 비어 시작한다. */
+class BillingOperators {
+    val ids: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    fun allow(userId: String) {
+        ids += userId
+    }
+}
+
 /**
  * PG 비밀값 포트. 평소엔 시험 설정의 실제 암호기를 쓰고, [unconfigured] 면 운영 기본값처럼 `billing.secret.*` 가 빈 실제 암호기로
  * 바꾼다 — 컨텍스트를 하나 더 띄우지 않고 미구성 경로를 본다. 쓰는 시험은 끝나면 되돌린다.
@@ -441,12 +450,15 @@ class BillingTestConfig {
     @Bean
     fun enforcedBillingWorkspaces(): EnforcedBillingWorkspaces = EnforcedBillingWorkspaces()
 
+    @Bean
+    fun billingOperators(): BillingOperators = BillingOperators()
+
     /**
-     * 집행 목록만 시험이 바꿀 수 있는 집합으로 갈아 끼운다. `@DynamicPropertySource` 없이 공간 id(TSID)를 넣으려는 것이고 나머지는
+     * 집행 목록·운영자 목록만 시험이 바꿀 수 있는 집합으로 갈아 끼운다. `@DynamicPropertySource` 없이 공간 id(TSID)를 넣으려는 것이고 나머지는
      * 설정 기본값이다(시험 yml 의 `billing.*` 는 fake 어댑터 스위치뿐이라 잃는 값이 없다).
      */
     @Bean
     @Primary
-    fun testBillingProperties(enforced: EnforcedBillingWorkspaces) =
-        com.heymoa.shared.infra.BillingProperties(enforcedWorkspaceIds = enforced.ids)
+    fun testBillingProperties(enforced: EnforcedBillingWorkspaces, operators: BillingOperators) =
+        com.heymoa.shared.infra.BillingProperties(enforcedWorkspaceIds = enforced.ids, operatorUserIds = operators.ids)
 }

@@ -6,6 +6,7 @@ import com.heymoa.billing.application.dto.BillingSubscriptionState
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleKind
 import com.heymoa.billing.domain.CycleStatus
+import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SubscriptionStatus
@@ -20,11 +21,10 @@ data class ChangeBillingSubscriptionRequest(
     @field:Min(0) val expectedVersion: Long,
 )
 
-/** 전액 환불. 화면이 본 결제 금액·구독 버전을 그대로 보낸다(금액은 검증용이고 환불 금액은 원 결제 금액이다). */
-data class RequestBillingRefundRequest(
+/** 운영자 전액 환불. [reason] 은 문의 내용을 요약한 자유 글(필수)이고 PG 로 보내지 않는다. */
+data class RequestOperatorRefundRequest(
+    @field:NotBlank @field:Size(max = Refund.MAX_REASON_NOTE_LENGTH) val reason: String,
     @field:NotBlank @field:Size(max = CreateBillingSetupRequest.MAX_REQUEST_KEY_LENGTH) val requestKey: String,
-    @field:Min(1) val amountKrw: Long,
-    @field:Min(0) val expectedVersion: Long,
 )
 
 data class BillingSubscriptionStateResponse(

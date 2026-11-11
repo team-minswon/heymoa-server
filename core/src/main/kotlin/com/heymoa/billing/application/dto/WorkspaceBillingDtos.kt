@@ -105,17 +105,12 @@ data class BillingSubscriptionState(
     val version: Long,
 )
 
-/**
- * 사용자 전액 환불 명령. 화면이 본 승인([paymentAttemptId])·금액·root version 을 고정한다 — 최신 청구가 바뀌었거나 금액이 다르면
- * 409 `BILLING_STATE_CHANGED` 다. 금액은 검증용이고 환불 금액은 원 승인 금액이다(부분 환불 없음).
- */
-data class RequestBillingRefundCommand(
-    val workspaceId: String,
-    val userId: String,
-    val requestKey: String,
+/** 운영자 전액 환불 명령. [reason] 은 문의 내용을 요약한 자유 글이고 PG 로 보내지 않는다. 금액은 원 승인 금액 전액이다(부분 환불 없음). */
+data class RequestOperatorRefundCommand(
+    val operatorUserId: String,
     val paymentAttemptId: String,
-    val amountKrw: Long,
-    val expectedVersion: Long,
+    val reason: String,
+    val requestKey: String,
 )
 
 data class BillingRefundRequested(

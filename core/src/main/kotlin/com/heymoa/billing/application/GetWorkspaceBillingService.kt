@@ -8,7 +8,6 @@ import com.heymoa.billing.application.dto.WorkspaceBillingResult
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.domain.GrantSourceKind
-import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.PaymentMethod
 import com.heymoa.billing.domain.PlanSnapshot
 import com.heymoa.billing.domain.SetupStatus
@@ -38,7 +37,6 @@ class GetWorkspaceBillingService(
     private val grants: EntitlementGrantRepository,
     private val registry: BillingProviderRegistry,
     private val refunds: RefundRepository,
-    private val usage: RecordingUsageRepository,
     private val properties: BillingProperties,
     private val clock: Clock,
 ) {
@@ -88,7 +86,7 @@ class GetWorkspaceBillingService(
                         if (paid == null && (status == SubscriptionStatus.FREE || status == SubscriptionStatus.ENDED)) {
                             add(BillingAction.START_PURCHASE)
                         }
-                        addAll(afterPurchaseActions(root, method, currentPayment, userId, now))
+                        addAll(afterPurchaseActions(root, method, userId, now))
                     }
                 }
             }
@@ -148,14 +146,10 @@ class GetWorkspaceBillingService(
         )
     }
 
-    /**
-     * 구매 이후 명령(APP-1559). 화면 분기용이고 서버가 명령마다 다시 검사한다 — 환불의 사용량 조건은 여기서 보지 않는다(명령이 409
-     * `BILLING_REFUND_NOT_ALLOWED` 로 답한다). 녹음 진행 중 조건은 명령과 같게 본다.
-     */
+    /** 구매 이후 명령(APP-1559). 화면 분기용이고 서버가 명령마다 다시 검사한다. 환불은 문의로만 받아 여기 없다. */
     private fun afterPurchaseActions(
         root: Subscription?,
         method: PaymentMethod?,
-        currentPayment: PaymentAttempt?,
         userId: String,
         now: Instant,
     ): List<BillingAction> = buildList {
@@ -169,13 +163,6 @@ class GetWorkspaceBillingService(
         }
         if (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE) {
             add(BillingAction.CHANGE_CARD)
-        }
-        val paidAt = currentPayment?.completedAt
-        if (paidAt != null && now < paidAt + properties.refund.window &&
-            refunds.findEffectSlotByAttemptId(requireNotNull(currentPayment.id)) == null &&
-            usage.countOpenRecordingsByWorkspaceId(root.workspaceId) == 0L
-        ) {
-            add(BillingAction.REQUEST_REFUND)
         }
         if (method != null && method.keyDeletionRequestedAt == null && !live) add(BillingAction.DELETE_PAYMENT_METHOD)
     }

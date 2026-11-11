@@ -36,8 +36,12 @@ data class BillingProperties(
     val claimBatchSize: Int = 10,
     val tick: Tick = Tick(),
     val fake: Fake = Fake(),
-    val refund: Refund = Refund(),
     val watch: Watch = Watch(),
+    /**
+     * 문의를 받아 환불을 실행할 수 있는 운영자(사용자 id). 기본은 빈 목록이라 아무도 못 부른다. 공간 멤버일 필요는 없다(운영자는 고객 공간의
+     * 멤버가 아니다).
+     */
+    val operatorUserIds: Set<String> = emptySet(),
 ) {
     init {
         require(claimBatchSize > 0 && recoveryClaimLimit > 0) { "billing.claim-batch-size 는 양수여야 합니다: $claimBatchSize" }
@@ -46,6 +50,8 @@ data class BillingProperties(
     }
 
     fun enforces(workspaceId: String): Boolean = workspaceId in enforcedWorkspaceIds
+
+    fun isOperator(userId: String): Boolean = userId in operatorUserIds
 
     /** [claimGeneration] 번째로 집은 뒤 결과를 모를 때 다음 조회까지. 열 배에서 멈춘다. */
     fun recheckAfter(claimGeneration: Long): Duration = unknownRecheck.multipliedBy(claimGeneration.coerceIn(1, 10))
@@ -88,16 +94,6 @@ data class BillingProperties(
      * 독립 프로세스 fake PG 어댑터의 스위치. [enabled] 일 때만 어댑터 빈이 생긴다(접속값·상점은 api 의 `FakePgProperties`). fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
      */
     data class Fake(val enabled: Boolean = false, val mutationRetryWindow: Duration = Duration.ofDays(14))
-
-    /**
-     * 사용자 전액 환불을 받는 조건(APP-1559). 결제(승인 완료) 뒤 [window] 안이고, 그 결제 기간의 봉인된 녹음이
-     * [maxUsage] 이하일 때만 받는다. **정책 미정** — 잠정 기본 7일·60분.
-     */
-    data class Refund(val window: Duration = Duration.ofDays(7), val maxUsage: Duration = Duration.ofMinutes(60)) {
-        init {
-            require(!window.isNegative && !maxUsage.isNegative) { "billing.refund.* 는 음수일 수 없습니다" }
-        }
-    }
 
     /**
      * 결제 이상 감시(APP-1575). 예정 시각·리스가 [staleAfter] 넘게 지난 일을 밀린 것으로 센다. 같은 건수의 ERROR 는 인스턴스마다 [repeatEvery] 에

@@ -321,7 +321,6 @@ class ExposedEnumContractTest {
             "CANCEL_SUBSCRIPTION",
             "RESUME_SUBSCRIPTION",
             "CHANGE_CARD",
-            "REQUEST_REFUND",
             "DELETE_PAYMENT_METHOD",
         )
         assertThat(names<CycleKind>()).containsExactly("PURCHASE", "RENEWAL")

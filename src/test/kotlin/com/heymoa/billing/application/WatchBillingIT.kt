@@ -1,11 +1,12 @@
 package com.heymoa.billing.application
 
-import com.heymoa.billing.application.dto.RequestBillingRefundCommand
+import com.heymoa.billing.application.dto.RequestOperatorRefundCommand
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.domain.BillingProvider
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.billing.BillingOperators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
@@ -27,7 +28,8 @@ import java.time.Instant
 class WatchBillingIT(
     private val watchRepository: BillingWatchRepository,
     private val runBillingTickService: RunBillingTickService,
-    private val requestBillingRefundService: RequestBillingRefundService,
+    private val requestOperatorRefundService: RequestOperatorRefundService,
+    private val operators: BillingOperators,
     private val collectTransactions: CollectTransactionsService,
     private val collectionTick: RunTransactionCollectionTickService,
     private val subscriptions: SubscriptionRepository,
@@ -54,14 +56,12 @@ class WatchBillingIT(
         val (root, paid) = purchased(team)
         assertThat(counts().clear).isTrue()
 
-        requestBillingRefundService(
-            RequestBillingRefundCommand(
-                team.workspaceId,
-                team.adminId,
-                "refund-1",
+        requestOperatorRefundService(
+            RequestOperatorRefundCommand(
+                team.adminId.also(operators::allow),
                 requireNotNull(paid.id),
-                paid.amountKrw,
-                root.version,
+                "문의로 환불",
+                "refund-1",
             ),
         )
         runBillingTickService()

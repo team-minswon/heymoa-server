@@ -1,6 +1,6 @@
 package com.heymoa.billing.application
 
-import com.heymoa.billing.application.dto.RequestBillingRefundCommand
+import com.heymoa.billing.application.dto.RequestOperatorRefundCommand
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.GrantStatus
@@ -14,6 +14,7 @@ import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.domain.BillingProvider
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.billing.BillingOperators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.CancelEffect
@@ -41,7 +42,8 @@ class ApplyRemoteTransactionsHandlerIT(
     private val runBillingTickService: RunBillingTickService,
     private val recoverBillingTickService: RecoverBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
-    private val requestBillingRefundService: RequestBillingRefundService,
+    private val requestOperatorRefundService: RequestOperatorRefundService,
+    private val operators: BillingOperators,
     private val collectTransactions: CollectTransactionsService,
     private val collectionTick: RunTransactionCollectionTickService,
     private val subscriptions: SubscriptionRepository,
@@ -327,14 +329,12 @@ class ApplyRemoteTransactionsHandlerIT(
     fun `진행 중인 사용자 환불이 있는 결제의 외부 취소는 그 환불로 확정하고 환불 효과는 하나다`() {
         val team = scenario.team()
         val attempt = purchase(team)
-        val requested = requestBillingRefundService(
-            RequestBillingRefundCommand(
-                workspaceId = team.workspaceId,
-                userId = team.adminId,
-                requestKey = "refund-1",
-                paymentAttemptId = requireNotNull(attempt.id),
-                amountKrw = attempt.amountKrw,
-                expectedVersion = rootOf(team).version,
+        val requested = requestOperatorRefundService(
+            RequestOperatorRefundCommand(
+                team.adminId.also(operators::allow),
+                requireNotNull(attempt.id),
+                "문의로 환불",
+                "refund-1",
             ),
         )
         assertThat(requireNotNull(refunds.findById(requested.refundId)).status).isEqualTo(RefundStatus.PENDING)

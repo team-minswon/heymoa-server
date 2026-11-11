@@ -1,10 +1,11 @@
 package com.heymoa.billing.application
 
-import com.heymoa.billing.application.dto.BillingAction
-import com.heymoa.billing.application.dto.RequestBillingRefundCommand
+import com.heymoa.billing.application.dto.RequestOperatorRefundCommand
 import com.heymoa.billing.application.exception.BillingInProgressException
-import com.heymoa.billing.application.exception.BillingRefundNotAllowedException
+import com.heymoa.billing.application.exception.BillingPaymentNotFoundException
+import com.heymoa.billing.application.exception.BillingRequestKeyConflictException
 import com.heymoa.billing.application.exception.BillingStateChangedException
+import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.GrantSourceKind
@@ -16,17 +17,12 @@ import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
-import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.billing.BillingOperators
 import com.heymoa.support.billing.BillingScenario
-import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Cancel
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.transcription.application.StartTranscriptionSessionService
-import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
-import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
-import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -38,13 +34,15 @@ import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
-/** 사용자 전액 환불(APP-1559). 환불 worker 는 보상 환불과 같은 것(origin=USER)을 쓴다. */
-class RequestBillingRefundServiceIT(
-    private val requestBillingRefundService: RequestBillingRefundService,
+/**
+ * 운영자 전액 환불(2026-11-11 「환불은 문의로만」). 사용자 명령이던 입구를 운영자 명령으로 바꿨고, 환불 worker 는 보상 환불과 같은 것
+ * (origin=USER)을 쓴다. 아래 늦은 결과·경합 시험은 사용자 명령 시절의 것을 준비 단계만 바꿔 그대로 둔다.
+ */
+class RequestOperatorRefundServiceIT(
+    private val requestOperatorRefundService: RequestOperatorRefundService,
     private val runBillingTickService: RunBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
     private val recoverBillingTickService: RecoverBillingTickService,
-    private val recordingUsagePort: RecordingUsagePort,
     private val subscriptions: SubscriptionRepository,
     private val cycles: CycleRepository,
     private val attempts: PaymentAttemptRepository,
@@ -53,29 +51,36 @@ class RequestBillingRefundServiceIT(
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
     private val jdbcTemplate: JdbcTemplate,
-    private val getWorkspaceBillingService: GetWorkspaceBillingService,
-    private val startTranscription: StartTranscriptionSessionService,
-    private val lifecycle: TranscriptionSessionLifecycleHandler,
     private val fixtures: Fixtures,
-    private val enforced: EnforcedBillingWorkspaces,
+    private val operators: BillingOperators,
 ) : AbstractIntegrationTest() {
+    private lateinit var operatorId: String
+
     @BeforeEach
-    fun reset() = pg.reset()
+    fun reset() {
+        pg.reset()
+        // 운영자는 고객 공간의 멤버가 아니다
+        operatorId = requireNotNull(fixtures.user().id).also(operators::allow)
+    }
 
     @AfterEach
     fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
-    fun `결제 뒤 조건 안이면 전액 환불하고 cycle REFUNDED·지급 REVOKED·구독 ENDED 가 된다`() {
+    fun `운영자가 사유와 함께 요청하면 전액 환불하고 cycle REFUNDED·지급 REVOKED·구독 ENDED 가 된다`() {
         val team = scenario.team()
         val (root, paid) = purchased(team)
 
-        val requested = requestBillingRefundService(command(team, root, paid, "refund-1"))
+        val requested = requestOperatorRefundService(command(paid, "refund-1"))
+        // 의도를 기록하는 즉시 다음 갱신이 멈춘다
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).cancelAtPeriodEnd).isTrue()
         runBillingTickService()
 
         val refund = requireNotNull(refunds.findById(requested.refundId))
         assertThat(refund.origin).isEqualTo(RefundOrigin.USER)
         assertThat(refund.status).isEqualTo(RefundStatus.SUCCEEDED)
+        assertThat(refund.requestedByUserId).isEqualTo(operatorId)
+        assertThat(refund.reasonNote).isEqualTo(REASON)
         assertThat(refund.amountKrw).isEqualTo(paid.amountKrw)
         assertThat(pg.sentCancels.single().amountKrw).isEqualTo(paid.amountKrw)
         assertThat(requireNotNull(cycles.findById(paid.cycleId)).status).isEqualTo(CycleStatus.REFUNDED)
@@ -86,13 +91,33 @@ class RequestBillingRefundServiceIT(
     }
 
     @Test
-    fun `같은 요청 키 재전송은 같은 환불을 돌려주고 취소 효과는 하나다`() {
+    fun `운영자 목록에 없으면 결제가 없을 때와 같이 거절하고 아무것도 남기지 않는다`() {
         val team = scenario.team()
         val (root, paid) = purchased(team)
-        val command = command(team, root, paid, "refund-1")
 
-        val first = requestBillingRefundService(command)
-        val second = requestBillingRefundService(command)
+        // 그 공간의 ADMIN 이어도 운영자가 아니면 못 부른다
+        assertThatThrownBy {
+            requestOperatorRefundService(command(paid, "refund-1").copy(operatorUserId = team.adminId))
+        }
+            .isInstanceOf(BillingPaymentNotFoundException::class.java)
+        assertThatThrownBy {
+            requestOperatorRefundService(command(paid, "refund-2").copy(paymentAttemptId = "0000000000000"))
+        }
+            .isInstanceOf(BillingPaymentNotFoundException::class.java)
+        assertThat(count("billing_refunds")).isZero()
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).cancelAtPeriodEnd).isFalse()
+    }
+
+    @Test
+    fun `같은 요청 키 재전송은 같은 환불을 돌려주고 다른 본문이면 충돌이며 취소 효과는 하나다`() {
+        val team = scenario.team()
+        val (_, paid) = purchased(team)
+        val command = command(paid, "refund-1")
+
+        val first = requestOperatorRefundService(command)
+        val second = requestOperatorRefundService(command)
+        assertThatThrownBy { requestOperatorRefundService(command.copy(reason = "다른 사유")) }
+            .isInstanceOf(BillingRequestKeyConflictException::class.java)
         runBillingTickService()
 
         assertThat(second.refundId).isEqualTo(first.refundId)
@@ -101,74 +126,36 @@ class RequestBillingRefundServiceIT(
     }
 
     @Test
-    fun `최신 청구·금액·버전이 화면이 본 것과 다르면 BILLING_STATE_CHANGED 다`() {
+    fun `이미 진행 중이거나 끝난 환불이 있으면 새로 만들지 않고 그 상태를 돌려준다`() {
         val team = scenario.team()
-        val (root, purchase) = purchased(team)
-        val end = requireNotNull(root.currentPeriod).end
-        runBillingRenewalTickService(end)
-        runBillingTickService(end + Duration.ofSeconds(1))
-        val renewed = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        val (_, paid) = purchased(team)
+        val first = requestOperatorRefundService(command(paid, "refund-1"))
 
-        // 갱신 뒤에는 첫 구매가 최신 청구가 아니다
-        assertThatThrownBy { requestBillingRefundService(command(team, renewed, purchase, "refund-1")) }
-            .isInstanceOf(BillingStateChangedException::class.java)
-        val latest = attempts.findAllByCycleId(requireNotNull(renewed.currentPaidCycleId)).single()
-        assertThatThrownBy {
-            requestBillingRefundService(command(team, renewed, latest, "refund-2").copy(amountKrw = 1))
-        }.isInstanceOf(BillingStateChangedException::class.java)
-        assertThatThrownBy { requestBillingRefundService(command(team, root, latest, "refund-3")) }
-            .isInstanceOf(BillingStateChangedException::class.java)
-        assertThat(count("billing_refunds")).isZero()
+        val pending = requestOperatorRefundService(command(paid, "refund-2"))
+        assertThat(pending.refundId).isEqualTo(first.refundId)
+        assertThat(pending.status).isEqualTo(RefundStatus.PENDING)
+
+        runBillingTickService()
+        val done = requestOperatorRefundService(command(paid, "refund-3"))
+        assertThat(done.refundId).isEqualTo(first.refundId)
+        assertThat(done.status).isEqualTo(RefundStatus.SUCCEEDED)
+        assertThat(count("billing_refunds")).isEqualTo(1)
+        assertThat(pg.cancels).hasSize(1)
     }
 
     @Test
-    fun `결제 뒤 환불 기간이 지났거나 그 기간에 많이 썼으면 전용 오류로 거절한다`() {
+    fun `승인되지 않았거나 결과를 모르는 결제는 환불하지 않는다`() {
         val team = scenario.team()
-        val (root, paid) = purchased(team)
+        val (_, paid) = purchased(team)
         jdbcTemplate.update(
-            "UPDATE billing_payment_attempts SET completed_at = now() - interval '8 days' WHERE id = ?",
+            "UPDATE billing_payment_attempts SET status = 'UNKNOWN', completed_at = NULL WHERE id = ?",
             paid.id,
         )
-        assertThatThrownBy { requestBillingRefundService(command(team, root, paid, "refund-1")) }
-            .isInstanceOf(BillingRefundNotAllowedException::class.java)
+        assertThat(requireNotNull(attempts.findById(requireNotNull(paid.id))).status).isEqualTo(AttemptStatus.UNKNOWN)
 
-        val other = scenario.team()
-        val (otherRoot, otherPaid) = purchased(other)
-        val target = requireNotNull(recordingUsagePort.prepare(other.workspaceId, Instant.now()))
-        jdbcTemplate.update(
-            "UPDATE billing_usage_periods SET used_samples = ? WHERE id = ?",
-            61L * 60 * 16_000,
-            target.usagePeriodId,
-        )
-        assertThatThrownBy { requestBillingRefundService(command(other, otherRoot, otherPaid, "refund-2")) }
-            .isInstanceOf(BillingRefundNotAllowedException::class.java)
+        assertThatThrownBy { requestOperatorRefundService(command(paid, "refund-1")) }
+            .isInstanceOf(BillingStateChangedException::class.java)
         assertThat(count("billing_refunds")).isZero()
-    }
-
-    /**
-     * codex 4회차 2번. 봉인 전 녹음은 사용량 합에 아직 없어, 사용량 합만 보면 녹음 중에 전액 환불을 받는다. 실제 녹음 시작 경로로 세션을
-     * 열어 두면(녹음 본체의 세션이 READY·ACTIVE) 거절하고 화면도 환불을 보이지 않으며, 세션이 닫히면 다시 받는다.
-     */
-    @Test
-    fun `녹음 중인 세션이 있으면 환불을 거절하고 세션이 닫히면 받는다`() {
-        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN).also { enforced.enforce(it.workspaceId) }
-        val team = BillingScenario.Team(f.workspaceId, f.workspace.name, listOf(f.userId), f.userId)
-        val (root, paid) = purchased(team)
-        val sessionId = startTranscription(StartTranscriptionSessionCommand(f.userId, requireNotNull(f.note.id)))
-            .session.sessionId
-
-        assertThatThrownBy { requestBillingRefundService(command(team, root, paid, "refund-1")) }
-            .isInstanceOf(BillingRefundNotAllowedException::class.java)
-        assertThat(getWorkspaceBillingService(team.workspaceId, team.adminId).allowedActions)
-            .doesNotContain(BillingAction.REQUEST_REFUND)
-        assertThat(count("billing_refunds")).isZero()
-
-        lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
-
-        assertThat(getWorkspaceBillingService(team.workspaceId, team.adminId).allowedActions)
-            .contains(BillingAction.REQUEST_REFUND)
-        requestBillingRefundService(command(team, root, paid, "refund-2"))
-        assertThat(count("billing_refunds")).isEqualTo(1)
     }
 
     /**
@@ -183,8 +170,7 @@ class RequestBillingRefundServiceIT(
         val end = requireNotNull(root.currentPeriod).end
         runBillingRenewalTickService(end)
         // 갱신 시도가 아직 정해지지 않았다(PENDING — 결과 불명과 같은 미정산)
-        val opened = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
-        assertThatThrownBy { requestBillingRefundService(command(team, opened, paid, "refund-1")) }
+        assertThatThrownBy { requestOperatorRefundService(command(paid, "refund-1")) }
             .isInstanceOf(BillingInProgressException::class.java)
 
         pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
@@ -193,7 +179,7 @@ class RequestBillingRefundServiceIT(
         assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
         val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
 
-        requestBillingRefundService(command(team, pastDue, paid, "refund-2"))
+        requestOperatorRefundService(command(paid, "refund-2"))
         runBillingTickService(end + Duration.ofMinutes(6))
 
         val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
@@ -211,8 +197,8 @@ class RequestBillingRefundServiceIT(
 
     /**
      * codex 4회차 9번. 위 시험은 늦은 응답이 「이미 반영된 같은 사실」로 무효과라 current paid cycle 비교에 닿지 않는다. 여기서는 아직 반영되지
-     * 않은 원 환불(이전 결제 대상)의 취소 완료가 current paid cycle 이 바뀐 뒤에 처음 도착한다 — 요청 가드는 이 상태를 만들지 않으므로 환불
-     * 행을 도메인 팩토리로 남기고 실제 환불 worker 로 보낸다. 원 cycle·지급은 정리하되 지금 구독은 끝내지 않는다.
+     * 않은 원 환불(이전 결제 대상)의 취소 완료가 current paid cycle 이 바뀐 뒤에 처음 도착한다 — 환불 행을 도메인 팩토리로 남기고 실제 환불
+     * worker 로 보낸다. 원 cycle·지급은 정리하되 지금 구독은 끝내지 않는다.
      */
     @Test
     fun `지금 유료 cycle 이 바뀐 뒤 처음 도착한 이전 결제의 환불 결과는 지금 구독을 끝내지 않는다`() {
@@ -225,7 +211,7 @@ class RequestBillingRefundServiceIT(
         assertThat(renewed.currentPaidCycleId).isNotEqualTo(purchase.cycleId)
         val current = attempts.findAllByCycleId(requireNotNull(renewed.currentPaidCycleId)).single()
         refunds.save(
-            Refund.user(purchase, team.adminId, "late-original-refund", Instant.now()),
+            Refund.user(purchase, operatorId, REASON, "late-original-refund", Instant.now()),
         )
 
         runBillingTickService(end + Duration.ofSeconds(2))
@@ -247,7 +233,7 @@ class RequestBillingRefundServiceIT(
         val team = scenario.team()
         val (root, paid) = purchased(team)
         pg.nextCancel(Cancel.HOLD)
-        requestBillingRefundService(command(team, root, paid, "refund-1"))
+        requestOperatorRefundService(command(paid, "refund-1"))
         val first = CompletableFuture.supplyAsync { runBillingTickService() }
         pg.awaitCancelHeld()
         // 첫 작업자가 PG 응답을 붙든 사이 리스가 지나 복구 조회가 환불을 확정한다
@@ -281,16 +267,13 @@ class RequestBillingRefundServiceIT(
         return root to attempts.findAllByCycleId(requireNotNull(root.currentPaidCycleId)).single()
     }
 
-    private fun command(team: BillingScenario.Team, root: Subscription, paid: PaymentAttempt, requestKey: String) =
-        RequestBillingRefundCommand(
-            workspaceId = team.workspaceId,
-            userId = team.adminId,
-            requestKey = requestKey,
-            paymentAttemptId = requireNotNull(paid.id),
-            amountKrw = paid.amountKrw,
-            expectedVersion = root.version,
-        )
+    private fun command(paid: PaymentAttempt, requestKey: String) =
+        RequestOperatorRefundCommand(operatorId, requireNotNull(paid.id), REASON, requestKey)
 
     private fun count(table: String): Int =
         requireNotNull(jdbcTemplate.queryForObject("SELECT count(*) FROM $table", Int::class.java))
+
+    private companion object {
+        const val REASON = "문의 #12: 결제 직후 해지 요청"
+    }
 }

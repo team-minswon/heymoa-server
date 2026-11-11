@@ -7,18 +7,14 @@ import com.heymoa.billing.application.CancelBillingSubscriptionService
 import com.heymoa.billing.application.DeleteBillingPaymentMethodService
 import com.heymoa.billing.application.GetBillingPaymentService
 import com.heymoa.billing.application.GetMyBillingPaymentsService
-import com.heymoa.billing.application.RequestBillingRefundService
 import com.heymoa.billing.application.ResumeBillingSubscriptionService
 import com.heymoa.billing.application.dto.BillingPaymentDetail
-import com.heymoa.billing.application.dto.BillingRefundRequested
 import com.heymoa.billing.application.dto.BillingSubscriptionState
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
 import com.heymoa.billing.application.dto.DeleteBillingPaymentMethodCommand
-import com.heymoa.billing.application.dto.RequestBillingRefundCommand
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingMethodInUseException
 import com.heymoa.billing.application.exception.BillingPaymentNotFoundException
-import com.heymoa.billing.application.exception.BillingRefundNotAllowedException
 import com.heymoa.billing.application.exception.BillingRequestKeyConflictException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.AttemptStatus
@@ -68,9 +64,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
 
     @Autowired
     private lateinit var resumeBillingSubscriptionService: ResumeBillingSubscriptionService
-
-    @Autowired
-    private lateinit var requestBillingRefundService: RequestBillingRefundService
 
     @Autowired
     private lateinit var getBillingPaymentService: GetBillingPaymentService
@@ -157,88 +150,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `기간이 끝났거나 버전이 바뀌었으면 재개를 다시 확인시킨다`() {
         changeFails(RESUME_PATH, RESUME, "resumeBillingSubscription", BillingStateChangedException(), 409)
-    }
-
-    // ── 환불 ───────────────────────────────────────────────────────────────
-
-    @Test
-    @WithMockMember
-    fun `지금 유료 기간의 결제를 전액 환불해 달라고 요청한다`() {
-        every { requestBillingRefundService(refundCommand()) } returns
-            BillingRefundRequested(REFUND_ID, PAYMENT_ID, 9_900, RefundOrigin.USER, RefundStatus.PENDING)
-
-        refund()
-            .andExpect(status().isAccepted)
-            .andExpect(jsonPath("$.data.status").value("PENDING"))
-            .andDo(
-                document(
-                    identifier = "requestBillingRefund_Success",
-                    resourceDetails = resource(REFUND, "RequestBillingRefundRequest", "BillingRefundResponse"),
-                    snippets = arrayOf(
-                        pathParameters(workspaceIdParameter(), paymentIdParameter()),
-                        requestFields(*refundRequestFields()),
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(
-                                tsidField("data.refundId", "환불 식별자", REFUND_ID),
-                                tsidField("data.paymentId", "환불할 결제(승인 시도) 식별자", PAYMENT_ID),
-                                fieldWithPath("data.amountKrw").description("환불 금액(원). 원 결제 금액 전액")
-                                    .docsField(JsonFieldType.NUMBER, example = 9_900, format = "int64"),
-                                fieldWithPath("data.origin").description("환불 출처. 사용자 요청은 USER")
-                                    .docsField(
-                                        JsonFieldType.STRING,
-                                        example = "USER",
-                                        enumValues = names<RefundOrigin>(),
-                                    ),
-                                fieldWithPath("data.status").description("환불 상태. 취소는 서버 tick 이 하고 결제 상세로 다시 읽는다")
-                                    .docsField(
-                                        JsonFieldType.STRING,
-                                        example = "PENDING",
-                                        enumValues = names<RefundStatus>(),
-                                    ),
-                            ).toTypedArray(),
-                        ),
-                    ),
-                ),
-            )
-    }
-
-    @Test
-    @WithMockMember
-    fun `환불 요청이 유효하지 않으면 잘못된 요청을 응답한다`() {
-        mockMvc.perform(
-            post(REFUND_PATH, DocsFixtures.WORKSPACE_ID, PAYMENT_ID)
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(MediaType.APPLICATION_JSON)
-                .content("""{"requestKey":"","amountKrw":0,"expectedVersion":-1}"""),
-        )
-            .andExpect(status().isBadRequest)
-            .andDo(refundError("requestBillingRefund_BadRequest"))
-
-        verify(exactly = 0) { requestBillingRefundService(any()) }
-    }
-
-    @Test
-    @WithMockMember
-    fun `ADMIN 이 아니면 환불을 요청할 수 없다`() {
-        refundFails(WorkspaceAccessDeniedException(), 403)
-    }
-
-    @Test
-    @WithMockMember
-    fun `최신 청구나 금액·버전이 화면이 본 것과 다르면 환불을 다시 확인시킨다`() {
-        refundFails(BillingStateChangedException(), 409)
-    }
-
-    @Test
-    @WithMockMember
-    fun `환불 조건 밖의 결제는 환불하지 않는다`() {
-        refundFails(BillingRefundNotAllowedException(), 409)
-    }
-
-    @Test
-    @WithMockMember
-    fun `구독 처리가 진행 중이면 환불을 받지 않는다`() {
-        refundFails(BillingInProgressException(), 409)
     }
 
     // ── 결제 상세·내 결제 내역 ──────────────────────────────────────────────
@@ -348,15 +259,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
     private fun changeCommand() =
         ChangeBillingSubscriptionCommand(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID, REQUEST_KEY, 3)
 
-    private fun refundCommand() = RequestBillingRefundCommand(
-        workspaceId = DocsFixtures.WORKSPACE_ID,
-        userId = DocsFixtures.MEMBER_ID,
-        requestKey = REQUEST_KEY,
-        paymentAttemptId = PAYMENT_ID,
-        amountKrw = 9_900,
-        expectedVersion = 3,
-    )
-
     private fun state(cancelAtPeriodEnd: Boolean) =
         BillingSubscriptionState(SUBSCRIPTION_ID, SubscriptionStatus.ACTIVE, cancelAtPeriodEnd, PERIOD, 4)
 
@@ -437,39 +339,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.STRING, format = "date-time", example = PERIOD.end.toString()),
         fieldWithPath("data.subscriptionVersion").description("바뀐 뒤의 구독 버전. 다음 명령의 expectedVersion")
             .docsField(JsonFieldType.NUMBER, example = 4, format = "int64"),
-    )
-
-    private fun refund(): ResultActions = mockMvc.perform(
-        post(REFUND_PATH, DocsFixtures.WORKSPACE_ID, PAYMENT_ID)
-            .contentType(MediaType.APPLICATION_JSON)
-            .accept(MediaType.APPLICATION_JSON)
-            .content("""{"requestKey":"$REQUEST_KEY","amountKrw":9900,"expectedVersion":3}"""),
-    )
-
-    private fun refundFails(e: BaseException, status: Int) {
-        every { requestBillingRefundService(any()) } throws e
-        refund()
-            .andExpect(status().`is`(status))
-            .andDo(refundError("requestBillingRefund_${e.javaClass.simpleName}"))
-    }
-
-    private fun refundError(identifier: String) = document(
-        identifier = identifier,
-        resourceDetails = resource(REFUND, "RequestBillingRefundRequest", "AppErrorResponse"),
-        snippets = arrayOf(
-            pathParameters(workspaceIdParameter(), paymentIdParameter()),
-            requestFields(*refundRequestFields()),
-            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-        ),
-    )
-
-    private fun refundRequestFields(): Array<FieldDescriptor> = arrayOf(
-        fieldWithPath("requestKey").description("명령마다 화면이 새로 만드는 키. 같은 키·같은 본문은 같은 환불을 돌려준다")
-            .docsField(JsonFieldType.STRING, example = REQUEST_KEY, minLength = 1, maxLength = 100),
-        fieldWithPath("amountKrw").description("화면이 본 결제 금액(원). 다르면 409 BILLING_STATE_CHANGED")
-            .docsField(JsonFieldType.NUMBER, example = 9_900, format = "int64", minimum = 1),
-        fieldWithPath("expectedVersion").description("화면이 본 구독 버전(`detail.subscriptionVersion`)")
-            .docsField(JsonFieldType.NUMBER, example = 3, format = "int64", minimum = 0),
     )
 
     private fun paymentFails(e: BaseException, status: Int) {
@@ -605,7 +474,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
     private companion object {
         const val CANCEL_PATH = "/v1/workspaces/{workspaceId}/billing/subscription/cancel"
         const val RESUME_PATH = "/v1/workspaces/{workspaceId}/billing/subscription/resume"
-        const val REFUND_PATH = "/v1/workspaces/{workspaceId}/billing/payments/{paymentId}/refunds"
         const val PAYMENT_PATH = "/v1/workspaces/{workspaceId}/billing/payments/{paymentId}"
         const val MY_PAYMENTS_PATH = "/v1/me/billing/payments"
         const val METHOD_PATH = "/v1/workspaces/{workspaceId}/billing/payment-methods/{methodId}"
@@ -613,7 +481,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         const val SUBSCRIPTION_ID = "0HZX2K7M9Q4C1"
         const val PAYMENT_ID = "0HZX2K7M9Q4C2"
         const val CYCLE_ID = "0HZX2K7M9Q4C3"
-        const val REFUND_ID = "0HZX2K7M9Q4C4"
         const val METHOD_ID = "0HZX2K7M9Q4C5"
         const val REQUEST_KEY = "7f1c2a9e-3b4d-4c5e-8f60-1a2b3c4d5e6f"
 
@@ -628,12 +495,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
             "갱신 재개",
             "기간 안에 해지 예약을 푼다. 결제 수단의 결제자 본인만 한다(아니면 403). 즉시 청구하지 않는다. " +
                 "기간이 끝났거나 카드가 지워졌거나 버전이 다르면 409 BILLING_STATE_CHANGED.",
-        )
-        val REFUND = Operation(
-            "전액 환불 요청",
-            "ADMIN 이 지금 유료 기간의 결제(detail.currentPaymentId)를 전액 환불해 달라고 요청한다. paymentId·금액·구독 버전이 화면이 본 것과 " +
-                "다르면 409 BILLING_STATE_CHANGED, 환불 조건(결제 뒤 기간·사용량) 밖이면 409 BILLING_REFUND_NOT_ALLOWED. 미래 갱신은 바로 멈추고 " +
-                "취소는 서버 tick 이 한다 — 결제 상세의 refundStatus 로 진행을 읽는다.",
         )
         val GET_PAYMENT = Operation(
             "공간 결제 상세",

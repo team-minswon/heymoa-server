@@ -18,6 +18,8 @@ class Refund private constructor(
     val idempotencyKey: String?,
     val reasonCode: String,
     val requestedByUserId: String?,
+    /** USER 환불을 실행한 운영자가 적은 사유(문의 내용 요약). PG 로 보내지 않는다. 다른 출처는 null 이다. */
+    val reasonNote: String?,
     status: RefundStatus,
     remoteTransactionKey: String?,
     claimGeneration: Long,
@@ -59,6 +61,7 @@ class Refund private constructor(
         require(status != RefundStatus.PROCESSING || leaseUntil != null)
         require(origin != RefundOrigin.COMPENSATION || (requestedByUserId == null && idempotencyKey != null))
         require(origin != RefundOrigin.USER || (requestedByUserId != null && idempotencyKey != null))
+        require(reasonNote == null || reasonNote.length <= MAX_REASON_NOTE_LENGTH) { "환불 사유가 너무 깁니다" }
     }
 
     /** 작업자가 집는다. PENDING(실행)·UNKNOWN(조회 복구)은 PROCESSING 으로 가고, 리스가 지난 PROCESSING 은 그대로 다시 집는다. */
@@ -136,6 +139,7 @@ class Refund private constructor(
                 idempotencyKey = idempotencyKey,
                 reasonCode = reasonCode,
                 requestedByUserId = null,
+                reasonNote = null,
                 status = RefundStatus.PENDING,
                 remoteTransactionKey = null,
                 claimGeneration = 0,
@@ -150,8 +154,17 @@ class Refund private constructor(
             )
         }
 
-        /** 사용자가 요청한 전액 환불. 원 승인의 root·계약·scope·금액을 고정하고 [runAt] 에 실행 tick 이 집는다. */
-        fun user(attempt: PaymentAttempt, requestedByUserId: String, idempotencyKey: String, runAt: Instant): Refund {
+        /**
+         * 사용자 문의로 운영자가 실행하는 전액 환불(출처 값은 web 계약에 노출돼 USER 그대로다). [requestedByUserId] 는 실행한 운영자, [reasonNote] 는
+         * 그 사유다. 원 승인의 root·계약·scope·금액을 고정하고 [runAt] 에 실행 tick 이 집는다.
+         */
+        fun user(
+            attempt: PaymentAttempt,
+            requestedByUserId: String,
+            reasonNote: String,
+            idempotencyKey: String,
+            runAt: Instant,
+        ): Refund {
             check(attempt.status == AttemptStatus.SUCCEEDED) { "승인되지 않은 시도는 환불할 수 없습니다: attemptId=${attempt.id}" }
             return Refund(
                 id = null,
@@ -164,6 +177,7 @@ class Refund private constructor(
                 idempotencyKey = idempotencyKey,
                 reasonCode = USER_REQUESTED,
                 requestedByUserId = requestedByUserId,
+                reasonNote = reasonNote,
                 status = RefundStatus.PENDING,
                 remoteTransactionKey = null,
                 claimGeneration = 0,
@@ -195,6 +209,7 @@ class Refund private constructor(
                 idempotencyKey = null,
                 reasonCode = EXTERNAL_CANCEL,
                 requestedByUserId = null,
+                reasonNote = null,
                 status = RefundStatus.SUCCEEDED,
                 remoteTransactionKey = transactionKey,
                 claimGeneration = 0,
@@ -212,6 +227,9 @@ class Refund private constructor(
         const val USER_REQUESTED = "USER_REQUESTED"
         const val EXTERNAL_CANCEL = "EXTERNAL_CANCEL"
 
+        /** DB `reason_note VARCHAR(500)` 과 같다. 요청 DTO 가 같은 상한으로 먼저 거른다. */
+        const val MAX_REASON_NOTE_LENGTH = 500
+
         fun restore(
             id: String,
             subscriptionId: String,
@@ -223,6 +241,7 @@ class Refund private constructor(
             idempotencyKey: String?,
             reasonCode: String,
             requestedByUserId: String?,
+            reasonNote: String?,
             status: RefundStatus,
             remoteTransactionKey: String?,
             claimGeneration: Long,
@@ -236,7 +255,7 @@ class Refund private constructor(
             createdAt: Instant,
         ): Refund = Refund(
             id, subscriptionId, contractId, paymentAttemptId, scope, amountKrw, origin, idempotencyKey, reasonCode,
-            requestedByUserId, status, remoteTransactionKey, claimGeneration, firstDispatchedAt,
+            requestedByUserId, reasonNote, status, remoteTransactionKey, claimGeneration, firstDispatchedAt,
             mutationRetryDeadline, nextAttemptAt, leaseUntil, completedAt, requiresManualReview, errorCode, createdAt,
         )
     }

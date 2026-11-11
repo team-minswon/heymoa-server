@@ -267,6 +267,8 @@ onboarding-mail:
 # BillingProperties 가 정본이고 여기서는 배포마다 바꿀 것만 연다. fake PG 경로는 BILLING_FAKE_ENABLED=true 일 때만 열린다
 billing:
   enforced-workspace-ids: ${BILLING_ENFORCED_WORKSPACE_IDS:}
+  # 문의로 받은 환불을 실행할 수 있는 운영자 사용자 id(쉼표로 여럿). 기본은 빈 값이라 아무도 못 부른다
+  operator-user-ids: ${BILLING_OPERATOR_USER_IDS:}
   default-provider: ${BILLING_DEFAULT_PROVIDER:FAKE}
   fake:
     enabled: ${BILLING_FAKE_ENABLED:false}
