@@ -100,6 +100,51 @@ class RunBillingRenewalTickServiceIT(
         assertThat(count("billing_cycles")).isEqualTo(2)
     }
 
+    /**
+     * 갱신 금액은 지금 설정(9,900원)이 아니라 직전에 결제한 회차의 스냅샷(동의한 조건)에서 온다. 설정을 바꾼 것과 같은 상황을 만들려고 직전 회차의
+     * 금액만 다른 값으로 둔다(설정은 시험 중에 바꿀 수 없다). PG 가 받은 승인 요청의 금액으로 본다.
+     */
+    @Test
+    fun `갱신은 금액 설정이 아니라 직전에 결제한 회차의 금액으로 청구한다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val end = requireNotNull(root.currentPeriod).end
+        jdbcTemplate.update(
+            "UPDATE billing_cycles SET amount_krw = 5000, " +
+                "plan_snapshot = jsonb_set(plan_snapshot, '{amountKrw}', '5000') WHERE id = ?",
+            root.currentPaidCycleId,
+        )
+
+        runBillingRenewalTickService(end)
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
+        assertThat(renewal.amountKrw).isEqualTo(5_000)
+        runBillingTickService(end + TICK)
+
+        assertThat(pg.sentCharges.last().amountKrw).isEqualTo(5_000)
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).currentPaidCycleId)
+            .isEqualTo(renewal.id)
+    }
+
+    /** 가격을 바꾸는 길은 상품 버전을 올리는 것이다. 동의한 버전이 지금 상품 버전과 다르면 갱신을 열지 않고 기간 끝에 끝난다(새로 동의해 산다). */
+    @Test
+    fun `동의한 상품 버전이 지금 상품 버전과 다르면 갱신을 열지 않고 기간 끝에 끝난다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val end = requireNotNull(root.currentPeriod).end
+        jdbcTemplate.update("UPDATE billing_subscriptions SET policy_version = 'OLD_V0' WHERE id = ?", root.id)
+        val charges = pg.chargeRequests.get()
+
+        runBillingRenewalTickService(end)
+        runBillingTickService(end + TICK)
+
+        assertThat(cycles.findOpenBySubscriptionId(requireNotNull(root.id))).isNull()
+        assertThat(count("billing_cycles WHERE kind = 'RENEWAL'")).isZero()
+        val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
+        assertThat(pg.chargeRequests.get()).isEqualTo(charges)
+    }
+
     @Test
     fun `두 갱신 작업자가 같은 root 잠금에 줄 서도 갱신 cycle·시도·승인·지급은 하나다`() {
         val team = scenario.team()

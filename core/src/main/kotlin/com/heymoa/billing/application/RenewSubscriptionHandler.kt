@@ -28,7 +28,6 @@ class RenewSubscriptionHandler(
     private val cycles: CycleRepository,
     private val attempts: PaymentAttemptRepository,
     private val methods: PaymentMethodRepository,
-    private val contracts: ContractRepository,
     private val grants: EntitlementGrantRepository,
     private val keyDeletion: BillingKeyDeletionHandler,
     private val properties: BillingProperties,
@@ -56,14 +55,16 @@ class RenewSubscriptionHandler(
         val method = methods.findActiveBySubscriptionId(subscriptionId)
             ?.takeIf { it.contractId == root.activeContractId }
             ?: return@execute expire(root, "no_method", now)
-        val contract = requireNotNull(contracts.findById(method.contractId))
+        // 금액·상품 조건은 설정이 아니라 직전에 결제한 회차(동의한 조건)에서 잇는다 — 금액 설정만 바꿔 기존 구독자에게 재동의 없이 새 금액을
+        // 청구하지 않는다. 가격을 바꾸려면 상품 버전을 올린다(위 policy_changed 로 기간 끝에 끝나고 새로 동의한다)
+        val agreed = requireNotNull(cycles.findById(requireNotNull(root.currentPaidCycleId))).planSnapshot
         val cycle = cycles.save(
             Cycle.renewal(
                 subscriptionId = subscriptionId,
                 contractId = method.contractId,
                 cycleNumber = root.allocateCycleNumber(),
                 scheduledPeriod = root.nextPeriod(),
-                plan = planSnapshotOf(properties, contract.scope.testPaymentNotice),
+                plan = agreed,
             ),
         )
         subscriptions.save(root)

@@ -8,7 +8,8 @@ import com.heymoa.shared.infra.BillingProperties
 const val BILLED_QUANTITY = 1L
 
 /**
- * 청구할 상품 조건을 굳힌다. **금액은 여기 한 곳에서 `단가 × 수량` 으로 정한다** — 구매(등록)·갱신이 모두 이 함수를 거친다.
+ * 청구할 상품 조건을 굳힌다. **금액은 여기 한 곳에서 `단가 × 수량` 으로 정한다** — 구매(등록)가 이 함수를 거치고, 갱신은 설정을 다시 읽지
+ * 않고 직전에 결제한 회차의 스냅샷(동의한 조건)을 잇는다(`RenewSubscriptionHandler`).
  * 유료는 녹음 무제한이라 제공량은 null 이다.
  */
 fun planSnapshotOf(
