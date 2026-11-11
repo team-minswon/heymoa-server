@@ -1,6 +1,7 @@
 package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.WorkspaceMemberStore
@@ -17,6 +18,7 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Duration
 import java.time.Instant
 
@@ -26,7 +28,35 @@ class AcceptWorkspaceInvitationServiceIT(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val workspaceMemberStore: WorkspaceMemberStore,
     private val fixtures: Fixtures,
+    private val enforced: EnforcedBillingWorkspaces,
+    private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
+    @Test
+    fun `결제 집행 공간의 초대를 수락해도 결제·동의 행을 만들지 않는다`() {
+        val f = fixtures.pendingInvitation()
+        enforced.enforce(f.workspaceId)
+        try {
+            val before = billingAndConsentRows()
+
+            acceptWorkspaceInvitationService(f.invitationId, f.inviteeId)
+
+            assertThat(billingAndConsentRows()).isEqualTo(before)
+        } finally {
+            enforced.release(f.workspaceId)
+        }
+    }
+
+    // APP-1559: 초대 수락은 구독·카드 등록·동의 기록을 만들지 않는다(결제 동의는 주문서 동의뿐이다)
+    private fun billingAndConsentRows(): Long = requireNotNull(
+        jdbcTemplate.queryForObject(
+            "SELECT (SELECT count(*) FROM billing_subscriptions) + (SELECT count(*) FROM billing_setups) + " +
+                "(SELECT count(*) FROM billing_commands) + (SELECT count(*) FROM billing_entitlement_grants) + " +
+                "(SELECT count(*) FROM billing_payment_methods) + (SELECT count(*) FROM user_consents) + " +
+                "(SELECT count(*) FROM marketing_consents)",
+            Long::class.java,
+        ),
+    )
+
     @Test
     fun `초대를 수락하면 멤버가 추가된다`() {
         val f = fixtures.pendingInvitation()
