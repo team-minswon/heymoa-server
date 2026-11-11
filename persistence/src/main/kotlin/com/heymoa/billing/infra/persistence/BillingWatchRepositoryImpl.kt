@@ -77,9 +77,12 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
               (SELECT count(*) FROM billing_subscriptions s
                 WHERE s.status = 'ACTIVE'
                   AND NOT EXISTS (SELECT 1 FROM billing_entitlement_grants g
-                                   WHERE g.subscription_id = s.id AND g.status = 'ACTIVE'
-                                     AND g.source_kind IN ('PAID', 'GRACE')
-                                     AND g.starts_at <= :now AND g.ends_at > :stale)) AS active_without_grant,
+                                   WHERE g.subscription_id = s.id AND g.status = 'ACTIVE' AND g.starts_at <= :now
+                                     AND ((g.source_kind = 'PAID' AND g.ends_at > :stale)
+                                          OR (g.source_kind = 'GRACE'
+                                              AND EXISTS (SELECT 1 FROM billing_cycles c
+                                                           WHERE c.subscription_id = s.id AND c.status = 'OPEN'
+                                                             AND g.source_key = 'GRACE:' || c.id))))) AS active_without_grant,
               (SELECT count(*) FROM billing_refunds r
                  JOIN billing_entitlement_grants g ON g.source_payment_attempt_id = r.payment_attempt_id
                 WHERE r.status = 'SUCCEEDED' AND g.status = 'ACTIVE') AS refunded_with_active_grant,

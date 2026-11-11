@@ -323,12 +323,22 @@ interface BillingCommandJpaRepository : JpaRepository<BillingCommandEntity, Stri
 }
 
 interface EntitlementGrantJpaRepository : JpaRepository<EntitlementGrantEntity, String> {
+    /**
+     * 결과 대기 지급(GRACE)은 끝 시각이 아니라 **그 갱신 cycle 이 OPEN 인 동안** 유효하다 — 결과를 모르는 시도가 남아 있는 동안 권한이
+     * 꺼지지 않게. cycle 이 닫히면(승인 PAID·거절 ABANDONED) 더는 유효하지 않다.
+     */
     @Query(
         """
         select g from EntitlementGrantEntity g
          where g.subscriptionId = :subscriptionId
            and g.status = com.heymoa.billing.domain.GrantStatus.ACTIVE
-           and g.startsAt <= :at and g.endsAt > :at
+           and g.startsAt <= :at
+           and ((g.sourceKind <> com.heymoa.billing.domain.GrantSourceKind.GRACE and g.endsAt > :at)
+                or (g.sourceKind = com.heymoa.billing.domain.GrantSourceKind.GRACE
+                    and exists (select 1 from CycleEntity c
+                                 where c.subscriptionId = g.subscriptionId
+                                   and c.status = com.heymoa.billing.domain.CycleStatus.OPEN
+                                   and concat('GRACE:', c.id) = g.sourceKey)))
          order by g.startsAt
         """,
     )

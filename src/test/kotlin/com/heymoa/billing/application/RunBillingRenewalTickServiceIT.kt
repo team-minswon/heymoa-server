@@ -349,6 +349,9 @@ class RunBillingRenewalTickServiceIT(
 
         runBillingRenewalTickService(end + GRACE + Duration.ofDays(1))
         assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.ACTIVE)
+        // 결과를 모르는 동안은 결과 대기 지급의 끝 시각이 지나도 Pro 다
+        val waiting = grants.findEffective(subscriptionId, end + Duration.ofDays(40)).map { it.sourceKind }
+        assertThat(waiting).contains(GrantSourceKind.GRACE)
         recoverBillingTickService(end + GRACE + Duration.ofDays(1))
 
         val renewed = requireNotNull(subscriptions.findById(subscriptionId))
