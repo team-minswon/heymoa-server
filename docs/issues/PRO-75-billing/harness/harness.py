@@ -45,7 +45,7 @@ PRODUCT_VERSION = 'TEST_MONTHLY_V1'
 AGREEMENT_VERSION = 'BILLING_TEST_V1'
 WORKSPACE_NAME = '결제하네스'
 CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
-SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'R1', 'R2']
+SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'R1', 'R2', 'G1', 'G2']
 # 앱이 스스로 거래를 수집하게 하는 짧은 간격(운영 기본은 하루, 첫 회 5분 뒤). 분류·적용 tick 도 짧게 둔다
 COLLECT_ARGS = ['--billing.collection.interval=PT1S', '--billing.collection.initial-delay=PT1S',
                 '--billing.collection.apply-interval=PT1S']
@@ -367,9 +367,6 @@ def http_and_effects(led):
     return {'httpRequests': led['httpRequests'], 'effects': led['effects'], 'idempotencyReplays': led['idempotencyReplays']}
 
 
-# A3: fake 가 응답을 내보낸 직후를 노리는 여유
-KILL_OFFSET_S = 0.002
-
 COMMON_ARGS = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT2S', '--billing.tick.execute-interval=PT1S',
                '--billing.tick.recover-interval=PT2S']
 
@@ -398,57 +395,112 @@ def a1(run):
     }
 
 
-def a2(run, kill_after_effect_delay_ms=None):
+def a2(run):
     run.app_args = COMMON_ARGS
     run.start_app()
     run.seed()
-    if kill_after_effect_delay_ms is None:
-        run.fault(op='charge', mode='HOLD_AFTER_EFFECT', match={}, times=1, barrier='b1')
-    else:
-        run.fault(op='charge', mode='DELAY_AFTER_EFFECT', match={}, times=1, delayMs=kill_after_effect_delay_ms)
+    run.fault(op='charge', mode='HOLD_AFTER_EFFECT', match={}, times=1, barrier='b1')
     run.purchase()
-    if kill_after_effect_delay_ms is None:
-        run.wait(lambda: run.fake_admin('GET', '/_admin/barriers')[2]['b1']['waiting'] == 1, 30, 'HOLD 도착')
-        run.mark('charge_held_after_effect')
-    else:
-        run.wait(lambda: run.ledger()['httpRequests']['charge'] == 1, 30, '승인 요청 도착')
-        run.mark('charge_arrived')
-        # 효과 뒤 delayMs 에 응답이 나간다. 그 직후(응답은 받았고 결과 TX 전)를 노려 죽인다
-        time.sleep(kill_after_effect_delay_ms / 1000 + KILL_OFFSET_S)
+    run.wait(lambda: run.fake_admin('GET', '/_admin/barriers')[2]['b1']['waiting'] == 1, 30, 'HOLD 도착')
+    run.mark('charge_held_after_effect')
     run.kill_app()
-    # 죽인 뒤에 읽는다 — 읽는 동안(docker exec 수백 ms) 앱이 결과 TX 를 커밋하면 지점을 놓친다. DB 는 죽은 순간의 상태 그대로다
     before = run.attempt_rows()
-    if kill_after_effect_delay_ms is None:
-        run.fake_admin('POST', '/_admin/barriers/b1/release')
-        run.mark('barrier_released')
+    run.fake_admin('POST', '/_admin/barriers/b1/release')
+    run.mark('barrier_released')
     run.start_app()
     seen = run.wait_attempt('SUCCEEDED')
     after = run.attempt_rows()
     led, db = run.ledger(), run.db_summary()
-    fault = ({'op': 'charge', 'mode': 'HOLD_AFTER_EFFECT', 'barrier': 'b1'} if kill_after_effect_delay_ms is None
-             else {'op': 'charge', 'mode': 'DELAY_AFTER_EFFECT', 'delayMs': kill_after_effect_delay_ms})
     same = [(r['id'], r['orderId']) for r in before] == [(r['id'], r['orderId']) for r in after]
-    # A3 가 노린 지점은 「PG 응답 수신 뒤·결과 TX 전」이다. 죽은 순간 attempt 가 이미 PROCESSING 을 지났으면 정상 완료 뒤 재기동이라 재현이 아니다
-    reached = kill_after_effect_delay_ms is None or (bool(before) and before[-1]['status'] == 'PROCESSING')
     return {
-        'reachedTarget': reached,
-        'inputs': {'faults': [fault], 'kill': 'SIGKILL 앱 JVM' + (' (PG 응답 대기 중)' if kill_after_effect_delay_ms is None
-                                                             else f' (효과 뒤 {kill_after_effect_delay_ms}ms+{int(KILL_OFFSET_S * 1000)}ms)')},
+        'inputs': {'faults': [{'op': 'charge', 'mode': 'HOLD_AFTER_EFFECT', 'barrier': 'b1'}],
+                   'kill': 'SIGKILL 앱 JVM (PG 응답 대기 중)'},
         'expected': {'attemptCount': 1, 'sameAttemptAcrossRestart': True, 'approvals': 1, 'paidGrants': 1},
         'actual': {'beforeKill': before, 'afterRestart': after, 'attemptStatusSeen': seen,
                    'fakePg': http_and_effects(led), 'db': db},
         'checks': [check('attemptCount', len(db['attempts']), 1), check('재기동 전후 attempt id·orderId 동일', same, True),
                    check('approvals', led['effects']['approvals'], 1),
                    check('paidGrants', sum(g['sourceKind'] == 'PAID' for g in db['grants']), 1)],
-        'limits': (['재기동 뒤 복구는 리스(8s) 만료 뒤 복구 tick 이 조회로 확정한다'] if kill_after_effect_delay_ms is None else
-                   ['종료 지점을 정확히 제어하지 못하는 근사다 — 응답 수신 직후·결과 TX 전에 죽었는지는 보장하지 않는다. '
-                    '실제 지점은 beforeKill 의 attempt 상태로만 짐작한다(PROCESSING 이면 결과 TX 전). PROCESSING 이 아니면 '
-                    'verdict=inconclusive 다(지점을 놓친 실행은 통과가 아니다)']),
+        'limits': ['재기동 뒤 복구는 리스(8s) 만료 뒤 복구 tick 이 조회로 확정한다'],
     }
 
 
+LOCK_APP_NAME = 'pro75-harness-lock'
+
+
 def a3(run):
-    return a2(run, kill_after_effect_delay_ms=1500)
+    """결과 TX 직전 종료. 결과 반영은 root(구독) 행을 가장 먼저 잠근다(ApplyChargeResultHandler: root → cycle → attempt).
+    하네스가 그 행을 먼저 잡아 두면 앱은 PG 응답을 받은 뒤 그 잠금에서 기다린다 — 기다리는 것을 확인하고 죽인다."""
+    run.app_args = COMMON_ARGS
+    run.start_app()
+    run.seed()
+    run.fault(op='charge', mode='HOLD_AFTER_EFFECT', match={}, times=1, barrier='b1')
+    run.purchase()
+    run.wait(lambda: run.fake_admin('GET', '/_admin/barriers')[2]['b1']['waiting'] == 1, 30, 'HOLD 도착')
+    run.mark('charge_held_after_effect')
+    lock_sql = f"SELECT id FROM billing_subscriptions WHERE workspace_id = '{run.workspace_id}' FOR UPDATE"
+    locker = subprocess.Popen(['docker', 'exec', '-i', run.pg_container, 'psql', '-U', 'heymoa', '-d', 'heymoa', '-At',
+                               '-v', 'ON_ERROR_STOP=1'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, text=True)
+    try:
+        locker.stdin.write(f"SET application_name = '{LOCK_APP_NAME}';\nBEGIN;\n{lock_sql};\n")
+        locker.stdin.flush()
+        run.wait(lambda: run.scalar(f"SELECT count(*) FROM pg_stat_activity WHERE application_name = '{LOCK_APP_NAME}' "
+                                    "AND state = 'idle in transaction' AND query ILIKE '%FOR UPDATE%'") == '1',
+                 10, '하네스 root 잠금')
+        run.mark('root_locked_by_harness')
+        # 잠금 전에 시도가 이미 결과를 가졌으면(그럴 수 없지만) 지점이 아니다
+        at_lock = run.attempt_rows()[-1]['status']
+        run.fake_admin('POST', '/_admin/barriers/b1/release')
+        run.mark('barrier_released')
+        waiter_q = ("SELECT a.pid, a.wait_event_type, substring(lower(a.query) from '\\sfrom\\s+(\\w+)'), "
+                    "a.query ~* 'for\\s+(no key\\s+)?update' "
+                    "FROM pg_stat_activity a WHERE a.application_name <> '" + LOCK_APP_NAME + "' AND "
+                    "(SELECT pid FROM pg_stat_activity WHERE application_name = '" + LOCK_APP_NAME + "') = ANY(pg_blocking_pids(a.pid))")
+        waiters = []
+        # fake 어댑터 읽기 타임아웃(10s) 안에 응답이 나갔으니, 그 응답을 받은 결과 TX 가 곧 잠금에 줄 선다
+        run.wait(lambda: bool(waiters.extend(run.sql(waiter_q)) or waiters), 8, '결과 TX 의 잠금 대기')
+        waiter = [dict(zip(['pid', 'waitEventType', 'table', 'forUpdate'], w)) for w in waiters]
+        run.mark('result_tx_waiting_on_root', waiters=len(waiter))
+        run.kill_app()
+        before = run.attempt_rows()
+        locker.stdin.write('COMMIT;\n\\q\n')
+        locker.stdin.close()
+        locker.wait(10)
+        run.mark('harness_lock_released')
+    finally:
+        if locker.poll() is None:
+            locker.kill()
+    # 죽은 앱의 백엔드는 잠금을 얻은 뒤 클라이언트가 없어 커밋하지 못하고 끝난다. 풀고 나서도 PROCESSING 이어야 한다
+    time.sleep(1)
+    after_unlock = run.attempt_rows()
+    run.start_app()
+    seen = run.wait_attempt('SUCCEEDED')
+    after = run.attempt_rows()
+    led, db = run.ledger(), run.db_summary()
+    same = [(r['id'], r['orderId']) for r in before] == [(r['id'], r['orderId']) for r in after]
+    blocked_on_root = any(w['waitEventType'] == 'Lock' and w['table'] == 'billing_subscriptions' and w['forUpdate'] == 't'
+                          for w in waiter)
+    reached = (at_lock == 'PROCESSING' and blocked_on_root and bool(before) and before[-1]['status'] == 'PROCESSING'
+               and after_unlock[-1]['status'] == 'PROCESSING')
+    return {
+        'reachedTarget': reached,
+        'inputs': {'faults': [{'op': 'charge', 'mode': 'HOLD_AFTER_EFFECT', 'barrier': 'b1'}],
+                   'lock': f'HOLD 중 별도 psql 세션(application_name={LOCK_APP_NAME})에서 BEGIN; {lock_sql} → HOLD 풂 → '
+                           '앱 결과 TX 가 그 잠금에서 기다리는 것을 pg_blocking_pids 로 확인 → SIGKILL → COMMIT 으로 잠금 풂 → 재기동',
+                   'kill': 'SIGKILL 앱 JVM (PG 응답 수신 뒤, 결과 TX 가 root 잠금 대기 중)'},
+        'expected': {'attemptCount': 1, 'sameAttemptAcrossRestart': True, 'approvals': 1, 'paidGrants': 1,
+                     'atKill': 'PROCESSING', 'resultTxBlockedOnRoot': True},
+        'actual': {'attemptAtLock': at_lock, 'lockWaiters': waiter, 'beforeKill': before, 'afterUnlock': after_unlock,
+                   'afterRestart': after, 'attemptStatusSeen': seen, 'fakePg': http_and_effects(led), 'db': db},
+        'checks': [check('attemptCount', len(db['attempts']), 1), check('재기동 전후 attempt id·orderId 동일', same, True),
+                   check('approvals', led['effects']['approvals'], 1), check('chargeHttp', led['httpRequests']['charge'], 1),
+                   check('paidGrants', sum(g['sourceKind'] == 'PAID' for g in db['grants']), 1)],
+        'limits': ['reachedTarget 근거: 잠금 직전 시도 PROCESSING, 잠금 대기자 중 billing_subscriptions 를 잠그려는 Lock 대기가 있음, '
+                   '죽인 순간과 잠금을 푼 뒤에도 PROCESSING. 대기자가 결과 TX 라는 것은 쿼리 모양(구독 FOR UPDATE)과 시점(HOLD 를 푼 직후)으로 '
+                   '짐작한다 — 같은 행을 잠그는 다른 tick 이 그 순간 줄 섰을 가능성은 배제하지 않았다',
+                   '하네스 잠금이 앱의 다른 작업(복구·갱신 tick)도 막을 수 있다. 앱에는 잠금 대기 시간 제한이 없다'],
+    }
 
 
 def a4(run):
@@ -644,7 +696,158 @@ def r2(run):
     }
 
 
-RUNNERS = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'B1': b1, 'R1': r1, 'R2': r2}
+# 갱신 때가 되게 한다. 첫 구매가 정한 기간 [T, T+1달) 을 한 달 앞으로 옮겨 [T-1달, T) 로 만든다(T 는 방금이라 끝이 지났다).
+# 갱신 예정 기간 = anchor.periodAfter(옮긴 기간) = 원래 첫 기간이라 결과 TX 의 「바로 앞 기간」 검사와 맞는다. 첫 PAID 지급·구매 cycle 의
+# 기간도 같이 옮겨야 갱신을 기다리는 동안 옛 PAID 가 Pro 를 주지 않는다. 달 계산이 anchor 와 같도록 서울 시간대에서 뺀다.
+# shortcut: anchor 일이 29~31 이면 앞 달에서 말일로 당겨져 periodAfter 와 어긋날 수 있다 — 그런 날 돌리면 결과가 period_moved 로 갈린다
+SHIFT_PERIOD_SQL = (
+    "SET TIME ZONE 'Asia/Seoul'; "
+    "UPDATE billing_subscriptions SET current_period_start = current_period_start - interval '1 month', "
+    "current_period_end = current_period_end - interval '1 month' WHERE status = 'ACTIVE'; "
+    "UPDATE billing_cycles SET period_start = period_start - interval '1 month', period_end = period_end - interval '1 month' "
+    "WHERE kind = 'PURCHASE' AND status = 'PAID'; "
+    "UPDATE billing_entitlement_grants SET starts_at = starts_at - interval '1 month', ends_at = ends_at - interval '1 month' "
+    "WHERE source_kind = 'PAID' AND status = 'ACTIVE'")
+RENEW_ARGS = ['--billing.tick.renew-interval=PT1S']
+
+
+def billing_view(run):
+    status, _, body = run.api('GET', f'/v1/workspaces/{run.workspace_id}/billing')
+    d = (body or {}).get('data') or {}
+    ent = d.get('entitlement') or {}
+    return {'http': status, 'status': d.get('status'), 'closedReason': d.get('closedReason'),
+            'currentPeriod': d.get('currentPeriod'), 'entitlementKind': ent.get('kind'), 'planCode': ent.get('planCode')}
+
+
+def epoch(iso):
+    return datetime.fromisoformat(iso).timestamp() if iso else None
+
+
+def renewal_rows(run):
+    return [dict(zip(['cycleId', 'kind', 'status', 'scheduledStart', 'scheduledEnd', 'attempts'], r)) for r in run.sql(
+        "SELECT c.id, c.kind, c.status, extract(epoch FROM c.scheduled_period_start), extract(epoch FROM c.scheduled_period_end), "
+        "count(a.id) FROM billing_cycles c LEFT JOIN billing_payment_attempts a ON a.cycle_id = c.id "
+        "WHERE c.kind = 'RENEWAL' GROUP BY c.id ORDER BY c.created_at")]
+
+
+def unpaid_notifications(run):
+    return [r[0] for r in run.sql("SELECT user_id FROM notifications WHERE type = 'SUBSCRIPTION_ENDED_UNPAID' ORDER BY user_id")]
+
+
+def renewal_setup(run):
+    """정상 첫 구매 → 승인 확정 → 기간을 옮겨 갱신 때로. 첫 구매의 orderId 를 돌려준다."""
+    run.app_args = COMMON_ARGS + RENEW_ARGS
+    run.start_app()
+    run.seed()
+    run.purchase()
+    run.wait_attempt('SUCCEEDED')
+    # 갱신 거절은 빌링키를 지운다. 지워진 뒤에는 장부에서 못 읽으니 로그 비밀값 검사용으로 미리 담는다
+    run.secrets.update(run.fake_billing_keys())
+    first_order = run.attempt_rows()[0]['orderId']
+    run.mark('first_purchase_succeeded')
+    return first_order
+
+
+def order_ledger(run, order_id):
+    return run.fake_admin('GET', f'/_admin/ledger/orders/{urllib.parse.quote(order_id)}?merchantId={FAKE_MID}')[2]
+
+
+def g1(run):
+    first_order = renewal_setup(run)
+    run.fault(op='charge', mode='DROP_RESPONSE_AFTER_EFFECT', match={}, times=1)
+    run.sql(SHIFT_PERIOD_SQL)
+    run.mark('period_shifted')
+    seen = run.wait_attempt('UNKNOWN', seconds=30)
+    during = billing_view(run)
+    status_after_read = run.attempt_rows()[-1]['status']
+    run.mark('billing_read_while_unknown', entitlementKind=during['entitlementKind'], attemptAfterRead=status_after_read)
+    seen += run.wait_attempt('SUCCEEDED')
+    time.sleep(2)  # 늦은 중복 승인·종료가 없는지 tick 몇 번을 더 본다
+    after = billing_view(run)
+    led, db, renewals = run.ledger(), run.db_summary(), renewal_rows(run)
+    renewal_order = run.attempt_rows()[-1]['orderId']
+    rled = order_ledger(run, renewal_order)
+    sched = renewals[0] if renewals else {}
+    period_ok = bool(after['currentPeriod']) and bool(sched) and (
+        round(epoch(after['currentPeriod']['start'])) == round(float(sched['scheduledStart']))
+        and round(epoch(after['currentPeriod']['end'])) == round(float(sched['scheduledEnd'])))
+    # 찍은 조회가 불명 구간 안이었는지: 읽은 뒤에도 시도가 아직 확정 전이어야 한다
+    reached = status_after_read in ('UNKNOWN', 'PROCESSING')
+    return {
+        'reachedTarget': reached,
+        'inputs': {'periodShift': SHIFT_PERIOD_SQL, 'faults': [{'op': 'charge', 'mode': 'DROP_RESPONSE_AFTER_EFFECT', 'times': 1,
+                                                                'note': '첫 구매 확정 뒤에 주입해 갱신 승인에만 걸림'}],
+                   'config': {'billing.tick.renew-interval': 'PT1S'}},
+        'expected': {'renewalChargeHttp': 1, 'renewalFindHttp': '>=1', 'renewalApprovals': 1, 'totalApprovals': 2,
+                     'renewalCycles': 1, 'renewalAttempts': 1, 'whileUnknown': ['ACTIVE', 'GRACE'],
+                     'afterConfirm': ['ACTIVE', 'PAID', 'scheduledPeriod'], 'unpaidNotifications': 0},
+        'actual': {'firstOrderId': first_order, 'renewalOrderId': renewal_order, 'attemptStatusSeen': seen,
+                   'billingWhileUnknown': during, 'attemptStatusAfterRead': status_after_read, 'billingAfterConfirm': after,
+                   'renewals': renewals, 'renewalLedger': rled, 'fakePg': http_and_effects(led), 'db': db},
+        'checks': [check('갱신 승인 HTTP', rled['httpRequests']['charge'], 1),
+                   check('갱신 조회 HTTP 1 이상', rled['httpRequests']['find'] >= 1, True),
+                   check('갱신 승인 효과', rled['effects']['approvals'], 1),
+                   check('첫 구매 승인 효과', order_ledger(run, first_order)['effects']['approvals'], 1),
+                   check('승인 효과 합계', led['effects']['approvals'], 2),
+                   check('UNKNOWN 을 거쳤다', 'UNKNOWN' in seen, True),
+                   check('갱신 회차·시도', [(r['status'], r['attempts']) for r in renewals], [('PAID', '1')]),
+                   check('불명 구간 요금제', [during['status'], during['entitlementKind']], ['ACTIVE', 'GRACE']),
+                   check('확정 뒤 요금제', [after['status'], after['entitlementKind']], ['ACTIVE', 'PAID']),
+                   check('확정 뒤 기간 = 갱신 예정 기간', period_ok, True),
+                   check('구독', [(s['status'], s['closedReason']) for s in db['subscription']], [('ACTIVE', '')]),
+                   check('PAID 지급', sum(g['sourceKind'] == 'PAID' for g in db['grants']), 2),
+                   check('종료 알림', len(unpaid_notifications(run)), 0)],
+        'limits': ['갱신 때는 DB 의 기간 열을 한 달 앞으로 옮겨 만든다(앱 시계를 돌리지 않는다). 옮긴 열은 inputs.periodShift',
+                   '불명 구간 요금제는 DB 폴링(200ms)으로 UNKNOWN 을 본 직후 한 번 읽는다. 읽은 뒤 시도가 이미 SUCCEEDED 면 '
+                   'verdict=inconclusive 다'],
+    }
+
+
+def g2(run):
+    first_order = renewal_setup(run)
+    # fake 는 카드 종류를 빌링키 행에 둔다. 첫 승인 뒤 그 키를 「거절되는 카드」로 바꿔 갱신 승인만 403 REJECT_CARD_PAYMENT 가 된다
+    with sqlite3.connect(run.tmp / 'fake.sqlite3', timeout=5) as c:
+        flipped = c.execute("UPDATE billing_keys SET kind = 'decline'").rowcount
+    run.mark('card_flipped_to_decline', rows=flipped)
+    run.sql(SHIFT_PERIOD_SQL)
+    run.mark('period_shifted')
+    seen = run.wait_attempt('FAILED', seconds=30)
+    run.wait(lambda: run.scalar('SELECT status FROM billing_subscriptions') == 'ENDED', 30, '구독 종료')
+    run.mark('subscription_ended')
+    run.wait(lambda: run.ledger()['httpRequests'].get('delete_key', 0) >= 1, 30, '빌링키 삭제 요청')
+    run.mark('billing_key_delete_requested')
+    time.sleep(2)
+    view = billing_view(run)
+    led, db, renewals = run.ledger(), run.db_summary(), renewal_rows(run)
+    renewal_order = run.attempt_rows()[-1]['orderId']
+    rled = order_ledger(run, renewal_order)
+    notified = unpaid_notifications(run)
+    methods = [r[0] for r in run.sql('SELECT status FROM billing_payment_methods ORDER BY created_at')]
+    return {
+        'inputs': {'periodShift': SHIFT_PERIOD_SQL,
+                   'cardFlip': "fake sqlite: UPDATE billing_keys SET kind = 'decline' (첫 승인 뒤)",
+                   'config': {'billing.tick.renew-interval': 'PT1S'}},
+        'expected': {'renewalChargeHttp': 1, 'renewalApprovals': 0, 'totalApprovals': 1, 'renewal': ['ABANDONED', 1],
+                     'subscription': ['ENDED', 'UNPAID'], 'billing': ['ENDED', 'UNPAID', 'FREE'],
+                     'unpaidNotificationsPerAdmin': 1, 'deleteKeyHttp': 1},
+        'actual': {'firstOrderId': first_order, 'renewalOrderId': renewal_order, 'attemptStatusSeen': seen, 'billing': view,
+                   'renewals': renewals, 'renewalLedger': rled, 'notifiedUsers': len(notified), 'methods': methods,
+                   'fakePg': http_and_effects(led), 'db': db},
+        'checks': [check('갱신 승인 HTTP', rled['httpRequests']['charge'], 1),
+                   check('갱신 승인 효과', rled['effects']['approvals'], 0),
+                   check('승인 효과 합계', led['effects']['approvals'], 1),
+                   check('갱신 회차·시도', [(r['status'], r['attempts']) for r in renewals], [('ABANDONED', '1')]),
+                   check('구독', [(s['status'], s['closedReason']) for s in db['subscription']], [('ENDED', 'UNPAID')]),
+                   check('요금제 조회', [view['status'], view['closedReason'], view['entitlementKind']], ['ENDED', 'UNPAID', 'FREE']),
+                   check('GRACE 지급 회수', [g['status'] for g in db['grants'] if g['sourceKind'] == 'GRACE'], ['REVOKED']),
+                   check('종료 알림(ADMIN 마다 한 건)', notified, sorted(run.users.values())),
+                   check('빌링키 삭제 HTTP', led['httpRequests'].get('delete_key', 0), 1)],
+        'limits': ['거절은 fake 장부의 카드 종류를 바꿔 만든다(실제 카드사 거절 코드 분류는 어댑터 시험 몫)',
+                   '빌링키 삭제는 복구 tick 이 이어서 한다. 삭제 HTTP 가 나간 것까지만 본다'],
+    }
+
+
+RUNNERS = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'B1': b1, 'R1': r1, 'R2': r2, 'G1': g1, 'G2': g2}
 
 
 def run_one(name, args, jar, provenance):
