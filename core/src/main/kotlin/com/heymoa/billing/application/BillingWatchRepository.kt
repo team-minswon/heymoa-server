@@ -11,6 +11,7 @@ import java.time.Instant
  * - 수동 확인 대기: 수동 확인이 선 승인·환불, 회복 불가로 닫힌 등록, 격리된 원격 거래, 삭제 한도를 넘긴 수단
  * - 불변식 감사: DB 제약으로 못 옮긴 금전·권한 정합(contract.md 「불변식」)
  * - 상품 버전 변경 종료: 최근 기간 끝으로 끝났는데 상품 버전이 지금 설정과 다른 구독(`reason=policy_changed`)
+ * - 결과 불명(게이지만, [BillingMetrics]): UNKNOWN 승인·환불 수와 그중 가장 이른 첫 전송 시각. 알림 줄([alarm])에는 들지 않는다
  */
 data class BillingWatchCounts(
     val stalledAttempts: Long = 0,
@@ -30,8 +31,14 @@ data class BillingWatchCounts(
     /** ④ 환불 SUCCEEDED 인데 그 승인의 지급이 ACTIVE 다. */
     val refundedWithActiveGrant: Long = 0,
     val policyEndedSubscriptions: Long = 0,
+    val unknownAttempts: Long = 0,
+    val unknownRefunds: Long = 0,
+    val oldestUnknownSince: Instant? = null,
 ) {
-    val clear: Boolean get() = this == BillingWatchCounts()
+    /** ERROR 줄이 보는 건수. 결과 불명은 밀린 일(stalled)로 이미 세고, 경과 시각이 tick 마다 달라 반복 억제를 깨므로 뺀다. */
+    val alarm: BillingWatchCounts get() = copy(unknownAttempts = 0, unknownRefunds = 0, oldestUnknownSince = null)
+
+    val clear: Boolean get() = alarm == BillingWatchCounts()
 }
 
 /**

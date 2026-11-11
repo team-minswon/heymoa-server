@@ -14,7 +14,9 @@ import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.shared.application.LogContext
 import com.heymoa.shared.application.event.NotificationRequested
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.workspace.application.WorkspaceMemberRepository
 import com.heymoa.workspace.application.WorkspaceRepository
@@ -50,6 +52,7 @@ class ApplyChargeResultHandler(
     private val eventPublisher: ApplicationEventPublisher,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
+    private val metrics: BillingMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -60,10 +63,12 @@ class ApplyChargeResultHandler(
             val root = requireNotNull(subscriptions.findByIdForUpdate(ref.subscriptionId))
             val cycle = requireNotNull(cycles.findByIdForUpdate(ref.cycleId))
             val attempt = requireNotNull(attempts.findByIdForUpdate(attemptId))
-            when (result) {
-                is ChargeApproved -> approved(root, cycle, attempt, result, now)
-                is ChargeDeclined -> declined(root, cycle, attempt, result, now)
-                is ChargeUnknown, ChargeLookupResult.NotFound -> unknown(attempt, claimGeneration, now)
+            withLogContext(LogContext.WORKSPACE_ID to root.workspaceId) {
+                when (result) {
+                    is ChargeApproved -> approved(root, cycle, attempt, result, now)
+                    is ChargeDeclined -> declined(root, cycle, attempt, result, now)
+                    is ChargeUnknown, ChargeLookupResult.NotFound -> unknown(root, attempt, claimGeneration, now)
+                }
             }
         }
     }
@@ -77,18 +82,28 @@ class ApplyChargeResultHandler(
     ) {
         when (attempt.status) {
             AttemptStatus.SUCCEEDED -> {
-                if (attempt.paymentKey != result.paymentKey) contradiction(attempt, "APPROVAL_MISMATCH")
+                if (attempt.paymentKey != result.paymentKey) {
+                    // 같은 주문에 다른 결제 키의 승인이 또 왔다 — 알림이 이 문구로 읽는다(harness/rules/logging.md)
+                    log.warn(
+                        "결제 이중 승인 의심: workspaceId={}, attemptId={}, orderId={}, reason=APPROVAL_MISMATCH",
+                        root.workspaceId,
+                        attempt.id,
+                        attempt.orderId,
+                    )
+                    contradiction(root, attempt, "APPROVAL_MISMATCH")
+                }
                 return
             }
 
             AttemptStatus.FAILED -> {
-                contradiction(attempt, "APPROVED_AFTER_DECLINE")
+                contradiction(root, attempt, "APPROVED_AFTER_DECLINE")
                 return
             }
 
             else -> settle(attempt, now)
         }
         attempt.succeed(result.paymentKey, now)
+        metrics.charge(BillingMetrics.APPROVED)
         val renewal = cycle.kind == CycleKind.RENEWAL
         // 갱신은 예정 기간을 그대로 쓴다 — 늦게 성공해도 밀지 않는다. 첫 구매는 승인 시각으로 첫 기간을 잡는다
         val period = if (renewal) {
@@ -183,7 +198,7 @@ class ApplyChargeResultHandler(
         now: Instant,
     ) {
         when (attempt.status) {
-            AttemptStatus.SUCCEEDED -> contradiction(attempt, "DECLINED_AFTER_APPROVAL")
+            AttemptStatus.SUCCEEDED -> contradiction(root, attempt, "DECLINED_AFTER_APPROVAL")
 
             AttemptStatus.FAILED -> Unit
 
@@ -191,7 +206,14 @@ class ApplyChargeResultHandler(
                 settle(attempt, now)
                 attempt.fail(ReceiveBillingCallbackService.sanitize(result.code), now)
                 attempts.save(attempt)
-                log.info("결제 거절 반영 완료: attemptId={}, errorCode={}", attempt.id, attempt.errorCode)
+                metrics.charge(BillingMetrics.DECLINED)
+                log.info(
+                    "결제 거절 반영 완료: workspaceId={}, attemptId={}, orderId={}, errorCode={}",
+                    root.workspaceId,
+                    attempt.id,
+                    attempt.orderId,
+                    attempt.errorCode,
+                )
                 if (cycle.status == CycleStatus.OPEN) closeDeclined(root, cycle, now)
             }
         }
@@ -247,14 +269,18 @@ class ApplyChargeResultHandler(
         }
     }
 
-    private fun unknown(attempt: PaymentAttempt, claimGeneration: Long, now: Instant) {
+    private fun unknown(root: Subscription, attempt: PaymentAttempt, claimGeneration: Long, now: Instant) {
         if (attempt.status != AttemptStatus.PROCESSING || attempt.claimGeneration != claimGeneration) return
         attempt.markUnknown(now + properties.recheckAfter(claimGeneration), UNKNOWN_CODE)
         if (claimGeneration >= properties.recoveryClaimLimit) attempt.flagManualReview()
         attempts.save(attempt)
+        metrics.charge(BillingMetrics.UNKNOWN)
+        // manualReview=true 가 수동 확인으로 넘어간 것이다 — 알림이 이 문구로 읽는다(harness/rules/logging.md)
         log.warn(
-            "결제 승인 결과 불명: attemptId={}, attempt={}, manualReview={}",
+            "결제 승인 결과 불명: workspaceId={}, attemptId={}, orderId={}, attempt={}, manualReview={}",
+            root.workspaceId,
             attempt.id,
+            attempt.orderId,
             claimGeneration,
             attempt.requiresManualReview,
         )
@@ -272,10 +298,16 @@ class ApplyChargeResultHandler(
         }
     }
 
-    private fun contradiction(attempt: PaymentAttempt, code: String) {
+    private fun contradiction(root: Subscription, attempt: PaymentAttempt, code: String) {
         attempt.flagManualReview(code)
         attempts.save(attempt)
-        log.warn("결제 결과 모순 격리: attemptId={}, reason={}", attempt.id, code)
+        log.warn(
+            "결제 결과 모순 격리: workspaceId={}, attemptId={}, orderId={}, reason={}",
+            root.workspaceId,
+            attempt.id,
+            attempt.orderId,
+            code,
+        )
     }
 
     companion object {

@@ -1,5 +1,6 @@
 package com.heymoa.billing.presentation.scheduler
 
+import com.heymoa.billing.application.BillingMetrics
 import com.heymoa.billing.application.RecoverBillingTickService
 import com.heymoa.billing.application.RunBillingRenewalTickService
 import com.heymoa.billing.application.RunBillingTickService
@@ -19,6 +20,7 @@ class BillingTickScheduler(
     private val runBillingTickService: RunBillingTickService,
     private val recoverBillingTickService: RecoverBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
+    private val metrics: BillingMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -36,6 +38,7 @@ class BillingTickScheduler(
     fun execute() {
         runCatching { runBillingTickService() }
             .onSuccess { lastExecuteFailure = null }
+            .also { metrics.tick(BillingMetrics.TICK_EXECUTE, it.isSuccess) }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastExecuteFailure) log.warn("결제 실행 tick 실패: exception={}", type)
@@ -47,6 +50,7 @@ class BillingTickScheduler(
     fun recover() {
         runCatching { recoverBillingTickService() }
             .onSuccess { lastRecoverFailure = null }
+            .also { metrics.tick(BillingMetrics.TICK_RECOVER, it.isSuccess) }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastRecoverFailure) log.warn("결제 복구 tick 실패: exception={}", type)
@@ -58,6 +62,7 @@ class BillingTickScheduler(
     fun renew() {
         runCatching { runBillingRenewalTickService() }
             .onSuccess { lastRenewFailure = null }
+            .also { metrics.tick(BillingMetrics.TICK_RENEW, it.isSuccess) }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastRenewFailure) log.warn("결제 갱신 tick 실패: exception={}", type)

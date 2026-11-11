@@ -73,6 +73,7 @@ class ClassifyRemoteTransactionsHandler(
         val flag = classification.status == QUARANTINED && classification.reason != UNSUPPORTED_STATUS
         val link = attempt?.first?.let { AttemptLink(requireNotNull(it.id), it.subscriptionId, it.contractId) }
         if (flag && link != null) flagManualReview(link)
+        if (classification.reason == KEY_MISMATCH) doubleApproval(id, tx, requireNotNull(attempt).first)
         repository.classify(id, classification.copy(attempt = link), clock.instant())
         val level = if (classification.status == QUARANTINED) Level.WARN else Level.INFO
         log.atLevel(level).log(
@@ -131,6 +132,20 @@ class ClassifyRemoteTransactionsHandler(
         if (attempt.requiresManualReview) return
         attempt.flagManualReview()
         attempts.save(attempt)
+    }
+
+    /** 같은 주문에 우리 승인과 다른 결제 키의 승인(DONE)이 PG 목록에 있다. 알림이 이 문구로 읽는다(harness/rules/logging.md). */
+    private fun doubleApproval(remoteTransactionId: String, tx: RemoteTransaction, attempt: PaymentAttempt) {
+        val sameOrder = tx.orderId == attempt.orderId
+        if (tx.status != APPROVED || attempt.status != AttemptStatus.SUCCEEDED || !sameOrder) return
+        if (tx.paymentKey == attempt.paymentKey) return
+        log.warn(
+            "결제 이중 승인 의심: workspaceId={}, attemptId={}, orderId={}, reason=KEY_MISMATCH, remoteTransactionId={}",
+            subscriptions.findById(attempt.subscriptionId)?.workspaceId,
+            attempt.id,
+            attempt.orderId,
+            remoteTransactionId,
+        )
     }
 
     private fun quarantine(reason: RemoteTransactionReason) = Classification(QUARANTINED, reason)

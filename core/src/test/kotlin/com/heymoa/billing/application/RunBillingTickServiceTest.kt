@@ -1,6 +1,7 @@
 package com.heymoa.billing.application
 
 import com.heymoa.shared.infra.BillingProperties
+import com.heymoa.support.metrics.MeterCapture
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.confirmVerified
@@ -54,6 +55,32 @@ class RunBillingTickServiceTest :
                 tick() shouldBe 0
 
                 confirmVerified(setups, attempts, refunds, keyDeletion, expire, watch)
+            }
+
+            it("결제 게이지를 읽어도 결제 표를 읽지 않고 0 이다") {
+                val repository = mockk<BillingWatchRepository>()
+                val metrics = BillingMetrics(Clock.systemUTC())
+                val tick = RecoverBillingTickService(
+                    mockk(),
+                    mockk(),
+                    mockk(),
+                    mockk(),
+                    mockk(),
+                    mockk(),
+                    mockk(),
+                    mockk(),
+                    WatchBillingHandler(repository, BillingProperties(), metrics),
+                    BillingProperties(enforcedWorkspaceIds = emptySet()),
+                    Clock.systemUTC(),
+                )
+
+                MeterCapture().use { meters ->
+                    tick() shouldBe 0
+                    meters.gauge(BillingMetrics.UNKNOWN_COUNT, "kind", "attempt") shouldBe 0.0
+                    meters.gauge(BillingMetrics.UNKNOWN_OLDEST_AGE) shouldBe 0.0
+                    meters.gauge(BillingMetrics.MANUAL_REVIEW_COUNT, "kind", "refund") shouldBe 0.0
+                }
+                confirmVerified(repository)
             }
         }
     })

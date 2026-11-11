@@ -1,5 +1,6 @@
 package com.heymoa.billing.presentation.scheduler
 
+import com.heymoa.billing.application.BillingMetrics
 import com.heymoa.billing.application.CollectTransactionsService
 import com.heymoa.billing.application.RunTransactionCollectionTickService
 import com.heymoa.shared.infra.BILLING_COLLECT_SCHEDULER
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component
 class BillingCollectionScheduler(
     private val collectTransactionsService: CollectTransactionsService,
     private val runTransactionCollectionTickService: RunTransactionCollectionTickService,
+    private val metrics: BillingMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -31,6 +33,7 @@ class BillingCollectionScheduler(
     fun collect() {
         // 다음 회차가 같은 기간을 처음부터 다시 읽는다
         runCatching { collectTransactionsService() }
+            .also { metrics.tick(BillingMetrics.TICK_COLLECT, it.isSuccess) }
             .onFailure { log.warn("거래 수집 실패: exception={}", it.javaClass.simpleName) }
     }
 
@@ -38,6 +41,7 @@ class BillingCollectionScheduler(
     fun apply() {
         runCatching { runTransactionCollectionTickService() }
             .onSuccess { lastFailure = null }
+            .also { metrics.tick(BillingMetrics.TICK_APPLY, it.isSuccess) }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastFailure) log.warn("거래 수집 tick 실패: exception={}", type)

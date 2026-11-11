@@ -10,6 +10,8 @@ import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -36,6 +38,7 @@ class ApplyRefundResultHandler(
     private val keyDeletion: BillingKeyDeletionHandler,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
+    private val metrics: BillingMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -47,10 +50,12 @@ class ApplyRefundResultHandler(
             val root = requireNotNull(subscriptions.findByIdForUpdate(ref.subscriptionId))
             val cycle = requireNotNull(cycles.findByIdForUpdate(cycleId))
             val refund = requireNotNull(refunds.findByIdForUpdate(refundId))
-            when (result) {
-                is CancelCompleted -> completed(root, cycle, refund, result, now)
-                is CancelRejected -> rejected(refund, result, now)
-                is CancelUnknown, CancelLookupResult.NotFound -> unknown(refund, claimGeneration, now)
+            withLogContext(LogContext.WORKSPACE_ID to root.workspaceId) {
+                when (result) {
+                    is CancelCompleted -> completed(root, cycle, refund, result, now)
+                    is CancelRejected -> rejected(root, refund, result, now)
+                    is CancelUnknown, CancelLookupResult.NotFound -> unknown(root, refund, claimGeneration, now)
+                }
             }
         }
     }
@@ -58,12 +63,12 @@ class ApplyRefundResultHandler(
     private fun completed(root: Subscription, cycle: Cycle, refund: Refund, result: CancelCompleted, now: Instant) {
         when (refund.status) {
             RefundStatus.SUCCEEDED -> {
-                if (refund.remoteTransactionKey != result.transactionKey) contradiction(refund, "CANCEL_MISMATCH")
+                if (refund.remoteTransactionKey != result.transactionKey) contradiction(root, refund, "CANCEL_MISMATCH")
                 return
             }
 
             RefundStatus.FAILED -> {
-                contradiction(refund, "CANCELED_AFTER_REJECT")
+                contradiction(root, refund, "CANCELED_AFTER_REJECT")
                 return
             }
 
@@ -92,11 +97,15 @@ class ApplyRefundResultHandler(
             }
             keyDeletion.request(requireNotNull(root.id), "refunded", now)
         }
+        metrics.refund(BillingMetrics.SUCCEEDED)
         log.info(
-            "결제 환불 반영 완료: subscriptionId={}, refundId={}, attemptId={}, origin={}, grantRevoked={}, rootEnded={}",
+            "결제 환불 반영 완료: workspaceId={}, subscriptionId={}, refundId={}, attemptId={}, orderId={}, origin={}, " +
+                "grantRevoked={}, rootEnded={}",
+            root.workspaceId,
             root.id,
             refund.id,
             refund.paymentAttemptId,
+            orderIdOf(refund),
             refund.origin,
             grant != null,
             ended,
@@ -109,9 +118,9 @@ class ApplyRefundResultHandler(
             ?.let { grants.save(it.apply { revoke(now) }) }
     }
 
-    private fun rejected(refund: Refund, result: CancelRejected, now: Instant) {
+    private fun rejected(root: Subscription, refund: Refund, result: CancelRejected, now: Instant) {
         when (refund.status) {
-            RefundStatus.SUCCEEDED -> contradiction(refund, "REJECTED_AFTER_CANCEL")
+            RefundStatus.SUCCEEDED -> contradiction(root, refund, "REJECTED_AFTER_CANCEL")
 
             RefundStatus.FAILED -> Unit
 
@@ -119,19 +128,33 @@ class ApplyRefundResultHandler(
                 claimIfNeeded(refund, now)
                 refund.reject(ReceiveBillingCallbackService.sanitize(result.code), now)
                 refunds.save(refund)
-                log.warn("결제 환불 거절 격리: refundId={}, errorCode={}", refund.id, refund.errorCode)
+                metrics.refund(BillingMetrics.REJECTED)
+                // 알림이 이 문구로 읽는다(harness/rules/logging.md)
+                log.warn(
+                    "결제 환불 거절 격리: workspaceId={}, refundId={}, attemptId={}, orderId={}, errorCode={}",
+                    root.workspaceId,
+                    refund.id,
+                    refund.paymentAttemptId,
+                    orderIdOf(refund),
+                    refund.errorCode,
+                )
             }
         }
     }
 
-    private fun unknown(refund: Refund, claimGeneration: Long, now: Instant) {
+    private fun unknown(root: Subscription, refund: Refund, claimGeneration: Long, now: Instant) {
         if (refund.status != RefundStatus.PROCESSING || refund.claimGeneration != claimGeneration) return
         refund.markUnknown(now + properties.recheckAfter(claimGeneration), UNKNOWN_CODE)
         if (claimGeneration >= properties.recoveryClaimLimit) refund.flagManualReview()
         refunds.save(refund)
+        metrics.refund(BillingMetrics.UNKNOWN)
+        // 알림이 이 문구로 읽는다(harness/rules/logging.md)
         log.warn(
-            "결제 환불 결과 불명: refundId={}, attempt={}, manualReview={}",
+            "결제 환불 결과 불명: workspaceId={}, refundId={}, attemptId={}, orderId={}, attempt={}, manualReview={}",
+            root.workspaceId,
             refund.id,
+            refund.paymentAttemptId,
+            orderIdOf(refund),
             claimGeneration,
             refund.requiresManualReview,
         )
@@ -142,11 +165,21 @@ class ApplyRefundResultHandler(
         if (refund.status != RefundStatus.PROCESSING) refund.claim(now + properties.lease)
     }
 
-    private fun contradiction(refund: Refund, code: String) {
+    private fun contradiction(root: Subscription, refund: Refund, code: String) {
         refund.flagManualReview(code)
         refunds.save(refund)
-        log.warn("결제 환불 결과 모순 격리: refundId={}, reason={}", refund.id, code)
+        log.warn(
+            "결제 환불 결과 모순 격리: workspaceId={}, refundId={}, attemptId={}, orderId={}, reason={}",
+            root.workspaceId,
+            refund.id,
+            refund.paymentAttemptId,
+            orderIdOf(refund),
+            code,
+        )
     }
+
+    // 로그 줄에만 쓴다. 원 승인은 환불보다 먼저 있고 지워지지 않는다
+    private fun orderIdOf(refund: Refund): String? = attempts.findById(refund.paymentAttemptId)?.orderId
 
     companion object {
         private const val UNKNOWN_CODE = "PG_RESULT_UNKNOWN"

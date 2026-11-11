@@ -48,6 +48,9 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
                 activeWithoutGrant = rs.getLong("active_without_grant"),
                 refundedWithActiveGrant = rs.getLong("refunded_with_active_grant"),
                 policyEndedSubscriptions = rs.getLong("policy_ended"),
+                unknownAttempts = rs.getLong("unknown_attempts"),
+                unknownRefunds = rs.getLong("unknown_refunds"),
+                oldestUnknownSince = rs.getTimestamp("oldest_unknown_at")?.toInstant(),
             )
         },
     )
@@ -148,7 +151,14 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
                 WHERE r.status = 'SUCCEEDED' AND g.status = 'ACTIVE') AS refunded_with_active_grant,
               (SELECT count(*) FROM billing_subscriptions s
                 WHERE s.status = 'ENDED' AND s.closed_reason = 'EXPIRED' AND s.updated_at >= :policyEndedSince
-                  AND s.policy_version IS DISTINCT FROM :policyVersion) AS policy_ended
+                  AND s.policy_version IS DISTINCT FROM :policyVersion) AS policy_ended,
+              (SELECT count(*) FROM billing_payment_attempts WHERE status = 'UNKNOWN') AS unknown_attempts,
+              (SELECT count(*) FROM billing_refunds WHERE status = 'UNKNOWN') AS unknown_refunds,
+              (SELECT min(t) FROM (
+                 SELECT coalesce(first_dispatched_at, created_at) AS t FROM billing_payment_attempts WHERE status = 'UNKNOWN'
+                 UNION ALL
+                 SELECT coalesce(first_dispatched_at, created_at) FROM billing_refunds WHERE status = 'UNKNOWN'
+               ) u) AS oldest_unknown_at
         """.trimIndent()
     }
 }

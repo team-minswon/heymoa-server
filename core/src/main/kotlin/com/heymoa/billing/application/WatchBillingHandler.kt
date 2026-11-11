@@ -11,7 +11,11 @@ import java.time.Instant
  * 건수가 바뀌면 바로 다시 남긴다. 모두 0 이 되면 기억을 지워 다시 생기면 바로 알린다.
  */
 @Component
-class WatchBillingHandler(private val repository: BillingWatchRepository, private val properties: BillingProperties) {
+class WatchBillingHandler(
+    private val repository: BillingWatchRepository,
+    private val properties: BillingProperties,
+    private val metrics: BillingMetrics,
+) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Volatile
@@ -20,12 +24,14 @@ class WatchBillingHandler(private val repository: BillingWatchRepository, privat
     /** ERROR 를 남겼으면 true. */
     fun watch(now: Instant): Boolean {
         val watch = properties.watch
-        val counts = repository.count(
+        val watched = repository.count(
             now,
             now - watch.staleAfter,
             now - watch.policyEndedWithin,
             properties.plan.policyVersion,
         )
+        metrics.watched(watched)
+        val counts = watched.alarm
         if (counts.clear) {
             last = null
             return false

@@ -197,4 +197,6 @@ retry | RequestMeetingAnalysisOnMeetingSettled | TranscriptAnalysisRunCompletedE
 retry | TranscriptAnalysisPublishScheduler | TranscriptAnalysisRunCompletedEvent | SCHEDULED:TranscriptAnalysisPublishScheduler#tick
 publish | WorkspaceDeletionHandler#begin | WorkspaceMembershipEndedEvent | tx=ANNOT
 afterCommit | WithdrawAccountService#invoke | tx=ANNOT
+afterCommit | BillingMetrics#charge | tx=UNDECLARED(헬퍼 계약 - 결과 handler 의 TransactionTemplate 안이면 커밋 뒤 롤백이면 안 돔, 지표라 되돌릴 것이 없음)
+afterCommit | BillingMetrics#refund | tx=UNDECLARED(헬퍼 계약 - 결과 handler 의 TransactionTemplate 안이면 커밋 뒤 롤백이면 안 돔, 지표라 되돌릴 것이 없음)
 publish | WithdrawFromWorkspaceHandler#leave | WorkspaceMembershipEndedEvent | tx=UNDECLARED(private 이고 호출자 apply 가 @Transactional(MANDATORY). 탈퇴 트랜잭션 안에서 SYNC 리스너(위임·연동 회수)가 돈다)
