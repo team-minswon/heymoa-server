@@ -28,7 +28,7 @@ class WatchBillingIT(
     private val watchRepository: BillingWatchRepository,
     private val runBillingTickService: RunBillingTickService,
     private val requestBillingRefundService: RequestBillingRefundService,
-    private val createScan: CreateTransactionScanService,
+    private val collectTransactions: CollectTransactionsService,
     private val collectionTick: RunTransactionCollectionTickService,
     private val subscriptions: SubscriptionRepository,
     private val attempts: PaymentAttemptRepository,
@@ -104,7 +104,7 @@ class WatchBillingIT(
         jdbcTemplate.update("UPDATE billing_setups SET status = 'ISSUE_UNRECOVERABLE' WHERE id = ?", setupId)
         // 우리 시도에 이어지지 않는 목록 거래는 UNMATCHED 로 격리된다
         source.add("t1", Instant.now() - Duration.ofMinutes(30), paymentKey = "pay-none", orderId = "order-none")
-        createScan(BillingProvider.FAKE, Instant.now() - Duration.ofHours(1), Instant.now())
+        collectTransactions()
         collectionTick()
 
         val counts = counts()

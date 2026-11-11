@@ -26,7 +26,7 @@ import java.time.Instant
  */
 class ClassifyRemoteTransactionsHandlerIT(
     private val runBillingTickService: RunBillingTickService,
-    private val createScan: CreateTransactionScanService,
+    private val collectTransactions: CollectTransactionsService,
     private val collectionTick: RunTransactionCollectionTickService,
     private val subscriptions: SubscriptionRepository,
     private val attempts: PaymentAttemptRepository,
@@ -181,8 +181,7 @@ class ClassifyRemoteTransactionsHandlerIT(
     private fun recent(): Instant = Instant.now() - Duration.ofMinutes(30)
 
     private fun collect() {
-        val now = Instant.now()
-        createScan(BillingProvider.FAKE, now - Duration.ofHours(1), now)
+        collectTransactions()
         collectionTick()
     }
 }

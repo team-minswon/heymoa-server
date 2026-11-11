@@ -5,7 +5,7 @@
 -- `workspace_id`·사용자 id 는 최소 보존용 논리 참조다. billing 안의 FK 는 모두 ON DELETE RESTRICT 다.
 -- 「같은 root·같은 계약」은 복합 FK 로 강제한다 — 부모 쪽에 (id, subscription_id[, contract_id]) UNIQUE 를 두고 자식이 그 조합을 참조한다.
 -- 상태는 문자열 + CHECK 다. 값은 core `billing/domain/BillingStatuses.kt` 와 같다.
--- 환불·webhook inbox·거래 scan/staging·사용량 표는 이후 단계에서 만든다.
+-- 환불·webhook inbox·거래 staging·사용량 표는 이후 단계에서 만든다.
 
 CREATE TABLE billing_subscriptions
 (

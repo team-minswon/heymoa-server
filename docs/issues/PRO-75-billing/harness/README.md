@@ -22,6 +22,11 @@ bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변�
 | A4 재전송 기한 밖 재개 | 기한 2s, charge 유실 + find 500 두 번 | 승인 HTTP 1(재전송 0), 조회 3, 최종 SUCCEEDED |
 | A5 보상 환불 | charge HOLD 동안 결제자 나가기 → release | attempt SUCCEEDED·지급 0·COMPENSATION 환불 SUCCEEDED·승인 1·취소 1·구독 FREE |
 | B1 같은 명령 중복 | 같은 requestKey 로 setup 생성 10 동시 + complete 10 동시 | setup·cycle·attempt 1, 승인 1, 발급 1 |
+| R1 대사가 복구를 이어받음 | charge 유실 + find 500 두 번(복구 한도 3 → 수동 확인), 그때까지 거래 목록 500 → 풂 | 대사가 확정: 승인 HTTP 1·승인 효과 1·PAID 지급 1, 원격 행 `APPLIED/EFFECT_APPLIED` |
+| R2 외부 전액 취소 | fake `/_admin/external-cancel` 로 우리 서버를 거치지 않은 취소 | 우리 취소 HTTP 0·취소 효과 1·활성 PAID 지급 0·구독 ENDED/REFUNDED·RECONCILIATION 환불 |
+
+R1·R2 는 `billing.collection.interval=PT1S`(첫 회 `initial-delay=PT1S`, 분류·적용 `apply-interval=PT1S`)로 **앱이 스스로** 거래를 수집합니다.
+운영 기본은 하루 한 번(첫 회 5분 뒤)이고, A·B 시나리오는 그 기본값이라 실행 중에 수집이 돌지 않습니다(실행이 5분 안에 끝나면).
 
 `manifest.json`: **실행 시작 때 고정한** 코드 SHA(`codeSha`)·작업 트리 dirty·실제 argv·`skipBuild`·실행한 jar 복사본의 SHA-256(`jarSha256`),
 runId·주입·예상·실제(DB 요약, fake 장부의 **HTTP 요청 수**와 **금전 효과 수**를 따로)·판정·`reachedTarget`·

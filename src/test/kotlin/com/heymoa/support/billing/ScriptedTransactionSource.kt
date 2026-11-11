@@ -9,7 +9,6 @@ import com.heymoa.shared.domain.BillingProvider
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.transaction.support.TransactionSynchronizationManager
-import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -30,20 +29,12 @@ class ScriptedTransactionSource : BillingTransactionListPort {
     override var merchantScope: ProviderScope? = ScriptedBillingProvider.SCOPE
 
     @Volatile
-    override var requestContractVersion: String = CONTRACT_VERSION
-
-    @Volatile
-    var lookback: Duration? = null
-
-    @Volatile
     var beforeList: (ListTransactionsRequest) -> Unit = {}
 
     val ledger = CopyOnWriteArrayList<RemoteTransaction>()
     val nextResults = ConcurrentLinkedQueue<TransactionPageResult>()
     val listRequests = AtomicInteger()
     private val callsInTransaction = CopyOnWriteArrayList<String>()
-
-    override fun lookback(scope: ProviderScope): Duration? = lookback
 
     override fun listTransactions(request: ListTransactionsRequest): TransactionPageResult {
         if (TransactionSynchronizationManager.isActualTransactionActive()) callsInTransaction += "listTransactions"
@@ -89,17 +80,11 @@ class ScriptedTransactionSource : BillingTransactionListPort {
 
     fun reset() {
         merchantScope = ScriptedBillingProvider.SCOPE
-        requestContractVersion = CONTRACT_VERSION
-        lookback = null
         beforeList = {}
         ledger.clear()
         nextResults.clear()
         listRequests.set(0)
         callsInTransaction.clear()
-    }
-
-    companion object {
-        const val CONTRACT_VERSION = "fake-transactions-v1"
     }
 }
 

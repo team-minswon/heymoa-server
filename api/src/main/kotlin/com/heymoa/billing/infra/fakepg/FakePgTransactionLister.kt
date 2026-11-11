@@ -22,7 +22,6 @@ import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.net.SocketTimeoutException
-import java.time.Duration
 import java.time.OffsetDateTime
 
 /**
@@ -30,7 +29,7 @@ import java.time.OffsetDateTime
  * 거래 목록 어댑터(APP-1561). 결제 어댑터 [FakePgBillingProvider] 와 같은 접속 설정·상점을 쓴다.
  *
  * fake 는 끝 표시 없이 배열만 주므로 **빈 배열이 「더 없음」** 이다. 짧은 페이지는 끝이 아니다(다음 페이지가 비어야 끝난다).
- * 원소 하나라도 필드가 빠졌거나 형식이 다르면 페이지 전체를 못 읽은 것으로 본다(일부만 저장하면 cursor 가 그 뒤로 건너뛴다).
+ * 원소 하나라도 필드가 빠졌거나 형식이 다르면 페이지 전체를 못 읽은 것으로 본다(일부만 저장하면 나머지를 이번 회차에 놓친다).
  * 로그에는 상태 코드·건수만 남기고 거래 내용은 남기지 않는다.
  */
 @Component
@@ -57,9 +56,6 @@ class FakePgTransactionLister(
     override val provider = BillingProvider.FAKE
 
     override val merchantScope = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, properties.merchantId)
-
-    // fake 는 조회 기간 제한이 없다. 토스 테스트 상점의 3일 제한 같은 coverage gap 은 시험 대역이 재현한다
-    override fun lookback(scope: ProviderScope): Duration? = null
 
     override fun listTransactions(request: ListTransactionsRequest): TransactionPageResult {
         if (request.scope != merchantScope) {

@@ -42,7 +42,7 @@ class ApplyRemoteTransactionsHandlerIT(
     private val recoverBillingTickService: RecoverBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
     private val requestBillingRefundService: RequestBillingRefundService,
-    private val createScan: CreateTransactionScanService,
+    private val collectTransactions: CollectTransactionsService,
     private val collectionTick: RunTransactionCollectionTickService,
     private val subscriptions: SubscriptionRepository,
     private val attempts: PaymentAttemptRepository,
@@ -414,8 +414,7 @@ class ApplyRemoteTransactionsHandlerIT(
     private fun recent(): Instant = Instant.now() - Duration.ofMinutes(30)
 
     private fun collect() {
-        val now = Instant.now()
-        createScan(BillingProvider.FAKE, now - Duration.ofHours(1), now)
+        collectTransactions()
         collectionTick()
     }
 }

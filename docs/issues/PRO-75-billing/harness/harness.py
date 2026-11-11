@@ -46,10 +46,9 @@ AGREEMENT_VERSION = 'BILLING_TEST_V1'
 WORKSPACE_NAME = '결제하네스'
 CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'R1', 'R2']
-# 앱 fake 어댑터가 선언하는 상점(billing.fake.merchant-id 기본값). fake 서버 장부의 FAKE_MID 와 다른 이름이다
-APP_MID = 'heymoa-fake'
-# FakePgTransactionLister.requestContractVersion
-TRANSACTIONS_CONTRACT = 'fake-transactions-v1'
+# 앱이 스스로 거래를 수집하게 하는 짧은 간격(운영 기본은 하루, 첫 회 5분 뒤). 분류·적용 tick 도 짧게 둔다
+COLLECT_ARGS = ['--billing.collection.interval=PT1S', '--billing.collection.initial-delay=PT1S',
+                '--billing.collection.apply-interval=PT1S']
 
 
 def tsid():
@@ -554,35 +553,8 @@ def parallel(n, fn):
     return results
 
 
-def utc_floor(offset_s=0):
-    """초 단위로 자른 지금(UTC) + offset. Kotlin Instant.toString 과 같은 꼴로 쓰려고 초 아래를 버린다."""
-    return datetime.fromtimestamp(int(time.time()) + offset_s, timezone.utc)
-
-
-def iso(dt):
-    return dt.strftime('%Y-%m-%dT%H:%M:%SZ')
-
-
-def create_scan(run, window_start, window_end, page_limit=100):
-    """거래 수집 scan 을 psql 로 넣는다. 앱에 scan 을 만드는 외부 진입점이 없어(내부 명령 CreateTransactionScanService 뿐,
-    운영자 명령은 APP-1576) 그 서비스가 만드는 것과 같은 행을 만든다. 조회 조건 지문은 TransactionQuery.fingerprint 와 같은 식이다
-    (다르면 수집이 QUERY_FINGERPRINT_MISMATCH 로 멈춰 드러난다). fake 는 lookback 이 없어 coverage_start = window_start."""
-    ws, we = iso(window_start), iso(window_end)
-    fp = hashlib.sha256('|'.join(['FAKE', 'TEST', APP_MID, ws, we, str(page_limit), TRANSACTIONS_CONTRACT]).encode()).hexdigest()
-    scan_id = tsid()
-    run.sql("INSERT INTO billing_transaction_scans (id, provider, mode, merchant_id, window_start, window_end, coverage_start, "
-            "page_limit, request_contract_version, query_fingerprint, page_number, fetched_count, inserted_count, status, "
-            "claim_generation, next_attempt_at, created_at, updated_at) "
-            f"VALUES ('{scan_id}', 'FAKE', 'TEST', '{APP_MID}', '{ws}', '{we}', '{ws}', {page_limit}, '{TRANSACTIONS_CONTRACT}', "
-            f"'{fp}', 0, 0, 0, 'PENDING', 0, now(), now(), now())")
-    run.mark('scan_created', windowStart=ws, windowEnd=we)
-    return scan_id
-
-
 def reconciliation_rows(run):
     return {
-        'scans': [dict(zip(['status', 'errorCode', 'fetched', 'inserted'], r)) for r in run.sql(
-            "SELECT status, coalesce(error_code, ''), fetched_count, inserted_count FROM billing_transaction_scans")],
         'staged': [dict(zip(['remoteStatus', 'status', 'reason', 'applyCode', 'claims'], r)) for r in run.sql(
             "SELECT remote_status, status, coalesce(reason, ''), coalesce(apply_code, ''), claim_generation "
             "FROM billing_remote_transactions ORDER BY occurred_at, remote_record_key")],
@@ -593,11 +565,12 @@ def r1(run):
     # 조회 두 번(복구 세대 2·3)이 500 으로 실패하면 세대 3 에서 수동 확인이 서고 다음 조회는 3s×3 뒤다. 그 틈에 대사가 확정해야 한다
     run.app_args = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT3S', '--billing.tick.execute-interval=PT1S',
                     '--billing.tick.recover-interval=PT1S', '--billing.fake.mutation-retry-window=PT1S',
-                    '--billing.recovery-claim-limit=3', '--billing.collection.interval=PT1S',
-                    '--billing.collection.apply-retry-after=PT1S']
+                    '--billing.recovery-claim-limit=3', '--billing.collection.apply-retry-after=PT1S'] + COLLECT_ARGS
     run.start_app()
     run.seed()
-    window_start = utc_floor(-60)
+    # 앱이 1초마다 스스로 수집한다. 복구가 멈추기(수동 확인) 전에 대사가 먼저 확정하면 이 시나리오가 보려는 「복구가 못 한 것을 대사가
+    # 한다」가 아니게 되므로, 그때까지 fake 의 거래 목록을 500 으로 막는다(대사 목록 장애). 수집은 매번 그 회차를 멈추고 다음 회차에 다시 읽는다
+    run.fault(op='transactions', mode='FAIL_BEFORE_EFFECT_500', match={}, times=100000)
     run.fault(op='charge', mode='DROP_RESPONSE_AFTER_EFFECT', match={}, times=1)
     run.fault(op='find', mode='FAIL_BEFORE_EFFECT_500', match={}, times=2)
     run.purchase()
@@ -605,9 +578,10 @@ def r1(run):
     stalled = run.attempt_rows()[-1]
     finds_at_stall = run.ledger()['httpRequests']['find']
     run.mark('recovery_stalled', status=stalled['status'], claimGeneration=stalled['claimGeneration'], findHttp=finds_at_stall)
-    # 주입한 조회 장애 두 번은 복구가 다 썼다(장애 해제). 대사를 돌린다
-    time.sleep(1.1)
-    create_scan(run, window_start, utc_floor())
+    # 주입한 조회 장애 두 번은 복구가 다 썼다. 남은 것은 거래 목록 장애뿐이라 모두 풀면 다음 수집 회차가 읽는다
+    status, _, _ = run.fake_admin('DELETE', '/_admin/faults')
+    assert status == 200, status
+    run.mark('transactions_fault_cleared')
     seen = run.wait_attempt('SUCCEEDED', seconds=30)
     time.sleep(2)  # 늦은 중복 반영이 없는지 tick 몇 번을 더 본다
     led, db, recon = run.ledger(), run.db_summary(), reconciliation_rows(run)
@@ -620,7 +594,7 @@ def r1(run):
                               {'op': 'find', 'mode': 'FAIL_BEFORE_EFFECT_500', 'times': 2}],
                    'config': {'billing.recovery-claim-limit': 3, 'billing.unknown-recheck': 'PT3S',
                               'billing.fake.mutation-retry-window': 'PT1S'},
-                   'reconciliation': 'scan 행을 psql 로 넣음(외부 진입점 없음)'},
+                   'reconciliation': '앱이 스스로 수집(billing.collection.interval=PT1S). 수동 확인까지 거래 목록을 500 으로 막았다가 풂'},
         'expected': {'chargeHttp': 1, 'approvals': 1, 'paidGrants': 1, 'final': 'SUCCEEDED',
                      'confirmedBy': 'reconciliation(APPLIED/EFFECT_APPLIED)'},
         'actual': {'atStall': stalled, 'findHttpAtStall': finds_at_stall, 'attemptStatusSeen': seen,
@@ -633,15 +607,14 @@ def r1(run):
         'limits': ['일반 복구는 수동 확인을 세운 뒤에도 backoff(unknown-recheck × 세대) 로 조회를 계속한다. 「복구가 멈춘 상태」는 '
                    '수동 확인 표시와 다음 조회까지의 틈(9s)으로 근사했다. 대사가 확정하지 못하고 복구가 먼저 확정하면 '
                    'applyCode=ALREADY_SETTLED 가 되고 verdict=inconclusive 다',
-                   'scan 은 운영자 명령(APP-1576) 대신 psql 로 넣었다'],
+                   '수동 확인 전까지 거래 목록을 막은 것은 하네스의 장애 주입이다. 운영에서는 수집이 하루 한 번이라 그 틈이 저절로 생긴다'],
     }
 
 
 def r2(run):
-    run.app_args = COMMON_ARGS + ['--billing.collection.interval=PT1S']
+    run.app_args = COMMON_ARGS + COLLECT_ARGS
     run.start_app()
     run.seed()
-    window_start = utc_floor(-60)
     run.purchase()
     run.wait_attempt('SUCCEEDED')
     payment_key = run.scalar('SELECT payment_key FROM billing_payment_attempts')
@@ -649,8 +622,6 @@ def r2(run):
                                   {'merchantId': FAKE_MID, 'paymentKey': payment_key, 'reason': 'merchant-console'})
     assert status == 200, status
     run.mark('external_cancel')
-    time.sleep(1.1)
-    create_scan(run, window_start, utc_floor())
     run.wait(lambda: run.scalar('SELECT status FROM billing_subscriptions') == 'ENDED', 30, '구독 종료')
     run.mark('subscription_ended')
     time.sleep(2)
@@ -658,7 +629,7 @@ def r2(run):
     cancel_rows = [s for s in recon['staged'] if s['remoteStatus'] == 'CANCELED']
     return {
         'inputs': {'action': 'fake PG /_admin/external-cancel 로 우리 서버를 거치지 않은 전액 취소',
-                   'reconciliation': 'scan 행을 psql 로 넣음(외부 진입점 없음)'},
+                   'reconciliation': '앱이 스스로 수집(billing.collection.interval=PT1S)'},
         'expected': {'cancelHttpFromServer': 0, 'cancels': 1, 'activePaidGrants': 0, 'subscription': ['ENDED', 'REFUNDED'],
                      'refunds': [['RECONCILIATION', 'SUCCEEDED']]},
         'actual': {'fakePg': http_and_effects(led), 'db': db, 'reconciliation': recon},
@@ -669,8 +640,7 @@ def r2(run):
                          ['ENDED', 'REFUNDED']),
                    check('refunds', [[r['origin'], r['status']] for r in db['refunds']], [['RECONCILIATION', 'SUCCEEDED']]),
                    check('취소 행 적용', [[s['status'], s['applyCode']] for s in cancel_rows], [['APPLIED', 'EFFECT_APPLIED']])],
-        'limits': ['scan 은 운영자 명령(APP-1576) 대신 psql 로 넣었다',
-                   '외부 취소는 fake 관리 경로가 만든다(토스 상점 화면 취소를 증명하지 않는다)'],
+        'limits': ['외부 취소는 fake 관리 경로가 만든다(토스 상점 화면 취소를 증명하지 않는다)'],
     }
 
 

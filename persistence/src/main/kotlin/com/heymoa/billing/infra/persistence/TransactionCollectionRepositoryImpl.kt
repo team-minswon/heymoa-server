@@ -4,20 +4,15 @@ import com.heymoa.billing.application.ApplyClaim
 import com.heymoa.billing.application.ApplyOutcome
 import com.heymoa.billing.application.AttemptLink
 import com.heymoa.billing.application.Classification
-import com.heymoa.billing.application.ScanUpdate
 import com.heymoa.billing.application.StagedTransaction
 import com.heymoa.billing.application.TransactionCollectionRepository
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.RemoteTransaction
 import com.heymoa.billing.domain.RemoteTransactionReason
 import com.heymoa.billing.domain.RemoteTransactionStatus
-import com.heymoa.billing.domain.ScanStatus
-import com.heymoa.billing.domain.TransactionQuery
-import com.heymoa.billing.domain.TransactionScan
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
 import io.hypersistence.tsid.TSID
-import org.springframework.jdbc.core.RowMapper
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
@@ -27,53 +22,20 @@ import java.sql.Timestamp
 import java.time.Instant
 
 /**
- * 거래 수집 저장소(APP-1561). 두 표는 조건부 갱신·`ON CONFLICT`·`SKIP LOCKED` 만으로 쓰여 엔티티 없이 JDBC 로 둔다(녹음 사용량 저장소와 같다).
+ * 거래 수집 저장소(APP-1561). staging 표는 조건부 갱신·`ON CONFLICT`·`SKIP LOCKED` 만으로 쓰여 엔티티 없이 JDBC 로 둔다(녹음 사용량 저장소와 같다).
  * 결제 표(시도·환불)는 연결 조회로 읽기만 한다.
  */
 @Repository
 class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
     TransactionCollectionRepository {
-    override fun createScan(
-        query: TransactionQuery,
-        windowStart: Instant,
-        status: ScanStatus,
-        now: Instant,
-    ): TransactionScan {
-        val id = TSID.Factory.getTsid().toString()
-        jdbc.update(
-            """
-            INSERT INTO billing_transaction_scans (
-              id, provider, mode, merchant_id, window_start, window_end, coverage_start, page_limit, request_contract_version,
-              query_fingerprint, page_number, fetched_count, inserted_count, status, claim_generation, next_attempt_at,
-              completed_at, created_at, updated_at)
-            VALUES (:id, :provider, :mode, :merchantId, :windowStart, :windowEnd, :coverageStart, :pageLimit, :contractVersion,
-              :fingerprint, 0, 0, 0, :status, 0, :nextAttemptAt, :completedAt, :now, :now)
-            """,
-            params(query.scope)
-                .addValue("id", id)
-                .addValue("windowStart", ts(windowStart))
-                .addValue("windowEnd", ts(query.windowEnd))
-                .addValue("coverageStart", ts(query.coverageStart))
-                .addValue("pageLimit", query.pageLimit)
-                .addValue("contractVersion", query.contractVersion)
-                .addValue("fingerprint", query.fingerprint())
-                .addValue("status", status.name)
-                .addValue("nextAttemptAt", ts(now).takeIf { status == ScanStatus.PENDING })
-                .addValue("completedAt", ts(now).takeIf { status == ScanStatus.COMPLETED })
-                .addValue("now", ts(now)),
-        )
-        return requireNotNull(findScan(id))
-    }
-
-    override fun findScan(id: String): TransactionScan? =
-        jdbc.query("SELECT * FROM billing_transaction_scans WHERE id = :id", mapOf("id" to id), SCAN).firstOrNull()
+    override fun findPaymentScopes(): List<ProviderScope> = jdbc.query(
+        "SELECT DISTINCT provider, mode, merchant_id FROM billing_payment_attempts ORDER BY provider, mode, merchant_id",
+    ) { rs, _ -> scopeOf(rs) }
 
     override fun hasWork(now: Instant): Boolean = requireNotNull(
         jdbc.queryForObject(
             """
-            SELECT EXISTS (SELECT 1 FROM billing_transaction_scans WHERE status = 'PENDING' AND next_attempt_at <= :now)
-                OR EXISTS (SELECT 1 FROM billing_transaction_scans WHERE status = 'PROCESSING' AND lease_until <= :now)
-                OR EXISTS (SELECT 1 FROM billing_remote_transactions WHERE status = 'RECEIVED')
+            SELECT EXISTS (SELECT 1 FROM billing_remote_transactions WHERE status = 'RECEIVED')
                 OR EXISTS (SELECT 1 FROM billing_remote_transactions
                             WHERE status = 'PENDING_APPLY' AND (next_apply_at IS NULL OR next_apply_at <= :now))
                 OR EXISTS (SELECT 1 FROM billing_remote_transactions WHERE status = 'APPLYING' AND lease_until <= :now)
@@ -83,53 +45,23 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
         ),
     )
 
-    /** `SKIP LOCKED` 라 두 작업자가 같은 scan 을 동시에 집지 않는다. 집은 순간 세대가 올라 옛 작업자의 저장은 물러난다. */
-    @Transactional
-    override fun claimScans(now: Instant, leaseUntil: Instant, limit: Int): List<TransactionScan> = jdbc.query(
-        """
-        UPDATE billing_transaction_scans s
-           SET status = 'PROCESSING', claim_generation = s.claim_generation + 1, lease_until = :leaseUntil,
-               next_attempt_at = NULL, updated_at = :now
-         WHERE s.id IN (
-           SELECT id FROM billing_transaction_scans
-            WHERE (status = 'PENDING' AND next_attempt_at <= :now) OR (status = 'PROCESSING' AND lease_until <= :now)
-            ORDER BY id
-            LIMIT :limit
-              FOR UPDATE SKIP LOCKED)
-        RETURNING s.*
-        """,
-        mapOf("now" to ts(now), "leaseUntil" to ts(leaseUntil), "limit" to limit),
-        SCAN,
-    ).sortedBy { it.id }
-
-    override fun lockIfCurrent(scanId: String, claimGeneration: Long, startingAfter: String?): Boolean = jdbc.query(
-        """
-        SELECT id FROM billing_transaction_scans
-         WHERE id = :id AND status = 'PROCESSING' AND claim_generation = :generation
-           AND starting_after IS NOT DISTINCT FROM CAST(:cursor AS TEXT)
-           FOR UPDATE
-        """,
-        mapOf("id" to scanId, "generation" to claimGeneration, "cursor" to startingAfter),
-    ) { rs, _ -> rs.getString(1) }.isNotEmpty()
-
-    override fun stage(scanId: String, scope: ProviderScope, transactions: List<RemoteTransaction>, now: Instant): Int =
+    override fun stage(scope: ProviderScope, transactions: List<RemoteTransaction>, now: Instant): Int =
         transactions.sumOf { tx ->
             val inserted = jdbc.update(
                 """
                 INSERT INTO billing_remote_transactions (
                   id, provider, mode, merchant_id, remote_record_key, payment_key, order_id, remote_status, occurred_at, amount,
-                  currency, financial_fingerprint, safe_payload, first_scan_id, status, created_at, updated_at)
+                  currency, financial_fingerprint, safe_payload, status, created_at, updated_at)
                 VALUES (:id, :provider, :mode, :merchantId, :key, :paymentKey, :orderId, :status, :occurredAt, :amount, :currency,
                   :fingerprint,
                   jsonb_build_object('paymentKey', CAST(:paymentKey AS TEXT), 'orderId', CAST(:orderId AS TEXT),
                     'status', CAST(:status AS TEXT), 'amount', CAST(:amount AS BIGINT), 'currency', CAST(:currency AS TEXT),
                     'transactionAt', CAST(:occurredAtText AS TEXT)),
-                  :scanId, 'RECEIVED', :now, :now)
+                  'RECEIVED', :now, :now)
                 ON CONFLICT (provider, mode, merchant_id, remote_record_key) DO NOTHING
                 """,
                 txParams(scope, tx)
                     .addValue("id", TSID.Factory.getTsid().toString())
-                    .addValue("scanId", scanId)
                     .addValue("now", ts(now)),
             )
             if (inserted == 0) markConflict(scope, tx, now)
@@ -149,32 +81,6 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
                AND conflicting_fingerprint IS DISTINCT FROM :fingerprint
             """,
             txParams(scope, tx).addValue("now", ts(now)),
-        )
-    }
-
-    override fun updateScan(scanId: String, update: ScanUpdate, now: Instant) {
-        jdbc.update(
-            """
-            UPDATE billing_transaction_scans
-               SET status = :status, starting_after = :cursor, cursor_occurred_at = :cursorAt,
-                   page_number = page_number + :pages, fetched_count = fetched_count + :fetched,
-                   inserted_count = inserted_count + :inserted, lease_until = :leaseUntil, next_attempt_at = :nextAttemptAt,
-                   error_code = :errorCode, completed_at = :completedAt, updated_at = :now
-             WHERE id = :id
-            """,
-            MapSqlParameterSource()
-                .addValue("id", scanId)
-                .addValue("status", update.status.name)
-                .addValue("cursor", update.startingAfter)
-                .addValue("cursorAt", update.cursorOccurredAt?.let(::ts))
-                .addValue("pages", update.pagesAdded)
-                .addValue("fetched", update.fetchedAdded)
-                .addValue("inserted", update.insertedAdded)
-                .addValue("leaseUntil", update.leaseUntil?.let(::ts))
-                .addValue("nextAttemptAt", update.nextAttemptAt?.let(::ts))
-                .addValue("errorCode", update.errorCode)
-                .addValue("completedAt", ts(now).takeIf { update.status == ScanStatus.COMPLETED })
-                .addValue("now", ts(now)),
         )
     }
 
@@ -245,11 +151,6 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
             Boolean::class.java,
         ),
     )
-
-    override fun countStagedByStatus(scanId: String): Map<RemoteTransactionStatus, Long> = jdbc.query(
-        "SELECT status, count(*) FROM billing_remote_transactions WHERE first_scan_id = :id GROUP BY status",
-        mapOf("id" to scanId),
-    ) { rs, _ -> RemoteTransactionStatus.valueOf(rs.getString(1)) to rs.getLong(2) }.toMap()
 
     /** `SKIP LOCKED` 라 두 작업자가 같은 행을 동시에 집지 않는다. 결과 TX 가 쥐고 있는 행도 건너뛴다. */
     @Transactional
@@ -346,31 +247,5 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
             occurredAt = rs.getTimestamp("occurred_at").toInstant(),
             merchantId = rs.getString("merchant_id"),
         )
-
-        fun ResultSet.instant(column: String): Instant? = getTimestamp(column)?.toInstant()
-
-        val SCAN = RowMapper { rs, _ ->
-            TransactionScan(
-                id = rs.getString("id"),
-                scope = scopeOf(rs),
-                windowStart = requireNotNull(rs.instant("window_start")),
-                windowEnd = requireNotNull(rs.instant("window_end")),
-                coverageStart = requireNotNull(rs.instant("coverage_start")),
-                pageLimit = rs.getInt("page_limit"),
-                requestContractVersion = rs.getString("request_contract_version"),
-                queryFingerprint = rs.getString("query_fingerprint"),
-                startingAfter = rs.getString("starting_after"),
-                cursorOccurredAt = rs.instant("cursor_occurred_at"),
-                pageNumber = rs.getInt("page_number"),
-                fetchedCount = rs.getLong("fetched_count"),
-                insertedCount = rs.getLong("inserted_count"),
-                status = ScanStatus.valueOf(rs.getString("status")),
-                claimGeneration = rs.getLong("claim_generation"),
-                leaseUntil = rs.instant("lease_until"),
-                nextAttemptAt = rs.instant("next_attempt_at"),
-                errorCode = rs.getString("error_code"),
-                completedAt = rs.instant("completed_at"),
-            )
-        }
     }
 }
