@@ -22,8 +22,14 @@ interface RecordingUsagePort {
     /** 새 세션을 만드는 트랜잭션 안에서 잔여 안의 예약을 잡는다. 잔여가 0 이면 `RecordingQuotaExceededException` 이다(세션도 롤백된다). */
     fun reserve(sessionId: String, target: RecordingUsageTarget)
 
-    /** 봉인 경로가 같은 트랜잭션에서 부른다. 예약 행이 없는 세션(집행 전 시작·집행 대상 아님)은 건너뛴다. */
-    fun settle(sessionId: String, projectId: String, audioSamples: Long)
+    /**
+     * 봉인 경로가 같은 트랜잭션에서 부른다. 예약 행이 없는 세션(집행 전 시작·집행 대상 아님)은 건너뛴다. 남은 예약은 세션이 닫혔을 때([closed])만
+     * 모두 푼다 — 열린 세션의 봉인(stop 직후 완료 전, 완료가 밀려나 재부착으로 이어 녹음)은 예약을 센 만큼만 줄인다.
+     */
+    fun settle(sessionId: String, projectId: String, audioSamples: Long, closed: Boolean)
+
+    /** 집행 대상 공간의 프로젝트인지. 목록이 비면(운영 기본) 조회 없이 false 다. 노트 삭제가 세션·오디오를 읽기 전에 거른다. */
+    fun enforcesProject(projectId: String): Boolean
 
     /** 세션이 닫힐 때 남은 예약을 푼다. 이미 정산했거나 행이 없으면 할 일이 없다. 늦은 봉인이 와도 [settle] 이 실제 길이를 센다. */
     fun release(sessionId: String)

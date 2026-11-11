@@ -9,5 +9,5 @@ import com.heymoa.transcription.domain.TranscriptionSession
  */
 fun RecordingUsagePort.onSessionClosed(session: TranscriptionSession, projectId: String) {
     val sessionId = requireNotNull(session.id) { "저장된 세션 ID가 없습니다." }
-    session.audioSamples?.let { settle(sessionId, projectId, it) } ?: release(sessionId)
+    session.audioSamples?.let { settle(sessionId, projectId, it, closed = true) } ?: release(sessionId)
 }

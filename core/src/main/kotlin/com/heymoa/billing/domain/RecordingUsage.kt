@@ -127,14 +127,17 @@ class UsageSession private constructor(
         require(status == UsageSessionStatus.RESERVED || reservedSamples == 0L)
     }
 
-    /** 봉인 값 [audioSamples] 로 센다. 늘어난 만큼만 차분이고, 남은 예약은 푼다. */
-    fun settle(audioSamples: Long): UsageSettlement {
+    /**
+     * 봉인 값 [audioSamples] 로 센다. 늘어난 만큼만 차분이다. 세션이 닫혔으면([closed]) 남은 예약을 모두 푼다. 열린 세션(봉인 뒤 재부착해 이어
+     * 녹음할 수 있다)은 예약을 센 만큼만 줄여 잡아 둔다 — 그래야 기간의 `used + reserved` 가 이 세션 몫을 `max(예약, 실제)` 로 계속 막는다.
+     */
+    fun settle(audioSamples: Long, closed: Boolean): UsageSettlement {
         require(audioSamples >= 0)
         val delta = (audioSamples - countedSamples).coerceAtLeast(0)
-        val released = reservedSamples
+        val released = if (closed) reservedSamples else minOf(reservedSamples, delta)
         countedSamples += delta
-        reservedSamples = 0
-        status = UsageSessionStatus.SETTLED
+        reservedSamples -= released
+        if (closed) status = UsageSessionStatus.SETTLED
         return UsageSettlement(delta, released)
     }
 

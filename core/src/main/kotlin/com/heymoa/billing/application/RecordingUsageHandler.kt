@@ -8,7 +8,6 @@ import com.heymoa.billing.domain.RecordingSamples
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.UsagePeriod
 import com.heymoa.billing.domain.UsageSession
-import com.heymoa.billing.domain.UsageSessionStatus
 import com.heymoa.billing.domain.recordingAllowanceSamples
 import com.heymoa.shared.application.ProjectReader
 import com.heymoa.shared.infra.BillingProperties
@@ -78,23 +77,30 @@ class RecordingUsageHandler(
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    override fun settle(sessionId: String, projectId: String, audioSamples: Long) {
+    override fun settle(sessionId: String, projectId: String, audioSamples: Long, closed: Boolean) {
         val periodId = usage.findUsagePeriodIdOfSession(sessionId) ?: return skipUnreserved(sessionId, projectId)
         val (period, session) = lock(periodId, sessionId)
-        val wasSettled = session.status == UsageSessionStatus.SETTLED
-        val settlement = session.settle(audioSamples)
-        if (settlement.isNoop && wasSettled) return
+        val statusBefore = session.status
+        val settlement = session.settle(audioSamples, closed)
+        if (settlement.isNoop && session.status == statusBefore) return
         period.apply(settlement)
         usage.savePeriod(period)
         usage.saveSession(session)
         log.info(
-            "녹음 사용량 정산 완료: sessionId={}, usagePeriodId={}, countedSamples={}, countedDelta={}, releasedSamples={}",
+            "녹음 사용량 정산 완료: sessionId={}, usagePeriodId={}, closed={}, countedSamples={}, countedDelta={}, " +
+                "releasedSamples={}",
             sessionId,
             periodId,
+            closed,
             session.countedSamples,
             settlement.countedDelta,
             settlement.releasedSamples,
         )
+    }
+
+    override fun enforcesProject(projectId: String): Boolean {
+        if (properties.enforcedWorkspaceIds.isEmpty()) return false
+        return projectReader.findById(projectId)?.workspaceId?.let(properties::enforces) ?: false
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

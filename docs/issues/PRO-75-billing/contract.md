@@ -147,11 +147,23 @@
 - 기간: 시작 시각에 유효한 PAID 지급, 없으면 그 달(Asia/Seoul 달력월)의 FREE 지급(`FREE:2026-11`). FREE 지급·잔고 행은 첫 시작이 `ON CONFLICT DO NOTHING` 으로 지연 생성한다. root 가 없으면 결제 명령과 같은 잠금(workspace → `lockOrOpenRoot`)으로 연다.
 - **유료(PAID)는 녹음 무제한이다.** 판정은 `EntitlementGrant.recordingAllowanceSamples()` 한 곳 — 지급의 제공량(`recording_allowance_ms`)이 null 이면 무제한이고, 그 값이 그대로 `allowance_samples` NULL 이 된다. 출처 종류로 판정하지 않는다. 무제한 기간은 예약·한도 검사를 하지 않고 사용 합계만 표시용으로 센다. 한도는 제공량이 있는 기간(FREE)에만 건다.
 - 시작(`StartTranscriptionSessionService`): 노트 잠금 전에 `RecordingUsagePort.prepare`(root·지급·잔고 준비, 각자 짧은 TX) → 새 세션을 만드는 TX 안에서 `reserve` — 잔고 행 `FOR UPDATE` 뒤 `min(잔여, billing.usage.session-reserve=30분)` 을 잡는다. FREE 잔여가 0 이면 409 `RECORDING_QUOTA_EXCEEDED` 이고 세션이 생기지 않는다. 열린 세션 재사용은 새로 예약하지 않는다.
-- 정산: 봉인 4경로(`sealAudio`·`resealClosed`·`SettleTimedOutMeetingAudioHandler.settle`·중단의 `sealFromLeftovers`)가 같은 TX 에서 `settle(sessionId, audioSamples)` — 세션 행의 counted 를 절댓값으로 올리고(줄지 않음) 차분만 used 에 더하며 남은 예약을 푼다. 같은 값 재호출·재봉인·재시도에 멱등. epoch 검사 뒤에서만 불려 밀려난 부착은 닿지 않는다.
+- 정산: 봉인 4경로(`sealAudio`·`resealClosed`·`SettleTimedOutMeetingAudioHandler.settle`·중단의 `sealFromLeftovers`)가 같은 TX 에서 `settle(sessionId, audioSamples, closed)` — 세션 행의 counted 를 절댓값으로 올리고(줄지 않음) 차분만 used 에 더한다. 같은 값 재호출·재봉인·재시도에 멱등. epoch 검사 뒤에서만 불려 밀려난 부착은 닿지 않는다. **예약은 세션이 닫혔을 때(`closed`)만 모두 푼다** — stop 의 봉인은 완료 전(세션 ACTIVE)이라, 완료가 밀려나 재부착으로 이어 녹음하는 동안 예약을 센 만큼만 줄여 `used + reserved` 가 이 세션 몫을 `max(예약, 실제)` 로 계속 막는다(APP-1562 2차).
 - 해제: 세션이 닫히는 세 곳(`complete`·`interrupt`·`InterruptOpenTranscriptionSessionHandler.interrupt`, READY 만료 포함)이 봉인됐으면 정산, 아니면 예약만 푼다. 리스 만료만으로는 풀지 않는다. 늦은 봉인은 RELEASED 행에도 실제 길이를 센다.
 - 집행 전에 시작해 예약 행이 없는 세션은 정산하지 않는다(소급 차감 없음, INFO `reason=no_reservation`).
 - 잠금: 노트 → 세션 → 사용량 잔고 → 사용 기록. subscription 행은 잠그지 않는다(결제 결과 TX 와 교착 방지).
 - 노트·공간 삭제, 환불로 인한 grant REVOKED 는 사용량을 돌려주지 않는다(행 유지).
+- **삭제 직전 정산(APP-1562 2차).** 노트를 지우기 직전 같은 TX 에서 `RecordingUsageNoteDeletionCleanup`(`NoteDeletionCleanup` 구현)이 그 노트의 모든 세션을 닫는다 — 봉인됐으면 저장된 `audio_samples`, 아니면 남아 있는 오디오 행을 `AudioObject.measure`(봉인과 같은 계산)로 재어 `settle(closed=true)`, 오디오가 없으면 `release`. 수정 전에는 세션·오디오 행이 CASCADE 로 사라져 녹음 중·봉인 전 노트의 사용량이 영영 안 남고(녹음 → 종료 전 삭제로 Free 한도 우회) 예약이 RESERVED 로 남았다. 잠금은 프로젝트 → 노트(삭제가 쥔다) → 기간 잔고 → 사용 기록이고 workspace 를 잠그지 않는다. 노트 잠금 뒤에 줄 선 봉인·재봉인·완료는 깨면 세션이 없어 조용히 건너뛴다. 집행 대상이 아닌 공간은 세션·오디오를 읽지 않고, 집행 목록이 비면 프로젝트 조회도 없다.
+
+| 삭제 경로 | 수정 전 | 수정 후 | 테스트 |
+|---|---|---|---|
+| 사람 노트 삭제 `DeleteNoteService` | 사용량 없음·예약 누수 | 정산·예약 해제 | `RecordingUsageNoteDeletionCleanupIT` ①~⑤·⑦~⑨ |
+| 워크스페이스 삭제 걸음 `ContinueWorkspaceDeletionHandler` → `deleteBySystem` | 같음 | 노트마다 같은 정산(공간 삭제는 열린 녹음이면 거절되므로 봉인 전·READY 만료 세션이 대상). billing 행은 논리 참조라 `purge()` 뒤에도 남는다 | 같은 IT ⑥ |
+| 계정 탈퇴 → 워크스페이스 삭제 `WithdrawFromWorkspaceHandler` | 같음 | 위 걸음을 그대로 탄다 | 워크스페이스 삭제 IT 로 대신함 |
+| 프로젝트 삭제 `DeleteProjectService` | 노트가 있으면 거절(`ProjectHasNotesException`) | 해당 없음 | — |
+| `WorkspaceDeletionStore.purge()` 원시 SQL | 노트가 남았으면 실행하지 않음(`hasNotes`) — 세션을 원시 SQL 로 지우지 않는다 | 해당 없음 | — |
+| 세션만 지우는 다른 경로 | 없음(`transcription_sessions` DELETE 는 노트 CASCADE 뿐) | — | — |
+
+- 한계: 삭제 직전 정산 뒤 S3 에 늦게 올라와 행이 생기는 오디오(행 생성 지연)는 세지 않는다 — 세션이 없어 재봉인도 없다. 삭제 시점에 집행 목록에서 빠진 공간의 예약 행은 정리하지 않는다(집행 밖이라 한도에 영향이 없다).
 - 조회: `GET /v1/workspaces/{id}/billing/usage`(멤버). `enforced`·`periodKind`(FREE|PAID)·기간·`unlimited`·`*Samples`·`*Minutes`·`sampleRate`. 조회는 행을 만들지 않는다.
 - **정책: 진행 중인 회의는 끝까지 녹음한다.** 한도 검사는 시작할 때만이다. 녹음 도중 FREE 한도를 넘겨도 끊지 않고 봉인 때 실제 길이로 기록하며(used 가 allowance 를 넘을 수 있다), 다음 시작이 거절된다. 그래서 녹음 중 예약 연장·한도 도달 종료는 만들지 않는다.
 - 귀속: 한 세션은 시작 때의 기간에 통째로 귀속된다(월 경계를 넘는 녹음·늦은 업로드도 시작 기간). 기간 경계로 나누지 않는다.

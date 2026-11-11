@@ -237,8 +237,9 @@ class TranscriptionSessionLifecycleHandler(
         val wasUnsealed = session.audioSamples == null
         val firstRetainedAudio = !note.audioRetained && audioSamples > 0
         session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan, captureSpanHint))
-        // 위의 epoch 검사 뒤라 밀려난 부착은 여기 오지 않는다. 절댓값이라 같은 값 재호출은 사용량을 바꾸지 않는다
-        recordingUsage.settle(sessionId, note.projectId, audioSamples)
+        // 위의 epoch 검사 뒤라 밀려난 부착은 여기 오지 않는다. 절댓값이라 같은 값 재호출은 사용량을 바꾸지 않는다.
+        // 봉인은 닫기 전에 오므로 예약은 세션이 닫힐 때(완료·중단) 푼다 — 완료가 밀려나 재부착으로 이어 녹음할 수 있다
+        recordingUsage.settle(sessionId, note.projectId, audioSamples, closed = session.status.isTerminal())
         if (wasUnsealed) {
             val lost =
                 AudioObject.missingSamples(
@@ -293,7 +294,7 @@ class TranscriptionSessionLifecycleHandler(
         if (audioSamples == sealedSamples && captureSpan == session.captureSpanSamples) return
         session.recordAudio(audioSamples, captureSpan)
         sessionRepository.save(session)
-        recordingUsage.settle(sessionId, note.projectId, audioSamples)
+        recordingUsage.settle(sessionId, note.projectId, audioSamples, closed = true)
         if (audioSamples > 0) note.markAudioRetained()
         noteRepository.save(note)
         log.info(

@@ -17,6 +17,7 @@ data class LockedNoteSession(val note: Note, val session: TranscriptionSession)
  * | `analysis.AutoEndPausedMeetingService` (자동 종료, APP-1316) | 후속 행 후보 조회(잠금 없음) | 노트 → 후속 행 → 열린 세션 |
  * | `TranscriptionSessionLifecycleHandler` (부착·봉인·재봉인·완료·중단) | 세션의 노트 id 읽기 | 노트 → 세션 |
  * | `SettleTimedOutMeetingAudioHandler`·`CloseStaleTranscriptionSessionsService` (워치독 정산) | 후보 조회·S3 정합 | 노트 → 세션 |
+ * | `RecordingUsageNoteDeletionCleanup` (노트 삭제 직전 사용량 정산, APP-1562) | 없음(삭제가 프로젝트 → 노트를 쥔 채 부른다) | 프로젝트 → 노트 → (세션·오디오는 읽기만) → 사용량 기간 → 사용 기록 |
  *
  * 회의 종료 유스케이스는 로거를 선언한 클래스라 `analysis` 에 둔다. 사람의 종료와 자동 종료는 행위자와 무관한 종료를
  * `analysis.EndMeetingHandler` 로 함께 부른다(PAUSED 노트라 자동 종료에는 S3 정합이 필요 없다). 진입점 선언은 `BoundaryRuleTest` 의

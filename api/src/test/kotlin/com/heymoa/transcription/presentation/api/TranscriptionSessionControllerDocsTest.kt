@@ -3,6 +3,7 @@ package com.heymoa.transcription.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.billing.application.exception.RecordingQuotaExceededException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.shared.application.exception.MeetingAlreadyEndedException
 import com.heymoa.shared.application.exception.ProjectNotFoundException
@@ -188,6 +189,13 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 409,
                 "MEETING_AUTO_ENDED",
                 "MeetingAutoEndedException",
+            ),
+            // 집행 공간의 FREE 잔여가 0 이면 새 녹음을 만들지 않는다 (APP-1562). 진행 중인 녹음은 끊지 않는다
+            ErrorCase(
+                RecordingQuotaExceededException(),
+                409,
+                "RECORDING_QUOTA_EXCEEDED",
+                "RecordingQuotaExceededException",
             ),
         )
 
@@ -409,6 +417,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 "같은 사용자의 ACTIVE 세션은 그 탭(`clientInstanceId`)이 연 것이거나 리스가 식었으면 봉인해 닫고 새로 만들고(201), " +
                 "다른 탭이 리스를 쥐고 있으면 409 ACTIVE_TRANSCRIPTION_SESSION 이다. " +
                 "다른 사용자의 세션이 열려 있으면 409 ACTIVE_TRANSCRIPTION_SESSION, 그 기기의 리스가 식어 워치독을 기다리는 중이면 " +
-                "409 RECORDER_DISCONNECTED 다. 끊긴 녹음을 잇는 길은 STOMP 부착이다."
+                "409 RECORDER_DISCONNECTED 다. 끊긴 녹음을 잇는 길은 STOMP 부착이다. " +
+                "녹음 사용량 집행 공간에서 이번 기간의 FREE 잔여가 0 이면 409 RECORDING_QUOTA_EXCEEDED 이고 세션을 만들지 않는다."
     }
 }

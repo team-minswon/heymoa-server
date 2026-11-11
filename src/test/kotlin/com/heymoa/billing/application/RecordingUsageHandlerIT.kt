@@ -14,6 +14,7 @@ import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.fixture.TranscriptAudioObjectStore
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
+import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.domain.AudioObject
@@ -59,12 +60,38 @@ class RecordingUsageHandlerIT(
         seal(sessionId)
         seal(sessionId)
 
-        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
+        // 열린 세션의 봉인은 예약을 센 만큼만 줄인다
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = THIRTY_MINUTES - FIFTY_SECONDS))
         record(f, sessionId, objectSeq = 1, attach = false)
         seal(sessionId)
+        assertThat(freePeriod(f))
+            .isEqualTo(Usage(used = 2 * FIFTY_SECONDS, reserved = THIRTY_MINUTES - 2 * FIFTY_SECONDS))
+        lifecycle.complete(sessionId, 1)
         assertThat(freePeriod(f)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS, reserved = 0))
         assertThat(session(sessionId))
             .isEqualTo(SessionRow(counted = 2 * FIFTY_SECONDS, reserved = 0, status = "SETTLED"))
+    }
+
+    @Test
+    fun `봉인 뒤 완료가 밀려나 재부착해 이어 녹음하는 동안 예약이 유지되고 세션이 닫힐 때 풀린다`() {
+        val f = enforcedNote()
+        val sessionId = startOn(f)
+        record(f, sessionId, objectSeq = 0)
+        // stop 이 봉인했지만 그사이 다른 기기가 붙어 완료가 밀려났다
+        seal(sessionId, epoch = 1)
+        lifecycle.attach(f.userId, sessionId, null)
+        assertThat(lifecycle.complete(sessionId, 1)).isEqualTo(CompleteResult.SUPERSEDED)
+
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = THIRTY_MINUTES - FIFTY_SECONDS))
+        assertThat(session(sessionId).status).isEqualTo("RESERVED")
+
+        record(f, sessionId, objectSeq = 1, attach = false)
+        seal(sessionId, epoch = 2)
+        assertThat(freePeriod(f))
+            .isEqualTo(Usage(used = 2 * FIFTY_SECONDS, reserved = THIRTY_MINUTES - 2 * FIFTY_SECONDS))
+        lifecycle.complete(sessionId, 2)
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS, reserved = 0))
+        assertThat(session(sessionId).status).isEqualTo("SETTLED")
     }
 
     @Test
@@ -115,7 +142,7 @@ class RecordingUsageHandlerIT(
 
         assertThat(freePeriod(f)).isEqualTo(Usage(used = 0, reserved = THIRTY_MINUTES))
         seal(sessionId, epoch = 2)
-        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = THIRTY_MINUTES - FIFTY_SECONDS))
     }
 
     @Test
@@ -126,8 +153,8 @@ class RecordingUsageHandlerIT(
         inTx { usage.reserve(lateSession, october) }
 
         val november = requireNotNull(usage.prepare(f.workspaceId, Instant.parse("2026-10-31T15:10:00Z")))
-        inTx { usage.settle(lateSession, f.projectId, FIFTY_SECONDS) }
-        inTx { usage.settle(lateSession, f.projectId, 2 * FIFTY_SECONDS) }
+        inTx { usage.settle(lateSession, f.projectId, FIFTY_SECONDS, closed = true) }
+        inTx { usage.settle(lateSession, f.projectId, 2 * FIFTY_SECONDS, closed = true) }
         val novemberSession = TSID.Factory.getTsid().toString()
         inTx { usage.reserve(novemberSession, november) }
 
@@ -154,6 +181,7 @@ class RecordingUsageHandlerIT(
         record(f, paidSession, objectSeq = 0, note = paidNote)
         seal(freeSession)
         seal(paidSession)
+        lifecycle.complete(freeSession, 1)
 
         assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
         assertThat(paidPeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0, unlimited = true))
