@@ -1,9 +1,12 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.Cycle
+import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
+import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -24,6 +27,7 @@ class RenewSubscriptionHandler(
     private val attempts: PaymentAttemptRepository,
     private val methods: PaymentMethodRepository,
     private val contracts: ContractRepository,
+    private val grants: EntitlementGrantRepository,
     private val registry: BillingProviderRegistry,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
@@ -33,7 +37,9 @@ class RenewSubscriptionHandler(
     /** 갱신을 열었거나 구독을 닫았으면 true. */
     fun renew(subscriptionId: String, now: Instant): Boolean = transactionTemplate.execute {
         val root = subscriptions.findByIdForUpdate(subscriptionId) ?: return@execute false
-        if (!properties.enforces(root.workspaceId) || !root.renewalDueAt(now)) return@execute false
+        if (!properties.enforces(root.workspaceId)) return@execute false
+        if (root.status == SubscriptionStatus.PAST_DUE) return@execute closeUnpaid(root, now)
+        if (!root.renewalDueAt(now)) return@execute false
         // 갱신이 이미 열렸다(다른 작업자가 먼저 잠갔다). 결과는 그 cycle 의 시도가 정한다
         if (cycles.findOpenBySubscriptionIdForUpdate(subscriptionId) != null) return@execute false
         val endReason = when {
@@ -61,6 +67,16 @@ class RenewSubscriptionHandler(
             ),
         )
         subscriptions.save(root)
+        val cycleId = requireNotNull(cycle.id)
+        // 승인되면 PAID 가 먼저 읽히고, 확정 거절이면 이 유예 동안 권한이 이어진다
+        grants.save(
+            EntitlementGrant.grace(
+                subscriptionId,
+                cycleId,
+                requireNotNull(cycle.scheduledPeriod).start,
+                properties.pastDueGrace,
+            ),
+        )
         val attempt = attempts.save(
             PaymentAttempt.prepare(
                 cycle = cycle,
@@ -84,6 +100,29 @@ class RenewSubscriptionHandler(
         )
         true
     } ?: false
+
+    /**
+     * 미납 유예가 끝났다. 갱신 cycle 에 확정 실패만 있으면 ABANDONED 로 닫고 구독을 ENDED/UNPAID 로 둔다(유예 지급은 끝 시각으로 저절로
+     * 만료된다). 결과가 정해지지 않은 시도·수동 확인이 있으면 닫지 않고 복구 경로가 확정하기를 기다린다.
+     */
+    private fun closeUnpaid(root: Subscription, now: Instant): Boolean {
+        val graceEnd = requireNotNull(root.currentPeriod).end + properties.pastDueGrace
+        if (now < graceEnd) return false
+        val open = cycles.findOpenBySubscriptionIdForUpdate(requireNotNull(root.id))
+        if (open != null) {
+            val tried = attempts.findAllByCycleId(requireNotNull(open.id))
+            if (tried.any { it.status != AttemptStatus.FAILED || it.requiresManualReview }) return false
+            cycles.save(open.apply { abandon() })
+        }
+        subscriptions.save(root.apply { end(SubscriptionClosedReason.UNPAID) })
+        log.info(
+            "결제 미납 구독 종료 완료: workspaceId={}, subscriptionId={}, cycleId={}",
+            root.workspaceId,
+            root.id,
+            open?.id,
+        )
+        return true
+    }
 
     private fun expire(root: Subscription, reason: String): Boolean {
         subscriptions.save(root.apply { end(SubscriptionClosedReason.EXPIRED) })

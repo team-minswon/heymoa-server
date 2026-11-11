@@ -314,7 +314,7 @@ class ExposedEnumContractTest {
             .containsExactly("START_PURCHASE", "CONTINUE_SETUP", "CANCEL_SETUP", "RETRY_PAYMENT", "REFRESH_STATUS")
         assertThat(names<RefundStatus>()).containsExactly("PENDING", "PROCESSING", "UNKNOWN", "SUCCEEDED", "FAILED")
         assertThat(names<RefundOrigin>()).containsExactly("USER", "RECONCILIATION", "COMPENSATION")
-        assertThat(names<GrantSourceKind>()).containsExactly("FREE", "PAID", "LEGACY_ACCESS", "TEST")
+        assertThat(names<GrantSourceKind>()).containsExactly("FREE", "PAID", "LEGACY_ACCESS", "TEST", "GRACE")
         assertThat(names<TestPaymentNotice>()).containsExactly("SIMULATED_NO_CHARGE", "REAL_CARD_CHARGE_AUTO_CANCEL")
         assertThat(names<BillingProvider>()).containsExactly("FAKE", "TOSS", "PAYPLE")
     }

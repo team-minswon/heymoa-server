@@ -35,6 +35,7 @@ class GetRecordingUsageService(
             grants.findEffective(it, now)
         }.orEmpty()
         val grant = effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }
+            ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.GRACE }
             ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.FREE }
         val period = grant?.id?.let(usage::findPeriodByGrantId)
         val allowance = if (grant != null) {
@@ -47,7 +48,7 @@ class GetRecordingUsageService(
         return RecordingUsageResult(
             workspaceId = workspaceId,
             enforced = true,
-            kind = if (grant?.sourceKind == GrantSourceKind.PAID) UsagePeriodKind.PAID else UsagePeriodKind.FREE,
+            kind = if (grant?.sourceKind?.paidLike == true) UsagePeriodKind.PAID else UsagePeriodKind.FREE,
             period = grant?.let { BillingPeriod(it.startsAt, requireNotNull(it.endsAt)) } ?: FreeMonth.of(now).second,
             unlimited = allowance == null,
             allowanceSamples = allowance,

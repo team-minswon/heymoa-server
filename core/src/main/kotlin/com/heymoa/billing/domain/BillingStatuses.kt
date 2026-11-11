@@ -189,6 +189,13 @@ enum class GrantSourceKind {
     PAID,
     LEGACY_ACCESS,
     TEST,
+
+    /** 갱신을 연 뒤 미납 유예 동안의 무제한 권한(APP-1559). 갱신 cycle 하나에 하나이고 승인이 아니라 유예 기간이 근거다. */
+    GRACE,
+    ;
+
+    /** 유료 권한(무제한)인가. 사용량·조회는 PAID 를 먼저, 없으면 GRACE 를 본다. */
+    val paidLike: Boolean get() = this == PAID || this == GRACE
 }
 
 enum class BillingCommandStatus {

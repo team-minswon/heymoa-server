@@ -30,7 +30,9 @@ interface SubscriptionJpaRepository : JpaRepository<SubscriptionEntity, String> 
     @Query(
         value = """
             SELECT s.id FROM billing_subscriptions s
-             WHERE s.status = 'ACTIVE' AND s.current_period_end <= :now AND s.workspace_id IN (:enforced)
+             WHERE ((s.status = 'ACTIVE' AND s.current_period_end <= :now)
+                    OR (s.status = 'PAST_DUE' AND s.current_period_end <= :pastDueCutoff))
+               AND s.workspace_id IN (:enforced)
              ORDER BY s.current_period_end, s.id
              LIMIT :limit
         """,
@@ -38,6 +40,7 @@ interface SubscriptionJpaRepository : JpaRepository<SubscriptionEntity, String> 
     )
     fun findRenewalDueIds(
         @Param("now") now: Instant,
+        @Param("pastDueCutoff") pastDueCutoff: Instant,
         @Param("limit") limit: Int,
         @Param("enforced") enforced: Collection<String>,
     ): List<String>

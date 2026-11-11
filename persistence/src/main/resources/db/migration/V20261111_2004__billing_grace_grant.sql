@@ -1,0 +1,14 @@
+-- 미납 유예 지급(GRACE)을 받습니다(PRO-75, APP-1559). 갱신을 열 때 예정 기간 시작부터 `billing.past-due-grace` 동안 무제한(제공량 NULL)
+-- 권한을 주는 행이고, 근거는 승인이 아니라 갱신 cycle(source_key `GRACE:{cycleId}`)이라 source_payment_attempt_id 가 없습니다.
+-- 값을 덮지 않습니다(CHECK 만 넓힙니다). 되돌리려면 GRACE 행을 지운 뒤 V20261111_1536·V20261111_1725 의 식으로 다시 만들면 됩니다.
+
+ALTER TABLE billing_entitlement_grants
+  DROP CONSTRAINT ck_billing_entitlement_grants_kind,
+  ADD CONSTRAINT ck_billing_entitlement_grants_kind CHECK (source_kind IN ('FREE', 'PAID', 'LEGACY_ACCESS', 'TEST', 'GRACE')),
+  DROP CONSTRAINT ck_billing_entitlement_grants_allowance,
+  ADD CONSTRAINT ck_billing_entitlement_grants_allowance CHECK (
+    (source_kind IN ('PAID', 'GRACE') OR recording_allowance_ms IS NOT NULL)
+      AND (recording_allowance_ms IS NULL OR recording_allowance_ms >= 0)
+      AND (source_kind <> 'FREE' OR recording_allowance_ms > 0)),
+  ADD CONSTRAINT ck_billing_entitlement_grants_grace CHECK (
+    source_kind <> 'GRACE' OR (source_payment_attempt_id IS NULL AND ends_at IS NOT NULL));

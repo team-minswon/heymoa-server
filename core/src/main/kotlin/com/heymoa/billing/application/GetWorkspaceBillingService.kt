@@ -48,8 +48,10 @@ class GetWorkspaceBillingService(
         val contract = root?.activeContractId?.let(contracts::findById)
         val notice =
             contract?.scope?.testPaymentNotice ?: TestPaymentNotice.of(properties.defaultProvider, properties.mode)
-        val paid = subscriptionId?.let { grants.findEffective(it, now) }.orEmpty()
-            .firstOrNull { it.sourceKind == GrantSourceKind.PAID }
+        val effective = subscriptionId?.let { grants.findEffective(it, now) }.orEmpty()
+        // 미납 유예(GRACE)도 유료 권한이다. 승인된 PAID 가 있으면 그것을 먼저 보인다
+        val paid = effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }
+            ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.GRACE }
         val setup = subscriptionId?.let(setups::findInProgressBySubscriptionId)
         val openCycle = subscriptionId?.let(cycles::findOpenBySubscriptionId)
         val latest = openCycle?.id?.let(attempts::findAllByCycleId)?.lastOrNull()
@@ -101,7 +103,7 @@ class GetWorkspaceBillingService(
             cancelAtPeriodEnd = root?.cancelAtPeriodEnd ?: false,
             entitlement = paid?.let {
                 BillingEntitlementView(
-                    GrantSourceKind.PAID,
+                    it.sourceKind,
                     root?.planCode ?: properties.plan.code,
                     it.recordingAllowanceMs?.div(MS_PER_MINUTE),
                     BillingPeriod(it.startsAt, requireNotNull(it.endsAt)),

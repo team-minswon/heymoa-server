@@ -64,7 +64,7 @@
 - setup: `CREATED → AUTHORIZED → ISSUING → ISSUED`, `ISSUING → ISSUE_UNKNOWN → ISSUED|ISSUE_UNRECOVERABLE`, `CREATED|AUTHORIZED → CANCELED|EXPIRED`, `ISSUING → CANCELED`(한 번도 발급을 보내지 않았고 그 사이 청구가 중단됐을 때만, `CHARGE_HALTED`). ISSUING 이후는 TTL 로 닫지 않는다.
 - method: `CANDIDATE → ACTIVE → RETIRED|REVOKED`. root 당 ACTIVE 하나.
 - refund: `PENDING → PROCESSING → SUCCEEDED|FAILED|UNKNOWN`, `UNKNOWN → PROCESSING`(조회 복구 claim) `→ SUCCEEDED|FAILED`. UNKNOWN 을 FAILED 로 바꾸는 경로 없음. origin USER/RECONCILIATION/COMPENSATION. 승인 한 건당 효과 슬롯(PENDING/PROCESSING/UNKNOWN/SUCCEEDED) 하나(origin 합산, `uq_billing_refunds_effect_slot`). FAILED(PG 확정 거절)는 수동 확인을 세운다.
-- grant: `ACTIVE → REVOKED`. 만료는 UPDATE 하지 않고 조회 때 `[starts_at, ends_at)` 로 판정.
+- grant: `ACTIVE → REVOKED`. 만료는 UPDATE 하지 않고 조회 때 `[starts_at, ends_at)` 로 판정. 출처 FREE/PAID/LEGACY_ACCESS/TEST/GRACE(미납 유예, APP-1559).
 
 ## 잠금 순서
 
@@ -119,6 +119,7 @@
 - 주기당 cycle 하나: root 잠금 뒤 OPEN cycle 이 있으면 아무것도 하지 않고, `uq_billing_cycles_renewal_period (subscription_id, scheduled_period_start)` 가 받친다. 두 작업자가 같은 root 에 줄 서도 cycle·시도·승인·지급은 하나다(`RunBillingRenewalTickServiceIT`).
 - 잠근 뒤 다시 본다: 집행 밖·기간이 아직 안 끝남이면 무효과. 해지 예약(`cancel_at_period_end`)·청구 중단(담당자 이탈·강등·공간 삭제가 세운 같은 플래그·`accept_new_grants=false`)이면 청구 없이 `ENDED/EXPIRED`. 상품 버전(`billing.plan.policy-version`)이 root 의 동의 버전과 다르면 새 동의 없이 청구하지 않고 `ENDED/EXPIRED`(WARN 아님, INFO `reason=policy_changed`). 미정산 거래가 있으면 다음 tick 에 다시 본다. ACTIVE 수단이 없거나 계약이 다르면 `ENDED/EXPIRED`(`reason=no_method`).
 - 금액: `planSnapshotOf`(core `billing/application/BillingPlans.kt`) 한 곳에서 `단가 × 수량`, 수량은 지금 1(`BILLED_QUANTITY`). 구매 등록과 갱신이 같은 함수를 쓴다.
+- **미납(PAST_DUE)·유예**: 갱신을 열 때 같은 TX 에서 `GRACE` 지급(출처 키 `GRACE:{cycleId}`, 예정 기간 시작부터 `billing.past-due-grace`, 무제한)을 남긴다. 승인되면 PAID 가 먼저 읽히고(사용량·조회는 PAID → GRACE → FREE 순), 갱신 승인이 **확정 거절**되면 root `ACTIVE → PAST_DUE`. 자동 재청구는 없다 — 기존 재결제 명령(`POST …/cycles/{cycleId}/attempts`)으로만 다시 청구하고, 성공하면 예정 기간으로 `ACTIVE`. 유예가 끝나면(`current_period_end + grace <= now`) 갱신 tick 이 그 cycle 을 `ABANDONED`(확정 실패만 있을 때), root 를 `ENDED/UNPAID` 로 닫고 GRACE 지급은 끝 시각으로 저절로 만료돼 Free 로 돌아간다. 결과 불명·수동 확인 시도가 있으면 닫지 않고 기존 복구 경로(조회)가 확정하기를 기다린다. **`billing.past-due-grace` 는 정책 미정, 잠정 기본 7일.** (`V20261111_2004` 가 `GRACE` 를 CHECK 에 더함)
 - 결과 TX(`ApplyChargeResultHandler`): RENEWAL 은 예정 기간 그대로 cycle PAID·root `renew`(PAST_DUE 면 ACTIVE 로)·PAID 지급. 지급하지 못하는 경우(금액 불일치 외) 보상 환불 — 청구 중단·cycle 닫힘에 더해 `period_moved`(root 가 ACTIVE/PAST_DUE 가 아니거나 지금 기간이 예정 기간 바로 앞이 아님).
 
 ## 집행 범위와 fixture

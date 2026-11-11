@@ -72,8 +72,12 @@ class SubscriptionRepositoryImpl(private val jpa: SubscriptionJpaRepository, pri
 
     override fun findByIdForUpdate(id: String): Subscription? = em.lockedFresh(jpa.findByIdForUpdate(id))?.toDomain()
 
-    override fun findRenewalDueIds(now: Instant, limit: Int, enforcedWorkspaceIds: Set<String>): List<String> =
-        jpa.findRenewalDueIds(now, limit, enforcedWorkspaceIds.orNone())
+    override fun findRenewalDueIds(
+        now: Instant,
+        pastDueCutoff: Instant,
+        limit: Int,
+        enforcedWorkspaceIds: Set<String>,
+    ): List<String> = jpa.findRenewalDueIds(now, pastDueCutoff, limit, enforcedWorkspaceIds.orNone())
 }
 
 @Repository

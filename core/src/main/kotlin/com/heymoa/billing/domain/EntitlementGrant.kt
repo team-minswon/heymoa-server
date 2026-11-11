@@ -1,5 +1,6 @@
 package com.heymoa.billing.domain
 
+import java.time.Duration
 import java.time.Instant
 import java.time.YearMonth
 
@@ -17,7 +18,7 @@ class EntitlementGrant private constructor(
     val startsAt: Instant,
     /** null 이면 무기한이다. LEGACY_ACCESS 만 허용한다. */
     val endsAt: Instant?,
-    /** 녹음 제공량(ms). **null 이면 무제한**이고 PAID 만 허용한다. FREE 는 양수여야 한다. */
+    /** 녹음 제공량(ms). **null 이면 무제한**이고 PAID·GRACE 만 허용한다. FREE 는 양수여야 한다. */
     val recordingAllowanceMs: Long?,
     val policyVersion: String,
     status: GrantStatus,
@@ -32,7 +33,7 @@ class EntitlementGrant private constructor(
     init {
         require(sourceKey.length in 1..MAX_SOURCE_KEY_LENGTH)
         require(recordingAllowanceMs == null || recordingAllowanceMs >= 0)
-        require(recordingAllowanceMs != null || sourceKind == GrantSourceKind.PAID) { "무제한 제공량은 PAID 만입니다" }
+        require(recordingAllowanceMs != null || sourceKind.paidLike) { "무제한 제공량은 PAID·GRACE 만입니다" }
         require(sourceKind != GrantSourceKind.FREE || (recordingAllowanceMs ?: 0) > 0) { "FREE 지급은 양수 제공량이 있어야 합니다" }
         require(endsAt == null || startsAt < endsAt) { "지급 기간의 시작이 끝보다 앞서야 합니다" }
         require(endsAt != null || sourceKind == GrantSourceKind.LEGACY_ACCESS) { "무기한 지급은 LEGACY_ACCESS 만입니다" }
@@ -68,6 +69,24 @@ class EntitlementGrant private constructor(
             null, subscriptionId, GrantSourceKind.PAID, attemptId, attemptId, period.start, period.end,
             recordingAllowanceMs, policyVersion, GrantStatus.ACTIVE, null, null,
         )
+
+        /**
+         * 갱신을 연 뒤의 미납 유예 지급(무제한). 출처 키가 갱신 cycle(`GRACE:{cycleId}`)이라 한 갱신에 한 번이다. 승인되면 PAID 가 먼저
+         * 읽히고, 확정 거절되면 [startsAt] + 유예까지 권한이 이어진다.
+         */
+        fun grace(
+            subscriptionId: String,
+            renewalCycleId: String,
+            startsAt: Instant,
+            grace: Duration,
+        ): EntitlementGrant = EntitlementGrant(
+            null, subscriptionId, GrantSourceKind.GRACE, graceSourceKey(renewalCycleId), null, startsAt,
+            startsAt + grace, null, GRACE_POLICY_VERSION, GrantStatus.ACTIVE, null, null,
+        )
+
+        fun graceSourceKey(renewalCycleId: String): String = "GRACE:$renewalCycleId"
+
+        const val GRACE_POLICY_VERSION = "GRACE_V1"
 
         /** Free 달력월 지급. 출처 키가 달(`FREE:2026-11`)이라 같은 달을 두 번 주지 않는다. */
         fun free(

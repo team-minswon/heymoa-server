@@ -50,7 +50,7 @@ class ApplyChargeResultHandler(
             val attempt = requireNotNull(attempts.findByIdForUpdate(attemptId))
             when (result) {
                 is ChargeApproved -> approved(root, cycle, attempt, result, now)
-                is ChargeDeclined -> declined(attempt, result, now)
+                is ChargeDeclined -> declined(root, cycle, attempt, result, now)
                 is ChargeUnknown, ChargeLookupResult.NotFound -> unknown(attempt, claimGeneration, now)
             }
         }
@@ -165,7 +165,13 @@ class ApplyChargeResultHandler(
             ),
         )
 
-    private fun declined(attempt: PaymentAttempt, result: ChargeDeclined, now: Instant) {
+    private fun declined(
+        root: Subscription,
+        cycle: Cycle,
+        attempt: PaymentAttempt,
+        result: ChargeDeclined,
+        now: Instant,
+    ) {
         when (attempt.status) {
             AttemptStatus.SUCCEEDED -> contradiction(attempt, "DECLINED_AFTER_APPROVAL")
 
@@ -176,6 +182,19 @@ class ApplyChargeResultHandler(
                 attempt.fail(ReceiveBillingCallbackService.sanitize(result.code), now)
                 attempts.save(attempt)
                 log.info("결제 거절 반영 완료: attemptId={}, errorCode={}", attempt.id, attempt.errorCode)
+                // 갱신 거절은 미납이다. 자동 재청구는 없고 수동 재결제(RetryBillingPaymentService)를 기다린다
+                val scheduled = cycle.scheduledPeriod
+                if (cycle.kind == CycleKind.RENEWAL && cycle.status == CycleStatus.OPEN &&
+                    root.status == SubscriptionStatus.ACTIVE && root.currentPeriod?.end == scheduled?.start
+                ) {
+                    subscriptions.save(root.apply { markPastDue() })
+                    log.info(
+                        "결제 구독 미납 전환 완료: workspaceId={}, subscriptionId={}, cycleId={}",
+                        root.workspaceId,
+                        root.id,
+                        cycle.id,
+                    )
+                }
             }
         }
     }

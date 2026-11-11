@@ -53,10 +53,11 @@ class RecordingUsageHandler(
     override fun isCurrent(target: RecordingUsageTarget, at: Instant): Boolean =
         effectiveGrant(target.subscriptionId, at)?.id == target.grantId
 
-    /** [at] 에 유효한 PAID 지급, 없으면 FREE 지급. 준비와 재확인이 같은 규칙으로 고른다. */
+    /** [at] 에 유효한 PAID 지급, 없으면 미납 유예(GRACE), 없으면 FREE 지급. 준비와 재확인이 같은 규칙으로 고른다. */
     private fun effectiveGrant(subscriptionId: String, at: Instant): EntitlementGrant? {
         val effective = grants.findEffective(subscriptionId, at)
         return effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }
+            ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.GRACE }
             ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.FREE }
     }
 
