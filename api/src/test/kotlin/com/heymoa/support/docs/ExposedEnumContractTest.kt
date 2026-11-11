@@ -26,6 +26,8 @@ import com.heymoa.billing.application.dto.SetupProgress
 import com.heymoa.billing.application.dto.SetupStage
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.GrantSourceKind
+import com.heymoa.billing.domain.RefundOrigin
+import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.SubscriptionStatus
@@ -310,6 +312,8 @@ class ExposedEnumContractTest {
         )
         assertThat(names<BillingAction>())
             .containsExactly("START_PURCHASE", "CONTINUE_SETUP", "CANCEL_SETUP", "RETRY_PAYMENT", "REFRESH_STATUS")
+        assertThat(names<RefundStatus>()).containsExactly("PENDING", "PROCESSING", "UNKNOWN", "SUCCEEDED", "FAILED")
+        assertThat(names<RefundOrigin>()).containsExactly("USER", "RECONCILIATION", "COMPENSATION")
         assertThat(names<GrantSourceKind>()).containsExactly("FREE", "PAID", "LEGACY_ACCESS", "TEST")
         assertThat(names<TestPaymentNotice>()).containsExactly("SIMULATED_NO_CHARGE", "REAL_CARD_CHARGE_AUTO_CANCEL")
         assertThat(names<BillingProvider>()).containsExactly("FAKE", "TOSS", "PAYPLE")

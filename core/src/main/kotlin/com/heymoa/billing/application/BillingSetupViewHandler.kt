@@ -8,6 +8,8 @@ import com.heymoa.billing.application.dto.SetupStage
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.billing.domain.Refund
+import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.Setup
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
@@ -22,6 +24,7 @@ class BillingSetupViewHandler(
     private val attempts: PaymentAttemptRepository,
     private val grants: EntitlementGrantRepository,
     private val contracts: ContractRepository,
+    private val refunds: RefundRepository,
 ) {
     fun statusOf(setup: Setup, workspaceId: String, accessLost: Boolean): BillingSetupStatusResult {
         val cycleAttempts = setup.purchaseCycleId
@@ -33,7 +36,10 @@ class BillingSetupViewHandler(
         val latest = cycleAttempts.lastOrNull()
         val grant = origin?.takeIf { it.status == AttemptStatus.SUCCEEDED }
             ?.let { grants.findBySourcePaymentAttemptId(requireNotNull(it.id)) }
-        val view = viewOf(setup, origin, latest, grant != null)
+        val originRefund = origin?.takeIf {
+            it.status == AttemptStatus.SUCCEEDED
+        }?.id?.let(refunds::findLatestByAttemptId)
+        val view = viewOf(setup, origin, latest, grant != null, originRefund)
         if (accessLost) {
             return BillingSetupStatusResult(
                 setupId = requireNotNull(setup.id), workspaceId = null, purpose = setup.purpose,
@@ -58,8 +64,8 @@ class BillingSetupViewHandler(
             planCode = setup.plan.planCode,
             testPaymentNotice = setup.plan.testPaymentNotice,
             failureCode = setup.failureCode,
-            originAttempt = origin?.let(::summaryOf),
-            latestAttempt = latest?.let(::summaryOf),
+            originAttempt = origin?.let { summaryOf(it, originRefund) },
+            latestAttempt = latest?.let { summaryOf(it, if (it.id == origin?.id) originRefund else null) },
             paidPeriod = grant?.let { BillingPeriod(it.startsAt, requireNotNull(it.endsAt)) },
         )
     }
@@ -71,40 +77,45 @@ class BillingSetupViewHandler(
         val pollAfterSeconds: Int? = null,
     )
 
-    private fun viewOf(setup: Setup, origin: PaymentAttempt?, latest: PaymentAttempt?, granted: Boolean): View =
-        when (setup.status) {
-            SetupStatus.CREATED -> View(
-                SetupStage.CARD_AUTH_REQUIRED,
-                SetupProgress.WAITING,
-                listOf(BillingAction.CANCEL_SETUP),
-            )
+    private fun viewOf(
+        setup: Setup,
+        origin: PaymentAttempt?,
+        latest: PaymentAttempt?,
+        granted: Boolean,
+        refund: Refund?,
+    ): View = when (setup.status) {
+        SetupStatus.CREATED -> View(
+            SetupStage.CARD_AUTH_REQUIRED,
+            SetupProgress.WAITING,
+            listOf(BillingAction.CANCEL_SETUP),
+        )
 
-            SetupStatus.AUTHORIZED -> View(
-                SetupStage.AUTH_CAPTURED,
-                SetupProgress.WAITING,
-                listOf(BillingAction.CONTINUE_SETUP, BillingAction.CANCEL_SETUP),
-            )
+        SetupStatus.AUTHORIZED -> View(
+            SetupStage.AUTH_CAPTURED,
+            SetupProgress.WAITING,
+            listOf(BillingAction.CONTINUE_SETUP, BillingAction.CANCEL_SETUP),
+        )
 
-            SetupStatus.ISSUING -> polling(SetupStage.BILLING_KEY, SetupProgress.PROCESSING, FAST_POLL)
+        SetupStatus.ISSUING -> polling(SetupStage.BILLING_KEY, SetupProgress.PROCESSING, FAST_POLL)
 
-            SetupStatus.ISSUE_UNKNOWN -> polling(SetupStage.BILLING_KEY, SetupProgress.UNKNOWN, SLOW_POLL)
+        SetupStatus.ISSUE_UNKNOWN -> polling(SetupStage.BILLING_KEY, SetupProgress.UNKNOWN, SLOW_POLL)
 
-            SetupStatus.ISSUE_REJECTED -> restart(SetupStage.BILLING_KEY, SetupProgress.DECLINED)
+        SetupStatus.ISSUE_REJECTED -> restart(SetupStage.BILLING_KEY, SetupProgress.DECLINED)
 
-            SetupStatus.ISSUE_UNRECOVERABLE -> restart(SetupStage.BILLING_KEY, SetupProgress.ACTION_REQUIRED)
+        SetupStatus.ISSUE_UNRECOVERABLE -> restart(SetupStage.BILLING_KEY, SetupProgress.ACTION_REQUIRED)
 
-            SetupStatus.CANCELED -> restart(SetupStage.CLOSED, SetupProgress.CANCELED)
+        SetupStatus.CANCELED -> restart(SetupStage.CLOSED, SetupProgress.CANCELED)
 
-            SetupStatus.EXPIRED -> restart(SetupStage.CLOSED, SetupProgress.EXPIRED)
+        SetupStatus.EXPIRED -> restart(SetupStage.CLOSED, SetupProgress.EXPIRED)
 
-            SetupStatus.ISSUED -> if (setup.purpose == SetupPurpose.REPLACE) {
-                View(SetupStage.COMPLETED, SetupProgress.COMPLETED, emptyList())
-            } else {
-                paymentView(origin, latest, granted)
-            }
+        SetupStatus.ISSUED -> if (setup.purpose == SetupPurpose.REPLACE) {
+            View(SetupStage.COMPLETED, SetupProgress.COMPLETED, emptyList())
+        } else {
+            paymentView(origin, latest, granted, refund)
         }
+    }
 
-    private fun paymentView(origin: PaymentAttempt?, latest: PaymentAttempt?, granted: Boolean): View =
+    private fun paymentView(origin: PaymentAttempt?, latest: PaymentAttempt?, granted: Boolean, refund: Refund?): View =
         when (origin?.status) {
             // 발급 결과 반영이 첫 승인을 아직 안 만들었거나 청구 중단으로 건너뛰었다
             null, AttemptStatus.PENDING, AttemptStatus.PROCESSING ->
@@ -119,11 +130,23 @@ class BillingSetupViewHandler(
             )
 
             AttemptStatus.SUCCEEDED -> when {
+                refund != null -> refundView(refund)
                 granted -> View(SetupStage.COMPLETED, SetupProgress.COMPLETED, emptyList())
                 origin.requiresManualReview -> View(SetupStage.ACCESS, SetupProgress.ACTION_REQUIRED, emptyList())
                 else -> polling(SetupStage.ACCESS, SetupProgress.PROCESSING, SLOW_POLL)
             }
         }
+
+    /**
+     * 승인은 됐지만 권한 대신 취소가 걸렸다(보상 취소·환불). 진행 중은 ACCESS / PROCESSING·UNKNOWN, 취소 완료는 ACCESS / CANCELED(새 구매 가능),
+     * 거절·격리는 ACCESS / ACTION_REQUIRED 다. 어느 쪽인지는 시도 요약의 refundStatus·refundOrigin 이 정확히 준다.
+     */
+    private fun refundView(refund: Refund): View = when {
+        refund.requiresManualReview -> View(SetupStage.ACCESS, SetupProgress.ACTION_REQUIRED, emptyList())
+        refund.status == RefundStatus.SUCCEEDED -> restart(SetupStage.ACCESS, SetupProgress.CANCELED)
+        refund.status == RefundStatus.UNKNOWN -> polling(SetupStage.ACCESS, SetupProgress.UNKNOWN, SLOW_POLL)
+        else -> polling(SetupStage.ACCESS, SetupProgress.PROCESSING, SLOW_POLL)
+    }
 
     private fun polling(stage: SetupStage, progress: SetupProgress, seconds: Int) =
         View(stage, progress, listOf(BillingAction.REFRESH_STATUS), seconds)
@@ -136,13 +159,15 @@ class BillingSetupViewHandler(
         private const val FAST_POLL = 2
         private const val SLOW_POLL = 5
 
-        fun summaryOf(attempt: PaymentAttempt) = BillingAttemptSummary(
+        fun summaryOf(attempt: PaymentAttempt, refund: Refund?) = BillingAttemptSummary(
             attemptId = requireNotNull(attempt.id),
             cycleId = attempt.cycleId,
             attemptNumber = attempt.attemptNumber,
             status = attempt.status,
             errorCode = attempt.errorCode,
             requiresManualReview = attempt.requiresManualReview,
+            refundStatus = refund?.status,
+            refundOrigin = refund?.origin,
         )
     }
 }

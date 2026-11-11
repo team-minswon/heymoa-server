@@ -55,6 +55,8 @@ data class BillingAdminDetail(
     val subscriptionVersion: Long,
     val openCycleId: String?,
     val latestAttempt: BillingAttemptSummary?,
+    /** root 의 가장 최근 환불이 걸린 승인(환불 상태·출처 포함). 보상 취소로 열린 cycle 이 없어도 진행·완료를 보인다. 없으면 null. */
+    val refundedAttempt: BillingAttemptSummary? = null,
     val methodVersion: Long?,
     val maskedCard: MaskedCard?,
     val methodPayerIsMe: Boolean,

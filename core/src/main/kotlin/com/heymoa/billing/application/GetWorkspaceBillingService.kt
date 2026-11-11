@@ -33,6 +33,7 @@ class GetWorkspaceBillingService(
     private val methods: PaymentMethodRepository,
     private val setups: SetupRepository,
     private val grants: EntitlementGrantRepository,
+    private val refunds: RefundRepository,
     private val properties: BillingProperties,
     private val clock: Clock,
 ) {
@@ -119,7 +120,12 @@ class GetWorkspaceBillingService(
                 BillingAdminDetail(
                     subscriptionVersion = root.version,
                     openCycleId = openCycle?.id,
-                    latestAttempt = latest?.let(BillingSetupViewHandler::summaryOf),
+                    latestAttempt = latest?.let { BillingSetupViewHandler.summaryOf(it, null) },
+                    refundedAttempt = refunds.findLatestBySubscriptionId(requireNotNull(root.id))?.let { refund ->
+                        attempts.findById(refund.paymentAttemptId)?.let {
+                            BillingSetupViewHandler.summaryOf(it, refund)
+                        }
+                    },
                     methodVersion = method?.methodVersion,
                     maskedCard = method?.maskedCard,
                     methodPayerIsMe = method?.payerUserId == userId,

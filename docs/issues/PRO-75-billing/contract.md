@@ -23,7 +23,11 @@
 | 같은 requestKey 재전송은 같은 setup | state 원문은 저장하지 않아 다시 줄 수 없음 | 재전송·본인 진행 중 등록은 setup 만 돌려주고 등록 파라미터(`registration`)는 null. 이어 가려면 취소 후 새 등록 (APP-1556) |
 | 재결제는 유효한 담당자 동의로 | 다른 ADMIN 이 남의 카드로 청구할 수 있음 | 재결제는 ACTIVE 수단의 결제자 본인만(아니면 403 `WORKSPACE_ACCESS_DENIED`). 남은 수단 교체 등록으로 (APP-1556) |
 | 조회 반복 한도·backoff | attempt 에 조회 횟수 열이 없음 | claim_generation 을 회수로 본다. `billing.recovery-claim-limit`(20) 이상이면 수동 확인, 다음 조회는 `unknown-recheck × min(회수, 10)` (APP-1556) |
-| 늦은 승인은 보상 환불(19) | 보상 환불 표는 APP-1557 | 승인 사실(SUCCEEDED·paymentKey)과 cycle PAID 는 남기고 root ACTIVE·지급은 하지 않으며 `COMPENSATION_REQUIRED`+수동 확인. 금액이 다르면 `AMOUNT_MISMATCH` 수동 확인 (APP-1556) |
+| 늦은 승인은 보상 환불(19) | — | 승인 사실(SUCCEEDED·paymentKey)과 cycle PAID 는 남기고 root ACTIVE·지급은 하지 않는다. **같은 결과 TX 에서** COMPENSATION 환불 의도(PENDING)를 남기고 attempt 에는 `errorCode=COMPENSATION_REQUIRED` 만(수동 확인 아님). 금액이 다르면 `AMOUNT_MISMATCH` 수동 확인, 환불하지 않음 (APP-1556 → APP-1557) |
+| 환불 표의 paymentKey(11 §8) | 주요 컬럼에 원 결제 키가 없음 | 환불 행에 두지 않고 원 attempt 의 paymentKey 를 읽는다(복합 FK 로 같은 root·계약). `requires_manual_review`·`error_code` 를 attempt 와 같은 뜻으로 더했다 (APP-1557) |
+| 환불 집행 필터 | 집행 목록은 구매·한도 범위 | COMPENSATION 은 집행 목록과 무관하게 집고 보낸다(돈을 돌려주는 일). 그 밖의 아직 안 보낸 환불은 집행 대상일 때만 (APP-1557) |
+| 늦은 환불 결과가 새 재구독을 끝내지 않음(11 §8) | 보상 환불은 root 의 current_paid_cycle 이 원 cycle 일 수 없다(지급 전이라) | 가드는 넣었지만 COMPENSATION 경로에서는 새 구매 가드(미정산 환불이면 거절) 때문에 재구독이 환불 확정 뒤에만 가능하다. 가드가 실제로 갈리는 경우는 USER 환불(APP-1559) (APP-1557) |
+| 부분 취소·금액 모순 격리 | `CancelCompleted` 에 금액이 없음 | 어댑터가 전액이 아닌 취소를 Completed 로 주지 않는다(fake·토스 모두 Unknown). 반복 한도(`recovery-claim-limit`)를 넘으면 수동 확인으로 격리 (APP-1557) |
 | 공간 삭제의 청구 중단은 담당자일 때 | 삭제는 멤버 전원 이탈이라 담당자 판정이 무의미 | `WORKSPACE_DELETED` 는 담당자와 무관하게 첫 이벤트에서 세대+1·갱신 중단·새 권한 금지 (APP-1556) |
 | PG 포트 계약(17) | 등록 시작 파라미터를 만들 자리가 없음 | `BillingProviderPort.startRegistration`(외부 호출 없이 조립)과 `requestContractVersion`(기본 `{provider}-v1`) 추가 (APP-1556) |
 | test 프로필 fake 어댑터 | 시험 PG 대역과 운영 FAKE 어댑터가 같은 provider 로 겹침 | test yml 의 `billing.fake.enabled` 를 false 로. 시험은 `support/billing/ScriptedBillingProvider` 한 벌 (APP-1556) |
@@ -58,7 +62,7 @@
 - attempt: `PENDING → PROCESSING → SUCCEEDED|FAILED|UNKNOWN`, `UNKNOWN → PROCESSING`(조회 복구 claim) `→ SUCCEEDED|FAILED`. UNKNOWN 을 사람이나 TTL 이 FAILED 로 바꾸지 않는다. cycle 당 효과 슬롯(PENDING/PROCESSING/UNKNOWN/SUCCEEDED) 하나.
 - setup: `CREATED → AUTHORIZED → ISSUING → ISSUED`, `ISSUING → ISSUE_UNKNOWN → ISSUED|ISSUE_UNRECOVERABLE`, `CREATED|AUTHORIZED → CANCELED|EXPIRED`. ISSUING 이후는 TTL 로 닫지 않는다.
 - method: `CANDIDATE → ACTIVE → RETIRED|REVOKED`. root 당 ACTIVE 하나.
-- refund: attempt 와 같은 꼴. origin USER/RECONCILIATION/COMPENSATION. 승인 한 건당 효과 슬롯 하나.
+- refund: `PENDING → PROCESSING → SUCCEEDED|FAILED|UNKNOWN`, `UNKNOWN → PROCESSING`(조회 복구 claim) `→ SUCCEEDED|FAILED`. UNKNOWN 을 FAILED 로 바꾸는 경로 없음. origin USER/RECONCILIATION/COMPENSATION. 승인 한 건당 효과 슬롯(PENDING/PROCESSING/UNKNOWN/SUCCEEDED) 하나(origin 합산, `uq_billing_refunds_effect_slot`). FAILED(PG 확정 거절)는 수동 확인을 세운다.
 - grant: `ACTIVE → REVOKED`. 만료는 UPDATE 하지 않고 조회 때 `[starts_at, ends_at)` 로 판정.
 
 ## 잠금 순서
@@ -87,6 +91,17 @@
 - 타임아웃·연결 끊김·5xx·해석 불가 응답은 전부 Unknown.
 
 재전송 판정: `first_dispatched_at + window` 가 지났거나 window 가 null 이면 mutation 을 보내지 않고 `findCharge`/`findCancel` 만 한다. 조회도 불명이면 UNKNOWN 유지, 반복 한도를 넘으면 `requires_manual_review=true` 만 세우고 슬롯은 유지한다.
+
+## 보상 환불 (COMPENSATION, APP-1557)
+
+- 언제: 승인이 확정됐지만 권한을 줄 수 없을 때 — 청구 세대 변경·새 권한 금지(이탈·강등·공간 삭제가 먼저 커밋), cycle 이 이미 닫힘, root 가 이미 유료. 금액 불일치는 제외(수동 확인).
+- 결과 TX(`ApplyChargeResultHandler`): attempt SUCCEEDED + cycle PAID(열려 있었으면) + grant 미지급 + refund PENDING(원 attempt·contract·scope·금액 고정, 새 멱등키, `next_attempt_at=now`). 같은 승인에 효과 슬롯의 환불이 있으면 재사용.
+- worker(`CancelRefundHandler`): 실행 tick 이 PENDING 을, 복구 tick 이 리스 지난 PROCESSING·예정 시각이 된 UNKNOWN 을 집는다. claim TX → `cancel`(TX 밖, 저장한 멱등키) → 결과 TX. 복구는 `findCancel` 부터, 재전송은 `MutationRetryPolicy`·기한 안에서 같은 키로만(전송 기록 TX 안에서 Clock 재확인).
+- 결과 TX(`ApplyRefundResultHandler`, root → cycle → refund → grant): Completed → refund SUCCEEDED(transactionKey)·원 cycle PAID→REFUNDED·연결 PAID grant REVOKED·**root 의 current_paid_cycle 이 이 cycle 일 때만** ENDED/REFUNDED. Rejected → FAILED + 수동 확인. Unknown/NotFound → 이 claim 일 때만 UNKNOWN, 한도 넘으면 수동 확인. 이미 반영된 같은 사실은 무효과, 어긋나면 격리(`CANCEL_MISMATCH` 등).
+- 공간·멤버를 읽지 않는다. 공간 삭제 뒤에도 끝까지 간다.
+- 가드: 미정산(PENDING/PROCESSING/UNKNOWN)·수동 확인 환불이 있으면 새 구매(setup 생성·complete)·재결제를 `BILLING_IN_PROGRESS` 로 막는다(`existsUnsettledBySubscriptionId` 가 attempt·refund 두 표를 본다). SUCCEEDED 뒤에는 새 구매 가능.
+- 조회: 시도 요약(`latestAttempt`·`originAttempt`)에 `refundStatus`·`refundOrigin`(nullable), 공간 요금제 ADMIN 상세에 `detail.refundedAttempt`(가장 최근 환불이 걸린 시도). 등록 상태는 승인 뒤 환불이 걸리면 `ACCESS / PROCESSING|UNKNOWN`(보상 취소 진행 중), `ACCESS / CANCELED`(완료, START_PURCHASE), `ACCESS / ACTION_REQUIRED`(거절·격리).
+- 사용자 환불 요청 API 는 없다(APP-1559).
 
 ## 기간
 
@@ -119,7 +134,7 @@
 
 ## worker
 
-- `BillingTickScheduler`(api, `@Scheduled`, 전용 풀): ① 실행 tick — 예정 시각이 된 ISSUING 대기 setup·PENDING attempt 를 claim 해서 실행 ② 복구 tick — lease 가 지난 PROCESSING·UNKNOWN 을 claim 해서 조회 ③ sweep — 만료된 CREATED/AUTHORIZED setup 종료.
+- `BillingTickScheduler`(api, `@Scheduled`, 전용 풀): ① 실행 tick — 예정 시각이 된 ISSUING 대기 setup·PENDING attempt·PENDING refund 를 claim 해서 실행 ② 복구 tick — lease 가 지난 PROCESSING·UNKNOWN(attempt·refund)을 claim 해서 조회 ③ sweep — 만료된 CREATED/AUTHORIZED setup 종료.
 - polling·complete 재호출은 실행을 트리거하지 않는다. test profile 은 `@EnableScheduling` 이 꺼져 있으므로 테스트는 tick Service 를 직접 부르고, production 배선은 별도 스모크로 확인한다.
 
 ## 사용량 (APP-1562 1차)
@@ -144,5 +159,5 @@
 - 토스 테스트 키 보유 여부 미확인. 없으면 실제 E2E 는 미실행으로 남긴다.
 - 페이플 재전송 보장·callback 서버 검증 계약 미확인 → 금전 재전송 비활성, method 활성화 경로 닫음.
 - fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
-- `ApplyChargeResultHandler` 는 현재 PURCHASE 전용이다 — 승인 시각으로 첫 기간을 잡고 ACTIVE·PAST_DUE root 는 `already_active` 로 보상 대상으로 돌린다. 갱신(APP-1559)을 연결할 때 RENEWAL 의 예정 기간·상태 전이를 분리해야 한다 (codex 1회차 10번, 보류).
+- `ApplyChargeResultHandler` 는 현재 PURCHASE 전용이다 — 승인 시각으로 첫 기간을 잡고 ACTIVE·PAST_DUE root 는 `already_active` 로 보상 환불한다. 갱신(APP-1559)을 연결할 때 RENEWAL 의 예정 기간·상태 전이를 분리해야 한다 (codex 1회차 10번, 보류).
 - 집행 목록이 비면 claim SQL 에 빈 문자열 하나를 넣어 `IN ()` 을 피한다. 목록이 커지면 배열 인자로 바꾼다.

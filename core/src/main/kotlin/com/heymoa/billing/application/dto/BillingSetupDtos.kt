@@ -3,6 +3,8 @@ package com.heymoa.billing.application.dto
 import com.heymoa.billing.application.RegistrationStart
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingPeriod
+import com.heymoa.billing.domain.RefundOrigin
+import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.TestPaymentNotice
@@ -96,6 +98,9 @@ data class BillingAttemptSummary(
     val status: AttemptStatus,
     val errorCode: String?,
     val requiresManualReview: Boolean,
+    /** 이 승인에 걸린 가장 최근 환불의 상태·출처. 환불이 없으면 둘 다 null. COMPENSATION 이면 「보상 취소 진행 중/완료」다. */
+    val refundStatus: RefundStatus? = null,
+    val refundOrigin: RefundOrigin? = null,
 )
 
 /**

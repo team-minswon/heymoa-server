@@ -16,6 +16,8 @@ import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.MaskedCard
+import com.heymoa.billing.domain.RefundOrigin
+import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.SubscriptionStatus
@@ -119,6 +121,8 @@ data class BillingAttemptSummaryResponse(
     val status: AttemptStatus,
     val errorCode: String?,
     val requiresManualReview: Boolean,
+    val refundStatus: RefundStatus?,
+    val refundOrigin: RefundOrigin?,
 ) {
     companion object {
         fun from(summary: BillingAttemptSummary) = BillingAttemptSummaryResponse(
@@ -128,6 +132,8 @@ data class BillingAttemptSummaryResponse(
             status = summary.status,
             errorCode = summary.errorCode,
             requiresManualReview = summary.requiresManualReview,
+            refundStatus = summary.refundStatus,
+            refundOrigin = summary.refundOrigin,
         )
     }
 }
@@ -137,6 +143,7 @@ data class BillingAdminDetailResponse(
     val subscriptionVersion: Long,
     val openCycleId: String?,
     val latestAttempt: BillingAttemptSummaryResponse?,
+    val refundedAttempt: BillingAttemptSummaryResponse?,
     val methodVersion: Long?,
     val maskedCard: MaskedCardResponse?,
     val methodPayerIsMe: Boolean,
@@ -146,6 +153,7 @@ data class BillingAdminDetailResponse(
             subscriptionVersion = detail.subscriptionVersion,
             openCycleId = detail.openCycleId,
             latestAttempt = detail.latestAttempt?.let(BillingAttemptSummaryResponse::from),
+            refundedAttempt = detail.refundedAttempt?.let(BillingAttemptSummaryResponse::from),
             methodVersion = detail.methodVersion,
             maskedCard = detail.maskedCard?.let(MaskedCardResponse::from),
             methodPayerIsMe = detail.methodPayerIsMe,

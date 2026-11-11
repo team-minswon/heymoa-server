@@ -34,6 +34,8 @@ import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.MaskedCard
+import com.heymoa.billing.domain.RefundOrigin
+import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.SubscriptionStatus
@@ -732,6 +734,12 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             "열린 회차의 최신 승인 시도",
         ).docsField(JsonFieldType.OBJECT, optional = true, contractRequired = true, nullable = true),
         *attemptFields("data.detail.latestAttempt"),
+        fieldWithPath(
+            "data.detail.refundedAttempt",
+        ).description(
+            "가장 최근 환불(보상 취소 포함)이 걸린 승인 시도. 열린 회차가 없어도 취소 진행·완료를 보인다. 없으면 null",
+        ).docsField(JsonFieldType.OBJECT, optional = true, contractRequired = true, nullable = true),
+        *attemptFields("data.detail.refundedAttempt"),
         fieldWithPath("data.detail.methodVersion").description("유효한 결제 수단 버전. 재결제의 methodVersion")
             .docsField(
                 JsonFieldType.NUMBER,
@@ -955,6 +963,26 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             ),
         fieldWithPath("$prefix.requiresManualReview").description("자동 확인을 멈추고 수동 확인이 필요한가")
             .docsField(JsonFieldType.BOOLEAN, optional = true, contractRequired = true, example = false),
+        fieldWithPath("$prefix.refundStatus")
+            .description("이 승인에 걸린 가장 최근 환불(취소)의 상태. 없으면 null. UNKNOWN 은 취소 결과 확인 중이며 실패가 아니다")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                example = "SUCCEEDED",
+                enumValues = names<RefundStatus>(),
+            ),
+        fieldWithPath("$prefix.refundOrigin")
+            .description("그 환불의 출처. COMPENSATION 은 승인 뒤 권한을 줄 수 없어 시스템이 연 보상 취소다. 없으면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                example = "COMPENSATION",
+                enumValues = names<RefundOrigin>(),
+            ),
     )
 
     private fun testPaymentNoticeField(path: String) = fieldWithPath(path)
