@@ -287,8 +287,6 @@ billing:
     client-key: ${BILLING_TOSS_CLIENT_KEY:}
     merchant-id: ${BILLING_TOSS_MERCHANT_ID:}
     mode: ${BILLING_TOSS_MODE:TEST}
-    success-url: ${BILLING_TOSS_SUCCESS_URL:}
-    fail-url: ${BILLING_TOSS_FAIL_URL:}
     test-code: ${BILLING_TOSS_TEST_CODE:}
   # 빌링키·authKey 암호화(AES-GCM)와 지문(HMAC). 비어 있으면 결제를 쓰는 순간 실패한다(집행 공간이 없으면 부르지 않는다)
   secret:

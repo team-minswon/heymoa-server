@@ -24,6 +24,10 @@ import com.heymoa.billing.application.StartRegistrationRequest
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
+import com.heymoa.billing.infra.BillingCallbackUrls
+import com.heymoa.billing.infra.BillingPgHttpLog
+import com.heymoa.billing.infra.BillingPgHttpLog.Companion.withBillingPgHttpLog
+import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.shared.domain.BillingProvider
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
@@ -52,7 +56,8 @@ import java.time.OffsetDateTime
  * 그 밖의 모든 것(연결 실패·타임아웃·응답 도중 종료·5xx·409 처리 중·해석 불가·요청과 다른 성공 응답)은 Unknown 이다. 예외는 밖으로 던지지
  * 않는다. 멱등키는 포트가 준 것을 그대로 보낸다 — 여기서 새로 만들면 재전송이 새 요청이 된다.
  *
- * 로그에는 orderId·상태 코드·분류 결과만 남긴다(시크릿·authKey·billingKey·응답 본문 금지).
+ * 로그에는 orderId·상태 코드·분류 결과만 남긴다(시크릿·authKey·billingKey·응답 본문 금지). 외부 호출 경계 로그는 [BillingPgHttpLog] 가
+ * 경로 템플릿으로 남긴다.
  */
 @Component
 @ConditionalOnProperty("billing.fake.enabled", havingValue = "true")
@@ -61,12 +66,15 @@ class FakePgBillingProvider(
     private val properties: FakePgProperties,
     private val billing: BillingProperties,
     @Value("\${app.api.base-url}") private val apiBaseUrl: String,
+    metrics: OutboundCallMetrics,
 ) : BillingProviderPort {
     private val log = LoggerFactory.getLogger(javaClass)
     private val mapper = JsonMapper.builder().build()
 
     // HTTP/1.1 평문 상대라 JDK HttpClient(h2c 업그레이드 시도) 대신 다른 평문 어댑터와 같은 Simple 팩토리를 쓴다
+    // 승인 경로에 빌링키가 실려 공용 경계 로그 대신 경로 템플릿만 남기는 PG 경계 로그를 건다
     private val restClient = restClientBuilder
+        .withBillingPgHttpLog(metrics)
         .baseUrl(properties.baseUrl)
         .requestFactory(
             SimpleClientHttpRequestFactory().apply {
@@ -99,22 +107,13 @@ class FakePgBillingProvider(
             .buildAndExpand(
                 mapOf(
                     "customerKey" to customerKey,
-                    "successUrl" to callbackUrl(SUCCESS_PATH, request),
-                    "failUrl" to callbackUrl(FAIL_PATH, request),
+                    "successUrl" to BillingCallbackUrls.success(apiBaseUrl, request),
+                    "failUrl" to BillingCallbackUrls.fail(apiBaseUrl, request),
                 ),
             )
             .toUriString()
         return RegistrationStart(redirectUrl, mapOf("customerKey" to customerKey))
     }
-
-    private fun callbackUrl(path: String, request: StartRegistrationRequest): String =
-        UriComponentsBuilder.fromUriString(apiBaseUrl)
-            .path(path)
-            .queryParam("setupId", "{setupId}")
-            .queryParam("state", "{state}")
-            .encode()
-            .buildAndExpand(mapOf("setupId" to request.setupId, "state" to request.state.reveal()))
-            .toUriString()
 
     override fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult {
         val authKey = request.authKey?.reveal()
@@ -310,6 +309,7 @@ class FakePgBillingProvider(
     ): Outcome = try {
         val spec = restClient.method(method)
             .uri(path, *listOfNotNull(pathVariable).toTypedArray())
+            .attribute(BillingPgHttpLog.PATH_TEMPLATE, path)
             .headers {
                 it.setBasicAuth(properties.secretKey, "")
                 idempotencyKey?.let { key -> it.set(IDEMPOTENCY_KEY, key) }
@@ -351,8 +351,6 @@ class FakePgBillingProvider(
         const val NOT_FOUND_PAYMENT = "NOT_FOUND_PAYMENT"
         const val ALREADY_CANCELED = "ALREADY_CANCELED_PAYMENT"
         const val STILL_PROCESSING = "IDEMPOTENT_REQUEST_PROCESSING"
-        const val SUCCESS_PATH = "/v1/billing/returns/success"
-        const val FAIL_PATH = "/v1/billing/returns/fail"
 
         // fake 서버가 장부를 바꾸기 전에 내는 거절만 확정 거절이다. ALREADY_USED_AUTH_KEY 는 앞선 발급이 성공했을 수 있어 Unknown 이다
         val ISSUE_REJECT_CODES = setOf("INVALID_CARD_COMPANY", "INVALID_AUTH_KEY", "INVALID_REQUEST")

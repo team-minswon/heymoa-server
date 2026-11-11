@@ -25,6 +25,9 @@ class LogCapture(type: KClass<*>) : AutoCloseable {
         .filter { it.formattedMessage.startsWith("$event:") && (level == null || it.level == level) }
         .map { it.formattedMessage }
 
+    /** 모은 줄 전부. 어떤 값이 어느 줄에도 없음을 단언할 때 쓴다. */
+    fun messages(): List<String> = appender.list.map { it.formattedMessage }
+
     override fun close() {
         logger.detachAppender(appender)
         appender.stop()

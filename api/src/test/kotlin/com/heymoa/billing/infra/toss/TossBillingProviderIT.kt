@@ -18,8 +18,10 @@ import com.heymoa.billing.application.ProviderUnknownReason
 import com.heymoa.billing.application.StartRegistrationRequest
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
+import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
@@ -54,14 +56,16 @@ class TossBillingProviderIT {
         clientKey = "test_ck_public",
         merchantId = "mid-test",
         mode = mode,
-        successUrl = "https://api.heymoa.test/v1/billing/callback/success",
-        failUrl = "https://api.heymoa.test/v1/billing/callback/fail",
         readTimeout = readTimeout,
         testCode = testCode,
     )
 
-    private fun provider(properties: TossBillingProperties = props()) =
-        TossBillingProvider(RestClient.builder(), properties)
+    private fun provider(properties: TossBillingProperties = props()) = TossBillingProvider(
+        RestClient.builder(),
+        properties,
+        OutboundCallMetrics(SimpleMeterRegistry()),
+        "https://api.heymoa.test",
+    )
 
     private fun json(status: Int = 200, body: String) = server.enqueue(
         MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body),
@@ -112,7 +116,10 @@ class TossBillingProviderIT {
         ).containsEntry("clientKey", "test_ck_public").containsEntry("customerKey", CUSTOMER_KEY)
         assertThat(
             start.parameters["successUrl"],
-        ).startsWith("https://api.heymoa.test/").contains("setupId=setup1", "state=state-raw")
+        ).startsWith(
+            "https://api.heymoa.test/v1/billing/returns/success?",
+        ).contains("setupId=setup1", "state=state-raw")
+        assertThat(start.parameters["failUrl"]).startsWith("https://api.heymoa.test/v1/billing/returns/fail?")
         assertThat(start.parameters.values.joinToString()).doesNotContain(SECRET)
     }
 

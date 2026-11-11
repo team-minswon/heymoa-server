@@ -32,7 +32,7 @@
 | 취소 응답의 `cancelStatus` 가 DONE 이 아닌 값 | 값 목록 미확인. 있고 DONE 이 아니면 Unknown |
 | 결제 조회 404 코드가 NOT_FOUND_PAYMENT 외에 더 있는지 | NOT_FOUND 도 NotFound 로 본다 |
 | 거절 코드의 HTTP 상태가 400·403 으로 고정인지 | 4xx 전체에서 코드로만 판정 |
-| callback 경로 | 서버 설정 `billing.toss.success-url`·`fail-url`(origin 포함)에 `setupId`·`state` 쿼리를 붙인다. 실제 경로는 컨트롤러 소유자가 정한다 |
+| callback 경로 | fake 어댑터와 같은 `BillingCallbackUrls`(`app.api.base-url` + `/v1/billing/returns/success|fail` + `setupId`·`state`). provider 가 달라도 callback intake 는 하나다 |
 
 ## 결과 분류
 
@@ -55,5 +55,5 @@
 ## 안전 장치
 
 - Test-Code 는 서버 설정(`billing.toss.test-code`)에만 있고 TEST 에서 **승인 요청에만** 붙는다. 요청 DTO·브라우저 입력 경로는 없다.
-- 경로에 빌링키가 들어가므로 공용 `OutboundHttpLoggingInterceptor` 를 이 클라이언트에서 빼고, 어댑터가 orderId·상태 코드·분류·토스 코드만 로그로 남긴다.
+- 경로에 빌링키가 들어가므로 공용 `OutboundHttpLoggingInterceptor` 를 이 클라이언트에서 빼고 `BillingPgHttpLog`(경로 템플릿·상태 코드·소요 ms, 호출 지표 유지)를 건다. 어댑터는 orderId·상태 코드·분류·토스 코드만 로그로 남긴다.
 - 시크릿 키가 `test_` 로 시작하지 않으면 기동 실패.

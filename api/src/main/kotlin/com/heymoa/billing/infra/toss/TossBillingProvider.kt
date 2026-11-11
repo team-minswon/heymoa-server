@@ -24,10 +24,14 @@ import com.heymoa.billing.application.StartRegistrationRequest
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
-import com.heymoa.common.infra.http.OutboundHttpLoggingInterceptor
+import com.heymoa.billing.infra.BillingCallbackUrls
+import com.heymoa.billing.infra.BillingPgHttpLog
+import com.heymoa.billing.infra.BillingPgHttpLog.Companion.withBillingPgHttpLog
+import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
@@ -36,7 +40,6 @@ import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
-import org.springframework.web.util.UriComponentsBuilder
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.io.IOException
@@ -45,7 +48,6 @@ import java.net.http.HttpTimeoutException
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.Base64
-import java.util.concurrent.TimeUnit
 
 /**
  * 토스페이먼츠 자동결제(빌링) 어댑터(APP-1558). 이번 범위는 TEST 모드 요청·응답 매핑이고, 실제 토스 테스트 상점 호출은 아직 없다.
@@ -53,12 +55,16 @@ import java.util.concurrent.TimeUnit
  *
  * 포트 약속대로 던지지 않는다. 결과를 모르는 모든 경우(타임아웃·연결 종료·5xx·429·409·허용 목록 밖 코드·해석 불가 본문·금액/주문번호
  * 불일치)는 Unknown 이다. 로그에는 orderId·상태 코드·분류·토스 에러 코드만 싣는다 — 경로에 빌링키가 들어가므로 기본 외부 호출 로그
- * 인터셉터는 이 클라이언트에서 빼고 여기서 경계 로그를 직접 남긴다.
+ * 인터셉터는 이 클라이언트에서 빼고 [BillingPgHttpLog] 가 경로 템플릿으로 경계 로그를 남긴다.
  */
 @Component
 @ConditionalOnProperty("billing.toss.enabled", havingValue = "true")
-class TossBillingProvider(restClientBuilder: RestClient.Builder, private val properties: TossBillingProperties) :
-    BillingProviderPort {
+class TossBillingProvider(
+    restClientBuilder: RestClient.Builder,
+    private val properties: TossBillingProperties,
+    metrics: OutboundCallMetrics,
+    @Value("\${app.api.base-url}") private val apiBaseUrl: String,
+) : BillingProviderPort {
     private val log = LoggerFactory.getLogger(javaClass)
     private val mapper = JsonMapper.builder().build()
 
@@ -69,9 +75,6 @@ class TossBillingProvider(restClientBuilder: RestClient.Builder, private val pro
         require(properties.secretKey.startsWith("test_")) { "billing.toss.secret-key 는 테스트 키(test_sk_…)여야 합니다" }
         require(properties.clientKey.startsWith("test_")) { "billing.toss.client-key 는 테스트 키(test_ck_…)여야 합니다" }
         require(properties.merchantId.isNotBlank()) { "billing.toss.merchant-id 가 비어 있습니다" }
-        require(properties.successUrl.isNotBlank() && properties.failUrl.isNotBlank()) {
-            "billing.toss.success-url·fail-url 이 비어 있습니다"
-        }
     }
 
     override val provider = BillingProvider.TOSS
@@ -81,7 +84,7 @@ class TossBillingProvider(restClientBuilder: RestClient.Builder, private val pro
     private val testCode: String? = properties.testCode?.takeIf { it.isNotBlank() }
 
     private val client: RestClient = restClientBuilder
-        .requestInterceptors { list -> list.removeIf { it is OutboundHttpLoggingInterceptor } }
+        .withBillingPgHttpLog(metrics)
         .baseUrl(properties.baseUrl)
         .requestFactory(
             JdkClientHttpRequestFactory(
@@ -100,17 +103,12 @@ class TossBillingProvider(restClientBuilder: RestClient.Builder, private val pro
         MutationRetryPolicy(properties.mutationRetryWindow)
 
     override fun startRegistration(request: StartRegistrationRequest): RegistrationStart {
-        fun callback(base: String) = UriComponentsBuilder.fromUriString(base)
-            .queryParam("setupId", request.setupId)
-            .queryParam("state", request.state.reveal())
-            .build()
-            .encode()
-            .toUriString()
         val parameters = linkedMapOf(
             "clientKey" to properties.clientKey,
             "method" to "CARD",
-            "successUrl" to callback(properties.successUrl),
-            "failUrl" to callback(properties.failUrl),
+            // callback intake 는 provider 와 무관하게 하나다(fake 어댑터와 같은 조립)
+            "successUrl" to BillingCallbackUrls.success(apiBaseUrl, request),
+            "failUrl" to BillingCallbackUrls.fail(apiBaseUrl, request),
         )
         request.customerKey?.let { parameters["customerKey"] = it }
         return RegistrationStart(redirectUrl = null, parameters = parameters)
@@ -346,11 +344,11 @@ class TossBillingProvider(restClientBuilder: RestClient.Builder, private val pro
         body: Any? = null,
         withTestCode: Boolean = false,
     ): Reply {
-        val startedAt = System.nanoTime()
         log.info("토스 호출 시작: op={}, orderId={}", op, orderId)
         return try {
             client.method(method)
                 .uri(path, *vars)
+                .attribute(BillingPgHttpLog.PATH_TEMPLATE, path)
                 .headers { headers ->
                     idempotencyKey?.let { headers.set("Idempotency-Key", it) }
                     if (withTestCode && testCode != null) headers.set("TossPayments-Test-Code", testCode)
@@ -362,13 +360,6 @@ class TossBillingProvider(restClientBuilder: RestClient.Builder, private val pro
             Reply.Lost(lostReason(e))
         } catch (e: RuntimeException) {
             Reply.Lost(ProviderUnknownReason.UNREADABLE_RESPONSE)
-        }.also {
-            log.info(
-                "토스 호출 종료: op={}, orderId={}, elapsedMs={}",
-                op,
-                orderId,
-                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),
-            )
         }
     }
 

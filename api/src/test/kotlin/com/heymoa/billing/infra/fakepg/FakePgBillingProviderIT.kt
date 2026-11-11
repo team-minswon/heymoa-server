@@ -17,9 +17,11 @@ import com.heymoa.billing.application.ProviderUnknownReason
 import com.heymoa.billing.application.StartRegistrationRequest
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
+import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
 import com.heymoa.shared.infra.BillingProperties
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -46,6 +48,7 @@ class FakePgBillingProviderIT {
         ),
         BillingProperties(),
         "https://api.heymoa.test",
+        OutboundCallMetrics(SimpleMeterRegistry()),
     )
 
     private val scope = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "FAKE_MID_A")

@@ -19,9 +19,6 @@ data class TossBillingProperties(
     val merchantId: String = "",
     /** 이번 범위는 TEST 뿐이다. LIVE 면 어댑터가 뜨지 않는다. */
     val mode: BillingMode = BillingMode.TEST,
-    /** 카드 등록 성공·실패 때 토스가 되돌려 보낼 서버 callback 주소(origin 포함). setupId·state 쿼리는 어댑터가 붙인다. */
-    val successUrl: String = "",
-    val failUrl: String = "",
     val connectTimeout: Duration = Duration.ofSeconds(3),
     /** 자동결제 승인은 최대 60초가 걸린다고 문서가 안내해 그보다 길게 둔다. */
     val readTimeout: Duration = Duration.ofSeconds(70),
