@@ -44,7 +44,10 @@ class CancelBillingSubscriptionService(
         ) {
             throw BillingStateChangedException()
         }
-        if (attempts.existsUnsettledBySubscriptionId(subscriptionId)) throw BillingInProgressException()
+        // 수동 확인은 막지 않는다 — 해지 예약은 PG 를 부르지 않고 다음 청구만 멈춘다. 진행 중·결과 불명만 막는다
+        if (attempts.existsUnsettledBySubscriptionId(subscriptionId, includeManualReview = false)) {
+            throw BillingInProgressException()
+        }
         if (!root.cancelAtPeriodEnd) {
             subscriptions.save(root.apply { scheduleCancel() })
             log.info(

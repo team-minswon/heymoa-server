@@ -3,6 +3,7 @@ package com.heymoa.billing.application
 import com.heymoa.billing.application.CancelBillingSubscriptionService.Companion.stateOf
 import com.heymoa.billing.application.dto.BillingSubscriptionState
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
+import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.BillingOperation
 import com.heymoa.billing.domain.SubscriptionStatus
@@ -23,6 +24,7 @@ class ResumeBillingSubscriptionService(
     private val commandHandler: BillingCommandHandler,
     private val subscriptions: SubscriptionRepository,
     private val methods: PaymentMethodRepository,
+    private val attempts: PaymentAttemptRepository,
     private val access: WorkspaceAccessHandler,
     private val clock: Clock,
 ) {
@@ -45,6 +47,8 @@ class ResumeBillingSubscriptionService(
         }
         val method = methods.findActiveBySubscriptionId(subscriptionId) ?: throw BillingStateChangedException()
         if (!access.isAdmin(command.workspaceId, method.payerUserId)) throw BillingStateChangedException()
+        // 다음 청구를 되살리므로 금전 결과가 정해지지 않았거나 수동 확인이 걸린 동안은 받지 않는다(해지 예약과 달리)
+        if (attempts.existsUnsettledBySubscriptionId(subscriptionId)) throw BillingInProgressException()
         if (root.cancelAtPeriodEnd) {
             subscriptions.save(root.apply { resume() })
             log.info(

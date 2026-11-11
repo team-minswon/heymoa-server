@@ -60,6 +60,9 @@ class GetWorkspaceBillingService(
         val latest = openCycle?.id?.let(attempts::findAllByCycleId)?.lastOrNull()
         val method = subscriptionId?.let(methods::findActiveBySubscriptionId)
         val unsettled = subscriptionId?.let(attempts::existsUnsettledBySubscriptionId) ?: false
+        val inProgress =
+            subscriptionId?.let { attempts.existsUnsettledBySubscriptionId(it, includeManualReview = false) }
+                ?: false
         val status = root?.status ?: SubscriptionStatus.FREE
         val currentPayment = root?.currentPaidCycleId?.let(attempts::findAllByCycleId)
             ?.singleOrNull { it.status == AttemptStatus.SUCCEEDED }
@@ -77,7 +80,15 @@ class GetWorkspaceBillingService(
                         listOf(BillingAction.CONTINUE_SETUP, BillingAction.CANCEL_SETUP),
                     )
 
-                    setup != null || unsettled -> add(BillingAction.REFRESH_STATUS)
+                    setup != null || unsettled -> {
+                        add(BillingAction.REFRESH_STATUS)
+                        // 수동 확인만 남았으면 해지 예약은 받는다(해지 명령과 같은 조건). 재개·구매·카드 교체는 막는다
+                        if (setup == null && !inProgress &&
+                            cancellable(root, now)
+                        ) {
+                            add(BillingAction.CANCEL_SUBSCRIPTION)
+                        }
+                    }
 
                     else -> {
                         if (paid == null && (status == SubscriptionStatus.FREE || status == SubscriptionStatus.ENDED)) {
@@ -149,7 +160,7 @@ class GetWorkspaceBillingService(
         if (root == null) return@buildList
         val inPeriod = root.status == SubscriptionStatus.ACTIVE && !root.renewalDueAt(now)
         val live = root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd
-        if (inPeriod && !root.cancelAtPeriodEnd) add(BillingAction.CANCEL_SUBSCRIPTION)
+        if (cancellable(root, now)) add(BillingAction.CANCEL_SUBSCRIPTION)
         // 재개 명령과 같은 조건 — 카드 등록자가 아직 ADMIN 이면 ADMIN 누구나
         if (inPeriod && root.cancelAtPeriodEnd && root.acceptNewGrants && method != null &&
             access.isAdmin(root.workspaceId, method.payerUserId)
@@ -159,6 +170,9 @@ class GetWorkspaceBillingService(
         if (root.status == SubscriptionStatus.ACTIVE) add(BillingAction.CHANGE_CARD)
         if (method != null && method.keyDeletionRequestedAt == null && !live) add(BillingAction.DELETE_PAYMENT_METHOD)
     }
+
+    private fun cancellable(root: Subscription?, now: Instant) =
+        root != null && root.status == SubscriptionStatus.ACTIVE && !root.renewalDueAt(now) && !root.cancelAtPeriodEnd
 
     companion object {
         private const val MS_PER_MINUTE = 60_000L

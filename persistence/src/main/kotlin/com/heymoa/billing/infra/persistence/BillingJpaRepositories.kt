@@ -119,15 +119,18 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
             SELECT EXISTS (
               SELECT 1 FROM billing_payment_attempts
                WHERE subscription_id = :subscriptionId
-                 AND (status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR requires_manual_review))
+                 AND (status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR (:manualReview AND requires_manual_review)))
                 OR EXISTS (
               SELECT 1 FROM billing_refunds
                WHERE subscription_id = :subscriptionId
-                 AND (status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR requires_manual_review))
+                 AND (status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR (:manualReview AND requires_manual_review)))
         """,
         nativeQuery = true,
     )
-    fun existsUnsettled(@Param("subscriptionId") subscriptionId: String): Boolean
+    fun existsUnsettled(
+        @Param("subscriptionId") subscriptionId: String,
+        @Param("manualReview") manualReview: Boolean,
+    ): Boolean
 
     @Query(
         value = """

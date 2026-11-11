@@ -2,6 +2,7 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
+import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
@@ -146,6 +147,29 @@ class CancelBillingSubscriptionServiceIT(
         )
         assertThatThrownBy { resumeBillingSubscriptionService(command(team, root, "resume-2", canceled.version)) }
             .isInstanceOf(BillingStateChangedException::class.java)
+    }
+
+    /** 수동 확인이 걸려도 해지 예약(PG 호출 없음)은 받는다. 재개는 다음 청구를 되살리므로 받지 않고, 화면도 같은 규칙으로 보인다(V01 1-6). */
+    @Test
+    fun `수동 확인 중에도 해지 예약은 받고 재개는 거절한다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        jdbcTemplate.update(
+            "UPDATE billing_payment_attempts SET requires_manual_review = true WHERE subscription_id = ?",
+            root.id,
+        )
+        val before = getWorkspaceBillingService(team.workspaceId, team.adminId).allowedActions
+        assertThat(before).contains(BillingAction.REFRESH_STATUS, BillingAction.CANCEL_SUBSCRIPTION)
+        assertThat(before).doesNotContain(BillingAction.CHANGE_CARD, BillingAction.START_PURCHASE)
+
+        val canceled = cancelBillingSubscriptionService(command(team, root, "cancel-1"))
+
+        assertThat(canceled.cancelAtPeriodEnd).isTrue()
+        val after = getWorkspaceBillingService(team.workspaceId, team.adminId).allowedActions
+        assertThat(after).doesNotContain(BillingAction.CANCEL_SUBSCRIPTION, BillingAction.RESUME_SUBSCRIPTION)
+        assertThatThrownBy { resumeBillingSubscriptionService(command(team, root, "resume-1", canceled.version)) }
+            .isInstanceOf(BillingInProgressException::class.java)
+        assertThat(current(root).cancelAtPeriodEnd).isTrue()
     }
 
     private fun assertHaltedAndNotResumable(team: BillingScenario.Team, root: Subscription) {

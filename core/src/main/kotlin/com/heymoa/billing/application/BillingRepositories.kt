@@ -85,8 +85,9 @@ interface PaymentAttemptRepository {
     /**
      * 새 구매·갱신·해지 가드. PENDING·PROCESSING·UNKNOWN 이거나 수동 확인이 걸린 **승인 시도 또는 환불**이 있는가. 금전 결과가 정해지지
      * 않은 root 에 새 청구를 얹지 않는다 — 두 표를 한 질의로 본다(가드 자리가 넷이라 한쪽만 고치는 일이 없게).
+     * [includeManualReview] 가 false 면 수동 확인은 세지 않는다 — 해지 예약은 진행 중·결과 불명만 막는다(V01 1-6).
      */
-    fun existsUnsettledBySubscriptionId(subscriptionId: String): Boolean
+    fun existsUnsettledBySubscriptionId(subscriptionId: String, includeManualReview: Boolean = true): Boolean
 
     /**
      * 한 번도 안 보낸(`first_dispatched_at` 이 없는) 시도를 같은 계약의 [method] 로 다시 묶는다(수단·수단 버전·customerKey). 첫 전송 뒤 불변인

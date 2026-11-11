@@ -110,7 +110,8 @@ class PaymentAttemptRepositoryImpl(private val jpa: PaymentAttemptJpaRepository,
     override fun findAllByCycleId(cycleId: String): List<PaymentAttempt> =
         jpa.findAllByCycleIdOrderByAttemptNumber(cycleId).map { it.toDomain() }
 
-    override fun existsUnsettledBySubscriptionId(subscriptionId: String): Boolean = jpa.existsUnsettled(subscriptionId)
+    override fun existsUnsettledBySubscriptionId(subscriptionId: String, includeManualReview: Boolean): Boolean =
+        jpa.existsUnsettled(subscriptionId, includeManualReview)
 
     override fun rebindUndispatched(attempt: PaymentAttempt, method: PaymentMethod): PaymentAttempt {
         val id = requireNotNull(attempt.id)
