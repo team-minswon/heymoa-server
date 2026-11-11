@@ -73,6 +73,13 @@ class ApplyChargeResultHandlerIT(
         assertThat(settled.paymentKey).isEqualTo(approval.paymentKey)
         assertThat(settled.requiresManualReview).isFalse()
         assertThat(count("billing_entitlement_grants")).isEqualTo(1)
+        // 유료는 녹음 무제한이라 지급의 제공량이 비어 있다
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM billing_entitlement_grants WHERE source_kind = 'PAID' AND recording_allowance_ms IS NULL",
+                Int::class.java,
+            ),
+        ).isEqualTo(1)
         assertThat(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).status)
             .isEqualTo(SubscriptionStatus.ACTIVE)
     }

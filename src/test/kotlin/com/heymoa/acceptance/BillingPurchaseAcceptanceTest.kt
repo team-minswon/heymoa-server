@@ -41,7 +41,9 @@ class BillingPurchaseAcceptanceTest(private val 결제: BillingSteps, private va
             .statusCode(200)
             .body("data.status", equalTo("ACTIVE"))
             .body("data.entitlement.kind", equalTo("PAID"))
-            .body("data.entitlement.recordingAllowanceMinutes", equalTo(1_000))
+            .body("data.entitlement.planCode", equalTo("PRO"))
+            .body("data.entitlement.recordingAllowanceMinutes", nullValue())
+            .body("data.product.recordingAllowanceMinutes", nullValue())
             .body("data.detail", nullValue())
     }
 
@@ -60,6 +62,7 @@ class BillingPurchaseAcceptanceTest(private val 결제: BillingSteps, private va
         val 청구_상세 = 결제.요금제를_조회한다(관리자, 공간)
             .body("data.status", equalTo("FREE"))
             .body("data.entitlement.kind", equalTo("FREE"))
+            .body("data.entitlement.planCode", equalTo("FREE"))
             .body("data.allowedActions", hasItem("RETRY_PAYMENT"))
             .extract()
             .jsonPath()
@@ -70,6 +73,7 @@ class BillingPurchaseAcceptanceTest(private val 결제: BillingSteps, private va
         결제.요금제를_조회한다(관리자, 공간)
             .body("data.status", equalTo("ACTIVE"))
             .body("data.entitlement.kind", equalTo("PAID"))
+            .body("data.entitlement.planCode", equalTo("PRO"))
         // 원 등록의 결과는 첫 시도 그대로이고 최신 시도가 성공이다
         결제.등록_상태를_조회한다(관리자, 등록)
             .body("data.originAttempt.status", equalTo("FAILED"))

@@ -17,7 +17,8 @@ class EntitlementGrant private constructor(
     val startsAt: Instant,
     /** null 이면 무기한이다. LEGACY_ACCESS 만 허용한다. */
     val endsAt: Instant?,
-    val recordingAllowanceMs: Long,
+    /** 녹음 제공량(ms). **null 이면 무제한**이고 PAID 만 허용한다. FREE 는 양수여야 한다. */
+    val recordingAllowanceMs: Long?,
     val policyVersion: String,
     status: GrantStatus,
     revokedAt: Instant?,
@@ -30,11 +31,15 @@ class EntitlementGrant private constructor(
 
     init {
         require(sourceKey.length in 1..MAX_SOURCE_KEY_LENGTH)
-        require(recordingAllowanceMs >= 0)
+        require(recordingAllowanceMs == null || recordingAllowanceMs >= 0)
+        require(recordingAllowanceMs != null || sourceKind == GrantSourceKind.PAID) { "무제한 제공량은 PAID 만입니다" }
+        require(sourceKind != GrantSourceKind.FREE || (recordingAllowanceMs ?: 0) > 0) { "FREE 지급은 양수 제공량이 있어야 합니다" }
         require(endsAt == null || startsAt < endsAt) { "지급 기간의 시작이 끝보다 앞서야 합니다" }
         require(endsAt != null || sourceKind == GrantSourceKind.LEGACY_ACCESS) { "무기한 지급은 LEGACY_ACCESS 만입니다" }
-        require(sourceKind != GrantSourceKind.PAID || (sourcePaymentAttemptId != null && recordingAllowanceMs > 0)) {
-            "PAID 지급은 원 승인과 양수 제공량이 있어야 합니다"
+        require(
+            sourceKind != GrantSourceKind.PAID || (sourcePaymentAttemptId != null && (recordingAllowanceMs ?: 1) > 0),
+        ) {
+            "PAID 지급은 원 승인이 있어야 하고 제공량은 무제한(null)이거나 양수입니다"
         }
         require((status == GrantStatus.REVOKED) == (revokedAt != null))
     }
@@ -57,7 +62,7 @@ class EntitlementGrant private constructor(
             subscriptionId: String,
             attemptId: String,
             period: BillingPeriod,
-            recordingAllowanceMs: Long,
+            recordingAllowanceMs: Long?,
             policyVersion: String,
         ): EntitlementGrant = EntitlementGrant(
             null, subscriptionId, GrantSourceKind.PAID, attemptId, attemptId, period.start, period.end,
@@ -84,7 +89,7 @@ class EntitlementGrant private constructor(
             sourcePaymentAttemptId: String?,
             startsAt: Instant,
             endsAt: Instant?,
-            recordingAllowanceMs: Long,
+            recordingAllowanceMs: Long?,
             policyVersion: String,
             status: GrantStatus,
             revokedAt: Instant?,

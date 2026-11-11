@@ -33,15 +33,20 @@ data class BillingProductView(
     val policyVersion: String,
     val amountKrw: Long,
     val currency: String,
-    val recordingAllowanceMinutes: Long,
+    /** 유료 상품의 기간당 녹음 제공량(분). null 이면 무제한. */
+    val recordingAllowanceMinutes: Long?,
+    /** Free 의 달력월 녹음 제공량(분). 비교표용. */
+    val freeRecordingAllowanceMinutes: Long,
     val agreementVersion: String,
     val testPaymentNotice: TestPaymentNotice?,
 )
 
-/** 지금 유효한 녹음 권한. 유료 지급이 없으면 Free 제공량이다. */
+/** 지금 유효한 녹음 권한. 유료 지급이 없으면 Free 제공량이다. [planCode] 는 지금 플랜의 상품 코드(FREE|PRO)다. */
 data class BillingEntitlementView(
     val kind: GrantSourceKind,
-    val recordingAllowanceMinutes: Long,
+    val planCode: String,
+    /** null 이면 무제한. */
+    val recordingAllowanceMinutes: Long?,
     val period: BillingPeriod?,
 )
 

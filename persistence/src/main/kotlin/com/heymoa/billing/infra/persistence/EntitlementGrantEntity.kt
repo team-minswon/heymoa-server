@@ -30,8 +30,9 @@ class EntitlementGrantEntity private constructor(
     val startsAt: Instant,
     @Column(updatable = false)
     val endsAt: Instant?,
-    @Column(nullable = false, updatable = false)
-    val recordingAllowanceMs: Long,
+    /** null 이면 무제한(PAID 만). */
+    @Column(updatable = false)
+    val recordingAllowanceMs: Long?,
     @Column(length = 40, nullable = false, updatable = false)
     val policyVersion: String,
 ) : AuditableJpaEntity() {

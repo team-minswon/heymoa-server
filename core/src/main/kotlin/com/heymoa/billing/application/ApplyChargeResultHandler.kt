@@ -102,7 +102,7 @@ class ApplyChargeResultHandler(
                 requireNotNull(root.id),
                 requireNotNull(attempt.id),
                 period,
-                plan.recordingAllowanceMinutes * MS_PER_MINUTE,
+                plan.recordingAllowanceMinutes?.times(MS_PER_MINUTE),
                 plan.policyVersion,
             ),
         )

@@ -24,12 +24,15 @@ data class PlanSnapshot(
     val policyVersion: String,
     val amountKrw: Long,
     val currency: String,
-    val recordingAllowanceMinutes: Long,
+    /** 기간당 녹음 제공량(분). **null 이면 무제한**이다(유료 상품). */
+    val recordingAllowanceMinutes: Long?,
     val agreementVersion: String,
     val testPaymentNotice: TestPaymentNotice?,
 ) {
     init {
-        require(amountKrw > 0 && recordingAllowanceMinutes > 0) { "금액·제공량은 양수여야 합니다" }
+        require(amountKrw > 0 && (recordingAllowanceMinutes == null || recordingAllowanceMinutes > 0)) {
+            "금액은 양수, 제공량은 무제한(null)이거나 양수여야 합니다"
+        }
         require(currency == KRW) { "통화는 KRW 만 받습니다: $currency" }
     }
 

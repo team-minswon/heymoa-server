@@ -26,7 +26,8 @@ data class BillingSetupCreated(
     val planCode: String,
     val amountKrw: Long,
     val currency: String,
-    val recordingAllowanceMinutes: Long,
+    /** null 이면 무제한. */
+    val recordingAllowanceMinutes: Long?,
     val agreementVersion: String,
     val provider: BillingProvider,
     val testPaymentNotice: TestPaymentNotice?,

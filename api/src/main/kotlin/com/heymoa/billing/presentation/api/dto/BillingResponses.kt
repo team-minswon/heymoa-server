@@ -63,7 +63,10 @@ data class BillingProductResponse(
     val currency: String,
     /** 결제 주기. 지금 상품은 월 구독 하나다. */
     val billingInterval: String,
-    val recordingAllowanceMinutes: Long,
+    /** 기간당 녹음 제공량(분). null 이면 무제한. */
+    val recordingAllowanceMinutes: Long?,
+    /** Free 의 달력월 녹음 제공량(분). 비교표용. */
+    val freeRecordingAllowanceMinutes: Long,
     val agreementVersion: String,
     val testPaymentNotice: TestPaymentNotice?,
 ) {
@@ -77,6 +80,7 @@ data class BillingProductResponse(
             currency = view.currency,
             billingInterval = MONTH,
             recordingAllowanceMinutes = view.recordingAllowanceMinutes,
+            freeRecordingAllowanceMinutes = view.freeRecordingAllowanceMinutes,
             agreementVersion = view.agreementVersion,
             testPaymentNotice = view.testPaymentNotice,
         )
@@ -92,12 +96,16 @@ data class BillingPeriodResponse(val start: Instant, val end: Instant) {
 
 data class BillingEntitlementResponse(
     val kind: GrantSourceKind,
-    val recordingAllowanceMinutes: Long,
+    /** 지금 플랜의 상품 코드(FREE|PRO). */
+    val planCode: String,
+    /** null 이면 무제한. */
+    val recordingAllowanceMinutes: Long?,
     val period: BillingPeriodResponse?,
 ) {
     companion object {
         fun from(view: BillingEntitlementView) = BillingEntitlementResponse(
             view.kind,
+            view.planCode,
             view.recordingAllowanceMinutes,
             view.period?.let(BillingPeriodResponse::from),
         )
@@ -163,7 +171,8 @@ data class BillingSetupCreatedResponse(
     val planCode: String,
     val amountKrw: Long,
     val currency: String,
-    val recordingAllowanceMinutes: Long,
+    /** null 이면 무제한. */
+    val recordingAllowanceMinutes: Long?,
     val agreementVersion: String,
     val provider: BillingProvider,
     val testPaymentNotice: TestPaymentNotice?,

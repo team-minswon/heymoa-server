@@ -7,7 +7,7 @@ import java.time.Instant
 
 /**
  * 이번 기간 녹음 사용량. 내부 단위는 16kHz 샘플이고 `*Minutes` 는 표시용 내림 값이다. 집행 대상이 아니면 `enforced=false` 와 나머지 null,
- * 무제한(PAID)이면 `unlimited=true` 이고 제공량·잔여가 null 이다.
+ * 지급의 제공량이 무제한(유료)이면 `unlimited=true` 이고 제공량·잔여가 null 이다.
  */
 data class RecordingUsageResponse(
     val enforced: Boolean,

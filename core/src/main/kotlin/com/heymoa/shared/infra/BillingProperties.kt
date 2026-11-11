@@ -46,20 +46,27 @@ data class BillingProperties(
     /** [claimGeneration] 번째로 집은 뒤 결과를 모를 때 다음 조회까지. 열 배에서 멈춘다. */
     fun recheckAfter(claimGeneration: Long): Duration = unknownRecheck.multipliedBy(claimGeneration.coerceIn(1, 10))
 
+    /**
+     * 구매할 수 있는 유료 상품(Pro). 녹음은 무제한이라 제공량 설정이 없다(지급·plan snapshot 의 제공량이 null).
+     * [code] 는 상품 코드(버전 없음)이고 상품 버전은 [policyVersion] 이다 — 등록 요청의 `expectedProductVersion` 은 [policyVersion] 과 비교한다.
+     */
     data class Plan(
-        val code: String = "TEST_MONTHLY_V1",
+        val code: String = "PRO",
         val policyVersion: String = "TEST_MONTHLY_V1",
         val amountKrw: Long = 9_900,
-        val recordingAllowanceMinutes: Long = 1_000,
         val orderName: String = "HeyMoa 월 구독(시험)",
     ) {
         init {
-            require(amountKrw > 0 && recordingAllowanceMinutes > 0) { "billing.plan 금액·제공량은 양수여야 합니다" }
+            require(amountKrw > 0) { "billing.plan 금액은 양수여야 합니다" }
         }
     }
 
-    /** Free 는 달력월(Asia/Seoul)마다 [recordingAllowanceMinutes] 를 준다. */
-    data class Free(val recordingAllowanceMinutes: Long = 120, val policyVersion: String = "FREE_V1")
+    /** Free 는 달력월(Asia/Seoul)마다 [recordingAllowanceMinutes] 를 준다. [code] 는 Free 의 상품 코드다. */
+    data class Free(
+        val code: String = "FREE",
+        val recordingAllowanceMinutes: Long = 120,
+        val policyVersion: String = "FREE_V1",
+    )
 
     data class Tick(
         /** 예정 시각이 된 발급 대기 setup·PENDING attempt 실행. */

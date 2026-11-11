@@ -13,7 +13,7 @@ class BillingTransitionTest :
         val now = Instant.parse("2026-11-11T00:00:00Z")
         val scope = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "heymoa-fake")
         val plan =
-            PlanSnapshot("TEST_MONTHLY_V1", "TEST_MONTHLY_V1", 9_900, "KRW", 1_000, "BILLING_TEST_V1", null)
+            PlanSnapshot("PRO", "TEST_MONTHLY_V1", 9_900, "KRW", null, "BILLING_TEST_V1", null)
         val contract = Contract.restore("0CONTRACT0001", "0ROOT00000001", scope, ContractStatus.ACTIVE, null, now)
         val cycle = Cycle.restore(
             "0CYCLE0000001", "0ROOT00000001", "0CONTRACT0001", 1, CycleKind.PURCHASE, CycleStatus.OPEN,

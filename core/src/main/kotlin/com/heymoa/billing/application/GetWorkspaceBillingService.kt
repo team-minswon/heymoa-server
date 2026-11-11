@@ -91,7 +91,8 @@ class GetWorkspaceBillingService(
                 policyVersion = properties.plan.policyVersion,
                 amountKrw = properties.plan.amountKrw,
                 currency = PlanSnapshot.KRW,
-                recordingAllowanceMinutes = properties.plan.recordingAllowanceMinutes,
+                recordingAllowanceMinutes = null,
+                freeRecordingAllowanceMinutes = properties.free.recordingAllowanceMinutes,
                 agreementVersion = properties.agreementVersion,
                 testPaymentNotice = notice,
             ),
@@ -100,10 +101,16 @@ class GetWorkspaceBillingService(
             entitlement = paid?.let {
                 BillingEntitlementView(
                     GrantSourceKind.PAID,
-                    it.recordingAllowanceMs / MS_PER_MINUTE,
+                    root?.planCode ?: properties.plan.code,
+                    it.recordingAllowanceMs?.div(MS_PER_MINUTE),
                     BillingPeriod(it.startsAt, requireNotNull(it.endsAt)),
                 )
-            } ?: BillingEntitlementView(GrantSourceKind.FREE, properties.free.recordingAllowanceMinutes, null),
+            } ?: BillingEntitlementView(
+                GrantSourceKind.FREE,
+                properties.free.code,
+                properties.free.recordingAllowanceMinutes,
+                null,
+            ),
             mySetupId = setup?.takeIf { it.actorUserId == userId }?.id,
             teamSetupInProgress = setup != null && setup.actorUserId != userId,
             latestAttemptStatus = latest?.status,

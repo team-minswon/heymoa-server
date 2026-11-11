@@ -84,7 +84,7 @@ class BillingFixtures(
 
     companion object {
         val FAKE_SCOPE = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "heymoa-fake")
-        val PLAN = PlanSnapshot("TEST_MONTHLY_V1", "TEST_MONTHLY_V1", 9_900, "KRW", 1_000, "BILLING_TEST_V1", null)
+        val PLAN = PlanSnapshot("PRO", "TEST_MONTHLY_V1", 9_900, "KRW", null, "BILLING_TEST_V1", null)
 
         fun id13(): String = UUID.randomUUID().toString().replace("-", "").take(13)
     }

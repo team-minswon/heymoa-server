@@ -121,7 +121,8 @@ class CreateBillingSetupService(
         policyVersion = properties.plan.policyVersion,
         amountKrw = properties.plan.amountKrw,
         currency = PlanSnapshot.KRW,
-        recordingAllowanceMinutes = properties.plan.recordingAllowanceMinutes,
+        // 유료는 녹음 무제한이다
+        recordingAllowanceMinutes = null,
         agreementVersion = properties.agreementVersion,
         testPaymentNotice = contract.scope.testPaymentNotice,
     )

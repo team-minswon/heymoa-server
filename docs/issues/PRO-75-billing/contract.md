@@ -36,6 +36,10 @@
 | 등록 생성 201 | 같은 키 재전송·본인 진행 중 등록도 같은 엔드포인트 | 새로 연 등록 201(registration 있음), 재전송·진행 중 200(registration null). requestKey 는 본문 필드. 응답에 `statusUrl` (APP-1556) |
 | 상품의 결제 주기 | 상품 설정에 주기 필드가 없음 | 응답 `product.billingInterval` 은 DTO 상수 `MONTH` (APP-1556) |
 | worker 전용 풀 하나 | `@Scheduled` 전용 풀은 하나를 둘이 나눠 쓰지 못함(`PackageLayoutTest`) | 실행·복구·만료 tick 마다 풀 하나(`billingExecuteScheduler`·`billingRecoverScheduler`·`billingSweepScheduler`, 크기 1) (APP-1556) |
+| 유료 상품의 녹음 제공량 | grant·plan snapshot 이 양수 제공량을 요구했음(fixture 1,000분) | 제품 결정 「유료는 녹음 무제한」. `V20261111_1725` 로 `recording_allowance_ms` NULL 을 PAID 만 허용(FREE 는 양수 필수), plan snapshot 의 제공량도 null. 무제한 판정은 제공량 null 하나 (APP-1556·APP-1562) |
+| PG 호출 경계 로그 | 공용 `OutboundHttpLoggingInterceptor` 가 실제 경로를 남겨 승인 경로 `/v1/billing/{billingKey}` 의 빌링키가 로그에 남음 | fake·토스 어댑터는 공용 인터셉터를 빼고 `billing/infra/BillingPgHttpLog`(경로 템플릿·상태 코드·소요 ms, `outbound.calls` 지표 유지)를 건다 (APP-1557·APP-1558) |
+| 카드 등록 callback 주소 | 토스 어댑터가 `billing.toss.success-url`·`fail-url` 을 따로 받았음 | provider 와 무관하게 `BillingCallbackUrls`(`app.api.base-url` + `/v1/billing/returns/success|fail` + setupId·state) 하나. 토스 전용 url 설정 제거 (APP-1558) |
+| 조회로 확정된 승인의 금액 | 어댑터의 `findCharge` 는 원 금액을 모름 | 결과 반영(`ApplyChargeResultHandler`)이 승인·조회 어느 경로든 원 attempt 금액과 대조해 다르면 `AMOUNT_MISMATCH` 수동 확인·지급 없음 (`RecoverBillingTickServiceIT`) (APP-1556) |
 
 ## 패키지와 규칙
 
@@ -93,7 +97,8 @@
 ## 집행 범위와 fixture
 
 - `billing.enforced-workspace-ids` 에 있는 공간만 구매·한도 집행 대상. 밖의 공간은 billing API 가 `enforced=false` 를 돌려주고 구매 명령은 거절한다. 기본값은 빈 목록이라 운영에서 아무 공간도 바뀌지 않는다.
-- 상품 fixture `TEST_MONTHLY_V1`: 9,900 KRW, 녹음 1,000분, Free 120분/달력월(Asia/Seoul). 동의 버전 `BILLING_TEST_V1`.
+- 상품 fixture(시험 fixture, 판매 정책 아님): **Free**(코드 `FREE`) 120분/달력월(Asia/Seoul), **Pro**(코드 `PRO`, 상품 버전 `TEST_MONTHLY_V1`) 9,900 KRW/월·**녹음 무제한**(지급·plan snapshot 의 제공량 null). 동의 버전 `BILLING_TEST_V1`. 등록 요청의 `expectedProductVersion` 은 상품 코드가 아니라 상품 버전(`product.policyVersion`)과 비교한다.
+- 응답의 제공량(`product.recordingAllowanceMinutes`·`entitlement.recordingAllowanceMinutes`·setup 응답의 같은 필드)은 null 이면 무제한. 비교표용으로 `product.freeRecordingAllowanceMinutes`(Free 제공량)를 함께 싣고, 지금 플랜은 `entitlement.planCode`(FREE|PRO)다.
 - `testPaymentNotice`: FAKE·TOSS TEST → `SIMULATED_NO_CHARGE`, PAYPLE TEST 카드 → `REAL_CARD_CHARGE_AUTO_CANCEL`. contract 기준으로 서버가 정하고 setup 에 snapshot.
 - 신규 contract 의 provider 는 `billing.default-provider`(기본 FAKE) 로 서버가 정한다. 브라우저는 provider 를 고르지 않는다.
 
@@ -123,7 +128,7 @@
 - 집행 대상(`billing.enforced-workspace-ids`)이 아닌 공간은 행을 만들지 않고 녹음 동작이 바뀌지 않는다(시작 때 root·지급·잔고도 안 만든다).
 - 표(`V20261111_1650`): `billing_usage_periods`(grant 하나 = 기간 하나, `allowance_samples` NULL = 무제한, used·reserved) · `billing_usage_sessions`(전사 세션 id PK, **FK 없음** — 노트 삭제 CASCADE 뒤에도 남는다, 원장과 예약을 겸한다, RESERVED/SETTLED/RELEASED).
 - 기간: 시작 시각에 유효한 PAID 지급, 없으면 그 달(Asia/Seoul 달력월)의 FREE 지급(`FREE:2026-11`). FREE 지급·잔고 행은 첫 시작이 `ON CONFLICT DO NOTHING` 으로 지연 생성한다. root 가 없으면 결제 명령과 같은 잠금(workspace → `lockOrOpenRoot`)으로 연다.
-- **유료(PAID)는 녹음 무제한이다.** 판정은 `EntitlementGrant.isUnlimitedRecording()` 한 곳(지금은 `sourceKind == PAID`). 무제한 기간은 예약·한도 검사를 하지 않고 사용 합계만 표시용으로 센다. 한도는 FREE 기간에만 건다.
+- **유료(PAID)는 녹음 무제한이다.** 판정은 `EntitlementGrant.recordingAllowanceSamples()` 한 곳 — 지급의 제공량(`recording_allowance_ms`)이 null 이면 무제한이고, 그 값이 그대로 `allowance_samples` NULL 이 된다. 출처 종류로 판정하지 않는다. 무제한 기간은 예약·한도 검사를 하지 않고 사용 합계만 표시용으로 센다. 한도는 제공량이 있는 기간(FREE)에만 건다.
 - 시작(`StartTranscriptionSessionService`): 노트 잠금 전에 `RecordingUsagePort.prepare`(root·지급·잔고 준비, 각자 짧은 TX) → 새 세션을 만드는 TX 안에서 `reserve` — 잔고 행 `FOR UPDATE` 뒤 `min(잔여, billing.usage.session-reserve=30분)` 을 잡는다. FREE 잔여가 0 이면 409 `RECORDING_QUOTA_EXCEEDED` 이고 세션이 생기지 않는다. 열린 세션 재사용은 새로 예약하지 않는다.
 - 정산: 봉인 4경로(`sealAudio`·`resealClosed`·`SettleTimedOutMeetingAudioHandler.settle`·중단의 `sealFromLeftovers`)가 같은 TX 에서 `settle(sessionId, audioSamples)` — 세션 행의 counted 를 절댓값으로 올리고(줄지 않음) 차분만 used 에 더하며 남은 예약을 푼다. 같은 값 재호출·재봉인·재시도에 멱등. epoch 검사 뒤에서만 불려 밀려난 부착은 닿지 않는다.
 - 해제: 세션이 닫히는 세 곳(`complete`·`interrupt`·`InterruptOpenTranscriptionSessionHandler.interrupt`, READY 만료 포함)이 봉인됐으면 정산, 아니면 예약만 푼다. 리스 만료만으로는 풀지 않는다. 늦은 봉인은 RELEASED 행에도 실제 길이를 센다.

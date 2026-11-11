@@ -17,14 +17,10 @@ object FreeMonth {
 enum class UsagePeriodKind { FREE, PAID }
 
 /**
- * 녹음이 무제한인 지급인가. **판정은 여기 하나다.** 지금은 유료(PAID)가 무제한이고 한도 검사는 FREE 에만 건다. 지급의 제공량 열을
- * 「null = 무제한」으로 바꾸면 이 함수만 고친다.
+ * 이 지급 기간의 녹음 제공량(샘플). **null 이면 무제한이고, 무제한 판정은 여기 하나다** — 지급의 제공량이 null 이면(유료 상품이 그렇게
+ * 준다) 무제한이다. 사용량 기간의 `allowance_samples` NULL([UsagePeriod.unlimited])도 이 값에서 나온다. 출처 종류(PAID)로 판정하지 않는다.
  */
-fun EntitlementGrant.isUnlimitedRecording(): Boolean = sourceKind == GrantSourceKind.PAID
-
-/** 이 지급 기간의 녹음 제공량(샘플). 무제한이면 null 이다. */
-fun EntitlementGrant.recordingAllowanceSamples(): Long? =
-    if (isUnlimitedRecording()) null else RecordingSamples.ofMillis(recordingAllowanceMs)
+fun EntitlementGrant.recordingAllowanceSamples(): Long? = recordingAllowanceMs?.let(RecordingSamples::ofMillis)
 
 /**
  * 녹음 사용량의 단위. 전사 캡처와 같은 16kHz 샘플 수다(`transcription.domain.CaptureContract.SAMPLE_RATE` 와 같아야 한다 —

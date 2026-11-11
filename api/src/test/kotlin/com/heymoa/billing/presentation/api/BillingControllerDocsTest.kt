@@ -638,7 +638,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         ).docsField(JsonFieldType.OBJECT, optional = true, contractRequired = true, nullable = true),
         fieldWithPath(
             "data.product.planCode",
-        ).description("상품 코드").docsField(JsonFieldType.STRING, example = PRODUCT_VERSION),
+        ).description("상품 코드(PRO). 버전은 policyVersion").docsField(JsonFieldType.STRING, example = PLAN_CODE),
         fieldWithPath("data.product.policyVersion").description("상품 버전. 등록 요청의 expectedProductVersion 으로 보낸다")
             .docsField(JsonFieldType.STRING, example = PRODUCT_VERSION),
         fieldWithPath(
@@ -649,8 +649,16 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         ).description("통화").docsField(JsonFieldType.STRING, example = "KRW", enumValues = listOf("KRW")),
         fieldWithPath("data.product.billingInterval").description("결제 주기")
             .docsField(JsonFieldType.STRING, example = "MONTH", enumValues = listOf("MONTH")),
-        fieldWithPath("data.product.recordingAllowanceMinutes").description("기간당 녹음 제공량(분)")
-            .docsField(JsonFieldType.NUMBER, example = 1_000, format = "int64"),
+        fieldWithPath("data.product.recordingAllowanceMinutes").description("기간당 녹음 제공량(분). null 이면 무제한")
+            .docsField(
+                JsonFieldType.NUMBER,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                format = "int64",
+            ),
+        fieldWithPath("data.product.freeRecordingAllowanceMinutes").description("Free 의 달력월 녹음 제공량(분). 비교표용")
+            .docsField(JsonFieldType.NUMBER, example = 120, format = "int64"),
         fieldWithPath("data.product.agreementVersion").description("주문서 동의 문구 버전")
             .docsField(JsonFieldType.STRING, example = AGREEMENT_VERSION),
         testPaymentNoticeField("data.product.testPaymentNotice"),
@@ -667,8 +675,16 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.OBJECT, optional = true, contractRequired = true, nullable = true),
         fieldWithPath("data.entitlement.kind").description("권한 출처")
             .docsField(JsonFieldType.STRING, example = "PAID", enumValues = names<GrantSourceKind>()),
-        fieldWithPath("data.entitlement.recordingAllowanceMinutes").description("녹음 제공량(분)")
-            .docsField(JsonFieldType.NUMBER, example = 1_000, format = "int64"),
+        fieldWithPath("data.entitlement.planCode").description("지금 플랜의 상품 코드. FREE 또는 PRO")
+            .docsField(JsonFieldType.STRING, example = PLAN_CODE, enumValues = listOf("FREE", "PRO")),
+        fieldWithPath("data.entitlement.recordingAllowanceMinutes").description("녹음 제공량(분). null 이면 무제한")
+            .docsField(
+                JsonFieldType.NUMBER,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                format = "int64",
+            ),
         fieldWithPath(
             "data.entitlement.period",
         ).description(
@@ -770,15 +786,21 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         ).description("등록 상태").docsField(JsonFieldType.STRING, example = "CREATED", enumValues = names<SetupStatus>()),
         fieldWithPath(
             "data.planCode",
-        ).description("굳힌 상품 코드").docsField(JsonFieldType.STRING, example = PRODUCT_VERSION),
+        ).description("굳힌 상품 코드").docsField(JsonFieldType.STRING, example = PLAN_CODE),
         fieldWithPath(
             "data.amountKrw",
         ).description("굳힌 결제 금액(원)").docsField(JsonFieldType.NUMBER, example = 9_900, format = "int64"),
         fieldWithPath(
             "data.currency",
         ).description("통화").docsField(JsonFieldType.STRING, example = "KRW", enumValues = listOf("KRW")),
-        fieldWithPath("data.recordingAllowanceMinutes").description("굳힌 녹음 제공량(분)")
-            .docsField(JsonFieldType.NUMBER, example = 1_000, format = "int64"),
+        fieldWithPath("data.recordingAllowanceMinutes").description("굳힌 녹음 제공량(분). null 이면 무제한")
+            .docsField(
+                JsonFieldType.NUMBER,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                format = "int64",
+            ),
         fieldWithPath(
             "data.agreementVersion",
         ).description("동의한 주문서 문구 버전").docsField(JsonFieldType.STRING, example = AGREEMENT_VERSION),
@@ -958,10 +980,10 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         setupId = SETUP_ID,
         purpose = SetupPurpose.PURCHASE,
         status = SetupStatus.CREATED,
-        planCode = PRODUCT_VERSION,
+        planCode = PLAN_CODE,
         amountKrw = 9_900,
         currency = "KRW",
-        recordingAllowanceMinutes = 1_000,
+        recordingAllowanceMinutes = null,
         agreementVersion = AGREEMENT_VERSION,
         provider = BillingProvider.FAKE,
         testPaymentNotice = TestPaymentNotice.SIMULATED_NO_CHARGE,
@@ -1003,17 +1025,18 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         enforced = true,
         status = SubscriptionStatus.ACTIVE,
         product = BillingProductView(
-            planCode = PRODUCT_VERSION,
+            planCode = PLAN_CODE,
             policyVersion = PRODUCT_VERSION,
             amountKrw = 9_900,
             currency = "KRW",
-            recordingAllowanceMinutes = 1_000,
+            recordingAllowanceMinutes = null,
+            freeRecordingAllowanceMinutes = 120,
             agreementVersion = AGREEMENT_VERSION,
             testPaymentNotice = TestPaymentNotice.SIMULATED_NO_CHARGE,
         ),
         currentPeriod = PERIOD,
         cancelAtPeriodEnd = false,
-        entitlement = BillingEntitlementView(GrantSourceKind.PAID, 1_000, PERIOD),
+        entitlement = BillingEntitlementView(GrantSourceKind.PAID, PLAN_CODE, null, PERIOD),
         mySetupId = null,
         teamSetupInProgress = false,
         latestAttemptStatus = AttemptStatus.SUCCEEDED,
@@ -1043,6 +1066,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         const val ATTEMPT_ID = "0HZX2K7M9Q4B3"
         const val OTHER_ATTEMPT_ID = "0HZX2K7M9Q4B4"
         const val PRODUCT_VERSION = "TEST_MONTHLY_V1"
+        const val PLAN_CODE = "PRO"
         const val AGREEMENT_VERSION = "BILLING_TEST_V1"
         const val REQUEST_KEY = "7f1c2a9e-3b4d-4c5e-8f60-1a2b3c4d5e6f"
         const val CUSTOMER_KEY = "0b6e4f1a-2c3d-4e5f-9a8b-7c6d5e4f3a2b"
