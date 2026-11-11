@@ -36,7 +36,7 @@
 | 재전송 판정 시각 | tick 시작 시각으로 판정해 조회 뒤 기한 밖 재전송이 가능했음 | 전송 기록 TX 안에서 잠근 행의 기한·지금 정책·`Clock` 의 현재 시각으로 다시 본다 (APP-1556, codex 1회차 2번) |
 | 실패 cycle 의 상품·동의 조건 변경(19) | complete 가 contractId 만 비교해 옛 금액 cycle 을 재사용했음 | plan snapshot 이 다르면 확정 실패만 있고 미정산·수동 확인·승인이 없을 때만 ABANDONED 로 닫고 새 cycle. 아니면 `BILLING_STATE_CHANGED` (APP-1556, codex 1회차 3번) |
 | tick 은 TX 밖 | 상위 TX 안에서 불리면 claim·HTTP·결과가 한 TX 가 됨 | Run·Recover·Expire 진입에서 활성 TX 면 `IllegalStateException`. 시험 PG 대역은 TX 안 호출을 실패로 센다 (APP-1556, codex 1회차 7번) |
-| callback 검증 실패는 안전한 web 경로로(12) | web 에 일반 결제 오류 경로가 없음 | 위조 state·다른 customerKey·만료·크기 초과도 성공과 **같은** 303 `{web}/billing/setups/{setupId}` — 응답으로 state 를 맞혀 볼 수 없고, 화면은 원 등록자 로그인으로 상태를 다시 읽는다. setupId 가 TSID 가 아니면 400 (APP-1556) |
+| callback 검증 실패는 안전한 web 경로로(12) | web 에 일반 결제 오류 경로가 없음 | 위조 state·다른 customerKey·만료·크기 초과·결제 비밀값 미구성(`billing.secret.*` 빈 운영 기본값, WARN 은 프로세스당 1줄 — codex 2회차 9번)도 성공과 **같은** 303 `{web}/billing/setups/{setupId}` — 응답으로 state 를 맞혀 볼 수 없고, 화면은 원 등록자 로그인으로 상태를 다시 읽는다. setupId 가 TSID 가 아니면 400 (APP-1556) |
 | callback query 마스킹(12) | 앱 접근 로그·MDC 에는 query 가 없고 OTel 서버 스팬 `url.query` 에만 남음 | `UnsubscribeTokenTraceFilter` 가 두 callback 경로의 `url.query` 를 `REDACTED` 로 덮는다. 만료 쿠키가 붙어도 401 이 안 나게 `CookieBearerTokenResolver` 가 두 경로에서 쿠키를 안 읽는다. ingress·ALB 로그는 범위 밖 (APP-1556) |
 | 등록 생성 201 | 같은 키 재전송·본인 진행 중 등록도 같은 엔드포인트 | 새로 연 등록 201(registration 있음), 재전송·진행 중 200(registration null). requestKey 는 본문 필드. 응답에 `statusUrl` (APP-1556) |
 | 상품의 결제 주기 | 상품 설정에 주기 필드가 없음 | 응답 `product.billingInterval` 은 DTO 상수 `MONTH` (APP-1556) |

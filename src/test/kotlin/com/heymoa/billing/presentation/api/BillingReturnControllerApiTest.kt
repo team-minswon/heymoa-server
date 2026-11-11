@@ -5,12 +5,14 @@ import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
+import com.heymoa.support.billing.SwitchableBillingSecrets
 import io.restassured.RestAssured.given
 import io.restassured.config.RedirectConfig.redirectConfig
 import io.restassured.config.RestAssuredConfig
 import io.restassured.response.ExtractableResponse
 import io.restassured.response.Response
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Value
@@ -23,12 +25,31 @@ class BillingReturnControllerApiTest(
     private val scenario: BillingScenario,
     private val setups: SetupRepository,
     private val pg: ScriptedBillingProvider,
+    private val secrets: SwitchableBillingSecrets,
     @Value("\${app.web.base-url}") private val webBaseUrl: String,
 ) : AbstractApiTest() {
     private val noRedirect = RestAssuredConfig.config().redirect(redirectConfig().followRedirects(false))
 
     @BeforeEach
     fun reset() = pg.reset()
+
+    @AfterEach
+    fun configureSecrets() {
+        secrets.unconfigured = false
+    }
+
+    @Test
+    fun `결제 비밀값이 구성되지 않은 서버의 callback 은 500 이 아니라 같은 303 으로 끝난다`() {
+        val created = scenario.create(scenario.team())
+        // 운영 기본값처럼 billing.secret.* 가 비었다
+        secrets.unconfigured = true
+
+        val response = success(created.setupId, "x".repeat(10), "fake-auth-approve-1", scenario.customerKeyOf(created))
+
+        assertRedirect(response, created.setupId)
+        secrets.unconfigured = false
+        assertThat(status(created.setupId)).isEqualTo(SetupStatus.CREATED)
+    }
 
     @Test
     fun `성공 callback 은 인증을 받고 민감값 없는 등록 화면으로 303 을 보낸다`() {

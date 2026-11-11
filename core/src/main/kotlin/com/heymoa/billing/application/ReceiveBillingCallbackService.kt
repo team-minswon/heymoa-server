@@ -12,13 +12,15 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * PG 카드 인증 callback intake(로그인 불필요). state 는 등록 하나를 가리킬 뿐 로그인·ADMIN 을 대신하지 않는다.
  *
  * 성공은 CREATED → AUTHORIZED 로 authKey 암호문과 customerKey 대조 결과만 남긴다 — 발급·승인·권한은 하지 않는다. 같은 callback 의
  * 재수신은 저장된 수신을 재사용하고 다른 authKey 로 덮지 않는다. 실패는 시작 전 등록만 CANCELED 로 닫는다. 이미 시작된 등록은 역행시키지
- * 않고 현재 상태를 돌려준다. 잠그는 것은 setup 행 하나다(root 를 잡지 않는다).
+ * 않고 현재 상태를 돌려준다. 잠그는 것은 setup 행 하나다(root 를 잡지 않는다). 결제 비밀값이 구성되지 않았으면(운영 기본값) 검증 실패와
+ * 같은 거절이다.
  */
 @Service
 class ReceiveBillingCallbackService(
@@ -28,8 +30,18 @@ class ReceiveBillingCallbackService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** 미구성 경고는 프로세스당 한 번만 남긴다 — 공개 경로라 누구나 반복해 부를 수 있다. */
+    private val warnedUnconfigured = AtomicBoolean(false)
+
     @Transactional
     operator fun invoke(command: ReceiveBillingCallbackCommand): BillingCallbackReceived {
+        // 결제 비밀값이 없으면 어떤 state 도 맞을 수 없다. 위조 state 와 같은 거절로 접어 같은 303 을 낸다
+        if (!secrets.configured) {
+            if (warnedUnconfigured.compareAndSet(false, true)) {
+                log.warn("결제 카드 등록 callback 거절: setupId={}, reason=secret_unconfigured", command.setupId)
+            }
+            throw BillingCallbackRejectedException()
+        }
         val setup = setups.findByStateDigestForUpdate(secrets.digest(command.state))
             ?.takeIf { it.id == command.setupId }
             ?: throw BillingSetupNotFoundException()

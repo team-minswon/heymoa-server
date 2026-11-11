@@ -10,6 +10,9 @@ interface BillingSecretPort {
     /** 암호문에 같이 저장하는 키 버전. 키를 돌릴 때 옛 행을 가려 읽는다. */
     val keyVersion: String
 
+    /** 키가 구성됐는가. 운영 기본값은 비어 있다 — 그때 [encrypt]·[decrypt]·[digest] 는 프로그래밍 오류로 던진다. */
+    val configured: Boolean
+
     fun encrypt(secret: SecretText): ByteArray
 
     fun decrypt(ciphertext: ByteArray): SecretText

@@ -1,6 +1,7 @@
 package com.heymoa.support.billing
 
 import com.heymoa.billing.application.BillingProviderPort
+import com.heymoa.billing.application.BillingSecretPort
 import com.heymoa.billing.application.CancelCompleted
 import com.heymoa.billing.application.CancelLookupResult
 import com.heymoa.billing.application.CancelRejected
@@ -24,6 +25,8 @@ import com.heymoa.billing.application.StartRegistrationRequest
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
+import com.heymoa.billing.infra.crypto.BillingSecretCipher
+import com.heymoa.billing.infra.crypto.BillingSecretProperties
 import com.heymoa.shared.domain.BillingProvider
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
@@ -340,8 +343,36 @@ class EnforcedBillingWorkspaces {
     }
 }
 
+/**
+ * PG 비밀값 포트. 평소엔 시험 설정의 실제 암호기를 쓰고, [unconfigured] 면 운영 기본값처럼 `billing.secret.*` 가 빈 실제 암호기로
+ * 바꾼다 — 컨텍스트를 하나 더 띄우지 않고 미구성 경로를 본다. 쓰는 시험은 끝나면 되돌린다.
+ */
+class SwitchableBillingSecrets(private val configuredCipher: BillingSecretPort) : BillingSecretPort {
+    private val emptyCipher: BillingSecretPort = BillingSecretCipher(BillingSecretProperties())
+
+    @Volatile
+    var unconfigured = false
+
+    private val delegate get() = if (unconfigured) emptyCipher else configuredCipher
+
+    override val keyVersion: String get() = delegate.keyVersion
+
+    override val configured: Boolean get() = delegate.configured
+
+    override fun encrypt(secret: SecretText): ByteArray = delegate.encrypt(secret)
+
+    override fun decrypt(ciphertext: ByteArray): SecretText = delegate.decrypt(ciphertext)
+
+    override fun digest(value: String): ByteArray = delegate.digest(value)
+}
+
 @TestConfiguration
 class BillingTestConfig {
+    @Bean
+    @Primary
+    fun switchableBillingSecrets(cipher: BillingSecretCipher): SwitchableBillingSecrets =
+        SwitchableBillingSecrets(cipher)
+
     @Bean
     fun scriptedBillingProvider(): ScriptedBillingProvider = ScriptedBillingProvider()
 

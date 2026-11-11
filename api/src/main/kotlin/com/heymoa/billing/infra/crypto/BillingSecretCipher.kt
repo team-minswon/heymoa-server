@@ -22,6 +22,8 @@ class BillingSecretCipher(private val properties: BillingSecretProperties) : Bil
 
     override val keyVersion: String get() = properties.keyVersion
 
+    override val configured: Boolean get() = keys != null
+
     override fun encrypt(secret: SecretText): ByteArray = configured().first.encrypt(secret.reveal().toByteArray(UTF_8))
 
     override fun decrypt(ciphertext: ByteArray): SecretText =
