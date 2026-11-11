@@ -79,6 +79,7 @@
 
 - DB: 상태 값·짝 열의 동시 존재와 순서(CHECK), 같은 root·같은 계약(복합 FK), root 당 OPEN cycle·cycle 당 효과 슬롯·진행 중 등록 하나(부분 UNIQUE), PAID grant 의 출처 시도가 같은 root 의 시도일 것(FK).
 - 서비스(결과 TX 의 root → cycle → attempt 잠금): PAID grant 의 출처 시도가 **SUCCEEDED 일 것**, SUCCEEDED 가 역행하지 않을 것(도메인 전이표). 다른 표를 읽는 CHECK·트리거는 두지 않는다 — codex 1회차 6번은 이 범위로 기각.
+- **환불 금액 상한은 DB 가 아니라 서비스가 지킨다.** `billing_refunds` 의 CHECK 는 금액이 양수인지만 보고, 원 승인 금액을 넘는 행도 DB 는 받는다. 서비스는 전액 환불만 만든다(환불 금액 = 원 attempt 금액, 부분 환불 없음). 효과 슬롯 UNIQUE 가 승인 한 건당 진행 중·성공 환불을 하나로 막는다 (codex 3회차 주장 C).
 
 ## PG 포트
 
@@ -97,6 +98,7 @@
 ## 보상 환불 (COMPENSATION, APP-1557)
 
 - 언제: 승인이 확정됐지만 권한을 줄 수 없을 때 — 청구 세대 변경·새 권한 금지(이탈·강등·공간 삭제가 먼저 커밋), cycle 이 이미 닫힘, root 가 이미 유료. 금액 불일치는 제외(수동 확인).
+- **집행 목록에서 빠진 것은 보상 조건이 아니다(현재 결정, 정책이 바뀔 수 있다).** 집행 공간에서 보낸 승인이 결과 불명인 사이 공간을 목록에서 빼고, 복구 조회가 승인을 확인하면 위 조건에 걸리지 않는 한 **권한을 그대로 준다**(root ACTIVE·PAID grant). 이미 받은 돈에는 권한을 주고, 집행 밖이라 갱신 청구는 일어나지 않는다(아직 안 보낸 발급·승인·환불은 집행 대상일 때만 집는다). 결과 TX 의 지급 조건에 집행 여부를 넣지 않았다 (codex 3회차 2번).
 - 결과 TX(`ApplyChargeResultHandler`): attempt SUCCEEDED + cycle PAID(열려 있었으면) + grant 미지급 + refund PENDING(원 attempt·contract·scope·금액 고정, 새 멱등키, `next_attempt_at=now`). 같은 승인에 효과 슬롯의 환불이 있으면 재사용.
 - worker(`CancelRefundHandler`): 실행 tick 이 PENDING 을, 복구 tick 이 리스 지난 PROCESSING·예정 시각이 된 UNKNOWN 을 집는다. claim TX → `cancel`(TX 밖, 저장한 멱등키) → 결과 TX. 복구는 `findCancel` 부터, 재전송은 `MutationRetryPolicy`·기한 안에서 같은 키로만(전송 기록 TX 안에서 Clock 재확인).
 - 결과 TX(`ApplyRefundResultHandler`, root → cycle → refund → grant): Completed → refund SUCCEEDED(transactionKey)·원 cycle PAID→REFUNDED·연결 PAID grant REVOKED·**root 의 current_paid_cycle 이 이 cycle 일 때만** ENDED/REFUNDED. Rejected → FAILED + 수동 확인. Unknown/NotFound → 이 claim 일 때만 UNKNOWN, 한도 넘으면 수동 확인. 이미 반영된 같은 사실은 무효과, 어긋나면 격리(`CANCEL_MISMATCH` 등).
@@ -143,7 +145,11 @@
 ## 사용량 (APP-1562 1차)
 
 - 정본: 봉인 시 `AudioObject.measure` 가 계산해 `transcription_sessions.audio_samples` 에 쓰는 값. 단위는 16kHz 샘플 수(BIGINT)이고 분 올림이 없다. 분은 조회 응답에서만 내림으로 환산한다.
-- 집행 대상(`billing.enforced-workspace-ids`)이 아닌 공간은 행을 만들지 않고 녹음 동작이 바뀌지 않는다(시작 때 root·지급·잔고도 안 만든다). **집행 목록이 비면(운영 기본) 시작·봉인·닫힘·삭제 어디서도 사용량 SQL 이 하나도 없다**(`settle`·`release` 가 저장소 전에 반환, `RecordingUsageHandlerTest`). 목록이 비어 있지 않으면 세션만으로는 공간을 몰라 `settle`·`release` 가 기록 행을 한 번 찾아본다 — 한계 (codex 리뷰 2회차 8번).
+- 집행 대상(`billing.enforced-workspace-ids`)이 아닌 공간은 행을 만들지 않고 녹음 동작이 바뀌지 않는다(시작 때 root·지급·잔고도 안 만든다). 그러나 **SQL 이 0 인 것은 목록이 비었을 때뿐이다** (codex 2회차 8번·3회차 7번):
+  - 집행 목록이 비면(운영 기본) 녹음 경로(시작·봉인·닫힘·삭제)에 billing SQL 이 없다(`settle`·`release`·`hasUsage` 가 저장소 전에 반환).
+  - 목록이 비어 있지 않으면 비대상 공간도 봉인·닫힘은 세션당 `billing_usage_sessions` 인덱스 조회 1개, 노트 삭제는 그 노트의 세션 목록 조회 1개 + 세션당 인덱스 조회 1개를 한다(세션만으로는 공간을 몰라서). 행이 없으면 거기서 끝나고 오디오는 읽지 않는다.
+  - 멤버 이탈·ADMIN 강등·공간 삭제 이벤트(`HaltBillingOnResponsibleLeft`)는 **목록과 무관하게** subscription 조회 1개를 한다(root 가 없으면 끝).
+  - 이 보장을 고정한 시험은 실제 SQL 이 아니라 저장소 호출 수(`RecordingUsageHandlerTest`·`RecordingUsageCloseHandlerTest` 의 mock)와 결과 행 수(`RecordingUsageHandlerIT`·`RecordingUsageCloseHandlerIT`)를 본다 — 저장소를 거치지 않는 SQL 이 생겨도 잡지 못한다.
 - 표(`V20261111_1650`): `billing_usage_periods`(grant 하나 = 기간 하나, `allowance_samples` NULL = 무제한, used·reserved) · `billing_usage_sessions`(전사 세션 id PK, **FK 없음** — 노트 삭제 CASCADE 뒤에도 남는다, 원장과 예약을 겸한다, RESERVED/SETTLED/RELEASED).
 - 기간: 시작 시각에 유효한 PAID 지급, 없으면 그 달(Asia/Seoul 달력월)의 FREE 지급(`FREE:2026-11`). FREE 지급·잔고 행은 첫 시작이 `ON CONFLICT DO NOTHING` 으로 지연 생성한다. root 가 없으면 결제 명령과 같은 잠금(workspace → `lockOrOpenRoot`)으로 연다.
 - **유료(PAID)는 녹음 무제한이다.** 판정은 `EntitlementGrant.recordingAllowanceSamples()` 한 곳 — 지급의 제공량(`recording_allowance_ms`)이 null 이면 무제한이고, 그 값이 그대로 `allowance_samples` NULL 이 된다. 출처 종류로 판정하지 않는다. 무제한 기간은 예약·한도 검사를 하지 않고 사용 합계만 표시용으로 센다. 한도는 제공량이 있는 기간(FREE)에만 건다.
@@ -153,7 +159,7 @@
 - 집행 전에 시작해 예약 행이 없는 세션은 정산하지 않는다(소급 차감 없음, INFO `reason=no_reservation`).
 - 잠금: 노트 → 세션 → 사용량 잔고 → 사용 기록. subscription 행은 잠그지 않는다(결제 결과 TX 와 교착 방지).
 - 노트·공간 삭제, 환불로 인한 grant REVOKED 는 사용량을 돌려주지 않는다(행 유지).
-- **삭제 직전 정산(APP-1562 2차).** 노트를 지우기 직전 같은 TX 에서 `RecordingUsageCloseHandler`(`NoteDeletionCleanup` 구현)이 그 노트의 모든 세션을 닫힘과 같은 계산으로 닫는다 — 남아 있는 오디오 행을 `AudioObject.measure`(봉인과 같은 계산)로 재어 저장된 `audio_samples` 와 큰 쪽으로 `settle(closed=true)`, 오디오가 없으면 `release`. 수정 전에는 세션·오디오 행이 CASCADE 로 사라져 녹음 중·봉인 전 노트의 사용량이 영영 안 남고(녹음 → 종료 전 삭제로 Free 한도 우회) 예약이 RESERVED 로 남았다. 잠금은 프로젝트 → 노트(삭제가 쥔다) → 기간 잔고 → 사용 기록이고 workspace 를 잠그지 않는다. 노트 잠금 뒤에 줄 선 봉인·재봉인·완료는 깨면 세션이 없어 조용히 건너뛴다. **무엇을 정산하는지는 봉인과 같은 규칙이다**(codex 리뷰 3회차 5번): 집행 목록이 비면 SQL 0, 비어 있지 않으면 세션 목록을 읽고 **사용 기록 행이 있는 세션만** 오디오를 읽어 정산·예약 해제한다. 지금 집행 대상인지는 보지 않는다 — 예약이 있던 공간을 목록에서 뺀 뒤 지워도 예약이 풀린다(`RecordingUsageCloseHandlerIT` 「예약한 뒤 집행 목록에서 빼고…」). 세션 닫힘(`close`)도 같은 규칙이다.
+- **삭제 직전 정산(APP-1562 2차).** 노트를 지우기 직전 같은 TX 에서 `RecordingUsageCloseHandler`(`NoteDeletionCleanup` 구현)이 그 노트의 모든 세션을 닫힘과 같은 계산으로 닫는다 — 남아 있는 오디오 행을 `AudioObject.measure`(봉인과 같은 계산)로 재어 저장된 `audio_samples` 와 큰 쪽으로 `settle(closed=true)`, 오디오가 없으면 `release`. 수정 전에는 세션·오디오 행이 CASCADE 로 사라져 녹음 중·봉인 전 노트의 사용량이 영영 안 남고(녹음 → 종료 전 삭제로 Free 한도 우회) 예약이 RESERVED 로 남았다. 잠금은 프로젝트 → 노트(삭제가 쥔다) → 기간 잔고 → 사용 기록이고 workspace 를 잠그지 않는다. **정산은 삭제와 같은 TX 다** — 정산이 실패하면(잠금 시간 초과 등) 예외가 `NoteDeletionHandler` 까지 올라가 삭제도 롤백된다. 정산을 건너뛰고 지워 사용량이 사라지는 쪽(한도 우회)을 막으려고 고른 것이고, 「정산 실패가 삭제를 막지 않는다」는 보장은 없다 (codex 3회차 6번). 노트 잠금 뒤에 줄 선 봉인·재봉인·완료는 깨면 세션이 없어 조용히 건너뛴다. **무엇을 정산하는지는 봉인과 같은 규칙이다**(codex 리뷰 3회차 5번): 집행 목록이 비면 SQL 0, 비어 있지 않으면 세션 목록을 읽고 **사용 기록 행이 있는 세션만** 오디오를 읽어 정산·예약 해제한다. 지금 집행 대상인지는 보지 않는다 — 예약이 있던 공간을 목록에서 뺀 뒤 지워도 예약이 풀린다(`RecordingUsageCloseHandlerIT` 「예약한 뒤 집행 목록에서 빼고…」). 세션 닫힘(`close`)도 같은 규칙이다.
 
 | 삭제 경로 | 수정 전 | 수정 후 | 테스트 |
 |---|---|---|---|
@@ -172,6 +178,7 @@
 ## 미확인·제한
 
 - **토스 활성화 전 필수(배포 게이트): PG 클라이언트 스팬의 URL 가림 확인(APP-1558).** 운영 이미지의 OTel Java 에이전트(v2.30.0)는 CLIENT 스팬의 `url.full` 에 경로 전체를 싣는다. 로컬에서 같은 jar(체크섬은 Dockerfile 과 동일)를 붙여 `OTEL_TRACES_EXPORTER=logging` 으로 `POST /v1/billing/bk_SECRET_BILLING_KEY` 를 호출해 확인했다 — `HttpURLConnection`(fake 어댑터의 Simple 팩토리)·`java.net.http.HttpClient`(토스 어댑터의 Jdk 팩토리) 둘 다 `url.full=http://…/v1/billing/bk_SECRET_BILLING_KEY` 로 찍혔다(401 응답이어도). 앱 로그는 `BillingPgHttpLog` 가 막지만 스팬은 별개라 **빌링키가 Tempo 에 남는다.** 에이전트에는 경로를 가리는 설정이 없고, 우리 코드는 에이전트가 만드는 CLIENT 스팬에 닿을 수 없다(인터셉터는 그 스팬보다 바깥에서 돈다). 켜기 전에 둘 중 하나를 한다: (1) `OTEL_INSTRUMENTATION_JAVA_HTTP_CLIENT_ENABLED=false` — 다만 같은 팩토리를 쓰는 AI 클라이언트 스팬도 함께 사라진다, (2) 에이전트 확장·SpanProcessor 로 `url.full` 의 `/v1/billing/…` 를 템플릿으로 바꾼다. 확인 방법: 설정 반영 뒤 토스 승인 시험 한 건을 보내고 Grafana Tempo 에서 `{ span.url.full =~ ".*/v1/billing/.*" }` 가 0건인지, 그 시험의 CLIENT 스팬이 없거나 경로가 가려졌는지 본다. `deploy/` 는 이번에 고치지 않았다(어떤 도구도 그 파일을 검증하지 않고, 위 둘 다 관측 손실이나 새 확장이 필요하다).
+- **배포 게이트: 상점 자격증명(scope)을 바꾸기 전에 미정산 시도·환불이 0건인지 확인한다.** 어댑터는 provider 마다 하나이고 자기 `merchantScope` 와 다른 scope 의 요청은 보내지 않는다. 상점(merchant·mode)을 바꾸면 옛 상점 계약에 걸린 UNKNOWN·PROCESSING 시도·환불은 조회할 어댑터가 없어 매번 Unknown 이 되고, 반복 한도를 넘으면 수동 확인으로 멈춘다(돈이 오갔는지 사람이 PG 관리 화면에서 본다). 바꾸기 전에 `billing_payment_attempts`·`billing_refunds` 에서 상태 PENDING·PROCESSING·UNKNOWN 이 0건인지 본다. 같은 provider 의 두 상점을 함께 등록해 옛 거래를 복구하는 무중단 상점 이전은 범위 밖이다 (codex 3회차 3번).
 - 토스 테스트 키 보유 여부 미확인. 없으면 실제 E2E 는 미실행으로 남긴다.
 - 페이플 재전송 보장·callback 서버 검증 계약 미확인 → 금전 재전송 비활성, method 활성화 경로 닫음.
 - fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
