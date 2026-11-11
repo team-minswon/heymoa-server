@@ -105,7 +105,14 @@
 - 공간·멤버를 읽지 않는다. 공간 삭제 뒤에도 끝까지 간다.
 - 가드: 미정산(PENDING/PROCESSING/UNKNOWN)·수동 확인 환불이 있으면 새 구매(setup 생성·complete)·재결제를 `BILLING_IN_PROGRESS` 로 막는다(`existsUnsettledBySubscriptionId` 가 attempt·refund 두 표를 본다). SUCCEEDED 뒤에는 새 구매 가능.
 - 조회: 시도 요약(`latestAttempt`·`originAttempt`)에 `refundStatus`·`refundOrigin`(nullable), 공간 요금제 ADMIN 상세에 `detail.refundedAttempt`(가장 최근 환불이 걸린 시도). 등록 상태는 승인 뒤 환불이 걸리면 `ACCESS / PROCESSING|UNKNOWN`(보상 취소 진행 중), `ACCESS / CANCELED`(완료, START_PURCHASE), `ACCESS / ACTION_REQUIRED`(거절·격리).
-- 사용자 환불 요청 API 는 없다(APP-1559).
+- 사용자 환불(APP-1559): 아래 「사용자 전액 환불」.
+
+## 사용자 전액 환불 (USER, APP-1559)
+
+- 명령 `RequestBillingRefundService`(ADMIN, 잠금 workspace → root): 본문이 `paymentId`(승인 시도 id)·금액·`expectedVersion` 을 고정한다. 대상은 **지금 유료 cycle(current_paid_cycle)의 SUCCEEDED 승인** 하나뿐이고, 아니거나 금액·version 이 다르거나 root 가 ACTIVE/PAST_DUE 가 아니면 409 `BILLING_STATE_CHANGED`. 미정산 거래·같은 승인의 효과 슬롯 환불이 있으면 409 `BILLING_IN_PROGRESS`. 같은 requestKey 재전송은 같은 환불.
+- 환불 조건(**정책 미정**, 잠정): 승인 완료 뒤 `billing.refund.window`(7일) 안이고, 그 결제 기간의 녹음(봉인된 사용 + 진행 중 예약, 갱신이면 그 cycle 의 GRACE 기간 사용 포함)이 `billing.refund.max-usage`(60분) 이하. 밖이면 409 `BILLING_REFUND_NOT_ALLOWED`(새 오류 코드).
+- PG 를 부르지 않고 USER 환불 PENDING(원 attempt·계약·scope·금액 고정, 새 멱등키, reasonCode `USER_REQUESTED`)만 남긴다. 실행·복구·결과는 COMPENSATION 과 같은 worker(`CancelRefundHandler`·`ApplyRefundResultHandler`)이고, USER 는 집행 대상일 때만 보낸다.
+- 성공 TX: refund SUCCEEDED·원 cycle REFUNDED·연결 PAID 지급 REVOKED·(갱신 cycle 이면) 그 cycle 의 GRACE 지급도 REVOKED·**current paid cycle 이 대상과 같을 때만** root ENDED/REFUNDED. **C02**: 늦게 온 결과는 이미 반영된 같은 사실이면 무효과라, 그 사이 새로 산 구독의 root·지급을 건드리지 않는다(`RequestBillingRefundServiceIT`).
 
 ## 기간
 

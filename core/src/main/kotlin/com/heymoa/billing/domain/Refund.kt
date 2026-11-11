@@ -156,6 +156,43 @@ class Refund private constructor(
             )
         }
 
+        /** 사용자가 요청한 전액 환불. 원 승인의 root·계약·scope·금액을 고정하고 [runAt] 에 실행 tick 이 집는다(집행 대상일 때만). */
+        fun user(
+            attempt: PaymentAttempt,
+            requestedByUserId: String,
+            idempotencyKey: String,
+            requestContractVersion: String,
+            runAt: Instant,
+        ): Refund {
+            check(attempt.status == AttemptStatus.SUCCEEDED) { "승인되지 않은 시도는 환불할 수 없습니다: attemptId=${attempt.id}" }
+            return Refund(
+                id = null,
+                subscriptionId = attempt.subscriptionId,
+                contractId = attempt.contractId,
+                paymentAttemptId = requireNotNull(attempt.id) { "저장되지 않은 승인 시도입니다" },
+                scope = attempt.scope,
+                amountKrw = attempt.amountKrw,
+                origin = RefundOrigin.USER,
+                idempotencyKey = idempotencyKey,
+                reasonCode = USER_REQUESTED,
+                requestedByUserId = requestedByUserId,
+                requestContractVersion = requestContractVersion,
+                status = RefundStatus.PENDING,
+                remoteTransactionKey = null,
+                claimGeneration = 0,
+                firstDispatchedAt = null,
+                mutationRetryDeadline = null,
+                nextAttemptAt = runAt,
+                leaseUntil = null,
+                completedAt = null,
+                requiresManualReview = false,
+                errorCode = null,
+                createdAt = null,
+            )
+        }
+
+        const val USER_REQUESTED = "USER_REQUESTED"
+
         fun restore(
             id: String,
             subscriptionId: String,

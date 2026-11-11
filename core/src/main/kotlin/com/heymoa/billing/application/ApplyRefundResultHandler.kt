@@ -1,7 +1,10 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.Cycle
+import com.heymoa.billing.domain.CycleKind
 import com.heymoa.billing.domain.CycleStatus
+import com.heymoa.billing.domain.EntitlementGrant
+import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.RefundStatus
@@ -76,6 +79,16 @@ class ApplyRefundResultHandler(
         val grant = grants.findBySourcePaymentAttemptId(refund.paymentAttemptId)
             ?.takeIf { it.status == GrantStatus.ACTIVE }
             ?.also { grants.save(it.apply { revoke(now) }) }
+        // 환불한 갱신 cycle 의 미납 유예 지급도 거둔다 — 남기면 환불 뒤에도 유예 기간만큼 무제한 권한이 이어진다
+        if (cycle.kind == CycleKind.RENEWAL) {
+            grants.findBySource(
+                refund.subscriptionId,
+                GrantSourceKind.GRACE,
+                EntitlementGrant.graceSourceKey(requireNotNull(cycle.id)),
+            )
+                ?.takeIf { it.status == GrantStatus.ACTIVE }
+                ?.let { grants.save(it.apply { revoke(now) }) }
+        }
         val ended = root.currentPaidCycleId == cycle.id &&
             (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE)
         if (ended) subscriptions.save(root.apply { end(SubscriptionClosedReason.REFUNDED) })

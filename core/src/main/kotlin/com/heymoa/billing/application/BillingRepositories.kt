@@ -5,6 +5,7 @@ import com.heymoa.billing.domain.BillingOperation
 import com.heymoa.billing.domain.Contract
 import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.EntitlementGrant
+import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.PaymentMethod
 import com.heymoa.billing.domain.ProviderScope
@@ -197,4 +198,7 @@ interface EntitlementGrantRepository {
     fun findEffective(subscriptionId: String, at: Instant): List<EntitlementGrant>
 
     fun findBySourcePaymentAttemptId(attemptId: String): EntitlementGrant?
+
+    /** (root, 출처 종류, 출처 키) 는 유일하다. 갱신 cycle 의 미납 유예 지급(`GRACE:{cycleId}`)을 찾는다. */
+    fun findBySource(subscriptionId: String, sourceKind: GrantSourceKind, sourceKey: String): EntitlementGrant?
 }

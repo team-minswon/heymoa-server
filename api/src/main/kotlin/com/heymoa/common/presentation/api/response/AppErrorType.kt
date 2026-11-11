@@ -355,6 +355,13 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
     ),
     BILLING_SETUP_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록을 찾을 수 없습니다.", "We couldn't find this card registration."),
 
+    // 환불 조건(결제 뒤 기간·사용량) 밖(APP-1559). 화면은 환불 대신 해지 예약을 안내한다
+    BILLING_REFUND_NOT_ALLOWED(
+        HttpStatus.CONFLICT,
+        "이 결제는 환불 조건을 벗어났습니다. 대신 해지를 예약할 수 있습니다.",
+        "This payment is no longer eligible for a refund. You can cancel your subscription instead.",
+    ),
+
     // 녹음 사용량(APP-1562). 화면이 요금제 안내를 띄운다. 한도류 관례(TERM_LIMIT_EXCEEDED)를 따라 409 다
     RECORDING_QUOTA_EXCEEDED(
         HttpStatus.CONFLICT,

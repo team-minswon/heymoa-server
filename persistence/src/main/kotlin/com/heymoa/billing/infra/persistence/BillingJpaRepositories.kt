@@ -4,6 +4,7 @@ import com.heymoa.billing.application.AttemptRef
 import com.heymoa.billing.application.RefundRef
 import com.heymoa.billing.domain.BillingOperation
 import com.heymoa.billing.domain.CycleStatus
+import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupStatus
@@ -305,4 +306,10 @@ interface EntitlementGrantJpaRepository : JpaRepository<EntitlementGrantEntity, 
     ): List<EntitlementGrantEntity>
 
     fun findBySourcePaymentAttemptId(sourcePaymentAttemptId: String): EntitlementGrantEntity?
+
+    fun findBySubscriptionIdAndSourceKindAndSourceKey(
+        subscriptionId: String,
+        sourceKind: GrantSourceKind,
+        sourceKey: String,
+    ): EntitlementGrantEntity?
 }

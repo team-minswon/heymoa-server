@@ -4,6 +4,8 @@ import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.MaskedCard
+import com.heymoa.billing.domain.RefundOrigin
+import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.domain.TestPaymentNotice
 
@@ -94,4 +96,25 @@ data class BillingSubscriptionState(
     val cancelAtPeriodEnd: Boolean,
     val currentPeriod: BillingPeriod?,
     val version: Long,
+)
+
+/**
+ * 사용자 전액 환불 명령. 화면이 본 승인([paymentAttemptId])·금액·root version 을 고정한다 — 최신 청구가 바뀌었거나 금액이 다르면
+ * 409 `BILLING_STATE_CHANGED` 다. 금액은 검증용이고 환불 금액은 원 승인 금액이다(부분 환불 없음).
+ */
+data class RequestBillingRefundCommand(
+    val workspaceId: String,
+    val userId: String,
+    val requestKey: String,
+    val paymentAttemptId: String,
+    val amountKrw: Long,
+    val expectedVersion: Long,
+)
+
+data class BillingRefundRequested(
+    val refundId: String,
+    val paymentAttemptId: String,
+    val amountKrw: Long,
+    val origin: RefundOrigin,
+    val status: RefundStatus,
 )

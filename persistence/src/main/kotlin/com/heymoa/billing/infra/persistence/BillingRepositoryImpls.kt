@@ -17,6 +17,7 @@ import com.heymoa.billing.domain.Contract
 import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.EntitlementGrant
+import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.PaymentMethod
@@ -291,4 +292,11 @@ class EntitlementGrantRepositoryImpl(private val jpa: EntitlementGrantJpaReposit
 
     override fun findBySourcePaymentAttemptId(attemptId: String): EntitlementGrant? =
         jpa.findBySourcePaymentAttemptId(attemptId)?.toDomain()
+
+    override fun findBySource(
+        subscriptionId: String,
+        sourceKind: GrantSourceKind,
+        sourceKey: String,
+    ): EntitlementGrant? =
+        jpa.findBySubscriptionIdAndSourceKindAndSourceKey(subscriptionId, sourceKind, sourceKey)?.toDomain()
 }
