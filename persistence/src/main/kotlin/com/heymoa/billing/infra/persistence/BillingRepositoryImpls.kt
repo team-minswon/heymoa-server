@@ -123,6 +123,19 @@ class PaymentAttemptRepositoryImpl(private val jpa: PaymentAttemptJpaRepository,
 
     override fun existsUnsettledBySubscriptionId(subscriptionId: String): Boolean = jpa.existsUnsettled(subscriptionId)
 
+    override fun rebindUndispatched(attempt: PaymentAttempt, method: PaymentMethod): PaymentAttempt {
+        val id = requireNotNull(attempt.id)
+        val updated = jpa.rebindUndispatched(
+            id,
+            attempt.contractId,
+            requireNotNull(method.id),
+            method.methodVersion,
+            method.providerCustomerKey,
+        )
+        check(updated == 1) { "보낸 적 있거나 계약이 다른 시도는 다시 묶을 수 없습니다: attemptId=$id" }
+        return requireNotNull(jpa.findByIdOrNull(id)).toDomain()
+    }
+
     override fun findAllByPayerUserId(userId: String, limit: Int): List<PaymentAttempt> =
         jpa.findAllByPayerUserId(userId, limit).map { it.toDomain() }
 

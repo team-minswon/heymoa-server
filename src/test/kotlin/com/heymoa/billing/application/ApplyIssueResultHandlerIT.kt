@@ -171,6 +171,57 @@ class ApplyIssueResultHandlerIT(
         assertThat(attempts.findAllByCycleId(requireNotNull(renewal.id)).last().paymentMethodId).isEqualTo(method.id)
     }
 
+    /**
+     * codex 4회차 4번. 카드 교체 발급이 늦는 사이 갱신 tick 이 옛 카드로 PENDING 시도를 열고, 그 뒤 발급이 끝나 옛 카드가 RETIRED 가 됐다.
+     * 아직 한 번도 안 보낸 시도이므로 지금 ACTIVE 수단(새 결제자)으로 다시 묶어 보낸다.
+     */
+    @Test
+    fun `갱신 시도를 연 뒤 다른 ADMIN 의 카드 교체가 끝나면 첫 청구는 새 카드로 나간다`() {
+        val team = scenario.team(admins = 2)
+        val root = purchased(team)
+        val old = requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(root.id)))
+        val end = requireNotNull(root.currentPeriod).end
+        val created = scenario.create(team, team.adminIds[1], purpose = SetupPurpose.REPLACE)
+        scenario.authorize(created)
+        completeBillingSetupService(CompleteBillingSetupCommand(team.workspaceId, team.adminIds[1], created.setupId))
+        runBillingRenewalTickService(end)
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
+        val pending = attempts.findAllByCycleId(requireNotNull(renewal.id)).single()
+        assertThat(pending.paymentMethodId).isEqualTo(old.id)
+
+        // 같은 tick 이 발급(옛 카드 RETIRED)을 먼저, 승인을 다음에 한다
+        runBillingTickService(end + Duration.ofSeconds(1))
+
+        val replacedMethod = requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(root.id)))
+        assertThat(replacedMethod.id).isNotEqualTo(old.id)
+        assertThat(replacedMethod.payerUserId).isEqualTo(team.adminIds[1])
+        val charged = requireNotNull(attempts.findById(requireNotNull(pending.id)))
+        assertThat(charged.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(charged.paymentMethodId).isEqualTo(replacedMethod.id)
+        assertThat(charged.methodVersion).isEqualTo(replacedMethod.methodVersion)
+        assertThat(pg.sentCharges.last().billingKey.reveal()).isNotEqualTo(pg.sentCharges.first().billingKey.reveal())
+    }
+
+    @Test
+    fun `한 번도 안 보낸 갱신 시도의 수단이 사라졌으면 보내지 않고 확정 거절처럼 미납으로 둔다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val end = requireNotNull(root.currentPeriod).end
+        runBillingRenewalTickService(end)
+        jdbcTemplate.update("UPDATE billing_payment_methods SET status = 'RETIRED' WHERE subscription_id = ?", root.id)
+
+        runBillingTickService(end + Duration.ofSeconds(1))
+
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
+        val failed = attempts.findAllByCycleId(requireNotNull(renewal.id)).single()
+        assertThat(failed.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(failed.errorCode).isEqualTo(ChargeAttemptHandler.NO_ACTIVE_METHOD)
+        assertThat(failed.firstDispatchedAt).isNull()
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
+            .isEqualTo(SubscriptionStatus.PAST_DUE)
+    }
+
     private fun purchased(team: BillingScenario.Team): Subscription {
         scenario.completed(team)
         runBillingTickService()

@@ -112,6 +112,7 @@
 
 - 기존 등록 흐름(`purpose=REPLACE`)을 그대로 쓴다. 지금 유료(ACTIVE·PAST_DUE) 구독일 때만 열린다(아니면 409 `BILLING_STATE_CHANGED`). 발급이 성공하면 결과 TX 가 옛 ACTIVE 수단을 RETIRED, 새 수단을 ACTIVE(새 `methodVersion`, 결제자 = 등록자)로 바꾸고 **cycle·승인 시도를 만들지 않는다** — 해지 예약·미납 상태도 그대로다. 미납이면 새 카드로 기존 재결제 명령을 부른다(새 `methodVersion` 을 보낸다).
 - 발급 거절·등록 취소·만료면 옛 수단이 ACTIVE 로 남는다.
+- 교체 발급이 늦는 사이 갱신 tick 이 옛 수단으로 PENDING 시도를 열었다면, 그 시도를 처음 보낼 때(전송 기록 TX, root 잠금 아래) 수단이 ACTIVE 가 아니면 같은 계약의 지금 ACTIVE 수단으로 시도의 수단·수단 버전·customerKey 를 다시 묶어 보낸다(한 번도 안 나간 시도라 PG 효과·멱등키 문제가 없다). 묶을 수단이 없으면 보내지 않고 확정 거절(`NO_ACTIVE_METHOD`)로 닫는다 — 갱신이면 미납이다. 한 번이라도 보낸 시도는 원래 수단·주문번호로만 복구한다(codex 4회차 4번).
 
 ## 빌링키 삭제 (APP-1559)
 

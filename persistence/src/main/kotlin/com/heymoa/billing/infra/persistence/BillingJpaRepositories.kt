@@ -13,6 +13,7 @@ import com.heymoa.shared.domain.BillingProvider
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.Instant
@@ -98,6 +99,24 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
     fun findRefById(@Param("id") id: String): AttemptRef?
 
     fun findAllByCycleIdOrderByAttemptNumber(cycleId: String): List<PaymentAttemptEntity>
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+        value = """
+            UPDATE billing_payment_attempts
+               SET payment_method_id = :methodId, method_version = :methodVersion,
+                   provider_customer_key = :customerKey, updated_at = now()
+             WHERE id = :id AND first_dispatched_at IS NULL AND contract_id = :contractId
+        """,
+        nativeQuery = true,
+    )
+    fun rebindUndispatched(
+        @Param("id") id: String,
+        @Param("contractId") contractId: String,
+        @Param("methodId") methodId: String,
+        @Param("methodVersion") methodVersion: Long,
+        @Param("customerKey") customerKey: String?,
+    ): Int
 
     @Query(
         value = """
