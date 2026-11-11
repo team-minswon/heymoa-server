@@ -365,7 +365,7 @@ interface EntitlementGrantJpaRepository : JpaRepository<EntitlementGrantEntity, 
         select g from EntitlementGrantEntity g
          where g.subscriptionId = :subscriptionId
            and g.status = com.heymoa.billing.domain.GrantStatus.ACTIVE
-           and g.startsAt <= :at and (g.endsAt is null or g.endsAt > :at)
+           and g.startsAt <= :at and g.endsAt > :at
          order by g.startsAt
         """,
     )

@@ -16,8 +16,7 @@ class EntitlementGrant private constructor(
     val sourceKey: String,
     val sourcePaymentAttemptId: String?,
     val startsAt: Instant,
-    /** null 이면 무기한이다. LEGACY_ACCESS 만 허용한다. */
-    val endsAt: Instant?,
+    val endsAt: Instant,
     /** 녹음 제공량(ms). **null 이면 무제한**이고 PAID·GRACE 만 허용한다. FREE 는 양수여야 한다. */
     val recordingAllowanceMs: Long?,
     val policyVersion: String,
@@ -35,8 +34,7 @@ class EntitlementGrant private constructor(
         require(recordingAllowanceMs == null || recordingAllowanceMs >= 0)
         require(recordingAllowanceMs != null || sourceKind.paidLike) { "무제한 제공량은 PAID·GRACE 만입니다" }
         require(sourceKind != GrantSourceKind.FREE || (recordingAllowanceMs ?: 0) > 0) { "FREE 지급은 양수 제공량이 있어야 합니다" }
-        require(endsAt == null || startsAt < endsAt) { "지급 기간의 시작이 끝보다 앞서야 합니다" }
-        require(endsAt != null || sourceKind == GrantSourceKind.LEGACY_ACCESS) { "무기한 지급은 LEGACY_ACCESS 만입니다" }
+        require(startsAt < endsAt) { "지급 기간의 시작이 끝보다 앞서야 합니다" }
         require(
             sourceKind != GrantSourceKind.PAID || (sourcePaymentAttemptId != null && (recordingAllowanceMs ?: 1) > 0),
         ) {
@@ -46,7 +44,7 @@ class EntitlementGrant private constructor(
     }
 
     fun isEffectiveAt(at: Instant): Boolean =
-        status == GrantStatus.ACTIVE && at >= startsAt && (endsAt == null || at < endsAt)
+        status == GrantStatus.ACTIVE && at >= startsAt && at < endsAt
 
     /** 환불 결과 TX 가 연결된 PAID 만 회수한다. 과거 지급 사실은 지우지 않는다. */
     fun revoke(at: Instant) {
@@ -107,7 +105,7 @@ class EntitlementGrant private constructor(
             sourceKey: String,
             sourcePaymentAttemptId: String?,
             startsAt: Instant,
-            endsAt: Instant?,
+            endsAt: Instant,
             recordingAllowanceMs: Long?,
             policyVersion: String,
             status: GrantStatus,

@@ -28,8 +28,8 @@ class EntitlementGrantEntity private constructor(
     val sourcePaymentAttemptId: String?,
     @Column(nullable = false, updatable = false)
     val startsAt: Instant,
-    @Column(updatable = false)
-    val endsAt: Instant?,
+    @Column(nullable = false, updatable = false)
+    val endsAt: Instant,
     /** null 이면 무제한(PAID 만). */
     @Column(updatable = false)
     val recordingAllowanceMs: Long?,

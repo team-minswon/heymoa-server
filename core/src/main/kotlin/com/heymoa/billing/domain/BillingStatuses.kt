@@ -178,6 +178,8 @@ enum class GrantStatus {
 enum class GrantSourceKind {
     FREE,
     PAID,
+
+    /** LEGACY_ACCESS·TEST 는 web 계약(`entitlement.kind`)에 노출된 값이라 남긴다. 만드는 코드가 없고 DB CHECK 도 받지 않는다. */
     LEGACY_ACCESS,
     TEST,
 

@@ -114,7 +114,7 @@ class GetWorkspaceBillingService(
                     it.sourceKind,
                     root?.planCode ?: properties.plan.code,
                     it.recordingAllowanceMs?.div(MS_PER_MINUTE),
-                    BillingPeriod(it.startsAt, requireNotNull(it.endsAt)),
+                    BillingPeriod(it.startsAt, it.endsAt),
                 )
             } ?: BillingEntitlementView(
                 GrantSourceKind.FREE,

@@ -66,7 +66,7 @@ class BillingSetupViewHandler(
             failureCode = setup.failureCode,
             originAttempt = origin?.let { summaryOf(it, originRefund) },
             latestAttempt = latest?.let { summaryOf(it, if (it.id == origin?.id) originRefund else null) },
-            paidPeriod = grant?.let { BillingPeriod(it.startsAt, requireNotNull(it.endsAt)) },
+            paidPeriod = grant?.let { BillingPeriod(it.startsAt, it.endsAt) },
         )
     }
 

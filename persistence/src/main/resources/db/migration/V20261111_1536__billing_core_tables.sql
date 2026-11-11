@@ -307,7 +307,7 @@ CREATE TABLE billing_entitlement_grants
   source_key                VARCHAR(128) NOT NULL,
   source_payment_attempt_id VARCHAR(13),
   starts_at                 TIMESTAMPTZ  NOT NULL,
-  ends_at                   TIMESTAMPTZ,
+  ends_at                   TIMESTAMPTZ  NOT NULL,
   status                    VARCHAR(20)  NOT NULL,
   revoked_at                TIMESTAMPTZ,
   recording_allowance_ms    BIGINT       NOT NULL,
@@ -322,11 +322,10 @@ CREATE TABLE billing_entitlement_grants
     REFERENCES billing_payment_attempts (id, subscription_id) ON DELETE RESTRICT,
   -- Free 월 지급·fixture 재실행을 한 번으로 막는다
   CONSTRAINT uq_billing_entitlement_grants_source UNIQUE (subscription_id, source_kind, source_key),
-  CONSTRAINT ck_billing_entitlement_grants_kind CHECK (source_kind IN ('FREE', 'PAID', 'LEGACY_ACCESS', 'TEST')),
+  CONSTRAINT ck_billing_entitlement_grants_kind CHECK (source_kind IN ('FREE', 'PAID')),
   CONSTRAINT ck_billing_entitlement_grants_status CHECK (status IN ('ACTIVE', 'REVOKED')),
   CONSTRAINT ck_billing_entitlement_grants_revoked CHECK ((status = 'REVOKED') = (revoked_at IS NOT NULL)),
-  CONSTRAINT ck_billing_entitlement_grants_range CHECK (ends_at IS NULL OR starts_at < ends_at),
-  CONSTRAINT ck_billing_entitlement_grants_open_end CHECK (ends_at IS NOT NULL OR source_kind = 'LEGACY_ACCESS'),
+  CONSTRAINT ck_billing_entitlement_grants_range CHECK (starts_at < ends_at),
   CONSTRAINT ck_billing_entitlement_grants_paid CHECK (
     source_kind <> 'PAID' OR (source_payment_attempt_id IS NOT NULL AND ends_at IS NOT NULL AND recording_allowance_ms > 0)),
   CONSTRAINT ck_billing_entitlement_grants_allowance CHECK (recording_allowance_ms >= 0)

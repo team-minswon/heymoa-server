@@ -4,7 +4,7 @@
 
 ALTER TABLE billing_entitlement_grants
   DROP CONSTRAINT ck_billing_entitlement_grants_kind,
-  ADD CONSTRAINT ck_billing_entitlement_grants_kind CHECK (source_kind IN ('FREE', 'PAID', 'LEGACY_ACCESS', 'TEST', 'GRACE')),
+  ADD CONSTRAINT ck_billing_entitlement_grants_kind CHECK (source_kind IN ('FREE', 'PAID', 'GRACE')),
   DROP CONSTRAINT ck_billing_entitlement_grants_allowance,
   ADD CONSTRAINT ck_billing_entitlement_grants_allowance CHECK (
     (source_kind IN ('PAID', 'GRACE') OR recording_allowance_ms IS NOT NULL)
