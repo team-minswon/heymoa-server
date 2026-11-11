@@ -26,8 +26,8 @@ import java.time.Instant
  * cycle 이 대상과 같을 때만 ENDED/REFUNDED 다(C02 — 늦은 결과가 그 사이의 새 구독을 끝내지 않는다).
  *
  * 화면이 본 승인·금액·root version 을 고정한다. 최신 청구(current paid cycle 의 승인)가 아니거나 금액·version 이 다르면 409
- * `BILLING_STATE_CHANGED`, 미정산 거래가 있으면 409 `BILLING_IN_PROGRESS`, 환불 조건(`billing.refund.*`, 정책 미정) 밖이면 409
- * `BILLING_REFUND_NOT_ALLOWED` 다. 같은 requestKey 재전송은 같은 환불을 돌려준다.
+ * `BILLING_STATE_CHANGED`, 미정산 거래가 있으면 409 `BILLING_IN_PROGRESS`, 환불 조건(`billing.refund.*`, 정책 미정) 밖이거나 그 공간에
+ * 녹음이 진행 중이면(닫히지 않은 사용 기록) 409 `BILLING_REFUND_NOT_ALLOWED` 다. 같은 requestKey 재전송은 같은 환불을 돌려준다.
  */
 @Service
 class RequestBillingRefundService(
@@ -70,7 +70,10 @@ class RequestBillingRefundService(
             throw BillingInProgressException()
         }
         val now = clock.instant()
-        if (!eligible(paid, now)) throw BillingRefundNotAllowedException()
+        // 무제한 기간은 예약이 0 이고 봉인 전 사용량도 0 이라 사용량 합으로는 녹음 중인 것을 못 본다. 닫힐 때까지 받지 않는다
+        if (usage.existsOpenSessionByWorkspaceId(command.workspaceId) || !eligible(paid, now)) {
+            throw BillingRefundNotAllowedException()
+        }
 
         val refund = refunds.save(
             Refund.user(

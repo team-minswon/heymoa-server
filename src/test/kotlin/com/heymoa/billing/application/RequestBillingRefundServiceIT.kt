@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.RequestBillingRefundCommand
 import com.heymoa.billing.application.exception.BillingRefundNotAllowedException
 import com.heymoa.billing.application.exception.BillingStateChangedException
@@ -11,10 +12,17 @@ import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
+import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Cancel
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.application.StartTranscriptionSessionService
+import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
+import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -41,6 +49,11 @@ class RequestBillingRefundServiceIT(
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
     private val jdbcTemplate: JdbcTemplate,
+    private val getWorkspaceBillingService: GetWorkspaceBillingService,
+    private val startTranscription: StartTranscriptionSessionService,
+    private val lifecycle: TranscriptionSessionLifecycleHandler,
+    private val fixtures: Fixtures,
+    private val enforced: EnforcedBillingWorkspaces,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() = pg.reset()
@@ -126,6 +139,32 @@ class RequestBillingRefundServiceIT(
         assertThatThrownBy { requestBillingRefundService(command(other, otherRoot, otherPaid, "refund-2")) }
             .isInstanceOf(BillingRefundNotAllowedException::class.java)
         assertThat(count("billing_refunds")).isZero()
+    }
+
+    /**
+     * codex 4회차 2번. 무제한(PAID) 기간은 예약이 0 이고 봉인 전 사용량도 0 이라, 사용량 합만 보면 녹음 중에 전액 환불을 받는다. 실제 녹음
+     * 시작 경로로 세션을 열어 두면 거절하고 화면도 환불을 보이지 않으며, 세션이 닫히면 다시 받는다.
+     */
+    @Test
+    fun `녹음 중인 세션이 있으면 환불을 거절하고 세션이 닫히면 받는다`() {
+        val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN).also { enforced.enforce(it.workspaceId) }
+        val team = BillingScenario.Team(f.workspaceId, f.workspace.name, listOf(f.userId), f.userId)
+        val (root, paid) = purchased(team)
+        val sessionId = startTranscription(StartTranscriptionSessionCommand(f.userId, requireNotNull(f.note.id)))
+            .session.sessionId
+
+        assertThatThrownBy { requestBillingRefundService(command(team, root, paid, "refund-1")) }
+            .isInstanceOf(BillingRefundNotAllowedException::class.java)
+        assertThat(getWorkspaceBillingService(team.workspaceId, team.adminId).allowedActions)
+            .doesNotContain(BillingAction.REQUEST_REFUND)
+        assertThat(count("billing_refunds")).isZero()
+
+        lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+
+        assertThat(getWorkspaceBillingService(team.workspaceId, team.adminId).allowedActions)
+            .contains(BillingAction.REQUEST_REFUND)
+        requestBillingRefundService(command(team, root, paid, "refund-2"))
+        assertThat(count("billing_refunds")).isEqualTo(1)
     }
 
     @Test

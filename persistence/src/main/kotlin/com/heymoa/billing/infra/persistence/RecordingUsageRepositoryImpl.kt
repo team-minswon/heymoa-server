@@ -4,6 +4,7 @@ import com.heymoa.billing.application.RecordingUsageRepository
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.UsagePeriod
 import com.heymoa.billing.domain.UsageSession
+import com.heymoa.billing.domain.UsageSessionStatus
 import io.hypersistence.tsid.TSID
 import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType
@@ -31,6 +32,8 @@ interface UsageSessionJpaRepository : JpaRepository<UsageSessionEntity, String> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from UsageSessionEntity s where s.sessionId = :sessionId")
     fun findByIdForUpdate(@Param("sessionId") sessionId: String): UsageSessionEntity?
+
+    fun existsByWorkspaceIdAndStatus(workspaceId: String, status: UsageSessionStatus): Boolean
 }
 
 /**
@@ -114,4 +117,7 @@ class RecordingUsageRepositoryImpl(
             ?: UsageSessionEntity.from(session)
         return sessions.saveAndFlush(entity).toDomain()
     }
+
+    override fun existsOpenSessionByWorkspaceId(workspaceId: String): Boolean =
+        sessions.existsByWorkspaceIdAndStatus(workspaceId, UsageSessionStatus.RESERVED)
 }

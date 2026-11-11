@@ -38,6 +38,7 @@ class GetWorkspaceBillingService(
     private val setups: SetupRepository,
     private val grants: EntitlementGrantRepository,
     private val refunds: RefundRepository,
+    private val usage: RecordingUsageRepository,
     private val properties: BillingProperties,
     private val clock: Clock,
 ) {
@@ -149,7 +150,7 @@ class GetWorkspaceBillingService(
 
     /**
      * 구매 이후 명령(APP-1559). 화면 분기용이고 서버가 명령마다 다시 검사한다 — 환불의 사용량 조건은 여기서 보지 않는다(명령이 409
-     * `BILLING_REFUND_NOT_ALLOWED` 로 답한다).
+     * `BILLING_REFUND_NOT_ALLOWED` 로 답한다). 녹음 진행 중 조건은 명령과 같게 본다.
      */
     private fun afterPurchaseActions(
         root: Subscription?,
@@ -171,7 +172,8 @@ class GetWorkspaceBillingService(
         }
         val paidAt = currentPayment?.completedAt
         if (paidAt != null && now < paidAt + properties.refund.window &&
-            refunds.findEffectSlotByAttemptId(requireNotNull(currentPayment.id)) == null
+            refunds.findEffectSlotByAttemptId(requireNotNull(currentPayment.id)) == null &&
+            !usage.existsOpenSessionByWorkspaceId(root.workspaceId)
         ) {
             add(BillingAction.REQUEST_REFUND)
         }

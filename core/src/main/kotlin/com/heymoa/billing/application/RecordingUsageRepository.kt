@@ -28,4 +28,7 @@ interface RecordingUsageRepository {
     fun findSessionForUpdate(sessionId: String): UsageSession?
 
     fun saveSession(session: UsageSession): UsageSession
+
+    /** 공간에 아직 닫히지 않은(RESERVED) 사용 기록이 있는가 — 녹음이 진행 중이다. 잠그지 않는다. */
+    fun existsOpenSessionByWorkspaceId(workspaceId: String): Boolean
 }

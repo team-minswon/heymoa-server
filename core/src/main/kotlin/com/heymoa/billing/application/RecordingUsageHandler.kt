@@ -119,8 +119,10 @@ class RecordingUsageHandler(
         if (properties.enforcedWorkspaceIds.isEmpty()) return
         val periodId = usage.findUsagePeriodIdOfSession(sessionId) ?: return
         val (period, session) = lock(periodId, sessionId)
+        val statusBefore = session.status
         val settlement = session.release()
-        if (settlement.isNoop) return
+        // 무제한 기간은 예약이 0 이라 풀 양이 없어도 RELEASED 로 닫아야 한다 — 안 닫으면 녹음 중으로 남는다
+        if (settlement.isNoop && session.status == statusBefore) return
         period.apply(settlement)
         usage.savePeriod(period)
         usage.saveSession(session)
