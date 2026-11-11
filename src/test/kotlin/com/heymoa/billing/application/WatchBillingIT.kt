@@ -156,8 +156,8 @@ class WatchBillingIT(
     fun `최근 상품 버전이 바뀌어 기간 끝으로 끝난 구독을 센다`() {
         val (root, _) = purchased(scenario.team())
         jdbcTemplate.update(
-            "UPDATE billing_subscriptions SET status = 'ENDED', closed_reason = 'EXPIRED', policy_version = 'OLD_V0', " +
-                "updated_at = now() WHERE id = ?",
+            "UPDATE billing_subscriptions SET status = 'ENDED', closed_reason = 'EXPIRED', " +
+                "policy_version = 'OLD_V0', updated_at = now() WHERE id = ?",
             root.id,
         )
 
@@ -186,7 +186,8 @@ class WatchBillingIT(
         runBillingTickService()
         return requireNotNull(
             jdbcTemplate.queryForObject(
-                "SELECT a.id FROM billing_payment_attempts a JOIN billing_subscriptions s ON s.id = a.subscription_id " +
+                "SELECT a.id FROM billing_payment_attempts a " +
+                    "JOIN billing_subscriptions s ON s.id = a.subscription_id " +
                     "WHERE s.workspace_id = ? AND a.status = 'UNKNOWN'",
                 String::class.java,
                 team.workspaceId,

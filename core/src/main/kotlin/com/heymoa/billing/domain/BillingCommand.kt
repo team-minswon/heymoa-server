@@ -47,7 +47,14 @@ class BillingCommand private constructor(
             resultId: String,
             createdAt: Instant,
         ): BillingCommand = BillingCommand(
-            id, subscriptionId, actorUserId, operation, requestKey, requestFingerprint, resultId, createdAt,
+            id,
+            subscriptionId,
+            actorUserId,
+            operation,
+            requestKey,
+            requestFingerprint,
+            resultId,
+            createdAt,
         )
     }
 }

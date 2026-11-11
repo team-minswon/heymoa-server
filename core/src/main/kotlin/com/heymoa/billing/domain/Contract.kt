@@ -12,7 +12,8 @@ class Contract private constructor(
     val createdAt: Instant?,
 ) {
     companion object {
-        fun connect(subscriptionId: String, scope: ProviderScope): Contract = Contract(null, subscriptionId, scope, null)
+        fun connect(subscriptionId: String, scope: ProviderScope): Contract =
+            Contract(null, subscriptionId, scope, null)
 
         fun restore(id: String, subscriptionId: String, scope: ProviderScope, createdAt: Instant): Contract =
             Contract(id, subscriptionId, scope, createdAt)

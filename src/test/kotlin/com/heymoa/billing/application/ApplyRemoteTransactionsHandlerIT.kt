@@ -92,7 +92,10 @@ class ApplyRemoteTransactionsHandlerIT(
         val team = scenario.team()
         val attempt = unknownPurchase(team)
         // 일반 복구가 recovery-claim-limit 번 조회하고도 몰라 수동 확인을 세운 상태
-        jdbcTemplate.update("UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id = ?", attempt.id)
+        jdbcTemplate.update(
+            "UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id = ?",
+            attempt.id,
+        )
 
         collect()
 

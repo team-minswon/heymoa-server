@@ -28,7 +28,6 @@ class RecoverBillingTickService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-
     operator fun invoke(clock: Clock = this.clock): Int {
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "결제 복구 tick 은 트랜잭션 밖에서 불러야 합니다" }
         val enforced = properties.enforcedWorkspaceIds

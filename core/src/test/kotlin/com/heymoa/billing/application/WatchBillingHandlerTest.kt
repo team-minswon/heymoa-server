@@ -11,7 +11,8 @@ class WatchBillingHandlerTest :
         val t0 = Instant.parse("2026-11-11T00:00:00Z")
 
         class Counts(var value: BillingWatchCounts = BillingWatchCounts()) : BillingWatchRepository {
-            override fun count(now: Instant, staleBefore: Instant, policyEndedSince: Instant, policyVersion: String) = value
+            override fun count(now: Instant, staleBefore: Instant, policyEndedSince: Instant, policyVersion: String) =
+                value
         }
 
         describe("결제 이상 감시는") {

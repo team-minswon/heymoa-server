@@ -11,10 +11,7 @@ import java.time.Instant
  * 건수가 바뀌면 바로 다시 남긴다. 모두 0 이 되면 기억을 지워 다시 생기면 바로 알린다.
  */
 @Component
-class WatchBillingHandler(
-    private val repository: BillingWatchRepository,
-    private val properties: BillingProperties,
-) {
+class WatchBillingHandler(private val repository: BillingWatchRepository, private val properties: BillingProperties) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Volatile
@@ -23,7 +20,12 @@ class WatchBillingHandler(
     /** ERROR 를 남겼으면 true. */
     fun watch(now: Instant): Boolean {
         val watch = properties.watch
-        val counts = repository.count(now, now - watch.staleAfter, now - watch.policyEndedWithin, properties.plan.policyVersion)
+        val counts = repository.count(
+            now,
+            now - watch.staleAfter,
+            now - watch.policyEndedWithin,
+            properties.plan.policyVersion,
+        )
         if (counts.clear) {
             last = null
             return false
@@ -34,8 +36,9 @@ class WatchBillingHandler(
         // 알림 규칙이 이 문구로 묶는다(harness/rules/logging.md 「운영 대시보드·알림이 의존하는 로그」). 건수만 싣는다
         log.error(
             "결제 이상 감지: stalledAttemptCount={}, stalledRefundCount={}, stalledSetupCount={}, " +
-                "reviewAttemptCount={}, reviewRefundCount={}, unrecoverableSetupCount={}, quarantinedTransactionCount={}, " +
-                "keyDeletionReviewCount={}, unboundApprovalCount={}, paidCycleWithoutApprovalCount={}, " +
+                "reviewAttemptCount={}, reviewRefundCount={}, unrecoverableSetupCount={}, " +
+                "quarantinedTransactionCount={}, keyDeletionReviewCount={}, unboundApprovalCount={}, " +
+                "paidCycleWithoutApprovalCount={}, " +
                 "activeWithoutGrantCount={}, refundedWithActiveGrantCount={}, policyEndedCount={}",
             counts.stalledAttempts,
             counts.stalledRefunds,

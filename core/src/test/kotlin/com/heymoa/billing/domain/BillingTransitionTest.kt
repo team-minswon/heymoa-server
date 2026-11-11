@@ -74,7 +74,13 @@ class BillingTransitionTest :
 
         describe("카드 등록은") {
             fun setup() = Setup.create(
-                contract, "0USER00000001", SetupPurpose.PURCHASE, byteArrayOf(9), "customer", now.plusSeconds(1800), 0,
+                contract,
+                "0USER00000001",
+                SetupPurpose.PURCHASE,
+                byteArrayOf(9),
+                "customer",
+                now.plusSeconds(1800),
+                0,
                 plan,
             )
 

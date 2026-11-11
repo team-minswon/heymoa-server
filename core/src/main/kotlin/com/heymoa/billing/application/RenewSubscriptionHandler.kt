@@ -143,7 +143,8 @@ class RenewSubscriptionHandler(
     private fun closeHalted(root: Subscription, open: Cycle, now: Instant): Boolean {
         if (!root.cancelAtPeriodEnd && root.acceptNewGrants) return false
         val cycleId = requireNotNull(open.id)
-        if (attempts.findAllByCycleId(cycleId).any { it.status != AttemptStatus.FAILED || it.requiresManualReview }) return false
+        val tried = attempts.findAllByCycleId(cycleId)
+        if (tried.any { it.status != AttemptStatus.FAILED || it.requiresManualReview }) return false
         cycles.save(open.apply { abandon() })
         grants.findBySource(requireNotNull(root.id), GrantSourceKind.GRACE, EntitlementGrant.graceSourceKey(cycleId))
             ?.takeIf { it.status == GrantStatus.ACTIVE }

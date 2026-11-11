@@ -108,7 +108,8 @@ data class BillingProperties(
         val policyEndedWithin: Duration = Duration.ofHours(24),
     ) {
         init {
-            require(!staleAfter.isNegative && !staleAfter.isZero && !repeatEvery.isNegative && !policyEndedWithin.isNegative) {
+            val positive = !staleAfter.isNegative && !staleAfter.isZero
+            require(positive && !repeatEvery.isNegative && !policyEndedWithin.isNegative) {
                 "billing.watch.* 는 양수여야 합니다"
             }
         }

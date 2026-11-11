@@ -43,8 +43,7 @@ class EntitlementGrant private constructor(
         require((status == GrantStatus.REVOKED) == (revokedAt != null))
     }
 
-    fun isEffectiveAt(at: Instant): Boolean =
-        status == GrantStatus.ACTIVE && at >= startsAt && at < endsAt
+    fun isEffectiveAt(at: Instant): Boolean = status == GrantStatus.ACTIVE && at >= startsAt && at < endsAt
 
     /** 환불 결과 TX 가 연결된 PAID 만 회수한다. 과거 지급 사실은 지우지 않는다. */
     fun revoke(at: Instant) {
