@@ -298,13 +298,13 @@ class RecordingUsageHandlerIT(
     fun `오디오 없이 닫힌 세션은 사용량을 바꾸지 않고 진행 중 녹음 표시에서 빠진다`() {
         val f = enforcedNote()
         val sessionId = startOn(f)
-        assertThat(getRecordingUsage(f.workspaceId, f.userId).reservedSamples).isEqualTo(1)
+        assertThat(getRecordingUsage(f.workspaceId, f.userId).recordingInProgress).isTrue()
 
         lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
 
         assertThat(freePeriod(f)).isEqualTo(Usage(used = 0))
         assertThat(countedOf(sessionId)).isZero()
-        assertThat(getRecordingUsage(f.workspaceId, f.userId).reservedSamples).isZero()
+        assertThat(getRecordingUsage(f.workspaceId, f.userId).recordingInProgress).isFalse()
     }
 
     @Test

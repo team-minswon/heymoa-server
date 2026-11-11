@@ -8,7 +8,6 @@ import com.heymoa.support.soniox.MockSoniox
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
-import org.hamcrest.Matchers.greaterThan
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 
@@ -82,8 +81,8 @@ class TranscriptionAcceptanceTest(
     }
 
     /**
-     * 녹음 사용량(APP-1562)이 실제 전사 경로(REST 시작 → STOMP 음성 → stop 봉인 → 완료)로 열리고 정산되는가. `reservedSamples` 는 예약
-     * 수량이 아니라 열린 녹음 수라 녹음 중에는 0 보다 크고 끝나면 0 이다. 포트를 직접 부르는
+     * 녹음 사용량(APP-1562)이 실제 전사 경로(REST 시작 → STOMP 음성 → stop 봉인 → 완료)로 열리고 정산되는가. `recordingInProgress` 는
+     * 녹음 중에는 true, 끝나면 false 다. 포트를 직접 부르는
      * `RecordingUsageHandlerIT` 가 못 보는 연결이다(codex 리뷰 2회차 12번). 시험 프로필은 S3 적재가 꺼져 오디오 행이 없으므로 봉인 길이는
      * 0 이다 — 길이 계산은 `RecordingUsageHandlerIT`·`RecordingUsageCloseHandlerIT` 가 본다.
      */
@@ -99,7 +98,7 @@ class TranscriptionAcceptanceTest(
             .statusCode(200)
             .body("data.enforced", equalTo(true))
             .body("data.periodKind", equalTo("FREE"))
-            .body("data.reservedSamples", greaterThan(0))
+            .body("data.recordingInProgress", equalTo(true))
 
         전사.접속한다(사용자, 세션ID).use { 연결 ->
             연결.연결됐다()
@@ -113,6 +112,6 @@ class TranscriptionAcceptanceTest(
         결제.녹음_사용량을_조회한다(사용자, 공간)
             .statusCode(200)
             .body("data.usedSamples", equalTo(0))
-            .body("data.reservedSamples", equalTo(0))
+            .body("data.recordingInProgress", equalTo(false))
     }
 }

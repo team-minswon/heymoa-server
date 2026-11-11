@@ -45,7 +45,7 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
                 unlimited = false,
                 allowanceSamples = ALLOWANCE,
                 usedSamples = USED,
-                reservedSamples = OPEN_RECORDINGS,
+                recordingInProgress = true,
                 remainingSamples = ALLOWANCE - USED,
             )
 
@@ -59,6 +59,7 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.periodKind").value("FREE"))
             .andExpect(jsonPath("$.data.usedMinutes").value(45))
             .andExpect(jsonPath("$.data.remainingMinutes").value(1_755))
+            .andExpect(jsonPath("$.data.recordingInProgress").value(true))
             .andDo(
                 document(
                     identifier = "getRecordingUsage_Success",
@@ -88,12 +89,11 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
                                     .docsField(JsonFieldType.NUMBER, nullable = true, example = 16_000),
                                 samples("allowanceSamples", "이번 기간 제공량. 무제한이면 null", ALLOWANCE),
                                 samples("usedSamples", "봉인된 실제 녹음 길이의 합. 제공량을 넘을 수 있다", USED),
-                                fieldWithPath("data.reservedSamples")
+                                fieldWithPath("data.recordingInProgress")
                                     .description(
-                                        "이 공간의 진행 중인(아직 닫히지 않은) 녹음 수. 0 보다 크면 끝난 뒤 usedSamples 에 반영될 녹음이 " +
-                                            "있다. 이름은 예전 예약 수량에서 왔고 샘플 수가 아니다",
+                                        "이 공간에 아직 닫히지 않은 녹음이 있는가. true 면 끝난 뒤 usedSamples 에 반영될 녹음이 있다",
                                     )
-                                    .docsField(JsonFieldType.NUMBER, nullable = true, example = OPEN_RECORDINGS),
+                                    .docsField(JsonFieldType.BOOLEAN, nullable = true, example = true),
                                 samples(
                                     "remainingSamples",
                                     "새 녹음에 쓸 수 있는 잔여(0 이상). 무제한이면 null",
@@ -153,7 +153,6 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
         private const val PER_MINUTE = 16_000L * 60
         private const val ALLOWANCE = 1_800 * PER_MINUTE
         private const val USED = 45 * PER_MINUTE
-        private const val OPEN_RECORDINGS = 1L
         private val PERIOD_START: Instant = Instant.parse("2026-10-31T15:00:00Z")
         private val PERIOD_END: Instant = Instant.parse("2026-11-30T15:00:00Z")
     }
