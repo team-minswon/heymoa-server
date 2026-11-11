@@ -7,7 +7,6 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasItem
-import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -69,7 +68,6 @@ class BillingPurchaseAcceptanceTest(private val 결제: BillingSteps, private va
             .body("data.status", equalTo("FREE"))
             .body("data.entitlement.kind", equalTo("FREE"))
             .body("data.allowedActions", hasItem("START_PURCHASE"))
-            .body("data.allowedActions", not(hasItem("RETRY_PAYMENT")))
             .body("data.detail.openCycleId", nullValue())
 
         val 새_등록 = 결제.주문서를_만든다(관리자, 공간)

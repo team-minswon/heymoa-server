@@ -87,9 +87,6 @@ enum class BillingAction {
     START_PURCHASE,
     CONTINUE_SETUP,
     CANCEL_SETUP,
-
-    /** web 계약에 노출된 값이라 남는다. 확정 거절 뒤 재결제는 없앴고(2026-11-11) 이 값을 주는 곳이 없다. */
-    RETRY_PAYMENT,
     REFRESH_STATUS,
 
     // 구매 이후(APP-1559)

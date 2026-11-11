@@ -523,7 +523,7 @@ def a4(run):
         'checks': [check('chargeHttp(mutation 재전송 0)', led['httpRequests']['charge'], 1),
                    check('findHttp', led['httpRequests']['find'], 3), check('approvals', led['effects']['approvals'], 1),
                    check('final', db['attempts'][-1]['status'], 'SUCCEEDED')],
-        'limits': ['재전송 기한을 2초로 줄인 시험 설정이다(운영 TOSS 는 15일에서 여유를 뺀 값)'],
+        'limits': ['재전송 기한을 2초로 줄인 시험 설정이다(운영 PG 의 기한은 어댑터가 정한다)'],
     }
 
 
@@ -692,7 +692,7 @@ def r2(run):
                          ['ENDED', 'REFUNDED']),
                    check('refunds', [[r['origin'], r['status']] for r in db['refunds']], [['RECONCILIATION', 'SUCCEEDED']]),
                    check('취소 행 적용', [[s['status'], s['applyCode']] for s in cancel_rows], [['APPLIED', 'EFFECT_APPLIED']])],
-        'limits': ['외부 취소는 fake 관리 경로가 만든다(토스 상점 화면 취소를 증명하지 않는다)'],
+        'limits': ['외부 취소는 fake 관리 경로가 만든다(실제 PG 상점 화면 취소를 증명하지 않는다)'],
     }
 
 
@@ -779,7 +779,7 @@ def g1(run):
                                                                 'note': '첫 구매 확정 뒤에 주입해 갱신 승인에만 걸림'}],
                    'config': {'billing.tick.renew-interval': 'PT1S'}},
         'expected': {'renewalChargeHttp': 1, 'renewalFindHttp': '>=1', 'renewalApprovals': 1, 'totalApprovals': 2,
-                     'renewalCycles': 1, 'renewalAttempts': 1, 'whileUnknown': ['ACTIVE', 'GRACE'],
+                     'renewalCycles': 1, 'renewalAttempts': 1, 'whileUnknown': ['ACTIVE', 'RENEWAL_PENDING'],
                      'afterConfirm': ['ACTIVE', 'PAID', 'scheduledPeriod'], 'unpaidNotifications': 0},
         'actual': {'firstOrderId': first_order, 'renewalOrderId': renewal_order, 'attemptStatusSeen': seen,
                    'billingWhileUnknown': during, 'attemptStatusAfterRead': status_after_read, 'billingAfterConfirm': after,
@@ -791,7 +791,7 @@ def g1(run):
                    check('승인 효과 합계', led['effects']['approvals'], 2),
                    check('UNKNOWN 을 거쳤다', 'UNKNOWN' in seen, True),
                    check('갱신 회차·시도', [(r['status'], r['attempts']) for r in renewals], [('PAID', '1')]),
-                   check('불명 구간 요금제', [during['status'], during['entitlementKind']], ['ACTIVE', 'GRACE']),
+                   check('불명 구간 요금제', [during['status'], during['entitlementKind']], ['ACTIVE', 'RENEWAL_PENDING']),
                    check('확정 뒤 요금제', [after['status'], after['entitlementKind']], ['ACTIVE', 'PAID']),
                    check('확정 뒤 기간 = 갱신 예정 기간', period_ok, True),
                    check('구독', [(s['status'], s['closedReason']) for s in db['subscription']], [('ACTIVE', '')]),
@@ -839,7 +839,7 @@ def g2(run):
                    check('갱신 회차·시도', [(r['status'], r['attempts']) for r in renewals], [('ABANDONED', '1')]),
                    check('구독', [(s['status'], s['closedReason']) for s in db['subscription']], [('ENDED', 'UNPAID')]),
                    check('요금제 조회', [view['status'], view['closedReason'], view['entitlementKind']], ['ENDED', 'UNPAID', 'FREE']),
-                   check('GRACE 지급 회수', [g['status'] for g in db['grants'] if g['sourceKind'] == 'GRACE'], ['REVOKED']),
+                   check('RENEWAL_PENDING 지급 회수', [g['status'] for g in db['grants'] if g['sourceKind'] == 'RENEWAL_PENDING'], ['REVOKED']),
                    check('종료 알림(ADMIN 마다 한 건)', notified, sorted(run.users.values())),
                    check('빌링키 삭제 HTTP', led['httpRequests'].get('delete_key', 0), 1)],
         'limits': ['거절은 fake 장부의 카드 종류를 바꿔 만든다(실제 카드사 거절 코드 분류는 어댑터 시험 몫)',

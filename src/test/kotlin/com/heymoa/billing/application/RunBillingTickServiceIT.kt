@@ -116,7 +116,6 @@ class RunBillingTickServiceIT(
         assertThat(declined.allowedActions).containsExactly(BillingAction.START_PURCHASE)
         assertThat(getWorkspaceBillingService(team.workspaceId, team.adminId).allowedActions)
             .contains(BillingAction.START_PURCHASE)
-            .doesNotContain(BillingAction.RETRY_PAYMENT)
 
         scenario.completed(team)
         runBillingTickService()

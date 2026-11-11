@@ -280,8 +280,8 @@ class ExposedEnumContractTest {
             "INTERNAL_ERROR",
         )
         // 결제(PRO-75). web 이 화면 분기·문구를 이 값으로 고른다
-        // PAST_DUE·RETRY_PAYMENT·GRACE 는 2026-11-11 미납 유예·재결제를 지운 뒤에도 계약 값으로 남긴다(PAST_DUE·RETRY_PAYMENT 는 만드는 곳이 없다)
-        assertThat(names<SubscriptionStatus>()).containsExactly("FREE", "ACTIVE", "PAST_DUE", "ENDED")
+        // 배포 전(2026-11-12) 도달할 수 없는 값(PAST_DUE·RETRY_PAYMENT·LEGACY_ACCESS·TEST·TOSS)을 지우고 GRACE→RENEWAL_PENDING, USER→OPERATOR 로 바꿨다
+        assertThat(names<SubscriptionStatus>()).containsExactly("FREE", "ACTIVE", "ENDED")
         assertThat(names<SubscriptionClosedReason>()).containsExactly("REFUNDED", "EXPIRED", "UNPAID")
         assertThat(names<AttemptStatus>()).containsExactly("PENDING", "PROCESSING", "UNKNOWN", "SUCCEEDED", "FAILED")
         assertThat(names<SetupStatus>()).containsExactly(
@@ -320,7 +320,6 @@ class ExposedEnumContractTest {
             "START_PURCHASE",
             "CONTINUE_SETUP",
             "CANCEL_SETUP",
-            "RETRY_PAYMENT",
             "REFRESH_STATUS",
             "CANCEL_SUBSCRIPTION",
             "RESUME_SUBSCRIPTION",
@@ -330,10 +329,10 @@ class ExposedEnumContractTest {
         assertThat(names<CycleKind>()).containsExactly("PURCHASE", "RENEWAL")
         assertThat(names<CycleStatus>()).containsExactly("OPEN", "PAID", "ABANDONED", "REFUNDED")
         assertThat(names<RefundStatus>()).containsExactly("PENDING", "PROCESSING", "UNKNOWN", "SUCCEEDED", "FAILED")
-        assertThat(names<RefundOrigin>()).containsExactly("USER", "RECONCILIATION", "COMPENSATION")
-        assertThat(names<GrantSourceKind>()).containsExactly("FREE", "PAID", "LEGACY_ACCESS", "TEST", "GRACE")
+        assertThat(names<RefundOrigin>()).containsExactly("OPERATOR", "RECONCILIATION", "COMPENSATION")
+        assertThat(names<GrantSourceKind>()).containsExactly("FREE", "PAID", "RENEWAL_PENDING")
         assertThat(names<TestPaymentNotice>()).containsExactly("SIMULATED_NO_CHARGE", "REAL_CARD_CHARGE_AUTO_CANCEL")
-        assertThat(names<BillingProvider>()).containsExactly("FAKE", "TOSS", "PAYPLE")
+        assertThat(names<BillingProvider>()).containsExactly("FAKE", "PAYPLE")
     }
 
     private inline fun <reified T : Enum<T>> names(): List<String> = enumValues<T>().map { it.name }

@@ -113,7 +113,11 @@ class ApplyRefundResultHandler(
     }
 
     private fun revokeGrace(subscriptionId: String, renewalCycleId: String, now: Instant) {
-        grants.findBySource(subscriptionId, GrantSourceKind.GRACE, EntitlementGrant.graceSourceKey(renewalCycleId))
+        grants.findBySource(
+            subscriptionId,
+            GrantSourceKind.RENEWAL_PENDING,
+            EntitlementGrant.renewalPendingSourceKey(renewalCycleId),
+        )
             ?.takeIf { it.status == GrantStatus.ACTIVE }
             ?.let { grants.save(it.apply { revoke(now) }) }
     }

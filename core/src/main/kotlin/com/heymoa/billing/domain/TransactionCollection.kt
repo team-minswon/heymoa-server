@@ -60,7 +60,7 @@ enum class RemoteTransactionReason {
 
 /**
  * PG 거래 기록 하나(정제한 값). [occurredAt]·[remoteKey] 오름차순이 페이지 순서다. 카드·고객 키·영수증 주소는 담지 않는다.
- * [merchantId] 는 PG 가 거래에 실어 준 상점(토스 `mId`)이고 주지 않으면 null 이다.
+ * [merchantId] 는 PG 가 거래에 실어 준 상점이고 주지 않으면 null 이다.
  */
 data class RemoteTransaction(
     val remoteKey: String,

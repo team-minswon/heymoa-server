@@ -56,7 +56,7 @@ class RequestOperatorRefundService(
         val refund = refunds.findEffectSlotByAttemptId(command.paymentAttemptId) ?: run {
             if (attempts.existsUnsettledBySubscriptionId(subscriptionId)) throw BillingInProgressException()
             refunds.save(
-                Refund.user(
+                Refund.operator(
                     attempt = paid,
                     requestedByUserId = command.operatorUserId,
                     reasonNote = command.reason,

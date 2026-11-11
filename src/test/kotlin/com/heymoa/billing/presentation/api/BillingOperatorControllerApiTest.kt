@@ -45,7 +45,7 @@ class BillingOperatorControllerApiTest(
             .then().statusCode(400)
         authed(operatorId).body(body).post(refund(paymentId)).then().statusCode(202)
             .body("data.paymentId", equalTo(paymentId))
-            .body("data.origin", equalTo("USER"))
+            .body("data.origin", equalTo("OPERATOR"))
             .body("data.status", equalTo("PENDING"))
     }
 

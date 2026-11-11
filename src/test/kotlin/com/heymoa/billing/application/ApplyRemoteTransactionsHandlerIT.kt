@@ -346,7 +346,7 @@ class ApplyRemoteTransactionsHandlerIT(
         runBillingTickService()
 
         val refund = requireNotNull(refunds.findById(requested.refundId))
-        assertThat(refund.origin).isEqualTo(RefundOrigin.USER)
+        assertThat(refund.origin).isEqualTo(RefundOrigin.OPERATOR)
         assertThat(refund.status).isEqualTo(RefundStatus.SUCCEEDED)
         assertThat(refund.remoteTransactionKey).isEqualTo(cancel)
         assertThat(count("billing_refunds")).isEqualTo(1)

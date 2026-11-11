@@ -35,7 +35,7 @@ class GetRecordingUsageService(
             grants.findEffective(it, now)
         }.orEmpty()
         val grant = effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }
-            ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.GRACE }
+            ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.RENEWAL_PENDING }
             ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.FREE }
         val period = grant?.id?.let(usage::findPeriodByGrantId)
         val allowance = if (grant != null) {

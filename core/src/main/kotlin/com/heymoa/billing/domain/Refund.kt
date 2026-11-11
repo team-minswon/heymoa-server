@@ -60,7 +60,7 @@ class Refund private constructor(
         require(status != RefundStatus.SUCCEEDED || (remoteTransactionKey != null && completedAt != null))
         require(status != RefundStatus.PROCESSING || leaseUntil != null)
         require(origin != RefundOrigin.COMPENSATION || (requestedByUserId == null && idempotencyKey != null))
-        require(origin != RefundOrigin.USER || (requestedByUserId != null && idempotencyKey != null))
+        require(origin != RefundOrigin.OPERATOR || (requestedByUserId != null && idempotencyKey != null))
         require(reasonNote == null || reasonNote.length <= MAX_REASON_NOTE_LENGTH) { "환불 사유가 너무 깁니다" }
     }
 
@@ -166,10 +166,10 @@ class Refund private constructor(
         }
 
         /**
-         * 사용자 문의로 운영자가 실행하는 전액 환불(출처 값은 web 계약에 노출돼 USER 그대로다). [requestedByUserId] 는 실행한 운영자, [reasonNote] 는
+         * 사용자 문의로 운영자가 실행하는 전액 환불(출처 OPERATOR). [requestedByUserId] 는 실행한 운영자, [reasonNote] 는
          * 그 사유다. 원 승인의 root·계약·scope·금액을 고정하고 [runAt] 에 실행 tick 이 집는다.
          */
-        fun user(
+        fun operator(
             attempt: PaymentAttempt,
             requestedByUserId: String,
             reasonNote: String,
@@ -184,7 +184,7 @@ class Refund private constructor(
                 paymentAttemptId = requireNotNull(attempt.id) { "저장되지 않은 승인 시도입니다" },
                 scope = attempt.scope,
                 amountKrw = attempt.amountKrw,
-                origin = RefundOrigin.USER,
+                origin = RefundOrigin.OPERATOR,
                 idempotencyKey = idempotencyKey,
                 reasonCode = USER_REQUESTED,
                 requestedByUserId = requestedByUserId,

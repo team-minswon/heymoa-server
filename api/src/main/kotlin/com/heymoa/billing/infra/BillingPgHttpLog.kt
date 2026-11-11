@@ -12,7 +12,7 @@ import org.springframework.web.client.RestClient
 import java.util.concurrent.TimeUnit
 
 /**
- * PG(fake·토스) 호출의 외부 호출 경계 로그. 승인 경로가 `/v1/billing/{billingKey}` 라 공용 [OutboundHttpLoggingInterceptor] 는
+ * PG 호출의 외부 호출 경계 로그. 승인 경로가 `/v1/billing/{billingKey}` 라 공용 [OutboundHttpLoggingInterceptor] 는
  * 실제 경로(빌링키)를 로그에 남깁니다. 그래서 PG 클라이언트는 공용 인터셉터를 빼고 이것을 겁니다 — 경로는 **템플릿**만, 그 밖에는
  * 상태 코드·소요 ms·예외 이름만 남깁니다. 호출 지표(`outbound.calls`, 호스트 태그)는 공용 인터셉터와 같게 셉니다.
  *

@@ -7,9 +7,8 @@ package com.heymoa.shared.domain
 
 enum class BillingProvider {
     FAKE,
-    TOSS,
 
-    /** web 계약에 노출된 값이라 남긴다. 어댑터가 없어 이 값으로 계약이 생기지 않는다(DB CHECK 도 받지 않는다). */
+    /** 쓸 PG(2026-11-12). 어댑터가 아직 없어 이 값을 기본 provider 로 두면 계약이 생기지 않고 구매 시작이 `BILLING_NOT_AVAILABLE` 이다. */
     PAYPLE,
 }
 

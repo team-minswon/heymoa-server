@@ -155,7 +155,7 @@ class PaymentAttempt private constructor(
     }
 
     companion object {
-        /** DB `order_id VARCHAR(64)` 와 같다. 토스 어댑터의 6자 하한은 어댑터가 따로 본다. */
+        /** DB `order_id VARCHAR(64)` 와 같다. PG 별 하한은 어댑터가 따로 본다. */
         const val MAX_ORDER_ID_LENGTH = 64
 
         const val COMPENSATION_REQUIRED = "COMPENSATION_REQUIRED"

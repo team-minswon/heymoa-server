@@ -13,9 +13,6 @@ import com.heymoa.shared.domain.BillingMode
 enum class SubscriptionStatus {
     FREE,
     ACTIVE,
-
-    /** web 계약에 노출된 값이라 남는다. 갱신 거절은 바로 ENDED/UNPAID 라(2026-11-11) 이 상태로 가는 전이가 없고 DB CHECK 도 받지 않는다. */
-    PAST_DUE,
     ENDED,
     ;
 
@@ -23,8 +20,6 @@ enum class SubscriptionStatus {
         FREE -> setOf(ACTIVE)
 
         ACTIVE -> setOf(ENDED)
-
-        PAST_DUE -> emptySet()
 
         // 새 구매
         ENDED -> setOf(ACTIVE)
@@ -163,7 +158,8 @@ enum class RefundStatus {
 }
 
 enum class RefundOrigin {
-    USER,
+    /** 문의를 받은 운영자가 실행한 전액 환불(`RequestOperatorRefundService`). 사용자 환불 명령은 없다(2026-11-11). */
+    OPERATOR,
     RECONCILIATION,
     COMPENSATION,
 }
@@ -181,19 +177,15 @@ enum class GrantSourceKind {
     FREE,
     PAID,
 
-    /** LEGACY_ACCESS·TEST 는 web 계약(`entitlement.kind`)에 노출된 값이라 남긴다. 만드는 코드가 없고 DB CHECK 도 받지 않는다. */
-    LEGACY_ACCESS,
-    TEST,
-
     /**
      * 갱신 승인의 결과를 기다리는 동안의 무제한 권한(APP-1559). 갱신 cycle 하나에 하나이고 그 cycle 이 OPEN 인 동안만 유효하다 — 승인되면
-     * PAID 가, 확정 거절되면 그 자리의 종료가 이어받는다(2026-11-11). 이름은 web 계약(`entitlement.kind`)에 노출돼 그대로다.
+     * PAID 가, 확정 거절되면 그 자리의 종료가 이어받는다(2026-11-11). 유예가 아니다 — 거절 뒤 남는 권한은 없다.
      */
-    GRACE,
+    RENEWAL_PENDING,
     ;
 
-    /** 유료 권한(무제한)인가. 사용량·조회는 PAID 를 먼저, 없으면 GRACE 를 본다. */
-    val paidLike: Boolean get() = this == PAID || this == GRACE
+    /** 유료 권한(무제한)인가. 사용량·조회는 PAID 를 먼저, 없으면 RENEWAL_PENDING 을 본다. */
+    val paidLike: Boolean get() = this == PAID || this == RENEWAL_PENDING
 }
 
 /** 명령 멱등 기록의 업무 종류. DB 에 CHECK 를 두지 않는다 — 명령이 늘 때마다 마이그레이션을 만들지 않으려고. */
@@ -210,12 +202,12 @@ enum class BillingOperation {
 enum class TestPaymentNotice {
     SIMULATED_NO_CHARGE,
 
-    /** web 계약에 노출된 값이라 남긴다. 만드는 어댑터(페이플)가 없어 지금은 나오지 않는다. */
+    /** 페이플 시험 결제(실제 카드로 승인하고 자동 취소). 페이플 어댑터가 아직 없어 지금은 나오지 않는다. */
     REAL_CARD_CHARGE_AUTO_CANCEL,
     ;
 
     companion object {
-        /** LIVE 는 시험 안내가 없다(null). 지금 있는 어댑터(FAKE·TOSS)의 TEST 는 청구가 없다. */
+        /** LIVE 는 시험 안내가 없다(null). 지금 있는 어댑터(FAKE)의 TEST 는 청구가 없다. */
         fun of(mode: BillingMode): TestPaymentNotice? = if (mode == BillingMode.LIVE) null else SIMULATED_NO_CHARGE
     }
 }

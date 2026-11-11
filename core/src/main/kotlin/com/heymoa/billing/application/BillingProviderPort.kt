@@ -17,7 +17,7 @@ interface BillingProviderPort {
     val provider: BillingProvider
 
     /**
-     * 이 어댑터의 자격증명이 가리키는 상점 범위. **새 contract 의 scope 는 여기서만 나온다** — 공통 설정의 상점 id 로 만들면 TOSS 계약에
+     * 이 어댑터의 자격증명이 가리키는 상점 범위. **새 contract 의 scope 는 여기서만 나온다** — 공통 설정의 상점 id 로 만들면 다른 PG 계약에
      * fake 상점이 적히고 실제 요청은 다른 상점 키로 나간다. null 이면 이 provider 로 새 구매를 시작하지 않는다(BILLING_NOT_AVAILABLE).
      * 이미 있는 contract 의 복구·조회는 그 contract 의 scope 로 부른다.
      */

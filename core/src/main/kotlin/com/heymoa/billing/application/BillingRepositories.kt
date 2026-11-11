@@ -199,6 +199,6 @@ interface EntitlementGrantRepository {
 
     fun findBySourcePaymentAttemptId(attemptId: String): EntitlementGrant?
 
-    /** (root, 출처 종류, 출처 키) 는 유일하다. 갱신 cycle 의 결과 대기 지급(`GRACE:{cycleId}`)을 찾는다. */
+    /** (root, 출처 종류, 출처 키) 는 유일하다. 갱신 cycle 의 결과 대기 지급(`RENEWAL_PENDING:{cycleId}`)을 찾는다. */
     fun findBySource(subscriptionId: String, sourceKind: GrantSourceKind, sourceKey: String): EntitlementGrant?
 }

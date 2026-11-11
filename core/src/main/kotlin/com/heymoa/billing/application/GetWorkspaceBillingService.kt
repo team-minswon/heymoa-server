@@ -52,9 +52,9 @@ class GetWorkspaceBillingService(
         // 계약 전에는 새 계약이 받을 상점(기본 PG 어댑터의 scope)으로 안내한다
         val notice = (contract?.scope ?: registry.contractScopeFor(properties.defaultProvider))?.testPaymentNotice
         val effective = subscriptionId?.let { grants.findEffective(it, now) }.orEmpty()
-        // 결과 대기 지급(GRACE — 갱신 승인 결과를 기다리는 동안)도 유료 권한이다. 승인된 PAID 가 있으면 그것을 먼저 보인다
+        // 결과 대기 지급(RENEWAL_PENDING — 갱신 승인 결과를 기다리는 동안)도 유료 권한이다. 승인된 PAID 가 있으면 그것을 먼저 보인다
         val paid = effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }
-            ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.GRACE }
+            ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.RENEWAL_PENDING }
         val setup = subscriptionId?.let(setups::findInProgressBySubscriptionId)
         val openCycle = subscriptionId?.let(cycles::findOpenBySubscriptionId)
         val latest = openCycle?.id?.let(attempts::findAllByCycleId)?.lastOrNull()

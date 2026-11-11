@@ -304,7 +304,7 @@ class RunBillingRenewalTickServiceIT(
             grants.findEffective(subscriptionId, end + TICK).map {
                 it.sourceKind
             },
-        ).contains(GrantSourceKind.GRACE)
+        ).contains(GrantSourceKind.RENEWAL_PENDING)
         runBillingTickService(end + TICK)
 
         val ended = requireNotNull(subscriptions.findById(subscriptionId))
@@ -317,12 +317,12 @@ class RunBillingRenewalTickServiceIT(
         assertThat(
             grants.findBySource(
                 subscriptionId,
-                GrantSourceKind.GRACE,
-                EntitlementGrant.graceSourceKey(renewal.id!!),
+                GrantSourceKind.RENEWAL_PENDING,
+                EntitlementGrant.renewalPendingSourceKey(renewal.id!!),
             )?.status,
         ).isEqualTo(GrantStatus.REVOKED)
         assertThat(grants.findEffective(subscriptionId, end + TICK).map { it.sourceKind })
-            .doesNotContain(GrantSourceKind.PAID, GrantSourceKind.GRACE)
+            .doesNotContain(GrantSourceKind.PAID, GrantSourceKind.RENEWAL_PENDING)
         val card = jdbcTemplate.queryForMap(
             "SELECT status, key_deletion_requested_at FROM billing_payment_methods WHERE subscription_id = ?",
             subscriptionId,
@@ -384,12 +384,12 @@ class RunBillingRenewalTickServiceIT(
         runBillingTickService(end + TICK)
         assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.ACTIVE)
 
-        runBillingRenewalTickService(end + GRACE + Duration.ofDays(1))
+        runBillingRenewalTickService(end + OLD_PAST_DUE_GRACE + Duration.ofDays(1))
         assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.ACTIVE)
         // 결과를 모르는 동안은 결과 대기 지급의 끝 시각이 지나도 Pro 다
         val waiting = grants.findEffective(subscriptionId, end + Duration.ofDays(40)).map { it.sourceKind }
-        assertThat(waiting).contains(GrantSourceKind.GRACE)
-        recoverBillingTickService(end + GRACE + Duration.ofDays(1))
+        assertThat(waiting).contains(GrantSourceKind.RENEWAL_PENDING)
+        recoverBillingTickService(end + OLD_PAST_DUE_GRACE + Duration.ofDays(1))
 
         val renewed = requireNotNull(subscriptions.findById(subscriptionId))
         assertThat(renewed.status).isEqualTo(SubscriptionStatus.ACTIVE)
@@ -411,18 +411,22 @@ class RunBillingRenewalTickServiceIT(
             attempts.findAllByCycleId(requireNotNull(renewal.id)).single().status,
         ).isEqualTo(AttemptStatus.UNKNOWN)
         // 모르는 동안은 갱신 tick 이 닫지 않고 Pro 다
-        runBillingRenewalTickService(end + GRACE + Duration.ofDays(1))
+        runBillingRenewalTickService(end + OLD_PAST_DUE_GRACE + Duration.ofDays(1))
         assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.ACTIVE)
-        assertThat(grants.findEffective(subscriptionId, end + GRACE + Duration.ofDays(1)).map { it.sourceKind })
-            .contains(GrantSourceKind.GRACE)
+        assertThat(
+            grants.findEffective(subscriptionId, end + OLD_PAST_DUE_GRACE + Duration.ofDays(1)).map {
+                it.sourceKind
+            },
+        )
+            .contains(GrantSourceKind.RENEWAL_PENDING)
 
-        recoverBillingTickService(end + GRACE + Duration.ofDays(1))
+        recoverBillingTickService(end + OLD_PAST_DUE_GRACE + Duration.ofDays(1))
 
         val ended = requireNotNull(subscriptions.findById(subscriptionId))
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
         assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.ABANDONED)
-        assertThat(grants.findEffective(subscriptionId, end + GRACE + Duration.ofDays(1))).isEmpty()
+        assertThat(grants.findEffective(subscriptionId, end + OLD_PAST_DUE_GRACE + Duration.ofDays(1))).isEmpty()
         assertThat(pg.approvals).hasSize(1)
         assertEndedUnpaidNotified(team, requireNotNull(renewal.id))
     }
@@ -454,8 +458,8 @@ class RunBillingRenewalTickServiceIT(
         assertThat(
             grants.findBySource(
                 subscriptionId,
-                GrantSourceKind.GRACE,
-                EntitlementGrant.graceSourceKey(renewalId),
+                GrantSourceKind.RENEWAL_PENDING,
+                EntitlementGrant.renewalPendingSourceKey(renewalId),
             )?.status,
         ).isEqualTo(GrantStatus.ACTIVE)
         assertThat(count("billing_payment_methods WHERE key_deletion_requested_at IS NOT NULL")).isZero()
@@ -597,7 +601,7 @@ class RunBillingRenewalTickServiceIT(
         val TICK: Duration = Duration.ofSeconds(1)
 
         /** 옛 `billing.past-due-grace` 기본값(7일). 결과 대기 지급은 이 시각과 무관하게 cycle 이 열려 있는 동안 유효하다. */
-        val GRACE: Duration = Duration.ofDays(7)
+        val OLD_PAST_DUE_GRACE: Duration = Duration.ofDays(7)
 
         const val ENDED_UNPAID = "SUBSCRIPTION_ENDED_UNPAID"
     }

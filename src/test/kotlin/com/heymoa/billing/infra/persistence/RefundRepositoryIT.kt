@@ -36,7 +36,7 @@ class RefundRepositoryIT(
     }
 
     @Test
-    fun `보상 환불이 슬롯을 쥔 승인에 사용자 환불을 넣으면 origin 이 달라도 DB 가 거절한다`() {
+    fun `보상 환불이 슬롯을 쥔 승인에 운영자 환불을 넣으면 origin 이 달라도 DB 가 거절한다`() {
         val approved = approvedAttempt()
         refunds.save(compensation(approved))
 
@@ -74,7 +74,7 @@ class RefundRepositoryIT(
         INSERT INTO billing_refunds (id, subscription_id, contract_id, payment_attempt_id, provider, mode, merchant_id,
           amount_krw, origin, status, idempotency_key, reason_code, requested_by_user_id,
           next_attempt_at, claim_generation, requires_manual_review, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'USER', 'PENDING', ?, 'USER_REQUEST', ?, now(), 0, false, now(), now())
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'OPERATOR', 'PENDING', ?, 'USER_REQUEST', ?, now(), 0, false, now(), now())
         """.trimIndent(),
         id13(),
         attempt.subscriptionId,

@@ -205,7 +205,7 @@ class WatchBillingIT(
         INSERT INTO billing_refunds (id, subscription_id, contract_id, payment_attempt_id, provider, mode, merchant_id,
           amount_krw, origin, status, idempotency_key, remote_transaction_key, reason_code, requested_by_user_id,
           next_attempt_at, claim_generation, completed_at, requires_manual_review, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'USER', ?, ?, ?, 'USER_REQUEST', ?, ?, 0, ?, ?, now(), now())
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'OPERATOR', ?, ?, ?, 'USER_REQUEST', ?, ?, 0, ?, ?, now(), now())
         """.trimIndent(),
         id13(),
         paid.subscriptionId,

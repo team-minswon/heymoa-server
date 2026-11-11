@@ -1,6 +1,6 @@
 -- 결제 환불 표(PRO-75, APP-1557). 새 표라 기존 행을 건드리지 않는다. 되돌릴 때는 이 표를 DROP 하면 된다(다른 표가 참조하지 않는다).
 --
--- 승인 한 건(payment_attempt_id)에 효과 슬롯(PENDING/PROCESSING/UNKNOWN/SUCCEEDED) 하나다 — origin(USER/RECONCILIATION/COMPENSATION)을
+-- 승인 한 건(payment_attempt_id)에 효과 슬롯(PENDING/PROCESSING/UNKNOWN/SUCCEEDED) 하나다 — origin(OPERATOR/RECONCILIATION/COMPENSATION)을
 -- 합쳐서다. 원 승인과 같은 root·같은 계약·같은 scope 는 복합 FK 로 강제한다. 상태 값은 core `billing/domain/BillingStatuses.kt` 의
 -- RefundStatus·RefundOrigin 과 같다. 금액·대상 검사(전액 취소인가, 원 승인이 SUCCEEDED 인가)는 결과 TX 의 서비스 잠금이 맡는다.
 
@@ -40,12 +40,12 @@ CREATE TABLE billing_refunds
   CONSTRAINT fk_billing_refunds_contract FOREIGN KEY (contract_id, subscription_id, provider, mode, merchant_id)
     REFERENCES billing_contracts (id, subscription_id, provider, mode, merchant_id) ON DELETE RESTRICT,
   CONSTRAINT ck_billing_refunds_status CHECK (status IN ('PENDING', 'PROCESSING', 'UNKNOWN', 'SUCCEEDED', 'FAILED')),
-  CONSTRAINT ck_billing_refunds_origin CHECK (origin IN ('USER', 'RECONCILIATION', 'COMPENSATION')),
+  CONSTRAINT ck_billing_refunds_origin CHECK (origin IN ('OPERATOR', 'RECONCILIATION', 'COMPENSATION')),
   CONSTRAINT ck_billing_refunds_values CHECK (amount_krw > 0 AND claim_generation >= 0),
-  -- USER 는 요청자·멱등키가 있다. COMPENSATION 은 시스템 명령이라 요청자가 없고 멱등키가 있다.
+  -- OPERATOR(운영자 환불)는 요청자(운영자)·멱등키가 있다. COMPENSATION 은 시스템 명령이라 요청자가 없고 멱등키가 있다.
   -- RECONCILIATION 은 외부 취소를 조회로 확인한 조정 기록이라 처음부터 원 취소 키가 있는 SUCCEEDED 다(취소 API 를 부르지 않는다)
-  CONSTRAINT ck_billing_refunds_user CHECK (
-    origin <> 'USER' OR (requested_by_user_id IS NOT NULL AND idempotency_key IS NOT NULL)),
+  CONSTRAINT ck_billing_refunds_operator CHECK (
+    origin <> 'OPERATOR' OR (requested_by_user_id IS NOT NULL AND idempotency_key IS NOT NULL)),
   CONSTRAINT ck_billing_refunds_compensation CHECK (
     origin <> 'COMPENSATION' OR (requested_by_user_id IS NULL AND idempotency_key IS NOT NULL)),
   CONSTRAINT ck_billing_refunds_reconciliation CHECK (

@@ -92,5 +92,5 @@ data class BillingReviewResponse(
 
 data class BillingReviewListResponse(val reviews: List<BillingReviewResponse>)
 
-/** 토스 paymentKey 상한(200자)과 같다. */
+/** PG 결제·취소 키의 입력 상한(200자). DB 열은 PG 별 길이를 복사하지 않는다. */
 private const val MAX_PG_KEY_LENGTH = 200

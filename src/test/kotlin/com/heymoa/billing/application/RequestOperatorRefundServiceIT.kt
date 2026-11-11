@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * 운영자 전액 환불(2026-11-11 「환불은 문의로만」). 사용자 명령이던 입구를 운영자 명령으로 바꿨고, 환불 worker 는 보상 환불과 같은 것
- * (origin=USER)을 쓴다. 아래 늦은 결과·경합 시험은 사용자 명령 시절의 것을 준비 단계만 바꿔 그대로 둔다.
+ * (origin=OPERATOR)을 쓴다. 아래 늦은 결과·경합 시험은 사용자 명령 시절의 것을 준비 단계만 바꿔 그대로 둔다.
  */
 class RequestOperatorRefundServiceIT(
     private val requestOperatorRefundService: RequestOperatorRefundService,
@@ -77,7 +77,7 @@ class RequestOperatorRefundServiceIT(
         runBillingTickService()
 
         val refund = requireNotNull(refunds.findById(requested.refundId))
-        assertThat(refund.origin).isEqualTo(RefundOrigin.USER)
+        assertThat(refund.origin).isEqualTo(RefundOrigin.OPERATOR)
         assertThat(refund.status).isEqualTo(RefundStatus.SUCCEEDED)
         assertThat(refund.requestedByUserId).isEqualTo(operatorId)
         assertThat(refund.reasonNote).isEqualTo(REASON)
@@ -205,7 +205,7 @@ class RequestOperatorRefundServiceIT(
         assertThat(renewed.currentPaidCycleId).isNotEqualTo(purchase.cycleId)
         val current = attempts.findAllByCycleId(requireNotNull(renewed.currentPaidCycleId)).single()
         refunds.save(
-            Refund.user(purchase, operatorId, REASON, "late-original-refund", Instant.now()),
+            Refund.operator(purchase, operatorId, REASON, "late-original-refund", Instant.now()),
         )
 
         runBillingTickService(end + Duration.ofSeconds(2))

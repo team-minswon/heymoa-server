@@ -150,7 +150,11 @@ class ApplyChargeResultHandlerIT(
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
         assertThat(
-            grants.findBySource(subscriptionId, GrantSourceKind.GRACE, EntitlementGrant.graceSourceKey(renewal.id!!))
+            grants.findBySource(
+                subscriptionId,
+                GrantSourceKind.RENEWAL_PENDING,
+                EntitlementGrant.renewalPendingSourceKey(renewal.id!!),
+            )
                 ?.status,
         ).isEqualTo(GrantStatus.REVOKED)
         assertThat(

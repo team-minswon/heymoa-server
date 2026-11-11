@@ -26,7 +26,7 @@ data class BillingWatchCounts(
     val unboundApprovals: Long = 0,
     /** ② PAID cycle 인데 SUCCEEDED 승인이 없다. */
     val paidCyclesWithoutApproval: Long = 0,
-    /** ③ ACTIVE 구독인데 유효한 PAID·GRACE 지급이 없다(기간 끝과 갱신 tick 사이는 `staleBefore` 까지 봐준다). */
+    /** ③ ACTIVE 구독인데 유효한 PAID·RENEWAL_PENDING 지급이 없다(기간 끝과 갱신 tick 사이는 `staleBefore` 까지 봐준다). */
     val activeWithoutGrant: Long = 0,
     /** ④ 환불 SUCCEEDED 인데 그 승인의 지급이 ACTIVE 다. */
     val refundedWithActiveGrant: Long = 0,

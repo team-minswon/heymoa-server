@@ -70,7 +70,7 @@ class RenewSubscriptionHandler(
         subscriptions.save(root)
         val cycleId = requireNotNull(cycle.id)
         // 결과를 기다리는 동안 권한이 이어진다. 승인되면 PAID 가, 확정 거절이면 그 자리의 종료가 이어받는다
-        grants.save(EntitlementGrant.grace(subscriptionId, cycleId, requireNotNull(cycle.scheduledPeriod)))
+        grants.save(EntitlementGrant.renewalPending(subscriptionId, cycleId, requireNotNull(cycle.scheduledPeriod)))
         val attempt = attempts.save(
             PaymentAttempt.prepare(
                 cycle = cycle,
@@ -105,7 +105,11 @@ class RenewSubscriptionHandler(
         val tried = attempts.findAllByCycleId(cycleId)
         if (tried.any { it.status != AttemptStatus.FAILED || it.requiresManualReview }) return false
         cycles.save(open.apply { abandon() })
-        grants.findBySource(requireNotNull(root.id), GrantSourceKind.GRACE, EntitlementGrant.graceSourceKey(cycleId))
+        grants.findBySource(
+            requireNotNull(root.id),
+            GrantSourceKind.RENEWAL_PENDING,
+            EntitlementGrant.renewalPendingSourceKey(cycleId),
+        )
             ?.takeIf { it.status == GrantStatus.ACTIVE }
             ?.let { grants.save(it.apply { revoke(now) }) }
         return expire(root, "canceled", now)

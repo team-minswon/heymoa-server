@@ -284,15 +284,6 @@ billing:
     secret-key: ${BILLING_FAKE_SECRET_KEY:test_sk_fake_a}
     connect-timeout: ${BILLING_FAKE_CONNECT_TIMEOUT:PT2S}
     read-timeout: ${BILLING_FAKE_READ_TIMEOUT:PT10S}
-  # 토스페이먼츠 자동결제 어댑터(APP-1558). 이번 범위는 TEST 키뿐이고 LIVE 면 기동 실패한다. test-code 는 TEST 에서 승인 요청에만 붙는 에러 재현 헤더 값
-  toss:
-    enabled: ${BILLING_TOSS_ENABLED:false}
-    base-url: ${BILLING_TOSS_BASE_URL:https://api.tosspayments.com}
-    secret-key: ${BILLING_TOSS_SECRET_KEY:}
-    client-key: ${BILLING_TOSS_CLIENT_KEY:}
-    merchant-id: ${BILLING_TOSS_MERCHANT_ID:}
-    mode: ${BILLING_TOSS_MODE:TEST}
-    test-code: ${BILLING_TOSS_TEST_CODE:}
   # 빌링키·authKey 암호화(AES-GCM)와 지문(HMAC). 비어 있으면 결제를 쓰는 순간 실패한다(집행 공간이 없으면 부르지 않는다)
   secret:
     key: ${BILLING_SECRET_KEY:}

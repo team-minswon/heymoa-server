@@ -231,7 +231,11 @@ class ApplyChargeResultHandler(
         val ended = cycle.kind == CycleKind.RENEWAL && root.status == SubscriptionStatus.ACTIVE &&
             root.currentPeriod?.end == cycle.scheduledPeriod?.start
         if (cycle.kind == CycleKind.RENEWAL) {
-            grants.findBySource(subscriptionId, GrantSourceKind.GRACE, EntitlementGrant.graceSourceKey(cycleId))
+            grants.findBySource(
+                subscriptionId,
+                GrantSourceKind.RENEWAL_PENDING,
+                EntitlementGrant.renewalPendingSourceKey(cycleId),
+            )
                 ?.takeIf { it.status == GrantStatus.ACTIVE }
                 ?.let { grants.save(it.apply { revoke(now) }) }
         }

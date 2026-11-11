@@ -5,8 +5,6 @@ import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.infra.fakepg.FakePgBillingProvider
 import com.heymoa.billing.infra.fakepg.FakePgProperties
-import com.heymoa.billing.infra.toss.TossBillingProperties
-import com.heymoa.billing.infra.toss.TossBillingProvider
 import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.common.infra.http.OutboundHttpLoggingInterceptor
 import com.heymoa.shared.domain.BillingMode
@@ -63,32 +61,6 @@ class BillingPgHttpLogIT {
         }
         assertThat(lines).anyMatch { it.startsWith("결제 PG 호출 실패:") }
         assertThat(registry.find(OutboundCallMetrics.CALLS).counters()).isNotEmpty
-    }
-
-    @Test
-    fun `토스 승인 호출의 로그에 빌링키가 없고 경로 템플릿이 남는다`() {
-        val provider = TossBillingProvider(
-            builder(),
-            TossBillingProperties(
-                enabled = true,
-                baseUrl = baseUrl,
-                secretKey = "test_sk_x",
-                clientKey = "test_ck_x",
-                merchantId = "mid-test",
-            ),
-            metrics,
-            "https://api.heymoa.test",
-        )
-        server.enqueue(MockResponse().setResponseCode(500))
-
-        val lines = capture(TossBillingProvider::class) { provider.charge(charge(BillingProvider.TOSS)) }
-
-        assertThat(server.takeRequest().path).isEqualTo("/v1/billing/$BILLING_KEY")
-        assertThat(lines).noneMatch { it.contains(BILLING_KEY) }
-        assertThat(lines).anyMatch {
-            it.startsWith("결제 PG 응답 수신:") &&
-                it.contains("target=localhost/v1/billing/{billingKey}")
-        }
     }
 
     private fun capture(adapter: kotlin.reflect.KClass<*>, block: () -> Unit): List<String> {
