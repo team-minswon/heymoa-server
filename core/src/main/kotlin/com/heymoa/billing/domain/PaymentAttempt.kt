@@ -111,8 +111,16 @@ class PaymentAttempt private constructor(
         leaseUntil = null
     }
 
-    fun flagManualReview() {
+    /** [code] 가 있으면 격리 까닭으로 남긴다(금액 모순·결과 모순). */
+    fun flagManualReview(code: String? = null) {
         requiresManualReview = true
+        if (code != null) errorCode = code
+    }
+
+    /** 승인은 확정됐지만 권한으로 바꾸지 못한다(청구 중단이 먼저 커밋됐다). 승인 사실은 그대로 두고 보상 대상으로 격리한다. */
+    fun requireCompensation() {
+        check(status == AttemptStatus.SUCCEEDED) { "승인되지 않은 시도는 보상 대상이 아닙니다: status=$status, attemptId=$id" }
+        flagManualReview(COMPENSATION_REQUIRED)
     }
 
     private fun release() {
@@ -128,6 +136,8 @@ class PaymentAttempt private constructor(
     companion object {
         /** DB `order_id VARCHAR(64)` 와 같다. 토스 어댑터의 6자 하한은 어댑터가 따로 본다. */
         const val MAX_ORDER_ID_LENGTH = 64
+
+        const val COMPENSATION_REQUIRED = "COMPENSATION_REQUIRED"
 
         /** DB `idempotency_key VARCHAR(300)` 과 같다. */
         const val MAX_IDEMPOTENCY_KEY_LENGTH = 300

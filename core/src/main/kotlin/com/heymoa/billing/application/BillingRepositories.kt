@@ -48,6 +48,9 @@ interface CycleRepository {
 
     fun findByIdForUpdate(id: String): Cycle?
 
+    /** 조회 화면용. 잠그지 않는다. */
+    fun findOpenBySubscriptionId(subscriptionId: String): Cycle?
+
     /** root 잠금 아래에서 기존 OPEN 을 재사용하려고 읽는다. root 당 OPEN 은 하나다. */
     fun findOpenBySubscriptionIdForUpdate(subscriptionId: String): Cycle?
 }

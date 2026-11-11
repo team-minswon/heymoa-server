@@ -1,6 +1,7 @@
 package com.heymoa.billing.infra.persistence
 
 import com.heymoa.billing.domain.BillingOperation
+import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.shared.domain.BillingMode
@@ -27,6 +28,8 @@ interface SubscriptionJpaRepository : JpaRepository<SubscriptionEntity, String> 
 interface ContractJpaRepository : JpaRepository<ContractEntity, String>
 
 interface CycleJpaRepository : JpaRepository<CycleEntity, String> {
+    fun findBySubscriptionIdAndStatus(subscriptionId: String, status: CycleStatus): CycleEntity?
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from CycleEntity c where c.id = :id")
     fun findByIdForUpdate(@Param("id") id: String): CycleEntity?

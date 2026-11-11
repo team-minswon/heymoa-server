@@ -1,0 +1,73 @@
+package com.heymoa.billing.application.dto
+
+import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.BillingPeriod
+import com.heymoa.billing.domain.GrantSourceKind
+import com.heymoa.billing.domain.MaskedCard
+import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.billing.domain.TestPaymentNotice
+
+/**
+ * 공간 요금제 조회. 집행 대상이 아니면 [enforced]=false 와 공간 id 만 있다. 청구 상세([detail])는 ADMIN 에게만 있다.
+ * root 가 없으면 FREE 로 답하고 조회가 root 를 만들지 않는다.
+ */
+data class WorkspaceBillingResult(
+    val workspaceId: String,
+    val enforced: Boolean,
+    val status: SubscriptionStatus? = null,
+    val product: BillingProductView? = null,
+    val currentPeriod: BillingPeriod? = null,
+    val cancelAtPeriodEnd: Boolean = false,
+    val entitlement: BillingEntitlementView? = null,
+    /** 내가 연 진행 중 등록. 남의 것이면 null 이고 [teamSetupInProgress] 만 true 다. */
+    val mySetupId: String? = null,
+    val teamSetupInProgress: Boolean = false,
+    /** OPEN cycle 의 최신 시도 상태. */
+    val latestAttemptStatus: AttemptStatus? = null,
+    val allowedActions: List<BillingAction> = emptyList(),
+    val detail: BillingAdminDetail? = null,
+)
+
+data class BillingProductView(
+    val planCode: String,
+    val policyVersion: String,
+    val amountKrw: Long,
+    val currency: String,
+    val recordingAllowanceMinutes: Long,
+    val agreementVersion: String,
+    val testPaymentNotice: TestPaymentNotice?,
+)
+
+/** 지금 유효한 녹음 권한. 유료 지급이 없으면 Free 제공량이다. */
+data class BillingEntitlementView(
+    val kind: GrantSourceKind,
+    val recordingAllowanceMinutes: Long,
+    val period: BillingPeriod?,
+)
+
+/** ADMIN 전용. 재결제 명령이 보낼 [subscriptionVersion]·[methodVersion]·실패 시도 id 가 여기서 나온다. */
+data class BillingAdminDetail(
+    val subscriptionVersion: Long,
+    val openCycleId: String?,
+    val latestAttempt: BillingAttemptSummary?,
+    val methodVersion: Long?,
+    val maskedCard: MaskedCard?,
+    val methodPayerIsMe: Boolean,
+)
+
+data class RetryBillingPaymentCommand(
+    val workspaceId: String,
+    val userId: String,
+    val cycleId: String,
+    val requestKey: String,
+    val expectedFailedAttemptId: String,
+    val expectedVersion: Long,
+    val methodVersion: Long,
+)
+
+data class BillingPaymentRetried(
+    val attemptId: String,
+    val cycleId: String,
+    val attemptNumber: Int,
+    val status: AttemptStatus,
+)

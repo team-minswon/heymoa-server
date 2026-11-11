@@ -111,6 +111,10 @@ class SetupEntity private constructor(
     var nextAttemptAt: Instant? = null
         protected set
 
+    @Column(length = 64)
+    var failureCode: String? = null
+        protected set
+
     fun reflect(model: Setup) {
         purchaseCycleId = model.purchaseCycleId
         status = model.status
@@ -125,6 +129,7 @@ class SetupEntity private constructor(
         claimGeneration = model.claimGeneration
         leaseUntil = model.leaseUntil
         nextAttemptAt = model.nextAttemptAt
+        failureCode = model.failureCode
     }
 
     fun toDomain(): Setup = Setup.restore(
@@ -152,6 +157,7 @@ class SetupEntity private constructor(
         claimGeneration = claimGeneration,
         leaseUntil = leaseUntil,
         nextAttemptAt = nextAttemptAt,
+        failureCode = failureCode,
         createdAt = createdAt,
     )
 

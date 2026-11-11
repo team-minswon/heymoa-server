@@ -24,7 +24,7 @@ class SetupRepositoryIT(private val setups: SetupRepository, private val billing
                 assertThat(it.violates(DbConstraint.BILLING_SETUP_IN_PROGRESS)).isTrue()
             }
 
-        setups.save(first.apply { cancel() })
+        setups.save(first.apply { cancel("USER_CANCELED") })
         val second = billing.setup(root)
 
         assertThat(setups.findInProgressBySubscriptionId(root.subscriptionId)?.id).isEqualTo(second.id)

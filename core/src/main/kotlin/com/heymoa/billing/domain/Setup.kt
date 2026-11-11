@@ -34,6 +34,7 @@ class Setup private constructor(
     claimGeneration: Long,
     leaseUntil: Instant?,
     nextAttemptAt: Instant?,
+    failureCode: String?,
     val createdAt: Instant?,
 ) {
     var purchaseCycleId: String? = purchaseCycleId
@@ -61,6 +62,10 @@ class Setup private constructor(
     var leaseUntil: Instant? = leaseUntil
         private set
     var nextAttemptAt: Instant? = nextAttemptAt
+        private set
+
+    /** 실패 callback·발급 거절의 정제된 코드. PG 원문 메시지는 두지 않는다. */
+    var failureCode: String? = failureCode
         private set
 
     init {
@@ -116,8 +121,9 @@ class Setup private constructor(
         leaseUntil = null
     }
 
-    fun issueRejected() {
+    fun issueRejected(code: String) {
         moveTo(SetupStatus.ISSUE_REJECTED)
+        failureCode = code
         authKeyCiphertext = null
         release()
     }
@@ -128,8 +134,11 @@ class Setup private constructor(
         release()
     }
 
-    /** 사용자 취소·실패 콜백. 시작 전([SetupStatus.closableBeforeStart])일 때만 부른다. */
-    fun cancel() = closeBeforeStart(SetupStatus.CANCELED)
+    /** 사용자 취소·실패 콜백·담당자 이탈. 시작 전([SetupStatus.closableBeforeStart])일 때만 부른다. */
+    fun cancel(code: String) {
+        closeBeforeStart(SetupStatus.CANCELED)
+        failureCode = code
+    }
 
     /** 만료 sweep. 시작 전일 때만 부른다. */
     fun expire() = closeBeforeStart(SetupStatus.EXPIRED)
@@ -186,6 +195,7 @@ class Setup private constructor(
             claimGeneration = 0,
             leaseUntil = null,
             nextAttemptAt = null,
+            failureCode = null,
             createdAt = null,
         )
 
@@ -214,12 +224,13 @@ class Setup private constructor(
             claimGeneration: Long,
             leaseUntil: Instant?,
             nextAttemptAt: Instant?,
+            failureCode: String?,
             createdAt: Instant,
         ): Setup = Setup(
             id, subscriptionId, contractId, actorUserId, purpose, stateDigest, providerCustomerKey, expiresAt,
             chargeGenerationSnapshot, requestContractVersion, plan, purchaseCycleId, status, callbackFingerprint,
             authKeyCiphertext, authKeyRetainUntil, issueIdempotencyKey, firstDispatchedAt, mutationRetryDeadline,
-            issuedMethodId, issuedAt, claimGeneration, leaseUntil, nextAttemptAt, createdAt,
+            issuedMethodId, issuedAt, claimGeneration, leaseUntil, nextAttemptAt, failureCode, createdAt,
         )
     }
 }

@@ -332,6 +332,29 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "External agent connections are turned off for this workspace.",
     ),
 
+    // billing(PRO-75). 화면이 다르게 행동해야 하는 것만 가른다
+    REQUEST_KEY_CONFLICT(
+        HttpStatus.CONFLICT,
+        "같은 요청 키로 다른 내용의 요청을 보냈습니다. 새 요청으로 다시 시도해 주세요.",
+        "This request key was already used for a different request. Please start a new request.",
+    ),
+    BILLING_STATE_CHANGED(
+        HttpStatus.CONFLICT,
+        "결제 정보가 바뀌었습니다. 새로 고친 뒤 다시 시도해 주세요.",
+        "Billing details have changed. Refresh and try again.",
+    ),
+    BILLING_IN_PROGRESS(
+        HttpStatus.CONFLICT,
+        "팀의 구독 처리가 진행 중입니다. 끝난 뒤 다시 시도해 주세요.",
+        "Your team's subscription is being processed. Please try again once it finishes.",
+    ),
+    BILLING_NOT_AVAILABLE(
+        HttpStatus.FORBIDDEN,
+        "이 워크스페이스에서는 결제를 이용할 수 없습니다.",
+        "Billing isn't available for this workspace.",
+    ),
+    BILLING_SETUP_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록을 찾을 수 없습니다.", "We couldn't find this card registration."),
+
     // notification
     NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다.", "We couldn't find this notification."),
 

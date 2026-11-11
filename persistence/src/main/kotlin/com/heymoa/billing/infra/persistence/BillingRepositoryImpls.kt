@@ -12,6 +12,7 @@ import com.heymoa.billing.domain.BillingCommand
 import com.heymoa.billing.domain.BillingOperation
 import com.heymoa.billing.domain.Contract
 import com.heymoa.billing.domain.Cycle
+import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.PaymentAttempt
@@ -68,6 +69,9 @@ class CycleRepositoryImpl(private val jpa: CycleJpaRepository) : CycleRepository
     override fun findById(id: String): Cycle? = jpa.findByIdOrNull(id)?.toDomain()
 
     override fun findByIdForUpdate(id: String): Cycle? = jpa.findByIdForUpdate(id)?.toDomain()
+
+    override fun findOpenBySubscriptionId(subscriptionId: String): Cycle? =
+        jpa.findBySubscriptionIdAndStatus(subscriptionId, CycleStatus.OPEN)?.toDomain()
 
     override fun findOpenBySubscriptionIdForUpdate(subscriptionId: String): Cycle? =
         jpa.findOpenBySubscriptionIdForUpdate(subscriptionId)?.toDomain()

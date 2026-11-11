@@ -79,7 +79,7 @@ class BillingTransitionTest :
             )
 
             it("시작 전에만 취소된다") {
-                setup().apply { cancel() }.status shouldBe SetupStatus.CANCELED
+                setup().apply { cancel("USER_CANCELED") }.status shouldBe SetupStatus.CANCELED
                 val issuing = setup().apply {
                     authorize(byteArrayOf(1), now, byteArrayOf(2))
                     requestIssue("0CYCLE0000001", now)
@@ -108,12 +108,14 @@ class BillingTransitionTest :
                 SubscriptionStatus.PAST_DUE.canTransitionTo(SubscriptionStatus.ACTIVE) shouldBe true
             }
 
-            it("청구 중단은 세대를 올리고 새 권한을 막는다") {
-                val root = Subscription.open("0WORKSPACE001", "팀")
-                root.haltCharges()
+            it("청구 중단은 세대를 올리고 갱신을 멈추며 삭제면 새 권한도 막는다") {
+                val left = Subscription.open("0WORKSPACE001", "팀").apply { haltCharges(denyNewGrants = false) }
+                val deleted = Subscription.open("0WORKSPACE002", "팀").apply { haltCharges(denyNewGrants = true) }
 
-                root.chargeGeneration shouldBe 1
-                root.acceptNewGrants shouldBe false
+                left.chargeGeneration shouldBe 1
+                left.cancelAtPeriodEnd shouldBe true
+                left.acceptNewGrants shouldBe true
+                deleted.acceptNewGrants shouldBe false
             }
         }
 

@@ -1,5 +1,6 @@
 package com.heymoa.support
 
+import com.heymoa.support.billing.BillingTestConfig
 import com.heymoa.support.mockserver.MockServerInitializer
 import com.heymoa.support.mockserver.MockServerResetExtension
 import com.heymoa.support.postgres.PostgresContainerInitializer
@@ -54,5 +55,6 @@ import org.springframework.test.context.TestConstructor
     InMemoryNoteShareMailPdfStoreConfig::class,
     RecordingBrokerChannelConfig::class,
     DirectMessageProducerConfig::class,
+    BillingTestConfig::class,
 )
 abstract class AbstractIntegrationTest

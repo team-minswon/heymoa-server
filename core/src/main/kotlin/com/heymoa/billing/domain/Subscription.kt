@@ -103,10 +103,14 @@ class Subscription private constructor(
         closedReason = reason
     }
 
-    /** 진행 중 청구의 결과로 새 권한을 주지 않게 세대를 올린다(해지·삭제·담당자 이탈). */
-    fun haltCharges() {
+    /**
+     * 진행 중 청구의 결과로 새 권한을 주지 않게 세대를 올리고 자동 갱신을 멈춘다(해지·삭제·담당자 이탈). 이미 커밋된 지급은 건드리지 않는다.
+     * [denyNewGrants] 면 이후 승인 결과도 권한으로 바꾸지 않는다(공간 삭제).
+     */
+    fun haltCharges(denyNewGrants: Boolean) {
         chargeGeneration++
-        acceptNewGrants = false
+        cancelAtPeriodEnd = true
+        if (denyNewGrants) acceptNewGrants = false
         version++
     }
 

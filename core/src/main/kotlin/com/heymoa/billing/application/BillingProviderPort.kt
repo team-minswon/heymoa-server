@@ -16,8 +16,17 @@ import java.time.Instant
 interface BillingProviderPort {
     val provider: BillingProvider
 
+    /** 발급·승인 요청에 굳혀 두는 우리 쪽 PG 요청 계약의 버전. 재전송 판정이 첫 전송 때의 계약으로 이뤄지게 한다. */
+    val requestContractVersion: String get() = "${provider.name.lowercase()}-v1"
+
     /** 같은 키로 금전·발급 요청을 다시 보내도 되는 기간. 재전송 판정은 [MutationRetryPolicy.mayResend] 다. */
     fun retryPolicy(scope: ProviderScope): MutationRetryPolicy
+
+    /**
+     * 카드 등록을 시작할 브라우저 파라미터(인증 페이지 주소·공개 키·callback 주소)를 만든다. 등록 생성 TX 안에서 부르므로 **외부 호출 없이**
+     * 값만 조립한다. callback 주소에는 [StartRegistrationRequest.setupId] 와 state 원문이 실리고, 그 밖의 임의 returnTo 는 받지 않는다.
+     */
+    fun startRegistration(request: StartRegistrationRequest): RegistrationStart
 
     fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult
 
@@ -30,6 +39,17 @@ interface BillingProviderPort {
 
     fun findCancel(request: FindCancelRequest): CancelLookupResult
 }
+
+data class StartRegistrationRequest(
+    val scope: ProviderScope,
+    val setupId: String,
+    val customerKey: String?,
+    /** callback 이 되돌려 줄 state 원문. 저장하지 않고 이 응답으로 한 번만 나간다. */
+    val state: SecretText,
+)
+
+/** 브라우저가 카드 등록으로 가는 값. [redirectUrl] 은 서버가 조립한 주소이고 [parameters] 는 SDK 가 받는 공개 값이다(비밀값 없음). */
+data class RegistrationStart(val redirectUrl: String?, val parameters: Map<String, String> = emptyMap())
 
 data class IssueBillingKeyRequest(
     val scope: ProviderScope,
