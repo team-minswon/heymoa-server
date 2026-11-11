@@ -1,0 +1,64 @@
+2026-11-12T07:25:52.232+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1536 - billing core tables"
+2026-11-12T07:25:52.298+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1650 - billing recording usage"
+2026-11-12T07:25:52.314+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1700 - billing pair checks"
+2026-11-12T07:25:52.323+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1725 - billing paid unlimited recording"
+2026-11-12T07:25:52.333+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1758 - billing refunds"
+2026-11-12T07:25:52.347+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1800 - billing setup failure code"
+2026-11-12T07:25:52.358+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1958 - billing transaction collection"
+2026-11-12T07:25:52.372+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2004 - billing grace grant"
+2026-11-12T07:25:52.382+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2045 - billing key deletion"
+2026-11-12T07:25:52.391+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2110 - billing method payer index"
+2026-11-12T07:25:52.398+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2112 - billing key deletion manual review"
+2026-11-12T07:25:52.407+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2200 - billing remote transaction apply"
+2026-11-12T07:25:52.419+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2300 - billing watch indexes"
+2026-11-12T07:25:52.427+09:00  INFO [] 3595 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2500 - billing refund reason note"
+2026-11-12T07:26:06.911+09:00  INFO [e685bc7e4f4341d2] 3595 --- [io-54242-exec-1] c.h.b.application.BillingCommandHandler  : 결제 구독 root 생성 완료: workspaceId=0S6WM5CR7A92G, subscriptionId=0S6WM7ZJBEX0X
+2026-11-12T07:26:06.963+09:00  INFO [e685bc7e4f4341d2] 3595 --- [io-54242-exec-1] c.h.b.application.BillingCommandHandler  : 결제 계약 연결 완료: workspaceId=0S6WM5CR7A92G, subscriptionId=0S6WM7ZJBEX0X, provider=FAKE
+2026-11-12T07:26:07.056+09:00  INFO [e685bc7e4f4341d2] 3595 --- [io-54242-exec-1] c.h.b.a.CreateBillingSetupService        : 결제 카드 등록 시작 완료: workspaceId=0S6WM5CR7A92G, userId=0S6WM5CR60RZE, setupId=0S6WM7ZYQEX7Y, purpose=PURCHASE
+2026-11-12T07:26:07.169+09:00  INFO [5015b27d3853461b] 3595 --- [io-54242-exec-2] c.h.b.a.ReceiveBillingCallbackService    : 결제 카드 인증 수신 완료: setupId=0S6WM7ZYQEX7Y
+2026-11-12T07:26:07.209+09:00  INFO [61b8c6adf1e249ad] 3595 --- [io-54242-exec-3] c.h.b.a.CompleteBillingSetupService      : 결제 카드 발급 요청 접수 완료: workspaceId=0S6WM5CR7A92G, userId=0S6WM5CR60RZE, setupId=0S6WM7ZYQEX7Y, cycleId=0S6WM80VQEX7K
+2026-11-12T07:26:08.158+09:00  INFO [] 3595 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/authorizations/issue
+2026-11-12T07:26:08.174+09:00  INFO [] 3595 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/authorizations/issue, statusCode=200, elapsedMs=15
+2026-11-12T07:26:08.177+09:00  INFO [] 3595 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=issue, orderId=null, status=200, result=Issued
+2026-11-12T07:26:08.209+09:00  INFO [] 3595 --- [lling-execute-1] c.h.b.a.ApplyIssueResultHandler          : 결제 카드 발급 반영 완료: setupId=0S6WM7ZYQEX7Y, methodId=0S6WM84RZEXBJ
+2026-11-12T07:26:08.228+09:00  INFO [] 3595 --- [lling-execute-1] c.h.b.a.ApplyIssueResultHandler          : 결제 첫 승인 예약 완료: setupId=0S6WM7ZYQEX7Y, cycleId=0S6WM80VQEX7K, attemptId=0S6WM84VVEXBZ
+2026-11-12T07:26:08.261+09:00  INFO [] 3595 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/{billingKey}
+2026-11-12T07:26:08.264+09:00  INFO [] 3595 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/{billingKey}, statusCode=200, elapsedMs=3
+2026-11-12T07:26:08.265+09:00  INFO [] 3595 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=charge, orderId=hm5775a8f70f5748488988bfc14707779d, status=200, result=ChargeApproved
+2026-11-12T07:26:08.294+09:00  INFO [] 3595 --- [lling-execute-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 반영 완료: workspaceId=0S6WM5CR7A92G, attemptId=0S6WM84VVEXBZ, cycleId=0S6WM80VQEX7K, kind=PURCHASE, periodEnd=2026-12-11T22:26:08Z
+2026-11-12T07:26:08.299+09:00  INFO [] 3595 --- [lling-execute-1] c.h.b.application.RunBillingTickService  : 결제 실행 tick 완료: setupCount=1, attemptCount=1, refundCount=0
+2026-11-12T07:26:08.814+09:00  INFO [] 3595 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-12T07:26:08.817+09:00  INFO [] 3595 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=2
+2026-11-12T07:26:08.819+09:00  INFO [] 3595 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Page, count=2
+2026-11-12T07:26:08.827+09:00  INFO [] 3595 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-12T07:26:08.829+09:00  INFO [] 3595 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=2
+2026-11-12T07:26:08.830+09:00  INFO [] 3595 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Page, count=0
+2026-11-12T07:26:08.830+09:00  INFO [] 3595 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, pageCount=2, count=2, insertedCount=2
+2026-11-12T07:26:08.858+09:00  INFO [] 3595 --- [ing-reconcile-1] .h.b.a.ClassifyRemoteTransactionsHandler : 원격 거래 분류 완료: remoteTransactionId=0S6WM876M69B5, attemptId=0S6WM84VVEXBZ, status=MATCHED, reason=null
+2026-11-12T07:26:08.872+09:00  INFO [] 3595 --- [ing-reconcile-1] .h.b.a.ClassifyRemoteTransactionsHandler : 원격 거래 분류 완료: remoteTransactionId=0S6WM877069A7, attemptId=0S6WM84VVEXBZ, status=PENDING_APPLY, reason=UNKNOWN_CANCEL
+2026-11-12T07:26:08.884+09:00  INFO [] 3595 --- [ing-reconcile-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/payments/{paymentKey}
+2026-11-12T07:26:08.885+09:00  INFO [] 3595 --- [ing-reconcile-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/payments/{paymentKey}, statusCode=200, elapsedMs=1
+2026-11-12T07:26:08.886+09:00  INFO [] 3595 --- [ing-reconcile-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=findCancel, orderId=null, status=200, result=CancelCompleted
+2026-11-12T07:26:08.931+09:00  INFO [] 3595 --- [ing-reconcile-1] c.h.b.a.BillingKeyDeletionHandler        : 결제 빌링키 삭제 예약 완료: subscriptionId=0S6WM7ZJBEX0X, count=1, reason=refunded
+2026-11-12T07:26:08.931+09:00  INFO [] 3595 --- [ing-reconcile-1] c.h.b.a.ApplyRefundResultHandler         : 결제 환불 반영 완료: subscriptionId=0S6WM7ZJBEX0X, refundId=0S6WM87GQEXDY, attemptId=0S6WM84VVEXBZ, origin=RECONCILIATION, grantRevoked=true, rootEnded=true
+2026-11-12T07:26:08.933+09:00  INFO [] 3595 --- [ing-reconcile-1] c.h.b.a.ApplyRemoteTransactionsHandler   : 거래 대사 적용 완료: remoteTransactionId=0S6WM877069A7, attemptId=0S6WM84VVEXBZ, reason=UNKNOWN_CANCEL, status=APPLIED, applyCode=EFFECT_APPLIED, attempt=1
+2026-11-12T07:26:08.934+09:00  INFO [] 3595 --- [ing-reconcile-1] .b.a.RunTransactionCollectionTickService : 거래 수집 tick 완료: classifiedCount=2, appliedCount=1
+2026-11-12T07:26:09.841+09:00  INFO [] 3595 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-12T07:26:09.844+09:00  INFO [] 3595 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=3
+2026-11-12T07:26:09.845+09:00  INFO [] 3595 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Page, count=2
+2026-11-12T07:26:09.856+09:00  INFO [] 3595 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-12T07:26:09.858+09:00  INFO [] 3595 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=1
+2026-11-12T07:26:09.859+09:00  INFO [] 3595 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Page, count=0
+2026-11-12T07:26:09.859+09:00  INFO [] 3595 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, pageCount=2, count=2, insertedCount=0
+2026-11-12T07:26:10.156+09:00  INFO [] 3595 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=DELETE, target=localhost/v1/billing/{billingKey}
+2026-11-12T07:26:10.159+09:00  INFO [] 3595 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=DELETE, target=localhost/v1/billing/{billingKey}, statusCode=200, elapsedMs=3
+2026-11-12T07:26:10.160+09:00  INFO [] 3595 --- [lling-recover-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=deleteBillingKey, orderId=null, status=200, result=Deleted
+2026-11-12T07:26:10.170+09:00  INFO [] 3595 --- [lling-recover-1] c.h.b.a.BillingKeyDeletionHandler        : 결제 빌링키 삭제 완료: subscriptionId=0S6WM7ZJBEX0X, methodId=0S6WM84RZEXBJ
+2026-11-12T07:26:10.176+09:00  INFO [] 3595 --- [lling-recover-1] c.h.b.a.RecoverBillingTickService        : 결제 복구 tick 완료: setupCount=0, attemptCount=0, refundCount=0, keyDeletionCount=1, expiredSetupCount=0
+2026-11-12T07:26:10.868+09:00  INFO [] 3595 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-12T07:26:10.869+09:00  INFO [] 3595 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=1
+2026-11-12T07:26:10.870+09:00  INFO [] 3595 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Page, count=2
+2026-11-12T07:26:10.874+09:00  INFO [] 3595 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-12T07:26:10.875+09:00  INFO [] 3595 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=1
+2026-11-12T07:26:10.875+09:00  INFO [] 3595 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Page, count=0
+2026-11-12T07:26:10.875+09:00  INFO [] 3595 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, pageCount=2, count=2, insertedCount=0
