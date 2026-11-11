@@ -292,7 +292,7 @@ class SetupRepositoryImpl(private val jpa: SetupJpaRepository, private val em: E
 @Repository
 class BillingCommandRepositoryImpl(private val jpa: BillingCommandJpaRepository) : BillingCommandRepository {
     override fun save(command: BillingCommand): BillingCommand =
-        jpa.upsert(command.id, { BillingCommandEntity.from(command) }, { it.reflect(command) }).toDomain()
+        jpa.upsert(command.id, { BillingCommandEntity.from(command) }, {}).toDomain()
 
     override fun find(
         actorUserId: String,

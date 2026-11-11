@@ -294,20 +294,14 @@ CREATE TABLE billing_commands
   operation           VARCHAR(40)  NOT NULL,
   request_key         VARCHAR(100) NOT NULL,
   request_fingerprint BYTEA        NOT NULL,
-  status              VARCHAR(20)  NOT NULL,
-  result_kind         VARCHAR(40),
-  result_id           VARCHAR(13),
-  -- 민감 query·PG 키를 넣지 않은 정제한 응답만
-  response_snapshot   JSONB,
-  completed_at        TIMESTAMPTZ,
+  -- 명령 TX 가 결과와 함께 한 번에 남긴다. 재생은 이 id 로 현재 상태를 다시 읽는다(응답 본문을 저장하지 않는다)
+  result_id           VARCHAR(13)  NOT NULL,
   created_at          TIMESTAMPTZ  NOT NULL,
   updated_at          TIMESTAMPTZ  NOT NULL,
   CONSTRAINT pk_billing_commands PRIMARY KEY (id),
   CONSTRAINT fk_billing_commands_subscription FOREIGN KEY (subscription_id)
     REFERENCES billing_subscriptions (id) ON DELETE RESTRICT,
-  CONSTRAINT uq_billing_commands_request UNIQUE (actor_user_id, subscription_id, operation, request_key),
-  CONSTRAINT ck_billing_commands_status CHECK (status IN ('PROCESSING', 'COMPLETED')),
-  CONSTRAINT ck_billing_commands_completed CHECK ((status = 'COMPLETED') = (completed_at IS NOT NULL))
+  CONSTRAINT uq_billing_commands_request UNIQUE (actor_user_id, subscription_id, operation, request_key)
 );
 
 CREATE TABLE billing_entitlement_grants

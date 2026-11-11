@@ -83,10 +83,14 @@ class BillingCommandHandler(
     ): String? {
         val previous = commands.find(userId, subscriptionId, operation, requestKey) ?: return null
         if (!previous.matches(fingerprint)) throw BillingRequestKeyConflictException()
-        return requireNotNull(previous.resultId) { "결과 없이 끝난 명령입니다: commandId=${previous.id}" }
+        return previous.resultId
     }
 
-    /** 명령 TX 안에서 결과와 함께 한 번에 남긴다. 그래서 PROCESSING 인 기록은 밖에서 보이지 않는다. */
+    /**
+     * 명령 TX 안에서 결과와 함께 한 번에 남긴다. 재생은 [resultId] 만 읽는다.
+     * shortcut: [resultKind] 는 저장하지 않는다. 부르는 곳 여섯 중 `RequestBillingRefundService` 가 사용량 예약 제거 작업과 겹쳐 함께 못 지웠다 — 그 작업이 들어오면 인자를 뺀다.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun record(
         userId: String,
         subscriptionId: String,
@@ -97,9 +101,7 @@ class BillingCommandHandler(
         resultId: String,
         now: Instant,
     ) {
-        val command = BillingCommand.start(subscriptionId, userId, operation, requestKey, fingerprint)
-        command.complete(resultKind, resultId, mapOf("${resultKind.lowercase()}Id" to resultId), now)
-        commands.save(command)
+        commands.save(BillingCommand.record(subscriptionId, userId, operation, requestKey, fingerprint, resultId))
     }
 
     companion object {

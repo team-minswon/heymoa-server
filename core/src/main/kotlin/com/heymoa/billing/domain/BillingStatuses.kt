@@ -198,11 +198,6 @@ enum class GrantSourceKind {
     val paidLike: Boolean get() = this == PAID || this == GRACE
 }
 
-enum class BillingCommandStatus {
-    PROCESSING,
-    COMPLETED,
-}
-
 /** 명령 멱등 기록의 업무 종류. DB 에 CHECK 를 두지 않는다 — 명령이 늘 때마다 마이그레이션을 만들지 않으려고. */
 enum class BillingOperation {
     CREATE_SETUP,
