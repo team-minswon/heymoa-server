@@ -1,0 +1,149 @@
+package com.heymoa.billing.domain
+
+import com.heymoa.shared.domain.BillingMode
+import com.heymoa.shared.domain.BillingProvider
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
+import java.time.Instant
+
+class BillingTransitionTest :
+    DescribeSpec({
+        val now = Instant.parse("2026-11-11T00:00:00Z")
+        val scope = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "heymoa-fake")
+        val plan =
+            PlanSnapshot("TEST_MONTHLY_V1", "TEST_MONTHLY_V1", 9_900, "KRW", 1_000, "BILLING_TEST_V1", null)
+        val contract = Contract.restore("0CONTRACT0001", "0ROOT00000001", scope, ContractStatus.ACTIVE, null, now)
+        val cycle = Cycle.restore(
+            "0CYCLE0000001", "0ROOT00000001", "0CONTRACT0001", 1, CycleKind.PURCHASE, CycleStatus.OPEN,
+            null, null, plan, now,
+        )
+        val method = PaymentMethod.restore(
+            "0METHOD000001", "0ROOT00000001", "0CONTRACT0001", scope, "0USER00000001", 1, "customer",
+            byteArrayOf(1), byteArrayOf(2), "v1", MethodStatus.ACTIVE, "BILLING_TEST_V1", now, null, now,
+        )
+
+        fun attempt() = PaymentAttempt.prepare(cycle, method, 1, "order-1", "idem-1", "월 구독", 0, "fake-v1", now)
+
+        describe("승인 시도는") {
+            it("효과 슬롯을 FAILED 만 비운다") {
+                AttemptStatus.entries.filter { it.holdsEffectSlot } shouldContainExactlyInAnyOrder
+                    listOf(
+                        AttemptStatus.PENDING,
+                        AttemptStatus.PROCESSING,
+                        AttemptStatus.UNKNOWN,
+                        AttemptStatus.SUCCEEDED,
+                    )
+            }
+
+            it("집을 때마다 세대가 오르고 UNKNOWN 은 조회 claim 으로만 PROCESSING 이 된다") {
+                val a = attempt()
+                a.claim(now.plusSeconds(60))
+                a.markUnknown(now.plusSeconds(120), "TIMEOUT")
+                a.claim(now.plusSeconds(180))
+
+                a.status shouldBe AttemptStatus.PROCESSING
+                a.claimGeneration shouldBe 2
+            }
+
+            it("UNKNOWN 을 FAILED 로 바로 바꾸지 못한다") {
+                val a = attempt().apply {
+                    claim(now.plusSeconds(60))
+                    markUnknown(now, null)
+                }
+
+                shouldThrow<IllegalStateException> { a.fail("MANUAL", now) }
+                a.flagManualReview()
+                a.status shouldBe AttemptStatus.UNKNOWN
+            }
+
+            it("재전송해도 첫 전송 시각과 기한을 늘리지 않는다") {
+                val a = attempt().apply { claim(now.plusSeconds(60)) }
+                a.recordDispatch(now, now.plusSeconds(1000))
+                a.recordDispatch(now.plusSeconds(500), now.plusSeconds(9000))
+
+                a.firstDispatchedAt shouldBe now
+                a.mutationRetryDeadline shouldBe now.plusSeconds(1000)
+            }
+
+            it("성공은 PROCESSING 에서만 확정한다") {
+                shouldThrow<IllegalStateException> { attempt().succeed("pay-1", now) }
+            }
+        }
+
+        describe("카드 등록은") {
+            fun setup() = Setup.create(
+                contract, "0USER00000001", SetupPurpose.PURCHASE, byteArrayOf(9), "customer", now.plusSeconds(1800), 0,
+                "fake-v1", plan,
+            )
+
+            it("시작 전에만 취소된다") {
+                setup().apply { cancel() }.status shouldBe SetupStatus.CANCELED
+                val issuing = setup().apply {
+                    authorize(byteArrayOf(1), now, byteArrayOf(2))
+                    requestIssue("0CYCLE0000001", now)
+                }
+
+                issuing.status.closableBeforeStart shouldBe false
+                shouldThrow<IllegalStateException> { issuing.expire() }
+            }
+
+            it("결과 불명은 만료로 닫지 않고 발급 확정이나 회복 불가로만 끝난다") {
+                SetupStatus.ISSUE_UNKNOWN.canTransitionTo(SetupStatus.EXPIRED) shouldBe false
+                SetupStatus.ISSUE_UNKNOWN.canTransitionTo(SetupStatus.ISSUED) shouldBe true
+                SetupStatus.ISSUE_UNKNOWN.canTransitionTo(SetupStatus.ISSUE_UNRECOVERABLE) shouldBe true
+            }
+
+            it("진행 중 슬롯은 CREATED·AUTHORIZED·ISSUING·ISSUE_UNKNOWN 이다") {
+                SetupStatus.entries.filter { it.inProgress } shouldContainExactlyInAnyOrder
+                    listOf(SetupStatus.CREATED, SetupStatus.AUTHORIZED, SetupStatus.ISSUING, SetupStatus.ISSUE_UNKNOWN)
+            }
+        }
+
+        describe("구독은") {
+            it("FREE 에서 바로 끝나지 않고 ENDED 에서 새 구매로 다시 ACTIVE 가 된다") {
+                SubscriptionStatus.FREE.canTransitionTo(SubscriptionStatus.ENDED) shouldBe false
+                SubscriptionStatus.ENDED.canTransitionTo(SubscriptionStatus.ACTIVE) shouldBe true
+                SubscriptionStatus.PAST_DUE.canTransitionTo(SubscriptionStatus.ACTIVE) shouldBe true
+            }
+
+            it("청구 중단은 세대를 올리고 새 권한을 막는다") {
+                val root = Subscription.open("0WORKSPACE001", "팀")
+                root.haltCharges()
+
+                root.chargeGeneration shouldBe 1
+                root.acceptNewGrants shouldBe false
+            }
+        }
+
+        describe("cycle 은") {
+            it("ABANDONED 뒤에 결제로 되살아나지 않는다") {
+                CycleStatus.ABANDONED.canTransitionTo(CycleStatus.PAID) shouldBe false
+                CycleStatus.PAID.canTransitionTo(CycleStatus.REFUNDED) shouldBe true
+            }
+        }
+
+        describe("지급은") {
+            it("[startsAt, endsAt) 안에서만 유효하고 회수되면 무효다") {
+                val period = BillingPeriod(now, now.plusSeconds(100))
+                val grant = EntitlementGrant.paid("0ROOT00000001", "0ATTEMPT00001", period, 60_000, "TEST_MONTHLY_V1")
+
+                grant.isEffectiveAt(now) shouldBe true
+                grant.isEffectiveAt(period.end) shouldBe false
+                grant.revoke(now)
+                grant.isEffectiveAt(now) shouldBe false
+            }
+        }
+
+        describe("시험 결제 안내는") {
+            it("페이플 TEST 를 청구 없음으로 안내하지 않는다") {
+                TestPaymentNotice.of(BillingProvider.PAYPLE, BillingMode.TEST) shouldBe
+                    TestPaymentNotice.REAL_CARD_CHARGE_AUTO_CANCEL
+                val simulated = TestPaymentNotice.SIMULATED_NO_CHARGE
+                TestPaymentNotice.of(BillingProvider.TOSS, BillingMode.TEST) shouldBe simulated
+                TestPaymentNotice.of(BillingProvider.FAKE, BillingMode.TEST) shouldBe simulated
+                TestPaymentNotice.of(BillingProvider.TOSS, BillingMode.LIVE) shouldBe null
+            }
+        }
+    })

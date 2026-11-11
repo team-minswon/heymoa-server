@@ -1,0 +1,107 @@
+# PRO-75 결제 구현 계약
+
+2026-11-11, 기준 `origin/dev` c19ef268. 설계 원문은 저장소 밖 `/Users/kms/Desktop/heymoa/토스페이먼츠-결제/` 의 11(DB)·12(화면/API)·17(PG)·18·19(순서) 입니다. 이 문서는 그 설계를 현재 코드에 맞춰 좁힌 구현 결정이고, 원문과 다르면 이 문서가 우선합니다. 가격·제공량은 시험 fixture 입니다.
+
+## 현재 dev 와 설계의 차이
+
+| 설계의 가정 | 실제 dev | 결정 |
+| --- | --- | --- |
+| `boot` 조립 모듈 | 루트 프로젝트가 조립, 모듈은 core·persistence·infra·api·realtime | billing 은 `com.heymoa.billing` 패키지로 core/persistence/api 에 걸침 |
+| workspace 경로가 billing 가드를 직접 호출 | 층 순서상 workspace 는 billing 을 import 할 수 없음 | `LAYER_ORDER` 의 `feedback` 다음에 `billing`. 이탈은 workspace 가 내는 동기 이벤트를 billing 이 같은 TX 에서 구독 |
+| 강등 이벤트 | `WorkspaceMembershipEndedEvent` 만 있음(LEAVE/REMOVE/WORKSPACE_DELETED/WITHDRAW) | 역할 변경용 `WorkspaceMemberRoleChangedEvent` 를 workspace 에 추가 |
+| billing 표가 workspace 를 참조 | `WorkspaceDeletionStore.purge()` 가 원시 SQL 로 표를 지움 | billing 표는 workspace·user FK 없음(논리 참조). purge 를 고치지 않음 |
+| 논리 청크 단위 사용량 예약·확정 | 겹침이 제거된 길이는 `transcription_sessions.audio_samples` 하나, 봉인 때만 기록. 세션에 workspace_id 없음. 노트 삭제는 CASCADE | 사용량 원장은 세션 ID 를 키로 하는 FK 없는 표. 봉인 4경로에서 절댓값→차분 반영. 7단계에서 확정 |
+| 워크스페이스 동시 녹음 1개 | 노트당 열린 세션 1개만 강제 | 동시 녹음은 허용하고 예약 합계로 한도를 지킴 |
+| PG 호출을 outbox dispatcher 로 | `PublishOutboxHandler.publishNext()` 는 TX 안에서 dispatch | PG 호출은 billing 전용 claim 패턴. outbox 는 결과 확정 뒤 후속에만 사용 |
+| setup 의 발급 확정 거절 상태가 없음(ISSUE_UNRECOVERABLE 만) | — | `ISSUE_REJECTED` 를 더함(ISSUING·ISSUE_UNKNOWN → ISSUE_REJECTED). 원격 고아 가능성이 남는 ISSUE_UNRECOVERABLE 과 가르려고. 진행 중 슬롯 밖 |
+| `BillingProvider`·`BillingMode` 는 billing 소유 | `shared/infra/BillingProperties` 가 기본값 타입으로 쓰면 shared → billing 후방 import | 두 enum 은 `shared/domain`, `ProviderScope` 는 contract·attempt 가 쓰므로 `billing/domain` |
+| setup 의 state_digest·issue_idempotency_key 는 scope 안 유일 | setup 표에 provider/mode/merchant 열이 없음 | 전역 UNIQUE(더 엄격). 공개 callback 은 root 없이 digest 로 찾음 |
+| attempt 의 test_code·outbound_request_fingerprint·scenario_id | 토스 Test-Code·변조 시험 전이라 쓰는 코드가 없음 | 이번 마이그레이션에 넣지 않음. 토스 어댑터 단계에서 ALTER 로 추가 |
+| subscription `version` 은 낙관적 수정 버전 | 엔티티를 모델과 갈라 `@Version` 으로는 모델 스냅샷 비교가 안 됨 | `@Version` 아님. 도메인 메서드가 올리고 명령이 `expectedVersion` 과 비교 |
+
+## 패키지와 규칙
+
+- `core/.../billing/domain` 모델·상태·전이, `billing/application` Service(유스케이스 1개=1 Service, `operator fun invoke`)·Handler·Port·Repository 인터페이스.
+- `persistence/.../billing/infra/persistence` 엔티티·Impl, 마이그레이션 `persistence/src/main/resources/db/migration/V{yyyyMMdd}_{HHmm}__*.sql`.
+- `api/.../billing/presentation/api` 컨트롤러·DTO, `presentation/scheduler` tick, `infra/<pg>` 어댑터.
+- application 이 읽는 설정은 `core/.../shared/infra/BillingProperties.kt`.
+- 새 예외는 `ErrorTypeMapping.kt`, 외부 노출 enum 은 `ExposedEnumContractTest`, 코드가 이름으로 판정하는 제약은 `DbConstraint.kt` 에 등록.
+- 저장소의 `AGENTS.md`·`harness/rules/*` 를 따른다. 커밋 제목은 `feat: 한글 요약`.
+
+## 상태와 허용 전이
+
+- subscription: `FREE → ACTIVE → PAST_DUE → ACTIVE`, `ACTIVE|PAST_DUE → ENDED`, `ENDED → ACTIVE`(새 구매). 문자열 ACTIVE 만으로 권한을 주지 않고 grant 로 판정.
+- contract: `ACTIVE → RETIRED`. provider(FAKE/TOSS/PAYPLE)·mode(TEST/LIVE)·merchant_id 불변.
+- cycle: `OPEN → PAID → REFUNDED`, `OPEN → ABANDONED`. root 당 OPEN 하나.
+- attempt: `PENDING → PROCESSING → SUCCEEDED|FAILED|UNKNOWN`, `UNKNOWN → PROCESSING`(조회 복구 claim) `→ SUCCEEDED|FAILED`. UNKNOWN 을 사람이나 TTL 이 FAILED 로 바꾸지 않는다. cycle 당 효과 슬롯(PENDING/PROCESSING/UNKNOWN/SUCCEEDED) 하나.
+- setup: `CREATED → AUTHORIZED → ISSUING → ISSUED`, `ISSUING → ISSUE_UNKNOWN → ISSUED|ISSUE_UNRECOVERABLE`, `CREATED|AUTHORIZED → CANCELED|EXPIRED`. ISSUING 이후는 TTL 로 닫지 않는다.
+- method: `CANDIDATE → ACTIVE → RETIRED|REVOKED`. root 당 ACTIVE 하나.
+- refund: attempt 와 같은 꼴. origin USER/RECONCILIATION/COMPENSATION. 승인 한 건당 효과 슬롯 하나.
+- grant: `ACTIVE → REVOKED`. 만료는 UPDATE 하지 않고 조회 때 `[starts_at, ends_at)` 로 판정.
+
+## 잠금 순서
+
+- 명령 TX: workspace 행(`WorkspaceMemberChangeHandler.lock`) → 멤버·ADMIN 확인 → subscription `FOR UPDATE` → cycle → attempt/refund.
+- 결과 TX: subscription `FOR UPDATE` → cycle → attempt/refund → grant. workspace 를 나중에 잠그지 않는다.
+- 이탈 구독자: 이미 workspace 가 잠긴 TX 안에서 subscription 을 잠근다(명령과 같은 순서).
+- 외부 HTTP 는 어떤 TX·행 잠금 안에서도 하지 않는다. `claim TX(상태→PROCESSING, claim_generation+1, lease_until) → HTTP → 결과 TX(claim_generation 일치 확인)`.
+- 결과 TX 는 claim_generation 이 달라도 **PG 가 확정한 사실(승인·거절)** 은 버리지 않는다. 이미 같은 사실이 반영됐으면 무효과로 끝낸다.
+
+## PG 포트
+
+`BillingProviderPort`(provider 별 구현, `ProviderScope(provider, mode, merchantId)` 로 선택):
+
+- `issueBillingKey(setup) → Issued(billingKey, customerKey, maskedCard) | Rejected(code) | Unknown`
+- `charge(attempt) → Approved(paymentKey, approvedAt, amount) | Declined(code) | Unknown`
+- `findCharge(attempt) → Approved | Declined | NotFound | Unknown` — NotFound 는 실패 확정이 아니다.
+- `cancel(refund) → Canceled(transactionKey, canceledAt) | Rejected(code) | Unknown`, `findCancel(refund)`
+- `retryPolicy(scope) → MutationRetryPolicy(window: Duration?)` — TOSS 15일에서 여유를 뺀 값, PAYPLE null(금전 재전송 금지), FAKE 설정값.
+- 타임아웃·연결 끊김·5xx·해석 불가 응답은 전부 Unknown.
+
+재전송 판정: `first_dispatched_at + window` 가 지났거나 window 가 null 이면 mutation 을 보내지 않고 `findCharge`/`findCancel` 만 한다. 조회도 불명이면 UNKNOWN 유지, 반복 한도를 넘으면 `requires_manual_review=true` 만 세우고 슬롯은 유지한다.
+
+## 기간
+
+- anchor = 첫 승인 시각의 Asia/Seoul 일·시각. 기간은 `[start, end)`.
+- n번째 기간의 시작 = 원 anchor 일을 그 달의 말일로 clamp 한 날짜의 anchor 시각(1/31 → 2/28(29) → 3/31).
+- 갱신은 예정 기간을 미리 고정하고 늦게 성공해도 밀지 않는다.
+
+## 집행 범위와 fixture
+
+- `billing.enforced-workspace-ids` 에 있는 공간만 구매·한도 집행 대상. 밖의 공간은 billing API 가 `enforced=false` 를 돌려주고 구매 명령은 거절한다. 기본값은 빈 목록이라 운영에서 아무 공간도 바뀌지 않는다.
+- 상품 fixture `TEST_MONTHLY_V1`: 9,900 KRW, 녹음 1,000분, Free 120분/달력월(Asia/Seoul). 동의 버전 `BILLING_TEST_V1`.
+- `testPaymentNotice`: FAKE·TOSS TEST → `SIMULATED_NO_CHARGE`, PAYPLE TEST 카드 → `REAL_CARD_CHARGE_AUTO_CANCEL`. contract 기준으로 서버가 정하고 setup 에 snapshot.
+- 신규 contract 의 provider 는 `billing.default-provider`(기본 FAKE) 로 서버가 정한다. 브라우저는 provider 를 고르지 않는다.
+
+## fake PG (1단계)
+
+- 같은 프로세스 안 어댑터. 카드 등록은 서버가 준 `redirectUrl`(fake 인증 페이지)로 이동 → 시험 카드 선택(승인/거절/응답 없음) → success callback. 카드 종류는 authKey→billingKey 에 실려 fake 가 결과를 정한다. `billing.fake.enabled=true` 일 때만 경로가 열린다.
+- 2단계에서 앱 DB 와 독립된 프로세스의 HTTP fake 로 바꾸고 장부(멱등키별 효과, HTTP 요청 수)를 그쪽이 가진다.
+
+## REST (12번 문서 기준, 공통 envelope)
+
+- `GET /v1/workspaces/{id}/billing` 요금제·구독·권한·allowedActions(멤버도 조회, 청구 상세는 ADMIN 만)
+- `POST /v1/workspaces/{id}/billing/setups` · `POST .../setups/{setupId}/complete`(202) · `POST .../setups/{setupId}/cancel`
+- `GET /v1/me/billing/setups/{setupId}` 원 등록자 전용 상태
+- `POST /v1/workspaces/{id}/billing/cycles/{cycleId}/attempts` 확정 거절 뒤 명시적 재결제
+- `GET /v1/billing/returns/success|fail` 공개 callback intake → 303 `{web}/billing/setups/{setupId}`
+- 명령은 `requestKey` 를 받는다. 같은 키·같은 본문은 같은 결과, 같은 키·다른 본문은 409 `REQUEST_KEY_CONFLICT`, 확인한 상태가 바뀌었으면 409 `BILLING_STATE_CHANGED`.
+- complete 의 업무 키는 setupId 자체다. 새 requestKey 로도 첫 승인을 복제하지 못한다.
+
+## worker
+
+- `BillingTickScheduler`(api, `@Scheduled`, 전용 풀): ① 실행 tick — 예정 시각이 된 ISSUING 대기 setup·PENDING attempt 를 claim 해서 실행 ② 복구 tick — lease 가 지난 PROCESSING·UNKNOWN 을 claim 해서 조회 ③ sweep — 만료된 CREATED/AUTHORIZED setup 종료.
+- polling·complete 재호출은 실행을 트리거하지 않는다. test profile 은 `@EnableScheduling` 이 꺼져 있으므로 테스트는 tick Service 를 직접 부르고, production 배선은 별도 스모크로 확인한다.
+
+## 사용량 (7단계에서 확정, 여기서는 방향만)
+
+- 정본: 봉인 시 `AudioObject.measure` 가 계산해 `transcription_sessions.audio_samples` 에 쓰는 값(16kHz, epoch 겹침 제거, 줄지 않음).
+- `usage_ledger(session_id PK, subscription_id, period_key, counted_samples)` 에 절댓값을 쓰고 차분만 balance 에 더한다. 재봉인·재시도에 멱등.
+- 시작 시 조건부 예약(잔여 > 0 일 때만, 원자적 UPDATE), 봉인 시 확정·남은 예약 해제. 봉인 경로의 기존 epoch 검사가 fencing 이다.
+- 한계: 녹음 중에는 정본 값이 없어 진행 중 초과는 예약 상한으로만 막는다.
+
+## 미확인·제한
+
+- 토스 테스트 키 보유 여부 미확인. 없으면 실제 E2E 는 미실행으로 남긴다.
+- 페이플 재전송 보장·callback 서버 검증 계약 미확인 → 금전 재전송 비활성, method 활성화 경로 닫음.
+- fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.

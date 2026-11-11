@@ -1,0 +1,215 @@
+package com.heymoa.billing.domain
+
+import java.time.Instant
+
+/**
+ * 승인 시도 하나(`billing_payment_attempts`). cycle 당 효과 슬롯(PENDING·PROCESSING·UNKNOWN·SUCCEEDED) 하나다.
+ *
+ * 첫 전송 뒤 금액·orderId·수단 버전·customerKey·멱등키는 불변이라 모두 `val` 이다. 외부 호출은 「claim TX([claim]) → HTTP →
+ * 결과 TX」로 나뉘고, 결과 TX 는 잠근 행의 [claimGeneration] 으로 늦게 돌아온 작업자를 가린다. 다만 PG 가 확정한 사실(승인·거절)은
+ * 세대가 달라도 버리지 않는다 — 그 판단은 결과 Service 의 몫이고 여기는 전이표만 지킨다.
+ */
+class PaymentAttempt private constructor(
+    val id: String?,
+    val subscriptionId: String,
+    val cycleId: String,
+    val contractId: String,
+    val scope: ProviderScope,
+    val paymentMethodId: String,
+    val methodVersion: Long,
+    val providerCustomerKey: String?,
+    val attemptNumber: Int,
+    val orderId: String,
+    val idempotencyKey: String,
+    val amountKrw: Long,
+    val currency: String,
+    val orderName: String,
+    val chargeGenerationSnapshot: Long,
+    val requestContractVersion: String,
+    status: AttemptStatus,
+    paymentKey: String?,
+    claimGeneration: Long,
+    firstDispatchedAt: Instant?,
+    completedAt: Instant?,
+    mutationRetryDeadline: Instant?,
+    nextAttemptAt: Instant?,
+    leaseUntil: Instant?,
+    requiresManualReview: Boolean,
+    errorCode: String?,
+    val createdAt: Instant?,
+) {
+    var status: AttemptStatus = status
+        private set
+    var paymentKey: String? = paymentKey
+        private set
+    var claimGeneration: Long = claimGeneration
+        private set
+    var firstDispatchedAt: Instant? = firstDispatchedAt
+        private set
+    var completedAt: Instant? = completedAt
+        private set
+
+    /** 같은 키로 금전 요청을 다시 보내도 되는 마지막 시각. null 이면 아직 안 보냈거나 PG 가 재전송을 보장하지 않는다. */
+    var mutationRetryDeadline: Instant? = mutationRetryDeadline
+        private set
+    var nextAttemptAt: Instant? = nextAttemptAt
+        private set
+    var leaseUntil: Instant? = leaseUntil
+        private set
+
+    /** 수동 확인 격리. 세워도 슬롯은 비우지 않는다(UNKNOWN 을 FAILED 로 바꾸지 않는다). */
+    var requiresManualReview: Boolean = requiresManualReview
+        private set
+    var errorCode: String? = errorCode
+        private set
+
+    init {
+        require(attemptNumber >= 1 && amountKrw > 0)
+        require(orderId.length in 1..MAX_ORDER_ID_LENGTH) { "orderId 는 1..$MAX_ORDER_ID_LENGTH 자입니다" }
+        require(idempotencyKey.length in 1..MAX_IDEMPOTENCY_KEY_LENGTH)
+        require(status != AttemptStatus.SUCCEEDED || (paymentKey != null && completedAt != null))
+        require(status != AttemptStatus.PROCESSING || leaseUntil != null)
+    }
+
+    /**
+     * 작업자가 이 시도를 집는다. PENDING(실행)·UNKNOWN(조회 복구)은 PROCESSING 으로 가고, 리스가 지난 PROCESSING 은 그대로 다시 집는다.
+     * 어느 행을 집을지(예정 시각·리스 만료)는 저장소의 `SKIP LOCKED` 조회가 정한다.
+     */
+    fun claim(leaseUntil: Instant) {
+        if (status != AttemptStatus.PROCESSING) moveTo(AttemptStatus.PROCESSING)
+        claimGeneration++
+        this.leaseUntil = leaseUntil
+    }
+
+    /** 첫 금전 요청을 보내기 직전에 부른다. 재전송이면 처음 시각·기한을 그대로 둔다 — 기한을 늘려 잡지 않는다. */
+    fun recordDispatch(at: Instant, retryDeadline: Instant?) {
+        check(status == AttemptStatus.PROCESSING) { "집지 않은 시도를 보낼 수 없습니다: status=$status, attemptId=$id" }
+        if (firstDispatchedAt != null) return
+        firstDispatchedAt = at
+        mutationRetryDeadline = retryDeadline
+    }
+
+    fun succeed(paymentKey: String, at: Instant) {
+        moveTo(AttemptStatus.SUCCEEDED)
+        this.paymentKey = paymentKey
+        completedAt = at
+        release()
+    }
+
+    fun fail(errorCode: String, at: Instant) {
+        moveTo(AttemptStatus.FAILED)
+        this.errorCode = errorCode
+        completedAt = at
+        release()
+    }
+
+    /** 결과를 모른다. [nextCheckAt] 에 복구 tick 이 조회로 다시 집는다. */
+    fun markUnknown(nextCheckAt: Instant, errorCode: String?) {
+        moveTo(AttemptStatus.UNKNOWN)
+        this.errorCode = errorCode
+        nextAttemptAt = nextCheckAt
+        leaseUntil = null
+    }
+
+    fun flagManualReview() {
+        requiresManualReview = true
+    }
+
+    private fun release() {
+        nextAttemptAt = null
+        leaseUntil = null
+    }
+
+    private fun moveTo(next: AttemptStatus) {
+        check(status.canTransitionTo(next)) { "승인 시도 상태 전이가 허용되지 않습니다: $status -> $next, attemptId=$id" }
+        status = next
+    }
+
+    companion object {
+        /** DB `order_id VARCHAR(64)` 와 같다. 토스 어댑터의 6자 하한은 어댑터가 따로 본다. */
+        const val MAX_ORDER_ID_LENGTH = 64
+
+        /** DB `idempotency_key VARCHAR(300)` 과 같다. */
+        const val MAX_IDEMPOTENCY_KEY_LENGTH = 300
+
+        fun prepare(
+            cycle: Cycle,
+            method: PaymentMethod,
+            attemptNumber: Int,
+            orderId: String,
+            idempotencyKey: String,
+            orderName: String,
+            chargeGeneration: Long,
+            requestContractVersion: String,
+            runAt: Instant,
+        ): PaymentAttempt {
+            require(cycle.contractId == method.contractId && cycle.subscriptionId == method.subscriptionId) {
+                "cycle 과 수단의 root·계약이 다릅니다"
+            }
+            return PaymentAttempt(
+                id = null,
+                subscriptionId = cycle.subscriptionId,
+                cycleId = requireNotNull(cycle.id) { "저장되지 않은 cycle 입니다" },
+                contractId = cycle.contractId,
+                scope = method.scope,
+                paymentMethodId = requireNotNull(method.id) { "저장되지 않은 수단입니다" },
+                methodVersion = method.methodVersion,
+                providerCustomerKey = method.providerCustomerKey,
+                attemptNumber = attemptNumber,
+                orderId = orderId,
+                idempotencyKey = idempotencyKey,
+                amountKrw = cycle.amountKrw,
+                currency = cycle.planSnapshot.currency,
+                orderName = orderName,
+                chargeGenerationSnapshot = chargeGeneration,
+                requestContractVersion = requestContractVersion,
+                status = AttemptStatus.PENDING,
+                paymentKey = null,
+                claimGeneration = 0,
+                firstDispatchedAt = null,
+                completedAt = null,
+                mutationRetryDeadline = null,
+                nextAttemptAt = runAt,
+                leaseUntil = null,
+                requiresManualReview = false,
+                errorCode = null,
+                createdAt = null,
+            )
+        }
+
+        fun restore(
+            id: String,
+            subscriptionId: String,
+            cycleId: String,
+            contractId: String,
+            scope: ProviderScope,
+            paymentMethodId: String,
+            methodVersion: Long,
+            providerCustomerKey: String?,
+            attemptNumber: Int,
+            orderId: String,
+            idempotencyKey: String,
+            amountKrw: Long,
+            currency: String,
+            orderName: String,
+            chargeGenerationSnapshot: Long,
+            requestContractVersion: String,
+            status: AttemptStatus,
+            paymentKey: String?,
+            claimGeneration: Long,
+            firstDispatchedAt: Instant?,
+            completedAt: Instant?,
+            mutationRetryDeadline: Instant?,
+            nextAttemptAt: Instant?,
+            leaseUntil: Instant?,
+            requiresManualReview: Boolean,
+            errorCode: String?,
+            createdAt: Instant,
+        ): PaymentAttempt = PaymentAttempt(
+            id, subscriptionId, cycleId, contractId, scope, paymentMethodId, methodVersion, providerCustomerKey,
+            attemptNumber, orderId, idempotencyKey, amountKrw, currency, orderName, chargeGenerationSnapshot,
+            requestContractVersion, status, paymentKey, claimGeneration, firstDispatchedAt, completedAt,
+            mutationRetryDeadline, nextAttemptAt, leaseUntil, requiresManualReview, errorCode, createdAt,
+        )
+    }
+}

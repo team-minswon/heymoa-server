@@ -1,0 +1,72 @@
+package com.heymoa.shared.infra
+
+import com.heymoa.shared.domain.BillingMode
+import com.heymoa.shared.domain.BillingProvider
+import org.springframework.boot.context.properties.ConfigurationProperties
+import java.time.Duration
+
+/**
+ * 결제 설정(PRO-75). 가격·제공량은 **시험 fixture** 이고 판매 정책이 아니다.
+ *
+ * 집행 범위는 [enforcedWorkspaceIds] 뿐이다 — 기본값이 빈 목록이라 운영에서 아무 공간도 바뀌지 않는다(다른 허용 목록과 달리 「비면 전체」가
+ * 아니다). 새 contract 의 PG 는 [defaultProvider] 로 서버가 정하고 브라우저가 고르지 않는다.
+ */
+@ConfigurationProperties("billing")
+data class BillingProperties(
+    val enforcedWorkspaceIds: Set<String> = emptySet(),
+    val defaultProvider: BillingProvider = BillingProvider.FAKE,
+    val mode: BillingMode = BillingMode.TEST,
+    val merchantId: String = "heymoa-fake",
+    val plan: Plan = Plan(),
+    val free: Free = Free(),
+    /** 주문서 동의 문구의 버전. 동의 snapshot 에 같이 굳는다. */
+    val agreementVersion: String = "BILLING_TEST_V1",
+    /** 시작 전(CREATED·AUTHORIZED) 등록이 만료되기까지. 지나면 sweep 이 슬롯을 비운다. */
+    val setupTtl: Duration = Duration.ofMinutes(30),
+    /** 작업자 리스. 외부 호출 한 번의 최장 시간보다 넉넉해야 멀쩡히 도는 호출을 남이 다시 집지 않는다. */
+    val lease: Duration = Duration.ofMinutes(2),
+    /** 결과 불명 뒤 다시 조회하기까지. */
+    val unknownRecheck: Duration = Duration.ofMinutes(1),
+    /** tick 하나가 집는 행 수 상한. */
+    val claimBatchSize: Int = 10,
+    val tick: Tick = Tick(),
+    val fake: Fake = Fake(),
+) {
+    init {
+        require(merchantId.isNotBlank()) { "billing.merchant-id 가 비어 있습니다" }
+        require(claimBatchSize > 0) { "billing.claim-batch-size 는 양수여야 합니다: $claimBatchSize" }
+        require(!lease.isNegative && !lease.isZero && !setupTtl.isNegative && !setupTtl.isZero)
+    }
+
+    fun enforces(workspaceId: String): Boolean = workspaceId in enforcedWorkspaceIds
+
+    data class Plan(
+        val code: String = "TEST_MONTHLY_V1",
+        val policyVersion: String = "TEST_MONTHLY_V1",
+        val amountKrw: Long = 9_900,
+        val recordingAllowanceMinutes: Long = 1_000,
+        val orderName: String = "HeyMoa 월 구독(시험)",
+    ) {
+        init {
+            require(amountKrw > 0 && recordingAllowanceMinutes > 0) { "billing.plan 금액·제공량은 양수여야 합니다" }
+        }
+    }
+
+    /** Free 는 달력월(Asia/Seoul)마다 [recordingAllowanceMinutes] 를 준다. */
+    data class Free(val recordingAllowanceMinutes: Long = 120, val policyVersion: String = "FREE_V1")
+
+    data class Tick(
+        /** 예정 시각이 된 발급 대기 setup·PENDING attempt 실행. */
+        val executeInterval: Duration = Duration.ofSeconds(5),
+        /** 리스가 지난 PROCESSING·UNKNOWN 조회 복구. */
+        val recoverInterval: Duration = Duration.ofSeconds(30),
+        /** 만료된 시작 전 setup 종료. */
+        val sweepInterval: Duration = Duration.ofMinutes(1),
+    )
+
+    /**
+     * 같은 프로세스 안 fake PG. [enabled] 일 때만 fake 인증 페이지 경로가 열린다. fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
+     * [mutationRetryWindow] 가 null 이면 fake 도 재전송을 금지한다(페이플과 같은 제한을 시험할 때).
+     */
+    data class Fake(val enabled: Boolean = false, val mutationRetryWindow: Duration? = Duration.ofDays(14))
+}

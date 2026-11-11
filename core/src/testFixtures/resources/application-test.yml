@@ -112,3 +112,8 @@ outbox:
   kick:
     # 검사에는 시계가 없고 발행은 OutboxDrain 이 결정적으로 비운다. 커밋 직후 경로가 끼면 그 순서가 깨진다
     enabled: false
+
+billing:
+  # 시험은 같은 프로세스 fake PG 로 본다
+  fake:
+    enabled: true

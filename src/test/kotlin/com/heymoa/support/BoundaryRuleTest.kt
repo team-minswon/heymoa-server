@@ -204,6 +204,8 @@ private val LAYER_ORDER = listOf(
     "auth",
     "notification",
     "feedback",
+    // 결제(PRO-75). workspace 가 billing 을 import 하지 않게 위에 두고, 이탈 반응은 workspace 가 내는 이벤트를 billing 이 구독한다
+    "billing",
     "note",
     // 첫 가입 안내 메일(PRO-73). 평일 계산(note.domain.BusinessDays)을 import 하므로 노트 위에 둔다
     "onboardingmail",

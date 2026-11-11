@@ -1,0 +1,169 @@
+package com.heymoa.billing.domain
+
+import java.time.Instant
+
+/**
+ * 공간별 금전 업무의 root(`billing_subscriptions`). 공간당 하나이고 처음 구매를 시작할 때 FREE 로 만든다.
+ *
+ * 문자열 ACTIVE 만으로 권한을 주지 않는다 — 녹음 권한은 [EntitlementGrant] 로 판정한다. PG scope 는 [activeContractId] 가 가리키는
+ * [Contract] 에 있다. 바꾸는 메서드는 모두 [version] 을 올린다(명령의 `expectedVersion` 비교용, `@Version` 이 아니다).
+ * [id] 와 감사 시각은 저장 전 null 이다.
+ */
+class Subscription private constructor(
+    val id: String?,
+    val workspaceId: String,
+    val workspaceNameSnapshot: String,
+    activeContractId: String?,
+    status: SubscriptionStatus,
+    closedReason: SubscriptionClosedReason?,
+    planCode: String?,
+    policyVersion: String?,
+    nextCycleNumber: Long,
+    anchor: BillingAnchor?,
+    currentPeriod: BillingPeriod?,
+    currentPaidCycleId: String?,
+    cancelAtPeriodEnd: Boolean,
+    acceptNewGrants: Boolean,
+    chargeGeneration: Long,
+    version: Long,
+    val createdAt: Instant?,
+    val updatedAt: Instant?,
+) {
+    var activeContractId: String? = activeContractId
+        private set
+    var status: SubscriptionStatus = status
+        private set
+    var closedReason: SubscriptionClosedReason? = closedReason
+        private set
+    var planCode: String? = planCode
+        private set
+    var policyVersion: String? = policyVersion
+        private set
+    var nextCycleNumber: Long = nextCycleNumber
+        private set
+    var anchor: BillingAnchor? = anchor
+        private set
+    var currentPeriod: BillingPeriod? = currentPeriod
+        private set
+    var currentPaidCycleId: String? = currentPaidCycleId
+        private set
+    var cancelAtPeriodEnd: Boolean = cancelAtPeriodEnd
+        private set
+    var acceptNewGrants: Boolean = acceptNewGrants
+        private set
+
+    /** 청구 허용 정책의 세대. 해지·삭제·담당자 이탈처럼 진행 중 승인 결과의 허용을 바꾸는 명령만 올린다. */
+    var chargeGeneration: Long = chargeGeneration
+        private set
+    var version: Long = version
+        private set
+
+    init {
+        require(workspaceNameSnapshot.length <= MAX_WORKSPACE_NAME_LENGTH) { "공간 이름 스냅샷이 너무 깁니다" }
+        require(nextCycleNumber >= 1 && chargeGeneration >= 0 && version >= 0)
+        require((status == SubscriptionStatus.ENDED) == (closedReason != null)) { "ENDED 와 종료 사유는 함께입니다" }
+    }
+
+    /** 처음 연결할 때만 부른다. 이미 contract 가 있으면 계약 전환 명령(후속)의 몫이다. */
+    fun connectContract(contractId: String) {
+        check(activeContractId == null) { "이미 연결된 계약이 있습니다: subscriptionId=$id" }
+        activeContractId = contractId
+        version++
+    }
+
+    /** 다음 cycle 번호를 하나 집는다. root 잠금 아래에서만 부르고 곧바로 저장한다. */
+    fun allocateCycleNumber(): Long = nextCycleNumber.also {
+        nextCycleNumber++
+        version++
+    }
+
+    /** 첫 구매·재구매 승인이 확정됐다. 기간·anchor 는 그 승인 시각으로 정한다. */
+    fun activate(
+        planCode: String,
+        policyVersion: String,
+        anchor: BillingAnchor,
+        period: BillingPeriod,
+        paidCycleId: String,
+    ) {
+        moveTo(SubscriptionStatus.ACTIVE)
+        closedReason = null
+        this.planCode = planCode
+        this.policyVersion = policyVersion
+        this.anchor = anchor
+        currentPeriod = period
+        currentPaidCycleId = paidCycleId
+        cancelAtPeriodEnd = false
+        acceptNewGrants = true
+    }
+
+    fun markPastDue() = moveTo(SubscriptionStatus.PAST_DUE)
+
+    fun end(reason: SubscriptionClosedReason) {
+        moveTo(SubscriptionStatus.ENDED)
+        closedReason = reason
+    }
+
+    /** 진행 중 청구의 결과로 새 권한을 주지 않게 세대를 올린다(해지·삭제·담당자 이탈). */
+    fun haltCharges() {
+        chargeGeneration++
+        acceptNewGrants = false
+        version++
+    }
+
+    private fun moveTo(next: SubscriptionStatus) {
+        check(status.canTransitionTo(next)) { "구독 상태 전이가 허용되지 않습니다: $status -> $next, subscriptionId=$id" }
+        status = next
+        version++
+    }
+
+    companion object {
+        /** DB `workspace_name_snapshot VARCHAR(100)` 과 같다. */
+        const val MAX_WORKSPACE_NAME_LENGTH = 100
+
+        fun open(workspaceId: String, workspaceName: String): Subscription = Subscription(
+            id = null,
+            workspaceId = workspaceId,
+            workspaceNameSnapshot = workspaceName.take(MAX_WORKSPACE_NAME_LENGTH),
+            activeContractId = null,
+            status = SubscriptionStatus.FREE,
+            closedReason = null,
+            planCode = null,
+            policyVersion = null,
+            nextCycleNumber = 1,
+            anchor = null,
+            currentPeriod = null,
+            currentPaidCycleId = null,
+            cancelAtPeriodEnd = false,
+            acceptNewGrants = true,
+            chargeGeneration = 0,
+            version = 0,
+            createdAt = null,
+            updatedAt = null,
+        )
+
+        fun restore(
+            id: String,
+            workspaceId: String,
+            workspaceNameSnapshot: String,
+            activeContractId: String?,
+            status: SubscriptionStatus,
+            closedReason: SubscriptionClosedReason?,
+            planCode: String?,
+            policyVersion: String?,
+            nextCycleNumber: Long,
+            anchor: BillingAnchor?,
+            currentPeriod: BillingPeriod?,
+            currentPaidCycleId: String?,
+            cancelAtPeriodEnd: Boolean,
+            acceptNewGrants: Boolean,
+            chargeGeneration: Long,
+            version: Long,
+            createdAt: Instant,
+            updatedAt: Instant,
+        ): Subscription = Subscription(
+            id, workspaceId, workspaceNameSnapshot, activeContractId, status, closedReason, planCode, policyVersion,
+            nextCycleNumber, anchor, currentPeriod, currentPaidCycleId, cancelAtPeriodEnd, acceptNewGrants,
+            chargeGeneration, version, createdAt, updatedAt,
+        )
+    }
+}
