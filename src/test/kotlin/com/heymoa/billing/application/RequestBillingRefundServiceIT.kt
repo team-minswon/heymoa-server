@@ -225,7 +225,7 @@ class RequestBillingRefundServiceIT(
         assertThat(renewed.currentPaidCycleId).isNotEqualTo(purchase.cycleId)
         val current = attempts.findAllByCycleId(requireNotNull(renewed.currentPaidCycleId)).single()
         refunds.save(
-            Refund.user(purchase, team.adminId, "late-original-refund", pg.requestContractVersion, Instant.now()),
+            Refund.user(purchase, team.adminId, "late-original-refund", Instant.now()),
         )
 
         runBillingTickService(end + Duration.ofSeconds(2))

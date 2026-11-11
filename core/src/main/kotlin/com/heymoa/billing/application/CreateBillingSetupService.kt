@@ -68,7 +68,7 @@ class CreateBillingSetupService(
         }
         if (inProgress != null) {
             if (inProgress.actorUserId != command.userId) throw BillingInProgressException()
-            record(command, subscriptionId, fingerprint, requireNotNull(inProgress.id), now)
+            record(command, subscriptionId, fingerprint, requireNotNull(inProgress.id))
             return createdOf(inProgress, registration = null)
         }
         if (attempts.existsUnsettledBySubscriptionId(subscriptionId)) throw BillingInProgressException()
@@ -104,7 +104,7 @@ class CreateBillingSetupService(
         val registration = port.startRegistration(
             StartRegistrationRequest(contract.scope, setupId, setup.providerCustomerKey, SecretText(state)),
         )
-        record(command, subscriptionId, fingerprint, setupId, now)
+        record(command, subscriptionId, fingerprint, setupId)
         log.info(
             "결제 카드 등록 시작 완료: workspaceId={}, userId={}, setupId={}, purpose={}",
             command.workspaceId,
@@ -127,16 +127,13 @@ class CreateBillingSetupService(
         subscriptionId: String,
         fingerprint: ByteArray,
         setupId: String,
-        now: Instant,
     ) = commandHandler.record(
         command.userId,
         subscriptionId,
         OPERATION,
         command.requestKey,
         fingerprint,
-        RESULT_KIND,
         setupId,
-        now,
     )
 
     private fun newState(): String =
@@ -162,7 +159,6 @@ class CreateBillingSetupService(
 
     companion object {
         private val OPERATION = BillingOperation.CREATE_SETUP
-        private const val RESULT_KIND = "SETUP"
 
         /** 256비트. 원문은 브라우저 callback 에만 실린다. */
         private const val STATE_BYTES = 32

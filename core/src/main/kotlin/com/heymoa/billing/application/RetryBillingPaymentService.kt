@@ -89,9 +89,7 @@ class RetryBillingPaymentService(
             OPERATION,
             command.requestKey,
             fingerprint,
-            RESULT_KIND,
             attemptId,
-            now,
         )
         log.info(
             "결제 재시도 접수 완료: workspaceId={}, userId={}, cycleId={}, attemptId={}, attempt={}",
@@ -109,6 +107,5 @@ class RetryBillingPaymentService(
 
     companion object {
         private val OPERATION = BillingOperation.RETRY_ATTEMPT
-        private const val RESULT_KIND = "ATTEMPT"
     }
 }

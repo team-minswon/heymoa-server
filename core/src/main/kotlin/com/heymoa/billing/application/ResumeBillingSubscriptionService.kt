@@ -1,6 +1,5 @@
 package com.heymoa.billing.application
 
-import com.heymoa.billing.application.CancelBillingSubscriptionService.Companion.RESULT_KIND
 import com.heymoa.billing.application.CancelBillingSubscriptionService.Companion.stateOf
 import com.heymoa.billing.application.dto.BillingSubscriptionState
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
@@ -59,9 +58,7 @@ class ResumeBillingSubscriptionService(
             OPERATION,
             command.requestKey,
             fingerprint,
-            RESULT_KIND,
             subscriptionId,
-            now,
         )
         return stateOf(root)
     }

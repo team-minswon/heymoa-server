@@ -46,8 +46,6 @@ class RefundEntity private constructor(
     val reasonCode: String,
     @Column(length = 13, updatable = false)
     val requestedByUserId: String?,
-    @Column(length = 40, nullable = false, updatable = false)
-    val requestContractVersion: String,
 ) : AuditableJpaEntity() {
     @Id
     @Tsid
@@ -119,7 +117,6 @@ class RefundEntity private constructor(
         idempotencyKey = idempotencyKey,
         reasonCode = reasonCode,
         requestedByUserId = requestedByUserId,
-        requestContractVersion = requestContractVersion,
         status = status,
         remoteTransactionKey = remoteTransactionKey,
         claimGeneration = claimGeneration,
@@ -146,7 +143,6 @@ class RefundEntity private constructor(
             idempotencyKey = model.idempotencyKey,
             reasonCode = model.reasonCode,
             requestedByUserId = model.requestedByUserId,
-            requestContractVersion = model.requestContractVersion,
         ).apply { reflect(model) }
     }
 }

@@ -36,7 +36,6 @@ class ApplyChargeResultHandler(
     private val grants: EntitlementGrantRepository,
     private val refunds: RefundRepository,
     private val remoteTransactions: TransactionCollectionRepository,
-    private val registry: BillingProviderRegistry,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -160,7 +159,6 @@ class ApplyChargeResultHandler(
             Refund.compensation(
                 attempt = attempt,
                 idempotencyKey = newIdempotencyKey(),
-                requestContractVersion = registry.portFor(attempt.scope).requestContractVersion,
                 reasonCode = reason.uppercase(),
                 runAt = now,
             ),

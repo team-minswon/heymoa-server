@@ -15,7 +15,6 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.security.MessageDigest
-import java.time.Instant
 
 /**
  * 결제 명령들이 공유하는 앞부분 — 잠금 순서(contract.md 「잠금 순서」)와 requestKey 멱등 기록.
@@ -88,18 +87,14 @@ class BillingCommandHandler(
 
     /**
      * 명령 TX 안에서 결과와 함께 한 번에 남긴다. 재생은 [resultId] 만 읽는다.
-     * shortcut: [resultKind] 는 저장하지 않는다. 부르는 곳 여섯 중 `RequestBillingRefundService` 가 사용량 예약 제거 작업과 겹쳐 함께 못 지웠다 — 그 작업이 들어오면 인자를 뺀다.
      */
-    @Suppress("UNUSED_PARAMETER")
     fun record(
         userId: String,
         subscriptionId: String,
         operation: BillingOperation,
         requestKey: String,
         fingerprint: ByteArray,
-        resultKind: String,
         resultId: String,
-        now: Instant,
     ) {
         commands.save(BillingCommand.record(subscriptionId, userId, operation, requestKey, fingerprint, resultId))
     }

@@ -61,16 +61,13 @@ class CancelBillingSubscriptionService(
             OPERATION,
             command.requestKey,
             fingerprint,
-            RESULT_KIND,
             subscriptionId,
-            now,
         )
         return stateOf(root)
     }
 
     companion object {
         private val OPERATION = BillingOperation.CANCEL_SUBSCRIPTION
-        const val RESULT_KIND = "SUBSCRIPTION"
 
         fun stateOf(root: Subscription) = BillingSubscriptionState(
             requireNotNull(root.id),

@@ -30,7 +30,7 @@
 | 늦은 환불 결과가 새 재구독을 끝내지 않음(11 §8) | 보상 환불은 root 의 current_paid_cycle 이 원 cycle 일 수 없다(지급 전이라) | 가드는 넣었지만 COMPENSATION 경로에서는 새 구매 가드(미정산 환불이면 거절) 때문에 재구독이 환불 확정 뒤에만 가능하다. 가드가 실제로 갈리는 경우는 USER 환불(APP-1559) (APP-1557) |
 | 부분 취소·금액 모순 격리 | `CancelCompleted` 에 금액이 없음 | 어댑터가 전액이 아닌 취소를 Completed 로 주지 않는다(fake·토스 모두 Unknown). 반복 한도(`recovery-claim-limit`)를 넘으면 수동 확인으로 격리 (APP-1557) |
 | 공간 삭제의 청구 중단은 담당자일 때 | 삭제는 멤버 전원 이탈이라 담당자 판정이 무의미 | `WORKSPACE_DELETED` 는 담당자와 무관하게 첫 이벤트에서 세대+1·갱신 중단·새 권한 금지 (APP-1556) |
-| PG 포트 계약(17) | 등록 시작 파라미터를 만들 자리가 없음 | `BillingProviderPort.startRegistration`(외부 호출 없이 조립)과 `requestContractVersion`(기본 `{provider}-v1`) 추가 (APP-1556). 시도·등록에는 저장하지 않는다(읽는 곳이 없어 APP-1582 에서 지움). 환불 행의 같은 열은 사용량 작업과 겹쳐 남았다 |
+| PG 포트 계약(17) | 등록 시작 파라미터를 만들 자리가 없음 | `BillingProviderPort.startRegistration`(외부 호출 없이 조립) 추가 (APP-1556). 함께 넣었던 `requestContractVersion` 은 시도·등록·환불 어디서도 판단에 읽히지 않아 APP-1582 에서 포트·열째 지웠다 |
 | test 프로필 fake 어댑터 | 시험 PG 대역과 운영 FAKE 어댑터가 같은 provider 로 겹침 | test yml 의 `billing.fake.enabled` 를 false 로. 시험은 `support/billing/ScriptedBillingProvider` 한 벌이고 실제 어댑터와 같은 계약(선언한 `merchantScope` 와 다른 scope 의 요청은 보내지 않고 Unknown, 시험 끝 검사에서 실패)을 따른다 (APP-1556) |
 | 집행 목록은 구매·한도 집행 범위 | 목록에서 빠진 공간의 대기 행을 worker 가 계속 실행했음 | 아직 PG 로 보내지 않은 발급·승인은 집행 대상일 때만 집는다(상태는 그대로 보류, 다시 넣으면 이어 감). 이미 보낸 승인의 조회·결과 반영은 집행과 무관하게 계속하고, 재전송은 집행 대상일 때만 (APP-1556, codex 1회차 4번) |
 | 재전송 판정 시각 | tick 시작 시각으로 판정해 조회 뒤 기한 밖 재전송이 가능했음 | 전송 기록 TX 안에서 잠근 행의 기한·지금 정책·`Clock` 의 현재 시각으로 다시 본다 (APP-1556, codex 1회차 2번) |

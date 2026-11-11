@@ -37,7 +37,6 @@ class RequestBillingRefundService(
     private val refunds: RefundRepository,
     private val grants: EntitlementGrantRepository,
     private val usage: RecordingUsageRepository,
-    private val registry: BillingProviderRegistry,
     private val properties: BillingProperties,
     private val clock: Clock,
 ) {
@@ -80,7 +79,6 @@ class RequestBillingRefundService(
                 attempt = paid,
                 requestedByUserId = command.userId,
                 idempotencyKey = newIdempotencyKey(),
-                requestContractVersion = registry.portFor(paid.scope).requestContractVersion,
                 runAt = now,
             ),
         )
@@ -95,9 +93,7 @@ class RequestBillingRefundService(
             OPERATION,
             command.requestKey,
             fingerprint,
-            RESULT_KIND,
             refundId,
-            now,
         )
         log.info(
             "결제 환불 요청 접수 완료: workspaceId={}, userId={}, refundId={}, attemptId={}",
@@ -140,6 +136,5 @@ class RequestBillingRefundService(
 
     companion object {
         private val OPERATION = BillingOperation.REQUEST_REFUND
-        private const val RESULT_KIND = "REFUND"
     }
 }

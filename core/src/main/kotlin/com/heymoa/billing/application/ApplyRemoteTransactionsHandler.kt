@@ -160,12 +160,7 @@ class ApplyRemoteTransactionsHandler(
         val attempt = requireNotNull(attempts.findById(attemptId))
         val cycle = requireNotNull(cycles.findByIdForUpdate(attempt.cycleId))
         val refund = refunds.save(
-            Refund.reconciliation(
-                attempt,
-                found.transactionKey,
-                found.canceledAt,
-                registry.portFor(attempt.scope).requestContractVersion,
-            ),
+            Refund.reconciliation(attempt, found.transactionKey, found.canceledAt),
         )
         refundResults.settleMoney(root, cycle, refund, now)
         return closed(EFFECT_APPLIED)

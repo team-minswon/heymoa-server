@@ -66,15 +66,15 @@ class RefundRepositoryIT(
     }
 
     private fun compensation(attempt: PaymentAttempt) =
-        Refund.compensation(attempt, "idem-${id13()}", "fake-v1", "CHARGES_HALTED", Instant.now())
+        Refund.compensation(attempt, "idem-${id13()}", "CHARGES_HALTED", Instant.now())
 
     // USER 환불 명령(APP-1559)은 아직 없으므로 행만 SQL 로 넣는다
     private fun insertUserRefund(attempt: PaymentAttempt) = jdbcTemplate.update(
         """
         INSERT INTO billing_refunds (id, subscription_id, contract_id, payment_attempt_id, provider, mode, merchant_id,
-          amount_krw, origin, status, idempotency_key, reason_code, requested_by_user_id, request_contract_version,
+          amount_krw, origin, status, idempotency_key, reason_code, requested_by_user_id,
           next_attempt_at, claim_generation, requires_manual_review, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'USER', 'PENDING', ?, 'USER_REQUEST', ?, 'fake-v1', now(), 0, false, now(), now())
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'USER', 'PENDING', ?, 'USER_REQUEST', ?, now(), 0, false, now(), now())
         """.trimIndent(),
         id13(),
         attempt.subscriptionId,

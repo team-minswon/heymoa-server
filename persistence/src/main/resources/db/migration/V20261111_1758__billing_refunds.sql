@@ -24,7 +24,6 @@ CREATE TABLE billing_refunds
   requested_by_user_id     VARCHAR(13),
   first_dispatched_at      TIMESTAMPTZ,
   mutation_retry_deadline  TIMESTAMPTZ,
-  request_contract_version VARCHAR(40)  NOT NULL,
   next_attempt_at          TIMESTAMPTZ,
   lease_until              TIMESTAMPTZ,
   claim_generation         BIGINT       NOT NULL,

@@ -23,9 +23,6 @@ interface BillingProviderPort {
      */
     val merchantScope: ProviderScope? get() = null
 
-    /** 발급·승인 요청에 굳혀 두는 우리 쪽 PG 요청 계약의 버전. 재전송 판정이 첫 전송 때의 계약으로 이뤄지게 한다. */
-    val requestContractVersion: String get() = "${provider.name.lowercase()}-v1"
-
     /** 같은 키로 금전·발급 요청을 다시 보내도 되는 기간. 재전송 판정은 [MutationRetryPolicy.mayResend] 다. */
     fun retryPolicy(scope: ProviderScope): MutationRetryPolicy
 

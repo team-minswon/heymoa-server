@@ -202,7 +202,7 @@ class CancelRefundHandlerIT(
         runBillingTickService()
         val approved = onlyAttempt()
         assertThat(approved.status).isEqualTo(AttemptStatus.SUCCEEDED)
-        refunds.save(Refund.compensation(approved, "idem-${approved.id}", "fake-v1", "CHARGES_HALTED", Instant.now()))
+        refunds.save(Refund.compensation(approved, "idem-${approved.id}", "CHARGES_HALTED", Instant.now()))
         val saved = enforced.ids.toSet()
         enforced.ids.clear()
         try {
