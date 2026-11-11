@@ -308,7 +308,7 @@ class TossBillingProvider(
 
             is Reply.Got -> when {
                 reply.status == 200 -> when (reply.json.text("status")) {
-                    "CANCELED" -> completedOrNull(reply.json, request.paymentKey, null)
+                    "CANCELED" -> completedOrNull(reply.json, request.paymentKey, request.amountKrw)
                         ?: CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
 
                     "DONE" -> if (reply.json.text("paymentKey") == request.paymentKey) {
@@ -330,8 +330,8 @@ class TossBillingProvider(
         return result
     }
 
-    /** status CANCELED 이고 결제키가 요청과 같고 마지막 cancels 항목이 완료([amountKrw] 가 있으면 금액도 일치)일 때만 완료다. */
-    private fun completedOrNull(json: JsonNode?, paymentKey: String, amountKrw: Long?): CancelCompleted? {
+    /** status CANCELED·결제키 일치·마지막 cancels 항목 완료·금액이 [amountKrw] 와 같을 때만 완료다(취소·조회 공통). */
+    private fun completedOrNull(json: JsonNode?, paymentKey: String, amountKrw: Long): CancelCompleted? {
         val last = json?.path("cancels")?.takeIf { it.isArray && it.size() > 0 }?.let { it[it.size() - 1] }
         val transactionKey = last.text("transactionKey")
         val canceledAt = last.instant("canceledAt")
@@ -339,7 +339,7 @@ class TossBillingProvider(
             json.text("paymentKey") == paymentKey &&
             last != null &&
             (last.text("cancelStatus") ?: "DONE") == "DONE" &&
-            (amountKrw == null || last.long("cancelAmount") == amountKrw)
+            last.long("cancelAmount") == amountKrw
         if (!ok || transactionKey.isNullOrEmpty() || canceledAt == null) {
             log.warn("토스 취소 응답 불일치·누락")
             return null

@@ -246,7 +246,7 @@ class FakePgBillingProvider(
 
                 // 다른 키로 이미 취소된 결제. 취소가 PG 장부에 있는지 조회로 확인되면 성공이고, 확인 못 하면 Unknown 이다
                 http.status == 409 && http.code == ALREADY_CANCELED ->
-                    findCancel(FindCancelRequest(request.scope, request.paymentKey)) as? CancelResult
+                    findCancel(FindCancelRequest(request.scope, request.paymentKey, request.amountKrw)) as? CancelResult
 
                 else -> null
             }
@@ -272,7 +272,13 @@ class FakePgBillingProvider(
                     http.status == 404 && http.code == NOT_FOUND_PAYMENT -> CancelLookupResult.NotFound
 
                     http.status == 200 && json.text("paymentKey") == request.paymentKey ->
-                        if (json.text("status") == "CANCELED") canceled(json, null) else CancelLookupResult.NotFound
+                        if (json.text("status") ==
+                            "CANCELED"
+                        ) {
+                            canceled(json, request.amountKrw)
+                        } else {
+                            CancelLookupResult.NotFound
+                        }
 
                     else -> null
                 }
@@ -286,12 +292,12 @@ class FakePgBillingProvider(
         return ChargeApproved(paymentKey, approvedAt, amount)
     }
 
-    /** 마지막 취소 거래를 취소 사실로 본다. [expectedAmount] 가 있으면 요청 금액과 달라진 응답은 해석하지 않는다. */
-    private fun canceled(json: JsonNode?, expectedAmount: Long?): CancelCompleted? {
+    /** 마지막 취소 거래를 취소 사실로 본다. 금액이 [expectedAmount] 와 다른 응답은 취소·조회 모두 해석하지 않는다. */
+    private fun canceled(json: JsonNode?, expectedAmount: Long): CancelCompleted? {
         if (json.text("status") != "CANCELED") return null
         val last =
             json?.path("cancels")?.takeIf { it.isArray && it.size() > 0 }?.let { it[it.size() - 1] } ?: return null
-        if (expectedAmount != null && last.long("cancelAmount") != expectedAmount) return null
+        if (last.long("cancelAmount") != expectedAmount) return null
         return CancelCompleted(last.text("transactionKey") ?: return null, last.instant("canceledAt") ?: return null)
     }
 

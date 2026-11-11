@@ -86,7 +86,8 @@ data class CancelRequest(
     val idempotencyKey: String?,
 )
 
-data class FindCancelRequest(val scope: ProviderScope, val paymentKey: String)
+/** [amountKrw] 는 기대하는 취소 금액이다(전액 환불만 지원해 원 승인 금액과 같다). 조회도 [cancel] 과 같은 금액 검사를 한다. */
+data class FindCancelRequest(val scope: ProviderScope, val paymentKey: String, val amountKrw: Long)
 
 /** 결과를 모르는 까닭. 로그·지표용이고 처리 분기는 모두 같다(조회로 복구). */
 enum class ProviderUnknownReason {

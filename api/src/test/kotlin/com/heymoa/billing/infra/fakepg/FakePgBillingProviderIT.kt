@@ -245,10 +245,24 @@ class FakePgBillingProviderIT {
     fun `취소 조회는 취소 전이면 NotFound 이다`() {
         server.enqueue(json(200, PAYMENT_DONE))
         server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
-        val find = FindCancelRequest(scope, "pay_1")
+        val find = FindCancelRequest(scope, "pay_1", 9_900)
 
         assertThat(provider.findCancel(find)).isEqualTo(CancelLookupResult.NotFound)
         assertThat(provider.findCancel(find)).isEqualTo(CancelLookupResult.NotFound)
+    }
+
+    @Test
+    fun `취소 조회 응답의 취소 금액이 기대와 다르면 결과 불명이다`() {
+        server.enqueue(
+            json(
+                200,
+                PAYMENT_DONE.replace("DONE", "CANCELED").replace("\"cancels\":[]", CANCELS.replace("9900", "5000")),
+            ),
+        )
+
+        assertThat(
+            provider.findCancel(FindCancelRequest(scope, "pay_1", 9_900)),
+        ).isInstanceOf(CancelUnknown::class.java)
     }
 
     @Test
@@ -290,7 +304,9 @@ class FakePgBillingProviderIT {
             provider.findCharge(FindChargeRequest(other, "order-1", null)),
         ).isInstanceOf(ChargeUnknown::class.java)
         assertThat(provider.cancel(cancel().copy(scope = other))).isInstanceOf(CancelUnknown::class.java)
-        assertThat(provider.findCancel(FindCancelRequest(other, "pay_1"))).isInstanceOf(CancelUnknown::class.java)
+        assertThat(
+            provider.findCancel(FindCancelRequest(other, "pay_1", 9_900)),
+        ).isInstanceOf(CancelUnknown::class.java)
         assertThat(server.requestCount).isZero()
     }
 

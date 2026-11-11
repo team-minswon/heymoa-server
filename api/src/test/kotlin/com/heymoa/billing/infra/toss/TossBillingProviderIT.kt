@@ -351,18 +351,30 @@ class TossBillingProviderIT {
 
     @Test
     fun `취소 조회는 CANCELED 만 완료로 보고 DONE·404 는 NotFound 부분 취소는 Unknown 이다`() {
-        json(body = payment("CANCELED", cancels = cancels(4000, 5900)))
+        json(body = payment("CANCELED", cancels = cancels(9900)))
         json(body = payment("DONE"))
         error(404, "NOT_FOUND_PAYMENT")
         json(body = payment("PARTIAL_CANCELED", cancels = cancels(100)))
         val p = provider()
-        val find = FindCancelRequest(scope, "pk_1")
+        val find = FindCancelRequest(scope, "pk_1", 9900)
 
-        assertThat(p.findCancel(find)).isEqualTo(CancelCompleted("tx_1", Instant.parse("2026-11-12T01:00:00Z")))
+        assertThat(p.findCancel(find)).isEqualTo(CancelCompleted("tx_0", Instant.parse("2026-11-12T01:00:00Z")))
         assertThat(p.findCancel(find)).isEqualTo(CancelLookupResult.NotFound)
         assertThat(p.findCancel(find)).isEqualTo(CancelLookupResult.NotFound)
         assertThat(p.findCancel(find)).isInstanceOf(CancelUnknown::class.java)
         assertThat(take().path).isEqualTo("/v1/payments/pk_1")
+    }
+
+    @Test
+    fun `취소 조회 응답의 취소 금액이 기대와 다르면 결과 불명이다`() {
+        // 최초 cancel() 이 Unknown 으로 둔 모순 응답을 복구 조회가 완료로 확정하면 안 된다
+        json(body = payment("CANCELED", cancels = cancels(5000)))
+        json(body = payment("CANCELED", cancels = cancels(4000, 5900)))
+        val p = provider()
+        val find = FindCancelRequest(scope, "pk_1", 9900)
+
+        assertThat(p.findCancel(find)).isInstanceOf(CancelUnknown::class.java)
+        assertThat(p.findCancel(find)).isInstanceOf(CancelUnknown::class.java)
     }
 
     // ── codex 리뷰 2회차(APP-1558) ──
@@ -411,8 +423,8 @@ class TossBillingProviderIT {
         json(body = payment("CANCELED", cancels = cancels(9900)).replace("pk_1", "pk_other"))
         val p = provider()
 
-        assertThat(p.findCancel(FindCancelRequest(scope, "pk_1"))).isInstanceOf(CancelUnknown::class.java)
-        assertThat(p.findCancel(FindCancelRequest(scope, "pk_1"))).isInstanceOf(CancelUnknown::class.java)
+        assertThat(p.findCancel(FindCancelRequest(scope, "pk_1", 9900))).isInstanceOf(CancelUnknown::class.java)
+        assertThat(p.findCancel(FindCancelRequest(scope, "pk_1", 9900))).isInstanceOf(CancelUnknown::class.java)
         assertThat(p.cancel(cancelRequest())).isInstanceOf(CancelUnknown::class.java)
     }
 
@@ -461,7 +473,7 @@ class TossBillingProviderIT {
         assertThat(p.charge(charge().copy(scope = other))).isInstanceOf(ChargeUnknown::class.java)
         assertThat(p.findCharge(FindChargeRequest(other, ORDER_ID, null))).isInstanceOf(ChargeUnknown::class.java)
         assertThat(p.cancel(cancelRequest().copy(scope = other))).isInstanceOf(CancelUnknown::class.java)
-        assertThat(p.findCancel(FindCancelRequest(other, "pk_1"))).isInstanceOf(CancelUnknown::class.java)
+        assertThat(p.findCancel(FindCancelRequest(other, "pk_1", 9900))).isInstanceOf(CancelUnknown::class.java)
         assertThat(server.requestCount).isZero()
     }
 

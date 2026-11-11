@@ -32,7 +32,9 @@ class CancelRefundHandler(
     fun recover(claimed: Refund, clock: Clock) {
         // 집고 나서 전송 기록 전에 죽었다. 아직 한 번도 안 보냈으니 첫 전송이다
         if (claimed.firstDispatchedAt == null) return cancel(claimed, clock)
-        val found = registry.portFor(claimed.scope).findCancel(FindCancelRequest(claimed.scope, paymentKeyOf(claimed)))
+        val found = registry.portFor(claimed.scope).findCancel(
+            FindCancelRequest(claimed.scope, paymentKeyOf(claimed), claimed.amountKrw),
+        )
         if (found is CancelCompleted || found is CancelRejected || !send(claimed, clock)) {
             results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, clock.instant())
         }

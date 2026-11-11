@@ -314,8 +314,11 @@ class ScriptedBillingProvider : BillingProviderPort {
         if (foreign("findCancel", request.scope)) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         findCancelRequests.incrementAndGet()
         if (!cancelLookupVisible) return CancelLookupResult.NotFound
-        return cancels.entries.firstOrNull { it.key.paymentKey == request.paymentKey }?.value
-            ?: CancelLookupResult.NotFound
+        val found = cancels.entries.firstOrNull { it.key.paymentKey == request.paymentKey }
+            ?: return CancelLookupResult.NotFound
+        // 실제 어댑터처럼 금액이 기대와 다른 취소는 완료로 확정하지 않는다
+        if (found.key.amountKrw != request.amountKrw) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        return found.value
     }
 
     private fun cancelEffect(request: CancelRequest): CancelCompleted =
