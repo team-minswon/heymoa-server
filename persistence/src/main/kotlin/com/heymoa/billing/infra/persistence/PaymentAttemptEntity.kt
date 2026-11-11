@@ -56,8 +56,6 @@ class PaymentAttemptEntity private constructor(
     val orderName: String,
     @Column(nullable = false, updatable = false)
     val chargeGenerationSnapshot: Long,
-    @Column(length = 40, nullable = false, updatable = false)
-    val requestContractVersion: String,
 ) : AuditableJpaEntity() {
     @Id
     @Tsid
@@ -134,7 +132,6 @@ class PaymentAttemptEntity private constructor(
         currency = currency,
         orderName = orderName,
         chargeGenerationSnapshot = chargeGenerationSnapshot,
-        requestContractVersion = requestContractVersion,
         status = status,
         paymentKey = paymentKey,
         claimGeneration = claimGeneration,
@@ -166,7 +163,6 @@ class PaymentAttemptEntity private constructor(
             currency = model.currency,
             orderName = model.orderName,
             chargeGenerationSnapshot = model.chargeGenerationSnapshot,
-            requestContractVersion = model.requestContractVersion,
         ).apply { reflect(model) }
     }
 }

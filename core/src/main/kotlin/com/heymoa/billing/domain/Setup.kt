@@ -19,7 +19,6 @@ class Setup private constructor(
     val providerCustomerKey: String?,
     val expiresAt: Instant,
     val chargeGenerationSnapshot: Long,
-    val requestContractVersion: String,
     val plan: PlanSnapshot,
     purchaseCycleId: String?,
     status: SetupStatus,
@@ -174,7 +173,6 @@ class Setup private constructor(
             providerCustomerKey: String?,
             expiresAt: Instant,
             chargeGeneration: Long,
-            requestContractVersion: String,
             plan: PlanSnapshot,
         ): Setup = Setup(
             id = null,
@@ -186,7 +184,6 @@ class Setup private constructor(
             providerCustomerKey = providerCustomerKey,
             expiresAt = expiresAt,
             chargeGenerationSnapshot = chargeGeneration,
-            requestContractVersion = requestContractVersion,
             plan = plan,
             purchaseCycleId = null,
             status = SetupStatus.CREATED,
@@ -214,7 +211,6 @@ class Setup private constructor(
             providerCustomerKey: String?,
             expiresAt: Instant,
             chargeGenerationSnapshot: Long,
-            requestContractVersion: String,
             plan: PlanSnapshot,
             purchaseCycleId: String?,
             status: SetupStatus,
@@ -232,7 +228,7 @@ class Setup private constructor(
             createdAt: Instant,
         ): Setup = Setup(
             id, subscriptionId, contractId, actorUserId, purpose, stateDigest, providerCustomerKey, expiresAt,
-            chargeGenerationSnapshot, requestContractVersion, plan, purchaseCycleId, status, callbackFingerprint,
+            chargeGenerationSnapshot, plan, purchaseCycleId, status, callbackFingerprint,
             authKeyCiphertext, issueIdempotencyKey, firstDispatchedAt, mutationRetryDeadline,
             issuedMethodId, issuedAt, claimGeneration, leaseUntil, nextAttemptAt, failureCode, createdAt,
         )

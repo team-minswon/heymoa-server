@@ -39,8 +39,6 @@ class SetupEntity private constructor(
     @Column(nullable = false, updatable = false)
     val chargeGenerationSnapshot: Long,
     @Column(length = 40, nullable = false, updatable = false)
-    val requestContractVersion: String,
-    @Column(length = 40, nullable = false, updatable = false)
     val productVersion: String,
     @Column(length = 40, nullable = false, updatable = false)
     val agreementVersion: String,
@@ -137,7 +135,6 @@ class SetupEntity private constructor(
         providerCustomerKey = providerCustomerKey,
         expiresAt = expiresAt,
         chargeGenerationSnapshot = chargeGenerationSnapshot,
-        requestContractVersion = requestContractVersion,
         plan = agreementSnapshot,
         purchaseCycleId = purchaseCycleId,
         status = status,
@@ -165,7 +162,6 @@ class SetupEntity private constructor(
             providerCustomerKey = model.providerCustomerKey,
             expiresAt = model.expiresAt,
             chargeGenerationSnapshot = model.chargeGenerationSnapshot,
-            requestContractVersion = model.requestContractVersion,
             productVersion = model.plan.planCode,
             agreementVersion = model.plan.agreementVersion,
             amountKrw = model.plan.amountKrw,

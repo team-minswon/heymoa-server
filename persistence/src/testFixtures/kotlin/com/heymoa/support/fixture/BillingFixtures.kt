@@ -71,14 +71,14 @@ class BillingFixtures(
         runAt: Instant = Instant.now(),
     ): PaymentAttempt = attempts.save(
         PaymentAttempt.prepare(
-            cycle, method, attemptNumber, "order-${id13()}", "idem-${id13()}", "월 구독", 0, "fake-v1", runAt,
+            cycle, method, attemptNumber, "order-${id13()}", "idem-${id13()}", "월 구독", 0, runAt,
         ),
     )
 
     fun setup(root: BillingRoot, expiresAt: Instant = Instant.now().plusSeconds(1800)): Setup = setups.save(
         Setup.create(
             root.contract, id13(), SetupPurpose.PURCHASE, UUID.randomUUID().toString().toByteArray(), "customer",
-            expiresAt, 0, "fake-v1", PLAN,
+            expiresAt, 0, PLAN,
         ),
     )
 

@@ -97,7 +97,6 @@ class CreateBillingSetupService(
                 providerCustomerKey = UUID.randomUUID().toString(),
                 expiresAt = now + properties.setupTtl,
                 chargeGeneration = root.chargeGeneration,
-                requestContractVersion = port.requestContractVersion,
                 plan = planOf(contract),
             ),
         )

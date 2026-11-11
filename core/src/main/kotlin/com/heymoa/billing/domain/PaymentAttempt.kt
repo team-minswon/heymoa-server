@@ -25,7 +25,6 @@ class PaymentAttempt private constructor(
     val currency: String,
     val orderName: String,
     val chargeGenerationSnapshot: Long,
-    val requestContractVersion: String,
     status: AttemptStatus,
     paymentKey: String?,
     claimGeneration: Long,
@@ -155,7 +154,6 @@ class PaymentAttempt private constructor(
             idempotencyKey: String,
             orderName: String,
             chargeGeneration: Long,
-            requestContractVersion: String,
             runAt: Instant,
         ): PaymentAttempt {
             require(cycle.contractId == method.contractId && cycle.subscriptionId == method.subscriptionId) {
@@ -177,7 +175,6 @@ class PaymentAttempt private constructor(
                 currency = cycle.planSnapshot.currency,
                 orderName = orderName,
                 chargeGenerationSnapshot = chargeGeneration,
-                requestContractVersion = requestContractVersion,
                 status = AttemptStatus.PENDING,
                 paymentKey = null,
                 claimGeneration = 0,
@@ -208,7 +205,6 @@ class PaymentAttempt private constructor(
             currency: String,
             orderName: String,
             chargeGenerationSnapshot: Long,
-            requestContractVersion: String,
             status: AttemptStatus,
             paymentKey: String?,
             claimGeneration: Long,
@@ -223,7 +219,7 @@ class PaymentAttempt private constructor(
         ): PaymentAttempt = PaymentAttempt(
             id, subscriptionId, cycleId, contractId, scope, paymentMethodId, methodVersion, providerCustomerKey,
             attemptNumber, orderId, idempotencyKey, amountKrw, currency, orderName, chargeGenerationSnapshot,
-            requestContractVersion, status, paymentKey, claimGeneration, firstDispatchedAt, completedAt,
+            status, paymentKey, claimGeneration, firstDispatchedAt, completedAt,
             mutationRetryDeadline, nextAttemptAt, leaseUntil, requiresManualReview, errorCode, createdAt,
         )
     }

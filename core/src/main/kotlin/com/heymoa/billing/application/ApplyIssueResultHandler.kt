@@ -34,7 +34,6 @@ class ApplyIssueResultHandler(
     private val cycles: CycleRepository,
     private val methods: PaymentMethodRepository,
     private val attempts: PaymentAttemptRepository,
-    private val registry: BillingProviderRegistry,
     private val secrets: BillingSecretPort,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
@@ -186,7 +185,6 @@ class ApplyIssueResultHandler(
                 idempotencyKey = newIdempotencyKey(),
                 orderName = properties.plan.orderName,
                 chargeGeneration = root.chargeGeneration,
-                requestContractVersion = registry.portFor(method.scope).requestContractVersion,
                 runAt = now,
             ),
         )

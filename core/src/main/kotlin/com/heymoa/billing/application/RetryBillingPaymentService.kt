@@ -29,7 +29,6 @@ class RetryBillingPaymentService(
     private val attempts: PaymentAttemptRepository,
     private val methods: PaymentMethodRepository,
     private val setups: SetupRepository,
-    private val registry: BillingProviderRegistry,
     private val properties: BillingProperties,
     private val clock: Clock,
 ) {
@@ -80,7 +79,6 @@ class RetryBillingPaymentService(
                 idempotencyKey = newIdempotencyKey(),
                 orderName = properties.plan.orderName,
                 chargeGeneration = root.chargeGeneration,
-                requestContractVersion = registry.portFor(method.scope).requestContractVersion,
                 runAt = now,
             ),
         )

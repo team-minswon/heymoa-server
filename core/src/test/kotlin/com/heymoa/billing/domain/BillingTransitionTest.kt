@@ -24,7 +24,7 @@ class BillingTransitionTest :
             byteArrayOf(1), byteArrayOf(2), "v1", MethodStatus.ACTIVE, "BILLING_TEST_V1", now, null, now,
         )
 
-        fun attempt() = PaymentAttempt.prepare(cycle, method, 1, "order-1", "idem-1", "월 구독", 0, "fake-v1", now)
+        fun attempt() = PaymentAttempt.prepare(cycle, method, 1, "order-1", "idem-1", "월 구독", 0, now)
 
         describe("승인 시도는") {
             it("효과 슬롯을 FAILED 만 비운다") {
@@ -75,7 +75,7 @@ class BillingTransitionTest :
         describe("카드 등록은") {
             fun setup() = Setup.create(
                 contract, "0USER00000001", SetupPurpose.PURCHASE, byteArrayOf(9), "customer", now.plusSeconds(1800), 0,
-                "fake-v1", plan,
+                plan,
             )
 
             it("시작 전에만 취소된다") {

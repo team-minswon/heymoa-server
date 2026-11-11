@@ -30,7 +30,6 @@ class RenewSubscriptionHandler(
     private val contracts: ContractRepository,
     private val grants: EntitlementGrantRepository,
     private val keyDeletion: BillingKeyDeletionHandler,
-    private val registry: BillingProviderRegistry,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -88,7 +87,6 @@ class RenewSubscriptionHandler(
                 idempotencyKey = newIdempotencyKey(),
                 orderName = properties.plan.orderName,
                 chargeGeneration = root.chargeGeneration,
-                requestContractVersion = registry.portFor(method.scope).requestContractVersion,
                 runAt = now,
             ),
         )
