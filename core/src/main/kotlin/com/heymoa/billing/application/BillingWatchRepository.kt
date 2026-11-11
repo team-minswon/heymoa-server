@@ -1,5 +1,7 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.domain.BillingOperatorAction
+import com.heymoa.billing.domain.BillingReviewKind
 import java.time.Instant
 
 /**
@@ -32,7 +34,37 @@ data class BillingWatchCounts(
     val clear: Boolean get() = this == BillingWatchCounts()
 }
 
+/**
+ * 사람이 봐야 하는 항목 한 줄(APP-1576 운영자 목록). 감시의 수동 확인 대기 건수와 **같은 조건**에서 나온다 — 조건은 저장소 구현 한 곳에 있다.
+ * 빌링키·카드·이메일은 싣지 않는다. [reason] 은 오류 코드·격리 사유·실패 코드다.
+ */
+data class BillingReview(
+    val kind: BillingReviewKind,
+    val id: String,
+    val workspaceId: String?,
+    val subscriptionId: String?,
+    val orderId: String?,
+    val amountKrw: Long?,
+    val status: String,
+    val reason: String?,
+    val createdAt: Instant,
+)
+
 interface BillingWatchRepository {
     /** [staleBefore] 보다 앞이면 밀린 것, [policyEndedSince] 뒤에 끝난 구독만 상품 버전 변경 종료로 센다. [policyVersion] 은 지금 상품 버전이다. */
     fun count(now: Instant, staleBefore: Instant, policyEndedSince: Instant, policyVersion: String): BillingWatchCounts
+
+    /** 수동 확인 대기 다섯 종류 전부(오래된 것부터). 「확인함」을 남긴 회복 불가 등록·격리 거래·키 삭제는 빠진다. */
+    fun findReviews(): List<BillingReview>
+
+    /** [findReviews] 와 같은 조건의 한 항목. 대기가 아니면 null. */
+    fun findReview(kind: BillingReviewKind, id: String): BillingReview?
+}
+
+/** 운영 명령 감사 기록(`billing_operator_actions`). 추가만 한다 — 고치거나 지우는 메서드가 없다. */
+interface BillingOperatorActionRepository {
+    fun findByRequestKey(operatorUserId: String, requestKey: String): BillingOperatorAction?
+
+    /** 저장한 줄(id·시각이 채워진)을 돌려준다. */
+    fun save(action: BillingOperatorAction): BillingOperatorAction
 }

@@ -75,6 +75,45 @@ class BillingOperatorControllerApiTest(
         authed(operatorId).body("{\"reason\":").post(refund(paymentId)).then().statusCode(400)
     }
 
+    @Test
+    fun `운영자가 아니면 목록·확정·확인함도 본문과 경로 값이 깨져도 404 이고 운영자에게만 검증이 돈다`() {
+        val team = scenario.team()
+        val paymentId = purchased(team)
+        val operatorId = requireNotNull(fixtures.user().id)
+        val paths = listOf(
+            "/v1/billing/operator/attempts/$paymentId/resolution",
+            "/v1/billing/operator/refunds/$paymentId/resolution",
+            "/v1/billing/operator/reviews/SETUP/$paymentId/acknowledgement",
+            "/v1/billing/operator/reviews/NOT_A_KIND/$paymentId/acknowledgement",
+        )
+        operators.ids.clear()
+
+        authed(team.adminId).get("/v1/billing/operator/reviews").then().statusCode(404)
+            .body("error.code", equalTo("BILLING_PAYMENT_NOT_FOUND"))
+        paths.forEach { path ->
+            authed(team.adminId).body("{\"outcome\":").post(path).then().statusCode(404)
+            authed(team.adminId).post(path).then().statusCode(404)
+        }
+
+        operators.allow(operatorId)
+        authed(operatorId).get("/v1/billing/operator/reviews").then().statusCode(200)
+            .body("data.reviews.size()", equalTo(0))
+        // 승인 확정에는 PG 결제 키가 있어야 한다
+        authed(operatorId).body(mapOf("outcome" to "APPROVED", "reason" to "확인", "requestKey" to "r-1"))
+            .post(paths[0]).then().statusCode(400)
+        // 수동 확인이 없는 승인은 대상이 아니다
+        authed(operatorId).body(
+            mapOf(
+                "outcome" to "APPROVED",
+                "pgTransactionKey" to "pay",
+                "reason" to "확인",
+                "requestKey" to "r-1",
+            ),
+        )
+            .post(paths[0]).then().statusCode(409)
+            .body("error.code", equalTo("BILLING_STATE_CHANGED"))
+    }
+
     private fun purchased(team: BillingScenario.Team): String {
         scenario.completed(team)
         runBillingTickService()

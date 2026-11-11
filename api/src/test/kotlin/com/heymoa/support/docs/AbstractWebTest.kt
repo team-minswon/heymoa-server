@@ -73,18 +73,22 @@ import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.application.WithdrawAccountService
 import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.auth.presentation.api.AuthCookieWriter
+import com.heymoa.billing.application.AcknowledgeBillingReviewService
 import com.heymoa.billing.application.CancelBillingSetupService
 import com.heymoa.billing.application.CancelBillingSubscriptionService
 import com.heymoa.billing.application.CompleteBillingSetupService
 import com.heymoa.billing.application.CreateBillingSetupService
 import com.heymoa.billing.application.DeleteBillingPaymentMethodService
 import com.heymoa.billing.application.GetBillingPaymentService
+import com.heymoa.billing.application.GetBillingReviewsService
 import com.heymoa.billing.application.GetMyBillingPaymentsService
 import com.heymoa.billing.application.GetMyBillingSetupService
 import com.heymoa.billing.application.GetRecordingUsageService
 import com.heymoa.billing.application.GetWorkspaceBillingService
 import com.heymoa.billing.application.ReceiveBillingCallbackService
 import com.heymoa.billing.application.RequestOperatorRefundService
+import com.heymoa.billing.application.ResolveChargeAttemptService
+import com.heymoa.billing.application.ResolveRefundService
 import com.heymoa.billing.application.ResumeBillingSubscriptionService
 import com.heymoa.common.presentation.api.ApiLocaleResolver
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
@@ -261,6 +265,10 @@ import tools.jackson.databind.ObjectMapper
         CancelBillingSubscriptionService::class,
         ResumeBillingSubscriptionService::class,
         RequestOperatorRefundService::class,
+        GetBillingReviewsService::class,
+        ResolveChargeAttemptService::class,
+        ResolveRefundService::class,
+        AcknowledgeBillingReviewService::class,
         GetBillingPaymentService::class,
         GetMyBillingPaymentsService::class,
         DeleteBillingPaymentMethodService::class,

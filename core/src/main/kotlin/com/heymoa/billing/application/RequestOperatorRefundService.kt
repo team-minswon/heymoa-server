@@ -7,6 +7,9 @@ import com.heymoa.billing.application.exception.BillingPaymentNotFoundException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingOperation
+import com.heymoa.billing.domain.BillingOperatorAction
+import com.heymoa.billing.domain.BillingOperatorActionKind
+import com.heymoa.billing.domain.BillingReviewKind
 import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.infra.BillingProperties
@@ -30,6 +33,7 @@ class RequestOperatorRefundService(
     private val subscriptions: SubscriptionRepository,
     private val attempts: PaymentAttemptRepository,
     private val refunds: RefundRepository,
+    private val operatorActions: BillingOperatorActionHandler,
     private val properties: BillingProperties,
     private val clock: Clock,
 ) {
@@ -83,6 +87,19 @@ class RequestOperatorRefundService(
             fingerprint,
             requireNotNull(refund.id),
         )
+        // 운영 명령 감사 기록(APP-1576). 같은 키가 다른 운영 명령에 쓰였으면 409
+        val audit = BillingOperatorAction(
+            command.operatorUserId,
+            BillingOperatorActionKind.REQUEST_REFUND,
+            BillingReviewKind.ATTEMPT,
+            command.paymentAttemptId,
+            root.workspaceId,
+            subscriptionId,
+            command.reason,
+            null,
+            command.requestKey,
+        )
+        operatorActions.replay(audit) ?: operatorActions.record(audit)
         return requestedOf(refund)
     }
 

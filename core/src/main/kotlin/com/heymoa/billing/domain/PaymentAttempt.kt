@@ -127,6 +127,14 @@ class PaymentAttempt private constructor(
         requiresManualReview = false
     }
 
+    /** 운영자가 PG 화면에서 확인한 결과와 이 확정 상태가 같아 수동 확인을 끝낸다(APP-1576). 확정된 시도에만 부른다. */
+    fun confirmByOperator() {
+        check(status == AttemptStatus.SUCCEEDED || status == AttemptStatus.FAILED) {
+            "확정되지 않은 시도의 수동 확인은 운영자가 끝낼 수 없습니다: status=$status, attemptId=$id"
+        }
+        requiresManualReview = false
+    }
+
     /**
      * 승인은 확정됐지만 권한으로 바꾸지 못한다(청구 중단이 먼저 커밋됐다). 승인 사실은 그대로 두고 까닭만 남긴다 — 돈은 같은 결과 TX 가 만든
      * 보상 환불(COMPENSATION)이 돌려주므로 수동 확인을 세우지 않는다.

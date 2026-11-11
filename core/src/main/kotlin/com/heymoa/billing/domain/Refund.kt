@@ -111,6 +111,17 @@ class Refund private constructor(
         if (code != null) errorCode = code
     }
 
+    /**
+     * 운영자가 PG 화면에서 확인한 결과와 이 확정 상태가 같아 수동 확인을 끝낸다(APP-1576). 거절(FAILED)을 끝내면 효과 슬롯 밖이라 같은 승인에
+     * 환불을 다시 걸 수 있다.
+     */
+    fun confirmByOperator() {
+        check(status == RefundStatus.SUCCEEDED || status == RefundStatus.FAILED) {
+            "확정되지 않은 환불의 수동 확인은 운영자가 끝낼 수 없습니다: status=$status, refundId=$id"
+        }
+        requiresManualReview = false
+    }
+
     private fun release() {
         nextAttemptAt = null
         leaseUntil = null

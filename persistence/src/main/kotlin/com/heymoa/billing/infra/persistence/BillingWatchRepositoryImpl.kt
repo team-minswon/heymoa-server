@@ -1,9 +1,12 @@
 package com.heymoa.billing.infra.persistence
 
+import com.heymoa.billing.application.BillingReview
 import com.heymoa.billing.application.BillingWatchCounts
 import com.heymoa.billing.application.BillingWatchRepository
+import com.heymoa.billing.domain.BillingReviewKind
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
+import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
 
@@ -11,6 +14,8 @@ import java.time.Instant
  * 결제 이상 감시의 집계(APP-1575). 한 번의 질의에 스칼라 부분 질의를 모은다. 밀린 일·수동 확인은 각 표의 부분 인덱스(due·lease·unsettled,
  * V20261111_2300 의 감시 인덱스)를 탄다. 불변식 감사의 승인 쪽은 효과 슬롯 부분 인덱스를, cycle·구독·환불 쪽과 상품 버전 종료는 상태로 거르는
  * 순차 읽기다 — 그 표들은 거래·공간 수만큼만 자라고 빈 표에서는 비용이 없다(EXPLAIN ANALYZE 0.06ms, 빈 DB).
+ *
+ * 수동 확인 대기 다섯의 조건은 [REVIEWS] 한 곳이다(APP-1576) — 감시 건수와 운영자 목록이 같은 질의를 읽어 두 벌로 갈라지지 않는다.
  */
 @Repository
 class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) : BillingWatchRepository {
@@ -47,8 +52,63 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
         },
     )
 
+    override fun findReviews(): List<BillingReview> =
+        jdbc.query("SELECT * FROM ($REVIEWS) r ORDER BY created_at, id", emptyMap<String, Any>()) { rs, _ ->
+            review(rs)
+        }
+
+    override fun findReview(kind: BillingReviewKind, id: String): BillingReview? = jdbc.query(
+        "SELECT * FROM ($REVIEWS) r WHERE kind = :kind AND id = :id",
+        mapOf("kind" to kind.name, "id" to id),
+    ) { rs, _ -> review(rs) }.singleOrNull()
+
+    private fun review(rs: ResultSet) = BillingReview(
+        kind = BillingReviewKind.valueOf(rs.getString("kind")),
+        id = rs.getString("id"),
+        workspaceId = rs.getString("workspace_id"),
+        subscriptionId = rs.getString("subscription_id"),
+        orderId = rs.getString("order_id"),
+        amountKrw = rs.getLong("amount_krw").takeUnless { rs.wasNull() },
+        status = rs.getString("status"),
+        reason = rs.getString("reason"),
+        createdAt = rs.getTimestamp("created_at").toInstant(),
+    )
+
     private companion object {
+        /** 「확인함」 감사 줄이 있는 대상은 뺀다(회복 불가 등록·격리 거래·키 삭제만 받는다). */
+        fun notAcknowledged(kind: BillingReviewKind, idColumn: String) =
+            "NOT EXISTS (SELECT 1 FROM billing_operator_actions o WHERE o.target_kind = '${kind.name}' " +
+                "AND o.target_id = $idColumn AND o.action = 'ACKNOWLEDGE')"
+
+        val REVIEWS = """
+            SELECT 'ATTEMPT' AS kind, a.id, s.workspace_id, a.subscription_id, a.order_id, a.amount_krw, a.status,
+                   a.error_code AS reason, a.created_at
+              FROM billing_payment_attempts a LEFT JOIN billing_subscriptions s ON s.id = a.subscription_id
+             WHERE a.requires_manual_review
+            UNION ALL
+            SELECT 'REFUND', r.id, s.workspace_id, r.subscription_id, pa.order_id, r.amount_krw, r.status, r.error_code,
+                   r.created_at
+              FROM billing_refunds r LEFT JOIN billing_subscriptions s ON s.id = r.subscription_id
+              LEFT JOIN billing_payment_attempts pa ON pa.id = r.payment_attempt_id
+             WHERE r.requires_manual_review
+            UNION ALL
+            SELECT 'SETUP', st.id, s.workspace_id, st.subscription_id, NULL, st.amount_krw, st.status, st.failure_code,
+                   st.created_at
+              FROM billing_setups st LEFT JOIN billing_subscriptions s ON s.id = st.subscription_id
+             WHERE st.status = 'ISSUE_UNRECOVERABLE' AND ${notAcknowledged(BillingReviewKind.SETUP, "st.id")}
+            UNION ALL
+            SELECT 'REMOTE_TRANSACTION', t.id, s.workspace_id, t.matched_subscription_id, t.order_id, t.amount, t.status,
+                   coalesce(t.apply_code, t.reason), t.created_at
+              FROM billing_remote_transactions t LEFT JOIN billing_subscriptions s ON s.id = t.matched_subscription_id
+             WHERE t.status = 'QUARANTINED' AND ${notAcknowledged(BillingReviewKind.REMOTE_TRANSACTION, "t.id")}
+            UNION ALL
+            SELECT 'KEY_DELETION', m.id, s.workspace_id, m.subscription_id, NULL, NULL, m.status, NULL, m.created_at
+              FROM billing_payment_methods m LEFT JOIN billing_subscriptions s ON s.id = m.subscription_id
+             WHERE m.key_deletion_manual_review AND ${notAcknowledged(BillingReviewKind.KEY_DELETION, "m.id")}
+        """.trimIndent()
+
         val SQL = """
+            WITH reviews AS ($REVIEWS)
             SELECT
               (SELECT count(*) FROM billing_payment_attempts
                 WHERE (status IN ('PENDING', 'UNKNOWN') AND next_attempt_at < :stale)
@@ -60,11 +120,11 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
                 WHERE (status = 'ISSUING' AND lease_until IS NULL AND next_attempt_at < :stale)
                    OR (status = 'ISSUE_UNKNOWN' AND next_attempt_at < :stale AND (lease_until IS NULL OR lease_until < :stale))
                    OR (status IN ('ISSUING', 'ISSUE_UNKNOWN') AND lease_until < :stale)) AS stalled_setups,
-              (SELECT count(*) FROM billing_payment_attempts WHERE requires_manual_review) AS review_attempts,
-              (SELECT count(*) FROM billing_refunds WHERE requires_manual_review) AS review_refunds,
-              (SELECT count(*) FROM billing_setups WHERE status = 'ISSUE_UNRECOVERABLE') AS unrecoverable_setups,
-              (SELECT count(*) FROM billing_remote_transactions WHERE status = 'QUARANTINED') AS quarantined_transactions,
-              (SELECT count(*) FROM billing_payment_methods WHERE key_deletion_manual_review) AS key_deletion_reviews,
+              (SELECT count(*) FROM reviews WHERE kind = 'ATTEMPT') AS review_attempts,
+              (SELECT count(*) FROM reviews WHERE kind = 'REFUND') AS review_refunds,
+              (SELECT count(*) FROM reviews WHERE kind = 'SETUP') AS unrecoverable_setups,
+              (SELECT count(*) FROM reviews WHERE kind = 'REMOTE_TRANSACTION') AS quarantined_transactions,
+              (SELECT count(*) FROM reviews WHERE kind = 'KEY_DELETION') AS key_deletion_reviews,
               (SELECT count(*) FROM billing_payment_attempts a
                 WHERE a.status = 'SUCCEEDED' AND NOT a.requires_manual_review
                   AND NOT EXISTS (SELECT 1 FROM billing_entitlement_grants g WHERE g.source_payment_attempt_id = a.id)
