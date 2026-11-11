@@ -82,12 +82,13 @@ class TranscriptionAcceptanceTest(
     }
 
     /**
-     * 녹음 사용량(APP-1562)이 실제 전사 경로(REST 시작 → STOMP 음성 → stop 봉인 → 완료)로 잡히고 풀리는가. 포트를 직접 부르는
+     * 녹음 사용량(APP-1562)이 실제 전사 경로(REST 시작 → STOMP 음성 → stop 봉인 → 완료)로 열리고 정산되는가. `reservedSamples` 는 예약
+     * 수량이 아니라 열린 녹음 수라 녹음 중에는 0 보다 크고 끝나면 0 이다. 포트를 직접 부르는
      * `RecordingUsageHandlerIT` 가 못 보는 연결이다(codex 리뷰 2회차 12번). 시험 프로필은 S3 적재가 꺼져 오디오 행이 없으므로 봉인 길이는
      * 0 이다 — 길이 계산은 `RecordingUsageHandlerIT`·`RecordingUsageCloseHandlerIT` 가 본다.
      */
     @Test
-    fun `집행 공간에서 전사를 시작하면 예약이 잡히고 stop 으로 끝내면 봉인 길이로 정산하고 예약이 풀린다`() {
+    fun `집행 공간에서 전사를 시작하면 녹음 중으로 보이고 stop 으로 끝내면 봉인 길이로 정산하고 녹음 중 표시가 사라진다`() {
         val 공간 = 결제.결제_집행_공간을_만든다()
         val 사용자 = 결제.구성원을_만든다(공간, WorkspaceMemberRole.MEMBER)
         val 노트ID = 노트.노트를_만든다(사용자, 노트.프로젝트를_만든다(공간, "출시"), "주간 회의")

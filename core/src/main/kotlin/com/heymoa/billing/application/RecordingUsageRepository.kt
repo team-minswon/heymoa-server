@@ -29,6 +29,9 @@ interface RecordingUsageRepository {
 
     fun saveSession(session: UsageSession): UsageSession
 
-    /** 공간에 아직 닫히지 않은(RESERVED) 사용 기록이 있는가 — 녹음이 진행 중이다. 잠그지 않는다. */
-    fun existsOpenSessionByWorkspaceId(workspaceId: String): Boolean
+    /**
+     * 공간에 아직 닫히지 않은(READY·ACTIVE) 전사 세션이 몇 개인가 — 녹음이 진행 중이다. 사용 기록이 아니라 녹음 본체의 세션 상태를 본다:
+     * 세션을 닫는 모든 경로(완료·중단·만료·워치독·삭제)가 이미 그 상태를 바꾸므로 열림 표시를 따로 풀 길이 없다. 잠그지 않는다.
+     */
+    fun countOpenRecordingsByWorkspaceId(workspaceId: String): Long
 }

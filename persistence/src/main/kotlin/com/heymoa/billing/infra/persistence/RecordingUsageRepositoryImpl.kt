@@ -4,7 +4,6 @@ import com.heymoa.billing.application.RecordingUsageRepository
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.UsagePeriod
 import com.heymoa.billing.domain.UsageSession
-import com.heymoa.billing.domain.UsageSessionStatus
 import io.hypersistence.tsid.TSID
 import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType
@@ -32,8 +31,6 @@ interface UsageSessionJpaRepository : JpaRepository<UsageSessionEntity, String> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from UsageSessionEntity s where s.sessionId = :sessionId")
     fun findByIdForUpdate(@Param("sessionId") sessionId: String): UsageSessionEntity?
-
-    fun existsByWorkspaceIdAndStatus(workspaceId: String, status: UsageSessionStatus): Boolean
 }
 
 /**
@@ -82,9 +79,9 @@ class RecordingUsageRepositoryImpl(
         jdbcTemplate.update(
             """
             insert into billing_usage_periods (
-                id, subscription_id, grant_id, allowance_samples, used_samples, reserved_samples, created_at, updated_at
+                id, subscription_id, grant_id, allowance_samples, used_samples, created_at, updated_at
             )
-            values (?, ?, ?, ?::bigint, 0, 0, now(), now())
+            values (?, ?, ?, ?::bigint, 0, now(), now())
             on conflict (grant_id) do nothing
             """.trimIndent(),
             TSID.Factory.getTsid().toString(),
@@ -118,6 +115,17 @@ class RecordingUsageRepositoryImpl(
         return sessions.saveAndFlush(entity).toDomain()
     }
 
-    override fun existsOpenSessionByWorkspaceId(workspaceId: String): Boolean =
-        sessions.existsByWorkspaceIdAndStatus(workspaceId, UsageSessionStatus.RESERVED)
+    // 열린 세션은 노트당 하나(uk_transcription_sessions_note_open 부분 인덱스)라 전 공간을 합쳐도 동시 녹음 수만큼이다
+    override fun countOpenRecordingsByWorkspaceId(workspaceId: String): Long = requireNotNull(
+        jdbcTemplate.queryForObject(
+            """
+            select count(*) from transcription_sessions s
+            join notes n on n.id = s.note_id
+            join projects p on p.id = n.project_id
+            where p.workspace_id = ? and s.status in ('READY', 'ACTIVE')
+            """.trimIndent(),
+            Long::class.java,
+            workspaceId,
+        ),
+    )
 }

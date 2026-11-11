@@ -173,7 +173,7 @@ class GetWorkspaceBillingService(
         val paidAt = currentPayment?.completedAt
         if (paidAt != null && now < paidAt + properties.refund.window &&
             refunds.findEffectSlotByAttemptId(requireNotNull(currentPayment.id)) == null &&
-            !usage.existsOpenSessionByWorkspaceId(root.workspaceId)
+            usage.countOpenRecordingsByWorkspaceId(root.workspaceId) == 0L
         ) {
             add(BillingAction.REQUEST_REFUND)
         }

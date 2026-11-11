@@ -12,7 +12,7 @@ data class LockedNoteSession(val note: Note, val session: TranscriptionSession)
  *
  * | 진입점 | 잠금 전(트랜잭션 밖) | 잠금 구간 |
  * |---|---|---|
- * | `StartTranscriptionSessionService` (시작) | S3 정합 `reconcileStreamlessSession`, 사용량 준비 `RecordingUsagePort.prepare`(집행 공간만, workspace → billing root 짧은 트랜잭션) | 노트 → 열린 세션 → 사용량 기간 → 사용 기록 |
+ * | `StartTranscriptionSessionService` (시작) | S3 정합 `reconcileStreamlessSession`, 사용량 준비 `RecordingUsagePort.prepare`(집행 공간만, workspace → billing root 짧은 트랜잭션) | 노트 → 열린 세션 (사용량 기간·사용 기록은 잠그지 않는다 — 읽고 기록 행만 넣는다) |
  * | `analysis.EndMeetingService` (종료) | S3 정합 `reconcileStreamlessSession` | 노트 → 열린 세션 |
  * | `analysis.AutoEndPausedMeetingService` (자동 종료, APP-1316) | 후속 행 후보 조회(잠금 없음) | 노트 → 후속 행 → 열린 세션 |
  * | `TranscriptionSessionLifecycleHandler` (부착·봉인·재봉인·완료·중단) | 세션의 노트 id 읽기 | 노트 → 세션 |
@@ -23,7 +23,7 @@ data class LockedNoteSession(val note: Note, val session: TranscriptionSession)
  * `analysis.EndMeetingHandler` 로 함께 부른다(PAUSED 노트라 자동 종료에는 S3 정합이 필요 없다). 진입점 선언은 `BoundaryRuleTest` 의
  * `MEETING_LIFECYCLE_ENTRYPOINTS` 가 정본이다.
  *
- * 녹음 사용량(APP-1562)은 봉인·닫힘·시작이 노트 → 세션을 쥔 채 billing 의 기간 잔고 → 사용 기록 순으로 잠근다(`RecordingUsagePort`).
+ * 녹음 사용량(APP-1562)은 봉인·닫힘·삭제가 노트 → 세션을 쥔 채 billing 의 기간 잔고 → 사용 기록 순으로 잠근다(`RecordingUsagePort`). 시작은 잠그지 않는다.
  * subscription 행은 잠그지 않는다. workspace 잠금이 필요한 root 생성만 시작의 잠금 전 단계(`prepare`)에서 한다 — 노트 잠금 아래에서 workspace 를
  * 잠그면 공간 삭제(workspace → 노트)와 순서가 엇갈린다.
  *

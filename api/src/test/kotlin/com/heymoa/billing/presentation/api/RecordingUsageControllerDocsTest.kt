@@ -45,8 +45,8 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
                 unlimited = false,
                 allowanceSamples = ALLOWANCE,
                 usedSamples = USED,
-                reservedSamples = RESERVED,
-                remainingSamples = ALLOWANCE - USED - RESERVED,
+                reservedSamples = OPEN_RECORDINGS,
+                remainingSamples = ALLOWANCE - USED,
             )
 
         mockMvc.perform(
@@ -58,7 +58,7 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.periodKind").value("FREE"))
             .andExpect(jsonPath("$.data.usedMinutes").value(45))
-            .andExpect(jsonPath("$.data.remainingMinutes").value(1_725))
+            .andExpect(jsonPath("$.data.remainingMinutes").value(1_755))
             .andDo(
                 document(
                     identifier = "getRecordingUsage_Success",
@@ -88,15 +88,20 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
                                     .docsField(JsonFieldType.NUMBER, nullable = true, example = 16_000),
                                 samples("allowanceSamples", "이번 기간 제공량. 무제한이면 null", ALLOWANCE),
                                 samples("usedSamples", "봉인된 실제 녹음 길이의 합. 제공량을 넘을 수 있다", USED),
-                                samples("reservedSamples", "진행 중인 녹음이 시작할 때 잡아 둔 예약의 합", RESERVED),
+                                fieldWithPath("data.reservedSamples")
+                                    .description(
+                                        "이 공간의 진행 중인(아직 닫히지 않은) 녹음 수. 0 보다 크면 끝난 뒤 usedSamples 에 반영될 녹음이 " +
+                                            "있다. 이름은 예전 예약 수량에서 왔고 샘플 수가 아니다",
+                                    )
+                                    .docsField(JsonFieldType.NUMBER, nullable = true, example = OPEN_RECORDINGS),
                                 samples(
                                     "remainingSamples",
                                     "새 녹음에 쓸 수 있는 잔여(0 이상). 무제한이면 null",
-                                    ALLOWANCE - USED - RESERVED,
+                                    ALLOWANCE - USED,
                                 ),
                                 minutes("allowanceMinutes", "제공량의 분 환산(내림, 표시용)", 1_800),
                                 minutes("usedMinutes", "사용량의 분 환산(내림, 표시용)", 45),
-                                minutes("remainingMinutes", "잔여의 분 환산(내림, 표시용)", 1_725),
+                                minutes("remainingMinutes", "잔여의 분 환산(내림, 표시용)", 1_755),
                             ).toTypedArray(),
                         ),
                     ),
@@ -148,7 +153,7 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
         private const val PER_MINUTE = 16_000L * 60
         private const val ALLOWANCE = 1_800 * PER_MINUTE
         private const val USED = 45 * PER_MINUTE
-        private const val RESERVED = 30 * PER_MINUTE
+        private const val OPEN_RECORDINGS = 1L
         private val PERIOD_START: Instant = Instant.parse("2026-10-31T15:00:00Z")
         private val PERIOD_END: Instant = Instant.parse("2026-11-30T15:00:00Z")
     }

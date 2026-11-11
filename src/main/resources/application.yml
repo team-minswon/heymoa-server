@@ -289,9 +289,6 @@ billing:
     merchant-id: ${BILLING_TOSS_MERCHANT_ID:}
     mode: ${BILLING_TOSS_MODE:TEST}
     test-code: ${BILLING_TOSS_TEST_CODE:}
-  # 녹음 사용량(APP-1562). 새 녹음이 시작할 때 잔여 안에서 잡는 예약. 집행 공간에서만 쓴다
-  usage:
-    session-reserve: ${BILLING_USAGE_SESSION_RESERVE:30m}
   # 빌링키·authKey 암호화(AES-GCM)와 지문(HMAC). 비어 있으면 결제를 쓰는 순간 실패한다(집행 공간이 없으면 부르지 않는다)
   secret:
     key: ${BILLING_SECRET_KEY:}

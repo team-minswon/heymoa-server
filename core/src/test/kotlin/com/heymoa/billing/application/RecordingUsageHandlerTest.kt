@@ -25,10 +25,8 @@ class RecordingUsageHandlerTest :
             mockk(),
         )
 
-        it("봉인 정산·예약 해제·준비·삭제 판정이 저장소와 프로젝트를 조회하지 않는다") {
-            handler.settle("S", "P", 1_000, closed = false)
-            handler.settle("S", "P", 1_000, closed = true)
-            handler.release("S")
+        it("봉인 정산·준비·삭제 판정이 저장소와 프로젝트를 조회하지 않는다") {
+            handler.settle("S", "P", 1_000)
             handler.prepare("W", java.time.Instant.EPOCH) shouldBe null
             handler.tracksUsage() shouldBe false
             handler.hasUsage("S") shouldBe false

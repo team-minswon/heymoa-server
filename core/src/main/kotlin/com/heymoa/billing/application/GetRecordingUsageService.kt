@@ -44,7 +44,8 @@ class GetRecordingUsageService(
             RecordingSamples.ofMillis(properties.free.recordingAllowanceMinutes * MS_PER_MINUTE)
         }
         val used = period?.usedSamples ?: 0
-        val reserved = period?.reservedSamples ?: 0
+        // 계약 필드 이름은 예약 시절 그대로다. 수량을 잡지 않으므로 「아직 used 에 반영되지 않은 녹음이 있다」는 표시로 열린 녹음 수를 싣는다
+        val openRecordings = usage.countOpenRecordingsByWorkspaceId(workspaceId)
         return RecordingUsageResult(
             workspaceId = workspaceId,
             enforced = true,
@@ -53,8 +54,8 @@ class GetRecordingUsageService(
             unlimited = allowance == null,
             allowanceSamples = allowance,
             usedSamples = used,
-            reservedSamples = reserved,
-            remainingSamples = allowance?.let { (it - used - reserved).coerceAtLeast(0) },
+            reservedSamples = openRecordings,
+            remainingSamples = allowance?.let { (it - used).coerceAtLeast(0) },
         )
     }
 

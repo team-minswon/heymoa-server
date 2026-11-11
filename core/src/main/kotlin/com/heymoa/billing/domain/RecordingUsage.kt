@@ -38,7 +38,7 @@ object RecordingSamples {
 
 /**
  * 한 권한(grant) 기간의 녹음 잔고(`billing_usage_periods`). 첫 시작이 지연 생성한다(grant 당 하나). [allowanceSamples] 가 null 이면 무제한이라
- * 예약을 잡지 않고 사용 합계만 센다(표시용). [usedSamples] 는 봉인된 실제 길이의 합이라 [allowanceSamples] 를 넘을 수 있다 — 진행 중인 회의는
+ * 한도를 보지 않고 사용 합계만 센다(표시용). [usedSamples] 는 봉인된 실제 길이의 합이라 [allowanceSamples] 를 넘을 수 있다 — 진행 중인 회의는
  * 끝까지 녹음하고(시작할 때만 검사한다) 오디오는 이미 영속됐으므로 사실로 남긴다.
  */
 class UsagePeriod private constructor(
@@ -47,42 +47,35 @@ class UsagePeriod private constructor(
     val grantId: String,
     val allowanceSamples: Long?,
     usedSamples: Long,
-    reservedSamples: Long,
 ) {
     var usedSamples: Long = usedSamples
         private set
-    var reservedSamples: Long = reservedSamples
-        private set
 
     init {
-        require((allowanceSamples ?: 0) >= 0 && usedSamples >= 0 && reservedSamples >= 0)
+        require((allowanceSamples ?: 0) >= 0 && usedSamples >= 0)
     }
 
     val unlimited: Boolean get() = allowanceSamples == null
 
     /** 무제한이면 null 이다. */
     val remainingSamples: Long?
-        get() = allowanceSamples?.let { (it - usedSamples - reservedSamples).coerceAtLeast(0) }
+        get() = allowanceSamples?.let { (it - usedSamples).coerceAtLeast(0) }
 
-    /** 잔여 안에서 [upTo] 까지 잡는다. 잡은 양을 돌려주고, 잔여가 0 이면 0 이다. 잠근 행에서만 부른다. 무제한 기간은 예약하지 않는다. */
-    fun reserve(upTo: Long): Long {
-        require(upTo > 0)
-        val remaining = checkNotNull(remainingSamples) { "무제한 기간은 예약하지 않습니다: usagePeriodId=$id" }
-        val reserved = minOf(remaining, upTo)
-        reservedSamples += reserved
-        return reserved
-    }
+    /**
+     * 새 녹음을 시작해도 되는가 — 무제한이거나 봉인된 사용이 제공량 미만이다. 진행 중인 녹음은 세지 않는다: 한도 직전에 동시에 시작한 녹음은
+     * 모두 통과하고 끝난 뒤 실제 길이가 각자 더해진다. 진행 중 회의를 끝까지 녹음하는 정책이 이미 한도 초과를 허용하므로 막을 기준이 없다.
+     */
+    val admitsNewRecording: Boolean get() = allowanceSamples == null || usedSamples < allowanceSamples
 
-    /** 세션 정산을 옮긴다 — 실제 길이의 차분을 더하고 그 세션의 남은 예약을 푼다. */
-    fun apply(settlement: UsageSettlement) {
-        usedSamples += settlement.countedDelta
-        reservedSamples -= settlement.releasedSamples
-        check(reservedSamples >= 0) { "예약 합계가 음수가 됩니다: usagePeriodId=$id" }
+    /** 세션 정산이 센 차분([UsageSession.settle])을 더한다. */
+    fun add(countedDelta: Long) {
+        require(countedDelta >= 0)
+        usedSamples += countedDelta
     }
 
     companion object {
         fun open(subscriptionId: String, grantId: String, allowanceSamples: Long?): UsagePeriod =
-            UsagePeriod(null, subscriptionId, grantId, allowanceSamples, 0, 0)
+            UsagePeriod(null, subscriptionId, grantId, allowanceSamples, 0)
 
         fun restore(
             id: String,
@@ -90,84 +83,46 @@ class UsagePeriod private constructor(
             grantId: String,
             allowanceSamples: Long?,
             usedSamples: Long,
-            reservedSamples: Long,
-        ): UsagePeriod = UsagePeriod(id, subscriptionId, grantId, allowanceSamples, usedSamples, reservedSamples)
+        ): UsagePeriod = UsagePeriod(id, subscriptionId, grantId, allowanceSamples, usedSamples)
     }
 }
 
-enum class UsageSessionStatus { RESERVED, SETTLED, RELEASED }
-
-/** 세션 정산 한 번이 기간 잔고에 옮길 값. 둘 다 0 이면 할 일이 없다(같은 값 재호출). */
-data class UsageSettlement(val countedDelta: Long, val releasedSamples: Long) {
-    val isNoop: Boolean get() = countedDelta == 0L && releasedSamples == 0L
-}
-
 /**
- * 전사 세션 하나의 사용 기록(`billing_usage_sessions`). 원장과 예약을 겸하고 세션 id 가 키다(호출자가 id 를 정한다).
- * [countedSamples] 는 절댓값이고 줄지 않는다 — 같은 값 재호출·재봉인·낡은 호출이 이중 차감을 만들 수 없다. 기간은 시작 때 정해지고 바뀌지 않는다.
+ * 전사 세션 하나의 사용 기록(`billing_usage_sessions`). 세션 id 가 키다(호출자가 id 를 정한다). 기간은 시작 때 정해지고 바뀌지 않는다.
+ * [countedSamples] 는 절댓값이고 줄지 않는다 — 같은 값 재호출·재봉인·재부착 뒤 봉인·낡은 호출이 이중 차감을 만들 수 없다.
  */
 class UsageSession private constructor(
     val sessionId: String,
     val workspaceId: String,
     val usagePeriodId: String,
-    reservedSamples: Long,
     countedSamples: Long,
-    status: UsageSessionStatus,
     val createdAt: Instant?,
 ) {
-    var reservedSamples: Long = reservedSamples
-        private set
     var countedSamples: Long = countedSamples
-        private set
-    var status: UsageSessionStatus = status
         private set
 
     init {
-        require(reservedSamples >= 0 && countedSamples >= 0)
-        require(status == UsageSessionStatus.RESERVED || reservedSamples == 0L)
+        require(countedSamples >= 0)
     }
 
-    /**
-     * 봉인 값 [audioSamples] 로 센다. 늘어난 만큼만 차분이다. 세션이 닫혔으면([closed]) 남은 예약을 모두 푼다. 열린 세션(봉인 뒤 재부착해 이어
-     * 녹음할 수 있다)은 예약을 센 만큼만 줄여 잡아 둔다 — 그래야 기간의 `used + reserved` 가 이 세션 몫을 `max(예약, 실제)` 로 계속 막는다.
-     */
-    fun settle(audioSamples: Long, closed: Boolean): UsageSettlement {
+    /** 봉인 값 [audioSamples] 로 센다. 늘어난 만큼만 차분으로 돌려주고, 같거나 작으면 0 이다. */
+    fun settle(audioSamples: Long): Long {
         require(audioSamples >= 0)
         val delta = (audioSamples - countedSamples).coerceAtLeast(0)
-        val released = if (closed) reservedSamples else minOf(reservedSamples, delta)
         countedSamples += delta
-        reservedSamples -= released
-        if (closed) status = UsageSessionStatus.SETTLED
-        return UsageSettlement(delta, released)
-    }
-
-    /** 오디오 없이 닫힌 세션의 예약을 푼다. 이미 정산됐으면 할 일이 없다. */
-    fun release(): UsageSettlement {
-        if (status != UsageSessionStatus.RESERVED) return UsageSettlement(0, 0)
-        val released = reservedSamples
-        reservedSamples = 0
-        status = UsageSessionStatus.RELEASED
-        return UsageSettlement(0, released)
+        return delta
     }
 
     companion object {
-        fun reserve(
-            sessionId: String,
-            workspaceId: String,
-            usagePeriodId: String,
-            reservedSamples: Long,
-        ): UsageSession =
-            UsageSession(sessionId, workspaceId, usagePeriodId, reservedSamples, 0, UsageSessionStatus.RESERVED, null)
+        fun open(sessionId: String, workspaceId: String, usagePeriodId: String): UsageSession =
+            UsageSession(sessionId, workspaceId, usagePeriodId, 0, null)
 
         fun restore(
             sessionId: String,
             workspaceId: String,
             usagePeriodId: String,
-            reservedSamples: Long,
             countedSamples: Long,
-            status: UsageSessionStatus,
             createdAt: Instant,
-        ): UsageSession =
-            UsageSession(sessionId, workspaceId, usagePeriodId, reservedSamples, countedSamples, status, createdAt)
+        ): UsageSession = UsageSession(sessionId, workspaceId, usagePeriodId, countedSamples, createdAt)
     }
 }

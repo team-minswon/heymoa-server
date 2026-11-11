@@ -143,8 +143,8 @@ class StartTranscriptionSessionService(
             }
             throw e
         }
-        // 새 세션만 예약한다(재사용은 위에서 돌아갔다). 잔여가 없으면 던져 세션 INSERT 도 롤백된다
-        usageTarget?.let { recordingUsage.reserve(requireNotNull(saved.id), it) }
+        // 새 세션만 사용 기록을 연다(재사용은 위에서 돌아갔다). 봉인된 사용이 제공량 이상이면 던져 세션 INSERT 도 롤백된다
+        usageTarget?.let { recordingUsage.open(requireNotNull(saved.id), it) }
         // 새 세션을 만드는 이 한 경로만 「녹음 시작」이다 — 열린 세션 재사용(200)·재개도 새 세션이면 여기를 지나지만
         // 조건부 UPDATE 가 사용자당 정확히 한 번만 true 로 만든다. 노트 잠금 → 세션 → 사용자 행 순이고 같은 트랜잭션이라
         // 위 INSERT 가 롤백되면 표식도 롤백된다. 세션 생성이지 마이크 부착이 아니다: 생성 뒤 부착 전에 이탈해도 표식은 남는다

@@ -4,7 +4,6 @@ import com.heymoa.billing.application.exception.RecordingQuotaExceededException
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.FreeMonth
 import com.heymoa.billing.domain.GrantSourceKind
-import com.heymoa.billing.domain.RecordingSamples
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.UsagePeriod
 import com.heymoa.billing.domain.UsageSession
@@ -21,8 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
 /**
- * [RecordingUsagePort] 의 구현(APP-1562). 잠금은 **기간 잔고 → 세션 기록**이고 subscription 행은 잠그지 않는다.
- * 전사 쪽은 노트 → 세션을 쥔 채 [reserve]·[settle]·[release] 를 부르고, [prepare] 만 잠금 밖의 짧은 트랜잭션들이다.
+ * [RecordingUsagePort] 의 구현(APP-1562). 정산의 잠금은 **기간 잔고 → 세션 기록**이고 subscription 행은 잠그지 않는다. 시작([open])은
+ * 아무것도 잠그지 않는다. 전사 쪽은 노트 → 세션을 쥔 채 [open]·[settle] 을 부르고, [prepare] 만 잠금 밖의 짧은 트랜잭션들이다.
  */
 @Component
 class RecordingUsageHandler(
@@ -62,50 +61,41 @@ class RecordingUsageHandler(
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    override fun reserve(sessionId: String, target: RecordingUsageTarget) {
-        val period = requireNotNull(usage.findPeriodByIdForUpdate(target.usagePeriodId)) {
+    override fun open(sessionId: String, target: RecordingUsageTarget) {
+        // 잔고 행을 잠그지 않는다 — 봉인된 사용만 보고 수량을 잡지 않으므로 동시 시작끼리 줄 세울 것이 없다
+        val period = requireNotNull(usage.findPeriodByGrantId(target.grantId)) {
             "기간 잔고가 없습니다: usagePeriodId=${target.usagePeriodId}"
         }
-        // 무제한(PAID) 기간은 한도를 보지 않는다. 기록 행만 넣어 봉인 때 사용 합계(표시용)를 센다
-        val reserved = if (period.unlimited) {
-            0L
-        } else {
-            period.reserve(RecordingSamples.ofMillis(properties.usage.sessionReserve.toMillis()))
-                .also { if (it == 0L) throw RecordingQuotaExceededException() }
-                .also { usage.savePeriod(period) }
-        }
-        usage.saveSession(UsageSession.reserve(sessionId, target.workspaceId, target.usagePeriodId, reserved))
+        if (!period.admitsNewRecording) throw RecordingQuotaExceededException()
+        usage.saveSession(UsageSession.open(sessionId, target.workspaceId, target.usagePeriodId))
         log.info(
-            "녹음 사용량 예약 완료: sessionId={}, workspaceId={}, usagePeriodId={}, reservedSamples={}, remainingSamples={}",
+            "녹음 사용 기록 시작 완료: sessionId={}, workspaceId={}, usagePeriodId={}, remainingSamples={}",
             sessionId,
             target.workspaceId,
             target.usagePeriodId,
-            reserved,
             period.remainingSamples,
         )
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    override fun settle(sessionId: String, projectId: String, audioSamples: Long, closed: Boolean) {
+    override fun settle(sessionId: String, projectId: String, audioSamples: Long) {
         // 집행 목록이 비면(운영 기본) 사용량 표에 닿지 않는다. 비어 있지 않으면 세션만으로는 공간을 몰라 기록 행을 찾아본다
         if (properties.enforcedWorkspaceIds.isEmpty()) return
-        val periodId = usage.findUsagePeriodIdOfSession(sessionId) ?: return skipUnreserved(sessionId, projectId)
-        val (period, session) = lock(periodId, sessionId)
-        val statusBefore = session.status
-        val settlement = session.settle(audioSamples, closed)
-        if (settlement.isNoop && session.status == statusBefore) return
-        period.apply(settlement)
+        val periodId = usage.findUsagePeriodIdOfSession(sessionId) ?: return skipUntracked(sessionId, projectId)
+        // 기간 → 기록 순으로 잠근다. 같은 기간의 다른 세션 정산과 used 를 덮어쓰지 않게
+        val period = requireNotNull(usage.findPeriodByIdForUpdate(periodId)) { "기간 잔고가 없습니다: usagePeriodId=$periodId" }
+        val session = requireNotNull(usage.findSessionForUpdate(sessionId)) { "사용 기록이 없습니다: sessionId=$sessionId" }
+        val delta = session.settle(audioSamples)
+        if (delta == 0L) return
+        period.add(delta)
         usage.savePeriod(period)
         usage.saveSession(session)
         log.info(
-            "녹음 사용량 정산 완료: sessionId={}, usagePeriodId={}, closed={}, countedSamples={}, countedDelta={}, " +
-                "releasedSamples={}",
+            "녹음 사용량 정산 완료: sessionId={}, usagePeriodId={}, countedSamples={}, countedDelta={}",
             sessionId,
             periodId,
-            closed,
             session.countedSamples,
-            settlement.countedDelta,
-            settlement.releasedSamples,
+            delta,
         )
     }
 
@@ -114,38 +104,12 @@ class RecordingUsageHandler(
     override fun hasUsage(sessionId: String): Boolean =
         tracksUsage() && usage.findUsagePeriodIdOfSession(sessionId) != null
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    override fun release(sessionId: String) {
-        if (properties.enforcedWorkspaceIds.isEmpty()) return
-        val periodId = usage.findUsagePeriodIdOfSession(sessionId) ?: return
-        val (period, session) = lock(periodId, sessionId)
-        val statusBefore = session.status
-        val settlement = session.release()
-        // 무제한 기간은 예약이 0 이라 풀 양이 없어도 RELEASED 로 닫아야 한다 — 안 닫으면 녹음 중으로 남는다
-        if (settlement.isNoop && session.status == statusBefore) return
-        period.apply(settlement)
-        usage.savePeriod(period)
-        usage.saveSession(session)
-        log.info(
-            "녹음 사용량 예약 해제 완료: sessionId={}, usagePeriodId={}, releasedSamples={}",
-            sessionId,
-            periodId,
-            settlement.releasedSamples,
-        )
-    }
-
-    private fun lock(periodId: String, sessionId: String): Pair<UsagePeriod, UsageSession> {
-        val period = requireNotNull(usage.findPeriodByIdForUpdate(periodId)) { "기간 잔고가 없습니다: usagePeriodId=$periodId" }
-        val session = requireNotNull(usage.findSessionForUpdate(sessionId)) { "사용 기록이 없습니다: sessionId=$sessionId" }
-        return period to session
-    }
-
-    /** 집행 공간인데 예약이 없으면 집행 전에 시작한 녹음이다. 과거 사용량을 소급 차감하지 않는다. */
-    private fun skipUnreserved(sessionId: String, projectId: String) {
+    /** 집행 공간인데 사용 기록이 없으면 집행 전에 시작한 녹음이다. 과거 사용량을 소급 차감하지 않는다. */
+    private fun skipUntracked(sessionId: String, projectId: String) {
         val workspaceId = projectReader.findById(projectId)?.workspaceId ?: return
         if (!properties.enforces(workspaceId)) return
         log.info(
-            "녹음 사용량 정산 건너뜀: sessionId={}, workspaceId={}, reason=no_reservation",
+            "녹음 사용량 정산 건너뜀: sessionId={}, workspaceId={}, reason=no_usage_session",
             sessionId,
             workspaceId,
         )

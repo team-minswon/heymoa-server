@@ -38,7 +38,6 @@ data class BillingProperties(
     val claimBatchSize: Int = 10,
     val tick: Tick = Tick(),
     val fake: Fake = Fake(),
-    val usage: Usage = Usage(),
     val refund: Refund = Refund(),
 ) {
     init {
@@ -95,22 +94,12 @@ data class BillingProperties(
     data class Fake(val enabled: Boolean = false, val mutationRetryWindow: Duration? = Duration.ofDays(14))
 
     /**
-     * 사용자 전액 환불을 받는 조건(APP-1559). 결제(승인 완료) 뒤 [window] 안이고, 그 결제 기간의 녹음(봉인된 사용 + 진행 중 예약)이
+     * 사용자 전액 환불을 받는 조건(APP-1559). 결제(승인 완료) 뒤 [window] 안이고, 그 결제 기간의 봉인된 녹음이
      * [maxUsage] 이하일 때만 받는다. **정책 미정** — 잠정 기본 7일·60분.
      */
     data class Refund(val window: Duration = Duration.ofDays(7), val maxUsage: Duration = Duration.ofMinutes(60)) {
         init {
             require(!window.isNegative && !maxUsage.isNegative) { "billing.refund.* 는 음수일 수 없습니다" }
-        }
-    }
-
-    /**
-     * 녹음 사용량(APP-1562). 새 세션은 시작할 때 잔여 안에서 [sessionReserve] 만큼 잡는다(잔여가 적으면 잔여만). 녹음 중 연장은 아직 없어서
-     * 예약보다 길게 녹음해도 끊지 않고 봉인 때 실제 길이를 센다.
-     */
-    data class Usage(val sessionReserve: Duration = Duration.ofMinutes(30)) {
-        init {
-            require(!sessionReserve.isNegative && !sessionReserve.isZero) { "billing.usage.session-reserve 는 양수여야 합니다" }
         }
     }
 }

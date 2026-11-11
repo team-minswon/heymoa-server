@@ -66,20 +66,17 @@ class RecordingUsageHandlerIT(
         seal(sessionId)
         seal(sessionId)
 
-        // 열린 세션의 봉인은 예약을 센 만큼만 줄인다
-        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = THIRTY_MINUTES - FIFTY_SECONDS))
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS))
         record(f, sessionId, objectSeq = 1, attach = false)
         seal(sessionId)
-        assertThat(freePeriod(f))
-            .isEqualTo(Usage(used = 2 * FIFTY_SECONDS, reserved = THIRTY_MINUTES - 2 * FIFTY_SECONDS))
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS))
         lifecycle.complete(sessionId, 1)
-        assertThat(freePeriod(f)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS, reserved = 0))
-        assertThat(session(sessionId))
-            .isEqualTo(SessionRow(counted = 2 * FIFTY_SECONDS, reserved = 0, status = "SETTLED"))
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS))
+        assertThat(countedOf(sessionId)).isEqualTo(2 * FIFTY_SECONDS)
     }
 
     @Test
-    fun `봉인 뒤 완료가 밀려나 재부착해 이어 녹음하는 동안 예약이 유지되고 세션이 닫힐 때 풀린다`() {
+    fun `봉인 뒤 완료가 밀려나 재부착해 이어 녹음해도 늘어난 만큼만 더한다`() {
         val f = enforcedNote()
         val sessionId = startOn(f)
         record(f, sessionId, objectSeq = 0)
@@ -88,59 +85,62 @@ class RecordingUsageHandlerIT(
         lifecycle.attach(f.userId, sessionId, null)
         assertThat(lifecycle.complete(sessionId, 1)).isEqualTo(CompleteResult.SUPERSEDED)
 
-        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = THIRTY_MINUTES - FIFTY_SECONDS))
-        assertThat(session(sessionId).status).isEqualTo("RESERVED")
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS))
 
         record(f, sessionId, objectSeq = 1, attach = false)
         seal(sessionId, epoch = 2)
-        assertThat(freePeriod(f))
-            .isEqualTo(Usage(used = 2 * FIFTY_SECONDS, reserved = THIRTY_MINUTES - 2 * FIFTY_SECONDS))
         lifecycle.complete(sessionId, 2)
-        assertThat(freePeriod(f)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS, reserved = 0))
-        assertThat(session(sessionId).status).isEqualTo("SETTLED")
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS))
+        assertThat(countedOf(sessionId)).isEqualTo(2 * FIFTY_SECONDS)
     }
 
     /**
-     * 두 시작이 실제로 잔고 행 잠금 뒤에 줄 선 것을 DB 로 확인한 뒤 풀어 준다(codex 리뷰 2회차 12번). 순차로 돌면 잠금 대기자가 둘이 안 돼
-     * 검사가 먼저 실패한다.
+     * **의도된 동작이다.** 시작은 봉인된 사용만 보고 수량을 잡지 않으므로 한도 직전에 동시에 시작한 녹음은 둘 다 통과하고, 끝난 뒤 각자의
+     * 실제 길이가 더해져 제공량을 넘는다. 진행 중 회의를 끝까지 녹음하는 정책이 이미 한도 초과를 허용하므로 막을 기준이 없다(예약 제거).
+     * 정산이 잔고 행을 갱신 중(`FOR NO KEY UPDATE` — UPDATE 가 잡는 잠금)이어도 두 시작이 기다리지 않고 끝나는 것으로 시작이 그 행을
+     * 잠그지 않음도 본다. 시작은 사용 기록 INSERT 의 FK 검사(`FOR KEY SHARE`)만 그 행에 건다.
      */
     @Test
-    fun `한도 직전에 다른 노트 둘이 동시에 시작하면 잔여만큼만 예약되고 넘는 쪽은 거절되며 세션이 생기지 않는다`() {
+    fun `한도 직전에 다른 노트 둘이 동시에 시작하면 둘 다 통과하고 끝난 뒤 사용량은 둘의 합이다`() {
         val f = enforcedNote()
         val other = fixtures.note(f.project)
-        leaveRemaining(f, TEN_MINUTES)
+        leaveRemaining(f, TEN_SECONDS)
         val periodId = requireNotNull(usage.prepare(f.workspaceId, clock.instant())).usagePeriodId
         val pool = Executors.newFixedThreadPool(2)
 
-        val results = try {
+        val (first, second) = try {
             requireNotNull(
                 transactionTemplate.execute {
-                    jdbcTemplate.queryForList("select id from billing_usage_periods where id = ? for update", periodId)
-                    val starts = listOf(pool.submit<String> { startOn(f) }, pool.submit<String> { startOn(f, other) })
-                    awaitLockWaiters(jdbcTemplate, backendPid(jdbcTemplate), count = 2)
-                    starts
+                    jdbcTemplate.queryForList(
+                        "select id from billing_usage_periods where id = ? for no key update",
+                        periodId,
+                    )
+                    listOf(pool.submit<String> { startOn(f) }, pool.submit<String> { startOn(f, other) })
+                        .map { it.get(10, TimeUnit.SECONDS) }
                 },
-            ).map { runCatching { it.get(10, TimeUnit.SECONDS) }.recoverCatching { e -> throw e.cause ?: e } }
+            )
         } finally {
             pool.shutdownNow()
         }
 
-        assertThat(results.count { it.isSuccess }).isEqualTo(1)
-        assertThat(results.single { it.isFailure }.exceptionOrNull())
-            .isInstanceOf(RecordingQuotaExceededException::class.java)
-        val period = freePeriod(f)
-        assertThat(period.reserved).isEqualTo(TEN_MINUTES)
-        assertThat(period.reserved + period.used).isEqualTo(allowanceOf(f))
-        assertThat(count("select count(*) from transcription_sessions")).isEqualTo(1)
-        assertThat(count("select count(*) from billing_usage_sessions")).isEqualTo(1)
+        record(f, first, objectSeq = 0)
+        record(f, second, objectSeq = 0, note = other)
+        seal(first)
+        seal(second)
+        lifecycle.complete(first, 1)
+        lifecycle.complete(second, 1)
+
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = allowanceOf(f) - TEN_SECONDS + 2 * FIFTY_SECONDS))
+        assertThat(countedOf(first)).isEqualTo(FIFTY_SECONDS)
+        assertThat(countedOf(second)).isEqualTo(FIFTY_SECONDS)
     }
 
     /**
      * codex 리뷰 2회차 6번. 준비는 노트 잠금 전이라 PAID 기간을 골랐는데, 노트 잠금을 기다리는 사이 PAID 가 회수됐다. 잠근 뒤 다시 확인해
-     * 그 달 FREE 기간으로 준비부터 다시 하고 FREE 한도 안에서 예약한다.
+     * 그 달 FREE 기간으로 준비부터 다시 하고 FREE 기간에 사용 기록을 연다.
      */
     @Test
-    fun `노트 잠금을 기다리는 사이 PAID 가 끝나면 준비를 다시 해 FREE 기간에 예약한다`() {
+    fun `노트 잠금을 기다리는 사이 PAID 가 끝나면 준비를 다시 해 FREE 기간에 사용 기록을 연다`() {
         val f = enforcedNote()
         purchase(f)
         var started: String? = null
@@ -158,28 +158,8 @@ class RecordingUsageHandlerIT(
             },
         )
 
-        assertThat(freePeriodAt(f, clock.instant())).isEqualTo(Usage(used = 0, reserved = THIRTY_MINUTES))
-        assertThat(paidPeriod(f)).isEqualTo(Usage(used = 0, reserved = 0, unlimited = true))
-        assertThat(session(requireNotNull(started)).status).isEqualTo("RESERVED")
-    }
-
-    @Test
-    fun `잔여가 0 이면 시작을 거절하고, 정산으로 예약이 풀리면 다시 시작할 수 있다`() {
-        val f = enforcedNote()
-        val other = fixtures.note(f.project)
-        leaveRemaining(f, TEN_MINUTES)
-        val first = startOn(f)
-
-        assertThatThrownBy { startOn(f, other) }.isInstanceOf(RecordingQuotaExceededException::class.java)
-        assertThat(count("select count(*) from transcription_sessions where note_id = '${other.id}'")).isZero()
-
-        record(f, first, objectSeq = 0)
-        seal(first)
-        lifecycle.complete(first, 1)
-
-        startOn(f, other)
-        assertThat(count("select count(*) from transcription_sessions where note_id = '${other.id}'")).isEqualTo(1)
-        assertThat(freePeriod(f).reserved).isEqualTo(TEN_MINUTES - FIFTY_SECONDS)
+        assertThat(periodIdOf(requireNotNull(started))).isEqualTo(freePeriodIdAt(f, clock.instant()))
+        assertThat(paidPeriod(f)).isEqualTo(Usage(used = 0, unlimited = true))
     }
 
     @Test
@@ -191,9 +171,9 @@ class RecordingUsageHandlerIT(
 
         seal(sessionId, epoch = 1)
 
-        assertThat(freePeriod(f)).isEqualTo(Usage(used = 0, reserved = THIRTY_MINUTES))
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = 0))
         seal(sessionId, epoch = 2)
-        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = THIRTY_MINUTES - FIFTY_SECONDS))
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS))
     }
 
     @Test
@@ -201,17 +181,18 @@ class RecordingUsageHandlerIT(
         val f = enforcedNote()
         val october = requireNotNull(usage.prepare(f.workspaceId, Instant.parse("2026-10-31T14:50:00Z")))
         val lateSession = TSID.Factory.getTsid().toString()
-        inTx { usage.reserve(lateSession, october) }
+        inTx { usage.open(lateSession, october) }
 
         val november = requireNotNull(usage.prepare(f.workspaceId, Instant.parse("2026-10-31T15:10:00Z")))
-        inTx { usage.settle(lateSession, f.projectId, FIFTY_SECONDS, closed = true) }
-        inTx { usage.settle(lateSession, f.projectId, 2 * FIFTY_SECONDS, closed = true) }
+        inTx { usage.settle(lateSession, f.projectId, FIFTY_SECONDS) }
+        inTx { usage.settle(lateSession, f.projectId, 2 * FIFTY_SECONDS) }
         val novemberSession = TSID.Factory.getTsid().toString()
-        inTx { usage.reserve(novemberSession, november) }
+        inTx { usage.open(novemberSession, november) }
 
         assertThat(november.usagePeriodId).isNotEqualTo(october.usagePeriodId)
-        assertThat(periodById(october.usagePeriodId)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS, reserved = 0))
-        assertThat(periodById(november.usagePeriodId)).isEqualTo(Usage(used = 0, reserved = THIRTY_MINUTES))
+        assertThat(periodById(october.usagePeriodId)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS))
+        assertThat(periodById(november.usagePeriodId)).isEqualTo(Usage(used = 0))
+        assertThat(periodIdOf(novemberSession)).isEqualTo(november.usagePeriodId)
         assertThat(
             jdbcTemplate.queryForList(
                 "select g.source_key from $PERIODS order by g.starts_at",
@@ -234,8 +215,8 @@ class RecordingUsageHandlerIT(
         seal(paidSession)
         lifecycle.complete(freeSession, 1)
 
-        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
-        assertThat(paidPeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0, unlimited = true))
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS))
+        assertThat(paidPeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, unlimited = true))
         val view = getRecordingUsage(f.workspaceId, f.userId)
         assertThat(view.kind).isEqualTo(UsagePeriodKind.PAID)
         assertThat(view.unlimited).isTrue()
@@ -257,7 +238,6 @@ class RecordingUsageHandlerIT(
         startOn(f)
 
         assertThat(paidPeriod(f).used).isEqualTo(1_000_000_000_000 + FIFTY_SECONDS)
-        assertThat(paidPeriod(f).reserved).isZero()
     }
 
     @Test
@@ -276,15 +256,14 @@ class RecordingUsageHandlerIT(
         ).toInstant()
 
         val afterEnd = requireNotNull(usage.prepare(f.workspaceId, paidEnd.plusSeconds(1)))
-        assertThat(periodById(afterEnd.usagePeriodId)).isEqualTo(Usage(used = 0, reserved = 0))
+        assertThat(periodById(afterEnd.usagePeriodId)).isEqualTo(Usage(used = 0))
 
         jdbcTemplate.update(
             "update billing_entitlement_grants set status = 'REVOKED', revoked_at = now() where source_kind = 'PAID'",
         )
         val freeSession = startOn(f)
-        assertThat(freePeriodAt(f, clock.instant())).isEqualTo(Usage(used = 0, reserved = THIRTY_MINUTES))
+        assertThat(periodIdOf(freeSession)).isEqualTo(freePeriodIdAt(f, clock.instant()))
         assertThat(paidPeriod(f).used).isEqualTo(FIFTY_SECONDS)
-        assertThat(session(freeSession).status).isEqualTo("RESERVED")
     }
 
     @Test
@@ -297,7 +276,7 @@ class RecordingUsageHandlerIT(
         jdbcTemplate.update("delete from notes where id = ?", f.noteId)
 
         assertThat(count("select count(*) from transcription_sessions")).isZero()
-        assertThat(session(sessionId).counted).isEqualTo(FIFTY_SECONDS)
+        assertThat(countedOf(sessionId)).isEqualTo(FIFTY_SECONDS)
         assertThat(freePeriod(f).used).isEqualTo(FIFTY_SECONDS)
     }
 
@@ -316,31 +295,35 @@ class RecordingUsageHandlerIT(
     }
 
     @Test
-    fun `오디오 없이 닫힌 세션은 예약을 푼다`() {
+    fun `오디오 없이 닫힌 세션은 사용량을 바꾸지 않고 진행 중 녹음 표시에서 빠진다`() {
         val f = enforcedNote()
         val sessionId = startOn(f)
-        assertThat(freePeriod(f).reserved).isEqualTo(THIRTY_MINUTES)
+        assertThat(getRecordingUsage(f.workspaceId, f.userId).reservedSamples).isEqualTo(1)
 
         lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
 
-        assertThat(freePeriod(f)).isEqualTo(Usage(used = 0, reserved = 0))
-        assertThat(session(sessionId)).isEqualTo(SessionRow(counted = 0, reserved = 0, status = "RELEASED"))
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = 0))
+        assertThat(countedOf(sessionId)).isZero()
+        assertThat(getRecordingUsage(f.workspaceId, f.userId).reservedSamples).isZero()
     }
 
     @Test
-    fun `실제 길이가 예약보다 길어도 정산하고 사용량은 실제 값이라 제공량을 넘을 수 있다`() {
+    fun `한도 미만이면 시작하고 진행 중 녹음은 한도를 넘겨도 끝까지 세며, 한도에 닿은 뒤의 시작은 거절한다`() {
         val f = enforcedNote()
+        val other = fixtures.note(f.project)
         leaveRemaining(f, ONE_MINUTE)
         val sessionId = startOn(f)
-        assertThat(freePeriod(f).reserved).isEqualTo(ONE_MINUTE)
         record(f, sessionId, objectSeq = 0)
         record(f, sessionId, objectSeq = 1, attach = false)
 
         seal(sessionId)
+        lifecycle.complete(sessionId, 1)
 
         val allowance = allowanceOf(f)
-        assertThat(freePeriod(f)).isEqualTo(Usage(used = allowance - ONE_MINUTE + 2 * FIFTY_SECONDS, reserved = 0))
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = allowance - ONE_MINUTE + 2 * FIFTY_SECONDS))
         assertThat(getRecordingUsage(f.workspaceId, f.userId).remainingSamples).isZero()
+        assertThatThrownBy { startOn(f, other) }.isInstanceOf(RecordingQuotaExceededException::class.java)
+        assertThat(count("select count(*) from transcription_sessions where note_id = '${other.id}'")).isZero()
     }
 
     // ── 준비 ──────────────────────────────────────────────
@@ -405,17 +388,15 @@ class RecordingUsageHandlerIT(
 
     // ── 읽기 ──────────────────────────────────────────────
 
-    data class Usage(val used: Long, val reserved: Long, val unlimited: Boolean = false)
-
-    data class SessionRow(val counted: Long, val reserved: Long, val status: String)
+    data class Usage(val used: Long, val unlimited: Boolean = false)
 
     private fun freePeriod(f: MemberWithNote): Usage = periodOf(f, "FREE")
 
-    private fun freePeriodAt(f: MemberWithNote, at: Instant): Usage = requireNotNull(
-        jdbcTemplate.query(
-            "select p.used_samples, p.reserved_samples, p.allowance_samples from $PERIODS " +
+    private fun freePeriodIdAt(f: MemberWithNote, at: Instant): String = requireNotNull(
+        jdbcTemplate.queryForList(
+            "select p.id from $PERIODS " +
                 "where s.workspace_id = ? and g.source_kind = 'FREE' and g.starts_at <= ? and g.ends_at > ?",
-            { rs, _ -> Usage(rs.getLong(1), rs.getLong(2), rs.getObject(3) == null) },
+            String::class.java,
             f.workspaceId,
             java.sql.Timestamp.from(at),
             java.sql.Timestamp.from(at),
@@ -425,16 +406,15 @@ class RecordingUsageHandlerIT(
     private fun paidPeriod(f: MemberWithNote): Usage = periodOf(f, "PAID")
 
     private fun periodOf(f: MemberWithNote, kind: String): Usage = jdbcTemplate.query(
-        "select p.used_samples, p.reserved_samples, p.allowance_samples from $PERIODS " +
-            "where s.workspace_id = ? and g.source_kind = ?",
-        { rs, _ -> Usage(rs.getLong(1), rs.getLong(2), rs.getObject(3) == null) },
+        "select p.used_samples, p.allowance_samples from $PERIODS where s.workspace_id = ? and g.source_kind = ?",
+        { rs, _ -> Usage(rs.getLong(1), rs.getObject(2) == null) },
         f.workspaceId,
         kind,
     ).single()
 
     private fun periodById(id: String): Usage = jdbcTemplate.query(
-        "select used_samples, reserved_samples, allowance_samples from billing_usage_periods where id = ?",
-        { rs, _ -> Usage(rs.getLong(1), rs.getLong(2), rs.getObject(3) == null) },
+        "select used_samples, allowance_samples from billing_usage_periods where id = ?",
+        { rs, _ -> Usage(rs.getLong(1), rs.getObject(2) == null) },
         id,
     ).single()
 
@@ -446,11 +426,21 @@ class RecordingUsageHandlerIT(
         ),
     )
 
-    private fun session(sessionId: String): SessionRow = jdbcTemplate.query(
-        "select counted_samples, reserved_samples, status from billing_usage_sessions where session_id = ?",
-        { rs, _ -> SessionRow(rs.getLong(1), rs.getLong(2), rs.getString(3)) },
-        sessionId,
-    ).single()
+    private fun countedOf(sessionId: String): Long = requireNotNull(
+        jdbcTemplate.queryForObject(
+            "select counted_samples from billing_usage_sessions where session_id = ?",
+            Long::class.java,
+            sessionId,
+        ),
+    )
+
+    private fun periodIdOf(sessionId: String): String = requireNotNull(
+        jdbcTemplate.queryForObject(
+            "select usage_period_id from billing_usage_sessions where session_id = ?",
+            String::class.java,
+            sessionId,
+        ),
+    )
 
     private fun count(sql: String): Int = requireNotNull(jdbcTemplate.queryForObject(sql, Int::class.java))
 
@@ -460,7 +450,6 @@ class RecordingUsageHandlerIT(
         private const val PER_SECOND = 16_000L
         private const val FIFTY_SECONDS = 50 * PER_SECOND
         private const val ONE_MINUTE = 60 * PER_SECOND
-        private const val TEN_MINUTES = 600 * PER_SECOND
-        private const val THIRTY_MINUTES = 1_800 * PER_SECOND
+        private const val TEN_SECONDS = 10 * PER_SECOND
     }
 }

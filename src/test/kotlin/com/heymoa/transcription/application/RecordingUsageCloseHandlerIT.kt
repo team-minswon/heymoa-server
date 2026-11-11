@@ -25,7 +25,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
 
 /**
- * 녹음 중이거나 봉인 전인 노트를 지우면 사용량이 안 남고 예약이 새던 구멍(APP-1562)을 실제 PostgreSQL 과 실제 전사·삭제 경로로 본다.
+ * 녹음 중이거나 봉인 전인 노트를 지우면 사용량이 안 남던 구멍(APP-1562)을 실제 PostgreSQL 과 실제 전사·삭제 경로로 본다.
  * 오디오 오브젝트 하나가 800_000 샘플(50초)이다.
  */
 class RecordingUsageCloseHandlerIT(
@@ -44,15 +44,15 @@ class RecordingUsageCloseHandlerIT(
     private val clock: Clock,
 ) : AbstractIntegrationTest() {
     @Test
-    fun `녹음 중인 노트를 지우면 저장된 오디오 길이만큼 사용량을 남기고 예약을 푼다`() {
+    fun `녹음 중인 노트를 지우면 저장된 오디오 길이만큼 사용량을 남긴다`() {
         val f = enforcedNote()
         val sessionId = startOn(f)
         record(f, sessionId)
 
         deleteNote(f.userId, f.noteId)
 
-        assertThat(period(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
-        assertThat(session(sessionId)).isEqualTo(SessionRow(FIFTY_SECONDS, 0, "SETTLED"))
+        assertThat(used(f)).isEqualTo(FIFTY_SECONDS)
+        assertThat(counted(sessionId)).isEqualTo(FIFTY_SECONDS)
     }
 
     @Test
@@ -63,12 +63,12 @@ class RecordingUsageCloseHandlerIT(
         lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
         // 닫힌 뒤 ACK 된 소리의 행이 늦게 들어왔다. 봉인 전이라 재봉인도 없다
         saveObject(f.note, sessionId, objectSeq = 0, epoch = 1)
-        assertThat(period(f)).isEqualTo(Usage(used = 0, reserved = 0))
+        assertThat(used(f)).isEqualTo(0)
 
         deleteNote(f.userId, f.noteId)
 
-        assertThat(period(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
-        assertThat(session(sessionId)).isEqualTo(SessionRow(FIFTY_SECONDS, 0, "SETTLED"))
+        assertThat(used(f)).isEqualTo(FIFTY_SECONDS)
+        assertThat(counted(sessionId)).isEqualTo(FIFTY_SECONDS)
     }
 
     @Test
@@ -81,19 +81,19 @@ class RecordingUsageCloseHandlerIT(
 
         deleteNote(f.userId, f.noteId)
 
-        assertThat(period(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
-        assertThat(session(sessionId)).isEqualTo(SessionRow(FIFTY_SECONDS, 0, "SETTLED"))
+        assertThat(used(f)).isEqualTo(FIFTY_SECONDS)
+        assertThat(counted(sessionId)).isEqualTo(FIFTY_SECONDS)
     }
 
     @Test
-    fun `오디오 없이 READY 인 세션의 노트를 지우면 예약만 푼다`() {
+    fun `오디오 없이 READY 인 세션의 노트를 지우면 사용량을 바꾸지 않는다`() {
         val f = enforcedNote()
         val sessionId = startOn(f)
 
         deleteNote(f.userId, f.noteId)
 
-        assertThat(period(f)).isEqualTo(Usage(used = 0, reserved = 0))
-        assertThat(session(sessionId)).isEqualTo(SessionRow(0, 0, "RELEASED"))
+        assertThat(used(f)).isEqualTo(0)
+        assertThat(counted(sessionId)).isEqualTo(0)
     }
 
     @Test
@@ -109,7 +109,7 @@ class RecordingUsageCloseHandlerIT(
         }
 
         assertThatThrownBy { startOn(f) }.isInstanceOf(RecordingQuotaExceededException::class.java)
-        assertThat(period(f)).isEqualTo(Usage(used = allowance(f) - TWO_MINUTES + 3 * FIFTY_SECONDS, reserved = 0))
+        assertThat(used(f)).isEqualTo(allowance(f) - TWO_MINUTES + 3 * FIFTY_SECONDS)
     }
 
     @Test
@@ -125,8 +125,8 @@ class RecordingUsageCloseHandlerIT(
         drain()
 
         assertThat(count("select count(*) from workspaces where id = '${f.workspaceId}'")).isZero()
-        assertThat(period(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
-        assertThat(session(sessionId)).isEqualTo(SessionRow(FIFTY_SECONDS, 0, "SETTLED"))
+        assertThat(used(f)).isEqualTo(FIFTY_SECONDS)
+        assertThat(counted(sessionId)).isEqualTo(FIFTY_SECONDS)
     }
 
     @Test
@@ -141,8 +141,8 @@ class RecordingUsageCloseHandlerIT(
             blocked = { seal(sessionId, epoch = 1) },
         )
 
-        assertThat(period(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
-        assertThat(session(sessionId)).isEqualTo(SessionRow(FIFTY_SECONDS, 0, "SETTLED"))
+        assertThat(used(f)).isEqualTo(FIFTY_SECONDS)
+        assertThat(counted(sessionId)).isEqualTo(FIFTY_SECONDS)
     }
 
     @Test
@@ -158,8 +158,8 @@ class RecordingUsageCloseHandlerIT(
         )
 
         assertThat(count("select count(*) from notes where id = '${f.noteId}'")).isZero()
-        assertThat(period(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
-        assertThat(session(sessionId)).isEqualTo(SessionRow(FIFTY_SECONDS, 0, "SETTLED"))
+        assertThat(used(f)).isEqualTo(FIFTY_SECONDS)
+        assertThat(counted(sessionId)).isEqualTo(FIFTY_SECONDS)
     }
 
     @Test
@@ -172,8 +172,8 @@ class RecordingUsageCloseHandlerIT(
         seal(sessionId, epoch = 1)
         lifecycle.resealClosed(sessionId, 0, 499)
 
-        assertThat(period(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
-        assertThat(session(sessionId)).isEqualTo(SessionRow(FIFTY_SECONDS, 0, "SETTLED"))
+        assertThat(used(f)).isEqualTo(FIFTY_SECONDS)
+        assertThat(counted(sessionId)).isEqualTo(FIFTY_SECONDS)
     }
 
     /**
@@ -207,8 +207,8 @@ class RecordingUsageCloseHandlerIT(
                 sessionId,
             ),
         ).isEqualTo("INTERRUPTED")
-        assertThat(period(f)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS, reserved = 0))
-        assertThat(session(sessionId)).isEqualTo(SessionRow(2 * FIFTY_SECONDS, 0, "SETTLED"))
+        assertThat(used(f)).isEqualTo(2 * FIFTY_SECONDS)
+        assertThat(counted(sessionId)).isEqualTo(2 * FIFTY_SECONDS)
         // 발견 사항으로 보고한다: 녹음 본체의 봉인값은 재부착 뒤 소리를 모른다(이 수정의 범위 밖)
         assertThat(
             jdbc.queryForObject(
@@ -233,16 +233,14 @@ class RecordingUsageCloseHandlerIT(
     }
 
     /**
-     * codex 리뷰 3회차 5번. 예약이 있던 공간을 집행 목록에서 뺀 뒤 노트를 지우면 예약이 RESERVED 로 남아, 같은 달에 다시 넣으면 그 고아
-     * 예약이 한도를 깎았다. 삭제도 봉인과 같은 규칙(목록이 비어 있지 않으면 사용 기록 행이 있는 세션만 정산)을 따른다. 목록이 완전히
-     * 비면 SQL 0 이라 예약이 남으므로, 다른 공간 하나를 집행 대상으로 둬 목록을 비우지 않는다.
+     * 삭제도 봉인과 같은 규칙(목록이 비어 있지 않으면 사용 기록 행이 있는 세션만 정산, 지금 집행 대상인지는 보지 않음)을 따른다. 목록이
+     * 완전히 비면 SQL 0 이라 세지 않으므로 다른 공간 하나를 집행 대상으로 둬 목록을 비우지 않는다.
      */
     @Test
-    fun `예약한 뒤 집행 목록에서 빼고 노트를 지우면 예약이 풀리고 저장된 소리만 센다`() {
+    fun `녹음을 시작한 뒤 집행 목록에서 빼고 노트를 지워도 저장된 소리를 센다`() {
         val f = enforcedNote()
         val sessionId = startOn(f)
         record(f, sessionId)
-        assertThat(session(sessionId).status).isEqualTo("RESERVED")
         enforced.enforce(OTHER_WORKSPACE)
         enforced.release(f.workspaceId)
         try {
@@ -251,8 +249,8 @@ class RecordingUsageCloseHandlerIT(
             enforced.release(OTHER_WORKSPACE)
         }
 
-        assertThat(period(f)).isEqualTo(Usage(used = FIFTY_SECONDS, reserved = 0))
-        assertThat(session(sessionId)).isEqualTo(SessionRow(FIFTY_SECONDS, 0, "SETTLED"))
+        assertThat(used(f)).isEqualTo(FIFTY_SECONDS)
+        assertThat(counted(sessionId)).isEqualTo(FIFTY_SECONDS)
     }
 
     // ── 준비 ──────────────────────────────────────────────
@@ -306,15 +304,11 @@ class RecordingUsageCloseHandlerIT(
 
     // ── 읽기 ──────────────────────────────────────────────
 
-    data class Usage(val used: Long, val reserved: Long)
-
-    data class SessionRow(val counted: Long, val reserved: Long, val status: String)
-
-    private fun period(f: MemberWithNote): Usage = jdbc.query(
-        "select p.used_samples, p.reserved_samples from $PERIODS where s.workspace_id = ?",
-        { rs, _ -> Usage(rs.getLong(1), rs.getLong(2)) },
+    private fun used(f: MemberWithNote): Long = jdbc.queryForList(
+        "select p.used_samples from $PERIODS where s.workspace_id = ?",
+        Long::class.java,
         f.workspaceId,
-    ).single()
+    ).single()!!
 
     private fun allowance(f: MemberWithNote): Long = requireNotNull(
         jdbc.queryForObject(
@@ -324,11 +318,11 @@ class RecordingUsageCloseHandlerIT(
         ),
     )
 
-    private fun session(sessionId: String): SessionRow = jdbc.query(
-        "select counted_samples, reserved_samples, status from billing_usage_sessions where session_id = ?",
-        { rs, _ -> SessionRow(rs.getLong(1), rs.getLong(2), rs.getString(3)) },
+    private fun counted(sessionId: String): Long = jdbc.queryForList(
+        "select counted_samples from billing_usage_sessions where session_id = ?",
+        Long::class.java,
         sessionId,
-    ).single()
+    ).single()!!
 
     private fun count(sql: String): Int = requireNotNull(jdbc.queryForObject(sql, Int::class.java))
 

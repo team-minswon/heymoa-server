@@ -70,8 +70,8 @@ class RequestBillingRefundService(
             throw BillingInProgressException()
         }
         val now = clock.instant()
-        // 무제한 기간은 예약이 0 이고 봉인 전 사용량도 0 이라 사용량 합으로는 녹음 중인 것을 못 본다. 닫힐 때까지 받지 않는다
-        if (usage.existsOpenSessionByWorkspaceId(command.workspaceId) || !eligible(paid, now)) {
+        // 봉인 전 녹음은 사용량 합에 아직 없다. 녹음 중에 환불해 사용을 숨기지 않게 세션이 닫힐 때까지 받지 않는다
+        if (usage.countOpenRecordingsByWorkspaceId(command.workspaceId) > 0 || !eligible(paid, now)) {
             throw BillingRefundNotAllowedException()
         }
 
@@ -110,8 +110,8 @@ class RequestBillingRefundService(
     }
 
     /**
-     * 결제(승인 완료) 뒤 `billing.refund.window` 안이고, 그 결제 기간의 녹음이 `billing.refund.max-usage` 이하인가. 녹음은 봉인된 사용에
-     * 진행 중 예약까지 더한다(녹음 중에 환불해 한도를 우회하지 않게). 갱신 결제면 승인 전 미납 유예 동안 쓴 것도 센다.
+     * 결제(승인 완료) 뒤 `billing.refund.window` 안이고, 그 결제 기간의 봉인된 녹음이 `billing.refund.max-usage` 이하인가. 진행 중인 녹음은
+     * 위에서 거절했으므로 봉인된 사용만 센다. 갱신 결제면 승인 전 미납 유예 동안 쓴 것도 센다.
      */
     private fun eligible(paid: PaymentAttempt, now: Instant): Boolean {
         val paidAt = requireNotNull(paid.completedAt)
@@ -125,7 +125,7 @@ class RequestBillingRefundService(
             ),
         )
         val usedSamples = periodGrants.sumOf { grant ->
-            usage.findPeriodByGrantId(requireNotNull(grant.id))?.let { it.usedSamples + it.reservedSamples } ?: 0
+            usage.findPeriodByGrantId(requireNotNull(grant.id))?.usedSamples ?: 0
         }
         return usedSamples <= RecordingSamples.ofMillis(properties.refund.maxUsage.toMillis())
     }
