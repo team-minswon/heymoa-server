@@ -49,4 +49,7 @@ enum class NotificationKind(val policy: NotificationPolicy) {
         )
             .copy(defaultOn = setOf(WEB, EMAIL)),
     ),
+
+    // 갱신 결제가 확정 거절돼 구독이 끝났다(APP-1560). 돈과 이용 권한이 바뀐 사실이라 필수이고 메일은 아직 없다
+    SUBSCRIPTION_ENDED_UNPAID(NotificationPolicy.required(Category.WORKSPACE, Nature.INFORMATIONAL, setOf(WEB))),
 }

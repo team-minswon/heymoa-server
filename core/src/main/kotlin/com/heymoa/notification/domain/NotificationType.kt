@@ -9,4 +9,7 @@ enum class NotificationType {
 
     /** 운영자가 문의에 답변을 등록했다(APP-1398). `payload.feedbackId` 로 「내 문의」의 그 항목을 연다 */
     INQUIRY_ANSWERED,
+
+    /** 갱신 결제가 확정 거절돼 구독이 끝났다(APP-1560). `payload.workspaceId` 로 그 공간의 요금제 탭을 연다 */
+    SUBSCRIPTION_ENDED_UNPAID,
 }

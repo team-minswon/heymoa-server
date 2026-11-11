@@ -88,6 +88,8 @@ class RequestOperatorRefundServiceIT(
         val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.REFUNDED)
+        // 종료 알림은 갱신 거절로 끝날 때만이다(APP-1560)
+        assertThat(count("notifications WHERE type = 'SUBSCRIPTION_ENDED_UNPAID'")).isZero()
     }
 
     @Test

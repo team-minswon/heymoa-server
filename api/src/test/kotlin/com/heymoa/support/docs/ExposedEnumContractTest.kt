@@ -200,13 +200,14 @@ class ExposedEnumContractTest {
         assertThat(names<ConsentDocumentType>()).containsExactly("PRIVACY", "TERMS")
         assertThat(
             names<NotificationType>(),
-        ).containsExactly("WORKSPACE_INVITATION", "ANALYSIS_READY", "INQUIRY_ANSWERED")
+        ).containsExactly("WORKSPACE_INVITATION", "ANALYSIS_READY", "INQUIRY_ANSWERED", "SUBSCRIPTION_ENDED_UNPAID")
         assertThat(names<NotificationKind>()).containsExactly(
             "WORKSPACE_INVITATION",
             "ANALYSIS_READY",
             "MEETING_PAUSED_REMINDER",
             "MEETING_AUTO_ENDED",
             "INQUIRY_ANSWERED",
+            "SUBSCRIPTION_ENDED_UNPAID",
         )
         assertThat(names<NotificationChannel>()).containsExactly("WEB", "EMAIL")
         // APP-1337: 알림 목록 필터 — 쪽을 자르기 전에 서버가 거른다

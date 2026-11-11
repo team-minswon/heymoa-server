@@ -6,6 +6,7 @@ import com.heymoa.notification.domain.NotificationKind.ANALYSIS_READY
 import com.heymoa.notification.domain.NotificationKind.INQUIRY_ANSWERED
 import com.heymoa.notification.domain.NotificationKind.MEETING_AUTO_ENDED
 import com.heymoa.notification.domain.NotificationKind.MEETING_PAUSED_REMINDER
+import com.heymoa.notification.domain.NotificationKind.SUBSCRIPTION_ENDED_UNPAID
 import com.heymoa.notification.domain.NotificationKind.WORKSPACE_INVITATION
 import com.heymoa.notification.domain.NotificationPolicy.Category
 import com.heymoa.notification.domain.NotificationPolicy.Nature
@@ -147,7 +148,13 @@ class NotificationSettingsTest :
 
             it("설정 화면에 한 줄로만 나온다") {
                 NotificationSettings.items shouldBe
-                    listOf(WORKSPACE_INVITATION, ANALYSIS_READY, MEETING_PAUSED_REMINDER, INQUIRY_ANSWERED)
+                    listOf(
+                        WORKSPACE_INVITATION,
+                        ANALYSIS_READY,
+                        MEETING_PAUSED_REMINDER,
+                        INQUIRY_ANSWERED,
+                        SUBSCRIPTION_ENDED_UNPAID,
+                    )
             }
         }
 
@@ -158,6 +165,9 @@ class NotificationSettingsTest :
                 MEETING_PAUSED_REMINDER.policy.isChangeable(WEB) shouldBe false
                 MEETING_PAUSED_REMINDER.policy.isChangeable(EMAIL) shouldBe true
                 MEETING_AUTO_ENDED.policy.isChangeable(EMAIL) shouldBe false
+                // 갱신 거절 종료 알림은 필수라 끌 수 없고 메일은 없다(APP-1560)
+                SUBSCRIPTION_ENDED_UNPAID.policy.isChangeable(WEB) shouldBe false
+                SUBSCRIPTION_ENDED_UNPAID.policy.channels shouldBe setOf(WEB)
             }
         }
     })

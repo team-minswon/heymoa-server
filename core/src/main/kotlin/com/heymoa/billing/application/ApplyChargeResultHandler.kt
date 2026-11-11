@@ -14,8 +14,13 @@ import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.shared.application.event.NotificationRequested
 import com.heymoa.shared.infra.BillingProperties
+import com.heymoa.workspace.application.WorkspaceMemberRepository
+import com.heymoa.workspace.application.WorkspaceRepository
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
@@ -40,6 +45,9 @@ class ApplyChargeResultHandler(
     private val refunds: RefundRepository,
     private val remoteTransactions: TransactionCollectionRepository,
     private val keyDeletion: BillingKeyDeletionHandler,
+    private val members: WorkspaceMemberRepository,
+    private val workspaces: WorkspaceRepository,
+    private val eventPublisher: ApplicationEventPublisher,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -205,7 +213,10 @@ class ApplyChargeResultHandler(
                 ?.takeIf { it.status == GrantStatus.ACTIVE }
                 ?.let { grants.save(it.apply { revoke(now) }) }
         }
-        if (ended) subscriptions.save(root.apply { end(SubscriptionClosedReason.UNPAID) })
+        if (ended) {
+            subscriptions.save(root.apply { end(SubscriptionClosedReason.UNPAID) })
+            notifyEndedUnpaid(root.workspaceId, cycleId)
+        }
         keyDeletion.request(subscriptionId, if (ended) "unpaid" else "declined", now)
         log.info(
             "결제 거절 회차 종료 완료: workspaceId={}, subscriptionId={}, cycleId={}, kind={}, rootEnded={}",
@@ -215,6 +226,25 @@ class ApplyChargeResultHandler(
             cycle.kind,
             ended,
         )
+    }
+
+    /**
+     * 그 시점의 ADMIN 마다 앱 안 알림 하나(APP-1560). 알림 디스패처가 동기 리스너라 이 결과 TX 안에서 행이 생기고, 던지면 거절 반영 전체가
+     * 롤백돼 복구 tick 이 다시 반영한다 — 「끝났는데 알림 없음」·「알림만 있음」이 둘 다 없다. 중복 방지 키는 닫힌 회차 id 다.
+     */
+    private fun notifyEndedUnpaid(workspaceId: String, cycleId: String) {
+        val workspaceName = workspaces.findById(workspaceId)?.name
+        members.findAllByWorkspaceId(workspaceId).filter { it.role == WorkspaceMemberRole.ADMIN }.forEach {
+            eventPublisher.publishEvent(
+                NotificationRequested(
+                    kind = ENDED_UNPAID_NOTIFICATION,
+                    recipientUserId = it.userId,
+                    resourceId = cycleId,
+                    payload = mapOf("workspaceId" to workspaceId, "workspaceName" to workspaceName),
+                    workspaceId = workspaceId,
+                ),
+            )
+        }
     }
 
     private fun unknown(attempt: PaymentAttempt, claimGeneration: Long, now: Instant) {
@@ -251,5 +281,8 @@ class ApplyChargeResultHandler(
     companion object {
         private const val MS_PER_MINUTE = 60_000L
         private const val UNKNOWN_CODE = "PG_RESULT_UNKNOWN"
+
+        /** 알림 정책 표(`NotificationKind`)의 이름. billing 은 알림 도메인을 import 하지 않는다. */
+        private const val ENDED_UNPAID_NOTIFICATION = "SUBSCRIPTION_ENDED_UNPAID"
     }
 }

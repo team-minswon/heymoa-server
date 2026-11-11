@@ -109,6 +109,8 @@ class RunBillingTickServiceIT(
         val card = requireNotNull(methods.findById(failed.paymentMethodId))
         assertThat(card.status).isEqualTo(MethodStatus.REVOKED)
         assertThat(card.keyDeletionRequestedAt).isNotNull()
+        // 종료 알림은 갱신 거절로 끝날 때만이다(APP-1560)
+        assertThat(count("notifications WHERE type = 'SUBSCRIPTION_ENDED_UNPAID'")).isZero()
         val declined = getMyBillingSetupService(team.adminId, setupId)
         assertThat(declined.status).isEqualTo(SetupProgress.DECLINED)
         assertThat(declined.allowedActions).containsExactly(BillingAction.START_PURCHASE)

@@ -100,7 +100,7 @@ class ApplyChargeResultHandlerIT(
      */
     @Test
     fun `같은 시도의 확정 거절 두 건이 root 잠금에 줄 서도 회차 닫힘과 구독 종료는 한 번이다`() {
-        val team = scenario.team()
+        val team = scenario.team(admins = 2)
         scenario.completed(team)
         runBillingTickService()
         val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
@@ -160,6 +160,13 @@ class ApplyChargeResultHandlerIT(
                 subscriptionId,
             ),
         ).isEqualTo(1)
+        // 종료 알림도 ADMIN 마다 한 건이다(APP-1560)
+        assertThat(
+            jdbcTemplate.queryForList(
+                "SELECT user_id FROM notifications WHERE type = 'SUBSCRIPTION_ENDED_UNPAID'",
+                String::class.java,
+            ),
+        ).containsExactlyInAnyOrderElementsOf(team.adminIds)
     }
 
     private fun onlyAttempt() = requireNotNull(

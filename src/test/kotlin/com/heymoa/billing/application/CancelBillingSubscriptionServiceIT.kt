@@ -58,6 +58,8 @@ class CancelBillingSubscriptionServiceIT(
         val ended = current(root)
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
+        // 종료 알림은 갱신 거절로 끝날 때만이다(APP-1560)
+        assertThat(count("notifications WHERE type = 'SUBSCRIPTION_ENDED_UNPAID'")).isZero()
         assertThat(pg.chargeRequests.get()).isEqualTo(requests)
         assertThat(count("billing_cycles WHERE kind = 'RENEWAL'")).isZero()
     }

@@ -290,7 +290,7 @@ class RunBillingRenewalTickServiceIT(
      */
     @Test
     fun `갱신 승인이 확정 거절되면 같은 결과 TX 에서 회차를 닫고 지급을 거두며 구독을 미납 종료한다`() {
-        val team = scenario.team()
+        val team = scenario.team(admins = 2)
         val root = purchased(team)
         val subscriptionId = requireNotNull(root.id)
         // 요금제 조회는 벽시계로 본다
@@ -329,6 +329,7 @@ class RunBillingRenewalTickServiceIT(
         )
         assertThat(card["status"]).isEqualTo("REVOKED")
         assertThat(card["key_deletion_requested_at"]).isNotNull()
+        assertEndedUnpaidNotified(team, requireNotNull(renewal.id))
         // 자동 재청구는 없다
         runBillingRenewalTickService(end + Duration.ofDays(1))
         runBillingTickService(end + Duration.ofDays(1))
@@ -398,7 +399,7 @@ class RunBillingRenewalTickServiceIT(
 
     @Test
     fun `결과 불명 갱신을 조회가 거절로 확정하면 그때 회차를 닫고 구독을 미납 종료한다`() {
-        val team = scenario.team()
+        val team = scenario.team(admins = 2)
         val root = purchased(team)
         val subscriptionId = requireNotNull(root.id)
         val end = requireNotNull(root.currentPeriod).end
@@ -423,6 +424,84 @@ class RunBillingRenewalTickServiceIT(
         assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.ABANDONED)
         assertThat(grants.findEffective(subscriptionId, end + GRACE + Duration.ofDays(1))).isEmpty()
         assertThat(pg.approvals).hasSize(1)
+        assertEndedUnpaidNotified(team, requireNotNull(renewal.id))
+    }
+
+    /**
+     * 종료 알림은 거절 반영과 같은 TX 에 묶인다(APP-1560). 알림 넣기를 실패시키면(알림 표에 던지는 트리거) 거절 반영 전체가 롤백돼 시도·회차·구독·
+     * 결과 대기 지급·카드가 그대로이고, 트리거를 거둔 뒤 복구 tick 이 조회로 거절을 다시 반영할 때 종료와 알림이 함께 생긴다.
+     * 리스너를 커밋 뒤 실행으로 바꾸면 첫 반영이 커밋돼 이 시험이 실패한다.
+     */
+    @Test
+    fun `종료 알림 넣기가 실패하면 갱신 거절 반영이 통째로 되돌아가고 복구 tick 에서 종료와 알림이 함께 생긴다`() {
+        val team = scenario.team(admins = 2)
+        val root = purchased(team)
+        val subscriptionId = requireNotNull(root.id)
+        val end = requireNotNull(root.currentPeriod).end
+        pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
+        runBillingRenewalTickService(end)
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(subscriptionId))
+        val renewalId = requireNotNull(renewal.id)
+
+        failNotificationInserts {
+            runBillingTickService(end + TICK)
+        }
+
+        val attempt = attempts.findAllByCycleId(renewalId).single()
+        assertThat(attempt.status).isNotEqualTo(AttemptStatus.FAILED)
+        assertThat(requireNotNull(cycles.findById(renewalId)).status).isEqualTo(CycleStatus.OPEN)
+        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(
+            grants.findBySource(
+                subscriptionId,
+                GrantSourceKind.GRACE,
+                EntitlementGrant.graceSourceKey(renewalId),
+            )?.status,
+        ).isEqualTo(GrantStatus.ACTIVE)
+        assertThat(count("billing_payment_methods WHERE key_deletion_requested_at IS NOT NULL")).isZero()
+        assertThat(count("notifications WHERE type = '$ENDED_UNPAID'")).isZero()
+
+        // 리스가 지난 시도를 복구 tick 이 집어 조회로 거절을 확정한다
+        recoverBillingTickService(end + Duration.ofDays(1))
+
+        val ended = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
+        assertThat(attempts.findAllByCycleId(renewalId).single().status).isEqualTo(AttemptStatus.FAILED)
+        assertEndedUnpaidNotified(team, renewalId)
+    }
+
+    /** 그 공간의 ADMIN 마다 닫힌 회차를 가리키는 종료 알림 한 건이고 MEMBER 에게는 없다. payload 는 공간 id·이름이다. */
+    private fun assertEndedUnpaidNotified(team: BillingScenario.Team, cycleId: String) {
+        val rows = jdbcTemplate.queryForList(
+            "SELECT user_id, resource_id, payload->>'workspaceId' AS ws, payload->>'workspaceName' AS name " +
+                "FROM notifications WHERE type = ?",
+            ENDED_UNPAID,
+        )
+        assertThat(rows.map { it["user_id"] }).containsExactlyInAnyOrderElementsOf(team.adminIds)
+        assertThat(rows).allSatisfy {
+            assertThat(it["resource_id"]).isEqualTo(cycleId)
+            assertThat(it["ws"]).isEqualTo(team.workspaceId)
+            assertThat(it["name"]).isEqualTo(team.name)
+        }
+    }
+
+    /** 알림 표 INSERT 를 실패시키는 트리거를 [block] 동안만 건다. 빈이나 컨텍스트를 바꾸지 않는다. */
+    private fun failNotificationInserts(block: () -> Unit) {
+        jdbcTemplate.execute(
+            "CREATE OR REPLACE FUNCTION test_fail_notification_insert() RETURNS trigger AS \$\$ " +
+                "BEGIN RAISE EXCEPTION 'test: notification insert blocked'; END \$\$ LANGUAGE plpgsql",
+        )
+        jdbcTemplate.execute(
+            "CREATE TRIGGER test_fail_notification_insert BEFORE INSERT ON notifications " +
+                "FOR EACH ROW EXECUTE FUNCTION test_fail_notification_insert()",
+        )
+        try {
+            block()
+        } finally {
+            jdbcTemplate.execute("DROP TRIGGER IF EXISTS test_fail_notification_insert ON notifications")
+            jdbcTemplate.execute("DROP FUNCTION IF EXISTS test_fail_notification_insert()")
+        }
     }
 
     /**
@@ -519,5 +598,7 @@ class RunBillingRenewalTickServiceIT(
 
         /** 옛 `billing.past-due-grace` 기본값(7일). 결과 대기 지급은 이 시각과 무관하게 cycle 이 열려 있는 동안 유효하다. */
         val GRACE: Duration = Duration.ofDays(7)
+
+        const val ENDED_UNPAID = "SUBSCRIPTION_ENDED_UNPAID"
     }
 }
