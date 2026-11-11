@@ -1,5 +1,6 @@
 package com.heymoa.support
 
+import com.heymoa.support.billing.BillingCollectionTestConfig
 import com.heymoa.support.billing.BillingTestConfig
 import com.heymoa.support.mockserver.MockServerInitializer
 import com.heymoa.support.mockserver.MockServerResetExtension
@@ -56,5 +57,6 @@ import org.springframework.test.context.TestConstructor
     RecordingBrokerChannelConfig::class,
     DirectMessageProducerConfig::class,
     BillingTestConfig::class,
+    BillingCollectionTestConfig::class,
 )
 abstract class AbstractIntegrationTest
