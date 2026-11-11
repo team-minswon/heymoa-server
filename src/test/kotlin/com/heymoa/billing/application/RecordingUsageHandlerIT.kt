@@ -317,16 +317,17 @@ class RecordingUsageHandlerIT(
         ).isZero()
     }
 
-    /** `*` 는 목록에 없는 공간도 대상으로 삼는다. 처음 녹음하는 기존 공간에서 동시에 둘이 시작해도 root·지급·잔고는 하나씩이다. */
+    /**
+     * `*` 는 목록에 없는 공간도 대상으로 삼는다. 처음 녹음하는 기존 공간에서 둘이 시작하면 둘 다 root 를 여는 workspace 잠금에 줄 선다 — 시험이
+     * 그 잠금을 쥔 채 두 대기자를 확인하고 풀어, 둘이 실제로 겹친 채 root·지급·잔고를 하나씩만 만드는 것을 본다.
+     */
     @Test
     fun `집행 목록이 전체면 처음 녹음하는 공간에서 동시에 둘이 시작해도 root·지급·잔고가 하나씩 생긴다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val other = fixtures.note(f.project)
         enforced.enforce(BillingProperties.ALL_WORKSPACES)
-        val pool = Executors.newFixedThreadPool(2)
         try {
-            val sessions = listOf(pool.submit<String> { startOn(f) }, pool.submit<String> { startOn(f, other) })
-                .map { it.get(20, TimeUnit.SECONDS) }
+            val sessions = behindWorkspaceLock(f.workspaceId, { startOn(f) }, { startOn(f, other) })
 
             assertThat(sessions).doesNotHaveDuplicates()
             val where = "s.workspace_id = '${f.workspaceId}'"
@@ -342,9 +343,26 @@ class RecordingUsageHandlerIT(
             ).isEqualTo(2)
             assertThat(getRecordingUsage(f.workspaceId, f.userId).enforced).isTrue()
         } finally {
-            pool.shutdownNow()
             enforced.release(BillingProperties.ALL_WORKSPACES)
         }
+    }
+
+    /** 구매 시작과 그 공간의 첫 녹음 시작이 같은 workspace 잠금에 줄 서면 root 하나에 계약 하나다(녹음은 계약을 만들지 않는다). */
+    @Test
+    fun `구매 시작과 첫 녹음 시작이 겹쳐도 root 와 계약이 하나씩 생긴다`() {
+        val f = enforcedNote()
+        val team = BillingScenario.Team(f.workspaceId, "", listOf(f.userId), f.userId)
+
+        behindWorkspaceLock(f.workspaceId, { scenario.create(team).setupId }, { startOn(f) })
+
+        val where = "s.workspace_id = '${f.workspaceId}'"
+        assertThat(count("select count(*) from billing_subscriptions s where $where")).isEqualTo(1)
+        assertThat(
+            count(
+                "select count(*) from billing_contracts c join billing_subscriptions s on s.id = c.subscription_id where $where",
+            ),
+        ).isEqualTo(1)
+        assertThat(count("select count(*) from $PERIODS where $where")).isEqualTo(1)
     }
 
     @Test
@@ -380,6 +398,28 @@ class RecordingUsageHandlerIT(
     }
 
     // ── 준비 ──────────────────────────────────────────────
+
+    /**
+     * 공간 행을 잠근 채 [tasks] 를 띄우고, 모두가 그 잠금 뒤에 줄 선 것을 DB 로 확인한 뒤 푼다. 잠금 앞에서 끝나 버린 작업이 있으면 실패한다 —
+     * 「둘이 겹쳤다」가 시험의 전제다.
+     */
+    private fun behindWorkspaceLock(workspaceId: String, vararg tasks: () -> String): List<String> {
+        val pool = Executors.newFixedThreadPool(tasks.size)
+        try {
+            val futures = requireNotNull(
+                transactionTemplate.execute {
+                    jdbcTemplate.queryForList("select id from workspaces where id = ? for update", workspaceId)
+                    val futures = tasks.map { task -> pool.submit<String> { task() } }
+                    awaitLockWaiters(jdbcTemplate, backendPid(jdbcTemplate), count = tasks.size)
+                    check(futures.none { it.isDone }) { "줄 선 작업이 잠금을 쥔 트랜잭션 커밋 전에 끝났습니다." }
+                    futures
+                },
+            )
+            return futures.map { it.get(20, TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
 
     private fun enforcedNote(): MemberWithNote =
         fixtures.memberWithNote(WorkspaceMemberRole.ADMIN).also { enforced.enforce(it.workspaceId) }
