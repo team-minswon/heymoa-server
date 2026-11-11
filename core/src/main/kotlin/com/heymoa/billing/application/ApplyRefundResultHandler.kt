@@ -21,7 +21,8 @@ import java.time.Instant
  * 환불 결과 TX. 잠금은 **root → cycle → refund → grant** 다(승인 결과와 같은 줄, attempt 는 바꾸지 않아 잠그지 않는다).
  *
  * - 취소 완료: refund SUCCEEDED·원 cycle REFUNDED·연결된 PAID grant 가 있으면 REVOKED 를 함께 반영한다. root 는 **current_paid_cycle 이 이
- *   cycle 일 때만** ENDED/REFUNDED 로 닫는다 — 늦게 온 환불 결과가 그 사이의 새 재구독을 끝내지 않는다.
+ *   cycle 일 때만** ENDED/REFUNDED 로 닫는다 — 늦게 온 환불 결과가 그 사이의 새 재구독을 끝내지 않는다. 닫을 때 열린 미납 갱신 cycle 은
+ *   ABANDONED, 그 GRACE 지급은 REVOKED 로 함께 닫는다.
  * - PG 가 확정한 사실(취소·거절)은 claim 세대가 달라도 버리지 않는다. 같은 사실이 이미 반영됐으면 무효과, 어긋나면 격리한다.
  * - 결과 불명·조회 NotFound 는 이 작업자의 claim 일 때만 UNKNOWN 으로 두고 다시 볼 시각을 미룬다. UNKNOWN 을 FAILED 로 바꾸지 않는다.
  * - 공간·멤버를 읽지 않는다. 공간이 지워져도 끝까지 간다.
@@ -81,19 +82,17 @@ class ApplyRefundResultHandler(
             ?.takeIf { it.status == GrantStatus.ACTIVE }
             ?.also { grants.save(it.apply { revoke(now) }) }
         // 환불한 갱신 cycle 의 미납 유예 지급도 거둔다 — 남기면 환불 뒤에도 유예 기간만큼 무제한 권한이 이어진다
-        if (cycle.kind == CycleKind.RENEWAL) {
-            grants.findBySource(
-                refund.subscriptionId,
-                GrantSourceKind.GRACE,
-                EntitlementGrant.graceSourceKey(requireNotNull(cycle.id)),
-            )
-                ?.takeIf { it.status == GrantStatus.ACTIVE }
-                ?.let { grants.save(it.apply { revoke(now) }) }
-        }
+        if (cycle.kind == CycleKind.RENEWAL) revokeGrace(refund.subscriptionId, requireNotNull(cycle.id), now)
         val ended = root.currentPaidCycleId == cycle.id &&
             (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE)
         if (ended) {
             subscriptions.save(root.apply { end(SubscriptionClosedReason.REFUNDED) })
+            // 구독이 끝났으니 미납 갱신 cycle 이 열려 있으면 닫고 그 유예 지급을 거둔다(ENDED root 는 유예 종료 tick 이 다시 보지 않는다).
+            // 그 cycle 에 늦게 승인이 와도 닫힌 cycle 이라 보상 환불로 간다
+            cycles.findOpenBySubscriptionIdForUpdate(requireNotNull(root.id))?.let { open ->
+                cycles.save(open.apply { abandon() })
+                revokeGrace(refund.subscriptionId, requireNotNull(open.id), now)
+            }
             keyDeletion.request(requireNotNull(root.id), "refunded", now)
         }
         log.info(
@@ -105,6 +104,12 @@ class ApplyRefundResultHandler(
             grant != null,
             ended,
         )
+    }
+
+    private fun revokeGrace(subscriptionId: String, renewalCycleId: String, now: Instant) {
+        grants.findBySource(subscriptionId, GrantSourceKind.GRACE, EntitlementGrant.graceSourceKey(renewalCycleId))
+            ?.takeIf { it.status == GrantStatus.ACTIVE }
+            ?.let { grants.save(it.apply { revoke(now) }) }
     }
 
     private fun rejected(refund: Refund, result: CancelRejected, now: Instant) {

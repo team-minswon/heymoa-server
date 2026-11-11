@@ -2,9 +2,12 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.RequestBillingRefundCommand
+import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingRefundNotAllowedException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.CycleStatus
+import com.heymoa.billing.domain.EntitlementGrant
+import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.RefundOrigin
@@ -165,6 +168,44 @@ class RequestBillingRefundServiceIT(
             .contains(BillingAction.REQUEST_REFUND)
         requestBillingRefundService(command(team, root, paid, "refund-2"))
         assertThat(count("billing_refunds")).isEqualTo(1)
+    }
+
+    /**
+     * codex 4회차 7번. 갱신이 확정 거절돼 PAST_DUE 인 동안 지금 유료 cycle(이전 결제)을 환불하면 구독은 끝난다. 그 TX 에서 미납 갱신 cycle 을
+     * ABANDONED 로 닫고 그 cycle 의 GRACE 지급도 거둔다 — 남기면 ENDED 인데 OPEN cycle 과 무제한 유예 권한이 남는다. 결과 불명 갱신 시도가
+     * 있으면 요청 단계에서 BILLING_IN_PROGRESS 로 막힌다.
+     */
+    @Test
+    fun `미납 중 이전 결제를 환불하면 구독을 끝내며 미납 갱신 cycle 을 닫고 유예 지급을 거둔다`() {
+        val team = scenario.team()
+        val (root, paid) = purchased(team)
+        val end = requireNotNull(root.currentPeriod).end
+        runBillingRenewalTickService(end)
+        // 갱신 시도가 아직 정해지지 않았다(PENDING — 결과 불명과 같은 미정산)
+        val opened = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThatThrownBy { requestBillingRefundService(command(team, opened, paid, "refund-1")) }
+            .isInstanceOf(BillingInProgressException::class.java)
+
+        pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
+        runBillingTickService(end + Duration.ofSeconds(1))
+        val pastDue = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
+
+        requestBillingRefundService(command(team, pastDue, paid, "refund-2"))
+        runBillingTickService(end + Duration.ofMinutes(6))
+
+        val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.REFUNDED)
+        assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.ABANDONED)
+        assertThat(
+            grants.findBySource(
+                requireNotNull(root.id),
+                GrantSourceKind.GRACE,
+                EntitlementGrant.graceSourceKey(requireNotNull(renewal.id)),
+            )?.status,
+        ).isEqualTo(GrantStatus.REVOKED)
     }
 
     @Test
