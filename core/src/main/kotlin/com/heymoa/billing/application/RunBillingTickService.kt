@@ -5,8 +5,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
-import java.time.Duration
-import java.time.Instant
 
 /**
  * 실행 tick. 예정 시각이 된 발급 대기 setup 을 발급하고, 그다음 PENDING 승인 시도, 그다음 PENDING 환불을 실행한다 — 같은 tick 에서
@@ -28,8 +26,6 @@ class RunBillingTickService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 시험이 리스·기한을 앞당겨 보려고 [now] 만큼 옮긴 시계로 돈다. 시계는 그 뒤에도 흐른다. */
-    operator fun invoke(now: Instant): Int = invoke(Clock.offset(clock, Duration.between(clock.instant(), now)))
 
     operator fun invoke(clock: Clock = this.clock): Int {
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "결제 실행 tick 은 트랜잭션 밖에서 불러야 합니다" }

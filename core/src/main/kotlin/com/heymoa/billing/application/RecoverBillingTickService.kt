@@ -5,8 +5,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
-import java.time.Duration
-import java.time.Instant
 
 /**
  * 복구 tick. 리스가 지난 ISSUING·PROCESSING 과 다시 볼 때가 된 ISSUE_UNKNOWN·UNKNOWN 을 집는다(승인 시도·환불). 승인은 조회부터 하고, 재전송은 기한
@@ -27,8 +25,6 @@ class RecoverBillingTickService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 시험이 리스·기한을 앞당겨 보려고 [now] 만큼 옮긴 시계로 돈다. 시계는 그 뒤에도 흐른다. */
-    operator fun invoke(now: Instant): Int = invoke(Clock.offset(clock, Duration.between(clock.instant(), now)))
 
     operator fun invoke(clock: Clock = this.clock): Int {
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "결제 복구 tick 은 트랜잭션 밖에서 불러야 합니다" }

@@ -5,8 +5,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
-import java.time.Duration
-import java.time.Instant
 
 /**
  * 갱신 tick. 유료 기간이 끝난 집행 대상 root 마다 다음 주기 갱신을 열거나(PENDING 승인 시도까지) 해지 예약·청구 중단이면 닫는다.
@@ -23,8 +21,6 @@ class RunBillingRenewalTickService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 시험이 기간 끝으로 시계를 옮겨 부른다. */
-    operator fun invoke(now: Instant): Int = invoke(Clock.offset(clock, Duration.between(clock.instant(), now)))
 
     operator fun invoke(clock: Clock = this.clock): Int {
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "결제 갱신 tick 은 트랜잭션 밖에서 불러야 합니다" }

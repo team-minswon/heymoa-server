@@ -5,8 +5,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
-import java.time.Duration
-import java.time.Instant
 
 /**
  * 거래 수집 tick(APP-1561). 집을 수 있는 scan 을 페이지 단위로 읽고, 분류 전 staging 행을 분류한 뒤, 적용 대기 행을 PG 단건 조회로 확정해
@@ -25,8 +23,6 @@ class RunTransactionCollectionTickService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 시험이 리스를 앞당겨 보려고 [now] 만큼 옮긴 시계로 돈다. */
-    operator fun invoke(now: Instant): Int = invoke(Clock.offset(clock, Duration.between(clock.instant(), now)))
 
     operator fun invoke(clock: Clock = this.clock): Int {
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "거래 수집 tick 은 트랜잭션 밖에서 불러야 합니다" }
