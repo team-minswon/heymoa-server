@@ -18,7 +18,7 @@ data class BillingProperties(
     val free: Free = Free(),
     /** 주문서 동의 문구의 버전. 동의 snapshot 에 같이 굳는다. */
     val agreementVersion: String = "BILLING_TEST_V1",
-    /** 시작 전(CREATED·AUTHORIZED) 등록이 만료되기까지. 지나면 sweep 이 슬롯을 비운다. */
+    /** 시작 전(CREATED·AUTHORIZED) 등록이 만료되기까지. 지나면 복구 tick 이 슬롯을 비운다. */
     val setupTtl: Duration = Duration.ofMinutes(30),
     /** 작업자 리스. 외부 호출 한 번의 최장 시간보다 넉넉해야 멀쩡히 도는 호출을 남이 다시 집지 않는다. */
     val lease: Duration = Duration.ofMinutes(2),
@@ -76,10 +76,8 @@ data class BillingProperties(
     data class Tick(
         /** 예정 시각이 된 발급 대기 setup·PENDING attempt 실행. */
         val executeInterval: Duration = Duration.ofSeconds(5),
-        /** 리스가 지난 PROCESSING·UNKNOWN 조회 복구. */
+        /** 리스가 지난 PROCESSING·UNKNOWN 조회 복구. 끝에서 만료된 시작 전 setup 도 닫는다. */
         val recoverInterval: Duration = Duration.ofSeconds(30),
-        /** 만료된 시작 전 setup 종료. */
-        val sweepInterval: Duration = Duration.ofMinutes(1),
         /** 유료 기간이 끝난 구독의 갱신 예약(APP-1559). */
         val renewInterval: Duration = Duration.ofMinutes(1),
     )

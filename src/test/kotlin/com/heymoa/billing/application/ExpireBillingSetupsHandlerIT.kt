@@ -12,8 +12,9 @@ import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
 
-class ExpireBillingSetupsServiceIT(
-    private val expireBillingSetupsService: ExpireBillingSetupsService,
+class ExpireBillingSetupsHandlerIT(
+    private val expireBillingSetupsHandler: ExpireBillingSetupsHandler,
+    private val recoverBillingTickService: RecoverBillingTickService,
     private val completeBillingSetupService: CompleteBillingSetupService,
     private val setups: SetupRepository,
     private val scenario: BillingScenario,
@@ -35,12 +36,21 @@ class ExpireBillingSetupsServiceIT(
             CompleteBillingSetupCommand(issuingTeam.workspaceId, issuingTeam.adminId, issuing.setupId),
         )
 
-        val closed = expireBillingSetupsService(Instant.now() + Duration.ofHours(1))
+        val closed = expireBillingSetupsHandler.expire(Instant.now() + Duration.ofHours(1))
 
         assertThat(closed).isEqualTo(2)
         assertThat(statusOf(created.setupId)).isEqualTo(SetupStatus.EXPIRED)
         assertThat(statusOf(authorized.setupId)).isEqualTo(SetupStatus.EXPIRED)
         assertThat(statusOf(issuing.setupId)).isEqualTo(SetupStatus.ISSUING)
+    }
+
+    @Test
+    fun `복구 tick 이 끝에서 만료된 시작 전 등록을 닫는다`() {
+        val created = scenario.create(scenario.team())
+
+        recoverBillingTickService(Instant.now() + Duration.ofHours(1))
+
+        assertThat(statusOf(created.setupId)).isEqualTo(SetupStatus.EXPIRED)
     }
 
     private fun statusOf(setupId: String) = requireNotNull(setups.findById(setupId)).status
