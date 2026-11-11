@@ -32,6 +32,7 @@ interface SubscriptionJpaRepository : JpaRepository<SubscriptionEntity, String> 
     /**
      * `RenewSubscriptionHandler.renew` 가 **진전시킬 수 있는 행만** 돌려준다 — 무효과로 끝날 행이 앞자리를 차지하면 뒤 root 가 영영 안 잡힌다
      * (codex 4회차 3번). ACTIVE 는 OPEN cycle 이 없고, 끝낼 까닭(해지 예약·청구 중단·상품 버전 변경)이 있거나 미정산 거래가 없을 때다.
+     * OPEN cycle 이 있어도 해지 예약·청구 중단이고 그 cycle 의 시도가 모두 확정 실패(수동 확인 없음)면 넣는다 — 닫아 기간 끝 종료로 보낼 행이다.
      * PAST_DUE 는 유예가 끝났고(그 cycle 의 GRACE 지급 끝, 지급이 없으면 [pastDueCutoff]) OPEN cycle 에 확정 실패가 아닌 시도·수동 확인이 없을 때다. 조건을 바꾸면 handler 의 판단과 함께 바꾼다.
      */
     @Query(
@@ -50,6 +51,10 @@ interface SubscriptionJpaRepository : JpaRepository<SubscriptionEntity, String> 
                                   OR EXISTS (SELECT 1 FROM billing_refunds r
                                               WHERE r.subscription_id = s.id
                                                 AND (r.status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR r.requires_manual_review)))))
+                    OR (s.status = 'ACTIVE' AND s.current_period_end <= :now AND c.id IS NOT NULL
+                        AND (s.cancel_at_period_end OR NOT s.accept_new_grants)
+                        AND NOT EXISTS (SELECT 1 FROM billing_payment_attempts a
+                                         WHERE a.cycle_id = c.id AND (a.status <> 'FAILED' OR a.requires_manual_review)))
                     OR (s.status = 'PAST_DUE'
                         AND CASE WHEN g.id IS NULL THEN s.current_period_end <= :pastDueCutoff ELSE g.ends_at <= :now END
                         AND NOT EXISTS (SELECT 1 FROM billing_payment_attempts a

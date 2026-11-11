@@ -4,6 +4,7 @@ import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.GrantSourceKind
+import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
@@ -19,7 +20,8 @@ import java.time.Instant
  * 청구는 실행 tick 이 한다. 한 root 가 한 짧은 TX 다(잠금: root → cycle → attempt, workspace 는 잠그지 않는다 — 결과 TX 와 같은 줄).
  *
  * 잠근 뒤 다시 본다. 주기당 cycle 하나는 root 잠금(이미 OPEN cycle 이 있으면 그대로 둔다)과 `uq_billing_cycles_renewal_period` 가 지킨다.
- * 해지 예약·청구 중단(담당자 이탈·강등·공간 삭제)이면 청구 없이 기간 끝에 ENDED 로 닫는다. 집행 대상이 아니면 아무것도 바꾸지 않는다.
+ * 해지 예약·청구 중단(담당자 이탈·강등·공간 삭제)이면 청구 없이 기간 끝에 ENDED 로 닫는다 — 갱신을 연 뒤 중단돼 시도가 보내지지 않고
+ * 닫힌 경우도 같다. 집행 대상이 아니면 아무것도 바꾸지 않는다.
  */
 @Component
 class RenewSubscriptionHandler(
@@ -42,7 +44,7 @@ class RenewSubscriptionHandler(
         if (root.status == SubscriptionStatus.PAST_DUE) return@execute closeUnpaid(root, now)
         if (!root.renewalDueAt(now)) return@execute false
         // 갱신이 이미 열렸다(다른 작업자가 먼저 잠갔다). 결과는 그 cycle 의 시도가 정한다
-        if (cycles.findOpenBySubscriptionIdForUpdate(subscriptionId) != null) return@execute false
+        cycles.findOpenBySubscriptionIdForUpdate(subscriptionId)?.let { return@execute closeHalted(root, it, now) }
         val endReason = when {
             root.cancelAtPeriodEnd || !root.acceptNewGrants -> "canceled"
 
@@ -131,6 +133,22 @@ class RenewSubscriptionHandler(
             open?.id,
         )
         return true
+    }
+
+    /**
+     * 갱신을 연 뒤 청구가 중단돼(담당자 이탈·강등·공간 삭제) 시도가 보내지지 않고 닫혔다. 거절이 아니라 미납(PAST_DUE)으로 가지 않으므로,
+     * 그 cycle 을 ABANDONED 로 닫고 유예 지급을 거둔 뒤 해지 예약과 같은 기간 끝 종료로 수렴한다. 결과가 정해지지 않은 시도·수동 확인이
+     * 있으면 그 결과를 기다린다(늦게 온 승인은 닫힌 cycle 이라 보상 환불로 간다).
+     */
+    private fun closeHalted(root: Subscription, open: Cycle, now: Instant): Boolean {
+        if (!root.cancelAtPeriodEnd && root.acceptNewGrants) return false
+        val cycleId = requireNotNull(open.id)
+        if (attempts.findAllByCycleId(cycleId).any { it.status != AttemptStatus.FAILED || it.requiresManualReview }) return false
+        cycles.save(open.apply { abandon() })
+        grants.findBySource(requireNotNull(root.id), GrantSourceKind.GRACE, EntitlementGrant.graceSourceKey(cycleId))
+            ?.takeIf { it.status == GrantStatus.ACTIVE }
+            ?.let { grants.save(it.apply { revoke(now) }) }
+        return expire(root, "canceled", now)
     }
 
     private fun expire(root: Subscription, reason: String, now: Instant): Boolean {

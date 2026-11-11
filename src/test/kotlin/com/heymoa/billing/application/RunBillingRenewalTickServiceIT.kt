@@ -168,6 +168,32 @@ class RunBillingRenewalTickServiceIT(
     }
 
     @Test
+    fun `갱신을 연 뒤 결제자가 나가 청구 중단으로 닫히면 그 cycle 을 닫고 구독을 기간 끝으로 끝낸다`() {
+        val team = scenario.team(admins = 2)
+        val root = purchased(team)
+        val end = requireNotNull(root.currentPeriod).end
+        assertThat(runBillingRenewalTickService(end)).isEqualTo(1)
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
+        leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
+        runBillingTickService(end + TICK)
+        val halted = attempts.findAllByCycleId(requireNotNull(renewal.id)).single()
+        assertThat(halted.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(halted.errorCode).isEqualTo(ChargeAttemptHandler.CHARGE_HALTED)
+
+        assertThat(runBillingRenewalTickService(end + TICK + TICK)).isEqualTo(1)
+
+        val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
+        assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.ABANDONED)
+        // 끝난 구독에 미납 유예 권한이 남지 않는다
+        assertThat(grants.findEffective(requireNotNull(root.id), end + TICK + TICK)).isEmpty()
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+        // 다시 보지 않는다
+        assertThat(runBillingRenewalTickService(end + Duration.ofDays(1))).isZero()
+    }
+
+    @Test
     fun `공간을 지운 뒤에는 갱신 청구를 만들지 않는다`() {
         val team = scenario.team()
         val root = purchased(team)
