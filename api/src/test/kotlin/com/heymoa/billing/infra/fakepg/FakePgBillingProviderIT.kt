@@ -10,6 +10,8 @@ import com.heymoa.billing.application.ChargeDeclined
 import com.heymoa.billing.application.ChargeLookupResult
 import com.heymoa.billing.application.ChargeRequest
 import com.heymoa.billing.application.ChargeUnknown
+import com.heymoa.billing.application.DeleteBillingKeyRequest
+import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
@@ -75,6 +77,22 @@ class FakePgBillingProviderIT {
         assertThat(request.getHeader("Idempotency-Key")).isEqualTo("idem-1")
         assertThat(request.body.readUtf8())
             .isEqualTo("""{"customerKey":"cus_1","amount":9900,"orderId":"order-1","orderName":"월 구독"}""")
+    }
+
+    @Test
+    fun `빌링키 삭제는 DELETE 로 보내고 200 과 없는 키는 Deleted, 그 밖은 Unknown 이다`() {
+        server.enqueue(json(200, "{}"))
+        server.enqueue(json(404, """{"code":"NOT_FOUND_BILLING_KEY"}"""))
+        server.enqueue(json(500, """{"code":"FAKE_PG_INTERNAL"}"""))
+        val request = DeleteBillingKeyRequest(scope, SecretText("bk_secret"))
+
+        assertThat(provider.deleteBillingKey(request)).isEqualTo(DeleteBillingKeyResult.Deleted)
+        assertThat(provider.deleteBillingKey(request)).isEqualTo(DeleteBillingKeyResult.Deleted)
+        assertThat(provider.deleteBillingKey(request)).isInstanceOf(DeleteBillingKeyResult.Unknown::class.java)
+        val sent = server.takeRequest()
+        assertThat(sent.method).isEqualTo("DELETE")
+        assertThat(sent.path).isEqualTo("/v1/billing/bk_secret")
+        assertThat(sent.bodySize).isZero()
     }
 
     @Test

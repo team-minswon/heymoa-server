@@ -118,3 +118,5 @@ data class BillingRefundRequested(
     val origin: RefundOrigin,
     val status: RefundStatus,
 )
+
+data class DeleteBillingPaymentMethodCommand(val workspaceId: String, val userId: String, val methodId: String)

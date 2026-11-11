@@ -6,6 +6,7 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.slf4j.LoggerFactory
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
+import java.time.Clock
 
 /**
  * 구독 담당자(ACTIVE 수단의 결제자 또는 진행 중 등록의 등록자)가 나가거나·추방되거나·탈퇴하거나·ADMIN 에서 강등되면 그 공간의 청구를
@@ -21,6 +22,8 @@ class HaltBillingOnResponsibleLeft(
     private val subscriptions: SubscriptionRepository,
     private val methods: PaymentMethodRepository,
     private val setups: SetupRepository,
+    private val keyDeletion: BillingKeyDeletionHandler,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -43,12 +46,14 @@ class HaltBillingOnResponsibleLeft(
         val subscriptionId = requireNotNull(root.id)
         // 공개 callback 이 setup 행만 잠그고 바꾸므로 잠근 인스턴스로 본다
         val setup = setups.findInProgressBySubscriptionId(subscriptionId)?.id?.let(setups::findByIdForUpdate)
-        val responsible = methods.findActiveBySubscriptionId(subscriptionId)?.payerUserId == userId ||
-            setup?.actorUserId == userId
+        val payerLeft = methods.findActiveBySubscriptionId(subscriptionId)?.payerUserId == userId
+        val responsible = payerLeft || setup?.actorUserId == userId
         // 삭제는 멤버마다 이벤트가 온다. 첫 번째에서 한 번만 멈춘다
         val halt = if (deleted) root.acceptNewGrants else responsible
         if (!halt) return
         subscriptions.save(root.apply { haltCharges(denyNewGrants = deleted) })
+        // 결제자가 떠났거나 공간이 지워졌으면 그 카드로 다시 청구하지 않는다 — 빌링키를 지운다(미정산 거래가 끝난 뒤 worker 가 보낸다)
+        if (payerLeft || deleted) keyDeletion.request(subscriptionId, reason, clock.instant())
         if (setup != null && setup.status.closableBeforeStart) {
             setups.save(setup.apply { cancel(RESPONSIBLE_LEFT) })
         }

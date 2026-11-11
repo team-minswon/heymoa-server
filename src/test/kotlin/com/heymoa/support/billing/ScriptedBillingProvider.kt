@@ -14,6 +14,8 @@ import com.heymoa.billing.application.ChargeLookupResult
 import com.heymoa.billing.application.ChargeRequest
 import com.heymoa.billing.application.ChargeResult
 import com.heymoa.billing.application.ChargeUnknown
+import com.heymoa.billing.application.DeleteBillingKeyRequest
+import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
@@ -201,6 +203,9 @@ class ScriptedBillingProvider : BillingProviderPort {
         nextCancels.clear()
         cancelByPayment.clear()
         cancelCallsByPayment.clear()
+        deleteRequests.set(0)
+        deletedBillingKeys.clear()
+        deleteUnknown = false
         cancelReleased.countDown()
         cancelHeld = CountDownLatch(1)
         cancelReleased = CountDownLatch(1)
@@ -319,6 +324,24 @@ class ScriptedBillingProvider : BillingProviderPort {
         // 실제 어댑터처럼 금액이 기대와 다른 취소는 완료로 확정하지 않는다
         if (found.key.amountKrw != request.amountKrw) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         return found.value
+    }
+
+    /** 빌링키 삭제 요청 수와 지운 키. [deleteUnknown] 이면 지우지 않고 Unknown 이다. */
+    val deleteRequests = AtomicInteger()
+    val deletedBillingKeys = ConcurrentLinkedQueue<String>()
+
+    @Volatile
+    var deleteUnknown = false
+
+    override fun deleteBillingKey(request: DeleteBillingKeyRequest): DeleteBillingKeyResult {
+        outsideTransaction("deleteBillingKey")
+        if (foreign("deleteBillingKey", request.scope)) {
+            return DeleteBillingKeyResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        }
+        deleteRequests.incrementAndGet()
+        if (deleteUnknown) return DeleteBillingKeyResult.Unknown(ProviderUnknownReason.TIMEOUT)
+        deletedBillingKeys += request.billingKey.reveal()
+        return DeleteBillingKeyResult.Deleted
     }
 
     private fun cancelEffect(request: CancelRequest): CancelCompleted =

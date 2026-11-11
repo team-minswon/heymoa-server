@@ -13,6 +13,8 @@ import com.heymoa.billing.application.ChargeLookupResult
 import com.heymoa.billing.application.ChargeRequest
 import com.heymoa.billing.application.ChargeResult
 import com.heymoa.billing.application.ChargeUnknown
+import com.heymoa.billing.application.DeleteBillingKeyRequest
+import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
@@ -301,6 +303,29 @@ class FakePgBillingProvider(
         return CancelCompleted(last.text("transactionKey") ?: return null, last.instant("canceledAt") ?: return null)
     }
 
+    override fun deleteBillingKey(request: DeleteBillingKeyRequest): DeleteBillingKeyResult =
+        if (foreign("deleteBillingKey", request.scope)) {
+            DeleteBillingKeyResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        } else {
+            exec(
+                "deleteBillingKey",
+                null,
+                HttpMethod.DELETE,
+                "/v1/billing/{billingKey}",
+                null,
+                null,
+                DeleteBillingKeyResult::Unknown,
+                request.billingKey.reveal(),
+            ) { http ->
+                // 이미 없는 키도 PG 에 남은 것이 없다는 뜻이라 지운 것과 같다
+                if (http.status == 200 || (http.status == 404 && http.code == NOT_FOUND_BILLING_KEY)) {
+                    DeleteBillingKeyResult.Deleted
+                } else {
+                    null
+                }
+            }
+        }
+
     /**
      * 요청을 보내고 [map] 으로 분류한다. [map] 이 null 을 주면(정의한 성공·거절·NotFound 가 아니면) Unknown 이다.
      * [pathVariable] 은 경로의 `{…}` 자리에 인코딩돼 들어간다(빌링키·결제키가 URL 을 깨지 않게).
@@ -394,6 +419,7 @@ class FakePgBillingProvider(
         const val NOT_FOUND_PAYMENT = "NOT_FOUND_PAYMENT"
         const val ALREADY_CANCELED = "ALREADY_CANCELED_PAYMENT"
         const val STILL_PROCESSING = "IDEMPOTENT_REQUEST_PROCESSING"
+        const val NOT_FOUND_BILLING_KEY = "NOT_FOUND_BILLING_KEY"
 
         // fake 서버가 장부를 바꾸기 전에 내는 거절만 확정 거절이다. ALREADY_USED_AUTH_KEY 는 앞선 발급이 성공했을 수 있어 Unknown 이다
         val ISSUE_REJECT_CODES = setOf("INVALID_CARD_COMPANY", "INVALID_AUTH_KEY", "INVALID_REQUEST")

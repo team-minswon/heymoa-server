@@ -216,6 +216,24 @@ interface PaymentMethodJpaRepository : JpaRepository<PaymentMethodEntity, String
         "select coalesce(max(m.methodVersion), 0) from PaymentMethodEntity m where m.subscriptionId = :subscriptionId",
     )
     fun maxMethodVersion(@Param("subscriptionId") subscriptionId: String): Long
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from PaymentMethodEntity m where m.id = :id")
+    fun findByIdForUpdate(@Param("id") id: String): PaymentMethodEntity?
+
+    fun findAllBySubscriptionIdOrderByMethodVersion(subscriptionId: String): List<PaymentMethodEntity>
+
+    @Query(
+        value = """
+            SELECT id FROM billing_payment_methods
+             WHERE key_deletion_requested_at IS NOT NULL AND billing_key_ciphertext IS NOT NULL
+               AND key_deletion_next_at <= :now
+             ORDER BY key_deletion_next_at, id
+             LIMIT :limit
+        """,
+        nativeQuery = true,
+    )
+    fun findKeyDeletionDueIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<String>
 }
 
 interface SetupJpaRepository : JpaRepository<SetupEntity, String> {

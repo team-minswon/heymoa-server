@@ -66,9 +66,24 @@ class PaymentMethodEntity private constructor(
     var status: MethodStatus = MethodStatus.CANDIDATE
         protected set
 
+    @Column
+    var keyDeletionRequestedAt: Instant? = null
+        protected set
+
+    @Column
+    var keyDeletionNextAt: Instant? = null
+        protected set
+
+    @Column(nullable = false)
+    var keyDeletionAttempts: Int = 0
+        protected set
+
     fun reflect(model: PaymentMethod) {
         billingKeyCiphertext = model.billingKeyCiphertext
         status = model.status
+        keyDeletionRequestedAt = model.keyDeletionRequestedAt
+        keyDeletionNextAt = model.keyDeletionNextAt
+        keyDeletionAttempts = model.keyDeletionAttempts
     }
 
     fun toDomain(): PaymentMethod = PaymentMethod.restore(
@@ -87,6 +102,9 @@ class PaymentMethodEntity private constructor(
         consentedAt = consentedAt,
         maskedCard = maskedCardSnapshot,
         createdAt = createdAt,
+        keyDeletionRequestedAt = keyDeletionRequestedAt,
+        keyDeletionNextAt = keyDeletionNextAt,
+        keyDeletionAttempts = keyDeletionAttempts,
     )
 
     companion object {

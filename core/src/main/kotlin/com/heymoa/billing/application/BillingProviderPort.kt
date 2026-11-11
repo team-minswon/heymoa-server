@@ -45,6 +45,12 @@ interface BillingProviderPort {
     fun cancel(request: CancelRequest): CancelResult
 
     fun findCancel(request: FindCancelRequest): CancelLookupResult
+
+    /**
+     * 빌링키를 PG 에서 지운다(APP-1559). 거래 기록은 PG 에도 우리에게도 남는다. 지웠다는 확인이 없으면 [DeleteBillingKeyResult.Unknown] 이고
+     * 부르는 쪽이 나중에 다시 부른다 — 지우기는 멱등이라 다시 보내도 효과가 겹치지 않는다.
+     */
+    fun deleteBillingKey(request: DeleteBillingKeyRequest): DeleteBillingKeyResult
 }
 
 data class StartRegistrationRequest(
@@ -144,3 +150,12 @@ data class CancelRejected(val code: String) :
 data class CancelUnknown(val reason: ProviderUnknownReason) :
     CancelResult,
     CancelLookupResult
+
+data class DeleteBillingKeyRequest(val scope: ProviderScope, val billingKey: SecretText)
+
+sealed interface DeleteBillingKeyResult {
+    /** PG 에 그 빌링키가 더 없다(지웠거나 이미 없었다). */
+    data object Deleted : DeleteBillingKeyResult
+
+    data class Unknown(val reason: ProviderUnknownReason) : DeleteBillingKeyResult
+}

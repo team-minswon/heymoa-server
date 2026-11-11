@@ -151,6 +151,15 @@ interface PaymentMethodRepository {
 
     /** 다음 수단 버전은 이 값 + 1 이다. 없으면 0. root 잠금 아래에서 부른다. */
     fun maxMethodVersion(subscriptionId: String): Long
+
+    /** root 잠금 뒤에 부른다(잠금 순서 root → method). */
+    fun findByIdForUpdate(id: String): PaymentMethod?
+
+    /** root 의 모든 수단. 빌링키 삭제 의도를 남길 때 root 잠금 아래에서 부른다. */
+    fun findAllBySubscriptionId(subscriptionId: String): List<PaymentMethod>
+
+    /** 삭제 worker 후보(잠그지 않는다). 삭제 의도가 있고 암호문이 남았으며 다음 시각이 된 수단이다. 처리는 root → method 를 잠그고 다시 본다. */
+    fun findKeyDeletionDueIds(now: Instant, limit: Int): List<String>
 }
 
 interface SetupRepository {

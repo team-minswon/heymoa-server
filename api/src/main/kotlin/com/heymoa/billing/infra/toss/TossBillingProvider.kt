@@ -13,6 +13,8 @@ import com.heymoa.billing.application.ChargeLookupResult
 import com.heymoa.billing.application.ChargeRequest
 import com.heymoa.billing.application.ChargeResult
 import com.heymoa.billing.application.ChargeUnknown
+import com.heymoa.billing.application.DeleteBillingKeyRequest
+import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
@@ -327,6 +329,30 @@ class TossBillingProvider(
             }
         }
         record("취소 조회", null, reply, result::class.simpleName, result is CancelUnknown)
+        return result
+    }
+
+    /**
+     * 빌링키 삭제 `DELETE /v1/billing/{billingKey}`(토스 코어 API 문서, 2026-11-11 확인: 성공은 빈 본문 200). 실패 응답은 `code`·`message`
+     * 에러 객체라고만 돼 있고 이 경로의 에러 코드·HTTP 상태 목록이 문서에 없어, 200 이 아니면 모두 Unknown 으로 두고 다시 시도한다.
+     * 경로에 빌링키가 들어가므로 로그는 [BillingPgHttpLog] 의 경로 템플릿만 남는다.
+     */
+    override fun deleteBillingKey(request: DeleteBillingKeyRequest): DeleteBillingKeyResult {
+        if (foreign("빌링키 삭제", request.scope)) {
+            return DeleteBillingKeyResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        }
+        val reply =
+            call("빌링키 삭제", null, HttpMethod.DELETE, "/v1/billing/{billingKey}", arrayOf(request.billingKey.reveal()))
+        val result: DeleteBillingKeyResult = when (reply) {
+            is Reply.Lost -> DeleteBillingKeyResult.Unknown(reply.reason)
+
+            is Reply.Got -> if (reply.status == 200) {
+                DeleteBillingKeyResult.Deleted
+            } else {
+                DeleteBillingKeyResult.Unknown(reply.unknownReason())
+            }
+        }
+        record("빌링키 삭제", null, reply, result::class.simpleName, result is DeleteBillingKeyResult.Unknown)
         return result
     }
 

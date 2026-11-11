@@ -118,6 +118,16 @@ class PgTest(Base):
         e = self.ledger()['effects']
         self.assertEqual((e['approvals'], e['cancels'], e['billingKeysIssued']), (1, 1, 1))
 
+    def test_13_delete_billing_key_keeps_payments(self):
+        bk, order = self.card(), 'o-' + uid()
+        self.assertEqual(self.charge(bk, order)[0], 200)
+        st, body = self.srv.call('DELETE', '/v1/billing/' + bk, sk=SK_A)
+        self.assertEqual((st, body), (200, {}))
+        st, again = self.srv.call('DELETE', '/v1/billing/' + bk, sk=SK_A)
+        self.assertEqual((st, again['code']), (404, 'NOT_FOUND_BILLING_KEY'))
+        self.assertEqual(self.charge(bk, 'o-' + uid())[1]['code'], 'NOT_FOUND_BILLING_KEY')
+        self.assertEqual(self.srv.call('GET', '/v1/payments/orders/' + order, sk=SK_A)[0], 200)
+
     def test_02_same_idem_key_one_effect(self):
         bk, order, k = self.card(), 'o-' + uid(), 'k-' + uid()
         a, b = self.charge(bk, order, k), self.charge(bk, order, k)

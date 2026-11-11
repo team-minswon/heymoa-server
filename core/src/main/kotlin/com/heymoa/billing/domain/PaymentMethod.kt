@@ -22,6 +22,9 @@ class PaymentMethod private constructor(
     val consentedAt: Instant,
     val maskedCard: MaskedCard?,
     val createdAt: Instant?,
+    keyDeletionRequestedAt: Instant? = null,
+    keyDeletionNextAt: Instant? = null,
+    keyDeletionAttempts: Int = 0,
 ) {
     var status: MethodStatus = status
         private set
@@ -30,8 +33,22 @@ class PaymentMethod private constructor(
     var billingKeyCiphertext: ByteArray? = billingKeyCiphertext
         private set
 
+    /** 빌링키 삭제 의도를 남긴 시각(APP-1559). 있으면 이 수단으로 다시 청구하지 않고, 삭제 worker 가 PG 에서 지운 뒤 암호문을 비운다. */
+    var keyDeletionRequestedAt: Instant? = keyDeletionRequestedAt
+        private set
+
+    /** 삭제 worker 가 다음에 집을 시각. 미정산 거래가 있거나 PG 결과를 모르면 미룬다. */
+    var keyDeletionNextAt: Instant? = keyDeletionNextAt
+        private set
+
+    /** PG 에 삭제를 보낸 횟수. 한도를 넘으면 사람이 본다(WARN). */
+    var keyDeletionAttempts: Int = keyDeletionAttempts
+        private set
+
+    val keyDeletionPending: Boolean get() = keyDeletionRequestedAt != null && billingKeyCiphertext != null
+
     init {
-        require(methodVersion >= 1)
+        require(methodVersion >= 1 && keyDeletionAttempts >= 0)
         require(status != MethodStatus.ACTIVE || billingKeyCiphertext != null) { "ACTIVE 수단은 빌링키 암호문이 있어야 합니다" }
     }
 
@@ -40,6 +57,31 @@ class PaymentMethod private constructor(
     fun retire() = moveTo(MethodStatus.RETIRED)
 
     fun revoke() = moveTo(MethodStatus.REVOKED)
+
+    /**
+     * 빌링키 삭제 의도. ACTIVE 면 REVOKED 로 내려 더는 청구에 쓰지 않는다(RETIRED 는 그대로). 이미 요청했거나 암호문이 없으면 무효과다.
+     * PG 호출은 TX 밖의 worker 가 하고, 거래 기록(승인·환불 행)은 지우지 않는다.
+     */
+    fun requestKeyDeletion(at: Instant) {
+        if (keyDeletionRequestedAt != null || billingKeyCiphertext == null) return
+        if (status == MethodStatus.ACTIVE) revoke()
+        keyDeletionRequestedAt = at
+        keyDeletionNextAt = at
+    }
+
+    /** worker 가 보내기 전 다음 시각으로 미룬다(같은 키를 남이 겹쳐 집지 않게, 또는 미정산 대기). */
+    fun postponeKeyDeletion(next: Instant, sent: Boolean) {
+        check(keyDeletionPending) { "삭제 대기 중인 수단이 아닙니다: methodId=$id" }
+        keyDeletionNextAt = next
+        if (sent) keyDeletionAttempts++
+    }
+
+    /** PG 에서 지웠다. 암호문을 비운다. 지문은 같은 원격 키의 중복 연결을 막으려고 남긴다. */
+    fun keyDeleted() {
+        check(status != MethodStatus.ACTIVE) { "ACTIVE 수단의 키는 지울 수 없습니다: methodId=$id" }
+        billingKeyCiphertext = null
+        keyDeletionNextAt = null
+    }
 
     private fun moveTo(next: MethodStatus) {
         check(status.canTransitionTo(next)) { "수단 상태 전이가 허용되지 않습니다: $status -> $next, methodId=$id" }
@@ -92,10 +134,13 @@ class PaymentMethod private constructor(
             consentedAt: Instant,
             maskedCard: MaskedCard?,
             createdAt: Instant,
+            keyDeletionRequestedAt: Instant? = null,
+            keyDeletionNextAt: Instant? = null,
+            keyDeletionAttempts: Int = 0,
         ): PaymentMethod = PaymentMethod(
             id, subscriptionId, contractId, scope, payerUserId, methodVersion, providerCustomerKey,
             billingKeyCiphertext, billingKeyFingerprint, encryptionKeyVersion, status, consentVersion, consentedAt,
-            maskedCard, createdAt,
+            maskedCard, createdAt, keyDeletionRequestedAt, keyDeletionNextAt, keyDeletionAttempts,
         )
     }
 }

@@ -16,6 +16,7 @@
 | 결제 조회 | `GET /v1/payments/orders/{orderId}`, `GET /v1/payments/{paymentKey}` (test_sk/live_sk 로 호출) | /reference |
 | status 값 | READY, IN_PROGRESS, WAITING_FOR_DEPOSIT, DONE, CANCELED, PARTIAL_CANCELED, ABORTED, EXPIRED | /reference |
 | 응답 필드 | 최상위 `paymentKey`·`orderId`·`totalAmount`·`approvedAt`·`status`, `cancels[]` 의 `cancelAmount`·`cancelReason`·`canceledAt`·`transactionKey`·`cancelStatus` | /reference |
+| 빌링키 삭제(APP-1559) | `DELETE /v1/billing/{billingKey}`, 본문 없음. 성공은 빈 본문 200, 실패는 `code`·`message` 에러 객체 | /reference (2026-11-11 WebFetch 요약) |
 | 결제 취소 | `POST /v1/payments/{paymentKey}/cancel` 필수 `cancelReason`, 선택 `cancelAmount`(없으면 전액), 멱등키 지원 | /reference |
 | 에러 코드(허용 목록 근거) | 승인: INVALID_STOPPED_CARD, INVALID_REJECT_CARD, INVALID_CARD_*, REJECT_CARD_PAYMENT, REJECT_CARD_COMPANY, INVALID_BILL_KEY_REQUEST 등. 취소: ALREADY_CANCELED_PAYMENT, NOT_CANCELABLE_*, REFUND_REJECTED 등. 조회 404: NOT_FOUND_PAYMENT | /reference/error-codes |
 | 테스트 헤더 | `TossPayments-Test-Code` 값은 재현할 에러 코드(예 REJECT_CARD_PAYMENT), 특정 API 로 제한되지 않음, test 시크릿 키에서만 동작(라이브면 무시) | /guides/v2/get-started/environment |
@@ -32,6 +33,7 @@
 | 취소 응답의 `cancelStatus` 가 DONE 이 아닌 값 | 값 목록 미확인. 있고 DONE 이 아니면 Unknown |
 | 결제 조회 404 코드가 NOT_FOUND_PAYMENT 외에 더 있는지 | NOT_FOUND 도 NotFound 로 본다 |
 | 거절 코드의 HTTP 상태 | 2026-11-11 에러 코드 표의 상태(400·403)와 코드가 **둘 다** 맞을 때만 확정 거절. 429·409·408·5xx 는 코드와 무관하게 Unknown |
+| 빌링키 삭제의 에러 코드·HTTP 상태(없는 키·이미 지운 키 포함) | 이 경로 전용 목록이 문서에 없음(승인 에러 목록으로 링크). 200 이 아니면 모두 Unknown 으로 두고 다시 시도한다. 한도를 넘으면 WARN 의 `manualReview=true` 로 사람이 본다 |
 | callback 경로 | fake 어댑터와 같은 `BillingCallbackUrls`(`app.api.base-url` + `/v1/billing/returns/success|fail` + `setupId`·`state`). provider 가 달라도 callback intake 는 하나다 |
 
 ## 결과 분류

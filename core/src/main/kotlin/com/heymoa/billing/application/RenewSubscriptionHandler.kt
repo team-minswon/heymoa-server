@@ -28,6 +28,7 @@ class RenewSubscriptionHandler(
     private val methods: PaymentMethodRepository,
     private val contracts: ContractRepository,
     private val grants: EntitlementGrantRepository,
+    private val keyDeletion: BillingKeyDeletionHandler,
     private val registry: BillingProviderRegistry,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
@@ -50,12 +51,12 @@ class RenewSubscriptionHandler(
 
             else -> null
         }
-        if (endReason != null) return@execute expire(root, endReason)
+        if (endReason != null) return@execute expire(root, endReason, now)
         // 금액이 정해지지 않은 거래가 있으면 새 청구를 얹지 않고 다음 tick 에 다시 본다
         if (attempts.existsUnsettledBySubscriptionId(subscriptionId)) return@execute false
         val method = methods.findActiveBySubscriptionId(subscriptionId)
             ?.takeIf { it.contractId == root.activeContractId }
-            ?: return@execute expire(root, "no_method")
+            ?: return@execute expire(root, "no_method", now)
         val contract = requireNotNull(contracts.findById(method.contractId))
         val cycle = cycles.save(
             Cycle.renewal(
@@ -115,6 +116,7 @@ class RenewSubscriptionHandler(
             cycles.save(open.apply { abandon() })
         }
         subscriptions.save(root.apply { end(SubscriptionClosedReason.UNPAID) })
+        keyDeletion.request(requireNotNull(root.id), "unpaid", now)
         log.info(
             "결제 미납 구독 종료 완료: workspaceId={}, subscriptionId={}, cycleId={}",
             root.workspaceId,
@@ -124,8 +126,10 @@ class RenewSubscriptionHandler(
         return true
     }
 
-    private fun expire(root: Subscription, reason: String): Boolean {
+    private fun expire(root: Subscription, reason: String, now: Instant): Boolean {
         subscriptions.save(root.apply { end(SubscriptionClosedReason.EXPIRED) })
+        // 구독이 끝났으니 빌링키를 지운다(거래 기록은 남는다)
+        keyDeletion.request(requireNotNull(root.id), "expired", now)
         log.info(
             "결제 구독 기간 종료 완료: workspaceId={}, subscriptionId={}, reason={}",
             root.workspaceId,

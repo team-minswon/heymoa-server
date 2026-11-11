@@ -33,6 +33,7 @@ class ApplyRefundResultHandler(
     private val attempts: PaymentAttemptRepository,
     private val refunds: RefundRepository,
     private val grants: EntitlementGrantRepository,
+    private val keyDeletion: BillingKeyDeletionHandler,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -91,7 +92,10 @@ class ApplyRefundResultHandler(
         }
         val ended = root.currentPaidCycleId == cycle.id &&
             (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE)
-        if (ended) subscriptions.save(root.apply { end(SubscriptionClosedReason.REFUNDED) })
+        if (ended) {
+            subscriptions.save(root.apply { end(SubscriptionClosedReason.REFUNDED) })
+            keyDeletion.request(requireNotNull(root.id), "refunded", now)
+        }
         log.info(
             "결제 환불 반영 완료: subscriptionId={}, refundId={}, attemptId={}, origin={}, grantRevoked={}, rootEnded={}",
             root.id,

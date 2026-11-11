@@ -22,6 +22,7 @@ python3 -m unittest docs/issues/PRO-75-billing/fake-pg/test_fake_pg.py   # 저�
 |---|---|
 | `POST /v1/billing/authorizations/issue` `{authKey,customerKey}` | 빌링키 발급. authKey 는 한 번만 교환(재사용 400). 접두어가 카드 종류: `fake-auth-approve-` / `-decline-` / `-noresponse-`(승인 후 응답 없이 연결 종료) / `-issuefail-`(발급 400) |
 | `POST /v1/billing/{billingKey}` `{customerKey,amount,orderId,orderName}` | 승인. decline 403 `REJECT_CARD_PAYMENT`, customerKey 불일치 400, orderId 중복 409 `DUPLICATED_ORDER_ID` |
+| `DELETE /v1/billing/{billingKey}` | 빌링키 삭제(APP-1559). 빈 본문 200, 없는 키는 404 `NOT_FOUND_BILLING_KEY`. 결제·거래 기록은 지우지 않는다 |
 | `GET /v1/payments/orders/{orderId}`, `GET /v1/payments/{paymentKey}` | 결제 상세(`status` DONE/CANCELED, `cancels`). 없으면 404 `NOT_FOUND_PAYMENT` |
 | `POST /v1/payments/{paymentKey}/cancel` `{cancelReason}` | 전액 취소. 이미 취소면 409 `ALREADY_CANCELED_PAYMENT` |
 | `GET /v1/transactions?startDate&endDate&startingAfter&limit` | 승인·취소 각각 1건. `transactionAt`, `transactionKey` 오름차순, `[startDate,endDate)`, limit 기본·최대 100, 없는 startingAfter 는 400 |

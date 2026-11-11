@@ -21,6 +21,7 @@ class RecoverBillingTickService(
     private val charge: ChargeAttemptHandler,
     private val refunds: RefundRepository,
     private val refund: CancelRefundHandler,
+    private val keyDeletion: BillingKeyDeletionHandler,
     private val properties: BillingProperties,
     private val clock: Clock,
 ) {
@@ -55,13 +56,16 @@ class RecoverBillingTickService(
             .count {
                 runCatching { refund.recover(it, clock) }.onFailure { e -> failed("refundId", it.id, e) }.isSuccess
             }
-        val total = issued + recovered + refunded
+        // 빌링키 삭제는 집행 목록과 무관하다 — 공간이 지워졌거나 목록에서 빠져도 지운다
+        val deleted = keyDeletion.deleteDue(clock)
+        val total = issued + recovered + refunded + deleted
         if (total > 0) {
             log.info(
-                "결제 복구 tick 완료: setupCount={}, attemptCount={}, refundCount={}",
+                "결제 복구 tick 완료: setupCount={}, attemptCount={}, refundCount={}, keyDeletionCount={}",
                 issued,
                 recovered,
                 refunded,
+                deleted,
             )
         }
         return total

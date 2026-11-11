@@ -198,7 +198,8 @@ class RefundRepositoryImpl(private val jpa: RefundJpaRepository, private val em:
 }
 
 @Repository
-class PaymentMethodRepositoryImpl(private val jpa: PaymentMethodJpaRepository) : PaymentMethodRepository {
+class PaymentMethodRepositoryImpl(private val jpa: PaymentMethodJpaRepository, private val em: EntityManager) :
+    PaymentMethodRepository {
     override fun save(method: PaymentMethod): PaymentMethod =
         jpa.upsert(method.id, { PaymentMethodEntity.from(method) }, { it.reflect(method) }).toDomain()
 
@@ -217,6 +218,13 @@ class PaymentMethodRepositoryImpl(private val jpa: PaymentMethodJpaRepository) :
             ?.toDomain()
 
     override fun maxMethodVersion(subscriptionId: String): Long = jpa.maxMethodVersion(subscriptionId)
+
+    override fun findByIdForUpdate(id: String): PaymentMethod? = em.lockedFresh(jpa.findByIdForUpdate(id))?.toDomain()
+
+    override fun findAllBySubscriptionId(subscriptionId: String): List<PaymentMethod> =
+        jpa.findAllBySubscriptionIdOrderByMethodVersion(subscriptionId).map { it.toDomain() }
+
+    override fun findKeyDeletionDueIds(now: Instant, limit: Int): List<String> = jpa.findKeyDeletionDueIds(now, limit)
 }
 
 @Repository

@@ -8,6 +8,7 @@ import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.time.Clock
 
 /**
  * 결제를 한 번도 쓰지 않은 공간(운영 기본)에서 멤버 나가기·추방·탈퇴·공간 삭제·강등은 root 를 한 번 찾아볼 뿐 결제 표에 쓰지 않는다.
@@ -18,7 +19,9 @@ class HaltBillingOnResponsibleLeftTest :
         val subscriptions = mockk<SubscriptionRepository> { every { findByWorkspaceIdForUpdate("W") } returns null }
         val methods = mockk<PaymentMethodRepository>()
         val setups = mockk<SetupRepository>()
-        val handler = HaltBillingOnResponsibleLeft(subscriptions, methods, setups)
+        val keyDeletion = mockk<BillingKeyDeletionHandler>()
+        val clock = Clock.systemUTC()
+        val handler = HaltBillingOnResponsibleLeft(subscriptions, methods, setups, keyDeletion, clock)
 
         it("root 가 없으면 이탈·삭제마다 root 조회 하나로 끝나고 아무것도 쓰지 않는다") {
             WorkspaceMembershipEndedEvent.Cause.entries.forEach {
@@ -29,14 +32,14 @@ class HaltBillingOnResponsibleLeftTest :
             verify(exactly = WorkspaceMembershipEndedEvent.Cause.entries.size + 1) {
                 subscriptions.findByWorkspaceIdForUpdate("W")
             }
-            confirmVerified(subscriptions, methods, setups)
+            confirmVerified(subscriptions, methods, setups, keyDeletion)
         }
 
         it("ADMIN 에서 내려가는 강등이 아니면 조회도 하지 않는다") {
             val untouched = mockk<SubscriptionRepository>()
-            val h = HaltBillingOnResponsibleLeft(untouched, methods, setups)
+            val h = HaltBillingOnResponsibleLeft(untouched, methods, setups, keyDeletion, clock)
             h.on(WorkspaceMemberRoleChangedEvent("W", "U", WorkspaceMemberRole.MEMBER, WorkspaceMemberRole.ADMIN))
 
-            confirmVerified(untouched, methods, setups)
+            confirmVerified(untouched, methods, setups, keyDeletion)
         }
     })

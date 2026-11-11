@@ -11,6 +11,8 @@ import com.heymoa.billing.application.ChargeDeclined
 import com.heymoa.billing.application.ChargeLookupResult
 import com.heymoa.billing.application.ChargeRequest
 import com.heymoa.billing.application.ChargeUnknown
+import com.heymoa.billing.application.DeleteBillingKeyRequest
+import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
@@ -104,6 +106,21 @@ class TossBillingProviderIT {
     private fun cancelRequest(amount: Long = 9900) = CancelRequest(scope, "pk_1", amount, "고객 요청", "cancel-1")
 
     // ── startRegistration ──
+
+    @Test
+    fun `빌링키 삭제는 DELETE 경로로 보내고 빈 본문 200 만 Deleted, 그 밖은 문서에 코드가 없어 Unknown 이다`() {
+        json(200, "")
+        error(404, "NOT_FOUND_BILLING_KEY")
+        val request = DeleteBillingKeyRequest(scope, SecretText("bk_secret"))
+
+        assertThat(provider().deleteBillingKey(request)).isEqualTo(DeleteBillingKeyResult.Deleted)
+        assertThat(provider().deleteBillingKey(request)).isInstanceOf(DeleteBillingKeyResult.Unknown::class.java)
+        val sent = take()
+        assertThat(sent.method).isEqualTo("DELETE")
+        assertThat(sent.path).isEqualTo("/v1/billing/bk_secret")
+        assertThat(sent.getHeader("Authorization"))
+            .isEqualTo("Basic " + Base64.getEncoder().encodeToString("$SECRET:".toByteArray()))
+    }
 
     @Test
     fun `등록 시작 값에 공개 값만 있고 시크릿은 없다`() {

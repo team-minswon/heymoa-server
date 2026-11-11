@@ -243,6 +243,14 @@ def op_charge(c, m, ctx, body, now, pg):
                  'approvedAt': now, 'currency': 'KRW'}, b['kind'] == 'noresponse'
 
 
+def op_delete_key(c, m, ctx, body, now, pg):
+    """토스 `DELETE /v1/billing/{billingKey}` 흉내(APP-1559). 성공은 빈 본문 200. 거래 기록(payments·transactions)은 지우지 않는다."""
+    n = c.execute('DELETE FROM billing_keys WHERE merchant_id=? AND billing_key=?', (m, ctx['billingKey'])).rowcount
+    if not n:
+        return err(404, 'NOT_FOUND_BILLING_KEY', '없는 빌링키입니다.')
+    return 200, {}, False
+
+
 def op_find(c, m, ctx, body, now, pg):
     if ctx.get('paymentKey') is not None:
         p = c.execute('SELECT * FROM payments WHERE merchant_id=? AND payment_key=?', (m, ctx['paymentKey'])).fetchone()
@@ -305,6 +313,7 @@ def op_transactions(c, m, ctx, body, now, pg):
 ROUTES = [
     ('POST', re.compile(r'^/v1/billing/authorizations/issue$'), 'issue', op_issue),
     ('POST', re.compile(r'^/v1/billing/([^/]+)$'), 'charge', op_charge),
+    ('DELETE', re.compile(r'^/v1/billing/([^/]+)$'), 'delete_key', op_delete_key),
     ('GET', re.compile(r'^/v1/payments/orders/([^/]+)$'), 'find', op_find),
     ('GET', re.compile(r'^/v1/payments/([^/]+)$'), 'find', op_find),
     ('POST', re.compile(r'^/v1/payments/([^/]+)/cancel$'), 'cancel', op_cancel),
@@ -407,6 +416,8 @@ class Handler(BaseHTTPRequestHandler):
         g = unquote(mt.group(1)) if mt.groups() else None
         if op == 'charge':
             ctx.update(billingKey=g, orderId=body.get('orderId'))
+        elif op == 'delete_key':
+            ctx['billingKey'] = g
         elif path.startswith('/v1/payments/orders/'):
             ctx['orderId'] = g
         elif g is not None:

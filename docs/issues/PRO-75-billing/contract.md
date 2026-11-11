@@ -89,6 +89,7 @@
 - `charge(attempt) → Approved(paymentKey, approvedAt, amount) | Declined(code) | Unknown`
 - `findCharge(attempt) → Approved | Declined | NotFound | Unknown` — NotFound 는 실패 확정이 아니다.
 - `cancel(refund) → Canceled(transactionKey, canceledAt) | Rejected(code) | Unknown`, `findCancel(refund)`
+- `deleteBillingKey(scope, billingKey) → Deleted | Unknown`(APP-1559). 토스 `DELETE /v1/billing/{billingKey}`(빈 본문 200 만 Deleted, 이 경로의 에러 코드가 문서에 없어 그 밖은 Unknown), fake 는 200·404 `NOT_FOUND_BILLING_KEY` 를 Deleted.
 - `retryPolicy(scope) → MutationRetryPolicy(window: Duration?)` — TOSS 15일에서 여유를 뺀 값, PAYPLE null(금전 재전송 금지), FAKE 설정값.
 - `merchantScope` — 어댑터 자격증명이 가리키는 상점(fake: `FAKE·TEST·billing.fake.merchant-id`, 토스: `TOSS·billing.toss.mode·billing.toss.merchant-id`). 새 contract 의 scope 이자 요청 검증의 기준인 **한 값**이고, 요청 scope 가 다르면 전송 없이 Unknown + WARN. 상점 id 가 비면 어댑터 생성이 실패해 기동하지 않는다 (APP-1556·APP-1558).
 - 타임아웃·연결 끊김·5xx·408·409(처리 중)·429·해석 불가 응답은 전부 Unknown. 확정 거절은 허용 코드 + 문서의 HTTP 상태(400/403) 조합일 때만이고, 조회의 실패 확정은 응답 orderId(취소는 paymentKey)가 요청과 같을 때만이다 (APP-1558).
@@ -111,6 +112,13 @@
 
 - 기존 등록 흐름(`purpose=REPLACE`)을 그대로 쓴다. 지금 유료(ACTIVE·PAST_DUE) 구독일 때만 열린다(아니면 409 `BILLING_STATE_CHANGED`). 발급이 성공하면 결과 TX 가 옛 ACTIVE 수단을 RETIRED, 새 수단을 ACTIVE(새 `methodVersion`, 결제자 = 등록자)로 바꾸고 **cycle·승인 시도를 만들지 않는다** — 해지 예약·미납 상태도 그대로다. 미납이면 새 카드로 기존 재결제 명령을 부른다(새 `methodVersion` 을 보낸다).
 - 발급 거절·등록 취소·만료면 옛 수단이 ACTIVE 로 남는다.
+
+## 빌링키 삭제 (APP-1559)
+
+- 「의도 기록 → PG 삭제(TX 밖) → 성공하면 암호문 NULL」. 의도는 `billing_payment_methods.key_deletion_requested_at`(`V20261111_2045`)이고 ACTIVE 수단은 같은 TX 에서 REVOKED 로 내려 더 청구하지 않는다. **거래 기록(승인·환불 행)은 지우지 않는다**, 지문도 남긴다.
+- 의도를 남기는 자리: 구독이 끝나는 결과 TX(기간 만료 `EXPIRED`·미납 `UNPAID`·환불 `REFUNDED`), 청구 중단 리스너(**결제자** 이탈·강등, 공간 삭제 — 등록자만 떠난 경우는 결제자 카드가 그대로라 지우지 않는다), 사용자 명령.
+- worker: 복구 tick 이 `BillingKeyDeletionHandler.deleteDue` 를 부른다(집행 목록과 무관). root → method 를 잠그고 **미정산 승인·환불이 없을 때만** 보낸다(결과 불명 승인의 같은 키 재전송에 빌링키가 필요하다). 보내기 전에 다음 시각을 리스만큼 미뤄 겹침을 줄이고(겹쳐도 삭제는 멱등), Unknown 이면 `recheckAfter(회수)` 뒤 다시, `recovery-claim-limit` 이상이면 WARN `manualReview=true`. 로그에 빌링키를 남기지 않는다(`BillingPgHttpLog` 경로 템플릿).
+- 사용자 명령(`DeleteBillingPaymentMethodService`, ADMIN): 구독이 없거나(FREE·ENDED) 해지 예약 중일 때만 ACTIVE 카드를 지운다. 살아 있는 구독(해지 예약 없는 ACTIVE·PAST_DUE)의 ACTIVE 카드는 409 `BILLING_METHOD_IN_USE`(새 오류 코드). 지운 뒤 재개는 수단이 없어 409 `BILLING_STATE_CHANGED`. 이미 지웠거나 지우는 중이면 무효과.
 
 ## 사용자 전액 환불 (USER, APP-1559)
 
