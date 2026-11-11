@@ -6,8 +6,10 @@ import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.PaymentMethod
 import com.heymoa.billing.domain.Setup
+import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.Subscription
+import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -21,6 +23,8 @@ import java.time.Instant
  *   만든다 — orderId·멱등키·금액·수단 버전·customerKey·청구 세대를 여기서 고정한다. 청구가 중단됐으면(세대가 바뀜) A1 을 만들지 않는다
  * - Rejected: ISSUE_REJECTED. Unknown: ISSUE_UNKNOWN(이 등록으로 승인 시도를 만들지 않는다)
  * - 세대가 달라도 PG 가 확정한 사실(발급·거절)은 반영한다. 이미 끝난 등록이면 무효과로 끝낸다
+ * - 등록을 연 뒤 청구가 멈췄거나(세대가 바뀜·새 권한 금지) 교체할 구독이 더는 유료가 아니면 발급을 ISSUED 로 남기되 새 수단을 ACTIVE 로
+ *   두지 않고(옛 수단도 그대로) **같은 TX 에서** 그 수단의 빌링키 삭제 의도를 남긴다. 첫 승인도 만들지 않는다
  */
 @Component
 class ApplyIssueResultHandler(
@@ -85,7 +89,17 @@ class ApplyIssueResultHandler(
         val contract = requireNotNull(contracts.findById(setup.contractId))
         val fingerprint = secrets.digest(result.billingKey.reveal())
         val existing = methods.findByScopeAndFingerprint(contract.scope, fingerprint)
+        // 등록을 연 뒤 청구가 멈췄거나(이탈·강등·공간 삭제) 교체할 구독이 끝났다. 발급은 사실이니 남기되 쓰지 않고 지운다
+        val stale = root.haltedSince(setup.chargeGenerationSnapshot) ||
+            (
+                setup.purpose == SetupPurpose.REPLACE && root.status != SubscriptionStatus.ACTIVE &&
+                    root.status != SubscriptionStatus.PAST_DUE
+                )
         val method = when {
+            existing == null && stale -> methods.save(
+                candidateOf(contract, setup, result, fingerprint, now).apply { requestKeyDeletion(now) },
+            )
+
             existing == null -> newMethod(contract, setup, result, fingerprint, now)
 
             existing.subscriptionId == root.id &&
@@ -100,6 +114,15 @@ class ApplyIssueResultHandler(
             }
         }
         setups.save(setup.apply { issued(requireNotNull(method.id), now) })
+        if (stale) {
+            log.info(
+                "결제 카드 발급 늦은 결과 삭제 예약 완료: setupId={}, methodId={}, subscriptionStatus={}",
+                setup.id,
+                method.id,
+                root.status,
+            )
+            return
+        }
         log.info("결제 카드 발급 반영 완료: setupId={}, methodId={}", setup.id, method.id)
         setup.purchaseCycleId?.let { prepareFirstCharge(root, setup, it, method, now) }
     }
@@ -113,20 +136,27 @@ class ApplyIssueResultHandler(
     ): PaymentMethod {
         // ACTIVE 는 root 당 하나다(부분 UNIQUE). 옛것을 먼저 내보내고 새것을 넣는다
         methods.findActiveBySubscriptionId(setup.subscriptionId)?.let { methods.save(it.apply { retire() }) }
-        val candidate = PaymentMethod.candidate(
-            contract = contract,
-            payerUserId = setup.actorUserId,
-            methodVersion = methods.maxMethodVersion(setup.subscriptionId) + 1,
-            providerCustomerKey = result.customerKey ?: setup.providerCustomerKey,
-            billingKeyCiphertext = secrets.encrypt(result.billingKey),
-            billingKeyFingerprint = fingerprint,
-            encryptionKeyVersion = secrets.keyVersion,
-            consentVersion = setup.plan.agreementVersion,
-            consentedAt = setup.createdAt ?: now,
-            maskedCard = result.maskedCard,
-        )
-        return methods.save(candidate.apply { activate() })
+        return methods.save(candidateOf(contract, setup, result, fingerprint, now).apply { activate() })
     }
+
+    private fun candidateOf(
+        contract: Contract,
+        setup: Setup,
+        result: IssueBillingKeyResult.Issued,
+        fingerprint: ByteArray,
+        now: Instant,
+    ): PaymentMethod = PaymentMethod.candidate(
+        contract = contract,
+        payerUserId = setup.actorUserId,
+        methodVersion = methods.maxMethodVersion(setup.subscriptionId) + 1,
+        providerCustomerKey = result.customerKey ?: setup.providerCustomerKey,
+        billingKeyCiphertext = secrets.encrypt(result.billingKey),
+        billingKeyFingerprint = fingerprint,
+        encryptionKeyVersion = secrets.keyVersion,
+        consentVersion = setup.plan.agreementVersion,
+        consentedAt = setup.createdAt ?: now,
+        maskedCard = result.maskedCard,
+    )
 
     private fun prepareFirstCharge(
         root: Subscription,

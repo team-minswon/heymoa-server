@@ -17,6 +17,7 @@ import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
+import com.heymoa.workspace.application.DeleteWorkspaceService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -32,6 +33,8 @@ class ApplyIssueResultHandlerIT(
     private val applyIssueResultHandler: ApplyIssueResultHandler,
     private val runBillingTickService: RunBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
+    private val recoverBillingTickService: RecoverBillingTickService,
+    private val deleteWorkspaceService: DeleteWorkspaceService,
     private val completeBillingSetupService: CompleteBillingSetupService,
     private val cancelBillingSetupService: CancelBillingSetupService,
     private val cancelBillingSubscriptionService: CancelBillingSubscriptionService,
@@ -220,6 +223,57 @@ class ApplyIssueResultHandlerIT(
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
         assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
             .isEqualTo(SubscriptionStatus.PAST_DUE)
+    }
+
+    /**
+     * codex 4회차 5번. 해지 예약 중에 보낸 카드 교체 발급의 응답을 잃고, 그 사이 기간이 끝나 root 가 ENDED 가 됐다. 늦게 확인된 발급은 새 수단을
+     * ACTIVE 로 두지 않고 같은 TX 에서 삭제 의도를 남겨 삭제 worker 가 지운다.
+     */
+    @Test
+    fun `구독이 끝난 뒤 확인된 카드 교체 발급은 새 수단을 쓰지 않고 빌링키를 지운다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val end = requireNotNull(root.currentPeriod).end
+        cancelBillingSubscriptionService(
+            ChangeBillingSubscriptionCommand(team.workspaceId, team.adminId, "cancel-1", root.version),
+        )
+        // 기간 끝 뒤에도 같은 키로 다시 보낼 수 있게 재전송 기한을 늘린다
+        pg.retryWindow = Duration.ofDays(60)
+        pg.nextIssue(ScriptedBillingProvider.Issue.UNKNOWN)
+        val setupId = replaced(team, team.adminId)
+        runBillingRenewalTickService(end)
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
+            .isEqualTo(SubscriptionStatus.ENDED)
+
+        recoverBillingTickService(end + Duration.ofMinutes(5))
+
+        assertLateKeyDeleted(requireNotNull(root.id), setupId)
+    }
+
+    @Test
+    fun `공간을 지운 뒤 확인된 구매 발급은 수단을 쓰지 않고 첫 승인도 만들지 않으며 빌링키를 지운다`() {
+        val team = scenario.team()
+        pg.nextIssue(ScriptedBillingProvider.Issue.UNKNOWN)
+        val setupId = scenario.completed(team)
+        runBillingTickService()
+        deleteWorkspaceService(team.adminId, team.workspaceId, team.name)
+
+        recoverBillingTickService(Instant.now() + Duration.ofMinutes(5))
+
+        val subscriptionId = requireNotNull(requireNotNull(setups.findById(setupId)).subscriptionId)
+        assertLateKeyDeleted(subscriptionId, setupId)
+        assertThat(count("billing_payment_attempts")).isZero()
+    }
+
+    private fun assertLateKeyDeleted(subscriptionId: String, setupId: String) {
+        val setup = requireNotNull(setups.findById(setupId))
+        assertThat(setup.status).isEqualTo(SetupStatus.ISSUED)
+        assertThat(methods.findActiveBySubscriptionId(subscriptionId)).isNull()
+        val late = requireNotNull(methods.findById(requireNotNull(setup.issuedMethodId)))
+        assertThat(late.status).isNotEqualTo(MethodStatus.ACTIVE)
+        assertThat(late.keyDeletionRequestedAt).isNotNull()
+        assertThat(late.billingKeyCiphertext).isNull()
+        assertThat(methods.findAllBySubscriptionId(subscriptionId).map { it.billingKeyCiphertext }).containsOnlyNulls()
     }
 
     private fun purchased(team: BillingScenario.Team): Subscription {

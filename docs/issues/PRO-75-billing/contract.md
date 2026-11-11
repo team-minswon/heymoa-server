@@ -117,7 +117,7 @@
 ## 빌링키 삭제 (APP-1559)
 
 - 「의도 기록 → PG 삭제(TX 밖) → 성공하면 암호문 NULL」. 의도는 `billing_payment_methods.key_deletion_requested_at`(`V20261111_2045`)이고 ACTIVE 수단은 같은 TX 에서 REVOKED 로 내려 더 청구하지 않는다. **거래 기록(승인·환불 행)은 지우지 않는다**, 지문도 남긴다.
-- 의도를 남기는 자리: 구독이 끝나는 결과 TX(기간 만료 `EXPIRED`·미납 `UNPAID`·환불 `REFUNDED`), 청구 중단 리스너(**결제자** 이탈·강등, 공간 삭제 — 등록자만 떠난 경우는 결제자 카드가 그대로라 지우지 않는다), 사용자 명령.
+- 의도를 남기는 자리: 구독이 끝나는 결과 TX(기간 만료 `EXPIRED`·미납 `UNPAID`·환불 `REFUNDED`), 청구 중단 리스너(**결제자** 이탈·강등, 공간 삭제 — 등록자만 떠난 경우는 결제자 카드가 그대로라 지우지 않는다), 사용자 명령, **늦은 발급 결과 TX**(등록을 연 뒤 청구가 멈췄거나 교체할 구독이 더는 유료가 아니면 setup 은 ISSUED 로 남기되 새 수단을 ACTIVE 로 두지 않고(CANDIDATE) 그 수단만 삭제 의도를 남긴다. 구매면 첫 승인도 만들지 않는다, codex 4회차 5번).
 - worker: 복구 tick 이 `BillingKeyDeletionHandler.deleteDue` 를 부른다(집행 목록과 무관). root → method 를 잠그고 **미정산 승인·환불이 없을 때만** 보낸다(결과 불명 승인의 같은 키 재전송에 빌링키가 필요하다). 보내기 전에 다음 시각을 리스만큼 미뤄 겹침을 줄이고(겹쳐도 삭제는 멱등), Unknown 이면 `recheckAfter(회수)` 뒤 다시, `recovery-claim-limit` 이상이면 WARN `manualReview=true`. 로그에 빌링키를 남기지 않는다(`BillingPgHttpLog` 경로 템플릿).
 - 사용자 명령(`DeleteBillingPaymentMethodService`, ADMIN): 구독이 없거나(FREE·ENDED) 해지 예약 중일 때만 ACTIVE 카드를 지운다. 살아 있는 구독(해지 예약 없는 ACTIVE·PAST_DUE)의 ACTIVE 카드는 409 `BILLING_METHOD_IN_USE`(새 오류 코드). 지운 뒤 재개는 수단이 없어 409 `BILLING_STATE_CHANGED`. 이미 지웠거나 지우는 중이면 무효과.
 
