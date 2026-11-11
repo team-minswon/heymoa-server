@@ -32,6 +32,7 @@ import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
+import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.billing.domain.UsagePeriodKind
@@ -280,6 +281,7 @@ class ExposedEnumContractTest {
         // 결제(PRO-75). web 이 화면 분기·문구를 이 값으로 고른다
         // PAST_DUE·RETRY_PAYMENT·GRACE 는 2026-11-11 미납 유예·재결제를 지운 뒤에도 계약 값으로 남긴다(PAST_DUE·RETRY_PAYMENT 는 만드는 곳이 없다)
         assertThat(names<SubscriptionStatus>()).containsExactly("FREE", "ACTIVE", "PAST_DUE", "ENDED")
+        assertThat(names<SubscriptionClosedReason>()).containsExactly("REFUNDED", "EXPIRED", "UNPAID")
         assertThat(names<AttemptStatus>()).containsExactly("PENDING", "PROCESSING", "UNKNOWN", "SUCCEEDED", "FAILED")
         assertThat(names<SetupStatus>()).containsExactly(
             "CREATED",

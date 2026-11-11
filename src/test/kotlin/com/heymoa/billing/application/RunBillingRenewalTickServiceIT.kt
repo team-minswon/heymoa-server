@@ -42,6 +42,7 @@ class RunBillingRenewalTickServiceIT(
     private val runBillingTickService: RunBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
     private val cancelBillingSubscriptionService: CancelBillingSubscriptionService,
+    private val getWorkspaceBillingService: GetWorkspaceBillingService,
     private val resumeBillingSubscriptionService: ResumeBillingSubscriptionService,
     private val recoverBillingTickService: RecoverBillingTickService,
     private val methods: PaymentMethodRepository,
@@ -247,7 +248,8 @@ class RunBillingRenewalTickServiceIT(
         val team = scenario.team()
         val root = purchased(team)
         val subscriptionId = requireNotNull(root.id)
-        val end = requireNotNull(root.currentPeriod).end
+        // 요금제 조회는 벽시계로 본다
+        val end = endedInPast(root)
         pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
 
         runBillingRenewalTickService(end)

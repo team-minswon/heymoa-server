@@ -35,6 +35,7 @@ import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
+import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.shared.domain.BaseException
@@ -490,6 +491,19 @@ class BillingControllerDocsTest : AbstractDocsTest() {
                 nullable = true,
                 example = "ACTIVE",
                 enumValues = names<SubscriptionStatus>(),
+            ),
+        fieldWithPath("data.closedReason")
+            .description(
+                "구독이 끝난 까닭. status=ENDED 일 때만 있고 아니면 null. UNPAID 는 갱신 결제가 승인되지 않아 끝난 것, " +
+                    "EXPIRED 는 해지 예약·청구 중단·상품 변경으로 기간 끝에 끝난 것, REFUNDED 는 환불로 끝난 것",
+            )
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                example = "UNPAID",
+                enumValues = names<SubscriptionClosedReason>(),
             ),
         fieldWithPath(
             "data.product",

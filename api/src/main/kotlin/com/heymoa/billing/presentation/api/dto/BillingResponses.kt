@@ -19,6 +19,7 @@ import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
+import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.shared.domain.BillingProvider
@@ -29,6 +30,7 @@ data class WorkspaceBillingResponse(
     val workspaceId: String,
     val enforced: Boolean,
     val status: SubscriptionStatus?,
+    val closedReason: SubscriptionClosedReason?,
     val product: BillingProductResponse?,
     val currentPeriod: BillingPeriodResponse?,
     val cancelAtPeriodEnd: Boolean,
@@ -44,6 +46,7 @@ data class WorkspaceBillingResponse(
             workspaceId = result.workspaceId,
             enforced = result.enforced,
             status = result.status,
+            closedReason = result.closedReason,
             product = result.product?.let(BillingProductResponse::from),
             currentPeriod = result.currentPeriod?.let(BillingPeriodResponse::from),
             cancelAtPeriodEnd = result.cancelAtPeriodEnd,

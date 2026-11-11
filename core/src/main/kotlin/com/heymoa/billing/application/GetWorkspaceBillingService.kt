@@ -92,6 +92,7 @@ class GetWorkspaceBillingService(
             workspaceId = workspaceId,
             enforced = true,
             status = status,
+            closedReason = root?.closedReason,
             product = BillingProductView(
                 planCode = properties.plan.code,
                 policyVersion = properties.plan.policyVersion,

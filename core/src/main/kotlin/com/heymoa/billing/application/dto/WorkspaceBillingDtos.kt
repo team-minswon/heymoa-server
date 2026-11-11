@@ -8,6 +8,7 @@ import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
+import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.domain.TestPaymentNotice
 import java.time.Instant
@@ -20,6 +21,8 @@ data class WorkspaceBillingResult(
     val workspaceId: String,
     val enforced: Boolean,
     val status: SubscriptionStatus? = null,
+    /** [status] 가 ENDED 일 때만 있다. UNPAID 면 갱신 승인이 거절돼 끝난 것이다(화면의 「결제가 승인되지 않아 구독이 종료되었습니다」). */
+    val closedReason: SubscriptionClosedReason? = null,
     val product: BillingProductView? = null,
     val currentPeriod: BillingPeriod? = null,
     val cancelAtPeriodEnd: Boolean = false,
