@@ -867,6 +867,23 @@ class BillingControllerDocsTest : AbstractDocsTest() {
                 example = 9_900,
                 format = "int64",
             ),
+        fieldWithPath("data.provider").description("등록에 고정된 PG. ACCESS_LOST 면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                example = "FAKE",
+                enumValues = names<BillingProvider>(),
+            ),
+        fieldWithPath("data.planCode").description("등록에 고정된 상품 코드. ACCESS_LOST 면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                example = PLAN_CODE,
+            ),
         testPaymentNoticeField("data.testPaymentNotice"),
         fieldWithPath("data.failureCode").description("등록이 닫힌 정제된 사유 코드(PG 원문 메시지 아님)")
             .docsField(
@@ -1013,6 +1030,8 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         allowedActions = actions,
         pollAfterSeconds = pollAfterSeconds,
         amountKrw = 9_900,
+        provider = BillingProvider.FAKE,
+        planCode = PLAN_CODE,
         testPaymentNotice = TestPaymentNotice.SIMULATED_NO_CHARGE,
         failureCode = failureCode,
         originAttempt = origin,

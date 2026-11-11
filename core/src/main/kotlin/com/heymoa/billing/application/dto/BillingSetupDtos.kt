@@ -112,6 +112,9 @@ data class BillingSetupStatusResult(
     val allowedActions: List<BillingAction>,
     val pollAfterSeconds: Int?,
     val amountKrw: Long?,
+    /** 등록에 고정된 PG(원 contract)와 상품 코드. 권한을 잃었으면 null. */
+    val provider: BillingProvider?,
+    val planCode: String?,
     val testPaymentNotice: TestPaymentNotice?,
     val failureCode: String?,
     val originAttempt: BillingAttemptSummary?,

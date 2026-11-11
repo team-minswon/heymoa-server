@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component
 class BillingSetupViewHandler(
     private val attempts: PaymentAttemptRepository,
     private val grants: EntitlementGrantRepository,
+    private val contracts: ContractRepository,
 ) {
     fun statusOf(setup: Setup, workspaceId: String, accessLost: Boolean): BillingSetupStatusResult {
         val cycleAttempts = setup.purchaseCycleId
@@ -37,7 +38,8 @@ class BillingSetupViewHandler(
             return BillingSetupStatusResult(
                 setupId = requireNotNull(setup.id), workspaceId = null, purpose = setup.purpose,
                 setupStatus = setup.status, stage = SetupStage.ACCESS_LOST, status = view.progress,
-                allowedActions = emptyList(), pollAfterSeconds = null, amountKrw = null, testPaymentNotice = null,
+                allowedActions = emptyList(), pollAfterSeconds = null, amountKrw = null, provider = null,
+                planCode = null, testPaymentNotice = null,
                 failureCode = null, originAttempt = null, latestAttempt = null, paidPeriod = null,
             )
         }
@@ -51,6 +53,9 @@ class BillingSetupViewHandler(
             allowedActions = view.actions,
             pollAfterSeconds = view.pollAfterSeconds,
             amountKrw = setup.plan.amountKrw,
+            // contract 는 등록에 고정돼 바뀌지 않는다(PK 한 번 읽기)
+            provider = contracts.findById(setup.contractId)?.scope?.provider,
+            planCode = setup.plan.planCode,
             testPaymentNotice = setup.plan.testPaymentNotice,
             failureCode = setup.failureCode,
             originAttempt = origin?.let(::summaryOf),

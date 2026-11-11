@@ -37,6 +37,8 @@ class BillingPurchaseAcceptanceTest(private val 결제: BillingSteps, private va
             .statusCode(200)
             .body("data.stage", equalTo("COMPLETED"))
             .body("data.originAttempt.status", equalTo("SUCCEEDED"))
+            .body("data.provider", equalTo("FAKE"))
+            .body("data.planCode", equalTo("PRO"))
         결제.요금제를_조회한다(멤버, 공간)
             .statusCode(200)
             .body("data.status", equalTo("ACTIVE"))

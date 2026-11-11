@@ -98,7 +98,7 @@
 
 - `billing.enforced-workspace-ids` 에 있는 공간만 구매·한도 집행 대상. 밖의 공간은 billing API 가 `enforced=false` 를 돌려주고 구매 명령은 거절한다. 기본값은 빈 목록이라 운영에서 아무 공간도 바뀌지 않는다.
 - 상품 fixture(시험 fixture, 판매 정책 아님): **Free**(코드 `FREE`) 120분/달력월(Asia/Seoul), **Pro**(코드 `PRO`, 상품 버전 `TEST_MONTHLY_V1`) 9,900 KRW/월·**녹음 무제한**(지급·plan snapshot 의 제공량 null). 동의 버전 `BILLING_TEST_V1`. 등록 요청의 `expectedProductVersion` 은 상품 코드가 아니라 상품 버전(`product.policyVersion`)과 비교한다.
-- 응답의 제공량(`product.recordingAllowanceMinutes`·`entitlement.recordingAllowanceMinutes`·setup 응답의 같은 필드)은 null 이면 무제한. 비교표용으로 `product.freeRecordingAllowanceMinutes`(Free 제공량)를 함께 싣고, 지금 플랜은 `entitlement.planCode`(FREE|PRO)다.
+- 응답의 제공량(`product.recordingAllowanceMinutes`·`entitlement.recordingAllowanceMinutes`·setup 응답의 같은 필드)은 null 이면 무제한. 비교표용으로 `product.freeRecordingAllowanceMinutes`(Free 제공량)를 함께 싣고, 지금 플랜은 `entitlement.planCode`(FREE|PRO)다. 등록 상태 응답(complete·cancel·`GET /v1/me/billing/setups/{setupId}`)에는 등록에 고정된 `provider`·`planCode` 를 싣는다(ACCESS_LOST 면 null).
 - `testPaymentNotice`: FAKE·TOSS TEST → `SIMULATED_NO_CHARGE`, PAYPLE TEST 카드 → `REAL_CARD_CHARGE_AUTO_CANCEL`. contract 기준으로 서버가 정하고 setup 에 snapshot.
 - 신규 contract 의 provider 는 `billing.default-provider`(기본 FAKE) 로 서버가 정한다. 브라우저는 provider 를 고르지 않는다.
 

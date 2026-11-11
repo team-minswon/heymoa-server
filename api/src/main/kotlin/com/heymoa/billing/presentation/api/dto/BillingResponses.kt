@@ -217,6 +217,10 @@ data class BillingSetupStatusResponse(
     val allowedActions: List<BillingAction>,
     val pollAfterSeconds: Int?,
     val amountKrw: Long?,
+    /** 등록에 고정된 PG. 권한을 잃었으면 null. */
+    val provider: BillingProvider?,
+    /** 등록에 고정된 상품 코드(PRO). 권한을 잃었으면 null. */
+    val planCode: String?,
     val testPaymentNotice: TestPaymentNotice?,
     val failureCode: String?,
     val originAttempt: BillingAttemptSummaryResponse?,
@@ -235,6 +239,8 @@ data class BillingSetupStatusResponse(
             allowedActions = result.allowedActions,
             pollAfterSeconds = result.pollAfterSeconds,
             amountKrw = result.amountKrw,
+            provider = result.provider,
+            planCode = result.planCode,
             testPaymentNotice = result.testPaymentNotice,
             failureCode = result.failureCode,
             originAttempt = result.originAttempt?.let(BillingAttemptSummaryResponse::from),

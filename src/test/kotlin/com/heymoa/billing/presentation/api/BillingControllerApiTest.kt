@@ -23,6 +23,10 @@ class BillingControllerApiTest(private val fixtures: Fixtures, private val enfor
         authed(member).get(billing(workspace)).then().statusCode(200)
             .body("data.enforced", equalTo(true))
             .body("data.status", equalTo("FREE"))
+            .body("data.entitlement.planCode", equalTo("FREE"))
+            .body("data.product.planCode", equalTo("PRO"))
+            .body("data.product.recordingAllowanceMinutes", nullValue())
+            .body("data.product.freeRecordingAllowanceMinutes", equalTo(120))
             .body("data.detail", nullValue())
     }
 
