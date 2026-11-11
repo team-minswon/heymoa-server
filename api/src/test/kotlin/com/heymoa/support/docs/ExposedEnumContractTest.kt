@@ -21,6 +21,15 @@ import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.auth.presentation.api.dto.AuthSessionState
+import com.heymoa.billing.application.dto.BillingAction
+import com.heymoa.billing.application.dto.SetupProgress
+import com.heymoa.billing.application.dto.SetupStage
+import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.GrantSourceKind
+import com.heymoa.billing.domain.SetupPurpose
+import com.heymoa.billing.domain.SetupStatus
+import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.note.domain.MeetingEndReason
 import com.heymoa.note.domain.MeetingEndedBy
@@ -43,6 +52,7 @@ import com.heymoa.proposal.domain.RelationEventRejectReason
 import com.heymoa.proposal.domain.RelationEventType
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.operation.ProposalOperations
+import com.heymoa.shared.domain.BillingProvider
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
@@ -260,6 +270,46 @@ class ExposedEnumContractTest {
             "SERVICE_RESTARTING",
             "INTERNAL_ERROR",
         )
+        // 결제(PRO-75). web 이 화면 분기·문구를 이 값으로 고른다
+        assertThat(names<SubscriptionStatus>()).containsExactly("FREE", "ACTIVE", "PAST_DUE", "ENDED")
+        assertThat(names<AttemptStatus>()).containsExactly("PENDING", "PROCESSING", "UNKNOWN", "SUCCEEDED", "FAILED")
+        assertThat(names<SetupStatus>()).containsExactly(
+            "CREATED",
+            "AUTHORIZED",
+            "ISSUING",
+            "ISSUE_UNKNOWN",
+            "ISSUED",
+            "ISSUE_REJECTED",
+            "ISSUE_UNRECOVERABLE",
+            "CANCELED",
+            "EXPIRED",
+        )
+        assertThat(names<SetupPurpose>()).containsExactly("PURCHASE", "REPLACE")
+        assertThat(names<SetupStage>()).containsExactly(
+            "CARD_AUTH_REQUIRED",
+            "AUTH_CAPTURED",
+            "BILLING_KEY",
+            "PAYMENT",
+            "ACCESS",
+            "COMPLETED",
+            "CLOSED",
+            "ACCESS_LOST",
+        )
+        assertThat(names<SetupProgress>()).containsExactly(
+            "WAITING",
+            "PROCESSING",
+            "UNKNOWN",
+            "DECLINED",
+            "ACTION_REQUIRED",
+            "COMPLETED",
+            "CANCELED",
+            "EXPIRED",
+        )
+        assertThat(names<BillingAction>())
+            .containsExactly("START_PURCHASE", "CONTINUE_SETUP", "CANCEL_SETUP", "RETRY_PAYMENT", "REFRESH_STATUS")
+        assertThat(names<GrantSourceKind>()).containsExactly("FREE", "PAID", "LEGACY_ACCESS", "TEST")
+        assertThat(names<TestPaymentNotice>()).containsExactly("SIMULATED_NO_CHARGE", "REAL_CARD_CHARGE_AUTO_CANCEL")
+        assertThat(names<BillingProvider>()).containsExactly("FAKE", "TOSS", "PAYPLE")
     }
 
     private inline fun <reified T : Enum<T>> names(): List<String> = enumValues<T>().map { it.name }

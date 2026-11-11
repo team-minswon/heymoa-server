@@ -162,6 +162,10 @@ class SecurityConfig(
                 // 메일 수신거부(APP-1311). 로그인 없이 메일 앱과 확인 화면이 부른다. **서명 토큰이 유일한 문지기다**
                 authorize(HttpMethod.GET, "/v1/mail/unsubscribe", permitAll)
                 authorize(HttpMethod.POST, "/v1/mail/unsubscribe", permitAll)
+                // 결제 카드 인증 callback(PRO-75). 로그인이 만료돼도 받는다. state 는 등록 하나를 가리킬 뿐 권한이 아니다.
+                // 이 두 경로만 연다 — `/v1/billing/**` 를 열지 않는다
+                authorize(HttpMethod.GET, "/v1/billing/returns/success", permitAll)
+                authorize(HttpMethod.GET, "/v1/billing/returns/fail", permitAll)
                 authorize(anyRequest, authenticated)
             }
         }

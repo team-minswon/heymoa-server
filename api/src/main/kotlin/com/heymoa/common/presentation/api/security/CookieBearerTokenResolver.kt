@@ -13,6 +13,7 @@ class CookieBearerTokenResolver(private val authProperties: AuthProperties) : Be
         if (request.requestURI == "/v1/auth/desktop/authorize" ||
             (request.method == "GET" && request.requestURI == "/v1/auth/session") ||
             request.requestURI == MAIL_UNSUBSCRIBE_PATH ||
+            (request.method == "GET" && request.requestURI in BILLING_RETURN_PATHS) ||
             // 로그인 왕복은 쿠키 인증을 쓰지 않는다. 탈퇴로 끊긴 쿠키가 남은 기기에서 새로 가입하는 콜백이 401 로 막히지 않게
             // 읽지 않는다(PRO-69)
             request.requestURI.startsWith(OAUTH2_PATH_PREFIX) ||
@@ -46,6 +47,9 @@ class CookieBearerTokenResolver(private val authProperties: AuthProperties) : Be
 
         // 메일 수신거부는 서명 토큰(`t=`)만으로 끝난다. 만료 쿠키가 붙은 브라우저에서 열어도 401 로 막히지 않게 쿠키를 읽지 않는다(APP-1360)
         private const val MAIL_UNSUBSCRIBE_PATH = "/v1/mail/unsubscribe"
+
+        // 결제 카드 인증 callback 은 PG 에서 돌아온 브라우저가 부른다. 만료 쿠키가 붙어도 401 로 막히지 않게 읽지 않는다(PRO-75)
+        private val BILLING_RETURN_PATHS = setOf("/v1/billing/returns/success", "/v1/billing/returns/fail")
 
         private const val OAUTH2_PATH_PREFIX = "/v1/auth/oauth2/"
     }

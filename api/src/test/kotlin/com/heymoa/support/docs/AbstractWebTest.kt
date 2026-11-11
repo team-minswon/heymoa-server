@@ -73,6 +73,13 @@ import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.application.WithdrawAccountService
 import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.auth.presentation.api.AuthCookieWriter
+import com.heymoa.billing.application.CancelBillingSetupService
+import com.heymoa.billing.application.CompleteBillingSetupService
+import com.heymoa.billing.application.CreateBillingSetupService
+import com.heymoa.billing.application.GetMyBillingSetupService
+import com.heymoa.billing.application.GetWorkspaceBillingService
+import com.heymoa.billing.application.ReceiveBillingCallbackService
+import com.heymoa.billing.application.RetryBillingPaymentService
 import com.heymoa.common.presentation.api.ApiLocaleResolver
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
 import com.heymoa.common.presentation.api.security.AppResponseWriter
@@ -238,6 +245,13 @@ import tools.jackson.databind.ObjectMapper
         AcceptWorkspaceInvitationService::class,
         AddMeetingReviewItemHandler::class,
         AddMeetingReviewItemService::class,
+        CancelBillingSetupService::class,
+        CompleteBillingSetupService::class,
+        CreateBillingSetupService::class,
+        GetMyBillingSetupService::class,
+        GetWorkspaceBillingService::class,
+        ReceiveBillingCallbackService::class,
+        RetryBillingPaymentService::class,
         DeleteWorkspaceService::class,
         GetAccountDeletionPlanService::class,
         WithdrawAccountService::class,
