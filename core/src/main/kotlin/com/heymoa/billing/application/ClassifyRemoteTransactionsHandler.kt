@@ -53,8 +53,11 @@ class ClassifyRemoteTransactionsHandler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 분류한 행 수. */
+    // 한 행의 실패가 뒤의 행을 막지 않게 행마다 삼킨다. 실패한 행은 RECEIVED 로 남아 다음 tick 이 다시 본다
     fun classifyReceived(limit: Int, clock: Clock): Int = repository.findReceivedIds(limit).count { id ->
-        transactionTemplate.execute { classifyOne(id, clock) } == true
+        runCatching { transactionTemplate.execute { classifyOne(id, clock) } == true }
+            .onFailure { log.warn("원격 거래 분류 실패: remoteTransactionId={}, exception={}", id, it.javaClass.simpleName) }
+            .getOrDefault(false)
     }
 
     private fun classifyOne(id: String, clock: Clock): Boolean {

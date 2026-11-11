@@ -238,3 +238,22 @@
 - 페이플 재전송 보장·callback 서버 검증 계약 미확인 → 금전 재전송 비활성, method 활성화 경로 닫음.
 - fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
 - 집행 목록이 비면 실행 tick 은 SQL 이 없고, 복구 tick 의 claim SQL 은 빈 문자열 하나를 넣어 `IN ()` 을 피한다(부분 인덱스 조회만, 운영 기본에서 세 표 × 30초). 목록이 커지면 배열 인자로 바꾼다.
+
+## 거래 대사 수집과 분류 (APP-1561 수집 절반)
+
+대사는 타임아웃 등으로 놓친 결제를 맞추는 **마지막 안전망**이다. (가) PG 거래 목록을 빠짐없이 모아 staging 에 쌓고 (나) 우리 기록과 맞대 분류하는 데까지가 이번 범위이고, 금전 효과 적용은 하지 않는다.
+
+- 표(`V20261111_1958`): `billing_transaction_scans`(scan 하나 = 한 상점 scope 의 고정 기간 `[window_start, window_end)` 한 번의 수집. coverage_start·page_limit·요청 계약 버전·조회 조건 지문·cursor(`starting_after`+그 거래 시각)·claim_generation·lease·next_attempt_at·error_code, 상태 PENDING/PROCESSING/COMPLETED/BLOCKED) · `billing_remote_transactions`(상점 안 원격 거래 키 UNIQUE, 결제 키·주문·PG 상태 원문·시각·금액·통화·금융 내용 지문·정제 payload·처음 본 scan, 분류 RECEIVED/MATCHED/PENDING_APPLY/QUARANTINED·reason·연결한 시도/root/계약/환불). 처음 본 scan 은 같은 scope, 연결한 시도는 같은 root·계약·scope 임을 복합 FK 로 강제한다.
+- 포트: 결제 포트와 따로 `BillingTransactionListPort`(`listTransactions`·`lookback`·`merchantScope`·`requestContractVersion`). 결과는 `Page(transactions, nextCursor, exhausted)` / `Rejected(code)` / `Unreadable(reason)`. 페이지는 `(occurredAt, remoteKey)` 오름차순이 계약이다. fake 어댑터 `FakePgTransactionLister` 만 구현했다(빈 배열 = 끝). **토스는 구현하지 않았다** — 공식 문서에 페이지 끝 표시·정렬·조회 시각의 시간대가 없다(2026-11-11 확인). 시험 대역은 `support/billing/ScriptedTransactionSource`.
+- 생성: 내부 명령 `CreateTransactionScanService(provider, windowStart, windowEnd, pageLimit?)`. scope 는 어댑터의 `merchantScope`, 기간 끝은 지금 이전이어야 한다. 조회 가능 범위(`lookback`, 토스 테스트 상점 3일) 밖의 앞부분은 coverage gap(coverage_start > window_start)으로 남기고 묻지 않는다. 전부 밖이면 묻지 않고 COMPLETED 다. 같은 기간을 다시 훑을 때는 새 scan(cursor NULL)이다. REST·운영 화면·`/internal` 진입점은 없다(`/internal/**` 은 ai 서비스 인증이라 맞지 않음).
+- 수집(`CollectTransactionsHandler`, tick `RunTransactionCollectionTickService`·`BillingCollectionScheduler` 전용 풀 `billingCollectScheduler`): claim TX(SKIP LOCKED, 세대+1, 리스) → 페이지 조회(TX 밖) → 검증 → **한 TX 에서** scan 행을 잠그고 PROCESSING·세대·원 cursor 가 그대로일 때만(`IS NOT DISTINCT FROM`) staging INSERT(`ON CONFLICT DO NOTHING`)와 다음 cursor·건수·상태를 함께 커밋한다. 이 TX 에서 root 잠금·PG 상세 조회·금전 반영을 하지 않는다. 한 claim 에서 `pages-per-claim` 페이지까지 읽고 놓아 준다.
+- 끝·멈춤: 끝은 PG 가 「더 없음」을 알릴 때뿐이다(짧은 페이지·중복뿐·새 INSERT 0 은 계속). cursor 미전진·역행(정렬 위반)·기간 밖 거래·다른 상점 거래·조회 조건 지문 불일치·없는 cursor 확정 거절·어댑터 없음·조회 범위 만료는 BLOCKED + WARN 이다. 못 읽은 페이지(타임아웃·5xx·해석 불가)는 cursor 를 그대로 두고 `retry-after` 뒤 같은 cursor 로 다시 묻는다.
+- 같은 키·다른 금융 지문: 원 행을 덮지 않고 `conflicting_fingerprint` 만 적어 RECEIVED 로 되돌린다. 분류가 `FINGERPRINT_CONFLICT` 로 격리한다(수집 TX 가 시도를 잠그지 않게).
+- 분류(`ClassifyRemoteTransactionsHandler`, 행마다 TX): 같은 상점의 결제 키·주문 번호로만 시도를 찾는다. 승인(DONE)+우리 SUCCEEDED 같은 결제 키 → MATCHED. 승인+우리 결과 불명·진행 중·실패 → PENDING_APPLY `UNKNOWN_APPROVAL`. 전액 취소(CANCELED)+그 취소 키의 SUCCEEDED 환불 → MATCHED. 전액 취소+그 밖(PG 화면 직접 취소, 진행 중 환불의 결과) → PENDING_APPLY `UNKNOWN_CANCEL`(진행 중 환불이 있으면 `matched_refund_id` 로 이어 둔다). 미매칭(`UNMATCHED`)·키 어긋남·금액/통화 모순·부분 취소·지문 충돌 → QUARANTINED, 연결한 시도에는 `requires_manual_review`(root → 시도 순서로 잠금, 시도의 errorCode 는 덮지 않음). 그 밖의 상태 → QUARANTINED `UNSUPPORTED_STATUS`(시도는 건드리지 않음). 목록에 없다는 이유로 우리 기록을 실패·재청구·회수하지 않는다.
+- 보고: `GetTransactionScanReportService(scanId)` — scan 자체(기간·상점·coverage gap·마지막 cursor·상태·페이지·조회/새 저장 건수)와 그 scan 이 처음 본 행의 분류별 건수. 다른 scan 이 이미 본 거래는 조회 건수에만 들어간다.
+- SQL: scan·분류 전 행이 없으면 tick 은 `hasWork` 한 번(EXISTS 셋, 부분 인덱스)으로 끝난다.
+
+### 아직 안 한 것
+
+- **금전 효과 적용(C03)**: PENDING_APPLY 를 PG 상세 재조회 뒤 기존 결과 handler 로 넘기는 적용 worker. 과거 결제의 외부 취소가 현재 새 구독을 건드리지 않는 시나리오는 월 갱신·기간 만료(APP-1559) 뒤에 한다. 그 worker 의 claim 열(lease·claim_generation)은 아직 staging 표에 없다 — 만들 때 ALTER 로 더한다.
+- 토스 거래 조회 어댑터, 내부 명령의 실행 진입점(CLI·운영 화면), 하네스 시나리오(수집 중 SIGKILL — 진입점이 서비스뿐이라 생략), 「목록에 없는 내부 완료 건」의 불일치 후보 만들기.
