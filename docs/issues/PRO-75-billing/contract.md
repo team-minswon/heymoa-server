@@ -230,6 +230,11 @@
 
 **켜는 순서**(2026-11-11): ① 배포 직후 빈 값 — 아무 일도 하지 않는다. ② 시험 공간 id 만 적어 실제 PG 로 끝까지 확인한다. ③ 판매 개시 때 `*` — 이때부터 모든 공간이 Free 한도를 받는다. 결제가 열리기 전에는 `*` 를 넣지 않는다(돈을 낼 방법 없이 한도로 막힌다). 결제 행이 생긴 뒤에는 빈 값으로 되돌리지 않는다(아래 「미확인·제한」).
 
+## 후속 전달 (APP-1560 의 이번 범위)
+
+- **연결한 것: 갱신 거절 종료 알림.** 갱신 결제가 확정 거절돼 구독이 ENDED/UNPAID 가 되는 그 결과 TX(`ApplyChargeResultHandler.closeDeclined` 의 종료 가지) 안에서, 그 시점의 공간 ADMIN 마다 `NotificationRequested`(`SUBSCRIPTION_ENDED_UNPAID`)를 낸다. `NotificationDispatcher` 가 동기 리스너로 같은 TX 에서 앱 안 알림 행을 넣는다 — 알림 넣기가 실패하면 거절 반영 전체가 롤백되고 복구 tick 이 다시 반영한다. 필수 종류(끌 수 없음)·WEB 만(메일 없음)·payload 는 `workspaceId`·`workspaceName`·`resourceId` 는 닫힌 갱신 회차 id(중복 방지 키 기본값). 첫 구매 거절·해지 만료·환불 종료·결제자 이탈에는 알림이 없다. 목록 API 는 `schema>=2` 에만 낸다.
+- **연결하지 않은 것**: 결제 메일 다섯 종(영수증·갱신 예정·결제 실패·최종 실패·환불 완료) — 종류·문구·시점 정책이 정해지지 않았다. 붙일 때는 outbox → SQS → SES. 서버 제품 이벤트 다섯 종(구독 시작·갱신 성공·갱신 실패·환불·수동 확인 필요) — 별도 작업. outbox 재발행 시험 — 연결한 후속이 outbox 를 쓰지 않아 대상이 없다.
+
 ## 미확인·제한
 
 - **토스 활성화 전 필수(배포 게이트): PG 클라이언트 스팬의 URL 가림 확인(APP-1558).** 운영 이미지의 OTel Java 에이전트(v2.30.0)는 CLIENT 스팬의 `url.full` 에 경로 전체를 싣는다. 로컬에서 같은 jar(체크섬은 Dockerfile 과 동일)를 붙여 `OTEL_TRACES_EXPORTER=logging` 으로 `POST /v1/billing/bk_SECRET_BILLING_KEY` 를 호출해 확인했다 — `HttpURLConnection`(fake 어댑터의 Simple 팩토리)·`java.net.http.HttpClient`(토스 어댑터의 Jdk 팩토리) 둘 다 `url.full=http://…/v1/billing/bk_SECRET_BILLING_KEY` 로 찍혔다(401 응답이어도). 앱 로그는 `BillingPgHttpLog` 가 막지만 스팬은 별개라 **빌링키가 Tempo 에 남는다.** 승인뿐 아니라 빌링키 삭제(`DELETE /v1/billing/{billingKey}`)도 같은 클라이언트라 이 게이트에 포함된다(codex 4회차 1번, DELETE 스팬은 따로 확인하지 않았다). 에이전트에는 경로를 가리는 설정이 없고, 우리 코드는 에이전트가 만드는 CLIENT 스팬에 닿을 수 없다(인터셉터는 그 스팬보다 바깥에서 돈다). 켜기 전에 둘 중 하나를 한다: (1) `OTEL_INSTRUMENTATION_JAVA_HTTP_CLIENT_ENABLED=false` — 다만 같은 팩토리를 쓰는 AI 클라이언트 스팬도 함께 사라진다, (2) 에이전트 확장·SpanProcessor 로 `url.full` 의 `/v1/billing/…` 를 템플릿으로 바꾼다. 확인 방법: 설정 반영 뒤 토스 승인 시험 한 건을 보내고 Grafana Tempo 에서 `{ span.url.full =~ ".*/v1/billing/.*" }` 가 0건인지, 그 시험의 CLIENT 스팬이 없거나 경로가 가려졌는지 본다. `deploy/` 는 이번에 고치지 않았다(어떤 도구도 그 파일을 검증하지 않고, 위 둘 다 관측 손실이나 새 확장이 필요하다).
