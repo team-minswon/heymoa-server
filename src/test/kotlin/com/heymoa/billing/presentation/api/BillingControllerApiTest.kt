@@ -26,7 +26,7 @@ class BillingControllerApiTest(private val fixtures: Fixtures, private val enfor
             .body("data.entitlement.planCode", equalTo("FREE"))
             .body("data.product.planCode", equalTo("PRO"))
             .body("data.product.recordingAllowanceMinutes", nullValue())
-            .body("data.product.freeRecordingAllowanceMinutes", equalTo(120))
+            .body("data.product.freeRecordingAllowanceMinutes", equalTo(1800))
             .body("data.detail", nullValue())
     }
 

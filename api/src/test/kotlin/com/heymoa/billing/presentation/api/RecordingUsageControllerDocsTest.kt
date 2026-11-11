@@ -58,7 +58,7 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.periodKind").value("FREE"))
             .andExpect(jsonPath("$.data.usedMinutes").value(45))
-            .andExpect(jsonPath("$.data.remainingMinutes").value(45))
+            .andExpect(jsonPath("$.data.remainingMinutes").value(1_725))
             .andDo(
                 document(
                     identifier = "getRecordingUsage_Success",
@@ -94,9 +94,9 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
                                     "새 녹음에 쓸 수 있는 잔여(0 이상). 무제한이면 null",
                                     ALLOWANCE - USED - RESERVED,
                                 ),
-                                minutes("allowanceMinutes", "제공량의 분 환산(내림, 표시용)", 120),
+                                minutes("allowanceMinutes", "제공량의 분 환산(내림, 표시용)", 1_800),
                                 minutes("usedMinutes", "사용량의 분 환산(내림, 표시용)", 45),
-                                minutes("remainingMinutes", "잔여의 분 환산(내림, 표시용)", 45),
+                                minutes("remainingMinutes", "잔여의 분 환산(내림, 표시용)", 1_725),
                             ).toTypedArray(),
                         ),
                     ),
@@ -146,7 +146,7 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
 
     companion object {
         private const val PER_MINUTE = 16_000L * 60
-        private const val ALLOWANCE = 120 * PER_MINUTE
+        private const val ALLOWANCE = 1_800 * PER_MINUTE
         private const val USED = 45 * PER_MINUTE
         private const val RESERVED = 30 * PER_MINUTE
         private val PERIOD_START: Instant = Instant.parse("2026-10-31T15:00:00Z")

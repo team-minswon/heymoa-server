@@ -60,10 +60,13 @@ data class BillingProperties(
         }
     }
 
-    /** Free 는 달력월(Asia/Seoul)마다 [recordingAllowanceMinutes] 를 준다. [code] 는 Free 의 상품 코드다. */
+    /**
+     * Free 는 달력월(Asia/Seoul)마다 [recordingAllowanceMinutes] 를 준다. [code] 는 Free 의 상품 코드다.
+     * 기본값은 제품 결정(공간당 월 30시간, 인원 제한 없음)이다.
+     */
     data class Free(
         val code: String = "FREE",
-        val recordingAllowanceMinutes: Long = 120,
+        val recordingAllowanceMinutes: Long = 1_800,
         val policyVersion: String = "FREE_V1",
     )
 

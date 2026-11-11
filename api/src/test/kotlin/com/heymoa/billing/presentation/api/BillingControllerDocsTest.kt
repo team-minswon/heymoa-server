@@ -1077,7 +1077,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             amountKrw = 9_900,
             currency = "KRW",
             recordingAllowanceMinutes = null,
-            freeRecordingAllowanceMinutes = 120,
+            freeRecordingAllowanceMinutes = 1_800,
             agreementVersion = AGREEMENT_VERSION,
             testPaymentNotice = TestPaymentNotice.SIMULATED_NO_CHARGE,
         ),
