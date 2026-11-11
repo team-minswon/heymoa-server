@@ -118,6 +118,34 @@ class BillingKeyDeletionHandlerIT(
         assertThat(pg.deleteRequests.get()).isEqualTo(2)
     }
 
+    /**
+     * codex 4회차 6번. PG 가 삭제 결과를 끝내 알려 주지 않으면(이미 지운 키에 4xx 등) `recovery-claim-limit`(20) 번 보낸 뒤 수동 확인으로
+     * 멈추고 더는 자동으로 보내지 않는다. 멈춘 사실은 행에 남는다.
+     */
+    @Test
+    fun `PG 삭제 결과를 한도까지 모르면 수동 확인으로 멈추고 더 보내지 않는다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val method = activeMethod(root)
+        cancelBillingSubscriptionService(
+            ChangeBillingSubscriptionCommand(team.workspaceId, team.adminId, "cancel-1", root.version),
+        )
+        deleteBillingPaymentMethodService(
+            DeleteBillingPaymentMethodCommand(team.workspaceId, team.adminId, requireNotNull(method.id)),
+        )
+        pg.deleteUnknown = true
+
+        // 결과 불명 뒤 다시 보내기까지는 최대 10분(recheckAfter 상한)이다
+        (1..25).forEach { recoverBillingTickService(Instant.now() + Duration.ofMinutes(15L * it)) }
+        pg.deleteUnknown = false
+        recoverBillingTickService(Instant.now() + Duration.ofDays(1))
+
+        assertThat(pg.deleteRequests.get()).isEqualTo(20)
+        val halted = requireNotNull(methods.findById(requireNotNull(method.id)))
+        assertThat(halted.keyDeletionManualReview).isTrue()
+        assertThat(halted.billingKeyCiphertext).isNotNull()
+    }
+
     @Test
     fun `살아 있는 구독의 카드는 지우지 않고, 해지 예약 뒤 지우면 재개할 수 없다`() {
         val team = scenario.team()

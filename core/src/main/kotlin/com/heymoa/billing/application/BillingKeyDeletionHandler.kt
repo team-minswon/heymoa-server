@@ -16,7 +16,8 @@ import java.time.Instant
  *   남긴다. ACTIVE 수단은 REVOKED 로 내려 더 청구하지 않는다
  * - [deleteDue]: 복구 tick 이 부른다(집행 목록과 무관하다 — 공간이 지워졌거나 목록에서 빠져도 키는 지운다). root → method 를 잠그고
  *   **미정산 승인·환불이 없을 때만** 보낸다(결과 불명 승인의 같은 키 재전송에 빌링키가 필요하다). 성공 결과 TX 가 암호문을 비우고, 결과를
- *   모르면 다음 시각으로 미룬다. 지우기는 멱등이라 다시 보내도 효과가 겹치지 않는다
+ *   모르면 다음 시각으로 미룬다. 지우기는 멱등이라 다시 보내도 효과가 겹치지 않는다. `recovery-claim-limit` 번 보내고도 모르면
+ *   `key_deletion_manual_review` 를 세워 후보에서 빼고 WARN 한 줄을 남긴다(자동으로 다시 보내지 않는다)
  * - 로그에 빌링키를 남기지 않는다(어댑터의 경계 로그는 경로 템플릿만 싣는다)
  */
 @Component
@@ -63,7 +64,22 @@ class BillingKeyDeletionHandler(
             requireNotNull(subscriptions.findByIdForUpdate(subscriptionId))
             val method = methods.findByIdForUpdate(methodId)?.takeIf { it.keyDeletionPending } ?: return@execute null
             val now = clock.instant()
-            if (method.keyDeletionNextAt?.let { it > now } == true) return@execute null
+            if (method.keyDeletionNextAt?.let { it > now } == true ||
+                method.keyDeletionManualReview
+            ) {
+                return@execute null
+            }
+            // 한도까지 보내고도 결과를 모른다(이미 지운 키에 PG 가 4xx 로 답하는 경우 등). 자동 재시도를 멈추고 사람이 본다
+            if (method.keyDeletionAttempts >= properties.recoveryClaimLimit) {
+                methods.save(method.apply { haltKeyDeletion() })
+                log.warn(
+                    "결제 빌링키 삭제 수동 확인 전환: subscriptionId={}, methodId={}, attempt={}",
+                    subscriptionId,
+                    methodId,
+                    method.keyDeletionAttempts,
+                )
+                return@execute null
+            }
             if (attempts.existsUnsettledBySubscriptionId(subscriptionId)) {
                 methods.save(method.apply { postponeKeyDeletion(now + properties.unknownRecheck, sent = false) })
                 return@execute null
@@ -89,11 +105,10 @@ class BillingKeyDeletionHandler(
                     val next = clock.instant() + properties.recheckAfter(method.keyDeletionAttempts.toLong())
                     methods.save(method.apply { postponeKeyDeletion(next, sent = false) })
                     log.warn(
-                        "결제 빌링키 삭제 결과 불명: methodId={}, attempt={}, reason={}, manualReview={}",
+                        "결제 빌링키 삭제 결과 불명: methodId={}, attempt={}, reason={}",
                         methodId,
                         method.keyDeletionAttempts,
                         result.reason,
-                        method.keyDeletionAttempts >= properties.recoveryClaimLimit,
                     )
                     false
                 }

@@ -25,6 +25,7 @@ class PaymentMethod private constructor(
     keyDeletionRequestedAt: Instant? = null,
     keyDeletionNextAt: Instant? = null,
     keyDeletionAttempts: Int = 0,
+    keyDeletionManualReview: Boolean = false,
 ) {
     var status: MethodStatus = status
         private set
@@ -41,8 +42,12 @@ class PaymentMethod private constructor(
     var keyDeletionNextAt: Instant? = keyDeletionNextAt
         private set
 
-    /** PG 에 삭제를 보낸 횟수. 한도를 넘으면 사람이 본다(WARN). */
+    /** PG 에 삭제를 보낸 횟수. 한도에 닿으면 [keyDeletionManualReview] 로 멈춘다. */
     var keyDeletionAttempts: Int = keyDeletionAttempts
+        private set
+
+    /** 삭제를 한도까지 보내고도 결과를 몰라 자동 재시도를 멈췄다. 사람이 PG 관리 화면에서 확인한다. */
+    var keyDeletionManualReview: Boolean = keyDeletionManualReview
         private set
 
     val keyDeletionPending: Boolean get() = keyDeletionRequestedAt != null && billingKeyCiphertext != null
@@ -74,6 +79,13 @@ class PaymentMethod private constructor(
         check(keyDeletionPending) { "삭제 대기 중인 수단이 아닙니다: methodId=$id" }
         keyDeletionNextAt = next
         if (sent) keyDeletionAttempts++
+    }
+
+    /** 삭제 재시도를 멈추고 수동 확인으로 넘긴다. 암호문·의도는 남긴다(지워졌는지 모른다). */
+    fun haltKeyDeletion() {
+        check(keyDeletionPending) { "삭제 대기 중인 수단이 아닙니다: methodId=$id" }
+        keyDeletionManualReview = true
+        keyDeletionNextAt = null
     }
 
     /** PG 에서 지웠다. 암호문을 비운다. 지문은 같은 원격 키의 중복 연결을 막으려고 남긴다. */
@@ -137,10 +149,12 @@ class PaymentMethod private constructor(
             keyDeletionRequestedAt: Instant? = null,
             keyDeletionNextAt: Instant? = null,
             keyDeletionAttempts: Int = 0,
+            keyDeletionManualReview: Boolean = false,
         ): PaymentMethod = PaymentMethod(
             id, subscriptionId, contractId, scope, payerUserId, methodVersion, providerCustomerKey,
             billingKeyCiphertext, billingKeyFingerprint, encryptionKeyVersion, status, consentVersion, consentedAt,
             maskedCard, createdAt, keyDeletionRequestedAt, keyDeletionNextAt, keyDeletionAttempts,
+            keyDeletionManualReview,
         )
     }
 }

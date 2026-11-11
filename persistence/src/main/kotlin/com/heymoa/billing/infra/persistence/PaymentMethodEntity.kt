@@ -78,12 +78,17 @@ class PaymentMethodEntity private constructor(
     var keyDeletionAttempts: Int = 0
         protected set
 
+    @Column(nullable = false)
+    var keyDeletionManualReview: Boolean = false
+        protected set
+
     fun reflect(model: PaymentMethod) {
         billingKeyCiphertext = model.billingKeyCiphertext
         status = model.status
         keyDeletionRequestedAt = model.keyDeletionRequestedAt
         keyDeletionNextAt = model.keyDeletionNextAt
         keyDeletionAttempts = model.keyDeletionAttempts
+        keyDeletionManualReview = model.keyDeletionManualReview
     }
 
     fun toDomain(): PaymentMethod = PaymentMethod.restore(
@@ -105,6 +110,7 @@ class PaymentMethodEntity private constructor(
         keyDeletionRequestedAt = keyDeletionRequestedAt,
         keyDeletionNextAt = keyDeletionNextAt,
         keyDeletionAttempts = keyDeletionAttempts,
+        keyDeletionManualReview = keyDeletionManualReview,
     )
 
     companion object {

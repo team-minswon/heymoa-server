@@ -278,7 +278,7 @@ interface PaymentMethodJpaRepository : JpaRepository<PaymentMethodEntity, String
         value = """
             SELECT id FROM billing_payment_methods
              WHERE key_deletion_requested_at IS NOT NULL AND billing_key_ciphertext IS NOT NULL
-               AND key_deletion_next_at <= :now
+               AND key_deletion_next_at <= :now AND NOT key_deletion_manual_review
              ORDER BY key_deletion_next_at, id
              LIMIT :limit
         """,
