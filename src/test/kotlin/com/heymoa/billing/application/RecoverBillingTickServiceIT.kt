@@ -70,6 +70,8 @@ class RecoverBillingTickServiceIT(
         recoverBillingTickService(start + Duration.ofMinutes(5))
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
+        // 화면은 errorCode 를 확정 거절 코드로 읽는다. 결과 불명 때의 코드가 성공에 남으면 안 된다
+        assertThat(onlyAttempt().errorCode).isNull()
         assertThat(pg.approvals).hasSize(1)
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
         assertThat(count("billing_entitlement_grants")).isEqualTo(1)

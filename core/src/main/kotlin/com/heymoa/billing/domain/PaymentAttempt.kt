@@ -93,6 +93,8 @@ class PaymentAttempt private constructor(
         moveTo(AttemptStatus.SUCCEEDED)
         this.paymentKey = paymentKey
         completedAt = at
+        // 결과 불명 때 남긴 코드를 지운다 — errorCode 는 확정 거절·격리의 까닭이다
+        errorCode = null
         release()
     }
 

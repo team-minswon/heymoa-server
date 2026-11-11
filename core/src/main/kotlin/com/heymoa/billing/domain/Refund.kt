@@ -81,6 +81,8 @@ class Refund private constructor(
         moveTo(RefundStatus.SUCCEEDED)
         remoteTransactionKey = transactionKey
         completedAt = at
+        // 결과 불명 때 남긴 코드를 지운다 — errorCode 는 거절·격리의 까닭이다
+        errorCode = null
         release()
     }
 

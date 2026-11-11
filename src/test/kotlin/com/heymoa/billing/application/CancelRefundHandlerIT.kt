@@ -61,6 +61,7 @@ class CancelRefundHandlerIT(
         recoverBillingTickService(start + Duration.ofMinutes(5))
 
         assertThat(onlyRefund().status).isEqualTo(RefundStatus.SUCCEEDED)
+        assertThat(onlyRefund().errorCode).isNull()
         assertThat(pg.cancelRequests.get()).isEqualTo(1)
         assertThat(pg.findCancelRequests.get()).isEqualTo(1)
         assertThat(pg.cancels).hasSize(1)
