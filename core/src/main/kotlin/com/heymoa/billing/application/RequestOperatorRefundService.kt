@@ -60,8 +60,10 @@ class RequestOperatorRefundService(
                     runAt = clock.instant(),
                 ),
             ).also {
-                // 환불 의도를 기록하는 즉시 다음 갱신을 멈춘다. 환불이 거절돼도 갱신 중단은 남는다(12번 설계 「구매 이후의 명령」)
-                if (root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd) {
+                // 지금 유료 cycle 의 결제면 환불 의도를 기록하는 즉시 다음 갱신을 멈춘다. 환불이 거절돼도 갱신 중단은 남는다(12번 설계 「구매 이후의
+                // 명령」). 지난 기간 결제의 환불은 그 결제의 지급만 거두므로 지금 구독의 갱신을 건드리지 않는다
+                val current = paid.cycleId == root.currentPaidCycleId
+                if (current && root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd) {
                     subscriptions.save(root.apply { scheduleCancel() })
                 }
                 log.info(

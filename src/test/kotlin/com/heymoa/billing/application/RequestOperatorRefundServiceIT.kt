@@ -221,6 +221,28 @@ class RequestOperatorRefundServiceIT(
     }
 
     @Test
+    fun `갱신이 성공한 뒤 지난 기간 결제를 환불하면 그 결제의 지급만 거두고 다음 갱신은 멈추지 않는다`() {
+        val team = scenario.team()
+        val (root, purchase) = purchased(team)
+        val end = requireNotNull(root.currentPeriod).end
+        runBillingRenewalTickService(end)
+        runBillingTickService(end + Duration.ofSeconds(1))
+        val renewed = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(renewed.currentPaidCycleId).isNotEqualTo(purchase.cycleId)
+
+        requestOperatorRefundService(command(purchase, "refund-old"))
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).cancelAtPeriodEnd).isFalse()
+        runBillingTickService(end + Duration.ofSeconds(2))
+
+        assertThat(grants.findBySourcePaymentAttemptId(requireNotNull(purchase.id))?.status)
+            .isEqualTo(GrantStatus.REVOKED)
+        val after = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(after.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(after.cancelAtPeriodEnd).isFalse()
+        assertThat(after.currentPaidCycleId).isEqualTo(renewed.currentPaidCycleId)
+    }
+
+    @Test
     fun `환불 결과가 늦게 와도 그 사이 새로 시작한 구독을 끝내지 않는다`() {
         val team = scenario.team()
         val (root, paid) = purchased(team)
