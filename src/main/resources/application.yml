@@ -274,6 +274,8 @@ billing:
     enabled: ${BILLING_FAKE_ENABLED:false}
     # 독립 프로세스 fake PG(docs/issues/PRO-75-billing/fake-pg) 접속값. enabled=true 일 때만 어댑터가 쓴다
     base-url: ${BILLING_FAKE_BASE_URL:http://localhost:18080}
+    # 브라우저가 카드 인증 페이지로 가는 fake 주소. 비우면 base-url 과 같다
+    browser-base-url: ${BILLING_FAKE_BROWSER_BASE_URL:}
     secret-key: ${BILLING_FAKE_SECRET_KEY:test_sk_fake_a}
     connect-timeout: ${BILLING_FAKE_CONNECT_TIMEOUT:PT2S}
     read-timeout: ${BILLING_FAKE_READ_TIMEOUT:PT10S}

@@ -19,12 +19,15 @@ import com.heymoa.billing.application.IssueBillingKeyRequest
 import com.heymoa.billing.application.IssueBillingKeyResult
 import com.heymoa.billing.application.MutationRetryPolicy
 import com.heymoa.billing.application.ProviderUnknownReason
+import com.heymoa.billing.application.RegistrationStart
+import com.heymoa.billing.application.StartRegistrationRequest
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
 import com.heymoa.shared.domain.BillingProvider
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
@@ -34,6 +37,7 @@ import org.springframework.stereotype.Component
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
+import org.springframework.web.util.UriComponentsBuilder
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
@@ -56,6 +60,7 @@ class FakePgBillingProvider(
     restClientBuilder: RestClient.Builder,
     private val properties: FakePgProperties,
     private val billing: BillingProperties,
+    @Value("\${app.api.base-url}") private val apiBaseUrl: String,
 ) : BillingProviderPort {
     private val log = LoggerFactory.getLogger(javaClass)
     private val mapper = JsonMapper.builder().build()
@@ -74,6 +79,42 @@ class FakePgBillingProvider(
     override val provider = BillingProvider.FAKE
 
     override fun retryPolicy(scope: ProviderScope) = MutationRetryPolicy(billing.fake.mutationRetryWindow)
+
+    /**
+     * fake 인증 페이지 주소를 조립한다(외부 호출 없음). successUrl·failUrl 은 이 서버의 공개 callback 이고 setupId·state 원문이 실린다.
+     * 값은 모두 URI 변수로 넣어 엄격하게 인코딩한다 — callback 주소의 `?`·`&` 가 인증 페이지 query 를 깨지 않게.
+     */
+    override fun startRegistration(request: StartRegistrationRequest): RegistrationStart {
+        val customerKey = requireNotNull(request.customerKey) { "fake PG 등록에는 customerKey 가 필요합니다" }
+        val redirectUrl = UriComponentsBuilder.fromUriString(
+            properties.browserBaseUrl?.takeIf {
+                it.isNotBlank()
+            } ?: properties.baseUrl,
+        )
+            .path("/authorize")
+            .queryParam("customerKey", "{customerKey}")
+            .queryParam("successUrl", "{successUrl}")
+            .queryParam("failUrl", "{failUrl}")
+            .encode()
+            .buildAndExpand(
+                mapOf(
+                    "customerKey" to customerKey,
+                    "successUrl" to callbackUrl(SUCCESS_PATH, request),
+                    "failUrl" to callbackUrl(FAIL_PATH, request),
+                ),
+            )
+            .toUriString()
+        return RegistrationStart(redirectUrl, mapOf("customerKey" to customerKey))
+    }
+
+    private fun callbackUrl(path: String, request: StartRegistrationRequest): String =
+        UriComponentsBuilder.fromUriString(apiBaseUrl)
+            .path(path)
+            .queryParam("setupId", "{setupId}")
+            .queryParam("state", "{state}")
+            .encode()
+            .buildAndExpand(mapOf("setupId" to request.setupId, "state" to request.state.reveal()))
+            .toUriString()
 
     override fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult {
         val authKey = request.authKey?.reveal()
@@ -130,7 +171,7 @@ class FakePgBillingProvider(
                     json.text("status") == "DONE" && json.long("totalAmount") == request.amountKrw ->
                     approved(json)
 
-                http.status == 403 && http.code == CARD_REJECTED -> ChargeDeclined(CARD_REJECTED)
+                http.code != null && CHARGE_DECLINES[http.code] == http.status -> ChargeDeclined(http.code!!)
 
                 else -> null
             }
@@ -310,7 +351,20 @@ class FakePgBillingProvider(
         const val NOT_FOUND_PAYMENT = "NOT_FOUND_PAYMENT"
         const val ALREADY_CANCELED = "ALREADY_CANCELED_PAYMENT"
         const val STILL_PROCESSING = "IDEMPOTENT_REQUEST_PROCESSING"
-        val ISSUE_REJECT_CODES = setOf("INVALID_CARD_COMPANY", "INVALID_AUTH_KEY")
+        const val SUCCESS_PATH = "/v1/billing/returns/success"
+        const val FAIL_PATH = "/v1/billing/returns/fail"
+
+        // fake 서버가 장부를 바꾸기 전에 내는 거절만 확정 거절이다. ALREADY_USED_AUTH_KEY 는 앞선 발급이 성공했을 수 있어 Unknown 이다
+        val ISSUE_REJECT_CODES = setOf("INVALID_CARD_COMPANY", "INVALID_AUTH_KEY", "INVALID_REQUEST")
+
+        // 승인 거절 코드와 그 상태. 모두 fake 서버가 효과 전에 낸다. DUPLICATED_ORDER_ID(409)는 앞선 승인이 있을 수 있고
+        // 401 UNAUTHORIZED_KEY 는 설정 오류라 카드 거절로 확정하지 않는다(둘 다 Unknown)
+        val CHARGE_DECLINES = mapOf(
+            CARD_REJECTED to 403,
+            "INVALID_CUSTOMER_KEY" to 400,
+            "INVALID_REQUEST" to 400,
+            "NOT_FOUND_BILLING_KEY" to 404,
+        )
         val REQUEST_CHANGED_CODES = setOf("IDEMPOTENT_REQUEST_BODY_MISMATCH", "DUPLICATED_ORDER_ID")
         val APPROVED_STATUSES = setOf("DONE", "CANCELED")
         val CODE_FORMAT = Regex("[A-Z0-9_]{1,64}")

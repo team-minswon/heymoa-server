@@ -11,6 +11,8 @@ import java.time.Duration
 @ConfigurationProperties("billing.fake")
 data class FakePgProperties(
     val baseUrl: String = "http://localhost:18080",
+    /** 브라우저가 카드 인증 페이지로 가는 fake 주소. 서버가 붙는 주소([baseUrl])와 다를 때만 준다(컨테이너 안 주소 등). */
+    val browserBaseUrl: String? = null,
     val secretKey: String = "test_sk_fake_a",
     val connectTimeout: Duration = Duration.ofSeconds(2),
     val readTimeout: Duration = Duration.ofSeconds(10),

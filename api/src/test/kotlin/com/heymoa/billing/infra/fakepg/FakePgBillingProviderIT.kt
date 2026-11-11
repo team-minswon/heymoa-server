@@ -14,6 +14,7 @@ import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
 import com.heymoa.billing.application.IssueBillingKeyResult
 import com.heymoa.billing.application.ProviderUnknownReason
+import com.heymoa.billing.application.StartRegistrationRequest
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
 import com.heymoa.shared.domain.BillingMode
@@ -26,6 +27,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.web.client.RestClient
+import org.springframework.web.util.UriComponentsBuilder
+import java.net.URLDecoder
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
@@ -42,6 +45,7 @@ class FakePgBillingProviderIT {
             readTimeout = Duration.ofMillis(300),
         ),
         BillingProperties(),
+        "https://api.heymoa.test",
     )
 
     private val scope = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "FAKE_MID_A")
@@ -73,6 +77,41 @@ class FakePgBillingProviderIT {
         server.enqueue(json(403, """{"code":"REJECT_CARD_PAYMENT","message":"거절"}"""))
 
         assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("REJECT_CARD_PAYMENT"))
+    }
+
+    @Test
+    fun `fake 서버가 장부 변경 전에 내는 승인 4xx 는 확정 거절이고 상태가 다르거나 인증 오류면 Unknown 이다`() {
+        server.enqueue(json(400, """{"code":"INVALID_CUSTOMER_KEY"}"""))
+        server.enqueue(json(404, """{"code":"NOT_FOUND_BILLING_KEY"}"""))
+        server.enqueue(json(400, """{"code":"INVALID_REQUEST"}"""))
+        server.enqueue(json(404, """{"code":"INVALID_CUSTOMER_KEY"}"""))
+        server.enqueue(json(401, """{"code":"UNAUTHORIZED_KEY"}"""))
+
+        assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("INVALID_CUSTOMER_KEY"))
+        assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("NOT_FOUND_BILLING_KEY"))
+        assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("INVALID_REQUEST"))
+        assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java)
+    }
+
+    @Test
+    fun `등록 시작은 외부 호출 없이 fake 인증 페이지 주소에 이 서버의 callback 주소를 싣는다`() {
+        val state = "st-+/=&?x"
+        val result = provider.startRegistration(
+            StartRegistrationRequest(scope, "0HZX2K7M9Q4AD", "cus_1", SecretText(state)),
+        )
+
+        val redirect = UriComponentsBuilder.fromUriString(requireNotNull(result.redirectUrl)).build()
+        assertThat(redirect.toUriString()).startsWith(server.url("/authorize").toString())
+        val query = redirect.queryParams.toSingleValueMap().mapValues { URLDecoder.decode(it.value, Charsets.UTF_8) }
+        assertThat(query["customerKey"]).isEqualTo("cus_1")
+        val success = UriComponentsBuilder.fromUriString(query.getValue("successUrl")).build()
+        assertThat(success.toUriString()).startsWith("https://api.heymoa.test/v1/billing/returns/success?")
+        assertThat(URLDecoder.decode(success.queryParams.getFirst("state"), Charsets.UTF_8)).isEqualTo(state)
+        assertThat(success.queryParams.getFirst("setupId")).isEqualTo("0HZX2K7M9Q4AD")
+        assertThat(query.getValue("failUrl")).startsWith("https://api.heymoa.test/v1/billing/returns/fail?setupId=")
+        assertThat(result.parameters).containsExactlyEntriesOf(mapOf("customerKey" to "cus_1"))
+        assertThat(server.requestCount).isZero()
     }
 
     @Test
