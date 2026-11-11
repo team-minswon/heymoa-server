@@ -1,0 +1,59 @@
+# 토스페이먼츠 자동결제 어댑터 (APP-1558)
+
+범위: TEST 모드 요청·응답 매핑. 실제 토스 테스트 상점 호출은 하지 않았고 `TossBillingProviderIT`(MockWebServer)로만 검증했다. LIVE 설정은 기동 실패.
+페이플 어댑터는 만들지 않는다. 재전송 보장이 미확인이라 포트의 `retryPolicy` window=null(재전송 금지)로 표현한다.
+
+확인일: 2026-11-11 (문서 본문을 WebFetch 요약으로 확인했고 원문 전체를 대조한 것은 아니다).
+
+## 문서에서 확인한 것
+
+| 항목 | 확인한 사실 | 출처 |
+| --- | --- | --- |
+| 인증 | `Authorization: Basic base64(secretKey + ":")`, test_sk/live_sk | /reference/using-api/authorization |
+| 멱등키 | `Idempotency-Key` 최대 300자·첫 요청 후 15일, POST 에만, 처리 중이면 409 `IDEMPOTENT_REQUEST_PROCESSING`, 키를 바꿔 우회 금지 | 위와 같음 |
+| 빌링키 발급 | `POST /v1/billing/authorizations/issue` body `authKey`·`customerKey`. 응답 `billingKey`·`customerKey`·`mId`·`card.issuerCode`·`card.number`·`card.cardType` | /reference, /guides/v2/billing/integration |
+| 자동결제 승인 | `POST /v1/billing/{billingKey}` 필수 `amount`·`customerKey`·`orderId`·`orderName`, 승인 최대 60초라 timeout 60초 이상 | /reference |
+| 결제 조회 | `GET /v1/payments/orders/{orderId}`, `GET /v1/payments/{paymentKey}` (test_sk/live_sk 로 호출) | /reference |
+| status 값 | READY, IN_PROGRESS, WAITING_FOR_DEPOSIT, DONE, CANCELED, PARTIAL_CANCELED, ABORTED, EXPIRED | /reference |
+| 응답 필드 | 최상위 `paymentKey`·`orderId`·`totalAmount`·`approvedAt`·`status`, `cancels[]` 의 `cancelAmount`·`cancelReason`·`canceledAt`·`transactionKey`·`cancelStatus` | /reference |
+| 결제 취소 | `POST /v1/payments/{paymentKey}/cancel` 필수 `cancelReason`, 선택 `cancelAmount`(없으면 전액), 멱등키 지원 | /reference |
+| 에러 코드(허용 목록 근거) | 승인: INVALID_STOPPED_CARD, INVALID_REJECT_CARD, INVALID_CARD_*, REJECT_CARD_PAYMENT, REJECT_CARD_COMPANY, INVALID_BILL_KEY_REQUEST 등. 취소: ALREADY_CANCELED_PAYMENT, NOT_CANCELABLE_*, REFUND_REJECTED 등. 조회 404: NOT_FOUND_PAYMENT | /reference/error-codes |
+| 테스트 헤더 | `TossPayments-Test-Code` 값은 재현할 에러 코드(예 REJECT_CARD_PAYMENT), 특정 API 로 제한되지 않음, test 시크릿 키에서만 동작(라이브면 무시) | /guides/v2/get-started/environment |
+| SDK | `payment({customerKey})` 로 초기화, `requestBillingAuth({method, successUrl, failUrl, customerEmail, customerName, ...})`, 성공 쿼리 `authKey`·`customerKey`, successUrl 은 origin 포함 | /sdk/v2/js/payment |
+
+## 확인하지 못한 것
+
+| 항목 | 처리 |
+| --- | --- |
+| 에러 코드 표에 없는 `IDEMPOTENT_REQUEST_PROCESSING` 의 표 등재(authorization 문서에는 있음)·`UNKNOWN_PAYMENT_ERROR` 의 HTTP 상태 | 허용 목록에 넣지 않아 Unknown |
+| 같은 멱등키에 본문이 다를 때의 동작 | 문서에 없음. 같은 attempt 는 같은 본문만 보내는 것을 호출부 전제로 둔다 |
+| 승인 응답·발급 응답의 공식 JSON 예시 전체 | 필드명 수준만 확인. stub 은 그 필드만 쓴다 |
+| 이미 쓴 authKey 로 재발급 시 응답 코드 | 문서에 없음. INVALID_BILL_KEY_REQUEST 를 발급 거절 목록에서 뺐다(Unknown) |
+| 취소 응답의 `cancelStatus` 가 DONE 이 아닌 값 | 값 목록 미확인. 있고 DONE 이 아니면 Unknown |
+| 결제 조회 404 코드가 NOT_FOUND_PAYMENT 외에 더 있는지 | NOT_FOUND 도 NotFound 로 본다 |
+| 거절 코드의 HTTP 상태가 400·403 으로 고정인지 | 4xx 전체에서 코드로만 판정 |
+| callback 경로 | 서버 설정 `billing.toss.success-url`·`fail-url`(origin 포함)에 `setupId`·`state` 쿼리를 붙인다. 실제 경로는 컨트롤러 소유자가 정한다 |
+
+## 결과 분류
+
+허용 목록 방식인 이유: 거절로 잘못 확정하면 이미 승인된 결제를 실패로 두게 되므로, 효과 없음이 문서상 명확한 코드만 거절로 인정한다(`TossErrorCodes`).
+
+| 관측 | 결과 |
+| --- | --- |
+| 승인 200 + DONE + orderId·totalAmount 일치 | Approved |
+| 승인 4xx + 허용 목록 코드 | Declined |
+| 타임아웃 / 연결 종료 | Unknown(TIMEOUT / CONNECTION) |
+| 5xx·429·409, 허용 목록 밖 코드, 해석 불가 본문, 금액·주문번호·고객키 불일치 | Unknown |
+| 조회 DONE·CANCELED·PARTIAL_CANCELED | Approved(승인 사실) |
+| 조회 ABORTED·EXPIRED | Declined |
+| 조회 진행 중 상태 | Unknown |
+| 조회 404 NOT_FOUND_PAYMENT | NotFound |
+| 취소 200 + CANCELED + 마지막 cancels 금액 일치 | Completed |
+| 취소 PARTIAL_CANCELED·금액 불일치 | Unknown(격리 대상) |
+| 이미 취소됨 코드 | 조회로 전액 취소 확인 시 Completed, 아니면 Unknown |
+
+## 안전 장치
+
+- Test-Code 는 서버 설정(`billing.toss.test-code`)에만 있고 TEST 에서 **승인 요청에만** 붙는다. 요청 DTO·브라우저 입력 경로는 없다.
+- 경로에 빌링키가 들어가므로 공용 `OutboundHttpLoggingInterceptor` 를 이 클라이언트에서 빼고, 어댑터가 orderId·상태 코드·분류·토스 코드만 로그로 남긴다.
+- 시크릿 키가 `test_` 로 시작하지 않으면 기동 실패.

@@ -1,0 +1,429 @@
+package com.heymoa.billing.infra.toss
+
+import com.heymoa.billing.application.BillingProviderPort
+import com.heymoa.billing.application.CancelCompleted
+import com.heymoa.billing.application.CancelLookupResult
+import com.heymoa.billing.application.CancelRejected
+import com.heymoa.billing.application.CancelRequest
+import com.heymoa.billing.application.CancelResult
+import com.heymoa.billing.application.CancelUnknown
+import com.heymoa.billing.application.ChargeApproved
+import com.heymoa.billing.application.ChargeDeclined
+import com.heymoa.billing.application.ChargeLookupResult
+import com.heymoa.billing.application.ChargeRequest
+import com.heymoa.billing.application.ChargeResult
+import com.heymoa.billing.application.ChargeUnknown
+import com.heymoa.billing.application.FindCancelRequest
+import com.heymoa.billing.application.FindChargeRequest
+import com.heymoa.billing.application.IssueBillingKeyRequest
+import com.heymoa.billing.application.IssueBillingKeyResult
+import com.heymoa.billing.application.MutationRetryPolicy
+import com.heymoa.billing.application.ProviderUnknownReason
+import com.heymoa.billing.application.RegistrationStart
+import com.heymoa.billing.application.StartRegistrationRequest
+import com.heymoa.billing.domain.MaskedCard
+import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.SecretText
+import com.heymoa.common.infra.http.OutboundHttpLoggingInterceptor
+import com.heymoa.shared.domain.BillingMode
+import com.heymoa.shared.domain.BillingProvider
+import org.slf4j.LoggerFactory
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpMethod
+import org.springframework.http.MediaType
+import org.springframework.http.client.JdkClientHttpRequestFactory
+import org.springframework.stereotype.Component
+import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClientException
+import org.springframework.web.util.UriComponentsBuilder
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.io.IOException
+import java.net.http.HttpClient
+import java.net.http.HttpTimeoutException
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.util.Base64
+import java.util.concurrent.TimeUnit
+
+/**
+ * 토스페이먼츠 자동결제(빌링) 어댑터(APP-1558). 이번 범위는 TEST 모드 요청·응답 매핑이고, 실제 토스 테스트 상점 호출은 아직 없다.
+ * 계약 근거와 확인 못 한 것은 같은 패키지의 README.md.
+ *
+ * 포트 약속대로 던지지 않는다. 결과를 모르는 모든 경우(타임아웃·연결 종료·5xx·429·409·허용 목록 밖 코드·해석 불가 본문·금액/주문번호
+ * 불일치)는 Unknown 이다. 로그에는 orderId·상태 코드·분류·토스 에러 코드만 싣는다 — 경로에 빌링키가 들어가므로 기본 외부 호출 로그
+ * 인터셉터는 이 클라이언트에서 빼고 여기서 경계 로그를 직접 남긴다.
+ */
+@Component
+@ConditionalOnProperty("billing.toss.enabled", havingValue = "true")
+class TossBillingProvider(restClientBuilder: RestClient.Builder, private val properties: TossBillingProperties) :
+    BillingProviderPort {
+    private val log = LoggerFactory.getLogger(javaClass)
+    private val mapper = JsonMapper.builder().build()
+
+    init {
+        require(properties.mode == BillingMode.TEST) {
+            "토스 결제는 이번 범위에서 TEST 만 엽니다: billing.toss.mode=${properties.mode}"
+        }
+        require(properties.secretKey.startsWith("test_")) { "billing.toss.secret-key 는 테스트 키(test_sk_…)여야 합니다" }
+        require(properties.clientKey.startsWith("test_")) { "billing.toss.client-key 는 테스트 키(test_ck_…)여야 합니다" }
+        require(properties.merchantId.isNotBlank()) { "billing.toss.merchant-id 가 비어 있습니다" }
+        require(properties.successUrl.isNotBlank() && properties.failUrl.isNotBlank()) {
+            "billing.toss.success-url·fail-url 이 비어 있습니다"
+        }
+    }
+
+    override val provider = BillingProvider.TOSS
+
+    private val scope = ProviderScope(BillingProvider.TOSS, properties.mode, properties.merchantId)
+
+    private val testCode: String? = properties.testCode?.takeIf { it.isNotBlank() }
+
+    private val client: RestClient = restClientBuilder
+        .requestInterceptors { list -> list.removeIf { it is OutboundHttpLoggingInterceptor } }
+        .baseUrl(properties.baseUrl)
+        .requestFactory(
+            JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().version(
+                    HttpClient.Version.HTTP_1_1,
+                ).connectTimeout(properties.connectTimeout).build(),
+            ).apply { setReadTimeout(properties.readTimeout) },
+        )
+        .defaultHeader(
+            HttpHeaders.AUTHORIZATION,
+            "Basic " + Base64.getEncoder().encodeToString("${properties.secretKey}:".toByteArray()),
+        )
+        .build()
+
+    override fun retryPolicy(scope: ProviderScope): MutationRetryPolicy =
+        MutationRetryPolicy(properties.mutationRetryWindow)
+
+    override fun startRegistration(request: StartRegistrationRequest): RegistrationStart {
+        fun callback(base: String) = UriComponentsBuilder.fromUriString(base)
+            .queryParam("setupId", request.setupId)
+            .queryParam("state", request.state.reveal())
+            .build()
+            .encode()
+            .toUriString()
+        val parameters = linkedMapOf(
+            "clientKey" to properties.clientKey,
+            "method" to "CARD",
+            "successUrl" to callback(properties.successUrl),
+            "failUrl" to callback(properties.failUrl),
+        )
+        request.customerKey?.let { parameters["customerKey"] = it }
+        return RegistrationStart(redirectUrl = null, parameters = parameters)
+    }
+
+    override fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult {
+        val authKey = request.authKey
+        val customerKey = request.customerKey
+        if (authKey == null || customerKey == null) {
+            log.warn("토스 빌링키 발급 생략: reason={}", "MISSING_AUTH_INPUT")
+            return IssueBillingKeyResult.Rejected("MISSING_AUTH_INPUT")
+        }
+        val reply = call(
+            "빌링키 발급",
+            null,
+            HttpMethod.POST,
+            "/v1/billing/authorizations/issue",
+            emptyArray(),
+            request.idempotencyKey,
+            mapOf("authKey" to authKey.reveal(), "customerKey" to customerKey),
+        )
+        val result: IssueBillingKeyResult = when (reply) {
+            is Reply.Lost -> IssueBillingKeyResult.Unknown(reply.reason)
+
+            is Reply.Got -> when {
+                reply.status == 200 -> issued(reply.json, customerKey)
+
+                reply.status in 400..499 && reply.code in TossErrorCodes.ISSUE_REJECTED ->
+                    IssueBillingKeyResult.Rejected(reply.code!!)
+
+                else -> IssueBillingKeyResult.Unknown(reply.unknownReason())
+            }
+        }
+        record("빌링키 발급", null, reply, result::class.simpleName, result is IssueBillingKeyResult.Unknown)
+        return result
+    }
+
+    private fun issued(json: JsonNode?, customerKey: String): IssueBillingKeyResult {
+        val billingKey = json.text("billingKey")
+        if (billingKey.isNullOrEmpty()) return IssueBillingKeyResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        // 응답의 customerKey 가 요청과 다르면 남의 빌링키일 수 있다. 저장하지 않고 Unknown 으로 격리한다.
+        if (json.text("customerKey") != customerKey) {
+            log.warn("토스 빌링키 발급 응답 고객키 불일치")
+            return IssueBillingKeyResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        }
+        val card = json?.path("card")
+        return IssueBillingKeyResult.Issued(
+            SecretText(billingKey),
+            customerKey,
+            card?.let { MaskedCard(it.text("issuerCode"), it.text("number"), it.text("cardType")) },
+        )
+    }
+
+    override fun charge(request: ChargeRequest): ChargeResult {
+        val customerKey = request.customerKey
+        if (customerKey == null) {
+            log.warn("토스 승인 생략: orderId={}, reason={}", request.orderId, "MISSING_CUSTOMER_KEY")
+            return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        }
+        val reply = call(
+            "자동결제 승인",
+            request.orderId,
+            HttpMethod.POST,
+            "/v1/billing/{billingKey}",
+            arrayOf(request.billingKey.reveal()),
+            request.idempotencyKey,
+            mapOf(
+                "customerKey" to customerKey,
+                "amount" to request.amountKrw,
+                "orderId" to request.orderId,
+                "orderName" to request.orderName,
+            ),
+            withTestCode = true,
+        )
+        val result: ChargeResult = when (reply) {
+            is Reply.Lost -> ChargeUnknown(reply.reason)
+
+            is Reply.Got -> when {
+                reply.status == 200 && reply.json.text("status") == "DONE" ->
+                    approvedOrNull(reply.json, request.orderId, request.amountKrw)
+                        ?: ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+
+                reply.status in 400..499 && reply.code in TossErrorCodes.CHARGE_DECLINED -> ChargeDeclined(reply.code!!)
+
+                else -> ChargeUnknown(reply.unknownReason())
+            }
+        }
+        record("자동결제 승인", request.orderId, reply, result::class.simpleName, result is ChargeUnknown)
+        return result
+    }
+
+    /** 주문번호·결제키·승인 시각·금액이 다 있고 [orderId]·[amountKrw](있으면)와 맞을 때만 승인 사실로 읽는다. */
+    private fun approvedOrNull(json: JsonNode?, orderId: String, amountKrw: Long?): ChargeApproved? {
+        val total = json.long("totalAmount")
+        val paymentKey = json.text("paymentKey")
+        val approvedAt = json.instant("approvedAt")
+        val matches = json.text("orderId") == orderId && (amountKrw == null || total == amountKrw)
+        if (!matches || total == null || paymentKey.isNullOrEmpty() || approvedAt == null) {
+            log.warn("토스 승인 응답 불일치·누락: orderId={}", orderId)
+            return null
+        }
+        return ChargeApproved(paymentKey, approvedAt, total)
+    }
+
+    override fun findCharge(request: FindChargeRequest): ChargeLookupResult {
+        val reply =
+            call("승인 조회", request.orderId, HttpMethod.GET, "/v1/payments/orders/{orderId}", arrayOf(request.orderId))
+        val result: ChargeLookupResult = when (reply) {
+            is Reply.Lost -> ChargeUnknown(reply.reason)
+
+            is Reply.Got -> when {
+                reply.status == 200 -> when (reply.json.text("status")) {
+                    // 취소돼도 승인 사실은 있다. 취소 여부는 findCancel 이 본다.
+                    "DONE", "CANCELED", "PARTIAL_CANCELED" ->
+                        approvedOrNull(reply.json, request.orderId, null)
+                            ?: ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+
+                    "ABORTED", "EXPIRED" -> ChargeDeclined(reply.json.text("status")!!)
+
+                    // READY·IN_PROGRESS·WAITING_FOR_DEPOSIT·모르는 값
+                    else -> ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+                }
+
+                reply.status == 404 && reply.code in TossErrorCodes.PAYMENT_NOT_FOUND -> ChargeLookupResult.NotFound
+
+                else -> ChargeUnknown(reply.unknownReason())
+            }
+        }
+        record("승인 조회", request.orderId, reply, result::class.simpleName, result is ChargeUnknown)
+        return result
+    }
+
+    override fun cancel(request: CancelRequest): CancelResult {
+        val reply = call(
+            "결제 취소",
+            null,
+            HttpMethod.POST,
+            "/v1/payments/{paymentKey}/cancel",
+            arrayOf(request.paymentKey),
+            request.idempotencyKey,
+            mapOf("cancelReason" to request.reasonCode, "cancelAmount" to request.amountKrw),
+        )
+        val result: CancelResult = when (reply) {
+            is Reply.Lost -> CancelUnknown(reply.reason)
+
+            is Reply.Got -> when {
+                reply.status == 200 -> completedOrNull(reply.json, request.amountKrw)
+                    ?: CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+
+                reply.status in 400..499 && reply.code in TossErrorCodes.CANCEL_REJECTED -> CancelRejected(reply.code!!)
+
+                reply.status in 400..499 && reply.code in TossErrorCodes.ALREADY_CANCELED -> alreadyCanceled(request)
+
+                else -> CancelUnknown(reply.unknownReason())
+            }
+        }
+        record("결제 취소", null, reply, result::class.simpleName, result is CancelUnknown)
+        return result
+    }
+
+    /** 이미 취소됐다는 응답은 조회로 전액 취소를 확인할 수 있을 때만 성공이다. */
+    private fun alreadyCanceled(request: CancelRequest): CancelResult {
+        val reply = call("취소 확인 조회", null, HttpMethod.GET, "/v1/payments/{paymentKey}", arrayOf(request.paymentKey))
+        return (reply as? Reply.Got)?.takeIf { it.status == 200 }
+            ?.let { completedOrNull(it.json, request.amountKrw) }
+            ?: CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+    }
+
+    override fun findCancel(request: FindCancelRequest): CancelLookupResult {
+        val reply = call("취소 조회", null, HttpMethod.GET, "/v1/payments/{paymentKey}", arrayOf(request.paymentKey))
+        val result: CancelLookupResult = when (reply) {
+            is Reply.Lost -> CancelUnknown(reply.reason)
+
+            is Reply.Got -> when {
+                reply.status == 200 -> when (reply.json.text("status")) {
+                    "CANCELED" -> completedOrNull(reply.json, null)
+                        ?: CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+
+                    "DONE" -> CancelLookupResult.NotFound
+
+                    // 취소 사실이 아직 없다. 실패 확정은 아니다.
+                    else -> CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE) // PARTIAL_CANCELED 등은 격리 대상
+                }
+
+                reply.status == 404 && reply.code in TossErrorCodes.PAYMENT_NOT_FOUND -> CancelLookupResult.NotFound
+
+                else -> CancelUnknown(reply.unknownReason())
+            }
+        }
+        record("취소 조회", null, reply, result::class.simpleName, result is CancelUnknown)
+        return result
+    }
+
+    /** status CANCELED 이고 마지막 cancels 항목이 완료([amountKrw] 가 있으면 금액도 일치)일 때만 완료다. */
+    private fun completedOrNull(json: JsonNode?, amountKrw: Long?): CancelCompleted? {
+        val last = json?.path("cancels")?.takeIf { it.isArray && it.size() > 0 }?.let { it[it.size() - 1] }
+        val transactionKey = last.text("transactionKey")
+        val canceledAt = last.instant("canceledAt")
+        val ok = json.text("status") == "CANCELED" &&
+            last != null &&
+            (last.text("cancelStatus") ?: "DONE") == "DONE" &&
+            (amountKrw == null || last.long("cancelAmount") == amountKrw)
+        if (!ok || transactionKey.isNullOrEmpty() || canceledAt == null) {
+            log.warn("토스 취소 응답 불일치·누락")
+            return null
+        }
+        return CancelCompleted(transactionKey, canceledAt)
+    }
+
+    // ───────────── HTTP ─────────────
+
+    private sealed interface Reply {
+        class Got(val status: Int, val json: JsonNode?) : Reply {
+            val code: String? get() = json.text("code")
+
+            fun unknownReason(): ProviderUnknownReason = if (status >= 500 || status == 429 || status == 409) {
+                ProviderUnknownReason.SERVER_ERROR
+            } else {
+                ProviderUnknownReason.UNREADABLE_RESPONSE
+            }
+        }
+
+        class Lost(val reason: ProviderUnknownReason) : Reply
+    }
+
+    private fun call(
+        op: String,
+        orderId: String?,
+        method: HttpMethod,
+        path: String,
+        vars: Array<String>,
+        idempotencyKey: String? = null,
+        body: Any? = null,
+        withTestCode: Boolean = false,
+    ): Reply {
+        val startedAt = System.nanoTime()
+        log.info("토스 호출 시작: op={}, orderId={}", op, orderId)
+        return try {
+            client.method(method)
+                .uri(path, *vars)
+                .headers { headers ->
+                    idempotencyKey?.let { headers.set("Idempotency-Key", it) }
+                    if (withTestCode && testCode != null) headers.set("TossPayments-Test-Code", testCode)
+                }
+                .apply { if (body != null) contentType(MediaType.APPLICATION_JSON).body(body) }
+                .accept(MediaType.APPLICATION_JSON)
+                .exchange { _, response -> Reply.Got(response.statusCode.value(), parse(response.body.readAllBytes())) }
+        } catch (e: RestClientException) {
+            Reply.Lost(lostReason(e))
+        } catch (e: RuntimeException) {
+            Reply.Lost(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        }.also {
+            log.info(
+                "토스 호출 종료: op={}, orderId={}, elapsedMs={}",
+                op,
+                orderId,
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),
+            )
+        }
+    }
+
+    private fun lostReason(e: Throwable): ProviderUnknownReason {
+        generateSequence(e) { it.cause }.take(8).forEach {
+            if (it is HttpTimeoutException ||
+                it is java.net.SocketTimeoutException
+            ) {
+                return ProviderUnknownReason.TIMEOUT
+            }
+        }
+        return if (generateSequence(e) { it.cause }.take(8).any { it is IOException }) {
+            ProviderUnknownReason.CONNECTION
+        } else {
+            ProviderUnknownReason.UNREADABLE_RESPONSE
+        }
+    }
+
+    private fun parse(bytes: ByteArray): JsonNode? = if (bytes.isEmpty()) {
+        null
+    } else {
+        runCatching {
+            mapper.readTree(bytes)
+        }.getOrNull()
+    }
+
+    private fun record(op: String, orderId: String?, reply: Reply, result: String?, unknown: Boolean) {
+        val status = (reply as? Reply.Got)?.status
+        val code = (reply as? Reply.Got)?.code
+        if (unknown) {
+            log.warn(
+                "토스 결과 미확정: op={}, orderId={}, statusCode={}, tossCode={}, result={}",
+                op,
+                orderId,
+                status,
+                code,
+                result,
+            )
+        } else {
+            log.info(
+                "토스 결과 분류: op={}, orderId={}, statusCode={}, tossCode={}, result={}",
+                op,
+                orderId,
+                status,
+                code,
+                result,
+            )
+        }
+    }
+}
+
+private fun JsonNode?.text(field: String): String? = this?.path(field)?.takeIf { it.isString }?.asString()
+
+private fun JsonNode?.long(field: String): Long? =
+    this?.path(field)?.takeIf { it.isIntegralNumber && it.canConvertToLong() }?.longValue()
+
+private fun JsonNode?.instant(field: String): Instant? =
+    text(field)?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
