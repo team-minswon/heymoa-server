@@ -240,9 +240,9 @@
 - fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
 - 집행 목록이 비면 실행 tick 은 SQL 이 없고, 복구 tick 의 claim SQL 은 빈 문자열 하나를 넣어 `IN ()` 을 피한다(부분 인덱스 조회만, 운영 기본에서 세 표 × 30초). 목록이 커지면 배열 인자로 바꾼다.
 
-## 거래 대사 수집과 분류 (APP-1561 수집 절반)
+## 거래 대사 (APP-1561)
 
-대사는 타임아웃 등으로 놓친 결제를 맞추는 **마지막 안전망**이다. (가) PG 거래 목록을 빠짐없이 모아 staging 에 쌓고 (나) 우리 기록과 맞대 분류하는 데까지가 이번 범위이고, 금전 효과 적용은 하지 않는다.
+대사는 타임아웃 등으로 놓친 결제를 맞추는 **마지막 안전망**이다. (가) PG 거래 목록을 빠짐없이 모아 staging 에 쌓고 (나) 우리 기록과 맞대 분류한 뒤 (다) 우리가 모르는 승인·전액 취소 두 경우만 PG 단건 조회로 확정해 기존 결과 handler 로 반영한다. 깊게 만들지 않는다 — 나머지는 격리해 사람이 본다.
 
 - 표(`V20261111_1958`): `billing_transaction_scans`(scan 하나 = 한 상점 scope 의 고정 기간 `[window_start, window_end)` 한 번의 수집. coverage_start·page_limit·요청 계약 버전·조회 조건 지문·cursor(`starting_after`+그 거래 시각)·claim_generation·lease·next_attempt_at·error_code, 상태 PENDING/PROCESSING/COMPLETED/BLOCKED) · `billing_remote_transactions`(상점 안 원격 거래 키 UNIQUE, 결제 키·주문·PG 상태 원문·시각·금액·통화·금융 내용 지문·정제 payload·처음 본 scan, 분류 RECEIVED/MATCHED/PENDING_APPLY/QUARANTINED·reason·연결한 시도/root/계약/환불). 처음 본 scan 은 같은 scope, 연결한 시도는 같은 root·계약·scope 임을 복합 FK 로 강제한다.
 - 포트: 결제 포트와 따로 `BillingTransactionListPort`(`listTransactions`·`lookback`·`merchantScope`·`requestContractVersion`). 결과는 `Page(transactions, nextCursor, exhausted)` / `Rejected(code)` / `Unreadable(reason)`. 페이지는 `(occurredAt, remoteKey)` 오름차순이 계약이다. fake 어댑터 `FakePgTransactionLister` 만 구현했다(빈 배열 = 끝). **토스는 구현하지 않았다** — 공식 문서에 페이지 끝 표시·정렬·조회 시각의 시간대가 없다(2026-11-11 확인). 시험 대역은 `support/billing/ScriptedTransactionSource`.
@@ -252,9 +252,25 @@
 - 같은 키·다른 금융 지문: 원 행을 덮지 않고 `conflicting_fingerprint` 만 적어 RECEIVED 로 되돌린다. 분류가 `FINGERPRINT_CONFLICT` 로 격리한다(수집 TX 가 시도를 잠그지 않게).
 - 분류(`ClassifyRemoteTransactionsHandler`, 행마다 TX): 같은 상점의 결제 키·주문 번호로만 시도를 찾는다. 승인(DONE)+우리 SUCCEEDED 같은 결제 키 → MATCHED. 승인+우리 결과 불명·진행 중·실패 → PENDING_APPLY `UNKNOWN_APPROVAL`. 전액 취소(CANCELED)+그 취소 키의 SUCCEEDED 환불 → MATCHED. 전액 취소+그 밖(PG 화면 직접 취소, 진행 중 환불의 결과) → PENDING_APPLY `UNKNOWN_CANCEL`(진행 중 환불이 있으면 `matched_refund_id` 로 이어 둔다). 미매칭(`UNMATCHED`)·키 어긋남·금액/통화 모순·부분 취소·지문 충돌 → QUARANTINED, 연결한 시도에는 `requires_manual_review`(root → 시도 순서로 잠금, 시도의 errorCode 는 덮지 않음). 그 밖의 상태 → QUARANTINED `UNSUPPORTED_STATUS`(시도는 건드리지 않음). 목록에 없다는 이유로 우리 기록을 실패·재청구·회수하지 않는다.
 - 보고: `GetTransactionScanReportService(scanId)` — scan 자체(기간·상점·coverage gap·마지막 cursor·상태·페이지·조회/새 저장 건수)와 그 scan 이 처음 본 행의 분류별 건수. 다른 scan 이 이미 본 거래는 조회 건수에만 들어간다.
-- SQL: scan·분류 전 행이 없으면 tick 은 `hasWork` 한 번(EXISTS 셋, 부분 인덱스)으로 끝난다.
+- SQL: scan·분류 전 행·적용할 행이 없으면 tick 은 `hasWork` 한 번(EXISTS 다섯, 부분 인덱스)으로 끝난다.
 
-### 아직 안 한 것
+### 적용 (APP-1561 적용 절반)
 
-- **금전 효과 적용(C03)**: PENDING_APPLY 를 PG 상세 재조회 뒤 기존 결과 handler 로 넘기는 적용 worker. 과거 결제의 외부 취소가 현재 새 구독을 건드리지 않는 시나리오는 월 갱신·기간 만료(APP-1559) 뒤에 한다. 그 worker 의 claim 열(lease·claim_generation)은 아직 staging 표에 없다 — 만들 때 ALTER 로 더한다.
-- 토스 거래 조회 어댑터, 내부 명령의 실행 진입점(CLI·운영 화면), 하네스 시나리오(수집 중 SIGKILL — 진입점이 서비스뿐이라 생략), 「목록에 없는 내부 완료 건」의 불일치 후보 만들기.
+- **목록은 발견용, 확정은 단건 조회로.** 목록 행의 금액·상태로 금전 효과를 만들지 않는다. 적용은 `UNKNOWN_APPROVAL`·`UNKNOWN_CANCEL` 두 경우뿐이고 미매칭·금액 모순·부분 취소·지문 충돌은 분류의 격리 그대로다.
+- worker(`ApplyRemoteTransactionsHandler`, 수집 tick 의 「수집 → 분류 → 적용」 셋째): claim TX(`PENDING_APPLY`·다시 볼 때가 된 행·리스가 지난 `APPLYING` 을 SKIP LOCKED, `claim_generation`+1, 리스 `billing.collection.lease`) → `findCharge`/`findCancel`(TX 밖, 기존 결제 포트) → 결과 TX. 결과 TX 는 **staging 행 → root** 순서로 잠그고(분류와 같은 순서, 그 뒤는 결과 handler 의 root → cycle → attempt/refund → grant) 행이 아직 `APPLYING` 이며 세대가 그대로일 때만 반영한다. 리스가 지난 옛 작업자의 결과는 버린다(INFO `reason=claim_superseded`) — 결제 결과 TX 와 달리 PG 확정 사실도 버리는데, 새 작업자가 다시 조회하기 때문이다. 표 열은 `V20261111_2200`(claim_generation·lease_until·next_apply_at·apply_code·applied_at, 상태 `APPLYING`·`APPLIED`).
+- `UNKNOWN_APPROVAL`: 시도가 이미 SUCCEEDED 면 묻지 않고 잠근 뒤 같은 결제 키인지 보고 효과 없이 `APPLIED/ALREADY_SETTLED`(일반 복구가 먼저 확정). 아니면 `findCharge` 가 승인(목록과 같은 결제 키)일 때 `ApplyChargeResultHandler.apply` 로 반영한다 — 지급·구독 반영·보상 환불·금액 불일치 격리는 그 handler 규칙 그대로이고, 반영 뒤 시도가 그 결제 키로 SUCCEEDED(errorCode 없음 또는 `COMPENSATION_REQUIRED`)면 `APPLIED/EFFECT_APPLIED`, 아니면 `QUARANTINED/APPLY_CONTRADICTION`. 승인 요청(mutation)은 보내지 않는다.
+- `UNKNOWN_CANCEL`: 시도가 SUCCEEDED 여야 묻는다(같은 결제의 승인 행이 먼저 적용돼야 한다 — 그 전엔 조회 없이 다시 본다). `findCancel` 이 완료이고 그 취소 키가 목록 행의 키와 같으면, 그 승인의 효과 슬롯 환불(origin 무관, PENDING 이어도)이 있으면 `ApplyRefundResultHandler.apply` 로, 없으면 **PG 로 취소를 보내지 않고** RECONCILIATION 환불(처음부터 SUCCEEDED·원 취소 키, `ck_billing_refunds_reconciliation`)을 만들어 같은 TX 에서 `ApplyRefundResultHandler.settleMoney`(root → cycle 잠금 뒤)로 반영한다. 같은 결제의 환불 효과는 `uq_billing_refunds_effect_slot` 이 하나로 막는다.
+- **C03**: `settleMoney` 의 가드 그대로 root 는 `current_paid_cycle` 이 취소된 결제의 cycle 일 때만 ENDED/REFUNDED(+빌링키 삭제 의도)다. 지난 cycle 결제의 외부 취소는 그 cycle REFUNDED·그 지급 REVOKED 만 하고 지금 cycle·지급·구독은 건드리지 않는다(`ApplyRemoteTransactionsHandlerIT`).
+- 한도: 조회가 결과 불명·NotFound 면 `PENDING_APPLY` 로 돌리고 `billing.collection.apply-retry-after`(5분) × 세대 뒤 다시 본다. 세대가 `billing.collection.apply-lookup-limit`(5) 에 닿으면 `QUARANTINED/LOOKUP_EXHAUSTED`. 조회가 거절·「승인 아님」·다른 결제/취소 키를 주면 `QUARANTINED/LOOKUP_MISMATCH`. 둘 다 금전 효과 없이 분류와 같은 방식(root → 시도 잠금, 시도의 `requires_manual_review`, errorCode 는 덮지 않음)으로 격리한다. 조회 도중 죽기를 거듭해 세대가 한도를 넘은 행은 더 묻지 않고 격리한다. 횟수·종결 까닭은 staging 행에 남는다(`claim_generation`·`apply_code`).
+- 로그: 행마다 `거래 대사 적용 완료: remoteTransactionId, attemptId, reason, status, applyCode, attempt`(APPLIED 는 INFO, 그 밖은 WARN). 결제 키·카드·PG 오류 원문은 남기지 않는다. 고객 ADMIN 에게 상점 거래를 보여 주는 REST 는 없다.
+- 운영 기본(집행 목록 빈 값·`billing.collection.*` 기본·scan 없음)에서 tick 은 `hasWork` 한 번(EXISTS 다섯, 부분 인덱스)으로 끝난다.
+- 하네스 R1·R2(`harness/harness.py`, 증거 `evidence/R1-*`·`R2-*`): R1 승인 응답 유실 → 조회 2회 500 → 시도 수동 확인 → 대사가 확정(승인 요청 1·승인 효과 1·PAID 지급 1, 행 `EFFECT_APPLIED`). R2 fake 관리 경로로 직접 전액 취소 → 대사가 권한 회수(우리 서버 취소 요청 0·취소 효과 1·활성 PAID 지급 0·ENDED/REFUNDED). scan 은 진입점이 없어 하네스가 psql 로 넣는다.
+
+### 남은 한계
+
+- **토스 거래 조회 어댑터 없음.** 페이지 끝·정렬·조회 시각의 시간대가 공식 문서로 확인되지 않았다. 지금 대사는 fake PG 에서만 돈다.
+- PG 가 거래를 빼먹거나, 오름차순을 지키는 척하면서 이미 지난 cursor 앞에 늦게 끼워 넣으면 탐지하지 못한다(같은 기간을 새 scan 으로 다시 훑어야 보인다). 목록에 아예 없는 거래는 적용 대상이 되지 않는다.
+- 일반 복구는 수동 확인을 세운 뒤에도 backoff 로 조회를 계속한다. 대사와 복구가 같은 시도를 함께 확정하려 하면 root 잠금이 줄을 세우고 뒤에 온 쪽은 무효과다(효과 하나).
+- 대사가 승인을 확정해도 복구 한도가 세운 시도의 `requires_manual_review` 는 내리지 않는다(사람이 본 기록으로 남는다). 그동안 새 구매 가드(`existsUnsettled`)가 그 root 의 새 구매를 막는다.
+- 부분 취소·금액 모순·미매칭은 자동 적용하지 않는다. 사람이 PG 관리 화면과 맞춰 본다. 「목록에 없는 내부 완료 건」의 불일치 후보 만들기도 없다.
+- scan 을 만드는 실행 진입점(운영자 명령)은 APP-1576 이다. 수집 중 SIGKILL 하네스 시나리오도 없다.
