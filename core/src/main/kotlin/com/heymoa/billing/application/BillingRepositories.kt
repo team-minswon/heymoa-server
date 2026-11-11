@@ -123,6 +123,7 @@ interface RefundRepository {
 
     fun claimDue(now: Instant, leaseUntil: Instant, limit: Int, enforcedWorkspaceIds: Set<String>): List<Refund>
 
+    /** 리스가 지난 PROCESSING·예정 시각이 된 UNKNOWN, 그리고 실행 tick 이 쉬는 동안의 PENDING COMPENSATION 을 집는다. */
     fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int, enforcedWorkspaceIds: Set<String>): List<Refund>
 }
 

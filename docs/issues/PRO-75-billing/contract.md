@@ -136,6 +136,7 @@
 ## worker
 
 - `BillingTickScheduler`(api, `@Scheduled`, 전용 풀): ① 실행 tick — 예정 시각이 된 ISSUING 대기 setup·PENDING attempt·PENDING refund 를 claim 해서 실행 ② 복구 tick — lease 가 지난 PROCESSING·UNKNOWN(attempt·refund)을 claim 해서 조회 ③ sweep — 만료된 CREATED/AUTHORIZED setup 종료.
+- 집행 목록이 비면 실행 tick 은 SQL 없이 끝난다(운영 기본값, codex 2회차 11번). 복구 tick·sweep 은 이미 보낸 거래의 복구 의무가 있어 그대로 돌고, 복구 tick 이 예정 시각이 된 PENDING COMPENSATION 도 집어 보상 환불이 실행 tick 의 휴식에 막히지 않는다.
 - polling·complete 재호출은 실행을 트리거하지 않는다. test profile 은 `@EnableScheduling` 이 꺼져 있으므로 테스트는 tick Service 를 직접 부르고, production 배선은 별도 스모크로 확인한다.
 
 ## 사용량 (APP-1562 1차)

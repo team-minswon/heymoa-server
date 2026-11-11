@@ -158,11 +158,16 @@ interface RefundJpaRepository : JpaRepository<RefundEntity, String> {
         @Param("enforced") enforced: Collection<String>,
     ): List<String>
 
+    /**
+     * 리스가 지난 PROCESSING·예정 시각이 된 UNKNOWN 에 더해 **예정 시각이 된 PENDING COMPENSATION** 도 집는다. 집행 목록이 비면 실행 tick 이
+     * SQL 없이 쉬므로, 돈을 돌려주는 일은 복구 tick 이 이어 간다(두 tick 이 겹쳐도 SKIP LOCKED·claim 세대가 한 번만 보낸다).
+     */
     @Query(
         value = """
             SELECT r.id FROM billing_refunds r
              WHERE ((r.status = 'PROCESSING' AND r.lease_until < :now)
-                    OR (r.status = 'UNKNOWN' AND r.next_attempt_at <= :now))
+                    OR (r.status = 'UNKNOWN' AND r.next_attempt_at <= :now)
+                    OR (r.status = 'PENDING' AND r.origin = 'COMPENSATION' AND r.next_attempt_at <= :now))
                AND (r.first_dispatched_at IS NOT NULL OR r.origin = 'COMPENSATION'
                     OR EXISTS (SELECT 1 FROM billing_subscriptions s WHERE s.id = r.subscription_id AND s.workspace_id IN (:enforced)))
              ORDER BY r.id

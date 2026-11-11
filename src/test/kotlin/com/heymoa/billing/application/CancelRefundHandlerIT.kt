@@ -182,6 +182,29 @@ class CancelRefundHandlerIT(
         assertThat(pg.cancels).hasSize(1)
     }
 
+    @Test
+    fun `집행 목록이 통째로 비어 실행 tick 이 쉬어도 보상 환불은 복구 tick 이 보낸다`() {
+        val team = scenario.team()
+        scenario.completed(team)
+        runBillingTickService()
+        val approved = onlyAttempt()
+        assertThat(approved.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        refunds.save(Refund.compensation(approved, "idem-${approved.id}", "fake-v1", "CHARGES_HALTED", Instant.now()))
+        val saved = enforced.ids.toSet()
+        enforced.ids.clear()
+        try {
+            assertThat(runBillingTickService()).isZero()
+            assertThat(onlyRefund().status).isEqualTo(RefundStatus.PENDING)
+
+            recoverBillingTickService()
+
+            assertThat(onlyRefund().status).isEqualTo(RefundStatus.SUCCEEDED)
+            assertThat(pg.cancels).hasSize(1)
+        } finally {
+            enforced.ids += saved
+        }
+    }
+
     /** 승인을 붙든 사이 담당자가 나가 늦은 승인이 보상 환불을 남긴다. 그 tick 이 끝나기를 기다린다. */
     private fun compensated(vararg cancel: Cancel): Pair<BillingScenario.Team, Instant> {
         val team = scenario.team(admins = 2)

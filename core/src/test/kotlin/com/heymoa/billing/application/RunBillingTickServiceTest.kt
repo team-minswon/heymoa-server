@@ -1,0 +1,33 @@
+package com.heymoa.billing.application
+
+import com.heymoa.shared.infra.BillingProperties
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
+import io.mockk.confirmVerified
+import io.mockk.mockk
+import java.time.Clock
+
+class RunBillingTickServiceTest :
+    DescribeSpec({
+        describe("집행 목록이 비면") {
+            it("실행 tick 은 발급·승인·환불 저장소를 부르지 않고 바로 끝난다") {
+                val setups = mockk<SetupRepository>()
+                val attempts = mockk<PaymentAttemptRepository>()
+                val refunds = mockk<RefundRepository>()
+                val tick = RunBillingTickService(
+                    setups,
+                    attempts,
+                    mockk(),
+                    mockk(),
+                    refunds,
+                    mockk(),
+                    BillingProperties(enforcedWorkspaceIds = emptySet()),
+                    Clock.systemUTC(),
+                )
+
+                tick() shouldBe 0
+
+                confirmVerified(setups, attempts, refunds)
+            }
+        }
+    })
