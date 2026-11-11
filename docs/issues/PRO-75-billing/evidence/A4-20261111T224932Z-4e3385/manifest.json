@@ -1,0 +1,207 @@
+{
+  "runId": "A4-20261111T224932Z-4e3385",
+  "scenario": "A4",
+  "codeSha": "1b4b75caf028358f8e7e0765633b4e1684bb0c24",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all",
+    "--skip-build"
+  ],
+  "skipBuild": true,
+  "jarSha256": "8265a91094ab2efceb07280053a428fc2401bb68673b11a546c7c86b8abf38ed",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=61267 --app.api.base-url=http://localhost:61267 --billing.lease=PT8S --billing.unknown-recheck=PT5S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S --billing.fake.mutation-retry-window=PT2S",
+  "appStarts": 1,
+  "inputs": {
+    "faults": [
+      {
+        "op": "charge",
+        "mode": "DROP_RESPONSE_AFTER_EFFECT",
+        "times": 1
+      },
+      {
+        "op": "find",
+        "mode": "FAIL_BEFORE_EFFECT_500",
+        "times": 2
+      }
+    ],
+    "config": {
+      "billing.fake.mutation-retry-window": "PT2S",
+      "billing.unknown-recheck": "PT5S"
+    }
+  },
+  "expected": {
+    "chargeHttp": 1,
+    "findHttp": 3,
+    "approvals": 1,
+    "final": "SUCCEEDED"
+  },
+  "actual": {
+    "attemptStatusSeen": [
+      "PROCESSING",
+      "UNKNOWN",
+      "SUCCEEDED"
+    ],
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 3,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeysIssued": 1,
+        "approvals": 1,
+        "cancels": 0
+      },
+      "idempotencyReplays": 0
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S6WSN7N79XBV",
+          "orderId": "hm0c712845d7ff4708b5c21b6e185a7f38",
+          "status": "SUCCEEDED",
+          "claimGeneration": "4",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "chargeHttp(mutation 재전송 0)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "findHttp",
+      "expected": 3,
+      "actual": 3,
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "final",
+      "expected": "SUCCEEDED",
+      "actual": "SUCCEEDED",
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 47316,
+  "timeline": [
+    {
+      "tMs": 12335,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 12445,
+      "event": "fault_injected",
+      "op": "charge",
+      "mode": "DROP_RESPONSE_AFTER_EFFECT",
+      "times": 1
+    },
+    {
+      "tMs": 12446,
+      "event": "fault_injected",
+      "op": "find",
+      "mode": "FAIL_BEFORE_EFFECT_500",
+      "times": 2
+    },
+    {
+      "tMs": 12739,
+      "event": "card_authorized"
+    },
+    {
+      "tMs": 12774,
+      "event": "complete_accepted"
+    },
+    {
+      "tMs": 13438,
+      "event": "attempt_status",
+      "status": "PROCESSING"
+    },
+    {
+      "tMs": 13730,
+      "event": "attempt_status",
+      "status": "UNKNOWN"
+    },
+    {
+      "tMs": 46808,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 4,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "authKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "stateParam": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "재전송 기한을 2초로 줄인 시험 설정이다(운영 TOSS 는 15일에서 여유를 뺀 값)"
+  ]
+}
