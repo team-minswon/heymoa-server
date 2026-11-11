@@ -114,7 +114,23 @@ class TossBillingProvider(
         return RegistrationStart(redirectUrl = null, parameters = parameters)
     }
 
+    /** 요청의 scope 가 이 어댑터의 상점이 아니면 외부로 보내지 않는다 — 다른 상점의 거래를 이 상점 키로 조회·환불하지 않게. */
+    private fun foreign(op: String, requestScope: ProviderScope): Boolean {
+        if (requestScope == scope) return false
+        log.warn(
+            "토스 호출 생략: op={}, reason={}, requestProvider={}, requestMode={}",
+            op,
+            "SCOPE_MISMATCH",
+            requestScope.provider,
+            requestScope.mode,
+        )
+        return true
+    }
+
     override fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult {
+        if (foreign("빌링키 발급", request.scope)) {
+            return IssueBillingKeyResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        }
         val authKey = request.authKey
         val customerKey = request.customerKey
         if (authKey == null || customerKey == null) {
@@ -135,10 +151,7 @@ class TossBillingProvider(
 
             is Reply.Got -> when {
                 reply.status == 200 -> issued(reply.json, customerKey)
-
-                reply.status in 400..499 && reply.code in TossErrorCodes.ISSUE_REJECTED ->
-                    IssueBillingKeyResult.Rejected(reply.code!!)
-
+                reply.matches(TossErrorCodes.ISSUE_REJECTED) -> IssueBillingKeyResult.Rejected(reply.code!!)
                 else -> IssueBillingKeyResult.Unknown(reply.unknownReason())
             }
         }
@@ -163,6 +176,7 @@ class TossBillingProvider(
     }
 
     override fun charge(request: ChargeRequest): ChargeResult {
+        if (foreign("자동결제 승인", request.scope)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         val customerKey = request.customerKey
         if (customerKey == null) {
             log.warn("토스 승인 생략: orderId={}, reason={}", request.orderId, "MISSING_CUSTOMER_KEY")
@@ -191,7 +205,7 @@ class TossBillingProvider(
                     approvedOrNull(reply.json, request.orderId, request.amountKrw)
                         ?: ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
 
-                reply.status in 400..499 && reply.code in TossErrorCodes.CHARGE_DECLINED -> ChargeDeclined(reply.code!!)
+                reply.matches(TossErrorCodes.CHARGE_DECLINED) -> ChargeDeclined(reply.code!!)
 
                 else -> ChargeUnknown(reply.unknownReason())
             }
@@ -214,6 +228,7 @@ class TossBillingProvider(
     }
 
     override fun findCharge(request: FindChargeRequest): ChargeLookupResult {
+        if (foreign("승인 조회", request.scope)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         val reply =
             call("승인 조회", request.orderId, HttpMethod.GET, "/v1/payments/orders/{orderId}", arrayOf(request.orderId))
         val result: ChargeLookupResult = when (reply) {
@@ -226,7 +241,13 @@ class TossBillingProvider(
                         approvedOrNull(reply.json, request.orderId, null)
                             ?: ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
 
-                    "ABORTED", "EXPIRED" -> ChargeDeclined(reply.json.text("status")!!)
+                    "ABORTED", "EXPIRED" ->
+                        if (reply.json.text("orderId") == request.orderId) {
+                            ChargeDeclined(reply.json.text("status")!!)
+                        } else {
+                            log.warn("토스 승인 조회 응답 주문번호 불일치·누락: orderId={}", request.orderId)
+                            ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+                        }
 
                     // READY·IN_PROGRESS·WAITING_FOR_DEPOSIT·모르는 값
                     else -> ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
@@ -242,6 +263,7 @@ class TossBillingProvider(
     }
 
     override fun cancel(request: CancelRequest): CancelResult {
+        if (foreign("결제 취소", request.scope)) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         val reply = call(
             "결제 취소",
             null,
@@ -255,12 +277,12 @@ class TossBillingProvider(
             is Reply.Lost -> CancelUnknown(reply.reason)
 
             is Reply.Got -> when {
-                reply.status == 200 -> completedOrNull(reply.json, request.amountKrw)
+                reply.status == 200 -> completedOrNull(reply.json, request.paymentKey, request.amountKrw)
                     ?: CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
 
-                reply.status in 400..499 && reply.code in TossErrorCodes.CANCEL_REJECTED -> CancelRejected(reply.code!!)
+                reply.matches(TossErrorCodes.CANCEL_REJECTED) -> CancelRejected(reply.code!!)
 
-                reply.status in 400..499 && reply.code in TossErrorCodes.ALREADY_CANCELED -> alreadyCanceled(request)
+                reply.matches(TossErrorCodes.ALREADY_CANCELED) -> alreadyCanceled(request)
 
                 else -> CancelUnknown(reply.unknownReason())
             }
@@ -273,21 +295,26 @@ class TossBillingProvider(
     private fun alreadyCanceled(request: CancelRequest): CancelResult {
         val reply = call("취소 확인 조회", null, HttpMethod.GET, "/v1/payments/{paymentKey}", arrayOf(request.paymentKey))
         return (reply as? Reply.Got)?.takeIf { it.status == 200 }
-            ?.let { completedOrNull(it.json, request.amountKrw) }
+            ?.let { completedOrNull(it.json, request.paymentKey, request.amountKrw) }
             ?: CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
     }
 
     override fun findCancel(request: FindCancelRequest): CancelLookupResult {
+        if (foreign("취소 조회", request.scope)) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         val reply = call("취소 조회", null, HttpMethod.GET, "/v1/payments/{paymentKey}", arrayOf(request.paymentKey))
         val result: CancelLookupResult = when (reply) {
             is Reply.Lost -> CancelUnknown(reply.reason)
 
             is Reply.Got -> when {
                 reply.status == 200 -> when (reply.json.text("status")) {
-                    "CANCELED" -> completedOrNull(reply.json, null)
+                    "CANCELED" -> completedOrNull(reply.json, request.paymentKey, null)
                         ?: CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
 
-                    "DONE" -> CancelLookupResult.NotFound
+                    "DONE" -> if (reply.json.text("paymentKey") == request.paymentKey) {
+                        CancelLookupResult.NotFound
+                    } else {
+                        CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+                    }
 
                     // 취소 사실이 아직 없다. 실패 확정은 아니다.
                     else -> CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE) // PARTIAL_CANCELED 등은 격리 대상
@@ -302,12 +329,13 @@ class TossBillingProvider(
         return result
     }
 
-    /** status CANCELED 이고 마지막 cancels 항목이 완료([amountKrw] 가 있으면 금액도 일치)일 때만 완료다. */
-    private fun completedOrNull(json: JsonNode?, amountKrw: Long?): CancelCompleted? {
+    /** status CANCELED 이고 결제키가 요청과 같고 마지막 cancels 항목이 완료([amountKrw] 가 있으면 금액도 일치)일 때만 완료다. */
+    private fun completedOrNull(json: JsonNode?, paymentKey: String, amountKrw: Long?): CancelCompleted? {
         val last = json?.path("cancels")?.takeIf { it.isArray && it.size() > 0 }?.let { it[it.size() - 1] }
         val transactionKey = last.text("transactionKey")
         val canceledAt = last.instant("canceledAt")
         val ok = json.text("status") == "CANCELED" &&
+            json.text("paymentKey") == paymentKey &&
             last != null &&
             (last.text("cancelStatus") ?: "DONE") == "DONE" &&
             (amountKrw == null || last.long("cancelAmount") == amountKrw)
@@ -323,6 +351,9 @@ class TossBillingProvider(
     private sealed interface Reply {
         class Got(val status: Int, val json: JsonNode?) : Reply {
             val code: String? get() = json.text("code")
+
+            /** 코드와 문서의 HTTP 상태가 둘 다 맞을 때만. 429·409·408·5xx 는 어떤 코드가 실려도 여기서 걸러진다. */
+            fun matches(allowed: Map<String, Int>): Boolean = code?.let { allowed[it] } == status
 
             fun unknownReason(): ProviderUnknownReason = if (status >= 500 || status == 429 || status == 409) {
                 ProviderUnknownReason.SERVER_ERROR

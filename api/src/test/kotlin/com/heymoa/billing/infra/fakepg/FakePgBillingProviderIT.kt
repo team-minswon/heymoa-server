@@ -51,7 +51,7 @@ class FakePgBillingProviderIT {
         OutboundCallMetrics(SimpleMeterRegistry()),
     )
 
-    private val scope = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "FAKE_MID_A")
+    private val scope = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "heymoa-fake")
 
     @AfterEach
     fun tearDown() {
@@ -265,6 +265,31 @@ class FakePgBillingProviderIT {
     @Test
     fun `재전송 기간은 설정값을 그대로 돌려준다`() {
         assertThat(provider.retryPolicy(scope).window).isEqualTo(Duration.ofDays(14))
+    }
+
+    @Test
+    fun `429·409 에 거절 코드가 실려 와도 결과 불명이다`() {
+        server.enqueue(json(429, """{"code":"REJECT_CARD_PAYMENT"}"""))
+        server.enqueue(json(409, """{"code":"REJECT_CARD_PAYMENT"}"""))
+
+        assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java)
+    }
+
+    @Test
+    fun `다른 scope 의 요청은 전송 없이 결과 불명이다`() {
+        val other = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "other-merchant")
+
+        assertThat(
+            provider.issueBillingKey(issue().copy(scope = other)),
+        ).isInstanceOf(IssueBillingKeyResult.Unknown::class.java)
+        assertThat(provider.charge(charge().copy(scope = other))).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(
+            provider.findCharge(FindChargeRequest(other, "order-1", null)),
+        ).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(provider.cancel(cancel().copy(scope = other))).isInstanceOf(CancelUnknown::class.java)
+        assertThat(provider.findCancel(FindCancelRequest(other, "pay_1"))).isInstanceOf(CancelUnknown::class.java)
+        assertThat(server.requestCount).isZero()
     }
 
     private fun charge() = ChargeRequest(scope, SecretText("bk_secret"), "cus_1", "order-1", "월 구독", 9_900, "idem-1")

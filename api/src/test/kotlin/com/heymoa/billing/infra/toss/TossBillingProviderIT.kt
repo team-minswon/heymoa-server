@@ -364,6 +364,106 @@ class TossBillingProviderIT {
         assertThat(take().path).isEqualTo("/v1/payments/pk_1")
     }
 
+    // ── codex 리뷰 2회차(APP-1558) ──
+
+    @Test
+    fun `429·409·408 은 허용 목록 코드가 실려 와도 결과 불명이다`() {
+        val p = provider()
+        listOf(429, 409, 408).forEach { status ->
+            error(status, "REJECT_CARD_PAYMENT")
+            assertThat(p.charge(charge())).isInstanceOf(ChargeUnknown::class.java)
+            error(status, "INVALID_CARD_NUMBER")
+            assertThat(p.issueBillingKey(issue())).isInstanceOf(IssueBillingKeyResult.Unknown::class.java)
+            error(status, "NOT_CANCELABLE_PAYMENT")
+            assertThat(p.cancel(cancelRequest())).isInstanceOf(CancelUnknown::class.java)
+            error(status, "ALREADY_CANCELED_PAYMENT")
+            assertThat(p.cancel(cancelRequest())).isInstanceOf(CancelUnknown::class.java)
+        }
+    }
+
+    @Test
+    fun `허용 코드라도 문서의 HTTP 상태와 다르면 결과 불명이다`() {
+        error(400, "REJECT_CARD_PAYMENT")
+        error(403, "INVALID_CARD_NUMBER")
+
+        assertThat(provider().charge(charge())).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(provider().issueBillingKey(issue())).isInstanceOf(IssueBillingKeyResult.Unknown::class.java)
+    }
+
+    @Test
+    fun `승인 조회의 실패 상태는 주문번호가 맞을 때만 확정이고 다르거나 없으면 불명이다`() {
+        json(body = payment("ABORTED", orderId = "other-order"))
+        json(body = """{"paymentKey":"pk_1","status":"EXPIRED"}""")
+        json(body = payment("EXPIRED"))
+        val p = provider()
+        val find = FindChargeRequest(scope, ORDER_ID, null)
+
+        assertThat(p.findCharge(find)).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(p.findCharge(find)).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(p.findCharge(find)).isEqualTo(ChargeDeclined("EXPIRED"))
+    }
+
+    @Test
+    fun `취소 조회는 결제키가 다른 응답을 확정으로 쓰지 않는다`() {
+        json(body = payment("CANCELED", cancels = cancels(9900)).replace("pk_1", "pk_other"))
+        json(body = payment("DONE").replace("pk_1", "pk_other"))
+        json(body = payment("CANCELED", cancels = cancels(9900)).replace("pk_1", "pk_other"))
+        val p = provider()
+
+        assertThat(p.findCancel(FindCancelRequest(scope, "pk_1"))).isInstanceOf(CancelUnknown::class.java)
+        assertThat(p.findCancel(FindCancelRequest(scope, "pk_1"))).isInstanceOf(CancelUnknown::class.java)
+        assertThat(p.cancel(cancelRequest())).isInstanceOf(CancelUnknown::class.java)
+    }
+
+    @Test
+    fun `문서의 무효과 업무 거절 코드는 상태와 함께 확정 거절이다`() {
+        val p = provider()
+        listOf(
+            400 to "NOT_REGISTERED_CARD_COMPANY",
+            403 to "EXCEED_MAX_AUTH_COUNT",
+            400 to "BELOW_MINIMUM_AMOUNT",
+            403 to "KYC_BLOCKED",
+        )
+            .forEach { (status, code) ->
+                error(status, code)
+                assertThat(p.charge(charge())).isEqualTo(ChargeDeclined(code))
+            }
+        listOf(
+            403 to "EXCEED_MAX_AUTH_COUNT",
+            403 to "REJECT_CARD_COMPANY",
+            400 to "INVALID_CARD_PASSWORD",
+            400 to "INVALID_BIRTH_DAY_FORMAT",
+        )
+            .forEach { (status, code) ->
+                error(status, code)
+                assertThat(p.issueBillingKey(issue())).isEqualTo(IssueBillingKeyResult.Rejected(code))
+            }
+        listOf(
+            403 to "NOT_ALLOWED_PARTIAL_REFUND",
+            403 to "NOT_CANCELABLE_PAYMENT_FOR_DORMANT_USER",
+            400 to "EXCEED_CANCEL_AMOUNT_DISCOUNT_AMOUNT",
+        )
+            .forEach { (status, code) ->
+                error(status, code)
+                assertThat(p.cancel(cancelRequest())).isEqualTo(CancelRejected(code))
+            }
+    }
+
+    @Test
+    fun `다른 scope 의 요청은 전송 없이 결과 불명이다`() {
+        val other = ProviderScope(BillingProvider.TOSS, BillingMode.TEST, "other-merchant")
+        val p = provider()
+
+        assertThat(
+            p.issueBillingKey(issue().copy(scope = other)),
+        ).isInstanceOf(IssueBillingKeyResult.Unknown::class.java)
+        assertThat(p.charge(charge().copy(scope = other))).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(p.findCharge(FindChargeRequest(other, ORDER_ID, null))).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(p.cancel(cancelRequest().copy(scope = other))).isInstanceOf(CancelUnknown::class.java)
+        assertThat(p.findCancel(FindCancelRequest(other, "pk_1"))).isInstanceOf(CancelUnknown::class.java)
+        assertThat(server.requestCount).isZero()
+    }
+
     @Test
     fun `재전송 기간은 설정값이다`() {
         assertThat(provider().retryPolicy(scope).window).isEqualTo(Duration.ofDays(14))

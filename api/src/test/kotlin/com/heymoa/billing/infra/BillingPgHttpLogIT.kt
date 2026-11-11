@@ -41,7 +41,7 @@ class BillingPgHttpLogIT {
     fun `fake PG 승인 호출의 로그에 빌링키가 없고 경로 템플릿과 지표가 남는다`() {
         val provider = FakePgBillingProvider(
             builder(),
-            FakePgProperties(baseUrl = baseUrl, readTimeout = Duration.ofMillis(300)),
+            FakePgProperties(baseUrl = baseUrl, merchantId = "mid-test", readTimeout = Duration.ofMillis(300)),
             BillingProperties(),
             "https://api.heymoa.test",
             metrics,

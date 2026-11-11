@@ -28,6 +28,7 @@ import com.heymoa.billing.infra.BillingCallbackUrls
 import com.heymoa.billing.infra.BillingPgHttpLog
 import com.heymoa.billing.infra.BillingPgHttpLog.Companion.withBillingPgHttpLog
 import com.heymoa.common.infra.http.OutboundCallMetrics
+import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
@@ -86,6 +87,15 @@ class FakePgBillingProvider(
 
     override val provider = BillingProvider.FAKE
 
+    private val scope = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, properties.merchantId)
+
+    /** 요청의 scope 가 이 어댑터의 상점이 아니면 외부로 보내지 않는다(호출부가 결과 불명으로 돌려준다 — 확정 실패로 만들지 않는다). */
+    private fun foreign(op: String, requestScope: ProviderScope): Boolean {
+        if (requestScope == scope) return false
+        log.warn("fake PG 호출 생략: op={}, reason={}, requestMode={}", op, "SCOPE_MISMATCH", requestScope.mode)
+        return true
+    }
+
     override fun retryPolicy(scope: ProviderScope) = MutationRetryPolicy(billing.fake.mutationRetryWindow)
 
     /**
@@ -116,6 +126,13 @@ class FakePgBillingProvider(
     }
 
     override fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult {
+        if (foreign(
+                "issue",
+                request.scope,
+            )
+        ) {
+            return IssueBillingKeyResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        }
         val authKey = request.authKey?.reveal()
         val customerKey = request.customerKey
         if (authKey == null || customerKey == null) return IssueBillingKeyResult.Rejected("MISSING_AUTH_KEY")
@@ -148,6 +165,7 @@ class FakePgBillingProvider(
     }
 
     override fun charge(request: ChargeRequest): ChargeResult {
+        if (foreign("charge", request.scope)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         val body = buildMap {
             request.customerKey?.let { put("customerKey", it) }
             put("amount", request.amountKrw)
@@ -177,70 +195,84 @@ class FakePgBillingProvider(
         }
     }
 
-    override fun findCharge(request: FindChargeRequest): ChargeLookupResult = exec(
-        "findCharge",
-        request.orderId,
-        HttpMethod.GET,
-        "/v1/payments/orders/{orderId}",
-        null,
-        null,
-        ::ChargeUnknown,
-        request.orderId,
-    ) { http ->
-        val json = http.json
-        when {
-            http.status == 404 && http.code == NOT_FOUND_PAYMENT -> ChargeLookupResult.NotFound
+    override fun findCharge(request: FindChargeRequest): ChargeLookupResult =
+        if (foreign("findCharge", request.scope)) {
+            ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        } else {
+            exec(
+                "findCharge",
+                request.orderId,
+                HttpMethod.GET,
+                "/v1/payments/orders/{orderId}",
+                null,
+                null,
+                ::ChargeUnknown,
+                request.orderId,
+            ) { http ->
+                val json = http.json
+                when {
+                    http.status == 404 && http.code == NOT_FOUND_PAYMENT -> ChargeLookupResult.NotFound
 
-            // 승인된 뒤 취소돼도 승인 사실은 그대로다. 취소는 findCancel 의 몫이다
-            http.status == 200 && json.text("orderId") == request.orderId &&
-                json.text("status") in APPROVED_STATUSES -> approved(json)
+                    // 승인된 뒤 취소돼도 승인 사실은 그대로다. 취소는 findCancel 의 몫이다
+                    http.status == 200 && json.text("orderId") == request.orderId &&
+                        json.text("status") in APPROVED_STATUSES -> approved(json)
 
-            else -> null
+                    else -> null
+                }
+            }
+        }
+
+    override fun cancel(request: CancelRequest): CancelResult = if (foreign("cancel", request.scope)) {
+        CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+    } else {
+        exec(
+            "cancel",
+            null,
+            HttpMethod.POST,
+            "/v1/payments/{paymentKey}/cancel",
+            mapOf("cancelReason" to request.reasonCode, "cancelAmount" to request.amountKrw),
+            request.idempotencyKey,
+            ::CancelUnknown,
+            request.paymentKey,
+        ) { http ->
+            when {
+                http.status == 200 && http.json.text("paymentKey") == request.paymentKey ->
+                    canceled(http.json, request.amountKrw)
+
+                // 다른 키로 이미 취소된 결제. 취소가 PG 장부에 있는지 조회로 확인되면 성공이고, 확인 못 하면 Unknown 이다
+                http.status == 409 && http.code == ALREADY_CANCELED ->
+                    findCancel(FindCancelRequest(request.scope, request.paymentKey)) as? CancelResult
+
+                else -> null
+            }
         }
     }
 
-    override fun cancel(request: CancelRequest): CancelResult = exec(
-        "cancel",
-        null,
-        HttpMethod.POST,
-        "/v1/payments/{paymentKey}/cancel",
-        mapOf("cancelReason" to request.reasonCode, "cancelAmount" to request.amountKrw),
-        request.idempotencyKey,
-        ::CancelUnknown,
-        request.paymentKey,
-    ) { http ->
-        when {
-            http.status == 200 && http.json.text("paymentKey") == request.paymentKey ->
-                canceled(http.json, request.amountKrw)
+    override fun findCancel(request: FindCancelRequest): CancelLookupResult =
+        if (foreign("findCancel", request.scope)) {
+            CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        } else {
+            exec(
+                "findCancel",
+                null,
+                HttpMethod.GET,
+                "/v1/payments/{paymentKey}",
+                null,
+                null,
+                ::CancelUnknown,
+                request.paymentKey,
+            ) { http ->
+                val json = http.json
+                when {
+                    http.status == 404 && http.code == NOT_FOUND_PAYMENT -> CancelLookupResult.NotFound
 
-            // 다른 키로 이미 취소된 결제. 취소가 PG 장부에 있는지 조회로 확인되면 성공이고, 확인 못 하면 Unknown 이다
-            http.status == 409 && http.code == ALREADY_CANCELED ->
-                findCancel(FindCancelRequest(request.scope, request.paymentKey)) as? CancelResult
+                    http.status == 200 && json.text("paymentKey") == request.paymentKey ->
+                        if (json.text("status") == "CANCELED") canceled(json, null) else CancelLookupResult.NotFound
 
-            else -> null
+                    else -> null
+                }
+            }
         }
-    }
-
-    override fun findCancel(request: FindCancelRequest): CancelLookupResult = exec(
-        "findCancel",
-        null,
-        HttpMethod.GET,
-        "/v1/payments/{paymentKey}",
-        null,
-        null,
-        ::CancelUnknown,
-        request.paymentKey,
-    ) { http ->
-        val json = http.json
-        when {
-            http.status == 404 && http.code == NOT_FOUND_PAYMENT -> CancelLookupResult.NotFound
-
-            http.status == 200 && json.text("paymentKey") == request.paymentKey ->
-                if (json.text("status") == "CANCELED") canceled(json, null) else CancelLookupResult.NotFound
-
-            else -> null
-        }
-    }
 
     private fun approved(json: JsonNode?): ChargeApproved? {
         val paymentKey = json.text("paymentKey") ?: return null

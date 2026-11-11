@@ -14,6 +14,8 @@ data class FakePgProperties(
     /** 브라우저가 카드 인증 페이지로 가는 fake 주소. 서버가 붙는 주소([baseUrl])와 다를 때만 준다(컨테이너 안 주소 등). */
     val browserBaseUrl: String? = null,
     val secretKey: String = "test_sk_fake_a",
+    /** 이 어댑터가 선언하는 scope 의 상점. 요청의 scope 가 다르면 보내지 않는다(contract 의 상점 `billing.merchant-id` 와 같아야 한다). */
+    val merchantId: String = "heymoa-fake",
     val connectTimeout: Duration = Duration.ofSeconds(2),
     val readTimeout: Duration = Duration.ofSeconds(10),
 )

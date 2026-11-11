@@ -158,6 +158,7 @@
 
 ## 미확인·제한
 
+- **토스 활성화 전 필수(배포 게이트): PG 클라이언트 스팬의 URL 가림 확인(APP-1558).** 운영 이미지의 OTel Java 에이전트(v2.30.0)는 CLIENT 스팬의 `url.full` 에 경로 전체를 싣는다. 로컬에서 같은 jar(체크섬은 Dockerfile 과 동일)를 붙여 `OTEL_TRACES_EXPORTER=logging` 으로 `POST /v1/billing/bk_SECRET_BILLING_KEY` 를 호출해 확인했다 — `HttpURLConnection`(fake 어댑터의 Simple 팩토리)·`java.net.http.HttpClient`(토스 어댑터의 Jdk 팩토리) 둘 다 `url.full=http://…/v1/billing/bk_SECRET_BILLING_KEY` 로 찍혔다(401 응답이어도). 앱 로그는 `BillingPgHttpLog` 가 막지만 스팬은 별개라 **빌링키가 Tempo 에 남는다.** 에이전트에는 경로를 가리는 설정이 없고, 우리 코드는 에이전트가 만드는 CLIENT 스팬에 닿을 수 없다(인터셉터는 그 스팬보다 바깥에서 돈다). 켜기 전에 둘 중 하나를 한다: (1) `OTEL_INSTRUMENTATION_JAVA_HTTP_CLIENT_ENABLED=false` — 다만 같은 팩토리를 쓰는 AI 클라이언트 스팬도 함께 사라진다, (2) 에이전트 확장·SpanProcessor 로 `url.full` 의 `/v1/billing/…` 를 템플릿으로 바꾼다. 확인 방법: 설정 반영 뒤 토스 승인 시험 한 건을 보내고 Grafana Tempo 에서 `{ span.url.full =~ ".*/v1/billing/.*" }` 가 0건인지, 그 시험의 CLIENT 스팬이 없거나 경로가 가려졌는지 본다. `deploy/` 는 이번에 고치지 않았다(어떤 도구도 그 파일을 검증하지 않고, 위 둘 다 관측 손실이나 새 확장이 필요하다).
 - 토스 테스트 키 보유 여부 미확인. 없으면 실제 E2E 는 미실행으로 남긴다.
 - 페이플 재전송 보장·callback 서버 검증 계약 미확인 → 금전 재전송 비활성, method 활성화 경로 닫음.
 - fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
