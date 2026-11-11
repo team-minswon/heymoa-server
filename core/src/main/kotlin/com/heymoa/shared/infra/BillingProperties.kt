@@ -15,8 +15,8 @@ import java.time.Duration
 data class BillingProperties(
     val enforcedWorkspaceIds: Set<String> = emptySet(),
     val defaultProvider: BillingProvider = BillingProvider.FAKE,
+    /** 새 contract 를 만들 provider 의 시험 안내 기본값에만 쓴다. contract 의 mode·상점은 어댑터가 선언한 scope 다. */
     val mode: BillingMode = BillingMode.TEST,
-    val merchantId: String = "heymoa-fake",
     val plan: Plan = Plan(),
     val free: Free = Free(),
     /** 주문서 동의 문구의 버전. 동의 snapshot 에 같이 굳는다. */
@@ -36,7 +36,6 @@ data class BillingProperties(
     val usage: Usage = Usage(),
 ) {
     init {
-        require(merchantId.isNotBlank()) { "billing.merchant-id 가 비어 있습니다" }
         require(claimBatchSize > 0 && recoveryClaimLimit > 0) { "billing.claim-batch-size 는 양수여야 합니다: $claimBatchSize" }
         require(!lease.isNegative && !lease.isZero && !setupTtl.isNegative && !setupTtl.isZero)
     }

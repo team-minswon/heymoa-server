@@ -27,6 +27,7 @@ import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.infra.crypto.BillingSecretCipher
 import com.heymoa.billing.infra.crypto.BillingSecretProperties
+import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
@@ -92,6 +93,10 @@ class ScriptedBillingProvider : BillingProviderPort {
     }
 
     override val provider = BillingProvider.FAKE
+
+    /** 이 대역이 선언하는 상점. 새 contract 의 scope 가 여기서 나온다. null 이면 어댑터가 없는 것과 같다. */
+    @Volatile
+    override var merchantScope: ProviderScope? = SCOPE
 
     @Volatile
     var retryWindow: Duration? = Duration.ofDays(14)
@@ -169,6 +174,7 @@ class ScriptedBillingProvider : BillingProviderPort {
 
     fun reset() {
         retryWindow = Duration.ofDays(14)
+        merchantScope = SCOPE
         issueRequests.set(0)
         chargeRequests.set(0)
         findRequests.set(0)
@@ -317,6 +323,11 @@ class ScriptedBillingProvider : BillingProviderPort {
     }
 
     data class Effect(val orderId: String, val idempotencyKey: String, val amountKrw: Long)
+
+    companion object {
+        /** 설정의 어떤 기본값과도 다른 상점 id — contract 가 설정이 아니라 어댑터의 상점을 쓰는지 드러난다. */
+        val SCOPE = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "scripted-mid")
+    }
 
     data class CancelEffect(val paymentKey: String, val idempotencyKey: String?, val amountKrw: Long)
 }

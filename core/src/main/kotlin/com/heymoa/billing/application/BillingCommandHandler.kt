@@ -5,7 +5,6 @@ import com.heymoa.billing.application.exception.BillingRequestKeyConflictExcepti
 import com.heymoa.billing.domain.BillingCommand
 import com.heymoa.billing.domain.BillingOperation
 import com.heymoa.billing.domain.Contract
-import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.workspace.application.WorkspaceAccessHandler
@@ -30,6 +29,7 @@ class BillingCommandHandler(
     private val workspaceAccessHandler: WorkspaceAccessHandler,
     private val subscriptions: SubscriptionRepository,
     private val contracts: ContractRepository,
+    private val registry: BillingProviderRegistry,
     private val commands: BillingCommandRepository,
     private val properties: BillingProperties,
 ) {
@@ -50,14 +50,15 @@ class BillingCommandHandler(
 
     /**
      * 구매를 시작할 때만 root 를 만든다. root INSERT(FREE) → contract INSERT → root 의 계약 포인터 UPDATE 가 한 TX 다.
-     * contract 의 PG 는 서버 설정이 정한다(브라우저가 고르지 않는다). 새 행은 이 TX 만 보므로 따로 잠그지 않아도 된다.
+     * contract 의 PG 는 서버 설정(`billing.default-provider`)이, 상점 범위는 그 PG 어댑터가 정한다(브라우저가 고르지 않는다). 새 행은 이 TX 만 보므로 따로 잠그지 않아도 된다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun lockOrOpenRoot(workspace: Workspace): Subscription {
         val workspaceId = requireNotNull(workspace.id)
         subscriptions.findByWorkspaceIdForUpdate(workspaceId)?.let { return it }
+        // 상점은 고른 PG 어댑터의 자격증명이 정한다. 어댑터가 없거나 상점을 선언하지 않았으면 구매를 시작하지 않는다
+        val scope = registry.contractScopeFor(properties.defaultProvider) ?: throw BillingNotAvailableException()
         val opened = subscriptions.save(Subscription.open(workspaceId, workspace.name))
-        val scope = ProviderScope(properties.defaultProvider, properties.mode, properties.merchantId)
         val contract = contracts.save(Contract.connect(requireNotNull(opened.id), scope))
         val root = subscriptions.save(opened.apply { connectContract(requireNotNull(contract.id)) })
         log.info(

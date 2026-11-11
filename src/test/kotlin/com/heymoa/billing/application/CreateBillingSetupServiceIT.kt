@@ -36,6 +36,26 @@ class CreateBillingSetupServiceIT(
     fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
+    fun `새 구독의 계약 상점은 설정의 공통 값이 아니라 고른 PG 어댑터가 선언한 상점이다`() {
+        val team = scenario.team()
+
+        scenario.create(team)
+
+        val scope = jdbcTemplate.queryForMap("SELECT provider, mode, merchant_id FROM billing_contracts")
+        assertThat(scope).containsEntry("provider", "FAKE").containsEntry("mode", "TEST")
+            .containsEntry("merchant_id", ScriptedBillingProvider.SCOPE.merchantId)
+    }
+
+    @Test
+    fun `고른 PG 어댑터가 상점을 선언하지 않으면 구매를 시작하지 않는다`() {
+        val team = scenario.team()
+        pg.merchantScope = null
+
+        assertThatThrownBy { scenario.create(team) }.isInstanceOf(BillingNotAvailableException::class.java)
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM billing_subscriptions", Int::class.java)).isZero()
+    }
+
+    @Test
     fun `두 ADMIN 이 다른 requestKey 로 동시에 열면 진행 중 등록은 하나이고 늦은 쪽은 팀의 처리 중을 받는다`() {
         val team = scenario.team(admins = 2)
 
