@@ -28,7 +28,7 @@ import java.time.Clock
  * 저장한 원격 거래를 우리 시도·환불과 **연결하고 분류만** 한다(APP-1561 적용 뼈대). 금전 효과(권한 지급·회수, 환불 확정, 구독 종료)는
  * 적용하지 않고 [PENDING_APPLY] 로 남긴다. 목록에 없다는 이유로 우리 기록을 실패·재청구·회수하지 않는다(이 handler 는 목록에 있는 것만 본다).
  *
- * 연결은 같은 상점의 결제 키·주문 번호로만 한다(금액·시각이 비슷하다는 이유로 잇지 않는다). 둘 다 있으면 둘이 같은 시도를 가리켜야 한다.
+ * 연결은 같은 상점의 주문 번호로만 한다(금액·시각이 비슷하다는 이유로 잇지 않는다). 결제 키가 있으면 같은 시도를 가리켜야 한다.
  *
  * | 원격 | 우리 | 분류 |
  * |---|---|---|
@@ -112,15 +112,16 @@ class ClassifyRemoteTransactionsHandler(
         }
     }
 
-    /** 연결한 시도와 「결제 키·주문 번호가 서로 다른 시도를 가리킨다(또는 시도의 결제 키가 다르다)」 여부. 연결이 없으면 null. */
+    /**
+     * 연결한 시도와 「결제 키가 다른 시도를 가리킨다(또는 시도의 결제 키가 다르다)」 여부. 잇는 열쇠는 **주문번호**다(APP-1585 — 조회·취소와
+     * 같은 열쇠, 페이플 목록 행에 결제 키가 없을 수 있다). 주문번호가 없거나 모르는 주문이면 null(미매칭).
+     */
     private fun findAttempt(staged: StagedTransaction): Pair<PaymentAttempt, Boolean>? {
         val tx = staged.transaction
+        val id = tx.orderId?.let { repository.findAttemptIdByOrderId(staged.scope, it) } ?: return null
         val byPayment = tx.paymentKey?.let { repository.findAttemptIdByPaymentKey(staged.scope, it) }
-        val byOrder = tx.orderId?.let { repository.findAttemptIdByOrderId(staged.scope, it) }
-        val id = byPayment ?: byOrder ?: return null
         val attempt = requireNotNull(attempts.findById(id))
-        val mismatch = (byPayment != null && byOrder != null && byPayment != byOrder) ||
-            (tx.orderId != null && tx.orderId != attempt.orderId) ||
+        val mismatch = (byPayment != null && byPayment != id) ||
             (tx.paymentKey != null && attempt.paymentKey != null && tx.paymentKey != attempt.paymentKey)
         return attempt to mismatch
     }

@@ -1,8 +1,9 @@
 -- 거래 대사의 수집 절반(PRO-75, APP-1561). 새 표 하나라 기존 표·행을 잠그거나 고치지 않는다(billing_payment_attempts·billing_contracts·
 -- billing_refunds 는 FK 의 참조 대상일 뿐이다). 되돌릴 때는 billing_remote_transactions 를 DROP 하면 된다(다른 표가 이 표를 참조하지 않는다).
 --
--- staging 행 하나 = PG 거래 기록 하나이고 상점 안 원격 거래 키로 유일하다. 수집은 하루 한 번 최근 기간을 통째로 읽어 이 표에 upsert 할 뿐
--- 진행 상태(scan·cursor)를 따로 두지 않는다(APP-1582 에서 scan 표를 이 파일에서 지웠다 — 어느 공유 DB 에도 적용된 적이 없다).
+-- staging 행 하나 = PG 거래 기록 하나이고 상점 안 원격 거래 키로 유일하다. 수집은 하루 한 번 닫힌 날(KST)을 하루씩 통째로 읽어 이 표에
+-- upsert 할 뿐 이어 읽기 상태(scan·cursor)를 두지 않는다(APP-1582 에서 scan 표를 이 파일에서 지웠다 — 어느 공유 DB 에도 적용된 적이 없다).
+-- billing_transaction_collection_days 는 날마다 「다 읽었나」만 적는다(APP-1585, 아래).
 -- 이 표의 status 는 「우리 기록과 맞대 본 분류」까지이고 금전 효과는 아직 적용하지 않는다.
 -- 상태 값은 core `billing/domain/TransactionCollection.kt` 의 RemoteTransactionStatus 와 같다.
 
@@ -68,3 +69,19 @@ CREATE INDEX ix_billing_remote_transactions_received ON billing_remote_transacti
 -- 연결한 시도 쪽에서 찾기(적용 절반이 쓴다)
 CREATE INDEX ix_billing_remote_transactions_attempt
   ON billing_remote_transactions (matched_attempt_id) WHERE matched_attempt_id IS NOT NULL;
+
+-- 날짜별 수집 결과(APP-1585). 이어 읽기용이 아니다 — 수집은 날마다 그날을 처음부터 다시 읽는다. 한 번도 다 읽지 못한 채(read_at 이 NULL)
+-- 읽는 창(어제부터 billing.collection.days 일) 밖으로 밀려난 날을 알아보려고만 둔다. 창 밖의 행은 수집이 지우며 그런 날을 ERROR 로 알린다.
+-- 다른 표가 참조하지 않아 DROP 하면 되돌아간다.
+CREATE TABLE billing_transaction_collection_days
+(
+  provider     VARCHAR(20)  NOT NULL,
+  mode         VARCHAR(10)  NOT NULL,
+  merchant_id  VARCHAR(100) NOT NULL,
+  -- 거래 목록의 날짜(한국 날짜)
+  day          DATE         NOT NULL,
+  -- 그날을 처음 끝까지 읽은 시각. NULL 이면 아직 다 읽지 못했다
+  read_at      TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ  NOT NULL,
+  CONSTRAINT pk_billing_transaction_collection_days PRIMARY KEY (provider, mode, merchant_id, day)
+);

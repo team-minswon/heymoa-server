@@ -6,6 +6,7 @@ import com.heymoa.billing.domain.RemoteTransaction
 import com.heymoa.billing.domain.RemoteTransactionReason
 import com.heymoa.billing.domain.RemoteTransactionStatus
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * 거래 수집 저장소(APP-1561). staging 행만 쓴다 — 결제 root·시도·환불은 읽기만 하고(분류의 연결 조회) 잠그지 않는다.
@@ -23,6 +24,15 @@ interface TransactionCollectionRepository {
      * 한 번만). 새로 넣은 수를 돌려준다.
      */
     fun stage(scope: ProviderScope, transactions: List<RemoteTransaction>, now: Instant): Int
+
+    /**
+     * 한 날의 수집 결과를 적는다(APP-1585). [complete] 면 그날을 처음 다 읽은 시각을 남기고, 아니면 아직 다 읽지 못한 날로 남긴다 — 앞서 다 읽은
+     * 날을 덜 읽음으로 되돌리지 않는다. 이어 읽기용 상태가 아니라 [dropDaysBefore] 가 「한 번도 다 읽지 못한 날」을 알아보려는 기록이다.
+     */
+    fun recordDay(scope: ProviderScope, day: LocalDate, complete: Boolean, now: Instant)
+
+    /** [oldest] 보다 앞선 날의 기록을 지우고, 그 가운데 한 번도 다 읽지 못한 날을 돌려준다(인스턴스가 여럿이어도 한 곳만 받는다). */
+    fun dropDaysBefore(oldest: LocalDate): List<Pair<ProviderScope, LocalDate>>
 
     fun findReceivedIds(limit: Int): List<String>
 

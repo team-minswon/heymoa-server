@@ -411,7 +411,7 @@ class ApplyRemoteTransactionsHandlerIT(
     private fun count(table: String): Int =
         requireNotNull(jdbcTemplate.queryForObject("SELECT count(*) FROM $table", Int::class.java))
 
-    private fun recent(): Instant = Instant.now() - Duration.ofMinutes(30)
+    private fun recent(): Instant = ScriptedTransactionSource.closedDay()
 
     private fun collect() {
         collectTransactions()

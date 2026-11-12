@@ -10,19 +10,15 @@ const val BILLING_COLLECT_SCHEDULER = "billingCollectScheduler"
 const val BILLING_RECONCILE_SCHEDULER = "billingReconcileScheduler"
 
 /**
- * 거래 대사(APP-1561, `billing.collection.*`). 수집은 [interval] 마다 최근 [lookback] 의 거래 목록을 통째로 읽고(기동 뒤 첫 수집은
+ * 거래 대사(APP-1561, `billing.collection.*`). 수집은 [interval] 마다 어제부터 [days] 일의 거래 목록을 날마다 통째로 읽고(기동 뒤 첫 수집은
  * [initialDelay] 뒤), 분류·적용은 [applyInterval] 마다 돈다. [lease] 는 적용 행 하나(조회 + 결과)의 최장 시간보다 넉넉해야 한다.
  */
 @ConfigurationProperties("billing.collection")
 data class BillingCollectionProperties(
-    /** 한 페이지에 묻는 거래 수. */
-    val pageLimit: Int = 100,
     val interval: Duration = Duration.ofDays(1),
     val initialDelay: Duration = Duration.ofMinutes(5),
-    /** 수집이 읽는 기간(지금부터 거꾸로). PG 가 이보다 늦게 내놓는 거래는 못 본다. */
-    val lookback: Duration = Duration.ofDays(3),
-    /** 한 상점의 한 회차가 읽는 페이지 상한. 닿으면 멈추고 ERROR 한 줄. */
-    val maxPages: Int = 100,
+    /** 수집이 읽는 닫힌 날 수(어제부터 거꾸로, 한국 날짜). 이보다 늦게 목록에 오는 거래는 못 보고, 한 번도 다 읽지 못한 채 밀려난 날은 ERROR 로 알린다. */
+    val days: Int = 3,
     val applyInterval: Duration = Duration.ofMinutes(1),
     val lease: Duration = Duration.ofMinutes(2),
     /** tick 하나가 분류하는 staging 행 수. */
@@ -35,12 +31,11 @@ data class BillingCollectionProperties(
     val applyRetryAfter: Duration = Duration.ofMinutes(5),
 ) {
     init {
-        require(pageLimit > 0 && maxPages > 0 && classifyBatchSize > 0 && applyBatchSize > 0 && applyLookupLimit > 0) {
+        require(days > 0 && classifyBatchSize > 0 && applyBatchSize > 0 && applyLookupLimit > 0) {
             "billing.collection 의 개수 설정은 양수여야 합니다"
         }
         require(
-            !lease.isNegative && !lease.isZero && !lookback.isNegative && !lookback.isZero &&
-                !applyRetryAfter.isNegative,
+            !lease.isNegative && !lease.isZero && !applyRetryAfter.isNegative,
         )
     }
 }

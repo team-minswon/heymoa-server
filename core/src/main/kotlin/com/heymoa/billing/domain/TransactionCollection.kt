@@ -1,10 +1,12 @@
 package com.heymoa.billing.domain
 
+import com.heymoa.shared.domain.SERVICE_ZONE
 import java.security.MessageDigest
 import java.time.Instant
+import java.time.LocalDate
 
 /**
- * 거래 대사(APP-1561). PG 거래 기록 하나가 staging 행 하나다. 수집은 최근 기간을 통째로 읽어 upsert 할 뿐 진행 상태를 갖지 않고,
+ * 거래 대사(APP-1561). PG 거래 기록 하나가 staging 행 하나다. 수집은 닫힌 날을 하루씩 통째로 읽어 upsert 할 뿐 이어 읽기 상태를 갖지 않고,
  * 분류([RemoteTransactionStatus])와 그 뒤의 적용은 staging 행이 갖는다.
  */
 enum class RemoteTransactionStatus {
@@ -59,7 +61,17 @@ enum class RemoteTransactionReason {
 }
 
 /**
- * PG 거래 기록 하나(정제한 값). [occurredAt]·[remoteKey] 오름차순이 페이지 순서다. 카드·고객 키·영수증 주소는 담지 않는다.
+ * 거래 목록의 날짜(APP-1585, D04 7번). 날짜는 한국 날짜이고, 수집이 「어제」를 정하는 곳은 여기 하나다.
+ */
+object TransactionDays {
+    fun of(at: Instant): LocalDate = LocalDate.ofInstant(at, SERVICE_ZONE)
+
+    /** 수집이 읽는 날: 어제부터 [count] 일, 최근 날 먼저. 오늘은 아직 닫히지 않아(목록 순서가 읽는 중에 바뀐다) 읽지 않는다. */
+    fun closed(now: Instant, count: Int): List<LocalDate> = (1..count).map { of(now).minusDays(it.toLong()) }
+}
+
+/**
+ * PG 거래 기록 하나(정제한 값). 카드·고객 키·영수증 주소는 담지 않는다.
  * [merchantId] 는 PG 가 거래에 실어 준 상점이고 주지 않으면 null 이다.
  */
 data class RemoteTransaction(

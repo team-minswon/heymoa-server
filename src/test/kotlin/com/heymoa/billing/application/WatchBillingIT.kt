@@ -103,7 +103,7 @@ class WatchBillingIT(
         val setupId = scenario.create(scenario.team()).setupId
         jdbcTemplate.update("UPDATE billing_setups SET status = 'ISSUE_UNRECOVERABLE' WHERE id = ?", setupId)
         // 우리 시도에 이어지지 않는 목록 거래는 UNMATCHED 로 격리된다
-        source.add("t1", Instant.now() - Duration.ofMinutes(30), paymentKey = "pay-none", orderId = "order-none")
+        source.add("t1", ScriptedTransactionSource.closedDay(), paymentKey = "pay-none", orderId = "order-none")
         collectTransactions()
         collectionTick()
 

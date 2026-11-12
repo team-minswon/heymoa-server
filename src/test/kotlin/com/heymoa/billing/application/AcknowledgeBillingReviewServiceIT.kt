@@ -69,7 +69,7 @@ class AcknowledgeBillingReviewServiceIT(
         )
         val setupId = scenario.create(scenario.team()).setupId
         jdbcTemplate.update("UPDATE billing_setups SET status = 'ISSUE_UNRECOVERABLE' WHERE id = ?", setupId)
-        source.add("t1", Instant.now() - Duration.ofMinutes(30), paymentKey = "pay-none", orderId = "order-none")
+        source.add("t1", ScriptedTransactionSource.closedDay(), paymentKey = "pay-none", orderId = "order-none")
         collectTransactions()
         collectionTick()
 

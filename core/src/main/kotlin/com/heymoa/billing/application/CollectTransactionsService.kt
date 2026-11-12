@@ -1,22 +1,26 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.TransactionDays
 import com.heymoa.shared.infra.BillingCollectionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
+import java.time.LocalDate
 
 /**
- * 거래 수집(APP-1561). 결제 행이 있는 상점마다 **최근 [BillingCollectionProperties.lookback] 의 거래 목록을 처음부터 끝까지 읽어** staging 에
- * upsert 한다. 분류·적용은 [RunTransactionCollectionTickService] 가 이어 간다. 대사는 마지막 안전망이라 하루 한 번이면 된다(간격은 스케줄러).
+ * 거래 수집(APP-1561, 날짜 단위는 APP-1585 D04 7번). 결제 행이 있는 상점마다 **어제부터 [BillingCollectionProperties.days] 일을 날마다
+ * 통째로 읽어** staging 에 upsert 한다. 오늘은 읽지 않는다(닫히지 않은 날은 목록 순서가 읽는 중에 바뀐다). 분류·적용은
+ * [RunTransactionCollectionTickService] 가 이어 간다.
  *
- * 읽기(PG HTTP)는 TX 밖, 저장은 페이지마다 짧은 TX 다. 도중에 못 읽으면 그 상점의 이번 회차는 거기서 끝내고 WARN 한 줄 — 다음 회차가 같은
- * 기간을 처음부터 다시 읽는다(원격 키 UNIQUE 라 중복이 없다). 이어 읽기·진행 상태는 두지 않는다. 페이지 상한을 넘으면 멈추고 ERROR 한 줄.
- * 거래 목록 포트를 구현하지 않은 PG 나 자격증명이 다른 상점은 조용히 건너뛴다. 인스턴스마다 따로 읽어도 upsert 가 멱등이다.
+ * 날마다 결과를 「다 읽음 / 덜 읽음」으로 갈라 지표(`billing.collection.day.results`)와 로그에 낸다 — 덜 읽은 날도 읽은 데까지는 저장하고,
+ * 다음 수집이 그날을 다시 읽는다(원격 키 UNIQUE 라 같은 거래는 한 번만 저장된다). 한 번도 다 읽지 못한 날이 읽는 창 밖으로 밀려나면 더 읽지 않고
+ * `expired` 와 ERROR 로 알린다(그날의 거래는 사람이 PG 관리 화면과 맞춘다).
  *
- * **트랜잭션 밖에서만 부른다.** 새로 저장한 거래 수를 돌려준다.
+ * 읽기(PG HTTP)는 TX 밖, 저장은 날마다 짧은 TX 다. 거래 목록 포트를 구현하지 않은 PG 나 자격증명이 다른 상점은 조용히 건너뛴다.
+ * 인스턴스마다 따로 읽어도 upsert 가 멱등이다. **트랜잭션 밖에서만 부른다.** 새로 저장한 거래 수를 돌려준다.
  */
 @Service
 class CollectTransactionsService(
@@ -24,6 +28,7 @@ class CollectTransactionsService(
     private val repository: TransactionCollectionRepository,
     private val properties: BillingCollectionProperties,
     private val gate: BillingWorkerGate,
+    private val metrics: BillingMetrics,
     private val transactionTemplate: TransactionTemplate,
     private val clock: Clock,
 ) {
@@ -33,68 +38,61 @@ class CollectTransactionsService(
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "거래 수집은 트랜잭션 밖에서 불러야 합니다" }
         // 목록도 결제 행도 없으면(운영 기본값) 존재 확인 한 번으로 끝낸다
         if (!gate.isOpen()) return 0
+        val days = TransactionDays.closed(clock.instant(), properties.days)
+        expire(days.last())
         return repository.findPaymentScopes().sumOf { scope ->
             val port =
                 ports.firstOrNull { it.provider == scope.provider && it.merchantScope == scope } ?: return@sumOf 0
-            collect(port, scope, clock)
+            days.sumOf { collect(port, scope, it, clock) }
         }
     }
 
-    private fun collect(port: BillingTransactionListPort, scope: ProviderScope, clock: Clock): Int {
-        val end = clock.instant()
-        val start = end - properties.lookback
-        var cursor: String? = null
-        var fetched = 0
-        var inserted = 0
-        repeat(properties.maxPages) { index ->
-            val page = when (
-                val result = port.listTransactions(
-                    ListTransactionsRequest(scope, start, end, cursor, properties.pageLimit),
-                )
-            ) {
-                is TransactionPageResult.Page -> result
-                is TransactionPageResult.Rejected -> return stopped(scope, index, result.code, inserted)
-                is TransactionPageResult.Unreadable -> return stopped(scope, index, result.reason.name, inserted)
-            }
-            val transactions = page.transactions
-            // 다른 상점의 거래를 이 상점 것으로 저장하지 않는다
-            if (transactions.any { it.merchantId != null && it.merchantId != scope.merchantId }) {
-                return stopped(scope, index, SCOPE_MISMATCH, inserted)
-            }
-            inserted +=
-                requireNotNull(transactionTemplate.execute { repository.stage(scope, transactions, clock.instant()) })
-            fetched += transactions.size
-            if (page.exhausted) {
-                log.info(
-                    "거래 수집 완료: provider={}, mode={}, pageCount={}, count={}, insertedCount={}",
-                    scope.provider,
-                    scope.mode,
-                    index + 1,
-                    fetched,
-                    inserted,
-                )
-                return inserted
-            }
-            cursor = page.nextCursor ?: return stopped(scope, index, NO_CURSOR, inserted)
+    private fun collect(port: BillingTransactionListPort, scope: ProviderScope, day: LocalDate, clock: Clock): Int {
+        var result = port.listTransactions(scope, day)
+        // 다른 상점의 거래를 이 상점 것으로 저장하지 않는다
+        if (result.transactions.any { it.merchantId != null && it.merchantId != scope.merchantId }) {
+            result = TransactionDayResult.Incomplete(SCOPE_MISMATCH)
         }
-        // 한 달 거래가 몇 페이지인 규모에서 닿지 않는 수다. 닿았으면 cursor 가 돌거나 거래가 크게 늘었다 — 사람이 본다
-        log.error(
-            "거래 수집 페이지 상한 도달: provider={}, mode={}, maxPages={}, count={}",
-            scope.provider,
-            scope.mode,
-            properties.maxPages,
-            fetched,
+        val complete = result is TransactionDayResult.Complete
+        val inserted = requireNotNull(
+            transactionTemplate.execute {
+                repository.stage(scope, result.transactions, clock.instant())
+                    .also { repository.recordDay(scope, day, complete, clock.instant()) }
+            },
         )
+        metrics.collectionDay(if (complete) BillingMetrics.DAY_COMPLETE else BillingMetrics.DAY_INCOMPLETE)
+        if (result is TransactionDayResult.Incomplete) {
+            log.warn(
+                "거래 수집 덜 읽음: provider={}, mode={}, day={}, reason={}, count={}, insertedCount={}",
+                scope.provider,
+                scope.mode,
+                day,
+                result.reason,
+                result.transactions.size,
+                inserted,
+            )
+        } else {
+            log.info(
+                "거래 수집 완료: provider={}, mode={}, day={}, count={}, insertedCount={}",
+                scope.provider,
+                scope.mode,
+                day,
+                result.transactions.size,
+                inserted,
+            )
+        }
         return inserted
     }
 
-    private fun stopped(scope: ProviderScope, index: Int, reason: String, inserted: Int): Int {
-        log.warn("거래 수집 중단: provider={}, mode={}, page={}, reason={}", scope.provider, scope.mode, index + 1, reason)
-        return inserted
+    /** [oldest] 보다 앞선 날의 기록을 지운다. 한 번도 다 읽지 못한 날은 다시 읽지 않으니 알린다. */
+    private fun expire(oldest: LocalDate) {
+        requireNotNull(transactionTemplate.execute { repository.dropDaysBefore(oldest) }).forEach { (scope, day) ->
+            metrics.collectionDay(BillingMetrics.DAY_EXPIRED)
+            log.error("거래 수집 날짜 놓침: provider={}, mode={}, day={}", scope.provider, scope.mode, day)
+        }
     }
 
     private companion object {
         const val SCOPE_MISMATCH = "SCOPE_MISMATCH"
-        const val NO_CURSOR = "NO_CURSOR"
     }
 }

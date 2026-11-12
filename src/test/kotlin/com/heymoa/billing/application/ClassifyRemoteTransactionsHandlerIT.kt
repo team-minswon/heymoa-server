@@ -178,7 +178,7 @@ class ClassifyRemoteTransactionsHandlerIT(
     private fun subscriptionStatus(team: BillingScenario.Team) =
         requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).status
 
-    private fun recent(): Instant = Instant.now() - Duration.ofMinutes(30)
+    private fun recent(): Instant = ScriptedTransactionSource.closedDay()
 
     private fun collect() {
         collectTransactions()

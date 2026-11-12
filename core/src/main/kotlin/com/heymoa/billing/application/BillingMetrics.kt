@@ -32,6 +32,7 @@ class BillingMetrics(private val clock: Clock) {
         // 첫 사건에서 계열이 태어나면 increase() 가 그 사건을 못 센다(APP-755). 알려진 값마다 0 으로 미리 낸다
         CHARGE_OUTCOMES.forEach { registry.counter(CHARGE_RESULTS, "outcome", it).increment(0.0) }
         REFUND_OUTCOMES.forEach { registry.counter(REFUND_RESULTS, "outcome", it).increment(0.0) }
+        COLLECTION_DAY_OUTCOMES.forEach { registry.counter(COLLECTION_DAY_RESULTS, "outcome", it).increment(0.0) }
         TICKS.forEach { tick ->
             TICK_OUTCOMES.forEach { registry.counter(TICK_RUNS, "tick", tick, "outcome", it).increment(0.0) }
         }
@@ -45,6 +46,9 @@ class BillingMetrics(private val clock: Clock) {
     /** 건수 0 인 tick 은 로그가 없으니 도는지를 이것으로 본다. */
     fun tick(tick: String, succeeded: Boolean) =
         registry.counter(TICK_RUNS, "tick", tick, "outcome", if (succeeded) "success" else "failure").increment()
+
+    /** 거래 수집이 한 날을 다 읽었는가·덜 읽었는가, 한 번도 다 읽지 못한 날이 읽는 창 밖으로 밀려났는가(APP-1585). */
+    fun collectionDay(outcome: String) = registry.counter(COLLECTION_DAY_RESULTS, "outcome", outcome).increment()
 
     fun watched(counts: BillingWatchCounts) = BillingMetrics.counts.set(counts)
 
@@ -64,12 +68,17 @@ class BillingMetrics(private val clock: Clock) {
         const val UNKNOWN_OLDEST_AGE = "billing.unknown.oldest_age_seconds"
         const val MANUAL_REVIEW_COUNT = "billing.manual_review.count"
         const val TICK_RUNS = "billing.tick.runs"
+        const val COLLECTION_DAY_RESULTS = "billing.collection.day.results"
 
         const val APPROVED = "approved"
         const val DECLINED = "declined"
         const val UNKNOWN = "unknown"
         const val SUCCEEDED = "succeeded"
         const val REJECTED = "rejected"
+
+        const val DAY_COMPLETE = "complete"
+        const val DAY_INCOMPLETE = "incomplete"
+        const val DAY_EXPIRED = "expired"
 
         const val KIND_ATTEMPT = "attempt"
         const val KIND_REFUND = "refund"
@@ -84,6 +93,7 @@ class BillingMetrics(private val clock: Clock) {
         private val CHARGE_OUTCOMES = listOf(APPROVED, DECLINED, UNKNOWN)
         private val REFUND_OUTCOMES = listOf(SUCCEEDED, REJECTED, UNKNOWN)
         private val TICKS = listOf(TICK_EXECUTE, TICK_RECOVER, TICK_RENEW, TICK_COLLECT, TICK_APPLY)
+        private val COLLECTION_DAY_OUTCOMES = listOf(DAY_COMPLETE, DAY_INCOMPLETE, DAY_EXPIRED)
         private val TICK_OUTCOMES = listOf("success", "failure")
     }
 }

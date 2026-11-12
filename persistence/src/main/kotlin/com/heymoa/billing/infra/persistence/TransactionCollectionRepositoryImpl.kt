@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * 거래 수집 저장소(APP-1561). staging 표는 조건부 갱신·`ON CONFLICT`·`SKIP LOCKED` 만으로 쓰여 엔티티 없이 JDBC 로 둔다(녹음 사용량 저장소와 같다).
@@ -67,6 +68,32 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
             if (inserted == 0) markConflict(scope, tx, now)
             inserted
         }
+
+    override fun recordDay(scope: ProviderScope, day: LocalDate, complete: Boolean, now: Instant) {
+        jdbc.update(
+            """
+            INSERT INTO billing_transaction_collection_days (provider, mode, merchant_id, day, read_at, created_at)
+            VALUES (:provider, :mode, :merchantId, :day, :readAt, :now)
+            ON CONFLICT (provider, mode, merchant_id, day)
+              DO UPDATE SET read_at = coalesce(billing_transaction_collection_days.read_at, EXCLUDED.read_at)
+            """,
+            params(scope)
+                .addValue("day", day)
+                .addValue("readAt", ts(now).takeIf { complete })
+                .addValue("now", ts(now)),
+        )
+    }
+
+    override fun dropDaysBefore(oldest: LocalDate): List<Pair<ProviderScope, LocalDate>> = jdbc.query(
+        """
+        DELETE FROM billing_transaction_collection_days WHERE day < :oldest
+        RETURNING provider, mode, merchant_id, day, read_at
+        """,
+        mapOf("oldest" to oldest),
+    ) { rs, _ ->
+        (scopeOf(rs) to rs.getObject("day", LocalDate::class.java)).takeIf { rs.getTimestamp("read_at") == null }
+    }
+        .filterNotNull()
 
     // 같은 키·같은 지문이면 이미 아는 거래라 아무것도 안 한다. 지문이 다르면 원 사실은 두고 분류로 되돌린다
     private fun markConflict(scope: ProviderScope, tx: RemoteTransaction, now: Instant) {
