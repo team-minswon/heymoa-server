@@ -380,7 +380,27 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 | `billing.tick.runs` | 카운터 | `tick` = `execute`·`recover`·`renew`·`collect`·`apply`, `outcome` = `success`·`failure` | tick 이 한 번 돌 때마다 하나. 건수 0 인 tick 은 로그가 없으니 이것이 하트비트다 |
 
 - 게이지는 결제 이상 감시(`WatchBillingHandler`)가 복구 tick 끝에서 이미 도는 집계 SQL 하나(`BillingWatchRepositoryImpl`)에 부분 질의 셋을 더해 센 값을 들고 있다가 내보낸다. 내보내기 스레드는 DB 를 부르지 않고, 집행 목록도 결제 행도 없으면(운영 기본) 감시가 돌지 않아 게이지는 0 이다. 값은 복구 간격(30초)만큼 늦다. 결과 불명 건수·경과는 ERROR `결제 이상 감지` 의 건수와 반복 억제에 들지 않는다(경과가 tick 마다 달라 억제를 깨므로 — 밀린 불명은 이미 `stalled…Count` 로 센다).
-- 알림이 읽을 `WARN` 문구(정본은 `harness/rules/logging.md` 「운영 대시보드·알림이 의존하는 로그」): `결제 승인 결과 불명: `(`manualReview=true` 가 수동 확인으로 넘어간 것), `결제 결과 모순 격리: `, `결제 환불 거절 격리: `, `결제 환불 결과 불명: `, `결제 환불 결과 모순 격리: `, `결제 카드 발급 복구 중단: `, `결제 이중 승인 의심: `(결과 반영의 `APPROVAL_MISMATCH` — 이미 SUCCEEDED 인 시도에 다른 결제 키의 승인, 대사 분류의 `KEY_MISMATCH` — 같은 주문의 DONE 거래가 우리 SUCCEEDED 와 다른 결제 키). 승인·환불 줄은 `workspaceId`·`attemptId`·`orderId`(환불은 `refundId` 도)를 같은 줄에 싣고, 결과 TX 는 `withLogContext(workspaceId)` 로 감싸 그 안의 줄이 MDC 로도 공간에 묶인다. 금액·카드·이메일·빌링키·결제키는 싣지 않는다.
+- 알림이 읽을 `WARN` 문구(정본은 `harness/rules/logging.md` 「운영 대시보드·알림이 의존하는 로그」): `결제 승인 결과 불명: `(`manualReview=true` 가 수동 확인으로 넘어간 것), `결제 결과 모순 격리: `, `결제 환불 거절 격리: `, `결제 환불 결과 불명: `, `결제 환불 결과 모순 격리: `, `결제 카드 발급 복구 중단: `, `결제 이중 승인 의심: `(결과 반영의 `APPROVAL_MISMATCH` — 이미 SUCCEEDED 인 시도에 다른 결제 키의 승인, 대사 분류의 `KEY_MISMATCH` — 같은 주문의 DONE 거래가 우리 SUCCEEDED 와 다른 결제 키). 승인·환불 줄은 `workspaceId`·`attemptId`·`orderId`(환불은 `refundId` 도)를 같은 줄에 싣고, 결과 TX 는 `withLogContext(workspaceId)` 로 감싸 그 안의 줄이 MDC 로도 공간에 묶인다. 이 WARN 줄에는 금액·카드·이메일·빌링키·결제키를 싣지 않는다(금액은 아래 성공 줄에만 싣는다).
 - 식 예시 — 「결과 불명이 10분 넘게 남으면」: `max(billing_unknown_oldest_age_seconds) > 600`. 「tick 이 5분 동안 안 돈다」: `sum(increase(billing_tick_runs_total{tick="recover"}[5m])) == 0`「한 번도 다 읽지 못한 거래 날이 밀려났다」: `sum(increase(billing_collection_day_results_total{outcome="expired"}[1d])) > 0`, 「거래 수집이 이틀째 아무 날도 다 읽지 못한다」: `sum(increase(billing_collection_day_results_total{outcome="complete"}[2d])) == 0` (Prometheus 이름은 내보내기 규칙에 따라 접미가 붙는다 — 배포 뒤 실제 이름을 확인한다).
-- **Grafana 알림 규칙·대시보드는 만들지 않았다.** 이 문구·지표로 만드는 것은 따로 한다.
+- 결제가 일어났음을 알리는 `INFO` 성공 줄 넷(정본은 같은 logging 표). 같은 사건에 줄을 더 만들지 않고 기존 상태 전이 줄을 알림용으로 쓴다. 식별자는 TSID, 금액은 가격(원)이라 싣는다. 카드·이메일·이름·빌링키·결제키·영수증 주소는 싣지 않는다.
+  - `결제 승인 반영 완료: workspaceId, userId, attemptId, cycleId, kind, amountKrw, periodEnd` — `userId` 는 그 시도의 결제 수단을 등록한 결제자, `kind` 는 `PURCHASE`(첫 구매)·`RENEWAL`(갱신). 승인을 처음 반영할 때만 지나므로 승인 응답·복구 조회·대사·운영자 확정 어느 길로 확정돼도 결제 하나에 한 줄이다(이미 SUCCEEDED 면 반영하지 않는다). 권한을 줄 수 없어 보상 환불로 간 승인은 이 줄 대신 WARN `결제 승인 권한 반영 보류` 다.
+  - `결제 환불 반영 완료: workspaceId, subscriptionId, refundId, attemptId, orderId, origin, amountKrw, grantRevoked, rootEnded` — `origin` 은 `OPERATOR`·`RECONCILIATION`·`COMPENSATION`. `rootEnded=true` 면 이 환불로 구독이 끝났다(ENDED/REFUNDED).
+  - `결제 구독 해지 예약 완료: workspaceId, userId, subscriptionId, periodEnd` — `userId` 는 해지를 건 사람.
+  - `결제 구독 기간 종료 완료: workspaceId, subscriptionId, reason` — 기간 끝 종료(ENDED/EXPIRED). `reason` = `canceled`(해지 예약, 결제자 이탈·강등·공간 삭제로 청구가 멈춘 것 포함), `policy_changed`(상품 버전 변경), `no_method`(같은 계약의 살아 있는 카드 없음). 갱신 거절 종료(ENDED/UNPAID)는 `결제 거절 회차 종료 완료: … kind=RENEWAL, rootEnded=true`, 환불 종료는 위 환불 줄의 `rootEnded=true` 가 알린다.
+
+### 배포 때 만들 Grafana 알림 규칙
+
+규칙은 배포 때 사람이 만든다(여기서 만들지 않았다). 문구·키를 바꾸면 이 표와 logging 표를 같이 고친다. LogQL 은 앱 로그 스트림 선택자 뒤에 붙인다.
+
+| 규칙 이름 | LogQL 거름 | Slack 메시지에 뽑을 키 | 울리는 조건 |
+|---|---|---|---|
+| `heymoa 결제 완료` | `\|= "결제 승인 반영 완료: "` | `workspaceId`·`userId`·`kind`·`amountKrw`·`periodEnd` | 줄마다(결제 하나에 한 번) |
+| `heymoa 결제 환불` | `\|= "결제 환불 반영 완료: "` | `workspaceId`·`refundId`·`origin`·`amountKrw`·`rootEnded` | 줄마다 |
+| `heymoa 구독 해지 예약` | `\|= "결제 구독 해지 예약 완료: "` | `workspaceId`·`userId`·`periodEnd` | 줄마다 |
+| `heymoa 구독 종료` | `\|~ "결제 구독 기간 종료 완료: \|결제 거절 회차 종료 완료: .*rootEnded=true"` | `workspaceId`·`reason`(기간 끝 종료)·`kind`(갱신 거절 종료) | 줄마다 |
+| `heymoa 결제 WARN` | `\|~ "결제 승인 결과 불명: .*manualReview=true\|결제 결과 모순 격리: \|결제 환불 거절 격리: \|결제 환불 결과 불명: \|결제 환불 결과 모순 격리: \|결제 카드 발급 결과 불명: \|결제 이중 승인 의심: "` | `workspaceId`·`attemptId`·`orderId`·`refundId`·`setupId`·`reason` | 줄마다 |
+| `heymoa 결제 복구 정지` | 지표 `sum(increase(billing_tick_runs_total{tick="recover"}[5m])) == 0` | — | 5분 동안 복구 tick 0회 |
+| `heymoa 결제 결과 불명 지연` | 지표 `max(billing_unknown_oldest_age_seconds) > 600` | — | 결과 불명 최고령이 10분 초과 |
+
+`결제 이상 감지: `(ERROR)와 `거래 수집 날짜 놓침: `(ERROR)은 기존 규칙 `heymoa error logs` 가 받으므로 새 규칙을 만들지 않는다. 지표 이름의 접미는 배포 뒤 실제 이름으로 확인한다.
 - 남은 것: PG 호출 경계 줄(`결제 PG 호출 …`)은 결과 TX 밖이라 `workspaceId` MDC 가 없다(`orderId` 로 잇는다). 등록 → 승인은 `결제 첫 승인 예약 완료`(setupId·attemptId), 승인 → 환불은 환불 줄의 `attemptId` 로 잇는다.

@@ -98,15 +98,17 @@ class ApplyRefundResultHandler(
             keyDeletion.request(requireNotNull(root.id), "refunded", now)
         }
         metrics.refund(BillingMetrics.SUCCEEDED)
+        // 환불 완료 알림이 이 문구·키로 읽는다(harness/rules/logging.md)
         log.info(
             "결제 환불 반영 완료: workspaceId={}, subscriptionId={}, refundId={}, attemptId={}, orderId={}, origin={}, " +
-                "grantRevoked={}, rootEnded={}",
+                "amountKrw={}, grantRevoked={}, rootEnded={}",
             root.workspaceId,
             root.id,
             refund.id,
             refund.paymentAttemptId,
             orderIdOf(refund),
             refund.origin,
+            refund.amountKrw,
             grant != null,
             ended,
         )

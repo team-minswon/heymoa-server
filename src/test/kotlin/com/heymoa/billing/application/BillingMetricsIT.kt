@@ -18,16 +18,20 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import java.time.Duration
 import java.time.Instant
 
 /**
  * 결제 지표와 알림용 로그 줄(APP-1575). 카운터는 실제 결과 handler 가 반영한 만큼 오르고, 게이지는 결제 이상 감시가 센 값을 읽는다.
- * 알림이 읽을 줄은 공간·시도·주문으로 묶이고 금액·결제키·빌링키를 싣지 않는다.
+ * 알림이 읽을 줄은 공간·시도·주문으로 묶이고 결제키·빌링키를 싣지 않는다. 결제 완료·환불 완료 줄은 결제 하나에 한 번이고 금액을 싣는다.
  */
 class BillingMetricsIT(
     private val runBillingTickService: RunBillingTickService,
     private val requestOperatorRefundService: RequestOperatorRefundService,
     private val applyChargeResultHandler: ApplyChargeResultHandler,
+    private val runBillingRenewalTickService: RunBillingRenewalTickService,
+    private val recoverBillingTickService: RecoverBillingTickService,
+    private val subscriptions: SubscriptionRepository,
     private val watchBillingHandler: WatchBillingHandler,
     private val tickScheduler: BillingTickScheduler,
     private val collectionScheduler: BillingCollectionScheduler,
@@ -73,9 +77,64 @@ class BillingMetricsIT(
                 assertThat(meters.counter(BillingMetrics.REFUND_RESULTS, "outcome", "succeeded")).isEqualTo(1.0)
                 assertThat(meters.counter(BillingMetrics.REFUND_RESULTS, "outcome", "rejected")).isEqualTo(1.0)
                 assertGrouped(log.lines("결제 환불 반영 완료").single(), succeeded)
+                assertThat(log.lines("결제 환불 반영 완료").single()).contains("amountKrw=${succeeded.attempt.amountKrw}")
                 assertGrouped(log.lines("결제 환불 거절 격리").single(), rejected)
                 assertNoSecrets(log.messages())
             }
+        }
+    }
+
+    @Test
+    fun `첫 구매와 갱신 승인은 결제마다 결제 완료 줄 하나를 결제자·금액·종류와 남기고 같은 승인을 다시 반영해도 늘지 않는다`() {
+        LogCapture(ApplyChargeResultHandler::class).use { log ->
+            val paid = purchase(Charge.APPROVE)
+            val end = requireNotNull(
+                requireNotNull(subscriptions.findByWorkspaceId(paid.workspaceId)).currentPeriod,
+            ).end
+            assertThat(runBillingRenewalTickService(end)).isEqualTo(1)
+            // 갱신 시도의 실행 시각(갱신 tick 의 시계)보다 뒤로 둔다 — 시계마다 그 자리에서 옮겨지므로 같은 시각을 주면 앞설 수 있다
+            runBillingTickService(end + Duration.ofMinutes(1))
+            // 이미 SUCCEEDED 인 시도에 같은 승인이 또 와도(복구·대사 재조회) 줄을 더 남기지 않는다
+            applyChargeResultHandler.apply(
+                requireNotNull(paid.attempt.id),
+                paid.attempt.claimGeneration,
+                ChargeApproved(
+                    requireNotNull(attempts.findById(requireNotNull(paid.attempt.id))?.paymentKey),
+                    Instant.now(),
+                    paid.attempt.amountKrw,
+                ),
+                Instant.now(),
+            )
+
+            val lines = log.lines("결제 승인 반영 완료")
+            assertThat(lines).hasSize(2)
+            assertThat(lines[0]).contains("kind=PURCHASE").contains("attemptId=${paid.attempt.id}")
+            assertThat(lines[1]).contains("kind=RENEWAL")
+            lines.forEach {
+                assertThat(it)
+                    .contains("workspaceId=${paid.workspaceId}")
+                    .contains("userId=${paid.adminId}")
+                    .contains("amountKrw=${paid.attempt.amountKrw}")
+            }
+            assertNoSecrets(log.messages())
+        }
+    }
+
+    @Test
+    fun `응답을 잃은 승인이 복구 조회로 확정돼도 결제 완료 줄은 하나다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.LOSE_RESPONSE)
+        scenario.completed(team)
+        val start = Instant.now()
+        LogCapture(ApplyChargeResultHandler::class).use { log ->
+            runBillingTickService(start)
+            recoverBillingTickService(start + Duration.ofMinutes(5))
+            recoverBillingTickService(start + Duration.ofMinutes(10))
+
+            assertThat(log.lines("결제 승인 반영 완료").single())
+                .contains("workspaceId=${team.workspaceId}")
+                .contains("userId=${team.adminId}")
+                .contains("kind=PURCHASE")
         }
     }
 
@@ -183,7 +242,7 @@ class BillingMetricsIT(
         val billingKeys = pg.sentCharges.map { it.billingKey.reveal() }
         assertThat(paymentKeys + billingKeys).isNotEmpty()
         messages.forEach { message ->
-            assertThat(message).doesNotContain("amount").doesNotContain("billingKey").doesNotContain("paymentKey")
+            assertThat(message).doesNotContain("billingKey").doesNotContain("paymentKey")
             (paymentKeys + billingKeys).forEach { assertThat(message).doesNotContain(it) }
         }
     }

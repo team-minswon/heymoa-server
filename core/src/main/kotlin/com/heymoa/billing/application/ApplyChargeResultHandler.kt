@@ -45,6 +45,7 @@ class ApplyChargeResultHandler(
     private val attempts: PaymentAttemptRepository,
     private val grants: EntitlementGrantRepository,
     private val refunds: RefundRepository,
+    private val methods: PaymentMethodRepository,
     private val remoteTransactions: TransactionCollectionRepository,
     private val keyDeletion: BillingKeyDeletionHandler,
     private val members: WorkspaceMemberRepository,
@@ -168,12 +169,15 @@ class ApplyChargeResultHandler(
                 plan.policyVersion,
             ),
         )
+        // 결제 완료 알림(Grafana → Slack)이 이 문구·키로 읽는다(harness/rules/logging.md). 승인을 처음 반영할 때만 지나므로 결제 하나에 한 줄이다
         log.info(
-            "결제 승인 반영 완료: workspaceId={}, attemptId={}, cycleId={}, kind={}, periodEnd={}",
+            "결제 승인 반영 완료: workspaceId={}, userId={}, attemptId={}, cycleId={}, kind={}, amountKrw={}, periodEnd={}",
             root.workspaceId,
+            methods.findById(attempt.paymentMethodId)?.payerUserId,
             attempt.id,
             cycleId,
             cycle.kind,
+            attempt.amountKrw,
             period.end,
         )
     }
