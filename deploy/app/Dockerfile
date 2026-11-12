@@ -102,6 +102,10 @@ ENV OTEL_INSTRUMENTATION_SPRING_DATA_ENABLED=false
 # 그런데 그 파일을 켜면 **환경변수 설정을 전부 대체**하는데, OTLP 헤더가 Secrets Manager 에서
 # 런타임에 오므로 정적 YAML 로 못 옮긴다. 10분에 720 스팬(server 의 3%)이라 그 위험을
 # 감수할 값이 아니다 — APP-648 에 남겨 둔다.
+#
+# **샘플러를 부모 기준이 아닌 것(`always_on`·`traceidratio` 등)으로 바꾸지 않는다.** 결제 PG 호출은 샘플링되지 않은
+# 부모 아래에서 돌아 스팬이 버려지는데(`BillingPgHttpLog`), 부모를 안 보는 샘플러면 경로의 빌링키가 `url.full` 로
+# 추적에 실린다. 위 설정 파일도 같은 이유로 켜지 않는다 — `OtelTraceSamplerTest` 가 지킨다.
 
 # `-javaagent`를 JAVA_OPTS가 아니라 여기에 박는다. JAVA_OPTS로 넘기면 누군가 그 변수를
 # 덮어쓰는 순간 계측이 조용히 사라지고, 관측이 멈춘 것을 관측할 방법이 없다.

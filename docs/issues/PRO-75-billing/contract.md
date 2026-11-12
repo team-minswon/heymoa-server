@@ -121,7 +121,7 @@
 근거는 공식 매뉴얼 사본(`토스페이먼츠-결제/조사/자료/nicepay/`, 신 API `/v1`). 빌링 문서(`payment-subscribe`)는 2026-11-12 공식 저장소에서 지워졌고 사본은 그 직전 판이다 — 호출은 `api/.../billing/infra/nicepay/NicepayBillingProvider` 한 파일에 모아 다른 문서(표준 API)로 갈아 끼울 때 그 파일만 바꾼다.
 
 - 켜기: `billing.nicepay.client-key` 가 비지 않을 때만 어댑터 빈이 생긴다(`billing.nicepay.secret-key` 32바이트가 아니면 기동 실패). 호스트는 `billing.nicepay.mode` 로 정한다 — TEST `https://sandbox-api.nicepay.co.kr`, LIVE `https://api.nicepay.co.kr`(`common_test.md`·`common_preparations.md`). 인증은 `Authorization: Basic base64(clientKey:secretKey)`(`common_api.md`). 키 값은 로그에 남기지 않는다(`NicepayProperties.toString` 은 모드·호스트만).
-- HTTP: JDK `HttpClient`(HTTP/1.1, 리다이렉트 안 따름), 연결 5초·읽기 30초(`common_preparations.md` 「타임아웃 정보」). 자동 재전송을 하지 않는다(POST 는 `jdk.httpclient.enableAllMethodRetry` 기본값 꺼짐). 경계 로그는 `BillingPgHttpLog`(경로 템플릿).
+- HTTP: JDK `HttpClient`(HTTP/1.1, 리다이렉트 안 따름), 연결 5초·읽기 30초(`common_preparations.md` 「타임아웃 정보」). 자동 재전송을 하지 않는다(POST 는 `jdk.httpclient.enableAllMethodRetry` 기본값 꺼짐). 경계 로그는 `BillingPgHttpLog`(경로 템플릿). PG 호출 구간은 추적 스팬을 만들지 않는다 — 경로에 빌링키가 있어, 그 구간만 샘플링되지 않은 부모를 두고 부모 기준 샘플러(에이전트 기본)가 스팬을 버리게 한다(`OtelTraceSamplerTest` 가 배포 설정의 샘플러를 지킨다).
 
 | 호출 | 요청 | 성공 |
 | --- | --- | --- |
@@ -319,7 +319,7 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 
 ## 미확인·제한
 
-- **PG 클라이언트 스팬의 URL(OTel `url.full`)**: 나이스페이 빌키 승인·삭제는 빌키를 **경로**에 싣는다(`/v1/subscribe/{bid}/payments`·`/expire`, 문서 기준). 앱 로그는 경로 템플릿만 남기지만(`BillingPgHttpLog`), 운영 이미지의 OTel 에이전트가 JDK `HttpClient` CLIENT 스팬의 `url.full` 에 실제 경로를 남기는지는 확인하지 않았다 — 켜기 전에 확인하고, 남으면 스팬 속성을 가리는 처리를 더한다.
+- **PG 클라이언트 스팬의 URL(OTel `url.full`)** — 해결(2026-11-12, APP-1600): 나이스페이 빌키 승인·삭제는 빌키를 **경로**에 싣고(`/v1/subscribe/{bid}/payments`·`/expire`), 에이전트(v2.30.0)를 붙여 `NicepayBillingProviderIT` 를 돌리니 JDK `HttpClient` CLIENT 스팬의 `url.full` 에 실렸다. `BillingPgHttpLog` 가 PG 호출 구간을 샘플링되지 않은 부모 아래에서 돌려 그 스팬을 만들지 않는다. 샘플러를 부모 기준이 아닌 것으로 바꾸면 다시 샌다(`OtelTraceSamplerTest`).
 - **배포 게이트: `billing.plan.policy-version` 을 바꾸면 기존 구독이 다음 갱신일에 끝난다**(새 동의 없이 청구하지 않으므로 `ENDED/EXPIRED`, `reason=policy_changed`). 시험값 `TEST_MONTHLY_V1` 을 판매값으로 바꾸는 배포 전에 기존 구독을 어떻게 할지 정한다. 그 종료는 결제 이상 감시가 24시간 동안 센다.
 - **배포 게이트: 상점 자격증명(scope)을 바꾸기 전에 미정산 시도·환불이 0건인지 확인한다.** 어댑터는 provider 마다 하나이고 자기 `merchantScope` 와 다른 scope 의 요청은 보내지 않는다. 상점(merchant·mode)을 바꾸면 옛 상점 계약에 걸린 UNKNOWN·PROCESSING 시도·환불은 조회할 어댑터가 없어 매번 Unknown 이 되고, 반복 한도를 넘으면 수동 확인으로 멈춘다(돈이 오갔는지 사람이 PG 관리 화면에서 본다). 바꾸기 전에 `billing_payment_attempts`·`billing_refunds` 에서 상태 PENDING·PROCESSING·UNKNOWN 이 0건인지 본다. 같은 provider 의 두 상점을 함께 등록해 옛 거래를 복구하는 무중단 상점 이전은 범위 밖이다 (codex 3회차 3번).
 - 기간 끝과 갱신 tick 사이의 틈(`billing.renewal-gap`, 5분, 갱신 tick 간격 이상): 해지 예약·청구 중단·상품 버전 변경이 아니고 같은 계약의 ACTIVE 수단이 있고 정해지지 않은 거래가 없는 ACTIVE 구독은, 기간이 끝난 뒤 갱신 회차가 열리기 전에도 갱신 대기(Pro)로 보인다(`RenewSubscriptionHandler.awaitsOpening` 한 판정을 요금제 조회·사용량 조회·녹음 시작이 같이 쓴다). 녹음 시작(`RecordingUsageHandler.prepare`)은 그 자리에서 갱신 tick 과 같은 `renew` 를 불러 회차·RENEWAL_PENDING 지급·PENDING 시도를 열고 그 녹음을 갱신 대기 기간(무제한)에 귀속한다 — 청구는 실행 tick 이 한 번 하고, 뒤따른 갱신 tick 은 열린 회차를 보고 아무것도 안 한다. 조회는 행을 만들지 않고 다음 기간을 갱신 대기로 답한다. 틈이 지나도록 회차가 안 열리면(tick 이 멈춤) Free 다. 해지 예약·수단 없음(결제자 이탈)은 기간 끝에 바로 Free(`RecordingUsageHandlerIT`·`GetWorkspaceBillingServiceIT`). 틈 안에서 해지 예약은 지금처럼 409 `BILLING_STATE_CHANGED` 다(회차가 열린 뒤에는 받는다).
