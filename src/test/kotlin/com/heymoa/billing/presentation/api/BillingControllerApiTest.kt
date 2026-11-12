@@ -1,6 +1,10 @@
 package com.heymoa.billing.presentation.api
 
+import com.heymoa.billing.application.RunBillingTickService
 import com.heymoa.billing.application.SetupRepository
+import com.heymoa.billing.application.SubscriptionRepository
+import com.heymoa.billing.application.invoke
+import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.AbstractApiTest
@@ -26,6 +30,8 @@ class BillingControllerApiTest(
     private val setups: SetupRepository,
     private val users: UserRepository,
     private val workspaces: WorkspaceRepository,
+    private val subscriptions: SubscriptionRepository,
+    private val runBillingTickService: RunBillingTickService,
 ) : AbstractApiTest() {
     @Test
     fun `멤버가 아닌 공간의 요금제는 404 이고 멤버는 청구 상세 없이 본다`() {
@@ -92,6 +98,44 @@ class BillingControllerApiTest(
         assertSetupNotFound(team, team.adminId, theirs.setupId)
         assertThat(requireNotNull(setups.findById(theirs.setupId)).status).isEqualTo(SetupStatus.AUTHORIZED)
     }
+
+    /**
+     * V04 25번 역할 행렬. 구매 시작(`purpose=PURCHASE`)과 카드 변경(`purpose=REPLACE`)을 역할마다 실제 보안 체인과 DB 로 연다. 비멤버 404·멤버
+     * 403 이고 등록이 생기지 않는다. 유료 구독에서 ADMIN 의 카드 변경은 열리고 구매 시작은 업무 판정(이미 유료)에서 막힌다.
+     */
+    @Test
+    fun `구매 시작과 카드 변경은 비멤버 404, 멤버 403 이고 ADMIN 만 업무 판정까지 간다`() {
+        val team = scenario.team(admins = 2)
+        scenario.completed(team)
+        runBillingTickService()
+        val outsider = requireNotNull(users.findById(scenario.team().adminId))
+        val member = requireNotNull(users.findById(team.memberId))
+        val workspaceId = team.workspaceId
+
+        listOf("PURCHASE", "REPLACE").forEach { purpose ->
+            authed(outsider).body(setup(purpose, "rk-out-$purpose")).post(setups(workspaceId))
+                .then().statusCode(404).body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
+            authed(member).body(setup(purpose, "rk-member-$purpose")).post(setups(workspaceId))
+                .then().statusCode(403).body("error.code", equalTo("WORKSPACE_ACCESS_DENIED"))
+        }
+        assertThat(setups.findInProgressBySubscriptionId(subscriptionIdOf(workspaceId))).isNull()
+
+        val admin = requireNotNull(users.findById(team.adminIds[1]))
+        authed(admin).body(setup("PURCHASE", "rk-admin-purchase")).post(setups(workspaceId))
+            .then().statusCode(409)
+        authed(admin).body(setup("REPLACE", "rk-admin-replace")).post(setups(workspaceId))
+            .then().statusCode(201)
+        assertThat(setups.findInProgressBySubscriptionId(subscriptionIdOf(workspaceId))?.purpose)
+            .isEqualTo(SetupPurpose.REPLACE)
+    }
+
+    private fun subscriptionIdOf(workspaceId: String): String =
+        requireNotNull(requireNotNull(subscriptions.findByWorkspaceId(workspaceId)).id)
+
+    private fun setups(workspaceId: String) = "/v1/workspaces/$workspaceId/billing/setups"
+
+    private fun setup(purpose: String, requestKey: String) =
+        purchase() + mapOf("purpose" to purpose, "requestKey" to requestKey)
 
     private fun assertSetupNotFound(team: BillingScenario.Team, userId: String, setupId: String) {
         val user = requireNotNull(users.findById(userId))

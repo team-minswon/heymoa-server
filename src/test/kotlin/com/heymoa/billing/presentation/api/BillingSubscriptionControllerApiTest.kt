@@ -12,6 +12,7 @@ import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.DeleteWorkspaceService
 import io.restassured.RestAssured.given
+import io.restassured.response.Response
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.equalTo
@@ -146,6 +147,54 @@ class BillingSubscriptionControllerApiTest(
             assertThat(requireNotNull(methods.findById(it)).keyDeletionRequestedAt).isNull()
         }
     }
+
+    /**
+     * V04 25번 역할 행렬. 구독 명령(해지·재개·카드 삭제)과 공간 결제 조회(상세·내역)를 역할마다 실제 보안 체인과 DB 로 부른다. 비멤버 404·멤버
+     * 403 이고 그 시도는 구독을 바꾸지 않는다. ADMIN 은 결제자가 아니어도 업무 판정까지 간다. 역할은 ADMIN·MEMBER 뿐이다 — 보기 전용 역할은
+     * 없고, 임시 참여자(`WorkspaceGuest`)는 로그인 주체가 아니라 공간 안의 이름 행이라 이 API 를 부를 수 없다.
+     */
+    @Test
+    fun `구독 명령과 공간 결제 조회는 비멤버 404, 멤버 403 이고 결제자가 아닌 ADMIN 도 업무 판정까지 간다`() {
+        val team = scenario.team(admins = 2)
+        val paymentId = purchased(team)
+        val outsider = scenario.team().adminId
+        val methodId = activeMethodId(team)
+        val before = version(team)
+        val calls: List<(String) -> Response> = listOf(
+            { u -> authed(u).body(change("cancel-$u", before)).post(cancel(team)) },
+            { u -> authed(u).body(change("resume-$u", before)).post(resume(team)) },
+            { u -> authed(u).delete(method(team, methodId)) },
+            { u -> authed(u).get(payment(team, paymentId)) },
+            { u -> authed(u).get(payments(team)) },
+        )
+
+        calls.forEach { call ->
+            call(outsider).then().statusCode(404).body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
+            call(team.memberId).then().statusCode(403).body("error.code", equalTo("WORKSPACE_ACCESS_DENIED"))
+        }
+        assertThat(version(team)).isEqualTo(before)
+        assertThat(requireNotNull(methods.findById(methodId)).keyDeletionRequestedAt).isNull()
+
+        val admin = team.adminIds[1]
+        authed(admin).get(payments(team)).then().statusCode(200)
+        authed(admin).get(payment(team, paymentId)).then().statusCode(200)
+        authed(admin).delete(method(team, methodId)).then().statusCode(409)
+            .body("error.code", equalTo("BILLING_METHOD_IN_USE"))
+        authed(admin).body(change("cancel-admin", before)).post(cancel(team)).then().statusCode(200)
+            .body("data.cancelAtPeriodEnd", equalTo(true))
+        authed(admin).body(change("resume-admin", version(team))).post(resume(team)).then().statusCode(200)
+            .body("data.cancelAtPeriodEnd", equalTo(false))
+    }
+
+    private fun version(team: BillingScenario.Team) =
+        requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).version
+
+    private fun change(requestKey: String, version: Long) = mapOf(
+        "requestKey" to requestKey,
+        "expectedVersion" to version,
+    )
+
+    private fun resume(team: BillingScenario.Team) = "/v1/workspaces/${team.workspaceId}/billing/subscription/resume"
 
     private fun activeMethodId(team: BillingScenario.Team): String {
         val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
