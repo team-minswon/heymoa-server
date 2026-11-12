@@ -7,8 +7,10 @@ import com.heymoa.transcription.domain.SessionAudioBuffer
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.springframework.dao.DataIntegrityViolationException
 import java.security.MessageDigest
 import java.util.Collections
@@ -335,6 +337,34 @@ class AudioIngestHandlerTest :
                 second.join()
 
                 secondReturned shouldBe true
+            }
+        }
+
+        describe("닫힌 세션의 재봉인이 실패하면") {
+            it("다음 비우기 때 같은 구간으로 다시 시도하고, 성공하면 더 부르지 않는다") {
+                var calls = 0
+                val lifecycle = mockk<TranscriptionSessionLifecycleHandler> {
+                    every { resealClosed(sessionId, 3, 32) } answers {
+                        if (calls++ == 0) throw IllegalStateException("잠금 시간 초과")
+                    }
+                }
+                val handler = AudioIngestHandler(
+                    FakeStore(),
+                    FakeRepository(),
+                    sessions,
+                    lifecycle,
+                    mockk(),
+                    TranscriptionMetrics(),
+                )
+                handler.put(noteId, sessionId, 0, pending())
+
+                handler.retryPendingRows()
+                // 행은 이미 남아 줄이 비었다 — 기억해 둔 실패만 다시 시도한다
+                handler.retryPendingRows()
+                handler.retryPendingRows()
+
+                verify(exactly = 2) { lifecycle.resealClosed(sessionId, 3, 32) }
+                confirmVerified(lifecycle)
             }
         }
 
