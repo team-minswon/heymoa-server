@@ -2,7 +2,6 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.shared.infra.BillingCollectionProperties
-import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionSynchronizationManager
@@ -24,7 +23,7 @@ class CollectTransactionsService(
     private val ports: List<BillingTransactionListPort>,
     private val repository: TransactionCollectionRepository,
     private val properties: BillingCollectionProperties,
-    private val billing: BillingProperties,
+    private val gate: BillingWorkerGate,
     private val transactionTemplate: TransactionTemplate,
     private val clock: Clock,
 ) {
@@ -32,8 +31,8 @@ class CollectTransactionsService(
 
     operator fun invoke(clock: Clock = this.clock): Int {
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "거래 수집은 트랜잭션 밖에서 불러야 합니다" }
-        // 목록이 비면 결제 기능이 꺼져 있다(운영 기본값). SQL 없이 끝낸다
-        if (billing.enforcedWorkspaceIds.isEmpty()) return 0
+        // 목록도 결제 행도 없으면(운영 기본값) 존재 확인 한 번으로 끝낸다
+        if (!gate.isOpen()) return 0
         return repository.findPaymentScopes().sumOf { scope ->
             val port =
                 ports.firstOrNull { it.provider == scope.provider && it.merchantScope == scope } ?: return@sumOf 0

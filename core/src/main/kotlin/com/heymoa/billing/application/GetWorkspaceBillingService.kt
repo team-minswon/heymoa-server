@@ -22,7 +22,8 @@ import java.time.Clock
 import java.time.Instant
 
 /**
- * 공간 요금제 조회(멤버 누구나). 집행 대상이 아니면 `enforced=false` 만 준다. root 가 없으면 FREE 로 답하고 **만들지 않는다**.
+ * 공간 요금제 조회(멤버 누구나). 결제 화면을 보여 줄 공간(집행 대상이거나 계약이 붙은 root — 구매를 시작한 적이 있다)이 아니면
+ * `enforced=false` 만 준다. 목록에서 뺀 유료 공간도 조회·해지·재개가 되도록 전체를 주되, 새 구매(`START_PURCHASE`)는 집행 대상에만 준다. root 가 없으면 FREE 로 답하고 **만들지 않는다**.
  * 진행 중 등록은 내 것이면 id 를, 남의 것이면 「팀의 구독 처리 중」 사실만 준다. 청구 상세(수단 표시값·최신 시도·버전)는 ADMIN 만이다.
  */
 @Service
@@ -43,10 +44,11 @@ class GetWorkspaceBillingService(
     @Transactional(readOnly = true)
     operator fun invoke(workspaceId: String, userId: String): WorkspaceBillingResult {
         val member = access.requireMember(workspaceId, userId)
-        if (!properties.enforces(workspaceId)) return WorkspaceBillingResult(workspaceId, enforced = false)
+        val purchasable = properties.enforces(workspaceId)
+        val root = subscriptions.findByWorkspaceId(workspaceId)
+        if (!purchasable && root?.activeContractId == null) return WorkspaceBillingResult(workspaceId, enforced = false)
         val isAdmin = member.role == WorkspaceMemberRole.ADMIN
         val now = clock.instant()
-        val root = subscriptions.findByWorkspaceId(workspaceId)
         val subscriptionId = root?.id
         val contract = root?.activeContractId?.let(contracts::findById)
         // 계약 전에는 새 계약이 받을 상점(기본 PG 어댑터의 scope)으로 안내한다
@@ -91,7 +93,9 @@ class GetWorkspaceBillingService(
                     }
 
                     else -> {
-                        if (paid == null && (status == SubscriptionStatus.FREE || status == SubscriptionStatus.ENDED)) {
+                        if (purchasable && paid == null &&
+                            (status == SubscriptionStatus.FREE || status == SubscriptionStatus.ENDED)
+                        ) {
                             add(BillingAction.START_PURCHASE)
                         }
                         addAll(afterPurchaseActions(root, method, now))

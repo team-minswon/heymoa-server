@@ -1,7 +1,6 @@
 package com.heymoa.billing.application
 
 import com.heymoa.shared.infra.BillingCollectionProperties
-import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionSynchronizationManager
@@ -19,15 +18,15 @@ class RunTransactionCollectionTickService(
     private val classify: ClassifyRemoteTransactionsHandler,
     private val apply: ApplyRemoteTransactionsHandler,
     private val properties: BillingCollectionProperties,
-    private val billing: BillingProperties,
+    private val gate: BillingWorkerGate,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     operator fun invoke(clock: Clock = this.clock): Int {
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "거래 수집 tick 은 트랜잭션 밖에서 불러야 합니다" }
-        // 목록이 비면 결제 기능이 꺼져 있다(운영 기본값). SQL 없이 끝낸다
-        if (billing.enforcedWorkspaceIds.isEmpty()) return 0
+        // 목록도 결제 행도 없으면(운영 기본값) 존재 확인 한 번으로 끝낸다
+        if (!gate.isOpen()) return 0
         if (!repository.hasWork(clock.instant())) return 0
         val classified = classify.classifyReceived(properties.classifyBatchSize, clock)
         val applied = apply.applyDue(clock)

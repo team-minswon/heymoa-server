@@ -69,6 +69,8 @@ class SubscriptionRepositoryImpl(private val jpa: SubscriptionJpaRepository, pri
 
     override fun findRenewalDueIds(now: Instant, policyVersion: String, limit: Int): List<String> =
         jpa.findRenewalDueIds(now, policyVersion, limit)
+
+    override fun existsAny(): Boolean = jpa.existsAnyRoot()
 }
 
 @Repository

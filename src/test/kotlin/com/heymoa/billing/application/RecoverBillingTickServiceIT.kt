@@ -187,6 +187,27 @@ class RecoverBillingTickServiceIT(
     }
 
     @Test
+    fun `집행 목록을 통째로 비워도 이미 보낸 승인은 조회로 확정한다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.LOSE_RESPONSE)
+        scenario.completed(team)
+        val start = Instant.now()
+        runBillingTickService(start)
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
+        val saved = enforced.ids.toSet()
+        enforced.ids.clear()
+        try {
+            recoverBillingTickService(start + Duration.ofMinutes(5))
+        } finally {
+            enforced.ids += saved
+        }
+
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+        assertThat(count("billing_entitlement_grants")).isEqualTo(1)
+    }
+
+    @Test
     fun `집행 목록에서 빠진 공간이라도 조회 NotFound 면 기한 안에서 같은 키로 다시 보내 확정한다`() {
         val team = scenario.team()
         enforced.enforce(OTHER_WORKSPACE_ID)

@@ -203,6 +203,22 @@ class RunBillingRenewalTickServiceIT(
         assertThat(cycles.findOpenBySubscriptionId(requireNotNull(root.id))?.kind).isEqualTo(CycleKind.RENEWAL)
     }
 
+    /** 목록을 통째로 비워도 결제 행이 있으면 worker 가 돈다 — 목록은 새 구매를 시작할 수 있는가만 가른다. */
+    @Test
+    fun `집행 목록을 통째로 비워도 이미 시작한 구독은 기간이 끝나면 갱신을 연다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val saved = enforced.ids.toSet()
+        enforced.ids.clear()
+        try {
+            assertThat(runBillingRenewalTickService(requireNotNull(root.currentPeriod).end)).isEqualTo(1)
+        } finally {
+            enforced.ids += saved
+        }
+
+        assertThat(cycles.findOpenBySubscriptionId(requireNotNull(root.id))?.kind).isEqualTo(CycleKind.RENEWAL)
+    }
+
     @Test
     fun `담당자가 나간 구독은 기간 끝에 청구 없이 끝난다`() {
         val team = scenario.team(admins = 2)

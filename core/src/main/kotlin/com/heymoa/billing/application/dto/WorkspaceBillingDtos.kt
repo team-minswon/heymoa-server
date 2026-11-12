@@ -14,7 +14,8 @@ import com.heymoa.billing.domain.TestPaymentNotice
 import java.time.Instant
 
 /**
- * 공간 요금제 조회. 집행 대상이 아니면 [enforced]=false 와 공간 id 만 있다. 청구 상세([detail])는 ADMIN 에게만 있다.
+ * 공간 요금제 조회. [enforced] 는 「결제 화면을 보여 주는가」다 — 집행 대상이거나 계약이 붙은 root 가 있으면(구매를 시작한 적이 있으면) true.
+ * false 면 공간 id 만 있다. 새 구매 action 은 집행 대상일 때만 나온다. 청구 상세([detail])는 ADMIN 에게만 있다.
  * root 가 없으면 FREE 로 답하고 조회가 root 를 만들지 않는다.
  */
 data class WorkspaceBillingResult(

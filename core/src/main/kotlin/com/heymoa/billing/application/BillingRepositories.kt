@@ -23,7 +23,7 @@ import java.time.Instant
  * - `…ForUpdate` 는 **잠근 뒤의 DB 상태**를 돌려준다. 같은 TX 가 잠그기 전에 같은 행을 읽었어도 그 스냅샷이 아니다.
  *   잠그기 전에 root 를 찾을 때는 엔티티를 올리지 않는 식별자 조회(`findRefById`·`findSubscriptionIdById`)를 쓴다.
  * - `claim*` 은 그 자체가 짧은 claim TX 다(`FOR UPDATE SKIP LOCKED` 로 집고 세대를 올리고 리스를 건 뒤 커밋). 외부 호출은 그 뒤에 한다.
- *   집행 목록(`billing.enforced-workspace-ids`)을 보지 않는다 — 목록은 새로 시작할 수 있는가만 가르고, 이미 생긴 행은 끝까지 처리한다.
+ *   집행 목록(`billing.enforced-workspace-ids`)을 보지 않는다 — 목록은 새 구매를 시작할 수 있는가만 가르고, 이미 생긴 행은 끝까지 처리한다.
  */
 
 /** 승인 시도가 속한 root·cycle. 결과 TX 가 잠그기 전에 읽는 값이라 엔티티가 아니다. */
@@ -47,6 +47,9 @@ interface SubscriptionRepository {
      * [policyVersion] 은 지금 상품 버전이다(다르면 끝낼 행이라 미정산이 있어도 넣는다). 처리는 root 마다 잠그고 다시 본다.
      */
     fun findRenewalDueIds(now: Instant, policyVersion: String, limit: Int): List<String>
+
+    /** 결제 root 행이 하나라도 있는가([BillingWorkerGate]). */
+    fun existsAny(): Boolean
 }
 
 interface ContractRepository {

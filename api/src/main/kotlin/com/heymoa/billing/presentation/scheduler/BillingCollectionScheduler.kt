@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component
 
 /**
  * 거래 대사의 시계(APP-1561). 수집은 `billing.collection.interval`(하루)마다 — 기동 뒤 첫 회는 `initial-delay` 뒤 — 최근 기간을 통째로 읽고,
- * 분류·적용은 `billing.collection.apply-interval` 마다 돈다. 집행 목록이 비면(운영 기본값) 둘 다 SQL 없이 끝난다.
+ * 분류·적용은 `billing.collection.apply-interval` 마다 돈다. 집행 목록도 결제 행도 없으면(운영 기본값) 둘 다 존재 확인 한 번으로 끝난다.
  */
 @Component
 class BillingCollectionScheduler(

@@ -19,7 +19,8 @@ import java.security.MessageDigest
 /**
  * 결제 명령들이 공유하는 앞부분 — 잠금 순서(contract.md 「잠금 순서」)와 requestKey 멱등 기록.
  *
- * 명령 TX 는 **workspace 행 → ADMIN 확인 → 집행 대상 확인 → root `FOR UPDATE`** 순서로 잠근다. workspace 잠금이 같은 공간의 명령과
+ * 명령 TX 는 **workspace 행 → ADMIN 확인 → root `FOR UPDATE`** 순서로 잠근다. 집행 목록은 새 구매 시작([requireEnforced])만 본다 —
+ * 해지·재개·카드 변경·등록 완료와 취소·카드 삭제는 목록에서 뺀 공간도 받는다(대상 행이 없으면 각자의 상태 오류). workspace 잠금이 같은 공간의 명령과
  * 멤버십 변경(나가기·강등·삭제)을 한 줄로 세우므로, 그 뒤의 root 생성·진행 중 등록 확인은 경합 없이 본다.
  */
 @Component
@@ -34,13 +35,17 @@ class BillingCommandHandler(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** workspace 를 잠그고 지금 ADMIN 이며 집행 대상인지 본다. root 는 아직 잠그지 않는다. */
+    /** workspace 를 잠그고 지금 ADMIN 인지 본다. root 는 아직 잠그지 않는다. 집행 여부는 보지 않는다. */
     @Transactional(propagation = Propagation.MANDATORY)
     fun lockAsAdmin(workspaceId: String, userId: String): Workspace {
         val workspace = workspaceMemberChangeHandler.lock(workspaceId)
         workspaceAccessHandler.requireAdmin(workspaceId, userId)
-        if (!properties.enforces(workspaceId)) throw BillingNotAvailableException()
         return workspace
+    }
+
+    /** 새 구매를 시작할 수 있는 공간인가(`billing.enforced-workspace-ids`). 아니면 403 `BILLING_NOT_AVAILABLE`. */
+    fun requireEnforced(workspaceId: String) {
+        if (!properties.enforces(workspaceId)) throw BillingNotAvailableException()
     }
 
     /** [lockAsAdmin] 뒤에 root 를 잠근다. 없으면 null — 조회·취소는 root 를 만들지 않는다. */

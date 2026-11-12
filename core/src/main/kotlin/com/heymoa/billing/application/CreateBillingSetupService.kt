@@ -45,6 +45,8 @@ class CreateBillingSetupService(
     @Transactional
     operator fun invoke(command: CreateBillingSetupCommand): BillingSetupCreated {
         val workspace = commandHandler.lockAsAdmin(command.workspaceId, command.userId)
+        // 집행 목록은 새 구매만 막는다. 카드 변경(REPLACE)은 목록에서 뺀 유료 공간도 받는다
+        if (command.purpose == SetupPurpose.PURCHASE) commandHandler.requireEnforced(command.workspaceId)
         val root = commandHandler.lockOrOpenRoot(workspace)
         val subscriptionId = requireNotNull(root.id)
         val now = clock.instant()

@@ -25,7 +25,7 @@ import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.shared.domain.BillingProvider
 import java.time.Instant
 
-/** 공간 요금제. 집행 대상이 아니면 [enforced]=false 와 [workspaceId] 만 채워진다. [detail] 은 ADMIN 에게만 있다. */
+/** 공간 요금제. [enforced] 는 결제 화면을 보여 주는가(집행 대상이거나 구매를 시작한 적이 있다)이고, false 면 [workspaceId] 만 채워진다. [detail] 은 ADMIN 에게만 있다. */
 data class WorkspaceBillingResponse(
     val workspaceId: String,
     val enforced: Boolean,

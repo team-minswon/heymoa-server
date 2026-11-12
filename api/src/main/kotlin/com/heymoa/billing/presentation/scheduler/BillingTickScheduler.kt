@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component
 
 /**
  * 결제 worker 의 시계(contract.md 「worker」). 발급·승인을 실행하는 손은 이 tick 들뿐이다 — 조회·complete 재호출은 실행을 트리거하지 않는다.
- * 집행 목록이 비면(운영 기본값) 각 tick 이 SQL 없이 0건으로 끝난다. 간격은 `billing.tick.*`.
+ * 집행 목록도 결제 행도 없으면(운영 기본값) 각 tick 이 존재 확인 한 번으로 0건으로 끝난다. 간격은 `billing.tick.*`.
  */
 @Component
 class BillingTickScheduler(

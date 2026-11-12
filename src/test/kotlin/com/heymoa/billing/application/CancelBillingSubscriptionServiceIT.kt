@@ -3,12 +3,15 @@ package com.heymoa.billing.application
 import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
 import com.heymoa.billing.application.exception.BillingInProgressException
+import com.heymoa.billing.application.exception.BillingNotAvailableException
 import com.heymoa.billing.application.exception.BillingStateChangedException
+import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
+import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.workspace.application.ChangeWorkspaceMemberRoleService
 import com.heymoa.workspace.application.LeaveWorkspaceService
@@ -34,6 +37,7 @@ class CancelBillingSubscriptionServiceIT(
     private val subscriptions: SubscriptionRepository,
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
+    private val enforced: EnforcedBillingWorkspaces,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @BeforeEach
@@ -172,6 +176,30 @@ class CancelBillingSubscriptionServiceIT(
         assertThatThrownBy { resumeBillingSubscriptionService(command(team, root, "resume-1", canceled.version)) }
             .isInstanceOf(BillingInProgressException::class.java)
         assertThat(current(root).cancelAtPeriodEnd).isTrue()
+    }
+
+    /** 집행 목록은 새 구매를 시작할 수 있는가만 가른다. 목록에서 뺀 유료 공간의 고객은 조회·해지·재개·카드 변경을 그대로 한다. */
+    @Test
+    fun `집행 목록에서 뺀 유료 공간도 조회·해지·재개·카드 변경은 되고 새 구매만 BILLING_NOT_AVAILABLE 이다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        enforced.release(team.workspaceId)
+        try {
+            val billing = getWorkspaceBillingService(team.workspaceId, team.adminId)
+            assertThat(billing.enforced).isTrue()
+            assertThat(billing.status).isEqualTo(SubscriptionStatus.ACTIVE)
+            assertThat(billing.allowedActions).contains(BillingAction.CANCEL_SUBSCRIPTION, BillingAction.CHANGE_CARD)
+
+            val canceled = cancelBillingSubscriptionService(command(team, root, "cancel-1"))
+            assertThat(canceled.cancelAtPeriodEnd).isTrue()
+            val resumed = resumeBillingSubscriptionService(command(team, root, "resume-1", canceled.version))
+            assertThat(resumed.cancelAtPeriodEnd).isFalse()
+            assertThat(scenario.create(team, purpose = SetupPurpose.REPLACE).purpose).isEqualTo(SetupPurpose.REPLACE)
+
+            assertThatThrownBy { scenario.create(team) }.isInstanceOf(BillingNotAvailableException::class.java)
+        } finally {
+            enforced.enforce(team.workspaceId)
+        }
     }
 
     private fun assertHaltedAndNotResumable(team: BillingScenario.Team, root: Subscription) {

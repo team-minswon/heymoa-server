@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference
  * 의 주석에 있다. 태그는 결과·종류·tick 이름뿐이다 — 공간·시도 id·금액은 싣지 않는다.
  *
  * 게이지는 복구 tick 의 결제 이상 감시([WatchBillingHandler])가 센 값을 [watched] 로 갈아 끼운 것을 읽는다. 내보내기 스레드는 DB 를 부르지
- * 않고, 집행 목록이 비면(운영 기본) 감시가 돌지 않으니 0 그대로다.
+ * 않고, 집행 목록도 결제 행도 없으면(운영 기본) 감시가 돌지 않으니 0 그대로다.
  */
 @Component
 class BillingMetrics(private val clock: Clock) {

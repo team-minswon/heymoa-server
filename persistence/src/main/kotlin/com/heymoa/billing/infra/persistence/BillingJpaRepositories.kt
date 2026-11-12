@@ -21,6 +21,9 @@ import java.time.Instant
 interface SubscriptionJpaRepository : JpaRepository<SubscriptionEntity, String> {
     fun findByWorkspaceId(workspaceId: String): SubscriptionEntity?
 
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM billing_subscriptions)", nativeQuery = true)
+    fun existsAnyRoot(): Boolean
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from SubscriptionEntity s where s.workspaceId = :workspaceId")
     fun findByWorkspaceIdForUpdate(@Param("workspaceId") workspaceId: String): SubscriptionEntity?
