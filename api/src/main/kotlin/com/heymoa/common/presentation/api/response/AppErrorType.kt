@@ -362,6 +362,11 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
     ),
     BILLING_SETUP_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록을 찾을 수 없습니다.", "We couldn't find this card registration."),
     BILLING_PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "결제를 찾을 수 없습니다.", "We couldn't find this payment."),
+    BILLING_PAYMENT_METHOD_NOT_FOUND(
+        HttpStatus.NOT_FOUND,
+        "결제 수단을 찾을 수 없습니다.",
+        "We couldn't find this payment method.",
+    ),
 
     // 살아 있는 구독의 유일한 카드는 지우지 않는다(APP-1559). 화면은 해지 예약·카드 교체를 안내한다
     BILLING_METHOD_IN_USE(

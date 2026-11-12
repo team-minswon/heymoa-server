@@ -130,7 +130,7 @@ class BillingSubscriptionControllerApiTest(
     }
 
     @Test
-    fun `카드 삭제는 멤버에게 403 이고 다른 공간의 카드 id 는 409 이며 그 카드는 그대로다`() {
+    fun `카드 삭제는 멤버에게 403 이고 다른 공간의 카드 id 는 404 이며 그 카드는 그대로다`() {
         val team = scenario.team()
         purchased(team)
         val outsider = scenario.team()
@@ -140,9 +140,9 @@ class BillingSubscriptionControllerApiTest(
 
         authed(team.memberId).delete(method(team, mine)).then().statusCode(403)
             .body("error.code", equalTo("WORKSPACE_ACCESS_DENIED"))
-        // 살아 있는 구독의 카드라 이 공간의 root 로 보면 IN_USE 이다 — 코드가 STATE_CHANGED 인 것은 root 일치에서 막혔기 때문이다
-        authed(team.adminId).delete(method(team, theirs)).then().statusCode(409)
-            .body("error.code", equalTo("BILLING_STATE_CHANGED"))
+        // 살아 있는 구독의 카드라 이 공간의 root 로 보면 IN_USE 이다 — 코드가 NOT_FOUND 인 것은 root 일치에서 막혔기 때문이다
+        authed(team.adminId).delete(method(team, theirs)).then().statusCode(404)
+            .body("error.code", equalTo("BILLING_PAYMENT_METHOD_NOT_FOUND"))
         listOf(mine, theirs).forEach {
             assertThat(requireNotNull(methods.findById(it)).keyDeletionRequestedAt).isNull()
         }

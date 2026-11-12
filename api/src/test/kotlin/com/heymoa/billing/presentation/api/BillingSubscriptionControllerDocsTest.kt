@@ -16,6 +16,7 @@ import com.heymoa.billing.application.dto.DeleteBillingPaymentMethodCommand
 import com.heymoa.billing.application.dto.WorkspaceBillingPayment
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingMethodInUseException
+import com.heymoa.billing.application.exception.BillingPaymentMethodNotFoundException
 import com.heymoa.billing.application.exception.BillingPaymentNotFoundException
 import com.heymoa.billing.application.exception.BillingRequestKeyConflictException
 import com.heymoa.billing.application.exception.BillingStateChangedException
@@ -295,6 +296,12 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `살아 있는 구독의 카드는 삭제할 수 없다`() {
         methodFails(BillingMethodInUseException(), 409)
+    }
+
+    @Test
+    @WithMockMember
+    fun `이 공간의 카드가 아니면 없는 카드다`() {
+        methodFails(BillingPaymentMethodNotFoundException(), 404)
     }
 
     @Test
@@ -607,7 +614,8 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         )
         val DELETE_METHOD = Operation(
             "결제 수단 삭제",
-            "ADMIN 이 카드를 지운다. 구독이 없거나 해지 예약 중일 때만이고, 살아 있는 구독의 카드는 409 BILLING_METHOD_IN_USE. " +
+            "ADMIN 이 카드를 지운다. 구독이 없거나 해지 예약 중일 때만이고, 살아 있는 구독의 카드는 409 BILLING_METHOD_IN_USE, " +
+                "이 공간의 카드가 아니면 404 BILLING_PAYMENT_METHOD_NOT_FOUND. " +
                 "PG 의 빌링키 삭제는 서버가 미정산 거래가 끝난 뒤 한다. 결제·환불 기록은 지우지 않는다.",
         )
     }
