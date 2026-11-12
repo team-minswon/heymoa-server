@@ -23,6 +23,7 @@ class GetRecordingUsageService(
     private val subscriptions: SubscriptionRepository,
     private val grants: EntitlementGrantRepository,
     private val usage: RecordingUsageRepository,
+    private val renewals: RenewSubscriptionHandler,
     private val properties: BillingProperties,
     private val clock: Clock,
 ) {
@@ -31,12 +32,25 @@ class GetRecordingUsageService(
         access.requireMember(workspaceId, userId)
         if (!properties.enforces(workspaceId)) return RecordingUsageResult(workspaceId, enforced = false)
         val now = clock.instant()
-        val effective = subscriptions.findByWorkspaceId(workspaceId)?.id?.let {
-            grants.findEffective(it, now)
-        }.orEmpty()
-        val grant = effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }
+        val root = subscriptions.findByWorkspaceId(workspaceId)
+        val effective = root?.id?.let { grants.findEffective(it, now) }.orEmpty()
+        val paid = effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }
             ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.RENEWAL_PENDING }
-            ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.FREE }
+        // 기간 끝과 갱신 tick 사이의 틈은 갱신 대기 기간이다 — 아직 회차·잔고 행이 없어 무제한·사용 0 으로 답한다
+        if (paid == null && root != null && renewals.awaitsOpening(root, now)) {
+            return RecordingUsageResult(
+                workspaceId = workspaceId,
+                enforced = true,
+                kind = UsagePeriodKind.PAID,
+                period = root.nextPeriod(),
+                unlimited = true,
+                allowanceSamples = null,
+                usedSamples = 0,
+                recordingInProgress = usage.countOpenRecordingsByWorkspaceId(workspaceId) > 0,
+                remainingSamples = null,
+            )
+        }
+        val grant = paid ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.FREE }
         val period = grant?.id?.let(usage::findPeriodByGrantId)
         val allowance = if (grant != null) {
             grant.recordingAllowanceSamples()

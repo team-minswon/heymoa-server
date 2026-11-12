@@ -28,6 +28,7 @@ class RecordingUsageHandler(
     private val subscriptions: SubscriptionRepository,
     private val grants: EntitlementGrantRepository,
     private val commandHandler: BillingCommandHandler,
+    private val renewals: RenewSubscriptionHandler,
     private val workspaceMemberChangeHandler: WorkspaceMemberChangeHandler,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
@@ -37,8 +38,12 @@ class RecordingUsageHandler(
     override fun prepare(workspaceId: String, at: Instant): RecordingUsageTarget? {
         if (!properties.enforces(workspaceId)) return null
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "사용량 준비는 트랜잭션 밖에서 부릅니다" }
-        val subscriptionId = requireNotNull((subscriptions.findByWorkspaceId(workspaceId) ?: openRoot(workspaceId)).id)
-        val grant = effectiveGrant(subscriptionId, at)
+        val root = subscriptions.findByWorkspaceId(workspaceId) ?: openRoot(workspaceId)
+        val subscriptionId = requireNotNull(root.id)
+        val effective = effectiveGrant(subscriptionId, at)
+        // 유료 기간 끝과 갱신 tick 사이에 시작하면 갱신 회차를 그 자리에서 열어 갱신 대기 기간에 귀속한다(Free 로 새지 않게)
+        val renewed = effective?.sourceKind?.paidLike != true && openRenewalInGap(root, at)
+        val grant = (if (renewed) effectiveGrant(subscriptionId, at) else effective)
             ?: inTx { usage.insertFreeGrantIfAbsent(freeGrant(subscriptionId, at)) }
         val grantId = requireNotNull(grant.id)
         val period = usage.findPeriodByGrantId(grantId) ?: inTx {
@@ -105,6 +110,10 @@ class RecordingUsageHandler(
     /** 결제 명령과 같은 잠금(workspace → root)으로 root 를 연다. 구매 시작과 겹쳐도 workspace 잠금이 한 줄로 세운다. */
     private fun openRoot(workspaceId: String): Subscription =
         inTx { commandHandler.lockOrOpenRoot(workspaceMemberChangeHandler.lock(workspaceId)) }
+
+    /** 갱신 tick 과 같은 처리기로 회차를 연다(PG 호출 없음, 한 짧은 TX). 해지 예약·수단 없음이면 열지 않아 Free 다. */
+    private fun openRenewalInGap(root: Subscription, at: Instant): Boolean =
+        renewals.awaitsOpening(root, at) && renewals.renew(requireNotNull(root.id), at)
 
     private fun freeGrant(subscriptionId: String, at: Instant): EntitlementGrant {
         val (month, period) = FreeMonth.of(at)

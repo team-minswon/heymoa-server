@@ -85,6 +85,20 @@ class RenewSubscriptionHandler(
     } ?: false
 
     /**
+     * 유료 기간이 막 끝났고([BillingProperties.renewalGap] 안) 갱신 회차는 아직 없지만 [renew] 가 회차를 열 구독인가 — 해지 예약·청구 중단·
+     * 상품 버전 변경이 아니고, 같은 계약의 살아 있는 수단이 있고, 정해지지 않은 거래가 없다. 읽는 쪽은 이 틈을 갱신 대기(Pro)와 같게 보고,
+     * 녹음 시작은 [renew] 를 그 자리에서 불러 회차를 연다. 틈이 지나도록 회차가 안 열리면 Free 다(돈을 받지 않은 권한은 끝이 있다).
+     */
+    fun awaitsOpening(root: Subscription, now: Instant): Boolean {
+        val end = root.currentPeriod?.end ?: return false
+        val subscriptionId = requireNotNull(root.id)
+        return root.renewalDueAt(now) && now < end + properties.renewalGap &&
+            renewalEndReason(root, properties) == null &&
+            methods.findActiveBySubscriptionId(subscriptionId)?.contractId == root.activeContractId &&
+            !attempts.existsUnsettledBySubscriptionId(subscriptionId)
+    }
+
+    /**
      * 갱신을 연 뒤 청구가 중단돼(담당자 이탈·강등·공간 삭제) 시도가 보내지지 않고 닫혔다. PG 거절이 아니라 미납(UNPAID)이 아니므로,
      * 그 cycle 을 ABANDONED 로 닫고 결과 대기 지급을 거둔 뒤 해지 예약과 같은 기간 끝 종료로 수렴한다. 결과가 정해지지 않은 시도·수동 확인이
      * 있으면 그 결과를 기다린다(늦게 온 승인은 닫힌 cycle 이라 보상 환불로 간다).

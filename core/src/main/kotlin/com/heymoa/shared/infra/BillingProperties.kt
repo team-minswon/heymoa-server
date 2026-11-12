@@ -31,6 +31,11 @@ data class BillingProperties(
     /** tick 하나가 집는 행 수 상한. */
     val claimBatchSize: Int = 10,
     val tick: Tick = Tick(),
+    /**
+     * 유료 기간이 끝난 뒤 갱신 tick 이 갱신 회차를 열기 전의 틈을 갱신 대기와 같게 보는 시간. 이보다 오래 회차가 안 열리면(tick 이 멈춤)
+     * Free 로 보인다 — 돈을 받지 않은 권한은 끝이 정해져 있다. 갱신 tick 간격보다 짧으면 평소 틈이 Free 로 새어 기동을 거절한다.
+     */
+    val renewalGap: Duration = Duration.ofMinutes(5),
     val fake: Fake = Fake(),
     val watch: Watch = Watch(),
     /**
@@ -42,6 +47,7 @@ data class BillingProperties(
     init {
         require(claimBatchSize > 0 && recoveryClaimLimit > 0) { "billing.claim-batch-size 는 양수여야 합니다: $claimBatchSize" }
         require(!lease.isNegative && !lease.isZero && !setupTtl.isNegative && !setupTtl.isZero)
+        require(renewalGap >= tick.renewInterval) { "billing.renewal-gap 은 갱신 tick 간격 이상이어야 합니다" }
         require(ALL_WORKSPACES !in enforcedWorkspaceIds || enforcedWorkspaceIds.size == 1) {
             "billing.enforced-workspace-ids 는 `*` 하나이거나 공간 id 목록이어야 합니다(섞을 수 없습니다)"
         }

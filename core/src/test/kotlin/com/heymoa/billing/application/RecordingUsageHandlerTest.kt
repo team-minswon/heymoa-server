@@ -18,6 +18,7 @@ class RecordingUsageHandlerTest :
             grants,
             mockk(),
             mockk(),
+            mockk(),
             BillingProperties(),
             mockk(),
         )

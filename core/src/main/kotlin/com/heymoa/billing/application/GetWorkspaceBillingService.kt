@@ -40,6 +40,7 @@ class GetWorkspaceBillingService(
     private val grants: EntitlementGrantRepository,
     private val registry: BillingProviderRegistry,
     private val refunds: RefundRepository,
+    private val renewals: RenewSubscriptionHandler,
     private val properties: BillingProperties,
     private val clock: Clock,
 ) {
@@ -60,6 +61,8 @@ class GetWorkspaceBillingService(
         // 결과 대기 지급(RENEWAL_PENDING — 갱신 승인 결과를 기다리는 동안)도 유료 권한이다. 승인된 PAID 가 있으면 그것을 먼저 보인다
         val paid = effective.firstOrNull { it.sourceKind == GrantSourceKind.PAID }
             ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.RENEWAL_PENDING }
+        // 기간 끝과 갱신 tick 사이의 틈도 갱신 대기다(녹음 시작이 그 자리에서 회차를 연다)
+        val gapPeriod = root?.takeIf { paid == null && renewals.awaitsOpening(it, now) }?.nextPeriod()
         val setup = subscriptionId?.let(setups::findInProgressBySubscriptionId)
         val openCycle = subscriptionId?.let(cycles::findOpenBySubscriptionId)
         val latest = openCycle?.id?.let(attempts::findAllByCycleId)?.lastOrNull()
@@ -128,6 +131,13 @@ class GetWorkspaceBillingService(
                     root?.planCode ?: properties.plan.code,
                     it.recordingAllowanceMs?.div(MS_PER_MINUTE),
                     BillingPeriod(it.startsAt, it.endsAt),
+                )
+            } ?: gapPeriod?.let {
+                BillingEntitlementView(
+                    GrantSourceKind.RENEWAL_PENDING,
+                    root?.planCode ?: properties.plan.code,
+                    null,
+                    it,
                 )
             } ?: BillingEntitlementView(
                 GrantSourceKind.FREE,

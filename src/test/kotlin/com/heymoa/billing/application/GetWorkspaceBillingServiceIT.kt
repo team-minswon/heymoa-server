@@ -3,11 +3,13 @@ package com.heymoa.billing.application
 import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.ScriptedBillingProvider
+import com.heymoa.support.billing.endPaidPeriod
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationByTokenService
@@ -33,6 +35,9 @@ class GetWorkspaceBillingServiceIT(
     private val fixtures: Fixtures,
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
+    private val runBillingTickService: RunBillingTickService,
+    private val subscriptions: SubscriptionRepository,
+    private val properties: BillingProperties,
     private val recordingSender: RecordingInvitationEmailSender,
     private val outboxDrain: OutboxDrain,
     private val jdbcTemplate: JdbcTemplate,
@@ -71,6 +76,39 @@ class GetWorkspaceBillingServiceIT(
         assertThat(member.allowedActions).isEmpty()
         assertThat(member.detail).isNull()
         assertThat(count("billing_subscriptions")).isZero()
+    }
+
+    /**
+     * V04 5번. 기간이 끝났는데 갱신 tick 이 아직 회차를 열지 않은 틈에도 갱신 대기(Pro)로 보인다. 틈(`billing.renewal-gap`)이 지나도록
+     * 회차가 안 열리거나 해지 예약이면 Free 다.
+     */
+    @Test
+    fun `유료 기간 끝과 갱신 tick 사이에는 갱신 대기로 보이고 틈이 지나거나 해지 예약·수단 없음이면 Free 로 보인다`() {
+        val team = scenario.team()
+        scenario.completed(team)
+        runBillingTickService()
+        val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+
+        val ended = jdbcTemplate.endPaidPeriod(root)
+        val inGap = getWorkspaceBillingService(team.workspaceId, team.memberId).entitlement
+        assertThat(inGap?.kind).isEqualTo(GrantSourceKind.RENEWAL_PENDING)
+        assertThat(inGap?.recordingAllowanceMinutes).isNull()
+        assertThat(inGap?.period?.start).isEqualTo(ended.end)
+
+        jdbcTemplate.endPaidPeriod(root, ago = properties.renewalGap.plusSeconds(1))
+        assertThat(getWorkspaceBillingService(team.workspaceId, team.memberId).entitlement?.kind)
+            .isEqualTo(GrantSourceKind.FREE)
+
+        jdbcTemplate.endPaidPeriod(root)
+        jdbcTemplate.update("UPDATE billing_subscriptions SET cancel_at_period_end = true WHERE id = ?", root.id)
+        assertThat(getWorkspaceBillingService(team.workspaceId, team.memberId).entitlement?.kind)
+            .isEqualTo(GrantSourceKind.FREE)
+
+        // 결제자가 떠나 카드가 내려간 것과 같은 상태 — 해지 예약 없이 수단만 없다
+        jdbcTemplate.update("UPDATE billing_subscriptions SET cancel_at_period_end = false WHERE id = ?", root.id)
+        jdbcTemplate.update("UPDATE billing_payment_methods SET status = 'REVOKED' WHERE subscription_id = ?", root.id)
+        assertThat(getWorkspaceBillingService(team.workspaceId, team.memberId).entitlement?.kind)
+            .isEqualTo(GrantSourceKind.FREE)
     }
 
     @Test

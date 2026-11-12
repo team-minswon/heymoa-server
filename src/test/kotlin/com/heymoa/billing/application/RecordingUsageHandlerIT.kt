@@ -1,6 +1,9 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.application.exception.RecordingQuotaExceededException
+import com.heymoa.billing.domain.Subscription
+import com.heymoa.billing.domain.SubscriptionClosedReason
+import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.domain.UsagePeriodKind
 import com.heymoa.note.domain.Note
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
@@ -9,6 +12,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.ScriptedBillingProvider
+import com.heymoa.support.billing.endPaidPeriod
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
 import com.heymoa.support.concurrent.commitBehind
@@ -31,6 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -49,6 +54,9 @@ class RecordingUsageHandlerIT(
     private val enforced: EnforcedBillingWorkspaces,
     private val scenario: BillingScenario,
     private val runBillingTick: RunBillingTickService,
+    private val runBillingRenewalTick: RunBillingRenewalTickService,
+    private val subscriptions: SubscriptionRepository,
+    private val properties: BillingProperties,
     private val pg: ScriptedBillingProvider,
     private val transactionTemplate: TransactionTemplate,
     private val transactionManager: PlatformTransactionManager,
@@ -256,7 +264,13 @@ class RecordingUsageHandlerIT(
             ),
         ).toInstant()
 
-        val afterEnd = requireNotNull(usage.prepare(f.workspaceId, paidEnd.plusSeconds(1)))
+        // 끝난 직후의 틈은 갱신 대기다(아래 「갱신 tick 이 틈보다 오래 멈추면…」). 틈이 지난 뒤는 Free 다
+        val afterEnd = requireNotNull(
+            usage.prepare(
+                f.workspaceId,
+                paidEnd + properties.renewalGap + Duration.ofSeconds(1),
+            ),
+        )
         assertThat(periodById(afterEnd.usagePeriodId)).isEqualTo(Usage(used = 0))
 
         jdbcTemplate.update(
@@ -265,6 +279,77 @@ class RecordingUsageHandlerIT(
         val freeSession = startOn(f)
         assertThat(periodIdOf(freeSession)).isEqualTo(freePeriodIdAt(f, clock.instant()))
         assertThat(paidPeriod(f).used).isEqualTo(FIFTY_SECONDS)
+    }
+
+    /**
+     * V04 5번. 유료 기간 끝과 갱신 tick 사이에 시작한 녹음은 Free 로 새지 않는다 — 녹음 시작이 갱신 tick 과 같은 처리기로 회차를 그 자리에서
+     * 열어 갱신 대기(무제한) 기간에 귀속한다. 뒤따른 갱신 tick 은 회차를 또 열지 않고 청구는 한 번이다.
+     */
+    @Test
+    fun `유료 기간 끝과 갱신 tick 사이에 시작한 녹음은 Free 한도를 다 썼어도 시작해 갱신 대기 기간에 쌓이고 한 번만 청구된다`() {
+        val f = enforcedNote()
+        leaveRemaining(f, 0)
+        purchase(f)
+        jdbcTemplate.endPaidPeriod(rootOf(f))
+
+        val sessionId = startOn(f)
+        record(f, sessionId, objectSeq = 0)
+        seal(sessionId)
+        lifecycle.complete(sessionId, 1)
+
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = allowanceOf(f)))
+        assertThat(periodOf(f, "RENEWAL_PENDING")).isEqualTo(Usage(used = FIFTY_SECONDS, unlimited = true))
+        assertThat(getRecordingUsage(f.workspaceId, f.userId).kind).isEqualTo(UsagePeriodKind.PAID)
+        assertThat(runBillingRenewalTick(clock.instant())).isZero()
+        runBillingTick(clock.instant().plusSeconds(1))
+        assertThat(count("select count(*) from billing_cycles where kind = 'RENEWAL'")).isEqualTo(1)
+        assertThat(pg.approvals).hasSize(2)
+        assertThat(rootOf(f).status).isEqualTo(SubscriptionStatus.ACTIVE)
+    }
+
+    @Test
+    fun `갱신 대기 틈에 연 갱신이 확정 거절되면 그 자리에서 끝나고 다음 시작은 Free 한도로 거절된다`() {
+        val f = enforcedNote()
+        leaveRemaining(f, 0)
+        purchase(f)
+        jdbcTemplate.endPaidPeriod(rootOf(f))
+        pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
+
+        startOn(f)
+        runBillingTick(clock.instant().plusSeconds(1))
+
+        val root = rootOf(f)
+        assertThat(root.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(root.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
+        assertThatThrownBy { startOn(f, fixtures.note(f.project)) }
+            .isInstanceOf(RecordingQuotaExceededException::class.java)
+    }
+
+    @Test
+    fun `해지 예약한 구독은 기간 끝에 바로 Free 한도로 시작을 거절하고 갱신을 열지 않는다`() = assertFreeRightAfterPeriodEnd(
+        "update billing_subscriptions set cancel_at_period_end = true where workspace_id = ?",
+    )
+
+    /** 결제자가 떠나면 청구 중단 리스너가 카드를 REVOKED 로 내린다. 해지 예약 플래그 없이 수단만 없는 상태를 본다. */
+    @Test
+    fun `결제 수단이 없는 구독은 기간 끝에 바로 Free 한도로 시작을 거절하고 갱신을 열지 않는다`() = assertFreeRightAfterPeriodEnd(
+        "update billing_payment_methods set status = 'REVOKED' " +
+            "where subscription_id = (select id from billing_subscriptions where workspace_id = ?)",
+    )
+
+    /** 틈을 갱신 대기로 보는 것은 `billing.renewal-gap` 까지다. 갱신 tick 이 그보다 오래 멈추면 새 시작은 Free 기간이다. */
+    @Test
+    fun `갱신 tick 이 틈보다 오래 멈추면 새 시작은 Free 기간이고 회차를 열지 않는다`() {
+        val f = enforcedNote()
+        purchase(f)
+        val end = requireNotNull(rootOf(f).currentPeriod).end
+
+        val late = requireNotNull(usage.prepare(f.workspaceId, end + properties.renewalGap + Duration.ofSeconds(1)))
+        val inGap = requireNotNull(usage.prepare(f.workspaceId, end + Duration.ofSeconds(1)))
+
+        assertThat(sourceKindOfPeriod(late.usagePeriodId)).isEqualTo("FREE")
+        assertThat(sourceKindOfPeriod(inGap.usagePeriodId)).isEqualTo("RENEWAL_PENDING")
+        assertThat(count("select count(*) from billing_cycles where kind = 'RENEWAL'")).isEqualTo(1)
     }
 
     @Test
@@ -479,6 +564,21 @@ class RecordingUsageHandlerIT(
 
     private fun <T> inTx(block: () -> T): T? = transactionTemplate.execute { block() }
 
+    private fun rootOf(f: MemberWithNote): Subscription = requireNotNull(subscriptions.findByWorkspaceId(f.workspaceId))
+
+    /** Free 한도를 다 쓴 공간이 구매한 뒤 [halt] 로 갱신을 막고 기간을 끝낸다. 틈에도 Free 한도로 거절되고 갱신 회차가 열리지 않는다. */
+    private fun assertFreeRightAfterPeriodEnd(halt: String) {
+        val f = enforcedNote()
+        leaveRemaining(f, 0)
+        purchase(f)
+        jdbcTemplate.update(halt, f.workspaceId)
+        jdbcTemplate.endPaidPeriod(rootOf(f))
+
+        assertThatThrownBy { startOn(f) }.isInstanceOf(RecordingQuotaExceededException::class.java)
+        assertThat(getRecordingUsage(f.workspaceId, f.userId).kind).isEqualTo(UsagePeriodKind.FREE)
+        assertThat(count("select count(*) from billing_cycles where kind = 'RENEWAL'")).isZero()
+    }
+
     // ── 읽기 ──────────────────────────────────────────────
 
     data class Usage(val used: Long, val unlimited: Boolean = false)
@@ -517,6 +617,10 @@ class RecordingUsageHandlerIT(
             Long::class.java,
             f.workspaceId,
         ),
+    )
+
+    private fun sourceKindOfPeriod(periodId: String): String = requireNotNull(
+        jdbcTemplate.queryForObject("select g.source_kind from $PERIODS where p.id = ?", String::class.java, periodId),
     )
 
     private fun countedOf(sessionId: String): Long = requireNotNull(
