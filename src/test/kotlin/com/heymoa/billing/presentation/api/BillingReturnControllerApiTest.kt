@@ -44,7 +44,7 @@ class BillingReturnControllerApiTest(
         // 운영 기본값처럼 billing.secret.* 가 비었다
         secrets.unconfigured = true
 
-        val response = success(created.setupId, "x".repeat(10), "fake-auth-approve-1", scenario.customerKeyOf(created))
+        val response = success(created.setupId, "x".repeat(10), "bk_fake_1", scenario.customerKeyOf(created))
 
         assertRedirect(response, created.setupId)
         secrets.unconfigured = false
@@ -54,12 +54,30 @@ class BillingReturnControllerApiTest(
     @Test
     fun `성공 callback 은 인증을 받고 민감값 없는 등록 화면으로 303 을 보낸다`() {
         val created = scenario.create(scenario.team())
-        val authKey = "fake-auth-approve-1"
+        val billingKey = "bk_fake_1"
 
-        val response = success(created.setupId, scenario.stateOf(created), authKey, scenario.customerKeyOf(created))
+        val response = success(created.setupId, scenario.stateOf(created), billingKey, scenario.customerKeyOf(created))
 
         assertRedirect(response, created.setupId)
-        assertThat(response.header("Location")).doesNotContain(authKey, scenario.stateOf(created), "customerKey")
+        assertThat(response.header("Location")).doesNotContain(billingKey, scenario.stateOf(created), "customerKey")
+        assertThat(status(created.setupId)).isEqualTo(SetupStatus.AUTHORIZED)
+    }
+
+    @Test
+    fun `페이플처럼 POST 폼으로 돌아온 결과도 같은 인증으로 받는다`() {
+        val created = scenario.create(scenario.team())
+
+        val response = given().config(noRedirect)
+            .queryParam("setupId", created.setupId)
+            .queryParam("state", scenario.stateOf(created))
+            .contentType("application/x-www-form-urlencoded")
+            .formParam("billingKey", "bk_fake_post")
+            .formParam("customerKey", scenario.customerKeyOf(created))
+            .post("/v1/billing/returns/success")
+            .then().extract()
+
+        assertRedirect(response, created.setupId)
+        assertThat(response.header("Location")).doesNotContain("bk_fake_post")
         assertThat(status(created.setupId)).isEqualTo(SetupStatus.AUTHORIZED)
     }
 
@@ -67,7 +85,7 @@ class BillingReturnControllerApiTest(
     fun `위조한 state 는 등록을 바꾸지 않고 같은 303 을 보낸다`() {
         val created = scenario.create(scenario.team())
 
-        val response = success(created.setupId, "forged-state", "fake-auth-approve-1", scenario.customerKeyOf(created))
+        val response = success(created.setupId, "forged-state", "bk_fake_1", scenario.customerKeyOf(created))
 
         assertRedirect(response, created.setupId)
         assertThat(status(created.setupId)).isEqualTo(SetupStatus.CREATED)
@@ -77,7 +95,7 @@ class BillingReturnControllerApiTest(
     fun `다른 customerKey 는 거절하고 같은 303 을 보낸다`() {
         val created = scenario.create(scenario.team())
 
-        val response = success(created.setupId, scenario.stateOf(created), "fake-auth-approve-1", "other-customer")
+        val response = success(created.setupId, scenario.stateOf(created), "bk_fake_1", "other-customer")
 
         assertRedirect(response, created.setupId)
         assertThat(status(created.setupId)).isEqualTo(SetupStatus.CREATED)
@@ -88,15 +106,15 @@ class BillingReturnControllerApiTest(
         val created = scenario.create(scenario.team())
         val state = scenario.stateOf(created)
         val customerKey = scenario.customerKeyOf(created)
-        success(created.setupId, state, "fake-auth-approve-1", customerKey)
+        success(created.setupId, state, "bk_fake_1", customerKey)
         val first = requireNotNull(setups.findById(created.setupId))
 
-        assertRedirect(success(created.setupId, state, "fake-auth-approve-2", customerKey), created.setupId)
+        assertRedirect(success(created.setupId, state, "bk_fake_2", customerKey), created.setupId)
 
         val second = requireNotNull(setups.findById(created.setupId))
         assertThat(second.status).isEqualTo(SetupStatus.AUTHORIZED)
         assertThat(second.callbackFingerprint).isEqualTo(first.callbackFingerprint)
-        assertThat(second.authKeyCiphertext).isEqualTo(first.authKeyCiphertext)
+        assertThat(second.returnedKeyCiphertext).isEqualTo(first.returnedKeyCiphertext)
     }
 
     @Test
@@ -123,7 +141,7 @@ class BillingReturnControllerApiTest(
         val response = given().config(noRedirect).cookie(cookieName(), "expired.or.broken.token")
             .queryParam("setupId", created.setupId)
             .queryParam("state", scenario.stateOf(created))
-            .queryParam("authKey", "fake-auth-approve-1")
+            .queryParam("billingKey", "bk_fake_1")
             .queryParam("customerKey", scenario.customerKeyOf(created))
             .get("/v1/billing/returns/success")
             .then().extract()
@@ -133,7 +151,7 @@ class BillingReturnControllerApiTest(
     }
 
     @Test
-    fun `너무 긴 authKey 는 저장소에 닿기 전에 거절하고 setupId 가 TSID 가 아니면 400 이다`() {
+    fun `너무 긴 빌링키는 저장소에 닿기 전에 거절하고 setupId 가 TSID 가 아니면 400 이다`() {
         val created = scenario.create(scenario.team())
 
         val oversized =
@@ -146,11 +164,11 @@ class BillingReturnControllerApiTest(
             .then().statusCode(400)
     }
 
-    private fun success(setupId: String, state: String, authKey: String, customerKey: String) =
+    private fun success(setupId: String, state: String, billingKey: String, customerKey: String) =
         given().config(noRedirect)
             .queryParam("setupId", setupId)
             .queryParam("state", state)
-            .queryParam("authKey", authKey)
+            .queryParam("billingKey", billingKey)
             .queryParam("customerKey", customerKey)
             .get("/v1/billing/returns/success")
             .then().extract()

@@ -85,7 +85,7 @@ class ReceiveBillingCallbackServiceIT(
         assertThat(received.status).isEqualTo(SetupStatus.EXPIRED)
         val after = requireNotNull(setups.findById(created.setupId))
         assertThat(after.status).isEqualTo(SetupStatus.EXPIRED)
-        assertThat(after.authKeyCiphertext).isNull()
+        assertThat(after.returnedKeyCiphertext).isNull()
     }
 
     @Test
@@ -107,18 +107,18 @@ class ReceiveBillingCallbackServiceIT(
     }
 
     @Test
-    fun `같은 callback 재수신은 저장된 수신을 쓰고 다른 authKey 로 덮지 않는다`() {
+    fun `같은 callback 재수신은 저장된 수신을 쓰고 다른 빌링키로 덮지 않는다`() {
         val created = scenario.create(scenario.team())
-        scenario.authorize(created, authKey = "auth-1")
+        scenario.authorize(created, billingKey = "bk-1")
         val stored = requireNotNull(setups.findById(created.setupId))
 
-        scenario.authorize(created, authKey = "auth-1")
-        scenario.authorize(created, authKey = "auth-2")
+        scenario.authorize(created, billingKey = "bk-1")
+        scenario.authorize(created, billingKey = "bk-2")
 
         val after = requireNotNull(setups.findById(created.setupId))
         assertThat(after.status).isEqualTo(SetupStatus.AUTHORIZED)
         assertThat(after.callbackFingerprint).isEqualTo(stored.callbackFingerprint)
-        assertThat(after.authKeyCiphertext).isEqualTo(stored.authKeyCiphertext)
+        assertThat(after.returnedKeyCiphertext).isEqualTo(stored.returnedKeyCiphertext)
     }
 
     @Test

@@ -10,7 +10,7 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.text.Charsets.UTF_8
 
 /**
- * 빌링키·authKey 를 AES-256-GCM(랜덤 IV, 무결성 태그)으로 암호화하고 HMAC-SHA256 지문을 만든다. 연동 토큰의 `TokenEncryptor` 와 같은
+ * 빌링키를 AES-256-GCM(랜덤 IV, 무결성 태그)으로 암호화하고 HMAC-SHA256 지문을 만든다. 연동 토큰의 `TokenEncryptor` 와 같은
  * 방식이고 열에는 바이트 그대로 들어간다. 원문·키를 로그에 남기지 않는다.
  */
 @Component

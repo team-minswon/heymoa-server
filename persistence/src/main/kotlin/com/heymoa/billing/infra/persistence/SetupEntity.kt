@@ -70,19 +70,11 @@ class SetupEntity private constructor(
         protected set
 
     @Column
-    var authKeyCiphertext: ByteArray? = null
-        protected set
-
-    @Column(length = 300)
-    var issueIdempotencyKey: String? = null
+    var returnedKeyCiphertext: ByteArray? = null
         protected set
 
     @Column
     var firstDispatchedAt: Instant? = null
-        protected set
-
-    @Column
-    var mutationRetryDeadline: Instant? = null
         protected set
 
     @Column(length = 13)
@@ -113,10 +105,8 @@ class SetupEntity private constructor(
         purchaseCycleId = model.purchaseCycleId
         status = model.status
         callbackFingerprint = model.callbackFingerprint
-        authKeyCiphertext = model.authKeyCiphertext
-        issueIdempotencyKey = model.issueIdempotencyKey
+        returnedKeyCiphertext = model.returnedKeyCiphertext
         firstDispatchedAt = model.firstDispatchedAt
-        mutationRetryDeadline = model.mutationRetryDeadline
         issuedMethodId = model.issuedMethodId
         issuedAt = model.issuedAt
         claimGeneration = model.claimGeneration
@@ -139,10 +129,8 @@ class SetupEntity private constructor(
         purchaseCycleId = purchaseCycleId,
         status = status,
         callbackFingerprint = callbackFingerprint,
-        authKeyCiphertext = authKeyCiphertext,
-        issueIdempotencyKey = issueIdempotencyKey,
+        returnedKeyCiphertext = returnedKeyCiphertext,
         firstDispatchedAt = firstDispatchedAt,
-        mutationRetryDeadline = mutationRetryDeadline,
         issuedMethodId = issuedMethodId,
         issuedAt = issuedAt,
         claimGeneration = claimGeneration,

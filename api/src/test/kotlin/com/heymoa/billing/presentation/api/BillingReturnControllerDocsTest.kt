@@ -38,7 +38,7 @@ class BillingReturnControllerDocsTest : AbstractDocsTest() {
             SETUP_ID,
             STATE,
             BillingCallbackOutcome.SUCCESS,
-            AUTH_KEY,
+            BILLING_KEY,
             CUSTOMER_KEY,
             null,
         )
@@ -49,7 +49,7 @@ class BillingReturnControllerDocsTest : AbstractDocsTest() {
             get("/v1/billing/returns/success")
                 .param("setupId", SETUP_ID)
                 .param("state", STATE)
-                .param("authKey", AUTH_KEY)
+                .param("billingKey", BILLING_KEY)
                 .param("customerKey", CUSTOMER_KEY),
         )
             .andExpect(status().isSeeOther)
@@ -64,7 +64,12 @@ class BillingReturnControllerDocsTest : AbstractDocsTest() {
                         queryParameters(
                             setupIdParameter(),
                             stateParameter(),
-                            optional("authKey", "PG 가 붙인 카드 인증 결과. 서버가 암호화해 등록 만료까지만 둔다", AUTH_KEY, 512),
+                            optional(
+                                "billingKey",
+                                "브라우저가 PG 에서 가져온 빌링키. 믿지 않고 PG 조회로 확인한다. 페이플은 POST 폼으로 싣는다(같은 이름)",
+                                BILLING_KEY,
+                                512,
+                            ),
                             optional("customerKey", "PG 가 돌려준 고객 키. 등록이 굳힌 값과 다르면 거절한다", CUSTOMER_KEY, 300),
                         ),
                         redirectHeaders(),
@@ -164,7 +169,7 @@ class BillingReturnControllerDocsTest : AbstractDocsTest() {
     private fun redirectHeaders() = responseHeaders(
         headerWithName(
             HttpHeaders.LOCATION,
-        ).description("web 의 등록 결과 화면 `{web}/billing/setups/{setupId}`. authKey·state·customerKey 를 싣지 않는다"),
+        ).description("web 의 등록 결과 화면 `{web}/billing/setups/{setupId}`. 빌링키·state·customerKey 를 싣지 않는다"),
         headerWithName(HttpHeaders.CACHE_CONTROL).description("no-store"),
         headerWithName("Referrer-Policy").description("no-referrer — callback query 가 다음 화면의 Referer 로 새지 않게"),
     )
@@ -172,13 +177,14 @@ class BillingReturnControllerDocsTest : AbstractDocsTest() {
     private companion object {
         const val SETUP_ID = "0HZX2K7M9Q4B1"
         const val STATE = "Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5"
-        const val AUTH_KEY = "fake-auth-approve-3f2a"
+        const val BILLING_KEY = "bk_fake_3f2a"
         const val CUSTOMER_KEY = "0b6e4f1a-2c3d-4e5f-9a8b-7c6d5e4f3a2b"
         const val WEB_SETUP_URL = "http://localhost:3000/billing/setups/$SETUP_ID"
 
         const val SUCCESS_SUMMARY = "카드 인증 성공 callback"
         const val SUCCESS_DESCRIPTION =
-            "PG 카드 인증 뒤 브라우저가 오는 공개 경로(로그인 불필요). 인증 결과만 저장하고 발급·승인·권한은 하지 않는다. " +
+            "PG 카드 등록 뒤 브라우저가 오는 공개 경로(로그인 불필요, GET query 와 POST 폼 모두 받는다). 가져온 빌링키를 믿지 않고 " +
+                "저장만 한다 — 확인(PG 조회)·승인·권한은 하지 않는다. " +
                 "검증에 실패해도(위조 state·다른 customerKey·만료·크기 초과) 같은 303 으로 보낸다 — 등록 화면이 원 등록자 로그인으로 상태를 다시 읽는다. " +
                 "setupId 가 TSID 가 아니면 400."
         const val FAIL_SUMMARY = "카드 인증 실패 callback"

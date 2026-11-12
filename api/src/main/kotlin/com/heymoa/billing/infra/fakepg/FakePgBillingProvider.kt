@@ -18,22 +18,21 @@ import com.heymoa.billing.application.DeleteBillingKeyRequest
 import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
-import com.heymoa.billing.application.IssueBillingKeyRequest
-import com.heymoa.billing.application.IssueBillingKeyResult
-import com.heymoa.billing.application.MutationRetryPolicy
 import com.heymoa.billing.application.ProviderUnknownReason
+import com.heymoa.billing.application.RegistrationLookupResult
 import com.heymoa.billing.application.RegistrationStart
 import com.heymoa.billing.application.StartRegistrationRequest
+import com.heymoa.billing.application.VerifyRegistrationRequest
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
+import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.billing.infra.BillingCallbackUrls
 import com.heymoa.billing.infra.BillingPgHttpLog
 import com.heymoa.billing.infra.BillingPgHttpLog.Companion.withBillingPgHttpLog
 import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
-import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -62,14 +61,14 @@ import java.time.format.DateTimeFormatter
 /**
  * 독립 프로세스 fake PG 에 HTTP 로 붙는 [BillingProviderPort] 어댑터(APP-1557).
  *
- * **분류가 전부다.** 2xx + 요청과 맞는 본문만 확정 성공, PG 가 명시한 업무 거절(카드 거절·발급 거절)만 확정 거절, 조회 404 는 NotFound 이고
- * 그 밖의 모든 것(타임아웃·응답 도중 종료·5xx·409 처리 중·해석 불가·요청과 다른 성공 응답)은 Unknown 이다. 승인의 연결 수립 실패만
+ * **분류가 전부다.** 2xx + 요청과 맞는 본문만 확정 성공, PG 가 명시한 업무 거절(카드 거절)만 확정 거절, 조회 404 는 NotFound 이고
+ * 그 밖의 모든 것(타임아웃·응답 도중 종료·5xx·409 중복 주문·해석 불가·요청과 다른 성공 응답)은 Unknown 이다. 승인의 연결 수립 실패만
  * [ChargeNotSent] 다(요청이 나가지 않았다). 예외는 밖으로 던지지 않는다.
  *
- * fake 서버는 페이플처럼 군다(D04): 승인·취소에 멱등키가 없고, 조회·취소는 주문번호 + 결제일자(KST)로 찾는다. 멱등키는 카드 발급에만 싣는다
- * — 포트가 준 것을 그대로 보낸다(여기서 새로 만들면 재전송이 새 요청이 된다). 발급은 다음 묶음(2b)에서 바뀐다.
+ * fake 서버는 페이플처럼 군다(D04): 멱등키가 없고, 조회·취소는 주문번호 + 결제일자(KST)로 찾는다. 카드 등록은 브라우저가 fake 에서
+ * 빌링키를 가져오고(POST 복귀) 서버는 그 키를 조회로 확인만 한다. 같은 카드는 같은 키다.
  *
- * 로그에는 orderId·상태 코드·분류 결과만 남긴다(시크릿·authKey·billingKey·응답 본문 금지). 외부 호출 경계 로그는 [BillingPgHttpLog] 가
+ * 로그에는 orderId·상태 코드·분류 결과만 남긴다(시크릿·billingKey·응답 본문 금지). 외부 호출 경계 로그는 [BillingPgHttpLog] 가
  * 경로 템플릿으로 남긴다.
  */
 @Component
@@ -77,7 +76,6 @@ import java.time.format.DateTimeFormatter
 class FakePgBillingProvider(
     restClientBuilder: RestClient.Builder,
     private val properties: FakePgProperties,
-    private val billing: BillingProperties,
     @Value("\${app.api.base-url}") private val apiBaseUrl: String,
     metrics: OutboundCallMetrics,
     environment: Environment = StandardEnvironment(),
@@ -116,7 +114,8 @@ class FakePgBillingProvider(
         return true
     }
 
-    override fun retryPolicy(scope: ProviderScope) = MutationRetryPolicy(billing.fake.mutationRetryWindow)
+    /** fake 는 실제 카드에 아무것도 하지 않는다(모드와 상관없다). */
+    override fun testPaymentNotice(scope: ProviderScope) = TestPaymentNotice.SIMULATED_NO_CHARGE
 
     /**
      * fake 인증 페이지 주소를 조립한다(외부 호출 없음). successUrl·failUrl 은 이 서버의 공개 callback 이고 setupId·state 원문이 실린다.
@@ -145,39 +144,38 @@ class FakePgBillingProvider(
         return RegistrationStart(redirectUrl, mapOf("customerKey" to customerKey))
     }
 
-    override fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult {
+    /**
+     * 브라우저가 가져온 빌링키를 fake 에 물어 확인한다(페이플 `PUSERINFO` 자리, 읽기). 200 은 fake 가 답한 키·카드 표시값, 404
+     * `NOT_FOUND_BILLING_KEY` 는 없는 키, 그 밖은 Unknown 이다. 답한 키가 요청과 같은지는 부르는 쪽이 대조한다.
+     */
+    override fun verifyRegistration(request: VerifyRegistrationRequest): RegistrationLookupResult {
         if (foreign(
-                "issue",
+                "verify",
                 request.scope,
             )
         ) {
-            return IssueBillingKeyResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+            return RegistrationLookupResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         }
-        val authKey = request.authKey?.reveal()
-        val customerKey = request.customerKey
-        if (authKey == null || customerKey == null) return IssueBillingKeyResult.Rejected("MISSING_AUTH_KEY")
         return exec(
-            "issue",
+            "verify",
             null,
-            HttpMethod.POST,
-            "/v1/billing/authorizations/issue",
-            mapOf("authKey" to authKey, "customerKey" to customerKey),
-            request.idempotencyKey,
-            IssueBillingKeyResult::Unknown,
+            HttpMethod.GET,
+            "/v1/billing/{billingKey}",
+            null,
+            RegistrationLookupResult::Unknown,
+            request.billingKey.reveal(),
         ) { http ->
             val json = http.json
-            val code = http.code
             when {
-                http.status == 200 && json.text("billingKey") != null && json.text("customerKey") == customerKey -> {
+                http.status == 200 && json.text("billingKey") != null -> {
                     val card = json?.path("card")
-                    IssueBillingKeyResult.Issued(
+                    RegistrationLookupResult.Verified(
                         SecretText(json.text("billingKey")!!),
-                        customerKey,
                         MaskedCard(card.text("issuerCode"), card.text("number"), card.text("cardType")),
                     )
                 }
 
-                http.status == 400 && code in ISSUE_REJECT_CODES -> IssueBillingKeyResult.Rejected(code!!)
+                http.status == 404 && http.code == NOT_FOUND_BILLING_KEY -> RegistrationLookupResult.NotFound
 
                 else -> null
             }
@@ -192,7 +190,7 @@ class FakePgBillingProvider(
             put("orderId", request.orderId)
             put("orderName", request.orderName)
         }
-        val outcome = send(HttpMethod.POST, "/v1/billing/{billingKey}", body, null, request.billingKey.reveal())
+        val outcome = send(HttpMethod.POST, "/v1/billing/{billingKey}", body, request.billingKey.reveal())
         if (outcome is Failed && outcome.notSent) {
             log.info(
                 "fake PG 응답 분류 완료: op={}, orderId={}, status={}, result={}",
@@ -238,7 +236,6 @@ class FakePgBillingProvider(
         HttpMethod.GET,
         "/v1/payments/orders/{orderId}?payDate=${payDate.format(PAY_DATE)}",
         null,
-        null,
         ::ChargeUnknown,
         orderId,
     ) { http ->
@@ -267,7 +264,6 @@ class FakePgBillingProvider(
                 "cancelAmount" to request.amountKrw,
                 "cancelReason" to request.reasonCode,
             ),
-            null,
             ::CancelUnknown,
             request.orderId,
         ) { http ->
@@ -294,7 +290,6 @@ class FakePgBillingProvider(
                 request.orderId,
                 HttpMethod.GET,
                 "/v1/payments/orders/{orderId}?payDate=${payDateOf(request.approvedAt)}",
-                null,
                 null,
                 ::CancelUnknown,
                 request.orderId,
@@ -343,7 +338,6 @@ class FakePgBillingProvider(
                 HttpMethod.DELETE,
                 "/v1/billing/{billingKey}",
                 null,
-                null,
                 DeleteBillingKeyResult::Unknown,
                 request.billingKey.reveal(),
             ) { http ->
@@ -366,11 +360,10 @@ class FakePgBillingProvider(
         method: HttpMethod,
         path: String,
         body: Map<String, Any>?,
-        idempotencyKey: String?,
         unknown: (ProviderUnknownReason) -> T,
         pathVariable: String? = null,
         map: (Http) -> T?,
-    ): T = classify(op, orderId, send(method, path, body, idempotencyKey, pathVariable), unknown, map)
+    ): T = classify(op, orderId, send(method, path, body, pathVariable), unknown, map)
 
     private fun <T : Any> classify(
         op: String,
@@ -398,27 +391,18 @@ class FakePgBillingProvider(
         if (http.code in REQUEST_CHANGED_CODES) {
             log.warn("fake PG 요청 불일치 감지: op={}, status={}, reason={}", op, http.status, http.code)
         }
-        return if (http.status >= 500 || http.code == STILL_PROCESSING) {
+        return if (http.status >= 500) {
             ProviderUnknownReason.SERVER_ERROR
         } else {
             ProviderUnknownReason.UNREADABLE_RESPONSE
         }
     }
 
-    private fun send(
-        method: HttpMethod,
-        path: String,
-        body: Map<String, Any>?,
-        idempotencyKey: String?,
-        pathVariable: String?,
-    ): Outcome = try {
+    private fun send(method: HttpMethod, path: String, body: Map<String, Any>?, pathVariable: String?): Outcome = try {
         val spec = restClient.method(method)
             .uri(path, *listOfNotNull(pathVariable).toTypedArray())
             .attribute(BillingPgHttpLog.PATH_TEMPLATE, path)
-            .headers {
-                it.setBasicAuth(properties.secretKey, "")
-                idempotencyKey?.let { key -> it.set(IDEMPOTENCY_KEY, key) }
-            }
+            .headers { it.setBasicAuth(properties.secretKey, "") }
         if (body != null) spec.contentType(MediaType.APPLICATION_JSON).body(mapper.writeValueAsString(body))
         spec.exchange { _, response -> Http(response.statusCode.value(), parse(response.body.readAllBytes())) }
     } catch (e: ResourceAccessException) {
@@ -450,29 +434,22 @@ class FakePgBillingProvider(
     private class Failed(val reason: ProviderUnknownReason, val notSent: Boolean = false) : Outcome
 
     private companion object {
-        const val IDEMPOTENCY_KEY = "Idempotency-Key"
         const val CARD_REJECTED = "REJECT_CARD_PAYMENT"
         const val NOT_FOUND_PAYMENT = "NOT_FOUND_PAYMENT"
         const val CANCEL_UNAVAILABLE = "CANCEL_UNAVAILABLE"
 
-        // 발급 멱등키가 처리 중일 때(발급만 멱등키를 쓴다)
-        const val STILL_PROCESSING = "IDEMPOTENT_REQUEST_PROCESSING"
         const val NOT_FOUND_BILLING_KEY = "NOT_FOUND_BILLING_KEY"
-
-        // fake 서버가 장부를 바꾸기 전에 내는 거절만 확정 거절이다. ALREADY_USED_AUTH_KEY 는 앞선 발급이 성공했을 수 있어 Unknown 이다
-        val ISSUE_REJECT_CODES = setOf("INVALID_CARD_COMPANY", "INVALID_AUTH_KEY", "INVALID_REQUEST")
 
         // 승인 거절 코드와 그 상태. 모두 fake 서버가 효과 전에 낸다. DUPLICATED_ORDER_ID(409)는 앞선 승인이 있을 수 있고
         // 401 UNAUTHORIZED_KEY 는 설정 오류라 카드 거절로 확정하지 않는다(둘 다 Unknown)
         val CHARGE_DECLINES = mapOf(
             CARD_REJECTED to 403,
-            "INVALID_CUSTOMER_KEY" to 400,
             "INVALID_REQUEST" to 400,
             "NOT_FOUND_BILLING_KEY" to 404,
         )
 
-        // 발급 멱등키 본문 불일치와, 시도마다 한 번만 보내는 승인이 같은 주문번호로 두 번 나갔다는 신호
-        val REQUEST_CHANGED_CODES = setOf("IDEMPOTENT_REQUEST_BODY_MISMATCH", "DUPLICATED_ORDER_ID")
+        // 시도마다 한 번만 보내는 승인이 같은 주문번호로 두 번 나갔다는 신호
+        val REQUEST_CHANGED_CODES = setOf("DUPLICATED_ORDER_ID")
         val APPROVED_STATUSES = setOf("DONE", "CANCELED")
         val CODE_FORMAT = Regex("[A-Z0-9_]{1,64}")
         val TIMEOUT = ProviderUnknownReason.TIMEOUT

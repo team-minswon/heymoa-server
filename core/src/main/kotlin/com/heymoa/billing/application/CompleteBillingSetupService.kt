@@ -61,14 +61,14 @@ class CompleteBillingSetupService(
     }
 
     /**
-     * 같은 계약·같은 상품·동의 조건의 OPEN cycle 은 재사용한다. 조건이 다르면 그 금액을 이 동의로 청구하지 않는다 — 확정 실패만 있고
+     * 같은 계약·같은 상품·동의 조건의 OPEN cycle 은 재사용한다. 계약이나 조건이 다르면 그 금액을 이 동의로 청구하지 않는다 — 확정 실패만 있고
      * 미정산·수동 확인·승인이 없을 때만 ABANDONED 로 닫고 새 cycle 을 연다(설계 19). 그 밖은 상태가 바뀐 것으로 거절한다.
      */
     private fun purchaseCycleId(root: Subscription, setup: Setup): String? {
         val open = cycles.findOpenBySubscriptionIdForUpdate(setup.subscriptionId)
         if (open != null) {
-            if (open.contractId != setup.contractId) throw BillingStateChangedException()
-            if (open.planSnapshot == setup.plan) return open.id
+            // 계약이 바뀌었으면(새 구매에서 새 계약이 붙음, D04 8번) 조건이 바뀐 것과 같이 다룬다
+            if (open.contractId == setup.contractId && open.planSnapshot == setup.plan) return open.id
             val tried = attempts.findAllByCycleId(requireNotNull(open.id))
             if (tried.any { it.status != AttemptStatus.FAILED || it.requiresManualReview }) {
                 throw BillingStateChangedException()

@@ -15,16 +15,16 @@ import com.heymoa.billing.application.DeleteBillingKeyRequest
 import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
-import com.heymoa.billing.application.IssueBillingKeyRequest
-import com.heymoa.billing.application.IssueBillingKeyResult
 import com.heymoa.billing.application.ProviderUnknownReason
+import com.heymoa.billing.application.RegistrationLookupResult
 import com.heymoa.billing.application.StartRegistrationRequest
+import com.heymoa.billing.application.VerifyRegistrationRequest
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
+import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
-import com.heymoa.shared.infra.BillingProperties
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -52,7 +52,6 @@ class FakePgBillingProviderIT {
             secretKey = "test_sk_fake_a",
             readTimeout = Duration.ofMillis(300),
         ),
-        BillingProperties(),
         "https://api.heymoa.test",
         OutboundCallMetrics(SimpleMeterRegistry()),
     )
@@ -90,7 +89,6 @@ class FakePgBillingProviderIT {
         val refused = FakePgBillingProvider(
             RestClient.builder(),
             FakePgProperties(baseUrl = baseUrl, secretKey = "test_sk_fake_a"),
-            BillingProperties(),
             "https://api.heymoa.test",
             OutboundCallMetrics(SimpleMeterRegistry()),
         )
@@ -125,13 +123,11 @@ class FakePgBillingProviderIT {
 
     @Test
     fun `fake 서버가 장부 변경 전에 내는 승인 4xx 는 확정 거절이고 상태가 다르거나 인증 오류면 Unknown 이다`() {
-        server.enqueue(json(400, """{"code":"INVALID_CUSTOMER_KEY"}"""))
         server.enqueue(json(404, """{"code":"NOT_FOUND_BILLING_KEY"}"""))
         server.enqueue(json(400, """{"code":"INVALID_REQUEST"}"""))
         server.enqueue(json(404, """{"code":"INVALID_CUSTOMER_KEY"}"""))
         server.enqueue(json(401, """{"code":"UNAUTHORIZED_KEY"}"""))
 
-        assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("INVALID_CUSTOMER_KEY"))
         assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("NOT_FOUND_BILLING_KEY"))
         assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("INVALID_REQUEST"))
         assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java)
@@ -244,34 +240,31 @@ class FakePgBillingProviderIT {
     }
 
     @Test
-    fun `발급 성공은 빌링키와 카드 표시값을 돌려주고 authKey 를 본문으로 보낸다`() {
+    fun `등록 확인은 가져온 키로 GET 조회하고 fake 가 답한 키와 카드 표시값을 돌려준다`() {
         server.enqueue(
-            json(
-                200,
-                """{"billingKey":"bk_1","customerKey":"cus_1","card":{"number":"1234****5678","issuerCode":"11"}}""",
-            ),
+            json(200, """{"billingKey":"bk_1","card":{"number":"1234****5678","issuerCode":"11"}}"""),
         )
 
-        val result = provider.issueBillingKey(issue())
+        val result = provider.verifyRegistration(verify())
 
-        assertThat(result).isInstanceOf(IssueBillingKeyResult.Issued::class.java)
-        result as IssueBillingKeyResult.Issued
+        assertThat(result).isInstanceOf(RegistrationLookupResult.Verified::class.java)
+        result as RegistrationLookupResult.Verified
         assertThat(result.billingKey.reveal()).isEqualTo("bk_1")
         assertThat(result.maskedCard?.number).isEqualTo("1234****5678")
         val request = server.takeRequest()
-        assertThat(request.path).isEqualTo("/v1/billing/authorizations/issue")
-        assertThat(request.getHeader("Idempotency-Key")).isEqualTo("idem-issue")
-        assertThat(request.body.readUtf8()).isEqualTo("""{"authKey":"fake-auth-approve-1","customerKey":"cus_1"}""")
+        assertThat(request.method).isEqualTo("GET")
+        assertThat(request.path).isEqualTo("/v1/billing/bk_1")
+        assertThat(request.getHeader("Idempotency-Key")).isNull()
     }
 
     @Test
-    fun `발급 거절은 Rejected 이고 500 은 Unknown 이다`() {
-        server.enqueue(json(400, """{"code":"INVALID_CARD_COMPANY","message":"거절"}"""))
+    fun `없는 키는 NotFound 이고 500 은 Unknown 이다`() {
+        server.enqueue(json(404, """{"code":"NOT_FOUND_BILLING_KEY","message":"없음"}"""))
         server.enqueue(json(502, "bad gateway"))
 
-        assertThat(provider.issueBillingKey(issue())).isEqualTo(IssueBillingKeyResult.Rejected("INVALID_CARD_COMPANY"))
-        assertThat(provider.issueBillingKey(issue()))
-            .isEqualTo(IssueBillingKeyResult.Unknown(ProviderUnknownReason.SERVER_ERROR))
+        assertThat(provider.verifyRegistration(verify())).isEqualTo(RegistrationLookupResult.NotFound)
+        assertThat(provider.verifyRegistration(verify()))
+            .isEqualTo(RegistrationLookupResult.Unknown(ProviderUnknownReason.SERVER_ERROR))
     }
 
     @Test
@@ -331,8 +324,10 @@ class FakePgBillingProviderIT {
     }
 
     @Test
-    fun `카드 발급의 재전송 기간은 설정값을 그대로 돌려준다`() {
-        assertThat(provider.retryPolicy(scope).window).isEqualTo(Duration.ofDays(14))
+    fun `fake 는 모드와 상관없이 시험 결제가 청구되지 않는다고 선언한다`() {
+        assertThat(provider.testPaymentNotice(scope)).isEqualTo(TestPaymentNotice.SIMULATED_NO_CHARGE)
+        assertThat(provider.testPaymentNotice(scope.copy(mode = BillingMode.LIVE)))
+            .isEqualTo(TestPaymentNotice.SIMULATED_NO_CHARGE)
     }
 
     @Test
@@ -349,8 +344,8 @@ class FakePgBillingProviderIT {
         val other = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "other-merchant")
 
         assertThat(
-            provider.issueBillingKey(issue().copy(scope = other)),
-        ).isInstanceOf(IssueBillingKeyResult.Unknown::class.java)
+            provider.verifyRegistration(verify().copy(scope = other)),
+        ).isInstanceOf(RegistrationLookupResult.Unknown::class.java)
         assertThat(provider.charge(charge().copy(scope = other))).isInstanceOf(ChargeUnknown::class.java)
         assertThat(
             provider.findCharge(find().copy(scope = other)),
@@ -379,7 +374,6 @@ class FakePgBillingProviderIT {
             FakePgBillingProvider(
                 RestClient.builder(),
                 FakePgProperties(baseUrl = server.url("/").toString(), merchantId = " "),
-                BillingProperties(),
                 "https://api.heymoa.test",
                 OutboundCallMetrics(SimpleMeterRegistry()),
             )
@@ -392,7 +386,6 @@ class FakePgBillingProviderIT {
             FakePgBillingProvider(
                 RestClient.builder(),
                 FakePgProperties(baseUrl = server.url("/").toString(), merchantId = "mid-test"),
-                BillingProperties(),
                 "https://api.heymoa.test",
                 OutboundCallMetrics(SimpleMeterRegistry()),
                 StandardEnvironment().apply { setActiveProfiles("prod") },
@@ -404,7 +397,7 @@ class FakePgBillingProviderIT {
 
     private fun find() = FindChargeRequest(scope, "order-1", Instant.parse("2026-11-11T14:59:59Z"))
 
-    private fun issue() = IssueBillingKeyRequest(scope, "cus_1", SecretText("fake-auth-approve-1"), "idem-issue")
+    private fun verify() = VerifyRegistrationRequest(scope, SecretText("bk_1"), "cus_1")
 
     private fun cancel() = CancelRequest(scope, "order-1", APPROVED_AT, 9_900, "USER_REQUEST")
 

@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.application.dto.CancelBillingSetupCommand
 import com.heymoa.billing.application.dto.CreateBillingSetupCommand
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingNotAvailableException
@@ -7,6 +8,8 @@ import com.heymoa.billing.application.exception.BillingRequestKeyConflictExcepti
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
+import com.heymoa.billing.domain.TestPaymentNotice
+import com.heymoa.shared.domain.BillingMode
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
@@ -24,6 +27,7 @@ import java.util.concurrent.TimeUnit
 
 class CreateBillingSetupServiceIT(
     private val createBillingSetupService: CreateBillingSetupService,
+    private val cancelBillingSetupService: CancelBillingSetupService,
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
     private val jdbcTemplate: JdbcTemplate,
@@ -62,6 +66,45 @@ class CreateBillingSetupServiceIT(
 
         assertThatThrownBy { scenario.create(team) }.isInstanceOf(BillingNotAvailableException::class.java)
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM billing_subscriptions", Int::class.java)).isZero()
+    }
+
+    /** D04 8번. 시험 상점으로 계약이 붙은 Free 공간도 어댑터가 다른 상점·모드를 선언하면 새 구매에서 새 계약이 붙는다. */
+    @Test
+    fun `붙은 계약이 지금 어댑터의 상점·모드와 다르면 새 구매에서 새 계약을 붙인다`() {
+        val team = scenario.team()
+        val first = scenario.create(team)
+        cancelBillingSetupService(CancelBillingSetupCommand(team.workspaceId, team.adminId, first.setupId))
+        val live = ScriptedBillingProvider.SCOPE.copy(mode = BillingMode.LIVE, merchantId = "scripted-live-mid")
+        pg.merchantScope = live
+
+        val second = scenario.create(team)
+
+        val contracts = jdbcTemplate.queryForList(
+            "SELECT c.id, c.mode, c.merchant_id FROM billing_contracts c ORDER BY c.created_at",
+        )
+        assertThat(contracts.map { it["mode"] to it["merchant_id"] }).containsExactly(
+            "TEST" to ScriptedBillingProvider.SCOPE.merchantId,
+            "LIVE" to live.merchantId,
+        )
+        val active = jdbcTemplate.queryForObject(
+            "SELECT active_contract_id FROM billing_subscriptions",
+            String::class.java,
+        )
+        val setupContract = jdbcTemplate.queryForObject(
+            "SELECT contract_id FROM billing_setups WHERE id = ?",
+            String::class.java,
+            second.setupId,
+        )
+        assertThat(active).isEqualTo(contracts.last()["id"]).isEqualTo(setupContract)
+    }
+
+    @Test
+    fun `시험 결제 안내는 모드가 아니라 어댑터가 선언한 값을 굳힌다`() {
+        pg.notice = TestPaymentNotice.REAL_CARD_CHARGE_AUTO_CANCEL
+
+        val created = scenario.create(scenario.team())
+
+        assertThat(created.testPaymentNotice).isEqualTo(TestPaymentNotice.REAL_CARD_CHARGE_AUTO_CANCEL)
     }
 
     @Test

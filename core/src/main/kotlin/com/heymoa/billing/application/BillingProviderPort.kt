@@ -3,6 +3,7 @@ package com.heymoa.billing.application
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
+import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.shared.domain.BillingProvider
 import java.time.Instant
 
@@ -24,11 +25,10 @@ interface BillingProviderPort {
     val merchantScope: ProviderScope? get() = null
 
     /**
-     * 같은 키로 **카드 발급** 요청을 다시 보내도 되는 기간. 재전송 판정은 [MutationRetryPolicy.mayResend] 다. 승인·취소는 쓰지 않는다 —
-     * 승인은 시도마다 한 번만 보내고 조회로만 확정하며, 전액 취소는 조회해서 아직이면 다시 보낸다(D04 1·4번). 발급이 「확인」으로 바뀌는
-     * 다음 묶음(2b)에서 지운다.
+     * 이 상점의 시험 결제가 실제 카드에 무엇을 하는가. **모드로 추론하지 않고 어댑터가 선언한다**(D04 9번) — fake 는 청구가 없고, 페이플 시험은
+     * 실제로 승인한 뒤 자동 취소한다. null 이면 안내가 없다(실결제).
      */
-    fun retryPolicy(scope: ProviderScope): MutationRetryPolicy
+    fun testPaymentNotice(scope: ProviderScope): TestPaymentNotice?
 
     /**
      * 카드 등록을 시작할 브라우저 파라미터(인증 페이지 주소·공개 키·callback 주소)를 만든다. 등록 생성 TX 안에서 부르므로 **외부 호출 없이**
@@ -36,7 +36,12 @@ interface BillingProviderPort {
      */
     fun startRegistration(request: StartRegistrationRequest): RegistrationStart
 
-    fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult
+    /**
+     * 카드 등록 확인(D04 5번). 브라우저가 PG 에서 돌아오며 가져온 빌링키를 **PG 조회로** 확인한다 — 브라우저를 거친 값은 그대로 믿지 않는다.
+     * **읽기**라 몇 번이든 다시 부를 수 있다(멱등키·재전송 기한이 없다). [RegistrationLookupResult.Verified.billingKey] 는 PG 가 답한 키다 —
+     * 요청한 키와 같은지는 부르는 쪽이 대조한다.
+     */
+    fun verifyRegistration(request: VerifyRegistrationRequest): RegistrationLookupResult
 
     /** 시도마다 한 번만 부른다. 같은 주문번호로 다시 보내지 않는다 — PG 에 멱등키가 없다(D04 1번). */
     fun charge(request: ChargeRequest): ChargeResult
@@ -74,13 +79,8 @@ data class StartRegistrationRequest(
 /** 브라우저가 카드 등록으로 가는 값. [redirectUrl] 은 서버가 조립한 주소이고 [parameters] 는 SDK 가 받는 공개 값이다(비밀값 없음). */
 data class RegistrationStart(val redirectUrl: String?, val parameters: Map<String, String> = emptyMap())
 
-data class IssueBillingKeyRequest(
-    val scope: ProviderScope,
-    val customerKey: String?,
-    val authKey: SecretText?,
-    /** PG 가 멱등키를 받지 않으면 null 이다. */
-    val idempotencyKey: String?,
-)
+/** [billingKey] 는 브라우저가 복귀하며 가져온 값이다(믿기 전이다). */
+data class VerifyRegistrationRequest(val scope: ProviderScope, val billingKey: SecretText, val customerKey: String?)
 
 data class ChargeRequest(
     val scope: ProviderScope,
@@ -119,14 +119,17 @@ enum class ProviderUnknownReason {
     UNREADABLE_RESPONSE,
 }
 
-sealed interface IssueBillingKeyResult {
-    data class Issued(val billingKey: SecretText, val customerKey: String?, val maskedCard: MaskedCard?) :
-        IssueBillingKeyResult
+sealed interface RegistrationLookupResult {
+    /** PG 가 그 키를 안다. 카드 표시값은 PG 가 답한 것이다(브라우저 값이 아니다). */
+    data class Verified(val billingKey: SecretText, val maskedCard: MaskedCard?) : RegistrationLookupResult
 
-    /** PG 가 발급을 확정 거절했다. [code] 는 원문 오류가 아니라 정제한 코드다. */
-    data class Rejected(val code: String) : IssueBillingKeyResult
+    /** PG 가 그 키를 쓸 수 없다고 확정했다. [code] 는 원문 오류가 아니라 정제한 코드다. */
+    data class Rejected(val code: String) : RegistrationLookupResult
 
-    data class Unknown(val reason: ProviderUnknownReason) : IssueBillingKeyResult
+    /** PG 에 그런 키가 없다. */
+    data object NotFound : RegistrationLookupResult
+
+    data class Unknown(val reason: ProviderUnknownReason) : RegistrationLookupResult
 }
 
 /** 승인 요청의 결과. */

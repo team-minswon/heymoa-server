@@ -1,7 +1,5 @@
 package com.heymoa.billing.domain
 
-import com.heymoa.shared.domain.BillingMode
-
 /*
  * 결제 도메인의 상태와 허용 전이(PRO-75 `docs/issues/PRO-75-billing/contract.md` 「상태와 허용 전이」).
  *
@@ -202,16 +200,13 @@ enum class BillingOperation {
     REQUEST_REFUND,
 }
 
-/** 시험 결제가 실제 카드에 무엇을 하는가. contract 기준으로 서버가 정하고 setup 에 snapshot 한다. 브라우저가 고르지 않는다. */
+/**
+ * 시험 결제가 실제 카드에 무엇을 하는가. contract 의 PG 어댑터가 선언하고(`BillingProviderPort.testPaymentNotice`, 모드로 추론하지 않는다)
+ * setup 에 snapshot 한다. 브라우저가 고르지 않는다.
+ */
 enum class TestPaymentNotice {
     SIMULATED_NO_CHARGE,
 
     /** 페이플 시험 결제(실제 카드로 승인하고 자동 취소). 페이플 어댑터가 아직 없어 지금은 나오지 않는다. */
     REAL_CARD_CHARGE_AUTO_CANCEL,
-    ;
-
-    companion object {
-        /** LIVE 는 시험 안내가 없다(null). 지금 있는 어댑터(FAKE)의 TEST 는 청구가 없다. */
-        fun of(mode: BillingMode): TestPaymentNotice? = if (mode == BillingMode.LIVE) null else SIMULATED_NO_CHARGE
-    }
 }

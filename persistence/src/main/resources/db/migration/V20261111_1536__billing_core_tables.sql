@@ -60,9 +60,9 @@ CREATE TABLE billing_contracts
   -- scope 를 함께 저장한 자식(수단·승인 시도)의 같은-계약·같은-scope 참조 대상
   CONSTRAINT uq_billing_contracts_scope UNIQUE (id, subscription_id, provider, mode, merchant_id),
   CONSTRAINT ck_billing_contracts_provider CHECK (provider IN ('FAKE', 'PAYPLE')),
-  CONSTRAINT ck_billing_contracts_mode CHECK (mode IN ('TEST', 'LIVE')),
-  -- root 당 계약 하나(PG 를 바꾸는 경로가 없다). 상점이 같은 root 가 여럿일 수 있어 merchant_id 자체는 유일하지 않다
-  CONSTRAINT uq_billing_contracts_subscription UNIQUE (subscription_id)
+  -- root 가 지금 쓰는 계약은 billing_subscriptions.active_contract_id 하나다. 새 구매에서 어댑터의 상점·모드가 바뀌면 새 계약이 붙어
+  -- root 에 계약이 여럿 남는다(D04 8번). 상점이 같은 root 가 여럿일 수 있어 merchant_id 자체는 유일하지 않다
+  CONSTRAINT ck_billing_contracts_mode CHECK (mode IN ('TEST', 'LIVE'))
 );
 
 CREATE TABLE billing_cycles
@@ -125,7 +125,8 @@ CREATE TABLE billing_payment_methods
   method_version          BIGINT       NOT NULL,
   -- PG 별 길이·필수 여부가 달라 토스 36자 제약을 전역으로 복사하지 않는다
   provider_customer_key   TEXT,
-  -- 빌링키 원문은 저장하지 않는다. 암호문과 keyed HMAC 지문만 둔다. 키 폐기 뒤에는 암호문이 NULL 이다
+  -- 빌링키 원문은 저장하지 않는다. 암호문과 keyed HMAC 지문만 둔다. 키 폐기 뒤에는 암호문이 NULL 이다.
+  -- 같은 카드는 같은 키라(페이플) 수단 여럿이 같은 지문을 가질 수 있다 — 유일 제약을 두지 않는다(D04 6번)
   billing_key_ciphertext  BYTEA,
   billing_key_fingerprint BYTEA        NOT NULL,
   encryption_key_version  VARCHAR(40)  NOT NULL,
@@ -140,7 +141,6 @@ CREATE TABLE billing_payment_methods
     REFERENCES billing_contracts (id, subscription_id, provider, mode, merchant_id) ON DELETE RESTRICT,
   CONSTRAINT uq_billing_payment_methods_contract UNIQUE (id, subscription_id, contract_id),
   CONSTRAINT uq_billing_payment_methods_version UNIQUE (subscription_id, method_version),
-  CONSTRAINT uq_billing_payment_methods_fingerprint UNIQUE (provider, mode, merchant_id, billing_key_fingerprint),
   CONSTRAINT ck_billing_payment_methods_status CHECK (status IN ('CANDIDATE', 'ACTIVE', 'RETIRED', 'REVOKED')),
   CONSTRAINT ck_billing_payment_methods_key CHECK (status <> 'ACTIVE' OR billing_key_ciphertext IS NOT NULL),
   CONSTRAINT ck_billing_payment_methods_version CHECK (method_version >= 1)
@@ -148,6 +148,9 @@ CREATE TABLE billing_payment_methods
 
 CREATE UNIQUE INDEX uq_billing_payment_methods_active
   ON billing_payment_methods (subscription_id) WHERE status = 'ACTIVE';
+-- 키 삭제 worker: 지우려는 키를 다른 살아 있는 수단이 가리키는가
+CREATE INDEX ix_billing_payment_methods_active_fingerprint
+  ON billing_payment_methods (provider, mode, merchant_id, billing_key_fingerprint) WHERE status = 'ACTIVE';
 
 CREATE TABLE billing_setups
 (
@@ -160,11 +163,10 @@ CREATE TABLE billing_setups
   status                     VARCHAR(30) NOT NULL,
   state_digest               BYTEA       NOT NULL,
   provider_customer_key      TEXT,
+  -- 브라우저가 PG 에서 가져온 빌링키의 keyed 지문(수단 지문과 같은 값)과 암호문. 확인(PG 조회) 전이라 믿지 않고, 확정·종결되면 암호문을 지운다
   callback_fingerprint       BYTEA,
-  issue_idempotency_key      VARCHAR(300),
   first_dispatched_at        TIMESTAMPTZ,
-  mutation_retry_deadline    TIMESTAMPTZ,
-  auth_key_ciphertext        BYTEA,
+  returned_key_ciphertext    BYTEA,
   expires_at                 TIMESTAMPTZ NOT NULL,
   issued_method_id           VARCHAR(13),
   issued_at                  TIMESTAMPTZ,
@@ -188,7 +190,6 @@ CREATE TABLE billing_setups
     REFERENCES billing_payment_methods (id, subscription_id, contract_id) ON DELETE RESTRICT,
   -- 설계는 scope 안 유일이지만 setup 에 scope 열이 없어 전역 유일로 둔다(더 엄격하다). 공개 callback 은 root 없이 digest 로 찾는다
   CONSTRAINT uq_billing_setups_state_digest UNIQUE (state_digest),
-  CONSTRAINT uq_billing_setups_issue_key UNIQUE (issue_idempotency_key),
   CONSTRAINT ck_billing_setups_purpose CHECK (purpose IN ('PURCHASE', 'REPLACE')),
   CONSTRAINT ck_billing_setups_status CHECK (status IN (
     'CREATED', 'AUTHORIZED', 'ISSUING', 'ISSUE_UNKNOWN', 'ISSUED', 'ISSUE_REJECTED', 'ISSUE_UNRECOVERABLE', 'CANCELED', 'EXPIRED')),
@@ -206,6 +207,9 @@ CREATE INDEX ix_billing_setups_due ON billing_setups (next_attempt_at, id) WHERE
 CREATE INDEX ix_billing_setups_unknown_due ON billing_setups (next_attempt_at, id) WHERE status = 'ISSUE_UNKNOWN';
 CREATE INDEX ix_billing_setups_lease
   ON billing_setups (lease_until, id) WHERE status IN ('ISSUING', 'ISSUE_UNKNOWN') AND lease_until IS NOT NULL;
+-- 키 삭제 worker: 지우려는 키를 가져온 등록이 확인 중인가
+CREATE INDEX ix_billing_setups_callback_fingerprint
+  ON billing_setups (callback_fingerprint) WHERE status IN ('AUTHORIZED', 'ISSUING', 'ISSUE_UNKNOWN');
 -- 만료 sweep: 시작 전 등록만
 CREATE INDEX ix_billing_setups_expiry ON billing_setups (expires_at, id) WHERE status IN ('CREATED', 'AUTHORIZED');
 

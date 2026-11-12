@@ -228,12 +228,13 @@ interface RefundJpaRepository : JpaRepository<RefundEntity, String> {
 interface PaymentMethodJpaRepository : JpaRepository<PaymentMethodEntity, String> {
     fun findBySubscriptionIdAndStatus(subscriptionId: String, status: MethodStatus): PaymentMethodEntity?
 
-    fun findByProviderAndModeAndMerchantIdAndBillingKeyFingerprint(
+    fun existsByProviderAndModeAndMerchantIdAndBillingKeyFingerprintAndStatus(
         provider: BillingProvider,
         mode: BillingMode,
         merchantId: String,
         billingKeyFingerprint: ByteArray,
-    ): PaymentMethodEntity?
+        status: MethodStatus,
+    ): Boolean
 
     @Query(
         "select coalesce(max(m.methodVersion), 0) from PaymentMethodEntity m where m.subscriptionId = :subscriptionId",
@@ -272,6 +273,11 @@ interface SetupJpaRepository : JpaRepository<SetupEntity, String> {
     fun findByStateDigestForUpdate(@Param("stateDigest") stateDigest: ByteArray): SetupEntity?
 
     fun findBySubscriptionIdAndStatusIn(subscriptionId: String, statuses: Collection<SetupStatus>): SetupEntity?
+
+    fun existsByCallbackFingerprintAndStatusIn(
+        callbackFingerprint: ByteArray,
+        statuses: Collection<SetupStatus>,
+    ): Boolean
 
     @Query(
         value = """

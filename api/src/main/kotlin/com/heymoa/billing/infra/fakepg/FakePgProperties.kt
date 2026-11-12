@@ -4,7 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
 
 /**
- * 독립 프로세스 fake PG(`docs/issues/PRO-75-billing/fake-pg`)에 붙는 어댑터 설정. `billing.fake.enabled`·`mutation-retry-window` 는
+ * 독립 프로세스 fake PG(`docs/issues/PRO-75-billing/fake-pg`)에 붙는 어댑터 설정. `billing.fake.enabled` 는
  * core 의 `BillingProperties.fake` 가 정본이고, 여기서는 HTTP 접속값만 받는다(같은 prefix 를 두 클래스가 바인딩해도 모르는 키는 무시된다).
  * 기본값은 fake 서버의 기본 시험 상점이다 — 어댑터는 `billing.fake.enabled=true` 일 때만 빈이 된다.
  */

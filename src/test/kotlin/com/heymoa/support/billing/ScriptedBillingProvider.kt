@@ -19,15 +19,15 @@ import com.heymoa.billing.application.DeleteBillingKeyRequest
 import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
-import com.heymoa.billing.application.IssueBillingKeyRequest
-import com.heymoa.billing.application.IssueBillingKeyResult
-import com.heymoa.billing.application.MutationRetryPolicy
 import com.heymoa.billing.application.ProviderUnknownReason
+import com.heymoa.billing.application.RegistrationLookupResult
 import com.heymoa.billing.application.RegistrationStart
 import com.heymoa.billing.application.StartRegistrationRequest
+import com.heymoa.billing.application.VerifyRegistrationRequest
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
+import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.billing.infra.crypto.BillingSecretCipher
 import com.heymoa.billing.infra.crypto.BillingSecretProperties
 import com.heymoa.shared.domain.BillingMode
@@ -37,7 +37,6 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -50,13 +49,14 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 시험용 FAKE PG(어댑터 자리). 페이플 모양이다(D04): 멱등키가 없고, **PG 에 닿은 같은 주문번호의 두 번째 승인은 원 결과를 돌려주지 않고 불명**이다.
+ * 카드 등록은 브라우저가 가져온 빌링키의 확인(읽기)이고, 같은 카드는 같은 키다 — 지운 키도 같은 카드로 다시 등록하면([register]) 다시 확인된다.
  * 메모리 장부가 **요청 수**와 **승인·취소 효과 수**를 따로 센다. 효과는 (orderId, 금액) 으로 묶는다. 보낸 요청은 [sentCharges]·[sentFinds]·
  * [sentCancels] 에 그대로 남는다.
  * 결과는 주문별 스크립트다: 주문이 처음 올 때 [nextCharge] 대기열의 앞을 꺼내 그 주문에 묶는다(비면 승인). 조회는 묶인 결과를 따른다.
  * 「승인은 있지만 조회에 아직 안 보인다」는 장부를 지우지 않고 [lookupVisible] 로 만든다. 취소는 어댑터 계약대로 「이미 취소」를 조회로
  * 확정한다(보이면 완료, 아니면 불명). 실제 PG 의 계약을 증명하지 않는다.
  *
- * 발급·승인·조회는 **트랜잭션 밖에서만** 불려야 한다. 안에서 불리면 예외를 던지고 [verifyNoCallInTransaction] 이 실패한다 — tick 이
+ * 등록 확인·승인·조회는 **트랜잭션 밖에서만** 불려야 한다. 안에서 불리면 예외를 던지고 [verifyNoCallInTransaction] 이 실패한다 — tick 이
  * 실패를 삼켜 로그로만 남기므로 예외만으로는 시험이 빨개지지 않는다.
  *
  * 공유 컨텍스트에 한 벌만 올린다([AbstractIntegrationTest] 의 `@Import`). 쓰는 시험은 `@BeforeEach` 에서 [reset] 하고 `@AfterEach` 에서
@@ -95,10 +95,18 @@ class ScriptedBillingProvider : BillingProviderPort {
         HOLD,
     }
 
+    /** 등록 확인(PG 조회) 스크립트. 비면 [ISSUE] 다. */
     enum class Issue {
+        /** PG 가 그 키를 안다 — 같은 키·카드 표시값을 답한다. 지운 키([deleteBillingKey] 뒤 다시 [register] 하지 않은)는 못 찾음이다. */
         ISSUE,
         REJECT,
         UNKNOWN,
+
+        /** PG 에 그런 키가 없다. */
+        NOT_FOUND,
+
+        /** PG 가 다른 키를 답한다. */
+        MISMATCH,
     }
 
     override val provider = BillingProvider.FAKE
@@ -107,10 +115,18 @@ class ScriptedBillingProvider : BillingProviderPort {
     @Volatile
     override var merchantScope: ProviderScope? = SCOPE
 
+    /** 이 대역이 선언하는 시험 결제 안내(모드로 추론하지 않는다). */
     @Volatile
-    var retryWindow: Duration = Duration.ofDays(14)
+    var notice: TestPaymentNotice? = TestPaymentNotice.SIMULATED_NO_CHARGE
 
+    /** 등록 확인(PG 조회) 요청 수. */
     val issueRequests = AtomicInteger()
+
+    /** 보낸 등록 확인 요청. 브라우저가 가져온 키가 그대로 실리는지 본다. */
+    val sentVerifies = ConcurrentLinkedQueue<VerifyRegistrationRequest>()
+
+    /** PG 에서 지운 키. 같은 카드로 다시 등록하면([register]) 빠진다. */
+    private val goneKeys = ConcurrentHashMap.newKeySet<String>()
     val chargeRequests = AtomicInteger()
     val findRequests = AtomicInteger()
     val cancelRequests = AtomicInteger()
@@ -158,7 +174,6 @@ class ScriptedBillingProvider : BillingProviderPort {
     private val chargeByOrder = ConcurrentHashMap<String, Charge>()
     private val reachedOrders = ConcurrentHashMap.newKeySet<String>()
     private val notSentOrders = ConcurrentHashMap.newKeySet<String>()
-    private val billingKeysByIdempotencyKey = ConcurrentHashMap<String, String>()
     private val nextCancels = ConcurrentLinkedQueue<Cancel>()
     private val cancelByOrder = ConcurrentHashMap<String, Cancel>()
 
@@ -195,10 +210,17 @@ class ScriptedBillingProvider : BillingProviderPort {
         check(foreignScopeCalls.isEmpty()) { "선언한 상점과 다른 scope 로 PG 를 불렀습니다: ${foreignScopeCalls.toList()}" }
     }
 
+    /** 브라우저가 PG 에서 카드를 등록했다(같은 카드는 같은 키). 지웠던 키도 다시 살아난다. */
+    fun register(billingKey: String) {
+        goneKeys -= billingKey
+    }
+
     fun reset() {
-        retryWindow = Duration.ofDays(14)
+        notice = TestPaymentNotice.SIMULATED_NO_CHARGE
         merchantScope = SCOPE
         issueRequests.set(0)
+        sentVerifies.clear()
+        goneKeys.clear()
         chargeRequests.set(0)
         findRequests.set(0)
         approvals.clear()
@@ -215,7 +237,6 @@ class ScriptedBillingProvider : BillingProviderPort {
         chargeByOrder.clear()
         reachedOrders.clear()
         notSentOrders.clear()
-        billingKeysByIdempotencyKey.clear()
         cancelRequests.set(0)
         findCancelRequests.set(0)
         cancels.clear()
@@ -234,36 +255,35 @@ class ScriptedBillingProvider : BillingProviderPort {
         released = CountDownLatch(1)
     }
 
-    override fun retryPolicy(scope: ProviderScope) = MutationRetryPolicy(retryWindow)
+    override fun testPaymentNotice(scope: ProviderScope) = notice
 
     override fun startRegistration(request: StartRegistrationRequest) = RegistrationStart(
         redirectUrl = "https://fake-pg.test/authorize?setupId=${request.setupId}&state=${request.state.reveal()}",
         parameters = mapOf("customerKey" to request.customerKey.orEmpty()),
     )
 
-    override fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult {
-        outsideTransaction("issueBillingKey")
-        if (foreign("issueBillingKey", request.scope)) {
-            return IssueBillingKeyResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+    override fun verifyRegistration(request: VerifyRegistrationRequest): RegistrationLookupResult {
+        outsideTransaction("verifyRegistration")
+        if (foreign("verifyRegistration", request.scope)) {
+            return RegistrationLookupResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         }
         issueRequests.incrementAndGet()
+        sentVerifies += request
+        val key = request.billingKey.reveal()
         return when (nextIssues.poll() ?: Issue.ISSUE) {
-            Issue.ISSUE -> {
-                val key = billingKeysByIdempotencyKey.computeIfAbsent(
-                    request.idempotencyKey ?: UUID.randomUUID().toString(),
-                ) {
-                    "bk-" + UUID.randomUUID()
-                }
-                IssueBillingKeyResult.Issued(
-                    SecretText(key),
-                    request.customerKey,
-                    MaskedCard("시험카드", "4330****1234", "CREDIT"),
-                )
+            Issue.ISSUE -> if (key in goneKeys) {
+                RegistrationLookupResult.NotFound
+            } else {
+                RegistrationLookupResult.Verified(SecretText(key), MaskedCard("시험카드", "4330****1234", "CREDIT"))
             }
 
-            Issue.REJECT -> IssueBillingKeyResult.Rejected("INVALID_CARD")
+            Issue.REJECT -> RegistrationLookupResult.Rejected("INVALID_CARD")
 
-            Issue.UNKNOWN -> IssueBillingKeyResult.Unknown(ProviderUnknownReason.TIMEOUT)
+            Issue.UNKNOWN -> RegistrationLookupResult.Unknown(ProviderUnknownReason.TIMEOUT)
+
+            Issue.NOT_FOUND -> RegistrationLookupResult.NotFound
+
+            Issue.MISMATCH -> RegistrationLookupResult.Verified(SecretText("$key-other"), null)
         }
     }
 
@@ -369,6 +389,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         deleteRequests.incrementAndGet()
         if (deleteUnknown) return DeleteBillingKeyResult.Unknown(ProviderUnknownReason.TIMEOUT)
         deletedBillingKeys += request.billingKey.reveal()
+        goneKeys += request.billingKey.reveal()
         return DeleteBillingKeyResult.Deleted
     }
 

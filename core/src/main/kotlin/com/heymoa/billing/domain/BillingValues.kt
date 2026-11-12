@@ -11,8 +11,6 @@ data class ProviderScope(val provider: BillingProvider, val mode: BillingMode, v
     init {
         require(merchantId.isNotBlank()) { "merchantId 가 비어 있습니다" }
     }
-
-    val testPaymentNotice: TestPaymentNotice? get() = TestPaymentNotice.of(mode)
 }
 
 /**
@@ -45,7 +43,7 @@ data class PlanSnapshot(
 data class MaskedCard(val issuer: String?, val number: String?, val cardType: String?)
 
 /**
- * 빌링키·authKey 같은 PG 비밀값. 문자열 그대로 두면 data class `toString`·로그 인자로 새어 나가므로 감싼다.
+ * 빌링키 같은 PG 비밀값. 문자열 그대로 두면 data class `toString`·로그 인자로 새어 나가므로 감싼다.
  * 원문은 [reveal] 로만 꺼낸다 — 꺼내는 자리가 어댑터·암호화 포트뿐이어야 한다.
  */
 class SecretText(private val value: String) {

@@ -115,7 +115,7 @@ class BillingTransitionTest :
                 SetupStatus.ISSUE_UNKNOWN.canTransitionTo(SetupStatus.ISSUE_UNRECOVERABLE) shouldBe true
             }
 
-            it("회복 불가로 닫으면 authKey 암호문을 남기지 않는다") {
+            it("회복 불가로 닫으면 가져온 키의 암호문을 남기지 않는다") {
                 val closed = setup().apply {
                     authorize(byteArrayOf(1), byteArrayOf(2))
                     requestIssue("0CYCLE0000001", now)
@@ -124,7 +124,7 @@ class BillingTransitionTest :
                 }
 
                 closed.status shouldBe SetupStatus.ISSUE_UNRECOVERABLE
-                closed.authKeyCiphertext shouldBe null
+                closed.returnedKeyCiphertext shouldBe null
             }
 
             it("진행 중 슬롯은 CREATED·AUTHORIZED·ISSUING·ISSUE_UNKNOWN 이다") {
@@ -166,13 +166,6 @@ class BillingTransitionTest :
                 grant.isEffectiveAt(period.end) shouldBe false
                 grant.revoke(now)
                 grant.isEffectiveAt(now) shouldBe false
-            }
-        }
-
-        describe("시험 결제 안내는") {
-            it("TEST 는 청구 없음이고 LIVE 는 안내가 없다") {
-                TestPaymentNotice.of(BillingMode.TEST) shouldBe TestPaymentNotice.SIMULATED_NO_CHARGE
-                TestPaymentNotice.of(BillingMode.LIVE) shouldBe null
             }
         }
     })

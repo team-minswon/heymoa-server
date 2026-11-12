@@ -201,14 +201,14 @@ class PaymentMethodRepositoryImpl(private val jpa: PaymentMethodJpaRepository, p
     override fun findActiveBySubscriptionId(subscriptionId: String): PaymentMethod? =
         jpa.findBySubscriptionIdAndStatus(subscriptionId, MethodStatus.ACTIVE)?.toDomain()
 
-    override fun findByScopeAndFingerprint(scope: ProviderScope, fingerprint: ByteArray): PaymentMethod? =
-        jpa.findByProviderAndModeAndMerchantIdAndBillingKeyFingerprint(
+    override fun existsActiveByScopeAndFingerprint(scope: ProviderScope, fingerprint: ByteArray): Boolean =
+        jpa.existsByProviderAndModeAndMerchantIdAndBillingKeyFingerprintAndStatus(
             scope.provider,
             scope.mode,
             scope.merchantId,
             fingerprint,
+            MethodStatus.ACTIVE,
         )
-            ?.toDomain()
 
     override fun maxMethodVersion(subscriptionId: String): Long = jpa.maxMethodVersion(subscriptionId)
 
@@ -244,6 +244,9 @@ class SetupRepositoryImpl(private val jpa: SetupJpaRepository, private val em: E
     @Transactional
     override fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<Setup> =
         claim(jpa.lockRecoverableIds(now, limit), leaseUntil)
+
+    override fun existsInProgressByCallbackFingerprint(fingerprint: ByteArray): Boolean =
+        jpa.existsByCallbackFingerprintAndStatusIn(fingerprint, SetupStatus.IN_PROGRESS - SetupStatus.CREATED)
 
     override fun findExpiredBeforeStartIds(now: Instant, limit: Int): List<String> =
         jpa.findExpiredBeforeStartIds(now, limit)

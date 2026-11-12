@@ -5,7 +5,6 @@ import com.heymoa.billing.application.dto.CreateBillingSetupCommand
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.BillingOperation
-import com.heymoa.billing.domain.Contract
 import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.Setup
@@ -85,7 +84,7 @@ class CreateBillingSetupService(
             throw BillingStateChangedException()
         }
 
-        val contract = commandHandler.contractOf(root)
+        val contract = commandHandler.contractOf(root, newPurchase = command.purpose == SetupPurpose.PURCHASE)
         val port = registry.portFor(contract.scope)
         val state = newState()
         val setup = setups.save(
@@ -97,7 +96,7 @@ class CreateBillingSetupService(
                 providerCustomerKey = UUID.randomUUID().toString(),
                 expiresAt = now + properties.setupTtl,
                 chargeGeneration = root.chargeGeneration,
-                plan = planOf(contract),
+                plan = planSnapshotOf(properties, port.testPaymentNotice(contract.scope)),
             ),
         )
         val setupId = requireNotNull(setup.id)
@@ -119,8 +118,6 @@ class CreateBillingSetupService(
     private fun purchasable(root: Subscription, now: Instant): Boolean =
         (root.status == SubscriptionStatus.FREE || root.status == SubscriptionStatus.ENDED) &&
             grants.findEffective(requireNotNull(root.id), now).none { it.sourceKind == GrantSourceKind.PAID }
-
-    private fun planOf(contract: Contract) = planSnapshotOf(properties, contract.scope.testPaymentNotice)
 
     private fun record(
         command: CreateBillingSetupCommand,

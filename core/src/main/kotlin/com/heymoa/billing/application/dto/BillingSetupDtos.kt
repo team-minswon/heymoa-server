@@ -47,7 +47,8 @@ data class ReceiveBillingCallbackCommand(
     val setupId: String,
     val state: String,
     val outcome: BillingCallbackOutcome,
-    val authKey: String?,
+    /** 브라우저가 PG 에서 가져온 빌링키(페이플 `PCD_PAYER_ID`). 확인 전이라 믿지 않는다. */
+    val billingKey: String?,
     val customerKey: String?,
     val errorCode: String?,
 )

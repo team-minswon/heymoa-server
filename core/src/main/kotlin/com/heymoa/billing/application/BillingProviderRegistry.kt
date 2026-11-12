@@ -1,6 +1,7 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.shared.domain.BillingProvider
 import org.springframework.stereotype.Component
 
@@ -21,4 +22,8 @@ class BillingProviderRegistry(ports: List<BillingProviderPort>) {
 
     /** 새 contract 의 scope. 어댑터가 없거나 상점을 선언하지 않았으면 null 이다. */
     fun contractScopeFor(provider: BillingProvider): ProviderScope? = byProvider[provider]?.merchantScope
+
+    /** 그 scope 의 어댑터가 선언한 시험 결제 안내. 어댑터가 없으면 null 이다. */
+    fun testPaymentNoticeFor(scope: ProviderScope): TestPaymentNotice? =
+        byProvider[scope.provider]?.testPaymentNotice(scope)
 }

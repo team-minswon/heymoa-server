@@ -90,9 +90,9 @@ data class BillingProperties(
     )
 
     /**
-     * 독립 프로세스 fake PG 어댑터의 스위치. [enabled] 일 때만 어댑터 빈이 생긴다(접속값·상점은 api 의 `FakePgProperties`). fake 는 실제 PG 의 재시도 계약을 증명하지 않는다.
+     * 독립 프로세스 fake PG 어댑터의 스위치. [enabled] 일 때만 어댑터 빈이 생긴다(접속값·상점은 api 의 `FakePgProperties`). fake 는 실제 PG 의 계약을 증명하지 않는다.
      */
-    data class Fake(val enabled: Boolean = false, val mutationRetryWindow: Duration = Duration.ofDays(14))
+    data class Fake(val enabled: Boolean = false)
 
     /**
      * 결제 이상 감시(APP-1575). 예정 시각·리스가 [staleAfter] 넘게 지난 일을 밀린 것으로 센다. 같은 건수의 ERROR 는 인스턴스마다 [repeatEvery] 에

@@ -5,8 +5,9 @@ import java.time.Instant
 /**
  * 카드 등록 한 건(`billing_setups`). root 당 진행 중(CREATED·AUTHORIZED·ISSUING·ISSUE_UNKNOWN) 하나다.
  *
- * 콜백이 준 authKey 는 암호문으로만 둔다. 발급 요청은 attempt 와 같은 「claim → HTTP → 결과」로 나뉘고, ISSUING 이후는 TTL 로 닫지 않는다.
- * 동의한 상품 조건은 [plan] 에 굳혀 둔다.
+ * 브라우저가 PG 에서 돌아오며 가져온 빌링키는 확인 전이라 암호문으로만 둔다([returnedKeyCiphertext]). 확인(D04 5번, PG 조회)은 attempt 와
+ * 같은 「claim → HTTP → 결과」로 나뉘고 읽기라 몇 번이든 다시 한다. 상태 이름의 「발급(ISSUE)」은 이 확인이다. ISSUING 이후는 TTL 로
+ * 닫지 않는다. 동의한 상품 조건은 [plan] 에 굳혀 둔다.
  */
 class Setup private constructor(
     val id: String?,
@@ -23,10 +24,8 @@ class Setup private constructor(
     purchaseCycleId: String?,
     status: SetupStatus,
     callbackFingerprint: ByteArray?,
-    authKeyCiphertext: ByteArray?,
-    issueIdempotencyKey: String?,
+    returnedKeyCiphertext: ByteArray?,
     firstDispatchedAt: Instant?,
-    mutationRetryDeadline: Instant?,
     issuedMethodId: String?,
     issuedAt: Instant?,
     claimGeneration: Long,
@@ -41,13 +40,11 @@ class Setup private constructor(
         private set
     var callbackFingerprint: ByteArray? = callbackFingerprint
         private set
-    var authKeyCiphertext: ByteArray? = authKeyCiphertext
-        private set
-    var issueIdempotencyKey: String? = issueIdempotencyKey
+
+    /** 브라우저가 가져온 빌링키의 암호문. 확정·거절·종결되면 지운다(확정된 키는 수단이 갖는다). */
+    var returnedKeyCiphertext: ByteArray? = returnedKeyCiphertext
         private set
     var firstDispatchedAt: Instant? = firstDispatchedAt
-        private set
-    var mutationRetryDeadline: Instant? = mutationRetryDeadline
         private set
     var issuedMethodId: String? = issuedMethodId
         private set
@@ -69,10 +66,13 @@ class Setup private constructor(
         require(status != SetupStatus.ISSUED || (issuedMethodId != null && issuedAt != null)) { "ISSUED 는 수단이 있어야 합니다" }
     }
 
-    /** PG 인증 콜백을 받았다. 같은 setup 의 콜백을 다른 결과로 덮지 않으므로 CREATED 에서만 온다. */
-    fun authorize(authKeyCiphertext: ByteArray?, callbackFingerprint: ByteArray) {
+    /**
+     * PG 등록 복귀를 받았다. 같은 setup 의 복귀를 다른 결과로 덮지 않으므로 CREATED 에서만 온다. [callbackFingerprint] 는 가져온 빌링키의
+     * keyed 지문이라 수단의 지문과 같은 값이다 — 키 삭제 worker 가 확인 중인 등록이 그 키를 가리키는지 본다.
+     */
+    fun authorize(returnedKeyCiphertext: ByteArray, callbackFingerprint: ByteArray) {
         moveTo(SetupStatus.AUTHORIZED)
-        this.authKeyCiphertext = authKeyCiphertext
+        this.returnedKeyCiphertext = returnedKeyCiphertext
         this.callbackFingerprint = callbackFingerprint
     }
 
@@ -93,20 +93,17 @@ class Setup private constructor(
         this.leaseUntil = leaseUntil
     }
 
-    /** 첫 발급 요청을 보내기 직전에 부른다. 재전송이면 처음 값을 그대로 둔다. */
-    fun recordDispatch(at: Instant, idempotencyKey: String?, retryDeadline: Instant?) {
+    /** 첫 확인 요청을 보내기 직전에 부른다. 다시 확인하면 처음 값을 그대로 둔다. */
+    fun recordDispatch(at: Instant) {
         check(status == SetupStatus.ISSUING || status == SetupStatus.ISSUE_UNKNOWN) { "발급 중이 아닌 등록입니다: $status" }
-        if (firstDispatchedAt != null) return
-        firstDispatchedAt = at
-        issueIdempotencyKey = idempotencyKey
-        mutationRetryDeadline = retryDeadline
+        if (firstDispatchedAt == null) firstDispatchedAt = at
     }
 
     fun issued(methodId: String, at: Instant) {
         moveTo(SetupStatus.ISSUED)
         issuedMethodId = methodId
         issuedAt = at
-        authKeyCiphertext = null
+        returnedKeyCiphertext = null
         release()
     }
 
@@ -119,14 +116,14 @@ class Setup private constructor(
     fun issueRejected(code: String) {
         moveTo(SetupStatus.ISSUE_REJECTED)
         failureCode = code
-        authKeyCiphertext = null
+        returnedKeyCiphertext = null
         release()
     }
 
-    /** 키를 확보하지 못한 채 재전송 기한이 지났다. 원격 고아 가능성을 남겨 둔다. 종결 상태라 authKey 는 더 쓰지 않는다. */
+    /** 확인을 복구 한도까지 하고도 결과를 모른다. 사람이 PG 화면에서 그 키를 본다(수동 확인). 종결 상태라 가져온 키는 더 쓰지 않는다. */
     fun unrecoverable() {
         moveTo(SetupStatus.ISSUE_UNRECOVERABLE)
-        authKeyCiphertext = null
+        returnedKeyCiphertext = null
         release()
     }
 
@@ -136,7 +133,7 @@ class Setup private constructor(
         failureCode = code
     }
 
-    /** 발급 요청을 한 번도 보내지 않은 ISSUING 을 닫는다(보내기 전에 청구가 중단됐다). PG 에 남은 것이 없어 원격 고아가 없다. */
+    /** 확인을 한 번도 보내지 않은 ISSUING 을 닫는다(보내기 전에 청구가 중단됐다). */
     fun cancelUndispatched(code: String) {
         check(status == SetupStatus.ISSUING && firstDispatchedAt == null) {
             "보낸 적 있는 발급은 취소로 닫을 수 없습니다: status=$status, setupId=$id"
@@ -150,7 +147,7 @@ class Setup private constructor(
 
     private fun closeBeforeStart(next: SetupStatus) {
         moveTo(next)
-        authKeyCiphertext = null
+        returnedKeyCiphertext = null
         release()
     }
 
@@ -188,10 +185,8 @@ class Setup private constructor(
             purchaseCycleId = null,
             status = SetupStatus.CREATED,
             callbackFingerprint = null,
-            authKeyCiphertext = null,
-            issueIdempotencyKey = null,
+            returnedKeyCiphertext = null,
             firstDispatchedAt = null,
-            mutationRetryDeadline = null,
             issuedMethodId = null,
             issuedAt = null,
             claimGeneration = 0,
@@ -215,10 +210,8 @@ class Setup private constructor(
             purchaseCycleId: String?,
             status: SetupStatus,
             callbackFingerprint: ByteArray?,
-            authKeyCiphertext: ByteArray?,
-            issueIdempotencyKey: String?,
+            returnedKeyCiphertext: ByteArray?,
             firstDispatchedAt: Instant?,
-            mutationRetryDeadline: Instant?,
             issuedMethodId: String?,
             issuedAt: Instant?,
             claimGeneration: Long,
@@ -229,7 +222,7 @@ class Setup private constructor(
         ): Setup = Setup(
             id, subscriptionId, contractId, actorUserId, purpose, stateDigest, providerCustomerKey, expiresAt,
             chargeGenerationSnapshot, plan, purchaseCycleId, status, callbackFingerprint,
-            authKeyCiphertext, issueIdempotencyKey, firstDispatchedAt, mutationRetryDeadline,
+            returnedKeyCiphertext, firstDispatchedAt,
             issuedMethodId, issuedAt, claimGeneration, leaseUntil, nextAttemptAt, failureCode, createdAt,
         )
     }

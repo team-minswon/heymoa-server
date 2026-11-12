@@ -284,7 +284,7 @@ billing:
     secret-key: ${BILLING_FAKE_SECRET_KEY:test_sk_fake_a}
     connect-timeout: ${BILLING_FAKE_CONNECT_TIMEOUT:PT2S}
     read-timeout: ${BILLING_FAKE_READ_TIMEOUT:PT10S}
-  # 빌링키·authKey 암호화(AES-GCM)와 지문(HMAC). 비어 있으면 결제를 쓰는 순간 실패한다(집행 공간이 없으면 부르지 않는다)
+  # 빌링키 암호화(AES-GCM)와 지문(HMAC). 비어 있으면 결제를 쓰는 순간 실패한다(집행 공간이 없으면 부르지 않는다)
   secret:
     key: ${BILLING_SECRET_KEY:}
     salt: ${BILLING_SECRET_SALT:}

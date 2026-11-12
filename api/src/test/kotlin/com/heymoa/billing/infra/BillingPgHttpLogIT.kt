@@ -9,7 +9,6 @@ import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.common.infra.http.OutboundHttpLoggingInterceptor
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
-import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.log.LogCapture
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import okhttp3.mockwebserver.MockResponse
@@ -40,7 +39,6 @@ class BillingPgHttpLogIT {
         val provider = FakePgBillingProvider(
             builder(),
             FakePgProperties(baseUrl = baseUrl, merchantId = "mid-test", readTimeout = Duration.ofMillis(300)),
-            BillingProperties(),
             "https://api.heymoa.test",
             metrics,
         )

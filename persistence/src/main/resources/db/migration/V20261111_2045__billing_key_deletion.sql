@@ -1,6 +1,6 @@
 -- 빌링키 삭제 의도와 재시도(PRO-75, APP-1559). 새 열만 더하고 기존 값을 덮지 않습니다. 되돌리려면 세 열과 인덱스·CHECK 를 지우면 됩니다.
 -- 삭제는 「의도 기록(key_deletion_requested_at) → PG 삭제(TX 밖) → 암호문 NULL」이고 거래 기록(승인·환불 행)은 지우지 않습니다.
--- 지문(billing_key_fingerprint)은 같은 원격 키의 중복 연결을 막으려고 남깁니다.
+-- 지문(billing_key_fingerprint)은 같은 원격 키를 가리키는 수단을 찾으려고 남깁니다(같은 카드는 같은 키, 지우기 직전에 다른 살아 있는 수단을 본다).
 
 ALTER TABLE billing_payment_methods
   ADD COLUMN key_deletion_requested_at TIMESTAMPTZ,

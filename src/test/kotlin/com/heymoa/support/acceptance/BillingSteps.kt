@@ -72,13 +72,14 @@ class BillingSteps(
         )
     }
 
-    /** PG 인증 화면에서 카드를 고른 브라우저가 서버 callback 으로 돌아온다. 로그인 쿠키 없이 온다. */
+    /** PG 화면에서 카드를 등록한 브라우저가 빌링키를 들고 서버로 돌아온다(페이플처럼 POST 폼). 로그인 쿠키 없이 온다. */
     fun 카드_인증을_마친다(등록: 카드_등록): ValidatableResponse = given().config(noRedirect)
         .queryParam("setupId", 등록.setupId)
         .queryParam("state", 등록.state)
-        .queryParam("authKey", "fake-auth-approve-" + UUID.randomUUID())
-        .queryParam("customerKey", 등록.customerKey)
-        .get("/v1/billing/returns/success")
+        .contentType("application/x-www-form-urlencoded")
+        .formParam("billingKey", "bk-" + UUID.randomUUID())
+        .formParam("customerKey", 등록.customerKey)
+        .post("/v1/billing/returns/success")
         .then()
         .statusCode(303)
 

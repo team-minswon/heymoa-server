@@ -3,7 +3,7 @@ package com.heymoa.billing.application
 import com.heymoa.billing.domain.SecretText
 
 /**
- * 빌링키·authKey 같은 PG 비밀값을 저장 전에 암호화하고 지문을 만든다. 구현은 api 의 `billing/infra/crypto` 다.
+ * 빌링키 같은 PG 비밀값을 저장 전에 암호화하고 지문을 만든다. 구현은 api 의 `billing/infra/crypto` 다.
  * 원문은 로그·JSON·예외 메시지에 남기지 않는다 — 꺼내는 자리는 PG 어댑터에 넘기기 직전뿐이다.
  */
 interface BillingSecretPort {

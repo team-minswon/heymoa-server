@@ -15,10 +15,10 @@ import java.time.Clock
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * PG 카드 인증 callback intake(로그인 불필요). state 는 등록 하나를 가리킬 뿐 로그인·ADMIN 을 대신하지 않는다.
+ * PG 카드 등록 복귀 intake(로그인 불필요, GET query 와 POST 폼). state 는 등록 하나를 가리킬 뿐 로그인·ADMIN 을 대신하지 않는다.
  *
- * 성공은 CREATED → AUTHORIZED 로 authKey 암호문과 customerKey 대조 결과만 남긴다 — 발급·승인·권한은 하지 않는다. 같은 callback 의
- * 재수신은 저장된 수신을 재사용하고 다른 authKey 로 덮지 않는다. 실패는 시작 전 등록만 CANCELED 로 닫는다. 이미 시작된 등록은 역행시키지
+ * 성공은 CREATED → AUTHORIZED 로 브라우저가 가져온 빌링키의 암호문과 지문만 남긴다 — **믿지 않는다**. 확인(PG 조회)·승인·권한은
+ * 하지 않고, 확인은 complete 뒤 tick 이 한다(D04 5번). 같은 복귀의 재수신은 저장된 수신을 재사용하고 다른 키로 덮지 않는다. 실패는 시작 전 등록만 CANCELED 로 닫는다. 이미 시작된 등록은 역행시키지
  * 않고 현재 상태를 돌려준다. 잠그는 것은 setup 행 하나다(root 를 잡지 않는다). 결제 비밀값이 구성되지 않았으면(운영 기본값) 검증 실패와
  * 같은 거절이다.
  */
@@ -59,16 +59,17 @@ class ReceiveBillingCallbackService(
     }
 
     private fun authorize(setup: Setup, command: ReceiveBillingCallbackCommand) {
-        val authKey = command.authKey?.takeIf { it.isNotBlank() }
+        val billingKey = command.billingKey?.takeIf { it.isNotBlank() }
         val customerKey = command.customerKey?.takeIf { it.isNotBlank() }
-        if (authKey == null || customerKey == null || customerKey != setup.providerCustomerKey) {
+        if (billingKey == null || customerKey == null || customerKey != setup.providerCustomerKey) {
             throw BillingCallbackRejectedException()
         }
-        val fingerprint = secrets.digest("$authKey\u0000$customerKey")
+        // 수단의 지문과 같은 값이다(customerKey 는 등록마다 고정이라 섞지 않는다)
+        val fingerprint = secrets.digest(billingKey)
         when (setup.status) {
             SetupStatus.CREATED -> {
-                // authKey 는 발급이 끝나거나 등록이 닫히면 지운다
-                setup.authorize(secrets.encrypt(SecretText(authKey)), fingerprint)
+                // 가져온 키는 확인이 끝나거나 등록이 닫히면 지운다
+                setup.authorize(secrets.encrypt(SecretText(billingKey)), fingerprint)
                 setups.save(setup)
                 log.info("결제 카드 인증 수신 완료: setupId={}", setup.id)
             }

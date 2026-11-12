@@ -29,6 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -73,7 +74,8 @@ class ApplyIssueResultHandlerIT(
                 applyIssueResultHandler.apply(
                     setupId,
                     setup.claimGeneration,
-                    IssueBillingKeyResult.Unknown(ProviderUnknownReason.TIMEOUT),
+                    SecretText("bk-race"),
+                    RegistrationLookupResult.Unknown(ProviderUnknownReason.TIMEOUT),
                     Instant.now(),
                 )
             }
@@ -81,11 +83,8 @@ class ApplyIssueResultHandlerIT(
             applyIssueResultHandler.apply(
                 setupId,
                 setup.claimGeneration,
-                IssueBillingKeyResult.Issued(
-                    SecretText("bk-race"),
-                    setup.providerCustomerKey,
-                    MaskedCard("시험카드", "4330****1234", "CREDIT"),
-                ),
+                SecretText("bk-race"),
+                RegistrationLookupResult.Verified(SecretText("bk-race"), MaskedCard("시험카드", "4330****1234", "CREDIT")),
                 Instant.now(),
             )
             unknown
@@ -217,8 +216,6 @@ class ApplyIssueResultHandlerIT(
         cancelBillingSubscriptionService(
             ChangeBillingSubscriptionCommand(team.workspaceId, team.adminId, "cancel-1", root.version),
         )
-        // 기간 끝 뒤에도 같은 키로 다시 보낼 수 있게 재전송 기한을 늘린다
-        pg.retryWindow = Duration.ofDays(60)
         pg.nextIssue(ScriptedBillingProvider.Issue.UNKNOWN)
         val setupId = replaced(team, team.adminId)
         runBillingRenewalTickService(end)
@@ -243,6 +240,66 @@ class ApplyIssueResultHandlerIT(
         val subscriptionId = requireNotNull(requireNotNull(setups.findById(setupId)).subscriptionId)
         assertLateKeyDeleted(subscriptionId, setupId)
         assertThat(count("billing_payment_attempts")).isZero()
+    }
+
+    @Test
+    fun `브라우저가 가져온 키가 PG 조회와 다르거나 PG 에 없으면 등록을 확정하지 않는다`() {
+        pg.nextIssue(ScriptedBillingProvider.Issue.MISMATCH)
+        val mismatched = scenario.completed(scenario.team())
+        runBillingTickService()
+        pg.nextIssue(ScriptedBillingProvider.Issue.NOT_FOUND)
+        val missing = scenario.completed(scenario.team())
+        runBillingTickService()
+
+        assertThat(
+            listOf(mismatched, missing).map { requireNotNull(setups.findById(it)) }.map {
+                it.status to
+                    it.failureCode
+            },
+        )
+            .containsExactly(
+                SetupStatus.ISSUE_REJECTED to ApplyIssueResultHandler.REGISTRATION_MISMATCH,
+                SetupStatus.ISSUE_REJECTED to ApplyIssueResultHandler.REGISTRATION_NOT_FOUND,
+            )
+        assertThat(count("billing_payment_methods")).isZero()
+        assertThat(count("billing_payment_attempts")).isZero()
+        assertThat(pg.chargeRequests.get()).isZero()
+    }
+
+    @Test
+    fun `확인 결과를 모르면 다시 확인해 확정하고 수단과 첫 승인 시도는 하나다`() {
+        val key = "bk-recheck-" + UUID.randomUUID()
+        pg.nextIssue(ScriptedBillingProvider.Issue.UNKNOWN)
+        val setupId = scenario.completed(scenario.team(), billingKey = key)
+        runBillingTickService()
+        assertThat(requireNotNull(setups.findById(setupId)).status).isEqualTo(SetupStatus.ISSUE_UNKNOWN)
+
+        val later = Instant.now() + Duration.ofMinutes(5)
+        recoverBillingTickService(later)
+        runBillingTickService(later)
+        recoverBillingTickService(later + Duration.ofMinutes(15))
+        runBillingTickService(later + Duration.ofMinutes(15))
+
+        assertThat(requireNotNull(setups.findById(setupId)).status).isEqualTo(SetupStatus.ISSUED)
+        assertThat(pg.sentVerifies.map { it.billingKey.reveal() }).containsExactly(key, key)
+        assertThat(count("billing_payment_methods")).isEqualTo(1)
+        assertThat(attempts.findAllByCycleId(requireNotNull(requireNotNull(setups.findById(setupId)).purchaseCycleId)))
+            .singleElement().extracting { it.status }.isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(pg.approvals).hasSize(1)
+    }
+
+    @Test
+    fun `확인을 복구 한도까지 모르면 수동 확인으로 닫고 수단을 만들지 않는다`() {
+        repeat(25) { pg.nextIssue(ScriptedBillingProvider.Issue.UNKNOWN) }
+        val setupId = scenario.completed(scenario.team())
+        runBillingTickService()
+
+        // 결과 불명 뒤 다시 보기까지는 최대 10분(recheckAfter 상한)이다
+        (1..25).forEach { recoverBillingTickService(Instant.now() + Duration.ofMinutes(15L * it)) }
+
+        assertThat(requireNotNull(setups.findById(setupId)).status).isEqualTo(SetupStatus.ISSUE_UNRECOVERABLE)
+        assertThat(pg.issueRequests.get()).isEqualTo(20)
+        assertThat(count("billing_payment_methods")).isZero()
     }
 
     private fun assertLateKeyDeleted(subscriptionId: String, setupId: String) {

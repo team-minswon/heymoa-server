@@ -164,8 +164,9 @@ class SecurityConfig(
                 authorize(HttpMethod.POST, "/v1/mail/unsubscribe", permitAll)
                 // 결제 카드 인증 callback(PRO-75). 로그인이 만료돼도 받는다. state 는 등록 하나를 가리킬 뿐 권한이 아니다.
                 // 이 두 경로만 연다 — `/v1/billing/**` 를 열지 않는다
-                authorize(HttpMethod.GET, "/v1/billing/returns/success", permitAll)
-                authorize(HttpMethod.GET, "/v1/billing/returns/fail", permitAll)
+                // 페이플은 결과를 POST 폼으로 돌려보낸다(APP-1585). 두 경로 모두 GET·POST 를 받는다
+                authorize("/v1/billing/returns/success", permitAll)
+                authorize("/v1/billing/returns/fail", permitAll)
                 authorize(anyRequest, authenticated)
             }
         }

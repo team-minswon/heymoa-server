@@ -68,18 +68,24 @@ class BillingCommandHandler(
     /**
      * 잠근 root 의 계약. 없으면 contract INSERT → root 의 계약 포인터 UPDATE 를 이 TX 에서 한다. PG 는 서버 설정(`billing.default-provider`)이,
      * 상점 범위는 그 PG 어댑터가 정한다(브라우저가 고르지 않는다). 어댑터가 없거나 상점을 선언하지 않았으면 구매를 시작하지 않는다.
+     * [newPurchase] 면(부르는 쪽이 Free·종료이고 미정산이 없음을 확인했다) 붙은 계약의 상점·모드가 지금 어댑터와 다를 때 새 계약을 붙인다
+     * (D04 8번 — 시험 공간을 TEST 로 확인한 뒤 LIVE 로 옮기는 길).
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    fun contractOf(root: Subscription): Contract {
-        root.activeContractId?.let { return requireNotNull(contracts.findById(it)) }
-        val scope = registry.contractScopeFor(properties.defaultProvider) ?: throw BillingNotAvailableException()
+    fun contractOf(root: Subscription, newPurchase: Boolean): Contract {
+        val current = root.activeContractId?.let { requireNotNull(contracts.findById(it)) }
+        if (current != null && !newPurchase) return current
+        val scope = registry.contractScopeFor(properties.defaultProvider)
+        if (current != null && (scope == null || current.scope == scope)) return current
+        if (scope == null) throw BillingNotAvailableException()
         val contract = contracts.save(Contract.connect(requireNotNull(root.id), scope))
         subscriptions.save(root.apply { connectContract(requireNotNull(contract.id)) })
         log.info(
-            "결제 계약 연결 완료: workspaceId={}, subscriptionId={}, provider={}",
+            "결제 계약 연결 완료: workspaceId={}, subscriptionId={}, provider={}, previousContractId={}",
             root.workspaceId,
             root.id,
             scope.provider,
+            current?.id,
         )
         return contract
     }

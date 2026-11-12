@@ -18,12 +18,16 @@ import java.time.Instant
  *   **미정산 승인·환불이 없을 때만** 보낸다(아직 안 보냈거나 「보내지 못했음」으로 돌아온 승인을 보낼 때 빌링키가 필요하다). 성공 결과 TX 가 암호문을 비우고, 결과를
  *   모르면 다음 시각으로 미룬다. 지우기는 멱등이라 다시 보내도 효과가 겹치지 않는다. `recovery-claim-limit` 번 보내고도 모르면
  *   `key_deletion_manual_review` 를 세워 후보에서 빼고 WARN 한 줄을 남긴다(자동으로 다시 보내지 않는다)
+ * - **같은 키를 여러 수단이 가리킬 수 있다**(D04 6번 — 같은 카드는 같은 키). 보내기 직전(root → method 잠금 아래) 같은 상점·같은 키의
+ *   ACTIVE 수단이 어느 root 에든 있으면 PG 에서 지우지 않고 이 수단의 의도만 닫는다(암호문 삭제). 그 키를 가져온 등록이 확인 중이면
+ *   다음 시각으로 미룬다 — 확정되면 다음 번에 닫고, 거절·종결되면 지운다
  * - 로그에 빌링키를 남기지 않는다(어댑터의 경계 로그는 경로 템플릿만 싣는다)
  */
 @Component
 class BillingKeyDeletionHandler(
     private val subscriptions: SubscriptionRepository,
     private val methods: PaymentMethodRepository,
+    private val setups: SetupRepository,
     private val attempts: PaymentAttemptRepository,
     private val registry: BillingProviderRegistry,
     private val secrets: BillingSecretPort,
@@ -81,6 +85,20 @@ class BillingKeyDeletionHandler(
                 return@execute null
             }
             if (attempts.existsUnsettledBySubscriptionId(subscriptionId)) {
+                methods.save(method.apply { postponeKeyDeletion(now + properties.unknownRecheck, sent = false) })
+                return@execute null
+            }
+            // 다른 수단(다른 공간·다시 등록한 카드)이 같은 키로 살아 있다. 지우면 그 수단의 청구가 막힌다
+            if (methods.existsActiveByScopeAndFingerprint(method.scope, method.billingKeyFingerprint)) {
+                methods.save(method.apply { keyDeleted() })
+                log.info(
+                    "결제 빌링키 삭제 건너뜀: subscriptionId={}, methodId={}, reason=key_in_use",
+                    subscriptionId,
+                    methodId,
+                )
+                return@execute null
+            }
+            if (setups.existsInProgressByCallbackFingerprint(method.billingKeyFingerprint)) {
                 methods.save(method.apply { postponeKeyDeletion(now + properties.unknownRecheck, sent = false) })
                 return@execute null
             }

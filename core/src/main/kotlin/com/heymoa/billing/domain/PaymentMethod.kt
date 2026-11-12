@@ -88,7 +88,10 @@ class PaymentMethod private constructor(
         keyDeletionNextAt = null
     }
 
-    /** PG 에서 지웠다. 암호문을 비운다. 지문은 같은 원격 키의 중복 연결을 막으려고 남긴다. */
+    /**
+     * PG 에서 지웠거나, 같은 키를 다른 살아 있는 수단이 가리켜 지우지 않고 이 수단의 의도만 닫는다. 암호문을 비운다. 지문은 같은 키를 가리키는
+     * 수단을 찾으려고 남긴다.
+     */
     fun keyDeleted() {
         check(status != MethodStatus.ACTIVE) { "ACTIVE 수단의 키는 지울 수 없습니다: methodId=$id" }
         billingKeyCiphertext = null

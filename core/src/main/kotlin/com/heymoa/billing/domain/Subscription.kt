@@ -64,9 +64,14 @@ class Subscription private constructor(
         require((status == SubscriptionStatus.ENDED) == (closedReason != null)) { "ENDED 와 종료 사유는 함께입니다" }
     }
 
-    /** 처음 연결할 때만 부른다. 이미 contract 가 있으면 계약 전환 명령(후속)의 몫이다. */
+    /**
+     * 처음 연결하거나, 새 구매를 시작할 때 어댑터의 상점·모드가 붙어 있는 계약과 다르면 새 계약으로 바꾼다(D04 8번). 유료(ACTIVE) 구독의
+     * 계약은 바꾸지 않는다 — 갱신·환불이 원 계약으로 간다.
+     */
     fun connectContract(contractId: String) {
-        check(activeContractId == null) { "이미 연결된 계약이 있습니다: subscriptionId=$id" }
+        check(activeContractId == null || status != SubscriptionStatus.ACTIVE) {
+            "유료 구독의 계약은 바꿀 수 없습니다: subscriptionId=$id"
+        }
         activeContractId = contractId
         version++
     }

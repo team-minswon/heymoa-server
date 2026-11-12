@@ -2,9 +2,10 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.Contract
 import com.heymoa.billing.domain.CycleStatus
-import com.heymoa.billing.domain.MethodStatus
+import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.PaymentMethod
+import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.Setup
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
@@ -17,13 +18,17 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
 /**
- * 빌링키 발급 결과 TX. 잠금은 root → setup → cycle 이다(workspace 를 나중에 잠그지 않는다).
+ * 카드 등록 확인 결과 TX(D04 5번). 잠금은 root → setup → cycle 이다(workspace 를 나중에 잠그지 않는다).
  *
- * - Issued: setup ISSUED + 수단 ACTIVE(기존 ACTIVE 는 RETIRED, 같은 지문·같은 등록자의 ACTIVE 는 재사용). 구매면 첫 승인 A1 을 PENDING 으로
- *   만든다 — orderId·멱등키·금액·수단 버전·customerKey·청구 세대를 여기서 고정한다. 청구가 중단됐으면(세대가 바뀜) A1 을 만들지 않는다
- * - Rejected: ISSUE_REJECTED. Unknown: ISSUE_UNKNOWN(이 등록으로 승인 시도를 만들지 않는다)
- * - 세대가 달라도 PG 가 확정한 사실(발급·거절)은 반영한다. 이미 끝난 등록이면 무효과로 끝낸다
- * - 등록을 연 뒤 청구가 멈췄거나(세대가 바뀜·새 권한 금지) 교체할 구독이 더는 유료가 아니면 발급을 ISSUED 로 남기되 새 수단을 ACTIVE 로
+ * - Verified: PG 가 답한 키가 브라우저가 가져온 키와 **같을 때만** 확정한다(다르면 `REGISTRATION_MISMATCH` 거절). setup ISSUED + 수단
+ *   ACTIVE(기존 ACTIVE 는 RETIRED 로 내리고 그 키의 삭제 의도를 남긴다 — V03 G2, 같은 키·같은 결제자의 ACTIVE 는 재사용). 구매면 첫 승인 A1 을
+ *   PENDING 으로 만든다 — orderId·금액·수단 버전·customerKey·청구 세대를 여기서 고정한다. 청구가 중단됐으면(세대가 바뀜) A1 을 만들지 않는다
+ * - **같은 원격 키를 여러 수단이 가리킬 수 있다**(D04 6번): 폐기한 수단의 키로 다시 등록해도, 다른 공간이 같은 카드를 등록해도 새 수단이다.
+ *   PG 에서 키를 지우는 것은 그 키를 가리키는 살아 있는 수단이 없을 때만이다([BillingKeyDeletionHandler])
+ * - Rejected·NotFound: ISSUE_REJECTED(가져온 키를 확정하지 않는다). Unknown: ISSUE_UNKNOWN 으로 두고 복구가 다시 확인한다. 복구 한도
+ *   (`recovery-claim-limit`)에 닿으면 ISSUE_UNRECOVERABLE(수동 확인)이다
+ * - 세대가 달라도 PG 가 확정한 사실(확인·거절)은 반영한다. 이미 끝난 등록이면 무효과로 끝낸다
+ * - 등록을 연 뒤 청구가 멈췄거나(세대가 바뀜·새 권한 금지) 교체할 구독이 더는 유료가 아니면 확인을 ISSUED 로 남기되 새 수단을 ACTIVE 로
  *   두지 않고(옛 수단도 그대로) **같은 TX 에서** 그 수단의 빌링키 삭제 의도를 남긴다. 첫 승인도 만들지 않는다
  */
 @Component
@@ -40,7 +45,14 @@ class ApplyIssueResultHandler(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun apply(setupId: String, claimGeneration: Long, result: IssueBillingKeyResult, now: Instant) {
+    /** [returnedKey] 는 확인을 보낸 키(브라우저가 가져온 값)다. */
+    fun apply(
+        setupId: String,
+        claimGeneration: Long,
+        returnedKey: SecretText,
+        result: RegistrationLookupResult,
+        now: Instant,
+    ) {
         transactionTemplate.executeWithoutResult {
             // root 를 잠그기 전에는 등록 엔티티를 올리지 않는다 — 판단은 잠근 뒤 처음 읽은 상태로만 한다
             val subscriptionId = setups.findSubscriptionIdById(setupId) ?: return@executeWithoutResult
@@ -51,63 +63,70 @@ class ApplyIssueResultHandler(
                 return@executeWithoutResult
             }
             when (result) {
-                is IssueBillingKeyResult.Issued -> issued(root, setup, result, now)
-
-                is IssueBillingKeyResult.Rejected -> {
-                    setups.save(setup.apply { issueRejected(ReceiveBillingCallbackService.sanitize(result.code)) })
-                    log.info("결제 카드 발급 거절 반영 완료: setupId={}, errorCode={}", setupId, setup.failureCode)
+                // 브라우저를 거친 값은 PG 가 같은 키라고 답할 때만 믿는다
+                is RegistrationLookupResult.Verified -> if (result.billingKey == returnedKey) {
+                    issued(root, setup, returnedKey, result.maskedCard, now)
+                } else {
+                    rejected(setup, REGISTRATION_MISMATCH)
                 }
 
-                is IssueBillingKeyResult.Unknown -> if (setup.claimGeneration == claimGeneration) {
-                    setups.save(setup.apply { issueUnknown(now + properties.recheckAfter(claimGeneration)) })
-                    log.warn(
-                        "결제 카드 발급 결과 불명: setupId={}, attempt={}, reason={}",
-                        setupId,
-                        claimGeneration,
-                        result.reason,
-                    )
+                is RegistrationLookupResult.Rejected -> rejected(
+                    setup,
+                    ReceiveBillingCallbackService.sanitize(result.code),
+                )
+
+                RegistrationLookupResult.NotFound -> rejected(setup, REGISTRATION_NOT_FOUND)
+
+                is RegistrationLookupResult.Unknown -> if (setup.claimGeneration == claimGeneration) {
+                    unknown(setup, claimGeneration, result.reason, now)
                 }
             }
         }
     }
 
-    /** 재전송 기한이 지나 더 보낼 수 없고 발급 조회도 없다. 원격 고아 가능성을 남긴 채 닫는다. */
-    fun giveUp(setupId: String, claimGeneration: Long, now: Instant) {
-        transactionTemplate.executeWithoutResult {
-            val setup = setups.findByIdForUpdate(setupId) ?: return@executeWithoutResult
-            if (setup.claimGeneration != claimGeneration) return@executeWithoutResult
-            if (setup.status != SetupStatus.ISSUING && setup.status != SetupStatus.ISSUE_UNKNOWN) {
-                return@executeWithoutResult
-            }
+    private fun rejected(setup: Setup, code: String) {
+        setups.save(setup.apply { issueRejected(code) })
+        log.info("결제 카드 발급 거절 반영 완료: setupId={}, errorCode={}", setup.id, setup.failureCode)
+    }
+
+    private fun unknown(setup: Setup, claimGeneration: Long, reason: ProviderUnknownReason, now: Instant) {
+        // 확인은 읽기라 몇 번이든 다시 하지만, 한도까지 모르면 사람이 PG 화면에서 그 키를 본다
+        if (claimGeneration >= properties.recoveryClaimLimit) {
             setups.save(markUnrecoverable(setup, now))
-            log.warn("결제 카드 발급 복구 중단: setupId={}, reason=resend_window_closed", setupId)
+            log.warn("결제 카드 발급 복구 중단: setupId={}, reason=recovery_exhausted", setup.id)
+            return
         }
+        setups.save(setup.apply { issueUnknown(now + properties.recheckAfter(claimGeneration)) })
+        log.warn("결제 카드 발급 결과 불명: setupId={}, attempt={}, reason={}", setup.id, claimGeneration, reason)
     }
 
-    private fun issued(root: Subscription, setup: Setup, result: IssueBillingKeyResult.Issued, now: Instant) {
+    private fun issued(
+        root: Subscription,
+        setup: Setup,
+        billingKey: SecretText,
+        maskedCard: MaskedCard?,
+        now: Instant,
+    ) {
         val contract = requireNotNull(contracts.findById(setup.contractId))
-        val fingerprint = secrets.digest(result.billingKey.reveal())
-        val existing = methods.findByScopeAndFingerprint(contract.scope, fingerprint)
-        // 등록을 연 뒤 청구가 멈췄거나(이탈·강등·공간 삭제) 교체할 구독이 끝났다. 발급은 사실이니 남기되 쓰지 않고 지운다
+        val fingerprint = secrets.digest(billingKey.reveal())
+        // 같은 키·같은 결제자로 다시 등록한 지금 카드는 그대로 쓴다(새 버전을 만들지 않는다)
+        val existing = methods.findActiveBySubscriptionId(setup.subscriptionId)?.takeIf {
+            it.contractId == contract.id && it.payerUserId == setup.actorUserId &&
+                it.billingKeyFingerprint.contentEquals(fingerprint)
+        }
+        // 등록을 연 뒤 청구가 멈췄거나(이탈·강등·공간 삭제) 교체할 구독이 끝났다. 확인은 사실이니 남기되 쓰지 않고 지운다
         val stale = root.haltedSince(setup.chargeGenerationSnapshot) ||
             (setup.purpose == SetupPurpose.REPLACE && root.status != SubscriptionStatus.ACTIVE)
         val method = when {
-            existing == null && stale -> methods.save(
-                candidateOf(contract, setup, result, fingerprint, now).apply { requestKeyDeletion(now) },
+            existing != null -> existing
+
+            stale -> methods.save(
+                candidateOf(contract, setup, billingKey, maskedCard, fingerprint, now).apply {
+                    requestKeyDeletion(now)
+                },
             )
 
-            existing == null -> newMethod(contract, setup, result, fingerprint, now)
-
-            existing.subscriptionId == root.id &&
-                existing.status == MethodStatus.ACTIVE &&
-                existing.payerUserId == setup.actorUserId -> existing
-
-            else -> {
-                // 다른 root·계약·등록자의 같은 원격 키는 임의로 합치지 않고 격리한다
-                setups.save(markUnrecoverable(setup, now))
-                log.warn("결제 수단 지문 충돌 격리: setupId={}, methodId={}", setup.id, existing.id)
-                return
-            }
+            else -> newMethod(contract, setup, billingKey, maskedCard, fingerprint, now)
         }
         setups.save(setup.apply { issued(requireNotNull(method.id), now) })
         if (stale) {
@@ -126,32 +145,43 @@ class ApplyIssueResultHandler(
     private fun newMethod(
         contract: Contract,
         setup: Setup,
-        result: IssueBillingKeyResult.Issued,
+        billingKey: SecretText,
+        maskedCard: MaskedCard?,
         fingerprint: ByteArray,
         now: Instant,
     ): PaymentMethod {
-        // ACTIVE 는 root 당 하나다(부분 UNIQUE). 옛것을 먼저 내보내고 새것을 넣는다
-        methods.findActiveBySubscriptionId(setup.subscriptionId)?.let { methods.save(it.apply { retire() }) }
-        return methods.save(candidateOf(contract, setup, result, fingerprint, now).apply { activate() })
+        // ACTIVE 는 root 당 하나다(부분 UNIQUE). 옛것을 먼저 내보내고 새것을 넣는다. 물러난 카드의 키도 지운다(V03 G2) — 새 카드가 같은
+        // 키면 삭제 worker 가 살아 있는 수단을 보고 지우지 않는다
+        methods.findActiveBySubscriptionId(setup.subscriptionId)?.let { old ->
+            methods.save(old.apply { retire() }.apply { requestKeyDeletion(now) })
+            log.info(
+                "결제 빌링키 삭제 예약 완료: subscriptionId={}, count={}, reason={}",
+                setup.subscriptionId,
+                1,
+                "replaced",
+            )
+        }
+        return methods.save(candidateOf(contract, setup, billingKey, maskedCard, fingerprint, now).apply { activate() })
     }
 
     private fun candidateOf(
         contract: Contract,
         setup: Setup,
-        result: IssueBillingKeyResult.Issued,
+        billingKey: SecretText,
+        maskedCard: MaskedCard?,
         fingerprint: ByteArray,
         now: Instant,
     ): PaymentMethod = PaymentMethod.candidate(
         contract = contract,
         payerUserId = setup.actorUserId,
         methodVersion = methods.maxMethodVersion(setup.subscriptionId) + 1,
-        providerCustomerKey = result.customerKey ?: setup.providerCustomerKey,
-        billingKeyCiphertext = secrets.encrypt(result.billingKey),
+        providerCustomerKey = setup.providerCustomerKey,
+        billingKeyCiphertext = secrets.encrypt(billingKey),
         billingKeyFingerprint = fingerprint,
         encryptionKeyVersion = secrets.keyVersion,
         consentVersion = setup.plan.agreementVersion,
         consentedAt = setup.createdAt ?: now,
-        maskedCard = result.maskedCard,
+        maskedCard = maskedCard,
     )
 
     private fun prepareFirstCharge(
@@ -191,5 +221,13 @@ class ApplyIssueResultHandler(
     private fun markUnrecoverable(setup: Setup, now: Instant): Setup = setup.apply {
         if (status == SetupStatus.ISSUING) issueUnknown(now)
         unrecoverable()
+    }
+
+    companion object {
+        /** PG 가 답한 키가 브라우저가 가져온 키와 다르다. */
+        const val REGISTRATION_MISMATCH = "REGISTRATION_MISMATCH"
+
+        /** PG 에 브라우저가 가져온 키가 없다. */
+        const val REGISTRATION_NOT_FOUND = "REGISTRATION_NOT_FOUND"
     }
 }
