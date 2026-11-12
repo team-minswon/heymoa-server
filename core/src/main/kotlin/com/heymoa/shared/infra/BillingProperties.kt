@@ -5,7 +5,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
 
 /**
- * 결제 설정(PRO-75). 가격·제공량은 **시험 fixture** 이고 판매 정책이 아니다.
+ * 결제 설정(PRO-75). 가격·제공량은 **시험 fixture** 이고 판매 정책이 아니다. 상품명·정책 판·동의 판의 기본값도 시험 이름이고, 운영 값은
+ * `application.yml` prod 문서가 덮는다(`PRO_MONTHLY_V1`·`BILLING_V1`·`HeyMoa Pro 월 구독`).
  *
  * [enforcedWorkspaceIds] 는 **새로 시작할 수 있는가**만 가른다(기본 공급자의 계약 범위와 함께 `BillingProviderRegistry.sellable` 이 되어
  * 구매 시작·녹음 시작의 사용량 대상·조회의 `enforced` 를 정한다). 이미 생긴 행은

@@ -754,6 +754,12 @@ analysis:
 # 판매 불가(구매 403·사용량 enforced=false)로 닫힌다. 공통 문서의 BILLING_DEFAULT_PROVIDER 로는 여전히 덮을 수 있다
 billing:
   default-provider: ${BILLING_DEFAULT_PROVIDER:NICEPAY}
+  # 운영에서 나가는 이름. 상품명은 나이스페이 goodsName 으로 카드 영수증에 찍힌다. 첫 판매 뒤 policy-version 을 바꾸면 기존 구독이 다음
+  # 갱신일에 끝나므로(policy_changed) 판매 전에 정한 값이다. 기본값(BillingProperties)은 시험·fixture 가 박아 둔 시험 이름이라 여기서 덮는다
+  agreement-version: BILLING_V1
+  plan:
+    policy-version: PRO_MONTHLY_V1
+    order-name: HeyMoa Pro 월 구독
 
 server:
   # 배포는 컨테이너를 교체한다. immediate이면 진행 중인 SSE·전사 세션이 그 자리에서 끊겨
