@@ -2,6 +2,7 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingAnchor
+import com.heymoa.billing.domain.BillingOutboxEvent
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.CycleKind
@@ -14,6 +15,8 @@ import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.outbox.application.OutboxEventRepository
+import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.shared.application.LogContext
 import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
@@ -28,6 +31,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Clock
 import java.time.Instant
 
 /**
@@ -58,6 +62,8 @@ class ApplyChargeResultHandler(
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
     private val metrics: BillingMetrics,
+    private val outbox: OutboxEventRepository,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -186,6 +192,16 @@ class ApplyChargeResultHandler(
             period.end,
         )
         payerUserId?.let {
+            // 결제 완료 메일 의도(APP-1560). 승인을 처음 반영해 권한을 준 이 자리만 지나므로 시도 하나에 한 행이다 — 보상 환불로 간 승인은
+            // 위에서 돌아가 쓰지 않는다. 결과와 한 TX 라 롤백되면 같이 없다. 다음 시도 시각은 벽시계다(복구·갱신 tick 은 미래 시각을 넘긴다)
+            outbox.save(
+                OutboxEvent.of(
+                    eventType = BillingOutboxEvent.PAYMENT_COMPLETED_MAIL_REQUESTED.name,
+                    aggregateId = requireNotNull(attempt.id),
+                    payload = mapOf("attemptId" to attempt.id, "recipientUserId" to it),
+                    now = clock.instant(),
+                ),
+            )
             productEvents.record(
                 ProductEvent(
                     ProductEventName.BILLING_PAYMENT_APPROVED,

@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.domain.BillingOutboxEvent
 import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.EntitlementGrant
@@ -10,6 +11,8 @@ import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.outbox.application.OutboxEventRepository
+import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.shared.application.LogContext
 import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
@@ -19,6 +22,7 @@ import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Clock
 import java.time.Instant
 
 /**
@@ -44,6 +48,8 @@ class ApplyRefundResultHandler(
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
     private val metrics: BillingMetrics,
+    private val outbox: OutboxEventRepository,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -119,6 +125,16 @@ class ApplyRefundResultHandler(
         )
         val payerUserId = attempts.findById(refund.paymentAttemptId)?.paymentMethodId
             ?.let(methods::findById)?.payerUserId ?: return
+        // 환불 완료 메일 의도(APP-1560). 환불을 SUCCEEDED 로 처음 반영하는 이 자리만 지나므로(대사 환불도) 환불 하나에 한 행이다.
+        // 이 환불로 구독이 끝났는지는 이 TX 의 사실이라 봉투에 싣는다
+        outbox.save(
+            OutboxEvent.of(
+                eventType = BillingOutboxEvent.PAYMENT_REFUNDED_MAIL_REQUESTED.name,
+                aggregateId = requireNotNull(refund.id),
+                payload = mapOf("refundId" to refund.id, "recipientUserId" to payerUserId, "proEnded" to ended),
+                now = clock.instant(),
+            ),
+        )
         productEvents.record(
             ProductEvent(
                 ProductEventName.BILLING_PAYMENT_REFUNDED,

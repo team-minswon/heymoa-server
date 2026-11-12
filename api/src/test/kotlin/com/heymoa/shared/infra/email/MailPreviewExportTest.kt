@@ -1,5 +1,10 @@
 package com.heymoa.shared.infra.email
 
+import com.heymoa.billing.application.PaymentCompletedEmail
+import com.heymoa.billing.application.PaymentRefundedEmail
+import com.heymoa.billing.domain.BillingPeriod
+import com.heymoa.billing.infra.email.PaymentCompletedEmailContent
+import com.heymoa.billing.infra.email.PaymentRefundedEmailContent
 import com.heymoa.feedback.application.InquiryAnsweredEmail
 import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.feedback.infra.email.InquiryAnsweredEmailContent
@@ -16,6 +21,7 @@ import com.heymoa.shared.application.WebLinks
 import com.heymoa.shared.application.email.EmailAttachment
 import com.heymoa.shared.application.email.EmailContent
 import com.heymoa.shared.application.email.EmailMessage
+import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.workspace.application.InvitationEmail
 import com.heymoa.workspace.infra.email.InvitationEmailContent
@@ -111,6 +117,24 @@ class MailPreviewExportTest {
                 ),
             ),
             export(
+                "payment-completed",
+                PaymentCompletedEmailContent(engine),
+                PaymentCompletedEmail(
+                    "PREVIEW", to, workspace, "HeyMoa 월 구독", 24_900, pausedAt,
+                    BillingPeriod(pausedAt, Instant.parse("2026-11-20T07:20:00Z")),
+                    Instant.parse("2026-11-20T07:20:00Z"), "신한카드 4111********1111", "https://pg.example.com/receipt",
+                    true, billingUrl(MailKind.PAYMENT_COMPLETED), WebLinks.termsRefund(web, Language.KO),
+                ),
+            ),
+            export(
+                "payment-refunded",
+                PaymentRefundedEmailContent(engine),
+                PaymentRefundedEmail(
+                    "PREVIEW", to, workspace, 24_900, endsAt, pausedAt, PaymentRefundedEmail.Outcome.PRO_ENDED, true,
+                    billingUrl(MailKind.PAYMENT_REFUNDED),
+                ),
+            ),
+            export(
                 "inquiry-answered",
                 InquiryAnsweredEmailContent(engine),
                 InquiryAnsweredEmail(
@@ -129,6 +153,8 @@ class MailPreviewExportTest {
 
         written.forEach { assertThat(File(out, "$it.html")).exists() }
     }
+
+    private fun billingUrl(kind: MailKind) = WebLinks.fromMail(WebLinks.workspaceBilling(web, "0KXH3M7QW2B9C"), kind)
 
     private fun settingsUrl(kind: MailKind) = WebLinks.fromMail(WebLinks.notificationSettings(web), kind)
 

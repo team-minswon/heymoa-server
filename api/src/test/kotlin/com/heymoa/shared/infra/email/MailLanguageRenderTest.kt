@@ -1,5 +1,10 @@
 package com.heymoa.shared.infra.email
 
+import com.heymoa.billing.application.PaymentCompletedEmail
+import com.heymoa.billing.application.PaymentRefundedEmail
+import com.heymoa.billing.domain.BillingPeriod
+import com.heymoa.billing.infra.email.PaymentCompletedEmailContent
+import com.heymoa.billing.infra.email.PaymentRefundedEmailContent
 import com.heymoa.feedback.application.InquiryAnsweredEmail
 import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.feedback.infra.email.InquiryAnsweredEmailContent
@@ -67,6 +72,14 @@ class MailLanguageRenderTest :
                 WorkspaceDeletedEmail("W", "to@example.com", "Product", at, "https://heymoa.app", en),
             WorkspaceAdminTransferredEmailContent(engine) to
                 WorkspaceAdminTransferredEmail("W", "to@example.com", "Product", url, en),
+            PaymentCompletedEmailContent(engine) to PaymentCompletedEmail(
+                "A", "to@example.com", "Product", "HeyMoa monthly", 24_900, at,
+                BillingPeriod(at, at.plusSeconds(86_400)), at.plusSeconds(86_400), "VISA 4111****1111",
+                "https://pg.example.com/r", true, url, "https://heymoa.app/en/terms#section-13", en,
+            ),
+            PaymentRefundedEmailContent(engine) to PaymentRefundedEmail(
+                "R", "to@example.com", "Product", 24_900, at, at, PaymentRefundedEmail.Outcome.PRO_ENDED, true, url, en,
+            ),
             InquiryAnsweredEmailContent(engine) to InquiryAnsweredEmail(
                 "Q", "to@example.com", FeedbackKind.QUESTION, at, "How do I resume?", "Press resume.",
                 url, links, url, en,

@@ -28,6 +28,12 @@ enum class MailKind {
 
     /** 가입한 사람에게 가입과 떨어진 평일 아침에 한 번 가는 첫 회의 안내(PRO-73). 정보성이고 `utm_campaign` 은 `first-meeting-guide` 다 */
     FIRST_MEETING_GUIDE,
+
+    /** 결제 시도 하나가 승인 확정돼 Pro 권한이 생겼다는 안내(APP-1560). 결제자에게 가는 거래 안내라 끌 수 없는 필수 메일이다 */
+    PAYMENT_COMPLETED,
+
+    /** 결제 하나의 환불이 성공 확정됐다는 안내(APP-1560). 원인(문의 환불·대사·자동 취소)을 가리지 않고 결제자에게 가는 필수 메일이다 */
+    PAYMENT_REFUNDED,
     ;
 
     /**
