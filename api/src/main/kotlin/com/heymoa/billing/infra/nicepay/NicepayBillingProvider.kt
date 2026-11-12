@@ -26,12 +26,16 @@ import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.billing.infra.BillingPgHttpLog
 import com.heymoa.billing.infra.BillingPgHttpLog.Companion.withBillingPgHttpLog
+import com.heymoa.billing.infra.crypto.BillingSecretProperties
 import com.heymoa.billing.infra.receiptUrlOrNull
 import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
+import org.springframework.core.env.Environment
+import org.springframework.core.env.StandardEnvironment
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
 import org.springframework.http.client.JdkClientHttpRequestFactory
@@ -81,6 +85,9 @@ class NicepayBillingProvider(
     restClientBuilder: RestClient.Builder,
     private val properties: NicepayProperties,
     metrics: OutboundCallMetrics,
+    secret: BillingSecretProperties,
+    billing: BillingProperties,
+    environment: Environment = StandardEnvironment(),
 ) : BillingProviderPort {
     private val log = LoggerFactory.getLogger(javaClass)
     private val mapper = JsonMapper.builder().build()
@@ -107,6 +114,15 @@ class NicepayBillingProvider(
         require(properties.secretKey.toByteArray().size == NicepayEncData.KEY_BYTES) {
             "billing.nicepay.secret-key 는 32바이트여야 합니다"
         }
+        // 발급된 빌링키를 암호화하지 못하면 PG 에만 키가 남고 우리는 잃는다 — 카드를 받기 전에 기동에서 막는다
+        require(secret.configured) { "billing.nicepay 를 켜면 billing.secret.key·salt 가 있어야 합니다" }
+        // 샌드박스 키로 모든 공간을 열면 청구 없이 Pro 가 열린다. 공간 몇 개만 연 TEST(심사용 부분 개방)는 허용한다
+        require(
+            !(
+                environment.matchesProfiles("prod") && properties.mode == BillingMode.TEST &&
+                    BillingProperties.ALL_WORKSPACES in billing.enforcedWorkspaceIds
+                ),
+        ) { "prod 프로필에서 billing.enforced-workspace-ids 가 `*` 이면 billing.nicepay.mode 는 LIVE 여야 합니다" }
     }
 
     /** 상점은 client key 로 가린다(설정이 가리키는 상점이 곧 이 키 쌍이다). */

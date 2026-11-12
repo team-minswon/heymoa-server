@@ -22,16 +22,20 @@ import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.billing.infra.BillingPgHttpLog
+import com.heymoa.billing.infra.crypto.BillingSecretProperties
 import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.log.LogCapture
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.springframework.core.env.StandardEnvironment
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.json.JsonMapper
 import java.time.Duration
@@ -268,10 +272,39 @@ class NicepayBillingProviderIT {
         assertThat(NicepayProperties(mode = BillingMode.LIVE).host).isEqualTo("https://api.nicepay.co.kr")
     }
 
-    private fun provider(baseUrl: String, readTimeout: Duration = Duration.ofSeconds(5)) = NicepayBillingProvider(
+    @Test
+    fun `빌링키 암호화 설정이 비어 있으면 기동을 멈춘다`() {
+        assertThatThrownBy { provider(server.url("/").toString(), secret = BillingSecretProperties()) }
+            .hasMessageContaining("billing.secret")
+    }
+
+    @Test
+    fun `prod 에서 모든 공간을 연 채 TEST 모드면 기동을 멈추고 공간 몇 개만 연 TEST 와 LIVE 는 뜬다`() {
+        val prod = StandardEnvironment().apply { setActiveProfiles("prod") }
+        val all = BillingProperties(enforcedWorkspaceIds = setOf(BillingProperties.ALL_WORKSPACES))
+        val url = server.url("/").toString()
+
+        assertThatThrownBy { provider(url, billing = all, environment = prod) }
+            .hasMessageContaining("billing.nicepay.mode")
+        provider(url, billing = BillingProperties(enforcedWorkspaceIds = setOf("0R1Q3TMN6P4QY")), environment = prod)
+        provider(url, mode = BillingMode.LIVE, billing = all, environment = prod)
+        provider(url, billing = all)
+    }
+
+    private fun provider(
+        baseUrl: String,
+        readTimeout: Duration = Duration.ofSeconds(5),
+        mode: BillingMode = BillingMode.TEST,
+        secret: BillingSecretProperties = BillingSecretProperties("test-billing-secret-key", "deadbeefcafebabe"),
+        billing: BillingProperties = BillingProperties(),
+        environment: StandardEnvironment = StandardEnvironment(),
+    ) = NicepayBillingProvider(
         RestClient.builder(),
-        NicepayProperties(CLIENT_KEY, SECRET_KEY, BillingMode.TEST, baseUrl, readTimeout = readTimeout),
+        NicepayProperties(CLIENT_KEY, SECRET_KEY, mode, baseUrl, readTimeout = readTimeout),
         OutboundCallMetrics(SimpleMeterRegistry()),
+        secret,
+        billing,
+        environment,
     )
 
     private fun capture(block: () -> Unit): List<String> {
