@@ -22,7 +22,7 @@ import java.time.Instant
  * 빌키 발급 결과 TX(APP-1600). 카드 제출이 TX 밖에서 발급을 부른 뒤 부른다. 잠금은 root → setup → cycle 이다(workspace 를 나중에 잠그지 않는다).
  *
  * - Issued: setup ISSUED + 수단 ACTIVE(기존 ACTIVE 는 RETIRED 로 내리고 그 키의 삭제 의도를 남긴다 — V03 G2). 수단마다 자기 빌키다(발급할 때마다
- *   새 키). 구매면 첫 승인 A1 을 PENDING 으로 만든다 — orderId·금액·수단 버전·customerKey·청구 세대를 여기서 고정한다
+ *   새 키). 구매면 첫 승인 A1 을 PENDING 으로 만든다 — orderId·금액·수단 버전·청구 세대를 여기서 고정한다
  * - Rejected: ISSUE_REJECTED(정제한 코드). 사용자는 새 등록부터 한다
  * - Unknown: ISSUE_UNKNOWN 으로 닫는다. 다시 보내지 않는다 — 카드 정보를 보관하지 않아 재전송할 수 없고 발급된 빌키를 다시 읽을 길이 없다
  * - 선점한 setup 이 그 사이 닫혔으면(리스가 지나 복구가 ISSUE_UNKNOWN 으로 닫음) 무효과로 끝낸다
@@ -134,9 +134,7 @@ class ApplyIssueResultHandler(
         contract = contract,
         payerUserId = setup.actorUserId,
         methodVersion = methods.maxMethodVersion(setup.subscriptionId) + 1,
-        providerCustomerKey = setup.providerCustomerKey,
         billingKeyCiphertext = secrets.encrypt(billingKey),
-        encryptionKeyVersion = secrets.keyVersion,
         consentVersion = setup.plan.agreementVersion,
         consentedAt = setup.createdAt ?: now,
         maskedCard = maskedCard,

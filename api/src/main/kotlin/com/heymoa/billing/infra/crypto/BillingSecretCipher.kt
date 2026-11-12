@@ -17,8 +17,6 @@ class BillingSecretCipher(private val properties: BillingSecretProperties) : Bil
         AesGcmBytesEncryptor.withPassword(it.key, it.salt).build()
     }
 
-    override val keyVersion: String get() = properties.keyVersion
-
     override fun encrypt(secret: SecretText): ByteArray = configured().encrypt(secret.reveal().toByteArray(UTF_8))
 
     override fun decrypt(ciphertext: ByteArray): SecretText =

@@ -7,9 +7,6 @@ import com.heymoa.billing.domain.SecretText
  * 원문은 로그·JSON·예외 메시지에 남기지 않는다 — 꺼내는 자리는 PG 어댑터에 넘기기 직전뿐이다.
  */
 interface BillingSecretPort {
-    /** 암호문에 같이 저장하는 키 버전. 키를 돌릴 때 옛 행을 가려 읽는다. */
-    val keyVersion: String
-
     fun encrypt(secret: SecretText): ByteArray
 
     /** 키가 비어 있으면(운영 기본값) 둘 다 프로그래밍 오류로 던진다. */

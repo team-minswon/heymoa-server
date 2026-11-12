@@ -497,7 +497,7 @@ class NicepayBillingProviderIT {
     private fun issue() =
         IssueBillingKeyRequest(scope, SETUP_ID, CardCredentials(CARD_NUMBER, "12", "30", "800101", "12"))
 
-    private fun charge() = ChargeRequest(scope, SecretText(BID), null, ORDER_ID, "월 구독", 24_900)
+    private fun charge() = ChargeRequest(scope, SecretText(BID), ORDER_ID, "월 구독", 24_900)
 
     private fun json(body: String) =
         MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(body)

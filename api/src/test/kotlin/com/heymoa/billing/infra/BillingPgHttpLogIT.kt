@@ -78,7 +78,6 @@ class BillingPgHttpLogIT {
     private fun charge(provider: BillingProvider) = ChargeRequest(
         ProviderScope(provider, BillingMode.TEST, "mid-test"),
         SecretText(BILLING_KEY),
-        "cus_1",
         "order-1",
         "월 구독",
         9_900,

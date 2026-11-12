@@ -122,7 +122,6 @@ class PaymentAttemptRepositoryImpl(private val jpa: PaymentAttemptJpaRepository,
             attempt.contractId,
             requireNotNull(method.id),
             method.methodVersion,
-            method.providerCustomerKey,
         )
         check(updated == 1) { "보낸 적 있거나 계약이 다른 시도는 다시 묶을 수 없습니다: attemptId=$id" }
         return requireNotNull(jpa.findByIdOrNull(id)).toDomain()

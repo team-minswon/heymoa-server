@@ -80,7 +80,6 @@ class ChargeAttemptHandler(
             ChargeRequest(
                 scope = dispatched.scope,
                 billingKey = secrets.decrypt(billingKey),
-                customerKey = dispatched.providerCustomerKey,
                 orderId = dispatched.orderId,
                 orderName = dispatched.orderName,
                 amountKrw = dispatched.amountKrw,

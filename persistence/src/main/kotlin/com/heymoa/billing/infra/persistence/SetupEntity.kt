@@ -30,8 +30,6 @@ class SetupEntity private constructor(
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false, updatable = false)
     val purpose: SetupPurpose,
-    @Column(updatable = false)
-    val providerCustomerKey: String?,
     @Column(nullable = false, updatable = false)
     val expiresAt: Instant,
     @Column(nullable = false, updatable = false)
@@ -94,7 +92,6 @@ class SetupEntity private constructor(
         contractId = contractId,
         actorUserId = actorUserId,
         purpose = purpose,
-        providerCustomerKey = providerCustomerKey,
         expiresAt = expiresAt,
         chargeGenerationSnapshot = chargeGenerationSnapshot,
         plan = agreementSnapshot,
@@ -113,7 +110,6 @@ class SetupEntity private constructor(
             contractId = model.contractId,
             actorUserId = model.actorUserId,
             purpose = model.purpose,
-            providerCustomerKey = model.providerCustomerKey,
             expiresAt = model.expiresAt,
             chargeGenerationSnapshot = model.chargeGenerationSnapshot,
             productVersion = model.plan.planCode,

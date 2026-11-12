@@ -5,7 +5,7 @@ import java.time.Instant
 /**
  * 승인 시도 하나(`billing_payment_attempts`). cycle 당 효과 슬롯(PENDING·PROCESSING·UNKNOWN·SUCCEEDED) 하나다.
  *
- * 첫 전송 뒤 금액·orderId·수단 버전·customerKey 는 불변이라 모두 `val` 이다. 승인 요청은 시도마다 한 번만 나간다(D04 1번). 외부 호출은 「claim TX([claim]) → HTTP →
+ * 첫 전송 뒤 금액·orderId·수단 버전은 불변이라 모두 `val` 이다. 승인 요청은 시도마다 한 번만 나간다(D04 1번). 외부 호출은 「claim TX([claim]) → HTTP →
  * 결과 TX」로 나뉘고, 결과 TX 는 잠근 행의 [claimGeneration] 으로 늦게 돌아온 작업자를 가린다. 다만 PG 가 확정한 사실(승인·거절)은
  * 세대가 달라도 버리지 않는다 — 그 판단은 결과 Service 의 몫이고 여기는 전이표만 지킨다.
  */
@@ -17,7 +17,6 @@ class PaymentAttempt private constructor(
     val scope: ProviderScope,
     val paymentMethodId: String,
     val methodVersion: Long,
-    val providerCustomerKey: String?,
     val attemptNumber: Int,
     val orderId: String,
     val amountKrw: Long,
@@ -203,7 +202,6 @@ class PaymentAttempt private constructor(
                 scope = method.scope,
                 paymentMethodId = requireNotNull(method.id) { "저장되지 않은 수단입니다" },
                 methodVersion = method.methodVersion,
-                providerCustomerKey = method.providerCustomerKey,
                 attemptNumber = attemptNumber,
                 orderId = orderId,
                 amountKrw = cycle.amountKrw,
@@ -233,7 +231,6 @@ class PaymentAttempt private constructor(
             scope: ProviderScope,
             paymentMethodId: String,
             methodVersion: Long,
-            providerCustomerKey: String?,
             attemptNumber: Int,
             orderId: String,
             amountKrw: Long,
@@ -253,7 +250,7 @@ class PaymentAttempt private constructor(
             createdAt: Instant,
             receiptUrl: String?,
         ): PaymentAttempt = PaymentAttempt(
-            id, subscriptionId, cycleId, contractId, scope, paymentMethodId, methodVersion, providerCustomerKey,
+            id, subscriptionId, cycleId, contractId, scope, paymentMethodId, methodVersion,
             attemptNumber, orderId, amountKrw, currency, orderName, chargeGenerationSnapshot,
             status, paymentKey, approvedAt, claimGeneration, firstDispatchedAt, completedAt,
             nextAttemptAt, leaseUntil, requiresManualReview, errorCode, createdAt, receiptUrl,

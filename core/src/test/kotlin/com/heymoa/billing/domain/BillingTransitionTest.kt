@@ -29,8 +29,8 @@ class BillingTransitionTest :
             null, null, plan, now,
         )
         val method = PaymentMethod.restore(
-            "0METHOD000001", "0ROOT00000001", "0CONTRACT0001", scope, "0USER00000001", 1, "customer",
-            byteArrayOf(1), "v1", MethodStatus.ACTIVE, "BILLING_TEST_V1", now, null, now,
+            "0METHOD000001", "0ROOT00000001", "0CONTRACT0001", scope, "0USER00000001", 1,
+            byteArrayOf(1), MethodStatus.ACTIVE, "BILLING_TEST_V1", now, null, now,
         )
 
         fun attempt() = PaymentAttempt.prepare(cycle, method, 1, "order-1", "월 구독", 0, now)
@@ -100,7 +100,6 @@ class BillingTransitionTest :
                 contract,
                 "0USER00000001",
                 SetupPurpose.PURCHASE,
-                "customer",
                 now.plusSeconds(1800),
                 0,
                 plan,

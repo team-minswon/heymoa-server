@@ -59,8 +59,13 @@ class BillingFixtures(
     fun method(root: BillingRoot, contract: Contract = root.contract, activate: Boolean = true): PaymentMethod {
         val version = methods.maxMethodVersion(root.subscriptionId) + 1
         val method = PaymentMethod.candidate(
-            contract, id13(), version, "customer-$version", byteArrayOf(1, 2, 3),
-            "test-v1", PLAN.agreementVersion, Instant.now(), null,
+            contract,
+            id13(),
+            version,
+            byteArrayOf(1, 2, 3),
+            PLAN.agreementVersion,
+            Instant.now(),
+            null,
         )
         return methods.save(method.apply { if (activate) activate() })
     }
@@ -87,7 +92,6 @@ class BillingFixtures(
             root.contract,
             id13(),
             SetupPurpose.PURCHASE,
-            "customer",
             expiresAt,
             0,
             PLAN,

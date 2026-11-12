@@ -68,7 +68,6 @@ data class IssueBillingKeyRequest(val scope: ProviderScope, val orderId: String,
 data class ChargeRequest(
     val scope: ProviderScope,
     val billingKey: SecretText,
-    val customerKey: String?,
     val orderId: String,
     val orderName: String,
     val amountKrw: Long,

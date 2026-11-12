@@ -16,10 +16,9 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
-import java.util.UUID
 
 /**
- * 카드 등록을 연다(구매 PURCHASE·수단 교체 REPLACE). 금액·상품·동의 조건·안내 유형·customerKey·만료를 setup 에 굳힌다. PG 를 부르지
+ * 카드 등록을 연다(구매 PURCHASE·수단 교체 REPLACE). 금액·상품·동의 조건·안내 유형·만료를 setup 에 굳힌다. PG 를 부르지
  * 않는다 — 카드는 다음 요청(`SubmitBillingCardService`)이 제출한다. 같은 requestKey 재전송이나 본인 진행 중 등록은 그 등록을 돌려준다.
  */
 @Service
@@ -85,7 +84,6 @@ class CreateBillingSetupService(
                 contract = contract,
                 actorUserId = command.userId,
                 purpose = command.purpose,
-                providerCustomerKey = UUID.randomUUID().toString(),
                 expiresAt = now + properties.setupTtl,
                 chargeGeneration = root.chargeGeneration,
                 plan = planSnapshotOf(properties, port.testPaymentNotice(contract.scope)),

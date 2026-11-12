@@ -86,7 +86,7 @@ class FakePgBillingProviderIT {
         // 승인에는 멱등키가 없다(시도마다 한 번만 보낸다)
         assertThat(request.getHeader("Idempotency-Key")).isNull()
         assertThat(request.body.readUtf8())
-            .isEqualTo("""{"customerKey":"cus_1","amount":9900,"orderId":"order-1","orderName":"월 구독"}""")
+            .isEqualTo("""{"amount":9900,"orderId":"order-1","orderName":"월 구독"}""")
     }
 
     @Test
@@ -383,7 +383,7 @@ class FakePgBillingProviderIT {
         }.hasMessageContaining("prod")
     }
 
-    private fun charge() = ChargeRequest(scope, SecretText("bk_secret"), "cus_1", "order-1", "월 구독", 9_900)
+    private fun charge() = ChargeRequest(scope, SecretText("bk_secret"), "order-1", "월 구독", 9_900)
 
     private fun find() = FindChargeRequest(scope, "order-1", Instant.parse("2026-11-11T14:59:59Z"))
 

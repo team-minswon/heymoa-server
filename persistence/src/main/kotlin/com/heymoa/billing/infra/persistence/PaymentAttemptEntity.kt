@@ -16,7 +16,7 @@ import jakarta.persistence.Table
 import java.time.Instant
 
 /**
- * 승인 시도의 JPA 매핑이다. 첫 전송 뒤 불변인 값(금액·orderId·수단 버전·customerKey·scope)은 `updatable = false` 다 —
+ * 승인 시도의 JPA 매핑이다. 첫 전송 뒤 불변인 값(금액·orderId·수단 버전·scope)은 `updatable = false` 다 —
  * DB CHECK 는 과거 값과 비교하지 못하므로 매핑이 덮어쓰기를 막는다.
  */
 @Entity
@@ -40,8 +40,6 @@ class PaymentAttemptEntity private constructor(
     val paymentMethodId: String,
     @Column(nullable = false, updatable = false)
     val methodVersion: Long,
-    @Column(updatable = false)
-    val providerCustomerKey: String?,
     @Column(nullable = false, updatable = false)
     val attemptNumber: Int,
     @Column(length = PaymentAttempt.MAX_ORDER_ID_LENGTH, nullable = false, updatable = false)
@@ -127,7 +125,6 @@ class PaymentAttemptEntity private constructor(
         scope = ProviderScope(provider, mode, merchantId),
         paymentMethodId = paymentMethodId,
         methodVersion = methodVersion,
-        providerCustomerKey = providerCustomerKey,
         attemptNumber = attemptNumber,
         orderId = orderId,
         amountKrw = amountKrw,
@@ -158,7 +155,6 @@ class PaymentAttemptEntity private constructor(
             merchantId = model.scope.merchantId,
             paymentMethodId = model.paymentMethodId,
             methodVersion = model.methodVersion,
-            providerCustomerKey = model.providerCustomerKey,
             attemptNumber = model.attemptNumber,
             orderId = model.orderId,
             amountKrw = model.amountKrw,

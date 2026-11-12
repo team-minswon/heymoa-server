@@ -6,6 +6,9 @@
 -- 「같은 root·같은 계약」은 복합 FK 로 강제한다 — 부모 쪽에 (id, subscription_id[, contract_id]) UNIQUE 를 두고 자식이 그 조합을 참조한다.
 -- 상태는 문자열 + CHECK 다. 값은 core `billing/domain/BillingStatuses.kt` 와 같다.
 -- 환불·webhook inbox·거래 staging·사용량 표는 이후 단계에서 만든다.
+-- 토스·페이플 시절의 고객 키(provider_customer_key, 등록·수단·시도)와 읽지 않던 암호화 키 버전(encryption_key_version)은 만들지 않는다
+-- (APP-1582 에서 이 파일에서 지웠다 — 어느 공유 DB 에도 적용된 적이 없다). 나이스페이 요청에 고객 키가 실리지 않고, 복호화가 버전을 보지 않으며
+-- 키 회전이 없다. 키를 돌리게 되면 그때 버전 열과 복호화 분기를 함께 만든다.
 
 CREATE TABLE billing_subscriptions
 (
@@ -123,11 +126,8 @@ CREATE TABLE billing_payment_methods
   merchant_id             VARCHAR(100) NOT NULL,
   payer_user_id           VARCHAR(13)  NOT NULL,
   method_version          BIGINT       NOT NULL,
-  -- PG 별 길이·필수 여부가 달라 토스 36자 제약을 전역으로 복사하지 않는다
-  provider_customer_key   TEXT,
   -- 빌링키 원문은 저장하지 않는다. 암호문만 둔다. 키 폐기 뒤에는 암호문이 NULL 이다. 수단마다 자기 빌키다(발급할 때마다 새 키)
   billing_key_ciphertext  BYTEA,
-  encryption_key_version  VARCHAR(40)  NOT NULL,
   status                  VARCHAR(20)  NOT NULL,
   consent_version         VARCHAR(40)  NOT NULL,
   consented_at            TIMESTAMPTZ  NOT NULL,
@@ -157,7 +157,6 @@ CREATE TABLE billing_setups
   purchase_cycle_id          VARCHAR(13),
   status                     VARCHAR(30) NOT NULL,
   -- 카드 정보(번호·유효기간·생년월일·비밀번호)를 담는 열은 없다. 카드 제출 요청이 메모리에서만 쓰고 버린다(APP-1600)
-  provider_customer_key      TEXT,
   expires_at                 TIMESTAMPTZ NOT NULL,
   issued_method_id           VARCHAR(13),
   issued_at                  TIMESTAMPTZ,
@@ -205,7 +204,6 @@ CREATE TABLE billing_payment_attempts
   merchant_id                VARCHAR(100) NOT NULL,
   payment_method_id          VARCHAR(13)  NOT NULL,
   method_version             BIGINT       NOT NULL,
-  provider_customer_key      TEXT,
   attempt_number             INTEGER      NOT NULL,
   order_id                   VARCHAR(64)  NOT NULL,
   -- 토스 어댑터의 200자 제한을 전역 PG 제약으로 복사하지 않는다

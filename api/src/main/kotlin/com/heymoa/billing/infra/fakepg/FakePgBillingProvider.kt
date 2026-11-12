@@ -159,7 +159,6 @@ class FakePgBillingProvider(
     override fun charge(request: ChargeRequest): ChargeResult {
         if (foreign("charge", request.scope)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         val body = buildMap {
-            request.customerKey?.let { put("customerKey", it) }
             put("amount", request.amountKrw)
             put("orderId", request.orderId)
             put("orderName", request.orderName)

@@ -38,10 +38,6 @@ class PaymentMethodEntity private constructor(
     val payerUserId: String,
     @Column(nullable = false, updatable = false)
     val methodVersion: Long,
-    @Column(updatable = false)
-    val providerCustomerKey: String?,
-    @Column(length = 40, nullable = false, updatable = false)
-    val encryptionKeyVersion: String,
     @Column(length = 40, nullable = false, updatable = false)
     val consentVersion: String,
     @Column(nullable = false, updatable = false)
@@ -96,9 +92,7 @@ class PaymentMethodEntity private constructor(
         scope = ProviderScope(provider, mode, merchantId),
         payerUserId = payerUserId,
         methodVersion = methodVersion,
-        providerCustomerKey = providerCustomerKey,
         billingKeyCiphertext = billingKeyCiphertext,
-        encryptionKeyVersion = encryptionKeyVersion,
         status = status,
         consentVersion = consentVersion,
         consentedAt = consentedAt,
@@ -119,8 +113,6 @@ class PaymentMethodEntity private constructor(
             merchantId = model.scope.merchantId,
             payerUserId = model.payerUserId,
             methodVersion = model.methodVersion,
-            providerCustomerKey = model.providerCustomerKey,
-            encryptionKeyVersion = model.encryptionKeyVersion,
             consentVersion = model.consentVersion,
             consentedAt = model.consentedAt,
             maskedCardSnapshot = model.maskedCard,

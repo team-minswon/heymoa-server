@@ -103,8 +103,7 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
     @Query(
         value = """
             UPDATE billing_payment_attempts
-               SET payment_method_id = :methodId, method_version = :methodVersion,
-                   provider_customer_key = :customerKey, updated_at = now()
+               SET payment_method_id = :methodId, method_version = :methodVersion, updated_at = now()
              WHERE id = :id AND first_dispatched_at IS NULL AND contract_id = :contractId
         """,
         nativeQuery = true,
@@ -114,7 +113,6 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
         @Param("contractId") contractId: String,
         @Param("methodId") methodId: String,
         @Param("methodVersion") methodVersion: Long,
-        @Param("customerKey") customerKey: String?,
     ): Int
 
     @Query(

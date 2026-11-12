@@ -12,9 +12,8 @@ data class BillingSecretProperties(
     val key: String = "",
     /** hex 문자열. */
     val salt: String = "",
-    val keyVersion: String = "v1",
 ) {
     val configured: Boolean get() = key.isNotBlank() && salt.isNotBlank()
 
-    override fun toString(): String = "BillingSecretProperties(configured=$configured, keyVersion=$keyVersion)"
+    override fun toString(): String = "BillingSecretProperties(configured=$configured)"
 }

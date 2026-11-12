@@ -93,7 +93,7 @@ interface PaymentAttemptRepository {
     fun existsUnsettledBySubscriptionId(subscriptionId: String, includeManualReview: Boolean = true): Boolean
 
     /**
-     * 한 번도 안 보낸(`first_dispatched_at` 이 없는) 시도를 같은 계약의 [method] 로 다시 묶는다(수단·수단 버전·customerKey). 첫 전송 뒤 불변인
+     * 한 번도 안 보낸(`first_dispatched_at` 이 없는) 시도를 같은 계약의 [method] 로 다시 묶는다(수단·수단 버전). 첫 전송 뒤 불변인
      * 열이라 엔티티가 덮지 못하므로 조건부 UPDATE 로 한다. 잠근 행에서만 부르고, 다시 읽은 시도를 돌려준다.
      */
     fun rebindUndispatched(attempt: PaymentAttempt, method: PaymentMethod): PaymentAttempt
