@@ -21,7 +21,8 @@ class HaltBillingOnResponsibleLeftTest :
         val setups = mockk<SetupRepository>()
         val keyDeletion = mockk<BillingKeyDeletionHandler>()
         val clock = Clock.systemUTC()
-        val handler = HaltBillingOnResponsibleLeft(subscriptions, methods, setups, keyDeletion, clock)
+        val handler =
+            HaltBillingOnResponsibleLeft(subscriptions, methods, setups, keyDeletion, mockk(), mockk(), mockk(), clock)
 
         it("root 가 없으면 이탈·삭제마다 root 조회 하나로 끝나고 아무것도 쓰지 않는다") {
             WorkspaceMembershipEndedEvent.Cause.entries.forEach {
@@ -37,7 +38,8 @@ class HaltBillingOnResponsibleLeftTest :
 
         it("ADMIN 에서 내려가는 강등이 아니면 조회도 하지 않는다") {
             val untouched = mockk<SubscriptionRepository>()
-            val h = HaltBillingOnResponsibleLeft(untouched, methods, setups, keyDeletion, clock)
+            val h =
+                HaltBillingOnResponsibleLeft(untouched, methods, setups, keyDeletion, mockk(), mockk(), mockk(), clock)
             h.on(WorkspaceMemberRoleChangedEvent("W", "U", WorkspaceMemberRole.MEMBER, WorkspaceMemberRole.ADMIN))
 
             confirmVerified(untouched, methods, setups, keyDeletion)

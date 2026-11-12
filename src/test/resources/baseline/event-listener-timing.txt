@@ -127,6 +127,7 @@ publish | CaptureMeetingAnalysisRequestHandler#capture | MeetingAnalysisRequestC
 publish | CreateDiarizationJobOnMeetingEnd#createIfAudioRetained | DiarizationJobCreatedEvent | tx=UNDECLARED(SYNC 리스너가 부르는 연쇄 발행이라 종료·봉인 이벤트를 낸 트랜잭션 안. 받는 쪽은 커밋 뒤 조립 깨움)
 publish | CreateWorkspaceInvitationService#invoke | NotificationRequested | tx=ANNOT
 publish | ApplyChargeResultHandler#notifyEndedUnpaid | NotificationRequested | tx=UNDECLARED(private 이고 호출자 apply 가 TransactionTemplate 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 거절 반영과 같은 트랜잭션에서 행을 넣는다 - APP-1560)
+publish | HaltBillingOnResponsibleLeft#notifyBillingStopped | NotificationRequested | tx=UNDECLARED(private 이고 멤버십 변경 TX 안의 동기 리스너 halt 에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 청구 중단과 같은 트랜잭션에서 행을 넣는다 - APP-1588)
 publish | RegisterFeedbackAnswerService#notify | NotificationRequested | tx=UNDECLARED(private 이고 @Transactional invoke 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 답변 등록과 같은 트랜잭션에서 행을 넣는다)
 publish | CreateWorkspaceService#invoke | WorkspaceCreatedEvent | tx=ANNOT
 publish | DiarizationJobStateHandler#concludeFailed | DiarizationFailedEvent | tx=UNDECLARED(private 이고 호출자 finish·failStaleSubmitting·failUnsubmitted 가 @Transactional)

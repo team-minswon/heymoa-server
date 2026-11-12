@@ -1,9 +1,15 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.domain.Subscription
+import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.shared.application.event.NotificationRequested
+import com.heymoa.workspace.application.WorkspaceMemberRepository
+import com.heymoa.workspace.application.WorkspaceRepository
 import com.heymoa.workspace.application.event.WorkspaceMemberRoleChangedEvent
 import com.heymoa.workspace.application.event.WorkspaceMembershipEndedEvent
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -16,6 +22,9 @@ import java.time.Clock
  * **동기 리스너다** — 멤버십을 바꾼 TX 와 워크스페이스 잠금 안에서 돈다. 그래서 잠금 순서가 명령과 같다(workspace → root → setup).
  * 진행 중이던 승인 결과는 바뀐 세대를 보고 승인 사실만 남긴다([ApplyChargeResultHandler]). 순서는 root 잠금이 선형화한다.
  * workspace 는 billing 을 모른다 — 워크스페이스가 내는 이벤트를 billing 이 받는다.
+ *
+ * 유료 기간(ACTIVE)에 **결제자**가 떠나 멈췄으면 남은 ADMIN 마다 앱 안 알림 하나를 같은 TX 에서 남긴다(APP-1588) — 그대로 두면 기간 끝에
+ * 조용히 Free 가 된다. 공간 삭제·등록자만 떠난 중단·FREE/ENDED 구독은 알리지 않는다.
  */
 @Component
 class HaltBillingOnResponsibleLeft(
@@ -23,6 +32,9 @@ class HaltBillingOnResponsibleLeft(
     private val methods: PaymentMethodRepository,
     private val setups: SetupRepository,
     private val keyDeletion: BillingKeyDeletionHandler,
+    private val members: WorkspaceMemberRepository,
+    private val workspaces: WorkspaceRepository,
+    private val eventPublisher: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -54,6 +66,7 @@ class HaltBillingOnResponsibleLeft(
         subscriptions.save(root.apply { haltCharges(denyNewGrants = deleted) })
         // 결제자가 떠났거나 공간이 지워졌으면 그 카드로 다시 청구하지 않는다 — 빌링키를 지운다(미정산 거래가 끝난 뒤 worker 가 보낸다)
         if (payerLeft || deleted) keyDeletion.request(subscriptionId, reason, clock.instant())
+        if (payerLeft && !deleted && root.status == SubscriptionStatus.ACTIVE) notifyBillingStopped(root, userId)
         if (setup != null && setup.status.closableBeforeStart) {
             setups.save(setup.apply { cancel(RESPONSIBLE_LEFT) })
         }
@@ -66,7 +79,33 @@ class HaltBillingOnResponsibleLeft(
         )
     }
 
+    /**
+     * 그 시점의 ADMIN 마다 하나(떠났거나 내려온 본인 제외). 알림 디스패처가 동기 리스너라 멤버십 변경 TX 안에서 행이 생긴다. 중복 방지 키는
+     * 올린 뒤의 청구 세대다 — 같은 중단은 수신자마다 한 번이고, 재개한 뒤 다시 멈추면 세대가 달라 새 알림이다.
+     */
+    private fun notifyBillingStopped(root: Subscription, leftUserId: String) {
+        val subscriptionId = requireNotNull(root.id)
+        val workspaceName = workspaces.findById(root.workspaceId)?.name
+        members.findAllByWorkspaceId(root.workspaceId)
+            .filter { it.role == WorkspaceMemberRole.ADMIN && it.userId != leftUserId }
+            .forEach {
+                eventPublisher.publishEvent(
+                    NotificationRequested(
+                        kind = BILLING_STOPPED_NOTIFICATION,
+                        recipientUserId = it.userId,
+                        resourceId = subscriptionId,
+                        payload = mapOf("workspaceId" to root.workspaceId, "workspaceName" to workspaceName),
+                        workspaceId = root.workspaceId,
+                        dedupeKey = "$BILLING_STOPPED_NOTIFICATION:$subscriptionId:${root.chargeGeneration}",
+                    ),
+                )
+            }
+    }
+
     companion object {
         const val RESPONSIBLE_LEFT = "RESPONSIBLE_LEFT"
+
+        /** 알림 정책 표(`NotificationKind`)의 이름. billing 은 알림 도메인을 import 하지 않는다. */
+        private const val BILLING_STOPPED_NOTIFICATION = "SUBSCRIPTION_BILLING_STOPPED"
     }
 }

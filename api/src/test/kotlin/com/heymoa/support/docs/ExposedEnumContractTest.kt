@@ -198,9 +198,14 @@ class ExposedEnumContractTest {
         assertThat(names<UsagePeriodKind>()).containsExactly("FREE", "PAID")
         // APP-1276: 필수 동의 문서 — 웹의 로그인 동의 체크박스와 짝
         assertThat(names<ConsentDocumentType>()).containsExactly("PRIVACY", "TERMS")
-        assertThat(
-            names<NotificationType>(),
-        ).containsExactly("WORKSPACE_INVITATION", "ANALYSIS_READY", "INQUIRY_ANSWERED", "SUBSCRIPTION_ENDED_UNPAID")
+        // APP-1588: 결제자가 떠나 청구가 멈췄다는 알림 — 웹의 알림 줄 문구와 짝
+        assertThat(names<NotificationType>()).containsExactly(
+            "WORKSPACE_INVITATION",
+            "ANALYSIS_READY",
+            "INQUIRY_ANSWERED",
+            "SUBSCRIPTION_ENDED_UNPAID",
+            "SUBSCRIPTION_BILLING_STOPPED",
+        )
         assertThat(names<NotificationKind>()).containsExactly(
             "WORKSPACE_INVITATION",
             "ANALYSIS_READY",
@@ -208,6 +213,7 @@ class ExposedEnumContractTest {
             "MEETING_AUTO_ENDED",
             "INQUIRY_ANSWERED",
             "SUBSCRIPTION_ENDED_UNPAID",
+            "SUBSCRIPTION_BILLING_STOPPED",
         )
         assertThat(names<NotificationChannel>()).containsExactly("WEB", "EMAIL")
         // APP-1337: 알림 목록 필터 — 쪽을 자르기 전에 서버가 거른다

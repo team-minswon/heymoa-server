@@ -1,12 +1,15 @@
 package com.heymoa.billing.application
 
 import com.heymoa.auth.application.WithdrawAccountService
+import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
+import com.heymoa.billing.application.dto.CompleteBillingSetupCommand
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
+import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionStatus
@@ -41,6 +44,8 @@ class HaltBillingOnResponsibleLeftIT(
     private val removeWorkspaceMemberService: RemoveWorkspaceMemberService,
     private val withdrawAccountService: WithdrawAccountService,
     private val methods: PaymentMethodRepository,
+    private val completeBillingSetupService: CompleteBillingSetupService,
+    private val resumeBillingSubscriptionService: ResumeBillingSubscriptionService,
     private val subscriptions: SubscriptionRepository,
     private val setups: SetupRepository,
     private val attempts: PaymentAttemptRepository,
@@ -137,6 +142,64 @@ class HaltBillingOnResponsibleLeftIT(
     }
 
     @Test
+    fun `유료 기간에 결제자가 나가면 남은 ADMIN 마다 청구 중단 알림 하나가 가고 멤버와 나간 사람은 받지 않는다`() {
+        val team = scenario.team(admins = 3)
+        purchased(team)
+
+        leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
+
+        assertThat(stoppedNotified()).containsExactlyInAnyOrder(team.adminIds[1], team.adminIds[2])
+        val payload = jdbcTemplate.queryForObject(
+            "SELECT payload::text FROM notifications WHERE type = '$BILLING_STOPPED' LIMIT 1",
+            String::class.java,
+        )
+        assertThat(payload).contains(team.workspaceId, team.name)
+    }
+
+    @Test
+    fun `유료 기간에 결제자가 강등되면 남은 ADMIN 마다 알림 하나가 가고 내려온 본인은 받지 않는다`() {
+        val team = scenario.team(admins = 3)
+        purchased(team)
+
+        changeWorkspaceMemberRoleService(team.workspaceId, team.adminIds[1], team.adminId, WorkspaceMemberRole.MEMBER)
+
+        assertThat(stoppedNotified()).containsExactlyInAnyOrder(team.adminIds[1], team.adminIds[2])
+    }
+
+    @Test
+    fun `결제자가 아닌 등록자만 나가 청구가 멈추면 알리지 않는다`() {
+        val team = scenario.team(admins = 2)
+        purchased(team)
+        scenario.create(team, userId = team.adminIds[1], purpose = SetupPurpose.REPLACE)
+
+        leaveWorkspaceService(team.workspaceId, team.adminIds[1], team.name)
+
+        assertThat(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).cancelAtPeriodEnd).isTrue()
+        assertThat(stoppedNotified()).isEmpty()
+    }
+
+    /** 남은 ADMIN 이 카드를 다시 등록하면 결제자가 되고 재개할 수 있다. 그 뒤 다시 멈추면 새 중단이라 한 건 더 간다. */
+    @Test
+    fun `재개한 뒤 다시 청구가 멈추면 알림이 한 건 더 간다`() {
+        val team = scenario.team(admins = 3)
+        purchased(team)
+        leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
+        val successor = team.adminIds[1]
+        val replace = scenario.create(team, userId = successor, purpose = SetupPurpose.REPLACE)
+        scenario.authorize(replace)
+        completeBillingSetupService(CompleteBillingSetupCommand(team.workspaceId, successor, replace.setupId))
+        runBillingTickService()
+        val halted = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+        resumeBillingSubscriptionService(
+            ChangeBillingSubscriptionCommand(team.workspaceId, successor, "resume-1", halted.version),
+        )
+
+        changeWorkspaceMemberRoleService(team.workspaceId, team.adminIds[2], successor, WorkspaceMemberRole.MEMBER)
+
+        assertThat(stoppedNotified()).containsExactlyInAnyOrder(successor, team.adminIds[2], team.adminIds[2])
+    }
+
+    @Test
     fun `담당자가 아닌 멤버가 나가면 청구를 멈추지 않는다`() {
         val team = scenario.team()
         scenario.completed(team)
@@ -180,6 +243,8 @@ class HaltBillingOnResponsibleLeftIT(
         runBillingTickService(due)
 
         assertHaltedBeforeDispatch(pending)
+        // 공간 삭제는 알릴 관리자가 없다(APP-1588)
+        assertThat(stoppedNotified()).isEmpty()
     }
 
     @Test
@@ -266,6 +331,8 @@ class HaltBillingOnResponsibleLeftIT(
         assertThat(requireNotNull(cycles.findById(attempt.cycleId)).status).isEqualTo(CycleStatus.REFUNDED)
         assertThat(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).status)
             .isEqualTo(SubscriptionStatus.FREE)
+        // 유료 기간이 아닌 중단은 알리지 않는다(APP-1588)
+        assertThat(stoppedNotified()).isEmpty()
     }
 
     private fun onlyAttempt(): PaymentAttempt = requireNotNull(
@@ -277,8 +344,14 @@ class HaltBillingOnResponsibleLeftIT(
         ),
     )
 
+    private fun stoppedNotified(): List<String> = jdbcTemplate.queryForList(
+        "SELECT user_id FROM notifications WHERE type = '$BILLING_STOPPED'",
+        String::class.java,
+    ).filterNotNull()
+
     private companion object {
         const val CHARGE_HALTED = "CHARGE_HALTED"
+        const val BILLING_STOPPED = "SUBSCRIPTION_BILLING_STOPPED"
     }
 
     private fun count(table: String): Int =

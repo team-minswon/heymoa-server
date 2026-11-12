@@ -6,6 +6,7 @@ import com.heymoa.notification.domain.NotificationKind.ANALYSIS_READY
 import com.heymoa.notification.domain.NotificationKind.INQUIRY_ANSWERED
 import com.heymoa.notification.domain.NotificationKind.MEETING_AUTO_ENDED
 import com.heymoa.notification.domain.NotificationKind.MEETING_PAUSED_REMINDER
+import com.heymoa.notification.domain.NotificationKind.SUBSCRIPTION_BILLING_STOPPED
 import com.heymoa.notification.domain.NotificationKind.SUBSCRIPTION_ENDED_UNPAID
 import com.heymoa.notification.domain.NotificationKind.WORKSPACE_INVITATION
 import com.heymoa.notification.domain.NotificationPolicy.Category
@@ -154,6 +155,7 @@ class NotificationSettingsTest :
                         MEETING_PAUSED_REMINDER,
                         INQUIRY_ANSWERED,
                         SUBSCRIPTION_ENDED_UNPAID,
+                        SUBSCRIPTION_BILLING_STOPPED,
                     )
             }
         }
@@ -168,6 +170,9 @@ class NotificationSettingsTest :
                 // 갱신 거절 종료 알림은 필수라 끌 수 없고 메일은 없다(APP-1560)
                 SUBSCRIPTION_ENDED_UNPAID.policy.isChangeable(WEB) shouldBe false
                 SUBSCRIPTION_ENDED_UNPAID.policy.channels shouldBe setOf(WEB)
+                // 결제자가 떠나 청구가 멈춘 알림도 같다(APP-1588)
+                SUBSCRIPTION_BILLING_STOPPED.policy.isChangeable(WEB) shouldBe false
+                SUBSCRIPTION_BILLING_STOPPED.policy.channels shouldBe setOf(WEB)
             }
         }
     })

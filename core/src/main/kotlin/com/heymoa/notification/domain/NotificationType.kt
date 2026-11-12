@@ -12,4 +12,7 @@ enum class NotificationType {
 
     /** 갱신 결제가 확정 거절돼 구독이 끝났다(APP-1560). `payload.workspaceId` 로 그 공간의 요금제 탭을 연다 */
     SUBSCRIPTION_ENDED_UNPAID,
+
+    /** 유료 기간에 결제자가 떠나거나 강등돼 다음 청구가 멈췄다(APP-1588). `payload.workspaceId` 로 그 공간의 요금제 탭을 연다 */
+    SUBSCRIPTION_BILLING_STOPPED,
 }
