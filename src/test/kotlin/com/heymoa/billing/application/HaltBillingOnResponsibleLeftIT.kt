@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.auth.application.WithdrawAccountService
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.GrantStatus
@@ -7,14 +8,18 @@ import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupStatus
+import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
+import com.heymoa.user.domain.AccountDeletionReasonCode
 import com.heymoa.workspace.application.ChangeWorkspaceMemberRoleService
 import com.heymoa.workspace.application.DeleteWorkspaceService
 import com.heymoa.workspace.application.LeaveWorkspaceService
+import com.heymoa.workspace.application.RemoveWorkspaceMemberService
+import com.heymoa.workspace.application.dto.WorkspaceWithdrawalDecision
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -33,6 +38,9 @@ class HaltBillingOnResponsibleLeftIT(
     private val leaveWorkspaceService: LeaveWorkspaceService,
     private val changeWorkspaceMemberRoleService: ChangeWorkspaceMemberRoleService,
     private val deleteWorkspaceService: DeleteWorkspaceService,
+    private val removeWorkspaceMemberService: RemoveWorkspaceMemberService,
+    private val withdrawAccountService: WithdrawAccountService,
+    private val methods: PaymentMethodRepository,
     private val subscriptions: SubscriptionRepository,
     private val setups: SetupRepository,
     private val attempts: PaymentAttemptRepository,
@@ -96,6 +104,38 @@ class HaltBillingOnResponsibleLeftIT(
             .isEqualTo(GrantStatus.ACTIVE)
     }
 
+    /** 리스너는 떠난 원인을 가리지 않는다. 추방·탈퇴(넘기기)도 나가기와 같이 이벤트를 내야 청구가 멈춘다(V03 G14). */
+    @Test
+    fun `결제자가 추방되면 나가기와 같이 청구가 멈추고 카드 삭제가 예약된다`() {
+        val team = scenario.team(admins = 2)
+        val before = purchased(team)
+
+        removeWorkspaceMemberService(team.workspaceId, team.adminIds[1], team.adminId)
+
+        assertPayerHalted(team, before.chargeGeneration)
+    }
+
+    @Test
+    fun `결제자가 관리자를 넘기고 탈퇴하면 나가기와 같이 청구가 멈추고 카드 삭제가 예약된다`() {
+        val team = scenario.team()
+        val before = purchased(team)
+
+        withdrawAccountService(
+            WithdrawAccountService.Command(
+                team.adminId,
+                "회원 탈퇴",
+                mapOf(
+                    team.workspaceId to
+                        WithdrawAccountService.Decision(WorkspaceWithdrawalDecision.TRANSFER, team.memberId),
+                ),
+                AccountDeletionReasonCode.OTHER,
+                null,
+            ),
+        )
+
+        assertPayerHalted(team, before.chargeGeneration)
+    }
+
     @Test
     fun `담당자가 아닌 멤버가 나가면 청구를 멈추지 않는다`() {
         val team = scenario.team()
@@ -156,6 +196,21 @@ class HaltBillingOnResponsibleLeftIT(
         assertThat(setup.status).isEqualTo(SetupStatus.CANCELED)
         assertThat(setup.failureCode).isEqualTo(CHARGE_HALTED)
         assertThat(count("billing_payment_attempts")).isZero()
+    }
+
+    private fun purchased(team: BillingScenario.Team): Subscription {
+        scenario.completed(team)
+        runBillingTickService()
+        return requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+    }
+
+    private fun assertPayerHalted(team: BillingScenario.Team, generationBefore: Long) {
+        val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+        assertThat(root.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(root.cancelAtPeriodEnd).isTrue()
+        assertThat(root.chargeGeneration).isGreaterThan(generationBefore)
+        assertThat(methods.findActiveBySubscriptionId(requireNotNull(root.id))).isNull()
+        assertThat(methods.findAllBySubscriptionId(requireNotNull(root.id)).single().keyDeletionRequestedAt).isNotNull()
     }
 
     /** 첫 구매를 끝내고 기간 끝에 갱신을 열어 갱신 승인 시도가 아직 안 보낸 PENDING 으로 남은 상태. (시도 id, 실행 tick 시각) */

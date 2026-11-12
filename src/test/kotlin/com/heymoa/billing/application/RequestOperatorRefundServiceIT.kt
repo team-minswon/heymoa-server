@@ -92,6 +92,39 @@ class RequestOperatorRefundServiceIT(
         assertThat(count("notifications WHERE type = 'SUBSCRIPTION_ENDED_UNPAID'")).isZero()
     }
 
+    /**
+     * 환불 접수는 감사 한 줄을 같은 TX 에 남긴다. 그 줄을 쓰지 못하면(같은 키의 다른 운영 기록) 환불 의도·갱신 중단도 남지 않는다
+     * (V03 G10).
+     */
+    @Test
+    fun `환불을 접수하면 감사 기록 한 줄이 같은 트랜잭션에 남는다`() {
+        val team = scenario.team()
+        val (root, paid) = purchased(team)
+        jdbcTemplate.update(
+            "INSERT INTO billing_operator_actions (id, operator_user_id, action, target_kind, target_id, reason, " +
+                "request_key, created_at) VALUES ('0AUDITCLASH01', ?, 'ACKNOWLEDGE', 'SETUP', '0000000000000', " +
+                "'앞 기록', 'refund-taken', now())",
+            operatorId,
+        )
+
+        assertThatThrownBy { requestOperatorRefundService(command(paid, "refund-taken")) }
+            .isInstanceOf(BillingRequestKeyConflictException::class.java)
+        assertThat(count("billing_refunds")).isZero()
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).cancelAtPeriodEnd).isFalse()
+
+        requestOperatorRefundService(command(paid, "refund-1"))
+
+        val audit = jdbcTemplate.queryForList(
+            "SELECT * FROM billing_operator_actions WHERE request_key = 'refund-1'",
+        ).single()
+        assertThat(audit["operator_user_id"]).isEqualTo(operatorId)
+        assertThat(audit["action"]).isEqualTo("REQUEST_REFUND")
+        assertThat(audit["target_kind"]).isEqualTo("ATTEMPT")
+        assertThat(audit["target_id"]).isEqualTo(paid.id)
+        assertThat(audit["workspace_id"]).isEqualTo(team.workspaceId)
+        assertThat(audit["reason"]).isEqualTo(REASON)
+    }
+
     @Test
     fun `운영자 목록에 없으면 결제가 없을 때와 같이 거절하고 아무것도 남기지 않는다`() {
         val team = scenario.team()

@@ -1,6 +1,7 @@
 package com.heymoa.billing.presentation.api
 
 import com.heymoa.billing.application.PaymentAttemptRepository
+import com.heymoa.billing.application.PaymentMethodRepository
 import com.heymoa.billing.application.RunBillingTickService
 import com.heymoa.billing.application.SubscriptionRepository
 import com.heymoa.support.AbstractApiTest
@@ -9,6 +10,7 @@ import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.DeleteWorkspaceService
 import io.restassured.RestAssured.given
+import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.BeforeEach
@@ -21,6 +23,7 @@ class BillingSubscriptionControllerApiTest(
     private val deleteWorkspaceService: DeleteWorkspaceService,
     private val subscriptions: SubscriptionRepository,
     private val attempts: PaymentAttemptRepository,
+    private val methods: PaymentMethodRepository,
     private val users: UserRepository,
     private val pg: ScriptedBillingProvider,
 ) : AbstractApiTest() {
@@ -70,6 +73,33 @@ class BillingSubscriptionControllerApiTest(
         authed(team.adminId).body(body).post(cancel(team)).then().statusCode(200)
             .body("data.cancelAtPeriodEnd", equalTo(true))
     }
+
+    @Test
+    fun `카드 삭제는 멤버에게 403 이고 다른 공간의 카드 id 는 409 이며 그 카드는 그대로다`() {
+        val team = scenario.team()
+        purchased(team)
+        val outsider = scenario.team()
+        purchased(outsider)
+        val mine = activeMethodId(team)
+        val theirs = activeMethodId(outsider)
+
+        authed(team.memberId).delete(method(team, mine)).then().statusCode(403)
+            .body("error.code", equalTo("WORKSPACE_ACCESS_DENIED"))
+        // 살아 있는 구독의 카드라 이 공간의 root 로 보면 IN_USE 이다 — 코드가 STATE_CHANGED 인 것은 root 일치에서 막혔기 때문이다
+        authed(team.adminId).delete(method(team, theirs)).then().statusCode(409)
+            .body("error.code", equalTo("BILLING_STATE_CHANGED"))
+        listOf(mine, theirs).forEach {
+            assertThat(requireNotNull(methods.findById(it)).keyDeletionRequestedAt).isNull()
+        }
+    }
+
+    private fun activeMethodId(team: BillingScenario.Team): String {
+        val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+        return requireNotNull(requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(root.id))).id)
+    }
+
+    private fun method(team: BillingScenario.Team, methodId: String) =
+        "/v1/workspaces/${team.workspaceId}/billing/payment-methods/$methodId"
 
     private fun purchased(team: BillingScenario.Team): String {
         scenario.completed(team)

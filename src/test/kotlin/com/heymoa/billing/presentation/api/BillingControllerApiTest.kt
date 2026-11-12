@@ -1,19 +1,31 @@
 package com.heymoa.billing.presentation.api
 
+import com.heymoa.billing.application.SetupRepository
+import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.support.AbstractApiTest
+import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.user.application.UserRepository
 import com.heymoa.user.domain.User
+import com.heymoa.workspace.application.WorkspaceRepository
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.restassured.RestAssured.given
+import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 
 /** 요금제 조회·등록 열기의 접근 규칙을 실제 보안 체인과 DB 로 본다. 업무 분기는 `*ServiceIT`, 계약은 DocsTest 가 본다. */
-class BillingControllerApiTest(private val fixtures: Fixtures, private val enforced: EnforcedBillingWorkspaces) :
-    AbstractApiTest() {
+class BillingControllerApiTest(
+    private val fixtures: Fixtures,
+    private val enforced: EnforcedBillingWorkspaces,
+    private val scenario: BillingScenario,
+    private val setups: SetupRepository,
+    private val users: UserRepository,
+    private val workspaces: WorkspaceRepository,
+) : AbstractApiTest() {
     @Test
     fun `멤버가 아닌 공간의 요금제는 404 이고 멤버는 청구 상세 없이 본다`() {
         val workspace = enforcedWorkspace()
@@ -49,6 +61,40 @@ class BillingControllerApiTest(private val fixtures: Fixtures, private val enfor
 
         given().get(billing(workspace)).then().statusCode(401)
         given().get("/v1/billing/returns/other").then().statusCode(401)
+    }
+
+    /** 같은 사람이 두 공간의 ADMIN 이어도 경로의 공간이 아닌 등록은 없는 등록이다(root 일치). 그 등록은 그대로다. */
+    @Test
+    fun `다른 공간의 등록은 그 공간의 ADMIN 이 연 것이어도 이 공간 경로로 완료·취소할 수 없다`() {
+        val here = scenario.team()
+        scenario.create(here)
+        val there = scenario.team()
+        fixtures.member(
+            requireNotNull(workspaces.findById(there.workspaceId)),
+            requireNotNull(users.findById(here.adminId)),
+            WorkspaceMemberRole.ADMIN,
+        )
+        val theirs = scenario.create(there, userId = here.adminId).also(scenario::authorize)
+
+        assertSetupNotFound(here, here.adminId, theirs.setupId)
+        assertThat(requireNotNull(setups.findById(theirs.setupId)).status).isEqualTo(SetupStatus.AUTHORIZED)
+    }
+
+    @Test
+    fun `같은 공간의 다른 ADMIN 이 연 등록은 완료·취소할 수 없다`() {
+        val team = scenario.team(admins = 2)
+        val theirs = scenario.create(team, userId = team.adminIds[1]).also(scenario::authorize)
+
+        assertSetupNotFound(team, team.adminId, theirs.setupId)
+        assertThat(requireNotNull(setups.findById(theirs.setupId)).status).isEqualTo(SetupStatus.AUTHORIZED)
+    }
+
+    private fun assertSetupNotFound(team: BillingScenario.Team, userId: String, setupId: String) {
+        val user = requireNotNull(users.findById(userId))
+        listOf("complete", "cancel").forEach {
+            authed(user).post("/v1/workspaces/${team.workspaceId}/billing/setups/$setupId/$it")
+                .then().statusCode(404).body("error.code", equalTo("BILLING_SETUP_NOT_FOUND"))
+        }
     }
 
     private fun enforcedWorkspace(): Workspace = fixtures.workspace().also { enforced.enforce(requireNotNull(it.id)) }

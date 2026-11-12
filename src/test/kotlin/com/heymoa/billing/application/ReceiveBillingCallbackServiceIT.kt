@@ -14,6 +14,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 
 class ReceiveBillingCallbackServiceIT(
     private val receiveBillingCallbackService: ReceiveBillingCallbackService,
@@ -21,6 +22,7 @@ class ReceiveBillingCallbackServiceIT(
     private val setups: SetupRepository,
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
+    private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() = pg.reset()
@@ -45,6 +47,45 @@ class ReceiveBillingCallbackServiceIT(
             )
         }.isInstanceOf(BillingSetupNotFoundException::class.java)
         assertThat(requireNotNull(setups.findById(created.setupId)).status).isEqualTo(SetupStatus.CREATED)
+    }
+
+    /** state 와 경로의 setupId 는 같은 등록이어야 한다. 진짜 state 를 남의 등록 id 에 붙여도 어느 쪽도 바뀌지 않는다(V03 G9). */
+    @Test
+    fun `다른 등록의 진짜 state 를 붙이면 거절하고 두 등록 모두 그대로다`() {
+        val mine = scenario.create(scenario.team())
+        val theirs = scenario.create(scenario.team())
+
+        assertThatThrownBy {
+            receiveBillingCallbackService(
+                ReceiveBillingCallbackCommand(
+                    theirs.setupId,
+                    scenario.stateOf(mine),
+                    BillingCallbackOutcome.SUCCESS,
+                    "auth",
+                    scenario.customerKeyOf(mine),
+                    null,
+                ),
+            )
+        }.isInstanceOf(BillingSetupNotFoundException::class.java)
+        listOf(mine, theirs).forEach {
+            assertThat(requireNotNull(setups.findById(it.setupId)).status).isEqualTo(SetupStatus.CREATED)
+        }
+    }
+
+    @Test
+    fun `만료 시각이 지난 등록은 맞는 state 로 와도 인증을 반영하지 않고 만료로 닫는다`() {
+        val created = scenario.create(scenario.team())
+        jdbcTemplate.update(
+            "UPDATE billing_setups SET expires_at = now() - interval '1 second' WHERE id = ?",
+            created.setupId,
+        )
+
+        val received = scenario.authorize(created)
+
+        assertThat(received.status).isEqualTo(SetupStatus.EXPIRED)
+        val after = requireNotNull(setups.findById(created.setupId))
+        assertThat(after.status).isEqualTo(SetupStatus.EXPIRED)
+        assertThat(after.authKeyCiphertext).isNull()
     }
 
     @Test

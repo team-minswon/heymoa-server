@@ -99,6 +99,20 @@ class CancelBillingSubscriptionServiceIT(
             .isInstanceOf(BillingStateChangedException::class.java)
     }
 
+    /** 재전송 확인은 ADMIN 확인 뒤에 있다. 그 사이 강등됐으면 같은 키라도 앞 결과를 돌려주지 않는다(V03 G8). */
+    @Test
+    fun `해지를 예약한 ADMIN 이 강등된 뒤 같은 요청 키를 다시 보내면 403 이다`() {
+        val team = scenario.team(admins = 2)
+        val root = purchased(team)
+        val other = team.adminIds[1]
+        val cancel = command(team, root, "cancel-1", userId = other)
+        cancelBillingSubscriptionService(cancel)
+        changeWorkspaceMemberRoleService(team.workspaceId, team.adminId, other, WorkspaceMemberRole.MEMBER)
+
+        assertThatThrownBy { cancelBillingSubscriptionService(cancel) }
+            .isInstanceOf(WorkspaceAccessDeniedException::class.java)
+    }
+
     @Test
     fun `카드 등록자가 ADMIN 인 동안은 다른 ADMIN 도 재개하고 화면도 재개를 보인다`() {
         val team = scenario.team(admins = 2)
