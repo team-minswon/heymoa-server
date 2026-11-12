@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingStateChangedException
@@ -556,8 +557,12 @@ class RunBillingRenewalTickServiceIT(
         val (tick, cancel, resume, replace) = requireNotNull(racing).map { it.get(20, TimeUnit.SECONDS) }
 
         assertThat(tick.isSuccess).isTrue()
-        // 해지·재개는 기간이 끝나 갱신을 기다리는 구독도, 끝난 구독도 받지 않는다
-        assertThat(cancel.exceptionOrNull()).isInstanceOf(BillingStateChangedException::class.java)
+        // 해지 예약은 갱신 결과를 기다리는 동안이면 받고(그래도 거절이 미납 종료로 끝낸다), 끝난 구독이면 받지 않는다. 재개는 둘 다 받지 않는다
+        if (cancel.isFailure) {
+            assertThat(
+                cancel.exceptionOrNull(),
+            ).isInstanceOf(BillingStateChangedException::class.java)
+        }
         assertThat(resume.exceptionOrNull()).isInstanceOf(BillingStateChangedException::class.java)
         // 카드 교체는 거절 반영보다 먼저면 미정산 갱신 시도로 진행 중, 뒤면 끝난 구독이라 상태 변경이다
         assertThat(replace.exceptionOrNull())
@@ -565,10 +570,108 @@ class RunBillingRenewalTickServiceIT(
         val ended = requireNotNull(subscriptions.findById(subscriptionId))
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
-        assertThat(ended.cancelAtPeriodEnd).isFalse()
+        assertThat(ended.cancelAtPeriodEnd).isEqualTo(cancel.isSuccess)
         assertThat(cycles.findOpenBySubscriptionId(subscriptionId)).isNull()
         assertThat(count("billing_payment_methods WHERE status = 'ACTIVE'")).isZero()
         assertThat(count("billing_setups WHERE purpose = 'REPLACE'")).isZero()
+    }
+
+    /**
+     * 갱신 결과를 기다리는 동안에도 해지 예약을 받는다 — 뜻은 「지금 확인 중인 결제의 다음부터 청구하지 않는다」다. 대기 중인 갱신이 승인으로
+     * 확정되면 그 기간은 지급되고, 기간 끝에 청구 없이 EXPIRED 로 닫힌다.
+     */
+    @Test
+    fun `갱신 결과를 기다리는 동안 해지를 예약하면 승인된 기간은 지급되고 그 기간 끝에 청구 없이 끝난다`() {
+        val team = scenario.team()
+        val waiting = waitingRenewal(team, ScriptedBillingProvider.Charge.LOSE_RESPONSE)
+        val subscriptionId = requireNotNull(waiting.root.id)
+        assertThat(getWorkspaceBillingService(team.workspaceId, team.adminId).allowedActions)
+            .contains(BillingAction.CANCEL_SUBSCRIPTION)
+
+        val canceled = cancelBillingSubscriptionService(waiting.cancel)
+
+        assertThat(canceled.cancelAtPeriodEnd).isTrue()
+        assertThat(getWorkspaceBillingService(team.workspaceId, team.adminId).allowedActions)
+            .doesNotContain(BillingAction.CANCEL_SUBSCRIPTION)
+        recoverBillingTickService(waiting.end + Duration.ofMinutes(5))
+        val renewed = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(renewed.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(renewed.cancelAtPeriodEnd).isTrue()
+        assertThat(renewed.currentPeriod).isEqualTo(waiting.root.nextPeriod())
+        val next = requireNotNull(renewed.currentPeriod)
+        assertThat(grants.findEffective(subscriptionId, next.start + Duration.ofDays(1)).map { it.sourceKind })
+            .contains(GrantSourceKind.PAID)
+        val charged = pg.chargeRequests.get()
+
+        runBillingRenewalTickService(next.end)
+        runBillingTickService(next.end + TICK)
+
+        val ended = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
+        assertThat(pg.chargeRequests.get()).isEqualTo(charged)
+        assertThat(count("billing_cycles WHERE kind = 'RENEWAL'")).isEqualTo(1)
+        assertThat(pg.approvals).hasSize(2)
+    }
+
+    @Test
+    fun `갱신 결과를 기다리는 동안 해지를 예약해도 거절로 확정되면 미납 종료다`() {
+        val team = scenario.team()
+        val waiting = waitingRenewal(team, ScriptedBillingProvider.Charge.UNKNOWN_THEN_DECLINED)
+        val subscriptionId = requireNotNull(waiting.root.id)
+
+        assertThat(cancelBillingSubscriptionService(waiting.cancel).cancelAtPeriodEnd).isTrue()
+        recoverBillingTickService(waiting.end + Duration.ofMinutes(5))
+
+        val ended = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
+        assertThat(cycles.findOpenBySubscriptionId(subscriptionId)).isNull()
+        assertThat(pg.approvals).hasSize(1)
+    }
+
+    @Test
+    fun `갱신 결과를 기다리는 동안 보낸 해지의 재전송은 승인 뒤 재개를 덮지 않는다`() {
+        val team = scenario.team()
+        val waiting = waitingRenewal(team, ScriptedBillingProvider.Charge.LOSE_RESPONSE)
+        val subscriptionId = requireNotNull(waiting.root.id)
+        cancelBillingSubscriptionService(waiting.cancel)
+        recoverBillingTickService(waiting.end + Duration.ofMinutes(5))
+        val renewed = requireNotNull(subscriptions.findById(subscriptionId))
+        resumeBillingSubscriptionService(
+            ChangeBillingSubscriptionCommand(team.workspaceId, team.adminId, "resume-after-renewal", renewed.version),
+        )
+
+        val replayed = cancelBillingSubscriptionService(waiting.cancel)
+
+        assertThat(replayed.cancelAtPeriodEnd).isFalse()
+        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).cancelAtPeriodEnd).isFalse()
+    }
+
+    private data class WaitingRenewal(
+        val root: Subscription,
+        val end: Instant,
+        val cancel: ChangeBillingSubscriptionCommand,
+    )
+
+    /** 벽시계로 기간이 끝난 구독의 갱신을 열고 승인 결과를 모르게(UNKNOWN) 둔다. 명령은 벽시계로 보므로 기간을 지난 시각으로 옮긴다. */
+    private fun waitingRenewal(team: BillingScenario.Team, charge: ScriptedBillingProvider.Charge): WaitingRenewal {
+        val purchased = purchased(team)
+        val subscriptionId = requireNotNull(purchased.id)
+        val end = endedInPast(purchased)
+        pg.nextCharge(charge)
+        runBillingRenewalTickService(end)
+        runBillingTickService(end + TICK)
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(subscriptionId))
+        assertThat(
+            attempts.findAllByCycleId(requireNotNull(renewal.id)).single().status,
+        ).isEqualTo(AttemptStatus.UNKNOWN)
+        val root = requireNotNull(subscriptions.findById(subscriptionId))
+        return WaitingRenewal(
+            root,
+            end,
+            ChangeBillingSubscriptionCommand(team.workspaceId, team.adminId, "cancel-while-waiting", root.version),
+        )
     }
 
     /**

@@ -7,6 +7,7 @@ import com.heymoa.billing.application.dto.BillingProductView
 import com.heymoa.billing.application.dto.WorkspaceBillingResult
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingPeriod
+import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.PaymentMethod
 import com.heymoa.billing.domain.PlanSnapshot
@@ -84,10 +85,9 @@ class GetWorkspaceBillingService(
 
                     setup != null || unsettled -> {
                         add(BillingAction.REFRESH_STATUS)
-                        // 수동 확인만 남았으면 해지 예약은 받는다(해지 명령과 같은 조건). 재개·구매·카드 교체는 막는다
-                        if (setup == null && !inProgress &&
-                            cancellable(root, now)
-                        ) {
+                        // 수동 확인만 남았거나 갱신 결과를 기다리는 중이면 해지 예약은 받는다(해지 명령과 같은 조건). 재개·구매·카드 교체는 막는다
+                        val awaitingRenewal = root?.awaitingRenewal(now, openCycle) == true
+                        if (setup == null && (!inProgress || awaitingRenewal) && cancellable(root, now, openCycle)) {
                             add(BillingAction.CANCEL_SUBSCRIPTION)
                         }
                     }
@@ -98,7 +98,7 @@ class GetWorkspaceBillingService(
                         ) {
                             add(BillingAction.START_PURCHASE)
                         }
-                        addAll(afterPurchaseActions(root, method, now))
+                        addAll(afterPurchaseActions(root, method, openCycle, now))
                     }
                 }
             }
@@ -160,23 +160,28 @@ class GetWorkspaceBillingService(
     }
 
     /** 구매 이후 명령(APP-1559). 화면 분기용이고 서버가 명령마다 다시 검사한다. 환불은 문의로만 받아 여기 없다. */
-    private fun afterPurchaseActions(root: Subscription?, method: PaymentMethod?, now: Instant) = buildList {
-        if (root == null) return@buildList
-        val inPeriod = root.status == SubscriptionStatus.ACTIVE && !root.renewalDueAt(now)
-        val live = root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd
-        if (cancellable(root, now)) add(BillingAction.CANCEL_SUBSCRIPTION)
-        // 재개 명령과 같은 조건 — 카드 등록자가 아직 ADMIN 이면 ADMIN 누구나
-        if (inPeriod && root.cancelAtPeriodEnd && root.acceptNewGrants && method != null &&
-            access.isAdmin(root.workspaceId, method.payerUserId)
-        ) {
-            add(BillingAction.RESUME_SUBSCRIPTION)
+    private fun afterPurchaseActions(root: Subscription?, method: PaymentMethod?, openCycle: Cycle?, now: Instant) =
+        buildList {
+            if (root == null) return@buildList
+            val inPeriod = root.status == SubscriptionStatus.ACTIVE && !root.renewalDueAt(now)
+            val live = root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd
+            if (cancellable(root, now, openCycle)) add(BillingAction.CANCEL_SUBSCRIPTION)
+            // 재개 명령과 같은 조건 — 카드 등록자가 아직 ADMIN 이면 ADMIN 누구나
+            if (inPeriod && root.cancelAtPeriodEnd && root.acceptNewGrants && method != null &&
+                access.isAdmin(root.workspaceId, method.payerUserId)
+            ) {
+                add(BillingAction.RESUME_SUBSCRIPTION)
+            }
+            if (root.status == SubscriptionStatus.ACTIVE) add(BillingAction.CHANGE_CARD)
+            if (method != null && method.keyDeletionRequestedAt == null && !live) {
+                add(BillingAction.DELETE_PAYMENT_METHOD)
+            }
         }
-        if (root.status == SubscriptionStatus.ACTIVE) add(BillingAction.CHANGE_CARD)
-        if (method != null && method.keyDeletionRequestedAt == null && !live) add(BillingAction.DELETE_PAYMENT_METHOD)
-    }
 
-    private fun cancellable(root: Subscription?, now: Instant) =
-        root != null && root.status == SubscriptionStatus.ACTIVE && !root.renewalDueAt(now) && !root.cancelAtPeriodEnd
+    /** 해지 명령과 같은 조건 — 기간 안이거나 갱신 결과를 기다리는 ACTIVE 이고 아직 예약하지 않았다. */
+    private fun cancellable(root: Subscription?, now: Instant, openCycle: Cycle?) =
+        root != null && root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd &&
+            (!root.renewalDueAt(now) || root.awaitingRenewal(now, openCycle))
 
     companion object {
         private const val MS_PER_MINUTE = 60_000L

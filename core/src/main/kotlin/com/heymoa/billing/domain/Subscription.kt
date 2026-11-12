@@ -104,6 +104,13 @@ class Subscription private constructor(
     fun renewalDueAt(now: Instant): Boolean =
         status == SubscriptionStatus.ACTIVE && currentPeriod?.let { now >= it.end } == true
 
+    /**
+     * 기간이 끝나 갱신 회차([openCycle])가 열려 승인 결과를 기다리는가. 이 동안에도 해지 예약을 받는다 — 해지 명령과 조회의
+     * `CANCEL_SUBSCRIPTION` 이 같은 규칙으로 본다.
+     */
+    fun awaitingRenewal(now: Instant, openCycle: Cycle?): Boolean =
+        renewalDueAt(now) && openCycle?.kind == CycleKind.RENEWAL && openCycle.subscriptionId == id
+
     /** 갱신 승인이 확정됐다. 예정 기간을 그대로 지금 기간으로 삼는다. */
     fun renew(period: BillingPeriod, paidCycleId: String) {
         check(status == SubscriptionStatus.ACTIVE) { "ACTIVE 구독만 갱신합니다: status=$status, subscriptionId=$id" }
@@ -113,7 +120,7 @@ class Subscription private constructor(
         currentPaidCycleId = paidCycleId
     }
 
-    /** 해지 예약. 기간 끝에 갱신하지 않고 ENDED 로 닫는다. PG 를 부르지 않는다. 가능한지(ACTIVE·기간 안)는 명령이 잠근 뒤 본다. */
+    /** 해지 예약. 기간 끝에 갱신하지 않고 ENDED 로 닫는다. PG 를 부르지 않는다. 가능한지(ACTIVE·기간 안 또는 갱신 결과 대기)는 명령이 잠근 뒤 본다. */
     fun scheduleCancel() {
         check(status == SubscriptionStatus.ACTIVE) { "ACTIVE 구독만 해지를 예약합니다: status=$status, subscriptionId=$id" }
         cancelAtPeriodEnd = true
