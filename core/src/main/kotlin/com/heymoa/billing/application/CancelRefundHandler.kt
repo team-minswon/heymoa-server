@@ -12,7 +12,7 @@ import java.time.Clock
  *
  * 복구는 먼저 원 결제의 취소를 **조회**한다(D04 4번). 취소·거절이면 그대로 반영하고, 불명이면 UNKNOWN 으로 두어 다음 복구가 다시 본다.
  * **못 찾음(아직 취소 아님)이면 취소를 다시 보낸다** — 전액 취소는 두 번 보내도 두 번 환불되지 않는다(두 번째는 「이미 취소」라 어댑터가 조회로
- * 확정한다). 재전송 횟수는 복구 한도(`billing.recovery-claim-limit`)가 결과 불명의 수동 확인으로 묶는다.
+ * 확정한다). 다시 보내는 것은 복구 한도(`billing.recovery-claim-limit`)까지다 — 한도를 넘겨 수동 확인이 선 환불은 조회만 계속한다.
  */
 @Component
 class CancelRefundHandler(
@@ -56,8 +56,9 @@ class CancelRefundHandler(
         val found = registry.portFor(claimed.scope).findCancel(
             FindCancelRequest(claimed.scope, original.orderId, requireNotNull(original.approvedAt), claimed.amountKrw),
         )
-        // 아직 취소가 아니다. 전액 취소는 두 번 환불되지 않으니 다시 보낸다(같은 claim 세대 — 전송 기록 TX 가 다시 확인한다)
-        if (found == CancelLookupResult.NotFound) return cancel(claimed, clock)
+        // 아직 취소가 아니다. 전액 취소는 두 번 환불되지 않으니 다시 보낸다(같은 claim 세대 — 전송 기록 TX 가 다시 확인한다).
+        // 수동 확인이 선 환불은 사람이 PG 화면을 보는 중이라 다시 보내지 않는다 — 못 찾음을 결과 불명으로 반영해 조회만 이어 간다
+        if (found == CancelLookupResult.NotFound && !claimed.requiresManualReview) return cancel(claimed, clock)
         results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, clock.instant())
     }
 

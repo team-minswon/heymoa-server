@@ -107,6 +107,21 @@ class CancelRefundHandlerIT(
     }
 
     @Test
+    fun `수동 확인이 선 환불은 조회가 못 찾아도 취소를 다시 보내지 않고 결과 불명으로 남는다`() {
+        val (_, start) = compensated(Cancel.LOSE_RESPONSE)
+        pg.cancelLookupVisible = false
+        // recovery-claim-limit 번 조회하고도 몰라 수동 확인을 세운 상태
+        jdbcTemplate.update("UPDATE billing_refunds SET requires_manual_review = true WHERE id = ?", onlyRefund().id)
+
+        recoverBillingTickService(start + Duration.ofMinutes(5))
+
+        assertThat(onlyRefund().status).isEqualTo(RefundStatus.UNKNOWN)
+        assertThat(onlyRefund().requiresManualReview).isTrue()
+        assertThat(pg.findCancelRequests.get()).isEqualTo(1)
+        assertThat(pg.cancelRequests.get()).isEqualTo(1)
+    }
+
+    @Test
     fun `조회에 끝내 안 보이는 취소는 다시 보내도 효과는 하나이고 결과 불명으로 남는다`() {
         val (_, start) = compensated(Cancel.LOSE_RESPONSE)
         pg.cancelLookupVisible = false
