@@ -152,6 +152,12 @@ interface PaymentMethodRepository {
      */
     fun existsActiveByScopeAndFingerprint(scope: ProviderScope, fingerprint: ByteArray): Boolean
 
+    /**
+     * 같은 상점·같은 원격 키로 PG 삭제를 보냈는데 아직 끝났다고 기록되지 않은 수단이 있는가(어느 root 든) — 삭제가 가는 중이거나 결과를
+     * 모른다. 카드 등록 확인 결과 TX 가 이 키로 수단을 ACTIVE 로 만들기 직전에 본다(V04 23번).
+     */
+    fun existsKeyDeletionSentByScopeAndFingerprint(scope: ProviderScope, fingerprint: ByteArray): Boolean
+
     /** 다음 수단 버전은 이 값 + 1 이다. 없으면 0. root 잠금 아래에서 부른다. */
     fun maxMethodVersion(subscriptionId: String): Long
 

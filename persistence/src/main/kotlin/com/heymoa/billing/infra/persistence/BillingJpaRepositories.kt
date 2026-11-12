@@ -251,6 +251,21 @@ interface PaymentMethodJpaRepository : JpaRepository<PaymentMethodEntity, String
     ): Boolean
 
     @Query(
+        """
+        select count(m) > 0 from PaymentMethodEntity m
+         where m.provider = :provider and m.mode = :mode and m.merchantId = :merchantId
+           and m.billingKeyFingerprint = :fingerprint
+           and m.keyDeletionRequestedAt is not null and m.billingKeyCiphertext is not null and m.keyDeletionAttempts > 0
+        """,
+    )
+    fun existsKeyDeletionSent(
+        @Param("provider") provider: BillingProvider,
+        @Param("mode") mode: BillingMode,
+        @Param("merchantId") merchantId: String,
+        @Param("fingerprint") fingerprint: ByteArray,
+    ): Boolean
+
+    @Query(
         "select coalesce(max(m.methodVersion), 0) from PaymentMethodEntity m where m.subscriptionId = :subscriptionId",
     )
     fun maxMethodVersion(@Param("subscriptionId") subscriptionId: String): Long

@@ -247,6 +247,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         deleteRequests.set(0)
         deletedBillingKeys.clear()
         deleteUnknown = false
+        onDeleteBillingKey = {}
         cancelReleased.countDown()
         cancelHeld = CountDownLatch(1)
         cancelReleased = CountDownLatch(1)
@@ -381,12 +382,19 @@ class ScriptedBillingProvider : BillingProviderPort {
     @Volatile
     var deleteUnknown = false
 
+    /** 삭제 요청이 PG 에 닿아 아직 처리되기 전에 한 번 돈다. 그 사이 같은 카드를 다시 등록하는 것을 시험이 만든다. */
+    @Volatile
+    var onDeleteBillingKey: () -> Unit = {}
+
     override fun deleteBillingKey(request: DeleteBillingKeyRequest): DeleteBillingKeyResult {
         outsideTransaction("deleteBillingKey")
         if (foreign("deleteBillingKey", request.scope)) {
             return DeleteBillingKeyResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         }
         deleteRequests.incrementAndGet()
+        val hook = onDeleteBillingKey
+        onDeleteBillingKey = {}
+        hook()
         if (deleteUnknown) return DeleteBillingKeyResult.Unknown(ProviderUnknownReason.TIMEOUT)
         deletedBillingKeys += request.billingKey.reveal()
         goneKeys += request.billingKey.reveal()

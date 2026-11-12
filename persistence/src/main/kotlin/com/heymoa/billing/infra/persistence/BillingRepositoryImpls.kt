@@ -213,6 +213,9 @@ class PaymentMethodRepositoryImpl(private val jpa: PaymentMethodJpaRepository, p
             MethodStatus.ACTIVE,
         )
 
+    override fun existsKeyDeletionSentByScopeAndFingerprint(scope: ProviderScope, fingerprint: ByteArray): Boolean =
+        jpa.existsKeyDeletionSent(scope.provider, scope.mode, scope.merchantId, fingerprint)
+
     override fun maxMethodVersion(subscriptionId: String): Long = jpa.maxMethodVersion(subscriptionId)
 
     override fun findByIdForUpdate(id: String): PaymentMethod? = em.lockedFresh(jpa.findByIdForUpdate(id))?.toDomain()

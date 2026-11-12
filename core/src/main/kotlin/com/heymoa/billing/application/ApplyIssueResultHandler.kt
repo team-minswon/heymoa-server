@@ -64,10 +64,18 @@ class ApplyIssueResultHandler(
             }
             when (result) {
                 // 브라우저를 거친 값은 PG 가 같은 키라고 답할 때만 믿는다
-                is RegistrationLookupResult.Verified -> if (result.billingKey == returnedKey) {
-                    issued(root, setup, returnedKey, result.maskedCard, now)
-                } else {
-                    rejected(setup, REGISTRATION_MISMATCH)
+                is RegistrationLookupResult.Verified -> when {
+                    result.billingKey != returnedKey -> rejected(setup, REGISTRATION_MISMATCH)
+
+                    // 같은 키의 PG 삭제가 가는 중이거나 결과를 모른다. 확정하면 곧 지워질 키로 청구하게 되니 삭제 결과가 기록된 뒤 다시 확인한다
+                    methods.existsKeyDeletionSentByScopeAndFingerprint(
+                        requireNotNull(contracts.findById(setup.contractId)).scope,
+                        secrets.digest(returnedKey.reveal()),
+                    ) -> if (setup.claimGeneration == claimGeneration) {
+                        deferred(setup, claimGeneration, now)
+                    }
+
+                    else -> issued(root, setup, returnedKey, result.maskedCard, now)
                 }
 
                 is RegistrationLookupResult.Rejected -> rejected(
@@ -90,14 +98,27 @@ class ApplyIssueResultHandler(
     }
 
     private fun unknown(setup: Setup, claimGeneration: Long, reason: ProviderUnknownReason, now: Instant) {
-        // 확인은 읽기라 몇 번이든 다시 하지만, 한도까지 모르면 사람이 PG 화면에서 그 키를 본다
+        if (recheckLater(setup, claimGeneration, now)) {
+            log.warn("결제 카드 발급 결과 불명: setupId={}, attempt={}, reason={}", setup.id, claimGeneration, reason)
+        }
+    }
+
+    /** 결과 불명과 같은 길로 미룬다. 삭제 worker 는 이 등록이 확인 중인 동안 그 키를 다시 보내지 않는다. */
+    private fun deferred(setup: Setup, claimGeneration: Long, now: Instant) {
+        if (recheckLater(setup, claimGeneration, now)) {
+            log.info("결제 카드 발급 확정 미룸: setupId={}, attempt={}, reason=key_deletion_in_flight", setup.id, claimGeneration)
+        }
+    }
+
+    /** ISSUE_UNKNOWN 으로 두고 복구 tick 이 다시 확인하게 한다. 확인은 읽기라 몇 번이든 다시 하지만, 한도까지 모르면 사람이 PG 화면에서 그 키를 본다. */
+    private fun recheckLater(setup: Setup, claimGeneration: Long, now: Instant): Boolean {
         if (claimGeneration >= properties.recoveryClaimLimit) {
             setups.save(markUnrecoverable(setup, now))
             log.warn("결제 카드 발급 복구 중단: setupId={}, reason=recovery_exhausted", setup.id)
-            return
+            return false
         }
         setups.save(setup.apply { issueUnknown(now + properties.recheckAfter(claimGeneration)) })
-        log.warn("결제 카드 발급 결과 불명: setupId={}, attempt={}, reason={}", setup.id, claimGeneration, reason)
+        return true
     }
 
     private fun issued(

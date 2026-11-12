@@ -9,6 +9,7 @@ import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.PaymentMethod
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupPurpose
+import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
@@ -212,6 +213,36 @@ class BillingKeyDeletionHandlerIT(
         assertThat(closed.billingKeyCiphertext).isNull()
     }
 
+    /**
+     * V04 23번. 삭제 worker 가 「이 키를 쓰는 살아 있는 수단·확인 중인 등록이 없다」를 확인하고 PG 삭제를 보낸 사이, 같은 카드를 다시 등록해
+     * 확인(PG 는 아직 키를 안다)이 끝난다. 삭제 결과가 기록되기 전에는 그 키로 수단을 ACTIVE 로 만들지 않고 확인을 미룬다 — 삭제가 끝난 뒤
+     * 다시 확인하면 PG 가 키를 모르므로 지금의 「확인 못 찾음 → 거절」로 간다. 지워진 키를 가리키는 ACTIVE 수단이 생기지 않는다.
+     */
+    @Test
+    fun `PG 삭제를 보낸 사이 같은 카드를 다시 등록하면 삭제가 끝날 때까지 수단을 살리지 않고 끝난 뒤 확인 못 찾음으로 거절한다`() {
+        val team = scenario.team()
+        val key = "bk-race-" + UUID.randomUUID()
+        pg.nextCharge(Charge.DECLINE)
+        scenario.completed(team, billingKey = key)
+        runBillingTickService()
+        val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+        var again: String? = null
+        pg.onDeleteBillingKey = {
+            again = scenario.completed(team, billingKey = key)
+            runBillingTickService()
+        }
+
+        recoverBillingTickService(Instant.now())
+
+        assertThat(pg.deletedBillingKeys).containsExactly(key)
+        assertThat(methods.findActiveBySubscriptionId(requireNotNull(root.id))).isNull()
+        assertThat(setupStatus(requireNotNull(again))).isEqualTo(SetupStatus.ISSUE_UNKNOWN.name)
+        recoverBillingTickService(Instant.now() + Duration.ofMinutes(5))
+        assertThat(setupStatus(requireNotNull(again))).isEqualTo(SetupStatus.ISSUE_REJECTED.name)
+        assertThat(methods.findActiveBySubscriptionId(requireNotNull(root.id))).isNull()
+        assertThat(pg.sentCharges).hasSize(1)
+    }
+
     @Test
     fun `두 공간이 같은 카드를 쓰면 한쪽이 끝나도 키를 지우지 않고 다른 쪽 갱신이 그 키로 나가며 마지막 수단이 끝나면 지운다`() {
         val key = "bk-shared-" + UUID.randomUUID()
@@ -277,6 +308,9 @@ class BillingKeyDeletionHandlerIT(
 
     private fun activeMethod(root: Subscription): PaymentMethod =
         requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(root.id)))
+
+    private fun setupStatus(setupId: String): String? =
+        jdbcTemplate.queryForObject("SELECT status FROM billing_setups WHERE id = ?", String::class.java, setupId)
 
     private fun count(table: String): Int =
         requireNotNull(jdbcTemplate.queryForObject("SELECT count(*) FROM $table", Int::class.java))
