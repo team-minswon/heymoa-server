@@ -366,6 +366,26 @@ class AudioIngestHandlerTest :
                 verify(exactly = 2) { lifecycle.resealClosed(sessionId, 3, 32) }
                 confirmVerified(lifecycle)
             }
+
+            it("다섯 번 연달아 실패하면 그 세션은 더 시도하지 않는다") {
+                val lifecycle = mockk<TranscriptionSessionLifecycleHandler> {
+                    every { resealClosed(sessionId, 3, 32) } throws IllegalStateException("계속 실패")
+                }
+                val handler = AudioIngestHandler(
+                    FakeStore(),
+                    FakeRepository(),
+                    sessions,
+                    lifecycle,
+                    mockk(),
+                    TranscriptionMetrics(),
+                )
+                handler.put(noteId, sessionId, 0, pending())
+
+                repeat(8) { handler.retryPendingRows() }
+
+                verify(exactly = 5) { lifecycle.resealClosed(sessionId, 3, 32) }
+                confirmVerified(lifecycle)
+            }
         }
 
         describe("DB 가 안 되면") {
