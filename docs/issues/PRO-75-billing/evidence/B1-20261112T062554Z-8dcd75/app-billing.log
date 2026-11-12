@@ -1,0 +1,30 @@
+2026-11-12T15:25:59.699+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1536 - billing core tables"
+2026-11-12T15:25:59.730+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1650 - billing recording usage"
+2026-11-12T15:25:59.736+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1700 - billing pair checks"
+2026-11-12T15:25:59.741+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1725 - billing paid unlimited recording"
+2026-11-12T15:25:59.746+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1758 - billing refunds"
+2026-11-12T15:25:59.754+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1800 - billing setup failure code"
+2026-11-12T15:25:59.759+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1958 - billing transaction collection"
+2026-11-12T15:25:59.765+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2004 - billing grace grant"
+2026-11-12T15:25:59.770+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2045 - billing key deletion"
+2026-11-12T15:25:59.775+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2110 - billing method payer index"
+2026-11-12T15:25:59.780+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2112 - billing key deletion manual review"
+2026-11-12T15:25:59.784+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2200 - billing remote transaction apply"
+2026-11-12T15:25:59.790+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2300 - billing watch indexes"
+2026-11-12T15:25:59.795+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2500 - billing refund reason note"
+2026-11-12T15:25:59.799+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2600 - billing operator actions"
+2026-11-12T15:25:59.804+09:00  INFO [] 48117 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261112.0716 - feedback kind billing"
+2026-11-12T15:26:06.638+09:00  INFO [4a4b573e91ed47fa] 48117 --- [io-54525-exec-2] c.h.b.application.BillingCommandHandler  : 결제 구독 root 생성 완료: workspaceId=0S70224P1XDK1, subscriptionId=0S7023JKJAN3A
+2026-11-12T15:26:06.659+09:00  INFO [4a4b573e91ed47fa] 48117 --- [io-54525-exec-2] c.h.b.application.BillingCommandHandler  : 결제 계약 연결 완료: workspaceId=0S70224P1XDK1, subscriptionId=0S7023JKJAN3A, provider=FAKE, previousContractId=null
+2026-11-12T15:26:06.706+09:00  INFO [4a4b573e91ed47fa] 48117 --- [io-54525-exec-2] c.h.b.a.CreateBillingSetupService        : 결제 카드 등록 시작 완료: workspaceId=0S70224P1XDK1, userId=0S70224P3GK6A, setupId=0S7023JRJAN32, purpose=PURCHASE
+2026-11-12T15:26:06.821+09:00  INFO [312e7cb438f740fd] 48117 --- [io-54525-exec-5] c.h.b.a.SubmitBillingCardService         : 결제 카드 발급 요청 접수 완료: workspaceId=0S70224P1XDK1, userId=0S70224P3GK6A, setupId=0S7023JRJAN32, cycleId=0S7023KC2AN6Q
+2026-11-12T15:26:06.829+09:00  INFO [312e7cb438f740fd] 48117 --- [io-54525-exec-5] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/issue
+2026-11-12T15:26:06.839+09:00  INFO [312e7cb438f740fd] 48117 --- [io-54525-exec-5] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/issue, statusCode=200, elapsedMs=9
+2026-11-12T15:26:06.841+09:00  INFO [312e7cb438f740fd] 48117 --- [io-54525-exec-5] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=issue, orderId=0S7023JRJAN32, status=200, result=Issued
+2026-11-12T15:26:06.859+09:00  INFO [312e7cb438f740fd] 48117 --- [io-54525-exec-5] c.h.b.a.ApplyIssueResultHandler          : 결제 카드 발급 반영 완료: setupId=0S7023JRJAN32, methodId=0S7023KGTAN3T
+2026-11-12T15:26:06.874+09:00  INFO [312e7cb438f740fd] 48117 --- [io-54525-exec-5] c.h.b.a.ApplyIssueResultHandler          : 결제 첫 승인 예약 완료: setupId=0S7023JRJAN32, cycleId=0S7023KC2AN6Q, attemptId=0S7023KJPAN2T
+2026-11-12T15:26:07.233+09:00  INFO [] 48117 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/{billingKey}
+2026-11-12T15:26:07.235+09:00  INFO [] 48117 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/{billingKey}, statusCode=200, elapsedMs=2
+2026-11-12T15:26:07.236+09:00  INFO [] 48117 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=charge, orderId=hm7c3437e50ec24e818049fc2cd08aa9c4, status=200, result=ChargeApproved
+2026-11-12T15:26:07.256+09:00  INFO [] 48117 --- [lling-execute-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 반영 완료: workspaceId=0S70224P1XDK1, attemptId=0S7023KJPAN2T, cycleId=0S7023KC2AN6Q, kind=PURCHASE, periodEnd=2026-12-12T06:26:07Z
+2026-11-12T15:26:07.258+09:00  INFO [] 48117 --- [lling-execute-1] c.h.b.application.RunBillingTickService  : 결제 실행 tick 완료: attemptCount=1, refundCount=0

@@ -1,4 +1,4 @@
-# 결과 불명 복구·카드 등록 하네스 (APP-1557·APP-1585)
+# 결과 불명 복구·카드 등록 하네스 (APP-1557·APP-1585·APP-1600)
 
 독립 fake PG(`../fake-pg/fake_pg.py`)와 앱 child JVM 재기동으로 결제의 「결과 불명 복구」를 재현하고 증거(`../evidence/<runId>/`)를 남깁니다.
 저장소 테스트 스위트에 넣지 않습니다 — 실제 외부 프로세스·컨테이너를 부르므로 사람이 명령으로 돌립니다.
@@ -11,7 +11,7 @@ python3 -I docs/issues/PRO-75-billing/harness/harness.py A2 A5 --skip-build   # 
 
 실행마다 소유하는 것: 전용 `postgres:18.4`·`valkey/valkey:9.1` 컨테이너(빈 포트, 끝나면 `docker rm -f`), fake PG 프로세스(전용 sqlite),
 bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변수, `billing.fake.enabled=true`, 집행 공간 2개, tick·lease 를 짧게).
-시드(사용자 2·워크스페이스 2·공간마다 ADMIN 멤버 2 — 두 번째 공간은 K2 만 쓴다)는 psql 로 넣고 local 비밀값으로 HS256 접근 토큰을 만들어 `access_token` 쿠키로 씁니다.
+시드(사용자 2·워크스페이스 2·공간마다 ADMIN 멤버 2 — 두 번째 공간은 시드만 한다)는 psql 로 넣고 local 비밀값으로 HS256 접근 토큰을 만들어 `access_token` 쿠키로 씁니다.
 원본 로그·sqlite 는 임시 폴더에만 두고 지웁니다(`--keep-tmp` 로 남길 수 있음). evidence 에는 정제한 요약만 남습니다.
 
 | 시나리오 | 주입 | 기대 |
@@ -21,18 +21,18 @@ bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변�
 | A3 결과 TX 직전 종료 | charge `HOLD_AFTER_EFFECT` 동안 하네스가 별도 psql 세션에서 그 구독 행을 `SELECT … FOR UPDATE` → release → 앱 결과 TX 가 그 잠금에서 기다리는 것을 `pg_blocking_pids` 로 확인 → SIGKILL → 하네스 COMMIT → 재기동 | A2 와 같음. 결과 반영은 root(구독) 행을 가장 먼저 잠그므로(root → cycle → attempt) 응답을 받은 뒤 커밋 전에 멈춘다. 잠금 직전·죽인 순간·잠금을 푼 뒤 모두 PROCESSING 이고 구독 FOR UPDATE 대기자가 보여야 지점 도달, 아니면 `inconclusive` |
 | A4 자정 경계 (2026-11-12 까지는 「재전송 기한 밖 재개」, APP-1585 로 뜻이 없어져 바꿈) | fake 시계를 다음 한국 자정 + 1초로 옮김(`/_admin/clock`) + charge `DROP_RESPONSE_AFTER_EFFECT` | PG 의 결제일자 = 전송 다음 날. 조회가 전송 날짜에서 못 찾고(404) 다음 날에서 찾음 — 승인 HTTP 1·조회 2·승인 효과 1·PAID 지급 1. 전송·승인 날짜가 같으면(자정 직전 실행) `inconclusive` |
 | A5 보상 환불 | charge HOLD 동안 결제자 나가기 → release | attempt SUCCEEDED·지급 0·COMPENSATION 환불 SUCCEEDED·승인 HTTP 1·승인 1·취소 1·구독 FREE |
-| B1 같은 명령 중복 | 같은 requestKey 로 setup 생성 10 동시 + complete 10 동시 | setup·cycle·attempt 1, 승인 HTTP 1·승인 1, fake 빌링키 1·등록 확인 HTTP 1 |
+| B1 같은 명령 중복(동시 카드 제출) | 같은 requestKey 로 setup 생성 10 동시 + 같은 등록에 카드 제출 10 동시 | 제출 응답 200×10, setup·cycle·attempt 1, **빌키 발급 HTTP 1**·fake 빌링키 1, 승인 HTTP 1·승인 1 |
+| S1 빌키 발급 응답 유실 (APP-1600) | issue `DROP_RESPONSE_AFTER_EFFECT`(첫 등록의 orderId) → 복구 tick 몇 번 → 새 등록으로 구매 | 첫 제출 200 `ISSUE_UNKNOWN`·`START_PURCHASE`, 그동안 발급 HTTP 1(재전송 0). 등록 `ISSUE_UNKNOWN`·`ISSUED`, 발급 HTTP 2, fake 빌링키 2(우리가 모르는 키 1 — 한계), 수단 1, 승인 1, 구독 ACTIVE |
+| S2 거절 카드 뒤 다시 등록 (APP-1600) | 발급 거절 시험 카드로 제출 → 승인 카드로 새 등록 | 첫 제출 200 `ISSUE_REJECTED`·`DECLINED`, 등록 `ISSUE_REJECTED`·`ISSUED`, 발급 HTTP 2, fake 빌링키 1, 시도 `SUCCEEDED` 하나, 구독 ACTIVE |
 | R1 대사가 복구를 이어받음 | charge 유실 + find 500 네 번(조회 한 번이 전송 날짜·다음 날 두 요청이라 복구 두 번 = 세대 3 → 복구 한도 3 → 수동 확인), 그때까지 거래 목록 500 → 승인 거래의 목록 날짜를 어제로 옮기고(`/_admin/backdate`) 풂 | 대사가 확정: 승인 HTTP 1·승인 효과 1·PAID 지급 1, 원격 행 `APPLIED/EFFECT_APPLIED`. 수동 확인 때 find HTTP 4. 막힌 동안 `거래 수집 덜 읽음` 로그가 있고, 푼 뒤 어제가 다 읽음(`billing_transaction_collection_days.read_at`). 오늘 날짜 목록 요청 0 |
 | G1 갱신 승인 응답 유실 | 정상 첫 구매 → 기간을 한 달 앞으로 옮김(아래) → 갱신 tick 이 회차·시도를 엶 → charge `DROP_RESPONSE_AFTER_EFFECT` | 갱신 승인 HTTP 1·조회 1 이상·갱신 승인 효과 1(주문번호별 장부로 첫 구매와 가름), 갱신 회차·시도 각 1. UNKNOWN 을 본 직후 `GET /v1/workspaces/{id}/billing` 이 `ACTIVE`·`RENEWAL_PENDING`, 확정 뒤 `ACTIVE`·`PAID`·예정 기간. 구독 ACTIVE·종료 알림 0. 찍은 뒤 시도가 이미 확정이면 `inconclusive` |
 | G2 갱신 확정 거절 | G1 과 같은 시드, 첫 승인 뒤 fake 장부의 그 빌링키를 거절 카드로 바꿈 | 갱신 승인 HTTP 1·효과 0, 회차 ABANDONED·RENEWAL_PENDING REVOKED, 구독 `ENDED/UNPAID`, 요금제 조회 `ENDED`·`UNPAID`·`FREE`, `SUBSCRIPTION_ENDED_UNPAID` 알림 ADMIN 마다 1(2건), 빌링키 삭제 HTTP 1 |
 | R2 외부 전액 취소 | fake 를 목록 한 쪽 1건(`--list-page-size 1`)으로 다시 띄움 → 구매 → fake `/_admin/external-cancel` 로 우리 서버를 거치지 않은 취소 → 그 주문의 목록 날짜를 어제로 옮김 | 우리 취소 HTTP 0·승인 HTTP 1·취소 효과 1·활성 PAID 지급 0·구독 ENDED/REFUNDED·RECONCILIATION 환불. 어제를 두 쪽(최신순 취소 → 승인)으로 다 읽음, 오늘 날짜 목록 요청 0 |
 | C1 PG 연결 거부 뒤 회복 (APP-1585) | 정상 첫 구매 → fake 프로세스 SIGKILL(포트 닫힘) → 기간을 옮겨 갱신 → 「보내지 못했음」 두 번 관측 → 같은 포트·sqlite 로 fake 재기동 | 갱신 시도가 UNKNOWN 을 거치지 않고 PENDING 으로 되돌아갔다가 같은 시도로 승인: PG 가 받은 갱신 승인 HTTP 1·갱신 승인 효과 1·승인 합계 2·PAID 지급 2, 갱신 회차 `PAID`·시도 1 |
-| K1 거절 뒤 같은 카드로 다시 등록 (APP-1585) | 같은 `card` 로 두 번 등록: 첫 번째는 거절 카드(첫 승인 확정 거절 → 그 키의 삭제 의도), 두 번째는 승인 카드. 복구 tick 20초 | fake 빌링키 1(같은 카드 = 같은 키), 시도 `FAILED`·`SUCCEEDED`, 승인 효과 1·승인 HTTP 2, 구독 ACTIVE, 수단 `REVOKED`(암호문 없음)·`ACTIVE`, **빌링키 삭제 HTTP 0**(삭제 worker 가 살아 있는 수단을 보고 의도만 닫음, 로그 `결제 빌링키 삭제 건너뜀`) |
-| K2 두 공간이 같은 카드 (APP-1585) | 두 공간이 같은 `card` 로 구매 → 첫 공간 해지 예약 + 기간 이동으로 종료 → 둘째 공간 기간 이동으로 갱신 → 둘째 공간도 종료 | fake 빌링키 1, 첫 공간이 끝난 뒤 빌링키 삭제 HTTP 0, 둘째 공간 갱신 승인 HTTP 1·효과 1·회차 `PAID`, 승인 효과 합계 3, 둘째 공간까지 끝나면 삭제 HTTP 1·fake 에 남은 키 0 |
 
-G1·G2·C1·K2 는 `billing.tick.renew-interval=PT1S` 로 갱신 tick 을 짧게 둡니다. 갱신 때는 앱 시계를 돌리지 않고 DB 를 직접 고칩니다 —
+G1·G2·C1 은 `billing.tick.renew-interval=PT1S` 로 갱신 tick 을 짧게 둡니다. 갱신 때는 앱 시계를 돌리지 않고 DB 를 직접 고칩니다 —
 서울 시간대에서 `billing_subscriptions.current_period_start/end`, 구매 cycle 의 `period_start/end`, 첫 PAID 지급의 `starts_at/ends_at` 을
-`- interval '1 month'` 합니다(SQL 원문은 manifest `inputs.periodShift`, K2 는 같은 SQL 을 공간 하나에만). 예정 기간 = 원래 첫 기간이라 결과 TX 의 「바로 앞 기간」 검사와 맞고,
+`- interval '1 month'` 합니다(SQL 원문은 manifest `inputs.periodShift`). 예정 기간 = 원래 첫 기간이라 결과 TX 의 「바로 앞 기간」 검사와 맞고,
 옛 PAID 지급이 갱신을 기다리는 동안 Pro 를 주지 않습니다. anchor 일이 29~31 인 날에는 앞 달 말일로 당겨져 어긋날 수 있습니다.
 
 R1·R2 는 `billing.collection.interval=PT1S`(첫 회 `initial-delay=PT1S`, 분류·적용 `apply-interval=PT1S`)로 **앱이 스스로** 거래를 수집합니다.
@@ -43,7 +43,7 @@ R1·R2 는 `billing.collection.interval=PT1S`(첫 회 `initial-delay=PT1S`, 분�
 
 `manifest.json`: **실행 시작 때 고정한** 코드 SHA(`codeSha`)·작업 트리 dirty·실제 argv·`skipBuild`·실행한 jar 복사본의 SHA-256(`jarSha256`),
 runId·주입·예상·실제(DB 요약, fake 장부의 **HTTP 요청 수**와 **금전 효과 수**를 따로)·판정·`reachedTarget`·
-하네스 monotonic 경과 시간·타임라인·로그 비밀값 검사(state·billingKey·시크릿의 실제 값과 패턴 `bk_`·`state=` 출현 수)·한계.
+하네스 monotonic 경과 시간·타임라인·로그 비밀값 검사(시험 카드번호·billingKey·시크릿의 실제 값과 패턴 `bk_`·`cardPw`·생년월일 시험값 출현 수)·한계.
 판정은 `fail`(오류·검사 불일치·**로그 비밀값/패턴 1건 이상**) → `inconclusive`(검사는 맞지만 노린 지점 미도달, A3) → `pass` 순입니다.
 `--skip-build` 로 돌린 실행은 jar 가 `codeSha` 에서 빌드됐다는 보장이 없으니 `jarSha256` 로 대조합니다.
 `firstRunPassed` 는 사람이 `--first-run yes|no` 로 적는 값입니다(처음부터 통과한 방어 설계인지, 고친 뒤 통과인지).
@@ -277,3 +277,25 @@ R1 이 수동 확인 전에 복구가 확정해 시간 초과(fail)했고 — �
 | `K2-20261112T032622Z-8a42b2` | pass | 2·3·0·0·0·1 | 3·0 | |
 
 열세 실행 모두 로그 비밀값·패턴 0건입니다.
+
+### 나이스페이 카드 정보 등록 뒤 (2026-11-12, APP-1600, `e02c9a8f`)
+
+카드 등록을 「등록을 연 사람이 카드 정보를 제출 → 서버가 빌키 발급 한 번」으로 바꾸고 fake PG 를 발급마다 새 키로 바꾼 뒤 `all` 을 빌드부터 돌렸습니다(jar `f5d56223fa1e…`). B1 은 같은 등록에 카드 제출 10 동시, S1·S2 는 새 등록 시나리오이고 K1·K2(같은 카드 같은 키)는 지웠습니다. 첫 칸은 빌키 발급 요청 수입니다.
+
+| runId | 판정 | HTTP 요청(발급·승인·조회·취소·거래 목록·키 삭제) | 금전 효과(승인·취소) | 비고 |
+|---|---|---|---|---|
+| `A1-20261112T062418Z-d8f9c2` | pass | 1·1·1·0·0·0 | 1·0 | |
+| `A2-20261112T062435Z-74fc33` | pass | 1·1·1·0·0·0 | 1·0 | |
+| `A3-20261112T062500Z-d1cbc0` | pass | 1·1·1·0·0·0 | 1·0 | |
+| `A4-20261112T062524Z-1bac4f` | pass | 1·1·2·0·0·0 | 1·0 | 자정 경계(전송 날짜·다음 날 두 번 조회) |
+| `A5-20261112T062541Z-81292a` | pass | 1·1·0·1·0·0 | 1·1 | |
+| `B1-20261112T062554Z-8dcd75` | pass | 1·1·0·0·0·0 | 1·0 | **동시 카드 제출 10 → 발급 1**, 응답 200×10 |
+| `S1-20261112T062611Z-fbddac` | pass | 2·1·0·0·0·0 | 1·0 | **발급 응답 유실**: 첫 등록 `ISSUE_UNKNOWN`(재전송 0), 새 등록으로 구매, fake 빌링키 2(모르는 키 1) |
+| `S2-20261112T062629Z-cd1896` | pass | 2·1·0·0·0·0 | 1·0 | **거절 카드**: 첫 등록 `ISSUE_REJECTED`, 새 등록으로 구매 |
+| `R1-20261112T062643Z-bf204f` | pass | 1·1·5·0·42·0 | 1·0 | 대사가 `APPLIED/EFFECT_APPLIED` |
+| `R2-20261112T062710Z-6a79b6` | pass | 1·1·1·0·19·1 | 1·1 | 외부 전액 취소 반영 |
+| `G1-20261112T062727Z-279564` | pass | 1·2·1·0·0·0 | 2·0 | |
+| `G2-20261112T062748Z-7bb588` | pass | 1·2·0·0·0·1 | 1·0 | |
+| `C1-20261112T062807Z-dcc942` | pass | 1·2·0·0·0·0 | 2·0 | |
+
+열세 실행 모두 로그 비밀값·패턴 0건입니다(시험 카드번호·`cardPw`·생년월일 시험값 포함).

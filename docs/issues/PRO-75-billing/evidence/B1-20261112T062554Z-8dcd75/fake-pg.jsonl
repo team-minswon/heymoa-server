@@ -1,0 +1,5 @@
+{"event": "listening", "host": "127.0.0.1", "port": 54524, "merchants": ["FAKE_MID_A"]}
+{"ts": "2026-11-12T06:25:55.922Z", "method": "GET", "op": "admin", "path": "/_admin/health", "result": 200}
+{"ts": "2026-11-12T06:26:06.837Z", "method": "POST", "op": "issue", "merchantId": "FAKE_MID_A", "orderId": "0S7023JRJAN32", "result": 200}
+{"ts": "2026-11-12T06:26:07.233Z", "method": "POST", "op": "charge", "merchantId": "FAKE_MID_A", "orderId": "hm7c3437e50ec24e818049fc2cd08aa9c4", "billingKey": "b50040d9", "result": 200}
+{"ts": "2026-11-12T06:26:10.272Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}

@@ -23,7 +23,7 @@ python3 -I docs/issues/PRO-75-billing/fake-pg/fake_pg.py --port 18080 --db <임�
 | `BILLING_FAKE_ENABLED` | `true` | fake PG 어댑터 빈 |
 | `BILLING_ENFORCED_WORKSPACE_IDS` | 집행할 공간 TSID 하나 | 기본 빈 목록이면 아무것도 안 돈다 |
 
-fake 접속값(`BILLING_FAKE_BASE_URL`·`BILLING_FAKE_SECRET_KEY`)·어댑터 상점(`BILLING_FAKE_MERCHANT_ID`, 기본 `heymoa-fake` — 새 contract 의 scope 가 이 값이다)과 callback 주소(`app.api.base-url`)는 local 기본값을 쓴다. fake 서버 장부의 상점 `FAKE_MID_A` 는 시크릿으로 정해지는 fake 쪽 이름이라 이 값과 다르다. 비밀값은 local 프로필 값이다.
+fake 접속값(`BILLING_FAKE_BASE_URL`·`BILLING_FAKE_SECRET_KEY`)·어댑터 상점(`BILLING_FAKE_MERCHANT_ID`, 기본 `heymoa-fake` — 새 contract 의 scope 가 이 값이다)은 local 기본값을 쓴다. fake 서버 장부의 상점 `FAKE_MID_A` 는 시크릿으로 정해지는 fake 쪽 이름이라 이 값과 다르다. 비밀값은 local 프로필 값이다.
 
 ```bash
 java -jar build/libs/heymoa-server-0.0.1-SNAPSHOT.jar
@@ -33,10 +33,9 @@ Flyway 가 끝나면 집행 공간·ADMIN 사용자·멤버 행(`workspaces`·`u
 
 ## 흐름
 
-1. `POST /v1/workspaces/{id}/billing/setups` → 201, `data.registration.redirectUrl`
-2. 그 주소(fake `/authorize`)에서 「승인되는 카드」 링크(`/authorize/choose?kind=approve…`)를 따라가면 결제창이 빌링키를 실은 폼을 서버 `/v1/billing/returns/success?…` 로 POST → 303 `{web}/billing/setups/{setupId}` (`Cache-Control: no-store`, `Referrer-Policy: no-referrer`)
-3. `POST /v1/workspaces/{id}/billing/setups/{setupId}/complete` → 202 `ISSUING`
-4. **조회하지 않고** 20초 기다린다(실행 tick 5초)
+1. `POST /v1/workspaces/{id}/billing/setups` → 201, `data.setupId`
+2. `POST /v1/workspaces/{id}/billing/setups/{setupId}/card` `{"cardNumber":"4111111111111111","expiryMonth":"12","expiryYear":"30","identity":"800101","passwordPrefix":"12"}` → 200 `setupStatus=ISSUED`(서버가 그 자리에서 fake 에 빌키 발급을 부른다. 거절 시험은 `4000000000000002`)
+3. **조회하지 않고** 20초 기다린다(실행 tick 5초가 첫 승인을 보낸다)
 
 ## 확인
 
@@ -48,10 +47,10 @@ select status from billing_subscriptions;                                       
 ```
 
 ```bash
-curl -s 'localhost:18080/_admin/ledger?merchantId=FAKE_MID_A'   # httpRequests.verify=1·charge=1, effects.billingKeys=1·approvals=1
+curl -s 'localhost:18080/_admin/ledger?merchantId=FAKE_MID_A'   # httpRequests.issue=1·charge=1, effects.billingKeys=1·approvals=1
 ```
 
-서버 로그에 `결제 실행 tick 완료` 가 스레드 `billing-execute-1` 로 찍히면 전용 풀 배선이다. 로그에 빌링키·state 가 없어야 한다(`grep -c 'bk_\|state='` → 0).
+서버 로그에 `결제 실행 tick 완료` 가 스레드 `billing-execute-1` 로 찍히면 전용 풀 배선이다. 로그에 빌링키·카드번호가 없어야 한다(`grep -c 'bk_\|4111111111111111\|cardPw'` → 0).
 
 ## 정리
 
