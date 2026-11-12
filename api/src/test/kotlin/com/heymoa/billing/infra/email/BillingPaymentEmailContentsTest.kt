@@ -95,12 +95,12 @@ class BillingPaymentEmailContentsTest :
 
         describe("환불 완료") {
             it("금액·환불 일시·원 결제 일시·카드사 반영 안내를 싣고 날수를 단정하지 않는다") {
-                refunded.subject() shouldBe "[HeyMoa] 결제가 환불되었습니다"
+                refunded.subject() shouldBe "[HeyMoa] 환불이 완료되었습니다"
                 val text = refunded.text(refund(null))
                 text shouldContain "환불 금액: 24,900원"
                 text shouldContain "환불 일시: 11월 14일(토) 오전 10시"
                 text shouldContain "원 결제 일시: 11월 13일(금) 오후 4시 20분"
-                text shouldContain "며칠이 걸릴 수 있습니다"
+                text shouldContain "며칠 걸릴 수 있습니다"
                 text shouldNotContain "Pro 이용이 종료"
                 text shouldNotContain "전액 취소"
                 refunded.html(refund(null)) shouldContain "https://heymoa.app/w/W/billing"
