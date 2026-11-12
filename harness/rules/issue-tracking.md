@@ -66,7 +66,7 @@ label이 없으면 레포별 필터에서 사라집니다. **만든 사람만 �
 | Linear 이슈 | `APP-N` | `APP-201` |
 | 브랜치 | `feature/app-N-slug` | `feature/app-201-agent-harness` |
 | **PR 제목** | `[APP-N] 제목` | `[APP-201] 에이전트 하네스 구축` |
-| plan 파일명 | `YYYY-MM-DD-APP-N-이슈제목.md` | `2026-07-30-APP-305-하네스-v002-실측-감사로-드러난-결함-정정과-게이트-보강.md` |
+| plan 경로 | `docs/superpowers/plans/YYYY-MM-DD-APP-N-이슈제목.md` 또는 `docs/issues/APP-N-슬러그/plan.md` | `2026-07-30-APP-305-하네스-v002-실측-감사로-드러난-결함-정정과-게이트-보강.md`, `APP-1003-api-sse-remaining-assembly-cleanup/plan.md` |
 
 **커밋 제목만 형식이 다릅니다** — conventional prefix + 한글 요약(`feat: 회의 종료 서비스 추가`)이고
 번호를 붙이지 않습니다. 번호는 PR 제목이 답니다. 자주 틀리는 자리입니다. 이슈 여럿을 PR 하나로

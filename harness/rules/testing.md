@@ -124,7 +124,7 @@ api 모듈 클래스를 import 하지 못합니다(컴파일이 막습니다). `
 **Docs·Web 검사(`@WebMvcTest`)도 한 벌을 나눕니다.** `api` 모듈 테스트에 있고(`api/src/test/…/support/docs/`) Boot 설정은 같은 모듈의 `ApiSliceApplication` 입니다 — 조립 모듈의 `Application` 은 api 에서 안 보입니다. api 테스트는 `realtime`·`infra`·`persistence` 클래스를 import 하지 않으므로, 목·제외 항목은 api 가 보는 타입(공용 포트·core 서비스)으로만 적습니다. 슬라이스는 조립 모듈의 `application.yml`·`ValidationMessages.properties` 를 빌드가 복사해 읽습니다. 목은 `AbstractWebTest` 한 곳에
 `@MockkBean(types = [...])`로 모여 있고 검사는 `@Autowired`로 받습니다. 검사 파일에
 `@WebMvcTest(X::class)`·`@MockkBean`·`@Import`를 달면 그 파일 하나가 슬라이스를 한 벌 더
-띄웁니다 — 예전엔 그렇게 32벌이 떴습니다. 컨트롤러를 새로 만들면 그 의존을 `AbstractWebTest`에 더합니다.
+띄웁니다. 컨트롤러를 새로 만들면 그 의존을 `AbstractWebTest`에 더합니다.
 
 컨텍스트가 몇 벌 뜨는지는 `build/test-results/test/*.xml`(모듈이면 `<모듈>/build/test-results/test/*.xml`)의 `Started … in … seconds` 줄로 셉니다
 (`HikariPool-N`은 DB 없는 슬라이스를 못 셉니다). 지금 몇 개인지를 여기 적지
@@ -140,7 +140,7 @@ api 모듈 클래스를 import 하지 못합니다(컴파일이 막습니다). `
 
 `persistence/src/testFixtures/…/support/fixture/Fixtures.kt`(`@Component`)에 조각과 조합이 있습니다. 생성자에
 `private val fixtures: Fixtures`를 추가하면 주입됩니다. **무엇이 있는지는 그 파일의 시그니처를
-보세요** — 여기에 목록을 두지 않습니다. 예전 목록은 두 번 낡았습니다.
+보세요** — 여기에 목록을 두지 않습니다. 목록은 fixture 가 바뀔 때마다 낡습니다.
 
 **조각과 조합은 이름으로 갈립니다.** 조각은 행 하나를 만들고 엔티티 이름을 단수로 씁니다
 (`workspace`, `note`, `session`). 조합은 행 여럿을 만들고 그 여럿이 이루는 상태를 이름으로
@@ -204,16 +204,15 @@ HTTP 버전 협상과 커넥션, 실제 직렬화를 원리적으로 못 봅니�
 CI는 PR과 `dev`·`main` push에서 `spotlessCheck`를 돌지만 테스트는 저장소 변수 `CI_TESTS=true`일 때만
 돌고 평소엔 `bootJar`만 만듭니다(동작은 `.github/workflows/ci.yml`이 정본). **그것이 아래를 덮어주지는 않습니다.**
 
-spotless target은 `src/**/*.kt`와 `*.gradle.kts`, 그리고 `build-logic/`(규약 플러그인)뿐입니다. 아래는 **어떤 도구도 안 봅니다.**
-
-- `deploy/` 아래 전부 (`Dockerfile`·`taskdef.json`·로컬 DB compose)
+spotless target은 `src/**/*.kt`와 `*.gradle.kts`, 그리고 `build-logic/`(규약 플러그인)뿐입니다.
+`deploy/`는 포맷 검사 대상이 아닙니다. `ApplicationYamlTest`는 `taskdef.json`의 필수 환경변수·시크릿 이름을,
+`OtelTraceSamplerTest`는 Dockerfile·태스크 정의의 샘플러 설정을 검사하지만, 배포 파일 전체의 유효성과 실제 기동은 보장하지 않습니다.
 
 **`./gradlew spotlessCheck build` 초록불이 "검증 끝"이 아닙니다.**
 
-`application-prod.yml`과 `logback-spring.xml`이 여기 있었습니다. 둘 다 없어졌습니다 —
-prod 설정은 `application.yml` 안의 한 문서가 되었고 `ApplicationYamlTest`가 네 문서를 전부
-읽습니다(APP-640). 중복 키와 프로필 활성화 규칙, **dev 문서의** `management` 는 이제 검사가
-봅니다 — prod 문서의 값은 여전히 아무도 안 봅니다. 테스트는 전부 `@ActiveProfiles("test")`라 prod 문서가 **활성화되지는**
+prod 설정은 `application.yml` 안의 한 문서이고 `ApplicationYamlTest`가 네 문서를 전부 읽습니다.
+중복 키와 프로필 활성화 규칙, **dev 문서의** `management`, 기본값 없는 환경변수를 `taskdef.json`이
+주는지는 검사가 봅니다 — prod 문서의 값은 `app.metrics.test-workspace-ids` 기본값 말고는 아무도 안 봅니다. 테스트는 전부 `@ActiveProfiles("test")`라 prod 문서가 **활성화되지는**
 않습니다.
 
 이 파일들에 "일반적으로 좋은 값"을 추정으로 넣지 않습니다. 넣었으면 배포 후 무엇을 보고
