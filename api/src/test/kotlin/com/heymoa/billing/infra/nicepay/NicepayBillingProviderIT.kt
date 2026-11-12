@@ -1,0 +1,328 @@
+package com.heymoa.billing.infra.nicepay
+
+import com.heymoa.billing.application.BillingKeyIssueResult
+import com.heymoa.billing.application.CancelCompleted
+import com.heymoa.billing.application.CancelLookupResult
+import com.heymoa.billing.application.CancelRequest
+import com.heymoa.billing.application.CancelUnknown
+import com.heymoa.billing.application.ChargeApproved
+import com.heymoa.billing.application.ChargeDeclined
+import com.heymoa.billing.application.ChargeNotSent
+import com.heymoa.billing.application.ChargeRequest
+import com.heymoa.billing.application.ChargeUnknown
+import com.heymoa.billing.application.DeleteBillingKeyRequest
+import com.heymoa.billing.application.DeleteBillingKeyResult
+import com.heymoa.billing.application.FindCancelRequest
+import com.heymoa.billing.application.FindChargeRequest
+import com.heymoa.billing.application.IssueBillingKeyRequest
+import com.heymoa.billing.application.ProviderUnknownReason
+import com.heymoa.billing.domain.CardCredentials
+import com.heymoa.billing.domain.MaskedCard
+import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.SecretText
+import com.heymoa.billing.domain.TestPaymentNotice
+import com.heymoa.billing.infra.BillingPgHttpLog
+import com.heymoa.common.infra.http.OutboundCallMetrics
+import com.heymoa.shared.domain.BillingMode
+import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.support.log.LogCapture
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import org.springframework.web.client.RestClient
+import tools.jackson.databind.json.JsonMapper
+import java.time.Duration
+import java.time.Instant
+import java.util.Base64
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * 나이스페이 어댑터의 요청 모양과 결과 가르기를 실제 소켓(MockWebServer)으로 본다. 실제 나이스페이는 부르지 않는다(키가 없다).
+ * 근거는 공식 매뉴얼 사본(`토스페이먼츠-결제/조사/자료/nicepay/`)의 `payment-subscribe`·`api_status-transaction`·`api_cancel`·`common_code`.
+ */
+class NicepayBillingProviderIT {
+    private val server = MockWebServer().apply { start() }
+    private val provider = provider(server.url("/").toString().trimEnd('/'))
+    private val scope = ProviderScope(BillingProvider.NICEPAY, BillingMode.TEST, CLIENT_KEY)
+    private val mapper = JsonMapper.builder().build()
+
+    @AfterEach
+    fun tearDown() = server.shutdown()
+
+    @Test
+    fun `문서의 A2 암호문 예시를 같은 방식으로 풀면 문서의 평문이 나온다`() {
+        // payment-subscribe 「encData 필드 암호화 예시 (AES-256)」
+        assertThat(decrypt(DOC_CIPHERTEXT, DOC_KEY)).isEqualTo(DOC_PLAINTEXT)
+    }
+
+    @Test
+    fun `빌키 발급은 A2 로 암호화한 encData 와 주문번호를 Basic 인증으로 보내고 새 빌키를 받는다`() {
+        server.enqueue(json(ISSUED))
+
+        val result = provider.issueBillingKey(issue())
+
+        assertThat(
+            result,
+        ).isEqualTo(BillingKeyIssueResult.Issued(SecretText(BID), MaskedCard("[신한]", "****1111", null)))
+        val request = server.takeRequest()
+        assertThat(request.method).isEqualTo("POST")
+        assertThat(request.path).isEqualTo("/v1/subscribe/regist")
+        assertThat(request.getHeader("Authorization"))
+            .isEqualTo("Basic " + Base64.getEncoder().encodeToString("$CLIENT_KEY:$SECRET_KEY".toByteArray()))
+        val body = mapper.readTree(request.body.readUtf8())
+        assertThat(body.properties().map { it.key }).containsExactlyInAnyOrder("encData", "orderId", "encMode")
+        assertThat(body["orderId"].asString()).isEqualTo(SETUP_ID)
+        assertThat(body["encMode"].asString()).isEqualTo("A2")
+        assertThat(decrypt(body["encData"].asString(), SECRET_KEY))
+            .isEqualTo("cardNo=$CARD_NUMBER&expYear=30&expMonth=12&idNo=800101&cardPw=12")
+    }
+
+    @Test
+    fun `문서 예시처럼 대문자 필드로 와도 발급을 읽는다`() {
+        server.enqueue(json("""{"ResultCode":"0000","BID":"$BID","CardName":"[신한]","orderId":"$SETUP_ID"}"""))
+
+        assertThat(provider.issueBillingKey(issue())).isInstanceOf(BillingKeyIssueResult.Issued::class.java)
+    }
+
+    @Test
+    fun `카드사 거절 코드만 발급 거절이고 상점 설정 오류·주문번호 중복·5xx 는 결과 불명이다`() {
+        server.enqueue(json(failure("3011", SETUP_ID)))
+        server.enqueue(json(failure("F117", SETUP_ID)))
+        server.enqueue(json(failure("A127", SETUP_ID)))
+        server.enqueue(MockResponse().setResponseCode(502))
+
+        val lines = capture {
+            assertThat(provider.issueBillingKey(issue())).isEqualTo(BillingKeyIssueResult.Rejected("3011"))
+            assertThat(provider.issueBillingKey(issue())).isInstanceOf(BillingKeyIssueResult.Unknown::class.java)
+            assertThat(provider.issueBillingKey(issue())).isInstanceOf(BillingKeyIssueResult.Unknown::class.java)
+            assertThat(provider.issueBillingKey(issue()))
+                .isEqualTo(BillingKeyIssueResult.Unknown(ProviderUnknownReason.SERVER_ERROR))
+        }
+
+        assertThat(lines).anyMatch { it.startsWith("나이스페이 상점 설정 오류 응답:") && it.contains("errorCode=F117") }
+    }
+
+    @Test
+    fun `빌키 승인은 빌키 경로에 일시불로 보내고 paid 만 승인이다`() {
+        server.enqueue(json(PAID))
+
+        val result = provider.charge(charge())
+
+        assertThat(result).isEqualTo(ChargeApproved(TID, Instant.parse("2026-11-11T09:41:25Z"), 24_900))
+        val request = server.takeRequest()
+        assertThat(request.method).isEqualTo("POST")
+        assertThat(request.path).isEqualTo("/v1/subscribe/$BID/payments")
+        assertThat(request.body.readUtf8()).isEqualTo(
+            """{"orderId":"$ORDER_ID","amount":24900,"goodsName":"월 구독","cardQuota":"0","useShopInterest":false}""",
+        )
+    }
+
+    @Test
+    fun `카드사 거절은 확정 거절이고 주문번호 중복 세 코드는 결과 불명이다`() {
+        server.enqueue(json(failure("3095")))
+        listOf("P015", "U112", "A127").forEach { server.enqueue(json(failure(it))) }
+
+        assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("3095"))
+        repeat(3) { assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java) }
+    }
+
+    @Test
+    fun `승인의 시간 초과는 결과 불명이고 연결 거부만 보내지 못했음이다`() {
+        val slow = provider(server.url("/").toString().trimEnd('/'), readTimeout = Duration.ofMillis(300))
+        server.enqueue(json(PAID).setHeadersDelay(2, TimeUnit.SECONDS))
+        assertThat(slow.charge(charge())).isEqualTo(ChargeUnknown(ProviderUnknownReason.TIMEOUT))
+
+        val closed = MockWebServer().apply { start() }
+        val refused = provider(closed.url("/").toString().trimEnd('/'))
+        closed.shutdown()
+        assertThat(refused.charge(charge())).isEqualTo(ChargeNotSent(ProviderUnknownReason.CONNECTION))
+        assertThat(refused.issueBillingKey(issue())).isInstanceOf(BillingKeyIssueResult.Unknown::class.java)
+    }
+
+    @Test
+    fun `승인 조회는 주문일자를 KST 로 싣고 자정 경계면 다음 날도 본다`() {
+        server.enqueue(json(failure("A118")))
+        server.enqueue(json(PAID))
+        // 2026-11-11 23:59:59 KST 에 보냈다
+        val sentAt = Instant.parse("2026-11-11T14:59:59Z")
+
+        val result = provider.findCharge(FindChargeRequest(scope, ORDER_ID, sentAt))
+
+        assertThat(result).isEqualTo(ChargeApproved(TID, Instant.parse("2026-11-11T09:41:25Z"), 24_900))
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261111")
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261112")
+    }
+
+    @Test
+    fun `승인 조회의 failed 는 확정 실패이고 두 날 모두 못 찾으면 결과 불명이다`() {
+        server.enqueue(json(PAID.replace("\"paid\"", "\"failed\"")))
+        assertThat(provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)))
+            .isEqualTo(ChargeDeclined("PAYMENT_FAILED"))
+
+        server.enqueue(json(failure("A118")))
+        server.enqueue(json(failure("A118")))
+        assertThat(
+            provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)),
+        ).isInstanceOf(ChargeUnknown::class.java)
+    }
+
+    @Test
+    fun `전액 취소는 주문번호 조회로 얻은 tid 로 보내고 취소된 거래를 완료로 읽는다`() {
+        server.enqueue(json(PAID))
+        server.enqueue(json(CANCELLED))
+
+        val result = provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED"))
+
+        assertThat(result).isEqualTo(CancelCompleted(CANCEL_TID, Instant.parse("2026-11-12T01:00:00Z")))
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261111")
+        val cancel = server.takeRequest()
+        assertThat(cancel.path).isEqualTo("/v1/payments/$TID/cancel")
+        assertThat(cancel.body.readUtf8()).isEqualTo("""{"reason":"USER_REQUESTED","orderId":"$ORDER_ID"}""")
+    }
+
+    @Test
+    fun `취소 응답을 모르면 조회로 확정하고 아직 결제 상태면 결과 불명이다`() {
+        server.enqueue(json(PAID))
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(json(PAID))
+
+        assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED")))
+            .isInstanceOf(CancelUnknown::class.java)
+    }
+
+    @Test
+    fun `취소 조회는 결제 상태면 아직 취소 아님, 전액 취소면 완료다`() {
+        server.enqueue(json(PAID))
+        server.enqueue(json(CANCELLED))
+        val request = FindCancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900)
+
+        assertThat(provider.findCancel(request)).isEqualTo(CancelLookupResult.NotFound)
+        assertThat(provider.findCancel(request)).isInstanceOf(CancelCompleted::class.java)
+    }
+
+    @Test
+    fun `빌키 삭제는 expire 경로로 보내고 이미 없는 빌키도 지운 것과 같다`() {
+        server.enqueue(json("""{"resultCode":"0000","bid":"$BID"}"""))
+        server.enqueue(json(failure("A126")))
+        server.enqueue(json(failure("9002")))
+        val request = DeleteBillingKeyRequest(scope, SecretText(BID))
+
+        assertThat(provider.deleteBillingKey(request)).isEqualTo(DeleteBillingKeyResult.Deleted)
+        assertThat(provider.deleteBillingKey(request)).isEqualTo(DeleteBillingKeyResult.Deleted)
+        assertThat(provider.deleteBillingKey(request)).isInstanceOf(DeleteBillingKeyResult.Unknown::class.java)
+        val sent = server.takeRequest()
+        assertThat(sent.path).isEqualTo("/v1/subscribe/$BID/expire")
+        assertThat(mapper.readTree(sent.body.readUtf8())["orderId"].asString()).isNotBlank()
+    }
+
+    @Test
+    fun `로그에 카드번호·비밀번호·빌키·키·encData 가 남지 않는다`() {
+        server.enqueue(json(ISSUED))
+        server.enqueue(json(PAID))
+
+        val lines = capture {
+            provider.issueBillingKey(issue())
+            provider.charge(charge())
+        }
+        val encData = mapper.readTree(server.takeRequest().body.readUtf8())["encData"].asString()
+
+        assertThat(lines).isNotEmpty
+        assertThat(lines).noneMatch {
+            it.contains(CARD_NUMBER) || it.contains("cardPw") || it.contains(BID) || it.contains(SECRET_KEY) ||
+                it.contains(encData)
+        }
+        assertThat(lines).anyMatch { it.contains("target=localhost/v1/subscribe/{bid}/payments") }
+    }
+
+    @Test
+    fun `샌드박스는 시험 결제 안내를 선언하고 다른 상점의 요청은 보내지 않는다`() {
+        assertThat(provider.merchantScope).isEqualTo(scope)
+        assertThat(provider.testPaymentNotice(scope)).isEqualTo(TestPaymentNotice.SIMULATED_NO_CHARGE)
+        val other = scope.copy(merchantId = "other")
+        assertThat(provider.charge(charge().copy(scope = other))).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(
+            provider.issueBillingKey(issue().copy(scope = other)),
+        ).isInstanceOf(BillingKeyIssueResult.Unknown::class.java)
+        assertThat(server.requestCount).isZero()
+    }
+
+    @Test
+    fun `호스트는 모드로 정한다`() {
+        assertThat(NicepayProperties(mode = BillingMode.TEST).host).isEqualTo("https://sandbox-api.nicepay.co.kr")
+        assertThat(NicepayProperties(mode = BillingMode.LIVE).host).isEqualTo("https://api.nicepay.co.kr")
+    }
+
+    private fun provider(baseUrl: String, readTimeout: Duration = Duration.ofSeconds(5)) = NicepayBillingProvider(
+        RestClient.builder(),
+        NicepayProperties(CLIENT_KEY, SECRET_KEY, BillingMode.TEST, baseUrl, readTimeout = readTimeout),
+        OutboundCallMetrics(SimpleMeterRegistry()),
+    )
+
+    private fun capture(block: () -> Unit): List<String> {
+        val captures = listOf(LogCapture(NicepayBillingProvider::class), LogCapture(BillingPgHttpLog::class))
+        try {
+            block()
+            return captures.flatMap { it.messages() }
+        } finally {
+            captures.forEach { it.close() }
+        }
+    }
+
+    private fun decrypt(hex: String, key: String): String {
+        val keyBytes = key.toByteArray()
+        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(keyBytes.copyOf(16)))
+        return String(cipher.doFinal(hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()))
+    }
+
+    private fun issue() =
+        IssueBillingKeyRequest(scope, SETUP_ID, CardCredentials(CARD_NUMBER, "12", "30", "800101", "12"))
+
+    private fun charge() = ChargeRequest(scope, SecretText(BID), null, ORDER_ID, "월 구독", 24_900)
+
+    private fun json(body: String) =
+        MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(body)
+
+    private fun failure(code: String, orderId: String = ORDER_ID) =
+        """{"resultCode":"$code","resultMsg":"실패","orderId":"$orderId"}"""
+
+    private companion object {
+        const val CLIENT_KEY = "af0d116236df437f831483ee9c500bc4"
+        const val SECRET_KEY = "433a8421be754b34989048cf148a5ffc"
+        const val SETUP_ID = "0HZX2K7M9Q4AD"
+        const val ORDER_ID = "hm0123456789abcdef"
+        const val BID = "BIKYnictest00m1104191651325596"
+        const val TID = "nictest00m01011104191651325596"
+        const val CANCEL_TID = "nictest00m01011104191651325597"
+        const val CARD_NUMBER = "4111111111111111"
+        val SENT_AT: Instant = Instant.parse("2026-11-11T09:41:00Z")
+        val APPROVED_AT: Instant = Instant.parse("2026-11-11T09:41:25Z")
+
+        const val ISSUED =
+            """{"resultCode":"0000","resultMsg":"빌키가 정상적으로 생성되었습니다.","tid":"$TID","orderId":"$SETUP_ID",""" +
+                """"bid":"$BID","authDate":"2026-11-11T18:41:00.000+0900","cardCode":"06","cardName":"[신한]"}"""
+        const val PAID =
+            """{"resultCode":"0000","resultMsg":"정상 처리되었습니다.","tid":"$TID","orderId":"$ORDER_ID",""" +
+                """"status":"paid","paidAt":"2026-11-11T18:41:25.000+0900","failedAt":"0","cancelledAt":"0",""" +
+                """"amount":24900,"balanceAmt":24900,"goodsName":"월 구독"}"""
+        const val CANCELLED =
+            """{"resultCode":"0000","resultMsg":"정상 처리되었습니다.","tid":"$TID","cancelledTid":"$CANCEL_TID",""" +
+                """"orderId":"$ORDER_ID","status":"cancelled","paidAt":"2026-11-11T18:41:25.000+0900",""" +
+                """"cancelledAt":"2026-11-12T10:00:00.000+0900","amount":24900,"balanceAmt":0,""" +
+                """"cancels":[{"tid":"$CANCEL_TID","amount":24900,"cancelledAt":"2026-11-12T10:00:00.000+0900"}]}"""
+
+        // payment-subscribe 「encData 필드 암호화 예시 (AES-256)」
+        const val DOC_KEY = "2dcc2a0d63bf469490bb19a201be3735"
+        const val DOC_PLAINTEXT = "cardNo=1234567890123456&expYear=25&expMonth=12&idNo=800101&cardPw=12"
+        const val DOC_CIPHERTEXT =
+            "6ecfe97e521bc67c3053d74a9dbdba53033d343fc9e8e38e730964b22ef2e4a5" +
+                "9607171b00a9da977141b3f79fffa1e80a16c08bc58666b479f554a966a36341" +
+                "4347e62f2621f8df220c7a4a545592d0"
+    }
+}

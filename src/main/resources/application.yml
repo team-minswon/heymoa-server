@@ -279,16 +279,18 @@ billing:
     base-url: ${BILLING_FAKE_BASE_URL:http://localhost:18080}
     # fake 어댑터가 선언하는 상점(merchantScope). 새 contract 의 scope 가 되고, 이와 다른 scope 의 요청은 보내지 않는다. 비우면 기동 실패
     merchant-id: ${BILLING_FAKE_MERCHANT_ID:heymoa-fake}
-    # 브라우저가 카드 인증 페이지로 가는 fake 주소. 비우면 base-url 과 같다
-    browser-base-url: ${BILLING_FAKE_BROWSER_BASE_URL:}
     secret-key: ${BILLING_FAKE_SECRET_KEY:test_sk_fake_a}
     connect-timeout: ${BILLING_FAKE_CONNECT_TIMEOUT:PT2S}
     read-timeout: ${BILLING_FAKE_READ_TIMEOUT:PT10S}
-  # 빌링키 암호화(AES-GCM)와 지문(HMAC). 비어 있으면 결제를 쓰는 순간 실패한다(집행 공간이 없으면 부르지 않는다)
+  # 나이스페이(포스타트) 어댑터. client-key 가 비면 어댑터가 없다(기본). mode TEST 는 샌드박스 호스트, LIVE 는 운영 호스트를 부른다
+  nicepay:
+    client-key: ${BILLING_NICEPAY_CLIENT_KEY:}
+    secret-key: ${BILLING_NICEPAY_SECRET_KEY:}
+    mode: ${BILLING_NICEPAY_MODE:TEST}
+  # 빌링키 암호화(AES-GCM). 비어 있으면 결제를 쓰는 순간 실패한다(집행 공간이 없으면 부르지 않는다)
   secret:
     key: ${BILLING_SECRET_KEY:}
     salt: ${BILLING_SECRET_SALT:}
-    fingerprint-key: ${BILLING_SECRET_FINGERPRINT_KEY:}
     key-version: ${BILLING_SECRET_KEY_VERSION:v1}
 
 # 필수 동의 문서(개인정보처리방침·이용약관)의 현재 버전(APP-1276). 문서 본문은 web 에 있어 web 이 문서를 고쳐 배포할 때 같이 올린다.
@@ -660,7 +662,6 @@ billing:
   secret:
     key: local-billing-secret-key
     salt: deadbeefcafebabe
-    fingerprint-key: local-billing-fingerprint-key
 
 # ────────────────────────────────────────────────────────────────────────────
 ---
