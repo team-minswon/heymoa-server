@@ -265,9 +265,10 @@ class BillingControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `카드번호 검증에 실패하면 입력값을 싣지 않고 잘못된 요청을 응답한다`() {
         val wrongChecksum = TEST_CARD_NUMBER.dropLast(1) + "2"
-        submitCard(CARD_BODY.replace(TEST_CARD_NUMBER, wrongChecksum).replace("\"12\"", "\"13\""))
+        submitCard(CARD_BODY.replace(TEST_CARD_NUMBER, wrongChecksum))
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andExpect(jsonPath("$.error.details[0].field").value("cardNumberChecksumValid"))
             .andExpect(content().string(not(containsString(wrongChecksum))))
             .andDo(submitCardError("submitBillingCard_BadRequest"))
 
