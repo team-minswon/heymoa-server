@@ -2,8 +2,10 @@
 """결제 장애 실험용 독립 fake PG 서버 (표준 라이브러리만 사용).
 
 실제 PG 가 아닙니다. 장부(sqlite)는 앱 DB 와 완전히 별개이며 서버 재시작 뒤에도 유지됩니다.
-승인·조회·취소는 페이플처럼 굽니다(D04): 멱등키가 없고, 같은 주문번호의 두 번째 승인은 거절 코드로 답하며 원 결과를 주지 않고,
-조회·취소는 주문번호 + 결제일자(KST)가 맞아야 찾습니다. 카드 발급과 거래 목록은 아직 옛 모양입니다(다음 묶음 2b·2c).
+페이플처럼 굽니다(D04): 멱등키가 없고, 같은 주문번호의 두 번째 승인은 거절 코드로 답하며 원 결과를 주지 않고,
+조회·취소는 주문번호 + 결제일자(KST)가 맞아야 찾습니다. 카드 등록은 브라우저가 결제창에서 카드를 고르면 빌링키를 싣고 복귀 주소로
+POST 하고(서버 교환 단계 없음), 서버는 그 키를 조회(GET /v1/billing/{billingKey})로 확인만 합니다. 같은 카드는 같은 키입니다.
+거래 목록은 아직 옛 모양입니다(다음 묶음 2c).
 """
 import argparse
 import base64
@@ -25,22 +27,18 @@ KST = timezone(timedelta(hours=9))
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
-CARD_PREFIX = {
-    'fake-auth-approve-': 'approve',
-    'fake-auth-decline-': 'decline',
-    'fake-auth-noresponse-': 'noresponse',
-    'fake-auth-issuefail-': 'issuefail',
-}
-OPS = {'issue', 'charge', 'cancel', 'find', 'transactions'}
+# 결제창에서 고르는 카드 종류. regfail 은 등록 자체가 실패해 실패 주소로 돌아간다(빌링키가 생기지 않는다)
+CARD_KINDS = {'approve': '승인되는 카드', 'decline': '거절되는 카드', 'noresponse': '응답 없는 카드',
+              'regfail': '등록 실패 카드'}
+OPS = {'verify', 'charge', 'cancel', 'find', 'transactions'}
 MODES = {'DROP_RESPONSE_AFTER_EFFECT', 'FAIL_BEFORE_EFFECT_500', 'TIMEOUT_BEFORE_EFFECT',
          'DELAY_AFTER_EFFECT', 'HOLD_AFTER_EFFECT'}
 HOLD_TIMEOUT_SECONDS = 60
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS billing_keys(
-  merchant_id TEXT, billing_key TEXT, customer_key TEXT, kind TEXT, auth_key TEXT, issuer TEXT,
+  merchant_id TEXT, billing_key TEXT, card TEXT, kind TEXT, issuer TEXT,
   PRIMARY KEY(merchant_id, billing_key));
-CREATE UNIQUE INDEX IF NOT EXISTS ux_auth_key ON billing_keys(merchant_id, auth_key);
 CREATE TABLE IF NOT EXISTS payments(
   merchant_id TEXT, payment_key TEXT, order_id TEXT, order_name TEXT, billing_key TEXT,
   amount INTEGER, status TEXT, approved_at TEXT,
@@ -50,11 +48,8 @@ CREATE TABLE IF NOT EXISTS transactions(
   transaction_key TEXT PRIMARY KEY, merchant_id TEXT, payment_key TEXT, order_id TEXT,
   status TEXT, amount INTEGER, transaction_at TEXT, cancel_reason TEXT);
 CREATE INDEX IF NOT EXISTS ix_tx ON transactions(merchant_id, transaction_at, transaction_key);
-CREATE TABLE IF NOT EXISTS idem(
-  merchant_id TEXT, idem_key TEXT, fingerprint TEXT, status INTEGER, body TEXT,
-  PRIMARY KEY(merchant_id, idem_key));
 CREATE TABLE IF NOT EXISTS http_log(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, merchant_id TEXT, op TEXT, order_id TEXT, replay INTEGER DEFAULT 0);
+  id INTEGER PRIMARY KEY AUTOINCREMENT, merchant_id TEXT, op TEXT, order_id TEXT);
 """
 
 
@@ -85,9 +80,9 @@ class Pg:
         self.conn.executescript(SCHEMA)
         self.merchants = merchants  # secret -> merchantId
         self.allowed = allowed
-        self.lock = threading.RLock()  # DB 직렬화(효과+멱등 레코드를 한 트랜잭션으로)
+        self.lock = threading.RLock()  # DB 직렬화(효과를 한 트랜잭션으로)
         self.mem = threading.Lock()  # 장애·barrier·시계 등 메모리 상태
-        self.faults, self.barriers, self.inflight = [], {}, set()
+        self.faults, self.barriers = [], {}
         self.offset, self.fault_seq = 0.0, 0
 
     # ---- DB 보조 ----
@@ -149,34 +144,26 @@ class Pg:
             with self.mem:
                 b['waiting'] -= 1
 
-    # ---- 실행(멱등키는 카드 발급만) ----
-    def execute(self, m, fn, ctx, body, idem, fp, log_id):
-        """(status, body, replay, drop) 반환. 효과와 멱등 레코드는 한 트랜잭션."""
+    # ---- 실행(멱등키 없음) ----
+    def execute(self, m, fn, ctx, body):
+        """(status, body, drop) 반환. 효과는 한 트랜잭션."""
         with self.tx() as c:
-            if idem:
-                with self.mem:
-                    busy = (m, idem) in self.inflight
-                if busy:
-                    return 409, {'code': 'IDEMPOTENT_REQUEST_PROCESSING', 'message': '처리 중인 요청입니다.'}, False, False
-                row = c.execute('SELECT * FROM idem WHERE merchant_id=? AND idem_key=?', (m, idem)).fetchone()
-                if row:
-                    if row['fingerprint'] != fp:
-                        return 422, {'code': 'IDEMPOTENT_REQUEST_BODY_MISMATCH',
-                                     'message': '같은 멱등키에 다른 요청 본문입니다.'}, False, False
-                    c.execute('UPDATE http_log SET replay=1 WHERE id=?', (log_id,))
-                    return row['status'], json.loads(row['body']), True, False
-            status, resp, drop = fn(c, m, ctx, body, self.now(), self)
-            if idem:
-                c.execute('INSERT INTO idem VALUES(?,?,?,?,?)', (m, idem, fp, status, json.dumps(resp)))
-            return status, resp, False, drop
+            return fn(c, m, ctx, body, self.now(), self)
+
+    def register_card(self, m, card, kind):
+        """결제창에서 카드를 등록한다. 같은 상점·같은 카드는 같은 빌링키다(페이플). 지웠던 키도 같은 카드로 다시 등록하면 살아난다.
+        카드 종류는 이번 등록의 것으로 바뀐다(한도를 올린 카드처럼 같은 키가 다음엔 승인될 수 있다)."""
+        bk = 'bk_' + hashlib.sha256(('%s:%s' % (m, card)).encode()).hexdigest()[:24]
+        with self.tx() as c:
+            c.execute('INSERT OR REPLACE INTO billing_keys VALUES(?,?,?,?,?)', (m, bk, card, kind, '11'))
+        return bk
 
     def reset(self):
         with self.tx() as c:
-            for t in ('billing_keys', 'payments', 'transactions', 'idem', 'http_log'):
+            for t in ('billing_keys', 'payments', 'transactions', 'http_log'):
                 c.execute('DELETE FROM ' + t)
         with self.mem:
             self.faults.clear()
-            self.inflight.clear()
             self.offset = 0.0
             for b in self.barriers.values():
                 b['event'].set()
@@ -203,21 +190,13 @@ def add_tx(c, m, p, status, amount, at, reason=None):
               ('txn_' + uuid.uuid4().hex, m, p['payment_key'], p['order_id'], status, amount, at, reason))
 
 
-def op_issue(c, m, ctx, body, now, pg):
-    auth_key, customer_key = body.get('authKey'), body.get('customerKey')
-    if not isinstance(auth_key, str) or not isinstance(customer_key, str) or not customer_key:
-        return err(400, 'INVALID_REQUEST', 'authKey, customerKey 가 필요합니다.')
-    kind = next((k for p, k in CARD_PREFIX.items() if auth_key.startswith(p)), None)
-    if kind is None:
-        return err(400, 'INVALID_AUTH_KEY', '알 수 없는 authKey 입니다.')
-    if kind == 'issuefail':
-        return err(400, 'INVALID_CARD_COMPANY', '카드 등록이 거절되었습니다.')
-    if c.execute('SELECT 1 FROM billing_keys WHERE merchant_id=? AND auth_key=?', (m, auth_key)).fetchone():
-        return err(400, 'ALREADY_USED_AUTH_KEY', '이미 사용된 authKey 입니다.')
-    bk = 'bk_' + uuid.uuid4().hex
-    c.execute('INSERT INTO billing_keys VALUES(?,?,?,?,?,?)', (m, bk, customer_key, kind, auth_key, '11'))
-    return 200, {'billingKey': bk, 'customerKey': customer_key,
-                 'card': {'number': '1234****5678', 'issuerCode': '11'}}, False
+def op_verify(c, m, ctx, body, now, pg):
+    """등록 확인(페이플 PUSERINFO 자리, 읽기). 아는 키면 그 키와 카드 표시값, 모르면 404."""
+    b = c.execute('SELECT * FROM billing_keys WHERE merchant_id=? AND billing_key=?', (m, ctx['billingKey'])).fetchone()
+    if not b:
+        return err(404, 'NOT_FOUND_BILLING_KEY', '없는 빌링키입니다.')
+    return 200, {'billingKey': b['billing_key'], 'card': {'number': '1234****' + b['card'][-4:].rjust(4, '0'),
+                                                          'issuerCode': b['issuer']}}, False
 
 
 def op_charge(c, m, ctx, body, now, pg):
@@ -228,8 +207,7 @@ def op_charge(c, m, ctx, body, now, pg):
     if (not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0
             or not isinstance(order_id, str) or not order_id or not isinstance(order_name, str)):
         return err(400, 'INVALID_REQUEST', 'amount(양의 정수), orderId, orderName 이 필요합니다.')
-    if body.get('customerKey') != b['customer_key']:
-        return err(400, 'INVALID_CUSTOMER_KEY', 'customerKey 가 일치하지 않습니다.')
+    # 페이플 빌링키는 카드 단위라 고객 번호가 결제의 조건이 아니다(R13 4번 3) — customerKey 를 대조하지 않는다
     if c.execute('SELECT 1 FROM payments WHERE merchant_id=? AND order_id=?', (m, order_id)).fetchone():
         return err(409, 'DUPLICATED_ORDER_ID', '이미 사용된 orderId 입니다.')
     if b['kind'] == 'decline':
@@ -244,7 +222,7 @@ def op_charge(c, m, ctx, body, now, pg):
 
 
 def op_delete_key(c, m, ctx, body, now, pg):
-    """토스 `DELETE /v1/billing/{billingKey}` 흉내(APP-1559). 성공은 빈 본문 200. 거래 기록(payments·transactions)은 지우지 않는다."""
+    """빌링키 삭제(페이플 PUSERDEL 자리, APP-1559). 성공은 빈 본문 200, 이미 없으면 404. 거래 기록(payments·transactions)은 지우지 않는다."""
     n = c.execute('DELETE FROM billing_keys WHERE merchant_id=? AND billing_key=?', (m, ctx['billingKey'])).rowcount
     if not n:
         return err(404, 'NOT_FOUND_BILLING_KEY', '없는 빌링키입니다.')
@@ -333,7 +311,7 @@ def op_transactions(c, m, ctx, body, now, pg):
 
 
 ROUTES = [
-    ('POST', re.compile(r'^/v1/billing/authorizations/issue$'), 'issue', op_issue),
+    ('GET', re.compile(r'^/v1/billing/([^/]+)$'), 'verify', op_verify),
     ('POST', re.compile(r'^/v1/billing/([^/]+)$'), 'charge', op_charge),
     ('DELETE', re.compile(r'^/v1/billing/([^/]+)$'), 'delete_key', op_delete_key),
     ('GET', re.compile(r'^/v1/payments/orders/([^/]+)$'), 'find', op_find),
@@ -430,21 +408,18 @@ class Handler(BaseHTTPRequestHandler):
         body = self.read_body() if method == 'POST' else {}
         if body is None:
             return self.send(400, {'code': 'INVALID_REQUEST', 'message': '본문이 JSON 객체가 아닙니다.'})
-        # 멱등키는 카드 발급만 받는다(다음 묶음 2b 에서 발급이 바뀐다). 승인·취소의 헤더는 무시한다
-        idem = self.headers.get('Idempotency-Key') if op == 'issue' else None
-        if idem is not None and not (1 <= len(idem) <= 300):
-            return self.send(400, {'code': 'INVALID_IDEMPOTENCY_KEY', 'message': '멱등키는 1~300자입니다.'})
+        # 멱등키를 받지 않는다(헤더가 와도 무시한다)
         ctx = {'query': query}
         g = unquote(mt.group(1)) if mt.groups() else None
         if op == 'charge':
             ctx.update(billingKey=g, orderId=body.get('orderId'))
-        elif op == 'delete_key':
+        elif op in ('delete_key', 'verify'):
             ctx['billingKey'] = g
         elif path.startswith('/v1/payments/orders/'):
             ctx['orderId'] = g
-        self.rec.update(orderId=ctx.get('orderId'), paymentKey=ctx.get('paymentKey'), idem=h8(idem),
+        self.rec.update(orderId=ctx.get('orderId'), paymentKey=ctx.get('paymentKey'),
                         billingKey=h8(ctx.get('billingKey')))
-        log_id = pg.log_request(m, op, ctx.get('orderId') if isinstance(ctx.get('orderId'), str) else None)
+        pg.log_request(m, op, ctx.get('orderId') if isinstance(ctx.get('orderId'), str) else None)
         fault = pg.take_fault(op, ctx)
         mode = fault['mode'] if fault else None
         self.rec['fault'] = mode
@@ -452,18 +427,9 @@ class Handler(BaseHTTPRequestHandler):
         if mode == 'FAIL_BEFORE_EFFECT_500':
             return self.send(500, {'code': 'FAKE_PG_FAULT', 'message': '주입된 장애(효과 없음)'})
         if mode == 'TIMEOUT_BEFORE_EFFECT':
-            if idem:
-                with pg.mem:
-                    pg.inflight.add((m, idem))
-            try:
-                time.sleep(delay)
-            finally:
-                with pg.mem:
-                    pg.inflight.discard((m, idem))
+            time.sleep(delay)
             raise Dropped
-        fp = hashlib.sha256((method + path + json.dumps(body, sort_keys=True)).encode()).hexdigest()
-        status, resp, replay, drop = pg.execute(m, fn, ctx, body, idem, fp, log_id)
-        self.rec['replay'] = replay or None
+        status, resp, drop = pg.execute(m, fn, ctx, body)
         if mode == 'DROP_RESPONSE_AFTER_EFFECT' or drop:
             raise Dropped
         if mode == 'DELAY_AFTER_EFFECT':
@@ -481,6 +447,20 @@ class Handler(BaseHTTPRequestHandler):
         u = urlsplit(url)
         return urlunsplit((u.scheme, u.netloc, u.path, u.query + ('&' if u.query else '') + urlencode(params), u.fragment))
 
+    def post_form(self, url, fields, title):
+        """복귀 주소로 POST 하는 폼을 돌려준다(페이플은 결과를 PCD_RST_URL 로 POST 한다). 브라우저는 스크립트로 바로 보낸다."""
+        self.rec['result'] = 200
+        inputs = ''.join('<input type="hidden" name="%s" value="%s">' % (html.escape(k), html.escape(v))
+                         for k, v in fields.items())
+        page = ('<!doctype html><meta charset="utf-8"><title>%s</title>'
+                '<form id="r" method="post" action="%s">%s<button>계속</button></form>'
+                '<script>document.getElementById("r").submit()</script>' % (title, html.escape(url), inputs)).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(page)))
+        self.end_headers()
+        self.wfile.write(page)
+
     def authorize(self, path, q):
         self.rec['op'] = 'authorize'
         ok, fail = q.get('successUrl', ''), q.get('failUrl', '')
@@ -489,20 +469,27 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/authorize/choose':
             kind = q.get('kind')
             if kind == 'cancel':
-                return self.redirect(self.append_query(fail, {'code': 'PAY_PROCESS_CANCELED', 'message': '사용자가 취소했습니다.'}))
-            prefix = next((p for p, k in CARD_PREFIX.items() if k == kind), None)
-            if not prefix:
+                return self.post_form(fail, {'code': 'PAY_PROCESS_CANCELED', 'message': '사용자가 취소했습니다.'}, '취소')
+            if kind == 'regfail':
+                return self.post_form(fail, {'code': 'INVALID_CARD_COMPANY', 'message': '카드 등록이 거절되었습니다.'}, '실패')
+            if kind not in CARD_KINDS:
                 return self.send(400, {'code': 'INVALID_REQUEST', 'message': '알 수 없는 kind 입니다.'})
-            return self.redirect(self.append_query(ok, {'authKey': prefix + uuid.uuid4().hex, 'customerKey': q['customerKey']}))
+            # 결제창은 인증 헤더 없이 열린다. 상점은 merchant 로 고르고, 상점이 하나면 그 상점이다
+            m = q.get('merchant') or (next(iter(self.pg.merchants.values())) if len(self.pg.merchants) == 1 else None)
+            if m not in self.pg.merchants.values():
+                return self.send(400, {'code': 'INVALID_REQUEST', 'message': 'merchant 를 확인하세요.'})
+            # 같은 카드(card)는 같은 빌링키다. 주지 않으면 처음 보는 카드다
+            bk = self.pg.register_card(m, q.get('card') or 'card-' + uuid.uuid4().hex, kind)
+            self.rec['billingKey'] = h8(bk)
+            return self.post_form(ok, {'billingKey': bk, 'customerKey': q['customerKey']}, '등록 완료')
         if path != '/authorize':
             return self.send(404, {'code': 'NOT_FOUND', 'message': '없는 경로입니다.'})
         base = {k: q[k] for k in ('customerKey', 'successUrl', 'failUrl')}
-        labels = [('approve', '승인되는 카드'), ('decline', '거절되는 카드'), ('noresponse', '응답 없는 카드'),
-                  ('issuefail', '등록 실패 카드'), ('cancel', '취소')]
+        labels = list(CARD_KINDS.items()) + [('cancel', '취소')]
         links = ''.join('<p><a href="/authorize/choose?%s">%s</a></p>' % (html.escape(urlencode(dict(base, kind=k))), t)
                         for k, t in labels)
-        page = ('<!doctype html><meta charset="utf-8"><title>fake PG 카드 인증</title>'
-                '<h1>fake PG 카드 인증 (실험용)</h1>' + links).encode()
+        page = ('<!doctype html><meta charset="utf-8"><title>fake PG 카드 등록</title>'
+                '<h1>fake PG 카드 등록 (실험용)</h1>' + links).encode()
         self.rec['result'] = 200
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
@@ -592,7 +579,7 @@ class Handler(BaseHTTPRequestHandler):
         pg = self.pg
         mw, ma = ('merchant_id=?', [mid]) if mid else ('1=1', [])
         ow, oa = ('AND order_id=?', [order_id]) if order_id else ('', [])
-        http = {op: 0 for op in ('issue', 'charge', 'cancel', 'find', 'transactions')}
+        http = {op: 0 for op in ('verify', 'charge', 'cancel', 'find', 'transactions')}
         for r in pg.q('SELECT op, COUNT(*) FROM http_log WHERE %s %s GROUP BY op' % (mw, ow), ma + oa):
             http[r[0]] = r[1]
         count = lambda t, st: pg.q('SELECT COUNT(*) FROM transactions WHERE %s %s AND status=?' % (mw, ow), ma + oa + [st])[0][0]
@@ -600,12 +587,11 @@ class Handler(BaseHTTPRequestHandler):
         if order_id:
             p = pg.q('SELECT status FROM payments WHERE %s AND order_id=?' % mw, ma + [order_id])
             return {'orderId': order_id, 'httpRequests': http, 'effects': effects, 'status': p[0][0] if p else None}
-        effects = {'billingKeysIssued': pg.q('SELECT COUNT(*) FROM billing_keys WHERE ' + mw, ma)[0][0], **effects}
+        effects = {'billingKeys': pg.q('SELECT COUNT(*) FROM billing_keys WHERE ' + mw, ma)[0][0], **effects}
         payments = [{'orderId': r['order_id'], 'paymentKey': r['payment_key'], 'status': r['status'],
                      'amount': r['amount'], 'approvedAt': r['approved_at']}
                     for r in pg.q('SELECT * FROM payments WHERE %s ORDER BY approved_at, payment_key' % mw, ma)]
-        replays = pg.q('SELECT COUNT(*) FROM http_log WHERE %s AND replay=1' % mw, ma)[0][0]
-        return {'httpRequests': http, 'effects': effects, 'payments': payments, 'idempotencyReplays': replays}
+        return {'httpRequests': http, 'effects': effects, 'payments': payments}
 
 
 class Server(ThreadingHTTPServer):
