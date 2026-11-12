@@ -1,0 +1,207 @@
+{
+  "runId": "A4-20261112T024731Z-d1b509",
+  "scenario": "A4",
+  "codeSha": "17eee316517b650a68bca9183186a40cbbd64969",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all"
+  ],
+  "skipBuild": false,
+  "jarSha256": "abf7696bcf32295bba268b74300a935c0061c8e580184aad516d154c39d7b18c",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=63082 --app.api.base-url=http://localhost:63082 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S",
+  "appStarts": 1,
+  "inputs": {
+    "faults": [
+      {
+        "op": "charge",
+        "mode": "DROP_RESPONSE_AFTER_EFFECT",
+        "times": 1
+      }
+    ],
+    "fakeClock": "POST /_admin/clock offsetSeconds=43938 (다음 한국 자정 + 1초)"
+  },
+  "expected": {
+    "chargeHttp": 1,
+    "findHttp": 2,
+    "approvals": 1,
+    "final": "SUCCEEDED",
+    "paidGrants": 1,
+    "approvedOn": "dispatchedOn + 1일"
+  },
+  "actual": {
+    "attemptStatusSeen": [
+      "UNKNOWN",
+      "SUCCEEDED"
+    ],
+    "dates": {
+      "dispatchedOn": "20261112",
+      "approvedOn": "20261113"
+    },
+    "fakePg": {
+      "httpRequests": {
+        "verify": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 2,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeys": 1,
+        "approvals": 1,
+        "cancels": 0
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S6YG42XBGHBY",
+          "orderId": "hmc6da6fa2aaa84423bcaa91ec8eace44c",
+          "status": "SUCCEEDED",
+          "claimGeneration": "2",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "chargeHttp(시도당 1, 재전송 0)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "findHttp(전송 날짜 못 찾음 + 다음 날 찾음)",
+      "expected": 2,
+      "actual": 2,
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "final",
+      "expected": "SUCCEEDED",
+      "actual": "SUCCEEDED",
+      "ok": true
+    },
+    {
+      "name": "paidGrants",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 16033,
+  "timeline": [
+    {
+      "tMs": 1073,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 11440,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 11602,
+      "event": "fake_clock_moved_past_midnight",
+      "offsetSeconds": 43938
+    },
+    {
+      "tMs": 11603,
+      "event": "fault_injected",
+      "op": "charge",
+      "mode": "DROP_RESPONSE_AFTER_EFFECT",
+      "times": 1
+    },
+    {
+      "tMs": 11867,
+      "event": "card_authorized",
+      "kind": "approve"
+    },
+    {
+      "tMs": 11894,
+      "event": "complete_accepted"
+    },
+    {
+      "tMs": 12555,
+      "event": "attempt_status",
+      "status": "UNKNOWN"
+    },
+    {
+      "tMs": 15491,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 3,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "stateParam": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "fake 의 시계만 옮겨 승인 날짜를 내일로 만든다. 승인 시각이 앱 시계보다 최대 하루 앞서 첫 기간도 그만큼 앞선다",
+    "한국 자정 직전(1초 안)에 돌리면 전송도 내일이 되어 지점에 닿지 못한다(reachedTarget=false → inconclusive)"
+  ]
+}
