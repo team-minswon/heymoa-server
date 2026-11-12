@@ -169,6 +169,7 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         mockMvc.perform(get(PAYMENT_PATH, DocsFixtures.WORKSPACE_ID, PAYMENT_ID).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.paymentId").value(PAYMENT_ID))
+            .andExpect(jsonPath("$.data.receiptUrl").value(RECEIPT_URL))
             .andDo(
                 document(
                     identifier = "getBillingPayment_Success",
@@ -209,6 +210,7 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         mockMvc.perform(get(MY_PAYMENTS_PATH).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.payments[0].paymentId").value(PAYMENT_ID))
+            .andExpect(jsonPath("$.data.payments[0].receiptUrl").value(RECEIPT_URL))
             .andDo(
                 document(
                     identifier = "getMyBillingPayments_Success",
@@ -235,6 +237,7 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         mockMvc.perform(get(PAYMENTS_PATH, DocsFixtures.WORKSPACE_ID).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.payments[0].payerName").value("김결제"))
+            .andExpect(jsonPath("$.data.payments[0].receiptUrl").value(RECEIPT_URL))
             .andExpect(jsonPath("$.data.payments[0].maskedCard").doesNotExist())
             .andDo(
                 document(
@@ -326,6 +329,7 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         payerIsMe = true,
         refundStatus = null,
         refundOrigin = null,
+        receiptUrl = RECEIPT_URL,
     )
 
     private fun change(path: String): ResultActions = mockMvc.perform(
@@ -495,6 +499,15 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
                 nullable = true,
                 enumValues = names<RefundOrigin>(),
             ),
+        fieldWithPath("${prefix}receiptUrl")
+            .description("PG 의 매출전표 주소(https). 승인 때 받지 못했으면 null. 환불된 결제도 싣는다(매출전표가 취소를 보여 준다)")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                example = RECEIPT_URL,
+            ),
     ).toTypedArray()
 
     private fun cardFields(prefix: String): Array<FieldDescriptor> = arrayOf(
@@ -560,6 +573,7 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
 
         const val SUBSCRIPTION_ID = "0HZX2K7M9Q4C1"
         const val PAYMENT_ID = "0HZX2K7M9Q4C2"
+        const val RECEIPT_URL = "https://npg.nicepay.co.kr/issue/IssueLoader.do?type=0&TID=nictest04m0116261111"
         const val CYCLE_ID = "0HZX2K7M9Q4C3"
         const val METHOD_ID = "0HZX2K7M9Q4C5"
         const val REQUEST_KEY = "7f1c2a9e-3b4d-4c5e-8f60-1a2b3c4d5e6f"

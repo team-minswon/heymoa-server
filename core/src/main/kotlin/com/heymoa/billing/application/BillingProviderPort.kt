@@ -121,8 +121,13 @@ sealed interface ChargeLookupResult {
     data object NotFound : ChargeLookupResult
 }
 
-data class ChargeApproved(val paymentKey: String, val approvedAt: Instant, val amountKrw: Long) :
-    ChargeResult,
+/** [receiptUrl] 은 PG 의 매출전표 주소다. 어댑터가 `https://` 이고 200자 이하인 것만 싣는다(아니면 null). */
+data class ChargeApproved(
+    val paymentKey: String,
+    val approvedAt: Instant,
+    val amountKrw: Long,
+    val receiptUrl: String? = null,
+) : ChargeResult,
     ChargeLookupResult
 
 data class ChargeDeclined(val code: String) :

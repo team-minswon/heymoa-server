@@ -35,6 +35,7 @@ class BillingPaymentViewHandler(
             payerIsMe = method?.payerUserId == userId,
             refundStatus = refund?.status,
             refundOrigin = refund?.origin,
+            receiptUrl = attempt.receiptUrl,
         )
     }
 }

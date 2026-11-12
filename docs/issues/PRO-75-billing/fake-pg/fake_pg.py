@@ -166,6 +166,11 @@ def err(status, code, msg):
     return status, {'code': code, 'message': msg}, False
 
 
+def receipt_url(payment_key):
+    # 실제 PG 의 매출전표 주소를 흉내 낸 가짜 주소(APP-1600). 열리지 않는다
+    return 'https://fake-pg.invalid/receipts/' + payment_key
+
+
 def payment_view(c, m, p):
     cancels = [{'transactionKey': t['transaction_key'], 'canceledAt': t['transaction_at'],
                 'cancelAmount': t['amount'], 'cancelReason': t['cancel_reason']}
@@ -173,7 +178,7 @@ def payment_view(c, m, p):
                                   'ORDER BY transaction_at, transaction_key', (m, p['payment_key']))]
     return {'paymentKey': p['payment_key'], 'orderId': p['order_id'], 'orderName': p['order_name'],
             'status': p['status'], 'totalAmount': p['amount'], 'approvedAt': p['approved_at'],
-            'currency': 'KRW', 'cancels': cancels}
+            'currency': 'KRW', 'receiptUrl': receipt_url(p['payment_key']), 'cancels': cancels}
 
 
 def add_tx(c, m, p, status, amount, at, reason=None):
@@ -214,7 +219,7 @@ def op_charge(c, m, ctx, body, now, pg):
               (m, p['payment_key'], order_id, order_name, ctx['billingKey'], amount, 'DONE', now))
     add_tx(c, m, p, 'DONE', amount, now)
     return 200, {'paymentKey': p['payment_key'], 'orderId': order_id, 'status': 'DONE', 'totalAmount': amount,
-                 'approvedAt': now, 'currency': 'KRW'}, b['kind'] == 'noresponse'
+                 'approvedAt': now, 'currency': 'KRW', 'receiptUrl': receipt_url(p['payment_key'])}, b['kind'] == 'noresponse'
 
 
 def op_delete_key(c, m, ctx, body, now, pg):

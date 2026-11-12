@@ -35,6 +35,7 @@ class PaymentAttempt private constructor(
     requiresManualReview: Boolean,
     errorCode: String?,
     val createdAt: Instant?,
+    receiptUrl: String?,
 ) {
     var status: AttemptStatus = status
         private set
@@ -59,6 +60,10 @@ class PaymentAttempt private constructor(
     var requiresManualReview: Boolean = requiresManualReview
         private set
     var errorCode: String? = errorCode
+        private set
+
+    /** PG 의 매출전표 주소(APP-1600). 응답 DTO 로만 내보내고 로그에 싣지 않는다 — 조회 토큰이 주소에 들 수 있다. */
+    var receiptUrl: String? = receiptUrl
         private set
 
     init {
@@ -97,14 +102,22 @@ class PaymentAttempt private constructor(
         leaseUntil = null
     }
 
-    fun succeed(paymentKey: String, approvedAt: Instant, at: Instant) {
+    fun succeed(paymentKey: String, approvedAt: Instant, at: Instant, receiptUrl: String? = null) {
         moveTo(AttemptStatus.SUCCEEDED)
         this.paymentKey = paymentKey
         this.approvedAt = approvedAt
+        recordReceiptUrl(receiptUrl)
         completedAt = at
         // 결과 불명 때 남긴 코드를 지운다 — errorCode 는 확정 거절·격리의 까닭이다
         errorCode = null
         release()
+    }
+
+    /** 비어 있을 때만 채운다 — 승인 응답이든 뒤의 조회든 처음 받은 주소를 남긴다. 바뀌었으면 true. */
+    fun recordReceiptUrl(url: String?): Boolean {
+        if (receiptUrl != null || url == null) return false
+        receiptUrl = url
+        return true
     }
 
     fun fail(errorCode: String, at: Instant) {
@@ -208,6 +221,7 @@ class PaymentAttempt private constructor(
                 requiresManualReview = false,
                 errorCode = null,
                 createdAt = null,
+                receiptUrl = null,
             )
         }
 
@@ -237,11 +251,12 @@ class PaymentAttempt private constructor(
             requiresManualReview: Boolean,
             errorCode: String?,
             createdAt: Instant,
+            receiptUrl: String?,
         ): PaymentAttempt = PaymentAttempt(
             id, subscriptionId, cycleId, contractId, scope, paymentMethodId, methodVersion, providerCustomerKey,
             attemptNumber, orderId, amountKrw, currency, orderName, chargeGenerationSnapshot,
             status, paymentKey, approvedAt, claimGeneration, firstDispatchedAt, completedAt,
-            nextAttemptAt, leaseUntil, requiresManualReview, errorCode, createdAt,
+            nextAttemptAt, leaseUntil, requiresManualReview, errorCode, createdAt, receiptUrl,
         )
     }
 }

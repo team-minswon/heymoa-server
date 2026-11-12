@@ -67,7 +67,16 @@ class FakePgBillingProviderIT {
 
         val result = provider.charge(charge())
 
-        assertThat(result).isEqualTo(ChargeApproved("pay_1", Instant.parse("2026-11-01T00:00:00.123Z"), 9_900))
+        assertThat(
+            result,
+        ).isEqualTo(
+            ChargeApproved(
+                "pay_1",
+                Instant.parse("2026-11-01T00:00:00.123Z"),
+                9_900,
+                "https://fake-pg.invalid/receipts/pay_1",
+            ),
+        )
         val request = server.takeRequest()
         assertThat(request.method).isEqualTo("POST")
         assertThat(request.path).isEqualTo("/v1/billing/bk_secret")
@@ -387,7 +396,9 @@ class FakePgBillingProviderIT {
         val APPROVED_AT: Instant = Instant.parse("2026-11-01T00:00:00.123Z")
         const val PAYMENT_DONE =
             """{"paymentKey":"pay_1","orderId":"order-1","status":"DONE","totalAmount":9900,""" +
-                """"approvedAt":"2026-11-01T00:00:00.123Z","currency":"KRW","cancels":[]}"""
+                """"approvedAt":"2026-11-01T00:00:00.123Z","currency":"KRW",""" +
+                """"receiptUrl":"https://fake-pg.invalid/receipts/pay_1",""" +
+                """"cancels":[]}"""
         const val CANCELS =
             """"cancels":[{"transactionKey":"txn_1","canceledAt":"2026-11-02T00:00:00.000Z","cancelAmount":9900}]"""
     }

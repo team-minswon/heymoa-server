@@ -244,6 +244,7 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
   - (지움, 2026-11-11) 사용자 환불 `POST /v1/workspaces/{id}/billing/payments/{paymentId}/refunds`. 환불은 「운영자 전액 환불」의 운영자 입구로만 한다
   - `GET /v1/workspaces/{id}/billing/payments` 공간 결제 내역(ADMIN 누구나, 결제자가 아니어도) — 이 공간 root 의 시도만(PENDING 제외, 최신순 100). 비멤버 404 `WORKSPACE_NOT_FOUND`, 비ADMIN 403(공간 결제 상세와 같은 검사). 항목은 내 결제 내역의 항목에서 `maskedCard` 를 빼고 `payerName`(그 결제에 쓴 수단을 등록한 사용자의 이름, 탈퇴해 알 수 없으면 null)을 더한 것이다
   - `GET /v1/workspaces/{id}/billing/payments/{paymentId}` 공간 결제 상세(ADMIN). 비멤버 404 `WORKSPACE_NOT_FOUND`, 비ADMIN 403, 다른 공간 결제는 404 `BILLING_PAYMENT_NOT_FOUND`
+  - 결제 항목(공간 결제 내역·공간 결제 상세·내 결제 내역)의 `receiptUrl`(nullable, APP-1600): PG 가 승인·조회 응답에 준 매출전표 주소. 어댑터가 `https://`·200자 이하만 싣고, 승인 응답이든 조회든 처음 받은 값을 `billing_payment_attempts.receipt_url`(`_1536` 에 더함) 에 남기며 덮지 않는다. 환불된 결제도 싣는다. 로그에 싣지 않는다
   - `GET /v1/me/billing/payments` 내 결제 내역 — 내가 결제자인 수단의 시도만(PENDING 제외, 최신순 100). 멤버십을 보지 않아 나간·지운 공간의 내 결제도 남고(공간 이름 스냅샷) 남의 결제는 같은 공간이어도 안 보인다
   - `DELETE /v1/workspaces/{id}/billing/payment-methods/{methodId}` → 204. 살아 있는 구독의 카드는 409 `BILLING_METHOD_IN_USE`
   - 요금제 조회 `allowedActions` 에 `CANCEL_SUBSCRIPTION`·`RESUME_SUBSCRIPTION`·`CHANGE_CARD`·`DELETE_PAYMENT_METHOD`, ADMIN `detail` 에 `currentPaymentId`·`methodId`·`nextChargeAmountKrw`(다음 갱신이 실제로 청구할 금액 — 갱신 처리기와 같은 출처 `agreedPlanOf`·`renewalEndReason`(`BillingPlans.kt`)를 읽어 직전에 결제한 회차의 동의 금액이고 지금 설정의 `product.amountKrw` 와 다를 수 있다. 다음 결제가 없으면(Free·해지 예약·청구 중단·상품 버전 변경·종료) null)

@@ -82,6 +82,8 @@ data class BillingPaymentResponse(
     val payerIsMe: Boolean,
     val refundStatus: RefundStatus?,
     val refundOrigin: RefundOrigin?,
+    /** PG 의 매출전표 주소(https). 없으면 null. */
+    val receiptUrl: String?,
 ) {
     companion object {
         fun from(detail: BillingPaymentDetail) = BillingPaymentResponse(
@@ -102,6 +104,7 @@ data class BillingPaymentResponse(
             payerIsMe = detail.payerIsMe,
             refundStatus = detail.refundStatus,
             refundOrigin = detail.refundOrigin,
+            receiptUrl = detail.receiptUrl,
         )
     }
 }
@@ -128,6 +131,8 @@ data class WorkspaceBillingPaymentResponse(
     val payerName: String?,
     val refundStatus: RefundStatus?,
     val refundOrigin: RefundOrigin?,
+    /** PG 의 매출전표 주소(https). 없으면 null. */
+    val receiptUrl: String?,
 ) {
     companion object {
         fun from(item: WorkspaceBillingPayment) = with(BillingPaymentResponse.from(item.payment)) {
@@ -149,6 +154,7 @@ data class WorkspaceBillingPaymentResponse(
                 payerName = item.payerName,
                 refundStatus = refundStatus,
                 refundOrigin = refundOrigin,
+                receiptUrl = receiptUrl,
             )
         }
     }

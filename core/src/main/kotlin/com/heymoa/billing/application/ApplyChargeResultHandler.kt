@@ -91,6 +91,9 @@ class ApplyChargeResultHandler(
                         attempt.orderId,
                     )
                     contradiction(root, attempt, "APPROVAL_MISMATCH")
+                } else if (attempt.recordReceiptUrl(result.receiptUrl)) {
+                    // 운영자 확정처럼 주소 없이 확정된 시도에 뒤의 조회가 주소를 가져왔다
+                    attempts.save(attempt)
                 }
                 return
             }
@@ -102,7 +105,7 @@ class ApplyChargeResultHandler(
 
             else -> settle(attempt, now)
         }
-        attempt.succeed(result.paymentKey, result.approvedAt, now)
+        attempt.succeed(result.paymentKey, result.approvedAt, now, result.receiptUrl)
         metrics.charge(BillingMetrics.APPROVED)
         val renewal = cycle.kind == CycleKind.RENEWAL
         // 갱신은 예정 기간을 그대로 쓴다 — 늦게 성공해도 밀지 않는다. 첫 구매는 승인 시각으로 첫 기간을 잡는다

@@ -101,6 +101,10 @@ class PaymentAttemptEntity private constructor(
     var errorCode: String? = null
         protected set
 
+    @Column(length = 200)
+    var receiptUrl: String? = null
+        protected set
+
     fun reflect(model: PaymentAttempt) {
         status = model.status
         paymentKey = model.paymentKey
@@ -112,6 +116,7 @@ class PaymentAttemptEntity private constructor(
         leaseUntil = model.leaseUntil
         requiresManualReview = model.requiresManualReview
         errorCode = model.errorCode
+        receiptUrl = model.receiptUrl
     }
 
     fun toDomain(): PaymentAttempt = PaymentAttempt.restore(
@@ -140,6 +145,7 @@ class PaymentAttemptEntity private constructor(
         requiresManualReview = requiresManualReview,
         errorCode = errorCode,
         createdAt = createdAt,
+        receiptUrl = receiptUrl,
     )
 
     companion object {

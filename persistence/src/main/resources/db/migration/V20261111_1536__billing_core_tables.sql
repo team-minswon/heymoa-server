@@ -224,6 +224,8 @@ CREATE TABLE billing_payment_attempts
   lease_until                TIMESTAMPTZ,
   requires_manual_review     BOOLEAN      NOT NULL,
   error_code                 VARCHAR(100),
+  -- PG 의 매출전표 주소(APP-1600). 어댑터가 https 이고 200자 이하인 것만 넘긴다
+  receipt_url                VARCHAR(200),
   created_at                 TIMESTAMPTZ  NOT NULL,
   updated_at                 TIMESTAMPTZ  NOT NULL,
   CONSTRAINT pk_billing_payment_attempts PRIMARY KEY (id),

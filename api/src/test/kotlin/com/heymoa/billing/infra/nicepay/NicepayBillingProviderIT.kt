@@ -114,13 +114,23 @@ class NicepayBillingProviderIT {
 
         val result = provider.charge(charge())
 
-        assertThat(result).isEqualTo(ChargeApproved(TID, Instant.parse("2026-11-11T09:41:25Z"), 24_900))
+        assertThat(result).isEqualTo(ChargeApproved(TID, Instant.parse("2026-11-11T09:41:25Z"), 24_900, RECEIPT_URL))
         val request = server.takeRequest()
         assertThat(request.method).isEqualTo("POST")
         assertThat(request.path).isEqualTo("/v1/subscribe/$BID/payments")
         assertThat(request.body.readUtf8()).isEqualTo(
             """{"orderId":"$ORDER_ID","amount":24900,"goodsName":"월 구독","cardQuota":"0","useShopInterest":false}""",
         )
+    }
+
+    @Test
+    fun `매출전표 주소는 https 이고 200자 이하일 때만 싣는다`() {
+        val long = "https://npg.nicepay.co.kr/" + "a".repeat(200)
+        listOf("http://npg.nicepay.co.kr/receipt", "", long).forEach {
+            server.enqueue(json(PAID.replace(RECEIPT_URL, it)))
+        }
+
+        repeat(3) { assertThat((provider.charge(charge()) as ChargeApproved).receiptUrl).isNull() }
     }
 
     @Test
@@ -154,7 +164,7 @@ class NicepayBillingProviderIT {
 
         val result = provider.findCharge(FindChargeRequest(scope, ORDER_ID, sentAt))
 
-        assertThat(result).isEqualTo(ChargeApproved(TID, Instant.parse("2026-11-11T09:41:25Z"), 24_900))
+        assertThat(result).isEqualTo(ChargeApproved(TID, Instant.parse("2026-11-11T09:41:25Z"), 24_900, RECEIPT_URL))
         assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261111")
         assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261112")
     }
@@ -300,6 +310,7 @@ class NicepayBillingProviderIT {
         const val BID = "BIKYnictest00m1104191651325596"
         const val TID = "nictest00m01011104191651325596"
         const val CANCEL_TID = "nictest00m01011104191651325597"
+        const val RECEIPT_URL = "https://npg.nicepay.co.kr/issue/IssueLoader.do?type=0&TID=$TID"
         const val CARD_NUMBER = "4111111111111111"
         val SENT_AT: Instant = Instant.parse("2026-11-11T09:41:00Z")
         val APPROVED_AT: Instant = Instant.parse("2026-11-11T09:41:25Z")
@@ -310,7 +321,7 @@ class NicepayBillingProviderIT {
         const val PAID =
             """{"resultCode":"0000","resultMsg":"정상 처리되었습니다.","tid":"$TID","orderId":"$ORDER_ID",""" +
                 """"status":"paid","paidAt":"2026-11-11T18:41:25.000+0900","failedAt":"0","cancelledAt":"0",""" +
-                """"amount":24900,"balanceAmt":24900,"goodsName":"월 구독"}"""
+                """"amount":24900,"balanceAmt":24900,"goodsName":"월 구독","receiptUrl":"$RECEIPT_URL"}"""
         const val CANCELLED =
             """{"resultCode":"0000","resultMsg":"정상 처리되었습니다.","tid":"$TID","cancelledTid":"$CANCEL_TID",""" +
                 """"orderId":"$ORDER_ID","status":"cancelled","paidAt":"2026-11-11T18:41:25.000+0900",""" +

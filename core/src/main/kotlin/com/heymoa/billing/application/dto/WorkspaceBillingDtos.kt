@@ -136,6 +136,8 @@ data class BillingPaymentDetail(
     val payerIsMe: Boolean,
     val refundStatus: RefundStatus?,
     val refundOrigin: RefundOrigin?,
+    /** PG 의 매출전표 주소. 승인 때 받지 못했으면 null. 환불된 결제도 싣는다(매출전표가 취소를 보여 준다). */
+    val receiptUrl: String?,
 )
 
 /** 공간 결제 내역의 한 줄. 카드 표시값은 싣지 않는다([payment] 의 `maskedCard` 는 null). [payerName] 은 탈퇴했거나 모르면 null. */

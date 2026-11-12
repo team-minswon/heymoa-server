@@ -29,6 +29,7 @@ class ApplyChargeResultHandlerIT(
     private val applyChargeResultHandler: ApplyChargeResultHandler,
     private val runBillingTickService: RunBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
+    private val recoverBillingTickService: RecoverBillingTickService,
     private val subscriptions: SubscriptionRepository,
     private val cycles: CycleRepository,
     private val grants: EntitlementGrantRepository,
@@ -171,6 +172,59 @@ class ApplyChargeResultHandlerIT(
                 String::class.java,
             ),
         ).containsExactlyInAnyOrderElementsOf(team.adminIds)
+    }
+
+    @Test
+    fun `승인 응답으로 확정된 결제는 PG 가 준 매출전표 주소를 남긴다`() {
+        scenario.completed(scenario.team())
+
+        runBillingTickService()
+
+        val approval = pg.approvals.values.single()
+        assertThat(approval.receiptUrl).isNotNull()
+        assertThat(onlyAttempt().receiptUrl).isEqualTo(approval.receiptUrl)
+    }
+
+    @Test
+    fun `응답을 잃고 조회로 확정된 결제도 같은 매출전표 주소를 남긴다`() {
+        pg.nextCharge(Charge.LOSE_RESPONSE)
+        scenario.completed(scenario.team())
+        val start = Instant.now()
+        runBillingTickService(start)
+        assertThat(onlyAttempt().receiptUrl).isNull()
+
+        recoverBillingTickService(start + Duration.ofMinutes(5))
+
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(onlyAttempt().receiptUrl).isEqualTo(pg.approvals.values.single().receiptUrl)
+    }
+
+    @Test
+    fun `주소 없이 확정된 결제는 뒤의 같은 승인이 주소를 채우고 이미 있는 주소는 덮지 않는다`() {
+        val team = scenario.team()
+        scenario.completed(team)
+        runBillingTickService()
+        val attempt = onlyAttempt()
+        val id = requireNotNull(attempt.id)
+        jdbcTemplate.update("UPDATE billing_payment_attempts SET receipt_url = NULL WHERE id = ?", id)
+        val approval = ChargeApproved(
+            requireNotNull(attempt.paymentKey),
+            requireNotNull(attempt.approvedAt),
+            attempt.amountKrw,
+            "https://pg.test/receipts/first",
+        )
+
+        applyChargeResultHandler.apply(id, attempt.claimGeneration, approval, Instant.now())
+        applyChargeResultHandler.apply(
+            id,
+            attempt.claimGeneration,
+            approval.copy(receiptUrl = "https://pg.test/receipts/second"),
+            Instant.now(),
+        )
+
+        assertThat(onlyAttempt().receiptUrl).isEqualTo("https://pg.test/receipts/first")
+        assertThat(onlyAttempt().requiresManualReview).isFalse()
+        assertThat(count("billing_entitlement_grants")).isEqualTo(1)
     }
 
     private fun onlyAttempt() = requireNotNull(

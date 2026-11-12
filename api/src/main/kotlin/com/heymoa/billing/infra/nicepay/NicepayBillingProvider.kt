@@ -26,6 +26,7 @@ import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.billing.infra.BillingPgHttpLog
 import com.heymoa.billing.infra.BillingPgHttpLog.Companion.withBillingPgHttpLog
+import com.heymoa.billing.infra.receiptUrlOrNull
 import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
@@ -297,7 +298,7 @@ class NicepayBillingProvider(
         val tid = json.field("tid") ?: return null
         val amount = json.long("amount") ?: return null
         val paidAt = json.instant("paidAt") ?: return null
-        return ChargeApproved(tid, paidAt, amount)
+        return ChargeApproved(tid, paidAt, amount, receiptUrlOrNull(json.field("receiptUrl")))
     }
 
     /** 전액 취소된 거래만 취소 사실로 본다(잔액 0, 승인 금액이 기대한 금액). 부분 취소는 해석하지 않는다. */

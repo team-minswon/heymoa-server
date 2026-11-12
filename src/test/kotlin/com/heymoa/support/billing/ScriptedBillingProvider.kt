@@ -418,7 +418,8 @@ class ScriptedBillingProvider : BillingProviderPort {
 
     private fun effect(request: ChargeRequest): ChargeApproved =
         approvals.computeIfAbsent(Effect(request.orderId, request.amountKrw)) {
-            ChargeApproved("pay-" + UUID.randomUUID(), clock.instant(), request.amountKrw)
+            val paymentKey = "pay-" + UUID.randomUUID()
+            ChargeApproved(paymentKey, clock.instant(), request.amountKrw, "https://pg.test/receipts/$paymentKey")
         }
 
     /** [approvedAt] 의 결제일자(KST)에 승인된 그 주문. 취소·취소 조회의 열쇠다. */

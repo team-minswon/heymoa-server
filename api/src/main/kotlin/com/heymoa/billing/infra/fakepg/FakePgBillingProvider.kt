@@ -27,6 +27,7 @@ import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.billing.infra.BillingPgHttpLog
 import com.heymoa.billing.infra.BillingPgHttpLog.Companion.withBillingPgHttpLog
+import com.heymoa.billing.infra.receiptUrlOrNull
 import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
@@ -289,7 +290,7 @@ class FakePgBillingProvider(
         val paymentKey = json.text("paymentKey") ?: return null
         val amount = json.long("totalAmount") ?: return null
         val approvedAt = json.instant("approvedAt") ?: return null
-        return ChargeApproved(paymentKey, approvedAt, amount)
+        return ChargeApproved(paymentKey, approvedAt, amount, receiptUrlOrNull(json.text("receiptUrl")))
     }
 
     /** 마지막 취소 거래를 취소 사실로 본다. 금액이 [expectedAmount] 와 다른 응답은 취소·조회 모두 해석하지 않는다. */
