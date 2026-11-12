@@ -5,6 +5,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.heymoa.billing.application.dto.CancelBillingSetupCommand
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
+import com.heymoa.billing.application.exception.BillingCardRateLimitedException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleStatus
@@ -161,6 +162,51 @@ class SubmitBillingCardServiceIT(
             it.contains(BillingScenario.CARD_NUMBER) || it.contains("passwordPrefix=") ||
                 it.contains("cardPw") || it.contains("800101")
         }
+    }
+
+    @Test
+    fun `한 사람의 카드 제출은 10분에 5회까지 PG 에 가고 넘으면 PG 를 부르지 않고 등록을 그대로 둔 채 거절한다`() {
+        val team = scenario.team()
+        rejectedSubmits(team, team.adminId, times = 5)
+        val sixth = scenario.create(team)
+
+        assertThatThrownBy { scenario.submit(team, sixth.setupId) }
+            .isInstanceOf(BillingCardRateLimitedException::class.java)
+        assertThat(pg.issueRequests.get()).isEqualTo(5)
+        assertThat(requireNotNull(setups.findById(sixth.setupId)).status).isEqualTo(SetupStatus.CREATED)
+    }
+
+    @Test
+    fun `한 공간의 카드 제출은 사람이 달라도 1시간에 10회까지 PG 에 간다`() {
+        val team = scenario.team(admins = 3)
+        rejectedSubmits(team, team.adminIds[0], times = 5)
+        rejectedSubmits(team, team.adminIds[1], times = 5)
+        val eleventh = scenario.create(team, team.adminIds[2])
+
+        assertThatThrownBy { scenario.submit(team, eleventh.setupId, team.adminIds[2]) }
+            .isInstanceOf(BillingCardRateLimitedException::class.java)
+        assertThat(pg.issueRequests.get()).isEqualTo(10)
+        assertThat(requireNotNull(setups.findById(eleventh.setupId)).status).isEqualTo(SetupStatus.CREATED)
+    }
+
+    @Test
+    fun `진행 중 제출로 PG 에 가지 않은 동시 제출은 세지 않는다`() {
+        val team = scenario.team()
+        val held = scenario.create(team)
+        pg.nextIssue(Issue.HOLD)
+        val first = CompletableFuture.supplyAsync { scenario.submit(team, held.setupId) }
+        pg.awaitHeld()
+        repeat(5) { assertThat(scenario.submit(team, held.setupId).setupStatus).isEqualTo(SetupStatus.ISSUING) }
+        pg.release()
+        first.get(10, TimeUnit.SECONDS)
+
+        assertThat(pg.issueRequests.get()).isEqualTo(1)
+    }
+
+    private fun rejectedSubmits(team: BillingScenario.Team, userId: String, times: Int) = repeat(times) {
+        pg.nextIssue(Issue.REJECT)
+        val setupId = scenario.create(team, userId).setupId
+        assertThat(scenario.submit(team, setupId, userId).setupStatus).isEqualTo(SetupStatus.ISSUE_REJECTED)
     }
 
     @Test

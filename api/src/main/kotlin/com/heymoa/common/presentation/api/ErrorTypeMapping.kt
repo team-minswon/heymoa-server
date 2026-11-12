@@ -32,6 +32,7 @@ import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableExc
 import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.auth.application.exception.WithdrawalConfirmationMismatchException
+import com.heymoa.billing.application.exception.BillingCardRateLimitedException
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingMethodInUseException
 import com.heymoa.billing.application.exception.BillingNotAvailableException
@@ -290,6 +291,8 @@ fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is BillingStateChangedException -> AppErrorType.BILLING_STATE_CHANGED
 
     is BillingInProgressException -> AppErrorType.BILLING_IN_PROGRESS
+
+    is BillingCardRateLimitedException -> AppErrorType.BILLING_CARD_RATE_LIMITED
 
     is BillingNotAvailableException -> AppErrorType.BILLING_NOT_AVAILABLE
 

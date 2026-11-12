@@ -129,6 +129,20 @@ class BillingControllerApiTest(
             .isEqualTo(SetupPurpose.REPLACE)
     }
 
+    /** 시도 상한(사용자 10분 5회)은 PG 발급까지 간 제출만 센다. 모양 검사에서 끝난 400 은 몇 번이어도 다음 제출을 막지 않는다. */
+    @Test
+    fun `입력 오류 400 으로 끝난 카드 제출은 시도 상한에 세지 않는다`() {
+        val team = scenario.team()
+        val created = scenario.create(team)
+        val admin = requireNotNull(users.findById(team.adminId))
+        val path = "/v1/workspaces/${team.workspaceId}/billing/setups/${created.setupId}/card"
+        val wrongChecksum = card() + ("cardNumber" to BillingScenario.CARD_NUMBER.dropLast(1) + "2")
+
+        repeat(6) { authed(admin).body(wrongChecksum).post(path).then().statusCode(400) }
+
+        authed(admin).body(card()).post(path).then().statusCode(200).body("data.setupStatus", equalTo("ISSUED"))
+    }
+
     private fun subscriptionIdOf(workspaceId: String): String =
         requireNotNull(requireNotNull(subscriptions.findByWorkspaceId(workspaceId)).id)
 

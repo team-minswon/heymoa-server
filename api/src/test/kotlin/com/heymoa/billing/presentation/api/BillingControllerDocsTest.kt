@@ -21,6 +21,7 @@ import com.heymoa.billing.application.dto.SetupProgress
 import com.heymoa.billing.application.dto.SetupStage
 import com.heymoa.billing.application.dto.SubmitBillingCardCommand
 import com.heymoa.billing.application.dto.WorkspaceBillingResult
+import com.heymoa.billing.application.exception.BillingCardRateLimitedException
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingNotAvailableException
 import com.heymoa.billing.application.exception.BillingRequestKeyConflictException
@@ -285,6 +286,12 @@ class BillingControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `결과 불명 승인이 있으면 카드를 받지 않는다`() {
         submitCardFails(BillingInProgressException(), 409, "BILLING_IN_PROGRESS")
+    }
+
+    @Test
+    @WithMockMember
+    fun `카드 제출 시도가 상한을 넘으면 PG 를 부르지 않고 429 를 응답한다`() {
+        submitCardFails(BillingCardRateLimitedException(), 429, "BILLING_CARD_RATE_LIMITED")
     }
 
     @Test
@@ -1056,7 +1063,8 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             "등록을 연 사람이며 지금 ADMIN 인 사람이 카드 정보를 보낸다. 서버는 요청을 처리하는 동안에만 카드 정보를 쓰고(저장·기록하지 않는다) " +
                 "PG 에 빌키 발급을 한 번 보낸다. 발급되면 ISSUED 이고 첫 승인은 서버 tick 이 보낸다(statusUrl 을 다시 읽는다). " +
                 "거절은 ISSUE_REJECTED, 응답을 잃으면 ISSUE_UNKNOWN 이고 둘 다 새 등록부터다(다시 보내지 않는다). " +
-                "같은 등록의 동시 제출은 하나만 발급하고 나머지는 지금 상태(ISSUING)를 받는다. 검증 실패는 400 이고 입력값을 싣지 않는다.",
+                "같은 등록의 동시 제출은 하나만 발급하고 나머지는 지금 상태(ISSUING)를 받는다. 검증 실패는 400 이고 입력값을 싣지 않는다. " +
+                "PG 발급까지 간 제출이 사용자당 10분 5회·공간당 1시간 10회를 넘으면 PG 를 부르지 않고 429 BILLING_CARD_RATE_LIMITED 다.",
         )
         val CANCEL_SETUP = Operation(
             "카드 등록 취소",

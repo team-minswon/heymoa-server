@@ -353,6 +353,13 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "이 워크스페이스에서는 결제를 이용할 수 없습니다.",
         "Billing isn't available for this workspace.",
     ),
+
+    // 카드 제출 시도 상한(APP-1600, card testing 방어). 화면은 잠시 뒤 다시 시도하라고 안내한다
+    BILLING_CARD_RATE_LIMITED(
+        HttpStatus.TOO_MANY_REQUESTS,
+        "카드 등록 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+        "Too many card registration attempts. Please try again later.",
+    ),
     BILLING_SETUP_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록을 찾을 수 없습니다.", "We couldn't find this card registration."),
     BILLING_PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "결제를 찾을 수 없습니다.", "We couldn't find this payment."),
 

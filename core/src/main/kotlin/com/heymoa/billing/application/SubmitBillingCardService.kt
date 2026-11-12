@@ -2,6 +2,7 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.application.dto.BillingSetupStatusResult
 import com.heymoa.billing.application.dto.SubmitBillingCardCommand
+import com.heymoa.billing.application.exception.BillingCardRateLimitedException
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingSetupNotFoundException
 import com.heymoa.billing.application.exception.BillingStateChangedException
@@ -24,7 +25,8 @@ import java.time.Clock
  *
  * 1. 선점 TX(workspace → root → setup → cycle): CREATED 만 ISSUING 으로 옮긴다 — 같은 등록의 동시 제출·중복 클릭은 하나만 통과하고 나머지는
  *    지금 상태를 돌려받는다. 구매면 같은 조건의 OPEN cycle 을 재사용하거나 만들어 잇는다. 미정산 거래가 있으면 409, 만료됐으면 EXPIRED 로
- *    닫고 보내지 않는다. 등록을 연 뒤 청구가 멈췄으면 청구 중단 리스너가 이미 CANCELED 로 닫았다([HaltBillingOnResponsibleLeft]).
+ *    닫고 보내지 않는다. 모든 판정을 지난 뒤 마지막으로 제출 시도 상한([BillingProperties.CardAttempt])을 센다 — 넘으면 429 이고 이 TX 를
+ *    되돌려 등록은 CREATED 그대로, PG 는 부르지 않는다. 등록을 연 뒤 청구가 멈췄으면 청구 중단 리스너가 이미 CANCELED 로 닫았다([HaltBillingOnResponsibleLeft]).
  * 2. **TX 밖에서** [BillingProviderPort.issueBillingKey] 를 한 번 부른다. 카드 정보는 이 호출이 끝나면 버린다(어디에도 저장하지 않는다).
  * 3. 결과 TX([ApplyIssueResultHandler]): 발급됨·거절·결과 불명. 결과 불명은 다시 보내지 않고 닫는다.
  *
@@ -41,6 +43,7 @@ class SubmitBillingCardService(
     private val attempts: PaymentAttemptRepository,
     private val registry: BillingProviderRegistry,
     private val results: ApplyIssueResultHandler,
+    private val rateLimit: BillingCardRateLimitPort,
     private val view: BillingSetupViewHandler,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
@@ -79,6 +82,16 @@ class SubmitBillingCardService(
         }
         if (attempts.existsUnsettledBySubscriptionId(setup.subscriptionId)) throw BillingInProgressException()
         val cycleId = if (setup.purpose == SetupPurpose.PURCHASE) purchaseCycleId(root, setup) else null
+        rateLimit.tryAcquire(command.userId, command.workspaceId, properties.cardAttempt)?.let { scope ->
+            log.info(
+                "카드 제출 거절: reason=rate_limited, scope={}, workspaceId={}, userId={}, setupId={}",
+                scope,
+                command.workspaceId,
+                command.userId,
+                command.setupId,
+            )
+            throw BillingCardRateLimitedException()
+        }
         setups.save(setup.apply { startIssue(cycleId, now + properties.lease) })
         log.info(
             "결제 카드 발급 요청 접수 완료: workspaceId={}, userId={}, setupId={}, cycleId={}",

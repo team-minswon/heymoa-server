@@ -99,7 +99,7 @@
 
 - 등록 열기(`POST …/billing/setups`)는 금액·상품·동의 조건을 굳힐 뿐 PG 를 부르지 않는다(CREATED). 이어서 **등록을 연 사람이며 지금 ADMIN 인 사람**이 카드를 제출한다(`POST …/setups/{setupId}/card`). 남의 등록·다른 공간 경로의 등록은 404 `BILLING_SETUP_NOT_FOUND`.
 - 카드 제출(`SubmitBillingCardService`)은 요청 스레드에서 세 토막이다.
-  1. 선점 TX(workspace → root → setup → cycle): CREATED 만 ISSUING 으로 옮기고 리스(`billing.lease`)를 건다. 같은 등록의 동시 제출·중복 클릭은 workspace 잠금 뒤에 줄 서 하나만 선점하고, 나머지는 PG 를 부르지 않고 지금 상태(ISSUING·ISSUED 등)를 200 으로 받는다. 만료됐으면 EXPIRED 로 닫고, 같은 root 에 미정산 승인·환불이 있으면 409 `BILLING_IN_PROGRESS`. 구매면 같은 계약·같은 조건의 OPEN cycle 을 잇거나(조건이 다르면 확정 실패만 있을 때 ABANDONED 로 닫고) 새 cycle 을 연다 — 아니면 409 `BILLING_STATE_CHANGED`.
+  1. 선점 TX(workspace → root → setup → cycle): CREATED 만 ISSUING 으로 옮기고 리스(`billing.lease`)를 건다. 같은 등록의 동시 제출·중복 클릭은 workspace 잠금 뒤에 줄 서 하나만 선점하고, 나머지는 PG 를 부르지 않고 지금 상태(ISSUING·ISSUED 등)를 200 으로 받는다. 만료됐으면 EXPIRED 로 닫고, 같은 root 에 미정산 승인·환불이 있으면 409 `BILLING_IN_PROGRESS`. 구매면 같은 계약·같은 조건의 OPEN cycle 을 잇거나(조건이 다르면 확정 실패만 있을 때 ABANDONED 로 닫고) 새 cycle 을 연다 — 아니면 409 `BILLING_STATE_CHANGED`. 이 판정을 모두 지난 마지막에 **제출 시도 상한**(card testing 방어, `billing.card-attempt`: 사용자당 10분 5회·공간당 1시간 10회, Valkey 시간 칸 `INCR`, 키는 TSID 만)을 센다 — 넘으면 PG 를 부르지 않고 이 TX 를 되돌려(등록은 CREATED 그대로) 429 `BILLING_CARD_RATE_LIMITED`, INFO `카드 제출 거절: reason=rate_limited, scope=user|workspace`. PG 발급까지 간 제출(발급·거절·불명)만 세고 400·409·진행 중 200 은 세지 않는다(`SubmitBillingCardServiceIT`·`BillingControllerApiTest`).
   2. **TX 밖에서** `issueBillingKey` 를 한 번 부른다.
   3. 결과 TX(`ApplyIssueResultHandler`, root → setup → cycle). setup 이 ISSUING 이 아니면(리스가 지나 닫힘) 무효과.
      - `Issued` → ISSUED + 수단 ACTIVE(빌키 암호문, 카드 표시값은 카드사 이름·끝 4자리). 기존 ACTIVE 수단은 RETIRED 로 내리고 그 키의 삭제 의도를 남긴다. 구매면 첫 승인 A1 을 PENDING 으로 만든다 — 보내는 것은 실행 tick 이다.

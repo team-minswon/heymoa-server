@@ -43,6 +43,7 @@ data class BillingProperties(
      * 멤버가 아니다).
      */
     val operatorUserIds: Set<String> = emptySet(),
+    val cardAttempt: CardAttempt = CardAttempt(),
 ) {
     init {
         require(claimBatchSize > 0 && recoveryClaimLimit > 0) { "billing.claim-batch-size 는 양수여야 합니다: $claimBatchSize" }
@@ -113,6 +114,26 @@ data class BillingProperties(
             val positive = !staleAfter.isNegative && !staleAfter.isZero
             require(positive && !repeatEvery.isNegative && !policyEndedWithin.isNegative) {
                 "billing.watch.* 는 양수여야 합니다"
+            }
+        }
+    }
+
+    /**
+     * 카드 제출 시도 상한(APP-1600, card testing 방어). PG 발급 호출까지 간 제출만 센다(입력 오류 400·진행 중 409 는 세지 않는다).
+     * 사용자와 공간 둘 중 하나라도 넘으면 PG 를 부르지 않고 429 다.
+     */
+    data class CardAttempt(
+        val perUser: Int = 5,
+        val userWindow: Duration = Duration.ofMinutes(10),
+        val perWorkspace: Int = 10,
+        val workspaceWindow: Duration = Duration.ofHours(1),
+    ) {
+        init {
+            require(perUser > 0 && perWorkspace > 0 && !userWindow.isNegative && !userWindow.isZero) {
+                "billing.card-attempt.* 는 양수여야 합니다"
+            }
+            require(!workspaceWindow.isNegative && !workspaceWindow.isZero) {
+                "billing.card-attempt.workspace-window 는 양수여야 합니다"
             }
         }
     }
