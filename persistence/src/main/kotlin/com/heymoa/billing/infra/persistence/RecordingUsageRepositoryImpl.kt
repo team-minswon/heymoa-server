@@ -1,6 +1,7 @@
 package com.heymoa.billing.infra.persistence
 
 import com.heymoa.billing.application.RecordingUsageRepository
+import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.UsagePeriod
 import com.heymoa.billing.domain.UsageSession
@@ -95,6 +96,21 @@ class RecordingUsageRepositoryImpl(
     override fun findPeriodByGrantId(grantId: String): UsagePeriod? = periods.findByGrantId(grantId)?.toDomain()
 
     override fun findPeriodByIdForUpdate(id: String): UsagePeriod? = periods.findByIdForUpdate(id)?.toDomain()
+
+    override fun sumUsedSamplesOfPaidPeriod(subscriptionId: String, period: BillingPeriod): Long = requireNotNull(
+        jdbcTemplate.queryForObject(
+            """
+            select coalesce(sum(p.used_samples), 0) from billing_usage_periods p
+            join billing_entitlement_grants g on g.id = p.grant_id
+            where g.subscription_id = ? and g.source_kind in ('PAID', 'RENEWAL_PENDING')
+              and g.starts_at = ? and g.ends_at = ?
+            """.trimIndent(),
+            Long::class.java,
+            subscriptionId,
+            Timestamp.from(period.start),
+            Timestamp.from(period.end),
+        ),
+    )
 
     override fun savePeriod(period: UsagePeriod): UsagePeriod {
         val id = requireNotNull(period.id) { "기간 잔고는 openPeriodIfAbsent 로만 만듭니다" }

@@ -62,8 +62,8 @@ class UsagePeriod private constructor(
         get() = allowanceSamples?.let { (it - usedSamples).coerceAtLeast(0) }
 
     /**
-     * 새 녹음을 시작해도 되는가 — 무제한이거나 봉인된 사용이 제공량 미만이다. 진행 중인 녹음은 세지 않는다: 한도 직전에 동시에 시작한 녹음은
-     * 모두 통과하고 끝난 뒤 실제 길이가 각자 더해진다. 진행 중 회의를 끝까지 녹음하는 정책이 이미 한도 초과를 허용하므로 막을 기준이 없다.
+     * 새 녹음을 시작해도 되는가 — 무제한이거나 봉인된 사용이 제공량 미만이다. 진행 중인 녹음은 세지 않는다: 잔여가 남은 동안 시작한 녹음은
+     * 몇 개든 모두 통과하고 끝난 뒤 실제 길이가 각자 더해진다. 진행 중 회의를 끝까지 녹음하는 정책이 이미 한도 초과를 허용하므로 막을 기준이 없다.
      */
     val admitsNewRecording: Boolean get() = allowanceSamples == null || usedSamples < allowanceSamples
 

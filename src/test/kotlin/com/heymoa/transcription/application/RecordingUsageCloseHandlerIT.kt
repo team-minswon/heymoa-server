@@ -61,7 +61,7 @@ class RecordingUsageCloseHandlerIT(
         val sessionId = startOn(f)
         lifecycle.attach(f.userId, sessionId, null)
         lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
-        // 닫힌 뒤 ACK 된 소리의 행이 늦게 들어왔다. 봉인 전이라 재봉인도 없다
+        // 닫힌 뒤 ACK 된 소리의 행이 늦게 들어왔고, 줄 비우기·대조가 재봉인을 부르기 전에 노트를 지운다
         saveObject(f.note, sessionId, objectSeq = 0, epoch = 1)
         assertThat(used(f)).isEqualTo(0)
 

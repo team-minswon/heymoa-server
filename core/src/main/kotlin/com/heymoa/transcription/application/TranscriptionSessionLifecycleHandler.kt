@@ -278,8 +278,9 @@ class TranscriptionSessionLifecycleHandler(
      * 행 재시도·S3 대조가 모두 봉인 없이 행만 남기는 길이다. 판정(COMPLETE·TRUNCATED)은 안 바꾼다. 늦은 행은 소리를
      * 더할 뿐이고, 브라우저가 stop 을 끝까지 보냈는지는 이 행이 말하지 않는다.
      *
-     * 주인을 안 본다. 닫힌 세션에는 새 부착이 못 붙으므로 에포크로 가릴 경쟁이 없다. 아직 봉인 전이면 할 일이 없다 —
-     * 스트림의 봉인이나 정산이 그때 센다. 앞당기면 분석이 스트림의 마지막 소리를 안 기다린다.
+     * 주인을 안 본다. 닫힌 세션에는 새 부착이 못 붙으므로 에포크로 가릴 경쟁이 없다. 아직 봉인 전이면 봉인은 앞당기지 않는다 —
+     * 스트림의 봉인이나 정산이 그때 센다. 앞당기면 분석이 스트림의 마지막 소리를 안 기다린다. 다만 봉인 없이 닫힌 세션(봉인이 실패한 채
+     * 완료·중단된 세션)은 닫힘이 이미 사용량을 셌으므로, 늦은 행만큼 사용량만 다시 정산한다(봉인값·판정은 그대로).
      */
     @Transactional
     fun resealClosed(sessionId: String, fromSeq: Int, toSeq: Int) {
@@ -287,8 +288,8 @@ class TranscriptionSessionLifecycleHandler(
         if (sessionRepository.isActive(sessionId)) return
         val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, sessionId) ?: return
         val noteId = session.noteId
-        val sealedSamples = session.audioSamples ?: return
         if (!session.status.isTerminal()) return
+        val sealedSamples = session.audioSamples ?: return usageClose.close(session)
         val (audioSamples, objectSpan) =
             AudioObject.measure(audioObjectRepository.findAllBySessionId(sessionId), session.captureOriginSamples)
         val captureSpan = maxOf(audioSamples, objectSpan, session.captureSpanSamples ?: 0)

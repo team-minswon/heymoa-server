@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * 공간의 이번 기간 녹음 사용량 조회(멤버 누구나). 기간은 녹음 시작과 같은 규칙이다 — 유효한 PAID 지급, 없으면 그 달(Asia/Seoul)의 FREE.
+ * 공간의 이번 기간 녹음 사용량 조회(멤버 누구나). 기간은 녹음 시작과 같은 규칙이다 — 유효한 PAID 지급, 없으면 갱신 대기 지급, 없으면 그 달
+ * (Asia/Seoul)의 FREE. 유료 기간의 사용량은 그 결제 기간에 속한 지급들의 잔고 합이다(갱신 대기 중 녹음이 승인 뒤에도 보이게).
  * **아무것도 만들지 않는다** — 아직 녹음이 없어 지급·잔고 행이 없으면 설정의 Free 제공량과 사용 0 으로 답한다.
  */
 @Service
@@ -51,18 +52,23 @@ class GetRecordingUsageService(
             )
         }
         val grant = paid ?: effective.firstOrNull { it.sourceKind == GrantSourceKind.FREE }
-        val period = grant?.id?.let(usage::findPeriodByGrantId)
+        val period = grant?.let { BillingPeriod(it.startsAt, requireNotNull(it.endsAt)) } ?: FreeMonth.of(now).second
         val allowance = if (grant != null) {
             grant.recordingAllowanceSamples()
         } else {
             RecordingSamples.ofMillis(properties.free.recordingAllowanceMinutes * MS_PER_MINUTE)
         }
-        val used = period?.usedSamples ?: 0
+        // 유료 결제 기간은 갱신 대기 지급과 승인 뒤 PAID 지급의 잔고에 나뉘어 쌓인다 — 그 결제 기간의 합을 보인다
+        val used = when {
+            grant == null -> 0
+            grant.sourceKind.paidLike -> usage.sumUsedSamplesOfPaidPeriod(grant.subscriptionId, period)
+            else -> grant.id?.let(usage::findPeriodByGrantId)?.usedSamples ?: 0
+        }
         return RecordingUsageResult(
             workspaceId = workspaceId,
             enforced = true,
             kind = if (grant?.sourceKind?.paidLike == true) UsagePeriodKind.PAID else UsagePeriodKind.FREE,
-            period = grant?.let { BillingPeriod(it.startsAt, requireNotNull(it.endsAt)) } ?: FreeMonth.of(now).second,
+            period = period,
             unlimited = allowance == null,
             allowanceSamples = allowance,
             usedSamples = used,

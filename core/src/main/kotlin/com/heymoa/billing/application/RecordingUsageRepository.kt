@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.UsagePeriod
 import com.heymoa.billing.domain.UsageSession
@@ -18,6 +19,13 @@ interface RecordingUsageRepository {
     fun findPeriodByGrantId(grantId: String): UsagePeriod?
 
     fun findPeriodByIdForUpdate(id: String): UsagePeriod?
+
+    /**
+     * 이 구독의 유료 결제 기간 [period](같은 시작·끝)에 속한 지급(PAID·RENEWAL_PENDING, 상태 무관)들의 기간 잔고 사용 합. 갱신 대기 중 시작한
+     * 녹음은 RENEWAL_PENDING 지급의 잔고에 쌓이고 승인되면 같은 기간의 PAID 지급이 새로 생기므로, 그 결제 기간의 녹음은 두 잔고에 나뉜다.
+     * 조회의 사용량과 운영자가 볼 「그 결제 기간의 녹음 합계」가 같은 값을 쓴다. 잠그지 않는다.
+     */
+    fun sumUsedSamplesOfPaidPeriod(subscriptionId: String, period: BillingPeriod): Long
 
     fun savePeriod(period: UsagePeriod): UsagePeriod
 

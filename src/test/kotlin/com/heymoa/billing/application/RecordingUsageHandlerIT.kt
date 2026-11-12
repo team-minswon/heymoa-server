@@ -6,6 +6,7 @@ import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.domain.UsagePeriodKind
+import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.Note
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.infra.BillingProperties
@@ -21,8 +22,10 @@ import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.fixture.TranscriptAudioObjectStore
+import com.heymoa.transcription.application.SettleTimedOutMeetingAudioHandler
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
+import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
@@ -48,6 +51,9 @@ import java.util.concurrent.TimeUnit
  */
 class RecordingUsageHandlerIT(
     private val usage: RecordingUsagePort,
+    private val settleTimedOut: SettleTimedOutMeetingAudioHandler,
+    private val sessions: TranscriptionSessionRepository,
+    private val notes: NoteRepository,
     private val getRecordingUsage: GetRecordingUsageService,
     private val start: StartTranscriptionSessionService,
     private val lifecycle: TranscriptionSessionLifecycleHandler,
@@ -108,44 +114,120 @@ class RecordingUsageHandlerIT(
     }
 
     /**
-     * **의도된 동작이다.** 시작은 봉인된 사용만 보고 수량을 잡지 않으므로 한도 직전에 동시에 시작한 녹음은 둘 다 통과하고, 끝난 뒤 각자의
-     * 실제 길이가 더해져 제공량을 넘는다. 진행 중 회의를 끝까지 녹음하는 정책이 이미 한도 초과를 허용하므로 막을 기준이 없다(예약 제거).
-     * 정산이 잔고 행을 갱신 중(`FOR NO KEY UPDATE` — UPDATE 가 잡는 잠금)이어도 두 시작이 기다리지 않고 끝나는 것으로 시작이 그 행을
-     * 잠그지 않음도 본다. 시작은 사용 기록 INSERT 의 FK 검사(`FOR KEY SHARE`)만 그 행에 건다.
+     * **의도된 동작이다.** 시작은 끝난(정산된) 녹음만 보고 수량을 잡지 않으므로, 잔여가 남은 동안 시작한 녹음은 진행 중인 다른 녹음이
+     * 있어도 모두 통과하고 끝난 뒤 각자의 실제 길이가 더해져 제공량을 넘는다. 진행 중 회의를 끝까지 녹음하는 정책이 이미 한도 초과를
+     * 허용하므로 막을 기준이 없다(예약 제거). 다음 시작은 정산된 사용이 제공량에 닿은 뒤에야 거절된다.
+     * 첫 시작은 정산이 잔고 행을 갱신 중(`FOR NO KEY UPDATE` — UPDATE 가 잡는 잠금)일 때 해서, 시작이 그 행을 잠그지 않아 정산을
+     * 기다리지 않음도 본다(시작은 사용 기록 INSERT 의 FK 검사 `FOR KEY SHARE` 만 그 행에 건다).
      */
     @Test
-    fun `한도 직전에 다른 노트 둘이 동시에 시작하면 둘 다 통과하고 끝난 뒤 사용량은 둘의 합이다`() {
+    fun `잔여가 남은 동안 시작한 녹음은 모두 통과하고 끝난 녹음만 세어 그 뒤의 시작을 거절한다`() {
         val f = enforcedNote()
         val other = fixtures.note(f.project)
         leaveRemaining(f, TEN_SECONDS)
         val periodId = requireNotNull(usage.prepare(f.workspaceId, clock.instant())).usagePeriodId
-        val pool = Executors.newFixedThreadPool(2)
-
-        val (first, second) = try {
+        val pool = Executors.newSingleThreadExecutor()
+        val first = try {
             requireNotNull(
                 transactionTemplate.execute {
                     jdbcTemplate.queryForList(
                         "select id from billing_usage_periods where id = ? for no key update",
                         periodId,
                     )
-                    listOf(pool.submit<String> { startOn(f) }, pool.submit<String> { startOn(f, other) })
-                        .map { it.get(10, TimeUnit.SECONDS) }
+                    pool.submit<String> { startOn(f) }.get(10, TimeUnit.SECONDS)
                 },
             )
         } finally {
             pool.shutdownNow()
         }
-
         record(f, first, objectSeq = 0)
+
+        // 첫 녹음이 진행 중이라 정산된 사용은 그대로다 — 잔여 10초로 다른 노트도 시작한다
+        val second = startOn(f, other)
         record(f, second, objectSeq = 0, note = other)
         seal(first)
-        seal(second)
         lifecycle.complete(first, 1)
-        lifecycle.complete(second, 1)
 
+        assertThatThrownBy { startOn(f, fixtures.note(f.project)) }
+            .isInstanceOf(RecordingQuotaExceededException::class.java)
+        seal(second)
+        lifecycle.complete(second, 1)
         assertThat(freePeriod(f)).isEqualTo(Usage(used = allowanceOf(f) - TEN_SECONDS + 2 * FIFTY_SECONDS))
         assertThat(countedOf(first)).isEqualTo(FIFTY_SECONDS)
         assertThat(countedOf(second)).isEqualTo(FIFTY_SECONDS)
+    }
+
+    /**
+     * 같은 기간의 서로 다른 노트 둘이 겹쳐 정산해도 서로의 몫을 덮지 않는다. 정산은 기간 잔고를 잠그고 읽어 더하므로 뒤의 정산은 앞의 커밋을
+     * 기다린 뒤 더한다 — 잠금을 빼면 뒤의 정산이 기다리지 않아(줄 서기 확인이 실패하거나) 옛 used 에 더해 한쪽 몫이 사라진다.
+     */
+    @Test
+    fun `같은 기간의 다른 노트 두 정산이 겹쳐도 사용량은 둘의 합이다`() {
+        val f = enforcedNote()
+        val other = fixtures.note(f.project)
+        val first = startOn(f)
+        val second = startOn(f, other)
+        record(f, first, objectSeq = 0)
+        record(f, second, objectSeq = 0, note = other)
+        record(f, second, objectSeq = 1, attach = false, note = other)
+
+        commitBehind(transactionManager, held = { seal(first) }, blocked = { seal(second) })
+
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = 3 * FIFTY_SECONDS))
+    }
+
+    @Test
+    fun `봉인·완료된 세션에 늦은 오디오 행이 들어와 재봉인되면 늘어난 길이만큼 사용량이 는다`() {
+        val f = enforcedNote()
+        val sessionId = startOn(f)
+        record(f, sessionId, objectSeq = 0)
+        seal(sessionId)
+        lifecycle.complete(sessionId, 1)
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS))
+
+        record(f, sessionId, objectSeq = 1, attach = false)
+        lifecycle.resealClosed(sessionId, 500, 999)
+
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS))
+        assertThat(countedOf(sessionId)).isEqualTo(2 * FIFTY_SECONDS)
+    }
+
+    /**
+     * realtime 의 봉인은 실패를 삼키므로 봉인 없이(`audio_samples` NULL) 완료·중단된 세션이 생긴다. 그 세션에 늦게 들어온 행은 봉인을 앞당기지
+     * 않고(분석이 스트림의 마지막 소리를 기다린다) 사용량만 다시 정산한다.
+     */
+    @Test
+    fun `봉인 없이 닫힌 세션에 늦은 오디오 행이 들어와 재봉인되면 봉인값은 그대로 두고 사용량에 센다`() {
+        val f = enforcedNote()
+        val sessionId = startOn(f)
+        lifecycle.attach(f.userId, sessionId, null)
+        lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = 0))
+
+        record(f, sessionId, objectSeq = 0, attach = false)
+        lifecycle.resealClosed(sessionId, 0, 499)
+
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS))
+        assertThat(sessions.findById(sessionId)?.audioSamples).isNull()
+    }
+
+    @Test
+    fun `회의 종료 뒤 스트림 봉인이 끝내 안 와 시간 초과로 정산하면 저장된 오디오를 사용량에 센다`() {
+        val f = enforcedNote()
+        val sessionId = startOn(f)
+        lifecycle.attach(f.userId, sessionId, null)
+        lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.MEETING_ENDED)
+        transactionTemplate.executeWithoutResult {
+            notes.save(requireNotNull(notes.findById(f.noteId)).apply { endMeeting(clock.instant()) })
+        }
+        // 종료 뒤에 행만 들어왔다. 재봉인은 부르지 않는다 — 시간 초과 정산만 센다
+        record(f, sessionId, objectSeq = 0, attach = false)
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = 0))
+
+        settleTimedOut.settle(f.noteId, sessionId, clock.instant().plusSeconds(1))
+
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS))
+        assertThat(countedOf(sessionId)).isEqualTo(FIFTY_SECONDS)
     }
 
     /**
@@ -309,6 +391,34 @@ class RecordingUsageHandlerIT(
         assertThat(count("select count(*) from billing_cycles where kind = 'RENEWAL'")).isEqualTo(1)
         assertThat(pg.approvals).hasSize(2)
         assertThat(rootOf(f).status).isEqualTo(SubscriptionStatus.ACTIVE)
+    }
+
+    /**
+     * 갱신 대기 중 시작한 녹음은 RENEWAL_PENDING 지급의 잔고에 쌓이고, 승인되면 같은 결제 기간의 PAID 지급이 새로 생긴다. 조회는 그 결제 기간
+     * 지급들의 잔고 합을 보이므로 승인 뒤에도 그 녹음이 사라지지 않는다.
+     */
+    @Test
+    fun `갱신 대기 중 녹음한 뒤 갱신이 승인되면 조회의 사용량에 그 녹음이 들어 있다`() {
+        val f = enforcedNote()
+        purchase(f)
+        jdbcTemplate.endPaidPeriod(rootOf(f))
+        val pendingSession = startOn(f)
+        record(f, pendingSession, objectSeq = 0)
+        seal(pendingSession)
+        lifecycle.complete(pendingSession, 1)
+
+        runBillingTick(clock.instant().plusSeconds(1))
+        val paidNote = fixtures.note(f.project)
+        val paidSession = startOn(f, paidNote)
+        record(f, paidSession, objectSeq = 0, note = paidNote)
+        seal(paidSession)
+
+        assertThat(count("select count(*) from billing_entitlement_grants where source_kind = 'PAID'")).isEqualTo(2)
+        assertThat(periodIdOf(paidSession)).isNotEqualTo(periodIdOf(pendingSession))
+        val view = getRecordingUsage(f.workspaceId, f.userId)
+        assertThat(view.kind).isEqualTo(UsagePeriodKind.PAID)
+        assertThat(view.period).isEqualTo(rootOf(f).currentPeriod)
+        assertThat(view.usedSamples).isEqualTo(2 * FIFTY_SECONDS)
     }
 
     @Test
