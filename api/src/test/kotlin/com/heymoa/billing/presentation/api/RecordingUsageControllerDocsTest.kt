@@ -8,6 +8,7 @@ import com.heymoa.billing.application.GetRecordingUsageService
 import com.heymoa.billing.application.dto.RecordingUsageResult
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.domain.UsagePeriodKind
+import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -58,7 +59,7 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.periodKind").value("FREE"))
             .andExpect(jsonPath("$.data.usedMinutes").value(45))
-            .andExpect(jsonPath("$.data.remainingMinutes").value(1_755))
+            .andExpect(jsonPath("$.data.remainingMinutes").value(FREE_MINUTES - 45))
             .andExpect(jsonPath("$.data.recordingInProgress").value(true))
             .andDo(
                 document(
@@ -99,9 +100,9 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
                                     "새 녹음에 쓸 수 있는 잔여(0 이상). 무제한이면 null",
                                     ALLOWANCE - USED,
                                 ),
-                                minutes("allowanceMinutes", "제공량의 분 환산(내림, 표시용)", 1_800),
+                                minutes("allowanceMinutes", "제공량의 분 환산(내림, 표시용)", FREE_MINUTES),
                                 minutes("usedMinutes", "사용량의 분 환산(내림, 표시용)", 45),
-                                minutes("remainingMinutes", "잔여의 분 환산(내림, 표시용)", 1_755),
+                                minutes("remainingMinutes", "잔여의 분 환산(내림, 표시용)", FREE_MINUTES - 45),
                             ).toTypedArray(),
                         ),
                     ),
@@ -151,7 +152,10 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
 
     companion object {
         private const val PER_MINUTE = 16_000L * 60
-        private const val ALLOWANCE = 1_800 * PER_MINUTE
+
+        /** 설정 기본값을 그대로 쓴다 — Free 한도를 바꾸면 예시도 따라온다. */
+        private val FREE_MINUTES = BillingProperties.Free().recordingAllowanceMinutes
+        private val ALLOWANCE = FREE_MINUTES * PER_MINUTE
         private const val USED = 45 * PER_MINUTE
         private val PERIOD_START: Instant = Instant.parse("2026-10-31T15:00:00Z")
         private val PERIOD_END: Instant = Instant.parse("2026-11-30T15:00:00Z")

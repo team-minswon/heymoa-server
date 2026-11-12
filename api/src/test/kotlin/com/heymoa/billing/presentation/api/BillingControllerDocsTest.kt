@@ -535,7 +535,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
                 format = "int64",
             ),
         fieldWithPath("data.product.freeRecordingAllowanceMinutes").description("Free 의 달력월 녹음 제공량(분). 비교표용")
-            .docsField(JsonFieldType.NUMBER, example = 120, format = "int64"),
+            .docsField(JsonFieldType.NUMBER, example = FREE_ALLOWANCE_MINUTES, format = "int64"),
         fieldWithPath("data.product.agreementVersion").description("주문서 동의 문구 버전")
             .docsField(JsonFieldType.STRING, example = AGREEMENT_VERSION),
         testPaymentNoticeField("data.product.testPaymentNotice"),
@@ -972,7 +972,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             amountKrw = PRO_AMOUNT_KRW,
             currency = "KRW",
             recordingAllowanceMinutes = null,
-            freeRecordingAllowanceMinutes = 1_800,
+            freeRecordingAllowanceMinutes = FREE_ALLOWANCE_MINUTES,
             agreementVersion = AGREEMENT_VERSION,
             testPaymentNotice = TestPaymentNotice.SIMULATED_NO_CHARGE,
         ),
@@ -1001,6 +1001,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
     private companion object {
         /** 설정 기본값을 그대로 쓴다 — 가격을 바꾸면 예시도 따라온다. */
         val PRO_AMOUNT_KRW = BillingProperties.Plan().amountKrw
+        val FREE_ALLOWANCE_MINUTES = BillingProperties.Free().recordingAllowanceMinutes
         const val WORKSPACE_BILLING = "/v1/workspaces/{workspaceId}/billing"
         const val CREATE_SETUP_PATH = "/v1/workspaces/{workspaceId}/billing/setups"
         const val COMPLETE_PATH = "/v1/workspaces/{workspaceId}/billing/setups/{setupId}/complete"

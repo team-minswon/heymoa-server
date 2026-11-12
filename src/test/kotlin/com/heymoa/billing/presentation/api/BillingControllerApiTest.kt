@@ -2,6 +2,7 @@ package com.heymoa.billing.presentation.api
 
 import com.heymoa.billing.application.SetupRepository
 import com.heymoa.billing.domain.SetupStatus
+import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
@@ -38,7 +39,10 @@ class BillingControllerApiTest(
             .body("data.entitlement.planCode", equalTo("FREE"))
             .body("data.product.planCode", equalTo("PRO"))
             .body("data.product.recordingAllowanceMinutes", nullValue())
-            .body("data.product.freeRecordingAllowanceMinutes", equalTo(1800))
+            .body(
+                "data.product.freeRecordingAllowanceMinutes",
+                equalTo(BillingProperties.Free().recordingAllowanceMinutes.toInt()),
+            )
             .body("data.detail", nullValue())
     }
 
