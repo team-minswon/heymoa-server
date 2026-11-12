@@ -1,6 +1,9 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.application.exception.BillingStateChangedException
+import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.shared.infra.BillingProperties
+import com.heymoa.support.log.StackLogCapture
 import com.heymoa.support.metrics.MeterCapture
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -78,6 +81,41 @@ class RunBillingTickServiceTest :
                     meters.gauge(BillingMetrics.MANUAL_REVIEW_COUNT, "kind", "refund") shouldBe 0.0
                 }
                 confirmVerified(repository)
+            }
+        }
+
+        describe("항목 처리가 실패하면") {
+            it("예상 못 한 실패는 처음 한 번만 스택을 붙이고 반복과 업무 예외는 이름만 남긴다") {
+                val attempt = mockk<PaymentAttempt> { every { id } returns "A1" }
+                val attempts = mockk<PaymentAttemptRepository> {
+                    every { claimDue(any(), any(), any()) } returns listOf(attempt, attempt)
+                }
+                val refunds = mockk<RefundRepository> { every { claimDue(any(), any(), any()) } returns emptyList() }
+                val charge = mockk<ChargeAttemptHandler>()
+                val tick = RunBillingTickService(
+                    attempts,
+                    charge,
+                    refunds,
+                    mockk(),
+                    BillingProperties(),
+                    BillingWorkerGate(BillingProperties(enforcedWorkspaceIds = setOf("W")), mockk()),
+                    Clock.systemUTC(),
+                )
+
+                StackLogCapture(RunBillingTickService::class).use { log ->
+                    every { charge.charge(any(), any()) } throws IllegalStateException("깨짐")
+                    tick()
+                    tick()
+                    every { charge.charge(any(), any()) } throws BillingStateChangedException()
+                    tick()
+
+                    log.events.map { it.throwableProxy != null } shouldBe
+                        listOf(true, false, false, false, false, false)
+                    log.events.map { it.formattedMessage }.distinct() shouldBe listOf(
+                        "결제 실행 실패: attemptId=A1, exception=IllegalStateException",
+                        "결제 실행 실패: attemptId=A1, exception=BillingStateChangedException",
+                    )
+                }
             }
         }
 

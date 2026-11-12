@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.shared.domain.BaseException
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -26,10 +27,18 @@ class RunBillingTickService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** 마지막으로 스택을 붙인 예상 못 한 실패(예외 이름). 같은 실패가 tick 마다 반복되면 첫 번째만 스택을 붙인다(rule `logging` 폴링). */
+    @Volatile
+    private var lastUnexpected: String? = null
+
+    @Volatile
+    private var unexpectedInTick = false
+
     operator fun invoke(clock: Clock = this.clock): Int {
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "결제 실행 tick 은 트랜잭션 밖에서 불러야 합니다" }
         // 목록도 결제 행도 없으면(운영 기본값) 존재 확인 한 번으로 끝낸다
         if (!gate.isOpen()) return 0
+        unexpectedInTick = false
         val chargeAt = clock.instant()
         val charged = attempts.claimDue(chargeAt, chargeAt + properties.lease, properties.claimBatchSize)
             .count {
@@ -40,6 +49,8 @@ class RunBillingTickService(
             .count {
                 runCatching { refund.cancel(it, clock) }.onFailure { e -> failed("refundId", it.id, e) }.isSuccess
             }
+        // 예상 못 한 실패 없이 지나간 tick 뒤에 다시 나면 새 실패로 보고 스택을 붙인다
+        if (!unexpectedInTick) lastUnexpected = null
         val total = charged + refunded
         if (total > 0) {
             log.info(
@@ -52,6 +63,15 @@ class RunBillingTickService(
     }
 
     // 실패한 건은 리스가 지나면 복구 tick 이 다시 집는다
-    private fun failed(key: String, id: String?, e: Throwable) =
-        log.warn("결제 실행 실패: {}={}, exception={}", key, id, e.javaClass.simpleName)
+    private fun failed(key: String, id: String?, e: Throwable) {
+        val name = e.javaClass.simpleName
+        // 업무 예외는 예상된 실패라 이름만 남긴다. 예상 못 한 실패는 처음 한 번 스택을 붙이고 반복은 이름만 남긴다
+        if (e !is BaseException) unexpectedInTick = true
+        if (e !is BaseException && name != lastUnexpected) {
+            lastUnexpected = name
+            log.warn("결제 실행 실패: {}={}, exception={}", key, id, name, e)
+        } else {
+            log.warn("결제 실행 실패: {}={}, exception={}", key, id, name)
+        }
+    }
 }

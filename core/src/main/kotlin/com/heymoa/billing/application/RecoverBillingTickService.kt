@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.shared.domain.BaseException
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -29,9 +30,17 @@ class RecoverBillingTickService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** 마지막으로 스택을 붙인 예상 못 한 실패(예외 이름). 같은 실패가 tick 마다 반복되면 첫 번째만 스택을 붙인다(rule `logging` 폴링). */
+    @Volatile
+    private var lastUnexpected: String? = null
+
+    @Volatile
+    private var unexpectedInTick = false
+
     operator fun invoke(clock: Clock = this.clock): Int {
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "결제 복구 tick 은 트랜잭션 밖에서 불러야 합니다" }
         if (!gate.isOpen()) return 0
+        unexpectedInTick = false
         val recoverAt = clock.instant()
         val recovered = attempts.claimRecoverable(recoverAt, recoverAt + properties.lease, properties.claimBatchSize)
             .count {
@@ -46,6 +55,8 @@ class RecoverBillingTickService(
         val expired = expireSetups.expire(clock.instant())
         // 이 tick 이 처리한 뒤의 상태를 센다. 밀린 일·수동 확인·불변식 위반이 있으면 ERROR 한 줄(같은 건수는 한 시간에 한 번)
         watch.watch(clock.instant())
+        // 예상 못 한 실패 없이 지나간 tick 뒤에 다시 나면 새 실패로 보고 스택을 붙인다
+        if (!unexpectedInTick) lastUnexpected = null
         val total = recovered + refunded + deleted + expired
         if (total > 0) {
             log.info(
@@ -59,6 +70,15 @@ class RecoverBillingTickService(
         return total
     }
 
-    private fun failed(key: String, id: String?, e: Throwable) =
-        log.warn("결제 복구 실패: {}={}, exception={}", key, id, e.javaClass.simpleName)
+    private fun failed(key: String, id: String?, e: Throwable) {
+        val name = e.javaClass.simpleName
+        // 업무 예외는 예상된 실패라 이름만 남긴다. 예상 못 한 실패는 처음 한 번 스택을 붙이고 반복은 이름만 남긴다
+        if (e !is BaseException) unexpectedInTick = true
+        if (e !is BaseException && name != lastUnexpected) {
+            lastUnexpected = name
+            log.warn("결제 복구 실패: {}={}, exception={}", key, id, name, e)
+        } else {
+            log.warn("결제 복구 실패: {}={}, exception={}", key, id, name)
+        }
+    }
 }
