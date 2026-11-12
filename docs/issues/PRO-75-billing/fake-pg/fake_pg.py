@@ -2,15 +2,15 @@
 """결제 장애 실험용 독립 fake PG 서버 (표준 라이브러리만 사용).
 
 실제 PG 가 아닙니다. 장부(sqlite)는 앱 DB 와 완전히 별개이며 서버 재시작 뒤에도 유지됩니다.
-페이플처럼 굽니다(D04): 멱등키가 없고, 같은 주문번호의 두 번째 승인은 거절 코드로 답하며 원 결과를 주지 않고,
-조회·취소는 주문번호 + 결제일자(KST)가 맞아야 찾습니다. 카드 등록은 브라우저가 결제창에서 카드를 고르면 빌링키를 싣고 복귀 주소로
-POST 하고(서버 교환 단계 없음), 서버는 그 키를 조회(GET /v1/billing/{billingKey})로 확인만 합니다. 같은 카드는 같은 키입니다.
-거래 목록은 날짜(KST) 하나씩, 최신순으로, hasMore·lastKey 로 페이지를 넘깁니다(페이플 거래내역 조회 자리).
+나이스페이처럼 굽니다(APP-1600): 멱등키가 없고, 같은 주문번호의 두 번째 승인은 거절 코드로 답하며 원 결과를 주지 않고,
+조회·취소는 주문번호 + 날짜(KST)가 맞아야 찾습니다. 카드 등록은 서버가 카드 정보로 빌키 발급(POST /v1/billing/issue)을 부르고 발급마다
+새 빌링키를 받습니다(한 카드로 키를 여러 개 만들 수 있다). 카드 번호는 장부에도 로그에도 남기지 않고 끝 4자리만 둡니다.
+정한 시험 카드번호는 발급 거절·승인 거절·승인 응답 없음이고([TEST_CARDS]) 그 밖의 카드는 승인됩니다.
+거래 목록은 날짜(KST) 하나씩, 최신순으로, hasMore·lastKey 로 페이지를 넘깁니다(대사 시험용, 나이스페이 신 API 에는 이 조회가 없다).
 """
 import argparse
 import base64
 import hashlib
-import html
 import json
 import re
 import socket
@@ -25,19 +25,18 @@ from datetime import datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
-# 결제창에서 고르는 카드 종류. regfail 은 등록 자체가 실패해 실패 주소로 돌아간다(빌링키가 생기지 않는다)
-CARD_KINDS = {'approve': '승인되는 카드', 'decline': '거절되는 카드', 'noresponse': '응답 없는 카드',
-              'regfail': '등록 실패 카드'}
-OPS = {'verify', 'charge', 'cancel', 'find', 'transactions'}
+# 시험 카드번호(Luhn 이 맞다). reject 는 발급 자체가 거절된다(빌링키가 생기지 않는다). 나머지는 그 키의 승인 결과다
+TEST_CARDS = {'4000000000000002': 'reject', '4000000000000069': 'decline', '4000000000000077': 'noresponse'}
+OPS = {'issue', 'charge', 'cancel', 'find', 'transactions'}
 MODES = {'DROP_RESPONSE_AFTER_EFFECT', 'FAIL_BEFORE_EFFECT_500', 'TIMEOUT_BEFORE_EFFECT',
          'DELAY_AFTER_EFFECT', 'HOLD_AFTER_EFFECT'}
 HOLD_TIMEOUT_SECONDS = 60
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS billing_keys(
-  merchant_id TEXT, billing_key TEXT, card TEXT, kind TEXT, issuer TEXT,
+  merchant_id TEXT, billing_key TEXT, card_last4 TEXT, kind TEXT, order_id TEXT,
   PRIMARY KEY(merchant_id, billing_key));
 CREATE TABLE IF NOT EXISTS payments(
   merchant_id TEXT, payment_key TEXT, order_id TEXT, order_name TEXT, billing_key TEXT,
@@ -74,12 +73,11 @@ class Dropped(Exception):
 
 
 class Pg:
-    def __init__(self, db_path, merchants, allowed, list_page_size=100):
+    def __init__(self, db_path, merchants, list_page_size=100):
         self.conn = sqlite3.connect(db_path, check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
         self.merchants = merchants  # secret -> merchantId
-        self.allowed = allowed
         self.list_page_size = list_page_size
         self.lock = threading.RLock()  # DB 직렬화(효과를 한 트랜잭션으로)
         self.mem = threading.Lock()  # 장애·barrier·시계 등 메모리 상태
@@ -151,14 +149,6 @@ class Pg:
         with self.tx() as c:
             return fn(c, m, ctx, body, self.now(), self)
 
-    def register_card(self, m, card, kind):
-        """결제창에서 카드를 등록한다. 같은 상점·같은 카드는 같은 빌링키다(페이플). 지웠던 키도 같은 카드로 다시 등록하면 살아난다.
-        카드 종류는 이번 등록의 것으로 바뀐다(한도를 올린 카드처럼 같은 키가 다음엔 승인될 수 있다)."""
-        bk = 'bk_' + hashlib.sha256(('%s:%s' % (m, card)).encode()).hexdigest()[:24]
-        with self.tx() as c:
-            c.execute('INSERT OR REPLACE INTO billing_keys VALUES(?,?,?,?,?)', (m, bk, card, kind, '11'))
-        return bk
-
     def reset(self):
         with self.tx() as c:
             for t in ('billing_keys', 'payments', 'transactions', 'http_log'):
@@ -191,13 +181,18 @@ def add_tx(c, m, p, status, amount, at, reason=None):
               ('txn_' + uuid.uuid4().hex, m, p['payment_key'], p['order_id'], status, amount, at, reason))
 
 
-def op_verify(c, m, ctx, body, now, pg):
-    """등록 확인(페이플 PUSERINFO 자리, 읽기). 아는 키면 그 키와 카드 표시값, 모르면 404."""
-    b = c.execute('SELECT * FROM billing_keys WHERE merchant_id=? AND billing_key=?', (m, ctx['billingKey'])).fetchone()
-    if not b:
-        return err(404, 'NOT_FOUND_BILLING_KEY', '없는 빌링키입니다.')
-    return 200, {'billingKey': b['billing_key'], 'card': {'number': '1234****' + b['card'][-4:].rjust(4, '0'),
-                                                          'issuerCode': b['issuer']}}, False
+def op_issue(c, m, ctx, body, now, pg):
+    """빌키 발급(나이스페이 /v1/subscribe/regist 자리). 카드 정보는 모양만 보고 버린다 — 끝 4자리만 남긴다. 발급마다 새 키다."""
+    card = body.get('cardNo')
+    fields = [card, body.get('expYear'), body.get('expMonth'), body.get('idNo'), body.get('cardPw')]
+    if not all(isinstance(v, str) and v.isdigit() for v in fields) or not isinstance(ctx.get('orderId'), str):
+        return err(400, 'INVALID_REQUEST', 'orderId, cardNo, expYear, expMonth, idNo, cardPw 가 필요합니다.')
+    kind = TEST_CARDS.get(card, 'approve')
+    if kind == 'reject':
+        return err(403, 'REJECT_CARD_PAYMENT', '카드사가 카드 등록을 거절했습니다.')
+    bk = 'bk_' + uuid.uuid4().hex[:24]
+    c.execute('INSERT INTO billing_keys VALUES(?,?,?,?,?)', (m, bk, card[-4:], kind, ctx['orderId']))
+    return 200, {'orderId': ctx['orderId'], 'billingKey': bk, 'cardName': '[시험]'}, False
 
 
 def op_charge(c, m, ctx, body, now, pg):
@@ -208,7 +203,7 @@ def op_charge(c, m, ctx, body, now, pg):
     if (not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0
             or not isinstance(order_id, str) or not order_id or not isinstance(order_name, str)):
         return err(400, 'INVALID_REQUEST', 'amount(양의 정수), orderId, orderName 이 필요합니다.')
-    # 페이플 빌링키는 카드 단위라 고객 번호가 결제의 조건이 아니다(R13 4번 3) — customerKey 를 대조하지 않는다
+    # 빌링키가 카드 정보를 대신한다 — customerKey 를 대조하지 않는다
     if c.execute('SELECT 1 FROM payments WHERE merchant_id=? AND order_id=?', (m, order_id)).fetchone():
         return err(409, 'DUPLICATED_ORDER_ID', '이미 사용된 orderId 입니다.')
     if b['kind'] == 'decline':
@@ -223,7 +218,7 @@ def op_charge(c, m, ctx, body, now, pg):
 
 
 def op_delete_key(c, m, ctx, body, now, pg):
-    """빌링키 삭제(페이플 PUSERDEL 자리, APP-1559). 성공은 빈 본문 200, 이미 없으면 404. 거래 기록(payments·transactions)은 지우지 않는다."""
+    """빌링키 삭제(나이스페이 /v1/subscribe/{bid}/expire 자리, APP-1559). 성공은 빈 본문 200, 이미 없으면 404. 거래 기록(payments·transactions)은 지우지 않는다."""
     n = c.execute('DELETE FROM billing_keys WHERE merchant_id=? AND billing_key=?', (m, ctx['billingKey'])).rowcount
     if not n:
         return err(404, 'NOT_FOUND_BILLING_KEY', '없는 빌링키입니다.')
@@ -236,7 +231,7 @@ def pay_date(ts):
 
 
 def payment_on(c, m, order_id, date):
-    """주문번호 + 결제일자로 찾습니다. 날짜가 다르면 없는 것과 같습니다(페이플 PCHK0002)."""
+    """주문번호 + 결제일자로 찾습니다. 날짜가 다르면 없는 것과 같습니다(나이스페이 orderDate 필수)."""
     p = c.execute('SELECT * FROM payments WHERE merchant_id=? AND order_id=?', (m, order_id)).fetchone()
     return p if p and pay_date(p['approved_at']) == date else None
 
@@ -269,7 +264,7 @@ def do_cancel(c, m, payment_key, reason, now):
 
 def op_cancel(c, m, ctx, body, now, pg):
     """주문번호 + 결제일자 + 금액으로 전액 취소합니다. 멱등키는 없습니다.
-    이미 취소된 주문과 없는 주문은 같은 코드(409 CANCEL_UNAVAILABLE)입니다 — 페이플 PAYC0007 처럼 응답만으로는 둘을 가르지 못합니다."""
+    이미 취소된 주문과 없는 주문은 같은 코드(409 CANCEL_UNAVAILABLE)입니다 — 응답만으로는 둘을 가르지 못합니다(어댑터는 조회로 확정)."""
     date, amount = body.get('payDate'), body.get('cancelAmount')
     if not valid_date(date) or not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
         return err(400, 'INVALID_REQUEST', 'payDate(YYYYMMDD), cancelAmount(양의 정수) 가 필요합니다.')
@@ -283,7 +278,7 @@ def op_cancel(c, m, ctx, body, now, pg):
 
 def op_transactions(c, m, ctx, body, now, pg):
     """한 날짜(KST, YYYYMMDD)의 거래(승인·취소 각각 한 건)를 최신순으로 한 페이지. 다음 페이지는 lastKey 뒤부터이고 hasMore 가 끝을 알린다.
-    페이플 거래내역 조회(날짜 단위·PCD_LASTKEY·PCD_HAS_MORE)의 모양이다. 경로·필드 이름은 이 fake 의 것이다."""
+    대사 시험용 모양이다(나이스페이 신 API 에는 거래 목록 조회가 없다). 경로·필드 이름은 이 fake 의 것이다."""
     q = ctx['query']
     date = q.get('date')
     if not valid_date(date):
@@ -303,7 +298,7 @@ def op_transactions(c, m, ctx, body, now, pg):
 
 
 ROUTES = [
-    ('GET', re.compile(r'^/v1/billing/([^/]+)$'), 'verify', op_verify),
+    ('POST', re.compile(r'^/v1/billing/issue$'), 'issue', op_issue),
     ('POST', re.compile(r'^/v1/billing/([^/]+)$'), 'charge', op_charge),
     ('DELETE', re.compile(r'^/v1/billing/([^/]+)$'), 'delete_key', op_delete_key),
     ('GET', re.compile(r'^/v1/payments/orders/([^/]+)$'), 'find', op_find),
@@ -363,8 +358,6 @@ class Handler(BaseHTTPRequestHandler):
             query = dict(parse_qsl(u.query))
             if u.path.startswith('/_admin/'):
                 self.admin(method, u.path, query)
-            elif u.path.startswith('/authorize'):
-                self.authorize(u.path, query)
             else:
                 self.api(method, u.path, query)
         except Dropped:
@@ -403,9 +396,11 @@ class Handler(BaseHTTPRequestHandler):
         # 멱등키를 받지 않는다(헤더가 와도 무시한다)
         ctx = {'query': query}
         g = unquote(mt.group(1)) if mt.groups() else None
-        if op == 'charge':
+        if op == 'issue':
+            ctx['orderId'] = body.get('orderId')
+        elif op == 'charge':
             ctx.update(billingKey=g, orderId=body.get('orderId'))
-        elif op in ('delete_key', 'verify'):
+        elif op == 'delete_key':
             ctx['billingKey'] = g
         elif path.startswith('/v1/payments/orders/'):
             ctx['orderId'] = g
@@ -433,65 +428,6 @@ class Handler(BaseHTTPRequestHandler):
         elif mode == 'HOLD_AFTER_EFFECT':
             pg.hold(fault['barrier'])
         self.send(status, resp)
-
-    # ---- 카드 인증 페이지 ----
-    def redirect_ok(self, url):
-        return any(url.startswith(p) and (len(url) == len(p) or url[len(p)] in ':/?#') for p in self.pg.allowed)
-
-    @staticmethod
-    def append_query(url, params):
-        u = urlsplit(url)
-        return urlunsplit((u.scheme, u.netloc, u.path, u.query + ('&' if u.query else '') + urlencode(params), u.fragment))
-
-    def post_form(self, url, fields, title):
-        """복귀 주소로 POST 하는 폼을 돌려준다(페이플은 결과를 PCD_RST_URL 로 POST 한다). 브라우저는 스크립트로 바로 보낸다."""
-        self.rec['result'] = 200
-        inputs = ''.join('<input type="hidden" name="%s" value="%s">' % (html.escape(k), html.escape(v))
-                         for k, v in fields.items())
-        page = ('<!doctype html><meta charset="utf-8"><title>%s</title>'
-                '<form id="r" method="post" action="%s">%s<button>계속</button></form>'
-                '<script>document.getElementById("r").submit()</script>' % (title, html.escape(url), inputs)).encode()
-        self.send_response(200)
-        self.send_header('Content-Type', 'text/html; charset=utf-8')
-        self.send_header('Content-Length', str(len(page)))
-        self.end_headers()
-        self.wfile.write(page)
-
-    def authorize(self, path, q):
-        self.rec['op'] = 'authorize'
-        ok, fail = q.get('successUrl', ''), q.get('failUrl', '')
-        if not self.redirect_ok(ok) or not self.redirect_ok(fail) or not q.get('customerKey'):
-            return self.send(400, {'code': 'INVALID_REDIRECT_URL', 'message': '허용되지 않은 URL 이거나 customerKey 가 없습니다.'})
-        if path == '/authorize/choose':
-            kind = q.get('kind')
-            if kind == 'cancel':
-                return self.post_form(fail, {'code': 'PAY_PROCESS_CANCELED', 'message': '사용자가 취소했습니다.'}, '취소')
-            if kind == 'regfail':
-                return self.post_form(fail, {'code': 'INVALID_CARD_COMPANY', 'message': '카드 등록이 거절되었습니다.'}, '실패')
-            if kind not in CARD_KINDS:
-                return self.send(400, {'code': 'INVALID_REQUEST', 'message': '알 수 없는 kind 입니다.'})
-            # 결제창은 인증 헤더 없이 열린다. 상점은 merchant 로 고르고, 상점이 하나면 그 상점이다
-            m = q.get('merchant') or (next(iter(self.pg.merchants.values())) if len(self.pg.merchants) == 1 else None)
-            if m not in self.pg.merchants.values():
-                return self.send(400, {'code': 'INVALID_REQUEST', 'message': 'merchant 를 확인하세요.'})
-            # 같은 카드(card)는 같은 빌링키다. 주지 않으면 처음 보는 카드다
-            bk = self.pg.register_card(m, q.get('card') or 'card-' + uuid.uuid4().hex, kind)
-            self.rec['billingKey'] = h8(bk)
-            return self.post_form(ok, {'billingKey': bk, 'customerKey': q['customerKey']}, '등록 완료')
-        if path != '/authorize':
-            return self.send(404, {'code': 'NOT_FOUND', 'message': '없는 경로입니다.'})
-        base = {k: q[k] for k in ('customerKey', 'successUrl', 'failUrl')}
-        labels = list(CARD_KINDS.items()) + [('cancel', '취소')]
-        links = ''.join('<p><a href="/authorize/choose?%s">%s</a></p>' % (html.escape(urlencode(dict(base, kind=k))), t)
-                        for k, t in labels)
-        page = ('<!doctype html><meta charset="utf-8"><title>fake PG 카드 등록</title>'
-                '<h1>fake PG 카드 등록 (실험용)</h1>' + links).encode()
-        self.rec['result'] = 200
-        self.send_response(200)
-        self.send_header('Content-Type', 'text/html; charset=utf-8')
-        self.send_header('Content-Length', str(len(page)))
-        self.end_headers()
-        self.wfile.write(page)
 
     # ---- 장애 주입·관측 ----
     def admin(self, method, path, q):
@@ -576,7 +512,7 @@ class Handler(BaseHTTPRequestHandler):
         pg = self.pg
         mw, ma = ('merchant_id=?', [mid]) if mid else ('1=1', [])
         ow, oa = ('AND order_id=?', [order_id]) if order_id else ('', [])
-        http = {op: 0 for op in ('verify', 'charge', 'cancel', 'find', 'transactions')}
+        http = {op: 0 for op in ('issue', 'charge', 'cancel', 'find', 'transactions')}
         for r in pg.q('SELECT op, COUNT(*) FROM http_log WHERE %s %s GROUP BY op' % (mw, ow), ma + oa):
             http[r[0]] = r[1]
         count = lambda t, st: pg.q('SELECT COUNT(*) FROM transactions WHERE %s %s AND status=?' % (mw, ow), ma + oa + [st])[0][0]
@@ -602,11 +538,10 @@ def main():
     ap.add_argument('--port', type=int, default=18080)
     ap.add_argument('--db', default='./fake-pg.sqlite3')
     ap.add_argument('--merchant', action='append', help='SECRET=MERCHANT_ID (반복 가능)')
-    ap.add_argument('--allowed-redirect-prefix', action='append', dest='allowed')
     ap.add_argument('--list-page-size', type=int, default=100, help='거래 목록 한 페이지의 건수')
     a = ap.parse_args()
     merchants = dict(x.split('=', 1) for x in (a.merchant or ['test_sk_fake_a=FAKE_MID_A']))
-    Handler.pg = Pg(a.db, merchants, a.allowed or ['http://localhost'], max(1, a.list_page_size))
+    Handler.pg = Pg(a.db, merchants, max(1, a.list_page_size))
     srv = Server((a.host, a.port), Handler)
     print(json.dumps({'event': 'listening', 'host': a.host, 'port': a.port, 'merchants': sorted(merchants.values())}), flush=True)
     try:

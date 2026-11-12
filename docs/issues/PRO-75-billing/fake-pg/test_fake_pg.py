@@ -1,11 +1,10 @@
 """fake_pg.py 검증: 서버를 임시 포트·임시 DB 의 별도 프로세스로 띄워 실제 HTTP 로 확인합니다."""
 import base64
-import html
-import http.client
 import json
 import os
 import re
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -16,7 +15,6 @@ import urllib.error
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SK_A, SK_B = 'sk_a', 'sk_b'
@@ -86,24 +84,19 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.srv.call('POST', '/_admin/reset', {})
 
-    def choose(self, kind='approve', card=None, merchant=MID_A, customer='cust1'):
-        """결제창에서 카드를 고른다. (상태, 폼 action, 폼 값) — 복귀는 POST 폼이다."""
-        q = {'customerKey': customer, 'successUrl': 'http://localhost:3000/ok?setupId=s1&state=x',
-             'failUrl': 'http://localhost:3000/fail', 'kind': kind, 'merchant': merchant}
-        if card:
-            q['card'] = card
-        c = http.client.HTTPConnection('127.0.0.1', self.srv.port, timeout=5)
-        c.request('GET', '/authorize/choose?' + urlencode(q))
-        r = c.getresponse()
-        page = r.read().decode()
-        action = re.search(r'action="([^"]*)"', page)
-        fields = dict(re.findall(r'name="([^"]*)" value="([^"]*)"', page))
-        return r.status, html.unescape(action.group(1)) if action else None, fields
+    CARDS = {'approve': '4111111111111111', 'decline': '4000000000000069', 'noresponse': '4000000000000077',
+             'reject': '4000000000000002'}
 
-    def card(self, kind='approve', sk=SK_A, card=None):
-        st, _, fields = self.choose(kind, card, MID_A if sk == SK_A else MID_B)
+    def issue(self, kind='approve', sk=SK_A, order=None):
+        """빌키 발급. (상태, 본문)."""
+        return self.srv.call('POST', '/v1/billing/issue', {
+            'orderId': order or 's-' + uid(), 'cardNo': self.CARDS[kind], 'expYear': '30', 'expMonth': '12',
+            'idNo': '800101', 'cardPw': '12'}, sk=sk)
+
+    def card(self, kind='approve', sk=SK_A):
+        st, body = self.issue(kind, sk)
         self.assertEqual(st, 200)
-        return fields['billingKey']
+        return body['billingKey']
 
     def charge(self, bk, order, idem=None, amount=1000, customer='cust1', sk=SK_A, timeout=10):
         return self.srv.call('POST', '/v1/billing/' + bk, {'customerKey': customer, 'amount': amount, 'orderId': order,
@@ -202,9 +195,7 @@ class PgTest(Base):
         st, b = self.charge(bk, 'o-' + uid())
         self.assertEqual((st, b['code']), (403, 'REJECT_CARD_PAYMENT'))
         self.assertEqual(self.ledger()['effects']['approvals'], 0)
-        st, action, fields = self.choose('regfail')
-        self.assertEqual((st, action, fields), (200, 'http://localhost:3000/fail',
-                                                {'code': 'INVALID_CARD_COMPANY', 'message': '카드 등록이 거절되었습니다.'}))
+        self.assertEqual(self.issue('reject')[1]['code'], 'REJECT_CARD_PAYMENT')  # 발급 거절은 빌링키를 만들지 않는다
         self.assertEqual(self.ledger()['effects']['billingKeys'], 1)
 
     def test_06_noresponse_card(self):
@@ -232,26 +223,26 @@ class PgTest(Base):
         self.assertEqual(self.charge(bk, order)[1]['code'], 'DUPLICATED_ORDER_ID')  # 주문번호 장부도 유지
         self.assertEqual(self.ledger()['effects']['approvals'], 1)
 
-    def test_14_same_card_same_key_and_verify(self):
-        a = self.card(card='4330-1111')
-        b = self.card(card='4330-1111')
-        self.assertEqual(a, b)
-        self.assertNotEqual(a, self.card(card='4330-2222'))
-        self.assertNotEqual(a, self.card(card='4330-1111', sk=SK_B))  # 상점이 다르면 다른 키
-        st, v = self.srv.call('GET', '/v1/billing/' + a, sk=SK_A)
-        self.assertEqual((st, v['billingKey'], v['card']['number']), (200, a, '1234****1111'))
-        self.assertEqual(self.srv.call('GET', '/v1/billing/' + a, sk=SK_B)[1]['code'], 'NOT_FOUND_BILLING_KEY')
-        self.assertEqual(self.srv.call('GET', '/v1/billing/bk_nope', sk=SK_A)[0], 404)
-        # 지운 키도 같은 카드로 다시 등록하면 같은 키로 살아나고, 카드 종류는 이번 등록의 것이다
-        self.assertEqual(self.srv.call('DELETE', '/v1/billing/' + a, sk=SK_A)[0], 200)
-        self.assertEqual(self.srv.call('GET', '/v1/billing/' + a, sk=SK_A)[0], 404)
-        self.assertEqual(self.card('decline', card='4330-1111'), a)
-        self.assertEqual(self.charge(a, 'o-' + uid())[1]['code'], 'REJECT_CARD_PAYMENT')
-        self.assertEqual(self.card('approve', card='4330-1111'), a)
-        self.assertEqual(self.charge(a, 'o-' + uid())[0], 200)
+    def test_14_issue_new_key_each_time_and_keeps_no_card_number(self):
+        a, b = self.card(), self.card()
+        self.assertNotEqual(a, b)  # 한 카드로 빌키를 여러 개 만들 수 있다
+        st, body = self.issue('reject')
+        self.assertEqual((st, body['code']), (403, 'REJECT_CARD_PAYMENT'))
+        self.assertEqual(self.ledger()['effects']['billingKeys'], 2)
+        self.assertEqual(self.ledger()['httpRequests']['issue'], 3)
+        self.assertEqual(self.issue(order=None, sk='sk_unknown')[0], 401)
+        st, body = self.srv.call('POST', '/v1/billing/issue', {'orderId': 'x', 'cardNo': '4111'}, sk=SK_A)
+        self.assertEqual((st, body['code']), (400, 'INVALID_REQUEST'))
+        # 발급 응답 유실: 키는 생기고 응답을 잃는다
+        self.fault(op='issue', mode='DROP_RESPONSE_AFTER_EFFECT', match={'orderId': 's-lost'})
+        with self.assertRaises(Exception):
+            self.issue(order='s-lost')
+        self.assertEqual(self.ledger()['effects']['billingKeys'], 3)
+        with sqlite3.connect(self.srv.db) as c:
+            rows = c.execute('SELECT * FROM billing_keys').fetchall()
+        self.assertFalse(any(self.CARDS['approve'] in str(r) for r in rows))
         # 멱등키 헤더는 무시한다
         self.assertEqual(self.charge(a, 'o-' + uid(), idem='k-' + uid())[0], 200)
-        self.assertEqual(self.ledger()['httpRequests']['verify'], 3)  # 상점 B 의 조회는 B 장부에 센다
 
     def test_09_hold_barrier(self):
         bk, order = self.card(), 'o-' + uid()
@@ -286,6 +277,7 @@ class PgTest(Base):
         bk = self.card()
         pays = [self.charge(bk, 'o-' + uid())[1] for _ in range(3)]
         today = kst_date(pays[0]['approvedAt'])
+        time.sleep(0.01)  # 취소가 마지막 승인과 같은 밀리초에 찍히면 최신순이 거래 키 순으로 갈린다
         st, c = self.srv.call('POST', '/_admin/external-cancel',
                               {'merchantId': MID_A, 'paymentKey': pays[0]['paymentKey'], 'reason': 'admin'})
         self.assertEqual((st, c['status']), (200, 'CANCELED'))
@@ -328,36 +320,6 @@ class PgTest(Base):
         self.assertEqual(self.find(order, day, sk='sk_unknown')[0], 401)
         self.assertEqual(self.find(order, day)[1]['status'], 'DONE')
         self.assertEqual(self.pages(day, sk=SK_B), ([], 1))
-
-    def test_12_authorize_page(self):
-        ok, fail = 'http://localhost:3000/ok?a=1', 'http://localhost:3000/fail'
-        qs = 'customerKey=c1&successUrl=%s&failUrl=%s' % (ok.replace('?', '%3F').replace('=', '%3D'), fail)
-
-        def get(path):
-            c = http.client.HTTPConnection('127.0.0.1', self.srv.port, timeout=5)
-            c.request('GET', path)
-            r = c.getresponse()
-            return r.status, r.read().decode()
-
-        st, page = get('/authorize?' + qs)
-        self.assertEqual(st, 200)
-        self.assertIn('승인되는 카드', page)
-        st, page = get('/authorize/choose?kind=approve&merchant=%s&%s' % (MID_A, qs))
-        self.assertEqual(st, 200)
-        self.assertIn('method="post"', page)
-        self.assertIn('action="%s"' % html.escape(ok), page)
-        fields = dict(re.findall(r'name="([^"]*)" value="([^"]*)"', page))
-        self.assertEqual(set(fields), {'billingKey', 'customerKey'})
-        self.assertEqual(fields['customerKey'], 'c1')
-        self.assertEqual(self.srv.call('GET', '/v1/billing/' + fields['billingKey'], sk=SK_A)[0], 200)
-        st, page = get('/authorize/choose?kind=cancel&' + qs)
-        self.assertEqual(st, 200)
-        self.assertIn('name="code" value="PAY_PROCESS_CANCELED"', page)
-        self.assertIn('action="%s"' % fail, page)
-        # 상점이 둘이면 merchant 를 골라야 한다
-        self.assertEqual(get('/authorize/choose?kind=approve&' + qs)[0], 400)
-        for bad in ('http://evil.example.com/x', 'http://localhost.evil.com/x'):
-            self.assertEqual(get('/authorize?customerKey=c1&successUrl=%s&failUrl=%s' % (bad, fail))[0], 400)
 
 
 if __name__ == '__main__':
