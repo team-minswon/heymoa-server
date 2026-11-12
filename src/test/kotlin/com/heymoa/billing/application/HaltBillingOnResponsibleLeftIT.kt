@@ -165,15 +165,51 @@ class HaltBillingOnResponsibleLeftIT(
     }
 
     @Test
-    fun `결제자가 아닌 등록자만 나가 청구가 멈추면 알리지 않는다`() {
+    fun `결제자가 아닌 등록자만 나가면 청구는 그대로이고 그 등록만 닫히며 알리지 않는다`() {
         val team = scenario.team(admins = 2)
-        purchased(team)
-        scenario.create(team, userId = team.adminIds[1], purpose = SetupPurpose.REPLACE)
+        val before = purchased(team)
+        val replace = scenario.create(team, userId = team.adminIds[1], purpose = SetupPurpose.REPLACE)
 
         leaveWorkspaceService(team.workspaceId, team.adminIds[1], team.name)
 
-        assertThat(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).cancelAtPeriodEnd).isTrue()
+        val after = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+        assertThat(after.cancelAtPeriodEnd).isFalse()
+        assertThat(after.chargeGeneration).isEqualTo(before.chargeGeneration)
+        val setup = requireNotNull(setups.findById(replace.setupId))
+        assertThat(setup.status).isEqualTo(SetupStatus.CANCELED)
+        assertThat(setup.failureCode).isEqualTo(HaltBillingOnResponsibleLeft.RESPONSIBLE_LEFT)
         assertThat(stoppedNotified()).isEmpty()
+    }
+
+    /**
+     * 카드 교체 발급이 PG 에 가 있는 동안 그 등록자만 나갔다. 청구는 결제자 카드로 그대로 이어지고, 발급된 새 카드는 떠난 사람의 것이라
+     * ACTIVE 로 두지 않고 빌링키 삭제를 예약한다 — 떠난 사람의 카드로 청구되지 않는다.
+     */
+    @Test
+    fun `발급 중에 등록자만 나가면 청구는 그대로이고 발급된 카드는 쓰지 않고 지운다`() {
+        val team = scenario.team(admins = 2)
+        val before = purchased(team)
+        val payerMethod = requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(before.id)))
+        val replace = scenario.create(team, userId = team.adminIds[1], purpose = SetupPurpose.REPLACE)
+        pg.nextIssue(ScriptedBillingProvider.Issue.HOLD)
+        val submitted = CompletableFuture.supplyAsync { scenario.submit(team, replace.setupId, team.adminIds[1]) }
+        pg.awaitHeld()
+
+        leaveWorkspaceService(team.workspaceId, team.adminIds[1], team.name)
+        pg.release()
+        submitted.get(10, TimeUnit.SECONDS)
+
+        val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+        assertThat(root.cancelAtPeriodEnd).isFalse()
+        assertThat(root.chargeGeneration).isEqualTo(before.chargeGeneration)
+        assertThat(
+            requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(root.id))).id,
+        ).isEqualTo(payerMethod.id)
+        val setup = requireNotNull(setups.findById(replace.setupId))
+        assertThat(setup.status).isEqualTo(SetupStatus.ISSUED)
+        val leftCard = requireNotNull(methods.findById(requireNotNull(setup.issuedMethodId)))
+        assertThat(leftCard.payerUserId).isEqualTo(team.adminIds[1])
+        assertThat(leftCard.keyDeletionRequestedAt).isNotNull()
     }
 
     /** 남은 ADMIN 이 카드를 다시 등록하면 결제자가 되고 재개할 수 있다. 그 뒤 다시 멈추면 새 중단이라 한 건 더 간다. */

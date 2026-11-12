@@ -12,6 +12,7 @@ import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.infra.BillingProperties
+import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
@@ -25,8 +26,9 @@ import java.time.Instant
  * - Rejected: ISSUE_REJECTED(정제한 코드). 사용자는 새 등록부터 한다
  * - Unknown: ISSUE_UNKNOWN 으로 닫는다. 다시 보내지 않는다 — 카드 정보를 보관하지 않아 재전송할 수 없고 발급된 빌키를 다시 읽을 길이 없다
  * - 선점한 setup 이 그 사이 닫혔으면(리스가 지나 복구가 ISSUE_UNKNOWN 으로 닫음) 무효과로 끝낸다
- * - 등록을 연 뒤 청구가 멈췄거나(세대가 바뀜·새 권한 금지) 교체할 구독이 더는 유료가 아니면 setup 은 ISSUED 로 남기되 새 수단을 ACTIVE 로
- *   두지 않고(옛 수단도 그대로) **같은 TX 에서** 그 수단의 빌링키 삭제 의도를 남긴다. 첫 승인도 만들지 않는다
+ * - 등록을 연 뒤 청구가 멈췄거나(세대가 바뀜·새 권한 금지) 교체할 구독이 더는 유료가 아니거나 등록자가 그 공간의 ADMIN 이 아니게 됐으면
+ *   setup 은 ISSUED 로 남기되 새 수단을 ACTIVE 로 두지 않고(옛 수단도 그대로) **같은 TX 에서** 그 수단의 빌링키 삭제 의도를 남긴다.
+ *   첫 승인도 만들지 않는다
  */
 @Component
 class ApplyIssueResultHandler(
@@ -37,6 +39,7 @@ class ApplyIssueResultHandler(
     private val methods: PaymentMethodRepository,
     private val attempts: PaymentAttemptRepository,
     private val secrets: BillingSecretPort,
+    private val access: WorkspaceAccessHandler,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -76,9 +79,12 @@ class ApplyIssueResultHandler(
         now: Instant,
     ) {
         val contract = requireNotNull(contracts.findById(setup.contractId))
-        // 등록을 연 뒤 청구가 멈췄거나(이탈·강등·공간 삭제) 교체할 구독이 끝났다. 확인은 사실이니 남기되 쓰지 않고 지운다
+        // 등록을 연 뒤 청구가 멈췄거나(결제자 이탈·강등·공간 삭제) 교체할 구독이 끝났거나 등록자가 더는 ADMIN 이 아니다(떠난 사람의 카드로
+        // 청구하지 않는다). 확인은 사실이니 남기되 쓰지 않고 지운다. 등록자 이탈은 root 를 잠그지 않을 수 있어 잠근 뒤 멤버십을 다시 읽는다 —
+        // 이탈이 이 TX 뒤에 커밋되면 이탈 리스너가 root 잠금 뒤 새 ACTIVE 수단의 결제자로 보고 청구를 멈춘다
         val stale = root.haltedSince(setup.chargeGenerationSnapshot) ||
-            (setup.purpose == SetupPurpose.REPLACE && root.status != SubscriptionStatus.ACTIVE)
+            (setup.purpose == SetupPurpose.REPLACE && root.status != SubscriptionStatus.ACTIVE) ||
+            !access.isAdmin(root.workspaceId, setup.actorUserId)
         val method = if (stale) {
             methods.save(candidateOf(contract, setup, billingKey, maskedCard, now).apply { requestKeyDeletion(now) })
         } else {
