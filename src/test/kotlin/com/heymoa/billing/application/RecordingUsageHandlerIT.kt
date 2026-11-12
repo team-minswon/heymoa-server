@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.application.dto.RequestOperatorRefundCommand
 import com.heymoa.billing.application.exception.RecordingQuotaExceededException
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
@@ -9,6 +10,7 @@ import com.heymoa.note.domain.Note
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.billing.BillingOperators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.ScriptedBillingProvider
@@ -57,6 +59,8 @@ class RecordingUsageHandlerIT(
     private val runBillingRenewalTick: RunBillingRenewalTickService,
     private val subscriptions: SubscriptionRepository,
     private val properties: BillingProperties,
+    private val requestOperatorRefund: RequestOperatorRefundService,
+    private val operators: BillingOperators,
     private val pg: ScriptedBillingProvider,
     private val transactionTemplate: TransactionTemplate,
     private val transactionManager: PlatformTransactionManager,
@@ -350,6 +354,39 @@ class RecordingUsageHandlerIT(
         assertThat(sourceKindOfPeriod(late.usagePeriodId)).isEqualTo("FREE")
         assertThat(sourceKindOfPeriod(inGap.usagePeriodId)).isEqualTo("RENEWAL_PENDING")
         assertThat(count("select count(*) from billing_cycles where kind = 'RENEWAL'")).isEqualTo(1)
+    }
+
+    /**
+     * V04 26번. 같은 달에 Free 한도를 먼저 다 쓰고 구매한 뒤 운영자 환불로 Free 로 돌아가면, 그 달 Free 기간의 사용량은 구매 전 그대로이고 새
+     * 녹음은 거절된다(유료 중 사용분은 Free 에 없다). 기간 끝 종료로 돌아가는 경우는 「해지 예약한 구독은 기간 끝에 바로 Free…」가 같은 달로 본다.
+     */
+    @Test
+    fun `Free 한도를 다 쓴 달에 구매한 뒤 환불되면 그 달 Free 사용량이 그대로이고 새 녹음을 거절한다`() {
+        val f = enforcedNote()
+        leaveRemaining(f, 0)
+        val before = freePeriod(f)
+        purchase(f)
+        val paidSession = startOn(f)
+        record(f, paidSession, objectSeq = 0)
+        seal(paidSession)
+        lifecycle.complete(paidSession, 1)
+        operators.allow(f.userId)
+        val paymentId = requireNotNull(
+            jdbcTemplate.queryForObject(
+                "select id from billing_payment_attempts where status = 'SUCCEEDED'",
+                String::class.java,
+            ),
+        )
+
+        requestOperatorRefund(RequestOperatorRefundCommand(f.userId, paymentId, "문의 환불", "refund-1"))
+        runBillingTick(clock.instant().plusSeconds(1))
+
+        assertThat(rootOf(f).closedReason).isEqualTo(SubscriptionClosedReason.REFUNDED)
+        assertThat(freePeriod(f)).isEqualTo(before)
+        assertThat(before.used).isEqualTo(allowanceOf(f))
+        assertThat(paidPeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS, unlimited = true))
+        assertThatThrownBy { startOn(f, fixtures.note(f.project)) }
+            .isInstanceOf(RecordingQuotaExceededException::class.java)
     }
 
     @Test
