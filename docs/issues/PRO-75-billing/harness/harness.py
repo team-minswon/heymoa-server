@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""결제 「결과 불명 복구」·거래 대사 재현 하네스 (PRO-75, APP-1557·APP-1561). Python 3 표준 라이브러리만 씁니다.
+"""결제 「결과 불명 복구」·거래 대사·카드 등록 재현 하네스 (PRO-75, APP-1557·APP-1561·APP-1585). Python 3 표준 라이브러리만 씁니다.
 
 실행마다 전용 Postgres·Valkey 컨테이너, 독립 fake PG(sqlite), 앱 child JVM(bootJar)을 새로 띄우고 끝나면 모두 지웁니다.
 앱은 SIGKILL 로 죽였다 다시 띄울 수 있습니다. 결과는 evidence/<runId>/manifest.json 과 정제한 로그 요약으로 남깁니다.
@@ -46,7 +46,7 @@ AGREEMENT_VERSION = 'BILLING_TEST_V1'
 WORKSPACE_NAME = '결제하네스'
 CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 KST = timezone(timedelta(hours=9))
-SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'R1', 'R2', 'G1', 'G2', 'C1']
+SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'R1', 'R2', 'G1', 'G2', 'C1', 'K1', 'K2']
 # 앱이 스스로 거래를 수집하게 하는 짧은 간격(운영 기본은 하루, 첫 회 5분 뒤). 분류·적용 tick 도 짧게 둔다
 COLLECT_ARGS = ['--billing.collection.interval=PT1S', '--billing.collection.initial-delay=PT1S',
                 '--billing.collection.apply-interval=PT1S']
@@ -74,6 +74,27 @@ def access_token(user_id):
     body = b64(json.dumps({'sub': user_id, 'token_type': 'access', 'iat': now, 'exp': now + 3600}).encode())
     sig = b64(hmac.new(ACCESS_TOKEN_SECRET.encode(), f'{head}.{body}'.encode(), hashlib.sha256).digest())
     return f'{head}.{body}.{sig}'
+
+
+def form_page(url):
+    """fake 결제창이 돌려준 자동 제출 폼에서 (상태, action, 값) 을 읽습니다."""
+    with OPENER.open(urllib.request.Request(url), timeout=30) as r:
+        page = r.read().decode()
+        action = re.search(r'action="([^"]*)"', page)
+        fields = dict(re.findall(r'name="([^"]*)" value="([^"]*)"', page))
+        unescape = __import__('html').unescape
+        return r.status, unescape(action.group(1)) if action else None, {k: unescape(v) for k, v in fields.items()}
+
+
+def post_form(url, fields):
+    """브라우저처럼 폼을 POST 합니다(페이플은 결과를 PCD_RST_URL 로 POST 한다). 상태 코드를 돌려줍니다."""
+    req = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode(), method='POST')
+    req.add_header('Content-Type', 'application/x-www-form-urlencoded')
+    try:
+        with OPENER.open(req, timeout=30) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -121,8 +142,9 @@ class Run:
         self.app = None
         self.app_starts = 0
         self.workspace_id = tsid()
+        self.other_workspace_id = tsid()  # K2 의 두 번째 공간(같은 카드를 등록한다)
         self.users = {'admin': tsid(), 'admin2': tsid()}
-        self.secrets = set()  # 로그에 있으면 안 되는 값(state·authKey·billingKey·시크릿)
+        self.secrets = set()  # 로그에 있으면 안 되는 값(state·billingKey·시크릿)
         self.timeline = []
         self.app_args = []
 
@@ -173,7 +195,7 @@ class Run:
             'REDIS_PORT': str(self.valkey_port),
             'AWS_SQS_LISTENER_ENABLED': 'false',
             'BILLING_FAKE_ENABLED': 'true',
-            'BILLING_ENFORCED_WORKSPACE_IDS': self.workspace_id,
+            'BILLING_ENFORCED_WORKSPACE_IDS': f'{self.workspace_id},{self.other_workspace_id}',
             'BILLING_FAKE_BASE_URL': f'http://localhost:{self.fake_port}',
         })
         log = open(self.tmp / f'app-{self.app_starts}.log', 'ab')
@@ -244,11 +266,12 @@ class Run:
             stmts.append(
                 "INSERT INTO users (id, email, name, created_at, updated_at) "
                 f"VALUES ('{uid}', 'harness-{i}-{uid.lower()}@example.test', '하네스{i}', now(), now())")
-        stmts.append(f"INSERT INTO workspaces (id, name, created_at, updated_at) "
-                     f"VALUES ('{self.workspace_id}', '{WORKSPACE_NAME}', now(), now())")
-        for uid in self.users.values():
-            stmts.append("INSERT INTO workspace_members (id, workspace_id, user_id, role, created_at, updated_at) "
-                         f"VALUES ('{tsid()}', '{self.workspace_id}', '{uid}', 'ADMIN', now(), now())")
+        for ws in (self.workspace_id, self.other_workspace_id):
+            stmts.append(f"INSERT INTO workspaces (id, name, created_at, updated_at) "
+                         f"VALUES ('{ws}', '{WORKSPACE_NAME}', now(), now())")
+            for uid in self.users.values():
+                stmts.append("INSERT INTO workspace_members (id, workspace_id, user_id, role, created_at, updated_at) "
+                             f"VALUES ('{tsid()}', '{ws}', '{uid}', 'ADMIN', now(), now())")
         self.sql('; '.join(stmts))
         self.cookies = {k: access_token(v) for k, v in self.users.items()}
 
@@ -256,13 +279,14 @@ class Run:
     def api(self, method, path, body=None, who='admin'):
         return http(method, f'http://localhost:{self.app_port}{path}', body, self.cookies[who])
 
-    def create_setup(self, request_key=None, who='admin'):
-        return self.api('POST', f'/v1/workspaces/{self.workspace_id}/billing/setups', {
+    def create_setup(self, request_key=None, who='admin', workspace_id=None):
+        return self.api('POST', f'/v1/workspaces/{workspace_id or self.workspace_id}/billing/setups', {
             'purpose': 'PURCHASE', 'expectedProductVersion': PRODUCT_VERSION, 'agreementVersion': AGREEMENT_VERSION,
             'requestKey': request_key or str(uuid.uuid4())}, who)
 
-    def authorize(self, created):
-        """fake 인증 페이지의 「승인되는 카드」를 고르고 그 302 를 앱 callback 으로 따라갑니다(앱의 303 은 따라가지 않음)."""
+    def authorize(self, created, kind='approve', card=None):
+        """fake 결제창에서 카드를 고르고, 결제창이 돌려준 POST 폼(빌링키를 실은 복귀)을 앱 callback 으로 보냅니다(앱의 303 은 따라가지
+        않음). [card] 가 같으면 같은 카드라 fake 가 같은 빌링키를 준다."""
         redirect = created['data']['registration']['redirectUrl']
         query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(redirect).query))
         self.secrets.update(v for k, v in query.items() if k in ('state',) and v)
@@ -270,24 +294,24 @@ class Run:
             for k, v in urllib.parse.parse_qsl(urllib.parse.urlsplit(url or '').query):
                 if k == 'state':
                     self.secrets.add(v)
-        status, headers, _ = self.fake_admin('GET', '/authorize/choose?' + urllib.parse.urlencode({**query, 'kind': 'approve'}))
-        assert status == 302, status
-        callback = headers['Location']
-        for k, v in urllib.parse.parse_qsl(urllib.parse.urlsplit(callback).query):
-            if k == 'authKey':
-                self.secrets.add(v)
-        status, headers, _ = http('GET', callback)
+        choose = {**query, 'kind': kind, **({'card': card} if card else {})}
+        status, action, fields = form_page(f'http://localhost:{self.fake_port}/authorize/choose?' + urllib.parse.urlencode(choose))
+        assert status == 200 and action, status
+        if fields.get('billingKey'):
+            self.secrets.add(fields['billingKey'])
+        status = post_form(action, fields)
         assert status == 303, status
-        self.mark('card_authorized')
+        self.mark('card_authorized', kind=kind)
 
-    def complete(self, setup_id, who='admin'):
-        return self.api('POST', f'/v1/workspaces/{self.workspace_id}/billing/setups/{setup_id}/complete', None, who)
+    def complete(self, setup_id, who='admin', workspace_id=None):
+        return self.api('POST', f'/v1/workspaces/{workspace_id or self.workspace_id}/billing/setups/{setup_id}/complete',
+                        None, who)
 
-    def purchase(self):
-        status, _, created = self.create_setup()
+    def purchase(self, kind='approve', card=None, workspace_id=None):
+        status, _, created = self.create_setup(workspace_id=workspace_id)
         assert status == 201, (status, created)
-        self.authorize(created)
-        status, _, done = self.complete(created['data']['setupId'])
+        self.authorize(created, kind, card)
+        status, _, done = self.complete(created['data']['setupId'], workspace_id=workspace_id)
         assert status == 202, (status, done)
         self.mark('complete_accepted')
         return created['data']['setupId']
@@ -343,7 +367,7 @@ class Run:
         text = ''.join(p.read_text(errors='replace') for p in app_logs)
         fake_text = (self.tmp / 'fake-pg.log').read_text(errors='replace')
         leaks = {'app': sum(text.count(s) for s in self.secrets if s), 'fakePg': sum(fake_text.count(s) for s in self.secrets if s)}
-        patterns = {'authKeyPrefix': 'fake-auth-', 'stateParam': 'state=', 'secretKey': FAKE_SECRET}
+        patterns = {'billingKeyPrefix': 'bk_', 'stateParam': 'state=', 'secretKey': FAKE_SECRET}
         greps = {name: {'app': text.count(p), 'fakePg': fake_text.count(p)} for name, p in patterns.items()}
         # 비밀값이 로그에 보이면 다른 검사가 다 맞아도 실패다
         checks = checks + [check('로그 비밀값·패턴 0건', sum(leaks.values()) + sum(sum(g.values()) for g in greps.values()), 0)]
@@ -386,7 +410,7 @@ def check(name, actual, expected):
 
 
 def http_and_effects(led):
-    return {'httpRequests': led['httpRequests'], 'effects': led['effects'], 'idempotencyReplays': led['idempotencyReplays']}
+    return {'httpRequests': led['httpRequests'], 'effects': led['effects']}
 
 
 COMMON_ARGS = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT2S', '--billing.tick.execute-interval=PT1S',
@@ -613,7 +637,7 @@ def b1(run):
     return {
         'inputs': {'concurrency': {'createSameRequestKey': 10, 'completeSameSetup': 10}},
         'expected': {'createStatuses': [200] * 9 + [201], 'completeStatuses': [202] * 10, 'setups': 1, 'cycles': 1,
-                     'attempts': 1, 'approvals': 1, 'billingKeysIssued': 1},
+                     'attempts': 1, 'approvals': 1, 'billingKeys': 1, 'verifyHttp': 1},
         'actual': {'createStatuses': create_codes, 'completeStatuses': sorted(r[0] for r in completes),
                    'sameSetupId': len({r[2]['data']['setupId'] for r in creates if r[2] and r[2].get('data')}) == 1,
                    'fakePg': http_and_effects(led), 'db': db},
@@ -622,7 +646,8 @@ def b1(run):
                    check('setups', len(db['setups']), 1), check('cycles', len(db['cycles']), 1),
                    check('attempts', len(db['attempts']), 1), check('approvals', led['effects']['approvals'], 1),
                    check('chargeHttp(시도당 1)', led['httpRequests']['charge'], 1),
-                   check('billingKeysIssued', led['effects']['billingKeysIssued'], 1)],
+                   check('billingKeys', led['effects']['billingKeys'], 1),
+                   check('verifyHttp(등록 확인 조회)', led['httpRequests']['verify'], 1)],
         'limits': ['동시성은 HTTP 스레드 10개의 시작선을 맞춘 것뿐이다(서버 잠금 대기는 IT 가 따로 본다)'],
     }
 
@@ -929,8 +954,148 @@ def c1(run):
     }
 
 
+KEY_SKIPPED_LOG = '결제 빌링키 삭제 건너뜀'
+# 삭제 worker(복구 tick)를 느리게 돌려, 첫 구매 거절이 남긴 키 삭제 의도가 다시 등록하는 동안 살아 있게 한다
+SLOW_RECOVER_ARGS = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT2S', '--billing.tick.execute-interval=PT1S',
+                     '--billing.tick.recover-interval=PT20S']
+
+
+def methods_of(run, workspace_id):
+    return [dict(zip(['status', 'hasKey', 'deletionRequested'], r)) for r in run.sql(
+        "SELECT m.status, m.billing_key_ciphertext IS NOT NULL, m.key_deletion_requested_at IS NOT NULL "
+        "FROM billing_payment_methods m JOIN billing_subscriptions s ON s.id = m.subscription_id "
+        f"WHERE s.workspace_id = '{workspace_id}' ORDER BY m.created_at")]
+
+
+def k1(run):
+    """D04 6번 — 같은 카드는 같은 키. 거절되는 카드로 산 첫 구매가 확정 거절돼 그 키의 삭제 의도가 남은 채로, 같은 카드(한도를 올려 이제
+    승인되는)를 다시 등록해 구매한다. fake 는 같은 카드에 같은 빌링키를 준다. 삭제 worker 는 그 키를 가리키는 살아 있는 수단을 보고 PG 에서
+    지우지 않는다."""
+    run.app_args = SLOW_RECOVER_ARGS
+    run.start_app()
+    run.seed()
+    card = 'card-' + uuid.uuid4().hex
+    run.purchase(kind='decline', card=card)
+    seen = run.wait_attempt('FAILED')
+    declined = methods_of(run, run.workspace_id)
+    run.mark('first_purchase_declined', methods=declined)
+    run.purchase(kind='approve', card=card)
+    seen += run.wait_attempt('SUCCEEDED')
+    run.wait(lambda: run.app_log_count(KEY_SKIPPED_LOG) >= 1, 60, '삭제 의도 닫힘(지우지 않음)')
+    run.mark('key_deletion_skipped')
+    time.sleep(2)
+    led, db, methods = run.ledger(), run.db_summary(), methods_of(run, run.workspace_id)
+    keys = run.fake_billing_keys()
+    return {
+        'inputs': {'card': '같은 card 값으로 두 번 등록(첫 번째 decline, 두 번째 approve)',
+                   'config': {'billing.tick.recover-interval': 'PT20S'}},
+        'expected': {'attempts': ['FAILED', 'SUCCEEDED'], 'approvals': 1, 'fakeBillingKeys': 1, 'deleteKeyHttp': 0,
+                     'methods': [['REVOKED', 'f', 't'], ['ACTIVE', 't', 'f']], 'subscription': 'ACTIVE'},
+        'actual': {'attemptStatusSeen': seen, 'methodsAfterDecline': declined, 'methods': methods,
+                   'fakeBillingKeyCount': len(keys), 'fakePg': http_and_effects(led), 'db': db},
+        'checks': [check('시도', [a['status'] for a in db['attempts']], ['FAILED', 'SUCCEEDED']),
+                   check('거절 뒤 삭제 의도', declined[0]['deletionRequested'], 't'),
+                   check('approvals', led['effects']['approvals'], 1),
+                   check('chargeHttp(시도당 1)', led['httpRequests']['charge'], 2),
+                   check('fake 빌링키 수(같은 카드 = 같은 키)', len(keys), 1),
+                   check('빌링키 삭제 HTTP', led['httpRequests'].get('delete_key', 0), 0),
+                   check('수단', [[m['status'], m['hasKey'], m['deletionRequested']] for m in methods],
+                         [['REVOKED', 'f', 't'], ['ACTIVE', 't', 'f']]),
+                   check('구독', db['subscription'][0]['status'], 'ACTIVE'),
+                   check('등록', [s['status'] for s in db['setups']], ['ISSUED', 'ISSUED'])],
+        'limits': ['삭제 worker 가 두 번째 등록보다 먼저 돌면 키를 PG 에서 지운 뒤 같은 카드가 같은 키로 다시 등록된다(구매는 같게 성공). '
+                   '그 순서를 피하려고 복구 tick 을 20초로 늦췄다 — 그래도 앞서면 「빌링키 삭제 HTTP」 검사가 실패한다',
+                   '거절은 fake 결제창에서 고른 카드 종류로 만든다(실제 카드사 거절 분류는 어댑터 시험 몫)'],
+    }
+
+
+def shift_period_sql(workspace_id):
+    """SHIFT_PERIOD_SQL 을 한 공간에만."""
+    sub = f"(SELECT id FROM billing_subscriptions WHERE workspace_id = '{workspace_id}')"
+    return ("SET TIME ZONE 'Asia/Seoul'; "
+            "UPDATE billing_subscriptions SET current_period_start = current_period_start - interval '1 month', "
+            "current_period_end = current_period_end - interval '1 month' "
+            f"WHERE status = 'ACTIVE' AND workspace_id = '{workspace_id}'; "
+            "UPDATE billing_cycles SET period_start = period_start - interval '1 month', "
+            "period_end = period_end - interval '1 month' "
+            f"WHERE kind = 'PURCHASE' AND status = 'PAID' AND subscription_id = {sub}; "
+            "UPDATE billing_entitlement_grants SET starts_at = starts_at - interval '1 month', "
+            "ends_at = ends_at - interval '1 month' "
+            f"WHERE source_kind = 'PAID' AND status = 'ACTIVE' AND subscription_id = {sub}")
+
+
+def cancel_subscription(run, workspace_id):
+    version = int(run.scalar(f"SELECT version FROM billing_subscriptions WHERE workspace_id = '{workspace_id}'"))
+    status, _, body = run.api('POST', f'/v1/workspaces/{workspace_id}/billing/subscription/cancel',
+                              {'requestKey': str(uuid.uuid4()), 'expectedVersion': version})
+    assert status == 200, (status, body)
+
+
+def subscription_of(run, workspace_id):
+    return run.sql("SELECT status, coalesce(closed_reason, '') FROM billing_subscriptions "
+                   f"WHERE workspace_id = '{workspace_id}'")[0]
+
+
+def k2(run):
+    """두 공간이 같은 카드를 등록한다(같은 빌링키). 첫 공간이 해지 예약 뒤 기간 끝으로 끝나 그 수단의 키 삭제 의도가 생겨도 PG 에서 지우지
+    않고, 다른 공간의 갱신 승인이 그 키로 나간다. 다른 공간도 끝나면(마지막 수단) 그때 지운다."""
+    run.app_args = COMMON_ARGS + RENEW_ARGS
+    run.start_app()
+    run.seed()
+    card = 'card-' + uuid.uuid4().hex
+    first, second = run.workspace_id, run.other_workspace_id
+    run.purchase(card=card, workspace_id=first)
+    run.wait_attempt('SUCCEEDED')
+    run.purchase(card=card, workspace_id=second)
+    run.wait(lambda: [a['status'] for a in run.attempt_rows()] == ['SUCCEEDED', 'SUCCEEDED'], 60, '두 구매 승인')
+    keys = run.fake_billing_keys()
+    run.mark('both_purchased', fakeBillingKeys=len(keys))
+
+    cancel_subscription(run, first)
+    run.sql(shift_period_sql(first))
+    run.wait(lambda: subscription_of(run, first) == ['ENDED', 'EXPIRED'], 30, '첫 공간 종료')
+    run.wait(lambda: run.app_log_count(KEY_SKIPPED_LOG) >= 1, 30, '첫 공간 키 삭제 의도 닫힘(지우지 않음)')
+    run.mark('first_ended_key_kept')
+    delete_after_first = run.ledger()['httpRequests'].get('delete_key', 0)
+
+    run.sql(shift_period_sql(second))
+    run.mark('second_period_shifted')
+    run.wait(lambda: len(run.attempt_rows()) == 3 and run.attempt_rows()[-1]['status'] == 'SUCCEEDED', 60, '둘째 공간 갱신 승인')
+    renewal = renewal_rows(run)
+    renewal_order = run.attempt_rows()[-1]['orderId']
+    rled = order_ledger(run, renewal_order)
+
+    cancel_subscription(run, second)
+    run.sql(shift_period_sql(second))
+    run.wait(lambda: subscription_of(run, second) == ['ENDED', 'EXPIRED'], 30, '둘째 공간 종료')
+    run.wait(lambda: run.ledger()['httpRequests'].get('delete_key', 0) >= 1, 30, '마지막 수단 종료 뒤 키 삭제')
+    time.sleep(2)
+    led, db = run.ledger(), run.db_summary()
+    return {
+        'inputs': {'card': '두 공간이 같은 card 값으로 등록', 'periodShift': '공간별 shift_period_sql',
+                   'config': {'billing.tick.renew-interval': 'PT1S'}},
+        'expected': {'fakeBillingKeys': 1, 'deleteKeyHttpAfterFirstEnded': 0, 'renewalApprovals': 1,
+                     'totalApprovals': 3, 'deleteKeyHttpAfterBothEnded': 1},
+        'actual': {'fakeBillingKeyCount': len(keys), 'deleteKeyHttpAfterFirstEnded': delete_after_first,
+                   'renewals': renewal, 'renewalLedger': rled, 'firstMethods': methods_of(run, first),
+                   'secondMethods': methods_of(run, second), 'fakePg': http_and_effects(led), 'db': db},
+        'checks': [check('fake 빌링키 수(같은 카드 = 같은 키)', len(keys), 1),
+                   check('첫 공간이 끝나도 키 삭제 HTTP 없음', delete_after_first, 0),
+                   check('둘째 공간 갱신 승인 HTTP', rled['httpRequests']['charge'], 1),
+                   check('둘째 공간 갱신 승인 효과', rled['effects']['approvals'], 1),
+                   check('갱신 회차', [(r['status'], r['attempts']) for r in renewal], [('PAID', '1')]),
+                   check('승인 효과 합계', led['effects']['approvals'], 3),
+                   check('마지막 수단이 끝난 뒤 키 삭제 HTTP', led['httpRequests'].get('delete_key', 0), 1),
+                   check('fake 에 남은 키', run.fake_billing_keys(), []),
+                   check('구독', sorted(tuple(x) for x in run.sql('SELECT status, closed_reason FROM billing_subscriptions')),
+                         [('ENDED', 'EXPIRED'), ('ENDED', 'EXPIRED')])],
+        'limits': ['공간 종료는 해지 예약 + 기간 열을 옮겨 갱신 tick 이 끝내게 만든다(앱 시계를 돌리지 않는다)',
+                   '같은 키는 fake 결제창의 card 값으로 만든다. 페이플이 같은 카드에 같은 키를 주는지는 페이플팀 답변 수준이다(R12)'],
+    }
+
+
 RUNNERS = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'B1': b1, 'R1': r1, 'R2': r2, 'G1': g1, 'G2': g2,
-           'C1': c1}
+           'C1': c1, 'K1': k1, 'K2': k2}
 
 
 def run_one(name, args, jar, provenance):

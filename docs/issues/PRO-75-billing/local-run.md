@@ -34,7 +34,7 @@ Flyway 가 끝나면 집행 공간·ADMIN 사용자·멤버 행(`workspaces`·`u
 ## 흐름
 
 1. `POST /v1/workspaces/{id}/billing/setups` → 201, `data.registration.redirectUrl`
-2. 그 주소(fake `/authorize`)에서 「승인되는 카드」 링크(`/authorize/choose?kind=approve…`)를 따라가면 302 → 서버 `/v1/billing/returns/success?…` → 303 `{web}/billing/setups/{setupId}` (`Cache-Control: no-store`, `Referrer-Policy: no-referrer`)
+2. 그 주소(fake `/authorize`)에서 「승인되는 카드」 링크(`/authorize/choose?kind=approve…`)를 따라가면 결제창이 빌링키를 실은 폼을 서버 `/v1/billing/returns/success?…` 로 POST → 303 `{web}/billing/setups/{setupId}` (`Cache-Control: no-store`, `Referrer-Policy: no-referrer`)
 3. `POST /v1/workspaces/{id}/billing/setups/{setupId}/complete` → 202 `ISSUING`
 4. **조회하지 않고** 20초 기다린다(실행 tick 5초)
 
@@ -48,15 +48,15 @@ select status from billing_subscriptions;                                       
 ```
 
 ```bash
-curl -s 'localhost:18080/_admin/ledger?merchantId=FAKE_MID_A'   # httpRequests.issue=1·charge=1, effects.billingKeysIssued=1·approvals=1
+curl -s 'localhost:18080/_admin/ledger?merchantId=FAKE_MID_A'   # httpRequests.verify=1·charge=1, effects.billingKeys=1·approvals=1
 ```
 
-서버 로그에 `결제 실행 tick 완료` 가 스레드 `billing-execute-1` 로 찍히면 전용 풀 배선이다. 로그에 authKey·state 가 없어야 한다(`grep -c 'fake-auth-approve\|state='` → 0).
+서버 로그에 `결제 실행 tick 완료` 가 스레드 `billing-execute-1` 로 찍히면 전용 풀 배선이다. 로그에 빌링키·state 가 없어야 한다(`grep -c 'bk_\|state='` → 0).
 
 ## 정리
 
 서버·fake 프로세스를 끄고 `docker stop pro75-smoke-pg pro75-smoke-valkey`(`--rm` 이라 지워진다).
 
-## 2026-11-11 결과
+## 2026-11-11 결과 (카드 등록이 토스식 발급이던 때)
 
 위 네 SQL 이 ISSUED·SUCCEEDED 1·PAID grant 1·ACTIVE, fake 장부 요청 issue 1·charge 1, 효과 발급 1·승인 1, 멱등 재생 0. complete 뒤 첫 실행 tick 3초 안에 끝났다.
