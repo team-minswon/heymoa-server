@@ -313,7 +313,7 @@ class NicepayBillingProviderIT {
         )
         val request = server.takeRequest()
         assertThat(request.method).isEqualTo("GET")
-        assertThat(request.path).isEqualTo("/v1/transactions?date=20261112&limit=1000")
+        assertThat(request.path).isEqualTo("/v1/transactions?date=20261112&limit=500")
         assertThat(request.getHeader("Authorization"))
             .isEqualTo("Basic " + Base64.getEncoder().encodeToString("$CLIENT_KEY:$SECRET_KEY".toByteArray()))
     }
@@ -326,14 +326,60 @@ class NicepayBillingProviderIT {
     }
 
     @Test
-    fun `다음 쪽이 있으면 받은 줄은 넘기되 덜 읽음이다`() {
-        server.enqueue(json(listed(row(1, "paid", TID), hasMore = true)))
+    fun `다음 쪽이 있으면 startingSequence 로 이어 읽어 그날을 다 읽는다`() {
+        val paged = provider(server.url("/").toString().trimEnd('/'), listPageSize = 1)
+        server.enqueue(json(listed(row(1, "paid", TID), hasMore = true, next = 2)))
+        server.enqueue(json(listed(row(2, "cancelled", OTHER_TID))))
 
-        val result = provider.listTransactions(scope, DAY)
+        val result = paged.listTransactions(scope, DAY)
 
-        assertThat(result).isInstanceOf(TransactionDayResult.Incomplete::class.java)
-        assertThat((result as TransactionDayResult.Incomplete).reason).isEqualTo("HAS_MORE")
+        assertThat(result).isInstanceOf(TransactionDayResult.Complete::class.java)
+        assertThat(result.transactions.map { it.remoteKey })
+            .containsExactly("$TID:paid", "$OTHER_TID:paid", OTHER_TID)
+        assertThat(server.takeRequest().path).isEqualTo("/v1/transactions?date=20261112&limit=1")
+        assertThat(server.takeRequest().path).isEqualTo("/v1/transactions?date=20261112&limit=1&startingSequence=2")
+    }
+
+    @Test
+    fun `다음 쪽 번호가 앞으로 가지 않으면 멈추고 받은 줄은 넘기되 덜 읽음이다`() {
+        val paged = provider(server.url("/").toString().trimEnd('/'), listPageSize = 1)
+        server.enqueue(json(listed(row(1, "paid", TID), hasMore = true, next = 0)))
+        server.enqueue(json(listed(row(1, "paid", TID), hasMore = true, next = 2)))
+        server.enqueue(json(listed(row(2, "paid", OTHER_TID), hasMore = true, next = 2)))
+
+        val stuck = List(2) { paged.listTransactions(scope, DAY) }
+
+        assertThat((stuck[0] as TransactionDayResult.Incomplete).reason).isEqualTo("NO_PROGRESS")
+        assertThat(stuck[0].transactions.map { it.remoteKey }).containsExactly("$TID:paid")
+        assertThat((stuck[1] as TransactionDayResult.Incomplete).reason).isEqualTo("NO_PROGRESS")
+        assertThat(stuck[1].transactions.map { it.remoteKey }).containsExactly("$TID:paid", "$OTHER_TID:paid")
+        assertThat(server.requestCount).isEqualTo(3)
+    }
+
+    @Test
+    fun `쪽 수 상한을 넘기면 그날은 덜 읽음이다`() {
+        val paged = provider(server.url("/").toString().trimEnd('/'), listPageSize = 1)
+        repeat(21) { server.enqueue(json(listed(row(it + 1, "paid", "$TID$it"), hasMore = true, next = it + 2))) }
+
+        val result = paged.listTransactions(scope, DAY)
+
+        assertThat((result as TransactionDayResult.Incomplete).reason).isEqualTo("PAGE_LIMIT")
+        assertThat(result.transactions).hasSize(20)
+        assertThat(server.requestCount).isEqualTo(20)
+    }
+
+    @Test
+    fun `둘째 쪽이 실패하면 첫 쪽 줄은 넘기되 덜 읽음이다`() {
+        val paged = provider(server.url("/").toString().trimEnd('/'), listPageSize = 1)
+        server.enqueue(json(listed(row(1, "paid", TID), hasMore = true, next = 2)))
+        server.enqueue(MockResponse().setResponseCode(503))
+
+        val result = paged.listTransactions(scope, DAY)
+
+        assertThat((result as TransactionDayResult.Incomplete).reason).isEqualTo("SERVER_ERROR")
         assertThat(result.transactions.map { it.remoteKey }).containsExactly("$TID:paid")
+        server.takeRequest()
+        assertThat(server.takeRequest().path).contains("startingSequence=2")
     }
 
     @Test
@@ -409,9 +455,9 @@ class NicepayBillingProviderIT {
             """"currency":"KRW","amount":24900,"method":"card","useEscrow":false,"transactionStatus":"$status",""" +
             """"transactionAt":"2026-11-12T00:00:00"}"""
 
-    private fun listed(vararg rows: String, hasMore: Boolean = false) =
+    private fun listed(vararg rows: String, hasMore: Boolean = false, next: Int = if (hasMore) rows.size + 1 else 0) =
         """{"resultCode":"0000","resultMsg":"Success","pagination":{"count":${rows.size},"hasMore":$hasMore,""" +
-            """"nextSequence":${if (hasMore) rows.size + 1 else 0}},"transactions":[${rows.joinToString(",")}]}"""
+            """"nextSequence":$next},"transactions":[${rows.joinToString(",")}]}"""
 
     private fun provider(
         baseUrl: String,
@@ -420,6 +466,7 @@ class NicepayBillingProviderIT {
         secret: BillingSecretProperties = BillingSecretProperties("test-billing-secret-key", "deadbeefcafebabe"),
         billing: BillingProperties = BillingProperties(),
         environment: StandardEnvironment = StandardEnvironment(),
+        listPageSize: Int = 500,
     ) = NicepayBillingProvider(
         RestClient.builder(),
         NicepayProperties(CLIENT_KEY, SECRET_KEY, mode, baseUrl, readTimeout = readTimeout),
@@ -427,6 +474,7 @@ class NicepayBillingProviderIT {
         secret,
         billing,
         environment,
+        listPageSize,
     )
 
     private fun capture(block: () -> Unit): List<String> {

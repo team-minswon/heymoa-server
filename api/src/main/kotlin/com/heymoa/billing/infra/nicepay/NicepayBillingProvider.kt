@@ -71,7 +71,7 @@ import java.util.UUID
  * | 승인 조회 | `GET /v1/payments/find/{orderId}?orderDate=YYYYMMDD` (주문일자 필수, KST) |
  * | 전액 취소 | `POST /v1/payments/{tid}/cancel` (`reason`·`orderId`, `cancelAmt` 생략 = 전액). tid 는 주문번호 조회로 얻는다 |
  * | 빌키 삭제 | `POST /v1/subscribe/{bid}/expire` (`orderId`) |
- * | 거래 목록 | `GET /v1/transactions?date=YYYYMMDD&limit=1000` — **문서에 없다**. [NicepayTransactionLister] 가 켜졌을 때만 부른다 |
+ * | 거래 목록 | `GET /v1/transactions?date=YYYYMMDD&limit=500[&startingSequence=N]` — **신 API 문서에 없다**. [NicepayTransactionLister] 가 켜졌을 때만 부른다 |
  *
  * **가르기**: `resultCode=0000` 이고 응답이 요청과 맞을 때만 성공. 카드사가 거절했다는 것이 분명한 코드([CARD_DECLINES])만 확정 거절.
  * 그 밖의 모든 것(시간 초과·5xx·해석 불가·모르는 코드·주문번호 중복)은 결과 불명이다. 승인의 연결 수립 실패만 「보내지 못했음」이다.
@@ -91,6 +91,8 @@ class NicepayBillingProvider(
     secret: BillingSecretProperties,
     billing: BillingProperties,
     environment: Environment = StandardEnvironment(),
+    /** 거래 목록 한 쪽의 건수. 시험이 작은 값으로 쪽 넘기기를 본다(설정 키는 두지 않는다). */
+    private val listPageSize: Int = LIST_PAGE_SIZE,
 ) : BillingProviderPort {
     private val log = LoggerFactory.getLogger(javaClass)
     private val mapper = JsonMapper.builder().build()
@@ -281,8 +283,10 @@ class NicepayBillingProvider(
     }
 
     /**
-     * 그날(KST) 상점 거래 목록(거래 대사 수집, APP-1561). 문서에 없는 주소라 응답 모양은 샌드박스에서 본 것(2026-11-12)이 근거다 —
-     * `resultCode=0000` + `pagination.hasMore` + `transactions[]`, 거래 없는 날은 `9999` + `pagination.count=0` + `transactions=null`.
+     * 그날(KST) 상점 거래 목록(거래 대사 수집, APP-1561). 신 API 문서에 없는 주소라 응답 모양은 샌드박스에서 본 것(2026-11-12)이 근거다 —
+     * `resultCode=0000` + `pagination{hasMore, nextSequence}` + `transactions[]`, 거래 없는 날은 `9999` + `pagination.count=0` +
+     * `transactions=null`. `hasMore` 가 참인 동안 `startingSequence=nextSequence` 로 다음 쪽을 이어 읽는다. 다음 쪽 번호가 앞으로 가지
+     * 않거나([NO_PROGRESS]) [MAX_LIST_PAGES] 쪽을 넘기거나([PAGE_LIMIT]) 한 쪽이라도 못 읽으면 읽은 데까지를 덜 읽음으로 준다.
      *
      * 한 줄은 원거래 하나와 **지금 상태**다(승인·취소가 따로 오지 않는다). 포트 어휘로 옮기면 `paid` 는 승인(DONE) 하나, `cancelled` 는
      * 승인(DONE)과 전액 취소(CANCELED) 둘이다. 원격 키는 취소가 그 줄의 `tid`(단건 조회의 `cancels[].tid` 와 같아 우리 환불 키와 맞는다),
@@ -291,55 +295,71 @@ class NicepayBillingProvider(
      */
     fun listTransactions(scope: ProviderScope, day: LocalDate): TransactionDayResult {
         if (foreign("listTransactions", scope)) return TransactionDayResult.Incomplete("SCOPE_MISMATCH")
-        val outcome =
-            send(HttpMethod.GET, "/v1/transactions?date={date}&limit=$LIST_LIMIT", null, day.format(ORDER_DATE))
-        val http = outcome as? Http
-        val result = if (http == null) {
-            TransactionDayResult.Incomplete((outcome as Failed).reason.name)
-        } else {
-            transactions(http)
+        val read = mutableListOf<RemoteTransaction>()
+        var last: Http? = null
+        var pages = 0
+        val result = run {
+            var sequence: Long? = null
+            while (pages < MAX_LIST_PAGES) {
+                pages++
+                // startingSequence 는 영문 매뉴얼 저장소(nicepay-manual-eng)의 베타 문서에만 있는 인자다
+                val path = "/v1/transactions?date={date}&limit=$listPageSize" +
+                    (sequence?.let { "&startingSequence=$it" } ?: "")
+                val outcome = send(HttpMethod.GET, path, null, day.format(ORDER_DATE))
+                val http = outcome as? Http
+                    ?: return@run TransactionDayResult.Incomplete((outcome as Failed).reason.name, read.toList())
+                last = http
+                val page = when (val fetched = page(http)) {
+                    is Page -> fetched
+                    is PageFailed -> return@run TransactionDayResult.Incomplete(fetched.reason, read.toList())
+                }
+                read += page.rows
+                if (!page.hasMore) return@run TransactionDayResult.Complete(read.toList())
+                // 번호가 앞으로 가지 않으면 같은 쪽을 되풀이해 읽는다
+                val next = page.next?.takeIf { it > (sequence ?: 1L) }
+                    ?: return@run TransactionDayResult.Incomplete(NO_PROGRESS, read.toList())
+                sequence = next
+            }
+            // 한 날이 이만큼이면 번호가 돌고 있다 — 덜 읽음으로 두면 다음 수집이 다시 보고, 계속되면 날짜 놓침 ERROR 가 된다
+            TransactionDayResult.Incomplete(PAGE_LIMIT, read.toList())
         }
+        result.transactions.filter { it.status !in KNOWN_STATUSES }.groupingBy { it.status }.eachCount()
+            .forEach { (status, count) -> log.warn("나이스페이 거래 조회 모르는 상태: status={}, count={}", status, count) }
         log.info(
-            "나이스페이 응답 분류 완료: op={}, day={}, statusCode={}, errorCode={}, result={}, count={}",
+            "나이스페이 응답 분류 완료: op={}, day={}, statusCode={}, errorCode={}, result={}, pageCount={}, count={}",
             "listTransactions",
             day,
-            http?.status,
-            http?.resultCode,
+            last?.status,
+            last?.resultCode,
             result.javaClass.simpleName,
+            pages,
             result.transactions.size,
         )
         return result
     }
 
-    private fun transactions(http: Http): TransactionDayResult {
+    private fun page(http: Http): PageRead {
         val pagination = http.json?.get("pagination")
         if (http.status == OK && http.resultCode == NO_RESULT && pagination.long("count") == 0L) {
-            return TransactionDayResult.Complete(emptyList())
+            return Page(emptyList(), hasMore = false, next = null)
         }
         if (!http.success) {
             val code = http.resultCode?.takeIf { http.status == OK }
-            return TransactionDayResult.Incomplete(code ?: unknownReason(http).name)
+            return PageFailed(code ?: unknownReason(http).name)
         }
         val rows = http.json?.get("transactions")?.takeIf { it.isArray }
         val hasMore = pagination?.get("hasMore")?.takeIf { it.isBoolean }
-        if (rows == null || hasMore == null) return TransactionDayResult.Incomplete(UNREADABLE.name)
-        // 한 줄이라도 못 읽으면 그날을 다 읽은 것으로 치지 않는다
-        val read = (0 until rows.size()).map {
-            toRemote(rows[it])
-                ?: return TransactionDayResult.Incomplete(UNREADABLE.name)
-        }
-            .flatten()
-        read.filter { it.status !in KNOWN_STATUSES }.groupingBy { it.status }.eachCount().forEach { (status, count) ->
-            log.warn("나이스페이 거래 조회 모르는 상태: status={}, count={}", status, count)
-        }
-        // shortcut: 다음 쪽을 받는 인자 이름을 모른다(샌드박스에서 15개를 넣어 봐도 무시됨) — limit 1000 을 넘는 날은 덜 읽음으로 남아
-        //  다음 수집이 다시 보고 창 밖으로 밀리면 날짜 놓침 ERROR 가 된다. 나이스페이가 인자를 알려 주거나 하루 1000건에 다가가면 고친다
-        return if (hasMore.asBoolean()) {
-            TransactionDayResult.Incomplete(HAS_MORE, read)
-        } else {
-            TransactionDayResult.Complete(read)
-        }
+        if (rows == null || hasMore == null) return PageFailed(UNREADABLE.name)
+        // 한 줄이라도 못 읽으면 그 쪽을 다 읽은 것으로 치지 않는다
+        val read = (0 until rows.size()).map { toRemote(rows[it]) ?: return PageFailed(UNREADABLE.name) }.flatten()
+        return Page(read, hasMore.asBoolean(), pagination.long("nextSequence"))
     }
+
+    private sealed interface PageRead
+
+    private class Page(val rows: List<RemoteTransaction>, val hasMore: Boolean, val next: Long?) : PageRead
+
+    private class PageFailed(val reason: String) : PageRead
 
     private fun toRemote(node: JsonNode): List<RemoteTransaction>? {
         val tid = node.field("tid") ?: return null
@@ -488,11 +508,15 @@ class NicepayBillingProvider(
         const val KEY_GONE = "A126"
         const val PAYMENT_FAILED = "PAYMENT_FAILED"
         const val NO_RESULT = "9999"
-        const val HAS_MORE = "HAS_MORE"
+        const val NO_PROGRESS = "NO_PROGRESS"
+        const val PAGE_LIMIT = "PAGE_LIMIT"
         const val APPROVAL_KEY_SUFFIX = ":paid"
 
-        /** 거래 목록 한 번에 달라는 건수. 샌드박스가 1000 을 오류 없이 받았다(그 이상은 보지 않았다). */
-        const val LIST_LIMIT = 1000
+        /** 거래 목록 한 쪽의 건수. 영문 매뉴얼의 `limit` 최대가 500 이다(샌드박스는 501 도 오류 없이 받았다). */
+        const val LIST_PAGE_SIZE = 500
+
+        /** 한 날에 넘길 쪽 수 상한. 500 × 20 = 1만 건이면 하루 거래로 충분하다. */
+        const val MAX_LIST_PAGES = 20
 
         /** 거래 대사 분류기([com.heymoa.billing.application.ClassifyRemoteTransactionsHandler])의 승인·전액 취소 어휘. */
         const val APPROVED = "DONE"
