@@ -1,0 +1,37 @@
+2026-11-12T09:51:25.100+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1536 - billing core tables"
+2026-11-12T09:51:25.139+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1650 - billing recording usage"
+2026-11-12T09:51:25.147+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1700 - billing pair checks"
+2026-11-12T09:51:25.153+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1725 - billing paid unlimited recording"
+2026-11-12T09:51:25.159+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1758 - billing refunds"
+2026-11-12T09:51:25.168+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1800 - billing setup failure code"
+2026-11-12T09:51:25.173+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1958 - billing transaction collection"
+2026-11-12T09:51:25.180+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2004 - billing grace grant"
+2026-11-12T09:51:25.185+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2045 - billing key deletion"
+2026-11-12T09:51:25.191+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2110 - billing method payer index"
+2026-11-12T09:51:25.196+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2112 - billing key deletion manual review"
+2026-11-12T09:51:25.202+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2200 - billing remote transaction apply"
+2026-11-12T09:51:25.209+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2300 - billing watch indexes"
+2026-11-12T09:51:25.214+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2500 - billing refund reason note"
+2026-11-12T09:51:25.219+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2600 - billing operator actions"
+2026-11-12T09:51:25.225+09:00  INFO [] 34238 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261112.0716 - feedback kind billing"
+2026-11-12T09:51:33.849+09:00  INFO [de89fca9bdd749d2] 34238 --- [io-60228-exec-1] c.h.b.application.BillingCommandHandler  : 결제 구독 root 생성 완료: workspaceId=0S6XNFFAE9NVB, subscriptionId=0S6XNH97PBN1S
+2026-11-12T09:51:33.880+09:00  INFO [de89fca9bdd749d2] 34238 --- [io-60228-exec-1] c.h.b.application.BillingCommandHandler  : 결제 계약 연결 완료: workspaceId=0S6XNFFAE9NVB, subscriptionId=0S6XNH97PBN1S, provider=FAKE
+2026-11-12T09:51:33.933+09:00  INFO [de89fca9bdd749d2] 34238 --- [io-60228-exec-1] c.h.b.a.CreateBillingSetupService        : 결제 카드 등록 시작 완료: workspaceId=0S6XNFFAE9NVB, userId=0S6XNFFAF1DT1, setupId=0S6XNH9FABN7R, purpose=PURCHASE
+2026-11-12T09:51:33.985+09:00  INFO [b5648db49a544f86] 34238 --- [io-60228-exec-2] c.h.b.a.ReceiveBillingCallbackService    : 결제 카드 인증 수신 완료: setupId=0S6XNH9FABN7R
+2026-11-12T09:51:34.007+09:00  INFO [c967280abbab4bbc] 34238 --- [io-60228-exec-3] c.h.b.a.CompleteBillingSetupService      : 결제 카드 발급 요청 접수 완료: workspaceId=0S6XNFFAE9NVB, userId=0S6XNFFAF1DT1, setupId=0S6XNH9FABN7R, cycleId=0S6XNH9Y6BN5S
+2026-11-12T09:51:34.445+09:00  INFO [] 34238 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/authorizations/issue
+2026-11-12T09:51:34.453+09:00  INFO [] 34238 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/authorizations/issue, statusCode=200, elapsedMs=8
+2026-11-12T09:51:34.454+09:00  INFO [] 34238 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=issue, orderId=null, status=200, result=Issued
+2026-11-12T09:51:34.476+09:00  INFO [] 34238 --- [lling-execute-1] c.h.b.a.ApplyIssueResultHandler          : 결제 카드 발급 반영 완료: setupId=0S6XNH9FABN7R, methodId=0S6XNHBRTBNFS
+2026-11-12T09:51:34.487+09:00  INFO [] 34238 --- [lling-execute-1] c.h.b.a.ApplyIssueResultHandler          : 결제 첫 승인 예약 완료: setupId=0S6XNH9FABN7R, cycleId=0S6XNH9Y6BN5S, attemptId=0S6XNHBTJBNFP
+2026-11-12T09:51:34.508+09:00  INFO [] 34238 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/{billingKey}
+2026-11-12T09:51:34.672+09:00  INFO [271c7de4f7604786] 34238 --- [io-60228-exec-4] c.h.b.a.BillingKeyDeletionHandler        : 결제 빌링키 삭제 예약 완료: subscriptionId=0S6XNH97PBN1S, count=1, reason=leave
+2026-11-12T09:51:34.673+09:00  INFO [271c7de4f7604786] 34238 --- [io-60228-exec-4] c.h.b.a.HaltBillingOnResponsibleLeft     : 결제 청구 중단 완료: workspaceId=0S6XNFFAE9NVB, targetUserId=0S6XNFFAF1DT1, reason=leave, chargeGeneration=1
+2026-11-12T09:51:34.679+09:00  INFO [] 34238 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/{billingKey}, statusCode=200, elapsedMs=171
+2026-11-12T09:51:34.681+09:00  INFO [] 34238 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=charge, orderId=hm65d264e88fe64c698b7378728cffbded, status=200, result=ChargeApproved
+2026-11-12T09:51:34.709+09:00  WARN [] 34238 --- [lling-execute-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 권한 반영 보류: attemptId=0S6XNHBTJBNFP, cycleId=0S6XNH9Y6BN5S, reason=charges_halted, refundId=0S6XNHCP6BNFR
+2026-11-12T09:51:34.723+09:00  INFO [] 34238 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/payments/orders/{orderId}/cancel
+2026-11-12T09:51:34.725+09:00  INFO [] 34238 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/payments/orders/{orderId}/cancel, statusCode=200, elapsedMs=1
+2026-11-12T09:51:34.725+09:00  INFO [] 34238 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=cancel, orderId=hm65d264e88fe64c698b7378728cffbded, status=200, result=CancelCompleted
+2026-11-12T09:51:34.749+09:00  INFO [] 34238 --- [lling-execute-1] c.h.b.a.ApplyRefundResultHandler         : 결제 환불 반영 완료: workspaceId=0S6XNFFAE9NVB, subscriptionId=0S6XNH97PBN1S, refundId=0S6XNHCP6BNFR, attemptId=0S6XNHBTJBNFP, orderId=hm65d264e88fe64c698b7378728cffbded, origin=COMPENSATION, grantRevoked=false, rootEnded=false
+2026-11-12T09:51:34.750+09:00  INFO [] 34238 --- [lling-execute-1] c.h.b.application.RunBillingTickService  : 결제 실행 tick 완료: setupCount=1, attemptCount=1, refundCount=1

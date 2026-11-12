@@ -1,0 +1,13 @@
+{"event": "listening", "host": "127.0.0.1", "port": 60104, "merchants": ["FAKE_MID_A"]}
+{"ts": "2026-11-12T00:50:30.580Z", "method": "GET", "op": "admin", "path": "/_admin/health", "result": 200}
+{"ts": "2026-11-12T00:50:44.412Z", "method": "POST", "op": "admin", "path": "/_admin/faults", "result": 200}
+{"ts": "2026-11-12T00:50:44.707Z", "method": "GET", "op": "authorize", "result": 302}
+{"ts": "2026-11-12T00:50:44.774Z", "method": "GET", "op": "admin", "path": "/_admin/barriers", "result": 200}
+{"ts": "2026-11-12T00:50:44.980Z", "method": "GET", "op": "admin", "path": "/_admin/barriers", "result": 200}
+{"ts": "2026-11-12T00:50:45.188Z", "method": "GET", "op": "admin", "path": "/_admin/barriers", "result": 200}
+{"ts": "2026-11-12T00:50:45.288Z", "method": "POST", "op": "issue", "merchantId": "FAKE_MID_A", "idem": "d869fc8b", "result": 200}
+{"ts": "2026-11-12T00:50:45.394Z", "method": "GET", "op": "admin", "path": "/_admin/barriers", "result": 200}
+{"ts": "2026-11-12T00:50:45.343Z", "method": "POST", "op": "charge", "merchantId": "FAKE_MID_A", "orderId": "hmabde3b4d4247459eb84f9a1a0ca73c23", "billingKey": "f54dd764", "fault": "HOLD_AFTER_EFFECT", "result": 200}
+{"ts": "2026-11-12T00:50:45.517Z", "method": "POST", "op": "admin", "path": "/_admin/barriers/b1/release", "result": 200}
+{"ts": "2026-11-12T00:50:58.678Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hmabde3b4d4247459eb84f9a1a0ca73c23", "result": 200}
+{"ts": "2026-11-12T00:50:59.119Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}

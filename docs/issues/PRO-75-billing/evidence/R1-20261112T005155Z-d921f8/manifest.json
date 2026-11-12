@@ -1,0 +1,149 @@
+{
+  "runId": "R1-20261112T005155Z-d921f8",
+  "scenario": "R1",
+  "codeSha": "978c020124a6b1023d2293b36e1c1f8debb306df",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all"
+  ],
+  "skipBuild": false,
+  "jarSha256": "d0f0d7514fd31c240a3738e43bfd7158102149e8a2a4036cacba3f3abaa45421",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=60338 --app.api.base-url=http://localhost:60338 --billing.lease=PT8S --billing.unknown-recheck=PT3S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT1S --billing.recovery-claim-limit=3 --billing.collection.apply-retry-after=PT1S --billing.collection.interval=PT1S --billing.collection.initial-delay=PT1S --billing.collection.apply-interval=PT1S",
+  "appStarts": 1,
+  "inputs": {},
+  "expected": {},
+  "actual": {
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S6XNNQX7WXBV",
+          "orderId": "hmcb48a7500f6a4bd2ac33ecaee8a6999b",
+          "status": "SUCCEEDED",
+          "claimGeneration": "3",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    },
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 3,
+        "transactions": 59
+      },
+      "effects": {
+        "billingKeysIssued": 1,
+        "approvals": 1,
+        "cancels": 0
+      },
+      "idempotencyReplays": 0
+    }
+  },
+  "checks": [
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "fail",
+  "firstRunPassed": null,
+  "error": "TimeoutError: 복구 한도 소진(수동 확인) 대기 시간 초과(60s)",
+  "elapsedMs": 75312,
+  "timeline": [
+    {
+      "tMs": 829,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 14287,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 14441,
+      "event": "fault_injected",
+      "op": "transactions",
+      "mode": "FAIL_BEFORE_EFFECT_500",
+      "times": 100000
+    },
+    {
+      "tMs": 14441,
+      "event": "fault_injected",
+      "op": "charge",
+      "mode": "DROP_RESPONSE_AFTER_EFFECT",
+      "times": 1
+    },
+    {
+      "tMs": 14442,
+      "event": "fault_injected",
+      "op": "find",
+      "mode": "FAIL_BEFORE_EFFECT_500",
+      "times": 2
+    },
+    {
+      "tMs": 14757,
+      "event": "card_authorized"
+    },
+    {
+      "tMs": 14795,
+      "event": "complete_accepted"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 4,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "authKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "stateParam": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": []
+}
