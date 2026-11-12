@@ -40,6 +40,7 @@ import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.shared.domain.BaseException
 import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -519,7 +520,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.STRING, example = PRODUCT_VERSION),
         fieldWithPath(
             "data.product.amountKrw",
-        ).description("결제 금액(원)").docsField(JsonFieldType.NUMBER, example = 9_900, format = "int64"),
+        ).description("결제 금액(원)").docsField(JsonFieldType.NUMBER, example = PRO_AMOUNT_KRW, format = "int64"),
         fieldWithPath(
             "data.product.currency",
         ).description("통화").docsField(JsonFieldType.STRING, example = "KRW", enumValues = listOf("KRW")),
@@ -671,6 +672,19 @@ class BillingControllerDocsTest : AbstractDocsTest() {
                 nullable = true,
                 example = METHOD_ID,
             ),
+        fieldWithPath("data.detail.nextChargeAmountKrw")
+            .description(
+                "다음 갱신이 실제로 청구할 금액(원). 직전에 결제한 회차의 동의 금액이라 product.amountKrw 와 다를 수 있다. " +
+                    "다음 결제가 없으면(Free·해지 예약·청구 중단·상품 버전 변경·종료) null",
+            )
+            .docsField(
+                JsonFieldType.NUMBER,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                example = PRO_AMOUNT_KRW,
+                format = "int64",
+            ),
     )
 
     private fun setupCreatedFields(): Array<FieldDescriptor> = arrayOf(
@@ -688,7 +702,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         ).description("굳힌 상품 코드").docsField(JsonFieldType.STRING, example = PLAN_CODE),
         fieldWithPath(
             "data.amountKrw",
-        ).description("굳힌 결제 금액(원)").docsField(JsonFieldType.NUMBER, example = 9_900, format = "int64"),
+        ).description("굳힌 결제 금액(원)").docsField(JsonFieldType.NUMBER, example = PRO_AMOUNT_KRW, format = "int64"),
         fieldWithPath(
             "data.currency",
         ).description("통화").docsField(JsonFieldType.STRING, example = "KRW", enumValues = listOf("KRW")),
@@ -763,7 +777,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
                 optional = true,
                 contractRequired = true,
                 nullable = true,
-                example = 9_900,
+                example = PRO_AMOUNT_KRW,
                 format = "int64",
             ),
         fieldWithPath("data.provider").description("등록에 고정된 PG. ACCESS_LOST 면 null")
@@ -907,7 +921,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         purpose = SetupPurpose.PURCHASE,
         status = SetupStatus.CREATED,
         planCode = PLAN_CODE,
-        amountKrw = 9_900,
+        amountKrw = PRO_AMOUNT_KRW,
         currency = "KRW",
         recordingAllowanceMinutes = null,
         agreementVersion = AGREEMENT_VERSION,
@@ -938,7 +952,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         status = status,
         allowedActions = actions,
         pollAfterSeconds = pollAfterSeconds,
-        amountKrw = 9_900,
+        amountKrw = PRO_AMOUNT_KRW,
         provider = BillingProvider.FAKE,
         planCode = PLAN_CODE,
         testPaymentNotice = TestPaymentNotice.SIMULATED_NO_CHARGE,
@@ -955,7 +969,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         product = BillingProductView(
             planCode = PLAN_CODE,
             policyVersion = PRODUCT_VERSION,
-            amountKrw = 9_900,
+            amountKrw = PRO_AMOUNT_KRW,
             currency = "KRW",
             recordingAllowanceMinutes = null,
             freeRecordingAllowanceMinutes = 1_800,
@@ -978,12 +992,15 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             methodPayerIsMe = true,
             currentPaymentId = ATTEMPT_ID,
             methodId = METHOD_ID,
+            nextChargeAmountKrw = PRO_AMOUNT_KRW,
         ),
     )
 
     private inline fun <reified T : Enum<T>> names(): List<String> = enumValues<T>().map { it.name }
 
     private companion object {
+        /** 설정 기본값을 그대로 쓴다 — 가격을 바꾸면 예시도 따라온다. */
+        val PRO_AMOUNT_KRW = BillingProperties.Plan().amountKrw
         const val WORKSPACE_BILLING = "/v1/workspaces/{workspaceId}/billing"
         const val CREATE_SETUP_PATH = "/v1/workspaces/{workspaceId}/billing/setups"
         const val COMPLETE_PATH = "/v1/workspaces/{workspaceId}/billing/setups/{setupId}/complete"

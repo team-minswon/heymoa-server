@@ -17,6 +17,7 @@ import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.shared.infra.BillingProperties
 import org.springframework.stereotype.Component
 import java.time.Instant
 import java.util.UUID
@@ -96,7 +97,18 @@ class BillingFixtures(
 
     companion object {
         val FAKE_SCOPE = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "heymoa-fake")
-        val PLAN = PlanSnapshot("PRO", "TEST_MONTHLY_V1", 9_900, "KRW", null, "BILLING_TEST_V1", null)
+
+        /** 상품 조건은 설정 기본값을 그대로 잇는다 — 가격을 바꾸면 시험이 따라온다. */
+        val PLAN =
+            PlanSnapshot(
+                "PRO",
+                "TEST_MONTHLY_V1",
+                BillingProperties.Plan().amountKrw,
+                "KRW",
+                null,
+                "BILLING_TEST_V1",
+                null,
+            )
 
         fun id13(): String = UUID.randomUUID().toString().replace("-", "").take(13)
     }

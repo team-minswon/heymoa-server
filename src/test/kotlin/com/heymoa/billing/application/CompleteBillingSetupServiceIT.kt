@@ -8,6 +8,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
+import com.heymoa.support.fixture.BillingFixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -42,12 +43,12 @@ class CompleteBillingSetupServiceIT(
         assertThat(requireNotNull(cycles.findById(old)).status).isEqualTo(CycleStatus.ABANDONED)
         val reopened = requireNotNull(requireNotNull(setups.findById(setupId)).purchaseCycleId)
         assertThat(reopened).isNotEqualTo(old)
-        assertThat(requireNotNull(cycles.findById(reopened)).amountKrw).isEqualTo(9_900)
+        assertThat(requireNotNull(cycles.findById(reopened)).amountKrw).isEqualTo(BillingFixtures.PLAN.amountKrw)
 
         runBillingTickService()
 
         assertThat(attempts.findAllByCycleId(reopened).single().status).isEqualTo(AttemptStatus.SUCCEEDED)
-        assertThat(pg.sentCharges.last().amountKrw).isEqualTo(9_900)
+        assertThat(pg.sentCharges.last().amountKrw).isEqualTo(BillingFixtures.PLAN.amountKrw)
     }
 
     @Test

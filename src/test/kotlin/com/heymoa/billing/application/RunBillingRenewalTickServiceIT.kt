@@ -23,6 +23,7 @@ import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORK
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
+import com.heymoa.support.fixture.BillingFixtures
 import com.heymoa.workspace.application.DeleteWorkspaceService
 import com.heymoa.workspace.application.LeaveWorkspaceService
 import org.assertj.core.api.Assertions.assertThat
@@ -78,7 +79,7 @@ class RunBillingRenewalTickServiceIT(
         val expected = requireNotNull(root.anchor).periodAfter(period)
         assertThat(renewal.kind).isEqualTo(CycleKind.RENEWAL)
         assertThat(renewal.scheduledPeriod).isEqualTo(expected)
-        assertThat(renewal.amountKrw).isEqualTo(9_900)
+        assertThat(renewal.amountKrw).isEqualTo(BillingFixtures.PLAN.amountKrw)
         assertThat(attempts.findAllByCycleId(requireNotNull(renewal.id)).single().status)
             .isEqualTo(AttemptStatus.PENDING)
 
@@ -102,11 +103,11 @@ class RunBillingRenewalTickServiceIT(
     }
 
     /**
-     * 갱신 금액은 지금 설정(9,900원)이 아니라 직전에 결제한 회차의 스냅샷(동의한 조건)에서 온다. 설정을 바꾼 것과 같은 상황을 만들려고 직전 회차의
-     * 금액만 다른 값으로 둔다(설정은 시험 중에 바꿀 수 없다). PG 가 받은 승인 요청의 금액으로 본다.
+     * 갱신 금액은 지금 설정이 아니라 직전에 결제한 회차의 스냅샷(동의한 조건)에서 온다. 설정을 바꾼 것과 같은 상황을 만들려고 직전 회차의
+     * 금액만 다른 값으로 둔다(설정은 시험 중에 바꿀 수 없다). PG 가 받은 승인 요청의 금액으로 본다. 요금제 조회의 다음 결제 금액도 그 금액이다.
      */
     @Test
-    fun `갱신은 금액 설정이 아니라 직전에 결제한 회차의 금액으로 청구한다`() {
+    fun `갱신은 금액 설정이 아니라 직전에 결제한 회차의 금액으로 청구하고 요금제 조회의 다음 결제 금액도 그 금액이다`() {
         val team = scenario.team()
         val root = purchased(team)
         val end = requireNotNull(root.currentPeriod).end
@@ -115,15 +116,34 @@ class RunBillingRenewalTickServiceIT(
                 "plan_snapshot = jsonb_set(plan_snapshot, '{amountKrw}', '5000') WHERE id = ?",
             root.currentPaidCycleId,
         )
+        val shown = getWorkspaceBillingService(team.workspaceId, team.adminId)
+        assertThat(shown.product?.amountKrw).isEqualTo(BillingFixtures.PLAN.amountKrw)
+        assertThat(shown.detail?.nextChargeAmountKrw).isEqualTo(5_000)
 
         runBillingRenewalTickService(end)
         val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
         assertThat(renewal.amountKrw).isEqualTo(5_000)
         runBillingTickService(end + TICK)
 
-        assertThat(pg.sentCharges.last().amountKrw).isEqualTo(5_000)
+        assertThat(pg.sentCharges.last().amountKrw).isEqualTo(shown.detail?.nextChargeAmountKrw)
         assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).currentPaidCycleId)
             .isEqualTo(renewal.id)
+    }
+
+    @Test
+    fun `해지를 예약하면 요금제 조회의 다음 결제 금액이 없다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        assertThat(getWorkspaceBillingService(team.workspaceId, team.adminId).detail?.nextChargeAmountKrw)
+            .isEqualTo(BillingFixtures.PLAN.amountKrw)
+
+        cancelBillingSubscriptionService(
+            ChangeBillingSubscriptionCommand(team.workspaceId, team.adminId, "cancel-next", root.version),
+        )
+
+        val billing = getWorkspaceBillingService(team.workspaceId, team.adminId)
+        assertThat(billing.detail).isNotNull()
+        assertThat(billing.detail?.nextChargeAmountKrw).isNull()
     }
 
     /** 가격을 바꾸는 길은 상품 버전을 올리는 것이다. 동의한 버전이 지금 상품 버전과 다르면 갱신을 열지 않고 기간 끝에 끝난다(새로 동의해 산다). */

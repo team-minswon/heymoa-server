@@ -154,6 +154,9 @@ class GetWorkspaceBillingService(
                     methodPayerIsMe = method?.payerUserId == userId,
                     currentPaymentId = currentPayment?.id,
                     methodId = method?.id,
+                    nextChargeAmountKrw = root.takeIf {
+                        it.status == SubscriptionStatus.ACTIVE && renewalEndReason(it, properties) == null
+                    }?.let { agreedPlanOf(it, cycles)?.amountKrw },
                 )
             } else {
                 null

@@ -131,6 +131,9 @@ class PaymentAttemptRepositoryImpl(private val jpa: PaymentAttemptJpaRepository,
     override fun findAllByPayerUserId(userId: String, limit: Int): List<PaymentAttempt> =
         jpa.findAllByPayerUserId(userId, limit).map { it.toDomain() }
 
+    override fun findAllBySubscriptionId(subscriptionId: String, limit: Int): List<PaymentAttempt> =
+        jpa.findAllSentBySubscriptionId(subscriptionId, limit).map { it.toDomain() }
+
     @Transactional
     override fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<PaymentAttempt> =
         claim(jpa.lockDueIds(now, limit), leaseUntil)

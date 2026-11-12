@@ -147,6 +147,20 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
     )
     fun findAllByPayerUserId(@Param("userId") userId: String, @Param("limit") limit: Int): List<PaymentAttemptEntity>
 
+    @Query(
+        value = """
+            SELECT a.* FROM billing_payment_attempts a
+             WHERE a.subscription_id = :subscriptionId AND a.status <> 'PENDING'
+             ORDER BY a.created_at DESC, a.id DESC
+             LIMIT :limit
+        """,
+        nativeQuery = true,
+    )
+    fun findAllSentBySubscriptionId(
+        @Param("subscriptionId") subscriptionId: String,
+        @Param("limit") limit: Int,
+    ): List<PaymentAttemptEntity>
+
     /**
      * **`SKIP LOCKED` 가 있어야** 두 작업자가 같은 시도를 안 집는다. 집힌 행은 다른 작업자에게 안 보이고 건너뛴다.
      */

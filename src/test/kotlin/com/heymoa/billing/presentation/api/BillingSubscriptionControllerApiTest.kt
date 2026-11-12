@@ -2,8 +2,10 @@ package com.heymoa.billing.presentation.api
 
 import com.heymoa.billing.application.PaymentAttemptRepository
 import com.heymoa.billing.application.PaymentMethodRepository
+import com.heymoa.billing.application.RunBillingRenewalTickService
 import com.heymoa.billing.application.RunBillingTickService
 import com.heymoa.billing.application.SubscriptionRepository
+import com.heymoa.billing.application.invoke
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
@@ -11,21 +13,30 @@ import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.DeleteWorkspaceService
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
+import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.hasItem
+import org.hamcrest.Matchers.hasKey
 import org.hamcrest.Matchers.hasSize
+import org.hamcrest.Matchers.not
+import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
+import java.time.Duration
 
 /** 구독 관리 API 의 접근 규칙(APP-1559). 비멤버 404·비ADMIN 403, 내 결제 내역은 내가 결제한 것만(지운 공간 포함). */
 class BillingSubscriptionControllerApiTest(
     private val scenario: BillingScenario,
     private val runBillingTickService: RunBillingTickService,
+    private val runBillingRenewalTickService: RunBillingRenewalTickService,
     private val deleteWorkspaceService: DeleteWorkspaceService,
     private val subscriptions: SubscriptionRepository,
     private val attempts: PaymentAttemptRepository,
     private val methods: PaymentMethodRepository,
     private val users: UserRepository,
     private val pg: ScriptedBillingProvider,
+    private val jdbcTemplate: JdbcTemplate,
 ) : AbstractApiTest() {
     @BeforeEach
     fun reset() = pg.reset()
@@ -46,6 +57,49 @@ class BillingSubscriptionControllerApiTest(
         val other = purchased(outsider)
         authed(team.adminId).get(payment(team, other)).then().statusCode(404)
             .body("error.code", equalTo("BILLING_PAYMENT_NOT_FOUND"))
+    }
+
+    @Test
+    fun `공간 결제 내역은 결제자가 아닌 ADMIN 도 보고 멤버는 403, 비멤버는 404 다`() {
+        val team = scenario.team(admins = 2)
+        purchased(team)
+        val outsider = scenario.team()
+        val viewer = team.adminIds[1]
+
+        authed(outsider.adminId).get(payments(team)).then().statusCode(404)
+            .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
+        authed(team.memberId).get(payments(team)).then().statusCode(403)
+            .body("error.code", equalTo("WORKSPACE_ACCESS_DENIED"))
+        authed(viewer).get(payments(team)).then().statusCode(200)
+            .body("data.payments", hasSize<Any>(1))
+            .body("data.payments[0].payerIsMe", equalTo(false))
+            .body("data.payments[0].payerName", equalTo(requireNotNull(users.findById(team.adminId)).name))
+            .body("data.payments[0]", not(hasKey("maskedCard")))
+        // 결제자가 탈퇴하면 이름을 모른다
+        jdbcTemplate.update("UPDATE users SET deleted_at = now() WHERE id = ?", team.adminId)
+        authed(viewer).get(payments(team)).then().statusCode(200)
+            .body("data.payments[0].payerName", nullValue())
+    }
+
+    @Test
+    fun `공간 결제 내역은 이 공간의 보낸 결제만 최신순으로 준다`() {
+        val team = scenario.team()
+        val first = purchased(team)
+        val outsider = scenario.team()
+        val theirs = purchased(outsider)
+        val end = requireNotNull(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).currentPeriod).end
+
+        // 갱신을 열면 아직 보내지 않은 PENDING 시도가 생긴다 — 내역에 없다
+        runBillingRenewalTickService(end)
+        authed(team.adminId).get(payments(team)).then().statusCode(200)
+            .body("data.payments.paymentId", contains(first))
+
+        runBillingTickService(end + Duration.ofSeconds(1))
+        val renewal = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).currentPaidCycleId
+        val renewed = requireNotNull(attempts.findAllByCycleId(requireNotNull(renewal)).single().id)
+        authed(team.adminId).get(payments(team)).then().statusCode(200)
+            .body("data.payments.paymentId", contains(renewed, first))
+            .body("data.payments.paymentId", not(hasItem(theirs)))
     }
 
     @Test
@@ -112,6 +166,8 @@ class BillingSubscriptionControllerApiTest(
         cookieName(),
         accessToken(requireNotNull(users.findById(userId))),
     ).contentType("application/json")
+
+    private fun payments(team: BillingScenario.Team) = "/v1/workspaces/${team.workspaceId}/billing/payments"
 
     private fun payment(team: BillingScenario.Team, paymentId: String) =
         "/v1/workspaces/${team.workspaceId}/billing/payments/$paymentId"

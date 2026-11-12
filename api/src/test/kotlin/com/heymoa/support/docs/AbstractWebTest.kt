@@ -84,6 +84,7 @@ import com.heymoa.billing.application.GetBillingReviewsService
 import com.heymoa.billing.application.GetMyBillingPaymentsService
 import com.heymoa.billing.application.GetMyBillingSetupService
 import com.heymoa.billing.application.GetRecordingUsageService
+import com.heymoa.billing.application.GetWorkspaceBillingPaymentsService
 import com.heymoa.billing.application.GetWorkspaceBillingService
 import com.heymoa.billing.application.ReceiveBillingCallbackService
 import com.heymoa.billing.application.RequestOperatorRefundService
@@ -271,6 +272,7 @@ import tools.jackson.databind.ObjectMapper
         AcknowledgeBillingReviewService::class,
         GetBillingPaymentService::class,
         GetMyBillingPaymentsService::class,
+        GetWorkspaceBillingPaymentsService::class,
         DeleteBillingPaymentMethodService::class,
         DeleteWorkspaceService::class,
         GetAccountDeletionPlanService::class,

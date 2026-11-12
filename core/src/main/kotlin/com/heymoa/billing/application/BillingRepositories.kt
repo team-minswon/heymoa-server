@@ -101,6 +101,9 @@ interface PaymentAttemptRepository {
     /** 내 결제 내역. [userId] 가 결제자인 수단으로 청구된 시도를 최신순으로. 아직 보내지 않은 PENDING 은 뺀다. */
     fun findAllByPayerUserId(userId: String, limit: Int): List<PaymentAttempt>
 
+    /** 공간 결제 내역. [subscriptionId] root 의 시도를 결제자와 무관하게 최신순으로. 아직 보내지 않은 PENDING 은 뺀다. */
+    fun findAllBySubscriptionId(subscriptionId: String, limit: Int): List<PaymentAttempt>
+
     /** 실행 tick. 예정 시각이 된 PENDING 을 집어 PROCESSING·세대+1·리스로 바꿔 돌려준다. */
     fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<PaymentAttempt>
 

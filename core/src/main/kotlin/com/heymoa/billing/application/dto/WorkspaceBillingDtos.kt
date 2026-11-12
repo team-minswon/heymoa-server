@@ -73,6 +73,11 @@ data class BillingAdminDetail(
     val currentPaymentId: String? = null,
     /** ACTIVE 결제 수단(수단 삭제의 methodId). 없으면 null. */
     val methodId: String? = null,
+    /**
+     * 다음 갱신이 실제로 청구할 금액(원) — 직전에 결제한 회차의 동의 금액이고 지금 설정 금액([BillingProductView.amountKrw])과 다를 수 있다.
+     * 다음 결제가 없으면(Free·해지 예약·청구 중단·상품 버전 변경·종료) null.
+     */
+    val nextChargeAmountKrw: Long? = null,
 )
 
 /** 해지 예약·재개 명령. [expectedVersion] 은 화면이 본 root version 이다(`detail.subscriptionVersion`). */
@@ -132,3 +137,6 @@ data class BillingPaymentDetail(
     val refundStatus: RefundStatus?,
     val refundOrigin: RefundOrigin?,
 )
+
+/** 공간 결제 내역의 한 줄. 카드 표시값은 싣지 않는다([payment] 의 `maskedCard` 는 null). [payerName] 은 탈퇴했거나 모르면 null. */
+data class WorkspaceBillingPayment(val payment: BillingPaymentDetail, val payerName: String?)

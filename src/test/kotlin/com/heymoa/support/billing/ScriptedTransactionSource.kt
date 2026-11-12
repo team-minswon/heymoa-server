@@ -6,6 +6,7 @@ import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.RemoteTransaction
 import com.heymoa.billing.domain.TransactionDays
 import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.support.fixture.BillingFixtures
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.transaction.support.TransactionSynchronizationManager
@@ -56,7 +57,7 @@ class ScriptedTransactionSource : BillingTransactionListPort {
         key: String,
         at: Instant,
         status: String = "DONE",
-        amount: Long = 9_900,
+        amount: Long = BillingFixtures.PLAN.amountKrw,
         paymentKey: String? = "pay-$key",
         orderId: String? = "order-$key",
         currency: String = "KRW",

@@ -1,6 +1,7 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.PlanSnapshot
+import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.shared.infra.BillingProperties
 
@@ -28,3 +29,20 @@ fun planSnapshotOf(
         testPaymentNotice = testPaymentNotice,
     )
 }
+
+/**
+ * 기간 끝에 갱신하지 않고 닫을 사유. null 이면 갱신을 연다. 해지 예약·청구 중단이면 `canceled`, 동의한 상품 버전이 지금 설정과 다르면
+ * `policy_changed` 다(새 동의 없이 청구하지 않는다). 갱신 처리기와 요금제 조회의 다음 결제 금액이 이것 하나로 본다.
+ */
+fun renewalEndReason(root: Subscription, properties: BillingProperties): String? = when {
+    root.cancelAtPeriodEnd || !root.acceptNewGrants -> "canceled"
+    root.policyVersion != properties.plan.policyVersion -> "policy_changed"
+    else -> null
+}
+
+/**
+ * 다음 갱신이 이어 받는 상품 조건 — 설정이 아니라 직전에 결제한 회차의 스냅샷(동의한 조건)이다. 금액 설정만 바꿔 기존 구독자에게 재동의 없이
+ * 새 금액을 청구하지 않는다(가격을 바꾸려면 상품 버전을 올린다). 갱신 처리기의 청구액과 요금제 조회의 다음 결제 금액이 이것 하나를 읽는다.
+ */
+fun agreedPlanOf(root: Subscription, cycles: CycleRepository): PlanSnapshot? =
+    root.currentPaidCycleId?.let(cycles::findById)?.planSnapshot

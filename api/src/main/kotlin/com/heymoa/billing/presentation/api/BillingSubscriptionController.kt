@@ -4,6 +4,7 @@ import com.heymoa.billing.application.CancelBillingSubscriptionService
 import com.heymoa.billing.application.DeleteBillingPaymentMethodService
 import com.heymoa.billing.application.GetBillingPaymentService
 import com.heymoa.billing.application.GetMyBillingPaymentsService
+import com.heymoa.billing.application.GetWorkspaceBillingPaymentsService
 import com.heymoa.billing.application.ResumeBillingSubscriptionService
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
 import com.heymoa.billing.application.dto.DeleteBillingPaymentMethodCommand
@@ -11,6 +12,8 @@ import com.heymoa.billing.presentation.api.dto.BillingPaymentResponse
 import com.heymoa.billing.presentation.api.dto.BillingSubscriptionStateResponse
 import com.heymoa.billing.presentation.api.dto.ChangeBillingSubscriptionRequest
 import com.heymoa.billing.presentation.api.dto.MyBillingPaymentsResponse
+import com.heymoa.billing.presentation.api.dto.WorkspaceBillingPaymentResponse
+import com.heymoa.billing.presentation.api.dto.WorkspaceBillingPaymentsResponse
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import jakarta.validation.Valid
@@ -33,6 +36,7 @@ class BillingSubscriptionController(
     private val resumeBillingSubscriptionService: ResumeBillingSubscriptionService,
     private val getBillingPaymentService: GetBillingPaymentService,
     private val getMyBillingPaymentsService: GetMyBillingPaymentsService,
+    private val getWorkspaceBillingPaymentsService: GetWorkspaceBillingPaymentsService,
     private val deleteBillingPaymentMethodService: DeleteBillingPaymentMethodService,
 ) {
     @PostMapping("/v1/workspaces/{workspaceId}/billing/subscription/cancel")
@@ -57,6 +61,16 @@ class BillingSubscriptionController(
             ChangeBillingSubscriptionCommand(workspaceId, principal.userId, request.requestKey, request.expectedVersion)
         val result = resumeBillingSubscriptionService(command)
         return ResponseEntity.ok(AppResponse.success(BillingSubscriptionStateResponse.from(result)))
+    }
+
+    @GetMapping("/v1/workspaces/{workspaceId}/billing/payments")
+    fun getWorkspaceBillingPayments(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable workspaceId: String,
+    ): ResponseEntity<AppResponse<WorkspaceBillingPaymentsResponse>> {
+        val payments = getWorkspaceBillingPaymentsService(workspaceId, principal.userId)
+            .map(WorkspaceBillingPaymentResponse::from)
+        return ResponseEntity.ok(AppResponse.success(WorkspaceBillingPaymentsResponse(payments)))
     }
 
     @GetMapping("/v1/workspaces/{workspaceId}/billing/payments/{paymentId}")

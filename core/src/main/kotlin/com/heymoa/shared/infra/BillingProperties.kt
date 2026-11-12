@@ -62,7 +62,7 @@ data class BillingProperties(
     data class Plan(
         val code: String = "PRO",
         val policyVersion: String = "TEST_MONTHLY_V1",
-        val amountKrw: Long = 9_900,
+        val amountKrw: Long = 24_900,
         val orderName: String = "HeyMoa 월 구독(시험)",
     ) {
         init {

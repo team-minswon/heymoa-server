@@ -7,11 +7,13 @@ import com.heymoa.billing.application.CancelBillingSubscriptionService
 import com.heymoa.billing.application.DeleteBillingPaymentMethodService
 import com.heymoa.billing.application.GetBillingPaymentService
 import com.heymoa.billing.application.GetMyBillingPaymentsService
+import com.heymoa.billing.application.GetWorkspaceBillingPaymentsService
 import com.heymoa.billing.application.ResumeBillingSubscriptionService
 import com.heymoa.billing.application.dto.BillingPaymentDetail
 import com.heymoa.billing.application.dto.BillingSubscriptionState
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
 import com.heymoa.billing.application.dto.DeleteBillingPaymentMethodCommand
+import com.heymoa.billing.application.dto.WorkspaceBillingPayment
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingMethodInUseException
 import com.heymoa.billing.application.exception.BillingPaymentNotFoundException
@@ -26,6 +28,7 @@ import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.domain.BaseException
+import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -70,6 +73,9 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
 
     @Autowired
     private lateinit var getMyBillingPaymentsService: GetMyBillingPaymentsService
+
+    @Autowired
+    private lateinit var getWorkspaceBillingPaymentsService: GetWorkspaceBillingPaymentsService
 
     @Autowired
     private lateinit var deleteBillingPaymentMethodService: DeleteBillingPaymentMethodService
@@ -220,6 +226,46 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
             )
     }
 
+    @Test
+    @WithMockMember
+    fun `공간 결제 내역을 조회한다`() {
+        every { getWorkspaceBillingPaymentsService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) } returns
+            listOf(WorkspaceBillingPayment(payment().copy(maskedCard = null, payerIsMe = false), "김결제"))
+
+        mockMvc.perform(get(PAYMENTS_PATH, DocsFixtures.WORKSPACE_ID).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.payments[0].payerName").value("김결제"))
+            .andExpect(jsonPath("$.data.payments[0].maskedCard").doesNotExist())
+            .andDo(
+                document(
+                    identifier = "getWorkspaceBillingPayments_Success",
+                    resourceDetails = resource(WORKSPACE_PAYMENTS, null, "WorkspaceBillingPaymentsResponse"),
+                    snippets = arrayOf(
+                        pathParameters(workspaceIdParameter()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                fieldWithPath("data.payments").description("이 공간의 결제. 최신순, 최대 100건")
+                                    .docsField(JsonFieldType.ARRAY),
+                                *paymentFields("data.payments[].", workspaceList = true),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버가 아닌 공간의 결제 내역은 찾을 수 없다`() {
+        workspacePaymentsFail(WorkspaceNotFoundException(), 404)
+    }
+
+    @Test
+    @WithMockMember
+    fun `ADMIN 이 아니면 공간 결제 내역을 볼 수 없다`() {
+        workspacePaymentsFail(WorkspaceAccessDeniedException(), 403)
+    }
+
     // ── 결제 수단 삭제 ─────────────────────────────────────────────────────
 
     @Test
@@ -271,7 +317,7 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         cycleStatus = CycleStatus.PAID,
         attemptNumber = 1,
         status = AttemptStatus.SUCCEEDED,
-        amountKrw = 9_900,
+        amountKrw = PRO_AMOUNT_KRW,
         currency = "KRW",
         period = PERIOD,
         completedAt = DocsFixtures.OCCURRED_AT,
@@ -355,6 +401,19 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
             )
     }
 
+    private fun workspacePaymentsFail(e: BaseException, status: Int) {
+        every { getWorkspaceBillingPaymentsService(any(), any()) } throws e
+        mockMvc.perform(get(PAYMENTS_PATH, DocsFixtures.WORKSPACE_ID).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().`is`(status))
+            .andDo(
+                documentError(
+                    "getWorkspaceBillingPayments_${e.javaClass.simpleName}",
+                    WORKSPACE_PAYMENTS,
+                    workspaceIdParameter(),
+                ),
+            )
+    }
+
     private fun methodFails(e: BaseException, status: Int) {
         every { deleteBillingPaymentMethodService(any()) } throws e
         mockMvc.perform(delete(METHOD_PATH, DocsFixtures.WORKSPACE_ID, METHOD_ID).accept(MediaType.APPLICATION_JSON))
@@ -369,7 +428,8 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    private fun paymentFields(prefix: String): Array<FieldDescriptor> = arrayOf(
+    /** [workspaceList] 면 공간 결제 내역의 항목이다 — 카드 표시값이 없고 결제자 이름이 있다. */
+    private fun paymentFields(prefix: String, workspaceList: Boolean = false): Array<FieldDescriptor> = listOfNotNull(
         tsidField("${prefix}paymentId", "결제(승인 시도) 식별자", PAYMENT_ID),
         tsidField("${prefix}workspaceId", "결제한 공간 식별자. 지운 공간일 수 있다", DocsFixtures.WORKSPACE_ID),
         fieldWithPath("${prefix}workspaceName").description("결제 때의 공간 이름(스냅샷)")
@@ -384,7 +444,7 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("${prefix}status").description("결제 상태")
             .docsField(JsonFieldType.STRING, example = "SUCCEEDED", enumValues = names<AttemptStatus>()),
         fieldWithPath("${prefix}amountKrw").description("결제 금액(원)")
-            .docsField(JsonFieldType.NUMBER, example = 9_900, format = "int64"),
+            .docsField(JsonFieldType.NUMBER, example = PRO_AMOUNT_KRW, format = "int64"),
         fieldWithPath("${prefix}currency").description("통화")
             .docsField(JsonFieldType.STRING, example = "KRW", enumValues = listOf("KRW")),
         fieldWithPath("${prefix}period").description("확정한 기간, 아직 없으면 갱신 예정 기간. 첫 구매 진행 중이면 null")
@@ -404,6 +464,40 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
             ),
         fieldWithPath("${prefix}errorCode").description("거절·격리의 정제된 코드. 없으면 null")
             .docsField(JsonFieldType.STRING, optional = true, contractRequired = true, nullable = true),
+        *if (workspaceList) emptyArray<FieldDescriptor>() else cardFields(prefix),
+        fieldWithPath("${prefix}payerIsMe").description("이 결제의 결제자가 나인가")
+            .docsField(JsonFieldType.BOOLEAN, example = !workspaceList),
+        if (workspaceList) {
+            fieldWithPath("${prefix}payerName").description("그 결제에 쓴 수단을 등록한 사용자의 이름. 탈퇴해 알 수 없으면 null")
+                .docsField(
+                    JsonFieldType.STRING,
+                    optional = true,
+                    contractRequired = true,
+                    nullable = true,
+                    example = "김결제",
+                )
+        } else {
+            null
+        },
+        fieldWithPath("${prefix}refundStatus").description("이 결제의 가장 최근 환불 상태. 없으면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                enumValues = names<RefundStatus>(),
+            ),
+        fieldWithPath("${prefix}refundOrigin").description("그 환불의 출처. 없으면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                enumValues = names<RefundOrigin>(),
+            ),
+    ).toTypedArray()
+
+    private fun cardFields(prefix: String): Array<FieldDescriptor> = arrayOf(
         fieldWithPath("${prefix}maskedCard").description("PG 가 마스킹한 카드 표시값")
             .docsField(JsonFieldType.OBJECT, optional = true, contractRequired = true, nullable = true),
         fieldWithPath("${prefix}maskedCard.issuer").description("카드사 코드")
@@ -423,24 +517,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
                 contractRequired = true,
                 nullable = true,
                 example = "CREDIT",
-            ),
-        fieldWithPath("${prefix}payerIsMe").description("이 결제의 결제자가 나인가")
-            .docsField(JsonFieldType.BOOLEAN, example = true),
-        fieldWithPath("${prefix}refundStatus").description("이 결제의 가장 최근 환불 상태. 없으면 null")
-            .docsField(
-                JsonFieldType.STRING,
-                optional = true,
-                contractRequired = true,
-                nullable = true,
-                enumValues = names<RefundStatus>(),
-            ),
-        fieldWithPath("${prefix}refundOrigin").description("그 환불의 출처. 없으면 null")
-            .docsField(
-                JsonFieldType.STRING,
-                optional = true,
-                contractRequired = true,
-                nullable = true,
-                enumValues = names<RefundOrigin>(),
             ),
     )
 
@@ -475,8 +551,12 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         const val CANCEL_PATH = "/v1/workspaces/{workspaceId}/billing/subscription/cancel"
         const val RESUME_PATH = "/v1/workspaces/{workspaceId}/billing/subscription/resume"
         const val PAYMENT_PATH = "/v1/workspaces/{workspaceId}/billing/payments/{paymentId}"
+        const val PAYMENTS_PATH = "/v1/workspaces/{workspaceId}/billing/payments"
         const val MY_PAYMENTS_PATH = "/v1/me/billing/payments"
         const val METHOD_PATH = "/v1/workspaces/{workspaceId}/billing/payment-methods/{methodId}"
+
+        /** 설정 기본값을 그대로 쓴다 — 가격을 바꾸면 예시도 따라온다. */
+        val PRO_AMOUNT_KRW = BillingProperties.Plan().amountKrw
 
         const val SUBSCRIPTION_ID = "0HZX2K7M9Q4C1"
         const val PAYMENT_ID = "0HZX2K7M9Q4C2"
@@ -500,6 +580,11 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         val GET_PAYMENT = Operation(
             "공간 결제 상세",
             "ADMIN 이 이 공간의 결제 한 건을 본다. 비멤버는 404, ADMIN 이 아니면 403, 이 공간의 결제가 아니면 404 BILLING_PAYMENT_NOT_FOUND.",
+        )
+        val WORKSPACE_PAYMENTS = Operation(
+            "공간 결제 내역",
+            "ADMIN 이면 누구나(결제자가 아니어도) 이 공간의 결제를 최신순으로 본다(최대 100건, 아직 보내지 않은 결제는 빠진다). " +
+                "결제자 이름을 주고 카드 표시값은 주지 않는다. 비멤버는 404, ADMIN 이 아니면 403.",
         )
         val MY_PAYMENTS = Operation(
             "내 결제 내역",

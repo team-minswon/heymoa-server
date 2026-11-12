@@ -151,6 +151,8 @@ data class BillingAdminDetailResponse(
     val methodPayerIsMe: Boolean,
     val currentPaymentId: String?,
     val methodId: String?,
+    /** 다음 갱신이 실제로 청구할 금액(원). 동의한 금액이라 `product.amountKrw` 와 다를 수 있다. 다음 결제가 없으면 null. */
+    val nextChargeAmountKrw: Long?,
 ) {
     companion object {
         fun from(detail: BillingAdminDetail) = BillingAdminDetailResponse(
@@ -163,6 +165,7 @@ data class BillingAdminDetailResponse(
             methodPayerIsMe = detail.methodPayerIsMe,
             currentPaymentId = detail.currentPaymentId,
             methodId = detail.methodId,
+            nextChargeAmountKrw = detail.nextChargeAmountKrw,
         )
     }
 }

@@ -2,6 +2,7 @@ package com.heymoa.billing.domain
 
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.shared.infra.BillingProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -13,7 +14,15 @@ class BillingTransitionTest :
         val now = Instant.parse("2026-11-11T00:00:00Z")
         val scope = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "heymoa-fake")
         val plan =
-            PlanSnapshot("PRO", "TEST_MONTHLY_V1", 9_900, "KRW", null, "BILLING_TEST_V1", null)
+            PlanSnapshot(
+                "PRO",
+                "TEST_MONTHLY_V1",
+                BillingProperties.Plan().amountKrw,
+                "KRW",
+                null,
+                "BILLING_TEST_V1",
+                null,
+            )
         val contract = Contract.restore("0CONTRACT0001", "0ROOT00000001", scope, now)
         val cycle = Cycle.restore(
             "0CYCLE0000001", "0ROOT00000001", "0CONTRACT0001", 1, CycleKind.PURCHASE, CycleStatus.OPEN,

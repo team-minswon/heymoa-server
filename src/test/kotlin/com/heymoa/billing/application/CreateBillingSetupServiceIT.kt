@@ -15,6 +15,7 @@ import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
+import com.heymoa.support.fixture.BillingFixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -185,7 +186,7 @@ class CreateBillingSetupServiceIT(
         val created = scenario.create(team)
 
         assertThat(created.status).isEqualTo(SetupStatus.CREATED)
-        assertThat(created.amountKrw).isEqualTo(9_900)
+        assertThat(created.amountKrw).isEqualTo(BillingFixtures.PLAN.amountKrw)
         assertThat(created.testPaymentNotice).isNotNull()
         val digest = jdbcTemplate.queryForObject(
             "SELECT state_digest FROM billing_setups WHERE id = ?",
