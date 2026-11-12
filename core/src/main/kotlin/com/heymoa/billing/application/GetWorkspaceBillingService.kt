@@ -23,8 +23,9 @@ import java.time.Clock
 import java.time.Instant
 
 /**
- * 공간 요금제 조회(멤버 누구나). 결제 화면을 보여 줄 공간(집행 대상이거나 계약이 붙은 root — 구매를 시작한 적이 있다)이 아니면
- * `enforced=false` 만 준다. 목록에서 뺀 유료 공간도 조회·해지·재개가 되도록 전체를 주되, 새 구매(`START_PURCHASE`)는 집행 대상에만 준다. root 가 없으면 FREE 로 답하고 **만들지 않는다**.
+ * 공간 요금제 조회(멤버 누구나). 결제 화면을 보여 줄 공간(판매 가능([BillingProviderRegistry.sellable])이거나 계약이 붙은 root — 구매를
+ * 시작한 적이 있다)이 아니면 `enforced=false` 만 준다. 목록에서 뺀 유료 공간도 조회·해지·재개가 되도록 전체를 주되, 새 구매(`START_PURCHASE`)는
+ * 판매 가능한 공간에만 준다. root 가 없으면 FREE 로 답하고 **만들지 않는다**.
  * 진행 중 등록은 내 것이면 id 를, 남의 것이면 「팀의 구독 처리 중」 사실만 준다. 최신 시도의 상태 값(`latestAttemptStatus`)과 「팀의 구독 처리
  * 중」 사실은 멤버에게도 준다(화면이 「확인 중」을 보인다). 금액·카드·결제 id 가 든 청구 상세(수단 표시값·최신 시도 요약·버전)는 ADMIN 만이다.
  */
@@ -47,7 +48,7 @@ class GetWorkspaceBillingService(
     @Transactional(readOnly = true)
     operator fun invoke(workspaceId: String, userId: String): WorkspaceBillingResult {
         val member = access.requireMember(workspaceId, userId)
-        val purchasable = properties.enforces(workspaceId)
+        val purchasable = registry.sellable(workspaceId)
         val root = subscriptions.findByWorkspaceId(workspaceId)
         if (!purchasable && root?.activeContractId == null) return WorkspaceBillingResult(workspaceId, enforced = false)
         val isAdmin = member.role == WorkspaceMemberRole.ADMIN

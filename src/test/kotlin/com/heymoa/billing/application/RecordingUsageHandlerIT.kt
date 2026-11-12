@@ -528,11 +528,11 @@ class RecordingUsageHandlerIT(
     }
 
     /**
-     * PG 어댑터가 없거나 상점을 선언하지 않았어도(판매 개시 전 `*`·시험 공간 id) 집행 공간의 녹음은 막히지 않는다. Free 사용량용 root 는
-     * 계약 없이 열고, 계약은 구매를 시작할 때 붙인다.
+     * 집행 목록에 있어도 기본 공급자의 어댑터가 상점을 선언하지 않으면(판매 개시 전 `*`·시험 공간 id) 판매 불가다. 결제가 열리기 전에는 한도로
+     * 막지 않으므로 녹음은 사용량 대상이 아니고 행도 만들지 않으며, 조회도 `enforced=false` 다(집행 목록이 빈 운영 기본값과 같다).
      */
     @Test
-    fun `PG 어댑터가 없어도 집행 공간의 첫 녹음은 시작하고 계약 없이 Free 사용량을 센다`() {
+    fun `집행 목록에 있어도 PG 어댑터가 없으면 녹음은 한도 없이 시작하고 사용량 표에 행이 없으며 조회는 enforced=false 다`() {
         val f = enforcedNote()
         pg.merchantScope = null
 
@@ -541,12 +541,10 @@ class RecordingUsageHandlerIT(
         seal(sessionId)
         lifecycle.complete(sessionId, 1)
 
-        assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS))
-        assertThat(
-            count(
-                "select count(*) from billing_contracts c join billing_subscriptions s on s.id = c.subscription_id where s.workspace_id = '${f.workspaceId}'",
-            ),
-        ).isZero()
+        assertThat(count("select count(*) from billing_usage_sessions")).isZero()
+        assertThat(count("select count(*) from billing_usage_periods")).isZero()
+        assertThat(count("select count(*) from billing_subscriptions")).isZero()
+        assertThat(getRecordingUsage(f.workspaceId, f.userId).enforced).isFalse()
     }
 
     /**

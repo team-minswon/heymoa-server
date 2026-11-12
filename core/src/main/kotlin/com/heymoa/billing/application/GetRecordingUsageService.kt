@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * 공간의 이번 기간 녹음 사용량 조회(멤버 누구나). 기간은 녹음 시작과 같은 규칙이다 — 유효한 PAID 지급, 없으면 갱신 대기 지급, 없으면 그 달
+ * 공간의 이번 기간 녹음 사용량 조회(멤버 누구나). 판매 가능한 공간([BillingProviderRegistry.sellable])이 아니면 `enforced=false` 다. 기간은 녹음 시작과 같은 규칙이다 — 유효한 PAID 지급, 없으면 갱신 대기 지급, 없으면 그 달
  * (Asia/Seoul)의 FREE. 유료 기간의 사용량은 그 결제 기간에 속한 지급들의 잔고 합이다(갱신 대기 중 녹음이 승인 뒤에도 보이게).
  * **아무것도 만들지 않는다** — 아직 녹음이 없어 지급·잔고 행이 없으면 설정의 Free 제공량과 사용 0 으로 답한다.
  */
@@ -25,13 +25,14 @@ class GetRecordingUsageService(
     private val grants: EntitlementGrantRepository,
     private val usage: RecordingUsageRepository,
     private val renewals: RenewSubscriptionHandler,
+    private val registry: BillingProviderRegistry,
     private val properties: BillingProperties,
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
     operator fun invoke(workspaceId: String, userId: String): RecordingUsageResult {
         access.requireMember(workspaceId, userId)
-        if (!properties.enforces(workspaceId)) return RecordingUsageResult(workspaceId, enforced = false)
+        if (!registry.sellable(workspaceId)) return RecordingUsageResult(workspaceId, enforced = false)
         val now = clock.instant()
         val root = subscriptions.findByWorkspaceId(workspaceId)
         val effective = root?.id?.let { grants.findEffective(it, now) }.orEmpty()

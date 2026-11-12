@@ -7,7 +7,8 @@ import java.time.Duration
 /**
  * 결제 설정(PRO-75). 가격·제공량은 **시험 fixture** 이고 판매 정책이 아니다.
  *
- * [enforcedWorkspaceIds] 는 **새로 시작할 수 있는가**만 가른다(명령의 집행 검사·녹음 시작의 사용량 대상·조회의 `enforced`). 이미 생긴 행은
+ * [enforcedWorkspaceIds] 는 **새로 시작할 수 있는가**만 가른다(기본 공급자의 계약 범위와 함께 `BillingProviderRegistry.sellable` 이 되어
+ * 구매 시작·녹음 시작의 사용량 대상·조회의 `enforced` 를 정한다). 이미 생긴 행은
  * 목록과 무관하게 끝까지 처리한다. 세 상태다 — 빈 값: 결제 기능이 꺼진 것이라 worker tick 이 SQL 없이 끝난다(기본값, 「비면 전체」가 아니다) /
  * 공간 id 목록: 그 공간만 / [ALL_WORKSPACES] 하나: 모든 공간(판매 개시). `*` 와 id 를 섞으면 뜻이 모호해 기동을 거절한다.
  * 새 contract 의 PG 는 [defaultProvider] 로 서버가 정한다.

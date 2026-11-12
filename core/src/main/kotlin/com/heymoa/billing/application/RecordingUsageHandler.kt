@@ -30,13 +30,15 @@ class RecordingUsageHandler(
     private val commandHandler: BillingCommandHandler,
     private val renewals: RenewSubscriptionHandler,
     private val workspaceMemberChangeHandler: WorkspaceMemberChangeHandler,
+    private val registry: BillingProviderRegistry,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) : RecordingUsagePort {
     private val log = LoggerFactory.getLogger(javaClass)
 
     override fun prepare(workspaceId: String, at: Instant): RecordingUsageTarget? {
-        if (!properties.enforces(workspaceId)) return null
+        // 결제가 열리기 전(판매 불가)에는 한도로 막지 않는다 — 사용량 대상이 아니다
+        if (!registry.sellable(workspaceId)) return null
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "사용량 준비는 트랜잭션 밖에서 부릅니다" }
         val root = subscriptions.findByWorkspaceId(workspaceId) ?: openRoot(workspaceId)
         val subscriptionId = requireNotNull(root.id)

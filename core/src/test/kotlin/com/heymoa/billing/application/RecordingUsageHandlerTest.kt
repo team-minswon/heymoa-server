@@ -19,6 +19,7 @@ class RecordingUsageHandlerTest :
             mockk(),
             mockk(),
             mockk(),
+            BillingProviderRegistry(emptyList(), BillingProperties()),
             BillingProperties(),
             mockk(),
         )

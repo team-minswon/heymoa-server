@@ -750,6 +750,11 @@ analysis:
     base-url: ${ANALYSIS_AI_BASE_URL}
     callback-base-url: ${ANALYSIS_AI_CALLBACK_BASE_URL}
 
+# 결제(PRO-75). 운영에는 fake 어댑터가 뜰 수 없어(기동 실패) 기본 공급자를 나이스페이로 둔다. client-key 가 없으면 어댑터가 없어
+# 판매 불가(구매 403·사용량 enforced=false)로 닫힌다. 공통 문서의 BILLING_DEFAULT_PROVIDER 로는 여전히 덮을 수 있다
+billing:
+  default-provider: ${BILLING_DEFAULT_PROVIDER:NICEPAY}
+
 server:
   # 배포는 컨테이너를 교체한다. immediate이면 진행 중인 SSE·전사 세션이 그 자리에서 끊겨
   # 정상 배포가 사용자에게 오류로 보인다. 새 요청만 막고 처리 중인 것은 마무리한다.

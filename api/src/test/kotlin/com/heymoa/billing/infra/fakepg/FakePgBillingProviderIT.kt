@@ -26,6 +26,7 @@ import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.shared.infra.BillingProperties
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -349,7 +350,9 @@ class FakePgBillingProviderIT {
     @Test
     fun `새 계약의 상점 범위는 설정의 상점이고 요청 검증도 같은 값을 본다`() {
         assertThat(provider.merchantScope).isEqualTo(scope)
-        assertThat(BillingProviderRegistry(listOf(provider)).contractScopeFor(BillingProvider.FAKE)).isEqualTo(scope)
+        assertThat(
+            BillingProviderRegistry(listOf(provider), BillingProperties()).contractScopeFor(BillingProvider.FAKE),
+        ).isEqualTo(scope)
 
         server.enqueue(json(200, PAYMENT_DONE))
         assertThat(
