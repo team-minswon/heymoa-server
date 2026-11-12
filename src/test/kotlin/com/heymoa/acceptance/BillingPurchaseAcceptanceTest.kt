@@ -22,15 +22,14 @@ class BillingPurchaseAcceptanceTest(private val 결제: BillingSteps, private va
     fun PG_장부를_비운다() = pg.reset()
 
     @Test
-    fun `관리자가 주문서를 만들고 카드 인증 callback 뒤 complete 하면 tick 으로 구독이 활성화되고 멤버도 유료 권한을 본다`() {
+    fun `관리자가 주문서를 만들고 카드를 제출하면 tick 으로 구독이 활성화되고 멤버도 유료 권한을 본다`() {
         val 공간 = 결제.결제_집행_공간을_만든다()
         val 관리자 = 결제.구성원을_만든다(공간, WorkspaceMemberRole.ADMIN)
         val 멤버 = 결제.구성원을_만든다(공간, WorkspaceMemberRole.MEMBER)
 
         val 등록 = 결제.주문서를_만든다(관리자, 공간)
-        결제.카드_인증을_마친다(등록)
-        결제.등록을_완료한다(관리자, 공간, 등록).body("data.stage", equalTo("BILLING_KEY"))
-        // 실행은 worker 만 한다 — complete 만으로는 승인이 나가지 않는다
+        결제.카드를_제출한다(관리자, 공간, 등록).body("data.stage", equalTo("PAYMENT"))
+        // 승인은 worker 만 한다 — 카드 제출은 빌키 발급까지다
         결제.요금제를_조회한다(관리자, 공간).body("data.status", equalTo("FREE"))
         결제.결제_worker_가_돈다()
 
@@ -57,8 +56,7 @@ class BillingPurchaseAcceptanceTest(private val 결제: BillingSteps, private va
         결제.다음_승인이_거절되게_한다()
 
         val 등록 = 결제.주문서를_만든다(관리자, 공간)
-        결제.카드_인증을_마친다(등록)
-        결제.등록을_완료한다(관리자, 공간, 등록)
+        결제.카드를_제출한다(관리자, 공간, 등록)
         결제.결제_worker_가_돈다()
 
         결제.등록_상태를_조회한다(관리자, 등록)
@@ -71,8 +69,7 @@ class BillingPurchaseAcceptanceTest(private val 결제: BillingSteps, private va
             .body("data.detail.openCycleId", nullValue())
 
         val 새_등록 = 결제.주문서를_만든다(관리자, 공간)
-        결제.카드_인증을_마친다(새_등록)
-        결제.등록을_완료한다(관리자, 공간, 새_등록)
+        결제.카드를_제출한다(관리자, 공간, 새_등록)
         결제.결제_worker_가_돈다()
 
         결제.요금제를_조회한다(관리자, 공간)

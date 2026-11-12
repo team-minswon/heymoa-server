@@ -31,31 +31,21 @@ class SetupRepositoryIT(private val setups: SetupRepository, private val billing
     }
 
     @Test
-    fun `발급 대기 등록은 한 번만 집히고 만료 sweep 은 시작 전 등록만 고른다`() {
+    fun `만료 sweep 은 시작 전 등록만, 버려진 발급은 리스가 지난 발급 중 등록만 고른다`() {
         val now = Instant.now()
         val issuingRoot = billing.root()
         val cycle = billing.cycle(issuingRoot)
         val issuing = setups.save(
             billing.setup(issuingRoot, expiresAt = now.minusSeconds(1)).apply {
-                authorize(byteArrayOf(1), byteArrayOf(2))
-                requestIssue(requireNotNull(cycle.id), now)
+                startIssue(requireNotNull(cycle.id), now.plusSeconds(60))
             },
         )
         val expired = billing.setup(billing.root(), expiresAt = now.minusSeconds(1))
 
-        val claimed = setups.claimDue(
-            now.plusSeconds(1),
-            now.plusSeconds(60),
-            10,
-        )
-
-        assertThat(claimed.map { it.id }).containsExactly(issuing.id)
-        assertThat(claimed.single().claimGeneration).isEqualTo(1)
-        assertThat(claimed.single().status).isEqualTo(SetupStatus.ISSUING)
-        assertThat(
-            setups.claimDue(now.plusSeconds(1), now.plusSeconds(60), 10),
-        ).isEmpty()
         // ISSUING 은 만료 시각이 지나도 sweep 대상이 아니다
         assertThat(setups.findExpiredBeforeStartIds(now, 10)).containsExactly(expired.id)
+        assertThat(setups.findAbandonedIssuingIds(now, 10)).isEmpty()
+        assertThat(setups.findAbandonedIssuingIds(now.plusSeconds(61), 10)).containsExactly(issuing.id)
+        assertThat(requireNotNull(setups.findById(requireNotNull(issuing.id))).status).isEqualTo(SetupStatus.ISSUING)
     }
 }

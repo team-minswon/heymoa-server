@@ -75,7 +75,7 @@ class WatchBillingIT(
         val (_, paid) = purchased(scenario.team())
         pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
         val unknown = purchasedAttempt(scenario.team())
-        val issuing = scenario.completed(scenario.team())
+        val issuing = scenario.create(scenario.team()).setupId
         val old = Instant.now() - Duration.ofHours(1)
         insertRefund(paid, "PENDING", nextAttemptAt = Instant.now())
         // 방금 예정된 일은 밀린 것이 아니다
@@ -83,7 +83,12 @@ class WatchBillingIT(
 
         jdbcTemplate.update("UPDATE billing_payment_attempts SET next_attempt_at = ? WHERE id = ?", ts(old), unknown)
         jdbcTemplate.update("UPDATE billing_refunds SET next_attempt_at = ?", ts(old))
-        jdbcTemplate.update("UPDATE billing_setups SET next_attempt_at = ? WHERE id = ?", ts(old), issuing)
+        // 카드 제출이 선점한 채 결과를 반영하지 못했다(복구가 닫기 전)
+        jdbcTemplate.update(
+            "UPDATE billing_setups SET status = 'ISSUING', lease_until = ? WHERE id = ?",
+            ts(old),
+            issuing,
+        )
 
         val counts = counts()
         assertThat(counts.stalledAttempts).isEqualTo(1)
@@ -92,7 +97,7 @@ class WatchBillingIT(
     }
 
     @Test
-    fun `수동 확인 대기 다섯 가지를 센다`() {
+    fun `수동 확인 대기 네 가지를 센다`() {
         val (root, paid) = purchased(scenario.team())
         jdbcTemplate.update("UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id = ?", paid.id)
         insertRefund(paid, "FAILED", manualReview = true)
@@ -100,8 +105,6 @@ class WatchBillingIT(
             "UPDATE billing_payment_methods SET key_deletion_manual_review = true WHERE subscription_id = ?",
             root.id,
         )
-        val setupId = scenario.create(scenario.team()).setupId
-        jdbcTemplate.update("UPDATE billing_setups SET status = 'ISSUE_UNRECOVERABLE' WHERE id = ?", setupId)
         // 우리 시도에 이어지지 않는 목록 거래는 UNMATCHED 로 격리된다
         source.add("t1", ScriptedTransactionSource.closedDay(), paymentKey = "pay-none", orderId = "order-none")
         collectTransactions()
@@ -112,7 +115,6 @@ class WatchBillingIT(
         assertThat(counts.reviewAttempts).isEqualTo(1)
         assertThat(counts.reviewRefunds).isEqualTo(1)
         assertThat(counts.keyDeletionReviews).isEqualTo(1)
-        assertThat(counts.unrecoverableSetups).isEqualTo(1)
         assertThat(counts.quarantinedTransactions).isEqualTo(1)
     }
 

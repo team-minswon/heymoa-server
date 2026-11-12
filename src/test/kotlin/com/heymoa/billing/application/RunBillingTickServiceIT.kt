@@ -1,7 +1,6 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.application.dto.BillingAction
-import com.heymoa.billing.application.dto.CompleteBillingSetupCommand
 import com.heymoa.billing.application.dto.SetupProgress
 import com.heymoa.billing.application.dto.SetupStage
 import com.heymoa.billing.application.exception.BillingNotAvailableException
@@ -29,7 +28,6 @@ import java.util.concurrent.TimeUnit
 
 class RunBillingTickServiceIT(
     private val runBillingTickService: RunBillingTickService,
-    private val completeBillingSetupService: CompleteBillingSetupService,
     private val methods: PaymentMethodRepository,
     private val getMyBillingSetupService: GetMyBillingSetupService,
     private val getWorkspaceBillingService: GetWorkspaceBillingService,
@@ -50,18 +48,16 @@ class RunBillingTickServiceIT(
     fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
-    fun `complete 를 여러 번 동시에 불러도 cycle·시도는 하나이고 tick 만으로 승인과 지급 하나가 된다`() {
+    fun `카드를 여러 번 동시에 제출해도 발급·cycle·시도는 하나이고 tick 만으로 승인과 지급 하나가 된다`() {
         val team = scenario.team()
         val created = scenario.create(team)
-        scenario.authorize(created)
-        val command = CompleteBillingSetupCommand(team.workspaceId, team.adminId, created.setupId)
 
-        // 시작선만 맞추면 순차로 끝나도 통과한다. workspace 를 쥔 채 두 complete 가 그 뒤에 줄 선 것을 확인하고 놓는다
+        // 시작선만 맞추면 순차로 끝나도 통과한다. workspace 를 쥔 채 두 제출이 그 뒤에 줄 선 것을 확인하고 놓는다
         val pool = Executors.newFixedThreadPool(2)
         try {
             val waiting = transactionTemplate.execute {
                 jdbcTemplate.queryForList("SELECT id FROM workspaces WHERE id = ? FOR UPDATE", team.workspaceId)
-                val calls = List(2) { pool.submit<Any> { completeBillingSetupService(command) } }
+                val calls = List(2) { pool.submit<Any> { scenario.submit(team, created.setupId) } }
                 awaitLockWaiters(jdbcTemplate, backendPid(jdbcTemplate), count = 2)
                 calls
             }
@@ -69,9 +65,11 @@ class RunBillingTickServiceIT(
         } finally {
             pool.shutdownNow()
         }
-        completeBillingSetupService(command)
+        scenario.submit(team, created.setupId)
+        assertThat(pg.issueRequests.get()).isEqualTo(1)
         assertThat(count("billing_cycles")).isEqualTo(1)
-        assertThat(count("billing_payment_attempts")).isZero()
+        assertThat(count("billing_payment_attempts")).isEqualTo(1)
+        assertThat(pg.chargeRequests.get()).isZero()
 
         runBillingTickService()
 
@@ -150,13 +148,13 @@ class RunBillingTickServiceIT(
     @Test
     fun `상위 트랜잭션 안에서 tick 을 부르면 claim 과 PG 호출을 시작하지 않고 거절한다`() {
         val team = scenario.team()
-        val setupId = scenario.completed(team)
+        scenario.completed(team)
 
         assertThatThrownBy { transactionTemplate.execute { runBillingTickService() } }
             .isInstanceOf(IllegalStateException::class.java)
 
-        assertThat(pg.issueRequests.get()).isZero()
-        assertThat(requireNotNull(setups.findById(setupId)).claimGeneration).isZero()
+        assertThat(pg.chargeRequests.get()).isZero()
+        assertThat(count("billing_payment_attempts")).isEqualTo(1)
     }
 
     private fun onlyAttempt(subscriptionId: String?) = attempts.findAllByCycleId(

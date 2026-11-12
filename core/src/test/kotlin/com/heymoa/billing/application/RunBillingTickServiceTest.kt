@@ -13,14 +13,11 @@ import java.time.Clock
 class RunBillingTickServiceTest :
     DescribeSpec({
         describe("집행 목록이 비고 결제 root 행도 없으면") {
-            it("실행 tick 은 존재 확인 한 번만 하고 발급·승인·환불 claim 을 하지 않는다") {
-                val setups = mockk<SetupRepository>()
+            it("실행 tick 은 존재 확인 한 번만 하고 승인·환불 claim 을 하지 않는다") {
                 val attempts = mockk<PaymentAttemptRepository>()
                 val refunds = mockk<RefundRepository>()
                 val tick = RunBillingTickService(
-                    setups,
                     attempts,
-                    mockk(),
                     mockk(),
                     refunds,
                     mockk(),
@@ -31,20 +28,17 @@ class RunBillingTickServiceTest :
 
                 tick() shouldBe 0
 
-                confirmVerified(setups, attempts, refunds)
+                confirmVerified(attempts, refunds)
             }
 
             it("복구 tick 도 존재 확인 한 번만 하고 저장소·삭제·만료·감시를 부르지 않는다") {
-                val setups = mockk<SetupRepository>()
                 val attempts = mockk<PaymentAttemptRepository>()
                 val refunds = mockk<RefundRepository>()
                 val keyDeletion = mockk<BillingKeyDeletionHandler>()
                 val expire = mockk<ExpireBillingSetupsHandler>()
                 val watch = mockk<WatchBillingHandler>()
                 val tick = RecoverBillingTickService(
-                    setups,
                     attempts,
-                    mockk(),
                     mockk(),
                     refunds,
                     mockk(),
@@ -58,15 +52,13 @@ class RunBillingTickServiceTest :
 
                 tick() shouldBe 0
 
-                confirmVerified(setups, attempts, refunds, keyDeletion, expire, watch)
+                confirmVerified(attempts, refunds, keyDeletion, expire, watch)
             }
 
             it("결제 게이지를 읽어도 결제 표를 읽지 않고 0 이다") {
                 val repository = mockk<BillingWatchRepository>()
                 val metrics = BillingMetrics(Clock.systemUTC())
                 val tick = RecoverBillingTickService(
-                    mockk(),
-                    mockk(),
                     mockk(),
                     mockk(),
                     mockk(),

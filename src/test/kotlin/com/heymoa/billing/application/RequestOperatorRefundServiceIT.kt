@@ -102,8 +102,8 @@ class RequestOperatorRefundServiceIT(
         val (root, paid) = purchased(team)
         jdbcTemplate.update(
             "INSERT INTO billing_operator_actions (id, operator_user_id, action, target_kind, target_id, reason, " +
-                "request_key, created_at) VALUES ('0AUDITCLASH01', ?, 'ACKNOWLEDGE', 'SETUP', '0000000000000', " +
-                "'앞 기록', 'refund-taken', now())",
+                "request_key, created_at) VALUES ('0AUDITCLASH01', ?, 'ACKNOWLEDGE', 'KEY_DELETION', " +
+                "'0000000000000', '앞 기록', 'refund-taken', now())",
             operatorId,
         )
 

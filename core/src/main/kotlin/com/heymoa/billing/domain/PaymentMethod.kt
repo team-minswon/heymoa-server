@@ -3,8 +3,8 @@ package com.heymoa.billing.domain
 import java.time.Instant
 
 /**
- * 등록된 결제 수단(`billing_payment_methods`). 빌링키 원문은 저장하지 않는다 — 암호문([billingKeyCiphertext])과 keyed HMAC 지문
- * ([billingKeyFingerprint])만 둔다. 암호화는 포트가 하고 이 모델은 바이트만 나른다. root 당 ACTIVE 하나다.
+ * 등록된 결제 수단(`billing_payment_methods`). 빌링키 원문은 저장하지 않는다 — 암호문([billingKeyCiphertext])만 둔다. 암호화는 포트가
+ * 하고 이 모델은 바이트만 나른다. 수단마다 자기 빌키를 갖는다(발급할 때마다 새 키). root 당 ACTIVE 하나다.
  */
 class PaymentMethod private constructor(
     val id: String?,
@@ -15,7 +15,6 @@ class PaymentMethod private constructor(
     val methodVersion: Long,
     val providerCustomerKey: String?,
     billingKeyCiphertext: ByteArray?,
-    val billingKeyFingerprint: ByteArray,
     val encryptionKeyVersion: String,
     status: MethodStatus,
     val consentVersion: String,
@@ -110,7 +109,6 @@ class PaymentMethod private constructor(
             methodVersion: Long,
             providerCustomerKey: String?,
             billingKeyCiphertext: ByteArray,
-            billingKeyFingerprint: ByteArray,
             encryptionKeyVersion: String,
             consentVersion: String,
             consentedAt: Instant,
@@ -124,7 +122,6 @@ class PaymentMethod private constructor(
             methodVersion = methodVersion,
             providerCustomerKey = providerCustomerKey,
             billingKeyCiphertext = billingKeyCiphertext,
-            billingKeyFingerprint = billingKeyFingerprint,
             encryptionKeyVersion = encryptionKeyVersion,
             status = MethodStatus.CANDIDATE,
             consentVersion = consentVersion,
@@ -142,7 +139,6 @@ class PaymentMethod private constructor(
             methodVersion: Long,
             providerCustomerKey: String?,
             billingKeyCiphertext: ByteArray?,
-            billingKeyFingerprint: ByteArray,
             encryptionKeyVersion: String,
             status: MethodStatus,
             consentVersion: String,
@@ -155,7 +151,7 @@ class PaymentMethod private constructor(
             keyDeletionManualReview: Boolean = false,
         ): PaymentMethod = PaymentMethod(
             id, subscriptionId, contractId, scope, payerUserId, methodVersion, providerCustomerKey,
-            billingKeyCiphertext, billingKeyFingerprint, encryptionKeyVersion, status, consentVersion, consentedAt,
+            billingKeyCiphertext, encryptionKeyVersion, status, consentVersion, consentedAt,
             maskedCard, createdAt, keyDeletionRequestedAt, keyDeletionNextAt, keyDeletionAttempts,
             keyDeletionManualReview,
         )

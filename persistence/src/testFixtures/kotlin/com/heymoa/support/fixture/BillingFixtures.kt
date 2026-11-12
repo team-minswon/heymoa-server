@@ -55,12 +55,12 @@ class BillingFixtures(
         return cycles.save(Cycle.purchase(root.subscriptionId, requireNotNull(contract.id), number, PLAN))
     }
 
-    /** ACTIVE 수단 하나. 지문은 매번 다르다. */
+    /** ACTIVE 수단 하나. */
     fun method(root: BillingRoot, contract: Contract = root.contract, activate: Boolean = true): PaymentMethod {
         val version = methods.maxMethodVersion(root.subscriptionId) + 1
         val method = PaymentMethod.candidate(
             contract, id13(), version, "customer-$version", byteArrayOf(1, 2, 3),
-            UUID.randomUUID().toString().toByteArray(), "test-v1", PLAN.agreementVersion, Instant.now(), null,
+            "test-v1", PLAN.agreementVersion, Instant.now(), null,
         )
         return methods.save(method.apply { if (activate) activate() })
     }
@@ -87,7 +87,6 @@ class BillingFixtures(
             root.contract,
             id13(),
             SetupPurpose.PURCHASE,
-            UUID.randomUUID().toString().toByteArray(),
             "customer",
             expiresAt,
             0,

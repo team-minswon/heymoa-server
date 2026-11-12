@@ -1,8 +1,8 @@
 package com.heymoa.billing.application.dto
 
-import com.heymoa.billing.application.RegistrationStart
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingPeriod
+import com.heymoa.billing.domain.CardCredentials
 import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupPurpose
@@ -20,7 +20,7 @@ data class CreateBillingSetupCommand(
     val agreementVersion: String,
 )
 
-/** 등록 생성 결과. [registration] 은 이번 요청이 새로 만든 등록일 때만 있다 — state 원문이 실려 한 번만 나간다. */
+/** 등록 생성 결과. [created] 는 이번 요청이 새로 연 등록인가다(같은 requestKey 재전송·본인 진행 중 등록을 돌려주면 false). */
 data class BillingSetupCreated(
     val setupId: String,
     val purpose: SetupPurpose,
@@ -34,35 +34,22 @@ data class BillingSetupCreated(
     val provider: BillingProvider,
     val testPaymentNotice: TestPaymentNotice?,
     val expiresAt: Instant,
-    val registration: RegistrationStart?,
+    val created: Boolean,
 )
 
-enum class BillingCallbackOutcome {
-    SUCCESS,
-    FAIL,
-}
-
-/** 공개 callback intake. 로그인 없이 온다 — [state] 가 권한을 대신하지 않고 등록 하나를 가리킬 뿐이다. */
-data class ReceiveBillingCallbackCommand(
+/** 카드 제출(APP-1600). [card] 는 메모리에만 있고 `toString` 은 가린다. */
+data class SubmitBillingCardCommand(
+    val workspaceId: String,
+    val userId: String,
     val setupId: String,
-    val state: String,
-    val outcome: BillingCallbackOutcome,
-    /** 브라우저가 PG 에서 가져온 빌링키(페이플 `PCD_PAYER_ID`). 확인 전이라 믿지 않는다. */
-    val billingKey: String?,
-    val customerKey: String?,
-    val errorCode: String?,
+    val card: CardCredentials,
 )
-
-data class BillingCallbackReceived(val setupId: String, val status: SetupStatus)
-
-data class CompleteBillingSetupCommand(val workspaceId: String, val userId: String, val setupId: String)
 
 data class CancelBillingSetupCommand(val workspaceId: String, val userId: String, val setupId: String)
 
 /** 화면의 큰 단계(12번 설계 4절 표). */
 enum class SetupStage {
     CARD_AUTH_REQUIRED,
-    AUTH_CAPTURED,
     BILLING_KEY,
     PAYMENT,
     ACCESS,
@@ -86,6 +73,8 @@ enum class SetupProgress {
 /** 화면 분기용 다음 행동. 명령 API 의 권한·상태 검사를 대신하지 않는다. */
 enum class BillingAction {
     START_PURCHASE,
+
+    /** 열린 등록에 카드를 제출한다(`…/setups/{setupId}/card`). */
     CONTINUE_SETUP,
     CANCEL_SETUP,
     REFRESH_STATUS,

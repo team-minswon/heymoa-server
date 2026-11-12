@@ -8,8 +8,8 @@ package com.heymoa.shared.domain
 enum class BillingProvider {
     FAKE,
 
-    /** 쓸 PG(2026-11-12). 어댑터가 아직 없어 이 값을 기본 provider 로 두면 계약이 생기지 않고 구매 시작이 `BILLING_NOT_AVAILABLE` 이다. */
-    PAYPLE,
+    /** 쓸 PG(나이스페이 포스타트, APP-1600). `billing.nicepay.*` 설정이 있을 때만 어댑터가 켜진다. */
+    NICEPAY,
 }
 
 enum class BillingMode {

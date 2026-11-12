@@ -146,18 +146,6 @@ interface PaymentMethodRepository {
 
     fun findActiveBySubscriptionId(subscriptionId: String): PaymentMethod?
 
-    /**
-     * 같은 상점에서 같은 원격 키를 가리키는 ACTIVE 수단이 있는가(어느 root 든). 같은 키를 여러 수단이 가리킬 수 있어(D04 6번) 키 삭제
-     * worker 가 지우기 직전에 본다.
-     */
-    fun existsActiveByScopeAndFingerprint(scope: ProviderScope, fingerprint: ByteArray): Boolean
-
-    /**
-     * 같은 상점·같은 원격 키로 PG 삭제를 보냈는데 아직 끝났다고 기록되지 않은 수단이 있는가(어느 root 든) — 삭제가 가는 중이거나 결과를
-     * 모른다. 카드 등록 확인 결과 TX 가 이 키로 수단을 ACTIVE 로 만들기 직전에 본다(V04 23번).
-     */
-    fun existsKeyDeletionSentByScopeAndFingerprint(scope: ProviderScope, fingerprint: ByteArray): Boolean
-
     /** 다음 수단 버전은 이 값 + 1 이다. 없으면 0. root 잠금 아래에서 부른다. */
     fun maxMethodVersion(subscriptionId: String): Long
 
@@ -180,22 +168,13 @@ interface SetupRepository {
 
     fun findByIdForUpdate(id: String): Setup?
 
-    /** 공개 callback 이 root 없이 찾는다. */
-    fun findByStateDigestForUpdate(stateDigest: ByteArray): Setup?
-
     fun findInProgressBySubscriptionId(subscriptionId: String): Setup?
 
-    /** 실행 tick. 예정 시각이 된 발급 대기 ISSUING(리스 없음)을 집는다. */
-    fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<Setup>
-
-    /** 복구 tick. 리스가 지난 ISSUING 과 예정 시각이 된 ISSUE_UNKNOWN 을 집는다. 상태는 그대로다(확인은 읽기라 복구가 곧 다시 확인이다). */
-    fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<Setup>
-
-    /** 진행 중(AUTHORIZED·ISSUING·ISSUE_UNKNOWN) 등록 가운데 가져온 키의 지문이 [fingerprint] 인 것이 있는가(어느 root 든). */
-    fun existsInProgressByCallbackFingerprint(fingerprint: ByteArray): Boolean
-
-    /** 만료 sweep 후보. 시작 전(CREATED·AUTHORIZED)이고 만료 시각이 지난 것의 id 다. 닫기는 행마다 잠그고 다시 본다. */
+    /** 만료 sweep 후보. 시작 전(CREATED)이고 만료 시각이 지난 것의 id 다. 닫기는 행마다 잠그고 다시 본다. */
     fun findExpiredBeforeStartIds(now: Instant, limit: Int): List<String>
+
+    /** 선점한 요청이 결과를 반영하지 못하고 리스가 지난 ISSUING 의 id 다. 닫기는 행마다 잠그고 다시 본다. */
+    fun findAbandonedIssuingIds(now: Instant, limit: Int): List<String>
 }
 
 interface BillingCommandRepository {

@@ -30,8 +30,6 @@ class SetupEntity private constructor(
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false, updatable = false)
     val purpose: SetupPurpose,
-    @Column(nullable = false, updatable = false)
-    val stateDigest: ByteArray,
     @Column(updatable = false)
     val providerCustomerKey: String?,
     @Column(nullable = false, updatable = false)
@@ -65,18 +63,6 @@ class SetupEntity private constructor(
     var status: SetupStatus = SetupStatus.CREATED
         protected set
 
-    @Column
-    var callbackFingerprint: ByteArray? = null
-        protected set
-
-    @Column
-    var returnedKeyCiphertext: ByteArray? = null
-        protected set
-
-    @Column
-    var firstDispatchedAt: Instant? = null
-        protected set
-
     @Column(length = 13)
     var issuedMethodId: String? = null
         protected set
@@ -85,16 +71,8 @@ class SetupEntity private constructor(
     var issuedAt: Instant? = null
         protected set
 
-    @Column(nullable = false)
-    var claimGeneration: Long = 0
-        protected set
-
     @Column
     var leaseUntil: Instant? = null
-        protected set
-
-    @Column
-    var nextAttemptAt: Instant? = null
         protected set
 
     @Column(length = 64)
@@ -104,14 +82,9 @@ class SetupEntity private constructor(
     fun reflect(model: Setup) {
         purchaseCycleId = model.purchaseCycleId
         status = model.status
-        callbackFingerprint = model.callbackFingerprint
-        returnedKeyCiphertext = model.returnedKeyCiphertext
-        firstDispatchedAt = model.firstDispatchedAt
         issuedMethodId = model.issuedMethodId
         issuedAt = model.issuedAt
-        claimGeneration = model.claimGeneration
         leaseUntil = model.leaseUntil
-        nextAttemptAt = model.nextAttemptAt
         failureCode = model.failureCode
     }
 
@@ -121,21 +94,15 @@ class SetupEntity private constructor(
         contractId = contractId,
         actorUserId = actorUserId,
         purpose = purpose,
-        stateDigest = stateDigest,
         providerCustomerKey = providerCustomerKey,
         expiresAt = expiresAt,
         chargeGenerationSnapshot = chargeGenerationSnapshot,
         plan = agreementSnapshot,
         purchaseCycleId = purchaseCycleId,
         status = status,
-        callbackFingerprint = callbackFingerprint,
-        returnedKeyCiphertext = returnedKeyCiphertext,
-        firstDispatchedAt = firstDispatchedAt,
         issuedMethodId = issuedMethodId,
         issuedAt = issuedAt,
-        claimGeneration = claimGeneration,
         leaseUntil = leaseUntil,
-        nextAttemptAt = nextAttemptAt,
         failureCode = failureCode,
         createdAt = createdAt,
     )
@@ -146,7 +113,6 @@ class SetupEntity private constructor(
             contractId = model.contractId,
             actorUserId = model.actorUserId,
             purpose = model.purpose,
-            stateDigest = model.stateDigest,
             providerCustomerKey = model.providerCustomerKey,
             expiresAt = model.expiresAt,
             chargeGenerationSnapshot = model.chargeGenerationSnapshot,

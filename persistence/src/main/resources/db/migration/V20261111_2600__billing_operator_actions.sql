@@ -20,7 +20,7 @@ CREATE TABLE billing_operator_actions
   CONSTRAINT ck_billing_operator_actions_action CHECK (action IN (
     'ATTEMPT_APPROVED', 'ATTEMPT_NOT_APPROVED', 'REFUND_COMPLETED', 'REFUND_NOT_COMPLETED', 'ACKNOWLEDGE', 'REQUEST_REFUND')),
   CONSTRAINT ck_billing_operator_actions_target CHECK (target_kind IN (
-    'ATTEMPT', 'REFUND', 'SETUP', 'REMOTE_TRANSACTION', 'KEY_DELETION')),
+    'ATTEMPT', 'REFUND', 'REMOTE_TRANSACTION', 'KEY_DELETION')),
   CONSTRAINT ck_billing_operator_actions_reason CHECK (char_length(reason) >= 1)
 );
 

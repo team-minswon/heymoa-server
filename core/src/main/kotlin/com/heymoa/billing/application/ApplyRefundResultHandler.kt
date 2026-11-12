@@ -130,7 +130,7 @@ class ApplyRefundResultHandler(
 
             else -> {
                 claimIfNeeded(refund, now)
-                refund.reject(ReceiveBillingCallbackService.sanitize(result.code), now)
+                refund.reject(sanitizeProviderCode(result.code), now)
                 refunds.save(refund)
                 metrics.refund(BillingMetrics.REJECTED)
                 // 알림이 이 문구로 읽는다(harness/rules/logging.md)

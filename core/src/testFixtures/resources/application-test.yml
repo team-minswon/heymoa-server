@@ -120,4 +120,3 @@ billing:
   secret:
     key: test-billing-secret-key
     salt: deadbeefcafebabe
-    fingerprint-key: test-billing-fingerprint-key

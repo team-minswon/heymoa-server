@@ -202,7 +202,7 @@ class CancelRefundHandlerIT(
 
         recoverBillingTickService(start + Duration.ofMinutes(5))
 
-        assertThat(scenario.create(team, admin).registration).isNotNull()
+        assertThat(scenario.create(team, admin).created).isTrue()
     }
 
     @Test

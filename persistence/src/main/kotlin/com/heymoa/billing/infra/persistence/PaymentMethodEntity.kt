@@ -40,8 +40,6 @@ class PaymentMethodEntity private constructor(
     val methodVersion: Long,
     @Column(updatable = false)
     val providerCustomerKey: String?,
-    @Column(nullable = false, updatable = false)
-    val billingKeyFingerprint: ByteArray,
     @Column(length = 40, nullable = false, updatable = false)
     val encryptionKeyVersion: String,
     @Column(length = 40, nullable = false, updatable = false)
@@ -100,7 +98,6 @@ class PaymentMethodEntity private constructor(
         methodVersion = methodVersion,
         providerCustomerKey = providerCustomerKey,
         billingKeyCiphertext = billingKeyCiphertext,
-        billingKeyFingerprint = billingKeyFingerprint,
         encryptionKeyVersion = encryptionKeyVersion,
         status = status,
         consentVersion = consentVersion,
@@ -123,7 +120,6 @@ class PaymentMethodEntity private constructor(
             payerUserId = model.payerUserId,
             methodVersion = model.methodVersion,
             providerCustomerKey = model.providerCustomerKey,
-            billingKeyFingerprint = model.billingKeyFingerprint,
             encryptionKeyVersion = model.encryptionKeyVersion,
             consentVersion = model.consentVersion,
             consentedAt = model.consentedAt,

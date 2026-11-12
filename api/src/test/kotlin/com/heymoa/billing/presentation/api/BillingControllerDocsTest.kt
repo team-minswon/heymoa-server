@@ -4,11 +4,10 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.billing.application.CancelBillingSetupService
-import com.heymoa.billing.application.CompleteBillingSetupService
 import com.heymoa.billing.application.CreateBillingSetupService
 import com.heymoa.billing.application.GetMyBillingSetupService
 import com.heymoa.billing.application.GetWorkspaceBillingService
-import com.heymoa.billing.application.RegistrationStart
+import com.heymoa.billing.application.SubmitBillingCardService
 import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.BillingAdminDetail
 import com.heymoa.billing.application.dto.BillingAttemptSummary
@@ -17,10 +16,10 @@ import com.heymoa.billing.application.dto.BillingProductView
 import com.heymoa.billing.application.dto.BillingSetupCreated
 import com.heymoa.billing.application.dto.BillingSetupStatusResult
 import com.heymoa.billing.application.dto.CancelBillingSetupCommand
-import com.heymoa.billing.application.dto.CompleteBillingSetupCommand
 import com.heymoa.billing.application.dto.CreateBillingSetupCommand
 import com.heymoa.billing.application.dto.SetupProgress
 import com.heymoa.billing.application.dto.SetupStage
+import com.heymoa.billing.application.dto.SubmitBillingCardCommand
 import com.heymoa.billing.application.dto.WorkspaceBillingResult
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingNotAvailableException
@@ -52,7 +51,11 @@ import com.heymoa.support.docs.tsidParameter
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.mockk.every
+import io.mockk.slot
 import io.mockk.verify
+import org.assertj.core.api.Assertions.assertThat
+import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -63,7 +66,6 @@ import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
-import org.springframework.restdocs.payload.PayloadDocumentation.subsectionWithPath
 import org.springframework.restdocs.request.ParameterDescriptor
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.test.web.servlet.ResultActions
@@ -80,7 +82,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
     private lateinit var createBillingSetupService: CreateBillingSetupService
 
     @Autowired
-    private lateinit var completeBillingSetupService: CompleteBillingSetupService
+    private lateinit var submitBillingCardService: SubmitBillingCardService
 
     @Autowired
     private lateinit var cancelBillingSetupService: CancelBillingSetupService
@@ -135,12 +137,12 @@ class BillingControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `카드 등록을 연다`() {
-        every { createBillingSetupService(createCommand()) } returns setupCreated(registration = registration())
+        every { createBillingSetupService(createCommand()) } returns setupCreated(created = true)
 
         createSetup()
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.data.setupId").value(SETUP_ID))
-            .andExpect(jsonPath("$.data.registration.redirectUrl").value(REDIRECT_URL))
+            .andExpect(jsonPath("$.data.registration").doesNotExist())
             .andExpect(jsonPath("$.data.statusUrl").value("/v1/me/billing/setups/$SETUP_ID"))
             .andDo(
                 document(
@@ -165,13 +167,12 @@ class BillingControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `같은 requestKey 재전송은 같은 등록을 200 으로 돌려주고 등록 파라미터가 없다`() {
-        every { createBillingSetupService(createCommand()) } returns setupCreated(registration = null)
+    fun `같은 requestKey 재전송은 같은 등록을 200 으로 돌려준다`() {
+        every { createBillingSetupService(createCommand()) } returns setupCreated(created = false)
 
         createSetup()
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.setupId").value(SETUP_ID))
-            .andExpect(jsonPath("$.data.registration").isEmpty)
     }
 
     @Test
@@ -222,24 +223,32 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         createSetupFails(BillingInProgressException(), 409, "BILLING_IN_PROGRESS")
     }
 
-    // ── POST .../setups/{setupId}/complete ───────────────────────────────────
+    // ── POST .../setups/{setupId}/card ───────────────────────────────────────
 
     @Test
     @WithMockMember
-    fun `인증을 마친 등록의 발급을 맡긴다`() {
-        val command = CompleteBillingSetupCommand(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID, SETUP_ID)
-        every { completeBillingSetupService(command) } returns setupStatus()
+    fun `카드를 제출해 빌키를 발급받는다`() {
+        val command = slot<SubmitBillingCardCommand>()
+        every { submitBillingCardService(capture(command)) } returns setupStatus(
+            setupStatus = SetupStatus.ISSUED,
+            stage = SetupStage.PAYMENT,
+        )
 
-        mockMvc.perform(post(COMPLETE_PATH, DocsFixtures.WORKSPACE_ID, SETUP_ID).accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isAccepted)
-            .andExpect(jsonPath("$.data.stage").value("BILLING_KEY"))
+        submitCard(CARD_BODY)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.stage").value("PAYMENT"))
             .andExpect(jsonPath("$.data.pollAfterSeconds").value(2))
             .andDo(
                 document(
-                    identifier = "completeBillingSetup_Success",
-                    resourceDetails = resource(COMPLETE_SETUP, responseSchema = "BillingSetupStatusResponse"),
+                    identifier = "submitBillingCard_Success",
+                    resourceDetails = resource(
+                        SUBMIT_CARD,
+                        requestSchema = "SubmitBillingCardRequest",
+                        responseSchema = "BillingSetupStatusResponse",
+                    ),
                     snippets = arrayOf(
                         pathParameters(workspaceIdParameter(), setupIdParameter()),
+                        requestFields(*cardRequestFields()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(*setupStatusFields()).toTypedArray(),
                         ),
@@ -247,62 +256,81 @@ class BillingControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 1) { completeBillingSetupService(command) }
+        assertThat(command.captured.setupId).isEqualTo(SETUP_ID)
+        assertThat(command.captured.card.last4).isEqualTo(TEST_CARD_NUMBER.takeLast(4))
+        assertThat(command.captured.toString()).doesNotContain(TEST_CARD_NUMBER)
     }
 
     @Test
     @WithMockMember
-    fun `내 등록이 아니면 발급을 맡길 수 없다`() {
-        every { completeBillingSetupService(any()) } throws BillingSetupNotFoundException()
+    fun `카드번호 검증에 실패하면 입력값을 싣지 않고 잘못된 요청을 응답한다`() {
+        val wrongChecksum = TEST_CARD_NUMBER.dropLast(1) + "2"
+        submitCard(CARD_BODY.replace(TEST_CARD_NUMBER, wrongChecksum).replace("\"12\"", "\"13\""))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andExpect(content().string(not(containsString(wrongChecksum))))
+            .andDo(submitCardError("submitBillingCard_BadRequest"))
 
-        mockMvc.perform(post(COMPLETE_PATH, DocsFixtures.WORKSPACE_ID, SETUP_ID).accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("BILLING_SETUP_NOT_FOUND"))
-            .andDo(
-                documentError(
-                    "completeBillingSetup_BillingSetupNotFoundException",
-                    COMPLETE_SETUP,
-                    workspaceIdParameter(),
-                    setupIdParameter(),
-                ),
-            )
+        verify(exactly = 0) { submitBillingCardService(any()) }
     }
 
     @Test
     @WithMockMember
-    fun `결과 불명 승인이 있으면 발급을 맡기지 않는다`() {
-        every { completeBillingSetupService(any()) } throws BillingInProgressException()
-
-        mockMvc.perform(post(COMPLETE_PATH, DocsFixtures.WORKSPACE_ID, SETUP_ID).accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isConflict)
-            .andExpect(jsonPath("$.error.code").value("BILLING_IN_PROGRESS"))
-            .andDo(
-                documentError(
-                    "completeBillingSetup_BillingInProgressException",
-                    COMPLETE_SETUP,
-                    workspaceIdParameter(),
-                    setupIdParameter(),
-                ),
-            )
+    fun `내 등록이 아니면 카드를 제출할 수 없다`() {
+        submitCardFails(BillingSetupNotFoundException(), 404, "BILLING_SETUP_NOT_FOUND")
     }
 
     @Test
     @WithMockMember
-    fun `ADMIN 이 아니면 발급을 맡길 수 없다`() {
-        every { completeBillingSetupService(any()) } throws WorkspaceAccessDeniedException()
-
-        mockMvc.perform(post(COMPLETE_PATH, DocsFixtures.WORKSPACE_ID, SETUP_ID).accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isForbidden)
-            .andExpect(jsonPath("$.error.code").value("WORKSPACE_ACCESS_DENIED"))
-            .andDo(
-                documentError(
-                    "completeBillingSetup_WorkspaceAccessDeniedException",
-                    COMPLETE_SETUP,
-                    workspaceIdParameter(),
-                    setupIdParameter(),
-                ),
-            )
+    fun `결과 불명 승인이 있으면 카드를 받지 않는다`() {
+        submitCardFails(BillingInProgressException(), 409, "BILLING_IN_PROGRESS")
     }
+
+    @Test
+    @WithMockMember
+    fun `ADMIN 이 아니면 카드를 제출할 수 없다`() {
+        submitCardFails(WorkspaceAccessDeniedException(), 403, "WORKSPACE_ACCESS_DENIED")
+    }
+
+    private fun submitCard(body: String) = mockMvc.perform(
+        post(CARD_PATH, DocsFixtures.WORKSPACE_ID, SETUP_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .accept(MediaType.APPLICATION_JSON)
+            .content(body),
+    )
+
+    private fun submitCardFails(exception: Exception, status: Int, code: String) {
+        every { submitBillingCardService(any()) } throws exception
+
+        submitCard(CARD_BODY)
+            .andExpect(status().`is`(status))
+            .andExpect(jsonPath("$.error.code").value(code))
+            .andDo(submitCardError("submitBillingCard_${exception.javaClass.simpleName}"))
+    }
+
+    private fun submitCardError(identifier: String) = document(
+        identifier = identifier,
+        resourceDetails = resource(
+            SUBMIT_CARD,
+            requestSchema = "SubmitBillingCardRequest",
+            responseSchema = "AppErrorResponse",
+        ),
+        snippets = arrayOf(
+            pathParameters(workspaceIdParameter(), setupIdParameter()),
+            requestFields(*cardRequestFields()),
+            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+        ),
+    )
+
+    private fun cardRequestFields(): Array<FieldDescriptor> = arrayOf(
+        fieldWithPath("cardNumber").description("카드번호(숫자 14~16자리, Luhn). 서버는 저장·기록하지 않는다")
+            .docsField(JsonFieldType.STRING, example = TEST_CARD_NUMBER),
+        fieldWithPath("expiryMonth").description("유효기간 월(MM, 01~12)").docsField(JsonFieldType.STRING, example = "12"),
+        fieldWithPath("expiryYear").description("유효기간 연도(YY)").docsField(JsonFieldType.STRING, example = "30"),
+        fieldWithPath("identity").description("생년월일 6자리(YYMMDD) 또는 사업자등록번호 10자리")
+            .docsField(JsonFieldType.STRING, example = "800101"),
+        fieldWithPath("passwordPrefix").description("카드 비밀번호 앞 2자리").docsField(JsonFieldType.STRING, example = "12"),
+    )
 
     // ── POST .../setups/{setupId}/cancel ─────────────────────────────────────
 
@@ -720,19 +748,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("data.provider").description("서버가 정한 PG. 브라우저가 고르지 않는다")
             .docsField(JsonFieldType.STRING, example = "FAKE", enumValues = names<BillingProvider>()),
         testPaymentNoticeField("data.testPaymentNotice"),
-        instantField("data.expiresAt", "카드 인증을 마쳐야 하는 시각. 지나면 등록이 닫힌다"),
-        fieldWithPath("data.registration").description(
-            "카드 등록으로 가는 값. 새로 연 등록(201)에만 있고 재전송·진행 중 등록(200)은 null — 이어 가려면 취소 뒤 새로 연다",
-        ).docsField(JsonFieldType.OBJECT, optional = true, contractRequired = true, nullable = true),
-        fieldWithPath("data.registration.redirectUrl").description("브라우저가 이동할 PG 인증 페이지 주소(서버가 조립)")
-            .docsField(
-                JsonFieldType.STRING,
-                optional = true,
-                contractRequired = true,
-                nullable = true,
-                example = REDIRECT_URL,
-            ),
-        subsectionWithPath("data.registration.parameters").description("PG SDK 가 받는 공개 값(문자열 맵, 비밀값 없음)"),
+        instantField("data.expiresAt", "카드를 제출해야 하는 시각. 지나면 등록이 닫힌다"),
         fieldWithPath("data.statusUrl").description("등록 상태를 다시 읽는 경로")
             .docsField(JsonFieldType.STRING, example = "/v1/me/billing/setups/$SETUP_ID"),
     )
@@ -891,7 +907,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
     )
 
     private fun testPaymentNoticeField(path: String) = fieldWithPath(path)
-        .description("시험 결제 안내. SIMULATED_NO_CHARGE 청구 없음, REAL_CARD_CHARGE_AUTO_CANCEL 실제 승인 뒤 자동 취소. LIVE 는 null")
+        .description("시험 결제 안내. SIMULATED_NO_CHARGE 청구 없음(fake·나이스페이 샌드박스). 실결제는 null")
         .docsField(
             JsonFieldType.STRING,
             optional = true,
@@ -914,9 +930,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         agreementVersion = AGREEMENT_VERSION,
     )
 
-    private fun registration() = RegistrationStart(REDIRECT_URL, mapOf("customerKey" to CUSTOMER_KEY))
-
-    private fun setupCreated(registration: RegistrationStart?) = BillingSetupCreated(
+    private fun setupCreated(created: Boolean) = BillingSetupCreated(
         setupId = SETUP_ID,
         purpose = SetupPurpose.PURCHASE,
         status = SetupStatus.CREATED,
@@ -928,7 +942,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         provider = BillingProvider.FAKE,
         testPaymentNotice = TestPaymentNotice.SIMULATED_NO_CHARGE,
         expiresAt = DocsFixtures.OCCURRED_AT,
-        registration = registration,
+        created = created,
     )
 
     private fun attemptSummary(status: AttemptStatus, errorCode: String? = "REJECT_CARD_PAYMENT") =
@@ -1004,7 +1018,7 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         val FREE_ALLOWANCE_MINUTES = BillingProperties.Free().recordingAllowanceMinutes
         const val WORKSPACE_BILLING = "/v1/workspaces/{workspaceId}/billing"
         const val CREATE_SETUP_PATH = "/v1/workspaces/{workspaceId}/billing/setups"
-        const val COMPLETE_PATH = "/v1/workspaces/{workspaceId}/billing/setups/{setupId}/complete"
+        const val CARD_PATH = "/v1/workspaces/{workspaceId}/billing/setups/{setupId}/card"
         const val CANCEL_PATH = "/v1/workspaces/{workspaceId}/billing/setups/{setupId}/cancel"
         const val MY_SETUP_PATH = "/v1/me/billing/setups/{setupId}"
 
@@ -1017,9 +1031,11 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         const val PLAN_CODE = "PRO"
         const val AGREEMENT_VERSION = "BILLING_TEST_V1"
         const val REQUEST_KEY = "7f1c2a9e-3b4d-4c5e-8f60-1a2b3c4d5e6f"
-        const val CUSTOMER_KEY = "0b6e4f1a-2c3d-4e5f-9a8b-7c6d5e4f3a2b"
-        const val REDIRECT_URL =
-            "http://localhost:18080/authorize?customerKey=$CUSTOMER_KEY&successUrl=...&failUrl=..."
+
+        /** 널리 알려진 시험 카드번호(Luhn 이 맞다). */
+        const val TEST_CARD_NUMBER = "4111111111111111"
+        const val CARD_BODY =
+            """{"cardNumber":"$TEST_CARD_NUMBER","expiryMonth":"12","expiryYear":"30","identity":"800101","passwordPrefix":"12"}"""
 
         val PERIOD = BillingPeriod(Instant.parse("2026-11-11T01:00:00Z"), Instant.parse("2026-12-11T01:00:00Z"))
 
@@ -1031,17 +1047,19 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         val CREATE_SETUP = Operation(
             "카드 등록 열기",
             "ADMIN 이 주문서 동의 뒤 카드 등록을 연다. 금액·provider 는 받지 않고 서버가 상품 버전으로 정해 굳힌다. " +
-                "새로 연 등록은 201 과 registration(state 원문이 실려 한 번만 나간다), 같은 requestKey 재전송·본인 진행 중 등록은 200 과 " +
-                "registration=null 이다. 다른 ADMIN 의 진행 중 등록이 있으면 409 BILLING_IN_PROGRESS.",
+                "PG 를 부르지 않는다 — 다음은 카드 제출이다. 새로 연 등록은 201, 같은 requestKey 재전송·본인 진행 중 등록은 200 이다. " +
+                "다른 ADMIN 의 진행 중 등록이 있으면 409 BILLING_IN_PROGRESS.",
         )
-        val COMPLETE_SETUP = Operation(
-            "카드 등록 완료(발급 맡기기)",
-            "원 등록자이며 지금 ADMIN 인 사람이 인증을 마친 등록의 발급·첫 승인을 맡긴다. 업무 키는 setupId 라 몇 번 불러도 첫 승인은 하나다. " +
-                "PG 를 부르지 않고 202 로 돌아온다 — 실행은 서버 tick 이 하고 화면은 statusUrl 을 pollAfterSeconds 간격으로 다시 읽는다.",
+        val SUBMIT_CARD = Operation(
+            "카드 제출(빌키 발급)",
+            "등록을 연 사람이며 지금 ADMIN 인 사람이 카드 정보를 보낸다. 서버는 요청을 처리하는 동안에만 카드 정보를 쓰고(저장·기록하지 않는다) " +
+                "PG 에 빌키 발급을 한 번 보낸다. 발급되면 ISSUED 이고 첫 승인은 서버 tick 이 보낸다(statusUrl 을 다시 읽는다). " +
+                "거절은 ISSUE_REJECTED, 응답을 잃으면 ISSUE_UNKNOWN 이고 둘 다 새 등록부터다(다시 보내지 않는다). " +
+                "같은 등록의 동시 제출은 하나만 발급하고 나머지는 지금 상태(ISSUING)를 받는다. 검증 실패는 400 이고 입력값을 싣지 않는다.",
         )
         val CANCEL_SETUP = Operation(
             "카드 등록 취소",
-            "원 등록자가 시작 전(CREATED·AUTHORIZED) 등록을 닫는다. 이미 닫힌 등록은 그대로 돌려주고, 발급을 시작한 등록은 409 BILLING_STATE_CHANGED.",
+            "원 등록자가 시작 전(CREATED) 등록을 닫는다. 이미 닫힌 등록은 그대로 돌려주고, 발급을 시작한 등록은 409 BILLING_STATE_CHANGED.",
         )
         val GET_MY_SETUP = Operation(
             "내 카드 등록 상태",

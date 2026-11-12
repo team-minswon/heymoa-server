@@ -7,16 +7,13 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.domain.User
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import io.restassured.RestAssured.given
-import io.restassured.config.RedirectConfig.redirectConfig
-import io.restassured.config.RestAssuredConfig
 import io.restassured.response.ValidatableResponse
 import org.springframework.stereotype.Component
 import java.util.UUID
 
 /**
  * 결제 첫 구매 인수 단계. `~를 만든다`·`~되게 한다`는 준비(DB·PG 대역), `~한다`는 HTTP 호출이다.
- * PG 화면은 시험 PG 대역([ScriptedBillingProvider])이 준 등록 파라미터로 callback 을 직접 불러 흉내 낸다. 시험 프로필에는 시계가 없어
+ * 카드 발급은 시험 PG 대역([ScriptedBillingProvider])이 받는다. 시험 프로필에는 시계가 없어
  * worker 는 [결제_worker_가_돈다] 가 tick 을 직접 부른다(운영 배선은 로컬 스모크로 확인, `docs/issues/PRO-75-billing/local-run.md`).
  */
 @Component
@@ -27,10 +24,7 @@ class BillingSteps(
     private val pg: ScriptedBillingProvider,
     private val runBillingTickService: RunBillingTickService,
 ) {
-    /** 새로 연 등록에서 브라우저가 들고 PG 로 가는 값. */
-    data class 카드_등록(val setupId: String, val state: String, val customerKey: String)
-
-    private val noRedirect = RestAssuredConfig.config().redirect(redirectConfig().followRedirects(false))
+    data class 카드_등록(val setupId: String)
 
     // ── 준비 ──────────────────────────────────────────────
 
@@ -65,28 +59,23 @@ class BillingSteps(
             .statusCode(201)
             .extract()
             .jsonPath()
-        return 카드_등록(
-            setupId = data.getString("data.setupId"),
-            state = data.getString("data.registration.redirectUrl").substringAfter("state="),
-            customerKey = data.getString("data.registration.parameters.customerKey"),
-        )
+        return 카드_등록(setupId = data.getString("data.setupId"))
     }
 
-    /** PG 화면에서 카드를 등록한 브라우저가 빌링키를 들고 서버로 돌아온다(페이플처럼 POST 폼). 로그인 쿠키 없이 온다. */
-    fun 카드_인증을_마친다(등록: 카드_등록): ValidatableResponse = given().config(noRedirect)
-        .queryParam("setupId", 등록.setupId)
-        .queryParam("state", 등록.state)
-        .contentType("application/x-www-form-urlencoded")
-        .formParam("billingKey", "bk-" + UUID.randomUUID())
-        .formParam("customerKey", 등록.customerKey)
-        .post("/v1/billing/returns/success")
+    /** 카드 정보를 제출한다. 서버가 그 자리에서 빌키를 발급받고, 첫 승인은 worker 가 보낸다. */
+    fun 카드를_제출한다(관리자: User, 공간: Workspace, 등록: 카드_등록): ValidatableResponse = auth.로그인한(관리자)
+        .body(
+            mapOf(
+                "cardNumber" to "4111111111111111",
+                "expiryMonth" to "12",
+                "expiryYear" to "30",
+                "identity" to "800101",
+                "passwordPrefix" to "12",
+            ),
+        )
+        .post("/v1/workspaces/${공간.id}/billing/setups/${등록.setupId}/card")
         .then()
-        .statusCode(303)
-
-    fun 등록을_완료한다(관리자: User, 공간: Workspace, 등록: 카드_등록): ValidatableResponse = auth.로그인한(관리자)
-        .post("/v1/workspaces/${공간.id}/billing/setups/${등록.setupId}/complete")
-        .then()
-        .statusCode(202)
+        .statusCode(200)
 
     fun 결제_worker_가_돈다() {
         runBillingTickService()

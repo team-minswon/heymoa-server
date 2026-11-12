@@ -84,37 +84,33 @@ enum class AttemptStatus {
  * 가르려고 더했다(contract.md 「현재 dev 와 설계의 차이」).
  */
 enum class SetupStatus {
+    /** 열렸고 카드 제출을 기다린다. */
     CREATED,
-    AUTHORIZED,
+
+    /** 카드 제출 한 건이 선점해 빌키 발급을 보내는 중이다(요청 스레드). */
     ISSUING,
-    ISSUE_UNKNOWN,
     ISSUED,
     ISSUE_REJECTED,
-    ISSUE_UNRECOVERABLE,
+
+    /** 발급 응답을 잃었다. 다시 보내지 않고 닫는다 — 카드 정보를 보관하지 않아 재전송할 수 없다. 새 등록부터 한다. */
+    ISSUE_UNKNOWN,
     CANCELED,
     EXPIRED,
     ;
 
     val inProgress: Boolean get() = this in IN_PROGRESS
 
-    /** 아직 외부 발급 작업을 시작하지 않아 취소·만료로 닫아도 되는가. */
-    val closableBeforeStart: Boolean get() = this == CREATED || this == AUTHORIZED
+    /** 아직 발급을 보내지 않아 취소·만료로 닫아도 되는가. */
+    val closableBeforeStart: Boolean get() = this == CREATED
 
     fun canTransitionTo(next: SetupStatus): Boolean = next in when (this) {
-        CREATED -> setOf(AUTHORIZED, CANCELED, EXPIRED)
-
-        AUTHORIZED -> setOf(ISSUING, CANCELED, EXPIRED)
-
-        // ISSUING → CANCELED 는 한 번도 발급을 보내지 않았을 때만이다(Setup.cancelUndispatched)
-        ISSUING -> setOf(ISSUED, ISSUE_UNKNOWN, ISSUE_REJECTED, CANCELED)
-
-        ISSUE_UNKNOWN -> setOf(ISSUED, ISSUE_UNRECOVERABLE, ISSUE_REJECTED)
-
-        ISSUED, ISSUE_REJECTED, ISSUE_UNRECOVERABLE, CANCELED, EXPIRED -> emptySet()
+        CREATED -> setOf(ISSUING, CANCELED, EXPIRED)
+        ISSUING -> setOf(ISSUED, ISSUE_REJECTED, ISSUE_UNKNOWN)
+        ISSUED, ISSUE_REJECTED, ISSUE_UNKNOWN, CANCELED, EXPIRED -> emptySet()
     }
 
     companion object {
-        val IN_PROGRESS = setOf(CREATED, AUTHORIZED, ISSUING, ISSUE_UNKNOWN)
+        val IN_PROGRESS = setOf(CREATED, ISSUING)
     }
 }
 
@@ -193,7 +189,6 @@ enum class GrantSourceKind {
 /** 명령 멱등 기록의 업무 종류. DB 에 CHECK 를 두지 않는다 — 명령이 늘 때마다 마이그레이션을 만들지 않으려고. */
 enum class BillingOperation {
     CREATE_SETUP,
-    COMPLETE_SETUP,
     CANCEL_SETUP,
     CANCEL_SUBSCRIPTION,
     RESUME_SUBSCRIPTION,
@@ -206,7 +201,4 @@ enum class BillingOperation {
  */
 enum class TestPaymentNotice {
     SIMULATED_NO_CHARGE,
-
-    /** 페이플 시험 결제(실제 카드로 승인하고 자동 취소). 페이플 어댑터가 아직 없어 지금은 나오지 않는다. */
-    REAL_CARD_CHARGE_AUTO_CANCEL,
 }

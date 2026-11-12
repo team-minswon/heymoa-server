@@ -204,18 +204,6 @@ class PaymentMethodRepositoryImpl(private val jpa: PaymentMethodJpaRepository, p
     override fun findActiveBySubscriptionId(subscriptionId: String): PaymentMethod? =
         jpa.findBySubscriptionIdAndStatus(subscriptionId, MethodStatus.ACTIVE)?.toDomain()
 
-    override fun existsActiveByScopeAndFingerprint(scope: ProviderScope, fingerprint: ByteArray): Boolean =
-        jpa.existsByProviderAndModeAndMerchantIdAndBillingKeyFingerprintAndStatus(
-            scope.provider,
-            scope.mode,
-            scope.merchantId,
-            fingerprint,
-            MethodStatus.ACTIVE,
-        )
-
-    override fun existsKeyDeletionSentByScopeAndFingerprint(scope: ProviderScope, fingerprint: ByteArray): Boolean =
-        jpa.existsKeyDeletionSent(scope.provider, scope.mode, scope.merchantId, fingerprint)
-
     override fun maxMethodVersion(subscriptionId: String): Long = jpa.maxMethodVersion(subscriptionId)
 
     override fun findByIdForUpdate(id: String): PaymentMethod? = em.lockedFresh(jpa.findByIdForUpdate(id))?.toDomain()
@@ -237,33 +225,14 @@ class SetupRepositoryImpl(private val jpa: SetupJpaRepository, private val em: E
 
     override fun findByIdForUpdate(id: String): Setup? = em.lockedFresh(jpa.findByIdForUpdate(id))?.toDomain()
 
-    override fun findByStateDigestForUpdate(stateDigest: ByteArray): Setup? =
-        em.lockedFresh(jpa.findByStateDigestForUpdate(stateDigest))?.toDomain()
-
     override fun findInProgressBySubscriptionId(subscriptionId: String): Setup? =
         jpa.findBySubscriptionIdAndStatusIn(subscriptionId, SetupStatus.IN_PROGRESS)?.toDomain()
-
-    @Transactional
-    override fun claimDue(now: Instant, leaseUntil: Instant, limit: Int): List<Setup> =
-        claim(jpa.lockDueIds(now, limit), leaseUntil)
-
-    @Transactional
-    override fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<Setup> =
-        claim(jpa.lockRecoverableIds(now, limit), leaseUntil)
-
-    override fun existsInProgressByCallbackFingerprint(fingerprint: ByteArray): Boolean =
-        jpa.existsByCallbackFingerprintAndStatusIn(fingerprint, SetupStatus.IN_PROGRESS - SetupStatus.CREATED)
 
     override fun findExpiredBeforeStartIds(now: Instant, limit: Int): List<String> =
         jpa.findExpiredBeforeStartIds(now, limit)
 
-    private fun claim(ids: List<String>, leaseUntil: Instant): List<Setup> = jpa.findAllById(ids)
-        .sortedBy { ids.indexOf(it.id) }
-        .map { entity ->
-            val setup = entity.toDomain().apply { claim(leaseUntil) }
-            entity.reflect(setup)
-            jpa.saveAndFlush(entity).toDomain()
-        }
+    override fun findAbandonedIssuingIds(now: Instant, limit: Int): List<String> =
+        jpa.findAbandonedIssuingIds(now, limit)
 }
 
 @Repository

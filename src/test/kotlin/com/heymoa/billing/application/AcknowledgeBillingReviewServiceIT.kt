@@ -21,7 +21,7 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * 운영자 목록과 「확인함」(APP-1576). 목록은 감시의 수동 확인 대기와 같은 질의라 같은 다섯 가지가 나오고, 확인한 회복 불가 등록·격리 거래·키 삭제는
+ * 운영자 목록과 「확인함」(APP-1576). 목록은 감시의 수동 확인 대기와 같은 질의라 같은 네 가지가 나오고, 확인한 격리 거래·키 삭제는
  * 목록과 감시 건수에서 함께 빠진다. 수동 확인 모양은 `WatchBillingIT` 처럼 실제 구매가 만든 행을 SQL 로 바꿔 만든다.
  */
 class AcknowledgeBillingReviewServiceIT(
@@ -53,7 +53,7 @@ class AcknowledgeBillingReviewServiceIT(
     fun verifyPg() = pg.verifyNoCallInTransaction()
 
     @Test
-    fun `목록은 감시가 세는 다섯 가지를 보이고 확인함을 남긴 셋은 목록과 감시 건수에서 빠진다`() {
+    fun `목록은 감시가 세는 네 가지를 보이고 확인함을 남긴 둘은 목록과 감시 건수에서 빠진다`() {
         val team = scenario.team()
         scenario.completed(team)
         runBillingTickService()
@@ -67,8 +67,6 @@ class AcknowledgeBillingReviewServiceIT(
                 root.id,
             ),
         )
-        val setupId = scenario.create(scenario.team()).setupId
-        jdbcTemplate.update("UPDATE billing_setups SET status = 'ISSUE_UNRECOVERABLE' WHERE id = ?", setupId)
         source.add("t1", ScriptedTransactionSource.closedDay(), paymentKey = "pay-none", orderId = "order-none")
         collectTransactions()
         collectionTick()
@@ -76,7 +74,6 @@ class AcknowledgeBillingReviewServiceIT(
         val reviews = getBillingReviewsService(operatorId)
         assertThat(reviews.map { it.kind }).containsExactlyInAnyOrder(
             BillingReviewKind.ATTEMPT,
-            BillingReviewKind.SETUP,
             BillingReviewKind.REMOTE_TRANSACTION,
             BillingReviewKind.KEY_DELETION,
         )
@@ -89,15 +86,17 @@ class AcknowledgeBillingReviewServiceIT(
         val remoteId = reviews.single { it.kind == BillingReviewKind.REMOTE_TRANSACTION }.id
         assertThat(reviews.single { it.kind == BillingReviewKind.REMOTE_TRANSACTION }.reason).isEqualTo("UNMATCHED")
 
-        acknowledge(BillingReviewKind.SETUP, setupId, "ack-1")
         acknowledge(BillingReviewKind.REMOTE_TRANSACTION, remoteId, "ack-2")
         acknowledge(BillingReviewKind.KEY_DELETION, methodId, "ack-3")
 
         // 상태는 그대로다
         assertThat(
-            jdbcTemplate.queryForObject("SELECT status FROM billing_setups WHERE id = ?", String::class.java, setupId),
-        )
-            .isEqualTo("ISSUE_UNRECOVERABLE")
+            jdbcTemplate.queryForObject(
+                "SELECT key_deletion_manual_review FROM billing_payment_methods WHERE id = ?",
+                Boolean::class.java,
+                methodId,
+            ),
+        ).isTrue()
         assertThat(getBillingReviewsService(operatorId).map { it.kind }).containsExactly(BillingReviewKind.ATTEMPT)
         val now = Instant.now()
         val counts = watchRepository.count(
@@ -106,7 +105,6 @@ class AcknowledgeBillingReviewServiceIT(
             now - Duration.ofHours(24),
             "TEST_MONTHLY_V1",
         )
-        assertThat(counts.unrecoverableSetups).isZero()
         assertThat(counts.quarantinedTransactions).isZero()
         assertThat(counts.keyDeletionReviews).isZero()
         assertThat(counts.reviewAttempts).isEqualTo(1)
@@ -114,14 +112,19 @@ class AcknowledgeBillingReviewServiceIT(
 
     @Test
     fun `같은 키는 같은 기록이고 이미 확인했거나 승인·환불이면 거절하며 운영자가 아니면 없는 것과 같다`() {
-        val setupId = scenario.create(scenario.team()).setupId
-        jdbcTemplate.update("UPDATE billing_setups SET status = 'ISSUE_UNRECOVERABLE' WHERE id = ?", setupId)
+        scenario.completed(scenario.team())
+        val setupId = requireNotNull(
+            jdbcTemplate.queryForObject(
+                "UPDATE billing_payment_methods SET key_deletion_manual_review = true RETURNING id",
+                String::class.java,
+            ),
+        )
 
-        val first = acknowledge(BillingReviewKind.SETUP, setupId, "ack-1")
-        assertThat(acknowledge(BillingReviewKind.SETUP, setupId, "ack-1")).isEqualTo(first)
-        assertThatThrownBy { acknowledge(BillingReviewKind.SETUP, setupId, "ack-1", reason = "다른 사유") }
+        val first = acknowledge(BillingReviewKind.KEY_DELETION, setupId, "ack-1")
+        assertThat(acknowledge(BillingReviewKind.KEY_DELETION, setupId, "ack-1")).isEqualTo(first)
+        assertThatThrownBy { acknowledge(BillingReviewKind.KEY_DELETION, setupId, "ack-1", reason = "다른 사유") }
             .isInstanceOf(BillingRequestKeyConflictException::class.java)
-        assertThatThrownBy { acknowledge(BillingReviewKind.SETUP, setupId, "ack-2") }
+        assertThatThrownBy { acknowledge(BillingReviewKind.KEY_DELETION, setupId, "ack-2") }
             .isInstanceOf(BillingStateChangedException::class.java)
         assertThatThrownBy { acknowledge(BillingReviewKind.ATTEMPT, setupId, "ack-3") }
             .isInstanceOf(BillingStateChangedException::class.java)
@@ -129,7 +132,7 @@ class AcknowledgeBillingReviewServiceIT(
             acknowledgeBillingReviewService(
                 AcknowledgeBillingReviewCommand(
                     requireNotNull(fixtures.user().id),
-                    BillingReviewKind.SETUP,
+                    BillingReviewKind.KEY_DELETION,
                     setupId,
                     REASON,
                     "x",

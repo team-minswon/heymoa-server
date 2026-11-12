@@ -10,8 +10,8 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 원 등록자가 시작 전(CREATED·AUTHORIZED) 등록을 닫아 진행 슬롯을 비운다. 이미 닫힌 등록은 그대로 돌려주고(멱등), 발급을 시작한
- * 등록은 닫지 않는다(409 — 결과는 복구가 확정한다).
+ * 원 등록자가 시작 전(CREATED) 등록을 닫아 진행 슬롯을 비운다. 이미 닫힌 등록은 그대로 돌려주고(멱등), 발급을 시작한
+ * 등록은 닫지 않는다(409).
  */
 @Service
 class CancelBillingSetupService(

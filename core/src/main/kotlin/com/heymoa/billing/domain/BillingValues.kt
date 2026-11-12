@@ -59,3 +59,52 @@ class SecretText(private val value: String) {
 
     override fun hashCode(): Int = value.hashCode()
 }
+
+/**
+ * 카드 제출 값(APP-1600, 나이스페이 빌키 발급). **요청을 처리하는 동안 메모리에만 있다** — DB·로그·추적·예외 메시지·응답·outbox 어디에도
+ * 남기지 않고 `toString` 은 가린다. 모양 검사(자리 수·숫자·Luhn·월)는 요청 DTO 가 먼저 해 400 으로 돌려보낸다. 여기의 `require` 는 그 검사를
+ * 지난 값만 온다는 내부 계약이라 실패 메시지에 값을 싣지 않는다.
+ */
+class CardCredentials(
+    val number: String,
+    /** MM */
+    val expiryMonth: String,
+    /** YY */
+    val expiryYear: String,
+    /** 생년월일 6자리(YYMMDD) 또는 사업자등록번호 10자리. */
+    val identity: String,
+    /** 비밀번호 앞 2자리. */
+    val passwordPrefix: String,
+) {
+    init {
+        require(
+            isValidNumber(number) && isValidMonth(expiryMonth) && isDigits(expiryYear, 2) &&
+                isValidIdentity(identity) && isDigits(passwordPrefix, 2),
+        ) { "카드 정보 모양이 맞지 않습니다" }
+    }
+
+    /** 카드 표시용 끝 4자리. 이것만 수단에 남는다. */
+    val last4: String get() = number.takeLast(4)
+
+    override fun toString(): String = "CardCredentials(****)"
+
+    companion object {
+        /** 나이스페이 `cardNo` 는 16자리까지다. */
+        private val NUMBER_LENGTHS = 14..16
+
+        fun isValidNumber(value: String?): Boolean =
+            value != null && value.length in NUMBER_LENGTHS && value.all { it in '0'..'9' } && luhn(value)
+
+        fun isValidMonth(value: String?): Boolean = isDigits(value, 2) && value!!.toInt() in 1..12
+
+        fun isValidIdentity(value: String?): Boolean = isDigits(value, 6) || isDigits(value, 10)
+
+        fun isDigits(value: String?, length: Int): Boolean =
+            value != null && value.length == length && value.all { it in '0'..'9' }
+
+        private fun luhn(digits: String): Boolean = digits.reversed().mapIndexed { i, c ->
+            val d = c - '0'
+            if (i % 2 == 1) (d * 2).let { if (it > 9) it - 9 else it } else d
+        }.sum() % 10 == 0
+    }
+}

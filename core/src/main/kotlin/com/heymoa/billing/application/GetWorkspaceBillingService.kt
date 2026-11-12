@@ -82,9 +82,7 @@ class GetWorkspaceBillingService(
                 when {
                     setup != null && setup.actorUserId != userId -> add(BillingAction.REFRESH_STATUS)
 
-                    setup?.status == SetupStatus.CREATED -> add(BillingAction.CANCEL_SETUP)
-
-                    setup?.status == SetupStatus.AUTHORIZED -> addAll(
+                    setup?.status == SetupStatus.CREATED -> addAll(
                         listOf(BillingAction.CONTINUE_SETUP, BillingAction.CANCEL_SETUP),
                     )
 

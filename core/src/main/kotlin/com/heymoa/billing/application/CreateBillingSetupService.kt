@@ -6,7 +6,6 @@ import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.BillingOperation
 import com.heymoa.billing.domain.GrantSourceKind
-import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.Setup
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.Subscription
@@ -15,16 +14,13 @@ import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.security.SecureRandom
 import java.time.Clock
 import java.time.Instant
-import java.util.Base64
 import java.util.UUID
 
 /**
- * 카드 등록을 연다(구매 PURCHASE·수단 교체 REPLACE). 금액·상품·동의 조건·안내 유형·customerKey·state digest·만료를 setup 에 굳힌다.
- * state 원문은 응답의 등록 파라미터로 **한 번만** 나가고 저장하지 않는다 — 같은 requestKey 재전송이나 본인 진행 중 등록을 돌려줄 때는
- * 등록 파라미터가 없다(그 등록은 취소하고 새로 열어야 한다).
+ * 카드 등록을 연다(구매 PURCHASE·수단 교체 REPLACE). 금액·상품·동의 조건·안내 유형·customerKey·만료를 setup 에 굳힌다. PG 를 부르지
+ * 않는다 — 카드는 다음 요청(`SubmitBillingCardService`)이 제출한다. 같은 requestKey 재전송이나 본인 진행 중 등록은 그 등록을 돌려준다.
  */
 @Service
 class CreateBillingSetupService(
@@ -34,12 +30,10 @@ class CreateBillingSetupService(
     private val attempts: PaymentAttemptRepository,
     private val grants: EntitlementGrantRepository,
     private val registry: BillingProviderRegistry,
-    private val secrets: BillingSecretPort,
     private val properties: BillingProperties,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val random = SecureRandom()
 
     @Transactional
     operator fun invoke(command: CreateBillingSetupCommand): BillingSetupCreated {
@@ -55,7 +49,7 @@ class CreateBillingSetupService(
             command.agreementVersion,
         )
         commandHandler.replay(command.userId, subscriptionId, OPERATION, command.requestKey, fingerprint)?.let {
-            return createdOf(requireNotNull(setups.findById(it)), registration = null)
+            return createdOf(requireNotNull(setups.findById(it)), created = false)
         }
 
         val inProgress = setups.findInProgressBySubscriptionId(subscriptionId)?.let { current ->
@@ -70,7 +64,7 @@ class CreateBillingSetupService(
         if (inProgress != null) {
             if (inProgress.actorUserId != command.userId) throw BillingInProgressException()
             record(command, subscriptionId, fingerprint, requireNotNull(inProgress.id))
-            return createdOf(inProgress, registration = null)
+            return createdOf(inProgress, created = false)
         }
         if (attempts.existsUnsettledBySubscriptionId(subscriptionId)) throw BillingInProgressException()
         if (command.purpose == SetupPurpose.PURCHASE && !purchasable(root, now)) throw BillingStateChangedException()
@@ -86,13 +80,11 @@ class CreateBillingSetupService(
 
         val contract = commandHandler.contractOf(root, newPurchase = command.purpose == SetupPurpose.PURCHASE)
         val port = registry.portFor(contract.scope)
-        val state = newState()
         val setup = setups.save(
             Setup.create(
                 contract = contract,
                 actorUserId = command.userId,
                 purpose = command.purpose,
-                stateDigest = secrets.digest(state),
                 providerCustomerKey = UUID.randomUUID().toString(),
                 expiresAt = now + properties.setupTtl,
                 chargeGeneration = root.chargeGeneration,
@@ -100,9 +92,6 @@ class CreateBillingSetupService(
             ),
         )
         val setupId = requireNotNull(setup.id)
-        val registration = port.startRegistration(
-            StartRegistrationRequest(contract.scope, setupId, setup.providerCustomerKey, SecretText(state)),
-        )
         record(command, subscriptionId, fingerprint, setupId)
         log.info(
             "결제 카드 등록 시작 완료: workspaceId={}, userId={}, setupId={}, purpose={}",
@@ -111,7 +100,7 @@ class CreateBillingSetupService(
             setupId,
             command.purpose,
         )
-        return createdOf(setup, registration)
+        return createdOf(setup, created = true)
     }
 
     /** 첫 구매·재구매는 유효한 유료 지급이 없고 FREE·ENDED 일 때만이다. 문자열 ACTIVE 가 아니라 지급으로 본다. */
@@ -133,10 +122,7 @@ class CreateBillingSetupService(
         setupId,
     )
 
-    private fun newState(): String =
-        Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(STATE_BYTES).also(random::nextBytes))
-
-    private fun createdOf(setup: Setup, registration: RegistrationStart?): BillingSetupCreated {
+    private fun createdOf(setup: Setup, created: Boolean): BillingSetupCreated {
         val contract = requireNotNull(contracts.findById(setup.contractId))
         return BillingSetupCreated(
             setupId = requireNotNull(setup.id),
@@ -150,14 +136,11 @@ class CreateBillingSetupService(
             provider = contract.scope.provider,
             testPaymentNotice = setup.plan.testPaymentNotice,
             expiresAt = setup.expiresAt,
-            registration = registration,
+            created = created,
         )
     }
 
     companion object {
         private val OPERATION = BillingOperation.CREATE_SETUP
-
-        /** 256비트. 원문은 브라우저 callback 에만 실린다. */
-        private const val STATE_BYTES = 32
     }
 }

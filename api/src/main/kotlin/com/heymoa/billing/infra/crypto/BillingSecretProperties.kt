@@ -11,11 +11,9 @@ data class BillingSecretProperties(
     val key: String = "",
     /** hex 문자열. */
     val salt: String = "",
-    /** 빌링키 지문·callback digest 의 HMAC 키. 암호화 키와 따로 둔다. */
-    val fingerprintKey: String = "",
     val keyVersion: String = "v1",
 ) {
-    val configured: Boolean get() = key.isNotBlank() && salt.isNotBlank() && fingerprintKey.isNotBlank()
+    val configured: Boolean get() = key.isNotBlank() && salt.isNotBlank()
 
     override fun toString(): String = "BillingSecretProperties(configured=$configured, keyVersion=$keyVersion)"
 }

@@ -290,21 +290,19 @@ class ExposedEnumContractTest {
         assertThat(names<SubscriptionStatus>()).containsExactly("FREE", "ACTIVE", "ENDED")
         assertThat(names<SubscriptionClosedReason>()).containsExactly("REFUNDED", "EXPIRED", "UNPAID")
         assertThat(names<AttemptStatus>()).containsExactly("PENDING", "PROCESSING", "UNKNOWN", "SUCCEEDED", "FAILED")
+        // APP-1600 카드 정보를 서버가 받아 빌키를 발급하며 복귀 확인(AUTHORIZED)·회복 불가(ISSUE_UNRECOVERABLE)를 지웠다. ISSUE_UNKNOWN 은 닫힌 상태다
         assertThat(names<SetupStatus>()).containsExactly(
             "CREATED",
-            "AUTHORIZED",
             "ISSUING",
-            "ISSUE_UNKNOWN",
             "ISSUED",
             "ISSUE_REJECTED",
-            "ISSUE_UNRECOVERABLE",
+            "ISSUE_UNKNOWN",
             "CANCELED",
             "EXPIRED",
         )
         assertThat(names<SetupPurpose>()).containsExactly("PURCHASE", "REPLACE")
         assertThat(names<SetupStage>()).containsExactly(
             "CARD_AUTH_REQUIRED",
-            "AUTH_CAPTURED",
             "BILLING_KEY",
             "PAYMENT",
             "ACCESS",
@@ -337,8 +335,8 @@ class ExposedEnumContractTest {
         assertThat(names<RefundStatus>()).containsExactly("PENDING", "PROCESSING", "UNKNOWN", "SUCCEEDED", "FAILED")
         assertThat(names<RefundOrigin>()).containsExactly("OPERATOR", "RECONCILIATION", "COMPENSATION")
         assertThat(names<GrantSourceKind>()).containsExactly("FREE", "PAID", "RENEWAL_PENDING")
-        assertThat(names<TestPaymentNotice>()).containsExactly("SIMULATED_NO_CHARGE", "REAL_CARD_CHARGE_AUTO_CANCEL")
-        assertThat(names<BillingProvider>()).containsExactly("FAKE", "PAYPLE")
+        assertThat(names<TestPaymentNotice>()).containsExactly("SIMULATED_NO_CHARGE")
+        assertThat(names<BillingProvider>()).containsExactly("FAKE", "NICEPAY")
     }
 
     private inline fun <reified T : Enum<T>> names(): List<String> = enumValues<T>().map { it.name }

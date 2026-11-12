@@ -1,7 +1,6 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
-import com.heymoa.billing.application.dto.CompleteBillingSetupCommand
 import com.heymoa.billing.application.dto.DeleteBillingPaymentMethodCommand
 import com.heymoa.billing.application.exception.BillingMethodInUseException
 import com.heymoa.billing.application.exception.BillingStateChangedException
@@ -9,7 +8,6 @@ import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.PaymentMethod
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupPurpose
-import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
@@ -26,7 +24,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Duration
 import java.time.Instant
-import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -40,7 +37,6 @@ class BillingKeyDeletionHandlerIT(
     private val deleteBillingPaymentMethodService: DeleteBillingPaymentMethodService,
     private val leaveWorkspaceService: LeaveWorkspaceService,
     private val deleteWorkspaceService: DeleteWorkspaceService,
-    private val completeBillingSetupService: CompleteBillingSetupService,
     private val subscriptions: SubscriptionRepository,
     private val methods: PaymentMethodRepository,
     private val scenario: BillingScenario,
@@ -178,126 +174,27 @@ class BillingKeyDeletionHandlerIT(
         }.isInstanceOf(BillingStateChangedException::class.java)
     }
 
-    /**
-     * D04 6번 — 같은 카드는 같은 키다. 첫 구매가 거절돼 그 키의 삭제 의도가 남은 채로 같은 카드를 다시 등록하면 새 수단으로 산다. 삭제 worker 는
-     * 그 키를 가져온 등록이 확인 중이면 미루고, 확정된 뒤에는 살아 있는 수단을 보고 지우지 않고 의도만 닫는다.
-     */
+    /** V03 G2. 카드 교체가 성공해 물러난 수단의 키를 지운다(수단마다 자기 키라 새 카드는 다른 키다). */
     @Test
-    fun `거절로 키 삭제를 예약한 카드를 같은 키로 다시 등록하면 구매가 되고 그 키를 지우지 않는다`() {
-        val team = scenario.team()
-        val key = "bk-same-" + UUID.randomUUID()
-        pg.nextCharge(Charge.DECLINE)
-        scenario.completed(team, billingKey = key)
-        runBillingTickService()
-        val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
-        val declined = methods.findAllBySubscriptionId(requireNotNull(root.id)).single()
-        assertThat(declined.keyDeletionRequestedAt).isNotNull()
-
-        val again = scenario.create(team)
-        scenario.authorize(again, key)
-        recoverBillingTickService(Instant.now())
-        assertThat(pg.deleteRequests.get()).isZero()
-        completeBillingSetupService(CompleteBillingSetupCommand(team.workspaceId, team.adminId, again.setupId))
-        runBillingTickService()
-        recoverBillingTickService(Instant.now() + Duration.ofMinutes(5))
-
-        val bought = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
-        assertThat(bought.status).isEqualTo(SubscriptionStatus.ACTIVE)
-        val active = activeMethod(bought)
-        assertThat(active.id).isNotEqualTo(declined.id)
-        assertThat(active.billingKeyCiphertext).isNotNull()
-        assertThat(pg.sentCharges.last().billingKey.reveal()).isEqualTo(key)
-        assertThat(pg.approvals).hasSize(1)
-        assertThat(pg.deleteRequests.get()).isZero()
-        val closed = requireNotNull(methods.findById(requireNotNull(declined.id)))
-        assertThat(closed.billingKeyCiphertext).isNull()
-    }
-
-    /**
-     * V04 23번. 삭제 worker 가 「이 키를 쓰는 살아 있는 수단·확인 중인 등록이 없다」를 확인하고 PG 삭제를 보낸 사이, 같은 카드를 다시 등록해
-     * 확인(PG 는 아직 키를 안다)이 끝난다. 삭제 결과가 기록되기 전에는 그 키로 수단을 ACTIVE 로 만들지 않고 확인을 미룬다 — 삭제가 끝난 뒤
-     * 다시 확인하면 PG 가 키를 모르므로 지금의 「확인 못 찾음 → 거절」로 간다. 지워진 키를 가리키는 ACTIVE 수단이 생기지 않는다.
-     */
-    @Test
-    fun `PG 삭제를 보낸 사이 같은 카드를 다시 등록하면 삭제가 끝날 때까지 수단을 살리지 않고 끝난 뒤 확인 못 찾음으로 거절한다`() {
-        val team = scenario.team()
-        val key = "bk-race-" + UUID.randomUUID()
-        pg.nextCharge(Charge.DECLINE)
-        scenario.completed(team, billingKey = key)
-        runBillingTickService()
-        val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
-        var again: String? = null
-        pg.onDeleteBillingKey = {
-            again = scenario.completed(team, billingKey = key)
-            runBillingTickService()
-        }
-
-        recoverBillingTickService(Instant.now())
-
-        assertThat(pg.deletedBillingKeys).containsExactly(key)
-        assertThat(methods.findActiveBySubscriptionId(requireNotNull(root.id))).isNull()
-        assertThat(setupStatus(requireNotNull(again))).isEqualTo(SetupStatus.ISSUE_UNKNOWN.name)
-        recoverBillingTickService(Instant.now() + Duration.ofMinutes(5))
-        assertThat(setupStatus(requireNotNull(again))).isEqualTo(SetupStatus.ISSUE_REJECTED.name)
-        assertThat(methods.findActiveBySubscriptionId(requireNotNull(root.id))).isNull()
-        assertThat(pg.sentCharges).hasSize(1)
-    }
-
-    @Test
-    fun `두 공간이 같은 카드를 쓰면 한쪽이 끝나도 키를 지우지 않고 다른 쪽 갱신이 그 키로 나가며 마지막 수단이 끝나면 지운다`() {
-        val key = "bk-shared-" + UUID.randomUUID()
-        val first = scenario.team()
-        val second = scenario.team()
-        scenario.completed(first, billingKey = key)
-        scenario.completed(second, billingKey = key)
-        runBillingTickService()
-        val kept = requireNotNull(subscriptions.findByWorkspaceId(second.workspaceId))
-        assertThat(activeMethod(kept).billingKeyCiphertext).isNotNull()
-
-        deleteWorkspaceService(first.adminId, first.workspaceId, first.name)
-        recoverBillingTickService(Instant.now() + Duration.ofMinutes(5))
-        assertThat(pg.deleteRequests.get()).isZero()
-
-        val end = requireNotNull(kept.currentPeriod).end
-        runBillingRenewalTickService(end)
-        runBillingTickService(end + Duration.ofSeconds(1))
-        assertThat(pg.approvals).hasSize(3)
-        assertThat(pg.sentCharges.map { it.billingKey.reveal() }).containsOnly(key).hasSize(3)
-
-        deleteWorkspaceService(second.adminId, second.workspaceId, second.name)
-        recoverBillingTickService(end + Duration.ofMinutes(5))
-        assertThat(pg.deletedBillingKeys).containsExactly(key)
-    }
-
-    /** V03 G2. 카드 교체가 성공해 물러난 수단의 키도 지운다. 새 카드가 같은 키면(같은 카드를 다른 ADMIN 이 등록) 지우지 않는다. */
-    @Test
-    fun `카드 교체가 끝나면 물러난 카드의 키를 지우고 새 카드가 같은 키면 지우지 않는다`() {
-        val team = scenario.team(admins = 3)
-        val firstKey = "bk-first-" + UUID.randomUUID()
-        scenario.completed(team, billingKey = firstKey)
+    fun `카드 교체가 끝나면 물러난 카드의 키를 지운다`() {
+        val team = scenario.team(admins = 2)
+        scenario.completed(team)
         runBillingTickService()
         val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
         val original = activeMethod(root)
+        val firstKey = pg.issuedKeys.single()
 
-        replaced(team, team.adminIds[1], firstKey)
+        val created = scenario.create(team, team.adminIds[1], purpose = SetupPurpose.REPLACE)
+        scenario.submit(team, created.setupId, team.adminIds[1])
         val retired = requireNotNull(methods.findById(requireNotNull(original.id)))
         assertThat(retired.status).isEqualTo(MethodStatus.RETIRED)
         assertThat(retired.keyDeletionRequestedAt).isNotNull()
         recoverBillingTickService(Instant.now() + Duration.ofMinutes(5))
-        assertThat(pg.deleteRequests.get()).isZero()
-        assertThat(requireNotNull(methods.findById(requireNotNull(original.id))).billingKeyCiphertext).isNull()
 
-        replaced(team, team.adminIds[2], "bk-other-" + UUID.randomUUID())
-        recoverBillingTickService(Instant.now() + Duration.ofMinutes(10))
         assertThat(pg.deletedBillingKeys).containsExactly(firstKey)
-        assertThat(activeMethod(root).payerUserId).isEqualTo(team.adminIds[2])
-    }
-
-    private fun replaced(team: BillingScenario.Team, userId: String, billingKey: String) {
-        val created = scenario.create(team, userId, purpose = SetupPurpose.REPLACE)
-        scenario.authorize(created, billingKey)
-        completeBillingSetupService(CompleteBillingSetupCommand(team.workspaceId, userId, created.setupId))
-        runBillingTickService()
+        assertThat(requireNotNull(methods.findById(requireNotNull(original.id))).billingKeyCiphertext).isNull()
+        assertThat(activeMethod(root).payerUserId).isEqualTo(team.adminIds[1])
+        assertThat(activeMethod(root).billingKeyCiphertext).isNotNull()
     }
 
     private fun purchased(team: BillingScenario.Team): Subscription {
@@ -308,9 +205,6 @@ class BillingKeyDeletionHandlerIT(
 
     private fun activeMethod(root: Subscription): PaymentMethod =
         requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(root.id)))
-
-    private fun setupStatus(setupId: String): String? =
-        jdbcTemplate.queryForObject("SELECT status FROM billing_setups WHERE id = ?", String::class.java, setupId)
 
     private fun count(table: String): Int =
         requireNotNull(jdbcTemplate.queryForObject("SELECT count(*) FROM $table", Int::class.java))

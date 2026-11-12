@@ -2,7 +2,6 @@ package com.heymoa.billing.application
 
 import com.heymoa.auth.application.WithdrawAccountService
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
-import com.heymoa.billing.application.dto.CompleteBillingSetupCommand
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.GrantStatus
@@ -44,7 +43,6 @@ class HaltBillingOnResponsibleLeftIT(
     private val removeWorkspaceMemberService: RemoveWorkspaceMemberService,
     private val withdrawAccountService: WithdrawAccountService,
     private val methods: PaymentMethodRepository,
-    private val completeBillingSetupService: CompleteBillingSetupService,
     private val resumeBillingSubscriptionService: ResumeBillingSubscriptionService,
     private val subscriptions: SubscriptionRepository,
     private val setups: SetupRepository,
@@ -186,9 +184,7 @@ class HaltBillingOnResponsibleLeftIT(
         leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
         val successor = team.adminIds[1]
         val replace = scenario.create(team, userId = successor, purpose = SetupPurpose.REPLACE)
-        scenario.authorize(replace)
-        completeBillingSetupService(CompleteBillingSetupCommand(team.workspaceId, successor, replace.setupId))
-        runBillingTickService()
+        scenario.submit(team, replace.setupId, successor)
         val halted = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
         resumeBillingSubscriptionService(
             ChangeBillingSubscriptionCommand(team.workspaceId, successor, "resume-1", halted.version),
@@ -248,19 +244,19 @@ class HaltBillingOnResponsibleLeftIT(
     }
 
     @Test
-    fun `등록자가 나간 뒤에는 아직 보내지 않은 카드 발급을 PG 로 보내지 않고 등록을 닫는다`() {
+    fun `결제자가 나가면 다른 ADMIN 이 그 전에 연 카드 교체 등록도 닫혀 제출해도 PG 로 보내지 않는다`() {
         val team = scenario.team(admins = 2)
-        val setupId = scenario.completed(team)
-        assertThat(requireNotNull(setups.findById(setupId)).status).isEqualTo(SetupStatus.ISSUING)
+        purchased(team)
+        val replace = scenario.create(team, userId = team.adminIds[1], purpose = SetupPurpose.REPLACE)
+        val issuesBefore = pg.issueRequests.get()
 
         leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
-        runBillingTickService()
+        val view = scenario.submit(team, replace.setupId, team.adminIds[1])
 
-        val setup = requireNotNull(setups.findById(setupId))
-        assertThat(pg.issueRequests.get()).isZero()
-        assertThat(setup.status).isEqualTo(SetupStatus.CANCELED)
-        assertThat(setup.failureCode).isEqualTo(CHARGE_HALTED)
-        assertThat(count("billing_payment_attempts")).isZero()
+        val setup = requireNotNull(setups.findById(replace.setupId))
+        assertThat(view.setupStatus).isEqualTo(SetupStatus.CANCELED)
+        assertThat(pg.issueRequests.get()).isEqualTo(issuesBefore)
+        assertThat(setup.failureCode).isEqualTo(HaltBillingOnResponsibleLeft.RESPONSIBLE_LEFT)
     }
 
     private fun purchased(team: BillingScenario.Team): Subscription {

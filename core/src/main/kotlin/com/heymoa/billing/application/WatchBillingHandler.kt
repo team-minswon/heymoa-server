@@ -42,7 +42,7 @@ class WatchBillingHandler(
         // 알림 규칙이 이 문구로 묶는다(harness/rules/logging.md 「운영 대시보드·알림이 의존하는 로그」). 건수만 싣는다
         log.error(
             "결제 이상 감지: stalledAttemptCount={}, stalledRefundCount={}, stalledSetupCount={}, " +
-                "reviewAttemptCount={}, reviewRefundCount={}, unrecoverableSetupCount={}, " +
+                "reviewAttemptCount={}, reviewRefundCount={}, " +
                 "quarantinedTransactionCount={}, keyDeletionReviewCount={}, unboundApprovalCount={}, " +
                 "paidCycleWithoutApprovalCount={}, " +
                 "activeWithoutGrantCount={}, refundedWithActiveGrantCount={}, policyEndedCount={}",
@@ -51,7 +51,6 @@ class WatchBillingHandler(
             counts.stalledSetups,
             counts.reviewAttempts,
             counts.reviewRefunds,
-            counts.unrecoverableSetups,
             counts.quarantinedTransactions,
             counts.keyDeletionReviews,
             counts.unboundApprovals,

@@ -1,5 +1,6 @@
 package com.heymoa.billing.infra.fakepg
 
+import com.heymoa.billing.application.BillingKeyIssueResult
 import com.heymoa.billing.application.BillingProviderPort
 import com.heymoa.billing.application.CancelCompleted
 import com.heymoa.billing.application.CancelLookupResult
@@ -18,23 +19,18 @@ import com.heymoa.billing.application.DeleteBillingKeyRequest
 import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
+import com.heymoa.billing.application.IssueBillingKeyRequest
 import com.heymoa.billing.application.ProviderUnknownReason
-import com.heymoa.billing.application.RegistrationLookupResult
-import com.heymoa.billing.application.RegistrationStart
-import com.heymoa.billing.application.StartRegistrationRequest
-import com.heymoa.billing.application.VerifyRegistrationRequest
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.TestPaymentNotice
-import com.heymoa.billing.infra.BillingCallbackUrls
 import com.heymoa.billing.infra.BillingPgHttpLog
 import com.heymoa.billing.infra.BillingPgHttpLog.Companion.withBillingPgHttpLog
 import com.heymoa.common.infra.http.OutboundCallMetrics
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.core.env.Environment
 import org.springframework.core.env.StandardEnvironment
@@ -46,7 +42,6 @@ import org.springframework.stereotype.Component
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
-import org.springframework.web.util.UriComponentsBuilder
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
@@ -65,8 +60,8 @@ import java.time.format.DateTimeFormatter
  * 그 밖의 모든 것(타임아웃·응답 도중 종료·5xx·409 중복 주문·해석 불가·요청과 다른 성공 응답)은 Unknown 이다. 승인의 연결 수립 실패만
  * [ChargeNotSent] 다(요청이 나가지 않았다). 예외는 밖으로 던지지 않는다.
  *
- * fake 서버는 페이플처럼 군다(D04): 멱등키가 없고, 조회·취소는 주문번호 + 결제일자(KST)로 찾는다. 카드 등록은 브라우저가 fake 에서
- * 빌링키를 가져오고(POST 복귀) 서버는 그 키를 조회로 확인만 한다. 같은 카드는 같은 키다.
+ * fake 서버는 나이스페이처럼 군다(APP-1600): 멱등키가 없고, 조회·취소는 주문번호 + 날짜(KST)로 찾는다. 카드 등록은 서버가 카드 정보로
+ * 빌키 발급을 한 번 부르고 매번 새 키를 받는다.
  *
  * 로그에는 orderId·상태 코드·분류 결과만 남긴다(시크릿·billingKey·응답 본문 금지). 외부 호출 경계 로그는 [BillingPgHttpLog] 가
  * 경로 템플릿으로 남긴다.
@@ -76,7 +71,6 @@ import java.time.format.DateTimeFormatter
 class FakePgBillingProvider(
     restClientBuilder: RestClient.Builder,
     private val properties: FakePgProperties,
-    @Value("\${app.api.base-url}") private val apiBaseUrl: String,
     metrics: OutboundCallMetrics,
     environment: Environment = StandardEnvironment(),
 ) : BillingProviderPort {
@@ -118,64 +112,43 @@ class FakePgBillingProvider(
     override fun testPaymentNotice(scope: ProviderScope) = TestPaymentNotice.SIMULATED_NO_CHARGE
 
     /**
-     * fake 인증 페이지 주소를 조립한다(외부 호출 없음). successUrl·failUrl 은 이 서버의 공개 callback 이고 setupId·state 원문이 실린다.
-     * 값은 모두 URI 변수로 넣어 엄격하게 인코딩한다 — callback 주소의 `?`·`&` 가 인증 페이지 query 를 깨지 않게.
+     * 카드 정보로 빌키를 발급받는다(나이스페이 `/v1/subscribe/regist` 자리). fake 는 매번 새 키를 주고, 시험 거절 카드는 403
+     * `REJECT_CARD_PAYMENT` 다. 그 밖은 Unknown 이다 — 다시 보내지 않는다(부르는 쪽이 등록을 닫는다). fake 는 평문 JSON 으로 받는다(시험
+     * 서버라 암호화하지 않는다). 카드 값은 로그에 싣지 않는다.
      */
-    override fun startRegistration(request: StartRegistrationRequest): RegistrationStart {
-        val customerKey = requireNotNull(request.customerKey) { "fake PG 등록에는 customerKey 가 필요합니다" }
-        val redirectUrl = UriComponentsBuilder.fromUriString(
-            properties.browserBaseUrl?.takeIf {
-                it.isNotBlank()
-            } ?: properties.baseUrl,
-        )
-            .path("/authorize")
-            .queryParam("customerKey", "{customerKey}")
-            .queryParam("successUrl", "{successUrl}")
-            .queryParam("failUrl", "{failUrl}")
-            .encode()
-            .buildAndExpand(
-                mapOf(
-                    "customerKey" to customerKey,
-                    "successUrl" to BillingCallbackUrls.success(apiBaseUrl, request),
-                    "failUrl" to BillingCallbackUrls.fail(apiBaseUrl, request),
-                ),
-            )
-            .toUriString()
-        return RegistrationStart(redirectUrl, mapOf("customerKey" to customerKey))
-    }
-
-    /**
-     * 브라우저가 가져온 빌링키를 fake 에 물어 확인한다(페이플 `PUSERINFO` 자리, 읽기). 200 은 fake 가 답한 키·카드 표시값, 404
-     * `NOT_FOUND_BILLING_KEY` 는 없는 키, 그 밖은 Unknown 이다. 답한 키가 요청과 같은지는 부르는 쪽이 대조한다.
-     */
-    override fun verifyRegistration(request: VerifyRegistrationRequest): RegistrationLookupResult {
+    override fun issueBillingKey(request: IssueBillingKeyRequest): BillingKeyIssueResult {
         if (foreign(
-                "verify",
+                "issue",
                 request.scope,
             )
         ) {
-            return RegistrationLookupResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+            return BillingKeyIssueResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         }
+        val card = request.card
         return exec(
-            "verify",
-            null,
-            HttpMethod.GET,
-            "/v1/billing/{billingKey}",
-            null,
-            RegistrationLookupResult::Unknown,
-            request.billingKey.reveal(),
+            "issue",
+            request.orderId,
+            HttpMethod.POST,
+            "/v1/billing/issue",
+            mapOf(
+                "orderId" to request.orderId,
+                "cardNo" to card.number,
+                "expYear" to card.expiryYear,
+                "expMonth" to card.expiryMonth,
+                "idNo" to card.identity,
+                "cardPw" to card.passwordPrefix,
+            ),
+            BillingKeyIssueResult::Unknown,
         ) { http ->
             val json = http.json
             when {
-                http.status == 200 && json.text("billingKey") != null -> {
-                    val card = json?.path("card")
-                    RegistrationLookupResult.Verified(
+                http.status == 200 && json.text("orderId") == request.orderId && json.text("billingKey") != null ->
+                    BillingKeyIssueResult.Issued(
                         SecretText(json.text("billingKey")!!),
-                        MaskedCard(card.text("issuerCode"), card.text("number"), card.text("cardType")),
+                        MaskedCard(json.text("cardName"), "****" + card.last4, null),
                     )
-                }
 
-                http.status == 404 && http.code == NOT_FOUND_BILLING_KEY -> RegistrationLookupResult.NotFound
+                http.status == 403 && http.code == CARD_REJECTED -> BillingKeyIssueResult.Rejected(CARD_REJECTED)
 
                 else -> null
             }

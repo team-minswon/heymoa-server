@@ -32,7 +32,6 @@ import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableExc
 import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.auth.application.exception.WithdrawalConfirmationMismatchException
-import com.heymoa.billing.application.exception.BillingCallbackRejectedException
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingMethodInUseException
 import com.heymoa.billing.application.exception.BillingNotAvailableException
@@ -303,7 +302,6 @@ fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is RecordingQuotaExceededException -> AppErrorType.RECORDING_QUOTA_EXCEEDED
 
     // 공개 callback 의 값이 등록과 맞지 않는다. 화면은 등록 결과 화면에서 상태를 다시 읽을 뿐이라 따로 가르지 않는다
-    is BillingCallbackRejectedException -> AppErrorType.BAD_REQUEST
 
     is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
 

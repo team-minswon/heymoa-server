@@ -1,6 +1,5 @@
 package com.heymoa.billing.presentation.api.dto
 
-import com.heymoa.billing.application.RegistrationStart
 import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.BillingAdminDetail
 import com.heymoa.billing.application.dto.BillingAttemptSummary
@@ -177,10 +176,7 @@ data class MaskedCardResponse(val issuer: String?, val number: String?, val card
     }
 }
 
-/**
- * 카드 등록을 연 결과. [registration] 은 이번 요청이 새로 연 등록일 때만 있다 — state 원문이 실려 한 번만 나간다.
- * 같은 requestKey 재전송이나 본인 진행 중 등록을 돌려줄 때는 null 이고, 이어 가려면 취소한 뒤 새로 연다.
- */
+/** 카드 등록을 연 결과. 다음은 카드 제출(`POST …/setups/{setupId}/card`)이다. */
 data class BillingSetupCreatedResponse(
     val setupId: String,
     val purpose: SetupPurpose,
@@ -194,7 +190,6 @@ data class BillingSetupCreatedResponse(
     val provider: BillingProvider,
     val testPaymentNotice: TestPaymentNotice?,
     val expiresAt: Instant,
-    val registration: BillingRegistrationResponse?,
     val statusUrl: String,
 ) {
     companion object {
@@ -210,16 +205,8 @@ data class BillingSetupCreatedResponse(
             provider = result.provider,
             testPaymentNotice = result.testPaymentNotice,
             expiresAt = result.expiresAt,
-            registration = result.registration?.let(BillingRegistrationResponse::from),
             statusUrl = statusUrlOf(result.setupId),
         )
-    }
-}
-
-/** 브라우저가 카드 등록으로 가는 값. [redirectUrl] 은 서버가 조립했고 [parameters] 는 PG SDK 가 받는 공개 값이다(비밀값 없음). */
-data class BillingRegistrationResponse(val redirectUrl: String?, val parameters: Map<String, String>) {
-    companion object {
-        fun from(start: RegistrationStart) = BillingRegistrationResponse(start.redirectUrl, start.parameters)
     }
 }
 

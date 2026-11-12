@@ -7,8 +7,8 @@ import java.time.Instant
 /**
  * 결제 이상 감시가 세는 것(APP-1575). 한 질의로 센다 — 식별자·금액은 싣지 않는다.
  *
- * - 밀린 일: 예정 시각이나 리스가 [BillingWatchRepository.count] 의 `staleBefore` 보다 앞인 PENDING·PROCESSING·UNKNOWN(등록은 발급 대기·발급 중·결과 불명)
- * - 수동 확인 대기: 수동 확인이 선 승인·환불, 회복 불가로 닫힌 등록, 격리된 원격 거래, 삭제 한도를 넘긴 수단
+ * - 밀린 일: 예정 시각이나 리스가 [BillingWatchRepository.count] 의 `staleBefore` 보다 앞인 PENDING·PROCESSING·UNKNOWN(등록은 리스가 지난 발급 중)
+ * - 수동 확인 대기: 수동 확인이 선 승인·환불, 격리된 원격 거래, 삭제 한도를 넘긴 수단
  * - 불변식 감사: DB 제약으로 못 옮긴 금전·권한 정합(contract.md 「불변식」)
  * - 상품 버전 변경 종료: 최근 기간 끝으로 끝났는데 상품 버전이 지금 설정과 다른 구독(`reason=policy_changed`)
  * - 결과 불명(게이지만, [BillingMetrics]): UNKNOWN 승인·환불 수와 그중 가장 이른 첫 전송 시각. 알림 줄([alarm])에는 들지 않는다
@@ -19,7 +19,6 @@ data class BillingWatchCounts(
     val stalledSetups: Long = 0,
     val reviewAttempts: Long = 0,
     val reviewRefunds: Long = 0,
-    val unrecoverableSetups: Long = 0,
     val quarantinedTransactions: Long = 0,
     val keyDeletionReviews: Long = 0,
     /** ① SUCCEEDED 승인인데 지급·효과 슬롯 환불·수동 확인이 모두 없다. */

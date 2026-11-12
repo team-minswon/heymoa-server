@@ -1,5 +1,6 @@
 package com.heymoa.billing.infra.fakepg
 
+import com.heymoa.billing.application.BillingKeyIssueResult
 import com.heymoa.billing.application.BillingProviderRegistry
 import com.heymoa.billing.application.CancelCompleted
 import com.heymoa.billing.application.CancelLookupResult
@@ -15,10 +16,10 @@ import com.heymoa.billing.application.DeleteBillingKeyRequest
 import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
+import com.heymoa.billing.application.IssueBillingKeyRequest
 import com.heymoa.billing.application.ProviderUnknownReason
-import com.heymoa.billing.application.RegistrationLookupResult
-import com.heymoa.billing.application.StartRegistrationRequest
-import com.heymoa.billing.application.VerifyRegistrationRequest
+import com.heymoa.billing.domain.CardCredentials
+import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.TestPaymentNotice
@@ -35,8 +36,6 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.core.env.StandardEnvironment
 import org.springframework.web.client.RestClient
-import org.springframework.web.util.UriComponentsBuilder
-import java.net.URLDecoder
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
@@ -52,7 +51,6 @@ class FakePgBillingProviderIT {
             secretKey = "test_sk_fake_a",
             readTimeout = Duration.ofMillis(300),
         ),
-        "https://api.heymoa.test",
         OutboundCallMetrics(SimpleMeterRegistry()),
     )
 
@@ -89,7 +87,6 @@ class FakePgBillingProviderIT {
         val refused = FakePgBillingProvider(
             RestClient.builder(),
             FakePgProperties(baseUrl = baseUrl, secretKey = "test_sk_fake_a"),
-            "https://api.heymoa.test",
             OutboundCallMetrics(SimpleMeterRegistry()),
         )
 
@@ -132,26 +129,6 @@ class FakePgBillingProviderIT {
         assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("INVALID_REQUEST"))
         assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java)
         assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java)
-    }
-
-    @Test
-    fun `등록 시작은 외부 호출 없이 fake 인증 페이지 주소에 이 서버의 callback 주소를 싣는다`() {
-        val state = "st-+/=&?x"
-        val result = provider.startRegistration(
-            StartRegistrationRequest(scope, "0HZX2K7M9Q4AD", "cus_1", SecretText(state)),
-        )
-
-        val redirect = UriComponentsBuilder.fromUriString(requireNotNull(result.redirectUrl)).build()
-        assertThat(redirect.toUriString()).startsWith(server.url("/authorize").toString())
-        val query = redirect.queryParams.toSingleValueMap().mapValues { URLDecoder.decode(it.value, Charsets.UTF_8) }
-        assertThat(query["customerKey"]).isEqualTo("cus_1")
-        val success = UriComponentsBuilder.fromUriString(query.getValue("successUrl")).build()
-        assertThat(success.toUriString()).startsWith("https://api.heymoa.test/v1/billing/returns/success?")
-        assertThat(URLDecoder.decode(success.queryParams.getFirst("state"), Charsets.UTF_8)).isEqualTo(state)
-        assertThat(success.queryParams.getFirst("setupId")).isEqualTo("0HZX2K7M9Q4AD")
-        assertThat(query.getValue("failUrl")).startsWith("https://api.heymoa.test/v1/billing/returns/fail?setupId=")
-        assertThat(result.parameters).containsExactlyEntriesOf(mapOf("customerKey" to "cus_1"))
-        assertThat(server.requestCount).isZero()
     }
 
     @Test
@@ -240,31 +217,34 @@ class FakePgBillingProviderIT {
     }
 
     @Test
-    fun `등록 확인은 가져온 키로 GET 조회하고 fake 가 답한 키와 카드 표시값을 돌려준다`() {
-        server.enqueue(
-            json(200, """{"billingKey":"bk_1","card":{"number":"1234****5678","issuerCode":"11"}}"""),
-        )
+    fun `빌키 발급은 카드 정보를 보내고 새 키와 끝 4자리만 가린 카드 표시값을 돌려준다`() {
+        server.enqueue(json(200, """{"orderId":"0HZX2K7M9Q4AD","billingKey":"bk_1","cardName":"시험카드"}"""))
 
-        val result = provider.verifyRegistration(verify())
+        val result = provider.issueBillingKey(issue())
 
-        assertThat(result).isInstanceOf(RegistrationLookupResult.Verified::class.java)
-        result as RegistrationLookupResult.Verified
+        assertThat(result).isInstanceOf(BillingKeyIssueResult.Issued::class.java)
+        result as BillingKeyIssueResult.Issued
         assertThat(result.billingKey.reveal()).isEqualTo("bk_1")
-        assertThat(result.maskedCard?.number).isEqualTo("1234****5678")
+        assertThat(result.maskedCard).isEqualTo(MaskedCard("시험카드", "****1111", null))
         val request = server.takeRequest()
-        assertThat(request.method).isEqualTo("GET")
-        assertThat(request.path).isEqualTo("/v1/billing/bk_1")
-        assertThat(request.getHeader("Idempotency-Key")).isNull()
+        assertThat(request.method).isEqualTo("POST")
+        assertThat(request.path).isEqualTo("/v1/billing/issue")
+        assertThat(request.body.readUtf8()).isEqualTo(
+            """{"orderId":"0HZX2K7M9Q4AD","cardNo":"4111111111111111","expYear":"30","expMonth":"12",""" +
+                """"idNo":"800101","cardPw":"12"}""",
+        )
     }
 
     @Test
-    fun `없는 키는 NotFound 이고 500 은 Unknown 이다`() {
-        server.enqueue(json(404, """{"code":"NOT_FOUND_BILLING_KEY","message":"없음"}"""))
+    fun `빌키 발급 거절 카드는 확정 거절이고 500·다른 주문번호 응답은 Unknown 이다`() {
+        server.enqueue(json(403, """{"code":"REJECT_CARD_PAYMENT","message":"거절"}"""))
         server.enqueue(json(502, "bad gateway"))
+        server.enqueue(json(200, """{"orderId":"other","billingKey":"bk_1"}"""))
 
-        assertThat(provider.verifyRegistration(verify())).isEqualTo(RegistrationLookupResult.NotFound)
-        assertThat(provider.verifyRegistration(verify()))
-            .isEqualTo(RegistrationLookupResult.Unknown(ProviderUnknownReason.SERVER_ERROR))
+        assertThat(provider.issueBillingKey(issue())).isEqualTo(BillingKeyIssueResult.Rejected("REJECT_CARD_PAYMENT"))
+        assertThat(provider.issueBillingKey(issue()))
+            .isEqualTo(BillingKeyIssueResult.Unknown(ProviderUnknownReason.SERVER_ERROR))
+        assertThat(provider.issueBillingKey(issue())).isInstanceOf(BillingKeyIssueResult.Unknown::class.java)
     }
 
     @Test
@@ -344,8 +324,8 @@ class FakePgBillingProviderIT {
         val other = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "other-merchant")
 
         assertThat(
-            provider.verifyRegistration(verify().copy(scope = other)),
-        ).isInstanceOf(RegistrationLookupResult.Unknown::class.java)
+            provider.issueBillingKey(issue().copy(scope = other)),
+        ).isInstanceOf(BillingKeyIssueResult.Unknown::class.java)
         assertThat(provider.charge(charge().copy(scope = other))).isInstanceOf(ChargeUnknown::class.java)
         assertThat(
             provider.findCharge(find().copy(scope = other)),
@@ -374,7 +354,6 @@ class FakePgBillingProviderIT {
             FakePgBillingProvider(
                 RestClient.builder(),
                 FakePgProperties(baseUrl = server.url("/").toString(), merchantId = " "),
-                "https://api.heymoa.test",
                 OutboundCallMetrics(SimpleMeterRegistry()),
             )
         }.hasMessageContaining("billing.fake.merchant-id")
@@ -386,7 +365,6 @@ class FakePgBillingProviderIT {
             FakePgBillingProvider(
                 RestClient.builder(),
                 FakePgProperties(baseUrl = server.url("/").toString(), merchantId = "mid-test"),
-                "https://api.heymoa.test",
                 OutboundCallMetrics(SimpleMeterRegistry()),
                 StandardEnvironment().apply { setActiveProfiles("prod") },
             )
@@ -397,7 +375,8 @@ class FakePgBillingProviderIT {
 
     private fun find() = FindChargeRequest(scope, "order-1", Instant.parse("2026-11-11T14:59:59Z"))
 
-    private fun verify() = VerifyRegistrationRequest(scope, SecretText("bk_1"), "cus_1")
+    private fun issue() =
+        IssueBillingKeyRequest(scope, "0HZX2K7M9Q4AD", CardCredentials("4111111111111111", "12", "30", "800101", "12"))
 
     private fun cancel() = CancelRequest(scope, "order-1", APPROVED_AT, 9_900, "USER_REQUEST")
 

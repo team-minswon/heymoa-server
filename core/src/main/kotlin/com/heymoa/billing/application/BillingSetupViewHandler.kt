@@ -79,25 +79,20 @@ class BillingSetupViewHandler(
 
     private fun viewOf(setup: Setup, origin: PaymentAttempt?, granted: Boolean, refund: Refund?): View =
         when (setup.status) {
+            // 카드 제출을 기다린다
             SetupStatus.CREATED -> View(
                 SetupStage.CARD_AUTH_REQUIRED,
-                SetupProgress.WAITING,
-                listOf(BillingAction.CANCEL_SETUP),
-            )
-
-            SetupStatus.AUTHORIZED -> View(
-                SetupStage.AUTH_CAPTURED,
                 SetupProgress.WAITING,
                 listOf(BillingAction.CONTINUE_SETUP, BillingAction.CANCEL_SETUP),
             )
 
+            // 다른 제출이 발급을 보내는 중이다(같은 등록의 중복 클릭)
             SetupStatus.ISSUING -> polling(SetupStage.BILLING_KEY, SetupProgress.PROCESSING, FAST_POLL)
 
-            SetupStatus.ISSUE_UNKNOWN -> polling(SetupStage.BILLING_KEY, SetupProgress.UNKNOWN, SLOW_POLL)
+            // 발급 응답을 잃었다. 다시 보내지 않으므로 새 등록부터 한다
+            SetupStatus.ISSUE_UNKNOWN -> restart(SetupStage.BILLING_KEY, SetupProgress.UNKNOWN)
 
             SetupStatus.ISSUE_REJECTED -> restart(SetupStage.BILLING_KEY, SetupProgress.DECLINED)
-
-            SetupStatus.ISSUE_UNRECOVERABLE -> restart(SetupStage.BILLING_KEY, SetupProgress.ACTION_REQUIRED)
 
             SetupStatus.CANCELED -> restart(SetupStage.CLOSED, SetupProgress.CANCELED)
 

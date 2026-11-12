@@ -204,7 +204,7 @@ class ApplyChargeResultHandler(
 
             else -> {
                 settle(attempt, now)
-                attempt.fail(ReceiveBillingCallbackService.sanitize(result.code), now)
+                attempt.fail(sanitizeProviderCode(result.code), now)
                 attempts.save(attempt)
                 metrics.charge(BillingMetrics.DECLINED)
                 log.info(

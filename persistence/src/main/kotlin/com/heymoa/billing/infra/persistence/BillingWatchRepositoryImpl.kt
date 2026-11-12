@@ -40,7 +40,6 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
                 stalledSetups = rs.getLong("stalled_setups"),
                 reviewAttempts = rs.getLong("review_attempts"),
                 reviewRefunds = rs.getLong("review_refunds"),
-                unrecoverableSetups = rs.getLong("unrecoverable_setups"),
                 quarantinedTransactions = rs.getLong("quarantined_transactions"),
                 keyDeletionReviews = rs.getLong("key_deletion_reviews"),
                 unboundApprovals = rs.getLong("unbound_approvals"),
@@ -78,7 +77,7 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
     )
 
     private companion object {
-        /** 「확인함」 감사 줄이 있는 대상은 뺀다(회복 불가 등록·격리 거래·키 삭제만 받는다). */
+        /** 「확인함」 감사 줄이 있는 대상은 뺀다(격리 거래·키 삭제만 받는다). */
         fun notAcknowledged(kind: BillingReviewKind, idColumn: String) =
             "NOT EXISTS (SELECT 1 FROM billing_operator_actions o WHERE o.target_kind = '${kind.name}' " +
                 "AND o.target_id = $idColumn AND o.action = 'ACKNOWLEDGE')"
@@ -94,11 +93,6 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
               FROM billing_refunds r LEFT JOIN billing_subscriptions s ON s.id = r.subscription_id
               LEFT JOIN billing_payment_attempts pa ON pa.id = r.payment_attempt_id
              WHERE r.requires_manual_review
-            UNION ALL
-            SELECT 'SETUP', st.id, s.workspace_id, st.subscription_id, NULL, st.amount_krw, st.status, st.failure_code,
-                   st.created_at
-              FROM billing_setups st LEFT JOIN billing_subscriptions s ON s.id = st.subscription_id
-             WHERE st.status = 'ISSUE_UNRECOVERABLE' AND ${notAcknowledged(BillingReviewKind.SETUP, "st.id")}
             UNION ALL
             SELECT 'REMOTE_TRANSACTION', t.id, s.workspace_id, t.matched_subscription_id, t.order_id, t.amount, t.status,
                    coalesce(t.apply_code, t.reason), t.created_at
@@ -120,12 +114,9 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
                 WHERE (status IN ('PENDING', 'UNKNOWN') AND next_attempt_at < :stale)
                    OR (status = 'PROCESSING' AND lease_until < :stale)) AS stalled_refunds,
               (SELECT count(*) FROM billing_setups
-                WHERE (status = 'ISSUING' AND lease_until IS NULL AND next_attempt_at < :stale)
-                   OR (status = 'ISSUE_UNKNOWN' AND next_attempt_at < :stale AND (lease_until IS NULL OR lease_until < :stale))
-                   OR (status IN ('ISSUING', 'ISSUE_UNKNOWN') AND lease_until < :stale)) AS stalled_setups,
+                WHERE status = 'ISSUING' AND lease_until < :stale) AS stalled_setups,
               (SELECT count(*) FROM reviews WHERE kind = 'ATTEMPT') AS review_attempts,
               (SELECT count(*) FROM reviews WHERE kind = 'REFUND') AS review_refunds,
-              (SELECT count(*) FROM reviews WHERE kind = 'SETUP') AS unrecoverable_setups,
               (SELECT count(*) FROM reviews WHERE kind = 'REMOTE_TRANSACTION') AS quarantined_transactions,
               (SELECT count(*) FROM reviews WHERE kind = 'KEY_DELETION') AS key_deletion_reviews,
               (SELECT count(*) FROM billing_payment_attempts a

@@ -39,7 +39,6 @@ class BillingPgHttpLogIT {
         val provider = FakePgBillingProvider(
             builder(),
             FakePgProperties(baseUrl = baseUrl, merchantId = "mid-test", readTimeout = Duration.ofMillis(300)),
-            "https://api.heymoa.test",
             metrics,
         )
         server.enqueue(MockResponse().setResponseCode(500))

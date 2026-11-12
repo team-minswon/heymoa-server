@@ -101,11 +101,11 @@ class CreateBillingSetupServiceIT(
 
     @Test
     fun `시험 결제 안내는 모드가 아니라 어댑터가 선언한 값을 굳힌다`() {
-        pg.notice = TestPaymentNotice.REAL_CARD_CHARGE_AUTO_CANCEL
+        pg.notice = null
 
         val created = scenario.create(scenario.team())
 
-        assertThat(created.testPaymentNotice).isEqualTo(TestPaymentNotice.REAL_CARD_CHARGE_AUTO_CANCEL)
+        assertThat(created.testPaymentNotice).isNull()
     }
 
     @Test
@@ -139,15 +139,15 @@ class CreateBillingSetupServiceIT(
     }
 
     @Test
-    fun `같은 requestKey 와 같은 본문은 같은 등록을 돌려주고 등록 파라미터는 다시 주지 않는다`() {
+    fun `같은 requestKey 와 같은 본문은 같은 등록을 돌려준다`() {
         val team = scenario.team()
         val first = scenario.create(team, requestKey = "key-1")
 
         val again = scenario.create(team, requestKey = "key-1")
 
         assertThat(again.setupId).isEqualTo(first.setupId)
-        assertThat(first.registration).isNotNull()
-        assertThat(again.registration).isNull()
+        assertThat(first.created).isTrue()
+        assertThat(again.created).isFalse()
         assertThat(count("billing_setups")).isEqualTo(1)
     }
 
@@ -180,7 +180,7 @@ class CreateBillingSetupServiceIT(
     }
 
     @Test
-    fun `등록은 금액과 안내 유형을 굳히고 state 원문은 저장하지 않는다`() {
+    fun `등록은 금액과 안내 유형을 굳히고 PG 를 부르지 않는다`() {
         val team = scenario.team()
 
         val created = scenario.create(team)
@@ -188,12 +188,7 @@ class CreateBillingSetupServiceIT(
         assertThat(created.status).isEqualTo(SetupStatus.CREATED)
         assertThat(created.amountKrw).isEqualTo(BillingFixtures.PLAN.amountKrw)
         assertThat(created.testPaymentNotice).isNotNull()
-        val digest = jdbcTemplate.queryForObject(
-            "SELECT state_digest FROM billing_setups WHERE id = ?",
-            ByteArray::class.java,
-            created.setupId,
-        )
-        assertThat(String(requireNotNull(digest), Charsets.ISO_8859_1)).doesNotContain(scenario.stateOf(created))
+        assertThat(pg.issueRequests.get()).isZero()
     }
 
     @Test

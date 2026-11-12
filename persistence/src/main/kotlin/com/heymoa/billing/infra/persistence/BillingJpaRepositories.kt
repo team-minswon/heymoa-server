@@ -242,29 +242,6 @@ interface RefundJpaRepository : JpaRepository<RefundEntity, String> {
 interface PaymentMethodJpaRepository : JpaRepository<PaymentMethodEntity, String> {
     fun findBySubscriptionIdAndStatus(subscriptionId: String, status: MethodStatus): PaymentMethodEntity?
 
-    fun existsByProviderAndModeAndMerchantIdAndBillingKeyFingerprintAndStatus(
-        provider: BillingProvider,
-        mode: BillingMode,
-        merchantId: String,
-        billingKeyFingerprint: ByteArray,
-        status: MethodStatus,
-    ): Boolean
-
-    @Query(
-        """
-        select count(m) > 0 from PaymentMethodEntity m
-         where m.provider = :provider and m.mode = :mode and m.merchantId = :merchantId
-           and m.billingKeyFingerprint = :fingerprint
-           and m.keyDeletionRequestedAt is not null and m.billingKeyCiphertext is not null and m.keyDeletionAttempts > 0
-        """,
-    )
-    fun existsKeyDeletionSent(
-        @Param("provider") provider: BillingProvider,
-        @Param("mode") mode: BillingMode,
-        @Param("merchantId") merchantId: String,
-        @Param("fingerprint") fingerprint: ByteArray,
-    ): Boolean
-
     @Query(
         "select coalesce(max(m.methodVersion), 0) from PaymentMethodEntity m where m.subscriptionId = :subscriptionId",
     )
@@ -297,54 +274,29 @@ interface SetupJpaRepository : JpaRepository<SetupEntity, String> {
     @Query("select s.subscriptionId from SetupEntity s where s.id = :id")
     fun findSubscriptionIdById(@Param("id") id: String): String?
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select s from SetupEntity s where s.stateDigest = :stateDigest")
-    fun findByStateDigestForUpdate(@Param("stateDigest") stateDigest: ByteArray): SetupEntity?
-
     fun findBySubscriptionIdAndStatusIn(subscriptionId: String, statuses: Collection<SetupStatus>): SetupEntity?
-
-    fun existsByCallbackFingerprintAndStatusIn(
-        callbackFingerprint: ByteArray,
-        statuses: Collection<SetupStatus>,
-    ): Boolean
-
-    @Query(
-        value = """
-            SELECT u.id FROM billing_setups u
-             WHERE u.status = 'ISSUING' AND u.lease_until IS NULL AND u.next_attempt_at <= :now
-             ORDER BY u.next_attempt_at, u.id
-             LIMIT :limit
-               FOR UPDATE SKIP LOCKED
-        """,
-        nativeQuery = true,
-    )
-    fun lockDueIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<String>
-
-    /** ISSUE_UNKNOWN 은 집어도 상태가 그대로라 리스로 두 번 집지 않게 막는다. */
-    @Query(
-        value = """
-            SELECT u.id FROM billing_setups u
-             WHERE ((u.status = 'ISSUING' AND u.lease_until < :now)
-                    OR (u.status = 'ISSUE_UNKNOWN' AND u.next_attempt_at <= :now
-                        AND (u.lease_until IS NULL OR u.lease_until < :now)))
-             ORDER BY u.id
-             LIMIT :limit
-               FOR UPDATE SKIP LOCKED
-        """,
-        nativeQuery = true,
-    )
-    fun lockRecoverableIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<String>
 
     @Query(
         value = """
             SELECT id FROM billing_setups
-             WHERE status IN ('CREATED', 'AUTHORIZED') AND expires_at <= :now
+             WHERE status = 'CREATED' AND expires_at <= :now
              ORDER BY expires_at, id
              LIMIT :limit
         """,
         nativeQuery = true,
     )
     fun findExpiredBeforeStartIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<String>
+
+    @Query(
+        value = """
+            SELECT id FROM billing_setups
+             WHERE status = 'ISSUING' AND lease_until <= :now
+             ORDER BY lease_until, id
+             LIMIT :limit
+        """,
+        nativeQuery = true,
+    )
+    fun findAbandonedIssuingIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<String>
 }
 
 interface BillingCommandJpaRepository : JpaRepository<BillingCommandEntity, String> {

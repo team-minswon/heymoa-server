@@ -66,16 +66,16 @@ class BillingControllerApiTest(
     }
 
     @Test
-    fun `로그인 없이는 결제 API 를 부를 수 없다 — callback 두 경로만 공개다`() {
+    fun `로그인 없이는 결제 API 를 부를 수 없다`() {
         val workspace = enforcedWorkspace()
 
         given().get(billing(workspace)).then().statusCode(401)
-        given().get("/v1/billing/returns/other").then().statusCode(401)
+        given().post("/v1/workspaces/${workspace.id}/billing/setups/0HZX2K7M9Q4AD/card").then().statusCode(401)
     }
 
     /** 같은 사람이 두 공간의 ADMIN 이어도 경로의 공간이 아닌 등록은 없는 등록이다(root 일치). 그 등록은 그대로다. */
     @Test
-    fun `다른 공간의 등록은 그 공간의 ADMIN 이 연 것이어도 이 공간 경로로 완료·취소할 수 없다`() {
+    fun `다른 공간의 등록은 그 공간의 ADMIN 이 연 것이어도 이 공간 경로로 카드 제출·취소할 수 없다`() {
         val here = scenario.team()
         scenario.create(here)
         val there = scenario.team()
@@ -84,19 +84,19 @@ class BillingControllerApiTest(
             requireNotNull(users.findById(here.adminId)),
             WorkspaceMemberRole.ADMIN,
         )
-        val theirs = scenario.create(there, userId = here.adminId).also(scenario::authorize)
+        val theirs = scenario.create(there, userId = here.adminId)
 
         assertSetupNotFound(here, here.adminId, theirs.setupId)
-        assertThat(requireNotNull(setups.findById(theirs.setupId)).status).isEqualTo(SetupStatus.AUTHORIZED)
+        assertThat(requireNotNull(setups.findById(theirs.setupId)).status).isEqualTo(SetupStatus.CREATED)
     }
 
     @Test
-    fun `같은 공간의 다른 ADMIN 이 연 등록은 완료·취소할 수 없다`() {
+    fun `같은 공간의 다른 ADMIN 이 연 등록에는 카드를 제출하거나 취소할 수 없다`() {
         val team = scenario.team(admins = 2)
-        val theirs = scenario.create(team, userId = team.adminIds[1]).also(scenario::authorize)
+        val theirs = scenario.create(team, userId = team.adminIds[1])
 
         assertSetupNotFound(team, team.adminId, theirs.setupId)
-        assertThat(requireNotNull(setups.findById(theirs.setupId)).status).isEqualTo(SetupStatus.AUTHORIZED)
+        assertThat(requireNotNull(setups.findById(theirs.setupId)).status).isEqualTo(SetupStatus.CREATED)
     }
 
     /**
@@ -139,10 +139,11 @@ class BillingControllerApiTest(
 
     private fun assertSetupNotFound(team: BillingScenario.Team, userId: String, setupId: String) {
         val user = requireNotNull(users.findById(userId))
-        listOf("complete", "cancel").forEach {
-            authed(user).post("/v1/workspaces/${team.workspaceId}/billing/setups/$setupId/$it")
-                .then().statusCode(404).body("error.code", equalTo("BILLING_SETUP_NOT_FOUND"))
-        }
+        authed(user).body(card())
+            .post("/v1/workspaces/${team.workspaceId}/billing/setups/$setupId/card")
+            .then().statusCode(404).body("error.code", equalTo("BILLING_SETUP_NOT_FOUND"))
+        authed(user).post("/v1/workspaces/${team.workspaceId}/billing/setups/$setupId/cancel")
+            .then().statusCode(404).body("error.code", equalTo("BILLING_SETUP_NOT_FOUND"))
     }
 
     private fun enforcedWorkspace(): Workspace = fixtures.workspace().also { enforced.enforce(requireNotNull(it.id)) }
@@ -155,6 +156,14 @@ class BillingControllerApiTest(
     private fun billing(workspace: Workspace) = "/v1/workspaces/${workspace.id}/billing"
 
     private fun setups(workspace: Workspace) = "/v1/workspaces/${workspace.id}/billing/setups"
+
+    private fun card() = mapOf(
+        "cardNumber" to BillingScenario.CARD_NUMBER,
+        "expiryMonth" to "12",
+        "expiryYear" to "30",
+        "identity" to "800101",
+        "passwordPrefix" to "12",
+    )
 
     private fun purchase() = mapOf(
         "purpose" to "PURCHASE",

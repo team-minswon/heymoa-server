@@ -37,11 +37,6 @@ class UnsubscribeTokenTraceFilterTest :
             queryAfter("/v1/mail/unsubscribe") shouldBe "t=REDACTED"
         }
 
-        it("결제 카드 인증 callback 경로의 스팬에는 빌링키·state 대신 REDACTED 가 남는다") {
-            queryAfter("/v1/billing/returns/success") shouldBe "REDACTED"
-            queryAfter("/v1/billing/returns/fail") shouldBe "REDACTED"
-        }
-
         it("다른 경로의 쿼리는 건드리지 않는다") {
             queryAfter("/v1/notes") shouldBe "t=1.secret.sig"
         }

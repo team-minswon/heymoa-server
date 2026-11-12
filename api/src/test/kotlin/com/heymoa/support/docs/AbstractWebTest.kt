@@ -76,7 +76,6 @@ import com.heymoa.auth.presentation.api.AuthCookieWriter
 import com.heymoa.billing.application.AcknowledgeBillingReviewService
 import com.heymoa.billing.application.CancelBillingSetupService
 import com.heymoa.billing.application.CancelBillingSubscriptionService
-import com.heymoa.billing.application.CompleteBillingSetupService
 import com.heymoa.billing.application.CreateBillingSetupService
 import com.heymoa.billing.application.DeleteBillingPaymentMethodService
 import com.heymoa.billing.application.GetBillingPaymentService
@@ -86,11 +85,11 @@ import com.heymoa.billing.application.GetMyBillingSetupService
 import com.heymoa.billing.application.GetRecordingUsageService
 import com.heymoa.billing.application.GetWorkspaceBillingPaymentsService
 import com.heymoa.billing.application.GetWorkspaceBillingService
-import com.heymoa.billing.application.ReceiveBillingCallbackService
 import com.heymoa.billing.application.RequestOperatorRefundService
 import com.heymoa.billing.application.ResolveChargeAttemptService
 import com.heymoa.billing.application.ResolveRefundService
 import com.heymoa.billing.application.ResumeBillingSubscriptionService
+import com.heymoa.billing.application.SubmitBillingCardService
 import com.heymoa.common.presentation.api.ApiLocaleResolver
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
 import com.heymoa.common.presentation.api.security.AppResponseWriter
@@ -258,11 +257,10 @@ import tools.jackson.databind.ObjectMapper
         AddMeetingReviewItemHandler::class,
         AddMeetingReviewItemService::class,
         CancelBillingSetupService::class,
-        CompleteBillingSetupService::class,
+        SubmitBillingCardService::class,
         CreateBillingSetupService::class,
         GetMyBillingSetupService::class,
         GetWorkspaceBillingService::class,
-        ReceiveBillingCallbackService::class,
         CancelBillingSubscriptionService::class,
         ResumeBillingSubscriptionService::class,
         RequestOperatorRefundService::class,

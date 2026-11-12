@@ -30,7 +30,7 @@ class BillingTransitionTest :
         )
         val method = PaymentMethod.restore(
             "0METHOD000001", "0ROOT00000001", "0CONTRACT0001", scope, "0USER00000001", 1, "customer",
-            byteArrayOf(1), byteArrayOf(2), "v1", MethodStatus.ACTIVE, "BILLING_TEST_V1", now, null, now,
+            byteArrayOf(1), "v1", MethodStatus.ACTIVE, "BILLING_TEST_V1", now, null, now,
         )
 
         fun attempt() = PaymentAttempt.prepare(cycle, method, 1, "order-1", "월 구독", 0, now)
@@ -100,7 +100,6 @@ class BillingTransitionTest :
                 contract,
                 "0USER00000001",
                 SetupPurpose.PURCHASE,
-                byteArrayOf(9),
                 "customer",
                 now.plusSeconds(1800),
                 0,
@@ -109,36 +108,26 @@ class BillingTransitionTest :
 
             it("시작 전에만 취소된다") {
                 setup().apply { cancel("USER_CANCELED") }.status shouldBe SetupStatus.CANCELED
-                val issuing = setup().apply {
-                    authorize(byteArrayOf(1), byteArrayOf(2))
-                    requestIssue("0CYCLE0000001", now)
-                }
+                val issuing = setup().apply { startIssue("0CYCLE0000001", now) }
 
                 issuing.status.closableBeforeStart shouldBe false
                 shouldThrow<IllegalStateException> { issuing.expire() }
             }
 
-            it("결과 불명은 만료로 닫지 않고 발급 확정이나 회복 불가로만 끝난다") {
-                SetupStatus.ISSUE_UNKNOWN.canTransitionTo(SetupStatus.EXPIRED) shouldBe false
-                SetupStatus.ISSUE_UNKNOWN.canTransitionTo(SetupStatus.ISSUED) shouldBe true
-                SetupStatus.ISSUE_UNKNOWN.canTransitionTo(SetupStatus.ISSUE_UNRECOVERABLE) shouldBe true
-            }
-
-            it("회복 불가로 닫으면 가져온 키의 암호문을 남기지 않는다") {
-                val closed = setup().apply {
-                    authorize(byteArrayOf(1), byteArrayOf(2))
-                    requestIssue("0CYCLE0000001", now)
-                    issueUnknown(now)
-                    unrecoverable()
+            it("발급 결과 불명은 닫힌 상태라 발급 확정으로도 가지 않는다") {
+                val unknown = setup().apply {
+                    startIssue("0CYCLE0000001", now)
+                    issueUnknown()
                 }
 
-                closed.status shouldBe SetupStatus.ISSUE_UNRECOVERABLE
-                closed.returnedKeyCiphertext shouldBe null
+                unknown.status shouldBe SetupStatus.ISSUE_UNKNOWN
+                unknown.status.inProgress shouldBe false
+                shouldThrow<IllegalStateException> { unknown.issued("0METHOD000001", now) }
             }
 
-            it("진행 중 슬롯은 CREATED·AUTHORIZED·ISSUING·ISSUE_UNKNOWN 이다") {
+            it("진행 중 슬롯은 CREATED·ISSUING 이다") {
                 SetupStatus.entries.filter { it.inProgress } shouldContainExactlyInAnyOrder
-                    listOf(SetupStatus.CREATED, SetupStatus.AUTHORIZED, SetupStatus.ISSUING, SetupStatus.ISSUE_UNKNOWN)
+                    listOf(SetupStatus.CREATED, SetupStatus.ISSUING)
             }
         }
 
