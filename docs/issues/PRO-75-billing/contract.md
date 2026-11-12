@@ -105,7 +105,7 @@
      - `Issued` → ISSUED + 수단 ACTIVE(빌키 암호문, 카드 표시값은 카드사 이름·끝 4자리). 기존 ACTIVE 수단은 RETIRED 로 내리고 그 키의 삭제 의도를 남긴다. 구매면 첫 승인 A1 을 PENDING 으로 만든다 — 보내는 것은 실행 tick 이다.
      - `Rejected` → ISSUE_REJECTED(정제한 코드). 수단·승인 시도를 만들지 않는다. 사용자는 새 등록부터 한다(`START_PURCHASE`).
      - `Unknown` → ISSUE_UNKNOWN(WARN `결제 카드 발급 결과 불명: …`). 다시 보내지 않는다. 사용자는 새 등록부터 한다 — 한 카드로 빌키를 여러 개 만들 수 있어 다시 등록해도 된다.
-     - 등록을 연 뒤 청구가 멈췄거나(이탈·강등·공간 삭제 — 그 경우 CREATED 등록은 청구 중단 리스너가 `RESPONSIBLE_LEFT` 로 이미 닫는다) 교체할 구독이 더는 유료가 아니면 setup 은 ISSUED 로 남기되 새 수단을 ACTIVE 로 두지 않고(CANDIDATE) 같은 TX 에서 그 수단의 빌링키 삭제 의도를 남긴다. 첫 승인도 만들지 않는다.
+     - 등록을 연 뒤 청구가 멈췄거나(결제자 이탈·강등·공간 삭제 — 그 경우 CREATED 등록은 청구 중단 리스너가 `RESPONSIBLE_LEFT` 로 이미 닫는다) 교체할 구독이 더는 유료가 아니거나 **등록자가 지금 그 공간의 ADMIN 이 아니면**(2026-11-12, 등록자만 떠나면 청구는 멈추지 않으므로 결과 TX 가 root 를 잠근 뒤 멤버십을 다시 읽는다 — 떠난 사람의 카드로 청구하지 않는다) setup 은 ISSUED 로 남기되 새 수단을 ACTIVE 로 두지 않고(CANDIDATE) 같은 TX 에서 그 수단의 빌링키 삭제 의도를 남긴다. 첫 승인도 만들지 않는다.
 - 선점한 요청이 결과를 반영하지 못하고 죽으면(프로세스 종료) 리스가 지난 뒤 복구 tick 끝의 `ExpireBillingSetupsHandler` 가 ISSUE_UNKNOWN 으로 닫는다(WARN `reason=lease_expired`). 그 뒤 늦게 온 결과는 무효과다.
 - **수단마다 자기 빌키다.** 같은 카드를 다시 등록해도 새 키·새 수단이다. 수단이 없어지면(RETIRED·REVOKED) 그 키를 PG 에서 지운다(「빌링키 삭제」).
 
@@ -163,7 +163,7 @@
 - 의도를 남기는 자리: 구독이 끝나는 결과 TX(기간 만료 `EXPIRED`·갱신 확정 거절 `UNPAID`·환불 `REFUNDED`), 첫 구매 승인의 확정 거절 결과 TX(구독은 시작 전이라 FREE 그대로), 청구 중단 리스너(**결제자** 이탈·강등, 공간 삭제 — 등록자만 떠난 경우는 결제자 카드가 그대로라 지우지 않는다), 사용자 명령, **카드 교체가 성공한 발급 결과 TX**(물러난 옛 수단, V03 G2), **늦은 발급 결과 TX**(등록을 연 뒤 청구가 멈췄거나 교체할 구독이 더는 유료가 아니면 setup 은 ISSUED 로 남기되 새 수단을 ACTIVE 로 두지 않고(CANDIDATE) 그 수단만 삭제 의도를 남긴다. 구매면 첫 승인도 만들지 않는다, codex 4회차 5번).
 - worker: 복구 tick 이 `BillingKeyDeletionHandler.deleteDue` 를 부른다(공간별 집행 여부와 무관). root → method 를 잠그고 **미정산 승인·환불이 없을 때만** 보낸다(아직 안 보냈거나 「보내지 못했음」으로 돌아온 승인을 보낼 때 빌링키가 필요하다 — APP-1585 부터 결과 불명 승인은 다시 보내지 않는다). 보내기 전에 다음 시각을 리스만큼 미뤄 겹침을 줄이고(겹쳐도 삭제는 멱등), Unknown 이면 `recheckAfter(회수)` 뒤 다시, `recovery-claim-limit` 번 보내고도 모르면 `key_deletion_manual_review` 를 세워(`V20261111_2112`) 후보에서 빼고 WARN `결제 빌링키 삭제 수동 확인 전환` 한 줄을 남긴다 — 자동으로 다시 보내지 않는다(codex 4회차 6번). 로그에 빌링키를 남기지 않는다(`BillingPgHttpLog` 경로 템플릿).
 - 수단마다 자기 빌키라 다른 수단이 같은 키를 가리키는지 보지 않는다(APP-1600).
-- 사용자 명령(`DeleteBillingPaymentMethodService`, ADMIN): 구독이 없거나(FREE·ENDED) 해지 예약 중일 때만 ACTIVE 카드를 지운다. 살아 있는 구독(해지 예약 없는 ACTIVE)의 ACTIVE 카드는 409 `BILLING_METHOD_IN_USE`(새 오류 코드). 지운 뒤 재개는 수단이 없어 409 `BILLING_STATE_CHANGED`. 이미 지웠거나 지우는 중이면 무효과.
+- 사용자 명령(`DeleteBillingPaymentMethodService`, ADMIN): 구독이 없거나(FREE·ENDED) 해지 예약 중일 때만 ACTIVE 카드를 지운다. 살아 있는 구독(해지 예약 없는 ACTIVE)의 ACTIVE 카드는 409 `BILLING_METHOD_IN_USE`(새 오류 코드). 이 공간의 수단이 아니거나 없으면 404 `BILLING_PAYMENT_METHOD_NOT_FOUND`(2026-11-12, 등록·결제의 「남의 것은 404」와 맞춤 — 전에는 409 `BILLING_STATE_CHANGED`). 지운 뒤 재개는 수단이 없어 409 `BILLING_STATE_CHANGED`. 이미 지웠거나 지우는 중이면 무효과.
 
 ## 운영자 전액 환불 (OPERATOR, 2026-11-11 결정 · APP-1576 운영자 명령의 일부)
 
@@ -217,11 +217,11 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 
 ## 집행 범위와 fixture
 
-- `billing.enforced-workspace-ids` 는 **새로 시작할 수 있는가**만 가른다. 세 상태가 겹치지 않는다 — 빈 값 = 결제 기능 꺼짐 / 공간 id 목록 = 그 공간만 / `*` 하나 = 모든 공간(구독이 없는 공간은 Free 월 한도, ADMIN 은 구매 가능. `*` 와 id 를 섞으면 기동 때 거절, 2026-11-11). 판정은 `BillingProperties.enforces` 한 곳이다. **목록이 가르는 것은 새 구매 시작 하나다**(2026-11-12) — 밖의 공간은 등록 생성 purpose=PURCHASE 가 403 `BILLING_NOT_AVAILABLE` 이고 조회에 `START_PURCHASE` 가 없으며, 새 녹음은 사용량 행을 만들지 않는다. 해지 예약·재개·카드 변경(REPLACE)·등록 완료와 취소·카드 삭제·결제 내역 조회(공간·내)는 목록과 무관하게 받는다(대상 행이 없으면 각자의 상태 오류). 요금제 조회는 구매를 시작한 적이 있는(계약이 붙은 root) 공간이면 목록 밖이어도 전체를 준다(`enforced` = 「결제 화면을 보여 주는가」 = 집행 대상이거나 계약이 붙은 root 가 있다). 이미 있는 구독·시도·환불은 목록에서 빼도 끝까지 처리한다 — 유료 공간을 목록에서 빼서 청구를 멈추는 길은 없다(청구를 멈추는 것은 해지·청구 중단이다). worker 는 목록이 비어도 결제 root 행이 있으면 돌고, 목록도 결제 root 행도 없으면 tick 마다 존재 확인 한 번(`BillingWorkerGate`)으로 끝난다. 기본값은 빈 목록이라 운영에서 아무 공간도 바뀌지 않는다.
-- 상품 fixture(시험 fixture, 판매 정책 아님): **Free**(코드 `FREE`) 1,200분(20시간)/달력월(Asia/Seoul)·인원 제한 없음(제품 결정, APP-1559), **Pro**(코드 `PRO`, 상품 버전 `TEST_MONTHLY_V1`) 24,900 KRW/월·**녹음 무제한**(지급·plan snapshot 의 제공량 null). 동의 버전 `BILLING_TEST_V1`. 등록 요청의 `expectedProductVersion` 은 상품 코드가 아니라 상품 버전(`product.policyVersion`)과 비교한다.
+- `billing.enforced-workspace-ids` 는 **새로 시작할 수 있는가**만 가른다. 세 상태가 겹치지 않는다 — 빈 값 = 결제 기능 꺼짐 / 공간 id 목록 = 그 공간만 / `*` 하나 = 모든 공간(구독이 없는 공간은 Free 월 한도, ADMIN 은 구매 가능. `*` 와 id 를 섞으면 기동 때 거절, 2026-11-11). 목록 판정은 `BillingProperties.enforces` 이고, **「판매 가능」은 `BillingProviderRegistry.sellable` 한 곳이다 = 집행 대상 && 기본 공급자(`billing.default-provider`) 어댑터가 계약 범위(`merchantScope`)를 선언했다**(2026-11-12). 구매 시작(`requireEnforced`)·요금제 조회의 `START_PURCHASE`·사용량 조회의 `enforced`·녹음 시작의 사용량 대상(`prepare`, Free 한도)이 모두 이것을 본다 — 목록만 켜고 어댑터가 없으면 구매 버튼도 한도도 없다(결정: 결제가 열리기 전에는 한도로 막지 않는다). **목록이 가르는 것은 새 구매 시작 하나다**(2026-11-12) — 밖의 공간은 등록 생성 purpose=PURCHASE 가 403 `BILLING_NOT_AVAILABLE` 이고 조회에 `START_PURCHASE` 가 없으며, 새 녹음은 사용량 행을 만들지 않는다. 해지 예약·재개·카드 변경(REPLACE)·등록 완료와 취소·카드 삭제·결제 내역 조회(공간·내)는 목록과 무관하게 받는다(대상 행이 없으면 각자의 상태 오류). 요금제 조회는 구매를 시작한 적이 있는(계약이 붙은 root) 공간이면 목록 밖이어도 전체를 준다(`enforced` = 「결제 화면을 보여 주는가」 = 집행 대상이거나 계약이 붙은 root 가 있다). 이미 있는 구독·시도·환불은 목록에서 빼도 끝까지 처리한다 — 유료 공간을 목록에서 빼서 청구를 멈추는 길은 없다(청구를 멈추는 것은 해지·청구 중단이다). worker 는 목록이 비어도 결제 root 행이 있으면 돌고, 목록도 결제 root 행도 없으면 tick 마다 존재 확인 한 번(`BillingWorkerGate`)으로 끝난다. 기본값은 빈 목록이라 운영에서 아무 공간도 바뀌지 않는다.
+- 상품 fixture(시험 fixture, 판매 정책 아님): **Free**(코드 `FREE`) 1,200분(20시간)/달력월(Asia/Seoul)·인원 제한 없음(제품 결정, APP-1559), **Pro**(코드 `PRO`, 상품 버전 `TEST_MONTHLY_V1`) 24,900 KRW/월·**녹음 무제한**(지급·plan snapshot 의 제공량 null). 동의 버전 `BILLING_TEST_V1`. **운영 이름은 prod 문서가 덮는다**(2026-11-12): 상품명(`billing.plan.order-name`, 나이스페이 `goodsName` 으로 카드 영수증에 찍힘) `HeyMoa Pro 월 구독`·상품 버전 `PRO_MONTHLY_V1`·동의 버전 `BILLING_V1`. 기본값은 시험·fixture 가 문자열로 박아 두어 그대로 둔다. 첫 판매 뒤 상품 버전을 바꾸면 기존 구독이 다음 갱신일에 `policy_changed` 로 끝나므로 판매 전에 정한 값이다. 등록 요청의 `expectedProductVersion` 은 상품 코드가 아니라 상품 버전(`product.policyVersion`)과 비교한다.
 - 응답의 제공량(`product.recordingAllowanceMinutes`·`entitlement.recordingAllowanceMinutes`·setup 응답의 같은 필드)은 null 이면 무제한. 비교표용으로 `product.freeRecordingAllowanceMinutes`(Free 제공량)를 함께 싣고, 지금 플랜은 `entitlement.planCode`(FREE|PRO)다. 등록 상태 응답(complete·cancel·`GET /v1/me/billing/setups/{setupId}`)에는 등록에 고정된 `provider`·`planCode` 를 싣는다(ACCESS_LOST 면 null).
 - `testPaymentNotice`: contract 의 PG 어댑터가 선언한다(`BillingProviderPort.testPaymentNotice`, 모드로 추론하지 않는다 — 계약 전에는 기본 PG 어댑터가 선언한 scope 의 값). 값은 `SIMULATED_NO_CHARGE`(fake·나이스페이 샌드박스, 청구 없음) 하나이고 null 은 안내 없음(실결제). 서버가 정하고 setup 에 snapshot.
-- 신규 contract 의 provider 는 `billing.default-provider`(기본 FAKE) 로 서버가 정하고, **scope(mode·merchantId)는 그 provider 어댑터가 선언한 `BillingProviderPort.merchantScope`** 에서 온다. 어댑터가 없거나 null 이면 구매 시작이 `BILLING_NOT_AVAILABLE`. 공통 `billing.merchant-id` 는 없앴다(codex 2회차 10번). 브라우저는 provider 를 고르지 않는다.
+- 신규 contract 의 provider 는 `billing.default-provider`(기본 FAKE, **prod 문서는 NICEPAY** — 운영에서 fake 어댑터는 기동이 막힌다) 로 서버가 정하고, **scope(mode·merchantId)는 그 provider 어댑터가 선언한 `BillingProviderPort.merchantScope`** 에서 온다. 어댑터가 없거나 null 이면 구매 시작이 `BILLING_NOT_AVAILABLE`. 공통 `billing.merchant-id` 는 없앴다(codex 2회차 10번). 브라우저는 provider 를 고르지 않는다.
 
 ## fake PG (1단계)
 
@@ -248,9 +248,9 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
   - `GET /v1/workspaces/{id}/billing/payments/{paymentId}` 공간 결제 상세(ADMIN). 비멤버 404 `WORKSPACE_NOT_FOUND`, 비ADMIN 403, 다른 공간 결제는 404 `BILLING_PAYMENT_NOT_FOUND`
   - 결제 항목(공간 결제 내역·공간 결제 상세·내 결제 내역)의 `receiptUrl`(nullable, APP-1600): PG 가 승인·조회 응답에 준 매출전표 주소. 어댑터가 `https://`·200자 이하만 싣고, 승인 응답이든 조회든 처음 받은 값을 `billing_payment_attempts.receipt_url`(`_1536` 에 더함) 에 남기며 덮지 않는다. 환불된 결제도 싣는다. 로그에 싣지 않는다
   - `GET /v1/me/billing/payments` 내 결제 내역 — 내가 결제자인 수단의 시도만(PENDING 제외, 최신순 100). 멤버십을 보지 않아 나간·지운 공간의 내 결제도 남고(공간 이름 스냅샷) 남의 결제는 같은 공간이어도 안 보인다
-  - `DELETE /v1/workspaces/{id}/billing/payment-methods/{methodId}` → 204. 살아 있는 구독의 카드는 409 `BILLING_METHOD_IN_USE`
+  - `DELETE /v1/workspaces/{id}/billing/payment-methods/{methodId}` → 204. 살아 있는 구독의 카드는 409 `BILLING_METHOD_IN_USE`, 이 공간의 카드가 아니면 404 `BILLING_PAYMENT_METHOD_NOT_FOUND`
   - 요금제 조회 `allowedActions` 에 `CANCEL_SUBSCRIPTION`·`RESUME_SUBSCRIPTION`·`CHANGE_CARD`·`DELETE_PAYMENT_METHOD`, ADMIN `detail` 에 `currentPaymentId`·`methodId`·`nextChargeAmountKrw`(다음 갱신이 실제로 청구할 금액 — 갱신 처리기와 같은 출처 `agreedPlanOf`·`renewalEndReason`(`BillingPlans.kt`)를 읽어 직전에 결제한 회차의 동의 금액이고 지금 설정의 `product.amountKrw` 와 다를 수 있다. 다음 결제가 없으면(Free·해지 예약·청구 중단·상품 버전 변경·종료) null)
-  - 새 오류 코드(`BILLING_REFUND_NOT_ALLOWED` 는 2026-11-11 지움): `BILLING_METHOD_IN_USE`(409)·`BILLING_PAYMENT_NOT_FOUND`(404). 새 노출 enum 값: `GrantSourceKind.RENEWAL_PENDING`, `BillingAction` 넷(`REQUEST_REFUND` 는 지움), `CycleKind`·`CycleStatus`(결제 상세), `SubscriptionClosedReason`(요금제 조회 `closedReason`, 2026-11-11). 도달할 수 없던 `SubscriptionStatus.PAST_DUE`·`BillingAction.RETRY_PAYMENT`·`GrantSourceKind.LEGACY_ACCESS`·`TEST`·`BillingProvider.TOSS` 는 2026-11-12 지웠다(배포 전이라 계약에서 뺐다). `RefundOrigin.USER` 는 `OPERATOR`, `GrantSourceKind.GRACE` 는 `RENEWAL_PENDING` 으로 바꿨다
+  - 새 오류 코드(`BILLING_REFUND_NOT_ALLOWED` 는 2026-11-11 지움): `BILLING_METHOD_IN_USE`(409)·`BILLING_PAYMENT_NOT_FOUND`(404)·`BILLING_PAYMENT_METHOD_NOT_FOUND`(404). 새 노출 enum 값: `GrantSourceKind.RENEWAL_PENDING`, `BillingAction` 넷(`REQUEST_REFUND` 는 지움), `CycleKind`·`CycleStatus`(결제 상세), `SubscriptionClosedReason`(요금제 조회 `closedReason`, 2026-11-11). 도달할 수 없던 `SubscriptionStatus.PAST_DUE`·`BillingAction.RETRY_PAYMENT`·`GrantSourceKind.LEGACY_ACCESS`·`TEST`·`BillingProvider.TOSS` 는 2026-11-12 지웠다(배포 전이라 계약에서 뺐다). `RefundOrigin.USER` 는 `OPERATOR`, `GrantSourceKind.GRACE` 는 `RENEWAL_PENDING` 으로 바꿨다
 - 명령은 `requestKey` 를 받는다. 같은 키·같은 본문은 같은 결과, 같은 키·다른 본문은 409 `REQUEST_KEY_CONFLICT`, 확인한 상태가 바뀌었으면 409 `BILLING_STATE_CHANGED`.
 - 카드 제출의 업무 키는 setupId 자체다 — 등록 하나에 발급은 한 번이고 첫 승인도 하나다.
 
@@ -323,7 +323,7 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 - **배포 게이트: `billing.plan.policy-version` 을 바꾸면 기존 구독이 다음 갱신일에 끝난다**(새 동의 없이 청구하지 않으므로 `ENDED/EXPIRED`, `reason=policy_changed`). 시험값 `TEST_MONTHLY_V1` 을 판매값으로 바꾸는 배포 전에 기존 구독을 어떻게 할지 정한다. 그 종료는 결제 이상 감시가 24시간 동안 센다.
 - **배포 게이트: 상점 자격증명(scope)을 바꾸기 전에 미정산 시도·환불이 0건인지 확인한다.** 어댑터는 provider 마다 하나이고 자기 `merchantScope` 와 다른 scope 의 요청은 보내지 않는다. 상점(merchant·mode)을 바꾸면 옛 상점 계약에 걸린 UNKNOWN·PROCESSING 시도·환불은 조회할 어댑터가 없어 매번 Unknown 이 되고, 반복 한도를 넘으면 수동 확인으로 멈춘다(돈이 오갔는지 사람이 PG 관리 화면에서 본다). 바꾸기 전에 `billing_payment_attempts`·`billing_refunds` 에서 상태 PENDING·PROCESSING·UNKNOWN 이 0건인지 본다. 같은 provider 의 두 상점을 함께 등록해 옛 거래를 복구하는 무중단 상점 이전은 범위 밖이다 (codex 3회차 3번).
 - 기간 끝과 갱신 tick 사이의 틈(`billing.renewal-gap`, 5분, 갱신 tick 간격 이상): 해지 예약·청구 중단·상품 버전 변경이 아니고 같은 계약의 ACTIVE 수단이 있고 정해지지 않은 거래가 없는 ACTIVE 구독은, 기간이 끝난 뒤 갱신 회차가 열리기 전에도 갱신 대기(Pro)로 보인다(`RenewSubscriptionHandler.awaitsOpening` 한 판정을 요금제 조회·사용량 조회·녹음 시작이 같이 쓴다). 녹음 시작(`RecordingUsageHandler.prepare`)은 그 자리에서 갱신 tick 과 같은 `renew` 를 불러 회차·RENEWAL_PENDING 지급·PENDING 시도를 열고 그 녹음을 갱신 대기 기간(무제한)에 귀속한다 — 청구는 실행 tick 이 한 번 하고, 뒤따른 갱신 tick 은 열린 회차를 보고 아무것도 안 한다. 조회는 행을 만들지 않고 다음 기간을 갱신 대기로 답한다. 틈이 지나도록 회차가 안 열리면(tick 이 멈춤) Free 다. 해지 예약·수단 없음(결제자 이탈)은 기간 끝에 바로 Free(`RecordingUsageHandlerIT`·`GetWorkspaceBillingServiceIT`). 틈 안에서 해지 예약은 지금처럼 409 `BILLING_STATE_CHANGED` 다(회차가 열린 뒤에는 받는다).
-- 해지 예약 플래그(`cancel_at_period_end`)와 청구 중단 표시가 같은 열이다. 결제자가 그대로인 청구 중단(등록자만 이탈)은 결제자가 아직 ADMIN 이라 ADMIN 누구나 재개할 수 있다(2026-11-11 재개 권한 변경).
+- 해지 예약 플래그(`cancel_at_period_end`)와 청구 중단 표시가 같은 열이다. 청구 중단은 결제자가 떠날 때(와 공간 삭제)만이다 — 등록자만 떠나면 청구는 그대로이고 그 등록만 닫힌다(시작 전 CANCELED, 발급 중이면 결과 TX 가 그 카드를 쓰지 않고 지운다, 2026-11-12).
 - 나이스페이 연결 코드는 문서(공식 저장소에서 지워진 빌링 문서의 마지막 사본)와 MockWebServer 시험으로 맞췄고, 2026-11-12 TEST 상점 샌드박스로 발급·승인(응답 유실 → 조회 복구)·운영자 전액 환불·빌키 삭제를 한 번 돌렸다(`evidence/nicepay-sandbox-2026-11-12.md`). 운영 키로는 부르지 않았다. 샌드박스는 정해진 값만 돌려줘 거절·상점 설정 코드·자정 경계는 확인하지 못했다. 문서로 정할 수 없어 보수적으로 둔 것: 발급 성공 코드는 `0000` 만(코드표의 `F100` 「빌키가 정상적으로 생성되었습니다」는 성공으로 보지 않아 결과 불명 → 등록을 닫는다), 조회 실패 코드가 「없는 주문」인지 가르지 않는다(승인 조회의 못 찾음을 확정하지 않는다), 주문일자가 요청일인지 승인일인지(두 날짜를 본다), 취소의 확정 거절(쓰지 않는다 — 조회로 확정하거나 불명), 응답 필드 대소문자(무시하고 읽는다), `cardQuota` 형(표의 String 을 따라 `"0"`).
 - **승인 요청이 PG 에 닿았는지 모르는 채 조회가 끝내 못 찾음이면 수동 확인으로 간다**(D04 「감수한 것」). 복구 한도(`recovery-claim-limit`) 뒤 매시간 결제 이상 감시 ERROR 가 간다.
 - 「보내지 못했음」이 오래 반복되면 그동안 집을 때마다 `claim_generation` 이 오른다. 그 뒤 실제로 보낸 승인이 결과 불명이 되면 복구 백오프(`recheckAfter`, 최대 10배)와 수동 확인 한도가 그 세대부터 세어져 더 빨리 수동 확인이 선다(돈과 무관, 사람이 보는 시점만 당겨진다).
@@ -367,6 +367,38 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 - 대사(또는 일반 복구)가 승인을 확정하면 복구 한도가 세운 시도의 `requires_manual_review` 를 내린다(APP-1582, 「PG 포트」의 재전송 판정 참고). 모순으로 격리된 원격 거래가 이어진 시도는 사람이 풀 때까지 남는다.
 - 부분 취소·금액 모순·미매칭은 자동 적용하지 않는다. 사람이 PG 관리 화면과 맞춰 본다. 「목록에 없는 내부 완료 건」의 불일치 후보 만들기도 없다.
 - 수집 중 SIGKILL 하네스 시나리오는 없다(다음 회차가 처음부터 다시 읽으므로 잃을 진행 상태가 없다).
+
+## 기동 검사 (2026-11-12)
+
+여는 날의 사고를 기동에서 막는다. 나이스페이 어댑터(`billing.nicepay.client-key` 가 있을 때만 생긴다)의 `init` 이 본다.
+
+| 검사 | 막는 사고 |
+|---|---|
+| `billing.secret.key`·`salt` 가 비면 기동 실패 | PG 가 빌링키를 발급한 뒤 암호화에서 실패해 키를 잃는다 |
+| prod 프로필에서 `billing.enforced-workspace-ids=*` 인데 `billing.nicepay.mode=TEST` 면 기동 실패 | 샌드박스 키로 청구 없이 모든 공간에 Pro 가 열린다. 공간 몇 개만 연 TEST(심사용 부분 개방)는 뜬다 |
+| (기존) `billing.fake.enabled=true` 가 prod 프로필이면 기동 실패(`FakePgBillingProvider`) | 가짜 승인이 운영에 들어간다 |
+
+발급 결과 반영 TX 가 실패하면(롤백) 전역 예외 처리기의 ERROR `요청 처리 실패: `(스택, `uri` 에 setupId)가 남는다 — 따로 줄을 더하지 않았다.
+
+## 제품 사건 (PostHog, 2026-11-12)
+
+결제 페이지는 분석 스크립트를 싣지 않아 깔때기 뒤쪽을 서버가 낸다(`ProductEventName`, `ProductEvents.record` — 커밋 뒤 발행, 시험 공간 거름). 사람(`distinct_id`)은 카드를 낸 ADMIN·결제자, `workspace_id` 는 공간. 카드 값·빌링키·주문번호·PG 거래 id·이메일·이름은 싣지 않는다. web 의 화면 사건(`billing_card_setup_resulted` 등)과 이름이 겹치지 않는다.
+
+| 사건 | 속성 | 언제(한 번 규칙) |
+|---|---|---|
+| `billing_card_submitted` | `purpose` = `purchase`·`replace` | 카드 제출이 발급을 시작할 때(선점 TX). 시도 상한·진행 중으로 막힌 제출은 없다 |
+| `billing_payment_approved` | `kind` = `purchase`·`renewal`, `amount_krw` | `결제 승인 반영 완료` 줄과 같은 자리 — 결제 하나에 한 번 |
+| `billing_payment_refunded` | `origin` = `operator`·`reconciliation`·`compensation`, `amount_krw` | `결제 환불 반영 완료` 줄과 같은 자리 — 환불 하나에 한 번 |
+| `billing_subscription_ended` | `reason` = `canceled`·`policy_changed`·`no_method`(기간 만료)·`unpaid`(갱신 확정 거절)·`refunded`(환불) | root 가 ENDED 가 되는 세 자리(`결제 구독 기간 종료 완료`·`결제 거절 회차 종료 완료 … rootEnded=true`·`결제 환불 반영 완료 … rootEnded=true`) |
+
+## 닫힌 채 배포 (2026-11-12)
+
+전부 구현된 채 운영에 올리되 실제 결제가 일어나지 않게 플래그를 닫아 둔다.
+
+- **넣지 않는 값**: `BILLING_ENFORCED_WORKSPACE_IDS`(집행 목록, 비면 결제 기능 꺼짐), `BILLING_NICEPAY_CLIENT_KEY`·`BILLING_NICEPAY_SECRET_KEY`(비면 어댑터가 없다), `BILLING_DEFAULT_PROVIDER`(prod 기본 NICEPAY 그대로), `BILLING_FAKE_ENABLED`(prod 에서 켜면 기동 실패).
+- **미리 넣어도 되는 값**: `BILLING_SECRET_KEY`·`BILLING_SECRET_SALT`·`BILLING_SECRET_KEY_VERSION`(빌링키 암호화 — 나이스페이를 켤 때는 필수), `BILLING_OPERATOR_USER_IDS`(운영자 환불).
+- **올린 뒤 닫혀 있음을 보는 법**: 요금제 조회 `GET /v1/workspaces/{id}/billing` 이 `enforced:false`, 등록 생성(purpose=PURCHASE)이 403 `BILLING_NOT_AVAILABLE`, 사용량 조회가 `enforced:false`, `billing_subscriptions` 0행, 결제 tick 로그(`결제 실행 tick 완료`·`결제 복구 tick 완료`·`결제 갱신 tick 완료`) 없음(worker 는 존재 확인 한 번으로 끝난다).
+- **심사용 부분 개방**: 집행 목록에 공간 하나 + 나이스페이 키 + `BILLING_NICEPAY_MODE=TEST`(+ 암호화 키). 그 공간만 판매 가능이 되고 샌드박스라 청구가 없다(`testPaymentNotice=SIMULATED_NO_CHARGE`). **TEST 로 만든 구독은 LIVE 로 바꾸기 전에 해지·환불로 끝낸다** — LIVE 로 바꾸면 TEST 계약(scope)의 갱신 승인·환불·빌링키 삭제를 어댑터가 보내지 않고 결과 불명으로 두어(`나이스페이 호출 생략: reason=SCOPE_MISMATCH`) 수동 확인으로 쌓인다. 판매 개시는 `MODE=LIVE` 로 바꾼 뒤 목록을 `*` 로(prod 에서 `*`+TEST 는 기동 실패).
 
 ## 지표와 알림용 로그 (APP-1575)
 
