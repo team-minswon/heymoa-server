@@ -37,7 +37,7 @@ class Server:
     def start(self):
         self.proc = subprocess.Popen(
             [sys.executable, os.path.join(HERE, 'fake_pg.py'), '--port', str(self.port), '--db', self.db,
-             '--merchant', SK_A + '=' + MID_A, '--merchant', SK_B + '=' + MID_B],
+             '--merchant', SK_A + '=' + MID_A, '--merchant', SK_B + '=' + MID_B, '--list-page-size', '2'],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(100):
             try:
@@ -270,38 +270,53 @@ class PgTest(Base):
         t.join(10)
         self.assertEqual(out[0][0], 200)
 
-    def pages(self, sk=SK_A, limit=1):
-        keys, after = [], None
+    def pages(self, date, sk=SK_A):
+        """한 날짜를 hasMore 가 끝날 때까지 넘겨 읽는다. (키 목록, 페이지 수)"""
+        keys, last, pages = [], None, 0
         while True:
-            st, rows = self.srv.call('GET', '/v1/transactions?limit=%d%s' % (limit, '&startingAfter=' + after if after else ''), sk=sk)
+            st, page = self.srv.call('GET', '/v1/transactions?date=%s%s' % (date, '&lastKey=' + last if last else ''), sk=sk)
             self.assertEqual(st, 200)
-            if not rows:
-                return keys
-            keys += [r['transactionKey'] for r in rows]
-            after = rows[-1]['transactionKey']
+            pages += 1
+            keys += [r['transactionKey'] for r in page['transactions']]
+            if not page['hasMore']:
+                return keys, pages
+            last = page['lastKey']
 
-    def test_10_transactions_paging(self):
+    def test_10_transactions_by_date_newest_first(self):
         bk = self.card()
         pays = [self.charge(bk, 'o-' + uid())[1] for _ in range(3)]
-        before = self.pages()
-        self.assertEqual(len(before), 3)
+        today = kst_date(pays[0]['approvedAt'])
         st, c = self.srv.call('POST', '/_admin/external-cancel',
                               {'merchantId': MID_A, 'paymentKey': pays[0]['paymentKey'], 'reason': 'admin'})
         self.assertEqual((st, c['status']), (200, 'CANCELED'))
-        _, rows = self.srv.call('GET', '/v1/transactions', sk=SK_A)
-        self.assertEqual([r['status'] for r in rows].count('CANCELED'), 1)
-        self.assertEqual(self.pages(), [r['transactionKey'] for r in rows])
-        self.assertEqual(self.srv.call('GET', '/v1/transactions?startDate=2999-01-01T00:00:00Z', sk=SK_A)[1], [])
-        self.assertEqual(self.srv.call('GET', '/v1/transactions?startingAfter=nope', sk=SK_A)[0], 400)
-        # 이미 지난 cursor 앞으로 끼워 넣은 기록
-        cursor = rows[-1]['transactionKey']
-        late = self.charge(bk, 'o-' + uid())[1]
-        late_key = [r for r in self.srv.call('GET', '/v1/transactions', sk=SK_A)[1] if r['paymentKey'] == late['paymentKey']][0]['transactionKey']
-        st, _ = self.srv.call('POST', '/_admin/backdate', {'merchantId': MID_A, 'transactionKey': late_key,
-                                                           'transactionAt': '2000-01-01T00:00:00Z'})
+        keys, pages = self.pages(today)
+        # 승인 셋 + 취소 하나, 쪽 크기 2 라 두 쪽. 최신(취소)이 먼저다
+        self.assertEqual((len(keys), pages), (4, 2))
+        first = self.srv.call('GET', '/v1/transactions?date=' + today, sk=SK_A)[1]['transactions'][0]
+        self.assertEqual(first['status'], 'CANCELED')
+        at = [r['transactionAt'] for r in self.srv.call('GET', '/v1/transactions?date=' + today, sk=SK_A)[1]['transactions']]
+        self.assertEqual(at, sorted(at, reverse=True))
+        self.assertEqual(self.pages(kst_date(pays[0]['approvedAt'], days=-1)), ([], 1))
+        self.assertEqual(self.srv.call('GET', '/v1/transactions?date=' + today + '&lastKey=nope', sk=SK_A)[0], 400)
+        self.assertEqual(self.srv.call('GET', '/v1/transactions?date=2026-11-01', sk=SK_A)[0], 400)
+        # 목록 날짜만 옮긴다 — 결제일자(조회 열쇠)는 그대로다
+        yesterday = kst_date(pays[1]['approvedAt'], days=-1)
+        st, _ = self.srv.call('POST', '/_admin/backdate', {'merchantId': MID_A, 'orderId': pays[1]['orderId'],
+                                                           'transactionAt': yesterday[:4] + '-' + yesterday[4:6] + '-'
+                                                           + yesterday[6:] + 'T03:00:00Z'})
         self.assertEqual(st, 200)
-        self.assertEqual(self.srv.call('GET', '/v1/transactions?startingAfter=' + cursor, sk=SK_A)[1], [])
-        self.assertIn(late_key, self.pages())
+        self.assertEqual(len(self.pages(yesterday)[0]), 1)
+        self.assertEqual(self.find(pays[1]['orderId'], today)[0], 200)
+
+    def test_15_transactions_fault_mid_read(self):
+        bk = self.card()
+        pays = [self.charge(bk, 'o-' + uid())[1] for _ in range(3)]
+        today = kst_date(pays[0]['approvedAt'])
+        self.fault(op='transactions', mode='FAIL_BEFORE_EFFECT_500', match={'date': today, 'continued': 'true'})
+        st, page = self.srv.call('GET', '/v1/transactions?date=' + today, sk=SK_A)
+        self.assertEqual((st, page['hasMore']), (200, True))
+        self.assertEqual(self.srv.call('GET', '/v1/transactions?date=%s&lastKey=%s' % (today, page['lastKey']), sk=SK_A)[0], 500)
+        self.assertEqual(len(self.pages(today)[0]), 3)
 
     def test_11_merchant_isolation(self):
         bk, order = self.card(), 'o-' + uid()
@@ -312,7 +327,7 @@ class PgTest(Base):
         self.assertEqual(self.charge(bk, 'o-' + uid(), sk=SK_B)[0], 404)
         self.assertEqual(self.find(order, day, sk='sk_unknown')[0], 401)
         self.assertEqual(self.find(order, day)[1]['status'], 'DONE')
-        self.assertEqual(self.pages(sk=SK_B), [])
+        self.assertEqual(self.pages(day, sk=SK_B), ([], 1))
 
     def test_12_authorize_page(self):
         ok, fail = 'http://localhost:3000/ok?a=1', 'http://localhost:3000/fail'

@@ -5,7 +5,7 @@
 페이플처럼 굽니다(D04): 멱등키가 없고, 같은 주문번호의 두 번째 승인은 거절 코드로 답하며 원 결과를 주지 않고,
 조회·취소는 주문번호 + 결제일자(KST)가 맞아야 찾습니다. 카드 등록은 브라우저가 결제창에서 카드를 고르면 빌링키를 싣고 복귀 주소로
 POST 하고(서버 교환 단계 없음), 서버는 그 키를 조회(GET /v1/billing/{billingKey})로 확인만 합니다. 같은 카드는 같은 키입니다.
-거래 목록은 아직 옛 모양입니다(다음 묶음 2c).
+거래 목록은 날짜(KST) 하나씩, 최신순으로, hasMore·lastKey 로 페이지를 넘깁니다(페이플 거래내역 조회 자리).
 """
 import argparse
 import base64
@@ -74,12 +74,13 @@ class Dropped(Exception):
 
 
 class Pg:
-    def __init__(self, db_path, merchants, allowed):
+    def __init__(self, db_path, merchants, allowed, list_page_size=100):
         self.conn = sqlite3.connect(db_path, check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
         self.merchants = merchants  # secret -> merchantId
         self.allowed = allowed
+        self.list_page_size = list_page_size
         self.lock = threading.RLock()  # DB 직렬화(효과를 한 트랜잭션으로)
         self.mem = threading.Lock()  # 장애·barrier·시계 등 메모리 상태
         self.faults, self.barriers = [], {}
@@ -281,33 +282,24 @@ def op_cancel(c, m, ctx, body, now, pg):
 
 
 def op_transactions(c, m, ctx, body, now, pg):
+    """한 날짜(KST, YYYYMMDD)의 거래(승인·취소 각각 한 건)를 최신순으로 한 페이지. 다음 페이지는 lastKey 뒤부터이고 hasMore 가 끝을 알린다.
+    페이플 거래내역 조회(날짜 단위·PCD_LASTKEY·PCD_HAS_MORE)의 모양이다. 경로·필드 이름은 이 fake 의 것이다."""
     q = ctx['query']
-    try:
-        limit = int(q.get('limit', 100))
-        if limit < 1:
-            raise ValueError
-        limit = min(limit, 100)
-        where, args = ['merchant_id=?'], [m]
-        if q.get('startDate'):
-            where.append('transaction_at >= ?')
-            args.append(norm_ts(q['startDate']))
-        if q.get('endDate'):
-            where.append('transaction_at < ?')
-            args.append(norm_ts(q['endDate']))
-    except ValueError:
-        return err(400, 'INVALID_REQUEST', 'limit, startDate, endDate 형식이 올바르지 않습니다.')
-    if q.get('startingAfter'):
-        cur = c.execute('SELECT transaction_at, transaction_key FROM transactions WHERE merchant_id=? AND transaction_key=?',
-                        (m, q['startingAfter'])).fetchone()
-        if not cur:
-            return err(400, 'INVALID_STARTING_AFTER', '없는 startingAfter 입니다.')
-        where.append('(transaction_at > ? OR (transaction_at = ? AND transaction_key > ?))')
-        args += [cur[0], cur[0], cur[1]]
-    rows = c.execute('SELECT * FROM transactions WHERE ' + ' AND '.join(where) +
-                     ' ORDER BY transaction_at, transaction_key LIMIT ?', args + [limit]).fetchall()
-    return 200, [{'transactionKey': r['transaction_key'], 'paymentKey': r['payment_key'], 'orderId': r['order_id'],
-                  'status': r['status'], 'amount': r['amount'], 'currency': 'KRW',
-                  'transactionAt': r['transaction_at']} for r in rows], False
+    date = q.get('date')
+    if not valid_date(date):
+        return err(400, 'INVALID_REQUEST', 'date(YYYYMMDD) 가 필요합니다.')
+    rows = [r for r in c.execute('SELECT * FROM transactions WHERE merchant_id=? ORDER BY transaction_at DESC, '
+                                 'transaction_key DESC', (m,)).fetchall() if pay_date(r['transaction_at']) == date]
+    if q.get('lastKey'):
+        keys = [r['transaction_key'] for r in rows]
+        if q['lastKey'] not in keys:
+            return err(400, 'INVALID_LAST_KEY', '없는 lastKey 입니다.')
+        rows = rows[keys.index(q['lastKey']) + 1:]
+    page = rows[:pg.list_page_size]
+    return 200, {'transactions': [{'transactionKey': r['transaction_key'], 'paymentKey': r['payment_key'],
+                                   'orderId': r['order_id'], 'status': r['status'], 'amount': r['amount'],
+                                   'currency': 'KRW', 'transactionAt': r['transaction_at']} for r in page],
+                 'hasMore': len(rows) > len(page), 'lastKey': page[-1]['transaction_key'] if page else None}, False
 
 
 ROUTES = [
@@ -417,6 +409,10 @@ class Handler(BaseHTTPRequestHandler):
             ctx['billingKey'] = g
         elif path.startswith('/v1/payments/orders/'):
             ctx['orderId'] = g
+        elif op == 'transactions':
+            # 장애를 날짜·「이어 읽는 페이지인가」로 고를 수 있다(목록을 읽는 도중 실패)
+            ctx.update(date=query.get('date'), continued='true' if query.get('lastKey') else 'false')
+            self.rec['date'] = query.get('date')
         self.rec.update(orderId=ctx.get('orderId'), paymentKey=ctx.get('paymentKey'),
                         billingKey=h8(ctx.get('billingKey')))
         pg.log_request(m, op, ctx.get('orderId') if isinstance(ctx.get('orderId'), str) else None)
@@ -544,13 +540,14 @@ class Handler(BaseHTTPRequestHandler):
                 return s(400, {'code': 'INVALID_REQUEST', 'message': 'offsetSeconds 가 필요합니다.'})
             return s(200, {'offsetSeconds': pg.offset})
         if (method, path) == ('POST', '/_admin/backdate'):
+            # 한 주문의 목록 거래(승인·취소)를 다른 시각으로 옮긴다. 결제의 결제일자(조회·취소의 열쇠)는 그대로다
             try:
                 at = norm_ts(body['transactionAt'])
             except (KeyError, ValueError):
                 return s(400, {'code': 'INVALID_REQUEST', 'message': 'transactionAt(ISO) 이 필요합니다.'})
             with pg.tx() as c:
-                n = c.execute('UPDATE transactions SET transaction_at=? WHERE merchant_id=? AND transaction_key=?',
-                              (at, body.get('merchantId'), body.get('transactionKey'))).rowcount
+                n = c.execute('UPDATE transactions SET transaction_at=? WHERE merchant_id=? AND order_id=?',
+                              (at, body.get('merchantId'), body.get('orderId'))).rowcount
             return s(200, {'transactionAt': at}) if n else s(404, {'code': 'NOT_FOUND', 'message': '없는 거래입니다.'})
         return s(404, {'code': 'NOT_FOUND', 'message': '없는 경로입니다.'})
 
@@ -560,7 +557,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             times, delay = int(b.get('times', 1)), int(b.get('delayMs', 0))
             ok = (b.get('op') in OPS and b.get('mode') in MODES and isinstance(match, dict) and times >= 1 and delay >= 0
-                  and set(match) <= {'orderId', 'paymentKey', 'billingKey'}
+                  and set(match) <= {'orderId', 'paymentKey', 'billingKey', 'date', 'continued'}
                   and (b['mode'] != 'HOLD_AFTER_EFFECT' or b.get('barrier')))
         except (TypeError, ValueError):
             ok = False
@@ -606,9 +603,10 @@ def main():
     ap.add_argument('--db', default='./fake-pg.sqlite3')
     ap.add_argument('--merchant', action='append', help='SECRET=MERCHANT_ID (반복 가능)')
     ap.add_argument('--allowed-redirect-prefix', action='append', dest='allowed')
+    ap.add_argument('--list-page-size', type=int, default=100, help='거래 목록 한 페이지의 건수')
     a = ap.parse_args()
     merchants = dict(x.split('=', 1) for x in (a.merchant or ['test_sk_fake_a=FAKE_MID_A']))
-    Handler.pg = Pg(a.db, merchants, a.allowed or ['http://localhost'])
+    Handler.pg = Pg(a.db, merchants, a.allowed or ['http://localhost'], max(1, a.list_page_size))
     srv = Server((a.host, a.port), Handler)
     print(json.dumps({'event': 'listening', 'host': a.host, 'port': a.port, 'merchants': sorted(merchants.values())}), flush=True)
     try:
