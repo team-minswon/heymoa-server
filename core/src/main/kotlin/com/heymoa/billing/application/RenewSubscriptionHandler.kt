@@ -8,6 +8,7 @@ import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
+import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -30,6 +31,7 @@ class RenewSubscriptionHandler(
     private val methods: PaymentMethodRepository,
     private val grants: EntitlementGrantRepository,
     private val keyDeletion: BillingKeyDeletionHandler,
+    private val productEvents: ProductEvents,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -120,6 +122,10 @@ class RenewSubscriptionHandler(
     }
 
     private fun expire(root: Subscription, reason: String, now: Instant): Boolean {
+        // 끝나는 기간을 결제한 사람. 키 삭제가 수단을 내리기 전에 읽는다
+        val payerUserId = root.currentPaidCycleId?.let(attempts::findAllByCycleId)
+            ?.singleOrNull { it.status == AttemptStatus.SUCCEEDED }
+            ?.let { methods.findById(it.paymentMethodId) }?.payerUserId
         subscriptions.save(root.apply { end(SubscriptionClosedReason.EXPIRED) })
         // 구독이 끝났으니 빌링키를 지운다(거래 기록은 남는다)
         keyDeletion.request(requireNotNull(root.id), "expired", now)
@@ -129,6 +135,7 @@ class RenewSubscriptionHandler(
             root.id,
             reason,
         )
+        payerUserId?.let { productEvents.record(subscriptionEnded(it, root.workspaceId, reason)) }
         return true
     }
 }

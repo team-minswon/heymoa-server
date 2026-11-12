@@ -13,6 +13,9 @@ import com.heymoa.billing.domain.Setup
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.Subscription
+import com.heymoa.shared.application.ProductEvent
+import com.heymoa.shared.application.ProductEventName
+import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -45,6 +48,7 @@ class SubmitBillingCardService(
     private val results: ApplyIssueResultHandler,
     private val rateLimit: BillingCardRateLimitPort,
     private val view: BillingSetupViewHandler,
+    private val productEvents: ProductEvents,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
     private val clock: Clock,
@@ -99,6 +103,14 @@ class SubmitBillingCardService(
             command.userId,
             command.setupId,
             cycleId,
+        )
+        productEvents.record(
+            ProductEvent(
+                ProductEventName.BILLING_CARD_SUBMITTED,
+                command.userId,
+                command.workspaceId,
+                mapOf("purpose" to setup.purpose.name.lowercase()),
+            ),
         )
         return requireNotNull(contracts.findById(setup.contractId)).scope
     }

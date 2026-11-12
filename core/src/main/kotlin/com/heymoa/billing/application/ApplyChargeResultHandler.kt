@@ -15,6 +15,9 @@ import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.ProductEvent
+import com.heymoa.shared.application.ProductEventName
+import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.event.NotificationRequested
 import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.BillingProperties
@@ -51,6 +54,7 @@ class ApplyChargeResultHandler(
     private val members: WorkspaceMemberRepository,
     private val workspaces: WorkspaceRepository,
     private val eventPublisher: ApplicationEventPublisher,
+    private val productEvents: ProductEvents,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
     private val metrics: BillingMetrics,
@@ -169,17 +173,28 @@ class ApplyChargeResultHandler(
                 plan.policyVersion,
             ),
         )
+        val payerUserId = methods.findById(attempt.paymentMethodId)?.payerUserId
         // 결제 완료 알림(Grafana → Slack)이 이 문구·키로 읽는다(harness/rules/logging.md). 승인을 처음 반영할 때만 지나므로 결제 하나에 한 줄이다
         log.info(
             "결제 승인 반영 완료: workspaceId={}, userId={}, attemptId={}, cycleId={}, kind={}, amountKrw={}, periodEnd={}",
             root.workspaceId,
-            methods.findById(attempt.paymentMethodId)?.payerUserId,
+            payerUserId,
             attempt.id,
             cycleId,
             cycle.kind,
             attempt.amountKrw,
             period.end,
         )
+        payerUserId?.let {
+            productEvents.record(
+                ProductEvent(
+                    ProductEventName.BILLING_PAYMENT_APPROVED,
+                    it,
+                    root.workspaceId,
+                    mapOf("kind" to cycle.kind.name.lowercase(), "amount_krw" to attempt.amountKrw),
+                ),
+            )
+        }
     }
 
     /** 갱신 기간이 root 의 지금 기간에 바로 이어지는가. 그 사이 끝났거나(ENDED) 다른 결과가 기간을 옮겼으면 이 승인으로 권한을 주지 않는다. */
@@ -221,7 +236,7 @@ class ApplyChargeResultHandler(
                     attempt.orderId,
                     attempt.errorCode,
                 )
-                if (cycle.status == CycleStatus.OPEN) closeDeclined(root, cycle, now)
+                if (cycle.status == CycleStatus.OPEN) closeDeclined(root, cycle, attempt, now)
             }
         }
     }
@@ -231,7 +246,7 @@ class ApplyChargeResultHandler(
      * 의도), 다시 쓰려면 카드 등록부터 새로 시작한다. 갱신이면 결과 대기 지급을 거두고 구독을 ENDED/UNPAID 로 끝낸다(공간은 Free).
      * 결과를 **모르는** 시도는 여기 오지 않는다 — 조회 복구가 확정할 때까지 cycle 이 열려 있고 결과 대기 지급이 권한을 잇는다.
      */
-    private fun closeDeclined(root: Subscription, cycle: Cycle, now: Instant) {
+    private fun closeDeclined(root: Subscription, cycle: Cycle, attempt: PaymentAttempt, now: Instant) {
         val subscriptionId = requireNotNull(root.id)
         val cycleId = requireNotNull(cycle.id)
         cycles.save(cycle.apply { abandon() })
@@ -249,6 +264,9 @@ class ApplyChargeResultHandler(
         if (ended) {
             subscriptions.save(root.apply { end(SubscriptionClosedReason.UNPAID) })
             notifyEndedUnpaid(root.workspaceId, cycleId)
+            methods.findById(attempt.paymentMethodId)?.let {
+                productEvents.record(subscriptionEnded(it.payerUserId, root.workspaceId, "unpaid"))
+            }
         }
         keyDeletion.request(subscriptionId, if (ended) "unpaid" else "declined", now)
         log.info(

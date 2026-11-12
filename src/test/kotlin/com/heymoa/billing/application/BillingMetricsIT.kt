@@ -1,13 +1,16 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
 import com.heymoa.billing.application.dto.RequestOperatorRefundCommand
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.presentation.scheduler.BillingCollectionScheduler
 import com.heymoa.billing.presentation.scheduler.BillingTickScheduler
+import com.heymoa.shared.application.ProductEventName
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RepoLayout
 import com.heymoa.support.billing.BillingOperators
 import com.heymoa.support.billing.BillingScenario
+import com.heymoa.support.billing.RecordedProductEvents
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Cancel
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
@@ -40,9 +43,14 @@ class BillingMetricsIT(
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
     private val jdbcTemplate: JdbcTemplate,
+    private val cancelBillingSubscriptionService: CancelBillingSubscriptionService,
+    private val productEvents: RecordedProductEvents,
 ) : AbstractIntegrationTest() {
     @BeforeEach
-    fun reset() = pg.reset()
+    fun reset() {
+        pg.reset()
+        productEvents.clear()
+    }
 
     @AfterEach
     fun verifyPg() = pg.verifyNoCallInTransaction()
@@ -235,6 +243,80 @@ class BillingMetricsIT(
             .contains("workspaceId=${purchased.workspaceId}")
             .contains("attemptId=${purchased.attempt.id}")
             .contains("orderId=${purchased.attempt.orderId}")
+    }
+
+    /** 제품 사건은 알림 줄과 같은 자리·같은 「한 번」 규칙이다. 사람은 결제자이고 속성은 종류·금액·사유뿐이다(카드·주문·거래 id 없음). */
+    @Test
+    fun `카드 제출·첫 구매 승인·환불·환불 종료가 제품 사건을 하나씩 남기고 같은 승인을 다시 반영해도 늘지 않는다`() {
+        val paid = purchase(Charge.APPROVE)
+        applyChargeResultHandler.apply(
+            requireNotNull(paid.attempt.id),
+            paid.attempt.claimGeneration,
+            ChargeApproved(
+                requireNotNull(attempts.findById(requireNotNull(paid.attempt.id))?.paymentKey),
+                Instant.now(),
+                paid.attempt.amountKrw,
+            ),
+            Instant.now(),
+        )
+        refund(paid, Cancel.COMPLETE)
+
+        val events = eventsOf(paid)
+        assertThat(events.map { it.name }).containsExactly(
+            ProductEventName.BILLING_CARD_SUBMITTED,
+            ProductEventName.BILLING_PAYMENT_APPROVED,
+            ProductEventName.BILLING_PAYMENT_REFUNDED,
+            ProductEventName.BILLING_SUBSCRIPTION_ENDED,
+        )
+        assertThat(events.map { it.properties }).containsExactly(
+            mapOf("purpose" to "purchase"),
+            mapOf("kind" to "purchase", "amount_krw" to paid.attempt.amountKrw),
+            mapOf("origin" to "operator", "amount_krw" to paid.attempt.amountKrw),
+            mapOf("reason" to "refunded"),
+        )
+        assertThat(events.map { it.userId }).containsOnly(paid.adminId)
+    }
+
+    @Test
+    fun `갱신 승인과 해지 예약 뒤 기간 만료가 제품 사건을 남긴다`() {
+        val paid = purchase(Charge.APPROVE)
+        val renewed = renewOnce(paid)
+        val root = requireNotNull(subscriptions.findByWorkspaceId(paid.workspaceId))
+        cancelBillingSubscriptionService(
+            ChangeBillingSubscriptionCommand(paid.workspaceId, paid.adminId, "cancel-1", root.version),
+        )
+        runBillingRenewalTickService(
+            requireNotNull(requireNotNull(subscriptions.findByWorkspaceId(paid.workspaceId)).currentPeriod).end,
+        )
+
+        val events = eventsOf(paid).drop(2)
+        assertThat(events.map { it.name to it.properties }).containsExactly(
+            ProductEventName.BILLING_PAYMENT_APPROVED to mapOf("kind" to "renewal", "amount_krw" to renewed),
+            ProductEventName.BILLING_SUBSCRIPTION_ENDED to mapOf("reason" to "canceled"),
+        )
+        assertThat(events.map { it.userId }).containsOnly(paid.adminId)
+    }
+
+    @Test
+    fun `갱신 확정 거절로 구독이 끝나면 unpaid 종료 사건을 남긴다`() {
+        val paid = purchase(Charge.APPROVE)
+        pg.nextCharge(Charge.DECLINE)
+        renewOnce(paid)
+
+        assertThat(eventsOf(paid).drop(2).map { it.name to it.properties }).containsExactly(
+            ProductEventName.BILLING_SUBSCRIPTION_ENDED to mapOf("reason" to "unpaid"),
+        )
+    }
+
+    private fun eventsOf(paid: Purchased) =
+        productEvents.events.filter { it.workspaceId == paid.workspaceId && it.name.name.startsWith("BILLING_") }
+
+    /** 기간 끝에 갱신을 열고 실행 tick 으로 갱신 승인을 보낸다. 갱신 금액을 돌려준다. */
+    private fun renewOnce(paid: Purchased): Long {
+        val end = requireNotNull(requireNotNull(subscriptions.findByWorkspaceId(paid.workspaceId)).currentPeriod).end
+        assertThat(runBillingRenewalTickService(end)).isEqualTo(1)
+        runBillingTickService(end + Duration.ofMinutes(1))
+        return paid.attempt.amountKrw
     }
 
     private fun assertNoSecrets(messages: List<String>) {

@@ -11,6 +11,9 @@ import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.ProductEvent
+import com.heymoa.shared.application.ProductEventName
+import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
@@ -36,6 +39,8 @@ class ApplyRefundResultHandler(
     private val refunds: RefundRepository,
     private val grants: EntitlementGrantRepository,
     private val keyDeletion: BillingKeyDeletionHandler,
+    private val methods: PaymentMethodRepository,
+    private val productEvents: ProductEvents,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
     private val metrics: BillingMetrics,
@@ -112,6 +117,17 @@ class ApplyRefundResultHandler(
             grant != null,
             ended,
         )
+        val payerUserId = attempts.findById(refund.paymentAttemptId)?.paymentMethodId
+            ?.let(methods::findById)?.payerUserId ?: return
+        productEvents.record(
+            ProductEvent(
+                ProductEventName.BILLING_PAYMENT_REFUNDED,
+                payerUserId,
+                root.workspaceId,
+                mapOf("origin" to refund.origin.name.lowercase(), "amount_krw" to refund.amountKrw),
+            ),
+        )
+        if (ended) productEvents.record(subscriptionEnded(payerUserId, root.workspaceId, "refunded"))
     }
 
     private fun revokeGrace(subscriptionId: String, renewalCycleId: String, now: Instant) {

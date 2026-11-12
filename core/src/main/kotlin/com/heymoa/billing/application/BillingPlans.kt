@@ -3,6 +3,8 @@ package com.heymoa.billing.application
 import com.heymoa.billing.domain.PlanSnapshot
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.TestPaymentNotice
+import com.heymoa.shared.application.ProductEvent
+import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.infra.BillingProperties
 
 /** 청구 수량. 좌석 과금이 들어오기 전까지 공간당 1 이다. */
@@ -46,3 +48,7 @@ fun renewalEndReason(root: Subscription, properties: BillingProperties): String?
  */
 fun agreedPlanOf(root: Subscription, cycles: CycleRepository): PlanSnapshot? =
     root.currentPaidCycleId?.let(cycles::findById)?.planSnapshot
+
+/** 유료 구독이 끝난 제품 사건(`billing_subscription_ended`). 종료 사유를 남기는 세 자리(기간 만료·갱신 거절·환불)가 같은 모양으로 낸다. */
+fun subscriptionEnded(payerUserId: String, workspaceId: String, reason: String): ProductEvent =
+    ProductEvent(ProductEventName.BILLING_SUBSCRIPTION_ENDED, payerUserId, workspaceId, mapOf("reason" to reason))
