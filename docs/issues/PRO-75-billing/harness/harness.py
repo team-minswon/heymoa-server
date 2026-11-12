@@ -28,7 +28,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -45,7 +45,8 @@ PRODUCT_VERSION = 'TEST_MONTHLY_V1'
 AGREEMENT_VERSION = 'BILLING_TEST_V1'
 WORKSPACE_NAME = '결제하네스'
 CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
-SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'R1', 'R2', 'G1', 'G2']
+KST = timezone(timedelta(hours=9))
+SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'R1', 'R2', 'G1', 'G2', 'C1']
 # 앱이 스스로 거래를 수집하게 하는 짧은 간격(운영 기본은 하루, 첫 회 5분 뒤). 분류·적용 tick 도 짧게 둔다
 COLLECT_ARGS = ['--billing.collection.interval=PT1S', '--billing.collection.initial-delay=PT1S',
                 '--billing.collection.apply-interval=PT1S']
@@ -143,12 +144,26 @@ class Run:
                                          capture_output=True).returncode == 0, 60, 'postgres 준비')
         self.pg_container = pg
         self.fake_log = open(self.tmp / 'fake-pg.log', 'ab')
+        self.start_fake()
+        self.secrets.add(FAKE_SECRET)
+
+    def start_fake(self):
+        """같은 포트·같은 sqlite 로 띄운다. 멈췄다 다시 띄워도 장부(승인·요청 수)는 남고 장애 목록·시계는 사라진다."""
         self.fake = subprocess.Popen(
             [sys.executable, '-I', str(FAKE_PG), '--port', str(self.fake_port), '--db', str(self.tmp / 'fake.sqlite3'),
              '--merchant', f'{FAKE_SECRET}={FAKE_MID}', '--allowed-redirect-prefix', 'http://localhost'],
             stdout=self.fake_log, stderr=subprocess.STDOUT)
         self.wait(lambda: self.fake_admin('GET', '/_admin/health')[0] == 200, 20, 'fake PG 준비')
-        self.secrets.add(FAKE_SECRET)
+        self.mark('fake_pg_started')
+
+    def stop_fake(self):
+        """프로세스를 죽여 포트에 아무도 듣지 않게 한다 — 앱의 연결이 거부된다(요청이 PG 에 닿지 않는다)."""
+        self.fake.kill()
+        self.fake.wait(10)
+        self.mark('fake_pg_stopped')
+
+    def app_log_count(self, needle):
+        return sum(p.read_text(errors='replace').count(needle) for p in sorted(self.tmp.glob('app-*.log')))
 
     def start_app(self):
         self.app_starts += 1
@@ -281,6 +296,13 @@ class Run:
         return [dict(zip(['id', 'orderId', 'status', 'claimGeneration', 'firstDispatched', 'manualReview', 'errorCode'], r))
                 for r in self.sql("SELECT id, order_id, status, claim_generation, first_dispatched_at IS NOT NULL, "
                                   "requires_manual_review, coalesce(error_code, '') FROM billing_payment_attempts ORDER BY created_at")]
+
+    def attempt_dates(self):
+        """마지막 시도의 첫 전송·PG 승인 시각을 한국 날짜(YYYYMMDD)로."""
+        rows = self.sql("SELECT to_char(first_dispatched_at AT TIME ZONE 'Asia/Seoul', 'YYYYMMDD'), "
+                        "coalesce(to_char(approved_at AT TIME ZONE 'Asia/Seoul', 'YYYYMMDD'), '') "
+                        'FROM billing_payment_attempts ORDER BY created_at')
+        return dict(zip(['dispatchedOn', 'approvedOn'], rows[-1])) if rows else {}
 
     def wait_attempt(self, status, seconds=90):
         seen = []
@@ -415,13 +437,14 @@ def a2(run):
     return {
         'inputs': {'faults': [{'op': 'charge', 'mode': 'HOLD_AFTER_EFFECT', 'barrier': 'b1'}],
                    'kill': 'SIGKILL 앱 JVM (PG 응답 대기 중)'},
-        'expected': {'attemptCount': 1, 'sameAttemptAcrossRestart': True, 'approvals': 1, 'paidGrants': 1},
+        'expected': {'attemptCount': 1, 'sameAttemptAcrossRestart': True, 'approvals': 1, 'chargeHttp': 1, 'paidGrants': 1},
         'actual': {'beforeKill': before, 'afterRestart': after, 'attemptStatusSeen': seen,
                    'fakePg': http_and_effects(led), 'db': db},
         'checks': [check('attemptCount', len(db['attempts']), 1), check('재기동 전후 attempt id·orderId 동일', same, True),
                    check('approvals', led['effects']['approvals'], 1),
+                   check('chargeHttp(시도당 1, 재전송 0)', led['httpRequests']['charge'], 1),
                    check('paidGrants', sum(g['sourceKind'] == 'PAID' for g in db['grants']), 1)],
-        'limits': ['재기동 뒤 복구는 리스(8s) 만료 뒤 복구 tick 이 조회로 확정한다'],
+        'limits': ['재기동 뒤 복구는 리스(8s) 만료 뒤 복구 tick 이 조회로만 확정한다(승인을 다시 보내지 않는다)'],
     }
 
 
@@ -504,26 +527,37 @@ def a3(run):
 
 
 def a4(run):
-    # 재전송 기한(2s)이 첫 복구(결과 불명 뒤 5s)보다 짧아 복구는 늘 기한 밖이다. 조회 두 번은 500 으로 실패한다
-    run.app_args = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT5S', '--billing.tick.execute-interval=PT1S',
-                    '--billing.tick.recover-interval=PT2S', '--billing.fake.mutation-retry-window=PT2S']
+    """자정 경계. 응답을 잃은 승인이 PG 에는 전송 다음 날짜(KST)로 잡혀 있다. 조회는 전송 날짜에서 못 찾고 다음 날에서 찾는다.
+    fake 의 시계(/_admin/clock)를 다음 한국 자정 직후로 옮겨 승인 시각을 내일로 만든다. 앱 시계는 그대로라 전송은 오늘이다."""
+    run.app_args = COMMON_ARGS
     run.start_app()
     run.seed()
+    now = datetime.now(timezone.utc)
+    kst_now = now.astimezone(KST)
+    next_midnight = (kst_now + timedelta(days=1)).replace(hour=0, minute=0, second=1, microsecond=0)
+    offset = (next_midnight - kst_now).total_seconds()
+    status, _, _ = run.fake_admin('POST', '/_admin/clock', {'offsetSeconds': offset})
+    assert status == 200, status
+    run.mark('fake_clock_moved_past_midnight', offsetSeconds=int(offset))
     run.fault(op='charge', mode='DROP_RESPONSE_AFTER_EFFECT', match={}, times=1)
-    run.fault(op='find', mode='FAIL_BEFORE_EFFECT_500', match={}, times=2)
     run.purchase()
-    seen = run.wait_attempt('SUCCEEDED', seconds=120)
-    led, db = run.ledger(), run.db_summary()
+    seen = run.wait_attempt('SUCCEEDED')
+    led, db, dates = run.ledger(), run.db_summary(), run.attempt_dates()
+    reached = bool(dates) and dates['dispatchedOn'] != dates['approvedOn'] and 'UNKNOWN' in seen
     return {
-        'inputs': {'faults': [{'op': 'charge', 'mode': 'DROP_RESPONSE_AFTER_EFFECT', 'times': 1},
-                              {'op': 'find', 'mode': 'FAIL_BEFORE_EFFECT_500', 'times': 2}],
-                   'config': {'billing.fake.mutation-retry-window': 'PT2S', 'billing.unknown-recheck': 'PT5S'}},
-        'expected': {'chargeHttp': 1, 'findHttp': 3, 'approvals': 1, 'final': 'SUCCEEDED'},
-        'actual': {'attemptStatusSeen': seen, 'fakePg': http_and_effects(led), 'db': db},
-        'checks': [check('chargeHttp(mutation 재전송 0)', led['httpRequests']['charge'], 1),
-                   check('findHttp', led['httpRequests']['find'], 3), check('approvals', led['effects']['approvals'], 1),
-                   check('final', db['attempts'][-1]['status'], 'SUCCEEDED')],
-        'limits': ['재전송 기한을 2초로 줄인 시험 설정이다(운영 PG 의 기한은 어댑터가 정한다)'],
+        'reachedTarget': reached,
+        'inputs': {'faults': [{'op': 'charge', 'mode': 'DROP_RESPONSE_AFTER_EFFECT', 'times': 1}],
+                   'fakeClock': f'POST /_admin/clock offsetSeconds={int(offset)} (다음 한국 자정 + 1초)'},
+        'expected': {'chargeHttp': 1, 'findHttp': 2, 'approvals': 1, 'final': 'SUCCEEDED', 'paidGrants': 1,
+                     'approvedOn': 'dispatchedOn + 1일'},
+        'actual': {'attemptStatusSeen': seen, 'dates': dates, 'fakePg': http_and_effects(led), 'db': db},
+        'checks': [check('chargeHttp(시도당 1, 재전송 0)', led['httpRequests']['charge'], 1),
+                   check('findHttp(전송 날짜 못 찾음 + 다음 날 찾음)', led['httpRequests']['find'], 2),
+                   check('approvals', led['effects']['approvals'], 1),
+                   check('final', db['attempts'][-1]['status'], 'SUCCEEDED'),
+                   check('paidGrants', sum(g['sourceKind'] == 'PAID' for g in db['grants']), 1)],
+        'limits': ['fake 의 시계만 옮겨 승인 날짜를 내일로 만든다. 승인 시각이 앱 시계보다 최대 하루 앞서 첫 기간도 그만큼 앞선다',
+                   '한국 자정 직전(1초 안)에 돌리면 전송도 내일이 되어 지점에 닿지 못한다(reachedTarget=false → inconclusive)'],
     }
 
 
@@ -550,6 +584,7 @@ def a5(run):
                      'cancels': 1, 'cancelHttp': 1, 'subscription': 'FREE'},
         'actual': {'fakePg': http_and_effects(led), 'db': db},
         'checks': [check('attempt', db['attempts'][-1]['status'], 'SUCCEEDED'), check('grants', len(db['grants']), 0),
+                   check('chargeHttp(시도당 1)', led['httpRequests']['charge'], 1),
                    check('refund', [db['refunds'][0]['origin'], db['refunds'][0]['status']] if db['refunds'] else None,
                          ['COMPENSATION', 'SUCCEEDED']),
                    check('approvals', led['effects']['approvals'], 1), check('cancels', led['effects']['cancels'], 1),
@@ -586,6 +621,7 @@ def b1(run):
                    check('completeStatuses', sorted(r[0] for r in completes), [202] * 10),
                    check('setups', len(db['setups']), 1), check('cycles', len(db['cycles']), 1),
                    check('attempts', len(db['attempts']), 1), check('approvals', led['effects']['approvals'], 1),
+                   check('chargeHttp(시도당 1)', led['httpRequests']['charge'], 1),
                    check('billingKeysIssued', led['effects']['billingKeysIssued'], 1)],
         'limits': ['동시성은 HTTP 스레드 10개의 시작선을 맞춘 것뿐이다(서버 잠금 대기는 IT 가 따로 본다)'],
     }
@@ -614,9 +650,10 @@ def reconciliation_rows(run):
 
 
 def r1(run):
-    # 조회 두 번(복구 세대 2·3)이 500 으로 실패하면 세대 3 에서 수동 확인이 서고 다음 조회는 3s×3 뒤다. 그 틈에 대사가 확정해야 한다
+    # 조회 두 번(복구 세대 2·3)이 500 으로 실패하면 세대 3 에서 수동 확인이 서고 다음 조회는 3s×3 뒤다. 그 틈에 대사가 확정해야 한다.
+    # 조회 한 번은 전송 날짜가 500(주입)이라 다음 날짜도 본다(404) — 복구 한 번에 find HTTP 2
     run.app_args = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT3S', '--billing.tick.execute-interval=PT1S',
-                    '--billing.tick.recover-interval=PT1S', '--billing.fake.mutation-retry-window=PT1S',
+                    '--billing.tick.recover-interval=PT1S',
                     '--billing.recovery-claim-limit=3', '--billing.collection.apply-retry-after=PT1S'] + COLLECT_ARGS
     run.start_app()
     run.seed()
@@ -639,13 +676,12 @@ def r1(run):
     led, db, recon = run.ledger(), run.db_summary(), reconciliation_rows(run)
     approval_rows = [s for s in recon['staged'] if s['reason'] == 'UNKNOWN_APPROVAL']
     by_recon = [s['status'] for s in approval_rows] == ['APPLIED'] and approval_rows[0]['applyCode'] == 'EFFECT_APPLIED'
-    reached = stalled['status'] == 'UNKNOWN' and finds_at_stall == 2 and by_recon
+    reached = stalled['status'] == 'UNKNOWN' and finds_at_stall == 4 and by_recon
     return {
         'reachedTarget': reached,
         'inputs': {'faults': [{'op': 'charge', 'mode': 'DROP_RESPONSE_AFTER_EFFECT', 'times': 1},
                               {'op': 'find', 'mode': 'FAIL_BEFORE_EFFECT_500', 'times': 2}],
-                   'config': {'billing.recovery-claim-limit': 3, 'billing.unknown-recheck': 'PT3S',
-                              'billing.fake.mutation-retry-window': 'PT1S'},
+                   'config': {'billing.recovery-claim-limit': 3, 'billing.unknown-recheck': 'PT3S'},
                    'reconciliation': '앱이 스스로 수집(billing.collection.interval=PT1S). 수동 확인까지 거래 목록을 500 으로 막았다가 풂'},
         'expected': {'chargeHttp': 1, 'approvals': 1, 'paidGrants': 1, 'final': 'SUCCEEDED',
                      'confirmedBy': 'reconciliation(APPLIED/EFFECT_APPLIED)'},
@@ -686,6 +722,7 @@ def r2(run):
                      'refunds': [['RECONCILIATION', 'SUCCEEDED']]},
         'actual': {'fakePg': http_and_effects(led), 'db': db, 'reconciliation': recon},
         'checks': [check('cancelHttp(우리 서버가 보낸 취소)', led['httpRequests']['cancel'], 0),
+                   check('chargeHttp(시도당 1)', led['httpRequests']['charge'], 1),
                    check('cancels', led['effects']['cancels'], 1),
                    check('activePaidGrants', sum(g['sourceKind'] == 'PAID' and g['status'] == 'ACTIVE' for g in db['grants']), 0),
                    check('subscription', [db['subscription'][0]['status'], db['subscription'][0]['closedReason']],
@@ -847,7 +884,53 @@ def g2(run):
     }
 
 
-RUNNERS = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'B1': b1, 'R1': r1, 'R2': r2, 'G1': g1, 'G2': g2}
+NOT_SENT_LOG = '결제 승인 미전송 되돌림 완료'
+
+
+def c1(run):
+    """PG 가 연결을 받지 않다가 살아난다. 갱신 승인이 「보내지 못했음」으로 PENDING 에 되돌아가고, fake 를 다시 띄우면 같은 시도가 한 번만
+    승인된다. 첫 구매는 정상으로 끝낸 뒤 fake 프로세스를 죽여 갱신 승인만 연결 거부를 겪게 한다."""
+    first_order = renewal_setup(run)
+    run.stop_fake()
+    run.sql(SHIFT_PERIOD_SQL)
+    run.mark('period_shifted')
+    run.wait(lambda: run.app_log_count(NOT_SENT_LOG) >= 2, 30, '보내지 못했음 두 번')
+    during = run.attempt_rows()[-1]
+    not_sent_while_down = run.app_log_count(NOT_SENT_LOG)
+    run.mark('not_sent_observed', count=not_sent_while_down, status=during['status'], firstDispatched=during['firstDispatched'])
+    run.start_fake()
+    seen = run.wait_attempt('SUCCEEDED')
+    time.sleep(2)  # 늦은 중복 승인이 없는지 tick 몇 번을 더 본다
+    led, db, renewals = run.ledger(), run.db_summary(), renewal_rows(run)
+    renewal_order = run.attempt_rows()[-1]['orderId']
+    rled = order_ledger(run, renewal_order)
+    reached = not_sent_while_down >= 2 and during['orderId'] == renewal_order and 'UNKNOWN' not in seen
+    return {
+        'reachedTarget': reached,
+        'inputs': {'periodShift': SHIFT_PERIOD_SQL, 'outage': 'fake PG 프로세스 SIGKILL(포트에 듣는 이 없음) → 「보내지 못했음」 두 번 '
+                                                           '관측 → 같은 포트·같은 sqlite 로 다시 띄움',
+                   'config': {'billing.tick.renew-interval': 'PT1S'}},
+        'expected': {'notSentWhileDown': '>=2', 'renewalChargeHttp': 1, 'renewalApprovals': 1, 'totalApprovals': 2,
+                     'renewal': [('PAID', '1')], 'unknownSeen': False},
+        'actual': {'firstOrderId': first_order, 'renewalOrderId': renewal_order, 'notSentWhileDown': not_sent_while_down,
+                   'attemptWhileDown': during, 'attemptStatusSeen': seen, 'renewals': renewals, 'renewalLedger': rled,
+                   'fakePg': http_and_effects(led), 'db': db},
+        'checks': [check('갱신 승인 HTTP(PG 가 받은 것)', rled['httpRequests']['charge'], 1),
+                   check('갱신 승인 효과', rled['effects']['approvals'], 1),
+                   check('승인 효과 합계', led['effects']['approvals'], 2),
+                   check('갱신 회차·시도', [(r['status'], r['attempts']) for r in renewals], [('PAID', '1')]),
+                   check('PAID 지급', sum(g['sourceKind'] == 'PAID' for g in db['grants']), 2),
+                   check('연결 거부 동안 전송 기록 없음', [during['status'] in ('PENDING', 'PROCESSING'),
+                                                    during['status'] != 'PENDING' or during['firstDispatched'] == 'f'],
+                         [True, True]),
+                   check('UNKNOWN 을 거치지 않음', 'UNKNOWN' in seen, False)],
+        'limits': ['연결 거부는 fake 프로세스를 죽여 만든다(포트가 닫힘). 연결 시간 초과는 가르지 못해 결과 불명으로 간다(시험 안 함)',
+                   '보내지 못했음 횟수는 앱 로그 문구로 센다. 실행 tick(1s)마다 한 번이다'],
+    }
+
+
+RUNNERS = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'B1': b1, 'R1': r1, 'R2': r2, 'G1': g1, 'G2': g2,
+           'C1': c1}
 
 
 def run_one(name, args, jar, provenance):

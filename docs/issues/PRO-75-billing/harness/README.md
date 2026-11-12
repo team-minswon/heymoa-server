@@ -16,18 +16,19 @@ bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변�
 
 | 시나리오 | 주입 | 기대 |
 |---|---|---|
-| A1 승인 응답 유실 | charge `DROP_RESPONSE_AFTER_EFFECT` | UNKNOWN → 조회로 SUCCEEDED. 승인 효과 1·승인 HTTP 1·PAID 지급 1 |
-| A2 승인 중 앱 종료 | charge `HOLD_AFTER_EFFECT` 동안 앱 SIGKILL → release → 재기동 | 새 attempt 없음, 재기동 전후 id·orderId 같음, 승인 효과 1·지급 1 |
+| A1 승인 응답 유실 | charge `DROP_RESPONSE_AFTER_EFFECT` | UNKNOWN → 조회로만 SUCCEEDED(재전송 없음). 승인 효과 1·승인 HTTP 1·PAID 지급 1 |
+| A2 승인 중 앱 종료 | charge `HOLD_AFTER_EFFECT` 동안 앱 SIGKILL → release → 재기동 | 새 attempt 없음, 재기동 전후 id·orderId 같음, 조회로만 확정 — 승인 HTTP 1·승인 효과 1·지급 1 |
 | A3 결과 TX 직전 종료 | charge `HOLD_AFTER_EFFECT` 동안 하네스가 별도 psql 세션에서 그 구독 행을 `SELECT … FOR UPDATE` → release → 앱 결과 TX 가 그 잠금에서 기다리는 것을 `pg_blocking_pids` 로 확인 → SIGKILL → 하네스 COMMIT → 재기동 | A2 와 같음. 결과 반영은 root(구독) 행을 가장 먼저 잠그므로(root → cycle → attempt) 응답을 받은 뒤 커밋 전에 멈춘다. 잠금 직전·죽인 순간·잠금을 푼 뒤 모두 PROCESSING 이고 구독 FOR UPDATE 대기자가 보여야 지점 도달, 아니면 `inconclusive` |
-| A4 재전송 기한 밖 재개 | 기한 2s, charge 유실 + find 500 두 번 | 승인 HTTP 1(재전송 0), 조회 3, 최종 SUCCEEDED |
-| A5 보상 환불 | charge HOLD 동안 결제자 나가기 → release | attempt SUCCEEDED·지급 0·COMPENSATION 환불 SUCCEEDED·승인 1·취소 1·구독 FREE |
-| B1 같은 명령 중복 | 같은 requestKey 로 setup 생성 10 동시 + complete 10 동시 | setup·cycle·attempt 1, 승인 1, 발급 1 |
-| R1 대사가 복구를 이어받음 | charge 유실 + find 500 두 번(복구 한도 3 → 수동 확인), 그때까지 거래 목록 500 → 풂 | 대사가 확정: 승인 HTTP 1·승인 효과 1·PAID 지급 1, 원격 행 `APPLIED/EFFECT_APPLIED` |
+| A4 자정 경계 (2026-11-12 까지는 「재전송 기한 밖 재개」, APP-1585 로 뜻이 없어져 바꿈) | fake 시계를 다음 한국 자정 + 1초로 옮김(`/_admin/clock`) + charge `DROP_RESPONSE_AFTER_EFFECT` | PG 의 결제일자 = 전송 다음 날. 조회가 전송 날짜에서 못 찾고(404) 다음 날에서 찾음 — 승인 HTTP 1·조회 2·승인 효과 1·PAID 지급 1. 전송·승인 날짜가 같으면(자정 직전 실행) `inconclusive` |
+| A5 보상 환불 | charge HOLD 동안 결제자 나가기 → release | attempt SUCCEEDED·지급 0·COMPENSATION 환불 SUCCEEDED·승인 HTTP 1·승인 1·취소 1·구독 FREE |
+| B1 같은 명령 중복 | 같은 requestKey 로 setup 생성 10 동시 + complete 10 동시 | setup·cycle·attempt 1, 승인 HTTP 1·승인 1, 발급 1 |
+| R1 대사가 복구를 이어받음 | charge 유실 + find 500 두 번(복구 한도 3 → 수동 확인), 그때까지 거래 목록 500 → 풂 | 대사가 확정: 승인 HTTP 1·승인 효과 1·PAID 지급 1, 원격 행 `APPLIED/EFFECT_APPLIED`. 조회 한 번은 전송 날짜 500 뒤 다음 날짜(404)도 봐서 수동 확인 때 find HTTP 4 |
 | G1 갱신 승인 응답 유실 | 정상 첫 구매 → 기간을 한 달 앞으로 옮김(아래) → 갱신 tick 이 회차·시도를 엶 → charge `DROP_RESPONSE_AFTER_EFFECT` | 갱신 승인 HTTP 1·조회 1 이상·갱신 승인 효과 1(주문번호별 장부로 첫 구매와 가름), 갱신 회차·시도 각 1. UNKNOWN 을 본 직후 `GET /v1/workspaces/{id}/billing` 이 `ACTIVE`·`RENEWAL_PENDING`, 확정 뒤 `ACTIVE`·`PAID`·예정 기간. 구독 ACTIVE·종료 알림 0. 찍은 뒤 시도가 이미 확정이면 `inconclusive` |
 | G2 갱신 확정 거절 | G1 과 같은 시드, 첫 승인 뒤 fake 장부의 그 빌링키를 거절 카드로 바꿈 | 갱신 승인 HTTP 1·효과 0, 회차 ABANDONED·RENEWAL_PENDING REVOKED, 구독 `ENDED/UNPAID`, 요금제 조회 `ENDED`·`UNPAID`·`FREE`, `SUBSCRIPTION_ENDED_UNPAID` 알림 ADMIN 마다 1(2건), 빌링키 삭제 HTTP 1 |
-| R2 외부 전액 취소 | fake `/_admin/external-cancel` 로 우리 서버를 거치지 않은 취소 | 우리 취소 HTTP 0·취소 효과 1·활성 PAID 지급 0·구독 ENDED/REFUNDED·RECONCILIATION 환불 |
+| R2 외부 전액 취소 | fake `/_admin/external-cancel` 로 우리 서버를 거치지 않은 취소 | 우리 취소 HTTP 0·승인 HTTP 1·취소 효과 1·활성 PAID 지급 0·구독 ENDED/REFUNDED·RECONCILIATION 환불 |
+| C1 PG 연결 거부 뒤 회복 (APP-1585) | 정상 첫 구매 → fake 프로세스 SIGKILL(포트 닫힘) → 기간을 옮겨 갱신 → 「보내지 못했음」 두 번 관측 → 같은 포트·sqlite 로 fake 재기동 | 갱신 시도가 UNKNOWN 을 거치지 않고 PENDING 으로 되돌아갔다가 같은 시도로 승인: PG 가 받은 갱신 승인 HTTP 1·갱신 승인 효과 1·승인 합계 2·PAID 지급 2, 갱신 회차 `PAID`·시도 1 |
 
-G1·G2 는 `billing.tick.renew-interval=PT1S` 로 갱신 tick 을 짧게 둡니다. 갱신 때는 앱 시계를 돌리지 않고 DB 를 직접 고칩니다 —
+G1·G2·C1 은 `billing.tick.renew-interval=PT1S` 로 갱신 tick 을 짧게 둡니다. 갱신 때는 앱 시계를 돌리지 않고 DB 를 직접 고칩니다 —
 서울 시간대에서 `billing_subscriptions.current_period_start/end`, 구매 cycle 의 `period_start/end`, 첫 PAID 지급의 `starts_at/ends_at` 을
 `- interval '1 month'` 합니다(SQL 원문은 manifest `inputs.periodShift`). 예정 기간 = 원래 첫 기간이라 결과 TX 의 「바로 앞 기간」 검사와 맞고,
 옛 PAID 지급이 갱신을 기다리는 동안 Pro 를 주지 않습니다. anchor 일이 29~31 인 날에는 앞 달 말일로 당겨져 어긋날 수 있습니다.
