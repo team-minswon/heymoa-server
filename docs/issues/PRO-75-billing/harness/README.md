@@ -22,10 +22,10 @@ bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변�
 | A4 자정 경계 (2026-11-12 까지는 「재전송 기한 밖 재개」, APP-1585 로 뜻이 없어져 바꿈) | fake 시계를 다음 한국 자정 + 1초로 옮김(`/_admin/clock`) + charge `DROP_RESPONSE_AFTER_EFFECT` | PG 의 결제일자 = 전송 다음 날. 조회가 전송 날짜에서 못 찾고(404) 다음 날에서 찾음 — 승인 HTTP 1·조회 2·승인 효과 1·PAID 지급 1. 전송·승인 날짜가 같으면(자정 직전 실행) `inconclusive` |
 | A5 보상 환불 | charge HOLD 동안 결제자 나가기 → release | attempt SUCCEEDED·지급 0·COMPENSATION 환불 SUCCEEDED·승인 HTTP 1·승인 1·취소 1·구독 FREE |
 | B1 같은 명령 중복 | 같은 requestKey 로 setup 생성 10 동시 + complete 10 동시 | setup·cycle·attempt 1, 승인 HTTP 1·승인 1, fake 빌링키 1·등록 확인 HTTP 1 |
-| R1 대사가 복구를 이어받음 | charge 유실 + find 500 네 번(조회 한 번이 전송 날짜·다음 날 두 요청이라 복구 두 번 = 세대 3 → 복구 한도 3 → 수동 확인), 그때까지 거래 목록 500 → 풂 | 대사가 확정: 승인 HTTP 1·승인 효과 1·PAID 지급 1, 원격 행 `APPLIED/EFFECT_APPLIED`. 수동 확인 때 find HTTP 4 |
+| R1 대사가 복구를 이어받음 | charge 유실 + find 500 네 번(조회 한 번이 전송 날짜·다음 날 두 요청이라 복구 두 번 = 세대 3 → 복구 한도 3 → 수동 확인), 그때까지 거래 목록 500 → 승인 거래의 목록 날짜를 어제로 옮기고(`/_admin/backdate`) 풂 | 대사가 확정: 승인 HTTP 1·승인 효과 1·PAID 지급 1, 원격 행 `APPLIED/EFFECT_APPLIED`. 수동 확인 때 find HTTP 4. 막힌 동안 `거래 수집 덜 읽음` 로그가 있고, 푼 뒤 어제가 다 읽음(`billing_transaction_collection_days.read_at`). 오늘 날짜 목록 요청 0 |
 | G1 갱신 승인 응답 유실 | 정상 첫 구매 → 기간을 한 달 앞으로 옮김(아래) → 갱신 tick 이 회차·시도를 엶 → charge `DROP_RESPONSE_AFTER_EFFECT` | 갱신 승인 HTTP 1·조회 1 이상·갱신 승인 효과 1(주문번호별 장부로 첫 구매와 가름), 갱신 회차·시도 각 1. UNKNOWN 을 본 직후 `GET /v1/workspaces/{id}/billing` 이 `ACTIVE`·`RENEWAL_PENDING`, 확정 뒤 `ACTIVE`·`PAID`·예정 기간. 구독 ACTIVE·종료 알림 0. 찍은 뒤 시도가 이미 확정이면 `inconclusive` |
 | G2 갱신 확정 거절 | G1 과 같은 시드, 첫 승인 뒤 fake 장부의 그 빌링키를 거절 카드로 바꿈 | 갱신 승인 HTTP 1·효과 0, 회차 ABANDONED·RENEWAL_PENDING REVOKED, 구독 `ENDED/UNPAID`, 요금제 조회 `ENDED`·`UNPAID`·`FREE`, `SUBSCRIPTION_ENDED_UNPAID` 알림 ADMIN 마다 1(2건), 빌링키 삭제 HTTP 1 |
-| R2 외부 전액 취소 | fake `/_admin/external-cancel` 로 우리 서버를 거치지 않은 취소 | 우리 취소 HTTP 0·승인 HTTP 1·취소 효과 1·활성 PAID 지급 0·구독 ENDED/REFUNDED·RECONCILIATION 환불 |
+| R2 외부 전액 취소 | fake 를 목록 한 쪽 1건(`--list-page-size 1`)으로 다시 띄움 → 구매 → fake `/_admin/external-cancel` 로 우리 서버를 거치지 않은 취소 → 그 주문의 목록 날짜를 어제로 옮김 | 우리 취소 HTTP 0·승인 HTTP 1·취소 효과 1·활성 PAID 지급 0·구독 ENDED/REFUNDED·RECONCILIATION 환불. 어제를 두 쪽(최신순 취소 → 승인)으로 다 읽음, 오늘 날짜 목록 요청 0 |
 | C1 PG 연결 거부 뒤 회복 (APP-1585) | 정상 첫 구매 → fake 프로세스 SIGKILL(포트 닫힘) → 기간을 옮겨 갱신 → 「보내지 못했음」 두 번 관측 → 같은 포트·sqlite 로 fake 재기동 | 갱신 시도가 UNKNOWN 을 거치지 않고 PENDING 으로 되돌아갔다가 같은 시도로 승인: PG 가 받은 갱신 승인 HTTP 1·갱신 승인 효과 1·승인 합계 2·PAID 지급 2, 갱신 회차 `PAID`·시도 1 |
 | K1 거절 뒤 같은 카드로 다시 등록 (APP-1585) | 같은 `card` 로 두 번 등록: 첫 번째는 거절 카드(첫 승인 확정 거절 → 그 키의 삭제 의도), 두 번째는 승인 카드. 복구 tick 20초 | fake 빌링키 1(같은 카드 = 같은 키), 시도 `FAILED`·`SUCCEEDED`, 승인 효과 1·승인 HTTP 2, 구독 ACTIVE, 수단 `REVOKED`(암호문 없음)·`ACTIVE`, **빌링키 삭제 HTTP 0**(삭제 worker 가 살아 있는 수단을 보고 의도만 닫음, 로그 `결제 빌링키 삭제 건너뜀`) |
 | K2 두 공간이 같은 카드 (APP-1585) | 두 공간이 같은 `card` 로 구매 → 첫 공간 해지 예약 + 기간 이동으로 종료 → 둘째 공간 기간 이동으로 갱신 → 둘째 공간도 종료 | fake 빌링키 1, 첫 공간이 끝난 뒤 빌링키 삭제 HTTP 0, 둘째 공간 갱신 승인 HTTP 1·효과 1·회차 `PAID`, 승인 효과 합계 3, 둘째 공간까지 끝나면 삭제 HTTP 1·fake 에 남은 키 0 |
@@ -36,6 +36,9 @@ G1·G2·C1·K2 는 `billing.tick.renew-interval=PT1S` 로 갱신 tick 을 짧게
 옛 PAID 지급이 갱신을 기다리는 동안 Pro 를 주지 않습니다. anchor 일이 29~31 인 날에는 앞 달 말일로 당겨져 어긋날 수 있습니다.
 
 R1·R2 는 `billing.collection.interval=PT1S`(첫 회 `initial-delay=PT1S`, 분류·적용 `apply-interval=PT1S`)로 **앱이 스스로** 거래를 수집합니다.
+수집은 닫힌 날(어제부터 사흘, 한국 날짜)만 읽으므로, 하루를 기다리지 않으려고 그 주문의 **목록 거래 날짜만** 어제 정오(KST)로 옮깁니다
+(`/_admin/backdate`). 결제일자(조회·취소의 열쇠)는 오늘 그대로입니다. A4 처럼 fake 시계를 옮기면 결제일자도 어제가 되는데, 승인 조회는
+전송 날짜(앱 시계 = 오늘)와 다음 날을 보므로 대사의 단건 조회가 못 찾습니다. 한국 자정을 걸쳐 돌리면 하네스와 앱의 「어제」가 갈릴 수 있습니다.
 운영 기본은 하루 한 번(첫 회 5분 뒤)이고, A·B 시나리오는 그 기본값이라 실행 중에 수집이 돌지 않습니다(실행이 5분 안에 끝나면).
 
 `manifest.json`: **실행 시작 때 고정한** 코드 SHA(`codeSha`)·작업 트리 dirty·실제 argv·`skipBuild`·실행한 jar 복사본의 SHA-256(`jarSha256`),

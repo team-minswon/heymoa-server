@@ -147,6 +147,7 @@ class Run:
         self.secrets = set()  # 로그에 있으면 안 되는 값(state·billingKey·시크릿)
         self.timeline = []
         self.app_args = []
+        self.fake_args = []
 
     # ---- 자원 ----
     def mark(self, event, **kv):
@@ -173,7 +174,7 @@ class Run:
         """같은 포트·같은 sqlite 로 띄운다. 멈췄다 다시 띄워도 장부(승인·요청 수)는 남고 장애 목록·시계는 사라진다."""
         self.fake = subprocess.Popen(
             [sys.executable, '-I', str(FAKE_PG), '--port', str(self.fake_port), '--db', str(self.tmp / 'fake.sqlite3'),
-             '--merchant', f'{FAKE_SECRET}={FAKE_MID}', '--allowed-redirect-prefix', 'http://localhost'],
+             '--merchant', f'{FAKE_SECRET}={FAKE_MID}', '--allowed-redirect-prefix', 'http://localhost'] + self.fake_args,
             stdout=self.fake_log, stderr=subprocess.STDOUT)
         self.wait(lambda: self.fake_admin('GET', '/_admin/health')[0] == 200, 20, 'fake PG 준비')
         self.mark('fake_pg_started')
@@ -671,7 +672,43 @@ def reconciliation_rows(run):
         'staged': [dict(zip(['remoteStatus', 'status', 'reason', 'applyCode', 'claims'], r)) for r in run.sql(
             "SELECT remote_status, status, coalesce(reason, ''), coalesce(apply_code, ''), claim_generation "
             "FROM billing_remote_transactions ORDER BY occurred_at, remote_record_key")],
+        'days': [dict(zip(['day', 'read'], r)) for r in run.sql(
+            "SELECT day, read_at IS NOT NULL FROM billing_transaction_collection_days ORDER BY day")],
     }
+
+
+# 수집은 닫힌 날(어제부터, KST)만 읽는다. 하루를 기다릴 수 없어 그 주문의 목록 거래를 어제 정오(KST)로 옮긴다(fake /_admin/backdate).
+# fake 시계(A4 방식)를 옮기지 않는 까닭: 승인 시각이 어제가 되면 결제일자도 어제가 되는데, 승인 조회는 전송 날짜(앱 시계 = 오늘)와 다음 날을
+# 보므로 대사의 단건 조회가 못 찾는다. backdate 는 목록 날짜만 옮기고 결제일자(조회·취소의 열쇠)는 그대로 둔다
+def yesterday_noon_kst():
+    day = (datetime.now(KST) - timedelta(days=1)).date()
+    return datetime(day.year, day.month, day.day, 12, tzinfo=KST), day.isoformat()
+
+
+def backdate_order_to_yesterday(run, order_id):
+    at, day = yesterday_noon_kst()
+    status, _, resp = run.fake_admin('POST', '/_admin/backdate',
+                                     {'merchantId': FAKE_MID, 'orderId': order_id, 'transactionAt': at.isoformat()})
+    assert status == 200, resp
+    run.mark('transactions_backdated', day=day)
+    return day
+
+
+def listed_dates(run):
+    """fake 가 받은 거래 목록 요청의 날짜(YYYYMMDD) 집합."""
+    dates = set()
+    for line in (run.tmp / 'fake-pg.log').read_text(errors='replace').splitlines():
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if rec.get('op') == 'transactions' and rec.get('date'):
+            dates.add(rec['date'])
+    return dates
+
+
+def today_kst():
+    return datetime.now(KST).strftime('%Y%m%d')
 
 
 def r1(run):
@@ -682,8 +719,8 @@ def r1(run):
                     '--billing.recovery-claim-limit=3', '--billing.collection.apply-retry-after=PT1S'] + COLLECT_ARGS
     run.start_app()
     run.seed()
-    # 앱이 1초마다 스스로 수집한다. 복구가 멈추기(수동 확인) 전에 대사가 먼저 확정하면 이 시나리오가 보려는 「복구가 못 한 것을 대사가
-    # 한다」가 아니게 되므로, 그때까지 fake 의 거래 목록을 500 으로 막는다(대사 목록 장애). 수집은 매번 그 회차를 멈추고 다음 회차에 다시 읽는다
+    # 앱이 1초마다 스스로 수집한다(어제부터 사흘). 복구가 멈추기(수동 확인) 전에 대사가 먼저 확정하면 이 시나리오가 보려는 「복구가 못 한 것을
+    # 대사가 한다」가 아니게 되므로, 그때까지 fake 의 거래 목록을 500 으로 막는다. 수집은 날마다 「덜 읽음」을 내고 다음 회차에 다시 읽는다
     run.fault(op='transactions', mode='FAIL_BEFORE_EFFECT_500', match={}, times=100000)
     run.fault(op='charge', mode='DROP_RESPONSE_AFTER_EFFECT', match={}, times=1)
     run.fault(op='find', mode='FAIL_BEFORE_EFFECT_500', match={}, times=4)
@@ -692,6 +729,8 @@ def r1(run):
     stalled = run.attempt_rows()[-1]
     finds_at_stall = run.ledger()['httpRequests']['find']
     run.mark('recovery_stalled', status=stalled['status'], claimGeneration=stalled['claimGeneration'], findHttp=finds_at_stall)
+    incomplete_at_stall = run.app_log_count('거래 수집 덜 읽음')
+    day = backdate_order_to_yesterday(run, run.scalar('SELECT order_id FROM billing_payment_attempts'))
     # 주입한 조회 장애 네 번(복구 두 번 × 두 날짜)은 복구가 다 썼다. 남은 것은 거래 목록 장애뿐이라 모두 풀면 다음 수집 회차가 읽는다
     status, _, _ = run.fake_admin('DELETE', '/_admin/faults')
     assert status == 200, status
@@ -707,45 +746,62 @@ def r1(run):
         'inputs': {'faults': [{'op': 'charge', 'mode': 'DROP_RESPONSE_AFTER_EFFECT', 'times': 1},
                               {'op': 'find', 'mode': 'FAIL_BEFORE_EFFECT_500', 'times': 4}],
                    'config': {'billing.recovery-claim-limit': 3, 'billing.unknown-recheck': 'PT3S'},
-                   'reconciliation': '앱이 스스로 수집(billing.collection.interval=PT1S). 수동 확인까지 거래 목록을 500 으로 막았다가 풂'},
+                   'reconciliation': '앱이 스스로 수집(billing.collection.interval=PT1S, 어제부터 사흘). 수동 확인까지 거래 목록을 '
+                                     '500 으로 막았다가 풂. 승인 거래의 목록 날짜를 어제로 옮김(/_admin/backdate)'},
         'expected': {'chargeHttp': 1, 'approvals': 1, 'paidGrants': 1, 'final': 'SUCCEEDED',
-                     'confirmedBy': 'reconciliation(APPLIED/EFFECT_APPLIED)'},
-        'actual': {'atStall': stalled, 'findHttpAtStall': finds_at_stall, 'attemptStatusSeen': seen,
+                     'confirmedBy': 'reconciliation(APPLIED/EFFECT_APPLIED)', 'yesterday': '덜 읽음 → 다 읽음',
+                     'todayListed': False},
+        'actual': {'atStall': stalled, 'findHttpAtStall': finds_at_stall, 'incompleteLogsAtStall': incomplete_at_stall,
+                   'attemptStatusSeen': seen, 'listedDates': sorted(listed_dates(run)),
                    'fakePg': http_and_effects(led), 'db': db, 'reconciliation': recon},
         'checks': [check('chargeHttp(승인 재전송 0)', led['httpRequests']['charge'], 1),
                    check('approvals', led['effects']['approvals'], 1),
                    check('paidGrants', sum(g['sourceKind'] == 'PAID' for g in db['grants']), 1),
                    check('final', db['attempts'][-1]['status'], 'SUCCEEDED'),
-                   check('attemptCount', len(db['attempts']), 1)],
+                   check('attemptCount', len(db['attempts']), 1),
+                   check('목록 장애 동안 덜 읽음 로그', incomplete_at_stall > 0, True),
+                   check('어제 다 읽음', [d['read'] for d in recon['days'] if d['day'] == day], ['t']),
+                   check('오늘 목록 요청 0', today_kst() in listed_dates(run), False)],
         'limits': ['일반 복구는 수동 확인을 세운 뒤에도 backoff(unknown-recheck × 세대) 로 조회를 계속한다. 「복구가 멈춘 상태」는 '
                    '수동 확인 표시와 다음 조회까지의 틈(9s)으로 근사했다. 대사가 확정하지 못하고 복구가 먼저 확정하면 '
                    'applyCode=ALREADY_SETTLED 가 되고 verdict=inconclusive 다',
-                   '수동 확인 전까지 거래 목록을 막은 것은 하네스의 장애 주입이다. 운영에서는 수집이 하루 한 번이라 그 틈이 저절로 생긴다'],
+                   '수동 확인 전까지 거래 목록을 막은 것은 하네스의 장애 주입이다. 운영에서는 수집이 하루 한 번이라 그 틈이 저절로 생긴다',
+                   '하루를 기다리지 않으려고 목록 거래의 날짜만 어제로 옮겼다(결제일자는 오늘 그대로). 실제 PG 에서 목록 날짜와 결제일자가 '
+                   '같은 날이라는 것을 이 시나리오는 보지 않는다',
+                   '한국 자정을 걸쳐 돌리면 하네스의 「어제」와 앱의 「어제」가 갈려 verdict 가 흔들린다'],
     }
 
 
 def r2(run):
     run.app_args = COMMON_ARGS + COLLECT_ARGS
+    # 그날 거래가 승인·취소 둘이라 한 쪽에 하나씩이면 날짜 하나가 두 쪽이다(최신순, hasMore·lastKey)
+    run.fake_args = ['--list-page-size', '1']
+    run.stop_fake()
+    run.start_fake()
     run.start_app()
     run.seed()
     run.purchase()
     run.wait_attempt('SUCCEEDED')
-    payment_key = run.scalar('SELECT payment_key FROM billing_payment_attempts')
+    payment_key, order_id = run.sql('SELECT payment_key, order_id FROM billing_payment_attempts')[0]
     status, _, _ = run.fake_admin('POST', '/_admin/external-cancel',
                                   {'merchantId': FAKE_MID, 'paymentKey': payment_key, 'reason': 'merchant-console'})
     assert status == 200, status
     run.mark('external_cancel')
+    day = backdate_order_to_yesterday(run, order_id)
     run.wait(lambda: run.scalar('SELECT status FROM billing_subscriptions') == 'ENDED', 30, '구독 종료')
     run.mark('subscription_ended')
     time.sleep(2)
     led, db, recon = run.ledger(), run.db_summary(), reconciliation_rows(run)
     cancel_rows = [s for s in recon['staged'] if s['remoteStatus'] == 'CANCELED']
+    two_pages = run.app_log_count('result=Complete, pageCount=2, count=2')
     return {
         'inputs': {'action': 'fake PG /_admin/external-cancel 로 우리 서버를 거치지 않은 전액 취소',
-                   'reconciliation': '앱이 스스로 수집(billing.collection.interval=PT1S)'},
+                   'reconciliation': '앱이 스스로 수집(billing.collection.interval=PT1S, 어제부터 사흘). 승인·취소 거래의 목록 날짜를 '
+                                     '어제로 옮김(/_admin/backdate), fake 목록 한 쪽 1건(--list-page-size 1)'},
         'expected': {'cancelHttpFromServer': 0, 'cancels': 1, 'activePaidGrants': 0, 'subscription': ['ENDED', 'REFUNDED'],
-                     'refunds': [['RECONCILIATION', 'SUCCEEDED']]},
-        'actual': {'fakePg': http_and_effects(led), 'db': db, 'reconciliation': recon},
+                     'refunds': [['RECONCILIATION', 'SUCCEEDED']], 'yesterdayPages': 2, 'todayListed': False},
+        'actual': {'fakePg': http_and_effects(led), 'db': db, 'reconciliation': recon,
+                   'twoPageReads': two_pages, 'listedDates': sorted(listed_dates(run))},
         'checks': [check('cancelHttp(우리 서버가 보낸 취소)', led['httpRequests']['cancel'], 0),
                    check('chargeHttp(시도당 1)', led['httpRequests']['charge'], 1),
                    check('cancels', led['effects']['cancels'], 1),
@@ -753,8 +809,11 @@ def r2(run):
                    check('subscription', [db['subscription'][0]['status'], db['subscription'][0]['closedReason']],
                          ['ENDED', 'REFUNDED']),
                    check('refunds', [[r['origin'], r['status']] for r in db['refunds']], [['RECONCILIATION', 'SUCCEEDED']]),
-                   check('취소 행 적용', [[s['status'], s['applyCode']] for s in cancel_rows], [['APPLIED', 'EFFECT_APPLIED']])],
-        'limits': ['외부 취소는 fake 관리 경로가 만든다(실제 PG 상점 화면 취소를 증명하지 않는다)'],
+                   check('취소 행 적용', [[s['status'], s['applyCode']] for s in cancel_rows], [['APPLIED', 'EFFECT_APPLIED']]),
+                   check('어제를 두 쪽으로 다 읽음', two_pages > 0 and [d['read'] for d in recon['days'] if d['day'] == day] == ['t'], True),
+                   check('오늘 목록 요청 0', today_kst() in listed_dates(run), False)],
+        'limits': ['외부 취소는 fake 관리 경로가 만든다(실제 PG 상점 화면 취소를 증명하지 않는다)',
+                   '하루를 기다리지 않으려고 목록 거래의 날짜만 어제로 옮겼다(결제일자는 오늘 그대로)'],
     }
 
 
