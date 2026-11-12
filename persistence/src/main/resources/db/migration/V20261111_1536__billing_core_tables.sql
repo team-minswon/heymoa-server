@@ -223,9 +223,10 @@ CREATE TABLE billing_payment_attempts
   provider_customer_key      TEXT,
   attempt_number             INTEGER      NOT NULL,
   order_id                   VARCHAR(64)  NOT NULL,
-  idempotency_key            VARCHAR(300) NOT NULL,
   -- 토스 어댑터의 200자 제한을 전역 PG 제약으로 복사하지 않는다
   payment_key                TEXT,
+  -- PG 가 알려 준 승인 시각. 취소·취소 조회가 주문번호와 이 시각(원거래 결제일자)으로 원 거래를 찾는다
+  approved_at                TIMESTAMPTZ,
   amount_krw                 BIGINT       NOT NULL,
   currency                   VARCHAR(3)   NOT NULL,
   order_name                 VARCHAR(100) NOT NULL,
@@ -234,7 +235,6 @@ CREATE TABLE billing_payment_attempts
   claim_generation           BIGINT       NOT NULL,
   first_dispatched_at        TIMESTAMPTZ,
   completed_at               TIMESTAMPTZ,
-  mutation_retry_deadline    TIMESTAMPTZ,
   next_attempt_at            TIMESTAMPTZ,
   lease_until                TIMESTAMPTZ,
   requires_manual_review     BOOLEAN      NOT NULL,
@@ -257,7 +257,7 @@ CREATE TABLE billing_payment_attempts
   CONSTRAINT ck_billing_payment_attempts_values CHECK (
     attempt_number >= 1 AND amount_krw > 0 AND currency = 'KRW' AND char_length(order_id) >= 1 AND claim_generation >= 0),
   CONSTRAINT ck_billing_payment_attempts_succeeded CHECK (
-    status <> 'SUCCEEDED' OR (payment_key IS NOT NULL AND completed_at IS NOT NULL)),
+    status <> 'SUCCEEDED' OR (payment_key IS NOT NULL AND approved_at IS NOT NULL AND completed_at IS NOT NULL)),
   CONSTRAINT ck_billing_payment_attempts_processing CHECK (status <> 'PROCESSING' OR lease_until IS NOT NULL)
 );
 

@@ -20,6 +20,7 @@ import com.heymoa.support.concurrent.backendPid
 import com.heymoa.workspace.application.LeaveWorkspaceService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -27,6 +28,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -83,29 +85,37 @@ class CancelRefundHandlerIT(
     }
 
     @Test
-    fun `조회에 아직 안 보이는 취소는 기한 안에서 같은 멱등키로 다시 보내고 효과는 하나다`() {
+    fun `취소 불명 뒤 조회가 아직 취소가 아니면 다시 보내고 이미 취소를 조회로 확정해 환불 효과는 하나다`() {
+        val (_, start) = compensated(Cancel.LOSE_RESPONSE)
+        val original = onlyAttempt()
+        // 첫 조회 때는 PG 가 취소를 아직 못 보여 준다. 다시 보낸 취소가 「이미 취소」를 받을 때는 보인다
+        pg.cancelLookupVisible = false
+        pg.onFindCancel = { pg.cancelLookupVisible = true }
+
+        recoverBillingTickService(start + Duration.ofMinutes(5))
+
+        assertThat(onlyRefund().status).isEqualTo(RefundStatus.SUCCEEDED)
+        assertThat(pg.cancelRequests.get()).isEqualTo(2)
+        assertThat(pg.findCancelRequests.get()).isEqualTo(1)
+        assertThat(pg.cancels).hasSize(1)
+        assertThat(count("billing_refunds")).isEqualTo(1)
+        // 취소·취소 조회는 원 승인의 주문번호와 PG 승인 시각으로 찾는다
+        val keys =
+            pg.sentCancels.map { it.orderId to it.approvedAt } + pg.sentFindCancels.map { it.orderId to it.approvedAt }
+        assertThat(keys.distinct()).containsExactly(original.orderId to requireNotNull(original.approvedAt))
+        assertThat(original.approvedAt).isCloseTo(pg.approvals.values.single().approvedAt, within(1, ChronoUnit.MILLIS))
+    }
+
+    @Test
+    fun `조회에 끝내 안 보이는 취소는 다시 보내도 효과는 하나이고 결과 불명으로 남는다`() {
         val (_, start) = compensated(Cancel.LOSE_RESPONSE)
         pg.cancelLookupVisible = false
 
         recoverBillingTickService(start + Duration.ofMinutes(5))
 
-        assertThat(onlyRefund().status).isEqualTo(RefundStatus.SUCCEEDED)
-        assertThat(pg.sentCancels).hasSize(2)
-        assertThat(pg.sentCancels.map { Triple(it.paymentKey, it.idempotencyKey, it.amountKrw) }.distinct()).hasSize(1)
-        assertThat(pg.cancels).hasSize(1)
-        assertThat(count("billing_refunds")).isEqualTo(1)
-    }
-
-    @Test
-    fun `재전송 기한이 지난 결과 불명 환불은 취소를 다시 보내지 않고 조회만 한다`() {
-        val (_, start) = compensated(Cancel.LOSE_RESPONSE)
-        pg.cancelLookupVisible = false
-
-        recoverBillingTickService(start + Duration.ofDays(15))
-
         assertThat(onlyRefund().status).isEqualTo(RefundStatus.UNKNOWN)
-        assertThat(pg.cancelRequests.get()).isEqualTo(1)
-        assertThat(pg.findCancelRequests.get()).isEqualTo(1)
+        assertThat(pg.cancelRequests.get()).isEqualTo(2)
+        assertThat(pg.cancels).hasSize(1)
     }
 
     @Test

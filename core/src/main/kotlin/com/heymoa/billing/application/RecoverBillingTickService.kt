@@ -7,8 +7,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
 
 /**
- * 복구 tick. 리스가 지난 ISSUING·PROCESSING 과 다시 볼 때가 된 ISSUE_UNKNOWN·UNKNOWN 을 집는다(승인 시도·환불). 승인은 조회부터 하고, 재전송은 기한
- * 안에서 같은 키로만 한다. 리스 만료는 실패 확정이 아니다. 끝에서 만료된 시작 전 등록을 닫고(`billing.setup-ttl`) 결제 이상 감시를
+ * 복구 tick. 리스가 지난 ISSUING·PROCESSING 과 다시 볼 때가 된 ISSUE_UNKNOWN·UNKNOWN 을 집는다(승인 시도·환불). 보낸 승인은 조회로만 확정하고
+ * (다시 보내지 않는다), 환불은 조회해서 아직 취소가 아니면 다시 보내며, 발급만 기한 안에서 같은 키로 다시 보낸다. 리스 만료는 실패 확정이 아니다. 끝에서 만료된 시작 전 등록을 닫고(`billing.setup-ttl`) 결제 이상 감시를
  * 돈다([WatchBillingHandler]). 집행 목록도 결제 root 행도 없으면 존재 확인 한 번으로 끝나고([BillingWorkerGate]),
  * 공간별 집행 여부는 보지 않는다.
  * **트랜잭션 밖에서만 부른다**([RunBillingTickService] 와 같은 이유).

@@ -384,7 +384,7 @@ class ApplyRemoteTransactionsHandlerIT(
 
     /** 우리 서버를 거치지 않은 상점 화면 전액 취소. PG 장부에만 남고 우리 취소 요청 수는 늘지 않는다. */
     private fun externalCancel(attempt: PaymentAttempt, transactionKey: String): String {
-        pg.cancels[CancelEffect(requireNotNull(attempt.paymentKey), null, attempt.amountKrw)] =
+        pg.cancels[CancelEffect(attempt.orderId, attempt.amountKrw)] =
             CancelCompleted(transactionKey, Instant.now())
         return transactionKey
     }

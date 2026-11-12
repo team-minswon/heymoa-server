@@ -8,9 +8,11 @@ import java.time.Clock
 
 /**
  * 집힌(claim) 환불 하나를 실행하거나 복구한다. **TX 밖에서 부른다.** 승인([ChargeAttemptHandler])과 같은 「전송 기록 TX → PG 취소 → 결과 TX」다.
+ * 취소 요청에는 원 승인의 주문번호와 승인 시각을 싣는다(PG 가 주문번호 + 원거래 결제일자로 찾는다).
  *
- * 복구는 먼저 원 결제의 취소를 **조회**한다. 취소·거절이면 그대로 반영하고, NotFound·불명이면 재전송 기한 안일 때만 **같은 멱등키**로 다시
- * 보낸다. 보낼지는 보내기 직전에 잠근 행·[Clock] 의 지금 시각으로 다시 본다.
+ * 복구는 먼저 원 결제의 취소를 **조회**한다(D04 4번). 취소·거절이면 그대로 반영하고, 불명이면 UNKNOWN 으로 두어 다음 복구가 다시 본다.
+ * **못 찾음(아직 취소 아님)이면 취소를 다시 보낸다** — 전액 취소는 두 번 보내도 두 번 환불되지 않는다(두 번째는 「이미 취소」라 어댑터가 조회로
+ * 확정한다). 재전송 횟수는 복구 한도(`billing.recovery-claim-limit`)가 결과 불명의 수동 확인으로 묶는다.
  */
 @Component
 class CancelRefundHandler(
@@ -21,43 +23,22 @@ class CancelRefundHandler(
     private val transactionTemplate: TransactionTemplate,
 ) {
     fun cancel(claimed: Refund, clock: Clock) {
-        send(claimed, clock)
-    }
-
-    fun recover(claimed: Refund, clock: Clock) {
-        // 집고 나서 전송 기록 전에 죽었다. 아직 한 번도 안 보냈으니 첫 전송이다
-        if (claimed.firstDispatchedAt == null) return cancel(claimed, clock)
-        val found = registry.portFor(claimed.scope).findCancel(
-            FindCancelRequest(claimed.scope, paymentKeyOf(claimed), claimed.amountKrw),
-        )
-        if (found is CancelCompleted || found is CancelRejected || !send(claimed, clock)) {
-            results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, clock.instant())
-        }
-    }
-
-    /** 보냈거나 다른 작업자가 다시 집었으면 true. 재전송 기한·정책이 막아 보내지 않았으면 false 다. */
-    private fun send(claimed: Refund, clock: Clock): Boolean {
         val refundId = requireNotNull(claimed.id)
-        val port = registry.portFor(claimed.scope)
-        val policy = port.retryPolicy(claimed.scope)
-        var blocked = false
         val dispatched = transactionTemplate.execute {
             val refund = refunds.findByIdForUpdate(refundId)
                 ?.takeIf { it.claimGeneration == claimed.claimGeneration && it.status == RefundStatus.PROCESSING }
                 ?: return@execute null // 다른 작업자가 다시 집었다
-            val now = clock.instant()
-            blocked = !policy.mayResend(refund.firstDispatchedAt, refund.mutationRetryDeadline, now)
-            if (blocked) return@execute null
-            refund.recordDispatch(now, policy.deadlineFor(now))
+            refund.recordDispatch(clock.instant())
             refunds.save(refund)
-        } ?: return !blocked
-        val result = port.cancel(
+        } ?: return
+        val original = originalOf(dispatched)
+        val result = registry.portFor(dispatched.scope).cancel(
             CancelRequest(
                 scope = dispatched.scope,
-                paymentKey = paymentKeyOf(dispatched),
+                orderId = original.orderId,
+                approvedAt = requireNotNull(original.approvedAt),
                 amountKrw = dispatched.amountKrw,
                 reasonCode = dispatched.reasonCode,
-                idempotencyKey = dispatched.idempotencyKey,
             ),
         )
         val lookup: CancelLookupResult = when (result) {
@@ -66,10 +47,20 @@ class CancelRefundHandler(
             is CancelUnknown -> result
         }
         results.apply(refundId, claimed.claimGeneration, lookup, clock.instant())
-        return true
     }
 
-    // 원 승인은 SUCCEEDED 라 paymentKey 가 있다(환불은 승인된 시도에만 만든다)
-    private fun paymentKeyOf(refund: Refund): String =
-        requireNotNull(requireNotNull(attempts.findById(refund.paymentAttemptId)).paymentKey)
+    fun recover(claimed: Refund, clock: Clock) {
+        // 집고 나서 전송 기록 전에 죽었다. 아직 한 번도 안 보냈으니 첫 전송이다
+        if (claimed.firstDispatchedAt == null) return cancel(claimed, clock)
+        val original = originalOf(claimed)
+        val found = registry.portFor(claimed.scope).findCancel(
+            FindCancelRequest(claimed.scope, original.orderId, requireNotNull(original.approvedAt), claimed.amountKrw),
+        )
+        // 아직 취소가 아니다. 전액 취소는 두 번 환불되지 않으니 다시 보낸다(같은 claim 세대 — 전송 기록 TX 가 다시 확인한다)
+        if (found == CancelLookupResult.NotFound) return cancel(claimed, clock)
+        results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, clock.instant())
+    }
+
+    // 원 승인은 SUCCEEDED 라 승인 시각이 있다(환불은 승인된 시도에만 만든다)
+    private fun originalOf(refund: Refund) = requireNotNull(attempts.findById(refund.paymentAttemptId))
 }

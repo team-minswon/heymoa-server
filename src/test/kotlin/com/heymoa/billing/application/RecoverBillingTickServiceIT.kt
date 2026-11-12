@@ -10,7 +10,6 @@ import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
-import com.heymoa.support.billing.SteppedClock
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -118,7 +117,7 @@ class RecoverBillingTickServiceIT(
         runBillingTickService(start)
         val unknown = onlyAttempt()
         // 어댑터의 조회는 금액을 모른 채 PG 장부의 승인을 그대로 돌려준다
-        pg.approvals[ScriptedBillingProvider.Effect(unknown.orderId, unknown.idempotencyKey, unknown.amountKrw)] =
+        pg.approvals[ScriptedBillingProvider.Effect(unknown.orderId, unknown.amountKrw)] =
             ChargeApproved("pay-mismatch", start, unknown.amountKrw + 1)
 
         recoverBillingTickService(start + Duration.ofMinutes(5))
@@ -134,22 +133,26 @@ class RecoverBillingTickServiceIT(
     }
 
     @Test
-    fun `재전송 기한이 지난 결과 불명은 승인을 다시 보내지 않고 조회만 한다`() {
+    fun `결과 불명은 복구를 거듭해 조회가 못 찾음이어도 승인을 다시 보내지 않고 조회에 첫 전송 시각을 싣는다`() {
         val team = scenario.team()
         pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
         scenario.completed(team)
         val start = Instant.now()
         runBillingTickService(start)
+        val dispatchedAt = requireNotNull(onlyAttempt().firstDispatchedAt)
 
-        recoverBillingTickService(start + Duration.ofDays(15))
+        listOf(5L, 20L, 60L).forEach { recoverBillingTickService(start + Duration.ofMinutes(it)) }
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
-        assertThat(pg.findRequests.get()).isEqualTo(1)
+        assertThat(pg.findRequests.get()).isEqualTo(3)
+        assertThat(pg.sentFinds.map { it.orderId to it.dispatchedAt }.distinct())
+            .containsExactly(onlyAttempt().orderId to dispatchedAt)
+        assertThat(count("billing_payment_attempts")).isEqualTo(1)
     }
 
     @Test
-    fun `기한 안의 결과 불명은 같은 orderId 와 같은 멱등키로 다시 보낸다`() {
+    fun `조회에 아직 안 보이는 승인은 다시 보내지 않고 UNKNOWN 으로 두었다가 보이면 확정한다`() {
         val team = scenario.team()
         pg.nextCharge(Charge.LOSE_RESPONSE)
         scenario.completed(team)
@@ -160,12 +163,42 @@ class RecoverBillingTickServiceIT(
 
         recoverBillingTickService(start + Duration.ofMinutes(5))
 
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+
+        pg.lookupVisible = true
+        recoverBillingTickService(start + Duration.ofMinutes(20))
+
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
-        // DB 에 남은 키가 아니라 실제로 보낸 두 요청이 같은 주문·같은 키·같은 금액인지 본다
-        assertThat(pg.sentCharges).hasSize(2)
-        assertThat(pg.sentCharges.map { Triple(it.orderId, it.idempotencyKey, it.amountKrw) }.distinct()).hasSize(1)
+        assertThat(pg.sentCharges).hasSize(1)
         assertThat(pg.approvals).hasSize(1)
-        assertThat(count("billing_payment_attempts")).isEqualTo(1)
+        assertThat(count("billing_entitlement_grants")).isEqualTo(1)
+    }
+
+    @Test
+    fun `보내지 못한 승인은 전송 기록 없이 PENDING 으로 돌아가 다음 실행 tick 이 같은 시도로 한 번 승인한다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.NOT_SENT)
+        scenario.completed(team)
+        val start = Instant.now()
+
+        runBillingTickService(start)
+
+        val returned = onlyAttempt()
+        assertThat(returned.status).isEqualTo(AttemptStatus.PENDING)
+        assertThat(returned.firstDispatchedAt).isNull()
+        assertThat(pg.approvals).isEmpty()
+
+        runBillingTickService(start + Duration.ofSeconds(2))
+
+        val settled = onlyAttempt()
+        assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(settled.id).isEqualTo(returned.id)
+        assertThat(pg.sentCharges.map { it.orderId }).containsExactly(returned.orderId, returned.orderId)
+        assertThat(pg.approvals).hasSize(1)
+        assertThat(count("billing_entitlement_grants")).isEqualTo(1)
+        assertThat(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).status)
+            .isEqualTo(SubscriptionStatus.ACTIVE)
     }
 
     @Test
@@ -205,44 +238,6 @@ class RecoverBillingTickServiceIT(
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
         assertThat(count("billing_entitlement_grants")).isEqualTo(1)
-    }
-
-    @Test
-    fun `집행 목록에서 빠진 공간이라도 조회 NotFound 면 기한 안에서 같은 키로 다시 보내 확정한다`() {
-        val team = scenario.team()
-        enforced.enforce(OTHER_WORKSPACE_ID)
-        pg.nextCharge(Charge.LOSE_RESPONSE)
-        scenario.completed(team)
-        val start = Instant.now()
-        runBillingTickService(start)
-        pg.lookupVisible = false
-        enforced.release(team.workspaceId)
-
-        recoverBillingTickService(start + Duration.ofMinutes(5))
-
-        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
-        assertThat(pg.sentCharges.map { Triple(it.orderId, it.idempotencyKey, it.amountKrw) }.distinct()).hasSize(1)
-        assertThat(pg.sentCharges).hasSize(2)
-        assertThat(pg.approvals).hasSize(1)
-    }
-
-    @Test
-    fun `조회하는 사이 재전송 기한이 지나면 tick 시작 시각이 기한 안이었어도 승인을 다시 보내지 않는다`() {
-        val team = scenario.team()
-        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
-        scenario.completed(team)
-        val start = Instant.now()
-        runBillingTickService(start)
-        val deadline = requireNotNull(onlyAttempt().mutationRetryDeadline)
-        val clock = SteppedClock(deadline - Duration.ofSeconds(1))
-        // 조회가 오래 걸려 돌아왔을 때는 이미 기한이 지났다
-        pg.onFindCharge = { clock.now = deadline + Duration.ofSeconds(1) }
-
-        recoverBillingTickService(clock)
-
-        assertThat(pg.findRequests.get()).isEqualTo(1)
-        assertThat(pg.chargeRequests.get()).isEqualTo(1)
-        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
     }
 
     private fun onlyAttempt(): PaymentAttempt = requireNotNull(

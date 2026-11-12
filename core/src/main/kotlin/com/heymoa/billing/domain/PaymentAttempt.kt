@@ -5,7 +5,7 @@ import java.time.Instant
 /**
  * 승인 시도 하나(`billing_payment_attempts`). cycle 당 효과 슬롯(PENDING·PROCESSING·UNKNOWN·SUCCEEDED) 하나다.
  *
- * 첫 전송 뒤 금액·orderId·수단 버전·customerKey·멱등키는 불변이라 모두 `val` 이다. 외부 호출은 「claim TX([claim]) → HTTP →
+ * 첫 전송 뒤 금액·orderId·수단 버전·customerKey 는 불변이라 모두 `val` 이다. 승인 요청은 시도마다 한 번만 나간다(D04 1번). 외부 호출은 「claim TX([claim]) → HTTP →
  * 결과 TX」로 나뉘고, 결과 TX 는 잠근 행의 [claimGeneration] 으로 늦게 돌아온 작업자를 가린다. 다만 PG 가 확정한 사실(승인·거절)은
  * 세대가 달라도 버리지 않는다 — 그 판단은 결과 Service 의 몫이고 여기는 전이표만 지킨다.
  */
@@ -20,17 +20,16 @@ class PaymentAttempt private constructor(
     val providerCustomerKey: String?,
     val attemptNumber: Int,
     val orderId: String,
-    val idempotencyKey: String,
     val amountKrw: Long,
     val currency: String,
     val orderName: String,
     val chargeGenerationSnapshot: Long,
     status: AttemptStatus,
     paymentKey: String?,
+    approvedAt: Instant?,
     claimGeneration: Long,
     firstDispatchedAt: Instant?,
     completedAt: Instant?,
-    mutationRetryDeadline: Instant?,
     nextAttemptAt: Instant?,
     leaseUntil: Instant?,
     requiresManualReview: Boolean,
@@ -41,15 +40,15 @@ class PaymentAttempt private constructor(
         private set
     var paymentKey: String? = paymentKey
         private set
+
+    /** PG 가 알려 준 승인 시각. 취소·취소 조회가 이 시각으로 원 거래를 찾는다(PG 는 주문번호 + 원거래 결제일자로 찾는다). */
+    var approvedAt: Instant? = approvedAt
+        private set
     var claimGeneration: Long = claimGeneration
         private set
     var firstDispatchedAt: Instant? = firstDispatchedAt
         private set
     var completedAt: Instant? = completedAt
-        private set
-
-    /** 같은 키로 금전 요청을 다시 보내도 되는 마지막 시각. null 이면 아직 안 보냈거나 PG 가 재전송을 보장하지 않는다. */
-    var mutationRetryDeadline: Instant? = mutationRetryDeadline
         private set
     var nextAttemptAt: Instant? = nextAttemptAt
         private set
@@ -65,8 +64,7 @@ class PaymentAttempt private constructor(
     init {
         require(attemptNumber >= 1 && amountKrw > 0)
         require(orderId.length in 1..MAX_ORDER_ID_LENGTH) { "orderId 는 1..$MAX_ORDER_ID_LENGTH 자입니다" }
-        require(idempotencyKey.length in 1..MAX_IDEMPOTENCY_KEY_LENGTH)
-        require(status != AttemptStatus.SUCCEEDED || (paymentKey != null && completedAt != null))
+        require(status != AttemptStatus.SUCCEEDED || (paymentKey != null && approvedAt != null && completedAt != null))
         require(status != AttemptStatus.PROCESSING || leaseUntil != null)
     }
 
@@ -80,17 +78,29 @@ class PaymentAttempt private constructor(
         this.leaseUntil = leaseUntil
     }
 
-    /** 첫 금전 요청을 보내기 직전에 부른다. 재전송이면 처음 시각·기한을 그대로 둔다 — 기한을 늘려 잡지 않는다. */
-    fun recordDispatch(at: Instant, retryDeadline: Instant?) {
+    /** 승인 요청을 보내기 직전에 부른다. 한 시도는 한 번만 보낸다 — 이미 보낸 시도는 조회로만 확정한다. */
+    fun recordDispatch(at: Instant) {
         check(status == AttemptStatus.PROCESSING) { "집지 않은 시도를 보낼 수 없습니다: status=$status, attemptId=$id" }
-        if (firstDispatchedAt != null) return
+        check(firstDispatchedAt == null) { "이미 보낸 승인 시도는 다시 보내지 않습니다: attemptId=$id" }
         firstDispatchedAt = at
-        mutationRetryDeadline = retryDeadline
     }
 
-    fun succeed(paymentKey: String, at: Instant) {
+    /**
+     * 승인 요청이 PG 에 닿지 않은 것이 확실하다(어댑터의 「보내지 못했음」). 전송 기록을 지우고 PENDING 으로 되돌려 다음 실행 tick 이 같은
+     * 시도·같은 주문번호로 다시 보낸다. 예정 시각은 처음 것을 그대로 둔다 — 오래 못 보내면 결제 이상 감시가 밀린 일로 센다.
+     */
+    fun returnUndispatched(at: Instant) {
+        check(firstDispatchedAt != null) { "보내지 않은 시도는 되돌릴 전송 기록이 없습니다: attemptId=$id" }
+        moveTo(AttemptStatus.PENDING)
+        firstDispatchedAt = null
+        nextAttemptAt = nextAttemptAt ?: at
+        leaseUntil = null
+    }
+
+    fun succeed(paymentKey: String, approvedAt: Instant, at: Instant) {
         moveTo(AttemptStatus.SUCCEEDED)
         this.paymentKey = paymentKey
+        this.approvedAt = approvedAt
         completedAt = at
         // 결과 불명 때 남긴 코드를 지운다 — errorCode 는 확정 거절·격리의 까닭이다
         errorCode = null
@@ -160,15 +170,11 @@ class PaymentAttempt private constructor(
 
         const val COMPENSATION_REQUIRED = "COMPENSATION_REQUIRED"
 
-        /** DB `idempotency_key VARCHAR(300)` 과 같다. */
-        const val MAX_IDEMPOTENCY_KEY_LENGTH = 300
-
         fun prepare(
             cycle: Cycle,
             method: PaymentMethod,
             attemptNumber: Int,
             orderId: String,
-            idempotencyKey: String,
             orderName: String,
             chargeGeneration: Long,
             runAt: Instant,
@@ -187,17 +193,16 @@ class PaymentAttempt private constructor(
                 providerCustomerKey = method.providerCustomerKey,
                 attemptNumber = attemptNumber,
                 orderId = orderId,
-                idempotencyKey = idempotencyKey,
                 amountKrw = cycle.amountKrw,
                 currency = cycle.planSnapshot.currency,
                 orderName = orderName,
                 chargeGenerationSnapshot = chargeGeneration,
                 status = AttemptStatus.PENDING,
                 paymentKey = null,
+                approvedAt = null,
                 claimGeneration = 0,
                 firstDispatchedAt = null,
                 completedAt = null,
-                mutationRetryDeadline = null,
                 nextAttemptAt = runAt,
                 leaseUntil = null,
                 requiresManualReview = false,
@@ -217,17 +222,16 @@ class PaymentAttempt private constructor(
             providerCustomerKey: String?,
             attemptNumber: Int,
             orderId: String,
-            idempotencyKey: String,
             amountKrw: Long,
             currency: String,
             orderName: String,
             chargeGenerationSnapshot: Long,
             status: AttemptStatus,
             paymentKey: String?,
+            approvedAt: Instant?,
             claimGeneration: Long,
             firstDispatchedAt: Instant?,
             completedAt: Instant?,
-            mutationRetryDeadline: Instant?,
             nextAttemptAt: Instant?,
             leaseUntil: Instant?,
             requiresManualReview: Boolean,
@@ -235,9 +239,9 @@ class PaymentAttempt private constructor(
             createdAt: Instant,
         ): PaymentAttempt = PaymentAttempt(
             id, subscriptionId, cycleId, contractId, scope, paymentMethodId, methodVersion, providerCustomerKey,
-            attemptNumber, orderId, idempotencyKey, amountKrw, currency, orderName, chargeGenerationSnapshot,
-            status, paymentKey, claimGeneration, firstDispatchedAt, completedAt,
-            mutationRetryDeadline, nextAttemptAt, leaseUntil, requiresManualReview, errorCode, createdAt,
+            attemptNumber, orderId, amountKrw, currency, orderName, chargeGenerationSnapshot,
+            status, paymentKey, approvedAt, claimGeneration, firstDispatchedAt, completedAt,
+            nextAttemptAt, leaseUntil, requiresManualReview, errorCode, createdAt,
         )
     }
 }

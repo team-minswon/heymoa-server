@@ -179,7 +179,6 @@ class ApplyIssueResultHandler(
                 method = method,
                 attemptNumber = (tried.maxOfOrNull { it.attemptNumber } ?: 0) + 1,
                 orderId = newOrderId(),
-                idempotencyKey = newIdempotencyKey(),
                 orderName = properties.plan.orderName,
                 chargeGeneration = root.chargeGeneration,
                 runAt = now,

@@ -75,7 +75,6 @@ class BillingFixtures(
             method,
             attemptNumber,
             "order-${id13()}",
-            "idem-${id13()}",
             "월 구독",
             0,
             runAt,

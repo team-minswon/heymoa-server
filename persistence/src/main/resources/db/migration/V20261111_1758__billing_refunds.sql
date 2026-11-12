@@ -16,14 +16,13 @@ CREATE TABLE billing_refunds
   amount_krw               BIGINT       NOT NULL,
   origin                   VARCHAR(20)  NOT NULL,
   status                   VARCHAR(20)  NOT NULL,
-  -- PG 별 계약이라 NULL 일 수 있다(상점 화면 취소를 조회로 확인한 RECONCILIATION)
+  -- 운영자·보상 환불 행에 있다(상점 화면 취소를 조회로 확인한 RECONCILIATION 은 NULL). 취소 요청에는 싣지 않는다 — PG 에 멱등키가 없다
   idempotency_key          VARCHAR(300),
   -- 토스 transactionKey 처럼 PG 가 준 취소 거래 키
   remote_transaction_key   TEXT,
   reason_code              VARCHAR(100) NOT NULL,
   requested_by_user_id     VARCHAR(13),
   first_dispatched_at      TIMESTAMPTZ,
-  mutation_retry_deadline  TIMESTAMPTZ,
   next_attempt_at          TIMESTAMPTZ,
   lease_until              TIMESTAMPTZ,
   claim_generation         BIGINT       NOT NULL,
@@ -53,11 +52,7 @@ CREATE TABLE billing_refunds
   CONSTRAINT ck_billing_refunds_succeeded CHECK (
     status <> 'SUCCEEDED' OR (remote_transaction_key IS NOT NULL AND completed_at IS NOT NULL)),
   CONSTRAINT ck_billing_refunds_completed CHECK ((status IN ('SUCCEEDED', 'FAILED')) = (completed_at IS NOT NULL)),
-  CONSTRAINT ck_billing_refunds_processing CHECK (status <> 'PROCESSING' OR lease_until IS NOT NULL),
-  -- 재전송 기한은 첫 전송이 있어야만 있고 그보다 뒤다. 한쪽만 있는 값을 비교로 통과시키지 않게 존재를 먼저 적는다
-  CONSTRAINT ck_billing_refunds_retry_deadline CHECK (
-    mutation_retry_deadline IS NULL
-      OR (first_dispatched_at IS NOT NULL AND mutation_retry_deadline > first_dispatched_at))
+  CONSTRAINT ck_billing_refunds_processing CHECK (status <> 'PROCESSING' OR lease_until IS NOT NULL)
 );
 
 -- 승인 한 건에 환불 효과 하나(origin 합산). FAILED 만 슬롯을 비운다

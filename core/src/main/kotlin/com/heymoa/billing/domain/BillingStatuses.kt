@@ -68,8 +68,12 @@ enum class AttemptStatus {
 
     fun canTransitionTo(next: AttemptStatus): Boolean = next in when (this) {
         PENDING -> setOf(PROCESSING)
-        PROCESSING -> setOf(SUCCEEDED, FAILED, UNKNOWN)
+
+        // PENDING 은 「보내지 못했음」(승인 요청이 PG 에 닿지 않은 것이 확실함) 전용이다. 다음 실행 tick 이 같은 시도를 다시 보낸다
+        PROCESSING -> setOf(SUCCEEDED, FAILED, UNKNOWN, PENDING)
+
         UNKNOWN -> setOf(PROCESSING)
+
         SUCCEEDED, FAILED -> emptySet()
     }
 }

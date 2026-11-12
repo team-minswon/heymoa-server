@@ -11,6 +11,7 @@ import com.heymoa.billing.application.CancelUnknown
 import com.heymoa.billing.application.ChargeApproved
 import com.heymoa.billing.application.ChargeDeclined
 import com.heymoa.billing.application.ChargeLookupResult
+import com.heymoa.billing.application.ChargeNotSent
 import com.heymoa.billing.application.ChargeRequest
 import com.heymoa.billing.application.ChargeResult
 import com.heymoa.billing.application.ChargeUnknown
@@ -48,12 +49,12 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 시험용 FAKE PG. 메모리 장부가 **요청 수**와 **승인·취소 효과 수**를 따로 센다 — 응답을 잃은 요청을 같은 키로 다시 보내도 효과는 하나여야 한다.
- * 효과는 **전송된 요청의 (orderId, 멱등키, 금액)** 으로 묶는다. 같은 주문이라도 멱등키나 금액이 다르면 새 효과로 세어, 재전송이 키·본문을
- * 바꾸는 결함이 효과 수로 드러난다. 보낸 요청은 [sentCharges] 에 그대로 남는다.
- * 결과는 주문별 스크립트다: 주문이 처음 올 때 [nextCharge] 대기열의 앞을 꺼내 그 주문에 묶는다(비면 승인). 같은 주문의 재전송·조회는
- * 묶인 결과를 따른다. 「승인은 있지만 조회에 아직 안 보인다」는 장부를 지우지 않고 [lookupVisible] 로 만든다. 실제 PG 의 재시도 계약을
- * 증명하지 않는다.
+ * 시험용 FAKE PG(어댑터 자리). 페이플 모양이다(D04): 멱등키가 없고, **PG 에 닿은 같은 주문번호의 두 번째 승인은 원 결과를 돌려주지 않고 불명**이다.
+ * 메모리 장부가 **요청 수**와 **승인·취소 효과 수**를 따로 센다. 효과는 (orderId, 금액) 으로 묶는다. 보낸 요청은 [sentCharges]·[sentFinds]·
+ * [sentCancels] 에 그대로 남는다.
+ * 결과는 주문별 스크립트다: 주문이 처음 올 때 [nextCharge] 대기열의 앞을 꺼내 그 주문에 묶는다(비면 승인). 조회는 묶인 결과를 따른다.
+ * 「승인은 있지만 조회에 아직 안 보인다」는 장부를 지우지 않고 [lookupVisible] 로 만든다. 취소는 어댑터 계약대로 「이미 취소」를 조회로
+ * 확정한다(보이면 완료, 아니면 불명). 실제 PG 의 계약을 증명하지 않는다.
  *
  * 발급·승인·조회는 **트랜잭션 밖에서만** 불려야 한다. 안에서 불리면 예외를 던지고 [verifyNoCallInTransaction] 이 실패한다 — tick 이
  * 실패를 삼켜 로그로만 남기므로 예외만으로는 시험이 빨개지지 않는다.
@@ -66,7 +67,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         APPROVE,
         DECLINE,
 
-        /** 효과는 남기고 첫 응답만 잃는다(Unknown). 재전송·조회는 승인을 본다. */
+        /** 효과는 남기고 응답을 잃는다(Unknown). 조회는 승인을 본다. */
         LOSE_RESPONSE,
 
         /** 효과 없이 늘 Unknown. 조회는 NotFound. */
@@ -77,14 +78,17 @@ class ScriptedBillingProvider : BillingProviderPort {
 
         /** 효과를 남긴 뒤 [release] 까지 응답을 붙든다. */
         HOLD,
+
+        /** 첫 요청은 PG 에 닿지 않는다(「보내지 못했음」, 효과 없음). 다음 요청은 승인된다. */
+        NOT_SENT,
     }
 
-    /** 취소 스크립트. 결제(paymentKey)가 처음 취소될 때 [nextCancel] 대기열의 앞을 꺼내 묶는다(비면 완료). */
+    /** 취소 스크립트. 주문이 처음 취소될 때 [nextCancel] 대기열의 앞을 꺼내 묶는다(비면 완료). */
     enum class Cancel {
         COMPLETE,
         REJECT,
 
-        /** 효과는 남기고 첫 응답만 잃는다. 재전송·조회는 완료를 본다. */
+        /** 효과는 남기고 첫 응답만 잃는다. 조회는 완료를 보고, 다시 보내면 「이미 취소」를 조회로 확정한다. */
         LOSE_RESPONSE,
 
         /** 효과를 남긴 뒤 [releaseCancel] 까지 응답을 붙든다. */
@@ -112,7 +116,7 @@ class ScriptedBillingProvider : BillingProviderPort {
     val cancelRequests = AtomicInteger()
     val findCancelRequests = AtomicInteger()
 
-    /** 취소 효과. 크기가 실제 취소 수다 — 같은 결제를 다른 멱등키로 다시 취소하면 새 효과로 세어 드러난다. */
+    /** 취소 효과. 크기가 실제 취소 수다 — 같은 주문을 다른 금액으로 다시 취소하면 새 효과로 세어 드러난다. */
     val cancels = ConcurrentHashMap<CancelEffect, CancelCompleted>()
 
     /** 전송된 취소 요청. */
@@ -125,16 +129,26 @@ class ScriptedBillingProvider : BillingProviderPort {
     /** 승인 효과. 크기가 실제 승인 수다. */
     val approvals = ConcurrentHashMap<Effect, ChargeApproved>()
 
-    /** 전송된 승인 요청. 재전송이 같은 키·같은 본문인지는 DB 가 아니라 여기서 본다. */
+    /** 전송된 승인 요청(「보내지 못했음」 포함). 몇 번 보냈는지는 DB 가 아니라 여기서 본다. */
     val sentCharges = ConcurrentLinkedQueue<ChargeRequest>()
+
+    /** 승인 조회 요청. 첫 전송 시각이 실리는지 본다. */
+    val sentFinds = ConcurrentLinkedQueue<FindChargeRequest>()
+
+    /** 취소 조회 요청. */
+    val sentFindCancels = ConcurrentLinkedQueue<FindCancelRequest>()
 
     /** false 면 효과는 남기되 조회는 NotFound 다(PG 가 아직 승인을 못 보여 준다). */
     @Volatile
     var lookupVisible = true
 
-    /** 조회가 불릴 때마다 돈다. 조회하는 사이 시계가 흐르는 것을 시험이 만든다. */
+    /** 조회가 불릴 때마다 돈다. 조회하는 사이 다른 작업자가 끼어드는 것을 시험이 만든다. */
     @Volatile
     var onFindCharge: () -> Unit = {}
+
+    /** 취소 조회가 불릴 때마다 돈다. 조회하는 사이 PG 장부가 바뀌는 것을 시험이 만든다. */
+    @Volatile
+    var onFindCancel: () -> Unit = {}
 
     private val callsInTransaction = ConcurrentLinkedQueue<String>()
     private val foreignScopeCalls = ConcurrentLinkedQueue<String>()
@@ -142,11 +156,11 @@ class ScriptedBillingProvider : BillingProviderPort {
     private val nextCharges = ConcurrentLinkedQueue<Charge>()
     private val nextIssues = ConcurrentLinkedQueue<Issue>()
     private val chargeByOrder = ConcurrentHashMap<String, Charge>()
-    private val callsByOrder = ConcurrentHashMap<String, AtomicInteger>()
+    private val reachedOrders = ConcurrentHashMap.newKeySet<String>()
+    private val notSentOrders = ConcurrentHashMap.newKeySet<String>()
     private val billingKeysByIdempotencyKey = ConcurrentHashMap<String, String>()
     private val nextCancels = ConcurrentLinkedQueue<Cancel>()
-    private val cancelByPayment = ConcurrentHashMap<String, Cancel>()
-    private val cancelCallsByPayment = ConcurrentHashMap<String, AtomicInteger>()
+    private val cancelByOrder = ConcurrentHashMap<String, Cancel>()
 
     @Volatile
     private var cancelHeld = CountDownLatch(1)
@@ -189,14 +203,18 @@ class ScriptedBillingProvider : BillingProviderPort {
         findRequests.set(0)
         approvals.clear()
         sentCharges.clear()
+        sentFinds.clear()
+        sentFindCancels.clear()
         lookupVisible = true
         onFindCharge = {}
+        onFindCancel = {}
         callsInTransaction.clear()
         foreignScopeCalls.clear()
         nextCharges.clear()
         nextIssues.clear()
         chargeByOrder.clear()
-        callsByOrder.clear()
+        reachedOrders.clear()
+        notSentOrders.clear()
         billingKeysByIdempotencyKey.clear()
         cancelRequests.set(0)
         findCancelRequests.set(0)
@@ -204,8 +222,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         sentCancels.clear()
         cancelLookupVisible = true
         nextCancels.clear()
-        cancelByPayment.clear()
-        cancelCallsByPayment.clear()
+        cancelByOrder.clear()
         deleteRequests.set(0)
         deletedBillingKeys.clear()
         deleteUnknown = false
@@ -256,21 +273,19 @@ class ScriptedBillingProvider : BillingProviderPort {
         chargeRequests.incrementAndGet()
         sentCharges += request
         val script = chargeByOrder.computeIfAbsent(request.orderId) { nextCharges.poll() ?: Charge.APPROVE }
-        val call = callsByOrder.computeIfAbsent(request.orderId) { AtomicInteger() }.incrementAndGet()
+        if (script == Charge.NOT_SENT &&
+            notSentOrders.add(request.orderId)
+        ) {
+            return ChargeNotSent(ProviderUnknownReason.CONNECTION)
+        }
+        // 페이플처럼 같은 주문번호의 두 번째 승인은 중복 거절이고 원 결과를 주지 않는다 — 어댑터는 불명으로 돌려준다
+        if (!reachedOrders.add(request.orderId)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         return when (script) {
-            Charge.APPROVE -> effect(request)
+            Charge.APPROVE, Charge.NOT_SENT -> effect(request)
 
             Charge.DECLINE -> ChargeDeclined("REJECT_CARD_PAYMENT")
 
-            Charge.LOSE_RESPONSE -> effect(request).let {
-                if (call ==
-                    1
-                ) {
-                    ChargeUnknown(ProviderUnknownReason.CONNECTION)
-                } else {
-                    it
-                }
-            }
+            Charge.LOSE_RESPONSE -> effect(request).let { ChargeUnknown(ProviderUnknownReason.CONNECTION) }
 
             Charge.UNKNOWN_NO_EFFECT, Charge.UNKNOWN_THEN_DECLINED -> ChargeUnknown(ProviderUnknownReason.TIMEOUT)
 
@@ -285,6 +300,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         outsideTransaction("findCharge")
         if (foreign("findCharge", request.scope)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         findRequests.incrementAndGet()
+        sentFinds += request
         onFindCharge()
         if (lookupVisible) approvals.entries.firstOrNull { it.key.orderId == request.orderId }?.let { return it.value }
         return if (chargeByOrder[request.orderId] in setOf(Charge.DECLINE, Charge.UNKNOWN_THEN_DECLINED)) {
@@ -299,16 +315,22 @@ class ScriptedBillingProvider : BillingProviderPort {
         if (foreign("cancel", request.scope)) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         cancelRequests.incrementAndGet()
         sentCancels += request
-        val script = cancelByPayment.computeIfAbsent(request.paymentKey) { nextCancels.poll() ?: Cancel.COMPLETE }
-        val call = cancelCallsByPayment.computeIfAbsent(request.paymentKey) { AtomicInteger() }.incrementAndGet()
+        val existing = cancels.entries.firstOrNull { it.key.orderId == request.orderId }
+        if (existing != null) {
+            // 이미 취소된 주문. 어댑터 계약대로 거절로 닫지 않고 조회로 확정한다
+            return if (cancelLookupVisible && existing.key.amountKrw == request.amountKrw) {
+                existing.value
+            } else {
+                CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+            }
+        }
+        val script = cancelByOrder.computeIfAbsent(request.orderId) { nextCancels.poll() ?: Cancel.COMPLETE }
         return when (script) {
             Cancel.COMPLETE -> cancelEffect(request)
 
             Cancel.REJECT -> CancelRejected("NOT_CANCELABLE_PAYMENT")
 
-            Cancel.LOSE_RESPONSE -> cancelEffect(request).let {
-                if (call == 1) CancelUnknown(ProviderUnknownReason.CONNECTION) else it
-            }
+            Cancel.LOSE_RESPONSE -> cancelEffect(request).let { CancelUnknown(ProviderUnknownReason.CONNECTION) }
 
             Cancel.HOLD -> cancelEffect(request).also {
                 cancelHeld.countDown()
@@ -321,8 +343,11 @@ class ScriptedBillingProvider : BillingProviderPort {
         outsideTransaction("findCancel")
         if (foreign("findCancel", request.scope)) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         findCancelRequests.incrementAndGet()
-        if (!cancelLookupVisible) return CancelLookupResult.NotFound
-        val found = cancels.entries.firstOrNull { it.key.paymentKey == request.paymentKey }
+        sentFindCancels += request
+        val visible = cancelLookupVisible
+        onFindCancel()
+        if (!visible) return CancelLookupResult.NotFound
+        val found = cancels.entries.firstOrNull { it.key.orderId == request.orderId }
             ?: return CancelLookupResult.NotFound
         // 실제 어댑터처럼 금액이 기대와 다른 취소는 완료로 확정하지 않는다
         if (found.key.amountKrw != request.amountKrw) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
@@ -348,12 +373,12 @@ class ScriptedBillingProvider : BillingProviderPort {
     }
 
     private fun cancelEffect(request: CancelRequest): CancelCompleted =
-        cancels.computeIfAbsent(CancelEffect(request.paymentKey, request.idempotencyKey, request.amountKrw)) {
+        cancels.computeIfAbsent(CancelEffect(request.orderId, request.amountKrw)) {
             CancelCompleted("tx-" + UUID.randomUUID(), Instant.now())
         }
 
     private fun effect(request: ChargeRequest): ChargeApproved =
-        approvals.computeIfAbsent(Effect(request.orderId, request.idempotencyKey, request.amountKrw)) {
+        approvals.computeIfAbsent(Effect(request.orderId, request.amountKrw)) {
             ChargeApproved("pay-" + UUID.randomUUID(), Instant.now(), request.amountKrw)
         }
 
@@ -371,14 +396,14 @@ class ScriptedBillingProvider : BillingProviderPort {
         return true
     }
 
-    data class Effect(val orderId: String, val idempotencyKey: String, val amountKrw: Long)
+    data class Effect(val orderId: String, val amountKrw: Long)
 
     companion object {
         /** 설정의 어떤 기본값과도 다른 상점 id — contract 가 설정이 아니라 어댑터의 상점을 쓰는지 드러난다. */
         val SCOPE = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "scripted-mid")
     }
 
-    data class CancelEffect(val paymentKey: String, val idempotencyKey: String?, val amountKrw: Long)
+    data class CancelEffect(val orderId: String, val amountKrw: Long)
 }
 
 /** 시험이 tick 도중에 앞당길 수 있는 시계. */

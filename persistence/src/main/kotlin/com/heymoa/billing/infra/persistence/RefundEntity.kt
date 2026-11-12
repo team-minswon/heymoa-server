@@ -1,6 +1,5 @@
 package com.heymoa.billing.infra.persistence
 
-import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.RefundOrigin
@@ -40,7 +39,7 @@ class RefundEntity private constructor(
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false, updatable = false)
     val origin: RefundOrigin,
-    @Column(length = PaymentAttempt.MAX_IDEMPOTENCY_KEY_LENGTH, updatable = false)
+    @Column(length = Refund.MAX_IDEMPOTENCY_KEY_LENGTH, updatable = false)
     val idempotencyKey: String?,
     @Column(length = 100, nullable = false, updatable = false)
     val reasonCode: String,
@@ -72,10 +71,6 @@ class RefundEntity private constructor(
         protected set
 
     @Column
-    var mutationRetryDeadline: Instant? = null
-        protected set
-
-    @Column
     var nextAttemptAt: Instant? = null
         protected set
 
@@ -100,7 +95,6 @@ class RefundEntity private constructor(
         remoteTransactionKey = model.remoteTransactionKey
         claimGeneration = model.claimGeneration
         firstDispatchedAt = model.firstDispatchedAt
-        mutationRetryDeadline = model.mutationRetryDeadline
         nextAttemptAt = model.nextAttemptAt
         leaseUntil = model.leaseUntil
         completedAt = model.completedAt
@@ -124,7 +118,6 @@ class RefundEntity private constructor(
         remoteTransactionKey = remoteTransactionKey,
         claimGeneration = claimGeneration,
         firstDispatchedAt = firstDispatchedAt,
-        mutationRetryDeadline = mutationRetryDeadline,
         nextAttemptAt = nextAttemptAt,
         leaseUntil = leaseUntil,
         completedAt = completedAt,

@@ -24,7 +24,7 @@ class BillingTransitionTest :
             byteArrayOf(1), byteArrayOf(2), "v1", MethodStatus.ACTIVE, "BILLING_TEST_V1", now, null, now,
         )
 
-        fun attempt() = PaymentAttempt.prepare(cycle, method, 1, "order-1", "idem-1", "월 구독", 0, now)
+        fun attempt() = PaymentAttempt.prepare(cycle, method, 1, "order-1", "월 구독", 0, now)
 
         describe("승인 시도는") {
             it("효과 슬롯을 FAILED 만 비운다") {
@@ -58,17 +58,31 @@ class BillingTransitionTest :
                 a.status shouldBe AttemptStatus.UNKNOWN
             }
 
-            it("재전송해도 첫 전송 시각과 기한을 늘리지 않는다") {
+            it("승인 요청은 한 번만 기록하고 이미 보낸 시도는 다시 보내지 못한다") {
                 val a = attempt().apply { claim(now.plusSeconds(60)) }
-                a.recordDispatch(now, now.plusSeconds(1000))
-                a.recordDispatch(now.plusSeconds(500), now.plusSeconds(9000))
+                a.recordDispatch(now)
 
+                shouldThrow<IllegalStateException> { a.recordDispatch(now.plusSeconds(500)) }
                 a.firstDispatchedAt shouldBe now
-                a.mutationRetryDeadline shouldBe now.plusSeconds(1000)
+            }
+
+            it("보내지 못했음은 전송 기록을 지우고 처음 예정 시각 그대로 PENDING 으로 되돌린다") {
+                val a = attempt().apply {
+                    claim(now.plusSeconds(60))
+                    recordDispatch(now.plusSeconds(1))
+                }
+
+                a.returnUndispatched(now.plusSeconds(2))
+
+                a.status shouldBe AttemptStatus.PENDING
+                a.firstDispatchedAt shouldBe null
+                a.leaseUntil shouldBe null
+                a.nextAttemptAt shouldBe now
+                shouldThrow<IllegalStateException> { a.returnUndispatched(now) }
             }
 
             it("성공은 PROCESSING 에서만 확정한다") {
-                shouldThrow<IllegalStateException> { attempt().succeed("pay-1", now) }
+                shouldThrow<IllegalStateException> { attempt().succeed("pay-1", now, now) }
             }
         }
 

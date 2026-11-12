@@ -68,6 +68,8 @@ class ResolveChargeAttemptService(
         when (attempt.status) {
             AttemptStatus.UNKNOWN, AttemptStatus.PROCESSING -> {
                 val result = if (approved) {
+                    // shortcut: 운영자 명령이 PG 승인 시각을 받지 않아 확정 시각을 승인 시각으로 둔다. 그 날짜로 취소가 원 거래를 못
+                    // 찾으면 취소가 불명으로 남아 수동 확인으로 간다 — 명령이 승인 시각을 받게 되면 그 값으로 바꾼다
                     ChargeApproved(requireNotNull(command.pgTransactionKey), now, attempt.amountKrw)
                 } else {
                     ChargeDeclined(NOT_APPROVED_CODE)

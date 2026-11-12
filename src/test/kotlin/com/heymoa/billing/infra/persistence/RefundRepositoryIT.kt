@@ -62,7 +62,7 @@ class RefundRepositoryIT(
         val root = billing.root()
         val attempt = billing.attempt(billing.cycle(root), billing.method(root))
         val now = Instant.now()
-        return attempts.save(attempt.apply { claim(now.plusSeconds(60)) }.apply { succeed("pay-${id13()}", now) })
+        return attempts.save(attempt.apply { claim(now.plusSeconds(60)) }.apply { succeed("pay-${id13()}", now, now) })
     }
 
     private fun compensation(attempt: PaymentAttempt) =

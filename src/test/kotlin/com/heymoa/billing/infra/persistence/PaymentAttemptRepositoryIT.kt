@@ -152,9 +152,9 @@ class PaymentAttemptRepositoryIT(
             """
             INSERT INTO billing_payment_attempts
               (id, subscription_id, cycle_id, contract_id, provider, mode, merchant_id, payment_method_id, method_version,
-               attempt_number, order_id, idempotency_key, amount_krw, currency, order_name, status, charge_generation_snapshot,
+               attempt_number, order_id, amount_krw, currency, order_name, status, charge_generation_snapshot,
                claim_generation, next_attempt_at, requires_manual_review, created_at, updated_at)
-            VALUES (?, ?, ?, ?, 'FAKE', 'TEST', 'heymoa-fake', ?, 1, 1, ?, ?, 9900, 'KRW', '월 구독', 'PENDING', 0,
+            VALUES (?, ?, ?, ?, 'FAKE', 'TEST', 'heymoa-fake', ?, 1, 1, ?, 9900, 'KRW', '월 구독', 'PENDING', 0,
                     0, now(), false, now(), now())
             """.trimIndent(),
             id13(),
@@ -163,7 +163,6 @@ class PaymentAttemptRepositoryIT(
             contractId,
             methodId,
             "order-${id13()}",
-            "idem-${id13()}",
         )
     }
 }

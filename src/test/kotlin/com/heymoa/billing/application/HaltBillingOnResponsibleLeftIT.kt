@@ -207,7 +207,7 @@ class HaltBillingOnResponsibleLeftIT(
         assertThat(refund.amountKrw).isEqualTo(attempt.amountKrw)
         assertThat(pg.cancels).hasSize(1)
         assertThat(pg.cancelRequests.get()).isEqualTo(1)
-        assertThat(pg.sentCancels.single().paymentKey).isEqualTo(attempt.paymentKey)
+        assertThat(pg.sentCancels.single().orderId).isEqualTo(attempt.orderId)
         assertThat(requireNotNull(cycles.findById(attempt.cycleId)).status).isEqualTo(CycleStatus.REFUNDED)
         assertThat(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).status)
             .isEqualTo(SubscriptionStatus.FREE)

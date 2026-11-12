@@ -23,7 +23,11 @@ interface BillingProviderPort {
      */
     val merchantScope: ProviderScope? get() = null
 
-    /** 같은 키로 금전·발급 요청을 다시 보내도 되는 기간. 재전송 판정은 [MutationRetryPolicy.mayResend] 다. */
+    /**
+     * 같은 키로 **카드 발급** 요청을 다시 보내도 되는 기간. 재전송 판정은 [MutationRetryPolicy.mayResend] 다. 승인·취소는 쓰지 않는다 —
+     * 승인은 시도마다 한 번만 보내고 조회로만 확정하며, 전액 취소는 조회해서 아직이면 다시 보낸다(D04 1·4번). 발급이 「확인」으로 바뀌는
+     * 다음 묶음(2b)에서 지운다.
+     */
     fun retryPolicy(scope: ProviderScope): MutationRetryPolicy
 
     /**
@@ -34,13 +38,22 @@ interface BillingProviderPort {
 
     fun issueBillingKey(request: IssueBillingKeyRequest): IssueBillingKeyResult
 
+    /** 시도마다 한 번만 부른다. 같은 주문번호로 다시 보내지 않는다 — PG 에 멱등키가 없다(D04 1번). */
     fun charge(request: ChargeRequest): ChargeResult
 
-    /** [ChargeLookupResult.NotFound] 는 실패 확정이 아니다 — PG 가 아직 못 본 요청일 수 있다. */
+    /**
+     * 주문번호와 첫 전송 시각으로 찾는다. PG 의 날짜 꼴(시간대·자정 경계)로 바꾸는 것은 어댑터의 일이다.
+     * [ChargeLookupResult.NotFound] 는 실패 확정이 아니다 — PG 가 아직 못 본 요청일 수 있다.
+     */
     fun findCharge(request: FindChargeRequest): ChargeLookupResult
 
+    /**
+     * 전액 취소. 이미 취소된 주문이라는 거절을 받으면 거절로 닫지 말고 조회로 확정한다(취소돼 있으면 [CancelCompleted], 아니면
+     * [CancelUnknown]) — PG 에 따라 「이미 취소」와 「못 찾음」이 같은 응답이다.
+     */
     fun cancel(request: CancelRequest): CancelResult
 
+    /** [CancelLookupResult.NotFound] 는 「아직 취소가 아니다」이다. 부르는 쪽은 취소를 다시 보낸다(전액 취소는 두 번 환불되지 않는다). */
     fun findCancel(request: FindCancelRequest): CancelLookupResult
 
     /**
@@ -76,21 +89,27 @@ data class ChargeRequest(
     val orderId: String,
     val orderName: String,
     val amountKrw: Long,
-    val idempotencyKey: String,
 )
 
-data class FindChargeRequest(val scope: ProviderScope, val orderId: String, val paymentKey: String?)
+/** [dispatchedAt] 은 그 시도의 첫 전송 시각이다. 결제 키는 열쇠로 쓰지 않는다(PG 가 주문번호 + 날짜로 찾는다). */
+data class FindChargeRequest(val scope: ProviderScope, val orderId: String, val dispatchedAt: Instant)
 
+/** [approvedAt] 은 PG 가 알려 준 원 승인 시각이다. [reasonCode] 를 받지 않는 PG 도 있다. */
 data class CancelRequest(
     val scope: ProviderScope,
-    val paymentKey: String,
+    val orderId: String,
+    val approvedAt: Instant,
     val amountKrw: Long,
     val reasonCode: String,
-    val idempotencyKey: String?,
 )
 
 /** [amountKrw] 는 기대하는 취소 금액이다(전액 환불만 지원해 원 승인 금액과 같다). 조회도 [cancel] 과 같은 금액 검사를 한다. */
-data class FindCancelRequest(val scope: ProviderScope, val paymentKey: String, val amountKrw: Long)
+data class FindCancelRequest(
+    val scope: ProviderScope,
+    val orderId: String,
+    val approvedAt: Instant,
+    val amountKrw: Long,
+)
 
 /** 결과를 모르는 까닭. 로그·지표용이고 처리 분기는 모두 같다(조회로 복구). */
 enum class ProviderUnknownReason {
@@ -129,6 +148,13 @@ data class ChargeDeclined(val code: String) :
 data class ChargeUnknown(val reason: ProviderUnknownReason) :
     ChargeResult,
     ChargeLookupResult
+
+/**
+ * 승인 요청이 PG 의 승인 처리에 **닿지 않은 것이 확실하다**(연결 수립 실패, 승인 앞 단계의 실패). 승인 요청의 결과에만 있고 조회 결과에는
+ * 없다. 부르는 쪽은 전송 기록을 지우고 같은 시도를 다시 보낸다. 읽기 시간 초과·5xx·해석할 수 없는 응답처럼 닿았을 수 있는 것은
+ * [ChargeUnknown] 이다 — 여기로 가르면 이미 승인된 결제를 한 번 더 보낼 수 있다.
+ */
+data class ChargeNotSent(val reason: ProviderUnknownReason) : ChargeResult
 
 sealed interface CancelResult
 

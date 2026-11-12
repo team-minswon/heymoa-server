@@ -77,7 +77,6 @@ class RenewSubscriptionHandler(
                 method = method,
                 attemptNumber = 1,
                 orderId = newOrderId(),
-                idempotencyKey = newIdempotencyKey(),
                 orderName = properties.plan.orderName,
                 chargeGeneration = root.chargeGeneration,
                 runAt = now,

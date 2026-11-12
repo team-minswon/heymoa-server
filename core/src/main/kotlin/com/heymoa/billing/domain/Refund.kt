@@ -24,7 +24,6 @@ class Refund private constructor(
     remoteTransactionKey: String?,
     claimGeneration: Long,
     firstDispatchedAt: Instant?,
-    mutationRetryDeadline: Instant?,
     nextAttemptAt: Instant?,
     leaseUntil: Instant?,
     completedAt: Instant?,
@@ -39,8 +38,6 @@ class Refund private constructor(
     var claimGeneration: Long = claimGeneration
         private set
     var firstDispatchedAt: Instant? = firstDispatchedAt
-        private set
-    var mutationRetryDeadline: Instant? = mutationRetryDeadline
         private set
     var nextAttemptAt: Instant? = nextAttemptAt
         private set
@@ -71,12 +68,11 @@ class Refund private constructor(
         this.leaseUntil = leaseUntil
     }
 
-    /** 첫 취소 요청을 보내기 직전에 부른다. 재전송이면 처음 시각·기한을 그대로 둔다. */
-    fun recordDispatch(at: Instant, retryDeadline: Instant?) {
+    /** 취소 요청을 보내기 직전에 부른다. 조회해서 아직 취소가 아니라 다시 보내면 처음 시각을 그대로 둔다. */
+    fun recordDispatch(at: Instant) {
         check(status == RefundStatus.PROCESSING) { "집지 않은 환불을 보낼 수 없습니다: status=$status, refundId=$id" }
         if (firstDispatchedAt != null) return
         firstDispatchedAt = at
-        mutationRetryDeadline = retryDeadline
     }
 
     fun succeed(transactionKey: String, at: Instant) {
@@ -155,7 +151,6 @@ class Refund private constructor(
                 remoteTransactionKey = null,
                 claimGeneration = 0,
                 firstDispatchedAt = null,
-                mutationRetryDeadline = null,
                 nextAttemptAt = runAt,
                 leaseUntil = null,
                 completedAt = null,
@@ -193,7 +188,6 @@ class Refund private constructor(
                 remoteTransactionKey = null,
                 claimGeneration = 0,
                 firstDispatchedAt = null,
-                mutationRetryDeadline = null,
                 nextAttemptAt = runAt,
                 leaseUntil = null,
                 completedAt = null,
@@ -225,7 +219,6 @@ class Refund private constructor(
                 remoteTransactionKey = transactionKey,
                 claimGeneration = 0,
                 firstDispatchedAt = null,
-                mutationRetryDeadline = null,
                 nextAttemptAt = null,
                 leaseUntil = null,
                 completedAt = canceledAt,
@@ -237,6 +230,12 @@ class Refund private constructor(
 
         const val USER_REQUESTED = "USER_REQUESTED"
         const val EXTERNAL_CANCEL = "EXTERNAL_CANCEL"
+
+        /**
+         * DB `idempotency_key VARCHAR(300)` 과 같다. 취소 요청에는 싣지 않는다(PG 에 멱등키가 없다) — 운영자·보상 환불 행을 가리는 열로만
+         * 남아 있다.
+         */
+        const val MAX_IDEMPOTENCY_KEY_LENGTH = 300
 
         /** DB `reason_note VARCHAR(500)` 과 같다. 요청 DTO 가 같은 상한으로 먼저 거른다. */
         const val MAX_REASON_NOTE_LENGTH = 500
@@ -257,7 +256,6 @@ class Refund private constructor(
             remoteTransactionKey: String?,
             claimGeneration: Long,
             firstDispatchedAt: Instant?,
-            mutationRetryDeadline: Instant?,
             nextAttemptAt: Instant?,
             leaseUntil: Instant?,
             completedAt: Instant?,
@@ -267,7 +265,7 @@ class Refund private constructor(
         ): Refund = Refund(
             id, subscriptionId, contractId, paymentAttemptId, scope, amountKrw, origin, idempotencyKey, reasonCode,
             requestedByUserId, reasonNote, status, remoteTransactionKey, claimGeneration, firstDispatchedAt,
-            mutationRetryDeadline, nextAttemptAt, leaseUntil, completedAt, requiresManualReview, errorCode, createdAt,
+            nextAttemptAt, leaseUntil, completedAt, requiresManualReview, errorCode, createdAt,
         )
     }
 }

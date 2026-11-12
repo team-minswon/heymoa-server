@@ -58,8 +58,8 @@ class CompleteBillingSetupServiceIT(
         // 정상 경로로는 생기지 않는 모양(OPEN cycle 의 승인)을 만들어 닫기 전 검사를 본다. 확정 거절은 cycle 을 닫으므로 다시 연다
         jdbcTemplate.update("UPDATE billing_cycles SET status = 'OPEN' WHERE id = ?", old)
         jdbcTemplate.update(
-            "UPDATE billing_payment_attempts SET status = 'SUCCEEDED', payment_key = 'pay-x', completed_at = now() " +
-                "WHERE cycle_id = ?",
+            "UPDATE billing_payment_attempts SET status = 'SUCCEEDED', payment_key = 'pay-x', approved_at = now(), " +
+                "completed_at = now() WHERE cycle_id = ?",
             old,
         )
         val created = scenario.create(team)

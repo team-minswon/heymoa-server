@@ -80,13 +80,12 @@ class ApplyRemoteTransactionsHandler(
     }
 
     private fun applyApproval(claim: ApplyClaim, attempt: PaymentAttempt, clock: Clock) {
-        // 이미 승인으로 아는 시도는 묻지 않는다 — 결과 TX 가 잠근 뒤 같은 결제 키인지 다시 본다
-        val found = if (attempt.status == AttemptStatus.SUCCEEDED) {
+        // 이미 승인으로 아는 시도는 묻지 않는다 — 결과 TX 가 잠근 뒤 같은 결제 키인지 다시 본다. 보낸 적 없는 시도는 PG 에 없다
+        val dispatchedAt = attempt.firstDispatchedAt
+        val found = if (attempt.status == AttemptStatus.SUCCEEDED || dispatchedAt == null) {
             null
         } else {
-            registry.portFor(
-                attempt.scope,
-            ).findCharge(FindChargeRequest(attempt.scope, attempt.orderId, attempt.paymentKey))
+            registry.portFor(attempt.scope).findCharge(FindChargeRequest(attempt.scope, attempt.orderId, dispatchedAt))
         }
         val listed = claim.transaction.paymentKey
         finish(claim, clock) { _, now ->
@@ -112,12 +111,13 @@ class ApplyRemoteTransactionsHandler(
     }
 
     private fun applyCancel(claim: ApplyClaim, attempt: PaymentAttempt, clock: Clock) {
-        val paymentKey = attempt.paymentKey
+        val approvedAt = attempt.approvedAt
         // 승인 사실을 아직 모르면(같은 결제의 승인 행이 아직 적용 전) 취소를 확정할 수 없다. 묻지 않고 다시 본다
-        val found = if (attempt.status != AttemptStatus.SUCCEEDED || paymentKey == null) {
+        val found = if (attempt.status != AttemptStatus.SUCCEEDED || approvedAt == null) {
             null
         } else {
-            registry.portFor(attempt.scope).findCancel(FindCancelRequest(attempt.scope, paymentKey, attempt.amountKrw))
+            registry.portFor(attempt.scope)
+                .findCancel(FindCancelRequest(attempt.scope, attempt.orderId, approvedAt, attempt.amountKrw))
         }
         finish(claim, clock) { root, now ->
             when (found) {

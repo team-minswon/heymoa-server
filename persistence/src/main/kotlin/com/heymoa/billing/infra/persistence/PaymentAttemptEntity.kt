@@ -16,7 +16,7 @@ import jakarta.persistence.Table
 import java.time.Instant
 
 /**
- * 승인 시도의 JPA 매핑이다. 첫 전송 뒤 불변인 값(금액·orderId·수단 버전·customerKey·멱등키·scope)은 `updatable = false` 다 —
+ * 승인 시도의 JPA 매핑이다. 첫 전송 뒤 불변인 값(금액·orderId·수단 버전·customerKey·scope)은 `updatable = false` 다 —
  * DB CHECK 는 과거 값과 비교하지 못하므로 매핑이 덮어쓰기를 막는다.
  */
 @Entity
@@ -46,8 +46,6 @@ class PaymentAttemptEntity private constructor(
     val attemptNumber: Int,
     @Column(length = PaymentAttempt.MAX_ORDER_ID_LENGTH, nullable = false, updatable = false)
     val orderId: String,
-    @Column(length = PaymentAttempt.MAX_IDEMPOTENCY_KEY_LENGTH, nullable = false, updatable = false)
-    val idempotencyKey: String,
     @Column(nullable = false, updatable = false)
     val amountKrw: Long,
     @Column(length = 3, nullable = false, updatable = false)
@@ -71,6 +69,10 @@ class PaymentAttemptEntity private constructor(
     var paymentKey: String? = null
         protected set
 
+    @Column
+    var approvedAt: Instant? = null
+        protected set
+
     @Column(nullable = false)
     var claimGeneration: Long = 0
         protected set
@@ -81,10 +83,6 @@ class PaymentAttemptEntity private constructor(
 
     @Column
     var completedAt: Instant? = null
-        protected set
-
-    @Column
-    var mutationRetryDeadline: Instant? = null
         protected set
 
     @Column
@@ -106,10 +104,10 @@ class PaymentAttemptEntity private constructor(
     fun reflect(model: PaymentAttempt) {
         status = model.status
         paymentKey = model.paymentKey
+        approvedAt = model.approvedAt
         claimGeneration = model.claimGeneration
         firstDispatchedAt = model.firstDispatchedAt
         completedAt = model.completedAt
-        mutationRetryDeadline = model.mutationRetryDeadline
         nextAttemptAt = model.nextAttemptAt
         leaseUntil = model.leaseUntil
         requiresManualReview = model.requiresManualReview
@@ -127,17 +125,16 @@ class PaymentAttemptEntity private constructor(
         providerCustomerKey = providerCustomerKey,
         attemptNumber = attemptNumber,
         orderId = orderId,
-        idempotencyKey = idempotencyKey,
         amountKrw = amountKrw,
         currency = currency,
         orderName = orderName,
         chargeGenerationSnapshot = chargeGenerationSnapshot,
         status = status,
         paymentKey = paymentKey,
+        approvedAt = approvedAt,
         claimGeneration = claimGeneration,
         firstDispatchedAt = firstDispatchedAt,
         completedAt = completedAt,
-        mutationRetryDeadline = mutationRetryDeadline,
         nextAttemptAt = nextAttemptAt,
         leaseUntil = leaseUntil,
         requiresManualReview = requiresManualReview,
@@ -158,7 +155,6 @@ class PaymentAttemptEntity private constructor(
             providerCustomerKey = model.providerCustomerKey,
             attemptNumber = model.attemptNumber,
             orderId = model.orderId,
-            idempotencyKey = model.idempotencyKey,
             amountKrw = model.amountKrw,
             currency = model.currency,
             orderName = model.orderName,

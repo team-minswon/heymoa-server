@@ -210,7 +210,7 @@ class RequestOperatorRefundServiceIT(
 
         runBillingTickService(end + Duration.ofSeconds(2))
 
-        assertThat(pg.sentCancels.single().paymentKey).isEqualTo(purchase.paymentKey)
+        assertThat(pg.sentCancels.single().orderId).isEqualTo(purchase.orderId)
         assertThat(requireNotNull(cycles.findById(purchase.cycleId)).status).isEqualTo(CycleStatus.REFUNDED)
         assertThat(grants.findBySourcePaymentAttemptId(requireNotNull(purchase.id))?.status)
             .isEqualTo(GrantStatus.REVOKED)
