@@ -27,7 +27,7 @@ class RecordingUsageHandlerTest :
             handler.settle("S", 1_000)
             handler.prepare("W", java.time.Instant.EPOCH) shouldBe null
             handler.tracksUsage() shouldBe false
-            handler.hasUsage("S") shouldBe false
+            handler.usagePeriodIdOf("S") shouldBe null
 
             confirmVerified(usage, subscriptions, grants)
         }

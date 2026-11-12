@@ -33,15 +33,21 @@ class RecordingUsageCloseHandler(
     /** 닫힌 세션 하나. */
     fun close(session: TranscriptionSession) {
         val sessionId = requireNotNull(session.id) { "저장된 세션 ID가 없습니다." }
-        if (!recordingUsage.hasUsage(sessionId)) return
+        recordingUsage.usagePeriodIdOf(sessionId) ?: return
         settle(session, audioObjects.findAllBySessionId(sessionId))
     }
 
-    /** 지우기 직전의 노트. 세션 id 순(시작 순 ≈ 기간 순)으로 잠가 여러 기간에 걸친 노트끼리 잠금 순서가 엇갈리지 않는다. */
+    /**
+     * 지우기 직전의 노트. 정산은 세션마다 그 세션의 기간 잔고 행을 먼저 잠그므로 **기간 잔고 id 순(같은 기간 안에서는 세션 id 순)** 으로
+     * 정산한다. 세션 id 순은 기간 순이 아니다 — 같은 달에 Free → Pro → (환불) → Free 로 바뀐 공간에서는 노트 A 가 [Free, Pro], 노트 B 가
+     * [Pro, Free] 순이 되어 두 삭제가 잔고 행을 반대 순서로 잠가 교착할 수 있었다.
+     */
     override fun deleteReferences(noteId: String, projectId: String, requestedBy: String) {
         if (!recordingUsage.tracksUsage()) return
-        val tracked = sessions.findAllByNoteIdOrderByStartedAt(noteId).sortedBy { it.id }
-            .filter { recordingUsage.hasUsage(requireNotNull(it.id)) }
+        val tracked = sessions.findAllByNoteIdOrderByStartedAt(noteId)
+            .mapNotNull { session -> recordingUsage.usagePeriodIdOf(requireNotNull(session.id))?.let { it to session } }
+            .sortedWith(compareBy({ it.first }, { it.second.id }))
+            .map { it.second }
         if (tracked.isEmpty()) return
         val objectsBySession = audioObjects.findAllByNoteIdOrderByCapture(noteId).groupBy { it.transcriptionSessionId }
         tracked.forEach { session -> settle(session, objectsBySession[session.id].orEmpty()) }

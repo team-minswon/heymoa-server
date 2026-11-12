@@ -13,8 +13,9 @@ data class RecordingUsageTarget(
 /**
  * 전사가 녹음 사용량을 열고 정산하는 자리(APP-1562). 전사(높은 층)가 billing(낮은 층)을 부른다. 구현은 [RecordingUsageHandler] 하나다.
  *
- * 집행 대상(`billing.enforced-workspace-ids`)이 아닌 공간은 행을 만들지 않고 녹음 동작이 바뀌지 않는다. 정본은 봉인 때의 `audio_samples` 이고,
- * 정산은 절댓값을 받아 늘어난 만큼만 더하므로 같은 값 재호출·재봉인·낡은 호출이 이중 차감을 만들지 않는다. 봉인 경로의 epoch 검사 뒤에서만 부른다.
+ * 집행 대상(`billing.enforced-workspace-ids`)이 아닌 공간은 행을 만들지 않고 녹음 동작이 바뀌지 않는다. 센 길이는 봉인값(`audio_samples`)과
+ * 저장된 오디오 행을 다시 잰 값 중 큰 쪽이고, 정산은 절댓값을 받아 늘어난 만큼만 더하므로 같은 값 재호출·재봉인·낡은 호출이 이중 차감을 만들지
+ * 않는다. 부르는 곳은 봉인(epoch 검사 뒤)·닫힌 세션의 재봉인·시간 초과 정산·세션 닫힘·노트 삭제 직전이고, 모두 노트 → 세션 잠금 아래다.
  */
 interface RecordingUsagePort {
     /**
@@ -32,7 +33,7 @@ interface RecordingUsagePort {
 
     /**
      * 새 세션을 만드는 트랜잭션 안에서 사용 기록 행을 연다. 제공량이 있는 기간(FREE)에서 봉인된 사용이 이미 제공량 이상이면
-     * `RecordingQuotaExceededException` 이다(세션도 롤백된다). 수량을 잡지 않고 잔고 행도 잠그지 않는다 — 한도 직전의 동시 시작은 모두 통과한다.
+     * `RecordingQuotaExceededException` 이다(세션도 롤백된다). 수량을 잡지 않고 잔고 행도 잠그지 않는다 — 잔여가 남은 동안의 시작은 진행 중인 녹음이 있어도 모두 통과한다.
      */
     fun open(sessionId: String, target: RecordingUsageTarget)
 
@@ -46,8 +47,9 @@ interface RecordingUsagePort {
     fun tracksUsage(): Boolean
 
     /**
-     * 이 세션의 사용 기록 행이 있는지. 목록이 비면 조회 없이 false 다. 지금 집행 대상인지는 보지 않는다 — 집행 목록에서 뺀 공간의 녹음도
-     * [settle] 처럼 실제 길이를 센다.
+     * 이 세션의 사용 기록 행이 가리키는 기간 잔고 id, 행이 없으면 null. 목록이 비면 조회 없이 null 이다. 지금 집행 대상인지는 보지
+     * 않는다 — 집행 목록에서 뺀 공간의 녹음도 [settle] 처럼 실제 길이를 센다. 여러 세션을 한 트랜잭션에서 정산하는 쪽은 이 id 순으로
+     * 정산해 잔고 행을 같은 순서로 잠근다.
      */
-    fun hasUsage(sessionId: String): Boolean
+    fun usagePeriodIdOf(sessionId: String): String?
 }

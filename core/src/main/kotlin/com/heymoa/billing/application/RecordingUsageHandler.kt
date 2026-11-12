@@ -104,8 +104,8 @@ class RecordingUsageHandler(
 
     override fun tracksUsage(): Boolean = properties.enforcedWorkspaceIds.isNotEmpty()
 
-    override fun hasUsage(sessionId: String): Boolean =
-        tracksUsage() && usage.findUsagePeriodIdOfSession(sessionId) != null
+    override fun usagePeriodIdOf(sessionId: String): String? =
+        if (tracksUsage()) usage.findUsagePeriodIdOfSession(sessionId) else null
 
     /** 결제 명령과 같은 잠금(workspace → root)으로 root 를 연다. 구매 시작과 겹쳐도 workspace 잠금이 한 줄로 세운다. */
     private fun openRoot(workspaceId: String): Subscription =
