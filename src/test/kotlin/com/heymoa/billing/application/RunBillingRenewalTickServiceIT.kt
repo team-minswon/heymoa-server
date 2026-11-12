@@ -417,6 +417,8 @@ class RunBillingRenewalTickServiceIT(
         val subscriptionId = requireNotNull(root.id)
         val end = requireNotNull(root.currentPeriod).end
         pg.nextCharge(ScriptedBillingProvider.Charge.LOSE_RESPONSE)
+        // PG 도 같은 날 승인한다 — 조회는 전송 날짜로 찾는다
+        pg.clock = shiftedTo(end + TICK)
         runBillingRenewalTickService(end)
         runBillingTickService(end + TICK)
         assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.ACTIVE)

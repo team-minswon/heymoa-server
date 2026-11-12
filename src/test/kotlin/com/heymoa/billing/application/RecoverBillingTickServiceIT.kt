@@ -1,10 +1,14 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.application.dto.RequestOperatorRefundCommand
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.BillingAnchor
 import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.billing.BillingOperators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
@@ -16,8 +20,11 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -29,6 +36,8 @@ class RecoverBillingTickServiceIT(
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
     private val enforced: EnforcedBillingWorkspaces,
+    private val requestOperatorRefund: RequestOperatorRefundService,
+    private val operators: BillingOperators,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @BeforeEach
@@ -60,6 +69,41 @@ class RecoverBillingTickServiceIT(
         assertThat(count("billing_entitlement_grants")).isEqualTo(1)
         assertThat(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).status)
             .isEqualTo(SubscriptionStatus.ACTIVE)
+    }
+
+    /**
+     * V04 27번. 자정(BillingAnchor.SEOUL) 직전에 보낸 승인이 PG 에서 자정을 넘겨 승인되고 응답을 잃었다. 조회는 전송 날짜와 그 다음 날을 보고 찾고, PG 가
+     * 알려 준 승인 시각(다음 날)을 남긴다. 뒤의 전액 취소는 그 승인 날짜로 원 거래를 찾아야 끝난다 — 전송 날짜로 찾으면 PG 가 거래를 모른다.
+     */
+    @Test
+    fun `자정 직전에 보낸 승인이 다음 날 승인되면 조회가 다음 날짜로 찾고 환불도 그 승인 날짜로 취소한다`() {
+        val team = scenario.team()
+        val midnight = LocalDate.now(BillingAnchor.SEOUL).plusDays(1).atStartOfDay(BillingAnchor.SEOUL).toInstant()
+        val sentAt = midnight - Duration.ofSeconds(1)
+        val approvedAt = midnight + Duration.ofSeconds(1)
+        pg.clock = Clock.fixed(approvedAt, ZoneOffset.UTC)
+        pg.nextCharge(Charge.LOSE_RESPONSE)
+        scenario.completed(team)
+
+        runBillingTickService(sentAt)
+        recoverBillingTickService(sentAt + Duration.ofMinutes(5))
+
+        val settled = onlyAttempt()
+        assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(settled.approvedAt).isEqualTo(approvedAt)
+        assertThat(pg.sentFinds.map { it.dispatchedAt.atZone(BillingAnchor.SEOUL).toLocalDate() })
+            .containsOnly(sentAt.atZone(BillingAnchor.SEOUL).toLocalDate())
+
+        operators.allow(team.adminId)
+        requestOperatorRefund(
+            RequestOperatorRefundCommand(team.adminId, requireNotNull(settled.id), "문의 환불", "refund-1"),
+        )
+        runBillingTickService(Instant.now() + Duration.ofSeconds(1))
+
+        assertThat(pg.sentCancels.single().approvedAt).isEqualTo(approvedAt)
+        assertThat(jdbcTemplate.queryForObject("SELECT status FROM billing_refunds", String::class.java))
+            .isEqualTo(RefundStatus.SUCCEEDED.name)
+        assertThat(pg.cancels).hasSize(1)
     }
 
     @Test

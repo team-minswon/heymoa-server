@@ -24,6 +24,7 @@ import com.heymoa.billing.application.RegistrationLookupResult
 import com.heymoa.billing.application.RegistrationStart
 import com.heymoa.billing.application.StartRegistrationRequest
 import com.heymoa.billing.application.VerifyRegistrationRequest
+import com.heymoa.billing.domain.BillingAnchor
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.SecretText
@@ -38,6 +39,7 @@ import org.springframework.context.annotation.Primary
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
@@ -114,6 +116,13 @@ class ScriptedBillingProvider : BillingProviderPort {
     /** 이 대역이 선언하는 상점. 새 contract 의 scope 가 여기서 나온다. null 이면 어댑터가 없는 것과 같다. */
     @Volatile
     override var merchantScope: ProviderScope? = SCOPE
+
+    /**
+     * PG 의 시계. 승인·취소 시각을 여기서 찍고, 결제일자(KST 날짜)는 이 시각의 날짜다 — 늦게 승인돼 전송 날짜와 승인 날짜가 다른 경우를
+     * 시험이 이 시계로 만든다.
+     */
+    @Volatile
+    var clock: Clock = Clock.systemUTC()
 
     /** 이 대역이 선언하는 시험 결제 안내(모드로 추론하지 않는다). */
     @Volatile
@@ -218,6 +227,7 @@ class ScriptedBillingProvider : BillingProviderPort {
     fun reset() {
         notice = TestPaymentNotice.SIMULATED_NO_CHARGE
         merchantScope = SCOPE
+        clock = Clock.systemUTC()
         issueRequests.set(0)
         sentVerifies.clear()
         goneKeys.clear()
@@ -323,7 +333,13 @@ class ScriptedBillingProvider : BillingProviderPort {
         findRequests.incrementAndGet()
         sentFinds += request
         onFindCharge()
-        if (lookupVisible) approvals.entries.firstOrNull { it.key.orderId == request.orderId }?.let { return it.value }
+        // 실제 어댑터처럼 주문번호 + 결제일자로 찾는다. 응답을 못 받은 승인의 날짜를 모르니 전송 날짜와 그 다음 날을 본다(자정 경계)
+        val sentOn = payDateOf(request.dispatchedAt)
+        if (lookupVisible) {
+            approvals.entries.firstOrNull {
+                it.key.orderId == request.orderId && payDateOf(it.value.approvedAt) in setOf(sentOn, sentOn.plusDays(1))
+            }?.let { return it.value }
+        }
         return if (chargeByOrder[request.orderId] in setOf(Charge.DECLINE, Charge.UNKNOWN_THEN_DECLINED)) {
             ChargeDeclined("REJECT_CARD_PAYMENT")
         } else {
@@ -336,6 +352,12 @@ class ScriptedBillingProvider : BillingProviderPort {
         if (foreign("cancel", request.scope)) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         cancelRequests.incrementAndGet()
         sentCancels += request
+        // 원 승인의 결제일자가 다르면 PG 는 그 거래를 못 찾는다. 페이플은 「못 찾음」과 「이미 취소」가 같은 코드라 어댑터가 조회로 확정하고, 못 찾으면 불명이다
+        if (approvalOn(request.orderId, request.approvedAt) ==
+            null
+        ) {
+            return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        }
         val existing = cancels.entries.firstOrNull { it.key.orderId == request.orderId }
         if (existing != null) {
             // 이미 취소된 주문. 어댑터 계약대로 거절로 닫지 않고 조회로 확정한다
@@ -367,7 +389,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         sentFindCancels += request
         val visible = cancelLookupVisible
         onFindCancel()
-        if (!visible) return CancelLookupResult.NotFound
+        if (!visible || approvalOn(request.orderId, request.approvedAt) == null) return CancelLookupResult.NotFound
         val found = cancels.entries.firstOrNull { it.key.orderId == request.orderId }
             ?: return CancelLookupResult.NotFound
         // 실제 어댑터처럼 금액이 기대와 다른 취소는 완료로 확정하지 않는다
@@ -403,13 +425,18 @@ class ScriptedBillingProvider : BillingProviderPort {
 
     private fun cancelEffect(request: CancelRequest): CancelCompleted =
         cancels.computeIfAbsent(CancelEffect(request.orderId, request.amountKrw)) {
-            CancelCompleted("tx-" + UUID.randomUUID(), Instant.now())
+            CancelCompleted("tx-" + UUID.randomUUID(), clock.instant())
         }
 
     private fun effect(request: ChargeRequest): ChargeApproved =
         approvals.computeIfAbsent(Effect(request.orderId, request.amountKrw)) {
-            ChargeApproved("pay-" + UUID.randomUUID(), Instant.now(), request.amountKrw)
+            ChargeApproved("pay-" + UUID.randomUUID(), clock.instant(), request.amountKrw)
         }
+
+    /** [approvedAt] 의 결제일자(KST)에 승인된 그 주문. 취소·취소 조회의 열쇠다. */
+    private fun approvalOn(orderId: String, approvedAt: Instant): ChargeApproved? = approvals.entries.firstOrNull {
+        it.key.orderId == orderId && payDateOf(it.value.approvedAt) == payDateOf(approvedAt)
+    }?.value
 
     private fun outsideTransaction(call: String) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) return
@@ -428,6 +455,8 @@ class ScriptedBillingProvider : BillingProviderPort {
     data class Effect(val orderId: String, val amountKrw: Long)
 
     companion object {
+        fun payDateOf(at: Instant): LocalDate = LocalDate.ofInstant(at, BillingAnchor.SEOUL)
+
         /** 설정의 어떤 기본값과도 다른 상점 id — contract 가 설정이 아니라 어댑터의 상점을 쓰는지 드러난다. */
         val SCOPE = ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "scripted-mid")
     }
