@@ -8,6 +8,7 @@ import com.heymoa.billing.application.CancelUnknown
 import com.heymoa.billing.application.ChargeApproved
 import com.heymoa.billing.application.ChargeDeclined
 import com.heymoa.billing.application.ChargeLookupResult
+import com.heymoa.billing.application.ChargeNotSent
 import com.heymoa.billing.application.ChargeRequest
 import com.heymoa.billing.application.ChargeUnknown
 import com.heymoa.billing.application.DeleteBillingKeyRequest
@@ -75,9 +76,28 @@ class FakePgBillingProviderIT {
         assertThat(request.path).isEqualTo("/v1/billing/bk_secret")
         assertThat(request.getHeader("Authorization"))
             .isEqualTo("Basic " + Base64.getEncoder().encodeToString("test_sk_fake_a:".toByteArray()))
-        assertThat(request.getHeader("Idempotency-Key")).isEqualTo("idem-1")
+        // 승인에는 멱등키가 없다(시도마다 한 번만 보낸다)
+        assertThat(request.getHeader("Idempotency-Key")).isNull()
         assertThat(request.body.readUtf8())
             .isEqualTo("""{"customerKey":"cus_1","amount":9900,"orderId":"order-1","orderName":"월 구독"}""")
+    }
+
+    @Test
+    fun `연결을 맺지 못한 승인은 보내지 못했음이고 조회·취소는 결과 불명이다`() {
+        val closed = MockWebServer().apply { start() }
+        val baseUrl = closed.url("/").toString().trimEnd('/')
+        closed.shutdown()
+        val refused = FakePgBillingProvider(
+            RestClient.builder(),
+            FakePgProperties(baseUrl = baseUrl, secretKey = "test_sk_fake_a"),
+            BillingProperties(),
+            "https://api.heymoa.test",
+            OutboundCallMetrics(SimpleMeterRegistry()),
+        )
+
+        assertThat(refused.charge(charge())).isEqualTo(ChargeNotSent(ProviderUnknownReason.CONNECTION))
+        assertThat(refused.findCharge(find())).isEqualTo(ChargeUnknown(ProviderUnknownReason.CONNECTION))
+        assertThat(refused.cancel(cancel())).isEqualTo(CancelUnknown(ProviderUnknownReason.CONNECTION))
     }
 
     @Test
@@ -166,20 +186,16 @@ class FakePgBillingProviderIT {
     }
 
     @Test
-    fun `멱등 처리 중 409 와 해석할 수 없는 본문은 Unknown 이다`() {
-        server.enqueue(json(409, """{"code":"IDEMPOTENT_REQUEST_PROCESSING"}"""))
+    fun `해석할 수 없는 본문은 Unknown 이다`() {
         server.enqueue(json(200, "<html>ok</html>"))
 
-        assertThat(provider.charge(charge())).isEqualTo(ChargeUnknown(ProviderUnknownReason.SERVER_ERROR))
         assertThat(provider.charge(charge())).isEqualTo(ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE))
     }
 
     @Test
-    fun `요청이 달라졌다는 응답은 성공도 거절도 아닌 Unknown 이다`() {
-        server.enqueue(json(422, """{"code":"IDEMPOTENT_REQUEST_BODY_MISMATCH"}"""))
+    fun `같은 주문번호의 중복 거절은 원 거래의 성패를 모르니 거절이 아닌 Unknown 이다`() {
         server.enqueue(json(409, """{"code":"DUPLICATED_ORDER_ID"}"""))
 
-        assertThat(provider.charge(charge())).isEqualTo(ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE))
         assertThat(provider.charge(charge())).isEqualTo(ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE))
     }
 
@@ -193,16 +209,38 @@ class FakePgBillingProviderIT {
     }
 
     @Test
-    fun `조회 404 는 NotFound 이고 200 은 DONE 과 CANCELED 모두 승인으로 매핑한다`() {
+    fun `조회는 전송 시각의 KST 날짜를 먼저 보고 못 찾으면 다음 날을 본다`() {
         server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
         server.enqueue(json(200, PAYMENT_DONE))
-        server.enqueue(json(200, PAYMENT_DONE.replace("DONE", "CANCELED")))
-        val find = FindChargeRequest(scope, "order-1", null)
 
-        assertThat(provider.findCharge(find)).isEqualTo(ChargeLookupResult.NotFound)
-        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/orders/order-1")
-        assertThat(provider.findCharge(find)).isInstanceOf(ChargeApproved::class.java)
-        assertThat(provider.findCharge(find)).isInstanceOf(ChargeApproved::class.java)
+        assertThat(provider.findCharge(find())).isInstanceOf(ChargeApproved::class.java)
+        // 2026-11-11T14:59:59Z 는 KST 11일 23:59:59 — 자정 경계라 다음 날로 잡혔을 수 있다
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/orders/order-1?payDate=20261111")
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/orders/order-1?payDate=20261112")
+    }
+
+    @Test
+    fun `조회는 첫 날짜에서 찾으면 다음 날을 보지 않고 200 은 DONE 과 CANCELED 모두 승인이다`() {
+        server.enqueue(json(200, PAYMENT_DONE))
+        server.enqueue(json(200, PAYMENT_DONE.replace("DONE", "CANCELED")))
+
+        assertThat(provider.findCharge(find())).isInstanceOf(ChargeApproved::class.java)
+        assertThat(provider.findCharge(find())).isInstanceOf(ChargeApproved::class.java)
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `두 날짜 모두 못 찾으면 NotFound 이고 한 날짜라도 불명이면 Unknown 이다`() {
+        server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
+        server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
+        server.enqueue(json(500, """{"code":"FAKE_PG_FAULT"}"""))
+        server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
+        server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
+        server.enqueue(json(500, """{"code":"FAKE_PG_FAULT"}"""))
+
+        assertThat(provider.findCharge(find())).isEqualTo(ChargeLookupResult.NotFound)
+        assertThat(provider.findCharge(find())).isEqualTo(ChargeUnknown(ProviderUnknownReason.SERVER_ERROR))
+        assertThat(provider.findCharge(find())).isEqualTo(ChargeUnknown(ProviderUnknownReason.SERVER_ERROR))
     }
 
     @Test
@@ -243,31 +281,39 @@ class FakePgBillingProviderIT {
         val result = provider.cancel(cancel())
 
         assertThat(result).isEqualTo(CancelCompleted("txn_1", Instant.parse("2026-11-02T00:00:00.000Z")))
+        // 주문번호 + 원 승인 시각의 KST 날짜 + 금액. 멱등키는 없다
         val request = server.takeRequest()
-        assertThat(request.path).isEqualTo("/v1/payments/pay_1/cancel")
-        assertThat(request.getHeader("Idempotency-Key")).isEqualTo("idem-cancel")
-        assertThat(request.body.readUtf8()).isEqualTo("""{"cancelReason":"USER_REQUEST","cancelAmount":9900}""")
+        assertThat(request.path).isEqualTo("/v1/payments/orders/order-1/cancel")
+        assertThat(request.getHeader("Idempotency-Key")).isNull()
+        assertThat(request.body.readUtf8())
+            .isEqualTo("""{"payDate":"20261101","cancelAmount":9900,"cancelReason":"USER_REQUEST"}""")
     }
 
     @Test
-    fun `이미 취소된 결제는 조회로 취소가 확인될 때만 성공이다`() {
-        server.enqueue(json(409, """{"code":"ALREADY_CANCELED_PAYMENT"}"""))
+    fun `이미 취소이거나 못 찾음 거절은 거절로 닫지 않고 조회로 취소가 확인될 때만 성공이다`() {
+        server.enqueue(json(409, """{"code":"CANCEL_UNAVAILABLE"}"""))
         server.enqueue(json(200, PAYMENT_DONE.replace("DONE", "CANCELED").replace("\"cancels\":[]", CANCELS)))
-        server.enqueue(json(409, """{"code":"ALREADY_CANCELED_PAYMENT"}"""))
-        server.enqueue(json(500, "{}"))
+        server.enqueue(json(409, """{"code":"CANCEL_UNAVAILABLE"}"""))
+        server.enqueue(json(200, PAYMENT_DONE))
+        server.enqueue(json(409, """{"code":"CANCEL_UNAVAILABLE"}"""))
+        server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
 
         assertThat(provider.cancel(cancel())).isInstanceOf(CancelCompleted::class.java)
         assertThat(provider.cancel(cancel())).isInstanceOf(CancelUnknown::class.java)
+        assertThat(provider.cancel(cancel())).isInstanceOf(CancelUnknown::class.java)
+        server.takeRequest()
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/orders/order-1?payDate=20261101")
     }
 
     @Test
-    fun `취소 조회는 취소 전이면 NotFound 이다`() {
+    fun `취소 조회는 취소 전이거나 그 날짜에 없으면 NotFound 이다`() {
         server.enqueue(json(200, PAYMENT_DONE))
         server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
-        val find = FindCancelRequest(scope, "pay_1", 9_900)
+        val find = FindCancelRequest(scope, "order-1", APPROVED_AT, 9_900)
 
         assertThat(provider.findCancel(find)).isEqualTo(CancelLookupResult.NotFound)
         assertThat(provider.findCancel(find)).isEqualTo(CancelLookupResult.NotFound)
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/orders/order-1?payDate=20261101")
     }
 
     @Test
@@ -280,25 +326,12 @@ class FakePgBillingProviderIT {
         )
 
         assertThat(
-            provider.findCancel(FindCancelRequest(scope, "pay_1", 9_900)),
+            provider.findCancel(FindCancelRequest(scope, "order-1", APPROVED_AT, 9_900)),
         ).isInstanceOf(CancelUnknown::class.java)
     }
 
     @Test
-    fun `같은 attempt 로 두 번 부르면 멱등키가 같다`() {
-        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
-        server.enqueue(json(200, PAYMENT_DONE))
-        val request = charge()
-
-        provider.charge(request)
-        provider.charge(request)
-
-        assertThat(server.takeRequest().getHeader("Idempotency-Key")).isEqualTo("idem-1")
-        assertThat(server.takeRequest().getHeader("Idempotency-Key")).isEqualTo("idem-1")
-    }
-
-    @Test
-    fun `재전송 기간은 설정값을 그대로 돌려준다`() {
+    fun `카드 발급의 재전송 기간은 설정값을 그대로 돌려준다`() {
         assertThat(provider.retryPolicy(scope).window).isEqualTo(Duration.ofDays(14))
     }
 
@@ -320,11 +353,11 @@ class FakePgBillingProviderIT {
         ).isInstanceOf(IssueBillingKeyResult.Unknown::class.java)
         assertThat(provider.charge(charge().copy(scope = other))).isInstanceOf(ChargeUnknown::class.java)
         assertThat(
-            provider.findCharge(FindChargeRequest(other, "order-1", null)),
+            provider.findCharge(find().copy(scope = other)),
         ).isInstanceOf(ChargeUnknown::class.java)
         assertThat(provider.cancel(cancel().copy(scope = other))).isInstanceOf(CancelUnknown::class.java)
         assertThat(
-            provider.findCancel(FindCancelRequest(other, "pay_1", 9_900)),
+            provider.findCancel(FindCancelRequest(other, "order-1", APPROVED_AT, 9_900)),
         ).isInstanceOf(CancelUnknown::class.java)
         assertThat(server.requestCount).isZero()
     }
@@ -367,16 +400,19 @@ class FakePgBillingProviderIT {
         }.hasMessageContaining("prod")
     }
 
-    private fun charge() = ChargeRequest(scope, SecretText("bk_secret"), "cus_1", "order-1", "월 구독", 9_900, "idem-1")
+    private fun charge() = ChargeRequest(scope, SecretText("bk_secret"), "cus_1", "order-1", "월 구독", 9_900)
+
+    private fun find() = FindChargeRequest(scope, "order-1", Instant.parse("2026-11-11T14:59:59Z"))
 
     private fun issue() = IssueBillingKeyRequest(scope, "cus_1", SecretText("fake-auth-approve-1"), "idem-issue")
 
-    private fun cancel() = CancelRequest(scope, "pay_1", 9_900, "USER_REQUEST", "idem-cancel")
+    private fun cancel() = CancelRequest(scope, "order-1", APPROVED_AT, 9_900, "USER_REQUEST")
 
     private fun json(status: Int, body: String) =
         MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
 
     private companion object {
+        val APPROVED_AT: Instant = Instant.parse("2026-11-01T00:00:00.123Z")
         const val PAYMENT_DONE =
             """{"paymentKey":"pay_1","orderId":"order-1","status":"DONE","totalAmount":9900,""" +
                 """"approvedAt":"2026-11-01T00:00:00.123Z","currency":"KRW","cancels":[]}"""

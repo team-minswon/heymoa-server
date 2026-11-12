@@ -10,6 +10,7 @@ import com.heymoa.billing.application.CancelUnknown
 import com.heymoa.billing.application.ChargeApproved
 import com.heymoa.billing.application.ChargeDeclined
 import com.heymoa.billing.application.ChargeLookupResult
+import com.heymoa.billing.application.ChargeNotSent
 import com.heymoa.billing.application.ChargeRequest
 import com.heymoa.billing.application.ChargeResult
 import com.heymoa.billing.application.ChargeUnknown
@@ -50,16 +51,23 @@ import org.springframework.web.util.UriComponentsBuilder
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * 독립 프로세스 fake PG 에 HTTP 로 붙는 [BillingProviderPort] 어댑터(APP-1557).
  *
  * **분류가 전부다.** 2xx + 요청과 맞는 본문만 확정 성공, PG 가 명시한 업무 거절(카드 거절·발급 거절)만 확정 거절, 조회 404 는 NotFound 이고
- * 그 밖의 모든 것(연결 실패·타임아웃·응답 도중 종료·5xx·409 처리 중·해석 불가·요청과 다른 성공 응답)은 Unknown 이다. 예외는 밖으로 던지지
- * 않는다. 멱등키는 포트가 준 것을 그대로 보낸다 — 여기서 새로 만들면 재전송이 새 요청이 된다.
+ * 그 밖의 모든 것(타임아웃·응답 도중 종료·5xx·409 처리 중·해석 불가·요청과 다른 성공 응답)은 Unknown 이다. 승인의 연결 수립 실패만
+ * [ChargeNotSent] 다(요청이 나가지 않았다). 예외는 밖으로 던지지 않는다.
+ *
+ * fake 서버는 페이플처럼 군다(D04): 승인·취소에 멱등키가 없고, 조회·취소는 주문번호 + 결제일자(KST)로 찾는다. 멱등키는 카드 발급에만 싣는다
+ * — 포트가 준 것을 그대로 보낸다(여기서 새로 만들면 재전송이 새 요청이 된다). 발급은 다음 묶음(2b)에서 바뀐다.
  *
  * 로그에는 orderId·상태 코드·분류 결과만 남긴다(시크릿·authKey·billingKey·응답 본문 금지). 외부 호출 경계 로그는 [BillingPgHttpLog] 가
  * 경로 템플릿으로 남긴다.
@@ -184,22 +192,25 @@ class FakePgBillingProvider(
             put("orderId", request.orderId)
             put("orderName", request.orderName)
         }
-        return exec(
-            "charge",
-            request.orderId,
-            HttpMethod.POST,
-            "/v1/billing/{billingKey}",
-            body,
-            request.idempotencyKey,
-            ::ChargeUnknown,
-            request.billingKey.reveal(),
-        ) { http ->
+        val outcome = send(HttpMethod.POST, "/v1/billing/{billingKey}", body, null, request.billingKey.reveal())
+        if (outcome is Failed && outcome.notSent) {
+            log.info(
+                "fake PG 응답 분류 완료: op={}, orderId={}, status={}, result={}",
+                "charge",
+                request.orderId,
+                null,
+                "ChargeNotSent",
+            )
+            return ChargeNotSent(outcome.reason)
+        }
+        return classify("charge", request.orderId, outcome, ::ChargeUnknown) { http ->
             val json = http.json
             when {
                 http.status == 200 && json.text("orderId") == request.orderId &&
                     json.text("status") == "DONE" && json.long("totalAmount") == request.amountKrw ->
                     approved(json)
 
+                // 같은 주문번호의 두 번째 승인(DUPLICATED_ORDER_ID)은 원 결과를 주지 않는다. 원 거래의 성패를 모르니 Unknown 이다
                 http.code != null && CHARGE_DECLINES[http.code] == http.status -> ChargeDeclined(http.code!!)
 
                 else -> null
@@ -207,53 +218,67 @@ class FakePgBillingProvider(
         }
     }
 
-    override fun findCharge(request: FindChargeRequest): ChargeLookupResult =
-        if (foreign("findCharge", request.scope)) {
-            ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
-        } else {
-            exec(
-                "findCharge",
-                request.orderId,
-                HttpMethod.GET,
-                "/v1/payments/orders/{orderId}",
-                null,
-                null,
-                ::ChargeUnknown,
-                request.orderId,
-            ) { http ->
-                val json = http.json
-                when {
-                    http.status == 404 && http.code == NOT_FOUND_PAYMENT -> ChargeLookupResult.NotFound
+    /**
+     * 주문번호 + 날짜(KST)로 찾는다. 응답을 못 받은 승인은 PG 가 어느 날짜로 잡았는지 모르니 전송 시각의 날짜와 그 다음 날을 차례로 본다
+     * (자정 경계). 두 날짜 중 하나라도 확정 사실이면 그것이고, 둘 다 못 찾으면 NotFound, 못 찾음과 불명이 섞이면 불명이다.
+     */
+    override fun findCharge(request: FindChargeRequest): ChargeLookupResult {
+        if (foreign("findCharge", request.scope)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        val sentOn = LocalDate.ofInstant(request.dispatchedAt, KST)
+        val first = findChargeOn(request.orderId, sentOn)
+        if (first is ChargeApproved || first is ChargeDeclined) return first
+        val second = findChargeOn(request.orderId, sentOn.plusDays(1))
+        if (second is ChargeApproved || second is ChargeDeclined) return second
+        return if (first is ChargeUnknown) first else second
+    }
 
-                    // 승인된 뒤 취소돼도 승인 사실은 그대로다. 취소는 findCancel 의 몫이다
-                    http.status == 200 && json.text("orderId") == request.orderId &&
-                        json.text("status") in APPROVED_STATUSES -> approved(json)
+    private fun findChargeOn(orderId: String, payDate: LocalDate): ChargeLookupResult = exec(
+        "findCharge",
+        orderId,
+        HttpMethod.GET,
+        "/v1/payments/orders/{orderId}?payDate=${payDate.format(PAY_DATE)}",
+        null,
+        null,
+        ::ChargeUnknown,
+        orderId,
+    ) { http ->
+        val json = http.json
+        when {
+            http.status == 404 && http.code == NOT_FOUND_PAYMENT -> ChargeLookupResult.NotFound
 
-                    else -> null
-                }
-            }
+            // 승인된 뒤 취소돼도 승인 사실은 그대로다. 취소는 findCancel 의 몫이다
+            http.status == 200 && json.text("orderId") == orderId && json.text("status") in APPROVED_STATUSES ->
+                approved(json)
+
+            else -> null
         }
+    }
 
     override fun cancel(request: CancelRequest): CancelResult = if (foreign("cancel", request.scope)) {
         CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
     } else {
         exec(
             "cancel",
-            null,
+            request.orderId,
             HttpMethod.POST,
-            "/v1/payments/{paymentKey}/cancel",
-            mapOf("cancelReason" to request.reasonCode, "cancelAmount" to request.amountKrw),
-            request.idempotencyKey,
+            "/v1/payments/orders/{orderId}/cancel",
+            mapOf(
+                "payDate" to payDateOf(request.approvedAt),
+                "cancelAmount" to request.amountKrw,
+                "cancelReason" to request.reasonCode,
+            ),
+            null,
             ::CancelUnknown,
-            request.paymentKey,
+            request.orderId,
         ) { http ->
             when {
-                http.status == 200 && http.json.text("paymentKey") == request.paymentKey ->
+                http.status == 200 && http.json.text("orderId") == request.orderId ->
                     canceled(http.json, request.amountKrw)
 
-                // 다른 키로 이미 취소된 결제. 취소가 PG 장부에 있는지 조회로 확인되면 성공이고, 확인 못 하면 Unknown 이다
-                http.status == 409 && http.code == ALREADY_CANCELED ->
-                    findCancel(FindCancelRequest(request.scope, request.paymentKey, request.amountKrw)) as? CancelResult
+                // 「이미 취소」와 「못 찾음」이 같은 코드다(페이플 PAYC0007). 응답으로 판정하지 않고 조회로 확정한다 — 취소돼 있으면 완료, 아니면 Unknown
+                http.status == 409 && http.code == CANCEL_UNAVAILABLE ->
+                    findCancel(FindCancelRequest(request.scope, request.orderId, request.approvedAt, request.amountKrw))
+                        as? CancelCompleted
 
                 else -> null
             }
@@ -266,19 +291,19 @@ class FakePgBillingProvider(
         } else {
             exec(
                 "findCancel",
-                null,
+                request.orderId,
                 HttpMethod.GET,
-                "/v1/payments/{paymentKey}",
+                "/v1/payments/orders/{orderId}?payDate=${payDateOf(request.approvedAt)}",
                 null,
                 null,
                 ::CancelUnknown,
-                request.paymentKey,
+                request.orderId,
             ) { http ->
                 val json = http.json
                 when {
                     http.status == 404 && http.code == NOT_FOUND_PAYMENT -> CancelLookupResult.NotFound
 
-                    http.status == 200 && json.text("paymentKey") == request.paymentKey ->
+                    http.status == 200 && json.text("orderId") == request.orderId ->
                         if (json.text("status") ==
                             "CANCELED"
                         ) {
@@ -333,7 +358,7 @@ class FakePgBillingProvider(
 
     /**
      * 요청을 보내고 [map] 으로 분류한다. [map] 이 null 을 주면(정의한 성공·거절·NotFound 가 아니면) Unknown 이다.
-     * [pathVariable] 은 경로의 `{…}` 자리에 인코딩돼 들어간다(빌링키·결제키가 URL 을 깨지 않게).
+     * [pathVariable] 은 경로의 `{…}` 자리에 인코딩돼 들어간다(빌링키·주문번호가 URL 을 깨지 않게).
      */
     private fun <T : Any> exec(
         op: String,
@@ -345,8 +370,15 @@ class FakePgBillingProvider(
         unknown: (ProviderUnknownReason) -> T,
         pathVariable: String? = null,
         map: (Http) -> T?,
+    ): T = classify(op, orderId, send(method, path, body, idempotencyKey, pathVariable), unknown, map)
+
+    private fun <T : Any> classify(
+        op: String,
+        orderId: String?,
+        outcome: Outcome,
+        unknown: (ProviderUnknownReason) -> T,
+        map: (Http) -> T?,
     ): T {
-        val outcome = send(method, path, body, idempotencyKey, pathVariable)
         val reason = (outcome as? Failed)?.reason
         val http = outcome as? Http
         val mapped = http?.let(map)
@@ -390,16 +422,15 @@ class FakePgBillingProvider(
         if (body != null) spec.contentType(MediaType.APPLICATION_JSON).body(mapper.writeValueAsString(body))
         spec.exchange { _, response -> Http(response.statusCode.value(), parse(response.body.readAllBytes())) }
     } catch (e: ResourceAccessException) {
-        Failed(
-            if (generateSequence<Throwable>(e) {
-                    it.cause
-                }.any { it is SocketTimeoutException }
-            ) {
-                TIMEOUT
-            } else {
-                CONNECTION
-            },
-        )
+        val causes = generateSequence<Throwable>(e) { it.cause }.toList()
+        when {
+            // 연결을 맺지 못했다 — 요청 바이트가 나가지 않았으니 PG 에 닿지 않은 것이 확실하다(연결 시간 초과는 가리지 못해 아래 TIMEOUT 이다)
+            causes.any { it is ConnectException } -> Failed(CONNECTION, notSent = true)
+
+            causes.any { it is SocketTimeoutException } -> Failed(TIMEOUT)
+
+            else -> Failed(CONNECTION)
+        }
     } catch (e: RestClientException) {
         Failed(ProviderUnknownReason.UNREADABLE_RESPONSE)
     }
@@ -416,13 +447,15 @@ class FakePgBillingProvider(
         val code: String? get() = json.text("code")?.takeIf(CODE_FORMAT::matches)
     }
 
-    private class Failed(val reason: ProviderUnknownReason) : Outcome
+    private class Failed(val reason: ProviderUnknownReason, val notSent: Boolean = false) : Outcome
 
     private companion object {
         const val IDEMPOTENCY_KEY = "Idempotency-Key"
         const val CARD_REJECTED = "REJECT_CARD_PAYMENT"
         const val NOT_FOUND_PAYMENT = "NOT_FOUND_PAYMENT"
-        const val ALREADY_CANCELED = "ALREADY_CANCELED_PAYMENT"
+        const val CANCEL_UNAVAILABLE = "CANCEL_UNAVAILABLE"
+
+        // 발급 멱등키가 처리 중일 때(발급만 멱등키를 쓴다)
         const val STILL_PROCESSING = "IDEMPOTENT_REQUEST_PROCESSING"
         const val NOT_FOUND_BILLING_KEY = "NOT_FOUND_BILLING_KEY"
 
@@ -437,11 +470,19 @@ class FakePgBillingProvider(
             "INVALID_REQUEST" to 400,
             "NOT_FOUND_BILLING_KEY" to 404,
         )
+
+        // 발급 멱등키 본문 불일치와, 시도마다 한 번만 보내는 승인이 같은 주문번호로 두 번 나갔다는 신호
         val REQUEST_CHANGED_CODES = setOf("IDEMPOTENT_REQUEST_BODY_MISMATCH", "DUPLICATED_ORDER_ID")
         val APPROVED_STATUSES = setOf("DONE", "CANCELED")
         val CODE_FORMAT = Regex("[A-Z0-9_]{1,64}")
         val TIMEOUT = ProviderUnknownReason.TIMEOUT
         val CONNECTION = ProviderUnknownReason.CONNECTION
+
+        /** PG 의 결제일자는 한국 날짜다. 날짜로 바꾸는 것은 포트가 아니라 어댑터의 일이다(D04 3번). */
+        val KST: ZoneId = ZoneId.of("Asia/Seoul")
+        val PAY_DATE: DateTimeFormatter = DateTimeFormatter.BASIC_ISO_DATE
+
+        fun payDateOf(at: Instant): String = LocalDate.ofInstant(at, KST).format(PAY_DATE)
     }
 }
 

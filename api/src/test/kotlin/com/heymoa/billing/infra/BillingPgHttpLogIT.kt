@@ -85,7 +85,6 @@ class BillingPgHttpLogIT {
         "order-1",
         "월 구독",
         9_900,
-        "idem-1",
     )
 
     private companion object {

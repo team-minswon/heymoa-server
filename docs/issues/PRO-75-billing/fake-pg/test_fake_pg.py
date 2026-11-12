@@ -13,11 +13,13 @@ import unittest
 import urllib.error
 import urllib.request
 import uuid
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SK_A, SK_B = 'sk_a', 'sk_b'
 MID_A, MID_B = 'MID_A', 'MID_B'
+KST = timezone(timedelta(hours=9))
 
 
 def free_port():
@@ -98,20 +100,32 @@ class Base(unittest.TestCase):
     def fault(self, **kw):
         self.assertEqual(self.srv.call('POST', '/_admin/faults', kw)[0], 200)
 
+    def find(self, order, date, sk=SK_A):
+        return self.srv.call('GET', '/v1/payments/orders/%s?payDate=%s' % (order, date), sk=sk)
+
+    def cancel(self, order, date, amount=1000, sk=SK_A):
+        return self.srv.call('POST', '/v1/payments/orders/%s/cancel' % order,
+                             {'payDate': date, 'cancelAmount': amount, 'cancelReason': 'x'}, sk=sk)
+
+
+def kst_date(iso, days=0):
+    return (datetime.fromisoformat(iso.replace('Z', '+00:00')).astimezone(KST) + timedelta(days=days)).strftime('%Y%m%d')
+
 
 class PgTest(Base):
     def test_01_normal_flow(self):
         bk, order = self.card(), 'o-' + uid()
         st, pay = self.charge(bk, order)
         self.assertEqual((st, pay['status'], pay['totalAmount']), (200, 'DONE', 1000))
-        st, by_order = self.srv.call('GET', '/v1/payments/orders/' + order, sk=SK_A)
-        st2, by_key = self.srv.call('GET', '/v1/payments/' + pay['paymentKey'], sk=SK_A)
-        self.assertEqual((st, st2, by_order['status'], by_key['orderId']), (200, 200, 'DONE', order))
-        st, c = self.srv.call('POST', '/v1/payments/%s/cancel' % pay['paymentKey'], {'cancelReason': 'x'}, sk=SK_A)
+        day = kst_date(pay['approvedAt'])
+        st, by_order = self.find(order, day)
+        self.assertEqual((st, by_order['status'], by_order['paymentKey']), (200, 'DONE', pay['paymentKey']))
+        st, c = self.cancel(order, day)
         self.assertEqual((st, c['status'], len(c['cancels'])), (200, 'CANCELED', 1))
-        st, c = self.srv.call('POST', '/v1/payments/%s/cancel' % pay['paymentKey'], {'cancelReason': 'x'}, sk=SK_A)
-        self.assertEqual((st, c['code']), (409, 'ALREADY_CANCELED_PAYMENT'))
-        self.assertEqual(self.srv.call('GET', '/v1/payments/nope', sk=SK_A)[1]['code'], 'NOT_FOUND_PAYMENT')
+        # 이미 취소된 주문과 없는 주문은 같은 코드다(페이플 PAYC0007)
+        self.assertEqual(self.cancel(order, day), self.cancel('nope', day))
+        self.assertEqual(self.cancel(order, day)[1]['code'], 'CANCEL_UNAVAILABLE')
+        self.assertEqual(self.find('nope', day)[1]['code'], 'NOT_FOUND_PAYMENT')
         st, d = self.charge(bk, order)
         self.assertEqual((st, d['code']), (409, 'DUPLICATED_ORDER_ID'))
         self.assertEqual(self.charge(bk, 'o-' + uid(), customer='other')[0], 400)
@@ -120,37 +134,52 @@ class PgTest(Base):
 
     def test_13_delete_billing_key_keeps_payments(self):
         bk, order = self.card(), 'o-' + uid()
-        self.assertEqual(self.charge(bk, order)[0], 200)
+        st, pay = self.charge(bk, order)
+        self.assertEqual(st, 200)
         st, body = self.srv.call('DELETE', '/v1/billing/' + bk, sk=SK_A)
         self.assertEqual((st, body), (200, {}))
         st, again = self.srv.call('DELETE', '/v1/billing/' + bk, sk=SK_A)
         self.assertEqual((st, again['code']), (404, 'NOT_FOUND_BILLING_KEY'))
         self.assertEqual(self.charge(bk, 'o-' + uid())[1]['code'], 'NOT_FOUND_BILLING_KEY')
-        self.assertEqual(self.srv.call('GET', '/v1/payments/orders/' + order, sk=SK_A)[0], 200)
+        self.assertEqual(self.find(order, kst_date(pay['approvedAt']))[0], 200)
 
-    def test_02_same_idem_key_one_effect(self):
+    def test_02_same_order_rejected_without_original_result(self):
         bk, order, k = self.card(), 'o-' + uid(), 'k-' + uid()
         a, b = self.charge(bk, order, k), self.charge(bk, order, k)
-        self.assertEqual(a, b)
+        # 멱등키가 없다. 같은 주문번호의 두 번째 승인은 거절 코드이고 원 결과(결제 키)를 돌려주지 않는다
+        self.assertEqual((a[0], b[0], b[1]['code']), (200, 409, 'DUPLICATED_ORDER_ID'))
+        self.assertNotIn('paymentKey', b[1])
         led = self.ledger()
-        self.assertEqual((led['effects']['approvals'], led['httpRequests']['charge'], led['idempotencyReplays']), (1, 2, 1))
+        self.assertEqual((led['effects']['approvals'], led['httpRequests']['charge'], led['idempotencyReplays']), (1, 2, 0))
 
-    def test_03_drop_response_then_replay(self):
-        bk, order, k = self.card(), 'o-' + uid(), 'k-' + uid()
+    def test_03_drop_response_then_lookup(self):
+        bk, order = self.card(), 'o-' + uid()
         self.fault(op='charge', match={'orderId': order}, mode='DROP_RESPONSE_AFTER_EFFECT')
         with self.assertRaises(OSError):
-            self.charge(bk, order, k)
-        st, found = self.srv.call('GET', '/v1/payments/orders/' + order, sk=SK_A)
+            self.charge(bk, order)
+        # 응답을 잃은 승인은 다시 보내서는 확정하지 못하고 조회로만 찾는다
+        self.assertEqual(self.charge(bk, order)[1]['code'], 'DUPLICATED_ORDER_ID')
+        approved_at = self.ledger()['payments'][0]['approvedAt']
+        st, found = self.find(order, kst_date(approved_at))
         self.assertEqual((st, found['status']), (200, 'DONE'))
-        st, again = self.charge(bk, order, k)
-        self.assertEqual((st, again['paymentKey']), (200, found['paymentKey']))
         self.assertEqual(self.ledger()['effects']['approvals'], 1)
 
-    def test_04_same_key_different_body(self):
-        bk, k = self.card(), 'k-' + uid()
-        self.assertEqual(self.charge(bk, 'o-' + uid(), k)[0], 200)
-        st, b = self.charge(bk, 'o-' + uid(), k)
-        self.assertEqual((st, b['code']), (422, 'IDEMPOTENT_REQUEST_BODY_MISMATCH'))
+    def test_04_lookup_needs_matching_kst_date(self):
+        bk, order = self.card(), 'o-' + uid()
+        # 승인 시각을 자정 넘어로 잡는다(전송은 오늘, PG 의 결제일자는 내일)
+        now = datetime.now(timezone.utc)
+        tomorrow = (now.astimezone(KST) + timedelta(days=1)).replace(hour=0, minute=0, second=1, microsecond=0)
+        self.assertEqual(self.srv.call('POST', '/_admin/clock', {'offsetSeconds': (tomorrow - now).total_seconds()})[0], 200)
+        st, pay = self.charge(bk, order)
+        self.assertEqual(st, 200)
+        sent_on = now.astimezone(KST).strftime('%Y%m%d')
+        self.assertEqual(kst_date(pay['approvedAt']), kst_date(now.isoformat(), days=1))
+        self.assertEqual(self.find(order, sent_on)[0], 404)
+        self.assertEqual(self.find(order, kst_date(now.isoformat(), days=1))[0], 200)
+        self.assertEqual(self.srv.call('GET', '/v1/payments/orders/' + order, sk=SK_A)[0], 400)
+        self.assertEqual(self.cancel(order, sent_on)[1]['code'], 'CANCEL_UNAVAILABLE')
+        self.assertEqual(self.cancel(order, kst_date(now.isoformat(), days=1), amount=999)[0], 400)
+        self.assertEqual(self.cancel(order, kst_date(now.isoformat(), days=1))[0], 200)
 
     def test_05_decline_no_effect(self):
         bk = self.card('decline')
@@ -165,26 +194,34 @@ class PgTest(Base):
         with self.assertRaises(OSError):  # 연결 종료(타임아웃과 같은 클라이언트 관점)
             self.charge(bk, order, timeout=2)
         self.assertEqual(self.ledger()['effects']['approvals'], 1)
-        self.assertEqual(self.srv.call('GET', '/v1/payments/orders/' + order, sk=SK_A)[1]['status'], 'DONE')
+        self.assertEqual(self.find(order, kst_date(self.ledger()['payments'][0]['approvedAt']))[1]['status'], 'DONE')
 
-    def test_07_concurrent_same_key(self):
-        bk, order, k = self.card(), 'o-' + uid(), 'k-' + uid()
+    def test_07_concurrent_same_order(self):
+        bk, order = self.card(), 'o-' + uid()
         out = []
-        ts = [threading.Thread(target=lambda: out.append(self.charge(bk, order, k))) for _ in range(20)]
+        ts = [threading.Thread(target=lambda: out.append(self.charge(bk, order, 'k-' + uid()))) for _ in range(20)]
         [t.start() for t in ts]
         [t.join() for t in ts]
-        self.assertEqual(len(out), 20)
-        self.assertTrue(all(o == out[0] and o[0] == 200 for o in out), out)
+        self.assertEqual(sorted(o[0] for o in out), [200] + [409] * 19)
         self.assertEqual(self.ledger()['effects']['approvals'], 1)
 
     def test_08_restart_keeps_ledger(self):
-        bk, order, k = self.card(), 'o-' + uid(), 'k-' + uid()
-        first = self.charge(bk, order, k)
+        bk, order = self.card(), 'o-' + uid()
+        self.assertEqual(self.charge(bk, order)[0], 200)
         self.srv.stop()
         self.srv.start()
         self.assertEqual(self.ledger()['effects']['approvals'], 1)
-        self.assertEqual(self.charge(bk, order, k), first)  # 멱등 레코드도 유지
+        self.assertEqual(self.charge(bk, order)[1]['code'], 'DUPLICATED_ORDER_ID')  # 주문번호 장부도 유지
         self.assertEqual(self.ledger()['effects']['approvals'], 1)
+
+    def test_14_issue_keeps_idempotency_key(self):
+        # 카드 발급은 다음 묶음(2b)까지 멱등키 재생을 유지한다
+        body = {'authKey': 'fake-auth-approve-' + uid(), 'customerKey': 'cust1'}
+        k = 'k-' + uid()
+        a = self.srv.call('POST', '/v1/billing/authorizations/issue', body, sk=SK_A, idem=k)
+        b = self.srv.call('POST', '/v1/billing/authorizations/issue', body, sk=SK_A, idem=k)
+        self.assertEqual((a[0], a), (200, b))
+        self.assertEqual(self.ledger()['idempotencyReplays'], 1)
 
     def test_09_hold_barrier(self):
         bk, order = self.card(), 'o-' + uid()
@@ -239,11 +276,12 @@ class PgTest(Base):
     def test_11_merchant_isolation(self):
         bk, order = self.card(), 'o-' + uid()
         st, pay = self.charge(bk, order)
-        self.assertEqual(self.srv.call('GET', '/v1/payments/orders/' + order, sk=SK_B)[0], 404)
-        self.assertEqual(self.srv.call('GET', '/v1/payments/' + pay['paymentKey'], sk=SK_B)[0], 404)
-        self.assertEqual(self.srv.call('POST', '/v1/payments/%s/cancel' % pay['paymentKey'], {'cancelReason': 'x'}, sk=SK_B)[0], 404)
+        day = kst_date(pay['approvedAt'])
+        self.assertEqual(self.find(order, day, sk=SK_B)[0], 404)
+        self.assertEqual(self.cancel(order, day, sk=SK_B)[1]['code'], 'CANCEL_UNAVAILABLE')
         self.assertEqual(self.charge(bk, 'o-' + uid(), sk=SK_B)[0], 404)
-        self.assertEqual(self.srv.call('GET', '/v1/payments/' + pay['paymentKey'], sk='sk_unknown')[0], 401)
+        self.assertEqual(self.find(order, day, sk='sk_unknown')[0], 401)
+        self.assertEqual(self.find(order, day)[1]['status'], 'DONE')
         self.assertEqual(self.pages(sk=SK_B), [])
 
     def test_12_authorize_page(self):

@@ -2,6 +2,8 @@
 """결제 장애 실험용 독립 fake PG 서버 (표준 라이브러리만 사용).
 
 실제 PG 가 아닙니다. 장부(sqlite)는 앱 DB 와 완전히 별개이며 서버 재시작 뒤에도 유지됩니다.
+승인·조회·취소는 페이플처럼 굽니다(D04): 멱등키가 없고, 같은 주문번호의 두 번째 승인은 거절 코드로 답하며 원 결과를 주지 않고,
+조회·취소는 주문번호 + 결제일자(KST)가 맞아야 찾습니다. 카드 발급과 거래 목록은 아직 옛 모양입니다(다음 묶음 2b·2c).
 """
 import argparse
 import base64
@@ -18,6 +20,8 @@ import traceback
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+
+KST = timezone(timedelta(hours=9))
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
@@ -114,10 +118,6 @@ class Pg:
         except Exception:
             return None
 
-    def order_of(self, m, payment_key):
-        r = self.q('SELECT order_id FROM payments WHERE merchant_id=? AND payment_key=?', (m, payment_key))
-        return r[0][0] if r else None
-
     def log_request(self, m, op, order_id):
         with self.lock:
             return self.conn.execute('INSERT INTO http_log(merchant_id, op, order_id) VALUES(?,?,?)',
@@ -149,7 +149,7 @@ class Pg:
             with self.mem:
                 b['waiting'] -= 1
 
-    # ---- 멱등 실행 ----
+    # ---- 실행(멱등키는 카드 발급만) ----
     def execute(self, m, fn, ctx, body, idem, fp, log_id):
         """(status, body, replay, drop) 반환. 효과와 멱등 레코드는 한 트랜잭션."""
         with self.tx() as c:
@@ -251,11 +251,26 @@ def op_delete_key(c, m, ctx, body, now, pg):
     return 200, {}, False
 
 
+def pay_date(ts):
+    """결제일자 = 승인 시각의 한국 날짜(YYYYMMDD)."""
+    return datetime.fromisoformat(ts.replace('Z', '+00:00')).astimezone(KST).strftime('%Y%m%d')
+
+
+def payment_on(c, m, order_id, date):
+    """주문번호 + 결제일자로 찾습니다. 날짜가 다르면 없는 것과 같습니다(페이플 PCHK0002)."""
+    p = c.execute('SELECT * FROM payments WHERE merchant_id=? AND order_id=?', (m, order_id)).fetchone()
+    return p if p and pay_date(p['approved_at']) == date else None
+
+
+def valid_date(v):
+    return isinstance(v, str) and re.fullmatch(r'\d{8}', v) is not None
+
+
 def op_find(c, m, ctx, body, now, pg):
-    if ctx.get('paymentKey') is not None:
-        p = c.execute('SELECT * FROM payments WHERE merchant_id=? AND payment_key=?', (m, ctx['paymentKey'])).fetchone()
-    else:
-        p = c.execute('SELECT * FROM payments WHERE merchant_id=? AND order_id=?', (m, ctx['orderId'])).fetchone()
+    date = ctx['query'].get('payDate')
+    if not valid_date(date):
+        return err(400, 'INVALID_REQUEST', 'payDate(YYYYMMDD) 가 필요합니다.')
+    p = payment_on(c, m, ctx['orderId'], date)
     if not p:
         return err(404, 'NOT_FOUND_PAYMENT', '결제를 찾을 수 없습니다.')
     return 200, payment_view(c, m, p), False
@@ -274,10 +289,17 @@ def do_cancel(c, m, payment_key, reason, now):
 
 
 def op_cancel(c, m, ctx, body, now, pg):
-    reason = body.get('cancelReason')
-    if not isinstance(reason, str) or not reason:
-        return err(400, 'INVALID_REQUEST', 'cancelReason 이 필요합니다.')
-    return do_cancel(c, m, ctx['paymentKey'], reason, now)
+    """주문번호 + 결제일자 + 금액으로 전액 취소합니다. 멱등키는 없습니다.
+    이미 취소된 주문과 없는 주문은 같은 코드(409 CANCEL_UNAVAILABLE)입니다 — 페이플 PAYC0007 처럼 응답만으로는 둘을 가르지 못합니다."""
+    date, amount = body.get('payDate'), body.get('cancelAmount')
+    if not valid_date(date) or not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
+        return err(400, 'INVALID_REQUEST', 'payDate(YYYYMMDD), cancelAmount(양의 정수) 가 필요합니다.')
+    p = payment_on(c, m, ctx['orderId'], date)
+    if not p or p['status'] == 'CANCELED':
+        return err(409, 'CANCEL_UNAVAILABLE', '이미 취소됐거나 찾을 수 없는 결제입니다.')
+    if amount != p['amount']:
+        return err(400, 'INVALID_REQUEST', '전액 취소만 됩니다.')
+    return do_cancel(c, m, p['payment_key'], body.get('cancelReason') or 'cancel', now)
 
 
 def op_transactions(c, m, ctx, body, now, pg):
@@ -315,8 +337,7 @@ ROUTES = [
     ('POST', re.compile(r'^/v1/billing/([^/]+)$'), 'charge', op_charge),
     ('DELETE', re.compile(r'^/v1/billing/([^/]+)$'), 'delete_key', op_delete_key),
     ('GET', re.compile(r'^/v1/payments/orders/([^/]+)$'), 'find', op_find),
-    ('GET', re.compile(r'^/v1/payments/([^/]+)$'), 'find', op_find),
-    ('POST', re.compile(r'^/v1/payments/([^/]+)/cancel$'), 'cancel', op_cancel),
+    ('POST', re.compile(r'^/v1/payments/orders/([^/]+)/cancel$'), 'cancel', op_cancel),
     ('GET', re.compile(r'^/v1/transactions$'), 'transactions', op_transactions),
 ]
 
@@ -409,7 +430,8 @@ class Handler(BaseHTTPRequestHandler):
         body = self.read_body() if method == 'POST' else {}
         if body is None:
             return self.send(400, {'code': 'INVALID_REQUEST', 'message': '본문이 JSON 객체가 아닙니다.'})
-        idem = self.headers.get('Idempotency-Key')
+        # 멱등키는 카드 발급만 받는다(다음 묶음 2b 에서 발급이 바뀐다). 승인·취소의 헤더는 무시한다
+        idem = self.headers.get('Idempotency-Key') if op == 'issue' else None
         if idem is not None and not (1 <= len(idem) <= 300):
             return self.send(400, {'code': 'INVALID_IDEMPOTENCY_KEY', 'message': '멱등키는 1~300자입니다.'})
         ctx = {'query': query}
@@ -420,9 +442,6 @@ class Handler(BaseHTTPRequestHandler):
             ctx['billingKey'] = g
         elif path.startswith('/v1/payments/orders/'):
             ctx['orderId'] = g
-        elif g is not None:
-            ctx['paymentKey'] = g
-            ctx['orderId'] = pg.order_of(m, g)
         self.rec.update(orderId=ctx.get('orderId'), paymentKey=ctx.get('paymentKey'), idem=h8(idem),
                         billingKey=h8(ctx.get('billingKey')))
         log_id = pg.log_request(m, op, ctx.get('orderId') if isinstance(ctx.get('orderId'), str) else None)
