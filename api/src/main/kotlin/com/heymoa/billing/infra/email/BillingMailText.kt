@@ -69,7 +69,7 @@ object BillingMailText {
             "환불은 앱의 「문의·피드백」으로 요청해 주세요.",
         termsLabel = "이용약관 제13조(환불)",
         autoRenew = "해지하지 않으면 다음 결제 예정일에 같은 금액이 자동으로 결제됩니다. 해지는 결제 관리 화면에서 할 수 있습니다.",
-        actionLabel = "결제 내역 보기",
+        actionLabel = "내 결제 내역 보기",
         amount = { "${won(it)}원(부가세 포함)" },
     )
 
@@ -90,10 +90,10 @@ object BillingMailText {
         "You can get a full refund if you request it within 7 days of payment and the total recording time " +
             "across the entire workspace during that billing period is 20 hours or less. " +
             "To request a refund, use Help & feedback in the app.",
-        termsLabel = "Terms of Service, Article 13 (Refunds)",
+        termsLabel = "Terms of Service, Section 13 (Refunds)",
         autoRenew = "Unless you cancel, the same amount will be charged automatically on the next payment date. " +
             "You can cancel from the billing page.",
-        actionLabel = "View payment history",
+        actionLabel = "View my payments",
         amount = { "KRW ${won(it)} (VAT included)" },
     )
 
@@ -109,7 +109,7 @@ object BillingMailText {
         proEnded = "이 환불로 Pro 이용이 종료되었습니다.",
         autoCanceled = "결제를 Pro 이용에 반영할 수 없어 전액 취소했습니다.",
         testNotice = KO_TEST_NOTICE,
-        actionLabel = "결제 내역 보기",
+        actionLabel = "내 결제 내역 보기",
         amount = { "${won(it)}원" },
     )
 
@@ -126,7 +126,7 @@ object BillingMailText {
         proEnded = "Your Pro access has ended because of this refund.",
         autoCanceled = "We couldn't apply this payment to Pro, so we canceled it in full.",
         testNotice = EN_TEST_NOTICE,
-        actionLabel = "View payment history",
+        actionLabel = "View my payments",
         amount = { "KRW ${won(it)}" },
     )
 

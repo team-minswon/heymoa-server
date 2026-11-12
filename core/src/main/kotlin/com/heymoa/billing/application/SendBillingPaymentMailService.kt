@@ -77,7 +77,7 @@ class SendBillingPaymentMailService(
                 cardLabel = methods.findById(attempt.paymentMethodId)?.maskedCard?.let(::cardLabel),
                 receiptUrl = attempt.receiptUrl,
                 testPayment = cycle.planSnapshot.testPaymentNotice != null,
-                billingUrl = billingUrl(root.workspaceId, MailKind.PAYMENT_COMPLETED),
+                billingUrl = billingUrl(MailKind.PAYMENT_COMPLETED),
                 termsUrl = WebLinks.termsRefund(web.baseUrl, language),
                 language = language,
             ) to root.workspaceId
@@ -102,7 +102,7 @@ class SendBillingPaymentMailService(
                     else -> null
                 },
                 testPayment = cycle.planSnapshot.testPaymentNotice != null,
-                billingUrl = billingUrl(root.workspaceId, MailKind.PAYMENT_REFUNDED),
+                billingUrl = billingUrl(MailKind.PAYMENT_REFUNDED),
                 language = language,
             ) to root.workspaceId
         }
@@ -140,8 +140,7 @@ class SendBillingPaymentMailService(
     private fun workspaceName(root: Subscription) =
         workspaces.findById(root.workspaceId)?.name ?: root.workspaceNameSnapshot
 
-    private fun billingUrl(workspaceId: String, kind: MailKind) =
-        WebLinks.fromMail(WebLinks.workspaceBilling(web.baseUrl, workspaceId), kind)
+    private fun billingUrl(kind: MailKind) = WebLinks.fromMail(WebLinks.myPayments(web.baseUrl), kind)
 
     /** PG 가 이미 가린 카드사·번호 표시값을 한 줄로. 둘 다 없으면 결제 수단 줄을 그리지 않는다. */
     private fun cardLabel(card: MaskedCard): String? =

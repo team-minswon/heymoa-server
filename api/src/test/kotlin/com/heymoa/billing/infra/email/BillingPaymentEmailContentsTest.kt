@@ -18,7 +18,7 @@ class BillingPaymentEmailContentsTest :
         val refunded = PaymentRefundedEmailContent(engine)
         // KST 11월 13일(금) 오후 4시 20분
         val paidAt = Instant.parse("2026-11-13T07:20:00Z")
-        val billingUrl = "https://heymoa.app/w/W/billing?utm_source=heymoa"
+        val billingUrl = "https://heymoa.app/settings/payments?utm_source=heymoa"
         fun paid(
             testPayment: Boolean = false,
             nextChargeAt: Instant? = Instant.parse("2026-12-13T07:20:00Z"),
@@ -64,7 +64,8 @@ class BillingPaymentEmailContentsTest :
                     it shouldContain "신한카드 4111********1111"
                     it shouldContain "https://pg.example.com/receipt/1"
                     it shouldContain "https://heymoa.app/terms#section-13"
-                    it shouldContain "https://heymoa.app/w/W/billing"
+                    it shouldContain "https://heymoa.app/settings/payments"
+                    it shouldContain "내 결제 내역 보기"
                     it shouldContain "20시간 이하"
                     it shouldContain "자동으로 결제됩니다"
                     it shouldNotContain "시험 결제"
@@ -103,7 +104,7 @@ class BillingPaymentEmailContentsTest :
                 text shouldContain "며칠 걸릴 수 있습니다"
                 text shouldNotContain "Pro 이용이 종료"
                 text shouldNotContain "전액 취소"
-                refunded.html(refund(null)) shouldContain "https://heymoa.app/w/W/billing"
+                refunded.html(refund(null)) shouldContain "https://heymoa.app/settings/payments"
             }
 
             it("끝 문장은 Pro 종료와 자동 전액 취소 두 갈래다") {

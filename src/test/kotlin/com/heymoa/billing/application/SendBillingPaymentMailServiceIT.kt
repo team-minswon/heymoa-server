@@ -106,9 +106,7 @@ class SendBillingPaymentMailServiceIT(
         assertThat(mail.period.end).isEqualTo(end)
         assertThat(mail.nextChargeAt).isEqualTo(end)
         assertThat(mail.workspaceName).isEqualTo(team.name)
-        assertThat(
-            mail.billingUrl,
-        ).contains("/w/${team.workspaceId}/billing").contains("utm_campaign=payment-completed")
+        assertThat(mail.billingUrl).contains("/settings/payments?").contains("utm_campaign=payment-completed")
         assertThat(mail.termsUrl).endsWith("/terms#section-13")
         // 시험 PG 는 실제로 청구하지 않는다고 선언한다
         assertThat(mail.testPayment).isTrue()
@@ -182,6 +180,9 @@ class SendBillingPaymentMailServiceIT(
         assertThat(sender.sent.filterIsInstance<PaymentCompletedEmail>()).isEmpty()
         assertThat(mail.to).isEqualTo(emailOf(team.adminId))
         assertThat(mail.outcome).isEqualTo(PaymentRefundedEmail.Outcome.AUTO_CANCELED)
+        // 공간을 떠난 결제자도 열 수 있게 버튼은 워크스페이스 주소가 아닌 개인 결제 내역이다
+        assertThat(mail.billingUrl).contains("/settings/payments?").doesNotContain("/w/")
+        assertThat(refundedContent.render(mail).let { it.html + it.text }).doesNotContain(team.workspaceId)
         assertThat(refundedContent.render(mail).text).contains("결제를 Pro 이용에 반영할 수 없어 전액 취소했습니다.")
     }
 

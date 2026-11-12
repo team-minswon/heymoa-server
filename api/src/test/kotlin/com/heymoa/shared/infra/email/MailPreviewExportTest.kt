@@ -154,7 +154,7 @@ class MailPreviewExportTest {
         written.forEach { assertThat(File(out, "$it.html")).exists() }
     }
 
-    private fun billingUrl(kind: MailKind) = WebLinks.fromMail(WebLinks.workspaceBilling(web, "0KXH3M7QW2B9C"), kind)
+    private fun billingUrl(kind: MailKind) = WebLinks.fromMail(WebLinks.myPayments(web), kind)
 
     private fun settingsUrl(kind: MailKind) = WebLinks.fromMail(WebLinks.notificationSettings(web), kind)
 

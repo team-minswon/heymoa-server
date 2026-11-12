@@ -10,13 +10,16 @@ object WebLinks {
     /** 설정 > 알림 탭으로 보내는 web 리다이렉트 라우트(APP-1341). 로그인 뒤 마지막으로 연 워크스페이스에서 연다. 식별자를 싣지 않는다. */
     fun notificationSettings(baseUrl: String): String = "$baseUrl/settings/notifications"
 
+    /**
+     * 설정 > 「내 결제 내역」 탭으로 보내는 web 리다이렉트 라우트(APP-1560). 공간을 떠났거나 관리자에서 내려온 결제자도 열도록 워크스페이스
+     * 식별자를 싣지 않는다.
+     */
+    fun myPayments(baseUrl: String): String = "$baseUrl/settings/payments"
+
     /** 「내 문의」의 그 항목을 여는 web 리다이렉트 라우트(APP-1399). 로그인 뒤 마지막으로 연 워크스페이스에서 연다. */
     fun inquiry(baseUrl: String, feedbackId: String): String = "$baseUrl/inquiries/$feedbackId"
 
     fun invite(baseUrl: String, token: String): String = "$baseUrl/invite?token=$token"
-
-    /** 그 워크스페이스의 결제 관리 화면(APP-1560). web 이 설정 창의 결제 탭으로 넘긴다. */
-    fun workspaceBilling(baseUrl: String, workspaceId: String): String = "$baseUrl/w/$workspaceId/billing"
 
     /** 이용약관 제13조(환불). 한국어는 무접두, 그 밖은 언어 접두 경로이고 조 번호 앵커는 web 의 `section-<번호>` 다. */
     fun termsRefund(baseUrl: String, language: Language): String = when (language) {
