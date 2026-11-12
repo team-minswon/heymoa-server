@@ -651,7 +651,7 @@ def reconciliation_rows(run):
 
 def r1(run):
     # 조회 두 번(복구 세대 2·3)이 500 으로 실패하면 세대 3 에서 수동 확인이 서고 다음 조회는 3s×3 뒤다. 그 틈에 대사가 확정해야 한다.
-    # 조회 한 번은 전송 날짜가 500(주입)이라 다음 날짜도 본다(404) — 복구 한 번에 find HTTP 2
+    # 조회 한 번은 전송 날짜와 다음 날짜를 본다(전송 날짜가 불명이면 다음 날짜도 본다) — 복구 한 번에 find HTTP 2 라 조회 장애는 4 번 넣는다
     run.app_args = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT3S', '--billing.tick.execute-interval=PT1S',
                     '--billing.tick.recover-interval=PT1S',
                     '--billing.recovery-claim-limit=3', '--billing.collection.apply-retry-after=PT1S'] + COLLECT_ARGS
@@ -661,13 +661,13 @@ def r1(run):
     # 한다」가 아니게 되므로, 그때까지 fake 의 거래 목록을 500 으로 막는다(대사 목록 장애). 수집은 매번 그 회차를 멈추고 다음 회차에 다시 읽는다
     run.fault(op='transactions', mode='FAIL_BEFORE_EFFECT_500', match={}, times=100000)
     run.fault(op='charge', mode='DROP_RESPONSE_AFTER_EFFECT', match={}, times=1)
-    run.fault(op='find', mode='FAIL_BEFORE_EFFECT_500', match={}, times=2)
+    run.fault(op='find', mode='FAIL_BEFORE_EFFECT_500', match={}, times=4)
     run.purchase()
     run.wait(lambda: (lambda a: bool(a) and a[-1]['manualReview'] == 't')(run.attempt_rows()), 60, '복구 한도 소진(수동 확인)')
     stalled = run.attempt_rows()[-1]
     finds_at_stall = run.ledger()['httpRequests']['find']
     run.mark('recovery_stalled', status=stalled['status'], claimGeneration=stalled['claimGeneration'], findHttp=finds_at_stall)
-    # 주입한 조회 장애 두 번은 복구가 다 썼다. 남은 것은 거래 목록 장애뿐이라 모두 풀면 다음 수집 회차가 읽는다
+    # 주입한 조회 장애 네 번(복구 두 번 × 두 날짜)은 복구가 다 썼다. 남은 것은 거래 목록 장애뿐이라 모두 풀면 다음 수집 회차가 읽는다
     status, _, _ = run.fake_admin('DELETE', '/_admin/faults')
     assert status == 200, status
     run.mark('transactions_fault_cleared')
@@ -680,7 +680,7 @@ def r1(run):
     return {
         'reachedTarget': reached,
         'inputs': {'faults': [{'op': 'charge', 'mode': 'DROP_RESPONSE_AFTER_EFFECT', 'times': 1},
-                              {'op': 'find', 'mode': 'FAIL_BEFORE_EFFECT_500', 'times': 2}],
+                              {'op': 'find', 'mode': 'FAIL_BEFORE_EFFECT_500', 'times': 4}],
                    'config': {'billing.recovery-claim-limit': 3, 'billing.unknown-recheck': 'PT3S'},
                    'reconciliation': '앱이 스스로 수집(billing.collection.interval=PT1S). 수동 확인까지 거래 목록을 500 으로 막았다가 풂'},
         'expected': {'chargeHttp': 1, 'approvals': 1, 'paidGrants': 1, 'final': 'SUCCEEDED',

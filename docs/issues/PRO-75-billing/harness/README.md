@@ -22,7 +22,7 @@ bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변�
 | A4 자정 경계 (2026-11-12 까지는 「재전송 기한 밖 재개」, APP-1585 로 뜻이 없어져 바꿈) | fake 시계를 다음 한국 자정 + 1초로 옮김(`/_admin/clock`) + charge `DROP_RESPONSE_AFTER_EFFECT` | PG 의 결제일자 = 전송 다음 날. 조회가 전송 날짜에서 못 찾고(404) 다음 날에서 찾음 — 승인 HTTP 1·조회 2·승인 효과 1·PAID 지급 1. 전송·승인 날짜가 같으면(자정 직전 실행) `inconclusive` |
 | A5 보상 환불 | charge HOLD 동안 결제자 나가기 → release | attempt SUCCEEDED·지급 0·COMPENSATION 환불 SUCCEEDED·승인 HTTP 1·승인 1·취소 1·구독 FREE |
 | B1 같은 명령 중복 | 같은 requestKey 로 setup 생성 10 동시 + complete 10 동시 | setup·cycle·attempt 1, 승인 HTTP 1·승인 1, 발급 1 |
-| R1 대사가 복구를 이어받음 | charge 유실 + find 500 두 번(복구 한도 3 → 수동 확인), 그때까지 거래 목록 500 → 풂 | 대사가 확정: 승인 HTTP 1·승인 효과 1·PAID 지급 1, 원격 행 `APPLIED/EFFECT_APPLIED`. 조회 한 번은 전송 날짜 500 뒤 다음 날짜(404)도 봐서 수동 확인 때 find HTTP 4 |
+| R1 대사가 복구를 이어받음 | charge 유실 + find 500 네 번(조회 한 번이 전송 날짜·다음 날 두 요청이라 복구 두 번 = 세대 3 → 복구 한도 3 → 수동 확인), 그때까지 거래 목록 500 → 풂 | 대사가 확정: 승인 HTTP 1·승인 효과 1·PAID 지급 1, 원격 행 `APPLIED/EFFECT_APPLIED`. 수동 확인 때 find HTTP 4 |
 | G1 갱신 승인 응답 유실 | 정상 첫 구매 → 기간을 한 달 앞으로 옮김(아래) → 갱신 tick 이 회차·시도를 엶 → charge `DROP_RESPONSE_AFTER_EFFECT` | 갱신 승인 HTTP 1·조회 1 이상·갱신 승인 효과 1(주문번호별 장부로 첫 구매와 가름), 갱신 회차·시도 각 1. UNKNOWN 을 본 직후 `GET /v1/workspaces/{id}/billing` 이 `ACTIVE`·`RENEWAL_PENDING`, 확정 뒤 `ACTIVE`·`PAID`·예정 기간. 구독 ACTIVE·종료 알림 0. 찍은 뒤 시도가 이미 확정이면 `inconclusive` |
 | G2 갱신 확정 거절 | G1 과 같은 시드, 첫 승인 뒤 fake 장부의 그 빌링키를 거절 카드로 바꿈 | 갱신 승인 HTTP 1·효과 0, 회차 ABANDONED·RENEWAL_PENDING REVOKED, 구독 `ENDED/UNPAID`, 요금제 조회 `ENDED`·`UNPAID`·`FREE`, `SUBSCRIPTION_ENDED_UNPAID` 알림 ADMIN 마다 1(2건), 빌링키 삭제 HTTP 1 |
 | R2 외부 전액 취소 | fake `/_admin/external-cancel` 로 우리 서버를 거치지 않은 취소 | 우리 취소 HTTP 0·승인 HTTP 1·취소 효과 1·활성 PAID 지급 0·구독 ENDED/REFUNDED·RECONCILIATION 환불 |
