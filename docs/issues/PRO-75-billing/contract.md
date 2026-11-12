@@ -114,6 +114,8 @@
 ## 카드 변경 (REPLACE setup, APP-1559)
 
 - 기존 등록 흐름(`purpose=REPLACE`)을 그대로 쓴다. 지금 유료(ACTIVE) 구독일 때만 열린다(아니면 409 `BILLING_STATE_CHANGED`). 발급이 성공하면 결과 TX 가 옛 ACTIVE 수단을 RETIRED, 새 수단을 ACTIVE(새 `methodVersion`, 결제자 = 등록자)로 바꾸고 **cycle·승인 시도를 만들지 않는다** — 해지 예약 상태도 그대로다.
+- **카드 변경은 결제자 이전이다**(2026-11-12 확정). 새 카드를 등록한 ADMIN 이 그 뒤의 결제자가 되고, 다음 갱신부터 그 사람의 카드로 청구하며 내 결제 내역도 그 사람 쪽에 쌓인다. 옛 결제자의 카드는 RETIRED 다.
+- **결제자가 떠난 뒤 이어 쓰는 길**: 결제자가 나가기·추방·탈퇴·강등으로 빠지면 청구가 멈추고(카드 REVOKED·삭제 예약, `cancelAtPeriodEnd=true`) 재개는 409 다. 유료 기간 안이면 남은 ADMIN 이 카드를 등록(REPLACE)해 결제자가 된 뒤 재개(`…/subscription/resume`)하면 다음 갱신이 이어진다(`HaltBillingOnResponsibleLeftIT` 「재개한 뒤 다시 청구가 멈추면…」). 아무도 하지 않으면 기간 끝에 `ENDED/EXPIRED` 로 Free 가 된다. 남은 ADMIN 에게는 앱 안 알림이 간다(「후속 전달」).
 - 발급 거절·등록 취소·만료면 옛 수단이 ACTIVE 로 남는다.
 - 교체 발급이 늦는 사이 갱신 tick 이 옛 수단으로 PENDING 시도를 열었다면, 그 시도를 처음 보낼 때(전송 기록 TX, root 잠금 아래) 수단이 ACTIVE 가 아니면 같은 계약의 지금 ACTIVE 수단으로 시도의 수단·수단 버전·customerKey 를 다시 묶어 보낸다(한 번도 PG 에 닿지 않은 시도라 PG 효과가 없다). 묶을 수단이 없으면 보내지 않고 확정 거절(`NO_ACTIVE_METHOD`)로 닫는다 — 갱신이면 그 자리에서 `ENDED/UNPAID` 다. 한 번이라도 보낸 시도는 원래 수단·주문번호로만 복구한다(codex 4회차 4번).
 
@@ -187,11 +189,13 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 
 - 앱 DB 와 독립된 프로세스의 HTTP fake(`fake-pg/fake_pg.py`, APP-1557)와 그에 붙는 어댑터 `FakePgBillingProvider`. 장부(주문번호별 효과, HTTP 요청 수)는 fake 가 가진다.
 - 승인·조회·취소는 **페이플처럼 군다**(APP-1585, D04 10번): 멱등키가 없고, 같은 주문번호의 두 번째 승인은 409 `DUPLICATED_ORDER_ID` 로 답하며 원 결과를 주지 않는다(어댑터는 Unknown). 조회 `GET /v1/payments/orders/{orderId}?payDate=YYYYMMDD` 는 결제일자(승인 시각의 KST 날짜)가 맞아야 찾는다. 취소 `POST /v1/payments/orders/{orderId}/cancel {payDate, cancelAmount}` 는 전액만이고, 이미 취소된 주문과 없는 주문이 같은 409 `CANCEL_UNAVAILABLE` 이다. 어댑터는 연결 수립 실패(`ConnectException`)만 `NotSent` 로 가르고 연결 시간 초과는 Unknown 이다. 카드 발급(멱등키 재생 유지)과 거래 목록은 아직 옛 모양이다(다음 묶음 2b·2c). 카드 등록은 서버가 준 `redirectUrl`(fake 인증 페이지)로 이동 → 시험 카드 선택(승인/거절/응답 없음) → success callback. `billing.fake.enabled=true` 일 때만 어댑터 빈이 생긴다. `prod` 프로필에서 켜면 조용히 무시하지 않고 기동이 실패한다(어댑터 생성자의 `require`, `FakePgBillingProviderIT`).
+- **운영자 환불 전 확인**(V03 G4): 문의 본문의 결제 번호는 누구나 적을 수 있다. 환불하기 전에 **문의한 사용자가 그 결제의 결제자이거나 그 공간의 지금 ADMIN 인지** 대조한다. 아래가 0행이면 환불하지 않고, 그 공간의 ADMIN 에게서 다시 문의를 받는다. 환불 사유(`reason`)에는 문의 번호를 적는다(예: `문의 #<feedbackId>: 결제 직후 해지 요청`).
+  `SELECT a.id FROM billing_payment_attempts a JOIN billing_payment_methods m ON m.id = a.payment_method_id JOIN billing_subscriptions s ON s.id = a.subscription_id JOIN feedbacks f ON f.id = '<feedbackId>' WHERE a.id = '<paymentId>' AND (m.payer_user_id = f.user_id OR EXISTS (SELECT 1 FROM workspace_members w WHERE w.workspace_id = s.workspace_id AND w.user_id = f.user_id AND w.role = 'ADMIN'));`(운영 DB 는 ECS 일회성 태스크로 읽는다)
 - fake 서버의 상점(`--merchant 시크릿=MID`, 기본 `FAKE_MID_A`)은 시크릿으로 가르고, 앱 contract 의 상점은 어댑터 설정 `billing.fake.merchant-id`(기본 `heymoa-fake`)다. 두 이름은 서로 대조하지 않는다.
 
 ## REST (12번 문서 기준, 공통 envelope)
 
-- `GET /v1/workspaces/{id}/billing` 요금제·구독·권한·allowedActions(멤버도 조회, 청구 상세는 ADMIN 만). `closedReason`(REFUNDED|EXPIRED|UNPAID, `status=ENDED` 일 때만, 2026-11-11) — UNPAID 면 「결제가 승인되지 않아 구독이 종료되었습니다」
+- `GET /v1/workspaces/{id}/billing` 요금제·구독·권한·allowedActions(멤버도 조회). 최신 시도의 상태 값(`latestAttemptStatus`)과 「팀이 처리 중」 사실(`teamSetupInProgress`)은 멤버에게도 나가고(화면이 「확인 중」·「팀의 구독 처리 중」을 보인다), 금액·카드·결제 id 가 든 청구 상세(`detail`)는 ADMIN 만이다. `closedReason`(REFUNDED|EXPIRED|UNPAID, `status=ENDED` 일 때만, 2026-11-11) — UNPAID 면 「결제가 승인되지 않아 구독이 종료되었습니다」
 - `POST /v1/workspaces/{id}/billing/setups` · `POST .../setups/{setupId}/complete`(202) · `POST .../setups/{setupId}/cancel`
 - `GET /v1/me/billing/setups/{setupId}` 원 등록자 전용 상태
 - (지움, 2026-11-11) 확정 거절 뒤 재결제 `POST /v1/workspaces/{id}/billing/cycles/{cycleId}/attempts`. 거절은 그 회차를 닫고 카드를 지우며, 다시 쓰려면 새 등록으로 구매한다
@@ -265,7 +269,8 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 
 ## 후속 전달 (APP-1560 의 이번 범위)
 
-- **연결한 것: 갱신 거절 종료 알림.** 갱신 결제가 확정 거절돼 구독이 ENDED/UNPAID 가 되는 그 결과 TX(`ApplyChargeResultHandler.closeDeclined` 의 종료 가지) 안에서, 그 시점의 공간 ADMIN 마다 `NotificationRequested`(`SUBSCRIPTION_ENDED_UNPAID`)를 낸다. `NotificationDispatcher` 가 동기 리스너로 같은 TX 에서 앱 안 알림 행을 넣는다 — 알림 넣기가 실패하면 거절 반영 전체가 롤백되고 복구 tick 이 다시 반영한다. 필수 종류(끌 수 없음)·WEB 만(메일 없음)·payload 는 `workspaceId`·`workspaceName`·`resourceId` 는 닫힌 갱신 회차 id(중복 방지 키 기본값). 첫 구매 거절·해지 만료·환불 종료·결제자 이탈에는 알림이 없다. 목록 API 는 `schema>=2` 에만 낸다.
+- **연결한 것: 갱신 거절 종료 알림.** 갱신 결제가 확정 거절돼 구독이 ENDED/UNPAID 가 되는 그 결과 TX(`ApplyChargeResultHandler.closeDeclined` 의 종료 가지) 안에서, 그 시점의 공간 ADMIN 마다 `NotificationRequested`(`SUBSCRIPTION_ENDED_UNPAID`)를 낸다. `NotificationDispatcher` 가 동기 리스너로 같은 TX 에서 앱 안 알림 행을 넣는다 — 알림 넣기가 실패하면 거절 반영 전체가 롤백되고 복구 tick 이 다시 반영한다. 필수 종류(끌 수 없음)·WEB 만(메일 없음)·payload 는 `workspaceId`·`workspaceName`·`resourceId` 는 닫힌 갱신 회차 id(중복 방지 키 기본값). 첫 구매 거절·해지 만료·환불 종료에는 알림이 없다. 목록 API 는 `schema>=2` 에만 낸다.
+- **연결한 것: 결제자 이탈 청구 중단 알림(APP-1588).** 유료 기간(root ACTIVE)에 **지금 ACTIVE 카드의 결제자**가 나가기·추방·탈퇴·강등으로 빠져 청구가 멈추면, 그 멤버십 변경 TX 안의 청구 중단 리스너(`HaltBillingOnResponsibleLeft`)가 그 시점의 공간 ADMIN 마다(떠났거나 내려온 본인 제외) `NotificationRequested`(`SUBSCRIPTION_BILLING_STOPPED`)를 낸다. 같은 길이다 — 동기 디스패처, 필수 종류·WEB 만, payload 는 `workspaceId`·`workspaceName`, `resourceId` 는 subscription id. 중복 방지 키는 `SUBSCRIPTION_BILLING_STOPPED:<subscriptionId>:<올린 뒤 청구 세대>` 라 같은 중단은 수신자마다 한 번이고, 카드 교체·재개 뒤 다시 멈추면 새 알림이다. 공간 삭제·등록자만 떠난 중단·FREE/ENDED 구독에는 보내지 않는다. 문장은 web 이 만든다(이어 쓰는 길: 카드 등록 → 재개, 「카드 변경」).
 - **연결하지 않은 것**: 결제 메일 다섯 종(영수증·갱신 예정·결제 실패·최종 실패·환불 완료) — 종류·문구·시점 정책이 정해지지 않았다. 붙일 때는 outbox → SQS → SES. 서버 제품 이벤트 다섯 종(구독 시작·갱신 성공·갱신 실패·환불·수동 확인 필요) — 별도 작업. outbox 재발행 시험 — 연결한 후속이 outbox 를 쓰지 않아 대상이 없다.
 
 ## 미확인·제한
