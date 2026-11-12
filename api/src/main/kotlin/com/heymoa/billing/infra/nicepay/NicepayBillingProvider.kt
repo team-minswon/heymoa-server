@@ -20,8 +20,10 @@ import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
 import com.heymoa.billing.application.ProviderUnknownReason
+import com.heymoa.billing.application.TransactionDayResult
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.RemoteTransaction
 import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.billing.infra.BillingPgHttpLog
@@ -69,6 +71,7 @@ import java.util.UUID
  * | 승인 조회 | `GET /v1/payments/find/{orderId}?orderDate=YYYYMMDD` (주문일자 필수, KST) |
  * | 전액 취소 | `POST /v1/payments/{tid}/cancel` (`reason`·`orderId`, `cancelAmt` 생략 = 전액). tid 는 주문번호 조회로 얻는다 |
  * | 빌키 삭제 | `POST /v1/subscribe/{bid}/expire` (`orderId`) |
+ * | 거래 목록 | `GET /v1/transactions?date=YYYYMMDD&limit=1000` — **문서에 없다**. [NicepayTransactionLister] 가 켜졌을 때만 부른다 |
  *
  * **가르기**: `resultCode=0000` 이고 응답이 요청과 맞을 때만 성공. 카드사가 거절했다는 것이 분명한 코드([CARD_DECLINES])만 확정 거절.
  * 그 밖의 모든 것(시간 초과·5xx·해석 불가·모르는 코드·주문번호 중복)은 결과 불명이다. 승인의 연결 수립 실패만 「보내지 못했음」이다.
@@ -277,6 +280,85 @@ class NicepayBillingProvider(
         }
     }
 
+    /**
+     * 그날(KST) 상점 거래 목록(거래 대사 수집, APP-1561). 문서에 없는 주소라 응답 모양은 샌드박스에서 본 것(2026-11-12)이 근거다 —
+     * `resultCode=0000` + `pagination.hasMore` + `transactions[]`, 거래 없는 날은 `9999` + `pagination.count=0` + `transactions=null`.
+     *
+     * 한 줄은 원거래 하나와 **지금 상태**다(승인·취소가 따로 오지 않는다). 포트 어휘로 옮기면 `paid` 는 승인(DONE) 하나, `cancelled` 는
+     * 승인(DONE)과 전액 취소(CANCELED) 둘이다. 원격 키는 취소가 그 줄의 `tid`(단건 조회의 `cancels[].tid` 와 같아 우리 환불 키와 맞는다),
+     * 승인은 `원거래 tid + ":paid"` 다 — 둘이 같은 키를 쓰면 지문 충돌로 격리된다. 그 밖의 상태(`partialCancelled`·`failed` 등)는 원문
+     * 그대로 넘겨 분류가 `UNSUPPORTED_STATUS` 로 격리한다. `transactionAt` 은 날짜만 채워져 있어 시각은 그날 0시(KST)다.
+     */
+    fun listTransactions(scope: ProviderScope, day: LocalDate): TransactionDayResult {
+        if (foreign("listTransactions", scope)) return TransactionDayResult.Incomplete("SCOPE_MISMATCH")
+        val outcome =
+            send(HttpMethod.GET, "/v1/transactions?date={date}&limit=$LIST_LIMIT", null, day.format(ORDER_DATE))
+        val http = outcome as? Http
+        val result = if (http == null) {
+            TransactionDayResult.Incomplete((outcome as Failed).reason.name)
+        } else {
+            transactions(http)
+        }
+        log.info(
+            "나이스페이 응답 분류 완료: op={}, day={}, statusCode={}, errorCode={}, result={}, count={}",
+            "listTransactions",
+            day,
+            http?.status,
+            http?.resultCode,
+            result.javaClass.simpleName,
+            result.transactions.size,
+        )
+        return result
+    }
+
+    private fun transactions(http: Http): TransactionDayResult {
+        val pagination = http.json?.get("pagination")
+        if (http.status == OK && http.resultCode == NO_RESULT && pagination.long("count") == 0L) {
+            return TransactionDayResult.Complete(emptyList())
+        }
+        if (!http.success) {
+            val code = http.resultCode?.takeIf { http.status == OK }
+            return TransactionDayResult.Incomplete(code ?: unknownReason(http).name)
+        }
+        val rows = http.json?.get("transactions")?.takeIf { it.isArray }
+        val hasMore = pagination?.get("hasMore")?.takeIf { it.isBoolean }
+        if (rows == null || hasMore == null) return TransactionDayResult.Incomplete(UNREADABLE.name)
+        // 한 줄이라도 못 읽으면 그날을 다 읽은 것으로 치지 않는다
+        val read = (0 until rows.size()).map {
+            toRemote(rows[it])
+                ?: return TransactionDayResult.Incomplete(UNREADABLE.name)
+        }
+            .flatten()
+        read.filter { it.status !in KNOWN_STATUSES }.groupingBy { it.status }.eachCount().forEach { (status, count) ->
+            log.warn("나이스페이 거래 조회 모르는 상태: status={}, count={}", status, count)
+        }
+        // shortcut: 다음 쪽을 받는 인자 이름을 모른다(샌드박스에서 15개를 넣어 봐도 무시됨) — limit 1000 을 넘는 날은 덜 읽음으로 남아
+        //  다음 수집이 다시 보고 창 밖으로 밀리면 날짜 놓침 ERROR 가 된다. 나이스페이가 인자를 알려 주거나 하루 1000건에 다가가면 고친다
+        return if (hasMore.asBoolean()) {
+            TransactionDayResult.Incomplete(HAS_MORE, read)
+        } else {
+            TransactionDayResult.Complete(read)
+        }
+    }
+
+    private fun toRemote(node: JsonNode): List<RemoteTransaction>? {
+        val tid = node.field("tid") ?: return null
+        val original = node.field("originalTid") ?: tid
+        val orderId = node.field("orderId") ?: return null
+        val status = node.field("transactionStatus")?.takeIf(STATUS_FORMAT::matches) ?: return null
+        val amount = node.long("amount") ?: return null
+        val currency = node.field("currency") ?: return null
+        val at =
+            node.field("transactionAt")?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: return null
+        fun row(key: String, remoteStatus: String) =
+            RemoteTransaction(key, original, orderId, remoteStatus, amount, currency, at.atStartOfDay(KST).toInstant())
+        return when (status) {
+            "paid" -> listOf(row(original + APPROVAL_KEY_SUFFIX, APPROVED))
+            "cancelled" -> listOf(row(original + APPROVAL_KEY_SUFFIX, APPROVED), row(tid, CANCELED))
+            else -> listOf(row("$tid:$status", status))
+        }
+    }
+
     private sealed interface Order
 
     private class Found(val json: JsonNode) : Order
@@ -405,6 +487,18 @@ class NicepayBillingProvider(
         const val SUCCESS = "0000"
         const val KEY_GONE = "A126"
         const val PAYMENT_FAILED = "PAYMENT_FAILED"
+        const val NO_RESULT = "9999"
+        const val HAS_MORE = "HAS_MORE"
+        const val APPROVAL_KEY_SUFFIX = ":paid"
+
+        /** 거래 목록 한 번에 달라는 건수. 샌드박스가 1000 을 오류 없이 받았다(그 이상은 보지 않았다). */
+        const val LIST_LIMIT = 1000
+
+        /** 거래 대사 분류기([com.heymoa.billing.application.ClassifyRemoteTransactionsHandler])의 승인·전액 취소 어휘. */
+        const val APPROVED = "DONE"
+        const val CANCELED = "CANCELED"
+        val KNOWN_STATUSES = setOf(APPROVED, CANCELED)
+        val STATUS_FORMAT = Regex("[A-Za-z_]{1,40}")
         val UNREADABLE = ProviderUnknownReason.UNREADABLE_RESPONSE
 
         /**

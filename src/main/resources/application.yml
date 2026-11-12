@@ -287,6 +287,8 @@ billing:
     client-key: ${BILLING_NICEPAY_CLIENT_KEY:}
     secret-key: ${BILLING_NICEPAY_SECRET_KEY:}
     mode: ${BILLING_NICEPAY_MODE:TEST}
+    # 거래 대사 수집용 거래 목록(`GET /v1/transactions`). 공식 문서에 없는 주소라 기본은 끈다 — 끄면 수집이 나이스페이를 건너뛴다
+    transaction-list: ${BILLING_NICEPAY_TRANSACTION_LIST:false}
   # 빌링키 암호화(AES-GCM). 비어 있으면 결제를 쓰는 순간 실패한다(집행 공간이 없으면 부르지 않는다)
   secret:
     key: ${BILLING_SECRET_KEY:}

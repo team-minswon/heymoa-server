@@ -16,9 +16,11 @@ import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
 import com.heymoa.billing.application.ProviderUnknownReason
+import com.heymoa.billing.application.TransactionDayResult
 import com.heymoa.billing.domain.CardCredentials
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
+import com.heymoa.billing.domain.RemoteTransaction
 import com.heymoa.billing.domain.SecretText
 import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.billing.infra.BillingPgHttpLog
@@ -35,11 +37,13 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.core.env.StandardEnvironment
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.json.JsonMapper
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
@@ -291,6 +295,124 @@ class NicepayBillingProviderIT {
         provider(url, billing = all)
     }
 
+    @Test
+    fun `거래 목록은 그날을 Basic 인증으로 읽고 paid 는 승인, cancelled 는 승인과 전액 취소로 옮긴다`() {
+        server.enqueue(json(listed(row(1, "paid", TID), row(2, "cancelled", OTHER_TID))))
+
+        val result = provider.listTransactions(scope, DAY)
+
+        val at = Instant.parse("2026-11-11T15:00:00Z")
+        assertThat(result).isEqualTo(
+            TransactionDayResult.Complete(
+                listOf(
+                    RemoteTransaction("$TID:paid", TID, ORDER_ID, "DONE", 24_900, "KRW", at),
+                    RemoteTransaction("$OTHER_TID:paid", OTHER_TID, "hm2", "DONE", 24_900, "KRW", at),
+                    RemoteTransaction(OTHER_TID, OTHER_TID, "hm2", "CANCELED", 24_900, "KRW", at),
+                ),
+            ),
+        )
+        val request = server.takeRequest()
+        assertThat(request.method).isEqualTo("GET")
+        assertThat(request.path).isEqualTo("/v1/transactions?date=20261112&limit=1000")
+        assertThat(request.getHeader("Authorization"))
+            .isEqualTo("Basic " + Base64.getEncoder().encodeToString("$CLIENT_KEY:$SECRET_KEY".toByteArray()))
+    }
+
+    @Test
+    fun `조회결과 없음은 그날 거래가 없는 것이고 다 읽은 것이다`() {
+        server.enqueue(json(EMPTY_DAY))
+
+        assertThat(provider.listTransactions(scope, DAY)).isEqualTo(TransactionDayResult.Complete(emptyList()))
+    }
+
+    @Test
+    fun `다음 쪽이 있으면 받은 줄은 넘기되 덜 읽음이다`() {
+        server.enqueue(json(listed(row(1, "paid", TID), hasMore = true)))
+
+        val result = provider.listTransactions(scope, DAY)
+
+        assertThat(result).isInstanceOf(TransactionDayResult.Incomplete::class.java)
+        assertThat((result as TransactionDayResult.Incomplete).reason).isEqualTo("HAS_MORE")
+        assertThat(result.transactions.map { it.remoteKey }).containsExactly("$TID:paid")
+    }
+
+    @Test
+    fun `오류 코드·5xx·시간 초과·해석 불가는 거래 없음이 아니라 덜 읽음이다`() {
+        server.enqueue(json("""{"resultCode":"U100","resultMsg":"실패","pagination":null,"transactions":null}"""))
+        server.enqueue(json("""{"resultCode":"9999","resultMsg":"조회결과 없음.","pagination":{"count":3}}"""))
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(json("""{"resultCode":"0000","pagination":{"count":1,"hasMore":false},"transactions":null}"""))
+        server.enqueue(json(listed(row(1, "paid", TID).replace("\"amount\":24900", "\"amount\":\"24900\""))))
+        server.enqueue(json("not json"))
+
+        val reasons = List(6) { (provider.listTransactions(scope, DAY) as TransactionDayResult.Incomplete).reason }
+
+        assertThat(reasons).containsExactly(
+            "U100",
+            "9999",
+            "SERVER_ERROR",
+            "UNREADABLE_RESPONSE",
+            "UNREADABLE_RESPONSE",
+            "UNREADABLE_RESPONSE",
+        )
+
+        val slow = provider(server.url("/").toString().trimEnd('/'), readTimeout = Duration.ofMillis(300))
+        server.enqueue(json(EMPTY_DAY).setHeadersDelay(2, TimeUnit.SECONDS))
+        assertThat(slow.listTransactions(scope, DAY)).isEqualTo(TransactionDayResult.Incomplete("TIMEOUT"))
+    }
+
+    @Test
+    fun `모르는 상태는 승인·취소로 세지 않고 원문 그대로 넘기며 상태와 건수만 경고한다`() {
+        server.enqueue(json(listed(row(1, "partialCancelled", TID), row(2, "failed", OTHER_TID))))
+
+        lateinit var result: TransactionDayResult
+        val lines = capture { result = provider.listTransactions(scope, DAY) }
+
+        assertThat(result).isInstanceOf(TransactionDayResult.Complete::class.java)
+        assertThat(result.transactions.map { it.remoteKey to it.status })
+            .containsExactly("$TID:partialCancelled" to "partialCancelled", "$OTHER_TID:failed" to "failed")
+        assertThat(lines).contains(
+            "나이스페이 거래 조회 모르는 상태: status=partialCancelled, count=1",
+            "나이스페이 거래 조회 모르는 상태: status=failed, count=1",
+        )
+        assertThat(lines).noneMatch { it.contains(ORDER_ID) || it.contains(TID) }
+    }
+
+    @Test
+    fun `다른 상점의 거래 목록은 부르지 않는다`() {
+        val other = ProviderScope(BillingProvider.NICEPAY, BillingMode.LIVE, CLIENT_KEY)
+
+        assertThat(provider.listTransactions(other, DAY)).isEqualTo(TransactionDayResult.Incomplete("SCOPE_MISMATCH"))
+        assertThat(server.requestCount).isZero()
+    }
+
+    @Test
+    fun `거래 목록 포트는 설정을 켤 때만 생긴다`() {
+        val runner = ApplicationContextRunner()
+            .withBean(NicepayBillingProvider::class.java, { provider })
+            .withUserConfiguration(NicepayTransactionLister::class.java)
+
+        runner.withPropertyValues("billing.nicepay.client-key=$CLIENT_KEY")
+            .run { assertThat(it).doesNotHaveBean(NicepayTransactionLister::class.java) }
+        runner.withPropertyValues("billing.nicepay.transaction-list=true")
+            .run { assertThat(it).doesNotHaveBean(NicepayTransactionLister::class.java) }
+        runner.withPropertyValues("billing.nicepay.client-key=$CLIENT_KEY", "billing.nicepay.transaction-list=true")
+            .run {
+                assertThat(it).hasSingleBean(NicepayTransactionLister::class.java)
+                assertThat(it.getBean(NicepayTransactionLister::class.java).merchantScope).isEqualTo(scope)
+            }
+    }
+
+    private fun row(sequence: Int, status: String, tid: String) =
+        """{"sequence":$sequence,"originalTid":"$tid","tid":"$tid",""" +
+            """"orderId":"${if (tid == TID) ORDER_ID else "hm2"}",""" +
+            """"currency":"KRW","amount":24900,"method":"card","useEscrow":false,"transactionStatus":"$status",""" +
+            """"transactionAt":"2026-11-12T00:00:00"}"""
+
+    private fun listed(vararg rows: String, hasMore: Boolean = false) =
+        """{"resultCode":"0000","resultMsg":"Success","pagination":{"count":${rows.size},"hasMore":$hasMore,""" +
+            """"nextSequence":${if (hasMore) rows.size + 1 else 0}},"transactions":[${rows.joinToString(",")}]}"""
+
     private fun provider(
         baseUrl: String,
         readTimeout: Duration = Duration.ofSeconds(5),
@@ -343,6 +465,11 @@ class NicepayBillingProviderIT {
         const val BID = "BIKYnictest00m1104191651325596"
         const val TID = "nictest00m01011104191651325596"
         const val CANCEL_TID = "nictest00m01011104191651325597"
+        const val OTHER_TID = "nictest00m01011104191651325598"
+        val DAY: LocalDate = LocalDate.of(2026, 11, 12)
+        const val EMPTY_DAY =
+            """{"resultCode":"9999","resultMsg":"조회결과 없음.",""" +
+                """"pagination":{"count":0,"hasMore":false,"nextSequence":0},"transactions":null}"""
         const val RECEIPT_URL = "https://npg.nicepay.co.kr/issue/IssueLoader.do?type=0&TID=$TID"
         const val CARD_NUMBER = "4111111111111111"
         val SENT_AT: Instant = Instant.parse("2026-11-11T09:41:00Z")
