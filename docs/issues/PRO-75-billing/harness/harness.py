@@ -742,18 +742,24 @@ def today_kst():
     return datetime.now(KST).strftime('%Y%m%d')
 
 
-# R1 의 조회 장애 수 = 수동 확인까지의 실패 조회 수(세대 2·3) × 조회 한 번의 날짜 수(전송일·다음 날·전날)
+# R1 의 조회 장애 수 = 수동 확인까지의 실패 조회 수(첫 전송 뒤 4s·12s) × 조회 한 번의 날짜 수(전송일·다음 날·전날)
 FIND_FAULTS = 2 * 3
+# 승인 조회는 첫 전송 뒤 unknown-recheck × 1·3·6·10(4s·12s·24s·40s) 이고 수동 확인은 첫 전송 뒤 unknown-alert-after 에 감시가 세운다.
+# 둘째 조회(12s) 뒤·셋째 조회(24s) 전에 서도록 14s 로 둔다 — 표시와 다음 조회 사이 약 10s 가 대사가 확정할 틈이다
+R1_RECHECK = 'PT4S'
+R1_ALERT_AFTER = 'PT14S'
 
 
 def r1(run):
-    # 조회 두 번(복구 세대 2·3)이 500 으로 실패하면 세대 3 에서 수동 확인이 서고 다음 조회는 3s×3 뒤다. 그 틈에 대사가 확정해야 한다.
+    # 조회 두 번(첫 전송 뒤 4s·12s)이 500 으로 실패하고 14s 에 감시가 수동 확인을 세운다(APP-1600 — 집은 횟수가 아니라 첫 전송 뒤 시간).
+    # 다음 조회는 24s 다. 그 틈에 대사가 확정해야 한다.
     # 조회 한 번은 전송 날짜 → 다음 날 → 전날을 본다(APP-1600). FakePgBillingProvider.findCharge 는 승인·거절일 때만 일찍 끝나고 500(불명)이면
     # 다음 날짜로 넘어가므로 복구 한 번에 find HTTP 3 이다 — 조회 장애는 3 × 2 = 6 번 넣는다.
     # 승인 결과 불명 뒤 승인 전송 보류(recheckAfter = 3s)는 승인이 한 건뿐이라 이 시나리오에 닿지 않는다
-    run.app_args = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT3S', '--billing.tick.execute-interval=PT1S',
-                    '--billing.tick.recover-interval=PT1S',
-                    '--billing.recovery-claim-limit=3', '--billing.collection.apply-retry-after=PT1S'] + COLLECT_ARGS
+    run.app_args = ['--billing.lease=PT8S', f'--billing.unknown-recheck={R1_RECHECK}',
+                    f'--billing.unknown-alert-after={R1_ALERT_AFTER}', '--billing.tick.execute-interval=PT1S',
+                    '--billing.tick.recover-interval=PT1S', '--billing.tick.watch-interval=PT1S',
+                    '--billing.collection.apply-retry-after=PT1S'] + COLLECT_ARGS
     run.start_app()
     run.seed()
     # 앱이 1초마다 스스로 수집한다(어제부터 사흘). 복구가 멈추기(수동 확인) 전에 대사가 먼저 확정하면 이 시나리오가 보려는 「복구가 못 한 것을
@@ -782,7 +788,8 @@ def r1(run):
         'reachedTarget': reached,
         'inputs': {'faults': [{'op': 'charge', 'mode': 'DROP_RESPONSE_AFTER_EFFECT', 'times': 1},
                               {'op': 'find', 'mode': 'FAIL_BEFORE_EFFECT_500', 'times': FIND_FAULTS}],
-                   'config': {'billing.recovery-claim-limit': 3, 'billing.unknown-recheck': 'PT3S'},
+                   'config': {'billing.unknown-recheck': R1_RECHECK, 'billing.unknown-alert-after': R1_ALERT_AFTER,
+                              'billing.tick.watch-interval': 'PT1S'},
                    'reconciliation': '앱이 스스로 매초 수집(billing.collection.cron=* * * * * *, 어제부터 사흘). 수동 확인까지 거래 목록을 '
                                      '500 으로 막았다가 풂. 승인 거래의 목록 날짜를 어제로 옮김(/_admin/backdate)'},
         'expected': {'chargeHttp': 1, 'approvals': 1, 'paidGrants': 1, 'final': 'SUCCEEDED',
@@ -799,8 +806,8 @@ def r1(run):
                    check('목록 장애 동안 덜 읽음 로그', incomplete_at_stall > 0, True),
                    check('어제 다 읽음', [d['read'] for d in recon['days'] if d['day'] == day], ['t']),
                    check('오늘 목록 요청 0', today_kst() in listed_dates(run), False)],
-        'limits': ['일반 복구는 수동 확인을 세운 뒤에도 backoff(unknown-recheck × 세대) 로 조회를 계속한다. 「복구가 멈춘 상태」는 '
-                   '수동 확인 표시와 다음 조회까지의 틈(9s)으로 근사했다. 대사가 확정하지 못하고 복구가 먼저 확정하면 '
+        'limits': ['일반 복구는 수동 확인을 세운 뒤에도 첫 전송 기준 일정(unknown-recheck × 1·3·6·10)으로 조회를 계속한다. 「복구가 멈춘 상태」는 '
+                   '수동 확인 표시(14s)와 다음 조회(24s) 사이의 틈(약 10s)으로 근사했다. 대사가 확정하지 못하고 복구가 먼저 확정하면 '
                    'applyCode=ALREADY_SETTLED 가 되고 verdict=inconclusive 다',
                    '수동 확인 전까지 거래 목록을 막은 것은 하네스의 장애 주입이다. 운영에서는 수집이 매일 04:00 한 번이라 그 틈이 저절로 생긴다',
                    '하루를 기다리지 않으려고 목록 거래의 날짜만 어제로 옮겼다(결제일자는 오늘 그대로). 실제 PG 에서 목록 날짜와 결제일자가 '

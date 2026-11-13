@@ -7,6 +7,7 @@ import com.heymoa.billing.application.CancelRequest
 import com.heymoa.billing.application.CancelUnknown
 import com.heymoa.billing.application.ChargeApproved
 import com.heymoa.billing.application.ChargeDeclined
+import com.heymoa.billing.application.ChargeLookupResult
 import com.heymoa.billing.application.ChargeNotSent
 import com.heymoa.billing.application.ChargeRequest
 import com.heymoa.billing.application.ChargeUnknown
@@ -246,8 +247,8 @@ class NicepayBillingProviderIT {
 
     @Test
     fun `승인 조회는 전송일과 다음 날에 없으면 전날을 보고 거기 승인이 있으면 승인으로 확정한다`() {
-        server.enqueue(json(failure("A118")))
-        server.enqueue(json(failure("A118")))
+        server.enqueue(notFound())
+        server.enqueue(notFound())
         server.enqueue(json(PAID))
         // 2026-11-12 00:00:05 KST 에 보냈다 — 서버 시계가 PG 보다 빠르면 PG 는 11일로 잡는다
         val sentAt = Instant.parse("2026-11-11T15:00:05Z")
@@ -258,6 +259,39 @@ class NicepayBillingProviderIT {
         assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261112")
         assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261113")
         assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261111")
+    }
+
+    @Test
+    fun `승인 조회는 세 날짜 모두 404 U107 일 때만 없음이고 하나라도 다른 답이면 결과 불명이다`() {
+        repeat(3) { server.enqueue(notFound()) }
+        assertThat(
+            provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)),
+        ).isEqualTo(ChargeLookupResult.NotFound)
+
+        server.enqueue(notFound())
+        server.enqueue(notFound())
+        server.enqueue(MockResponse().setResponseCode(500))
+        assertThat(provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)))
+            .isEqualTo(ChargeUnknown(ProviderUnknownReason.SERVER_ERROR))
+
+        // 404 라도 다른 코드면, U107 이라도 200 이면 「없다」는 답으로 읽지 않는다
+        server.enqueue(notFound("U104"))
+        server.enqueue(notFound())
+        server.enqueue(json(failure("U107")))
+        assertThat(
+            provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)),
+        ).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(server.requestCount).isEqualTo(9)
+    }
+
+    @Test
+    fun `승인 조회는 없음과 불명이 섞여도 유효한 승인이 있으면 승인이다`() {
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(notFound())
+        server.enqueue(json(PAID))
+
+        assertThat(provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)))
+            .isEqualTo(ChargeApproved(TID, Instant.parse("2026-11-11T09:41:25Z"), 24_900, RECEIPT_URL))
     }
 
     @Test
@@ -607,6 +641,10 @@ class NicepayBillingProviderIT {
 
     private fun json(body: String) =
         MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(body)
+
+    private fun notFound(code: String = "U107") =
+        MockResponse().setResponseCode(404).setHeader("Content-Type", "application/json")
+            .setBody("""{"resultCode":"$code","resultMsg":"거래 없음"}""")
 
     private fun failure(code: String, orderId: String = ORDER_ID) =
         """{"resultCode":"$code","resultMsg":"실패","orderId":"$orderId"}"""

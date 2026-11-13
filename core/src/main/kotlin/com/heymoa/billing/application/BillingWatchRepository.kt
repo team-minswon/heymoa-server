@@ -7,7 +7,9 @@ import java.time.Instant
 /**
  * 결제 이상 감시가 세는 것(APP-1575). 한 질의로 센다 — 식별자·금액은 싣지 않는다.
  *
- * - 밀린 일: 예정 시각이나 리스가 [BillingWatchRepository.count] 의 `staleBefore` 보다 앞인 PENDING·PROCESSING·UNKNOWN(등록은 리스가 지난 발급 중)
+ * - 밀린 일: 예정 시각이나 리스가 [BillingWatchRepository.count] 의 `staleBefore` 보다 앞인 PENDING·PROCESSING·UNKNOWN(등록은 리스가 지난 발급 중),
+ *   대사 적체(생성이 `staleBefore` 보다 앞인 RECEIVED·PENDING_APPLY 와 리스가 지난 APPLYING 원격 거래 — 재시도마다 바뀌는 갱신 시각이 아니라
+ *   생성 시각으로 잰다)
  * - 수동 확인 대기: 수동 확인이 선 승인·환불, 격리된 원격 거래, 삭제 한도를 넘긴 수단
  * - 불변식 감사: DB 제약으로 못 옮긴 금전·권한 정합(contract.md 「불변식」)
  * - 상품 버전 변경 종료: 최근 기간 끝으로 끝났는데 상품 버전이 지금 설정과 다른 구독(`reason=policy_changed`)
@@ -17,6 +19,7 @@ data class BillingWatchCounts(
     val stalledAttempts: Long = 0,
     val stalledRefunds: Long = 0,
     val stalledSetups: Long = 0,
+    val stalledRemoteTransactions: Long = 0,
     val reviewAttempts: Long = 0,
     val reviewRefunds: Long = 0,
     val quarantinedTransactions: Long = 0,
@@ -56,7 +59,16 @@ data class BillingReview(
     val createdAt: Instant,
 )
 
+/** 첫 전송 뒤 `billing.unknown-alert-after` 를 넘겨 감시가 수동 확인을 세운 승인 시도. 경보 줄에 싣는 식별자뿐이다. */
+data class OverdueCharge(val attemptId: String, val workspaceId: String?, val orderId: String, val errorCode: String?)
+
 interface BillingWatchRepository {
+    /**
+     * 전송 기록이 있는데 확정되지 않은(PROCESSING·UNKNOWN) 승인 중 첫 전송이 [dispatchedBefore] 이전이고 수동 확인이 아직 없는 것에 수동 확인을
+     * 세운다(한 번의 UPDATE). 결과 TX 가 쥔 행은 건너뛰고 다음 감시가 본다. 세운 것을 돌려준다.
+     */
+    fun flagOverdueCharges(dispatchedBefore: Instant, now: Instant): List<OverdueCharge>
+
     /** [staleBefore] 보다 앞이면 밀린 것, [policyEndedSince] 뒤에 끝난 구독만 상품 버전 변경 종료로 센다. [policyVersion] 은 지금 상품 버전이다. */
     fun count(now: Instant, staleBefore: Instant, policyEndedSince: Instant, policyVersion: String): BillingWatchCounts
 

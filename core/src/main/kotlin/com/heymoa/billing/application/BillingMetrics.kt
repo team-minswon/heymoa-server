@@ -6,14 +6,18 @@ import io.micrometer.core.instrument.Metrics
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 결제 지표(APP-1575). 레지스트리를 [Metrics.globalRegistry] 에서 잡는 이유는 [com.heymoa.transcription.application.TranscriptionMetrics]
  * 의 주석에 있다. 태그는 결과·종류·tick 이름뿐이다 — 공간·시도 id·금액은 싣지 않는다.
  *
- * 게이지는 복구 tick 의 결제 이상 감시([WatchBillingHandler])가 센 값을 [watched] 로 갈아 끼운 것을 읽는다. 내보내기 스레드는 DB 를 부르지
+ * 게이지는 결제 이상 감시([WatchBillingHandler])가 센 값을 [watched] 로 갈아 끼운 것을 읽는다. 내보내기 스레드는 DB 를 부르지
  * 않고, 집행 목록도 결제 행도 없으면(운영 기본) 감시가 돌지 않으니 0 그대로다.
+ *
+ * 마지막 성공 시각(epoch 초) 게이지 둘은 감시·거래 수집이 **끝까지 성공했을 때만** 갱신된다. 기동 뒤 한 번도 성공하지 않았으면 NaN 이다 —
+ * 결제가 꺼진 환경(감시·수집이 돌지 않음)과 켜진 채 처음부터 실패하는 환경은 tick 실패 카운터(`billing.tick.runs{outcome=failure}`)로 가른다.
  */
 @Component
 class BillingMetrics(private val clock: Clock) {
@@ -29,6 +33,8 @@ class BillingMetrics(private val clock: Clock) {
         gauge(MANUAL_REVIEW_COUNT, "수동 확인 플래그가 선 승인 시도 수", "kind", KIND_ATTEMPT) { reviewAttempts.toDouble() }
         gauge(MANUAL_REVIEW_COUNT, "수동 확인 플래그가 선 환불 수", "kind", KIND_REFUND) { reviewRefunds.toDouble() }
         gauge(MANUAL_REVIEW_COUNT, "빌링키 삭제 수동 확인 수단 수", "kind", KIND_KEY_DELETION) { keyDeletionReviews.toDouble() }
+        lastSuccess(WATCH_LAST_SUCCESS, "결제 이상 감시가 끝까지 성공한 마지막 시각(epoch 초)", watchSucceededAt)
+        lastSuccess(COLLECTION_LAST_SUCCESS, "거래 수집이 모든 날을 다 읽고 끝난 마지막 시각(epoch 초)", collectionSucceededAt)
         // 첫 사건에서 계열이 태어나면 increase() 가 그 사건을 못 센다(APP-755). 알려진 값마다 0 으로 미리 낸다
         CHARGE_OUTCOMES.forEach { registry.counter(CHARGE_RESULTS, "outcome", it).increment(0.0) }
         REFUND_OUTCOMES.forEach { registry.counter(REFUND_RESULTS, "outcome", it).increment(0.0) }
@@ -52,6 +58,17 @@ class BillingMetrics(private val clock: Clock) {
 
     fun watched(counts: BillingWatchCounts) = BillingMetrics.counts.set(counts)
 
+    fun watchSucceeded(at: Instant) = watchSucceededAt.set(at)
+
+    fun collectionSucceeded(at: Instant) = collectionSucceededAt.set(at)
+
+    private fun lastSuccess(name: String, description: String, at: AtomicReference<Instant?>) {
+        registry.find(name).gauge()?.let(registry::remove)
+        Gauge.builder(name) {
+            at.get()?.epochSecond?.toDouble() ?: Double.NaN
+        }.description(description).register(registry)
+    }
+
     private fun gauge(name: String, description: String, vararg tags: String, value: BillingWatchCounts.() -> Double) {
         // 같은 이름의 게이지는 처음 것이 남는다. 검사처럼 빈이 다시 뜨면 앞 인스턴스의 값을 읽게 되니 갈아 끼운다
         registry.find(name).tags(*tags).gauge()?.let(registry::remove)
@@ -61,6 +78,8 @@ class BillingMetrics(private val clock: Clock) {
     companion object {
         // 레지스트리가 프로세스 전역이라 값도 전역이다. 검사처럼 빈이 여러 벌 뜨면 게이지는 마지막 인스턴스 것만 남는데, 감시는 어느 벌이든 여기 쓴다
         private val counts = AtomicReference(BillingWatchCounts())
+        private val watchSucceededAt = AtomicReference<Instant?>(null)
+        private val collectionSucceededAt = AtomicReference<Instant?>(null)
 
         const val CHARGE_RESULTS = "billing.charge.results"
         const val REFUND_RESULTS = "billing.refund.results"
@@ -69,6 +88,8 @@ class BillingMetrics(private val clock: Clock) {
         const val MANUAL_REVIEW_COUNT = "billing.manual_review.count"
         const val TICK_RUNS = "billing.tick.runs"
         const val COLLECTION_DAY_RESULTS = "billing.collection.day.results"
+        const val WATCH_LAST_SUCCESS = "billing.watch.last_success_seconds"
+        const val COLLECTION_LAST_SUCCESS = "billing.collection.last_success_seconds"
 
         const val APPROVED = "approved"
         const val DECLINED = "declined"
@@ -89,10 +110,11 @@ class BillingMetrics(private val clock: Clock) {
         const val TICK_RENEW = "renew"
         const val TICK_COLLECT = "collect"
         const val TICK_APPLY = "apply"
+        const val TICK_WATCH = "watch"
 
         private val CHARGE_OUTCOMES = listOf(APPROVED, DECLINED, UNKNOWN)
         private val REFUND_OUTCOMES = listOf(SUCCEEDED, REJECTED, UNKNOWN)
-        private val TICKS = listOf(TICK_EXECUTE, TICK_RECOVER, TICK_RENEW, TICK_COLLECT, TICK_APPLY)
+        private val TICKS = listOf(TICK_EXECUTE, TICK_RECOVER, TICK_RENEW, TICK_COLLECT, TICK_APPLY, TICK_WATCH)
         private val COLLECTION_DAY_OUTCOMES = listOf(DAY_COMPLETE, DAY_INCOMPLETE, DAY_EXPIRED)
         private val TICK_OUTCOMES = listOf("success", "failure")
     }

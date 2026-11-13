@@ -145,6 +145,23 @@ class CollectTransactionsServiceIT(
     }
 
     @Test
+    fun `모든 날을 다 읽은 수집만 마지막 수집 성공 시각을 옮기고 덜 읽은 날이 있으면 그대로 둔다`() {
+        payment()
+        val first = at("2026-11-12T05:00:00+09:00")
+        val second = at("2026-11-13T05:00:00+09:00")
+
+        collect(first)
+        assertThat(lastCollection()).isEqualTo(first.instant().epochSecond.toDouble())
+
+        source.nextResults[day("2026-11-12")] = TransactionDayResult.Incomplete("SERVER_ERROR")
+        collect(second)
+        assertThat(lastCollection()).isEqualTo(first.instant().epochSecond.toDouble())
+
+        collect(second)
+        assertThat(lastCollection()).isEqualTo(second.instant().epochSecond.toDouble())
+    }
+
+    @Test
     fun `다른 상점의 거래가 섞인 날은 저장하지 않고 덜 읽음으로 둔다`() {
         payment()
         val at = ScriptedTransactionSource.closedDay()
@@ -210,6 +227,9 @@ class CollectTransactionsServiceIT(
     private fun at(iso: String): Clock = Clock.fixed(OffsetDateTime.parse(iso).toInstant(), ZoneOffset.UTC)
 
     private fun day(iso: String): LocalDate = LocalDate.parse(iso)
+
+    private fun lastCollection(): Double? =
+        Metrics.globalRegistry.find(BillingMetrics.COLLECTION_LAST_SUCCESS).gauge()?.value()
 
     private fun dayResults(outcome: String): Double =
         Metrics.globalRegistry.counter(BillingMetrics.COLLECTION_DAY_RESULTS, "outcome", outcome).count()

@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import ch.qos.logback.classic.Level
 import com.heymoa.billing.application.dto.RequestOperatorRefundCommand
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.domain.AttemptStatus
@@ -14,6 +15,7 @@ import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
+import com.heymoa.support.log.LogCapture
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -31,6 +33,7 @@ import java.util.concurrent.TimeUnit
 class RecoverBillingTickServiceIT(
     private val recoverBillingTickService: RecoverBillingTickService,
     private val runBillingTickService: RunBillingTickService,
+    private val runBillingWatchTickService: RunBillingWatchTickService,
     private val subscriptions: SubscriptionRepository,
     private val attempts: PaymentAttemptRepository,
     private val scenario: BillingScenario,
@@ -185,14 +188,97 @@ class RecoverBillingTickServiceIT(
         runBillingTickService(start)
         val dispatchedAt = requireNotNull(onlyAttempt().firstDispatchedAt)
 
-        listOf(5L, 20L, 60L).forEach { recoverBillingTickService(start + Duration.ofMinutes(it)) }
+        listOf(5L, 20L, 60L).forEach {
+            recoverBillingTickService(start + Duration.ofMinutes(it))
+            runBillingWatchTickService(start + Duration.ofMinutes(it))
+        }
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
+        // 10분·30분이 지나 수동 확인이 서도 승인은 다시 보내지 않는다
+        assertThat(onlyAttempt().requiresManualReview).isTrue()
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
         assertThat(pg.findRequests.get()).isEqualTo(3)
         assertThat(pg.sentFinds.map { it.orderId to it.dispatchedAt }.distinct())
             .containsExactly(onlyAttempt().orderId to dispatchedAt)
         assertThat(count("billing_payment_attempts")).isEqualTo(1)
+    }
+
+    @Test
+    fun `조회가 없다고 답하면 PG_NOT_FOUND 를, 물어보지 못하면 PG_RESULT_UNKNOWN 을 시도와 WARN 에 남긴다`() {
+        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
+        scenario.completed(scenario.team())
+        val start = Instant.now()
+        runBillingTickService(start)
+        // 승인 응답 자체를 못 받았다
+        assertThat(onlyAttempt().errorCode).isEqualTo(ApplyChargeResultHandler.UNKNOWN_CODE)
+
+        LogCapture(ApplyChargeResultHandler::class).use { log ->
+            recoverBillingTickService(start + Duration.ofMinutes(2))
+            assertThat(onlyAttempt().errorCode).isEqualTo(ApplyChargeResultHandler.NOT_FOUND_CODE)
+
+            pg.lookupFails = true
+            recoverBillingTickService(start + Duration.ofMinutes(4))
+            assertThat(onlyAttempt().errorCode).isEqualTo(ApplyChargeResultHandler.UNKNOWN_CODE)
+
+            assertThat(log.lines("결제 승인 결과 불명").map { it.substringAfter("reason=") })
+                .containsExactly(ApplyChargeResultHandler.NOT_FOUND_CODE, ApplyChargeResultHandler.UNKNOWN_CODE)
+        }
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
+    }
+
+    @Test
+    fun `결과 불명 승인은 백 번을 집어도 첫 전송 10분 전에는 수동 확인이 없고 10분에 감시가 세우며 다음 조회는 첫 전송 기준이다`() {
+        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
+        scenario.completed(scenario.team())
+        runBillingTickService(Instant.now())
+        val sent = requireNotNull(onlyAttempt().firstDispatchedAt)
+        jdbcTemplate.update("UPDATE billing_payment_attempts SET claim_generation = 100")
+
+        recoverBillingTickService(sent + Duration.ofMinutes(5))
+
+        val recovered = onlyAttempt()
+        assertThat(recovered.claimGeneration).isEqualTo(101)
+        assertThat(recovered.requiresManualReview).isFalse()
+        assertThat(recovered.nextAttemptAt).isEqualTo(sent + Duration.ofMinutes(6))
+
+        runBillingWatchTickService(sent + Duration.ofMinutes(10) - Duration.ofSeconds(1))
+        assertThat(onlyAttempt().requiresManualReview).isFalse()
+
+        LogCapture(WatchBillingHandler::class).use { log ->
+            runBillingWatchTickService(sent + Duration.ofMinutes(10))
+            runBillingWatchTickService(sent + Duration.ofMinutes(11))
+
+            assertThat(onlyAttempt().requiresManualReview).isTrue()
+            // 한 번 세운 것은 다시 알리지 않는다
+            assertThat(log.lines("결제 승인 결과 불명", Level.WARN)).singleElement().asString()
+                .contains(
+                    "attemptId=${recovered.id}",
+                    "manualReview=true",
+                    "reason=${ApplyChargeResultHandler.NOT_FOUND_CODE}",
+                )
+        }
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `조회가 한 번도 돌지 못해도 감시가 10분에 수동 확인을 세우고 늦게 보인 승인이 확정되면 풀린다`() {
+        pg.nextCharge(Charge.LOSE_RESPONSE)
+        scenario.completed(scenario.team())
+        runBillingTickService(Instant.now())
+        val sent = requireNotNull(onlyAttempt().firstDispatchedAt)
+
+        // 복구 tick 이 PG·DB 를 기다리며 멈춘 동안에도 감시는 따로 돈다
+        runBillingWatchTickService(sent + Duration.ofMinutes(10))
+
+        assertThat(pg.findRequests.get()).isZero()
+        assertThat(onlyAttempt().requiresManualReview).isTrue()
+
+        recoverBillingTickService(sent + Duration.ofMinutes(11))
+
+        val settled = onlyAttempt()
+        assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(settled.requiresManualReview).isFalse()
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
     }
 
     @Test

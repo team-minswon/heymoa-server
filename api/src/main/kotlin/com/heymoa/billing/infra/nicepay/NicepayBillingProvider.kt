@@ -208,21 +208,27 @@ class NicepayBillingProvider(
     /**
      * 주문번호 + 주문일자(KST)로 찾는다. 응답을 못 받은 승인은 나이스페이가 어느 날로 잡았는지 모르니 전송 날짜, 다음 날, 전날을 차례로
      * 본다(자정 경계). 다음 날은 PG 가 자정을 넘겨 받은 경우, 전날은 서버 시계가 PG 보다 조금 빨라 자정 직후에 보낸 승인이 PG 에서 전날로
-     * 잡힌 경우다. 확정 사실(승인·실패)이 하나라도 있으면 그것이고, 아니면 불명이다 — 조회 실패 코드가 「없는 주문」인지 문서로 가를 수
-     * 없어 못 찾음을 확정하지 않는다(승인 복구에서는 못 찾음과 불명이 같은 길이다).
+     * 잡힌 경우다. 확정 사실(승인·실패)이 하나라도 있으면 그것이다. 세 날짜 모두 정확히 HTTP 404 + [ORDER_NOT_FOUND] 이면 NotFound(PG 가
+     * 「없다」고 답함)이고, 하나라도 통신 실패·5xx·해석 불가·다른 코드면 불명(물어보지 못함)이다. 승인 복구에서는 둘 다 UNKNOWN 으로 남고 시도의
+     * 코드로만 갈린다 — NotFound 도 승인이 없다는 증거는 아니다(늦게 잡힐 수 있다).
      */
     override fun findCharge(request: FindChargeRequest): ChargeLookupResult {
         if (foreign("findCharge", request.scope)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         val sentOn = LocalDate.ofInstant(request.dispatchedAt, KST)
-        var last: ChargeLookupResult = ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        var unknown: ChargeUnknown? = null
         for (day in listOf(sentOn, sentOn.plusDays(1), sentOn.minusDays(1))) {
-            last =
+            val found =
                 classify<ChargeLookupResult>(
                     "findCharge",
                     request.orderId,
                     find(request.orderId, day),
                     ::ChargeUnknown,
                 ) {
+                    if (it.status == NOT_FOUND &&
+                        it.resultCode == ORDER_NOT_FOUND
+                    ) {
+                        return@classify ChargeLookupResult.NotFound
+                    }
                     if (!it.success || !it.orderIdIs(request.orderId)) return@classify null
                     when (it.json.field("status")) {
                         // 승인된 뒤 취소돼도 승인 사실은 그대로다. 취소는 findCancel 의 몫이다
@@ -233,9 +239,13 @@ class NicepayBillingProvider(
                         else -> null
                     }
                 }
-            if (last is ChargeApproved || last is ChargeDeclined) return last
+            when (found) {
+                is ChargeApproved, is ChargeDeclined -> return found
+                is ChargeUnknown -> unknown = unknown ?: found
+                ChargeLookupResult.NotFound -> Unit
+            }
         }
-        return last
+        return unknown ?: ChargeLookupResult.NotFound
     }
 
     /** 원 거래의 tid 를 주문번호 조회로 얻어 전액 취소한다. 취소 응답이 성공이 아니면 조회로 확정한다(취소돼 있으면 완료, 아니면 불명). */
@@ -505,6 +515,10 @@ class NicepayBillingProvider(
 
     private companion object {
         const val OK = 200
+        const val NOT_FOUND = 404
+
+        /** 주문번호 조회의 「거래 없음」(2026-11-13 샌드박스: 실패한 승인·없는 주문 모두 404 + 이 코드). */
+        const val ORDER_NOT_FOUND = "U107"
         const val SERVER_ERROR = 500
         const val SUCCESS = "0000"
         const val KEY_GONE = "A126"

@@ -97,6 +97,41 @@ class WatchBillingIT(
     }
 
     @Test
+    fun `생성된 지 오래된 받음·적용 대기와 리스가 지난 적용 중 원격 거래를 대사 적체로 세고 격리된 것과 리스가 살아 있는 것은 뺀다`() {
+        purchased(scenario.team())
+        val keys = listOf("received", "pending", "applying-expired", "applying-live", "quarantined")
+        keys.forEachIndexed { i, key ->
+            source.add(
+                key,
+                ScriptedTransactionSource.closedDay() + Duration.ofSeconds(i.toLong()),
+                orderId = "order-$key",
+            )
+        }
+        collectTransactions()
+        // 방금 받은 거래는 적체가 아니다
+        assertThat(counts().stalledRemoteTransactions).isZero()
+
+        val old = Instant.now() - Duration.ofHours(1)
+        val soon = Instant.now() + Duration.ofMinutes(5)
+        // 재시도마다 바뀌는 갱신 시각은 지금이어도 생성 시각으로 잰다
+        jdbcTemplate.update("UPDATE billing_remote_transactions SET created_at = ?, updated_at = now()", ts(old))
+        fun status(key: String, status: String, lease: Instant? = null) = jdbcTemplate.update(
+            "UPDATE billing_remote_transactions SET status = ?, lease_until = ?, classified_at = now(), " +
+                "reason = 'UNKNOWN_APPROVAL' WHERE remote_record_key = ?",
+            status,
+            lease?.let(::ts),
+            key,
+        )
+        status("pending", "PENDING_APPLY")
+        status("applying-expired", "APPLYING", old)
+        status("applying-live", "APPLYING", soon)
+        // 분류가 끝난 격리는 대사 적체가 아니라 수동 확인 대기로 센다
+        status("quarantined", "QUARANTINED")
+
+        assertThat(counts().stalledRemoteTransactions).isEqualTo(3)
+    }
+
+    @Test
     fun `수동 확인 대기 네 가지를 센다`() {
         val (root, paid) = purchased(scenario.team())
         jdbcTemplate.update("UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id = ?", paid.id)

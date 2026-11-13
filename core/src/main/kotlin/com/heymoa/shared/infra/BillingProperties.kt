@@ -3,6 +3,7 @@ package com.heymoa.shared.infra
 import com.heymoa.shared.domain.BillingProvider
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
+import java.time.Instant
 
 /**
  * 결제 설정(PRO-75). 가격·제공량은 **시험 fixture** 이고 판매 정책이 아니다. 상품명·정책 판·동의 판의 기본값도 시험 이름이고, 운영 값은
@@ -24,11 +25,22 @@ data class BillingProperties(
     val agreementVersion: String = "BILLING_TEST_V1",
     /** 시작 전(CREATED·AUTHORIZED) 등록이 만료되기까지. 지나면 복구 tick 이 슬롯을 비운다. */
     val setupTtl: Duration = Duration.ofMinutes(30),
-    /** 작업자 리스. 외부 호출 한 번의 최장 시간보다 넉넉해야 멀쩡히 도는 호출을 남이 다시 집지 않는다. */
+    /**
+     * 작업자 리스. 외부 호출 한 번의 최장 시간보다 넉넉하게 둔다. 리스 초과는 중복 조회·취소 호출과 복구 지연을 만들 수 있고, 확정 결과는 잠금과
+     * 상태별 멱등 반영으로 한 번만 효과를 낸다.
+     */
     val lease: Duration = Duration.ofMinutes(2),
-    /** 결과 불명 뒤 다시 조회하기까지. 집은 횟수만큼 늘린다([recheckAfter]). */
+    /**
+     * 결과 불명 뒤 다시 조회하기까지의 단위. 승인은 첫 전송 기준 × 1·3·6·10, 그 뒤 × 10 간격([nextChargeLookupAt]), 환불·빌링키 삭제는 집은
+     * 횟수만큼 늘린다([recheckAfter]).
+     */
     val unknownRecheck: Duration = Duration.ofMinutes(1),
-    /** 한 시도를 이만큼 집고도 결과를 모르면 수동 확인을 세운다. 슬롯은 그대로 둔다. */
+    /**
+     * 전송한 승인이 첫 전송 뒤 이만큼 지나도 확정되지 않으면(PROCESSING·UNKNOWN) 결제 이상 감시가 수동 확인을 세운다. 조회는 그 뒤에도 이어 가고
+     * 확정되면 풀린다. 감시 주기([Tick.watchInterval])만큼 늦을 수 있다.
+     */
+    val unknownAlertAfter: Duration = Duration.ofMinutes(10),
+    /** 환불·빌링키 삭제를 이만큼 집거나 보내고도 결과를 모르면 수동 확인을 세운다. 슬롯은 그대로 둔다. 승인은 시간 기준이다([unknownAlertAfter]). */
     val recoveryClaimLimit: Long = 20,
     /** tick 하나가 집는 행 수 상한. */
     val claimBatchSize: Int = 10,
@@ -50,6 +62,10 @@ data class BillingProperties(
     init {
         require(claimBatchSize > 0 && recoveryClaimLimit > 0) { "billing.claim-batch-size 는 양수여야 합니다: $claimBatchSize" }
         require(!lease.isNegative && !lease.isZero && !setupTtl.isNegative && !setupTtl.isZero)
+        require(!unknownRecheck.isNegative && !unknownRecheck.isZero) { "billing.unknown-recheck 는 양수여야 합니다" }
+        require(unknownAlertAfter >= unknownRecheck) {
+            "billing.unknown-alert-after 는 billing.unknown-recheck 이상이어야 합니다"
+        }
         require(renewalGap >= tick.renewInterval) { "billing.renewal-gap 은 갱신 tick 간격 이상이어야 합니다" }
         require(ALL_WORKSPACES !in enforcedWorkspaceIds || enforcedWorkspaceIds.size == 1) {
             "billing.enforced-workspace-ids 는 `*` 하나이거나 공간 id 목록이어야 합니다(섞을 수 없습니다)"
@@ -66,6 +82,18 @@ data class BillingProperties(
      * 연속 n 번째 승인 결과 불명 뒤 다음 승인 전송을 쉬는 시간도 이것이다(`ChargeSendPause`, 인자는 연속 횟수).
      */
     fun recheckAfter(claimGeneration: Long): Duration = unknownRecheck.multipliedBy(claimGeneration.coerceIn(1, 10))
+
+    /**
+     * 결과를 모르는 승인을 다음에 조회할 시각. 첫 전송([dispatchedAt]) 뒤 [unknownRecheck] × 1·3·6·10 이고 그 뒤는 × 10 간격이다. 집은 횟수와
+     * 무관하다. [unknownAlertAfter] 경계 전이면 경계를 건너뛰지 않는다 — 수동 확인이 서는 때에 한 번 더 본다.
+     */
+    fun nextChargeLookupAt(dispatchedAt: Instant, now: Instant): Instant {
+        val units = Duration.between(dispatchedAt, now).dividedBy(unknownRecheck)
+        val step = CHARGE_LOOKUP_STEPS.firstOrNull { it > units } ?: ((units / LAST_STEP + 1) * LAST_STEP)
+        val next = dispatchedAt + unknownRecheck.multipliedBy(step)
+        val alertAt = dispatchedAt + unknownAlertAfter
+        return if (now < alertAt && next > alertAt) alertAt else next
+    }
 
     /**
      * 구매할 수 있는 유료 상품(Pro). 녹음은 무제한이라 제공량 설정이 없다(지급·plan snapshot 의 제공량이 null).
@@ -99,6 +127,8 @@ data class BillingProperties(
         val recoverInterval: Duration = Duration.ofSeconds(30),
         /** 유료 기간이 끝난 구독의 갱신 예약(APP-1559). */
         val renewInterval: Duration = Duration.ofMinutes(1),
+        /** 결제 이상 감시(수동 확인 세우기·건수 ERROR·게이지). 복구 tick 과 따로 돌아 PG·복구가 멈춰도 돈다. */
+        val watchInterval: Duration = Duration.ofSeconds(30),
     )
 
     /**
@@ -144,6 +174,9 @@ data class BillingProperties(
     }
 
     companion object {
+        private val CHARGE_LOOKUP_STEPS = listOf(1L, 3L, 6L, 10L)
+        private const val LAST_STEP = 10L
+
         /** 집행 목록의 「전체 공간」 값. */
         const val ALL_WORKSPACES = "*"
     }

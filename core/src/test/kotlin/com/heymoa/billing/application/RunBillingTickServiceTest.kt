@@ -35,12 +35,11 @@ class RunBillingTickServiceTest :
                 confirmVerified(attempts, refunds)
             }
 
-            it("복구 tick 도 존재 확인 한 번만 하고 저장소·삭제·만료·감시를 부르지 않는다") {
+            it("복구 tick 도 존재 확인 한 번만 하고 저장소·삭제·만료를 부르지 않는다") {
                 val attempts = mockk<PaymentAttemptRepository>()
                 val refunds = mockk<RefundRepository>()
                 val keyDeletion = mockk<BillingKeyDeletionHandler>()
                 val expire = mockk<ExpireBillingSetupsHandler>()
-                val watch = mockk<WatchBillingHandler>()
                 val tick = RecoverBillingTickService(
                     attempts,
                     mockk(),
@@ -48,7 +47,6 @@ class RunBillingTickServiceTest :
                     mockk(),
                     keyDeletion,
                     expire,
-                    watch,
                     BillingProperties(),
                     gate(),
                     Clock.systemUTC(),
@@ -56,27 +54,22 @@ class RunBillingTickServiceTest :
 
                 tick() shouldBe 0
 
-                confirmVerified(attempts, refunds, keyDeletion, expire, watch)
+                confirmVerified(attempts, refunds, keyDeletion, expire)
             }
 
-            it("결제 게이지를 읽어도 결제 표를 읽지 않고 0 이다") {
+            it("감시 tick 은 결제 표를 읽지 않고 게이지는 0 이며 마지막 성공 시각을 옮기지 않는다") {
                 val repository = mockk<BillingWatchRepository>()
                 val metrics = BillingMetrics(Clock.systemUTC())
-                val tick = RecoverBillingTickService(
-                    mockk(),
-                    mockk(),
-                    mockk(),
-                    mockk(),
-                    mockk(),
-                    mockk(),
+                val tick = RunBillingWatchTickService(
                     WatchBillingHandler(repository, BillingProperties(), metrics),
-                    BillingProperties(),
                     gate(),
                     Clock.systemUTC(),
                 )
 
                 MeterCapture().use { meters ->
-                    tick() shouldBe 0
+                    val before = meters.gauge(BillingMetrics.WATCH_LAST_SUCCESS).toBits()
+                    tick() shouldBe false
+                    meters.gauge(BillingMetrics.WATCH_LAST_SUCCESS).toBits() shouldBe before
                     meters.gauge(BillingMetrics.UNKNOWN_COUNT, "kind", "attempt") shouldBe 0.0
                     meters.gauge(BillingMetrics.UNKNOWN_OLDEST_AGE) shouldBe 0.0
                     meters.gauge(BillingMetrics.MANUAL_REVIEW_COUNT, "kind", "refund") shouldBe 0.0

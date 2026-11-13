@@ -1,8 +1,11 @@
 package com.heymoa.billing.application
 
+import ch.qos.logback.classic.Level
 import com.heymoa.billing.domain.BillingReviewKind
 import com.heymoa.shared.infra.BillingProperties
+import com.heymoa.support.log.LogCapture
 import com.heymoa.support.metrics.MeterCapture
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import java.time.Clock
@@ -16,8 +19,17 @@ class WatchBillingHandlerTest :
         val metrics = BillingMetrics(Clock.fixed(t0, ZoneOffset.UTC))
 
         class Counts(var value: BillingWatchCounts = BillingWatchCounts()) : BillingWatchRepository {
+            var failing = false
+            var overdue = emptyList<OverdueCharge>()
+            val flagCalls = mutableListOf<Instant>()
+
             override fun count(now: Instant, staleBefore: Instant, policyEndedSince: Instant, policyVersion: String) =
-                value
+                if (failing) throw IllegalStateException("db down") else value
+
+            override fun flagOverdueCharges(dispatchedBefore: Instant, now: Instant): List<OverdueCharge> {
+                flagCalls += dispatchedBefore
+                return overdue.also { overdue = emptyList() }
+            }
 
             // 감시는 건수만 읽는다 — 운영자 목록(APP-1576)은 이 시험에서 쓰이지 않는다
             override fun findReviews(): List<BillingReview> = emptyList()
@@ -76,6 +88,39 @@ class WatchBillingHandlerTest :
                     meters.gauge(BillingMetrics.UNKNOWN_OLDEST_AGE) shouldBe 0.0
                     meters.gauge(BillingMetrics.MANUAL_REVIEW_COUNT, "kind", "attempt") shouldBe 0.0
                 }
+            }
+
+            it("끝까지 성공하면 마지막 성공 시각을 옮기고 0 건이어도 옮기며 DB 가 실패하면 그대로 둔다") {
+                val counts = Counts()
+                val handler = WatchBillingHandler(counts, BillingProperties(), metrics)
+                MeterCapture().use { meters ->
+                    handler.watch(t0) shouldBe false
+                    meters.gauge(BillingMetrics.WATCH_LAST_SUCCESS) shouldBe t0.epochSecond.toDouble()
+
+                    counts.failing = true
+                    shouldThrow<IllegalStateException> { handler.watch(t0 + Duration.ofMinutes(1)) }
+                    meters.gauge(BillingMetrics.WATCH_LAST_SUCCESS) shouldBe t0.epochSecond.toDouble()
+                }
+            }
+
+            it("첫 전송 뒤 시한을 넘긴 미확정 승인마다 수동 확인 WARN 한 줄을 남기고 시한은 지금에서 unknown-alert-after 를 뺀 시각이다") {
+                val counts = Counts().apply {
+                    overdue = listOf(
+                        OverdueCharge("0ATTEMPT00001", "0WORKSPACE001", "hm-1", "PG_NOT_FOUND"),
+                        OverdueCharge("0ATTEMPT00002", "0WORKSPACE001", "hm-2", "PG_RESULT_UNKNOWN"),
+                    )
+                }
+                LogCapture(WatchBillingHandler::class).use { log ->
+                    WatchBillingHandler(counts, BillingProperties(), metrics).watch(t0)
+
+                    log.lines("결제 승인 결과 불명", Level.WARN) shouldBe listOf(
+                        "결제 승인 결과 불명: workspaceId=0WORKSPACE001, attemptId=0ATTEMPT00001, orderId=hm-1, " +
+                            "manualReview=true, reason=PG_NOT_FOUND",
+                        "결제 승인 결과 불명: workspaceId=0WORKSPACE001, attemptId=0ATTEMPT00002, orderId=hm-2, " +
+                            "manualReview=true, reason=PG_RESULT_UNKNOWN",
+                    )
+                }
+                counts.flagCalls shouldBe listOf(t0 - Duration.ofMinutes(10))
             }
         }
     })

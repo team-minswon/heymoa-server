@@ -16,4 +16,6 @@ operator fun RecoverBillingTickService.invoke(now: Instant): Int = invoke(shifte
 
 operator fun RunBillingRenewalTickService.invoke(now: Instant): Int = invoke(shiftedTo(now))
 
+operator fun RunBillingWatchTickService.invoke(now: Instant): Boolean = invoke(shiftedTo(now))
+
 operator fun RunTransactionCollectionTickService.invoke(now: Instant): Int = invoke(shiftedTo(now))

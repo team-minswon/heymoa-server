@@ -40,14 +40,23 @@ class CollectTransactionsService(
         if (!gate.isOpen()) return 0
         val days = TransactionDays.closed(clock.instant(), properties.days)
         expire(days.last())
-        return repository.findPaymentScopes().sumOf { scope ->
-            val port =
-                ports.firstOrNull { it.provider == scope.provider && it.merchantScope == scope } ?: return@sumOf 0
-            days.sumOf { collect(port, scope, it, clock) }
+        val outcomes = repository.findPaymentScopes().flatMap { scope ->
+            val port = ports.firstOrNull { it.provider == scope.provider && it.merchantScope == scope }
+                ?: return@flatMap emptyList()
+            days.map { collect(port, scope, it, clock) }
         }
+        // 모든 날을 다 읽었을 때만 성공 시각을 옮긴다 — 덜 읽은 날이 이어지면 게이지가 낡아 경보가 난다(contract.md 「배포 때 만들 Grafana 알림 규칙」)
+        if (outcomes.all { it.second }) metrics.collectionSucceeded(clock.instant())
+        return outcomes.sumOf { it.first }
     }
 
-    private fun collect(port: BillingTransactionListPort, scope: ProviderScope, day: LocalDate, clock: Clock): Int {
+    /** 새로 저장한 거래 수와 그날을 다 읽었는가. */
+    private fun collect(
+        port: BillingTransactionListPort,
+        scope: ProviderScope,
+        day: LocalDate,
+        clock: Clock,
+    ): Pair<Int, Boolean> {
         var result = port.listTransactions(scope, day)
         // 다른 상점의 거래를 이 상점 것으로 저장하지 않는다
         if (result.transactions.any { it.merchantId != null && it.merchantId != scope.merchantId }) {
@@ -81,7 +90,7 @@ class CollectTransactionsService(
                 inserted,
             )
         }
-        return inserted
+        return inserted to complete
     }
 
     /** [oldest] 보다 앞선 날의 기록을 지운다. 한 번도 다 읽지 못한 날은 다시 읽지 않으니 알린다. */

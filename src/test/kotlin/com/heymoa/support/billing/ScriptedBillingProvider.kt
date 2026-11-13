@@ -164,6 +164,10 @@ class ScriptedBillingProvider : BillingProviderPort {
     @Volatile
     var lookupVisible = true
 
+    /** true 면 조회가 PG 에 닿지 못한 것처럼 불명이다(「없다」는 답과 가르는 시험). */
+    @Volatile
+    var lookupFails = false
+
     /** 조회가 불릴 때마다 돈다. 조회하는 사이 다른 작업자가 끼어드는 것을 시험이 만든다. */
     @Volatile
     var onFindCharge: () -> Unit = {}
@@ -230,6 +234,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         sentFinds.clear()
         sentFindCancels.clear()
         lookupVisible = true
+        lookupFails = false
         onFindCharge = {}
         onFindCancel = {}
         callsInTransaction.clear()
@@ -322,6 +327,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         findRequests.incrementAndGet()
         sentFinds += request
         onFindCharge()
+        if (lookupFails) return ChargeUnknown(ProviderUnknownReason.SERVER_ERROR)
         // 실제 어댑터처럼 주문번호 + 결제일자로 찾는다. 응답을 못 받은 승인의 날짜를 모르니 전송 날짜·다음 날·전날을 본다(자정 경계)
         val sentOn = payDateOf(request.dispatchedAt)
         if (lookupVisible) {

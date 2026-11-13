@@ -5,9 +5,11 @@ import com.heymoa.billing.application.BillingMetrics
 import com.heymoa.billing.application.RecoverBillingTickService
 import com.heymoa.billing.application.RunBillingRenewalTickService
 import com.heymoa.billing.application.RunBillingTickService
+import com.heymoa.billing.application.RunBillingWatchTickService
 import com.heymoa.shared.infra.BILLING_EXECUTE_SCHEDULER
 import com.heymoa.shared.infra.BILLING_RECOVER_SCHEDULER
 import com.heymoa.shared.infra.BILLING_RENEW_SCHEDULER
+import com.heymoa.shared.infra.BILLING_WATCH_SCHEDULER
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.scheduling.annotation.Scheduled
@@ -29,6 +31,7 @@ class BillingTickScheduler(
     private val runBillingTickService: RunBillingTickService,
     private val recoverBillingTickService: RecoverBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
+    private val runBillingWatchTickService: RunBillingWatchTickService,
     private val metrics: BillingMetrics,
     @param:Qualifier(BILLING_EXECUTE_SCHEDULER) private val executeScheduler: ThreadPoolTaskScheduler,
 ) : BillingExecuteWakePort {
@@ -46,6 +49,9 @@ class BillingTickScheduler(
 
     @Volatile
     private var lastRenewFailure: String? = null
+
+    @Volatile
+    private var lastWatchFailure: String? = null
 
     @Scheduled(fixedDelayString = "\${billing.tick.execute-interval:PT5S}", scheduler = BILLING_EXECUTE_SCHEDULER)
     fun execute() {
@@ -84,6 +90,18 @@ class BillingTickScheduler(
                 val type = it.javaClass.simpleName
                 if (type != lastRecoverFailure) log.warn("결제 복구 tick 실패: exception={}", type)
                 lastRecoverFailure = type
+            }
+    }
+
+    @Scheduled(fixedDelayString = "\${billing.tick.watch-interval:PT30S}", scheduler = BILLING_WATCH_SCHEDULER)
+    fun watch() {
+        runCatching { runBillingWatchTickService() }
+            .onSuccess { lastWatchFailure = null }
+            .also { metrics.tick(BillingMetrics.TICK_WATCH, it.isSuccess) }
+            .onFailure {
+                val type = it.javaClass.simpleName
+                if (type != lastWatchFailure) log.warn("결제 감시 tick 실패: exception={}", type)
+                lastWatchFailure = type
             }
     }
 

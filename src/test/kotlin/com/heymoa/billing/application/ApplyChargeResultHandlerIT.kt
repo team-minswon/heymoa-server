@@ -242,6 +242,31 @@ class ApplyChargeResultHandlerIT(
         assertThat(count("billing_entitlement_grants")).isEqualTo(1)
     }
 
+    @Test
+    fun `이미 승인된 결제에 같은 결제 키·다른 금액의 승인이 오면 영수증 주소를 채우지 않고 수동 확인을 세운다`() {
+        val team = scenario.team()
+        scenario.completed(team)
+        runBillingTickService()
+        val attempt = onlyAttempt()
+        val id = requireNotNull(attempt.id)
+        jdbcTemplate.update("UPDATE billing_payment_attempts SET receipt_url = NULL WHERE id = ?", id)
+        val approval = ChargeApproved(
+            requireNotNull(attempt.paymentKey),
+            requireNotNull(attempt.approvedAt),
+            attempt.amountKrw + 1,
+            "https://pg.test/receipts/mismatch",
+        )
+
+        applyChargeResultHandler.apply(id, attempt.claimGeneration, approval, Instant.now())
+
+        val flagged = onlyAttempt()
+        assertThat(flagged.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(flagged.requiresManualReview).isTrue()
+        assertThat(flagged.errorCode).isEqualTo("AMOUNT_MISMATCH")
+        assertThat(flagged.receiptUrl).isNull()
+        assertThat(count("billing_entitlement_grants")).isEqualTo(1)
+    }
+
     /**
      * 갱신 승인의 응답을 잃은 사이 상점 화면에서 지금 기간 결제를 전액 취소했고, 거래 대사가 그 취소로 구독을 끝내며 열린 갱신 회차를 닫았다
      * (`ApplyRefundResultHandler.settleMoney`). 뒤에 조회가 갱신 승인을 확정하면 닫힌 회차라 권한 대신 보상 환불로 돌려준다.

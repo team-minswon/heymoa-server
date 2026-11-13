@@ -42,8 +42,11 @@ import java.time.Instant
  *   사실만 남기고 지급·ACTIVE 전이를 하지 않는다. **같은 TX 에서** 보상 환불(COMPENSATION) 의도를 원 attempt·계약·금액으로 고정해
  *   남긴다(같은 승인에 효과 슬롯의 환불이 있으면 재사용). 공간·멤버를 읽지 않으므로 공간이 지워져도 환불 worker 가 끝까지 간다
  * - 금액이 원 시도와 다르면 자동 보상으로 덮지 않고 수동 확인(`AMOUNT_MISMATCH`)만 세운다
- * - 결과 불명·조회 NotFound 는 이 작업자의 claim 일 때만 UNKNOWN 으로 두고 다시 조회할 시각을 미룬다. 집은 횟수가 한도를 넘으면 수동
- *   확인만 세우고 슬롯은 그대로 둔다. 그 뒤 확정 사실이 오면 수동 확인을 내린다([settle])
+ * - 결과 불명·조회 NotFound 는 이 작업자의 claim 일 때만 UNKNOWN 으로 두고 다음 조회 시각을 첫 전송 기준으로 잡는다
+ *   ([BillingProperties.nextChargeLookupAt]). 시도에 남기는 코드가 둘을 가른다 — NotFound(PG 가 세 날짜 모두 「없다」고 답함)는 `PG_NOT_FOUND`,
+ *   결과 불명(물어보지 못했거나 답을 못 읽음)은 `PG_RESULT_UNKNOWN`. 수동 확인은 집은 횟수가 아니라 첫 전송 뒤 시간으로 결제 이상 감시가
+ *   세운다([WatchBillingHandler]). 그 뒤 확정 사실이 오면 수동 확인을 내린다([settle])
+ * - 이미 SUCCEEDED 인 시도에 같은 결제 키·다른 금액의 승인이 오면 수동 확인(`AMOUNT_MISMATCH`)을 세운다
  */
 @Component
 class ApplyChargeResultHandler(
@@ -78,7 +81,8 @@ class ApplyChargeResultHandler(
                 when (result) {
                     is ChargeApproved -> approved(root, cycle, attempt, result, now)
                     is ChargeDeclined -> declined(root, cycle, attempt, result, now)
-                    is ChargeUnknown, ChargeLookupResult.NotFound -> unknown(root, attempt, claimGeneration, now)
+                    is ChargeUnknown -> unknown(root, attempt, claimGeneration, UNKNOWN_CODE, now)
+                    ChargeLookupResult.NotFound -> unknown(root, attempt, claimGeneration, NOT_FOUND_CODE, now)
                 }
             }
         }
@@ -102,6 +106,9 @@ class ApplyChargeResultHandler(
                         attempt.orderId,
                     )
                     contradiction(root, attempt, "APPROVAL_MISMATCH")
+                } else if (result.amountKrw != attempt.amountKrw) {
+                    // 같은 승인인데 금액이 다르다. 영수증 주소를 보태기 전에 본다 — 모순인 응답의 값을 우리 기록에 싣지 않는다
+                    contradiction(root, attempt, "AMOUNT_MISMATCH")
                 } else if (attempt.recordReceiptUrl(result.receiptUrl)) {
                     // 운영자 확정처럼 주소 없이 확정된 시도에 뒤의 조회가 주소를 가져왔다
                     attempts.save(attempt)
@@ -314,20 +321,27 @@ class ApplyChargeResultHandler(
         }
     }
 
-    private fun unknown(root: Subscription, attempt: PaymentAttempt, claimGeneration: Long, now: Instant) {
+    private fun unknown(
+        root: Subscription,
+        attempt: PaymentAttempt,
+        claimGeneration: Long,
+        code: String,
+        now: Instant,
+    ) {
         if (attempt.status != AttemptStatus.PROCESSING || attempt.claimGeneration != claimGeneration) return
-        attempt.markUnknown(now + properties.recheckAfter(claimGeneration), UNKNOWN_CODE)
-        if (claimGeneration >= properties.recoveryClaimLimit) attempt.flagManualReview()
+        attempt.markUnknown(properties.nextChargeLookupAt(attempt.firstDispatchedAt ?: now, now), code)
         attempts.save(attempt)
         metrics.charge(BillingMetrics.UNKNOWN)
-        // manualReview=true 가 수동 확인으로 넘어간 것이다 — 알림이 이 문구로 읽는다(harness/rules/logging.md)
+        // manualReview=true 가 수동 확인으로 넘어간 것이다 — 알림이 이 문구로 읽는다(harness/rules/logging.md). reason 이 「PG 가 없다고
+        // 답함(PG_NOT_FOUND)」과 「물어보지 못함(PG_RESULT_UNKNOWN)」을 가른다
         log.warn(
-            "결제 승인 결과 불명: workspaceId={}, attemptId={}, orderId={}, attempt={}, manualReview={}",
+            "결제 승인 결과 불명: workspaceId={}, attemptId={}, orderId={}, attempt={}, manualReview={}, reason={}",
             root.workspaceId,
             attempt.id,
             attempt.orderId,
             claimGeneration,
             attempt.requiresManualReview,
+            code,
         )
     }
 
@@ -357,7 +371,12 @@ class ApplyChargeResultHandler(
 
     companion object {
         private const val MS_PER_MINUTE = 60_000L
-        private const val UNKNOWN_CODE = "PG_RESULT_UNKNOWN"
+
+        /** 물어보지 못했거나(통신 실패·5xx) 답을 읽지 못했다. */
+        const val UNKNOWN_CODE = "PG_RESULT_UNKNOWN"
+
+        /** PG 가 주문을 찾는 모든 날짜에서 「없다」고 답했다. 승인이 없다는 증거는 아니다(늦게 잡힐 수 있다) — 결과 불명과 같은 길로 간다. */
+        const val NOT_FOUND_CODE = "PG_NOT_FOUND"
 
         /** 알림 정책 표(`NotificationKind`)의 이름. billing 은 알림 도메인을 import 하지 않는다. */
         private const val ENDED_UNPAID_NOTIFICATION = "SUBSCRIPTION_ENDED_UNPAID"

@@ -3,6 +3,7 @@ package com.heymoa.billing.infra.persistence
 import com.heymoa.billing.application.BillingReview
 import com.heymoa.billing.application.BillingWatchCounts
 import com.heymoa.billing.application.BillingWatchRepository
+import com.heymoa.billing.application.OverdueCharge
 import com.heymoa.billing.domain.BillingReviewKind
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
@@ -38,6 +39,7 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
                 stalledAttempts = rs.getLong("stalled_attempts"),
                 stalledRefunds = rs.getLong("stalled_refunds"),
                 stalledSetups = rs.getLong("stalled_setups"),
+                stalledRemoteTransactions = rs.getLong("stalled_remote_transactions"),
                 reviewAttempts = rs.getLong("review_attempts"),
                 reviewRefunds = rs.getLong("review_refunds"),
                 quarantinedTransactions = rs.getLong("quarantined_transactions"),
@@ -53,6 +55,18 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
             )
         },
     )
+
+    override fun flagOverdueCharges(dispatchedBefore: Instant, now: Instant): List<OverdueCharge> = jdbc.query(
+        FLAG_OVERDUE,
+        mapOf("before" to Timestamp.from(dispatchedBefore), "now" to Timestamp.from(now)),
+    ) { rs, _ ->
+        OverdueCharge(
+            rs.getString("id"),
+            rs.getString("workspace_id"),
+            rs.getString("order_id"),
+            rs.getString("error_code"),
+        )
+    }
 
     override fun findReviews(): List<BillingReview> =
         jdbc.query("SELECT * FROM ($REVIEWS) r ORDER BY created_at, id", emptyMap<String, Any>()) { rs, _ ->
@@ -104,6 +118,21 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
              WHERE m.key_deletion_manual_review AND ${notAcknowledged(BillingReviewKind.KEY_DELETION, "m.id")}
         """.trimIndent()
 
+        // 결과 TX 가 쥔 행(root → attempt 잠금)은 SKIP LOCKED 로 건너뛴다. 이 UPDATE 는 root 를 잠그지 않아 잠금 순서와 겹치지 않는다
+        val FLAG_OVERDUE = """
+            WITH picked AS (
+              SELECT id FROM billing_payment_attempts
+               WHERE status IN ('PROCESSING', 'UNKNOWN') AND first_dispatched_at <= :before AND NOT requires_manual_review
+               ORDER BY id
+                 FOR UPDATE SKIP LOCKED
+            )
+            UPDATE billing_payment_attempts a SET requires_manual_review = true, updated_at = :now
+              FROM picked p
+             WHERE a.id = p.id
+            RETURNING a.id, a.order_id, a.error_code,
+                      (SELECT s.workspace_id FROM billing_subscriptions s WHERE s.id = a.subscription_id) AS workspace_id
+        """.trimIndent()
+
         val SQL = """
             WITH reviews AS ($REVIEWS)
             SELECT
@@ -115,6 +144,10 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
                    OR (status = 'PROCESSING' AND lease_until < :stale)) AS stalled_refunds,
               (SELECT count(*) FROM billing_setups
                 WHERE status = 'ISSUING' AND lease_until < :stale) AS stalled_setups,
+              (SELECT count(*) FROM billing_remote_transactions
+                WHERE created_at < :stale
+                  AND (status IN ('RECEIVED', 'PENDING_APPLY')
+                       OR (status = 'APPLYING' AND lease_until < :now))) AS stalled_remote_transactions,
               (SELECT count(*) FROM reviews WHERE kind = 'ATTEMPT') AS review_attempts,
               (SELECT count(*) FROM reviews WHERE kind = 'REFUND') AS review_refunds,
               (SELECT count(*) FROM reviews WHERE kind = 'REMOTE_TRANSACTION') AS quarantined_transactions,
