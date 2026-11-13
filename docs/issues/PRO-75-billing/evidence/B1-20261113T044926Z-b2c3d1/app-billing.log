@@ -1,0 +1,15 @@
+2026-11-13T13:49:31.405+09:00  INFO [] 16830 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261112.2219 - billing schema"
+2026-11-13T13:49:37.877+09:00  INFO [1df23f7f919745f0] 16830 --- [io-52458-exec-8] c.h.b.application.BillingCommandHandler  : 결제 구독 root 생성 완료: workspaceId=0S79NJDW5Q0KJ, subscriptionId=0S79NKT8HQ16N
+2026-11-13T13:49:37.897+09:00  INFO [1df23f7f919745f0] 16830 --- [io-52458-exec-8] c.h.b.application.BillingCommandHandler  : 결제 계약 연결 완료: workspaceId=0S79NJDW5Q0KJ, subscriptionId=0S79NKT8HQ16N, provider=FAKE, previousContractId=null
+2026-11-13T13:49:37.935+09:00  INFO [1df23f7f919745f0] 16830 --- [io-52458-exec-8] c.h.b.a.CreateBillingSetupService        : 결제 카드 등록 시작 완료: workspaceId=0S79NJDW5Q0KJ, userId=0S79NJDW734VB, setupId=0S79NKTD5Q16E, purpose=PURCHASE
+2026-11-13T13:49:38.040+09:00  INFO [8c4b013321744787] 16830 --- [io-52458-exec-2] c.h.b.a.SubmitBillingCardService         : 결제 카드 발급 요청 접수 완료: workspaceId=0S79NJDW5Q0KJ, userId=0S79NJDW734VB, setupId=0S79NKTD5Q16E, cycleId=0S79NKTXXQ11Y
+2026-11-13T13:49:38.050+09:00  INFO [8c4b013321744787] 16830 --- [io-52458-exec-2] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/issue
+2026-11-13T13:49:38.064+09:00  INFO [8c4b013321744787] 16830 --- [io-52458-exec-2] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/issue, statusCode=200, elapsedMs=14
+2026-11-13T13:49:38.066+09:00  INFO [8c4b013321744787] 16830 --- [io-52458-exec-2] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=issue, orderId=0S79NKTD5Q16E, status=200, result=Issued
+2026-11-13T13:49:38.081+09:00  INFO [8c4b013321744787] 16830 --- [io-52458-exec-2] c.h.b.a.ApplyIssueResultHandler          : 결제 카드 발급 반영 완료: setupId=0S79NKTD5Q16E, methodId=0S79NKV3NQ159
+2026-11-13T13:49:38.090+09:00  INFO [8c4b013321744787] 16830 --- [io-52458-exec-2] c.h.b.a.ApplyIssueResultHandler          : 결제 첫 승인 예약 완료: setupId=0S79NKTD5Q16E, cycleId=0S79NKTXXQ11Y, attemptId=0S79NKV4XQ17V
+2026-11-13T13:49:38.125+09:00  INFO [] 16830 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/{billingKey}
+2026-11-13T13:49:38.129+09:00  INFO [] 16830 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/{billingKey}, statusCode=200, elapsedMs=4
+2026-11-13T13:49:38.130+09:00  INFO [] 16830 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=charge, orderId=hm9c60e80515f0449f90083b8e7107367a, status=200, result=ChargeApproved
+2026-11-13T13:49:38.155+09:00  INFO [] 16830 --- [lling-execute-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 반영 완료: workspaceId=0S79NJDW5Q0KJ, userId=0S79NJDW734VB, attemptId=0S79NKV4XQ17V, cycleId=0S79NKTXXQ11Y, kind=PURCHASE, amountKrw=24900, periodEnd=2026-12-13T04:49:38Z
+2026-11-13T13:49:38.169+09:00  INFO [] 16830 --- [lling-execute-1] c.h.b.application.RunBillingTickService  : 결제 실행 tick 완료: attemptCount=1, refundCount=0
