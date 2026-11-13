@@ -46,7 +46,7 @@ AGREEMENT_VERSION = 'BILLING_TEST_V1'
 WORKSPACE_NAME = '결제하네스'
 CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 KST = timezone(timedelta(hours=9))
-SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'S1', 'S2', 'R1', 'R2', 'G1', 'G2', 'C1']
+SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'S1', 'S2', 'R1', 'R2', 'G1', 'G2', 'C1', 'W1']
 # fake PG 의 시험 카드번호(fake_pg.TEST_CARDS 와 같다). 로그·DB 에 남으면 안 되는 값이다
 CARDS = {'approve': '4111111111111111', 'reject': '4000000000000002', 'decline': '4000000000000069'}
 # 앱이 스스로 거래를 수집하게 하는 짧은 간격(운영 기본은 하루, 첫 회 5분 뒤). 분류·적용 tick 도 짧게 둔다
@@ -1043,8 +1043,41 @@ def c1(run):
     }
 
 
+WAKE_INTERVAL_S = 60
+
+
+def w1(run):
+    """실행 tick 간격을 60초로 두고 첫 구매한다. 카드 제출의 결과 TX 커밋 뒤 깨우기가 들으면 간격을 기다리지 않고 몇 초 안에 승인된다."""
+    run.app_args = [a for a in COMMON_ARGS if not a.startswith('--billing.tick.execute-interval=')] + [
+        f'--billing.tick.execute-interval=PT{WAKE_INTERVAL_S}S']
+    run.start_app()
+    started = time.monotonic()  # 정해진 tick 의 첫 회는 기동 때 돈다. 다음 회는 그 뒤 60초다
+    run.seed()
+    run.purchase()
+    submitted = time.monotonic()
+    run.wait_attempt('SUCCEEDED', seconds=WAKE_INTERVAL_S + 30)
+    approved = time.monotonic()
+    led, db = run.ledger(), run.db_summary()
+    wait_ms = int((approved - submitted) * 1000)
+    since_start_ms = int((approved - started) * 1000)
+    return {
+        'inputs': {'config': {'billing.tick.execute-interval': f'PT{WAKE_INTERVAL_S}S'}},
+        'expected': {'submitToApprovedMs': '< 10000', 'attempts': 1, 'approvals': 1, 'chargeHttp': 1, 'paidGrants': 1},
+        'actual': {'submitToApprovedMs': wait_ms, 'appStartToApprovedMs': since_start_ms, 'fakePg': http_and_effects(led),
+                   'db': db},
+        'checks': [check('제출 뒤 10초 안에 승인(간격 60초를 기다리지 않음)', wait_ms < 10_000, True),
+                   check('attempts', len(db['attempts']), 1), check('approvals', led['effects']['approvals'], 1),
+                   check('chargeHttp(깨우기와 tick 이 겹쳐도 시도당 1)', led['httpRequests']['charge'], 1),
+                   check('paidGrants', sum(g['sourceKind'] == 'PAID' for g in db['grants']), 1)],
+        # 기동 뒤 첫 정해진 tick 다음 회(60초) 전에 승인됐으면 깨우기가 보낸 것이다
+        'reachedTarget': since_start_ms < (WAKE_INTERVAL_S - 5) * 1000,
+        'limits': ['깨우기와 정해진 tick 은 같은 풀·같은 로그 줄이라 로그로 가르지 않고 시각으로 가른다(기동 → 승인이 다음 정해진 tick 전)',
+                   '승인 확정은 DB 폴링(200ms)으로 관측했다'],
+    }
+
+
 RUNNERS = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'B1': b1, 'S1': s1, 'S2': s2, 'R1': r1, 'R2': r2,
-           'G1': g1, 'G2': g2, 'C1': c1}
+           'G1': g1, 'G2': g2, 'C1': c1, 'W1': w1}
 
 
 def run_one(name, args, jar, provenance):

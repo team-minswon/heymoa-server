@@ -33,8 +33,8 @@ import java.time.Clock
  * 2. **TX 밖에서** [BillingProviderPort.issueBillingKey] 를 한 번 부른다. 카드 정보는 이 호출이 끝나면 버린다(어디에도 저장하지 않는다).
  * 3. 결과 TX([ApplyIssueResultHandler]): 발급됨·거절·결과 불명. 결과 불명은 다시 보내지 않고 닫는다.
  *
- * 첫 승인은 결과 TX 가 PENDING 으로 만들고 보내는 것은 실행 tick 이다. 선점한 요청이 결과를 반영하지 못하고 죽으면 리스가 지난 뒤 복구 tick 이
- * ISSUE_UNKNOWN 으로 닫는다([ExpireBillingSetupsHandler]).
+ * 첫 승인은 결과 TX 가 PENDING 으로 만들고 보내는 것은 실행 tick 이다 — 결과 TX 가 커밋된 뒤 그 tick 을 한 번 깨운다([BillingExecuteWakePort]).
+ * 선점한 요청이 결과를 반영하지 못하고 죽으면 리스가 지난 뒤 복구 tick 이 ISSUE_UNKNOWN 으로 닫는다([ExpireBillingSetupsHandler]).
  */
 @Service
 class SubmitBillingCardService(

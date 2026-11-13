@@ -17,6 +17,7 @@ import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
+import com.heymoa.support.billing.RecordedBillingWakes
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
 import com.heymoa.support.billing.ScriptedBillingProvider.Issue
@@ -49,10 +50,14 @@ class SubmitBillingCardServiceIT(
     private val attempts: PaymentAttemptRepository,
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
+    private val wakes: RecordedBillingWakes,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @BeforeEach
-    fun reset() = pg.reset()
+    fun reset() {
+        pg.reset()
+        wakes.reset()
+    }
 
     @AfterEach
     fun verifyPg() {
@@ -76,6 +81,40 @@ class SubmitBillingCardServiceIT(
         assertThat(attempts.findAllByCycleId(requireNotNull(setup.purchaseCycleId)).map { it.status })
             .containsExactly(AttemptStatus.PENDING)
         assertThat(pg.chargeRequests.get()).isZero()
+    }
+
+    @Test
+    fun `첫 구매 제출은 결과 TX 가 커밋된 뒤 실행 tick 을 한 번 깨운다`() {
+        val team = scenario.team()
+        val created = scenario.create(team)
+        wakes.probe = {
+            requireNotNull(
+                jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM billing_payment_attempts WHERE status = 'PENDING'",
+                    Int::class.java,
+                ),
+            )
+        }
+
+        scenario.submit(team, created.setupId)
+
+        // 다른 연결에서 PENDING 시도가 보였다 = 커밋 뒤에 깨웠다
+        assertThat(wakes.seen).containsExactly(1)
+    }
+
+    @Test
+    fun `카드 변경 제출·발급 거절·발급 결과 불명은 시도가 없어 깨우지 않는다`() {
+        val team = scenario.team()
+        purchased(team)
+        wakes.reset()
+
+        replaced(team, team.adminId)
+        pg.nextIssue(Issue.REJECT)
+        scenario.completed(scenario.team())
+        pg.nextIssue(Issue.LOSE_RESPONSE)
+        scenario.completed(scenario.team())
+
+        assertThat(wakes.seen).isEmpty()
     }
 
     @Test

@@ -505,6 +505,11 @@ class BillingTestConfig {
     @Primary
     fun recordedProductEvents(): RecordedProductEvents = RecordedProductEvents()
 
+    /** 실행 tick 깨우기를 시험이 센다. 실제 어댑터는 풀에서 tick 을 돌려 시험이 직접 부르는 tick 과 겨룬다. */
+    @Bean
+    @Primary
+    fun recordedBillingWakes(): RecordedBillingWakes = RecordedBillingWakes()
+
     /**
      * 집행 목록·운영자 목록만 시험이 바꿀 수 있는 집합으로 갈아 끼운다. `@DynamicPropertySource` 없이 공간 id(TSID)를 넣으려는 것이고 나머지는
      * 설정 기본값이다(시험 yml 의 `billing.*` 는 fake 어댑터 스위치뿐이라 잃는 값이 없다).
