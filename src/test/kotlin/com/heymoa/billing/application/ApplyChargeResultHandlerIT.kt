@@ -5,12 +5,17 @@ import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.GrantStatus
+import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.billing.domain.RefundOrigin
+import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
+import com.heymoa.support.billing.ScriptedBillingProvider.CancelEffect
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
+import com.heymoa.support.billing.ScriptedTransactionSource
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
 import com.heymoa.support.log.LogCapture
@@ -34,16 +39,26 @@ class ApplyChargeResultHandlerIT(
     private val cycles: CycleRepository,
     private val grants: EntitlementGrantRepository,
     private val attempts: PaymentAttemptRepository,
+    private val refunds: RefundRepository,
+    private val collectTransactions: CollectTransactionsService,
+    private val runTransactionCollectionTickService: RunTransactionCollectionTickService,
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
+    private val source: ScriptedTransactionSource,
     private val jdbcTemplate: JdbcTemplate,
     private val transactionTemplate: TransactionTemplate,
 ) : AbstractIntegrationTest() {
     @BeforeEach
-    fun reset() = pg.reset()
+    fun reset() {
+        pg.reset()
+        source.reset()
+    }
 
     @AfterEach
-    fun verifyPg() = pg.verifyNoCallInTransaction()
+    fun verifyPg() {
+        pg.verifyNoCallInTransaction()
+        source.verifyNoCallInTransaction()
+    }
 
     @Test
     fun `root 잠금을 기다리기 전에 시도를 읽은 결과 불명 반영은 먼저 커밋된 승인과 지급을 덮지 않는다`() {
@@ -226,6 +241,146 @@ class ApplyChargeResultHandlerIT(
         assertThat(onlyAttempt().requiresManualReview).isFalse()
         assertThat(count("billing_entitlement_grants")).isEqualTo(1)
     }
+
+    /**
+     * 갱신 승인의 응답을 잃은 사이 상점 화면에서 지금 기간 결제를 전액 취소했고, 거래 대사가 그 취소로 구독을 끝내며 열린 갱신 회차를 닫았다
+     * (`ApplyRefundResultHandler.settleMoney`). 뒤에 조회가 갱신 승인을 확정하면 닫힌 회차라 권한 대신 보상 환불로 돌려준다.
+     */
+    @Test
+    fun `닫힌 갱신 회차에 늦게 확정된 승인은 권한을 주지 않고 보상 환불로 돌려준다`() {
+        val team = scenario.team()
+        scenario.completed(team)
+        runBillingTickService()
+        val first = onlyAttempt()
+        val end = requireNotNull(rootOf(team).currentPeriod).end
+        runBillingRenewalTickService(end)
+        pg.nextCharge(Charge.LOSE_RESPONSE)
+        // 갱신 승인은 PG 에서도 기간 끝에 일어난다 — 조회가 그 날짜로 찾는다
+        pg.clock = shiftedTo(end + Duration.ofSeconds(1))
+        runBillingTickService(end + Duration.ofSeconds(1))
+        val renewal = renewalAttempt(first)
+        assertThat(renewal.status).isEqualTo(AttemptStatus.UNKNOWN)
+        pg.cancels[CancelEffect(first.orderId, first.amountKrw)] = CancelCompleted("tx-ext-1", Instant.now())
+        source.add("t1", recent(), "DONE", first.amountKrw, first.paymentKey, first.orderId)
+        source.add(
+            "tx-ext-1",
+            recent() + Duration.ofMinutes(1),
+            "CANCELED",
+            first.amountKrw,
+            first.paymentKey,
+            first.orderId,
+        )
+        collectTransactions()
+        runTransactionCollectionTickService()
+        assertThat(requireNotNull(cycles.findById(renewal.cycleId)).status).isEqualTo(CycleStatus.ABANDONED)
+
+        val later = end + Duration.ofHours(1)
+        LogCapture(ApplyChargeResultHandler::class).use { results ->
+            recoverBillingTickService(later)
+            assertThat(results.lines("결제 승인 권한 반영 보류")).singleElement().asString()
+                .contains("reason=cycle_closed")
+        }
+        runBillingTickService(later + Duration.ofMinutes(1))
+
+        assertCompensated(renewal)
+        assertThat(requireNotNull(cycles.findById(renewal.cycleId)).status).isEqualTo(CycleStatus.ABANDONED)
+        val root = rootOf(team)
+        assertThat(root.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(root.closedReason).isEqualTo(SubscriptionClosedReason.REFUNDED)
+    }
+
+    @Test
+    fun `갱신 승인이 왔을 때 구독 기간이 이미 옮겨졌으면 권한을 주지 않고 보상 환불로 돌려준다`() {
+        val team = scenario.team()
+        scenario.completed(team)
+        runBillingTickService()
+        val first = onlyAttempt()
+        val end = requireNotNull(rootOf(team).currentPeriod).end
+        runBillingRenewalTickService(end)
+        pg.nextCharge(Charge.HOLD)
+        val tick = CompletableFuture.supplyAsync { runBillingTickService(end + Duration.ofSeconds(1)) }
+        pg.awaitHeld()
+        // 정상 경로로는 닿지 않는다 — 기간은 그 열린 갱신 회차의 승인만 옮기고, 구독을 끝내는 길은 열린 회차를 같이 닫는다.
+        // 방어 분기(period_moved)를 지나게 하려고 응답을 붙든 사이 지금 기간을 하루 늘려 둔다
+        jdbcTemplate.update(
+            "UPDATE billing_subscriptions SET current_period_end = current_period_end + interval '1 day' WHERE id = ?",
+            first.subscriptionId,
+        )
+        val moved = requireNotNull(rootOf(team).currentPeriod)
+        LogCapture(ApplyChargeResultHandler::class).use { results ->
+            pg.release()
+            tick.get(20, TimeUnit.SECONDS)
+            assertThat(results.lines("결제 승인 권한 반영 보류")).singleElement().asString()
+                .contains("reason=period_moved")
+        }
+
+        val renewal = renewalAttempt(first)
+        assertCompensated(renewal)
+        assertThat(requireNotNull(cycles.findById(renewal.cycleId)).status).isEqualTo(CycleStatus.REFUNDED)
+        val root = rootOf(team)
+        assertThat(root.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(root.currentPeriod).isEqualTo(moved)
+        assertThat(root.currentPaidCycleId).isEqualTo(first.cycleId)
+    }
+
+    @Test
+    fun `이미 유료인 구독에 구매 승인이 또 오면 권한을 주지 않고 보상 환불로 돌려준다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.HOLD)
+        scenario.completed(team)
+        val tick = CompletableFuture.supplyAsync { runBillingTickService() }
+        pg.awaitHeld()
+        // 정상 경로로는 닿지 않는다 — 구매 회차는 구독마다 하나만 열리고, 구독을 유료로 만드는 것은 그 회차의 승인뿐이다.
+        // 방어 분기(already_active)를 지나게 하려고 응답을 붙든 사이 구독을 유료로 돌려 둔다
+        jdbcTemplate.update(
+            "UPDATE billing_subscriptions SET status = 'ACTIVE', plan_code = 'PRO' WHERE workspace_id = ?",
+            team.workspaceId,
+        )
+        LogCapture(ApplyChargeResultHandler::class).use { results ->
+            pg.release()
+            tick.get(20, TimeUnit.SECONDS)
+            assertThat(results.lines("결제 승인 권한 반영 보류")).singleElement().asString()
+                .contains("reason=already_active")
+        }
+
+        val attempt = onlyAttempt()
+        assertCompensated(attempt)
+        assertThat(requireNotNull(cycles.findById(attempt.cycleId)).status).isEqualTo(CycleStatus.REFUNDED)
+        val root = rootOf(team)
+        assertThat(root.currentPaidCycleId).isNull()
+        assertThat(root.currentPeriod).isNull()
+    }
+
+    /** 승인은 확정, 권한 지급 없음, 그 승인의 보상 환불이 성공으로 끝났고 대역에 그 주문의 취소 요청이 하나다. */
+    private fun assertCompensated(attempt: PaymentAttempt) {
+        val settled = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
+        assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(settled.errorCode).isEqualTo(PaymentAttempt.COMPENSATION_REQUIRED)
+        assertThat(grants.findBySourcePaymentAttemptId(requireNotNull(attempt.id))).isNull()
+        val refund = requireNotNull(refunds.findEffectSlotByAttemptId(requireNotNull(attempt.id)))
+        assertThat(refund.origin).isEqualTo(RefundOrigin.COMPENSATION)
+        assertThat(refund.status).isEqualTo(RefundStatus.SUCCEEDED)
+        assertThat(refund.amountKrw).isEqualTo(settled.amountKrw)
+        assertThat(pg.sentCancels.filter { it.orderId == settled.orderId }).hasSize(1)
+        assertThat(pg.cancels.keys.filter { it.orderId == settled.orderId }).hasSize(1)
+    }
+
+    private fun renewalAttempt(first: PaymentAttempt): PaymentAttempt = requireNotNull(
+        attempts.findById(
+            requireNotNull(
+                jdbcTemplate.queryForObject(
+                    "SELECT id FROM billing_payment_attempts WHERE subscription_id = ? AND id <> ?",
+                    String::class.java,
+                    first.subscriptionId,
+                    first.id,
+                ),
+            ),
+        ),
+    )
+
+    private fun rootOf(team: BillingScenario.Team) = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+
+    private fun recent(): Instant = ScriptedTransactionSource.closedDay()
 
     private fun onlyAttempt() = requireNotNull(
         attempts.findById(

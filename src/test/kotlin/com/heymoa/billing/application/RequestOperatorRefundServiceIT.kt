@@ -308,6 +308,72 @@ class RequestOperatorRefundServiceIT(
         assertThat(pg.cancels).hasSize(1)
     }
 
+    @Test
+    fun `지금 기간 결제를 환불한 뒤 기간 끝을 넘겨도 다음 승인을 보내지 않고 빌링키를 지운다`() {
+        val team = scenario.team()
+        val (root, paid) = purchased(team)
+        requestOperatorRefundService(command(paid, "refund-1"))
+        runBillingTickService()
+        assertThat(onlyRefund().status).isEqualTo(RefundStatus.SUCCEEDED)
+        val charges = pg.chargeRequests.get()
+
+        afterPeriodEnd(root)
+
+        assertNoRenewal(charges)
+        val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.REFUNDED)
+        assertThat(pg.deleteRequests.get()).isEqualTo(1)
+        assertThat(count("billing_payment_methods WHERE billing_key_ciphertext IS NULL")).isEqualTo(1)
+    }
+
+    @Test
+    fun `환불 결과를 모르는 채 기간 끝을 넘겨도 다음 승인을 보내지 않고 빌링키 삭제는 환불이 정해질 때까지 미룬다`() {
+        val team = scenario.team()
+        val (root, paid) = purchased(team)
+        pg.nextCancel(Cancel.LOSE_RESPONSE)
+        requestOperatorRefundService(command(paid, "refund-1"))
+        runBillingTickService()
+        assertThat(onlyRefund().status).isEqualTo(RefundStatus.UNKNOWN)
+        // 복구 조회에도 PG 가 취소를 아직 보여 주지 않는다
+        pg.cancelLookupVisible = false
+        val charges = pg.chargeRequests.get()
+
+        afterPeriodEnd(root)
+
+        assertNoRenewal(charges)
+        assertThat(onlyRefund().status).isEqualTo(RefundStatus.UNKNOWN)
+        val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
+        // 삭제 의도는 남지만 금액이 정해지지 않은 거래가 있어 PG 에 보내지 않는다
+        assertThat(count("billing_payment_methods WHERE key_deletion_requested_at IS NOT NULL")).isEqualTo(1)
+        assertThat(pg.deleteRequests.get()).isZero()
+        assertThat(count("billing_payment_methods WHERE billing_key_ciphertext IS NOT NULL")).isEqualTo(1)
+    }
+
+    /** 기간 끝을 넘겨 갱신·실행·복구 tick 을 차례로 돌린다. */
+    private fun afterPeriodEnd(root: Subscription) {
+        val end = requireNotNull(root.currentPeriod).end
+        runBillingRenewalTickService(end + Duration.ofSeconds(1))
+        runBillingTickService(end + Duration.ofMinutes(1))
+        recoverBillingTickService(end + Duration.ofMinutes(10))
+        runBillingTickService(end + Duration.ofMinutes(11))
+    }
+
+    private fun assertNoRenewal(chargesBefore: Int) {
+        assertThat(pg.chargeRequests.get()).isEqualTo(chargesBefore)
+        assertThat(count("billing_cycles WHERE kind = 'RENEWAL'")).isZero()
+        assertThat(count("billing_payment_attempts")).isEqualTo(1)
+        assertThat(count("billing_entitlement_grants WHERE source_kind = 'RENEWAL_PENDING'")).isZero()
+    }
+
+    private fun onlyRefund(): Refund = requireNotNull(
+        refunds.findById(
+            requireNotNull(jdbcTemplate.queryForList("SELECT id FROM billing_refunds", String::class.java).single()),
+        ),
+    )
+
     private fun purchased(team: BillingScenario.Team): Pair<Subscription, PaymentAttempt> {
         scenario.completed(team)
         runBillingTickService()

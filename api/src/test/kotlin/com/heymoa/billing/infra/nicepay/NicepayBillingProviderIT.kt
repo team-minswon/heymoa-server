@@ -33,6 +33,7 @@ import com.heymoa.support.log.LogCapture
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -164,6 +165,55 @@ class NicepayBillingProviderIT {
     }
 
     @Test
+    fun `승인을 보낸 뒤 응답 없이 끊기면 보내지 못했음이 아니라 결과 불명이고 다시 보내지 않는다`() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        // 몰래 다시 보내면 이 응답을 받아 승인으로 읽힌다
+        server.enqueue(json(PAID))
+
+        val result = provider.charge(charge())
+
+        assertThat(result).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(server.takeRequest().path).isEqualTo("/v1/subscribe/$BID/payments")
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `빌키 발급을 보낸 뒤 응답 없이 끊기면 결과 불명이고 다시 보내지 않는다`() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        server.enqueue(json(ISSUED))
+
+        assertThat(provider.issueBillingKey(issue())).isInstanceOf(BillingKeyIssueResult.Unknown::class.java)
+        assertThat(server.takeRequest().path).isEqualTo("/v1/subscribe/regist")
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `취소를 보낸 뒤 응답 없이 끊기면 결과 불명이고 취소를 다시 보내지 않는다`() {
+        server.enqueue(json(PAID))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        server.enqueue(json(CANCELLED))
+
+        val result = provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED"))
+
+        assertThat(result).isInstanceOf(CancelUnknown::class.java)
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261111")
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/$TID/cancel")
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `승인 응답이 paid 여도 주문번호나 금액이 요청과 다르면 승인으로 읽지 않고 결과 불명이다`() {
+        server.enqueue(json(PAID.replace("\"orderId\":\"$ORDER_ID\"", "\"orderId\":\"hm-other\"")))
+        server.enqueue(json(PAID.replace("\"amount\":24900", "\"amount\":9900")))
+
+        repeat(2) {
+            assertThat(provider.charge(charge()))
+                .isEqualTo(ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE))
+        }
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
     fun `승인 조회는 주문일자를 KST 로 싣고 자정 경계면 다음 날도 본다`() {
         server.enqueue(json(failure("A118")))
         server.enqueue(json(PAID))
@@ -202,6 +252,29 @@ class NicepayBillingProviderIT {
         val cancel = server.takeRequest()
         assertThat(cancel.path).isEqualTo("/v1/payments/$TID/cancel")
         assertThat(cancel.body.readUtf8()).isEqualTo("""{"reason":"USER_REQUESTED","orderId":"$ORDER_ID"}""")
+    }
+
+    @Test
+    fun `샌드박스처럼 취소 응답에 cancelledTid 가 없거나 null 이면 cancels 의 마지막 tid 를 취소 거래 키로 읽는다`() {
+        // 샌드박스 실제 호출(2026-11-12): 취소 응답의 cancelledTid 는 null 이었다
+        val noKey = CANCELLED.replace("\"cancelledTid\":\"$CANCEL_TID\",", "")
+            .replace("\"cancelledAt\":\"2026-11-12T10:00:00.000+0900\",", "")
+            // 앞선 항목이 있어도 마지막 항목이 지금 취소다
+            .replace(
+                """"cancels":[""",
+                """"cancels":[{"tid":"$OTHER_TID","cancelledAt":"2026-11-11T19:00:00.000+0900"},""",
+            )
+        listOf(CANCELLED.replace("\"cancelledTid\":\"$CANCEL_TID\"", "\"cancelledTid\":null"), noKey).forEach {
+            server.enqueue(json(PAID))
+            server.enqueue(json(it))
+        }
+
+        repeat(2) {
+            assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED")))
+                .isEqualTo(CancelCompleted(CANCEL_TID, Instant.parse("2026-11-12T01:00:00Z")))
+        }
+        // 응답을 읽었으니 조회로 되묻지 않는다(찾기·취소 두 번씩)
+        assertThat(server.requestCount).isEqualTo(4)
     }
 
     @Test
