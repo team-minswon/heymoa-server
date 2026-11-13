@@ -91,11 +91,14 @@ enum class ProductEventName(val rules: Map<String, PropertyRule>? = null) {
     ),
 
     /**
-     * 유료 구독이 끝났다(ENDED). `reason` 은 기간 만료 사유(`canceled`·`policy_changed`·`no_method`)·갱신 확정 거절(`unpaid`)·환불(`refunded`).
+     * 유료 구독이 끝났다(ENDED). `reason` 은 기간 만료 사유(`canceled`·`policy_changed`·`no_method`·`renewal_overdue`)·갱신 확정 거절(`unpaid`)·환불(`refunded`).
      * 사람은 끝난 기간의 결제자
      */
     BILLING_SUBSCRIPTION_ENDED(
-        mapOf("reason" to PropertyRule.OneOf("canceled", "policy_changed", "no_method", "unpaid", "refunded")),
+        mapOf(
+            "reason" to
+                PropertyRule.OneOf("canceled", "policy_changed", "no_method", "renewal_overdue", "unpaid", "refunded"),
+        ),
     ),
     ;
 

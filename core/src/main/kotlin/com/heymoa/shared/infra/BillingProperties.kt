@@ -50,6 +50,11 @@ data class BillingProperties(
      * Free 로 보인다 — 돈을 받지 않은 권한은 끝이 정해져 있다. 갱신 tick 간격보다 짧으면 평소 틈이 Free 로 새어 기동을 거절한다.
      */
     val renewalGap: Duration = Duration.ofMinutes(5),
+    /**
+     * 유료 기간이 끝난 뒤 이보다 오래 갱신 회차가 열리지 않았으면(tick 정지·미정산으로 건너뜀) 열지 않고 청구 없이 끝낸다 — 갱신은 끝난 기간
+     * 바로 다음 기간으로 열리므로 늦게 열면 지나간 기간을 청구한다. [renewalGap] 보다 짧으면 평소 틈의 갱신이 끝나 기동을 거절한다.
+     */
+    val renewalOverdueAfter: Duration = Duration.ofHours(24),
     val fake: Fake = Fake(),
     val watch: Watch = Watch(),
     /**
@@ -67,6 +72,7 @@ data class BillingProperties(
             "billing.unknown-alert-after 는 billing.unknown-recheck 이상이어야 합니다"
         }
         require(renewalGap >= tick.renewInterval) { "billing.renewal-gap 은 갱신 tick 간격 이상이어야 합니다" }
+        require(renewalOverdueAfter >= renewalGap) { "billing.renewal-overdue-after 는 billing.renewal-gap 이상이어야 합니다" }
         require(ALL_WORKSPACES !in enforcedWorkspaceIds || enforcedWorkspaceIds.size == 1) {
             "billing.enforced-workspace-ids 는 `*` 하나이거나 공간 id 목록이어야 합니다(섞을 수 없습니다)"
         }

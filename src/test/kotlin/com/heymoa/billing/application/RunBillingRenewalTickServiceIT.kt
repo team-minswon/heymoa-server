@@ -16,6 +16,7 @@ import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
@@ -59,6 +60,7 @@ class RunBillingRenewalTickServiceIT(
     private val enforced: EnforcedBillingWorkspaces,
     private val jdbcTemplate: JdbcTemplate,
     private val transactionTemplate: TransactionTemplate,
+    private val properties: BillingProperties,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() = pg.reset()
@@ -164,6 +166,87 @@ class RunBillingRenewalTickServiceIT(
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
         assertThat(pg.chargeRequests.get()).isEqualTo(charges)
+    }
+
+    /**
+     * V07 3절 1번. 갱신은 끝난 기간 바로 다음 기간으로 열리므로, 기간 끝에서 `billing.renewal-overdue-after` 넘게 지나 열면 그동안 Free 로
+     * 지낸 지나간 기간을 청구한다. 그렇게 늦었으면 회차를 열지 않고 청구 없이 끝낸다.
+     */
+    @Test
+    fun `기간 끝에서 갱신 기한이 넘게 지난 구독은 회차를 열지 않고 청구 없이 끝난다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val late = requireNotNull(root.currentPeriod).end + properties.renewalOverdueAfter + Duration.ofSeconds(1)
+        val charges = pg.chargeRequests.get()
+
+        assertThat(runBillingRenewalTickService(late)).isEqualTo(1)
+        runBillingTickService(late + TICK)
+
+        val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
+        assertThat(count("billing_cycles WHERE kind = 'RENEWAL'")).isZero()
+        assertThat(count("billing_payment_attempts")).isEqualTo(1)
+        assertThat(pg.chargeRequests.get()).isEqualTo(charges)
+    }
+
+    @Test
+    fun `기한 안에 늦게 열린 갱신은 기간을 밀지 않고 다음 기간으로 연다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val period = requireNotNull(root.currentPeriod)
+
+        assertThat(runBillingRenewalTickService(period.end + Duration.ofHours(23))).isEqualTo(1)
+
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
+        assertThat(renewal.scheduledPeriod).isEqualTo(root.nextPeriod())
+        assertThat(
+            attempts.findAllByCycleId(requireNotNull(renewal.id)).single().status,
+        ).isEqualTo(AttemptStatus.PENDING)
+    }
+
+    /**
+     * V07 3절 1번의 시나리오. 지난 결제의 수동 확인(미정산)이 남아 갱신이 건너뛰어지던 구독은, 기한이 지나면 그 확인이 남아 있든 운영자가
+     * 닫았든 청구 없이 끝난다. 한 달 넘게 밀렸다가 풀려도 지나간 달들의 승인이 잇달아 나가지 않는다.
+     */
+    @Test
+    fun `미정산으로 건너뛰던 갱신은 기한이 지나면 미정산이 남든 풀리든 청구 없이 끝나고 밀린 달을 잇달아 청구하지 않는다`() {
+        val waiting = purchased(scenario.team())
+        val released = purchased(scenario.team())
+        val end = listOf(waiting, released).maxOf { requireNotNull(it.currentPeriod).end }
+        listOf(waiting, released).forEach {
+            jdbcTemplate.update(
+                "UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id IN " +
+                    "(SELECT id FROM billing_payment_attempts WHERE subscription_id = ?)",
+                it.id,
+            )
+        }
+        val charges = pg.chargeRequests.get()
+        // 기한 안에서는 미정산이라 건너뛴다
+        runBillingRenewalTickService(end)
+        assertThat(count("billing_cycles WHERE kind = 'RENEWAL'")).isZero()
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(waiting.id))).status)
+            .isEqualTo(SubscriptionStatus.ACTIVE)
+
+        // 한 달 넘게 지나 한 구독의 확인을 운영자가 닫았다
+        jdbcTemplate.update(
+            "UPDATE billing_payment_attempts SET requires_manual_review = false WHERE subscription_id = ?",
+            released.id,
+        )
+        val later = end + Duration.ofDays(40)
+        repeat(3) { i ->
+            val at = later + TICK.multipliedBy(2L * i)
+            runBillingRenewalTickService(at)
+            runBillingTickService(at + TICK)
+        }
+
+        assertThat(pg.chargeRequests.get()).isEqualTo(charges)
+        assertThat(count("billing_cycles WHERE kind = 'RENEWAL'")).isZero()
+        listOf(waiting, released).forEach {
+            val ended = requireNotNull(subscriptions.findById(requireNotNull(it.id)))
+            assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+            assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
+        }
     }
 
     @Test

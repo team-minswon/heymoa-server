@@ -35,7 +35,12 @@ class RunBillingRenewalTickService(
         if (!gate.isOpen()) return 0
         unexpectedInTick = false
         val now = clock.instant()
-        val renewed = subscriptions.findRenewalDueIds(now, properties.plan.policyVersion, properties.claimBatchSize)
+        val renewed = subscriptions.findRenewalDueIds(
+            now,
+            now - properties.renewalOverdueAfter,
+            properties.plan.policyVersion,
+            properties.claimBatchSize,
+        )
             .count { id ->
                 runCatching { renewals.renew(id, clock.instant()) }
                     .onFailure { failed("subscriptionId", id, it) }

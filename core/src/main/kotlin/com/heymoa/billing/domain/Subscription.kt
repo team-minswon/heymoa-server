@@ -1,5 +1,6 @@
 package com.heymoa.billing.domain
 
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -108,6 +109,13 @@ class Subscription private constructor(
     /** 갱신할 때가 됐는가 — 유료 기간이 [now] 에 끝났다. 해지 예약·청구 중단 여부는 부르는 쪽이 본다. */
     fun renewalDueAt(now: Instant): Boolean =
         status == SubscriptionStatus.ACTIVE && currentPeriod?.let { now >= it.end } == true
+
+    /**
+     * 갱신을 열기에는 너무 늦었는가 — 유료 기간이 끝난 지 [overdueAfter] 넘게 지났다. 갱신은 [nextPeriod] 로 열리므로 이때 열면 그동안 Free 로
+     * 지낸 지나간 기간을 청구한다. 갱신 회차가 아직 없을 때만 묻는다(열린 회차는 그 결과를 기다린다).
+     */
+    fun renewalOverdueAt(now: Instant, overdueAfter: Duration): Boolean =
+        renewalDueAt(now) && currentPeriod?.let { now > it.end + overdueAfter } == true
 
     /**
      * 기간이 끝나 갱신 회차([openCycle])가 열려 승인 결과를 기다리는가. 이 동안에도 해지 예약을 받는다 — 해지 명령과 조회의

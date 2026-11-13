@@ -67,8 +67,12 @@ class SubscriptionRepositoryImpl(private val jpa: SubscriptionJpaRepository, pri
 
     override fun findByIdForUpdate(id: String): Subscription? = em.lockedFresh(jpa.findByIdForUpdate(id))?.toDomain()
 
-    override fun findRenewalDueIds(now: Instant, policyVersion: String, limit: Int): List<String> =
-        jpa.findRenewalDueIds(now, policyVersion, limit)
+    override fun findRenewalDueIds(
+        now: Instant,
+        overdueBefore: Instant,
+        policyVersion: String,
+        limit: Int,
+    ): List<String> = jpa.findRenewalDueIds(now, overdueBefore, policyVersion, limit)
 
     override fun existsAny(): Boolean = jpa.existsAnyRoot()
 }

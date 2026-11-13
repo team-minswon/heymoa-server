@@ -52,6 +52,16 @@ class BillingPropertiesTest :
             }
         }
 
+        describe("갱신 기한은") {
+            it("갱신 틈보다 짧으면 기동을 거절하고 같거나 길면 뜬다") {
+                shouldThrow<IllegalArgumentException> {
+                    BillingProperties(renewalGap = Duration.ofMinutes(5), renewalOverdueAfter = Duration.ofMinutes(4))
+                }
+                BillingProperties(renewalGap = Duration.ofMinutes(5), renewalOverdueAfter = Duration.ofMinutes(5))
+                    .renewalOverdueAfter shouldBe Duration.ofMinutes(5)
+            }
+        }
+
         describe("결과 불명 설정은") {
             it("다시 조회하는 간격이 0 이거나 음수면 기동을 거절한다") {
                 shouldThrow<IllegalArgumentException> { BillingProperties(unknownRecheck = Duration.ZERO) }

@@ -44,9 +44,10 @@ interface SubscriptionRepository {
 
     /**
      * 갱신 tick 후보. 유료 기간이 [now] 까지 끝난 ACTIVE root 의 id 다(잠그지 않는다). **처리해도 무효과일 행(갱신이 이미 열림·미정산 대기·결과 불명 시도)은 뺀다** — 앞자리를 막지 않게.
-     * [policyVersion] 은 지금 상품 버전이다(다르면 끝낼 행이라 미정산이 있어도 넣는다). 처리는 root 마다 잠그고 다시 본다.
+     * [policyVersion] 은 지금 상품 버전이다(다르면 끝낼 행이라 미정산이 있어도 넣는다). 기간 끝이 [overdueBefore] 보다 이르면 갱신 기한이 지나
+     * 끝낼 행이라 역시 미정산이 있어도 넣는다. 처리는 root 마다 잠그고 다시 본다.
      */
-    fun findRenewalDueIds(now: Instant, policyVersion: String, limit: Int): List<String>
+    fun findRenewalDueIds(now: Instant, overdueBefore: Instant, policyVersion: String, limit: Int): List<String>
 
     /** 결제 root 행이 하나라도 있는가([BillingWorkerGate]). */
     fun existsAny(): Boolean

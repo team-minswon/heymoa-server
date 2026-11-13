@@ -13,6 +13,7 @@ import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -21,7 +22,8 @@ import java.time.Instant
  *
  * 잠근 뒤 다시 본다. 주기당 cycle 하나는 root 잠금(이미 OPEN cycle 이 있으면 그대로 둔다)과 `uq_billing_cycles_renewal_period` 가 지킨다.
  * 해지 예약·청구 중단(담당자 이탈·강등·공간 삭제)이면 청구 없이 기간 끝에 ENDED 로 닫는다 — 갱신을 연 뒤 중단돼 시도가 보내지지 않고
- * 닫힌 경우도 같다.
+ * 닫힌 경우도 같다. 기간 끝에서 [BillingProperties.renewalOverdueAfter] 넘게 지나도록 회차를 열지 못했으면 지나간 기간을 청구하지 않도록
+ * 열지 않고 같은 기간 끝 종료로 보낸다.
  */
 @Component
 class RenewSubscriptionHandler(
@@ -45,6 +47,16 @@ class RenewSubscriptionHandler(
         cycles.findOpenBySubscriptionIdForUpdate(subscriptionId)?.let { return@execute closeHalted(root, it, now) }
         val endReason = renewalEndReason(root, properties)
         if (endReason != null) return@execute expire(root, endReason, now)
+        // 제때 열지 못한 갱신은 지나간 기간을 청구하게 되니 열지 않고 끝낸다. 남은 미정산은 복구·운영자가 따로 끝낸다
+        if (root.renewalOverdueAt(now, properties.renewalOverdueAfter)) {
+            log.warn(
+                "결제 갱신 기한 초과 종료: workspaceId={}, subscriptionId={}, overdueSeconds={}",
+                root.workspaceId,
+                subscriptionId,
+                Duration.between(requireNotNull(root.currentPeriod).end, now).seconds,
+            )
+            return@execute expire(root, RENEWAL_OVERDUE, now)
+        }
         // 금액이 정해지지 않은 거래가 있으면 새 청구를 얹지 않고 다음 tick 에 다시 본다
         if (attempts.existsUnsettledBySubscriptionId(subscriptionId)) return@execute false
         val method = methods.findActiveBySubscriptionId(subscriptionId)
@@ -137,5 +149,9 @@ class RenewSubscriptionHandler(
         )
         payerUserId?.let { productEvents.record(subscriptionEnded(it, root.workspaceId, reason)) }
         return true
+    }
+
+    private companion object {
+        const val RENEWAL_OVERDUE = "renewal_overdue"
     }
 }
