@@ -12,6 +12,7 @@ python3 -I docs/issues/PRO-75-billing/harness/harness.py A2 A5 --skip-build   # 
 실행마다 소유하는 것: 전용 `postgres:18.4`·`valkey/valkey:9.1` 컨테이너(빈 포트, 끝나면 `docker rm -f`), fake PG 프로세스(전용 sqlite),
 bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변수, `billing.fake.enabled=true`, 집행 공간 2개, tick·lease 를 짧게).
 시드(사용자 2·워크스페이스 2·공간마다 ADMIN 멤버 2 — 두 번째 공간은 시드만 한다)는 psql 로 넣고 local 비밀값으로 HS256 접근 토큰을 만들어 `access_token` 쿠키로 씁니다.
+승인이 결과 불명이면 앱은 다음 승인 전송을 `recheckAfter(연속 횟수)` 만큼 쉽니다(APP-1600 승인 전송 보류). 하네스는 `--billing.unknown-recheck` 를 초 단위로 줄여 두므로 보류도 그만큼 짧고, 시나리오마다 결과 불명 뒤 보내는 승인이 없거나(A1·A4·R1·G1) 확정 결과 뒤에 옵니다.
 원본 로그·sqlite 는 임시 폴더에만 두고 지웁니다(`--keep-tmp` 로 남길 수 있음). evidence 에는 정제한 요약만 남습니다.
 
 | 시나리오 | 주입 | 기대 |
@@ -24,7 +25,7 @@ bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변�
 | B1 같은 명령 중복(동시 카드 제출) | 같은 requestKey 로 setup 생성 10 동시 + 같은 등록에 카드 제출 10 동시 | 제출 응답 200×10, setup·cycle·attempt 1, **빌키 발급 HTTP 1**·fake 빌링키 1, 승인 HTTP 1·승인 1 |
 | S1 빌키 발급 응답 유실 (APP-1600) | issue `DROP_RESPONSE_AFTER_EFFECT`(첫 등록의 orderId) → 복구 tick 몇 번 → 새 등록으로 구매 | 첫 제출 200 `ISSUE_UNKNOWN`·`START_PURCHASE`, 그동안 발급 HTTP 1(재전송 0). 등록 `ISSUE_UNKNOWN`·`ISSUED`, 발급 HTTP 2, fake 빌링키 2(우리가 모르는 키 1 — 한계), 수단 1, 승인 1, 구독 ACTIVE |
 | S2 거절 카드 뒤 다시 등록 (APP-1600) | 발급 거절 시험 카드로 제출 → 승인 카드로 새 등록 | 첫 제출 200 `ISSUE_REJECTED`·`DECLINED`, 등록 `ISSUE_REJECTED`·`ISSUED`, 발급 HTTP 2, fake 빌링키 1, 시도 `SUCCEEDED` 하나, 구독 ACTIVE |
-| R1 대사가 복구를 이어받음 | charge 유실 + find 500 네 번(조회 한 번이 전송 날짜·다음 날 두 요청이라 복구 두 번 = 세대 3 → 복구 한도 3 → 수동 확인), 그때까지 거래 목록 500 → 승인 거래의 목록 날짜를 어제로 옮기고(`/_admin/backdate`) 풂 | 대사가 확정: 승인 HTTP 1·승인 효과 1·PAID 지급 1, 원격 행 `APPLIED/EFFECT_APPLIED`. 수동 확인 때 find HTTP 4. 막힌 동안 `거래 수집 덜 읽음` 로그가 있고, 푼 뒤 어제가 다 읽음(`billing_transaction_collection_days.read_at`). 오늘 날짜 목록 요청 0 |
+| R1 대사가 복구를 이어받음 | charge 유실 + find 500 여섯 번(조회 한 번이 전송 날짜·다음 날·전날 세 요청이라 복구 두 번 = 세대 3 → 복구 한도 3 → 수동 확인), 그때까지 거래 목록 500 → 승인 거래의 목록 날짜를 어제로 옮기고(`/_admin/backdate`) 풂 | 대사가 확정: 승인 HTTP 1·승인 효과 1·PAID 지급 1, 원격 행 `APPLIED/EFFECT_APPLIED`. 수동 확인 때 find HTTP 6. 막힌 동안 `거래 수집 덜 읽음` 로그가 있고, 푼 뒤 어제가 다 읽음(`billing_transaction_collection_days.read_at`). 오늘 날짜 목록 요청 0 |
 | G1 갱신 승인 응답 유실 | 정상 첫 구매 → 기간을 한 달 앞으로 옮김(아래) → 갱신 tick 이 회차·시도를 엶 → charge `DROP_RESPONSE_AFTER_EFFECT` | 갱신 승인 HTTP 1·조회 1 이상·갱신 승인 효과 1(주문번호별 장부로 첫 구매와 가름), 갱신 회차·시도 각 1. UNKNOWN 을 본 직후 `GET /v1/workspaces/{id}/billing` 이 `ACTIVE`·`RENEWAL_PENDING`, 확정 뒤 `ACTIVE`·`PAID`·예정 기간. 구독 ACTIVE·종료 알림 0. 찍은 뒤 시도가 이미 확정이면 `inconclusive` |
 | G2 갱신 확정 거절 | G1 과 같은 시드, 첫 승인 뒤 fake 장부의 그 빌링키를 거절 카드로 바꿈 | 갱신 승인 HTTP 1·효과 0, 회차 ABANDONED·RENEWAL_PENDING REVOKED, 구독 `ENDED/UNPAID`, 요금제 조회 `ENDED`·`UNPAID`·`FREE`, `SUBSCRIPTION_ENDED_UNPAID` 알림 ADMIN 마다 1(2건), 빌링키 삭제 HTTP 1 |
 | R2 외부 전액 취소 | fake 를 목록 한 쪽 1건(`--list-page-size 1`)으로 다시 띄움 → 구매 → fake `/_admin/external-cancel` 로 우리 서버를 거치지 않은 취소 → 그 주문의 목록 날짜를 어제로 옮김 | 우리 취소 HTTP 0·승인 HTTP 1·취소 효과 1·활성 PAID 지급 0·구독 ENDED/REFUNDED·RECONCILIATION 환불. 어제를 두 쪽(최신순 취소 → 승인)으로 다 읽음, 오늘 날짜 목록 요청 0 |
@@ -38,8 +39,8 @@ G1·G2·C1 은 `billing.tick.renew-interval=PT1S` 로 갱신 tick 을 짧게 둡
 
 R1·R2 는 `billing.collection.cron=* * * * * *`(매초, 분류·적용 `apply-interval=PT1S`)로 **앱이 스스로** 거래를 수집합니다.
 수집은 닫힌 날(어제부터 사흘, 한국 날짜)만 읽으므로, 하루를 기다리지 않으려고 그 주문의 **목록 거래 날짜만** 어제 정오(KST)로 옮깁니다
-(`/_admin/backdate`). 결제일자(조회·취소의 열쇠)는 오늘 그대로입니다. A4 처럼 fake 시계를 옮기면 결제일자도 어제가 되는데, 승인 조회는
-전송 날짜(앱 시계 = 오늘)와 다음 날을 보므로 대사의 단건 조회가 못 찾습니다. 한국 자정을 걸쳐 돌리면 하네스와 앱의 「어제」가 갈릴 수 있습니다.
+(`/_admin/backdate`). 결제일자(조회·취소의 열쇠)는 오늘 그대로입니다. A4 처럼 fake 시계를 옮기면 결제일자도 어제가 되어, 승인 조회가
+전송 날짜(앱 시계 = 오늘)·다음 날을 지나 전날에서야 찾습니다(APP-1600 부터 전날도 봅니다) — 대사와 무관한 날짜 경계가 섞여 쓰지 않습니다. 한국 자정을 걸쳐 돌리면 하네스와 앱의 「어제」가 갈릴 수 있습니다.
 운영 기본은 매일 04:00(한국 시간) 한 번이고, A·B 시나리오는 그 기본값이라 실행 중에 수집이 돌지 않습니다(04:00 을 걸쳐 돌리지 않으면).
 
 `manifest.json`: **실행 시작 때 고정한** 코드 SHA(`codeSha`)·작업 트리 dirty·실제 argv·`skipBuild`·실행한 jar 복사본의 SHA-256(`jarSha256`),
@@ -346,3 +347,29 @@ R1 이 수동 확인 전에 복구가 확정해 시간 초과(fail)했고 — �
 
 세 실행 모두 `reachedTarget=true` 이고 로그 비밀값·패턴은 0건입니다.
 
+### 조회 세 날짜·승인 전송 보류 뒤 열네 시나리오 (2026-11-13, APP-1600, `c35ce5cd`)
+
+승인 조회를 전송일 → 다음 날 → 전날로 늘리고(`c35ce5cd`), 승인 결과 불명 뒤 다음 승인 전송을 `recheckAfter(연속 횟수)` 만큼 쉬게 한 뒤(`621b7c27`)
+빌드부터 열네 시나리오를 한 번에 돌렸습니다(jar `53406ab69c84…`, `skipBuild=false`). 작업 트리는 `workingTreeDirty=true` 입니다 — 이 하네스·README 수정만 커밋 전이었고
+앱 코드는 `c35ce5cd` 그대로입니다. R1 의 조회 장애 주입을 4 → 6 으로 고친 것 말고는 대기 시간·실행 인자를 바꾸지 않았습니다(보류는 `unknown-recheck` 를
+따라 2~3초라 기존 대기 안에 끝납니다). 보류 WARN 은 A1·A4·G1(2초)·R1(3초)에 한 번씩 남았고 그 뒤에 보낼 승인이 없었습니다.
+`firstRunPassed=yes` 는 이번 실행에서 다시 돌린 첫 회에 통과했다는 뜻으로 적었습니다.
+
+| runId | 판정 | HTTP 요청(발급·승인·조회·취소·거래 목록) | 금전 효과(승인·취소) | 비고 |
+|---|---|---|---|---|
+| `A1-20261113T054956Z-d918b6` | pass | 1·1·1·0·0 | 1·0 | UNKNOWN → 조회로 SUCCEEDED(재전송 0). 보류 2초(`pauseSeconds=2`) 뒤 보낼 승인 없음 |
+| `A2-20261113T055012Z-ce65a5` | pass | 1·1·1·0·0 | 1·0 | 승인 중 앱 종료 → 재기동 뒤 조회로 확정 |
+| `A3-20261113T055034Z-ecd11a` | pass | 1·1·1·0·0 | 1·0 | 결과 TX 직전 종료 |
+| `A4-20261113T055055Z-fadfc7` | pass | 1·1·2·0·0 | 1·0 | 자정 경계 — 전송 날짜 404 → 다음 날 200(전날까지 가지 않음) |
+| `A5-20261113T055112Z-f86d62` | pass | 1·1·0·1·0 | 1·1 | 보상 환불 |
+| `B1-20261113T055125Z-231382` | pass | 1·1·0·0·0 | 1·0 | 같은 등록 동시 제출 10 — 발급 1·승인 1 |
+| `S1-20261113T055142Z-9016f5` | pass | 2·1·0·0·0 | 1·0 | 발급 응답 유실 → 새 등록으로 구매 |
+| `S2-20261113T055159Z-41d603` | pass | 2·1·0·0·0 | 1·0 | 거절 카드 뒤 다시 등록 |
+| `R1-20261113T055211Z-bba62f` | pass | 1·1·7·0·42 | 1·0 | **조회 세 날짜**: 수동 확인 때 find HTTP 6(복구 2 × 3 날짜, 세대 3), 뒤 대사의 단건 조회 1 → `APPLIED/EFFECT_APPLIED` |
+| `R2-20261113T055237Z-9cdc4e` | pass | 1·1·1·0·12 | 1·1 | 외부 전액 취소 반영 |
+| `G1-20261113T055252Z-d574b6` | pass | 1·2·1·0·0 | 2·0 | 갱신 승인 응답 유실 → 조회로 확정, 불명 구간 `ACTIVE`·`RENEWAL_PENDING` |
+| `G2-20261113T055312Z-410b56` | pass | 1·2·0·0·0 | 1·0 | 갱신 확정 거절 → `ENDED/UNPAID` |
+| `C1-20261113T055330Z-b360b4` | pass | 1·2·0·0·0 | 2·0 | 연결 거부 뒤 회복(보내지 못했음은 보류를 건드리지 않음) |
+| `W1-20261113T055348Z-b1b9be` | pass | 1·1·0·0·0 | 1·0 | 첫 구매 깨우기 |
+
+열네 실행 모두 `reachedTarget=true` 이고 로그 비밀값·패턴은 0건입니다.

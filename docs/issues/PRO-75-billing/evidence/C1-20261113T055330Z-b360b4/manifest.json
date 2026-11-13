@@ -1,0 +1,309 @@
+{
+  "runId": "C1-20261113T055330Z-b360b4",
+  "scenario": "C1",
+  "codeSha": "c35ce5cdc65f582948cf416554a329890b4ce5f5",
+  "workingTreeDirty": true,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all",
+    "--first-run",
+    "yes"
+  ],
+  "skipBuild": false,
+  "jarSha256": "53406ab69c84a88004759df60a96e83c035fc0bb2423c464dbe997c00981c8b2",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=57323 --app.api.base-url=http://localhost:57323 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S --billing.tick.renew-interval=PT1S",
+  "appStarts": 1,
+  "inputs": {
+    "periodShift": "SET TIME ZONE 'Asia/Seoul'; UPDATE billing_subscriptions SET current_period_start = current_period_start - interval '1 month', current_period_end = current_period_end - interval '1 month' WHERE status = 'ACTIVE'; UPDATE billing_cycles SET period_start = period_start - interval '1 month', period_end = period_end - interval '1 month' WHERE kind = 'PURCHASE' AND status = 'PAID'; UPDATE billing_entitlement_grants SET starts_at = starts_at - interval '1 month', ends_at = ends_at - interval '1 month' WHERE source_kind = 'PAID' AND status = 'ACTIVE'",
+    "outage": "fake PG 프로세스 SIGKILL(포트에 듣는 이 없음) → 「보내지 못했음」 두 번 관측 → 같은 포트·같은 sqlite 로 다시 띄움",
+    "config": {
+      "billing.tick.renew-interval": "PT1S"
+    }
+  },
+  "expected": {
+    "notSentWhileDown": ">=2",
+    "renewalChargeHttp": 1,
+    "renewalApprovals": 1,
+    "totalApprovals": 2,
+    "renewal": [
+      [
+        "PAID",
+        "1"
+      ]
+    ],
+    "unknownSeen": false
+  },
+  "actual": {
+    "firstOrderId": "hm4271d6ae22ac49749682dcececb99448",
+    "renewalOrderId": "hm74fbb8aa78dd4af29c694d4fbb609dc6",
+    "notSentWhileDown": 2,
+    "attemptWhileDown": {
+      "id": "0S7A4953T0SFZ",
+      "orderId": "hm74fbb8aa78dd4af29c694d4fbb609dc6",
+      "status": "PENDING",
+      "claimGeneration": "2",
+      "firstDispatched": "f",
+      "manualReview": "f",
+      "errorCode": ""
+    },
+    "attemptStatusSeen": [
+      "PENDING",
+      "SUCCEEDED"
+    ],
+    "renewals": [
+      {
+        "cycleId": "0S7A495360SFK",
+        "kind": "RENEWAL",
+        "status": "PAID",
+        "scheduledStart": "1794549222.000000",
+        "scheduledEnd": "1797141222.000000",
+        "attempts": "1"
+      }
+    ],
+    "renewalLedger": {
+      "orderId": "hm74fbb8aa78dd4af29c694d4fbb609dc6",
+      "httpRequests": {
+        "issue": 0,
+        "charge": 1,
+        "cancel": 0,
+        "find": 0,
+        "transactions": 0
+      },
+      "effects": {
+        "approvals": 1,
+        "cancels": 0
+      },
+      "status": "DONE"
+    },
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 2,
+        "cancel": 0,
+        "find": 0,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeys": 1,
+        "approvals": 2,
+        "cancels": 0
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        },
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S7A4938Y0S5F",
+          "orderId": "hm4271d6ae22ac49749682dcececb99448",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        },
+        {
+          "id": "0S7A4953T0SFZ",
+          "orderId": "hm74fbb8aa78dd4af29c694d4fbb609dc6",
+          "status": "SUCCEEDED",
+          "claimGeneration": "3",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        },
+        {
+          "sourceKind": "RENEWAL_PENDING",
+          "status": "ACTIVE"
+        },
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "갱신 승인 HTTP(PG 가 받은 것)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "갱신 승인 효과",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "승인 효과 합계",
+      "expected": 2,
+      "actual": 2,
+      "ok": true
+    },
+    {
+      "name": "갱신 회차·시도",
+      "expected": [
+        [
+          "PAID",
+          "1"
+        ]
+      ],
+      "actual": [
+        [
+          "PAID",
+          "1"
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "name": "PAID 지급",
+      "expected": 2,
+      "actual": 2,
+      "ok": true
+    },
+    {
+      "name": "연결 거부 동안 전송 기록 없음",
+      "expected": [
+        true,
+        true
+      ],
+      "actual": [
+        true,
+        true
+      ],
+      "ok": true
+    },
+    {
+      "name": "UNKNOWN 을 거치지 않음",
+      "expected": false,
+      "actual": false,
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": "yes",
+  "error": null,
+  "elapsedMs": 18331,
+  "timeline": [
+    {
+      "tMs": 1040,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 11662,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 12122,
+      "event": "card_submitted",
+      "kind": "approve",
+      "setupStatus": "ISSUED"
+    },
+    {
+      "tMs": 12188,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    },
+    {
+      "tMs": 12252,
+      "event": "first_purchase_succeeded"
+    },
+    {
+      "tMs": 12255,
+      "event": "fake_pg_stopped"
+    },
+    {
+      "tMs": 12323,
+      "event": "period_shifted"
+    },
+    {
+      "tMs": 14863,
+      "event": "not_sent_observed",
+      "count": 2,
+      "status": "PENDING",
+      "firstDispatched": "f"
+    },
+    {
+      "tMs": 15075,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 15157,
+      "event": "attempt_status",
+      "status": "PENDING"
+    },
+    {
+      "tMs": 15736,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 5,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "cardPassword": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "birthDate": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "연결 거부는 fake 프로세스를 죽여 만든다(포트가 닫힘). 연결 시간 초과는 가르지 못해 결과 불명으로 간다(시험 안 함)",
+    "보내지 못했음 횟수는 앱 로그 문구로 센다. 실행 tick(1s)마다 한 번이다"
+  ]
+}

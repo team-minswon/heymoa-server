@@ -145,6 +145,8 @@ WatchBillingHandlerTest 3 · WatchBillingIT 8.
 
 리뷰(정적): codex 1~5회 원문은 `결제-기능-추가/조사/리뷰/codex-review-{1..5}-out.md`(저장소 밖). 리뷰는 시험을 돌리지 않았습니다.
 
+하네스 마지막 실행: 2026-11-13 `c35ce5cd`(조회 세 날짜·승인 전송 보류 뒤) 열네 시나리오 모두 pass — runId·숫자는 `../harness/README.md` 「조회 세 날짜·승인 전송 보류 뒤 열네 시나리오」.
+
 ## 4. 스케줄러 배선 증거
 
 | 주장 | 기대는 증거 |

@@ -708,8 +708,9 @@ def reconciliation_rows(run):
 
 
 # 수집은 닫힌 날(어제부터, KST)만 읽는다. 하루를 기다릴 수 없어 그 주문의 목록 거래를 어제 정오(KST)로 옮긴다(fake /_admin/backdate).
-# fake 시계(A4 방식)를 옮기지 않는 까닭: 승인 시각이 어제가 되면 결제일자도 어제가 되는데, 승인 조회는 전송 날짜(앱 시계 = 오늘)와 다음 날을
-# 보므로 대사의 단건 조회가 못 찾는다. backdate 는 목록 날짜만 옮기고 결제일자(조회·취소의 열쇠)는 그대로 둔다
+# fake 시계(A4 방식)를 옮기지 않는 까닭: 승인 시각이 어제가 되면 결제일자도 어제가 되어, 단건 조회가 전송 날짜(앱 시계 = 오늘)·다음 날을
+# 지나 전날에서야 찾는다(APP-1600 부터 전날도 본다) — 대사가 보려는 것과 무관한 날짜 경계가 섞인다. backdate 는 목록 날짜만 옮기고
+# 결제일자(조회·취소의 열쇠)는 그대로 둔다
 def yesterday_noon_kst():
     day = (datetime.now(KST) - timedelta(days=1)).date()
     return datetime(day.year, day.month, day.day, 12, tzinfo=KST), day.isoformat()
@@ -741,9 +742,15 @@ def today_kst():
     return datetime.now(KST).strftime('%Y%m%d')
 
 
+# R1 의 조회 장애 수 = 수동 확인까지의 실패 조회 수(세대 2·3) × 조회 한 번의 날짜 수(전송일·다음 날·전날)
+FIND_FAULTS = 2 * 3
+
+
 def r1(run):
     # 조회 두 번(복구 세대 2·3)이 500 으로 실패하면 세대 3 에서 수동 확인이 서고 다음 조회는 3s×3 뒤다. 그 틈에 대사가 확정해야 한다.
-    # 조회 한 번은 전송 날짜와 다음 날짜를 본다(전송 날짜가 불명이면 다음 날짜도 본다) — 복구 한 번에 find HTTP 2 라 조회 장애는 4 번 넣는다
+    # 조회 한 번은 전송 날짜 → 다음 날 → 전날을 본다(APP-1600). FakePgBillingProvider.findCharge 는 승인·거절일 때만 일찍 끝나고 500(불명)이면
+    # 다음 날짜로 넘어가므로 복구 한 번에 find HTTP 3 이다 — 조회 장애는 3 × 2 = 6 번 넣는다.
+    # 승인 결과 불명 뒤 승인 전송 보류(recheckAfter = 3s)는 승인이 한 건뿐이라 이 시나리오에 닿지 않는다
     run.app_args = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT3S', '--billing.tick.execute-interval=PT1S',
                     '--billing.tick.recover-interval=PT1S',
                     '--billing.recovery-claim-limit=3', '--billing.collection.apply-retry-after=PT1S'] + COLLECT_ARGS
@@ -753,7 +760,7 @@ def r1(run):
     # 대사가 한다」가 아니게 되므로, 그때까지 fake 의 거래 목록을 500 으로 막는다. 수집은 날마다 「덜 읽음」을 내고 다음 회차에 다시 읽는다
     run.fault(op='transactions', mode='FAIL_BEFORE_EFFECT_500', match={}, times=100000)
     run.fault(op='charge', mode='DROP_RESPONSE_AFTER_EFFECT', match={}, times=1)
-    run.fault(op='find', mode='FAIL_BEFORE_EFFECT_500', match={}, times=4)
+    run.fault(op='find', mode='FAIL_BEFORE_EFFECT_500', match={}, times=FIND_FAULTS)
     run.purchase()
     run.wait(lambda: (lambda a: bool(a) and a[-1]['manualReview'] == 't')(run.attempt_rows()), 60, '복구 한도 소진(수동 확인)')
     stalled = run.attempt_rows()[-1]
@@ -761,7 +768,7 @@ def r1(run):
     run.mark('recovery_stalled', status=stalled['status'], claimGeneration=stalled['claimGeneration'], findHttp=finds_at_stall)
     incomplete_at_stall = run.app_log_count('거래 수집 덜 읽음')
     day = backdate_order_to_yesterday(run, run.scalar('SELECT order_id FROM billing_payment_attempts'))
-    # 주입한 조회 장애 네 번(복구 두 번 × 두 날짜)은 복구가 다 썼다. 남은 것은 거래 목록 장애뿐이라 모두 풀면 다음 수집 회차가 읽는다
+    # 주입한 조회 장애 여섯 번(복구 두 번 × 세 날짜)은 복구가 다 썼다. 남은 것은 거래 목록 장애뿐이라 모두 풀면 다음 수집 회차가 읽는다
     status, _, _ = run.fake_admin('DELETE', '/_admin/faults')
     assert status == 200, status
     run.mark('transactions_fault_cleared')
@@ -770,16 +777,16 @@ def r1(run):
     led, db, recon = run.ledger(), run.db_summary(), reconciliation_rows(run)
     approval_rows = [s for s in recon['staged'] if s['reason'] == 'UNKNOWN_APPROVAL']
     by_recon = [s['status'] for s in approval_rows] == ['APPLIED'] and approval_rows[0]['applyCode'] == 'EFFECT_APPLIED'
-    reached = stalled['status'] == 'UNKNOWN' and finds_at_stall == 4 and by_recon
+    reached = stalled['status'] == 'UNKNOWN' and finds_at_stall == FIND_FAULTS and by_recon
     return {
         'reachedTarget': reached,
         'inputs': {'faults': [{'op': 'charge', 'mode': 'DROP_RESPONSE_AFTER_EFFECT', 'times': 1},
-                              {'op': 'find', 'mode': 'FAIL_BEFORE_EFFECT_500', 'times': 4}],
+                              {'op': 'find', 'mode': 'FAIL_BEFORE_EFFECT_500', 'times': FIND_FAULTS}],
                    'config': {'billing.recovery-claim-limit': 3, 'billing.unknown-recheck': 'PT3S'},
                    'reconciliation': '앱이 스스로 매초 수집(billing.collection.cron=* * * * * *, 어제부터 사흘). 수동 확인까지 거래 목록을 '
                                      '500 으로 막았다가 풂. 승인 거래의 목록 날짜를 어제로 옮김(/_admin/backdate)'},
         'expected': {'chargeHttp': 1, 'approvals': 1, 'paidGrants': 1, 'final': 'SUCCEEDED',
-                     'confirmedBy': 'reconciliation(APPLIED/EFFECT_APPLIED)', 'yesterday': '덜 읽음 → 다 읽음',
+                     'findHttpAtStall': FIND_FAULTS, 'confirmedBy': 'reconciliation(APPLIED/EFFECT_APPLIED)', 'yesterday': '덜 읽음 → 다 읽음',
                      'todayListed': False},
         'actual': {'atStall': stalled, 'findHttpAtStall': finds_at_stall, 'incompleteLogsAtStall': incomplete_at_stall,
                    'attemptStatusSeen': seen, 'listedDates': sorted(listed_dates(run)),
