@@ -53,7 +53,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * 나이스페이 어댑터의 요청 모양과 결과 가르기를 실제 소켓(MockWebServer)으로 본다. 실제 나이스페이는 부르지 않는다(키가 없다).
- * 근거는 공식 매뉴얼 사본(`토스페이먼츠-결제/조사/자료/nicepay/`)의 `payment-subscribe`·`api_status-transaction`·`api_cancel`·`common_code`.
+ * 근거는 공식 매뉴얼 사본(`결제-기능-추가/조사/자료/nicepay/`)의 `payment-subscribe`·`api_status-transaction`·`api_cancel`·`common_code`.
  */
 class NicepayBillingProviderIT {
     private val server = MockWebServer().apply { start() }
