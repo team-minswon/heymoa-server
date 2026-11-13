@@ -742,19 +742,19 @@ def today_kst():
     return datetime.now(KST).strftime('%Y%m%d')
 
 
-# R1 의 조회 장애 수 = 수동 확인까지의 실패 조회 수(첫 전송 뒤 4s·12s) × 조회 한 번의 날짜 수(전송일·다음 날·전날)
-FIND_FAULTS = 2 * 3
-# 승인 조회는 첫 전송 뒤 unknown-recheck × 1·3·6·10(4s·12s·24s·40s) 이고 수동 확인은 첫 전송 뒤 unknown-alert-after 에 감시가 세운다.
-# 둘째 조회(12s) 뒤·셋째 조회(24s) 전에 서도록 14s 로 둔다 — 표시와 다음 조회 사이 약 10s 가 대사가 확정할 틈이다
+# 승인 조회는 첫 전송 뒤 unknown-recheck × 1·3·6·10(4s·12s·24s·40s) 이고, 경계(unknown-alert-after = 14s)를 건너뛰지 않으므로 12s 다음
+# 조회는 14s 다. 수동 확인도 14s 에 감시가 세운다. 그다음 조회는 24s — 표시와 그 조회 사이 약 10s 가 대사가 확정할 틈이다.
+# 조회 장애 수 = 수동 확인까지의 실패 조회 수(4s·12s·14s) × 조회 한 번의 날짜 수(전송일·다음 날·전날)
+FIND_FAULTS = 3 * 3
 R1_RECHECK = 'PT4S'
 R1_ALERT_AFTER = 'PT14S'
 
 
 def r1(run):
-    # 조회 두 번(첫 전송 뒤 4s·12s)이 500 으로 실패하고 14s 에 감시가 수동 확인을 세운다(APP-1600 — 집은 횟수가 아니라 첫 전송 뒤 시간).
-    # 다음 조회는 24s 다. 그 틈에 대사가 확정해야 한다.
+    # 조회 세 번(첫 전송 뒤 4s·12s·경계 14s)이 500 으로 실패하고 14s 에 감시가 수동 확인을 세운다(APP-1600 — 집은 횟수가 아니라 첫 전송 뒤
+    # 시간). 다음 조회는 24s 다. 그 틈에 대사가 확정해야 한다.
     # 조회 한 번은 전송 날짜 → 다음 날 → 전날을 본다(APP-1600). FakePgBillingProvider.findCharge 는 승인·거절일 때만 일찍 끝나고 500(불명)이면
-    # 다음 날짜로 넘어가므로 복구 한 번에 find HTTP 3 이다 — 조회 장애는 3 × 2 = 6 번 넣는다.
+    # 다음 날짜로 넘어가므로 복구 한 번에 find HTTP 3 이다 — 조회 장애는 3 × 3 = 9 번 넣는다.
     # 승인 결과 불명 뒤 승인 전송 보류(recheckAfter = 3s)는 승인이 한 건뿐이라 이 시나리오에 닿지 않는다
     run.app_args = ['--billing.lease=PT8S', f'--billing.unknown-recheck={R1_RECHECK}',
                     f'--billing.unknown-alert-after={R1_ALERT_AFTER}', '--billing.tick.execute-interval=PT1S',
@@ -768,13 +768,16 @@ def r1(run):
     run.fault(op='charge', mode='DROP_RESPONSE_AFTER_EFFECT', match={}, times=1)
     run.fault(op='find', mode='FAIL_BEFORE_EFFECT_500', match={}, times=FIND_FAULTS)
     run.purchase()
-    run.wait(lambda: (lambda a: bool(a) and a[-1]['manualReview'] == 't')(run.attempt_rows()), 60, '복구 한도 소진(수동 확인)')
+    # 감시의 표시(14s)와 경계 조회(14s)는 어느 쪽이 먼저일지 모른다. 둘 다 끝나 주입한 장애를 다 쓴 때를 「복구가 멈춘 상태」로 본다
+    # 경계 조회의 결과 TX 가 끝나 UNKNOWN 으로 돌아온 뒤를 찍는다(조회 중이면 PROCESSING)
+    run.wait(lambda: (lambda a: bool(a) and a[-1]['manualReview'] == 't' and a[-1]['status'] == 'UNKNOWN')(run.attempt_rows())
+             and run.ledger()['httpRequests']['find'] >= FIND_FAULTS, 60, '수동 확인과 조회 장애 소진')
     stalled = run.attempt_rows()[-1]
     finds_at_stall = run.ledger()['httpRequests']['find']
     run.mark('recovery_stalled', status=stalled['status'], claimGeneration=stalled['claimGeneration'], findHttp=finds_at_stall)
     incomplete_at_stall = run.app_log_count('거래 수집 덜 읽음')
     day = backdate_order_to_yesterday(run, run.scalar('SELECT order_id FROM billing_payment_attempts'))
-    # 주입한 조회 장애 여섯 번(복구 두 번 × 세 날짜)은 복구가 다 썼다. 남은 것은 거래 목록 장애뿐이라 모두 풀면 다음 수집 회차가 읽는다
+    # 주입한 조회 장애 아홉 번(조회 세 번 × 세 날짜)은 복구가 다 썼다. 남은 것은 거래 목록 장애뿐이라 모두 풀면 다음 수집 회차가 읽는다
     status, _, _ = run.fake_admin('DELETE', '/_admin/faults')
     assert status == 200, status
     run.mark('transactions_fault_cleared')
@@ -807,7 +810,7 @@ def r1(run):
                    check('어제 다 읽음', [d['read'] for d in recon['days'] if d['day'] == day], ['t']),
                    check('오늘 목록 요청 0', today_kst() in listed_dates(run), False)],
         'limits': ['일반 복구는 수동 확인을 세운 뒤에도 첫 전송 기준 일정(unknown-recheck × 1·3·6·10)으로 조회를 계속한다. 「복구가 멈춘 상태」는 '
-                   '수동 확인 표시(14s)와 다음 조회(24s) 사이의 틈(약 10s)으로 근사했다. 대사가 확정하지 못하고 복구가 먼저 확정하면 '
+                   '수동 확인 표시·경계 조회(14s)와 다음 조회(24s) 사이의 틈(약 10s)으로 근사했다. 대사가 확정하지 못하고 복구가 먼저 확정하면 '
                    'applyCode=ALREADY_SETTLED 가 되고 verdict=inconclusive 다',
                    '수동 확인 전까지 거래 목록을 막은 것은 하네스의 장애 주입이다. 운영에서는 수집이 매일 04:00 한 번이라 그 틈이 저절로 생긴다',
                    '하루를 기다리지 않으려고 목록 거래의 날짜만 어제로 옮겼다(결제일자는 오늘 그대로). 실제 PG 에서 목록 날짜와 결제일자가 '
