@@ -59,3 +59,25 @@ curl -s 'localhost:18080/_admin/ledger?merchantId=FAKE_MID_A'   # httpRequests.i
 ## 2026-11-11 결과 (카드 등록이 토스식 발급이던 때)
 
 위 네 SQL 이 ISSUED·SUCCEEDED 1·PAID grant 1·ACTIVE, fake 장부 요청 issue 1·charge 1, 효과 발급 1·승인 1, 멱등 재생 0. complete 뒤 첫 실행 tick 3초 안에 끝났다.
+
+## web 을 붙여 끝까지 눌러 보기 (2026-11-13, V06 R1)
+
+카드 정보를 우리 화면에서 받는 방식(APP-1600)으로 바꾼 뒤에는 web 과 server 를 실제로 이어 본 적이 없었다. web 의 화면 시험은 브라우저 안의 목으로 돌아 서버를 거치지 않는다. 그래서 로컬에서 실제 서버(나이스페이 TEST = 샌드박스)에 web 을 붙여 한 번 끝까지 눌렀다.
+
+| 무엇 | 값 |
+|---|---|
+| server | 위와 같은 버리는 postgres·valkey, bootJar 를 8080 에. `BILLING_FAKE_ENABLED=false`, `BILLING_DEFAULT_PROVIDER=NICEPAY`, `BILLING_NICEPAY_MODE=TEST`, 키 둘은 저장소 밖 파일에서 읽는다. `BILLING_ENFORCED_WORKSPACE_IDS`=시드한 공간, `BILLING_OPERATOR_USER_IDS`=시드한 둘째 ADMIN |
+| 주소 | `--app.api.base-url=http://localhost:8080 --app.web.base-url=http://localhost:3000`(local 프로필의 CORS 허용 출처가 3000 이다) |
+| web | `NEXT_PUBLIC_API_BASE_URL=http://localhost:8080 NEXT_PUBLIC_API_MOCKING=disabled AUTH_COOKIE_DOMAIN=` 로 `next dev -p 3000`. 목 모드로 띄운 적이 있으면 `.next` 를 먼저 지운다 |
+| 로그인 | 하네스와 같다. local 비밀값으로 만든 HS256 접근 토큰을 `localhost` 의 `access_token` 쿠키로 넣는다(갱신 토큰 없음, 1시간) |
+| 시험 카드 | 하네스의 승인 카드 값. 샌드박스는 정해진 결과만 돌려주어 거절은 만들 수 없다 |
+
+누른 순서와 결과(모두 통과): 요금제 탭 → 「Pro 시작하기」 → 주문서에 카드 입력·두 동의 → 결제 완료 화면 → 요금제·결제 관리·내 결제 내역 → 구독 해지 → 재개 → 카드 변경(iframe) → 운영자 환불(API, 운영자가 아니면 404) → 환불 뒤 화면 → 같은 공간에서 다시 구매. 카드 표시·영수증 주소·기간 끝 시각이 샌드박스 응답에서 온다. 앱 로그의 시험 카드번호·키·`encData`·`cardPw` 는 0건.
+
+찾은 것:
+
+- 주문서와 카드 변경 문서를 열 때마다 web 의 서버 렌더가 쿠키 없이 워크스페이스·결제 상태를 조회하다 401 → 갱신 실패로 끝나고 브라우저가 다시 그렸다. web 에서 서버 prefetch 로 고쳤다(web `a76b5176`).
+- `/v1/events` 404 와 그에 따른 `GlobalExceptionHandler` WARN 은 로컬에서 `user-event-stream.enabled` 가 꺼져 있어서다(web 은 폴링으로 돈다). 운영 태스크 정의는 켠다.
+- `heymoa-outbound` 큐 전송 ERROR 는 로컬에 SQS 가 없어서다. 결제 완료·환불 완료 메일 의도는 아웃박스에 PENDING 으로 남고 결제 상태는 영향받지 않았다.
+
+못 본 것: 카드 거절, 갱신(한 달 뒤), 자정 경계, 메일 실제 발송, 녹음 사용량이 쌓이는 흐름(음성 인식 키 없음).
