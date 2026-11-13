@@ -2,15 +2,19 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.application.dto.RequestOperatorRefundCommand
 import com.heymoa.billing.application.exception.RecordingQuotaExceededException
+import com.heymoa.billing.domain.BillingAnchor
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.domain.UsagePeriodKind
+import com.heymoa.feedback.application.CreateFeedbackService
+import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.Note
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.RepoLayout
 import com.heymoa.support.billing.BillingOperators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
@@ -39,9 +43,13 @@ import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.sql.Timestamp
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -72,6 +80,8 @@ class RecordingUsageHandlerIT(
     private val transactionManager: PlatformTransactionManager,
     private val jdbcTemplate: JdbcTemplate,
     private val clock: Clock,
+    private val recordingUsage: RecordingUsageRepository,
+    private val createFeedback: CreateFeedbackService,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() = pg.reset()
@@ -209,6 +219,21 @@ class RecordingUsageHandlerIT(
 
         assertThat(freePeriod(f)).isEqualTo(Usage(used = FIFTY_SECONDS))
         assertThat(sessions.findById(sessionId)?.audioSamples).isNull()
+    }
+
+    /** 탭을 닫는 경우다 — 소리는 이미 저장됐고 stop(봉인) 없이 연결만 끊긴다. 저장된 길이만큼 센다. */
+    @Test
+    fun `소리가 저장된 채 stop 없이 끊긴 녹음은 저장된 길이만큼 사용량에 센다`() {
+        val f = enforcedNote()
+        val sessionId = startOn(f)
+        record(f, sessionId, objectSeq = 0)
+        record(f, sessionId, objectSeq = 1, attach = false)
+
+        lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = 2 * FIFTY_SECONDS))
+        assertThat(countedOf(sessionId)).isEqualTo(2 * FIFTY_SECONDS)
+        assertThat(getRecordingUsage(f.workspaceId, f.userId).recordingInProgress).isFalse()
     }
 
     @Test
@@ -627,6 +652,69 @@ class RecordingUsageHandlerIT(
         assertThat(count("select count(*) from transcription_sessions where note_id = '${other.id}'")).isZero()
     }
 
+    /**
+     * 정책 결정 대기(진행판 11번) — 바뀌면 이 시험을 같이 바꾼다. 지금은 한도 검사가 새 녹음 세션마다 걸리고 일시정지는 세션을 끝내므로,
+     * 한도를 넘긴 채 끝까지 녹음한 회의는 같은 회의라도 다시 시작하지 못한다.
+     */
+    @Test
+    fun `한도를 넘긴 채 끝낸 회의를 같은 노트에서 다시 시작하면 거절한다`() {
+        val f = enforcedNote()
+        leaveRemaining(f, ONE_MINUTE)
+        val sessionId = startOn(f)
+        record(f, sessionId, objectSeq = 0)
+        record(f, sessionId, objectSeq = 1, attach = false)
+        seal(sessionId)
+        lifecycle.complete(sessionId, 1)
+        val sessionsBefore = count("select count(*) from transcription_sessions where note_id = '${f.noteId}'")
+
+        assertThatThrownBy { startOn(f) }.isInstanceOf(RecordingQuotaExceededException::class.java)
+
+        // 진행 중이던 녹음은 한도를 넘겨도 끝까지 셌다
+        assertThat(freePeriod(f)).isEqualTo(Usage(used = allowanceOf(f) - ONE_MINUTE + 2 * FIFTY_SECONDS))
+        assertThat(count("select count(*) from transcription_sessions where note_id = '${f.noteId}'"))
+            .isEqualTo(sessionsBefore)
+    }
+
+    /**
+     * `contract.md` 「운영자 환불 전 조건 확인」의 두 SQL 을 문서에서 그대로 읽어 실제 DB 에 돌린다. 운영자가 환불을 판단할 때 쓰는 값이라
+     * 문서의 SQL 이 코드의 합계·약관의 기한과 어긋나면 여기서 드러난다. `<paymentId>`·`<feedbackId>` 만 바꿔 넣는다.
+     */
+    @Test
+    fun `운영자 환불 판정 SQL 은 코드의 유료 기간 합계·승인일 다음 8일 0시 기한을 주고 문의 뒤에 끝난 녹음을 뺀다`() {
+        val f = enforcedNote()
+        purchase(f)
+        val paymentId = requireNotNull(
+            jdbcTemplate.queryForObject(
+                "select id from billing_payment_attempts where status = 'SUCCEEDED'",
+                String::class.java,
+            ),
+        )
+        recorded(f, f.note)
+        val deleted = fixtures.note(f.project)
+        recorded(f, deleted)
+        // 노트가 지워져 전사 세션이 없다 — 끝 시각은 사용 기록의 마지막 정산 시각이다
+        jdbcTemplate.update("delete from notes where id = ?", deleted.id)
+        val feedbackId = requireNotNull(createFeedback(f.userId, FeedbackKind.BILLING, "환불 문의").id)
+        recorded(f, fixtures.note(f.project))
+        val (checkSql, atInquirySql) = refundCheckSql()
+
+        val check = jdbcTemplate.queryForMap(checkSql.replace("<paymentId>", paymentId))
+        val atInquiry = jdbcTemplate.queryForMap(
+            atInquirySql.replace("<paymentId>", paymentId).replace("<feedbackId>", feedbackId),
+        )
+
+        val root = rootOf(f)
+        val codeSum =
+            recordingUsage.sumUsedSamplesOfPaidPeriod(requireNotNull(root.id), requireNotNull(root.currentPeriod))
+        assertThat(codeSum).isEqualTo(3 * FIFTY_SECONDS)
+        assertThat(check["used_hours"] as BigDecimal).isEqualByComparingTo(hours(codeSum))
+        val approvedAt = (check["approved_at"] as Timestamp).toInstant()
+        val deadline = LocalDate.ofInstant(approvedAt, BillingAnchor.SEOUL).plusDays(8)
+        assertThat((check["refund_deadline"] as Timestamp).toInstant())
+            .isEqualTo(deadline.atStartOfDay(BillingAnchor.SEOUL).toInstant())
+        assertThat(atInquiry["used_hours_at_inquiry"] as BigDecimal).isEqualByComparingTo(hours(2 * FIFTY_SECONDS))
+    }
+
     // ── 준비 ──────────────────────────────────────────────
 
     /**
@@ -706,6 +794,25 @@ class RecordingUsageHandlerIT(
             target.usagePeriodId,
         )
     }
+
+    /** [note] 에서 50초를 녹음하고 stop(봉인)·완료까지 끝낸다. */
+    private fun recorded(f: MemberWithNote, note: Note) {
+        val sessionId = startOn(f, note)
+        record(f, sessionId, objectSeq = 0, note = note)
+        seal(sessionId)
+        lifecycle.complete(sessionId, 1)
+    }
+
+    /** `contract.md` 의 운영자 환불 판정 SQL 둘(판정·문의 시각 기준)을 문서에 적힌 그대로 읽는다. */
+    private fun refundCheckSql(): Pair<String, String> {
+        val doc = RepoLayout.current.file("docs/issues/PRO-75-billing/contract.md").readText()
+        fun quoted(start: String) = Regex("`(" + Regex.escape(start) + "[^`]*)`").findAll(doc).single().groupValues[1]
+        return quoted("SELECT a.approved_at") to quoted("SELECT round(coalesce(sum(u.counted_samples)")
+    }
+
+    /** 문서 SQL 과 같은 환산(16,000 샘플 = 1초, 소수 둘째 자리 반올림). */
+    private fun hours(samples: Long): BigDecimal =
+        BigDecimal(samples).divide(BigDecimal(PER_SECOND * 3_600), 2, RoundingMode.HALF_UP)
 
     private fun <T> inTx(block: () -> T): T? = transactionTemplate.execute { block() }
 

@@ -3,7 +3,6 @@ package com.heymoa.billing.presentation.api
 import com.heymoa.billing.application.RecordingUsagePort
 import com.heymoa.billing.application.RunBillingTickService
 import com.heymoa.billing.application.invoke
-import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
@@ -42,7 +41,8 @@ class RecordingUsageControllerApiTest(
             authed(it).get(usage(team)).then().statusCode(200)
                 .body("data.enforced", equalTo(true))
                 .body("data.periodKind", equalTo("FREE"))
-                .body("data.allowanceMinutes", equalTo(BillingProperties.Free().recordingAllowanceMinutes.toInt()))
+                // 약관의 Free 제공량(20시간). 설정 기본값을 되읽지 않는다 — 기본값이 바뀌면 여기서 드러나야 한다
+                .body("data.allowanceMinutes", equalTo(1_200))
         }
     }
 
