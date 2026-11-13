@@ -46,6 +46,7 @@ class PaymentCompletedEmailContent(private val templateEngine: SpringTemplateEng
             setVariable("card", email.cardLabel)
             setVariable("receiptUrl", email.receiptUrl)
             setVariable("termsUrl", email.termsUrl)
+            setVariable("seller", BillingMailText.seller(email.language))
         }
         return templateEngine.process(TEMPLATE, context).trim()
     }
@@ -71,6 +72,7 @@ class PaymentCompletedEmailContent(private val templateEngine: SpringTemplateEng
                     email.nextChargeAt?.let { t.autoRenew },
                     "",
                     "${t.actionLabel}: ${email.billingUrl}",
+                    BillingMailText.sellerText(email.language),
                 )
             ).joinToString("\n") + "\n\n" + MailLayout.textFooter(MailFooter.Required, email.language)
     }
@@ -112,6 +114,7 @@ class PaymentRefundedEmailContent(private val templateEngine: SpringTemplateEngi
             setVariable("refundedAt", at(email.refundedAt, email))
             setVariable("paidAt", email.paidAt?.let { at(it, email) })
             setVariable("outcome", outcome(email))
+            setVariable("seller", BillingMailText.seller(email.language))
         }
         return templateEngine.process(TEMPLATE, context).trim()
     }
@@ -131,6 +134,7 @@ class PaymentRefundedEmailContent(private val templateEngine: SpringTemplateEngi
             t.cardDelay,
             "",
             "${t.actionLabel}: ${email.billingUrl}",
+            BillingMailText.sellerText(email.language),
         ).joinToString("\n") + "\n\n" + MailLayout.textFooter(MailFooter.Required, email.language)
     }
 

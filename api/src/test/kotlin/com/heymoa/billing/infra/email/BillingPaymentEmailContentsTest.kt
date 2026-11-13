@@ -6,6 +6,7 @@ import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.shared.domain.Language
 import com.heymoa.shared.infra.email.emailTemplateEngine
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -51,6 +52,64 @@ class BillingPaymentEmailContentsTest :
             billingUrl = billingUrl,
             language = language,
         )
+
+        val sellerValues = listOf(
+            "헤이모아",
+            "이민형",
+            "267-13-02974",
+            "부산광역시 연제구 고분로 200, 111동 104호(연산동, 연산엘지아파트)",
+            "010-4887-4960",
+            "lmh01048874960@gmail.com",
+            "team.minswon@gmail.com",
+        )
+
+        describe("판매자 정보") {
+            it("결제 완료·환불 완료의 HTML·평문 끝에 판매자 정보와 문의 이메일을 싣고 빈 통신판매업 번호는 그리지 않는다") {
+                listOf(
+                    completed.html(paid()),
+                    completed.text(paid()),
+                    refunded.html(refund(null)),
+                    refunded.text(refund(null)),
+                ).forEach { mail ->
+                    sellerValues.forEach { mail shouldContain it }
+                    mail shouldContain "판매자 정보"
+                    mail shouldContain "결제·환불 문의는 앱의 「문의·피드백」 또는 team.minswon@gmail.com 으로 보내 주세요."
+                    mail shouldNotContain "통신판매업 신고번호"
+                }
+                completed.text(paid()) shouldContain "\n\n판매자 정보\n상호: 헤이모아\n대표자: 이민형\n"
+                refunded.text(refund(null)) shouldContain "전자우편: lmh01048874960@gmail.com\n\n---"
+            }
+
+            it("영어 메일은 영어 라벨에 한국어 값을 그대로 싣는다") {
+                listOf(
+                    completed.html(paid(language = Language.EN)),
+                    completed.text(paid(language = Language.EN)),
+                    refunded.html(refund(null, Language.EN)),
+                    refunded.text(refund(null, Language.EN)),
+                ).forEach { mail ->
+                    sellerValues.forEach { mail shouldContain it }
+                    mail shouldContain "Seller information"
+                    mail shouldContain "For payment or refund questions, use Help "
+                    mail shouldNotContain "Mail-order business report no."
+                }
+                completed.text(paid(language = Language.EN)) shouldContain "Company: 헤이모아\nRepresentative: 이민형\n"
+            }
+
+            it("통신판매업 신고번호가 채워지면 그 줄이 나온다") {
+                val seller = BillingMailText.SELLER.let {
+                    BillingMailText.Seller(
+                        it.name,
+                        it.owner,
+                        it.registration,
+                        "2026-부산연제-0001",
+                        it.address,
+                        it.phone,
+                        it.email,
+                    )
+                }
+                BillingMailText.seller(Language.KO, seller).rows shouldContain ("통신판매업 신고번호" to "2026-부산연제-0001")
+            }
+        }
 
         describe("결제 완료") {
             it("금액·일시·기간·다음 결제일·가린 카드·영수증·환불 안내·약관·결제 내역 링크를 싣는다") {

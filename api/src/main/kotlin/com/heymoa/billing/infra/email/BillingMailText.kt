@@ -47,6 +47,73 @@ object BillingMailText {
         val amount: (Long) -> String,
     )
 
+    /**
+     * 결제 메일 맨 아래 판매자 정보(전자상거래법 표시 사항). 빈 값은 그 항목을 그리지 않는다.
+     * 값은 사업자등록증 기준, web `lib/business-info.ts` 와 같이 고친다.
+     */
+    class Seller(
+        val name: String,
+        val owner: String,
+        val registration: String,
+        val mailOrder: String,
+        val address: String,
+        val phone: String,
+        val email: String,
+    ) {
+        fun values() = listOf(name, owner, registration, mailOrder, address, phone, email)
+    }
+
+    /** 문의 한 줄과 판매자 정보 제목·`라벨 to 값` 줄. 영어 메일도 값은 한국어 그대로다. */
+    class SellerInfo(val inquiry: String, val heading: String, val rows: List<Pair<String, String>>)
+
+    val SELLER = Seller(
+        name = "헤이모아",
+        owner = "이민형",
+        registration = "267-13-02974",
+        mailOrder = "",
+        address = "부산광역시 연제구 고분로 200, 111동 104호(연산동, 연산엘지아파트)",
+        phone = "010-4887-4960",
+        email = "lmh01048874960@gmail.com",
+    )
+
+    private const val INQUIRY_EMAIL = "team.minswon@gmail.com"
+
+    // 라벨은 web 푸터(`landing.footer.business`)와 같은 낱말이고 순서는 Seller.values() 와 같다
+    private val KO_SELLER_LABELS = listOf("상호", "대표자", "사업자등록번호", "통신판매업 신고번호", "주소", "전화", "전자우편")
+    private val EN_SELLER_LABELS = listOf(
+        "Company",
+        "Representative",
+        "Business registration no.",
+        "Mail-order business report no.",
+        "Address",
+        "Phone",
+        "Email",
+    )
+
+    fun seller(language: Language, seller: Seller = SELLER): SellerInfo = when (language) {
+        Language.KO -> SellerInfo(
+            "결제·환불 문의는 앱의 「문의·피드백」 또는 $INQUIRY_EMAIL 으로 보내 주세요.",
+            "판매자 정보",
+            sellerRows(KO_SELLER_LABELS, seller),
+        )
+
+        Language.EN -> SellerInfo(
+            "For payment or refund questions, use Help & feedback in the app or email $INQUIRY_EMAIL.",
+            "Seller information",
+            sellerRows(EN_SELLER_LABELS, seller),
+        )
+    }
+
+    /** 평문 메일 끝에 붙이는 덩어리. 앞에 빈 줄 하나를 둔다. */
+    fun sellerText(language: Language): String {
+        val info = seller(language)
+        return (listOf("", info.inquiry, "", info.heading) + info.rows.map { "${it.first}: ${it.second}" })
+            .joinToString("\n")
+    }
+
+    private fun sellerRows(labels: List<String>, seller: Seller) =
+        labels.zip(seller.values()).filter { it.second.isNotBlank() }
+
     private fun won(amount: Long) = NumberFormat.getIntegerInstance(Locale.KOREA).format(amount)
 
     private const val KO_TEST_NOTICE = "시험 결제라 실제로 청구되지 않습니다."

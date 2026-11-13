@@ -3,6 +3,7 @@ package com.heymoa.shared.infra.email
 import com.heymoa.billing.application.PaymentCompletedEmail
 import com.heymoa.billing.application.PaymentRefundedEmail
 import com.heymoa.billing.domain.BillingPeriod
+import com.heymoa.billing.infra.email.BillingMailText
 import com.heymoa.billing.infra.email.PaymentCompletedEmailContent
 import com.heymoa.billing.infra.email.PaymentRefundedEmailContent
 import com.heymoa.feedback.application.InquiryAnsweredEmail
@@ -93,8 +94,9 @@ class MailLanguageRenderTest :
 
                     rendered.subject shouldNotContainHangul "subject"
                     // 글꼴 이름(맑은 고딕)은 받는 사람에게 보이는 글이 아니다
-                    withoutMsoComments(rendered.html!!).replace("맑은 고딕", "") shouldNotContainHangul "html"
-                    rendered.text shouldNotContainHangul "text"
+                    val html = withoutMsoComments(rendered.html!!).replace("맑은 고딕", "")
+                    html.withoutSeller() shouldNotContainHangul "html"
+                    rendered.text.withoutSeller() shouldNotContainHangul "text"
                     rendered.html!! shouldContain """lang="en""""
                 }
             }
@@ -133,6 +135,9 @@ class MailLanguageRenderTest :
             }
         }
     })
+
+// 결제 메일의 판매자 정보 값은 사업자등록증 그대로 한국어로 싣는다(로마자로 바꾸지 않는다) — 우리 문구가 아니다
+private fun String.withoutSeller() = BillingMailText.SELLER.values().fold(this) { acc, value -> acc.replace(value, "") }
 
 private val HANGUL = Regex("""[가-힣ㄱ-ㆎ]""")
 

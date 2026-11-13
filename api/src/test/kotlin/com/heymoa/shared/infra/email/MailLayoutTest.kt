@@ -179,6 +179,8 @@ class MailLayoutTest :
                     "lang",
                     // 푸터 문장 반복의 지역 변수
                     "line", "at",
+                    // 결제 메일만 넣는 판매자 정보(전자상거래법 표시 사항, APP-1560)와 그 줄 반복의 지역 변수
+                    "seller", "row",
                 )
             }
         }
