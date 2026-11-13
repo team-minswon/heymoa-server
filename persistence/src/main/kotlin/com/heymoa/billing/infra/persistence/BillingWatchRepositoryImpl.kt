@@ -138,7 +138,9 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
             SELECT
               (SELECT count(*) FROM billing_payment_attempts
                 WHERE (status IN ('PENDING', 'UNKNOWN') AND next_attempt_at < :stale)
-                   OR (status = 'PROCESSING' AND lease_until < :stale)) AS stalled_attempts,
+                   OR (status = 'PROCESSING' AND lease_until < :stale)
+                   -- 보낼 준비가 실패해 전송 기록 없이 되돌려진 시도는 복구가 다시 집어 리스가 늘 살아 있다. 집기가 바꾸지 않는 예정 시각으로 센다
+                   OR (status = 'PROCESSING' AND first_dispatched_at IS NULL AND next_attempt_at < :stale)) AS stalled_attempts,
               (SELECT count(*) FROM billing_refunds
                 WHERE (status IN ('PENDING', 'UNKNOWN') AND next_attempt_at < :stale)
                    OR (status = 'PROCESSING' AND lease_until < :stale)) AS stalled_refunds,

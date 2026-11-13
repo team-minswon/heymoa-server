@@ -1,6 +1,7 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.application.dto.RequestOperatorRefundCommand
+import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionStatus
@@ -28,6 +29,7 @@ import java.time.Instant
 class WatchBillingIT(
     private val watchRepository: BillingWatchRepository,
     private val runBillingTickService: RunBillingTickService,
+    private val recoverBillingTickService: RecoverBillingTickService,
     private val requestOperatorRefundService: RequestOperatorRefundService,
     private val operators: BillingOperators,
     private val collectTransactions: CollectTransactionsService,
@@ -94,6 +96,56 @@ class WatchBillingIT(
         assertThat(counts.stalledAttempts).isEqualTo(1)
         assertThat(counts.stalledRefunds).isEqualTo(1)
         assertThat(counts.stalledSetups).isEqualTo(1)
+    }
+
+    /**
+     * V07 3절 2번. 보낼 준비(복호화·포트)가 실패하면 시도는 전송 기록 없이 PROCESSING 에 남고, 복구가 리스마다 다시 집어 리스가 늘 살아 있다.
+     * 그래서 리스로는 못 세고 처음 예정 시각으로 센다(집기·되돌림이 예정 시각을 바꾸지 않는다).
+     */
+    @Test
+    fun `전송 기록 없이 처리 중인 승인은 리스가 살아 있어도 예정 시각이 오래되면 밀린 일로 센다`() {
+        val stuck = pendingAttempt(scenario.team())
+        val fresh = pendingAttempt(scenario.team())
+        val old = Instant.now() - Duration.ofHours(1)
+        val leased = Instant.now() + Duration.ofMinutes(1)
+        listOf(stuck to old, fresh to Instant.now()).forEach { (id, nextAt) ->
+            jdbcTemplate.update(
+                "UPDATE billing_payment_attempts SET status = 'PROCESSING', claim_generation = 1, lease_until = ?, " +
+                    "next_attempt_at = ? WHERE id = ?",
+                ts(leased),
+                ts(nextAt),
+                id,
+            )
+        }
+
+        // 방금 집은 시도(예정 시각이 최근)는 세지 않는다
+        assertThat(counts().stalledAttempts).isEqualTo(1)
+    }
+
+    /** 복호화가 실패하게 만든 시도는 복구가 여러 번 다시 집어도 보내지 못한 채 남고, 감시가 밀린 일로 센다. */
+    @Test
+    fun `복호화가 계속 실패해 복구가 다시 집는 승인을 밀린 일로 센다`() {
+        val attemptId = pendingAttempt(scenario.team())
+        jdbcTemplate.update(
+            "UPDATE billing_payment_methods SET billing_key_ciphertext = ? WHERE subscription_id = " +
+                "(SELECT subscription_id FROM billing_payment_attempts WHERE id = ?)",
+            ByteArray(32),
+            attemptId,
+        )
+        val start = Instant.now()
+
+        runBillingTickService(start + Duration.ofSeconds(1))
+        (1..6).forEach { recoverBillingTickService(start + Duration.ofMinutes(3L * it)) }
+
+        val stuck = requireNotNull(attempts.findById(attemptId))
+        assertThat(stuck.status).isEqualTo(AttemptStatus.PROCESSING)
+        assertThat(stuck.firstDispatchedAt).isNull()
+        assertThat(stuck.claimGeneration).isGreaterThan(6)
+        assertThat(pg.chargeRequests.get()).isZero()
+        val now = start + Duration.ofMinutes(19)
+        assertThat(requireNotNull(stuck.leaseUntil)).isAfter(now - Duration.ofMinutes(15))
+        val counts = watchRepository.count(now, now - Duration.ofMinutes(15), now - Duration.ofHours(24), POLICY)
+        assertThat(counts.stalledAttempts).isEqualTo(1)
     }
 
     @Test
@@ -226,6 +278,20 @@ class WatchBillingIT(
                 "SELECT a.id FROM billing_payment_attempts a " +
                     "JOIN billing_subscriptions s ON s.id = a.subscription_id " +
                     "WHERE s.workspace_id = ? AND a.status = 'UNKNOWN'",
+                String::class.java,
+                team.workspaceId,
+            ),
+        )
+    }
+
+    /** 구매를 끝내고 실행 tick 을 돌리기 전의 그 공간 PENDING 시도 id. */
+    private fun pendingAttempt(team: BillingScenario.Team): String {
+        scenario.completed(team)
+        return requireNotNull(
+            jdbcTemplate.queryForObject(
+                "SELECT a.id FROM billing_payment_attempts a " +
+                    "JOIN billing_subscriptions s ON s.id = a.subscription_id " +
+                    "WHERE s.workspace_id = ? AND a.status = 'PENDING'",
                 String::class.java,
                 team.workspaceId,
             ),

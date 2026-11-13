@@ -8,6 +8,7 @@ import java.time.Instant
  * 결제 이상 감시가 세는 것(APP-1575). 한 질의로 센다 — 식별자·금액은 싣지 않는다.
  *
  * - 밀린 일: 예정 시각이나 리스가 [BillingWatchRepository.count] 의 `staleBefore` 보다 앞인 PENDING·PROCESSING·UNKNOWN(등록은 리스가 지난 발급 중),
+ *   전송 기록 없이 PROCESSING 인데 예정 시각이 `staleBefore` 보다 앞인 승인(보낼 준비가 계속 실패해 복구가 다시 집어 리스가 늘 살아 있다),
  *   대사 적체(생성이 `staleBefore` 보다 앞인 RECEIVED·PENDING_APPLY 와 리스가 지난 APPLYING 원격 거래 — 재시도마다 바뀌는 갱신 시각이 아니라
  *   생성 시각으로 잰다)
  * - 수동 확인 대기: 수동 확인이 선 승인·환불, 격리된 원격 거래, 삭제 한도를 넘긴 수단
