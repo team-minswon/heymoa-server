@@ -25,7 +25,7 @@ bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변�
 | B1 같은 명령 중복(동시 카드 제출) | 같은 requestKey 로 setup 생성 10 동시 + 같은 등록에 카드 제출 10 동시 | 제출 응답 200×10, setup·cycle·attempt 1, **빌키 발급 HTTP 1**·fake 빌링키 1, 승인 HTTP 1·승인 1 |
 | S1 빌키 발급 응답 유실 (APP-1600) | issue `DROP_RESPONSE_AFTER_EFFECT`(첫 등록의 orderId) → 복구 tick 몇 번 → 새 등록으로 구매 | 첫 제출 200 `ISSUE_UNKNOWN`·`START_PURCHASE`, 그동안 발급 HTTP 1(재전송 0). 등록 `ISSUE_UNKNOWN`·`ISSUED`, 발급 HTTP 2, fake 빌링키 2(우리가 모르는 키 1 — 한계), 수단 1, 승인 1, 구독 ACTIVE |
 | S2 거절 카드 뒤 다시 등록 (APP-1600) | 발급 거절 시험 카드로 제출 → 승인 카드로 새 등록 | 첫 제출 200 `ISSUE_REJECTED`·`DECLINED`, 등록 `ISSUE_REJECTED`·`ISSUED`, 발급 HTTP 2, fake 빌링키 1, 시도 `SUCCEEDED` 하나, 구독 ACTIVE |
-| R1 대사가 복구를 이어받음 | charge 유실 + find 500 여섯 번(조회 한 번이 전송 날짜·다음 날·전날 세 요청이고 첫 전송 뒤 4s·12s 두 번 조회 → 14s 에 감시가 수동 확인, `unknown-recheck=PT4S`·`unknown-alert-after=PT14S`·`tick.watch-interval=PT1S`. 2026-11-13 전에는 `recovery-claim-limit=3` 으로 세대 3 에서 섰다), 그때까지 거래 목록 500 → 승인 거래의 목록 날짜를 어제로 옮기고(`/_admin/backdate`) 풂 | 대사가 확정: 승인 HTTP 1·승인 효과 1·PAID 지급 1, 원격 행 `APPLIED/EFFECT_APPLIED`. 수동 확인 때 find HTTP 6. 막힌 동안 `거래 수집 덜 읽음` 로그가 있고, 푼 뒤 어제가 다 읽음(`billing_transaction_collection_days.read_at`). 오늘 날짜 목록 요청 0 |
+| R1 대사가 복구를 이어받음 | charge 유실 + find 500 아홉 번(조회 한 번이 전송 날짜·다음 날·전날 세 요청이고 첫 전송 뒤 4s·12s·경계 14s 세 번 조회 → 14s 에 감시가 수동 확인, 다음 조회는 24s, `unknown-recheck=PT4S`·`unknown-alert-after=PT14S`·`tick.watch-interval=PT1S`. 2026-11-13 전에는 `recovery-claim-limit=3` 으로 세대 3 에서 섰다), 그때까지 거래 목록 500 → 승인 거래의 목록 날짜를 어제로 옮기고(`/_admin/backdate`) 풂 | 대사가 확정: 승인 HTTP 1·승인 효과 1·PAID 지급 1, 원격 행 `APPLIED/EFFECT_APPLIED`. 수동 확인 때 find HTTP 9. 막힌 동안 `거래 수집 덜 읽음` 로그가 있고, 푼 뒤 어제가 다 읽음(`billing_transaction_collection_days.read_at`). 오늘 날짜 목록 요청 0 |
 | G1 갱신 승인 응답 유실 | 정상 첫 구매 → 기간을 한 달 앞으로 옮김(아래) → 갱신 tick 이 회차·시도를 엶 → charge `DROP_RESPONSE_AFTER_EFFECT` | 갱신 승인 HTTP 1·조회 1 이상·갱신 승인 효과 1(주문번호별 장부로 첫 구매와 가름), 갱신 회차·시도 각 1. UNKNOWN 을 본 직후 `GET /v1/workspaces/{id}/billing` 이 `ACTIVE`·`RENEWAL_PENDING`, 확정 뒤 `ACTIVE`·`PAID`·예정 기간. 구독 ACTIVE·종료 알림 0. 찍은 뒤 시도가 이미 확정이면 `inconclusive` |
 | G2 갱신 확정 거절 | G1 과 같은 시드, 첫 승인 뒤 fake 장부의 그 빌링키를 거절 카드로 바꿈 | 갱신 승인 HTTP 1·효과 0, 회차 ABANDONED·RENEWAL_PENDING REVOKED, 구독 `ENDED/UNPAID`, 요금제 조회 `ENDED`·`UNPAID`·`FREE`, `SUBSCRIPTION_ENDED_UNPAID` 알림 ADMIN 마다 1(2건), 빌링키 삭제 HTTP 1 |
 | R2 외부 전액 취소 | fake 를 목록 한 쪽 1건(`--list-page-size 1`)으로 다시 띄움 → 구매 → fake `/_admin/external-cancel` 로 우리 서버를 거치지 않은 취소 → 그 주문의 목록 날짜를 어제로 옮김 | 우리 취소 HTTP 0·승인 HTTP 1·취소 효과 1·활성 PAID 지급 0·구독 ENDED/REFUNDED·RECONCILIATION 환불. 어제를 두 쪽(최신순 취소 → 승인)으로 다 읽음, 오늘 날짜 목록 요청 0 |
@@ -373,3 +373,31 @@ R1 이 수동 확인 전에 복구가 확정해 시간 초과(fail)했고 — �
 | `W1-20261113T055348Z-b1b9be` | pass | 1·1·0·0·0 | 1·0 | 첫 구매 깨우기 |
 
 열네 실행 모두 `reachedTarget=true` 이고 로그 비밀값·패턴은 0건입니다.
+
+### 시간 기준 수동 확인·감시 분리 뒤 열네 시나리오 (2026-11-13, APP-1600, `69d29df2`·`14d3178b`)
+
+승인의 수동 확인을 첫 전송 뒤 시간(`unknown-alert-after`)으로 바꾸고, 결제 이상 감시를 자기 tick 으로 떼고, 조회 일정을 첫 전송 기준
+1·3·6·10배로 바꾼 `69d29df2` 를 빌드부터 돌렸습니다(jar `5cc8dc022951…`, 작업 트리 깨끗). R1 은 inconclusive 였습니다 — 조회 일정이
+수동 확인 경계(14s)를 건너뛰지 않아 12s 다음 조회가 14s 에 오는데, 하네스가 그 조회를 막지도 기다리지도 않아 조회 도중을 찍었습니다.
+하네스만 고쳐(조회 장애 6 → 9, 수동 확인·장애 소진·UNKNOWN 복귀를 모두 본 뒤 찍음) 같은 jar 로 R1 을 다시 돌려 pass 했습니다. 그 manifest 의 `codeSha` 는 `38c712ff` 인데, 커밋 메시지만 고쳐 다시 만든 `14d3178b` 와 `harness.py` 가 같습니다(README 는 증거 커밋으로 옮겼습니다)
+(`workingTreeDirty=true` 는 앞 실행의 증거 폴더가 커밋 전이었기 때문입니다). 나머지 열셋은 대기·인자를 바꾸지 않았습니다.
+
+| runId | 판정 | HTTP 요청(발급·승인·조회·취소·거래 목록) | 금전 효과(승인·취소) | 비고 |
+|---|---|---|---|---|
+| `A1-20261113T064527Z-298e06` | pass | 1·1·1·0·0 | 1·0 | UNKNOWN → 조회로 SUCCEEDED(재전송 0) |
+| `A2-20261113T064543Z-d93fc8` | pass | 1·1·1·0·0 | 1·0 | 승인 중 앱 종료 → 재기동 뒤 조회로 확정 |
+| `A3-20261113T064605Z-1f238c` | pass | 1·1·1·0·0 | 1·0 | 결과 TX 직전 종료 |
+| `A4-20261113T064628Z-aa9e07` | pass | 1·1·2·0·0 | 1·0 | 자정 경계 — 전송 날짜 404 → 다음 날 200 |
+| `A5-20261113T064643Z-393612` | pass | 1·1·0·1·0 | 1·1 | 보상 환불 |
+| `B1-20261113T064655Z-de21e4` | pass | 1·1·0·0·0 | 1·0 | 같은 등록 동시 제출 10 |
+| `S1-20261113T064710Z-52c95c` | pass | 2·1·0·0·0 | 1·0 | 발급 응답 유실 → 새 등록 |
+| `S2-20261113T064727Z-421e15` | pass | 2·1·0·0·0 | 1·0 | 거절 카드 뒤 다시 등록 |
+| `R1-20261113T064740Z-696bb1` | inconclusive | 1·1·7·0·48 | 1·0 | 조회 일정이 수동 확인 경계(14s)에 조회를 하나 더 두는데(설계대로) 하네스가 그 조회를 막지 않았고, 그 조회 도중(PROCESSING·세대 4·find HTTP 7)을 찍어 기대값(UNKNOWN·6)과 어긋남. 대사 확정(`EFFECT_APPLIED`)은 났다. `14d3178b` 에서 고침 |
+| `R1-20261113T065129Z-d1f320` | pass | 1·1·10·0·54 | 1·0 | `38c712ff`=`14d3178b`(하네스만 고침, jar 같음·`skipBuild=true`). 수동 확인 때 find HTTP 9(4s·12s·경계 14s × 3 날짜, 세대 4), 대사 단건 조회 1 → `APPLIED/EFFECT_APPLIED` |
+| `R2-20261113T064808Z-d390a7` | pass | 1·1·1·0·12 | 1·1 | 외부 전액 취소 반영 |
+| `G1-20261113T064824Z-2e5355` | pass | 1·2·1·0·0 | 2·0 | 갱신 승인 응답 유실 → 조회로 확정 |
+| `G2-20261113T064844Z-4bd605` | pass | 1·2·0·0·0 | 1·0 | 갱신 확정 거절 → `ENDED/UNPAID` |
+| `C1-20261113T064902Z-a3dcf1` | pass | 1·2·0·0·0 | 2·0 | 연결 거부 뒤 회복 |
+| `W1-20261113T064920Z-33364a` | pass | 1·1·0·0·0 | 1·0 | 첫 구매 깨우기 |
+
+pass 열넷은 `reachedTarget=true` 이고, 열다섯 실행 모두 로그 비밀값·패턴은 0건입니다.

@@ -1,0 +1,179 @@
+{
+  "runId": "W1-20261113T064920Z-33364a",
+  "scenario": "W1",
+  "codeSha": "69d29df252d7273bc789afa206cfac2d4137e4d8",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all"
+  ],
+  "skipBuild": false,
+  "jarSha256": "5cc8dc0229511b9a29fb8eb62950750e1ae6436043a5c3654bf8e0adbc8e1be8",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=60861 --app.api.base-url=http://localhost:60861 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.recover-interval=PT2S --billing.tick.execute-interval=PT60S",
+  "appStarts": 1,
+  "inputs": {
+    "config": {
+      "billing.tick.execute-interval": "PT60S"
+    }
+  },
+  "expected": {
+    "submitToApprovedMs": "< 10000",
+    "attempts": 1,
+    "approvals": 1,
+    "chargeHttp": 1,
+    "paidGrants": 1
+  },
+  "actual": {
+    "submitToApprovedMs": 66,
+    "appStartToApprovedMs": 459,
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 0,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeys": 1,
+        "approvals": 1,
+        "cancels": 0
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S7AH1Z89AN5J",
+          "orderId": "hmaa81c56eff834b4cbb6141c1b05a832a",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "제출 뒤 10초 안에 승인(간격 60초를 기다리지 않음)",
+      "expected": true,
+      "actual": true,
+      "ok": true
+    },
+    {
+      "name": "attempts",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "chargeHttp(깨우기와 tick 이 겹쳐도 시도당 1)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "paidGrants",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 11687,
+  "timeline": [
+    {
+      "tMs": 1053,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 10828,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 11222,
+      "event": "card_submitted",
+      "kind": "approve",
+      "setupStatus": "ISSUED"
+    },
+    {
+      "tMs": 11288,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 5,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "cardPassword": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "birthDate": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "깨우기와 정해진 tick 은 같은 풀·같은 로그 줄이라 로그로 가르지 않고 시각으로 가른다(기동 → 승인이 다음 정해진 tick 전)",
+    "승인 확정은 DB 폴링(200ms)으로 관측했다"
+  ]
+}

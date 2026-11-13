@@ -1,0 +1,76 @@
+{"event": "listening", "host": "127.0.0.1", "port": 60911, "merchants": ["FAKE_MID_A"]}
+{"ts": "2026-11-13T06:51:30.125Z", "method": "GET", "op": "admin", "path": "/_admin/health", "result": 200}
+{"ts": "2026-11-13T06:51:40.475Z", "method": "POST", "op": "admin", "path": "/_admin/faults", "result": 200}
+{"ts": "2026-11-13T06:51:40.476Z", "method": "POST", "op": "admin", "path": "/_admin/faults", "result": 200}
+{"ts": "2026-11-13T06:51:40.477Z", "method": "POST", "op": "admin", "path": "/_admin/faults", "result": 200}
+{"ts": "2026-11-13T06:51:40.771Z", "method": "POST", "op": "issue", "merchantId": "FAKE_MID_A", "orderId": "0S7AHHPY8W50V", "result": 200}
+{"ts": "2026-11-13T06:51:40.823Z", "method": "POST", "op": "charge", "merchantId": "FAKE_MID_A", "orderId": "hm8cd3d966ecfd46a1b77edbc59104cfb1", "billingKey": "14a94124", "fault": "DROP_RESPONSE_AFTER_EFFECT", "result": "dropped"}
+{"ts": "2026-11-13T06:51:41.008Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:41.016Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:41.019Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:42.007Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:42.013Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:42.016Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:43.007Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:43.012Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:43.016Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:44.007Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:44.011Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:44.015Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:45.009Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:45.012Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:45.015Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:45.292Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hm8cd3d966ecfd46a1b77edbc59104cfb1", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:45.294Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hm8cd3d966ecfd46a1b77edbc59104cfb1", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:45.295Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hm8cd3d966ecfd46a1b77edbc59104cfb1", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:46.011Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:46.015Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:46.018Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:47.006Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:47.009Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:47.012Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:48.007Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:48.010Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:48.013Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:49.008Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:49.012Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:49.014Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:50.008Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:50.015Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:50.019Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:51.008Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:51.012Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:51.015Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:52.011Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:52.018Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:52.022Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:53.004Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:53.007Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:53.010Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:53.392Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hm8cd3d966ecfd46a1b77edbc59104cfb1", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:53.394Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hm8cd3d966ecfd46a1b77edbc59104cfb1", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:53.396Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hm8cd3d966ecfd46a1b77edbc59104cfb1", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:54.005Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:54.009Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:54.012Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:55.003Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:55.007Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:55.010Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:55.427Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hm8cd3d966ecfd46a1b77edbc59104cfb1", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:55.429Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hm8cd3d966ecfd46a1b77edbc59104cfb1", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:55.431Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hm8cd3d966ecfd46a1b77edbc59104cfb1", "fault": "FAIL_BEFORE_EFFECT_500", "result": 500}
+{"ts": "2026-11-13T06:51:55.598Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T06:51:55.668Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T06:51:55.730Z", "method": "POST", "op": "admin", "path": "/_admin/backdate", "result": 200}
+{"ts": "2026-11-13T06:51:55.732Z", "method": "DELETE", "op": "admin", "path": "/_admin/faults", "result": 200}
+{"ts": "2026-11-13T06:51:56.007Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "result": 200}
+{"ts": "2026-11-13T06:51:56.017Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "result": 200}
+{"ts": "2026-11-13T06:51:56.020Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "result": 200}
+{"ts": "2026-11-13T06:51:56.303Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hm8cd3d966ecfd46a1b77edbc59104cfb1", "result": 200}
+{"ts": "2026-11-13T06:51:57.006Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "result": 200}
+{"ts": "2026-11-13T06:51:57.014Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "result": 200}
+{"ts": "2026-11-13T06:51:57.017Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "result": 200}
+{"ts": "2026-11-13T06:51:58.008Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261112", "result": 200}
+{"ts": "2026-11-13T06:51:58.024Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261111", "result": 200}
+{"ts": "2026-11-13T06:51:58.027Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "date": "20261110", "result": 200}
+{"ts": "2026-11-13T06:51:58.374Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}

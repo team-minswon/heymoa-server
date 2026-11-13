@@ -1,0 +1,250 @@
+{
+  "runId": "S2-20261113T064727Z-421e15",
+  "scenario": "S2",
+  "codeSha": "69d29df252d7273bc789afa206cfac2d4137e4d8",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all"
+  ],
+  "skipBuild": false,
+  "jarSha256": "5cc8dc0229511b9a29fb8eb62950750e1ae6436043a5c3654bf8e0adbc8e1be8",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=60526 --app.api.base-url=http://localhost:60526 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S",
+  "appStarts": 1,
+  "inputs": {
+    "cards": [
+      "발급 거절 카드(fake TEST_CARDS reject)",
+      "승인 카드"
+    ]
+  },
+  "expected": {
+    "rejectedView": [
+      200,
+      "ISSUE_REJECTED",
+      "DECLINED"
+    ],
+    "setups": [
+      "ISSUE_REJECTED",
+      "ISSUED"
+    ],
+    "issueHttp": 2,
+    "fakeBillingKeys": 1,
+    "approvals": 1,
+    "subscription": "ACTIVE"
+  },
+  "actual": {
+    "rejectedView": {
+      "success": true,
+      "data": {
+        "setupId": "0S7AGM73ZH17H",
+        "workspaceId": "0S7AGJVJDFNYQ",
+        "purpose": "PURCHASE",
+        "setupStatus": "ISSUE_REJECTED",
+        "stage": "BILLING_KEY",
+        "status": "DECLINED",
+        "allowedActions": [
+          "START_PURCHASE"
+        ],
+        "pollAfterSeconds": null,
+        "amountKrw": 24900,
+        "provider": "FAKE",
+        "planCode": "PRO",
+        "testPaymentNotice": "SIMULATED_NO_CHARGE",
+        "failureCode": "REJECT_CARD_PAYMENT",
+        "originAttempt": null,
+        "latestAttempt": null,
+        "paidPeriod": null,
+        "statusUrl": "/v1/me/billing/setups/0S7AGM73ZH17H"
+      },
+      "error": null
+    },
+    "fakePg": {
+      "httpRequests": {
+        "issue": 2,
+        "charge": 1,
+        "cancel": 0,
+        "find": 0,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeys": 1,
+        "approvals": 1,
+        "cancels": 0
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUE_REJECTED",
+          "failureCode": "REJECT_CARD_PAYMENT"
+        },
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S7AGM7T7H16C",
+          "orderId": "hm2c19bb2917e446689c72d26534bda747",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 2
+    }
+  },
+  "checks": [
+    {
+      "name": "거절 제출의 뷰",
+      "expected": [
+        200,
+        "ISSUE_REJECTED",
+        "DECLINED"
+      ],
+      "actual": [
+        200,
+        "ISSUE_REJECTED",
+        "DECLINED"
+      ],
+      "ok": true
+    },
+    {
+      "name": "등록",
+      "expected": [
+        "ISSUE_REJECTED",
+        "ISSUED"
+      ],
+      "actual": [
+        "ISSUE_REJECTED",
+        "ISSUED"
+      ],
+      "ok": true
+    },
+    {
+      "name": "발급 HTTP",
+      "expected": 2,
+      "actual": 2,
+      "ok": true
+    },
+    {
+      "name": "fake 빌링키",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "시도(거절 등록은 시도를 만들지 않음)",
+      "expected": [
+        "SUCCEEDED"
+      ],
+      "actual": [
+        "SUCCEEDED"
+      ],
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "구독",
+      "expected": "ACTIVE",
+      "actual": "ACTIVE",
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 11804,
+  "timeline": [
+    {
+      "tMs": 1018,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 10810,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 11276,
+      "event": "rejected_submitted",
+      "status": 200,
+      "setupStatus": "ISSUE_REJECTED"
+    },
+    {
+      "tMs": 11333,
+      "event": "card_submitted",
+      "kind": "approve",
+      "setupStatus": "ISSUED"
+    },
+    {
+      "tMs": 11393,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 5,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "cardPassword": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "birthDate": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "거절은 fake 의 시험 카드번호로 만든다(실제 카드사 거절 코드 분류는 어댑터 시험 몫)"
+  ]
+}
