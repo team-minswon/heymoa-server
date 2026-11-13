@@ -246,6 +246,42 @@ class RecoverBillingTickServiceIT(
     }
 
     @Test
+    fun `빌링키를 풀지 못하면 승인을 보내지 않고 전송 기록도 남기지 않아 리스 뒤 복구가 다시 전송을 시도한다`() {
+        val team = scenario.team()
+        scenario.completed(team)
+        val original = jdbcTemplate.queryForObject(
+            "SELECT billing_key_ciphertext FROM billing_payment_methods",
+            ByteArray::class.java,
+        )
+        jdbcTemplate.update("UPDATE billing_payment_methods SET billing_key_ciphertext = ?", byteArrayOf(1, 2, 3))
+        val start = Instant.now()
+
+        runBillingTickService(start)
+
+        val claimed = onlyAttempt()
+        assertThat(pg.chargeRequests.get()).isZero()
+        assertThat(claimed.status).isEqualTo(AttemptStatus.PROCESSING)
+        assertThat(claimed.firstDispatchedAt).isNull()
+
+        // 리스가 지나 복구가 집어도 전송 기록이 없으니 조회가 아니라 전송을 다시 시도한다(아직 못 풀어 또 보내지 않는다)
+        recoverBillingTickService(start + Duration.ofMinutes(3))
+
+        val retried = onlyAttempt()
+        assertThat(retried.claimGeneration).isEqualTo(claimed.claimGeneration + 1)
+        assertThat(retried.firstDispatchedAt).isNull()
+        assertThat(pg.chargeRequests.get()).isZero()
+        assertThat(pg.findRequests.get()).isZero()
+
+        jdbcTemplate.update("UPDATE billing_payment_methods SET billing_key_ciphertext = ?", original)
+        recoverBillingTickService(start + Duration.ofMinutes(6))
+
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+        assertThat(pg.findRequests.get()).isZero()
+        assertThat(count("billing_entitlement_grants")).isEqualTo(1)
+    }
+
+    @Test
     fun `집행 목록에서 빠진 공간이라도 이미 보낸 승인은 조회로 확정한다`() {
         val team = scenario.team()
         enforced.enforce(OTHER_WORKSPACE_ID)

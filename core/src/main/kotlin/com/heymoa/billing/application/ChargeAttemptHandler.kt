@@ -2,6 +2,7 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.billing.domain.SecretText
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
@@ -23,6 +24,9 @@ import java.time.Clock
  * 아직 한 번도 안 보낸 시도는 그 사이 청구가 중단됐으면(청구 세대가 바뀌었거나 새 권한 금지) 보내지 않고 `CHARGE_HALTED` 로 닫는다.
  * 그 사이 카드가 바뀌었으면(교체로 옛 수단 RETIRED) 같은 계약의 지금 ACTIVE 수단으로 다시 묶어 보내고, 묶을 수단이 없으면 보내지 않고
  * 확정 거절(`NO_ACTIVE_METHOD`)로 닫는다. **한 번이라도 PG 에 닿았을 수 있는 시도는 원래 수단·주문번호로만 복구한다.**
+ *
+ * 보낼 준비(빌링키 암호문 확인·복호화·포트 해석)는 같은 전송 기록 TX 안에서 `recordDispatch` 앞에 한다. 준비가 실패하면 PG 에 닿지 않았으니
+ * TX 가 되돌려져 전송 기록이 남지 않고, 리스가 지나면 복구 tick 이 조회가 아니라 전송을 다시 시도한다.
  */
 @Component
 class ChargeAttemptHandler(
@@ -64,8 +68,12 @@ class ChargeAttemptHandler(
             } else {
                 attempts.rebindUndispatched(attempt, active)
             }
+            // 보낼 준비(암호문·복호화·포트)가 실패하면 예외로 이 TX 가 되돌려져 전송 기록이 남지 않는다. 리스가 지나면 복구가 다시 보낸다
+            val ciphertext = checkNotNull(active.billingKeyCiphertext) { "폐기된 수단으로 청구할 수 없습니다: methodId=${active.id}" }
+            val billingKey = secrets.decrypt(ciphertext)
+            val port = registry.portFor(bound.scope)
             bound.recordDispatch(now)
-            attempts.save(bound)
+            Dispatch(attempts.save(bound), billingKey, port)
         }
         if (noMethod) {
             // 묶을 수단이 없다. 보내지 않고 확정 거절과 같게 닫는다(갱신이면 그 자리에서 ENDED/UNPAID)
@@ -73,16 +81,14 @@ class ChargeAttemptHandler(
             log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attemptId, NO_ACTIVE_METHOD)
             return
         }
-        dispatched ?: return
-        val method = requireNotNull(methods.findById(dispatched.paymentMethodId))
-        val billingKey = checkNotNull(method.billingKeyCiphertext) { "폐기된 수단으로 청구할 수 없습니다: methodId=${method.id}" }
-        val result = registry.portFor(dispatched.scope).charge(
+        val (sent, billingKey, port) = dispatched ?: return
+        val result = port.charge(
             ChargeRequest(
-                scope = dispatched.scope,
-                billingKey = secrets.decrypt(billingKey),
-                orderId = dispatched.orderId,
-                orderName = dispatched.orderName,
-                amountKrw = dispatched.amountKrw,
+                scope = sent.scope,
+                billingKey = billingKey,
+                orderId = sent.orderId,
+                orderName = sent.orderName,
+                amountKrw = sent.amountKrw,
             ),
         )
         val lookup: ChargeLookupResult = when (result) {
@@ -112,6 +118,9 @@ class ChargeAttemptHandler(
         ).findCharge(FindChargeRequest(claimed.scope, claimed.orderId, dispatchedAt))
         results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, clock.instant())
     }
+
+    /** 전송 기록 TX 가 넘기는 것. 평문 빌링키는 메모리에만 둔다. */
+    private data class Dispatch(val attempt: PaymentAttempt, val billingKey: SecretText, val port: BillingProviderPort)
 
     private fun lockClaimed(claimed: PaymentAttempt): PaymentAttempt? =
         attempts.findByIdForUpdate(requireNotNull(claimed.id))
