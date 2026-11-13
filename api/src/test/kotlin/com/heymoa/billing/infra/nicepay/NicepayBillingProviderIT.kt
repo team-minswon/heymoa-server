@@ -38,11 +38,18 @@ import okhttp3.mockwebserver.SocketPolicy
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.core.env.StandardEnvironment
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.json.JsonMapper
+import java.io.IOException
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpConnectTimeoutException
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -170,7 +177,7 @@ class NicepayBillingProviderIT {
     }
 
     @Test
-    fun `승인의 시간 초과는 결과 불명이고 연결 거부만 보내지 못했음이다`() {
+    fun `승인의 응답 시간 초과는 결과 불명이고 연결 거부는 보내지 못했음이다`() {
         val slow = provider(server.url("/").toString().trimEnd('/'), readTimeout = Duration.ofMillis(300))
         server.enqueue(json(PAID).setHeadersDelay(2, TimeUnit.SECONDS))
         assertThat(slow.charge(charge())).isEqualTo(ChargeUnknown(ProviderUnknownReason.TIMEOUT))
@@ -180,6 +187,17 @@ class NicepayBillingProviderIT {
         closed.shutdown()
         assertThat(refused.charge(charge())).isEqualTo(ChargeNotSent(ProviderUnknownReason.CONNECTION))
         assertThat(refused.issueBillingKey(issue())).isInstanceOf(BillingKeyIssueResult.Unknown::class.java)
+    }
+
+    @Test
+    fun `승인의 연결 시간 초과도 연결을 맺지 못한 것이라 보내지 못했음이다`() {
+        // 192.0.2.1 은 문서용으로 비워 둔 주소(RFC 5737)라 연결이 맺어지지 않고 서비스에도 닿지 않는다.
+        // 바깥으로 나가는 경로가 없는 환경은 시간 초과가 아니라 곧바로 실패하므로 건너뛴다
+        val unroutable = "http://192.0.2.1:81"
+        assumeTrue(connectTimesOut(unroutable))
+        val timedOut = provider(unroutable, connectTimeout = Duration.ofMillis(300))
+
+        assertThat(timedOut.charge(charge())).isEqualTo(ChargeNotSent(ProviderUnknownReason.CONNECTION))
     }
 
     @Test
@@ -599,9 +617,20 @@ class NicepayBillingProviderIT {
         """{"resultCode":"0000","resultMsg":"Success","pagination":{"count":${rows.size},"hasMore":$hasMore,""" +
             """"nextSequence":$next},"transactions":[${rows.joinToString(",")}]}"""
 
+    private fun connectTimesOut(baseUrl: String): Boolean = try {
+        HttpClient.newBuilder().connectTimeout(Duration.ofMillis(300)).build()
+            .send(HttpRequest.newBuilder(URI.create(baseUrl)).build(), HttpResponse.BodyHandlers.discarding())
+        false
+    } catch (e: HttpConnectTimeoutException) {
+        true
+    } catch (e: IOException) {
+        false
+    }
+
     private fun provider(
         baseUrl: String,
         readTimeout: Duration = Duration.ofSeconds(5),
+        connectTimeout: Duration = Duration.ofSeconds(5),
         mode: BillingMode = BillingMode.TEST,
         secret: BillingSecretProperties = BillingSecretProperties("test-billing-secret-key", "deadbeefcafebabe"),
         billing: BillingProperties = BillingProperties(),
@@ -609,7 +638,7 @@ class NicepayBillingProviderIT {
         listPageSize: Int = 500,
     ) = NicepayBillingProvider(
         RestClient.builder(),
-        NicepayProperties(CLIENT_KEY, SECRET_KEY, mode, baseUrl, readTimeout = readTimeout),
+        NicepayProperties(CLIENT_KEY, SECRET_KEY, mode, baseUrl, connectTimeout, readTimeout),
         OutboundCallMetrics(SimpleMeterRegistry()),
         secret,
         billing,

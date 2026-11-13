@@ -75,7 +75,8 @@ import java.util.UUID
  *
  * **가르기**: `resultCode=0000` 이고 응답이 요청과 맞을 때만 성공. 카드사가 거절했다는 것이 분명한 코드([CARD_DECLINES])와, 승인에서
  * 빌키가 없거나 지워졌다는 코드([KEY_MISSING])만 확정 거절.
- * 그 밖의 모든 것(시간 초과·5xx·해석 불가·모르는 코드·주문번호 중복)은 결과 불명이다. 승인의 연결 수립 실패만 「보내지 못했음」이다.
+ * 그 밖의 모든 것(응답 시간 초과·5xx·해석 불가·모르는 코드·주문번호 중복)은 결과 불명이다. 승인의 연결 수립 실패(거부·연결 시간 초과)만
+ * 「보내지 못했음」이다.
  * HTTP 클라이언트는 JDK `HttpClient`(HTTP/1.1)이고 자동 재전송을 하지 않는다 — POST 는 `jdk.httpclient.enableAllMethodRetry` 가 꺼져
  * (기본값) 다시 보내지 않는다. `HttpURLConnection` 은 POST 를 몰래 한 번 다시 보낼 수 있어(`sun.net.http.retryPost`) 쓰지 않는다.
  * 가맹점 설정·계약 문제 코드([MERCHANT_CONFIG_CODES])는 카드 거절로 보이지 않게 결과 불명으로 두고 WARN 을 남긴다.
@@ -482,7 +483,8 @@ class NicepayBillingProvider(
         } catch (e: ResourceAccessException) {
             val causes = generateSequence<Throwable>(e) { it.cause }.toList()
             when {
-                // 연결을 맺지 못했다(거부) — 요청 바이트가 나가지 않았다. 연결 시간 초과는 가리지 않고 결과 불명이다
+                // 연결을 맺지 못했다(거부·연결 시간 초과) — 요청 바이트가 나가지 않았다.
+                // JDK HttpClient 의 연결 시간 초과(HttpConnectTimeoutException)는 ConnectException 을 원인으로 안고 와 여기서 걸린다
                 causes.any { it is ConnectException } -> Failed(ProviderUnknownReason.CONNECTION, notSent = true)
 
                 causes.any {
