@@ -213,13 +213,22 @@ class FakePgBillingProviderIT {
     }
 
     @Test
-    fun `두 날짜 모두 못 찾으면 NotFound 이고 한 날짜라도 불명이면 Unknown 이다`() {
-        server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
-        server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
-        server.enqueue(json(500, """{"code":"FAKE_PG_FAULT"}"""))
-        server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
-        server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
-        server.enqueue(json(500, """{"code":"FAKE_PG_FAULT"}"""))
+    fun `세 날짜 모두 못 찾으면 NotFound 이고 한 날짜라도 불명이면 Unknown 이다`() {
+        // 조회 하나가 전송일·다음 날·전날 세 요청이다
+        listOf(404, 404, 404, 500, 404, 404, 404, 404, 500).forEach {
+            server.enqueue(
+                json(
+                    it,
+                    if (it ==
+                        404
+                    ) {
+                        """{"code":"NOT_FOUND_PAYMENT"}"""
+                    } else {
+                        """{"code":"FAKE_PG_FAULT"}"""
+                    },
+                ),
+            )
+        }
 
         assertThat(provider.findCharge(find())).isEqualTo(ChargeLookupResult.NotFound)
         assertThat(provider.findCharge(find())).isEqualTo(ChargeUnknown(ProviderUnknownReason.SERVER_ERROR))

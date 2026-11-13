@@ -322,11 +322,12 @@ class ScriptedBillingProvider : BillingProviderPort {
         findRequests.incrementAndGet()
         sentFinds += request
         onFindCharge()
-        // 실제 어댑터처럼 주문번호 + 결제일자로 찾는다. 응답을 못 받은 승인의 날짜를 모르니 전송 날짜와 그 다음 날을 본다(자정 경계)
+        // 실제 어댑터처럼 주문번호 + 결제일자로 찾는다. 응답을 못 받은 승인의 날짜를 모르니 전송 날짜·다음 날·전날을 본다(자정 경계)
         val sentOn = payDateOf(request.dispatchedAt)
         if (lookupVisible) {
             approvals.entries.firstOrNull {
-                it.key.orderId == request.orderId && payDateOf(it.value.approvedAt) in setOf(sentOn, sentOn.plusDays(1))
+                it.key.orderId == request.orderId &&
+                    payDateOf(it.value.approvedAt) in setOf(sentOn, sentOn.plusDays(1), sentOn.minusDays(1))
             }?.let { return it.value }
         }
         return if (chargeByOrder[request.orderId] in setOf(Charge.DECLINE, Charge.UNKNOWN_THEN_DECLINED)) {

@@ -245,16 +245,32 @@ class NicepayBillingProviderIT {
     }
 
     @Test
-    fun `승인 조회의 failed 는 확정 실패이고 두 날 모두 못 찾으면 결과 불명이다`() {
+    fun `승인 조회는 전송일과 다음 날에 없으면 전날을 보고 거기 승인이 있으면 승인으로 확정한다`() {
+        server.enqueue(json(failure("A118")))
+        server.enqueue(json(failure("A118")))
+        server.enqueue(json(PAID))
+        // 2026-11-12 00:00:05 KST 에 보냈다 — 서버 시계가 PG 보다 빠르면 PG 는 11일로 잡는다
+        val sentAt = Instant.parse("2026-11-11T15:00:05Z")
+
+        val result = provider.findCharge(FindChargeRequest(scope, ORDER_ID, sentAt))
+
+        assertThat(result).isEqualTo(ChargeApproved(TID, Instant.parse("2026-11-11T09:41:25Z"), 24_900, RECEIPT_URL))
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261112")
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261113")
+        assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261111")
+    }
+
+    @Test
+    fun `승인 조회의 failed 는 확정 실패이고 세 날 모두 못 찾으면 결과 불명이다`() {
         server.enqueue(json(PAID.replace("\"paid\"", "\"failed\"")))
         assertThat(provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)))
             .isEqualTo(ChargeDeclined("PAYMENT_FAILED"))
 
-        server.enqueue(json(failure("A118")))
-        server.enqueue(json(failure("A118")))
+        repeat(3) { server.enqueue(json(failure("A118"))) }
         assertThat(
             provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)),
         ).isInstanceOf(ChargeUnknown::class.java)
+        assertThat(server.requestCount).isEqualTo(4)
     }
 
     @Test

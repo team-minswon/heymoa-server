@@ -190,17 +190,20 @@ class FakePgBillingProvider(
     }
 
     /**
-     * 주문번호 + 날짜(KST)로 찾는다. 응답을 못 받은 승인은 PG 가 어느 날짜로 잡았는지 모르니 전송 시각의 날짜와 그 다음 날을 차례로 본다
-     * (자정 경계). 두 날짜 중 하나라도 확정 사실이면 그것이고, 둘 다 못 찾으면 NotFound, 못 찾음과 불명이 섞이면 불명이다.
+     * 주문번호 + 날짜(KST)로 찾는다. 응답을 못 받은 승인은 PG 가 어느 날짜로 잡았는지 모르니 전송 시각의 날짜, 다음 날, 전날을 차례로
+     * 본다(자정 경계 — 전날은 서버 시계가 PG 보다 빠른 경우). 한 날짜라도 확정 사실이면 그것이고, 모두 못 찾으면 NotFound, 못 찾음과 불명이
+     * 섞이면 불명이다.
      */
     override fun findCharge(request: FindChargeRequest): ChargeLookupResult {
         if (foreign("findCharge", request.scope)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         val sentOn = LocalDate.ofInstant(request.dispatchedAt, KST)
-        val first = findChargeOn(request.orderId, sentOn)
-        if (first is ChargeApproved || first is ChargeDeclined) return first
-        val second = findChargeOn(request.orderId, sentOn.plusDays(1))
-        if (second is ChargeApproved || second is ChargeDeclined) return second
-        return if (first is ChargeUnknown) first else second
+        val found = mutableListOf<ChargeLookupResult>()
+        for (day in listOf(sentOn, sentOn.plusDays(1), sentOn.minusDays(1))) {
+            val result = findChargeOn(request.orderId, day)
+            if (result is ChargeApproved || result is ChargeDeclined) return result
+            found += result
+        }
+        return found.firstOrNull { it is ChargeUnknown } ?: ChargeLookupResult.NotFound
     }
 
     private fun findChargeOn(orderId: String, payDate: LocalDate): ChargeLookupResult = exec(

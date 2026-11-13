@@ -206,15 +206,16 @@ class NicepayBillingProvider(
     }
 
     /**
-     * 주문번호 + 주문일자(KST)로 찾는다. 응답을 못 받은 승인은 나이스페이가 어느 날로 잡았는지 모르니 전송 날짜와 그 다음 날을 차례로
-     * 본다(자정 경계). 확정 사실(승인·실패)이 하나라도 있으면 그것이고, 아니면 불명이다 — 조회 실패 코드가 「없는 주문」인지 문서로 가를 수
+     * 주문번호 + 주문일자(KST)로 찾는다. 응답을 못 받은 승인은 나이스페이가 어느 날로 잡았는지 모르니 전송 날짜, 다음 날, 전날을 차례로
+     * 본다(자정 경계). 다음 날은 PG 가 자정을 넘겨 받은 경우, 전날은 서버 시계가 PG 보다 조금 빨라 자정 직후에 보낸 승인이 PG 에서 전날로
+     * 잡힌 경우다. 확정 사실(승인·실패)이 하나라도 있으면 그것이고, 아니면 불명이다 — 조회 실패 코드가 「없는 주문」인지 문서로 가를 수
      * 없어 못 찾음을 확정하지 않는다(승인 복구에서는 못 찾음과 불명이 같은 길이다).
      */
     override fun findCharge(request: FindChargeRequest): ChargeLookupResult {
         if (foreign("findCharge", request.scope)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         val sentOn = LocalDate.ofInstant(request.dispatchedAt, KST)
         var last: ChargeLookupResult = ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
-        for (day in listOf(sentOn, sentOn.plusDays(1))) {
+        for (day in listOf(sentOn, sentOn.plusDays(1), sentOn.minusDays(1))) {
             last =
                 classify<ChargeLookupResult>(
                     "findCharge",
