@@ -73,7 +73,8 @@ import java.util.UUID
  * | 빌키 삭제 | `POST /v1/subscribe/{bid}/expire` (`orderId`) |
  * | 거래 목록 | `GET /v1/transactions?date=YYYYMMDD&limit=500[&startingSequence=N]` — **신 API 문서에 없다**. [NicepayTransactionLister] 가 켜졌을 때만 부른다 |
  *
- * **가르기**: `resultCode=0000` 이고 응답이 요청과 맞을 때만 성공. 카드사가 거절했다는 것이 분명한 코드([CARD_DECLINES])만 확정 거절.
+ * **가르기**: `resultCode=0000` 이고 응답이 요청과 맞을 때만 성공. 카드사가 거절했다는 것이 분명한 코드([CARD_DECLINES])와, 승인에서
+ * 빌키가 없거나 지워졌다는 코드([KEY_MISSING])만 확정 거절.
  * 그 밖의 모든 것(시간 초과·5xx·해석 불가·모르는 코드·주문번호 중복)은 결과 불명이다. 승인의 연결 수립 실패만 「보내지 못했음」이다.
  * HTTP 클라이언트는 JDK `HttpClient`(HTTP/1.1)이고 자동 재전송을 하지 않는다 — POST 는 `jdk.httpclient.enableAllMethodRetry` 가 꺼져
  * (기본값) 다시 보내지 않는다. `HttpURLConnection` 은 POST 를 몰래 한 번 다시 보낼 수 있어(`sun.net.http.retryPost`) 쓰지 않는다.
@@ -196,7 +197,7 @@ class NicepayBillingProvider(
                     it.json.long("amount") == request.amountKrw -> approved(it.json)
 
                 // 주문번호 중복(A127 등)은 앞선 전송이 닿았다는 뜻일 수 있다 — 결과 불명으로 두고 조회로 확정한다
-                it.status == OK && it.resultCode in CARD_DECLINES && it.orderIdIs(request.orderId) ->
+                it.status == OK && it.resultCode in CHARGE_DECLINES && it.orderIdIs(request.orderId) ->
                     ChargeDeclined(it.resultCode!!)
 
                 else -> null
@@ -530,6 +531,15 @@ class NicepayBillingProvider(
          * 카드사 실패 응답.
          */
         val CARD_DECLINES = setOf("3011", "3021", "3053", "3057", "3095")
+
+        /**
+         * 빌키가 없거나 지워졌다는 코드(`common_code.md`): 발급되지 않은 BID(U309)·삭제 처리된 BID(U115)와 A124·A125·A126·A223.
+         * 실패한 승인은 주문번호 조회에 나오지 않아(404 U107, 2026-11-13 샌드박스) 결과 불명으로 두면 조회가 끝내 확정하지 못한다.
+         */
+        val KEY_MISSING = setOf("U309", "U115", "A124", "A125", "A126", "A223")
+
+        /** 빌키 승인의 확정 거절. 주문번호 중복(P015·U112·A127)은 여기 없다 — 앞선 전송이 닿았다는 뜻일 수 있다. */
+        val CHARGE_DECLINES = CARD_DECLINES + KEY_MISSING
 
         /** 빌키 발급에서는 여기에 유효하지 않은 카드번호(card_bin 없음)·사용 불가 카드가 더해진다. */
         val ISSUE_DECLINES = CARD_DECLINES + setOf("F112", "F118")

@@ -152,6 +152,23 @@ class NicepayBillingProviderIT {
     }
 
     @Test
+    fun `빌키가 없거나 지워졌다는 승인 실패는 확정 거절이다`() {
+        val codes = listOf("U309", "U115", "A124", "A125", "A126", "A223")
+        // 2026-11-13 샌드박스에서 지운 빌키로 승인한 응답 모양
+        codes.forEach {
+            server.enqueue(
+                json(
+                    PAID.replace("\"resultCode\":\"0000\"", "\"resultCode\":\"$it\"")
+                        .replace("\"paid\"", "\"failed\"")
+                        .replace("\"failedAt\":\"0\"", "\"failedAt\":\"2026-11-13T10:00:00.000+0900\""),
+                ),
+            )
+        }
+
+        codes.forEach { assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined(it)) }
+    }
+
+    @Test
     fun `승인의 시간 초과는 결과 불명이고 연결 거부만 보내지 못했음이다`() {
         val slow = provider(server.url("/").toString().trimEnd('/'), readTimeout = Duration.ofMillis(300))
         server.enqueue(json(PAID).setHeadersDelay(2, TimeUnit.SECONDS))
