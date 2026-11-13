@@ -50,8 +50,7 @@ SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'S1', 'S2', 'R1', 'R2', 'G1', '
 # fake PG 의 시험 카드번호(fake_pg.TEST_CARDS 와 같다). 로그·DB 에 남으면 안 되는 값이다
 CARDS = {'approve': '4111111111111111', 'reject': '4000000000000002', 'decline': '4000000000000069'}
 # 앱이 스스로 거래를 수집하게 하는 짧은 간격(운영 기본은 하루, 첫 회 5분 뒤). 분류·적용 tick 도 짧게 둔다
-COLLECT_ARGS = ['--billing.collection.interval=PT1S', '--billing.collection.initial-delay=PT1S',
-                '--billing.collection.apply-interval=PT1S']
+COLLECT_ARGS = ['--billing.collection.cron=* * * * * *', '--billing.collection.apply-interval=PT1S']
 
 
 def tsid():
@@ -777,7 +776,7 @@ def r1(run):
         'inputs': {'faults': [{'op': 'charge', 'mode': 'DROP_RESPONSE_AFTER_EFFECT', 'times': 1},
                               {'op': 'find', 'mode': 'FAIL_BEFORE_EFFECT_500', 'times': 4}],
                    'config': {'billing.recovery-claim-limit': 3, 'billing.unknown-recheck': 'PT3S'},
-                   'reconciliation': '앱이 스스로 수집(billing.collection.interval=PT1S, 어제부터 사흘). 수동 확인까지 거래 목록을 '
+                   'reconciliation': '앱이 스스로 매초 수집(billing.collection.cron=* * * * * *, 어제부터 사흘). 수동 확인까지 거래 목록을 '
                                      '500 으로 막았다가 풂. 승인 거래의 목록 날짜를 어제로 옮김(/_admin/backdate)'},
         'expected': {'chargeHttp': 1, 'approvals': 1, 'paidGrants': 1, 'final': 'SUCCEEDED',
                      'confirmedBy': 'reconciliation(APPLIED/EFFECT_APPLIED)', 'yesterday': '덜 읽음 → 다 읽음',
@@ -796,7 +795,7 @@ def r1(run):
         'limits': ['일반 복구는 수동 확인을 세운 뒤에도 backoff(unknown-recheck × 세대) 로 조회를 계속한다. 「복구가 멈춘 상태」는 '
                    '수동 확인 표시와 다음 조회까지의 틈(9s)으로 근사했다. 대사가 확정하지 못하고 복구가 먼저 확정하면 '
                    'applyCode=ALREADY_SETTLED 가 되고 verdict=inconclusive 다',
-                   '수동 확인 전까지 거래 목록을 막은 것은 하네스의 장애 주입이다. 운영에서는 수집이 하루 한 번이라 그 틈이 저절로 생긴다',
+                   '수동 확인 전까지 거래 목록을 막은 것은 하네스의 장애 주입이다. 운영에서는 수집이 매일 04:00 한 번이라 그 틈이 저절로 생긴다',
                    '하루를 기다리지 않으려고 목록 거래의 날짜만 어제로 옮겼다(결제일자는 오늘 그대로). 실제 PG 에서 목록 날짜와 결제일자가 '
                    '같은 날이라는 것을 이 시나리오는 보지 않는다',
                    '한국 자정을 걸쳐 돌리면 하네스의 「어제」와 앱의 「어제」가 갈려 verdict 가 흔들린다'],
@@ -827,7 +826,7 @@ def r2(run):
     two_pages = run.app_log_count('result=Complete, pageCount=2, count=2')
     return {
         'inputs': {'action': 'fake PG /_admin/external-cancel 로 우리 서버를 거치지 않은 전액 취소',
-                   'reconciliation': '앱이 스스로 수집(billing.collection.interval=PT1S, 어제부터 사흘). 승인·취소 거래의 목록 날짜를 '
+                   'reconciliation': '앱이 스스로 매초 수집(billing.collection.cron=* * * * * *, 어제부터 사흘). 승인·취소 거래의 목록 날짜를 '
                                      '어제로 옮김(/_admin/backdate), fake 목록 한 쪽 1건(--list-page-size 1)'},
         'expected': {'cancelHttpFromServer': 0, 'cancels': 1, 'activePaidGrants': 0, 'subscription': ['ENDED', 'REFUNDED'],
                      'refunds': [['RECONCILIATION', 'SUCCEEDED']], 'yesterdayPages': 2, 'todayListed': False},

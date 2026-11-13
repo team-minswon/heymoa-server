@@ -10,13 +10,13 @@ const val BILLING_COLLECT_SCHEDULER = "billingCollectScheduler"
 const val BILLING_RECONCILE_SCHEDULER = "billingReconcileScheduler"
 
 /**
- * 거래 대사(APP-1561, `billing.collection.*`). 수집은 [interval] 마다 어제부터 [days] 일의 거래 목록을 날마다 통째로 읽고(기동 뒤 첫 수집은
- * [initialDelay] 뒤), 분류·적용은 [applyInterval] 마다 돈다. [lease] 는 적용 행 하나(조회 + 결과)의 최장 시간보다 넉넉해야 한다.
+ * 거래 대사(APP-1561, `billing.collection.*`). 수집은 매일 [cron](한국 시간, 기본 04:00)에 어제부터 [days] 일의 거래 목록을 날마다
+ * 통째로 읽고(기동 직후 회차는 없다, 인스턴스마다 같은 시각에 한 번씩 읽는다), 분류·적용은 [applyInterval] 마다 돈다. [lease] 는 적용 행 하나(조회 + 결과)의 최장 시간보다 넉넉해야 한다.
  */
 @ConfigurationProperties("billing.collection")
 data class BillingCollectionProperties(
-    val interval: Duration = Duration.ofDays(1),
-    val initialDelay: Duration = Duration.ofMinutes(5),
+    /** Spring cron(초 분 시 일 월 요일), `Asia/Seoul` 기준. 잘못된 식은 기동 때 거절된다. */
+    val cron: String = "0 0 4 * * *",
     /** 수집이 읽는 닫힌 날 수(어제부터 거꾸로, 한국 날짜). 이보다 늦게 목록에 오는 거래는 못 보고, 한 번도 다 읽지 못한 채 밀려난 날은 ERROR 로 알린다. */
     val days: Int = 3,
     val applyInterval: Duration = Duration.ofMinutes(1),

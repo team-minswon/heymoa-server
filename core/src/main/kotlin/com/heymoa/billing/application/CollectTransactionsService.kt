@@ -20,7 +20,7 @@ import java.time.LocalDate
  * `expired` 와 ERROR 로 알린다(그날의 거래는 사람이 PG 관리 화면과 맞춘다).
  *
  * 읽기(PG HTTP)는 TX 밖, 저장은 날마다 짧은 TX 다. 거래 목록 포트를 구현하지 않은 PG 나 자격증명이 다른 상점은 조용히 건너뛴다.
- * 인스턴스마다 따로 읽어도 upsert 가 멱등이다. **트랜잭션 밖에서만 부른다.** 새로 저장한 거래 수를 돌려준다.
+ * 인스턴스마다 같은 시각에 한 번씩 따로 읽어도 upsert 가 멱등이다. **트랜잭션 밖에서만 부른다.** 새로 저장한 거래 수를 돌려준다.
  */
 @Service
 class CollectTransactionsService(
