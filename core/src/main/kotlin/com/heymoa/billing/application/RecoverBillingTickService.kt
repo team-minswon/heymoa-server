@@ -44,7 +44,9 @@ class RecoverBillingTickService(
         val recoverAt = clock.instant()
         val recovered = attempts.claimRecoverable(recoverAt, recoverAt + properties.lease, properties.claimBatchSize)
             .count {
-                runCatching { charge.recover(it, clock) }.onFailure { e -> failed("attemptId", it.id, e) }.isSuccess
+                runCatching {
+                    charge.recover(it, clock)
+                }.onFailure { e -> failed("attemptId", it.id, e) }.getOrDefault(false)
             }
         val refundAt = clock.instant()
         val refunded = refunds.claimRecoverable(refundAt, refundAt + properties.lease, properties.claimBatchSize)

@@ -1,6 +1,7 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.application.dto.BillingAction
+import com.heymoa.billing.application.dto.RequestOperatorRefundCommand
 import com.heymoa.billing.application.dto.SetupProgress
 import com.heymoa.billing.application.dto.SetupStage
 import com.heymoa.billing.application.exception.BillingNotAvailableException
@@ -10,10 +11,12 @@ import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.billing.BillingOperators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
 import com.heymoa.support.billing.ScriptedBillingProvider
+import com.heymoa.support.billing.ScriptedBillingProvider.Charge
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
 import org.assertj.core.api.Assertions.assertThat
@@ -23,6 +26,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -38,6 +43,9 @@ class RunBillingTickServiceIT(
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
     private val enforced: EnforcedBillingWorkspaces,
+    private val recoverBillingTickService: RecoverBillingTickService,
+    private val requestOperatorRefund: RequestOperatorRefundService,
+    private val operators: BillingOperators,
     private val jdbcTemplate: JdbcTemplate,
     private val transactionTemplate: TransactionTemplate,
 ) : AbstractIntegrationTest() {
@@ -156,6 +164,120 @@ class RunBillingTickServiceIT(
         assertThat(pg.chargeRequests.get()).isZero()
         assertThat(count("billing_payment_attempts")).isEqualTo(1)
     }
+
+    @Test
+    fun `승인이 결과 불명이면 같은 묶음의 나머지는 보내지 않고 전송 기록 없는 PENDING 으로 되돌린다`() {
+        val teams = List(3) { scenario.team() }
+        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
+        teams.forEach { scenario.completed(it) }
+
+        val processed = runBillingTickService(Instant.now())
+
+        val all = teams.map(::attemptOf)
+        assertThat(processed).isEqualTo(1)
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+        assertThat(all.map { it.status })
+            .containsExactlyInAnyOrder(AttemptStatus.UNKNOWN, AttemptStatus.PENDING, AttemptStatus.PENDING)
+        val deferred = all.filter { it.status == AttemptStatus.PENDING }
+        assertThat(deferred).allSatisfy {
+            assertThat(it.firstDispatchedAt).isNull()
+            assertThat(it.leaseUntil).isNull()
+            assertThat(it.claimGeneration).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `승인 전송 보류 중 실행 tick 은 승인을 집지 않고 같은 tick 의 환불은 보낸다`() {
+        val paid = scenario.team()
+        scenario.completed(paid)
+        val start = Instant.now()
+        runBillingTickService(start)
+        val unknown = scenario.team()
+        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
+        scenario.completed(unknown)
+        runBillingTickService(start + Duration.ofSeconds(1))
+        val waiting = scenario.team()
+        scenario.completed(waiting)
+        operators.allow(paid.adminId)
+        requestOperatorRefund(
+            RequestOperatorRefundCommand(paid.adminId, requireNotNull(attemptOf(paid).id), "문의 환불", "refund-1"),
+        )
+
+        runBillingTickService(start + Duration.ofSeconds(30))
+
+        val untouched = attemptOf(waiting)
+        assertThat(untouched.status).isEqualTo(AttemptStatus.PENDING)
+        assertThat(untouched.claimGeneration).isZero()
+        assertThat(pg.chargeRequests.get()).isEqualTo(2)
+        assertThat(pg.sentCancels).hasSize(1)
+    }
+
+    @Test
+    fun `보류 시간이 지나면 한 건을 보내고 확정 결과면 보류가 풀려 나머지도 나간다`() {
+        val teams = List(3) { scenario.team() }
+        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
+        teams.forEach { scenario.completed(it) }
+        val start = Instant.now()
+        runBillingTickService(start)
+
+        runBillingTickService(start + Duration.ofSeconds(30))
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+
+        runBillingTickService(start + Duration.ofSeconds(90))
+
+        assertThat(pg.chargeRequests.get()).isEqualTo(3)
+        assertThat(teams.map { attemptOf(it).status })
+            .containsExactlyInAnyOrder(AttemptStatus.UNKNOWN, AttemptStatus.SUCCEEDED, AttemptStatus.SUCCEEDED)
+    }
+
+    @Test
+    fun `보류 뒤 보낸 한 건이 또 결과 불명이면 보류가 1분에서 2분으로 길어진다`() {
+        val teams = List(3) { scenario.team() }
+        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT, Charge.UNKNOWN_NO_EFFECT)
+        teams.forEach { scenario.completed(it) }
+        val start = Instant.now()
+        runBillingTickService(start)
+        runBillingTickService(start + Duration.ofSeconds(90))
+        assertThat(pg.chargeRequests.get()).isEqualTo(2)
+
+        // 1분 보류였다면 풀렸을 시각이다
+        runBillingTickService(start + Duration.ofSeconds(180))
+
+        val waiting = teams.map(::attemptOf).single { it.status == AttemptStatus.PENDING }
+        assertThat(pg.chargeRequests.get()).isEqualTo(2)
+        assertThat(waiting.claimGeneration).isEqualTo(2)
+
+        runBillingTickService(start + Duration.ofSeconds(240))
+
+        assertThat(pg.chargeRequests.get()).isEqualTo(3)
+        assertThat(teams.map { attemptOf(it).status }).doesNotContain(AttemptStatus.PENDING)
+    }
+
+    @Test
+    fun `승인 전송 보류 중에도 결과 불명 시도의 조회 복구는 돌고 조회 결과는 보류를 풀지 않는다`() {
+        val teams = List(3) { scenario.team() }
+        pg.nextCharge(Charge.LOSE_RESPONSE, Charge.UNKNOWN_NO_EFFECT)
+        teams.forEach { scenario.completed(it) }
+        val start = Instant.now()
+        runBillingTickService(start)
+        // 둘째 결과 불명으로 보류가 2분(start + 90초 + 2분까지)이 된다
+        runBillingTickService(start + Duration.ofSeconds(90))
+
+        recoverBillingTickService(start + Duration.ofSeconds(120))
+
+        assertThat(pg.findRequests.get()).isEqualTo(1)
+        assertThat(teams.map { attemptOf(it).status })
+            .containsExactlyInAnyOrder(AttemptStatus.SUCCEEDED, AttemptStatus.UNKNOWN, AttemptStatus.PENDING)
+
+        runBillingTickService(start + Duration.ofSeconds(150))
+
+        val waiting = teams.map(::attemptOf).single { it.status == AttemptStatus.PENDING }
+        assertThat(waiting.claimGeneration).isEqualTo(2)
+        assertThat(pg.chargeRequests.get()).isEqualTo(2)
+    }
+
+    private fun attemptOf(team: BillingScenario.Team) =
+        onlyAttempt(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).id)
 
     private fun onlyAttempt(subscriptionId: String?) = attempts.findAllByCycleId(
         jdbcTemplate.queryForList(

@@ -9,7 +9,7 @@ import java.time.Clock
 
 /**
  * 실행 tick. 예정 시각이 된 PENDING 승인 시도, 그다음 PENDING 환불을 실행한다 — 같은 tick 에서 그 승인 결과가 만든 보상 환불까지
- * 이어진다. 카드 발급은 카드 제출 요청이 한다(tick 이 아니다). 집행 목록도 결제 root 행도 없으면 존재 확인 한 번으로
+ * 이어진다. 승인 전송을 쉬는 동안([ChargeSendPause])은 승인을 집지 않는다. 카드 발급은 카드 제출 요청이 한다(tick 이 아니다). 집행 목록도 결제 root 행도 없으면 존재 확인 한 번으로
  * 끝난다([BillingWorkerGate]). 조회는 실행을 트리거하지 않고 이 tick 만이 한다. 공간별 집행 여부는 보지 않는다 — 이미 생긴 행은 끝까지 처리한다.
  *
  * **트랜잭션 밖에서만 부른다**(claim·결과는 각자 짧은 TX). 상위 TX 가 있으면 claim·PG 호출·결과가 한 TX 에 묶여 HTTP 동안 잠금을 쥐므로
@@ -19,6 +19,7 @@ import java.time.Clock
 class RunBillingTickService(
     private val attempts: PaymentAttemptRepository,
     private val charge: ChargeAttemptHandler,
+    private val pause: ChargeSendPause,
     private val refunds: RefundRepository,
     private val refund: CancelRefundHandler,
     private val properties: BillingProperties,
@@ -40,10 +41,18 @@ class RunBillingTickService(
         if (!gate.isOpen()) return 0
         unexpectedInTick = false
         val chargeAt = clock.instant()
-        val charged = attempts.claimDue(chargeAt, chargeAt + properties.lease, properties.claimBatchSize)
-            .count {
-                runCatching { charge.charge(it, clock) }.onFailure { e -> failed("attemptId", it.id, e) }.isSuccess
-            }
+        // 승인 전송을 쉬는 중이면 집지 않는다. 집으면 claimGeneration 이 올라 수동 확인 한도를 헛되이 쓴다. 환불은 그대로 집는다
+        val due = if (pause.isPaused(chargeAt)) {
+            emptyList()
+        } else {
+            attempts.claimDue(chargeAt, chargeAt + properties.lease, properties.claimBatchSize)
+        }
+        // 묶음 도중 보류가 시작돼 보내지 않고 되돌린 건(false)은 세지 않는다
+        val charged = due.count {
+            runCatching {
+                charge.charge(it, clock)
+            }.onFailure { e -> failed("attemptId", it.id, e) }.getOrDefault(false)
+        }
         val refundAt = clock.instant()
         val refunded = refunds.claimDue(refundAt, refundAt + properties.lease, properties.claimBatchSize)
             .count {

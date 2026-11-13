@@ -123,7 +123,8 @@ class SendBillingPaymentMailServiceIT(
         recoverBillingTickService(start + Duration.ofMinutes(10))
         // 거래 대사 — 응답을 잃은 승인이 목록에 있다
         val reconciled = scenario.team()
-        val listed = purchase(reconciled, Charge.LOSE_RESPONSE)
+        // 앞 결과 불명이 건 승인 전송 보류(연속 n 번째면 n 분)가 지난 tick 으로 보낸다
+        val listed = purchase(reconciled, Charge.LOSE_RESPONSE, Duration.ofMinutes(15))
         val approved = requireNotNull(pg.approvals[Effect(listed.orderId, listed.amountKrw)])
         source.add(
             "t1",
@@ -137,7 +138,7 @@ class SendBillingPaymentMailServiceIT(
         collectionTick()
         // 운영자 확정 — 결과 불명으로 수동 확인이 선 시도
         val resolved = scenario.team()
-        val reviewed = purchase(resolved, Charge.UNKNOWN_NO_EFFECT)
+        val reviewed = purchase(resolved, Charge.UNKNOWN_NO_EFFECT, Duration.ofMinutes(20))
         jdbcTemplate.update(
             "UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id = ?",
             reviewed.id,
@@ -294,10 +295,10 @@ class SendBillingPaymentMailServiceIT(
         assertThat(attemptOf(paid).status).isEqualTo(AttemptStatus.SUCCEEDED)
     }
 
-    private fun purchase(team: BillingScenario.Team, script: Charge): PaymentAttempt {
+    private fun purchase(team: BillingScenario.Team, script: Charge, later: Duration = Duration.ZERO): PaymentAttempt {
         pg.nextCharge(script)
         scenario.completed(team)
-        runBillingTickService()
+        runBillingTickService(Instant.now() + later)
         val attemptId = jdbcTemplate.queryForObject(
             "SELECT id FROM billing_payment_attempts WHERE subscription_id = ?",
             String::class.java,

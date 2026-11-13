@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Duration
+import java.time.Instant
 
 /**
  * 수동 확인이 걸린 승인 시도를 운영자가 끝낸다(APP-1576). 결과 불명 시도는 조회 한도를 넘겨 수동 확인이 선 모양을 SQL 로 만든다 —
@@ -97,7 +98,8 @@ class ResolveChargeAttemptServiceIT(
         assertThat(auditRows()).containsExactly(listOf("ATTEMPT_NOT_APPROVED", attempt.id, null, team.workspaceId))
 
         scenario.completed(team)
-        runBillingTickService()
+        // 운영자 확정은 승인 전송 보류를 풀지 않는다(PG 의 확정 결과만 푼다). 첫 결과 불명의 보류(1분)가 지난 tick 으로 보낸다
+        runBillingTickService(Instant.now() + Duration.ofMinutes(2))
         assertThat(requireNotNull(subscriptions.findById(attempt.subscriptionId)).status)
             .isEqualTo(SubscriptionStatus.ACTIVE)
     }

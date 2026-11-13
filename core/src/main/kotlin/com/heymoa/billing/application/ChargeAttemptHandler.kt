@@ -27,6 +27,9 @@ import java.time.Clock
  *
  * 보낼 준비(빌링키 암호문 확인·복호화·포트 해석)는 같은 전송 기록 TX 안에서 `recordDispatch` 앞에 한다. 준비가 실패하면 PG 에 닿지 않았으니
  * TX 가 되돌려져 전송 기록이 남지 않고, 리스가 지나면 복구 tick 이 조회가 아니라 전송을 다시 시도한다.
+ *
+ * 승인이 결과 불명이면 다음 승인 전송을 잠시 쉰다([ChargeSendPause]). 쉬는 동안 집힌 시도는 같은 전송 기록 TX 에서 보내지 않고 PENDING 으로
+ * 되돌린다. 확정 결과(승인·거절)가 오면 풀리고, 「보내지 못했음」과 조회 결과는 건드리지 않는다.
  */
 @Component
 class ChargeAttemptHandler(
@@ -36,18 +39,27 @@ class ChargeAttemptHandler(
     private val registry: BillingProviderRegistry,
     private val secrets: BillingSecretPort,
     private val results: ApplyChargeResultHandler,
+    private val pause: ChargeSendPause,
     private val transactionTemplate: TransactionTemplate,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun charge(claimed: PaymentAttempt, clock: Clock) {
+    /** 보내거나 닫았으면 true, 전송 보류로 보내지 않고 PENDING 으로 되돌렸으면 false. */
+    fun charge(claimed: PaymentAttempt, clock: Clock): Boolean {
         val attemptId = requireNotNull(claimed.id)
         var noMethod = false
+        var deferred = false
         val dispatched = transactionTemplate.execute {
             // 결과 TX 와 같은 줄(root → attempt)로 잠가 청구 중단과 선형화한다
             val root = requireNotNull(subscriptions.findByIdForUpdate(claimed.subscriptionId))
             val attempt = lockClaimed(claimed) ?: return@execute null // 다른 작업자가 다시 집었다
             val now = clock.instant()
+            if (pause.isPaused(now)) {
+                // 앞선 승인이 결과 불명이라 쉬는 중이다. 보내지 않았으니 PG 효과가 없고, 예정 시각 그대로 보류가 풀린 뒤 다시 집힌다
+                attempts.save(attempt.apply { deferUndispatched() })
+                deferred = true
+                return@execute null
+            }
             if (root.haltedSince(attempt.chargeGenerationSnapshot)) {
                 // 한 번도 안 보냈으니 PG 효과가 없다. 슬롯을 비워도 안전하고, 보냈다면 보상 환불할 돈을 처음부터 만들지 않는다
                 attempts.save(attempt.apply { fail(CHARGE_HALTED, now) })
@@ -79,9 +91,9 @@ class ChargeAttemptHandler(
             // 묶을 수단이 없다. 보내지 않고 확정 거절과 같게 닫는다(갱신이면 그 자리에서 ENDED/UNPAID)
             results.apply(attemptId, claimed.claimGeneration, ChargeDeclined(NO_ACTIVE_METHOD), clock.instant())
             log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attemptId, NO_ACTIVE_METHOD)
-            return
+            return true
         }
-        val (sent, billingKey, port) = dispatched ?: return
+        val (sent, billingKey, port) = dispatched ?: return !deferred
         val result = port.charge(
             ChargeRequest(
                 scope = sent.scope,
@@ -92,12 +104,19 @@ class ChargeAttemptHandler(
             ),
         )
         val lookup: ChargeLookupResult = when (result) {
-            is ChargeApproved -> result
-            is ChargeDeclined -> result
-            is ChargeUnknown -> result
-            is ChargeNotSent -> return returnUndispatched(claimed, result, clock)
+            is ChargeApproved -> result.also { pause.recordSettled() }
+
+            is ChargeDeclined -> result.also { pause.recordSettled() }
+
+            is ChargeUnknown -> result.also { pause.recordUnknown(clock.instant()) }
+
+            is ChargeNotSent -> {
+                returnUndispatched(claimed, result, clock)
+                return true
+            }
         }
         results.apply(attemptId, claimed.claimGeneration, lookup, clock.instant())
+        return true
     }
 
     /** 결과 TX 와 같은 줄(root → attempt)·같은 세대 확인으로 전송 기록을 지운다. 그 사이 다른 작업자가 집었으면 무효과다. */
@@ -110,13 +129,15 @@ class ChargeAttemptHandler(
         }
     }
 
-    fun recover(claimed: PaymentAttempt, clock: Clock) {
+    /** [charge] 와 같다 — 전송 보류로 되돌렸을 때만 false. 조회 결과는 보류와 무관하다. */
+    fun recover(claimed: PaymentAttempt, clock: Clock): Boolean {
         // 집고 나서 전송 기록 전에 죽었거나 「보내지 못했음」으로 되돌아온 뒤 리스가 지났다. 아직 PG 에 닿지 않았으니 첫 전송이다
         val dispatchedAt = claimed.firstDispatchedAt ?: return charge(claimed, clock)
         val found = registry.portFor(
             claimed.scope,
         ).findCharge(FindChargeRequest(claimed.scope, claimed.orderId, dispatchedAt))
         results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, clock.instant())
+        return true
     }
 
     /** 전송 기록 TX 가 넘기는 것. 평문 빌링키는 메모리에만 둔다. */

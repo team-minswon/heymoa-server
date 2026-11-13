@@ -22,6 +22,7 @@ class RunBillingTickServiceTest :
                 val tick = RunBillingTickService(
                     attempts,
                     mockk(),
+                    ChargeSendPause(BillingProperties()),
                     refunds,
                     mockk(),
                     BillingProperties(),
@@ -95,6 +96,7 @@ class RunBillingTickServiceTest :
                 val tick = RunBillingTickService(
                     attempts,
                     charge,
+                    ChargeSendPause(BillingProperties()),
                     refunds,
                     mockk(),
                     BillingProperties(),

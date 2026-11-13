@@ -61,7 +61,10 @@ data class BillingProperties(
 
     fun isOperator(userId: String): Boolean = userId in operatorUserIds
 
-    /** [claimGeneration] 번째로 집은 뒤 결과를 모를 때 다음 조회까지. 열 배에서 멈춘다. */
+    /**
+     * [claimGeneration] 번째로 집은 뒤 결과를 모를 때 다음 조회까지. 열 배에서 멈춘다.
+     * 연속 n 번째 승인 결과 불명 뒤 다음 승인 전송을 쉬는 시간도 이것이다(`ChargeSendPause`, 인자는 연속 횟수).
+     */
     fun recheckAfter(claimGeneration: Long): Duration = unknownRecheck.multipliedBy(claimGeneration.coerceIn(1, 10))
 
     /**

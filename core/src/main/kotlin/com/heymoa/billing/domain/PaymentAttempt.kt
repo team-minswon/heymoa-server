@@ -101,6 +101,18 @@ class PaymentAttempt private constructor(
         leaseUntil = null
     }
 
+    /**
+     * 집었지만 보내지 않고 PENDING 으로 되돌린다(승인 전송 보류 중). 전송 기록이 없는 시도만이다 — PG 효과가 없다. 예정 시각은 그대로 두어
+     * 보류가 풀린 뒤 실행 tick 이 다시 집고, 리스는 비운다.
+     */
+    fun deferUndispatched() {
+        check(status == AttemptStatus.PROCESSING && firstDispatchedAt == null) {
+            "보내지 않은 집힌 시도만 되돌립니다: status=$status, attemptId=$id"
+        }
+        moveTo(AttemptStatus.PENDING)
+        leaseUntil = null
+    }
+
     fun succeed(paymentKey: String, approvedAt: Instant, at: Instant, receiptUrl: String? = null) {
         moveTo(AttemptStatus.SUCCEEDED)
         this.paymentKey = paymentKey
