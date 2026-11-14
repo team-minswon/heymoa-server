@@ -91,7 +91,11 @@ class GetWorkspaceBillingService(
                         add(BillingAction.REFRESH_STATUS)
                         // 수동 확인만 남았거나 갱신 결과를 기다리는 중이면 해지 예약은 받는다(해지 명령과 같은 조건). 재개·구매·카드 교체는 막는다
                         val awaitingRenewal = root?.awaitingRenewal(now, openCycle) == true
-                        if (setup == null && (!inProgress || awaitingRenewal) && cancellable(root, now, openCycle)) {
+                        // 미납 유예의 해지는 그 자리 종료라 결과를 모르는 시도·수동 확인이 있으면 받지 않는다(해지 명령과 같은 조건)
+                        if (setup == null && (!inProgress || awaitingRenewal) &&
+                            root?.status != SubscriptionStatus.PAST_DUE &&
+                            cancellable(root, now, openCycle)
+                        ) {
                             add(BillingAction.CANCEL_SUBSCRIPTION)
                         }
                     }
@@ -124,6 +128,7 @@ class GetWorkspaceBillingService(
             ),
             currentPeriod = root?.currentPeriod,
             cancelAtPeriodEnd = root?.cancelAtPeriodEnd ?: false,
+            pastDueEndsAt = root?.pastDueEndsAt,
             entitlement = paid?.let {
                 BillingEntitlementView(
                     it.sourceKind,
@@ -164,7 +169,7 @@ class GetWorkspaceBillingService(
                     currentPaymentId = currentPayment?.id,
                     methodId = method?.id,
                     nextChargeAmountKrw = root.takeIf {
-                        it.status == SubscriptionStatus.ACTIVE && renewalEndReason(it, properties) == null
+                        it.status in PAYING && renewalEndReason(it, properties) == null
                     }?.let { agreedPlanOf(it, cycles)?.amountKrw },
                 )
             } else {
@@ -186,18 +191,24 @@ class GetWorkspaceBillingService(
             ) {
                 add(BillingAction.RESUME_SUBSCRIPTION)
             }
-            if (root.status == SubscriptionStatus.ACTIVE) add(BillingAction.CHANGE_CARD)
+            // 미납 유예 중에는 카드 등록이 열린 갱신을 바로 다시 청구한다(APP-1623)
+            if (root.status in PAYING) add(BillingAction.CHANGE_CARD)
             if (method != null && method.keyDeletionRequestedAt == null && !live) {
                 add(BillingAction.DELETE_PAYMENT_METHOD)
             }
         }
 
-    /** 해지 명령과 같은 조건 — 기간 안이거나 갱신 결과를 기다리는 ACTIVE 이고 아직 예약하지 않았다. */
-    private fun cancellable(root: Subscription?, now: Instant, openCycle: Cycle?) =
-        root != null && root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd &&
+    /** 해지 명령과 같은 조건 — 기간 안이거나 갱신 결과를 기다리는 ACTIVE 이고 아직 예약하지 않았다. 미납 유예(PAST_DUE)는 그 자리에서 끝낸다. */
+    private fun cancellable(root: Subscription?, now: Instant, openCycle: Cycle?): Boolean {
+        if (root?.status == SubscriptionStatus.PAST_DUE) return true
+        return root != null && root.status == SubscriptionStatus.ACTIVE && !root.cancelAtPeriodEnd &&
             (!root.renewalDueAt(now) || root.awaitingRenewal(now, openCycle))
+    }
 
     companion object {
         private const val MS_PER_MINUTE = 60_000L
+
+        /** 다음 청구가 있는 구독 상태. 미납 유예 중에도 카드를 다시 등록하면 같은 금액을 청구한다. */
+        private val PAYING = setOf(SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE)
     }
 }

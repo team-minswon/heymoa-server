@@ -105,7 +105,7 @@ class ResolveChargeAttemptServiceIT(
     }
 
     @Test
-    fun `수동 확인이 걸린 갱신을 승인되지 않음으로 확정하면 구독이 미납으로 끝나고 종료 알림이 간다`() {
+    fun `수동 확인이 걸린 갱신을 승인되지 않음으로 확정하면 미납 유예와 미납 알림이고 유예 끝에 종료 알림이 간다`() {
         val team = scenario.team()
         scenario.completed(team)
         runBillingTickService()
@@ -117,6 +117,11 @@ class ResolveChargeAttemptServiceIT(
         val renewal = flagged(requireNotNull(root.id))
 
         resolveChargeAttemptService(command(renewal, ChargeResolution.NOT_APPROVED, "resolve-1", pgKey = null))
+
+        val pastDue = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        assertThat(count("notifications WHERE type = 'SUBSCRIPTION_PAYMENT_DECLINED'")).isEqualTo(1)
+        runBillingRenewalTickService(requireNotNull(pastDue.pastDueEndsAt))
 
         val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)

@@ -8,6 +8,7 @@ import com.heymoa.billing.domain.BillingOutboxEvent
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.infra.email.PaymentCompletedEmailContent
+import com.heymoa.billing.infra.email.PaymentDeclinedEmailContent
 import com.heymoa.billing.infra.email.PaymentNotApprovedEmailContent
 import com.heymoa.billing.infra.email.PaymentRefundedEmailContent
 import com.heymoa.outbox.domain.OutboxEvent
@@ -64,6 +65,7 @@ class SendBillingPaymentMailServiceIT(
     private val completedContent: PaymentCompletedEmailContent,
     private val refundedContent: PaymentRefundedEmailContent,
     private val notApprovedContent: PaymentNotApprovedEmailContent,
+    private val declinedContent: PaymentDeclinedEmailContent,
     private val sendBillingPaymentMailService: SendBillingPaymentMailService,
     private val outbox: OutboxEventStore,
     private val drain: OutboxDrain,
@@ -367,9 +369,13 @@ class SendBillingPaymentMailServiceIT(
             .containsExactly(unknown.id)
     }
 
+    /**
+     * APP-1623. 갱신 거절은 첫 구매 미승인 메일이 아니라 ADMIN 마다 갱신 미승인 메일이다. 본문은 유예 끝 시각을 싣고 버튼은 그 공간의 요금제 탭이다.
+     * 보내기 전에 미납 유예가 아니게 됐으면(유예가 끝남) 건너뛴다.
+     */
     @Test
-    fun `결과 불명이던 갱신이 거절로 확정되면 미승인 메일 없이 종료 알림만 남는다`() {
-        val team = scenario.team()
+    fun `결과 불명이던 갱신이 거절로 확정되면 ADMIN 마다 갱신 미승인 메일이 가고 유예가 끝난 뒤의 봉투는 건너뛴다`() {
+        val team = scenario.team(admins = 2)
         purchase(team, Charge.APPROVE)
         val end = requireNotNull(rootOf(team).currentPeriod).end
         pg.nextCharge(Charge.UNKNOWN_THEN_DECLINED)
@@ -378,15 +384,29 @@ class SendBillingPaymentMailServiceIT(
 
         recoverBillingTickService(end + Duration.ofMinutes(10))
 
-        assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.ENDED)
+        val pastDue = rootOf(team)
+        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
         assertThat(notApprovedRows()).isEmpty()
-        assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM notifications WHERE type = 'SUBSCRIPTION_ENDED_UNPAID' AND user_id = ?",
-                Long::class.java,
-                team.adminId,
-            ),
-        ).isEqualTo(1L)
+        val rows = rows(BillingOutboxEvent.PAYMENT_DECLINED_MAIL_REQUESTED)
+        assertThat(rows.map { it.payload["recipientUserId"] }).containsExactlyInAnyOrderElementsOf(team.adminIds)
+        drain()
+
+        val mails = sender.sent.filterIsInstance<PaymentDeclinedEmail>()
+        assertThat(mails.map { it.to }).containsExactlyInAnyOrderElementsOf(team.adminIds.map(::emailOf))
+        val mail = mails.first()
+        assertThat(mail.cycleId).isEqualTo(rows.first().aggregateId)
+        assertThat(mail.graceEndsAt).isEqualTo(pastDue.pastDueEndsAt)
+        assertThat(mail.workspaceName).isEqualTo(team.name)
+        assertThat(mail.billingUrl)
+            .contains("/w/${team.workspaceId}?settings=billing&")
+            .contains("utm_campaign=payment-declined")
+        val rendered = declinedContent.render(mail).let { it.subject + it.html + it.text }
+        assertThat(rendered).doesNotContain("REJECT")
+
+        runBillingRenewalTickService(requireNotNull(pastDue.pastDueEndsAt))
+        sender.reset()
+        sendBillingPaymentMailService(MailKind.PAYMENT_DECLINED, mail.cycleId, team.adminId)
+        assertThat(sender.sent).isEmpty()
     }
 
     @Test

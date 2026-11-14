@@ -209,6 +209,8 @@ class ExposedEnumContractTest {
             "INQUIRY_ANSWERED",
             "SUBSCRIPTION_ENDED_UNPAID",
             "SUBSCRIPTION_BILLING_STOPPED",
+            // APP-1623: 갱신 거절로 미납 유예가 시작됐다는 알림
+            "SUBSCRIPTION_PAYMENT_DECLINED",
         )
         assertThat(names<NotificationKind>()).containsExactly(
             "WORKSPACE_INVITATION",
@@ -218,6 +220,8 @@ class ExposedEnumContractTest {
             "INQUIRY_ANSWERED",
             "SUBSCRIPTION_ENDED_UNPAID",
             "SUBSCRIPTION_BILLING_STOPPED",
+            // APP-1623: 갱신 거절로 미납 유예가 시작됐다는 알림
+            "SUBSCRIPTION_PAYMENT_DECLINED",
         )
         assertThat(names<NotificationChannel>()).containsExactly("WEB", "EMAIL")
         // APP-1337: 알림 목록 필터 — 쪽을 자르기 전에 서버가 거른다
@@ -291,7 +295,8 @@ class ExposedEnumContractTest {
         )
         // 결제(PRO-75). web 이 화면 분기·문구를 이 값으로 고른다
         // 배포 전(2026-11-12) 도달할 수 없는 값(PAST_DUE·RETRY_PAYMENT·LEGACY_ACCESS·TEST·TOSS)을 지우고 GRACE→RENEWAL_PENDING, USER→OPERATOR 로 바꿨다
-        assertThat(names<SubscriptionStatus>()).containsExactly("FREE", "ACTIVE", "ENDED")
+        // APP-1623: 갱신 거절 뒤 3일 미납 유예로 PAST_DUE 를 다시 넣었다
+        assertThat(names<SubscriptionStatus>()).containsExactly("FREE", "ACTIVE", "PAST_DUE", "ENDED")
         assertThat(names<SubscriptionClosedReason>()).containsExactly("REFUNDED", "EXPIRED", "UNPAID")
         assertThat(names<AttemptStatus>()).containsExactly("PENDING", "PROCESSING", "UNKNOWN", "SUCCEEDED", "FAILED")
         // APP-1600 카드 정보를 서버가 받아 빌키를 발급하며 복귀 확인(AUTHORIZED)·회복 불가(ISSUE_UNRECOVERABLE)를 지웠다. ISSUE_UNKNOWN 은 닫힌 상태다

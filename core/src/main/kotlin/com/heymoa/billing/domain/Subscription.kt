@@ -29,6 +29,7 @@ class Subscription private constructor(
     version: Long,
     val createdAt: Instant?,
     val updatedAt: Instant?,
+    pastDueEndsAt: Instant? = null,
 ) {
     var activeContractId: String? = activeContractId
         private set
@@ -59,10 +60,15 @@ class Subscription private constructor(
     var version: Long = version
         private set
 
+    /** 미납 유예의 끝(APP-1623). PAST_DUE 일 때만 있다 — 거절 확정 시각 + `billing.past-due-grace`. */
+    var pastDueEndsAt: Instant? = pastDueEndsAt
+        private set
+
     init {
         require(workspaceNameSnapshot.length <= MAX_WORKSPACE_NAME_LENGTH) { "공간 이름 스냅샷이 너무 깁니다" }
         require(nextCycleNumber >= 1 && chargeGeneration >= 0 && version >= 0)
         require((status == SubscriptionStatus.ENDED) == (closedReason != null)) { "ENDED 와 종료 사유는 함께입니다" }
+        require((status == SubscriptionStatus.PAST_DUE) == (pastDueEndsAt != null)) { "PAST_DUE 와 유예 끝은 함께입니다" }
     }
 
     /**
@@ -70,7 +76,8 @@ class Subscription private constructor(
      * 계약은 바꾸지 않는다 — 갱신·환불이 원 계약으로 간다.
      */
     fun connectContract(contractId: String) {
-        check(activeContractId == null || status != SubscriptionStatus.ACTIVE) {
+        val paying = status == SubscriptionStatus.ACTIVE || status == SubscriptionStatus.PAST_DUE
+        check(activeContractId == null || !paying) {
             "유료 구독의 계약은 바꿀 수 없습니다: subscriptionId=$id"
         }
         activeContractId = contractId
@@ -124,14 +131,31 @@ class Subscription private constructor(
     fun awaitingRenewal(now: Instant, openCycle: Cycle?): Boolean =
         renewalDueAt(now) && openCycle?.kind == CycleKind.RENEWAL && openCycle.subscriptionId == id
 
-    /** 갱신 승인이 확정됐다. 예정 기간을 그대로 지금 기간으로 삼는다. */
+    /** 갱신 승인이 확정됐다. 예정 기간을 그대로 지금 기간으로 삼는다. 미납 유예 중이면(새 카드의 재청구) ACTIVE 로 돌아온다. */
     fun renew(period: BillingPeriod, paidCycleId: String) {
-        check(status == SubscriptionStatus.ACTIVE) { "ACTIVE 구독만 갱신합니다: status=$status, subscriptionId=$id" }
+        check(status == SubscriptionStatus.ACTIVE || status == SubscriptionStatus.PAST_DUE) {
+            "ACTIVE·PAST_DUE 구독만 갱신합니다: status=$status, subscriptionId=$id"
+        }
         check(currentPeriod?.end == period.start) { "이어지지 않는 갱신 기간입니다: subscriptionId=$id" }
-        version++
+        if (status == SubscriptionStatus.PAST_DUE) {
+            moveTo(SubscriptionStatus.ACTIVE)
+            pastDueEndsAt = null
+        } else {
+            version++
+        }
         currentPeriod = period
         currentPaidCycleId = paidCycleId
     }
+
+    /** 갱신 승인이 확정 거절됐다(APP-1623). 갱신 cycle 은 열어 둔 채 [endsAt] 까지 미납 유예다. */
+    fun markPastDue(endsAt: Instant) {
+        moveTo(SubscriptionStatus.PAST_DUE)
+        pastDueEndsAt = endsAt
+    }
+
+    /** 미납 유예가 [now] 에 끝났는가. */
+    fun pastDueExpiredAt(now: Instant): Boolean =
+        status == SubscriptionStatus.PAST_DUE && pastDueEndsAt?.let { now >= it } == true
 
     /** 해지 예약. 기간 끝에 갱신하지 않고 ENDED 로 닫는다. PG 를 부르지 않는다. 가능한지(ACTIVE·기간 안 또는 갱신 결과 대기)는 명령이 잠근 뒤 본다. */
     fun scheduleCancel() {
@@ -150,6 +174,7 @@ class Subscription private constructor(
     fun end(reason: SubscriptionClosedReason) {
         moveTo(SubscriptionStatus.ENDED)
         closedReason = reason
+        pastDueEndsAt = null
     }
 
     /**
@@ -216,10 +241,11 @@ class Subscription private constructor(
             version: Long,
             createdAt: Instant,
             updatedAt: Instant,
+            pastDueEndsAt: Instant? = null,
         ): Subscription = Subscription(
             id, workspaceId, workspaceNameSnapshot, activeContractId, status, closedReason, planCode, policyVersion,
             nextCycleNumber, anchor, currentPeriod, currentPaidCycleId, cancelAtPeriodEnd, acceptNewGrants,
-            chargeGeneration, version, createdAt, updatedAt,
+            chargeGeneration, version, createdAt, updatedAt, pastDueEndsAt,
         )
     }
 }

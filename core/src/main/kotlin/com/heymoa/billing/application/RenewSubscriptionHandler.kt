@@ -3,14 +3,18 @@ package com.heymoa.billing.application
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.EntitlementGrant
-import com.heymoa.billing.domain.GrantSourceKind
-import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
+import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.application.ProductEvents
+import com.heymoa.shared.application.event.NotificationRequested
 import com.heymoa.shared.infra.BillingProperties
+import com.heymoa.workspace.application.WorkspaceMemberRepository
+import com.heymoa.workspace.application.WorkspaceRepository
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
@@ -24,6 +28,9 @@ import java.time.Instant
  * 해지 예약·청구 중단(담당자 이탈·강등·공간 삭제)이면 청구 없이 기간 끝에 ENDED 로 닫는다 — 갱신을 연 뒤 중단돼 시도가 보내지지 않고
  * 닫힌 경우도 같다. 기간 끝에서 [BillingProperties.renewalOverdueAfter] 넘게 지나도록 회차를 열지 못했으면 지나간 기간을 청구하지 않도록
  * 열지 않고 같은 기간 끝 종료로 보낸다.
+ *
+ * 미납 유예(PAST_DUE, APP-1623)가 끝난 root 는 열린 갱신 cycle 의 시도가 모두 확정 실패(수동 확인 없음)일 때 cycle ABANDONED·결과 대기 지급
+ * 회수·ENDED/UNPAID 로 닫고 ADMIN 마다 종료 알림을 남긴다. 결과를 모르는 시도가 있으면 조회 복구의 확정을 기다린다.
  */
 @Component
 class RenewSubscriptionHandler(
@@ -34,6 +41,9 @@ class RenewSubscriptionHandler(
     private val grants: EntitlementGrantRepository,
     private val keyDeletion: BillingKeyDeletionHandler,
     private val productEvents: ProductEvents,
+    private val members: WorkspaceMemberRepository,
+    private val workspaces: WorkspaceRepository,
+    private val eventPublisher: ApplicationEventPublisher,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -42,6 +52,7 @@ class RenewSubscriptionHandler(
     /** 갱신을 열었거나 구독을 닫았으면 true. */
     fun renew(subscriptionId: String, now: Instant): Boolean = transactionTemplate.execute {
         val root = subscriptions.findByIdForUpdate(subscriptionId) ?: return@execute false
+        if (root.status == SubscriptionStatus.PAST_DUE) return@execute closeUnpaid(root, now)
         if (!root.renewalDueAt(now)) return@execute false
         // 갱신이 이미 열렸다(다른 작업자가 먼저 잠갔다). 결과는 그 cycle 의 시도가 정한다
         cycles.findOpenBySubscriptionIdForUpdate(subscriptionId)?.let { return@execute closeHalted(root, it, now) }
@@ -74,7 +85,7 @@ class RenewSubscriptionHandler(
         )
         subscriptions.save(root)
         val cycleId = requireNotNull(cycle.id)
-        // 결과를 기다리는 동안 권한이 이어진다. 승인되면 PAID 가, 확정 거절이면 그 자리의 종료가 이어받는다
+        // 결과를 기다리는 동안 권한이 이어진다. 승인되면 PAID 가 이어받고, 확정 거절이면 미납 유예가 끝날 때 회수한다
         grants.save(EntitlementGrant.renewalPending(subscriptionId, cycleId, requireNotNull(cycle.scheduledPeriod)))
         val attempt = attempts.save(
             PaymentAttempt.prepare(
@@ -123,21 +134,74 @@ class RenewSubscriptionHandler(
         val tried = attempts.findAllByCycleId(cycleId)
         if (tried.any { it.status != AttemptStatus.FAILED || it.requiresManualReview }) return false
         cycles.save(open.apply { abandon() })
-        grants.findBySource(
-            requireNotNull(root.id),
-            GrantSourceKind.RENEWAL_PENDING,
-            EntitlementGrant.renewalPendingSourceKey(cycleId),
-        )
-            ?.takeIf { it.status == GrantStatus.ACTIVE }
-            ?.let { grants.save(it.apply { revoke(now) }) }
+        grants.revokeRenewalPending(requireNotNull(root.id), cycleId, now)
         return expire(root, "canceled", now)
     }
 
+    /** 유예가 끝났고 열린 갱신 cycle 에 결과를 모르는 시도·수동 확인이 없으면 미납 종료로 닫는다. */
+    private fun closeUnpaid(root: Subscription, now: Instant): Boolean {
+        if (!root.pastDueExpiredAt(now)) return false
+        val open = cycles.findOpenBySubscriptionIdForUpdate(requireNotNull(root.id))
+        if (open != null && hasUnsettled(open)) return false
+        endPastDue(root, SubscriptionClosedReason.UNPAID, now)
+        notifyEndedUnpaid(root.workspaceId, open?.id ?: requireNotNull(root.id))
+        return true
+    }
+
+    /** 열린 갱신 cycle 에 결과를 모르는 시도(PENDING·PROCESSING·UNKNOWN)나 수동 확인이 있는가. 미납 종료·해지가 같은 규칙으로 본다. */
+    fun hasUnsettled(open: Cycle): Boolean = attempts.findAllByCycleId(requireNotNull(open.id))
+        .any { it.status != AttemptStatus.FAILED || it.requiresManualReview }
+
+    /**
+     * 미납 유예 중인 root 를 그 자리에서 끝낸다 — 유예 끝(UNPAID)과 해지 명령(EXPIRED)이 부른다. root 를 잠근 TX 안에서 부르고, 열린 갱신 cycle 을
+     * ABANDONED 로 닫고 결과 대기 지급을 거둔 뒤 빌링키 삭제 의도를 남긴다. 결과를 모르는 시도가 없는지는 부르는 쪽이 먼저 본다([hasUnsettled]).
+     */
+    fun endPastDue(root: Subscription, reason: SubscriptionClosedReason, now: Instant) {
+        check(root.status == SubscriptionStatus.PAST_DUE) { "미납 유예 중인 구독이 아닙니다: subscriptionId=${root.id}" }
+        val subscriptionId = requireNotNull(root.id)
+        val payerUserId = payerOf(root)
+        cycles.findOpenBySubscriptionIdForUpdate(subscriptionId)?.let { open ->
+            cycles.save(open.apply { abandon() })
+            grants.revokeRenewalPending(subscriptionId, requireNotNull(open.id), now)
+        }
+        subscriptions.save(root.apply { end(reason) })
+        val label = if (reason == SubscriptionClosedReason.UNPAID) "unpaid" else "canceled"
+        keyDeletion.request(subscriptionId, label, now)
+        log.info(
+            "결제 구독 미납 종료 완료: workspaceId={}, subscriptionId={}, reason={}",
+            root.workspaceId,
+            subscriptionId,
+            label,
+        )
+        payerUserId?.let { productEvents.record(subscriptionEnded(it, root.workspaceId, label)) }
+    }
+
+    /**
+     * 그 시점의 ADMIN 마다 앱 안 알림 하나(APP-1560). 알림 디스패처가 동기 리스너라 이 TX 안에서 행이 생기고, 던지면 종료 전체가 롤백돼 다음 tick 이
+     * 다시 닫는다 — 「끝났는데 알림 없음」·「알림만 있음」이 둘 다 없다. 중복 방지 키는 닫힌 회차 id 다.
+     */
+    private fun notifyEndedUnpaid(workspaceId: String, cycleId: String) {
+        val workspaceName = workspaces.findById(workspaceId)?.name
+        members.findAllByWorkspaceId(workspaceId).filter { it.role == WorkspaceMemberRole.ADMIN }.forEach {
+            eventPublisher.publishEvent(
+                NotificationRequested(
+                    kind = ENDED_UNPAID_NOTIFICATION,
+                    recipientUserId = it.userId,
+                    resourceId = cycleId,
+                    payload = mapOf("workspaceId" to workspaceId, "workspaceName" to workspaceName),
+                    workspaceId = workspaceId,
+                ),
+            )
+        }
+    }
+
+    /** 끝나는 기간을 결제한 사람. 키 삭제가 수단을 내리기 전에 읽는다. */
+    private fun payerOf(root: Subscription): String? = root.currentPaidCycleId?.let(attempts::findAllByCycleId)
+        ?.singleOrNull { it.status == AttemptStatus.SUCCEEDED }
+        ?.let { methods.findById(it.paymentMethodId) }?.payerUserId
+
     private fun expire(root: Subscription, reason: String, now: Instant): Boolean {
-        // 끝나는 기간을 결제한 사람. 키 삭제가 수단을 내리기 전에 읽는다
-        val payerUserId = root.currentPaidCycleId?.let(attempts::findAllByCycleId)
-            ?.singleOrNull { it.status == AttemptStatus.SUCCEEDED }
-            ?.let { methods.findById(it.paymentMethodId) }?.payerUserId
+        val payerUserId = payerOf(root)
         subscriptions.save(root.apply { end(SubscriptionClosedReason.EXPIRED) })
         // 구독이 끝났으니 빌링키를 지운다(거래 기록은 남는다)
         keyDeletion.request(requireNotNull(root.id), "expired", now)
@@ -153,5 +217,8 @@ class RenewSubscriptionHandler(
 
     private companion object {
         const val RENEWAL_OVERDUE = "renewal_overdue"
+
+        /** 알림 정책 표(`NotificationKind`)의 이름. billing 은 알림 도메인을 import 하지 않는다. */
+        const val ENDED_UNPAID_NOTIFICATION = "SUBSCRIPTION_ENDED_UNPAID"
     }
 }

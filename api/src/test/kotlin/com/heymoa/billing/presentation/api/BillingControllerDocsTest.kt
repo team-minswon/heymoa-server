@@ -584,6 +584,15 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         fieldWithPath(
             "data.cancelAtPeriodEnd",
         ).description("기간 끝에 해지 예약 여부").docsField(JsonFieldType.BOOLEAN, example = false),
+        fieldWithPath("data.pastDueEndsAt")
+            .description("미납 유예의 끝. 갱신 결제가 거절돼 PAST_DUE 일 때만 있고, 이때까지 카드를 다시 등록하면 구독이 이어진다")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                format = "date-time",
+            ),
         fieldWithPath("data.entitlement").description("지금 유효한 녹음 권한. 유료 지급이 없으면 Free")
             .docsField(JsonFieldType.OBJECT, optional = true, contractRequired = true, nullable = true),
         fieldWithPath("data.entitlement.kind").description("권한 출처")

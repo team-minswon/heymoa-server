@@ -33,6 +33,8 @@ data class WorkspaceBillingResponse(
     val product: BillingProductResponse?,
     val currentPeriod: BillingPeriodResponse?,
     val cancelAtPeriodEnd: Boolean,
+    /** 미납 유예의 끝(APP-1623). [status] 가 PAST_DUE 일 때만 있다. */
+    val pastDueEndsAt: Instant?,
     val entitlement: BillingEntitlementResponse?,
     val mySetupId: String?,
     val teamSetupInProgress: Boolean,
@@ -49,6 +51,7 @@ data class WorkspaceBillingResponse(
             product = result.product?.let(BillingProductResponse::from),
             currentPeriod = result.currentPeriod?.let(BillingPeriodResponse::from),
             cancelAtPeriodEnd = result.cancelAtPeriodEnd,
+            pastDueEndsAt = result.pastDueEndsAt,
             entitlement = result.entitlement?.let(BillingEntitlementResponse::from),
             mySetupId = result.mySetupId,
             teamSetupInProgress = result.teamSetupInProgress,

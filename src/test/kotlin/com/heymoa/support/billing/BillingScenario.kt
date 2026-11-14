@@ -1,6 +1,7 @@
 package com.heymoa.support.billing
 
 import com.heymoa.billing.application.CreateBillingSetupService
+import com.heymoa.billing.application.GetMyBillingSetupService
 import com.heymoa.billing.application.SubmitBillingCardService
 import com.heymoa.billing.application.dto.BillingSetupCreated
 import com.heymoa.billing.application.dto.BillingSetupStatusResult
@@ -23,6 +24,7 @@ class BillingScenario(
     private val enforced: EnforcedBillingWorkspaces,
     private val createSetup: CreateBillingSetupService,
     private val submitCard: SubmitBillingCardService,
+    private val getSetup: GetMyBillingSetupService,
 ) {
     data class Team(val workspaceId: String, val name: String, val adminIds: List<String>, val memberId: String) {
         val adminId: String get() = adminIds.first()
@@ -50,6 +52,10 @@ class BillingScenario(
     /** 카드를 제출한다. 발급은 이 호출 안에서 끝나고 첫 승인은 tick 이 보낸다. */
     fun submit(team: Team, setupId: String, userId: String = team.adminId): BillingSetupStatusResult =
         submitCard(SubmitBillingCardCommand(team.workspaceId, userId, setupId, card()))
+
+    /** 등록자가 보는 등록 상태. */
+    fun status(team: Team, setupId: String, userId: String = team.adminId): BillingSetupStatusResult =
+        getSetup(userId, setupId)
 
     /** 등록 → 카드 제출까지. 승인은 tick 이 한다. 등록 id 를 돌려준다. */
     fun completed(team: Team, userId: String = team.adminId): String {

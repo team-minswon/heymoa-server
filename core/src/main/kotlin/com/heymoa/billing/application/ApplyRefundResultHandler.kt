@@ -3,8 +3,6 @@ package com.heymoa.billing.application
 import com.heymoa.billing.domain.BillingOutboxEvent
 import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.CycleStatus
-import com.heymoa.billing.domain.EntitlementGrant
-import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.RefundStatus
@@ -97,14 +95,16 @@ class ApplyRefundResultHandler(
         val grant = grants.findBySourcePaymentAttemptId(refund.paymentAttemptId)
             ?.takeIf { it.status == GrantStatus.ACTIVE }
             ?.also { grants.save(it.apply { revoke(now) }) }
-        val ended = root.currentPaidCycleId == cycle.id && root.status == SubscriptionStatus.ACTIVE
+        // 미납 유예 중에도 지금 유료 cycle(지난 기간)의 환불이면 구독이 끝난다 — 열린 갱신 cycle 을 아래에서 같이 닫는다
+        val ended = root.currentPaidCycleId == cycle.id &&
+            (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE)
         if (ended) {
             subscriptions.save(root.apply { end(SubscriptionClosedReason.REFUNDED) })
             // 구독이 끝났으니 결과를 기다리는 갱신 cycle 이 열려 있으면 닫고 그 결과 대기 지급을 거둔다 — 남기면 ENDED 인데 열린 cycle 의
             // 결과 대기 지급이 Pro 로 읽힌다. 그 cycle 에 늦게 승인이 와도 닫힌 cycle 이라 보상 환불로 간다
             cycles.findOpenBySubscriptionIdForUpdate(requireNotNull(root.id))?.let { open ->
                 cycles.save(open.apply { abandon() })
-                revokeGrace(refund.subscriptionId, requireNotNull(open.id), now)
+                grants.revokeRenewalPending(refund.subscriptionId, requireNotNull(open.id), now)
             }
             keyDeletion.request(requireNotNull(root.id), "refunded", now)
         }
@@ -144,16 +144,6 @@ class ApplyRefundResultHandler(
             ),
         )
         if (ended) productEvents.record(subscriptionEnded(payerUserId, root.workspaceId, "refunded"))
-    }
-
-    private fun revokeGrace(subscriptionId: String, renewalCycleId: String, now: Instant) {
-        grants.findBySource(
-            subscriptionId,
-            GrantSourceKind.RENEWAL_PENDING,
-            EntitlementGrant.renewalPendingSourceKey(renewalCycleId),
-        )
-            ?.takeIf { it.status == GrantStatus.ACTIVE }
-            ?.let { grants.save(it.apply { revoke(now) }) }
     }
 
     private fun rejected(root: Subscription, refund: Refund, result: CancelRejected, now: Instant) {

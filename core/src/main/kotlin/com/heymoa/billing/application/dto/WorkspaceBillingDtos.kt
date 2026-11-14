@@ -22,11 +22,13 @@ data class WorkspaceBillingResult(
     val workspaceId: String,
     val enforced: Boolean,
     val status: SubscriptionStatus? = null,
-    /** [status] 가 ENDED 일 때만 있다. UNPAID 면 갱신 승인이 거절돼 끝난 것이다(화면의 「결제가 승인되지 않아 구독이 종료되었습니다」). */
+    /** [status] 가 ENDED 일 때만 있다. UNPAID 면 갱신 승인이 거절된 뒤 미납 유예가 끝난 것이다(화면의 「결제가 승인되지 않아 구독이 종료되었습니다」). */
     val closedReason: SubscriptionClosedReason? = null,
     val product: BillingProductView? = null,
     val currentPeriod: BillingPeriod? = null,
     val cancelAtPeriodEnd: Boolean = false,
+    /** [status] 가 PAST_DUE 일 때만 있다 — 미납 유예의 끝(APP-1623). 이때까지 카드를 다시 등록하면 구독이 이어지고, 지나면 ENDED/UNPAID 다. */
+    val pastDueEndsAt: Instant? = null,
     val entitlement: BillingEntitlementView? = null,
     /** 내가 연 진행 중 등록. 남의 것이면 null 이고 [teamSetupInProgress] 만 true 다. */
     val mySetupId: String? = null,

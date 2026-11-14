@@ -11,20 +11,29 @@ package com.heymoa.billing.domain
 enum class SubscriptionStatus {
     FREE,
     ACTIVE,
+
+    /**
+     * 갱신 승인이 확정 거절돼 미납 유예 중이다(APP-1623). 갱신 cycle 은 열려 있고 결과 대기 지급이 Pro 를 잇는다. 유예 끝
+     * (`Subscription.pastDueEndsAt`)까지 새 카드 등록이 그 cycle 을 다시 청구하고, 승인되면 ACTIVE, 끝나면 ENDED/UNPAID 다.
+     */
+    PAST_DUE,
     ENDED,
     ;
 
     fun canTransitionTo(next: SubscriptionStatus): Boolean = next in when (this) {
         FREE -> setOf(ACTIVE)
 
-        ACTIVE -> setOf(ENDED)
+        ACTIVE -> setOf(PAST_DUE, ENDED)
+
+        // 새 카드의 재청구 승인 · 유예 끝·해지
+        PAST_DUE -> setOf(ACTIVE, ENDED)
 
         // 새 구매
         ENDED -> setOf(ACTIVE)
     }
 }
 
-/** 구독이 ENDED 로 닫힌 까닭. 화면 문구와 재구매 안내가 이것으로 갈린다. UNPAID 는 갱신 승인이 확정 거절돼 그 자리에서 끝난 것이다. */
+/** 구독이 ENDED 로 닫힌 까닭. 화면 문구와 재구매 안내가 이것으로 갈린다. UNPAID 는 갱신 승인이 확정 거절된 뒤 미납 유예가 끝난 것이다. */
 enum class SubscriptionClosedReason {
     REFUNDED,
     EXPIRED,
@@ -177,7 +186,7 @@ enum class GrantSourceKind {
 
     /**
      * 갱신 승인의 결과를 기다리는 동안의 무제한 권한(APP-1559). 갱신 cycle 하나에 하나이고 그 cycle 이 OPEN 인 동안만 유효하다 — 승인되면
-     * PAID 가, 확정 거절되면 그 자리의 종료가 이어받는다(2026-11-11). 유예가 아니다 — 거절 뒤 남는 권한은 없다.
+     * PAID 가 이어받는다. 확정 거절돼도 cycle 은 미납 유예(PAST_DUE) 동안 열려 있어 이 지급이 Pro 를 잇고, 유예가 끝나 cycle 을 닫을 때 회수한다(APP-1623).
      */
     RENEWAL_PENDING,
     ;

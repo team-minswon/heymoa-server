@@ -447,7 +447,7 @@ class RecordingUsageHandlerIT(
     }
 
     @Test
-    fun `갱신 대기 틈에 연 갱신이 확정 거절되면 그 자리에서 끝나고 다음 시작은 Free 한도로 거절된다`() {
+    fun `갱신 대기 틈에 연 갱신이 확정 거절되면 미납 유예 동안 Pro 로 시작하고 유예가 끝나면 Free 한도로 거절된다`() {
         val f = enforcedNote()
         leaveRemaining(f, 0)
         purchase(f)
@@ -456,6 +456,11 @@ class RecordingUsageHandlerIT(
 
         startOn(f)
         runBillingTick(clock.instant().plusSeconds(1))
+
+        val pastDue = rootOf(f)
+        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        startOn(f, fixtures.note(f.project))
+        runBillingRenewalTick(requireNotNull(pastDue.pastDueEndsAt))
 
         val root = rootOf(f)
         assertThat(root.status).isEqualTo(SubscriptionStatus.ENDED)

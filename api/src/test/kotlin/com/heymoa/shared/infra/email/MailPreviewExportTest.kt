@@ -1,10 +1,12 @@
 package com.heymoa.shared.infra.email
 
 import com.heymoa.billing.application.PaymentCompletedEmail
+import com.heymoa.billing.application.PaymentDeclinedEmail
 import com.heymoa.billing.application.PaymentNotApprovedEmail
 import com.heymoa.billing.application.PaymentRefundedEmail
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.infra.email.PaymentCompletedEmailContent
+import com.heymoa.billing.infra.email.PaymentDeclinedEmailContent
 import com.heymoa.billing.infra.email.PaymentNotApprovedEmailContent
 import com.heymoa.billing.infra.email.PaymentRefundedEmailContent
 import com.heymoa.feedback.application.InquiryAnsweredEmail
@@ -147,6 +149,19 @@ class MailPreviewExportTest {
                     24_900,
                     true,
                     WebLinks.fromMail(WebLinks.workspacePlans(web, "0HZXEC1MK6P2A"), MailKind.PAYMENT_NOT_APPROVED),
+                ),
+            ),
+            export(
+                "payment-declined",
+                PaymentDeclinedEmailContent(engine),
+                PaymentDeclinedEmail(
+                    "PREVIEW",
+                    to,
+                    workspace,
+                    24_900,
+                    endsAt,
+                    true,
+                    WebLinks.fromMail(WebLinks.workspacePlans(web, "0HZXEC1MK6P2A"), MailKind.PAYMENT_DECLINED),
                 ),
             ),
             export(

@@ -111,11 +111,11 @@ class ApplyChargeResultHandlerIT(
     }
 
     /**
-     * 같은 갱신 시도의 확정 거절이 두 경로(승인 응답과 복구 조회, 또는 두 worker)로 와서 root 잠금에 함께 줄 선다. 앞 결과가 회차를 닫고 구독을
-     * 끝낸 뒤 뒤 결과는 이미 FAILED 인 시도를 보고 아무것도 하지 않는다 — 회차 닫힘·구독 종료·결과 대기 지급 회수·빌링키 삭제 의도가 한 번씩이다.
+     * 같은 갱신 시도의 확정 거절이 두 경로(승인 응답과 복구 조회, 또는 두 worker)로 와서 root 잠금에 함께 줄 선다. 앞 결과가 구독을 미납 유예로
+     * 둔 뒤 뒤 결과는 이미 FAILED 인 시도를 보고 아무것도 하지 않는다 — 미납 전이·빌링키 삭제 의도·미납 알림이 한 번씩이다(APP-1623).
      */
     @Test
-    fun `같은 시도의 확정 거절 두 건이 root 잠금에 줄 서도 회차 닫힘과 구독 종료는 한 번이다`() {
+    fun `같은 시도의 확정 거절 두 건이 root 잠금에 줄 서도 미납 전이와 알림은 한 번이다`() {
         val team = scenario.team(admins = 2)
         scenario.completed(team)
         runBillingTickService()
@@ -152,7 +152,7 @@ class ApplyChargeResultHandlerIT(
                 requireNotNull(pending).forEach { it.get(10, TimeUnit.SECONDS) }
 
                 assertThat(results.lines("결제 거절 반영 완료")).hasSize(1)
-                assertThat(results.lines("결제 거절 회차 종료 완료")).hasSize(1)
+                assertThat(results.lines("결제 거절 회차 반영 완료")).hasSize(1)
                 assertThat(results.lines("결제 결과 모순 격리")).isEmpty()
                 assertThat(deletions.lines("결제 빌링키 삭제 예약 완료")).hasSize(1)
             }
@@ -161,10 +161,11 @@ class ApplyChargeResultHandlerIT(
         val failed = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
         assertThat(failed.status).isEqualTo(AttemptStatus.FAILED)
         assertThat(failed.requiresManualReview).isFalse()
-        assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.ABANDONED)
-        val ended = requireNotNull(subscriptions.findById(subscriptionId))
-        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
-        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
+        // 미납 유예 동안 갱신 cycle 은 열려 있고 결과 대기 지급이 Pro 를 잇는다
+        assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.OPEN)
+        val pastDue = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        assertThat(pastDue.pastDueEndsAt).isEqualTo(now + Duration.ofDays(3))
         assertThat(
             grants.findBySource(
                 subscriptionId,
@@ -172,7 +173,7 @@ class ApplyChargeResultHandlerIT(
                 EntitlementGrant.renewalPendingSourceKey(renewal.id!!),
             )
                 ?.status,
-        ).isEqualTo(GrantStatus.REVOKED)
+        ).isEqualTo(GrantStatus.ACTIVE)
         assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM billing_payment_methods WHERE subscription_id = ? AND key_deletion_requested_at IS NOT NULL",
@@ -180,10 +181,10 @@ class ApplyChargeResultHandlerIT(
                 subscriptionId,
             ),
         ).isEqualTo(1)
-        // 종료 알림도 ADMIN 마다 한 건이다(APP-1560)
+        // 미납 알림도 ADMIN 마다 한 건이다(APP-1623)
         assertThat(
             jdbcTemplate.queryForList(
-                "SELECT user_id FROM notifications WHERE type = 'SUBSCRIPTION_ENDED_UNPAID'",
+                "SELECT user_id FROM notifications WHERE type = 'SUBSCRIPTION_PAYMENT_DECLINED'",
                 String::class.java,
             ),
         ).containsExactlyInAnyOrderElementsOf(team.adminIds)

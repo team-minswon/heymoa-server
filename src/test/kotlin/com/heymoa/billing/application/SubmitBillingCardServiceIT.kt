@@ -14,7 +14,6 @@ import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.Subscription
-import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.support.AbstractIntegrationTest
@@ -315,13 +314,15 @@ class SubmitBillingCardServiceIT(
     }
 
     @Test
-    fun `갱신 거절로 끝난 구독에는 카드 교체 등록을 열지 않는다`() {
+    fun `갱신 거절 뒤 미납 유예가 끝난 구독에는 카드 교체 등록을 열지 않는다`() {
         val team = scenario.team()
         val root = purchased(team)
         val end = requireNotNull(root.currentPeriod).end
         pg.nextCharge(Charge.DECLINE)
         runBillingRenewalTickService(end)
         runBillingTickService(end + Duration.ofSeconds(1))
+        val pastDue = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        runBillingRenewalTickService(requireNotNull(pastDue.pastDueEndsAt))
         assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
             .isEqualTo(SubscriptionStatus.ENDED)
 
@@ -363,7 +364,7 @@ class SubmitBillingCardServiceIT(
     }
 
     @Test
-    fun `한 번도 안 보낸 갱신 시도의 수단이 사라졌으면 보내지 않고 확정 거절처럼 미납 종료한다`() {
+    fun `한 번도 안 보낸 갱신 시도의 수단이 사라졌으면 보내지 않고 확정 거절처럼 미납 유예로 둔다`() {
         val team = scenario.team()
         val root = purchased(team)
         val end = requireNotNull(root.currentPeriod).end
@@ -378,10 +379,9 @@ class SubmitBillingCardServiceIT(
         assertThat(failed.errorCode).isEqualTo(ChargeAttemptHandler.NO_ACTIVE_METHOD)
         assertThat(failed.firstDispatchedAt).isNull()
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
-        assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.ABANDONED)
-        val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
-        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
-        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
+        assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.OPEN)
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
+            .isEqualTo(SubscriptionStatus.PAST_DUE)
         assertThat(
             productEvents.events.filter {
                 it.workspaceId == team.workspaceId && it.name == ProductEventName.BILLING_PAYMENT_DECLINED
