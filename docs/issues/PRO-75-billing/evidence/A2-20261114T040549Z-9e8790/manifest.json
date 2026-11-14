@@ -1,0 +1,232 @@
+{
+  "runId": "A2-20261114T040549Z-9e8790",
+  "scenario": "A2",
+  "codeSha": "67ca3fe78f90a411e33d783555962e7cc30e4edf",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all"
+  ],
+  "skipBuild": false,
+  "jarSha256": "a1ee8a3b6adae1b953f29d1776e6d8024e5e008e4ab140d93a42c13cfab92450",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=65381 --app.api.base-url=http://localhost:65381 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S --billing.early-charge-lookups=PT1S,PT3S,PT5S",
+  "appStarts": 2,
+  "inputs": {
+    "faults": [
+      {
+        "op": "charge",
+        "mode": "HOLD_AFTER_EFFECT",
+        "barrier": "b1"
+      }
+    ],
+    "kill": "SIGKILL 앱 JVM (PG 응답 대기 중)"
+  },
+  "expected": {
+    "attemptCount": 1,
+    "sameAttemptAcrossRestart": true,
+    "approvals": 1,
+    "chargeHttp": 1,
+    "paidGrants": 1
+  },
+  "actual": {
+    "beforeKill": [
+      {
+        "id": "0S7KN7A773S7B",
+        "orderId": "hm0a1475c40b5543a0821859c63a39e132",
+        "status": "PROCESSING",
+        "claimGeneration": "1",
+        "firstDispatched": "t",
+        "manualReview": "f",
+        "errorCode": ""
+      }
+    ],
+    "afterRestart": [
+      {
+        "id": "0S7KN7A773S7B",
+        "orderId": "hm0a1475c40b5543a0821859c63a39e132",
+        "status": "SUCCEEDED",
+        "claimGeneration": "2",
+        "firstDispatched": "t",
+        "manualReview": "f",
+        "errorCode": ""
+      }
+    ],
+    "attemptStatusSeen": [
+      "SUCCEEDED"
+    ],
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 1,
+        "transactions": 0,
+        "netcancel": 0
+      },
+      "effects": {
+        "billingKeys": 1,
+        "approvals": 1,
+        "cancels": 0
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S7KN7A773S7B",
+          "orderId": "hm0a1475c40b5543a0821859c63a39e132",
+          "status": "SUCCEEDED",
+          "claimGeneration": "2",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "attemptCount",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "재기동 전후 attempt id·orderId 동일",
+      "expected": true,
+      "actual": true,
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "chargeHttp(시도당 1, 재전송 0)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "paidGrants",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 22838,
+  "timeline": [
+    {
+      "tMs": 1024,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 11640,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 11731,
+      "event": "fault_injected",
+      "op": "charge",
+      "mode": "HOLD_AFTER_EFFECT",
+      "times": 1
+    },
+    {
+      "tMs": 12045,
+      "event": "card_submitted",
+      "kind": "approve",
+      "setupStatus": "ISSUED"
+    },
+    {
+      "tMs": 12252,
+      "event": "charge_held_after_effect"
+    },
+    {
+      "tMs": 12295,
+      "event": "app_sigkill",
+      "start": 1
+    },
+    {
+      "tMs": 12360,
+      "event": "barrier_released"
+    },
+    {
+      "tMs": 21959,
+      "event": "app_started",
+      "start": 2
+    },
+    {
+      "tMs": 22051,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 5,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "cardPassword": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "birthDate": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "재기동 뒤 복구는 리스(8s) 만료 뒤 복구 tick 이 조회로만 확정한다(승인을 다시 보내지 않는다)"
+  ]
+}

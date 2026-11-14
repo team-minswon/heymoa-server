@@ -1,0 +1,334 @@
+{
+  "runId": "B1-20261114T040702Z-c6210e",
+  "scenario": "B1",
+  "codeSha": "67ca3fe78f90a411e33d783555962e7cc30e4edf",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all"
+  ],
+  "skipBuild": false,
+  "jarSha256": "a1ee8a3b6adae1b953f29d1776e6d8024e5e008e4ab140d93a42c13cfab92450",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=49192 --app.api.base-url=http://localhost:49192 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S --billing.early-charge-lookups=PT1S,PT3S,PT5S",
+  "appStarts": 1,
+  "inputs": {
+    "concurrency": {
+      "createSameRequestKey": 10,
+      "submitCardSameSetup": 10
+    }
+  },
+  "expected": {
+    "createStatuses": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      201
+    ],
+    "submitStatuses": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200
+    ],
+    "setups": 1,
+    "cycles": 1,
+    "attempts": 1,
+    "approvals": 1,
+    "billingKeys": 1,
+    "issueHttp": 1
+  },
+  "actual": {
+    "createStatuses": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      201
+    ],
+    "submitStatuses": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200
+    ],
+    "submitSetupStatuses": [
+      "ISSUED",
+      "ISSUED",
+      "ISSUED",
+      "ISSUED",
+      "ISSUING",
+      "ISSUING",
+      "ISSUING",
+      "ISSUING",
+      "ISSUING",
+      "ISSUING"
+    ],
+    "sameSetupId": true,
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 0,
+        "transactions": 0,
+        "netcancel": 0
+      },
+      "effects": {
+        "billingKeys": 1,
+        "approvals": 1,
+        "cancels": 0
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S7KNG2GYJS4Z",
+          "orderId": "hm993ad2efe21b473399889556a2025d47",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "createStatuses",
+      "expected": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        201
+      ],
+      "actual": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        201
+      ],
+      "ok": true
+    },
+    {
+      "name": "submitStatuses",
+      "expected": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "actual": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "ok": true
+    },
+    {
+      "name": "setups",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "cycles",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "attempts",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "chargeHttp(시도당 1)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "billingKeys",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "issueHttp(같은 등록의 동시 제출은 발급 한 번)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 14645,
+  "timeline": [
+    {
+      "tMs": 1031,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 10641,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 11007,
+      "event": "creates_done",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        201
+      ]
+    },
+    {
+      "tMs": 11105,
+      "event": "submits_done",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "tMs": 11166,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 5,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "cardPassword": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "birthDate": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "동시성은 HTTP 스레드 10개의 시작선을 맞춘 것뿐이다(서버 잠금 대기는 IT 가 따로 본다)"
+  ]
+}

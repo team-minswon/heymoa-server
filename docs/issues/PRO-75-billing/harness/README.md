@@ -12,7 +12,7 @@ python3 -I docs/issues/PRO-75-billing/harness/harness.py A2 A5 --skip-build   # 
 실행마다 소유하는 것: 전용 `postgres:18.4`·`valkey/valkey:9.1` 컨테이너(빈 포트, 끝나면 `docker rm -f`), fake PG 프로세스(전용 sqlite),
 bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변수, `billing.fake.enabled=true`, 집행 공간 2개, tick·lease 를 짧게).
 시드(사용자 2·워크스페이스 2·공간마다 ADMIN 멤버 2 — 두 번째 공간은 시드만 한다)는 psql 로 넣고 local 비밀값으로 HS256 접근 토큰을 만들어 `access_token` 쿠키로 씁니다.
-승인이 결과 불명이면 앱은 다음 승인 전송을 `recheckAfter(연속 횟수)` 만큼 쉽니다(APP-1600 승인 전송 보류). 하네스는 `--billing.unknown-recheck` 를 초 단위로 줄여 두므로 보류도 그만큼 짧고, 시나리오마다 결과 불명 뒤 보내는 승인이 없거나(A1·A4·R1·G1) 확정 결과 뒤에 옵니다.
+승인이 결과 불명이면 앱은 다음 승인 전송을 `recheckAfter(연속 횟수)` 만큼 쉽니다(APP-1600 승인 전송 보류). 하네스는 `--billing.unknown-recheck` 를 초 단위로 줄여 두므로 보류도 그만큼 짧고(이른 조회 `--billing.early-charge-lookups` 도 같이 줄인다 — 단위 × 3 보다 늦으면 기동이 실패한다, 2026-11-14), 시나리오마다 결과 불명 뒤 보내는 승인이 없거나(A1·A4·R1·G1) 확정 결과 뒤에 옵니다.
 원본 로그·sqlite 는 임시 폴더에만 두고 지웁니다(`--keep-tmp` 로 남길 수 있음). evidence 에는 정제한 요약만 남습니다.
 
 | 시나리오 | 주입 | 기대 |
@@ -31,6 +31,7 @@ bootJar 복사본의 `java -jar`(local 프로필, `local-run.md` 의 환경변�
 | R2 외부 전액 취소 | fake 를 목록 한 쪽 1건(`--list-page-size 1`)으로 다시 띄움 → 구매 → fake `/_admin/external-cancel` 로 우리 서버를 거치지 않은 취소 → 그 주문의 목록 날짜를 어제로 옮김 | 우리 취소 HTTP 0·승인 HTTP 1·취소 효과 1·활성 PAID 지급 0·구독 ENDED/REFUNDED·RECONCILIATION 환불. 어제를 두 쪽(최신순 취소 → 승인)으로 다 읽음, 오늘 날짜 목록 요청 0 |
 | C1 PG 연결 거부 뒤 회복 (APP-1585) | 정상 첫 구매 → fake 프로세스 SIGKILL(포트 닫힘) → 기간을 옮겨 갱신 → 「보내지 못했음」 두 번 관측 → 같은 포트·sqlite 로 fake 재기동 | 갱신 시도가 UNKNOWN 을 거치지 않고 PENDING 으로 되돌아갔다가 같은 시도로 승인: PG 가 받은 갱신 승인 HTTP 1·갱신 승인 효과 1·승인 합계 2·PAID 지급 2, 갱신 회차 `PAID`·시도 1 |
 | W1 첫 구매 깨우기 (2026-11-13) | 실행 tick 간격 `billing.tick.execute-interval=PT60S` 로 첫 구매 | 카드 제출 뒤 10초 안에 SUCCEEDED(정해진 다음 tick 은 기동 60초 뒤) — 시도 1·승인 HTTP 1·승인 효과 1·PAID 지급 1. 기동 → 승인이 55초를 넘기면(정해진 tick 이 보냈을 수 있음) `inconclusive` |
+| N1 첫 구매 망취소 없음 (2026-11-14) | charge `TIMEOUT_BEFORE_EFFECT`(효과 없이 끊음 — fake 는 승인하지 않는다), 이른 조회 1·3·5초·망취소 4초부터·복구 tick 1초 | 조회 세 번(find HTTP 9) 모두 없음 → 셋째 조회 뒤 망취소 HTTP 1 이 없음 → 시도 `FAILED`·`NET_CANCEL_NOT_FOUND`, 미승인 메일 의도 1 → 새 등록으로 다시 사면 승인: 승인 HTTP 2·승인 효과 1·취소 효과 0·구독 ACTIVE |
 
 G1·G2·C1 은 `billing.tick.renew-interval=PT1S` 로 갱신 tick 을 짧게 둡니다. 갱신 때는 앱 시계를 돌리지 않고 DB 를 직접 고칩니다 —
 서울 시간대에서 `billing_subscriptions.current_period_start/end`, 구매 cycle 의 `period_start/end`, 첫 PAID 지급의 `starts_at/ends_at` 을
@@ -401,3 +402,30 @@ R1 이 수동 확인 전에 복구가 확정해 시간 초과(fail)했고 — �
 | `W1-20261113T064920Z-33364a` | pass | 1·1·0·0·0 | 1·0 | 첫 구매 깨우기 |
 
 pass 열넷은 `reachedTarget=true` 이고, 열다섯 실행 모두 로그 비밀값·패턴은 0건입니다.
+
+### 첫 구매 망취소·조회 일정 변경 뒤 열다섯 시나리오 (2026-11-14, APP-1600, `67ca3fe7`)
+
+조회 일정을 첫 전송 기준 이른 조회(기본 45·75·105초) + `unknown-recheck` × 3·6·10 으로 바꾸고 첫 구매 망취소를 더한 `67ca3fe7` 를 빌드부터
+돌렸습니다(작업 트리 깨끗). 이른 조회가 `unknown-recheck` × 3 보다 늦으면 기동이 실패하므로 `COMMON_ARGS` 에 `--billing.early-charge-lookups=PT1S,PT3S,PT5S`,
+R1 에 `PT4S` 를 더했습니다 — R1 의 조회 시각(4s·12s·경계 14s)은 전과 같습니다. N1 을 새로 넣었습니다.
+
+| runId | 판정 | HTTP 요청(발급·승인·조회·취소·거래 목록·망취소) | 금전 효과(승인·취소) | 비고 |
+|---|---|---|---|---|
+| `A1-20261114T040534Z-d8df01` | pass | 1·1·1·0·0·0 | 1·0 | UNKNOWN → 1초 조회로 SUCCEEDED |
+| `A2-20261114T040549Z-9e8790` | pass | 1·1·1·0·0·0 | 1·0 | 승인 중 앱 종료 |
+| `A3-20261114T040612Z-6495d6` | pass | 1·1·1·0·0·0 | 1·0 | 결과 TX 직전 종료 |
+| `A4-20261114T040636Z-4e9270` | pass | 1·1·2·0·0·0 | 1·0 | 자정 경계 |
+| `A5-20261114T040650Z-82b44f` | pass | 1·1·0·1·0·0 | 1·1 | 보상 환불 |
+| `B1-20261114T040702Z-c6210e` | pass | 1·1·0·0·0·0 | 1·0 | 동시 제출 10 |
+| `S1-20261114T040717Z-12b234` | pass | 2·1·0·0·0·0 | 1·0 | 발급 응답 유실 |
+| `S2-20261114T040734Z-f5c763` | pass | 2·1·0·0·0·0 | 1·0 | 거절 카드 뒤 다시 등록 |
+| `R1-20261114T040745Z-7c6598` | pass | 1·1·10·0·54·0 | 1·0 | 대사가 복구를 이어받음. 조회 장애 중이라 「없음」이 아니어서 망취소 0 |
+| `R2-20261114T040816Z-96e169` | pass | 1·1·1·0·14·0 | 1·1 | 외부 전액 취소 |
+| `G1-20261114T040832Z-f9b2a5` | pass | 1·2·1·0·0·0 | 2·0 | 갱신 응답 유실 |
+| `G2-20261114T040852Z-1d3565` | pass | 1·2·0·0·0·0 | 1·0 | 갱신 확정 거절 |
+| `C1-20261114T040910Z-07fdd3` | pass | 1·2·0·0·0·0 | 2·0 | 연결 거부 뒤 회복 |
+| `W1-20261114T040928Z-dc145c` | pass | 1·1·0·0·0·0 | 1·0 | 첫 구매 깨우기 |
+| `N1-20261114T040939Z-87fb09` | pass | 2·2·9·0·0·1 | 1·0 | 조회 세 번 없음 → 망취소 없음 → `FAILED/NET_CANCEL_NOT_FOUND`·미승인 메일 의도 1 → 다시 사서 ACTIVE |
+
+열다섯 모두 `reachedTarget=true` 이고 로그 비밀값·패턴은 0건입니다. N1 은 fake 의 「없음」만 봅니다 — 망취소가 승인을 찾는 경우(취소함·이미 취소)와
+「없음」 뒤 늦은 승인은 `ChargeAttemptHandlerIT`·contract 「첫 구매 망취소」가 맡습니다.

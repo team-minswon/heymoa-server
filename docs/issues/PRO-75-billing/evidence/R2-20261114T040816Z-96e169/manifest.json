@@ -1,0 +1,304 @@
+{
+  "runId": "R2-20261114T040816Z-96e169",
+  "scenario": "R2",
+  "codeSha": "67ca3fe78f90a411e33d783555962e7cc30e4edf",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all"
+  ],
+  "skipBuild": false,
+  "jarSha256": "a1ee8a3b6adae1b953f29d1776e6d8024e5e008e4ab140d93a42c13cfab92450",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=49438 --app.api.base-url=http://localhost:49438 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S --billing.early-charge-lookups=PT1S,PT3S,PT5S --billing.collection.cron=* * * * * * --billing.collection.apply-interval=PT1S",
+  "appStarts": 1,
+  "inputs": {
+    "action": "fake PG /_admin/external-cancel 로 우리 서버를 거치지 않은 전액 취소",
+    "reconciliation": "앱이 스스로 매초 수집(billing.collection.cron=* * * * * *, 어제부터 사흘). 승인·취소 거래의 목록 날짜를 어제로 옮김(/_admin/backdate), fake 목록 한 쪽 1건(--list-page-size 1)"
+  },
+  "expected": {
+    "cancelHttpFromServer": 0,
+    "cancels": 1,
+    "activePaidGrants": 0,
+    "subscription": [
+      "ENDED",
+      "REFUNDED"
+    ],
+    "refunds": [
+      [
+        "RECONCILIATION",
+        "SUCCEEDED"
+      ]
+    ],
+    "yesterdayPages": 2,
+    "todayListed": false
+  },
+  "actual": {
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 1,
+        "transactions": 14,
+        "netcancel": 0,
+        "delete_key": 1
+      },
+      "effects": {
+        "billingKeys": 0,
+        "approvals": 1,
+        "cancels": 1
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "REFUNDED"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S7KNS7SBCD3K",
+          "orderId": "hm449649e7d6484ff2b85aa1f8fba4f0a1",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "REVOKED"
+        }
+      ],
+      "refunds": [
+        {
+          "origin": "RECONCILIATION",
+          "status": "SUCCEEDED",
+          "claimGeneration": "0",
+          "manualReview": "f"
+        }
+      ],
+      "subscription": [
+        {
+          "status": "ENDED",
+          "closedReason": "REFUNDED",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    },
+    "reconciliation": {
+      "staged": [
+        {
+          "remoteStatus": "DONE",
+          "status": "MATCHED",
+          "reason": "",
+          "applyCode": "",
+          "claims": "0"
+        },
+        {
+          "remoteStatus": "CANCELED",
+          "status": "APPLIED",
+          "reason": "UNKNOWN_CANCEL",
+          "applyCode": "EFFECT_APPLIED",
+          "claims": "1"
+        }
+      ],
+      "days": [
+        {
+          "day": "2026-11-11",
+          "read": "t"
+        },
+        {
+          "day": "2026-11-12",
+          "read": "t"
+        },
+        {
+          "day": "2026-11-13",
+          "read": "t"
+        }
+      ]
+    },
+    "twoPageReads": 4,
+    "listedDates": [
+      "20261111",
+      "20261112",
+      "20261113"
+    ]
+  },
+  "checks": [
+    {
+      "name": "cancelHttp(우리 서버가 보낸 취소)",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    },
+    {
+      "name": "chargeHttp(시도당 1)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "cancels",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "activePaidGrants",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    },
+    {
+      "name": "subscription",
+      "expected": [
+        "ENDED",
+        "REFUNDED"
+      ],
+      "actual": [
+        "ENDED",
+        "REFUNDED"
+      ],
+      "ok": true
+    },
+    {
+      "name": "refunds",
+      "expected": [
+        [
+          "RECONCILIATION",
+          "SUCCEEDED"
+        ]
+      ],
+      "actual": [
+        [
+          "RECONCILIATION",
+          "SUCCEEDED"
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "name": "취소 행 적용",
+      "expected": [
+        [
+          "APPLIED",
+          "EFFECT_APPLIED"
+        ]
+      ],
+      "actual": [
+        [
+          "APPLIED",
+          "EFFECT_APPLIED"
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "name": "어제를 두 쪽으로 다 읽음",
+      "expected": true,
+      "actual": true,
+      "ok": true
+    },
+    {
+      "name": "오늘 목록 요청 0",
+      "expected": false,
+      "actual": false,
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 15633,
+  "timeline": [
+    {
+      "tMs": 1062,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 1066,
+      "event": "fake_pg_stopped"
+    },
+    {
+      "tMs": 1276,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 11083,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 11481,
+      "event": "card_submitted",
+      "kind": "approve",
+      "setupStatus": "ISSUED"
+    },
+    {
+      "tMs": 11549,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    },
+    {
+      "tMs": 11627,
+      "event": "external_cancel"
+    },
+    {
+      "tMs": 11628,
+      "event": "transactions_backdated",
+      "day": "2026-11-13"
+    },
+    {
+      "tMs": 13105,
+      "event": "subscription_ended"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 4,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "cardPassword": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "birthDate": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "외부 취소는 fake 관리 경로가 만든다(실제 PG 상점 화면 취소를 증명하지 않는다)",
+    "하루를 기다리지 않으려고 목록 거래의 날짜만 어제로 옮겼다(결제일자는 오늘 그대로)"
+  ]
+}
