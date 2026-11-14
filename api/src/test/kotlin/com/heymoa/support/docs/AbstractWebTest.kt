@@ -186,6 +186,7 @@ import com.heymoa.transcription.application.GetTranscriptionSessionService
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.user.application.ChangeUserLanguageService
 import com.heymoa.user.application.GetCurrentUserInfoService
+import com.heymoa.user.application.OperatorAccessHandler
 import com.heymoa.user.application.RecordConsentService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationByTokenService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationService
@@ -449,6 +450,8 @@ import tools.jackson.databind.ObjectMapper
         RecordMeetingAnalysisRejectionHandler::class,
         // 컨텍스트 종료 때 드레인 리스너가 불린다
         EventStreamRegistry::class,
+        // 운영자 경로 인터셉터. 운영자 경로를 문서화하는 검사가 true 로 stub 한다(relaxed 기본값 false = 운영자 아님)
+        OperatorAccessHandler::class,
     ],
     relaxed = true,
 )

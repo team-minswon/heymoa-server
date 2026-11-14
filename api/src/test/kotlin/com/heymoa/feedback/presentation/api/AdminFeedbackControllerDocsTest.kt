@@ -15,6 +15,7 @@ import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
+import com.heymoa.user.application.OperatorAccessHandler
 import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.Test
@@ -32,6 +33,8 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 class AdminFeedbackControllerDocsTest : AbstractDocsTest() {
     @Autowired private lateinit var registerAnswer: RegisterFeedbackAnswerService
 
+    @Autowired private lateinit var operators: OperatorAccessHandler
+
     private fun answered() = Feedback.restore(
         FEEDBACK_ID,
         DocsFixtures.MEMBER_ID,
@@ -46,6 +49,7 @@ class AdminFeedbackControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `운영자가 문의 답변을 등록한다`() {
+        every { operators.isOperator(DocsFixtures.MEMBER_ID) } returns true
         every { registerAnswer(DocsFixtures.MEMBER_ID, FEEDBACK_ID, ANSWER, false) } returns
             RegisterFeedbackAnswerService.Result(answered(), notified = true)
 
@@ -64,7 +68,8 @@ class AdminFeedbackControllerDocsTest : AbstractDocsTest() {
                             "운영자가 문의에 답변을 등록한다. 다시 부르면 답변을 고치고 답변 시각을 새로 적는다. " +
                                 "처음 등록하면 사용자에게 알리고(인앱 알림·메일, 각각 사용자 알림 설정을 따른다), " +
                                 "고칠 때는 renotify 가 true 일 때만 다시 알린다. " +
-                                "로그인 사용자의 이메일이 운영자 목록에 없으면 문의가 없을 때와 같은 404 다.",
+                                "로그인 사용자의 이메일이 운영자 목록(operator.emails)에 없으면 본문 검증보다 먼저 " +
+                                "이 서버에 없는 경로와 같은 404(NOT_FOUND)다.",
                         )
                         .requestSchema(Schema("RegisterFeedbackAnswerRequest"))
                         .responseSchema(Schema("FeedbackAnswerResponse")),
@@ -98,7 +103,8 @@ class AdminFeedbackControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `운영자가 아니거나 문의가 없으면 404 다`() {
+    fun `문의가 없으면 404 다`() {
+        every { operators.isOperator(DocsFixtures.MEMBER_ID) } returns true
         every { registerAnswer(any(), any(), any(), any()) } throws FeedbackNotFoundException()
 
         mockMvc.perform(
@@ -113,6 +119,7 @@ class AdminFeedbackControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `빈 답변이면 서비스를 부르지 않고 잘못된 요청이다`() {
+        every { operators.isOperator(DocsFixtures.MEMBER_ID) } returns true
         mockMvc.perform(
             put("/v1/admin/feedbacks/{feedbackId}/answer", FEEDBACK_ID)
                 .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
