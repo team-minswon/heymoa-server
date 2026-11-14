@@ -60,7 +60,6 @@ class MeetingAnalysisAcceptanceTest(private val 분석: AnalysisSteps, private v
             .body("$항목.assignee.id", equalTo(회의.userId))
             .body("$항목.due", equalTo("2026-10-09"))
             .extract()
-        분석.회의_관계를_조회한다(회의).body("data.relations.label", contains("뒷받침"))
         var 선택한검토본 = 검토본
         for (원본명제 in listOf(할일, 결정)) {
             val 선택항목 = "data.items.find { it.originalProposalRef.proposalId == '${원본명제.proposalId}' }"

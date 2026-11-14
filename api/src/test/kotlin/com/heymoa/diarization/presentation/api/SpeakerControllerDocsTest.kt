@@ -4,7 +4,6 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.diarization.application.AssignNoteSpeakerService
-import com.heymoa.diarization.application.AssignNoteSpeakersService
 import com.heymoa.diarization.application.AssignSegmentSpeakerService
 import com.heymoa.diarization.application.dto.SegmentSpeaker
 import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
@@ -42,9 +41,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
     private lateinit var assignNoteSpeakerService: AssignNoteSpeakerService
 
     @Autowired
-    private lateinit var assignNoteSpeakersService: AssignNoteSpeakersService
-
-    @Autowired
     private lateinit var assignSegmentSpeakerService: AssignSegmentSpeakerService
 
     /**
@@ -72,57 +68,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 0) { assignSegmentSpeakerService(any(), any(), any(), any(), any(), any()) }
-    }
-
-    /**
-     * 화자를 한 명씩 지정하면 요청이 화자 수만큼 나가고, **중간에 실패하면 절반만 붙은 상태**가
-     * 남는다. 한 트랜잭션으로 묶으면 전부 붙거나 아무것도 안 붙는다.
-     */
-    @Test
-    @WithMockMember
-    fun `화자 여럿을 한 번에 연결한다`() {
-        every { assignNoteSpeakersService(any(), any(), any()) } returns diarization()
-
-        mockMvc.perform(
-            put("/v1/notes/{noteId}/speakers", DocsFixtures.NOTE_ID)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    """{"assignments":[{"label":"$LABEL","participantId":"${DocsFixtures.PARTICIPANT_ID}"}]}""",
-                ),
-        )
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.speakers[0].assignedParticipantId").value(DocsFixtures.PARTICIPANT_ID))
-            .andDo(
-                document(
-                    identifier = "assignNoteSpeakers_Success",
-                    resourceDetails = resourceDetails()
-                        .tag("Transcription")
-                        .summary("화자 여럿을 한 번에 연결")
-                        .description(
-                            "본문에 실린 라벨만 바꾸는 멱등 벌크다. 여기 없는 라벨의 지정은 그대로 남는다 - " +
-                                "전체 교체로 읽으면 「참석자 중에 없다」 확정을 지우게 되는데 그것을 되돌릴 API 가 없다. " +
-                                "라벨 하나의 규칙은 단건 경로와 같고, 같은 본문을 두 번 보내면 결과가 같다.",
-                        )
-                        .requestSchema(Schema("AssignSpeakersRequest"))
-                        .responseSchema(Schema("SpeakerListResponse")),
-                    snippets = arrayOf(
-                        pathParameters(noteIdParameter()),
-                        requestFields(
-                            fieldWithPath("assignments")
-                                .description("라벨별 지정. 비어 있을 수 없고 같은 라벨을 두 번 보낼 수 없다")
-                                .docsField(JsonFieldType.ARRAY),
-                            fieldWithPath("assignments[].label")
-                                .description("정규화된 화자 라벨")
-                                .docsField(JsonFieldType.STRING, example = LABEL, pattern = "^[A-Z0-9]{1,8}$"),
-                            *targetFields("assignments[].").toTypedArray(),
-                        ),
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(*speakerFields().toTypedArray())
-                                .toTypedArray(),
-                        ),
-                    ),
-                ),
-            )
     }
 
     @Test

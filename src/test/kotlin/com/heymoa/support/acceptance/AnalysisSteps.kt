@@ -130,11 +130,6 @@ class AnalysisSteps(
             .patch("/v1/notes/${f.noteId}/meeting-review/items/$항목ID")
             .then()
 
-    fun 회의_관계를_조회한다(f: MemberWithNote): ValidatableResponse = auth.로그인한(f.user)
-        .get("/v1/notes/${f.noteId}/relations")
-        .then()
-        .statusCode(200)
-
     fun 항목을_프로젝트에_추가한다(f: MemberWithNote, 항목ID: String, 검토본판: Long, 항목판: Long): ValidatableResponse = auth.로그인한(f.user)
         .contentType(ContentType.JSON)
         .body(mapOf("expectedReviewVersion" to 검토본판, "expectedItemRevision" to 항목판, "projectSelected" to true))

@@ -169,7 +169,6 @@ import com.heymoa.project.application.UpdateProjectTaskService
 import com.heymoa.project.infra.ai.NoteDeletionReconnectionJsonCodec
 import com.heymoa.proposal.application.AppendRelationEventsService
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
-import com.heymoa.proposal.application.GetNoteRelationsService
 import com.heymoa.proposal.application.GetProposalChangesService
 import com.heymoa.proposal.application.GetProposalRevisionsService
 import com.heymoa.proposal.application.GetProposalsService
@@ -182,7 +181,6 @@ import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.shared.infra.IntegrationProperties
 import com.heymoa.shared.infra.UserEventStreamProperties
 import com.heymoa.transcription.application.GetNoteTranscriptService
-import com.heymoa.transcription.application.GetTranscriptSegmentsAfterService
 import com.heymoa.transcription.application.GetTranscriptionSessionService
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.user.application.ChangeUserLanguageService
@@ -352,7 +350,6 @@ import tools.jackson.databind.ObjectMapper
         GetMeetingReviewService::class,
         GetMeetingReviewSummaryService::class,
         GetRecordingUsageService::class,
-        GetNoteRelationsService::class,
         GetNoteService::class,
         GetNoteTidyStatusService::class,
         GetNoteTranscriptService::class,
@@ -390,7 +387,6 @@ import tools.jackson.databind.ObjectMapper
         GetToolConnectionsService::class,
         GetTranscriptAnalysisRunService::class,
         GetTranscriptAnalysisSnapshotService::class,
-        GetTranscriptSegmentsAfterService::class,
         GetTranscriptionSessionService::class,
         GetWorkspaceAgentDelegationsService::class,
         GetWorkspaceGuestsService::class,
