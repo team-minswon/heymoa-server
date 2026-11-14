@@ -134,7 +134,7 @@
         },
         {
           "name": "BILLING_ENFORCED_WORKSPACE_IDS",
-          "value": "0R1Q3TMN6P4QY"
+          "value": "*"
         }
       ],
       "mountPoints": [],
