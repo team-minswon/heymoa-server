@@ -20,6 +20,8 @@ import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
+import com.heymoa.billing.application.NetCancelRequest
+import com.heymoa.billing.application.NetCancelResult
 import com.heymoa.billing.application.ProviderUnknownReason
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.ProviderScope
@@ -220,9 +222,9 @@ class FakePgBillingProvider(
         when {
             http.status == 404 && http.code == NOT_FOUND_PAYMENT -> ChargeLookupResult.NotFound
 
-            // 승인된 뒤 취소돼도 승인 사실은 그대로다. 취소는 findCancel 의 몫이다
+            // 승인된 뒤 취소돼도 승인 사실은 그대로다. 취소 사실은 findCancel 의 몫이고, 전액 취소는 표시만 한다
             http.status == 200 && json.text("orderId") == orderId && json.text("status") in APPROVED_STATUSES ->
-                approved(json)
+                approved(json)?.copy(canceled = json.text("status") == "CANCELED")
 
             else -> null
         }
@@ -252,6 +254,31 @@ class FakePgBillingProvider(
                 http.status == 409 && http.code == CANCEL_UNAVAILABLE ->
                     findCancel(FindCancelRequest(request.scope, request.orderId, request.approvedAt, request.amountKrw))
                         as? CancelCompleted
+
+                else -> null
+            }
+        }
+    }
+
+    /** 망취소(나이스페이 `/v1/payments/netcancel` 자리). 주문번호만 보낸다 — 승인돼 있으면 취소 200, 이미 취소 409, 없으면 404. */
+    override fun netCancel(request: NetCancelRequest): NetCancelResult = if (foreign("netCancel", request.scope)) {
+        NetCancelResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+    } else {
+        exec<NetCancelResult>(
+            "netCancel",
+            request.orderId,
+            HttpMethod.POST,
+            "/v1/payments/netcancel",
+            mapOf("orderId" to request.orderId),
+            NetCancelResult::Unknown,
+        ) { http ->
+            when {
+                http.status == 200 && http.json.text("orderId") == request.orderId &&
+                    http.json.text("status") == "CANCELED" -> NetCancelResult.Canceled
+
+                http.status == 409 && http.code == ALREADY_CANCELED -> NetCancelResult.AlreadyCanceled
+
+                http.status == 404 && http.code == NOT_FOUND_PAYMENT -> NetCancelResult.NotFound
 
                 else -> null
             }
@@ -414,6 +441,7 @@ class FakePgBillingProvider(
         const val CARD_REJECTED = "REJECT_CARD_PAYMENT"
         const val NOT_FOUND_PAYMENT = "NOT_FOUND_PAYMENT"
         const val CANCEL_UNAVAILABLE = "CANCEL_UNAVAILABLE"
+        const val ALREADY_CANCELED = "ALREADY_CANCELED_PAYMENT"
 
         const val NOT_FOUND_BILLING_KEY = "NOT_FOUND_BILLING_KEY"
 

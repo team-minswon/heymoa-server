@@ -29,7 +29,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 # 시험 카드번호(Luhn 이 맞다). reject 는 발급 자체가 거절된다(빌링키가 생기지 않는다). 나머지는 그 키의 승인 결과다
 TEST_CARDS = {'4000000000000002': 'reject', '4000000000000069': 'decline', '4000000000000077': 'noresponse'}
-OPS = {'issue', 'charge', 'cancel', 'find', 'transactions'}
+OPS = {'issue', 'charge', 'cancel', 'find', 'transactions', 'netcancel'}
 MODES = {'DROP_RESPONSE_AFTER_EFFECT', 'FAIL_BEFORE_EFFECT_500', 'TIMEOUT_BEFORE_EFFECT',
          'DELAY_AFTER_EFFECT', 'HOLD_AFTER_EFFECT'}
 HOLD_TIMEOUT_SECONDS = 60
@@ -281,6 +281,20 @@ def op_cancel(c, m, ctx, body, now, pg):
     return do_cancel(c, m, p['payment_key'], body.get('cancelReason') or 'cancel', now)
 
 
+def op_netcancel(c, m, ctx, body, now, pg):
+    """망취소(나이스페이 POST /v1/payments/netcancel 자리, APP-1600). 주문번호만 받는다(날짜 없음).
+    승인돼 있으면 전액 취소해 200(status CANCELED), 이미 취소면 409 ALREADY_CANCELED_PAYMENT, 승인된 적 없으면(거절·없는 주문) 404."""
+    order_id = ctx.get('orderId')
+    if not isinstance(order_id, str) or not order_id:
+        return err(400, 'INVALID_REQUEST', 'orderId 가 필요합니다.')
+    p = c.execute('SELECT * FROM payments WHERE merchant_id=? AND order_id=?', (m, order_id)).fetchone()
+    if not p:
+        return err(404, 'NOT_FOUND_PAYMENT', '결제를 찾을 수 없습니다.')
+    if p['status'] == 'CANCELED':
+        return err(409, 'ALREADY_CANCELED_PAYMENT', '이미 취소된 결제입니다.')
+    return do_cancel(c, m, p['payment_key'], 'netcancel', now)
+
+
 def op_transactions(c, m, ctx, body, now, pg):
     """한 날짜(KST, YYYYMMDD)의 거래(승인·취소 각각 한 건)를 최신순으로 한 페이지. 다음 페이지는 lastKey 뒤부터이고 hasMore 가 끝을 알린다.
     대사 시험용 모양이다(나이스페이 신 API 에는 거래 목록 조회가 없다). 경로·필드 이름은 이 fake 의 것이다."""
@@ -308,6 +322,7 @@ ROUTES = [
     ('DELETE', re.compile(r'^/v1/billing/([^/]+)$'), 'delete_key', op_delete_key),
     ('GET', re.compile(r'^/v1/payments/orders/([^/]+)$'), 'find', op_find),
     ('POST', re.compile(r'^/v1/payments/orders/([^/]+)/cancel$'), 'cancel', op_cancel),
+    ('POST', re.compile(r'^/v1/payments/netcancel$'), 'netcancel', op_netcancel),
     ('GET', re.compile(r'^/v1/transactions$'), 'transactions', op_transactions),
 ]
 
@@ -401,7 +416,7 @@ class Handler(BaseHTTPRequestHandler):
         # 멱등키를 받지 않는다(헤더가 와도 무시한다)
         ctx = {'query': query}
         g = unquote(mt.group(1)) if mt.groups() else None
-        if op == 'issue':
+        if op in ('issue', 'netcancel'):
             ctx['orderId'] = body.get('orderId')
         elif op == 'charge':
             ctx.update(billingKey=g, orderId=body.get('orderId'))
@@ -517,7 +532,7 @@ class Handler(BaseHTTPRequestHandler):
         pg = self.pg
         mw, ma = ('merchant_id=?', [mid]) if mid else ('1=1', [])
         ow, oa = ('AND order_id=?', [order_id]) if order_id else ('', [])
-        http = {op: 0 for op in ('issue', 'charge', 'cancel', 'find', 'transactions')}
+        http = {op: 0 for op in ('issue', 'charge', 'cancel', 'find', 'transactions', 'netcancel')}
         for r in pg.q('SELECT op, COUNT(*) FROM http_log WHERE %s %s GROUP BY op' % (mw, ow), ma + oa):
             http[r[0]] = r[1]
         count = lambda t, st: pg.q('SELECT COUNT(*) FROM transactions WHERE %s %s AND status=?' % (mw, ow), ma + oa + [st])[0][0]

@@ -20,6 +20,8 @@ import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
+import com.heymoa.billing.application.NetCancelRequest
+import com.heymoa.billing.application.NetCancelResult
 import com.heymoa.billing.application.ProviderUnknownReason
 import com.heymoa.billing.domain.BillingAnchor
 import com.heymoa.billing.domain.MaskedCard
@@ -51,8 +53,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * 메모리 장부가 **요청 수**와 **승인·취소 효과 수**를 따로 센다. 효과는 (orderId, 금액) 으로 묶는다. 보낸 요청은 [sentCharges]·[sentFinds]·
  * [sentCancels] 에 그대로 남는다.
  * 결과는 주문별 스크립트다: 주문이 처음 올 때 [nextCharge] 대기열의 앞을 꺼내 그 주문에 묶는다(비면 승인). 조회는 묶인 결과를 따른다.
- * 「승인은 있지만 조회에 아직 안 보인다」는 장부를 지우지 않고 [lookupVisible] 로 만든다. 취소는 어댑터 계약대로 「이미 취소」를 조회로
- * 확정한다(보이면 완료, 아니면 불명). 실제 PG 의 계약을 증명하지 않는다.
+ * 「승인은 있지만 조회에 아직 안 보인다」는 장부를 지우지 않고 [lookupVisible] 로 만든다. 취소된 승인은 조회에 늘 보이고 취소 표시가 붙는다
+ * (나이스페이 `cancelled`). 취소는 어댑터 계약대로 「이미 취소」를 조회로 확정한다(보이면 완료, 아니면 불명). 망취소는 장부대로 답한다 —
+ * 승인이 있으면 취소 효과를 남기고 취소, 이미 취소면 이미 취소, 없으면 없음이다. [netCancelAnswer] 는 효과는 장부대로 두고 답만 바꾼다.
+ * 실제 PG 의 계약을 증명하지 않는다.
  *
  * 빌키 발급·승인·조회는 **트랜잭션 밖에서만** 불려야 한다. 안에서 불리면 예외를 던지고 [verifyNoCallInTransaction] 이 실패한다 — tick 이
  * 실패를 삼켜 로그로만 남기므로 예외만으로는 시험이 빨개지지 않는다.
@@ -168,6 +172,14 @@ class ScriptedBillingProvider : BillingProviderPort {
     @Volatile
     var lookupFails = false
 
+    /** 망취소 요청 수와 보낸 요청. */
+    val netCancelRequests = AtomicInteger()
+    val sentNetCancels = ConcurrentLinkedQueue<NetCancelRequest>()
+
+    /** null 이 아니면 망취소의 답을 이것으로 바꾼다(효과는 장부대로). 망취소 응답을 잃은 것(Unknown)을 시험이 만든다. */
+    @Volatile
+    var netCancelAnswer: NetCancelResult? = null
+
     /** 조회가 불릴 때마다 돈다. 조회하는 사이 다른 작업자가 끼어드는 것을 시험이 만든다. */
     @Volatile
     var onFindCharge: () -> Unit = {}
@@ -251,6 +263,9 @@ class ScriptedBillingProvider : BillingProviderPort {
         cancelLookupVisible = true
         nextCancels.clear()
         cancelByOrder.clear()
+        netCancelRequests.set(0)
+        sentNetCancels.clear()
+        netCancelAnswer = null
         deleteRequests.set(0)
         deletedBillingKeys.clear()
         deleteUnknown = false
@@ -330,11 +345,12 @@ class ScriptedBillingProvider : BillingProviderPort {
         if (lookupFails) return ChargeUnknown(ProviderUnknownReason.SERVER_ERROR)
         // 실제 어댑터처럼 주문번호 + 결제일자로 찾는다. 응답을 못 받은 승인의 날짜를 모르니 전송 날짜·다음 날·전날을 본다(자정 경계)
         val sentOn = payDateOf(request.dispatchedAt)
-        if (lookupVisible) {
+        val canceled = cancels.keys.any { it.orderId == request.orderId }
+        if (lookupVisible || canceled) {
             approvals.entries.firstOrNull {
                 it.key.orderId == request.orderId &&
                     payDateOf(it.value.approvedAt) in setOf(sentOn, sentOn.plusDays(1), sentOn.minusDays(1))
-            }?.let { return it.value }
+            }?.let { return it.value.copy(canceled = canceled) }
         }
         return if (chargeByOrder[request.orderId] in setOf(Charge.DECLINE, Charge.UNKNOWN_THEN_DECLINED)) {
             ChargeDeclined("REJECT_CARD_PAYMENT")
@@ -391,6 +407,33 @@ class ScriptedBillingProvider : BillingProviderPort {
         // 실제 어댑터처럼 금액이 기대와 다른 취소는 완료로 확정하지 않는다
         if (found.key.amountKrw != request.amountKrw) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         return found.value
+    }
+
+    override fun netCancel(request: NetCancelRequest): NetCancelResult {
+        outsideTransaction("netCancel")
+        if (foreign(
+                "netCancel",
+                request.scope,
+            )
+        ) {
+            return NetCancelResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        }
+        netCancelRequests.incrementAndGet()
+        sentNetCancels += request
+        val approval = approvals.keys.firstOrNull { it.orderId == request.orderId }
+        val natural = when {
+            approval == null -> NetCancelResult.NotFound
+
+            cancels.keys.any { it.orderId == request.orderId } -> NetCancelResult.AlreadyCanceled
+
+            else -> {
+                cancels.computeIfAbsent(CancelEffect(approval.orderId, approval.amountKrw)) {
+                    CancelCompleted("tx-" + UUID.randomUUID(), clock.instant())
+                }
+                NetCancelResult.Canceled
+            }
+        }
+        return netCancelAnswer ?: natural
     }
 
     /** 빌링키 삭제 요청 수와 지운 키. [deleteUnknown] 이면 지우지 않고 Unknown 이다. */

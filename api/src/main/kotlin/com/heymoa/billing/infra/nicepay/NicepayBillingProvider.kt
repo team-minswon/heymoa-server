@@ -19,6 +19,8 @@ import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
+import com.heymoa.billing.application.NetCancelRequest
+import com.heymoa.billing.application.NetCancelResult
 import com.heymoa.billing.application.ProviderUnknownReason
 import com.heymoa.billing.application.TransactionDayResult
 import com.heymoa.billing.domain.MaskedCard
@@ -71,6 +73,7 @@ import java.util.UUID
  * | 승인 조회 | `GET /v1/payments/find/{orderId}?orderDate=YYYYMMDD` (주문일자 필수, KST) |
  * | 전액 취소 | `POST /v1/payments/{tid}/cancel` (`reason`·`orderId`, `cancelAmt` 생략 = 전액). tid 는 주문번호 조회로 얻는다 |
  * | 빌키 삭제 | `POST /v1/subscribe/{bid}/expire` (`orderId`) |
+ * | 망취소 | `POST /v1/payments/netcancel` (`orderId` 만. 샌드박스는 `ediDate`·`signData` 없이 받았다, 2026-11-13) |
  * | 거래 목록 | `GET /v1/transactions?date=YYYYMMDD&limit=500[&startingSequence=N]` — **신 API 문서에 없다**. [NicepayTransactionLister] 가 켜졌을 때만 부른다 |
  *
  * **가르기**: `resultCode=0000` 이고 응답이 요청과 맞을 때만 성공. 카드사가 거절했다는 것이 분명한 코드([CARD_DECLINES])와, 승인에서
@@ -232,8 +235,10 @@ class NicepayBillingProvider(
                     }
                     if (!it.success || !it.orderIdIs(request.orderId)) return@classify null
                     when (it.json.field("status")) {
-                        // 승인된 뒤 취소돼도 승인 사실은 그대로다. 취소는 findCancel 의 몫이다
-                        "paid", "cancelled", "partialCancelled" -> approved(it.json)
+                        // 승인된 뒤 취소돼도 승인 사실은 그대로다. 취소 사실은 findCancel 의 몫이고, 전액 취소는 표시만 한다
+                        "paid", "partialCancelled" -> approved(it.json)
+
+                        "cancelled" -> approved(it.json)?.copy(canceled = true)
 
                         "failed" -> ChargeDeclined(PAYMENT_FAILED)
 
@@ -279,6 +284,24 @@ class NicepayBillingProvider(
 
             is Found -> canceled(found.json, request.amountKrw)
                 ?: if (found.json.field("status") == "paid") CancelLookupResult.NotFound else CancelUnknown(UNREADABLE)
+        }
+    }
+
+    /**
+     * 망취소. 샌드박스에서 본 답(2026-11-13·14): 승인된 주문은 200 `0000` + `status=cancelled`, 같은 주문을 또 보내면 200 [ALREADY_CANCELED],
+     * 승인된 적 없거나 실패한 주문은 404 [ORDER_NOT_FOUND]. 그 밖(시간 초과·5xx·`2020` 유효 시간 초과·해석 불가)은 결과 불명이다.
+     */
+    override fun netCancel(request: NetCancelRequest): NetCancelResult {
+        if (foreign("netCancel", request.scope)) return NetCancelResult.Unknown(UNREADABLE)
+        val outcome = send(HttpMethod.POST, "/v1/payments/netcancel", mapOf("orderId" to request.orderId))
+        return classify<NetCancelResult>("netCancel", request.orderId, outcome, NetCancelResult::Unknown) {
+            val sameOrder = it.json.field("orderId").let { orderId -> orderId == null || orderId == request.orderId }
+            when {
+                it.success && sameOrder && it.json.field("status") == "cancelled" -> NetCancelResult.Canceled
+                it.status == OK && it.resultCode == ALREADY_CANCELED -> NetCancelResult.AlreadyCanceled
+                it.status == NOT_FOUND && it.resultCode == ORDER_NOT_FOUND -> NetCancelResult.NotFound
+                else -> null
+            }
         }
     }
 
@@ -524,6 +547,9 @@ class NicepayBillingProvider(
         const val SERVER_ERROR = 500
         const val SUCCESS = "0000"
         const val KEY_GONE = "A126"
+
+        /** 망취소의 「이미 취소된 거래」(2026-11-13 샌드박스: 같은 주문을 두 번째로 망취소하면 200 + 이 코드). */
+        const val ALREADY_CANCELED = "2015"
         const val PAYMENT_FAILED = "PAYMENT_FAILED"
         const val NO_RESULT = "9999"
         const val NO_PROGRESS = "NO_PROGRESS"

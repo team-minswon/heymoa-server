@@ -60,6 +60,13 @@ interface BillingProviderPort {
      * 부르는 쪽이 나중에 다시 부른다 — 지우기는 멱등이라 다시 보내도 효과가 겹치지 않는다.
      */
     fun deleteBillingKey(request: DeleteBillingKeyRequest): DeleteBillingKeyResult
+
+    /**
+     * 망취소(APP-1600). 응답을 잃은 승인을 주문번호로 취소한다 — 지금 승인된 것이 있으면 취소하고, 없으면 「없다」고 답한다. 부르는 쪽은 첫 구매의
+     * 조회가 못 찾음일 때만 부르고, [NetCancelResult.Canceled]·[NetCancelResult.AlreadyCanceled] 를 결론으로 쓰지 않고 다시 조회한다.
+     * 망취소가 없는 PG 는 null 이다(부르는 쪽이 이 단계를 건너뛴다).
+     */
+    fun netCancel(request: NetCancelRequest): NetCancelResult? = null
 }
 
 /** [orderId] 는 발급 요청의 상점 거래 번호다(등록 id). [card] 의 `toString` 은 가린다. */
@@ -126,6 +133,8 @@ data class ChargeApproved(
     val approvedAt: Instant,
     val amountKrw: Long,
     val receiptUrl: String? = null,
+    /** PG 에서 이미 전액 취소된 승인이다(조회 결과에만 있다). 첫 구매는 이 승인으로 권한을 주지 않는다. */
+    val canceled: Boolean = false,
 ) : ChargeResult,
     ChargeLookupResult
 
@@ -170,4 +179,19 @@ sealed interface DeleteBillingKeyResult {
     data object Deleted : DeleteBillingKeyResult
 
     data class Unknown(val reason: ProviderUnknownReason) : DeleteBillingKeyResult
+}
+
+data class NetCancelRequest(val scope: ProviderScope, val orderId: String)
+
+sealed interface NetCancelResult {
+    /** 승인된 것이 있어 지금 취소했다. 조회가 놓친 승인이 있었다는 뜻이다. */
+    data object Canceled : NetCancelResult
+
+    /** 이미 취소된 주문이다. */
+    data object AlreadyCanceled : NetCancelResult
+
+    /** 지금 승인된 것이 없다(나이스페이 404 `U107`). 뒤의 승인을 막지는 않는다. */
+    data object NotFound : NetCancelResult
+
+    data class Unknown(val reason: ProviderUnknownReason) : NetCancelResult
 }

@@ -17,6 +17,8 @@ import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
+import com.heymoa.billing.application.NetCancelRequest
+import com.heymoa.billing.application.NetCancelResult
 import com.heymoa.billing.application.ProviderUnknownReason
 import com.heymoa.billing.domain.CardCredentials
 import com.heymoa.billing.domain.MaskedCard
@@ -207,9 +209,27 @@ class FakePgBillingProviderIT {
         server.enqueue(json(200, PAYMENT_DONE))
         server.enqueue(json(200, PAYMENT_DONE.replace("DONE", "CANCELED")))
 
-        assertThat(provider.findCharge(find())).isInstanceOf(ChargeApproved::class.java)
-        assertThat(provider.findCharge(find())).isInstanceOf(ChargeApproved::class.java)
+        assertThat((provider.findCharge(find()) as ChargeApproved).canceled).isFalse()
+        assertThat((provider.findCharge(find()) as ChargeApproved).canceled).isTrue()
         assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `망취소는 주문번호만 보내고 취소·이미 취소·없음을 가르며 그 밖은 결과 불명이다`() {
+        server.enqueue(json(200, PAYMENT_DONE.replace("DONE", "CANCELED").replace("\"cancels\":[]", CANCELS)))
+        server.enqueue(json(409, """{"code":"ALREADY_CANCELED_PAYMENT"}"""))
+        server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
+        server.enqueue(json(500, """{"code":"FAKE_PG_FAULT"}"""))
+        val request = NetCancelRequest(scope, "order-1")
+
+        assertThat(provider.netCancel(request)).isEqualTo(NetCancelResult.Canceled)
+        assertThat(provider.netCancel(request)).isEqualTo(NetCancelResult.AlreadyCanceled)
+        assertThat(provider.netCancel(request)).isEqualTo(NetCancelResult.NotFound)
+        assertThat(provider.netCancel(request)).isEqualTo(NetCancelResult.Unknown(ProviderUnknownReason.SERVER_ERROR))
+        val sent = server.takeRequest()
+        assertThat(sent.method).isEqualTo("POST")
+        assertThat(sent.path).isEqualTo("/v1/payments/netcancel")
+        assertThat(sent.body.readUtf8()).isEqualTo("""{"orderId":"order-1"}""")
     }
 
     @Test

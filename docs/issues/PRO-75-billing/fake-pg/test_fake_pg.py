@@ -310,6 +310,52 @@ class PgTest(Base):
         self.assertEqual(self.srv.call('GET', '/v1/transactions?date=%s&lastKey=%s' % (today, page['lastKey']), sk=SK_A)[0], 500)
         self.assertEqual(len(self.pages(today)[0]), 3)
 
+    def netcancel(self, order, sk=SK_A):
+        return self.srv.call('POST', '/v1/payments/netcancel', {'orderId': order}, sk=sk)
+
+    def test_16_netcancel_cancels_approved_then_already_canceled(self):
+        bk, order = self.card(), 'o-' + uid()
+        st, pay = self.charge(bk, order)
+        self.assertEqual(st, 200)
+        # 날짜 없이 주문번호만으로 찾아 전액 취소한다
+        st, c = self.netcancel(order)
+        self.assertEqual((st, c['status'], c['orderId'], len(c['cancels'])), (200, 'CANCELED', order, 1))
+        st, again = self.netcancel(order)
+        self.assertEqual((st, again['code']), (409, 'ALREADY_CANCELED_PAYMENT'))
+        # 망취소 뒤 조회는 취소된 승인을 보이고, 일반 취소는 나이스페이처럼 거절이라 어댑터가 조회로 확정한다
+        day = kst_date(pay['approvedAt'])
+        st, found = self.find(order, day)
+        self.assertEqual((st, found['status'], found['cancels'][0]['cancelAmount']), (200, 'CANCELED', 1000))
+        self.assertEqual(self.cancel(order, day)[1]['code'], 'CANCEL_UNAVAILABLE')
+        led = self.ledger()
+        self.assertEqual((led['effects']['approvals'], led['effects']['cancels'], led['httpRequests']['netcancel']),
+                         (1, 1, 2))
+
+    def test_17_netcancel_not_found_for_declined_or_unknown_order(self):
+        bk = self.card('decline')
+        order = 'o-' + uid()
+        self.assertEqual(self.charge(bk, order)[0], 403)
+        for o in (order, 'nope'):
+            st, b = self.netcancel(o)
+            self.assertEqual((st, b['code']), (404, 'NOT_FOUND_PAYMENT'))
+        # 응답 없이 효과도 없던 승인도 없음이고, 없음 뒤의 승인은 막지 않는다
+        bk2, lost = self.card(), 'o-' + uid()
+        self.fault(op='charge', match={'orderId': lost}, mode='TIMEOUT_BEFORE_EFFECT')
+        with self.assertRaises(OSError):
+            self.charge(bk2, lost)
+        self.assertEqual(self.netcancel(lost)[0], 404)
+        self.assertEqual(self.charge(bk2, lost)[0], 200)
+        self.assertEqual(self.netcancel('o-' + uid(), sk=SK_B)[0], 404)
+        self.assertEqual(self.srv.call('POST', '/v1/payments/netcancel', {}, sk=SK_A)[0], 400)
+
+    def test_18_netcancel_fault_injection(self):
+        bk, order = self.card(), 'o-' + uid()
+        self.assertEqual(self.charge(bk, order)[0], 200)
+        self.fault(op='netcancel', match={'orderId': order}, mode='DROP_RESPONSE_AFTER_EFFECT')
+        with self.assertRaises(OSError):
+            self.netcancel(order)
+        self.assertEqual(self.netcancel(order)[1]['code'], 'ALREADY_CANCELED_PAYMENT')
+
     def test_11_merchant_isolation(self):
         bk, order = self.card(), 'o-' + uid()
         st, pay = self.charge(bk, order)

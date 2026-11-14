@@ -16,6 +16,8 @@ import com.heymoa.billing.application.DeleteBillingKeyResult
 import com.heymoa.billing.application.FindCancelRequest
 import com.heymoa.billing.application.FindChargeRequest
 import com.heymoa.billing.application.IssueBillingKeyRequest
+import com.heymoa.billing.application.NetCancelRequest
+import com.heymoa.billing.application.NetCancelResult
 import com.heymoa.billing.application.ProviderUnknownReason
 import com.heymoa.billing.application.TransactionDayResult
 import com.heymoa.billing.domain.CardCredentials
@@ -370,6 +372,70 @@ class NicepayBillingProviderIT {
 
         assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED")))
             .isInstanceOf(CancelUnknown::class.java)
+    }
+
+    @Test
+    fun `승인 조회가 전액 취소된 거래를 찾으면 취소 표시를 단 승인이고 부분 취소는 표시하지 않는다`() {
+        server.enqueue(json(CANCELLED))
+        server.enqueue(json(PAID.replace("\"paid\"", "\"partialCancelled\"")))
+
+        assertThat(provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)))
+            .isEqualTo(ChargeApproved(TID, APPROVED_AT, 24_900, canceled = true))
+        assertThat((provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)) as ChargeApproved).canceled)
+            .isFalse()
+    }
+
+    @Test
+    fun `망취소는 주문번호만 Basic 인증으로 보내고 샌드박스의 세 답을 취소·이미 취소·없음으로 읽는다`() {
+        server.enqueue(json(CANCELLED))
+        server.enqueue(json(failure("2015")))
+        server.enqueue(notFound())
+        val request = NetCancelRequest(scope, ORDER_ID)
+
+        assertThat(provider.netCancel(request)).isEqualTo(NetCancelResult.Canceled)
+        assertThat(provider.netCancel(request)).isEqualTo(NetCancelResult.AlreadyCanceled)
+        assertThat(provider.netCancel(request)).isEqualTo(NetCancelResult.NotFound)
+        val sent = server.takeRequest()
+        assertThat(sent.method).isEqualTo("POST")
+        assertThat(sent.path).isEqualTo("/v1/payments/netcancel")
+        assertThat(sent.getHeader("Authorization"))
+            .isEqualTo("Basic " + Base64.getEncoder().encodeToString("$CLIENT_KEY:$SECRET_KEY".toByteArray()))
+        assertThat(sent.body.readUtf8()).isEqualTo("""{"orderId":"$ORDER_ID"}""")
+    }
+
+    @Test
+    fun `망취소의 시간 초과·5xx·유효 시간 초과·다른 코드는 결과 불명이다`() {
+        val slow = provider(server.url("/").toString().trimEnd('/'), readTimeout = Duration.ofMillis(200))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(json(failure("2020")))
+        server.enqueue(notFound("U104"))
+        val request = NetCancelRequest(scope, ORDER_ID)
+
+        assertThat(slow.netCancel(request)).isEqualTo(NetCancelResult.Unknown(ProviderUnknownReason.TIMEOUT))
+        assertThat(provider.netCancel(request)).isEqualTo(NetCancelResult.Unknown(ProviderUnknownReason.SERVER_ERROR))
+        assertThat(provider.netCancel(request)).isInstanceOf(NetCancelResult.Unknown::class.java)
+        assertThat(provider.netCancel(request)).isInstanceOf(NetCancelResult.Unknown::class.java)
+    }
+
+    @Test
+    fun `이미 전액 취소된 결제의 취소는 취소를 보내지 않고 완료로 확정한다`() {
+        server.enqueue(json(CANCELLED))
+
+        assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "CANCELED_AT_PG")))
+            .isEqualTo(CancelCompleted(CANCEL_TID, Instant.parse("2026-11-12T01:00:00Z")))
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `조회 뒤 그 사이 취소돼 취소가 이미 취소로 거절되면 조회로 완료를 확정한다`() {
+        server.enqueue(json(PAID))
+        server.enqueue(json(failure("2015")))
+        server.enqueue(json(CANCELLED))
+
+        assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED")))
+            .isEqualTo(CancelCompleted(CANCEL_TID, Instant.parse("2026-11-12T01:00:00Z")))
+        assertThat(server.requestCount).isEqualTo(3)
     }
 
     @Test
