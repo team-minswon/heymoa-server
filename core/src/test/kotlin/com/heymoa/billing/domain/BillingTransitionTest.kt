@@ -155,14 +155,13 @@ class BillingTransitionTest :
         }
 
         describe("지급은") {
-            it("[startsAt, endsAt) 안에서만 유효하고 회수되면 무효다") {
+            it("회수되면 회수 시각을 남기고 다시 회수할 수 없다") {
                 val period = BillingPeriod(now, now.plusSeconds(100))
                 val grant = EntitlementGrant.paid("0ROOT00000001", "0ATTEMPT00001", period, 60_000, "TEST_MONTHLY_V1")
 
-                grant.isEffectiveAt(now) shouldBe true
-                grant.isEffectiveAt(period.end) shouldBe false
                 grant.revoke(now)
-                grant.isEffectiveAt(now) shouldBe false
+                grant.status shouldBe GrantStatus.REVOKED
+                shouldThrow<IllegalStateException> { grant.revoke(now) }
             }
         }
     })

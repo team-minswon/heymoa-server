@@ -5,7 +5,7 @@ import java.time.YearMonth
 
 /**
  * 녹음 권한 지급(`billing_entitlement_grants`). 권한은 구독 상태 문자열이 아니라 이 행으로 판정한다.
- * 만료는 UPDATE 하지 않는다 — [isEffectiveAt] 이 `[startsAt, endsAt)` 로 본다(RENEWAL_PENDING 은 예외: [renewalPending]).
+ * 만료는 UPDATE 하지 않는다 — 조회(`EntitlementGrantRepository.findEffective`)가 `[startsAt, endsAt)` 로 본다(RENEWAL_PENDING 은 예외: [renewalPending]).
  * (root, 출처 종류, 출처 키) 가 유일해 Free 월 지급을 다시 실행해도 한 번이다. PAID 는 원 승인 시도 하나에 하나다.
  */
 class EntitlementGrant private constructor(
@@ -41,8 +41,6 @@ class EntitlementGrant private constructor(
         }
         require((status == GrantStatus.REVOKED) == (revokedAt != null))
     }
-
-    fun isEffectiveAt(at: Instant): Boolean = status == GrantStatus.ACTIVE && at >= startsAt && at < endsAt
 
     /** 환불 결과 TX 가 연결된 PAID 만 회수한다. 과거 지급 사실은 지우지 않는다. */
     fun revoke(at: Instant) {

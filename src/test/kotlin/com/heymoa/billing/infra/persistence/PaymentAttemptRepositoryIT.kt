@@ -2,8 +2,6 @@ package com.heymoa.billing.infra.persistence
 
 import com.heymoa.billing.application.PaymentAttemptRepository
 import com.heymoa.billing.domain.AttemptStatus
-import com.heymoa.shared.application.DbConstraint
-import com.heymoa.shared.application.DbConstraint.Companion.violates
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.BillingFixtures
 import com.heymoa.support.fixture.BillingFixtures.Companion.id13
@@ -35,9 +33,8 @@ class PaymentAttemptRepositoryIT(
         billing.attempt(cycle, method, attemptNumber = 1)
 
         assertThatThrownBy { billing.attempt(cycle, method, attemptNumber = 2) }
-            .isInstanceOfSatisfying(DataIntegrityViolationException::class.java) {
-                assertThat(it.violates(DbConstraint.BILLING_ATTEMPT_EFFECT_SLOT)).isTrue()
-            }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+            .rootCause().hasMessageContaining("uq_billing_payment_attempts_effect_slot")
     }
 
     @Test

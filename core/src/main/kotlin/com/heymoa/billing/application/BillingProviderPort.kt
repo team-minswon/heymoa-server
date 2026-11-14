@@ -23,7 +23,7 @@ interface BillingProviderPort {
      * fake 상점이 적히고 실제 요청은 다른 상점 키로 나간다. null 이면 이 provider 로 새 구매를 시작하지 않는다(BILLING_NOT_AVAILABLE).
      * 이미 있는 contract 의 복구·조회는 그 contract 의 scope 로 부른다.
      */
-    val merchantScope: ProviderScope? get() = null
+    val merchantScope: ProviderScope?
 
     /**
      * 이 상점의 시험 결제가 실제 카드에 무엇을 하는가. **모드로 추론하지 않고 어댑터가 선언한다**(D04 9번) — fake 와 나이스페이 샌드박스는
@@ -64,9 +64,8 @@ interface BillingProviderPort {
     /**
      * 망취소(APP-1600). 응답을 잃은 승인을 주문번호로 취소한다 — 지금 승인된 것이 있으면 취소하고, 없으면 「없다」고 답한다. 부르는 쪽은 첫 구매의
      * 조회가 못 찾음일 때만 부르고, [NetCancelResult.Canceled]·[NetCancelResult.AlreadyCanceled] 를 결론으로 쓰지 않고 다시 조회한다.
-     * 망취소가 없는 PG 는 null 이다(부르는 쪽이 이 단계를 건너뛴다).
      */
-    fun netCancel(request: NetCancelRequest): NetCancelResult? = null
+    fun netCancel(request: NetCancelRequest): NetCancelResult
 }
 
 /** [orderId] 는 발급 요청의 상점 거래 번호다(등록 id). [card] 의 `toString` 은 가린다. */
@@ -83,7 +82,7 @@ data class ChargeRequest(
 /** [dispatchedAt] 은 그 시도의 첫 전송 시각이다. 결제 키는 열쇠로 쓰지 않는다(PG 가 주문번호 + 날짜로 찾는다). */
 data class FindChargeRequest(val scope: ProviderScope, val orderId: String, val dispatchedAt: Instant)
 
-/** [approvedAt] 은 PG 가 알려 준 원 승인 시각이다. [reasonCode] 를 받지 않는 PG 도 있다. */
+/** [approvedAt] 은 PG 가 알려 준 원 승인 시각이다. */
 data class CancelRequest(
     val scope: ProviderScope,
     val orderId: String,

@@ -2,8 +2,6 @@ package com.heymoa.billing.infra.persistence
 
 import com.heymoa.billing.application.CycleRepository
 import com.heymoa.billing.domain.BillingAnchor
-import com.heymoa.shared.application.DbConstraint
-import com.heymoa.shared.application.DbConstraint.Companion.violates
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.BillingFixtures
 import org.assertj.core.api.Assertions.assertThat
@@ -39,9 +37,8 @@ class CycleRepositoryIT(
         billing.cycle(root)
 
         assertThatThrownBy { billing.cycle(root) }
-            .isInstanceOfSatisfying(DataIntegrityViolationException::class.java) {
-                assertThat(it.violates(DbConstraint.BILLING_CYCLE_OPEN)).isTrue()
-            }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+            .rootCause().hasMessageContaining("uq_billing_cycles_open")
     }
 
     @Test

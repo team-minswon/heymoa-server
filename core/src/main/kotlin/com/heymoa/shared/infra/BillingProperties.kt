@@ -37,7 +37,7 @@ data class BillingProperties(
     val unknownRecheck: Duration = Duration.ofMinutes(1),
     /**
      * 전송한 승인이 첫 전송 뒤 이만큼 지나도 확정되지 않으면(PROCESSING·UNKNOWN) 결제 이상 감시가 수동 확인을 세운다. 조회는 그 뒤에도 이어 가고
-     * 확정되면 풀린다. 감시 주기([Tick.watchInterval])만큼 늦을 수 있다.
+     * 확정되면 풀린다. 감시 주기(`billing.tick.watch-interval`)만큼 늦을 수 있다.
      */
     val unknownAlertAfter: Duration = Duration.ofMinutes(10),
     /**
@@ -68,7 +68,6 @@ data class BillingProperties(
      * 바로 다음 기간으로 열리므로 늦게 열면 지나간 기간을 청구한다. [renewalGap] 보다 짧으면 평소 틈의 갱신이 끝나 기동을 거절한다.
      */
     val renewalOverdueAfter: Duration = Duration.ofHours(24),
-    val fake: Fake = Fake(),
     val watch: Watch = Watch(),
     /**
      * 문의를 받아 환불을 실행할 수 있는 운영자(사용자 id). 기본은 빈 목록이라 아무도 못 부른다. 공간 멤버일 필요는 없다(운영자는 고객 공간의
@@ -153,21 +152,14 @@ data class BillingProperties(
         val policyVersion: String = "FREE_V1",
     )
 
-    data class Tick(
-        /** 예정 시각이 된 발급 대기 setup·PENDING attempt 실행. */
-        val executeInterval: Duration = Duration.ofSeconds(5),
-        /** 리스가 지난 PROCESSING·UNKNOWN 조회 복구. 끝에서 만료된 시작 전 setup 도 닫는다. */
-        val recoverInterval: Duration = Duration.ofSeconds(30),
-        /** 유료 기간이 끝난 구독의 갱신 예약(APP-1559). */
-        val renewInterval: Duration = Duration.ofMinutes(1),
-        /** 결제 이상 감시(수동 확인 세우기·건수 ERROR·게이지). 복구 tick 과 따로 돌아 PG·복구가 멈춰도 돈다. */
-        val watchInterval: Duration = Duration.ofSeconds(30),
-    )
-
     /**
-     * 독립 프로세스 fake PG 어댑터의 스위치. [enabled] 일 때만 어댑터 빈이 생긴다(접속값·상점은 api 의 `FakePgProperties`). fake 는 실제 PG 의 계약을 증명하지 않는다.
+     * tick 간격 가운데 application 이 읽는 것만 둔다. 실행·복구·감시 간격(`billing.tick.*-interval`)은 `BillingTickScheduler` 의 자리표시자가
+     * 기본값을 갖는다.
      */
-    data class Fake(val enabled: Boolean = false)
+    data class Tick(
+        /** 유료 기간이 끝난 구독의 갱신 예약(APP-1559). [renewalGap] 검사가 읽는다. */
+        val renewInterval: Duration = Duration.ofMinutes(1),
+    )
 
     /**
      * 결제 이상 감시(APP-1575). 예정 시각·리스가 [staleAfter] 넘게 지난 일을 밀린 것으로 센다. 같은 건수의 ERROR 는 인스턴스마다 [repeatEvery] 에

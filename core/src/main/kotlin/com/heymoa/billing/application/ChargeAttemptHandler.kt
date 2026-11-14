@@ -171,7 +171,7 @@ class ChargeAttemptHandler(
         port: BillingProviderPort,
         lookup: FindChargeRequest,
     ): ChargeLookupResult? {
-        val answer = port.netCancel(NetCancelRequest(claimed.scope, claimed.orderId)) ?: return null
+        val answer = port.netCancel(NetCancelRequest(claimed.scope, claimed.orderId))
         log.info(
             "결제 망취소 응답 완료: attemptId={}, orderId={}, result={}",
             claimed.id,
