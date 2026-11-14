@@ -90,7 +90,7 @@ REST 시그니처·DTO나 WebSocket 메시지를 건드렸으면 docs repo(`team
 `clean` 없이 재생성하면 **삭제된 경로가 계약에 되살아납니다.** 미러에 복사하기 전에 경로
 수를 세어 보는 것이 마지막 방어선입니다.
 
-`clean openapi3` 뒤 `git -C ../docs show origin/main:contracts/specs/openapi3-server.yml | diff - build/api-spec/openapi3.yml`
+`clean openapi3` 뒤 `git -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../docs" show origin/main:contracts/specs/openapi3-server.yml | diff - build/api-spec/openapi3.yml`(워크트리 안에서도 docs 저장소를 찾습니다)
 로 미러와 같은지 봅니다(`../docs` 는 docs repo 체크아웃 자리). **계약을 바꿨으면 다른 게 정상, 안 바꿨으면 같아야 합니다.**
 안 바꿨는데 다르면 미러가 이미 낡았거나 `clean` 을 빠뜨린 것입니다. asyncapi 는 합본이라 이 `diff` 가 안 되고 STOMP 구간을 눈으로 맞춥니다.
 WebSocket 계약 내용을 바꿨으면 `info.version` 을 올립니다(APP-1546 은 안 올려 미러가 낡은 것이 4일 숨었습니다).
