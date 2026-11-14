@@ -5,8 +5,8 @@ import com.heymoa.proposal.application.TranscriptAnalysisRunQueryDao
 import com.heymoa.proposal.infra.TranscriptAnalysisPublishProperties
 import org.junit.jupiter.api.extension.BeforeEachCallback
 import org.junit.jupiter.api.extension.ExtensionContext
-import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.getBean
+import org.springframework.context.ApplicationContext
 import org.springframework.test.context.junit.jupiter.SpringExtension
 import java.time.Duration
 
@@ -26,25 +26,22 @@ import java.time.Duration
  * kick 을 끈 컨텍스트에는 기다릴 것이 없다. 거기서는 대기가 0 이 될 일도 없으므로 건너뛴다.
  */
 class TranscriptAnalysisPublishDrainExtension : BeforeEachCallback {
-    private val log = LoggerFactory.getLogger(javaClass)
-
     override fun beforeEach(context: ExtensionContext) {
-        val applicationContext = SpringExtension.getApplicationContext(context)
+        drain(SpringExtension.getApplicationContext(context), context.displayName)
+    }
+
+    internal fun drain(applicationContext: ApplicationContext, testName: String, timeout: Duration = DRAIN_TIMEOUT) {
         val properties = applicationContext.getBean<TranscriptAnalysisPublishProperties>()
         if (!properties.kick) return
 
         val runQueryDao = applicationContext.getBean<TranscriptAnalysisRunQueryDao>()
         val publishService = applicationContext.getBean<PublishTranscriptAnalysisRunService>()
-        val deadline = System.nanoTime() + DRAIN_TIMEOUT.toNanos()
+        val deadline = System.nanoTime() + timeout.toNanos()
         while (true) {
             val pending = runQueryDao.findPublishBacklog().pending
             if (pending == 0L) return
             if (System.nanoTime() >= deadline) {
-                // 넘기면 포기하고 위의 deadlock 을 연다. **조용히 넘어가지는 않는다** — 직접
-                // 돌려도 안 빠졌다면 스위퍼가 못 집는 행이 있다는 뜻이고, 그건 여기서 30초를
-                // 태울 일이 아니라 볼 일이다.
-                log.warn("발행 대기가 안 빠져 그대로 지웁니다: pending={}", pending)
-                return
+                throw AssertionError("발행 대기 정리 시한 초과: test=$testName, pending=$pending")
             }
             // 다른 스레드의 kick 이 이미 잡은 행은 SKIP LOCKED 로 비켜 간다. 두 번 발행되지 않는다.
             publishService(properties.batchSize)

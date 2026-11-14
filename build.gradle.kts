@@ -29,62 +29,33 @@ dependencies {
     kover(project(":api"))
     kover(project(":realtime"))
 
-    // ── 웹·HTTP ──────────────────────────────────────────────────────────────────
-    implementation("org.springframework.boot:spring-boot-starter-webmvc")
-    // Boot 4 모듈 분할: RestClient·RestClientCustomizer 가 web 스타터에서 빠졌다
-    implementation("org.springframework.boot:spring-boot-starter-restclient")
-    implementation("org.springframework.boot:spring-boot-starter-websocket")
-    implementation("org.springframework.boot:spring-boot-starter-validation")
-    implementation("tools.jackson.module:jackson-module-kotlin")
-    // 메일 본문 템플릿 엔진. 템플릿은 `api/src/main/resources/templates/email/`
-    implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
-
-    // ── 외부 에이전트 연결 (MCP, PRO-54) ───────────────────────────────────────────
-    implementation(libs.mcp)
-
-    // ── 나가는 호출의 회복력 ──────────────────────────────────────────────────────
-    // 차단기는 `@CircuitBreaker` 애노테이션으로 겁니다. 그 애스펙트와 설정 바인딩, Micrometer
-    // 등록이 전부 이 스타터에 들어 있습니다.
-    implementation(libs.resilience4j.spring.boot4)
-    // AOP 스타터는 Boot 4 에서 `spring-boot-starter-aspectj` 로 **개명**됐습니다. 선언하는 근거는
-    // 마이그레이션 가이드의 기준 그대로입니다 -- 클래스패스에 `@Aspect` 사용자(resilience4j)가
-    // 있고 r4j 의 POM 은 aspectj 를 선언하지 않습니다. 지금은 `starter-data-jpa → spring-aspects`
-    // 가 weaver 를 같이 끌고 와서 이 줄을 빼도 즉시 죽지는 않지만, 남의 전이 의존에 기대지
-    // 않습니다.
-    implementation("org.springframework.boot:spring-boot-starter-aspectj")
-
-    // ── 보안 ─────────────────────────────────────────────────────────────────────
-    implementation("org.springframework.boot:spring-boot-starter-security")
-    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
-    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
-    // 외부 에이전트 OAuth 인가 서버(APP-885). 자동 구성은 application.yml 에서 빼고 켜졌을 때만 직접 올린다
-    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server")
-
-    // ── 데이터 ───────────────────────────────────────────────────────────────────
-    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
-    implementation(libs.hypersistence.utils)
-    // Querydsl(`querydsl-jpa`)은 `persistence` 가 `api` 로 노출한다
-    runtimeOnly("org.postgresql:postgresql")
+    // 조립 main 은 Boot 진입점과 공용 설정만 씁니다. 웹·보안·외부 클라이언트는 사용하는 모듈이 선언합니다.
+    implementation("org.springframework.boot:spring-boot-starter")
+    // 마이그레이션 실행·DB 드라이버·운영 관측은 조립 모듈이 얹습니다.
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
-    implementation("org.springframework.boot:spring-boot-starter-data-redis")
-
-    // ── AWS (S3 · SES · SQS · ECS · ELB) ───────────────────────────────────────────────
-    implementation(platform(libs.aws.sdk.bom))
-    implementation("software.amazon.awssdk:s3")
-    implementation("software.amazon.awssdk:sesv2")
-    // 태스크가 내려가는지를 제어면에 묻는다 — 메타데이터는 SIGTERM 무렵에야 안다
-    implementation("software.amazon.awssdk:ecs")
-    // 그리고 ALB 가 나를 뺐는지를 묻는다 — 빼기 전에 옮기면 새 소켓이 옛 태스크로 온다(APP-738)
-    implementation("software.amazon.awssdk:elasticloadbalancingv2")
-    implementation(platform(libs.spring.cloud.aws.bom))
-    implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
-
-    // ── 관측 ─────────────────────────────────────────────────────────────────────
+    runtimeOnly("org.postgresql:postgresql")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
 
-    // ── Kotlin ───────────────────────────────────────────────────────────────────
-    implementation("org.jetbrains.kotlin:kotlin-reflect")
+    // 조립 테스트가 직접 쓰는 라이브러리입니다. api·realtime 의 runtime 의존에 기대지 않습니다.
+    testImplementation("org.springframework.boot:spring-boot-starter-websocket") // SimpMessagingTemplate·메시지 채널
+    testImplementation("org.springframework.boot:spring-boot-starter-restclient") // RestClientAutoConfiguration
+    testImplementation("org.springframework.boot:spring-boot-starter-validation") // Validator·HibernateValidator
+    testImplementation("org.springframework.boot:spring-boot-starter-data-jpa") // EntityManager·Hibernate·JdbcTemplate
+    testImplementation("org.springframework.boot:spring-boot-starter-data-redis") // Redis 템플릿·Lettuce
+    testImplementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
+    testImplementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+    testImplementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server")
+    testImplementation("tools.jackson.core:jackson-databind")
+    testImplementation("tools.jackson.module:jackson-module-kotlin")
+    testImplementation("io.micrometer:micrometer-core")
+    testImplementation(libs.hypersistence.tsid)
+    testImplementation(libs.querydsl.jpa) // NoteQueryDaoAssemblyTest(JPAQueryFactory)
+    testImplementation(libs.resilience4j.spring.boot4) // CircuitBreakerAutoConfiguration·Registry
+    testImplementation(platform(libs.aws.sdk.bom))
+    testImplementation("software.amazon.awssdk:s3")
+    testImplementation(platform(libs.spring.cloud.aws.bom))
+    testImplementation("io.awspring.cloud:spring-cloud-aws-starter-sqs") // SQS 클라이언트·리스너 컨테이너
 
     // ── 테스트: Spring 슬라이스 ──────────────────────────────────────────────────
     // `spring-boot-starter-test` 는 안 적습니다 -- 아래 둘이 물고 옵니다.

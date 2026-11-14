@@ -12,6 +12,7 @@ import com.heymoa.transcription.application.exception.ActiveTranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSession
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -139,27 +140,29 @@ class StartTranscriptionSessionServiceTest :
 
             it("회의를 처음 시작할 때만 부른다") {
                 val alert = mockk<NewWorkspaceMeetingStartAlert>(relaxed = true)
-                runCatching {
-                    service(
-                        repository(),
-                        startedById = null,
-                        alert = alert,
-                    )(StartTranscriptionSessionCommand(USER_ID, NOTE_ID))
-                }
+                val result = service(
+                    repository(),
+                    startedById = null,
+                    alert = alert,
+                )(StartTranscriptionSessionCommand(USER_ID, NOTE_ID))
 
+                result.created shouldBe true
+                result.session.sessionId shouldBe "S1"
+                result.session.noteId shouldBe NOTE_ID
                 verify(exactly = 1) { alert(USER_ID, NOTE_ID, "P1") }
             }
 
             it("재개는 안 부른다") {
                 val alert = mockk<NewWorkspaceMeetingStartAlert>(relaxed = true)
-                runCatching {
-                    service(
-                        repository(),
-                        startedById = USER_ID,
-                        alert = alert,
-                    )(StartTranscriptionSessionCommand(USER_ID, NOTE_ID))
-                }
+                val result = service(
+                    repository(),
+                    startedById = USER_ID,
+                    alert = alert,
+                )(StartTranscriptionSessionCommand(USER_ID, NOTE_ID))
 
+                result.created shouldBe true
+                result.session.sessionId shouldBe "S1"
+                result.session.noteId shouldBe NOTE_ID
                 verify(exactly = 0) { alert(any(), any(), any()) }
             }
         }

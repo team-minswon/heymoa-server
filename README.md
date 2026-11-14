@@ -40,6 +40,7 @@ flowchart TD
 - **`api`와 `realtime`은 서로를 모릅니다.** 공유할 것이 생기면 `core`로 내립니다. 어긴 import는 컴파일 오류입니다.
 - **`persistence`·`infra`도 서로, 그리고 `api`·`realtime`을 모릅니다.** 구현은 조립 모듈만 모아 연결합니다.
 - 조립 모듈의 main 소스는 `api`·`realtime`을 import할 수 없습니다(`runtimeOnly`).
+- 루트가 직접 선언하는 외부 컴파일 의존은 Boot 진입점·마이그레이션·관측에 필요한 것만 둡니다. 웹·보안·외부 클라이언트는 사용하는 모듈이 선언하고, 조립 테스트가 직접 쓰는 라이브러리는 루트의 `testImplementation`에 둡니다.
 
 ## 런타임 연결
 
