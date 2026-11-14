@@ -83,7 +83,7 @@ REST 시그니처·DTO나 WebSocket 메시지를 건드렸으면 docs repo(`team
 | 바꾼 것 | 원본 | 어디로 |
 |---|---|---|
 | REST 시그니처·DTO | server 코드 | **`./gradlew clean openapi3`** 산출물 → docs `openapi3-server.yml` → **heymoa-web `openapi3.yml`** → **`pnpm orval`** |
-| STOMP 메시지·목적지(전사·노트 토픽) | 루트 `asyncapi.yml` | docs `asyncapi-web-server.yml`의 **STOMP 구간 전체**(전사·노트 토픽, `servers`·`securitySchemes` 포함. 채팅 SSE 구간은 제외) → **heymoa-web `asyncapi.yml`**(합본 통째 복사) |
+| STOMP 메시지·목적지(전사·노트 토픽) | 루트 `asyncapi.yml` | docs `asyncapi-web-server-stomp.yml`(**바이트 복사**) → **heymoa-web `asyncapi-stomp.yml`**(바이트 복사) |
 
 ⚠️ **`clean` 없이 `openapi3`만 돌리면 계약이 오염됩니다.** `restdocs-api-spec`은
 `build/generated-snippets/`에 남아 있는 스니펫을 전부 긁어모읍니다. 엔드포인트를 지운 뒤
@@ -92,7 +92,7 @@ REST 시그니처·DTO나 WebSocket 메시지를 건드렸으면 docs repo(`team
 
 `clean openapi3` 뒤 `git -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../docs" show origin/main:contracts/specs/openapi3-server.yml | diff - build/api-spec/openapi3.yml`(워크트리 안에서도 docs 저장소를 찾습니다)
 로 미러와 같은지 봅니다(`../docs` 는 docs repo 체크아웃 자리). **계약을 바꿨으면 다른 게 정상, 안 바꿨으면 같아야 합니다.**
-안 바꿨는데 다르면 미러가 이미 낡았거나 `clean` 을 빠뜨린 것입니다. asyncapi 는 합본이라 이 `diff` 가 안 되고 STOMP 구간을 눈으로 맞춥니다.
+안 바꿨는데 다르면 미러가 이미 낡았거나 `clean` 을 빠뜨린 것입니다. asyncapi 도 같은 꼴로 `… show origin/main:contracts/specs/asyncapi-web-server-stomp.yml | diff - asyncapi.yml` 입니다(APP-1620 에서 합본을 갈라 바이트 사본이 됐습니다).
 WebSocket 계약 내용을 바꿨으면 `info.version` 을 올립니다(APP-1546 은 안 올려 미러가 낡은 것이 4일 숨었습니다).
 
 **REST는 docs에서 끝나지 않습니다.** 사슬은 `server 코드 → 생성 → docs → web 사본 → web 생성
@@ -103,8 +103,8 @@ WebSocket 계약 내용을 바꿨으면 `info.version` 을 올립니다(APP-1546
 **기준은 경로 접두사 `/internal` 하나입니다** — web 이 부르지 않는 운영자 전용 public 경로(`/v1/admin/**`·`/v1/billing/operator/**`)도
 사본에 그대로 둡니다.
 
-⚠️ `asyncapi-web-server.yml`은 **합본**입니다. agent 채팅 SSE 구간은 **docs가 원본**이라
-덮어쓰지 않습니다. 어느 구간을 만지는지 먼저 확인하세요.
+⚠️ docs `asyncapi-web-server.yml`(채팅·사용자 이벤트 SSE)은 **docs가 원본**이라 server 가 덮어쓰지 않습니다.
+server 가 복사하는 곳은 `asyncapi-web-server-stomp.yml` 하나입니다.
 
 계약을 바꿨으면 관련 repo PR과 Linear에 그 commit SHA를 남깁니다. **PR 템플릿의 Impact에
 `계약 미러` 칸이 있습니다** — SHA를 못 적으면 안 옮긴 것입니다.
