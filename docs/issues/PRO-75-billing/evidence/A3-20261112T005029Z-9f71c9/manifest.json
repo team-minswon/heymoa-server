@@ -1,0 +1,272 @@
+{
+  "runId": "A3-20261112T005029Z-9f71c9",
+  "scenario": "A3",
+  "codeSha": "978c020124a6b1023d2293b36e1c1f8debb306df",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all"
+  ],
+  "skipBuild": false,
+  "jarSha256": "d0f0d7514fd31c240a3738e43bfd7158102149e8a2a4036cacba3f3abaa45421",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=60105 --app.api.base-url=http://localhost:60105 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S",
+  "appStarts": 2,
+  "inputs": {
+    "faults": [
+      {
+        "op": "charge",
+        "mode": "HOLD_AFTER_EFFECT",
+        "barrier": "b1"
+      }
+    ],
+    "lock": "HOLD 중 별도 psql 세션(application_name=pro75-harness-lock)에서 BEGIN; SELECT id FROM billing_subscriptions WHERE workspace_id = '0S6XN9EZPKG32' FOR UPDATE → HOLD 풂 → 앱 결과 TX 가 그 잠금에서 기다리는 것을 pg_blocking_pids 로 확인 → SIGKILL → COMMIT 으로 잠금 풂 → 재기동",
+    "kill": "SIGKILL 앱 JVM (PG 응답 수신 뒤, 결과 TX 가 root 잠금 대기 중)"
+  },
+  "expected": {
+    "attemptCount": 1,
+    "sameAttemptAcrossRestart": true,
+    "approvals": 1,
+    "paidGrants": 1,
+    "atKill": "PROCESSING",
+    "resultTxBlockedOnRoot": true
+  },
+  "actual": {
+    "attemptAtLock": "PROCESSING",
+    "lockWaiters": [
+      {
+        "pid": "94",
+        "waitEventType": "Lock",
+        "table": "billing_subscriptions",
+        "forUpdate": "t"
+      }
+    ],
+    "beforeKill": [
+      {
+        "id": "0S6XNBBS6NNFR",
+        "orderId": "hmabde3b4d4247459eb84f9a1a0ca73c23",
+        "status": "PROCESSING",
+        "claimGeneration": "1",
+        "firstDispatched": "t",
+        "manualReview": "f",
+        "errorCode": ""
+      }
+    ],
+    "afterUnlock": [
+      {
+        "id": "0S6XNBBS6NNFR",
+        "orderId": "hmabde3b4d4247459eb84f9a1a0ca73c23",
+        "status": "PROCESSING",
+        "claimGeneration": "1",
+        "firstDispatched": "t",
+        "manualReview": "f",
+        "errorCode": ""
+      }
+    ],
+    "afterRestart": [
+      {
+        "id": "0S6XNBBS6NNFR",
+        "orderId": "hmabde3b4d4247459eb84f9a1a0ca73c23",
+        "status": "SUCCEEDED",
+        "claimGeneration": "2",
+        "firstDispatched": "t",
+        "manualReview": "f",
+        "errorCode": ""
+      }
+    ],
+    "attemptStatusSeen": [
+      "PROCESSING",
+      "SUCCEEDED"
+    ],
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 1,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeysIssued": 1,
+        "approvals": 1,
+        "cancels": 0
+      },
+      "idempotencyReplays": 0
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S6XNBBS6NNFR",
+          "orderId": "hmabde3b4d4247459eb84f9a1a0ca73c23",
+          "status": "SUCCEEDED",
+          "claimGeneration": "2",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "attemptCount",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "재기동 전후 attempt id·orderId 동일",
+      "expected": true,
+      "actual": true,
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "chargeHttp",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "paidGrants",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 29823,
+  "timeline": [
+    {
+      "tMs": 823,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 14521,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 14656,
+      "event": "fault_injected",
+      "op": "charge",
+      "mode": "HOLD_AFTER_EFFECT",
+      "times": 1
+    },
+    {
+      "tMs": 14981,
+      "event": "card_authorized"
+    },
+    {
+      "tMs": 15016,
+      "event": "complete_accepted"
+    },
+    {
+      "tMs": 15637,
+      "event": "charge_held_after_effect"
+    },
+    {
+      "tMs": 15713,
+      "event": "root_locked_by_harness"
+    },
+    {
+      "tMs": 15761,
+      "event": "barrier_released"
+    },
+    {
+      "tMs": 15820,
+      "event": "result_tx_waiting_on_root",
+      "waiters": 1
+    },
+    {
+      "tMs": 15844,
+      "event": "app_sigkill",
+      "start": 1
+    },
+    {
+      "tMs": 15919,
+      "event": "harness_lock_released"
+    },
+    {
+      "tMs": 28841,
+      "event": "app_started",
+      "start": 2
+    },
+    {
+      "tMs": 29028,
+      "event": "attempt_status",
+      "status": "PROCESSING"
+    },
+    {
+      "tMs": 29308,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 4,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "authKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "stateParam": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "reachedTarget 근거: 잠금 직전 시도 PROCESSING, 잠금 대기자 중 billing_subscriptions 를 잠그려는 Lock 대기가 있음, 죽인 순간과 잠금을 푼 뒤에도 PROCESSING. 대기자가 결과 TX 라는 것은 쿼리 모양(구독 FOR UPDATE)과 시점(HOLD 를 푼 직후)으로 짐작한다 — 같은 행을 잠그는 다른 tick 이 그 순간 줄 섰을 가능성은 배제하지 않았다",
+    "하네스 잠금이 앱의 다른 작업(복구·갱신 tick)도 막을 수 있다. 앱에는 잠금 대기 시간 제한이 없다"
+  ]
+}

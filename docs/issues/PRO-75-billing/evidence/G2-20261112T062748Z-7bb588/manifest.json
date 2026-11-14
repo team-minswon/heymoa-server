@@ -1,0 +1,366 @@
+{
+  "runId": "G2-20261112T062748Z-7bb588",
+  "scenario": "G2",
+  "codeSha": "e02c9a8f7cacb80710f139348b3a7b43175cb7da",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all",
+    "--first-run",
+    "yes"
+  ],
+  "skipBuild": false,
+  "jarSha256": "f5d56223fa1e09fea0cc2b992126ad10d25a1f8cba5c30fe8b2d956e6fd79aef",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=54914 --app.api.base-url=http://localhost:54914 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S --billing.tick.renew-interval=PT1S",
+  "appStarts": 1,
+  "inputs": {
+    "periodShift": "SET TIME ZONE 'Asia/Seoul'; UPDATE billing_subscriptions SET current_period_start = current_period_start - interval '1 month', current_period_end = current_period_end - interval '1 month' WHERE status = 'ACTIVE'; UPDATE billing_cycles SET period_start = period_start - interval '1 month', period_end = period_end - interval '1 month' WHERE kind = 'PURCHASE' AND status = 'PAID'; UPDATE billing_entitlement_grants SET starts_at = starts_at - interval '1 month', ends_at = ends_at - interval '1 month' WHERE source_kind = 'PAID' AND status = 'ACTIVE'",
+    "cardFlip": "fake sqlite: UPDATE billing_keys SET kind = 'decline' (첫 승인 뒤)",
+    "config": {
+      "billing.tick.renew-interval": "PT1S"
+    }
+  },
+  "expected": {
+    "renewalChargeHttp": 1,
+    "renewalApprovals": 0,
+    "totalApprovals": 1,
+    "renewal": [
+      "ABANDONED",
+      1
+    ],
+    "subscription": [
+      "ENDED",
+      "UNPAID"
+    ],
+    "billing": [
+      "ENDED",
+      "UNPAID",
+      "FREE"
+    ],
+    "unpaidNotificationsPerAdmin": 1,
+    "deleteKeyHttp": 1
+  },
+  "actual": {
+    "firstOrderId": "hm7e554cdc3815478484b49c79816375ec",
+    "renewalOrderId": "hmbd50087337344dcbb8fd443884227998",
+    "attemptStatusSeen": [
+      "SUCCEEDED",
+      "PENDING",
+      "FAILED"
+    ],
+    "billing": {
+      "http": 200,
+      "status": "ENDED",
+      "closedReason": "UNPAID",
+      "currentPeriod": {
+        "start": "2026-10-12T06:28:01Z",
+        "end": "2026-11-12T06:28:01Z"
+      },
+      "entitlementKind": "FREE",
+      "planCode": "FREE"
+    },
+    "renewals": [
+      {
+        "cycleId": "0S702HNGSJ9F6",
+        "kind": "RENEWAL",
+        "status": "ABANDONED",
+        "scheduledStart": "1794464881.000000",
+        "scheduledEnd": "1797056881.000000",
+        "attempts": "1"
+      }
+    ],
+    "renewalLedger": {
+      "orderId": "hmbd50087337344dcbb8fd443884227998",
+      "httpRequests": {
+        "issue": 0,
+        "charge": 1,
+        "cancel": 0,
+        "find": 0,
+        "transactions": 0
+      },
+      "effects": {
+        "approvals": 0,
+        "cancels": 0
+      },
+      "status": null
+    },
+    "notifiedUsers": 2,
+    "methods": [
+      "REVOKED"
+    ],
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 2,
+        "cancel": 0,
+        "find": 0,
+        "transactions": 0,
+        "delete_key": 1
+      },
+      "effects": {
+        "billingKeys": 0,
+        "approvals": 1,
+        "cancels": 0
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        },
+        {
+          "status": "ABANDONED"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S702HG6SJ93B",
+          "orderId": "hm7e554cdc3815478484b49c79816375ec",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        },
+        {
+          "id": "0S702HNHHJ9FP",
+          "orderId": "hmbd50087337344dcbb8fd443884227998",
+          "status": "FAILED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": "REJECT_CARD_PAYMENT"
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        },
+        {
+          "sourceKind": "RENEWAL_PENDING",
+          "status": "REVOKED"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ENDED",
+          "closedReason": "UNPAID",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "갱신 승인 HTTP",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "갱신 승인 효과",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    },
+    {
+      "name": "승인 효과 합계",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "갱신 회차·시도",
+      "expected": [
+        [
+          "ABANDONED",
+          "1"
+        ]
+      ],
+      "actual": [
+        [
+          "ABANDONED",
+          "1"
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "name": "구독",
+      "expected": [
+        [
+          "ENDED",
+          "UNPAID"
+        ]
+      ],
+      "actual": [
+        [
+          "ENDED",
+          "UNPAID"
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "name": "요금제 조회",
+      "expected": [
+        "ENDED",
+        "UNPAID",
+        "FREE"
+      ],
+      "actual": [
+        "ENDED",
+        "UNPAID",
+        "FREE"
+      ],
+      "ok": true
+    },
+    {
+      "name": "RENEWAL_PENDING 지급 회수",
+      "expected": [
+        "REVOKED"
+      ],
+      "actual": [
+        "REVOKED"
+      ],
+      "ok": true
+    },
+    {
+      "name": "종료 알림(ADMIN 마다 한 건)",
+      "expected": [
+        "0S702FZ64PS53",
+        "0S702FZ663W9S"
+      ],
+      "actual": [
+        "0S702FZ64PS53",
+        "0S702FZ663W9S"
+      ],
+      "ok": true
+    },
+    {
+      "name": "빌링키 삭제 HTTP",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": "yes",
+  "error": null,
+  "elapsedMs": 18780,
+  "timeline": [
+    {
+      "tMs": 1012,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 12033,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 12568,
+      "event": "card_submitted",
+      "kind": "approve",
+      "setupStatus": "ISSUED"
+    },
+    {
+      "tMs": 12634,
+      "event": "attempt_status",
+      "status": "PENDING"
+    },
+    {
+      "tMs": 12927,
+      "event": "attempt_status",
+      "status": "PROCESSING"
+    },
+    {
+      "tMs": 13208,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    },
+    {
+      "tMs": 13267,
+      "event": "first_purchase_succeeded"
+    },
+    {
+      "tMs": 13269,
+      "event": "card_flipped_to_decline",
+      "rows": 1
+    },
+    {
+      "tMs": 13330,
+      "event": "period_shifted"
+    },
+    {
+      "tMs": 13385,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    },
+    {
+      "tMs": 13954,
+      "event": "attempt_status",
+      "status": "PENDING"
+    },
+    {
+      "tMs": 14243,
+      "event": "attempt_status",
+      "status": "FAILED"
+    },
+    {
+      "tMs": 14314,
+      "event": "subscription_ended"
+    },
+    {
+      "tMs": 15969,
+      "event": "billing_key_delete_requested"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 5,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "cardPassword": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "birthDate": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "거절은 fake 장부의 카드 종류를 바꿔 만든다(실제 카드사 거절 코드 분류는 어댑터 시험 몫)",
+    "빌링키 삭제는 복구 tick 이 이어서 한다. 삭제 HTTP 가 나간 것까지만 본다"
+  ]
+}

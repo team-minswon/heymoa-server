@@ -1,0 +1,321 @@
+{
+  "runId": "B1-20261112T032345Z-57a14a",
+  "scenario": "B1",
+  "codeSha": "084e0c382139fa542ced9af9281088918c6f554d",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all"
+  ],
+  "skipBuild": false,
+  "jarSha256": "626f3ffe77d35e05bc4829d74e3de2fda9027b0f7b6cb5abe96c9e296e13d9c0",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=51272 --app.api.base-url=http://localhost:51272 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S",
+  "appStarts": 1,
+  "inputs": {
+    "concurrency": {
+      "createSameRequestKey": 10,
+      "completeSameSetup": 10
+    }
+  },
+  "expected": {
+    "createStatuses": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      201
+    ],
+    "completeStatuses": [
+      202,
+      202,
+      202,
+      202,
+      202,
+      202,
+      202,
+      202,
+      202,
+      202
+    ],
+    "setups": 1,
+    "cycles": 1,
+    "attempts": 1,
+    "approvals": 1,
+    "billingKeys": 1,
+    "verifyHttp": 1
+  },
+  "actual": {
+    "createStatuses": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      201
+    ],
+    "completeStatuses": [
+      202,
+      202,
+      202,
+      202,
+      202,
+      202,
+      202,
+      202,
+      202,
+      202
+    ],
+    "sameSetupId": true,
+    "fakePg": {
+      "httpRequests": {
+        "verify": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 0,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeys": 1,
+        "approvals": 1,
+        "cancels": 0
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S6YRDFAMZHBY",
+          "orderId": "hm8d5a1ea908df4284a9d6b53a3d9b7264",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "createStatuses",
+      "expected": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        201
+      ],
+      "actual": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        201
+      ],
+      "ok": true
+    },
+    {
+      "name": "completeStatuses",
+      "expected": [
+        202,
+        202,
+        202,
+        202,
+        202,
+        202,
+        202,
+        202,
+        202,
+        202
+      ],
+      "actual": [
+        202,
+        202,
+        202,
+        202,
+        202,
+        202,
+        202,
+        202,
+        202,
+        202
+      ],
+      "ok": true
+    },
+    {
+      "name": "setups",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "cycles",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "attempts",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "chargeHttp(시도당 1)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "billingKeys",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "verifyHttp(등록 확인 조회)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 15864,
+  "timeline": [
+    {
+      "tMs": 785,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 11198,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 11661,
+      "event": "creates_done",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        201
+      ]
+    },
+    {
+      "tMs": 11683,
+      "event": "card_authorized",
+      "kind": "approve"
+    },
+    {
+      "tMs": 11744,
+      "event": "completes_done",
+      "statuses": [
+        202,
+        202,
+        202,
+        202,
+        202,
+        202,
+        202,
+        202,
+        202,
+        202
+      ]
+    },
+    {
+      "tMs": 12407,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 3,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "stateParam": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "동시성은 HTTP 스레드 10개의 시작선을 맞춘 것뿐이다(서버 잠금 대기는 IT 가 따로 본다)"
+  ]
+}

@@ -23,14 +23,14 @@ import org.springframework.web.filter.OncePerRequestFilter
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class UnsubscribeTokenTraceFilter : OncePerRequestFilter() {
-    override fun shouldNotFilter(request: HttpServletRequest): Boolean = request.requestURI != PATH
+    override fun shouldNotFilter(request: HttpServletRequest): Boolean = request.requestURI !in REDACTED_QUERIES
 
     override fun doFilterInternal(
         request: HttpServletRequest,
         response: HttpServletResponse,
         filterChain: FilterChain,
     ) {
-        Span.current().setAttribute(URL_QUERY, REDACTED)
+        Span.current().setAttribute(URL_QUERY, REDACTED_QUERIES.getValue(request.requestURI))
         filterChain.doFilter(request, response)
     }
 
@@ -38,5 +38,7 @@ class UnsubscribeTokenTraceFilter : OncePerRequestFilter() {
         const val PATH = "/v1/mail/unsubscribe"
         const val REDACTED = "t=REDACTED"
         val URL_QUERY: AttributeKey<String> = AttributeKey.stringKey("url.query")
+
+        private val REDACTED_QUERIES = mapOf(PATH to REDACTED)
     }
 }

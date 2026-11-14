@@ -58,6 +58,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             mockk<NoteQueryDao> {
                 every { findTimingSnapshotByNoteId(any()) } returns NoteTimingSnapshot(null, 60_000, null)
             },
+            mockk(relaxed = true),
         )
         val handler = TranscriptionSessionLifecycleHandler(
             repository,
@@ -70,6 +71,8 @@ class TranscriptionSessionLifecycleHandlerTest :
             TranscriptionMetrics(),
             mockk(relaxed = true),
             interruptHandler,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
         )
         val userId = "0HZX2K7M9Q4AA"
         val sessionId = "0HZX2K7M9Q4AB"
@@ -89,6 +92,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 val session = mockk<TranscriptionSession> {
                     every { this@mockk.noteId } returns noteId
                     every { id } returns sessionId
+                    every { audioSamples } returns null
                     every { startedByUserId } returns userId
                     every { status } returns TranscriptionSessionStatus.READY
                     every { isReadyExpired(now) } returns true
@@ -103,6 +107,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                     every { meetingStartedAt } returns now
                     every { displayStartedAt } returns now
+                    every { projectId } returns "P-TEST"
                 }
                 every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns note
 
@@ -123,6 +128,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             it("회의가 이미 종료된 노트의 세션은 부착을 거부한다") {
                 val session = mockk<TranscriptionSession> {
                     every { id } returns sessionId
+                    every { audioSamples } returns null
                     every { startedByUserId } returns userId
                     every { this@mockk.noteId } returns noteId
                     every { status } returns TranscriptionSessionStatus.READY
@@ -203,6 +209,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { complete(now) } just Runs
                     every { recordedDurationMsAt(now) } returns 0
                     every { id } returns sessionId
+                    every { audioSamples } returns null
                     every { this@mockk.noteId } returns noteId
                     every { readyExpiresAt } returns now.plusSeconds(1)
                     every { startedAt } returns now
@@ -247,6 +254,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 val session = mockk<TranscriptionSession> {
                     every { status } returns TranscriptionSessionStatus.ACTIVE
                     every { id } returns sessionId
+                    every { audioSamples } returns null
                     every { this@mockk.noteId } returns noteId
                     every { interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, now) } just Runs
                     every { recordedDurationMsAt(now) } returns 0
@@ -271,6 +279,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 val session = mockk<TranscriptionSession> {
                     every { status } returns TranscriptionSessionStatus.ACTIVE
                     every { id } returns sessionId
+                    every { audioSamples } returns null
                     every { this@mockk.noteId } returns noteId
                     every { ownerEpoch } returns 2
                 }
@@ -290,6 +299,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 val session = mockk<TranscriptionSession> {
                     every { status } returns TranscriptionSessionStatus.READY
                     every { id } returns sessionId
+                    every { audioSamples } returns null
                     every { this@mockk.noteId } returns noteId
                     every { interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) } just Runs
                 }
@@ -310,6 +320,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { status } returns TranscriptionSessionStatus.COMPLETED
                     every { this@mockk.noteId } returns noteId
                     every { id } returns sessionId
+                    every { audioSamples } returns null
                     every { readyExpiresAt } returns now.plusSeconds(1)
                     every { startedAt } returns now
                     every { endedAt } returns now
@@ -477,6 +488,8 @@ class TranscriptionSessionLifecycleHandlerTest :
                 TranscriptionMetrics(TestTraffic(setOf("W-TEST")), projects),
                 mockk(relaxed = true),
                 interruptHandler,
+                mockk(relaxed = true),
+                mockk(relaxed = true),
             )
             every { repository.findNoteIdById(sessionId) } returns noteId
             every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns inProgressNote().also {

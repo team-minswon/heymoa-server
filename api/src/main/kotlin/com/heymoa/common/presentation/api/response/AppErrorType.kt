@@ -332,6 +332,56 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "External agent connections are turned off for this workspace.",
     ),
 
+    // billing(PRO-75). 화면이 다르게 행동해야 하는 것만 가른다
+    REQUEST_KEY_CONFLICT(
+        HttpStatus.CONFLICT,
+        "같은 요청 키로 다른 내용의 요청을 보냈습니다. 새 요청으로 다시 시도해 주세요.",
+        "This request key was already used for a different request. Please start a new request.",
+    ),
+    BILLING_STATE_CHANGED(
+        HttpStatus.CONFLICT,
+        "결제 정보가 바뀌었습니다. 새로 고친 뒤 다시 시도해 주세요.",
+        "Billing details have changed. Refresh and try again.",
+    ),
+    BILLING_IN_PROGRESS(
+        HttpStatus.CONFLICT,
+        "팀의 구독 처리가 진행 중입니다. 끝난 뒤 다시 시도해 주세요.",
+        "Your team's subscription is being processed. Please try again once it finishes.",
+    ),
+    BILLING_NOT_AVAILABLE(
+        HttpStatus.FORBIDDEN,
+        "이 워크스페이스에서는 결제를 이용할 수 없습니다.",
+        "Billing isn't available for this workspace.",
+    ),
+
+    // 카드 제출 시도 상한(APP-1600, card testing 방어). 화면은 잠시 뒤 다시 시도하라고 안내한다
+    BILLING_CARD_RATE_LIMITED(
+        HttpStatus.TOO_MANY_REQUESTS,
+        "카드 등록 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+        "Too many card registration attempts. Please try again later.",
+    ),
+    BILLING_SETUP_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록을 찾을 수 없습니다.", "We couldn't find this card registration."),
+    BILLING_PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "결제를 찾을 수 없습니다.", "We couldn't find this payment."),
+    BILLING_PAYMENT_METHOD_NOT_FOUND(
+        HttpStatus.NOT_FOUND,
+        "결제 수단을 찾을 수 없습니다.",
+        "We couldn't find this payment method.",
+    ),
+
+    // 살아 있는 구독의 유일한 카드는 지우지 않는다(APP-1559). 화면은 해지 예약·카드 교체를 안내한다
+    BILLING_METHOD_IN_USE(
+        HttpStatus.CONFLICT,
+        "구독에 쓰고 있는 카드라 삭제할 수 없습니다. 해지를 예약하거나 카드를 바꿔 주세요.",
+        "This card is used by your subscription. Cancel the subscription or change the card first.",
+    ),
+
+    // 녹음 사용량(APP-1562). 화면이 요금제 안내를 띄운다. 한도류 관례(TERM_LIMIT_EXCEEDED)를 따라 409 다
+    RECORDING_QUOTA_EXCEEDED(
+        HttpStatus.CONFLICT,
+        "이번 달 녹음 시간을 모두 사용했습니다. 요금제를 확인해 주세요.",
+        "You've used all your recording time for this period. Please check your plan.",
+    ),
+
     // notification
     NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다.", "We couldn't find this notification."),
 

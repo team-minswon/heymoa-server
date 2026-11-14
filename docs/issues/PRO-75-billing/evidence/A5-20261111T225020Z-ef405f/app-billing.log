@@ -1,0 +1,37 @@
+2026-11-12T07:50:27.263+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1536 - billing core tables"
+2026-11-12T07:50:27.361+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1650 - billing recording usage"
+2026-11-12T07:50:27.376+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1700 - billing pair checks"
+2026-11-12T07:50:27.387+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1725 - billing paid unlimited recording"
+2026-11-12T07:50:27.399+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1758 - billing refunds"
+2026-11-12T07:50:27.418+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1800 - billing setup failure code"
+2026-11-12T07:50:27.429+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1958 - billing transaction collection"
+2026-11-12T07:50:27.445+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2004 - billing grace grant"
+2026-11-12T07:50:27.457+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2045 - billing key deletion"
+2026-11-12T07:50:27.469+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2110 - billing method payer index"
+2026-11-12T07:50:27.479+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2112 - billing key deletion manual review"
+2026-11-12T07:50:27.491+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2200 - billing remote transaction apply"
+2026-11-12T07:50:27.504+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2300 - billing watch indexes"
+2026-11-12T07:50:27.516+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2500 - billing refund reason note"
+2026-11-12T07:50:27.524+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2600 - billing operator actions"
+2026-11-12T07:50:27.534+09:00  INFO [] 9470 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261112.0716 - feedback kind billing"
+2026-11-12T07:50:37.750+09:00  INFO [2b5e4b86bdce4563] 9470 --- [io-61393-exec-1] c.h.b.application.BillingCommandHandler  : 결제 구독 root 생성 완료: workspaceId=0S6WSSDXTQY09, subscriptionId=0S6WSVH3QBX0H
+2026-11-12T07:50:37.784+09:00  INFO [2b5e4b86bdce4563] 9470 --- [io-61393-exec-1] c.h.b.application.BillingCommandHandler  : 결제 계약 연결 완료: workspaceId=0S6WSSDXTQY09, subscriptionId=0S6WSVH3QBX0H, provider=FAKE
+2026-11-12T07:50:37.842+09:00  INFO [2b5e4b86bdce4563] 9470 --- [io-61393-exec-1] c.h.b.a.CreateBillingSetupService        : 결제 카드 등록 시작 완료: workspaceId=0S6WSSDXTQY09, userId=0S6WSSDXVCVBA, setupId=0S6WSVHB7BX7Y, purpose=PURCHASE
+2026-11-12T07:50:37.903+09:00  INFO [926b02dfd5254fce] 9470 --- [io-61393-exec-2] c.h.b.a.ReceiveBillingCallbackService    : 결제 카드 인증 수신 완료: setupId=0S6WSVHB7BX7Y
+2026-11-12T07:50:37.931+09:00  INFO [95ecab62f289414b] 9470 --- [io-61393-exec-3] c.h.b.a.CompleteBillingSetupService      : 결제 카드 발급 요청 접수 완료: workspaceId=0S6WSSDXTQY09, userId=0S6WSSDXVCVBA, setupId=0S6WSVHB7BX7Y, cycleId=0S6WSVHWKBX5K
+2026-11-12T07:50:38.381+09:00  INFO [] 9470 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/authorizations/issue
+2026-11-12T07:50:38.391+09:00  INFO [] 9470 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/authorizations/issue, statusCode=200, elapsedMs=9
+2026-11-12T07:50:38.394+09:00  INFO [] 9470 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=issue, orderId=null, status=200, result=Issued
+2026-11-12T07:50:38.417+09:00  INFO [] 9470 --- [lling-execute-1] c.h.b.a.ApplyIssueResultHandler          : 결제 카드 발급 반영 완료: setupId=0S6WSVHB7BX7Y, methodId=0S6WSVKSBBXBV
+2026-11-12T07:50:38.431+09:00  INFO [] 9470 --- [lling-execute-1] c.h.b.a.ApplyIssueResultHandler          : 결제 첫 승인 예약 완료: setupId=0S6WSVHB7BX7Y, cycleId=0S6WSVHWKBX5K, attemptId=0S6WSVKVBBXBS
+2026-11-12T07:50:38.451+09:00  INFO [] 9470 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/{billingKey}
+2026-11-12T07:50:38.599+09:00  INFO [2be81aae1188493e] 9470 --- [io-61393-exec-4] c.h.b.a.BillingKeyDeletionHandler        : 결제 빌링키 삭제 예약 완료: subscriptionId=0S6WSVH3QBX0H, count=1, reason=leave
+2026-11-12T07:50:38.600+09:00  INFO [2be81aae1188493e] 9470 --- [io-61393-exec-4] c.h.b.a.HaltBillingOnResponsibleLeft     : 결제 청구 중단 완료: workspaceId=0S6WSSDXTQY09, targetUserId=0S6WSSDXVCVBA, reason=leave, chargeGeneration=1
+2026-11-12T07:50:38.607+09:00  INFO [] 9470 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/{billingKey}, statusCode=200, elapsedMs=155
+2026-11-12T07:50:38.608+09:00  INFO [] 9470 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=charge, orderId=hme78ac9e61fb84b37876bd0fecb4f4e4b, status=200, result=ChargeApproved
+2026-11-12T07:50:38.629+09:00  WARN [] 9470 --- [lling-execute-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 권한 반영 보류: attemptId=0S6WSVKVBBXBS, cycleId=0S6WSVHWKBX5K, reason=charges_halted, refundId=0S6WSVMM7BXFJ
+2026-11-12T07:50:38.645+09:00  INFO [] 9470 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/payments/{paymentKey}/cancel
+2026-11-12T07:50:38.647+09:00  INFO [] 9470 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/payments/{paymentKey}/cancel, statusCode=200, elapsedMs=2
+2026-11-12T07:50:38.648+09:00  INFO [] 9470 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=cancel, orderId=null, status=200, result=CancelCompleted
+2026-11-12T07:50:38.665+09:00  INFO [] 9470 --- [lling-execute-1] c.h.b.a.ApplyRefundResultHandler         : 결제 환불 반영 완료: workspaceId=0S6WSSDXTQY09, subscriptionId=0S6WSVH3QBX0H, refundId=0S6WSVMM7BXFJ, attemptId=0S6WSVKVBBXBS, orderId=hme78ac9e61fb84b37876bd0fecb4f4e4b, origin=COMPENSATION, grantRevoked=false, rootEnded=false
+2026-11-12T07:50:38.666+09:00  INFO [] 9470 --- [lling-execute-1] c.h.b.application.RunBillingTickService  : 결제 실행 tick 완료: setupCount=1, attemptCount=1, refundCount=1

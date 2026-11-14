@@ -1,0 +1,209 @@
+{
+  "runId": "A1-20261113T044942Z-2c8bf1",
+  "scenario": "A1",
+  "codeSha": "118de8cc8dbee86738397fc127e10122cd77f423",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "B1",
+    "A1",
+    "W1"
+  ],
+  "skipBuild": false,
+  "jarSha256": "432dec85850506768aef3d624f2940fc372aa9581441c18a30b3f9cbfdbe7b69",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=52508 --app.api.base-url=http://localhost:52508 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S",
+  "appStarts": 1,
+  "inputs": {
+    "faults": [
+      {
+        "op": "charge",
+        "mode": "DROP_RESPONSE_AFTER_EFFECT",
+        "times": 1
+      }
+    ]
+  },
+  "expected": {
+    "attemptCount": 1,
+    "statusPath": [
+      "PROCESSING",
+      "UNKNOWN",
+      "SUCCEEDED"
+    ],
+    "approvals": 1,
+    "chargeHttp": 1,
+    "paidGrants": 1
+  },
+  "actual": {
+    "attemptStatusSeen": [
+      "UNKNOWN",
+      "SUCCEEDED"
+    ],
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 1,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeys": 1,
+        "approvals": 1,
+        "cancels": 0
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S79NNMXRV11V",
+          "orderId": "hm7ec6e932d81a4155a4eff56c9385e274",
+          "status": "SUCCEEDED",
+          "claimGeneration": "2",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "attemptCount",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "UNKNOWN 을 거쳤다",
+      "expected": true,
+      "actual": true,
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "chargeHttp",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "paidGrants",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "SUCCEEDED 시도의 errorCode",
+      "expected": "",
+      "actual": "",
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 14834,
+  "timeline": [
+    {
+      "tMs": 1030,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 10416,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 10551,
+      "event": "fault_injected",
+      "op": "charge",
+      "mode": "DROP_RESPONSE_AFTER_EFFECT",
+      "times": 1
+    },
+    {
+      "tMs": 10850,
+      "event": "card_submitted",
+      "kind": "approve",
+      "setupStatus": "ISSUED"
+    },
+    {
+      "tMs": 10915,
+      "event": "attempt_status",
+      "status": "UNKNOWN"
+    },
+    {
+      "tMs": 14418,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 5,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "cardPassword": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "birthDate": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "UNKNOWN 은 DB 폴링(200ms)으로 관측했다. 복구가 그보다 빠르면 놓칠 수 있다",
+    "fake 는 응답 유실을 연결 종료로 만든다(읽기 타임아웃이 아니다)"
+  ]
+}

@@ -1,0 +1,250 @@
+{
+  "runId": "R2-20261112T001851Z-887a8e",
+  "scenario": "R2",
+  "codeSha": "98ff7be22c262e856fdf332637b7a7166d7a3cdd",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all",
+    "--skip-build"
+  ],
+  "skipBuild": true,
+  "jarSha256": "d07675bed05a22a492a9a46ae25ed943f3700065b50ee5428f264473b01e5808",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=55483 --app.api.base-url=http://localhost:55483 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S --billing.collection.interval=PT1S --billing.collection.initial-delay=PT1S --billing.collection.apply-interval=PT1S",
+  "appStarts": 1,
+  "inputs": {
+    "action": "fake PG /_admin/external-cancel 로 우리 서버를 거치지 않은 전액 취소",
+    "reconciliation": "앱이 스스로 수집(billing.collection.interval=PT1S)"
+  },
+  "expected": {
+    "cancelHttpFromServer": 0,
+    "cancels": 1,
+    "activePaidGrants": 0,
+    "subscription": [
+      "ENDED",
+      "REFUNDED"
+    ],
+    "refunds": [
+      [
+        "RECONCILIATION",
+        "SUCCEEDED"
+      ]
+    ]
+  },
+  "actual": {
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 1,
+        "transactions": 6,
+        "delete_key": 1
+      },
+      "effects": {
+        "billingKeysIssued": 0,
+        "approvals": 1,
+        "cancels": 1
+      },
+      "idempotencyReplays": 0
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "REFUNDED"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S6XE3GD3MSFP",
+          "orderId": "hm1cf173f4eb2040178409a7fc76629a0a",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "REVOKED"
+        }
+      ],
+      "refunds": [
+        {
+          "origin": "RECONCILIATION",
+          "status": "SUCCEEDED",
+          "claimGeneration": "0",
+          "manualReview": "f"
+        }
+      ],
+      "subscription": [
+        {
+          "status": "ENDED",
+          "closedReason": "REFUNDED",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    },
+    "reconciliation": {
+      "staged": [
+        {
+          "remoteStatus": "DONE",
+          "status": "MATCHED",
+          "reason": "",
+          "applyCode": "",
+          "claims": "0"
+        },
+        {
+          "remoteStatus": "CANCELED",
+          "status": "APPLIED",
+          "reason": "UNKNOWN_CANCEL",
+          "applyCode": "EFFECT_APPLIED",
+          "claims": "1"
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "name": "cancelHttp(우리 서버가 보낸 취소)",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    },
+    {
+      "name": "cancels",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "activePaidGrants",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    },
+    {
+      "name": "subscription",
+      "expected": [
+        "ENDED",
+        "REFUNDED"
+      ],
+      "actual": [
+        "ENDED",
+        "REFUNDED"
+      ],
+      "ok": true
+    },
+    {
+      "name": "refunds",
+      "expected": [
+        [
+          "RECONCILIATION",
+          "SUCCEEDED"
+        ]
+      ],
+      "actual": [
+        [
+          "RECONCILIATION",
+          "SUCCEEDED"
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "name": "취소 행 적용",
+      "expected": [
+        [
+          "APPLIED",
+          "EFFECT_APPLIED"
+        ]
+      ],
+      "actual": [
+        [
+          "APPLIED",
+          "EFFECT_APPLIED"
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 18290,
+  "timeline": [
+    {
+      "tMs": 13640,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 14006,
+      "event": "card_authorized"
+    },
+    {
+      "tMs": 14042,
+      "event": "complete_accepted"
+    },
+    {
+      "tMs": 14658,
+      "event": "attempt_status",
+      "status": "PROCESSING"
+    },
+    {
+      "tMs": 14964,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    },
+    {
+      "tMs": 15054,
+      "event": "external_cancel"
+    },
+    {
+      "tMs": 15684,
+      "event": "subscription_ended"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 3,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "authKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "stateParam": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "외부 취소는 fake 관리 경로가 만든다(실제 PG 상점 화면 취소를 증명하지 않는다)"
+  ]
+}

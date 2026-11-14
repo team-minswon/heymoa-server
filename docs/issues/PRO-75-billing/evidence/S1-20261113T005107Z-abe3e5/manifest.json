@@ -1,0 +1,291 @@
+{
+  "runId": "S1-20261113T005107Z-abe3e5",
+  "scenario": "S1",
+  "codeSha": "37c8a8c87d587c988b795877eb5d4c5eb390361c",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all",
+    "--first-run",
+    "yes"
+  ],
+  "skipBuild": false,
+  "jarSha256": "9f6ddc0beb9ddd5d29cb1c9ca59a3ee4ce2e61a6f6234b5a0a041d23fe904a59",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=55683 --app.api.base-url=http://localhost:55683 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S",
+  "appStarts": 1,
+  "inputs": {
+    "faults": [
+      {
+        "op": "issue",
+        "mode": "DROP_RESPONSE_AFTER_EFFECT",
+        "match": "orderId=첫 등록 id"
+      }
+    ]
+  },
+  "expected": {
+    "lostView": [
+      200,
+      "ISSUE_UNKNOWN",
+      [
+        "START_PURCHASE"
+      ]
+    ],
+    "issueHttpAfterLost": 1,
+    "setups": [
+      "ISSUE_UNKNOWN",
+      "ISSUED"
+    ],
+    "issueHttp": 2,
+    "fakeBillingKeys": 2,
+    "approvals": 1,
+    "subscription": "ACTIVE"
+  },
+  "actual": {
+    "lostView": {
+      "success": true,
+      "data": {
+        "setupId": "0S77Z2G2ESH4K",
+        "workspaceId": "0S77Z0XSK3HFH",
+        "purpose": "PURCHASE",
+        "setupStatus": "ISSUE_UNKNOWN",
+        "stage": "BILLING_KEY",
+        "status": "UNKNOWN",
+        "allowedActions": [
+          "START_PURCHASE"
+        ],
+        "pollAfterSeconds": null,
+        "amountKrw": 24900,
+        "provider": "FAKE",
+        "planCode": "PRO",
+        "testPaymentNotice": "SIMULATED_NO_CHARGE",
+        "failureCode": null,
+        "originAttempt": null,
+        "latestAttempt": null,
+        "paidPeriod": null,
+        "statusUrl": "/v1/me/billing/setups/0S77Z2G2ESH4K"
+      },
+      "error": null
+    },
+    "fakePgAfterLost": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 0,
+        "cancel": 0,
+        "find": 0,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeys": 1,
+        "approvals": 0,
+        "cancels": 0
+      }
+    },
+    "fakePg": {
+      "httpRequests": {
+        "issue": 2,
+        "charge": 1,
+        "cancel": 0,
+        "find": 0,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeys": 2,
+        "approvals": 1,
+        "cancels": 0
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUE_UNKNOWN",
+          "failureCode": ""
+        },
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S77Z34EYSH26",
+          "orderId": "hmc1bd4144d42c48d5be65eae85878da00",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 2
+    }
+  },
+  "checks": [
+    {
+      "name": "응답 잃은 제출의 뷰",
+      "expected": [
+        200,
+        "ISSUE_UNKNOWN",
+        [
+          "START_PURCHASE"
+        ]
+      ],
+      "actual": [
+        200,
+        "ISSUE_UNKNOWN",
+        [
+          "START_PURCHASE"
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "name": "발급 HTTP(재전송 0)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "등록",
+      "expected": [
+        "ISSUE_UNKNOWN",
+        "ISSUED"
+      ],
+      "actual": [
+        "ISSUE_UNKNOWN",
+        "ISSUED"
+      ],
+      "ok": true
+    },
+    {
+      "name": "발급 HTTP 합계",
+      "expected": 2,
+      "actual": 2,
+      "ok": true
+    },
+    {
+      "name": "fake 빌링키(우리가 모르는 키 1 + 쓰는 키 1)",
+      "expected": 2,
+      "actual": 2,
+      "ok": true
+    },
+    {
+      "name": "수단(쓰는 키만)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "구독",
+      "expected": "ACTIVE",
+      "actual": "ACTIVE",
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": "yes",
+  "error": null,
+  "elapsedMs": 19231,
+  "timeline": [
+    {
+      "tMs": 1090,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 12530,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 12929,
+      "event": "fault_injected",
+      "op": "issue",
+      "mode": "DROP_RESPONSE_AFTER_EFFECT",
+      "times": 1
+    },
+    {
+      "tMs": 13000,
+      "event": "lost_submitted",
+      "status": 200,
+      "setupStatus": "ISSUE_UNKNOWN"
+    },
+    {
+      "tMs": 18101,
+      "event": "card_submitted",
+      "kind": "approve",
+      "setupStatus": "ISSUED"
+    },
+    {
+      "tMs": 18185,
+      "event": "attempt_status",
+      "status": "PENDING"
+    },
+    {
+      "tMs": 18730,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 6,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "cardPassword": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "birthDate": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "응답 유실은 fake 가 효과 뒤 연결을 끊어 만든다(읽기 시간 초과가 아니다)",
+    "잃은 응답의 빌키는 대행사(fake)에 남는다 — 우리가 지울 길이 없다(contract 「한계」)"
+  ]
+}

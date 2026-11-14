@@ -1,0 +1,18 @@
+{"event": "listening", "host": "127.0.0.1", "port": 53098, "merchants": ["FAKE_MID_A"]}
+{"ts": "2026-11-13T23:49:32.812Z", "method": "GET", "op": "admin", "path": "/_admin/health", "result": 200}
+{"ts": "2026-11-13T23:49:43.645Z", "method": "POST", "op": "issue", "merchantId": "FAKE_MID_A", "orderId": "0S7HTJ3X9F55M", "result": 200}
+{"ts": "2026-11-13T23:49:43.704Z", "method": "POST", "op": "charge", "merchantId": "FAKE_MID_A", "orderId": "hme889dfaed54641fbb5a5ba2764a12fcd", "billingKey": "bf73e904", "result": 200}
+{"ts": "2026-11-13T23:49:45.127Z", "method": "POST", "op": "charge", "merchantId": "FAKE_MID_A", "orderId": "hm6563d4bb6a7a4fe58aacde5a8d328423", "billingKey": "bf73e904", "result": 403}
+{"ts": "2026-11-13T23:49:45.490Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T23:49:45.696Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T23:49:45.904Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T23:49:46.110Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T23:49:46.316Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T23:49:46.523Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T23:49:46.731Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T23:49:46.935Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T23:49:47.141Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T23:49:47.160Z", "method": "DELETE", "op": "delete_key", "merchantId": "FAKE_MID_A", "billingKey": "bf73e904", "result": 200}
+{"ts": "2026-11-13T23:49:47.347Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T23:49:49.487Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T23:49:50.091Z", "method": "GET", "op": "admin", "path": "/_admin/ledger/orders/hm6563d4bb6a7a4fe58aacde5a8d328423", "result": 200}

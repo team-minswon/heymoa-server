@@ -1,0 +1,390 @@
+{
+  "runId": "G1-20261111T225149Z-634bf7",
+  "scenario": "G1",
+  "codeSha": "1b4b75caf028358f8e7e0765633b4e1684bb0c24",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all",
+    "--skip-build"
+  ],
+  "skipBuild": true,
+  "jarSha256": "8265a91094ab2efceb07280053a428fc2401bb68673b11a546c7c86b8abf38ed",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=62032 --app.api.base-url=http://localhost:62032 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S --billing.tick.renew-interval=PT1S",
+  "appStarts": 1,
+  "inputs": {
+    "periodShift": "SET TIME ZONE 'Asia/Seoul'; UPDATE billing_subscriptions SET current_period_start = current_period_start - interval '1 month', current_period_end = current_period_end - interval '1 month' WHERE status = 'ACTIVE'; UPDATE billing_cycles SET period_start = period_start - interval '1 month', period_end = period_end - interval '1 month' WHERE kind = 'PURCHASE' AND status = 'PAID'; UPDATE billing_entitlement_grants SET starts_at = starts_at - interval '1 month', ends_at = ends_at - interval '1 month' WHERE source_kind = 'PAID' AND status = 'ACTIVE'",
+    "faults": [
+      {
+        "op": "charge",
+        "mode": "DROP_RESPONSE_AFTER_EFFECT",
+        "times": 1,
+        "note": "첫 구매 확정 뒤에 주입해 갱신 승인에만 걸림"
+      }
+    ],
+    "config": {
+      "billing.tick.renew-interval": "PT1S"
+    }
+  },
+  "expected": {
+    "renewalChargeHttp": 1,
+    "renewalFindHttp": ">=1",
+    "renewalApprovals": 1,
+    "totalApprovals": 2,
+    "renewalCycles": 1,
+    "renewalAttempts": 1,
+    "whileUnknown": [
+      "ACTIVE",
+      "GRACE"
+    ],
+    "afterConfirm": [
+      "ACTIVE",
+      "PAID",
+      "scheduledPeriod"
+    ],
+    "unpaidNotifications": 0
+  },
+  "actual": {
+    "firstOrderId": "hm7062e6d59bf64cffbe87da6bcce98a97",
+    "renewalOrderId": "hma354062349a341f6972fe7fdb61c78cb",
+    "attemptStatusSeen": [
+      "SUCCEEDED",
+      "UNKNOWN",
+      "UNKNOWN",
+      "SUCCEEDED"
+    ],
+    "billingWhileUnknown": {
+      "http": 200,
+      "status": "ACTIVE",
+      "closedReason": null,
+      "currentPeriod": {
+        "start": "2026-10-11T22:52:04Z",
+        "end": "2026-11-11T22:52:04Z"
+      },
+      "entitlementKind": "GRACE",
+      "planCode": "PRO"
+    },
+    "attemptStatusAfterRead": "UNKNOWN",
+    "billingAfterConfirm": {
+      "http": 200,
+      "status": "ACTIVE",
+      "closedReason": null,
+      "currentPeriod": {
+        "start": "2026-11-11T22:52:04Z",
+        "end": "2026-12-11T22:52:04Z"
+      },
+      "entitlementKind": "PAID",
+      "planCode": "PRO"
+    },
+    "renewals": [
+      {
+        "cycleId": "0S6WT68T3S1FY",
+        "kind": "RENEWAL",
+        "status": "PAID",
+        "scheduledStart": "1794437524.000000",
+        "scheduledEnd": "1797029524.000000",
+        "attempts": "1"
+      }
+    ],
+    "renewalLedger": {
+      "orderId": "hma354062349a341f6972fe7fdb61c78cb",
+      "httpRequests": {
+        "issue": 0,
+        "charge": 1,
+        "cancel": 0,
+        "find": 1,
+        "transactions": 0
+      },
+      "effects": {
+        "approvals": 1,
+        "cancels": 0
+      },
+      "status": "DONE"
+    },
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 2,
+        "cancel": 0,
+        "find": 1,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeysIssued": 1,
+        "approvals": 2,
+        "cancels": 0
+      },
+      "idempotencyReplays": 0
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        },
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S6WT6583S1BR",
+          "orderId": "hm7062e6d59bf64cffbe87da6bcce98a97",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        },
+        {
+          "id": "0S6WT68TKS1FG",
+          "orderId": "hma354062349a341f6972fe7fdb61c78cb",
+          "status": "SUCCEEDED",
+          "claimGeneration": "2",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        },
+        {
+          "sourceKind": "GRACE",
+          "status": "ACTIVE"
+        },
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "갱신 승인 HTTP",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "갱신 조회 HTTP 1 이상",
+      "expected": true,
+      "actual": true,
+      "ok": true
+    },
+    {
+      "name": "갱신 승인 효과",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "첫 구매 승인 효과",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "승인 효과 합계",
+      "expected": 2,
+      "actual": 2,
+      "ok": true
+    },
+    {
+      "name": "UNKNOWN 을 거쳤다",
+      "expected": true,
+      "actual": true,
+      "ok": true
+    },
+    {
+      "name": "갱신 회차·시도",
+      "expected": [
+        [
+          "PAID",
+          "1"
+        ]
+      ],
+      "actual": [
+        [
+          "PAID",
+          "1"
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "name": "불명 구간 요금제",
+      "expected": [
+        "ACTIVE",
+        "GRACE"
+      ],
+      "actual": [
+        "ACTIVE",
+        "GRACE"
+      ],
+      "ok": true
+    },
+    {
+      "name": "확정 뒤 요금제",
+      "expected": [
+        "ACTIVE",
+        "PAID"
+      ],
+      "actual": [
+        "ACTIVE",
+        "PAID"
+      ],
+      "ok": true
+    },
+    {
+      "name": "확정 뒤 기간 = 갱신 예정 기간",
+      "expected": true,
+      "actual": true,
+      "ok": true
+    },
+    {
+      "name": "구독",
+      "expected": [
+        [
+          "ACTIVE",
+          ""
+        ]
+      ],
+      "actual": [
+        [
+          "ACTIVE",
+          ""
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "name": "PAID 지급",
+      "expected": 2,
+      "actual": 2,
+      "ok": true
+    },
+    {
+      "name": "종료 알림",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 23486,
+  "timeline": [
+    {
+      "tMs": 14432,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 15029,
+      "event": "card_authorized"
+    },
+    {
+      "tMs": 15070,
+      "event": "complete_accepted"
+    },
+    {
+      "tMs": 15683,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    },
+    {
+      "tMs": 15759,
+      "event": "first_purchase_succeeded"
+    },
+    {
+      "tMs": 15760,
+      "event": "fault_injected",
+      "op": "charge",
+      "mode": "DROP_RESPONSE_AFTER_EFFECT",
+      "times": 1
+    },
+    {
+      "tMs": 15823,
+      "event": "period_shifted"
+    },
+    {
+      "tMs": 15898,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    },
+    {
+      "tMs": 16705,
+      "event": "attempt_status",
+      "status": "UNKNOWN"
+    },
+    {
+      "tMs": 16897,
+      "event": "billing_read_while_unknown",
+      "entitlementKind": "GRACE",
+      "attemptAfterRead": "UNKNOWN"
+    },
+    {
+      "tMs": 16976,
+      "event": "attempt_status",
+      "status": "UNKNOWN"
+    },
+    {
+      "tMs": 20767,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 4,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "authKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "stateParam": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "갱신 때는 DB 의 기간 열을 한 달 앞으로 옮겨 만든다(앱 시계를 돌리지 않는다). 옮긴 열은 inputs.periodShift",
+    "불명 구간 요금제는 DB 폴링(200ms)으로 UNKNOWN 을 본 직후 한 번 읽는다. 읽은 뒤 시도가 이미 SUCCEEDED 면 verdict=inconclusive 다"
+  ]
+}

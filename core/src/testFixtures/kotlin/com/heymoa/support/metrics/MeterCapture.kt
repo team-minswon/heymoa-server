@@ -23,7 +23,8 @@ class MeterCapture : AutoCloseable {
     fun timerTotalMs(name: String, vararg tags: String): Double =
         registry.find(name).tags(*tags).timers().sumOf { it.totalTime(TimeUnit.MILLISECONDS) }
 
-    fun gauge(name: String): Double = registry.find(name).gauge()?.value() ?: Double.NaN
+    fun gauge(name: String, vararg tags: String): Double =
+        registry.find(name).tags(*tags).gauge()?.value() ?: Double.NaN
 
     override fun close() = Metrics.removeRegistry(registry)
 }

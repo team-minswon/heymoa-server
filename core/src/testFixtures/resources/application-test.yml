@@ -112,3 +112,11 @@ outbox:
   kick:
     # 검사에는 시계가 없고 발행은 OutboxDrain 이 결정적으로 비운다. 커밋 직후 경로가 끼면 그 순서가 깨진다
     enabled: false
+
+billing:
+  # 운영 코드의 fake PG 어댑터는 켜지 않는다. 시험은 `support/billing` 의 PG 대역 하나로 본다(같은 FAKE provider 가 둘이면 기동 실패)
+  fake:
+    enabled: false
+  secret:
+    key: test-billing-secret-key
+    salt: deadbeefcafebabe

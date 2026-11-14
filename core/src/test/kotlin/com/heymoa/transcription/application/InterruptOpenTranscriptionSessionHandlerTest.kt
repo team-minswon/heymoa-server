@@ -29,6 +29,7 @@ class InterruptOpenTranscriptionSessionHandlerTest :
             metrics,
             mockk(relaxed = true),
             mockk(relaxed = true),
+            mockk(relaxed = true),
         )
 
         fun session(status: TranscriptionSessionStatus = TranscriptionSessionStatus.ACTIVE) =

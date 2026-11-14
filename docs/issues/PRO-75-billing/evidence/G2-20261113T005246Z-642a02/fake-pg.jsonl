@@ -1,0 +1,17 @@
+{"event": "listening", "host": "127.0.0.1", "port": 56059, "merchants": ["FAKE_MID_A"]}
+{"ts": "2026-11-13T00:52:47.837Z", "method": "GET", "op": "admin", "path": "/_admin/health", "result": 200}
+{"ts": "2026-11-13T00:52:58.528Z", "method": "POST", "op": "issue", "merchantId": "FAKE_MID_A", "orderId": "0S77ZEFMPJH3W", "result": 200}
+{"ts": "2026-11-13T00:52:58.941Z", "method": "POST", "op": "charge", "merchantId": "FAKE_MID_A", "orderId": "hmecfe9962a0d8414f9e99657a0b6d3626", "billingKey": "3328f7a2", "result": 200}
+{"ts": "2026-11-13T00:53:00.002Z", "method": "POST", "op": "charge", "merchantId": "FAKE_MID_A", "orderId": "hm5998c18eea654a8c89faa8863d2bcf68", "billingKey": "3328f7a2", "result": 403}
+{"ts": "2026-11-13T00:53:00.393Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T00:53:00.599Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T00:53:00.803Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T00:53:01.007Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T00:53:01.211Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T00:53:01.414Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T00:53:01.622Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T00:53:01.826Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T00:53:01.959Z", "method": "DELETE", "op": "delete_key", "merchantId": "FAKE_MID_A", "billingKey": "3328f7a2", "result": 200}
+{"ts": "2026-11-13T00:53:02.034Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T00:53:04.163Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}
+{"ts": "2026-11-13T00:53:04.666Z", "method": "GET", "op": "admin", "path": "/_admin/ledger/orders/hm5998c18eea654a8c89faa8863d2bcf68", "result": 200}

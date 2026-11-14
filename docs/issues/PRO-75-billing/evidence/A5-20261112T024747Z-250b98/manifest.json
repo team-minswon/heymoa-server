@@ -1,0 +1,229 @@
+{
+  "runId": "A5-20261112T024747Z-250b98",
+  "scenario": "A5",
+  "codeSha": "17eee316517b650a68bca9183186a40cbbd64969",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all"
+  ],
+  "skipBuild": false,
+  "jarSha256": "abf7696bcf32295bba268b74300a935c0061c8e580184aad516d154c39d7b18c",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=63130 --app.api.base-url=http://localhost:63130 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S",
+  "appStarts": 1,
+  "inputs": {
+    "faults": [
+      {
+        "op": "charge",
+        "mode": "HOLD_AFTER_EFFECT",
+        "barrier": "b1"
+      }
+    ],
+    "action": "응답 대기 중 결제자(ADMIN 2명 중 1명)가 DELETE /v1/workspaces/{id}/members/me"
+  },
+  "expected": {
+    "attempt": "SUCCEEDED",
+    "grants": 0,
+    "refund": [
+      "COMPENSATION",
+      "SUCCEEDED"
+    ],
+    "approvals": 1,
+    "cancels": 1,
+    "cancelHttp": 1,
+    "subscription": "FREE"
+  },
+  "actual": {
+    "fakePg": {
+      "httpRequests": {
+        "verify": 1,
+        "charge": 1,
+        "cancel": 1,
+        "find": 0,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeys": 1,
+        "approvals": 1,
+        "cancels": 1
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "REFUNDED"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S6YG61QEK1FM",
+          "orderId": "hm44ff35159ce44caeb8c783a413c367bd",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": "COMPENSATION_REQUIRED"
+        }
+      ],
+      "grants": [],
+      "refunds": [
+        {
+          "origin": "COMPENSATION",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "manualReview": "f"
+        }
+      ],
+      "subscription": [
+        {
+          "status": "FREE",
+          "closedReason": "",
+          "chargeGeneration": "1"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "attempt",
+      "expected": "SUCCEEDED",
+      "actual": "SUCCEEDED",
+      "ok": true
+    },
+    {
+      "name": "grants",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    },
+    {
+      "name": "chargeHttp(시도당 1)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "refund",
+      "expected": [
+        "COMPENSATION",
+        "SUCCEEDED"
+      ],
+      "actual": [
+        "COMPENSATION",
+        "SUCCEEDED"
+      ],
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "cancels",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "cancelHttp",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "subscription",
+      "expected": "FREE",
+      "actual": "FREE",
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 12798,
+  "timeline": [
+    {
+      "tMs": 766,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 11154,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 11331,
+      "event": "fault_injected",
+      "op": "charge",
+      "mode": "HOLD_AFTER_EFFECT",
+      "times": 1
+    },
+    {
+      "tMs": 11591,
+      "event": "card_authorized",
+      "kind": "approve"
+    },
+    {
+      "tMs": 11617,
+      "event": "complete_accepted"
+    },
+    {
+      "tMs": 12253,
+      "event": "charge_held_after_effect"
+    },
+    {
+      "tMs": 12296,
+      "event": "payer_left"
+    },
+    {
+      "tMs": 12297,
+      "event": "barrier_released"
+    },
+    {
+      "tMs": 12365,
+      "event": "refund_succeeded"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 3,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "stateParam": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "fake 어댑터 읽기 타임아웃(10s) 안에 나가기·release 를 끝내야 한다. 넘으면 결과 불명 경로로 간다"
+  ]
+}

@@ -68,6 +68,61 @@ enum class ProductEventName(val rules: Map<String, PropertyRule>? = null) {
 
     /** 광고성 정보 수신 동의를 실제로 바꿨다(같은 값 재요청은 세지 않는다). 사람은 그 사용자 (APP-1392) */
     MARKETING_CONSENT_CHANGED(mapOf("agreed" to PropertyRule.Flag)),
+
+    /*
+     * 결제(PRO-75). 결제 화면은 분석 스크립트를 싣지 않아 깔때기의 뒤쪽을 서버가 낸다. 사람은 카드를 낸 사람·결제자다. 카드 값·빌링키·
+     * 주문번호·PG 거래 id 는 싣지 않는다. web 의 `billing_*` 화면 사건(`billing_card_setup_resulted` 등)과 이름이 겹치지 않는다.
+     */
+
+    /** 카드 등록 요청을 받아 PG 발급을 시작했다(시도 상한·진행 중으로 막힌 제출은 [BILLING_CARD_REJECTED]). 사람은 카드를 낸 ADMIN */
+    BILLING_CARD_SUBMITTED(mapOf("purpose" to PropertyRule.OneOf("purchase", "replace"))),
+
+    /**
+     * 카드 제출을 PG 에 보내기 전에 우리 쪽에서 거절했다 — `rate_limited` 제출 시도 상한, `in_progress` 미정산 승인·환불이 있음, `state_changed`
+     * 열린 구매 회차의 조건이 바뀜. 거절은 선점 TX 를 되돌리므로 롤백돼도 남긴다([ProductEvents.recordEvenIfRolledBack]). 사람은 카드를 낸 ADMIN
+     */
+    BILLING_CARD_REJECTED(
+        mapOf(
+            "purpose" to PropertyRule.OneOf("purchase", "replace"),
+            "reason" to PropertyRule.OneOf("rate_limited", "in_progress", "state_changed"),
+        ),
+    ),
+
+    /** 결제 승인을 처음 반영했다 — 결제 하나에 한 번(`결제 승인 반영 완료` 줄과 같은 자리). 사람은 결제자 */
+    BILLING_PAYMENT_APPROVED(
+        mapOf("kind" to PropertyRule.OneOf("purchase", "renewal"), "amount_krw" to PropertyRule.Count),
+    ),
+
+    /**
+     * 승인 확정 거절을 처음 반영했다 — 시도 하나에 한 번(`결제 거절 반영 완료` 줄과 같은 자리). `reason` 은 우리 분류다: `card` PG 의 확정
+     * 거절(빌링키 없음 밖), `key_missing` PG 가 빌링키가 없거나 지워졌다고 답함, `no_method` 묶을 결제 수단이 없어 보내지 않고 닫음,
+     * `operator` 운영자가 미승인으로 확정, `not_found` 첫 구매의 망취소가 승인된 것이 없다고 답함(APP-1600). PG 코드·메시지는 싣지 않는다. 결과 불명·미전송·청구 중단은 세지 않는다. 사람은 결제자
+     */
+    BILLING_PAYMENT_DECLINED(
+        mapOf(
+            "kind" to PropertyRule.OneOf("purchase", "renewal"),
+            "reason" to PropertyRule.OneOf("card", "key_missing", "no_method", "operator", "not_found"),
+        ),
+    ),
+
+    /** 환불(전액 취소) 완료를 반영했다 — 환불 하나에 한 번(`결제 환불 반영 완료` 줄과 같은 자리). 사람은 원 결제의 결제자 */
+    BILLING_PAYMENT_REFUNDED(
+        mapOf(
+            "origin" to PropertyRule.OneOf("operator", "reconciliation", "compensation"),
+            "amount_krw" to PropertyRule.Count,
+        ),
+    ),
+
+    /**
+     * 유료 구독이 끝났다(ENDED). `reason` 은 기간 만료 사유(`canceled`·`policy_changed`·`no_method`·`renewal_overdue`)·갱신 확정 거절(`unpaid`)·환불(`refunded`).
+     * 사람은 끝난 기간의 결제자
+     */
+    BILLING_SUBSCRIPTION_ENDED(
+        mapOf(
+            "reason" to
+                PropertyRule.OneOf("canceled", "policy_changed", "no_method", "renewal_overdue", "unpaid", "refunded"),
+        ),
+    ),
     ;
 
     val wire: String get() = name.lowercase()

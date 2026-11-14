@@ -1,0 +1,286 @@
+2026-11-14T13:07:50.575+09:00  INFO [] 93840 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261112.2219 - billing schema"
+2026-11-14T13:07:57.096+09:00  INFO [bb102a4440224ef6] 93840 --- [io-49320-exec-1] c.h.b.application.BillingCommandHandler  : 결제 구독 root 생성 완료: workspaceId=0S7KNM293AMP2, subscriptionId=0S7KNNDJ9J90Z
+2026-11-14T13:07:57.117+09:00  INFO [bb102a4440224ef6] 93840 --- [io-49320-exec-1] c.h.b.application.BillingCommandHandler  : 결제 계약 연결 완료: workspaceId=0S7KNM293AMP2, subscriptionId=0S7KNNDJ9J90Z, provider=FAKE, previousContractId=null
+2026-11-14T13:07:57.160+09:00  INFO [bb102a4440224ef6] 93840 --- [io-49320-exec-1] c.h.b.a.CreateBillingSetupService        : 결제 카드 등록 시작 완료: workspaceId=0S7KNM293AMP2, userId=0S7KNM293FWH3, setupId=0S7KNNDQSJ93P, purpose=PURCHASE
+2026-11-14T13:07:57.227+09:00  INFO [6031d23dda394be0] 93840 --- [io-49320-exec-2] c.h.b.a.SubmitBillingCardService         : 결제 카드 발급 요청 접수 완료: workspaceId=0S7KNM293AMP2, userId=0S7KNM293FWH3, setupId=0S7KNNDQSJ93P, cycleId=0S7KNNE3SJ91F
+2026-11-14T13:07:57.239+09:00  INFO [6031d23dda394be0] 93840 --- [io-49320-exec-2] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/issue
+2026-11-14T13:07:57.253+09:00  INFO [6031d23dda394be0] 93840 --- [io-49320-exec-2] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/issue, statusCode=200, elapsedMs=14
+2026-11-14T13:07:57.255+09:00  INFO [6031d23dda394be0] 93840 --- [io-49320-exec-2] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=issue, orderId=0S7KNNDQSJ93P, status=200, result=Issued
+2026-11-14T13:07:57.272+09:00  INFO [6031d23dda394be0] 93840 --- [io-49320-exec-2] c.h.b.a.ApplyIssueResultHandler          : 결제 카드 발급 반영 완료: setupId=0S7KNNDQSJ93P, methodId=0S7KNNEADJ939
+2026-11-14T13:07:57.284+09:00  INFO [6031d23dda394be0] 93840 --- [io-49320-exec-2] c.h.b.a.ApplyIssueResultHandler          : 결제 첫 승인 예약 완료: setupId=0S7KNNDQSJ93P, cycleId=0S7KNNE3SJ91F, attemptId=0S7KNNEC1J93M
+2026-11-14T13:07:57.311+09:00  INFO [] 93840 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/{billingKey}
+2026-11-14T13:07:57.315+09:00  WARN [] 93840 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 실패: method=POST, target=localhost/v1/billing/{billingKey}, elapsedMs=4, exception=SocketException
+2026-11-14T13:07:57.316+09:00  INFO [] 93840 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=charge, orderId=hmb935219544354abfac9feb5a48a1fa7e, status=null, result=ChargeUnknown
+2026-11-14T13:07:57.316+09:00  WARN [] 93840 --- [lling-execute-1] c.h.billing.application.ChargeSendPause  : 결제 승인 전송 보류 완료: consecutiveCount=1, pauseSeconds=4
+2026-11-14T13:07:57.329+09:00  WARN [] 93840 --- [lling-execute-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 결과 불명: workspaceId=0S7KNM293AMP2, attemptId=0S7KNNEC1J93M, orderId=hmb935219544354abfac9feb5a48a1fa7e, attempt=1, manualReview=false, reason=PG_RESULT_UNKNOWN
+2026-11-14T13:07:57.332+09:00  INFO [] 93840 --- [lling-execute-1] c.h.b.application.RunBillingTickService  : 결제 실행 tick 완료: attemptCount=1, refundCount=0
+2026-11-14T13:07:58.008+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:07:58.010+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:07:58.011+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:07:58.014+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:07:58.014+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:07:58.016+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:07:58.016+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:07:58.017+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:07:58.018+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:07:58.019+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:07:58.019+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:07:58.020+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:07:59.002+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:07:59.004+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:07:59.004+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:07:59.005+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:07:59.006+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:07:59.007+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:07:59.007+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:07:59.009+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:07:59.009+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:07:59.010+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:07:59.010+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:07:59.011+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:00.008+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:00.010+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:00.010+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:00.012+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:00.012+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:00.013+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:00.013+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:00.014+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:00.015+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:00.016+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:08:00.016+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:00.018+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:01.009+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:01.010+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:01.010+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:01.012+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:01.012+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:01.013+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:08:01.013+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:01.014+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:01.014+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:01.015+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:01.015+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:01.016+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:01.851+09:00  INFO [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261114
+2026-11-14T13:08:01.853+09:00  WARN [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261114, statusCode=500, elapsedMs=1
+2026-11-14T13:08:01.853+09:00  INFO [] 93840 --- [lling-recover-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=findCharge, orderId=hmb935219544354abfac9feb5a48a1fa7e, status=500, result=ChargeUnknown
+2026-11-14T13:08:01.853+09:00  INFO [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261115
+2026-11-14T13:08:01.854+09:00  WARN [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261115, statusCode=500, elapsedMs=0
+2026-11-14T13:08:01.854+09:00  INFO [] 93840 --- [lling-recover-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=findCharge, orderId=hmb935219544354abfac9feb5a48a1fa7e, status=500, result=ChargeUnknown
+2026-11-14T13:08:01.855+09:00  INFO [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261113
+2026-11-14T13:08:01.855+09:00  WARN [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261113, statusCode=500, elapsedMs=0
+2026-11-14T13:08:01.856+09:00  INFO [] 93840 --- [lling-recover-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=findCharge, orderId=hmb935219544354abfac9feb5a48a1fa7e, status=500, result=ChargeUnknown
+2026-11-14T13:08:01.863+09:00  WARN [] 93840 --- [lling-recover-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 결과 불명: workspaceId=0S7KNM293AMP2, attemptId=0S7KNNEC1J93M, orderId=hmb935219544354abfac9feb5a48a1fa7e, attempt=2, manualReview=false, reason=PG_RESULT_UNKNOWN
+2026-11-14T13:08:01.868+09:00  INFO [] 93840 --- [lling-recover-1] c.h.b.a.RecoverBillingTickService        : 결제 복구 tick 완료: attemptCount=1, refundCount=0, keyDeletionCount=0, expiredSetupCount=0
+2026-11-14T13:08:02.007+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:02.008+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:02.008+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:02.010+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:02.010+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:02.011+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:08:02.011+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:02.012+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:02.012+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:02.013+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:08:02.013+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:02.014+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:03.009+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:03.011+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:03.011+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:03.013+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:03.013+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:03.014+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:03.014+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:03.016+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:03.016+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:03.017+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:03.018+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:03.019+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:04.008+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:04.009+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:04.010+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:04.011+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:04.011+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:04.012+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:08:04.012+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:04.013+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:04.014+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:04.015+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:08:04.015+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:04.016+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:05.002+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:05.003+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:05.004+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:05.005+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:05.005+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:05.006+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:08:05.006+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:05.007+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:05.007+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:05.008+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:08:05.008+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:05.009+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:06.003+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:06.004+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:06.004+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:06.006+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:06.006+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:06.007+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:06.007+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:06.008+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:06.008+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:06.009+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:08:06.010+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:06.011+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:07.007+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:07.011+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=3
+2026-11-14T13:08:07.011+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:07.013+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:07.013+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:07.014+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:07.015+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:07.016+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:07.017+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:07.018+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:07.018+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:07.020+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:08.007+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:08.009+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:08.009+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:08.011+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:08.011+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:08.012+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:08.012+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:08.014+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:08.014+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:08.015+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:08:08.015+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:08.016+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:09.007+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:09.009+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:09.009+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:09.011+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:09.011+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:09.012+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:09.013+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:09.014+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:09.015+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:09.016+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:09.016+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:09.018+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:09.949+09:00  INFO [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261114
+2026-11-14T13:08:09.950+09:00  WARN [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261114, statusCode=500, elapsedMs=1
+2026-11-14T13:08:09.950+09:00  INFO [] 93840 --- [lling-recover-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=findCharge, orderId=hmb935219544354abfac9feb5a48a1fa7e, status=500, result=ChargeUnknown
+2026-11-14T13:08:09.950+09:00  INFO [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261115
+2026-11-14T13:08:09.951+09:00  WARN [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261115, statusCode=500, elapsedMs=0
+2026-11-14T13:08:09.951+09:00  INFO [] 93840 --- [lling-recover-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=findCharge, orderId=hmb935219544354abfac9feb5a48a1fa7e, status=500, result=ChargeUnknown
+2026-11-14T13:08:09.952+09:00  INFO [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261113
+2026-11-14T13:08:09.953+09:00  WARN [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261113, statusCode=500, elapsedMs=0
+2026-11-14T13:08:09.953+09:00  INFO [] 93840 --- [lling-recover-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=findCharge, orderId=hmb935219544354abfac9feb5a48a1fa7e, status=500, result=ChargeUnknown
+2026-11-14T13:08:09.960+09:00  WARN [] 93840 --- [lling-recover-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 결과 불명: workspaceId=0S7KNM293AMP2, attemptId=0S7KNNEC1J93M, orderId=hmb935219544354abfac9feb5a48a1fa7e, attempt=3, manualReview=false, reason=PG_RESULT_UNKNOWN
+2026-11-14T13:08:09.964+09:00  INFO [] 93840 --- [lling-recover-1] c.h.b.a.RecoverBillingTickService        : 결제 복구 tick 완료: attemptCount=1, refundCount=0, keyDeletionCount=0, expiredSetupCount=0
+2026-11-14T13:08:10.007+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:10.009+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:10.009+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:10.011+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:10.011+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:10.013+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:10.013+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:10.015+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:10.015+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:10.016+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:08:10.016+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:10.017+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:11.008+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:11.010+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:11.010+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:11.012+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:11.012+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:11.013+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:11.013+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:11.015+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:11.015+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:11.016+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:11.016+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:11.018+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:11.853+09:00  WARN [] 93840 --- [billing-watch-1] c.h.b.application.WatchBillingHandler    : 결제 승인 결과 불명: workspaceId=0S7KNM293AMP2, attemptId=0S7KNNEC1J93M, orderId=hmb935219544354abfac9feb5a48a1fa7e, manualReview=true, reason=PG_RESULT_UNKNOWN
+2026-11-14T13:08:11.853+09:00 ERROR [] 93840 --- [billing-watch-1] c.h.b.application.WatchBillingHandler    : 결제 이상 감지: stalledAttemptCount=0, stalledRefundCount=0, stalledSetupCount=0, stalledRemoteTransactionCount=0, reviewAttemptCount=1, reviewRefundCount=0, quarantinedTransactionCount=0, keyDeletionReviewCount=0, unboundApprovalCount=0, paidCycleWithoutApprovalCount=0, activeWithoutGrantCount=
+2026-11-14T13:08:11.982+09:00  INFO [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261114
+2026-11-14T13:08:11.984+09:00  WARN [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261114, statusCode=500, elapsedMs=1
+2026-11-14T13:08:11.984+09:00  INFO [] 93840 --- [lling-recover-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=findCharge, orderId=hmb935219544354abfac9feb5a48a1fa7e, status=500, result=ChargeUnknown
+2026-11-14T13:08:11.985+09:00  INFO [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261115
+2026-11-14T13:08:11.986+09:00  WARN [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261115, statusCode=500, elapsedMs=1
+2026-11-14T13:08:11.986+09:00  INFO [] 93840 --- [lling-recover-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=findCharge, orderId=hmb935219544354abfac9feb5a48a1fa7e, status=500, result=ChargeUnknown
+2026-11-14T13:08:11.986+09:00  INFO [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261113
+2026-11-14T13:08:11.987+09:00  WARN [] 93840 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261113, statusCode=500, elapsedMs=1
+2026-11-14T13:08:11.987+09:00  INFO [] 93840 --- [lling-recover-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=findCharge, orderId=hmb935219544354abfac9feb5a48a1fa7e, status=500, result=ChargeUnknown
+2026-11-14T13:08:11.994+09:00  WARN [] 93840 --- [lling-recover-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 결과 불명: workspaceId=0S7KNM293AMP2, attemptId=0S7KNNEC1J93M, orderId=hmb935219544354abfac9feb5a48a1fa7e, attempt=4, manualReview=true, reason=PG_RESULT_UNKNOWN
+2026-11-14T13:08:11.998+09:00  INFO [] 93840 --- [lling-recover-1] c.h.b.a.RecoverBillingTickService        : 결제 복구 tick 완료: attemptCount=1, refundCount=0, keyDeletionCount=0, expiredSetupCount=0
+2026-11-14T13:08:12.002+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:12.003+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:12.003+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:12.004+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-13, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:12.005+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:12.006+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=1
+2026-11-14T13:08:12.006+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:12.007+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-12, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:12.007+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:12.008+09:00  WARN [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=500, elapsedMs=0
+2026-11-14T13:08:12.008+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Incomplete, pageCount=1, count=0
+2026-11-14T13:08:12.009+09:00  WARN [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 덜 읽음: provider=FAKE, mode=TEST, day=2026-11-11, reason=SERVER_ERROR, count=0, insertedCount=0
+2026-11-14T13:08:13.007+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:13.009+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=1
+2026-11-14T13:08:13.010+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Complete, pageCount=1, count=1
+2026-11-14T13:08:13.014+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, day=2026-11-13, count=1, insertedCount=1
+2026-11-14T13:08:13.014+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:13.015+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=1
+2026-11-14T13:08:13.016+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Complete, pageCount=1, count=0
+2026-11-14T13:08:13.017+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, day=2026-11-12, count=0, insertedCount=0
+2026-11-14T13:08:13.017+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:13.018+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=0
+2026-11-14T13:08:13.018+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Complete, pageCount=1, count=0
+2026-11-14T13:08:13.019+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, day=2026-11-11, count=0, insertedCount=0
+2026-11-14T13:08:13.849+09:00  INFO [] 93840 --- [ing-reconcile-1] .h.b.a.ClassifyRemoteTransactionsHandler : 원격 거래 분류 완료: remoteTransactionId=0S7KNQBTCBDES, attemptId=0S7KNNEC1J93M, status=PENDING_APPLY, reason=UNKNOWN_APPROVAL
+2026-11-14T13:08:13.854+09:00  INFO [] 93840 --- [ing-reconcile-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261114
+2026-11-14T13:08:13.856+09:00  INFO [] 93840 --- [ing-reconcile-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/payments/orders/{orderId}?payDate=20261114, statusCode=200, elapsedMs=1
+2026-11-14T13:08:13.857+09:00  INFO [] 93840 --- [ing-reconcile-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=findCharge, orderId=hmb935219544354abfac9feb5a48a1fa7e, status=200, result=ChargeApproved
+2026-11-14T13:08:13.883+09:00  INFO [] 93840 --- [ing-reconcile-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 반영 완료: workspaceId=0S7KNM293AMP2, userId=0S7KNM293FWH3, attemptId=0S7KNNEC1J93M, cycleId=0S7KNNE3SJ91F, kind=PURCHASE, amountKrw=24900, periodEnd=2026-12-14T04:07:57Z
+2026-11-14T13:08:13.896+09:00  INFO [] 93840 --- [ing-reconcile-1] c.h.b.a.ApplyRemoteTransactionsHandler   : 거래 대사 적용 완료: remoteTransactionId=0S7KNQBTCBDES, attemptId=0S7KNNEC1J93M, reason=UNKNOWN_APPROVAL, status=APPLIED, applyCode=EFFECT_APPLIED, attempt=1
+2026-11-14T13:08:13.903+09:00  INFO [] 93840 --- [ing-reconcile-1] .b.a.RunTransactionCollectionTickService : 거래 수집 tick 완료: classifiedCount=1, appliedCount=1
+2026-11-14T13:08:14.007+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:14.008+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=1
+2026-11-14T13:08:14.008+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Complete, pageCount=1, count=1
+2026-11-14T13:08:14.011+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, day=2026-11-13, count=1, insertedCount=0
+2026-11-14T13:08:14.011+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:14.012+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=0
+2026-11-14T13:08:14.012+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Complete, pageCount=1, count=0
+2026-11-14T13:08:14.028+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, day=2026-11-12, count=0, insertedCount=0
+2026-11-14T13:08:14.028+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:14.030+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=1
+2026-11-14T13:08:14.030+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Complete, pageCount=1, count=0
+2026-11-14T13:08:14.032+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, day=2026-11-11, count=0, insertedCount=0
+2026-11-14T13:08:15.010+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:15.013+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=3
+2026-11-14T13:08:15.014+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Complete, pageCount=1, count=1
+2026-11-14T13:08:15.019+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, day=2026-11-13, count=1, insertedCount=0
+2026-11-14T13:08:15.020+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:15.022+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=2
+2026-11-14T13:08:15.023+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Complete, pageCount=1, count=0
+2026-11-14T13:08:15.025+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, day=2026-11-12, count=0, insertedCount=0
+2026-11-14T13:08:15.025+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:15.026+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=1
+2026-11-14T13:08:15.027+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Complete, pageCount=1, count=0
+2026-11-14T13:08:15.029+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, day=2026-11-11, count=0, insertedCount=0
+2026-11-14T13:08:16.003+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:16.004+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=1
+2026-11-14T13:08:16.005+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Complete, pageCount=1, count=1
+2026-11-14T13:08:16.007+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, day=2026-11-13, count=1, insertedCount=0
+2026-11-14T13:08:16.007+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:16.009+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=1
+2026-11-14T13:08:16.009+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Complete, pageCount=1, count=0
+2026-11-14T13:08:16.010+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, day=2026-11-12, count=0, insertedCount=0
+2026-11-14T13:08:16.010+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/transactions
+2026-11-14T13:08:16.011+09:00  INFO [] 93840 --- [lling-collect-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/transactions, statusCode=200, elapsedMs=0
+2026-11-14T13:08:16.011+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.i.fakepg.FakePgTransactionLister   : fake PG 거래 조회 분류 완료: result=Complete, pageCount=1, count=0
+2026-11-14T13:08:16.012+09:00  INFO [] 93840 --- [lling-collect-1] c.h.b.a.CollectTransactionsService       : 거래 수집 완료: provider=FAKE, mode=TEST, day=2026-11-11, count=0, insertedCount=0

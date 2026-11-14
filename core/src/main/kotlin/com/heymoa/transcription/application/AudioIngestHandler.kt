@@ -186,24 +186,51 @@ class AudioIngestHandler(
         resealClosed(saved)
     }
 
+    /**
+     * 재봉인이 실패한 세션 → 그 구간. 행은 이미 남아 줄 비우기·대조가 그 세션을 다시 내지 않으므로 다음 [resealClosed] 호출 때 함께
+     * 다시 시도한다. 성공하거나 세션이 없어 건너뛰면(재봉인이 조용히 돌아오면) 빠진다. 같은 세션이 [MAX_RESEAL_ATTEMPTS] 번 연달아
+     * 실패하면 그만둔다 — 원인이 남아 있는 실패를 호출마다 다시 잠그고 WARN 을 쌓지 않는다. 이 맵 잠금 안에서만 읽고 쓴다.
+     */
+    // shortcut: 메모리라 재기동하면 실패한 재봉인을 잃는다(봉인 길이·사용량이 덜 센 채 남는다), 재기동 뒤 누락이 관측되면 DB 표시로 옮긴다
+    private val failedReseals = HashMap<String, FailedReseal>()
+
+    private data class FailedReseal(val range: IntRange, val attempts: Int)
+
     private fun resealClosed(saved: List<RowDraft>) {
-        saved.groupBy { it.sessionId }.forEach { (sessionId, drafts) ->
-            val fromSeq = drafts.minOf { it.firstChunkSeq }
-            val toSeq = drafts.maxOf { it.lastChunkSeq }
+        val targets = saved.groupBy { it.sessionId }
+            .mapValuesTo(HashMap()) { (_, drafts) ->
+                drafts.minOf { it.firstChunkSeq }..drafts.maxOf { it.lastChunkSeq }
+            }
+        val attempts = HashMap<String, Int>()
+        synchronized(failedReseals) {
+            failedReseals.forEach { (sessionId, failed) ->
+                targets.merge(sessionId, failed.range, ::span)
+                attempts[sessionId] = failed.attempts
+            }
+            failedReseals.clear()
+        }
+        targets.forEach { (sessionId, range) ->
             try {
-                lifecycleHandler.resealClosed(sessionId, fromSeq, toSeq)
+                lifecycleHandler.resealClosed(sessionId, range.first, range.last)
             } catch (exception: Exception) {
+                val attempt = (attempts[sessionId] ?: 0) + 1
+                val retry = attempt < MAX_RESEAL_ATTEMPTS
+                if (retry) synchronized(failedReseals) { failedReseals[sessionId] = FailedReseal(range, attempt) }
                 // 행은 남았다. 봉인 길이만 낡는다 — 소리 유실이 아니라 WARN 이다
                 log.warn(
-                    "닫힌 세션의 재봉인 실패: sessionId={}, fromSeq={}, toSeq={}, exception={}",
+                    "닫힌 세션의 재봉인 실패: sessionId={}, fromSeq={}, toSeq={}, attempt={}, retry={}, exception={}",
                     sessionId,
-                    fromSeq,
-                    toSeq,
+                    range.first,
+                    range.last,
+                    attempt,
+                    retry,
                     exception.javaClass.simpleName,
                 )
             }
         }
     }
+
+    private fun span(a: IntRange, b: IntRange): IntRange = minOf(a.first, b.first)..maxOf(a.last, b.last)
 
     private fun save(draft: RowDraft): Boolean = try {
         repository.save(draft.toEntity())
@@ -234,6 +261,9 @@ class AudioIngestHandler(
 
     private companion object {
         const val PCM_SUFFIX = ".pcm"
+
+        /** 한 세션의 재봉인을 연달아 몇 번까지 시도하나(첫 시도 포함). 일시적인 잠금 대기는 한두 번에 풀린다. */
+        const val MAX_RESEAL_ATTEMPTS = 5
     }
 
     private fun sha256Hex(audio: ByteArray): String =

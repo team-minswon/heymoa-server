@@ -2,6 +2,7 @@ package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
+import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.UserStore
 import com.heymoa.support.fixture.WorkspaceMemberStore
@@ -35,12 +36,40 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
     private val recordingSender: RecordingInvitationEmailSender,
     private val outboxDrain: OutboxDrain,
     private val jdbcTemplate: JdbcTemplate,
+    private val enforced: EnforcedBillingWorkspaces,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun resetRecorder() {
         outboxDrain()
         recordingSender.reset()
     }
+
+    @Test
+    fun `결제 집행 공간의 초대를 토큰으로 수락해도 결제·동의 행을 만들지 않는다`() {
+        val f = fixture()
+        enforced.enforce(f.workspaceId)
+        try {
+            val (_, token) = invite(f, email = "invitee@heymoa.com")
+            val before = billingAndConsentRows()
+
+            acceptWorkspaceInvitationByTokenService(token, f.inviteeId)
+
+            assertThat(billingAndConsentRows()).isEqualTo(before)
+        } finally {
+            enforced.release(f.workspaceId)
+        }
+    }
+
+    // APP-1559: 초대 수락은 구독·카드 등록·동의 기록을 만들지 않는다(결제 동의는 주문서 동의뿐이다)
+    private fun billingAndConsentRows(): Long = requireNotNull(
+        jdbcTemplate.queryForObject(
+            "SELECT (SELECT count(*) FROM billing_subscriptions) + (SELECT count(*) FROM billing_setups) + " +
+                "(SELECT count(*) FROM billing_commands) + (SELECT count(*) FROM billing_entitlement_grants) + " +
+                "(SELECT count(*) FROM billing_payment_methods) + (SELECT count(*) FROM user_consents) + " +
+                "(SELECT count(*) FROM marketing_consents)",
+            Long::class.java,
+        ),
+    )
 
     @Test
     fun `가입자가 토큰으로 수락하면 멤버가 되고 초대는 ACCEPTED가 된다`() {

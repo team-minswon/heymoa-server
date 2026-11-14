@@ -1,0 +1,17 @@
+{"event": "listening", "host": "127.0.0.1", "port": 63307, "merchants": ["FAKE_MID_A"]}
+{"ts": "2026-11-12T02:48:45.611Z", "method": "GET", "op": "admin", "path": "/_admin/health", "result": 200}
+{"ts": "2026-11-12T02:48:56.149Z", "method": "GET", "op": "authorize", "billingKey": "f9488263", "result": 200}
+{"ts": "2026-11-12T02:48:56.744Z", "method": "GET", "op": "verify", "merchantId": "FAKE_MID_A", "billingKey": "f9488263", "result": 200}
+{"ts": "2026-11-12T02:48:56.793Z", "method": "POST", "op": "charge", "merchantId": "FAKE_MID_A", "orderId": "hmc70df058146742f0af5116c83bb29229", "billingKey": "f9488263", "result": 200}
+{"ts": "2026-11-12T02:48:56.885Z", "method": "POST", "op": "admin", "path": "/_admin/external-cancel", "result": 200}
+{"ts": "2026-11-12T02:48:57.653Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-12T02:48:57.666Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-12T02:48:58.677Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-12T02:48:58.688Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-12T02:48:58.699Z", "method": "GET", "op": "find", "merchantId": "FAKE_MID_A", "orderId": "hmc70df058146742f0af5116c83bb29229", "result": 200}
+{"ts": "2026-11-12T02:48:59.699Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-12T02:48:59.711Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-12T02:48:59.749Z", "method": "DELETE", "op": "delete_key", "merchantId": "FAKE_MID_A", "billingKey": "f9488263", "result": 200}
+{"ts": "2026-11-12T02:49:00.727Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-12T02:49:00.738Z", "method": "GET", "op": "transactions", "merchantId": "FAKE_MID_A", "result": 200}
+{"ts": "2026-11-12T02:49:00.751Z", "method": "GET", "op": "admin", "path": "/_admin/ledger", "result": 200}

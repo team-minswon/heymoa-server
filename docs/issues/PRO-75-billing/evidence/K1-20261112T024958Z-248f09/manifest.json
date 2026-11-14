@@ -1,0 +1,325 @@
+{
+  "runId": "K1-20261112T024958Z-248f09",
+  "scenario": "K1",
+  "codeSha": "17eee316517b650a68bca9183186a40cbbd64969",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all"
+  ],
+  "skipBuild": false,
+  "jarSha256": "abf7696bcf32295bba268b74300a935c0061c8e580184aad516d154c39d7b18c",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=63501 --app.api.base-url=http://localhost:63501 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT20S",
+  "appStarts": 1,
+  "inputs": {
+    "card": "같은 card 값으로 두 번 등록(첫 번째 decline, 두 번째 approve)",
+    "config": {
+      "billing.tick.recover-interval": "PT20S"
+    }
+  },
+  "expected": {
+    "attempts": [
+      "FAILED",
+      "SUCCEEDED"
+    ],
+    "approvals": 1,
+    "fakeBillingKeys": 1,
+    "deleteKeyHttp": 0,
+    "methods": [
+      [
+        "REVOKED",
+        "f",
+        "t"
+      ],
+      [
+        "ACTIVE",
+        "t",
+        "f"
+      ]
+    ],
+    "subscription": "ACTIVE"
+  },
+  "actual": {
+    "attemptStatusSeen": [
+      "FAILED",
+      "FAILED",
+      "SUCCEEDED"
+    ],
+    "methodsAfterDecline": [
+      {
+        "status": "REVOKED",
+        "hasKey": "t",
+        "deletionRequested": "t"
+      }
+    ],
+    "methods": [
+      {
+        "status": "REVOKED",
+        "hasKey": "f",
+        "deletionRequested": "t"
+      },
+      {
+        "status": "ACTIVE",
+        "hasKey": "t",
+        "deletionRequested": "f"
+      }
+    ],
+    "fakeBillingKeyCount": 1,
+    "fakePg": {
+      "httpRequests": {
+        "verify": 2,
+        "charge": 2,
+        "cancel": 0,
+        "find": 0,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeys": 1,
+        "approvals": 1,
+        "cancels": 0
+      }
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        },
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "ABANDONED"
+        },
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S6YGP2AG19FK",
+          "orderId": "hm8aef2d825226490da59f2280cf346a6b",
+          "status": "FAILED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": "REJECT_CARD_PAYMENT"
+        },
+        {
+          "id": "0S6YGP6G019BR",
+          "orderId": "hm1120d0b5bc5c4f9cb00b786e7155bf59",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 2
+    }
+  },
+  "checks": [
+    {
+      "name": "시도",
+      "expected": [
+        "FAILED",
+        "SUCCEEDED"
+      ],
+      "actual": [
+        "FAILED",
+        "SUCCEEDED"
+      ],
+      "ok": true
+    },
+    {
+      "name": "거절 뒤 삭제 의도",
+      "expected": "t",
+      "actual": "t",
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "chargeHttp(시도당 1)",
+      "expected": 2,
+      "actual": 2,
+      "ok": true
+    },
+    {
+      "name": "fake 빌링키 수(같은 카드 = 같은 키)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "빌링키 삭제 HTTP",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    },
+    {
+      "name": "수단",
+      "expected": [
+        [
+          "REVOKED",
+          "f",
+          "t"
+        ],
+        [
+          "ACTIVE",
+          "t",
+          "f"
+        ]
+      ],
+      "actual": [
+        [
+          "REVOKED",
+          "f",
+          "t"
+        ],
+        [
+          "ACTIVE",
+          "t",
+          "f"
+        ]
+      ],
+      "ok": true
+    },
+    {
+      "name": "구독",
+      "expected": "ACTIVE",
+      "actual": "ACTIVE",
+      "ok": true
+    },
+    {
+      "name": "등록",
+      "expected": [
+        "ISSUED",
+        "ISSUED"
+      ],
+      "actual": [
+        "ISSUED",
+        "ISSUED"
+      ],
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 33859,
+  "timeline": [
+    {
+      "tMs": 1062,
+      "event": "fake_pg_started"
+    },
+    {
+      "tMs": 10985,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 11385,
+      "event": "card_authorized",
+      "kind": "decline"
+    },
+    {
+      "tMs": 11414,
+      "event": "complete_accepted"
+    },
+    {
+      "tMs": 12363,
+      "event": "attempt_status",
+      "status": "FAILED"
+    },
+    {
+      "tMs": 12421,
+      "event": "first_purchase_declined",
+      "methods": [
+        {
+          "status": "REVOKED",
+          "hasKey": "t",
+          "deletionRequested": "t"
+        }
+      ]
+    },
+    {
+      "tMs": 12446,
+      "event": "card_authorized",
+      "kind": "approve"
+    },
+    {
+      "tMs": 12459,
+      "event": "complete_accepted"
+    },
+    {
+      "tMs": 12520,
+      "event": "attempt_status",
+      "status": "FAILED"
+    },
+    {
+      "tMs": 13432,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    },
+    {
+      "tMs": 31256,
+      "event": "key_deletion_skipped"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 4,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "billingKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "stateParam": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "삭제 worker 가 두 번째 등록보다 먼저 돌면 키를 PG 에서 지운 뒤 같은 카드가 같은 키로 다시 등록된다(구매는 같게 성공). 그 순서를 피하려고 복구 tick 을 20초로 늦췄다 — 그래도 앞서면 「빌링키 삭제 HTTP」 검사가 실패한다",
+    "거절은 fake 결제창에서 고른 카드 종류로 만든다(실제 카드사 거절 분류는 어댑터 시험 몫)"
+  ]
+}

@@ -32,6 +32,16 @@ import com.heymoa.auth.application.exception.DesktopLoginAdmissionUnavailableExc
 import com.heymoa.auth.application.exception.DesktopLoginRateLimitedException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.auth.application.exception.WithdrawalConfirmationMismatchException
+import com.heymoa.billing.application.exception.BillingCardRateLimitedException
+import com.heymoa.billing.application.exception.BillingInProgressException
+import com.heymoa.billing.application.exception.BillingMethodInUseException
+import com.heymoa.billing.application.exception.BillingNotAvailableException
+import com.heymoa.billing.application.exception.BillingPaymentMethodNotFoundException
+import com.heymoa.billing.application.exception.BillingPaymentNotFoundException
+import com.heymoa.billing.application.exception.BillingRequestKeyConflictException
+import com.heymoa.billing.application.exception.BillingSetupNotFoundException
+import com.heymoa.billing.application.exception.BillingStateChangedException
+import com.heymoa.billing.application.exception.RecordingQuotaExceededException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.diarization.application.exception.DiarizationNotMappedException
 import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
@@ -276,6 +286,28 @@ fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is AgentOAuthWriteScopeNotRequestedException -> AppErrorType.BAD_REQUEST
 
     is AgentAccessDisabledException -> AppErrorType.AGENT_ACCESS_DISABLED
+
+    is BillingRequestKeyConflictException -> AppErrorType.REQUEST_KEY_CONFLICT
+
+    is BillingStateChangedException -> AppErrorType.BILLING_STATE_CHANGED
+
+    is BillingInProgressException -> AppErrorType.BILLING_IN_PROGRESS
+
+    is BillingCardRateLimitedException -> AppErrorType.BILLING_CARD_RATE_LIMITED
+
+    is BillingNotAvailableException -> AppErrorType.BILLING_NOT_AVAILABLE
+
+    is BillingSetupNotFoundException -> AppErrorType.BILLING_SETUP_NOT_FOUND
+
+    is BillingMethodInUseException -> AppErrorType.BILLING_METHOD_IN_USE
+
+    is BillingPaymentNotFoundException -> AppErrorType.BILLING_PAYMENT_NOT_FOUND
+
+    is BillingPaymentMethodNotFoundException -> AppErrorType.BILLING_PAYMENT_METHOD_NOT_FOUND
+
+    is RecordingQuotaExceededException -> AppErrorType.RECORDING_QUOTA_EXCEEDED
+
+    // 공개 callback 의 값이 등록과 맞지 않는다. 화면은 등록 결과 화면에서 상태를 다시 읽을 뿐이라 따로 가르지 않는다
 
     is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
 

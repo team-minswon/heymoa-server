@@ -21,6 +21,21 @@ import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.auth.presentation.api.dto.AuthSessionState
+import com.heymoa.billing.application.dto.BillingAction
+import com.heymoa.billing.application.dto.SetupProgress
+import com.heymoa.billing.application.dto.SetupStage
+import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.CycleKind
+import com.heymoa.billing.domain.CycleStatus
+import com.heymoa.billing.domain.GrantSourceKind
+import com.heymoa.billing.domain.RefundOrigin
+import com.heymoa.billing.domain.RefundStatus
+import com.heymoa.billing.domain.SetupPurpose
+import com.heymoa.billing.domain.SetupStatus
+import com.heymoa.billing.domain.SubscriptionClosedReason
+import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.billing.domain.TestPaymentNotice
+import com.heymoa.billing.domain.UsagePeriodKind
 import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.note.domain.MeetingEndReason
 import com.heymoa.note.domain.MeetingEndedBy
@@ -43,6 +58,7 @@ import com.heymoa.proposal.domain.RelationEventRejectReason
 import com.heymoa.proposal.domain.RelationEventType
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.operation.ProposalOperations
+import com.heymoa.shared.domain.BillingProvider
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.MeetingAnalysisFlowStatus
@@ -177,18 +193,27 @@ class ExposedEnumContractTest {
         assertThat(names<WorkspaceInvitationStatus>())
             .containsExactly("PENDING", "ACCEPTED", "DECLINED", "CANCELED", "EXPIRED")
         // APP-1174: 문의 종류 — 웹의 분류 타일과 짝
-        assertThat(names<FeedbackKind>()).containsExactly("INCIDENT", "QUESTION", "SUGGESTION", "OTHER")
+        assertThat(names<FeedbackKind>()).containsExactly("INCIDENT", "QUESTION", "SUGGESTION", "OTHER", "BILLING")
+        // APP-1562: 녹음 사용량 기간의 종류 — FREE 는 달력월 한도, PAID 는 무제한
+        assertThat(names<UsagePeriodKind>()).containsExactly("FREE", "PAID")
         // APP-1276: 필수 동의 문서 — 웹의 로그인 동의 체크박스와 짝
         assertThat(names<ConsentDocumentType>()).containsExactly("PRIVACY", "TERMS")
-        assertThat(
-            names<NotificationType>(),
-        ).containsExactly("WORKSPACE_INVITATION", "ANALYSIS_READY", "INQUIRY_ANSWERED")
+        // APP-1588: 결제자가 떠나 청구가 멈췄다는 알림 — 웹의 알림 줄 문구와 짝
+        assertThat(names<NotificationType>()).containsExactly(
+            "WORKSPACE_INVITATION",
+            "ANALYSIS_READY",
+            "INQUIRY_ANSWERED",
+            "SUBSCRIPTION_ENDED_UNPAID",
+            "SUBSCRIPTION_BILLING_STOPPED",
+        )
         assertThat(names<NotificationKind>()).containsExactly(
             "WORKSPACE_INVITATION",
             "ANALYSIS_READY",
             "MEETING_PAUSED_REMINDER",
             "MEETING_AUTO_ENDED",
             "INQUIRY_ANSWERED",
+            "SUBSCRIPTION_ENDED_UNPAID",
+            "SUBSCRIPTION_BILLING_STOPPED",
         )
         assertThat(names<NotificationChannel>()).containsExactly("WEB", "EMAIL")
         // APP-1337: 알림 목록 필터 — 쪽을 자르기 전에 서버가 거른다
@@ -260,6 +285,58 @@ class ExposedEnumContractTest {
             "SERVICE_RESTARTING",
             "INTERNAL_ERROR",
         )
+        // 결제(PRO-75). web 이 화면 분기·문구를 이 값으로 고른다
+        // 배포 전(2026-11-12) 도달할 수 없는 값(PAST_DUE·RETRY_PAYMENT·LEGACY_ACCESS·TEST·TOSS)을 지우고 GRACE→RENEWAL_PENDING, USER→OPERATOR 로 바꿨다
+        assertThat(names<SubscriptionStatus>()).containsExactly("FREE", "ACTIVE", "ENDED")
+        assertThat(names<SubscriptionClosedReason>()).containsExactly("REFUNDED", "EXPIRED", "UNPAID")
+        assertThat(names<AttemptStatus>()).containsExactly("PENDING", "PROCESSING", "UNKNOWN", "SUCCEEDED", "FAILED")
+        // APP-1600 카드 정보를 서버가 받아 빌키를 발급하며 복귀 확인(AUTHORIZED)·회복 불가(ISSUE_UNRECOVERABLE)를 지웠다. ISSUE_UNKNOWN 은 닫힌 상태다
+        assertThat(names<SetupStatus>()).containsExactly(
+            "CREATED",
+            "ISSUING",
+            "ISSUED",
+            "ISSUE_REJECTED",
+            "ISSUE_UNKNOWN",
+            "CANCELED",
+            "EXPIRED",
+        )
+        assertThat(names<SetupPurpose>()).containsExactly("PURCHASE", "REPLACE")
+        assertThat(names<SetupStage>()).containsExactly(
+            "CARD_AUTH_REQUIRED",
+            "BILLING_KEY",
+            "PAYMENT",
+            "ACCESS",
+            "COMPLETED",
+            "CLOSED",
+            "ACCESS_LOST",
+        )
+        assertThat(names<SetupProgress>()).containsExactly(
+            "WAITING",
+            "PROCESSING",
+            "UNKNOWN",
+            "DECLINED",
+            "ACTION_REQUIRED",
+            "COMPLETED",
+            "CANCELED",
+            "EXPIRED",
+        )
+        assertThat(names<BillingAction>()).containsExactly(
+            "START_PURCHASE",
+            "CONTINUE_SETUP",
+            "CANCEL_SETUP",
+            "REFRESH_STATUS",
+            "CANCEL_SUBSCRIPTION",
+            "RESUME_SUBSCRIPTION",
+            "CHANGE_CARD",
+            "DELETE_PAYMENT_METHOD",
+        )
+        assertThat(names<CycleKind>()).containsExactly("PURCHASE", "RENEWAL")
+        assertThat(names<CycleStatus>()).containsExactly("OPEN", "PAID", "ABANDONED", "REFUNDED")
+        assertThat(names<RefundStatus>()).containsExactly("PENDING", "PROCESSING", "UNKNOWN", "SUCCEEDED", "FAILED")
+        assertThat(names<RefundOrigin>()).containsExactly("OPERATOR", "RECONCILIATION", "COMPENSATION")
+        assertThat(names<GrantSourceKind>()).containsExactly("FREE", "PAID", "RENEWAL_PENDING")
+        assertThat(names<TestPaymentNotice>()).containsExactly("SIMULATED_NO_CHARGE")
+        assertThat(names<BillingProvider>()).containsExactly("FAKE", "NICEPAY")
     }
 
     private inline fun <reified T : Enum<T>> names(): List<String> = enumValues<T>().map { it.name }

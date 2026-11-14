@@ -1,0 +1,36 @@
+2026-11-12T15:25:46.168+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1536 - billing core tables"
+2026-11-12T15:25:46.196+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1650 - billing recording usage"
+2026-11-12T15:25:46.217+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1700 - billing pair checks"
+2026-11-12T15:25:46.237+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1725 - billing paid unlimited recording"
+2026-11-12T15:25:46.256+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1758 - billing refunds"
+2026-11-12T15:25:46.274+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1800 - billing setup failure code"
+2026-11-12T15:25:46.286+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1958 - billing transaction collection"
+2026-11-12T15:25:46.308+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2004 - billing grace grant"
+2026-11-12T15:25:46.322+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2045 - billing key deletion"
+2026-11-12T15:25:46.330+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2110 - billing method payer index"
+2026-11-12T15:25:46.336+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2112 - billing key deletion manual review"
+2026-11-12T15:25:46.343+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2200 - billing remote transaction apply"
+2026-11-12T15:25:46.360+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2300 - billing watch indexes"
+2026-11-12T15:25:46.371+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2500 - billing refund reason note"
+2026-11-12T15:25:46.377+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.2600 - billing operator actions"
+2026-11-12T15:25:46.384+09:00  INFO [] 48089 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261112.0716 - feedback kind billing"
+2026-11-12T15:25:53.126+09:00  INFO [cecf5b6ec8dc4654] 48089 --- [io-54471-exec-1] c.h.b.application.BillingCommandHandler  : 결제 구독 root 생성 완료: workspaceId=0S7020F5YG9RB, subscriptionId=0S7021XTM5D1P
+2026-11-12T15:25:53.148+09:00  INFO [cecf5b6ec8dc4654] 48089 --- [io-54471-exec-1] c.h.b.application.BillingCommandHandler  : 결제 계약 연결 완료: workspaceId=0S7020F5YG9RB, subscriptionId=0S7021XTM5D1P, provider=FAKE, previousContractId=null
+2026-11-12T15:25:53.183+09:00  INFO [cecf5b6ec8dc4654] 48089 --- [io-54471-exec-1] c.h.b.a.CreateBillingSetupService        : 결제 카드 등록 시작 완료: workspaceId=0S7020F5YG9RB, userId=0S7020F5X8A29, setupId=0S7021XZG5D7K, purpose=PURCHASE
+2026-11-12T15:25:53.236+09:00  INFO [f0a438855243478e] 48089 --- [io-54471-exec-2] c.h.b.a.SubmitBillingCardService         : 결제 카드 발급 요청 접수 완료: workspaceId=0S7020F5YG9RB, userId=0S7020F5X8A29, setupId=0S7021XZG5D7K, cycleId=0S7021Y9W5D3F
+2026-11-12T15:25:53.246+09:00  INFO [f0a438855243478e] 48089 --- [io-54471-exec-2] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/issue
+2026-11-12T15:25:53.255+09:00  INFO [f0a438855243478e] 48089 --- [io-54471-exec-2] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/issue, statusCode=200, elapsedMs=8
+2026-11-12T15:25:53.257+09:00  INFO [f0a438855243478e] 48089 --- [io-54471-exec-2] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=issue, orderId=0S7021XZG5D7K, status=200, result=Issued
+2026-11-12T15:25:53.274+09:00  INFO [f0a438855243478e] 48089 --- [io-54471-exec-2] c.h.b.a.ApplyIssueResultHandler          : 결제 카드 발급 반영 완료: setupId=0S7021XZG5D7K, methodId=0S7021YEM5D3Q
+2026-11-12T15:25:53.283+09:00  INFO [f0a438855243478e] 48089 --- [io-54471-exec-2] c.h.b.a.ApplyIssueResultHandler          : 결제 첫 승인 예약 완료: setupId=0S7021XZG5D7K, cycleId=0S7021Y9W5D3F, attemptId=0S7021YFW5D74
+2026-11-12T15:25:53.715+09:00  INFO [] 48089 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/{billingKey}
+2026-11-12T15:25:53.963+09:00  INFO [7a2d983dff6541d7] 48089 --- [io-54471-exec-3] c.h.b.a.BillingKeyDeletionHandler        : 결제 빌링키 삭제 예약 완료: subscriptionId=0S7021XTM5D1P, count=1, reason=leave
+2026-11-12T15:25:53.964+09:00  INFO [7a2d983dff6541d7] 48089 --- [io-54471-exec-3] c.h.b.a.HaltBillingOnResponsibleLeft     : 결제 청구 중단 완료: workspaceId=0S7020F5YG9RB, targetUserId=0S7020F5X8A29, reason=leave, chargeGeneration=1
+2026-11-12T15:25:53.971+09:00  INFO [] 48089 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/{billingKey}, statusCode=200, elapsedMs=255
+2026-11-12T15:25:53.972+09:00  INFO [] 48089 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=charge, orderId=hm3cf5abac37a2421e87cc81e73438c2b6, status=200, result=ChargeApproved
+2026-11-12T15:25:53.991+09:00  WARN [] 48089 --- [lling-execute-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 권한 반영 보류: attemptId=0S7021YFW5D74, cycleId=0S7021Y9W5D3F, reason=charges_halted, refundId=0S702218C5DFT
+2026-11-12T15:25:54.005+09:00  INFO [] 48089 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/payments/orders/{orderId}/cancel
+2026-11-12T15:25:54.008+09:00  INFO [] 48089 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/payments/orders/{orderId}/cancel, statusCode=200, elapsedMs=2
+2026-11-12T15:25:54.008+09:00  INFO [] 48089 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=cancel, orderId=hm3cf5abac37a2421e87cc81e73438c2b6, status=200, result=CancelCompleted
+2026-11-12T15:25:54.020+09:00  INFO [] 48089 --- [lling-execute-1] c.h.b.a.ApplyRefundResultHandler         : 결제 환불 반영 완료: workspaceId=0S7020F5YG9RB, subscriptionId=0S7021XTM5D1P, refundId=0S702218C5DFT, attemptId=0S7021YFW5D74, orderId=hm3cf5abac37a2421e87cc81e73438c2b6, origin=COMPENSATION, grantRevoked=false, rootEnded=false
+2026-11-12T15:25:54.021+09:00  INFO [] 48089 --- [lling-execute-1] c.h.b.application.RunBillingTickService  : 결제 실행 tick 완료: attemptCount=1, refundCount=1

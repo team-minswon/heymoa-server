@@ -1,0 +1,250 @@
+{
+  "runId": "R1-20261111T225100Z-b39201",
+  "scenario": "R1",
+  "codeSha": "1b4b75caf028358f8e7e0765633b4e1684bb0c24",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all",
+    "--skip-build"
+  ],
+  "skipBuild": true,
+  "jarSha256": "8265a91094ab2efceb07280053a428fc2401bb68673b11a546c7c86b8abf38ed",
+  "reachedTarget": true,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=61601 --app.api.base-url=http://localhost:61601 --billing.lease=PT8S --billing.unknown-recheck=PT3S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT1S --billing.fake.mutation-retry-window=PT1S --billing.recovery-claim-limit=3 --billing.collection.apply-retry-after=PT1S --billing.collection.interval=PT1S --billing.collection.initial-delay=PT1S --billing.collection.apply-interval=PT1S",
+  "appStarts": 1,
+  "inputs": {
+    "faults": [
+      {
+        "op": "charge",
+        "mode": "DROP_RESPONSE_AFTER_EFFECT",
+        "times": 1
+      },
+      {
+        "op": "find",
+        "mode": "FAIL_BEFORE_EFFECT_500",
+        "times": 2
+      }
+    ],
+    "config": {
+      "billing.recovery-claim-limit": 3,
+      "billing.unknown-recheck": "PT3S",
+      "billing.fake.mutation-retry-window": "PT1S"
+    },
+    "reconciliation": "앱이 스스로 수집(billing.collection.interval=PT1S). 수동 확인까지 거래 목록을 500 으로 막았다가 풂"
+  },
+  "expected": {
+    "chargeHttp": 1,
+    "approvals": 1,
+    "paidGrants": 1,
+    "final": "SUCCEEDED",
+    "confirmedBy": "reconciliation(APPLIED/EFFECT_APPLIED)"
+  },
+  "actual": {
+    "atStall": {
+      "id": "0S6WT05RYG9FJ",
+      "orderId": "hmbcfd900bee054a6eae56b644d078369d",
+      "status": "UNKNOWN",
+      "claimGeneration": "3",
+      "firstDispatched": "t",
+      "manualReview": "t",
+      "errorCode": "PG_RESULT_UNKNOWN"
+    },
+    "findHttpAtStall": 2,
+    "attemptStatusSeen": [
+      "UNKNOWN",
+      "SUCCEEDED"
+    ],
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 3,
+        "transactions": 18
+      },
+      "effects": {
+        "billingKeysIssued": 1,
+        "approvals": 1,
+        "cancels": 0
+      },
+      "idempotencyReplays": 0
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S6WT05RYG9FJ",
+          "orderId": "hmbcfd900bee054a6eae56b644d078369d",
+          "status": "SUCCEEDED",
+          "claimGeneration": "4",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    },
+    "reconciliation": {
+      "staged": [
+        {
+          "remoteStatus": "DONE",
+          "status": "APPLIED",
+          "reason": "UNKNOWN_APPROVAL",
+          "applyCode": "EFFECT_APPLIED",
+          "claims": "1"
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "name": "chargeHttp(승인 재전송 0)",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "paidGrants",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "final",
+      "expected": "SUCCEEDED",
+      "actual": "SUCCEEDED",
+      "ok": true
+    },
+    {
+      "name": "attemptCount",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "pass",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 29627,
+  "timeline": [
+    {
+      "tMs": 14031,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 14161,
+      "event": "fault_injected",
+      "op": "transactions",
+      "mode": "FAIL_BEFORE_EFFECT_500",
+      "times": 100000
+    },
+    {
+      "tMs": 14162,
+      "event": "fault_injected",
+      "op": "charge",
+      "mode": "DROP_RESPONSE_AFTER_EFFECT",
+      "times": 1
+    },
+    {
+      "tMs": 14162,
+      "event": "fault_injected",
+      "op": "find",
+      "mode": "FAIL_BEFORE_EFFECT_500",
+      "times": 2
+    },
+    {
+      "tMs": 14494,
+      "event": "card_authorized"
+    },
+    {
+      "tMs": 14538,
+      "event": "complete_accepted"
+    },
+    {
+      "tMs": 25366,
+      "event": "recovery_stalled",
+      "status": "UNKNOWN",
+      "claimGeneration": "3",
+      "findHttp": 2
+    },
+    {
+      "tMs": 25367,
+      "event": "transactions_fault_cleared"
+    },
+    {
+      "tMs": 25432,
+      "event": "attempt_status",
+      "status": "UNKNOWN"
+    },
+    {
+      "tMs": 27108,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 4,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "authKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "stateParam": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "일반 복구는 수동 확인을 세운 뒤에도 backoff(unknown-recheck × 세대) 로 조회를 계속한다. 「복구가 멈춘 상태」는 수동 확인 표시와 다음 조회까지의 틈(9s)으로 근사했다. 대사가 확정하지 못하고 복구가 먼저 확정하면 applyCode=ALREADY_SETTLED 가 되고 verdict=inconclusive 다",
+    "수동 확인 전까지 거래 목록을 막은 것은 하네스의 장애 주입이다. 운영에서는 수집이 하루 한 번이라 그 틈이 저절로 생긴다"
+  ]
+}

@@ -62,6 +62,16 @@
             <!--<![endif]-->
           </td></tr>
           <tr th:if="${afterAction != null}"><td align="left" class="mail-muted" style="padding-top:16px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:13px;line-height:1.7;color:#6b6560" th:text="${afterAction}">버튼 아래 한 문장</td></tr>
+          <!--/* 결제 메일(APP-1560)만 seller 를 넣는다 — 문의 한 줄과 판매자 정보. 다른 메일에는 그리지 않는다 */-->
+          <tr th:if="${seller != null}"><td align="left" style="padding-top:32px">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="mail-line" style="border-top:1px solid #e7e5e4">
+              <tr><td align="left" class="mail-muted" style="padding-top:16px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:12px;line-height:1.8;color:#6b6560">
+                <span th:text="${seller.inquiry}">결제·환불 문의</span>
+                <br><br><span th:text="${seller.heading}">판매자 정보</span>
+                <th:block th:each="row : ${seller.rows}"><br><span th:text="|${row.first}: ${row.second}|">상호: 헤이모아</span></th:block>
+              </td></tr>
+            </table>
+          </td></tr>
         </table>
       </td></tr>
       <tr><td align="left" class="mail-muted" style="padding:24px 29px 0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:12px;line-height:1.9;color:#6b6560;word-break:keep-all;overflow-wrap:anywhere">

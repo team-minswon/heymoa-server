@@ -1,5 +1,6 @@
 package com.heymoa.support.mockserver
 
+import com.heymoa.billing.application.ChargeSendPause
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -22,6 +23,13 @@ class MockServerResetExtension : BeforeEachCallback {
         MockServers.oauth.reset()
         MockServers.pyannote.reset()
         resetCircuitBreakers(context)
+        resetChargeSendPause(context)
+    }
+
+    /** 승인 전송 보류도 검사 사이에 공유되는 상태다. 앞선 검사의 결과 불명이 뒤 검사의 승인을 막지 않게 확정 결과로 푼다. */
+    private fun resetChargeSendPause(context: ExtensionContext) {
+        runCatching { SpringExtension.getApplicationContext(context).getBean(ChargeSendPause::class.java) }
+            .getOrNull()?.recordSettled()
     }
 
     /**

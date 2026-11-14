@@ -73,6 +73,23 @@ import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.application.WithdrawAccountService
 import com.heymoa.auth.infra.DesktopLoginAdmission
 import com.heymoa.auth.presentation.api.AuthCookieWriter
+import com.heymoa.billing.application.AcknowledgeBillingReviewService
+import com.heymoa.billing.application.CancelBillingSetupService
+import com.heymoa.billing.application.CancelBillingSubscriptionService
+import com.heymoa.billing.application.CreateBillingSetupService
+import com.heymoa.billing.application.DeleteBillingPaymentMethodService
+import com.heymoa.billing.application.GetBillingPaymentService
+import com.heymoa.billing.application.GetBillingReviewsService
+import com.heymoa.billing.application.GetMyBillingPaymentsService
+import com.heymoa.billing.application.GetMyBillingSetupService
+import com.heymoa.billing.application.GetRecordingUsageService
+import com.heymoa.billing.application.GetWorkspaceBillingPaymentsService
+import com.heymoa.billing.application.GetWorkspaceBillingService
+import com.heymoa.billing.application.RequestOperatorRefundService
+import com.heymoa.billing.application.ResolveChargeAttemptService
+import com.heymoa.billing.application.ResolveRefundService
+import com.heymoa.billing.application.ResumeBillingSubscriptionService
+import com.heymoa.billing.application.SubmitBillingCardService
 import com.heymoa.common.presentation.api.ApiLocaleResolver
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
 import com.heymoa.common.presentation.api.security.AppResponseWriter
@@ -160,6 +177,7 @@ import com.heymoa.proposal.application.GetTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
 import com.heymoa.shared.infra.AgentBatchWriteProperties
 import com.heymoa.shared.infra.AuthProperties
+import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.shared.infra.IntegrationProperties
 import com.heymoa.shared.infra.UserEventStreamProperties
 import com.heymoa.transcription.application.GetNoteTranscriptService
@@ -238,6 +256,22 @@ import tools.jackson.databind.ObjectMapper
         AcceptWorkspaceInvitationService::class,
         AddMeetingReviewItemHandler::class,
         AddMeetingReviewItemService::class,
+        CancelBillingSetupService::class,
+        SubmitBillingCardService::class,
+        CreateBillingSetupService::class,
+        GetMyBillingSetupService::class,
+        GetWorkspaceBillingService::class,
+        CancelBillingSubscriptionService::class,
+        ResumeBillingSubscriptionService::class,
+        RequestOperatorRefundService::class,
+        GetBillingReviewsService::class,
+        ResolveChargeAttemptService::class,
+        ResolveRefundService::class,
+        AcknowledgeBillingReviewService::class,
+        GetBillingPaymentService::class,
+        GetMyBillingPaymentsService::class,
+        GetWorkspaceBillingPaymentsService::class,
+        DeleteBillingPaymentMethodService::class,
         DeleteWorkspaceService::class,
         GetAccountDeletionPlanService::class,
         WithdrawAccountService::class,
@@ -314,6 +348,7 @@ import tools.jackson.databind.ObjectMapper
         GetMeetingAnalysisRequestBodyService::class,
         GetMeetingReviewService::class,
         GetMeetingReviewSummaryService::class,
+        GetRecordingUsageService::class,
         GetNoteRelationsService::class,
         GetNoteService::class,
         GetNoteTidyStatusService::class,
@@ -424,6 +459,7 @@ import tools.jackson.databind.ObjectMapper
     AuthProperties::class,
     AgentBatchWriteProperties::class,
     UserEventStreamProperties::class,
+    BillingProperties::class,
 )
 @Import(
     SecurityConfig::class,

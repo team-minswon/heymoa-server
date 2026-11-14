@@ -1,5 +1,13 @@
 package com.heymoa.shared.infra.email
 
+import com.heymoa.billing.application.PaymentCompletedEmail
+import com.heymoa.billing.application.PaymentNotApprovedEmail
+import com.heymoa.billing.application.PaymentRefundedEmail
+import com.heymoa.billing.domain.BillingPeriod
+import com.heymoa.billing.infra.email.BillingMailText
+import com.heymoa.billing.infra.email.PaymentCompletedEmailContent
+import com.heymoa.billing.infra.email.PaymentNotApprovedEmailContent
+import com.heymoa.billing.infra.email.PaymentRefundedEmailContent
 import com.heymoa.feedback.application.InquiryAnsweredEmail
 import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.feedback.infra.email.InquiryAnsweredEmailContent
@@ -67,6 +75,16 @@ class MailLanguageRenderTest :
                 WorkspaceDeletedEmail("W", "to@example.com", "Product", at, "https://heymoa.app", en),
             WorkspaceAdminTransferredEmailContent(engine) to
                 WorkspaceAdminTransferredEmail("W", "to@example.com", "Product", url, en),
+            PaymentCompletedEmailContent(engine) to PaymentCompletedEmail(
+                "A", "to@example.com", "Product", "HeyMoa monthly", 24_900, at,
+                BillingPeriod(at, at.plusSeconds(86_400)), at.plusSeconds(86_400), "VISA 4111****1111",
+                "https://pg.example.com/r", true, url, "https://heymoa.app/en/terms#section-13", en,
+            ),
+            PaymentRefundedEmailContent(engine) to PaymentRefundedEmail(
+                "R", "to@example.com", "Product", 24_900, at, at, PaymentRefundedEmail.Outcome.PRO_ENDED, true, url, en,
+            ),
+            PaymentNotApprovedEmailContent(engine) to
+                PaymentNotApprovedEmail("A", "to@example.com", "Product", "HeyMoa monthly", 24_900, true, url, en),
             InquiryAnsweredEmailContent(engine) to InquiryAnsweredEmail(
                 "Q", "to@example.com", FeedbackKind.QUESTION, at, "How do I resume?", "Press resume.",
                 url, links, url, en,
@@ -80,8 +98,9 @@ class MailLanguageRenderTest :
 
                     rendered.subject shouldNotContainHangul "subject"
                     // 글꼴 이름(맑은 고딕)은 받는 사람에게 보이는 글이 아니다
-                    withoutMsoComments(rendered.html!!).replace("맑은 고딕", "") shouldNotContainHangul "html"
-                    rendered.text shouldNotContainHangul "text"
+                    val html = withoutMsoComments(rendered.html!!).replace("맑은 고딕", "")
+                    html.withoutSeller() shouldNotContainHangul "html"
+                    rendered.text.withoutSeller() shouldNotContainHangul "text"
                     rendered.html!! shouldContain """lang="en""""
                 }
             }
@@ -120,6 +139,9 @@ class MailLanguageRenderTest :
             }
         }
     })
+
+// 결제 메일의 판매자 정보 값은 사업자등록증 그대로 한국어로 싣는다(로마자로 바꾸지 않는다) — 우리 문구가 아니다
+private fun String.withoutSeller() = BillingMailText.SELLER.values().fold(this) { acc, value -> acc.replace(value, "") }
 
 private val HANGUL = Regex("""[가-힣ㄱ-ㆎ]""")
 

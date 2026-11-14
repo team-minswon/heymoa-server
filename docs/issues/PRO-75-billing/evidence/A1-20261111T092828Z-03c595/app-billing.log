@@ -1,0 +1,25 @@
+2026-11-11T18:28:33.964+09:00  INFO [] 50395 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1536 - billing core tables"
+2026-11-11T18:28:34.042+09:00  INFO [] 50395 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1650 - billing recording usage"
+2026-11-11T18:28:34.062+09:00  INFO [] 50395 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1700 - billing pair checks"
+2026-11-11T18:28:34.080+09:00  INFO [] 50395 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1725 - billing paid unlimited recording"
+2026-11-11T18:28:34.096+09:00  INFO [] 50395 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1758 - billing refunds"
+2026-11-11T18:28:34.128+09:00  INFO [] 50395 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1800 - billing setup failure code"
+2026-11-11T18:28:43.304+09:00  INFO [607ccdc6c8434f83] 50395 --- [io-53651-exec-1] c.h.b.application.BillingCommandHandler  : 결제 구독 root 생성 완료: workspaceId=0S6Q28BDM3H3Y, subscriptionId=0S6Q2A60GGX29, provider=FAKE
+2026-11-11T18:28:43.373+09:00  INFO [607ccdc6c8434f83] 50395 --- [io-53651-exec-1] c.h.b.a.CreateBillingSetupService        : 결제 카드 등록 시작 완료: workspaceId=0S6Q28BDM3H3Y, userId=0S6Q28BDQHPRF, setupId=0S6Q2A66MGX3K, purpose=PURCHASE
+2026-11-11T18:28:43.427+09:00  INFO [fc04d81fc51b45e5] 50395 --- [io-53651-exec-2] c.h.b.a.ReceiveBillingCallbackService    : 결제 카드 인증 수신 완료: setupId=0S6Q2A66MGX3K
+2026-11-11T18:28:43.453+09:00  INFO [4e636fb4e8cf43c7] 50395 --- [io-53651-exec-3] c.h.b.a.CompleteBillingSetupService      : 결제 카드 발급 요청 접수 완료: workspaceId=0S6Q28BDM3H3Y, userId=0S6Q28BDQHPRF, setupId=0S6Q2A66MGX3K, cycleId=0S6Q2A6PMGX34
+2026-11-11T18:28:43.862+09:00  INFO [] 50395 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/authorizations/issue
+2026-11-11T18:28:43.873+09:00  INFO [] 50395 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/authorizations/issue, statusCode=200, elapsedMs=11
+2026-11-11T18:28:43.875+09:00  INFO [] 50395 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=issue, orderId=null, status=200, result=Issued
+2026-11-11T18:28:43.897+09:00  INFO [] 50395 --- [lling-execute-1] c.h.b.a.ApplyIssueResultHandler          : 결제 카드 발급 반영 완료: setupId=0S6Q2A66MGX3K, methodId=0S6Q2A8ECGXF4
+2026-11-11T18:28:43.907+09:00  INFO [] 50395 --- [lling-execute-1] c.h.b.a.ApplyIssueResultHandler          : 결제 첫 승인 예약 완료: setupId=0S6Q2A66MGX3K, cycleId=0S6Q2A6PMGX34, attemptId=0S6Q2A8G0GXEQ
+2026-11-11T18:28:43.926+09:00  INFO [] 50395 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/{billingKey}
+2026-11-11T18:28:43.928+09:00  WARN [] 50395 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 실패: method=POST, target=localhost/v1/billing/{billingKey}, elapsedMs=2, exception=SocketException
+2026-11-11T18:28:43.929+09:00  INFO [] 50395 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=charge, orderId=hm415f716e307c49a2a5ea02845e7bb1c6, status=null, result=ChargeUnknown
+2026-11-11T18:28:43.938+09:00  WARN [] 50395 --- [lling-execute-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 결과 불명: attemptId=0S6Q2A8G0GXEQ, attempt=1, manualReview=false
+2026-11-11T18:28:43.942+09:00  INFO [] 50395 --- [lling-execute-1] c.h.b.application.RunBillingTickService  : 결제 실행 tick 완료: setupCount=1, attemptCount=1, refundCount=0
+2026-11-11T18:28:46.861+09:00  INFO [] 50395 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=GET, target=localhost/v1/payments/orders/{orderId}
+2026-11-11T18:28:46.864+09:00  INFO [] 50395 --- [lling-recover-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=GET, target=localhost/v1/payments/orders/{orderId}, statusCode=200, elapsedMs=3
+2026-11-11T18:28:46.866+09:00  INFO [] 50395 --- [lling-recover-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=findCharge, orderId=hm415f716e307c49a2a5ea02845e7bb1c6, status=200, result=ChargeApproved
+2026-11-11T18:28:46.888+09:00  INFO [] 50395 --- [lling-recover-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 반영 완료: workspaceId=0S6Q28BDM3H3Y, attemptId=0S6Q2A8G0GXEQ, cycleId=0S6Q2A6PMGX34, periodEnd=2026-12-11T09:28:43Z
+2026-11-11T18:28:46.891+09:00  INFO [] 50395 --- [lling-recover-1] c.h.b.a.RecoverBillingTickService        : 결제 복구 tick 완료: setupCount=0, attemptCount=1, refundCount=0

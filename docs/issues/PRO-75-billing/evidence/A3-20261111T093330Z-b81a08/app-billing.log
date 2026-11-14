@@ -1,0 +1,20 @@
+2026-11-11T18:33:36.436+09:00  INFO [] 53091 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1536 - billing core tables"
+2026-11-11T18:33:36.486+09:00  INFO [] 53091 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1650 - billing recording usage"
+2026-11-11T18:33:36.495+09:00  INFO [] 53091 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1700 - billing pair checks"
+2026-11-11T18:33:36.501+09:00  INFO [] 53091 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1725 - billing paid unlimited recording"
+2026-11-11T18:33:36.507+09:00  INFO [] 53091 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1758 - billing refunds"
+2026-11-11T18:33:36.517+09:00  INFO [] 53091 --- [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20261111.1800 - billing setup failure code"
+2026-11-11T18:33:46.113+09:00  INFO [54e0c94a2bf748a3] 53091 --- [io-55321-exec-1] c.h.b.application.BillingCommandHandler  : 결제 구독 root 생성 완료: workspaceId=0S6Q3D93GQD6C, subscriptionId=0S6Q3F4V4WX64, provider=FAKE
+2026-11-11T18:33:46.184+09:00  INFO [54e0c94a2bf748a3] 53091 --- [io-55321-exec-1] c.h.b.a.CreateBillingSetupService        : 결제 카드 등록 시작 완료: workspaceId=0S6Q3D93GQD6C, userId=0S6Q3D93JGD2T, setupId=0S6Q3F51MWX06, purpose=PURCHASE
+2026-11-11T18:33:46.236+09:00  INFO [4c705f1b9a144c74] 53091 --- [io-55321-exec-2] c.h.b.a.ReceiveBillingCallbackService    : 결제 카드 인증 수신 완료: setupId=0S6Q3F51MWX06
+2026-11-11T18:33:46.265+09:00  INFO [ec880f6ae0514f7c] 53091 --- [io-55321-exec-3] c.h.b.a.CompleteBillingSetupService      : 결제 카드 발급 요청 접수 완료: workspaceId=0S6Q3D93GQD6C, userId=0S6Q3D93JGD2T, setupId=0S6Q3F51MWX06, cycleId=0S6Q3F5J8WX7A
+2026-11-11T18:33:46.672+09:00  INFO [] 53091 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/authorizations/issue
+2026-11-11T18:33:46.679+09:00  INFO [] 53091 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/authorizations/issue, statusCode=200, elapsedMs=7
+2026-11-11T18:33:46.681+09:00  INFO [] 53091 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=issue, orderId=null, status=200, result=Issued
+2026-11-11T18:33:46.700+09:00  INFO [] 53091 --- [lling-execute-1] c.h.b.a.ApplyIssueResultHandler          : 결제 카드 발급 반영 완료: setupId=0S6Q3F51MWX06, methodId=0S6Q3F78WWXAX
+2026-11-11T18:33:46.712+09:00  INFO [] 53091 --- [lling-execute-1] c.h.b.a.ApplyIssueResultHandler          : 결제 첫 승인 예약 완료: setupId=0S6Q3F51MWX06, cycleId=0S6Q3F5J8WX7A, attemptId=0S6Q3F7AGWXAF
+2026-11-11T18:33:46.734+09:00  INFO [] 53091 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 호출 시작: method=POST, target=localhost/v1/billing/{billingKey}
+2026-11-11T18:33:48.237+09:00  INFO [] 53091 --- [lling-execute-1] c.heymoa.billing.infra.BillingPgHttpLog  : 결제 PG 응답 수신: method=POST, target=localhost/v1/billing/{billingKey}, statusCode=200, elapsedMs=1503
+2026-11-11T18:33:48.242+09:00  INFO [] 53091 --- [lling-execute-1] c.h.b.i.fakepg.FakePgBillingProvider     : fake PG 응답 분류 완료: op=charge, orderId=hm23bc6357d2524e93b863dcd0d4147383, status=200, result=ChargeApproved
+2026-11-11T18:33:48.344+09:00  INFO [] 53091 --- [lling-execute-1] c.h.b.a.ApplyChargeResultHandler         : 결제 승인 반영 완료: workspaceId=0S6Q3D93GQD6C, attemptId=0S6Q3F7AGWXAF, cycleId=0S6Q3F5J8WX7A, periodEnd=2026-12-11T09:33:46Z
+2026-11-11T18:33:48.353+09:00  INFO [] 53091 --- [lling-execute-1] c.h.b.application.RunBillingTickService  : 결제 실행 tick 완료: setupCount=1, attemptCount=1, refundCount=0

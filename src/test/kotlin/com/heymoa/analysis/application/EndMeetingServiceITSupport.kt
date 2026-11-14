@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.billing.application.RecordingUsagePort
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.MeetingStarterHandler
@@ -121,6 +122,9 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
     protected lateinit var interruptHandler: InterruptOpenTranscriptionSessionHandler
 
     @Autowired
+    protected lateinit var recordingUsage: RecordingUsagePort
+
+    @Autowired
     protected lateinit var sessionRepository: TranscriptionSessionRepository
 
     @Autowired
@@ -195,6 +199,7 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
         userRepository,
         followupRepository,
         meetingStarterHandler,
+        recordingUsage,
     )
 
     protected fun endMeetingService(audioIngest: AudioIngestHandler) = EndMeetingService(

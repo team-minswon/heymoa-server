@@ -1,0 +1,215 @@
+{
+  "runId": "A3-20261111T150147Z-316f0e",
+  "scenario": "A3",
+  "codeSha": "01bcafb5bf6bcecf37a79b1e5df4469c061e124e",
+  "workingTreeDirty": false,
+  "argv": [
+    "python3.15",
+    "-I",
+    "docs/issues/PRO-75-billing/harness/harness.py",
+    "all"
+  ],
+  "skipBuild": false,
+  "jarSha256": "0477ef37439ae4b790d29c6f81a55f4fa98b26a2c159050fd98594abec5da57d",
+  "reachedTarget": false,
+  "appCommand": "java -jar heymoa-server-0.0.1-SNAPSHOT.jar --server.port=63229 --app.api.base-url=http://localhost:63229 --billing.lease=PT8S --billing.unknown-recheck=PT2S --billing.tick.execute-interval=PT1S --billing.tick.recover-interval=PT2S",
+  "appStarts": 2,
+  "inputs": {
+    "faults": [
+      {
+        "op": "charge",
+        "mode": "DELAY_AFTER_EFFECT",
+        "delayMs": 1500
+      }
+    ],
+    "kill": "SIGKILL 앱 JVM (효과 뒤 1500ms+2ms)"
+  },
+  "expected": {
+    "attemptCount": 1,
+    "sameAttemptAcrossRestart": true,
+    "approvals": 1,
+    "paidGrants": 1
+  },
+  "actual": {
+    "beforeKill": [
+      {
+        "id": "0S6SEK7057SFX",
+        "orderId": "hmc7038f264b574e3cbcdaec7191171d48",
+        "status": "SUCCEEDED",
+        "claimGeneration": "1",
+        "firstDispatched": "t",
+        "manualReview": "f",
+        "errorCode": ""
+      }
+    ],
+    "afterRestart": [
+      {
+        "id": "0S6SEK7057SFX",
+        "orderId": "hmc7038f264b574e3cbcdaec7191171d48",
+        "status": "SUCCEEDED",
+        "claimGeneration": "1",
+        "firstDispatched": "t",
+        "manualReview": "f",
+        "errorCode": ""
+      }
+    ],
+    "attemptStatusSeen": [
+      "SUCCEEDED"
+    ],
+    "fakePg": {
+      "httpRequests": {
+        "issue": 1,
+        "charge": 1,
+        "cancel": 0,
+        "find": 0,
+        "transactions": 0
+      },
+      "effects": {
+        "billingKeysIssued": 1,
+        "approvals": 1,
+        "cancels": 0
+      },
+      "idempotencyReplays": 0
+    },
+    "db": {
+      "setups": [
+        {
+          "status": "ISSUED",
+          "failureCode": ""
+        }
+      ],
+      "cycles": [
+        {
+          "status": "PAID"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "0S6SEK7057SFX",
+          "orderId": "hmc7038f264b574e3cbcdaec7191171d48",
+          "status": "SUCCEEDED",
+          "claimGeneration": "1",
+          "firstDispatched": "t",
+          "manualReview": "f",
+          "errorCode": ""
+        }
+      ],
+      "grants": [
+        {
+          "sourceKind": "PAID",
+          "status": "ACTIVE"
+        }
+      ],
+      "refunds": [],
+      "subscription": [
+        {
+          "status": "ACTIVE",
+          "closedReason": "",
+          "chargeGeneration": "0"
+        }
+      ],
+      "commands": 1
+    }
+  },
+  "checks": [
+    {
+      "name": "attemptCount",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "재기동 전후 attempt id·orderId 동일",
+      "expected": true,
+      "actual": true,
+      "ok": true
+    },
+    {
+      "name": "approvals",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "paidGrants",
+      "expected": 1,
+      "actual": 1,
+      "ok": true
+    },
+    {
+      "name": "로그 비밀값·패턴 0건",
+      "expected": 0,
+      "actual": 0,
+      "ok": true
+    }
+  ],
+  "verdict": "inconclusive",
+  "firstRunPassed": null,
+  "error": null,
+  "elapsedMs": 25946,
+  "timeline": [
+    {
+      "tMs": 11974,
+      "event": "app_started",
+      "start": 1
+    },
+    {
+      "tMs": 12168,
+      "event": "fault_injected",
+      "op": "charge",
+      "mode": "DELAY_AFTER_EFFECT",
+      "times": 1
+    },
+    {
+      "tMs": 12434,
+      "event": "card_authorized"
+    },
+    {
+      "tMs": 12465,
+      "event": "complete_accepted"
+    },
+    {
+      "tMs": 13299,
+      "event": "charge_arrived"
+    },
+    {
+      "tMs": 14841,
+      "event": "app_sigkill",
+      "start": 1
+    },
+    {
+      "tMs": 25243,
+      "event": "app_started",
+      "start": 2
+    },
+    {
+      "tMs": 25389,
+      "event": "attempt_status",
+      "status": "SUCCEEDED"
+    }
+  ],
+  "logSecretScan": {
+    "knownSecretValues": 4,
+    "occurrences": {
+      "app": 0,
+      "fakePg": 0
+    },
+    "patterns": {
+      "authKeyPrefix": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "stateParam": {
+        "app": 0,
+        "fakePg": 0
+      },
+      "secretKey": {
+        "app": 0,
+        "fakePg": 0
+      }
+    }
+  },
+  "limits": [
+    "종료 지점을 정확히 제어하지 못하는 근사다 — 응답 수신 직후·결과 TX 전에 죽었는지는 보장하지 않는다. 실제 지점은 beforeKill 의 attempt 상태로만 짐작한다(PROCESSING 이면 결과 TX 전). PROCESSING 이 아니면 verdict=inconclusive 다(지점을 놓친 실행은 통과가 아니다)"
+  ]
+}
