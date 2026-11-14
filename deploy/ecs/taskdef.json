@@ -135,6 +135,14 @@
         {
           "name": "BILLING_ENFORCED_WORKSPACE_IDS",
           "value": "0R1Q3TMN6P4QY"
+        },
+        {
+          "name": "BILLING_PLAN_AMOUNT_KRW",
+          "value": "100"
+        },
+        {
+          "name": "BILLING_PLAN_POLICY_VERSION",
+          "value": "PRO_TEST_100"
         }
       ],
       "mountPoints": [],
