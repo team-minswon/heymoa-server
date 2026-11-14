@@ -5,7 +5,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 /**
- * 결제 완료·환불 완료 메일(APP-1560)의 문구 전부. 메일 언어마다 한 벌이고 템플릿·평문은 이 값만 그린다 — 문구를 고칠 때는 이 파일 하나만 본다.
+ * 결제 완료·환불 완료(APP-1560)·결제 미승인(APP-1600) 메일의 문구 전부. 메일 언어마다 한 벌이고 템플릿·평문은 이 값만 그린다 — 문구를 고칠 때는 이 파일 하나만 본다.
  * 환불 반영까지 걸리는 날수처럼 우리가 정하지 않은 것은 단정하지 않는다.
  */
 object BillingMailText {
@@ -43,6 +43,20 @@ object BillingMailText {
         val proEnded: String,
         val autoCanceled: String,
         val testNotice: String,
+        val actionLabel: String,
+        val amount: (Long) -> String,
+    )
+
+    /** 결제 미승인 문구 한 벌. 본문은 [paragraphs] 세 문장을 차례로 그린다. */
+    class NotApproved(
+        val title: String,
+        val heading: String,
+        val preheader: String,
+        val workspaceLabel: String,
+        val productLabel: String,
+        val amountLabel: String,
+        val testNotice: String,
+        val paragraphs: List<String>,
         val actionLabel: String,
         val amount: (Long) -> String,
     )
@@ -197,6 +211,40 @@ object BillingMailText {
         amount = { "KRW ${won(it)}" },
     )
 
+    private val KO_NOT_APPROVED = NotApproved(
+        title = "HeyMoa 결제 미승인",
+        heading = "결제가 승인되지 않았습니다",
+        preheader = "요금은 청구되지 않았습니다.",
+        workspaceLabel = KO_COMPLETED.workspaceLabel,
+        productLabel = KO_COMPLETED.productLabel,
+        amountLabel = "금액",
+        testNotice = KO_TEST_NOTICE,
+        paragraphs = listOf(
+            "확인이 지연되던 결제는 승인되지 않았습니다. 요금은 청구되지 않았습니다.",
+            "Pro를 시작하려면 카드를 다시 등록해 결제해 주세요.",
+            "카드 명세서에 이 결제가 보이면 문의·피드백으로 알려 주세요.",
+        ),
+        actionLabel = "요금제 보기",
+        amount = KO_COMPLETED.amount,
+    )
+
+    private val EN_NOT_APPROVED = NotApproved(
+        title = "HeyMoa payment not approved",
+        heading = "Your payment was not approved",
+        preheader = "You have not been charged.",
+        workspaceLabel = EN_COMPLETED.workspaceLabel,
+        productLabel = EN_COMPLETED.productLabel,
+        amountLabel = EN_COMPLETED.amountLabel,
+        testNotice = EN_TEST_NOTICE,
+        paragraphs = listOf(
+            "The payment we were still confirming was not approved. You have not been charged.",
+            "To start Pro, register your card again and pay.",
+            "If this payment appears on your card statement, let us know through Help & feedback.",
+        ),
+        actionLabel = "View plans",
+        amount = EN_COMPLETED.amount,
+    )
+
     fun completed(language: Language): Completed = when (language) {
         Language.KO -> KO_COMPLETED
         Language.EN -> EN_COMPLETED
@@ -205,5 +253,10 @@ object BillingMailText {
     fun refunded(language: Language): Refunded = when (language) {
         Language.KO -> KO_REFUNDED
         Language.EN -> EN_REFUNDED
+    }
+
+    fun notApproved(language: Language): NotApproved = when (language) {
+        Language.KO -> KO_NOT_APPROVED
+        Language.EN -> EN_NOT_APPROVED
     }
 }

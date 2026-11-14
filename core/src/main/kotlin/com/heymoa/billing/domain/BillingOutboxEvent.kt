@@ -10,4 +10,7 @@ enum class BillingOutboxEvent {
 
     /** 환불 하나가 성공 확정됐다 — 결제자에게 환불 완료 메일. 집계 id 는 환불 id 다 */
     PAYMENT_REFUNDED_MAIL_REQUESTED,
+
+    /** 결과 불명으로 「확인 중」을 본 첫 구매가 거절로 확정됐다 — 결제자에게 결제 미승인 메일. 집계 id 는 시도 id 다 */
+    PAYMENT_NOT_APPROVED_MAIL_REQUESTED,
 }

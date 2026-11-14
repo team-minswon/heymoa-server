@@ -248,6 +248,9 @@ class ApplyChargeResultHandler(
             AttemptStatus.FAILED -> Unit
 
             else -> {
+                // 결과 불명(markUnknown)이 남긴 코드는 확정 전까지 덮이지 않는다 — 첫 전송의 응답이면 null 이다. fail 이 덮기 전에 읽는다
+                val toldPending =
+                    attempt.errorCode in PENDING_CODES || result.code == ResolveChargeAttemptService.NOT_APPROVED_CODE
                 settle(attempt, now)
                 attempt.fail(sanitizeProviderCode(result.code), now)
                 attempts.save(attempt)
@@ -268,6 +271,18 @@ class ApplyChargeResultHandler(
                             mapOf("kind" to cycle.kind.name.lowercase(), "reason" to declineReason(result)),
                         ),
                     )
+                    // 결제 미승인 메일 의도(APP-1600). 「확인 중」을 본 첫 구매만이다 — 바로 받은 거절은 결과 화면이, 갱신은 종료 알림이 알린다.
+                    // 시도가 처음 FAILED 가 되는 이 가지만 지나므로 시도 하나에 한 행이고, 결과와 한 TX 라 롤백되면 같이 없다
+                    if (toldPending && cycle.kind == CycleKind.PURCHASE) {
+                        outbox.save(
+                            OutboxEvent.of(
+                                eventType = BillingOutboxEvent.PAYMENT_NOT_APPROVED_MAIL_REQUESTED.name,
+                                aggregateId = requireNotNull(attempt.id),
+                                payload = mapOf("attemptId" to attempt.id, "recipientUserId" to it.payerUserId),
+                                now = clock.instant(),
+                            ),
+                        )
+                    }
                 }
                 if (cycle.status == CycleStatus.OPEN) closeDeclined(root, cycle, attempt, now)
             }
@@ -395,6 +410,9 @@ class ApplyChargeResultHandler(
 
         /** PG 가 주문을 찾는 모든 날짜에서 「없다」고 답했다. 승인이 없다는 증거는 아니다(늦게 잡힐 수 있다) — 결과 불명과 같은 길로 간다. */
         const val NOT_FOUND_CODE = "PG_NOT_FOUND"
+
+        /** 결과 불명으로 남긴 코드. 이 코드가 남은 시도의 고객은 「결제 결과 확인이 지연되고 있습니다」를 봤다. */
+        private val PENDING_CODES = setOf(UNKNOWN_CODE, NOT_FOUND_CODE)
 
         /** 알림 정책 표(`NotificationKind`)의 이름. billing 은 알림 도메인을 import 하지 않는다. */
         private const val ENDED_UNPAID_NOTIFICATION = "SUBSCRIPTION_ENDED_UNPAID"

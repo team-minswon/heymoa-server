@@ -57,3 +57,22 @@ data class PaymentRefundedEmail(
         AUTO_CANCELED,
     }
 }
+
+/**
+ * 결제 미승인 안내 한 통(APP-1600). 결과 불명으로 「확인 중」을 본 첫 구매가 거절로 확정됐을 때 결제자에게 가는 필수 메일이다. 거절 사유 코드·카드
+ * 번호·빌링키·주문번호는 싣지 않는다.
+ */
+data class PaymentNotApprovedEmail(
+    val attemptId: String,
+    override val to: String,
+    val workspaceName: String,
+    val productName: String,
+    val amountKrw: Long,
+    val testPayment: Boolean,
+    val billingUrl: String,
+    override val language: Language = Language.KO,
+) : EmailMessage {
+    override val kind get() = MailKind.PAYMENT_NOT_APPROVED
+    override val referenceId get() = attemptId
+    override val fromName get() = "HeyMoa"
+}

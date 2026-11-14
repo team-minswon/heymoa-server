@@ -1,9 +1,11 @@
 package com.heymoa.shared.infra.email
 
 import com.heymoa.billing.application.PaymentCompletedEmail
+import com.heymoa.billing.application.PaymentNotApprovedEmail
 import com.heymoa.billing.application.PaymentRefundedEmail
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.infra.email.PaymentCompletedEmailContent
+import com.heymoa.billing.infra.email.PaymentNotApprovedEmailContent
 import com.heymoa.billing.infra.email.PaymentRefundedEmailContent
 import com.heymoa.feedback.application.InquiryAnsweredEmail
 import com.heymoa.feedback.domain.FeedbackKind
@@ -132,6 +134,19 @@ class MailPreviewExportTest {
                 PaymentRefundedEmail(
                     "PREVIEW", to, workspace, 24_900, endsAt, pausedAt, PaymentRefundedEmail.Outcome.PRO_ENDED, true,
                     billingUrl(MailKind.PAYMENT_REFUNDED),
+                ),
+            ),
+            export(
+                "payment-not-approved",
+                PaymentNotApprovedEmailContent(engine),
+                PaymentNotApprovedEmail(
+                    "PREVIEW",
+                    to,
+                    workspace,
+                    "HeyMoa 월 구독",
+                    24_900,
+                    true,
+                    billingUrl(MailKind.PAYMENT_NOT_APPROVED),
                 ),
             ),
             export(

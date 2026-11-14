@@ -8,9 +8,11 @@ import com.heymoa.billing.domain.BillingOutboxEvent
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.billing.infra.email.PaymentCompletedEmailContent
+import com.heymoa.billing.infra.email.PaymentNotApprovedEmailContent
 import com.heymoa.billing.infra.email.PaymentRefundedEmailContent
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.outbox.domain.OutboxEventStatus
+import com.heymoa.shared.domain.MailKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.billing.BillingOperators
@@ -61,6 +63,8 @@ class SendBillingPaymentMailServiceIT(
     private val sender: RecordingInvitationEmailSender,
     private val completedContent: PaymentCompletedEmailContent,
     private val refundedContent: PaymentRefundedEmailContent,
+    private val notApprovedContent: PaymentNotApprovedEmailContent,
+    private val sendBillingPaymentMailService: SendBillingPaymentMailService,
     private val outbox: OutboxEventStore,
     private val drain: OutboxDrain,
     private val jdbcTemplate: JdbcTemplate,
@@ -295,6 +299,104 @@ class SendBillingPaymentMailServiceIT(
         assertThat(attemptOf(paid).status).isEqualTo(AttemptStatus.SUCCEEDED)
     }
 
+    @Test
+    fun `첫 구매가 바로 거절되면 결과 화면이 알리므로 미승인 메일 의도를 남기지 않는다`() {
+        val team = scenario.team()
+        val declined = purchase(team, Charge.DECLINE)
+
+        assertThat(attemptOf(declined).status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(notApprovedRows()).isEmpty()
+    }
+
+    @Test
+    fun `결과 불명이던 첫 구매를 조회가 거절로 확정하면 미승인 의도 하나를 남기고 같은 거절을 다시 반영해도 늘지 않으며 결제자에게 간다`() {
+        val team = scenario.team(admins = 2)
+        val lost = purchase(team, Charge.UNKNOWN_THEN_DECLINED)
+        assertThat(attemptOf(lost).status).isEqualTo(AttemptStatus.UNKNOWN)
+
+        recoverBillingTickService(Instant.now() + Duration.ofMinutes(5))
+        val failed = attemptOf(lost)
+        applyChargeResultHandler.apply(
+            requireNotNull(lost.id),
+            failed.claimGeneration,
+            ChargeDeclined("REJECT_CARD_PAYMENT"),
+            Instant.now(),
+        )
+
+        assertThat(failed.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(notApprovedRows().map { it.aggregateId }).containsExactly(lost.id)
+        assertThat(notApprovedRows().single().payload["recipientUserId"]).isEqualTo(team.adminId)
+        drain()
+
+        val mail = sender.sent.filterIsInstance<PaymentNotApprovedEmail>().single()
+        assertThat(mail.attemptId).isEqualTo(lost.id)
+        assertThat(mail.to).isEqualTo(emailOf(team.adminId))
+        assertThat(mail.workspaceName).isEqualTo(team.name)
+        assertThat(mail.productName).isEqualTo(failed.orderName)
+        assertThat(mail.amountKrw).isEqualTo(failed.amountKrw)
+        assertThat(mail.testPayment).isTrue()
+        assertThat(mail.billingUrl).contains("/settings/payments?").contains("utm_campaign=payment-not-approved")
+        val rendered = notApprovedContent.render(mail).let { it.html + it.text }
+        assertNoSecrets(mail.toString() + rendered, failed)
+        assertThat(rendered).doesNotContain("REJECT_CARD_PAYMENT")
+    }
+
+    @Test
+    fun `결과 불명이던 첫 구매를 운영자가 미승인으로 확정하면 미승인 의도 하나를 남긴다`() {
+        val team = scenario.team()
+        val unknown = purchase(team, Charge.UNKNOWN_NO_EFFECT)
+        assertThat(attemptOf(unknown).status).isEqualTo(AttemptStatus.UNKNOWN)
+
+        resolveChargeAttemptService(
+            ResolveChargeAttemptCommand(
+                team.adminId.also(operators::allow),
+                requireNotNull(unknown.id),
+                ChargeResolution.NOT_APPROVED,
+                null,
+                "PG 관리 화면에서 미승인 확인",
+                "resolve-not-approved",
+            ),
+        )
+
+        assertThat(attemptOf(unknown).status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(notApprovedRows().map { it.aggregateId }).containsExactly(unknown.id)
+        drain()
+        assertThat(sender.sent.filterIsInstance<PaymentNotApprovedEmail>().map { it.attemptId })
+            .containsExactly(unknown.id)
+    }
+
+    @Test
+    fun `결과 불명이던 갱신이 거절로 확정되면 미승인 메일 없이 종료 알림만 남는다`() {
+        val team = scenario.team()
+        purchase(team, Charge.APPROVE)
+        val end = requireNotNull(rootOf(team).currentPeriod).end
+        pg.nextCharge(Charge.UNKNOWN_THEN_DECLINED)
+        runBillingRenewalTickService(end)
+        runBillingTickService(end + Duration.ofMinutes(1))
+
+        recoverBillingTickService(end + Duration.ofMinutes(10))
+
+        assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(notApprovedRows()).isEmpty()
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM notifications WHERE type = 'SUBSCRIPTION_ENDED_UNPAID' AND user_id = ?",
+                Long::class.java,
+                team.adminId,
+            ),
+        ).isEqualTo(1L)
+    }
+
+    @Test
+    fun `미승인 메일은 거절로 확정된 첫 구매 시도에만 보내고 승인된 시도면 건너뛴다`() {
+        val team = scenario.team()
+        val paid = purchase(team, Charge.APPROVE)
+
+        sendBillingPaymentMailService(MailKind.PAYMENT_NOT_APPROVED, requireNotNull(paid.id), team.adminId)
+
+        assertThat(sender.sent.filterIsInstance<PaymentNotApprovedEmail>()).isEmpty()
+    }
+
     private fun purchase(team: BillingScenario.Team, script: Charge, later: Duration = Duration.ZERO): PaymentAttempt {
         pg.nextCharge(script)
         scenario.completed(team)
@@ -316,6 +418,8 @@ class SendBillingPaymentMailServiceIT(
     private fun completedRows(): List<OutboxEvent> = rows(BillingOutboxEvent.PAYMENT_COMPLETED_MAIL_REQUESTED)
 
     private fun refundedRows(): List<OutboxEvent> = rows(BillingOutboxEvent.PAYMENT_REFUNDED_MAIL_REQUESTED)
+
+    private fun notApprovedRows(): List<OutboxEvent> = rows(BillingOutboxEvent.PAYMENT_NOT_APPROVED_MAIL_REQUESTED)
 
     private fun rows(type: BillingOutboxEvent) =
         outbox.findAll().filter { it.eventType == type.name }.sortedBy { it.id }

@@ -1,6 +1,7 @@
 package com.heymoa.billing.infra.email
 
 import com.heymoa.billing.application.PaymentCompletedEmail
+import com.heymoa.billing.application.PaymentNotApprovedEmail
 import com.heymoa.billing.application.PaymentRefundedEmail
 import com.heymoa.shared.application.email.EmailContent
 import com.heymoa.shared.application.email.EmailMessage
@@ -151,5 +152,60 @@ class PaymentRefundedEmailContent(private val templateEngine: SpringTemplateEngi
 
     companion object {
         const val TEMPLATE = "email/payment-refunded"
+    }
+}
+
+/**
+ * 결제 미승인 안내(APP-1600)의 제목·본문. 필수 메일 푸터이고 버튼은 결제 관리 화면이다(요금제 탭만 여는 web 주소가 없다). 문구는 [BillingMailText] 다.
+ */
+@Component
+class PaymentNotApprovedEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
+    override val kind = MailKind.PAYMENT_NOT_APPROVED
+
+    override fun render(email: EmailMessage): RenderedEmail {
+        check(email is PaymentNotApprovedEmail) { "결제 미승인 안내가 아닙니다: ${email.kind}" }
+        return RenderedEmail(subject(email.language), html(email), text(email))
+    }
+
+    fun subject(language: Language = Language.KO) =
+        "${MailLayout.SUBJECT_PREFIX}${BillingMailText.notApproved(language).heading}"
+
+    fun html(email: PaymentNotApprovedEmail): String {
+        val t = BillingMailText.notApproved(email.language)
+        val context = MailLayout.context(
+            t.preheader,
+            t.actionLabel,
+            email.billingUrl,
+            MailFooter.Required,
+            language = email.language,
+        ).apply {
+            setVariable("t", t)
+            setVariable("testNotice", t.testNotice.takeIf { email.testPayment })
+            setVariable("workspaceName", email.workspaceName)
+            setVariable("productName", email.productName)
+            setVariable("amount", t.amount(email.amountKrw))
+            setVariable("seller", BillingMailText.seller(email.language))
+        }
+        return templateEngine.process(TEMPLATE, context).trim()
+    }
+
+    fun text(email: PaymentNotApprovedEmail): String {
+        val t = BillingMailText.notApproved(email.language)
+        return (
+            listOfNotNull(
+                t.heading,
+                "",
+                t.testNotice.takeIf { email.testPayment },
+                "${t.workspaceLabel}: ${email.workspaceName}",
+                "${t.productLabel}: ${email.productName}",
+                "${t.amountLabel}: ${t.amount(email.amountKrw)}",
+                "",
+            ) + t.paragraphs +
+                listOf("", "${t.actionLabel}: ${email.billingUrl}", BillingMailText.sellerText(email.language))
+            ).joinToString("\n") + "\n\n" + MailLayout.textFooter(MailFooter.Required, email.language)
+    }
+
+    companion object {
+        const val TEMPLATE = "email/payment-not-approved"
     }
 }

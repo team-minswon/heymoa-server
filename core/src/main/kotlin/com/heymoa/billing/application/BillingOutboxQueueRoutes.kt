@@ -13,4 +13,5 @@ class BillingOutboxQueueRoutes(producer: MessageProducer) :
         producer,
         BillingOutboxEvent.PAYMENT_COMPLETED_MAIL_REQUESTED.name to Destination.OUTBOUND,
         BillingOutboxEvent.PAYMENT_REFUNDED_MAIL_REQUESTED.name to Destination.OUTBOUND,
+        BillingOutboxEvent.PAYMENT_NOT_APPROVED_MAIL_REQUESTED.name to Destination.OUTBOUND,
     )

@@ -1,6 +1,7 @@
 package com.heymoa.billing.infra.email
 
 import com.heymoa.billing.application.PaymentCompletedEmail
+import com.heymoa.billing.application.PaymentNotApprovedEmail
 import com.heymoa.billing.application.PaymentRefundedEmail
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.shared.domain.Language
@@ -17,6 +18,7 @@ class BillingPaymentEmailContentsTest :
         val engine = emailTemplateEngine()
         val completed = PaymentCompletedEmailContent(engine)
         val refunded = PaymentRefundedEmailContent(engine)
+        val notApproved = PaymentNotApprovedEmailContent(engine)
         // KST 11월 13일(금) 오후 4시 20분
         val paidAt = Instant.parse("2026-11-13T07:20:00Z")
         val billingUrl = "https://heymoa.app/settings/payments?utm_source=heymoa"
@@ -53,6 +55,17 @@ class BillingPaymentEmailContentsTest :
             language = language,
         )
 
+        fun declined(testPayment: Boolean = false, language: Language = Language.KO) = PaymentNotApprovedEmail(
+            attemptId = "A",
+            to = "payer@example.com",
+            workspaceName = "결제팀",
+            productName = "HeyMoa 월 구독",
+            amountKrw = 24_900,
+            testPayment = testPayment,
+            billingUrl = billingUrl,
+            language = language,
+        )
+
         val sellerValues = listOf(
             "헤이모아",
             "이민형",
@@ -70,6 +83,8 @@ class BillingPaymentEmailContentsTest :
                     completed.text(paid()),
                     refunded.html(refund(null)),
                     refunded.text(refund(null)),
+                    notApproved.html(declined()),
+                    notApproved.text(declined()),
                 ).forEach { mail ->
                     sellerValues.forEach { mail shouldContain it }
                     mail shouldContain "판매자 정보"
@@ -86,6 +101,8 @@ class BillingPaymentEmailContentsTest :
                     completed.text(paid(language = Language.EN)),
                     refunded.html(refund(null, Language.EN)),
                     refunded.text(refund(null, Language.EN)),
+                    notApproved.html(declined(language = Language.EN)),
+                    notApproved.text(declined(language = Language.EN)),
                 ).forEach { mail ->
                     sellerValues.forEach { mail shouldContain it }
                     mail shouldContain "Seller information"
@@ -173,6 +190,49 @@ class BillingPaymentEmailContentsTest :
                     "결제를 Pro 이용에 반영할 수 없어 전액 취소했습니다."
                 refunded.text(refund(PaymentRefundedEmail.Outcome.AUTO_CANCELED, Language.EN)) shouldContain
                     "We couldn't apply this payment to Pro, so we canceled it in full."
+            }
+        }
+
+        describe("결제 미승인") {
+            it("워크스페이스·상품·금액과 청구되지 않았다는 안내·다시 결제 안내·명세서 문의 안내·요금제 링크를 싣는다") {
+                notApproved.subject() shouldBe "[HeyMoa] 결제가 승인되지 않았습니다"
+                val html = notApproved.html(declined())
+                val text = notApproved.text(declined())
+                listOf(html, text).forEach {
+                    it shouldContain "결제가 승인되지 않았습니다"
+                    it shouldContain "결제팀"
+                    it shouldContain "HeyMoa 월 구독"
+                    it shouldContain "24,900원(부가세 포함)"
+                    it shouldContain "확인이 지연되던 결제는 승인되지 않았습니다. 요금은 청구되지 않았습니다."
+                    it shouldContain "Pro를 시작하려면 카드를 다시 등록해 결제해 주세요."
+                    it shouldContain "카드 명세서에 이 결제가 보이면 문의·피드백으로 알려 주세요."
+                    it shouldContain "요금제 보기"
+                    it shouldContain "https://heymoa.app/settings/payments"
+                    it shouldNotContain "시험 결제"
+                }
+                html shouldContain "요금은 청구되지 않았습니다."
+                text shouldContain "워크스페이스: 결제팀\n상품: HeyMoa 월 구독\n금액: 24,900원(부가세 포함)"
+            }
+
+            it("시험 결제면 실제로 청구되지 않는다는 한 줄을 넣는다") {
+                notApproved.text(declined(testPayment = true)) shouldContain "시험 결제라 실제로 청구되지 않습니다."
+                notApproved.html(declined(testPayment = true)) shouldContain "시험 결제라 실제로 청구되지 않습니다."
+            }
+
+            it("영어 메일은 같은 사실을 영어로 싣는다") {
+                notApproved.subject(Language.EN) shouldBe "[HeyMoa] Your payment was not approved"
+                listOf(
+                    notApproved.html(declined(language = Language.EN)),
+                    notApproved.text(declined(language = Language.EN)),
+                ).forEach {
+                    it shouldContain "You have not been charged."
+                    it shouldContain "The payment we were still confirming was not approved. You have not been charged."
+                    it shouldContain "To start Pro, register your card again and pay."
+                    it shouldContain "If this payment appears on your card statement, let us know through Help "
+                    it shouldContain "View plans"
+                    it shouldContain "KRW 24,900 (VAT included)"
+                }
+                notApproved.text(declined(language = Language.EN)) shouldContain "let us know through Help & feedback."
             }
         }
     })

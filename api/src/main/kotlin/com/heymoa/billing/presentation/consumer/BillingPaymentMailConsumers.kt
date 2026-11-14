@@ -33,3 +33,14 @@ class PaymentRefundedMailConsumer(private val send: SendBillingPaymentMailServic
         message.payload["proEnded"] == true,
     )
 }
+
+/** 결제 미승인 메일 봉투(APP-1600). [PaymentCompletedMailConsumer] 와 같다. */
+@Component
+class PaymentNotApprovedMailConsumer(private val send: SendBillingPaymentMailService) : MessageConsumer {
+    override val destination = Destination.OUTBOUND
+
+    override val eventType = BillingOutboxEvent.PAYMENT_NOT_APPROVED_MAIL_REQUESTED.name
+
+    override fun consume(message: OutboxMessage) =
+        send(MailKind.PAYMENT_NOT_APPROVED, message.aggregateId, message.payload["recipientUserId"] as String)
+}
