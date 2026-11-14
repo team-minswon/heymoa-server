@@ -127,6 +127,14 @@
         {
           "name": "DEMO_MEETING_WORKSPACE_IDS",
           "value": "0S6WBT5FTXWYH"
+        },
+        {
+          "name": "BILLING_NICEPAY_MODE",
+          "value": "LIVE"
+        },
+        {
+          "name": "BILLING_ENFORCED_WORKSPACE_IDS",
+          "value": "0R1Q3TMN6P4QY"
         }
       ],
       "mountPoints": [],
@@ -231,6 +239,22 @@
         {
           "name": "DB_PASSWORD",
           "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:rds!db-6e699368-28b6-44df-a65c-203c66dc1d32-GJTaOR:password::"
+        },
+        {
+          "name": "BILLING_NICEPAY_CLIENT_KEY",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:BILLING_NICEPAY_CLIENT_KEY::"
+        },
+        {
+          "name": "BILLING_NICEPAY_SECRET_KEY",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:BILLING_NICEPAY_SECRET_KEY::"
+        },
+        {
+          "name": "BILLING_SECRET_KEY",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:BILLING_SECRET_KEY::"
+        },
+        {
+          "name": "BILLING_SECRET_SALT",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:BILLING_SECRET_SALT::"
         },
         {
           "name": "REDIS_PASSWORD",
