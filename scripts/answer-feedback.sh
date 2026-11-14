@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 문의 답변 등록(APP-1398). 운영자 계정(feedback.admin.emails)의 로그인 쿠키로 부른다. 처음 등록하면 사용자에게 알리고,
+# 문의 답변 등록(APP-1398). 운영자 계정(operator.emails, APP-1615)의 로그인 쿠키로 부른다. 처음 등록하면 사용자에게 알리고,
 # 이미 답한 문의를 고칠 때는 --renotify 를 줄 때만 다시 알린다.
 #
 #   HEYMOA_ACCESS_TOKEN=<access_token 쿠키 값> scripts/answer-feedback.sh <feedbackId> <답변 파일|-> [--renotify]

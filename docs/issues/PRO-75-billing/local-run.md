@@ -68,7 +68,7 @@ curl -s 'localhost:18080/_admin/ledger?merchantId=FAKE_MID_A'   # httpRequests.i
 
 | 무엇 | 값 |
 |---|---|
-| server | 위와 같은 버리는 postgres·valkey, bootJar 를 8080 에. `BILLING_FAKE_ENABLED=false`, `BILLING_DEFAULT_PROVIDER=NICEPAY`, `BILLING_NICEPAY_MODE=TEST`, 키 둘은 저장소 밖 파일에서 읽는다. `BILLING_ENFORCED_WORKSPACE_IDS`=시드한 공간, `BILLING_OPERATOR_USER_IDS`=시드한 둘째 ADMIN |
+| server | 위와 같은 버리는 postgres·valkey, bootJar 를 8080 에. `BILLING_FAKE_ENABLED=false`, `BILLING_DEFAULT_PROVIDER=NICEPAY`, `BILLING_NICEPAY_MODE=TEST`, 키 둘은 저장소 밖 파일에서 읽는다. `BILLING_ENFORCED_WORKSPACE_IDS`=시드한 공간, `OPERATOR_EMAILS`=시드한 둘째 ADMIN 의 이메일(APP-1615 전에는 `BILLING_OPERATOR_USER_IDS`=사용자 id) |
 | 주소 | `--app.api.base-url=http://localhost:8080 --app.web.base-url=http://localhost:3000`(local 프로필의 CORS 허용 출처가 3000 이다) |
 | web | `NEXT_PUBLIC_API_BASE_URL=http://localhost:8080 NEXT_PUBLIC_API_MOCKING=disabled AUTH_COOKIE_DOMAIN=` 로 `next dev -p 3000`. 목 모드로 띄운 적이 있으면 `.next` 를 먼저 지운다 |
 | 로그인 | 하네스와 같다. local 비밀값으로 만든 HS256 접근 토큰을 `localhost` 의 `access_token` 쿠키로 넣는다(갱신 토큰 없음, 1시간) |
