@@ -34,6 +34,9 @@ object DocsAttribute {
     const val ITEM_EXAMPLE = "docsItemExample"
     const val ITEM_ENUM = "docsItemEnum"
     const val CONTRACT_REQUIRED = "docsContractRequired"
+
+    /** 이 객체를 이 이름의 공유 스키마로 올린다. 처리는 [SharedSchemaHoister]. */
+    const val SCHEMA_REF = "docsSchemaRef"
 }
 
 fun FieldDescriptor.docsField(

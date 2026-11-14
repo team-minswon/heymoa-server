@@ -29,6 +29,7 @@ object OpenApi3Normalizer {
         normalizeInfo(root)
         addCommonComponents(root)
         OperationNormalizer.normalize(root, resources)
+        SharedSchemaHoister.normalize(root)
         NoteShareMailMultipartSchema.normalize(root)
         AnalysisCandidateLedgerSchemas.normalize(root)
         ProposalSchemaNormalizer.normalize(root)
