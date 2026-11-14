@@ -480,7 +480,34 @@ class RunBillingRenewalTickServiceIT(
         assertThat(requireNotNull(cycles.findById(pastDue.renewalId)).status).isEqualTo(CycleStatus.PAID)
         assertThat(requireNotNull(methods.findActiveBySubscriptionId(subscriptionId)).payerUserId).isEqualTo(newPayer)
         assertThat(pg.approvals).hasSize(2)
-        assertThat(scenario.status(team, setupId, newPayer).status).isEqualTo(SetupProgress.COMPLETED)
+        // 첫 조회가 이미 완료여도 결제했다는 사실이 실린다(APP-1625)
+        val completed = scenario.status(team, setupId, newPayer)
+        assertThat(completed.status).isEqualTo(SetupProgress.COMPLETED)
+        assertThat(completed.originAttempt?.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(completed.originAttempt?.cycleId).isEqualTo(pastDue.renewalId)
+        assertThat(completed.paidPeriod).isEqualTo(pastDue.root.nextPeriod())
+    }
+
+    /** 평소 카드 교체는 다음 갱신(등록 뒤에 열린 cycle)에 쓰여도 그 등록이 청구한 것이 아니다. 교체 결과 화면에 결제가 실리지 않는다(APP-1625). */
+    @Test
+    fun `평소 카드 교체 뒤 다음 갱신이 그 카드로 승인돼도 교체 등록의 상태에는 결제가 실리지 않는다`() {
+        val team = scenario.team(admins = 2)
+        val root = purchased(team)
+        val newPayer = team.adminIds.last()
+        val setupId = scenario.create(team, newPayer, purpose = SetupPurpose.REPLACE).setupId
+        scenario.submit(team, setupId, newPayer)
+
+        val end = requireNotNull(root.currentPeriod).end
+        runBillingRenewalTickService(end)
+        runBillingTickService(end + TICK)
+
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).currentPaidCycleId)
+            .isNotEqualTo(root.currentPaidCycleId)
+        assertThat(pg.approvals).hasSize(2)
+        val view = scenario.status(team, setupId, newPayer)
+        assertThat(view.status).isEqualTo(SetupProgress.COMPLETED)
+        assertThat(view.originAttempt).isNull()
+        assertThat(view.paidPeriod).isNull()
     }
 
     /** 새 카드도 확정 거절되면 그 카드만 지우고 구독은 PAST_DUE·끝 시각 그대로다. 알림·메일은 다시 내지 않는다. */

@@ -28,11 +28,7 @@ class BillingSetupViewHandler(
     private val refunds: RefundRepository,
 ) {
     fun statusOf(setup: Setup, workspaceId: String, accessLost: Boolean): BillingSetupStatusResult {
-        // 카드 교체는 미납 유예 중이면 열린 갱신 cycle 을 다시 청구한다(APP-1623). 승인되면 cycle 이 닫혀 시도가 안 잡히고 완료로 보인다
-        val cycleId = setup.purchaseCycleId
-            ?: cycles.findOpenBySubscriptionId(setup.subscriptionId)?.id?.takeIf {
-                setup.purpose == SetupPurpose.REPLACE
-            }
+        val cycleId = setup.purchaseCycleId ?: chargedByReplaceCycleId(setup)
         val cycleAttempts = cycleId
             ?.takeIf { setup.status == SetupStatus.ISSUED }
             ?.let(attempts::findAllByCycleId)
@@ -74,6 +70,21 @@ class BillingSetupViewHandler(
             latestAttempt = latest?.let { summaryOf(it, if (it.id == origin?.id) originRefund else null) },
             paidPeriod = grant?.let { BillingPeriod(it.startsAt, it.endsAt) },
         )
+    }
+
+    /**
+     * 카드 교체가 등록 전부터 열려 있던 갱신 cycle 을 이 카드로 청구했으면 그 cycle 이다(미납 유예의 즉시 청구 APP-1623, 보내기 전 시도의 수단 교체).
+     * 승인돼 cycle 이 닫힌 뒤에도 찾아야 완료 응답이 결제했다는 사실을 싣는다(APP-1625). 평소 카드 교체는 등록 뒤에 열린 다음 갱신에 쓰여 해당하지 않는다.
+     */
+    private fun chargedByReplaceCycleId(setup: Setup): String? {
+        if (setup.purpose != SetupPurpose.REPLACE || setup.status != SetupStatus.ISSUED) return null
+        // 둘 다 DB 감사 시각이라 같은 시계로 비교한다
+        val registeredAt = setup.createdAt ?: return null
+        return attempts.findAllBySubscriptionId(setup.subscriptionId, RECENT_ATTEMPTS)
+            .filter { it.paymentMethodId == setup.issuedMethodId }
+            .map { it.cycleId }
+            .distinct()
+            .firstOrNull { cycles.findById(it)?.createdAt?.isBefore(registeredAt) == true }
     }
 
     private data class View(
@@ -157,6 +168,9 @@ class BillingSetupViewHandler(
         /** 12번 설계 4절: 처음 2초, 결과 불명은 5초. UI 정책이지 PG 제한 시간이 아니다. */
         private const val FAST_POLL = 2
         private const val SLOW_POLL = 5
+
+        /** 등록 뒤 곧 보는 화면이라 최근 시도만 본다. 이보다 오래된 등록은 결제 흔적 없이 완료로 보인다. */
+        private const val RECENT_ATTEMPTS = 20
 
         fun summaryOf(attempt: PaymentAttempt, refund: Refund?) = BillingAttemptSummary(
             attemptId = requireNotNull(attempt.id),
