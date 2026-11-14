@@ -83,17 +83,25 @@ REST 시그니처·DTO나 WebSocket 메시지를 건드렸으면 docs repo(`team
 | 바꾼 것 | 원본 | 어디로 |
 |---|---|---|
 | REST 시그니처·DTO | server 코드 | **`./gradlew clean openapi3`** 산출물 → docs `openapi3-server.yml` → **heymoa-web `openapi3.yml`** → **`pnpm orval`** |
-| 전사 STOMP 메시지·목적지 | 루트 `asyncapi.yml` | docs `asyncapi-web-server.yml`의 **전사 구간에만** |
+| STOMP 메시지·목적지(전사·노트 토픽) | 루트 `asyncapi.yml` | docs `asyncapi-web-server.yml`의 **STOMP 구간 전체**(전사·노트 토픽, `servers`·`securitySchemes` 포함. 채팅 SSE 구간은 제외) → **heymoa-web `asyncapi.yml`**(합본 통째 복사) |
 
 ⚠️ **`clean` 없이 `openapi3`만 돌리면 계약이 오염됩니다.** `restdocs-api-spec`은
 `build/generated-snippets/`에 남아 있는 스니펫을 전부 긁어모읍니다. 엔드포인트를 지운 뒤
 `clean` 없이 재생성하면 **삭제된 경로가 계약에 되살아납니다.** 미러에 복사하기 전에 경로
 수를 세어 보는 것이 마지막 방어선입니다.
 
+`clean openapi3` 뒤 `git -C ../docs show origin/main:contracts/specs/openapi3-server.yml | diff - build/api-spec/openapi3.yml`
+로 미러와 같은지 봅니다(`../docs` 는 docs repo 체크아웃 자리). **계약을 바꿨으면 다른 게 정상, 안 바꿨으면 같아야 합니다.**
+안 바꿨는데 다르면 미러가 이미 낡았거나 `clean` 을 빠뜨린 것입니다. asyncapi 는 합본이라 이 `diff` 가 안 되고 STOMP 구간을 눈으로 맞춥니다.
+WebSocket 계약 내용을 바꿨으면 `info.version` 을 올립니다(APP-1546 은 안 올려 미러가 낡은 것이 4일 숨었습니다).
+
 **REST는 docs에서 끝나지 않습니다.** 사슬은 `server 코드 → 생성 → docs → web 사본 → web 생성
 클라이언트`이고, docs까지만 옮기면 web이 낡은 훅으로 남습니다. web 사본은
-`openapi3-server.yml`에서 **`/internal/**` 3경로를 제거한 것**이라 그대로 복사하면 안 됩니다 —
-브라우저가 부르지 않는 훅과 목이 생깁니다. web 레포에서 `pnpm orval`까지 돌려야 끝입니다.
+`openapi3-server.yml`에서 **`/internal/**`(경로 수는 docs `contracts/README.md` §1 표)를 제거한 것**이라 그대로 복사하면 안 됩니다 —
+브라우저가 부르지 않는 훅과 목이 생깁니다. 손으로 지우지 않고 web 레포의 `node scripts/sync-openapi.mjs <docs origin/main 의 openapi3-server.yml>`
+로 만듭니다(입력은 워킹 트리가 아니라 `git show origin/main:` 으로 읽은 것). 그 뒤 `pnpm orval`까지 돌려야 끝입니다.
+**기준은 경로 접두사 `/internal` 하나입니다** — web 이 부르지 않는 운영자 전용 public 경로(`/v1/admin/**`·`/v1/billing/operator/**`)도
+사본에 그대로 둡니다.
 
 ⚠️ `asyncapi-web-server.yml`은 **합본**입니다. agent 채팅 SSE 구간은 **docs가 원본**이라
 덮어쓰지 않습니다. 어느 구간을 만지는지 먼저 확인하세요.
@@ -101,11 +109,12 @@ REST 시그니처·DTO나 WebSocket 메시지를 건드렸으면 docs repo(`team
 계약을 바꿨으면 관련 repo PR과 Linear에 그 commit SHA를 남깁니다. **PR 템플릿의 Impact에
 `계약 미러` 칸이 있습니다** — SHA를 못 적으면 안 옮긴 것입니다.
 
-**순서는 미러가 먼저입니다.** docs 미러 push → server 병합. 반대로 하면 배포 창 동안 web이
-낡은 계약으로 코드를 생성합니다.
+**순서는 미러가 먼저입니다.** docs 미러 PR 병합(사용자 확인 뒤) → server 병합. 반대로 하면 배포 창 동안 web이
+낡은 계약으로 코드를 생성합니다. 그래서 docs 미러는 squash 전 feature 브랜치의 생성물로 만들고, 상태 줄에는 dev SHA 대신
+「server dev, APP-N 병합분」처럼 적습니다.
 
-**docs repo에 직접 push하지 않습니다.** 그 레포의 `AGENTS.md`가 "커밋·push는 사용자가 요청할
-때만"으로 못박고 있습니다. 로컬 커밋까지 하고 push는 사용자 확인 뒤에 합니다.
+**docs repo `main` 에 직접 push하지 않습니다.** 그 레포의 `AGENTS.md`가 "커밋·push는 사용자가 요청할
+때만"으로 못박고 있습니다. docs 브랜치에 로컬 커밋까지 하고, 브랜치 push 와 PR 은 사용자 확인 뒤에 합니다.
 
 ## 3. PR 본문은 템플릿을 채웁니다
 

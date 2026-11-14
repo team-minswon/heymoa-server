@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Heymoa Realtime Note STOMP API
-  version: 3.3.1
+  version: 3.4.0
   description: |
     브라우저와 Heymoa 서버 사이의 STOMP 1.2 over WebSocket 계약이다.
     브라우저는 연결 직전에 POST /v1/realtime/tickets 로 받은 연결 티켓을 ?ticket= 쿼리로 붙이고,
@@ -54,7 +54,7 @@ info:
 
     ## 노트 토픽
 
-    `/topic/notes/{noteId}`는 노트 멤버에게 회의·녹음·전사·공유 챗 상태를 팬아웃한다.
+    `/topic/notes/{noteId}`는 노트 멤버에게 회의·녹음·전사·명제·안건·분석 상태를 팬아웃한다.
     서버는 SUBSCRIBE 시점과 이후 30초마다 멤버십을 확인하며, 권한이 없거나 노트별
     100개 구독 상한을 넘은 요청은 STOMP ERROR 없이 조용히 거절한다. 브라우저의
     `/topic/**` 직접 SEND도 조용히 거절한다.
@@ -217,8 +217,8 @@ channels:
       권한 상실, 중복 구독, 노트별 100개 구독 상한 초과는 거절하고 그 사실을
       `/user/queue/note-subscriptions` 로 알린다 — ERROR 프레임은 세션을 닫으므로 쓰지 않는다.
       형식이 안 맞는 프레임만 조용히 버린다(어디로 답할지 모른다). 재검증으로 권한을 잃으면
-      구독을 해제한다. 이벤트는 원본 transaction commit 뒤 발행되며, stream 기반 partial과 chat
-      이벤트처럼 transaction 밖에서 생긴 이벤트는 즉시 발행된다.
+      구독을 해제한다. 이벤트는 원본 transaction commit 뒤 발행되며, stream 기반 partial처럼
+      transaction 밖에서 생긴 이벤트는 즉시 발행된다.
     parameters:
       noteId:
         $ref: '#/components/parameters/noteId'
@@ -294,11 +294,10 @@ operations:
       - $ref: '#/channels/transcriptionEvents/messages/ErrorEvent'
   sendNoteTopicEvent:
     action: send
-    summary: 노트 멤버에게 회의·녹음·전사·공유 챗·명제 상태를 팬아웃한다.
+    summary: 노트 멤버에게 회의·녹음·전사·명제·안건·분석 상태를 팬아웃한다.
     description: |
       transcript.partial은 같은 utteranceId의 누적 snapshot이고 transcript.final은 저장 transaction
-      commit 뒤에만 발행된다. chat.lock의 locked=false는 정상 종료뿐 아니라 중단 시에도 편집 잠금이
-      풀렸음을 알리는 신호다. tool approval 이벤트는 이 토픽에 포함하지 않는다.
+      commit 뒤에만 발행된다. tool approval 이벤트는 이 토픽에 포함하지 않는다.
 
       **transcript의 두 이벤트는 sendTranscriptionEvent와 같은 순서로 나간다** — 한 응답이 발화
       끝을 담고 있으면 final이 먼저이고 남은 글자의 partial이 뒤따른다. 같은 스레드에서 이어
@@ -727,7 +726,7 @@ components:
         code별 원인:
         - `INVALID_CLIENT_MESSAGE` — 같은 STOMP session의 중복 connect, 바인딩과 다른 sessionId로 온 command
         - `INVALID_AUDIO_FRAME` — 빈 body·홀수 byte·크기 초과
-        - `STT_CONNECTION_FAILED` — provider 연결 실패. **다시 시도할 수 있다**
+        - `STT_CONNECTION_FAILED` — connect 처리 중 예상하지 못한 예외. 업무 예외는 `SESSION_NOT_CONNECTABLE` 로 가고, provider 장애는 connect 를 막지 않는다. **다시 시도할 수 있다**
         - `STT_TRANSCRIPTION_FAILED` — 지금은 안 나간다. provider 오류는 capture_state(DEGRADED)로 알리고 세션을 안 끝낸다
         - `INTERNAL_ERROR` — segment 저장 실패, event 전송 실패, 완료 상태 저장 실패
         - `NOT_SESSION_OWNER` — 이 스트림의 주인이 아니다. **재시도해도 같다**
