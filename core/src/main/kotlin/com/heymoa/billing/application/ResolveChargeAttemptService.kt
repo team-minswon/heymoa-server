@@ -104,7 +104,8 @@ class ResolveChargeAttemptService(
         return action
     }
 
-    private companion object {
+    companion object {
+        /** 운영자가 미승인으로 확정한 시도의 코드. 결과 반영이 제품 사건 사유(`operator`)로 읽는다. */
         const val NOT_APPROVED_CODE = "OPERATOR_NOT_APPROVED"
     }
 }

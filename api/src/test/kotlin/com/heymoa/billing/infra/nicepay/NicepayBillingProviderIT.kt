@@ -173,7 +173,7 @@ class NicepayBillingProviderIT {
             )
         }
 
-        codes.forEach { assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined(it)) }
+        codes.forEach { assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined(it, keyMissing = true)) }
     }
 
     @Test

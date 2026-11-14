@@ -129,7 +129,8 @@ data class ChargeApproved(
 ) : ChargeResult,
     ChargeLookupResult
 
-data class ChargeDeclined(val code: String) :
+/** [keyMissing] 는 PG 가 빌링키가 없거나 지워졌다고 답한 거절이다(카드사 거절과 가른다). 어댑터가 자기 코드표로 정한다. */
+data class ChargeDeclined(val code: String, val keyMissing: Boolean = false) :
     ChargeResult,
     ChargeLookupResult
 

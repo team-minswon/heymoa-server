@@ -259,9 +259,27 @@ class ApplyChargeResultHandler(
                     attempt.orderId,
                     attempt.errorCode,
                 )
+                methods.findById(attempt.paymentMethodId)?.let {
+                    productEvents.record(
+                        ProductEvent(
+                            ProductEventName.BILLING_PAYMENT_DECLINED,
+                            it.payerUserId,
+                            root.workspaceId,
+                            mapOf("kind" to cycle.kind.name.lowercase(), "reason" to declineReason(result)),
+                        ),
+                    )
+                }
                 if (cycle.status == CycleStatus.OPEN) closeDeclined(root, cycle, attempt, now)
             }
         }
+    }
+
+    /** 제품 사건의 거절 사유. 우리가 만든 코드 둘을 먼저 가르고, PG 거절은 어댑터가 정한 빌링키 없음 여부로 가른다. */
+    private fun declineReason(result: ChargeDeclined) = when {
+        result.code == ChargeAttemptHandler.NO_ACTIVE_METHOD -> "no_method"
+        result.code == ResolveChargeAttemptService.NOT_APPROVED_CODE -> "operator"
+        result.keyMissing -> "key_missing"
+        else -> "card"
     }
 
     /**

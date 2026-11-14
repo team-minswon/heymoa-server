@@ -199,7 +199,7 @@ class NicepayBillingProvider(
 
                 // 주문번호 중복(A127 등)은 앞선 전송이 닿았다는 뜻일 수 있다 — 결과 불명으로 두고 조회로 확정한다
                 it.status == OK && it.resultCode in CHARGE_DECLINES && it.orderIdIs(request.orderId) ->
-                    ChargeDeclined(it.resultCode!!)
+                    ChargeDeclined(it.resultCode!!, keyMissing = it.resultCode in KEY_MISSING)
 
                 else -> null
             }

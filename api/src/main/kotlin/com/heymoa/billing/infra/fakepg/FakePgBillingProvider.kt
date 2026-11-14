@@ -182,7 +182,8 @@ class FakePgBillingProvider(
                     approved(json)
 
                 // 같은 주문번호의 두 번째 승인(DUPLICATED_ORDER_ID)은 원 결과를 주지 않는다. 원 거래의 성패를 모르니 Unknown 이다
-                http.code != null && CHARGE_DECLINES[http.code] == http.status -> ChargeDeclined(http.code!!)
+                http.code != null && CHARGE_DECLINES[http.code] == http.status ->
+                    ChargeDeclined(http.code!!, keyMissing = http.code == NOT_FOUND_BILLING_KEY)
 
                 else -> null
             }

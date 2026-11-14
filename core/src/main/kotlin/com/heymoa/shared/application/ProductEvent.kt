@@ -93,6 +93,18 @@ enum class ProductEventName(val rules: Map<String, PropertyRule>? = null) {
         mapOf("kind" to PropertyRule.OneOf("purchase", "renewal"), "amount_krw" to PropertyRule.Count),
     ),
 
+    /**
+     * 승인 확정 거절을 처음 반영했다 — 시도 하나에 한 번(`결제 거절 반영 완료` 줄과 같은 자리). `reason` 은 우리 분류다: `card` PG 의 확정
+     * 거절(빌링키 없음 밖), `key_missing` PG 가 빌링키가 없거나 지워졌다고 답함, `no_method` 묶을 결제 수단이 없어 보내지 않고 닫음,
+     * `operator` 운영자가 미승인으로 확정. PG 코드·메시지는 싣지 않는다. 결과 불명·미전송·청구 중단은 세지 않는다. 사람은 결제자
+     */
+    BILLING_PAYMENT_DECLINED(
+        mapOf(
+            "kind" to PropertyRule.OneOf("purchase", "renewal"),
+            "reason" to PropertyRule.OneOf("card", "key_missing", "no_method", "operator"),
+        ),
+    ),
+
     /** 환불(전액 취소) 완료를 반영했다 — 환불 하나에 한 번(`결제 환불 반영 완료` 줄과 같은 자리). 사람은 원 결제의 결제자 */
     BILLING_PAYMENT_REFUNDED(
         mapOf(

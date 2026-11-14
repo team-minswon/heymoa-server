@@ -382,6 +382,11 @@ class SubmitBillingCardServiceIT(
         val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
+        assertThat(
+            productEvents.events.filter {
+                it.workspaceId == team.workspaceId && it.name == ProductEventName.BILLING_PAYMENT_DECLINED
+            }.map { it.userId to it.properties },
+        ).containsExactly(team.adminId to mapOf("kind" to "renewal", "reason" to "no_method"))
     }
 
     /**

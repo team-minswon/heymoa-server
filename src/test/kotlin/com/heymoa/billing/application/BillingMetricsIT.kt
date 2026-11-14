@@ -304,7 +304,42 @@ class BillingMetricsIT(
         renewOnce(paid)
 
         assertThat(eventsOf(paid).drop(2).map { it.name to it.properties }).containsExactly(
+            ProductEventName.BILLING_PAYMENT_DECLINED to mapOf("kind" to "renewal", "reason" to "card"),
             ProductEventName.BILLING_SUBSCRIPTION_ENDED to mapOf("reason" to "unpaid"),
+        )
+        assertThat(eventsOf(paid).map { it.userId }).containsOnly(paid.adminId)
+    }
+
+    @Test
+    fun `첫 구매 확정 거절은 결제자의 거절 사건 하나를 남긴다`() {
+        val declined = purchase(Charge.DECLINE)
+
+        assertThat(eventsOf(declined).map { Triple(it.name, it.userId, it.properties) }).containsExactly(
+            Triple(ProductEventName.BILLING_CARD_SUBMITTED, declined.adminId, mapOf("purpose" to "purchase")),
+            Triple(
+                ProductEventName.BILLING_PAYMENT_DECLINED,
+                declined.adminId,
+                mapOf("kind" to "purchase", "reason" to "card"),
+            ),
+        )
+    }
+
+    @Test
+    fun `결과 불명은 거절 사건을 남기지 않고 뒤에 빌링키 없음으로 확정되면 한 번만 남긴다`() {
+        val unknown = purchase(Charge.UNKNOWN_NO_EFFECT)
+        assertThat(eventsOf(unknown).map { it.name }).containsExactly(ProductEventName.BILLING_CARD_SUBMITTED)
+
+        repeat(2) {
+            applyChargeResultHandler.apply(
+                requireNotNull(unknown.attempt.id),
+                unknown.attempt.claimGeneration,
+                ChargeDeclined("U309", keyMissing = true),
+                Instant.now(),
+            )
+        }
+
+        assertThat(eventsOf(unknown).drop(1).map { it.name to it.properties }).containsExactly(
+            ProductEventName.BILLING_PAYMENT_DECLINED to mapOf("kind" to "purchase", "reason" to "key_missing"),
         )
     }
 

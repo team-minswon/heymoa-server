@@ -135,7 +135,7 @@ class FakePgBillingProviderIT {
         server.enqueue(json(404, """{"code":"INVALID_CUSTOMER_KEY"}"""))
         server.enqueue(json(401, """{"code":"UNAUTHORIZED_KEY"}"""))
 
-        assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("NOT_FOUND_BILLING_KEY"))
+        assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("NOT_FOUND_BILLING_KEY", keyMissing = true))
         assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("INVALID_REQUEST"))
         assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java)
         assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java)
